@@ -1,0 +1,76 @@
+/*
+ * Estilo da navegação: a barra superior (Navbar) e o menu lateral (Sidebar) podem ter fundo próprio,
+ * sempre o mesmo nos dois: brand (a cor da marca; tema Padrão), neutral (claro; tema Claro) ou dark (tema Escuro).
+ *
+ * O trecho recebe data-theme="dark" (texto, ícones e campos claros sobre fundo escuro) e data-nav-appearance;
+ * aqui só se troca o que depende do fundo: superfície, hover, seleção, bordas, foco e marca. Os componentes
+ * de dentro (botões, busca, Select, itens do menu) acompanham sem mudar nada.
+ *
+ * Em brand, o fundo é marca.bold do tema claro: a cor da paleta do produto ou a do whitelabel (laranja
+ * cadastrado, menu laranja). Esse valor tem 4,5:1 com branco em toda paleta e no whitelabel (whitelabel.ts
+ * ajusta só a luminosidade quando precisa). Hover e seleção escurecem o fundo (nunca clareiam): o contraste
+ * com o texto só aumenta. O item atual vira um cartão branco com o texto na cor da marca.
+ *
+ * Em dark, o item atual e os botões primários usam a marca do tema claro com texto branco (AA garantido).
+ */
+[data-theme][data-nav-appearance] {
+  --sp-background-brand-bold: var(--sp-brand-bold-light);
+  --sp-background-brand-bold-hovered: var(--sp-brand-bold-hovered-light);
+  --sp-background-brand-bold-pressed: var(--sp-brand-bold-pressed-light);
+  --sp-text-inverse: #FFFFFF;
+}
+
+[data-theme][data-nav-appearance="brand"] {
+  --sp-nav-background: var(--sp-brand-bold-light);
+
+  --sp-elevation-surface: var(--sp-nav-background);
+  --sp-elevation-surface-raised: color-mix(in oklab, var(--sp-nav-background), black 28%);
+  --sp-elevation-surface-sunken: color-mix(in oklab, var(--sp-nav-background), black 16%);
+
+  --sp-text: #FFFFFF;
+  --sp-text-subtle: #FFFFFF;
+  --sp-text-subtlest: #FFFFFF;
+  --sp-text-disabled: color-mix(in oklab, var(--sp-nav-background), white 55%);
+  --sp-icon: #FFFFFF;
+  --sp-icon-subtle: #FFFFFF;
+
+  --sp-border: color-mix(in oklab, var(--sp-nav-background), white 22%);
+  --sp-border-bold: color-mix(in oklab, var(--sp-nav-background), white 40%);
+  --sp-border-input: color-mix(in oklab, var(--sp-nav-background), white 60%);
+
+  --sp-background-neutral: color-mix(in oklab, var(--sp-nav-background), black 22%);
+  --sp-background-neutral-hovered: color-mix(in oklab, var(--sp-nav-background), black 28%);
+  --sp-background-neutral-subtle-hovered: color-mix(in oklab, var(--sp-nav-background), black 16%);
+  --sp-background-selected: color-mix(in oklab, var(--sp-nav-background), black 30%);
+
+  /* A marca sobre a própria marca não aparece: no texto e no foco, ela vira branco. */
+  --sp-text-brand: #FFFFFF;
+  --sp-link: #FFFFFF;
+  --sp-icon-brand: #FFFFFF;
+  --sp-border-brand: #FFFFFF;
+  --sp-border-focused: #FFFFFF;
+  --sp-background-brand-subtlest: var(--sp-background-selected);
+
+  /* Sair e erros: vermelho bem claro, legível sobre qualquer cor de marca. */
+  --sp-text-danger: color-mix(in oklab, white 82%, #F2887E);
+  --sp-icon-danger: var(--sp-text-danger);
+
+  /* Destaque (item atual, botão primário): branco com o texto na cor da marca, que tem AA sobre branco. */
+  --sp-background-brand-bold: #FFFFFF;
+  --sp-background-brand-bold-hovered: color-mix(in oklab, white, var(--sp-nav-background) 12%);
+  --sp-background-brand-bold-pressed: color-mix(in oklab, white, var(--sp-nav-background) 22%);
+  --sp-text-inverse: var(--sp-nav-background);
+
+  background-color: var(--sp-nav-background);
+  color: var(--sp-text);
+}
+
+/* Escuro: as superfícies do tema escuro, um degrau abaixo da página, em qualquer tema. */
+[data-theme][data-nav-appearance="dark"] {
+  --sp-nav-background: #0C110E;
+  --sp-elevation-surface: var(--sp-nav-background);
+  --sp-elevation-surface-sunken: #080B09;
+
+  background-color: var(--sp-nav-background);
+  color: var(--sp-text);
+}

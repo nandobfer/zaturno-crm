@@ -1,0 +1,240 @@
+import { Types } from "mongoose"
+import { dbConnect } from "@/lib/db"
+import { Client, type IClient } from "@/lib/db/models/Client"
+import { Contact, type IContact } from "@/lib/db/models/Contact"
+import { Conversation, type IConversation } from "@/lib/db/models/Conversation"
+import { ConversationEvent } from "@/lib/db/models/ConversationEvent"
+import { Message } from "@/lib/db/models/Message"
+import { recordAudit } from "@/lib/audit/record"
+import { DomainError } from "@/lib/auth/company-route"
+import type { CompanyContext } from "@/lib/auth/context"
+import { findScopedClient } from "@/features/clients/services/client-access"
+import { createClient } from "@/features/clients/services/client-service"
+import { applyOptOut } from "@/features/whatsapp/services/opt-out-service"
+import { onOptOut } from "@/features/funnel/services/lead-automation"
+import { attachContactLeadToClient } from "@/features/funnel/services/lead-link-service"
+import type { LinkContactInput } from "../schemas"
+import { findScopedConversation } from "./conversation-access"
+import { publishConversationOwnership, publishConversationUpdated, recordConversationEvent } from "./conversation-events"
+import { BOLSAO_CLEAR, evaluateConversationOwner, moveQueueUnreadTo } from "./conversation-assignment"
+import { reassignOpenLeads, setClientSeller } from "./portfolio-effects"
+import { userDisplayNames } from "@/features/users/services/user-display-names"
+import { onConversationTaken as onAgentConversationTaken } from "@/features/sales-agent/services/session-service"
+
+/**
+ * Assumir/devolver (FR-037), marcar como lida, opt-out manual e vínculo de contato não
+ * identificado (FR-044a). No vínculo, o lead do contato passa ao cliente (ou é mesclado).
+ */
+
+/** 409 de quem chegou depois, com o nome de quem assumiu primeiro (a tela atualiza o responsável). */
+async function alreadyTakenError(ctx: CompanyContext, conversationId: Types.ObjectId): Promise<DomainError> {
+    const current = await Conversation.findOne({ _id: conversationId, companyId: ctx.companyId }).select("responsavelId").lean()
+    const responsavelId = current?.responsavelId ? String(current.responsavelId) : null
+    const responsavelNome = responsavelId ? ((await userDisplayNames([responsavelId])).get(responsavelId) ?? null) : null
+    return new DomainError(409, `Esta conversa já foi assumida por ${responsavelNome ?? "outra pessoa"}`, "ALREADY_TAKEN", { responsavelId, responsavelNome })
+}
+
+/**
+ * Assumir (botão ou resposta): gravação atômica e condicional — só o primeiro consegue. Do Bolsão
+ * (GO-DEV-708), exige `conversations.bolsao` e quem assume passa a ser o vendedor da carteira do
+ * cliente (substitui o anterior) e o responsável do lead em andamento.
+ */
+export async function takeConversation(ctx: CompanyContext, conversationId: string): Promise<void> {
+    await dbConnect()
+    const conversation = await findScopedConversation(ctx, conversationId)
+    if (conversation.responsavelId && String(conversation.responsavelId) === ctx.auth.userId) return
+    const doBolsao = Boolean(conversation.bolsaoDesde)
+    if (doBolsao && !ctx.can("conversations.bolsao")) throw new DomainError(403, "Você não tem permissão para assumir conversas do Bolsão")
+    if (conversation.responsavelId) throw await alreadyTakenError(ctx, conversation._id)
+    const me = new Types.ObjectId(ctx.auth.userId)
+    const now = new Date()
+    const updated = (await Conversation.findOneAndUpdate(
+        { _id: conversation._id, companyId: ctx.companyId, responsavelId: null },
+        { $set: { responsavelId: me, assumidaEm: now, ...BOLSAO_CLEAR, updatedAt: now } },
+        { returnDocument: "after" },
+    ).lean()) as IConversation | null
+    if (!updated) throw await alreadyTakenError(ctx, conversation._id)
+    const final = await moveQueueUnreadTo(updated, me)
+    const actor = { userId: ctx.auth.userId, authId: ctx.auth.authId }
+    let vendedorAnteriorId: string | null = null
+    if (doBolsao) {
+        if (conversation.clientId) {
+            const client = await Client.findOne({ _id: conversation.clientId, companyId: ctx.companyId }).select("vendedorId").lean()
+            vendedorAnteriorId = client?.vendedorId ? String(client.vendedorId) : null
+            await setClientSeller(ctx.companyId, conversation.clientId, ctx.auth.userId, actor, "bolsao")
+        }
+        await reassignOpenLeads(ctx.companyId, { clientId: conversation.clientId, contactId: conversation.contactId }, ctx.auth.userId, actor)
+    }
+    await recordConversationEvent({
+        companyId: ctx.companyId,
+        conversationId: updated._id,
+        tipo: "assumida",
+        dados: doBolsao ? { doBolsao: true, motivo: conversation.bolsaoMotivo ?? null } : {},
+        userId: ctx.auth.userId,
+    })
+    await recordAudit({
+        companyId: ctx.companyId,
+        userId: ctx.auth.userId,
+        authId: ctx.auth.authId,
+        entidade: "Conversa",
+        entidadeId: conversationId,
+        acao: "ATRIBUIR",
+        antes: { responsavelId: null, ...(doBolsao ? { bolsao: true, vendedorId: vendedorAnteriorId } : {}) },
+        depois: { responsavelId: ctx.auth.userId, ...(doBolsao ? { bolsao: false, vendedorId: conversation.clientId ? ctx.auth.userId : null } : {}) },
+    })
+    await publishConversationOwnership(final, "conversation-taken")
+    // Agente Vendedor: assumir encerra o atendimento ("Assumida por {pessoa}") e descarta a resposta em preparo.
+    await onAgentConversationTaken(ctx.companyId, updated._id, ctx.auth.userId)
+}
+
+/**
+ * Devolver: só quem assumiu. Se quem devolve é o vendedor da carteira, ele sai da carteira, o lead
+ * em andamento fica sem responsável e a conversa vai ao Bolsão; senão, a regra da carteira decide
+ * (volta ao vendedor elegível ou vai ao Bolsão).
+ */
+export async function releaseConversation(ctx: CompanyContext, conversationId: string): Promise<void> {
+    await dbConnect()
+    const conversation = await findScopedConversation(ctx, conversationId)
+    if (!conversation.responsavelId || String(conversation.responsavelId) !== ctx.auth.userId) {
+        throw new DomainError(409, "Só quem assumiu a conversa pode devolvê-la", "NOT_OWNER")
+    }
+    const client = conversation.clientId ? await Client.findOne({ _id: conversation.clientId, companyId: ctx.companyId }).select("_id vendedorId").lean() : null
+    const isPortfolioSeller = Boolean(client?.vendedorId && String(client.vendedorId) === ctx.auth.userId)
+    const pending = (conversation.naoLidas ?? []).reduce((sum, item) => sum + item.total, 0)
+    const updated = (await Conversation.findOneAndUpdate(
+        { _id: conversation._id, companyId: ctx.companyId, responsavelId: conversation.responsavelId },
+        { $set: { responsavelId: null, assumidaEm: null, naoLidas: pending ? [{ userId: null, total: pending }] : [], updatedAt: new Date() } },
+        { returnDocument: "after" },
+    ).lean()) as IConversation | null
+    if (!updated) throw new DomainError(409, "Só quem assumiu a conversa pode devolvê-la", "NOT_OWNER")
+    await recordConversationEvent({ companyId: ctx.companyId, conversationId: conversation._id, tipo: "devolvida", userId: ctx.auth.userId })
+    await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: "Conversa", entidadeId: conversationId, acao: "ATRIBUIR", antes: { responsavelId: ctx.auth.userId }, depois: { responsavelId: null, saiuDaCarteira: isPortfolioSeller } })
+    await publishConversationOwnership(updated, "conversation-released")
+
+    if (isPortfolioSeller && client) {
+        const actor = { userId: ctx.auth.userId, authId: ctx.auth.authId }
+        await setClientSeller(ctx.companyId, client._id, null, actor, "devolucao")
+        await reassignOpenLeads(ctx.companyId, { clientId: client._id, contactId: conversation.contactId }, null, actor)
+    }
+    // Com o vendedor fora da carteira, a regra manda ao Bolsão (sem vendedor).
+    await evaluateConversationOwner(updated, { origem: "devolucao" })
+}
+
+export async function markConversationRead(ctx: CompanyContext, conversationId: string): Promise<void> {
+    await dbConnect()
+    const conversation = await findScopedConversation(ctx, conversationId)
+    const isOwner = conversation.responsavelId && String(conversation.responsavelId) === ctx.auth.userId
+    // Quem é responsável zera as suas; conversa sem responsável zera a fila da equipe.
+    if (!isOwner && conversation.responsavelId) return
+    const updated = (await Conversation.findOneAndUpdate({ _id: conversation._id }, { $set: { naoLidas: [] } }, { returnDocument: "after" }).lean()) as IConversation
+    await publishConversationUpdated(updated)
+}
+
+/**
+ * Regra da carteira no vínculo (GO-DEV-708): conversa sem responsável → a regra decide (vendedor
+ * elegível ou Bolsão, já com a filial do cliente); com responsável e cliente sem vendedor → quem
+ * atende vira o vendedor da carteira.
+ */
+async function applyPortfolioOnLink(ctx: CompanyContext, conversationId: Types.ObjectId, client: IClient) {
+    const conversation = (await Conversation.findOne({ _id: conversationId, companyId: ctx.companyId }).lean()) as IConversation | null
+    if (!conversation) return
+    if (!conversation.responsavelId) {
+        await evaluateConversationOwner(conversation, { origem: "vinculo" })
+        return
+    }
+    if (!client.vendedorId) {
+        await setClientSeller(ctx.companyId, client._id, String(conversation.responsavelId), { userId: ctx.auth.userId, authId: ctx.auth.authId }, "vinculo")
+    }
+}
+
+/** Opt-out manual registrado pelo usuário (`conversations.opt_out`). */
+export async function manualOptOut(ctx: CompanyContext, clientId: string): Promise<void> {
+    await dbConnect()
+    const client = await findScopedClient(ctx, clientId)
+    if (client.optOut) return
+    const contacts = (await Contact.find({ companyId: ctx.companyId, clientId: client._id }).lean()) as IContact[]
+    const conversations = (await Conversation.find({ companyId: ctx.companyId, clientId: client._id }).lean()) as IConversation[]
+    const first = conversations[0]
+    if (first && contacts[0]) {
+        await applyOptOut({ companyId: ctx.companyId, contact: contacts.find((c) => String(c._id) === String(first.contactId)) ?? contacts[0], conversation: first, kind: "opt_out", messageId: null, userId: ctx.auth.userId, motivo: "manual" })
+    } else {
+        await Client.updateOne({ _id: client._id, companyId: ctx.companyId, optOut: null }, { $set: { optOut: { em: new Date(), motivo: "manual", origemMensagemId: null } } })
+        await onOptOut(ctx.companyId, client._id)
+        await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: "Cliente", entidadeId: clientId, acao: "OPT_OUT", depois: { motivo: "manual" } })
+    }
+    for (const conversation of conversations.slice(1)) {
+        await recordConversationEvent({ companyId: ctx.companyId, conversationId: conversation._id, tipo: "opt_out", dados: { motivo: "manual" }, userId: ctx.auth.userId })
+    }
+}
+
+/**
+ * Vincula um contato NÃO identificado a um cliente existente ou novo. Preserva conversa e
+ * histórico; se o cliente já tem contato com o mesmo celular, as conversas são mescladas no
+ * contato existente. Aplica a filial do cliente e propaga opt-out pendente. O lead do contato
+ * passa ao cliente ou é mesclado no lead dele; com `converterEmLead`, vai para Lead.
+ */
+export async function linkContact(
+    ctx: CompanyContext,
+    contactId: string,
+    input: LinkContactInput,
+): Promise<{ clientId: string; conversationId: string | null; leadId: string | null; leadMesclado: boolean }> {
+    await dbConnect()
+    if (!Types.ObjectId.isValid(contactId)) throw new DomainError(404, "Contato não encontrado")
+    const contact = (await Contact.findOne({ _id: contactId, companyId: ctx.companyId }).lean()) as IContact | null
+    if (!contact) throw new DomainError(404, "Contato não encontrado")
+    if (contact.clientId) throw new DomainError(409, "Este contato já está vinculado a um cliente", "ALREADY_LINKED")
+    const conversation = (await Conversation.findOne({ companyId: ctx.companyId, contactId: contact._id }).lean()) as IConversation | null
+    if (conversation) await findScopedConversation(ctx, String(conversation._id))
+
+    const client: IClient =
+        "clientId" in input ? await findScopedClient(ctx, input.clientId) : await findScopedClient(ctx, (await createClient(ctx, { ...input.novoCliente, contatos: [] })).id)
+
+    const existing = contact.celular
+        ? ((await Contact.findOne({ companyId: ctx.companyId, clientId: client._id, celular: contact.celular }).lean()) as IContact | null)
+        : null
+    let targetConversationId = conversation?._id ?? null
+
+    if (existing) {
+        const target = (await Conversation.findOne({ companyId: ctx.companyId, contactId: existing._id }).lean()) as IConversation | null
+        if (conversation && target) {
+            await Message.updateMany({ companyId: ctx.companyId, conversationId: conversation._id }, { $set: { conversationId: target._id } })
+            await ConversationEvent.updateMany({ companyId: ctx.companyId, conversationId: conversation._id }, { $set: { conversationId: target._id } })
+            await Conversation.deleteOne({ _id: conversation._id })
+            targetConversationId = target._id
+        } else if (conversation) {
+            await Conversation.updateOne({ _id: conversation._id }, { $set: { contactId: existing._id } })
+        }
+        await Contact.deleteOne({ _id: contact._id })
+    } else {
+        const hasPrincipal = await Contact.exists({ companyId: ctx.companyId, clientId: client._id, principal: true })
+        await Contact.updateOne({ _id: contact._id }, { $set: { clientId: client._id, filialId: client.filialId, principal: !hasPrincipal, optOutEm: null } })
+    }
+    if (targetConversationId) {
+        await Conversation.updateOne({ _id: targetConversationId }, { $set: { clientId: client._id, filialId: client.filialId, updatedAt: new Date() } })
+        await recordConversationEvent({ companyId: ctx.companyId, conversationId: targetConversationId, tipo: "vinculada", dados: { clientId: String(client._id), razaoSocial: client.razaoSocial }, userId: ctx.auth.userId })
+    }
+    const optOutPendente = Boolean(contact.optOutEm && !client.optOut)
+    if (optOutPendente) {
+        await Client.updateOne({ _id: client._id, companyId: ctx.companyId }, { $set: { optOut: { em: contact.optOutEm, motivo: "descadastro", origemMensagemId: null } } })
+    }
+    const leadResult = await attachContactLeadToClient(ctx, {
+        contactId: contact._id,
+        targetContactId: existing?._id ?? contact._id,
+        client: { _id: client._id, filialId: client.filialId ?? null, vendedorId: client.vendedorId ?? null, optOut: client.optOut ?? (optOutPendente || null) },
+        converter: Boolean(input.converterEmLead),
+    })
+    if (optOutPendente) await onOptOut(ctx.companyId, client._id)
+    if (targetConversationId) await applyPortfolioOnLink(ctx, targetConversationId, client)
+    await recordAudit({
+        companyId: ctx.companyId,
+        userId: ctx.auth.userId,
+        authId: ctx.auth.authId,
+        entidade: "Contato",
+        entidadeId: contactId,
+        acao: "ATUALIZAR",
+        antes: { clientId: null },
+        depois: { clientId: String(client._id), mesclado: Boolean(existing), leadId: leadResult.leadId, leadMesclado: leadResult.mesclado },
+    })
+    if (targetConversationId) await publishConversationUpdated((await Conversation.findById(targetConversationId).lean()) as IConversation)
+    return { clientId: String(client._id), conversationId: targetConversationId ? String(targetConversationId) : null, leadId: leadResult.leadId, leadMesclado: leadResult.mesclado }
+}

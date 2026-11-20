@@ -1,0 +1,353 @@
+# Diretrizes Consolidadas do Projeto
+
+Este arquivo consolida as diretrizes e decisões arquiteturais do CRM Marketing Campanhas. Ele é o
+equivalente às ADRs do projeto: se uma proposta contradiz uma decisão registrada aqui, explicite a
+contradição em vez de sobrescrevê-la silenciosamente.
+
+## Visão Geral do Projeto
+
+### Objetivo
+
+CRM de marketing e campanhas da Zaturno operado como **multiplicador de CRM**:
+
+- cada empresa cadastrada tem o seu CRM (dados, identidade visual e configurações próprias);
+- todas as empresas são servidas pelo mesmo app Next.js, no mesmo domínio e no mesmo banco;
+- a empresa é selecionada pela URL, através do seu `slug`;
+- mensageria, atendimento via WhatsApp e disparo de campanhas serão construídos dentro do produto
+  (hoje em desenvolvimento).
+
+## Arquitetura
+
+### Estrutura de Diretórios (prevista)
+
+```
+src/
+├── app/
+│   ├── (auth)/             # Páginas públicas de autenticação (Auth.js — a definir)
+│   ├── [slug]/             # CRM da empresa: layout resolve empresa + tema
+│   └── api/                # API Routes (dados da empresa sob /api/[slug]/...)
+├── features/               # Módulos de negócio (companies, contacts, campaigns, ...)
+├── components/ui/          # Componentes Shadcn/Radix
+└── lib/
+    ├── db/                 # Conexão cacheada e modelos Mongoose
+    ├── permissions/        # Folhas do catálogo do CRM + adapters do @nandobfer/perfix
+    ├── logger/             # Pino
+    ├── realtime/           # Pusher (servidor e cliente)
+    ├── storage/            # S3 compatível
+    ├── api.ts              # axios (baseURL '/api')
+    └── constants/
+```
+
+### Princípios Arquiteturais
+
+1. **Separation of Concerns**: App / Features / Lib
+2. **Empresa explícita**: toda operação de negócio conhece seu `companyId`
+3. **Simplicidade**: um app, um domínio, um banco; sem infraestrutura que o projeto não precisa
+4. **Type Safety First**: TypeScript strict mode
+5. **API-First**: APIs padronizadas, validadas e documentadas
+6. **Contrato externo na fonte**: integrações consultam a documentação oficial do sistema
+   integrado, sem cópias locais
+
+## Decisões Arquiteturais Importantes
+
+### 1. Multi-empresa por slug em um único domínio
+
+**Decisão**: cada empresa é identificada por um `slug` único na URL (`/<slug>/...`), resolvido em
+runtime no servidor. Não há subdomínio nem domínio por empresa.
+
+**Razão**:
+- um único deploy e um único domínio para administrar;
+- trocar de empresa é apenas navegar para outro slug;
+- nenhuma configuração de DNS por empresa.
+
+**Implicações**:
+- o layout de `[slug]` resolve empresa + acesso do usuário e chama `notFound()` em qualquer falha
+  (slug inexistente, empresa inativa, usuário sem acesso) — sempre a mesma 404 genérica;
+- APIs repetem a resolução pelo slug da rota e nunca confiam em `companyId` do cliente;
+- toda coleção de negócio tem `companyId` indexado e toda query o inclui;
+- a identidade visual (cores, logo) vem do documento da empresa em `companies`.
+
+**Deliberadamente fora**: termo "tenant", repositório com contexto obrigatório, validação
+`$jsonSchema` no banco e suítes dedicadas a vazamento. Adotá-los exige emenda à constituição.
+
+### 2. Autenticação: a definir — Auth.js
+
+**Estado atual**: o Clerk foi removido e a autenticação será feita com **Auth.js** numa entrega
+separada (pendências em `docs/todo-auth.md`). Até lá não há login nem sessão:
+`getSessionAuthId()` (`src/lib/auth/session.ts`) devolve `null`, o `middleware.ts` é uma passagem
+(mantém `PUBLIC_ROUTE_PATTERNS`) e `/sign-in` mostra "Em desenvolvimento".
+
+**Implementação que já vale**:
+- as atribuições de cada usuário (cargos e vínculos empresa/filial) ficam no perfil
+  (`users.atribuicao`), escritas só pelo servidor; as definições de cargos (permissões e escopos) e
+  o perfil do usuário também ficam no MongoDB (ver `modules/permissions.md` e
+  `modules/users-access.md`);
+- o perfil é ligado à conta de login pelo `authId`; novos usuários são cadastrados pela
+  administração de usuários (sem convite) e o admin inicial é criado por
+  `npx tsx scripts/bootstrap-admin.ts`;
+- marque com `TODO(Auth.js)` todo ponto que depende da sessão.
+
+### 3. Banco de Dados: MongoDB + Mongoose
+
+**Decisão**: MongoDB com Mongoose, em um único banco compartilhado por todas as empresas.
+
+**Razão**:
+- schema flexível;
+- Mongoose fornece validação e tipos;
+- conexão cacheada evita conexões múltiplas (importante em ambiente serverless na Vercel).
+
+**Implementação**:
+- conectar antes de usar Mongoose;
+- `companyId` obrigatório e indexado em toda coleção de negócio;
+- timestamps e campos de auditoria (`createdBy`, `updatedBy`) nos schemas.
+
+### 4. Permissões: pacote `@nandobfer/perfix`
+
+**Decisão**: reutilizar **o mesmo modelo de permissionamento do Smart Desk**, recriado como pacote
+npm `@nandobfer/perfix`.
+
+**Razão**: o modelo já está validado em produção no Smart Desk; extraí-lo em pacote evita
+divergência entre projetos.
+
+**Implementação**:
+- o pacote contém o mecanismo genérico (catálogo em árvore, avaliação, união de cargos, coringa
+  `*`, flag `sensitive`, hierarquia de cargos, escopos de dados genéricos, guardas de API e de UI);
+- o CRM contém as folhas do seu domínio, os escopos (`filial`, `carteira`), os cargos iniciais e
+  os adapters (atribuições em `users.atribuicao`, cargos no Mongoose, React);
+- cargos são **globais**: valem da mesma forma em todas as empresas que o usuário acessa;
+- empresas têm filiais; um cargo pode restringir um ou mais escopos (filial, carteira), com a
+  restrição vencendo entre cargos, como no Smart Desk;
+- o pacote é o Perfix (`nandobfer/Perfix`, público), instalado do GitHub com commit fixo
+  (`github:nandobfer/Perfix#<commit>`) por `pnpm install`, sem registry privado nem token.
+
+### 5. Mensageria, atendimento e disparo: canal WhatsApp no produto (em desenvolvimento)
+
+**Decisão**: a integração externa de WhatsApp (sistema de mensageria de terceiros) foi removida. Envio,
+recebimento, templates e disparo de campanhas serão reconstruídos dentro do produto, numa entrega
+própria.
+
+**Razão**: o canal passa a ser parte do produto, sem depender de um sistema externo.
+
+**Implementação atual**:
+- todo envio passa pela costura `sendOutbound` (`src/features/whatsapp/outbound.ts`, tipos
+  `OutboundInstruction`/`OutboundSendInput`/`OutboundSendResult`), que não acessa a rede, nunca
+  lança e devolve `failed` com `WHATSAPP_IN_DEVELOPMENT`;
+- aprovar campanha e as ações de disparo recusam com 409 `WHATSAPP_IN_DEVELOPMENT`; templates e
+  limite de 24 h do número respondem "em desenvolvimento";
+- não há endpoint MCP, webhooks nem link público de mídia.
+
+### 6. Background próprio só com variante Vercel; sem filas nem workers dedicados
+
+**Decisão**: o CRM não usa BullMQ, Valkey/Redis nem workers dedicados. Processos em background
+próprios são permitidos em Docker/VPS **somente** com uma variante equivalente para a Vercel,
+entregue junto e executando o mesmo motor (constituição 1.2.0).
+
+**Exemplo adotado**: agendador interno das integrações (Crons), copiado do Smart Desk:
+- Docker: `src/instrumentation.ts` inicia o tick por `setInterval`;
+- Vercel: `vercel.json` com cron `* * * * *` → `GET /api/routines/scheduler-tick`, que executa o
+  mesmo `runSchedulerTick()`; nada fica agendado dentro da função;
+- cada rotina é reivindicada por lease: só uma instância executa.
+
+**Razão**: produção e a branch `qa` são serverless (Vercel) e as demais prévias/ambientes são
+Docker; o comportamento precisa ser igual nos dois sem infraestrutura extra.
+
+**Implicação**: disparo e agendamento de campanhas **nunca** usam este agendador; quando o disparo
+for reconstruído no produto, terá o seu próprio desenho (com variante Vercel).
+
+### 7. App único com pnpm
+
+**Decisão**: um único app Next.js gerenciado com pnpm; sem monorepo.
+
+**Razão**: o escopo do projeto não justifica múltiplos pacotes. O `@nandobfer/perfix` é um pacote
+à parte, consumido como dependência, e não um workspace deste repositório.
+
+### 8. UI: Shadcn + Tailwind, tema por empresa
+
+**Decisão**: Shadcn/ui + Radix + Tailwind CSS 4, com tema aplicado por empresa.
+
+**Implementação**:
+- as cores da empresa são aplicadas como variáveis CSS no layout de `[slug]`;
+- o logo vem do cadastro da empresa;
+- componentes nunca hardcodam cores de marca;
+- ícones: lucide-react; toasts: sonner; datas: date-fns;
+- detalhes: `use-para-atualizar-tema-e-componentes-ui.md`.
+
+### 10. Experiência do usuário: Framer Motion como biblioteca de animação
+
+**Decisão**: a experiência do usuário é prioridade; toda transição de estado perceptível é
+animada quando adequado, sempre com Framer Motion. Arrastar e soltar usa dnd-kit.
+
+**Razão**: mesma base do Smart Desk (animações, `AnimatedNumber`, `Reorder`, abas animadas), com
+sensação consistente e testes previsíveis (mock passthrough).
+
+**Implicações**:
+- animações curtas, não bloqueantes, respeitando `prefers-reduced-motion`;
+- mutações de efeito imediato com resposta otimista e reversão animada;
+- proibido adicionar outra biblioteca de animação.
+
+### 11. Tempo real: Pusher
+
+**Decisão**: atualizações em tempo real (mensagens, status de entrega, não lidas, funil) via
+Pusher, como no Smart Desk.
+
+**Razão**: serviço gerenciado, compatível com serverless na Vercel (sem WebSocket próprio nem
+processo long-running).
+
+**Implicações**:
+- eventos disparados só pelo servidor, após persistência e auditoria;
+- canais sempre privados: dados de empresa em canais por empresa (`private-company-{companyId}-...`),
+  autorizados por rota que repete empresa, permissão e escopo de filial; recursos globais (ex.:
+  integrações) em canais privados globais (`private-integration-{id}`), autorizados pela permissão
+  correspondente; dado de empresa nunca em canal global;
+- payload mínimo; o cliente invalida/atualiza o cache do TanStack Query.
+
+### 12. Storage de arquivos: S3 compatível
+
+**Decisão**: arquivos (logos das empresas e anexos futuros) em storage S3 compatível
+(`@aws-sdk/client-s3`), com chaves prefixadas por empresa.
+
+**Razão**: mesmo padrão do Smart Desk e independente do provedor.
+
+### 9. Deploy: Vercel em produção e na branch `qa`, Docker nos demais ambientes
+
+**Decisão**: produção (`main`) e a branch `qa` com deploy automático na Vercel
+(`git.deploymentEnabled` do `vercel.json`: `"**": false`, `main` e `qa` ligadas); as demais
+prévias e ambientes em container Docker.
+
+**Implicações**:
+- o deploy da `qa` é uma prévia da Vercel: usa as variáveis do ambiente *Preview* e não roda o
+  Vercel Cron (ver "Crons e agendador interno" em `modules/integrations.md`);
+- código compatível com execução serverless (conexão de banco cacheada, nada de estado em memória
+  entre requisições, nada de processos longos);
+- configuração exclusivamente por variáveis de ambiente.
+
+## Segurança
+
+### Proteção de Rotas
+
+- Todas as rotas requerem autenticação, exceto as explicitamente públicas (páginas de login e
+  endpoints por token, como a API de entrada).
+- O middleware deve **proteger ativamente** (`auth.protect()`), não apenas registrar.
+
+### Acesso à Empresa
+
+- Ordem de verificação: autenticação → acesso à empresa (falha = 404) → permissão (falha = 403)
+  → escopo de filial.
+- A empresa é sempre derivada do slug da rota no servidor.
+
+### Validação de Dados
+
+- Todo input de API é validado com Zod no servidor.
+
+### Secrets
+
+- Nunca commitar secrets; `.env` é gitignored e um `.env.example` documenta as variáveis.
+- URLs e tokens de integração vêm do ambiente ou do cadastro cifrado das integrações.
+
+## Padrões de API
+
+### Formato de Resposta Padrão
+
+**Sucesso**:
+```typescript
+{
+  success: true,
+  data: { /* dados */ }
+}
+```
+
+**Erro**:
+```typescript
+{
+  success: false,
+  error: "Mensagem amigável em pt-BR",
+  code: "ERROR_CODE",
+  details?: unknown // Opcional (ex.: erros de validação Zod)
+}
+```
+
+### Paginação
+
+```typescript
+{
+  success: true,
+  data: [ /* itens */ ],
+  pagination: { page: 1, limit: 10, total: 100, totalPages: 10 }
+}
+```
+
+### Códigos HTTP
+
+- `200`: Sucesso (GET, PUT, PATCH)
+- `201`: Criado (POST)
+- `204`: Sem conteúdo (DELETE)
+- `400`: Bad Request (validação)
+- `401`: Não autenticado
+- `403`: Sem permissão (usuário tem acesso à empresa, mas não à ação)
+- `404`: Não encontrado — inclui slug inexistente e usuário sem acesso à empresa
+- `500`: Erro interno
+
+### Endpoints públicos por token
+
+Toda criação, alteração ou remoção de endpoint público atualiza a especificação OpenAPI do projeto
+no mesmo commit, gerada a partir dos schemas Zod da rota.
+
+## Testes
+
+- Vitest + React Testing Library, em `__tests__/` espelhando `src/`.
+- Mock apenas de serviços externos (sessão, canal WhatsApp — `@/features/whatsapp/outbound`) e do necessário.
+- Foco em comportamento e regra de negócio.
+- Fluxos de dados de empresa cobrem o caso de slug inexistente/sem acesso (404).
+- Sem `@testing-library/jest-dom`: usar APIs nativas do DOM.
+
+## Documentação
+
+### Estrutura
+
+```
+aicontext/
+├── README.md                       # Índice
+├── use-sempre-que-desenvolver.md   # Regras gerais
+├── use-diretrizes-do-projeto.md    # Este arquivo (decisões)
+└── modules/
+    └── permissions.md              # Permissões e autorização
+```
+
+### Princípio
+
+**"Context-Driven Development"**: fornecer o contexto certo na hora certa.
+
+### Nomenclatura
+
+- `use-sempre-*`: aplicado sempre
+- `use-quando-*`: contextos específicos
+- `use-para-*`: tarefas específicas
+- `modules/*`: documentação de módulos de negócio
+
+## Checklist de Qualidade
+
+### Para Novo Desenvolvimento
+
+- [ ] Código em TypeScript strict
+- [ ] APIs seguem formato padronizado
+- [ ] Validação com Zod
+- [ ] Autenticação verificada
+- [ ] Empresa resolvida pelo slug no servidor; 404 para slug inexistente/sem acesso
+- [ ] Toda query/mutação filtrada por `companyId`
+- [ ] Cobertura de autorização avaliada conforme `modules/permissions.md`
+- [ ] Auditoria de ações críticas (com empresa)
+- [ ] Tema/logo vindos do cadastro da empresa
+- [ ] Documentação atualizada
+
+### Para Pull Request
+
+- [ ] Testes passando
+- [ ] Lint e TypeScript sem erros
+- [ ] Documentação em `aicontext/modules/` (se novo módulo)
+- [ ] `.env.example` atualizado (se novas variáveis)
+- [ ] OpenAPI atualizada (se endpoint público por token mudou)
+
+---
+
+**Mantido por**: Equipe Zaturno
+**Última atualização**: 2026-09-25

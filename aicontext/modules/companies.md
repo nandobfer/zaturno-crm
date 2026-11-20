@@ -1,0 +1,208 @@
+# Módulo: Empresas, filiais e acesso por slug
+
+O CRM é um multiplicador: cada **empresa** é um CRM com identidade visual própria, servido pelo
+mesmo app, no mesmo domínio e banco. A empresa é resolvida pelo `slug` da URL.
+
+## Resolução da empresa (`/[slug]/...`)
+
+- `src/app/[slug]/layout.tsx` chama `getCompanyContext(slug)` (`src/lib/auth/server.ts`,
+  memoizado por requisição). Resultado `null` → `notFound()`.
+- **404 genérica** (`src/app/not-found.tsx`) para: slug inexistente, empresa inativa, usuário sem
+  vínculo e slug reservado. Nunca revela se a empresa existe.
+- APIs de empresa usam `withCompanyRoute` (`src/lib/auth/company-route.ts`): 401 → 404 → 403; o
+  `companyId` vem sempre da empresa resolvida, nunca do corpo.
+- Slugs reservados (`src/lib/companies/reserved-slugs.ts`) cobrem todo segmento estático de
+  primeiro nível de `src/app` e `src/app/api` — há teste que falha se faltar algum.
+- Ao entrar numa empresa, `touchLastCompany` grava data e hora em `company_accesses` (modelo
+  `CompanyAccess`, uma linha por usuário + empresa, upsert, sem auditoria por ser preferência de
+  navegação; falha só vai ao log e nunca impede o acesso) e atualiza `User.ultimaEmpresaId` e
+  `User.ultimoAcesso` (o "Último acesso" da edição de usuário) em **toda** entrada, inclusive na mesma
+  empresa (#319).
+- Trocar de empresa = navegar para outro slug.
+
+## Entrada pelo `/` e hub de CRMs (#190)
+
+- `src/app/page.tsx`: **dois ou mais CRMs** → hub; **um** → direto para a primeira tela permitida dele
+  (`companyHomeHref`: o Dashboard se liberado, senão o primeiro item do menu, com as telas que
+  dependem de recurso ligado por último; sem nenhuma tela, o mesmo
+  bloqueio de "nenhum"); **nenhum**
+  → "Nenhum CRM liberado" / "Você ainda não tem acesso a nenhum CRM. Fale com o administrador do grupo."
+  (`NoCompanyAccess`), com o cabeçalho padrão (menu do usuário com Administração para quem acessa alguma
+  tela dela, e "Visualizar como") e só o aviso e Sair no corpo (#225). Sem sessão, login.
+- Links para um CRM (hub, recentes, seletor de CRM, cadastro da empresa, 404 interna) apontam para a raiz
+  `/{slug}`, que redireciona à primeira tela permitida ou, sem nenhuma, mostra o aviso "Acesso negado"
+  ali mesmo, sem redirecionar (#225).
+- O hub (`features/companies/components/hub/CompanyHub`) usa a casca `HubShell` (menu Início, Meus CRMs com
+  o ícone de cada CRM e Grupo › Administração). Na tela, o termo é **"CRM"**:
+  - cabeçalho **"Seus CRMs"** / "Cada empresa com a própria identidade. Escolha uma para começar." (sem
+    saudação nem indicadores);
+  - **Vistos recentemente**: até 3 CRMs já acessados, do mais recente ao mais antigo, em cartões compactos lado
+    a lado (1 coluna no celular, 3 a partir do tablet) com selo (logo, ou ícone na cor da marca), nome e último acesso ("hoje, 09:12", "ontem, 17:40", "28 set";
+    `utils/company-hub.ts`); some se nunca acessou nenhum e durante a busca;
+  - **Todos os CRMs**: um **cartão de marca** por CRM (`CompanyBrandCard`), em ordem alfabética: capa 3:1
+    com o enquadramento salvo (sem capa, tom claro chapado: 20% da marca sobre o fundo do cartão), selo sobre a borda, cargo de
+    quem vê no canto (o cargo ativo mais alto, `senderRoleName`), nome, descrição (duas linhas
+    reservadas), **alcance** (ícone de carteira ou de local) e "Entrar" com a seta. O cartão inteiro leva ao Dashboard; todos com a mesma altura; a cor
+    da empresa (whitelabel, `data-brand`) só na capa, no selo, no cargo e no botão; a capa aproxima no
+    hover (sem animação com movimento reduzido); 1/2/3 colunas;
+  - **alcance** (`companyReach`, calculado em `listUserCompanies`): "Minha carteira" (cargo restringe
+    carteira); com restrição de filial, pelas filiais **ativas** do vínculo: "Filial Londrina", "3 de 5
+    filiais", "Todas as filiais" ou "Nenhuma filial"; sem restrição, "Todas as filiais";
+  - **busca** "Buscar CRM" à direita do título (abaixo no celular), pelo nome sem acento, maiúsculas,
+    espaços e hífens, na URL (`?busca=`). Durante a busca o título vira "Resultado da busca" e o leitor de
+    tela ouve "N CRMs encontrados"; sem resultado, "Nenhum CRM encontrado" / "Confira a grafia ou limpe a
+    busca para ver todos os CRMs." com "Limpar busca".
+- **Tempo real** (`useCompanyIdentityRealtime`): mudar capa, logo, cor, nome, descrição, ícone ou fundo do
+  menu publica `company-identity-updated` (`{ companyId }`) no canal da empresa e no de cada filial
+  (`company-events.ts`); o hub assina o de cada CRM conforme o escopo e recarrega os cartões
+  (`router.refresh()`) e o seletor de CRM.
+- Os dados vêm com a página (Server Component): não há estado de carregamento no navegador; erro do
+  servidor cai na página de erro do app.
+
+## Seletor de CRM na barra superior (`CompanySwitcher`, #188/#189)
+
+- Dentro de um CRM, depois do selo. "Início do hub" (ícone de grade) e os CRMs da pessoa, do último
+  acessado ao mais antigo, cada um com o **ícone na cor da empresa** (o logo não entra na lista), o nome e
+  a **descrição** abaixo; o atual em destaque (fundo claro da marca e ✓). Busca a partir de 8 CRMs; com um
+  CRM só, o nome como texto. Detalhes em `use-para-atualizar-tema-e-componentes-ui.md`, "Moldura".
+- Endereço desconhecido numa empresa válida mostra `ShellNotFound` dentro do shell
+  (`src/app/[slug]/[...rest]/page.tsx`); slug inválido segue na 404 genérica.
+
+## Identidade visual (aba Tema, #189)
+
+- Vem do cadastro: cor (`Company.cores.primaria`), logo (`Company.logo`), **ícone** (`icone`: prédio —
+  padrão —, loja, carro, caminhão, trator, broto, trigo, armazém, fábrica, carrinho; `src/lib/companies/identity.ts`,
+  ícones do registro do DS), **descrição** (`descricao`, até 80), **fundo do menu** (`menu`: marca, escuro,
+  claro) e **capa** (`capa`: chave S3 + `focoX`/`focoY` em %).
+- A cor vira a marca do CRM pelo **whitelabel do Design System** (`src/lib/companies/theme.ts` sobre
+  `src/lib/zaturno/whitelabel.ts`): mesmo tom, só a luminosidade ajustada para contraste AA. A prévia avisa
+  "Ajustada para #XXXXXX no tema claro"; cor inválida usa a paleta da plataforma.
+- **Selo** (`CompanySeal`): com logo, o logo em fundo branco (barra superior, cartão do hub, lista de
+  empresas e vínculos do usuário); sem logo, o ícone na cor da empresa. No seletor de CRM e em Meus CRMs,
+  sempre o ícone.
+- **Fundo do menu** vale para quem usa o tema Padrão (`data-menu` no layout da empresa, `.crm-sidebar` em
+  `crm.css`): Marca (tom escuro da cor), Escuro (neutro escuro) ou Claro (neutro claro, item ativo em tom
+  claro da marca com texto na cor dela). A barra superior é sempre neutra.
+- Logo: PNG/JPG/SVG/WEBP até 1 MB, `companies/{companyId}/logo-{timestamp}.{ext}`. Capa: JPG/PNG/WebP até
+  2 MB, `companies/{companyId}/capa-{timestamp}.{ext}`; ambos por URL assinada.
+- Neutros, cores de feedback e cores de dado (etapas do funil, SLA, janela de 24h, WhatsApp) não mudam por
+  empresa.
+
+## Cadastro de empresas (global, `/administracao/empresas`)
+
+Serviço `src/features/companies/services/company-service.ts`; schemas compartilhados em
+`src/features/companies/schemas.ts`.
+
+| Campo | Regra |
+|---|---|
+| `nome` | 2–120 caracteres |
+| `slug` | 3–40, `a-z0-9-`, sem hífen nas pontas, único, não reservado; troca auditada e avisada na tela |
+| `ativa` | Inativa → 404 genérica para todos |
+| `corPrimaria`/`corSecundaria` | `#RRGGBB` |
+| `entrada` | Exatamente UMA empresa de entrada (recebe contatos não identificados). A primeira empresa nasce de entrada; marcar outra desmarca a anterior; não se desmarca a atual sem escolher outra (409) |
+| `filialEntradaId` | Opcional; precisa ser filial da própria empresa |
+| `descricao` | Até 80 caracteres (opcional) |
+| `icone` | Um dos 10 ícones; padrão prédio |
+| `menu` | `marca` (padrão), `escuro` ou `claro` |
+
+Toda criação/alteração grava auditoria (`Empresa`, `CRIAR`/`ATUALIZAR`, só campos alterados).
+
+**Abas** (`CompanyDetailPage`, `?aba=`, como no protótipo): **Dados gerais** (nome, identificador, ativa,
+entrada, filial de entrada; `companyDataSchema`), **Tema** (`companyThemeSchema`),
+**Regionais** e **Filiais** (com a importação por planilha). Empresa nova só tem Dados gerais até ser salva; as
+abas ficam montadas, então trocar de aba não perde o que foi digitado.
+Na Tema, quem pode editar o cadastro (`companies.edit`, sem permissão nova):
+- cor da marca (seletor + hexadecimal), fundo do menu (Marca/Escuro/Claro), descrição (contador 0/80) e
+  ícone (sempre escolhível: aparece no menu lateral e no seletor de CRM; no selo da barra e no cartão do
+  hub, vale o logo) salvam juntos em `PATCH /api/companies/{id}`;
+- logo (`POST /api/companies/{id}/logo`; com logo, a imagem aparece no campo com "Trocar", no mesmo
+  estilo da capa) e capa salvam na hora. **Capa** (`CompanyCoverField`):
+  `POST /api/companies/{id}/cover` (multipart `file` + `focoX`/`focoY`), `PATCH` (reenquadrar) e
+  `DELETE`. No navegador, antes de enviar: formato/tamanho ("Envie uma imagem JPG, PNG ou WebP de até
+  2 MB") e mínimo 1200 × 400 ("A capa precisa ter pelo menos 1200 × 400 px"); fora de 3:1 (2% de folga),
+  abre **"Ajustar enquadramento"** (arrastar ou setas na moldura 3:1; o ponto vira `object-position`).
+  Com capa: "Ajustar enquadramento", "Trocar" e "Remover" (confirmação "Remover a capa?" / "O cartão
+  passa a usar a cor da marca.");
+- **prévia ao vivo**: o cartão do hub (cargo de quem edita e alcance de exemplo) e a moldura nos três
+  temas.
+Cor, logo, nome, descrição, ícone, fundo do menu e capa são auditados e avisam o hub em tempo real.
+
+Lista com filtros (`CompanyFilters` sobre o `ListFilters`, estado na URL): busca por nome ou
+identificador e Status (ativa/inativa).
+
+## Filiais
+
+- `Branch` com `companyId`; `codigo` normalizado para maiúsculas e único por empresa (409);
+  `uf` validada; `regionalId` opcional; `ativa`.
+- `regionalId` precisa ser regional **ativa da mesma empresa** (400 `INVALID_REGION`); a
+  validação só roda quando a regional muda, então filial de regional já desativada segue editável.
+- DTO devolve `regionalId` e `regional` (nome, para exibição) — também em `GET /api/{slug}/branches`.
+- Painel de filiais na página da empresa (`BranchesPanel` + `BranchFormDialog`, com coluna e
+  seletor de regional: ativas + a atual, mesmo inativa).
+- **Endereço e coordenadas** (opcionais): `endereco` (até 300) e `latitude`/`longitude`, sempre
+  juntas (`Informe latitude e longitude juntas`). No formulário, o campo "Coordenadas"
+  (`CoordinatesInput`) aceita "lat, lng" ou um link do Google Maps colado (`parseCoordinates`,
+  `src/lib/geo/maps-link.ts`; links encurtados não servem). O schema não tem `.default()`: no
+  PATCH parcial um campo ausente não apaga o gravado. Entram no DTO, na auditoria e em
+  `GET /api/{slug}/branches`, e alimentam o atalho "Enviar localização" do atendimento (filiais
+  com coordenadas no escopo do usuário).
+
+## Importação de filiais e regionais por planilha
+
+Regionais e filiais são do cadastro do CRM (não vêm de fonte de dados, `modules/data-sources.md`);
+a planilha é o jeito de carregar muitas de uma vez. Serviço `branch-import.ts`
+(`planBranchImport` → `applyBranchImport`), no padrão da importação de planilha
+(`ImportMenu` + prévia), pelos mesmos serviços da tela (mesmas validações e auditoria por filial).
+
+- **Tela**: botão **Importar ▾** no painel de filiais (Administração › Empresas), com "Filiais e
+  regionais" e "Baixar modelo de filiais" (`BranchImportControls`). Permissão própria
+  **`branches.import`** (403 mesmo com `branches.edit`).
+- **Rotas** (globais): `GET /api/companies/{id}/branches/import/template`,
+  `POST .../import/validate` (prévia) e `POST .../import` (revalida, grava só as novas e as que
+  mudam, devolve criadas/atualizadas/recusadas e audita os totais em `ImportacaoFiliais`/`IMPORTAR`,
+  com regionais criadas/renomeadas). Empresa inexistente → 404.
+- **Colunas**: Código · Nome · Cidade · UF · Regional (código; regional inativa → erro) · Nome da
+  regional · Endereço · Coordenadas ("lat, lng" ou link do Google Maps, lidos por `parseCoordinates`
+  como no formulário; link encurtado ou valor inválido → erro).
+- **Nome da regional** (opcional): regional que não existe é criada com ele (sem nome, "Regional
+  {código}"); regional que existe com outro nome é **renomeada** (`updateRegion`, auditada) uma vez,
+  pela primeira linha válida que a traz. Mesmo código com nomes diferentes na planilha, ou nome que
+  já é de outra regional (nome é único na empresa) → erro.
+- **Prévia comparada com o cadastro** (como a da tabela de preços): numa filial que já existe, cada
+  campo que muda mostra o valor atual riscado embaixo (`dados.antes`); a linha que não muda nada é
+  **"Sem alteração"** (`sem_alteracao`, contador próprio, não é reenviada nem gravada). Avisos em
+  amarelo (`aviso`) nas linhas válidas: UF muda (muda o preço dos produtos vendidos pela filial e as
+  UFs das campanhas), regional muda (muda o acesso de quem está vinculado pela regional), regional criada ou renomeada e
+  filial inativa atualizada. O status `sem_alteracao` é opcional no contrato genérico
+  (`spreadsheet-import/types.ts`): as outras importações não o usam.
+- **Reimportar** atualiza pelo código e **não mexe na situação** (filial inativada continua
+  inativa; nova entra ativa). Regional, endereço ou coordenadas vazios não mexem no que já
+  existe.
+- Uma linha recusada ao gravar (ex.: regional inativada entre a prévia e a confirmação) entra nas
+  recusadas e não interrompe as demais. A regional que essa linha criou ou renomeou antes de gravar
+  a filial fica gravada (com a própria auditoria).
+
+## Regionais
+
+Agrupam filiais da empresa. Não são um nível acima da empresa nem um escopo novo: servem para
+organizar filiais e para **vincular usuários a todas as filiais de uma regional**
+(`modules/users-access.md`).
+
+- Coleção `regions` (`src/lib/db/models/Region.ts`): `companyId`, `codigo` (maiúsculo, único na
+  empresa), `nome` (único na empresa), `ativa`. Serviço `region-service.ts`; duplicado → 409
+  (`REGION_CODE_TAKEN`/`REGION_NAME_TAKEN`); auditoria `Regional` (`CRIAR`/`ATUALIZAR`).
+- **Sem exclusão**: desativar. Regional inativa sai dos seletores e deixa de dar acesso a quem
+  está vinculado por ela.
+- Rotas globais: `GET/POST /api/companies/{id}/regions`, `PATCH /api/companies/{id}/regions/{regionId}`;
+  a lista traz `filiaisCount`. Empresa inexistente → 404.
+- Tela: `RegionsPanel` + `RegionFormDialog` na página da empresa, acima das filiais.
+- Dashboard (aba Resultados da Diretoria) agrupa o convertido pelo nome da regional da filial.
+
+## Permissões
+
+`companies.view`, `companies.edit`, `branches.edit` (filiais **e regionais**), `branches.import`
+(planilha de filiais e regionais) — ver matriz em `modules/permissions.md`. A lista de regionais também abre com `users.view` (vínculo de usuários).
+
+---
+
+**Última atualização**: 2026-10-16

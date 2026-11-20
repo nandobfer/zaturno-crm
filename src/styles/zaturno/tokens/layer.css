@@ -1,0 +1,13 @@
+/*
+ * Camadas (z-index). Nunca use números soltos: cada camada tem um papel.
+ * Menus e popovers ficam acima do modal porque podem abrir de dentro dele.
+ */
+:root {
+  --sp-layer-sticky: 100; /* cabeçalhos fixos de tabela, barras de ação */
+  --sp-layer-navigation: 200; /* barra superior, menu lateral */
+  --sp-layer-blanket: 300; /* fundo escurecido atrás do modal */
+  --sp-layer-modal: 400; /* modais e gavetas */
+  --sp-layer-popover: 500; /* menus, popovers, listas de seleção */
+  --sp-layer-toast: 600; /* notificações */
+  --sp-layer-tooltip: 700; /* dicas */
+}

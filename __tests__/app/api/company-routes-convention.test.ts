@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, relative } from 'node:path'
+
+/**
+ * Convenção das rotas de empresa: todo handler exportado em `src/app/api/[slug]/**` precisa ser
+ * criado por `withCompanyRoute` (autenticação → acesso à empresa 404 → permissão 403 → escopos).
+ * E todo modelo de negócio indexa `companyId` como prefixo.
+ */
+
+const ROOT = join(process.cwd(), 'src/app/api/[slug]')
+const METHOD = /export\s+(?:const|async\s+function|function)\s+(GET|POST|PUT|PATCH|DELETE)\b([^\n]*)/g
+
+function routes(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name)
+    return statSync(path).isDirectory() ? routes(path) : name === 'route.ts' ? [path] : []
+  })
+}
+
+describe('rotas de empresa', () => {
+  const files = routes(ROOT)
+
+  it('existem rotas de empresa', () => {
+    expect(files.length).toBeGreaterThan(10)
+  })
+
+  it('todo handler exportado usa withCompanyRoute', () => {
+    const offenders: string[] = []
+    for (const file of files) {
+      const source = readFileSync(file, 'utf8')
+      for (const match of source.matchAll(METHOD)) {
+        if (!/=\s*withCompanyRoute\b/.test(match[2] ?? '')) offenders.push(`${relative(process.cwd(), file)} → ${match[1]}`)
+      }
+    }
+    expect(offenders).toEqual([])
+  })
+})
+
+describe('índices dos modelos de negócio', () => {
+  const MODELS = join(process.cwd(), 'src/lib/db/models')
+  /**
+   * Coleções globais (sem `companyId`). O Aprender é global por desenho: o recorte por empresa é a lista
+   * `empresas` de cada curso, avaliada em `canSeeCourse`, e não um filtro de coleção.
+   */
+  const GLOBAL = new Set(['AuditLog.ts', 'Company.ts', 'User.ts', 'Role.ts', 'RoleHierarchy.ts', 'Integration.ts', 'IntegrationLog.ts', 'IntegrationStatus.ts', 'CronJobState.ts', 'LearningCategory.ts', 'LearningCourse.ts', 'LearningLesson.ts', 'LearningProgress.ts'])
+  /**
+   * Exceções justificadas: o inbound procura o número ANTES de saber a empresa (research R9); o
+   * evento `template.status` procura o dono do template (o id da Meta é único) antes de saber a empresa;
+   * a API de entrada procura o token pelo hash antes de saber a empresa (ADR 0001); o último acesso
+   * é lido por usuário em todas as empresas dele (tela de seleção de empresa); o consumo de IA
+   * (`ai_usage_logs`) é global por uso (`feature`, sem empresa em chamadas de teste) e por chave de API
+   * do provedor (`provider + apiKeyId`, filtro da aba Consumo da integração global), o consumo do
+   * storage (`storage_usage_logs`) é global do bucket (`resource`), e o índice de expiração (TTL)
+   * precisa ser um campo único `createdAt`; a limpeza das explicações do Garimpeiro também é TTL
+   * (campo único `criadaEm`); a rotina diária do Garimpeiro e o interruptor global procuram as empresas
+   * ligadas antes de saber a empresa (`{ ativo: true }`).
+   */
+  const ALLOWED = new Set(['CompanyAccess.ts: índice começa por userId', 'Contact.ts: índice começa por celular', 'CompanyApiToken.ts: índice começa por hash', 'CompanyApiToken.ts: índice começa por companyIds', 'AiUsageLog.ts: índice começa por feature', 'AiUsageLog.ts: índice começa por createdAt', 'AiUsageLog.ts: índice começa por provider', 'StorageUsageLog.ts: índice começa por resource', 'StorageUsageLog.ts: índice começa por createdAt', 'GarimpeiroExplanation.ts: índice começa por criadaEm', 'GarimpeiroSettings.ts: índice começa por ativo'])
+
+  it('todo índice composto de coleção de empresa começa por companyId', () => {
+    const offenders: string[] = []
+    for (const name of readdirSync(MODELS).filter((file) => file.endsWith('.ts') && !GLOBAL.has(file))) {
+      const source = readFileSync(join(MODELS, name), 'utf8')
+      if (!source.includes('companyId')) continue
+      for (const match of source.matchAll(/\.index\(\s*\{\s*([a-zA-Z_."]+)\s*:/g)) {
+        const finding = `${name}: índice começa por ${match[1]}`
+        if (match[1] !== 'companyId' && !ALLOWED.has(finding)) offenders.push(finding)
+      }
+    }
+    expect(offenders).toEqual([])
+  })
+})

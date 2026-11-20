@@ -1,0 +1,19 @@
+/*
+ * Tema claro/escuro.
+ * Os tokens de cor usam light-dark(claro, escuro); quem escolhe o lado é o color-scheme.
+ * Sem data-theme (ou sem JavaScript), vale a preferência do sistema.
+ * data-theme vale em qualquer elemento, não só no <html>: um trecho pode ter tema próprio (componente Theme).
+ * light-dark() é resolvido onde a variável é declarada, por isso os blocos de tokens (color, elevation, brands)
+ * são declarados também em [data-theme].
+ */
+:root {
+  color-scheme: light dark;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+}

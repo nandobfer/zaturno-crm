@@ -1,0 +1,290 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const { mocks, lean, db, finds } = vi.hoisted(() => {
+  // Banco simulado para as leituras em lote de vínculos (`find().select().lean()`).
+  const db = {
+    companies: new Set<string>(),
+    branches: new Map<string, string>(),
+    regions: new Map<string, string>(),
+  }
+  type Query = { _id: { $in: string[] }; companyId: { $in: string[] } }
+  const rows = (key: 'branches' | 'regions') => (q: Query, owners = db[key]) =>
+    q._id.$in.filter((id) => owners.has(id) && q.companyId.$in.includes(owners.get(id)!)).map((id) => ({ _id: id, companyId: owners.get(id) }))
+  const chain = (fn: (q: Query) => unknown) => (q: Query) => ({ select: () => ({ lean: async () => fn(q) }) })
+  return {
+  db,
+  lean: (fn: (...a: unknown[]) => unknown) => (...args: unknown[]) => ({ lean: () => fn(...args) }),
+  finds: {
+    company: vi.fn(chain((q) => q._id.$in.filter((id) => db.companies.has(id)).map((id) => ({ _id: id })))),
+    branch: chain(rows('branches')),
+    region: chain(rows('regions')),
+  },
+  mocks: {
+  exists: vi.fn(),
+  findById: vi.fn(),
+  findOneAndUpdate: vi.fn(),
+  deleteOne: vi.fn(),
+  save: vi.fn(),
+  companyCount: vi.fn(),
+  branchCount: vi.fn(),
+  regionCount: vi.fn(),
+  getRoles: vi.fn(),
+  recordAudit: vi.fn(),
+  updateOne: vi.fn(),
+  account: {
+    createAccountId: vi.fn(),
+    getAssignment: vi.fn(),
+    listAssignments: vi.fn(),
+    setAssignment: vi.fn(),
+  },
+  userFind: vi.fn(),
+  },
+  }
+})
+
+vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
+vi.mock('@/lib/db/models/User', () => {
+  function User(this: Record<string, unknown>, data: Record<string, unknown>) {
+    Object.assign(this, data, { _id: 'eeeeeeeeeeeeeeeeeeeeeeee' })
+  }
+  User.prototype.set = vi.fn()
+  User.prototype.save = function () {
+    return mocks.save(this)
+  }
+  User.prototype.toObject = function () {
+    return { ...this }
+  }
+  Object.assign(User, { exists: mocks.exists, findById: lean(mocks.findById), findOneAndUpdate: lean(mocks.findOneAndUpdate), deleteOne: mocks.deleteOne, updateOne: mocks.updateOne, find: () => ({ sort: () => ({ lean: mocks.userFind }) }) })
+  return { User }
+})
+vi.mock('@/lib/db/models/Role', () => ({ Role: {} }))
+vi.mock('@/lib/db/models/Company', () => ({ Company: { countDocuments: mocks.companyCount, find: finds.company } }))
+vi.mock('@/lib/db/models/Branch', () => ({ Branch: { countDocuments: mocks.branchCount, find: finds.branch } }))
+vi.mock('@/lib/db/models/Region', () => ({ Region: { countDocuments: mocks.regionCount, find: finds.region } }))
+vi.mock('@/lib/db/models/RoleHierarchy', () => ({ comPosicao: vi.fn() }))
+vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
+vi.mock('@/lib/auth/access', () => ({ getRolesByIds: mocks.getRoles }))
+vi.mock('@/features/users/services/account-admin', () => mocks.account)
+vi.mock('@/lib/companies/logo', () => ({ getCompanyLogoUrl: async (key?: string) => (key ? `https://s3.test/${key}` : null) }))
+
+import { createUser, deleteUser, listUsers, updateUser } from '@/features/users/services/user-admin-service'
+import { buildAuthContext } from '@/lib/auth/context'
+import { makeRoleRow, makeUser, IDS } from '../../helpers/auth'
+
+const roleRow = (slug: string) => ({ ...makeRoleRow(slug), id: `role-${slug}` })
+const admin = buildAuthContext(makeUser(['admin']))
+const gerente = buildAuthContext(makeUser(['gerente']))
+const TARGET = 'eeeeeeeeeeeeeeeeeeeeeeee'
+const empresas = [{ companyId: IDS.companyA, filiais: [IDS.branch1], regionais: [] }]
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  db.companies = new Set([IDS.companyA])
+  db.branches = new Map([[IDS.branch1, IDS.companyA]])
+  db.regions = new Map()
+  mocks.exists.mockResolvedValue(null)
+  mocks.companyCount.mockResolvedValue(1)
+  mocks.branchCount.mockResolvedValue(1)
+  mocks.getRoles.mockImplementation(async (ids: string[]) => ids.map((id) => roleRow(id.replace('role-', ''))))
+  mocks.account.getAssignment.mockResolvedValue({ roles: [], extra: { empresas: [] } })
+  mocks.account.createAccountId.mockReturnValue('auth_novo')
+})
+
+const TEL = '5544999998888'
+const novo = (extra: Record<string, unknown> = {}) => ({ nome: 'Ana', email: 'ana@x.com', telefone: TEL, ativo: true, cargos: [] as string[], empresas, ...extra })
+
+describe('cadastrar usuário', () => {
+  it('gera o id da conta, grava o perfil (com celular) e a atribuição; audita sem senha', async () => {
+    const dto = await createUser(novo({ cargos: ['role-vendedor'] }), admin)
+    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ authId: 'auth_novo', email: 'ana@x.com', telefone: TEL }))
+    expect(mocks.account.setAssignment).toHaveBeenCalledWith('auth_novo', { roles: ['role-vendedor'], extra: { empresas } })
+    expect(dto).toMatchObject({ telefone: TEL, cargos: [expect.objectContaining({ id: 'role-vendedor' })], empresas })
+    expect(dto).not.toHaveProperty('emailBoasVindas')
+    const audit = mocks.recordAudit.mock.calls[0]![0] as { depois: Record<string, unknown> }
+    expect(audit.depois).toMatchObject({ telefone: TEL, cargos: ['role-vendedor'] })
+  })
+
+  it('Mongo falhou: nada de atribuição nem auditoria', async () => {
+    mocks.save.mockRejectedValueOnce(new Error('mongo fora'))
+    await expect(createUser(novo(), admin)).rejects.toThrow('mongo fora')
+    expect(mocks.account.setAssignment).not.toHaveBeenCalled()
+    expect(mocks.recordAudit).not.toHaveBeenCalled()
+  })
+
+  it('inativo: grava o perfil com ativo=false (sem acesso)', async () => {
+    await createUser(novo({ ativo: false }), admin)
+    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ ativo: false }))
+  })
+
+  it('e-mail já cadastrado → 409; filial de outra empresa → 400', async () => {
+    mocks.exists.mockResolvedValue({ _id: 'x' })
+    await expect(createUser(novo(), admin)).rejects.toMatchObject({ status: 409 })
+    mocks.exists.mockResolvedValue(null)
+    mocks.branchCount.mockResolvedValue(0)
+    await expect(createUser(novo(), admin)).rejects.toMatchObject({ status: 400 })
+  })
+
+  it('vínculo por regional: grava a regional; regional de outra empresa ou inativa → 400', async () => {
+    const porRegional = [{ companyId: IDS.companyA, filiais: [], regionais: ['cccccccccccccccccccccccc'] }]
+    mocks.regionCount.mockResolvedValue(1)
+    await createUser(novo({ empresas: porRegional }), admin)
+    expect(mocks.regionCount).toHaveBeenCalledWith({ _id: { $in: porRegional[0]!.regionais }, companyId: IDS.companyA, ativa: true })
+    expect(mocks.account.setAssignment).toHaveBeenCalledWith('auth_novo', { roles: [], extra: { empresas: porRegional } })
+
+    mocks.regionCount.mockResolvedValue(0)
+    await expect(createUser(novo({ empresas: porRegional }), admin)).rejects.toMatchObject({ status: 400, code: 'INVALID_REGION' })
+  })
+
+  it('não concede cargo acima do próprio (Gerente não dá Administrador)', async () => {
+    await expect(createUser(novo({ cargos: ['role-admin'], empresas: [] }), gerente)).rejects.toMatchObject({ status: 403 })
+  })
+})
+
+describe('editar usuário', () => {
+  const active = { _id: TARGET, authId: 'user_t', nome: 'Téo', email: 't@x.com', ativo: true }
+
+  it('grava cargos/vínculos na atribuição e audita antes/depois', async () => {
+    mocks.findById.mockResolvedValue(active)
+    mocks.account.getAssignment.mockResolvedValue({ roles: ['role-vendedor'], extra: { empresas: [] } })
+    await updateUser(TARGET, { empresas }, admin)
+    expect(mocks.account.setAssignment).toHaveBeenCalledWith('user_t', { roles: ['role-vendedor'], extra: { empresas } })
+    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ acao: 'ATUALIZAR', entidade: 'Usuario' }))
+  })
+
+  it('desativar grava ativo=false no perfil (bloqueia o acesso)', async () => {
+    mocks.findById.mockResolvedValue(active)
+    mocks.findOneAndUpdate.mockResolvedValue({ ...active, ativo: false })
+    const dto = await updateUser(TARGET, { ativo: false }, admin)
+    expect(mocks.findOneAndUpdate).toHaveBeenCalledWith({ _id: TARGET }, expect.objectContaining({ $set: { ativo: false } }), expect.anything())
+    expect(dto.ativo).toBe(false)
+  })
+
+  it('trocar o celular grava no CRM e audita', async () => {
+    mocks.findById.mockResolvedValue({ ...active, telefone: '5544999990000' })
+    mocks.account.getAssignment.mockResolvedValue({ roles: [], extra: { empresas: [] } })
+    await updateUser(TARGET, { telefone: TEL }, admin)
+    expect(mocks.updateOne).toHaveBeenCalledWith({ _id: TARGET }, { $set: { telefone: TEL } })
+    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ acao: 'ATUALIZAR', antes: { telefone: '5544999990000' }, depois: { telefone: TEL } }))
+  })
+
+  it('mesmo celular não grava o Mongo', async () => {
+    mocks.account.getAssignment.mockResolvedValue({ roles: [], extra: { empresas: [] } })
+    mocks.findById.mockResolvedValue({ ...active, telefone: TEL })
+    await updateUser(TARGET, { telefone: TEL }, admin)
+    expect(mocks.updateOne).not.toHaveBeenCalled()
+  })
+
+  it('ninguém se desativa; usuário acima na hierarquia → 403', async () => {
+    mocks.findById.mockResolvedValue({ ...active, _id: IDS.user })
+    mocks.account.getAssignment.mockResolvedValue({ roles: [], extra: { empresas: [] } })
+    await expect(updateUser(IDS.user, { ativo: false }, admin)).rejects.toMatchObject({ status: 409 })
+
+    mocks.findById.mockResolvedValue(active)
+    mocks.account.getAssignment.mockResolvedValue({ roles: ['role-admin'], extra: { empresas: [] } })
+    await expect(updateUser(TARGET, { nome: 'X' }, gerente)).rejects.toMatchObject({ status: 403 })
+  })
+})
+
+describe('vínculos com empresas que não existem mais (externos)', () => {
+  const active = { _id: TARGET, authId: 'user_t', nome: 'Téo', email: 't@x.com', ativo: true }
+  const externo = { companyId: IDS.companyB, filiais: [IDS.branch2], regionais: [] }
+  const BRANCH_3 = '333333333333333333333333'
+  const APAGADA = 'dddddddddddddddddddddddd'
+
+  it('regressão: trocar só o nome não falha e não toca no vínculo externo', async () => {
+    mocks.findById.mockResolvedValue(active)
+    mocks.account.getAssignment.mockResolvedValue({ roles: ['role-vendedor'], extra: { empresas: [...empresas, externo] } })
+    mocks.findOneAndUpdate.mockResolvedValue({ ...active, nome: 'Teodoro' })
+    // O formulário reenvia só os vínculos locais que recebeu da listagem.
+    const dto = await updateUser(TARGET, { nome: 'Teodoro', empresas }, admin)
+    expect(mocks.companyCount).toHaveBeenCalledWith({ _id: { $in: [IDS.companyA] } })
+    expect(mocks.account.setAssignment).not.toHaveBeenCalled()
+    expect(dto.empresas).toEqual(empresas)
+    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ antes: { nome: 'Téo' }, depois: { nome: 'Teodoro' } }))
+  })
+
+  it('trocar as empresas locais mantém os externos na atribuição e fora da auditoria', async () => {
+    db.branches.set(BRANCH_3, IDS.companyA)
+    mocks.findById.mockResolvedValue(active)
+    mocks.account.getAssignment.mockResolvedValue({ roles: ['role-vendedor'], extra: { empresas: [...empresas, externo] } })
+    const novas = [{ companyId: IDS.companyA, filiais: [BRANCH_3], regionais: [] }]
+    await updateUser(TARGET, { empresas: novas }, admin)
+    expect(mocks.account.setAssignment).toHaveBeenCalledWith('user_t', { roles: ['role-vendedor'], extra: { empresas: [...novas, externo] } })
+    const audit = mocks.recordAudit.mock.calls[0]![0] as { antes: unknown; depois: unknown }
+    expect(audit.antes).toEqual({ empresas: [`${IDS.companyA}:${IDS.branch1}`] })
+    expect(audit.depois).toEqual({ empresas: [`${IDS.companyA}:${BRANCH_3}`] })
+  })
+
+  it('empresa inexistente pedida no payload continua 400 INVALID_COMPANY', async () => {
+    mocks.findById.mockResolvedValue(active)
+    mocks.account.getAssignment.mockResolvedValue({ roles: [], extra: { empresas: [externo] } })
+    mocks.companyCount.mockResolvedValue(0)
+    await expect(updateUser(TARGET, { empresas: [externo] }, admin)).rejects.toMatchObject({ status: 400, code: 'INVALID_COMPANY' })
+    expect(mocks.account.setAssignment).not.toHaveBeenCalled()
+  })
+
+  it('filial/regional apagada no vínculo local é descartada sem erro e sem auditoria', async () => {
+    mocks.findById.mockResolvedValue(active)
+    mocks.account.getAssignment.mockResolvedValue({
+      roles: [],
+      extra: { empresas: [{ companyId: IDS.companyA, filiais: [IDS.branch1, APAGADA], regionais: [APAGADA] }, externo] },
+    })
+    await updateUser(TARGET, {}, admin)
+    expect(mocks.account.setAssignment).toHaveBeenCalledWith('user_t', { roles: [], extra: { empresas: [...empresas, externo] } })
+    expect(mocks.recordAudit).not.toHaveBeenCalled()
+  })
+
+  it('listagem devolve só vínculos locais, sem filiais/regionais inexistentes, em lote', async () => {
+    mocks.userFind.mockResolvedValue([active, { ...active, _id: 'ffffffffffffffffffffffff', authId: 'user_u', email: 'u@x.com' }])
+    mocks.account.listAssignments.mockResolvedValue(
+      new Map([
+        ['user_t', { roles: [], extra: { empresas: [{ companyId: IDS.companyA, filiais: [IDS.branch1, APAGADA], regionais: [APAGADA] }, externo] } }],
+        ['user_u', { roles: [], extra: { empresas: [externo] } }],
+      ]),
+    )
+    const [teo, outro] = await listUsers()
+    expect(teo!.empresas).toEqual(empresas)
+    expect(outro!.empresas).toEqual([])
+    expect(finds.company).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('excluir usuário', () => {
+  const active = { _id: TARGET, authId: 'user_t', nome: 'Téo', email: 't@x.com', ativo: true }
+
+  it('remove o perfil do Mongo (com a atribuição), auditando os dados anteriores', async () => {
+    mocks.findById.mockResolvedValue(active)
+    mocks.account.getAssignment.mockResolvedValue({ roles: ['role-vendedor'], extra: { empresas } })
+    await deleteUser(TARGET, admin)
+    expect(mocks.deleteOne).toHaveBeenCalledWith({ _id: TARGET })
+    expect(mocks.recordAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ acao: 'EXCLUIR', entidade: 'Usuario', entidadeId: TARGET, antes: expect.objectContaining({ nome: 'Téo', email: 't@x.com' }) }),
+    )
+  })
+
+  it('ninguém se exclui (409) nem exclui quem está acima na hierarquia (403)', async () => {
+    await expect(deleteUser(IDS.user, admin)).rejects.toMatchObject({ status: 409 })
+
+    mocks.findById.mockResolvedValue(active)
+    mocks.account.getAssignment.mockResolvedValue({ roles: ['role-admin'], extra: { empresas: [] } })
+    await expect(deleteUser(TARGET, gerente)).rejects.toMatchObject({ status: 403 })
+    expect(mocks.deleteOne).not.toHaveBeenCalled()
+  })
+
+  it('inexistente → 404', async () => {
+    mocks.findById.mockResolvedValue(null)
+    await expect(deleteUser(TARGET, admin)).rejects.toMatchObject({ status: 404 })
+    expect(mocks.deleteOne).not.toHaveBeenCalled()
+  })
+})
+
+describe('foto do usuário na lista', () => {
+  it('devolve a URL da foto do Meu perfil; sem foto, vazio', async () => {
+    const base = { _id: TARGET, authId: 'user_t', nome: 'Téo', email: 't@x.com', ativo: true }
+    mocks.userFind.mockResolvedValue([{ ...base, fotoKey: 'users/t/foto.webp' }, { ...base, _id: 'ffffffffffffffffffffffff', authId: 'user_u' }])
+    mocks.account.listAssignments.mockResolvedValue(new Map())
+    const [comFoto, semFoto] = await listUsers()
+    expect(comFoto!.fotoUrl).toBe('https://s3.test/users/t/foto.webp')
+    expect(semFoto!.fotoUrl).toBe('')
+  })
+})

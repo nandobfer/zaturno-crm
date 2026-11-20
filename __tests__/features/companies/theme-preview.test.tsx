@@ -1,0 +1,77 @@
+/** @vitest-environment happy-dom */
+
+import React from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { framerMotionMock } from '../../helpers/framer-motion'
+
+vi.mock('framer-motion', () => framerMotionMock())
+vi.mock('@/features/companies/components/CompanyLogoField', () => ({ CompanyLogoField: () => null }))
+vi.mock('@/features/companies/components/theme/CompanyCoverField', () => ({ CompanyCoverField: () => null }))
+vi.mock('@/features/users/hooks/useCurrentUser', () => ({
+  useCurrentUser: () => ({ data: { cargos: [{ nome: 'Vendedor', posicao: 3, ativo: true }, { nome: 'Gerente', posicao: 1, ativo: true }] } }),
+}))
+
+import { CompanyThemeForm } from '@/features/companies/components/theme/CompanyThemeForm'
+import type { CompanyDto } from '@/features/companies/types'
+
+afterEach(cleanup)
+
+const company: CompanyDto = {
+  id: 'c1', slug: 'acme', nome: 'Acme', ativa: true, corPrimaria: '#0B57C4', corSecundaria: null, entrada: false, filialEntradaId: null,
+  logoUrl: null, descricao: '', icone: 'predio', menu: 'marca', capa: null, filiaisCount: 0, usuariosCount: 0,
+}
+
+const preview = () => screen.getByRole('region', { name: 'Prévia da identidade visual' })
+const card = () => preview().querySelector('[data-brand]') as HTMLElement
+
+describe('aba Tema da empresa (#189)', () => {
+  it('trocar a cor atualiza a marca da prévia na hora; cor ajustada avisa a cor final', () => {
+    render(<CompanyThemeForm company={company} readOnly={false} saving={false} onSubmit={vi.fn()} />)
+    expect(card().style.getPropertyValue('--sp-brand-bold-light')).toBe('#0B57C4')
+    fireEvent.input(screen.getByLabelText('Escolher a cor da marca'), { target: { value: '#fce500' } })
+    expect(card().style.getPropertyValue('--sp-brand-bold-light')).not.toBe('#0B57C4')
+    expect(screen.getByText(/^Ajustada para #[0-9A-F]{6} no tema claro$/)).toBeTruthy()
+  })
+
+  it('cartão da prévia com o cargo mais alto de quem edita, a descrição e o ícone escolhido', () => {
+    render(<CompanyThemeForm company={company} readOnly={false} saving={false} onSubmit={vi.fn()} />)
+    expect(within(preview()).getByText('Gerente')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Descrição'), { target: { value: 'Pneus e serviços' } })
+    expect(within(preview()).getByText('Pneus e serviços')).toBeTruthy()
+    expect(screen.getByText('16/80')).toBeTruthy()
+    fireEvent.click(screen.getByRole('radio', { name: 'Caminhão' }))
+    expect(within(card()).getByTestId('company-seal-icon').getAttribute('data-icon')).toBe('caminhao')
+  })
+
+  it('fundo do menu Escuro: a moldura do tema Padrão fica escura; Claro e Escuro não mudam', () => {
+    render(<CompanyThemeForm company={company} readOnly={false} saving={false} onSubmit={vi.fn()} />)
+    fireEvent.click(screen.getByRole('radio', { name: 'Escuro' }))
+    expect(screen.getByTestId('frame-sidebar-default').style.colorScheme).toBe('dark')
+    expect(screen.getByTestId('frame-sidebar-light').style.colorScheme).toBe('light')
+  })
+
+  it('com logo, o ícone continua escolhível (menu lateral e seletor de CRM); salvar envia só o tema', async () => {
+    const onSubmit = vi.fn()
+    render(<CompanyThemeForm company={{ ...company, logoUrl: 'https://s3/logo.png' }} readOnly={false} saving={false} onSubmit={onSubmit} />)
+    expect(screen.getByRole('radiogroup', { name: 'Ícone' })).toBeTruthy()
+    expect(screen.getByText('Aparece no menu lateral e no seletor de CRM. No selo da barra e no cartão do hub, vale o logo.')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Descrição'), { target: { value: 'Concessionária' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    expect(onSubmit.mock.calls[0]![0]).toEqual({ corPrimaria: '#0B57C4', corSecundaria: null, descricao: 'Concessionária', icone: 'predio', menu: 'marca' })
+  })
+
+  it('depois de salvar (regressão), "Salvar" e "Desfazer" voltam a desabilitar; falhou, continuam', async () => {
+    const onSubmit = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    render(<CompanyThemeForm company={company} readOnly={false} saving={false} onSubmit={onSubmit} />)
+    fireEvent.change(screen.getByLabelText('Descrição'), { target: { value: 'Pneus' } })
+    const salvar = screen.getByRole('button', { name: 'Salvar' }) as HTMLButtonElement
+    fireEvent.click(salvar)
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+    expect(salvar.disabled).toBe(false)
+    fireEvent.click(salvar)
+    await waitFor(() => expect(salvar.disabled).toBe(true))
+    expect((screen.getByRole('button', { name: 'Desfazer' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+})

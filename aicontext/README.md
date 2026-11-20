@@ -1,0 +1,127 @@
+# Documentação de Contexto para IA — CRM Marketing Campanhas
+
+Esta pasta contém documentação estruturada para desenvolvimento assistido por inteligência
+artificial no projeto CRM Marketing Campanhas (Zaturno).
+
+O CRM é um **multiplicador de CRM**: cada empresa cadastrada tem o seu próprio CRM, com
+identidade visual própria, servido pelo mesmo app, no mesmo domínio e no mesmo banco. A empresa é
+selecionada pela URL através do seu identificador (`slug`), por exemplo `/<slug>/campanhas`.
+
+## Índice de Arquivos
+
+### Diretrizes Gerais
+
+**[use-sempre-que-desenvolver.md](./use-sempre-que-desenvolver.md)**
+- Regras e princípios fundamentais do projeto
+- Empresa pela URL (slug), filtro por `companyId` e 404 genérica
+- Nomenclatura e estrutura de arquivos
+- Auditoria, logging, tratamento de erros, testes e segurança
+
+### Tema, Componentes e Experiência
+
+**[use-para-atualizar-tema-e-componentes-ui.md](./use-para-atualizar-tema-e-componentes-ui.md)**
+- Tema por empresa (cores e logo do cadastro)
+- Shadcn/Radix, sonner, lucide-react, date-fns
+- Animações com Framer Motion, kanban com dnd-kit, mock em testes
+- Formulários, filtros na URL, listas virtualizadas, importação de planilhas
+
+### Diretrizes e Decisões Arquiteturais
+
+**[use-diretrizes-do-projeto.md](./use-diretrizes-do-projeto.md)**
+- Visão geral da arquitetura do projeto
+- Decisões técnicas e suas motivações (autenticação a definir — Auth.js, MongoDB, multi-empresa por slug, permissões,
+  WhatsApp em desenvolvimento, ausência de workers, Vercel/Docker, Framer Motion, Pusher, S3)
+- Padrões de segurança, API, UI, testes e documentação
+- Checklist de qualidade
+
+## Módulos de Negócio (`modules/`)
+
+| Arquivo | Módulo | Quando consultar |
+|---|---|---|
+| `modules/permissions.md` | Permissões e autorização | Catálogo, pacote `@nandobfer/perfix`, escopos `filial`/`carteira`, avaliação obrigatória e matriz de guardas UI/API |
+| `modules/companies.md` | Empresas, filiais e acesso por slug | Resolução `/[slug]`, 404 genérica, tema/logo da empresa, empresa de entrada, cadastro de filiais |
+| `modules/users-access.md` | Usuários e vínculos | Atribuições em `users.atribuicao`, vínculos empresa/filial, distribuição de cargos, `/api/users/me` |
+| `modules/clients.md` | Clientes, contatos e memórias | Cadastro, escopos `filial`/`carteira` em clientes, contatos (E.164, principal), contato não identificado, memórias, importação por planilha (fluxo genérico `spreadsheet-import`) |
+| `modules/agenda.md` | Tarefas e Agenda | Telas `/[slug]/tarefas` e `/[slug]/agenda`: tarefas (Atrasada derivada, concluir/adiar/cancelar/repassar com histórico), compromissos (Dia/Semana, arrastar reagenda), tipos de compromisso, blocos na ficha, permissões `agenda.own`/`agenda.team` |
+| `modules/visits.md` | Visitas e check-in | Opcional por empresa (Configurações › Carteira › Visitas): check-in com localização/foto e raio, check-out com resultado e formulário, próximo passo, visita planejada pela Agenda, ciclo por importância ("Visita vencida"/"Nunca visitado"), rotina `visitas` (lembrete de 4 h e fechamento à meia-noite), fila sem internet, tela `/[slug]/visitas`, histórico na ficha, permissões `visits.*`/`settings.portfolio.visits` |
+| `modules/my-day.md` | Meu dia e resumo matinal | Tela `/[slug]/meu-dia` (Compromissos de hoje, Tarefas até hoje, Quem atender hoje com motivos), preferências do vendedor (celular, receber o resumo), Configurações › Carteira › Resumo matinal, rotina `resumo-matinal` (texto ou template), permissões `my_day.view`/`settings.portfolio.morning_summary` |
+| `modules/portfolio.md` | Minha carteira | Tela `/[slug]/carteira`: clientes do vendedor em ordem de prioridade, visão Da equipe, Criar/Abrir lead, aba Bolsão com Assumir, selos de cobertura e de devolução, Pedir mais clientes, permissão `clients.portfolio` |
+| `modules/portfolios.md` | Carteiras (movimentação da carteira) | Tela `/[slug]/carteiras`: transferência em lote, cobertura temporária, Devolução ao Bolsão (contato, aviso, rotina), pedidos de cliente (Pedir para minha carteira, Pedir mais clientes), Pendências, permissões `portfolios.*` |
+| `modules/offers.md` | Produtos e ofertas | Catálogo de produtos (SKU, preço, imagem), ofertas com vários produtos e desconto por produto, telas Produtos (abas Geral/Ofertas) e Ofertas, sobreposição, trava por campanha, preço das ofertas nas cotações, planilhas e API |
+| `modules/campaigns.md` | Campanhas | Ciclo de vida e aprovação (autoaprovação, histórico, situação Ativa/Encerrada pelo período), regras e metas, público (situação e frequência de compra, período de compra, faturamento, vendedor, categoria nas regras, lista importada, tirados à mão), filtros em grupos, painel do público (por situação, quanto cada filtro tira) e régua de exclusão, oferta opcional (oferta, produtos avulsos ou sem oferta), plano de envio e limite diário do canal, alocação, custo estimado, template da campanha (lista aprovada, variáveis, cabeçalho de mídia), aprovação e disparo em desenvolvimento |
+| `modules/funnel.md` | Funil, cotações e ficha do cliente | Etapas/transições, ordem dos cards, interesse, atribuição e rodízio, cotações com vários produtos (oferta ou tabela), piso de preço, cancelamento, alerta de crédito e escolha da cotação aceita na conversão, ficha, resposta otimista e tempo real |
+| `modules/proposals.md` | Propostas | Modelos de proposta por filial (Configurações › Vendas: imagem, texto com variáveis, validade, pagamento), emissão versionada em PDF a partir da cotação, revalidação de preços da vencida, selos (vencida, desatualizada, cancelada), envio pelo WhatsApp (documento ou template), status de entrega, resposta do cliente (aceita/recusada) |
+| `modules/conversations.md` | Atendimento (conversas) | Lista e linha do tempo, guardas do compositor, envio/reenvio, assumir/devolver, opt-out, contato não identificado, SLA e filas |
+| `modules/sales-agent.md` | Agente Vendedor | Atendimento por IA no WhatsApp (Prospecção/Lead), configuração por empresa (roteiro, fichas, assuntos, oportunidades), base de conhecimento por documentos (leitura pela IA, sugestões, consulta nas conversas), substituto sem estoque, motor e regras fixas, passagem com resumo e cotação montada, memórias do contato, simulador, atuação |
+| `modules/garimpeiro.md` | Agente Garimpeiro | Classificação da base em classes da empresa (regras fixas), recompra, indicados na campanha (motivos e congelamento), Oportunidades, Resultado das indicações, histórico de compras guardado (`client_purchases`: conversões), subagentes de IA |
+| `modules/ai.md` | Inteligência artificial | Integração `ai` e provedores da lista padrão (Google, OpenAI, Anthropic, OpenCode Go, DeepSeek, JEV) pela Vercel AI SDK, chaveiro de chaves de API, fallback de provedor/modelo, JEV (decisão estruturada em três faixas; pontos fixos do Agente Vendedor e ferramenta `consultar_jev`), usos "Agente Vendedor", "Resumo", "Transcrição de áudio" e "Leitura de documentos", memórias globais e da empresa, consumo |
+| `modules/alerts.md` | Central de alertas | Sino da barra superior, tela `/[slug]/alertas`, Configurações › Alertas, tipos (Atividade vencida, Lead sem responsável, Proposta sem resposta, Lead parado, Visita atrasada, Sem próxima ação), ciclo por ocorrência (fecha sozinho, reabre, resolver/ignorar), rotina `central-de-alertas` (15 min), permissões `alerts.*`/`settings.alerts.*`, tempo real `alerts-changed` |
+| `modules/dashboard.md` | Dashboard | Abas por papel, aba lembrada, filtros na URL, tendência, indicadores de cada aba, privacidade da Diretoria, métricas "Em desenvolvimento" |
+| `modules/learning.md` | Aprender — painel de cursos e área dos alunos | Administração › Cursos (`learning.manage`): categorias, cursos e aulas, endereço (slug) editável, vídeo em partes no S3, acesso por empresa E perfil (`canSeeCourse`), grupo Aprender em Perfis, auditoria e tempo real (`private-learning`). Área dos alunos `/aprender`: botão de ajuda, Início, Cursos, Curso, Aula, Meu aprendizado, regras de progresso, `/api/learning/me/**`, auditoria do progresso e canal `private-learning-catalog` |
+| `modules/audit.md` | Trilha de auditoria global | Página `/administracao/auditoria`, filtros (Período, Usuários, Ação, Entidade, Empresa/Global), `GET /api/audit-logs` (`audit.view`) |
+| `modules/integrations.md` | Integrações e agendador | Pusher, SMTP, S3, API do CRM, Crons (Docker/Vercel), Inteligência artificial (provedores como integrações-filhas) |
+| `modules/data-sources.md` | Fontes de dados por empresa | De onde vêm clientes, produtos e ofertas de cada empresa (API de entrada, planilha); regionais e filiais são do cadastro, formato do CRM, motor, vínculo `externo`, capacidades (ADR 0001) |
+| `modules/stock.md` | Estoque por filial | Fonte do estoque (planilha ou API de entrada), saldos por produto e filial, situação (Disponível, Estoque baixo, Sem estoque, Desatualizado, Sem informação), tela Estoque, coluna e aba em Produtos, Consultar estoque, selos na cotação, ofertas e campanhas, cobertura, Agente Vendedor e permissões `stock.view`/`stock.import` |
+| `modules/unclosed-quotes.md` | Cotações não fechadas | Regra comum (enviada, Perdida ou Vencida, saída do cliente por conversão ou compra mensal), recortes (período, situação, motivo, produto, valor), leitura única e uso no Segmento da campanha, no público pronto e na Lista do funil |
+| `modules/audience-presets.md` | Públicos prontos das campanhas | Configurações › Públicos prontos (seis padrão, criar/editar/ativar/reordenar, período relativo), cartões na etapa Segmento com a contagem do dia, disponibilidade por empresa, permissão `settings.audiences.edit` |
+| `modules/purchase-history.md` | Histórico de compras por produto | Compras mensais por cliente × produto × filial vindas da planilha ou da API de entrada (`purchase_history`), chave pelo SKU, Demanda prevista da cobertura do estoque e filtro "Compra de produtos" das campanhas, permissão `purchase_history.import` |
+| `modules/custom-fields.md` | Campos personalizados | Campos próprios de cada empresa no cliente (definição, valores em `clients.campos`, trava da fonte, aba "Ficha do cliente", ADR 0002) |
+| `modules/settings.md` | Configurações da empresa | Página `/[slug]/configuracoes` com abas (Fontes de dados, Ficha do cliente, Produtos, Dashboards, Metas, Públicos prontos, Alertas, Carteira, Vendas, Agentes); componentes de template do WhatsApp reaproveitados |
+
+Novos módulos (por exemplo `contacts`, `campaigns`) ganham um arquivo aqui quando forem
+implementados, conforme o fluxo obrigatório do `AGENTS.md`.
+
+## Quando Consultar Cada Arquivo
+
+| Situação | Arquivo a Consultar |
+|---|---|
+| Regras gerais de desenvolvimento | `use-sempre-que-desenvolver.md` |
+| Criar página ou API que opera dados de uma empresa | `use-sempre-que-desenvolver.md`, seção "Empresa pela URL" |
+| Entender decisões arquiteturais | `use-diretrizes-do-projeto.md` |
+| Criar ou alterar recurso, tela, módulo ou API sujeito a autorização | `modules/permissions.md` |
+| Tema, componente, animação, formulário ou lista | `use-para-atualizar-tema-e-componentes-ui.md` |
+| Tempo real (Pusher) | `use-sempre-que-desenvolver.md`, seção "Tempo real" |
+| Construir tela ou componente | `references/smart-desk` (implementação, somente leitura/cópia) — ver `AGENTS.md` seção 3, "Referências para construção" |
+| Mensageria, atendimento, WhatsApp ou disparo de campanhas | `modules/conversations.md` e `modules/campaigns.md` (o canal WhatsApp está em desenvolvimento: `src/features/whatsapp/outbound.ts`) |
+
+## Princípios-Chave
+
+1. **Fonte de Verdade**: este aicontext reflete o estado **atual do código**. Quando algo ainda
+   não existe, o documento diz explicitamente que é diretriz, não implementação.
+2. **Empresa pela URL**: toda leitura e mutação de dados de negócio é filtrada pelo `companyId`
+   resolvido do slug; slug inexistente ou sem acesso resulta na mesma 404 genérica.
+3. **Vocabulário**: "empresa", `companyId`, coleção `companies`. Não usar "tenant".
+4. **Permissões por pacote**: o mecanismo de autorização vem de `@nandobfer/perfix` (mesmo modelo
+   do Smart Desk); o CRM só declara as folhas do seu domínio e os adapters.
+5. **WhatsApp em desenvolvimento**: a integração externa de WhatsApp foi removida; envio,
+   recebimento, templates e disparo de campanhas serão reconstruídos dentro do produto. Até lá, o
+   aicontext descreve o comportamento atual ("em desenvolvimento").
+6. **Documentação por Contexto**: cada arquivo `use-*` fornece diretrizes para um cenário
+   específico; cada arquivo em `modules/` documenta um módulo de negócio.
+
+## Estrutura do Projeto
+
+```
+zaturno-crm/
+├── AGENTS.md               # Guia normativo para IA
+├── aicontext/              # Você está aqui
+├── docs/agents/            # Configuração das skills de engenharia
+├── src/
+│   ├── app/
+│   │   ├── [slug]/         # CRM de cada empresa (layout resolve a empresa → 404 genérica)
+│   │   ├── (admin)/administracao/  # Administração global (empresas, usuários, cargos, integrações)
+│   │   ├── (auth)/         # Login (Auth.js — a definir, ver docs/todo-auth.md)
+│   │   └── api/            # API Routes (`/api/[slug]/...` para dados de empresa)
+│   ├── components/         # ui (Shadcn), motion, feedback (vazio/erro/em desenvolvimento)
+│   ├── features/           # Módulos de negócio (companies, users, integrations, layout, whatsapp...)
+│   ├── hooks/              # Hooks genéricos
+│   ├── lib/                # auth, db, permissions, pusher, storage, email, integrations, logger
+│   ├── instrumentation.ts  # Agendador interno (Docker)
+│   └── middleware.ts       # Passagem + rotas públicas (TODO Auth.js)
+└── __tests__/              # Testes Vitest
+```
+
+---
+
+**Mantido por**: Equipe Zaturno
+**Última atualização**: 2026-09-26

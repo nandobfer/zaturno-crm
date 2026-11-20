@@ -1,0 +1,215 @@
+import mongoose, { Schema, type Model, type Types } from "mongoose"
+
+/**
+ * Mensagem (`messages`). `entregue`/`lida`/falha posterior chegam pelo canal WhatsApp (nunca
+ * simulados). `canalMessageId` deduplica o inbound e guarda o `providerMessageId` do outbound;
+ * `outboundMessageId` é o id do envio no canal.
+ */
+export const MESSAGE_TYPES = [
+    "text",
+    "template",
+    "interactive_buttons",
+    "button_reply",
+    "media",
+    "sticker",
+    "location",
+    "contacts",
+    "interactive_list",
+    "interactive_cta_url",
+    "location_request",
+    "flow_reply",
+    "order",
+    "unsupported",
+] as const
+export const MESSAGE_STATUSES = ["recebida", "enviando", "enviada", "entregue", "lida", "falha"] as const
+
+export type MessageType = (typeof MESSAGE_TYPES)[number]
+export type MessageStatus = (typeof MESSAGE_STATUSES)[number]
+
+/** Disponibilidade do arquivo no storage do CRM (mídia recebida baixada via `get_inbound_media`). */
+export const MEDIA_STATUSES = ["pendente", "disponivel", "expirada", "falha"] as const
+export type MediaStatus = (typeof MEDIA_STATUSES)[number]
+
+/**
+ * Transcrição automática de áudio recebido (GO-DEV-768). Ausente = áudio antigo (ou recebido sem
+ * transcrição configurada): o balão oferece "Transcrever". Só leitura: ninguém edita o texto.
+ */
+export const TRANSCRIPTION_STATUSES = ["pendente", "processando", "pronta", "falha"] as const
+export type TranscriptionStatus = (typeof TRANSCRIPTION_STATUSES)[number]
+
+export interface MessageTranscription {
+    status: TranscriptionStatus
+    texto?: string | null
+    /** Tentativas feitas na última rodada (a automática tenta de novo uma vez). */
+    tentativas: number
+    /** `automatica`: na chegada do áudio; `manual`: "Transcrever"/"Tentar de novo" no balão. */
+    origem: "automatica" | "manual"
+    /** Motivo técnico da falha (só servidor; não vai ao balão). */
+    erro?: string | null
+    /** Início do processamento (trava contra transcrições em paralelo). */
+    iniciadaEm?: Date | null
+    em?: Date | null
+}
+
+export interface MessageMedia {
+    mediaType: string
+    mimeType?: string
+    fileName?: string
+    fileSize?: number
+    sha256?: string
+    referenceUrl?: string
+    referenceHandle?: string
+    caption?: string
+    /** Chave no storage (prefixo da empresa): enviada pelo atendente ou baixada do canal WhatsApp. */
+    storageKey?: string
+    status?: MediaStatus
+    /** Figurinha animada. */
+    animated?: boolean
+    /** Nota de voz (gravada no compositor). */
+    voz?: boolean
+    duracaoSegundos?: number
+    transcricao?: MessageTranscription
+}
+
+export interface MessageLocation {
+    latitude: number
+    longitude: number
+    name?: string
+    address?: string
+    url?: string
+}
+
+export interface MessageSharedContact {
+    nome: string
+    telefones: Array<{ phone?: string; waId?: string; type?: string }>
+    emails?: Array<{ email: string; type?: string }>
+    empresa?: string
+    cargo?: string
+}
+
+export interface MessageListSection {
+    title?: string
+    rows: Array<{ id: string; title: string; description?: string }>
+}
+
+export interface MessageContent {
+    texto?: string
+    templateName?: string
+    /** Template enviado: id no canal e idioma (reenvio monta o mesmo payload). */
+    templateId?: string
+    language?: string
+    /** Valores de `{{n}}` do corpo, na ordem (`parametros[n - 1]`). */
+    parametros?: string[]
+    parametrosCabecalho?: Record<string, string>
+    parametrosBotoes?: Array<{ index: number; subType: "url" | "copy_code"; value: string }>
+    /** Botões do template (só exibição). */
+    botoesTemplate?: Array<{ type: string; text: string; url?: string; phoneNumber?: string }>
+    botoes?: Array<{ id: string; title: string }>
+    botaoId?: string
+    midia?: MessageMedia
+    localizacao?: MessageLocation
+    contatos?: MessageSharedContact[]
+    /** Cabeçalho/rodapé de mensagens interativas. */
+    cabecalho?: string
+    rodape?: string
+    /** Lista com seções (`interactive_list`). */
+    lista?: { buttonText: string; sections: MessageListSection[] }
+    /** Botão com link (`interactive_cta_url`). */
+    link?: { buttonText: string; url: string }
+    /** Mensagem citada (`context.messageId` na entrada, `replyToMessageId` na saída). */
+    citacao?: { canalMessageId: string }
+    encaminhada?: boolean
+    /** Anúncio Click-to-WhatsApp ou post que originou a conversa. */
+    origemAnuncio?: { headline?: string; body?: string; sourceUrl?: string; sourceType?: string; thumbnailUrl?: string; ctwaClid?: string }
+    /** Carrinho recebido do catálogo. */
+    pedido?: { catalogId?: string; itens: Array<{ productRetailerId: string; quantity: number; itemPrice: number; currency: string }> }
+    /** Resposta de Flow. */
+    flow?: { flowName?: string; responseJson: string }
+    /** Tipo original não suportado. */
+    tipoOriginal?: string
+}
+
+export interface MessageReaction {
+    autor: "cliente" | "usuario"
+    userId: Types.ObjectId | null
+    emoji: string
+    em: Date
+}
+
+export interface IMessage {
+    _id: Types.ObjectId
+    companyId: Types.ObjectId
+    conversationId: Types.ObjectId
+    direcao: "entrada" | "saida"
+    /** `agente`: resposta do Agente Vendedor (nome em `agente.nome`). */
+    autor: "cliente" | "usuario" | "sistema" | "agente"
+    agente?: { nome: string; sessionId: Types.ObjectId } | null
+    userId: Types.ObjectId | null
+    /** Perfil de quem enviou, gravado no envio (GO-DEV-752). Antigas: ausente. */
+    autorPerfil?: string | null
+    /** Enviada por quem não era o responsável da conversa naquele momento. */
+    porOutro?: boolean
+    tipo: MessageType
+    conteudo: MessageContent
+    status: MessageStatus
+    canalMessageId: string | null
+    outboundMessageId?: string | null
+    idempotencyKey: string | null
+    erro: { code: string; message: string; retryable: boolean; metaCode?: number | null } | null
+    botaoRespondidoId: string | null
+    /** Reações na mensagem (uma por autor: cliente e cada atendente). Reação não vira balão. */
+    reacoes?: MessageReaction[]
+    roteamento: Record<string, unknown> | null
+    campanhaId: Types.ObjectId | null
+    /** Transcrição pronta normalizada (`normalizeSearch`) para a busca do Atendimento. */
+    transcricaoBusca?: string | null
+    enviadaEm: Date
+    recebidaEm: Date | null
+}
+
+const messageSchema = new Schema<IMessage>(
+    {
+        companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
+        conversationId: { type: Schema.Types.ObjectId, ref: "Conversation", required: true },
+        direcao: { type: String, enum: ["entrada", "saida"], required: true },
+        autor: { type: String, enum: ["cliente", "usuario", "sistema", "agente"], required: true },
+        agente: { type: new Schema({ nome: String, sessionId: { type: Schema.Types.ObjectId, ref: "AgentSession" } }, { _id: false }), default: null },
+        userId: { type: Schema.Types.ObjectId, ref: "User", default: null },
+        autorPerfil: { type: String, default: null },
+        porOutro: { type: Boolean, default: false },
+        tipo: { type: String, enum: MESSAGE_TYPES, default: "text" },
+        conteudo: { type: Schema.Types.Mixed, default: {} },
+        status: { type: String, enum: MESSAGE_STATUSES, required: true },
+        canalMessageId: { type: String, default: null },
+        outboundMessageId: { type: String, default: null },
+        idempotencyKey: { type: String, default: null },
+        erro: { type: Schema.Types.Mixed, default: null },
+        botaoRespondidoId: { type: String, default: null },
+        reacoes: {
+            type: [
+                new Schema<MessageReaction>(
+                    {
+                        autor: { type: String, enum: ["cliente", "usuario"], required: true },
+                        userId: { type: Schema.Types.ObjectId, ref: "User", default: null },
+                        emoji: { type: String, required: true },
+                        em: { type: Date, default: Date.now },
+                    },
+                    { _id: false },
+                ),
+            ],
+            default: [],
+        },
+        roteamento: { type: Schema.Types.Mixed, default: null },
+        campanhaId: { type: Schema.Types.ObjectId, ref: "Campaign", default: null },
+        transcricaoBusca: { type: String },
+        enviadaEm: { type: Date, default: Date.now },
+        recebidaEm: { type: Date, default: null },
+    },
+    { collection: "messages" },
+)
+
+messageSchema.index({ companyId: 1, conversationId: 1, enviadaEm: -1 })
+messageSchema.index({ companyId: 1, transcricaoBusca: 1 }, { partialFilterExpression: { transcricaoBusca: { $type: "string" } } })
+messageSchema.index({ companyId: 1, canalMessageId: 1 }, { unique: true, partialFilterExpression: { canalMessageId: { $type: "string" } } })
+
+export const Message: Model<IMessage> = (mongoose.models.Message as Model<IMessage>) || mongoose.model<IMessage>("Message", messageSchema)

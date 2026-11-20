@@ -1,0 +1,116 @@
+/**
+ * Regras de autorização dos canais privados do Pusher (contracts/realtime.md).
+ *
+ * - `private-company-{companyId}-all`: vínculo com a empresa ativa + permissão de algum recurso
+ *   da empresa + escopo `filial` GLOBAL (cargo sem restrição de filial).
+ * - `private-company-{companyId}-branch-{branchId}`: vínculo + permissão + filial no escopo.
+ * - `private-company-{companyId}-conversation-{id}`: vínculo + `conversations.view` + conversa
+ *   dentro de todos os escopos (delegado ao verificador de conversa).
+ * - `private-user-{userId}`: o próprio usuário (id do Mongo).
+ * - `private-integration-{id}`: `integrations.{id}.view` (canal GLOBAL, sem dado de empresa).
+ * - `private-learning`: `learning.manage` (painel de cursos do Aprender; canal GLOBAL).
+ * - `private-learning-catalog`: qualquer usuário autenticado (área dos alunos do Aprender; canal GLOBAL,
+ *   payload mínimo `{ tipo, cursoId? }`, sem progresso).
+ *
+ * `companyId` é lido do NOME do canal e conferido contra os vínculos; nada vem do corpo.
+ */
+
+import { restrictedScopes } from "@nandobfer/perfix"
+import type { AuthContext, CompanyContext } from "@/lib/auth/context"
+import { getIntegrationDef, isIntegrationId } from "@/lib/integrations/catalog"
+import type { PermissionKey } from "@/lib/permissions/catalog"
+import { scopes } from "@/lib/permissions/scopes"
+import { LEARNING_CATALOG_CHANNEL, LEARNING_CHANNEL } from "./channel-names"
+
+export const COMPANY_RESOURCE_VIEW_KEYS: readonly PermissionKey[] = [
+    "dashboard.view",
+    "funnel.view",
+    "conversations.view",
+    "clients.view",
+    "campaigns.view",
+    "offers.view",
+    "products.view",
+    "proposals.view",
+    "settings.sales.view",
+    "settings.products.view",
+    "sales_agent.view",
+    "sales_agent.configure",
+]
+
+export type ParsedChannel =
+    | { kind: "company-all"; companyId: string }
+    | { kind: "company-branch"; companyId: string; branchId: string }
+    | { kind: "company-conversation"; companyId: string; conversationId: string }
+    | { kind: "user"; userId: string }
+    | { kind: "integration"; integrationId: string }
+    | { kind: "learning" }
+    | { kind: "learning-catalog" }
+    | { kind: "unknown" }
+
+const OBJECT_ID = "[a-f0-9]{24}"
+const COMPANY_ALL = new RegExp(`^private-company-(${OBJECT_ID})-all$`)
+const COMPANY_BRANCH = new RegExp(`^private-company-(${OBJECT_ID})-branch-(${OBJECT_ID})$`)
+const COMPANY_CONVERSATION = new RegExp(`^private-company-(${OBJECT_ID})-conversation-(${OBJECT_ID})$`)
+
+export function parseChannel(channel: string): ParsedChannel {
+    if (channel === LEARNING_CHANNEL) return { kind: "learning" }
+    if (channel === LEARNING_CATALOG_CHANNEL) return { kind: "learning-catalog" }
+    let match = COMPANY_ALL.exec(channel)
+    if (match) return { kind: "company-all", companyId: match[1]! }
+    match = COMPANY_BRANCH.exec(channel)
+    if (match) return { kind: "company-branch", companyId: match[1]!, branchId: match[2]! }
+    match = COMPANY_CONVERSATION.exec(channel)
+    if (match) return { kind: "company-conversation", companyId: match[1]!, conversationId: match[2]! }
+    if (channel.startsWith("private-user-")) return { kind: "user", userId: channel.slice("private-user-".length) }
+    if (channel.startsWith("private-integration-")) {
+        return { kind: "integration", integrationId: channel.slice("private-integration-".length) }
+    }
+    return { kind: "unknown" }
+}
+
+export interface ChannelAuthDeps {
+    /** Resolve o contexto da empresa pelo id (empresa ativa + vínculo), ou `null`. */
+    companyContextById(auth: AuthContext, companyId: string): Promise<CompanyContext | null>
+    /** A conversa existe na empresa e está dentro de todos os escopos do usuário? */
+    canAccessConversation(ctx: CompanyContext, conversationId: string): Promise<boolean>
+}
+
+function filialIsGlobal(auth: AuthContext): boolean {
+    return !restrictedScopes(scopes, auth.roles).includes("filial")
+}
+
+export async function isChannelAuthorized(
+    auth: AuthContext,
+    channel: string,
+    deps: ChannelAuthDeps,
+): Promise<boolean> {
+    const parsed = parseChannel(channel)
+
+    switch (parsed.kind) {
+        case "user":
+            return parsed.userId === auth.userId
+        case "integration":
+            return isIntegrationId(parsed.integrationId) && auth.can(getIntegrationDef(parsed.integrationId).viewKey)
+        case "learning":
+            return auth.can("learning.manage")
+        case "learning-catalog":
+            return true
+        case "company-all": {
+            const ctx = await deps.companyContextById(auth, parsed.companyId)
+            if (!ctx || !auth.canAny(COMPANY_RESOURCE_VIEW_KEYS)) return false
+            return filialIsGlobal(auth)
+        }
+        case "company-branch": {
+            const ctx = await deps.companyContextById(auth, parsed.companyId)
+            if (!ctx || !auth.canAny(COMPANY_RESOURCE_VIEW_KEYS)) return false
+            return filialIsGlobal(auth) || ctx.filialIds.includes(parsed.branchId)
+        }
+        case "company-conversation": {
+            const ctx = await deps.companyContextById(auth, parsed.companyId)
+            if (!ctx || !auth.can("conversations.view")) return false
+            return deps.canAccessConversation(ctx, parsed.conversationId)
+        }
+        default:
+            return false
+    }
+}

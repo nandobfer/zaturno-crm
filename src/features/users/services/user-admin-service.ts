@@ -1,0 +1,360 @@
+import { Types } from "mongoose"
+import {
+    canManageUser,
+    evaluateRoleAssignment,
+    getUnassignableRoles,
+    toRoleLike,
+    type RoleLike,
+} from "@nandobfer/perfix"
+import { dbConnect } from "@/lib/db"
+import { User } from "@/lib/db/models/User"
+import { Role } from "@/lib/db/models/Role"
+import { Branch } from "@/lib/db/models/Branch"
+import { Region } from "@/lib/db/models/Region"
+import { Company } from "@/lib/db/models/Company"
+import { comPosicao } from "@/lib/db/models/RoleHierarchy"
+import { createAuditContext } from "@/lib/db/plugins/audit.plugin"
+import { recordAudit } from "@/lib/audit/record"
+import { diffSnapshots } from "@/lib/db/utils/auditSnapshot"
+import { DomainError } from "@/lib/auth/company-route"
+import { resolveCompanyAccess, type AuthContext } from "@/lib/auth/context"
+import { getRolesByIds } from "@/lib/auth/access"
+import { buildCrmAssignment, companyLinksOf, type CompanyLink, type CrmAssignment } from "@/lib/auth/assignment"
+import { getCompanyLogoUrl } from "@/lib/companies/logo"
+import { catalog } from "@/lib/permissions/catalog"
+import { logger } from "@/lib/logger"
+import type { UserInput, UserUpdate } from "../schemas"
+import { UNASSIGNABLE_PROFILE_LABELS } from "../utils/profile-labels"
+import { createAccountId, getAssignment, listAssignments, setAssignment } from "./account-admin"
+import { saveUserPhone } from "./user-phone-service"
+
+/**
+ * Administração de usuários (global).
+ * - PERFIL no Mongo (`users`), com CARGOS e VÍNCULOS empresa/filial em `users.atribuicao` (store do
+ *   `@nandobfer/perfix`, pela conta `authId`).
+ * - Novo usuário = id de conta gerado (`createAccountId`) + perfil + atribuição.
+ *   TODO(Auth.js): criação da conta de login (e senha/convite) virá com o Auth.js; ver `docs/todo-auth.md`.
+ * - Celular: o admin grava só no CRM (`users.telefone`, WhatsApp).
+ * - Regras do Smart Desk: hierarquia (ninguém administra quem está acima nem concede cargo acima
+ *   do próprio, com piso de chaves sensíveis); ninguém altera os próprios cargos nem se desativa.
+ * - Desativar = `ativo=false` no Mongo (bloqueia o acesso).
+ * - Excluir = remove o perfil do Mongo, com a atribuição (definitivo).
+ */
+
+export interface AdminUserDto {
+    id: string
+    nome: string
+    email: string
+    ativo: boolean
+    /** Celular em E.164 só com dígitos (vazio em usuários antigos). */
+    telefone: string
+    cargos: { id: string; nome: string; cor: string }[]
+    empresas: { companyId: string; filiais: string[]; regionais: string[] }[]
+    /** Nenhum perfil ativo restringe o escopo `empresa`: acessa todas as empresas ativas. */
+    acessoTodasEmpresas: boolean
+    ultimoAcesso: string | null
+    /** Foto do "Meu perfil" (URL assinada); vazio sem foto. */
+    fotoUrl: string
+    /** Quem lista pode administrar este usuário (hierarquia). Sem chamador informado: `true`. */
+    gerenciavel: boolean
+}
+
+interface ProfileRow {
+    _id: Types.ObjectId
+    authId: string
+    nome: string
+    email: string
+    ativo: boolean
+    telefone?: string | null
+    fotoKey?: string | null
+    ultimoAcesso?: Date | null
+}
+
+async function toDto(
+    profile: ProfileRow,
+    assignment: CrmAssignment,
+    empresas: CompanyLink[],
+    roles: Map<string, RoleLike>,
+    caller?: AuthContext,
+): Promise<AdminUserDto> {
+    const targetRoles = assignment.roles.map((id) => roles.get(id)).filter((role): role is RoleLike => Boolean(role))
+    return {
+        id: String(profile._id),
+        nome: profile.nome,
+        email: profile.email,
+        ativo: profile.ativo,
+        telefone: profile.telefone ?? "",
+        cargos: assignment.roles.map((id) => {
+            const role = roles.get(id)
+            return { id, nome: role?.nome ?? "Perfil removido", cor: role?.cor ?? "cinza" }
+        }),
+        empresas,
+        acessoTodasEmpresas: resolveCompanyAccess(targetRoles.filter((role) => role.ativo !== false)) === "all",
+        ultimoAcesso: profile.ultimoAcesso ? profile.ultimoAcesso.toISOString() : null,
+        fotoUrl: (await getCompanyLogoUrl(profile.fotoKey)) ?? "",
+        gerenciavel: caller ? canManageUser(caller.roles, targetRoles) : true,
+    }
+}
+
+export const snapshot = (profile: Pick<ProfileRow, "nome" | "ativo" | "telefone">, roles: readonly string[], empresas: readonly CompanyLink[]) => ({
+    nome: profile.nome,
+    ativo: profile.ativo,
+    telefone: profile.telefone ?? "",
+    cargos: [...roles].sort(),
+    empresas: empresas
+        .map((link) => `${link.companyId}:${[...link.filiais].sort().join(",")}${link.regionais.length ? `|regionais:${[...link.regionais].sort().join(",")}` : ""}`)
+        .sort(),
+})
+
+const fullSnapshot = (profile: Pick<ProfileRow, "nome" | "ativo" | "telefone">, assignment: CrmAssignment) =>
+    snapshot(profile, assignment.roles, companyLinksOf(assignment))
+
+async function rolesMap(assignments: Iterable<CrmAssignment>) {
+    const ids = [...new Set([...assignments].flatMap((assignment) => assignment.roles))]
+    return new Map((await getRolesByIds(ids)).map((role) => [role.id, role]))
+}
+
+interface CompanyLinkSplit {
+    /** Empresas que existem neste banco, com filiais/regionais filtradas para as existentes e da própria empresa. */
+    locais: CompanyLink[]
+    /** Empresas desconhecidas neste banco (apagadas): preservadas sem alteração. */
+    externos: CompanyLink[]
+}
+
+type IdRow = { _id: unknown; companyId?: unknown }
+
+/**
+ * Só os vínculos com empresas que existem são administrados pela tela. Carrega em lote (3 consultas,
+ * sem N+1) o que existe e devolve um separador puro.
+ */
+async function companyLinkSplitter(links: readonly CompanyLink[]): Promise<(list: readonly CompanyLink[]) => CompanyLinkSplit> {
+    const companyIds = [...new Set(links.map((link) => link.companyId))]
+    const known = new Set<string>()
+    const branchOwner = new Map<string, string>()
+    const regionOwner = new Map<string, string>()
+    if (companyIds.length > 0) {
+        const companies = (await Company.find({ _id: { $in: companyIds } }).select("_id").lean()) as unknown as IdRow[]
+        for (const company of companies) known.add(String(company._id))
+        const localLinks = links.filter((link) => known.has(link.companyId))
+        const branchIds = [...new Set(localLinks.flatMap((link) => link.filiais))]
+        const regionIds = [...new Set(localLinks.flatMap((link) => link.regionais))]
+        const [branches, regions] = await Promise.all([
+            branchIds.length
+                ? (Branch.find({ _id: { $in: branchIds }, companyId: { $in: [...known] } }).select("_id companyId").lean() as unknown as Promise<IdRow[]>)
+                : Promise.resolve([] as IdRow[]),
+            regionIds.length
+                ? (Region.find({ _id: { $in: regionIds }, companyId: { $in: [...known] }, ativa: true }).select("_id companyId").lean() as unknown as Promise<IdRow[]>)
+                : Promise.resolve([] as IdRow[]),
+        ])
+        for (const branch of branches) branchOwner.set(String(branch._id), String(branch.companyId))
+        for (const region of regions) regionOwner.set(String(region._id), String(region.companyId))
+    }
+    return (list) => {
+        const split: CompanyLinkSplit = { locais: [], externos: [] }
+        for (const link of list) {
+            if (!known.has(link.companyId)) {
+                split.externos.push(link)
+                continue
+            }
+            split.locais.push({
+                companyId: link.companyId,
+                filiais: link.filiais.filter((id) => branchOwner.get(id) === link.companyId),
+                regionais: link.regionais.filter((id) => regionOwner.get(id) === link.companyId),
+            })
+        }
+        return split
+    }
+}
+
+async function splitCompanyLinks(links: readonly CompanyLink[]): Promise<CompanyLinkSplit> {
+    return (await companyLinkSplitter(links))(links)
+}
+
+export async function listUsers(caller?: AuthContext): Promise<AdminUserDto[]> {
+    await dbConnect()
+    const profiles = (await User.find({}).sort({ nome: 1 }).lean()) as unknown as ProfileRow[]
+    const assignments = await listAssignments()
+    const resolved = profiles.map((profile) => assignments.get(profile.authId) ?? buildCrmAssignment([], []))
+    const [roles, split] = await Promise.all([rolesMap(resolved), companyLinkSplitter(resolved.flatMap(companyLinksOf))])
+    // A URL assinada é calculada localmente (sem rede), então uma por usuário não pesa.
+    return Promise.all(
+        profiles.map((profile, index) => {
+            const assignment = resolved[index]!
+            return toDto(profile, assignment, split(companyLinksOf(assignment)).locais, roles, caller)
+        }),
+    )
+}
+
+/** Valida que cada empresa existe e que as filiais e regionais (ativas) pertencem à própria empresa. */
+export async function validateCompanyLinks(links: UserInput["empresas"]): Promise<void> {
+    if (links.length === 0) return
+    const companyIds = links.map((link) => link.companyId)
+    const found = await Company.countDocuments({ _id: { $in: companyIds } })
+    if (found !== companyIds.length) throw new DomainError(400, "Uma ou mais empresas não existem", "INVALID_COMPANY")
+    for (const link of links) {
+        if (link.filiais.length > 0) {
+            const count = await Branch.countDocuments({ _id: { $in: link.filiais }, companyId: link.companyId })
+            if (count !== new Set(link.filiais).size) {
+                throw new DomainError(400, "Uma ou mais filiais não pertencem à empresa selecionada", "INVALID_BRANCH")
+            }
+        }
+        if (link.regionais.length > 0) {
+            const count = await Region.countDocuments({ _id: { $in: link.regionais }, companyId: link.companyId, ativa: true })
+            if (count !== new Set(link.regionais).size) {
+                throw new DomainError(400, "Uma ou mais regionais não pertencem à empresa selecionada ou estão inativas", "INVALID_REGION")
+            }
+        }
+    }
+}
+
+export async function resolveRoles(caller: AuthContext, requested: string[] | undefined, current: readonly string[]): Promise<string[] | undefined> {
+    if (requested === undefined) return undefined
+    const loaded = await getRolesByIds([...requested, ...current])
+    const result = evaluateRoleAssignment({ catalog, callerCargos: caller.roles, requested, current: [...current], loaded })
+    if (result.status === "invalid-roles") throw new DomainError(400, "Um ou mais perfis não existem ou estão inativos", "INVALID_ROLES")
+    if (result.status === "escalation") {
+        const motivo = result.cargos[0]?.motivo
+        throw new DomainError(403, motivo ? UNASSIGNABLE_PROFILE_LABELS[motivo] : "Você não pode conceder estes perfis", "ROLE_ESCALATION")
+    }
+    return result.status === "ok" ? result.cargos : undefined
+}
+
+type NewProfileInput = Pick<UserInput, "nome" | "email" | "telefone" | "ativo">
+
+/** Usuário NOVO: id de conta gerado, perfil (com o celular só no CRM) e atribuição. */
+export async function createAccountWithProfile(input: NewProfileInput, assignment: CrmAssignment, caller: AuthContext): Promise<ProfileRow> {
+    const authId = createAccountId()
+    const profile = new User({ authId, nome: input.nome, email: input.email, telefone: input.telefone, ativo: input.ativo })
+    profile.set("_auditContext", createAuditContext(caller.authId))
+    await profile.save()
+    await setAssignment(authId, assignment)
+    return profile.toObject() as unknown as ProfileRow
+}
+
+export async function createUser(input: UserInput, caller: AuthContext): Promise<AdminUserDto> {
+    await dbConnect()
+    if (await User.exists({ email: input.email })) throw new DomainError(409, "Já existe um usuário com este e-mail", "EMAIL_TAKEN")
+    await validateCompanyLinks(input.empresas)
+    const cargos = (await resolveRoles(caller, input.cargos, [])) ?? []
+    const locais = companyLinksOf(buildCrmAssignment([], input.empresas))
+    const assignment = buildCrmAssignment(cargos, locais)
+    const row = await createAccountWithProfile(input, assignment, caller)
+
+    await recordAudit({
+        userId: caller.userId,
+        authId: caller.authId,
+        entidade: "Usuario",
+        entidadeId: String(row._id),
+        acao: "CRIAR",
+        depois: snapshot(row, cargos, locais),
+    })
+    return toDto(row, assignment, locais, await rolesMap([assignment]))
+}
+
+export async function updateUser(id: string, input: UserUpdate, caller: AuthContext): Promise<AdminUserDto> {
+    if (!Types.ObjectId.isValid(id)) throw new DomainError(404, "Usuário não encontrado")
+    await dbConnect()
+    const profile = (await User.findById(id).lean()) as unknown as ProfileRow | null
+    if (!profile) throw new DomainError(404, "Usuário não encontrado")
+
+    const current = await getAssignment(profile.authId)
+    if (!canManageUser(caller.roles, await getRolesByIds(current.roles))) {
+        throw new DomainError(403, "Este usuário tem um perfil acima do seu", "HIERARCHY")
+    }
+
+    const isSelf = id === caller.userId
+    if (isSelf && input.ativo === false) throw new DomainError(409, "Você não pode desativar o próprio usuário", "SELF_DEACTIVATE")
+    const cargos = isSelf ? undefined : await resolveRoles(caller, input.cargos, current.roles)
+    // O payload só pode pedir empresas/filiais/regionais existentes; os vínculos externos da
+    // atribuição atual não passam pela tela e voltam intactos.
+    if (input.empresas) await validateCompanyLinks(input.empresas)
+    const { locais, externos } = await splitCompanyLinks(companyLinksOf(current))
+    const externalIds = new Set(externos.map((link) => link.companyId))
+
+    // Celular só no CRM (WhatsApp).
+    const telefoneMudou = input.telefone !== undefined && (await saveUserPhone(profile, input.telefone))
+    const atual = telefoneMudou ? { ...profile, telefone: input.telefone } : profile
+
+    const next = buildCrmAssignment(cargos ?? current.roles, [...(input.empresas ?? locais), ...externos])
+    const nextLocais = companyLinksOf(next).filter((link) => !externalIds.has(link.companyId))
+    // Grava também quando só a limpeza de filiais/regionais apagadas mudou algo (saneia a atribuição).
+    const assignmentChanged = JSON.stringify(fullSnapshot(profile, next)) !== JSON.stringify(fullSnapshot(profile, current))
+    if (assignmentChanged) await setAssignment(profile.authId, next)
+
+    const $set: Record<string, unknown> = {}
+    if (input.nome !== undefined) $set.nome = input.nome
+    if (input.ativo !== undefined) $set.ativo = input.ativo
+    const updated = Object.keys($set).length
+        ? ((await User.findOneAndUpdate({ _id: id }, { $set, _auditContext: createAuditContext(caller.authId) }, { returnDocument: "after" }).lean()) as unknown as ProfileRow)
+        : atual
+
+    // Auditoria só da parte local: externos e a limpeza silenciosa não geram registro.
+    const { antes, depois } = diffSnapshots(snapshot(profile, current.roles, locais), snapshot(updated, next.roles, nextLocais))
+    if (Object.keys(depois).length > 0) {
+        await recordAudit({ userId: caller.userId, authId: caller.authId, entidade: "Usuario", entidadeId: id, acao: "ATUALIZAR", antes, depois })
+    }
+    return toDto(updated, next, nextLocais, await rolesMap([next]))
+}
+
+/**
+ * Exclusão DEFINITIVA (padrão do Smart Desk): remove o perfil do Mongo, com a atribuição. Ninguém se
+ * exclui nem exclui quem está acima na hierarquia.
+ * A auditoria guarda os dados anteriores. Para só bloquear o acesso, use desativar (`ativo=false`).
+ */
+export async function deleteUser(id: string, caller: AuthContext): Promise<void> {
+    if (!Types.ObjectId.isValid(id)) throw new DomainError(404, "Usuário não encontrado")
+    if (id === caller.userId) throw new DomainError(409, "Você não pode excluir sua própria conta", "SELF_DELETE")
+    await dbConnect()
+    const profile = (await User.findById(id).lean()) as unknown as ProfileRow | null
+    if (!profile) throw new DomainError(404, "Usuário não encontrado")
+
+    const current = await getAssignment(profile.authId)
+    if (!canManageUser(caller.roles, await getRolesByIds(current.roles))) {
+        throw new DomainError(403, "Você não pode excluir um usuário acima do seu perfil", "HIERARCHY")
+    }
+
+    await User.deleteOne({ _id: id })
+
+    await recordAudit({
+        userId: caller.userId,
+        authId: caller.authId,
+        entidade: "Usuario",
+        entidadeId: id,
+        acao: "EXCLUIR",
+        antes: { ...fullSnapshot(profile, current), email: profile.email },
+    })
+    logger.info({ userId: id, by: caller.userId }, "[users] Usuário excluído")
+}
+
+export interface AssignableRoleDto {
+    id: string
+    nome: string
+    cor: string
+    descricao: string | null
+    /** Chaves do perfil (`*` = todas). */
+    permissoes: string[]
+    /** Escopos que o perfil restringe (sem `empresa` = acesso a todas as empresas). */
+    escopos: string[]
+    bloqueado: boolean
+    motivo: string | null
+}
+
+export async function listAssignableRoles(caller: AuthContext): Promise<AssignableRoleDto[]> {
+    await dbConnect()
+    const rows = (await Role.find({ ativo: true }).lean()) as unknown as Array<Record<string, unknown>>
+    const descricaoById = new Map(rows.map((row) => [String(row._id), typeof row.descricao === "string" && row.descricao ? row.descricao : null]))
+    const roles = (await comPosicao(rows)).map(toRoleLike)
+    const blocked = new Map(getUnassignableRoles(catalog, caller.roles, roles).map((item) => [item.id, item.motivo]))
+    return roles
+        .sort((a, b) => a.posicao - b.posicao)
+        .map((role) => ({
+            id: role.id,
+            nome: role.nome,
+            cor: role.cor ?? "cinza",
+            descricao: descricaoById.get(role.id) ?? null,
+            permissoes: [...(role.permissoes ?? [])],
+            escopos: [...(role.escopos ?? [])],
+            bloqueado: blocked.has(role.id),
+            motivo: blocked.get(role.id) ?? null,
+        }))
+}

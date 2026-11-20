@@ -1,0 +1,92 @@
+import mongoose, { Schema, type InferSchemaType, type Model, type Types } from "mongoose"
+import { auditPlugin } from "../plugins/audit.plugin"
+import { purchaseProfileSchema, purchaseWindowSchema } from "./purchase-window"
+import { HEX_COLOR_REGEX, SLUG_REGEX } from "@/lib/companies/validation"
+import { COMPANY_DESCRIPTION_MAX, COMPANY_ICON_IDS, COMPANY_MENUS, DEFAULT_COMPANY_ICON } from "@/lib/companies/identity"
+
+/**
+ * Empresa (coleção GLOBAL `companies`). Cada empresa é um CRM, resolvido pelo `slug` da URL.
+ * Identidade visual (logo, cores) vem daqui — nunca hardcoded.
+ */
+
+export { SLUG_REGEX, HEX_COLOR_REGEX }
+
+const companySchema = new Schema(
+    {
+        slug: {
+            type: String,
+            required: [true, "Identificador (slug) é obrigatório"],
+            unique: true,
+            trim: true,
+            lowercase: true,
+            match: [SLUG_REGEX, "Identificador inválido: use 3 a 40 letras minúsculas, números e hífen"],
+        },
+        nome: {
+            type: String,
+            required: [true, "Nome é obrigatório"],
+            trim: true,
+            minlength: [2, "Nome deve ter ao menos 2 caracteres"],
+            maxlength: [120, "Nome não pode exceder 120 caracteres"],
+        },
+        ativa: { type: Boolean, default: true },
+        logo: {
+            type: new Schema(
+                {
+                    key: { type: String, required: true },
+                    contentType: { type: String, required: true },
+                    atualizadoEm: { type: Date, required: true },
+                },
+                { _id: false },
+            ),
+            default: null,
+        },
+        /** Identidade do CRM (#189): descrição sob o nome, ícone (sem logo) e fundo do menu no tema Padrão. */
+        descricao: { type: String, trim: true, maxlength: [COMPANY_DESCRIPTION_MAX, `Descrição não pode exceder ${COMPANY_DESCRIPTION_MAX} caracteres`], default: "" },
+        icone: { type: String, enum: COMPANY_ICON_IDS, default: DEFAULT_COMPANY_ICON },
+        menu: { type: String, enum: COMPANY_MENUS, default: "marca" },
+        /** Capa do cartão do hub (S3) e o ponto do enquadramento 3:1 (`object-position` em %). */
+        capa: {
+            type: new Schema(
+                {
+                    key: { type: String, required: true },
+                    contentType: { type: String, required: true },
+                    atualizadoEm: { type: Date, required: true },
+                    focoX: { type: Number, min: 0, max: 100, default: 50 },
+                    focoY: { type: Number, min: 0, max: 100, default: 50 },
+                },
+                { _id: false },
+            ),
+            default: null,
+        },
+        cores: {
+            primaria: {
+                type: String,
+                required: [true, "Cor primária é obrigatória"],
+                match: [HEX_COLOR_REGEX, "Cor inválida: use o formato #RRGGBB"],
+                default: "#0B57C4",
+            },
+            secundaria: {
+                type: String,
+                match: [HEX_COLOR_REGEX, "Cor inválida: use o formato #RRGGBB"],
+                default: null,
+            },
+        },
+        /** Empresa de entrada dos contatos não identificados (exatamente uma `true`). */
+        entrada: { type: Boolean, default: false },
+        filialEntradaId: { type: Schema.Types.ObjectId, ref: "Branch", default: null },
+        /** Situação de compra dos clientes (filial sem regra própria usa esta); `null` = padrão 6/12 meses. */
+        situacaoCompra: { type: purchaseWindowSchema, default: null },
+        /** Tags de perfil de compra (Compra frequente, Esfriando, Novo cliente); `null` = padrão. */
+        perfilCompra: { type: purchaseProfileSchema, default: null },
+    },
+    { collection: "companies" },
+)
+
+companySchema.plugin(auditPlugin)
+companySchema.index({ ativa: 1, nome: 1 })
+companySchema.index({ entrada: 1 })
+
+export type ICompany = InferSchemaType<typeof companySchema> & { _id: Types.ObjectId }
+
+export const Company: Model<ICompany> =
+    (mongoose.models.Company as Model<ICompany>) || mongoose.model<ICompany>("Company", companySchema)

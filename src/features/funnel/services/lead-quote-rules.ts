@@ -1,0 +1,155 @@
+import { Types } from "mongoose"
+import type { ILead } from "@/lib/db/models/Lead"
+import { Proposal, type IProposal } from "@/lib/db/models/Proposal"
+import { Quote, type IQuote, type IQuoteItem } from "@/lib/db/models/Quote"
+import { createAuditContext } from "@/lib/db/plugins/audit.plugin"
+import { recordAudit } from "@/lib/audit/record"
+import { DomainError } from "@/lib/auth/company-route"
+import type { CompanyContext } from "@/lib/auth/context"
+import { STAGE_LABEL } from "../constants"
+import type { LeadMoveInput } from "../schemas"
+import { cancelOpenQuotes } from "./quote-lifecycle"
+import { claimClientOnSale } from "@/features/clients/services/client-owner-sale"
+import { quoteTotal } from "./quote-service"
+
+/**
+ * Regras das cotações no movimento do lead:
+ * - Converter (RN-009, RN-010): exige cotação aberta; o vendedor escolhe a ACEITA (com uma só, ela
+ *   vale sozinha). Com mais de um item, o vendedor marca os que o cliente levou: os demais ficam
+ *   `aceito: false` e o `total` da aceita passa a ser só dos aceitos (base de todo valor convertido).
+ *   A escolhida passa a Aceita; as demais abertas são canceladas, com as propostas
+ *   ligadas. A proposta vigente da cotação aceita fica Aprovada (origem funil), salvo se já tiver
+ *   resultado (RN-040). Cliente sem dono passa ao responsável do lead ("Fechou a venda", issue #86).
+ * - Marcar como Perdido (RN-040): as propostas vigentes que aguardam o cliente ficam Reprovadas com
+ *   o motivo da perda (origem funil); resultado já registrado não muda.
+ * - Voltar para Prospecção ou Lead (RN-011): com cotações abertas, exige a confirmação
+ *   `cancelarCotacoes`; confirmada, as cotações abertas e as propostas ligadas são canceladas.
+ * `planQuoteRules` valida ANTES de mover (nada muda se falhar); `applyQuoteRules` aplica DEPOIS.
+ */
+
+const BACK_STAGES = new Set(["prospeccao", "lead"])
+
+/** `recusados`: itens da aceita que o cliente não levou; `total`: soma dos aceitos (`null` = todos aceitos, total intacto). */
+export type QuoteRulesPlan =
+    | { kind: "none" }
+    | { kind: "convert"; acceptedId: Types.ObjectId; recusados: Pick<IQuoteItem, "_id" | "descricao">[]; total: number | null }
+    | { kind: "back"; etapa?: string }
+    | { kind: "lost"; motivo: string }
+
+/**
+ * Itens aceitos (RN-009): cotação com alternativas exige a marcação explícita — sem ela, o valor
+ * convertido somaria opções que o cliente não levou. Cotação de um item vale inteira.
+ */
+function acceptedItemsPlan(quote: Pick<IQuote, "itens">, itensAceitos: readonly string[] | null | undefined): { recusados: Pick<IQuoteItem, "_id" | "descricao">[]; total: number | null } {
+    const itens = quote.itens ?? []
+    if (!itensAceitos) {
+        if (itens.length > 1) throw new DomainError(409, "Marque os itens que o cliente aceitou.", "QUOTE_ITEMS_CHOICE_REQUIRED", { itens: itens.length })
+        return { recusados: [], total: null }
+    }
+    const ids = new Set(itens.map((item) => String(item._id)))
+    if (itensAceitos.some((id) => !ids.has(id))) throw new DomainError(422, "Os itens da cotação mudaram. Atualize e tente novamente.", "QUOTE_ITEM_NOT_FOUND")
+    const aceitos = new Set(itensAceitos)
+    const recusados = itens.filter((item) => !aceitos.has(String(item._id)))
+    if (recusados.length === 0) return { recusados: [], total: null }
+    return { recusados: recusados.map((item) => ({ _id: item._id, descricao: item.descricao })), total: quoteTotal(itens.filter((item) => aceitos.has(String(item._id)))) }
+}
+
+export async function planQuoteRules(ctx: CompanyContext, lead: ILead, input: LeadMoveInput): Promise<QuoteRulesPlan> {
+    if (lead.etapa === input.etapa) return { kind: "none" }
+
+    if (input.etapa === "convertido") {
+        const open = (await Quote.find({ companyId: ctx.companyId, leadId: lead._id, status: "aberta" }).select("_id itens._id itens.descricao itens.subtotal").lean()) as Pick<IQuote, "_id" | "itens">[]
+        if (open.length === 0) throw new DomainError(422, "Crie uma cotação antes de converter o lead.", "QUOTE_REQUIRED")
+        const chosen = input.cotacaoAceitaId ?? (open.length === 1 ? String(open[0]._id) : null)
+        if (!chosen) throw new DomainError(409, "Escolha a cotação que o cliente aceitou.", "QUOTE_CHOICE_REQUIRED", { cotacoesAbertas: open.length })
+        const accepted = open.find((quote) => String(quote._id) === chosen)
+        if (!accepted) throw new DomainError(422, "A cotação escolhida não está mais aberta. Atualize e tente novamente.", "QUOTE_NOT_OPEN")
+        return { kind: "convert", acceptedId: accepted._id, ...acceptedItemsPlan(accepted, input.itensAceitos) }
+    }
+
+    if (input.etapa === "perdido") return { kind: "lost", motivo: input.motivoPerda?.trim() ?? "" }
+
+    if (BACK_STAGES.has(input.etapa)) {
+        const count = await Quote.countDocuments({ companyId: ctx.companyId, leadId: lead._id, status: "aberta" })
+        if (count === 0) return { kind: "none" }
+        if (!input.cancelarCotacoes) {
+            const noun = count === 1 ? "1 cotação aberta será cancelada" : `${count} cotações abertas serão canceladas`
+            throw new DomainError(409, `Mover para ${STAGE_LABEL[input.etapa]}? ${noun}, com as propostas ligadas.`, "OPEN_QUOTES_WILL_BE_CANCELLED", { cotacoesAbertas: count })
+        }
+        return { kind: "back", etapa: input.etapa }
+    }
+    return { kind: "none" }
+}
+
+export async function applyQuoteRules(ctx: CompanyContext, lead: ILead, plan: QuoteRulesPlan, now = new Date()): Promise<void> {
+    if (plan.kind === "back") {
+        await cancelOpenQuotes(ctx, { leadId: lead._id, origem: "volta_etapa", etapa: plan.etapa }, now)
+        return
+    }
+    if (plan.kind === "lost") {
+        await resultFromFunnel(ctx, lead, {}, { situacao: "reprovada", motivo: plan.motivo || null }, now)
+        return
+    }
+    if (plan.kind !== "convert") return
+
+    const partial = plan.total !== null
+    const acceptFilter = { _id: plan.acceptedId, companyId: ctx.companyId, status: "aberta" as const }
+    const auditContext = createAuditContext(ctx.auth.authId)
+    if (partial) {
+        await Quote.updateOne(
+            acceptFilter,
+            { $set: { status: "aceita", aceitaEm: now, total: plan.total, "itens.$[recusado].aceito": false }, _auditContext: auditContext },
+            { arrayFilters: [{ "recusado._id": { $in: plan.recusados.map((item) => item._id) } }] },
+        )
+    } else {
+        await Quote.updateOne(acceptFilter, { $set: { status: "aceita", aceitaEm: now }, _auditContext: auditContext })
+    }
+    await recordAudit({
+        companyId: ctx.companyId,
+        userId: ctx.auth.userId,
+        authId: ctx.auth.authId,
+        entidade: "Cotacao",
+        entidadeId: String(plan.acceptedId),
+        acao: "ATUALIZAR",
+        antes: { status: "aberta" },
+        depois: partial ? { status: "aceita", total: plan.total, itensNaoAceitos: plan.recusados.map((item) => item.descricao) } : { status: "aceita" },
+    })
+    await cancelOpenQuotes(ctx, { leadId: lead._id, exceptId: plan.acceptedId, origem: "conversao" }, now)
+
+    await resultFromFunnel(ctx, lead, { quoteId: plan.acceptedId }, { situacao: "aprovada", motivo: null }, now)
+    // Fechou a venda (issue #86): cliente sem dono passa ao responsável do lead.
+    await claimClientOnSale(ctx, { clientId: lead.clientId, responsavelId: lead.responsavelId })
+}
+
+/**
+ * Resultado pelo funil (RN-040): só nas versões vigentes (não substituídas nem canceladas) que
+ * aguardam o cliente; nunca muda resultado já registrado. Cada proposta é auditada.
+ */
+async function resultFromFunnel(ctx: CompanyContext, lead: ILead, where: { quoteId?: Types.ObjectId }, resposta: { situacao: "aprovada" | "reprovada"; motivo: string | null }, now: Date) {
+    const filter: Record<string, unknown> = {
+        companyId: ctx.companyId,
+        leadId: lead._id,
+        substituidaEm: null,
+        canceladaEm: null,
+        $or: [{ "resposta.situacao": "sem_resposta" }, { "resposta.situacao": null }, { resposta: null }],
+    }
+    if (where.quoteId) filter.quoteId = where.quoteId
+    const targets = (await Proposal.find(filter).select("_id numero versao").lean()) as Array<Pick<IProposal, "_id" | "numero" | "versao">>
+    for (const proposal of targets) {
+        const result = await Proposal.updateOne(
+            { _id: proposal._id, companyId: ctx.companyId, $or: filter.$or as object[] },
+            { $set: { resposta: { situacao: resposta.situacao, origem: "funil", motivo: resposta.motivo, em: now, userId: new Types.ObjectId(ctx.auth.userId), userNome: ctx.auth.user.nome ?? null } } },
+        )
+        if (!result.modifiedCount) continue
+        await recordAudit({
+            companyId: ctx.companyId,
+            userId: ctx.auth.userId,
+            authId: ctx.auth.authId,
+            entidade: "Proposta",
+            entidadeId: String(proposal._id),
+            acao: "RESPONDER",
+            antes: { resultado: "Aguardando cliente" },
+            depois: { resultado: resposta.situacao === "aprovada" ? "Aprovada" : "Reprovada", motivo: resposta.motivo, origem: "funil", numero: proposal.numero, versao: proposal.versao },
+        })
+    }
+}

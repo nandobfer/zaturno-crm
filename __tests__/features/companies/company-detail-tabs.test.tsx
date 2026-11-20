@@ -1,0 +1,46 @@
+/** @vitest-environment happy-dom */
+
+import React from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { framerMotionMock } from '../../helpers/framer-motion'
+
+vi.mock('framer-motion', () => framerMotionMock())
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn() }) }))
+vi.mock('next/link', () => ({ default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a> }))
+vi.mock('@/features/users/hooks/usePermissions', () => ({ usePermissions: () => ({ can: () => true }) }))
+vi.mock('@/features/companies/hooks/useCompanies', () => ({
+  useCompany: (id: string | null) => ({ data: id ? { id, slug: 'acme', nome: 'Acme' } : undefined, isLoading: false, isError: false }),
+  useBranches: () => ({ data: [] }),
+  useSaveCompany: () => ({ isPending: false, mutateAsync: vi.fn() }),
+}))
+vi.mock('@/features/companies/components/CompanyForm', () => ({ CompanyForm: () => <p>dados gerais</p> }))
+vi.mock('@/features/companies/components/theme/CompanyThemeForm', () => ({ CompanyThemeForm: () => <p>tema</p> }))
+vi.mock('@/features/companies/components/RegionsPanel', () => ({ RegionsPanel: () => <p>regionais</p> }))
+vi.mock('@/features/companies/components/BranchesPanel', () => ({ BranchesPanel: () => <p>filiais</p> }))
+
+import { CompanyDetailPage } from '@/features/companies/components/CompanyDetailPage'
+
+const visiblePanel = () => document.querySelector('[role="tabpanel"]:not([hidden])')!.textContent
+
+beforeEach(() => window.history.replaceState(null, '', '/administracao/empresas/c1'))
+afterEach(cleanup)
+
+describe('cadastro da empresa em abas', () => {
+  it('quatro abas; a escolhida vai para a URL e mostra só o seu conteúdo', () => {
+    render(<CompanyDetailPage id="c1" />)
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Dados gerais', 'Tema', 'Regionais', 'Filiais'])
+    expect(visiblePanel()).toBe('dados gerais')
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Filiais' }))
+    expect(window.location.search).toBe('?aba=filiais')
+    expect(screen.getByRole('tab', { name: 'Filiais' }).getAttribute('aria-selected')).toBe('true')
+    expect(visiblePanel()).toBe('filiais')
+  })
+
+  it('empresa nova: só os dados gerais, sem abas', () => {
+    render(<CompanyDetailPage id={null} />)
+    expect(screen.queryByRole('tablist')).toBeNull()
+    expect(visiblePanel()).toBe('dados gerais')
+    expect(screen.queryByText('filiais')).toBeNull()
+  })
+})

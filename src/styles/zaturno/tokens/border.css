@@ -1,0 +1,9 @@
+/* Raio. Campos e botões: 100 ou 200. Cartões e painéis: 300. Chips e avatares: circle. */
+:root {
+  --sp-border-radius-050: 2px;
+  --sp-border-radius-100: 4px;
+  --sp-border-radius-200: 8px;
+  --sp-border-radius-300: 12px;
+  --sp-border-radius-400: 16px;
+  --sp-border-radius-circle: 9999px;
+}

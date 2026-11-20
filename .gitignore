@@ -1,0 +1,21 @@
+# Smart Desk é outro repositório (link simbólico, apenas referência de leitura)
+/references/smart-desk
+
+# Ambiente
+.env
+.env.*
+!.env.example
+
+# Dependências e build
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Sistema
+.DS_Store
+*.log
+
+worktrees/

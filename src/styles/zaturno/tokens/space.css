@@ -1,0 +1,16 @@
+/* Espaçamento. Regra: nenhum espaçamento fora desta escala. */
+:root {
+  --sp-space-025: 0.125rem; /* 2px */
+  --sp-space-050: 0.25rem; /* 4px */
+  --sp-space-075: 0.375rem; /* 6px */
+  --sp-space-100: 0.5rem; /* 8px */
+  --sp-space-150: 0.75rem; /* 12px */
+  --sp-space-200: 1rem; /* 16px */
+  --sp-space-250: 1.25rem; /* 20px */
+  --sp-space-300: 1.5rem; /* 24px */
+  --sp-space-400: 2rem; /* 32px */
+  --sp-space-500: 2.5rem; /* 40px */
+  --sp-space-600: 3rem; /* 48px */
+  --sp-space-800: 4rem; /* 64px */
+  --sp-space-1000: 5rem; /* 80px */
+}

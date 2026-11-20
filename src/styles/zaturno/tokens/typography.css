@@ -1,0 +1,55 @@
+/*
+ * Tipografia. Instrument Sans na interface; JetBrains Mono apenas para código.
+ * As fontes são carregadas pelo app (next/font), que define --font-instrument-sans e --font-jetbrains-mono.
+ * Produtos usam font.body (14px) como padrão; o portal usa font.body.large (16px) no texto corrido.
+ */
+:root {
+  --sp-font-family-sans: var(--font-instrument-sans, "Instrument Sans"), "Segoe UI", system-ui, sans-serif;
+  --sp-font-family-code: var(--font-jetbrains-mono, "JetBrains Mono"), ui-monospace, Menlo, Consolas, monospace;
+
+  --sp-font-heading-xxlarge-size: 2rem; /* 32 */
+  --sp-font-heading-xxlarge-line-height: 2.25rem; /* 36 */
+  --sp-font-heading-xxlarge-weight: 700;
+  --sp-font-heading-xlarge-size: 1.75rem; /* 28 */
+  --sp-font-heading-xlarge-line-height: 2rem; /* 32 */
+  --sp-font-heading-xlarge-weight: 700;
+  --sp-font-heading-large-size: 1.5rem; /* 24 */
+  --sp-font-heading-large-line-height: 1.75rem; /* 28 */
+  --sp-font-heading-large-weight: 600;
+  --sp-font-heading-medium-size: 1.25rem; /* 20 */
+  --sp-font-heading-medium-line-height: 1.5rem; /* 24 */
+  --sp-font-heading-medium-weight: 600;
+  --sp-font-heading-small-size: 1rem; /* 16 */
+  --sp-font-heading-small-line-height: 1.25rem; /* 20 */
+  --sp-font-heading-small-weight: 600;
+  --sp-font-heading-xsmall-size: 0.875rem; /* 14 */
+  --sp-font-heading-xsmall-line-height: 1.25rem; /* 20 */
+  --sp-font-heading-xsmall-weight: 600;
+  --sp-font-heading-xxsmall-size: 0.75rem; /* 12 */
+  --sp-font-heading-xxsmall-line-height: 1rem; /* 16 */
+  --sp-font-heading-xxsmall-weight: 600;
+  --sp-font-body-large-size: 1rem; /* 16 */
+  --sp-font-body-large-line-height: 1.5rem; /* 24 */
+  --sp-font-body-large-weight: 400;
+  --sp-font-body-size: 0.875rem; /* 14 */
+  --sp-font-body-line-height: 1.25rem; /* 20 */
+  --sp-font-body-weight: 400;
+  --sp-font-body-small-size: 0.75rem; /* 12 */
+  --sp-font-body-small-line-height: 1rem; /* 16 */
+  --sp-font-body-small-weight: 400;
+  --sp-font-code-size: 0.8125rem; /* 13 */
+  --sp-font-code-line-height: 1.25rem; /* 20 */
+  --sp-font-code-weight: 400;
+
+  /* Eyebrow: rótulo em caixa-alta para cabeçalho de tabela, rótulo de seção e sobretítulo de cartão */
+  --sp-font-eyebrow-size: 0.75rem; /* 12 */
+  --sp-font-eyebrow-line-height: 1rem; /* 16 */
+  --sp-font-eyebrow-weight: 600;
+  --sp-font-eyebrow-letter-spacing: 0.04em;
+
+  /* Rótulo de navegação: caixa-alta pequena e bem espaçada, o título das seções do menu lateral */
+  --sp-font-nav-label-size: 0.625rem; /* 10 */
+  --sp-font-nav-label-line-height: 1rem; /* 16 */
+  --sp-font-nav-label-weight: 600;
+  --sp-font-nav-label-letter-spacing: 0.2em;
+}

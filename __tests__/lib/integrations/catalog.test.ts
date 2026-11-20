@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest'
+import {
+  IN_DEVELOPMENT_INTEGRATIONS,
+  INTEGRATIONS,
+  INTEGRATION_IDS,
+  INTEGRATION_ROUTE_REQUIREMENTS,
+  INTEGRATION_VIEW_KEYS,
+  getIntegrationDef,
+} from '@/lib/integrations/catalog'
+import { catalog } from '@/lib/permissions/catalog'
+import { BOOTSTRAP_ROLES, getBootstrapRolePermissions } from '@/lib/permissions/bootstrap-roles'
+import { requiresForPath } from '@/features/layout/utils/route-permissions'
+import { ADMIN_NAV_ITEMS } from '@/features/layout/navigation'
+import { AI_TABS } from '@/features/ai/constants'
+import { KEY_RING_INTEGRATION_IDS } from '@/lib/integrations/key-ring'
+
+describe('catálogo de integrações do CRM', () => {
+  it('traz exatamente as integrações ativas do CRM (cópia do Smart Desk)', () => {
+    expect([...INTEGRATION_IDS]).toEqual(['pusher', 'smtp', 'storage_s3', 'crm_api', 'crons', 'cep', 'ai', 'ai_gemini', 'ai_openai', 'ai_anthropic', 'ai_opencode_go', 'ai_deepseek', 'ai_jev', 'atendimento'])
+    // "Agentes" saiu de "Em desenvolvimento": virou a integração "Inteligência artificial" (Agente Vendedor).
+    expect(IN_DEVELOPMENT_INTEGRATIONS.map((item) => item.id)).toEqual([])
+  })
+
+  it('Atendimento: só preferências, com o perfil no balão "só de quem não é o responsável" por padrão (GO-DEV-752)', () => {
+    const def = getIntegrationDef('atendimento')
+    expect(def.secretFields).toEqual([])
+    expect(def.publicFields.map((field) => [field.key, field.kind, field.defaultValue])).toEqual([['perfilNoBalao', 'segmented', 'outros']])
+  })
+
+  it('os provedores de IA são integrações-filhas de "Inteligência artificial"', () => {
+    for (const id of ['ai_gemini', 'ai_openai', 'ai_anthropic', 'ai_opencode_go', 'ai_deepseek', 'ai_jev'] as const) expect(getIntegrationDef(id)?.parent).toBe('ai')
+    expect(getIntegrationDef('ai')?.parent).toBeUndefined()
+  })
+
+  it('as filhas de "Inteligência artificial" seguem a lista padrão e a API key de cada uma é do chaveiro', () => {
+    const children = INTEGRATIONS.filter((def) => def.parent === 'ai')
+    expect(children.map((def) => def.name)).toEqual(['Google', 'OpenAI', 'Anthropic', 'OpenCode Go', 'DeepSeek', 'JEV'])
+    for (const def of children) expect(def.secretFields.find((field) => field.key === 'apiKey')?.keyRing).toBe(true)
+    expect(KEY_RING_INTEGRATION_IDS).toEqual(['ai_gemini', 'ai_openai', 'ai_anthropic', 'ai_opencode_go', 'ai_deepseek', 'ai_jev'])
+  })
+
+  it('na página de IA, "Provedores" é a primeira aba (e a padrão)', () => {
+    expect([...AI_TABS]).toEqual(['provedores', 'agente-vendedor', 'agente-garimpeiro', 'resumo', 'transcricao', 'leitura-documentos'])
+  })
+
+  it('cada integração tem visualizar, editar e explorar no catálogo, exigindo a visualização', () => {
+    for (const def of INTEGRATIONS) {
+      for (const key of [def.viewKey, def.editKey, def.exploreKey]) expect(catalog.isKnownKey(key), key).toBe(true)
+      expect(catalog.requiredViewFor(def.editKey)).toBe(def.viewKey)
+      expect(catalog.requiredViewFor(def.exploreKey)).toBe(def.viewKey)
+      expect(catalog.meta.get(def.editKey)?.sensitive).toBe(true)
+    }
+    expect(catalog.isKnownKey('integrations.crons.run')).toBe(true)
+  })
+
+  it('integrações em desenvolvimento só têm a permissão de visualizar', () => {
+    for (const item of IN_DEVELOPMENT_INTEGRATIONS) {
+      expect(catalog.isKnownKey(item.viewKey)).toBe(true)
+      expect(getIntegrationDef(item.id)).toBeUndefined()
+    }
+  })
+
+  it('nenhum cargo inicial além do Administrador recebe permissões de integração', () => {
+    for (const role of BOOTSTRAP_ROLES.filter((r) => r.slug !== 'admin')) {
+      expect(getBootstrapRolePermissions(role.slug).some((key) => key.startsWith('integrations.')), role.slug).toBe(false)
+    }
+  })
+
+  it('menu "Integrações" fica em Administração e cada página de detalhe exige a própria chave', () => {
+    const item = ADMIN_NAV_ITEMS.find((i) => i.label === 'Integrações')!
+    expect(item.requires).toEqual(INTEGRATION_VIEW_KEYS)
+    expect(requiresForPath('/administracao/integracoes/smtp', 'admin')).toEqual(['integrations.smtp.view'])
+    expect(Object.keys(INTEGRATION_ROUTE_REQUIREMENTS)).toHaveLength(INTEGRATIONS.length)
+  })
+
+  it('API do CRM é interna, sem segredos e com documentação gerenciada', () => {
+    const def = getIntegrationDef('crm_api')
+    expect(def.defaultEnvironment).toBe('interno')
+    expect(def.secretFields).toEqual([])
+    expect(def.managedSwaggerPath).toBe('/api/openapi.json')
+  })
+
+
+  it('Consulta de CEP: só a URL, sem default (vazio desliga a busca) e com fallback no CEP_API_URL', () => {
+    const def = getIntegrationDef('cep')
+    expect(def.secretFields).toEqual([])
+    expect(def.publicFields.map((f) => [f.key, f.env, f.defaultValue, f.required])).toEqual([['url', ['CEP_API_URL'], undefined, undefined]])
+  })
+
+  it('o Pusher não retransmite os próprios logs de debug pelo Pusher', () => {
+    expect(INTEGRATIONS.filter((def) => !def.streamsDebugOverPusher).map((def) => def.id)).toEqual(['pusher'])
+  })
+
+  it('nenhuma rotina padrão dispara ou agenda campanhas', () => {
+    const jobs = getIntegrationDef('crons').publicFields.find((field) => field.key === 'jobs')?.defaultValue as { id: string; path?: string }[]
+    expect(jobs.some((job) => /campa/i.test(`${job.id}${job.path ?? ''}`))).toBe(false)
+  })
+})

@@ -1,0 +1,13 @@
+/* Tokens do Design System Zaturno: variáveis CSS puras, sem dependência de Tailwind. */
+@import "./theme.css";
+@import "./brands.css";
+@import "./color.css";
+@import "./elevation.css";
+@import "./navigation.css";
+@import "./space.css";
+@import "./border.css";
+@import "./typography.css";
+@import "./icon.css";
+@import "./motion.css";
+@import "./layer.css";
+@import "./breakpoint.css";

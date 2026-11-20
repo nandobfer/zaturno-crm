@@ -1,0 +1,173 @@
+/*
+ * Adaptações do CRM sobre os tokens do Design System Zaturno (ADR 0005). Os arquivos de ./tokens vêm do DS e
+ * não são editados; o que o CRM muda fica aqui, importado depois deles (mesma especificidade, vence a ordem).
+ */
+
+/* Fonte da interface: Inter (#186). Mono continua JetBrains Mono, para números e códigos. */
+:root {
+  --sp-font-family-sans: var(--font-inter, "Inter"), "Segoe UI", system-ui, sans-serif;
+}
+
+/*
+ * Neutros: os cinzas de hoje (#186, "acabamento igual ao de hoje"), no lugar dos neutros esverdeados do DS.
+ * A borda dos campos fica no tom atual, abaixo do 3:1 do DS — decisão consciente de produto.
+ */
+:root,
+[data-theme] {
+  --sp-text: light-dark(#1A1A1A, #FAFAFA);
+  --sp-text-subtle: light-dark(#52525B, #D4D4D8);
+  --sp-text-subtlest: light-dark(#71717A, #A1A1AA);
+  --sp-text-disabled: light-dark(#A1A1AA, #52525B);
+  --sp-icon: light-dark(#1A1A1A, #FAFAFA);
+  --sp-icon-subtle: light-dark(#71717A, #A1A1AA);
+
+  --sp-border: light-dark(#E4E4E7, #27272A);
+  --sp-border-bold: light-dark(#D4D4D8, #3F3F46);
+  --sp-border-input: light-dark(#E4E4E7, #3F3F46);
+
+  --sp-background-neutral: light-dark(#F4F4F5, #27272A);
+  --sp-background-neutral-hovered: light-dark(#E4E4E7, #3F3F46);
+  --sp-background-neutral-subtle-hovered: light-dark(#F4F4F5, #18181B);
+  --sp-background-neutral-bold: light-dark(#71717A, #A1A1AA);
+  --sp-background-disabled: light-dark(#F4F4F5, #18181B);
+
+  --sp-elevation-surface: light-dark(#FAFAFA, #09090B);
+  --sp-elevation-surface-sunken: light-dark(#F4F4F5, #000000);
+  --sp-elevation-surface-raised: light-dark(#FFFFFF, #18181B);
+  --sp-elevation-surface-overlay: light-dark(#FFFFFF, #27272A);
+}
+
+/*
+ * Paleta da plataforma Zaturno (manual da marca v0.1): azul escuro no claro, ciano no escuro. Ainda não
+ * existe no DS (pedido ao time do DS); vale no login, no hub e na administração. Dentro de um CRM vale a
+ * cor da empresa (whitelabel, src/lib/companies/theme.ts).
+ */
+:root {
+  --zaturno-azul: #233362;
+  --zaturno-ciano: #00A99F;
+}
+
+[data-brand="zaturno"] {
+  --sp-brand-bold-light: var(--zaturno-azul);
+  --sp-brand-bold-dark: var(--zaturno-ciano);
+  --sp-brand-bold-hovered-light: #1C294F;
+  --sp-brand-bold-hovered-dark: #1BBBB1;
+  --sp-brand-bold-pressed-light: #161F3C;
+  --sp-brand-bold-pressed-dark: #35D4CA;
+  --sp-brand-subtlest-light: #E9EEF4;
+  --sp-brand-subtlest-dark: #113230;
+  --sp-brand-text-light: #233362;
+  --sp-brand-text-dark: #00A99F;
+}
+
+/*
+ * Ponte com o shadcn (src/components/ui): as variáveis que os componentes esperam apontam para os tokens.
+ * Declaradas também em [data-brand] e [data-theme] para acompanhar a marca e o tema de um trecho (prévia
+ * do cadastro, camadas no <body>). --sidebar* mantém o menu atual na cor da marca até a nova moldura (#188).
+ */
+:root,
+[data-brand],
+[data-theme] {
+  --background: var(--sp-elevation-surface);
+  --foreground: var(--sp-text);
+  --card: var(--sp-elevation-surface-raised);
+  --card-foreground: var(--sp-text);
+  --popover: var(--sp-elevation-surface-overlay);
+  --popover-foreground: var(--sp-text);
+  --primary: var(--sp-background-brand-bold);
+  --primary-foreground: var(--sp-text-inverse);
+  --secondary: var(--sp-background-neutral);
+  --secondary-foreground: var(--sp-text);
+  --muted: var(--sp-background-neutral);
+  --muted-foreground: var(--sp-text-subtlest);
+  --accent: var(--sp-background-neutral);
+  --accent-foreground: var(--sp-text);
+  --destructive: var(--sp-background-danger-bold);
+  --destructive-foreground: var(--sp-text-inverse);
+  --border: var(--sp-border);
+  --input: var(--sp-border-input);
+  --ring: var(--sp-border-focused);
+  --sidebar: var(--sp-brand-bold-light);
+  --sidebar-foreground: #FFFFFF;
+  --sidebar-primary: var(--sp-brand-bold-hovered-light);
+  --sidebar-primary-foreground: #FFFFFF;
+}
+
+/*
+ * Menu lateral da moldura (#188), `.crm-sidebar`. O fundo segue o tema da pessoa (data-theme-mode do <html>):
+ * - Padrão: tom escuro da cor da marca (da empresa no CRM; azul Zaturno no hub e na administração), item
+ *   ativo na cor da marca;
+ * - Claro: neutro claro, item ativo na cor da marca;
+ * - Escuro: neutro escuro, item ativo na cor da marca.
+ * A cor da marca é sempre a do tema claro (--sp-brand-bold-light): tem 4,5:1 com o texto branco do item ativo.
+ * As variáveis do shadcn também são trocadas, para os componentes de dentro (abas do tema) acompanharem.
+ * No tema Padrão, dentro de um CRM, vale o fundo escolhido no cadastro da empresa (#189, `data-menu` no layout):
+ * Marca (o de cima), Escuro (neutro escuro, item ativo na cor da marca) ou Claro (neutro claro, item ativo em tom
+ * claro da marca com o texto na cor dela).
+ * A barra superior não usa nada disto: é sempre neutra.
+ */
+.crm-sidebar {
+  --crm-side-bg: color-mix(in oklab, var(--sp-brand-bold-light), black 50%);
+  --crm-side-active-bg: var(--sp-brand-bold-light);
+  --crm-side-active-text: #FFFFFF;
+  --crm-side-text: rgb(255 255 255 / 0.72);
+  --crm-side-text-strong: #FFFFFF;
+  --crm-side-heading: rgb(255 255 255 / 0.55);
+  --crm-side-border: rgb(255 255 255 / 0.1);
+  --crm-side-hover: rgb(255 255 255 / 0.1);
+  --crm-side-muted: rgb(255 255 255 / 0.1);
+  --crm-side-well: rgb(0 0 0 / 0.25);
+  --crm-side-focus: rgb(255 255 255 / 0.8);
+
+  --foreground: var(--crm-side-text-strong);
+  --muted: var(--crm-side-muted);
+  --muted-foreground: var(--crm-side-text);
+  --primary: var(--crm-side-active-bg);
+  --primary-foreground: var(--crm-side-active-text);
+  --ring: var(--crm-side-focus);
+
+  background-color: var(--crm-side-bg);
+  color: var(--crm-side-text-strong);
+}
+
+/*
+ * Componentes do DS dentro do menu (as abas do tema no rodapé usam bg-neutral, bg-brand-bold, text-subtlest...):
+ * os tokens deles passam a ser as cores do menu. Fica num filho (.crm-side-tokens) e não no próprio .crm-sidebar
+ * porque ali as --crm-side-* do tema Claro leem esses mesmos tokens, e trocá-los no mesmo elemento criaria um ciclo.
+ */
+.crm-sidebar .crm-side-tokens {
+  --sp-background-neutral: var(--crm-side-muted);
+  --sp-background-brand-bold: var(--crm-side-active-bg);
+  --sp-text-inverse: var(--crm-side-active-text);
+  --sp-text: var(--crm-side-text-strong);
+  --sp-text-subtlest: var(--crm-side-text);
+  --sp-border-focused: var(--crm-side-focus);
+}
+
+[data-theme-mode="dark"] .crm-sidebar {
+  --crm-side-bg: var(--sp-elevation-surface-raised);
+}
+
+/* Fundo Escuro no tema Padrão: o trecho passa a esquema escuro, e os tokens neutros dele seguem. */
+[data-theme-mode="default"] [data-menu="escuro"] .crm-sidebar {
+  color-scheme: dark;
+  --crm-side-bg: var(--sp-elevation-surface-raised);
+}
+
+[data-theme-mode="default"] [data-menu="claro"] .crm-sidebar {
+  --crm-side-active-bg: var(--sp-background-brand-subtlest);
+  --crm-side-active-text: var(--sp-text-brand);
+}
+
+[data-theme-mode="light"] .crm-sidebar,
+[data-theme-mode="default"] [data-menu="claro"] .crm-sidebar {
+  --crm-side-bg: var(--sp-elevation-surface-raised);
+  --crm-side-text: var(--sp-text-subtle);
+  --crm-side-text-strong: var(--sp-text);
+  --crm-side-heading: var(--sp-text-subtlest);
+  --crm-side-border: var(--sp-border);
+  --crm-side-hover: var(--sp-background-neutral);
+  --crm-side-muted: var(--sp-background-neutral);
+  --crm-side-well: var(--sp-background-neutral);
+  --crm-side-focus: var(--sp-border-focused);
+}

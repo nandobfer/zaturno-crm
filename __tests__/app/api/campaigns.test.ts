@@ -1,0 +1,249 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { NextRequest } from 'next/server'
+
+const mocks = vi.hoisted(() => ({
+  requireCompany: vi.fn(),
+  campaign: null as Record<string, unknown> | null,
+  findOneAndUpdate: vi.fn(),
+  offer: null as Record<string, unknown> | null,
+  branches: [] as Array<{ _id: string; uf: string; ativa: boolean }>,
+  audience: vi.fn(),
+  audienceScope: vi.fn(),
+  insertMany: vi.fn(),
+  recordAudit: vi.fn(),
+  assertTemplate: vi.fn(),
+  channelLimit: vi.fn(),
+  products: [] as Array<{ _id: string; precos?: Array<{ uf: string; vigenteDesde: Date; valores: Record<string, number> }> }>,
+}))
+
+const chain = (value: unknown) => {
+  const query = { select: () => query, sort: () => query, limit: () => query, lean: () => Promise.resolve(typeof value === 'function' ? (value as () => unknown)() : value) }
+  return query
+}
+
+vi.mock('@/lib/auth/server', () => ({ requireCompany: mocks.requireCompany }))
+vi.mock('@/lib/logger', () => ({ logApiError: vi.fn() }))
+vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
+vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
+vi.mock('@/lib/pusher/channels', () => ({ publishCompanyEvent: vi.fn() }))
+vi.mock('@/features/users/services/company-members', () => ({ memberNames: vi.fn(async () => new Map()) }))
+vi.mock('@/features/campaigns/services/audience-service', () => ({ computeAudience: mocks.audience, audienceScope: mocks.audienceScope }))
+vi.mock('@/features/campaigns/services/campaign-template-service', () => ({ assertCampaignTemplate: mocks.assertTemplate }))
+vi.mock('@/features/campaigns/services/channel-limit-service', () => ({ getChannelLimit: mocks.channelLimit }))
+vi.mock('@/lib/db/models/Lead', () => ({ Lead: { aggregate: vi.fn(async () => []) } }))
+vi.mock('@/lib/db/models/Client', () => ({ Client: { find: () => chain([]) } }))
+vi.mock('@/lib/db/models/Offer', () => ({ Offer: { findOne: () => chain(() => mocks.offer), find: () => chain([]) } }))
+vi.mock('@/lib/db/models/Branch', () => ({ Branch: { find: () => chain(() => mocks.branches) } }))
+vi.mock('@/lib/db/models/Product', () => ({ Product: { find: () => chain(() => mocks.products) } }))
+vi.mock('@/lib/db/models/CampaignRecipient', () => ({ CampaignRecipient: { deleteMany: vi.fn(), insertMany: mocks.insertMany } }))
+vi.mock('@/lib/db/models/Campaign', () => ({
+  Campaign: {
+    findOne: () => chain(() => mocks.campaign),
+    findOneAndUpdate: (...a: unknown[]) => chain(() => mocks.findOneAndUpdate(...a)),
+  },
+}))
+
+import { POST as returnRoute } from '@/app/api/[slug]/campaigns/[id]/return/route'
+import { runCampaignAction, updateCampaign } from '@/features/campaigns/services/campaign-service'
+import { checkCampaignAction } from '@/features/campaigns/utils/lifecycle'
+import { AuthorizationError } from '@/lib/auth/errors'
+import { companyCtx, IDS } from '../../helpers/auth'
+
+const ID = 'c0000000000000000000000c'
+const OFFER_PRODUCT = 'd0d0d0d0d0d0d0d0d0d0d0d0'
+const SINCE = new Date('2026-01-01T03:00:00Z')
+const priced = (_id: string, valores: Record<string, Record<string, number>>) => ({ _id, precos: Object.entries(valores).map(([uf, v]) => ({ uf, vigenteDesde: SINCE, valores: v })) })
+const offer = (itens: Array<{ productId: string; valor?: number }> = [{ productId: OFFER_PRODUCT }]) => ({
+  filiais: 'todas', vigencia: { inicio: SINCE, fim: null },
+  itens: itens.map((item) => ({ productId: item.productId, desconto: { tipo: 'percentual', valor: item.valor ?? 10 } })),
+})
+const OTHER = 'eeeeeeeeeeeeeeeeeeeeeeee'
+const DAY = 86_400_000
+const day = (offset: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(Date.now() + offset * DAY))
+const campaign = (over: Record<string, unknown> = {}) => ({
+  _id: ID, companyId: IDS.companyA, codigo: 'CMP-0001', nome: 'Setembro', status: 'rascunho', offerId: 'f0000000000000000000000f',
+  segmento: { filiais: 'todas', filtros: {} }, agenda: { inicio: new Date(`${day(1)}T12:00:00Z`), janela: { de: '08:30', ate: '17:30' }, porMinuto: 8 },
+  periodo: { inicio: day(0), fim: day(30) },
+  alocacao: { modo: 'filial', vendedores: [] }, publicoEstimado: { contatos: 10, clientes: 5 }, aprovacao: [], submetidaPor: null, ...over,
+})
+const params = { params: Promise.resolve({ slug: 'acme', id: ID }) }
+const post = (body?: unknown) => new NextRequest('http://x', { method: 'POST', ...(body ? { body: JSON.stringify(body) } : {}) })
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  mocks.campaign = campaign()
+  mocks.offer = offer()
+  mocks.branches = []
+  mocks.products = [priced(OFFER_PRODUCT, { '*': { a_vista: 100 } })]
+  mocks.assertTemplate.mockResolvedValue({})
+  mocks.channelLimit.mockResolvedValue({ registrationId: 'reg', numero: 'Acme', tier: 'TIER_10K', limite: 10000 })
+  mocks.audience.mockResolvedValue({ clientes: 5, contatos: 10, exclusoes: { foraFiliais: 0, foraFiltros: 0, semWhatsapp: 0, optOut: 0 }, incluidos: [] })
+  mocks.audienceScope.mockResolvedValue({ filiais: null, vendedores: null })
+  mocks.findOneAndUpdate.mockImplementation((_f: unknown, update: { $set: Record<string, unknown> }) => {
+    mocks.campaign = { ...mocks.campaign!, ...update.$set }
+    return mocks.campaign
+  })
+})
+
+describe('ciclo de vida (FR-048/FR-049)', () => {
+  it('sem o limite de 24 h do número, submeter trava (409) sem mudar o status', async () => {
+    const { DomainError } = await import('@/lib/auth/company-route')
+    mocks.channelLimit.mockRejectedValue(new DomainError(409, 'Limite de 24 h do número em desenvolvimento', 'CHANNEL_LIMIT_UNAVAILABLE'))
+    await expect(runCampaignAction(companyCtx(['gerente']), ID, 'submit')).rejects.toMatchObject({ status: 409, code: 'CHANNEL_LIMIT_UNAVAILABLE' })
+    expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
+  })
+
+  it('detalhe usa o limite real do número no plano; sem o limite, plano e término ficam vazios', async () => {
+    const { getCampaign } = await import('@/features/campaigns/services/campaign-service')
+    const detail = await getCampaign(companyCtx(['gerente']), ID)
+    expect(detail.plano?.limiteDiario).toBe(10000)
+    mocks.channelLimit.mockRejectedValue(new Error('meta fora'))
+    const blind = await getCampaign(companyCtx(['gerente']), ID)
+    expect(blind.plano).toBeNull()
+    expect(blind.terminoPrevisto).toBeNull()
+  })
+
+  it('submeter → aguardando aprovação e registra quem submeteu', async () => {
+    const result = await runCampaignAction(companyCtx(['gerente']), ID, 'submit')
+    expect(result.status).toBe('aguardando_aprovacao')
+    expect(String(mocks.findOneAndUpdate.mock.calls[0]![1].$set.submetidaPor)).toBe(IDS.user)
+  })
+
+  it('aprovar: disparo pelo WhatsApp em desenvolvimento → 409 sem congelar o público nem mudar o status', async () => {
+    mocks.campaign = campaign({ status: 'aguardando_aprovacao', submetidaPor: IDS.user })
+    // A autoaprovação continua exigindo a justificativa antes de qualquer outra coisa.
+    await expect(runCampaignAction(companyCtx(['gerente']), ID, 'approve')).rejects.toMatchObject({ status: 400, code: 'JUSTIFICATION_REQUIRED' })
+    await expect(runCampaignAction(companyCtx(['gerente']), ID, 'approve', { justificativa: 'Gerente ausente, campanha urgente' })).rejects.toMatchObject({ status: 409, code: 'WHATSAPP_IN_DEVELOPMENT' })
+    mocks.campaign = campaign({ status: 'aguardando_aprovacao', submetidaPor: OTHER })
+    await expect(runCampaignAction(companyCtx(['gerente']), ID, 'approve')).rejects.toMatchObject({ status: 409, code: 'WHATSAPP_IN_DEVELOPMENT', message: 'Disparo de campanhas em desenvolvimento' })
+    expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
+    expect(mocks.audience).not.toHaveBeenCalled()
+    expect(mocks.insertMany).not.toHaveBeenCalled()
+    expect(mocks.assertTemplate).not.toHaveBeenCalled()
+  })
+
+  it('submeter grava o escopo de quem submeteu (#197)', async () => {
+    const escopo = { filiais: null, vendedores: [IDS.user, null] }
+    mocks.audienceScope.mockResolvedValue(escopo)
+    await runCampaignAction(companyCtx(['vendedor']), ID, 'submit')
+    expect(mocks.findOneAndUpdate.mock.calls[0]![1].$set.escopoPublico).toEqual(escopo)
+    expect(mocks.audience.mock.calls[0]![3]).toEqual(escopo)
+  })
+
+  it('quem criou (createdBy) também cai na autoaprovação', () => {
+    expect(checkCampaignAction('approve', { status: 'aguardando_aprovacao', userId: 'a', submetidaPor: 'b', authId: 'user_x', criadaPor: 'user_x' })).toMatchObject({ ok: false, code: 'JUSTIFICATION_REQUIRED' })
+    expect(checkCampaignAction('approve', { status: 'aguardando_aprovacao', userId: 'a', submetidaPor: 'b', authId: 'user_x', criadaPor: 'user_x', justificativa: 'Justificativa válida' })).toMatchObject({ ok: true, to: 'agendada', autoaprovacao: true })
+    expect(checkCampaignAction('approve', { status: 'aguardando_aprovacao', userId: 'a', submetidaPor: 'b', authId: 'user_y', criadaPor: 'user_x' })).toMatchObject({ ok: true, to: 'agendada' })
+  })
+
+  it('devolver exige observação com ao menos 5 caracteres', async () => {
+    mocks.campaign = campaign({ status: 'aguardando_aprovacao', submetidaPor: OTHER })
+    mocks.requireCompany.mockResolvedValue(companyCtx(['gerente']))
+    expect((await returnRoute(post({ observacao: 'ok' }), params)).status).toBe(400)
+    const res = await returnRoute(post({ observacao: 'Ajustar o público' }), params)
+    expect(res.status).toBe(200)
+    expect(mocks.campaign.status).toBe('rascunho')
+  })
+
+  it('retirar só por quem submeteu', () => {
+    expect(checkCampaignAction('withdraw', { status: 'aguardando_aprovacao', userId: 'a', submetidaPor: 'b' })).toMatchObject({ ok: false, code: 'NOT_SUBMITTER' })
+    expect(checkCampaignAction('withdraw', { status: 'aguardando_aprovacao', userId: 'a', submetidaPor: 'a' })).toMatchObject({ ok: true, to: 'rascunho' })
+  })
+
+  it('submeter confere o template no número de envio (formato antigo gravado conta como sem template)', async () => {
+    const { DomainError } = await import('@/lib/auth/company-route')
+    mocks.campaign = campaign({ template: { nome: 'antigo', categoria: 'marketing', variaveisCampanha: {}, variaveisCadastro: {} } })
+    mocks.assertTemplate.mockRejectedValue(new DomainError(409, 'Escolha o template', 'NO_TEMPLATE'))
+    await expect(runCampaignAction(companyCtx(['gerente']), ID, 'submit')).rejects.toMatchObject({ code: 'NO_TEMPLATE' })
+    expect(mocks.assertTemplate).toHaveBeenCalledWith(expect.anything(), null)
+    expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
+  })
+
+  it('ações de disparo (iniciar, pausar, retomar, concluir, abortar): em desenvolvimento → 409, sem conferir o template', async () => {
+    for (const [status, action] of [['pausada', 'resume'], ['agendada', 'start'], ['em_disparo', 'pause'], ['em_disparo', 'complete'], ['agendada', 'abort']] as const) {
+      mocks.campaign = campaign({ status })
+      await expect(runCampaignAction(companyCtx(['admin']), ID, action)).rejects.toMatchObject({ status: 409, code: 'WHATSAPP_IN_DEVELOPMENT' })
+    }
+    // Fora do status, a validação do ciclo de vida responde antes.
+    mocks.campaign = campaign({ status: 'rascunho' })
+    await expect(runCampaignAction(companyCtx(['admin']), ID, 'abort')).rejects.toMatchObject({ status: 409, code: 'INVALID_STATUS' })
+    expect(mocks.assertTemplate).not.toHaveBeenCalled()
+    expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
+  })
+
+  it('edição só em rascunho/agendada', async () => {
+    mocks.campaign = campaign({ status: 'aguardando_aprovacao' })
+    await expect(updateCampaign(companyCtx(['gerente']), ID, { nome: 'Outro nome' })).rejects.toMatchObject({ status: 409, code: 'NOT_EDITABLE' })
+  })
+
+  it('PATCH parcial não preenche os padrões (regras, metas, oferta e período ausentes não são apagados)', async () => {
+    const { campaignUpdateSchema } = await import('@/features/campaigns/schemas')
+    expect(campaignUpdateSchema.parse({ nome: 'Outro nome' })).toEqual({ nome: 'Outro nome' })
+  })
+
+  it('oferta escolhida inativa não submete; público vazio impede submissão', async () => {
+    mocks.offer = null
+    await expect(runCampaignAction(companyCtx(['gerente']), ID, 'submit')).rejects.toMatchObject({ code: 'OFFER_UNAVAILABLE' })
+    mocks.offer = offer()
+    mocks.audience.mockResolvedValue({ clientes: 0, contatos: 0, exclusoes: { foraFiliais: 3, foraFiltros: 0, semWhatsapp: 0, optOut: 0 }, incluidos: [] })
+    await expect(runCampaignAction(companyCtx(['gerente']), ID, 'submit')).rejects.toMatchObject({ code: 'EMPTY_AUDIENCE' })
+  })
+
+  it('sem oferta submete (a etapa Oferta não trava); produtos avulsos exigem ao menos um produto ativo', async () => {
+    mocks.offer = null
+    mocks.campaign = campaign({ offerId: null, oferta: { modo: 'nenhuma', productIds: [] } })
+    expect((await runCampaignAction(companyCtx(['gerente']), ID, 'submit')).status).toBe('aguardando_aprovacao')
+    mocks.findOneAndUpdate.mockClear()
+    mocks.campaign = campaign({ offerId: null, oferta: { modo: 'produtos', productIds: ['b1b1b1b1b1b1b1b1b1b1b1b1'] } })
+    await expect(runCampaignAction(companyCtx(['gerente']), ID, 'submit')).rejects.toMatchObject({ code: 'NO_PRODUCTS' })
+    // Produto ativo com preço R$ 0,00 (dado antigo) não conta como produto da campanha (#54).
+    mocks.products = [{ _id: 'b1b1b1b1b1b1b1b1b1b1b1b1', precos: [{ uf: '*', vigenteDesde: new Date('2026-01-01T03:00:00Z'), valores: { a_vista: 0 } }] }]
+    await expect(runCampaignAction(companyCtx(['gerente']), ID, 'submit')).rejects.toMatchObject({ code: 'NO_PRODUCTS' })
+    mocks.products = [{ _id: 'b1b1b1b1b1b1b1b1b1b1b1b1', precos: [{ uf: '*', vigenteDesde: new Date('2026-01-01T03:00:00Z'), valores: { a_vista: 10 } }] }]
+    expect((await runCampaignAction(companyCtx(['gerente']), ID, 'submit')).status).toBe('aguardando_aprovacao')
+    mocks.products = []
+  })
+
+  it('oferta sem nenhum produto com preço final maior que R$ 0,00 nas UFs da campanha não submete (#132)', async () => {
+    const zero = 'e0e0e0e0e0e0e0e0e0e0e0e0'
+    mocks.offer = offer([{ productId: zero }])
+    mocks.products = [priced(zero, { '*': { a_vista: 0 } })]
+    await expect(runCampaignAction(companyCtx(['gerente']), ID, 'submit')).rejects.toMatchObject({ status: 409, code: 'OFFER_WITHOUT_PRICE', message: expect.stringContaining('R$ 0,00') })
+    expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
+    // Um item vendável basta: o item a R$ 0,00 só fica de fora da campanha (#54).
+    mocks.offer = offer([{ productId: zero }, { productId: OFFER_PRODUCT }])
+    mocks.products = [priced(zero, { '*': { a_vista: 0 } }), priced(OFFER_PRODUCT, { '*': { a_vista: 100 } })]
+    expect((await runCampaignAction(companyCtx(['gerente']), ID, 'submit')).status).toBe('aguardando_aprovacao')
+  })
+
+  it('o preço da oferta na submissão vale nas UFs das filiais do segmento que estão na oferta (#132)', async () => {
+    const PR = 'a1a1a1a1a1a1a1a1a1a1a1a1'
+    const SC = 'a2a2a2a2a2a2a2a2a2a2a2a2'
+    mocks.branches = [{ _id: PR, uf: 'PR', ativa: true }, { _id: SC, uf: 'SC', ativa: true }]
+    // R$ 0,00 no PR; em SC vale o de Todas as UFs.
+    mocks.products = [priced(OFFER_PRODUCT, { '*': { a_vista: 100 }, PR: { a_vista: 0 } })]
+    mocks.offer = offer([{ productId: OFFER_PRODUCT, valor: 0 }])
+    mocks.campaign = campaign({ segmento: { filiais: [PR], filtros: {} } })
+    await expect(runCampaignAction(companyCtx(['gerente']), ID, 'submit')).rejects.toMatchObject({ code: 'OFFER_WITHOUT_PRICE' })
+    mocks.campaign = campaign({ segmento: { filiais: [PR, SC], filtros: {} } })
+    expect((await runCampaignAction(companyCtx(['gerente']), ID, 'submit')).status).toBe('aguardando_aprovacao')
+  })
+
+  it('período: obrigatório, início a partir de hoje e envios dentro dele', async () => {
+    mocks.campaign = campaign({ periodo: null })
+    await expect(runCampaignAction(companyCtx(['gerente']), ID, 'submit')).rejects.toMatchObject({ status: 422, code: 'INVALID_PERIOD' })
+    mocks.campaign = campaign({ periodo: { inicio: day(-2), fim: day(10) } })
+    await expect(runCampaignAction(companyCtx(['gerente']), ID, 'submit')).rejects.toMatchObject({ code: 'INVALID_PERIOD', message: expect.stringContaining('anterior a hoje') })
+    mocks.campaign = campaign({ periodo: { inicio: day(5), fim: day(10) } })
+    await expect(runCampaignAction(companyCtx(['gerente']), ID, 'submit')).rejects.toMatchObject({ code: 'INVALID_PERIOD', message: expect.stringContaining('dentro do período') })
+    expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
+  })
+})
+
+describe('disparo pelo WhatsApp em desenvolvimento', () => {
+  it('editar campanha agendada volta ao rascunho e descarta o público congelado', async () => {
+    mocks.campaign = campaign({ status: 'agendada', disparo: {} })
+    await updateCampaign(companyCtx(['gerente']), ID, { nome: 'Outro nome' })
+    expect(mocks.campaign.status).toBe('rascunho')
+  })
+})

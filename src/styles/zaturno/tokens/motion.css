@@ -1,0 +1,17 @@
+/* Movimento. PROVISÓRIO: durações e curvas ainda em validação. */
+:root {
+  --sp-motion-duration-fast: 100ms; /* hover, foco, mudança de cor */
+  --sp-motion-duration-medium: 200ms; /* menus, popovers, toasts */
+  --sp-motion-duration-slow: 300ms; /* modais, gavetas */
+  --sp-motion-easing-standard: cubic-bezier(0.2, 0, 0, 1);
+  --sp-motion-easing-enter: cubic-bezier(0, 0, 0.2, 1);
+  --sp-motion-easing-exit: cubic-bezier(0.4, 0, 1, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --sp-motion-duration-fast: 0ms;
+    --sp-motion-duration-medium: 0ms;
+    --sp-motion-duration-slow: 0ms;
+  }
+}

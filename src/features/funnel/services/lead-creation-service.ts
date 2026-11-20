@@ -1,0 +1,118 @@
+import { Types } from "mongoose"
+import { Lead, type ILead } from "@/lib/db/models/Lead"
+import { recordAudit } from "@/lib/audit/record"
+import { createAuditContext, SYSTEM_USER } from "@/lib/db/plugins/audit.plugin"
+import { publishCompanyEvent } from "@/lib/pusher/channels"
+import { loggerFor } from "@/lib/logger"
+import { OPEN_STAGES, type CreatableStage } from "../constants"
+import { topOrder } from "../utils/ordering"
+import { recordLeadEvent } from "./lead-access"
+
+/**
+ * ÚNICO ponto do CRM que cria lead (um teste garante). Origens: entrada de mensagem
+ * (`inbound`), criação manual (`manual`), importação (`importacao`) e envio de campanha
+ * (`campanha`, evento `campaign.recipient`). Idempotente: com lead em andamento para o cliente (ou para o contato
+ * sem cliente), devolve o existente em vez de duplicar — inclusive na corrida (índice único).
+ */
+
+export type LeadOrigin = "inbound" | "manual" | "importacao" | "campanha"
+
+export interface CreateLeadInput {
+    companyId: string
+    etapa: CreatableStage
+    /** Cliente do lead; sem cliente, informe `contactId` (contato não identificado). */
+    clientId?: Types.ObjectId | string | null
+    contactId?: Types.ObjectId | string | null
+    filialId: Types.ObjectId | string | null
+    responsavelId?: Types.ObjectId | string | null
+    interesse?: number
+    respondeuEm?: Date | null
+    /** Campanha cujo envio criou o lead (origem `campanha`). */
+    campanhaOrigemId?: Types.ObjectId | string | null
+    origem: LeadOrigin
+    /** Usuário que criou; `null` = sistema (entrada de mensagem). */
+    userId: string | null
+    authId?: string
+}
+
+export interface CreateLeadResult {
+    lead: ILead
+    created: boolean
+}
+
+const oid = (value: Types.ObjectId | string | null | undefined) => (value ? new Types.ObjectId(String(value)) : null)
+
+/** Filtro do lead em andamento do cliente ou, sem cliente, do contato. */
+export function openLeadFilter(companyId: string, key: { clientId?: Types.ObjectId | string | null; contactId?: Types.ObjectId | string | null }) {
+    const base = { companyId: new Types.ObjectId(companyId), etapa: { $in: [...OPEN_STAGES] } }
+    if (key.clientId) return { ...base, clientId: oid(key.clientId) }
+    return { ...base, clientId: null, contactId: oid(key.contactId) }
+}
+
+export async function findOpenLead(companyId: string, key: { clientId?: Types.ObjectId | string | null; contactId?: Types.ObjectId | string | null }): Promise<ILead | null> {
+    if (!key.clientId && !key.contactId) return null
+    return (await Lead.findOne(openLeadFilter(companyId, key)).lean()) as ILead | null
+}
+
+export async function createLead(input: CreateLeadInput): Promise<CreateLeadResult> {
+    if (!input.clientId && !input.contactId) throw new Error("Lead precisa de cliente ou de contato")
+    const existing = await findOpenLead(input.companyId, input)
+    if (existing) return { lead: existing, created: false }
+
+    const top = await Lead.findOne({ companyId: input.companyId, etapa: input.etapa }).sort({ ordem: 1 }).select("ordem").lean()
+    const now = new Date()
+    let lead: ILead
+    try {
+        const doc = new Lead({
+            companyId: new Types.ObjectId(input.companyId),
+            clientId: oid(input.clientId),
+            contactId: oid(input.contactId),
+            filialId: oid(input.filialId),
+            etapa: input.etapa,
+            ordem: topOrder(top?.ordem),
+            responsavelId: oid(input.responsavelId),
+            interesse: input.interesse ?? 0,
+            respondeuEm: input.respondeuEm ?? null,
+            campanhaOrigemId: oid(input.campanhaOrigemId),
+            ultimaMovimentacaoEm: now,
+        })
+        doc.set("_auditContext", createAuditContext(input.authId ?? input.userId))
+        lead = (await doc.save()).toObject() as ILead
+    } catch (error) {
+        // Corrida: outro processo criou o lead em andamento no mesmo instante.
+        if ((error as { code?: number }).code === 11000) {
+            const raced = await findOpenLead(input.companyId, input)
+            if (raced) return { lead: raced, created: false }
+        }
+        throw error
+    }
+
+    await recordLeadEvent({ companyId: input.companyId, leadId: lead._id, tipo: "criacao", de: null, para: lead.etapa, caminho: input.origem, userId: input.userId })
+    await recordAudit({
+        companyId: input.companyId,
+        userId: input.userId ?? SYSTEM_USER,
+        authId: input.authId,
+        entidade: "Lead",
+        entidadeId: String(lead._id),
+        acao: "CRIAR",
+        depois: {
+            etapa: lead.etapa,
+            origem: input.origem,
+            clientId: lead.clientId ? String(lead.clientId) : null,
+            contactId: lead.contactId ? String(lead.contactId) : null,
+            responsavelId: lead.responsavelId ? String(lead.responsavelId) : null,
+        },
+    })
+    await publishLeadCreated(lead)
+    loggerFor({ companyId: input.companyId }).info({ leadId: String(lead._id), etapa: lead.etapa, origem: input.origem }, "[funil] Lead criado")
+    return { lead, created: true }
+}
+
+export async function publishLeadCreated(lead: Pick<ILead, "_id" | "companyId" | "filialId" | "etapa">) {
+    await publishCompanyEvent({
+        companyId: String(lead.companyId),
+        filialId: lead.filialId ? String(lead.filialId) : null,
+        event: "lead-created",
+        payload: { leadId: String(lead._id), etapa: lead.etapa },
+    })
+}

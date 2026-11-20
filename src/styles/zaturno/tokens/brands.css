@@ -1,0 +1,91 @@
+/*
+ * Camada de marca: cada paleta define apenas 5 valores, cada um com par claro/escuro.
+ * Nada mais muda entre paletas. Os tokens semânticos de marca (color.css) referenciam estes valores.
+ * Cada vertente de negócio tem uma paleta (src/brands.ts); uma vertente pode ter variações (Concessionárias:
+ * uma por marca representada). data-brand recebe o id da paleta.
+ * O destaque (bold) de cada tema é a cor definida para a vertente; hovered, pressed e subtlest saem dela por
+ * brandFromPair (src/whitelabel.ts), a mesma regra do whitelabel.
+ * Cada lado do par fica numa variável própria (-light e -dark): valores simples são herdados como estão,
+ * e o light-dark() é montado de novo em cada trecho com tema ou paleta próprios (fim do arquivo).
+ */
+/* Grupo Zaturno: #103A4C no claro, #81ACC1 no escuro. */
+:root,
+[data-brand="grupo-zaturno"] {
+  --sp-brand-bold-light: #103A4C;
+  --sp-brand-bold-dark: #81ACC1;
+  --sp-brand-bold-hovered-light: #002A3B;
+  --sp-brand-bold-hovered-dark: #93BFD4;
+  --sp-brand-bold-pressed-light: #001B28;
+  --sp-brand-bold-pressed-dark: #A6D2E8;
+  --sp-brand-subtlest-light: #E5F3FA;
+  --sp-brand-subtlest-dark: #112D39;
+  --sp-brand-text-light: #103A4C;
+  --sp-brand-text-dark: #81ACC1;
+}
+
+/* Agro: #02311B no claro, #84B195 no escuro. */
+[data-brand="agro"] {
+  --sp-brand-bold-light: #02311B;
+  --sp-brand-bold-dark: #84B195;
+  --sp-brand-bold-hovered-light: #15412A;
+  --sp-brand-bold-hovered-dark: #96C4A8;
+  --sp-brand-bold-pressed-light: #265139;
+  --sp-brand-bold-pressed-dark: #A9D8BA;
+  --sp-brand-subtlest-light: #E7F4EB;
+  --sp-brand-subtlest-dark: #172F21;
+  --sp-brand-text-light: #02311B;
+  --sp-brand-text-dark: #84B195;
+}
+
+/* Concessionárias · Massey Ferguson: #540C07 no claro, #DE8B7E no escuro. */
+[data-brand="massey-ferguson"] {
+  --sp-brand-bold-light: #540C07;
+  --sp-brand-bold-dark: #DE8B7E;
+  --sp-brand-bold-hovered-light: #661F17;
+  --sp-brand-bold-hovered-dark: #F29E90;
+  --sp-brand-bold-pressed-light: #793027;
+  --sp-brand-bold-pressed-dark: #FFB5A9;
+  --sp-brand-subtlest-light: #FCECE9;
+  --sp-brand-subtlest-dark: #3A211D;
+  --sp-brand-text-light: #540C07;
+  --sp-brand-text-dark: #DE8B7E;
+}
+
+/* Concessionárias · Mercedes-Benz: #000000 no claro, #A4A4A4 no escuro. */
+[data-brand="mercedes-benz"] {
+  --sp-brand-bold-light: #000000;
+  --sp-brand-bold-dark: #A4A4A4;
+  --sp-brand-bold-hovered-light: #2E2E2E;
+  --sp-brand-bold-hovered-dark: #B7B7B7;
+  --sp-brand-bold-pressed-light: #3D3D3D;
+  --sp-brand-bold-pressed-dark: #CACACA;
+  --sp-brand-subtlest-light: #F0F0F0;
+  --sp-brand-subtlest-dark: #292929;
+  --sp-brand-text-light: #000000;
+  --sp-brand-text-dark: #A4A4A4;
+}
+
+/* Mercado imobiliário comercial: #228381 no claro, #5CB6B3 no escuro. */
+[data-brand="imobiliario-comercial"] {
+  --sp-brand-bold-light: #228381;
+  --sp-brand-bold-dark: #5CB6B3;
+  --sp-brand-bold-hovered-light: #00716F;
+  --sp-brand-bold-hovered-dark: #70C9C6;
+  --sp-brand-bold-pressed-light: #005E5D;
+  --sp-brand-bold-pressed-dark: #83DDDA;
+  --sp-brand-subtlest-light: #E3F4F3;
+  --sp-brand-subtlest-dark: #0B2F2E;
+  --sp-brand-text-light: #228381;
+  --sp-brand-text-dark: #5CB6B3;
+}
+
+/* O lado do par vale conforme o color-scheme de cada trecho (data-theme) ou paleta (data-brand). */
+:root,
+[data-brand],
+[data-theme] {
+  --sp-brand-bold: light-dark(var(--sp-brand-bold-light), var(--sp-brand-bold-dark));
+  --sp-brand-bold-hovered: light-dark(var(--sp-brand-bold-hovered-light), var(--sp-brand-bold-hovered-dark));
+  --sp-brand-bold-pressed: light-dark(var(--sp-brand-bold-pressed-light), var(--sp-brand-bold-pressed-dark));
+  --sp-brand-subtlest: light-dark(var(--sp-brand-subtlest-light), var(--sp-brand-subtlest-dark));
+  --sp-brand-text: light-dark(var(--sp-brand-text-light), var(--sp-brand-text-dark));
+}

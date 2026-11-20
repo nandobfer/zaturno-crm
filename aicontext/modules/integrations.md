@@ -1,0 +1,539 @@
+# Módulo: Integrações (Administração › Integrações)
+
+Cópia fiel do módulo de Integrações do Smart Desk (mesmos métodos, logs, debug, explorador e
+segredos cifrados), com o catálogo do CRM. Tela administrativa GLOBAL que lista as integrações
+usadas pelo CRM, mostra o status
+da conexão, permite editar a configuração sem redeploy e acompanhar logs de debug em tempo real.
+Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistidos no MongoDB.
+
+## Features
+
+### Catálogo e precedência de configuração
+
+- **Fonte única**: `src/lib/integrations/catalog.ts` (`INTEGRATIONS`). Módulo puro, usado pela
+  tela e pelo servidor. Cada entrada define id, nome, descrição de uma linha, ambiente padrão,
+  chaves de permissão, campos públicos, campos privados e as variáveis legadas do `.env`.
+- **Integrações ativas** (cópia fiel do Smart Desk, catálogo do CRM): `pusher`, `smtp`, `storage_s3`, `crm_api` (API do CRM: documentação
+  dos endpoints públicos por token, sem campos nem segredos), `crons`, `cep` (Consulta de CEP, ver abaixo) e `ai` (Inteligência
+  artificial, com os provedores da lista padrão `ai_gemini` (Google), `ai_openai`, `ai_anthropic`,
+  `ai_opencode_go`, `ai_deepseek` e `ai_jev` como **integrações-filhas** — `parent: "ai"` — que só
+  aparecem na aba Provedores; a API key de cada um é gerenciada pelo **chaveiro** (campo `keyRing`,
+  fora do PATCH genérico); ver `ai.md`) e `atendimento` (preferências da tela de atendimento, ver abaixo).
+- **Em desenvolvimento**: nenhuma (`IN_DEVELOPMENT_INTEGRATIONS` vazio; a antiga `agents` virou a
+  integração de IA). O mecanismo continua: item com a visão aparece com o selo "Em desenvolvimento"
+  e sem status, teste, debug, edição ou explorar.
+- Abas de uma página de integração: `components/tabs/IntegrationTabs` + `useUrlTab` (`?aba=`),
+  compartilhados pela Inteligência artificial, pelos provedores de IA, pelo Storage S3 e pela aba
+  Agente Vendedor das Configurações.
+- As integrações são **globais** (fora do `/[slug]`): todas as empresas usam o mesmo Pusher, S3 e
+  SMTP.
+- Não há integração de WhatsApp: a integração externa foi removida e o canal será reconstruído no
+  produto (ver `conversations.md`, "Canal WhatsApp (em desenvolvimento)").
+- **Ambiente** (`interno`/`externo`) é campo editável da integração; o catálogo define só o
+  default: externo para o Pusher; interno para as demais.
+- **Resolvedor** (`src/lib/integrations/config.ts`, somente servidor):
+  `getIntegration(id)` / `getIntegrationConfig(id)`. Precedência por campo: banco → `.env`
+  legado → default do código. Segredo limpo pela tela (`null` no banco) **não** volta ao `.env`.
+  Segredo que não descriptografa (chave trocada) é sinalizado em `secretErrors` e cai no `.env`.
+  Banco indisponível → `.env`, sem derrubar a integração.
+- **Cache**: `src/lib/integrations/store.ts` guarda os documentos por 30 s por instância. Salvar
+  invalida a instância atual; as demais instâncias convergem em até 30 s.
+- **Singletons** (Pusher do servidor, transporter SMTP, `S3Client`, módulo WhatsApp) comparam
+  `version` (hash dos valores efetivos) e se reconstroem quando a configuração muda.
+- **Migração** `seed-integrations-from-env` (roda no boot com as demais): cria cada documento com
+  `$setOnInsert` a partir do `.env` e dos defaults do código (expiração da URL assinada 3600 s,
+  cluster `sa1`, rotinas padrão). Nunca sobrescreve edições; completa
+  apenas segredos nunca gravados. Sem chave de criptografia, não grava segredos e avisa no log.
+
+### Campos privados
+
+- Criptografados no servidor com AES-256-GCM (`src/lib/crypto/secretBox.ts`) usando
+  **`INTEGRATIONS_ENCRYPTION_KEY`**, única variável nova. Aceita **qualquer texto não vazio**:
+  base64 de 32 bytes ou hex de 64 caracteres são usados diretamente; qualquer outro valor é
+  derivado para 32 bytes com SHA-256 (recomendado `openssl rand -base64 32`; a força depende do
+  valor escolhido). Só variável ausente/vazia conta como "sem chave". Todas as instâncias que
+  usam o mesmo banco precisam do mesmo texto exato (espaços nas pontas são ignorados). Valor
+  persistido: `{ v, iv, tag, ct }`.
+- Campos públicos do tipo `token` não têm regra de formato (só máximo de 500 caracteres).
+- **Somente escrita**: a API nunca devolve o valor, só `{ configured, source: db|env|none,
+  unreadable }`. A tela mostra "Configurado ••••" com botões somente-ícone (tooltip e
+  `aria-label`) Substituir/Definir, Limpar e Desfazer.
+- PATCH de segredo: `{ action: "set", value }` criptografa; `{ action: "clear" }` grava `null`;
+  ausente mantém. Sem chave → **409** "configure INTEGRATIONS_ENCRYPTION_KEY".
+- Auditoria (`entidade: "Integracao"`) registra os campos públicos alterados e, para segredos,
+  apenas `(alterado)`/`(removido)`.
+
+### Campos condicionais e controle segmentado
+
+- `PublicFieldDef.visibleWhen: { field, equals }` mostra o campo só quando outro campo público
+  tem o valor indicado (valor vazio do controlador usa o `defaultValue` dele) —
+  `isPublicFieldVisible` no catálogo. Os campos entram/saem com Framer Motion (~200 ms, sem
+  `layout`). O valor de um campo escondido **não é apagado**: volta a valer quando a condição
+  volta a ser verdadeira; enquanto escondido, os consumidores o ignoram.
+- `required` de campo condicional é exigido (tela e servidor, `findMissingConditionalField`)
+  quando a mudança toca o campo ou o controlador: trocar o modo sem preencher o campo exigido do
+  novo modo é recusado com "{Campo}: preenchimento obrigatório" (400).
+- `kind: "segmented"`: um dos `options` em botões lado a lado (`role="radiogroup"`), para poucas
+  opções. Valida como `select`.
+- `urlOriginOnly` (campos `url`): aceita só `esquema://host:porta`, sem caminho, query ou
+  fragmento.
+
+### Pusher: cluster ou host próprio (Soketi)
+
+- Campo **Conexão** (`mode`, segmentado, `PUSHER_MODE`, padrão `cluster`):
+  - **Cluster Pusher** (`cluster`): mostra Cluster (`PUSHER_CLUSTER`, padrão `sa1`,
+    obrigatório) e Cluster público do cliente. Servidor com `{ cluster, useTLS: true }`.
+  - **Host próprio** (`host`): mostra **URL do servidor** (`url`, `PUSHER_URL`, obrigatória) e
+    **URL pública do cliente** (`clientUrl`, `NEXT_PUBLIC_PUSHER_URL`; vazio usa a do servidor).
+    A URL é uma origem: `http`/`ws` = sem TLS, `https`/`wss` = com TLS, sem porta usa 80/443
+    (`parsePusherUrl` em `src/lib/pusher/url.ts`).
+- App ID, Key, Secret e Key pública do cliente valem para os dois modos.
+- As URLs são separadas porque o servidor costuma falar com o Soketi pelo nome interno da rede
+  Docker e o navegador precisa de um endereço público. Ex. local com o container compartilhado
+  `devteam-soketi` (porta 6001, sem TLS, app/key `devteam`): servidor em Docker
+  `http://devteam-soketi:6001` (fora do Docker, `http://localhost:6001`); navegador
+  `ws://localhost:6001`.
+- Servidor (`buildPusherServerOptions`): host → `{ host, port, useTLS }` da URL. Navegador
+  (`buildPusherClientOptions`, config injetada pelo layout raiz via `PusherConfigBridge`): host →
+  `{ wsHost, wsPort, wssPort, forceTLS, enabledTransports: ["ws","wss"], disableStats: true }`,
+  sempre com `authEndpoint: "/api/pusher/auth"`. Trocar modo/URL/key reconecta o cliente.
+- "Configurado" = App ID + Key + Secret + (cluster no modo cluster ou URL válida no modo host);
+  sem isso as telas caem no polling. Teste de conexão, health check e debug usam o mesmo cliente
+  do servidor (a etapa do teste informa o cluster ou a URL usada).
+
+### Consulta de CEP
+
+- Provedor de CEP usado pela busca de endereço do cadastro de clientes (`src/lib/cep.ts`,
+  `modules/clients.md`, "Busca de CEP"). Ambiente padrão externo; sem segredo (o ViaCEP é público).
+- **Campo**: URL da API (`url`, `.env` legado `CEP_API_URL`), base no formato do ViaCEP — o CRM
+  chama `{url}/{cep}/json/`. **Sem default** no código (o ViaCEP é só placeholder): campo salvo
+  vazio desliga a busca (503 `CEP_NOT_CONFIGURED`) e o formulário pede o endereço à mão. Mesma
+  precedência das demais: banco → `.env` → nada; o boot copia o `.env` para o banco uma única vez.
+- **Teste de conexão**: consulta o CEP 01001000 (Praça da Sé) pelo mesmo `lookupCep` do cadastro e
+  exige cidade e UF na resposta.
+- Sem documentação OpenAPI (o ViaCEP não publica); o explorador fica vazio.
+
+### Atendimento (preferências)
+
+- Integração só de configuração (sem serviço externo nem segredo), global, em
+  `/administracao/integracoes/atendimento`; permissões `integrations.atendimento.{view,edit,explore}`
+  (Administrador pelo coringa).
+- **Perfil no balão da mensagem** (`perfilNoBalao`, controle segmentado): "Só de quem não é o
+  responsável" (`outros`, padrão) ou "Em todas as mensagens de pessoas" (`todos`). Lida por
+  `getPerfilNoBalao` (`features/conversations/services/service-settings.ts`, com o cache das
+  integrações; falha cai no padrão) em `buildMessageDtos`. Ver `conversations.md`, "Responder
+  conversa de outra pessoa".
+- **Teste de conexão**: só confirma que a preferência é lida.
+
+### Tela de listagem (`/administracao/integracoes`)
+
+- Tabela no padrão dos cadastros: Status (bolinha animada com tooltip de mensagem, latência e
+  horário da última verificação), Nome + descrição truncada em uma linha, Ambiente (badge).
+- Ações por linha: **Testar conexão**, **Debug** (desabilitado com motivo quando o modo debug
+  está desligado) e **Editar** (navega para a página da integração).
+- Mostra somente as integrações que o usuário pode visualizar; estado vazio em pt-BR.
+
+### Página da integração (`/administracao/integracoes/[id]`)
+
+- Coluna do formulário: cabeçalho (voltar, nome + status, descrição, última alteração), cartões
+  Geral (ambiente, modo debug), Campos públicos, Campos privados (só quando a integração tem
+  segredos) e, em Crons, Rotinas. O teste de conexão fica somente na listagem.
+- Rodapé no padrão dos formulários (`border-t`, `justify-end`): **Desfazer** e **Salvar**,
+  ambos desabilitados sem alterações; oculto para quem não tem `.edit`.
+- Com modo debug ligado, o cartão de Debug ocupa a coluna da direita desde a altura do título
+  e entra/sai com animação. Fica `sticky` no topo com a altura EXATA da área visível do
+  `<main>` rolável (`useScrollViewportHeight`: `clientHeight` menos o padding vertical,
+  atualizado por `ResizeObserver`, mínimo 360px), para a última linha aparecer sem rolar a
+  página. Abaixo de `xl` o cartão vai para baixo do formulário com a mesma altura.
+- Transições animadas com framer-motion (cartões, estados de segredo, editor de agenda, copiar
+  token, painel de debug). **Não use `layout` na grade/formulário desta página**: a projeção
+  de layout dentro do `<motion.main>` do `AppShell` (que anima a troca de rota e é o
+  contêiner rolável) media errado quando o editor montava durante a entrada e deixava a tela
+  em branco de vez em quando.
+
+### Teste de conexão
+
+- `POST /api/integrations/[id]/test` responde em NDJSON: linhas `{type:"log", level, message, ts}`
+  à medida que acontecem e uma final `{type:"result", ok, latencyMs, message}`. O modal anexa cada
+  linha num terminal (xterm.js), com cores por nível (erro vermelho, sucesso verde).
+- O resultado vira o status atual (`integration_statuses`), separado da configuração para não
+  gerar auditoria a cada verificação.
+
+### Status em tempo real
+
+- `runIntegrationTest` (manual ou agendador, em qualquer instância) grava `runningSince` ao
+  começar e o limpa ao gravar o resultado. `toHealth` expõe `health.checking` enquanto a marcação
+  tiver menos de `RUNNING_STALE_MS` (75 s = limite do teste + folga), para uma instância que caia
+  no meio não deixar o status "verificando" para sempre.
+- Publica `status-updated` (`INTEGRATION_STATUS_EVENT`) no canal `private-integration-{id}` (a
+  autorização já exige `integrations.<id>.view`): `{id, checking:true}` no início e
+  `{id, checking:false, health}` no fim. Usa o cliente Pusher sem instrumentação; Pusher ausente
+  ou com falha só gera `logger.warn`, nunca quebra o teste.
+- Cliente: `useIntegrationStatusLive(ids)` (lista: todas as visíveis; detalhe: a aberta) aplica
+  os eventos no cache via `applyIntegrationHealth`, que atualiza lista e detalhe e ignora
+  resultado mais antigo que o exibido. O teste manual também aplica o resultado final do stream
+  direto no cache e marca `checking` já no clique.
+- Polling: 60 s com Pusher (rede de segurança) e 15 s sem Pusher, só com a aba visível e ao
+  voltar o foco (`statusPollInterval`). Crons mantém no máximo 30 s.
+- **Status amarelo (`warn`, "Disponível com restrição")**: o teste passou, mas com restrição que
+  não é defeito do CRM (ex.: fonte em manutenção programada). O tester devolve
+  `warnResult(mensagem)` (`testers/types.ts`) em vez da string de sucesso; o runner grava
+  `status: "warn"` e o health check conta como ok. Verde = tudo certo; vermelho = falha que exige
+  ação. Nenhum tester atual usa o amarelo.
+- A bolinha fica **azul girando** durante o teste ("Verificando conexão..."); ao terminar, pulsa
+  a cada novo `checkedAt`, mesmo quando a cor não muda.
+- Testes (`src/features/integrations/testers/testers.ts`):
+  - **Pusher**: `GET /channels`. **SMTP**: `transporter.verify()`. **S3**: `HeadBucket`.
+  - **API do CRM**: `GET /api/openapi.json` pela URL interna (exige OpenAPI 3.x).
+  - **Crons**: cron secret, agendador ativo e estado de cada rotina.
+  - **Consulta de CEP**: `GET {url}/01001000/json/` com cidade e UF na resposta.
+  - **Atendimento**: lê a preferência do perfil no balão.
+
+### Modo debug
+
+- `integrationDebug(id)` (`src/lib/integrations/debug.ts`) e `debugFetch(...)`: só atuam com o
+  debug ligado. Cada evento vai para (1) o console do servidor, colorido e com data/hora de
+  Brasília; (2) `integration_logs` com TTL de **48 h**; (3) Pusher `private-integration-{id}`,
+  evento `debug-log`, agrupado a cada 500 ms e dividido para caber no limite do Pusher.
+- Segredos da integração e chaves sensíveis (`password`, `token`, `authorization`...) são
+  mascarados antes de qualquer destino.
+- O **Pusher não retransmite os próprios logs** (recursão): console + Mongo apenas. Sem Pusher
+  configurado no cliente, nenhuma integração tem tempo real.
+- O cartão/modal se chama **Logs** (painel "Logs" na página da integração e "Logs — {nome}" no
+  modal da listagem); a ação da tabela e o toggle continuam "Debug"/"Modo debug".
+- **Busca nos logs** (`DebugSearchBar` + `@xterm/addon-search` no `IntegrationConsole`), em linha
+  própria acima do terminal (página e modal de logs; o modal de teste não tem). Não filtra linhas:
+  Enter procura a próxima ocorrência (Shift+Enter a anterior), rola até ela e destaca todas
+  (fundo âmbar `#854d0e`; atual laranja `#c2410c` com borda amarela). Setas ↑/↓ navegam com volta
+  circular, contador `5/11` (`0/0` em vermelho sem resultado; `1000+` acima do limite de 1000
+  destaques do addon), Esc/X limpam. Sem diferenciar maiúsculas; editar o texto só busca no Enter.
+  Alcance: o que está carregado no terminal (carga inicial de 500 eventos + tempo real/Atualizar),
+  até o `scrollback` de 5000 linhas — logs mais antigos do banco não entram. Linhas novas com busca
+  ativa recalculam destaques e contagem sem mudar a ocorrência atual (`incremental`). O terminal
+  usa `allowProposedApi: true` (decorações).
+- **Maximizar/Restaurar** — **só no painel de Logs do formulário** da integração (ícone após
+  Atualizar); o modal de Logs da listagem não tem. O terminal ocupa toda a **área de conteúdo**
+  do app (`<main data-dashboard-content>` do `AppShell`) — a sidebar
+  continuam visíveis; não é o fullscreen do navegador. `useMaximizedFrame` redimensiona o
+  PRÓPRIO Card com `position: fixed` e `z-index: 10` sobre o retângulo do `<main>` (compensa
+  ancestral com `transform`, desliga a transição CSS do elemento enquanto posiciona para medir
+  certo, acompanha resize da janela e da sidebar), então o xterm não remonta e mantém logs,
+  busca e destaques. O `aside` fica na grade como placeholder (o formulário não pula).
+  Entrada/saída com `animate()` do framer-motion (fade + escala 0,97), imediatas com
+  `prefers-reduced-motion`; sem `layout`. Desligar o debug volta a restaurado.
+- Ordem do Esc: com texto na busca, limpa a busca (não propaga). Depois, no formulário
+  maximizado, restaura; no modal, fecha.
+- Barra do terminal: título à esquerda; à direita o indicador "Tempo real"/"Sem tempo real" e os
+  botões somente-ícone **Testar conexão** e **Atualizar**. Atualizar busca os eventos gravados
+  desde o último recebido (`GET /api/integrations/[id]/logs?after=`) nos dois modos. A descrição
+  fica em linha própria abaixo da barra, para os controles alinharem pela linha do título.
+- **Testar conexão no debug** roda o mesmo teste da tabela no próprio terminal, sem abrir modal:
+  com o debug ligado cada etapa do teste já é gravada como evento `[teste] ...`, então as linhas
+  chegam pelo fluxo normal (Pusher). Os eventos do stream são ignorados para não duplicar e, ao
+  terminar, o terminal busca o que faltar (única via sem Pusher). O ícone gira durante o teste e o
+  status da tabela atualiza como no teste manual.
+- No modal a ordem é **Tempo real → Testar → Atualizar → Fechar**, todos na mesma barra: o X absoluto do
+  `DialogContent` compartilhado é ocultado só neste modal (`[&>button:last-child]:hidden`) e o Fechar
+  entra pelo slot `actions` do `IntegrationDebugConsole` via `DialogClose` — sem alterar o componente base.
+- Instrumentação: Pusher (`trigger`), SMTP, S3 e agendador.
+
+### Crons e agendador interno
+
+- O motor é `src/features/integrations/scheduler/cron-scheduler.ts` (`runSchedulerTick`). Quem
+  bate o "relógio" depende do ambiente (`src/lib/integrations/runtime.ts`, `schedulerMode()`):
+  - **Docker (prévias/ambientes fora da Vercel)**: `src/instrumentation.ts` inicia `startCronScheduler()` (tick por
+    `setInterval`). O `vercel.json` é ignorado.
+  - **Vercel** (`VERCEL` definido): o `instrumentation.ts` NÃO agenda nada em processo (funções
+    são suspensas entre requisições; um tick "de carona" poderia congelar no meio e prender o
+    lease). O `vercel.json` tem um único cron `* * * * *` → `GET /api/routines/scheduler-tick`,
+    que chama `registerBuiltInJobs()` + `runSchedulerTick()` (mesmo motor do Docker). `maxDuration = 800` (Fluid Compute, Pro).
+    Exige plano **Pro/Enterprise** (Hobby só permite cron diário). O cron nativo só roda em
+    produção, então previews não disputam rotinas.
+  - **Branch `qa` na Vercel**: tem deploy automático (`git.deploymentEnabled` do `vercel.json`),
+    mas é uma prévia — o Vercel Cron não roda e o `instrumentation.ts` não agenda nada (`VERCEL`
+    definido). Nesse ambiente as rotinas não executam sozinhas: rode-as pela tela ou chamando
+    `GET /api/routines/scheduler-tick` com o token.
+  - O Vercel Cron é só o relógio: rotinas, horários e liga/desliga continuam nesta tela. ⚠️ Não
+    declare rotinas individuais no `vercel.json` — executariam em dobro com o agendador.
+  - O tick aceita `Bearer` igual ao `CRON_SECRET` do ambiente (o que o Vercel Cron envia) **ou**
+    ao cron secret da integração (`verifySchedulerTickToken`); as demais `/api/routines/*`
+    seguem `verifyCronToken`. Na Vercel, defina `CRON_SECRET` nas variáveis do projeto — o teste
+    de Crons falha sem ele e informa o modo de disparo.
+  - `registerBuiltInJobs()` (idempotente) registra o `integrations-health-check`; sem ele a
+    rotina interna falharia na Vercel, onde `startCronScheduler()` não roda.
+- **Rotinas internas são do código**: não se criam nem se removem na tela (só ligar/desligar e
+  agendar). `withBuiltInJobs` (`config.ts`) acrescenta à lista salva as rotinas internas de
+  `DEFAULT_CRON_JOBS` que faltam, para uma rotina nova aparecer também em quem já salvou os Crons.
+  Hoje: `integrations-health-check`, `precos-virada-vigencia` (diária às 00:00, nasce ligada:
+  avisa as telas das empresas com preço de produto começando no dia — `offers.md`).
+- Tick por minuto em cada instância (ou por invocação do Vercel Cron); cada rotina é reivindicada atomicamente em
+  `integration_cron_jobs` (lease `lockedUntil` de 15 min) — só uma instância executa. A
+  reivindicação já avança `nextRunAt`, então falha não repete no minuto seguinte.
+- Agenda amigável (`src/lib/integrations/schedule.ts`), sempre no horário de Brasília:
+  intervalo (minutos/horas, alinhado a uma grade fixa), diário, semanal (dias) e mensal (dia 31
+  vira o último dia do mês).
+- **Um documento de estado por rotina** (índice único de `jobId`). `syncJobState` faz duas
+  operações: um upsert só de criação (`$setOnInsert`, filtro só por `jobId`) e um recalculo sem
+  upsert quando a assinatura do agendamento muda. ⚠️ Nunca combine upsert com filtro
+  `scheduleSignature: { $ne }`: com o agendamento inalterado ele insere um documento por tick.
+- **Editar o agendamento recalcula na hora**: `updateIntegration("crons")` chama
+  `rescheduleJobs` para rotinas ativas com agendamento alterado, novas ou religadas, a partir do
+  instante do salvamento; a tela já mostra a nova "Próxima". Uma execução em andamento termina
+  normalmente (lease intocado). Rotina religada não dispara de imediato por um `nextRunAt` antigo.
+- O recálculo no tick (edição vinda de outra instância) parte de `tickReference` (1 ms antes do
+  minuto): o tick roda em hh:mm:01, e uma edição para o próprio minuto ainda executa hoje.
+- **Migração `repair-integration-indexes`** (boot, idempotente): remove estados duplicados de
+  rotinas (mantém a última execução real; sem nenhuma, o mais antigo) e de status, recalcula o
+  `nextRunAt` pela configuração e cria explicitamente os índices das quatro coleções (únicos e
+  TTL de 48 h dos logs). O autoIndex do Mongoose não os criava: os models são compilados pelo
+  `instrumentation.ts` antes da conexão, com `bufferCommands: false`.
+- Rotinas **HTTP** chamam `POST {URL interna}{path}` com `Bearer {cron secret}`. URL interna =
+  campo "URL base interna" ou, por padrão, `http://127.0.0.1:${PORT}` — na Vercel,
+  `https://${VERCEL_PROJECT_PRODUCTION_URL}` (domínio de produção, fora da Deployment Protection). Rotinas **internas** não têm path:
+  `integrations-health-check` (padrão a cada 5 min) testa todas as integrações e grava o status.
+- Campo público `schedulerEnabled` desliga todo o agendador. O cron secret é campo privado e
+  protege `/api/routines/*` (`verifyCronToken`, agora assíncrono).
+- ⚠️ **Disparo e agendamento de campanhas NUNCA são rotinas deste agendador** (constituição): o
+  disparo pelo WhatsApp será reconstruído no produto. Há teste garantindo que nenhuma rotina padrão
+  trata de campanhas.
+- Rotinas internas são do código: `withBuiltInJobs` completa as que faltam na lista salva e tira as
+  internas salvas que o código não tem mais (rotina removida); as rotinas HTTP salvas ficam.
+
+### Executar agora
+
+- Botão **Executar agora** em cada rotina (ao lado do liga/desliga), com confirmação explícita:
+  rotinas HTTP têm efeito real. Exige `integrations.crons.run`
+  (sensível, independente de `.edit` — quem só vê + executa usa o botão com o formulário somente
+  leitura).
+- Executa a versão **salva** da rotina. Desabilitado, com o motivo no tooltip, quando: sem
+  permissão; rotina nova ou com alterações não salvas ("Salve as alterações antes de
+  executar", `runNowBlockReason`); ou já em execução.
+- Funciona com a rotina desativada e com o agendador desligado — a execução manual independe do
+  agendamento.
+- `runJobNow` (`cron-scheduler.ts`) reivindica só o **lease** (`lockedUntil`), nunca `nextRunAt`:
+  a próxima execução agendada não muda. Lease ocupado (tick ou outra execução manual, em
+  qualquer instância) → 409 "já está em execução"; rotina não salva → 404. O resultado grava
+  última execução/status/duração/erro como no tick; falha da rotina responde 200 com `ok:false`.
+- Auditoria (`entidade: "Integracao"`, `entidadeId: "crons"`) com `execucaoManual`, `resultado`,
+  `mensagem` e `duracaoMs`; eventos `[manual]` no debug dos Crons. `maxDuration = 800` (Vercel).
+
+### Largura dos campos
+
+- Grades Geral/Campos públicos/Campos privados usam `FIELD_GRID` (`components/detail/draft.ts`; a página de detalhe é
+  composta pelos subcomponentes de `components/detail/`, cada um com até ~200 linhas):
+  dois campos dividem a linha e o último de uma quantidade ímpar ocupa a linha inteira; abaixo de
+  `sm`, um por linha. Nenhum campo tem `col-span` próprio (o `TokenField` segue a regra).
+- No editor de agenda, os controles (`CONTROL` em `ScheduleEditor.tsx`) dividem a linha em partes
+  iguais, sem larguras fixas; conectores ("às", "no dia") ocupam só o texto.
+
+### Documentação Swagger (OpenAPI) e explorador
+
+- **Campo `swaggerUrl`** no documento da integração, fora dos campos públicos e privados, em
+  **todas** as integrações (card "Documentação da API", entre Geral e Campos públicos). Opcional,
+  http(s), até 2000 caracteres, auditado como campo comum. Só aceita **OpenAPI 3.x em JSON**: a
+  própria especificação (`/openapi.json`) ou a página do Swagger UI que a publica (`/docs`).
+  Swagger 2.0, YAML e outros formatos são recusados com mensagem em pt-BR ao explorar.
+- **Explorar** fica habilitado com URL salva, sem alterações pendentes e com a permissão
+  `integrations.<id>.explore` (tooltip explica o motivo quando desabilitado). Troca a coluna da
+  esquerda (formulário ↔ explorador) com animação; o debug segue à direita e recebe as linhas
+  `[explorar] MÉTODO caminho → status (ms)` quando o debug da integração está ligado.
+- **Localização da especificação** (`src/features/integrations/openapi/spec-source.ts`): JSON direto;
+  HTML → `url:` do `SwaggerUIBundle`/`swagger-initializer.js` → `openapi.json`,
+  `swagger.json` e `v3/api-docs` ao lado e na raiz. Timeout 10 s, limite 5 MB, cache de 10 min por
+  instância (`?refresh=1` força; botão "Recarregar especificação").
+- **Parser** (`openapi/parser.ts`, puro): OpenAPI 3.0/3.1; `$ref` de parâmetros, corpos e
+  respostas resolvidos; schemas de `components.schemas` viram `{ ref }` (ciclos inofensivos,
+  expandidos sob demanda); `allOf` mesclado; `anyOf [X, null]` (Pydantic) = X anulável;
+  operações identificadas por `"MÉTODO /caminho"` (única); sem tag → "Outros" (por último);
+  cookies fora; `security: []` torna a operação pública.
+- **Adaptadores** (`openapi/adapters.ts` + `explorer` no catálogo): URL base e autenticação
+  montadas **no servidor**. Hoje nenhuma integração tem adaptador (`EXPLORER_ADAPTER_IDS` vazio); o
+  mecanismo continua para integrações futuras. Sem adaptador, a
+  base é o primeiro `servers` da especificação (relativo à URL da documentação) e as chamadas vão
+  **sem credenciais**; a tela avisa.
+- **Execução** (`openapi/explorer-service.ts`): só operações que existem na especificação, com o
+  caminho montado a partir do template e parâmetros codificados (sem URL livre); credenciais só
+  para a mesma origem da base do adaptador; o cliente não define `Authorization`, `Cookie`,
+  `Host` etc.; `redirect: "manual"`; timeout 30 s; resposta até 1 MB
+  (truncada com aviso); credenciais ecoadas na resposta são mascaradas. POST/PUT/PATCH/DELETE pedem
+  confirmação na tela e geram auditoria (`explorador`, `operacao`, `status` — sem o corpo).
+- **UI** (`components/explorer/*`): busca, abas Operações/Schemas, grupos por tag com contagem,
+  badge por método, cadeado em rotas autenticadas, "obsoleta"; operação expandida com formulário
+  de parâmetros gerado pelo schema (enum/boolean em select, obrigatórios validados), corpo JSON com
+  exemplo gerado (`example` → `default` → tipo/formato; `readOnly` fora) e "Restaurar exemplo",
+  respostas documentadas e painel de resposta (status, latência, cabeçalhos, JSON formatado,
+  Copiar). ⚠️ Sem `layout`/`layoutId` do framer-motion nesta página (ver bug de tela em branco).
+
+### API do CRM — documentação OpenAPI
+
+- **Especificação gerada no código** (`src/features/public-api/openapi/spec.ts`, `buildPublicApiSpec`):
+  OpenAPI 3.1, `info.version` = versão do `package.json`, `servers: ["/"]`. Documenta os endpoints
+  públicos por token (hoje a API de entrada, `companyToken`). O endpoint MCP e o link público de
+  mídia saíram junto com a integração externa de WhatsApp.
+- **Fora de propósito** (`PUBLIC_ROUTES_OUTSIDE_SPEC`): rotinas/crons, login e as
+  próprias páginas de documentação.
+- **Rotas públicas** (sem sessão nem token, só contrato): `GET /api/openapi.json` e `GET /api/docs`
+  (Swagger UI do `swagger-ui-dist` via unpkg).
+- **API do CRM** (`crm_api`): além da documentação, o card "Tokens do sistema" (`SystemApiTokensCard`,
+  só com `integrations.crm_api.tokens`) gera, edita e revoga tokens da API de entrada que valem para
+  várias empresas escolhidas — ver `data-sources.md`, "Tokens do sistema".
+- **Documentação gerenciada**: `managedSwaggerPath` (só `crm_api`) fixa a `swaggerUrl` em
+  `getInternalBaseUrl() + /api/openapi.json`; o campo fica somente leitura e o PATCH responde 400
+  ("servida pelo próprio CRM").
+- **Regra permanente** (AGENTS.md): criar/alterar/remover endpoint público por token exige atualizar
+  a especificação e `PUBLIC_TOKEN_ROUTES` no mesmo commit; o teste
+  `__tests__/features/public-api/public-api-openapi.test.ts` lê `PUBLIC_ROUTE_PATTERNS` do
+  `src/middleware.ts` e falha se uma rota pública não estiver documentada nem em
+  `PUBLIC_ROUTES_OUTSIDE_SPEC`.
+- **API de entrada** (fontes de dados por empresa): rotas públicas por token da empresa em
+  `/api/entrada/v1/{slug}/…`, na mesma OpenAPI da API do CRM. Os tokens são da EMPRESA (gerados em
+  Configurações › Fontes de dados), não da integração. Ver `modules/data-sources.md`, "API de entrada".
+
+### Rotina do Agente Garimpeiro
+
+`garimpeiro-classificar` (interna, diária às 07:00, ligada): classifica a base das empresas com o
+Agente Garimpeiro ligado (`classifyAllCompanies`). Usa o mesmo motor no Docker (`instrumentation.ts`)
+e na Vercel (tick do Vercel Cron). O Garimpeiro lê só as compras guardadas (`client_purchases`).
+
+### Rotinas da carteira (issues #87 e #88)
+
+- `carteira-coberturas` (interna, diária às 00:05, ligada): aplica as coberturas temporárias que começam
+  no dia e devolve ao titular as que terminaram (`runCoverageTransitions`).
+- `carteira-devolucao-bolsao` (interna, diária às 03:00, ligada): antes, em toda empresa, o Prazo para vender
+  cliente do Bolsão (issue #245: volta e aviso dos clientes em teste, `runSaleTrials`); depois, referência
+  inicial do contato, devolução ao Bolsão e avisos das empresas com a Devolução ao Bolsão ligada
+  (`runReturnToBolsao`, em lotes com orçamento de tempo; o que sobra continua na próxima execução).
+- `carteira-importancia` (interna, diária às 06:30, ligada; issue #87): faturamento de 12 meses e
+  Importância dos clientes de todas as empresas ativas (`recalculateAllCompanies`), depois do
+  Garimpeiro.
+- `resumo-matinal` (interna, a cada 5 min, ligada; issue #90): envia o resumo matinal das empresas que
+  estão no horário configurado (até 2 h depois), uma vez por vendedor e dia (`runMorningSummaries`).
+- `conversa-reserva-vencida` (interna, a cada 5 min, ligada; issue #245): manda ao Bolsão as conversas de
+  campanha cuja reserva da vendedora venceu sem resposta dela (`runCampaignReservations`). Não dispara nem
+  agenda campanha (o id e o caminho das rotinas não usam "campa", regra testada).
+- `central-de-alertas` (interna, a cada 15 min, nasce desligada: liga quem configurou os alertas das empresas; issue #166): abre, reatribui, fecha sozinho e reabre
+  os alertas das empresas ativas (`runAlertRoutine`, as avaliadas há mais tempo primeiro, com orçamento de
+  tempo). Só avisa no CRM. Ver `modules/alerts.md`.
+- `agente-vendedor-leitura-documentos` (interna, a cada 1 min, ligada; issue #285): continua a leitura dos
+  documentos da base de conhecimento do Agente Vendedor (lotes de páginas do PDF e análise das sugestões) e
+  retoma as interrompidas (`runKnowledgeReading`, com lease no documento e orçamento de 4 min). Sem documento
+  pendente, não faz nada. Ver `modules/sales-agent.md`, "Base de conhecimento".
+- `agente-vendedor-limpeza-base` (interna, diária às 04:00, ligada; issue #285): apaga os órfãos da base de
+  conhecimento com mais de 24 h — trechos de versão antiga ou de documento excluído, sugestões pendentes de
+  documento excluído e arquivos do storage que não são o arquivo atual de um documento
+  (`runKnowledgeCleanup`; lista o storage por prefixo da empresa com `listObjectsPage`). Ver
+  `modules/sales-agent.md`, "Leitura".
+
+Mesmo motor no Docker e na Vercel. Detalhe em `modules/portfolios.md`, `modules/clients.md`
+("Importância do cliente") e `modules/my-day.md`.
+
+### Storage S3 — abas Geral e Consumo
+
+A página `/administracao/integracoes/storage_s3` usa abas (`StorageEditorForm` em
+`src/features/storage/components/`, com `IntegrationTabs` + `useUrlTab`; `?aba=consumo`, padrão
+`geral` omitido; trocar de aba com alteração não salva pede descarte).
+
+- **Geral**: exatamente as seções da página padrão (`DefaultIntegrationSections`, a mesma usada
+  pelo `EditorForm` das demais integrações), com o cabeçalho acima das abas.
+- **Consumo** (mesmo casco da aba Consumo dos provedores de IA — componentes compartilhados em
+  `src/features/integrations/components/usage/`: `UsagePanel`, `UsageMetric`, `UsageTable`,
+  `UsageValue`, `RefreshButton`, `useUsageRange`; período em `src/features/integrations/usage-range.ts`,
+  que expõe também `usageRangeFields`/`refineUsageRange` para abas com filtros próprios; o `UsagePanel`
+  aceita `filters` ao lado do período — a IA usa para a chave de API; o Storage S3 não usa):
+  - **Consumo do Storage S3** (`StorageUsageCard`): período na URL (`usageFrom`/`usageTo`, padrão
+    "Último mês"), totais animados (Gravações, Acessos, Volume gravado conhecido, Volume lido
+    conhecido), operações e falhas, e as tabelas **Consumo por recurso** e **Consumo por empresa**
+    (ordenadas por operações, com linha de total; "Sem empresa"/"Empresa removida"). Estados:
+    carregando, vazio (ação "Último mês"), erro ("Tentar novamente") e período inválido.
+  - **Espaço ocupado agora** (`StorageOccupancyCard`): retrato atual do bucket (não depende do
+    período), por recurso e por empresa, com "Recalcular". Calculado sob demanda listando o bucket em
+    páginas de 1.000 (`listObjectsPage`); para em 100 mil arquivos ou 20 s e avisa "Resultado
+    parcial". Cache de 5 min no cliente.
+- **O que é medido** (`storage_usage_logs`, um registro por operação, TTL 180 dias; modelo
+  `StorageUsageLog`): a medição fica só em `src/lib/storage/s3.ts` (`measured`), sem mudar os
+  chamadores.
+  - **Gravação**: `uploadFile` (volume = tamanho do corpo) e `getUploadUrl` (URL de upload; volume =
+    `size` declarado pelo chamador, quando informado — anexos de conversa, cabeçalho de campanha e
+    mídia de template).
+  - **Acesso**: `getFileObject`/`getFileBuffer`/`getFileStream` (volume = `ContentLength`), `headFile`
+    (metadados, sem volume) e `getFileUrl` (URL assinada de leitura: logo, mídia, PDF). O download
+    por URL assinada vai direto ao bucket, então conta como acesso **sem volume**.
+  - Não medidos: teste de conexão (`checkBucket`) e a listagem do espaço ocupado.
+  - Falhas também são registradas (`ok: false`, erro resumido) e o erro original continua sendo
+    lançado.
+- **Recurso e empresa** vêm da chave (`storageKeyInfo` em `src/lib/storage/resources.ts`,
+  `companies/{companyId}/{segmento}/...`): logo, mídias de conversas, cabeçalho de campanha, imagens
+  de produtos, imagens de modelos de proposta, PDFs de propostas, PDFs de cotações, fotos de
+  visitas, Aprender, base do Agente Vendedor e "Outros". Id que não é ObjectId (ex.: `system`) → sem
+  empresa. **A chave e o nome do arquivo nunca são gravados.**
+- **Volume desconhecido não vira zero**: se nenhuma gravação/acesso do grupo informou o tamanho, o
+  volume é `null` ("Não informado"/"—"); a nota "Volumes parciais" conta as operações sem tamanho.
+- **Gravação do registro** depois da resposta (`runAfterResponse`): nunca atrasa nem quebra o uso do
+  storage; falha só vira log.
+- **Tempo real**: depois de gravar, publica `storage-usage-recorded` (payload vazio) no canal privado
+  global `private-integration-storage_s3` (autorizado por `integrations.storage_s3.view`), no máximo
+  1 vez a cada 10 s por instância; `useStorageUsage` invalida a consulta no evento e ao reassinar.
+- **Permissão**: `integrations.storage_s3.view` (dado global da integração, soma de todas as
+  empresas, como o consumo da IA). Rotas internas por sessão, fora do OpenAPI.
+
+## APIs
+
+| Rota | Permissão | Descrição |
+|---|---|---|
+| `GET /api/integrations` | qualquer `integrations.*.view` | Lista visível com ambiente, debug e status |
+| `GET /api/integrations/[id]` | `integrations.{id}.view` | Detalhe; segredos só como estado |
+| `PATCH /api/integrations/[id]` | `integrations.{id}.edit` | Campos, ambiente, debug, documentação Swagger e segredos (Zod por catálogo) |
+| `POST /api/integrations/[id]/test` | `integrations.{id}.view` | Teste em NDJSON |
+| `GET /api/integrations/[id]/logs` | `integrations.{id}.view` | Logs de debug (48 h), `after`/`limit` |
+| `POST /api/integrations/crons/jobs/[jobId]/run` | `integrations.crons.run` | Executar agora a rotina salva (lease; 404/409; auditada) |
+| `GET /api/integrations/[id]/openapi` | `.view` + `.explore` | Especificação normalizada, base, resumo da autenticação; `?refresh=1`; 422 se não for OpenAPI 3.x |
+| `POST /api/integrations/[id]/explore` | `.view` + `.explore` | Executa `{operation, path, query, headers, body}` com a autenticação do adaptador |
+| `GET /api/openapi.json` | pública | Especificação OpenAPI 3.1 da API do CRM |
+| `GET /api/docs` | pública | Swagger UI da API do CRM |
+| `GET/POST /api/routines/scheduler-tick` | Bearer `CRON_SECRET` ou cron secret | Tick do agendador (Vercel Cron) |
+| `GET /api/storage/usage?from&to` | `integrations.storage_s3.view` | Consumo do storage no período (total, por recurso, por empresa); 400 período inválido |
+| `GET /api/storage/occupancy` | `integrations.storage_s3.view` | Espaço ocupado agora (listagem do bucket); 502 storage indisponível |
+
+## Consumidores
+
+- WhatsApp: `src/features/whatsapp/outbound.ts` (`sendOutbound`, `OutboundInstruction`): canal em
+  desenvolvimento, sem rede, sempre `failed` com `WHATSAPP_IN_DEVELOPMENT`.
+- Pusher: `src/lib/pusher/server.ts` (`getPusherServer`, fachada `pusher.trigger`), layout raiz
+  injeta key/cluster públicos (`PusherConfigBridge`); autorização de canais em
+  `src/lib/pusher/channel-auth.ts`; publicação de eventos de empresa em `src/lib/pusher/channels.ts`
+  (**somente servidor** — puxa a configuração das integrações e, com ela, o Mongoose). Hooks de
+  cliente importam os nomes dos canais de `src/lib/pusher/channel-names.ts` (módulo puro). O teste
+  `__tests__/app/client-bundle-boundary.test.ts` percorre os imports de todo arquivo `"use client"`
+  e falha se ele alcançar Mongoose, banco, Pino, Pusher servidor ou `node:*` — o erro que só
+  apareceria no `next build` (`Can't resolve 'net'`).
+- SMTP e S3: `src/lib/email/mailer.ts` e `src/lib/storage/s3.ts` leem a integração por chamada
+  (logo das empresas usa o S3 com chave `companies/{companyId}/...`).
+- **Endpoint × Endpoint público** (`storage_s3.publicEndpoint`, env `S3_PUBLIC_ENDPOINT`): o
+  Endpoint é o endereço usado pelo servidor (em Docker, o nome do container, ex.
+  `http://minio:9000`); o Endpoint público é o que o **navegador** alcança (ex.
+  `http://localhost:9000` ou o domínio do MinIO). URLs assinadas têm destino (`audience`):
+  `browser` (padrão — upload direto de anexos e cabeçalhos de template, logos, abrir mídia) assina
+  com o público; `server` (outro serviço baixa ou grava pelo endereço interno) assina com o interno. A assinatura SigV4
+  inclui o host, por isso são dois clientes (assinar não acessa a rede). Vazio = mesmo endereço
+  para os dois (S3 na nuvem). Endpoint público com **subcaminho** (proxy reverso, ex.
+  `https://host/dev/minio`, com o nginx removendo o subcaminho e preservando o `Host`): a URL é
+  assinada só com a origem e o subcaminho é inserido depois, porque o MinIO confere a assinatura
+  sobre o caminho que recebe (`/bucket/chave`). O teste de conexão usa só o Endpoint, então não detecta um público
+  errado.
+
+## Testes
+
+`__tests__/lib/integrations/*` (secretBox, schedule, config, log-format, catálogo do CRM),
+`__tests__/features/integrations/cep-tester.test.ts` (teste de conexão da Consulta de CEP),
+`__tests__/features/integrations/*` (copiados do Smart Desk e ajustados ao catálogo: service,
+schema, rotas, scheduler, seed, runtime Vercel/Docker, lista com Agentes em desenvolvimento, página de detalhe,
+explorador), `__tests__/features/public-api/public-api-openapi.test.ts` e
+`__tests__/lib/pusher/channel-auth.test.ts`.
+Storage S3: `__tests__/lib/storage/{resources,usage,s3-usage,s3-signed-urls}.test.ts` e
+`__tests__/features/storage/{storage-usage.test.ts,StorageEditorForm.test.tsx}`.
+O setup do Vitest faz mock de `@/lib/integrations/store` (store vazio → todos leem o `.env`).
+
+---
+
+**Mantido por**: Equipe Zaturno
+**Última atualização**: 2026-10-23

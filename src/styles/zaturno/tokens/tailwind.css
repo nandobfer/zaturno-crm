@@ -1,0 +1,250 @@
+/*
+ * Ponte dos tokens --sp-* para o Tailwind v4. Importe depois de "tailwindcss" e de "./index.css".
+ * Cada namespace do Tailwind gera um tipo de classe: --background-color-* → bg-*, --text-color-* → text-*, etc.
+ * Mapeamento completo em packages/tokens/TOKENS.md.
+ */
+@theme inline {
+  /* Fundo: bg-* */
+  --background-color-surface: var(--sp-elevation-surface);
+  --background-color-surface-sunken: var(--sp-elevation-surface-sunken);
+  --background-color-surface-raised: var(--sp-elevation-surface-raised);
+  --background-color-surface-overlay: var(--sp-elevation-surface-overlay);
+  --background-color-neutral: var(--sp-background-neutral);
+  --background-color-neutral-hovered: var(--sp-background-neutral-hovered);
+  --background-color-neutral-subtle-hovered: var(--sp-background-neutral-subtle-hovered);
+  --background-color-neutral-bold: var(--sp-background-neutral-bold);
+  --background-color-brand-bold: var(--sp-background-brand-bold);
+  --background-color-brand-bold-hovered: var(--sp-background-brand-bold-hovered);
+  --background-color-brand-bold-pressed: var(--sp-background-brand-bold-pressed);
+  --background-color-brand-subtlest: var(--sp-background-brand-subtlest);
+  --background-color-selected: var(--sp-background-selected);
+  --background-color-disabled: var(--sp-background-disabled);
+  --background-color-blanket: var(--sp-blanket);
+  --background-color-danger: var(--sp-background-danger);
+  --background-color-danger-bold: var(--sp-background-danger-bold);
+  --background-color-danger-bold-hovered: var(--sp-background-danger-bold-hovered);
+  --background-color-danger-bold-pressed: var(--sp-background-danger-bold-pressed);
+  --background-color-warning: var(--sp-background-warning);
+  --background-color-warning-bold: var(--sp-background-warning-bold);
+  --background-color-success: var(--sp-background-success);
+  --background-color-success-bold: var(--sp-background-success-bold);
+  --background-color-information: var(--sp-background-information);
+  --background-color-information-bold: var(--sp-background-information-bold);
+  --background-color-discovery: var(--sp-background-discovery);
+  --background-color-discovery-bold: var(--sp-background-discovery-bold);
+  --background-color-accent-red-subtler: var(--sp-background-accent-red-subtler);
+  --background-color-accent-red-bolder: var(--sp-background-accent-red-bolder);
+  --background-color-accent-orange-subtler: var(--sp-background-accent-orange-subtler);
+  --background-color-accent-orange-bolder: var(--sp-background-accent-orange-bolder);
+  --background-color-accent-yellow-subtler: var(--sp-background-accent-yellow-subtler);
+  --background-color-accent-yellow-bolder: var(--sp-background-accent-yellow-bolder);
+  --background-color-accent-lime-subtler: var(--sp-background-accent-lime-subtler);
+  --background-color-accent-lime-bolder: var(--sp-background-accent-lime-bolder);
+  --background-color-accent-green-subtler: var(--sp-background-accent-green-subtler);
+  --background-color-accent-green-bolder: var(--sp-background-accent-green-bolder);
+  --background-color-accent-teal-subtler: var(--sp-background-accent-teal-subtler);
+  --background-color-accent-teal-bolder: var(--sp-background-accent-teal-bolder);
+  --background-color-accent-blue-subtler: var(--sp-background-accent-blue-subtler);
+  --background-color-accent-blue-bolder: var(--sp-background-accent-blue-bolder);
+  --background-color-accent-purple-subtler: var(--sp-background-accent-purple-subtler);
+  --background-color-accent-purple-bolder: var(--sp-background-accent-purple-bolder);
+  --background-color-accent-magenta-subtler: var(--sp-background-accent-magenta-subtler);
+  --background-color-accent-magenta-bolder: var(--sp-background-accent-magenta-bolder);
+  --background-color-accent-gray-subtler: var(--sp-background-accent-gray-subtler);
+  --background-color-accent-gray-bolder: var(--sp-background-accent-gray-bolder);
+  --background-color-chart-categorical-1: var(--sp-chart-categorical-1);
+  --background-color-chart-categorical-2: var(--sp-chart-categorical-2);
+  --background-color-chart-categorical-3: var(--sp-chart-categorical-3);
+  --background-color-chart-categorical-4: var(--sp-chart-categorical-4);
+  --background-color-chart-categorical-5: var(--sp-chart-categorical-5);
+  --background-color-chart-categorical-6: var(--sp-chart-categorical-6);
+  --background-color-chart-categorical-7: var(--sp-chart-categorical-7);
+  --background-color-chart-categorical-8: var(--sp-chart-categorical-8);
+  --background-color-chart-sequential-1: var(--sp-chart-sequential-1);
+  --background-color-chart-sequential-2: var(--sp-chart-sequential-2);
+  --background-color-chart-sequential-3: var(--sp-chart-sequential-3);
+  --background-color-chart-sequential-4: var(--sp-chart-sequential-4);
+  --background-color-chart-sequential-5: var(--sp-chart-sequential-5);
+  --background-color-chart-positive: var(--sp-chart-positive);
+  --background-color-chart-negative: var(--sp-chart-negative);
+  --background-color-chart-neutral: var(--sp-chart-neutral);
+  --background-color-chart-grid: var(--sp-chart-grid);
+  --background-color-chart-track: var(--sp-chart-track);
+
+  /* Texto e ícone: text-* */
+  --text-color-default: var(--sp-text);
+  --text-color-subtle: var(--sp-text-subtle);
+  --text-color-subtlest: var(--sp-text-subtlest);
+  --text-color-disabled: var(--sp-text-disabled);
+  --text-color-inverse: var(--sp-text-inverse);
+  --text-color-brand: var(--sp-text-brand);
+  --text-color-selected: var(--sp-text-selected);
+  --text-color-danger: var(--sp-text-danger);
+  --text-color-warning: var(--sp-text-warning);
+  --text-color-success: var(--sp-text-success);
+  --text-color-information: var(--sp-text-information);
+  --text-color-discovery: var(--sp-text-discovery);
+  --text-color-accent-red: var(--sp-text-accent-red);
+  --text-color-accent-orange: var(--sp-text-accent-orange);
+  --text-color-accent-yellow: var(--sp-text-accent-yellow);
+  --text-color-accent-lime: var(--sp-text-accent-lime);
+  --text-color-accent-green: var(--sp-text-accent-green);
+  --text-color-accent-teal: var(--sp-text-accent-teal);
+  --text-color-accent-blue: var(--sp-text-accent-blue);
+  --text-color-accent-purple: var(--sp-text-accent-purple);
+  --text-color-accent-magenta: var(--sp-text-accent-magenta);
+  --text-color-accent-gray: var(--sp-text-accent-gray);
+  --text-color-link: var(--sp-link);
+  --text-color-link-pressed: var(--sp-link-pressed);
+  --text-color-icon: var(--sp-icon);
+  --text-color-icon-subtle: var(--sp-icon-subtle);
+  --text-color-icon-brand: var(--sp-icon-brand);
+  --text-color-icon-danger: var(--sp-icon-danger);
+  --text-color-icon-warning: var(--sp-icon-warning);
+  --text-color-icon-success: var(--sp-icon-success);
+  --text-color-icon-information: var(--sp-icon-information);
+  --text-color-icon-discovery: var(--sp-icon-discovery);
+
+  /* Borda: border-* */
+  --border-color-default: var(--sp-border);
+  --border-color-bold: var(--sp-border-bold);
+  --border-color-input: var(--sp-border-input);
+  --border-color-brand: var(--sp-border-brand);
+  --border-color-focused: var(--sp-border-focused);
+  --border-color-danger: var(--sp-border-danger);
+
+  /* Foco: outline-focused, ring-focused */
+  --outline-color-focused: var(--sp-border-focused);
+  --ring-color-focused: var(--sp-border-focused);
+
+  /* Sombra: shadow-raised, shadow-overlay */
+  --shadow-raised: var(--sp-elevation-shadow-raised);
+  --shadow-overlay: var(--sp-elevation-shadow-overlay);
+
+  /* Espaçamento: p-100, gap-200, mt-400... (space.100 → *-100) */
+  --spacing-025: var(--sp-space-025);
+  --spacing-050: var(--sp-space-050);
+  --spacing-075: var(--sp-space-075);
+  --spacing-100: var(--sp-space-100);
+  --spacing-150: var(--sp-space-150);
+  --spacing-200: var(--sp-space-200);
+  --spacing-250: var(--sp-space-250);
+  --spacing-300: var(--sp-space-300);
+  --spacing-400: var(--sp-space-400);
+  --spacing-500: var(--sp-space-500);
+  --spacing-600: var(--sp-space-600);
+  --spacing-800: var(--sp-space-800);
+  --spacing-1000: var(--sp-space-1000);
+
+  /* Tamanho de ícone: size-icon-sm, size-icon-md... */
+  --spacing-icon-sm: var(--sp-icon-size-small);
+  --spacing-icon-md: var(--sp-icon-size-medium);
+  --spacing-icon-lg: var(--sp-icon-size-large);
+  --spacing-icon-xl: var(--sp-icon-size-xlarge);
+
+  /* Raio: rounded-050 ... rounded-400, rounded-circle */
+  --radius-050: var(--sp-border-radius-050);
+  --radius-100: var(--sp-border-radius-100);
+  --radius-200: var(--sp-border-radius-200);
+  --radius-300: var(--sp-border-radius-300);
+  --radius-400: var(--sp-border-radius-400);
+  --radius-circle: var(--sp-border-radius-circle);
+
+  /* Família: font-sans, font-code */
+  --font-sans: var(--sp-font-family-sans);
+  --font-mono: var(--sp-font-family-code);
+  --font-code: var(--sp-font-family-code);
+
+  /* Tipografia: text-heading-xxlarge ... text-body-small, text-code (tamanho + altura de linha + peso) */
+  --text-heading-xxlarge: var(--sp-font-heading-xxlarge-size);
+  --text-heading-xxlarge--line-height: var(--sp-font-heading-xxlarge-line-height);
+  --text-heading-xxlarge--font-weight: var(--sp-font-heading-xxlarge-weight);
+  --text-heading-xlarge: var(--sp-font-heading-xlarge-size);
+  --text-heading-xlarge--line-height: var(--sp-font-heading-xlarge-line-height);
+  --text-heading-xlarge--font-weight: var(--sp-font-heading-xlarge-weight);
+  --text-heading-large: var(--sp-font-heading-large-size);
+  --text-heading-large--line-height: var(--sp-font-heading-large-line-height);
+  --text-heading-large--font-weight: var(--sp-font-heading-large-weight);
+  --text-heading-medium: var(--sp-font-heading-medium-size);
+  --text-heading-medium--line-height: var(--sp-font-heading-medium-line-height);
+  --text-heading-medium--font-weight: var(--sp-font-heading-medium-weight);
+  --text-heading-small: var(--sp-font-heading-small-size);
+  --text-heading-small--line-height: var(--sp-font-heading-small-line-height);
+  --text-heading-small--font-weight: var(--sp-font-heading-small-weight);
+  --text-heading-xsmall: var(--sp-font-heading-xsmall-size);
+  --text-heading-xsmall--line-height: var(--sp-font-heading-xsmall-line-height);
+  --text-heading-xsmall--font-weight: var(--sp-font-heading-xsmall-weight);
+  --text-heading-xxsmall: var(--sp-font-heading-xxsmall-size);
+  --text-heading-xxsmall--line-height: var(--sp-font-heading-xxsmall-line-height);
+  --text-heading-xxsmall--font-weight: var(--sp-font-heading-xxsmall-weight);
+  --text-body-large: var(--sp-font-body-large-size);
+  --text-body-large--line-height: var(--sp-font-body-large-line-height);
+  --text-body-large--font-weight: var(--sp-font-body-large-weight);
+  --text-body: var(--sp-font-body-size);
+  --text-body--line-height: var(--sp-font-body-line-height);
+  --text-body--font-weight: var(--sp-font-body-weight);
+  --text-body-small: var(--sp-font-body-small-size);
+  --text-body-small--line-height: var(--sp-font-body-small-line-height);
+  --text-body-small--font-weight: var(--sp-font-body-small-weight);
+  --text-code: var(--sp-font-code-size);
+  --text-code--line-height: var(--sp-font-code-line-height);
+  --text-code--font-weight: var(--sp-font-code-weight);
+  --text-eyebrow: var(--sp-font-eyebrow-size);
+  --text-eyebrow--line-height: var(--sp-font-eyebrow-line-height);
+  --text-eyebrow--font-weight: var(--sp-font-eyebrow-weight);
+  --text-eyebrow--letter-spacing: var(--sp-font-eyebrow-letter-spacing);
+  --text-nav-label: var(--sp-font-nav-label-size);
+  --text-nav-label--line-height: var(--sp-font-nav-label-line-height);
+  --text-nav-label--font-weight: var(--sp-font-nav-label-weight);
+  --text-nav-label--letter-spacing: var(--sp-font-nav-label-letter-spacing);
+
+  /* Movimento: duration-fast/medium/slow, ease-standard/enter/exit */
+  --transition-duration-fast: var(--sp-motion-duration-fast);
+  --transition-duration-medium: var(--sp-motion-duration-medium);
+  --transition-duration-slow: var(--sp-motion-duration-slow);
+  --ease-standard: var(--sp-motion-easing-standard);
+  --ease-enter: var(--sp-motion-easing-enter);
+  --ease-exit: var(--sp-motion-easing-exit);
+
+  /* Camadas: z-sticky, z-navigation, z-blanket, z-modal, z-popover, z-toast, z-tooltip */
+  --z-index-sticky: var(--sp-layer-sticky);
+  --z-index-navigation: var(--sp-layer-navigation);
+  --z-index-blanket: var(--sp-layer-blanket);
+  --z-index-modal: var(--sp-layer-modal);
+  --z-index-popover: var(--sp-layer-popover);
+  --z-index-toast: var(--sp-layer-toast);
+  --z-index-tooltip: var(--sp-layer-tooltip);
+}
+
+/*
+ * Breakpoints: os mesmos de --sp-breakpoint-* (media queries não leem variáveis, então o valor se repete aqui).
+ * sm = small, md = medium, lg = large, xl = xlarge, 2xl = xxlarge.
+ */
+@theme {
+  --breakpoint-sm: 40rem;
+  --breakpoint-md: 48rem;
+  --breakpoint-lg: 64rem;
+  --breakpoint-xl: 80rem;
+  --breakpoint-2xl: 96rem;
+}
+
+/* Eyebrow: text-eyebrow + caixa-alta. Use com text-subtle. */
+@utility eyebrow {
+  font-size: var(--sp-font-eyebrow-size);
+  line-height: var(--sp-font-eyebrow-line-height);
+  font-weight: var(--sp-font-eyebrow-weight);
+  letter-spacing: var(--sp-font-eyebrow-letter-spacing);
+  text-transform: uppercase;
+}
+
+/* Rótulo de navegação: text-nav-label + caixa-alta. Título das seções do menu lateral. */
+@utility nav-label {
+  font-size: var(--sp-font-nav-label-size);
+  line-height: var(--sp-font-nav-label-line-height);
+  font-weight: var(--sp-font-nav-label-weight);
+  letter-spacing: var(--sp-font-nav-label-letter-spacing);
+  text-transform: uppercase;
+}
+
+/* Variante dark: ligada ao atributo data-theme do <html> (next-themes). */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));

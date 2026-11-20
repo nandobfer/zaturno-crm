@@ -1,0 +1,113 @@
+/**
+ * Lista das migrações do CRM, na ordem de execução. Importado dinamicamente por
+ * `runMigrations()` para evitar ciclos de import com os modelos.
+ */
+import { registerMigrations } from "./index"
+import { bootstrapRolesMigration } from "./bootstrap-roles"
+import { seedIntegrationsFromEnv } from "./seed-integrations-from-env"
+import { repairIntegrationIndexes } from "./repair-integration-indexes"
+import { funnelLeadEntriesMigration } from "./funnel-lead-entries"
+import { roleScopeEmpresaMigration } from "./role-scope-empresa"
+import { branchErpIndexMigration } from "./branch-erp-index"
+import { removeCampaignTemplatePermissionMigration } from "./remove-campaign-template-permission"
+import { removeCompanyMessageCostMigration } from "./remove-company-message-cost"
+import { productsAndOffersMigration } from "./products-and-offers"
+import { customFieldsIndexMigration } from "./custom-fields-index"
+import { campaignReportPermissionsMigration } from "./campaign-report-permissions"
+import { funnelMoveJustificationMigration } from "./funnel-move-justification"
+import { clientBranchPermissionMigration } from "./client-branch-permission"
+import { bolsaoMigration } from "./bolsao"
+import { conversationAssignPermissionsMigration } from "./conversation-assign-permissions"
+import { proposalPermissionsMigration } from "./proposal-permissions"
+import { salesAgentPermissionsMigration } from "./sales-agent-permissions"
+import { salesAgentInstructionsV2Migration } from "./sales-agent-instructions-v2"
+import { salesAgentInstructionsV3Migration } from "./sales-agent-instructions-v3"
+import { quoteSendPermissionMigration } from "./quote-send-permission"
+import { quoteCodesMigration } from "./quote-codes"
+import { proposalCategoriesMigration } from "./proposal-categories"
+import { productPricesByUfMigration } from "./product-prices-by-uf"
+import { priceImportPermissionMigration, productSettingsPermissionsMigration } from "./product-settings-permissions"
+import { goalTypesPermissionsMigration } from "./goal-types-permissions"
+import { proposalClientIndexMigration } from "./proposal-client-index"
+import { conversationReplyOthersPermissionMigration } from "./conversation-reply-others-permission"
+import { funnelBulkPermissionsMigration } from "./funnel-bulk-permissions"
+import { agentSessionCampaignMigration } from "./agent-session-campaign"
+import { customFieldDecimalsMigration } from "./custom-field-decimals"
+import { clientBolsaoMigration } from "./client-bolsao"
+import { portfolioPermissionMigration } from "./portfolio-permission"
+import { stockPermissionsMigration } from "./stock-permissions"
+import { agendaPermissionMigration } from "./agenda-permission"
+import { garimpeiroMigration } from "./garimpeiro"
+import { purchaseHistoryPermissionsMigration } from "./purchase-history-permissions"
+import { portfolioMovementMigration } from "./portfolio-movement"
+import { clientImportanceMigration } from "./client-importance"
+import { clientHistoryIndexesMigration } from "./client-history-indexes"
+import { salesPreferencesPermissionMigration } from "./sales-preferences-permission"
+import { myDayPermissionMigration } from "./my-day-permission"
+import { visitsPermissionMigration } from "./visits-permission"
+import { clientExportPermissionMigration } from "./client-export-permission"
+import { audiencePresetsPermissionMigration } from "./audience-presets-permission"
+import { learningCategoriesSeedMigration } from "./learning-categories-seed"
+import { unclosedQuotesIndexMigration } from "./unclosed-quotes-index"
+import { aiProviderApiKeysMigration } from "./ai-provider-api-keys"
+import { aiOpencodeToGoMigration } from "./ai-opencode-to-go"
+import { aiUsageKeyIndexMigration } from "./ai-usage-key-index"
+import { alertsPermissionsMigration } from "./alerts-permissions"
+import { alertsBulkIgnorePermissionMigration } from "./alerts-bulk-ignore-permission"
+import { salesAgentKnowledgeIndexesMigration } from "./sales-agent-knowledge-indexes"
+
+registerMigrations(
+    bootstrapRolesMigration,
+    { name: "seed-integrations-from-env", run: () => seedIntegrationsFromEnv() },
+    { name: "repair-integration-indexes", run: () => repairIntegrationIndexes() },
+    funnelLeadEntriesMigration,
+    roleScopeEmpresaMigration,
+    branchErpIndexMigration,
+    removeCampaignTemplatePermissionMigration,
+    removeCompanyMessageCostMigration,
+    productsAndOffersMigration,
+    customFieldsIndexMigration,
+    campaignReportPermissionsMigration,
+    funnelMoveJustificationMigration,
+    clientBranchPermissionMigration,
+    bolsaoMigration,
+    conversationAssignPermissionsMigration,
+    proposalPermissionsMigration,
+    quoteSendPermissionMigration,
+    quoteCodesMigration,
+    proposalCategoriesMigration,
+    productPricesByUfMigration,
+    productSettingsPermissionsMigration,
+    priceImportPermissionMigration,
+    goalTypesPermissionsMigration,
+    proposalClientIndexMigration,
+    salesAgentPermissionsMigration,
+    salesAgentInstructionsV2Migration,
+    salesAgentInstructionsV3Migration,
+    conversationReplyOthersPermissionMigration,
+    funnelBulkPermissionsMigration,
+    agentSessionCampaignMigration,
+    customFieldDecimalsMigration,
+    clientBolsaoMigration,
+    portfolioPermissionMigration,
+    stockPermissionsMigration,
+    agendaPermissionMigration,
+    garimpeiroMigration,
+    purchaseHistoryPermissionsMigration,
+    portfolioMovementMigration,
+    clientImportanceMigration,
+    clientHistoryIndexesMigration,
+    salesPreferencesPermissionMigration,
+    myDayPermissionMigration,
+    visitsPermissionMigration,
+    clientExportPermissionMigration,
+    audiencePresetsPermissionMigration,
+    learningCategoriesSeedMigration,
+    unclosedQuotesIndexMigration,
+    aiProviderApiKeysMigration,
+    aiOpencodeToGoMigration,
+    aiUsageKeyIndexMigration,
+    alertsPermissionsMigration,
+    alertsBulkIgnorePermissionMigration,
+    salesAgentKnowledgeIndexesMigration,
+)

@@ -1,0 +1,158 @@
+/*
+ * Camada semântica de cor: igual para todo o grupo.
+ * Gramática: color.[papel].[ênfase].[estado] → --sp-[papel]-[ênfase]-[estado] (o prefixo color. é omitido).
+ */
+:root,
+[data-theme] {
+  /* Texto */
+  --sp-text: light-dark(#17201B, #E6ECE8);
+  --sp-text-subtle: light-dark(#3A4540, #C3CCC7);
+  --sp-text-subtlest: light-dark(#56615B, #A1ADA6);
+  --sp-text-disabled: light-dark(#8C968F, #5E6963);
+  --sp-text-inverse: light-dark(#FFFFFF, #111714);
+  --sp-text-danger: light-dark(#B42318, #F2887E);
+  --sp-text-warning: light-dark(#8F5F00, #E3B350);
+  --sp-text-success: light-dark(#2E7D4F, #6CC28F);
+  --sp-text-information: light-dark(#1D5FA8, #7FB2EE);
+  --sp-text-discovery: light-dark(#7E44C1, #AB85D6);
+
+  /* Ícone */
+  --sp-icon: light-dark(#17201B, #E6ECE8);
+  --sp-icon-subtle: light-dark(#56615B, #A1ADA6);
+  --sp-icon-danger: var(--sp-text-danger);
+  --sp-icon-warning: var(--sp-text-warning);
+  --sp-icon-success: var(--sp-text-success);
+  --sp-icon-information: var(--sp-text-information);
+  --sp-icon-discovery: var(--sp-text-discovery);
+
+  /* Borda */
+  --sp-border: light-dark(#DCE1DE, #2D3833);
+  --sp-border-bold: light-dark(#AEB8B2, #4A5750);
+  --sp-border-input: light-dark(#848F88, #6E7B74); /* contorno de campo: 3:1 em todas as superfícies */
+  --sp-border-danger: light-dark(#B42318, #F2887E);
+
+  /* Fundo */
+  --sp-background-neutral: light-dark(#EEF1EF, #222B26);
+  --sp-background-neutral-hovered: light-dark(#E3E8E5, #2A342F);
+  --sp-background-neutral-subtle-hovered: light-dark(#F4F6F5, #1E2622);
+  --sp-background-neutral-bold: light-dark(#56615B, #A1ADA6); /* status neutro forte, com text.inverse */
+  --sp-background-disabled: light-dark(#EEF1EF, #1E2622);
+  --sp-blanket: light-dark(rgb(23 32 27 / 0.5), rgb(0 0 0 / 0.6)); /* fundo escurecido atrás de modais e gavetas */
+  --sp-background-danger: light-dark(#FDECEA, #3A1D1A);
+  --sp-background-danger-bold: light-dark(#B42318, #F2887E);
+  --sp-background-danger-bold-hovered: light-dark(#96190F, #F5A39B);
+  --sp-background-danger-bold-pressed: light-dark(#7A140C, #F8BDB7);
+  --sp-background-warning: light-dark(#FDF3DC, #3A2E14);
+  --sp-background-warning-bold: light-dark(#8F5F00, #E3B350);
+  --sp-background-success: light-dark(#ECF7F0, #16301F);
+  --sp-background-success-bold: light-dark(#2E7D4F, #6CC28F);
+  --sp-background-information: light-dark(#E7F0FA, #16263A);
+  --sp-background-information-bold: light-dark(#1D5FA8, #7FB2EE);
+  --sp-background-discovery: light-dark(#F3EDFB, #2A1D3B);
+  --sp-background-discovery-bold: light-dark(#7E44C1, #AB85D6);
+}
+
+/*
+ * Categorias (accent): produtos, tipos de contrato, cargos. Nunca para status; status usa os papéis de feedback.
+ * subtler = fundo do chip · bolder = marcador, legenda, avatar (aceita texto inverso) · text = texto do chip.
+ */
+:root,
+[data-theme] {
+  /* red */
+  --sp-background-accent-red-subtler: light-dark(#FCE4E3, #3D1B1A);
+  --sp-background-accent-red-bolder: light-dark(#DA352F, #DF4E49);
+  --sp-text-accent-red: light-dark(#BD2621, #E5726E);
+  /* orange */
+  --sp-background-accent-orange-subtler: light-dark(#FDEDE3, #3D281A);
+  --sp-background-accent-orange-bolder: light-dark(#B95A1A, #CB631D);
+  --sp-text-accent-orange: light-dark(#A14E17, #E48444);
+  /* yellow */
+  --sp-background-accent-yellow-subtler: light-dark(#FDF5E2, #3D321A);
+  --sp-background-accent-yellow-bolder: light-dark(#976D0C, #A7790E);
+  --sp-text-accent-yellow: light-dark(#89630B, #D49A11);
+  /* lime */
+  --sp-background-accent-lime-subtler: light-dark(#F3FAE6, #313D1A);
+  --sp-background-accent-lime-bolder: light-dark(#617E25, #6B8C29);
+  --sp-text-accent-lime: light-dark(#587321, #8EBA36);
+  /* green */
+  --sp-background-accent-green-subtler: light-dark(#E7F8ED, #1A3D26);
+  --sp-background-accent-green-bolder: light-dark(#32834D, #379256);
+  --sp-text-accent-green: light-dark(#2D7645, #4EBC72);
+  /* teal */
+  --sp-background-accent-teal-subtler: light-dark(#E5FAFA, #1A3D3C);
+  --sp-background-accent-teal-bolder: light-dark(#20817D, #248F8B);
+  --sp-text-accent-teal: light-dark(#1D7471, #2FBCB7);
+  /* blue */
+  --sp-background-accent-blue-subtler: light-dark(#E4EFFB, #1A2A3D);
+  --sp-background-accent-blue-bolder: light-dark(#2B75CA, #3982D5);
+  --sp-text-accent-blue: light-dark(#2565AF, #619BDE);
+  /* purple */
+  --sp-background-accent-purple-subtler: light-dark(#EFE7F9, #2A1A3D);
+  --sp-background-accent-purple-bolder: light-dark(#8F5CC9, #9A6CCE);
+  --sp-text-accent-purple: light-dark(#7E44C1, #AB85D6);
+  /* magenta */
+  --sp-background-accent-magenta-subtler: light-dark(#FAE6F2, #3D1A30);
+  --sp-background-accent-magenta-bolder: light-dark(#C73D94, #CD53A0);
+  --sp-text-accent-magenta: light-dark(#AC327F, #D673B2);
+  /* gray */
+  --sp-background-accent-gray-subtler: light-dark(#EDF2F0, #292E2B);
+  --sp-background-accent-gray-bolder: light-dark(#6B7871, #75847D);
+  --sp-text-accent-gray: light-dark(#5D6963, #939F99);
+}
+
+/*
+ * Gráficos. Categóricas em ordem fixa (1 → 8), nunca recicladas: a 9ª série vira "Outros".
+ * A ordem é o que garante a separação para daltonismo; validada nos dois temas.
+ * No tema claro, 3, 4 e 5 ficam abaixo de 3:1 sobre a superfície: use rótulos visíveis ou a tabela de dados.
+ */
+:root,
+[data-theme] {
+  /* Categóricas */
+  --sp-chart-categorical-1: light-dark(#2A78D6, #3987E5); /* azul */
+  --sp-chart-categorical-2: light-dark(#EB6834, #D95926); /* laranja */
+  --sp-chart-categorical-3: light-dark(#1BAF7A, #199E70); /* água */
+  --sp-chart-categorical-4: light-dark(#EDA100, #C98500); /* amarelo */
+  --sp-chart-categorical-5: light-dark(#E87BA4, #D55181); /* magenta */
+  --sp-chart-categorical-6: light-dark(#008300, #008300); /* verde */
+  --sp-chart-categorical-7: light-dark(#4A3AA7, #9085E9); /* violeta */
+  --sp-chart-categorical-8: light-dark(#E34948, #E66767); /* vermelho */
+
+  /* Sequencial: um matiz, do menor (1) ao maior (5) valor */
+  --sp-chart-sequential-1: light-dark(#CDE2FB, #104281);
+  --sp-chart-sequential-2: light-dark(#86B6EF, #1C5CAB);
+  --sp-chart-sequential-3: light-dark(#3987E5, #2A78D6);
+  --sp-chart-sequential-4: light-dark(#1C5CAB, #5598E7);
+  --sp-chart-sequential-5: light-dark(#0D366B, #9EC5F4);
+
+  /* Variação e apoio */
+  --sp-chart-positive: var(--sp-background-success-bold);
+  --sp-chart-negative: var(--sp-background-danger-bold);
+  --sp-chart-neutral: var(--sp-background-accent-gray-bolder);
+  --sp-chart-grid: var(--sp-border);
+  --sp-chart-track: var(--sp-background-neutral);
+}
+
+/*
+ * Tokens semânticos de marca. Também são declarados em [data-brand] para que um trecho
+ * com outra paleta (ex.: demonstração lado a lado) recalcule os valores da marca local.
+ */
+:root,
+[data-brand],
+[data-theme] {
+  --sp-text-brand: var(--sp-brand-text);
+  --sp-link: var(--sp-brand-text);
+  --sp-link-pressed: var(--sp-brand-bold-pressed);
+  --sp-icon-brand: var(--sp-brand-text);
+  --sp-border-brand: var(--sp-brand-bold);
+  --sp-border-focused: var(--sp-brand-bold);
+  --sp-background-brand-bold: var(--sp-brand-bold);
+  --sp-background-brand-bold-hovered: var(--sp-brand-bold-hovered);
+  --sp-background-brand-bold-pressed: var(--sp-brand-bold-pressed);
+  --sp-background-brand-subtlest: var(--sp-brand-subtlest);
+  --sp-background-selected: var(--sp-brand-subtlest);
+  /* Texto sobre background.selected: a marca um passo mais forte, para manter 4,5:1 sobre o fundo suave. */
+  --sp-text-selected: light-dark(
+    color-mix(in oklab, var(--sp-brand-text-light), black 15%),
+    color-mix(in oklab, var(--sp-brand-text-dark), white 15%)
+  );
+}

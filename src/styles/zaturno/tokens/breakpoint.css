@@ -1,0 +1,13 @@
+/*
+ * Breakpoints. Largura mínima de cada faixa; os valores são os mesmos das variantes do Tailwind
+ * (sm, md, lg, xl, 2xl). Media queries não aceitam variáveis CSS: em CSS use as variantes do Tailwind,
+ * e leia estas variáveis só em JavaScript (getComputedStyle), se precisar.
+ * O limiar principal dos produtos é large (1024px): a partir dele, o menu lateral fica fixo.
+ */
+:root {
+  --sp-breakpoint-small: 40rem; /* 640 */
+  --sp-breakpoint-medium: 48rem; /* 768 */
+  --sp-breakpoint-large: 64rem; /* 1024 */
+  --sp-breakpoint-xlarge: 80rem; /* 1280 */
+  --sp-breakpoint-xxlarge: 96rem; /* 1536 */
+}

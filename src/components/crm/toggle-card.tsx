@@ -1,0 +1,78 @@
+"use client"
+
+import type { ReactNode } from "react"
+import { Switch as SwitchPrimitive } from "radix-ui"
+import { Controller, type Control, type FieldValues, type Path } from "react-hook-form"
+import { Label } from "@/components/zaturno/field"
+import { cn } from "@/lib/zaturno/utils"
+
+interface ToggleCardProps {
+    id: string
+    checked: boolean
+    onCheckedChange: (checked: boolean) => void
+    label: string
+    description: ReactNode
+    disabled?: boolean
+    /** Textos da situação ao lado do interruptor. Padrão: "Ativo"/"Inativo". */
+    onLabel?: string
+    offLabel?: string
+    /** Dica ao passar o mouse (ex.: por que o interruptor está travado). */
+    title?: string
+}
+
+/**
+ * Card de liga/desliga (rótulo + descrição à esquerda; situação + Switch à direita) — cópia do
+ * card "Status do Usuário" do formulário de usuários do Smart Desk. Use para opções liga/desliga
+ * em formulários (ex.: "Produto ativo", "Oferta ativa").
+ * O interruptor é o Switch Radix com o visual do `Switch` do DS (`zaturno/switch`), sem o rótulo
+ * embutido dele: o rótulo é o do card, ligado pelo `id`.
+ */
+export function ToggleCard({ id, checked, onCheckedChange, label, description, disabled, onLabel = "Ativo", offLabel = "Inativo", title }: ToggleCardProps) {
+    return (
+        <div className={cn("flex items-center justify-between gap-4 rounded-xl border border-default bg-neutral/40 p-3", disabled && "opacity-80")} title={title}>
+            <div className="min-w-0 space-y-0.5">
+                <Label htmlFor={id} className={cn("text-body font-bold leading-none", disabled ? "cursor-not-allowed" : "cursor-pointer")}>
+                    {label}
+                </Label>
+                <p className="text-xs text-subtlest">{description}</p>
+            </div>
+            <div className="flex shrink-0 items-center gap-3">
+                <span data-testid={`${id}-status`} className={cn("text-[10px] font-bold uppercase", checked ? "text-success" : "text-danger")}>
+                    {checked ? onLabel : offLabel}
+                </span>
+                <SwitchPrimitive.Root
+                    id={id}
+                    checked={checked}
+                    onCheckedChange={onCheckedChange}
+                    disabled={disabled}
+                    className={cn(
+                        "relative inline-flex h-6 w-11 shrink-0 items-center rounded-circle p-025",
+                        "transition-colors duration-fast ease-standard",
+                        "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focused",
+                        "bg-neutral-hovered data-[state=checked]:bg-brand-bold not-disabled:data-[state=checked]:hover:bg-brand-bold-hovered",
+                        "disabled:cursor-not-allowed disabled:opacity-50",
+                    )}
+                >
+                    <SwitchPrimitive.Thumb className="size-5 rounded-circle bg-surface-raised shadow-raised transition-transform duration-fast ease-standard data-[state=checked]:translate-x-5" />
+                </SwitchPrimitive.Root>
+            </div>
+        </div>
+    )
+}
+
+interface FormToggleCardProps<T extends FieldValues> extends Pick<ToggleCardProps, "label" | "description" | "disabled" | "onLabel" | "offLabel"> {
+    name: Path<T>
+    control: Control<T>
+    id?: string
+}
+
+/** `ToggleCard` ligado ao react-hook-form. */
+export function FormToggleCard<T extends FieldValues>({ name, control, id, ...card }: FormToggleCardProps<T>) {
+    return (
+        <Controller
+            name={name}
+            control={control}
+            render={({ field }) => <ToggleCard id={id ?? name} checked={Boolean(field.value)} onCheckedChange={field.onChange} {...card} />}
+        />
+    )
+}

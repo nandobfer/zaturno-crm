@@ -1,0 +1,144 @@
+import type { ModelMessage, PrepareStepFunction, StopCondition, ToolChoice, ToolSet } from "ai"
+import { loggerFor } from "@/lib/logger"
+import { AiProviderError, describeAiError } from "./errors"
+import { classifyAiFailure, runWithAiFallback, type AiAttempt, type AiFailureKind, type AiModelChoice } from "./fallback"
+import { getAiProvider, type AiProviderDef, type AiProviderId } from "./providers"
+import { recordAiUsage as recordUsage } from "./usage"
+
+/**
+ * Geração pela Vercel AI SDK — SOMENTE servidor. Ponto único dos usos de IA do CRM (Agente
+ * Vendedor, Resumo, Garimpeiro): prepara o modelo do provedor escolhido (com a chave em uso do
+ * chaveiro), aplica o tempo-limite, registra o consumo (sem conteúdo), troca para o fallback
+ * configurado quando o principal falha no provedor e nunca deixa vazar a mensagem crua do provedor.
+ */
+
+export interface AiModelSettings {
+    provider: AiProviderId
+    model: string
+    variant?: string | null
+    temperature?: number | null
+    maxOutputTokens?: number | null
+    /** Provedor/modelo de reserva, tentado uma vez quando o principal falha no provedor. */
+    fallback?: AiModelChoice | null
+}
+
+export interface AiGenerateRequest<TOOLS extends ToolSet = ToolSet> extends AiModelSettings {
+    instructions: string
+    prompt?: string
+    messages?: ModelMessage[]
+    tools?: TOOLS
+    toolChoice?: ToolChoice<TOOLS>
+    stopWhen?: StopCondition<TOOLS> | StopCondition<TOOLS>[]
+    /** Ajuste por passo do laço de ferramentas (ex.: forçar a primeira ferramenta). */
+    prepareStep?: PrepareStepFunction<TOOLS>
+    /** Tempo-limite de CADA tentativa (padrão 30 s): o fallback tem o próprio prazo. */
+    timeoutMs?: number
+    /** Novas tentativas da AI SDK em falhas transitórias (padrão 0: quem chama decide). */
+    maxRetries?: number
+    signal?: AbortSignal
+    /** O fallback só assume se esta condição valer no momento da troca (ex.: sem ferramenta com efeito executada). */
+    canFallback?: () => boolean
+    /** Avisado antes da tentativa do fallback (ex.: limpar o estado da primeira tentativa). */
+    onFallback?: () => void
+    /** Chamada feita em nome de um fallback de outra camada (ex.: transcrição): o consumo sai marcado. */
+    markFallback?: boolean
+    /** Uso (feature) e empresa, para o painel de consumo. */
+    usage: { feature: string; companyId?: string | null }
+}
+
+export type AiGenerateResult = { ok: true; text: string; durationMs: number; usedFallback: boolean } | { ok: false; error: string; failure: AiFailureKind; durationMs: number; usedFallback: boolean }
+
+const DEFAULT_TIMEOUT_MS = 30_000
+
+/** Texto que substitui anexos que o modelo de reserva não lê (imagem ou áudio). */
+export const UNSUPPORTED_ATTACHMENT_TEXT = "(anexo não lido pelo modelo de reserva)"
+
+/** Troca por texto as partes de arquivo/imagem que o provedor não entende (ex.: fallback sem visão). */
+export function adaptMessagesFor(def: Pick<AiProviderDef, "supportsImage" | "supportsAudio" | "supportsFiles">, messages: ModelMessage[]): ModelMessage[] {
+    const unsupported = (part: { type: string; mediaType?: string }) => {
+        if (part.type === "image") return !def.supportsImage
+        if (part.type !== "file") return false
+        const media = part.mediaType ?? ""
+        if (media.startsWith("image/")) return !def.supportsImage
+        if (media.startsWith("audio/")) return !def.supportsAudio
+        return !def.supportsFiles
+    }
+    return messages.map((message) => {
+        if (message.role !== "user" || typeof message.content === "string") return message
+        if (!message.content.some((part) => unsupported(part as { type: string; mediaType?: string }))) return message
+        return { ...message, content: message.content.map((part) => (unsupported(part as { type: string; mediaType?: string }) ? { type: "text" as const, text: UNSUPPORTED_ATTACHMENT_TEXT } : part)) }
+    })
+}
+
+async function attemptGenerate<TOOLS extends ToolSet>(request: AiGenerateRequest<TOOLS>, choice: AiModelChoice, isFallback: boolean): Promise<AiAttempt<string> & { durationMs: number }> {
+    const startedAt = Date.now()
+    const log = loggerFor({ module: "ai", feature: request.usage.feature, ...(request.usage.companyId ? { companyId: request.usage.companyId } : {}) })
+    const def = getAiProvider(choice.provider)
+    const markFallback = isFallback || request.markFallback === true
+    if (!def.supportsTextGeneration) return { ok: false, error: `${def.name} decide de forma estruturada e não gera texto: escolha outro provedor`, failure: "provider", durationMs: 0 }
+    if (request.tools && !def.supportsTools) return { ok: false, error: `${def.name} não executa as ferramentas do CRM: escolha outro provedor`, failure: "provider", durationMs: 0 }
+    let dispose: (() => Promise<void>) | null = null
+    let apiKeyId: string | null = null
+    try {
+        // A SDK e os clientes dos provedores entram sob demanda: importá-los no topo custa ~400 ms
+        // em TODO módulo que alcança a geração (inclusive testes que nunca chamam a IA).
+        const [{ generateText }, { prepareLanguageModel }] = await Promise.all([import("ai"), import("./provider-clients")])
+        const timeout = AbortSignal.timeout(request.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+        const abortSignal = request.signal ? AbortSignal.any([timeout, request.signal]) : timeout
+        const prepared = await prepareLanguageModel(choice.provider, choice.model, choice.variant, abortSignal)
+        dispose = prepared.dispose
+        apiKeyId = prepared.apiKeyId
+        const sampling = def.supportsSampling
+            ? {
+                  ...(request.temperature != null ? { temperature: request.temperature } : {}),
+                  ...(request.maxOutputTokens != null ? { maxOutputTokens: request.maxOutputTokens } : {}),
+              }
+            : {}
+        const common = {
+            model: prepared.model,
+            instructions: request.instructions,
+            abortSignal,
+            maxRetries: request.maxRetries ?? 0,
+            providerOptions: prepared.providerOptions,
+            ...(prepared.reasoning ? { reasoning: prepared.reasoning } : {}),
+            ...sampling,
+            ...(request.tools ? { tools: request.tools, toolChoice: request.toolChoice, stopWhen: request.stopWhen, ...(request.prepareStep ? { prepareStep: request.prepareStep } : {}) } : {}),
+        }
+        const result = request.messages ? await generateText({ ...common, messages: isFallback ? adaptMessagesFor(def, request.messages) : request.messages }) : await generateText({ ...common, prompt: request.prompt ?? "" })
+        const durationMs = Date.now() - startedAt
+        await recordUsage({ feature: request.usage.feature, companyId: request.usage.companyId, provider: choice.provider, model: choice.model, apiKeyId, fallback: markFallback, ok: true, error: null, durationMs, usage: result.totalUsage })
+        return { ok: true, value: result.text, durationMs }
+    } catch (error) {
+        const durationMs = Date.now() - startedAt
+        const message = error instanceof AiProviderError ? error.message : describeAiError(error)
+        // O detalhe do provedor vai só para o log (sem o conteúdo da conversa).
+        log.warn({ provider: choice.provider, model: choice.model, fallback: isFallback, err: error instanceof Error ? error.message : String(error) }, "[ai] Falha na geração")
+        await recordUsage({ feature: request.usage.feature, companyId: request.usage.companyId, provider: choice.provider, model: choice.model, apiKeyId, fallback: markFallback, ok: false, error: message, durationMs })
+        return { ok: false, error: message, failure: classifyAiFailure(error, request.signal), durationMs }
+    } finally {
+        await dispose?.().catch(() => undefined)
+    }
+}
+
+/** Gera uma resposta (com ou sem ferramentas). Nunca lança: falhas viram `{ ok: false }`. */
+export async function generateAi<TOOLS extends ToolSet = ToolSet>(request: AiGenerateRequest<TOOLS>): Promise<AiGenerateResult> {
+    let durationMs = 0
+    const log = loggerFor({ module: "ai", feature: request.usage.feature, ...(request.usage.companyId ? { companyId: request.usage.companyId } : {}) })
+    const result = await runWithAiFallback<string>(
+        { provider: request.provider, model: request.model, variant: request.variant },
+        request.fallback,
+        async (choice, isFallback) => {
+            const attempt = await attemptGenerate(request, choice, isFallback)
+            durationMs += attempt.durationMs
+            return attempt
+        },
+        {
+            canFallback: request.canFallback,
+            onSwitch: ({ from, to, reason }) => {
+                request.onFallback?.()
+                log.warn({ from: `${from.provider}/${from.model}`, to: `${to.provider}/${to.model}`, reason }, "[ai] Principal falhou: usando o provedor de reserva")
+            },
+        },
+    )
+    return result.ok ? { ok: true, text: result.value, durationMs, usedFallback: result.usedFallback } : { ok: false, error: result.error, failure: result.failure, durationMs, usedFallback: result.usedFallback }
+}

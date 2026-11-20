@@ -1,0 +1,107 @@
+# Módulo: Tarefas e Agenda (issue #89)
+
+Tarefas e compromissos do vendedor, com as telas **Tarefas** (`/[slug]/tarefas`) e **Agenda**
+(`/[slug]/agenda`) no menu Vendas, blocos na ficha do cliente e o "Próximo passo" da Minha carteira.
+Sem sincronização com Google ou Outlook.
+
+Código: `src/features/tasks/` (tarefas), `src/features/agenda/` (compromissos, tipos, acesso
+compartilhado `services/agenda-access.ts`, resumo da carteira `services/client-next-step.ts`).
+Modelos: `Task` (`tasks`), `Appointment` (`appointments`), `AppointmentType` (`appointment_types`),
+todos com `companyId` indexado e `filialId` = filial do cliente na criação.
+
+## Quem vê e quem age (`agenda-access.ts`)
+
+- Grupo de permissões **Tarefas e Agenda** (`agenda`, escopos `filial → filialId` e
+  `carteira → responsavelId`): `agenda.own` (usar as próprias) e `agenda.team` (ver a equipe e repassar).
+- **Minha**: itens com `responsavelId = subjectId` (respeita o "visualizar como"); a autoria e a
+  auditoria usam o usuário real.
+- **Da equipe** (`canSeeTeamAgenda`): `agenda.team` **e** carteira sem restrição no grupo. Gerente vê as
+  filiais dele; Diretoria, a empresa toda. Vendedor (carteira restrita) nunca vê a equipe: 403
+  `AGENDA_TEAM_FORBIDDEN`. `vendedor[]` só restringe a equipe. Respostas trazem `podeVerEquipe`.
+- **Responsável** (`resolveResponsible`): vazio = quem está logado. Outra pessoa só com a equipe
+  (senão 403 `AGENDA_SELF_ONLY`), membro da empresa que atende a filial do cliente (400
+  `RESPONSIBLE_OUT_OF_BRANCH`, no campo) e dentro do escopo de quem grava (403 `OUT_OF_SCOPE`).
+- Item fora do que a pessoa vê → 404. Lead opcional tem de ser do mesmo cliente (400 `INVALID_LEAD`).
+
+## Tarefas
+
+- Campos: Título (3–120), Cliente (obrigatório, no escopo de clientes), Prazo (dia de Brasília, a
+  partir de hoje: 422 `TASK_PAST_DEADLINE` no campo), Responsável e lead opcional.
+- Status gravados `aberta | concluida | cancelada`; **Atrasada** é derivada (`taskStatus`: aberta com
+  prazo antes de hoje em Brasília).
+- Ações: **Concluir**, **Adiar** (novo prazo, diferente do atual), **Cancelar** (motivo obrigatório,
+  3–300) e **Repassar** (só equipe). Tarefa fechada não muda (409 `TASK_NOT_OPEN`).
+- **Histórico** (`historico[]`): criada, repassada (de → para; criar para outra pessoa já registra o
+  repasse), adiada (prazo anterior → novo), editada, concluída, cancelada (motivo).
+- APIs: `GET/POST /api/{slug}/tasks` (`visao`, `situacao` = pendentes | atrasadas | concluidas |
+  canceladas | todas | `ate_hoje` (abertas com prazo até hoje, pelo prazo; só na API, usada pelo bloco
+  "Tarefas até hoje" do Meu dia — ver `my-day.md`), `busca`, `vendedor[]`, `clientId`, paginação), `GET/PATCH .../tasks/{id}`,
+  `POST .../{id}/complete|postpone|cancel` (`agenda.own`), `POST .../{id}/reassign` (`agenda.team`).
+- Tela (`TasksView`): painel FILTROS na URL (busca, Minha / Da equipe, Vendedor só na equipe,
+  Situação; `?cliente=` vindo da ficha mostra "Só as tarefas de…"), lista `InfiniteRowList` com o
+  botão de concluir animado, prazo ("Hoje", "Venceu ontem"…), responsável (equipe), selo de status e
+  menu "…". Mutações otimistas com reversão e toast (`useTaskMutations`).
+
+## Compromissos e Agenda
+
+- Campos: Tipo, Cliente, Data, Início, Fim (`HH:mm` de Brasília, passo de 15 min), Observações (até
+  1.000), Responsável. `inicioEm`/`fimEm` = instantes UTC. **Fim tem de ser depois do início**: o
+  schema (`appointmentInputSchema`) e o serviço apontam o erro no campo **Fim** ("O fim deve ser depois
+  do início.").
+- Tipos (`FIXED_APPOINTMENT_TYPES`): **Reunião** e **Ligação** fixos; **Visita** fixo, só com **Visitas
+  ligado** na empresa (#51, `modules/visits.md`): desligado, o tipo vem inativo (some dos compromissos novos) e
+  é recusado (422 `VISITS_DISABLED`); ligado, cada compromisso Visita tem a visita planejada ligada
+  (`syncPlannedVisit`). O `AppointmentDto` traz `visita { id, status } | null` (consulta em lote em `visits` por
+  `appointmentId`; `null` nos outros tipos) e o detalhe/"Compromissos de hoje" mostram a ação pelo status
+  (`AppointmentVisitAction`: Check-in, Check-out ou o selo com "Ver visita"). Tipos da empresa por id. Tipo desativado é recusado em compromisso
+  novo ou na troca de tipo (422 `APPOINTMENT_TYPE_INACTIVE`); os que já usam continuam com ele.
+- Status `agendado | cancelado` (cancelar com motivo opcional sai da Agenda e fica no histórico:
+  criado, repassado, reagendado de → para, editado, cancelado).
+- APIs: `GET/POST /api/{slug}/appointments` (`visao`, `de`/`ate`, `vendedor[]`, `clientId`,
+  `proximos=1`), `PATCH .../{id}`, `POST .../{id}/reschedule|cancel` (`agenda.own`),
+  `POST .../{id}/reassign` (`agenda.team`).
+- Tela (`AgendaView`): Dia e Semana (segunda a domingo) com "Hoje" e anterior/próximo, Minha / Da
+  equipe e Vendedor, tudo na URL (`useAgendaUrlState`). Grade 6h–22h (`AgendaTimeGrid`): sobrepostos
+  lado a lado (`layoutDay`), clique num horário vazio agenda ali, clique no bloco abre os detalhes
+  (editar, repassar, cancelar, abrir a ficha, histórico). **Arrastar** (dnd-kit) reagenda de 15 em 15
+  minutos mantendo a duração, inclusive para outro dia; resposta otimista e, se não gravar, o bloco
+  volta ao lugar animado (Framer Motion) com o toast **"Não foi possível reagendar. Tente de novo."**
+  (`useRescheduleAppointment`). No celular, a visão vira lista por dia (`AgendaMobileList`).
+
+## Ficha do cliente
+
+Na Visão geral, com `agenda.own`: **Tarefas** (pendentes visíveis à pessoa, concluir/menu, "Nova
+tarefa" com o cliente e o lead em andamento preenchidos, "Ver todas") e **Compromissos** (próximos,
+"Agendar", detalhes). Gerente/Diretoria veem os da equipe.
+
+## Minha carteira
+
+Ver `modules/portfolio.md` ("Tarefas e Agenda"): coluna Próximo passo, filtro Alerta "Com tarefa
+atrasada", ordem Prioridade começando pelos clientes com tarefa atrasada e as ações "Agendar
+compromisso" e "Nova tarefa". Contam só os itens que a pessoa vê (Minha: os dela; Da equipe: os do escopo).
+
+## Tipos de compromisso (Configurações › Carteira)
+
+Ver `modules/settings.md`, "Aba Carteira".
+
+## Tempo real, auditoria e logs
+
+- Eventos `tasks-changed` e `appointments-changed` (payload: ids do item e do cliente) nos canais da
+  empresa/filial do cliente e no canal do responsável (e do anterior, no repasse); `appointment-types-updated`
+  nos tipos. `useTasksRealtime`, `useAgendaRealtime` e `usePortfolioRealtime` refazem as consultas.
+- Auditoria: entidades `Tarefa`, `Compromisso`, `TipoCompromisso` (CRIAR, ATUALIZAR, ATRIBUIR,
+  CANCELAR). Logs Pino com `companyId`.
+
+## Permissões
+
+`agenda.own` / `agenda.team` (grupo Tarefas e Agenda) e `settings.portfolio.view` / `.edit` (sensível,
+grupo Configurações › Carteira). Bootstrap: Vendedor `agenda.own`; Supervisor e Gerente o grupo
+`agenda`; Diretoria `agenda` + `configuracoes-carteira`. Migração `agenda-permission` (uma vez,
+auditada): `agenda.own` para quem tem `clients.portfolio`, `agenda.team` para esses sem carteira
+restrita e `settings.portfolio.*` para quem já tem alguma `settings.*.edit|manage`.
+
+## Testes
+
+`__tests__/features/tasks/task-service.test.ts`, `__tests__/features/agenda/*`,
+`__tests__/features/clients/portfolio-service.test.ts` (Tarefas e Agenda na carteira),
+`__tests__/features/portfolio/portfolio-view.test.tsx`, `__tests__/lib/db/agenda-permission-migration.test.ts`.

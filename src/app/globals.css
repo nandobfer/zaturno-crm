@@ -1,0 +1,219 @@
+@import "tailwindcss";
+@import "../styles/zaturno/tokens/index.css";
+@import "../styles/zaturno/tokens/tailwind.css";
+@import "../styles/zaturno/crm.css";
+
+/*
+ * Design System Zaturno (ADR 0005): tokens --sp-* em ../styles/zaturno/tokens (vindos do DS, não editar) e as
+ * adaptações do CRM em ../styles/zaturno/crm.css (neutros de hoje, paleta Zaturno, ponte do shadcn).
+ * O modo escuro segue data-theme no <html> (`@custom-variant dark` em tokens/tailwind.css).
+ *
+ * Tokens que dependem de variáveis em tempo de execução ficam em `@theme inline`: as classes
+ * (`bg-primary`, `from-sidebar`...) usam `var(--primary)` direto, então sobrescrever a marca num contêiner
+ * (tema da empresa, prévia do cadastro) vale para tudo dentro dele. Com `@theme` normal, `--color-primary`
+ * seria resolvido uma única vez no :root e o tema da empresa nunca apareceria. Há teste de regressão
+ * (theme-css.test.ts).
+ */
+
+@theme inline {
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+
+  /* Sidebar: na cor da marca (whitelabel da empresa ou paleta da plataforma) até a nova moldura (#188). */
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+
+  --radius-lg: var(--radius);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-sm: calc(var(--radius) - 4px);
+}
+
+@theme {
+  /*
+   * Cores SEMÂNTICAS fixas (não são de marca): posicionamento e uso vêm do protótipo da PO.
+   * Cores de marca sempre vêm do cadastro da empresa.
+   */
+  --color-stage-prospeccao: #a1a1aa;
+  --color-stage-lead: #7c3aed;
+  --color-stage-venda-quente: #ea580c;
+  --color-stage-convertido: #16a34a;
+  --color-stage-perdido: #71717a;
+  --color-stage-opt-out: #dc2626;
+
+  --color-success: #16a34a;
+  --color-warning: #ea580c;
+  --color-danger: #dc2626;
+
+  /* SLA e janela de 24h */
+  --color-sla-ok: #16a34a;
+  --color-sla-risco: #ea580c;
+  --color-sla-estourado: #dc2626;
+  --color-janela-aberta: #16a34a;
+  --color-janela-expirando: #ea580c;
+  --color-janela-fechada: #71717a;
+
+  /* Paleta do WhatsApp Web (atendimento) */
+  --color-wa-text: #111b21;
+  --color-wa-muted: #667781;
+  --color-wa-icon: #8696a0;
+  --color-wa-border: #e9edef;
+  --color-wa-panel: #f0f2f5;
+  --color-wa-chat: #efeae2;
+  --color-wa-in: #ffffff;
+  --color-wa-out: #d9fdd3;
+  --color-wa-read: #53bdeb;
+  --color-wa-header: #008069;
+  --color-wa-link: #0a7cff;
+
+  --animate-accordion-down: accordion-down 0.2s ease-out;
+  --animate-accordion-up: accordion-up 0.2s ease-out;
+  /* Collapse do DS (`components/zaturno/accordion.tsx`). */
+  --animate-collapsible-down: collapsible-down 0.2s ease-out;
+  --animate-collapsible-up: collapsible-up 0.2s ease-out;
+  /* ProgressBar do DS sem valor (`components/zaturno/progress-bar.tsx`): a faixa corre de um lado ao outro. */
+  --animate-progress-indeterminate: progress-indeterminate 1.4s ease-in-out infinite;
+
+  @keyframes accordion-down {
+    from { height: 0; }
+    to { height: var(--radix-accordion-content-height); }
+  }
+  @keyframes accordion-up {
+    from { height: var(--radix-accordion-content-height); }
+    to { height: 0; }
+  }
+  @keyframes collapsible-down {
+    from { height: 0; }
+    to { height: var(--radix-collapsible-content-height); }
+  }
+  @keyframes collapsible-up {
+    from { height: var(--radix-collapsible-content-height); }
+    to { height: 0; }
+  }
+  @keyframes progress-indeterminate {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(300%); }
+  }
+}
+
+@utility container {
+  margin-inline: auto;
+  padding-inline: 2rem;
+  @media (width >= --theme(--breakpoint-lg)) {
+    max-width: --theme(--breakpoint-lg);
+  }
+  @media (width >= --theme(--breakpoint-xl)) {
+    max-width: --theme(--breakpoint-xl);
+  }
+  @media (width >= --theme(--breakpoint-2xl)) {
+    max-width: --theme(--breakpoint-2xl);
+  }
+}
+
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentColor);
+  }
+}
+
+@layer base {
+  /* Paleta dos gráficos: padrão; o dashboard aplica a da empresa (lib/companies/chart-palette.ts). */
+  :root {
+    --radius: 0.5rem;
+    --chart-1: #233362;
+    --chart-2: #00a99f;
+    --chart-3: #4b3fb3;
+    --chart-4: #7aa7e0;
+    --chart-5: #2fa6a0;
+    --chart-6: #8f6fd6;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-sans);
+  }
+  button {
+    cursor: pointer;
+  }
+}
+
+/*
+ * Avisos (sonner) no modo celular abaixo de 768px: o sonner só troca para largura toda abaixo de
+ * 600px. Repete as regras móveis dele entre 600 e 767px (seletor duplicado e fora de @layer para
+ * vencer o CSS injetado). A distância do topo vem de `--app-toast-top` (barra superior).
+ */
+@media (max-width: 767px) {
+  [data-sonner-toaster][data-sonner-toaster] {
+    position: fixed;
+    right: var(--mobile-offset-right);
+    left: var(--mobile-offset-left);
+    width: 100%;
+  }
+  [data-sonner-toaster][data-sonner-toaster][data-y-position="top"] {
+    top: var(--mobile-offset-top);
+  }
+  [data-sonner-toaster][data-sonner-toaster] [data-sonner-toast] {
+    left: 0;
+    right: 0;
+    width: calc(100% - var(--mobile-offset-left) * 2);
+  }
+}
+
+/* Fundo característico da conversa do WhatsApp (sem imagem externa). */
+.wa-chat-bg {
+  background-color: var(--color-wa-chat);
+  background-image: radial-gradient(rgb(0 0 0 / 0.035) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.22);
+  border-radius: 999px;
+}
+[data-theme="dark"] ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}

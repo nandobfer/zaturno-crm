@@ -1,0 +1,7 @@
+/* Tamanho de ícone. Props do <Icon>: sm, md, lg, xl. */
+:root {
+  --sp-icon-size-small: 16px;
+  --sp-icon-size-medium: 20px;
+  --sp-icon-size-large: 24px;
+  --sp-icon-size-xlarge: 32px;
+}

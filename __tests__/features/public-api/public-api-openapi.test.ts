@@ -1,0 +1,131 @@
+import { readFileSync } from 'fs'
+import { join } from 'path'
+import { describe, expect, it } from 'vitest'
+import { parseOpenApiSpec } from '@/features/integrations/openapi/parser'
+import { findSpecUrlCandidates } from '@/features/integrations/openapi/spec-source'
+import {
+  buildPublicApiSpec,
+  PUBLIC_ROUTES_OUTSIDE_SPEC,
+  PUBLIC_TOKEN_ROUTES,
+  SECURITY_SCHEMES,
+} from '@/features/public-api/openapi/spec'
+import { renderPublicApiDocsHtml } from '@/features/public-api/openapi/docs-page'
+import { GET as getSpec } from '@/app/api/openapi.json/route'
+import { GET as getDocs } from '@/app/api/docs/route'
+import { getIntegrationDef } from '@/lib/integrations/catalog'
+import { PUBLIC_API_SPEC_PATH } from '@/lib/public-api/paths'
+import packageJson from '../../../package.json'
+
+/**
+ * Documentação OpenAPI da API do CRM: especificação válida para o explorador, cobertura de
+ * todas as rotas públicas por token e páginas públicas.
+ */
+
+/** Rotas públicas declaradas em `PUBLIC_ROUTE_PATTERNS` do middleware. */
+function middlewarePublicRoutes(): string[] {
+  const source = readFileSync(join(process.cwd(), 'src/middleware.ts'), 'utf8')
+  const block = source.slice(source.indexOf('PUBLIC_ROUTE_PATTERNS = ['), source.indexOf('] as const'))
+  return Array.from(block.matchAll(/^\s*"([^"]+)"/gm), (m) => m[1])
+}
+
+describe('buildPublicApiSpec', () => {
+  it('é OpenAPI 3.1 aceito pelo explorador, com a versão do package.json', () => {
+    const spec = parseOpenApiSpec(buildPublicApiSpec())
+    expect(spec.openapi).toBe('3.1.0')
+    expect(spec.info).toMatchObject({ title: 'API do CRM', version: packageJson.version })
+    expect(spec.servers).toEqual(['/'])
+    expect(spec.operations.map((op) => op.key).sort()).toEqual([
+      'GET /api/entrada/v1/{slug}/status',
+      'POST /api/entrada/v1/{slug}/clientes',
+      'POST /api/entrada/v1/{slug}/estoque',
+      'POST /api/entrada/v1/{slug}/historico-compras',
+      'POST /api/entrada/v1/{slug}/ofertas',
+      'POST /api/entrada/v1/{slug}/produtos',
+    ])
+  })
+
+  it('API de entrada: token da empresa, status 200/400/401/403/404/409 e corpos gerados dos schemas Zod das rotas', () => {
+    const raw = buildPublicApiSpec() as {
+      paths: Record<string, Record<string, { security?: unknown; responses: object }>>
+      components: { schemas: Record<string, { properties?: Record<string, unknown>; required?: string[] }> }
+    }
+    for (const entidade of ['clientes', 'produtos', 'ofertas', 'estoque', 'historico-compras']) {
+      const op = raw.paths[`/api/entrada/v1/{slug}/${entidade}`]!.post!
+      expect(op.security).toEqual([{ [SECURITY_SCHEMES.companyToken]: [] }])
+      expect(Object.keys(op.responses)).toEqual(expect.arrayContaining(['200', '400', '401', '403', '404', '409']))
+    }
+    expect(raw.components.schemas.Cliente!.required).toEqual(expect.arrayContaining(['codigoExterno', 'documento']))
+    expect(Object.keys(raw.components.schemas.Cliente!.properties!)).toEqual(expect.arrayContaining(['contatos', 'filial', 'vendedorEmail', 'endereco']))
+    // Regionais e filiais são do cadastro do CRM: não entram pela API de entrada.
+    expect(raw.paths['/api/entrada/v1/{slug}/filiais']).toBeUndefined()
+    expect(raw.paths['/api/entrada/v1/{slug}/regionais']).toBeUndefined()
+    expect(raw.components.schemas.Filial).toBeUndefined()
+    expect(raw.components.schemas.Oferta!.required).toEqual(expect.arrayContaining(['codigo', 'nome', 'vigencia', 'itens']))
+    expect(raw.components.schemas.Produto!.required).toEqual(['sku', 'nome'])
+    expect(Object.keys(raw.components.schemas.Produto!.properties!)).toEqual(expect.arrayContaining(['preco', 'precos', 'campos']))
+    // Estoque (issue #116): só produto, filial e disponível são obrigatórios.
+    expect(raw.components.schemas.Estoque!.required).toEqual(['produto', 'filial', 'disponivel'])
+    expect(Object.keys(raw.components.schemas.Estoque!.properties!)).toEqual(expect.arrayContaining(['reservado', 'emTransito', 'previsaoChegada', 'estoqueMinimo']))
+    // Histórico de compras (issue #125): agregado mensal, todos os campos obrigatórios.
+    expect(raw.components.schemas.HistoricoCompras!.required).toEqual(['cliente', 'produto', 'filial', 'mes', 'quantidade'])
+  })
+
+  it('não documenta endpoint MCP nem link público de mídia (WhatsApp em desenvolvimento)', () => {
+    const raw = buildPublicApiSpec() as { paths: Record<string, unknown>; components: { securitySchemes: Record<string, unknown>; schemas: Record<string, unknown> } }
+    expect(raw.paths['/api/mcp']).toBeUndefined()
+    expect(raw.paths['/api/public/media/{token}']).toBeUndefined()
+    expect(Object.keys(raw.components.securitySchemes)).toEqual([SECURITY_SCHEMES.companyToken])
+    expect(raw.components.schemas.JsonRpcRequest).toBeUndefined()
+  })
+
+  it('toda rota pública do middleware está documentada ou explicitamente fora da especificação', () => {
+    const documented = PUBLIC_TOKEN_ROUTES.map((route) => route.matcher)
+    const outside: readonly string[] = PUBLIC_ROUTES_OUTSIDE_SPEC
+    const routes = middlewarePublicRoutes()
+    expect(routes.length).toBeGreaterThan(0)
+    const undocumented = routes.filter((route) => !documented.includes(route as never) && !outside.includes(route))
+    // Nova rota pública por token? Documente em src/features/public-api/openapi/spec.ts (AGENTS.md).
+    expect(undocumented).toEqual([])
+
+    const paths = Object.keys((buildPublicApiSpec() as { paths: object }).paths)
+    for (const route of PUBLIC_TOKEN_ROUTES) expect(paths).toContain(route.path)
+  })
+
+  it('não documenta rotinas/crons', () => {
+    const paths = Object.keys((buildPublicApiSpec() as { paths: object }).paths)
+    expect(paths.some((p) => p.startsWith('/api/routines'))).toBe(false)
+  })
+})
+
+describe('rotas públicas da documentação', () => {
+  it('GET /api/openapi.json devolve a especificação com cache público', async () => {
+    const res = getSpec()
+    expect(res.status).toBe(200)
+    expect(res.headers.get('cache-control')).toContain('public')
+    const body = await res.json()
+    expect(body.openapi).toBe('3.1.0')
+  })
+
+  it('GET /api/docs devolve o Swagger UI apontando para a especificação', async () => {
+    const res = getDocs()
+    expect(res.headers.get('content-type')).toContain('text/html')
+    const html = await res.text()
+    expect(findSpecUrlCandidates(html, 'https://crm.exemplo.com/api/docs')).toContain(
+      'https://crm.exemplo.com/api/openapi.json',
+    )
+  })
+
+  it('escapa o caminho da especificação no HTML', () => {
+    const html = renderPublicApiDocsHtml('/x"</script><b>')
+    expect(html).not.toContain('</script><b>')
+    expect(html.match(/<\/script>/g)).toHaveLength(2)
+  })
+
+  it('as duas rotas são públicas no middleware', () => {
+    expect(middlewarePublicRoutes()).toEqual(expect.arrayContaining(['/api/openapi.json', '/api/docs']))
+  })
+
+  it('a integração API do CRM usa a especificação como documentação gerenciada', () => {
+    expect(getIntegrationDef('crm_api').managedSwaggerPath).toBe(PUBLIC_API_SPEC_PATH)
+  })
+})

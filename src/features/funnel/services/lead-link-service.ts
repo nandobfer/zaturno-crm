@@ -1,0 +1,132 @@
+import type { Types } from "mongoose"
+import { Lead, type ILead } from "@/lib/db/models/Lead"
+import { LeadEvent } from "@/lib/db/models/LeadEvent"
+import { recordAudit } from "@/lib/audit/record"
+import { createAuditContext } from "@/lib/db/plugins/audit.plugin"
+import { publishCompanyEvent } from "@/lib/pusher/channels"
+import type { CompanyContext } from "@/lib/auth/context"
+import { publishLeadMoved, recordLeadEvent } from "./lead-access"
+import { autoMove } from "./lead-automation"
+import { createLead, findOpenLead } from "./lead-creation-service"
+
+/**
+ * Lead do contato não identificado ao VINCULAR o contato a um cliente (FR-044a):
+ * - o cliente não tem lead em andamento → o lead do contato passa a ser do cliente (cliente,
+ *   filial e, sem responsável, o vendedor do cliente);
+ * - o cliente já tem lead em andamento → MESCLA: o histórico do lead do contato vai para o lead
+ *   do cliente e o lead do contato é removido (um lead ativo por cliente);
+ * - "Vincular e converter em lead": o lead resultante em Prospecção vai para Lead (caminho
+ *   `vinculo`); sem lead nenhum, cria o lead do cliente já em Lead.
+ */
+
+export interface AttachLeadInput {
+    /** Contato não identificado que foi vinculado. */
+    contactId: Types.ObjectId
+    /** Contato final no cliente (o mesmo, ou o existente com o mesmo celular). */
+    targetContactId: Types.ObjectId
+    client: { _id: Types.ObjectId; filialId: Types.ObjectId | null; vendedorId?: Types.ObjectId | null; optOut?: unknown }
+    converter: boolean
+}
+
+export interface AttachLeadResult {
+    leadId: string | null
+    mesclado: boolean
+}
+
+async function publishLeadRemoved(lead: ILead) {
+    await publishCompanyEvent({
+        companyId: String(lead.companyId),
+        filialId: lead.filialId ? String(lead.filialId) : null,
+        event: "lead-updated",
+        payload: { leadId: String(lead._id), removido: true },
+    })
+}
+
+async function mergeInto(ctx: CompanyContext, temp: ILead, target: ILead): Promise<ILead> {
+    await LeadEvent.updateMany({ companyId: ctx.companyId, leadId: temp._id }, { $set: { leadId: target._id } })
+    await Lead.deleteOne({ _id: temp._id, companyId: ctx.companyId })
+    let merged = target
+    if (!target.responsavelId && temp.responsavelId) {
+        merged = (await Lead.findOneAndUpdate(
+            { _id: target._id, companyId: ctx.companyId },
+            { $set: { responsavelId: temp.responsavelId }, _auditContext: createAuditContext(ctx.auth.authId) },
+            { returnDocument: "after" },
+        ).lean()) as ILead
+    }
+    await recordLeadEvent({ companyId: ctx.companyId, leadId: target._id, tipo: "mescla", de: String(temp._id), para: String(target._id), caminho: "vinculo", userId: ctx.auth.userId })
+    await recordAudit({
+        companyId: ctx.companyId,
+        userId: ctx.auth.userId,
+        authId: ctx.auth.authId,
+        entidade: "Lead",
+        entidadeId: String(temp._id),
+        acao: "EXCLUIR",
+        antes: { etapa: temp.etapa, contactId: temp.contactId ? String(temp.contactId) : null },
+        depois: { mescladoEm: String(target._id), motivo: "vinculo_contato" },
+    })
+    await publishLeadRemoved(temp)
+    await publishLeadMoved(merged)
+    return merged
+}
+
+async function transfer(ctx: CompanyContext, temp: ILead, input: AttachLeadInput): Promise<ILead> {
+    const responsavelId = temp.responsavelId ?? input.client.vendedorId ?? null
+    const updated = (await Lead.findOneAndUpdate(
+        { _id: temp._id, companyId: ctx.companyId, clientId: null },
+        {
+            $set: { clientId: input.client._id, contactId: input.targetContactId, filialId: input.client.filialId, responsavelId },
+            _auditContext: createAuditContext(ctx.auth.authId),
+        },
+        { returnDocument: "after" },
+    ).lean()) as ILead
+    await recordLeadEvent({ companyId: ctx.companyId, leadId: temp._id, tipo: "vinculo", de: null, para: String(input.client._id), caminho: "vinculo", userId: ctx.auth.userId })
+    await recordAudit({
+        companyId: ctx.companyId,
+        userId: ctx.auth.userId,
+        authId: ctx.auth.authId,
+        entidade: "Lead",
+        entidadeId: String(temp._id),
+        acao: "ATUALIZAR",
+        antes: { clientId: null },
+        depois: { clientId: String(input.client._id), filialId: input.client.filialId ? String(input.client.filialId) : null },
+    })
+    await publishLeadMoved(updated)
+    return updated
+}
+
+export async function attachContactLeadToClient(ctx: CompanyContext, input: AttachLeadInput): Promise<AttachLeadResult> {
+    const temp = await findOpenLead(ctx.companyId, { contactId: input.contactId })
+    const clientLead = await findOpenLead(ctx.companyId, { clientId: input.client._id })
+    let lead: ILead | null = null
+    let mesclado = false
+
+    if (temp && clientLead) {
+        lead = await mergeInto(ctx, temp, clientLead)
+        mesclado = true
+    } else if (temp) {
+        lead = await transfer(ctx, temp, input)
+    } else {
+        lead = clientLead
+    }
+
+    if (input.converter && !input.client.optOut) {
+        if (!lead) {
+            lead = (
+                await createLead({
+                    companyId: ctx.companyId,
+                    etapa: "lead",
+                    clientId: input.client._id,
+                    contactId: input.targetContactId,
+                    filialId: input.client.filialId,
+                    responsavelId: input.client.vendedorId ?? null,
+                    origem: "manual",
+                    userId: ctx.auth.userId,
+                    authId: ctx.auth.authId,
+                })
+            ).lead
+        } else if (lead.etapa === "prospeccao") {
+            lead = (await autoMove(ctx.companyId, lead, "lead", ctx.auth.userId, "vinculo")) ?? lead
+        }
+    }
+    return { leadId: lead ? String(lead._id) : null, mesclado }
+}

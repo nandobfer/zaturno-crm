@@ -1,0 +1,57 @@
+import { describe, expect, it, vi } from 'vitest'
+import { buildAuthContext, buildCompanyContext } from '@/lib/auth/context'
+import { isChannelAuthorized, parseChannel, type ChannelAuthDeps } from '@/lib/pusher/channel-auth'
+import { IDS, makeCompany, makeUser, vinculo } from '../../helpers/auth'
+
+function deps(canAccessConversation = true): ChannelAuthDeps {
+  return {
+    companyContextById: async (auth, companyId) => buildCompanyContext(auth, makeCompany(companyId)),
+    canAccessConversation: vi.fn(async () => canAccessConversation),
+  }
+}
+
+const auth = (roles: string[], filiais = [IDS.branch1]) => buildAuthContext(makeUser(roles, [vinculo(IDS.companyA, filiais)]))
+
+describe('autorização dos canais privados', () => {
+  it('interpreta os nomes de canal', () => {
+    expect(parseChannel(`private-company-${IDS.companyA}-all`)).toEqual({ kind: 'company-all', companyId: IDS.companyA })
+    expect(parseChannel('private-company-x-all')).toEqual({ kind: 'unknown' })
+    expect(parseChannel('public-qualquer')).toEqual({ kind: 'unknown' })
+  })
+
+  it('canal -all exige vínculo e filial global; Vendedor (restrito) não assina', async () => {
+    const channel = `private-company-${IDS.companyA}-all`
+    expect(await isChannelAuthorized(auth(['diretoria']), channel, deps())).toBe(true)
+    expect(await isChannelAuthorized(auth(['vendedor']), channel, deps())).toBe(false)
+  })
+
+  it('canal de filial: só filiais do escopo do usuário', async () => {
+    expect(await isChannelAuthorized(auth(['vendedor']), `private-company-${IDS.companyA}-branch-${IDS.branch1}`, deps())).toBe(true)
+    expect(await isChannelAuthorized(auth(['vendedor']), `private-company-${IDS.companyA}-branch-${IDS.branch2}`, deps())).toBe(false)
+  })
+
+  it('empresa sem vínculo não é autorizada para perfil restrito por empresa (companyId vem do nome do canal)', async () => {
+    expect(await isChannelAuthorized(auth(['diretoria']), `private-company-${IDS.companyB}-all`, deps())).toBe(false)
+  })
+
+  it('perfil sem restrição por empresa (Administrador) assina canal de empresa sem vínculo', async () => {
+    expect(await isChannelAuthorized(auth(['admin']), `private-company-${IDS.companyB}-all`, deps())).toBe(true)
+  })
+
+  it('canal de conversa delega a checagem de escopo da conversa', async () => {
+    const channel = `private-company-${IDS.companyA}-conversation-${IDS.branch2}`
+    expect(await isChannelAuthorized(auth(['vendedor']), channel, deps(true))).toBe(true)
+    expect(await isChannelAuthorized(auth(['vendedor']), channel, deps(false))).toBe(false)
+  })
+
+  it('canal global de integração exige integrations.{id}.view', async () => {
+    expect(await isChannelAuthorized(auth(['admin']), 'private-integration-smtp', deps())).toBe(true)
+    expect(await isChannelAuthorized(auth(['gerente']), 'private-integration-smtp', deps())).toBe(false)
+    expect(await isChannelAuthorized(auth(['admin']), 'private-integration-inexistente', deps())).toBe(false)
+  })
+
+  it('canal de usuário só para o próprio usuário', async () => {
+    expect(await isChannelAuthorized(auth(['vendedor']), `private-user-${IDS.user}`, deps())).toBe(true)
+    expect(await isChannelAuthorized(auth(['vendedor']), 'private-user-outro', deps())).toBe(false)
+  })
+})

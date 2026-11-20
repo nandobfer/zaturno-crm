@@ -1,0 +1,15 @@
+{
+  "crons": [
+    {
+      "path": "/api/routines/scheduler-tick",
+      "schedule": "* * * * *"
+    }
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "**": false,
+      "main": true,
+      "qa": true
+    }
+  }
+}

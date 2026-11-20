@@ -1,0 +1,53 @@
+# Trilha de auditoria global
+
+Consulta da coleção capped `audit_logs` (`src/lib/db/models/AuditLog.ts`), gravada por
+`recordAudit`/`logAuditAction` (`src/lib/audit/record.ts`). Cópia adaptada da tela
+`audit-logs` do Smart Desk.
+
+## Página `/administracao/auditoria`
+
+- `src/app/(admin)/administracao/auditoria/page.tsx` → `AuditLogList` (`src/features/audit/components/`).
+- Cabeçalho + cartão de filtros (`ListFilters`) + tabela (`CadastroTableCard`) com colunas Ação,
+  Entidade, ID do documento (copiável), Usuário, Empresa (nome ou "Global"), Data/Hora (date-fns
+  pt-BR) e Visualizar.
+- Estados: skeleton (`CadastroTableSkeleton`), erro com "Tentar novamente", vazio (mensagem distinta
+  quando há filtros). Linhas entram com `listContainer`/`listItem` (Framer Motion).
+- Paginação no servidor, 10 por página (`AUDIT_PAGE_SIZE`); trocar filtro volta para a página 1.
+- "Visualizar" abre `AuditLogDetailModal`: dados básicos e diff JSON `dadosAnteriores` × `dadosNovos`.
+
+## Ações e entidades do Aprender
+
+O painel de cursos (`learning.md`) registra eventos globais (sem empresa) nas entidades `CursoAprender`,
+`AulaAprender` e `CategoriaAprender`. Para ele a trilha ganhou as ações `PUBLICAR`, `ARQUIVAR` e `RESTAURAR`
+(`ACOES_AUDITORIA` no model e `AUDIT_ACTIONS` na interface).
+
+A área dos alunos (`learning.md`, "Aprender — área dos alunos") registra o **progresso** na entidade `ProgressoAprender`
+("Progresso do Aprender", sem empresa; `entidadeId` = id da aula, ou o do usuário no recomeço) com as ações
+`INICIAR` (a primeira parte assistida de uma aula), `CONCLUIR` (`dadosNovos.origem` = `manual` ou `automatica`) e
+`RECOMECAR` (`dadosNovos.aulasApagadas`). "Desmarcar conclusão" e as gravações de posição **não** são auditadas
+(só log Pino).
+
+## Filtros (na URL, `useUrlFilters`)
+
+| Parâmetro URL | Filtro | Origem das opções |
+|---|---|---|
+| `de`, `ate` (`yyyy-MM-dd`) | Período (`PresetDateRangeFilter`) | enviado à API como início/fim do dia local em ISO |
+| `usuarios` | Usuários | `useAdminUsers` (`/api/users`; exige `users.view` — sem ela a lista fica vazia) |
+| `acoes` | Ação | `AUDIT_ACTIONS` (espelho client-safe de `ACOES_AUDITORIA`) |
+| `entidades` | Entidade | `AUDIT_ENTITY_CONFIG` (`src/features/audit/constants.ts`) — ao registrar nova entidade, adicione-a aqui |
+| `empresas` | Empresa | `useCompanies` + opção "Global" (`AUDIT_GLOBAL_COMPANY = "global"`) |
+
+OR dentro de cada filtro, AND entre filtros.
+
+## API `GET /api/audit-logs`
+
+- Rota global (`withAuthRoute`), permissão **`audit.view`** (403 sem ela, 401 sem sessão).
+- Query validada por `auditLogQuerySchema` (`src/features/audit/schemas.ts`): `page` (≥1),
+  `limit` (1–100, padrão 10), `de`, `ate` (datas), `usuarios`, `acao`, `entidade`, `empresa`
+  (CSV ou parâmetro repetido). `empresa` aceita ids de empresa e o literal `global`, que vira
+  `companyId: null` na consulta. Valor inválido → 400 `VALIDATION_ERROR`.
+- Serviço `listAuditLogs` (`src/features/audit/services/audit-log-service.ts`): ordena por
+  `timestamp` desc, resolve `usuarioNome` (`User.nome`) e `empresaNome` (`Company.nome`).
+- Resposta: `ApiResponse<{ items: AuditLogDto[], total, page, limit }>`.
+- É uma visão administrativa **global**: não filtra por empresa da URL; o recorte por empresa é
+  apenas o filtro Empresa.

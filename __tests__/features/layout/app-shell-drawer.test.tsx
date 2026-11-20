@@ -1,0 +1,89 @@
+/** @vitest-environment happy-dom */
+
+import React from "react"
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { framerMotionMock } from "../../helpers/framer-motion"
+
+vi.mock("framer-motion", () => framerMotionMock())
+vi.mock("next/navigation", () => ({ usePathname: () => "/acme/dashboard", useRouter: () => ({ push: vi.fn() }) }))
+vi.mock("next/link", () => ({
+    default: ({ children, href, ...props }: { children: React.ReactNode; href: string } & Record<string, unknown>) => (
+        <a href={href} {...props}>
+            {children}
+        </a>
+    ),
+}))
+vi.mock("@/features/auth/session-client", () => ({ signOut: vi.fn(), useSessionStatus: () => "authenticated" }))
+vi.mock("@/features/users/hooks/useCurrentUser", () => ({ useCurrentUser: () => ({ data: { nome: "Ana", cargos: [] } }) }))
+vi.mock("@/features/users/hooks/usePermissions", () => ({ usePermissions: () => ({ isLoading: false, canAny: () => true }) }))
+vi.mock("@/features/layout/components/CompanySwitcher", () => ({ CompanySwitcher: () => null }))
+vi.mock("@/features/layout/components/RouteGuard", () => ({ RouteGuard: ({ children }: { children: React.ReactNode }) => <>{children}</> }))
+vi.mock("@/lib/pusher/RealtimeStatusBanner", () => ({ RealtimeStatusBanner: () => null }))
+vi.mock("@/features/view-as/hooks/useViewAsShell", () => ({
+    useViewAsShell: () => ({ canSimulate: false, menu: {}, currentSlug: "acme", needsBranch: false, chooseBranch: vi.fn() }),
+}))
+
+import { AppShell } from "@/features/layout/components/AppShell"
+import { COMPANY_AREAS, COMPANY_NAV } from "@/features/layout/navigation"
+
+function renderShell() {
+    return render(
+        <AppShell
+            area="company"
+            sections={COMPANY_NAV}
+            areas={COMPANY_AREAS}
+            basePath="/acme"
+            navLabel="Menu principal"
+            company={{ slug: "acme", name: "Acme", logoUrl: null }}
+            homeHref="/acme/dashboard"
+        >
+            <p>conteúdo</p>
+        </AppShell>,
+    )
+}
+
+const flushFrames = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
+
+beforeEach(() => {
+    window.innerWidth = 500
+})
+afterEach(cleanup)
+
+describe("AppShell — gaveta do menu e atalho (padrão Shell do DS Zaturno)", () => {
+    it("o primeiro link da página pula para o conteúdo", () => {
+        renderShell()
+        const skip = screen.getByRole("link", { name: "Pular para o conteúdo" })
+        expect(skip.getAttribute("href")).toBe("#main-content")
+        expect(document.getElementById("main-content")?.tagName).toBe("MAIN")
+    })
+
+    it("abre com aria-expanded, foca o primeiro link, deixa o resto inerte e fecha com Esc devolvendo o foco", async () => {
+        renderShell()
+        const menuButton = screen.getByRole("button", { name: "Abrir menu" })
+        expect(menuButton.getAttribute("aria-expanded")).toBe("false")
+
+        fireEvent.click(menuButton)
+        expect(menuButton.getAttribute("aria-expanded")).toBe("true")
+        expect(screen.getByRole("dialog", { name: "Menu principal" })).toBeTruthy()
+        expect(menuButton.closest("[inert]")).not.toBeNull()
+        await flushFrames()
+        expect(document.activeElement?.textContent).toContain("Meu dia")
+
+        fireEvent.keyDown(document, { key: "Escape" })
+        expect(screen.queryByRole("dialog")).toBeNull()
+        await flushFrames()
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Abrir menu" }))
+    })
+
+    it("fecha pelo botão \"Fechar menu\" e pelo fundo escurecido", () => {
+        renderShell()
+        fireEvent.click(screen.getByRole("button", { name: "Abrir menu" }))
+        fireEvent.click(screen.getByRole("button", { name: "Fechar menu" }))
+        expect(screen.queryByRole("dialog")).toBeNull()
+
+        fireEvent.click(screen.getByRole("button", { name: "Abrir menu" }))
+        fireEvent.click(screen.getByTestId("sidebar-drawer-backdrop"))
+        expect(screen.queryByRole("dialog")).toBeNull()
+    })
+})

@@ -1,0 +1,53 @@
+/**
+ * Segmentos estáticos de primeiro nível de `src/app` e `src/app/api` — nenhuma empresa pode
+ * usar estes identificadores, para a rota `/[slug]` nunca colidir com uma página do sistema.
+ * O teste `__tests__/lib/companies/reserved-slugs.test.ts` falha se faltar algum.
+ */
+export const RESERVED_SLUGS = [
+    "api",
+    "cadastros",
+    "administracao",
+    "audit-logs",
+    "auditoria",
+    "profile",
+    "perfil",
+    "sign-in",
+    "sign-up",
+    "docs",
+    "_next",
+    "static",
+    "public",
+    "favicon.ico",
+    "robots.txt",
+    "sitemap.xml",
+    "admin",
+    "empresas",
+    "sem-acesso",
+    "not-found",
+    "webhooks",
+    "mcp",
+    "routines",
+    "openapi.json",
+    "pusher",
+    "users",
+    "companies",
+    "roles",
+    "integrations",
+    // Namespace das rotas globais do Aprender (`/api/learning/**`).
+    "learning",
+    // Área dos alunos do Aprender (`/aprender/**`).
+    "aprender",
+    "health",
+    "cep",
+    "entrada",
+    "view-as",
+    "ai",
+    "storage",
+    "access",
+] as const
+
+const RESERVED = new Set<string>(RESERVED_SLUGS)
+
+export function isReservedSlug(slug: string): boolean {
+    return RESERVED.has(slug.trim().toLowerCase())
+}

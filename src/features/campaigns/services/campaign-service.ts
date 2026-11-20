@@ -1,0 +1,408 @@
+import { Types } from "mongoose"
+import { dbConnect } from "@/lib/db"
+import { Campaign, type ICampaign, type ICampaignGoal } from "@/lib/db/models/Campaign"
+import { CampaignRecipient } from "@/lib/db/models/CampaignRecipient"
+import { Offer, type IOffer } from "@/lib/db/models/Offer"
+import { Product, type IProduct } from "@/lib/db/models/Product"
+import { basePrice } from "@/features/products/pricing"
+import { isSellablePrice } from "@/features/products/price-rules"
+import { endsOnOrAfter, OFFER_WITHOUT_PRICE_MESSAGE } from "@/features/offers/constants"
+import { offerHasSellableItem } from "./campaign-offer-price"
+import { createAuditContext } from "@/lib/db/plugins/audit.plugin"
+import { recordAudit } from "@/lib/audit/record"
+import { DomainError } from "@/lib/auth/company-route"
+import type { CompanyContext } from "@/lib/auth/context"
+import { publishCompanyEvent } from "@/lib/pusher/channels"
+import { goalTypesByIds } from "@/features/goal-types/services/goal-type-service"
+import type { CampaignStatusFilter } from "../constants"
+import type { CampaignData, CampaignProductsInput } from "../schemas"
+import type { CampaignDetailDto, CampaignListItemDto } from "../types"
+import { campaignEditMode, checkCampaignAction, editBlockedReason, isDispatchAction, type CampaignAction, type EditModeInput } from "../utils/lifecycle"
+import { campaignSituation, periodIssues, situationFilter } from "../utils/campaign-situation"
+import { campaignSearchFilter } from "../utils/campaign-search"
+import { buildCampaignHistory } from "../utils/campaign-history"
+import { leadsByCampaign } from "./dispatch-dto"
+import { pendingChangeDetail } from "./campaign-change-dto"
+import { discardEndedChanges, discardPendingChange, discardReasonOf } from "./campaign-change-discard"
+import { renderWithSources } from "../utils/template-variables"
+import { audienceScope, computeAudience, type AudienceScope } from "./audience-service"
+import { assertCampaignTemplate } from "./campaign-template-service"
+import { getChannelLimit } from "./channel-limit-service"
+import { campaignPeople, creatorOf, inputOf, namedSteps, offerMap, offerModeOf, plan, segmentOf, templateOf, toListItem, type ChannelLimit } from "./campaign-dto"
+
+/**
+ * Campanhas (US4): CRUD de rascunho/agendada, prévia de público e plano, ciclo de aprovação com
+ * auditoria e tempo real. O disparo pelo WhatsApp está em desenvolvimento (será reconstruído no
+ * produto): aprovar e as ações de disparo recusam com 409 `WHATSAPP_IN_DEVELOPMENT`.
+ */
+
+const notFound = () => new DomainError(404, "Campanha não encontrada")
+const dispatchInDevelopment = () => new DomainError(409, "Disparo de campanhas em desenvolvimento", "WHATSAPP_IN_DEVELOPMENT")
+
+/** Quem edita e como (#293): situação exibida, quem submeteu e se há alteração pendente. */
+export function editModeInput(ctx: CompanyContext, campaign: Pick<ICampaign, "status" | "periodo" | "submetidaPor" | "alteracaoPendente">): EditModeInput {
+    return {
+        status: campaignSituation(campaign.status, campaign.periodo?.fim),
+        userId: ctx.auth.userId,
+        submetidaPor: campaign.submetidaPor ? String(campaign.submetidaPor) : null,
+        alteracaoPendente: Boolean(campaign.alteracaoPendente),
+    }
+}
+
+export async function campaignScopeFilter(ctx: CompanyContext): Promise<Record<string, unknown>> {
+    // Campanhas são da empresa; quem tem filial restrita vê as que criou ou cujo segmento inclui suas filiais.
+    const scope = await ctx.scope("campaigns.view")
+    if (!scope.allowed) return { companyId: ctx.companyId, _id: { $in: [] } }
+    const dim = scope.dimensions.filial
+    if (!dim || dim.kind === "global") return { companyId: ctx.companyId }
+    const ids = dim.values.filter((value): value is string => typeof value === "string").map((id) => new Types.ObjectId(id))
+    return { companyId: ctx.companyId, $or: [{ "segmento.filiais": "todas" }, { "segmento.filiais": { $in: ids } }, { createdBy: ctx.auth.authId }] }
+}
+
+export async function findCampaign(ctx: CompanyContext, id: string): Promise<ICampaign> {
+    if (!Types.ObjectId.isValid(id)) throw notFound()
+    await dbConnect()
+    const campaign = (await Campaign.findOne({ ...(await campaignScopeFilter(ctx)), _id: id }).lean()) as ICampaign | null
+    if (!campaign) throw notFound()
+    return campaign
+}
+
+/** Busca o limite só se alguma campanha tem data de início; falha não quebra a leitura. */
+async function channelLimitFor(ctx: CompanyContext, campaigns: ReadonlyArray<Pick<ICampaign, "agenda">>): Promise<ChannelLimit> {
+    if (!campaigns.some((campaign) => campaign.agenda?.inicio)) return undefined
+    try {
+        return (await getChannelLimit(ctx)).limite
+    } catch {
+        return undefined
+    }
+}
+
+export async function listCampaigns(ctx: CompanyContext, query: { status?: CampaignStatusFilter[]; de?: Date; ate?: Date; busca?: string }): Promise<CampaignListItemDto[]> {
+    await dbConnect()
+    const and: Record<string, unknown>[] = [await campaignScopeFilter(ctx)]
+    // "Ativa" e "Encerrada" dependem da data fim do período (situação exibida, nunca gravada).
+    if (query.status?.length) and.push(situationFilter(query.status))
+    if (query.de || query.ate) and.push({ createdAt: { ...(query.de ? { $gte: query.de } : {}), ...(query.ate ? { $lte: query.ate } : {}) } })
+    const search = campaignSearchFilter(query.busca)
+    if (search) and.push(search)
+    const campaigns = (await Campaign.find({ $and: and }).sort({ createdAt: -1 }).limit(300).lean()) as ICampaign[]
+    // Alteração pendente de campanha que terminou é descartada na leitura (#293, sem agendador).
+    for (const campaign of campaigns) {
+        const reason = discardReasonOf(campaign)
+        if (reason && (await discardPendingChange(ctx.companyId, campaign, reason))) campaign.alteracaoPendente = null
+    }
+    const [offers, limite, leads, people] = await Promise.all([
+        offerMap(ctx.companyId, campaigns.map((c) => c.offerId)),
+        channelLimitFor(ctx, campaigns),
+        leadsByCampaign(ctx.companyId, campaigns.map((c) => c._id)),
+        campaignPeople(campaigns),
+    ])
+    return campaigns.map((campaign) => toListItem(campaign, offers, limite, leads, people))
+}
+
+export async function getCampaign(ctx: CompanyContext, id: string): Promise<CampaignDetailDto> {
+    let campaign = await findCampaign(ctx, id)
+    if (await discardEndedChanges(ctx.companyId, [campaign])) campaign = await findCampaign(ctx, id)
+    const [offers, people, limite, leads] = await Promise.all([
+        offerMap(ctx.companyId, [campaign.offerId]),
+        campaignPeople([campaign]),
+        channelLimitFor(ctx, [campaign]),
+        leadsByCampaign(ctx.companyId, [campaign._id]),
+    ])
+    const steps = namedSteps(campaign, people)
+    const criadaEm = campaign.createdAt ? new Date(campaign.createdAt).toISOString() : new Date().toISOString()
+    const exclusoes = campaign.publicoEstimado?.exclusoes
+    return {
+        ...toListItem(campaign, offers, limite, leads, people),
+        input: inputOf(campaign),
+        exclusoes: {
+            foraFiliais: exclusoes?.foraFiliais ?? 0,
+            foraLista: exclusoes?.foraLista ?? 0,
+            foraFiltros: exclusoes?.foraFiltros ?? 0,
+            semWhatsapp: exclusoes?.semWhatsapp ?? 0,
+            tiradosMao: exclusoes?.tiradosMao ?? 0,
+            optOut: exclusoes?.optOut ?? 0,
+        },
+        plano: plan(campaign, limite),
+        templateEnviado: campaign.disparo?.templateEnviado ?? null,
+        // Variáveis do destinatário aparecem como a origem entre colchetes ("[Razão social]").
+        textoEnviado: campaign.disparo?.textoEnviado ? renderWithSources(campaign.disparo.textoEnviado, "body", templateOf(campaign) ?? { templateId: "", nome: "", idioma: "", categoria: "MARKETING" }, null, null) : null,
+        aprovacao: steps.map(({ acao, userNome, observacao, em }) => ({ acao, userNome, observacao, em })),
+        historico: buildCampaignHistory({ em: criadaEm, nome: creatorOf(campaign, people)?.nome ?? null }, steps),
+        regras: campaign.regras ?? "",
+        statusGravado: campaign.status,
+        podeEditar: campaignEditMode(editModeInput(ctx, campaign)) === "completo",
+        modoEdicao: campaignEditMode(editModeInput(ctx, campaign)),
+        motivoBloqueioEdicao: editBlockedReason(editModeInput(ctx, campaign)),
+        versao: campaign.updatedAt ? new Date(campaign.updatedAt).toISOString() : null,
+        alteracao: await pendingChangeDetail(ctx.companyId, campaign, people),
+    }
+}
+
+/**
+ * Metas escolhidas → cópia do tipo (nome, tipo do valor, métrica). Tipo de outra empresa é recusado;
+ * o realizado já informado numa meta personalizada é mantido.
+ */
+export async function goalsDocument(ctx: CompanyContext, metas: CampaignData["metas"], current: ICampaignGoal[] = []): Promise<ICampaignGoal[]> {
+    const types = await goalTypesByIds(ctx.companyId, metas.map((meta) => meta.goalTypeId))
+    const previous = new Map(current.map((meta) => [String(meta.goalTypeId), meta]))
+    return metas.map((meta) => {
+        const type = types.get(meta.goalTypeId)
+        if (!type) throw new DomainError(422, "Tipo de meta não encontrado: atualize a lista de metas.", "GOAL_TYPE_NOT_FOUND")
+        if (type.tipoValor === "percentual" && meta.valor > 100) throw new DomainError(422, `${type.nome}: o percentual vai até 100%.`, "GOAL_VALUE_INVALID")
+        const kept = previous.get(meta.goalTypeId)
+        return {
+            goalTypeId: type._id,
+            nome: type.nome,
+            tipoValor: type.tipoValor,
+            metrica: type.metrica ?? null,
+            valor: meta.valor,
+            realizado: kept?.realizado ?? null,
+            realizadoEm: kept?.realizadoEm ?? null,
+            realizadoPor: kept?.realizadoPor ?? null,
+        }
+    })
+}
+
+/** Produtos avulsos: só os ativos da empresa com preço maior que zero (os demais são descartados em silêncio, #54). */
+async function activeProductIds(companyId: string, ids: readonly string[]): Promise<Types.ObjectId[]> {
+    if (!ids.length) return []
+    const found = (await Product.find({ companyId, _id: { $in: ids.map((id) => new Types.ObjectId(id)) }, ativo: true })
+        .select("_id precos")
+        .lean()) as Array<Pick<IProduct, "_id" | "precos">>
+    const valid = new Set(found.filter((product) => isSellablePrice(basePrice(product.precos))).map((product) => String(product._id)))
+    return ids.filter((id) => valid.has(id)).map((id) => new Types.ObjectId(id))
+}
+
+export async function toDocument(ctx: CompanyContext, input: Partial<CampaignData>, current?: ICampaign): Promise<Record<string, unknown>> {
+    const doc: Record<string, unknown> = { ...input }
+    if (input.segmento) {
+        const lista = input.segmento.lista
+        doc.segmento = {
+            filiais: input.segmento.filiais === "todas" ? "todas" : input.segmento.filiais.map((id) => new Types.ObjectId(id)),
+            filtros: input.segmento.filtros,
+            lista: lista?.clientIds.length ? { clientIds: lista.clientIds.map((id) => new Types.ObjectId(id)), arquivo: lista.arquivo, importadaEm: lista.importadaEm ? new Date(lista.importadaEm) : new Date() } : null,
+            excluidos: [...new Set(input.segmento.excluidos ?? [])].map((id) => new Types.ObjectId(id)),
+            publicoPronto: input.segmento.publicoPronto ?? null,
+        }
+    }
+    if (input.alocacao) doc.alocacao = { modo: input.alocacao.modo, vendedores: input.alocacao.vendedores.map((id) => new Types.ObjectId(id)), reservaHoras: input.alocacao.reservaHoras }
+    if (input.metas) doc.metas = await goalsDocument(ctx, input.metas, current?.metas)
+    if (input.oferta) {
+        const modo = input.oferta.modo
+        doc.oferta = { modo, productIds: modo === "produtos" ? await activeProductIds(ctx.companyId, input.oferta.productIds) : [] }
+        // Só o modo "oferta" vincula uma oferta cadastrada (dados da oferta no template, trava da oferta).
+        if (modo !== "oferta") doc.offerId = null
+    }
+    return doc
+}
+
+async function nextCode(companyId: string): Promise<string> {
+    const last = await Campaign.findOne({ companyId }).sort({ codigo: -1 }).select("codigo").lean()
+    const number = last ? Number(last.codigo.replace(/\D/g, "")) + 1 : 1
+    return `CMP-${String(number).padStart(4, "0")}`
+}
+
+async function refreshAudience(ctx: CompanyContext, segment: CampaignData["segmento"], products?: CampaignProductsInput | null, escopo?: AudienceScope) {
+    const result = await computeAudience(ctx, segment, products, escopo)
+    return { contatos: result.contatos, clientes: result.clientes, exclusoes: result.exclusoes }
+}
+
+/** Oferta/produtos da campanha gravada (base dos indicados do Garimpeiro). */
+function productsOf(campaign: Pick<ICampaign, "oferta" | "offerId">): CampaignProductsInput {
+    return { modo: offerModeOf(campaign), offerId: campaign.offerId ? String(campaign.offerId) : null, productIds: (campaign.oferta?.productIds ?? []).map(String) }
+}
+
+/** Oferta/produtos do formulário (com o que já está gravado no que não veio). */
+function productsOfInput(input: Partial<CampaignData>, current?: ICampaign): CampaignProductsInput | null {
+    const oferta = input.oferta ?? (current ? { modo: offerModeOf(current), productIds: (current.oferta?.productIds ?? []).map(String) } : null)
+    if (!oferta) return null
+    const offerId = input.offerId !== undefined ? input.offerId : current?.offerId ? String(current.offerId) : null
+    return { modo: oferta.modo, offerId, productIds: oferta.productIds ?? [] }
+}
+
+export async function publish(ctx: CompanyContext, campaign: Pick<ICampaign, "_id" | "status">) {
+    await publishCompanyEvent({ companyId: ctx.companyId, filialId: null, event: "campaign-updated", payload: { campaignId: String(campaign._id), status: campaign.status } })
+}
+
+export async function createCampaign(ctx: CompanyContext, input: CampaignData): Promise<CampaignDetailDto> {
+    await dbConnect()
+    const publicoEstimado = await refreshAudience(ctx, input.segmento, productsOfInput(input))
+    const document = await toDocument(ctx, input)
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+        const campaign = new Campaign({ ...document, companyId: ctx.companyId, codigo: await nextCode(ctx.companyId), status: "rascunho", publicoEstimado })
+        campaign.set("_auditContext", createAuditContext(ctx.auth.authId))
+        try {
+            await campaign.save()
+        } catch (error) {
+            if ((error as { code?: number }).code === 11000) continue
+            throw error
+        }
+        await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: "Campanha", entidadeId: String(campaign._id), acao: "CRIAR", depois: { codigo: campaign.codigo, nome: campaign.nome, ...(input.segmento.lista ? { listaImportada: input.segmento.lista.clientIds.length } : {}), ...(input.segmento.excluidos?.length ? { tiradosMao: input.segmento.excluidos.length } : {}) } })
+        await publish(ctx, campaign)
+        return getCampaign(ctx, String(campaign._id))
+    }
+    throw new DomainError(409, "Não foi possível gerar o código da campanha. Tente novamente.", "CODE_CONFLICT")
+}
+
+export async function updateCampaign(ctx: CompanyContext, id: string, input: Partial<CampaignData>): Promise<CampaignDetailDto> {
+    const current = await findCampaign(ctx, id)
+    const mode = campaignEditMode(editModeInput(ctx, current))
+    if (mode !== "completo") {
+        const message = mode === "alteracao" ? "Campanha em andamento: envie a alteração para aprovação." : (editBlockedReason(editModeInput(ctx, current)) ?? "Edição não permitida")
+        throw new DomainError(409, message, "NOT_EDITABLE")
+    }
+    const awaiting = current.status === "aguardando_aprovacao"
+    const $set: Record<string, unknown> = await toDocument(ctx, input, current)
+    // O atalho "Produtos da campanha" do filtro de compra (issue #125) depende do que a campanha divulga:
+    // trocar a oferta ou os produtos também recalcula o público.
+    const segmento = input.segmento ?? segmentOf(current)
+    const offerChanged = input.oferta !== undefined || input.offerId !== undefined
+    if (input.segmento || (offerChanged && usesCampaignProducts(segmento))) $set.publicoEstimado = await refreshAudience(ctx, segmento, productsOfInput(input, current))
+    // Em aprovação (#293): só quem submeteu salva, e a campanha não pode voltar a ter pendência ("Antes de submeter").
+    if (awaiting) Object.assign($set, await awaitingApprovalChecks(ctx, { ...current, ...$set } as ICampaign))
+    // Editar campanha já aprovada volta para Rascunho: o público congelado e a aprovação deixam de valer.
+    if (current.status === "agendada") {
+        $set.status = "rascunho"
+        await CampaignRecipient.deleteMany({ companyId: ctx.companyId, campaignId: current._id })
+    }
+    const history = awaiting ? { $push: { aprovacao: { acao: "alterar_em_aprovacao", userId: new Types.ObjectId(ctx.auth.userId), observacao: null, em: new Date() } } } : {}
+    const updated = (await Campaign.findOneAndUpdate({ _id: current._id, companyId: ctx.companyId, status: current.status }, { $set, ...history, _auditContext: createAuditContext(ctx.auth.authId) }, { returnDocument: "after" }).lean()) as ICampaign | null
+    if (!updated) throw new DomainError(409, "A campanha foi alterada por outra pessoa. Atualize e tente novamente.", "STALE_CAMPAIGN")
+    const listaAntes = current.segmento?.lista?.clientIds?.length ?? 0
+    const listaDepois = updated.segmento?.lista?.clientIds?.length ?? 0
+    // Tirados à mão (#197): quem saiu e quem voltou ficam na auditoria.
+    const tiradosAntes = (current.segmento?.excluidos ?? []).map(String)
+    const tiradosDepois = (updated.segmento?.excluidos ?? []).map(String)
+    const tirados = tiradosDepois.filter((clientId) => !tiradosAntes.includes(clientId))
+    const devolvidos = tiradosAntes.filter((clientId) => !tiradosDepois.includes(clientId))
+    const tiradosMudou = tirados.length > 0 || devolvidos.length > 0
+    await recordAudit({
+        companyId: ctx.companyId,
+        userId: ctx.auth.userId,
+        authId: ctx.auth.authId,
+        entidade: "Campanha",
+        entidadeId: id,
+        acao: "ATUALIZAR",
+        antes: { status: current.status, ...(listaAntes !== listaDepois ? { listaImportada: listaAntes } : {}), ...(tiradosMudou ? { tiradosMao: tiradosAntes.length } : {}) },
+        depois: {
+            status: updated.status,
+            ...(awaiting ? { alteradaEmAprovacao: true } : {}),
+            campos: Object.keys(input),
+            ...(listaAntes !== listaDepois ? { listaImportada: listaDepois } : {}),
+            ...(tiradosMudou ? { tiradosMao: tiradosDepois.length, clientesTirados: tirados, clientesDevolvidos: devolvidos } : {}),
+        },
+    })
+    await publish(ctx, updated)
+    return getCampaign(ctx, id)
+}
+
+/**
+ * Salvar em Aguardando aprovação (#293): as mesmas checagens de submeter (pendências, público não vazio,
+ * limite de 24 h do número disponível). O público é recalculado com o escopo de quem submeteu.
+ */
+async function awaitingApprovalChecks(ctx: CompanyContext, merged: ICampaign): Promise<Record<string, unknown>> {
+    await assertSubmittable(ctx, merged)
+    await getChannelLimit(ctx)
+    const escopo = await audienceScope(ctx)
+    const publico = await refreshAudience(ctx, segmentOf(merged), productsOf(merged), escopo)
+    if (publico.contatos === 0) throw new DomainError(409, "O público está vazio: ajuste o segmento antes de salvar.", "EMPTY_AUDIENCE")
+    return { publicoEstimado: publico, escopoPublico: escopo }
+}
+
+/**
+ * Oferta do modo escolhido ainda vigente/agendada e com produto com preço, ou ao menos um produto avulso
+ * ativo. "Sem oferta" não trava nada. Vale para submeter e para a alteração de campanha em andamento.
+ */
+export async function assertOfferAvailable(ctx: CompanyContext, campaign: Pick<ICampaign, "oferta" | "offerId" | "segmento">) {
+    const modo = offerModeOf(campaign)
+    if (modo === "oferta") {
+        const offer = campaign.offerId
+            ? ((await Offer.findOne({ _id: campaign.offerId, companyId: ctx.companyId, ativa: true, ...endsOnOrAfter(new Date()) })
+                  .select("filiais vigencia itens")
+                  .lean()) as Pick<IOffer, "filiais" | "vigencia" | "itens"> | null)
+            : null
+        if (!offer) throw new DomainError(409, "A oferta escolhida não está mais ativa: escolha outra oferta, produtos avulsos ou siga sem oferta.", "OFFER_UNAVAILABLE")
+        if (!(await offerHasSellableItem(ctx.companyId, offer, segmentOf(campaign).filiais))) throw new DomainError(409, OFFER_WITHOUT_PRICE_MESSAGE, "OFFER_WITHOUT_PRICE")
+    }
+    if (modo === "produtos" && !(await activeProductIds(ctx.companyId, (campaign.oferta?.productIds ?? []).map(String))).length) {
+        throw new DomainError(409, "Escolha ao menos um produto ativo ou siga sem oferta.", "NO_PRODUCTS")
+    }
+}
+
+/**
+ * O que trava submeter: período válido (início a partir de hoje, envios dentro dele), template e, no modo
+ * escolhido, a oferta ainda vigente/agendada ou ao menos um produto ativo. "Sem oferta" não trava nada.
+ */
+async function assertSubmittable(ctx: CompanyContext, campaign: ICampaign) {
+    await assertOfferAvailable(ctx, campaign)
+    if (!campaign.agenda?.inicio) throw new DomainError(409, "Defina a data de início dos envios na etapa Agenda.", "NO_START_DATE")
+    const issues = periodIssues({ periodo: campaign.periodo, agendaInicio: campaign.agenda.inicio })
+    if (issues.length) throw new DomainError(422, issues[0]!, "INVALID_PERIOD")
+    await assertCampaignTemplate(ctx, templateOf(campaign))
+}
+
+/** O segmento usa o atalho "Produtos da campanha" no filtro de compra. */
+const usesCampaignProducts = (segmento: CampaignData["segmento"]) => (segmento.filtros.compraProdutos ?? []).some((rule) => "atalho" in rule.produtos)
+
+export interface CampaignActionInput {
+    /** Devolver: observação obrigatória. */
+    observacao?: string
+    /** Autoaprovação (quem criou ou submeteu aprova): justificativa obrigatória. */
+    justificativa?: string
+    /** Aprovar: versão revisada (`versao` do detalhe). Quem submeteu pode ter alterado a campanha depois (#293). */
+    versao?: string
+}
+
+export async function runCampaignAction(ctx: CompanyContext, id: string, action: CampaignAction, extra: CampaignActionInput = {}): Promise<CampaignDetailDto> {
+    const campaign = await findCampaign(ctx, id)
+    const check = checkCampaignAction(action, {
+        status: campaign.status,
+        userId: ctx.auth.userId,
+        submetidaPor: campaign.submetidaPor ? String(campaign.submetidaPor) : null,
+        observacao: extra.observacao,
+        authId: ctx.auth.authId,
+        criadaPor: campaign.createdBy ?? null,
+        justificativa: extra.justificativa,
+    })
+    if (!check.ok) throw new DomainError(check.status, check.message, check.code)
+    // Disparo pelo WhatsApp em desenvolvimento: aprovar (que congela o público e agenda o disparo) e as
+    // ações de disparo recusam antes de qualquer mudança.
+    if (action === "approve" || isDispatchAction(action)) throw dispatchInDevelopment()
+    const $set: Record<string, unknown> = { status: check.to }
+    if (action === "submit") {
+        // Sem o limite de 24 h do número não há previsão de término: submeter trava (409).
+        await getChannelLimit(ctx)
+        await assertSubmittable(ctx, campaign)
+        const escopo = await audienceScope(ctx)
+        const publico = await refreshAudience(ctx, segmentOf(campaign), productsOf(campaign), escopo)
+        if (publico.contatos === 0) throw new DomainError(409, "O público está vazio: ajuste o segmento antes de submeter.", "EMPTY_AUDIENCE")
+        $set.publicoEstimado = publico
+        $set.escopoPublico = escopo
+        $set.submetidaPor = new Types.ObjectId(ctx.auth.userId)
+    }
+    if (action === "return" || action === "withdraw") $set.submetidaPor = null
+    const acao = { submit: "submeter", return: "devolver", withdraw: "retirar" }[action as "submit" | "return" | "withdraw"]
+    const observacao = extra.observacao
+    const updated = (await Campaign.findOneAndUpdate(
+        { _id: campaign._id, companyId: ctx.companyId, status: campaign.status },
+        { $set, $push: { aprovacao: { acao, userId: new Types.ObjectId(ctx.auth.userId), observacao: observacao ?? null, em: new Date() } }, _auditContext: createAuditContext(ctx.auth.authId) },
+        { returnDocument: "after" },
+    ).lean()) as ICampaign | null
+    if (!updated) throw new DomainError(409, "A campanha foi alterada por outra pessoa. Atualize e tente novamente.", "STALE_CAMPAIGN")
+    await recordAudit({
+        companyId: ctx.companyId,
+        userId: ctx.auth.userId,
+        authId: ctx.auth.authId,
+        entidade: "Campanha",
+        entidadeId: id,
+        acao: action === "return" ? "DEVOLVER" : "ATUALIZAR",
+        antes: { status: campaign.status },
+        depois: {
+            status: updated.status,
+            ...(observacao ? { observacao } : {}),
+        },
+    })
+    await publish(ctx, updated)
+    return getCampaign(ctx, id)
+}

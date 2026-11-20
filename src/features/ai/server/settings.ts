@@ -1,0 +1,191 @@
+import type { z } from "zod"
+import { dbConnect } from "@/lib/db"
+import { AiFeatureSettings } from "@/lib/db/models/AiFeatureSettings"
+import { recordAudit } from "@/lib/audit/record"
+import { DomainError } from "@/lib/auth/company-route"
+import { isAiProviderConfigured } from "@/lib/ai/catalog"
+import { getAiProvider, transcriptionModesOf, type AiProviderId, type AiTranscriptionMode } from "@/lib/ai/providers"
+import { loggerFor } from "@/lib/logger"
+import { integrationChannel, publishToChannels } from "@/lib/pusher/channels"
+import { runAfterResponse } from "@/lib/after-response"
+import { AI_AUDIT_ENTITY, AI_FEATURE_LABELS, AI_FEATURE_UPDATED_EVENT, GARIMPEIRO_AI_FEATURES, GARIMPEIRO_GLOBAL_OFF_REASON, type AiFeatureId } from "../constants"
+import {
+    DEFAULT_GARIMPEIRO_AFFINITIES_FEATURE,
+    DEFAULT_GARIMPEIRO_FEATURE,
+    DEFAULT_GARIMPEIRO_EXPLANATION_FEATURE,
+    DEFAULT_GARIMPEIRO_WEIGHTS_FEATURE,
+    DEFAULT_KNOWLEDGE_READING_FEATURE,
+    DEFAULT_SALES_AGENT_FEATURE,
+    DEFAULT_SUMMARY_FEATURE,
+    DEFAULT_TRANSCRIPTION_FEATURE,
+    garimpeiroAffinitiesFeatureSchema,
+    garimpeiroFeatureSchema,
+    garimpeiroTextFeatureSchema,
+    knowledgeReadingFeatureSchema,
+    salesAgentFeatureSchema,
+    summaryFeatureSchema,
+    transcriptionFeatureSchema,
+    withFallbackDefaults,
+} from "../schemas"
+import type { AiFeatureAvailability, AiFeatureDto, AiFeatureSettingsOf } from "../types"
+import type { SalesAgentFeatureSettings } from "../schemas"
+
+/**
+ * Configuração dos usos de IA (SOMENTE servidor): leitura com o padrão quando não há documento
+ * (ou o salvo ficou inválido), gravação auditada e evento em tempo real no canal da integração.
+ */
+
+interface FeatureDef<T> {
+    schema: z.ZodType<T>
+    defaults: T
+    /** O uso exige provedor que execute as ferramentas do CRM. */
+    needsTools: boolean
+    /** O uso exige provedor que transcreva áudio. */
+    needsTranscription?: boolean
+    /** O uso exige provedor que leia PDF e imagem. */
+    needsFiles?: boolean
+    /** Interruptor sem provedor nem modelo (ex.: Agente Garimpeiro global). */
+    switchOnly?: boolean
+}
+
+const FEATURES: { [F in AiFeatureId]: FeatureDef<AiFeatureSettingsOf<F>> } = {
+    "sales-agent": { schema: salesAgentFeatureSchema, defaults: DEFAULT_SALES_AGENT_FEATURE, needsTools: true },
+    summary: { schema: summaryFeatureSchema, defaults: DEFAULT_SUMMARY_FEATURE, needsTools: false },
+    transcription: { schema: transcriptionFeatureSchema, defaults: DEFAULT_TRANSCRIPTION_FEATURE, needsTools: false, needsTranscription: true },
+    "knowledge-reading": { schema: knowledgeReadingFeatureSchema, defaults: DEFAULT_KNOWLEDGE_READING_FEATURE, needsTools: false, needsFiles: true },
+    garimpeiro: { schema: garimpeiroFeatureSchema, defaults: DEFAULT_GARIMPEIRO_FEATURE, needsTools: false, switchOnly: true },
+    "garimpeiro-explanation": { schema: garimpeiroTextFeatureSchema, defaults: DEFAULT_GARIMPEIRO_EXPLANATION_FEATURE, needsTools: false },
+    "garimpeiro-weights": { schema: garimpeiroTextFeatureSchema, defaults: DEFAULT_GARIMPEIRO_WEIGHTS_FEATURE, needsTools: false },
+    "garimpeiro-affinities": { schema: garimpeiroAffinitiesFeatureSchema, defaults: DEFAULT_GARIMPEIRO_AFFINITIES_FEATURE, needsTools: false },
+}
+
+type SettingsOf<F extends AiFeatureId> = AiFeatureSettingsOf<F>
+
+const CACHE_MS = 15_000
+const cache = new Map<AiFeatureId, { at: number; value: { settings: unknown; isDefault: boolean; updatedAt: Date | null } }>()
+
+export function clearAiFeatureCache(): void {
+    cache.clear()
+}
+
+export async function loadAiFeature<F extends AiFeatureId>(feature: F): Promise<{ settings: SettingsOf<F>; isDefault: boolean; updatedAt: Date | null }> {
+    const hit = cache.get(feature)
+    if (hit && Date.now() - hit.at < CACHE_MS) return hit.value as { settings: SettingsOf<F>; isDefault: boolean; updatedAt: Date | null }
+    const def = FEATURES[feature] as FeatureDef<SettingsOf<F>>
+    await dbConnect()
+    const doc = await AiFeatureSettings.findOne({ feature }).lean()
+    let value: { settings: SettingsOf<F>; isDefault: boolean; updatedAt: Date | null }
+    if (!doc) value = { settings: feature === "knowledge-reading" ? ((await knowledgeReadingDefaults()) as SettingsOf<F>) : def.defaults, isDefault: true, updatedAt: null }
+    else {
+        // Campos novos entram com o padrão; documento corrompido cai no padrão (com log).
+        const parsed = def.schema.safeParse(withFallbackDefaults({ ...def.defaults, ...doc.settings }))
+        if (!parsed.success) loggerFor({ module: "ai", feature }).warn({ issues: parsed.error.issues.length }, "[ai] Configuração salva inválida; usando o padrão")
+        value = parsed.success ? { settings: parsed.data, isDefault: false, updatedAt: doc.updatedAt } : { settings: def.defaults, isDefault: true, updatedAt: doc.updatedAt }
+    }
+    cache.set(feature, { at: Date.now(), value })
+    return value
+}
+
+/**
+ * "Leitura de documentos" nunca salva: segue o provedor e o modelo do Agente Vendedor quando ele lê
+ * arquivos (mesmo chaveiro, mesma conta), ligada junto com ele. Assim ninguém precisa configurar nada;
+ * salvar a aba passa a valer a escolha própria.
+ */
+async function knowledgeReadingDefaults() {
+    const agent = (await loadAiFeature("sales-agent")).settings
+    if (!agent.provider || !agent.model || !getAiProvider(agent.provider).supportsFiles) return DEFAULT_KNOWLEDGE_READING_FEATURE
+    return { ...DEFAULT_KNOWLEDGE_READING_FEATURE, enabled: agent.enabled, provider: agent.provider, model: agent.model, variant: agent.variant }
+}
+
+type FeatureChoice = { provider?: AiProviderId | null; model?: string | null; modo?: AiTranscriptionMode }
+
+/**
+ * O uso pode rodar agora? (ligado, provedor configurado, modelo escolhido, ferramentas quando exigidas).
+ * Com o principal indisponível, o fallback utilizável mantém o uso disponível (o motivo do principal
+ * continua informado).
+ */
+export async function availabilityOf(feature: AiFeatureId, settings: FeatureChoice & { enabled: boolean; fallback?: FeatureChoice | null }): Promise<AiFeatureAvailability> {
+    const label = AI_FEATURE_LABELS[feature]
+    if (FEATURES[feature].switchOnly) return settings.enabled ? { available: true, reason: null } : { available: false, reason: GARIMPEIRO_GLOBAL_OFF_REASON }
+    // Subagentes do Garimpeiro: o interruptor global vem antes do próprio uso.
+    if ((GARIMPEIRO_AI_FEATURES as readonly AiFeatureId[]).includes(feature) && !(await isGarimpeiroGlobalOn())) return { available: false, reason: GARIMPEIRO_GLOBAL_OFF_REASON }
+    if (!settings.enabled) return { available: false, reason: `O uso "${label}" está desligado em Integrações › Inteligência artificial` }
+    const primary = await choiceAvailability(feature, settings)
+    if (primary.available || !settings.fallback?.provider || !settings.fallback.model) return primary
+    const fallback = await choiceAvailability(feature, settings.fallback)
+    return fallback.available ? { available: true, reason: `${primary.reason} (usando o provedor de reserva)` } : primary
+}
+
+async function choiceAvailability(feature: AiFeatureId, settings: FeatureChoice): Promise<AiFeatureAvailability> {
+    const label = AI_FEATURE_LABELS[feature]
+    if (!settings.provider || !settings.model) return { available: false, reason: `Escolha o provedor e o modelo do uso "${label}"` }
+    const provider = getAiProvider(settings.provider)
+    if (FEATURES[feature].needsTranscription) {
+        const modes = transcriptionModesOf(provider)
+        if (modes.length === 0) return { available: false, reason: `${provider.name} não transcreve áudio: escolha outro provedor` }
+        if (!modes.includes(settings.modo ?? "dedicado")) return { available: false, reason: `${provider.name} não ouve áudio: escolha um modelo de transcrição` }
+    }
+    if (FEATURES[feature].needsTools && !provider.supportsTools) return { available: false, reason: `${provider.name} não executa as ferramentas do CRM: escolha outro provedor` }
+    if (FEATURES[feature].needsFiles && !provider.supportsFiles) return { available: false, reason: `${provider.name} não lê PDF nem imagem: escolha outro provedor` }
+    if (!(await isAiProviderConfigured(settings.provider))) return { available: false, reason: `${provider.name} não está configurado` }
+    return { available: true, reason: null }
+}
+
+/** Schema de gravação de um uso de IA (o mesmo na tela e na API). Todo uso de `AI_FEATURE_IDS` tem o seu. */
+export function aiFeatureSchema<F extends AiFeatureId>(feature: F): z.ZodType<SettingsOf<F>> {
+    return (FEATURES[feature] as FeatureDef<SettingsOf<F>>).schema
+}
+
+/** Interruptor global do Agente Garimpeiro (uso `garimpeiro`). */
+export async function isGarimpeiroGlobalOn(): Promise<boolean> {
+    return (await loadAiFeature("garimpeiro")).settings.enabled === true
+}
+
+export async function getAiFeature<F extends AiFeatureId>(feature: F): Promise<AiFeatureDto<SettingsOf<F>>> {
+    const { settings, isDefault, updatedAt } = await loadAiFeature(feature)
+    return { settings, isDefault, availability: await availabilityOf(feature, settings), updatedAt: updatedAt ? updatedAt.toISOString() : null }
+}
+
+/** Ligar as decisões com o JEV exige o provedor JEV configurado (409 com a ação em pt-BR). */
+async function assertJevReady(next: SalesAgentFeatureSettings, before: SalesAgentFeatureSettings): Promise<void> {
+    if (!next.jev.enabled || before.jev?.enabled) return
+    if (!(await isAiProviderConfigured("jev"))) throw new DomainError(409, "Configure o JEV em Integrações › Inteligência artificial › Provedores antes de ligar as decisões com o JEV", "JEV_NOT_CONFIGURED")
+}
+
+export async function saveAiFeature<F extends AiFeatureId>(feature: F, input: SettingsOf<F>, actor: { userId: string; authId?: string }): Promise<AiFeatureDto<SettingsOf<F>>> {
+    const def = FEATURES[feature] as FeatureDef<SettingsOf<F>>
+    const next = def.schema.parse(withFallbackDefaults(input))
+    const before = await loadAiFeature(feature)
+    if (feature === "sales-agent") await assertJevReady(next as SalesAgentFeatureSettings, before.settings as SalesAgentFeatureSettings)
+    if (feature === "garimpeiro-affinities") {
+        const provider = (next as { enabled: boolean; provider: AiProviderId | null }).provider
+        if ((next as { enabled: boolean }).enabled && provider === "jev" && !(await isAiProviderConfigured("jev"))) {
+            throw new DomainError(409, "Configure o JEV em Integrações › Inteligência artificial › Provedores antes de usá-lo nos produtos afins", "JEV_NOT_CONFIGURED")
+        }
+    }
+    await AiFeatureSettings.updateOne({ feature }, { $set: { settings: next as Record<string, unknown>, updatedBy: actor.userId, updatedAt: new Date() } }, { upsert: true })
+    cache.delete(feature)
+    // A Leitura de documentos sem configuração própria segue o Agente Vendedor.
+    if (feature === "sales-agent") cache.delete("knowledge-reading")
+    await recordAudit({
+        userId: actor.userId,
+        authId: actor.authId,
+        entidade: AI_AUDIT_ENTITY,
+        entidadeId: feature,
+        acao: before.isDefault && !before.updatedAt ? "CRIAR" : "ATUALIZAR",
+        antes: before.settings as Record<string, unknown>,
+        depois: next as Record<string, unknown>,
+    })
+    await publishToChannels([integrationChannel("ai")], AI_FEATURE_UPDATED_EVENT, { feature })
+    if (feature === "garimpeiro") {
+        const was = (before.settings as { enabled: boolean }).enabled
+        const now = (next as { enabled: boolean }).enabled
+        // Import dinâmico: o Garimpeiro lê esta configuração (evita ciclo de módulos).
+        if (was !== now)
+            runAfterResponse("garimpeiro-global", async () => {
+                const { onGarimpeiroGlobalChanged } = await import("@/features/garimpeiro/services/global-switch")
+                await onGarimpeiroGlobalChanged(now)
+            })
+    }
+    return getAiFeature(feature)
+}

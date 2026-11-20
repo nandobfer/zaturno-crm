@@ -1,0 +1,48 @@
+import mongoose, { Schema, type InferSchemaType, type Model, type Types } from "mongoose"
+import { auditPlugin } from "../plugins/audit.plugin"
+
+/**
+ * PERFIL do usuário (coleção GLOBAL `users`), com as ATRIBUIÇÕES (cargos e vínculos com
+ * empresas/filiais) em `atribuicao` (store do `@nandobfer/perfix`). O `_id` é o id usado como
+ * responsável nos dados de negócio; `authId` é o id da conta na autenticação (TODO(Auth.js)).
+ */
+const userSchema = new Schema(
+    {
+        authId: { type: String, required: [true, "AuthId é obrigatório"], unique: true },
+        ativo: { type: Boolean, default: true },
+        nome: {
+            type: String,
+            required: [true, "Nome é obrigatório"],
+            trim: true,
+            maxlength: [100, "Nome não pode exceder 100 caracteres"],
+        },
+        email: {
+            type: String,
+            required: [true, "E-mail é obrigatório"],
+            trim: true,
+            lowercase: true,
+            unique: true,
+            maxlength: [100, "E-mail não pode exceder 100 caracteres"],
+            validate: {
+                validator: (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v),
+                message: "E-mail inválido",
+            },
+        },
+        ultimaEmpresaId: { type: Schema.Types.ObjectId, ref: "Company", default: null },
+        /** Chave S3 da foto enviada no "Meu perfil" (`users/{id}/foto-…`, #298); vazia = iniciais. */
+        fotoKey: { type: String, trim: true, default: "" },
+        /** Celular em E.164 só com dígitos: WhatsApp (resumo matinal, visitas…). */
+        telefone: { type: String, trim: true, default: "" },
+        ultimoAcesso: { type: Date, default: null },
+        /** Atribuição serializada do `@nandobfer/perfix`: `{ roles, extra: { empresas }, version }`. */
+        atribuicao: { type: Schema.Types.Mixed, default: () => ({ roles: [], extra: { empresas: [] } }) },
+    },
+    { collection: "users" },
+)
+
+userSchema.plugin(auditPlugin)
+userSchema.index({ ativo: 1, nome: 1 })
+
+export type IUser = InferSchemaType<typeof userSchema> & { _id: Types.ObjectId }
+
+export const User: Model<IUser> = (mongoose.models.User as Model<IUser>) || mongoose.model<IUser>("User", userSchema)
