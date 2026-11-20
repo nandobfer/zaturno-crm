@@ -29,8 +29,8 @@ import { activeProducts, bestQuotableOffers, quotePriceOf } from "./quote-pricin
 import { resolveSaleBranch, type SaleBranch } from "./sale-branch"
 
 /**
- * Cotações (RN-001 a RN-012, FR-022a): qualquer produto ATIVO do catálogo, com ou sem oferta, vários
- * por cotação. Os preços são os da UF da **filial da venda** (padrão: a do cliente; ADR 0004): produto
+ * Cotações (RN-001 a RN-012): qualquer produto ATIVO do catálogo, com ou sem oferta, vários
+ * por cotação. Os preços são os da UF da **filial da venda** (padrão: a do cliente): produto
  * em oferta cotável dessa filial entra pelo menor preço de oferta; sem oferta, pelo preço cheio da
  * UF. Esse preço de entrada é CONGELADO na inclusão (com a UF) e vira o PISO do item: o vendedor pode
  * negociar acima, nunca abaixo. Trocar a filial da venda recalcula todos os itens. Total e economia

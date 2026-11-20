@@ -3,10 +3,9 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 /**
- * Regras invioláveis: nenhuma tela importa o protótipo ou outras referências (`references/`), e as
- * telas de cotação e proposta (GO-DEV-705) usam só os componentes do repositório — os base
- * (`src/components/ui`, `wizard`, `feedback`, `motion`), o Design System Zaturno (`src/components/zaturno`,
- * adotado pela GO-DEV-867 / ADR 0005) e os componentes próprios do CRM montados sobre ele
+ * Regras invioláveis: nenhuma tela importa as referências locais (`references/`), e as
+ * telas de cotação e proposta usam só os componentes do repositório — os base
+ * (`src/components/ui`, `wizard`, `feedback`, `motion`), o Design System Zaturno (`src/components/zaturno`) e os componentes próprios do CRM montados sobre ele
  * (`src/components/crm`), estendidos por composição.
  */
 
@@ -21,7 +20,7 @@ function walk(dir: string): string[] {
 
 describe('telas feitas com os componentes do repositório (regras invioláveis)', () => {
   // Lê todo o src: sozinho leva menos de 1 s, mas com a suíte em paralelo passa dos 5 s padrão.
-  it('nenhum arquivo de src importa o protótipo ou outras referências', { timeout: 30_000 }, () => {
+  it('nenhum arquivo de src importa as referências locais', { timeout: 30_000 }, () => {
     const offenders = walk(join(process.cwd(), 'src')).filter((file) => FORBIDDEN.test(readFileSync(file, 'utf8')))
     expect(offenders).toEqual([])
   })

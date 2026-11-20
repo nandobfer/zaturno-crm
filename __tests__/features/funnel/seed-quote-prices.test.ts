@@ -5,7 +5,7 @@ import { resolvePrice } from '@/features/products/pricing'
 const DESDE = new Date('2026-10-01T00:00:00Z')
 const NOW = new Date('2026-10-16T12:00:00Z')
 
-describe('produtos de teste das cotações: preços por UF (ADR 0004)', () => {
+describe('produtos de teste das cotações: preços por UF', () => {
   it('regressão: grava `precos` (Todas as UFs), não o `preco` antigo, e o preço resolve em qualquer UF', () => {
     const rows = seedPriceRows({ preco: 189.9 }, 'PR', DESDE)
     expect(rows).toEqual([{ uf: '*', vigenteDesde: DESDE, valores: { a_vista: 189.9 } }])

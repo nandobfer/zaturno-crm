@@ -45,15 +45,15 @@ const v2 = base
 const v1: ClientProposalDto = { ...base, id: 'b', versao: 1, substituida: true, atual: false, criadaEm: '2026-10-11T12:00:00Z', enviadaEm: null, naoEnviada: true }
 
 // Issue #123: COT-000001 aceita e Proposta 000001 v1 cancelada na conversão.
-const conversion = { origem: 'conversao' as const, em: '2026-10-20T20:12:00Z', por: 'Letícia', etapa: null, cotacaoAceita: 'COT-000001' }
+const conversion = { origem: 'conversao' as const, em: '2026-10-20T20:12:00Z', por: 'Helena', etapa: null, cotacaoAceita: 'COT-000001' }
 const cot: ClientQuoteDto = {
   tipo: 'cotacao', id: 'q1', leadId: 'l1', codigo: 'COT-000001', situacao: 'aprovada', motivoPerda: null, montadaPeloAgente: true, total: 6395.6, itens: 2,
-  ultimoEnvio: { id: 's1', status: 'entregue', contatoNome: 'Letícia', em: '2026-10-20T20:06:00Z' }, criadaEm: '2026-10-20T19:50:00Z', criadaPor: 'Agente Vendedor', cancelamento: null,
+  ultimoEnvio: { id: 's1', status: 'entregue', contatoNome: 'Helena', em: '2026-10-20T20:06:00Z' }, criadaEm: '2026-10-20T19:50:00Z', criadaPor: 'Agente Vendedor', cancelamento: null,
   documentoKey: 'cotacao:q1', filialNome: 'Cambé', enviadaEm: '2026-10-20T20:06:00Z', vencimento: '2026-10-27T12:00:00Z', responsavelNome: 'Agente Vendedor', naoEnviada: false,
 }
 const draft: ClientQuoteDto = { ...cot, id: 'q2', codigo: 'COT-000002', situacao: 'aguardando', montadaPeloAgente: false, ultimoEnvio: null, documentoKey: 'cotacao:q2', enviadaEm: null, vencimento: null, responsavelNome: 'Ana', naoEnviada: true, criadaEm: '2026-10-19T12:00:00Z' }
 const cancelled: ClientProposalDto = { ...base, id: 'p1', quoteId: 'q9', documentoKey: 'proposta:q9', numero: '000001', versao: 1, cancelada: true, total: 6319.6, criadaEm: '2026-10-20T20:10:00Z', enviadaEm: '2026-10-20T20:10:00Z', cancelamento: { ...conversion, cotacao: 'COT-000002' } }
-const leticia: ClientDocumentDto[] = [cancelled, cot]
+const helena: ClientDocumentDto[] = [cancelled, cot]
 
 const ALL_PERMISSIONS: ClientHistoryPermissions = { cotacoes: true, propostas: true, baixarCotacao: true }
 const onFiltersChange = vi.fn()
@@ -85,7 +85,7 @@ afterEach(() => cleanup())
 
 describe('aba Cotações e propostas da página do cliente', () => {
   it('regressão #123: a COT-000001 aparece Aprovada nos cards e na tabela, com as colunas pedidas', () => {
-    renderTab(leticia)
+    renderTab(helena)
     expect(within(screen.getByTestId('summary-Aprovadas')).getByText('1')).toBeTruthy()
     expect(within(screen.getByTestId('summary-Canceladas')).getByText('1')).toBeTruthy()
     const row = rows().find((item) => item.textContent?.includes('Cotação COT-000001'))!
@@ -180,7 +180,7 @@ describe('aba Cotações e propostas da página do cliente', () => {
   })
 
   it('filtros vindos do link valem só para a tabela; filtro sem resultado oferece "Limpar filtros"', () => {
-    renderTab(leticia, { filters: f({ categoria: 'propostas', status: ['aprovadas'] }) })
+    renderTab(helena, { filters: f({ categoria: 'propostas', status: ['aprovadas'] }) })
     expect(within(screen.getByTestId('summary-Aprovadas')).getByText('1')).toBeTruthy()
     expect(screen.getByText('Nenhum documento com estes filtros.')).toBeTruthy()
     // O "X" dos filtros tem o mesmo nome; aqui é a ação do estado vazio.
@@ -189,7 +189,7 @@ describe('aba Cotações e propostas da página do cliente', () => {
   })
 
   it('Categoria muda pela aba de opções; só com cotações e propostas', () => {
-    renderTab(leticia)
+    renderTab(helena)
     fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Categoria' })).getByRole('radio', { name: 'Cotação' }))
     expect(onFiltersChange).toHaveBeenCalledWith({ categoria: 'cotacoes' })
     cleanup()

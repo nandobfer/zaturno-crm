@@ -57,7 +57,7 @@ describe('valores dos campos personalizados', () => {
   })
 })
 
-describe('número e moeda: mínimo, teto e casas decimais (GO-DEV-764)', () => {
+describe('número e moeda: mínimo, teto e casas decimais', () => {
   const LIMITE = def('limite', 'moeda', { rotulo: 'Limite de crédito' })
   const NOTAS = def('notas', 'numero', { rotulo: 'Notas em 12 meses', casasDecimais: 'inteiro' as const })
   const PESO = def('peso', 'numero', { rotulo: 'Peso', casasDecimais: 'decimal' as const })

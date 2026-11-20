@@ -8,7 +8,7 @@ import type { ContactDto } from '@/features/clients/types'
 
 const mocks = vi.hoisted(() => ({ can: vi.fn(), find: vi.fn() }))
 vi.mock('@/features/users/hooks/usePermissions', () => ({ usePermissions: () => ({ can: mocks.can }) }))
-vi.mock('@/features/companies/hooks/useCompanySlug', () => ({ useCompanySlug: () => 'inga' }))
+vi.mock('@/features/companies/hooks/useCompanySlug', () => ({ useCompanySlug: () => 'orbita' }))
 vi.mock('@/features/conversations/components/new-conversation/NewConversationDialog', () => ({
   NewConversationDialog: ({ open, initialClient, initialContact }: { open: boolean; initialClient: { id: string; nome: string }; initialContact: { nome: string } }) =>
     open ? <p>Nova conversa: {initialClient.id} · {initialClient.nome} · {initialContact.nome}</p> : null,
@@ -34,7 +34,7 @@ beforeEach(() => {
 describe('atalho do WhatsApp no contato', () => {
   it('com conversa: abre a conversa no Atendimento', () => {
     render(<ContactWhatsAppAction contact={contact({ conversaId: 'v1' })} clientId="c1" clientName="Transportes X" clientOptOut={false} />)
-    expect(screen.getByRole('link', { name: 'Abrir a conversa com Maria Souza' }).getAttribute('href')).toBe('/inga/atendimento?conversa=v1')
+    expect(screen.getByRole('link', { name: 'Abrir a conversa com Maria Souza' }).getAttribute('href')).toBe('/orbita/atendimento?conversa=v1')
   })
 
   it('sem conversa: abre a Nova conversa com o cliente e o contato já escolhidos', () => {

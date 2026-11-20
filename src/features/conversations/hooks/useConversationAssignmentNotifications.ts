@@ -50,7 +50,7 @@ export function assignmentToastText(event: ConversationAssignedPayload, me: stri
 }
 
 /**
- * Aviso de atribuição/transferência (GO-DEV-710) em QUALQUER tela da empresa aberta: o canal
+ * Aviso de atribuição/transferência em QUALQUER tela da empresa aberta: o canal
  * pessoal `private-user-{id}` recebe o evento de quem ganha e de quem perde a conversa. Só reage a
  * eventos da empresa da rota; "Abrir" leva à conversa no Atendimento.
  */

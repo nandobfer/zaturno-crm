@@ -188,7 +188,7 @@ npx tsx scripts/cadastrar-usuario.ts --email ana@empresa.com --perfil vendedor -
 - Atribuições e id de conta centralizados em `src/features/users/services/account-admin.ts`
   (`getAssignment`, `setAssignment`, `listAssignments`, `countUsersByCompany`, `createAccountId`).
 
-## Cadastro em lote (`/administracao/usuarios/cadastrar-em-lote`, #246 e #297)
+## Cadastro em lote (`/administracao/usuarios/cadastrar-em-lote`)
 
 Cadastra uma lista de pessoas com **os mesmos acessos**. Cada pessoa segue a regra do cadastro
 individual (`createAccountWithProfile`: id de conta gerado, perfil com o celular e atribuição). Rotas
@@ -264,7 +264,7 @@ gravada nos perfis de cada banco.
   resumo (`[users] Cadastro em lote`, `warn` quando há falha).
 - **Fora do escopo**: acessos diferentes por linha na planilha (faça um lote por grupo).
 
-## Meu perfil (`/perfil`, #298)
+## Meu perfil (`/perfil`)
 
 Tela GLOBAL, fora do `/[slug]` (`src/app/(profile)/perfil`, moldura do início `HubShell`): abre para
 **todo usuário logado, sem folha de permissão**, sempre com os dados de **quem está logado** (também no
@@ -276,7 +276,7 @@ Tela GLOBAL, fora do `/[slug]` (`src/app/(profile)/perfil`, moldura do início `
 
 - **Dados gerais** (`ProfileGeneralTab`, `myProfileSchema` no formulário e na API):
   - **Foto** (`ImageDropzone`, JPG/PNG/WebP até 5 MB, conferido no navegador e no servidor), gravada na
-    hora: `POST /api/users/me/photo` `acao: "presign"` → PUT direto ao bucket (STD-038) → `acao:
+    hora: `POST /api/users/me/photo` `acao: "presign"` → PUT direto ao bucket → `acao:
     "confirm"`. Chave `users/{userId}/foto-{ts}.{ext}` (`userPhotoKey`/`isUserPhotoKey` em
     `src/lib/storage/keys.ts`); chave de outro usuário ou fora do prefixo → 400 `INVALID_KEY`; tipo ou
     tamanho errado no storage → 422 e o arquivo é apagado. O Mongo guarda `fotoKey`, a anterior é
@@ -296,7 +296,7 @@ que ele acessa (com cor e logo): as vinculadas ou, se nenhum cargo ativo restrin
 traz `ultimoAcesso` (ISO ou `null`) deste usuário, lido de `company_accesses`. Alimenta
 `usePermissions`, sidebar, `CompanySwitcher` e a entrada pelo `/` (tela de seleção de empresa —
 ver `companies.md`). Traz também `fotoUrl` (URL assinada de `fotoKey`, vazia = iniciais) e `telefone` (usados pelo "Meu
-perfil", #298).
+perfil").
 
 Durante "visualizar como", cargos, permissões, escopos e empresas são os **simulados**; nome,
 e-mail e foto continuam os de quem está logado. Campos extras: `realIsAdministrator` (monta o

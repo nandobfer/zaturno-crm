@@ -4,7 +4,7 @@ import { DataSource } from "@/lib/db/models/DataSource"
 import type { Migration } from "./index"
 
 /**
- * Índices das fontes de dados (ADR 0001): filiais, clientes da fonte (`client_externo_codigo`, última compra) e `data_sources`. Criados explicitamente:
+ * Índices das fontes de dados: filiais, clientes da fonte (`client_externo_codigo`, última compra) e `data_sources`. Criados explicitamente:
  * o autoIndex do Mongoose não roda para modelos compilados antes da conexão. Idempotente.
  */
 export const branchErpIndexMigration: Migration = {

@@ -21,7 +21,7 @@ import { PurchaseProfileCard } from "@/features/clients/components/settings/Purc
 type FichaTab = "fonte" | "campos" | "situacao"
 
 /**
- * Aba "Ficha do cliente" das Configurações (ADR 0002), em sub-abas: a da fonte (painéis e dados da fonte,
+ * Aba "Ficha do cliente" das Configurações, em sub-abas: a da fonte (painéis e dados da fonte,
  * ligar/ordem; só com fonte), "Campos da empresa" (criar, editar, arquivar/restaurar e ordenar arrastando)
  * e "Situação de compra" (empresa e filiais). Alterar com `settings.clientprofile.manage`; só ver com `.view`.
  */

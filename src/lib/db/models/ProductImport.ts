@@ -2,7 +2,7 @@ import mongoose, { Schema, type Model, type Types } from "mongoose"
 import { auditPlugin } from "../plugins/audit.plugin"
 
 /**
- * Importação de produtos — `product_imports` (ADR 0004, fase 4). Histórico visível na tela (a
+ * Importação de produtos — `product_imports`. Histórico visível na tela (a
  * `audit_logs` é capped e continua recebendo a auditoria). A situação não é gravada: cancelada se
  * `canceladaEm`, agendada enquanto `vigenteDesde` não chegou, senão aplicada. Cancelar uma
  * agendada tira dos produtos os preços com o `importacaoId` dela.

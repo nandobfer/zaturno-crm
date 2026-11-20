@@ -73,7 +73,7 @@ export type TimelineRow =
 
 /**
  * Linhas prontas para renderizar: divisores por dia, cauda só no primeiro balão da sequência do
- * mesmo lado, marca da última MENSAGEM (botões ativos só nela — FR-038) e o botão escolhido
+ * mesmo lado, marca da última MENSAGEM (botões ativos só nela) e o botão escolhido
  * (primeira resposta de botão depois da mensagem com botões).
  */
 export function buildTimelineRows(items: readonly TimelineItemDto[], now = new Date()): TimelineRow[] {

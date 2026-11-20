@@ -22,7 +22,7 @@ interface MessageTimelineProps {
     hasOlder?: boolean
     loadingOlder?: boolean
     onLoadOlder?: () => void
-    /** Cliente em opt-out: botões interativos ficam encerrados (FR-038). */
+    /** Cliente em opt-out: botões interativos ficam encerrados. */
     optOut: boolean
     canRetry: boolean
     onRetryMessage?: (message: MessageDto) => void

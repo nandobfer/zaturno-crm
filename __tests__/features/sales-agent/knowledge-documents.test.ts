@@ -120,7 +120,7 @@ describe('base de conhecimento — documentos (API)', () => {
     mocks.available = true
     const ok = await (await upload({})).json()
     expect(ok.data).toMatchObject({ mimeType: 'application/pdf' })
-    // Tamanho declarado entra na assinatura (STD-038): o storage recusa arquivo de outro tamanho.
+    // Tamanho declarado entra na assinatura: o storage recusa arquivo de outro tamanho.
     expect(vi.mocked(getUploadUrl)).toHaveBeenLastCalledWith(ok.data.key, 'application/pdf', 120, 'browser', 1000, { signSize: true })
     expect(ok.data.key).toMatch(new RegExp(`^companies/${IDS.companyA}/sales-agent/knowledge/[a-f0-9]{24}/1-folheto\\.pdf$`))
   })

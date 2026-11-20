@@ -24,7 +24,7 @@ export const CONVERSATION_EVENT_TYPES = [
     "agente_memoria",
     "agente_devolvida",
     "agente_cotacao",
-    /** Quem não é o responsável respondeu (GO-DEV-752): uma vez depois da última mensagem do responsável. */
+    /** Quem não é o responsável respondeu: uma vez depois da última mensagem do responsável. */
     "resposta_outro",
 ] as const
 export type ConversationEventType = (typeof CONVERSATION_EVENT_TYPES)[number]

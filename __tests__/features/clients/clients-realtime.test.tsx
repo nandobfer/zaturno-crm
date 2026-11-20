@@ -18,10 +18,10 @@ vi.mock("@/lib/pusher/useCompanyRealtime", () => ({
         }
     },
 }))
-vi.mock("@/features/companies/hooks/useCompanySlug", () => ({ useCompanySlug: () => "inga" }))
+vi.mock("@/features/companies/hooks/useCompanySlug", () => ({ useCompanySlug: () => "orbita" }))
 vi.mock("@/features/layout/components/AppShell", () => ({ AppShell: ({ children }: { children: React.ReactNode }) => <>{children}</> }))
 vi.mock("@/features/layout/components/CompanySwitcher", () => ({ CompanySwitcher: () => null }))
-// Avisos de conversa atribuída (GO-DEV-710) têm teste próprio; aqui só o tempo real dos clientes.
+// Avisos de conversa atribuída têm teste próprio; aqui só o tempo real dos clientes.
 vi.mock("@/features/conversations/hooks/useConversationAssignmentNotifications", () => ({ useConversationAssignmentNotifications: () => undefined }))
 vi.mock("@/features/sales-agent/hooks/useAgentHandoffNotifications", () => ({ useAgentHandoffNotifications: () => undefined }))
 vi.mock("@/features/visits/hooks/useVisits", () => ({ useVisitNotifications: () => undefined, useVisitsRealtime: () => undefined, useVisitConfig: () => ({ data: undefined }) }))
@@ -41,14 +41,14 @@ beforeEach(() => {
 describe("tempo real dos clientes na área da empresa", () => {
     it("fora da lista de clientes (ex.: Configurações), a sincronização desatualiza a ficha guardada no cache", () => {
         const queryClient = new QueryClient()
-        const detail = ["clients", "inga", "detail", "c1"]
-        const credit = ["clients", "inga", "paineis", "c1", "credito"]
+        const detail = ["clients", "orbita", "detail", "c1"]
+        const credit = ["clients", "orbita", "paineis", "c1", "credito"]
         queryClient.setQueryData(detail, { id: "c1" })
         queryClient.setQueryData(credit, { vinculado: true })
 
         render(
             <QueryClientProvider client={queryClient}>
-                <CompanyShell slug="inga" companyName="Ingá" logoUrl={null}>
+                <CompanyShell slug="orbita" companyName="Órbita" logoUrl={null}>
                     <p>Configurações</p>
                 </CompanyShell>
             </QueryClientProvider>,
@@ -62,11 +62,11 @@ describe("tempo real dos clientes na área da empresa", () => {
 
     it("trocar a fonte dos clientes (em outra aba ou por outra pessoa) também desatualiza a ficha", () => {
         const queryClient = new QueryClient()
-        const status = ["clients", "inga", "source-status"]
+        const status = ["clients", "orbita", "source-status"]
         queryClient.setQueryData(status, { fonte: "ERP" })
         render(
             <QueryClientProvider client={queryClient}>
-                <CompanyShell slug="inga" companyName="Ingá" logoUrl={null}>
+                <CompanyShell slug="orbita" companyName="Órbita" logoUrl={null}>
                     <p>Funil</p>
                 </CompanyShell>
             </QueryClientProvider>,
@@ -77,11 +77,11 @@ describe("tempo real dos clientes na área da empresa", () => {
 
     it("regressão #153: trocar a fonte em qualquer tela desatualiza na hora o menu (configuração do estoque), o estoque e os produtos", () => {
         const queryClient = new QueryClient()
-        const keys = [["stock", "inga", "settings"], ["products", "inga", "list"]]
+        const keys = [["stock", "orbita", "settings"], ["products", "orbita", "list"]]
         for (const key of keys) queryClient.setQueryData(key, { ativo: false })
         render(
             <QueryClientProvider client={queryClient}>
-                <CompanyShell slug="inga" companyName="Ingá" logoUrl={null}>
+                <CompanyShell slug="orbita" companyName="Órbita" logoUrl={null}>
                     <p>Funil</p>
                 </CompanyShell>
             </QueryClientProvider>,

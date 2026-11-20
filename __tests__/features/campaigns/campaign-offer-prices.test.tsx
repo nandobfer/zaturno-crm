@@ -19,7 +19,7 @@ const BRANCHES = [
   { id: 'erechim', nome: 'Erechim', uf: 'RS' },
 ]
 
-describe('UFs do preço da oferta na campanha (ADR 0004, fase 8)', () => {
+describe('UFs do preço da oferta na campanha', () => {
   it('filiais do segmento que também estão na oferta; "todas" de um lado vale as do outro', () => {
     expect(campaignPriceUfs(BRANCHES, ['cascavel', 'erechim'], 'todas', [])).toEqual({ ufs: ['PR', 'RS'], semFilialEmComum: false })
     expect(campaignPriceUfs(BRANCHES, 'todas', [{ id: 'chapeco' }], ['SC'])).toEqual({ ufs: ['SC'], semFilialEmComum: false })

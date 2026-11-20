@@ -1,7 +1,6 @@
 # Módulo: Atendimento (conversas)
 
-Spec 001, US3 (FR-031–FR-046). Interface do WhatsApp Web, atendimento **exclusivamente humano**
-(FR-044), guardas do compositor, assumir/devolver, opt-out/consentimento, contato não identificado
+Interface do WhatsApp Web, atendimento **exclusivamente humano**, guardas do compositor, assumir/devolver, opt-out/consentimento, contato não identificado
 e tempo real.
 
 ## Canal WhatsApp (em desenvolvimento)
@@ -70,16 +69,16 @@ não lidas e canal da conversa. Os indicadores agregados do dashboard usam
 `conversationMetricsScopeFilter` (só o escopo). O canal `private-company-{id}-conversation-{conversationId}` só é autorizado
 se a conversa estiver dentro de todos os escopos (`canAccessConversation`).
 
-## Lista (FR-033)
+## Lista
 
 Busca por nome do contato, razão social ou telefone; filtros Todas, Não lidas, Cotações (cliente
 com cotação aberta), 24h expirada, Bolsão (`filtro=bolsao`, só com `conversations.bolsao`; 403 sem ela);
-**Minhas** (`minhas=1`, issue #50): chip alternável logo depois de "Todas", só as conversas em que a
+**Minhas** (`minhas=1`): chip alternável logo depois de "Todas", só as conversas em que a
 pessoa é a responsável (`ctx.auth.subjectId`, respeita o "visualizar como"); combina com Não lidas,
 Cotações, 24h expirada e "Com o agente", e se exclui com Bolsão (ligar um desliga o outro). Assumir
 do Bolsão leva a conversa para Minhas (a lista se refaz pelo `conversation-taken`); atribuir a outra
 pessoa a tira de Minhas na resposta otimista. Vazio: "Nenhuma conversa com você";
-filial e responsável (incl. "Sem responsável") em cascata. **Responsável** (GO-DEV-916, issue #236):
+filial e responsável (incl. "Sem responsável") em cascata. **Responsável**:
 filtrar uma pessoa traz as conversas atribuídas a ela **e**, com `conversations.bolsao`, as do
 Bolsão de clientes em que ela é o vendedor da carteira (`Client.vendedorId`) ou a responsável de um
 lead em andamento no Funil (`OPEN_STAGES`) — `responsavelFilter` em `conversation-query.ts`. A
@@ -88,15 +87,15 @@ outra pessoa, passa a aparecer só no filtro dela. Vários responsáveis somam; 
 mostrando todo o Bolsão e a fila; cliente sem conversa não aparece. "Selecionar todas do filtro"
 segue a mesma regra. Item:
 nome, horário, prévia, não lidas, "Sem responsável" (ou "Bolsão · situação"), opt-out, "Não
-identificado" e filas de FR-046.
+identificado" e filas de ação.
 Paginação por cursor (`ultimaMensagemEm`, `_id`).
 
-- **Prévia** (GO-DEV-807, issue #62): texto limpo, sem os marcadores do WhatsApp (`*negrito*`,
+- **Prévia**: texto limpo, sem os marcadores do WhatsApp (`*negrito*`,
   `_itálico_`, `~riscado~`, ```` ```mono``` ````) — `toConversationListItem` aplica
   `stripWhatsAppFormatting` na leitura, então vale também para as prévias já gravadas
   (`ultimaMensagemPrevia` continua bruta). Símbolos soltos (`5 * 2`) ficam; uma linha só, com
   reticências. Na conversa aberta o balão continua com a formatação aplicada.
-- **Não lidas por quem olha** (GO-DEV-807): a não lida é de quem olha só se a conversa está sem
+- **Não lidas por quem olha**: a não lida é de quem olha só se a conversa está sem
   responsável (fila/Bolsão) ou se ela é a responsável (`unreadBelongsTo`; quem olha é
   `ctx.auth.subjectId`, respeita o "visualizar como"). O DTO traz `naoLidasDoResponsavel`; para
   quem não é o responsável o item fica sem destaque (nome sem negrito, horário sem a cor primária)
@@ -108,7 +107,7 @@ Paginação por cursor (`ultimaMensagemEm`, `_id`).
   `use-para-atualizar-tema-e-componentes-ui.md`, "Avatares com iniciais"); nome só com o código do
   cliente mostra o ícone de pessoa.
 
-## Compositor e envio (FR-034/FR-035/FR-037)
+## Compositor e envio
 
 - Guardas (`evaluateComposer`), na ordem: assumida por outro (exceto com
   `conversations.reply_others`, `canReplyOthers`) → opt-out → janela expirada/nunca aberta (só
@@ -138,7 +137,7 @@ Paginação por cursor (`ultimaMensagemEm`, `_id`).
   cabeçalho de mídia e prévia ao vivo (`TemplateMessagePreview`). Envio otimista com o texto já
   renderizado (`useSendTemplate`; arquivo por `messages/upload-url` + PUT). O balão mostra cabeçalho (texto/mídia), corpo com a
   formatação do WhatsApp, rodapé e botões (`TemplateButtons`).
-- **Nova conversa** (GO-DEV-709, `components/new-conversation/`): botão com ícone ao lado da busca
+- **Nova conversa** (`components/new-conversation/`): botão com ícone ao lado da busca
   da lista do Atendimento (`NewConversationButton` via `ConversationFilters.action`), só com
   `conversations.send_template` **e** `clients.view`. O "Iniciar conversa" da ficha
   (`ClientStartConversationButton`, abre na etapa Contato) e o atalho do contato sem conversa
@@ -192,9 +191,9 @@ Paginação por cursor (`ultimaMensagemEm`, `_id`).
     `ATRIBUIR` e Pusher, pelo `takeConversation`). Falha: toast com a mensagem da API e os dados
     preservados; 409 `BLOCKED_ASSUMIDA_OUTRO` traz "Abrir conversa" quando visível; 403
     `BOLSAO_FORBIDDEN` no Bolsão sem a permissão; `BLOCKED_OPT_OUT` se o opt-out chegou no meio.
-- Botões interativos: escolha só na última mensagem e sem opt-out (FR-038).
+- Botões interativos: escolha só na última mensagem e sem opt-out.
 
-## Interface do WhatsApp Web: mídia, citação, reações e tipos (EVO-07/EVO-09)
+## Interface do WhatsApp Web: mídia, citação, reações e tipos
 
 - **Compositor** (`Composer` + `ConversationWorkspace`): "+" (`AttachMenu`: Documento, Fotos e
   vídeos, Câmera, Áudio, Contato, Localização, Figurinha, Mensagem interativa; Catálogo, Produto,
@@ -243,7 +242,7 @@ Paginação por cursor (`ultimaMensagemEm`, `_id`).
 - **Tempo real**: `message-updated` (arquivo disponível/expirado, reação) refaz a linha do tempo,
   mesclada por id.
 
-## Transcrição dos áudios recebidos (GO-DEV-768, issue #72)
+## Transcrição dos áudios recebidos
 
 - **Quando**: todo áudio **recebido do cliente** (`isTranscribableAudio`: `entrada` + `media` +
   `audio`) é transcrito em português quando o uso **Transcrição de áudio** está disponível
@@ -290,7 +289,7 @@ destino (ver "Bolsão"). Ambos geram pílula, AuditLog `ATRIBUIR` e `conversatio
 `read` zera as não lidas do responsável (ou da fila, se sem responsável). Não há confirmação de
 leitura nem "digitando" ao cliente (canal WhatsApp em desenvolvimento).
 
-## Responder conversa de outra pessoa (GO-DEV-752, issue #63)
+## Responder conversa de outra pessoa
 
 Com `conversations.reply_others` ("Responder conversas assumidas por outra pessoa"; exige
 `conversations.reply`; ligada em Diretoria, Gerente e Supervisor, desligada no Vendedor), o
@@ -319,7 +318,7 @@ Entre os vendedores o bloqueio continua (409 `BLOCKED_ASSUMIDA_OUTRO`).
 - Agente Vendedor: ver `sales-agent.md`, "Assumir, atribuir e devolver" (responder com o agente
   atendendo assume; "Devolver ao agente" também na conversa de outra pessoa).
 
-## Atribuir e transferir (GO-DEV-710, issue #22)
+## Atribuir e transferir
 
 Quem tem `conversations.assign` (Gerente e Supervisor nas filiais deles; Diretoria em todas;
 Administrador pelo coringa) escolhe quem atende. Serviço: `services/conversation-transfer.ts`.
@@ -369,7 +368,7 @@ Administrador pelo coringa) escolhe quem atende. Serviço: `services/conversatio
   `carteira`), o detalhe passa a dar 404 e a conversa fecha com aviso (`useCloseOnLostAccess`); se
   ainda tem acesso, continua aberta mostrando o novo responsável.
 
-## Bolsão (GO-DEV-708, issue #20)
+## Bolsão
 
 Conversas **sem responsável** que a **regra da carteira** mandou ao Bolsão; quem assumir primeiro
 atende. Regra pura em `utils/bolsao.ts` (`resolveConversationOwner`), aplicada por
@@ -378,20 +377,20 @@ atende. Regra pura em `utils/bolsao.ts` (`resolveConversationOwner`), aplicada p
 | Situação | Destino (`bolsaoMotivo`) |
 |---|---|
 | Contato não identificado | Bolsão (`nao_identificado`) |
-| Envio de campanha com responsável do destinatário (`CampaignRecipient.responsavelId`), em **qualquer situação de compra** (issue #245) | Ele, se elegível, com a reserva da conversa; senão Bolsão (`vendedor_inelegivel`) |
-| Conversa no Bolsão por reserva vencida (issue #245) | Continua no Bolsão (`reserva_vencida`) até alguém assumir |
+| Envio de campanha com responsável do destinatário (`CampaignRecipient.responsavelId`), em **qualquer situação de compra** | Ele, se elegível, com a reserva da conversa; senão Bolsão (`vendedor_inelegivel`) |
+| Conversa no Bolsão por reserva vencida | Continua no Bolsão (`reserva_vencida`) até alguém assumir |
 | Cliente `inativo` (prazos da filial ou da empresa — `clientPurchaseStatus`) fora do envio de campanha | Bolsão (`inativo`), com ou sem vendedor |
-| Conversa que entrou no Bolsão por `sem_compra` (regra anterior da campanha, issue #5) | Continua no Bolsão (`sem_compra`) até alguém assumir |
+| Conversa que entrou no Bolsão por `sem_compra` (regra anterior da campanha) | Continua no Bolsão (`sem_compra`) até alguém assumir |
 | Cliente sem `vendedorId` | Bolsão (`sem_vendedor`) |
 | Vendedor não elegível | Bolsão (`vendedor_inelegivel`) |
 | `ativo`, `em_risco` ou (fora de campanha) `sem_compra` com vendedor elegível | Atribuída ao vendedor da carteira |
 
-- **Respostas de campanha** (issues #5 e #245, "quem atende"): no envio, a conversa vai ao responsável da
+- **Respostas de campanha** ("quem atende"): no envio, a conversa vai ao responsável da
   campanha (vendedor do cliente em "Por filial" ou o do rodízio em "Manual") em qualquer situação de compra —
   inclusive **Inativo** e **Sem compra registrada** — e fica reservada para ele (abaixo). Por filial com cliente
   sem vendedor, ou responsável indisponível → Bolsão. Conversas que já estavam no Bolsão por `sem_compra` (regra
   anterior) continuam lá até alguém assumir. Fora de campanha a regra não mudou (inativo → Bolsão).
-- **Reserva da conversa da campanha** (issue #245, `services/campaign-reservation.ts`):
+- **Reserva da conversa da campanha** (`services/campaign-reservation.ts`):
   `Conversation.reservaCampanha { userId, campanhaId, horas, ate }`, gravada no envio quando a conversa é
   atribuída ao responsável (`reserveForCampaign`; `horas` = "Tempo de reserva da conversa" da campanha, 24 nas
   antigas). `ate` nasce nulo: o prazo começa na **primeira resposta do cliente** (`startCampaignReservation`, no
@@ -419,7 +418,7 @@ atende. Regra pura em `utils/bolsao.ts` (`resolveConversationOwner`), aplicada p
 - **Assumir do Bolsão** (`takeConversation`; exige `conversations.bolsao` + `conversations.take`):
   limpa `bolsaoDesde/bolsaoMotivo`; com cliente, `Client.vendedorId` passa a quem assumiu
   (substitui o anterior; AuditLog `Cliente`/`ATRIBUIR` antigo→novo e entrada no Histórico da
-  carteira — `clients.md`, issue #86); o lead em andamento
+  carteira — `clients.md`); o lead em andamento
   (Prospecção, Lead, Venda quente) do cliente — ou do contato não identificado — passa a quem
   assumiu (`LeadEvent` caminho `atendimento`, `lead-assigned`). Efeitos em
   `services/portfolio-effects.ts`.
@@ -432,7 +431,7 @@ atende. Regra pura em `utils/bolsao.ts` (`resolveConversationOwner`), aplicada p
 - **Tela**: chip "Bolsão N" (`AnimatedNumber`) só com a permissão; contador
   `GET /api/{slug}/conversations/bolsao?filial=&cidade=` (escopo + filiais + cidades, sem busca nem chip;
   `useBolsaoCount`; traz também `cidades`, as cidades dos clientes com conversa no Bolsão, sem o filtro de cidade);
-  **filtro Cidade** (issue #245): com o chip Bolsão ativo aparece (animado) o seletor "Todas as cidades"
+  **filtro Cidade**: com o chip Bolsão ativo aparece (animado) o seletor "Todas as cidades"
   (`CadastroMultiSelect` com busca, várias cidades, opções = `cidades`), na URL (`cidade=`); lista, "Selecionar
   todas" e contador recebem `cidade[]` só com `filtro=bolsao` (cidade do cadastro do cliente; contato não
   identificado some com cidade escolhida); sair do Bolsão (outro chip ou "Minhas") limpa a cidade;
@@ -446,7 +445,7 @@ atende. Regra pura em `utils/bolsao.ts` (`resolveConversationOwner`), aplicada p
   sem responsável em lotes por empresa (marcador `bolsao:conversas` só ao terminar).
 
 
-### Cobertura temporária e movimentação da carteira (issue #88)
+### Cobertura temporária e movimentação da carteira
 
 - Com cobertura ativa do vendedor da carteira, a regra entrega a conversa ao **provisório** quando ele é
   elegível na filial (`coverageProvisorioFor` em `features/portfolios/services/effective-seller.ts`); senão
@@ -456,7 +455,7 @@ atende. Regra pura em `utils/bolsao.ts` (`resolveConversationOwner`), aplicada p
   transferência do Atendimento e a pílula `transferida` com `origem: "carteira"`.
 - Mensagem enviada por uma pessoa conta como contato da carteira (`touchClientContact`). Ver
   `modules/portfolios.md`.
-## Opt-out e consentimento (FR-039/FR-040)
+## Opt-out e consentimento
 
 Detector puro (`detectOptOut`): frases ("não quero receber", "tira meu número"...) em qualquer
 ponto; palavras-chave (sair, pare, descadastrar, cancelar...) como mensagem inteira/dominante
@@ -465,7 +464,7 @@ fora de conversa de preço; consentimento ("onde pegou meu número") → opt-out
 campanha de origem. Opt-out é por cliente na empresa, nunca desfeito por importação. Opt-out
 manual: `POST /clients/{id}/opt-out` (`conversations.opt_out`, confirmação explícita na UI).
 
-## Contato não identificado (FR-044a)
+## Contato não identificado
 
 Criado pelo recebimento de mensagens (em desenvolvimento) na empresa de entrada, sem responsável. `POST
 /contacts/{contactId}/link` (`clients.edit`) com `{ clientId }` ou `{ novoCliente }` e
@@ -477,7 +476,7 @@ mesclado no lead que ele já tinha, e "Vincular e converter em lead" o leva para
 `modules/funnel.md`, "Vínculo"). A resposta traz `leadId` e `leadMesclado`. A conversa de contato
 não identificado mostra o lead sem cliente dele (`leadId` por `contactId`).
 
-## Regras da campanha no atendimento (issue #5)
+## Regras da campanha no atendimento
 
 Conversa que veio de campanha (a mensagem mais recente com `campanhaId`) mostra, abaixo do cabeçalho, o
 aviso recolhível "Regras da campanha · código · nome · período" (`CampaignRulesBanner`, entrada e
@@ -486,7 +485,7 @@ conversa, fora dele 404; `services/conversation-campaign.ts`) devolve a campanha
 abortada e com a data fim do período a partir de hoje; campanha antiga sem período, até encerrar) — senão
 `null`, e o aviso não aparece. Sem regras registradas também não aparece.
 
-## Agente Vendedor (issue #30)
+## Agente Vendedor
 
 Conversa sem responsável de lead em Prospecção/Lead pode ser atendida pelo Agente Vendedor (detalhes em
 `sales-agent.md`). No atendimento: `Conversation.agente` (`atendendo`/`passada`) vira o selo "Agente
@@ -501,7 +500,7 @@ pessoa) pode **Devolver ao agente**: a conversa fica na hora com "Agente atenden
 **Com o agente › Atendendo**), sem prazo e fora do Bolsão até o cliente escrever. O painel lateral
 mostra as **Memórias do agente** (memórias do contato registradas pelo agente).
 
-## Consultar estoque (issue #116)
+## Consultar estoque
 
 Com fonte de estoque na empresa e `stock.view`, o painel do cliente da conversa (`ClientSidePanel`)
 mostra o botão **Consultar estoque** (`StockLookupDialog`): busca o produto por nome ou código (2+
@@ -509,7 +508,7 @@ letras) e mostra o disponível, a situação e a atualização na **filial do cl
 nas demais filiais, sem sair da conversa (`GET /api/{slug}/stock/lookup?busca=&clienteId=`). Ver
 `stock.md`.
 
-## Propostas e dados da fonte no painel do cliente (issue #218, GO-DEV-898)
+## Propostas e dados da fonte no painel do cliente
 
 O painel do cliente da conversa (`ClientSidePanel`) tem o mesmo fluxo de propostas da ficha
 completa, com os mesmos componentes: ordem **Etapa no funil → Cotações → Propostas → Contatos → …**.
@@ -534,7 +533,7 @@ completa, com os mesmos componentes: ordem **Etapa no funil → Cotações → P
   ou com os painéis desligados não mostra nada no lugar (os antigos cartões "Em desenvolvimento"
   saíram). Contato não identificado não mostra os painéis.
 
-## Painel do cliente ao lado da conversa (GO-DEV-900, issue #224)
+## Painel do cliente ao lado da conversa
 
 O conteúdo do painel (`client-panel/ClientPanelContent`) é um só, em dois formatos escolhidos por
 `useClientPanelLayout` (tela `useMediaQuery("(min-width: 1024px)")` + largura da área do atendimento
@@ -572,7 +571,7 @@ O conteúdo do painel (`client-panel/ClientPanelContent`) é um só, em dois for
   lista continua visível e utilizável, para a pessoa nunca ficar sem saída.
 - Sem permissão nova: as seções mantêm as permissões delas.
 
-## Horário comercial, SLA e filas (FR-045/FR-046)
+## Horário comercial, SLA e filas
 
 `business-time.ts`: seg–sex 08–18, `America/Sao_Paulo` (UTC−3 fixo), sem feriados. `nextBusinessStart` e
 `describeBusinessStart` dão o próximo início do expediente ("amanhã"/"na segunda" a partir das "8h") —

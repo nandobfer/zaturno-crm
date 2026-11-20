@@ -21,7 +21,7 @@ const release = () => act(() => void window.dispatchEvent(new Event('pointerup')
 
 afterEach(() => cleanup())
 
-describe('divisor arrastável do painel do cliente (GO-DEV-900)', () => {
+describe('divisor arrastável do painel do cliente', () => {
   it('arrastar para a esquerda alarga e para a direita estreita, dentro dos limites', () => {
     render(<Harness />)
     fireEvent.pointerDown(separator(), { clientX: 500, button: 0, pointerId: 1 })

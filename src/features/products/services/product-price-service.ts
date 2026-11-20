@@ -16,7 +16,7 @@ import { listPaymentConditions } from "./payment-condition-service"
 import { findScopedProduct, getProduct } from "./product-service"
 
 /**
- * Preços por UF do produto (aba Preços; ADR 0004). Cada gravação é uma linha UF + dia de início
+ * Preços por UF do produto (aba Preços). Cada gravação é uma linha UF + dia de início
  * (≥ hoje em Brasília: o passado é histórico e as cotações já congelaram o preço). Mesma UF e dia
  * substitui; outro dia entra no histórico ou fica agendado. Só condições ativas da empresa.
  */

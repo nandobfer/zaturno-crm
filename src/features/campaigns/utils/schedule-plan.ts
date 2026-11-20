@@ -1,5 +1,5 @@
 /**
- * Plano de envio dia a dia (FR-056): janela diária (padrão 08:30–17:30) RECORTADA ao horário
+ * Plano de envio dia a dia: janela diária (padrão 08:30–17:30) RECORTADA ao horário
  * comercial (08:00–18:00), sem fins de semana, velocidade 2–20 msg/min; cada dia é limitado pela
  * capacidade da janela ou pelo limite de 24 h do número de envio na Meta (`readMessagingLimit`,
  * sem valor de reserva; `null` = sem limite) — o plano indica qual prevalece.

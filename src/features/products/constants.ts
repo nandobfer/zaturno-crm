@@ -13,7 +13,7 @@ export const PRODUCT_ORIGINS = ["manual", "planilha", "api"] as const
 export type ProductOrigin = (typeof PRODUCT_ORIGINS)[number]
 
 /**
- * Condições de pagamento da empresa (ADR 0004): a base `a_vista` (preço cheio) sempre existe; as
+ * Condições de pagamento da empresa: a base `a_vista` (preço cheio) sempre existe; as
  * demais (2x, 3x…) dizem se o preço informado é o valor da PARCELA ou o TOTAL. Parcelas e valor
  * informado não mudam depois de criadas (os preços gravados dependem deles).
  */

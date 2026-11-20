@@ -33,7 +33,7 @@ export type ConfirmDialogProps = {
 
 /**
  * Confirmação de uma ação crítica. Não fecha ao clicar fora, e o foco começa em Cancelar,
- * para que Enter nunca execute a ação sem querer. Adaptação do CRM (ADR 0005): animação com Framer Motion.
+ * para que Enter nunca execute a ação sem querer. Adaptação do CRM: animação com Framer Motion.
  */
 export function ConfirmDialog({
   title,

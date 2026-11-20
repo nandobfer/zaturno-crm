@@ -15,7 +15,6 @@ const eslintConfig = defineConfig([
         "node_modules/**",
         "references/**",
         "docs/**",
-        "specs/**",
         ".specify/**",
     ]),
 ])

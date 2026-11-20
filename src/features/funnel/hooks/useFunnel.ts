@@ -12,7 +12,7 @@ import type { TablePageSize } from "../utils/lead-table"
 import { EMPTY_UNCLOSED_PARAMS, UNCLOSED_PARAM_KEYS } from "@/features/unclosed-quotes/utils/unclosed-params"
 
 /**
- * Filtros do funil (na URL — FR-024). Os da visão Lista (`etapa`, `parado`, `cotacao`, `janela`,
+ * Filtros do funil (na URL). Os da visão Lista (`etapa`, `parado`, `cotacao`, `janela`,
  * `ordem`, `pagina`) ficam no endereço também no Kanban, que os ignora: ao voltar para a Lista,
  * valem de novo.
  */
@@ -32,7 +32,7 @@ export interface FunnelFilters {
     janela: string
     ordem: string
     pagina: string
-    /** Recortes de "Cotação: Não fechada" (GO-DEV-968): período, situação, motivo, produto e valor. */
+    /** Recortes de "Cotação: Não fechada": período, situação, motivo, produto e valor. */
     ncPeriodo: string
     ncDe: string
     ncAte: string

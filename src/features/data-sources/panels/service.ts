@@ -6,7 +6,7 @@ import { PANEL_PROVIDERS, type PanelProvider } from "./provider"
 import type { ClientCreditDto, ClientFleetDto, ClientPurchaseSummaryDto, ClientPurchasesDto, SourceStatusDto } from "./types"
 
 /**
- * Painéis da ficha pela fonte DONA dos clientes da empresa (ADR 0002): sem fonte, fonte sem o
+ * Painéis da ficha pela fonte DONA dos clientes da empresa: sem fonte, fonte sem o
  * painel, painel desligado pela empresa ou conector sem provedor → resposta vazia
  * (`vinculado: false`), nunca erro.
  */

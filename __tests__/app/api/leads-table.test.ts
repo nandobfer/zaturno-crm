@@ -196,7 +196,7 @@ describe('GET /api/{slug}/leads/table', () => {
   })
 })
 
-describe('GET /api/{slug}/leads/table: Cotação "Não fechada" (GO-DEV-968)', () => {
+describe('GET /api/{slug}/leads/table: Cotação "Não fechada"', () => {
   const clientOf = (n: number) => `c000000000000000000000${String(n).padStart(2, '0')}`
 
   beforeEach(() => {

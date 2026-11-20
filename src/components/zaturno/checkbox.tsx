@@ -18,7 +18,7 @@ export type CheckboxSize = "md" | "lg";
  * - erro: borda de erro (desmarcado);
  * - desabilitado: 50% de opacidade;
  * - carregando: indicador no lugar da marca, sem aceitar cliques.
- * Adaptação do CRM (ADR 0005, acabamento da #186): borda na cor da marca e desabilitado com 50% de opacidade.
+ * Adaptação do CRM: borda na cor da marca e desabilitado com 50% de opacidade.
  */
 const boxVariants = cva(
   [

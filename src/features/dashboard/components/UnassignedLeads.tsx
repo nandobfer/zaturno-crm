@@ -14,7 +14,7 @@ interface UnassignedLeadsProps {
     canAssign: boolean
 }
 
-/** Leads sem responsável, atribuíveis sem sair do dashboard (FR-066). */
+/** Leads sem responsável, atribuíveis sem sair do dashboard. */
 export function UnassignedLeads({ leads, members, canAssign }: UnassignedLeadsProps) {
     const { assign } = useAssignUnassignedLead()
     if (leads.length === 0) return <p className="py-4 text-center text-xs text-muted-foreground">Todos os leads têm responsável.</p>

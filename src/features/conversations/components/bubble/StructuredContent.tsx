@@ -6,7 +6,7 @@ import { formatPhone } from "@/features/clients/utils/phone"
 import type { MessageDto } from "../../types"
 
 /**
- * Cartões dos tipos estruturados (EVO-07-R03/EVO-09): localização, contatos, lista, botão com
+ * Cartões dos tipos estruturados: localização, contatos, lista, botão com
  * link, pedido de localização, carrinho do catálogo e resposta de formulário (Flow).
  */
 

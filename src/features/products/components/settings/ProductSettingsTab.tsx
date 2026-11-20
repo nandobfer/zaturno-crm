@@ -12,7 +12,7 @@ import { ProductAttributesSection } from "./ProductAttributesSection"
 type ProductTab = "condicoes" | "campos"
 
 /**
- * Aba "Produtos" das Configurações (ADR 0004): condições de pagamento (colunas de preço) e campos
+ * Aba "Produtos" das Configurações: condições de pagamento (colunas de preço) e campos
  * personalizados do produto. Alterar com `settings.products.manage`; só ver com `.view`.
  */
 export function ProductSettingsTab() {

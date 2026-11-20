@@ -2,8 +2,9 @@
  * Catálogo das integrações administráveis (cópia do Smart Desk, catálogo do CRM).
  *
  * Integrações ativas: Pusher, SMTP, Storage S3, API do CRM, Crons,
- * Consulta de CEP e Inteligência artificial (`ai`, com os provedores `ai_*` como integrações-filhas,
- * que só aparecem dentro dela — cópia do módulo de IA do my-tasks).
+ * Consulta de CEP, Inteligência artificial (`ai`, com os provedores `ai_*` como integrações-filhas,
+ * que só aparecem dentro dela — cópia do módulo de IA do my-tasks) e Atendimento. Não há
+ * integração "Em desenvolvimento" no momento (`IN_DEVELOPMENT_INTEGRATIONS` vazio).
  *
  * Fonte única dos metadados: nome, descrição, ambiente padrão, permissões e campos. É
  * módulo PURO (sem dependência de servidor) — a tela usa o mesmo catálogo para desenhar o
@@ -187,7 +188,7 @@ export const SALES_AGENT_KNOWLEDGE_CLEANUP_JOB_ID = "agente-vendedor-limpeza-bas
 
 /**
  * Rotinas padrão. Disparo e agendamento de campanhas NUNCA são rotinas deste agendador
- * (constituição, FR-096): o disparo pelo WhatsApp será reconstruído no produto.
+ * (constituição): o disparo pelo WhatsApp será reconstruído no produto.
  */
 export const DEFAULT_CRON_JOBS: CronJobConfig[] = [
     {

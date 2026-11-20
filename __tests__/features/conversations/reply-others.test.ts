@@ -90,7 +90,7 @@ beforeEach(() => {
   mocks.sendOutbound.mockResolvedValue({ status: 'sent', providerMessageId: 'wamid.G' })
 })
 
-describe('responder conversa assumida por outra pessoa (GO-DEV-752)', () => {
+describe('responder conversa assumida por outra pessoa', () => {
   it('Gerente responde a conversa do João: a mensagem sai e João continua responsável', async () => {
     const dto = await sendMessage(companyCtx(['gerente']), CONV, text)
     expect(mocks.sendOutbound).toHaveBeenCalledTimes(1)

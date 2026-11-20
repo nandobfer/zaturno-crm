@@ -25,7 +25,7 @@ const STATUS_COLOR: Record<string, string> = {
 }
 const statusLabel = (status: string) => CAMPAIGN_STATUS_LABEL[status as CampaignStatus] ?? status
 
-/** "Campanhas" (FR-069): progresso das ativas, convertido e resposta por campanha e o comparativo. */
+/** "Campanhas": progresso das ativas, convertido e resposta por campanha e o comparativo. */
 export function CampaignsTab({ filters }: { filters: DashboardFilters }) {
     const query = useDashboardCampaigns(filters)
     return (

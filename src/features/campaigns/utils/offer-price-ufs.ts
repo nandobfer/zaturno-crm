@@ -1,5 +1,5 @@
 /**
- * UFs do preço da oferta na campanha (ADR 0004, fase 8). A venda ainda não existe: o preço é
+ * UFs do preço da oferta na campanha. A venda ainda não existe: o preço é
  * estimado pela filial de quem recebe, então valem as UFs das filiais que estão no SEGMENTO e também
  * na OFERTA (a oferta só vale nas filiais dela). Segmento ou oferta "todas" = todas as filiais
  * listadas. Empresa sem filiais = Todas as UFs (`ufs: []`).

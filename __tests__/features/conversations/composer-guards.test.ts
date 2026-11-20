@@ -6,14 +6,14 @@ const now = new Date('2026-09-24T12:00:00Z')
 const open = new Date('2026-09-24T20:00:00Z')
 const base = { currentUserId: 'me', responsavelId: 'me', optOut: false, hasConversation: true, janelaExpiraEm: open, now }
 
-describe('guardas do compositor (FR-035), na ordem', () => {
+describe('guardas do compositor, na ordem', () => {
   it('1) assumida por outro vence todas as outras', () => {
     const result = evaluateComposer({ ...base, responsavelId: 'outro', responsavelNome: 'Ana', optOut: true, janelaExpiraEm: null })
     expect(result).toMatchObject({ block: 'assumida_outro', canSendText: false, canSendTemplate: false })
     expect(result.message).toContain('Ana')
   })
 
-  it('quem responde conversas de outra pessoa não é bloqueado pela posse, mas segue opt-out e janela (GO-DEV-752)', () => {
+  it('quem responde conversas de outra pessoa não é bloqueado pela posse, mas segue opt-out e janela', () => {
     const other = { ...base, responsavelId: 'outro', responsavelNome: 'João', canReplyOthers: true }
     expect(evaluateComposer(other)).toMatchObject({ block: null, canSendText: true, canSendTemplate: true })
     expect(evaluateComposer({ ...other, optOut: true })).toMatchObject({ block: 'opt_out', canSendText: false, canSendTemplate: false })
@@ -40,7 +40,7 @@ describe('guardas do compositor (FR-035), na ordem', () => {
   })
 })
 
-describe('janela de 24 h (FR-036)', () => {
+describe('janela de 24 h', () => {
   it('distingue nunca abriu, aberta, expirando (≤ 2 h) e expirada', () => {
     expect(windowState(null, now)).toBe('nunca')
     expect(windowState(open, now)).toBe('aberta')

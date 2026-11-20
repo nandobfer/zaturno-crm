@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils"
 import { TEAM_CARD_CRITICAL, TEAM_CARD_LABEL, TEAM_CARD_ORDER } from "../constants"
 import type { TeamCardKey, TeamDto } from "../types"
 
-/** Cartões do Time (FR-066): clicar abre a lista dos itens daquele cartão. */
+/** Cartões do Time: clicar abre a lista dos itens daquele cartão. */
 export function TeamCards({ cards }: { cards: TeamDto["cards"] }) {
     const slug = useCompanySlug()
     const [open, setOpen] = useState<TeamCardKey | null>(null)

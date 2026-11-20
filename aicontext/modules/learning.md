@@ -3,7 +3,7 @@
 Painel da **Administração** (`/administracao/cursos`) onde o administrador cadastra os cursos e as aulas
 do **Aprender**: envia os vídeos, organiza a ordem, publica, arquiva e escolhe **quais empresas e quais
 perfis** veem cada curso. É a origem dos cursos que a área dos alunos mostra (seção **"Aprender — área dos
-alunos"**, mais abaixo). Issues #227 (GO-DEV-925, painel) e #222 (GO-DEV-928, alunos).
+alunos"**, mais abaixo).
 
 > Tudo aqui é **GLOBAL** (sem `companyId`): cursos, aulas, categorias e progresso valem para o grupo todo;
 > quem vê o quê é decidido pelo acesso do curso (empresas **E** perfis).
@@ -43,7 +43,7 @@ alunos"**, mais abaixo). Issues #227 (GO-DEV-925, painel) e #222 (GO-DEV-928, al
 
 ## Regras de negócio
 
-- **Quem vê o curso** — `canSeeCourse` (`utils/can-see-course.ts`, exportada para o #222): Administrador vê
+- **Quem vê o curso** — `canSeeCourse` (`utils/can-see-course.ts`, usada também pela área dos alunos): Administrador vê
   todos; os demais precisam de pelo menos uma empresa marcada **E** pelo menos um perfil **ativo** marcado, **num
   par que não esteja nas exceções**: basta UM par (empresa da pessoa × perfil da pessoa) liberado e fora das
   exceções (quem é de A e de B com o perfil 4 e exceção (B, 4) ainda vê pela A). O catálogo, a abertura do curso e a
@@ -105,7 +105,7 @@ Perfis: `GET/PUT /api/roles/{id}/learning-courses` (`roles.view` / `roles.edit` 
   e o ícone (já vem do `Tabs` compartilhado: medido no Chrome, o centro do contador, do ícone e da aba coincidem; nada a
   ajustar). **Cursos** e **Aulas** usam
   `GraduationCap` e `CirclePlay` do lucide direto (o registro de ícones do DS ainda não tem ícone de curso ou de
-  aula; trocar quando a migração da #191 trouxer).
+  aula; trocar quando o registro tiver).
 - **Aba Cursos**: o aviso "Arraste pela alça para mudar a ordem. É a mesma ordem do menu e do início do Aprender."
   fica **antes do primeiro card** (com busca ou filtro ativos vira "Para mudar a ordem, limpe a busca e o filtro.");
   a mesma frase é a **dica da alça** de arrastar (`SortableList` ganhou a prop opcional `handleTooltip`; alça
@@ -176,7 +176,7 @@ acesso, aulas, mídia; `shared.ts` com auditoria e aviso em tempo real), `utils/
 
 Área da **plataforma** (fora de qualquer CRM de empresa, como a Administração): os mesmos cursos e o mesmo
 progresso em qualquer CRM. Abre para **todo usuário logado**, sem folha de permissão; o que muda de uma pessoa para
-outra são os cursos que ela vê. Issue #222 (GO-DEV-928). `aprender` é **slug reservado** (`reserved-slugs.ts`):
+outra são os cursos que ela vê. `aprender` é **slug reservado** (`reserved-slugs.ts`):
 conferir se já existe empresa com esse slug antes do deploy.
 
 ## Telas e rotas (`src/app/(learning)/aprender/`)

@@ -1,7 +1,7 @@
 import { LOST_REASONS } from "@/features/funnel/constants"
 
 /**
- * Cotação não fechada (GO-DEV-968, issue #244): constantes compartilhadas pelo Segmento da campanha,
+ * Cotação não fechada: constantes compartilhadas pelo Segmento da campanha,
  * pelos públicos prontos e pela Lista do funil. Sem Mongoose nem React.
  */
 

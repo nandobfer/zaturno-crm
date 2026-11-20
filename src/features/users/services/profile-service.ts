@@ -47,7 +47,7 @@ export async function updateMyProfile(actor: Actor, input: MyProfileData): Promi
     return { nome: input.nome, telefone: input.telefone }
 }
 
-/** PUT assinado direto ao bucket (STD-038): o servidor só emite a URL e depois confere o arquivo. */
+/** PUT assinado direto ao bucket: o servidor só emite a URL e depois confere o arquivo. */
 export async function presignMyPhoto(actor: Actor, input: PhotoPresign): Promise<{ uploadUrl: string; key: string }> {
     const key = userPhotoKey(actor.userId, PHOTO_EXTENSIONS[input.mimeType])
     return { uploadUrl: await getUploadUrl(key, input.mimeType, 900, "browser", input.tamanho), key }

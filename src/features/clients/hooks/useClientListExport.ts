@@ -19,7 +19,7 @@ export function exportFiltersBody(filters: ClientListFilters): ClientListFilters
 }
 
 /**
- * Seleção e exportação da lista de clientes (GO-DEV-873): com linhas marcadas, exporta só elas; com
+ * Seleção e exportação da lista de clientes: com linhas marcadas, exporta só elas; com
  * "todos do filtro" ou sem seleção, todos os do filtro. Mudar o filtro zera a seleção. Sem
  * `clients.export`, devolve `null` (sem caixas de seleção nem botão).
  */

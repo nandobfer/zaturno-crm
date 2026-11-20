@@ -10,7 +10,7 @@ import { autoMove } from "./lead-automation"
 import { createLead, findOpenLead } from "./lead-creation-service"
 
 /**
- * Lead do contato não identificado ao VINCULAR o contato a um cliente (FR-044a):
+ * Lead do contato não identificado ao VINCULAR o contato a um cliente:
  * - o cliente não tem lead em andamento → o lead do contato passa a ser do cliente (cliente,
  *   filial e, sem responsável, o vendedor do cliente);
  * - o cliente já tem lead em andamento → MESCLA: o histórico do lead do contato vai para o lead

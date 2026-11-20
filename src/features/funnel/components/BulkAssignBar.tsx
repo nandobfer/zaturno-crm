@@ -30,7 +30,7 @@ interface BulkAssignBarProps {
 const LEAD_LABEL = { singular: "lead selecionado", plural: "leads selecionados" }
 
 /**
- * Barra FIXA de ações em lote do funil (FR-025): aparece com animação ao selecionar leads. No
+ * Barra FIXA de ações em lote do funil: aparece com animação ao selecionar leads. No
  * kanban, só "Atribuir"; na Lista, também as ações que a pessoa pode fazer (`children`). Também serve a
  * tela Carteiras ("Transferir para...", issue #88).
  */

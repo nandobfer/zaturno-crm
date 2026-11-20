@@ -1,5 +1,5 @@
 /**
- * Larguras do painel do cliente em coluna ao lado da conversa (GO-DEV-900): o divisor entre os
+ * Larguras do painel do cliente em coluna ao lado da conversa: o divisor entre os
  * dois respeita as mínimas de cada coluna; sem espaço para as duas mínimas, o painel vira modal.
  */
 export const CHAT_MIN_WIDTH = 420

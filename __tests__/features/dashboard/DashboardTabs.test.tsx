@@ -174,7 +174,7 @@ beforeEach(() => {
 })
 afterEach(() => cleanup())
 
-describe('abas por permissão (FR-061)', () => {
+describe('abas por permissão', () => {
   it('vendedor vê Minhas filas e Meus resultados', () => {
     renderView()
     expect(tabNames()).toEqual(['Minhas filas', 'Meus resultados'])
@@ -379,7 +379,7 @@ describe('aba "Agente Vendedor"', () => {
   })
 })
 
-describe('última aba lembrada (FR-070)', () => {
+describe('última aba lembrada', () => {
   it('abre na aba salva e grava a nova escolha', () => {
     mocks.permissions = new Set(['dashboard.view', 'dashboard.team', 'dashboard.results', 'dashboard.campaigns'])
     window.localStorage.setItem(DASHBOARD_TAB_STORAGE_KEY, 'resultados')
@@ -397,7 +397,7 @@ describe('última aba lembrada (FR-070)', () => {
   })
 })
 
-describe('filtros na URL (FR-062)', () => {
+describe('filtros na URL', () => {
   it('trocar de aba preserva o período escolhido', async () => {
     renderView()
     fireEvent.click(screen.getByRole('button', { name: '7 dias' }))
@@ -436,7 +436,7 @@ describe('filtros na URL (FR-062)', () => {
   })
 })
 
-describe('estados independentes por aba (FR-071)', () => {
+describe('estados independentes por aba', () => {
   it('erro em uma aba não afeta a outra e permite tentar novamente', async () => {
     responses['/acme/dashboard/my-day'] = () => Promise.reject(new Error('falhou'))
     renderView()

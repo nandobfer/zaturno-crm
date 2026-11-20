@@ -20,7 +20,7 @@ interface ConversationBulkBarProps {
 }
 
 /**
- * Atribuir/transferir em LOTE (GO-DEV-710): "N conversas selecionadas", "Atribuir a…" (só quem é
+ * Atribuir/transferir em LOTE: "N conversas selecionadas", "Atribuir a…" (só quem é
  * elegível para todas), "Aplicar" e limpar. Cada conversa é atribuída ou transferida conforme o
  * próprio estado; o progresso aparece enquanto os blocos são enviados.
  */

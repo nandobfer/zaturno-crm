@@ -190,7 +190,7 @@ async function returnState(companyId: string, conversation: IConversation): Prom
 
 /**
  * Quem pode "Devolver ao agente": o responsável (com `conversations.take`) ou, na conversa de
- * outra pessoa, quem tem `conversations.reply_others` (GO-DEV-752). Sem responsável, ninguém.
+ * outra pessoa, quem tem `conversations.reply_others`. Sem responsável, ninguém.
  */
 export function canReturnConversation(ctx: Pick<CompanyContext, "can" | "auth">, conversation: Pick<IConversation, "responsavelId">): boolean {
     if (!conversation.responsavelId) return false

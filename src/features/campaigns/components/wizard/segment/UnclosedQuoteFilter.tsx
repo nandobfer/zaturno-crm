@@ -14,7 +14,7 @@ interface UnclosedQuoteFilterProps {
 }
 
 /**
- * Grupo "Cotação não fechada" (GO-DEV-968): liga o filtro e abre os recortes. Ligado sem preencher nada traz
+ * Grupo "Cotação não fechada": liga o filtro e abre os recortes. Ligado sem preencher nada traz
  * todos os clientes que receberam cotação e não fecharam, em qualquer data.
  */
 export function UnclosedQuoteFilter({ value, onChange, disabled }: UnclosedQuoteFilterProps) {

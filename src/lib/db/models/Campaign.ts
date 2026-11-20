@@ -34,7 +34,7 @@ export interface ICampaignSegment {
         faturamento12m?: { de: number | null; ate: number | null } | null
         /** Vendedores (ids como texto; nenhum = todos) e Bolsão (#197). */
         carteira?: { vendedores: string[]; incluirBolsao: boolean } | null
-        /** Cotação não fechada (GO-DEV-968): recortes; período por atalho fica relativo até a aprovação. */
+        /** Cotação não fechada: recortes; período por atalho fica relativo até a aprovação. */
         cotacaoNaoFechada?: {
             periodo?: { atalho?: string | null; de?: string | null; ate?: string | null } | null
             situacoes?: string[]

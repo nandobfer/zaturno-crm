@@ -42,7 +42,7 @@ const Trigger = forwardRef<HTMLButtonElement, ComponentPropsWithoutRef<"button">
 })
 
 /**
- * Escolha do vendedor que vai atender (GO-DEV-710): só quem é ELEGÍVEL para todas as conversas
+ * Escolha do vendedor que vai atender: só quem é ELEGÍVEL para todas as conversas
  * informadas, com busca tolerante a erro de digitação.
  */
 export function AssignableSellerPicker({ conversationIds, value, onChange, disabled, variant = "field" }: AssignableSellerPickerProps) {

@@ -1,5 +1,5 @@
 /**
- * Máscara dos campos de telefone brasileiro (GO-DEV-831): formata ao digitar — fixo
+ * Máscara dos campos de telefone brasileiro: formata ao digitar — fixo
  * `(41) 3333-0000`, celular `(43) 90000-0001` — sem separador sobrando no fim, para o Backspace
  * não travar. Só apresentação: a normalização para E.164 continua nos schemas (`normalizePhone`).
  * Módulo puro, usado pelo `PhoneInput`.

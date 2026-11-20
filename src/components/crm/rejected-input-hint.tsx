@@ -6,7 +6,7 @@ export const REJECTED_INPUT_MESSAGE = "Use só números: sinal de menos e letras
 
 /**
  * Aviso abaixo dos campos `NumberInput` e `MoneyInput` quando o usuário digita ou cola um caractere
- * que o campo recusa (GO-DEV-849): o valor continua o que está no campo, o aviso só mostra que algo
+ * que o campo recusa: o valor continua o que está no campo, o aviso só mostra que algo
  * ficou de fora. Não é erro de validação (não marca o campo nem impede salvar). A região de status
  * fica sempre no DOM para o leitor de tela anunciar a entrada do aviso.
  */

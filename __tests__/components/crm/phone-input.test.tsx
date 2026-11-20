@@ -15,7 +15,7 @@ function Form({ initial = '', onValue }: { initial?: string; onValue?: (value: s
 
 const input = () => document.getElementById('p') as HTMLInputElement
 
-describe('PhoneInput (GO-DEV-831)', () => {
+describe('PhoneInput', () => {
   it('formata o celular ao digitar e entrega o texto mascarado ao formulário (register)', () => {
     const onValue = vi.fn()
     render(<Form onValue={onValue} />)

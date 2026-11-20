@@ -1,7 +1,7 @@
 import mongoose, { Schema, type Model, type Types } from "mongoose"
 import { LEAD_EVENT_PATHS, LEAD_EVENT_TYPES, type LeadEventPath, type LeadEventType } from "@/features/funnel/constants"
 
-/** Histórico do lead (`lead_events`): quem, quando, de/para e por qual caminho (FR-026). */
+/** Histórico do lead (`lead_events`): quem, quando, de/para e por qual caminho. */
 export interface ILeadEvent {
     _id: Types.ObjectId
     companyId: Types.ObjectId

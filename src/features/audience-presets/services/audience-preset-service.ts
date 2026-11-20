@@ -159,7 +159,7 @@ export interface PresetAvailability {
     faturamentoDisponivel: boolean
     garimpeiroAtivo: boolean
     carteiraRestrita: boolean
-    /** A empresa já enviou alguma cotação (GO-DEV-968): sem isso "Cotação não fechada" não tem o que trazer. */
+    /** A empresa já enviou alguma cotação: sem isso "Cotação não fechada" não tem o que trazer. */
     cotacaoEnviada: boolean
 }
 

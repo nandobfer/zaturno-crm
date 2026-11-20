@@ -69,7 +69,7 @@ beforeEach(() => {
 })
 afterEach(() => cleanup())
 
-describe('conversa carregando ou em erro com ?painel=cliente (GO-DEV-900)', () => {
+describe('conversa carregando ou em erro com ?painel=cliente', () => {
   it('não recolhe a lista: a pessoa continua podendo trocar de conversa', () => {
     mocks.ready = false
     renderAt('?conversa=c1&painel=cliente')
@@ -97,7 +97,7 @@ describe('conversa carregando ou em erro com ?painel=cliente (GO-DEV-900)', () =
   })
 })
 
-describe('largura arrastável do painel em coluna (GO-DEV-900)', () => {
+describe('largura arrastável do painel em coluna', () => {
   it('área menor que as duas mínimas (420 + 320): o painel abre como modal e a lista não recolhe', () => {
     mocks.area = 739
     renderAt('?conversa=c1&painel=cliente')
@@ -140,7 +140,7 @@ describe('largura arrastável do painel em coluna (GO-DEV-900)', () => {
   })
 })
 
-describe('painel do cliente ao lado da conversa (GO-DEV-900)', () => {
+describe('painel do cliente ao lado da conversa', () => {
   it('tela larga com ?painel=cliente: a lista recolhe, a barra de lote some e a conversa recebe o painel em coluna', () => {
     renderAt('?conversa=c1&painel=cliente')
     expect(aside().getAttribute('data-collapsed')).toBe('true')

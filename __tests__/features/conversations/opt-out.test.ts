@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { detectOptOut, looksLikePriceQuestion } from '@/features/conversations/utils/opt-out'
 
-describe('detector de descadastro (FR-039)', () => {
+describe('detector de descadastro', () => {
   it.each(['sair', 'Pare', 'PARE!', 'descadastrar', 'cancelar', 'quero sair', 'pode parar', 'para'])('"%s" é opt-out', (text) => {
     expect(detectOptOut(text)).toBe('opt_out')
   })

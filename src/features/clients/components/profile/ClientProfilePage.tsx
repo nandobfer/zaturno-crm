@@ -38,7 +38,7 @@ import { clientSellerLabel } from "../../utils/client-bolsao"
 import { useDocumentTitle } from "@/features/layout/hooks/useDocumentTitle"
 
 /**
- * Ficha completa do cliente (FR-027/FR-028) em página própria com endereço compartilhável.
+ * Ficha completa do cliente em página própria com endereço compartilhável.
  * Voltar preserva os filtros do funil (a query string vem junto na navegação).
  */
 export function ClientProfilePage({ clientId, backSearch }: { clientId: string; backSearch: string }) {

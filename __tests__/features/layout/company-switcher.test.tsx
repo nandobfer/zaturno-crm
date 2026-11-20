@@ -34,7 +34,7 @@ describe('seletor de CRM da barra superior (#188)', () => {
   beforeEach(() =>
     withCompanies([
       company('agro', 'CRM Agro', '2026-10-05T10:00:00.000Z'),
-      company('jumasa', 'CRM Jumasa', null),
+      company('vertice', 'CRM VÃ©rtice', null),
       company('conc', 'CRM Concessionárias', '2026-10-06T10:00:00.000Z'),
     ]),
   )
@@ -48,7 +48,7 @@ describe('seletor de CRM da barra superior (#188)', () => {
       ['Início do hub', '/'],
       ['CRM Concessionárias', '/conc'],
       ['CRM Agro', '/agro'],
-      ['CRM Jumasa', '/jumasa'],
+      ['CRM VÃ©rtice', '/vertice'],
     ])
     expect(screen.getByRole('link', { name: /CRM Concessionárias/ }).getAttribute('aria-current')).toBe('page')
   })

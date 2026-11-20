@@ -86,7 +86,7 @@ describe('página do cliente', () => {
     expect(screen.getByText('Maringá Centro')).toBeTruthy()
   })
 
-  it('aba do navegador com o nome do cliente (GO-DEV-804)', () => {
+  it('aba do navegador com o nome do cliente', () => {
     document.title = 'Cliente · Zaturno'
     render(<ClientPage clientId="c1" />)
     expect(document.title).toBe('Fazenda Boa Ltda · Zaturno')

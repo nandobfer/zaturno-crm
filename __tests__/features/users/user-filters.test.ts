@@ -65,7 +65,7 @@ describe("filtros de empresas", () => {
     })
 
     it("busca sem acento encontra a empresa com acento (#74)", () => {
-        const list = [...companies, { id: "c3", nome: "Ingá Pneus", slug: "inga-pneus", ativa: true }] as CompanyDto[]
-        expect(filterCompanies(list, { ...DEFAULT_COMPANY_FILTERS, search: "inga pneus" }).map((c) => c.id)).toEqual(["c3"])
+        const list = [...companies, { id: "c3", nome: "Órbita Pneus", slug: "orbita-pneus", ativa: true }] as CompanyDto[]
+        expect(filterCompanies(list, { ...DEFAULT_COMPANY_FILTERS, search: "orbita pneus" }).map((c) => c.id)).toEqual(["c3"])
     })
 })

@@ -7,7 +7,7 @@ import { CONNECTORS, type ConnectorCapability, type ConnectorId, type DataEntity
 import { resolvePanels, type PanelSetting } from "../panels/config"
 
 /**
- * Fontes de dados de uma empresa (ADR 0001). Uma fonte dona por entidade: quem pergunta "de onde
+ * Fontes de dados de uma empresa. Uma fonte dona por entidade: quem pergunta "de onde
  * vêm os clientes desta empresa?" recebe uma fonte ou `null` (cadastro manual).
  */
 

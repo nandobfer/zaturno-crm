@@ -97,7 +97,7 @@ export interface PaymentConditionDto {
     arquivado: boolean
 }
 
-/** Importação da tabela de preços (ADR 0004, fase 4): classificação de cada linha da prévia. */
+/** Importação da tabela de preços: classificação de cada linha da prévia. */
 export type PriceImportRowStatus = "nova" | "atualizacao" | "sem_alteracao" | "erro"
 
 export interface PriceImportRowDto {

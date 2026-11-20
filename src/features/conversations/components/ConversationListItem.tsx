@@ -25,11 +25,11 @@ interface ConversationListItemProps {
     conversation: ConversationListItemDto
     active: boolean
     onSelect: (id: string) => void
-    /** Modo "Selecionar" (GO-DEV-710): o clique marca/desmarca a conversa em vez de abri-la. */
+    /** Modo "Selecionar": o clique marca/desmarca a conversa em vez de abri-la. */
     selection?: { checked: boolean; onToggle: (id: string) => void } | null
 }
 
-/** Item da lista (FR-033): nome, horário, prévia, não lidas e marcas de responsável/opt-out/não identificado. */
+/** Item da lista: nome, horário, prévia, não lidas e marcas de responsável/opt-out/não identificado. */
 export function ConversationListItem({ conversation, active, onSelect, selection }: ConversationListItemProps) {
     const reduceMotion = useReducedMotion()
     const unread = conversation.naoLidas > 0

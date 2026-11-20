@@ -4,7 +4,7 @@ import { messagingTierLimit } from '@/features/campaigns/utils/messaging-tier'
 
 const brt = (iso: string) => new Date(`${iso}-03:00`)
 
-describe('plano de envio (FR-056)', () => {
+describe('plano de envio', () => {
   it('janela padrão 08:30–17:30 e recorte ao horário comercial', () => {
     expect(effectiveWindow({ de: '08:30', ate: '17:30' })).toEqual({ de: 510, ate: 1050 })
     expect(effectiveWindow({ de: '06:00', ate: '20:00' })).toEqual({ de: 480, ate: 1080 })

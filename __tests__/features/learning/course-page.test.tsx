@@ -320,7 +320,7 @@ describe('Abas do curso', () => {
 // Cenário da grade: 4 empresas (Royal Enfield fora) × 3 perfis ativos, como na referência aprovada.
 const GRID_OPTIONS = {
   companies: [
-    { id: 'c1', nome: 'Ingá Pneus', ativa: true },
+    { id: 'c1', nome: 'Órbita Pneus', ativa: true },
     { id: 'c2', nome: 'McDonalds', ativa: true },
     { id: 'c3', nome: 'Royal Enfield', ativa: true },
     { id: 'c4', nome: 'Sprint Review', ativa: true },
@@ -380,9 +380,9 @@ describe('Aba Acesso', () => {
     expect(cellsOf('c3')).toEqual(['off', 'off', 'off'])
     expect(cellsOf('c4')).toEqual(['granted', 'granted', 'off'])
     expect(screen.getByRole('checkbox', { name: 'Royal Enfield' }).getAttribute('aria-checked')).toBe('false')
-    expect(screen.getByRole('checkbox', { name: 'Ingá Pneus' }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('checkbox', { name: 'Órbita Pneus' }).getAttribute('aria-checked')).toBe('true')
     // O quadrado é só visual: a linha explica por texto para o leitor de tela.
-    expect(row('Ingá Pneus').textContent).toContain('Vê o curso com os perfis: Diretoria, Gerente.')
+    expect(row('Órbita Pneus').textContent).toContain('Vê o curso com os perfis: Diretoria, Gerente.')
     expect(row('Royal Enfield').textContent).toContain('Empresa não liberada.')
   })
 

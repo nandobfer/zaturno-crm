@@ -5,7 +5,6 @@
  * pelas demais (normalização automática). `scopes` indica os escopos de dados (definidos em
  * `scopes.ts`) que valem para as folhas do grupo.
  *
- * Contrato: `specs/001-crm-multiempresa/contracts/permissions-catalog.md`.
  * Para adicionar uma permissão: inclua a folha aqui e, se necessário, o grant em
  * `bootstrap-roles.ts`. Cargos já persistidos não são reescritos pelo bootstrap.
  */

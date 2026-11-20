@@ -4,7 +4,7 @@ import { useStoredPreference } from "@/hooks/useStoredPreference"
 import { DEFAULT_TABLE_PAGE_SIZE, DEFAULT_VISIBLE_COLUMNS, TABLE_PAGE_SIZES, type TablePageSize } from "../utils/lead-table"
 
 /**
- * Preferências do funil lembradas neste navegador (GO-DEV-754): visão (Kanban na primeira vez),
+ * Preferências do funil lembradas neste navegador: visão (Kanban na primeira vez),
  * colunas da lista (por empresa, porque os campos personalizados são da empresa) e itens por página.
  */
 

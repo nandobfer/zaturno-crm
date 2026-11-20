@@ -78,7 +78,7 @@ afterEach(() => {
     document.documentElement.style.removeProperty("--app-toast-top")
 })
 
-describe("Avisos abaixo da barra superior (GO-DEV-803)", () => {
+describe("Avisos abaixo da barra superior", () => {
     it("a casca grava a distância do topo dos avisos logo abaixo da barra", () => {
         renderShell()
         expect(toastTop()).toBe("64px")

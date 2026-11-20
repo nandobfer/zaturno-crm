@@ -28,7 +28,7 @@ function readRemembered(): string | null {
 }
 
 /**
- * Aba ativa do dashboard, lembrada entre sessões no `localStorage` (FR-070). Uma aba lembrada que
+ * Aba ativa do dashboard, lembrada entre sessões no `localStorage`. Uma aba lembrada que
  * o cargo não permite mais cai na primeira disponível. `?aba=` (ex.: endereço antigo do Agente
  * Vendedor) escolhe a aba uma vez, passa a ser a lembrada e sai da URL.
  */

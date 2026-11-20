@@ -13,7 +13,7 @@ import { patchMessage, removeMessage, TEMP_ID_PREFIX, upsertMessage, type Timeli
 import { conversationKeys } from "./useConversations"
 
 /**
- * Envio com RESPOSTA OTIMISTA (FR-034): o balão nasce na hora com id temporário e status
+ * Envio com RESPOSTA OTIMISTA: o balão nasce na hora com id temporário e status
  * `enviando`; a resposta do servidor o substitui (`enviada` ou `falha`). Em falha o balão fica
  * com "!" e "Reenviar", e um toast explica. `entregue`/`lida` nunca são simulados.
  */

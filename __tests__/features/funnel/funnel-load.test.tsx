@@ -58,7 +58,7 @@ import { companyCtx, IDS } from '../../helpers/auth'
 
 const hex = (n: number) => n.toString(16).padStart(24, '0')
 
-describe('carga do funil (SC-004)', () => {
+describe('carga do funil', () => {
   it('lista 500 leads filtrando por companyId (prefixo do índice { companyId, etapa, ordem }) e ordenando por ordem, dentro do orçamento', async () => {
     const stages = ['prospeccao', 'lead', 'venda_quente', 'convertido']
     mocks.leads = Array.from({ length: 500 }, (_, i) => ({

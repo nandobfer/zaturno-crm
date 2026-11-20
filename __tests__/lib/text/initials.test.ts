@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { initials } from '@/lib/text/initials'
 
-describe('iniciais do avatar (GO-DEV-807)', () => {
+describe('iniciais do avatar', () => {
   it('primeira letra das duas primeiras palavras, ignorando códigos', () => {
-    expect(initials('02.035.572 LOURIVAL NAZIR DE CAMPOS')).toBe('LN')
-    expect(initials('Letícia Brudeck')).toBe('LB')
+    expect(initials('12.345.678 JOSE ALVES DE SOUZA')).toBe('JA')
+    expect(initials('Helena Duarte')).toBe('HD')
     expect(initials('Transportadora')).toBe('T')
   })
 

@@ -7,7 +7,7 @@ import type { StartContactDto } from "../types"
 import type { ConversationSource, ConversationTemplateDraft } from "../utils/conversation-template-mapping"
 
 /**
- * Estado da Nova conversa (GO-DEV-709): etapa, cliente, contato e o mapa do template. Voltar
+ * Estado da Nova conversa: etapa, cliente, contato e o mapa do template. Voltar
  * nunca descarta nada; trocar o cliente limpa contato e template; trocar o contato mantém o
  * template e as origens (o arquivo do cabeçalho foi enviado pela conversa do contato anterior e
  * sai). Só fechar ou concluir zera tudo (o modal é desmontado).

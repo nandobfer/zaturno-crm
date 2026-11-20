@@ -5,7 +5,7 @@ import { ALL_UFS, BASE_CONDITION } from "@/features/products/pricing"
 import type { Migration } from "./index"
 
 /**
- * Preço por UF com vigência (ADR 0004, fase 1): o `preco` único de cada produto vira a linha
+ * Preço por UF com vigência: o `preco` único de cada produto vira a linha
  * "Todas as UFs" da condição base, vigente desde o cadastro, e o produto ganha a origem
  * (`api` quando foi criado pela API de entrada, senão `manual` — não há como distinguir a planilha
  * antiga). O campo `preco` sai do documento.

@@ -16,7 +16,7 @@ interface AssigneeSelectProps {
     compact?: boolean
 }
 
-/** Seletor de responsável no próprio card (troca de dono é rotina do gerente — FR-025). */
+/** Seletor de responsável no próprio card (troca de dono é rotina do gerente). */
 export function AssigneeSelect({ value, valueLabel, members, onChange, disabled, compact }: AssigneeSelectProps) {
     if (disabled) {
         return (

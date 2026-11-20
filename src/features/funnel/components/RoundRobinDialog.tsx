@@ -17,7 +17,7 @@ interface RoundRobinDialogProps {
 }
 
 /**
- * Rodízio manual (FR-025): informa ANTES quantos leads serão atribuídos, preenche só leads sem
+ * Rodízio manual: informa ANTES quantos leads serão atribuídos, preenche só leads sem
  * responsável e nunca troca um responsável existente.
  */
 export function RoundRobinDialog({ open, onOpenChange, members }: RoundRobinDialogProps) {

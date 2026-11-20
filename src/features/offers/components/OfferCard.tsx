@@ -25,7 +25,7 @@ interface OfferCardProps {
     onStartCampaign: (offer: OfferDto) => void
 }
 
-/** Card de oferta (visual do protótipo): situação, vigência, produtos com preço final (faixa por UF) e ações. */
+/** Card de oferta: situação, vigência, produtos com preço final (faixa por UF) e ações. */
 export function OfferCard({ offer, canEdit, canStartCampaign, onToggleActive, onStartCampaign }: OfferCardProps) {
     const slug = useCompanySlug()
     const hidden = offer.itens.length - MAX_ITEMS

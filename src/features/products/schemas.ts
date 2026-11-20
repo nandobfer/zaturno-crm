@@ -90,7 +90,7 @@ export const productOptionsQuerySchema = z.object({
 })
 
 /**
- * Preço de uma UF a partir de um dia (aba Preços do produto; ADR 0004). `uf` = "*" (Todas as UFs) ou
+ * Preço de uma UF a partir de um dia (aba Preços do produto). `uf` = "*" (Todas as UFs) ou
  * a sigla; `vigenteDesde` em `yyyy-MM-dd` (Brasília; o servidor recusa dia passado); `valores` por
  * chave de condição — a base (à vista) é obrigatória; nas demais, vazio (`null`) = sem preço nessa
  * condição. O 0 depende do produto (`priceValuesRule`): ativo recusa, inativo descarta nas demais.

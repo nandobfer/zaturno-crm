@@ -17,7 +17,7 @@ export type ButtonSize = "sm" | "md" | "lg";
  * - carregando usa aria-disabled + aria-busy (continua focável, para o foco não se perder no meio da ação);
  * - foco visível: anel fino na cor de foco.
  *
- * Adaptações do CRM (ADR 0005, acabamento da #186): 36px no md, cantos de 6px (rounded-md), sombra leve,
+ * Adaptações do CRM: 36px no md, cantos de 6px (rounded-md), sombra leve,
  * anel de foco fino e desabilitado com 50% de opacidade, mantendo as cores da aparência.
  */
 const buttonVariants = cva(
@@ -85,7 +85,7 @@ type SharedProps = Omit<React.ComponentProps<"button">, "children"> & {
 
 export type ButtonProps = SharedProps & {
   children: React.ReactNode;
-  /** Ícone do registro ou, enquanto faltar nele (#191, ADR 0005), um componente do lucide. */
+  /** Ícone do registro ou, enquanto faltar nele, um componente do lucide. */
   iconBefore?: IconName | LucideIcon;
   iconAfter?: IconName | LucideIcon;
   fullWidth?: boolean;
@@ -94,7 +94,7 @@ export type ButtonProps = SharedProps & {
 };
 
 export type IconButtonProps = SharedProps & {
-  /** Ícone do registro ou, enquanto faltar nele (#191, ADR 0005), um componente do lucide. */
+  /** Ícone do registro ou, enquanto faltar nele, um componente do lucide. */
   icon: IconName | LucideIcon;
   /** Nome acessível, obrigatório: vira o aria-label e a dica (Tooltip) ao passar o mouse ou focar. */
   label: string;

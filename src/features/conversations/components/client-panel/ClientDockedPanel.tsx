@@ -30,7 +30,7 @@ interface ClientDockedPanelProps {
 }
 
 /**
- * Painel do cliente como coluna à direita da conversa (GO-DEV-900), na tela larga: abre e fecha
+ * Painel do cliente como coluna à direita da conversa, na tela larga: abre e fecha
  * deslizando a largura, com rolagem só no conteúdo e o cabeçalho fixo na mesma altura do cabeçalho
  * da conversa. A borda esquerda é um divisor arrastável (mínimas de cada coluna). Não fecha com Esc:
  * os diálogos abertos dele (assistente de proposta, estoque) propagam a tecla pela árvore.

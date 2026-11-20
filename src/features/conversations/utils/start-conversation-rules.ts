@@ -2,7 +2,7 @@ import { contactPhoneKind } from "@/features/clients/utils/phone"
 import { windowState } from "./window"
 
 /**
- * Nova conversa (GO-DEV-709): o que fazer com cada contato do cliente, NESTA ordem:
+ * Nova conversa: o que fazer com cada contato do cliente, NESTA ordem:
  *   1. sem celular de WhatsApp → bloqueado;
  *   2. opt-out do contato ou do cliente → bloqueado;
  *   3. conversa com outro responsável → abre a conversa se visível (sem template); fora do escopo,

@@ -1,7 +1,7 @@
 import { brasiliaDay, brasiliaDayStart } from "@/features/offers/constants"
 
 /**
- * Preço do produto por UF, condição de pagamento e vigência (ADR 0004). Puro (sem Mongoose): a
+ * Preço do produto por UF, condição de pagamento e vigência. Puro (sem Mongoose): a
  * mesma regra no servidor e na tela.
  *
  * - Uma linha por UF + início de vigência; `uf: "*"` é "Todas as UFs" (vale quando a UF não tem

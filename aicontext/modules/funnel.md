@@ -1,6 +1,6 @@
 # Módulo: Funil
 
-Spec 001, US2 (FR-018–FR-029). Kanban de 4 colunas com arrastar e soltar animado, desfechos,
+Kanban de 4 colunas com arrastar e soltar animado, desfechos,
 atribuição, cotações com qualquer produto ativo (preço da oferta ou de tabela), ficha do cliente,
 propostas (`modules/proposals.md`) e tempo real.
 
@@ -21,7 +21,7 @@ propostas (`modules/proposals.md`) e tempo real.
 | Visão Lista | `components/list/*` (`FunnelListView`, `FunnelListFilters`, `LeadTable`, `LeadTableCell`, `ColumnsMenu`, `LeadBulkBar`, `BulkMoveDialog`, `BulkResultDialog`), hooks `useFunnelList`, `useFunnelPreferences`, `useLeadSelection`, `useLeadBulkFlow`, `useFunnelBulk`; serviços `lead-table-query.ts`, `lead-bulk-service.ts`, `lead-export-service.ts`; regras puras `utils/lead-table.ts` e `utils/lead-table-columns.ts` |
 | Ficha | `src/app/[slug]/funil/[clienteId]/page.tsx` → `src/features/clients/components/profile/ClientProfilePage.tsx` |
 
-## Criação de lead (FR-019)
+## Criação de lead
 
 Lead nasce por quatro origens: mensagem recebida, criação manual, importação e **envio de campanha** (ver `campaigns.md`). Mensagem recebida e envio de campanha dependem do canal WhatsApp, em desenvolvimento. Toda criação passa por `createLead`
 (`lead-creation-service.ts`), o **único** ponto que cria lead — um teste varre `src/` e falha se
@@ -113,7 +113,7 @@ recolhível. Cada coluna mostra contagem animada, "Em cotação" (soma do valor 
 em Venda quente, as cotações **abertas**; em Convertido, só a cotação **aceita mais recente** — a
 conversão atual; lead reaberto e convertido de novo não soma a aceita anterior) e a regra de entrada/saída (tooltip `STAGE_RULE`).
 
-**Carga do quadro (`listFunnel`, #303):** cada etapa é consultada à parte, com teto próprio de
+**Carga do quadro (`listFunnel`):** cada etapa é consultada à parte, com teto próprio de
 `MAX_LEADS_PER_STAGE` (3.000) cards — colunas ativas pela `ordem`, desfechos pelos mais recentes —,
 então o volume de uma coluna (ex.: Prospecção cheia por campanha) nunca esvazia as outras. A
 contagem da coluna é a real (`countDocuments` quando a etapa bate no teto), e o total de registros
@@ -145,10 +145,10 @@ se falhar; `applyQuoteRules` aplica depois):
   só aberta ela vale sozinha; com mais de uma e sem escolha → 409 `QUOTE_CHOICE_REQUIRED`
   (`details.cotacoesAbertas`). A escolhida vira **aceita** (`aceitaEm`) e as demais abertas são
   canceladas (origem `conversao`), com as propostas ligadas. A proposta vigente da cotação aceita
-  que aguardava o cliente fica **Aprovada** (origem funil). **Fechou a venda** (issue #86): cliente
+  que aguardava o cliente fica **Aprovada** (origem funil). **Fechou a venda**: cliente
   sem dono passa ao responsável do lead (cliente com dono não muda) — ver `clients.md`, "Dono do
   cliente e Histórico da carteira".
-- **Itens aceitos** (#122): cotação com alternativas (ex.: dois pneus diferentes para o cliente
+- **Itens aceitos**: cotação com alternativas (ex.: dois pneus diferentes para o cliente
   escolher um) exige `moveLeadSchema.itensAceitos` (ids dos itens que o cliente levou, mínimo 1);
   sem ele → 409 `QUOTE_ITEMS_CHOICE_REQUIRED` (`details.itens`), nada muda; id que não é da cotação
   → 422 `QUOTE_ITEM_NOT_FOUND`; lista vazia → 400 (Zod). Os itens desmarcados ficam
@@ -186,7 +186,7 @@ segue para a escolha da cotação aceita e conclui o movimento; cancelou → o c
 (corrida), a resposta otimista é revertida e o formulário abre. Cotações aceitas de uma conversão
 anterior não contam: reconverter exige nova cotação aberta.
 
-### Justificativa de movimento manual (issue #6)
+### Justificativa de movimento manual
 
 Movimento manual (arrastar ou card) que **foge da categorização automática** exige justificativa
 (`justificationRequired`, `utils/move-justification.ts`, a mesma regra no cliente e no servidor):
@@ -222,15 +222,15 @@ registra a resposta), `onClientReply` (grava `respondeuEm` e move prospecção �
 Número; card que chega a uma coluna entra no **topo** (`min − 1024`); soltar entre A e B usa a
 média; pontas ±1024; diferença < 1e-6 rebalanceia a coluna (múltiplos de 1024). A API recebe
 `{ etapa, antesDe?, depoisDe? }` (card logo abaixo / logo acima). A ordem muda só por ação do
-usuário (FR-024); "Por interesse" reordena só a exibição.
+usuário; "Por interesse" reordena só a exibição.
 
-## Interesse (FR-029, `effectiveInterest`)
+## Interesse (`effectiveInterest`)
 
 Vendedor define 0–5 (chamas no card/ficha, `funnel.move`). Exibição: 0 para opt-out ou quem nunca
 respondeu; mínimo 1 se respondeu; mínimo 4 com cotação aberta; teto 3 com mais de 7 dias sem
 movimentação e teto 2 com mais de 14 (não gravado).
 
-## Atribuição (FR-025)
+## Atribuição
 
 - No card (seletor, `funnel.assign`), em lote (checkbox + barra fixa animada, `funnel.assign_bulk`)
   e por **rodízio** (`funnel.round_robin`): a prévia informa quantos leads **sem responsável** do
@@ -239,7 +239,7 @@ movimentação e teto 2 com mais de 14 (não gravado).
 - Responsável precisa ter vínculo com a empresa (`company-members.ts`).
 - Card sem responsável tem destaque próprio (borda âmbar, `data-sem-responsavel`).
 
-## Histórico (FR-026)
+## Histórico
 
 `LeadEvent { tipo: criacao|etapa|responsavel|interesse|cotacao|reabertura|vinculo|mescla, de, para,
 caminho: arrastar|card|lote|rodizio|automatico|importacao|inbound|manual|vinculo|campanha|atendimento, userId,
@@ -263,7 +263,7 @@ do escopo → 404. Filtros ficam na URL (`useUrlFilters`) e só restringem dentr
 Tela no padrão das listas: `CadastroHeader` com as ações à direita (Rodízio, Importar leads,
 "Perdidos / opt-out (N)", Novo cliente) e `FunnelFilters` sobre `ListFilters` (contador = leads
 ativos + desfechos; "Limpar filtros" = `resetFilters`). Linha 1: Busca (razão social, fantasia,
-documento, cidade ou celular do contato; regra única de busca das listas, issue #74: com 4+ dígitos
+documento, cidade ou celular do contato; regra única de busca das listas: com 4+ dígitos
 em qualquer formato, procura o **celular e o telefone fixo de todos os contatos** — o contato do
 cliente encontra o lead do cliente e o contato de origem encontra o lead, sempre dentro do escopo),
 Filial, Campanha (só com campanhas) e Responsável (inclui
@@ -275,7 +275,7 @@ Ordenar (Ordem do funil / Por interesse — só no Kanban, entra e sai animado; 
 Lista. Funil sem leads (ou sem resultado nos filtros) mostra só as colunas vazias,
 sem aviso.
 
-## Visão Lista (GO-DEV-754, issue #68)
+## Visão Lista
 
 **Exibir: Kanban / Lista** no painel de filtros (como em Produtos). A visão fica no navegador
 (`useFunnelView`, `useStoredPreference`): na primeira vez, Kanban; depois, a última escolhida. Os
@@ -307,8 +307,8 @@ linha completa é montada só para a página.
 | Dias parado | Dias desde a última mudança de **etapa** (`ultimaMovimentacaoEm`) |
 | Campanha de origem | Nome e o selo "Campanha encerrada" |
 | Última mensagem / Janela de 24 h | Da conversa mais recente do cliente (ou do contato sem cliente): `ultimaMensagemEm` e `janelaExpiraEm` > agora |
-| Cotação não fechada | Opcional, oculta por padrão (GO-DEV-968): valor e data de envio da cotação não fechada **mais recente**, selo **Perdida** (com o motivo) ou **Vencida** e "+N" quando há outras. Ordena pela data de envio. Só carrega quando a coluna está visível (`ncColuna=1`) ou o filtro está ligado |
-| Motivo do Bolsão / No Bolsão há | **Em desenvolvimento** (dependem da #50): no menu "Colunas" desligadas, sem dados |
+| Cotação não fechada | Opcional, oculta por padrão: valor e data de envio da cotação não fechada **mais recente**, selo **Perdida** (com o motivo) ou **Vencida** e "+N" quando há outras. Ordena pela data de envio. Só carrega quando a coluna está visível (`ncColuna=1`) ou o filtro está ligado |
+| Motivo do Bolsão / No Bolsão há | **Em desenvolvimento**: no menu "Colunas" desligadas, sem dados |
 | Campos do cliente | Qualquer campo personalizado ativo que a pessoa pode ver (`getVisibleCustomFields`) |
 | Ações | Botão da conversa e "Mais ações" (`LeadChatButton`/`LeadMoreActions`, os mesmos do card) |
 
@@ -318,7 +318,7 @@ linha completa é montada só para a página.
 - **Filtros só da Lista** (`FunnelListFilters`, linha extra animada): Etapa (várias), Dias parado
   (Até 3, 4 a 7, 8 a 15, 16 a 30, Mais de 30), Cotação (Com cotação aberta, Sem cotação, Vencendo
   em até 3 dias, Vencida, **Não fechada**), Janela de 24 h (Aberta/Fechada) e **Bolsão "Em desenvolvimento"**.
-- **Cotação "Não fechada"** (GO-DEV-968; regra em `unclosed-quotes.md`): escolhida, abre uma caixa animada
+- **Cotação "Não fechada"** (regra em `unclosed-quotes.md`): escolhida, abre uma caixa animada
   com os recortes (período, situação, motivo, produto e valor, `UnclosedQuoteFields`). Os leads **Perdidos**
   entram na Lista mesmo sem a etapa Perdido no filtro Etapa (`buildTableFilter`); a Lista traz só o **lead dono**
   da cotação (cliente com um lead Perdido e outro em andamento vê só o que tem cotação não fechada que atende
@@ -376,16 +376,16 @@ Fluxo na tela (`useLeadBulkFlow`): escolher → confirmar com a quantidade → a
 - A barra mostra cada ação só com a permissão de lote **e** a base (`funnel.move`/
   `funnel.mark_lost`). Vendedor não vê Mover de etapa, Marcar como perdido nem Exportar.
 
-**Pendente da #50**: filtro Bolsão, Motivo do Bolsão, colunas do Bolsão, selo "Conversa esperando
-há…" e a ordem padrão do Bolsão. "Pedir para minha carteira" não existe na Lista (fica na #50).
+**Pendente**: filtro Bolsão, Motivo do Bolsão, colunas do Bolsão, selo "Conversa esperando
+há…" e a ordem padrão do Bolsão. "Pedir para minha carteira" não existe na Lista.
 
-## Cotações (FR-022/FR-022a, GO-DEV-705; `quote-service.ts`)
+## Cotações (`quote-service.ts`)
 
 - **Código** (RN-047): `COT-000045`, sequencial por empresa (`counters`, `quote:{companyId}`),
   independente da numeração das propostas. Migração `quote-codes` numera as cotações antigas pela
   ordem de criação. Aparece no cartão, no assistente, na conversão, no PDF e nas mensagens
   (`quoteLabel`).
-- **Montada pelo agente** (issue #30): `createQuote(ctx, leadId, input, { origem: "agente" })` grava
+- **Montada pelo agente**: `createQuote(ctx, leadId, input, { origem: "agente" })` grava
   `Quote.origem = "agente"` (mesmas regras de preço e piso), autoria "Agente Vendedor" na auditoria,
   eventos do lead sem usuário e move o lead para Venda quente. O DTO traz `montadaPeloAgente` (selo no
   cartão) e o card do funil, `cotacaoDoAgente` (selo "Agente" no valor). Ver `sales-agent.md`.
@@ -399,7 +399,7 @@ há…" e a ordem padrão do Bolsão. "Pedir para minha carteira" não existe na
   inativo → 422 `PRODUCT_INACTIVE`, de outra empresa → 422 `PRODUCT_NOT_FOUND`, o mesmo produto
   duas vezes → 422 `PRODUCT_DUPLICATED` "… já está na cotação. Ajuste a quantidade na linha
   existente."). Lead fora de andamento → 409 `LEAD_NOT_QUOTABLE`.
-- **Filial da venda** (ADR 0004, D-P6; `sale-branch.ts`): a cotação vende por uma filial, padrão a
+- **Filial da venda** (`sale-branch.ts`): a cotação vende por uma filial, padrão a
   do cliente. Outra filial só se estiver ativa e no escopo `filial` de quem cota (senão 403
   `SALE_BRANCH_OUT_OF_SCOPE`; inexistente → 422 `BRANCH_NOT_FOUND`). A cotação guarda
   `filialVenda` (id, nome, UF) e cada item guarda a `uf` do preço congelado (`"*"` = Todas as UFs;
@@ -407,7 +407,7 @@ há…" e a ordem padrão do Bolsão. "Pedir para minha carteira" não existe na
   No editor, `SaleBranchField` (com confirmação) troca a filial e o catálogo refaz os preços.
   Cotação antiga sem filial vale pela filial do cliente.
 - **Preço de entrada** (`quote-pricing.ts`): o **preço cheio da UF** da filial da venda
-  (`resolvePrice`; sem preço na UF — ou preço ≤ 0 salvo antes da #54, que vale como sem preço e não
+  (`resolvePrice`; sem preço na UF — ou preço ≤ 0 salvo antes da regra de preço maior que zero, que vale como sem preço e não
   aparece no catálogo → 422 `PRODUCT_WITHOUT_PRICE`). Oferta cujo preço final fica R$ 0,00 é ignorada
   para aquele produto. Produto em **oferta cotável** da
   filial (`quotableFilter`: ativa, vigente agora, filial da venda ou "todas") entra pelo **menor**
@@ -503,7 +503,7 @@ há…" e a ordem padrão do Bolsão. "Pedir para minha carteira" não existe na
   - Tela: `SendQuoteDialog` (reaproveita destinatários, mensagem e modelo do envio da proposta).
 - **Histórico** da ficha: 5 eventos e "Ver mais"; expandido, até 10 sem rolagem e, acima disso,
   rolagem interna.
-- **Estoque no editor** (issue #116, só com fonte de estoque e `stock.view`): por item,
+- **Estoque no editor** (só com fonte de estoque e `stock.view`): por item,
   "Disponível na filial: {n}" com a situação na filial da venda (a do cliente por padrão), selo
   **Insuficiente** (quantidade acima do disponível) ou **Sem estoque** e "Disponível em outras
   filiais: {filial} ({n}), …" (`useQuoteStock`, `QuoteItemStockInfo`). Só aviso: salvar e enviar
@@ -518,7 +518,7 @@ há…" e a ordem padrão do Bolsão. "Pedir para minha carteira" não existe na
 
 Isso roda depois da resposta e nunca bloqueia o movimento.
 
-## Ficha do cliente (FR-027/FR-028)
+## Ficha do cliente
 
 Página própria compartilhável (`/{slug}/funil/{clienteId}`); abrir o card leva a ela levando a
 query string, e "Voltar ao funil" preserva os filtros. `GET /api/{slug}/clients/{id}` compõe:

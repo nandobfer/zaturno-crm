@@ -21,7 +21,7 @@ describe('catálogo de integrações do CRM', () => {
     expect(IN_DEVELOPMENT_INTEGRATIONS.map((item) => item.id)).toEqual([])
   })
 
-  it('Atendimento: só preferências, com o perfil no balão "só de quem não é o responsável" por padrão (GO-DEV-752)', () => {
+  it('Atendimento: só preferências, com o perfil no balão "só de quem não é o responsável" por padrão', () => {
     const def = getIntegrationDef('atendimento')
     expect(def.secretFields).toEqual([])
     expect(def.publicFields.map((field) => [field.key, field.kind, field.defaultValue])).toEqual([['perfilNoBalao', 'segmented', 'outros']])

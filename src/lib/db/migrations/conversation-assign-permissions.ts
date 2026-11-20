@@ -8,7 +8,7 @@ import { getBootstrapRole, getBootstrapRolePermissions } from "@/lib/permissions
 import type { Migration } from "./index"
 
 /**
- * Atribuir e transferir conversas (GO-DEV-710) em bancos que já têm cargos:
+ * Atribuir e transferir conversas em bancos que já têm cargos:
  * - cria o perfil Supervisor (se não existir um com o slug `supervisor`), logo abaixo do Gerente
  *   na hierarquia (ou acima do Vendedor; sem nenhum dos dois, no fim);
  * - concede `conversations.assign` ao Gerente e à Diretoria, se existirem.

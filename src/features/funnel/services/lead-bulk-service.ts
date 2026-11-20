@@ -13,7 +13,7 @@ import { applyAssignment, assertAssignee, moveScopedLead } from "./lead-service"
 import { resolveSelection } from "./lead-table-query"
 
 /**
- * Ações em lote da visão Lista (GO-DEV-754). Cada lead passa pelas MESMAS regras da ação um a um
+ * Ações em lote da visão Lista. Cada lead passa pelas MESMAS regras da ação um a um
  * (`moveScopedLead`/`applyAssignment`: transição, permissão base, cotações, justificativa,
  * LeadEvent com caminho `lote` e AuditLog). Quem não pode mudar fica de fora com o motivo. No fim,
  * um único evento `leads-bulk-updated` por canal (em vez de um por lead).

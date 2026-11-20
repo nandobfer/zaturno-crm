@@ -7,7 +7,7 @@ import { matchesLastPurchase, type PurchasePeriod } from "./purchase-period"
 import type { UnclosedQuoteFilter } from "@/features/unclosed-quotes/schemas"
 
 /**
- * Público da campanha e régua de exclusão (FR-052): cada cliente é contado só no PRIMEIRO motivo,
+ * Público da campanha e régua de exclusão: cada cliente é contado só no PRIMEIRO motivo,
  * na ordem fora das filiais → fora da lista importada → fora dos filtros → sem WhatsApp válido →
  * opt-out → tirados à mão (#197). Opt-out e sem WhatsApp são sempre excluídos. Com lista importada, o
  * público fica restrito a ela (e ainda precisa passar nas filiais e filtros). Contatos NÃO
@@ -38,7 +38,7 @@ export interface AudienceSegment {
         faturamento12m?: { de: number | null; ate: number | null } | null
         /** Vendedores (nenhum = todos) e Bolsão. */
         carteira?: { vendedores: string[]; incluirBolsao: boolean } | null
-        /** Cotação não fechada (GO-DEV-968): o serviço resolve em `AudienceClient.cotacaoNaoFechada`. Ligado = objeto. */
+        /** Cotação não fechada: o serviço resolve em `AudienceClient.cotacaoNaoFechada`. Ligado = objeto. */
         cotacaoNaoFechada?: UnclosedQuoteFilter | null
     }
     lista?: { clientIds: string[] } | null

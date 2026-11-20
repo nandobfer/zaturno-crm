@@ -35,7 +35,7 @@ interface MessageBubbleProps {
 }
 
 /**
- * Padrão WhatsApp (FR-034): relógio = enviando; um check = enviada; dois checks = entregue; dois
+ * Padrão WhatsApp: relógio = enviando; um check = enviada; dois checks = entregue; dois
  * checks azuis = lida; "!" = falha. Entregue/lida vêm do canal WhatsApp — nunca simulados.
  */
 export function StatusIcon({ status, light = false }: { status: MessageDto["status"]; light?: boolean }) {

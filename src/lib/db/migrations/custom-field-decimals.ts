@@ -4,7 +4,7 @@ import { CONNECTORS } from "@/features/data-sources/constants"
 import type { Migration } from "./index"
 
 /**
- * Casas decimais dos campos Número (GO-DEV-764): os campos ligados a colunas inteiras da fonte
+ * Casas decimais dos campos Número: os campos ligados a colunas inteiras da fonte
  * passam a inteiro; os demais campos Número que já
  * existiam continuam decimais (até 2 casas). Só toca campo sem a opção gravada: idempotente, e a
  * escolha feita depois pela empresa nunca é sobrescrita.

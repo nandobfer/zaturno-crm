@@ -47,7 +47,7 @@ describe('hub de CRMs (#190)', () => {
     const agro = screen.getByRole('link', { name: 'Entrar em CRM Agro' })
     expect(agro.getAttribute('href')).toBe('/agro')
     for (const text of ['Gerente', 'Máquinas e implementos', '3 de 5 filiais', 'Entrar']) expect(within(agro).getByText(text)).toBeTruthy()
-    // "Entrar" com a seta, como no protótipo.
+    // "Entrar" com a seta.
     expect(within(agro).getByText('Entrar').querySelector('svg')).not.toBeNull()
     expect((agro.querySelector('img') as HTMLImageElement).style.objectPosition).toBe('20% 70%')
     expect(within(agro).getByTestId('company-seal-icon').getAttribute('data-icon')).toBe('trator')

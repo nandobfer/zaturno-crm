@@ -19,7 +19,7 @@ import { ignoreTracker, itemCode } from "./result"
 import { ALL_UFS, basePriceTimeline, conditionTimelines } from "@/features/products/pricing"
 
 /**
- * Motor de ofertas (ADR 0001): grava ofertas do formato do CRM, venham da API de entrada ou da
+ * Motor de ofertas: grava ofertas do formato do CRM, venham da API de entrada ou da
  * planilha. Upsert pelo `codigo` na empresa; os produtos vêm pelo SKU (já cadastrados) com o
  * desconto de cada um; item do mesmo produto MANTÉM o `_id` (cotações referenciam o item). Mesmas
  * regras da tela (`offer-rules.ts`): produto inativo não entra (salvo se já estava na oferta),
@@ -138,7 +138,7 @@ export async function prepareOffers(companyId: string, candidates: OfferCandidat
         ).map((campaign) => [String(campaign.offerId), campaign.codigo]),
     )
 
-    // UFs das filiais de cada oferta: cada linha vale contra a tabela das UFs em que vale (ADR 0004, #267).
+    // UFs das filiais de cada oferta: cada linha vale contra a tabela das UFs em que vale.
     const [branches, rotulos] = await Promise.all([
         branchDirectory(companyId),
         activeConditionLabels(

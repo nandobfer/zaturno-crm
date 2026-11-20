@@ -12,7 +12,7 @@ const row = (uf: string, desde: string, valor: number | null) => ({ uf, desde, v
 const pct = (valor: number) => ({ tipo: 'percentual' as const, valor })
 /** Linha "Todas as UFs" só com o desconto do à vista (o caso de antes das linhas, #267). */
 const L = (desconto: Discount) => [{ uf: '*', desconto, condicoes: {} }]
-/** Oferta de 15/10 a 14/11 (o caso da OF-0001 da Ingá). */
+/** Oferta de 15/10 a 14/11. */
 const outubro = { inicio: '2026-10-15', fim: '2026-11-14' }
 
 describe('basePriceTimeline (preço base por UF: vigente e agendados)', () => {
@@ -27,7 +27,7 @@ describe('basePriceTimeline (preço base por UF: vigente e agendados)', () => {
   })
 })
 
-describe('preço da oferta por UF na vigência (ADR 0004, fase 7)', () => {
+describe('preço da oferta por UF na vigência', () => {
   // Hoje: Todas as UFs 1.500, PR 1.595, SC 1.420; em 01/11 entram RS 1.555 e SP 1.525 (tabela importada).
   const rows = [row('*', '2026-10-15', 1500), row('PR', '2026-10-15', 1595), row('SC', '2026-10-15', 1420), row('RS', '2026-11-01', 1555), row('SP', '2026-11-01', 1525)]
 

@@ -6,7 +6,7 @@ import type { PriceImportBody } from "../schemas"
 
 /**
  * Lê a tabela de preços no navegador: todas as abas, cada uma com o cabeçalho localizado pela linha
- * que tem a coluna SKU ou CAI (na planilha da Ingá é a 4ª linha, a partir da coluna B). Manda só as
+ * que tem a coluna SKU ou CAI (ex.: a 4ª linha, a partir da coluna B). Manda só as
  * linhas abaixo dele, com o cabeçalho normalizado; o servidor decide UF, colunas e valores.
  */
 

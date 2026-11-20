@@ -5,7 +5,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatValue } from "../utils/format"
 import type { TeamDto } from "../types"
 
-/** Tabela por vendedor com filial, em ordem alfabética e sem ranking (FR-066). */
+/** Tabela por vendedor com filial, em ordem alfabética e sem ranking. */
 export function SellersTable({ sellers }: { sellers: TeamDto["vendedores"] }) {
     const sorted = useMemo(() => [...sellers].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")), [sellers])
     if (sorted.length === 0) return <p className="py-4 text-center text-xs text-muted-foreground">Nenhum vendedor nas filiais do seu escopo.</p>

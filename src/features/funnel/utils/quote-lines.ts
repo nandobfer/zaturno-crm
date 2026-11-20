@@ -19,7 +19,7 @@ interface FormLine {
 export const lineKey = (item: FormLine) => item.id ?? `novo-${item.offerId}-${item.offerItemId}`
 
 /**
- * Troca da filial da venda (ADR 0004): reprecifica cada linha pelas ofertas cotáveis da nova filial
+ * Troca da filial da venda: reprecifica cada linha pelas ofertas cotáveis da nova filial
  * (preço já na UF dela) e aponta, pelo índice, as que saem — oferta que não vale lá ou produto sem
  * preço na UF. O servidor recalcula igual ao salvar.
  */

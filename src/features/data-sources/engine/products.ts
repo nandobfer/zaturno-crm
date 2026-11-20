@@ -20,7 +20,7 @@ import { changedCustomFields } from "./custom-fields"
 import { ignoreTracker, itemCode } from "./result"
 
 /**
- * Motor de produtos (ADR 0001): grava produtos do formato do CRM, venham da API de entrada ou da
+ * Motor de produtos: grava produtos do formato do CRM, venham da API de entrada ou da
  * planilha (`upsertProducts` é a gravação das duas). Upsert pelo `sku` na empresa (maiúsculas);
  * a imagem não vem da fonte (é enviada na tela). Nada é apagado: desativar é `ativo: false`.
  */
@@ -35,7 +35,7 @@ export interface ProductWrite {
     unidade: string
     /** Preço à vista de Todas as UFs a partir de hoje (planilha e `preco` da API). */
     preco?: number
-    /** Linhas por UF e dia (API de entrada, ADR 0004), gravadas depois do `preco`. */
+    /** Linhas por UF e dia (API de entrada), gravadas depois do `preco`. */
     precos?: PriceRow[]
     /** Campos personalizados já validados; só os que mudaram são gravados. */
     campos?: CustomFieldValues

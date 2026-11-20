@@ -1,4 +1,4 @@
-# Módulo: Agente Vendedor (issue #30)
+# Módulo: Agente Vendedor
 
 Agente de IA que atende sozinho no WhatsApp os leads em **Prospecção** e **Lead** (prospecção,
 contato novo e respostas de campanha): apresenta-se, qualifica, recomenda produtos do catálogo, usa
@@ -46,16 +46,16 @@ pelo WhatsApp está em desenvolvimento, toda mensagem do agente fica `falha`
     ficha fica bloqueada com o motivo (arquivar o atributo é o caminho).
   - "Sugerir fichas" (IA) cria rascunhos **inativos** com o selo "Sugerida pela IA" para as famílias
     sem ficha; salvar tira o selo.
-  - **Atributos que o substituto mantém** (issue #285), logo abaixo do atributo da família:
+  - **Atributos que o substituto mantém**, logo abaixo do atributo da família:
     `conhecimento.substitutoAtributos` (até 10 chaves, só atributos não internos — 422 `ATTRIBUTE_INTERNAL`;
     configuração antiga sem o campo vale vazio, sem migração). Vazio = o agente não oferece substituto. Ver
     "Substituto quando não há estoque".
   - **Base de conhecimento** (bloco abaixo das Fichas): documentos que a IA lê para sugerir famílias, fichas
     e atributos e que o agente consulta. Ver "Base de conhecimento".
 - **Assuntos e passagem**: assuntos permitidos; até 20 proibidos (passam como "Assunto: {nome}");
-  **gatilhos de passagem** com switch (`assuntos.gatilhos`, GO-DEV-742, issue #48): Pedido de
+  **gatilhos de passagem** com switch (`assuntos.gatilhos`): Pedido de
   cotação, Pedido de preço, Quer comprar, Pediu uma pessoa, Não entendeu e **Pergunta técnica sem
-  resposta** (issue #285) — todos ligados por padrão (configuração antiga sem o campo vale com todos ligados, sem migração). **Desligar
+  resposta** — todos ligados por padrão (configuração antiga sem o campo vale com todos ligados, sem migração). **Desligar
   "Pedido de cotação"** (o agente envia a cotação) desliga e esconde "Pedido de preço" e "Quer
   comprar" (`normalizeTriggers`, também aplicado ao salvar) e mostra a **validade da cotação do
   agente** (`assuntos.cotacaoPrazoDias`, 1–30 dias; vazio = sem prazo no PDF); religar mostra os dois
@@ -74,7 +74,7 @@ pelo WhatsApp está em desenvolvimento, toda mensagem do agente fica `falha`
     catálogo → preço à vista final, preço cheio, oferta e as demais condições de pagamento com
     parcela e total), calculada pelas regras da cotação (`services/commerce-service.ts`: UF da filial
     do cliente ou "Todas as UFs", melhor oferta cotável da filial, `quotePriceOf`; cada condição usa
-    o valor da linha da oferta na UF quando há, senão o da tabela da UF — #267); produto sem
+    o valor da linha da oferta na UF quando há, senão o da tabela da UF); produto sem
     preço volta "sem preço" e o agente não estima. A regra fixa "Não revelar preço nem condição
     comercial." (`PRICE_RULE`) sai do prompt; custo, valores de compra, crédito e dado interno
     continuam proibidos. **Conferência de preço**: só saem valores em reais consultados no
@@ -90,7 +90,7 @@ pelo WhatsApp está em desenvolvimento, toda mensagem do agente fica `falha`
     explicar ("Desculpe, não entendi…", "Não consegui entender o áudio/a foto…").
   - **Pediu uma pessoa** desligado: perguntado se é uma pessoa, o agente diz que é um assistente
     virtual sem oferecer passar.
-  - **Pergunta técnica sem resposta** (`pergunta_tecnica_sem_resposta`, issue #285; quando: "O cliente
+  - **Pergunta técnica sem resposta** (`pergunta_tecnica_sem_resposta`; quando: "O cliente
     pergunta algo do produto que não está nas fichas, nos atributos nem na base de conhecimento"). Ligado:
     o agente não inventa e passa com esse motivo; a mensagem ao cliente vira "Vou confirmar essa informação
     com o vendedor {nome}…" (`handoffMessage` com o motivo). Com base de conhecimento consultável, o CRM só
@@ -143,7 +143,7 @@ resposta só). Monta o contexto, roda o motor e
 **confere de novo** antes de enviar: conversa assumida (ou atendimento encerrado) no meio do
 caminho descarta a resposta.
 
-### Áudio pela transcrição (GO-DEV-768, issue #72)
+### Áudio pela transcrição
 
 - Com a **Transcrição de áudio** disponível (integração de IA, ver `ai.md` e `conversations.md`), o
   áudio do cliente chega ao agente como **texto** (`IncomingMessage.transcricao: "pronta"`, sem o
@@ -252,7 +252,7 @@ texto, sem o nome do documento). Nunca: preço, custo, valores de compra, fatura
 atributos internos, campos do cliente, dados de outros clientes/empresas. Contato não identificado nunca ouve histórico. Fonte
 de compras fora do ar → atende sem histórico e a nota avisa.
 
-### Estoque (issue #116)
+### Estoque
 
 Só com a fonte de estoque na empresa (`context.estoque`, de `getStockSettings`); sem fonte, nada
 muda e o agente não fala de estoque. Com fonte: regra fixa `STOCK_RULE`, seção "Estoque" no prompt
@@ -265,7 +265,7 @@ com o motivo **Consulta de estoque** (`consulta_estoque`). O gatilho é configur
 passagem e só aparece (e só vale no motor, `triggerApplies`) com fonte de estoque. O agente
 continua sem prometer prazo de entrega. Detalhes em `stock.md`.
 
-### Substituto quando não há estoque (issue #285)
+### Substituto quando não há estoque
 
 - Só com **Atributos que o substituto mantém** configurado (aba Conhecimento). O agente ganha
   `buscar_substitutos` (`substituteToolFor`), e o prompt manda procurar o substituto **antes** de oferecer o
@@ -284,8 +284,8 @@ continua sem prometer prazo de entrega. Detalhes em `stock.md`.
 
 ### Segmentos
 
-`segmentOf`: Prospect (não identificado ou sem compra) → **Conta A** (Importância alta do cliente, issue
-#87 — `clients.md`, "Importância do cliente") → Inativo → Em risco → Recorrente (situação de compra com os
+`segmentOf`: Prospect (não identificado ou sem compra) → **Conta A** (Importância alta do cliente —
+`clients.md`, "Importância do cliente") → Inativo → Em risco → Recorrente (situação de compra com os
 prazos da empresa/filial). O cliente de Importância alta em risco ou inativo é Conta A. O agente recebe só
 o segmento, nunca o faturamento. A contagem por segmento em Oportunidades segue a mesma ordem. Grupo de
 controle sorteado na abertura do atendimento.
@@ -411,7 +411,7 @@ fim da oferta mais próxima (`agentQuoteDays`) e o vendedor da carteira no rodap
 (`portfolioSeller`). Na mensagem seguinte, o histórico leva "[Cotação enviada em PDF: …]";
 Reiniciar limpa tudo.
 
-**Base de conhecimento no Simulador** (issue #285): o mesmo motor consulta a base nos dois modos. Abaixo da
+**Base de conhecimento no Simulador**: o mesmo motor consulta a base nos dois modos. Abaixo da
 última resposta do agente aparece "Consultou: {documentos}" e o painel ganha o bloco **Documentos
 consultados** (`trace.documentos`); o cliente nunca vê.
 
@@ -422,11 +422,11 @@ cada passo da leitura e decisão de sugestão), `agent-session-updated` e `conta
 (canal da conversa), `agent-handoff` (canal do usuário), além de `message-created`/`conversation-updated`
 de sempre. Payloads só com ids.
 
-## Base de conhecimento (issue #285, GO-DEV-1011)
+## Base de conhecimento
 
 Documentos dos produtos (catálogos, folhetos, tabelas de aplicação) de cada empresa. A IA lê cada documento
 **uma vez**, no envio: o texto vira trechos pesquisáveis e sugestões para revisar; nas conversas o agente
-consulta poucos trechos. Decisões em `adrs/0006-base-de-conhecimento-do-agente-vendedor.md`. Código em
+consulta poucos trechos. Código em
 `src/features/sales-agent/knowledge/` (constantes, schemas, regras puras, extração, leitura, sugestões, revisão
 e busca), modelos `sales_agent_knowledge_documents`, `sales_agent_knowledge_chunks` e
 `sales_agent_knowledge_suggestions` (índices pela migração `sales-agent-knowledge-indexes`).
@@ -436,7 +436,7 @@ e busca), modelos `sales_agent_knowledge_documents`, `sales_agent_knowledge_chun
 - Texto de apoio, contador "{n} de 30" e **Adicionar documento**: arquivo (PDF, JPG/PNG, .docx, .txt,
   .xlsx/.csv — o formato vem da extensão), **Nome** (obrigatório, até 60, único na empresa sem acento/caixa) e
   **Descrição** (até 200). O nome sugerido é o do arquivo.
-- **Envio direto ao storage** (STD-038): `POST …/knowledge/upload-url` valida formato, 50 MB, 30 documentos,
+- **Envio direto ao storage**: `POST …/knowledge/upload-url` valida formato, 50 MB, 30 documentos,
   nome e o uso de IA "Leitura de documentos" e devolve o PUT assinado
   (`companies/{companyId}/sales-agent/knowledge/{docId}/{versao}-{arquivo}`), válido por 2 min e com o **tamanho
   declarado na assinatura** (`getUploadUrl(..., { signSize: true })`: o storage recusa arquivo de outro tamanho);
@@ -521,7 +521,7 @@ e busca), modelos `sales_agent_knowledge_documents`, `sales_agent_knowledge_chun
   recusar fichas.
 - Famílias, atributos novos e valores: também `settings.products.manage` (403 "Para decidir famílias e
   atributos, é preciso gerenciar Configurações › Produtos."); sem ela as abas Famílias e Atributos aparecem com
-  os botões desabilitados e o aviso. Diverge da tabela da issue #285 de propósito: aceitar família grava uma
+  os botões desabilitados e o aviso. De propósito: aceitar família grava uma
   opção no atributo de produto, a mesma mudança do botão "Nova família", que já exige essa permissão. Ficha de
   família nova espera alguém com a permissão aceitar a família ("Aceite a família antes da ficha").
 - Sem folha nova em `@nandobfer/perfix`. Ordem: autenticação → empresa (404) → permissão (403); documento ou

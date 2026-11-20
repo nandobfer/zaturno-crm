@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { canDockPanel, CHAT_MIN_WIDTH, clampPanelWidth, PANEL_MIN_WIDTH, panelWidthBounds } from '@/features/conversations/utils/client-panel-width'
 
-describe('larguras do painel do cliente em coluna (GO-DEV-900)', () => {
+describe('larguras do painel do cliente em coluna', () => {
   it('mínimas: conversa 420px e painel 320px', () => {
     expect(CHAT_MIN_WIDTH).toBe(420)
     expect(PANEL_MIN_WIDTH).toBe(320)

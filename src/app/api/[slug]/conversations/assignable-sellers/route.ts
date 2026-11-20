@@ -5,7 +5,7 @@ import { listAssignableSellers } from "@/features/conversations/services/convers
 
 /**
  * POST /api/{slug}/conversations/assignable-sellers — quem pode receber TODAS as conversas
- * informadas (GO-DEV-710). POST porque a seleção não tem limite e não cabe na URL.
+ * informadas. POST porque a seleção não tem limite e não cabe na URL.
  */
 export const POST = withCompanyRoute(
     async ({ req, ctx }) => {

@@ -31,7 +31,7 @@ export interface ILead {
     motivoPerda: string | null
     /** Última mudança de ETAPA (base de "Dias parado", do interesse e do filtro do kanban). */
     ultimaMovimentacaoEm: Date
-    /** Última troca de responsável (GO-DEV-754); ausente em leads antigos. */
+    /** Última troca de responsável; ausente em leads antigos. */
     ultimaAtribuicaoEm?: Date | null
     respondeuEm: Date | null
     createdAt?: Date

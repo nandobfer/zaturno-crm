@@ -12,7 +12,7 @@ interface DecimalsFieldProps {
 
 const OPTIONS = CUSTOM_FIELD_DECIMALS.map((value) => ({ value, label: CUSTOM_FIELD_DECIMALS_LABEL[value] }))
 
-/** Casas decimais de um campo Número (GO-DEV-764): inteiro (padrão) ou decimal até 2 casas. */
+/** Casas decimais de um campo Número: inteiro (padrão) ou decimal até 2 casas. */
 export function DecimalsField({ form }: DecimalsFieldProps) {
     return (
         <Field label="Casas decimais" id="cf-casas-decimais" hint="Inteiro não aceita vírgula. Decimal aceita até 2 casas. Nenhum dos dois aceita valor negativo.">

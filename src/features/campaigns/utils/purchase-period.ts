@@ -5,7 +5,7 @@ import { brasiliaDay } from "@/features/offers/constants"
 /**
  * Filtro "Período de compra" do segmento (#197) — módulo PURO.
  * - **Comprou entre**: ao menos uma compra no intervalo, pelo histórico de compras, que é MENSAL: as datas
- *   contam os meses inteiros que tocam (decisão D1 da GO-DEV-881).
+ *   contam os meses inteiros que tocam.
  * - **Última compra entre**: a compra mais recente (`Client.ultimaCompraEm`) no intervalo.
  * - **Sem compra desde**: já comprou, mas a última compra é anterior à data.
  * Os atalhos preenchem as datas; o público pronto guarda o atalho e calcula as datas ao ser aplicado.

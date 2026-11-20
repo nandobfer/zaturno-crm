@@ -1,20 +1,35 @@
 # Use Para Atualizar Tema e Componentes UI
 
-Guia de tema, componentes, animações e padrões de interface do CRM Marketing Campanhas. Adaptado
+Guia de tema, componentes, animações e padrões de interface do Zaturno CRM. Adaptado
 do guia equivalente do Smart Desk.
 
-> Estado atual: a spec 001 está implementada. Este documento descreve as diretrizes; ao criar um
+> Este documento descreve as diretrizes; ao criar um
 > componente ou utilitário compartilhado novo, registre aqui o caminho real.
 
 Referências (ver `AGENTS.md`, seção 3):
 
-- **Implementação**: `references/smart-desk` decide como o código é feito (componentes, animações,
-  hooks). Leia e copie adaptando; nunca importe nem altere.
+- **Implementação**: `references/smart-desk` (link simbólico local opcional, ignorado pelo git; pode não
+  existir) orienta como o código é feito (componentes, animações, hooks). Leia e copie adaptando; nunca
+  importe nem altere. Se ele não existir, siga os padrões já presentes neste repositório.
 
-## Design System Zaturno (ADR 0005)
+## Design System Zaturno
 
 O Design System Zaturno (DS) é a base visual: tokens `--sp-*`, componentes e regras, versionados neste
-repositório. Ordem de precedência: decisões do ADR 0005 > issues #185–#191 > DS.
+repositório. Ordem de precedência: as divergências do CRM listadas abaixo > DS. O DS é a referência
+visual.
+
+- **Divergências do CRM em relação ao DS** (decisões vigentes; qualquer nova adaptação de componente copiado
+  do DS é registrada nesta seção):
+  - **Acabamento**: fonte Inter (mono para números e códigos), botões e campos de 36px com raio de 6px, avisos
+    sólidos, abas segmentadas, neutros cinza no lugar dos esverdeados do DS;
+  - **Moldura**: barra superior sempre neutra, menu lateral por áreas que recolhe em trilho de ícones de 64px,
+    "Sair" só no menu do usuário (o `Shell` do DS não é usado);
+  - **Stack**: gráficos no recharts, animação só com Framer Motion (as animações em CSS dos componentes copiados
+    são reescritas com `motion`/`AnimatePresence`), toasts no sonner, `cn` com `clsx` + `tailwind-merge`;
+  - **Marca**: paleta `zaturno` (`#233362` no claro, `#00A99F` no escuro) em `[data-brand="zaturno"]` fora dos
+    CRMs (login, hub, administração); dentro de um CRM vale a cor da empresa, pelo whitelabel do DS;
+  - **Peças do CRM no lugar das do DS**: tabela, abas preenchidas com a cor da empresa, seletor de data e sliders
+    (detalhes nos itens abaixo).
 
 - **Tokens**: `src/styles/zaturno/tokens/*.css`, copiados do DS **sem edição** (ajustes do CRM vão em
   `crm.css`). Utilitários Tailwind dos tokens (`bg-surface`, `text-subtle`,
@@ -36,15 +51,14 @@ repositório. Ordem de precedência: decisões do ADR 0005 > issues #185–#191 
 - **Data e slider do CRM, não do DS** (decisão de 04/11/2026): o seletor de data (só calendário, sem digitação) e
   os sliders com marcas clicáveis e trilho colorido por faixa continuam os do CRM; o `DatePicker` e o `Slider` do DS
   não são copiados.
-- **Componentes do DS no CRM** (`src/components/zaturno/`, M4 da #191): botão e `IconButton`, `TextField`,
+- **Componentes do DS no CRM** (`src/components/zaturno/`): botão e `IconButton`, `TextField`,
   `TextArea`, `Select`, `Checkbox`, `Switch`, `Search`, `Card`, `Modal`, `ConfirmDialog`, `Drawer`, `Popover`,
   `ActionMenu`, `Tooltip`, `Tabs`, `Lozenge` (status), `Tag` (categoria), `Badge` (só contador), `Alert`,
   `Skeleton`, `EmptyState` e outros. Já vêm com o acabamento de hoje (36px, cantos de 6px, desabilitado em 50%) e
-  animação em Framer Motion. Regras ao usar (ADR 0005, itens 10 a 13):
+  animação em Framer Motion. Regras ao usar:
   - **Tabelas**: a tabela do CRM; o `DataTable`/`Pagination` do DS não existem aqui. Linhas animadas usam o preset
     `tableRow` (só esmaece), nunca o `listItem`: deslocada, a linha faz a barra de rolagem da tabela piscar.
-  - **Abas**: `Tabs` do DS (controle segmentado, aba ativa preenchida com a cor da empresa — divergência do DS, ADR
-    0005 item 11). Itens com `hasError` ganham o ponto vermelho; `fullWidth` divide a
+  - **Abas**: `Tabs` do DS (controle segmentado, aba ativa preenchida com a cor da empresa — divergência do DS). Itens com `hasError` ganham o ponto vermelho; `fullWidth` divide a
     largura; `activationMode="manual"` em abas com confirmação de descarte; o conteúdo vem em `TabsPanel` (com
     `forceMount` + `hidden` para manter o painel montado). Em teste, a troca de aba é `fireEvent.mouseDown`.
     O contador (`count`) já fica centralizado na vertical com o rótulo e o ícone (filho direto da aba, que é `items-center`). `SortableList` (`src/components/crm`)
@@ -90,7 +104,7 @@ repositório. Ordem de precedência: decisões do ADR 0005 > issues #185–#191 
 - Componentes usam **apenas tokens**; nunca cor de marca fixa (`bg-[#0a5]`, `text-green-600` para a marca).
 - Gráficos: `--chart-1..6` continuam gerados da cor da marca (`chart-palette.ts`), já ajustada pelo whitelabel.
 
-## Tema de cada pessoa (#186)
+## Tema de cada pessoa
 
 - Padrão, Claro e Escuro, guardados no cookie `sp-theme-mode` (o mesmo do DS) e **lidos no servidor**
   (`src/lib/theme/preference.ts`, `src/app/layout.tsx`): o `<html>` já sai com `data-theme-mode`,
@@ -98,11 +112,11 @@ repositório. Ordem de precedência: decisões do ADR 0005 > issues #185–#191 
   `next-themes`.
 - O modo escuro do Tailwind segue `data-theme` (`@custom-variant dark` em `tokens/tailwind.css`), não mais
   a classe `.dark`.
-- **Escuro indisponível por enquanto** (`AVAILABLE_THEME_MODES`): só entra quando as telas estiverem no DS
-  (#191); cookie `dark` vira Padrão. O seletor fica no rodapé do menu lateral (#188, `useThemeMode`):
+- **Escuro indisponível por enquanto** (`AVAILABLE_THEME_MODES`): só entra quando as telas estiverem no DS;
+  cookie `dark` vira Padrão. O seletor fica no rodapé do menu lateral (`useThemeMode`):
   troca na hora (`applyThemeMode` do DS no `<html>`) e guarda no cookie.
 
-## Tela de login (`/sign-in`) — #187
+## Tela de login (`/sign-in`)
 
 - Sempre a marca **Zaturno** e sempre o tema claro (`main` com `data-brand="zaturno"` e
   `data-theme="light"`): mostrar a marca de uma empresa revelaria que o slug existe.
@@ -121,7 +135,7 @@ repositório. Ordem de precedência: decisões do ADR 0005 > issues #185–#191 
 - Logo: `src/components/brand/ZaturnoLogo.tsx` (`variant` `symbol`/`crm`, `tone` `positive`/`negative`;
   SVGs do manual em `public/brand/`; o "CRM" só no login, nunca dentro do sistema nem abaixo de 200px de largura). As cores do logo nunca mudam; o símbolo tem no mínimo 32px. Favicon
   em `src/app/icon.svg` (símbolo negativo sobre o azul escuro).
-- Sem página de cadastro (#301): a conta é criada pela administração de usuários; o login não aponta
+- Sem página de cadastro: a conta é criada pela administração de usuários; o login não aponta
   para `/sign-up`.
 
 ## Componentes UI (Shadcn/Radix)
@@ -167,7 +181,7 @@ repositório. Ordem de precedência: decisões do ADR 0005 > issues #185–#191 
   da lista pela roda do mouse (a lista é renderizada fora dele). `SearchPicker` aceita `modal`.
 - `SearchPicker` com `boundaryId` (ex.: `"main-content"`): a lista não sai dessa área — desliza para
   dentro dela e, sem espaço abaixo, abre acima. Use quando o gatilho fica na área de conteúdo e a lista
-  poderia cobrir o menu lateral (Adicionar produto da oferta, #78).
+  poderia cobrir o menu lateral (Adicionar produto da oferta).
 - **Escolha de origem** (`SourcePicker`, `ui/source-picker/`): escolhe uma origem e, quando ela
   tem campos, um campo dela. As opções vêm por parâmetro como objeto de objetos
   (`options: { [origem]: { label, icon, fields?: { [campo]: rótulo } } }`, na ordem das chaves);
@@ -191,7 +205,7 @@ repositório. Ordem de precedência: decisões do ADR 0005 > issues #185–#191 
 Antes de escrever qualquer componente de UI, procure o equivalente já implementado no CRM (e no
 Smart Desk) e **reutilize-o**; se estiver acoplado a outra tela, **extraia** para um componente
 compartilhado e use nos dois lugares. Fugir do padrão de UX já implementado é retrabalho (a
-primeira entrega da Nova conversa, GO-DEV-709, criou stepper, seletor de cliente e etapa de
+primeira entrega da Nova conversa criou stepper, seletor de cliente e etapa de
 template próprios e precisou ser refeita). Componentes que já existem:
 
 - **Etapas de assistente**: `WizardStepper` (`src/components/wizard/`), com `maxReachable` e
@@ -222,9 +236,9 @@ template próprios e precisou ser refeita). Componentes que já existem:
   vazam. Listas reservam `BULK_BAR_CLEARANCE` no fim enquanto a barra está aberta.
 - **Preferência de quem usa no navegador** (visão Cards/Lista, Kanban/Lista, colunas, itens por
   página): `useStoredPreference` (`src/hooks/useStoredPreference.ts`), nunca `localStorage` solto.
-- **Avatares com iniciais** (GO-DEV-807): regra única `initials` (`src/lib/text/initials.ts`) —
+- **Avatares com iniciais**: regra única `initials` (`src/lib/text/initials.ts`) —
   primeira letra das duas primeiras palavras, em maiúsculas, ignorando palavras que começam com
-  número ou símbolo (`02.035.572 LOURIVAL NAZIR` → `LN`). O conteúdo do avatar é o `InitialsText`
+  número ou símbolo (`12.345.678 JOSE ALVES` → `JA`). O conteúdo do avatar é o `InitialsText`
   (`src/components/ui/initials-text.tsx`): sem nenhuma letra, ícone de pessoa (`UserRound`) ou de
   empresa (`fallback="company"`, `Building2`). Usado em `ContactAvatar`, `CompanyAvatar`, marca e
   rodapé da sidebar e ranking de vendedores; nunca reimplemente iniciais no componente. Exceção: a
@@ -246,7 +260,7 @@ template próprios e precisou ser refeita). Componentes que já existem:
   cai no `ShellNotFound` dentro do shell. Slug inexistente/sem acesso continua na 404 genérica da
   raiz, sem shell (não revela a empresa).
 - Toda rota do menu tem arquivo de página (teste `__tests__/app/in-development-pages.test.tsx`).
-- **Cabeçalho de toda página: `PageHeader`** (`src/features/layout/components/PageHeader.tsx`, #188):
+- **Cabeçalho de toda página: `PageHeader`** (`src/features/layout/components/PageHeader.tsx`):
   título `h1` (18px no celular, 24px a partir de 768px) com selo/status ao lado (`titleAdornment`),
   ações à direita na mesma linha (`actions`) e descrição abaixo. No detalhe, `trail` é a lista de volta:
   num CRM entra no **caminho da moldura** (ver "Caminho no topo da tela"); fora dele (administração), vira
@@ -255,7 +269,7 @@ template próprios e precisou ser refeita). Componentes que já existem:
   `src/features/layout/utils/list-return.ts`). Os cabeçalhos das áreas só montam o `PageHeader`:
   `CadastroHeader` (listas), `CampaignPageHeader`, `CatalogPageHeader`, `DetailHeader`
   (integrações), `ClientPageHeader`, empresa e Configurações. Ainda com cabeçalho próprio (migram
-  na #191): formulário de perfil, template do WhatsApp e a ficha do funil. Conteúdo em cards. Espaçamento `gap-6` entre as seções da página E
+  com o DS): formulário de perfil, template do WhatsApp e a ficha do funil. Conteúdo em cards. Espaçamento `gap-6` entre as seções da página E
   entre cards lado a lado (ex.: `CompanyForm`, assistente de campanha); cards com `p-6`.
 - Ações do formulário ficam num **rodapé em linha**, nunca em barra flutuante/`sticky`:
   `flex flex-wrap justify-end gap-2 border-t pt-6` com todos os botões à direita
@@ -269,7 +283,7 @@ template próprios e precisou ser refeita). Componentes que já existem:
   colar lista separa, sugestões opcionais. Não use grade de chips como seletor de lista longa;
   chips alternáveis só para poucas opções fixas (ex.: etapas do funil).
 - Nível de interesse (0–5) é sempre `InterestFlames` (`src/components/crm/interest-flames.tsx`,
-  "foguinhos" do protótipo; significados em `INTEREST_LABELS`): `size="sm"` em cards e perfis,
+  "foguinhos"; significados em `INTEREST_LABELS`): `size="sm"` em cards e perfis,
   `size="md"` em formulários. Com `onChange` vira botões com prévia ao passar o mouse; clicar na
   chama do nível atual baixa um nível; `disabled` para leitura. Nunca select nem estrelas.
 - Assistentes em etapas usam o `WizardStepper` de `src/components/wizard/` (cópia do wizard
@@ -294,7 +308,7 @@ template próprios e precisou ser refeita). Componentes que já existem:
   `saved` (serializado) ou de um `saved` estável (`useMemo`), nunca de um objeto montado a cada
   render: com `useFieldArray`, isso entra em loop (React #185) e apaga o que a pessoa digitou.
 
-### Títulos de página (#77)
+### Títulos de página
 
 - **Um nome só por tela**: o título da página (`h1`), o caminho do topo e a aba do navegador usam
   o mesmo texto, vindo de `PAGE_TITLES` (`src/features/layout/page-titles.ts`). O `title` dos itens
@@ -317,7 +331,7 @@ template próprios e precisou ser refeita). Componentes que já existem:
   perfil (nome salvo, não o digitado). Integração usa `generateMetadata` com o nome do catálogo.
 - No detalhe, o caminho do topo mostra o título da seção (ex.: "Clientes") como link de volta à lista.
 
-### Caminho no topo da tela (`ShellBreadcrumb`, #188)
+### Caminho no topo da tela (`ShellBreadcrumb`)
 
 - Só dentro de um CRM e fora das telas cheias: **"Zaturno › {CRM} › {página}"** acima do conteúdo
   (Zaturno leva ao hub; o CRM, ao Dashboard; a página é o `title` do item ativo do menu).
@@ -326,11 +340,11 @@ template próprios e precisou ser refeita). Componentes que já existem:
   (quando é texto). O `PageHeader` passa a trilha pelo `ShellTrailContext` antes da pintura
   (`useLayoutEffect`), e então não desenha a própria.
 
-## Moldura: barra superior e menu lateral (#188)
+## Moldura: barra superior e menu lateral
 
 Uma só moldura (`AppShell`) para o hub (`HubShell`), os CRMs (`CompanyShell`) e a administração
 (`AdminShell`), sobre os tokens do DS. Os componentes de navegação do DS (Shell, SideNavigation, Navbar)
-não são usados: não têm barra neutra separada do menu, trilho de ícones nem seletor de áreas (ADR 0005).
+não são usados: não têm barra neutra separada do menu, trilho de ícones nem seletor de áreas.
 
 ### Barra superior (`topbar/TopBar.tsx`)
 
@@ -338,7 +352,7 @@ não são usados: não têm barra neutra separada do menu, trilho de ícones nem
 - **Fora de um CRM**: logo Zaturno horizontal **sem** o "CRM" (manual: o descritor só no login), que
   leva ao hub; abaixo de 768px, só o símbolo. Os logos seguem o tema (`ZaturnoLogo tone="auto"`).
 - **Dentro de um CRM**: símbolo (leva ao hub) / selo da empresa (`CompanySeal`: logo em fundo branco ou,
-  sem logo, o ícone do cadastro na cor da empresa — #189) + seletor de CRM. A página
+  sem logo, o ícone do cadastro na cor da empresa) + seletor de CRM. A página
   atual fica no caminho no topo da tela, não na barra.
 - **Seletor de CRM** (`CompanySwitcher`): "Início do hub" e os CRMs da pessoa (do último acessado ao
   mais antigo), cada um como link (Ctrl+clique abre em nova aba; o aviso de alterações não salvas
@@ -372,13 +386,13 @@ não são usados: não têm barra neutra separada do menu, trilho de ícones nem
   Atendimento) em pílula vermelha com "99+" e texto para leitor de tela; no trilho, ponto vermelho.
 - **Trilho**: "Recolher menu"/"Expandir menu" no rodapé (só no computador) alterna 240px ↔ 64px. A escolha
   fica no cookie `crm-sidebar-collapsed`, lido no layout raiz (`SidebarPreferenceProvider`): a página já
-  abre no estado certo. O Atendimento recolhe ao entrar e devolve ao sair, sem mudar a escolha (FR-043).
+  abre no estado certo. O Atendimento recolhe ao entrar e devolve ao sair, sem mudar a escolha.
 - **Rodapé**: "TEMA" com Padrão/Claro (Escuro quando liberado, ver "Tema de cada pessoa"); no trilho, um
   botão só que passa para o próximo tema.
 - **Cores** (`.crm-sidebar` em `src/styles/zaturno/crm.css`, pelo `data-theme-mode` do `<html>`): Padrão =
   tom escuro da cor da marca (empresa no CRM; azul Zaturno no hub e na administração), Claro = neutro
   claro, Escuro = neutro escuro; o item ativo na cor da marca. No tema Padrão, dentro de um CRM, vale o
-  fundo escolhido no cadastro (#189, `data-menu` no layout): Marca, Escuro (neutro escuro) ou Claro
+  fundo escolhido no cadastro (`data-menu` no layout): Marca, Escuro (neutro escuro) ou Claro
   (neutro claro, item ativo em tom claro da marca com o texto na cor dela).
 - **Hub**: Início · Meus CRMs (um item por CRM, com o ícone dele) · Grupo › Administração (só com acesso a alguma tela dela).
   **Administração**: Empresas, Usuários, Perfis, Integrações e Auditoria.
@@ -446,7 +460,7 @@ Regras:
   muitos elementos ou portais. Teste a tela real antes de adotar.
 - Grade com colunas pela largura (`CatalogCardGrid`): meça antes da primeira pintura
   (`useLayoutEffect`) e só então renderize os cards. Começar com 1 coluna e trocar depois faz o
-  `layout` deslizar um card por cima do outro (#78). Com movimento reduzido, os cards aparecem
+  `layout` deslizar um card por cima do outro. Com movimento reduzido, os cards aparecem
   direto (`initial={false}`), sem nem o fade.
 - Resposta otimista: mutações de efeito imediato atualizam o cache do TanStack Query antes da
   resposta; em falha, revertem com animação e mostram toast.
@@ -509,7 +523,7 @@ repassar ao elemento DOM.)
   (`IndicatorCard`) entram com Framer Motion.
 - Gráfico cujo recharts **esconde os valores enquanto anima** (ex.: `Funnel` com `LabelList`, que
   ainda reinicia a animação a cada medida do contêiner) desliga a animação do desenho e entra o bloco
-  com Framer Motion (`FunnelSteps`, 0,3 s): o valor aparece junto com a entrada (#78).
+  com Framer Motion (`FunnelSteps`, 0,3 s): o valor aparece junto com a entrada.
 - Acessibilidade e testes: cada gráfico tem `role="img"` + `aria-label` e uma tabela oculta
   (`ChartDataTable`, linhas com `data-barra`) com os mesmos números — `sr-only` no contêiner e
   nome em `aria-label`, nunca `<caption>` (o navegador desenha o caption fora da tabela oculta e
@@ -524,7 +538,7 @@ repassar ao elemento DOM.)
 - **Telefone brasileiro** (celular, fixo, WhatsApp) usa `PhoneInput` (`src/components/crm/phone-input.tsx`)
   com `{...register(campo)}`: máscara ao digitar e ao colar (`maskPhoneBR`, `src/lib/phone-mask.ts`),
   `(43) 90000-0001`/`(41) 3333-0000`, mantendo o cursor. Texto iniciado por `+` ou `0` fica sem
-  máscara. A normalização para E.164 continua no schema (GO-DEV-831).
+  máscara. A normalização para E.164 continua no schema.
 - Botão de envio mostra estado de carregamento e fica desabilitado durante o envio; resultado via
   toast do sonner.
 - **Assistente por etapas**: "Próximo" e "Enviar" são botões distintos (`key` diferente) e o
@@ -532,7 +546,7 @@ repassar ao elemento DOM.)
   `"submit"` ao avançar para a última etapa envia o formulário no meio do clique (o cliente era
   cadastrado ao abrir a aba Contatos). Ver `ClientFormDialog` e `UserFormDialog`.
 
-### Padrão único de erro (#76)
+### Padrão único de erro
 
 Vale para todos os formulários (páginas e modais). Não crie outro componente de mensagem de erro.
 
@@ -644,7 +658,7 @@ Regra obrigatória em diálogos, abas, cards e passos de assistente:
   filtros de lista.
 - **Valores em R$** usam `MoneyInput` (`crm/money-input.tsx`, digitação bancária do Smart Desk,
   `formatNumberBR`/`parseBankingInputBR` de `src/lib/format.ts`); nunca `type="number"` para dinheiro.
-  Edição (`crm/use-banking-input.ts`, #58): ao entrar no campo (clique ou Tab) o valor vem
+  Edição (`crm/use-banking-input.ts`): ao entrar no campo (clique ou Tab) o valor vem
   selecionado; digitar sobre a seleção substitui só o selecionado (tudo selecionado: a contagem
   recomeça, "1" = 0,01); sem seleção, o dígito entra no cursor e o cursor fica no lugar após a
   reformatação (`applyBankingEdit`/`caretFromRightDigits`); Backspace/Delete sobre tudo = 0,00;
@@ -653,7 +667,7 @@ Regra obrigatória em diálogos, abas, cards e passos de assistente:
   o aviso `RejectedInputHint` ("Use só números: sinal de menos e letras não são aceitos.", animado,
   `role="status"`), que some na próxima edição válida ou ao sair do campo — vírgula, ponto, setas e
   atalhos não avisam; o aviso não é erro (não marca o campo nem impede salvar). O `NumberInput` faz o
-  mesmo (GO-DEV-849). Limite de 15 dígitos. Vale para todos os usos (preços, ofertas, cotações, metas, campo Moeda do cliente).
+  mesmo. Limite de 15 dígitos. Vale para todos os usos (preços, ofertas, cotações, metas, campo Moeda do cliente).
   **Valor opcional em que vazio ≠ 0** (ex.: condição de pagamento sem preço na aba Preços do produto,
   campo Moeda não obrigatório): `<MoneyInput allowEmpty value={number | null} onChange={(v: number | null) => …} />`.
   `null` aparece vazio; apagar todos os dígitos (Backspace/Delete, `onChange` nativo sem dígitos ou colar
@@ -702,7 +716,7 @@ próprios.
 Usam: Funil (Última movimentação), Ofertas (Período de vigência), Campanhas (Período de criação),
 Auditoria (Período) e Dashboard (período Personalizado).
 
-### Regra única de busca das listas (issue #74)
+### Regra única de busca das listas
 
 Toda busca de lista (Funil, Campanhas, Produtos, Ofertas, Clientes, Atendimento, Nova conversa e
 Administração) segue a mesma regra, com os helpers de `src/lib/text/search.ts`:

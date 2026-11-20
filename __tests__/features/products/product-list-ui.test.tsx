@@ -102,7 +102,7 @@ describe('preço da UF, ordenação e Cards/Lista no cartão de filtros', () => 
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ ordem: 'preco_desc' }))
   })
 
-  it('com os campos personalizados ligados, Ordenar e Exibir ficam na linha própria do fim com todas as opções (GO-DEV-795)', () => {
+  it('com os campos personalizados ligados, Ordenar e Exibir ficam na linha própria do fim com todas as opções', () => {
     const field = (chave: string, rotulo: string, tipo: string, opcoes: string[] = []) => ({ id: chave, chave, rotulo, tipo, opcoes }) as unknown as CustomFieldDto
     const fieldFilters = [field('pneus', 'Pneus', 'texto'), field('linha', 'Linha', 'lista', ['Carga']), field('aplicacao', 'Aplicação', 'lista', ['Rodoviária']), field('eixo', 'Posição de eixo', 'lista', ['Tração']), field('medida', 'Medida', 'texto')]
     render(<ProductFilters values={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} onClear={vi.fn()} total={3} categorias={[]} ufsComPreco={[]} fieldFilters={fieldFilters} view="cards" onViewChange={vi.fn()} />)

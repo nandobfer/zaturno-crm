@@ -135,7 +135,7 @@ async function toIncoming(message: IMessage, supports: { audio: boolean; image: 
     const kind = message.tipo === "media" ? message.conteudo?.midia?.mediaType : null
     if (kind !== "audio" && kind !== "image") return { tipo: "nao_suportada", texto: message.conteudo?.texto ?? null, arquivo: null }
     const tipo = kind === "audio" ? "audio" : "foto"
-    // Áudio transcrito (GO-DEV-768): o agente lê a transcrição com qualquer modelo, sem o arquivo.
+    // Áudio transcrito: o agente lê a transcrição com qualquer modelo, sem o arquivo.
     const transcricao = tipo === "audio" ? message.conteudo?.midia?.transcricao : null
     if (transcricao?.status === "pronta" && transcricao.texto?.trim()) return { tipo, texto: transcricao.texto.trim(), arquivo: null, transcricao: "pronta" }
     if (transcricao) return { tipo, texto: null, arquivo: null, transcricao: "falha" }

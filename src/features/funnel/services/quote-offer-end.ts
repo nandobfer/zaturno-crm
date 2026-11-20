@@ -3,7 +3,7 @@ import { Offer } from "@/lib/db/models/Offer"
 
 /**
  * Fim da oferta mais próxima entre os itens de uma cotação (base da validade quando o envio não tem prazo).
- * Compartilhado pela Lista do funil (`loadQuoteFacts`) e pela cotação não fechada (GO-DEV-968), para as duas
+ * Compartilhado pela Lista do funil (`loadQuoteFacts`) e pela cotação não fechada, para as duas
  * contas nunca divergirem.
  */
 

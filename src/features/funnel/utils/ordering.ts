@@ -1,7 +1,7 @@
 /**
  * Ordem dos cards numa coluna (research R7): número; novo card no TOPO (`min − 1024`); soltar
  * entre A e B usa a média; rebalanceia a coluna quando a diferença fica menor que 1e-6.
- * A ordem só muda por ação do usuário (FR-024).
+ * A ordem só muda por ação do usuário.
  */
 
 export const ORDER_STEP = 1024

@@ -24,7 +24,7 @@ export const leadListQuerySchema = z.object({
 export type LeadListQuery = z.infer<typeof leadListQuerySchema>
 
 /**
- * Visão Lista (GO-DEV-754): os filtros do kanban + os da lista, ordenação por coluna
+ * Visão Lista: os filtros do kanban + os da lista, ordenação por coluna
  * (`coluna:asc|desc`; vazio = ordem do funil), página e campos personalizados pedidos.
  */
 const tableFilterFields = {
@@ -32,7 +32,7 @@ const tableFilterFields = {
     parado: z.enum(IDLE_BUCKETS).optional(),
     cotacao: z.enum(QUOTE_FILTERS).optional(),
     janela: z.enum(WINDOW_FILTERS).optional(),
-    // Recortes de "Cotação: Não fechada" (GO-DEV-968); só valem com `cotacao=nao_fechada`.
+    // Recortes de "Cotação: Não fechada"; só valem com `cotacao=nao_fechada`.
     ncPeriodo: z.enum([...UNCLOSED_PERIOD_SHORTCUTS, UNCLOSED_PERIOD_BETWEEN]).optional(),
     ncDe: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida").optional(),
     ncAte: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida").optional(),
@@ -71,7 +71,7 @@ export type LeadTableFiltersBody = z.input<typeof leadTableFiltersSchema>
 
 export const leadTableQuerySchema = leadTableFiltersShape
     .extend({
-        /** A coluna "Cotação não fechada" está visível: só então a página carrega as cotações (GO-DEV-968). */
+        /** A coluna "Cotação não fechada" está visível: só então a página carrega as cotações. */
         ncColuna: z.literal("1").optional(),
         pagina: z.coerce.number().int().min(1).max(10_000).default(1),
         porPagina: z.coerce

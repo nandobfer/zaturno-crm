@@ -14,7 +14,7 @@ export interface IConversation {
     responsavelId: Types.ObjectId | null
     assumidaEm: Date | null
     /**
-     * Bolsão (GO-DEV-708): sem responsável e enviada ao Bolsão pela regra da carteira. Limpo ao
+     * Bolsão: sem responsável e enviada ao Bolsão pela regra da carteira. Limpo ao
      * assumir/atribuir; a conversa já atribuída não volta sozinha quando o cliente fica inativo.
      */
     bolsaoDesde?: Date | null

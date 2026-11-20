@@ -1,7 +1,7 @@
 import { BASE_CONDITION } from "./pricing"
 
 /**
- * Regras de preço maior que zero (GO-DEV-763, #54), puras: as mesmas na tela, na API da tela, nas
+ * Regras de preço maior que zero, puras: as mesmas na tela, na API da tela, nas
  * planilhas e na API de entrada. Produto ativo precisa de preço à vista maior que R$ 0,00; em cada
  * UF e condição, vazio = sem preço e 0 é recusado. Produto inativo pode ficar com R$ 0,00.
  */

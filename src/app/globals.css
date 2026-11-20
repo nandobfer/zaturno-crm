@@ -4,7 +4,7 @@
 @import "../styles/zaturno/crm.css";
 
 /*
- * Design System Zaturno (ADR 0005): tokens --sp-* em ../styles/zaturno/tokens (vindos do DS, não editar) e as
+ * Design System Zaturno: tokens --sp-* em ../styles/zaturno/tokens (vindos do DS, não editar) e as
  * adaptações do CRM em ../styles/zaturno/crm.css (neutros de hoje, paleta Zaturno, ponte do shadcn).
  * O modo escuro segue data-theme no <html> (`@custom-variant dark` em tokens/tailwind.css).
  *
@@ -56,7 +56,7 @@
 
 @theme {
   /*
-   * Cores SEMÂNTICAS fixas (não são de marca): posicionamento e uso vêm do protótipo da PO.
+   * Cores SEMÂNTICAS fixas (não são de marca): posicionamento e uso seguem o Design System Zaturno.
    * Cores de marca sempre vêm do cadastro da empresa.
    */
   --color-stage-prospeccao: #a1a1aa;

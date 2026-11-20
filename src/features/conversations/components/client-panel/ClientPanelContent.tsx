@@ -50,7 +50,7 @@ export interface ClientPanelContentProps {
 
 /**
  * Conteúdo do painel do cliente da conversa, comum ao modal (`ClientSidePanel`) e à coluna ao lado
- * da conversa (`ClientDockedPanel`, GO-DEV-900): as MESMAS seções da ficha (FR-041), propostas e,
+ * da conversa (`ClientDockedPanel`): as MESMAS seções da ficha, propostas e,
  * no fim, os painéis da fonte de clientes (issue #218).
  */
 export function ClientPanelContent({ slug, clientId, conversationId, contactId, open, renderHeader, bodyClassName }: ClientPanelContentProps) {

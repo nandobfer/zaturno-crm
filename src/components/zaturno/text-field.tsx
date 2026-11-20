@@ -52,12 +52,12 @@ export type TextFieldProps = Omit<React.ComponentProps<"input">, "size" | "prefi
   suffix?: string;
   /**
    * Asterisco de obrigatório só no visual, sem o `required` nativo (que liga a validação do navegador num form sem
-   * noValidate). Adaptação do CRM, ADR 0005.
+   * noValidate). Adaptação do CRM.
    */
   isRequired?: boolean;
   /** Carregamento ligado ao campo (busca, validação no servidor). O campo continua editável. */
   isLoading?: boolean;
-  /** Conteúdo no fim da caixa, depois do valor (ex.: botão de mostrar a senha). Adaptação do CRM, ADR 0005. */
+  /** Conteúdo no fim da caixa, depois do valor (ex.: botão de mostrar a senha). Adaptação do CRM. */
   elemAfterInput?: React.ReactNode;
   className?: string;
   /** Classes do input em si (alinhamento de números, por exemplo). */

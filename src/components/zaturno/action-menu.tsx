@@ -15,7 +15,7 @@ export type ActionMenuItem =
       /** Ícone do registro ou, enquanto faltar nele (#191), um componente do lucide. */
       icon?: IconName | LucideIcon;
       /**
-       * Uma linha abaixo do rótulo explicando a opção (adaptação do CRM, ADR 0005), como nos menus de importar e exportar.
+       * Uma linha abaixo do rótulo explicando a opção (adaptação do CRM), como nos menus de importar e exportar.
        * Com descrição, o ícone fica na cor da marca e alinhado ao rótulo.
        */
       description?: React.ReactNode;
@@ -34,7 +34,7 @@ export type ActionMenuProps = {
   trigger?: React.ReactElement;
   size?: ButtonSize;
   align?: "start" | "end";
-  /** Texto acima das opções, separado delas (adaptação do CRM, ADR 0005): "Exportar 120 clientes do filtro". */
+  /** Texto acima das opções, separado delas (adaptação do CRM): "Exportar 120 clientes do filtro". */
   header?: React.ReactNode;
   /** Largura do menu (CSS). Padrão: a do conteúdo, no mínimo 12rem. Menus com descrição usam "18rem". */
   width?: string;
@@ -43,7 +43,7 @@ export type ActionMenuProps = {
 /**
  * Menu com ações sobre um registro, atrás de um botão ("Mais ações"). Teclado: setas navegam,
  * Enter executa, Esc fecha e devolve o foco ao botão, digitar pula para a ação.
- * Adaptação do CRM (ADR 0005): o menu abre e fecha com Framer Motion.
+ * Adaptação do CRM: o menu abre e fecha com Framer Motion.
  */
 export function ActionMenu({ items, label = "Mais ações", trigger, size = "md", align = "end", header, width }: ActionMenuProps) {
   const [open, setOpen] = useState(false);

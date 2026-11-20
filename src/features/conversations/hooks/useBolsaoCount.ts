@@ -9,7 +9,7 @@ import type { BolsaoCountDto } from "../types"
 import { conversationKeys, pollInterval } from "./useConversations"
 
 /**
- * Contador do chip "Bolsão" (GO-DEV-708): escopo do usuário + filiais e cidades selecionadas (issue #245),
+ * Contador do chip "Bolsão": escopo do usuário + filiais e cidades selecionadas (issue #245),
  * sem depender da busca. Traz também as cidades do Bolsão (opções do filtro). Atualizado pelo tempo real
  * da lista (ou por consulta periódica sem Pusher).
  */

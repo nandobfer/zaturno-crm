@@ -2,7 +2,7 @@
 
 Guia normativo para qualquer IA que trabalhe neste repositório.
 
-O CRM Marketing Campanhas é um **multiplicador de CRM**: cada empresa tem o seu CRM, com
+O Zaturno CRM é um **multiplicador de CRM**: cada empresa tem o seu CRM, com
 identidade visual própria, todos servidos pelo mesmo app, no mesmo domínio e no mesmo banco. A
 empresa é selecionada pela URL através do seu identificador (`slug`). A constituição do projeto
 está em `.specify/memory/constitution.md` e prevalece sobre este guia em caso de conflito.
@@ -18,7 +18,7 @@ Antes de implementar, leia nesta ordem:
    - Recursos, telas, módulos ou APIs sujeitos a autorização: `aicontext/modules/permissions.md`
    - Módulos de negócio: `aicontext/modules/*.md`
    - UI, tema, componentes e animações: `aicontext/use-para-atualizar-tema-e-componentes-ui.md` +
-     `adrs/0005-design-system-e-marca-zaturno.md` + `references/smart-desk` (implementação) — ver seção 3,
+     `references/smart-desk` (implementação, opcional) — ver seção 3,
      "Referências para construção" e "Experiência do usuário e animações"
    - Tempo real: seção 3, "Tempo real (Pusher)"
 
@@ -77,9 +77,10 @@ Antes de implementar, leia nesta ordem:
 O diretório `./references` (ignorado pelo git) reúne as referências usadas para construir o CRM.
 Nada dentro dele é código deste projeto.
 
-- **`references/smart-desk`** — outro repositório (link simbólico para o Smart Desk, ignorado pelo
-  git). É a referência **técnica**: estrutura de pastas, padrões de código, componentes, animações,
-  estilos, hooks, testes e documentação.
+- **`references/smart-desk`** — outro repositório (link simbólico local **opcional** para o Smart
+  Desk, ignorado pelo git; pode não existir na sua máquina). Quando presente, é a referência
+  **técnica**: estrutura de pastas, padrões de código, componentes, animações, estilos, hooks, testes
+  e documentação. **Se ele não existir, siga os padrões já presentes neste repositório.**
   - Os arquivos podem ser **lidos e copiados** (e adaptados) para este repositório.
   - **Nunca importe** arquivos do Smart Desk (`import ... from '../references/smart-desk/...'`,
     alias, `tsconfig` paths ou dependência apontando para ele).
@@ -98,10 +99,12 @@ Nada dentro dele é código deste projeto.
   servidor; nunca confie em `companyId` enviado pelo cliente no corpo da requisição.
 - Trocar de empresa é navegar para outro slug. A sessão não fica presa a uma empresa.
 - Empresas têm filiais. Usuários são vinculados a empresas e, opcionalmente, a filiais. Um cargo
-  pode restringir escopos de dados definidos pelo CRM — `filial` (filiais vinculadas ao usuário
-  naquela empresa) e `carteira` (itens próprios e sem responsável); com restrição e sem valores,
-  o escopo é vazio, nunca global. Ordem: autenticação → acesso à empresa (404) → permissão (403)
-  → escopos.
+  pode restringir escopos definidos pelo CRM — `empresa` (acesso à empresa: sem a restrição, o
+  cargo alcança todas as empresas ativas; com ela, só as vinculadas ao usuário — regra em
+  `resolveCompanyAccess`, `src/lib/auth/context.ts`), `filial` (filiais vinculadas ao usuário
+  naquela empresa; exige `empresa`) e `carteira` (itens próprios e sem responsável); com restrição
+  e sem valores, o escopo é vazio, nunca global. Ordem: autenticação → acesso à empresa (404) →
+  permissão (403) → escopos.
 
 ### APIs
 
@@ -127,10 +130,10 @@ Nada dentro dele é código deste projeto.
 ### UI e frontend
 
 - Prefira os componentes do **Design System Zaturno** (`src/components/zaturno`) e, enquanto a
-  migração da #191 não termina, os Shadcn/Radix já disponíveis; crie wrappers por composição em vez de
+  migração não termina, os Shadcn/Radix já disponíveis; crie wrappers por composição em vez de
   reescrever componentes. Antes de criar componente, procure um equivalente em `src/components/zaturno`
   e `src/components/crm`. Divergências do DS adotadas pelo CRM (acabamento, moldura, recharts,
-  Framer Motion, sonner) estão no ADR 0005.
+  Framer Motion, sonner) estão em `aicontext/use-para-atualizar-tema-e-componentes-ui.md`.
 - Não coloque regra de negócio complexa dentro de componentes. Extraia lógica para hooks
   (`use*`), serviços ou utilitários da feature.
 - Componentes devem ter responsabilidade única e até ~200 linhas; ao se aproximar, decomponha.
@@ -162,7 +165,7 @@ Nada dentro dele é código deste projeto.
 ### Experiência do usuário e animações (Framer Motion)
 
 - A experiência do usuário é prioridade absoluta do produto. A referência de sensação e ritmo é o
-  Smart Desk; a referência visual é o protótipo.
+  Smart Desk; a referência visual é o Design System Zaturno.
 - **Anime sempre que for adequado, e sempre com Framer Motion** (`framer-motion`). Casos em que a
   animação é esperada:
   - entrada/saída de elementos, diálogos, drawers, popovers e toasts (`AnimatePresence`);
@@ -307,7 +310,7 @@ dupliquem a função de uma já adotada.
 - Aplicação: app Next.js único, gerenciado com pnpm
 - Framework: Next.js 16 + React 19
 - Linguagem: TypeScript 5 em modo strict
-- UI: Tailwind CSS 4 + Design System Zaturno (tokens `--sp-*` e `src/components/zaturno`, ADR 0005) +
+- UI: Tailwind CSS 4 + Design System Zaturno (tokens `--sp-*` e `src/components/zaturno`) +
   Shadcn/ui + Radix (pacote único `radix-ui`)
 - Auth: a definir — Auth.js (ver `docs/todo-auth.md`)
 - Banco: MongoDB + Mongoose
@@ -342,7 +345,7 @@ dupliquem a função de uma já adotada.
 - Agendador interno (integrações/Crons, como no Smart Desk): `instrumentation.ts` no Docker;
   `vercel.json` com cron `* * * * *` → `GET /api/routines/scheduler-tick` na Vercel
 - Integrações (cópia do Smart Desk): terminal de logs com `@xterm/xterm` (+ `@xterm/addon-fit`,
-  `@xterm/addon-search`), e-mail com `nodemailer`, Swagger UI com `swagger-ui-dist`
+  `@xterm/addon-search`), e-mail com `nodemailer`, Swagger UI via CDN (unpkg), sem dependência
 
 ## 6. Padrão de testes
 
@@ -363,9 +366,11 @@ dupliquem a função de uma já adotada.
 - **Teste de componente/hook declara `@vitest-environment happy-dom`.** O ambiente padrão do
   projeto é `node` (o `vitest.config.ts` não troca o global); o DOM entra por arquivo. O happy-dom
   monta em ~metade do tempo do jsdom, e é o que torna a suíte paralela viável.
-- **`jsdom` é exceção, não padrão.** Hoje só 4 arquivos pedem jsdom
-  (`CampaignWizard`, `navigation-guard`, `company-hub-view`, `api-tokens-card`) porque dependem de
-  interceptação de navegação, cor computada (`rgb()` vs hex) ou `navigator.clipboard` getter-only.
+- **`jsdom` é exceção, não padrão.** Hoje 7 arquivos declaram jsdom: `CampaignWizard` e
+  `navigation-guard` (interceptação de navegação), `company-hub-view` (cor computada, `rgb()` vs
+  hex), `api-tokens-card` (`navigator.clipboard` getter-only), e `chart-animation`,
+  `catalog-card-grid` e `offer-active-toggle`, que não registram motivo no docblock (candidatos a
+  voltar para o happy-dom).
   Ao criar um teste de UI, comece com happy-dom e só troque se a semântica faltante for necessária
   de fato — e registre o motivo junto do docblock.
 - **Não conte com animação real.** O setup de DOM desliga as animações nativas
@@ -389,7 +394,7 @@ dupliquem a função de uma já adotada.
     `pnpm vitest run __tests__/features/campaigns/audience.test.ts` ou a pasta do
     módulo (`pnpm vitest run __tests__/features/funnel`);
   - pelo grafo de imports dos arquivos modificados no git: `pnpm vitest run --changed` (ou
-    `pnpm vitest run --changed origin/dev` para comparar com a branch base). O `vitest.config.ts`
+    `pnpm vitest run --changed origin/main` para comparar com a branch base). O `vitest.config.ts`
     tira o `package.json` dos `forceRerunTriggers` para que uma mudança de versão não dispare a
     suíte inteira; alterar o próprio `vitest.config.ts` ainda dispara, então nesse caso rode os
     arquivos de teste pelo caminho;
@@ -422,6 +427,7 @@ Ao criar um `git worktree` para trabalhar numa branch/issue:
 
 ## 9. Referência de issue em cada commit
 
+- As issues do projeto ficam no GitHub Issues do repositório `nandobfer/zaturno-crm`.
 - **Quando o trabalho se originar de uma issue, o título do commit deve obrigatoriamente terminar
   com `(#<número>)`**, por exemplo: `feat(campaigns): adiciona listagem de campanhas (#12)`.
 - A referência não pode ser omitida mesmo que a issue já tenha sido citada na conversa, branch ou
@@ -444,7 +450,7 @@ Ao criar um `git worktree` para trabalhar numa branch/issue:
 8. Se a tarefa veio de uma issue, confirmei o sufixo `(#<número>)` no título do commit.
 9. Se criei, alterei ou removi endpoint público por token, atualizei a especificação OpenAPI no
    mesmo commit.
-10. Não importei nem alterei arquivos de `references/`.
+10. Não importei nem alterei arquivos de `references/` (quando existirem).
 11. Animei com Framer Motion as transições adequadas, respeitando movimento reduzido, e usei
     resposta otimista com reversão nas mutações de efeito imediato.
 12. Eventos de tempo real são disparados pelo servidor, em canais privados da empresa, com payload

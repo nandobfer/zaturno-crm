@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils"
 
 interface InteractiveButtonsProps {
     buttons: Array<{ id: string; title: string }>
-    /** Só a ÚLTIMA mensagem, com cliente fora de opt-out, ainda aceita escolha (FR-038). */
+    /** Só a ÚLTIMA mensagem, com cliente fora de opt-out, ainda aceita escolha. */
     active: boolean
     chosenId: string | null
 }

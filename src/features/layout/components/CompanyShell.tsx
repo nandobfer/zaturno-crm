@@ -24,13 +24,13 @@ interface CompanyShellProps {
     children: ReactNode
 }
 
-/** Atendimento abre com o menu recolhido e em tela cheia (FR-043). */
+/** Atendimento abre com o menu recolhido e em tela cheia. */
 const IMMERSIVE_HREFS = ["/atendimento"] as const
 
 export function CompanyShell({ slug, companyName, logoUrl, icone, children }: CompanyShellProps) {
     // Na área toda: sincronizar em Configurações também desatualiza a ficha e a lista guardadas no cache.
     useClientsRealtime()
-    // Aviso de conversa atribuída/transferida em qualquer tela da empresa (GO-DEV-710).
+    // Aviso de conversa atribuída/transferida em qualquer tela da empresa.
     useConversationAssignmentNotifications()
     // Passagem do Agente Vendedor para o vendedor da carteira (issue #30).
     useAgentHandoffNotifications()

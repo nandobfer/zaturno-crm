@@ -33,7 +33,7 @@ function endedFor(offer: OfferRow | undefined, item: Pick<IQuoteItem, "offerItem
 export type QuoteForOffers = Pick<IQuote, "itens" | "filialVenda">
 
 /**
- * Filial que vale para as ofertas da cotação: a filial da venda gravada nela (ADR 0004), a mesma
+ * Filial que vale para as ofertas da cotação: a filial da venda gravada nela, a mesma
  * que a precificou. `fallbackFilialId` (a do cliente) só vale para cotações antigas, sem ela.
  */
 export const quoteBranchId = (quote: Pick<QuoteForOffers, "filialVenda">, fallbackFilialId: string | null) =>

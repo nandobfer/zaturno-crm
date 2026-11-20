@@ -20,7 +20,7 @@ import { knowledgeFileType, knowledgeStatusOf, normalizeKnowledgeText } from "./
 
 /**
  * Documentos da base de conhecimento (SOMENTE servidor): lista, envio direto ao storage por URL
- * assinada (STD-038), confirmação, ativar/inativar, troca do arquivo, exclusão e nova tentativa. Toda
+ * assinada, confirmação, ativar/inativar, troca do arquivo, exclusão e nova tentativa. Toda
  * consulta filtra pela empresa; documento de outra empresa = 404. Mutações auditadas
  * (`BaseConhecimento`) e avisadas em tempo real (`sales-agent-knowledge-updated`, só ids).
  */
@@ -126,8 +126,8 @@ export async function createKnowledgeUploadUrl(ctx: CompanyContext, input: Knowl
     await assertReadingAvailable()
     const key = salesAgentKnowledgeKey(ctx.companyId, documentId, versao, input.nomeArquivo)
     try {
-        // Validade curta (STD-038: até 5 min): o S3 confere a assinatura no início do PUT, então o envio longo segue valendo.
-        // Tamanho assinado (STD-038): arquivo de outro tamanho é recusado pelo storage; a confirmação ainda confere no storage.
+        // Validade curta (até 5 min): o S3 confere a assinatura no início do PUT, então o envio longo segue valendo.
+        // Tamanho assinado: arquivo de outro tamanho é recusado pelo storage; a confirmação ainda confere no storage.
         return { documentId, key, uploadUrl: await getUploadUrl(key, type.mimeType, UPLOAD_URL_SECONDS, "browser", input.tamanho, { signSize: true }), mimeType: type.mimeType }
     } catch {
         throw new DomainError(503, "O armazenamento de arquivos não está configurado. Fale com o administrador.", "STORAGE_UNAVAILABLE")

@@ -19,7 +19,7 @@ interface ConversationPreviewCardProps {
 }
 
 /**
- * Conversa na ficha (FR-028): a mesma linha do tempo do Atendimento, somente leitura e em tempo
+ * Conversa na ficha: a mesma linha do tempo do Atendimento, somente leitura e em tempo
  * real, com a situação da janela de 24 h.
  */
 export function ConversationPreviewCard({ slug, preview, contactName, optOut, startAction }: ConversationPreviewCardProps) {

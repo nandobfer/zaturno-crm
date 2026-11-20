@@ -14,7 +14,7 @@ import { paymentConditionKeyFromLabel, type PaymentConditionData, type PaymentCo
 import type { PaymentConditionDto } from "../types"
 
 /**
- * Condições de pagamento da empresa (ADR 0004). A base `a_vista` é criada sob demanda (upsert
+ * Condições de pagamento da empresa. A base `a_vista` é criada sob demanda (upsert
  * idempotente) e vem sempre primeiro; as demais seguem a `ordem`. O nome é o cabeçalho da coluna na
  * planilha de preços, por isso é único entre as ativas. Toda leitura e gravação filtra pela empresa.
  */

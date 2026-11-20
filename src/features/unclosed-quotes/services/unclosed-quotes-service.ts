@@ -10,7 +10,7 @@ import { lastPurchaseMonths, purchaseHistoryAvailability, type PurchaseHistoryAv
 import { classifyQuote, clientExits, type UnclosedQuote, type UnclosedQuoteInput } from "../utils/unclosed-quotes"
 
 /**
- * Cotações não fechadas da empresa (GO-DEV-968, issue #244), já com a saída do cliente aplicada. Usado pelo
+ * Cotações não fechadas da empresa, já com a saída do cliente aplicada. Usado pelo
  * Segmento da campanha, pelos públicos prontos e pela Lista do funil: os três leem a MESMA lista e só depois
  * aplicam os recortes (`utils/unclosed-quotes.ts`), então devolvem os mesmos clientes para os mesmos recortes.
  * Sempre filtrado pelo `companyId`; o escopo de quem consulta é aplicado por quem chama.

@@ -1,6 +1,6 @@
 # Módulo: Dashboard
 
-Spec 001, US5 (FR-061–FR-071). Tela inicial da empresa com abas por papel, filtros na URL,
+Tela inicial da empresa com abas por papel, filtros na URL,
 indicadores com tendência e estados independentes por aba. Gráficos com recharts (Chart do
 shadcn), todos com tooltip, nas cores da empresa (`--chart-1..6`, sempre geradas da cor da marca por
 `brandChartPalette`, aplicadas pela página; não são configuráveis). Padrão de gráficos:
@@ -26,7 +26,7 @@ empresa). A página resolve a empresa (`notFound()` para slug inexistente/sem ac
 restringe por filial e o usuário não tem filial vinculada, mostra o estado de escopo vazio
 (`ProvisionalHome emptyScope`) em vez de números.
 
-## Abas por papel (FR-061) e aba lembrada (FR-070)
+## Abas por papel e aba lembrada
 
 `dashboardTabs(can)` deriva o papel das permissões:
 
@@ -49,7 +49,7 @@ primeira disponível (`initialTab`). Barra de abas WAI-ARIA (setas/Home/End), su
 (ex.: o endereço antigo `/{slug}/agente-vendedor`) escolhe a aba uma vez, vira a lembrada e sai da
 URL; aba não permitida é ignorada.
 
-## Filtros (FR-062)
+## Filtros
 
 Na URL (`useUrlFilters`, defaults omitidos), portanto preservados ao trocar de aba:
 
@@ -65,7 +65,7 @@ Filtros de tela só restringem: o servidor sempre aplica `companyId` + escopo do
 
 A aba "Por campanha" esconde esses filtros e usa os próprios (ver abaixo).
 
-## Tendência (FR-063)
+## Tendência
 
 Indicadores com período vêm como `{ valor, anterior, tendencia }` contra o período anterior de
 mesmo tamanho. Variação menor que 2% é "estável"; sem comparação ("Todo o período", anterior
@@ -76,12 +76,12 @@ mostra seta + rótulo e o valor anterior. `null` é exibido como "sem dado", nun
 
 | Aba | Endpoint | Conteúdo |
 |---|---|---|
-| Minhas filas (FR-064; antes "Meu dia" — renomeada na issue #90, que criou a tela Meu dia do menu Vendas; o id `meu-dia` da aba continua, para a aba lembrada e os links) | `my-day` | Filas de FR-046 das minhas conversas com destaque das críticas (cards + rosca "Minhas conversas por fila", críticas em vermelho); "Próximas ações" (até 8, link `/{slug}/atendimento?conversa={id}`); leads quentes (4–5) e recém-atribuídos (links `/{slug}/funil/{clientId}`) |
-| Meus resultados (FR-065) | `my-results` | Cards de convertido, respostas, tempo médio de resposta e leads sem proposta (crítico quando > 0); medidor da taxa de conversão (sobre valor, com o valor anterior) e funil de valor "Do potencial ao convertido" (Venda quente, carteira em cotação, convertido) — sem comparação com colegas; bloco "Metas das campanhas" (`my-campaign-goals`, ver "Metas das campanhas") |
-| Time (FR-066) | `team` | Cartões interativos (aguardando, SLA estourado, sem responsável, abandonadas, paradas) que expandem a lista de conversas; "Carga por vendedor" (barras empilhadas: demais, aguardando no prazo, SLA estourado); vendedores com filial em ordem alfabética, sem ranking; leads sem responsável com seletor (`funnel.assign`) |
-| Resultados (FR-067) | `results` | Convertido, cotação aceita de campanha, funil por etapa (degraus, com Perdido e Opt-out à parte; conta os leads com criação, mudança de etapa ou reabertura no período — `LeadEvent` `criacao`/`etapa`/`reabertura` —, cada um na etapa atual; "Todo o período" conta todos os leads do escopo), convertido por filial (`RankedBarsCard`: barras ordenadas por valor, 8 maiores no card e "Ver todas" em diálogo; regional no tooltip; sem dado no fim); para a Diretoria também rosca por regional e linha mês a mês contra o ano anterior (mês sem dado = lacuna); card "Metas das campanhas" (ver abaixo) |
-| Base (FR-068) | `base` | Só agregados: clientes, novos (tendência), com WhatsApp, opt-out, taxa de opt-out, não identificados; rosca "Alcance pelo WhatsApp" (`alcance`: com WhatsApp e sem opt-out × opt-out × sem WhatsApp; opt-out vence) e clientes por filial (`RankedBarsCard`: ordenado pela quantidade, 8 maiores + "Ver todas") |
-| Campanhas (FR-069) | `campaigns` | "Acompanhamento dos disparos" (agendadas, em envio e pausadas, nessa ordem e mais recentes primeiro; estado atual, **independe do período** e respeita só o filtro `campanha` — consulta própria, até 50) com anel de progresso do disparo (sem progresso enquanto o disparo pelo WhatsApp está em desenvolvimento); demais blocos usam as campanhas criadas no período; colunas de convertido por campanha (cor = situação) e pirulito da taxa de resposta; comparativo por campanha: disparos (enviados; hoje 0, disparo em desenvolvimento), taxa de resposta (respostas ÷ enviados), leads (`campanhaOrigemId`), opt-outs (clientes do público em opt-out depois do início), convertido (pela regra das linhas da campanha: as cotações aceitas dos leads da campanha em Convertido) e **meta financeira** (% atingida + status; "—" sem meta). Todas as colunas ordenam (`useTableSort` + `SortableTableHead`: 1º clique do maior para o menor, texto A→Z; "—" sempre no fim; linhas reordenam com `motion.tr`). Para a Diretoria com `dashboard.campaigns.costs`: **custo real** e retorno (em desenvolvimento: "—" com o aviso "Custo real das campanhas em desenvolvimento.") e taxa de opt-out (`services/campaigns-dashboard.ts`) |
+| Minhas filas (antes "Meu dia" — renomeada quando surgiu a tela Meu dia do menu Vendas; o id `meu-dia` da aba continua, para a aba lembrada e os links) | `my-day` | Filas de ação das minhas conversas com destaque das críticas (cards + rosca "Minhas conversas por fila", críticas em vermelho); "Próximas ações" (até 8, link `/{slug}/atendimento?conversa={id}`); leads quentes (4–5) e recém-atribuídos (links `/{slug}/funil/{clientId}`) |
+| Meus resultados | `my-results` | Cards de convertido, respostas, tempo médio de resposta e leads sem proposta (crítico quando > 0); medidor da taxa de conversão (sobre valor, com o valor anterior) e funil de valor "Do potencial ao convertido" (Venda quente, carteira em cotação, convertido) — sem comparação com colegas; bloco "Metas das campanhas" (`my-campaign-goals`, ver "Metas das campanhas") |
+| Time | `team` | Cartões interativos (aguardando, SLA estourado, sem responsável, abandonadas, paradas) que expandem a lista de conversas; "Carga por vendedor" (barras empilhadas: demais, aguardando no prazo, SLA estourado); vendedores com filial em ordem alfabética, sem ranking; leads sem responsável com seletor (`funnel.assign`) |
+| Resultados | `results` | Convertido, cotação aceita de campanha, funil por etapa (degraus, com Perdido e Opt-out à parte; conta os leads com criação, mudança de etapa ou reabertura no período — `LeadEvent` `criacao`/`etapa`/`reabertura` —, cada um na etapa atual; "Todo o período" conta todos os leads do escopo), convertido por filial (`RankedBarsCard`: barras ordenadas por valor, 8 maiores no card e "Ver todas" em diálogo; regional no tooltip; sem dado no fim); para a Diretoria também rosca por regional e linha mês a mês contra o ano anterior (mês sem dado = lacuna); card "Metas das campanhas" (ver abaixo) |
+| Base | `base` | Só agregados: clientes, novos (tendência), com WhatsApp, opt-out, taxa de opt-out, não identificados; rosca "Alcance pelo WhatsApp" (`alcance`: com WhatsApp e sem opt-out × opt-out × sem WhatsApp; opt-out vence) e clientes por filial (`RankedBarsCard`: ordenado pela quantidade, 8 maiores + "Ver todas") |
+| Campanhas | `campaigns` | "Acompanhamento dos disparos" (agendadas, em envio e pausadas, nessa ordem e mais recentes primeiro; estado atual, **independe do período** e respeita só o filtro `campanha` — consulta própria, até 50) com anel de progresso do disparo (sem progresso enquanto o disparo pelo WhatsApp está em desenvolvimento); demais blocos usam as campanhas criadas no período; colunas de convertido por campanha (cor = situação) e pirulito da taxa de resposta; comparativo por campanha: disparos (enviados; hoje 0, disparo em desenvolvimento), taxa de resposta (respostas ÷ enviados), leads (`campanhaOrigemId`), opt-outs (clientes do público em opt-out depois do início), convertido (pela regra das linhas da campanha: as cotações aceitas dos leads da campanha em Convertido) e **meta financeira** (% atingida + status; "—" sem meta). Todas as colunas ordenam (`useTableSort` + `SortableTableHead`: 1º clique do maior para o menor, texto A→Z; "—" sempre no fim; linhas reordenam com `motion.tr`). Para a Diretoria com `dashboard.campaigns.costs`: **custo real** e retorno (em desenvolvimento: "—" com o aviso "Custo real das campanhas em desenvolvimento.") e taxa de opt-out (`services/campaigns-dashboard.ts`) |
 
 **Valor convertido em todas as abas** (`features/dashboard/services/converted-value.ts`): o lead vale a
 soma das suas cotações aceitas. Vale para Convertido de Meus resultados (`convertedValueTotal`),
@@ -99,7 +99,7 @@ clientes da campanha).
 
 **Cabeçalho:** código, nome e pílula de status, mais a vigência do disparo: "Disparo desde
 dd/mm/aaaa até dd/mm/aaaa" com os envios concluídos; sem conclusão, "· pausado" para campanha
-Pausada e "· em andamento" para as demais (#133).
+Pausada e "· em andamento" para as demais.
 
 **Filtros (na URL, próprios da aba):** `campanhaId`, `diaDe`/`diaAte` (atalhos Hoje, Ontem e
 Últimos 7 dias; "Ver toda a campanha" limpa), `regional`, `filiais`, `vendedores` (os três últimos
@@ -198,7 +198,7 @@ atendimento, `EmptyState` "Nenhum atendimento no período" com "Limpar filtros" 
    limitada a 100%) e, ao lado, os cards Valor convertido e **Passados ao vendedor** (= KPI
    Passagens, com a divisão Vendedor × Bolsão da rosca Destino). A passagem não é etapa do funil: o
    agente converte sem passar e quem é passado pode não ter cotação do agente — como etapa, ela
-   zerava o funil antes de "Convertidos" (issue #128). O funil não é configurável.
+   zerava o funil antes de "Convertidos". O funil não é configurável.
 3. Evolução (`LinesChart`): atendimentos, passagens (data da passagem) e conversões (data do aceite);
    por dia até 31 dias, por semana acima.
 4. Motivos de passagem (barras, do maior para o menor) e Destino (rosca Vendedor × Bolsão).
@@ -218,12 +218,12 @@ refaz a aba em `conversation-updated`/`conversation-taken`/`lead-moved` (no máx
 "Conversão do agente" (`agentCampaignSummaries`, toda a vida da campanha); "—" quando o agente
 não atendeu.
 
-## Privacidade (FR-068)
+## Privacidade
 
 As visões da Diretoria (Resultados, Base, Campanhas) nunca exibem nome ou documento de cliente: os
 DTOs dessas abas não carregam esses campos.
 
-## Metas das campanhas (issue #69)
+## Metas das campanhas
 
 As metas cadastradas na campanha (`campaigns.md`, "Regras, metas e período") aparecem no
 dashboard com a MESMA regra do detalhe da campanha (realizado sobre `campaign-client-rows.ts`).
@@ -274,7 +274,7 @@ relatório). Mostra meta/realizado/ritmo/status da campanha inteira e só a cont
 vendedor ("Você: R$ …" na financeira, "Você: N clientes convertidos" na conversão), nunca números
 de outros vendedores. Sem campanha, o bloco não aparece.
 
-## Estados (FR-071)
+## Estados
 
 Cada aba tem a sua consulta (TanStack Query, `["dashboard", slug, endpoint, filtros]`) e o seu
 `TabContent`: skeleton no carregamento, `ErrorState` com "Tentar novamente" e `EmptyState` quando
@@ -297,7 +297,7 @@ não há dados. Erro em uma aba não afeta as outras.
 - `__tests__/app/api/dashboard.test.ts` também cobre o card de metas de Resultados e a coluna Meta
   financeira da aba Campanhas.
 - `__tests__/features/dashboard/sales-agent-aggregate.test.ts` — cotação do agente, validade,
-  atribuição, funil sem a passagem (regressão da issue #128), evolução dia/semana, variação, jogadas, grupos e filial.
+  atribuição, funil sem a passagem (regressão), evolução dia/semana, variação, jogadas, grupos e filial.
 - `__tests__/app/api/sales-agent-dashboard.test.ts` — aceite em outubro de cotação de setembro,
   cotação do vendedor fora, filtros, regras de carteira, resumo por campanha, rotas (403/404/400).
 - `__tests__/features/dashboard/legacy-agent-url.test.ts` — redirecionamento do endereço antigo.

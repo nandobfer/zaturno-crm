@@ -10,7 +10,7 @@ import { resolvePeriod } from "../utils/period"
 import { indicator } from "../utils/trend"
 
 /**
- * "Base" (Diretoria — só agregados, sem nome/documento, FR-068). "Campanhas" (FR-069) fica em
+ * "Base" (Diretoria — só agregados, sem nome/documento). "Campanhas" fica em
  * `campaigns-dashboard.ts`.
  */
 

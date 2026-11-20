@@ -7,7 +7,7 @@ import { withPermissionDependencies } from "@/lib/permissions/dependencies"
 import type { Migration } from "./index"
 
 /**
- * Visão Lista do Funil (GO-DEV-754, issue #68) em bancos que já têm perfis: liga "Mover etapa em
+ * Visão Lista do Funil em bancos que já têm perfis: liga "Mover etapa em
  * lote", "Marcar como perdido em lote" e "Exportar o funil" (com os requisitos `funnel.move` e
  * `funnel.mark_lost`) na Diretoria, no Gerente e no Supervisor. O Administrador já tem pelo
  * coringa; o Vendedor fica sem. Roda UMA vez (marcador em `schema_migrations`): o que o Admin

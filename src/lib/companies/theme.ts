@@ -1,5 +1,5 @@
 /**
- * Tema da empresa a partir das cores do cadastro, pelo whitelabel do Design System Zaturno (ADR 0005): a cor
+ * Tema da empresa a partir das cores do cadastro, pelo whitelabel do Design System Zaturno: a cor
  * cadastrada vira os 5 valores de marca (claro e escuro), mantendo o tom e ajustando só a luminosidade para o
  * contraste AA. Cor inválida → paleta da plataforma (Zaturno), que já vale no <html>.
  */

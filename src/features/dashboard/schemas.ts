@@ -2,7 +2,7 @@ import { z } from "zod"
 import { HANDOFF_REASONS, SEGMENTS } from "@/features/sales-agent/constants"
 import { PERIODS } from "./utils/period"
 
-/** Filtros do dashboard (na URL; preservados ao trocar de aba — FR-062). */
+/** Filtros do dashboard (na URL; preservados ao trocar de aba). */
 
 const objectId = z.string().regex(/^[a-f0-9]{24}$/i, "Identificador inválido")
 

@@ -65,7 +65,7 @@ beforeEach(() => {
   mocks.sendOutbound.mockResolvedValue({ status: 'sent', providerMessageId: 'wamid.T' })
 })
 
-describe('iniciar conversa por template (GO-DEV-709)', () => {
+describe('iniciar conversa por template', () => {
   it('quem inicia assume a conversa, mesmo sem conversations.take', async () => {
     const result = await startConversation(ctxWithout('conversations.take'), CONTACT, fields)
     expect(result.conversationId).toBe(CONV)

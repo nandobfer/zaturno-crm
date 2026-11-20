@@ -18,7 +18,7 @@ const STYLE: Record<CustomFieldHighlight["estilo"], string> = {
 
 /**
  * Faixa de destaques abaixo do nome do cliente: os campos personalizados marcados "Destacar no topo
- * da ficha", formatados pelo tipo (ADR 0002). Vazio some; sem destaque, nada.
+ * da ficha", formatados pelo tipo. Vazio some; sem destaque, nada.
  */
 export function ClientHighlights({ campos }: { campos: CustomFieldValues }) {
     const { data: defs = [] } = useActiveCustomFields("clientes")

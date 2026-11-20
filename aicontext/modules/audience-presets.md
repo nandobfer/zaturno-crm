@@ -1,4 +1,4 @@
-# Públicos prontos (issue #197, GO-DEV-881)
+# Públicos prontos
 
 Públicos de campanha que a empresa define uma vez e aplica com um clique na etapa Segmento ("Reativar
 inativos", "Segurar quem está esfriando"…). Um público pronto é **nome, descrição, ícone e os filtros do

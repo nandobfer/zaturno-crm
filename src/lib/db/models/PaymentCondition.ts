@@ -3,7 +3,7 @@ import { PAYMENT_CONDITION_VALUE_MODES, type PaymentConditionValueMode } from "@
 import { auditPlugin } from "../plugins/audit.plugin"
 
 /**
- * Condição de pagamento da empresa — `payment_conditions` (ADR 0004). A `chave` é a coluna dos
+ * Condição de pagamento da empresa — `payment_conditions`. A `chave` é a coluna dos
  * preços no produto (`products.precos[].valores.{chave}`) e nunca muda; `a_vista` é a base (preço
  * cheio), criada sob demanda e não arquivável. Arquivar tira das telas e mantém os preços gravados.
  */

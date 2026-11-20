@@ -59,7 +59,7 @@ export async function publishConversationOwnership(conversation: IConversation, 
 }
 
 /**
- * Aviso de atribuição/transferência (GO-DEV-710) só nos canais pessoais de quem recebe e de quem
+ * Aviso de atribuição/transferência só nos canais pessoais de quem recebe e de quem
  * perde a conversa (os toasts). As listas são atualizadas pelo `conversation-taken`.
  */
 export async function publishConversationAssigned(payload: ConversationAssignedPayload) {

@@ -28,7 +28,7 @@ export function compactUnclosedFilter(filter: UnclosedQuoteFilter): UnclosedQuot
 }
 
 /**
- * Recortes da cotação não fechada (GO-DEV-968): período, situação, motivo, produto e valor. O mesmo
+ * Recortes da cotação não fechada: período, situação, motivo, produto e valor. O mesmo
  * componente serve ao Segmento da campanha, aos públicos prontos e à Lista do funil.
  */
 export function UnclosedQuoteFields({ value, onChange, disabled }: UnclosedQuoteFieldsProps) {

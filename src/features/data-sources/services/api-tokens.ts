@@ -12,7 +12,7 @@ import type { ApiTokenDto } from "../types"
 export type { ApiTokenDto }
 
 /**
- * Tokens da API de entrada por empresa (ADR 0001; STD-027): gerar (o valor aparece uma vez),
+ * Tokens da API de entrada por empresa: gerar (o valor aparece uma vez),
  * listar (só prefixo e metadados), revogar e autenticar. Hash SHA-256 no banco. A lista da empresa
  * inclui, só para leitura, os tokens do SISTEMA que a alcançam (`system-api-tokens.ts`).
  */

@@ -19,10 +19,10 @@ import { FROZEN_STATUSES } from "@/features/campaigns/services/campaign-goal-tim
 import { brasiliaDay } from "@/features/offers/constants"
 
 /**
- * "Resultados" (FR-067): convertido, cotação aceita de campanha, funil por etapa e comparativos.
+ * "Resultados": convertido, cotação aceita de campanha, funil por etapa e comparativos.
  * Para a Diretoria (`dashboard.base`), também por filial/regional e mensal contra o ano anterior.
- * Ausência de dado é `null` (a tela declara "sem dado"), nunca zero. Sem nomes de clientes
- * (FR-068). Metas das campanhas: quantas atingiram a meta financeira e realizado × meta.
+ * Ausência de dado é `null` (a tela declara "sem dado"), nunca zero. Sem nomes de clientes.
+ * Metas das campanhas: quantas atingiram a meta financeira e realizado × meta.
  */
 
 /**

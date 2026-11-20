@@ -35,7 +35,7 @@ function periodIssues(value: UnclosedPeriod | null | undefined): Partial<Record<
 
 /**
  * Período da cotação (data do envio): Qualquer data, os atalhos relativos (calculados no dia do cálculo) ou
- * "Entre datas". Mesmo componente no Segmento, nos públicos prontos e na Lista do funil (GO-DEV-968).
+ * "Entre datas". Mesmo componente no Segmento, nos públicos prontos e na Lista do funil.
  */
 export function UnclosedPeriodField({ value, onChange, disabled }: UnclosedPeriodFieldProps) {
     const id = useId()

@@ -19,7 +19,7 @@ import { Section, TabContent } from "./TabContent"
 const ago = (value: string | null) => (value ? formatDistanceToNow(new Date(value), { addSuffix: true, locale: ptBR }) : null)
 const row = "flex items-center gap-2 rounded px-2 py-1.5 text-xs transition-colors hover:bg-muted"
 
-/** Aba "Minhas filas" (FR-064; antes "Meu dia"): filas com destaque das críticas, próximas ações, leads quentes e recém-atribuídos. */
+/** Aba "Minhas filas" (antes "Meu dia"): filas com destaque das críticas, próximas ações, leads quentes e recém-atribuídos. */
 export function MyDayTab({ filters }: { filters: DashboardFilters }) {
     const query = useMyDay(filters)
     return <TabContent query={query} label="as suas filas">{(data) => <MyDayContent data={data} />}</TabContent>

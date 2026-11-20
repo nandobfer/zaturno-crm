@@ -11,7 +11,7 @@ import { isSalesAgentInUse } from "@/features/sales-agent/services/agent-usage"
 export const metadata: Metadata = { title: PAGE_TITLES.dashboard }
 
 /**
- * Tela inicial da empresa (FR-061): `/{slug}` redireciona para cá. Sem filial vinculada quando o
+ * Tela inicial da empresa: `/{slug}` redireciona para cá. Sem filial vinculada quando o
  * cargo restringe por filial, mostra o estado de escopo vazio em vez de números.
  */
 export default async function DashboardPage({ params }: { params: Promise<{ slug: string }> }) {

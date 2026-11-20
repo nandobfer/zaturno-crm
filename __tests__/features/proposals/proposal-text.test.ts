@@ -7,7 +7,7 @@ const vars = proposalVariables({
   contatoNome: 'Marcos Oliveira',
   clienteNome: 'Auto Center Bom Jesus Ltda',
   clienteDocumento: '12.345.678/0001-90',
-  empresaNome: 'Ingá Pneus',
+  empresaNome: 'Órbita Pneus',
   filialNome: 'Maringá Centro',
   vendedor: { nome: 'Ana Ribeiro', telefone: '(44) 99644-1020', email: 'ana@exemplo.com' },
   clienteNomeFantasia: 'Bom Jesus',

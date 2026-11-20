@@ -21,17 +21,17 @@ import { NewConversationButton } from "./new-conversation/NewConversationButton"
 
 interface Selection {
     conversa: string
-    /** Painel do cliente aberto (GO-DEV-900). */
+    /** Painel do cliente aberto. */
     painel: "" | "cliente"
 }
 const SELECTION_DEFAULTS: Selection = { conversa: "", painel: "" }
 const SELECTION_SCHEMA: UrlFilterSchema<Selection> = { conversa: urlFilterCodecs.string(), painel: urlFilterCodecs.string(["", "cliente"] as const) }
 
 /**
- * Atendimento no formato WhatsApp Web (FR-031): lista à esquerda, conversa à direita. A conversa
+ * Atendimento no formato WhatsApp Web: lista à esquerda, conversa à direita. A conversa
  * aberta e os filtros ficam na URL (`?conversa={id}` é o link profundo do funil e da ficha).
  * Com `&painel=cliente` em tela larga, a lista recolhe e o painel do cliente abre à direita da
- * conversa (GO-DEV-900).
+ * conversa.
  */
 export function InboxView() {
     const reduceMotion = useReducedMotion()
@@ -48,7 +48,7 @@ export function InboxView() {
     const members = useCompanyMembers(showScopeFilters)
     const list = useConversations(filters)
     useConversationListRealtime()
-    // Atribuir/transferir em lote (GO-DEV-710): modo "Selecionar" com barra fixa no rodapé.
+    // Atribuir/transferir em lote: modo "Selecionar" com barra fixa no rodapé.
     const canAssign = can("conversations.assign")
     const bulkSelection = useConversationSelection(filters)
 

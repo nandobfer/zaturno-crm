@@ -1,7 +1,7 @@
 import { windowState } from "./window"
 
 /**
- * Guardas do compositor (FR-035), NESTA ordem:
+ * Guardas do compositor, NESTA ordem:
  *   1. conversa assumida por outro usuário (exceto para quem tem `conversations.reply_others`);
  *   2. cliente em opt-out;
  *   3. janela de 24 h expirada (ou nunca aberta) → só template;
@@ -15,7 +15,7 @@ export interface ComposerGuardInput {
     currentUserId: string
     responsavelId: string | null
     responsavelNome?: string | null
-    /** `conversations.reply_others`: responde conversas assumidas por outra pessoa (GO-DEV-752). */
+    /** `conversations.reply_others`: responde conversas assumidas por outra pessoa. */
     canReplyOthers?: boolean
     optOut: boolean
     hasConversation: boolean

@@ -11,7 +11,7 @@ import { validateMediaFile } from "../utils/media-rules"
 import { findScopedConversation } from "./conversation-access"
 
 /**
- * Arquivos da conversa no storage do CRM (EVO-07). Enviados: o navegador sobe direto ao S3 por
+ * Arquivos da conversa no storage do CRM. Enviados: o navegador sobe direto ao S3 por
  * PUT pré-assinado. Recebidos: obtenção pelo canal WhatsApp em desenvolvimento. Chaves sempre sob
  * `companies/{companyId}/conversations/{conversationId}/`.
  */

@@ -45,7 +45,7 @@ import { POST as validateRoute } from '@/app/api/[slug]/clients/import/validate/
 import { POST as importRoute } from '@/app/api/[slug]/clients/import/route'
 import { companyCtx, IDS } from '../../helpers/auth'
 
-/** CPF fictício gerado em tempo de execução (STD-037: nenhum documento válido fica no repositório). */
+/** CPF fictício gerado em tempo de execução (nenhum documento válido fica no repositório). */
 function fakeCpf(base: string): string {
   const digit = (digits: string, weight: number) => {
     const sum = [...digits].reduce((acc, d, i) => acc + Number(d) * (weight - i), 0)
@@ -179,7 +179,7 @@ describe('POST /api/{slug}/clients/import/validate', () => {
     expect(Object.keys(ops[1]!.updateOne.update.$set).some((key) => key.startsWith('campos.'))).toBe(false)
   })
 
-  it('GO-DEV-764: moeda negativa ou acima do teto vira erro na prévia com o motivo; só as linhas válidas são gravadas', async () => {
+  it('moeda negativa ou acima do teto vira erro na prévia com o motivo; só as linhas válidas são gravadas', async () => {
     mocks.fields.mockResolvedValue([{ chave: 'limite', rotulo: 'Limite de crédito', tipo: 'moeda', opcoes: [], obrigatorio: false, preenchidoPor: 'usuarios' }])
     const rows = [
       row({ limite_de_credito: '-1.500,00' }),
@@ -268,7 +268,7 @@ describe('POST /api/{slug}/clients/import', () => {
     expect(update.$setOnInsert.optOut).toBeNull()
   })
 
-  it('importar nunca cria lead (FR-019)', async () => {
+  it('importar nunca cria lead', async () => {
     await importRoute(request('http://x', [row()]), params)
     expect(mocks.recordAudit.mock.calls.every(([arg]) => arg.entidade !== 'Lead')).toBe(true)
   })
@@ -298,7 +298,7 @@ describe('importação em empresa sem filiais', () => {
   })
 })
 
-describe('celular único na empresa (GO-DEV-709)', () => {
+describe('celular único na empresa', () => {
   it('celular já de um contato de outro cliente, ou repetido em clientes diferentes da planilha, vira erro na prévia', async () => {
     mocks.contactFind.mockReturnValueOnce([{ celular: '5541999990000', clientId: 'outro-cliente' }])
     const rows = [row(), row({ documento: '11.444.777/0001-61', contato_celular: '41977776666' }), row({ documento: CPF_MASKED, razao_social: 'Pessoa Física', contato_celular: '41977776666' })]

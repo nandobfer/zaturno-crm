@@ -143,7 +143,7 @@ const popoverClasses = cn(
   "z-popover w-(--radix-popper-anchor-width) overflow-hidden rounded-md border border-default bg-surface-overlay shadow-overlay",
 );
 
-/** Adaptação do CRM (ADR 0005): a lista abre e fecha com Framer Motion. */
+/** Adaptação do CRM: a lista abre e fecha com Framer Motion. */
 const listMotion = {
   initial: { opacity: 0 },
   animate: { opacity: 1, transition: { duration: 0.2, ease: [0, 0, 0.2, 1] } },

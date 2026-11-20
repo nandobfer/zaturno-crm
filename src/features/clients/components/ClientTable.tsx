@@ -32,7 +32,7 @@ interface ClientTableProps {
     fieldColumns?: CustomFieldDto[]
     /** Agente Garimpeiro ligado: coluna "Classe" (selo com a nota). */
     showClass?: boolean
-    /** Seleção de linhas para exportar (GO-DEV-873); `null` = sem caixas de seleção. */
+    /** Seleção de linhas para exportar; `null` = sem caixas de seleção. */
     selection?: LeadSelectionState | null
 }
 

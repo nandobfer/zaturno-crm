@@ -20,7 +20,7 @@ import { ReturnCampaignDialog } from "./ReturnCampaignDialog";
 import { SelfApprovalDialog } from "./SelfApprovalDialog";
 
 /**
- * Revisão de aprovação (FR-048/FR-049): aprovar, devolver com observação ou retirar (só quem
+ * Revisão de aprovação: aprovar, devolver com observação ou retirar (só quem
  * submeteu). Quem criou ou submeteu também aprova (autoaprovação): confirma no modal e informa a
  * justificativa obrigatória. Aprovar congela o público.
  */

@@ -36,7 +36,7 @@ export function Icon({ name, size = "md", className, ...props }: IconProps) {
 
 /**
  * Ícone do registro ou, enquanto o registro não tem o ícone (#191), um componente do lucide, no mesmo tamanho e traço.
- * Adaptação do CRM (ADR 0005), usada pelas props `icon` de `Tabs`, `Modal` e `ActionMenu`.
+ * Adaptação do CRM, usada pelas props `icon` de `Tabs`, `Modal` e `ActionMenu`.
  */
 export function AnyIcon({ icon, size = "md", className }: { icon: IconName | LucideIcon; size?: IconSize; className?: string }) {
   if (typeof icon === "string") return <Icon name={icon} size={size} className={className} />;

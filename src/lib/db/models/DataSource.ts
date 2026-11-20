@@ -3,7 +3,7 @@ import { auditPlugin } from "../plugins/audit.plugin"
 import { CONNECTOR_IDS, DATA_ENTITIES } from "@/features/data-sources/constants"
 
 /**
- * Fonte de dados de uma empresa (`data_sources`, ADR 0001): o conector (API de entrada,
+ * Fonte de dados de uma empresa (`data_sources`): o conector (API de entrada,
  * planilha), as entidades que ela alimenta e os parâmetros do conector. Uma fonte dona por entidade
  * na empresa (o serviço garante). `sincronizacao` guarda, por entidade, a última execução concluída
  * (base do incremental) e a última falha (limpa no próximo sucesso).

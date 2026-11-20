@@ -6,7 +6,7 @@ import type { CompanyContext } from "@/lib/auth/context"
 import { clientScopeFilter } from "./client-access"
 
 /**
- * Celular único na EMPRESA (GO-DEV-709): um celular ativo pertence a um só cliente. Regra de
+ * Celular único na EMPRESA: um celular ativo pertence a um só cliente. Regra de
  * serviço (sem índice único): duplicados antigos continuam gravados, mas nenhum cadastro novo
  * (ficha, cadastro de cliente, importação, "+ Novo número") repete o celular de outro cliente.
  * O contato do MESMO cliente segue a regra própria (409 `CELULAR_TAKEN` / restaura o arquivado).

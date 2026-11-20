@@ -6,7 +6,7 @@ import type { ConversationEventDto } from "../types"
 import { BOLSAO_MOTIVO_LABELS, BOLSAO_MOTIVOS, type BolsaoMotivo } from "../utils/bolsao"
 
 /**
- * Evento de sistema como PÍLULA centralizada (FR-032) — nunca como balão: assumida, devolvida,
+ * Evento de sistema como PÍLULA centralizada — nunca como balão: assumida, devolvida,
  * mudança de etapa, opt-out, clique em botão, falha de envio, consentimento, vínculo, atribuição
  * automática pela regra da carteira, envio ao Bolsão, atribuição/transferência por gestor e
  * resposta de quem não é o responsável.

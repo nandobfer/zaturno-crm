@@ -4,7 +4,7 @@ import { approveSchema } from "@/features/campaigns/schemas"
 import { runCampaignAction } from "@/features/campaigns/services/campaign-service"
 
 /**
- * POST /api/{slug}/campaigns/{id}/approve — transição validada no servidor (FR-048). Quem criou ou
+ * POST /api/{slug}/campaigns/{id}/approve — transição validada no servidor. Quem criou ou
  * submeteu a campanha também aprova (autoaprovação), com `{ justificativa }` obrigatória.
  */
 export const POST = withCompanyRoute<{ id: string }>(

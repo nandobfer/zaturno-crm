@@ -27,7 +27,7 @@ const STAGE_BADGE: Record<LeadStage, string> = {
 
 const NEXT: Partial<Record<LeadStage, LeadStage>> = { lead: "venda_quente", venda_quente: "convertido" }
 
-/** Etapa do lead na ficha: regra da etapa, interesse, responsável e próximas ações (FR-028). */
+/** Etapa do lead na ficha: regra da etapa, interesse, responsável e próximas ações. */
 export function StageSection({ lead, onChanged }: { lead: LeadCardDto | null; onChanged: () => void }) {
     const { can } = usePermissions()
     const members = useCompanyMembers(Boolean(lead))

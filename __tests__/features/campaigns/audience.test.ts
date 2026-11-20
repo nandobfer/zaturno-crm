@@ -6,7 +6,7 @@ const client = (id: string, over: Partial<AudienceClient> = {}): AudienceClient 
   situacaoCompra: 'ativo', frequencia12m: null, frequencia24m: null, ...over,
 })
 
-describe('público e régua de exclusão (FR-052)', () => {
+describe('público e régua de exclusão', () => {
   it('conta cada cliente só no primeiro motivo, na ordem filiais → filtros → WhatsApp → opt-out', () => {
     const clients = [
       client('ok'),

@@ -4,7 +4,7 @@ import { useRef } from "react"
 import { CLIENT_PANEL_TITLE_ID } from "../components/client-panel/ClientDockedPanel"
 
 /**
- * Abrir e fechar o painel do cliente pelo cabeçalho da conversa (GO-DEV-900). O nome do contato
+ * Abrir e fechar o painel do cliente pelo cabeçalho da conversa. O nome do contato
  * abre; com o painel já aberto em coluna, só leva o foco até ele. Fechar devolve o foco ao botão
  * do painel no cabeçalho.
  */

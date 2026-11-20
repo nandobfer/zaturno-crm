@@ -5,7 +5,7 @@ import { reasonKeyOf, UNCLOSED_PERIOD_SHORTCUT_DAYS, type UnclosedReason, type U
 import type { UnclosedQuoteFilter } from "../schemas"
 
 /**
- * Regra comum da cotação não fechada (GO-DEV-968, issue #244) — módulo PURO, sem I/O.
+ * Regra comum da cotação não fechada — módulo PURO, sem I/O.
  *
  * Uma cotação aberta e já enviada é NÃO FECHADA quando:
  * - **Perdida**: o lead está em Perdido e foi marcado depois do envio (`ultimaMovimentacaoEm`); o motivo é o

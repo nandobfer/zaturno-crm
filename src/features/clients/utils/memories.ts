@@ -2,7 +2,7 @@ import { MAX_ACTIVE_MEMORIES, MEMORY_MAX, MEMORY_MIN } from "../schemas"
 import { normalizeSearch } from "./search"
 
 /**
- * Regras puras das memórias do cliente (FR-030): 10–160 caracteres, no máximo 8 ativas e sem
+ * Regras puras das memórias do cliente: 10–160 caracteres, no máximo 8 ativas e sem
  * duplicata (comparação normalizada: sem acento, caixa e espaços extras).
  */
 

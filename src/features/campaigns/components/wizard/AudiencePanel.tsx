@@ -72,7 +72,7 @@ function Bar({ value, base, tone }: { value: number; base: number; tone: "base" 
     )
 }
 
-/** Público em tempo real (FR-052, #197): números, selo, por situação, filtros aplicados e a régua recolhida. */
+/** Público em tempo real: números, selo, por situação, filtros aplicados e a régua recolhida. */
 export function AudiencePanel({ data, loading, fetching, error, onRetry, badge, badgeReady = false, filtros, onRemoveFilter, names, onOpenClients, onWarmClients, hasList, hasProducts = false }: AudiencePanelProps) {
     const reduce = useReducedMotion()
     return (

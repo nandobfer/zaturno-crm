@@ -33,7 +33,7 @@ beforeEach(() => {
   ]
 })
 
-describe('migração custom-field-decimals (GO-DEV-764)', () => {
+describe('migração custom-field-decimals', () => {
   it('sem conector com colunas inteiras, os campos Número sem a opção ficam decimais; outros tipos intactos', async () => {
     expect(INTEGER_SOURCE_COLUMNS).toEqual([])
     expect(await backfillCustomFieldDecimals()).toEqual({ inteiros: 0, decimais: 2 })

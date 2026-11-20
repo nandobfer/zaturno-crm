@@ -12,7 +12,7 @@ import { assignInBoard, insertCardInBoard, moveCardInBoard, replaceCard, without
 import { funnelKeys } from "./useFunnel"
 
 /**
- * Mutações do funil com RESPOSTA OTIMISTA (FR-021): o card muda na hora em todos os quadros em
+ * Mutações do funil com RESPOSTA OTIMISTA: o card muda na hora em todos os quadros em
  * cache; em falha o snapshot volta (o `layout` anima a reversão) e um toast explica o motivo.
  */
 

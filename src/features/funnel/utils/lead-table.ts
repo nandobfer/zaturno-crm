@@ -1,7 +1,7 @@
 import { LEAD_STAGES, type LeadStage } from "../constants"
 
 /**
- * Regras puras da visão Lista do funil (GO-DEV-754): faixas de "Dias parado", validade da
+ * Regras puras da visão Lista do funil: faixas de "Dias parado", validade da
  * cotação, filtros só da lista e ordenação por coluna. Sem I/O; usadas no servidor e na tela.
  */
 
@@ -90,7 +90,7 @@ export function quoteValidity(input: { envioValidaAte: Date | string | null | un
     return { validaAte, origem, situacao }
 }
 
-/** "Não fechada" (GO-DEV-968) é resolvida antes, no filtro do Mongo (`resolveTableLeads`): aqui não restringe. */
+/** "Não fechada" é resolvida antes, no filtro do Mongo (`resolveTableLeads`): aqui não restringe. */
 export function matchesQuoteFilter(filter: QuoteFilter, quote: { situacao: QuoteValiditySituation | null } | null): boolean {
     if (filter === "nao_fechada") return true
     if (filter === "com") return quote !== null

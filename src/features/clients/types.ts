@@ -146,7 +146,7 @@ export interface ClientHistoryEntryDto {
     motivo: string | null
 }
 
-/** Ficha completa (FR-028): cadastro + lead + prévia da conversa. */
+/** Ficha completa: cadastro + lead + prévia da conversa. */
 export interface ClientProfileDto extends ClientDetailDto {
     lead: import("@/features/funnel/types").LeadCardDto | null
     conversa: ConversationPreviewDto | null

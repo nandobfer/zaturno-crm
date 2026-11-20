@@ -5,28 +5,28 @@ import { coverNeedsFraming } from '@/lib/companies/identity'
 const companies = [
   { slug: 'agro', nome: 'CRM Agro', ultimoAcesso: '2026-10-06T13:05:00.000Z' },
   { slug: 'conc', nome: 'CRM Concessionárias', ultimoAcesso: '2026-10-05T20:40:00.000Z' },
-  { slug: 'inga', nome: 'CRM Ingá Pneus', ultimoAcesso: '2026-10-06T12:12:00.000Z' },
-  { slug: 'jumasa', nome: 'CRM Jumasa', ultimoAcesso: null },
-  { slug: 'agtl', nome: 'CRM AGTL', ultimoAcesso: '2026-09-28T12:00:00.000Z' },
+  { slug: 'orbita', nome: 'CRM Órbita Pneus', ultimoAcesso: '2026-10-06T12:12:00.000Z' },
+  { slug: 'vertice', nome: 'CRM VÃ©rtice', ultimoAcesso: null },
+  { slug: 'aurora', nome: 'CRM Aurora', ultimoAcesso: '2026-09-28T12:00:00.000Z' },
 ]
 
 describe('tela de seleção de empresa — regras', () => {
   it('busca por trecho do nome sem diferenciar acento nem maiúsculas', () => {
     expect(searchCompanies(companies, 'concessionarias').map((c) => c.slug)).toEqual(['conc'])
-    expect(searchCompanies(companies, 'INGA').map((c) => c.slug)).toEqual(['inga'])
+    expect(searchCompanies(companies, 'ORBITA').map((c) => c.slug)).toEqual(['orbita'])
     expect(searchCompanies(companies, '  ')).toHaveLength(companies.length)
     expect(searchCompanies(companies, 'inexistente')).toEqual([])
-    // Sem espaços nem hífens (#190): "inga-pneus" acha "Ingá Pneus".
-    expect(searchCompanies(companies, 'inga-pneus').map((c) => c.slug)).toEqual(['inga'])
+    // Sem espaços nem hífens (#190): "orbita-pneus" acha "Órbita Pneus".
+    expect(searchCompanies(companies, 'orbita-pneus').map((c) => c.slug)).toEqual(['orbita'])
   })
 
   it('recentes: só as já acessadas, da mais recente para a mais antiga, no máximo 3', () => {
-    expect(recentCompanies(companies).map((c) => c.slug)).toEqual(['agro', 'inga', 'conc'])
+    expect(recentCompanies(companies).map((c) => c.slug)).toEqual(['agro', 'orbita', 'conc'])
     expect(recentCompanies([{ nome: 'Nova', ultimoAcesso: null }])).toEqual([])
   })
 
   it('ordem do seletor: último acesso primeiro e nunca acessadas no fim', () => {
-    expect(sortByRecentAccess(companies).map((c) => c.slug)).toEqual(['agro', 'inga', 'conc', 'agtl', 'jumasa'])
+    expect(sortByRecentAccess(companies).map((c) => c.slug)).toEqual(['agro', 'orbita', 'conc', 'aurora', 'vertice'])
   })
 
   it('formata o acesso como hoje/ontem com hora, ou a data', () => {

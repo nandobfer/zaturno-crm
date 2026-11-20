@@ -10,7 +10,7 @@ import type { LinkContactInput } from "../schemas"
 import { conversationKeys } from "./useConversations"
 
 /**
- * Vincula um contato não identificado a um cliente existente ou recém-cadastrado (FR-044a).
+ * Vincula um contato não identificado a um cliente existente ou recém-cadastrado.
  * A conversa e o histórico são preservados; o lead do contato passa ao cliente (ou é mesclado
  * no lead dele) e, com `converterEmLead`, vai para Lead.
  */

@@ -24,7 +24,7 @@ interface SelectedClient {
 
 /**
  * Vincula o contato não identificado a um cliente existente (busca) ou a um cliente novo
- * cadastrado pelo `QuickClientDialog` (FR-044a/FR-017). Escolhido o cliente, o usuário decide:
+ * cadastrado pelo `QuickClientDialog`. Escolhido o cliente, o usuário decide:
  * "Vincular" (o lead do contato passa ao cliente na mesma etapa) ou "Vincular e converter em
  * lead" (vai para Lead). Se o cliente já tem lead em andamento, os dois são unidos.
  */

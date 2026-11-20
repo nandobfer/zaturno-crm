@@ -74,7 +74,7 @@ export const whatsappCelularSchema = z
     .refine((value) => normalizePhone(value).e164 === null || normalizeLandline(value) !== null || normalizePhone(value).whatsappValido, "Não é um celular de WhatsApp: informe DDD e o celular")
     .transform((value) => normalizePhone(value).e164!)
 
-/** "+ Novo número" da nova conversa (GO-DEV-709): nome e celular de WhatsApp. */
+/** "+ Novo número" da nova conversa: nome e celular de WhatsApp. */
 export const newConversationContactSchema = z.object({
     nome: contactBaseSchema.shape.nome,
     cargo: contactBaseSchema.shape.cargo.default(""),
@@ -166,7 +166,7 @@ const clientBaseSchema = z.object({
     /** Opcionais: quem não informa (planilha, cadastro rápido) fica sem e-mail/endereço. */
     email: clientEmailSchema.optional(),
     endereco: clientAddressSchema.optional(),
-    /** Campos personalizados (`{ chave: valor }`): validados no servidor contra os campos da empresa (ADR 0002). */
+    /** Campos personalizados (`{ chave: valor }`): validados no servidor contra os campos da empresa. */
     campos: z.record(z.string(), z.unknown()).optional(),
 })
 
@@ -262,7 +262,7 @@ const clientListFilterFields = z.object({
     recompra: z.array(z.enum(REPURCHASE_STATUSES)).optional(),
     /** Importância do cliente (issue #87): Alta, Média, Baixa e Sem compra. */
     importancia: z.array(z.enum(IMPORTANCE_LEVELS)).optional(),
-    /** Período da última compra (GO-DEV-873), dias inclusivos `AAAA-MM-DD`; uma ponta só = limite aberto. */
+    /** Período da última compra, dias inclusivos `AAAA-MM-DD`; uma ponta só = limite aberto. */
     compraDe: dayParam,
     compraAte: dayParam,
 })
@@ -277,7 +277,7 @@ export const clientListQuerySchema = clientListFilterFields
     .refine(periodOrder, PERIOD_ORDER_ERROR)
 export type ClientListQuery = z.infer<typeof clientListQuerySchema>
 
-/** Exportação da lista (GO-DEV-873): planilha completa ou lista no formato da campanha. */
+/** Exportação da lista: planilha completa ou lista no formato da campanha. */
 export const CLIENT_EXPORT_FORMATS = ["completa", "campanha"] as const
 export type ClientExportFormat = (typeof CLIENT_EXPORT_FORMATS)[number]
 /** Teto da planilha completa (a de campanha para no limite da lista importada). */

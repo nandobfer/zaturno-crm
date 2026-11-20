@@ -12,7 +12,7 @@ const readSidebarCookie = () => document.cookie.match(new RegExp(`(?:^|; )${SIDE
  * aberta como gaveta (mobile).
  * Em tela estreita o menu nunca expande em linha: vira gaveta sobre o conteúdo.
  *
- * `autoCollapse` (FR-043, ex.: atendimento): o menu recolhe ao entrar na página e a escolha
+ * `autoCollapse` (ex.: atendimento): o menu recolhe ao entrar na página e a escolha
  * manual do usuário vale só até sair dela (não é persistida nem altera a preferência salva).
  */
 export function useSidebarState(autoCollapse = false) {

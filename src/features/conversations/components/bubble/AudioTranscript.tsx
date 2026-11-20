@@ -24,7 +24,7 @@ export function isLongTranscript(text: string): boolean {
 const linkClass = "inline-flex items-center gap-1 font-semibold text-wa-link hover:underline disabled:opacity-60"
 
 /**
- * Transcrição abaixo do player do áudio recebido (GO-DEV-768): "Transcrevendo…", o texto com o
+ * Transcrição abaixo do player do áudio recebido: "Transcrevendo…", o texto com o
  * rótulo "Transcrição automática" (só leitura), "Não foi possível transcrever" + "Tentar de novo" ou,
  * no áudio antigo, "Transcrever". O player continua disponível em todos os estados.
  */

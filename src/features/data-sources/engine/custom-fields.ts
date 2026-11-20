@@ -8,7 +8,7 @@ import { getActiveCustomFields } from "@/features/custom-fields/services/custom-
 import type { CustomFieldDto, CustomFieldValue, CustomFieldValues } from "@/features/custom-fields/types"
 
 /**
- * Campos personalizados que chegam pela FONTE dona dos clientes (ADR 0002): só os campos
+ * Campos personalizados que chegam pela FONTE dona dos clientes: só os campos
  * "preenchidos pela fonte" da empresa. Lista da fonte ganha sozinha as opções novas que chegam
  * (opções só crescem); valor fora do tipo vira item ignorado com o motivo.
  */

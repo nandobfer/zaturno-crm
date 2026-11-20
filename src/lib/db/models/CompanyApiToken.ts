@@ -2,7 +2,7 @@ import mongoose, { Schema, type InferSchemaType, type Model, type Types } from "
 import { auditPlugin } from "../plugins/audit.plugin"
 
 /**
- * Token da API de entrada de uma empresa (`company_api_tokens`, ADR 0001; STD-027). Guarda só o
+ * Token da API de entrada de uma empresa (`company_api_tokens`). Guarda só o
  * HASH (SHA-256) — o valor aparece uma única vez, ao gerar — e o prefixo visível para reconhecer o
  * token na tela. `entidades` = o que o token pode enviar. Revogado não volta.
  * Token da EMPRESA: `companyId`. Token do SISTEMA (Administração › Integrações › API do CRM):

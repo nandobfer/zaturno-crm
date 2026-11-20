@@ -27,7 +27,7 @@ export function fromDateParam(value: string): Date | null {
 }
 
 /**
- * Plano de envio dia a dia (FR-056) calculado no cliente com o MESMO motor puro do servidor
+ * Plano de envio dia a dia calculado no cliente com o MESMO motor puro do servidor
  * (`buildSchedulePlan`), o que vale também para campanhas ainda não salvas. Sem data ou sem o
  * limite do número → `null`.
  */

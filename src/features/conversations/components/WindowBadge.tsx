@@ -19,7 +19,7 @@ export function windowLabel(expiresAt: string | null, now = new Date()): { state
     return { state, label: state === "expirando" ? `Janela expira em ${remaining}` : `Janela aberta · restam ${remaining}` }
 }
 
-/** Situação da janela de 24 h do WhatsApp no cabeçalho (FR-036): distingue "nunca abriu" de "expirou". */
+/** Situação da janela de 24 h do WhatsApp no cabeçalho: distingue "nunca abriu" de "expirou". */
 export function WindowBadge({ expiresAt }: { expiresAt: string | null }) {
     const { state, label } = windowLabel(expiresAt)
     return (

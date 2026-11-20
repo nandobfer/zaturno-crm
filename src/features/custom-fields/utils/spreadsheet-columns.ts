@@ -3,7 +3,7 @@ import { cellText, normalizeHeader, type TemplateColumn } from "@/features/sprea
 import type { CustomFieldDto } from "../types"
 
 /**
- * Campos personalizados na planilha de clientes (ADR 0002, fase 3c): uma coluna por campo das
+ * Campos personalizados na planilha de clientes: uma coluna por campo das
  * pessoas, com o rótulo no cabeçalho. Rótulo que colide com uma coluna fixa (ou com outro campo)
  * ganha a chave entre parênteses.
  */

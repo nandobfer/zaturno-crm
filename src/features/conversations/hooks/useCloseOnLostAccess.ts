@@ -14,7 +14,7 @@ export function lostAccess(data: unknown, error: unknown): boolean {
 
 /**
  * Conversa aberta que sai do escopo de quem a vê (ex.: transferida para outro vendedor e fora da
- * carteira — GO-DEV-710): fecha com aviso, em vez de mostrar erro. A saída é animada pelo Atendimento.
+ * carteira): fecha com aviso, em vez de mostrar erro. A saída é animada pelo Atendimento.
  */
 export function useCloseOnLostAccess(query: { data: unknown; error: unknown }, onClose: () => void): boolean {
     const lost = lostAccess(query.data, query.error)

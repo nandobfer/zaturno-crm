@@ -162,7 +162,7 @@ export const getFileUrl = async (key: string, options: { downloadName?: string; 
  * corpo da Vercel. O bucket precisa aceitar CORS de PUT a partir do domínio do CRM. `audience`
  * padrão `browser`; use `server` quando quem grava é outro serviço.
  * `size`: tamanho declarado do arquivo, quando conhecido (vira o volume gravado na medição).
- * `signSize`: o tamanho entra na assinatura (`content-length` assinado, STD-038) e o storage recusa um envio
+ * `signSize`: o tamanho entra na assinatura (`content-length` assinado) e o storage recusa um envio
  * de outro tamanho. Só para quem envia exatamente o arquivo declarado (o navegador manda `file.size`).
  */
 export const getUploadUrl = async (key: string, mimeType: string, expiresIn = 600, audience: SignedUrlAudience = "browser", size?: number | null, options: { signSize?: boolean } = {}) =>

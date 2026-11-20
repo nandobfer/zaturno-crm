@@ -18,7 +18,7 @@ import { eligibleSellerScope, scopeCoversBranch, type SellerScope } from "./sell
 import { onConversationTaken as onAgentConversationTaken } from "@/features/sales-agent/services/session-service"
 
 /**
- * Atribuir e transferir conversas (GO-DEV-710), por quem tem `conversations.assign`, só no próprio
+ * Atribuir e transferir conversas, por quem tem `conversations.assign`, só no próprio
  * escopo. Sem responsável → ATRIBUIR (do Bolsão: o escolhido também vira o vendedor da carteira);
  * com responsável → TRANSFERIR (a carteira não muda). Nos dois casos os leads em andamento passam
  * ao escolhido e TODO o pendente de não lidas vai para ele. Gravação atômica e condicional sobre o

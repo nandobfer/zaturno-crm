@@ -1,4 +1,4 @@
-# Cotações não fechadas (GO-DEV-968, issue #244)
+# Cotações não fechadas
 
 Clientes que **receberam uma cotação e não fecharam**. A regra é uma só e vale em três lugares:
 **Campanha › Segmento** (`campaigns.md`), **Públicos prontos** (`audience-presets.md`) e **Funil › Lista**

@@ -1,6 +1,6 @@
 # Estoque por filial (`src/features/stock`)
 
-Issue #116 (GO-DEV-810). O vendedor consulta o estoque dos produtos por filial ao negociar, a
+O vendedor consulta o estoque dos produtos por filial ao negociar, a
 cotação avisa quando falta produto, ofertas e campanhas consideram o estoque e o Agente Vendedor diz
 se há disponibilidade, sem quantidade.
 
@@ -62,7 +62,7 @@ API de entrada é diferente: campo omitido mantém o valor e só `null` limpa.
 | Desatualizado | Sem atualização há mais de 24 horas (vale junto com a situação) |
 
 Textos: "Atualizado em dd/mm/aaaa hh:mm" e, com em trânsito, "+{n} chegando em {dd/mm}". O "Atualizado em"
-aparece **sempre ao lado do saldo** (issue #153): texto completo (`StockBalanceLine`) no Consultar estoque e
+aparece **sempre ao lado do saldo**: texto completo (`StockBalanceLine`) no Consultar estoque e
 na cotação, coluna própria na aba Estoque da ficha e, nas colunas estreitas (tela Estoque e lista de
 produtos, tabela e cards), a bolinha `StockUpdatedDot` — verde se atualizado nas últimas 24 h, âmbar se
 Desatualizado — com o texto completo no tooltip e em `sr-only` (entra no nome da linha, que é um link).
@@ -92,7 +92,7 @@ Sem informação: sem bolinha.
 - **Cobertura do estoque** (Confirmar da campanha — nova, salva ou somente leitura — e aprovação; uma vez só): por produto, o Disponível
   somado nas filiais da campanha, a **Demanda prevista** (`AnimatedNumber`) e a **Cobertura** (selo
   Cobre / Cobre parcialmente ({n}%) / Não cobre / Sem histórico para prever), pelo histórico de compras
-  (issue #125, `modules/purchase-history.md`; `POST /api/{slug}/campaigns/stock-demand`, `useStockDemand`).
+  (`modules/purchase-history.md`; `POST /api/{slug}/campaigns/stock-demand`, `useStockDemand`).
   Regra em `utils/stock-coverage.ts`: demanda = total comprado em 12 meses por todo o segmento, nas filiais
   do segmento, × Meta de conversão (sem meta, todo o público, com o aviso "Sem meta de conversão:
   considerando todo o público."); sem histórico, "Sem histórico para prever"; unidade sem equivalência,
@@ -103,7 +103,7 @@ vê todas as filiais da empresa). Rotas `GET /api/{slug}/stock` (matriz), `/stoc
 `/stock/lookup` (`productIds`, `busca`, `clienteId`) e `/products/{id}/stock`, todas com
 `stock.view`; na lista de produtos, `estoqueFiliais` só traz estoque com `stock.view`. Tempo real: `useStockRealtime` invalida as consultas `["stock", slug]` e a lista de
 produtos em `stock-updated` e `data-sources-updated`, e a Demanda prevista também em
-`purchase-history-updated`. Ele fica montado no `CompanyShell` (issue #153): trocar a fonte atualiza o
+`purchase-history-updated`. Ele fica montado no `CompanyShell`: trocar a fonte atualiza o
 menu (item Estoque, `stockKeys.settings`) e as telas na hora, em qualquer tela da empresa, sem esperar o
 `staleTime`; quem troca também invalida estoque, produtos e campanhas em `useChangeEntitySource`.
 `POST /campaigns/stock-demand` exige `campaigns.view` e `stock.view`.
@@ -120,7 +120,7 @@ menu (item Estoque, `stockKeys.settings`) e as telas na hora, em qualquer tela d
 - `consulta_estoque` é um gatilho configurável (Assuntos e passagem), visível só com fonte de
   estoque; desligado, o agente informa a disponibilidade e não oferece passar.
 - A regra fixa `STOCK_RULE` entra só com fonte de estoque; o agente continua sem prometer prazo.
-- **Substituto (issue #285)**: com "Atributos que o substituto mantém" configurado (aba Conhecimento), antes
+- **Substituto**: com "Atributos que o substituto mantém" configurado (aba Conhecimento), antes
   de oferecer o vendedor o agente usa `buscar_substitutos`, que só devolve produtos com os mesmos valores
   nesses atributos e **disponíveis** na filial do cliente (a mesma porta `CommercePort.stock`). Detalhes em
   `sales-agent.md`, "Substituto quando não há estoque".

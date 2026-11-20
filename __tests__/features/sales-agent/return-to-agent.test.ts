@@ -7,7 +7,7 @@ import { companyCtx, IDS } from '../../helpers/auth'
 
 const JOAO = 'f0000000000000000000000f'
 
-describe('"Devolver ao agente" na conversa de outra pessoa (GO-DEV-752)', () => {
+describe('"Devolver ao agente" na conversa de outra pessoa', () => {
   it('o Gerente vê e pode devolver a conversa do vendedor', () => {
     expect(canReturnConversation(companyCtx(['gerente']), { responsavelId: JOAO } as never)).toBe(true)
   })

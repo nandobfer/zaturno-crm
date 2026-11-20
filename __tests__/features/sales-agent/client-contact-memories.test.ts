@@ -68,7 +68,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.requireCompany.mockResolvedValue(companyCtx(['admin']))
   mocks.findScopedClient.mockResolvedValue({ _id: 'cl1', filialId: IDS.branch1 })
-  mocks.contacts = [{ _id: CT1, nome: 'Letícia' }]
+  mocks.contacts = [{ _id: CT1, nome: 'Helena' }]
   mocks.memories = [row('m1', CT1, 'Hilux 2020 para trabalho'), row('m2', CT1, 'Prefere Michelin'), row('m3', CT1, 'Entrega em Pato Branco')]
   mocks.memory = row(MEM, CT1, 'Prefere Michelin')
 })
@@ -84,10 +84,10 @@ describe('Memórias do agente na ficha do cliente (API)', () => {
   })
 
   it('cliente com mais de um contato: cada memória traz o nome do contato', async () => {
-    mocks.contacts = [{ _id: CT1, nome: 'Letícia' }, { _id: CT2, nome: 'Paulo' }]
+    mocks.contacts = [{ _id: CT1, nome: 'Helena' }, { _id: CT2, nome: 'Paulo' }]
     mocks.memories = [row('m1', CT1, 'A'), row('m2', CT2, 'B')]
     const data = (await (await GET(req(), params())).json()).data as Array<{ contato: string }>
-    expect(data.map((item) => item.contato)).toEqual(['Letícia', 'Paulo'])
+    expect(data.map((item) => item.contato)).toEqual(['Helena', 'Paulo'])
   })
 
   it('cliente fora do escopo ou de outra empresa: 404', async () => {

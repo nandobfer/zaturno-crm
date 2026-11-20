@@ -7,7 +7,7 @@ import { withPermissionDependencies } from "@/lib/permissions/dependencies"
 import type { Migration } from "./index"
 
 /**
- * "Responder conversas assumidas por outra pessoa" (GO-DEV-752, issue #63) em bancos que já têm
+ * "Responder conversas assumidas por outra pessoa" em bancos que já têm
  * perfis: liga `conversations.reply_others` (e o requisito `conversations.reply`) na Diretoria, no
  * Gerente e no Supervisor. O Administrador já tem pelo coringa; o Vendedor fica sem.
  * Roda UMA vez (marcador em `schema_migrations`): o que o Admin personalizar depois é preservado.

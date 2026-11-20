@@ -13,7 +13,7 @@ interface UseResizeHandleOptions {
 }
 
 /**
- * Divisor arrastável à ESQUERDA de um painel (GO-DEV-900): puxar para a esquerda alarga o painel.
+ * Divisor arrastável à ESQUERDA de um painel: puxar para a esquerda alarga o painel.
  * Ponteiro (mouse, toque, caneta), teclado (setas ±16px, Shift ±64px, Home = máxima, End = mínima)
  * e duplo clique para a largura inicial. O arraste ouve a janela, então segue fora do divisor.
  */

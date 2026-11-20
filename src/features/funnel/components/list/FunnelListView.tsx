@@ -38,7 +38,7 @@ interface FunnelListViewProps {
 }
 
 /**
- * Visão Lista do funil (GO-DEV-754): colunas escolhidas, ordenação pelo cabeçalho, paginação no
+ * Visão Lista do funil: colunas escolhidas, ordenação pelo cabeçalho, paginação no
  * servidor, seleção (página ou todos do filtro) e ações em lote com confirmação e resumo.
  */
 export function FunnelListView({ list, filters, onFiltersChange, members, permissions, canSkipJustification, actions }: FunnelListViewProps) {

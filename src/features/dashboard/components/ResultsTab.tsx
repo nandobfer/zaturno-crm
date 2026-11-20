@@ -16,7 +16,7 @@ const OPEN_STAGES = ["prospeccao", "lead", "venda_quente", "convertido"] as cons
 const icon = (Icon: typeof CircleDollarSign) => <Icon className="h-4 w-4 text-muted-foreground" aria-hidden />
 
 /**
- * "Resultados" (FR-067): convertido, cotação aceita de campanha, funil por etapa e convertido por
+ * "Resultados": convertido, cotação aceita de campanha, funil por etapa e convertido por
  * filial; para a Diretoria também por regional e mês a mês contra o ano anterior. O card "Metas das
  * campanhas" resume as metas financeiras das campanhas do período ("Ver campanhas" abre a aba).
  */

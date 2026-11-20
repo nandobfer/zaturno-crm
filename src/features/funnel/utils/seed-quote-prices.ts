@@ -2,7 +2,7 @@ import { ALL_UFS, BASE_CONDITION, type ProductPriceEntry } from "@/features/prod
 
 /**
  * Preços dos produtos de TESTE das cotações (`scripts/seed-produtos-cotacao.ts`), no formato por UF
- * com vigência (ADR 0004). Só para o banco local de desenvolvimento.
+ * com vigência. Só para o banco local de desenvolvimento.
  */
 export interface SeedPrice {
     /** Preço de "Todas as UFs". */

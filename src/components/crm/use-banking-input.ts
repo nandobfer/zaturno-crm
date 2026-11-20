@@ -35,7 +35,7 @@ function keyAction(event: React.KeyboardEvent<HTMLInputElement>): BankingEditAct
  * texto é reformatado. O `onChange` nativo fica como plano B (teclado virtual, autocompletar).
  * Com `allowEmpty`, apagar tudo (ou colar texto sem número) deixa o campo vazio (`null`); digitar 0
  * continua sendo 0. Sinal, letra ou símbolo digitado ou colado não entra e liga `rejected` (aviso
- * abaixo do campo, GO-DEV-849) até a próxima edição válida ou a saída do campo; vírgula e ponto não
+ * abaixo do campo) até a próxima edição válida ou a saída do campo; vírgula e ponto não
  * contam (são automáticos).
  */
 export function useBankingInput({ value, onChange, decimals, ref, allowEmpty = false, onFocus, onBlur, onMouseDown, onMouseUp, onKeyDown, onPaste, readOnly, disabled }: UseBankingInputOptions) {

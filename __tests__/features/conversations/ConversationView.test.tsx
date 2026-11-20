@@ -101,7 +101,7 @@ describe('linha do tempo do atendimento', () => {
     expect([...optOut.container.querySelectorAll('[data-message-id="m3"] li')].map((li) => li.getAttribute('data-state'))).toEqual(['inativo', 'inativo'])
   })
 
-  it('resposta de quem não é o responsável: balão "Nome · Perfil" e a pílula de resposta (GO-DEV-752)', () => {
+  it('resposta de quem não é o responsável: balão "Nome · Perfil" e a pílula de resposta', () => {
     const { container } = renderTimeline([
       evt('e1', 'resposta_outro', at(0, 9), { userNome: 'Fernanda Alves', dados: { perfilNome: 'Gerente' } }),
       msg('g', { em: at(0, 10), direcao: 'saida', autor: 'usuario', status: 'enviada', autorNome: 'Fernanda Alves', autorPerfil: 'Gerente' }),

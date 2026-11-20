@@ -3,7 +3,7 @@ import { LIST_TYPES, type CustomFieldType } from "./constants"
 import type { CustomFieldDto } from "./types"
 
 /**
- * Filtro por campo personalizado na lista de clientes (ADR 0002, fase 4): formato da URL e
+ * Filtro por campo personalizado na lista de clientes: formato da URL e
  * consulta no Mongo. Módulo puro.
  * - `opcoes`: lista/lista múltipla — o cliente tem alguma das opções;
  * - `sim_nao`: sim (`true`) ou não (`false`: tudo que não é sim);

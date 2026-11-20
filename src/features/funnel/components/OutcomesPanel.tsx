@@ -25,7 +25,7 @@ function Item({ card, action }: { card: LeadCardDto; action?: React.ReactNode })
     )
 }
 
-/** Desfechos (Perdido e Opt-out) fora das colunas ativas, em painel recolhível (FR-020). */
+/** Desfechos (Perdido e Opt-out) fora das colunas ativas, em painel recolhível. */
 export function OutcomesPanel({ open, onClose, perdidos, optOut, canReopen, onReopen, onOpen }: OutcomesPanelProps) {
     return (
         <AnimatePresence initial={false}>

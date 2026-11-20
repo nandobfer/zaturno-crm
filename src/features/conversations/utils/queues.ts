@@ -1,7 +1,7 @@
 import { BUSINESS_MINUTES_PER_DAY, businessMinutesBetween } from "./business-time"
 
 /**
- * Filas de atendimento (FR-045/FR-046), calculadas sobre os campos desnormalizados da conversa.
+ * Filas de atendimento, calculadas sobre os campos desnormalizados da conversa.
  * `vez = "nos"` significa que devemos a próxima mensagem (cliente aguardando).
  */
 
@@ -73,7 +73,7 @@ export function classifyConversation(input: QueueInput, now = new Date()): Queue
 }
 
 /**
- * Ordem de "Próximas ações" do "Meu dia" (FR-064): janela expirando, SLA, janela fechada com
+ * Ordem de "Próximas ações" do "Meu dia": janela expirando, SLA, janela fechada com
  * cotação, abandonadas, aguardando, paradas.
  */
 export const NEXT_ACTIONS_PRIORITY: readonly QueueFlag[] = [

@@ -162,7 +162,7 @@ describe('resumo da ação em lote', () => {
   })
 })
 
-describe('Cotação "Não fechada" na Lista (GO-DEV-968)', () => {
+describe('Cotação "Não fechada" na Lista', () => {
   const actions = { canMarkLost: true, onOpen: vi.fn(), onOpenChat: vi.fn(), onMarkLost: vi.fn() }
   const props = { onChange: vi.fn() }
 

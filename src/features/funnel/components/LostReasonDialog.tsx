@@ -20,7 +20,7 @@ interface LostReasonDialogProps {
     confirmLabel?: string
 }
 
-/** Marcar como perdido EXIGE motivo (FR-020); confirmação explícita. */
+/** Marcar como perdido EXIGE motivo; confirmação explícita. */
 export function LostReasonDialog({ leadName, onOpenChange, onConfirm, title, description, confirmLabel }: LostReasonDialogProps) {
     const open = leadName !== null
     const { isVisible, panelProps } = useDialogPresence(open)

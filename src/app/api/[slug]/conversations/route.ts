@@ -4,7 +4,7 @@ import { withCompanyRoute } from "@/lib/auth/company-route"
 import { conversationListQuerySchema } from "@/features/conversations/schemas"
 import { listConversations } from "@/features/conversations/services/conversation-query"
 
-/** GET /api/{slug}/conversations — lista no escopo com busca e filtros (FR-033). */
+/** GET /api/{slug}/conversations — lista no escopo com busca e filtros. */
 export const GET = withCompanyRoute(
     async ({ req, ctx }) => {
         const parsed = conversationListQuerySchema.safeParse(queryToObject(req.nextUrl.searchParams, ["filial", "responsavel", "cidade"]))

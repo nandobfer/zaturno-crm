@@ -18,7 +18,7 @@ interface ClientExportMenuProps {
 const number = (value: number) => value.toLocaleString("pt-BR")
 
 /**
- * Botão "Exportar ▾" da lista de clientes (GO-DEV-873, `clients.export`): planilha completa ou lista no
+ * Botão "Exportar ▾" da lista de clientes (`clients.export`): planilha completa ou lista no
  * formato da campanha, com os selecionados ou, sem seleção, todos os do filtro.
  */
 export function ClientExportMenu({ count, selected, pending, onExport }: ClientExportMenuProps) {

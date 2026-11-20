@@ -15,7 +15,7 @@ export type TextAreaProps = Omit<React.ComponentProps<"textarea">, "children"> &
   showCount?: boolean;
   /**
    * Asterisco de obrigatório só no visual, sem o `required` nativo (que liga a validação do navegador num form sem
-   * noValidate). Adaptação do CRM, ADR 0005.
+   * noValidate). Adaptação do CRM.
    */
   isRequired?: boolean;
   /** Processando o texto (sugestão, validação no servidor). O campo continua editável. */
@@ -25,7 +25,7 @@ export type TextAreaProps = Omit<React.ComponentProps<"textarea">, "children"> &
 
 /**
  * Texto de várias linhas: observações, justificativas, descrições. Cresce na vertical se a pessoa arrastar.
- * Adaptação do CRM (ADR 0005, acabamento da #186): cantos de 6px, sombra leve e desabilitado com 50% de opacidade.
+ * Adaptação do CRM: cantos de 6px, sombra leve e desabilitado com 50% de opacidade.
  */
 export function TextArea({
   label,

@@ -13,7 +13,7 @@ const PERMISSION = { compras: "clients.purchases.view", credito: "clients.credit
 const CARD = { compras: ClientPurchasesCard, credito: ClientCreditCard, frota: ClientFleetCard } satisfies Record<ConnectorCapability, unknown>
 
 /**
- * Painéis da fonte na ficha do cliente (ADR 0002), lidos na hora pelo conector da fonte dona dos
+ * Painéis da fonte na ficha do cliente, lidos na hora pelo conector da fonte dona dos
  * clientes: histórico de compras (`clients.purchases.view`), crédito (`clients.credit.view`) e frota
  * (`clients.view`, quem vê a ficha). Só os painéis que a empresa ligou, na ordem dela (Configurações ›
  * Ficha do cliente); empresa sem fonte com painéis não vê nada.

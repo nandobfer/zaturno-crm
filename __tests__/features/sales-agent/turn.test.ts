@@ -69,7 +69,7 @@ describe('campanha do atendimento', () => {
   })
 })
 
-describe('conversa devolvida ao agente (GO-DEV-796)', () => {
+describe('conversa devolvida ao agente', () => {
   const RETURNED = { status: 'atendendo', sessionId: null, motivo: null, desde: new Date() }
 
   beforeEach(() => {
@@ -142,7 +142,7 @@ describe('turno do agente (atendimento real)', () => {
   })
 })
 
-describe('áudio transcrito (GO-DEV-768)', () => {
+describe('áudio transcrito', () => {
   it('com o Gemini (ouve áudio), o agente recebe a transcrição em texto, sem o arquivo', async () => {
     mocks.sessions = [SESSION, SESSION]
     mocks.messages = [[audio({ status: 'pronta', texto: 'Quero dois pneus aro 22', tentativas: 1, origem: 'automatica' })]]

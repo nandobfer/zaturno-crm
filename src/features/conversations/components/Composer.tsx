@@ -39,7 +39,7 @@ const ICON_BUTTON = "flex h-10 w-10 shrink-0 items-center justify-center rounded
 
 /**
  * Compositor no padrão WhatsApp Web: "+" (anexos, contato, localização, interativas), emoji,
- * texto, microfone (voz) ou enviar. Os bloqueios de FR-035 aparecem na ordem dos guardas; em
+ * texto, microfone (voz) ou enviar. Os bloqueios dos guardas do compositor aparecem na ordem dos guardas; em
  * janela fechada ou contato sem conversa, oferece o seletor de template ("Em desenvolvimento").
  */
 export function Composer(props: ComposerProps) {

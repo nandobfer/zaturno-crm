@@ -13,7 +13,7 @@ import { Modal } from '@/components/zaturno/modal'
 
 afterEach(cleanup)
 
-/** Adaptação do CRM (ADR 0005, #191): ícone na cor da marca à esquerda do título, decorativo (o nome continua o título). */
+/** Adaptação do CRM: ícone na cor da marca à esquerda do título, decorativo (o nome continua o título). */
 describe('ícone no título do modal', () => {
     it('ícone do registro aparece no título sem mudar o nome acessível', async () => {
         render(<Modal open icon="user-plus" title="Novo cliente"><p>conteúdo</p></Modal>)
@@ -43,7 +43,7 @@ describe('ícone no título do modal', () => {
     })
 })
 
-/** Adaptação do CRM (ADR 0005, #191): ícone do lucide no botão enquanto o registro do DS não tem o ícone. */
+/** Adaptação do CRM: ícone do lucide no botão enquanto o registro do DS não tem o ícone. */
 describe('Button com ícone do lucide', () => {
     it('mostra o ícone decorativo antes do rótulo', () => {
         render(<Button iconBefore={Play}>Iniciar agora</Button>)

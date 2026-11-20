@@ -10,7 +10,7 @@ import { MyCampaignGoals } from "./MyCampaignGoals"
 import { Section, TabContent } from "./TabContent"
 
 /**
- * "Meus resultados" (FR-065): só os números do próprio vendedor, sem comparação com colegas,
+ * "Meus resultados": só os números do próprio vendedor, sem comparação com colegas,
  * mais as metas das campanhas em andamento da carteira (com a minha contribuição).
  */
 export function MyResultsTab({ filters }: { filters: DashboardFilters }) {

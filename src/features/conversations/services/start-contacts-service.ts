@@ -12,7 +12,7 @@ import { evaluateStartContact } from "../utils/start-conversation-rules"
 import { conversationMetricsScopeFilter } from "./conversation-access"
 
 /**
- * Contatos do cliente para iniciar conversa (GO-DEV-709): empresa → escopo do cliente (404) e,
+ * Contatos do cliente para iniciar conversa: empresa → escopo do cliente (404) e,
  * por contato, WhatsApp, opt-out e a conversa existente. A conversa é buscada SEM escopo para
  * saber se outra pessoa atende; o id e o nome do responsável só saem quando quem pergunta vê a
  * conversa (escopo filial/carteira; Bolsão só com `conversations.bolsao`).

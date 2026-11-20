@@ -19,7 +19,7 @@ const open = async () => {
     })
 }
 
-/** Adaptação do CRM (ADR 0005, #191): descrição por opção e cabeçalho, para os menus de exportar e importar. */
+/** Adaptação do CRM: descrição por opção e cabeçalho, para os menus de exportar e importar. */
 describe('ActionMenu com descrição e cabeçalho', () => {
     it('mostra o cabeçalho, o rótulo com a descrição e executa a opção', async () => {
         const onSelect = vi.fn()

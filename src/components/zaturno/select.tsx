@@ -28,7 +28,7 @@ export type SelectProps = {
   isLoading?: boolean;
   loadingLabel?: string;
   required?: boolean;
-  /** Asterisco de obrigatório só no visual, sem o `required` nativo (adaptação do CRM, ADR 0005). */
+  /** Asterisco de obrigatório só no visual, sem o `required` nativo (adaptação do CRM). */
   isRequired?: boolean;
   disabled?: boolean;
   /** Nome no envio do formulário. */
@@ -64,7 +64,7 @@ function Option({ option }: { option: SelectOption }) {
 /**
  * Escolha de uma opção numa lista curta (até cerca de 15 itens). Para listas longas ou com busca, use a
  * seleção com busca (combobox). Teclado: setas, Enter, Esc e digitar para pular à opção.
- * Adaptações do CRM (ADR 0005): acabamento da #186 (36px, cantos de 6px, sombra leve, desabilitado com 50%)
+ * Adaptações do CRM: acabamento da #186 (36px, cantos de 6px, sombra leve, desabilitado com 50%)
  * e a lista abrindo com Framer Motion.
  */
 export function Select({

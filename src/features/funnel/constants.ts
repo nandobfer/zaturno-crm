@@ -3,11 +3,11 @@
 export const LEAD_STAGES = ["prospeccao", "lead", "venda_quente", "convertido", "perdido", "opt_out"] as const
 export type LeadStage = (typeof LEAD_STAGES)[number]
 
-/** Colunas ativas do kanban, nesta ordem (FR-018). */
+/** Colunas ativas do kanban, nesta ordem. */
 export const ACTIVE_STAGES = ["prospeccao", "lead", "venda_quente", "convertido"] as const satisfies readonly LeadStage[]
 export type ActiveStage = (typeof ACTIVE_STAGES)[number]
 
-/** Desfechos fora das colunas (FR-020). */
+/** Desfechos fora das colunas. */
 export const OUTCOME_STAGES = ["perdido", "opt_out"] as const satisfies readonly LeadStage[]
 
 export const STAGE_LABEL: Record<LeadStage, string> = {
@@ -19,7 +19,7 @@ export const STAGE_LABEL: Record<LeadStage, string> = {
     opt_out: "Opt-out",
 }
 
-/** Explicação da regra de entrada e saída de cada coluna (FR-018). */
+/** Explicação da regra de entrada e saída de cada coluna. */
 export const STAGE_RULE: Record<LeadStage, string> = {
     prospeccao: "Entra por mensagem de número desconhecido, criação manual ou importação. Vai para Lead quando o cliente responde, ao vincular e converter o contato ou arrastando (sem resposta do cliente, com justificativa).",
     lead: "O cliente respondeu. Vai para Venda quente ao criar a primeira cotação ou arrastando, quando o vendedor reconhece interesse concreto (sem cotação, com justificativa).",

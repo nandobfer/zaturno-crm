@@ -22,8 +22,8 @@ import { userDisplayNames } from "@/features/users/services/user-display-names"
 import { onConversationTaken as onAgentConversationTaken } from "@/features/sales-agent/services/session-service"
 
 /**
- * Assumir/devolver (FR-037), marcar como lida, opt-out manual e vínculo de contato não
- * identificado (FR-044a). No vínculo, o lead do contato passa ao cliente (ou é mesclado).
+ * Assumir/devolver, marcar como lida, opt-out manual e vínculo de contato não
+ * identificado. No vínculo, o lead do contato passa ao cliente (ou é mesclado).
  */
 
 /** 409 de quem chegou depois, com o nome de quem assumiu primeiro (a tela atualiza o responsável). */
@@ -35,8 +35,8 @@ async function alreadyTakenError(ctx: CompanyContext, conversationId: Types.Obje
 }
 
 /**
- * Assumir (botão ou resposta): gravação atômica e condicional — só o primeiro consegue. Do Bolsão
- * (GO-DEV-708), exige `conversations.bolsao` e quem assume passa a ser o vendedor da carteira do
+ * Assumir (botão ou resposta): gravação atômica e condicional — só o primeiro consegue. Do Bolsão,
+ * exige `conversations.bolsao` e quem assume passa a ser o vendedor da carteira do
  * cliente (substitui o anterior) e o responsável do lead em andamento.
  */
 export async function takeConversation(ctx: CompanyContext, conversationId: string): Promise<void> {
@@ -131,7 +131,7 @@ export async function markConversationRead(ctx: CompanyContext, conversationId: 
 }
 
 /**
- * Regra da carteira no vínculo (GO-DEV-708): conversa sem responsável → a regra decide (vendedor
+ * Regra da carteira no vínculo: conversa sem responsável → a regra decide (vendedor
  * elegível ou Bolsão, já com a filial do cliente); com responsável e cliente sem vendedor → quem
  * atende vira o vendedor da carteira.
  */

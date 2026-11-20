@@ -1,6 +1,6 @@
 /**
- * Detector de descadastro (FR-039) e de questionamento de consentimento (FR-040), aplicado ANTES
- * de qualquer outra regra no inbound. Puro e determinístico (sem IA — FR-044).
+ * Detector de descadastro e de questionamento de consentimento, aplicado ANTES
+ * de qualquer outra regra no inbound. Puro e determinístico (sem IA).
  *
  * - Frases de descadastro em qualquer ponto da mensagem ("não quero receber", "tira meu número").
  * - Palavras-chave (sair, pare, descadastrar, cancelar…) quando são a mensagem inteira ou a frase

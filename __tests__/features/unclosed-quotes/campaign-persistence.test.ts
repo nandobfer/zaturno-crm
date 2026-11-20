@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { Campaign } from '@/lib/db/models/Campaign'
 import { segmentOf } from '@/features/campaigns/services/campaign-dto'
 
-/** O filtro "Cotação não fechada" precisa sobreviver à gravação e à leitura da campanha (GO-DEV-968). */
+/** O filtro "Cotação não fechada" precisa sobreviver à gravação e à leitura da campanha. */
 
 const stored = (cotacaoNaoFechada: unknown) => new Campaign({ companyId: '64b00000000000000000c001', codigo: 'CAM-1', nome: 'Teste', segmento: { filiais: 'todas', filtros: { cotacaoNaoFechada } } })
 

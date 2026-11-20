@@ -10,7 +10,7 @@ import type { CampaignInput } from "../../schemas"
 const ufText = (ufs: string[]) => (ufs.length === 0 ? "Todas as UFs" : ufs.join(", "))
 
 /**
- * Preço de cada produto da oferta na campanha (ADR 0004, fase 8): faixa nas UFs das filiais do
+ * Preço de cada produto da oferta na campanha: faixa nas UFs das filiais do
  * segmento que estão na oferta, com o detalhe por UF em chips e o aviso de preço que muda na vigência.
  * Produto com preço final R$ 0,00 em todas essas UFs fica de fora (só ele; #54).
  */

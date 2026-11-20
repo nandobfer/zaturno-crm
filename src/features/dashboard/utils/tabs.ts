@@ -2,7 +2,7 @@ import type { PermissionKey } from "@/lib/permissions/catalog"
 import type { DashboardTab } from "../schemas"
 
 /**
- * Abas por papel (FR-061): Vendedor → Minhas filas, Meus resultados; Gerente → Time, Resultados,
+ * Abas por papel: Vendedor → Minhas filas, Meus resultados; Gerente → Time, Resultados,
  * Campanhas; Diretoria (e Administrador) → Resultados, Base, Campanhas. Derivado das permissões:
  * quem tem a aba Base é visão de Diretoria; quem tem Time é visão de gestão; os demais, pessoal.
  * "Por campanha" entra no fim da lista de qualquer papel com `dashboard.campaign_report`; depois
@@ -45,7 +45,7 @@ export function dashboardTabs(can: (key: PermissionKey) => boolean, options: { a
     return tabs
 }
 
-/** Aba inicial: a última escolhida (se ainda permitida) ou a primeira disponível (FR-070). */
+/** Aba inicial: a última escolhida (se ainda permitida) ou a primeira disponível. */
 export function initialTab(tabs: readonly DashboardTab[], remembered: string | null): DashboardTab | null {
     if (remembered && (tabs as readonly string[]).includes(remembered)) return remembered as DashboardTab
     return tabs[0] ?? null

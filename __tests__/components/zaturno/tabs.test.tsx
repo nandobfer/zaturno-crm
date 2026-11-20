@@ -42,7 +42,7 @@ describe('abas do DS em controle segmentado (#186, #191)', () => {
     expect(screen.getByRole('tab', { name: 'A' }).getAttribute('aria-selected')).toBe('true')
   })
 
-  it('aba ativa preenchida com a cor da empresa (divergência do DS, ADR 0005 item 11)', () => {
+  it('aba ativa preenchida com a cor da empresa (divergência do DS)', () => {
     render(<Tabs label="Seções" items={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }]} />)
     expect(screen.getByRole('tab', { name: 'A' }).className).toContain('data-[state=active]:bg-brand-bold')
   })

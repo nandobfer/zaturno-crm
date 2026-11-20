@@ -6,7 +6,7 @@ import { cn } from "@/lib/zaturno/utils";
 import { IconButton } from "./button";
 import { useOpenState } from "./modal";
 
-/** Adaptação do CRM (ADR 0005): o painel abre e fecha com Framer Motion. */
+/** Adaptação do CRM: o painel abre e fecha com Framer Motion. */
 const popMotion = {
   initial: { opacity: 0, scale: 0.95 },
   animate: { opacity: 1, scale: 1, transition: { duration: 0.2, ease: [0, 0, 0.2, 1] } },

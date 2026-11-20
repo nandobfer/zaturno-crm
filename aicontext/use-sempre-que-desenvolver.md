@@ -1,9 +1,9 @@
 # Use Sempre Que Desenvolver
 
-Este arquivo contém diretrizes gerais que devem ser seguidas em TODOS os desenvolvimentos no CRM
-Marketing Campanhas.
+Este arquivo contém diretrizes gerais que devem ser seguidas em TODOS os desenvolvimentos no Zaturno
+CRM.
 
-> Estado atual: a spec 001 (CRM multiempresa) está implementada. Este documento descreve as
+> Este documento descreve as
 > diretrizes que o código deve seguir; ao criar um serviço central novo, documente aqui o seu
 > caminho real e o uso esperado.
 
@@ -33,7 +33,8 @@ Marketing Campanhas.
 - Um usuário pode acessar várias empresas; seus cargos e permissões são globais (ver
   `modules/permissions.md`).
 - Empresas têm filiais. O usuário pode ser vinculado a filiais de cada empresa, e um cargo pode
-  restringir escopos de dados (`filial`, `carteira`); com restrição e sem valores, escopo vazio.
+  restringir escopos (`empresa`, `filial`, `carteira`); com restrição e sem valores, escopo vazio
+  (sem restringir `empresa`, o cargo acessa todas as empresas ativas).
 - A experiência do usuário é prioridade: animações com Framer Motion, resposta otimista e tempo
   real com Pusher.
 
@@ -72,7 +73,7 @@ Marketing Campanhas.
 ### 4. Logging e Auditoria
 - Mutações críticas (campanhas, disparos, contatos, configurações da empresa, cargos) registram
   auditoria com usuário, empresa, data/hora, ação e valores antigo/novo.
-- Logs usam **Pino** pelo logger central (`src/lib/logger`), estruturados (JSON em produção), e
+- Logs usam **Pino** pelo logger central (`src/lib/logger.ts`), estruturados (JSON em produção), e
   sempre incluem o `companyId` quando a operação é de uma empresa. Nunca `console.log` em código
   de produção.
 - Entidades persistidas têm `createdBy`, `createdAt`, `updatedBy`, `updatedAt`.
@@ -107,8 +108,8 @@ src/
 │   └── ui/                # Componentes Shadcn/Radix
 └── lib/
     ├── db/                # Conexão e modelos Mongoose
-    ├── logger/            # Pino
-    ├── realtime/          # Pusher (servidor e cliente)
+    ├── logger.ts          # Pino
+    ├── pusher/            # Pusher (servidor e cliente)
     ├── storage/           # S3 compatível
     ├── api.ts             # axios (baseURL '/api')
     ├── utils.ts           # cn() e utilitários
@@ -125,11 +126,12 @@ src/
 - Detalhes e cuidados (`layout`/`layoutId`, mock em testes): `use-para-atualizar-tema-e-componentes-ui.md`.
 
 ### 9. Tempo real (Pusher)
-- Serviço central previsto em `src/lib/realtime/` (servidor: `pusher`; cliente: `pusher-js`).
+- Serviço central em `src/lib/pusher/` (`server.ts` com `pusher`, `client.ts` com `pusher-js`;
+  nomes e regras dos canais em `channels.ts`, `channel-names.ts` e `channel-auth.ts`).
 - Dispare eventos só no servidor, depois de persistir a mutação e registrar a auditoria.
 - Canais privados por empresa: `private-company-{companyId}-{recurso}`. A rota de autorização
-  (`src/app/api/[slug]/realtime/auth`) resolve a empresa pelo slug, verifica permissão e escopo de
-  filial e só então autoriza o canal; nunca aceita `companyId` do cliente.
+  (`src/app/api/pusher/auth/route.ts`) lê o `companyId` do nome do canal, confere o acesso à empresa,
+  a permissão e o escopo de filial e só então autoriza o canal; nunca aceita `companyId` do corpo.
 - Payload mínimo (ids e o que mudou). O cliente reage invalidando/atualizando o cache do TanStack
   Query, em hooks da feature (`use*Realtime`) com assinatura dentro de `useEffect` e cancelamento
   na desmontagem.

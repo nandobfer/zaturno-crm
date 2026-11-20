@@ -29,7 +29,7 @@ interface ConversationListProps {
     bolsao?: boolean
     /** Chip "Minhas" ligado (estado vazio próprio quando não há outros filtros). */
     minhas?: boolean
-    /** Modo "Selecionar" (GO-DEV-710): caixas de seleção em cada conversa. */
+    /** Modo "Selecionar": caixas de seleção em cada conversa. */
     selection?: { selected: ReadonlySet<string>; onToggle: (id: string) => void } | null
 }
 

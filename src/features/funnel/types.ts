@@ -37,7 +37,7 @@ export interface LeadCardDto {
     ultimaMovimentacaoEm: string
 }
 
-/** Linha da visão Lista (GO-DEV-754): o card + o que a lista compara e ordena. */
+/** Linha da visão Lista: o card + o que a lista compara e ordena. */
 export interface LeadRowDto extends LeadCardDto {
     documento: string | null
     cidade: string | null
@@ -58,7 +58,7 @@ export interface LeadRowDto extends LeadCardDto {
     campanhaNome: string | null
     ultimaMensagemEm: string | null
     janelaAberta: boolean
-    /** Cotação não fechada mais recente (GO-DEV-968); `extras` = as outras ("+N"). `null` = nenhuma ou coluna não pedida. */
+    /** Cotação não fechada mais recente; `extras` = as outras ("+N"). `null` = nenhuma ou coluna não pedida. */
     cotacaoNaoFechada: {
         valor: number
         enviadaEm: string

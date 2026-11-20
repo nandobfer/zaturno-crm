@@ -187,7 +187,7 @@ export async function roundRobinPreview(ctx: CompanyContext): Promise<{ total: n
     return { total: (await unassignedLeads(ctx)).length }
 }
 
-/** Rodízio manual (FR-025): preenche só leads sem responsável; nunca troca um existente. */
+/** Rodízio manual: preenche só leads sem responsável; nunca troca um existente. */
 export async function roundRobin(ctx: CompanyContext, vendedores: string[]): Promise<{ atribuidos: number }> {
     await dbConnect()
     const unique = [...new Set(vendedores)]

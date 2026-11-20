@@ -21,14 +21,14 @@ interface ChatHeaderProps {
     currentUserId: string | null
     canTake: boolean
     canOptOut: boolean
-    /** `conversations.assign`: atribuir (sem responsável) ou transferir (com responsável) — GO-DEV-710. */
+    /** `conversations.assign`: atribuir (sem responsável) ou transferir (com responsável). */
     canAssign: boolean
     pending: boolean
     onTake: () => void
     onRelease: () => void
     onAssign: () => void
     onOpenPanel: () => void
-    /** Painel do cliente aberto: o botão do painel passa a fechá-lo (GO-DEV-900). */
+    /** Painel do cliente aberto: o botão do painel passa a fechá-lo. */
     panelOpen?: boolean
     onClosePanel?: () => void
     /** Botão do painel, para devolver o foco a ele quando o painel fecha. */
@@ -38,8 +38,8 @@ interface ChatHeaderProps {
 }
 
 /**
- * Cabeçalho da conversa: contato/cliente, janela de 24 h, assumir/devolver (FR-037), painel do
- * cliente (FR-041) e navegação de ida e volta com o funil e a ficha (FR-042).
+ * Cabeçalho da conversa: contato/cliente, janela de 24 h, assumir/devolver, painel do
+ * cliente e navegação de ida e volta com o funil e a ficha.
  */
 export function ChatHeader({ slug, conversation, currentUserId, canTake, canOptOut, canAssign, pending, onTake, onRelease, onAssign, onOpenPanel, panelOpen = false, onClosePanel, panelButtonRef, onOptOut, onBack }: ChatHeaderProps) {
     const togglePanel = panelOpen && onClosePanel ? onClosePanel : onOpenPanel

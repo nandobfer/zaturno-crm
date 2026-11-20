@@ -13,7 +13,7 @@ import {
 import type { TemplateFieldsInput } from "../schemas"
 
 /**
- * Template da Nova conversa pelo mapa de variáveis da campanha (GO-DEV-709): um destinatário só,
+ * Template da Nova conversa pelo mapa de variáveis da campanha: um destinatário só,
  * já conhecido — cada origem vira o valor real. O resultado vai no `startConversationSchema`.
  */
 

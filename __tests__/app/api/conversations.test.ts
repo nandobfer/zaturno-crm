@@ -143,7 +143,7 @@ describe('envio pelo canal WhatsApp', () => {
     const params = { params: Promise.resolve({ slug: 'acme', id: CONV }) }
     mocks.requireCompany.mockRejectedValueOnce(new AuthorizationError(404))
     expect((await sendRoute(req(), params)).status).toBe(404)
-    // Perfil sem "Responder conversas" (a Diretoria inicial já responde desde o GO-DEV-752).
+    // Perfil sem "Responder conversas" (a Diretoria inicial já responde).
     const semResponder = makeRoleRow('diretoria', { permissoes: getBootstrapRolePermissions('diretoria').filter((key) => !key.startsWith('conversations.reply')) })
     mocks.requireCompany.mockResolvedValueOnce(buildCompanyContext(buildAuthContext(makeUser([], [vinculo(IDS.companyA, [IDS.branch1])], { cargos: [semResponder] })), makeCompany()))
     expect((await sendRoute(req(), params)).status).toBe(403)
@@ -158,7 +158,7 @@ describe('envio pelo canal WhatsApp', () => {
   })
 })
 
-describe('assumir e devolver (FR-037)', () => {
+describe('assumir e devolver', () => {
   it('assumir só se estiver sem responsável', async () => {
     mocks.conversation = { ...mocks.conversation!, responsavelId: null }
     mocks.convFindOneAndUpdate.mockReturnValue({ ...mocks.conversation, responsavelId: IDS.user, naoLidas: [{ userId: null, total: 2 }] })
@@ -181,7 +181,7 @@ describe('assumir e devolver (FR-037)', () => {
   })
 })
 
-describe('vincular contato não identificado (FR-044a)', () => {
+describe('vincular contato não identificado', () => {
   it('preserva a conversa, aplica a filial do cliente e leva o lead do contato ao cliente (só "Vincular")', async () => {
     mocks.attachLead.mockResolvedValue({ leadId: 'lead-1', mesclado: false })
     mocks.contact = { _id: 'ct1', companyId: IDS.companyA, clientId: null, celular: '5541999990000' }

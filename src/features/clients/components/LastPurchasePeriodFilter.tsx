@@ -22,7 +22,7 @@ interface LastPurchasePeriodFilterProps {
 }
 
 /**
- * Filtro "Período da última compra" (GO-DEV-873): datas de/até da última compra, inclusive, ao lado do
+ * Filtro "Período da última compra": datas de/até da última compra, inclusive, ao lado do
  * filtro de situação. Quem não tem compra registrada fica de fora com o período ativo.
  */
 export function LastPurchasePeriodFilter({ startDate, endDate, onChange }: LastPurchasePeriodFilterProps) {

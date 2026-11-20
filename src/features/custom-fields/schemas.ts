@@ -16,7 +16,7 @@ import {
 import type { CustomFieldDto, CustomFieldValue } from "./types"
 
 /**
- * Schemas dos campos personalizados (ADR 0002): a DEFINIÇÃO (aba "Ficha do cliente", API e
+ * Schemas dos campos personalizados: a DEFINIÇÃO (aba "Ficha do cliente", API e
  * formulário) e o gerador da validação dos VALORES (`buildCustomFieldValuesSchema`), o único usado
  * pela tela, pela API, pela planilha e pelo motor das fontes. Módulo puro.
  */
@@ -187,7 +187,7 @@ const roundCents = (value: number) => Math.round(value * 100) / 100
 export const numberDecimals = (def: Partial<Pick<CustomFieldDto, "casasDecimais">>) => def.casasDecimais ?? LEGACY_DECIMALS
 
 /**
- * Número e moeda (GO-DEV-764): a partir de 0, até o teto, inteiro quando o campo é inteiro e
+ * Número e moeda: a partir de 0, até o teto, inteiro quando o campo é inteiro e
  * decimais arredondados a 2 casas.
  */
 function amountSchema(def: FieldDef) {

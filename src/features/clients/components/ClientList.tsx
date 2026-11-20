@@ -80,7 +80,7 @@ export function ClientList() {
         filters.compraAte !== "" ||
         filters.filial.length + filters.vendedor.length + filters.compras.length + filters.perfil.length + filters.campos.length + filters.classe.length + filters.recompra.length + filters.importancia.length > 0
     const loadMore = useCallback(() => void query.fetchNextPage(), [query])
-    // Exportar (GO-DEV-873): selecionados ou todos os do filtro; mudar o filtro zera a seleção.
+    // Exportar: selecionados ou todos os do filtro; mudar o filtro zera a seleção.
     const exporter = useClientListExport(filters, total, can("clients.export"))
 
     return (

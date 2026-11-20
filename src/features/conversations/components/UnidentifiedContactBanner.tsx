@@ -4,7 +4,7 @@ import { motion, useReducedMotion } from "framer-motion"
 import { Link2, UserX } from "lucide-react"
 import { Button } from "@/components/ui/button"
 
-/** Aviso de contato não identificado (FR-044a) com a ação de vincular a um cliente. */
+/** Aviso de contato não identificado com a ação de vincular a um cliente. */
 export function UnidentifiedContactBanner({ canLink, onLink }: { canLink: boolean; onLink: () => void }) {
     const reduceMotion = useReducedMotion()
     return (

@@ -9,7 +9,7 @@ import { unwrapApi } from "@/features/clients/hooks/useClients"
 import { urlFilterCodecs, useUrlFilters, type UrlFilterSchema } from "@/features/cadastros/hooks/useUrlFilters"
 import { PERIODS, type PeriodId } from "../utils/period"
 
-/** Filtros do dashboard na URL (FR-062): a query string é a fonte única e sobrevive à troca de aba. */
+/** Filtros do dashboard na URL: a query string é a fonte única e sobrevive à troca de aba. */
 export interface DashboardFilters {
     periodo: PeriodId
     de: string

@@ -16,12 +16,12 @@ const sizeClasses: Record<ModalSize, string> = {
   sm: "max-w-[25rem]", // 400px: confirmações e formulários de um ou dois campos
   md: "max-w-[37.5rem]", // 600px: padrão
   lg: "max-w-[50rem]", // 800px: formulários longos, tabelas curtas
-  xl: "max-w-[64rem]", // 1024px (adaptação do CRM, ADR 0005): conteúdo largo, como o terminal de logs
+  xl: "max-w-[64rem]", // 1024px (adaptação do CRM): conteúdo largo, como o terminal de logs
 };
 
 /*
  * Peças compartilhadas com o ConfirmDialog.
- * Adaptações do CRM (ADR 0005): fundo levemente acinzentado com borda (#186) e animação com Framer Motion
+ * Adaptações do CRM: fundo levemente acinzentado com borda (#186) e animação com Framer Motion
  * (entrada em fade + zoom, saída mais curta); o movimento reduzido vem do MotionConfig do app.
  */
 export const blanketClasses = "fixed inset-0 z-blanket bg-blanket";
@@ -63,7 +63,7 @@ export type ModalProps = {
   /** Título, obrigatório: é o nome acessível do modal. */
   title: string;
   /**
-   * Ícone na cor da marca à esquerda do título (adaptação do CRM, ADR 0005): o que o modal faz (novo, editar,
+   * Ícone na cor da marca à esquerda do título (adaptação do CRM): o que o modal faz (novo, editar,
    * histórico). Do registro ou, enquanto o registro não tem o ícone (#191), um componente do lucide.
    */
   icon?: IconName | LucideIcon;
@@ -82,7 +82,7 @@ export type ModalProps = {
   /** Rótulo do botão de fechar, para leitor de tela. */
   closeLabel?: string;
   /**
-   * Cabeçalho próprio no lugar do título e do Fechar (adaptação do CRM, ADR 0005), como a barra do terminal de logs.
+   * Cabeçalho próprio no lugar do título e do Fechar (adaptação do CRM), como a barra do terminal de logs.
    * O título continua sendo o nome acessível, só para leitor de tela.
    */
   header?: React.ReactNode;
@@ -93,8 +93,7 @@ export type ModalProps = {
 };
 
 /**
- * Em formulários, o foco começa no primeiro campo do corpo. Sem campo, vai ao próprio painel (adaptação do CRM,
- * ADR 0005): no padrão do Radix ele cairia no botão Fechar, e a dica dele abriria sozinha.
+ * Em formulários, o foco começa no primeiro campo do corpo. Sem campo, vai ao próprio painel (adaptação do CRM): no padrão do Radix ele cairia no botão Fechar, e a dica dele abriria sozinha.
  */
 export function focusFirstField(event: Event) {
   const content = event.currentTarget as HTMLElement | null;

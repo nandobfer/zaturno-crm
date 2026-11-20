@@ -92,7 +92,7 @@ function sourceFiles(dir: string): string[] {
   })
 }
 
-describe('criação de lead (FR-019)', () => {
+describe('criação de lead', () => {
   it('só o lead-creation-service cria lead (entrada de mensagem, manual e importação passam por ele)', () => {
     const allowed = ['models/Lead.ts', 'funnel/services/lead-creation-service.ts']
     const offenders = sourceFiles('src').filter(

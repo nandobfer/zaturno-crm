@@ -36,7 +36,7 @@ import { buildLeadFilter, leadDisplayNames, loadCardContext, toCard } from "./le
 import { earliestOfferEnd, loadOfferEnds } from "./quote-offer-end"
 
 /**
- * Visão Lista do funil (GO-DEV-754). Os filtros que vivem no lead (escopo, filial, campanha,
+ * Visão Lista do funil. Os filtros que vivem no lead (escopo, filial, campanha,
  * responsável, datas, busca, etapa, dias parado) vão ao Mongo; os que dependem de cotação, conversa
  * ou do interesse efetivo são aplicados sobre uma projeção leve dos leads filtrados (até
  * `MAX_TABLE_LEADS`). A ordenação calcula só a chave da coluna pedida; a linha completa é montada
@@ -77,7 +77,7 @@ export async function buildTableFilter(ctx: CompanyContext, query: LeadTableFilt
     const base = await buildLeadFilter(ctx, { ...query, ordenar: "ordem" })
     const and = base.$and as Record<string, unknown>[]
     const stages: LeadStage[] = query.etapa?.length ? query.etapa : [...ACTIVE_STAGES]
-    // "Não fechada": os leads Perdidos entram mesmo sem a etapa Perdido marcada (GO-DEV-968).
+    // "Não fechada": os leads Perdidos entram mesmo sem a etapa Perdido marcada.
     and.push({ etapa: { $in: query.cotacao === "nao_fechada" && !stages.includes("perdido") ? [...stages, "perdido"] : stages } })
     if (query.parado) and.push({ ultimaMovimentacaoEm: idleBucketRange(query.parado, now) })
     return base
@@ -265,7 +265,7 @@ export interface ResolvedTable {
 /** Leads do filtro, já filtrados pelos campos calculados e ordenados (base da lista, do lote e da exportação). */
 export async function resolveTableLeads(ctx: CompanyContext, query: LeadTableFilters, options: { now?: Date; ids?: string[] } = {}): Promise<ResolvedTable> {
     const now = options.now ?? new Date()
-    // "Não fechada" (GO-DEV-968): a regra comum devolve as cotações por lead; o filtro do Mongo restringe aos leads delas.
+    // "Não fechada": a regra comum devolve as cotações por lead; o filtro do Mongo restringe aos leads delas.
     const unclosedFilter = query.cotacao === "nao_fechada" ? resolveUnclosedFilter(unclosedFilterFromParams(query), todayBrasilia(now)) : null
     const unclosedData = unclosedFilter || parseTableSort(query.ordem)?.coluna === "cotacaoNaoFechada" ? await loadUnclosedQuotes(ctx.companyId, { now }) : null
     const unclosed = unclosedFilter ?? resolveUnclosedFilter(null, todayBrasilia(now))

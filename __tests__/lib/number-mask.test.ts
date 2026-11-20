@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { hasRejectedNumberChars, maskNumberTextBR, numberToTextBR, pastedNumberTextBR } from '@/lib/number-mask'
 
-describe('máscara de número pt-BR (GO-DEV-764)', () => {
+describe('máscara de número pt-BR', () => {
   it('coloca o ponto de milhar ao digitar e refaz os pontos já existentes', () => {
     expect(maskNumberTextBR('3500', 0)).toBe('3.500')
     expect(maskNumberTextBR('3.5000', 0)).toBe('35.000')
@@ -36,7 +36,7 @@ describe('máscara de número pt-BR (GO-DEV-764)', () => {
     expect(numberToTextBR(1234.5)).toBe('1.234,5')
   })
 
-  it('GO-DEV-849: aponta sinal, letra e notação científica; separadores e "R$" não contam', () => {
+  it('aponta sinal, letra e notação científica; separadores e "R$" não contam', () => {
     expect(hasRejectedNumberChars('-3')).toBe(true)
     expect(hasRejectedNumberChars('-500abc')).toBe(true)
     expect(hasRejectedNumberChars('3,5e9')).toBe(true)

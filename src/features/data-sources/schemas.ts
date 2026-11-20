@@ -5,7 +5,7 @@ import { productPriceInputSchema } from "@/features/products/schemas"
 import { MONTH_PATTERN } from "@/features/purchase-history/utils/months"
 
 /**
- * Formato do CRM (ADR 0001, v1): o que qualquer fonte de dados entrega ao motor. O adaptador de
+ * Formato do CRM: o que qualquer fonte de dados entrega ao motor. O adaptador de
  * cada fonte (API de entrada, planilha) traduz para cá; o motor só conhece este formato.
  */
 
@@ -68,7 +68,7 @@ export const dataEntitySchema = z.enum(DATA_ENTITIES)
 export const entitySourceInputSchema = z.object({ fonte: z.enum(["manual", ...CONNECTOR_IDS], { message: "Escolha a fonte" }) })
 
 /**
- * Preço de uma UF a partir de um dia (ADR 0004): `uf` = `"*"` (Todas as UFs, vale onde a UF não tem
+ * Preço de uma UF a partir de um dia: `uf` = `"*"` (Todas as UFs, vale onde a UF não tem
  * preço próprio) ou a sigla; `valores` pela chave da condição de pagamento (`a_vista` obrigatória;
  * chaves em `GET /status`; `null`/omitida nas demais = sem preço nessa condição). O 0 segue `priceValuesRule`:
  * produto ativo é ignorado com o motivo; inativo descarta o 0 nas demais (#54).

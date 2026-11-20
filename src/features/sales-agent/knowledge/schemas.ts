@@ -19,7 +19,7 @@ const fileFields = {
 }
 
 /**
- * URL assinada de envio (PUT direto ao storage, STD-038). Sem `documentId` = documento novo (valida
+ * URL assinada de envio (PUT direto ao storage). Sem `documentId` = documento novo (valida
  * nome e contagem); com ele = troca do arquivo de um documento existente.
  */
 export const knowledgeUploadUrlSchema = z.object({

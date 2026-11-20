@@ -18,7 +18,7 @@ import { toContactDto } from "./client-service"
 import { assertCelularAvailable } from "./contact-phone-owner"
 
 /**
- * Contatos de um cliente (FR-016): exatamente um principal (o primeiro nasce principal; ao
+ * Contatos de um cliente: exatamente um principal (o primeiro nasce principal; ao
  * remover o principal, o mais antigo assume); celular E.164 único por cliente; cada contato tem
  * celular (WhatsApp) e/ou telefone fixo.
  * Contato da fonte dona dos clientes (`origem: "fonte"`): nome e cargo editáveis, celular e fixo

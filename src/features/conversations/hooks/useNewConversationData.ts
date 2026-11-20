@@ -14,7 +14,7 @@ import type { StartContactListDto } from "../types"
 import { conversationMappingIssues, toStartConversationInput, type ConversationRecipient } from "../utils/conversation-template-mapping"
 import type { NewConversationState } from "./useNewConversationFlow"
 
-/** Dados da Nova conversa (GO-DEV-709): contatos para iniciar, templates do mapa e o destinatário. */
+/** Dados da Nova conversa: contatos para iniciar, templates do mapa e o destinatário. */
 
 export const newConversationKeys = {
     contacts: (slug: string, clientId: string) => ["clients", slug, "nova-conversa-contatos", clientId] as const,

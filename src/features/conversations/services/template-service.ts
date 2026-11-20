@@ -4,7 +4,7 @@ import { WHATSAPP_IN_DEVELOPMENT } from "@/features/whatsapp/outbound"
 import type { SendableTemplateDto } from "../types"
 
 /**
- * Templates que o atendimento envia (EVO-04). Os templates do WhatsApp estão em desenvolvimento
+ * Templates que o atendimento envia. Os templates do WhatsApp estão em desenvolvimento
  * (serão reconstruídos no produto): nenhum template pode ser conferido nem enviado por enquanto.
  */
 export async function findSendableTemplate(ctx: CompanyContext, templateId: string): Promise<SendableTemplateDto> {

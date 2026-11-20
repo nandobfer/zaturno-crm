@@ -5,7 +5,7 @@ import { SkeletonText } from "./skeleton";
 export type CardProps = Omit<React.ComponentProps<"section">, "title"> & {
   /** Título do cartão. Com ele, o cartão vira uma região com nome (section + heading). */
   title?: string;
-  /** Ícone antes do título (adaptação do CRM, ADR 0005: os cartões de hoje têm ícone no título). Decorativo. */
+  /** Ícone antes do título (adaptação do CRM: os cartões de hoje têm ícone no título). Decorativo. */
   icon?: React.ReactNode;
   /** Nível do título na página, para manter a ordem dos headings (h2 dentro da página, h3 dentro de uma seção). */
   headingLevel?: 2 | 3 | 4;
@@ -19,12 +19,12 @@ export type CardProps = Omit<React.ComponentProps<"section">, "title"> & {
   padding?: "md" | "lg";
 };
 
-/** Adaptação do CRM (ADR 0005, acabamento da #186): 24px de espaço interno no md, como os cartões de hoje. */
+/** Adaptação do CRM: 24px de espaço interno no md, como os cartões de hoje. */
 const paddings = { md: "p-300", lg: "p-400" };
 
 /**
  * Superfície elevada que agrupa um conteúdo relacionado: um resumo, um gráfico, um formulário curto.
- * Adaptação do CRM (ADR 0005, acabamento da #186): cartão com borda e sombra leve.
+ * Adaptação do CRM: cartão com borda e sombra leve.
  */
 export function Card({
   title,

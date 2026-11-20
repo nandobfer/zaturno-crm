@@ -3,7 +3,7 @@ import { brasiliaDay } from "@/features/offers/constants"
 import { UNCLOSED_PERIOD_SHORTCUTS, UNCLOSED_PRODUCTS_MAX, UNCLOSED_REASONS, UNCLOSED_SITUATIONS } from "./constants"
 
 /**
- * Recortes da cotação não fechada (GO-DEV-968), os mesmos no Segmento, nos públicos prontos e na Lista do
+ * Recortes da cotação não fechada, os mesmos no Segmento, nos públicos prontos e na Lista do
  * funil. Todos opcionais: o objeto vazio traz todo cliente com cotação não fechada, em qualquer data.
  */
 

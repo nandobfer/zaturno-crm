@@ -26,7 +26,7 @@ const navTitle = (href: string) => [...COMPANY_NAV_ITEMS, ...ADMIN_NAV_ITEMS].fi
 /** Simula o template do layout raiz: "%s · Zaturno". */
 const tab = (title: unknown) => TITLE_TEMPLATE.replace("%s", String(title))
 
-describe("títulos de página — um nome só por tela (GO-DEV-804)", () => {
+describe("títulos de página — um nome só por tela", () => {
     it("aba do navegador no padrão \"{Título} · Zaturno\"", () => {
         expect(formatPageTitle("Empresas")).toBe("Empresas · Zaturno")
         expect(tab(PAGE_TITLES.users)).toBe(formatPageTitle("Usuários"))
@@ -53,7 +53,7 @@ describe("títulos de página — um nome só por tela (GO-DEV-804)", () => {
         }
     })
 
-    it("BUG-28: telas da administração declaram o título e a aba deixa de ser \"CRM Marketing Campanhas\"", () => {
+    it("BUG-28: telas da administração declaram o título e a aba usa o sufixo \"Zaturno\"", () => {
         expect(tab(empresasPage.metadata.title)).toBe("Empresas · Zaturno")
         expect(tab(usuariosPage.metadata.title)).toBe("Usuários · Zaturno")
         expect(tab(perfisPage.metadata.title)).toBe("Cadastro de perfis · Zaturno")

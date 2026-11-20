@@ -25,7 +25,7 @@ interface BulkActionBarProps {
 export const BULK_BAR_CLEARANCE = "pb-24"
 
 /**
- * Barra FIXA de ação em lote no rodapé (Funil FR-025, Atendimento GO-DEV-710): entra e sai com
+ * Barra FIXA de ação em lote no rodapé (funil e atendimento): entra e sai com
  * animação quando há itens selecionados; a contagem muda animada. A largura acompanha o conteúdo
  * (centralizada, nunca além da tela) e muda animada; em telas estreitas as ações descem para uma
  * segunda linha dentro da barra, sem vazar.

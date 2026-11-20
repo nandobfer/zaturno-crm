@@ -14,7 +14,7 @@ import type { MyDayDto } from "../types"
 import { dashboardConversationFilter, dashboardLeadFilter } from "./dashboard-scope"
 
 /**
- * "Meu dia" (FR-064): filas de FR-046 das MINHAS conversas com destaque das críticas; "Próximas
+ * "Meu dia": filas de ação das MINHAS conversas com destaque das críticas; "Próximas
  * ações" (até 8, cada conversa uma vez pelo motivo mais urgente); leads quentes (4–5, até 5) e
  * recém-atribuídos a mim (até 5).
  */

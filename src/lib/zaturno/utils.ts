@@ -4,7 +4,7 @@ import { extendTailwindMerge } from "tailwind-merge";
 /**
  * Junta classes e resolve conflitos do Tailwind (clsx + tailwind-merge), configurado com as classes dos tokens:
  * sem isso, text-body (tamanho) e text-default (cor) seriam tratados como o mesmo grupo e uma das duas seria
- * descartada. Adaptação do CRM (ADR 0005): o DS usa o pacote `cn`; aqui é o tailwind-merge que já temos.
+ * descartada. Adaptação do CRM: o DS usa o pacote `cn`; aqui é o tailwind-merge que já temos.
  */
 const twMerge = extendTailwindMerge<"eyebrow">({
   extend: {

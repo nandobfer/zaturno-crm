@@ -4,7 +4,7 @@ import { listCampaignTemplates } from "@/features/campaigns/services/campaign-te
 
 /**
  * GET /api/{slug}/campaigns/whatsapp-templates[?refresh=true] — templates APROVADOS do número de
- * envio da empresa (definido em Configurações › WhatsApp) para a etapa WhatsApp e a prévia da
+ * envio da empresa para a etapa WhatsApp e a prévia da
  * mensagem no resumo/revisão. Leitura: `campaigns.view` (escolher e salvar exigem `campaigns.edit`).
  */
 export const GET = withCompanyRoute(

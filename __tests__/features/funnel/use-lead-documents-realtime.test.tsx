@@ -15,16 +15,16 @@ vi.mock('@/lib/pusher/useCompanyRealtime', () => ({
     mocks.channels = channels
   },
 }))
-vi.mock('@/features/companies/hooks/useCompanySlug', () => ({ useCompanySlug: () => 'inga' }))
+vi.mock('@/features/companies/hooks/useCompanySlug', () => ({ useCompanySlug: () => 'orbita' }))
 
 import { useLeadDocumentsRealtime } from '@/features/funnel/hooks/useLeadDocumentsRealtime'
 
 const keys = {
-  quotes: ['funnel', 'inga', 'quotes', 'l1'],
-  proposals: ['funnel', 'inga', 'proposals', 'l1'],
-  recipients: ['funnel', 'inga', 'proposal-recipients', 'l1'],
-  client: ['clients', 'inga', 'detail', 'c1'],
-  otherProposals: ['funnel', 'inga', 'proposals', 'l2'],
+  quotes: ['funnel', 'orbita', 'quotes', 'l1'],
+  proposals: ['funnel', 'orbita', 'proposals', 'l1'],
+  recipients: ['funnel', 'orbita', 'proposal-recipients', 'l1'],
+  client: ['clients', 'orbita', 'detail', 'c1'],
+  otherProposals: ['funnel', 'orbita', 'proposals', 'l2'],
 }
 
 function setup(leadId: string | null) {

@@ -7,7 +7,7 @@ import { regionNames } from "@/features/companies/services/region-service"
 /**
  * GET /api/{slug}/branches — filiais ATIVAS da empresa para filtros e formulários. Quem tem o
  * escopo `filial` restrito recebe só as filiais do próprio vínculo (filtros nunca ampliam o
- * escopo — FR-013). Visão por recurso: `?para=clients|funnel|conversations|campaigns|offers|quotes`.
+ * escopo). Visão por recurso: `?para=clients|funnel|conversations|campaigns|offers|quotes`.
  * `?para=transfer`: destino da troca de filial do cliente — com `clients.branch.edit`, todas as filiais
  * ativas (o cliente pode ir para fora do escopo de quem troca); sem, o escopo de clientes.
  */

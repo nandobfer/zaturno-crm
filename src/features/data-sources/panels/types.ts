@@ -1,7 +1,7 @@
 import type { ConnectorCapability } from "../constants"
 
 /**
- * Contrato dos painéis da ficha do cliente (ADR 0002): o formato que todo conector com painéis
+ * Contrato dos painéis da ficha do cliente: o formato que todo conector com painéis
  * devolve, lido na hora na fonte (nada é gravado no CRM). Módulo puro, usado no servidor e no cliente.
  * `vinculado: false` = o cliente não veio da fonte dona (cadastro/planilha): o cartão explica.
  */

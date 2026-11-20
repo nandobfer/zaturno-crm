@@ -3,7 +3,7 @@
 import { LayoutDashboard, MapPinOff } from "lucide-react"
 import { EmptyState } from "@/components/feedback/EmptyState"
 
-/** Início provisório da empresa até o dashboard (US5). */
+/** Início provisório da empresa até o dashboard. */
 export function ProvisionalHome({ companyName, emptyScope }: { companyName: string; emptyScope: boolean }) {
     if (emptyScope) {
         return (

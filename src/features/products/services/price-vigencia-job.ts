@@ -6,7 +6,7 @@ import { PRODUCTS_EVENT } from "../constants"
 import { publishCatalogEvent } from "./catalog-events"
 
 /**
- * Rotina interna `precos-virada-vigencia` (ADR 0004, D-P11; diária às 00:00 de Brasília): avisa as
+ * Rotina interna `precos-virada-vigencia` (diária às 00:00 de Brasília): avisa as
  * empresas que têm preço começando hoje, para as telas abertas refazerem produtos e ofertas. Só
  * avisa — o preço é calculado na leitura e já vira sozinho.
  */

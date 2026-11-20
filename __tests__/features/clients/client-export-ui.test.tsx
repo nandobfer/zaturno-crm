@@ -26,7 +26,7 @@ const selectionOf = (over: Partial<LeadSelectionState> = {}) =>
 
 beforeEach(() => vi.clearAllMocks())
 
-describe("exportar clientes (GO-DEV-873)", () => {
+describe("exportar clientes", () => {
     it("filtros da tela viram o corpo da exportação sem os vazios", () => {
         expect(exportFiltersBody({ busca: " ", filial: [], vendedor: ["v1"], compras: [], compraDe: "", compraAte: "2025-03-31" })).toEqual({ vendedor: ["v1"], compraAte: "2025-03-31" })
     })

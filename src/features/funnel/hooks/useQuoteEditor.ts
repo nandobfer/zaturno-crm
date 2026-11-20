@@ -78,7 +78,7 @@ export function useQuoteEditor({ leadId, quote, open }: { leadId: string; quote:
     const economia = round2(lines.reduce((sum, line) => (line.info?.precoTabela == null ? sum : sum + Math.max(0, line.info.precoTabela - line.preco) * line.quantidade), 0))
     const invalid = lines.some((line) => line.abaixoDoPiso || line.quantidade <= 0)
 
-    /** Trocar a filial da venda: o servidor recalcula todos os itens pela UF dela ao salvar (D-P6). */
+    /** Trocar a filial da venda: o servidor recalcula todos os itens pela UF dela ao salvar. */
     const changeBranch = (branch: { id: string }) => setFilialVendaId(branch.id)
 
     const submit = (onSaved: (saved: QuoteDto) => void) =>

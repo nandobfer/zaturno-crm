@@ -21,7 +21,7 @@ export type SwitchProps = Omit<React.ComponentProps<typeof SwitchPrimitive.Root>
 /**
  * Liga ou desliga uma configuração que vale na hora, sem botão de salvar. Teclado: Espaço ou Enter alternam.
  * Para uma escolha que só vale ao enviar um formulário, use Checkbox.
- * Adaptação do CRM (ADR 0005, acabamento da #186): 44×24px no md, trilho claro e desabilitado com 50%.
+ * Adaptação do CRM: 44×24px no md, trilho claro e desabilitado com 50%.
  */
 export function Switch({
   label,
@@ -48,7 +48,7 @@ export function Switch({
       <div className="group/row flex items-start gap-150">
         <SwitchPrimitive.Root
           id={switchId}
-          // O rótulo dá o nome também por aria-labelledby (adaptação do CRM, ADR 0005): nem todo leitor de tela e ambiente
+          // O rótulo dá o nome também por aria-labelledby (adaptação do CRM): nem todo leitor de tela e ambiente
           // de teste liga um <label for> a um <button role="switch">; assim a tela não precisa repetir o nome em aria-label.
           // Um aria-label próprio da tela (ex.: "Desativar público X") continua valendo.
           aria-labelledby={props["aria-label"] ? undefined : ids.label}

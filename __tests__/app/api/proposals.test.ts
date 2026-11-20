@@ -150,7 +150,7 @@ const proposal = (over: Record<string, unknown> = {}) => ({
 })
 const conversation = (janela: Date | null) => ({ _id: 'a4000000000000000000000a', janelaExpiraEm: janela })
 
-// Filial da venda ≠ filial do cliente (ADR 0004): o cliente é da filial 1 (mock do Client); a
+// Filial da venda ≠ filial do cliente: o cliente é da filial 1 (mock do Client); a
 // cotação vende pela filial 2, e a oferta do item só vale na filial 2.
 const SALE_BRANCH = { filialId: IDS.branch2, nome: 'Londrina', uf: 'PR' }
 const OFFER_ID = 'f0000000000000000000000f'

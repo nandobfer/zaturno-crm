@@ -25,7 +25,7 @@ Multi-context via `aicontext/`:
 └── aicontext/
     ├── README.md                   ← the map (read first)
     ├── use-sempre-que-desenvolver.md
-    ├── use-diretrizes-do-projeto.md ← architecture & technical decisions (ADR equivalent)
+    ├── use-diretrizes-do-projeto.md ← architecture & technical decisions (technical decisions)
     └── modules/
         ├── permissions.md
         └── ...                      ← one file per business module
@@ -41,7 +41,7 @@ If the concept you need isn't documented yet, that's a signal — either you're 
 
 If a change alters the behavior, flow, or contract of a feature in `src/features`, update the matching `aicontext/modules/<module>.md` (per AGENTS.md §4).
 
-## ADRs
+## Architectural decisions
 
 No `docs/adr/` directory exists. Architectural decisions live in `aicontext/use-diretrizes-do-projeto.md` and, at governance level, in the constitution. If your output contradicts a documented decision, surface it explicitly rather than silently overriding:
 

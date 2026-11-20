@@ -11,7 +11,7 @@ import type { BulkLeadActionBody, LeadExportBody, LeadSelectionBody } from "../s
 import type { BulkPreviewDto, BulkResultDto } from "../types"
 import { funnelKeys } from "./useFunnel"
 
-/** Ações em lote, prévia da seleção e exportação da visão Lista (GO-DEV-754). */
+/** Ações em lote, prévia da seleção e exportação da visão Lista. */
 
 export function useBulkPreview() {
     const slug = useCompanySlug()

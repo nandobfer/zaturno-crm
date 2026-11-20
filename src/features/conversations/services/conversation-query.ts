@@ -23,7 +23,7 @@ import { conversationScopeFilter, findScopedConversation } from "./conversation-
 import { buildMessageDtos } from "./message-dto"
 
 /**
- * Leitura do atendimento (FR-033): lista com busca e filtros (Todas, Não lidas, Cotações, 24h
+ * Leitura do atendimento: lista com busca e filtros (Todas, Não lidas, Cotações, 24h
  * expirada, filial e responsável em cascata) no escopo, e a linha do tempo intercalando
  * mensagens e eventos.
  */
@@ -110,7 +110,7 @@ function decodeCursor(cursor?: string): [Date | null, string] | null {
 }
 
 /**
- * Filtro de responsável (GO-DEV-916): as conversas de cada responsável ("sem" = sem responsável) e,
+ * Filtro de responsável: as conversas de cada responsável ("sem" = sem responsável) e,
  * com o Bolsão visível, as do Bolsão de clientes em que ele é o vendedor da carteira ou o
  * responsável de um lead em andamento no Funil. A conversa continua no Bolsão (sem dono).
  */
@@ -158,7 +158,7 @@ export async function buildConversationListFilter(ctx: CompanyContext, query: Om
             // Nome do contato sem diferenciar acento; telefone (celular ou fixo) em qualquer formato.
             Contact.find({ companyId: ctx.companyId, $or: [{ nome: { $regex: accentInsensitivePattern(term) ?? "", $options: "i" } }, ...phone] }).select("_id").limit(500).lean(),
             Client.find({ companyId: ctx.companyId, busca: new RegExp(escaped) }).select("_id").limit(500).lean(),
-            // O que o cliente falou nos áudios transcritos (GO-DEV-768).
+            // O que o cliente falou nos áudios transcritos.
             term.length >= 2 ? Message.find({ companyId: ctx.companyId, direcao: "entrada", transcricaoBusca: new RegExp(escaped) }).select("conversationId").sort({ enviadaEm: -1 }).limit(500).lean() : Promise.resolve([]),
         ])
         const spokenIds = [...new Set(spoken.map((row) => String(row.conversationId)))].map((id) => new Types.ObjectId(id))
@@ -186,7 +186,7 @@ export async function listConversations(ctx: CompanyContext, query: Conversation
     return { items: page.map((c) => toConversationListItem(c, en, now, ctx.auth.subjectId)), nextCursor: hasMore ? encodeCursor(page[page.length - 1]!) : null }
 }
 
-/** Ids de TODAS as conversas do filtro atual (seleção em lote — GO-DEV-710), na ordem da lista. */
+/** Ids de TODAS as conversas do filtro atual (seleção em lote), na ordem da lista. */
 export async function listConversationIds(ctx: CompanyContext, query: Omit<ConversationListQuery, "cursor" | "limit">): Promise<string[]> {
     await dbConnect()
     const rows = await Conversation.find({ $and: await buildConversationListFilter(ctx, query) }).sort({ ultimaMensagemEm: -1, _id: -1 }).select("_id").lean()
@@ -236,7 +236,7 @@ export async function getConversationDetail(ctx: CompanyContext, conversationId:
     }
 }
 
-/** Linha do tempo paginada para trás: mensagens e pílulas intercaladas por data (FR-032). */
+/** Linha do tempo paginada para trás: mensagens e pílulas intercaladas por data. */
 export async function getTimeline(ctx: CompanyContext, conversationId: string, antes: Date | undefined, limit: number): Promise<TimelineResponse> {
     const conversation = await findScopedConversation(ctx, conversationId)
     const dateFilter = antes ? { $lt: antes } : undefined

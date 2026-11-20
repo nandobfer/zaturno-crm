@@ -11,7 +11,7 @@ import { Section, TabContent } from "./TabContent"
 import { TeamCards } from "./TeamCards"
 import { UnassignedLeads } from "./UnassignedLeads"
 
-/** "Time" (FR-066): cartões interativos, vendedores em ordem alfabética e atribuição de leads. */
+/** "Time": cartões interativos, vendedores em ordem alfabética e atribuição de leads. */
 export function TeamTab({ filters }: { filters: DashboardFilters }) {
     const query = useTeam(filters)
     const { can } = usePermissions()

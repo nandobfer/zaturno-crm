@@ -15,7 +15,7 @@ import { inRange } from "./dashboard-scope"
 import { agentCampaignSummaries } from "./sales-agent-dashboard"
 
 /**
- * "Campanhas" (FR-069) com os dados do disparo (EVO-05): progresso das ativas e, por campanha,
+ * "Campanhas" com os dados do disparo: progresso das ativas e, por campanha,
  * disparos, taxa de resposta, leads, opt-outs, convertido e meta financeira (% e status). Para quem vê custos (Diretoria +
  * `dashboard.campaigns.costs`): custo real (em desenvolvimento junto com o disparo pelo WhatsApp),
  * retorno e taxa de opt-out.

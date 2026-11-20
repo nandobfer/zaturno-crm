@@ -28,7 +28,7 @@ import { companyCtx } from '../../helpers/auth'
 
 const texto = (n: number) => `Memória número ${n} do cliente`
 
-describe('regras das memórias (FR-030)', () => {
+describe('regras das memórias', () => {
   it('aceita de 10 a 160 caracteres', () => {
     expect(checkNewMemory('curta', [])).toBe('tamanho')
     expect(checkNewMemory('x'.repeat(161), [])).toBe('tamanho')

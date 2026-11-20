@@ -1,7 +1,7 @@
 import type { MessageContent, MessageTranscription } from "@/lib/db/models/Message"
 
 /**
- * Regras puras da transcrição de áudio (GO-DEV-768), usadas no servidor e no balão. Só áudio
+ * Regras puras da transcrição de áudio, usadas no servidor e no balão. Só áudio
  * RECEBIDO do cliente é transcrito; áudio enviado pela equipe nunca tem transcrição.
  */
 

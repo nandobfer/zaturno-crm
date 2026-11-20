@@ -107,7 +107,7 @@ describe('públicos prontos (Configurações › Públicos prontos, #197)', () =
     const first = await (await GET(get(), params)).json()
     expect(first.data.map((item: { nome: string }) => item.nome)).toEqual(['Reativar inativos', 'Segurar quem está esfriando', 'Compraram neste mês no ano passado', 'Maiores clientes', 'Prospects sem compra', 'Recuperar cotações não fechadas'])
     expect(first.data[2].filtros).toEqual({ periodoCompra: { modo: 'comprou_entre', atalho: 'mesmo_mes_ano_passado' } })
-    // GO-DEV-968: sexto padrão com Perdida + Vencida e o atalho "Últimos 90 dias" (relativo).
+    // Sexto padrão com Perdida + Vencida e o atalho "Últimos 90 dias" (relativo).
     expect(first.data[5]).toMatchObject({
       descricao: 'Clientes que receberam cotação e não fecharam',
       padrao: true,

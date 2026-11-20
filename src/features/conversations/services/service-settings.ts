@@ -3,7 +3,7 @@ import type { ServicePerfilNoBalao } from "@/lib/integrations/catalog"
 import { logger } from "@/lib/logger"
 
 /**
- * Preferências do atendimento (integração global "Atendimento", GO-DEV-752). Falha na leitura
+ * Preferências do atendimento (integração global "Atendimento"). Falha na leitura
  * nunca quebra a conversa: cai no padrão ("só de quem não é o responsável").
  */
 export async function getPerfilNoBalao(): Promise<ServicePerfilNoBalao> {

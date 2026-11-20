@@ -10,7 +10,7 @@ interface Accessed {
     ultimoAcesso: string | null
 }
 
-/** Sem acento, maiúsculas, espaços nem hífens: "inga-pneus" e "Ingá Pneus" são a mesma busca. */
+/** Sem acento, maiúsculas, espaços nem hífens: "orbita-pneus" e "Órbita Pneus" são a mesma busca. */
 const compact = (text: string) => normalizeSearch(text).replace(/[\s-]+/g, "")
 
 /** Busca por trecho do nome ("concessionarias" → "Concessionárias"). */

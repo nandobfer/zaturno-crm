@@ -33,7 +33,7 @@ beforeEach(() => {
   mocks.leadFind.mockReturnValue([{ clientId: CLIENT_LEAD }, { clientId: CLIENT_CARTEIRA }])
 })
 
-describe('Atendimento: filtro de responsável inclui o Bolsão da carteira (GO-DEV-916)', () => {
+describe('Atendimento: filtro de responsável inclui o Bolsão da carteira', () => {
   it('traz as conversas do responsável e as do Bolsão dos clientes dele (carteira ou lead em andamento)', async () => {
     const and = await buildConversationListFilter(ctx(), { responsavel: [VENDEDORA_A] } as never)
     const part = responsavelPart(and) as { $or: [Owners, Bolsao] }

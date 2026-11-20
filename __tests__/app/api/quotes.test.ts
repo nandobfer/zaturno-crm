@@ -71,7 +71,7 @@ const PNEU = 'd0000000000000000000000d'
 const ALINHAMENTO = 'd0000000000000000000000e'
 const OFFER_A = 'f0000000000000000000000a'
 const OFFER_B = 'f0000000000000000000000b'
-// Preço cheio de todas as UFs (ADR 0004); a filial do cliente (PR) cai para ele.
+// Preço cheio de todas as UFs; a filial do cliente (PR) cai para ele.
 const precos = (valor: number) => [{ uf: '*', vigenteDesde: new Date(0), valores: { a_vista: valor } }]
 const pneu = { _id: PNEU, sku: 'PNEU-1', nome: 'Pneu 185/65 R15', unidade: 'un', precos: precos(100), ativo: true }
 const alinhamento = { _id: ALINHAMENTO, sku: 'SRV-1', nome: 'Alinhamento', unidade: 'serv', precos: precos(120), ativo: true }
@@ -96,7 +96,7 @@ beforeEach(() => {
   mocks.quoteFindOneAndUpdate.mockImplementation((_f: unknown, update: { $set: Record<string, unknown> }) => ({ ...openQuote(), ...update.$set }))
 })
 
-describe('cotação aberta: qualquer produto ativo (FR-022a)', () => {
+describe('cotação aberta: qualquer produto ativo', () => {
   it('regressão: sem nenhuma oferta cotável a cotação é criada pelo preço de tabela', async () => {
     mocks.offerFind.mockReturnValue([])
     mocks.productFind.mockReturnValue([alinhamento])
@@ -265,7 +265,7 @@ describe('cotação: vários produtos, piso de preço e cancelamento', () => {
   })
 })
 
-describe('filial da venda: preço da UF congelado no item (ADR 0004)', () => {
+describe('filial da venda: preço da UF congelado no item', () => {
   beforeEach(() => {
     mocks.leadFindOne.mockReturnValue({ _id: LEAD, clientId: 'c0000000000000000000000c', filialId: '111111111111111111111111', etapa: 'lead' })
     mocks.quoteExists.mockResolvedValue(true)

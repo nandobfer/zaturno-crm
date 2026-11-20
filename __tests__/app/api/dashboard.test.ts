@@ -71,8 +71,8 @@ beforeEach(() => {
   mocks.goalSummaries = new Map()
 })
 
-describe('Meu dia (FR-064)', () => {
-  it('próximas ações: cada conversa uma vez, pelo motivo mais urgente na ordem do FR-064', async () => {
+describe('Meu dia', () => {
+  it('próximas ações: cada conversa uma vez, pelo motivo mais urgente na ordem de prioridade', async () => {
     mocks.conversations = [
       { _id: 'a', contactId: 'ct1', responsavelId: IDS.user, vez: 'nos', ultimaInteracaoClienteEm: new Date('2026-09-24T17:00:00Z'), janelaExpiraEm: new Date('2026-09-24T19:00:00Z'), ultimaMensagemEm: new Date('2026-09-24T17:00:00Z') },
       { _id: 'b', contactId: 'ct1', responsavelId: IDS.user, vez: 'cliente', janelaExpiraEm: new Date('2026-09-25T15:00:00Z'), ultimaMensagemEm: new Date('2026-09-18T12:00:00Z') },
@@ -104,7 +104,7 @@ describe('permissões das abas', () => {
   })
 })
 
-describe('Resultados (FR-067/FR-068)', () => {
+describe('Resultados', () => {
   it('declara ausência de dado (null) em vez de zero e não expõe nomes de clientes', async () => {
     mocks.leads = [{ _id: 'aaaaaaaaaaaaaaaaaaaaaaa1', etapa: 'convertido', filialId: '111111111111111111111111', campanhaOrigemId: 'cmp' }]
     mocks.events = [{ leadId: 'aaaaaaaaaaaaaaaaaaaaaaa1', tipo: 'etapa', para: 'convertido', em: new Date('2026-09-20T12:00:00Z') }]

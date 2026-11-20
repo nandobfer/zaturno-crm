@@ -1,4 +1,4 @@
-# Agente Garimpeiro (issue #45, GO-DEV-812)
+# Agente Garimpeiro
 
 Agente de bastidores, sem conversa com clientes. Ele classifica a base de cada empresa em **classes
 definidas pela própria empresa**, mostra quem está no **momento de comprar de novo** e **indica na
@@ -169,18 +169,18 @@ recompra.
 ## Histórico de compras guardado (`client_purchases`)
 
 - O `totalCompra12m` do cliente (informado pela API de entrada, `faturamento12m`) é a base do
-  **faturamento de 12 meses** da Importância do cliente (issue #87), com fallback na soma das
+  **faturamento de 12 meses** da Importância do cliente, com fallback na soma das
   compras guardadas; nunca vai ao Agente Vendedor.
 - Gravar ou apagar compras de conversão também agenda o recálculo da Importância (`scheduleImportanceRecalc`).
 
 **Compras pela conversão**
 - Converter o lead grava os itens da cotação aceita que o cliente levou — as alternativas marcadas
-  como não aceitas (`aceito: false`, #122) ficam de fora (`recordConversionPurchases`: data da conversão,
+  como não aceitas (`aceito: false`) ficam de fora (`recordConversionPurchases`: data da conversão,
   `valor` = subtotal; itens antigos resolvem o produto pela oferta).
 - Reabrir o convertido apaga essas compras.
 - Em seguida, a última e a primeira compra e a frequência de 12 e 24 meses do cliente são
   recalculadas (`averageFrequencyDays`: intervalo médio entre dias com compra e o mínimo
-  configurado). Isso também alimenta a situação de compra e os filtros da #5.
+  configurado). Isso também alimenta a situação de compra e os filtros de compra das campanhas.
 - Roda depois da resposta e nunca derruba o movimento.
 - A migração `garimpeiro` carrega as cotações já aceitas, também depois da resposta.
 

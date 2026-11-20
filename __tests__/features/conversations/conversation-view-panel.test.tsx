@@ -79,7 +79,7 @@ beforeEach(() => {
 })
 afterEach(() => cleanup())
 
-describe('aviso de conversa aberta para o InboxView (GO-DEV-900)', () => {
+describe('aviso de conversa aberta para o InboxView', () => {
   const renderReady = () => {
     const onReadyChange = vi.fn()
     render(<ConversationView conversationId="conv1" onBack={vi.fn()} onSelect={vi.fn()} onPanelOpenChange={vi.fn()} panelSize={panelSize} panelOpen docked onReadyChange={onReadyChange} />)
@@ -107,7 +107,7 @@ describe('aviso de conversa aberta para o InboxView (GO-DEV-900)', () => {
   })
 })
 
-describe('painel do cliente na conversa (GO-DEV-900)', () => {
+describe('painel do cliente na conversa', () => {
   it('em coluna: divisor arrastável com a largura e os limites recebidos', () => {
     renderView({ panelOpen: true, docked: true })
     const separator = screen.getByRole('separator', { name: 'Redimensionar painel do cliente' })

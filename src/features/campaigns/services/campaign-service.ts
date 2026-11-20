@@ -31,7 +31,7 @@ import { getChannelLimit } from "./channel-limit-service"
 import { campaignPeople, creatorOf, inputOf, namedSteps, offerMap, offerModeOf, plan, segmentOf, templateOf, toListItem, type ChannelLimit } from "./campaign-dto"
 
 /**
- * Campanhas (US4): CRUD de rascunho/agendada, prévia de público e plano, ciclo de aprovação com
+ * Campanhas: CRUD de rascunho/agendada, prévia de público e plano, ciclo de aprovação com
  * auditoria e tempo real. O disparo pelo WhatsApp está em desenvolvimento (será reconstruído no
  * produto): aprovar e as ações de disparo recusam com 409 `WHATSAPP_IN_DEVELOPMENT`.
  */

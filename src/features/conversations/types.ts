@@ -86,7 +86,7 @@ export interface MessageDto {
     direcao: "entrada" | "saida"
     autor: "cliente" | "usuario" | "sistema" | "agente"
     autorNome: string | null
-    /** Perfil de quem enviou, quando o balão deve mostrá-lo ("Nome · Perfil", GO-DEV-752). */
+    /** Perfil de quem enviou, quando o balão deve mostrá-lo ("Nome · Perfil"). */
     autorPerfil?: string | null
     tipo: MessageType
     conteudo: MessageContent
@@ -132,7 +132,7 @@ export interface ConversationEventDto {
 
 export type TimelineItemDto = MessageDto | ConversationEventDto
 
-/** Atribuir/transferir (GO-DEV-710). */
+/** Atribuir/transferir. */
 export type AssignAction = "atribuida" | "transferida"
 
 export interface AssignableSellerDto {
@@ -175,7 +175,7 @@ export interface TimelineResponse {
     hasMore: boolean
 }
 
-/** Contato do cliente na etapa "Contato" da nova conversa (GO-DEV-709), com a regra já aplicada. */
+/** Contato do cliente na etapa "Contato" da nova conversa, com a regra já aplicada. */
 export interface StartContactDto {
     id: string
     nome: string

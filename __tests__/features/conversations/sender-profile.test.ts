@@ -7,7 +7,7 @@ import type { IMessage } from '@/lib/db/models/Message'
 const message = (over: Partial<IMessage> = {}) =>
   ({ _id: 'm1', direcao: 'saida', autor: 'usuario', userId: 'u1', tipo: 'text', conteudo: { texto: 'oi' }, status: 'enviada', enviadaEm: new Date(), autorPerfil: 'Gerente', porOutro: true, ...over }) as unknown as IMessage
 
-describe('perfil de quem responde conversa de outra pessoa (GO-DEV-752)', () => {
+describe('perfil de quem responde conversa de outra pessoa', () => {
   it('perfil exibido é o cargo ativo mais alto na hierarquia', () => {
     expect(senderRoleName([{ nome: 'Vendedor', posicao: 4 }, { nome: 'Gerente', posicao: 2 }, { nome: 'Diretoria', posicao: 1, ativo: false }])).toBe('Gerente')
     expect(senderRoleName([])).toBeNull()

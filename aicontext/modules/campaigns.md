@@ -1,4 +1,4 @@
-# Campanhas (US4)
+# Campanhas
 
 Campanhas de WhatsApp B2B da empresa: criação em 5 etapas, submissão e aprovação. **O disparo pelo
 WhatsApp está em desenvolvimento** (a integração externa foi removida e o disparo será reconstruído
@@ -29,14 +29,14 @@ concluida (envios terminados) ── exibida como "Ativa" até a data fim do per
   `recipients`, `cost`) nem a tela de envios.
 
 - Editável por inteiro em **Rascunho** e **Agendada** (`EDITABLE_STATUSES`) e, para **quem submeteu**, em
-  **Aguardando aprovação** (sem retirar, #293). Em **Em envio**, **Pausada** e **Ativa**, só alguns campos,
+  **Aguardando aprovação** (sem retirar). Em **Em envio**, **Pausada** e **Ativa**, só alguns campos,
   como uma **alteração que passa por aprovação** (seção "Edição com aprovação"). Encerrada e Abortada
   ficam em leitura. O modo vem no detalhe: `modoEdicao` (`completo` | `alteracao` | `leitura`,
   `campaignEditMode`) e o motivo da leitura em `motivoBloqueioEdicao`.
 - **Editar campanha Agendada a devolve para Rascunho**: o público congelado é descartado e é preciso
   submeter e aprovar de novo. A UI pede confirmação
   explícita antes de salvar (`ReturnToDraftDialog`).
-- **Status exibidos** (issue #5): Rascunho, Aguardando aprovação, Agendada, **Em envio** (`em_disparo`),
+- **Status exibidos**: Rascunho, Aguardando aprovação, Agendada, **Em envio** (`em_disparo`),
   Pausada, **Ativa**, **Encerrada** (`concluida`) e Abortada. Os envios terminarem (evento `completed`/
   `completed_early` ou "Concluir envios") **não encerram mais a campanha**: o status gravado continua
   `concluida`, mas a **situação exibida** (`utils/campaign-situation.ts`, `campaignSituation`) é `ativa`
@@ -50,11 +50,11 @@ concluida (envios terminados) ── exibida como "Ativa" até a data fim do per
   início e o início dos envios dentro do período — 422 `INVALID_PERIOD`), a data de início dos envios, o
   template e público não vazio. **A etapa Oferta não trava**: no modo "Oferta" a oferta escolhida precisa
   continuar ativa e não encerrada (409 `OFFER_UNAVAILABLE`) e ter ao menos um produto com preço final maior
-  que R$ 0,00 nas UFs da campanha (409 `OFFER_WITHOUT_PRICE`, #132; `offerHasSellableItem` em
+  que R$ 0,00 nas UFs da campanha (409 `OFFER_WITHOUT_PRICE`; `offerHasSellableItem` em
   `services/campaign-offer-price.ts`, a mesma conta do assistente); no modo "Produtos avulsos", ao menos um
-  produto ativo com preço maior que R$ 0,00 (409 `NO_PRODUCTS`; o sem preço sai ao salvar, #54); "Sem oferta" não exige nada. Não há limite de destinatários
+  produto ativo com preço maior que R$ 0,00 (409 `NO_PRODUCTS`; o sem preço sai ao salvar); "Sem oferta" não exige nada. Não há limite de destinatários
   por campanha no CRM (era configuração do canal removido).
-- **Autoaprovação** (issue #5): quem criou (`createdBy`) **ou** submeteu a campanha também aprova, com
+- **Autoaprovação**: quem criou (`createdBy`) **ou** submeteu a campanha também aprova, com
   `campaigns.approve`, informando uma **justificativa obrigatória** (≥ 10 caracteres; `selfApprovalSchema`,
   `POST .../approve` com `{ justificativa }`; sem ela 400 `JUSTIFICATION_REQUIRED`). Grava
   `aprovacao.acao = "autoaprovar"` com a justificativa em `observacao` e a auditoria `APROVAR` com
@@ -62,18 +62,18 @@ concluida (envios terminados) ── exibida como "Ativa" até a data fim do per
   que criou essa campanha, tem certeza que deseja aprovar?" e, ao confirmar, o campo Justificativa.
   Aprovação por outra pessoa continua igual, sem modal nem justificativa. Só quem submeteu retira.
 - Toda transição grava histórico em `aprovacao[]` (`submeter`, `aprovar`, `autoaprovar`, `devolver`,
-  `retirar` e, desde o #293, `alterar_em_aprovacao` e as ações `alteracao_*`), auditoria e publica
+  `retirar`, `alterar_em_aprovacao` e as ações `alteracao_*`), auditoria e publica
   `campaign-updated`.
 - **Histórico e responsáveis** (`utils/campaign-history.ts`): o detalhe traz `historico` (criada, enviada
   para aprovação, devolvida com a observação, retirada, aprovada/autoaprovada com a justificativa — quem
   e quando), `criadaPor` (perfil pelo `authId` do `createdBy`) e `aprovacaoResumo` (última aprovação não
   seguida de nova submissão). O card mostra "Criada por {nome}", "Aprovada por {nome} em dd/mm/aaaa" e o
   selo "Autoaprovada" com a justificativa (popover com o texto inteiro) — `CampaignCardPeople`; o detalhe e
-  a revisão mostram a linha do tempo `CampaignHistory`. As ações de alteração (#293) aparecem só no
+  a revisão mostram a linha do tempo `CampaignHistory`. As ações de alteração aparecem só no
   histórico: "Aprovada por…" continua sendo a aprovação da campanha. O descarte automático (campanha
   encerrada) não tem usuário (`userId: null`, exibido sem "por").
 
-## Edição com aprovação (#293)
+## Edição com aprovação
 
 **Aguardando aprovação** (só quem submeteu, `submetidaPor`, com `campaigns.edit`):
 - A revisão (`CampaignReview`) oferece **Editar** (`?editar=1`), que abre o assistente completo; o texto
@@ -123,7 +123,7 @@ concluida (envios terminados) ── exibida como "Ativa" até a data fim do per
   a alteração aprovada abre o que mudou. Filtro Status da lista: "Alteração aguardando aprovação"
   (`alteracao_pendente`, em `situationFilter`).
 
-## Regras, metas e período (issue #5)
+## Regras, metas e período
 
 - **Regras da campanha** (`regras`, texto livre até 2.000): etapa Segmento, junto ao nome e ao objetivo;
   aparecem no resumo (Confirmar e revisão), no detalhe (`CampaignRulesCard`) e no **Atendimento**: a
@@ -156,7 +156,7 @@ concluida (envios terminados) ── exibida como "Ativa" até a data fim do per
   Confirmar e diálogo antes de submeter), não bloqueio. Resumo, revisão e detalhe mostram "Período da
   campanha" e "Agenda de envio" separados; o card mostra o período "dd/mm/aaaa a dd/mm/aaaa".
 
-## Oferta (issue #5)
+## Oferta
 
 `oferta.modo` (`CAMPAIGN_OFFER_MODES`): **Oferta** (uma oferta cadastrada, `offerId`), **Produtos
 avulsos** (`oferta.productIds`, só produtos ativos, preço cheio; busca por nome/código e filtro por
@@ -166,33 +166,33 @@ oferta). Campanha antiga sem `modo`: "oferta" com `offerId`, "nenhuma" sem. Mens
 oferta numa campanha sem oferta: aviso antes de submeter (`usesOfferData`). Oferta só com produtos sem
 desconto já funciona como pacote a preço cheio.
 
-**Estoque** (issue #116, só com fonte de estoque e `stock.view`; nada bloqueia): nos produtos da
+**Estoque** (só com fonte de estoque e `stock.view`; nada bloqueia): nos produtos da
 oferta escolhida e nos avulsos, selo Sem estoque / Estoque baixo nas filiais do segmento e o aviso
 "{produto} está sem estoque em {n} das filiais escolhidas."; em Produtos avulsos, o filtro **Com
 estoque** (disponível > 0 em alguma filial do segmento). O seletor de Produtos avulsos
-(`ProductsPicker` + `useProductsPickerData`, issue #153) pede o catálogo e os escolhidos a `GET /products`
+(`ProductsPicker` + `useProductsPickerData`) pede o catálogo e os escolhidos a `GET /products`
 com as filiais do segmento (`estoqueFiliais`, `todas` quando o segmento é Todas as filiais) e `ids` dos
 escolhidos; cada produto vem com `estoqueCampanha { disponivel, aviso }` e "Com estoque" (`comEstoque=sim`)
 é aplicado **no servidor, sobre o catálogo inteiro** (sem o limite de 200 ids do `/stock/lookup`, que o
 seletor não usa mais). Falha ao ler o estoque não derruba a lista (`estoqueCampanha.erro`): o seletor
 mostra "Não foi possível carregar o estoque." com "Tentar de novo" e esconde "Com estoque". Na etapa Confirmar (também a de
 uma campanha salva ou em somente leitura) e na revisão da aprovação — **uma vez só**: o painel acima das
-etapas (`CampaignDetailPanels`) não a repete (issue #153) —, o bloco **Cobertura do estoque** (`CampaignStockCoverage`) mostra por produto o
+etapas (`CampaignDetailPanels`) não a repete —, o bloco **Cobertura do estoque** (`CampaignStockCoverage`) mostra por produto o
 disponível somado nas filiais da campanha, o aviso de meta de conversão, a **Demanda prevista** e a
 cobertura (Cobre / Cobre parcialmente ({n}%) / Não cobre / Sem histórico para prever) pelo histórico de
-compras (issue #125, `modules/purchase-history.md`). Nunca bloqueia o envio. Ver `stock.md`.
+compras (`modules/purchase-history.md`). Nunca bloqueia o envio. Ver `stock.md`.
 
 ## Público e régua de exclusão (`utils/audience.ts`)
 
 Segmento = filiais (`"todas"` inclui filiais futuras, ou lista de ids) + filtros (cidades, UF,
 etapa do funil, interesse mínimo, participou de campanha anterior, **situação de compra**,
-**frequência média de compra**, **compra de produtos**, e — #197 — **período de compra**, **faturamento dos
+**frequência média de compra**, **compra de produtos**, e — **período de compra**, **faturamento dos
 últimos 12 meses** e **vendedor responsável/Bolsão**) + **lista importada** opcional + **tirados à mão**
 (`segmento.excluidos`). Cada cliente é contado **só no primeiro motivo** de exclusão, nesta ordem: fora das
 filiais → fora da lista importada → fora dos filtros → sem WhatsApp válido → opt-out → **tirados à mão**.
 Contatos = contatos com WhatsApp válido dos clientes incluídos.
 
-- **Base do público com a carteira** (#197, decisão D3): além do escopo `filial` de campanhas, a base
+- **Base do público com a carteira** (decisão D3): além do escopo `filial` de campanhas, a base
   aplica a carteira de `clients.view` (`audienceScope` → `clientScopeFilter`): perfil com carteira
   restrita (Vendedor) só vê os próprios clientes e, com "Ver o Bolsão", os sem vendedor — no público, nas
   contagens, nos públicos prontos e na lista "Clientes do público". Sem `clients.view`, só a filial. A prévia
@@ -213,7 +213,7 @@ Contatos = contatos com WhatsApp válido dos clientes incluídos.
 - **Frequência média de compra** (`filtros.frequencia`): período de análise 12 ou 24 meses
   (`frequenciaCompra12mDias`/`24mDias` do cliente) e as faixas até 30 · 31–60 · 61–90 · 91–180 · acima de
   180 dias · sem histórico suficiente (sem frequência) — `frequencyBand`.
-- **Compra de produtos** (`filtros.compraProdutos`, issue #125, até 5 regras, **todas valem — E**): cada regra
+- **Compra de produtos** (`filtros.compraProdutos`, até 5 regras, **todas valem — E**): cada regra
   é **Comprou** ou **Não comprou**; os produtos (até 50, vale **qualquer um**) ou o atalho **"Produtos da
   campanha"** (`{ atalho: "campanha" }`, **dinâmico**: resolvido a cada cálculo com os avulsos ativos ou os
   itens da oferta atual — `campaignProductIds`; campanha sem produtos = nenhum produto: "Comprou" exclui
@@ -236,7 +236,7 @@ Contatos = contatos com WhatsApp válido dos clientes incluídos.
   repetido, CNPJ/CPF inválido) e confirmação levando só os encontrados para o segmento; a lista é gravada
   (e auditada) com a campanha. Com lista, o público fica **restrito** a ela (e ainda passa nas filiais e
   filtros). O resumo mostra "Lista importada: N clientes". A lista pode vir pronta da tela de Clientes
-  ("Exportar › Lista para campanha", `clients.md`, GO-DEV-873), com o mesmo cabeçalho (`AUDIENCE_LIST_HEADERS`).
+  ("Exportar › Lista para campanha", `clients.md`), com o mesmo cabeçalho (`AUDIENCE_LIST_HEADERS`).
 `POST /{slug}/campaigns/audience-preview` calcula o público em tempo real (a UI chama com debounce
 de 400 ms enquanto o segmento é editado). O corpo é o segmento com `campanha` opcional
 (`audiencePreviewSchema`; `CampaignProductsInput` = `{ modo, offerId, productIds }`, sempre enviado pela
@@ -246,7 +246,7 @@ UI: base dos indicados do Garimpeiro e do atalho "Produtos da campanha") e a res
 recalcula o público também quando muda a oferta ou os produtos e o segmento usa o atalho. Histórico
 gravado (`purchase-history-updated`) ou fonte trocada refaz a prévia (`useCampaignsRealtime`).
 
-### Filtros novos e contagens (#197, GO-DEV-881)
+### Filtros novos e contagens
 
 Módulos puros: `utils/audience.ts` (`failingFilters`, `evaluateAudience`), `utils/purchase-period.ts` e
 `utils/segment-filters.ts` (filtros preenchidos, grupos, resumos, remoção pelo X, aviso de combinação).
@@ -298,7 +298,7 @@ Módulos puros: `utils/audience.ts` (`failingFilters`, `evaluateAudience`), `uti
   por cliente, cidade ou vendedor (`filterAudienceRows`) e a rolagem virtualizada são na tela, sem novo
   pedido; a gaveta mostra "Carregando os N clientes do público…" e "Atualizando…", e passar o mouse ou o
   foco em "Ver os N clientes" já começa a carregar.
-- **Cotação não fechada** (`filtros.cotacaoNaoFechada`, GO-DEV-968; regra em `unclosed-quotes.md`): grupo próprio
+- **Cotação não fechada** (`filtros.cotacaoNaoFechada`; regra em `unclosed-quotes.md`): grupo próprio
   na etapa Segmento (ícone de documento, entre Compra e Carteira), com o botão "Só quem recebeu cotação e não
   fechou" e os recortes (período, situação, motivo, produto e valor). Ligado sem preencher nada traz todo
   cliente com cotação não fechada, em qualquer data. Soma-se aos demais filtros (E), entra na régua
@@ -316,11 +316,11 @@ Módulos puros: `utils/audience.ts` (`failingFilters`, `evaluateAudience`), `uti
 ### Filtros de compra: "Compra de produtos" × "Comprou o produto"
 
 Dois filtros de compra por produto convivem no segmento (decisão do merge do Agente Garimpeiro com o
-histórico de compras, GO-DEV-824):
+histórico de compras):
 
 | Filtro | Campo | Base | Vale para |
 |---|---|---|---|
-| **Compra de produtos** (issue #125) | `filtros.compraProdutos` | `purchase_history` (planilha ou API, `purchase-history.md`) | empresas com o histórico configurado |
+| **Compra de produtos** | `filtros.compraProdutos` | `purchase_history` (planilha ou API, `purchase-history.md`) | empresas com o histórico configurado |
 | **Comprou o produto** (Garimpeiro) | `filtros.produtosComprados` | `client_purchases` origem CRM | empresas sem histórico configurado (ou com o filtro já gravado) |
 
 - **Tela — um por vez** (`utils/purchase-filter-mode.ts`, `purchaseFilterKinds`): com o histórico
@@ -364,7 +364,7 @@ lista e o detalhe usam o mesmo motor com o limite lido no servidor.
 - Alocação: **por filial** (padrão; resposta vai ao vendedor do cliente) ou **manual** (rodízio
   entre os vendedores escolhidos — ao menos um). O responsável congelado no destinatário vira o dono
   do lead criado pelo envio e recebe a conversa, em qualquer situação de compra.
-- **Tempo de reserva da conversa** (issue #245, `alocacao.reservaHoras`): inteiro de 1 a 72, padrão 24 ("Informe
+- **Tempo de reserva da conversa** (`alocacao.reservaHoras`): inteiro de 1 a 72, padrão 24 ("Informe
   entre 1 e 72 horas."); campanhas gravadas antes do campo usam 24 (`campaignReservationHours`). É o tempo que a
   vendedora tem, a partir da primeira resposta do cliente, para responder antes de a conversa ir ao Bolsão
   (`conversations.md`, "Reserva da conversa da campanha"). Fica fixo a partir da aprovação, como o resto.
@@ -410,7 +410,7 @@ envio, Pausada) em que ainda está pendente — o destinatário vira `excluido` 
   (Busca por nome sem diferenciar acento e por trecho do código a partir de 2 caracteres — "04",
   "0004" e "cmp-0004" encontram CMP-0004 —, Status em `CadastroMultiSelect`, Período de criação, contador e "Limpar
   filtros"), tudo na URL. Tempo real via `useCampaignsRealtime`.
-- **Preço da oferta por UF na campanha** (ADR 0004, fase 8; `CampaignOfferPrices`,
+- **Preço da oferta por UF na campanha** (`CampaignOfferPrices`,
   `useCampaignPriceUfs`, `utils/offer-price-ufs.ts`): a venda ainda não existe, então o preço é
   estimado pela filial de quem recebe — valem as UFs das filiais que estão **no segmento e na
   oferta** (`campaignPriceUfs`; "todas" de um lado = as filiais do outro; empresa sem filiais =
@@ -429,7 +429,7 @@ envio, Pausada) em que ainda está pendente — o destinatário vira `excluido` 
   avanço; "Salvar rascunho" em qualquer
   etapa; troca de etapas com `AnimatePresence mode="wait"`. Sem edição possível → leitura com o
   motivo.
-  - **Alterações não salvas** (nova campanha e edição de Rascunho/Agendada; #59,
+  - **Alterações não salvas** (nova campanha e edição de Rascunho/Agendada,
     `useCampaignLeaveGuard`): com o formulário diferente do salvo, sair da tela (seta de voltar, menu
     lateral, troca de empresa, voltar do navegador) abre o `UnsavedChangesDialog` com **Salvar
     rascunho e sair** (salva como Rascunho mesmo com etapas pendentes e segue para onde a pessoa
@@ -447,7 +447,7 @@ envio, Pausada) em que ainda está pendente — o destinatário vira `excluido` 
     grade `gap-6` → rodapé `FormFooter` abaixo da grade, largura total, botões à direita
     ("Etapa anterior" · "Salvar rascunho" · "Próximo"/"Submeter para aprovação"). Sem barra flutuante.
   - Grade de todas as etapas: card da etapa 63% · `AudienceAside` 37% (`lg:sticky`; `AudiencePanel` +
-    `AudienceClientsSheet`). O painel (#197) mostra: o selo junto ao título (público pronto aplicado,
+    `AudienceClientsSheet`). O painel mostra: o selo junto ao título (público pronto aplicado,
     "Personalizado" ou "Toda a base"); contatos e clientes (números animados); o botão **"Ver os N
     clientes"**; o bloco **"Por situação"** (barra dividida e legenda Ativos/Em risco/Inativos/Sem compra);
     o bloco **"Filtros aplicados"** (uma linha por filtro com o valor, quanto tira — "−1.722" — e o X que
@@ -461,11 +461,11 @@ envio, Pausada) em que ainda está pendente — o destinatário vira `excluido` 
     acima de 50 linhas. Desmarcar risca a linha (tira do público; marca de novo devolve); rodapé "N tirados à
     mão" com "Desfazer". Quem só vê campanhas lê a lista sem marcar.
   - Etapa Segmento (`SegmentStep`), em seções: **Identificação** (Nome; Objetivo abaixo, com
-    contador n/500) · **Metas** · **"Comece por um público pronto"** (#197, `segment/ReadyAudiences`, só
+    contador n/500) · **Metas** · **"Comece por um público pronto"** (`segment/ReadyAudiences`, só
     com algum público ativo e disponível: cartões com ícone, nome, descrição e "N clientes"; clicar aplica os
     filtros e marca o cartão; clicar de novo, ou "Começar do zero" no aviso "Público pronto “X” aplicado.
     Ajuste os filtros abaixo se precisar.", limpa os filtros; não mexe em Filiais nem em Clientes
-    específicos) · **Filtros** (`SegmentFilters`, visual do protótipo anexado à issue #197: grupos com ícone que abrem e fecham —
+    específicos) · **Filtros** (`SegmentFilters`: grupos com ícone que abrem e fecham —
     `segment/FilterGroup`, resumo do aplicado ou do padrão e contador quando fechado): **Compra** (aberto:
     Situação de compra com a contagem de cada opção e a ajuda dos prazos, Período de compra, Frequência,
     Faturamento 12 meses, Compra de produtos) · **Carteira e vendedor** (`segment/SellerFilter`: vendedores em chips com a quantidade; some com a
@@ -492,7 +492,7 @@ envio, Pausada) em que ainda está pendente — o destinatário vira `excluido` 
     vendedores, digitar filtra (fuse.js), Enter/clique adiciona e o escolhido vira chip abaixo e sai
     da lista; filiais do vendedor como descrição (`sellerOptions`), contador, "Remover todos" e
     estado vazio; voltar a "Por filial" limpa os vendedores) e, logo abaixo, **"Tempo de reserva da conversa
-    (horas)"** (`ReservationField`, issue #245; texto de apoio "Tempo que a vendedora tem para responder o
+    (horas)"** (`ReservationField`; texto de apoio "Tempo que a vendedora tem para responder o
     cliente antes de a conversa ir para o Bolsão."; pendência "Informe o tempo de reserva da conversa entre 1 e
     72 horas (etapa Agenda)"). O resumo (`SummaryAllocation`, no Confirmar e na aprovação) mostra "Tempo de
     reserva da conversa" ("24 horas") junto dos responsáveis; o detalhe é o próprio assistente em leitura.
@@ -505,7 +505,7 @@ envio, Pausada) em que ainda está pendente — o destinatário vira `excluido` 
     schema; depois as linhas próprias de oferta ativa, período, início dos envios, público vazio e
     limite de 24 h. Não existe linha genérica "Complete as etapas…". Avisos ("Atenção") não mudaram.
   - **Subtítulo por status** (`utils/campaign-subtitle.ts`, `campaignSubtitle`; usado no assistente
-    e na revisão de aprovação; disponível para o cabeçalho "Por campanha" do Dashboard, #75): nova →
+    e na revisão de aprovação; disponível para o cabeçalho "Por campanha" do Dashboard): nova →
     "Monte a campanha em 5 etapas…"; Rascunho → "Revise as etapas, salve o rascunho e submeta para
     aprovação."; Aguardando aprovação → "Enviada para aprovação em dd/mm/aaaa." (último "submeter"
     do histórico); Agendada → "Disparo agendado para dd/mm/aaaa." (`agendaInicio`); Em envio/Ativa →
@@ -560,7 +560,7 @@ envio, Pausada) em que ainda está pendente — o destinatário vira `excluido` 
   observação, `returnSchema`) ou retirar. Mesmo cabeçalho com voltar, card de resumo e `FormFooter`
   abaixo ("quem submeteu não aprova" como texto ao lado dos botões). Subtítulo "Enviada para
   aprovação em dd/mm/aaaa."; quem submeteu tem **Editar** no cabeçalho e "Retirar da aprovação" no
-  rodapé (#293).
+  rodapé.
 
 ## Etapa WhatsApp (template da campanha)
 
@@ -584,7 +584,7 @@ envio, Pausada) em que ainda está pendente — o destinatário vira `excluido` 
   variaveis: { "header.n" | "body.n" | "button.i": Origem }, midiaCabecalho: { storageKey,
   fileName, mimeType } | null }`. Campanha antiga no formato anterior (sem `templateId`) lê como
   sem template. Rascunho aceita mapeamento incompleto.
-- **Mapa compartilhado** (GO-DEV-709): `TemplateVariablesForm`, `VariableSourceField`,
+- **Mapa compartilhado**: `TemplateVariablesForm`, `VariableSourceField`,
   `SourcePicker`, `HeaderMediaField` e `TemplateMappingPreview` ficam em
   `features/whatsapp/template-mapping/` (com a extração de variáveis em `utils/variables.ts`) e
   são usados pela campanha (`CAMPAIGN_CATALOG`, upload `useUploadCampaignHeaderMedia`) e pela Nova
@@ -680,7 +680,7 @@ Regras completas: `garimpeiro.md`.
 (tela de clientes da campanha e os atalhos para ela), `campaigns.edit`
 (criar/editar, prévia de público), `campaigns.submit` (submeter/retirar), `campaigns.approve`
 (aprovar/devolver; autoaprovar também — aprovar hoje recusa com 409 `WHATSAPP_IN_DEVELOPMENT`). Alteração de campanha em
-andamento (#293), sem folha nova: enviar = `campaigns.edit` + `campaigns.submit`, retirar =
+andamento, sem folha nova: enviar = `campaigns.edit` + `campaigns.submit`, retirar =
 `campaigns.submit` (só quem enviou), aprovar e devolver = `campaigns.approve`. Não há chaves de disparo
 (`campaigns.dispatch`/`campaigns.abort` saíram com o disparo, em desenvolvimento). Metas: ler o acompanhamento com
 `campaigns.view`, informar o realizado das personalizadas com `campaigns.edit`; os tipos de meta são lidos

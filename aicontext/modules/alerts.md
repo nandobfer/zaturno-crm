@@ -1,4 +1,4 @@
-# Módulo: Central de alertas (issue #166, GO-DEV-958)
+# Módulo: Central de alertas
 
 O CRM avisa o que exige ação: atividade vencida, lead sem dono, proposta sem resposta, lead parado,
 visita atrasada e lead sem próxima ação. Os avisos ficam no **sino** da barra superior e na tela
@@ -29,9 +29,9 @@ prazo de cada um. Os alertas aparecem **só no CRM**: nada vai por WhatsApp, e-m
 | Lead sem responsável (`lead_sem_responsavel`) | Lead aberto (`OPEN_STAGES`) sem responsável há mais de N horas desde a entrada (ou desde que perdeu o responsável, `ultimaAtribuicaoEm`, se depois) | Ninguém (aparece na Equipe) | 2 h (1–168) | Agir agora |
 | Proposta sem resposta (`proposta_sem_resposta`) | Versão vigente (sem `substituidaEm`/`canceladaEm`), sem resultado (`responseStatusOf` = `sem_resposta`), último envio não falho há N **dias úteis** (mesmo horário, segunda a sexta, sem feriados) e nenhuma `Message` de entrada na conversa depois desse envio | Responsável da proposta | 2 dias úteis (1–30) | Atenção |
 | Lead parado na etapa (`lead_parado`) | Lead aberto, com responsável, `ultimaMovimentacaoEm` há mais de N dias | Responsável do lead | 7 dias (1–180) | Atenção |
-| Visita atrasada (`visita_atrasada`) | Empresa com **Visitas ligadas**; cliente com vendedor cuja última visita (`ultimaVisitaEm`; nunca visitado = desde a entrada na base) passou do ciclo pela Importância (`visit-cycle.ts`) há pelo menos N dias (N = 0: assim que vence). Decisão D2: entregue funcionando, pois a #51 trouxe o ciclo | Vendedor do cliente | 7 dias além do ciclo (0–180) | Atenção |
+| Visita atrasada (`visita_atrasada`) | Empresa com **Visitas ligadas**; cliente com vendedor cuja última visita (`ultimaVisitaEm`; nunca visitado = desde a entrada na base) passou do ciclo pela Importância (`visit-cycle.ts`) há pelo menos N dias (N = 0: assim que vence). Entregue funcionando, pois Visitas trouxe o ciclo | Vendedor do cliente | 7 dias além do ciclo (0–180) | Atenção |
 | Sem próxima ação (`sem_proxima_acao`) | Lead aberto, com responsável **e com cliente** (tarefa e compromisso exigem cliente), sem tarefa aberta nem compromisso agendado que ainda não terminou **para o cliente**, há N dias contados da entrada do lead ou da última atividade concluída (`concluidaEm`), cancelada (último `historico.em`) ou já realizada (`fimEm`) | Responsável do lead | 1 dia (1–60) | Acompanhar |
-| Título vencido, Equipe em campo, Carteira desbalanceada | "Em desenvolvimento" (sem motor): dependem da consulta de títulos dos clientes, da #114 e da #91 | — | — | — |
+| Título vencido, Equipe em campo, Carteira desbalanceada | "Em desenvolvimento" (sem motor): dependem da consulta de títulos dos clientes e do painel por vendedor | — | — | — |
 
 Cada alerta guarda **"Por que apareceu"** (`porque`, com as datas do caso, atualizado a cada avaliação) e
 mostra **"Fecha sozinho quando"** (fixo por tipo, `ALERT_TYPE_DEFS[tipo].fechaQuando`).
@@ -81,7 +81,7 @@ mostra **"Fecha sozinho quando"** (fixo por tipo, `ALERT_TYPE_DEFS[tipo].fechaQu
 |---|---|---|
 | `alerts.view` (grupo **Alertas**, escopos `filial → filialId`, `carteira → responsavelId`) | Sino, menu Alertas (abaixo de Dashboard, com contador) e tela | Diretoria, Gerente, Supervisor, Vendedor |
 | `alerts.resolve` | Marcar como resolvido e Ignorar | idem |
-| `alerts.bulk_ignore` (exige `alerts.resolve`, #287) | Ignorar em lote na tela Alertas (os filtrados e os selecionados) | Só o Gerente (grupo `alertas`); Diretoria, Supervisor e Vendedor recebem as folhas `alerts.view` + `alerts.resolve` |
+| `alerts.bulk_ignore` (exige `alerts.resolve`) | Ignorar em lote na tela Alertas (os filtrados e os selecionados) | Só o Gerente (grupo `alertas`); Diretoria, Supervisor e Vendedor recebem as folhas `alerts.view` + `alerts.resolve` |
 | `settings.alerts.view` | Aba Configurações › Alertas (somente leitura) | Diretoria (Gerente pelo grupo) |
 | `settings.alerts.edit` (`sensitive`) | Ligar, desligar e mudar prazos | Gerente (grupo `configuracoes-alertas`) |
 
@@ -97,7 +97,7 @@ mostra **"Fecha sozinho quando"** (fixo por tipo, `ALERT_TYPE_DEFS[tipo].fechaQu
   - `settings.alerts.view` para os cargos `diretoria` e `gerente`;
   - `settings.alerts.edit` para o `gerente`.
   - Tirar a chave depois não a devolve.
-- **Migração `alerts-bulk-ignore-permission`** (#287, uma vez, auditada, roda depois da `alerts-permissions`):
+- **Migração `alerts-bulk-ignore-permission`** (uma vez, auditada, roda depois da `alerts-permissions`):
   `alerts.bulk_ignore` para os cargos `gerente` que já têm `alerts.resolve`.
 
 ## APIs (`withCompanyRoute`: 401 → 404 genérica → 403)
@@ -109,14 +109,14 @@ mostra **"Fecha sozinho quando"** (fixo por tipo, `ALERT_TYPE_DEFS[tipo].fechaQu
 | `GET /api/{slug}/alerts/{id}` | `alerts.view` | Detalhe com o histórico (mais recente primeiro) |
 | `POST /api/{slug}/alerts/{id}/resolve` | `alerts.resolve` | Fecha como resolvido (sem motivo) |
 | `POST /api/{slug}/alerts/{id}/ignore` | `alerts.resolve` | `{ motivo, detalhe }` |
-| `POST /api/{slug}/alerts/bulk-ignore` | `alerts.bulk_ignore` | `{ visao, tipo, responsavel?, motivo, detalhe }` (filtrados) ou `{ visao, ids, motivo, detalhe }` (selecionados) → `{ ignorados, restantes }` (#287) |
+| `POST /api/{slug}/alerts/bulk-ignore` | `alerts.bulk_ignore` | `{ visao, tipo, responsavel?, motivo, detalhe }` (filtrados) ou `{ visao, ids, motivo, detalhe }` (selecionados) → `{ ignorados, restantes }` |
 | `GET`/`PUT /api/{slug}/settings/alerts` | `settings.alerts.view` / `.edit` | Tipos com ligado, prazo, limites e avisos; `PUT` grava, audita e reavalia |
 
 - **Ignorar**:
   - motivo obrigatório: `ja_tratei`, `cliente_aguardar`, `nao_se_aplica` ou `outro` ("Escolha o motivo");
   - detalhe de até 500 caracteres, obrigatório em `outro` ("Conte o motivo").
 - O motivo e o detalhe ficam no fechamento **e** na entrada "Ignorado" do histórico.
-- **Ignorar em lote** (`bulkIgnoreAlerts`, #287), em um de dois modos:
+- **Ignorar em lote** (`bulkIgnoreAlerts`), em um de dois modos:
   - **os filtrados**: o cliente manda só os filtros (o **Tipo** é obrigatório: sem ele e sem `ids`, 400
     "Escolha o tipo de alerta"); o servidor refaz a busca da tela (`alertVisibilityFilter` + `listFilter` na
     aba Abertos, Responsável só na Equipe);
@@ -166,12 +166,12 @@ mostra **"Fecha sozinho quando"** (fixo por tipo, `ALERT_TYPE_DEFS[tipo].fechaQu
     - Abrir atividade → `/tarefas?cliente=` (com `visao=equipe` quando a tarefa é de outra pessoa);
     - Abrir no funil e Abrir proposta → `/funil/{clientId}`;
     - Abrir cliente → `/clientes/{id}`.
-  - **Ignorar os N filtrados** (#287): com um Tipo escolhido na aba Abertos e `alerts.bulk_ignore` (fora do
+  - **Ignorar os N filtrados**: com um Tipo escolhido na aba Abertos e `alerts.bulk_ignore` (fora do
     "visualizar como"), a faixa `AlertListBulkBar` no topo do cartão da lista mostra o que o filtro pega ("3 alertas de
     Atividade vencida · Toda a equipe" / "Seus alertas" / o responsável) com "Ignorar os N". Abre o
     `BulkIgnoreDialog` (Modal do DS): resumo com o ícone e a faixa do tipo, Motivo/Detalhe e "Ignorar N
     alertas".
-  - **Selecionar na lista** (#287): com `alerts.bulk_ignore` na aba Abertos, cada linha ganha um Checkbox do DS
+  - **Selecionar na lista**: com `alerts.bulk_ignore` na aba Abertos, cada linha ganha um Checkbox do DS
     (clicar na linha abre o detalhe; a caixa só marca) e a faixa fica sempre no topo, com "Selecionar todos os
     carregados" (parcial quando só parte está marcada). Com algo marcado, a faixa mostra só "N selecionados" e
     "Limpar" (no lugar do "Ignorar os N"), e um rodapé sobe no fim do cartão da lista com "Ignorar N

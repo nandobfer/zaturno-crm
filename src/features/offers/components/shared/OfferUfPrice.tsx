@@ -84,7 +84,7 @@ interface OfferUfPriceProps extends OfferUfPriceInput {
 }
 
 /**
- * Preço do produto na oferta pelas UFs das filiais dela (ADR 0004): preço único quando não varia;
+ * Preço do produto na oferta pelas UFs das filiais dela: preço único quando não varia;
  * senão a faixa (menor → maior) no dia de referência, com o selo quando o preço muda na vigência.
  */
 export function OfferUfPrice({ unidade, detail = "tooltip", showChange = true, className, ...input }: OfferUfPriceProps) {

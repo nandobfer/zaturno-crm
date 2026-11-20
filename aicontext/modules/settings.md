@@ -35,7 +35,7 @@ tela `src/features/settings/components/dashboards/*`, hook `hooks/useDashboardSe
   regra de **carteira** da aba "Agente Vendedor" do dashboard para quem tem a carteira restrita
   (`lead`, padrão: responsável do lead; `destino`: quem recebeu a passagem; `filial`: só a filial).
   `OptionTabs` com a explicação da opção escolhida; ausente no `PUT` = mantém o gravado. O funil do
-  agente não é configurável (issue #128): `funil` gravado em documento antigo é ignorado e sai no
+  agente não é configurável: `funil` gravado em documento antigo é ignorado e sai no
   próximo salvamento. Ver `dashboard.md`.
 - As cores dos gráficos não são configuráveis: são sempre geradas da cor da marca da empresa.
 - Sem documento valem os padrões (nenhum indicador, 24 h, carteira pelo lead).
@@ -45,7 +45,7 @@ tela `src/features/settings/components/dashboards/*`, hook `hooks/useDashboardSe
   toast; auditoria `ConfiguracaoDashboards` (antes/depois); evento `dashboard-settings-updated`
   (payload vazio) nos canais da empresa e das filiais, que refaz a aba e os relatórios abertos.
 
-## Aba Metas (issue #5)
+## Aba Metas
 
 Tipos de meta das campanhas da empresa: coleção `goal_types` (modelo `GoalType`, `companyId` indexado,
 nome único por empresa sem acento/caixa em `chave`), feature `src/features/goal-types/` (`constants.ts`,
@@ -64,7 +64,7 @@ nome único por empresa sem acento/caixa em `chave`), feature `src/features/goal
   409 `GOAL_TYPE_DUPLICATE`; id de outra empresa → 404. Resposta otimista com reversão e toast; auditoria
   `TipoMeta` (antes/depois); evento `goal-types-updated` (canais da empresa e das filiais) refaz a lista.
 
-## Aba Públicos prontos (issue #197)
+## Aba Públicos prontos
 
 Públicos prontos das campanhas (`audience_presets`, feature `src/features/audience-presets/`): lista na
 ordem da etapa Segmento (arrastar reordena), ativar/desativar, criar e editar (nome, descrição, ícone e os
@@ -72,7 +72,7 @@ filtros do segmento, sem filiais nem lista; período por atalho fica relativo). 
 primeira leitura. Aba visível com `settings.audiences.edit` ("Configurar públicos prontos"); o menu
 Configurações também aparece com ela. Regras, APIs e testes: `modules/audience-presets.md`.
 
-## Aba Alertas (issue #166)
+## Aba Alertas
 
 Quais alertas da central a empresa usa e o prazo de cada um (`alert_settings`, feature `src/features/alerts/`):
 blocos Vendas, Campo e Carteira e financeiro, liga/desliga e Prazo com limites; tipos "Em desenvolvimento"
@@ -80,22 +80,22 @@ travados; salvar audita e reavalia os alertas na hora. Aba visível com `setting
 leitura sem `settings.alerts.edit`); `?secao=alertas` abre direto (links "Configurar" do sino e "Configurar
 alertas" da tela). Regras, APIs e testes: `modules/alerts.md`.
 
-## Aba Carteira (issues #87, #88, #89 e #90)
+## Aba Carteira
 
-Item **Devolução ao Bolsão** (issue #88, `ReturnSettingsCard`, primeiro da aba): ligada (padrão), dias sem
+Item **Devolução ao Bolsão** (`ReturnSettingsCard`, primeiro da aba): ligada (padrão), dias sem
 contato (padrão 90) e "Avisar quantos dias antes" (padrão 15, menor que os dias sem contato). `GET/PUT
 /api/{slug}/settings/portfolio-return` (`settings.portfolio.view` / `settings.portfolio.return`, sensível;
 sem ela o card fica somente leitura). Auditoria `ConfiguracaoCarteira`. Regra e rotina em
 `modules/portfolios.md`.
 
-Item **Prazo para vender cliente do Bolsão** (issue #245, `SaleTrialSettingsCard`, logo abaixo da Devolução):
+Item **Prazo para vender cliente do Bolsão** (`SaleTrialSettingsCard`, logo abaixo da Devolução):
 ligado (padrão), "Dias para vender" (padrão 15) e "Avisar quantos dias antes" (padrão 3, menor que os dias para
 vender; inteiros de 1 a 365). `GET/PUT /api/{slug}/settings/portfolio-sale-trial` com as **mesmas permissões da
 Devolução** (`settings.portfolio.view` / `settings.portfolio.return`; sem ela, somente leitura). Mudar o prazo vale
 para quem entrar em teste depois. Auditoria `ConfiguracaoCarteira` (`testeBolsao` antes/depois). Regra em
 `modules/portfolios.md`.
 
-Item **Importância** (issue #87, `ImportanceSettingsCard`, `src/features/client-importance/`): **Corte de Alta**
+Item **Importância** (`ImportanceSettingsCard`, `src/features/client-importance/`): **Corte de Alta**
 e **Corte de Média** (% acumulado do faturamento de 12 meses da empresa; padrão 80% e 95%; inteiros entre 1 e
 100 e Média maior que Alta — `importanceSettingsSchema`, o mesmo na API e no formulário), o interruptor
 **Tarefa atrasada no topo da Prioridade** da Minha carteira (padrão: ligado) e a distribuição atual dos
@@ -106,7 +106,7 @@ cálculo fica no log e a rotina diária corrige). Resposta otimista com reversã
 `ConfiguracaoCarteira` (antes/depois de `importancia`). Regra do cálculo em `modules/clients.md`,
 "Importância do cliente".
 
-Item **Resumo matinal** (issue #90, `MorningSummarySettingsCard`, `src/features/my-day/`): ligado, **Horário** (de
+Item **Resumo matinal** (`MorningSummarySettingsCard`, `src/features/my-day/`): ligado, **Horário** (de
 15 em 15 minutos), **Dias** (botões de seg a dom, ao menos um) e o **Template** usado fora da janela de 24 h
 (mapa de templates da campanha/Nova conversa com o catálogo `MORNING_SUMMARY_CATALOG`; só templates sem mídia
 no cabeçalho; prévia com um exemplo). Padrão: ligado, 07:00, de segunda a sexta, sem template. Gravado em
@@ -119,7 +119,7 @@ origem 422 `TEMPLATE_INCOMPLETE`. Resposta otimista com reversão; auditoria `Co
 
 Item **Tipos de compromisso** (`PortfolioSettingsTab`, `src/features/agenda/components/settings/`):
 lista animada com os fixos primeiro — Reunião, Ligação e Visita, com cadeado "Fixo" e não editáveis;
-Visita com o selo "Em desenvolvimento" (depende de Visitas e check-in, #51) — e os da empresa
+Visita com o selo "Em desenvolvimento" (depende de Visitas e check-in) — e os da empresa
 (nome, cor da paleta `ColorTokenSelect`, ativo). Desativado não aparece em compromissos novos; os
 antigos continuam com ele. `GET /api/{slug}/settings/appointment-types` (`settings.portfolio.view` ou
 `agenda.own`), `POST` e `PATCH .../{id}` (`settings.portfolio.edit`, sensível). Nome único por empresa
@@ -145,7 +145,7 @@ do plano. Detalhe em `modules/custom-fields.md`.
 `ProductSettingsTab` (`src/features/products/components/settings/`), com `settings.products.view` /
 `.manage` (sensível), em duas sub-abas:
 
-- **Condições de pagamento** (`PaymentConditionsSection`): as colunas de preço do produto (ADR 0004).
+- **Condições de pagamento** (`PaymentConditionsSection`): as colunas de preço do produto.
   A base (`a_vista`, cadeado e selo "Base") fica fixa no topo e não arquiva; as demais são criadas
   (nome + parcelas + "o preço informado é" parcela/total, com exemplo ao vivo), renomeadas,
   arquivadas/restauradas e ordenadas arrastando (dnd-kit, resposta otimista). Regras em
@@ -197,7 +197,7 @@ escolher o mesmo valor do padrão volta a seguir a empresa (ver `proposals.md`).
 `__tests__/features/settings/{settings-view-section,template-list-select,whatsapp-template-schema}.test.ts(x)`,
 `__tests__/features/whatsapp/whatsapp-markdown.test.ts`.
 
-## Aba Carteira › Visitas (issue #51)
+## Aba Carteira › Visitas
 
 Card `VisitSettingsCard` entre o Resumo matinal e os tipos de compromisso: Visitas ligado (padrão desligado),
 raio do check-in, ciclo por importância, motivos de "Sem venda", formulário da visita, template do lembrete

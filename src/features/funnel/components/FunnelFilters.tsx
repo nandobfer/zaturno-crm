@@ -67,7 +67,7 @@ const SORTS = [
 ] as const
 
 /**
- * Filtros do funil (FR-024) no padrão das listas (`ListFilters`), todos na URL. Linha 1: busca,
+ * Filtros do funil no padrão das listas (`ListFilters`), todos na URL. Linha 1: busca,
  * filial, campanha e responsável. Linha 2: última movimentação, interesse e campanha encerrada. Na
  * Lista, uma linha a mais com os filtros só dela (etapa, dias parado, cotação, janela de 24 h e
  * Bolsão), que entra e sai animada. Por último, a linha própria de Ordenar (só Kanban) e Exibir.

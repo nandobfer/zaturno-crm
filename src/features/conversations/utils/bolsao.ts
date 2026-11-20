@@ -1,7 +1,7 @@
 import type { PurchaseStatus } from "@/features/clients/constants"
 
 /**
- * Regra da carteira (GO-DEV-708): para quem vai uma conversa SEM responsável. Função pura, usada
+ * Regra da carteira: para quem vai uma conversa SEM responsável. Função pura, usada
  * na mensagem recebida, no envio de campanha, no vínculo de contato, na devolução e na migração.
  *
  * - contato não identificado → Bolsão;

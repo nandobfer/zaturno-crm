@@ -17,7 +17,7 @@ export interface ClientPanelSize {
 }
 
 /**
- * Formato e largura do painel do cliente (GO-DEV-900). Coluna só com tela ≥1024px E área (conversa +
+ * Formato e largura do painel do cliente. Coluna só com tela ≥1024px E área (conversa +
  * painel) que comporta as duas mínimas; senão modal. `docked = null` enquanto a largura é
  * desconhecida (hidratação). A largura arrastada vale enquanto o painel está aberto (inclusive ao
  * trocar de conversa) e volta à inicial quando ele fecha; é sempre reajustada aos limites atuais.

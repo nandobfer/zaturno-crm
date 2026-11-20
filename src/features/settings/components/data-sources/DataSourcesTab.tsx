@@ -15,7 +15,7 @@ import { ChangeSourceDialog } from "./ChangeSourceDialog"
 import { EntitySourceRow } from "./EntitySourceRow"
 
 /**
- * Aba "Fontes de dados" (ADR 0001): de onde vêm clientes, produtos e ofertas da empresa,
+ * Aba "Fontes de dados": de onde vêm clientes, produtos e ofertas da empresa,
  * quantos registros cada uma tem, a última sincronização e as ações de quem gerencia
  * (`settings.datasources.manage`): trocar a fonte.
  */

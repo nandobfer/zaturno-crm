@@ -8,7 +8,7 @@ import { isSellablePrice } from "@/features/products/price-rules"
 import { itemLines, lineFor } from "@/features/offers/lines"
 
 /**
- * Preço de cotação de um produto na UF da filial da venda (ADR 0004): a oferta COTÁVEL (ativa,
+ * Preço de cotação de um produto na UF da filial da venda: a oferta COTÁVEL (ativa,
  * vigente, da filial da venda ou "todas") de menor preço final, com o desconto aplicado ao preço
  * cheio dessa UF; sem oferta, o preço cheio da UF. Produto sem preço nessa UF não é cotável. Usado
  * no catálogo da cotação e ao congelar itens — as telas mostram o mesmo preço que o servidor grava.

@@ -9,7 +9,7 @@ export type FieldSize = "sm" | "md" | "lg";
 /**
  * Altura, espaçamento e texto da caixa de campo, iguais aos do botão para alinhar numa mesma linha.
  * Abaixo de sm, o texto de md e lg vai a 16px: menos que isso faz o iOS dar zoom ao focar.
- * Adaptação do CRM (ADR 0005, acabamento da #186): 36px no md, cantos de 6px e sombra leve.
+ * Adaptação do CRM: 36px no md, cantos de 6px e sombra leve.
  */
 export const fieldBoxSizes: Record<FieldSize, string> = {
   sm: "h-8 gap-050 rounded-md px-100 text-body-small",

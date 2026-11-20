@@ -17,7 +17,7 @@ import { PriceEntryDialog } from "./PriceEntryDialog"
 import { PriceGroupRow } from "./PriceGroupRow"
 
 /**
- * Aba Preços do produto (ADR 0004): uma linha por UF ("Todas as UFs" primeiro) e uma coluna por
+ * Aba Preços do produto: uma linha por UF ("Todas as UFs" primeiro) e uma coluna por
  * condição de pagamento ativa. Vale o preço da UF da filial que vende; sem preço na UF, vale o de
  * Todas as UFs. Gravar = nova linha a partir de um dia (hoje ou agendada); histórico por UF.
  */

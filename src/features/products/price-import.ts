@@ -7,14 +7,14 @@ import type { PriceImportBody } from "./schemas"
 import type { PriceImportRowDto, PriceImportSheetDto, PriceImportTotals } from "./types"
 
 /**
- * Importação da tabela de preços (ADR 0004, fase 4). Puro: o serviço busca condições, produtos e
+ * Importação da tabela de preços. Puro: o serviço busca condições, produtos e
  * ofertas e esta regra classifica cada aba e cada linha.
  *
  * - Uma aba por UF: a UF é o início do nome ("RS - TAB_OFC_ OUT_26" → RS); "TODAS" = Todas as UFs.
  * - Colunas: SKU ou CAI, Descrição (conferência) e uma por condição (pelo nome ou pela chave).
  *   O resto (custo, markup, preço mínimo…) é ignorado e nunca gravado.
  * - A tabela substitui o preço da UF a partir do dia escolhido: célula vazia = sem preço naquela
- *   condição; condição SEM coluna na planilha mantém o preço atual da UF (D-P16: uma condição nova
+ *   condição; condição SEM coluna na planilha mantém o preço atual da UF (uma condição nova
  *   da empresa não some com planilhas antigas).
  * - Célula 0 (#54): produto ativo = linha com erro ("Informe um preço maior que R$ 0,00 ou deixe
  *   vazio"); produto inativo = sem preço naquela condição (o à vista continua obrigatório).
@@ -23,7 +23,7 @@ import type { PriceImportRowDto, PriceImportSheetDto, PriceImportTotals } from "
 
 /** Cabeçalhos aceitos para o código do produto (normalizados). */
 export const PRICE_SKU_HEADERS = ["sku", "cai"] as const
-/** Nome do produto só para conferência na prévia: o do modelo, "Descrição" (tabela oficial da Ingá) ou "Nome". */
+/** Nome do produto só para conferência na prévia: o do modelo, "Descrição" (comum nas tabelas de preços de fornecedores) ou "Nome". */
 const DESCRIPTION_HEADERS = ["nome_conferencia", "descricao", "nome"]
 
 export interface PriceImportCondition {
@@ -84,7 +84,7 @@ function sameValues(a: Record<string, number>, b: Record<string, number>): boole
 }
 
 /**
- * D-P12: oferta cujo desconto em R$ ou preço promocional passa do novo preço à vista, ou cujo
+ * Alerta da prévia: oferta cujo desconto em R$ ou preço promocional passa do novo preço à vista, ou cujo
  * desconto em R$ deixa o preço final em R$ 0,00 (não bloqueia).
  */
 function offerWarnings(offers: PriceImportOffer[], productId: string, uf: string, preco: number): string[] {

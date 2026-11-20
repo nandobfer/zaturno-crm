@@ -18,7 +18,7 @@ export function removeFromBolsaoLists(data: InfiniteData<ConversationListRespons
 }
 
 /**
- * Assumir/devolver (FR-037) com resposta otimista no cabeçalho: o responsável muda na hora e
+ * Assumir/devolver com resposta otimista no cabeçalho: o responsável muda na hora e
  * volta em caso de falha (com toast). O evento "assumida"/"devolvida" chega pela linha do tempo.
  */
 function useOwnershipMutation(action: "take" | "release") {

@@ -14,7 +14,7 @@ import type { TeamCardKey, TeamDto } from "../types"
 import { dashboardConversationFilter, dashboardLeadFilter } from "./dashboard-scope"
 
 /**
- * "Time" (FR-066): cartões interativos (aguardando, SLA estourado, sem responsável, abandonadas,
+ * "Time": cartões interativos (aguardando, SLA estourado, sem responsável, abandonadas,
  * paradas) com os itens, tabela por vendedor em ORDEM ALFABÉTICA (sem ranking) e leads sem
  * responsável para atribuir sem sair da tela.
  */

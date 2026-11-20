@@ -69,7 +69,7 @@ export interface PreparedAudience {
     /** A carteira de quem consulta restringe os clientes (#197): o grupo "Carteira e vendedor" some. */
     carteiraRestrita: boolean
     now: Date
-    /** Cotações não fechadas da empresa: lidas uma vez só e reaproveitadas pelos públicos prontos (GO-DEV-968). */
+    /** Cotações não fechadas da empresa: lidas uma vez só e reaproveitadas pelos públicos prontos. */
     unclosedQuotes?: () => Promise<UnclosedQuotesData>
 }
 
@@ -245,7 +245,7 @@ export interface AudienceComputation extends AudienceResult {
     periodoCompraIgnorado: boolean
     /** A carteira de quem consulta restringe o público (#197). */
     carteiraRestrita: boolean
-    /** "Cotação não fechada" sem histórico de compras: quem comprou depois da cotação não sai do público (GO-DEV-968). */
+    /** "Cotação não fechada" sem histórico de compras: quem comprou depois da cotação não sai do público. */
     cotacaoCompraIgnorada: boolean
 }
 

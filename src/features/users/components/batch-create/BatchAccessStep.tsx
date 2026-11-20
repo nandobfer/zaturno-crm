@@ -21,7 +21,7 @@ type Link = BatchCreateInput["empresas"][number]
 
 const INVALID_RING = "ring-1 ring-(--sp-border-danger) ring-offset-4 ring-offset-(--sp-elevation-surface)"
 
-/** "Ingá Pneus · todas as filiais" / "Ingá Pneus · 2 regionais, 3 filiais". */
+/** "Órbita Pneus · todas as filiais" / "Órbita Pneus · 2 regionais, 3 filiais". */
 export function describeLink(link: Link, companyName: string): string {
     const parts = [
         link.regionais.length > 0 && `${link.regionais.length} ${link.regionais.length === 1 ? "regional" : "regionais"}`,

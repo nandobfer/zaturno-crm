@@ -8,7 +8,7 @@ import type { TeamDto } from "../types"
 import type { DashboardFilters } from "./useDashboardFilters"
 import { dashboardKeys, useDashboardQuery } from "./useDashboardQuery"
 
-/** Time (FR-066): cartões com itens, vendedores e leads sem responsável. */
+/** Time: cartões com itens, vendedores e leads sem responsável. */
 export function useTeam(filters: DashboardFilters) {
     return useDashboardQuery<TeamDto>("team", filters)
 }

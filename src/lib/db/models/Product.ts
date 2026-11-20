@@ -4,7 +4,7 @@ import { auditPlugin } from "../plugins/audit.plugin"
 
 /**
  * Produto — `products`. Catálogo da empresa: cadastro manual, planilha ou API de entrada (pelo
- * `sku`, único na empresa). Preços por UF e vigência em `precos` (ADR 0004; leitura sempre por
+ * `sku`, único na empresa). Preços por UF e vigência em `precos` (leitura sempre por
  * `resolvePrice`, `features/products/pricing.ts`); as ofertas aplicam desconto sobre o preço base.
  * Nada é apagado quando há oferta usando o produto: desative (`ativo: false`).
  */

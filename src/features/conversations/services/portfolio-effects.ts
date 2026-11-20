@@ -14,7 +14,7 @@ import { getSaleTrialSettings } from "@/features/portfolios/services/settings-se
 import { newSaleTrial, SALE_TRIAL_EVENTS, startsSaleTrial } from "@/features/portfolios/utils/sale-trial"
 
 /**
- * Efeitos do Bolsão (GO-DEV-708) na carteira e no funil: o vendedor da carteira do cliente
+ * Efeitos do Bolsão na carteira e no funil: o vendedor da carteira do cliente
  * (`Client.vendedorId`) e o responsável do lead em andamento. Troca auditada (antigo/novo) e
  * publicada, com a entrada no Histórico da carteira (issue #86). O vendedor é definido só no CRM.
  */

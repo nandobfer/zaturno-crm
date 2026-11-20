@@ -65,7 +65,7 @@ function MoveKindBadge({ event }: { event: LeadEventDto }) {
 const COLLAPSED = 5
 const MAX = 10
 
-/** Histórico de etapa, responsável, interesse e cotações do lead: quem, quando, caminho (FR-026). */
+/** Histórico de etapa, responsável, interesse e cotações do lead: quem, quando, caminho. */
 export function HistorySection({ leadId }: { leadId: string | null }) {
     const events = useLeadEvents(leadId)
     const members = useCompanyMembers(Boolean(leadId))

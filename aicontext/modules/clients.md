@@ -1,6 +1,6 @@
 # Módulo: Clientes e contatos
 
-Base compartilhada do funil, do atendimento e das campanhas (spec 001, FR-015–FR-017a e FR-030).
+Base compartilhada do funil, do atendimento e das campanhas.
 Tudo é dado de negócio da empresa: toda consulta filtra por `companyId` resolvido do slug.
 
 ## Onde fica
@@ -30,7 +30,7 @@ Tudo é dado de negócio da empresa: toda consulta filtra por `companyId` resolv
     `razaoSocial`), cidade e UF; nome fantasia sempre `null` (também na edição e na importação).
   - Pessoa jurídica: CNPJ válido ("Informe um CNPJ válido"), razão social, nome fantasia
     (opcional), cidade e UF.
-  - **Razão social (ou nome completo) e nome fantasia sem emoji** (issue #138, `hasEmoji` de
+  - **Razão social (ou nome completo) e nome fantasia sem emoji** (`hasEmoji` de
     `src/lib/text/emoji.ts`: pictogramas — inclusive `©`, `®` e `™` —, bandeiras, seletor de emoji e
     keycap): cadastro, edição e cadastro rápido da conversa recusam com "Não use emojis neste campo".
     Acentos e `& . , - / ( ) ' º ª` continuam aceitos. A regra é de qualidade do cadastro. Cliente antigo com emoji continua exibido (sem migração), mas salvar a
@@ -53,11 +53,11 @@ Tudo é dado de negócio da empresa: toda consulta filtra por `companyId` resolv
   preenchimento manual. `cep` é slug reservado.
 - Demais campos: filial e vendedor da carteira (usuário com vínculo à empresa, ou nenhum). O vendedor
   dono é definido **só no CRM** (ver "Dono do cliente e Histórico da carteira").
-- **Campos personalizados** (`campos`, ADR 0002): valores dos campos que a empresa definiu em
+- **Campos personalizados** (`campos`): valores dos campos que a empresa definiu em
   Configurações › Ficha do cliente — aba "Adicionais" do formulário, "Informações adicionais" na
   ficha, `campos` no `POST`/`PATCH` (só o que mudou; campo da fonte travado no cliente da fonte dona,
   409 `SOURCE_MANAGED`). Número e Moeda: a partir de 0, até o teto e sem decimal em número inteiro, com
-  máscara no formulário (GO-DEV-764). Cliente já salvo com valor fora dessa regra abre em "Editar dados"
+  máscara no formulário. Cliente já salvo com valor fora dessa regra abre em "Editar dados"
   com o erro no campo e só salva depois de corrigir ou limpar (a ficha continua mostrando o valor como
   foi salvo). Regras em `modules/custom-fields.md`.
 - **Filial**: obrigatória quando a empresa possui filiais ativas (da própria empresa e ativa;
@@ -73,7 +73,7 @@ Tudo é dado de negócio da empresa: toda consulta filtra por `companyId` resolv
   celular repetido no cadastro; sai com exatamente um principal (o marcado, senão o primeiro).
 - `busca` normalizado (sem acento/caixa) com razão social, fantasia, documento e cidade; a busca
   aceita documento com máscara.
-- **Busca por telefone** (issue #129, `clientSearchFilter` em `services/client-search.ts`, usada por
+- **Busca por telefone** (`clientSearchFilter` em `services/client-search.ts`, usada por
   Clientes, Carteira, Bolsão e pelos seletores de cliente): termo que é telefone (`phoneDigits`: 4+
   dígitos, aceita `(11) 99999-0001` e `+55 …`) também encontra o cliente pelo celular ou fixo de
   qualquer contato **ativo** dele (sem `arquivadoEm`), por trecho, como a busca do funil. Só
@@ -130,14 +130,14 @@ tema da empresa e navegação por setas (`radiogroup`).
   campo Vendedor do card "Dados do cliente") e no painel do Atendimento (`clientSellerLabel`; vendedor
   sem perfil = "Vendedor sem acesso"). O seletor do cadastro continua "Sem vendedor".
 
-## Bolsão de clientes (issue #50)
+## Bolsão de clientes
 
-Base da aba Bolsão da Minha carteira (#49, ver `portfolio.md`) e da tela Carteiras (#88, ver `portfolios.md`).
+Base da aba Bolsão da Minha carteira (ver `portfolio.md`) e da tela Carteiras (ver `portfolios.md`).
 
 - `Client.bolsao: { desde, motivo, deUserId } | null` — presente só enquanto o cliente está sem dono.
   Motivos (`utils/client-bolsao.ts`): `devolvido` ("Devolvido por {nome}"), `sem_contato` ("Voltou de
-  {nome} por falta de contato", produzido pela #88), `sem_venda` ("Voltou de {nome} sem venda em {N} dias", com
-  `bolsao.dias`; Prazo para vender cliente do Bolsão, issue #245), `sem_acesso_filial` ("Vendedor sem acesso à
+  {nome} por falta de contato", produzido pela rotina da carteira, `portfolios.md`), `sem_venda` ("Voltou de {nome} sem venda em {N} dias", com
+  `bolsao.dias`; Prazo para vender cliente do Bolsão), `sem_acesso_filial` ("Vendedor sem acesso à
   filial", ainda sem produtor), e `nunca_teve_dono`. `bolsaoTransition` (pura) decide a marca em todo
   ponto que grava o vendedor: `setClientSeller` (devolução → `devolvido` com o dono anterior; publica
   `client-bolsao-changed` `{ clientId, noBolsao }` no canal da filial, e `useClientsRealtime` refaz as
@@ -145,7 +145,7 @@ Base da aba Bolsão da Minha carteira (#49, ver `portfolio.md`) e da tela Cartei
   nunca define o vendedor: cliente novo da fonte entra como `nunca_teve_dono`). Continuar sem dono
   mantém o "desde".
 
-## Dono do cliente e Histórico da carteira (issue #86)
+## Dono do cliente e Histórico da carteira
 
 - Cada cliente tem **um único vendedor dono** (`Client.vendedorId`) ou nenhum (Bolsão). O dono é
   gravado **só pelas regras do CRM**: a sincronização da fonte de dados **não define nem altera** o vendedor (o
@@ -154,7 +154,7 @@ Base da aba Bolsão da Minha carteira (#49, ver `portfolio.md`) e da tela Cartei
   - **Assumir do Bolsão** (`bolsao`), **Atribuir conversa do Bolsão** (`atribuicao`), **Vincular
     contato** de conversa com responsável a cliente sem vendedor (`vinculo`), **Devolver** pelo dono
     (`devolucao`) — todos por `setClientSeller` (`conversations/services/portfolio-effects.ts`);
-  - **Fechou a venda** (`venda`, issue #245): converter o lead no funil (cotação aceita) ou "Marcar como
+  - **Fechou a venda** (`venda`): converter o lead no funil (cotação aceita) ou "Marcar como
     aprovada" uma proposta → o **responsável pela venda** (o da proposta, senão o do lead) vira o dono
     (`claimClientOnSale`, `clients/services/client-owner-sale.ts`), **mesmo que o cliente seja de outra
     vendedora**; o histórico registra "Fechou a venda" com o dono anterior e o novo, sem aviso a quem perdeu.
@@ -163,14 +163,14 @@ Base da aba Bolsão da Minha carteira (#49, ver `portfolio.md`) e da tela Cartei
     derruba a venda;
   - **Importação de planilha** (`importacao`, só quando o vendedor da planilha é outro), **cadastro**
     já com vendedor (`cadastro`) e **edição** do vendedor no formulário (`edicao`).
-  - **Tela Carteiras** (#88, `portfolios.md`): transferência em lote (`transferencia`, "Transferido por {nome}";
+  - **Tela Carteiras** (`portfolios.md`): transferência em lote (`transferencia`, "Transferido por {nome}";
     sem dono antes, `atribuicao`), pedido aprovado (`pedido`, "Pedido aprovado por {nome}"), atendimento de
     "Pedir mais clientes" (`atribuicao`) e Devolução ao Bolsão (`sem_contato`, "Voltou ao Bolsão por {X} dias
     sem contato", com `dias` na entrada).
-  - **Prazo para vender cliente do Bolsão** (issue #245, `portfolios.md`): volta sem venda (`sem_venda`, "Voltou ao
+  - **Prazo para vender cliente do Bolsão** (`portfolios.md`): volta sem venda (`sem_venda`, "Voltou ao
     Bolsão sem venda em {N} dias", com `dias`).
   Transferir conversa continua trocando só quem atende. Cobertura temporária não troca o dono.
-- **Contato da carteira** (#88): `Client.carteiraContatoEm` (mensagem de uma pessoa, venda no CRM, tarefa
+- **Contato da carteira**: `Client.carteiraContatoEm` (mensagem de uma pessoa, venda no CRM, tarefa
   concluída, entrada na carteira atual) e `carteiraAviso` (aviso da devolução já dado); ver `portfolios.md`.
 - **Histórico permanente** em `Client.carteiraHistorico [{ de, para, em, evento, porId }]`, gravado no
   mesmo update da troca (`portfolioPush`, `services/client-portfolio-store.ts`), além da auditoria
@@ -195,13 +195,13 @@ Base da aba Bolsão da Minha carteira (#49, ver `portfolio.md`) e da tela Cartei
   `ultimaCompraEm` (dica do selo), motivo + `motivoTexto`, `desde` e `conversaEsperando { id, desde }`;
   a resposta traz também `cidades` (as cidades de todo o Bolsão da pessoa, sem os filtros da tela, em
   ordem alfabética: opções do filtro de cidade). Hook `useClientBolsao` (chave sob `["clients", slug]`).
-  O item traz `pedido { solicitanteId, solicitanteNome }` quando há pedido de carteira aguardando (#88);
-  importância (#87) ainda não existe.
+  O item traz `pedido { solicitanteId, solicitanteNome }` quando há pedido de carteira aguardando;
+  importância ainda não existe.
 - `GET /api/{slug}/branches?para=<recurso>` devolve só as filiais visíveis no escopo do recurso;
   `GET /api/{slug}/members` lista usuários ativos com vínculo à empresa (id, nome, filiais), com
   cache de 30 s (`company-members.ts`, vínculos lidos de `users.atribuicao`).
 
-## Troca de filial (issue #4)
+## Troca de filial
 
 Dois caminhos, sempre com o **motivo** (10 a 500 caracteres, `clientBranchChangeSchema`, o mesmo schema
 na API e nos formulários): o botão **"Trocar filial"** ao lado de "Editar dados" na ficha (painel de Clientes e
@@ -245,7 +245,7 @@ cadastro, dados alterados (campo: antes → depois, filial e vendedor pelo nome)
   também ao editar).
 - Os campos de telefone (cadastro, ficha, "+ Novo número" da conversa e lead temporário) usam
   `PhoneInput`: máscara ao digitar, `(43) 90000-0001` no celular e `(41) 3333-0000` no fixo; colar com
-  `55` sem `+` descarta o código do país; `+`/`0` no início ficam sem máscara (GO-DEV-831). A máscara
+  `55` sem `+` descarta o código do país; `+`/`0` no início ficam sem máscara. A máscara
   é só apresentação: o valor gravado continua o E.164 do schema.
 - **Celular** (`contactCelularSchema`) em E.164 só com dígitos, com a **normalização do canal
   WhatsApp**: `55` + 10 dígitos nacionais recebem o `9` após o
@@ -258,8 +258,8 @@ cadastro, dados alterados (campo: antes → depois, filial e vendedor pelo nome)
   com o selo.
 - **Legado** (`formatContactPhone`/`contactPhoneKind`): fixo gravado como celular antes do campo
   `telefone` (com o 9, `whatsappValido: false`) continua exibido como fixo.
-- Celular único por cliente (409 `CELULAR_TAKEN`) **e na empresa** (GO-DEV-709,
-  `services/contact-phone-owner.ts`): um celular ativo pertence a um só cliente. Regra de serviço
+- Celular único por cliente (409 `CELULAR_TAKEN`) **e na empresa**
+  (`services/contact-phone-owner.ts`): um celular ativo pertence a um só cliente. Regra de serviço
   (sem índice único — duplicados antigos continuam gravados) aplicada ao cadastrar e editar contato
   na ficha, no cadastro de cliente (contatos da aba Contatos), no "+ Novo número" da Nova conversa
   e na importação de planilha (linha com "Celular já cadastrado em um contato de outro cliente da
@@ -274,7 +274,7 @@ cadastro, dados alterados (campo: antes → depois, filial e vendedor pelo nome)
   campo (`celular` na ficha e na Nova conversa; `contatos.<n>.celular` no cadastro de cliente, pelo
   índice do contato), além dos donos do número quando estão no escopo: a mensagem aparece no Celular
   do contato, com o foco nele e sem toast — no cadastro, com a aba Contatos aberta e marcada; na
-  ficha, com o formulário aberto (#157). Exatamente um
+  ficha, com o formulário aberto. Exatamente um
   principal: o primeiro contato nasce principal; marcar outro desmarca o anterior; remover o
   principal promove o mais antigo; desmarcar o principal sem escolher outro é recusado (409).
 - **Ficha**: cada contato tem editar (nome, cargo, celular e fixo; na edição só os telefones
@@ -309,7 +309,7 @@ cadastro, dados alterados (campo: antes → depois, filial e vendedor pelo nome)
   empresa de entrada); criado pelo roteamento inbound (módulo de atendimento), único por celular
   na empresa. Nunca entra em público de campanha nem no funil.
 
-## Memórias (FR-030)
+## Memórias
 
 A ficha (lead, cliente e ficha lateral) mostra **dois blocos**, com nomes diferentes:
 
@@ -328,7 +328,7 @@ Memórias do vendedor:
   as arquivadas recentes com "Restaurar" (restaurar respeita o limite de 8).
 - Resposta otimista no cliente (`useMemoryMutation`), revertida com toast em falha.
 
-## Importação por planilha (FR-017a)
+## Importação por planilha
 
 Na lista de clientes, o botão **Importar ▾** (`ClientImportControls` sobre o `ImportMenu` de
 `src/features/spreadsheet-import/components/`, o mesmo de produtos e ofertas; `clients.import`) tem
@@ -373,7 +373,7 @@ no navegador e no schema). Cabeçalhos normalizados sem acento (`"Razão social"
   contatos termina com exatamente um principal.
 - AuditLog `IMPORTAR` (entidade `ImportacaoClientes`) com `criadas`, `atualizadas` e `recusadas`.
 
-## Período da última compra e exportação (GO-DEV-873, issue #196)
+## Período da última compra e exportação
 
 - **Filtro "Período da última compra"** na lista de Clientes, ao lado de "Situação de compra" (que continua
   igual) e com a mesma regra de visibilidade: só aparece quando a fonte dos clientes já sincronizou.
@@ -406,18 +406,18 @@ no navegador e no schema). Cabeçalhos normalizados sem acento (`"Razão social"
 
 ## Ficha: painéis da fonte — histórico de compras, crédito e frota
 
-Mecanismo genérico (ADR 0002, `modules/data-sources.md`, "Painéis da ficha"): os cartões
+Mecanismo genérico (`modules/data-sources.md`, "Painéis da ficha"): os cartões
 (`ClientSourcePanels`) e o aviso da situação da fonte (`SourceStatusNotice`) só aparecem quando a
 fonte dona dos clientes tem um provedor de painéis. Hoje nenhum conector tem (`PANEL_PROVIDERS = {}`),
 então a ficha não mostra esses cartões. As permissões `clients.purchases.view` e
 `clients.credit.view` continuam no catálogo para quando houver.
 
-## Página do cliente (issue #24, GO-DEV-733)
+## Página do cliente
 
 - Endereço compartilhável `/[slug]/clientes/{clienteId}`. Clicar num cliente da lista ou cadastrá-lo
   pelo cadastro rápido abre a página (o painel lateral não abre mais a partir da lista).
 - **Volta para a lista:** a lista guarda a query string (busca e filtros) na sessão, como toda lista com
-  filtros na URL (`useUrlFilters` → `rememberListSearch`, #188). O caminho no topo da tela
+  filtros na URL (`useUrlFilters` → `rememberListSearch`). O caminho no topo da tela
   ("Zaturno › {CRM} › Clientes › {razão social}") e o "Voltar aos clientes" do cliente não encontrado
   voltam para `/clientes{busca}`. Sem nada guardado (link aberto direto), volta para a lista sem
   filtros. O link da página nunca carrega os filtros da lista.
@@ -441,7 +441,7 @@ então a ficha não mostra esses cartões. As permissões `clients.purchases.vie
   ações **Trocar filial** e **Histórico de alterações**, mesmas regras de antes), as informações
   adicionais (`ClientCustomFieldsSection` com `emptyLabel="Não informado"`) e os painéis da fonte.
   À direita: a conversa (`conversations.view`; iniciar conversa com `conversations.send_template` e
-  sem opt-out), os contatos, o **Histórico da carteira** (issue #86) e as memórias. Todos os blocos
+  sem opt-out), os contatos, o **Histórico da carteira** e as memórias. Todos os blocos
   mantêm as regras de quem vê e quem edita.
 - **Não encontrado:** cliente inexistente, fora da carteira/filial ou de outra empresa (a API devolve
   404 e o `useClient` não tenta de novo) mostra "Cliente não encontrado" / "Ele não existe ou está
@@ -450,7 +450,7 @@ então a ficha não mostra esses cartões. As permissões `clients.purchases.vie
 - Permissões: nenhuma nova (`clients.view` abre a página; `clients.edit`, `funnel.view`,
   `quotes.view`, `quotes.send`, `proposals.view` e `proposals.create` controlam as ações e a aba).
 
-## Importância do cliente (issue #87)
+## Importância do cliente
 
 Cada cliente tem a **Importância** — **Alta**, **Média**, **Baixa** ou **Sem compra** — calculada pelo
 **faturamento dos últimos 12 meses** e gravada em `clients.importancia { nivel, ordem (1–4),
@@ -490,7 +490,7 @@ memórias (criar/arquivar/restaurar), importação e exportação (`EXPORTAR`). 
 ## Testes
 
 `__tests__/features/clients/{document,memories,client-schema,ClientFormDialog}.test.ts(x)`,
-`__tests__/components/option-tabs.test.tsx`, `__tests__/app/api/clients.test.ts`,
+`__tests__/components/crm/option-tabs.test.tsx`, `__tests__/app/api/clients.test.ts`,
 `__tests__/app/api/clients-import.test.ts`, `__tests__/features/spreadsheet-import/workflow.test.tsx`,
 `__tests__/features/clients/client-purchases-ui.test.tsx` (coluna e filtro de compras),
 `__tests__/features/clients/purchase-status{,-ui}.test.ts(x)` (faixas, regra da filial × empresa, filtro, rotas, card e selo),
@@ -515,7 +515,7 @@ Com o Garimpeiro ligado:
 
 A última compra e a frequência média vêm das conversões (compras guardadas em `client_purchases`). Ver `garimpeiro.md`.
 
-## Localização e visitas do cliente (issue #51)
+## Localização e visitas do cliente
 
 `Client.localizacao` (`origem: checkin | manual`) é definida pelo primeiro check-in com localização ou
 corrigida na ficha por quem tem `clients.edit` (`PUT /api/{slug}/clients/{id}/location`, auditada em `Cliente`

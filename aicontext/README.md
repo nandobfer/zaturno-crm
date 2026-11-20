@@ -1,7 +1,7 @@
-# Documentação de Contexto para IA — CRM Marketing Campanhas
+# Documentação de Contexto para IA — Zaturno CRM
 
 Esta pasta contém documentação estruturada para desenvolvimento assistido por inteligência
-artificial no projeto CRM Marketing Campanhas (Zaturno).
+artificial no projeto Zaturno CRM.
 
 O CRM é um **multiplicador de CRM**: cada empresa cadastrada tem o seu próprio CRM, com
 identidade visual própria, servido pelo mesmo app, no mesmo domínio e no mesmo banco. A empresa é
@@ -60,15 +60,15 @@ selecionada pela URL através do seu identificador (`slug`), por exemplo `/<slug
 | `modules/learning.md` | Aprender — painel de cursos e área dos alunos | Administração › Cursos (`learning.manage`): categorias, cursos e aulas, endereço (slug) editável, vídeo em partes no S3, acesso por empresa E perfil (`canSeeCourse`), grupo Aprender em Perfis, auditoria e tempo real (`private-learning`). Área dos alunos `/aprender`: botão de ajuda, Início, Cursos, Curso, Aula, Meu aprendizado, regras de progresso, `/api/learning/me/**`, auditoria do progresso e canal `private-learning-catalog` |
 | `modules/audit.md` | Trilha de auditoria global | Página `/administracao/auditoria`, filtros (Período, Usuários, Ação, Entidade, Empresa/Global), `GET /api/audit-logs` (`audit.view`) |
 | `modules/integrations.md` | Integrações e agendador | Pusher, SMTP, S3, API do CRM, Crons (Docker/Vercel), Inteligência artificial (provedores como integrações-filhas) |
-| `modules/data-sources.md` | Fontes de dados por empresa | De onde vêm clientes, produtos e ofertas de cada empresa (API de entrada, planilha); regionais e filiais são do cadastro, formato do CRM, motor, vínculo `externo`, capacidades (ADR 0001) |
+| `modules/data-sources.md` | Fontes de dados por empresa | De onde vêm clientes, produtos e ofertas de cada empresa (API de entrada, planilha); regionais e filiais são do cadastro, formato do CRM, motor, vínculo `externo`, capacidades |
 | `modules/stock.md` | Estoque por filial | Fonte do estoque (planilha ou API de entrada), saldos por produto e filial, situação (Disponível, Estoque baixo, Sem estoque, Desatualizado, Sem informação), tela Estoque, coluna e aba em Produtos, Consultar estoque, selos na cotação, ofertas e campanhas, cobertura, Agente Vendedor e permissões `stock.view`/`stock.import` |
 | `modules/unclosed-quotes.md` | Cotações não fechadas | Regra comum (enviada, Perdida ou Vencida, saída do cliente por conversão ou compra mensal), recortes (período, situação, motivo, produto, valor), leitura única e uso no Segmento da campanha, no público pronto e na Lista do funil |
 | `modules/audience-presets.md` | Públicos prontos das campanhas | Configurações › Públicos prontos (seis padrão, criar/editar/ativar/reordenar, período relativo), cartões na etapa Segmento com a contagem do dia, disponibilidade por empresa, permissão `settings.audiences.edit` |
 | `modules/purchase-history.md` | Histórico de compras por produto | Compras mensais por cliente × produto × filial vindas da planilha ou da API de entrada (`purchase_history`), chave pelo SKU, Demanda prevista da cobertura do estoque e filtro "Compra de produtos" das campanhas, permissão `purchase_history.import` |
-| `modules/custom-fields.md` | Campos personalizados | Campos próprios de cada empresa no cliente (definição, valores em `clients.campos`, trava da fonte, aba "Ficha do cliente", ADR 0002) |
-| `modules/settings.md` | Configurações da empresa | Página `/[slug]/configuracoes` com abas (Fontes de dados, Ficha do cliente, Produtos, Dashboards, Metas, Públicos prontos, Alertas, Carteira, Vendas, Agentes); componentes de template do WhatsApp reaproveitados |
+| `modules/custom-fields.md` | Campos personalizados | Campos próprios de cada empresa no cliente (definição, valores em `clients.campos`, trava da fonte, aba "Ficha do cliente") |
+| `modules/settings.md` | Configurações da empresa | Página `/[slug]/configuracoes` com abas (Fontes de dados, Ficha do cliente, Produtos, Dashboards, Metas, Públicos prontos, Alertas, Carteira, Vendas, Agente Vendedor e Agente Garimpeiro); componentes de template do WhatsApp reaproveitados |
 
-Novos módulos (por exemplo `contacts`, `campaigns`) ganham um arquivo aqui quando forem
+Novos módulos ganham um arquivo aqui quando forem
 implementados, conforme o fluxo obrigatório do `AGENTS.md`.
 
 ## Quando Consultar Cada Arquivo
@@ -81,7 +81,7 @@ implementados, conforme o fluxo obrigatório do `AGENTS.md`.
 | Criar ou alterar recurso, tela, módulo ou API sujeito a autorização | `modules/permissions.md` |
 | Tema, componente, animação, formulário ou lista | `use-para-atualizar-tema-e-componentes-ui.md` |
 | Tempo real (Pusher) | `use-sempre-que-desenvolver.md`, seção "Tempo real" |
-| Construir tela ou componente | `references/smart-desk` (implementação, somente leitura/cópia) — ver `AGENTS.md` seção 3, "Referências para construção" |
+| Construir tela ou componente | `references/smart-desk` (implementação, somente leitura/cópia; link simbólico local opcional, ignorado pelo git, que pode não existir — nesse caso siga os padrões deste repositório) — ver `AGENTS.md` seção 3, "Referências para construção" |
 | Mensageria, atendimento, WhatsApp ou disparo de campanhas | `modules/conversations.md` e `modules/campaigns.md` (o canal WhatsApp está em desenvolvimento: `src/features/whatsapp/outbound.ts`) |
 
 ## Princípios-Chave

@@ -36,7 +36,7 @@ const conversation = (over: Partial<IConversation> = {}) =>
     contactId: new Types.ObjectId(),
     clientId: null,
     responsavelId: null,
-    ultimaMensagemPrevia: '*BLACK FRIDAY INGÁ*',
+    ultimaMensagemPrevia: '*BLACK FRIDAY ÓRBITA*',
     ultimaMensagemTipo: 'template',
     ultimaMensagemEm: new Date(),
     naoLidas: [{ userId: null, total: 1 }],
@@ -44,14 +44,14 @@ const conversation = (over: Partial<IConversation> = {}) =>
     ...over,
   }) as unknown as IConversation
 
-describe('prévia da última mensagem na lista (GO-DEV-807)', () => {
+describe('prévia da última mensagem na lista', () => {
   it('sai sem os marcadores do WhatsApp, também nas prévias já gravadas', () => {
-    expect(toConversationListItem(conversation(), enrichment(), new Date(), 'viewer').previa).toBe('BLACK FRIDAY INGÁ')
+    expect(toConversationListItem(conversation(), enrichment(), new Date(), 'viewer').previa).toBe('BLACK FRIDAY ÓRBITA')
     expect(toConversationListItem(conversation({ ultimaMensagemPrevia: '5 * 2' }), enrichment(), new Date(), 'viewer').previa).toBe('5 * 2')
   })
 })
 
-describe('não lidas de outra pessoa (GO-DEV-807)', () => {
+describe('não lidas de outra pessoa', () => {
   it('a não lida é de quem olha só sem responsável ou quando ela é a responsável', () => {
     expect(unreadBelongsTo(null, 'eu')).toBe(true)
     expect(unreadBelongsTo('eu', 'eu')).toBe(true)
@@ -101,10 +101,10 @@ describe('não lidas de outra pessoa (GO-DEV-807)', () => {
   })
 })
 
-describe('avatar com iniciais (GO-DEV-807)', () => {
+describe('avatar com iniciais', () => {
   it('ignora o código do cliente no nome', () => {
-    render(<ContactAvatar name="02.035.572 LOURIVAL NAZIR DE CAMPOS" />)
-    expect(document.querySelector('[data-testid="contact-avatar"]')!.textContent).toBe('LN')
+    render(<ContactAvatar name="12.345.678 JOSE ALVES DE SOUZA" />)
+    expect(document.querySelector('[data-testid="contact-avatar"]')!.textContent).toBe('JA')
   })
 
   it('nome só com código mostra o ícone de pessoa, sem letras', () => {

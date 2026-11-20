@@ -1,4 +1,4 @@
-# Visitas e check-in (issue #51)
+# Visitas e check-in
 
 Registro de visitas presenciais: check-in com localização ou foto, check-out com resultado e formulário da
 empresa, visita planejada pela Agenda, ciclo de visita por importância, lembrete da visita esquecida e envio
@@ -20,7 +20,7 @@ fábrica). Código em `src/features/visits`; modelo `src/lib/db/models/Visit.ts`
   dias), motivos (`VisitReasonsField`: "Outro" fixo no fim), formulário (`VisitFormBuilder`: campos texto, texto
   longo, número, escolha, múltipla escolha, sim/não e fotos; obrigatório; ordem arrastando com `Reorder` do
   Framer Motion), template do lembrete (`NotificationTemplateSection`, o mesmo do Resumo matinal) e "Relato da
-  visita pelos canais" marcado **Em desenvolvimento** (depende da #92). `GET/PUT /api/{slug}/settings/visits`
+  visita pelos canais" marcado **Em desenvolvimento**. `GET/PUT /api/{slug}/settings/visits`
   (`settings.portfolio.view` / `settings.portfolio.visits`), `GET .../settings/visits/templates`. Auditoria
   `ConfiguracaoCarteira` (antes/depois de `visitas`); eventos `visits-settings-updated` e
   `portfolios-changed` quando o ligado ou o ciclo mudam.
@@ -173,7 +173,7 @@ Grupo `visitas` (escopos `filial → filialId`, `carteira → vendedorId`): `vis
 
 ## Fora desta entrega
 
-- **Relato pelos canais** (voz/WhatsApp/Telegram fechando a visita ou virando anotação): depende da #92;
+- **Relato pelos canais** (voz/WhatsApp/Telegram fechando a visita ou virando anotação): ainda não existe;
   `checkOut` já é reaproveitável pelo relato. Aparece "Em desenvolvimento" na configuração.
-- **Cobertura no painel do gerente** (#91): os dados (status `realizada`, `sem_checkout` fora) estão prontos.
+- **Cobertura no painel do gerente**: os dados (status `realizada`, `sem_checkout` fora) estão prontos.
 - "Compromisso concluído" contando como contato: o compromisso ainda não tem o estado realizado.

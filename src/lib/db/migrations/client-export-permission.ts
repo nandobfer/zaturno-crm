@@ -5,7 +5,7 @@ import { logger } from "@/lib/logger"
 import type { Migration } from "./index"
 
 /**
- * Exportar clientes (GO-DEV-873): concede `clients.export` aos cargos Diretoria e Gerente que já existem
+ * Exportar clientes: concede `clients.export` aos cargos Diretoria e Gerente que já existem
  * (cargos novos recebem pelo `bootstrap-roles`; o Administrador tem o coringa; o Vendedor não recebe).
  * Roda UMA vez (marcador em `schema_migrations`): se o Admin tirar a chave depois, ela não volta. Cada
  * cargo alterado é auditado.

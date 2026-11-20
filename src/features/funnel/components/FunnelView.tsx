@@ -42,8 +42,8 @@ import { PAGE_TITLES } from "@/features/layout/page-titles"
 const VIEW_SWAP = { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -6 }, transition: { duration: 0.2 } } as const
 
 /**
- * Tela do funil (US2): filtros na URL, Exibir Kanban/Lista (lembrado no navegador; Kanban na
- * primeira vez), kanban animado, desfechos, atribuição e rodízio; a Lista (GO-DEV-754) tem
+ * Tela do funil: filtros na URL, Exibir Kanban/Lista (lembrado no navegador; Kanban na
+ * primeira vez), kanban animado, desfechos, atribuição e rodízio; a Lista tem
  * colunas, ordenação, paginação e ações em lote.
  */
 export function FunnelView({ campaigns = [] }: { campaigns?: Array<{ id: string; label: string }> }) {

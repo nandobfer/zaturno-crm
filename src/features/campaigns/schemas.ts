@@ -114,7 +114,7 @@ const segmentFiltersShape = {
     faturamento12m: revenueFilterSchema.nullable().optional(),
     /** Vendedor responsável e Bolsão (#197). */
     carteira: sellerFilterSchema.nullable().optional(),
-    /** Cotação não fechada (GO-DEV-968): ligado = objeto (vazio traz todos); o período por atalho fica relativo. */
+    /** Cotação não fechada: ligado = objeto (vazio traz todos); o período por atalho fica relativo. */
     cotacaoNaoFechada: unclosedQuoteFilterSchema.nullable().optional(),
 }
 

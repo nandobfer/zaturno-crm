@@ -40,7 +40,7 @@ describe('campos personalizados vindos da fonte', () => {
     expect(sourceFieldValues(defs, undefined)).toEqual({ values: {} })
   })
 
-  it('GO-DEV-764: a API de entrada recusa número/moeda fora da regra', () => {
+  it('a API de entrada recusa número/moeda fora da regra', () => {
     const limite = def('limite', { rotulo: 'Limite de crédito', tipo: 'moeda' })
     const notas = def('notas', { rotulo: 'Notas em 12 meses', tipo: 'numero', casasDecimais: 'inteiro' })
     const defs = [limite, notas] as never

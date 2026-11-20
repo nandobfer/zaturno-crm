@@ -243,7 +243,7 @@ describe('POST/PUT /api/{slug}/offers', () => {
     expect((await inativo.json()).code).toBe('PRODUCT_INACTIVE')
   })
 
-  it('desconto em R$ e preço promocional valem contra o MENOR preço das UFs das filiais da oferta (ADR 0004)', async () => {
+  it('desconto em R$ e preço promocional valem contra o MENOR preço das UFs das filiais da oferta', async () => {
     mocks.offerFind.mockReturnValue([])
     mocks.productFind.mockReturnValue([product({ precos: [...basePrices(100), { uf: 'SC', vigenteDesde: new Date(0), valores: { a_vista: 80 }, importacaoId: null }] })])
     mocks.branches.mockReturnValue([
@@ -364,7 +364,7 @@ describe('ofertas cotáveis', () => {
   })
 })
 
-describe('GET /api/{slug}/offers/quotable (filial da venda, ADR 0004 fase 7b)', () => {
+describe('GET /api/{slug}/offers/quotable (filial da venda)', () => {
   it('padrão = filial do cliente; cada item vem com o preço da UF dela; item sem preço na UF sai', async () => {
     mocks.branchFindOne.mockReturnValue({ nome: 'Cascavel', uf: 'PR', ativa: true })
     mocks.productFind.mockReturnValue([

@@ -13,7 +13,7 @@ import { patchMessage, upsertMessage } from "../utils/timeline"
 import { failureToast, newTempId, optimisticMessage, postMessage, useTimelineCache } from "./useSendMessage"
 
 /**
- * Envio de anexos (EVO-07-R04): cada arquivo vira um balão otimista com a miniatura local e o
+ * Envio de anexos: cada arquivo vira um balão otimista com a miniatura local e o
  * progresso; URL pré-assinada → PUT direto ao storage (sem o limite da Vercel) → envio pelo
  * canal WhatsApp. Falha no upload mantém o arquivo em memória para "Reenviar" sem escolher de novo.
  */

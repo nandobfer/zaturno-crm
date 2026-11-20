@@ -23,7 +23,7 @@ vi.mock('@/features/proposals/hooks/useProposals', () => ({
   apiErrorDetails: () => null,
   OFFER_WINDOW_CODES: new Set(['OFFER_ENDED', 'VALIDITY_EXCEEDS_OFFER']),
   useLeadProposalTemplates: () => ({ data: [TEMPLATE], isLoading: false, isError: false }),
-  useProposalPreviewContext: () => ({ data: { empresaNome: 'Ingá Pneus', filialNome: 'Centro', clienteNome: 'Auto Center', clienteNomeFantasia: null, clienteDocumento: '12.345.678/0001-90', clienteCidade: 'Maringá', clienteUf: 'PR', responsavelNome: null, vendedorNome: 'Ana', vendedorTelefone: '', vendedorEmail: '', contatoPrincipalNome: 'Marcos' } }),
+  useProposalPreviewContext: () => ({ data: { empresaNome: 'Órbita Pneus', filialNome: 'Centro', clienteNome: 'Auto Center', clienteNomeFantasia: null, clienteDocumento: '12.345.678/0001-90', clienteCidade: 'Maringá', clienteUf: 'PR', responsavelNome: null, vendedorNome: 'Ana', vendedorTelefone: '', vendedorEmail: '', contatoPrincipalNome: 'Marcos' } }),
   useProposalRevalidation: () => ({ data: undefined }),
   useProposalRecipients: () => ({ data: [{ contactId: 'c1', nome: 'Marcos', celular: '5544', principal: true, bloqueio: null, janelaExpiraEm: new Date(Date.now() + 3_600_000).toISOString() }], isLoading: false, isError: false }),
   useEmitProposal: () => ({ mutateAsync: mocks.emit, isPending: false }),

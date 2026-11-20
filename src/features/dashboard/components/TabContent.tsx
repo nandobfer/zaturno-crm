@@ -20,7 +20,7 @@ interface TabContentProps<T> {
     children: (data: T) => ReactNode
 }
 
-/** Carregamento, erro (com tentar novamente) e vazio próprios de cada aba (FR-071). */
+/** Carregamento, erro (com tentar novamente) e vazio próprios de cada aba. */
 export function TabContent<T>({ query, label, isEmpty, empty, children }: TabContentProps<T>) {
     if (query.isLoading) return <TabSkeleton label={label} />
     if (query.isError || query.data === undefined) {

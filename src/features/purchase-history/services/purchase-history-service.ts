@@ -118,7 +118,7 @@ export async function clientsWhoPurchasedBetween({ companyId, context, filialIds
 
 /**
  * Mês (`AAAA-MM`) da compra mais recente de cada cliente, em qualquer filial e item, na fonte ativa
- * (cotação não fechada, GO-DEV-968: o cliente sai da visão quando comprou no mês do envio ou depois). Uma
+ * (cotação não fechada: o cliente sai da visão quando comprou no mês do envio ou depois). Uma
  * agregação, sem laço por cliente; cliente sem compra não aparece.
  */
 export async function lastPurchaseMonths({ companyId, context, clientIds }: { companyId: string; context: PurchaseHistoryContext; clientIds: readonly string[] }): Promise<Map<string, string>> {

@@ -1,4 +1,4 @@
-# Módulo: Tarefas e Agenda (issue #89)
+# Módulo: Tarefas e Agenda
 
 Tarefas e compromissos do vendedor, com as telas **Tarefas** (`/[slug]/tarefas`) e **Agenda**
 (`/[slug]/agenda`) no menu Vendas, blocos na ficha do cliente e o "Próximo passo" da Minha carteira.
@@ -49,7 +49,7 @@ todos com `companyId` indexado e `filialId` = filial do cliente na criação.
   schema (`appointmentInputSchema`) e o serviço apontam o erro no campo **Fim** ("O fim deve ser depois
   do início.").
 - Tipos (`FIXED_APPOINTMENT_TYPES`): **Reunião** e **Ligação** fixos; **Visita** fixo, só com **Visitas
-  ligado** na empresa (#51, `modules/visits.md`): desligado, o tipo vem inativo (some dos compromissos novos) e
+  ligado** na empresa (`modules/visits.md`): desligado, o tipo vem inativo (some dos compromissos novos) e
   é recusado (422 `VISITS_DISABLED`); ligado, cada compromisso Visita tem a visita planejada ligada
   (`syncPlannedVisit`). O `AppointmentDto` traz `visita { id, status } | null` (consulta em lote em `visits` por
   `appointmentId`; `null` nos outros tipos) e o detalhe/"Compromissos de hoje" mostram a ação pelo status

@@ -1,5 +1,5 @@
 /**
- * Produtos e ofertas de TESTE para as cotações (GO-DEV-705), só no banco LOCAL de desenvolvimento.
+ * Produtos e ofertas de TESTE para as cotações, só no banco LOCAL de desenvolvimento.
  *
  *   npx tsx scripts/seed-produtos-cotacao.ts --slug <empresa>        (uma empresa)
  *   npx tsx scripts/seed-produtos-cotacao.ts --slug todas            (todas as empresas ativas)
@@ -9,7 +9,7 @@
  * Cria 12 produtos ativos (SKU `TESTE-…`), 6 com oferta e 6 sem, e quatro ofertas:
  * "Teste −10%" (termina em 30 dias), "Teste −15%" (termina em 3 dias, para o bloqueio de
  * validade), "Teste sem fim" (sem data de fim) e "Teste filial" (só a primeira filial). Um produto
- * fica em duas ofertas, para conferir o menor preço. Preços por UF com vigência (ADR 0004): todos
+ * fica em duas ofertas, para conferir o menor preço. Preços por UF com vigência: todos
  * têm o de "Todas as UFs"; TESTE-SERV-01 tem outro preço na UF da primeira filial e TESTE-EPI-01 só
  * tem preço em outra UF (a cotação por essa filial o recusa). Pode rodar de novo: atualiza pelo SKU
  * e pelo código (e troca o `preco` antigo pelos `precos`). `--encerrar` encerra uma oferta agora.

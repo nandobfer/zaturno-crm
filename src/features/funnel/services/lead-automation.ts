@@ -11,7 +11,7 @@ import { createLead, findOpenLead } from "./lead-creation-service"
 import { removeClientFromActiveCampaigns } from "@/features/campaigns/services/dispatch-opt-out"
 
 /**
- * Movimentações AUTOMÁTICAS do funil (FR-019), chamadas pelo servidor — nunca pelo cliente:
+ * Movimentações AUTOMÁTICAS do funil, chamadas pelo servidor — nunca pelo cliente:
  * - mensagem recebida (`onInboundMessage`): sem lead em andamento, CRIA o lead — em `lead` para
  *   cliente cadastrado (dono = vendedor do cliente) e em `prospeccao` para contato não
  *   identificado (sem responsável); nunca para quem está em opt-out;

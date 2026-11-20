@@ -1,7 +1,17 @@
 # Módulo: Campos personalizados
 
-Decisão: `adrs/0002-campos-personalizados-e-paineis-da-fonte.md`. Plano:
-`docs/pre-development/campos-personalizados/Plano-de-Acao-Campos-Personalizados.md`.
+Decisões que orientam o módulo:
+
+- **Duas camadas**: campos personalizados (valor gravado no CRM, usado na ficha, no formulário e na lista)
+  e painéis da fonte (dados lidos na hora pelo conector, só na ficha), ligados pelo **campo-resumo** (a fonte
+  grava um número — veículos, total comprado — e o painel mostra o detalhe). Compras, títulos e veículos
+  nunca viram campos.
+- **Valores no próprio documento** (`clients.campos`, `contacts.campos`), não numa coleção à parte; um
+  único gerador de schema (`buildCustomFieldsSchema`) valida tela, API, planilha e motor.
+- **Cada campo tem um dono** (pessoas ou a fonte dona dos clientes); a fonte nunca sobrescreve campo das
+  pessoas.
+- Vertente é modelo copiável de campos, nunca herança. Lead e oferta não têm campos; campanha e template
+  não os usam.
 
 Cada empresa define os dados próprios do cliente (white label): categoria, tamanho da frota, limite de
 crédito… Os **valores ficam gravados no próprio cliente** (`clients.campos`), diferente dos painéis
@@ -9,7 +19,7 @@ da fonte (compras, crédito, frota), que são lidos na hora (`modules/data-sourc
 
 > Estado atual: definição e preenchimento **manual** (fase 2), mecanismo de colunas da fonte (3a, sem
 > conector que o use hoje), entrada pela **API de entrada** (3b) e pela **planilha** (3c), e **coluna e filtro** na lista de clientes (fase 4).
-> Campanha (segmento) e template **não** usam campos personalizados (D-C10).
+> Campanha (segmento) e template **não** usam campos personalizados.
 > **Painéis da fonte** ligados/desligados e ordenados por empresa (fase 5). Falta: campos no contato (5b).
 
 ## Onde fica
@@ -30,7 +40,7 @@ da fonte (compras, crédito, frota), que são lidos na hora (`modules/data-sourc
 
 | Campo | Regra |
 |---|---|
-| `entidade` | `clientes` (hoje), `contatos` (fase 5b) ou `produtos` (ADR 0004; Configurações › Produtos, rotas `/api/{slug}/settings/products/custom-fields/**` com `settings.products.*`). As rotas e telas da Ficha do cliente só alcançam `CLIENT_FIELD_ENTITIES`; as de produto, `PRODUCT_FIELD_ENTITIES`. Campo de produto é sempre preenchido pelas pessoas (fonte → 422 `SOURCE_REQUIRED`). Lead e oferta não têm campos |
+| `entidade` | `clientes` (hoje), `contatos` (fase 5b) ou `produtos` (Configurações › Produtos, rotas `/api/{slug}/settings/products/custom-fields/**` com `settings.products.*`). As rotas e telas da Ficha do cliente só alcançam `CLIENT_FIELD_ENTITIES`; as de produto, `PRODUCT_FIELD_ENTITIES`. Campo de produto é sempre preenchido pelas pessoas (fonte → 422 `SOURCE_REQUIRED`). Lead e oferta não têm campos |
 | `chave` | `a-z0-9_`, começa por letra, até 40; gerada do rótulo ("Veículos na frota" → `veiculos_na_frota`) e editável só na criação. **Imutável**; única na empresa e entidade **inclusive entre arquivados** (409 `CUSTOM_FIELD_KEY_TAKEN`) |
 | `rotulo` / `descricao` / `grupo` | 2–60 / até 200 (dica no cadastro) / até 40 (agrupa na ficha) |
 | `tipo` | `texto` · `numero` · `moeda` · `data` · `sim_nao` · `lista` · `lista_multipla`. **Imutável** |
@@ -56,7 +66,7 @@ da fonte (compras, crédito, frota), que são lidos na hora (`modules/data-sourc
   (`prepareCustomFieldValues`). Aceita lista sem acento/caixa, número pt-BR ("1.250" = 1250,
   "1.234,56", "R$ …"), data `dd/mm/aaaa` ou ISO e "sim"/"não". Vazio limpa (`null`); chave
   desconhecida → 422 `CUSTOM_FIELDS_INVALID` com `details.campos { chave: mensagem }`.
-- **Regras de número e moeda** (GO-DEV-764; clientes, contatos e produtos), no mesmo validador — valem
+- **Regras de número e moeda** (clientes, contatos e produtos), no mesmo validador — valem
   para formulário, servidor, planilha e API de entrada. Decimais além de 2 casas são **arredondados**
   (moeda e número decimal); o valor gravado é exatamente o digitado/enviado (nada passa por notação
   científica). Mensagens no campo (impedem salvar):
@@ -72,13 +82,13 @@ da fonte (compras, crédito, frota), que são lidos na hora (`modules/data-sourc
   `src/lib/number-mask.ts`): só dígitos e vírgula, ponto de milhar automático, até 2 casas no decimal e
   sem vírgula no inteiro; sinal de menos, letras e notação científica não entram ao digitar nem ao
   colar (colar `-3,5e9` → `3` no inteiro, `3,5` no decimal) e, quando isso acontece, aparece abaixo do
-  campo o aviso "Use só números: sinal de menos e letras não são aceitos." (GO-DEV-849). Vazio fica vazio.
+  campo o aviso "Use só números: sinal de menos e letras não são aceitos.". Vazio fica vazio.
 - **Valor gravado fora da regra** (clientes antigos): a ficha mostra como foi salvo; em "Editar dados"
   o campo aparece com o valor e o sinal (`toFormValue`/`moneyValue` não descartam nada) e o formulário
   valida ao abrir os campos com valor — o erro já aparece e "Salvar alterações" só grava depois de
   corrigir ou limpar. Não há limpeza automática.
 - **Campo moeda no formulário** (`CustomFieldControl`): usa o `MoneyInput` com `allowEmpty` (digitação
-  bancária, seleção, colagem e apagar como os demais campos em R$ — #58 e #54). O valor do formulário
+  bancária, seleção, colagem e apagar como os demais campos em R$). O valor do formulário
   continua texto pt-BR ("1.234,56") convertido pelo validador. **Vazio ≠ 0**: valor vazio aparece vazio;
   apagar todos os dígitos deixa o campo vazio (grava `null`) e digitar 0 grava 0. Moeda obrigatória
   vazia → "Preencha {Campo}". O teto e o mínimo são cobrados pelo validador (mensagem no campo). Sinal
@@ -114,7 +124,7 @@ da fonte (compras, crédito, frota), que são lidos na hora (`modules/data-sourc
   `engine/custom-fields.ts`, chamados por `applyExternalClients`): omitido não mexe, `null`/vazio limpa,
   lista aceita a opção sem acento/caixa e opção nova entra na lista; grava só o que mudou e conta o
   cliente em `atualizados`. **Chave desconhecida, campo das pessoas ou valor inválido → o cliente é
-  ignorado** com o motivo em `detalhes` (D-C7; ex.: "campo segmento não é preenchido pela fonte" ou
+  ignorado** com o motivo em `detalhes` (ex.: "campo segmento não é preenchido pela fonte" ou
   "Limite de crédito: informe um valor a partir de 0" — a API segue as regras de número e moeda).
 - `GET /api/entrada/v1/{slug}/status` devolve `campos: [{ chave, rotulo, tipo, opcoes, casasDecimais? }]` (os da fonte; `casasDecimais` só em número),
   para o sistema da empresa descobrir as chaves. OpenAPI atualizada (exemplo e regras no `Cliente`).
@@ -136,7 +146,7 @@ da fonte (compras, crédito, frota), que são lidos na hora (`modules/data-sourc
 ## Uso (fase 4)
 
 Na **lista de clientes** e na **lista de produtos** (`offers.md`; mesmo filtro, coluna e `validFieldFilters`)
-(D-C10: campanha e template não usam). Filtro (`filters.ts`, puro) —
+(campanha e template não usam). Filtro (`filters.ts`, puro) —
 `CustomFieldFilter` pelo tipo do campo (`filterKindFor`):
 
 | Tipo do campo | Filtro | URL (`campos=`, separados por vírgula) |
@@ -184,7 +194,7 @@ Na **lista de clientes** e na **lista de produtos** (`offers.md`; mesmo filtro, 
   atributo do produto), arquivar e
   arrastar para ordenar (dnd-kit, resposta otimista revertida com toast). Aviso de LGPD no formulário.
   Seção "Onde usar" (`UsageFields`): coluna e filtro da lista de clientes (no campo de produto: da lista de
-  produtos — Configurações › Produtos mostra a seção desde a fase 6 do ADR 0004).
+  produtos — Configurações › Produtos mostra a seção).
 - **Ficha** (painel de Clientes e ficha do Funil): **destaques** abaixo do nome (`ClientHighlights`, campos
   com `apresentacao.destaque` e valor; vazio some) e "Informações adicionais" com os **demais**, por
   grupo, valor formatado ou "—", cadeado nos campos da fonte. Destacado não repete em "Informações

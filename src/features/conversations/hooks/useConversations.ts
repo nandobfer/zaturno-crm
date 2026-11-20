@@ -9,7 +9,7 @@ import { isPusherClientAvailable } from "@/lib/pusher/client"
 import type { CONVERSATION_FILTERS } from "../schemas"
 import type { ConversationDetailDto, ConversationListResponse } from "../types"
 
-/** Consultas do atendimento: lista por cursor (FR-033), detalhe da conversa e leitura. */
+/** Consultas do atendimento: lista por cursor, detalhe da conversa e leitura. */
 
 export type ConversationFilter = (typeof CONVERSATION_FILTERS)[number]
 

@@ -1,7 +1,7 @@
 import type { ServicePerfilNoBalao } from "@/lib/integrations/catalog"
 
 /**
- * Quem responde conversa de outra pessoa (GO-DEV-752): perfil exibido no balão, pílula
+ * Quem responde conversa de outra pessoa: perfil exibido no balão, pílula
  * "{nome} ({perfil}) respondeu nesta conversa" e quando o perfil aparece.
  */
 

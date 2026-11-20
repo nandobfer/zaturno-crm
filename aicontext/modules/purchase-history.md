@@ -1,6 +1,6 @@
 # Histórico de compras por produto (`src/features/purchase-history`)
 
-Issue #125 (GO-DEV-824), desdobramento da #116. O CRM grava as compras por **cliente × item ×
+O CRM grava as compras por **cliente × item ×
 filial × mês** vindas de planilha ou da API de entrada. Com elas funcionam a **Demanda
 prevista** da Cobertura do estoque da campanha e o filtro de público **"Compra de produtos"**.
 
@@ -57,7 +57,7 @@ mês futuro e repetido no lote). Auditoria `SincronizacaoFonte` com o prefixo do
 
 ## Demanda prevista (Cobertura do estoque)
 
-`POST /api/{slug}/campaigns/stock-demand` (`campaigns.view` e `stock.view` — sem ver estoque, 403 sem ler o histórico, issue #153; corpo = segmento + `oferta`/`offerId`,
+`POST /api/{slug}/campaigns/stock-demand` (`campaigns.view` e `stock.view` — sem ver estoque, 403 sem ler o histórico; corpo = segmento + `oferta`/`offerId`,
 `campaignStockDemand`): por produto da campanha, o **total de 12 meses** comprado por **todo o segmento**
 (quem passa em filiais, lista e filtros — inclusive quem fica fora do envio por WhatsApp ou opt-out,
 `AudienceResult.noSegmento`), só nas **filiais do segmento** já com o escopo do usuário. A tela
@@ -72,7 +72,7 @@ prevista e cobertura indisponíveis: {motivo}". **Nunca bloqueia o envio.**
 Ver `modules/campaigns.md`, "Público e régua de exclusão" e "Filtros de compra" (convivência com o
 "Comprou o produto" do Agente Garimpeiro, que usa `client_purchases` e não lê este histórico).
 
-Desde o #197 o histórico também atende:
+O histórico também atende:
 - **regras por categoria**: as categorias viram os produtos da empresa nelas (`categoryProductIds`), lidos
   por `purchaseTotals` como sempre; a mínima vale para a soma da categoria;
 - **"Comprou entre"** do Período de compra (`clientsWhoPurchasedBetween`): clientes com qualquer item

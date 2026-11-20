@@ -32,7 +32,7 @@ import { fulfillCampaignReservation } from "./campaign-reservation"
 
 /**
  * Envio pelo canal WhatsApp (`sendOutbound`), sempre server-side. Reaplica os guardas do
- * compositor (FR-035). A mensagem nasce `enviando`; `sent` → `enviada` (com
+ * compositor. A mensagem nasce `enviando`; `sent` → `enviada` (com
  * `providerMessageId`); recusa/erro → `falha` (reenviar usa novo `idempotencyKey`). Enquanto o
  * canal está em desenvolvimento, todo envio termina em `falha` (`WHATSAPP_IN_DEVELOPMENT`).
  *
@@ -277,10 +277,10 @@ async function dispatch(ctx: CompanyContext, conversation: IConversation, contac
 
 /**
  * Guardas do servidor para qualquer envio fora de template (e reação): permissão, contato com
- * celular, assumida por outro, opt-out, janela. Conversa sem responsável é assumida (FR-037).
- * `inicio`: nova conversa por template (GO-DEV-709) — a posse é implícita no início e dispensa
+ * celular, assumida por outro, opt-out, janela. Conversa sem responsável é assumida.
+ * `inicio`: nova conversa por template — a posse é implícita no início e dispensa
  * `conversations.take` (o Bolsão continua exigindo `conversations.bolsao`, no `takeConversation`).
- * `conversations.reply_others` (GO-DEV-752): responde a conversa assumida por outra pessoa sem
+ * `conversations.reply_others`: responde a conversa assumida por outra pessoa sem
  * tirar o responsável e, com o Agente Vendedor atendendo, assume mesmo sem `conversations.take`.
  */
 async function prepareReply(ctx: CompanyContext, conversationId: string, template: boolean, options: SendOptions = {}): Promise<{ conversation: IConversation; contact: IContact; porOutro: boolean }> {
@@ -302,7 +302,7 @@ async function prepareReply(ctx: CompanyContext, conversationId: string, templat
     const allowed = template ? guard.canSendTemplate : guard.canSendText
     if (!allowed) throw new DomainError(409, guard.message ?? "Envio bloqueado", `BLOCKED_${guard.block?.toUpperCase()}`)
     if (!conversation.responsavelId) {
-        // Só quem assumiu responde (FR-037): responder uma conversa sem responsável a assume.
+        // Só quem assumiu responde: responder uma conversa sem responsável a assume.
         if (!options.inicio && !canTakeByReplying(ctx, conversation)) throw new DomainError(403, "Assuma a conversa para responder", "TAKE_REQUIRED")
         await takeConversation(ctx, conversationId)
         conversation = await findScopedConversation(ctx, conversationId)
@@ -322,7 +322,7 @@ function senderProfile(ctx: CompanyContext): string | null {
 }
 
 /**
- * Envio de quem não é o responsável (GO-DEV-752): pílula "{nome} ({perfil}) respondeu nesta
+ * Envio de quem não é o responsável: pílula "{nome} ({perfil}) respondeu nesta
  * conversa" na primeira resposta depois da última mensagem do responsável, auditoria do envio e
  * as mensagens anteriores contam como lidas para todos (com a confirmação de leitura ao cliente).
  * O responsável não muda e não há notificação extra.
@@ -446,9 +446,9 @@ async function assumedByOtherError(ctx: CompanyContext, conversation: IConversat
 }
 
 /**
- * Inicia a conversa com um contato do cliente — só por template (FR-035, caso 4). Cria ou
+ * Inicia a conversa com um contato do cliente — só por template. Cria ou
  * reaproveita a conversa do contato e quem inicia fica responsável, mesmo sem
- * `conversations.take` (GO-DEV-709). Com cabeçalho de mídia, o arquivo já subiu por
+ * `conversations.take`. Com cabeçalho de mídia, o arquivo já subiu por
  * `contacts/{id}/conversation/upload-url` e chega em `midiaCabecalho`.
  */
 export async function startConversation(ctx: CompanyContext, contactId: string, template: TemplateFieldsInput): Promise<{ conversationId: string; message: MessageDto }> {
@@ -478,7 +478,7 @@ export async function retryMessage(ctx: CompanyContext, conversationId: string, 
 }
 
 /**
- * Reação do atendente a uma mensagem (EVO-09 `reaction`). Mesmos guardas do texto. Uma reação
+ * Reação do atendente a uma mensagem (`reaction`). Mesmos guardas do texto. Uma reação
  * por atendente: reagir de novo troca o emoji; `emoji: ""` remove. Não vira balão.
  */
 export async function reactToMessage(ctx: CompanyContext, conversationId: string, messageId: string, emoji: string): Promise<MessageDto> {

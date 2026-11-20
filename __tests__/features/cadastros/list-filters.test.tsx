@@ -36,7 +36,7 @@ describe("ListFilters (wrapper genérico de filtros)", () => {
         expect(screen.getByText("7 REGISTROS")).toBeTruthy()
     })
 
-    it("as linhas sempre quebram: o filtro que não cabe desce, nada é cortado (GO-DEV-795)", () => {
+    it("as linhas sempre quebram: o filtro que não cabe desce, nada é cortado", () => {
         renderFilters({ secondary: <FilterGroup label="Pneus"><span>pneus</span></FilterGroup> })
         for (const row of [screen.getByLabelText("Busca").closest(".flex-wrap"), screen.getByText("pneus").closest(".flex-wrap")]) {
             expect(row).toBeTruthy()

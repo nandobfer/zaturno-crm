@@ -18,7 +18,7 @@ function trackKeyboardUse() {
 
 export type TooltipProps = {
   /**
-   * Texto curto, ou poucas linhas (adaptação do CRM, ADR 0005: resumo de permissões, status de integração). Nunca
+   * Texto curto, ou poucas linhas (adaptação do CRM: resumo de permissões, status de integração). Nunca
    * coloque na dica algo que a pessoa precisa para concluir a tarefa.
    */
   content: React.ReactNode;
@@ -32,7 +32,7 @@ export type TooltipProps = {
 /**
  * Dica ao passar o mouse ou focar com o teclado. Esc fecha. Serve para dar nome a botões só com ícone
  * ou completar um rótulo curto; não serve para conteúdo interativo.
- * Adaptações do CRM (ADR 0005): dica clara com borda (#186), até 320px como as dicas de hoje, entrada/saída com
+ * Adaptações do CRM: dica clara com borda (#186), até 320px como as dicas de hoje, entrada/saída com
  * Framer Motion e foco só pelo teclado: o foco que o sistema move sozinho (ao abrir um modal, ou de volta ao botão
  * ao fechar) não abre a dica.
  */

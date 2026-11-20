@@ -3,7 +3,7 @@ import type { ConnectorId } from "../constants"
 import type { ClientCreditDto, ClientFleetDto, ClientPurchaseSummaryDto, ClientPurchasesDto, SourceStatusDto } from "./types"
 
 /**
- * O que um conector sabe ler na hora para a ficha do cliente (ADR 0002). Cada função repete o escopo
+ * O que um conector sabe ler na hora para a ficha do cliente. Cada função repete o escopo
  * do cliente (404) e o isolamento da empresa na fonte. Os painéis implementados têm de bater com
  * `CONNECTORS[conector].capacidades` (há teste): `compras` = `compras` + `resumo`.
  */

@@ -109,8 +109,8 @@ describe('GET /api/{slug}/clients/{id}/documents', () => {
     mocks.requireCompany.mockResolvedValue(companyCtx(['gerente']))
     mocks.leadFind.mockReturnValue([{ _id: LEAD_NOW, etapa: 'convertido' }])
     const conversionAt = new Date('2026-10-20T20:12:00Z')
-    const accepted = quote({ _id: ACCEPTED, codigo: 'COT-000001', status: 'aceita', aceitaEm: conversionAt, origem: 'agente', createdAt: new Date('2026-10-20T19:50:00Z'), total: 6395.6, itens: [item('h', 6395.6), item('t', 5967.6, false)], envios: [{ _id: 's1', status: 'entregue', contatoNome: 'Letícia', em: new Date('2026-10-20T20:06:00Z'), userId: null, userNome: null, validaAte: new Date('2026-10-27T20:06:00Z') }] })
-    const cancelled = quote({ createdAt: new Date('2026-10-20T20:00:00Z'), status: 'cancelada', canceladaEm: conversionAt, cancelamentoOrigem: 'conversao', canceladaPor: { userId: null, nome: 'Letícia' } })
+    const accepted = quote({ _id: ACCEPTED, codigo: 'COT-000001', status: 'aceita', aceitaEm: conversionAt, origem: 'agente', createdAt: new Date('2026-10-20T19:50:00Z'), total: 6395.6, itens: [item('h', 6395.6), item('t', 5967.6, false)], envios: [{ _id: 's1', status: 'entregue', contatoNome: 'Helena', em: new Date('2026-10-20T20:06:00Z'), userId: null, userNome: null, validaAte: new Date('2026-10-27T20:06:00Z') }] })
+    const cancelled = quote({ createdAt: new Date('2026-10-20T20:00:00Z'), status: 'cancelada', canceladaEm: conversionAt, cancelamentoOrigem: 'conversao', canceladaPor: { userId: null, nome: 'Helena' } })
     quotesBy({ list: [accepted, cancelled], origins: [cancelled], accepted: [{ _id: ACCEPTED, leadId: LEAD_NOW, codigo: 'COT-000001', aceitaEm: conversionAt }] })
     mocks.proposalFind.mockReturnValue([proposal({ _id: 'p1', numero: '000001', total: 6319.6, canceladaEm: conversionAt, createdAt: new Date('2026-10-20T20:10:00Z') })])
 
@@ -119,7 +119,7 @@ describe('GET /api/{slug}/clients/{id}/documents', () => {
     expect(cot).toMatchObject({ tipo: 'cotacao', codigo: 'COT-000001', situacao: 'aprovada', total: 6395.6, itens: 2, montadaPeloAgente: true, criadaPor: 'Agente Vendedor', filialNome: 'Cambé', ultimoEnvio: { id: 's1', status: 'entregue' } })
     // Colunas da tabela: envio pelo agente, com a validade do envio.
     expect(cot).toMatchObject({ documentoKey: `cotacao:${ACCEPTED}`, enviadaEm: '2026-10-20T20:06:00.000Z', vencimento: '2026-10-27T20:06:00.000Z', responsavelNome: 'Agente Vendedor', naoEnviada: false })
-    expect(body.data.find((doc: { id: string }) => doc.id === QUOTE)).toMatchObject({ situacao: 'cancelada', cancelamento: { origem: 'conversao', por: 'Letícia', cotacaoAceita: 'COT-000001' } })
+    expect(body.data.find((doc: { id: string }) => doc.id === QUOTE)).toMatchObject({ situacao: 'cancelada', cancelamento: { origem: 'conversao', por: 'Helena', cotacaoAceita: 'COT-000001' } })
     expect(body.data.find((doc: { id: string }) => doc.id === 'p1')).toMatchObject({ tipo: 'proposta', cancelada: true, cancelamento: { cotacao: 'COT-000002', origem: 'conversao', cotacaoAceita: 'COT-000001' } })
     // Mais recentes primeiro, cotações e propostas misturadas.
     expect(body.data.map((doc: { id: string }) => doc.id)).toEqual(['p1', QUOTE, ACCEPTED])
@@ -140,7 +140,7 @@ describe('GET /api/{slug}/clients/{id}/documents', () => {
 
   it('envio com falha não conta como enviado; o último envio que chegou vale para data, vencimento e vendedor', async () => {
     mocks.requireCompany.mockResolvedValue(companyCtx(['gerente']))
-    const ok = { _id: 's1', status: 'lida', contatoNome: 'Letícia', em: new Date('2026-10-18T12:00:00Z'), userId: IDS.user, userNome: 'Maria', validaAte: new Date('2026-10-25T12:00:00Z') }
+    const ok = { _id: 's1', status: 'lida', contatoNome: 'Helena', em: new Date('2026-10-18T12:00:00Z'), userId: IDS.user, userNome: 'Maria', validaAte: new Date('2026-10-25T12:00:00Z') }
     const failed = { ...ok, _id: 's2', status: 'falha', em: new Date('2026-10-19T12:00:00Z'), userNome: 'João' }
     quotesBy({ list: [quote({ envios: [ok, failed] })] })
     const [doc] = (await (await GET(req(), params)).json()).data
@@ -149,7 +149,7 @@ describe('GET /api/{slug}/clients/{id}/documents', () => {
 
   it('proposta: filial gravada nela, versões agrupadas pela cotação de origem, vendedor de quem enviou (ou gerou)', async () => {
     mocks.requireCompany.mockResolvedValue(companyCtx(['gerente']))
-    const send = { _id: 'e1', contatoNome: 'Letícia', telefone: '1', tipo: 'documento', status: 'entregue', conversationId: 'c', messageId: 'm', em: new Date('2026-10-20T12:00:00Z'), userId: IDS.user, userNome: 'Maria' }
+    const send = { _id: 'e1', contatoNome: 'Helena', telefone: '1', tipo: 'documento', status: 'entregue', conversationId: 'c', messageId: 'm', em: new Date('2026-10-20T12:00:00Z'), userId: IDS.user, userNome: 'Maria' }
     mocks.proposalFind.mockReturnValue([
       proposal({ _id: 'a', versao: 2, filialId: IDS.branch2, envios: [send] }),
       // `createdAt` explícito: a ordem da lista é por `criadaEm` desc, e dois `new Date()`

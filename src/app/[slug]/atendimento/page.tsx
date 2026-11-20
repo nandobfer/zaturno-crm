@@ -4,7 +4,7 @@ import { InboxView } from "@/features/conversations/components/InboxView"
 
 export const metadata: Metadata = { title: PAGE_TITLES.conversations }
 
-/** Atendimento WhatsApp (US3). `?conversa={id}` abre a conversa (link do funil e da ficha). */
+/** Atendimento WhatsApp. `?conversa={id}` abre a conversa (link do funil e da ficha). */
 export default function AtendimentoPage() {
     return (
         <>

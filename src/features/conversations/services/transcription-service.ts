@@ -20,7 +20,7 @@ import { publishConversationUpdated, publishToConversation } from "./conversatio
 import { downloadInboundMedia } from "./message-media-service"
 
 /**
- * Transcrição dos áudios recebidos (GO-DEV-768). Sem fila nem worker: roda em `runAfterResponse`
+ * Transcrição dos áudios recebidos. Sem fila nem worker: roda em `runAfterResponse`
  * logo depois do download do arquivo (igual na Vercel e no Docker). A transcrição é gravada na
  * própria mensagem (`conteudo.midia.transcricao`) e avisada pelo `message-updated` da conversa.
  * Uma falha ganha UMA nova tentativa; depois disso fica `falha` (o balão oferece "Tentar de novo").

@@ -35,7 +35,7 @@ function EmptyState({ icon: Icon, title, text, action }: { icon: typeof Users; t
     )
 }
 
-/** Plano de envio dia a dia (FR-056): previsão de término, o que limita, indicadores e os dias. */
+/** Plano de envio dia a dia: previsão de término, o que limita, indicadores e os dias. */
 export function SchedulePlanView({ plan, total, porMinuto, onChooseDate, compact = false, limit, hasDate }: SchedulePlanViewProps) {
     const reduceMotion = useReducedMotion()
     const fade = { initial: reduceMotion ? false : { opacity: 0, y: 6 }, animate: { opacity: 1, y: 0 }, exit: reduceMotion ? undefined : { opacity: 0, y: -6 }, transition: { duration: 0.2 } } as const

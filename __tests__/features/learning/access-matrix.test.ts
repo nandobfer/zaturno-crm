@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { activeRoleIds, allRolesState, cellFilled, cellState, combinationCounts, companyMarked, companyReading, isBlocked, matrixRoles } from '@/features/learning/utils/access-matrix'
 
 const companies = [
-  { id: 'c1', nome: 'Ingá Pneus', ativa: true },
+  { id: 'c1', nome: 'Órbita Pneus', ativa: true },
   { id: 'c2', nome: 'McDonalds', ativa: true },
   { id: 'c3', nome: 'Royal Enfield', ativa: false },
 ]

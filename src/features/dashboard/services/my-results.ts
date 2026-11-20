@@ -14,7 +14,7 @@ import { dashboardLeadFilter, inRange, leadIdsWhere, quoteTotal } from "./dashbo
 import { convertedValueTotal } from "./converted-value"
 
 /**
- * "Meus resultados" (FR-065) — só os MEUS números, sem comparação com outros vendedores:
+ * "Meus resultados" — só os MEUS números, sem comparação com outros vendedores:
  * convertido no período, taxa de conversão sobre valor, carteira em cotação, potencial em Venda
  * quente, leads sem proposta, respostas recebidas e tempo médio de resposta (minutos comerciais).
  */

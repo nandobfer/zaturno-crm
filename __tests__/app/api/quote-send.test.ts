@@ -122,7 +122,7 @@ describe('envio direto da cotação (RN-045 a RN-051)', () => {
     expect(mocks.sendMessage).not.toHaveBeenCalled()
   })
 
-  it('regressão: oferta só da filial da venda vale para a cotação dela, mesmo com o cliente em outra filial (ADR 0004)', async () => {
+  it('regressão: oferta só da filial da venda vale para a cotação dela, mesmo com o cliente em outra filial', async () => {
     // Cliente na filial 1; a cotação vende pela filial 2, e a oferta só vale na filial 2.
     mocks.offerFind.mockReturnValue([{ ...offer(new Date(Date.now() + 10 * DAY)), filiais: [IDS.branch2] }])
     mocks.quoteFindOne.mockReturnValue(quote({ filialVenda: { filialId: IDS.branch2, nome: 'Londrina', uf: 'PR' } }))

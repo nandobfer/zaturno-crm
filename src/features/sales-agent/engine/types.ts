@@ -225,7 +225,7 @@ export interface IncomingMessage {
     /** Arquivo de áudio/foto já baixado (bytes) — `null` quando não deu para ler. */
     arquivo: { data: Uint8Array; mimeType: string } | null
     /**
-     * Áudio com transcrição (GO-DEV-768): `pronta` = o `texto` é a fala do cliente (sem arquivo);
+     * Áudio com transcrição: `pronta` = o `texto` é a fala do cliente (sem arquivo);
      * `falha` = não foi possível transcrever (já com a nova tentativa). Ausente = sem transcrição.
      */
     transcricao?: "pronta" | "falha" | null

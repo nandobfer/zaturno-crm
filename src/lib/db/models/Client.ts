@@ -18,7 +18,7 @@ const optOutSchema = new Schema(
 )
 
 /**
- * Origem do cliente na fonte de dados da empresa (ADR 0001): `codigo` do cliente na fonte e a última
+ * Origem do cliente na fonte de dados da empresa: `codigo` do cliente na fonte e a última
  * sincronização. O vendedor nunca vem da fonte: o dono é definido só no CRM (issue #86).
  */
 const clientExternalSchema = new Schema(
@@ -191,7 +191,7 @@ const clientSchema = new Schema(
         endereco: { type: clientAddressSchema, default: null },
         /** `null` = cliente só do CRM (cadastro ou planilha). Campos da fonte ficam somente leitura. */
         externo: { type: clientExternalSchema, default: null },
-        /** Campos personalizados da empresa (ADR 0002): `{ chave: valor }`, validados contra `custom_fields`. */
+        /** Campos personalizados da empresa: `{ chave: valor }`, validados contra `custom_fields`. */
         campos: { type: Schema.Types.Mixed, default: {} },
         /** Trocas manuais de filial, da mais antiga à mais recente. Com alguma, a sincronização da fonte não mexe mais na filial. */
         filialHistorico: { type: [branchChangeSchema], default: [] },

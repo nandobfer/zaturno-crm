@@ -1,5 +1,5 @@
 /**
- * Máscara dos campos de quantidade em pt-BR (GO-DEV-764): só dígitos e vírgula, ponto de milhar
+ * Máscara dos campos de quantidade em pt-BR: só dígitos e vírgula, ponto de milhar
  * automático e até 2 casas decimais (nenhuma no inteiro). Sinal de menos, letras e notação
  * científica nunca entram. Módulo puro, usado pelo `NumberInput`.
  */
@@ -43,7 +43,7 @@ export function pastedNumberTextBR(text: string, decimais: NumberMaskDecimals): 
 
 /**
  * O texto tem caractere que os campos de quantidade e de valor recusam (sinal, letra, notação
- * científica, símbolo) — o que justifica avisar o usuário (GO-DEV-849). Dígitos, ponto, vírgula,
+ * científica, símbolo) — o que justifica avisar o usuário. Dígitos, ponto, vírgula,
  * espaço e o prefixo "R$" não contam: são separadores ou formato aceito ao colar.
  */
 export function hasRejectedNumberChars(text: string): boolean {

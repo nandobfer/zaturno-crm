@@ -48,7 +48,7 @@ describe('acessos do convite em lote (resumo + modais)', () => {
   })
 
   it('resume cada empresa com regionais e filiais, ou "todas as filiais"', () => {
-    expect(describeLink({ companyId: 'c1', filiais: [], regionais: [] }, 'Ingá Pneus')).toBe('Ingá Pneus · todas as filiais')
-    expect(describeLink({ companyId: 'c1', filiais: ['f1', 'f2', 'f3'], regionais: ['r1'] }, 'Ingá Pneus')).toBe('Ingá Pneus · 1 regional, 3 filiais')
+    expect(describeLink({ companyId: 'c1', filiais: [], regionais: [] }, 'Órbita Pneus')).toBe('Órbita Pneus · todas as filiais')
+    expect(describeLink({ companyId: 'c1', filiais: ['f1', 'f2', 'f3'], regionais: ['r1'] }, 'Órbita Pneus')).toBe('Órbita Pneus · 1 regional, 3 filiais')
   })
 })

@@ -19,7 +19,7 @@ import { publishCatalogEvent } from "./catalog-events"
 import { listPaymentConditions } from "./payment-condition-service"
 
 /**
- * Importação da tabela de preços (ADR 0004, fase 4; permissão `products.prices.import`): prévia,
+ * Importação da tabela de preços (permissão `products.prices.import`): prévia,
  * gravação com início de vigência, histórico (`product_imports`) e cancelamento da agendada.
  * Regra de cada linha em `../price-import.ts`.
  */
@@ -97,7 +97,7 @@ export async function importPrices(ctx: CompanyContext, body: PriceImportBody, n
         return {
             updateOne: {
                 filter: { _id: product._id, companyId: new Types.ObjectId(ctx.companyId) },
-                // A origem é de como o produto foi cadastrado: importar preços não a muda (D-P16).
+                // A origem é de como o produto foi cadastrado: importar preços não a muda.
                 update: { $set: { precos: [...kept, ...novas], updatedBy: ctx.auth.authId, updatedAt: now } },
             },
         }

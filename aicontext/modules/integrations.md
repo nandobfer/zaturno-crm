@@ -395,30 +395,30 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 Agente Garimpeiro ligado (`classifyAllCompanies`). Usa o mesmo motor no Docker (`instrumentation.ts`)
 e na Vercel (tick do Vercel Cron). O Garimpeiro lê só as compras guardadas (`client_purchases`).
 
-### Rotinas da carteira (issues #87 e #88)
+### Rotinas da carteira
 
 - `carteira-coberturas` (interna, diária às 00:05, ligada): aplica as coberturas temporárias que começam
   no dia e devolve ao titular as que terminaram (`runCoverageTransitions`).
 - `carteira-devolucao-bolsao` (interna, diária às 03:00, ligada): antes, em toda empresa, o Prazo para vender
-  cliente do Bolsão (issue #245: volta e aviso dos clientes em teste, `runSaleTrials`); depois, referência
+  cliente do Bolsão (volta e aviso dos clientes em teste, `runSaleTrials`); depois, referência
   inicial do contato, devolução ao Bolsão e avisos das empresas com a Devolução ao Bolsão ligada
   (`runReturnToBolsao`, em lotes com orçamento de tempo; o que sobra continua na próxima execução).
-- `carteira-importancia` (interna, diária às 06:30, ligada; issue #87): faturamento de 12 meses e
+- `carteira-importancia` (interna, diária às 06:30, ligada): faturamento de 12 meses e
   Importância dos clientes de todas as empresas ativas (`recalculateAllCompanies`), depois do
   Garimpeiro.
-- `resumo-matinal` (interna, a cada 5 min, ligada; issue #90): envia o resumo matinal das empresas que
+- `resumo-matinal` (interna, a cada 5 min, ligada): envia o resumo matinal das empresas que
   estão no horário configurado (até 2 h depois), uma vez por vendedor e dia (`runMorningSummaries`).
-- `conversa-reserva-vencida` (interna, a cada 5 min, ligada; issue #245): manda ao Bolsão as conversas de
+- `conversa-reserva-vencida` (interna, a cada 5 min, ligada): manda ao Bolsão as conversas de
   campanha cuja reserva da vendedora venceu sem resposta dela (`runCampaignReservations`). Não dispara nem
   agenda campanha (o id e o caminho das rotinas não usam "campa", regra testada).
-- `central-de-alertas` (interna, a cada 15 min, nasce desligada: liga quem configurou os alertas das empresas; issue #166): abre, reatribui, fecha sozinho e reabre
+- `central-de-alertas` (interna, a cada 15 min, nasce desligada: liga quem configurou os alertas das empresas): abre, reatribui, fecha sozinho e reabre
   os alertas das empresas ativas (`runAlertRoutine`, as avaliadas há mais tempo primeiro, com orçamento de
   tempo). Só avisa no CRM. Ver `modules/alerts.md`.
-- `agente-vendedor-leitura-documentos` (interna, a cada 1 min, ligada; issue #285): continua a leitura dos
+- `agente-vendedor-leitura-documentos` (interna, a cada 1 min, ligada): continua a leitura dos
   documentos da base de conhecimento do Agente Vendedor (lotes de páginas do PDF e análise das sugestões) e
   retoma as interrompidas (`runKnowledgeReading`, com lease no documento e orçamento de 4 min). Sem documento
   pendente, não faz nada. Ver `modules/sales-agent.md`, "Base de conhecimento".
-- `agente-vendedor-limpeza-base` (interna, diária às 04:00, ligada; issue #285): apaga os órfãos da base de
+- `agente-vendedor-limpeza-base` (interna, diária às 04:00, ligada): apaga os órfãos da base de
   conhecimento com mais de 24 h — trechos de versão antiga ou de documento excluído, sugestões pendentes de
   documento excluído e arquivos do storage que não são o arquivo atual de um documento
   (`runKnowledgeCleanup`; lista o storage por prefixo da empresa com `listObjectsPage`). Ver

@@ -69,7 +69,7 @@ function renderPanel(props: Partial<React.ComponentProps<typeof ClientSidePanel>
   const onOpenChange = vi.fn()
   const view = render(
     <QueryClientProvider client={queryClient}>
-      <ClientSidePanel slug="inga" clientId="c1" conversationId="conv1" contactId="contato1" open onOpenChange={onOpenChange} {...props} />
+      <ClientSidePanel slug="orbita" clientId="c1" conversationId="conv1" contactId="contato1" open onOpenChange={onOpenChange} {...props} />
     </QueryClientProvider>,
   )
   return { ...view, onOpenChange }
@@ -119,7 +119,7 @@ describe('propostas no painel do cliente do Atendimento (issue #218)', () => {
     act(() => (mocks.quotes!.onPropose as (id: string) => void)('q1'))
     view.rerender(
       <QueryClientProvider client={queryClient}>
-        <ClientSidePanel slug="inga" clientId="c2" conversationId="conv2" contactId="contato2" open onOpenChange={vi.fn()} />
+        <ClientSidePanel slug="orbita" clientId="c2" conversationId="conv2" contactId="contato2" open onOpenChange={vi.fn()} />
       </QueryClientProvider>,
     )
     expect(mocks.proposals!.wizardQuoteId).toBeUndefined()
@@ -144,13 +144,13 @@ describe('propostas no painel do cliente do Atendimento (issue #218)', () => {
   })
 })
 
-describe('painel do cliente em coluna ao lado da conversa (GO-DEV-900)', () => {
+describe('painel do cliente em coluna ao lado da conversa', () => {
   const size = { width: 450, bounds: { min: 320, max: 700 }, onWidthChange: vi.fn(), onResetWidth: vi.fn() }
   function renderDocked(open = true) {
     const onClose = vi.fn()
     const view = render(
       <QueryClientProvider client={queryClient}>
-        <ClientDockedPanel slug="inga" clientId="c1" conversationId="conv1" contactId="contato1" open={open} onClose={onClose} {...size} />
+        <ClientDockedPanel slug="orbita" clientId="c1" conversationId="conv1" contactId="contato1" open={open} onClose={onClose} {...size} />
       </QueryClientProvider>,
     )
     return { ...view, onClose }
@@ -190,7 +190,7 @@ describe('painel do cliente em coluna ao lado da conversa (GO-DEV-900)', () => {
     mocks.realtime.mockClear()
     view.rerender(
       <QueryClientProvider client={queryClient}>
-        <ClientDockedPanel slug="inga" clientId="c1" conversationId="conv1" contactId="contato1" open={false} onClose={vi.fn()} {...size} />
+        <ClientDockedPanel slug="orbita" clientId="c1" conversationId="conv1" contactId="contato1" open={false} onClose={vi.fn()} {...size} />
       </QueryClientProvider>,
     )
     expect(document.getElementById('painel-cliente')).toBeNull()
@@ -198,7 +198,7 @@ describe('painel do cliente em coluna ao lado da conversa (GO-DEV-900)', () => {
     mocks.proposals = null
     view.rerender(
       <QueryClientProvider client={queryClient}>
-        <ClientDockedPanel slug="inga" clientId="c1" conversationId="conv1" contactId="contato1" open onClose={vi.fn()} {...size} />
+        <ClientDockedPanel slug="orbita" clientId="c1" conversationId="conv1" contactId="contato1" open onClose={vi.fn()} {...size} />
       </QueryClientProvider>,
     )
     expect(mocks.proposals!.wizardQuoteId).toBeUndefined()

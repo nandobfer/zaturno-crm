@@ -140,7 +140,7 @@ describe('classificação da tabela de preços', () => {
   })
 })
 
-describe('condição sem coluna na planilha (D-P16)', () => {
+describe('condição sem coluna na planilha', () => {
   it('mantém o preço atual da UF nela (inclusive arquivada); célula vazia numa coluna que existe = sem preço', () => {
     const products = new Map([['132621', { id: 'p1', ativo: true, precos: [{ uf: 'PR', vigenteDesde: day('2026-10-01'), valores: { a_vista: 1595, '2x': 805, '6x': 279, '6xx': 280, velha: 1 } }] }]])
     const conditions = [...CONDITIONS, { chave: '6xx', rotulo: '6xx' }]

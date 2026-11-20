@@ -41,7 +41,7 @@ interface ConversationViewProps {
     panelOpen: boolean
     onPanelOpenChange: (open: boolean) => void
     /**
-     * Formato do painel (GO-DEV-900): `true` = coluna ao lado da conversa; `false` = modal; `null` =
+     * Formato do painel: `true` = coluna ao lado da conversa; `false` = modal; `null` =
      * largura ainda desconhecida (hidratação), sem painel para não piscar o modal.
      */
     docked: boolean | null
@@ -79,7 +79,7 @@ export function ConversationView({ conversationId, onBack, onSelect, panelOpen, 
     const [linkOpen, setLinkOpen] = useState(false)
     const [confirmOptOut, setConfirmOptOut] = useState(false)
     useConversationRealtime(conversationId)
-    // Transferida e fora da carteira de quem a via: fecha com aviso (GO-DEV-710).
+    // Transferida e fora da carteira de quem a via: fecha com aviso.
     const lost = useCloseOnLostAccess(detail, onBack)
 
     const conversation = detail.data
@@ -124,7 +124,7 @@ export function ConversationView({ conversationId, onBack, onSelect, panelOpen, 
     }
     if (detail.isError || !conversation) return <ErrorState title="Não foi possível abrir a conversa" onRetry={() => void detail.refetch()} />
 
-    // Sem responsável, responder assume: com `take` ou, com o agente atendendo, `reply_others` (GO-DEV-752).
+    // Sem responsável, responder assume: com `take` ou, com o agente atendendo, `reply_others`.
     const canTakeByReplying = can("conversations.take") || (conversation.agente === "atendendo" && can("conversations.reply_others"))
     const canRespond = can("conversations.reply") && (Boolean(conversation.responsavelId) || canTakeByReplying)
     const handleRetry = (message: MessageDto) => {

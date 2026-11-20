@@ -33,7 +33,7 @@ export interface ClientFiltersValues {
     recompra: string[]
     /** Importância do cliente (issue #87). */
     importancia: string[]
-    /** Período da última compra (GO-DEV-873), `AAAA-MM-DD`; vazio = sem limite. */
+    /** Período da última compra, `AAAA-MM-DD`; vazio = sem limite. */
     compraDe: string
     compraAte: string
 }

@@ -1,7 +1,7 @@
 import type { QueueFlag } from "@/features/conversations/utils/queues"
 import type { TeamCardKey } from "./types"
 
-/** Rótulos das filas de ação (FR-046) exibidas no "Meu dia". */
+/** Rótulos das filas de ação exibidas no "Meu dia". */
 export const QUEUE_LABEL: Record<QueueFlag, string> = {
     sla_estourado: "SLA estourado",
     sem_responsavel_aguardando: "Sem responsável aguardando",

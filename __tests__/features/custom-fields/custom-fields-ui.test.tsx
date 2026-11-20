@@ -263,14 +263,14 @@ describe("campo Moeda no formulário do cliente (#58)", () => {
         expect(onValue).toHaveBeenLastCalledWith("4.363,90")
     })
 
-    it("GO-DEV-764: vazio aparece vazio (não 0,00) sem mudar o formulário até a pessoa digitar", () => {
+    it("vazio aparece vazio (não 0,00) sem mudar o formulário até a pessoa digitar", () => {
         const onValue = vi.fn()
         render(<MoneyForm initial={toFormValue(moeda, null)} onValue={onValue} />)
         expect((document.getElementById("limite") as HTMLInputElement).value).toBe("")
         expect(onValue).not.toHaveBeenCalled()
     })
 
-    it("GO-DEV-764: apagar todos os dígitos deixa o campo vazio; digitar 0 é 0,00", () => {
+    it("apagar todos os dígitos deixa o campo vazio; digitar 0 é 0,00", () => {
         const onValue = vi.fn()
         render(<MoneyForm initial={toFormValue(moeda, 1500)} onValue={onValue} />)
         const input = document.getElementById("limite") as HTMLInputElement
@@ -283,13 +283,13 @@ describe("campo Moeda no formulário do cliente (#58)", () => {
         expect(input.value).toBe("0,00")
     })
 
-    it("GO-DEV-764: valor salvo negativo e gigante aparece como foi gravado (com o sinal), para o erro pedir a correção", () => {
+    it("valor salvo negativo e gigante aparece como foi gravado (com o sinal), para o erro pedir a correção", () => {
         render(<MoneyForm initial={toFormValue(moeda, -12345678901234568)} onValue={vi.fn()} />)
         expect((document.getElementById("limite") as HTMLInputElement).value).toBe("-12.345.678.901.234.568,00")
     })
 })
 
-describe("campo Número no formulário do cliente (GO-DEV-764)", () => {
+describe("campo Número no formulário do cliente", () => {
     function NumberForm({ def, initial, onValue }: { def: CustomFieldDto; initial: unknown; onValue: (value: unknown) => void }) {
         const [value, setValue] = React.useState<unknown>(initial)
         return (
@@ -324,7 +324,7 @@ describe("campo Número no formulário do cliente (GO-DEV-764)", () => {
     })
 })
 
-describe("Casas decimais na configuração do campo (GO-DEV-764)", () => {
+describe("Casas decimais na configuração do campo", () => {
     it("só aparece para Número, com Inteiro como padrão de campo novo", () => {
         const { unmount } = render(<CustomFieldFormDialog open onOpenChange={vi.fn()} source={null} field={field({ tipo: "numero", opcoes: [], casasDecimais: "decimal", preenchidoPor: "usuarios", colunaFonte: null })} />)
         const group = screen.getByRole("radiogroup", { name: "Casas decimais" })

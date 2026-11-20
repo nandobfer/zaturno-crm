@@ -18,7 +18,7 @@ import { customFieldKeyFromLabel, type CustomFieldData, type CustomFieldUpdate }
 import type { CustomFieldDto, CustomFieldSettingsDto, PausedReason } from "../types"
 
 /**
- * Definições dos campos personalizados da empresa (ADR 0002). Toda leitura e gravação filtra pelo
+ * Definições dos campos personalizados da empresa. Toda leitura e gravação filtra pelo
  * `companyId` da empresa da rota; campo de outra empresa = 404.
  */
 

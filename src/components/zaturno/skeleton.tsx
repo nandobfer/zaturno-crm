@@ -16,7 +16,7 @@ export type SkeletonProps = {
  */
 export function Skeleton({ shape = "text", width, height, className }: SkeletonProps) {
   const circle = shape === "circle";
-  // Adaptação do CRM (ADR 0005): círculo só com altura fica redondo (largura = altura), em vez de esticar na linha
+  // Adaptação do CRM: círculo só com altura fica redondo (largura = altura), em vez de esticar na linha
   // toda — esticado, alargava a tabela e fazia aparecer a barra de rolagem enquanto carregava.
   const resolvedWidth = width ?? (circle ? height : undefined);
   return (

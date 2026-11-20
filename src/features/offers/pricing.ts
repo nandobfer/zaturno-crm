@@ -5,7 +5,7 @@ import { lineFor, ufLabel, type OfferLine } from "./lines"
 export type { OfferLine }
 
 /**
- * Preço da oferta por UF ao longo da vigência (ADR 0004, fase 7). Puro: a mesma regra no servidor
+ * Preço da oferta por UF ao longo da vigência. Puro: a mesma regra no servidor
  * (validação) e na tela (card, editor e diálogos da oferta).
  *
  * - A venda ainda não existe na oferta: o preço vale nas UFs das filiais da oferta ("todas" = UFs

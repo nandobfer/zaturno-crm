@@ -9,7 +9,7 @@ import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import { bolsaoCitiesParam, type ConversationListFilters } from "./useConversations"
 
 /**
- * Modo "Selecionar" da lista (GO-DEV-710): conversas marcadas para atribuir/transferir em lote.
+ * Modo "Selecionar" da lista: conversas marcadas para atribuir/transferir em lote.
  * "Selecionar todas" busca no servidor os ids de TODAS as conversas do filtro (não só as carregadas).
  * Trocar o filtro limpa a seleção.
  */

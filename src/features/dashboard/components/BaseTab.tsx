@@ -7,7 +7,7 @@ import { DonutChart, RankedBarsCard } from "./charts"
 import { IndicatorCard } from "./IndicatorCard"
 import { Section, TabContent } from "./TabContent"
 
-/** "Base" (Diretoria): só agregados — nunca nome ou documento de cliente (FR-068). */
+/** "Base" (Diretoria): só agregados — nunca nome ou documento de cliente. */
 export function BaseTab({ filters }: { filters: DashboardFilters }) {
     const query = useBase(filters)
     return (

@@ -7,7 +7,7 @@ import { userDisplayNames } from "@/features/users/services/user-display-names"
 import { conversationScopeFilter } from "./conversation-access"
 
 /**
- * Conversa da ficha do cliente (FR-028): só identifica a conversa mais recente e a janela de 24 h.
+ * Conversa da ficha do cliente: só identifica a conversa mais recente e a janela de 24 h.
  * As mensagens são carregadas pelo cliente com a MESMA linha do tempo do Atendimento
  * (`GET /conversations/{id}/timeline`), que repete permissão e escopo.
  */

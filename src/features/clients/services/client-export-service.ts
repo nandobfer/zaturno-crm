@@ -22,7 +22,7 @@ import { clientScopeFilter, companyHasBranches } from "./client-access"
 import { buildClientListFilter, nameMaps, toListItem } from "./client-service"
 
 /**
- * Exportar a lista de clientes (GO-DEV-873, `clients.export`): os marcados ou todos os do filtro,
+ * Exportar a lista de clientes (`clients.export`): os marcados ou todos os do filtro,
  * sempre no escopo de quem exporta. "Planilha completa" = cadastro inteiro (campos personalizados só
  * os que a pessoa vê); "Lista para campanha" = o modelo da lista importada do assistente de campanha
  * (sobe sem ajuste). Auditada (`EXPORTAR`).

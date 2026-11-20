@@ -9,7 +9,7 @@ import type { MemoryDto } from "../types"
 import { checkNewMemory, MEMORY_RULE_MESSAGES } from "../utils/memories"
 import { findScopedClient } from "./client-access"
 
-/** Memórias do cliente (FR-030): remover ARQUIVA; restaurar desfaz respeitando as regras. */
+/** Memórias do cliente: remover ARQUIVA; restaurar desfaz respeitando as regras. */
 
 export function toMemoryDto(memory: IClientMemory): MemoryDto {
     const withAudit = memory as IClientMemory & { createdAt?: Date; createdBy?: string }

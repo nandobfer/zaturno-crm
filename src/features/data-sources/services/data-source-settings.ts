@@ -16,7 +16,7 @@ import type { DataSourceSettingsDto, EntitySourceDto, SourceChoice, SourceOption
 import { ensureSource, getSyncState, type SourceRef } from "./data-source-service"
 
 /**
- * Aba "Fontes de dados" das Configurações da empresa (ADR 0001, fase 2): de onde vem cada entidade e
+ * Aba "Fontes de dados" das Configurações da empresa: de onde vem cada entidade e
  * troca da fonte dona. Regionais e filiais não aparecem: são do cadastro da Administração (decisão de
  * 16/10/2026).
  */

@@ -38,7 +38,7 @@ interface LeadCardViewProps {
 
 /**
  * Card do funil: SÓ razão social, interesse, cotação (a partir de Venda quente), responsável e
- * acesso à conversa (FR-023). Sem responsável → destaque próprio; campanha encerrada → marca
+ * acesso à conversa. Sem responsável → destaque próprio; campanha encerrada → marca
  * discreta.
  */
 export function LeadCardView({ card, actions, dragging, handleProps }: LeadCardViewProps) {

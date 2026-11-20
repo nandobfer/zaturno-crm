@@ -1,7 +1,7 @@
 import { CHANGE_STATUSES, EDITABLE_STATUSES, SELF_APPROVAL_MIN, type CampaignStatus } from "../constants"
 
 /**
- * Ciclo de vida (FR-048–FR-050), validado no servidor:
+ * Ciclo de vida, validado no servidor:
  *   rascunho ─submeter─► aguardando_aprovacao ─aprovar─► agendada
  *     (quem criou ou submeteu também aprova — autoaprovação — com justificativa obrigatória)
  *   aguardando ─devolver (observação ≥ 5)─► rascunho ; aguardando ─retirar (quem submeteu)─► rascunho

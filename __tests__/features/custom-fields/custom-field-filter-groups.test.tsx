@@ -9,7 +9,7 @@ afterEach(cleanup)
 
 const field = (chave: string, rotulo: string, tipo: string, opcoes: string[] = []) => ({ id: chave, chave, rotulo, tipo, opcoes }) as unknown as CustomFieldDto
 
-describe("CustomFieldFilterGroups (GO-DEV-795)", () => {
+describe("CustomFieldFilterGroups", () => {
     it("largura mínima pelo tipo: Todos | Preenchido | Vazio não fica espremido nem quebra o texto", () => {
         expect(customFieldFilterGroupClass(field("a", "A", "texto"))).toContain("min-w-[240px]")
         expect(customFieldFilterGroupClass(field("a", "A", "texto"))).toContain("whitespace-nowrap")

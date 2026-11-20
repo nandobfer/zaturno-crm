@@ -64,7 +64,7 @@ export function Drawer({
               <motion.div className={blanketClasses} {...blanketMotion} />
             </Dialog.Overlay>
             <Dialog.Content forceMount asChild onOpenAutoFocus={focusFirstField} {...(!description && { "aria-describedby": undefined })}>
-              {/* Adaptações do CRM (ADR 0005): entra pelo lado com Framer Motion; fundo levemente acinzentado com borda (#186). */}
+              {/* Adaptações do CRM: entra pelo lado com Framer Motion; fundo levemente acinzentado com borda (#186). */}
               <motion.div
                 initial={{ x: offscreen }}
                 animate={{ x: 0, transition: { duration: 0.3, ease: [0, 0, 0.2, 1] } }}

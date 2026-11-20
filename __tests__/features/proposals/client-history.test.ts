@@ -51,10 +51,10 @@ const old = doc({ id: 'c', leadId: 'l0', quoteId: 'q0', documentoKey: 'proposta:
 const history = [v2, v1, old]
 
 // CA-01 (issue #123): COT-000001 aceita (só o 112H) e a Proposta 000001 v1 cancelada na conversão.
-const conversion = { origem: 'conversao' as const, em: '2026-10-20T20:12:00Z', por: 'Letícia', etapa: null, cotacaoAceita: 'COT-000001' }
+const conversion = { origem: 'conversao' as const, em: '2026-10-20T20:12:00Z', por: 'Helena', etapa: null, cotacaoAceita: 'COT-000001' }
 const accepted = quote({ situacao: 'aprovada', total: 6395.6, enviadaEm: '2026-10-20T20:06:00Z', naoEnviada: false })
 const cancelledProposal = doc({ id: 'p1', numero: '000001', cancelada: true, total: 6319.6, quoteId: 'q2', documentoKey: 'proposta:q2', enviadaEm: '2026-10-20T20:10:00Z', naoEnviada: false, cancelamento: { ...conversion, cotacao: 'COT-000002' } })
-const leticia = [cancelledProposal, accepted]
+const helena = [cancelledProposal, accepted]
 
 describe('cards e contagem do histórico do cliente', () => {
   it('cards contam só as versões vigentes (critério 3)', () => {
@@ -68,10 +68,10 @@ describe('cards e contagem do histórico do cliente', () => {
   })
 
   it('regressão #123: a COT-000001 aparece Aprovada, a aba mostra 1 e Canceladas 1', () => {
-    expect(historyCount(leticia)).toBe(1)
-    expect(summarizeHistory(leticia, { exibirCanceladas: true })).toEqual({ vigentes: 1, aprovadas: 1, valorAprovado: 6395.6, reprovadas: 0, aguardando: 0, canceladas: { cotacoes: 0, propostas: 1 } })
+    expect(historyCount(helena)).toBe(1)
+    expect(summarizeHistory(helena, { exibirCanceladas: true })).toEqual({ vigentes: 1, aprovadas: 1, valorAprovado: 6395.6, reprovadas: 0, aguardando: 0, canceladas: { cotacoes: 0, propostas: 1 } })
     expect(documentStatus(accepted, NOW)).toBe('aprovada')
-    expect(groupVersions(leticia).map((group) => group.principal.id)).toEqual(['p1', 'q1'])
+    expect(groupVersions(helena).map((group) => group.principal.id)).toEqual(['p1', 'q1'])
   })
 
   it('canceladas: só a última versão de cada documento e somem com a configuração desligada', () => {

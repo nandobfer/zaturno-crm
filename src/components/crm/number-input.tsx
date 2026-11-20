@@ -17,9 +17,9 @@ interface NumberInputProps extends Omit<BoxInputProps, "prefix" | "value" | "onC
 const digitsAfter = (text: string, position: number) => text.slice(position).replace(/\D/g, "").length
 
 /**
- * Campo de quantidade com máscara pt-BR (GO-DEV-764): aceita só dígitos e vírgula, coloca o ponto
+ * Campo de quantidade com máscara pt-BR: aceita só dígitos e vírgula, coloca o ponto
  * de milhar ao digitar e recusa sinal de menos, letras e notação científica (ao digitar e ao colar),
- * avisando abaixo do campo (GO-DEV-849). O valor recebido aparece como veio (um valor antigo fora da
+ * avisando abaixo do campo. O valor recebido aparece como veio (um valor antigo fora da
  * regra continua visível até a correção).
  */
 export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(({ value, onChange, decimais, onPaste, onBlur, ...props }, ref) => {

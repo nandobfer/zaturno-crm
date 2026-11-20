@@ -9,7 +9,7 @@ import { getConversationPreview } from "@/features/conversations/services/conver
 type Params = { id: string }
 
 /**
- * GET /api/{slug}/clients/{id} — ficha (FR-028): cadastro, contatos, memórias, lead (se o
+ * GET /api/{slug}/clients/{id} — ficha: cadastro, contatos, memórias, lead (se o
  * usuário vê o funil) e prévia da conversa (se vê o atendimento). PATCH — edição.
  */
 export const GET = withCompanyRoute<Params>(

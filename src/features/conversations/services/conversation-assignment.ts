@@ -13,7 +13,7 @@ import { isReturnedAwaitingClient } from "@/features/sales-agent/utils/rules"
 import { coverageProvisorioFor } from "@/features/portfolios/services/effective-seller"
 
 /**
- * Atribuição automática pela regra da carteira (GO-DEV-708). Só age em conversa SEM responsável:
+ * Atribuição automática pela regra da carteira. Só age em conversa SEM responsável:
  * atribui ao vendedor (ou ao responsável do destinatário da campanha) ou marca como Bolsão.
  * Idempotente: sem mudança, nada é gravado (sem pílula, auditoria nem evento duplicados).
  */
@@ -60,7 +60,7 @@ export async function decideConversationOwner(
 
 /**
  * Não lidas da fila sem responsável passam a ser de quem recebeu a conversa. Com `todas`
- * (atribuir/transferir — GO-DEV-710), TODO o pendente passa: o da fila e o do responsável anterior.
+ * (atribuir/transferir), TODO o pendente passa: o da fila e o do responsável anterior.
  */
 export async function moveQueueUnreadTo(conversation: IConversation, userId: Types.ObjectId, options: { todas?: boolean } = {}): Promise<IConversation> {
     const pending = (conversation.naoLidas ?? []).filter((item) => options.todas || item.userId === null).reduce((sum, item) => sum + item.total, 0)

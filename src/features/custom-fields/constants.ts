@@ -1,6 +1,6 @@
-/** Campos personalizados por empresa (ADR 0002) — módulo puro, usado no servidor e no cliente. */
+/** Campos personalizados por empresa — módulo puro, usado no servidor e no cliente. */
 
-/** Entidades que têm campos: cliente (fases 2–4), contato (fase 5b) e produto (ADR 0004). Lead e oferta não têm. */
+/** Entidades que têm campos: cliente (fases 2–4), contato (fase 5b) e produto. Lead e oferta não têm. */
 export const CUSTOM_FIELD_ENTITIES = ["clientes", "contatos", "produtos"] as const
 export type CustomFieldEntity = (typeof CUSTOM_FIELD_ENTITIES)[number]
 
@@ -54,7 +54,7 @@ export interface CustomFieldPresentation {
 
 export const DEFAULT_PRESENTATION: CustomFieldPresentation = { destaque: false, tom: "neutro", tempoDecorrido: false }
 
-/** Onde o campo aparece além da ficha: lista de clientes (coluna e filtro). Campanha e template não usam (D-C10). */
+/** Onde o campo aparece além da ficha: lista de clientes (coluna e filtro). Campanha e template não usam. */
 export const CUSTOM_FIELD_USES = ["lista", "filtro"] as const
 export type CustomFieldUse = (typeof CUSTOM_FIELD_USES)[number]
 

@@ -45,7 +45,7 @@ const DESCRIPTION = {
 } as const
 
 /**
- * Nova conversa (GO-DEV-709): Cliente → Contato → Template no `WizardStepper` do projeto. Escolher
+ * Nova conversa: Cliente → Contato → Template no `WizardStepper` do projeto. Escolher
  * um item já avança; o stepper volta a qualquer etapa alcançada sem perder nada. A etapa Template é
  * o mapa de templates da campanha. Tela cheia no celular, diálogo central no desktop.
  */

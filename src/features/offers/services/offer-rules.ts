@@ -16,7 +16,7 @@ import type { OfferLine } from "../lines"
  * Regras de negócio das ofertas, compartilhadas pelas telas de oferta e de produto, pela planilha
  * e pela API de entrada:
  * - produtos da empresa, ativos ao entrar na oferta, com desconto coerente com o MENOR preço das
- *   UFs das filiais da oferta em toda a vigência, agendados inclusive (ADR 0004: o preço é o da UF
+ *   UFs das filiais da oferta em toda a vigência, agendados inclusive (o preço é o da UF
  *   da filial que vende);
  * - sem sobreposição: o mesmo produto não fica em duas ofertas ATIVAS com vigência e filiais que
  *   se cruzam (o preço da cotação nunca é ambíguo);

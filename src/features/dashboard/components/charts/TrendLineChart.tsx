@@ -13,7 +13,7 @@ export interface TrendPoint {
 
 /**
  * Período atual (área) contra o mesmo período do ano anterior (linha tracejada). Mês sem dado vira
- * lacuna na linha, nunca zero (FR-067).
+ * lacuna na linha, nunca zero.
  */
 export function TrendLineChart({ points, label, format = "brl", labels = { atual: "Período atual", anterior: "Ano anterior" } }: { points: TrendPoint[]; label: string; format?: ValueFormat; labels?: { atual: string; anterior: string } }) {
     const animation = useChartAnimation()

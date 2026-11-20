@@ -1,4 +1,4 @@
-/** Fontes de dados por empresa (ADR 0001): conectores e entidades do formato do CRM. */
+/** Fontes de dados por empresa: conectores e entidades do formato do CRM. */
 
 import type { CustomFieldDecimals, CustomFieldPresentation, CustomFieldType } from "@/features/custom-fields/constants"
 import type { PermissionKey } from "@/lib/permissions/catalog"
@@ -24,7 +24,7 @@ export interface ConnectorInfo {
     nome: string
     entidades: readonly DataEntity[]
     capacidades: readonly ConnectorCapability[]
-    /** Colunas que o conector lê para os campos personalizados do cliente (ADR 0002): o campo "da fonte" se liga a uma delas. */
+    /** Colunas que o conector lê para os campos personalizados do cliente: o campo "da fonte" se liga a uma delas. */
     colunasCampos: readonly SourceFieldColumn[]
 }
 

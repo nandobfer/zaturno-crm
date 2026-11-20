@@ -28,7 +28,7 @@ vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info:
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/lib/pusher/channels', () => ({ publishCompanyEvent: mocks.publish }))
 vi.mock('@/features/data-sources/services/data-source-service', () => ({ getEntitySource: mocks.source }))
-// Conector fictício com colunas e painéis: nenhum conector atual tem, mas o mecanismo genérico continua (ADR 0002).
+// Conector fictício com colunas e painéis: nenhum conector atual tem, mas o mecanismo genérico continua.
 vi.mock('@/features/data-sources/constants', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/data-sources/constants')>()
   const colunasCampos = [
@@ -170,7 +170,7 @@ describe('campo ligado a uma coluna da fonte', () => {
   })
 })
 
-describe('casas decimais do campo Número (GO-DEV-764)', () => {
+describe('casas decimais do campo Número', () => {
   const NUMERO = { ...STORED, chave: 'peso', rotulo: 'Peso', tipo: 'numero', opcoes: [] }
 
   it('campo novo nasce inteiro; ligado à coluna da fonte, a coluna manda (notas inteiro, frequência decimal)', async () => {

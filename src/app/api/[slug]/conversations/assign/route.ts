@@ -4,7 +4,7 @@ import { bulkAssignConversationsSchema } from "@/features/conversations/schemas"
 import { bulkAssignConversations } from "@/features/conversations/services/conversation-transfer"
 
 /**
- * POST /api/{slug}/conversations/assign — atribuição/transferência em lote (GO-DEV-710). Um bloco
+ * POST /api/{slug}/conversations/assign — atribuição/transferência em lote. Um bloco
  * por chamada (o cliente divide a seleção); responde `{ aplicadas, ignoradas[{ id, motivo }] }`.
  */
 export const POST = withCompanyRoute(

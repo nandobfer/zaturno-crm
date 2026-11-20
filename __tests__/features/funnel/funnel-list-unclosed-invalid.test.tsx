@@ -19,7 +19,7 @@ import { DEFAULT_FUNNEL_FILTERS, type FunnelFilters } from '@/features/funnel/ho
 import { useFunnelList } from '@/features/funnel/hooks/useFunnelList'
 
 /**
- * Regressão F3 (GO-DEV-968): enquanto os recortes de "Não fechada" estão incompletos ou contraditórios, a API
+ * Regressão F3: enquanto os recortes de "Não fechada" estão incompletos ou contraditórios, a API
  * recusaria (400). A Lista não consulta e diz o motivo, em vez do "tentar novamente" genérico.
  */
 

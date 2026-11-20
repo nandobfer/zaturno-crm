@@ -406,7 +406,7 @@ describe('regras de cliente', () => {
     await expect(createClient(companyCtx(['vendedor']), { ...input, vendedorId: 'eeeeeeeeeeeeeeeeeeeeeeee' })).rejects.toMatchObject({ status: 403 })
   })
 
-  it('cadastro NÃO cria lead (FR-019) e audita com a empresa', async () => {
+  it('cadastro NÃO cria lead e audita com a empresa', async () => {
     await createClient(companyCtx(['gerente']), input)
     expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'Cliente', acao: 'CRIAR', companyId: IDS.companyA }))
     expect(mocks.recordAudit.mock.calls.some(([arg]) => arg.entidade === 'Lead')).toBe(false)
@@ -512,7 +512,7 @@ describe('contatos', () => {
   })
 })
 
-describe('celular único na empresa (GO-DEV-709)', () => {
+describe('celular único na empresa', () => {
   const OTHER_CLIENT = 'e0000000000000000000000e'
   const owner = { _id: 'd1111111111111111111111d', companyId: IDS.companyA, clientId: OTHER_CLIENT, nome: 'João Compras', celular: '5541999990000', arquivadoEm: null }
   /** `findOne` pelo filtro: contato de outro cliente (`clientId.$type`) ou não identificado (`clientId: null`). */
@@ -654,7 +654,7 @@ describe('contatos da fonte dona (ERP/API)', () => {
   })
 })
 
-describe('período da última compra (GO-DEV-873)', () => {
+describe('período da última compra', () => {
   const filterOf = (call = 0) => JSON.stringify(mocks.client.countDocuments.mock.calls[call]![0])
 
   it('de/até inclusivos em ultimaCompraEm; quem não tem compra fica de fora; combina com a situação', async () => {
@@ -679,7 +679,7 @@ describe('período da última compra (GO-DEV-873)', () => {
   })
 })
 
-describe('exportar clientes (GO-DEV-873)', () => {
+describe('exportar clientes', () => {
   const client = (id: string, documento: string, razaoSocial: string, extra: Record<string, unknown> = {}) => ({ ...input, _id: id, companyId: IDS.companyA, documento, razaoSocial, ...extra })
   const exportReq = (body: unknown, slug = 'acme') => exportRoute(new NextRequest(`http://x/api/${slug}/clients/export`, { method: 'POST', body: JSON.stringify(body) }), params(slug))
   const readSheet = async (res: Response) => XLSX.read(new Uint8Array(await res.arrayBuffer()), { type: 'array' })

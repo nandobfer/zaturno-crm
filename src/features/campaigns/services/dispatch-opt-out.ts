@@ -8,7 +8,7 @@ import type { CampaignStatus } from "../constants"
 const ACTIVE_DISPATCH_STATUSES: readonly CampaignStatus[] = ["agendada", "em_disparo", "pausada"]
 
 /**
- * Opt-out durante o disparo (EVO-05-R09): o cliente sai das campanhas em andamento em que ainda está
+ * Opt-out durante o disparo: o cliente sai das campanhas em andamento em que ainda está
  * pendente (destinatário `excluido`, motivo `opt_out`). Nunca derruba o opt-out: falha só é registrada.
  */
 export async function removeClientFromActiveCampaigns(companyId: string, clientId: Types.ObjectId | string): Promise<number> {

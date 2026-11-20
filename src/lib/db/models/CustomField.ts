@@ -3,7 +3,7 @@ import { auditPlugin } from "../plugins/audit.plugin"
 import { CUSTOM_FIELD_DECIMALS, CUSTOM_FIELD_ENTITIES, CUSTOM_FIELD_FILLERS, CUSTOM_FIELD_TONES, CUSTOM_FIELD_TYPES } from "@/features/custom-fields/constants"
 
 /**
- * Definição de um campo personalizado da empresa (`custom_fields`, ADR 0002). Os VALORES ficam no
+ * Definição de um campo personalizado da empresa (`custom_fields`). Os VALORES ficam no
  * próprio registro (`clients.campos.{chave}`). `chave` e `tipo` nunca mudam; arquivar
  * (`arquivadoEm`) tira o campo das telas e mantém os valores gravados.
  */

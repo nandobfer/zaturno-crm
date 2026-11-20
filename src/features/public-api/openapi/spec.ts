@@ -4,7 +4,7 @@ import { externalClientSchema, externalOfferSchema, externalProductSchema, exter
 
 /**
  * Especificação OpenAPI 3.1 da API do CRM: os endpoints públicos (fora da sessão do usuário) autenticados
- * apenas por token e consumidos por terceiros: a API de entrada das fontes de dados (ADR 0001), cujos
+ * apenas por token e consumidos por terceiros: a API de entrada das fontes de dados, cujos
  * corpos saem dos MESMOS schemas Zod usados pelas rotas (`z.toJSONSchema`).
  *
  * REGRA (AGENTS.md): toda rota pública por token entra aqui. Criar, alterar ou remover uma rota
@@ -162,7 +162,7 @@ export function buildPublicApiSpec(options: PublicApiSpecOptions = {}): JsonObje
             title: "API do CRM",
             version,
             description: [
-                "Endpoints públicos do CRM Marketing Campanhas autenticados por token, consumidos por terceiros.",
+                "Endpoints públicos do Zaturno CRM autenticados por token, consumidos por terceiros.",
                 "",
                 "**API de entrada** — o sistema de uma empresa envia clientes, produtos, ofertas, estoque e histórico de compras ao CRM (regionais e filiais são cadastradas no CRM). `Authorization: Bearer crm_…`",
                 "com um token gerado em Configurações › Fontes de dados da empresa, ou um token do sistema (`crm_sys_…`) que alcança várias empresas escolhidas",

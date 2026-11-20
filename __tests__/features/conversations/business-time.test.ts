@@ -23,7 +23,7 @@ describe('horário comercial (seg–sex 08–18, America/Sao_Paulo)', () => {
   })
 })
 
-describe('filas do atendimento (FR-045/FR-046)', () => {
+describe('filas do atendimento', () => {
   const now = brt('2026-09-24T15:00:00')
   const base = {
     responsavelId: 'u1',

@@ -17,7 +17,7 @@ import { CampaignCard, CampaignCardSkeleton } from "./CampaignCard"
 import { CAMPAIGN_FILTER_SCHEMA, CampaignFilters } from "./CampaignFilters"
 import { PAGE_TITLES } from "@/features/layout/page-titles"
 
-/** Lista de campanhas (FR-047, FR-060): filtros na URL, estados de carga/vazio/erro, tempo real. */
+/** Lista de campanhas: filtros na URL, estados de carga/vazio/erro, tempo real. */
 export function CampaignsView() {
     const slug = useCompanySlug()
     const { can } = usePermissions()

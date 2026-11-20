@@ -22,7 +22,7 @@ import { effectiveInterest } from "../utils/interest"
 import { findScopedLead, leadScopeFilter } from "./lead-access"
 
 /**
- * Leitura do funil (FR-018, FR-020, FR-023, FR-024): cards por coluna no escopo, contagens,
+ * Leitura do funil: cards por coluna no escopo, contagens,
  * total "Em cotação" e desfechos separados. Filtros só restringem dentro do escopo.
  */
 

@@ -23,7 +23,7 @@ import { changedCustomFields, growSourceListOptions, sourceCustomFields, sourceF
 import type { CustomFieldValues } from "@/features/custom-fields/types"
 
 /**
- * Motor de clientes (ADR 0001): grava clientes e contatos no formato do CRM vindos de QUALQUER fonte
+ * Motor de clientes: grava clientes e contatos no formato do CRM vindos de QUALQUER fonte
  * de uma empresa. As regras moram aqui, uma vez só:
  *
  * - Cliente pelo DOCUMENTO na empresa (casa com o que veio de cadastro ou planilha, que é adotado).

@@ -1,5 +1,5 @@
 /**
- * Períodos do dashboard (FR-062) e o período anterior de MESMO tamanho para a tendência (FR-063).
+ * Períodos do dashboard e o período anterior de MESMO tamanho para a tendência.
  * Dias em Brasília (UTC−3 fixo). "Todo o período" não tem comparação.
  */
 

@@ -2,7 +2,7 @@ import { z } from "zod"
 import type { ConnectorCapability } from "../constants"
 
 /**
- * Painéis da ficha por empresa (ADR 0002, fase 5): ligar/desligar e ordem, gravados na fonte dona
+ * Painéis da ficha por empresa: ligar/desligar e ordem, gravados na fonte dona
  * dos clientes (`data_sources.parametros.paineis`). Módulo puro, usado no servidor e no cliente.
  */
 

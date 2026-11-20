@@ -37,7 +37,7 @@ interface OfferPickerProps {
 
 /**
  * Ofertas cadastradas: só as ativas e não encerradas são selecionáveis; inativas aparecem travadas. O preço
- * de cada produto é a faixa nas UFs das filiais do segmento que estão na oferta (ADR 0004); a escolhida
+ * de cada produto é a faixa nas UFs das filiais do segmento que estão na oferta; a escolhida
  * mostra o detalhe por UF abaixo.
  */
 export function OfferPicker({ value, onChange, readOnly }: OfferPickerProps) {

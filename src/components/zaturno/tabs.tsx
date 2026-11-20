@@ -109,7 +109,7 @@ function ErrorDot({ hasError, describedById }: { hasError?: boolean; describedBy
 /**
  * Abas alternam entre visões do mesmo contexto, sem sair da página.
  * Teclado: setas movem entre abas (e já mostram o painel), Home e End vão à primeira e à última.
- * Adaptações do CRM (ADR 0005, acabamento da #186): controle segmentado (a aba ativa é preenchida com a cor da
+ * Adaptações do CRM: controle segmentado (a aba ativa é preenchida com a cor da
  * empresa sobre o trilho cinza, como as abas de antes da migração; o DS usa texto e traço na cor da marca), ponto vermelho na aba com erro ("Com erro" para o leitor de tela), uma linha só com rolagem e
  * degradê nas bordas quando não cabem.
  */

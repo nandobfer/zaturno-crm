@@ -36,7 +36,7 @@ interface ConversationFiltersProps {
     onChange: (values: ConversationListFilters) => void
     branches: CompanyBranchOption[]
     members: CompanyMemberOption[]
-    /** Filtros em cascata só para quem vê além da própria carteira (FR-033). */
+    /** Filtros em cascata só para quem vê além da própria carteira. */
     showScopeFilters: boolean
     /** Chip "Bolsão" (só com `conversations.bolsao`), o total no escopo e nos filtros e as cidades do Bolsão. */
     bolsao: { visible: boolean; total: number | null; cidades?: string[] }

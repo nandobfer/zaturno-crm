@@ -6,7 +6,7 @@ import { logger } from "@/lib/logger"
 import type { Migration } from "./index"
 
 /**
- * Campanha dos atendimentos antigos do Agente Vendedor (GO-DEV-753): o atendimento é da campanha
+ * Campanha dos atendimentos antigos do Agente Vendedor: o atendimento é da campanha
  * quando começou com a resposta do cliente a uma mensagem dela. Para cada atendimento sem o campo,
  * procura a mensagem de entrada com `campanhaId` da conversa recebida até 5 min antes do início
  * (a que abriu o atendimento) e grava a campanha, ou `null`. Roda depois da resposta, em lotes, e

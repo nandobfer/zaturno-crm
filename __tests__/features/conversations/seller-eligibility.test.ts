@@ -48,7 +48,7 @@ describe('vendedor elegível para receber a conversa', () => {
     expect(await isEligibleSeller(IDS.companyA, SELLER, IDS.branch2)).toBe(true)
   })
 
-  it('escopo de recebimento (GO-DEV-710): filiais do vínculo, global ou nenhum; conversa sem filial só com global', async () => {
+  it('escopo de recebimento: filiais do vínculo, global ou nenhum; conversa sem filial só com global', async () => {
     mocks.loadViewAsTarget.mockResolvedValueOnce(target(['supervisor'], [vinculo(IDS.companyA, [IDS.branch1, IDS.branch2])]))
     expect(await eligibleSellerScope(IDS.companyA, SELLER)).toEqual([IDS.branch1, IDS.branch2])
     mocks.loadViewAsTarget.mockResolvedValueOnce(target(['admin'], []))

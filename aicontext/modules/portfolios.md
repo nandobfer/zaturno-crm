@@ -1,10 +1,10 @@
-# Módulo: Carteiras — movimentação da carteira (issue #88)
+# Módulo: Carteiras — movimentação da carteira
 
 Tela `/[slug]/carteiras` (menu **Vendas**, "Carteiras", depois de "Minha carteira") e as regras que
 movimentam a carteira: transferência em lote, cobertura temporária, Devolução ao Bolsão e pedidos de
 cliente pelo vendedor. Toda troca de dono passa por `setClientSeller` e entra no **Histórico da carteira**
 (`clients.md`, "Dono do cliente e Histórico da carteira"). O painel por vendedor, desbalanceamento e
-adesão ficam na issue #91.
+adesão ficam para uma entrega futura.
 
 Código: `src/features/portfolios` (serviços, hooks, componentes, `utils/{return-rule,coverage,transfer-summary}.ts`
 puras), modelos `PortfolioCoverage` (`portfolio_coverages`), `PortfolioRequest` (`portfolio_requests`) e
@@ -84,7 +84,7 @@ e `/api/{slug}/settings/portfolio-return`.
   Atendimento (qualquer pessoa, inclusive o provisório), venda no CRM (proposta aprovada ou conversão —
   `claimClientOnSale`), tarefa concluída no cliente; ganhar dono novo reinicia (= agora). A compra do ERP
   entra pela `ultimaCompraEm` na leitura: referência = maior entre as duas. Compromisso não tem
-  "realizado" ainda; relato por voz/WhatsApp e Visitas (#51) entram no mesmo ponto quando existirem.
+  "realizado" ainda; relato por voz/WhatsApp e Visitas entram no mesmo ponto quando existirem.
 - Rotina diária `carteira-devolucao-bolsao` (03:00, ligada; mesmo motor no Docker e na Vercel), por
   empresa com a regra ligada:
   1. **referência inicial** dos clientes com dono sem `carteiraContatoEm`: último envio de uma pessoa,
@@ -101,7 +101,7 @@ e `/api/{slug}/settings/portfolio-return`.
   Em lotes com orçamento de 45 s; o que sobrar continua na próxima execução.
 - Selos e filtros saem da leitura (`returnBadgeDays`, `warningFilter`): nada de "dias restantes" gravado.
 
-## Prazo para vender cliente do Bolsão (issue #245)
+## Prazo para vender cliente do Bolsão
 
 - O cliente que **sai do Bolsão para uma vendedora** entra em teste: `setClientSeller` com o cliente sem dono e
   o evento `bolsao` (Assumir do Bolsão), `atribuicao` (atribuir conversa do Bolsão, "Atribuir a…" da aba Bolsão e
@@ -169,7 +169,7 @@ Bootstrap: Gerente e Diretoria com o grupo Carteiras e os pedidos; Vendedor só 
 auditada): tela para `gerente`/`diretoria`, "Pedir mais" a quem tem `clients.portfolio`, "Pedir um
 cliente" a quem tem também `conversations.bolsao` e a configuração a quem tem `settings.portfolio.edit`.
 
-## Visita como contato (issue #51)
+## Visita como contato
 
 O check-out de visita realizada chama `touchClientContact` com o horário real do check-out: conta como contato
 para a Devolução ao Bolsão. Visita "Sem check-out" não conta. Ver `visits.md`.

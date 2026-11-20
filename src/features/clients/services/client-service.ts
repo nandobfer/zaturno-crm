@@ -39,8 +39,8 @@ import type { GarimpeiroClassDto } from "@/features/garimpeiro/types"
 import { importanceFilter, importanceOf } from "@/features/client-importance/utils/importance"
 
 /**
- * Clientes da empresa (FR-015–FR-017): documento único por empresa, filial da empresa,
- * escopo `filial`/`carteira`. Cadastrar cliente NÃO cria lead (FR-019).
+ * Clientes da empresa: documento único por empresa, filial da empresa,
+ * escopo `filial`/`carteira`. Cadastrar cliente NÃO cria lead.
  */
 
 /** `owner`: fonte dona dos clientes; o contato criado por ela tem os telefones travados. */
@@ -174,7 +174,7 @@ export async function buildClientListFilter(ctx: CompanyContext, query: ClientLi
     const and: Record<string, unknown>[] = [base]
     const search = await clientSearchFilter(ctx.companyId, query.busca)
     if (search) and.push(search)
-    // Filtros de tela só restringem DENTRO do escopo (FR-013).
+    // Filtros de tela só restringem DENTRO do escopo.
     if (query.filial?.length) and.push({ filialId: { $in: query.filial.map((id) => new Types.ObjectId(id)) } })
     // "Bolsão" (`sem`) só com "Ver o Bolsão"; sem a permissão, o valor é ignorado (link antigo).
     const vendedores = (query.vendedor ?? []).filter((id) => id !== BOLSAO_SELLER_FILTER || ctx.can("conversations.bolsao"))
@@ -188,7 +188,7 @@ export async function buildClientListFilter(ctx: CompanyContext, query: ClientLi
     const statuses = faixaEmRisco ? PURCHASE_STATUSES : PURCHASE_STATUSES.filter((status) => status !== "em_risco")
     const compras = statuses.filter((status) => query.compras?.includes(status))
     if (compras.length > 0 && compras.length < statuses.length) and.push(purchaseStatusFilter(purchase, compras))
-    // Período da última compra (GO-DEV-873): dias inclusivos; quem não tem compra registrada fica de fora.
+    // Período da última compra: dias inclusivos; quem não tem compra registrada fica de fora.
     if (query.compraDe || query.compraAte) {
         and.push({ ultimaCompraEm: { $ne: null, ...(query.compraDe ? { $gte: dayStart(query.compraDe) } : {}), ...(query.compraAte ? { $lt: dayStart(query.compraAte, true) } : {}) } })
     }

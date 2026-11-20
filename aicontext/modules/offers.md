@@ -28,7 +28,12 @@ cotável entra pelo preço de tabela).
 unidade (padrão `un`), preços (`precos[]`), origem, campos personalizados (`campos`), imagem
 (`{ key, contentType, atualizadoEm }`) e `ativo`. Catálogo **sem escopo de filial**.
 
-- **Preços por UF com vigência** (ADR 0004; plano `docs/pre-development/precos-produtos`):
+- **Preços por UF com vigência** — regras que valem para todas as empresas: o preço que vale é o da
+  **UF da filial que vende** (não o da UF do cliente; ofertas seguem a mesma regra); a linha "Todas as UFs"
+  cobre quem vende pelo mesmo preço no país inteiro; as **condições de pagamento são da empresa** (só a base
+  `a_vista` é fixa); o preço é **calculado na leitura** (nenhuma rotina grava o preço vigente — a rotina
+  diária só avisa as telas abertas); atributos técnicos do produto são campos personalizados; custo,
+  markup e preço mínimo nunca entram no CRM. Modelo:
   `precos[] { uf, vigenteDesde, valores, importacaoId }` — uma linha por UF (`"*"` = **Todas as
   UFs**) a partir de um dia (horário de Brasília), com o valor de cada condição de pagamento
   (`valores.{chave}`). A condição base `a_vista` é o **preço cheio** (sobre ele as ofertas aplicam
@@ -51,7 +56,7 @@ unidade (padrão `un`), preços (`precos[]`), origem, campos personalizados (`ca
     situação de hoje (`priceSituation`: `vigente` / `agendado` / `anterior`), "Todas as UFs" primeiro.
   - Ofertas, cotações, campanha e motores ainda usam o preço base (a UF da filial que vende entra na
     fase 7 do plano).
-- **Preço maior que zero** (#54; regras puras em `features/products/price-rules.ts`, as mesmas na
+- **Preço maior que zero** (regras puras em `features/products/price-rules.ts`, as mesmas na
   tela, na API da tela, nas planilhas e na API de entrada):
   - **Produto ativo** precisa de **Preço à vista** (Todas as UFs) maior que R$ 0,00
     (`activeBasePriceIssue`, `.superRefine` do `productInputSchema`): erro no campo "Produto ativo
@@ -84,7 +89,7 @@ unidade (padrão `un`), preços (`precos[]`), origem, campos personalizados (`ca
   ofertas"). Produto **inativo** não entra em novas ofertas nem em cotações; nas ofertas em que já
   estava, continua listado com o aviso "produto inativo".
 - SKU repetido → 409 `SKU_TAKEN` com `details.fieldErrors` no campo `sku`: a tela mostra "Já existe um
-  produto com o SKU {SKU}" abaixo do SKU, com o foco nele, sem toast (#76). Editar audita só os campos que mudaram (`Produto`).
+  produto com o SKU {SKU}" abaixo do SKU, com o foco nele, sem toast. Editar audita só os campos que mudaram (`Produto`).
 - Lista: busca sem acento (nome, SKU, categoria, descrição), filtros Categoria, Situação (ativos/
   inativos) e "Com oferta vigente", todos na URL. Cada produto traz `ofertas` (quantas ofertas
   visíveis ao usuário o contêm) e `ofertaVigente` (a de **menor preço final** agora).
@@ -120,7 +125,7 @@ descrição, `ativa`, vigência `{ inicio, fim }` (`fim: null` = **indeterminada
 (`ObjectId[]` ou `"todas"`) e `itens[] { _id, productId, linhas[], desconto }`. A oferta não
 tem texto próprio de WhatsApp: a mensagem da campanha é sempre a do template aprovado.
 
-- **Linhas de preço por UF e condição** (#267; regra pura em `features/offers/lines.ts` e
+- **Linhas de preço por UF e condição** (regra pura em `features/offers/lines.ts` e
   `features/offers/pricing.ts`): cada produto tem uma linha **"Todas as UFs"** (`uf: "*"`) e/ou linhas
   **por UF**, cada uma com `desconto` do à vista (`null` = o à vista da tabela) e `condicoes` com o
   **valor final digitado** de cada condição além da base, pela chave (`{ "6x": 255 }`, no mesmo
@@ -138,13 +143,12 @@ tem texto próprio de WhatsApp: a mensagem da campanha é sempre a do template a
 
 - **Desconto** (`DISCOUNT_TYPES`): `percentual` (0 ≤ valor < 100), `valor` (R$ abatidos, 0 ≤ valor <
   preço) ou `preco_fixo` (0 < preço promocional ≤ preço; não acompanha o preço do produto). Desconto
-  zero (preço cheio) vale. **Todo produto precisa de preço final maior que R$ 0,00** (#54,
-  `discountError` → "O preço final precisa ser maior que R$ 0,00"; 100% e promocional 0 já são
+  zero (preço cheio) vale. **Todo produto precisa de preço final maior que R$ 0,00** (`discountError` → "O preço final precisa ser maior que R$ 0,00"; 100% e promocional 0 já são
   recusados no `discountSchema`): bloqueia também produto salvo com preço 0, que aparece com o erro na
   linha da oferta (a tela não salva — `offerItemErrors` no envio — até a correção). **Preço final =
   `finalPrice(preço atual do produto, desconto)`**, calculado no servidor (e ao vivo na tela pela
   mesma função), nunca negativo.
-- **Preço por UF** (ADR 0004, fase 7; `features/offers/pricing.ts`, puro): a oferta ainda não tem
+- **Preço por UF** (`features/offers/pricing.ts`, puro): a oferta ainda não tem
   venda, então o preço vale nas **UFs das filiais da oferta** (`offerUfList`: `"todas"` = UFs das
   filiais ativas; empresa sem filiais = só "Todas as UFs"). Em cada UF vale o preço base da UF ou,
   sem linha própria, o de "Todas as UFs" (`priceInUf` sobre a linha do tempo `basePriceTimeline`:
@@ -269,13 +273,13 @@ tem texto próprio de WhatsApp: a mensagem da campanha é sempre a do template a
   com interruptor **ativa** (otimista, `useSetOfferActive`). Com a **vigência já terminada** (encerrada, ou
   inativa com o fim no passado) ele fica **desligado e desabilitado**, mesmo com `ativa` gravado, e a
   dica mostra "Encerrada em dd/mm/aaaa" (`endedAtLabel`, dia de Brasília); reabrir a oferta é mudar a
-  vigência na tela da oferta (#140, #78). Produtos com preço final (`OfferUfPrice`:
+  vigência na tela da oferta. Produtos com preço final (`OfferUfPrice`:
   preço único quando não varia; senão a **faixa** menor → maior com o detalhe por UF na dica — um
   chip por preço final, UFs sem preço próprio juntas em **"Demais UFs"**, preço cheio na dica do chip),
   selo "Preço muda em dd/MM" no rodapé quando algum preço muda na vigência e "Iniciar
   campanha" (oferta vigente/agendada com ao menos um produto com preço final maior que R$ 0,00 nas UFs
   da oferta — `sellableOfferItems` —, `campaigns.edit`, abre `/{slug}/campanhas/nova?oferta={id}`).
-  Dado antigo com preço final R$ 0,00 (#132): o item mostra "(fora da campanha)" (a situação continua
+  Dado antigo com preço final R$ 0,00: o item mostra "(fora da campanha)" (a situação continua
   calculada, ex.: Vigente); sem nenhum item vendável, o lugar do botão mostra "Nenhum produto com preço
   maior que R$ 0,00. Corrija os preços para iniciar uma campanha." com link para a oferta.
 - **Oferta** (`OfferEditor` → `OfferForm`): "Dados da oferta" (`OfferHeaderFields`, reaproveitado
@@ -316,12 +320,12 @@ tem texto próprio de WhatsApp: a mensagem da campanha é sempre a do template a
   menor preço da vigência, como no servidor; "Comprando 1 de cada, a partir de" pelo menor); cada item numa linha só — produto, tipo de desconto em `OptionTabs` `xs`
   "% | R$ | Fixo" (texto completo na dica/leitor de tela) com o valor ao lado (`h-8`), preço final
   e lixeira; o erro aparece abaixo só quando existe; linhas entram/saem animadas) + painel lateral com o
-  **único** "Oferta ativa" da página (`OfferActiveToggle`, #78) acima do resumo (situação ao vivo,
+  **único** "Oferta ativa" da página (`OfferActiveToggle`) acima do resumo (situação ao vivo,
   número de produtos, campanhas vinculadas). O interruptor é campo do formulário em Nova oferta e na
   oferta sem trava (grava com Criar oferta/Salvar); na **travada** (aviso âmbar, formulário em leitura)
   grava na hora, a única ação possível; com a vigência do formulário já terminada fica desligado e
   desabilitado com "Encerrada em dd/mm/aaaa" e volta a funcionar ao mudar a vigência para o futuro.
-- **Alterações não salvas** (Novo produto, Produto, Nova oferta, Oferta; #59): "alteração" é qualquer
+- **Alterações não salvas** (Novo produto, Produto, Nova oferta, Oferta): "alteração" é qualquer
   campo diferente do salvo (`isDirty` do react-hook-form; alterar e voltar ao valor original não
   conta) e, no Novo produto, também a imagem escolhida e ainda não enviada. Com alteração, qualquer
   forma de sair — trocar de aba (Geral → Preços/Ofertas), seta de voltar, "Cancelar" do rodapé, menu
@@ -344,24 +348,24 @@ tem texto próprio de WhatsApp: a mensagem da campanha é sempre a do template a
 - **Tempo real**: `products-updated` e `offers-updated` (payload só com ids/origem) em `-all` e nos
   canais das filiais alcançadas (`publishCatalogEvent`); `useCatalogRealtime` invalida produtos e
   ofertas.
-- **Estoque** (issue #116, só com fonte de estoque e `stock.view`; ver `stock.md`): na lista de
+- **Estoque** (só com fonte de estoque e `stock.view`; ver `stock.md`): na lista de
   produtos, coluna **Disponível** (situação na **Filial do estoque**, padrão a primeira filial da
   pessoa) e filtro **Estoque** (`estoqueFilial`/`estoque` na URL e na API); na ficha, aba **Estoque**
   (`?aba=estoque`) com todas as filiais; no editor da oferta, selo e aviso "{produto} está sem
   estoque em {n} das filiais escolhidas." para as filiais da oferta (não bloqueia).
 
-## Ofertas cotáveis (FR-022a)
+## Ofertas cotáveis
 
 `quotableFilter(companyId, filialId, agora)`: `ativa`, `vigencia.inicio ≤ agora ≤ vigencia.fim` e
 filial do cliente (ou `"todas"`). Na cotação (módulo do funil, `quote-pricing.ts`), qualquer
 produto ativo pode entrar: se estiver numa oferta cotável, vale o **menor preço final** entre
 elas (a regra de sobreposição já evita ambiguidade; o menor preço é o desempate); senão, o preço
-de tabela. O preço da oferta é o da **linha da UF da venda** (#267; sem linha nem "Todas as UFs", o
+de tabela. O preço da oferta é o da **linha da UF da venda** (sem linha nem "Todas as UFs", o
 produto não está na oferta naquela UF; linha sem desconto = preço cheio, desconto 0%), e o
 `BestOffer` leva as `condicoes` dessa linha (parcelado do Agente Vendedor). A cotação congela só o à
 vista; o **PDF da cotação** e a **proposta** (congelado na emissão, `IProposalItem.condicoes`) mostram
 "Ou parcelado (por unidade): 2x de R$ 721,00 · 6x de R$ 255,00" com o valor da oferta ou, em
-branco, o da tabela da UF da venda (`quote-conditions.ts`, condições ativas da empresa). Preço ≤ 0 (dado antigo, #54) é **sem preço**: `fullPriceOf` devolve `null` (o produto não
+branco, o da tabela da UF da venda (`quote-conditions.ts`, condições ativas da empresa). Preço ≤ 0 (dado antigo) é **sem preço**: `fullPriceOf` devolve `null` (o produto não
 aparece no catálogo nem é cotado) e o item de oferta com preço final 0 é ignorado só para aquele
 produto (vale outra oferta ou o preço de tabela); `quotableOffers` tira só esse item da oferta.
 A cotação congela `SKU · nome`, unidade, preço de tabela e o preço do momento. Não há
@@ -382,15 +386,15 @@ essa filial o recusa com `PRODUCT_WITHOUT_PRICE`). Rodar de novo troca o `preco`
 
 ## Campanhas
 
-A campanha aponta para **uma** oferta (`offerId`); com as linhas por UF (#267) uma oferta regional
+A campanha aponta para **uma** oferta (`offerId`); com as linhas por UF uma oferta regional
 (ex.: Black Friday com preço diferente em cada UF) é uma oferta só, e uma campanha a divulga para
 todas as UFs (o passo Oferta mostra o preço de cada UF do segmento pela linha dela). Submeter exige oferta `ativa` e não encerrada
 (`isSelectableOffer`); o passo "Oferta" lista as não encerradas (inativas travadas) com os
 produtos e preços, e o resumo mostra os produtos com o preço final. O card da campanha mostra a
 situação quando não é vigente.
 Produto com preço final R$ 0,00 nas UFs da campanha fica de fora da lista e do resumo
-(`hasSellableFinalPrice`), a oferta continua com os demais (#54). Oferta **sem nenhum** produto com
-preço final > R$ 0,00 nessas UFs (#132) fica travada no passo "Oferta" ("Nenhum produto com preço
+(`hasSellableFinalPrice`), a oferta continua com os demais. Oferta **sem nenhum** produto com
+preço final > R$ 0,00 nessas UFs fica travada no passo "Oferta" ("Nenhum produto com preço
 maior que R$ 0,00: corrija os preços em Ofertas."; o contador mostra "N produtos · M sem preço"); já
 escolhida, avisa e a submissão é bloqueada na tela e no servidor (409 `OFFER_WITHOUT_PRICE`,
 `OFFER_WITHOUT_PRICE_MESSAGE`; ver `campaigns.md`). Produtos avulsos: só os ativos com
@@ -416,7 +420,7 @@ opções, não aparece), usado em produtos, ofertas, clientes e no funil (leads)
   - Erros por linha: SKU ausente, com espaços, com mais de 60 caracteres ou repetido; nome ausente
   (novo) ou com menos de 2 caracteres; preço inválido; preço ausente em produto novo; unidade com
     mais de 10 caracteres; produto ativo com preço 0 — o da linha ou, em branco, o que já vale
-    ("Produto ativo precisa de preço maior que R$ 0,00", #54). Só as linhas válidas são gravadas.
+    ("Produto ativo precisa de preço maior que R$ 0,00"). Só as linhas válidas são gravadas.
   - **Prévia comparada com o cadastro** (mesmo padrão da importação de filiais): o campo que muda
     mostra o valor atual riscado embaixo (`dados.antes`, componente `ImportChangedValue`); linha
     igual ao cadastro é **"Sem alteração"** (`sem_alteracao`, não reenviada nem gravada). Avisos
@@ -430,8 +434,7 @@ opções, não aparece), usado em produtos, ofertas, clientes e no funil (leads)
   ISO ou data do Excel; fim vazio = indeterminada), Filiais (códigos ou "todas"), SKU, **UF** (sigla;
   vazia, "TODAS" ou `*` = Todas as UFs; ilegível = erro "UF inválida"), Tipo de desconto
   (`%`, `R$` ou `Preço promocional`), Desconto e **uma coluna por condição ativa** da empresa (pelo
-  nome ou pela chave; valor final, parcela ou total conforme a condição; em branco = a da tabela)
-  (#267). Tipo e Desconto em branco = à vista da tabela; a linha precisa do desconto ou de alguma
+  nome ou pela chave; valor final, parcela ou total conforme a condição; em branco = a da tabela). Tipo e Desconto em branco = à vista da tabela; a linha precisa do desconto ou de alguma
   condição. As linhas do mesmo SKU viram as linhas de preço do produto (SKU + UF repetidos = erro).
   Planilha antiga, sem UF e sem condições, continua igual. O **modelo** (`offerImportTemplate(companyId)`)
   sai com a coluna UF, as condições ativas e uma aba "Instruções". Reimportar pelo código **substitui a lista de
@@ -440,7 +443,7 @@ opções, não aparece), usado em produtos, ofertas, clientes e no funil (leads)
     tabela) derruba só a linha dela; o motor reconfere a linha "Todas as UFs" sem as linhas que caíram
     (`checkLines`, as UFs em que ela vale mudam). Produto inexistente, inativo ou com UF repetida
     derruba todas as linhas dele.
-  - **Erro da linha** (#256): formato, filial, escopo, repetição e também os do produto
+  - **Erro da linha**: formato, filial, escopo, repetição e também os do produto
     (`prepareOffers` no modo `skip`): "Produto não cadastrado: {SKU}. Cadastre em Produtos e importe
     de novo.", "Produto inativo: {SKU}" (se ainda não estava na oferta) e desconto inválido (texto
     do `offerDiscountError`, inclusive preço final R$ 0,00). A linha fica de fora e a oferta é
@@ -462,7 +465,7 @@ opções, não aparece), usado em produtos, ofertas, clientes e no funil (leads)
     problema recusa a oferta inteira ("443664: PR: 2X: o valor … maior que o da tabela em PR …").
     Cada item aceita `desconto` (como antes; vira a linha "Todas as UFs") ou `linhas[] { uf, desconto?,
     condicoes? }` — contrato e exemplos no OpenAPI (`public-api/openapi/spec.ts`).
-  - **Tabela de preços** (alerta D-P12): aba de UF confere a linha que vale nela; aba TODAS, todas as
+  - **Tabela de preços** (alerta de oferta): aba de UF confere a linha que vale nela; aba TODAS, todas as
     linhas do produto (só o à vista).
   - Auditoria `ImportacaoOfertas` (criadas, atualizadas, `semAlteracao`, recusadas).
 
@@ -470,15 +473,15 @@ opções, não aparece), usado em produtos, ofertas, clientes e no funil (leads)
 
 Item **Tabela de preços por UF** do menu "Importar" da lista de produtos (`PriceImportDialog`,
 permissão `products.prices.import`, sensível): diálogo com as abas **Importar | Histórico** (troca de
-passo animada). ADR 0004, fase 4.
+passo animada).
 
 - **Passo 1**: "A partir de" (`DatePicker`, hoje ou futuro; futuro = **agendada**) e o arquivo
   (react-dropzone). "Baixar modelo" (`GET .../price-imports/template`): colunas SKU, Nome (conferência)
   e uma por condição ativa (pelo nome), abas "TODAS" e "PR - Exemplo". O nome serve só para conferir
-  na prévia (aceita também "Descrição", como na tabela oficial da Ingá, ou "Nome"); nunca é gravado e a
+  na prévia (aceita também "Descrição", comum nas tabelas de preços de fornecedores, ou "Nome"); nunca é gravado e a
   tabela **não cria produto** — produto novo entra antes pela planilha de produtos.
 - **Leitura no navegador** (`readPriceWorkbook`): todas as abas; em cada uma, o cabeçalho é a linha
-  (até a 30ª) que tem a coluna **SKU ou CAI**, em qualquer coluna (na planilha da Ingá: linha 4, a
+  (até a 30ª) que tem a coluna **SKU ou CAI**, em qualquer coluna (ex.: linha 4, a
   partir da B). Vão para o servidor só as linhas abaixo dele, com o cabeçalho normalizado e o número
   da linha como o Excel mostra. Limite de 5.000 linhas somando as abas.
 - **Regra** (`classifyPriceImport`, no servidor, em `validate` e de novo na confirmação):
@@ -490,7 +493,7 @@ passo animada). ADR 0004, fase 4.
     ignoradas e **nunca gravadas**.
   - Valores numéricos ou texto brasileiro ("R$ 1.555,00"). A linha da tabela **substitui** o preço
     da UF a partir do dia: célula vazia numa parcelada = sem preço nela; a base é obrigatória.
-    Célula **0** (#54): produto ativo = linha com **erro** "Informe um preço maior que R$ 0,00 ou
+    Célula **0**: produto ativo = linha com **erro** "Informe um preço maior que R$ 0,00 ou
     deixe vazio ("coluna")"; produto inativo = sem preço nela (como antes).
     Condição **sem coluna** na planilha (ex.: uma condição nova da empresa) **mantém** o valor da linha
     atual da UF (também as arquivadas); a prévia avisa "Sem coluna na planilha (mantém o preço atual
@@ -499,7 +502,7 @@ passo animada). ADR 0004, fase 4.
     alteração** (igual ao que valeria no dia) ou **erro** (SKU em branco ou repetido na aba, valor
     inválido, sem preço base, produto não cadastrado — a tabela **não cria produto**). Linha sem SKU
     e sem preço (títulos, totais) é pulada.
-  - **Alerta de oferta** (D-P12, não bloqueia): oferta ativa que ainda vale no dia, com filial na UF
+  - **Alerta de oferta** (não bloqueia): oferta ativa que ainda vale no dia, com filial na UF
     da aba (ou para todas; a aba TODAS considera todas), cujo desconto em R$ ou preço promocional
     passa do novo preço à vista.
 - **Prévia** (`PriceImportPreview`): cartão por UF com os totais e a caixa "Importar {UF}" (marcada
@@ -547,14 +550,14 @@ migração `product-prices-import-permission` (uma vez) dá `products.prices.imp
 
 `__tests__/app/api/{offers,products,offers-import,quotes,product-prices,price-imports}.test.ts`,
 `__tests__/features/products/{pricing,price-import,price-vigencia-job,price-rules,product-import}.test.ts`,
-`__tests__/features/offers/offer-pricing.test.ts`, `__tests__/features/offers/{offer-lines,offer-lines-editor}.test.ts(x)` (#267),
+`__tests__/features/offers/offer-pricing.test.ts`, `__tests__/features/offers/{offer-lines,offer-lines-editor}.test.ts(x)`,
 `__tests__/features/funnel/{quote-pricing,quote-conditions}.test.ts`, `__tests__/features/sales-agent/commerce-service.test.ts`,
 `__tests__/features/campaigns/{campaign-offer-prices,offer-picker}.test.tsx`, `__tests__/app/api/campaigns.test.ts` (submissão com oferta sem preço),
 `__tests__/features/products/{product-prices-ui,price-import-ui}.test.tsx`,
 `__tests__/features/data-sources/offers-engine.test.ts`,
 `__tests__/features/spreadsheet-import/workflow.test.tsx` (reenvio das linhas sem alteração na carga de ofertas),
 `__tests__/features/offers/catalog-components.test.tsx`, `__tests__/features/offers/offer-header-fields.test.tsx`,
-`__tests__/components/toggle-card.test.tsx`, `__tests__/components/search-picker.test.tsx`,
+`__tests__/components/crm/toggle-card.test.tsx`, `__tests__/components/crm/search-picker.test.tsx`,
 `__tests__/features/funnel/quote-editor.test.tsx`,
 `__tests__/lib/db/products-and-offers-migration.test.ts`,
 `__tests__/features/cadastros/list-filters-pages.test.tsx`.

@@ -31,7 +31,7 @@ const TREND_COLOR: Record<Trend, string> = {
     sem_base: "text-muted-foreground",
 }
 
-/** Cartão de indicador: número animado e tendência contra o período anterior (FR-063). */
+/** Cartão de indicador: número animado e tendência contra o período anterior. */
 export function IndicatorCard({ title, value, format = "number", icon, hint, critical, variation = false, className }: IndicatorCardProps) {
     const indicator = value !== null && typeof value === "object" ? value : null
     const number = indicator ? indicator.valor : value

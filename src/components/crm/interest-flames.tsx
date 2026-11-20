@@ -5,7 +5,7 @@ import { motion, useReducedMotion } from "framer-motion"
 import { Flame } from "lucide-react"
 import { cn } from "@/lib/zaturno/utils"
 
-/** Significado de cada nível de interesse 0–5 (FR-029). */
+/** Significado de cada nível de interesse 0–5. */
 export const INTEREST_LABELS = ["sem interesse", "respondeu", "perguntou sobre produto", "informou necessidade", "pediu preço ou tem cotação", "cotação com quantidade e prazo"] as const
 
 const SIZES = {
@@ -23,7 +23,7 @@ interface InterestFlamesProps {
     "aria-labelledby"?: string
 }
 
-/** Nível de interesse 0–5 em "foguinhos" (como no protótipo), com prévia ao passar o mouse. */
+/** Nível de interesse 0–5 em "foguinhos", com prévia ao passar o mouse. */
 export function InterestFlames({ value, onChange, size = "sm", disabled = false, className, "aria-labelledby": labelledBy }: InterestFlamesProps) {
     const [hover, setHover] = useState<number | null>(null)
     const reduceMotion = useReducedMotion()

@@ -13,7 +13,7 @@ interface QuickClientDialogProps {
 }
 
 /**
- * Cadastro rápido de cliente (FR-017), usado na tela de clientes, no funil e no atendimento
+ * Cadastro rápido de cliente, usado na tela de clientes, no funil e no atendimento
  * sem sair da tela. Cria só o CLIENTE; o lead nasce por mensagem, pelo "+" do funil ou importação.
  */
 export function QuickClientDialog(props: QuickClientDialogProps) {

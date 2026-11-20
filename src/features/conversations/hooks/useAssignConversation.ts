@@ -14,7 +14,7 @@ import { conversationKeys, type ConversationListFilters } from "./useConversatio
 import { assignableSellerKeys } from "./useAssignableSellers"
 
 /**
- * Atribuir/transferir (GO-DEV-710) com resposta OTIMISTA: o responsável muda na hora no detalhe e
+ * Atribuir/transferir com resposta OTIMISTA: o responsável muda na hora no detalhe e
  * nas listas (a conversa sai do Bolsão com animação) e volta ao anterior em caso de falha, com toast.
  */
 

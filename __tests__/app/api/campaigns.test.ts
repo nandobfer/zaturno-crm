@@ -85,7 +85,7 @@ beforeEach(() => {
   })
 })
 
-describe('ciclo de vida (FR-048/FR-049)', () => {
+describe('ciclo de vida', () => {
   it('sem o limite de 24 h do número, submeter trava (409) sem mudar o status', async () => {
     const { DomainError } = await import('@/lib/auth/company-route')
     mocks.channelLimit.mockRejectedValue(new DomainError(409, 'Limite de 24 h do número em desenvolvimento', 'CHANNEL_LIMIT_UNAVAILABLE'))

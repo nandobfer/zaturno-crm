@@ -34,7 +34,7 @@ function ChoiceSelect<T extends string>({ label, value, options, labels, onChang
 }
 
 /**
- * Filtros só da visão Lista (GO-DEV-754): etapa (sem escolha = as 4 ativas), dias parado, cotação
+ * Filtros só da visão Lista: etapa (sem escolha = as 4 ativas), dias parado, cotação
  * e janela de 24 h. O Bolsão depende da #50 e aparece "Em desenvolvimento", sem controle ativo.
  */
 export function FunnelListFilters({ values, onChange }: { values: FunnelFilters; onChange: (patch: Partial<FunnelFilters>) => void }) {

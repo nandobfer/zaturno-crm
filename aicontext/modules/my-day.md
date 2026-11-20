@@ -1,8 +1,8 @@
-# Módulo: Meu dia e resumo matinal (issue #90)
+# Módulo: Meu dia e resumo matinal
 
-Tela **Meu dia** (`/[slug]/meu-dia`, primeiro item do menu **Vendas**, que por decisão do produto tem 9 itens com Visitas, issue #51)
+Tela **Meu dia** (`/[slug]/meu-dia`, primeiro item do menu **Vendas**, que por decisão do produto tem 9 itens com Visitas)
 e o **resumo matinal** no WhatsApp. Código em `src/features/my-day/`. Tudo é sobre a **própria carteira**:
-`auth.subjectId` (respeita o "visualizar como"), com as coberturas de hoje (issue #88).
+`auth.subjectId` (respeita o "visualizar como"), com as coberturas de hoje.
 
 Não confundir com a aba **Minhas filas** do Dashboard (antes chamada "Meu dia"; ver `dashboard.md`).
 
@@ -25,12 +25,12 @@ Não confundir com a aba **Minhas filas** do Dashboard (antes chamada "Meu dia";
     importância; clique abre a ficha; menu "…" (`ClientActionsMenu`) com Abrir a ficha, Agendar compromisso e
     Nova tarefa (estes dois com `agenda.own`, cliente e lead preenchidos). Mostra 20 e "Ver todos na Minha
     carteira".
-  - **Sugestões da IA**: não existe ainda (depende da #93); nada aparece.
+  - **Sugestões da IA**: não existe ainda; nada aparece.
 - Bloco sem permissão não é renderizado; sem nenhum dos dois grupos, um vazio geral.
 - Tempo real (`useMyDayRealtime`): eventos de tarefas, compromissos e carteira/leads. "Quem atender hoje" fica
   sob a chave da Minha carteira (`["clients", slug, "portfolio", "who-to-serve"]`), então tudo que refaz a
   carteira refaz o bloco.
-- Check-in e "Visita vencida há {n} dias" ficam para Visitas e check-in (#51).
+- Check-in e "Visita vencida há {n} dias" ficam para Visitas e check-in.
 
 ## Quem atender hoje (`who-to-serve-service.ts`, `utils/who-to-serve-reasons.ts`)
 
@@ -57,7 +57,7 @@ filtro. Sem `clients.portfolio` → 403 `MY_DAY_PORTFOLIO_FORBIDDEN`.
 Cartão recolhível com a situação numa frase ("Você recebe o resumo às 07:00, de segunda a sexta, no WhatsApp
 …", "Cadastre o seu celular…", "Você desligou…", "desligado na empresa"). Aberto: **Celular (WhatsApp)** só
 para leitura (o número de `users.telefone` ou "Cadastre o seu celular para receber o resumo matinal") com o
-link **"Alterar no perfil"** para `/perfil` — o celular é editado só no "Meu perfil" (#298, ver
+link **"Alterar no perfil"** para `/perfil` — o celular é editado só no "Meu perfil" (ver
 `users-access.md`) — e **Receber o resumo matinal** (`user_preferences.resumoMatinal.receber`, por empresa;
 `null` = recebe). `GET/PUT /api/{slug}/my-day/preferences` (`my_day.view`, schema `myDayPreferencesSchema`,
 só `receberResumo`; um `celular` enviado é ignorado), sempre de **quem está logado**: no "visualizar como" o
@@ -113,7 +113,7 @@ Detalhe na matriz de `permissions.md`.
   tarefa (critério 2), motivo na lista, "Nada para hoje." (critério 5), blocos por permissão.
 - `__tests__/features/tasks/task-service.test.ts` (`ate_hoje`) e `__tests__/lib/db/my-day-permission-migration.test.ts`.
 
-## Visitas no Meu dia (issue #51)
+## Visitas no Meu dia
 
 - Com Visitas ligado e `visits.checkin`, a visita em andamento aparece em destaque no topo
   (`VisitInProgressCard`: cliente, horário do check-in, tempo correndo e **Check-out**); check-in guardado no

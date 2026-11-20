@@ -16,7 +16,7 @@ interface ClientSidePanelProps {
 
 /**
  * Painel do cliente em modal lateral (`Sheet`), usado abaixo de 1024px. Na tela larga ele vira a
- * coluna ao lado da conversa (`ClientDockedPanel`, GO-DEV-900); o conteúdo é o mesmo.
+ * coluna ao lado da conversa (`ClientDockedPanel`); o conteúdo é o mesmo.
  */
 export function ClientSidePanel({ slug, clientId, conversationId, contactId, open, onOpenChange }: ClientSidePanelProps) {
     return (

@@ -35,7 +35,7 @@ export function ReadyAudiences({ items, loading, selectedId, selectedName, onApp
                     <Skeleton shape="rect" className="h-36" />
                 </div>
             ) : (
-                // Três por linha; a última linha ocupa a largura toda (como no protótipo).
+                // Três por linha; a última linha ocupa a largura toda.
                 <ul className="flex flex-wrap gap-3" aria-label="Públicos prontos">
                     <AnimatePresence initial={false}>
                         {(items ?? []).map((item) => {

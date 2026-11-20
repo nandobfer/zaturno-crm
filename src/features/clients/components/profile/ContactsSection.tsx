@@ -21,7 +21,7 @@ interface ContactsSectionProps {
 }
 
 /**
- * Contatos do cliente: um principal; celular (WhatsApp, só ele recebe campanha) e/ou fixo (FR-016).
+ * Contatos do cliente: um principal; celular (WhatsApp, só ele recebe campanha) e/ou fixo.
  * Contato da fonte dona: telefones travados e "remover" arquiva (a sincronização não o traz de volta).
  */
 export function ContactsSection({ clientId, clientName, clientOptOut, contacts, canEdit }: ContactsSectionProps) {

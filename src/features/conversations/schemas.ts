@@ -33,7 +33,7 @@ export type BolsaoCountQuery = z.infer<typeof bolsaoCountQuerySchema>
 /** "Selecionar todas": os mesmos filtros da lista, sem cursor nem limite. */
 export const conversationIdsQuerySchema = conversationListQuerySchema.omit({ cursor: true, limit: true })
 
-/** Atribuir/transferir (GO-DEV-710). O lote vai em blocos para caber no tempo da requisição. */
+/** Atribuir/transferir. O lote vai em blocos para caber no tempo da requisição. */
 export const ASSIGN_BATCH_MAX = 25
 const responsavelId = objectId.describe("Vendedor que vai atender")
 export const assignConversationSchema = z.object({ responsavelId })

@@ -15,7 +15,7 @@ import { authenticateApiToken, type InboundToken } from "../services/api-tokens"
 import { getEntitySource } from "../services/data-source-service"
 
 /**
- * API de entrada (ADR 0001): `POST /api/entrada/v1/{slug}/{entidade}` com `Authorization: Bearer
+ * API de entrada: `POST /api/entrada/v1/{slug}/{entidade}` com `Authorization: Bearer
  * crm_…`. Ordem: token (401) → empresa do slug entre as do token (a dele, ou as escolhidas no token
  * do sistema; senão a 404 genérica, nunca revela se a empresa existe) → o token pode enviar a entidade (403) → a fonte dona da entidade é a API de
  * entrada (409) → lote válido (400) → motor. Resposta: contagens e os itens ignorados com o motivo.

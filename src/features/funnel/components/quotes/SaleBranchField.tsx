@@ -32,7 +32,7 @@ interface SaleBranchFieldProps {
 const label = (branch: SaleBranch) => `${branch.nome} · ${branch.uf}`
 
 /**
- * Filial da venda da cotação (ADR 0004, D-P6): a UF dela define o preço e as ofertas que valem.
+ * Filial da venda da cotação: a UF dela define o preço e as ofertas que valem.
  * Padrão: a filial do cliente; troca só para filiais do escopo de cotações, com confirmação quando
  * já há itens (todos são recalculados).
  */

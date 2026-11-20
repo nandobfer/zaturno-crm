@@ -47,7 +47,7 @@ describe('índices dos modelos de negócio', () => {
   /**
    * Exceções justificadas: o inbound procura o número ANTES de saber a empresa (research R9); o
    * evento `template.status` procura o dono do template (o id da Meta é único) antes de saber a empresa;
-   * a API de entrada procura o token pelo hash antes de saber a empresa (ADR 0001); o último acesso
+   * a API de entrada procura o token pelo hash antes de saber a empresa; o último acesso
    * é lido por usuário em todas as empresas dele (tela de seleção de empresa); o consumo de IA
    * (`ai_usage_logs`) é global por uso (`feature`, sem empresa em chamadas de teste) e por chave de API
    * do provedor (`provider + apiKeyId`, filtro da aba Consumo da integração global), o consumo do

@@ -21,7 +21,7 @@ interface ClientSelectionBarProps {
 const number = (value: number) => value.toLocaleString("pt-BR")
 const LABEL = { singular: "cliente selecionado", plural: "clientes selecionados" }
 
-/** Barra fixa da seleção na lista de clientes (GO-DEV-873): exportar os marcados ou todos os do filtro. */
+/** Barra fixa da seleção na lista de clientes: exportar os marcados ou todos os do filtro. */
 export function ClientSelectionBar({ selection, total, loadedIds, pending, onExport }: ClientSelectionBarProps) {
     const count = selection.count(total)
     const mode = selection.allFilter ? "all" : total > loadedIds.length && selection.stateOf(loadedIds) === true ? "offer" : null

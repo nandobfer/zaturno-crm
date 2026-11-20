@@ -10,7 +10,7 @@ import { cn } from "@/lib/zaturno/utils";
  */
 export type StatusAppearance = "neutral" | "information" | "warning" | "success" | "danger" | "discovery";
 
-/** Adaptação do CRM (ADR 0005, acabamento da #186): status em pílula. */
+/** Adaptação do CRM: status em pílula. */
 const lozengeVariants = cva(
   "inline-flex h-250 max-w-full shrink-0 items-center gap-050 rounded-circle px-100 text-heading-xxsmall whitespace-nowrap",
   {

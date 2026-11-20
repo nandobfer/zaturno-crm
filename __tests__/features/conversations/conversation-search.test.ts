@@ -28,7 +28,7 @@ beforeEach(() => {
   mocks.messageFind.mockReturnValue([{ conversationId: SPOKEN_CONVERSATION }, { conversationId: SPOKEN_CONVERSATION }])
 })
 
-describe('busca do Atendimento nas transcrições (GO-DEV-768)', () => {
+describe('busca do Atendimento nas transcrições', () => {
   it('encontra a conversa em que o cliente falou a palavra num áudio (só da empresa, só recebidos)', async () => {
     const and = await buildConversationListFilter(ctx, { busca: 'Colheitadeira' } as never)
     const filter = mocks.messageFind.mock.calls[0]![0] as { companyId: string; direcao: string; transcricaoBusca: RegExp }

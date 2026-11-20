@@ -25,7 +25,7 @@ import { SalesAgentTab } from "./sales-agent/SalesAgentTab"
 import { TeamTab } from "./TeamTab"
 
 /**
- * Dashboard da empresa (US5): abas por papel, filtros na URL e aba lembrada entre sessões.
+ * Dashboard da empresa: abas por papel, filtros na URL e aba lembrada entre sessões.
  * `agentInUse` (resolvido no servidor): a empresa usa o Agente Vendedor, então a aba dele existe.
  */
 export function DashboardView({ agentInUse = false }: { agentInUse?: boolean }) {

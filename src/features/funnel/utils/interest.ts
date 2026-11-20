@@ -1,7 +1,7 @@
 import type { LeadStage } from "../constants"
 
 /**
- * Interesse efetivo 0–5 (FR-029): 0 para opt-out ou quem nunca respondeu; mínimo 1 se
+ * Interesse efetivo 0–5: 0 para opt-out ou quem nunca respondeu; mínimo 1 se
  * respondeu; mínimo 4 com cotação aberta; teto 3 com mais de 7 dias sem movimentação e teto 2
  * com mais de 14 (redução aplicada na EXIBIÇÃO, não gravada).
  */

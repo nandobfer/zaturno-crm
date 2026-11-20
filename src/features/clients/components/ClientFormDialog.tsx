@@ -119,7 +119,7 @@ export interface ScopedPlacement {
  * física/jurídica) | Sistema (filial, se houver — na edição, trocá-la exige `clients.branch.edit` e o
  * motivo —, e vendedor) | Contatos (só no cadastro — na
  * edição, contatos são geridos na ficha). Passo a passo ao cadastrar, salto para a aba com erro.
- * Cadastrar cria o CLIENTE — nunca o lead (FR-019).
+ * Cadastrar cria o CLIENTE — nunca o lead.
  */
 export function ClientFormDialog({ open, onOpenChange, client, onCreated, initialContact, placement }: ClientFormDialogProps) {
     const isEditMode = client !== undefined

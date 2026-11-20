@@ -12,11 +12,11 @@ interface DashboardFiltersProps {
     values: DashboardFiltersValues
     onChange: (values: DashboardFiltersValues) => void
     campaigns: CampaignOption[]
-    /** Filiais visíveis; o filtro só aparece com mais de uma (FR-062). */
+    /** Filiais visíveis; o filtro só aparece com mais de uma. */
     branches: CompanyBranchOption[]
 }
 
-/** Filtros do dashboard (FR-062): período, campanha e filial — todos na URL. */
+/** Filtros do dashboard: período, campanha e filial — todos na URL. */
 export function DashboardFilters({ values, onChange, campaigns, branches }: DashboardFiltersProps) {
     const set = (patch: Partial<DashboardFiltersValues>) => onChange({ ...values, ...patch })
     return (

@@ -17,7 +17,7 @@ import type { BranchDto, CompanyDto } from '@/features/companies/types'
 afterEach(cleanup)
 
 const company = {
-  id: 'c1', nome: 'Ingá Pneus', slug: 'inga', ativa: true, entrada: true, filialEntradaId: null,
+  id: 'c1', nome: 'Órbita Pneus', slug: 'orbita', ativa: true, entrada: true, filialEntradaId: null,
   corPrimaria: '#0B57C4', corSecundaria: '#0B57C4', descricao: '', icone: 'predio', menu: 'marca', logoUrl: null, capa: null,
 } as unknown as CompanyDto
 const branches = [{ id: 'b1', codigo: '01', nome: 'Matriz' }] as unknown as BranchDto[]

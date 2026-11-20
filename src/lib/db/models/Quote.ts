@@ -7,7 +7,7 @@ import { PROPOSAL_SEND_KINDS, PROPOSAL_SEND_STATUSES, type ProposalSendKind, typ
  * Cotação (`quotes`): qualquer produto ATIVO do catálogo. Com oferta cotável (ativa, vigente, da
  * filial da venda), entra pelo menor preço de oferta; sem oferta, pelo preço de tabela. O preço é
  * CONGELADO no momento da inclusão, pela UF da filial da venda, e vira o PISO (`pisoPreco`): o
- * vendedor pode negociar acima, nunca abaixo. Total calculado no servidor (FR-022a, ADR 0004).
+ * vendedor pode negociar acima, nunca abaixo. Total calculado no servidor.
  * Situações: aberta → aceita (conversão com esta cotação escolhida) ou cancelada (manual, outra
  * escolhida na conversão ou volta de etapa).
  *
@@ -180,7 +180,7 @@ quoteSchema.index({ companyId: 1, codigo: 1 }, { unique: true, partialFilterExpr
 quoteSchema.index({ companyId: 1, "envios.messageId": 1 })
 // Histórico de documentos na página do cliente.
 quoteSchema.index({ companyId: 1, clientId: 1, createdAt: -1 })
-// Cotações não fechadas (GO-DEV-968): abertas da empresa e aceitas de cada cliente (migração `unclosed-quotes-index`).
+// Cotações não fechadas: abertas da empresa e aceitas de cada cliente (migração `unclosed-quotes-index`).
 quoteSchema.index({ companyId: 1, status: 1, clientId: 1 })
 
 export const Quote: Model<IQuote> = (mongoose.models.Quote as Model<IQuote>) || mongoose.model<IQuote>("Quote", quoteSchema)

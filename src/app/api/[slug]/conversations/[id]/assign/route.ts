@@ -5,7 +5,7 @@ import { assignOrTransferConversation } from "@/features/conversations/services/
 
 /**
  * POST /api/{slug}/conversations/{id}/assign — atribui (sem responsável, inclusive do Bolsão) ou
- * transfere (com responsável) a conversa para `responsavelId` (GO-DEV-710).
+ * transfere (com responsável) a conversa para `responsavelId`.
  */
 export const POST = withCompanyRoute<{ id: string }>(
     async ({ req, ctx, params }) => {

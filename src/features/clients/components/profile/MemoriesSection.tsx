@@ -21,7 +21,7 @@ interface MemoriesSectionProps {
 }
 
 /**
- * Memórias do vendedor (FR-030), escritas pela equipe: até 8 ativas; arquivar tem "Desfazer" no
+ * Memórias do vendedor, escritas pela equipe: até 8 ativas; arquivar tem "Desfazer" no
  * toast. As memórias do Agente Vendedor ficam no bloco "Memórias do agente".
  */
 export function MemoriesSection({ clientId, memories, canEdit }: MemoriesSectionProps) {

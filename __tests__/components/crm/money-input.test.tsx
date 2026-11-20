@@ -221,7 +221,7 @@ describe('MoneyInput: allowEmpty (vazio ≠ 0)', () => {
   })
 })
 
-describe('MoneyInput: aviso de caractere recusado (GO-DEV-849)', () => {
+describe('MoneyInput: aviso de caractere recusado', () => {
   const hint = () => screen.queryByText(REJECTED_INPUT_MESSAGE)
 
   it('digitar -500abc mostra 5,00 e avisa que sinal e letras foram recusados', () => {

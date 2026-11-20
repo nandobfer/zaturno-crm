@@ -1,5 +1,5 @@
 /**
- * Central de alertas (#166, GO-DEV-958). Tipos, faixas, prazos e textos fixos — fonte única para o
+ * Central de alertas. Tipos, faixas, prazos e textos fixos — fonte única para o
  * motor (servidor), as APIs e as telas.
  */
 

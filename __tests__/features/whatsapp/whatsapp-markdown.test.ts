@@ -36,8 +36,8 @@ describe('formatação do WhatsApp', () => {
     expect(stripWhatsAppFormatting('Olá *Ana*, _tudo_ ~bem~?')).toBe('Olá Ana, tudo bem?')
   })
 
-  it('prévia da última mensagem: tira negrito, itálico, riscado e monoespaçado (GO-DEV-807)', () => {
-    expect(stripWhatsAppFormatting('*BLACK FRIDAY INGÁ*')).toBe('BLACK FRIDAY INGÁ')
+  it('prévia da última mensagem: tira negrito, itálico, riscado e monoespaçado', () => {
+    expect(stripWhatsAppFormatting('*BLACK FRIDAY ÓRBITA*')).toBe('BLACK FRIDAY ÓRBITA')
     expect(stripWhatsAppFormatting('_promoção_')).toBe('promoção')
     expect(stripWhatsAppFormatting('~R$ 500~')).toBe('R$ 500')
     expect(stripWhatsAppFormatting('```código```')).toBe('código')

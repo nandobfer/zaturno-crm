@@ -9,7 +9,7 @@ import { sanitizeVisibleColumns, type TableColumnKey } from "../utils/lead-table
 import { buildLeadRows, resolveSelection } from "./lead-table-query"
 
 /**
- * Exportar da visão Lista (GO-DEV-754, `funnel.export`): planilha com os leads selecionados (ou
+ * Exportar da visão Lista (`funnel.export`): planilha com os leads selecionados (ou
  * todos os do filtro) e só as colunas visíveis, na ordem da lista. Auditada (`EXPORTAR`).
  */
 

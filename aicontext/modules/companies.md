@@ -17,10 +17,10 @@ mesmo app, no mesmo domínio e banco. A empresa é resolvida pelo `slug` da URL.
   `CompanyAccess`, uma linha por usuário + empresa, upsert, sem auditoria por ser preferência de
   navegação; falha só vai ao log e nunca impede o acesso) e atualiza `User.ultimaEmpresaId` e
   `User.ultimoAcesso` (o "Último acesso" da edição de usuário) em **toda** entrada, inclusive na mesma
-  empresa (#319).
+  empresa.
 - Trocar de empresa = navegar para outro slug.
 
-## Entrada pelo `/` e hub de CRMs (#190)
+## Entrada pelo `/` e hub de CRMs
 
 - `src/app/page.tsx`: **dois ou mais CRMs** → hub; **um** → direto para a primeira tela permitida dele
   (`companyHomeHref`: o Dashboard se liberado, senão o primeiro item do menu, com as telas que
@@ -28,10 +28,10 @@ mesmo app, no mesmo domínio e banco. A empresa é resolvida pelo `slug` da URL.
   bloqueio de "nenhum"); **nenhum**
   → "Nenhum CRM liberado" / "Você ainda não tem acesso a nenhum CRM. Fale com o administrador do grupo."
   (`NoCompanyAccess`), com o cabeçalho padrão (menu do usuário com Administração para quem acessa alguma
-  tela dela, e "Visualizar como") e só o aviso e Sair no corpo (#225). Sem sessão, login.
+  tela dela, e "Visualizar como") e só o aviso e Sair no corpo. Sem sessão, login.
 - Links para um CRM (hub, recentes, seletor de CRM, cadastro da empresa, 404 interna) apontam para a raiz
   `/{slug}`, que redireciona à primeira tela permitida ou, sem nenhuma, mostra o aviso "Acesso negado"
-  ali mesmo, sem redirecionar (#225).
+  ali mesmo, sem redirecionar.
 - O hub (`features/companies/components/hub/CompanyHub`) usa a casca `HubShell` (menu Início, Meus CRMs com
   o ícone de cada CRM e Grupo › Administração). Na tela, o termo é **"CRM"**:
   - cabeçalho **"Seus CRMs"** / "Cada empresa com a própria identidade. Escolha uma para começar." (sem
@@ -59,7 +59,7 @@ mesmo app, no mesmo domínio e banco. A empresa é resolvida pelo `slug` da URL.
 - Os dados vêm com a página (Server Component): não há estado de carregamento no navegador; erro do
   servidor cai na página de erro do app.
 
-## Seletor de CRM na barra superior (`CompanySwitcher`, #188/#189)
+## Seletor de CRM na barra superior (`CompanySwitcher`)
 
 - Dentro de um CRM, depois do selo. "Início do hub" (ícone de grade) e os CRMs da pessoa, do último
   acessado ao mais antigo, cada um com o **ícone na cor da empresa** (o logo não entra na lista), o nome e
@@ -68,7 +68,7 @@ mesmo app, no mesmo domínio e banco. A empresa é resolvida pelo `slug` da URL.
 - Endereço desconhecido numa empresa válida mostra `ShellNotFound` dentro do shell
   (`src/app/[slug]/[...rest]/page.tsx`); slug inválido segue na 404 genérica.
 
-## Identidade visual (aba Tema, #189)
+## Identidade visual (aba Tema)
 
 - Vem do cadastro: cor (`Company.cores.primaria`), logo (`Company.logo`), **ícone** (`icone`: prédio —
   padrão —, loja, carro, caminhão, trator, broto, trigo, armazém, fábrica, carrinho; `src/lib/companies/identity.ts`,
@@ -107,7 +107,7 @@ Serviço `src/features/companies/services/company-service.ts`; schemas compartil
 
 Toda criação/alteração grava auditoria (`Empresa`, `CRIAR`/`ATUALIZAR`, só campos alterados).
 
-**Abas** (`CompanyDetailPage`, `?aba=`, como no protótipo): **Dados gerais** (nome, identificador, ativa,
+**Abas** (`CompanyDetailPage`, `?aba=`): **Dados gerais** (nome, identificador, ativa,
 entrada, filial de entrada; `companyDataSchema`), **Tema** (`companyThemeSchema`),
 **Regionais** e **Filiais** (com a importação por planilha). Empresa nova só tem Dados gerais até ser salva; as
 abas ficam montadas, então trocar de aba não perde o que foi digitado.

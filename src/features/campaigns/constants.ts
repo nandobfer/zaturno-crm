@@ -19,7 +19,7 @@ export const CAMPAIGN_STATUS_LABEL: Record<CampaignStatus, string> = {
     abortada: "Abortada",
 }
 
-/** Edição de tudo em Rascunho e Agendada (FR-050); em Aguardando aprovação, só quem submeteu (#293). */
+/** Edição de tudo em Rascunho e Agendada; em Aguardando aprovação, só quem submeteu (#293). */
 export const EDITABLE_STATUSES: readonly CampaignStatus[] = ["rascunho", "agendada"]
 
 /**
@@ -88,7 +88,7 @@ export function frequencyBand(dias: number | null | undefined): FrequencyBand {
 
 /** Lista de clientes importada por planilha (CNPJ/CPF): o mesmo limite de linhas da importação. */
 export const AUDIENCE_LIST_MAX = 5000
-/** Cabeçalho do modelo da lista — o mesmo da "Lista para campanha" exportada em Clientes (GO-DEV-873). */
+/** Cabeçalho do modelo da lista — o mesmo da "Lista para campanha" exportada em Clientes. */
 export const AUDIENCE_LIST_HEADERS = { documento: "CNPJ/CPF", cliente: "Cliente (opcional)" } as const
 
 /** Ações da alteração de campanha em andamento (#293): só o histórico, nunca a aprovação da campanha. */

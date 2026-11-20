@@ -29,7 +29,7 @@ function Field({ decimais, initial = '', onValue }: { decimais: 0 | 2; initial?:
 
 const input = () => document.getElementById('n') as HTMLInputElement
 
-describe('NumberInput (GO-DEV-764)', () => {
+describe('NumberInput', () => {
   it('digitar coloca o ponto de milhar; sinal de menos e letras não entram', () => {
     render(<Field decimais={0} />)
     fireEvent.change(input(), { target: { value: '-3500x' } })
@@ -66,7 +66,7 @@ describe('NumberInput (GO-DEV-764)', () => {
   })
 })
 
-describe('NumberInput: aviso de caractere recusado (GO-DEV-849)', () => {
+describe('NumberInput: aviso de caractere recusado', () => {
   const hint = () => screen.queryByText(REJECTED_INPUT_MESSAGE)
 
   it('digitar -3 mantém 3 e avisa que o sinal foi recusado; a próxima digitação válida tira o aviso', () => {

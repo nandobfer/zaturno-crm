@@ -13,7 +13,7 @@ import { campaignKeys } from "./useCampaigns"
 const DEBOUNCE_MS = 400
 
 /**
- * Público estimado e régua de exclusão em tempo real (FR-052), com debounce enquanto o
+ * Público estimado e régua de exclusão em tempo real, com debounce enquanto o
  * segmento é editado. Cada cliente conta só no primeiro motivo de exclusão (regra do servidor).
  * O que a campanha divulga (`campanha`) vai sempre junto: base dos indicados do Garimpeiro e do
  * atalho "Produtos da campanha" do filtro de compra (issue #125).

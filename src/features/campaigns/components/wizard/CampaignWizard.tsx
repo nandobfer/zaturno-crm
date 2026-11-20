@@ -43,7 +43,7 @@ interface CampaignWizardProps {
 }
 
 /**
- * Assistente de 5 etapas (FR-051–FR-058) em página: cabeçalho com voltar, stepper do Smart Desk,
+ * Assistente de 5 etapas em página: cabeçalho com voltar, stepper do Smart Desk,
  * card da etapa com o público ao lado e rodapé de ações abaixo. Navegação livre entre as etapas;
  * "Salvar rascunho" em qualquer etapa; submeter exige todas as etapas completas. Em andamento (#293), o
  * "Editar" libera só alguns campos e a alteração vai para aprovação.

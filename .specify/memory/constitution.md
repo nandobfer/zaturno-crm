@@ -1,31 +1,28 @@
 <!--
 SYNC IMPACT REPORT
 ==================
-Version Change: 2.1.0 → 3.0.0 (MAJOR: Princípio VI redefinido)
+Version Change: 3.0.0 → 3.1.0 (MINOR: Princípio III atualizado; produto renomeado)
 Modified Principles:
-  - VI. Integrações Externas por Contrato Oficial: a integração com o sistema externo de
-    mensageria WhatsApp foi removida; WhatsApp (atendimento, templates e disparo/agendamento de
-    campanhas) passa a ser construído dentro do produto, hoje em desenvolvimento.
-Modified Sections:
-  - Processos em background e Definition of Ready: sem dependência de sistema externo de
-    mensageria; disparo e agendamento de campanhas continuam proibidos no agendador próprio.
+  - III. Multi-Empresa por Slug, Simples e Isolado: o escopo de filial passa ao modelo de escopos
+    generalizados do `@nandobfer/perfix` — `empresa` (acesso à empresa), `filial` e `carteira`
+    —, consistente com `aicontext/modules/permissions.md`.
+Modified Sections: título (produto renomeado para "Zaturno CRM").
 Added Sections: nenhuma
 Removed Sections: nenhuma
-Motivação: remoção da integração externa de WhatsApp; o canal será reconstruído no produto numa
-entrega própria.
-Templates Requiring Updates: `AGENTS.md` (seções 1, 2, 3, 5, 7 e 10), `aicontext/` (README,
-diretrizes, integrações, campanhas, configurações, atendimento, permissões), atualizados na mesma
-mudança.
+Motivação: alinhar a constituição ao modelo de escopos já implementado e ao novo nome do produto.
+Templates Requiring Updates: `AGENTS.md` (seções 1, 3, 5, 6 e 9) e `aicontext/` (README,
+diretrizes, uso geral, tema e permissões), atualizados na mesma mudança.
 Follow-up TODOs: nenhum.
 
-Histórico anterior: 2.0.0 → 2.1.0 (MINOR) — branch `qa` com deploy automático na Vercel
-(GO-DEV-999, #295); 1.2.0 → 2.0.0 (MAJOR) — removida a regra de incrementar a versão em
-`package.json` a cada commit (GO-DEV-887, #210); 1.1.0 → 1.2.0 (MINOR) — canais privados
-globais, stack adotada e processos em background com variante Vercel (spec 001, US8).
+Histórico anterior: 2.1.0 → 3.0.0 (MAJOR) — Princípio VI redefinido, integração externa de
+WhatsApp removida; 2.0.0 → 2.1.0 (MINOR) — branch `qa` com deploy automático na Vercel;
+1.2.0 → 2.0.0 (MAJOR) — removida a regra de incrementar a versão em `package.json` a cada
+commit; 1.1.0 → 1.2.0 (MINOR) — canais privados globais, stack adotada e processos em
+background com variante Vercel.
 ==================
 -->
 
-# CRM Marketing Campanhas Constitution
+# Zaturno CRM Constitution
 
 ## Core Principles
 
@@ -68,10 +65,13 @@ previsível por humanos e agentes de IA.
   se a empresa existe).
 - Trocar de empresa é navegar para outro slug; a sessão MUST NOT ficar presa a uma empresa.
 - Empresas têm filiais. Usuários são vinculados a empresas e, opcionalmente, a filiais de cada
-  empresa. Cargos são globais; um cargo MAY restringir os dados às filiais vinculadas ao usuário
-  na empresa acessada (mesmo modelo do Smart Desk). Com restrição e sem vínculo, o escopo MUST
-  ser vazio, nunca global. Ordem de verificação: autenticação → acesso à empresa (404) →
-  permissão (403) → escopo de filial.
+  empresa. Cargos são globais e MAY restringir escopos definidos pelo CRM (mesmo modelo do Smart
+  Desk, generalizado no `@nandobfer/perfix`): `empresa` (sem a restrição, o cargo acessa todas
+  as empresas ativas; com ela, só as vinculadas ao usuário), `filial` (filiais vinculadas ao
+  usuário na empresa acessada; exige `empresa`) e `carteira` (itens próprios e sem responsável).
+  A restrição vence entre cargos; com restrição e sem valores, o escopo MUST ser vazio, nunca
+  global. Ordem de verificação: autenticação → acesso à empresa (404) → permissão (403) →
+  escopos.
 - Identidade visual (cores, logo) é configuração da empresa e MUST ser aplicada a partir do
   cadastro da empresa, nunca hardcoded.
 - Vocabulário oficial: "empresa", `companyId`, coleção `companies`. O termo "tenant" e cerimônias
@@ -309,4 +309,4 @@ Emendas exigem:
 - Retrospectivas SHOULD apontar lacunas ou ambiguidades; violações recorrentes MUST ser
   analisadas.
 
-**Version**: 3.0.0 | **Ratified**: 2026-09-25 | **Last Amended**: 2026-11-20
+**Version**: 3.1.0 | **Ratified**: 2026-09-25 | **Last Amended**: 2026-11-21

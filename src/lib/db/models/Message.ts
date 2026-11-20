@@ -31,7 +31,7 @@ export const MEDIA_STATUSES = ["pendente", "disponivel", "expirada", "falha"] as
 export type MediaStatus = (typeof MEDIA_STATUSES)[number]
 
 /**
- * Transcrição automática de áudio recebido (GO-DEV-768). Ausente = áudio antigo (ou recebido sem
+ * Transcrição automática de áudio recebido. Ausente = áudio antigo (ou recebido sem
  * transcrição configurada): o balão oferece "Transcrever". Só leitura: ninguém edita o texto.
  */
 export const TRANSCRIPTION_STATUSES = ["pendente", "processando", "pronta", "falha"] as const
@@ -145,7 +145,7 @@ export interface IMessage {
     autor: "cliente" | "usuario" | "sistema" | "agente"
     agente?: { nome: string; sessionId: Types.ObjectId } | null
     userId: Types.ObjectId | null
-    /** Perfil de quem enviou, gravado no envio (GO-DEV-752). Antigas: ausente. */
+    /** Perfil de quem enviou, gravado no envio. Antigas: ausente. */
     autorPerfil?: string | null
     /** Enviada por quem não era o responsável da conversa naquele momento. */
     porOutro?: boolean

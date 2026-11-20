@@ -8,7 +8,7 @@ import { loadViewAsTarget } from "@/lib/auth/view-as"
 export type SellerScope = null | "global" | string[]
 
 /**
- * Vendedor ELEGÍVEL para receber uma conversa (GO-DEV-708): perfil ativo (não pendente nem
+ * Vendedor ELEGÍVEL para receber uma conversa: perfil ativo (não pendente nem
  * desativado), acesso à empresa (vínculo, ou nenhum cargo restringe `empresa`), a filial da
  * conversa dentro do escopo `filial` de `conversations.view` e a permissão `conversations.take`.
  * Cargos e vínculos vêm da atribuição (`users.atribuicao`, cache curto de `loadViewAsTarget`).

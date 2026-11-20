@@ -15,7 +15,7 @@ export const dashboardKeys = {
     data: (slug: string, endpoint: DashboardEndpoint, filters: DashboardFilters) => ["dashboard", slug, endpoint, filters] as const,
 }
 
-/** Consulta de uma aba: cada aba tem o seu estado de carregamento/erro independente (FR-071). */
+/** Consulta de uma aba: cada aba tem o seu estado de carregamento/erro independente. */
 export function useDashboardQuery<T>(endpoint: DashboardEndpoint, filters: DashboardFilters) {
     const slug = useCompanySlug()
     return useQuery({

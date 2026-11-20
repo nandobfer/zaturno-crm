@@ -1,10 +1,13 @@
 # Fontes de dados por empresa
 
-Decisão: `adrs/0001-fontes-de-dados-por-empresa.md`. Plano: `docs/pre-development/fontes-de-dados/Plano-de-Acao-Fontes-de-Dados.md`.
+Decisões que orientam o módulo: empresa nova pluga por um conector (API de entrada ou planilha), nunca
+por código específico dela; **uma fonte dona por entidade** (sem prioridade por campo entre fontes); o
+formato do CRM é um contrato versionado — mudança que quebra compatibilidade ganha uma versão nova da API
+de entrada (`v2`).
 
 O CRM é white label: cada empresa escolhe de onde vêm os seus **clientes, produtos, ofertas,
-estoque e histórico de compras** (estoque: issue #116, detalhes em `stock.md`; histórico de compras:
-issue #125, detalhes em `purchase-history.md`).
+estoque e histórico de compras** (estoque: detalhes em `stock.md`; histórico de compras:
+detalhes em `purchase-history.md`).
 **Regionais e filiais não são fonte** (decisão de 16/10/2026): são do cadastro do CRM, em
 Administração › Empresas (`branches.edit`, ou por planilha com `branches.import`) — a API de entrada
 não recebe regionais nem filiais. O CRM conhece só o **formato do CRM**; cada fonte é um
@@ -31,7 +34,7 @@ nem liberação de conector por empresa.
   estoque aparece). Opções: Planilha (`ensureSource(..., "planilha")`) e API de entrada. A importação
   por planilha só é aceita com a fonte = Planilha e a API só com a fonte = API (409). O token da API
   ganha **Estoque** em "Pode enviar" e `POST /api/entrada/v1/{slug}/estoque`.
-- **Histórico de compras** (`historicoCompras`, issue #125): sem fonte = "Não usar histórico de compras"
+- **Histórico de compras** (`historicoCompras`): sem fonte = "Não usar histórico de compras"
   (filtro "Compra de produtos" e Demanda prevista indisponíveis, com o motivo). Opções: Planilha (botão
   "Importar planilha" na própria linha, `purchase_history.import`) e API de entrada
   (`POST /api/entrada/v1/{slug}/historico-compras`).
@@ -45,11 +48,11 @@ nem liberação de conector por empresa.
   com filiais e sem filial no item: "informe a filial"); **campo omitido mantém o valor atual** e
   `null` limpa (a API pode mandar só o que mudou); campos da fonte sobrescritos e travados na tela
   ("Cliente do {fonte}: …", 409 `ERP_MANAGED` com o nome da fonte); **vendedor nunca vem da fonte**
-  (issue #86: o dono é definido só no CRM; `vendedorEmail` é aceito e ignorado — `deprecated` na
+  (o dono é definido só no CRM; `vendedorEmail` é aceito e ignorado — `deprecated` na
   OpenAPI; cliente novo da fonte nasce no Bolsão, "Nunca teve dono"); contato da fonte
   (`origem: "fonte"` + `fonteId` da fonte que o criou; o só-fixo é adotado pela fonte nova) com
   celular e/ou fixo; `ultimaCompraEm` só muda quando a fonte informa; `faturamento12m` (API de
-  entrada, opcional, R$ ≥ 0; issue #87) grava o faturamento de 12 meses do cliente em
+  entrada, opcional, R$ ≥ 0) grava o faturamento de 12 meses do cliente em
   `totalCompra12m`, base da Importância do cliente (omitido mantém; `null` limpa e o CRM volta a
   somar as vendas convertidas). Item inválido conta em `ignorados` (`dados inválidos`, `documento
   inválido`, `filial inexistente no CRM`, `informe a filial`) e os primeiros 200 vão em
@@ -57,13 +60,13 @@ nem liberação de conector por empresa.
 - **Fim de cada motor**: `markSyncSuccess`,
   auditoria `SincronizacaoFonte`/`IMPORTAR` (com fonte e conector), log com `companyId`, Pusher
   `clients-synced` e o recálculo da Importância depois da resposta (`scheduleImportanceRecalc`).
-- **Campos personalizados da fonte** (ADR 0002): cada conector declara as colunas que lê para os
+- **Campos personalizados da fonte**: cada conector declara as colunas que lê para os
   campos do cliente (`colunasCampos`); o campo "preenchido pela fonte" se liga a uma delas. Hoje
   nenhum conector declara colunas: a API de entrada manda os campos "da fonte" pela chave, em
   `campos` (validados por `sourceFieldValues`, `engine/custom-fields.ts`). Ver `modules/custom-fields.md`.
 - **Situação da sincronização**: `getSyncState(fonteId, entidade)` — base do aviso "último
   envio/importação em" e de "a sincronização de dd/mm falhou" (`markSyncFailure`).
-- **Painéis da ficha** (compras, crédito, frota; ADR 0002): mecanismo genérico mantido inerte. Cada
+- **Painéis da ficha** (compras, crédito, frota): mecanismo genérico mantido inerte. Cada
   conector com painéis teria um **provedor** (`PanelProvider`, `src/features/data-sources/panels/provider.ts`;
   hoje `PANEL_PROVIDERS = {}`) que devolve o contrato dos painéis (`panels/types.ts`). O serviço
   (`panels/service.ts`) escolhe o provedor pela **fonte dona dos clientes**: sem fonte, fonte sem o
@@ -109,12 +112,12 @@ ao lado de WhatsApp; a página abre na primeira aba que a pessoa pode ver.
   `upsertProducts` é a gravação **também da planilha de produtos**; padrão `unidade: "un"` e
   `ativo: true`; ignorados: dados inválidos (SKU com espaço, sem `preco` nem `precos`…) e SKU
   repetido no lote. Nada é apagado (desativar = `ativo: false`); a imagem não vem da fonte.
-  **Preços (ADR 0004, D-P21):** `preco` (legado) = `a_vista` de "Todas as UFs" a partir de hoje
+  **Preços:** `preco` (legado) = `a_vista` de "Todas as UFs" a partir de hoje
   (`withBasePrice`); `precos[]` = `{ uf: "*" | sigla, vigenteDesde?: "AAAA-MM-DD", valores: { chave: valor } }`
   gravadas depois do `preco` (`withPriceRow`): dia omitido ou passado = hoje (Brasília), futuro
   fica agendado; linha igual ao preço que já vale na UF naquele dia não muda nada (reenviar a
   tabela não cria histórico); mesma UF e dia substitui. `a_vista` obrigatória em cada linha; nas
-  demais condições, `null`/omitida = sem preço. **Preço maior que zero (#54, `priceValuesRule`/
+  demais condições, `null`/omitida = sem preço. **Preço maior que zero (`priceValuesRule`/
   `activeBasePriceIssue` de `products/price-rules.ts`):** produto ativo (o padrão) com 0 em qualquer
   valor é ignorado com "Informe um preço maior que R$ 0,00 ou deixe vazio (UF, condição)"; com `preco`
   0, ou cujo à vista de "Todas as UFs" que vale hoje fica 0 depois da gravação, com "Produto ativo

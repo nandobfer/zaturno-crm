@@ -213,7 +213,7 @@ describe('resumo da campanha (etapa Confirmar)', () => {
     expect(screen.queryByRole('list', { name: 'Produtos da regra 2' })).toBeNull()
   })
 
-  it('GO-DEV-968: "Cotação não fechada" aparece no resumo com o texto do filtro e os nomes dos produtos; sem o filtro, a linha não existe', async () => {
+  it('"Cotação não fechada" aparece no resumo com o texto do filtro e os nomes dos produtos; sem o filtro, a linha não existe', async () => {
     const P1 = '64b000000000000000000001'
     mocks.get.mockImplementation((url: string, config?: { params?: { ids?: string } }) =>
       url.endsWith('/products/options') ? ok([{ id: P1, nome: 'Pneu 295' }].filter((item) => config?.params?.ids?.split(',').includes(item.id))) : route(url),

@@ -1,5 +1,5 @@
 /**
- * Tendência contra o período anterior de mesmo tamanho (FR-063): variação menor que 2% é
+ * Tendência contra o período anterior de mesmo tamanho: variação menor que 2% é
  * "estável"; sem comparação (período total, anterior inexistente ou zero) é "sem base anterior".
  */
 

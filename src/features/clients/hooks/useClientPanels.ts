@@ -7,7 +7,7 @@ import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import type { ClientCreditDto, ClientFleetDto, ClientPurchaseSummaryDto, ClientPurchasesDto } from "@/features/data-sources/panels/types"
 
 /**
- * Painéis da fonte na ficha (ADR 0002), lidos na hora. As chaves ficam sob `["clients", slug]`: a sincronização
+ * Painéis da fonte na ficha, lidos na hora. As chaves ficam sob `["clients", slug]`: a sincronização
  * (`clients-synced`) também refaz estes cartões. Dado da fonte: 5 min de cache bastam.
  */
 const key = (slug: string, clientId: string, part: string) => ["clients", slug, "paineis", clientId, part] as const

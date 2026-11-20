@@ -25,5 +25,5 @@ export function formatValue(value: number, format: ValueFormat = "number"): stri
     }
 }
 
-/** Texto padrão para ausência de dado (nunca zero — FR-067). */
+/** Texto padrão para ausência de dado (nunca zero). */
 export const NO_DATA = "sem dado"

@@ -5,7 +5,7 @@ const now = new Date('2026-09-26T12:00:00Z')
 const daysAgo = (days: number) => new Date(now.getTime() - days * 86_400_000)
 const base = { stored: 3, etapa: 'lead' as const, respondeuEm: daysAgo(1), hasOpenQuote: false, ultimaMovimentacaoEm: daysAgo(1), now }
 
-describe('interesse efetivo (FR-029)', () => {
+describe('interesse efetivo', () => {
   it('0 para opt-out ou quem nunca respondeu', () => {
     expect(effectiveInterest({ ...base, etapa: 'opt_out' })).toBe(0)
     expect(effectiveInterest({ ...base, respondeuEm: null, stored: 5 })).toBe(0)

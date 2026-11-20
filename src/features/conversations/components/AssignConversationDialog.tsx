@@ -18,8 +18,8 @@ interface AssignConversationDialogProps {
 }
 
 /**
- * Atribuir (sem responsável, inclusive do Bolsão) ou transferir (com responsável) a conversa
- * (GO-DEV-710): lista dos vendedores elegíveis para a filial da conversa, com busca.
+ * Atribuir (sem responsável, inclusive do Bolsão) ou transferir (com responsável) a conversa:
+ * lista dos vendedores elegíveis para a filial da conversa, com busca.
  */
 export function AssignConversationDialog({ open, onOpenChange, conversation, pending, onConfirm }: AssignConversationDialogProps) {
     const transfer = Boolean(conversation.responsavelId)

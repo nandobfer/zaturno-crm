@@ -10,7 +10,7 @@ type PhoneInputProps = Omit<BoxInputProps, "type" | "inputMode" | "prefix">
 const digitsAfter = (text: string, position: number) => text.slice(position).replace(/\D/g, "").length
 
 /**
- * Campo de telefone brasileiro com máscara ao digitar e ao colar (GO-DEV-831). Funciona com o
+ * Campo de telefone brasileiro com máscara ao digitar e ao colar. Funciona com o
  * `register` do react-hook-form: o texto mascarado vai no próprio evento, e o cursor fica junto do
  * dígito em que estava. O valor recebido aparece como veio até a próxima digitação.
  */

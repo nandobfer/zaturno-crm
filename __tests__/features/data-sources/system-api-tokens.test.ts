@@ -54,7 +54,7 @@ import type { CompanyContext } from '@/lib/auth/context'
 const A = 'aaaaaaaaaaaaaaaaaaaaaaaa'
 const B = 'bbbbbbbbbbbbbbbbbbbbbbbb'
 const actor = { userId: 'u1', authId: 'k1' }
-const companyRows = (ids: string[]) => ids.map((id) => ({ _id: id, nome: id === A ? 'Ingá Pneus' : 'Ingá Veículos', slug: id === A ? 'inga-pneus' : 'inga-veiculos' }))
+const companyRows = (ids: string[]) => ids.map((id) => ({ _id: id, nome: id === A ? 'Órbita Pneus' : 'Órbita Veículos', slug: id === A ? 'orbita-pneus' : 'orbita-veiculos' }))
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 
 beforeEach(() => {
@@ -68,7 +68,7 @@ describe('tokens do sistema da API de entrada', () => {
     expect(token).toMatch(/^crm_sys_[A-Za-z0-9_-]{43}$/)
     expect(mocks.lastToken).toMatchObject({ companyId: null, prefixo: token.slice(0, 16), hash: hash(token) })
     expect((mocks.lastToken!.companyIds as unknown[]).map(String)).toEqual([A, B])
-    expect(item.empresas.map((empresa) => empresa.slug)).toEqual(['inga-pneus', 'inga-veiculos'])
+    expect(item.empresas.map((empresa) => empresa.slug)).toEqual(['orbita-pneus', 'orbita-veiculos'])
     expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'TokenApiEntrada', acao: 'CRIAR', depois: expect.objectContaining({ sistema: true, empresas: [A, B] }) }))
     expect(mocks.publish.mock.calls.map(([event]) => event.companyId)).toEqual([A, B])
   })

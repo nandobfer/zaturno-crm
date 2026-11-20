@@ -92,7 +92,7 @@ export interface CampaignDetailDto extends CampaignListItemDto {
     input: CampaignInput
     exclusoes: AudienceResult["exclusoes"]
     plano: SchedulePlan | null
-    /** Template e texto efetivamente disparados (FR-059). */
+    /** Template e texto efetivamente disparados. */
     templateEnviado: string | null
     textoEnviado: string | null
     aprovacao: Array<{ acao: string; userNome: string; observacao: string | null; em: string }>
@@ -145,7 +145,7 @@ export interface AudiencePreviewDto {
     regrasCompraIgnoradas?: boolean
     /** "Comprou entre" ignorado por falta de histórico (#197). */
     periodoCompraIgnorado?: boolean
-    /** "Cotação não fechada" sem histórico de compras: a saída por compra não foi aplicada (GO-DEV-968). */
+    /** "Cotação não fechada" sem histórico de compras: a saída por compra não foi aplicada. */
     cotacaoCompraIgnorada?: boolean
     garimpeiro?: AudienceGarimpeiroDto | null
     /** Clientes que cada filtro preenchido tira do público (#197). */

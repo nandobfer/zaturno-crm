@@ -33,7 +33,7 @@ export type MoneyInputProps = MoneyInputBaseProps & ({ allowEmpty?: false; onCha
  * `parseBankingInputBR` na digitação (os dígitos entram pelos centavos). Ao entrar no campo o valor
  * vem selecionado; digitar, colar ou apagar sobre a seleção substitui só o que está selecionado
  * (`useBankingInput`). `allowEmpty` permite deixar o campo vazio (`null`). Sinal ou letra digitado ou
- * colado não entra e mostra um aviso abaixo do campo (GO-DEV-849).
+ * colado não entra e mostra um aviso abaixo do campo.
  */
 export const MoneyInput = React.forwardRef<HTMLInputElement, MoneyInputProps>(({ value, onChange, allowEmpty, prefix = "R$", decimals = 2, min, minMessage, className, onFocus, onBlur, onMouseDown, onMouseUp, onKeyDown, onPaste, ...props }, ref) => {
     const emit = (next: number | null) => (allowEmpty ? (onChange as (value: number | null) => void)(next) : (onChange as (value: number) => void)(next ?? 0))

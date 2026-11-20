@@ -5,7 +5,7 @@ import { getChannelLimit } from "@/features/campaigns/services/channel-limit-ser
 import { buildSchedulePlan } from "@/features/campaigns/utils/schedule-plan"
 
 /**
- * POST /api/{slug}/campaigns/{id}/schedule-preview — plano de envio dia a dia (FR-056) com o limite
+ * POST /api/{slug}/campaigns/{id}/schedule-preview — plano de envio dia a dia com o limite
  * de 24 h do número de envio lido na Meta. Sem o limite → 502 `CHANNEL_LIMIT_UNAVAILABLE`.
  */
 export const POST = withCompanyRoute<{ id: string }>(

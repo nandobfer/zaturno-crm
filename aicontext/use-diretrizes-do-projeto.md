@@ -1,7 +1,7 @@
 # Diretrizes Consolidadas do Projeto
 
-Este arquivo consolida as diretrizes e decisões arquiteturais do CRM Marketing Campanhas. Ele é o
-equivalente às ADRs do projeto: se uma proposta contradiz uma decisão registrada aqui, explicite a
+Este arquivo consolida as diretrizes e decisões arquiteturais do Zaturno CRM. Ele é a
+referência das decisões técnicas do projeto: se uma proposta contradiz uma decisão registrada aqui, explicite a
 contradição em vez de sobrescrevê-la silenciosamente.
 
 ## Visão Geral do Projeto
@@ -26,13 +26,13 @@ src/
 │   ├── (auth)/             # Páginas públicas de autenticação (Auth.js — a definir)
 │   ├── [slug]/             # CRM da empresa: layout resolve empresa + tema
 │   └── api/                # API Routes (dados da empresa sob /api/[slug]/...)
-├── features/               # Módulos de negócio (companies, contacts, campaigns, ...)
+├── features/               # Módulos de negócio (companies, clients, campaigns, ...)
 ├── components/ui/          # Componentes Shadcn/Radix
 └── lib/
     ├── db/                 # Conexão cacheada e modelos Mongoose
     ├── permissions/        # Folhas do catálogo do CRM + adapters do @nandobfer/perfix
-    ├── logger/             # Pino
-    ├── realtime/           # Pusher (servidor e cliente)
+    ├── logger.ts           # Pino
+    ├── pusher/             # Pusher (servidor e cliente)
     ├── storage/            # S3 compatível
     ├── api.ts              # axios (baseURL '/api')
     └── constants/
@@ -104,7 +104,7 @@ separada (pendências em `docs/todo-auth.md`). Até lá não há login nem sess�
 ### 4. Permissões: pacote `@nandobfer/perfix`
 
 **Decisão**: reutilizar **o mesmo modelo de permissionamento do Smart Desk**, recriado como pacote
-npm `@nandobfer/perfix`.
+(GitHub) `@nandobfer/perfix`.
 
 **Razão**: o modelo já está validado em produção no Smart Desk; extraí-lo em pacote evita
 divergência entre projetos.
@@ -112,11 +112,12 @@ divergência entre projetos.
 **Implementação**:
 - o pacote contém o mecanismo genérico (catálogo em árvore, avaliação, união de cargos, coringa
   `*`, flag `sensitive`, hierarquia de cargos, escopos de dados genéricos, guardas de API e de UI);
-- o CRM contém as folhas do seu domínio, os escopos (`filial`, `carteira`), os cargos iniciais e
+- o CRM contém as folhas do seu domínio, os escopos (`empresa`, `filial`, `carteira`), os cargos iniciais e
   os adapters (atribuições em `users.atribuicao`, cargos no Mongoose, React);
 - cargos são **globais**: valem da mesma forma em todas as empresas que o usuário acessa;
-- empresas têm filiais; um cargo pode restringir um ou mais escopos (filial, carteira), com a
-  restrição vencendo entre cargos, como no Smart Desk;
+- empresas têm filiais; um cargo pode restringir um ou mais escopos (empresa, filial, carteira), com a
+  restrição vencendo entre cargos, como no Smart Desk; sem restringir `empresa`, o cargo acessa todas
+  as empresas ativas; restringindo, só as vinculadas ao usuário;
 - o pacote é o Perfix (`nandobfer/Perfix`, público), instalado do GitHub com commit fixo
   (`github:nandobfer/Perfix#<commit>`) por `pnpm install`, sem registry privado nem token.
 
@@ -227,7 +228,9 @@ prévias e ambientes em container Docker.
 
 - Todas as rotas requerem autenticação, exceto as explicitamente públicas (páginas de login e
   endpoints por token, como a API de entrada).
-- O middleware deve **proteger ativamente** (`auth.protect()`), não apenas registrar.
+- O middleware (`src/middleware.ts`) vai **proteger ativamente** com o Auth.js as rotas fora de
+  `PUBLIC_ROUTE_PATTERNS`, não apenas registrar; hoje ele só repassa (`TODO(Auth.js)`, ver
+  `docs/todo-auth.md`).
 
 ### Acesso à Empresa
 

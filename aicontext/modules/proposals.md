@@ -4,9 +4,8 @@ Proposta comercial em PDF gerada no próprio CRM a partir de uma **cotação abe
 **modelo** da empresa (imagem do topo, texto com variáveis, validade e pagamento), e enviada pelo
 **WhatsApp** do cliente, pela conversa do atendimento. O vendedor registra a **resposta do cliente**
 (aceita pela conversão do lead, recusada com motivo). Telas: seção **Propostas** na ficha do
-cliente (`/[slug]/funil/{clienteId}`) e no painel do cliente do Atendimento (issue #218, ver
-`conversations.md`), e aba **Vendas** em `/[slug]/configuracoes`. Especificação
-(v1.2 e anexo da v1.4) na branch `produto` e na issue #11 (GO-DEV-705); este arquivo descreve o
+cliente (`/[slug]/funil/{clienteId}`) e no painel do cliente do Atendimento (ver
+`conversations.md`), e aba **Vendas** em `/[slug]/configuracoes`. Este arquivo descreve o
 comportamento implementado.
 
 ## Onde fica
@@ -26,7 +25,7 @@ comportamento implementado.
 A interface foi feita com os componentes base do repositório (`src/components/ui`, `wizard`,
 `feedback`, `motion`) e extensões por composição (`ConfirmDialog`, `StatusBadge`,
 `ImageDropzone`, `PriceChange`, `MoneyInput` com mínimo). Nenhum arquivo importa `references/`; os
-componentes vêm só do repositório, inclusive o Design System Zaturno em `src/components/zaturno` (ADR 0005)
+componentes vêm só do repositório, inclusive o Design System Zaturno em `src/components/zaturno`
 (teste `__tests__/app/no-exploratory-ui.test.ts`).
 
 ## Modelos de proposta (Configurações › Vendas)
@@ -184,7 +183,7 @@ componentes vêm só do repositório, inclusive o Design System Zaturno em `src/
   liberar o envio); senão 409 `PROPOSAL_NOT_RESPONDABLE`. Grava quem, quando e `origem: manual`;
   auditoria `Proposta` `RESPONDER` com antes e depois. Resposta otimista com reversão
   (`useProposalResult`).
-- **Aprovar só registra**: não converte o lead nem muda a cotação. **Fechou a venda** (issue #86): com
+- **Aprovar só registra**: não converte o lead nem muda a cotação. **Fechou a venda**: com
   cliente sem dono, o responsável da proposta (senão o do lead) vira o dono do cliente; cliente com
   dono não muda e desfazer não o devolve ao Bolsão (`clients.md`). Reprovar mantém a cotação
   aberta e bloqueia o reenvio desta versão (oferece "Gerar nova versão").
@@ -194,7 +193,7 @@ componentes vêm só do repositório, inclusive o Design System Zaturno em `src/
     motivo da perda (CA-062).
 - Desfazer não reverte conversão nem perda do lead.
 
-## Histórico na página do cliente (issue #24, GO-DEV-733; cotações, canceladas e tabela: issue #123, GO-DEV-853)
+## Histórico na página do cliente (cotações, canceladas e tabela)
 
 Aba **Cotações e propostas** da página do cliente (`/[slug]/clientes/{clienteId}?aba=historico`;
 ver `clients.md`). Arquivos: `services/client-document-history.ts`, `utils/client-history.ts`,

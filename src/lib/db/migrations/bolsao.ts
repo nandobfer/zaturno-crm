@@ -8,7 +8,7 @@ import { WILDCARD } from "@/lib/permissions/catalog"
 import type { Migration } from "./index"
 
 /**
- * Bolsão (GO-DEV-708), em duas partes:
+ * Bolsão, em duas partes:
  * 1. `conversations.bolsao` entra UMA vez nos perfis que já veem conversas (`conversations.view`),
  *    com auditoria por perfil (marcador `bolsao:grants`; se o Admin tirar depois, não volta).
  * 2. Conversas que já estão sem responsável passam pela regra da carteira (vendedor elegível ou

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { maskPhoneBR } from '@/lib/phone-mask'
 import { normalizePhone } from '@/features/clients/utils/phone'
 
-describe('máscara de telefone brasileiro (GO-DEV-831)', () => {
+describe('máscara de telefone brasileiro', () => {
   it('celular com 11 dígitos e fixo com 10 dígitos', () => {
     expect(maskPhoneBR('43900000001')).toBe('(43) 90000-0001')
     expect(maskPhoneBR('4133330000')).toBe('(41) 3333-0000')

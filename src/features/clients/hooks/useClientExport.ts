@@ -22,7 +22,7 @@ function exportErrorMessage(error: unknown): string {
     return apiErrorMessage(error, fallback)
 }
 
-/** Exportar a lista de clientes (GO-DEV-873): baixa a planilha completa ou a lista para campanha. */
+/** Exportar a lista de clientes: baixa a planilha completa ou a lista para campanha. */
 export function useClientExport() {
     const slug = useCompanySlug()
     return useMutation({

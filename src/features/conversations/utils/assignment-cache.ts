@@ -4,7 +4,7 @@ import type { AssignAction, AssignSkipReason, BulkAssignResultDto, ConversationD
 import { unreadBelongsTo } from "./unread"
 
 /**
- * Atribuir/transferir (GO-DEV-710) no cache do TanStack Query: a resposta otimista troca o
+ * Atribuir/transferir no cache do TanStack Query: a resposta otimista troca o
  * responsável na hora (a conversa sai do Bolsão e das listas filtradas por outro responsável, com
  * a saída animada pela lista) e a reversão devolve o instantâneo anterior.
  */

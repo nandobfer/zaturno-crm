@@ -1,5 +1,5 @@
 /**
- * Janela de 24 h do WhatsApp (FR-036): conta a partir da última interação do cliente (mensagem
+ * Janela de 24 h do WhatsApp: conta a partir da última interação do cliente (mensagem
  * ou clique em botão). Distingue "nunca abriu" de "expirou".
  */
 

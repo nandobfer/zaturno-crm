@@ -4,7 +4,7 @@ import { useMemo } from "react"
 import { useCompanyBranches } from "@/features/companies/hooks/useCompanyDirectory"
 
 /**
- * UFs das filiais escolhidas no formulário da oferta (as do preço, ADR 0004): "todas" = UFs das
+ * UFs das filiais escolhidas no formulário da oferta (as do preço): "todas" = UFs das
  * filiais da empresa; vazio = empresa sem filiais (Todas as UFs). `null` enquanto as filiais carregam.
  */
 export function useOfferUfs(filiais: "todas" | string[] | undefined): string[] | null {

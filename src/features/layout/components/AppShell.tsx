@@ -38,7 +38,7 @@ interface AppShellProps {
     /** Sino dos alertas na barra superior (só no CRM). */
     notifications?: ReactNode
     /**
-     * Rotas (relativas a `basePath`) em tela cheia: menu recolhido ao entrar (FR-043) e conteúdo
+     * Rotas (relativas a `basePath`) em tela cheia: menu recolhido ao entrar e conteúdo
      * sem padding nem rolagem da casca (a própria tela rola por painel, ex.: atendimento).
      */
     immersiveHrefs?: readonly string[]

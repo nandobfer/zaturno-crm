@@ -31,7 +31,7 @@ import { customFieldColumns, customFieldTemplateColumns, readCustomFieldCells, t
 import type { CustomFieldValues } from "@/features/custom-fields/types"
 
 /**
- * Importação de clientes e contatos por planilha (FR-017a), no padrão da importação de fretes
+ * Importação de clientes e contatos por planilha, no padrão da importação de fretes
  * do Smart Desk. Uma linha por contato; as colunas do cliente se repetem.
  * - Cliente identificado pelo DOCUMENTO na empresa; contato pelo CELULAR no cliente.
  * - Reimportar atualiza, nunca duplica; opt-out NUNCA é desfeito; importar NÃO cria lead.

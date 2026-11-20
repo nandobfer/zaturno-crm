@@ -3,7 +3,7 @@ import { Branch } from "@/lib/db/models/Branch"
 import { DomainError } from "@/lib/auth/company-route"
 import type { CompanyContext } from "@/lib/auth/context"
 
-/** Filial que vende na cotação: a UF dela define o preço e as ofertas que valem (ADR 0004, D-P4). */
+/** Filial que vende na cotação: a UF dela define o preço e as ofertas que valem. */
 export interface SaleBranch {
     id: string
     nome: string
@@ -11,7 +11,7 @@ export interface SaleBranch {
 }
 
 /**
- * Filial da venda (D-P6): o padrão é a filial do cliente; outra filial só se estiver ativa e no
+ * Filial da venda: o padrão é a filial do cliente; outra filial só se estiver ativa e no
  * escopo `filial` de cotações de quem cota. A filial que a cotação já tem (`currentId`, escolhida
  * por outra pessoa) pode ser mantida. Sem filial (empresa sem filiais ou cliente sem filial) =
  * `null`, e o preço é o de "Todas as UFs".

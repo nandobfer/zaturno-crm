@@ -6,7 +6,7 @@ import type { PermissionKey } from '@/lib/permissions/catalog'
 
 const brt = (iso: string) => new Date(`${iso}-03:00`)
 
-describe('tendência (FR-063)', () => {
+describe('tendência', () => {
   it('variação menor que 2% é estável', () => {
     expect(trend(101.9, 100)).toBe('estavel')
     expect(trend(98.1, 100)).toBe('estavel')
@@ -21,7 +21,7 @@ describe('tendência (FR-063)', () => {
   })
 })
 
-describe('períodos (FR-062)', () => {
+describe('períodos', () => {
   const now = brt('2026-09-24T15:00:00')
 
   it('período anterior tem o mesmo tamanho', () => {
@@ -53,7 +53,7 @@ describe('períodos (FR-062)', () => {
   })
 })
 
-describe('abas por papel (FR-061/FR-070)', () => {
+describe('abas por papel', () => {
   const perms = (...keys: PermissionKey[]) => (key: PermissionKey) => keys.includes(key)
 
   it('Vendedor: Minhas filas e Meus resultados; Gerente: Time, Resultados, Campanhas; Diretoria: Resultados, Base, Campanhas', () => {

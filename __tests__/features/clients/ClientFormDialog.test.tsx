@@ -251,7 +251,7 @@ describe('ClientFormDialog', () => {
     expect(screen.queryByRole('textbox', { name: 'Veículos' })).toBeNull()
   })
 
-  it('GO-DEV-764: valor salvo fora da regra abre com o erro no campo e só salva depois de corrigido', async () => {
+  it('valor salvo fora da regra abre com o erro no campo e só salva depois de corrigido', async () => {
     mocks.customFields = [
       { id: 'f3', entidade: 'clientes', chave: 'limite', rotulo: 'Limite de crédito', descricao: '', tipo: 'moeda', opcoes: [], casasDecimais: null, preenchidoPor: 'usuarios', obrigatorio: false, grupo: '', ordem: 1, usos: {}, arquivado: false },
       { id: 'f4', entidade: 'clientes', chave: 'notas', rotulo: 'Notas em 12 meses', descricao: '', tipo: 'numero', opcoes: [], casasDecimais: 'inteiro', preenchidoPor: 'usuarios', obrigatorio: false, grupo: '', ordem: 2, usos: {}, arquivado: false },
@@ -286,7 +286,7 @@ describe('ClientFormDialog', () => {
     expect(mocks.update.mock.calls[0]![0].campos).toEqual({ limite: 1500, notas: null, obs: 'ok' })
   })
 
-  it('GO-DEV-764: Moeda não obrigatória apagada salva vazio (null, não 0); Moeda obrigatória vazia pede o valor', async () => {
+  it('Moeda não obrigatória apagada salva vazio (null, não 0); Moeda obrigatória vazia pede o valor', async () => {
     mocks.customFields = [
       { id: 'f6', entidade: 'clientes', chave: 'limite', rotulo: 'Limite de crédito', descricao: '', tipo: 'moeda', opcoes: [], casasDecimais: null, preenchidoPor: 'usuarios', obrigatorio: false, grupo: '', ordem: 1, usos: {}, arquivado: false },
       { id: 'f7', entidade: 'clientes', chave: 'meta', rotulo: 'Meta anual', descricao: '', tipo: 'moeda', opcoes: [], casasDecimais: null, preenchidoPor: 'usuarios', obrigatorio: true, grupo: '', ordem: 2, usos: {}, arquivado: false },
