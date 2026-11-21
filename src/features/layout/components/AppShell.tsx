@@ -50,7 +50,7 @@ interface AppShellProps {
 /**
  * Moldura única do hub, dos CRMs e da administração (#188): barra superior neutra de 64px em toda a largura,
  * menu lateral por áreas (trilho de 64px no computador, gaveta de 240px abaixo de 1024px) e o conteúdo (num CRM,
- * com o caminho no topo) com transição de página (Framer Motion, respeitando movimento reduzido) e o rodapé "CRM GRUPO ZATURNO". Segue o
+ * com o caminho no topo) com transição de página (Framer Motion, respeitando movimento reduzido) e o rodapé "ZATURNO · {ano}". Segue o
  * Shell do DS Zaturno: "Pular para o conteúdo" como primeiro foco; a gaveta fecha com Esc/fundo/link, devolve o
  * foco ao botão de menu e deixa o resto da tela inerte enquanto aberta.
  */
@@ -200,7 +200,7 @@ function ShellFooter() {
     return (
         // O ano do servidor e o do navegador só divergem na virada do ano: sem aviso de hidratação.
         <footer suppressHydrationWarning className="mt-10 pt-4 text-center text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
-            CRM Grupo Zaturno · Zaturno {new Date().getFullYear()}
+            Zaturno · {new Date().getFullYear()}
         </footer>
     )
 }

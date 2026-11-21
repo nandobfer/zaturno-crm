@@ -162,7 +162,7 @@ type IconDefinition = {
 };
 
 /**
- * Ícones aprovados para os produtos do Grupo Zaturno. Só estes podem ser usados.
+ * Ícones aprovados para os produtos Zaturno. Só estes podem ser usados.
  * Cada ícone é importado individualmente de lucide-react; a biblioteca inteira nunca é carregada.
  */
 export const iconRegistry = {

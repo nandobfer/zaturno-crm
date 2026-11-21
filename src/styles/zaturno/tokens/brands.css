@@ -8,9 +8,9 @@
  * Cada lado do par fica numa variável própria (-light e -dark): valores simples são herdados como estão,
  * e o light-dark() é montado de novo em cada trecho com tema ou paleta próprios (fim do arquivo).
  */
-/* Grupo Zaturno: #103A4C no claro, #81ACC1 no escuro. */
+/* Zaturno: #103A4C no claro, #81ACC1 no escuro. */
 :root,
-[data-brand="grupo-zaturno"] {
+[data-brand="zaturno"] {
   --sp-brand-bold-light: #103A4C;
   --sp-brand-bold-dark: #81ACC1;
   --sp-brand-bold-hovered-light: #002A3B;

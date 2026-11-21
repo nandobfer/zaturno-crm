@@ -113,8 +113,8 @@ describe("barra superior da moldura (#188)", () => {
         expect(mocks.signOut).toHaveBeenCalled()
     })
 
-    it("rodapé de toda página: \"CRM Grupo Zaturno · Zaturno {ano}\"", () => {
+    it("rodapé de toda página: \"Zaturno · {ano}\"", () => {
         renderShell()
-        expect(screen.getByRole("contentinfo").textContent).toBe(`CRM Grupo Zaturno · Zaturno ${new Date().getFullYear()}`)
+        expect(screen.getByRole("contentinfo").textContent).toBe(`Zaturno · ${new Date().getFullYear()}`)
     })
 })
