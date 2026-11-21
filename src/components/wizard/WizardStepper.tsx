@@ -107,7 +107,7 @@ export function WizardStepper({ steps, current, maxReachable, pending, status, d
                                             <button
                                                 type="button"
                                                 aria-label={pendingText}
-                                                className="absolute left-1/2 top-0 z-20 -mt-1 ml-2 inline-flex h-4 w-4 items-center justify-center rounded-full border border-amber-200 bg-amber-100 text-amber-700 shadow-sm outline-none transition-colors hover:bg-amber-200 focus-visible:ring-2 focus-visible:ring-amber-400/50"
+                                                className="absolute left-1/2 top-0 z-20 -mt-1 ml-2 inline-flex h-4 w-4 items-center justify-center rounded-full border border-[var(--crm-border-warning)] bg-warning text-warning shadow-sm outline-none transition-colors hover:bg-warning focus-visible:ring-2 focus-visible:ring-amber-400/50"
                                             >
                                                 <AlertTriangle className="h-2.5 w-2.5" strokeWidth={2.7} aria-hidden />
                                             </button>

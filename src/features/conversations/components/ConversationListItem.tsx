@@ -95,15 +95,15 @@ export function ConversationListItem({ conversation, active, onSelect, selection
                 <span className="mt-1 flex flex-wrap gap-1">
                     {conversation.agente && <AgentBadge status={conversation.agente} />}
                     {conversation.agente === "atendendo" ? null : conversation.bolsao ? (
-                        <span data-bolsao="" className="inline-flex items-center gap-0.5 rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-semibold text-violet-800">
+                        <span data-bolsao="" className="inline-flex items-center gap-0.5 rounded bg-discovery px-1.5 py-0.5 text-[10px] font-semibold text-discovery">
                             <Inbox className="h-2.5 w-2.5" aria-hidden /> Bolsão
                             {conversation.bolsaoMotivo && conversation.bolsaoMotivo !== "nao_identificado" && ` · ${BOLSAO_MOTIVO_LABELS[conversation.bolsaoMotivo]}`}
                         </span>
                     ) : (
-                        !conversation.responsavelId && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">Sem responsável</span>
+                        !conversation.responsavelId && <span className="rounded bg-warning px-1.5 py-0.5 text-[10px] font-semibold text-warning">Sem responsável</span>
                     )}
                     {conversation.optOut && (
-                        <span className="inline-flex items-center gap-0.5 rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">
+                        <span className="inline-flex items-center gap-0.5 rounded bg-danger px-1.5 py-0.5 text-[10px] font-semibold text-danger">
                             <BellOff className="h-2.5 w-2.5" aria-hidden /> Opt-out
                         </span>
                     )}

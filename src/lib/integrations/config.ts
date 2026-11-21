@@ -60,6 +60,7 @@ export interface IntegrationConfigMap {
     ai_jev: { apiKey?: string }
     atendimento: { perfilNoBalao: ServicePerfilNoBalao }
     engramind: { baseUrl?: string; publicAppUrl?: string; appToken?: string; webhookSecret?: string; agentToken?: string }
+    tema: Record<string, never>
 }
 
 export type SecretSource = "db" | "env" | "none"

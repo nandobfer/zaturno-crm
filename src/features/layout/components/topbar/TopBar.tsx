@@ -38,14 +38,15 @@ const separator = (
 )
 
 /**
- * Barra superior da moldura (#188): 64px, sempre neutra (branca no claro, escura no Escuro). Fora de um CRM, o
+ * Barra superior da moldura (#188): 64px, neutra (branca no claro, escura no Escuro); no tema Padrão, fora de um
+ * CRM, fica no verde do painel da plataforma (`.crm-topbar` em crm.css, ZC-3). Fora de um CRM, o
  * logo Zaturno (só o símbolo no celular) leva ao hub; dentro, símbolo / selo + seletor de CRM (o caminho fica
  * no topo da tela). À direita: notificações, ajuda, um divisor e o menu do usuário. Abaixo de 1024px, o botão
  * abre o menu.
  */
 export function TopBar({ company, menuButtonRef, onOpenMenu, menuOpen, menuId, actions, notifications }: TopBarProps) {
     return (
-        <header className="relative z-30 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-card px-3 shadow-sm md:px-4">
+        <header className="crm-topbar relative z-30 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-card px-3 shadow-sm md:px-4">
             <div className="flex min-w-0 items-center gap-2">
                 {onOpenMenu && (
                 <button

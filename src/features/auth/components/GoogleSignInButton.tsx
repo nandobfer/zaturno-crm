@@ -7,15 +7,12 @@ import { GoogleLogo } from "@/components/brand/GoogleLogo"
 export function GoogleSignInButton({ onClick, isLoading, disabled }: { onClick: () => void; isLoading: boolean; disabled: boolean }) {
     return (
         <>
-            <div className="relative py-1" aria-hidden="true">
-                <div className="absolute inset-0 flex items-center">
-                    <span className="w-full border-t border-default" />
-                </div>
-                <div className="relative flex justify-center text-xs uppercase">
-                    <span className="bg-card px-2 text-subtlest">ou</span>
-                </div>
+            <div className="flex items-center gap-3 text-xs uppercase text-subtlest" aria-hidden="true" data-testid="auth-divider">
+                <span className="h-px flex-1 bg-[var(--sp-border)]" />
+                ou
+                <span className="h-px flex-1 bg-[var(--sp-border)]" />
             </div>
-            <Button type="button" fullWidth onClick={onClick} isLoading={isLoading} disabled={disabled}>
+            <Button type="button" fullWidth onClick={onClick} isLoading={isLoading} disabled={disabled} className="h-12 rounded-lg text-body-large">
                 <GoogleLogo />
                 Entrar com Google
             </Button>

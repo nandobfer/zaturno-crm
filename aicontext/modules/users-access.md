@@ -74,8 +74,13 @@ bloqueio.
 Arquivos: `src/auth.ts` (NextAuth com configuração montada por requisição), `src/features/auth/server/auth-config.ts`
 (providers e callbacks), `src/app/api/auth/[...nextauth]/route.ts`, `src/middleware.ts`.
 
-- **Entrada** (`/sign-in`, `SignInForm`): **E-mail**, **Senha** e **"Entrar"**, dentro do `AuthLayout`,
-  sem título próprio. `useSignIn` chama o `signIn` do cliente do Auth.js (`next-auth/react`, como no
+- **Entrada** (`/sign-in`, `SignInForm`), no layout da referência da ZC-3 (moldura sempre escura,
+  `AuthLayout`): título **"Acesse seu CRM"** ("CRM" no destaque), subtítulo **"Gerencie seus leads, vendas e
+  oportunidades em um só lugar."**, campo **"E-mail"** (ícone de pessoa; só e-mail, sem nome de usuário),
+  **"Senha"** (cadeado e olho "Mostrar senha"/"Ocultar senha"), na mesma linha **"Lembrar meu acesso"** e o link
+  **"Esqueci minha senha"** (`/forgot-password`), e o botão **"Entrar →"** neon de largura total; abaixo, quando
+  habilitados, o divisor "ou", "Entrar com Google" e "Ainda não tem conta? Criar conta" (desligados, nem o
+  divisor aparece). Rótulos acessíveis em todos os campos, foco na ordem da tela. `useSignIn` chama o `signIn` do cliente do Auth.js (`next-auth/react`, como no
   dndicas: `redirect: false`, mensagem pelo `code` do erro em `credentialsResultMessage`); depois de
   entrar, recarrega no destino (`callbackUrl` só relativo — `safeCallbackUrl`; sem destino, `/`, que leva
   ao CRM ou ao hub de empresas).
@@ -90,7 +95,16 @@ Arquivos: `src/auth.ts` (NextAuth com configuração montada por requisição), 
     secret); **"Criar conta"** aparece só com perfil padrão válido.
   - Erros do Google voltam em `?error=`: `UserInactive` (desativado), `SignupUnavailable` (sem perfil
     padrão), `GoogleSignInFailed` (falha; o log leva só metadados) — mensagens em `sign-in-errors.ts`.
-- **Autocadastro** (`/sign-up`, `SignUpForm`, `POST /api/auth/register` público): Nome, E-mail, Senha e
+  - **"Lembrar meu acesso"** (`useRememberedEmail`, localStorage `zaturno:lembrar-acesso`): marcado numa entrada
+    que deu certo, guarda **só o e-mail** neste navegador — na próxima visita o campo vem preenchido e a opção
+    marcada; desmarcado numa entrada que deu certo, apaga o guardado. Entrada que falha não mexe no guardado
+    (e-mail guardado que não existe mais mostra o erro genérico de sempre). A senha nunca é guardada e a duração
+    da sessão não muda.
+- **"Esqueci minha senha"** (`/forgot-password`, pública, abre com ou sem sessão): mesma moldura, estado
+  **"Em desenvolvimento"** (ícone e texto, sem formulário) e o link **"Voltar para a entrada"**. A recuperação de
+  senha real ainda não existe.
+- **Autocadastro** (`/sign-up`, `SignUpForm`, `POST /api/auth/register` público), na mesma moldura, com o
+  título **"Crie sua conta"** e o subtítulo da entrada: Nome, E-mail, Senha e
   Confirmar senha (mín. 8; "As senhas não conferem."). Cria a conta com o **perfil padrão** e **sem
   empresa** e já entra. 409 "Já existe uma conta com este e-mail." (inclusive na corrida do índice);
   503 `SIGNUP_UNAVAILABLE` sem perfil padrão (a página mostra "Cadastro indisponível"). Celular fica para
@@ -107,7 +121,8 @@ Arquivos: `src/auth.ts` (NextAuth com configuração montada por requisição), 
   (as sessões abertas não são encerradas; ver `docs/todo-auth.md`).
 - **Middleware**: sem sessão, página → `/sign-in?callbackUrl=…` e `/api/**` → 401 JSON; com sessão,
   `/sign-in` e `/sign-up` vão para `/`. Públicas (`PUBLIC_ROUTE_PATTERNS`): `/sign-in`, `/sign-up`,
-  `/api/auth/*`, `/api/entrada/*`, `/api/routines/*`, `/api/openapi.json`, `/api/docs`. O middleware só
+  `/forgot-password`, `/api/auth/*`, `/api/platform-theme/*` (logos e favicon do Tema), `/api/entrada/*`,
+  `/api/routines/*`, `/api/openapi.json`, `/api/docs`. O middleware só
   confere o JWT (`getToken`) e não importa banco nem `src/auth.ts`.
 - **Ambiente**: `AUTH_SECRET` (obrigatório) e `AUTH_TRUST_HOST=true` atrás de proxy/Docker. `AUTH_URL` é
   opcional: só quando o endereço público difere do `Host` da requisição — sem ela, o Auth.js usa o `Host` e

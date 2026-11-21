@@ -45,7 +45,7 @@ export function VoiceRecorderBar({ elapsed, analyser, onCancel, onSend }: VoiceR
     const reduceMotion = useReducedMotion()
     return (
         <motion.div initial={{ opacity: 0, x: reduceMotion ? 0 : 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} className="flex flex-1 items-center gap-3" role="status" aria-label="Gravando mensagem de voz">
-            <button type="button" onClick={onCancel} className="rounded-full p-2 text-wa-icon hover:bg-black/5 hover:text-red-600" aria-label="Descartar gravação">
+            <button type="button" onClick={onCancel} className="rounded-full p-2 text-wa-icon hover:bg-black/5 hover:text-danger" aria-label="Descartar gravação">
                 <Trash2 className="h-5 w-5" aria-hidden />
             </button>
             <span className="flex items-center gap-2 text-sm tabular-nums text-wa-text">

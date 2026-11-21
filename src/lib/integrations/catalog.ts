@@ -4,8 +4,9 @@
  * Integrações ativas: Autenticação (login com Google, duração da sessão e perfil padrão do
  * cadastro), Pusher, SMTP, Storage S3, API do CRM, Crons,
  * Consulta de CEP, Inteligência artificial (`ai`, com os provedores `ai_*` como integrações-filhas,
- * que só aparecem dentro dela — cópia do módulo de IA do my-tasks), Atendimento e Engramind
- * (memórias do Agente Vendedor, ZC-2). Não há
+ * que só aparecem dentro dela — cópia do módulo de IA do my-tasks), Atendimento, Engramind
+ * (memórias do Agente Vendedor, ZC-2) e Tema (cor e marca da plataforma, configuradas num card próprio,
+ * ZC-3). Não há
  * integração "Em desenvolvimento" no momento (`IN_DEVELOPMENT_INTEGRATIONS` vazio).
  *
  * Fonte única dos metadados: nome, descrição, ambiente padrão, permissões e campos. É
@@ -38,6 +39,7 @@ export const INTEGRATION_IDS = [
     "ai_jev",
     "atendimento",
     "engramind",
+    "tema",
 ] as const
 
 export type IntegrationId = (typeof INTEGRATION_IDS)[number]
@@ -130,8 +132,11 @@ export interface IntegrationDef {
     readonly defaultEnvironment: IntegrationEnvironment
     readonly viewKey: PermissionKey
     readonly editKey: PermissionKey
-    /** Abre a documentação Swagger (OpenAPI) e executa operações pelo explorador. */
-    readonly exploreKey: PermissionKey
+    /**
+     * Abre a documentação Swagger (OpenAPI) e executa operações pelo explorador. Sem chave (ex.: Tema, que
+     * não tem API para explorar), ninguém explora.
+     */
+    readonly exploreKey?: PermissionKey
     /**
      * Adaptador do explorador: campo público com a URL base das chamadas e autenticação injetada
      * pelo servidor. Sem adaptador, as chamadas seguem o `servers` da especificação e vão sem
@@ -738,6 +743,17 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
             { key: "webhookSecret", label: "Segredo do webhook", description: "Gravado pela configuração automática", managed: true },
             { key: "agentToken", label: "Token do Agente Vendedor", description: "Gravado pela configuração automática", managed: true },
         ],
+    },
+    {
+        id: "tema",
+        name: "Tema",
+        description: "Cor e marca da plataforma (login, hub e administração)",
+        defaultEnvironment: "interno",
+        viewKey: "integrations.tema.view",
+        editKey: "integrations.tema.edit",
+        streamsDebugOverPusher: true,
+        publicFields: [],
+        secretFields: [],
     },
 ]
 

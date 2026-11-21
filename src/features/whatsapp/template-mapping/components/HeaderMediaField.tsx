@@ -80,7 +80,7 @@ export function HeaderMediaField({ format, value, onChange, upload, href = null,
                 {...getRootProps()}
                 className={cn(
                     "flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-md border-2 border-dashed px-4 py-5 text-center transition-colors",
-                    isDragActive ? "border-primary bg-primary/5" : value ? "border-emerald-400 bg-emerald-50/50 dark:bg-emerald-950/30" : "border-amber-300 hover:border-primary/60 hover:bg-muted/40",
+                    isDragActive ? "border-primary bg-primary/5" : value ? "border-emerald-400 bg-emerald-50/50 dark:bg-emerald-950/30" : "border-[var(--crm-border-warning)] hover:border-primary/60 hover:bg-muted/40",
                     (disabled || busy) && "cursor-default opacity-80",
                 )}
             >
@@ -102,7 +102,7 @@ export function HeaderMediaField({ format, value, onChange, upload, href = null,
                             </>
                         ) : value ? (
                             <>
-                                <CheckCircle2 className="h-5 w-5 text-emerald-600" aria-hidden />
+                                <CheckCircle2 className="h-5 w-5 text-success" aria-hidden />
                                 <p className="max-w-full truncate text-xs font-medium">{value.fileName}</p>
                                 {!disabled && (
                                     <p className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">

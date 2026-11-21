@@ -96,7 +96,7 @@ export function BulkResultDialog({ result, onClose }: { result: { kind: BulkActi
                 <motion.div {...panelProps} className="space-y-4 p-6">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
-                            <CheckCircle2 className="h-5 w-5 text-emerald-600" aria-hidden /> Ação concluída
+                            <CheckCircle2 className="h-5 w-5 text-success" aria-hidden /> Ação concluída
                         </DialogTitle>
                         <DialogDescription>{bulkSummary(last.kind, last.data)}</DialogDescription>
                     </DialogHeader>

@@ -76,7 +76,7 @@ function DocumentBubble({ fileName, caption }: { fileName: string; caption: stri
         <div className="wa-chat-bg rounded-lg p-3" aria-label="Prévia da mensagem">
             <div className="max-w-[88%] overflow-hidden rounded-lg rounded-tl-none bg-wa-in text-[13.5px] leading-snug text-wa-text shadow-sm">
                 <div className="m-1 flex items-center gap-2 rounded-md bg-black/5 p-2 dark:bg-white/5">
-                    <FileText className="h-8 w-8 shrink-0 text-red-600" aria-hidden />
+                    <FileText className="h-8 w-8 shrink-0 text-danger" aria-hidden />
                     <span className="min-w-0">
                         <span className="block truncate font-medium">{fileName}</span>
                         <span className="text-[11px] opacity-70">PDF</span>

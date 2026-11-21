@@ -17,7 +17,7 @@ export function LocationCard({ message }: { message: MessageDto }) {
     return (
         <a href={href} target="_blank" rel="noreferrer" className="block w-72 max-w-full overflow-hidden rounded-md bg-black/5 hover:bg-black/10" aria-label="Abrir localização no mapa">
             <div className="flex h-24 items-center justify-center bg-[linear-gradient(135deg,#dfe9d8_25%,#e8efe2_25%,#e8efe2_50%,#dfe9d8_50%,#dfe9d8_75%,#e8efe2_75%)] bg-[length:24px_24px]">
-                <MapPin className="h-9 w-9 fill-red-500 text-red-700 drop-shadow" aria-hidden />
+                <MapPin className="h-9 w-9 fill-red-500 text-danger drop-shadow" aria-hidden />
             </div>
             <div className="space-y-0.5 px-2.5 py-2">
                 <p className="text-sm font-medium text-wa-text">{location.name ?? "Localização"}</p>

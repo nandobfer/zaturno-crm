@@ -31,7 +31,7 @@ export function QuotedPreview({ quoted, contactName, onClick, className }: Quote
     const content = (
         <>
             <span className={cn("absolute inset-y-0 left-0 w-1", quoted.direcao === "entrada" ? "bg-violet-500" : "bg-wa-header")} aria-hidden />
-            <span className={cn("block truncate text-xs font-semibold", quoted.direcao === "entrada" ? "text-violet-600" : "text-wa-header")}>{author}</span>
+            <span className={cn("block truncate text-xs font-semibold", quoted.direcao === "entrada" ? "text-discovery" : "text-wa-header")}>{author}</span>
             <span className="flex items-center gap-1 text-xs text-wa-muted">
                 <QuoteIcon quoted={quoted} />
                 <span className="line-clamp-2 break-words">{quoted.previa || "Mensagem"}</span>

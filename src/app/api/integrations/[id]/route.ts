@@ -23,7 +23,7 @@ export async function GET(_request: NextRequest, { params }: Params) {
     try {
         const def = getIntegrationDef(id)
         const ctx = await requirePermission(def.viewKey)
-        const data = await getIntegrationDetail(id, ctx.can(def.editKey), ctx.can(def.exploreKey))
+        const data = await getIntegrationDetail(id, ctx.can(def.editKey), (def.exploreKey ? ctx.can(def.exploreKey) : false))
         return NextResponse.json({ success: true, data })
     } catch (error) {
         if (isAuthorizationError(error)) return authErrorResponse(error, "api")
@@ -58,7 +58,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
             id,
             parsed.data as IntegrationUpdateInput,
             { userId: ctx.userId, authId: ctx.authId },
-            { canExplore: ctx.can(def.exploreKey) },
+            { canExplore: (def.exploreKey ? ctx.can(def.exploreKey) : false) },
         )
         return NextResponse.json({ success: true, data, message: "Integração salva" })
     } catch (error) {

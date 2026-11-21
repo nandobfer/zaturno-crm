@@ -17,7 +17,7 @@ function renderText(text: string, props: WhatsAppFormattedTextProps, key: string
         const example = props.examples?.[Number(match[1]) - 1]?.trim()
         if (props.showExamples && example) return <Fragment key={`${key}-${index}`}>{example}</Fragment>
         return (
-            <span key={`${key}-${index}`} data-variable className="rounded bg-sky-100 px-1 font-mono text-[12px] text-sky-800">
+            <span key={`${key}-${index}`} data-variable className="rounded bg-information px-1 font-mono text-[12px] text-information">
                 {part.replace(/\s/g, "")}
             </span>
         )

@@ -26,7 +26,9 @@ export const PUBLIC_TOKEN_ROUTES = [
 export const PUBLIC_ROUTES_OUTSIDE_SPEC = [
     "/sign-in(.*)",
     "/sign-up(.*)",
+    "/forgot-password",
     "/api/auth/(.*)",
+    "/api/platform-theme/(.*)",
     "/api/routines/(.*)",
     "/api/engramind/webhook",
     "/api/openapi.json",

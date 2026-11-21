@@ -201,6 +201,15 @@ const testAtendimento: IntegrationTester = async ({ emit }) => {
     return "Preferências do atendimento carregadas"
 }
 
+const testTema: IntegrationTester = async ({ emit }) => {
+    const { getPlatformThemeSettings } = await import("@/features/platform-theme/services/platform-theme-service")
+    const settings = await getPlatformThemeSettings()
+    const enviados = Object.values(settings.assets).filter((asset) => asset.personalizado).length
+    emit("success", `Cor primária: ${settings.primaria ?? "a de fábrica"}`)
+    emit("success", enviados ? `${enviados} arquivo(s) de marca enviados; os demais seguem o padrão de fábrica` : "Logos e ícones de fábrica")
+    return "Tema da plataforma carregado"
+}
+
 export const INTEGRATION_TESTERS: Record<IntegrationId, IntegrationTester> = {
     auth: testAuth,
     pusher: testPusher,
@@ -211,5 +220,6 @@ export const INTEGRATION_TESTERS: Record<IntegrationId, IntegrationTester> = {
     cep: testCep,
     atendimento: testAtendimento,
     engramind: testEngramind,
+    tema: testTema,
     ...AI_TESTERS,
 }

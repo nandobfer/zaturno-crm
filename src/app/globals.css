@@ -78,18 +78,18 @@
   --color-janela-expirando: #ea580c;
   --color-janela-fechada: #71717a;
 
-  /* Paleta do WhatsApp Web (atendimento) */
-  --color-wa-text: #111b21;
-  --color-wa-muted: #667781;
-  --color-wa-icon: #8696a0;
-  --color-wa-border: #e9edef;
-  --color-wa-panel: #f0f2f5;
-  --color-wa-chat: #efeae2;
-  --color-wa-in: #ffffff;
-  --color-wa-out: #d9fdd3;
+  /* Paleta do WhatsApp Web (atendimento), com o par do modo escuro do WhatsApp Web (segue o tema, ZC-3) */
+  --color-wa-text: light-dark(#111b21, #e9edef);
+  --color-wa-muted: light-dark(#667781, #8696a0);
+  --color-wa-icon: light-dark(#8696a0, #aebac1);
+  --color-wa-border: light-dark(#e9edef, #313d45);
+  --color-wa-panel: light-dark(#f0f2f5, #202c33);
+  --color-wa-chat: light-dark(#efeae2, #0b141a);
+  --color-wa-in: light-dark(#ffffff, #202c33);
+  --color-wa-out: light-dark(#d9fdd3, #005c4b);
   --color-wa-read: #53bdeb;
-  --color-wa-header: #008069;
-  --color-wa-link: #0a7cff;
+  --color-wa-header: light-dark(#008069, #202c33);
+  --color-wa-link: light-dark(#0a7cff, #53bdeb);
 
   --animate-accordion-down: accordion-down 0.2s ease-out;
   --animate-accordion-up: accordion-up 0.2s ease-out;
@@ -146,15 +146,18 @@
 }
 
 @layer base {
-  /* Paleta dos gráficos: padrão; o dashboard aplica a da empresa (lib/companies/chart-palette.ts). */
+  /*
+   * Paleta dos gráficos: a do tema de fábrica da plataforma (derivePlatformTheme; o layout raiz injeta a do tema
+   * salvo); o dashboard aplica a da empresa (lib/companies/chart-palette.ts).
+   */
   :root {
     --radius: 0.5rem;
-    --chart-1: #233362;
-    --chart-2: #00a99f;
-    --chart-3: #4b3fb3;
-    --chart-4: #7aa7e0;
-    --chart-5: #2fa6a0;
-    --chart-6: #8f6fd6;
+    --chart-1: #00844a;
+    --chart-2: #0cb6e9;
+    --chart-3: #1b970c;
+    --chart-4: #5cd6a0;
+    --chart-5: #1b2cbb;
+    --chart-6: #d0da2f;
   }
 }
 

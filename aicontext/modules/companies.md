@@ -76,7 +76,8 @@ mesmo app, no mesmo domínio e banco. A empresa é resolvida pelo `slug` da URL.
   claro) e **capa** (`capa`: chave S3 + `focoX`/`focoY` em %).
 - A cor vira a marca do CRM pelo **whitelabel do Design System** (`src/lib/companies/theme.ts` sobre
   `src/lib/zaturno/whitelabel.ts`): mesmo tom, só a luminosidade ajustada para contraste AA. A prévia avisa
-  "Ajustada para #XXXXXX no tema claro"; cor inválida usa a paleta da plataforma.
+  "Ajustada para #XXXXXX no tema claro"; cor inválida usa a paleta da plataforma (o tema da integração Tema;
+  os neutros de todos os CRMs também saem dele).
 - **Selo** (`CompanySeal`): com logo, o logo em fundo branco (barra superior, cartão do hub, lista de
   empresas e vínculos do usuário); sem logo, o ícone na cor da empresa. No seletor de CRM e em Meus CRMs,
   sempre o ícone.

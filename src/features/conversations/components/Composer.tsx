@@ -92,7 +92,7 @@ export function Composer(props: ComposerProps) {
             </AnimatePresence>
             {!blocked && replyBar}
             {recorder?.error && (
-                <p role="alert" className="mb-2 rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">
+                <p role="alert" className="mb-2 rounded-md bg-danger px-3 py-2 text-xs text-danger">
                     {recorder.error}
                 </p>
             )}
@@ -154,7 +154,7 @@ export function Composer(props: ComposerProps) {
                     )}
                 </AnimatePresence>
             </form>
-            {tooLong && <p className="mt-1 text-xs text-red-600">{tooLong}</p>}
+            {tooLong && <p className="mt-1 text-xs text-danger">{tooLong}</p>}
         </div>
     )
 }

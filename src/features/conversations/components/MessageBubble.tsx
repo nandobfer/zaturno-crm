@@ -45,7 +45,7 @@ export function StatusIcon({ status, light = false }: { status: MessageDto["stat
         status === "enviando" ? (
             <Clock className={cn("h-3 w-3", tone)} role="img" aria-label="Enviando" />
         ) : status === "falha" ? (
-            <span className="text-[11px] font-bold text-red-600" role="img" aria-label="Falha no envio">
+            <span className="text-[11px] font-bold text-danger" role="img" aria-label="Falha no envio">
                 !
             </span>
         ) : status === "enviada" ? (
@@ -135,7 +135,7 @@ export function MessageBubble(props: MessageBubbleProps) {
                     {out && <StatusIcon status={message.status} light={bareMedia} />}
                 </span>
                 {out && message.status === "falha" && (
-                    <div className="mt-1 flex items-center justify-between gap-2 border-t border-red-200 pt-1 text-[11px] text-red-700">
+                    <div className="mt-1 flex items-center justify-between gap-2 border-t border-danger pt-1 text-[11px] text-danger">
                         <span className="min-w-0 truncate">{message.erro?.message ?? "Não enviada"}</span>
                         {canRetry && onRetry && (
                             <button type="button" onClick={() => onRetry(message)} className="inline-flex shrink-0 items-center gap-1 font-semibold hover:underline">

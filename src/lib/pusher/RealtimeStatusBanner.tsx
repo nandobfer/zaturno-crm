@@ -15,10 +15,10 @@ export function RealtimeStatusBanner() {
                     animate={{ height: "auto", opacity: 1 }}
                     exit={{ height: 0, opacity: 0 }}
                     transition={{ duration: 0.2 }}
-                    className="overflow-hidden border-b border-amber-200 bg-amber-50"
+                    className="overflow-hidden border-b border-[var(--crm-border-warning)] bg-warning"
                     role="status"
                 >
-                    <p className="flex items-center justify-center gap-2 px-4 py-1.5 text-[11px] text-amber-800">
+                    <p className="flex items-center justify-center gap-2 px-4 py-1.5 text-[11px] text-warning">
                         <WifiOff className="h-3.5 w-3.5" aria-hidden />
                         Conexão em tempo real indisponível. Reconectando… Os dados serão atualizados ao reconectar.
                     </p>
