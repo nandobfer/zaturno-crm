@@ -13,8 +13,8 @@ export interface IntegrationDebugToggle {
     available: boolean
     open: boolean
     toggle: () => void
-    /** `id` da coluna de logs, alvo do `aria-controls` do botão. */
-    panelId: string
+    /** `id` da coluna de logs, alvo do `aria-controls` do botão; ausente quando a coluna não está aberta (janela, fechada). */
+    panelId?: string
 }
 
 const IntegrationDebugToggleContext = createContext<IntegrationDebugToggle | null>(null)

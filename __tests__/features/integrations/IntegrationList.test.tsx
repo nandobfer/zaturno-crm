@@ -84,6 +84,13 @@ describe("IntegrationList", () => {
         expect(mocks.push).toHaveBeenCalledWith("/administracao/integracoes/smtp")
     })
 
+    it("clicar na bolinha de status também abre a integração", () => {
+        mocks.useIntegrations.mockReturnValue({ data: [item({})], isLoading: false })
+        render(<IntegrationList />)
+        fireEvent.click(screen.getByLabelText("Conectado"))
+        expect(mocks.push).toHaveBeenCalledWith("/administracao/integracoes/smtp")
+    })
+
     it("o item tem só o botão de abrir, o chevron e as ações Testar conexão e Debug", () => {
         mocks.useIntegrations.mockReturnValue({ data: [item({ debugMode: true })], isLoading: false })
         render(<IntegrationList />)

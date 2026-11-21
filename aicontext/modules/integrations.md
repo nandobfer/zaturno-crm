@@ -155,7 +155,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   Ambiente e, quando faltam campos obrigatórios, o selo **Não configurado** (`configured` do
   `GET /api/integrations`, calculado por `isIntegrationConfigured` em `src/lib/integrations/config.ts`:
   públicos obrigatórios visíveis preenchidos e segredos obrigatórios legíveis — não diz se a conexão
-  funciona), descrição truncada em uma linha e chevron. A mesma lista mostra os provedores dentro de
+  funciona; selo pedido pelo dono no planejamento da ZC-5, como no Opex), descrição truncada em uma linha e chevron. A mesma lista mostra os provedores dentro de
   "Inteligência artificial" (`parentId`).
 - **O item inteiro abre a integração**: um `<button>` nativo cobre a linha (`absolute inset-0`, nome
   "Abrir {integração}", foco visível; Enter e Espaço ativam) e navega com `router.push(integrationPath(id))`.
@@ -183,7 +183,8 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   EXATA da área visível do `<main>` rolável (`useScrollViewportHeight`: `clientHeight` menos o padding
   vertical, atualizado por `ResizeObserver`, mínimo 360px), para a última linha aparecer sem rolar a
   página. Abaixo de `xl` (`DEBUG_DIALOG_MEDIA_QUERY`) o botão abre os logs na janela
-  `IntegrationDebugDialog`, a mesma da listagem.
+  `IntegrationDebugDialog`, a mesma da listagem (sem Maximizar; decisão do dono no planejamento da
+  ZC-5, como no Opex). No modo explorador o botão fica na barra do explorador.
 - Transições animadas com framer-motion (cartões, estados de segredo, editor de agenda, copiar
   token, painel de debug). **Não use `layout` na grade/formulário desta página**: a projeção
   de layout dentro do `<motion.main>` do `AppShell` (que anima a troca de rota e é o
@@ -374,7 +375,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   Swagger 2.0, YAML e outros formatos são recusados com mensagem em pt-BR ao explorar.
 - **Explorar** fica habilitado com URL salva, sem alterações pendentes e com a permissão
   `integrations.<id>.explore` (tooltip explica o motivo quando desabilitado). Troca a coluna da
-  esquerda (formulário ↔ explorador) com animação; os logs, se abertos pelo botão do cabeçalho, seguem à direita e recebem as linhas
+  esquerda (formulário ↔ explorador) com animação; os logs seguem à direita (o botão de debug também fica na barra do explorador, ao lado de Recarregar) e recebem as linhas
   `[explorar] MÉTODO caminho → status (ms)` quando o debug da integração está ligado.
 - **Localização da especificação** (`src/features/integrations/openapi/spec-source.ts`): JSON direto;
   HTML → `url:` do `SwaggerUIBundle`/`swagger-initializer.js` → `openapi.json`,

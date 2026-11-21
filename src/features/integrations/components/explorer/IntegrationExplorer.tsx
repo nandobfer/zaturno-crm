@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useMemo, useState, type ReactNode } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import { ChevronRight, KeyRound, Lock, RefreshCw, ShieldAlert } from "lucide-react"
 import { toast } from "sonner"
@@ -25,6 +25,8 @@ interface IntegrationExplorerProps {
     integrationName: string
     swaggerUrl: string
     onBack: () => void
+    /** Ações extras na barra, à direita (ex.: botão dos logs de debug da página da integração). */
+    actions?: ReactNode
 }
 
 /** Filtra operações por caminho, resumo, operationId ou método. */
@@ -204,7 +206,7 @@ function ExplorerSkeleton() {
  * schemas e execução com as credenciais do servidor. Substitui o formulário na coluna da
  * esquerda; o debug continua à direita e recebe as linhas `[explorar]`.
  */
-export function IntegrationExplorer({ id, integrationName, swaggerUrl, onBack }: IntegrationExplorerProps) {
+export function IntegrationExplorer({ id, integrationName, swaggerUrl, onBack, actions }: IntegrationExplorerProps) {
     const spec = useExplorerSpec(id, swaggerUrl, true)
     const execute = useExecuteOperation(id)
     const [tab, setTab] = useState<Tab>("operations")
@@ -247,13 +249,14 @@ export function IntegrationExplorer({ id, integrationName, swaggerUrl, onBack }:
                     <Button type="button" appearance="subtle" size="sm" iconBefore="arrow-left" className="-ml-2" onClick={onBack}>
                         Voltar ao formulário
                     </Button>
-                    <div className="ml-auto">
+                    <div className="ml-auto flex items-center gap-1">
                         <IconAction
                             label="Recarregar especificação"
                             icon={<RefreshCw className={cn("size-4", reloading && "animate-spin")} aria-hidden />}
                             onClick={() => void reload()}
                             disabled={reloading || spec.isLoading}
                         />
+                        {actions}
                     </div>
                 </div>
                 {data && (

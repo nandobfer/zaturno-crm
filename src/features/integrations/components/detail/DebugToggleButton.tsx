@@ -24,7 +24,7 @@ export function DebugToggleButton() {
             className={cn("w-8 px-0 text-warning", debug.open && "bg-warning")}
             aria-label={label}
             aria-expanded={debug.available ? debug.open : undefined}
-            aria-controls={debug.available && debug.open ? debug.panelId : undefined}
+            aria-controls={debug.available ? debug.panelId : undefined}
             onClick={debug.toggle}
             disabled={!debug.available}
         >

@@ -40,9 +40,10 @@ vi.mock("@/features/integrations/hooks/useIntegrationDebugLogs", () => ({
     useIntegrationDebugLogs: () => ({ mode: mocks.debugMode, loading: false, error: null, refresh: mocks.refresh }),
 }))
 vi.mock("@/features/integrations/components/explorer/IntegrationExplorer", () => ({
-    IntegrationExplorer: ({ swaggerUrl, onBack }: { swaggerUrl: string; onBack: () => void }) => (
+    IntegrationExplorer: ({ swaggerUrl, onBack, actions }: { swaggerUrl: string; onBack: () => void; actions?: React.ReactNode }) => (
         <div data-testid="explorer">
             {swaggerUrl}
+            {actions}
             <button type="button" onClick={onBack}>
                 Voltar ao formulário
             </button>
@@ -293,8 +294,24 @@ describe("IntegrationDetailPage — botão de logs de debug no cabeçalho", () =
         render(<IntegrationDetailPage id="smtp" />)
         openLogs()
         expect(screen.queryByTestId("integration-debug-panel")).toBeNull()
+        expect(screen.getByRole("button", { name: "Fechar logs de debug", hidden: true }).hasAttribute("aria-controls")).toBe(false)
         const dialog = screen.getByRole("dialog")
         expect(within(dialog).getByTestId("console")).toBeTruthy()
+    })
+
+    it("modo explorador: o botão segue na barra do explorador e abre os logs", () => {
+        mocks.useIntegration.mockReturnValue({
+            data: detail({ debugMode: true, swaggerUrl: "https://api.exemplo.com/docs" }),
+            isLoading: false,
+            isError: false,
+        })
+        render(<IntegrationDetailPage id="smtp" />)
+        fireEvent.click(screen.getByRole("button", { name: /Explorar/ }))
+        const explorer = screen.getByTestId("explorer")
+        fireEvent.click(within(explorer).getByRole("button", { name: "Abrir logs de debug" }))
+        expect(screen.getByTestId("integration-debug-panel")).toBeTruthy()
+        fireEvent.click(within(explorer).getByRole("button", { name: "Fechar logs de debug" }))
+        expect(screen.queryByTestId("integration-debug-panel")).toBeNull()
     })
 
     it.each(["ai", "ai_gemini", "storage_s3"] as const)("o botão também está no cabeçalho da página %s", (id) => {

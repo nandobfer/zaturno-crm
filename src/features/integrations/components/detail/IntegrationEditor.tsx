@@ -44,7 +44,7 @@ export function IntegrationEditor({ id, data }: { id: IntegrationId; data: Integ
     // Debug ocupa exatamente a área visível do <main> rolável: a última linha sempre aparece.
     const debugHeight = useScrollViewportHeight(gridRef, columnOpen)
     const { logsCardRef, logsMaximized, setLogsMaximized } = useLogsMaximized(columnOpen)
-    const debugToggle = { available: data.debugMode, open: debugOpen, toggle: () => setDebugOpen((open) => !open), panelId }
+    const debugToggle = { available: data.debugMode, open: debugOpen, toggle: () => setDebugOpen((open) => !open), panelId: columnOpen ? panelId : undefined }
 
     const readOnly = !can(def.editKey)
     const patch = useMemo(() => buildIntegrationPatch(def.publicFields, data, draft), [data, def.publicFields, draft])
