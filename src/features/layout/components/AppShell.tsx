@@ -3,6 +3,8 @@
 import { useCallback, useId, useRef, useState, type ReactNode } from "react"
 import { usePathname } from "next/navigation"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
+import { PAGE_GUTTER_X } from "@/components/crm/page-gutter"
+import { cn } from "@/lib/utils"
 import { AppSidebar, SIDEBAR_WIDTH } from "./AppSidebar"
 import { NavigationGuardProvider } from "./NavigationGuardProvider"
 import { RouteGuard } from "./RouteGuard"
@@ -174,7 +176,7 @@ export function AppShell({ area, menuScope = area, sections, areas, basePath, na
                                     immersive
                                         ? "relative min-h-0 min-w-0 flex-1 overflow-hidden outline-none md:p-3"
                                         : // `relative`: elementos absolutos do conteúdo ficam presos à área que rola, nunca à página.
-                                          "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden outline-none px-4 py-6 md:px-6 lg:px-8"
+                                          cn("relative flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden outline-none py-6", PAGE_GUTTER_X)
                                 }
                             >
                                 {breadcrumbRoot && !immersive && <ShellBreadcrumb root={breadcrumbRoot} page={page} trail={pageTrail} />}

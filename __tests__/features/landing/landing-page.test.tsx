@@ -10,6 +10,7 @@ vi.mock('@/features/landing/components/particles/LandingParticles', () => ({ Lan
 import { LandingPage } from '@/features/landing/components/LandingPage'
 import { stubMatchMedia } from '../../helpers/hero-particles'
 import { LANDING_FEATURES } from '@/features/landing/content'
+import { PAGE_GUTTER_X } from '@/components/crm/page-gutter'
 
 const plans = [
   { id: 'a', nome: 'Essencial', publico: 'Para começar', preco: 149, periodo: 'mensal' as const, beneficios: ['Atendimento pelo WhatsApp', 'Funil'], destaque: false },
@@ -95,6 +96,23 @@ describe('página de apresentação (ZC-9)', () => {
     stubMatchMedia(true)
     render(<LandingPage signedIn={false} signupOpen plans={plans} />)
     expect(screen.getByTestId('landing-hero-art')).toBeTruthy()
+  })
+
+  it('respiro lateral padrão do sistema (16, 24 e 32px), sem largura máxima centralizada', () => {
+    const { container } = render(<LandingPage signedIn={false} signupOpen plans={plans} />)
+    const gutters = [...container.querySelectorAll('[class]')].filter((el) => PAGE_GUTTER_X.split(' ').every((cls) => el.classList.contains(cls)))
+    // topo, início, recursos, como funciona, planos, convite final e rodapé
+    expect(gutters.length).toBeGreaterThanOrEqual(7)
+    const classes = [...container.querySelectorAll('[class]')].map((el) => el.getAttribute('class') ?? '').join(' ')
+    expect(classes).not.toMatch(/max-w-6xl|sm:px-600/)
+  })
+
+  it('o logo do topo e o do rodapé levam à página de apresentação', () => {
+    render(<LandingPage signedIn signupOpen plans={plans} />)
+    const logos = screen.getAllByRole('link', { name: 'Zaturno CRM: página inicial' })
+    expect(logos).toHaveLength(2)
+    expect(within(screen.getByTestId('landing-header')).getByRole('link', { name: 'Zaturno CRM: página inicial' }).getAttribute('href')).toBe('/')
+    expect(within(screen.getByTestId('landing-footer')).getByRole('link', { name: 'Zaturno CRM: página inicial' }).getAttribute('href')).toBe('/')
   })
 
   it('página da plataforma no tema escuro (nunca a marca de uma empresa)', () => {

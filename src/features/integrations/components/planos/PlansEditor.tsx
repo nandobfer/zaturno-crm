@@ -13,12 +13,14 @@ import type { PlansSettingsDto } from "@/features/plans/types"
 import { emptyPlan, reorderPlans, upsertPlan } from "@/features/plans/utils/plan-list"
 import { PlanFormModal } from "./PlanFormModal"
 import { PlanRow } from "./PlanRow"
+import { useSectionDraft } from "../detail/section-draft"
 
 const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `plano-${Date.now()}`)
 
 /**
- * Lista de planos (ordem = ordem na página inicial): adicionar, editar, ativar/inativar, reordenar e excluir; "Salvar"
- * grava a lista inteira (ao menos um plano). Sem edição, só a leitura.
+ * Lista de planos (ordem = ordem na página inicial): adicionar, editar, ativar/inativar, reordenar e excluir. Grava a
+ * lista inteira (ao menos um plano) pelo rodapé único "Desfazer"/"Salvar" da página da integração. Sem edição, só a
+ * leitura.
  */
 export function PlansEditor({ settings, canEdit }: { settings: PlansSettingsDto; canEdit: boolean }) {
     const save = useSavePlans()
@@ -42,7 +44,12 @@ export function PlansEditor({ settings, canEdit }: { settings: PlansSettingsDto;
             return false
         }
     }
-    const leave = useUnsavedChangesGuard({ dirty, enabled: canEdit, onDiscard: () => setPlanos(settings.planos), onSave: persist })
+    const undo = () => {
+        setPlanos(settings.planos)
+        setError(null)
+    }
+    useSectionDraft({ dirty, pending: save.isPending, save: persist, undo })
+    const leave = useUnsavedChangesGuard({ dirty, enabled: canEdit, onDiscard: undo, onSave: persist })
 
     const row = (plan: PlanInput, drag?: Parameters<typeof PlanRow>[0]["drag"]) => (
         <PlanRow
@@ -79,23 +86,11 @@ export function PlansEditor({ settings, canEdit }: { settings: PlansSettingsDto;
                     {error}
                 </p>
             )}
-            {canEdit && (
-                <div className="flex flex-wrap justify-between gap-100">
-                    {planos.length > 0 ? (
-                        <Button iconBefore="plus" onClick={() => setEditing({ plan: emptyPlan(newId()), isNew: true })}>
-                            Adicionar plano
-                        </Button>
-                    ) : (
-                        <span />
-                    )}
-                    <div className="flex gap-100">
-                        <Button disabled={!dirty || save.isPending} onClick={() => { setPlanos(settings.planos); setError(null) }}>
-                            Desfazer
-                        </Button>
-                        <Button appearance="primary" disabled={!dirty} isLoading={save.isPending} onClick={() => void persist()}>
-                            Salvar
-                        </Button>
-                    </div>
+            {canEdit && planos.length > 0 && (
+                <div className="flex">
+                    <Button iconBefore="plus" onClick={() => setEditing({ plan: emptyPlan(newId()), isNew: true })}>
+                        Adicionar plano
+                    </Button>
                 </div>
             )}
             <PlanFormModal

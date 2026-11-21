@@ -2,7 +2,9 @@
 
 import type { ReactNode } from "react"
 import { motion } from "framer-motion"
-import { ZaturnoLogo } from "@/components/brand/ZaturnoLogo"
+import { ZaturnoLogoLink } from "@/components/brand/ZaturnoLogoLink"
+import { PAGE_GUTTER_X } from "@/components/crm/page-gutter"
+import { cn } from "@/lib/utils"
 import { AuthHeroArt } from "./AuthHeroArt"
 import { HeroBackdrop } from "./hero/HeroBackdrop"
 
@@ -17,11 +19,11 @@ export function AuthLayout({ children }: { children: ReactNode }) {
         <main data-theme="dark" data-brand="zaturno" style={{ colorScheme: "dark" }} className="relative flex min-h-screen w-full overflow-hidden bg-surface text-default">
             <HeroBackdrop />
 
-            <div className="relative z-10 flex w-full flex-col justify-center px-6 py-10 sm:px-12 xl:w-[44%] xl:shrink-0 xl:pl-[10vw] xl:pr-12" data-testid="auth-content-column">
+            <div className={cn("relative z-10 flex w-full flex-col justify-center py-10 xl:w-[44%] xl:shrink-0", PAGE_GUTTER_X)} data-testid="auth-content-column">
                 <div className="mx-auto w-full max-w-[30rem] xl:mx-0">
                     <div className="mb-12 xl:mb-[5.25rem]">
                         {/* Em colunas estreitas o logo encolhe mantendo a proporção (nunca passa de 46px de altura). */}
-                        <ZaturnoLogo variant="crm" tone="negative" height={46} priority className="max-h-[46px] max-w-full !h-auto" />
+                        <ZaturnoLogoLink variant="crm" tone="negative" height={46} priority className="max-h-[46px] max-w-full !h-auto" linkClassName="inline-block max-w-full" />
                     </div>
                     <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay: 0.15, ease: [0.22, 1, 0.36, 1] }}>
                         {children}
