@@ -37,6 +37,8 @@ const userSchema = new Schema(
         /** Celular em E.164 só com dígitos: WhatsApp (resumo matinal, visitas…). */
         telefone: { type: String, trim: true, default: "" },
         ultimoAcesso: { type: Date, default: null },
+        /** Último aceite dos termos de uso e da política de privacidade (ZC-9): versão e data/hora. `null` = nunca aceitou. */
+        aceiteTermos: { type: new Schema({ versao: { type: Number, required: true }, aceitoEm: { type: Date, required: true } }, { _id: false }), default: null },
         /** Atribuição serializada do `@nandobfer/perfix`: `{ roles, extra: { empresas }, version }`. */
         atribuicao: { type: Schema.Types.Mixed, default: () => ({ roles: [], extra: { empresas: [] } }) },
     },

@@ -10,11 +10,13 @@ import { DomainError } from "@/lib/auth/company-route"
 import type { AuthContext } from "@/lib/auth/context"
 import { recordAudit } from "@/lib/audit/record"
 import { logger } from "@/lib/logger"
+import { currentLegalVersion } from "@/lib/auth/terms"
 
 /**
  * Perfil padrão dos novos usuários (cópia das regras do `settings.ts` do Perfix no dndicas, na
  * integração "Autenticação" do CRM). Vale para o autocadastro (`/sign-up`) e para o primeiro login com
- * Google. Sem perfil padrão válido o cadastro fica indisponível (`SIGNUP_UNAVAILABLE`).
+ * Google. Sem perfil padrão válido o cadastro fica indisponível (`SIGNUP_UNAVAILABLE`), e também sem termos de uso
+ * publicados na integração "Termos e privacidade" (ZC-9, falha fechado, como no Ciliar).
  *
  * Perfil válido: existe, está ativo, não é o Administrador e não tem o coringa `*`. Qualquer outro
  * perfil vale — inclusive um sem a restrição de escopo `empresa`, que alcança todas as empresas ativas
@@ -23,6 +25,7 @@ import { logger } from "@/lib/logger"
 
 export const SIGNUP_UNAVAILABLE_CODE = "SIGNUP_UNAVAILABLE"
 export const SIGNUP_UNAVAILABLE_MESSAGE = "Cadastro indisponível: configure um perfil padrão válido na integração Autenticação."
+export const SIGNUP_NO_TERMS_MESSAGE = "Cadastro indisponível: publique os termos de uso e a política de privacidade na integração Termos e privacidade."
 
 export interface SignupRoleOption {
     id: string
@@ -35,6 +38,8 @@ export interface SignupRoleOption {
 export interface SignupSettingsDto {
     defaultRoleId: string | null
     version: number
+    /** Há termos de uso publicados? Sem eles o cadastro fica fechado mesmo com perfil padrão (ZC-9). */
+    termosPublicados: boolean
     roleOptions: SignupRoleOption[]
 }
 
@@ -68,15 +73,28 @@ export async function getDefaultRoleId(): Promise<string> {
     return role!.id
 }
 
-/** Cargos de uma conta nova (autocadastro ou primeiro login com Google). */
-export async function signupRoleIds(): Promise<string[]> {
-    return [await getDefaultRoleId()]
+/** Versão vigente dos termos (o aceite do cadastro é dela). @throws {DomainError} 503 `SIGNUP_UNAVAILABLE` sem termos. */
+export async function requirePublishedTerms(): Promise<number> {
+    const versao = await currentLegalVersion({ fresh: true })
+    if (versao < 1) {
+        logger.warn({ code: SIGNUP_UNAVAILABLE_CODE }, "Cadastro bloqueado: termos de uso não publicados")
+        throw new DomainError(503, SIGNUP_NO_TERMS_MESSAGE, SIGNUP_UNAVAILABLE_CODE)
+    }
+    return versao
 }
 
-/** O cadastro está aberto? (há perfil padrão válido). Nunca lança. */
+/** Cargos de uma conta nova (autocadastro ou primeiro login com Google). Exige termos publicados. */
+export async function signupRoleIds(): Promise<string[]> {
+    const roleId = await getDefaultRoleId()
+    await requirePublishedTerms()
+    return [roleId]
+}
+
+/** O cadastro está aberto? (perfil padrão válido e termos publicados). Nunca lança. */
 export async function isSignupAvailable(): Promise<boolean> {
     try {
         await getDefaultRoleId()
+        await requirePublishedTerms()
         return true
     } catch {
         return false
@@ -85,10 +103,11 @@ export async function isSignupAvailable(): Promise<boolean> {
 
 export async function getSignupSettings(): Promise<SignupSettingsDto> {
     await dbConnect()
-    const [settings, roles] = await Promise.all([AuthSettings.findById(AUTH_SETTINGS_ID).lean(), loadRoles()])
+    const [settings, roles, termos] = await Promise.all([AuthSettings.findById(AUTH_SETTINGS_ID).lean(), loadRoles(), currentLegalVersion({ fresh: true })])
     return {
         defaultRoleId: settings?.defaultRoleId ?? null,
         version: settings?.version ?? 0,
+        termosPublicados: termos > 0,
         roleOptions: roles
             .filter(isValidSignupRole)
             .sort((a, b) => a.posicao - b.posicao)

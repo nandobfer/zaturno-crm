@@ -23,12 +23,33 @@ api.interceptors.request.use((config) => {
     return config
 })
 
+/** Código das APIs barradas pelo aceite pendente dos termos (ZC-9; `src/lib/auth/terms.ts`). */
+const TERMS_ACCEPTANCE_REQUIRED = "TERMS_ACCEPTANCE_REQUIRED"
+const TERMS_RELOAD_KEY = "zaturno:terms-reload-at"
+const TERMS_RELOAD_INTERVAL_MS = 30_000
+
+/**
+ * Nova versão dos termos publicada com a tela aberta: recarrega a página uma vez, para o servidor mostrar o aceite no
+ * lugar do conteúdo (no máximo uma vez a cada 30 s, para nunca virar um laço de recargas).
+ */
+function reloadForTermsAcceptance() {
+    try {
+        const last = Number(window.sessionStorage.getItem(TERMS_RELOAD_KEY) ?? 0)
+        if (Date.now() - last < TERMS_RELOAD_INTERVAL_MS) return
+        window.sessionStorage.setItem(TERMS_RELOAD_KEY, String(Date.now()))
+    } catch {
+        return
+    }
+    window.location.reload()
+}
+
 api.interceptors.response.use(undefined, (error: unknown) => {
     if (typeof window !== "undefined" && axios.isAxiosError(error)) {
         const data = error.response?.data as { code?: string; error?: string } | undefined
         if (data?.code && VIEW_AS_REJECTION_CODES.has(data.code)) {
             window.dispatchEvent(new CustomEvent(VIEW_AS_REJECTED_EVENT, { detail: { code: data.code, message: data.error ?? "" } }))
         }
+        if (data?.code === TERMS_ACCEPTANCE_REQUIRED) reloadForTermsAcceptance()
     }
     return Promise.reject(error)
 })

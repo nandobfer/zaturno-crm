@@ -61,6 +61,7 @@ async function loadRealAuthContext(): Promise<AuthContext | null> {
         ultimaEmpresaId: profile.ultimaEmpresaId ? String(profile.ultimaEmpresaId) : null,
         fotoKey: profile.fotoKey ?? "",
         telefone: profile.telefone ?? "",
+        aceiteTermosVersao: profile.aceiteTermos?.versao ?? null,
     }
     return buildAuthContext(row)
 }

@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation"
 import type { ReactNode } from "react"
 import { getCompanyContext } from "@/lib/auth/server"
+import { isTermsAcceptancePending } from "@/lib/auth/terms"
+import { TermsAcceptanceScreen } from "@/features/legal/components/TermsAcceptanceScreen"
 import { COMPANY_BRAND_ATTRIBUTE, companyThemeCss, companyThemeStyle } from "@/lib/companies/theme"
 import { getCompanyLogoUrl } from "@/lib/companies/logo"
 import { isReservedSlug } from "@/lib/companies/reserved-slugs"
@@ -16,6 +18,8 @@ export default async function CompanyLayout({ children, params }: { children: Re
     if (isReservedSlug(slug)) notFound()
     const ctx = await getCompanyContext(slug)
     if (!ctx) notFound()
+    // Aceite dos termos vigentes pendente (ZC-9): depois da 404 genérica, só aceitar ou sair.
+    if (await isTermsAcceptancePending(ctx.auth)) return <TermsAcceptanceScreen />
 
     const [logoUrl] = await Promise.all([getCompanyLogoUrl(ctx.company.logoKey), touchLastCompany(ctx.auth, ctx.companyId)])
 

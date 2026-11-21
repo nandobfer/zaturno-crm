@@ -6,13 +6,14 @@ import type { PermissionKey } from "@/lib/permissions/catalog"
 import type { CompanyContext } from "./context"
 import { AuthorizationError, authErrorResponse, isAuthorizationError } from "./errors"
 import { requireCompany } from "./server"
+import { assertTermsAccepted } from "./terms"
 import { runWithViewAs } from "./view-as-store"
 
 /**
  * Wrapper OBRIGATÓRIO das rotas `/api/[slug]/...`.
  *
- * Aplica, nesta ordem: autenticação (401) → empresa pelo slug + vínculo (404 genérica) →
- * permissão (403). O `companyId` vem SEMPRE da empresa resolvida, nunca do corpo.
+ * Aplica, nesta ordem: autenticação (401) → empresa pelo slug + vínculo (404 genérica) → aceite dos
+ * termos vigentes (403 `TERMS_ACCEPTANCE_REQUIRED`, ZC-9) → permissão (403). O `companyId` vem SEMPRE da empresa resolvida, nunca do corpo.
  * O escopo de dados é aplicado pelo serviço via `ctx.scopedFilter(...)`.
  */
 
@@ -42,6 +43,7 @@ export function withCompanyRoute<P extends RouteParams = RouteParams>(
         let ctx: CompanyContext | undefined
         try {
             ctx = await requireCompany(params.slug)
+            await assertTermsAccepted(ctx.auth)
             if (options.permission && !ctx.can(options.permission)) throw new AuthorizationError(403)
             if (options.anyPermission && !options.anyPermission.some((key) => ctx!.can(key))) {
                 throw new AuthorizationError(403)

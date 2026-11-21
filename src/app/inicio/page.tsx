@@ -1,6 +1,8 @@
 import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 import { getAuthEntry } from "@/lib/auth/server"
+import { isTermsAcceptancePending } from "@/lib/auth/terms"
+import { TermsAcceptanceScreen } from "@/features/legal/components/TermsAcceptanceScreen"
 import { AccessNotGranted } from "@/features/auth/components/AccessNotGranted"
 import { NoCompanyAccess } from "@/features/auth/components/NoCompanyAccess"
 import { resolveHomeDestination } from "@/features/auth/utils/home-destination"
@@ -23,6 +25,8 @@ export default async function Home() {
     const entry = await getAuthEntry()
     if (entry.status === "signed-out") redirect("/sign-in")
     if (entry.status === "no-profile") return <AccessNotGranted />
+    // Aceite dos termos vigentes pendente (ZC-9): só aceitar ou sair.
+    if (await isTermsAcceptancePending(entry.ctx)) return <TermsAcceptanceScreen />
     const auth = entry.ctx
 
     const companies = await listUserCompanies(auth)

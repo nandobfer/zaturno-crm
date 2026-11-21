@@ -6,8 +6,9 @@
  * Consulta de CEP, Inteligência artificial (`ai`, com os provedores `ai_*` como integrações-filhas,
  * que só aparecem dentro dela — cópia do módulo de IA do my-tasks), Atendimento, Meta (canal
  * WhatsApp: webhook, mídia recebida e App do Zaturno; os números ficam no cadastro de cada empresa),
- * Engramind (memórias do Agente Vendedor, ZC-2) e Tema (cor e marca da plataforma, configuradas num
- * card próprio, ZC-3). Não há
+ * Engramind (memórias do Agente Vendedor, ZC-2), Tema (cor e marca da plataforma, configuradas num
+ * card próprio, ZC-3), Planos (planos da página inicial) e Termos e privacidade (termos versionados com aceite
+ * obrigatório), as duas últimas com card próprio (ZC-9). Não há
  * integração "Em desenvolvimento" no momento (`IN_DEVELOPMENT_INTEGRATIONS` vazio).
  *
  * Fonte única dos metadados: nome, descrição, ambiente padrão, permissões e campos. É
@@ -42,6 +43,8 @@ export const INTEGRATION_IDS = [
     "engramind",
     "tema",
     "meta",
+    "planos",
+    "termos",
 ] as const
 
 export type IntegrationId = (typeof INTEGRATION_IDS)[number]
@@ -819,6 +822,30 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
                 description: "Opcional. Também usado para validar a assinatura de eventos que não citam nenhum número cadastrado.",
             },
         ],
+    },
+    {
+        // Planos da página inicial (ZC-9): lista própria em `platform_plans`, na rota `/api/integrations/planos/settings`.
+        id: "planos",
+        name: "Planos",
+        description: "Planos, preços e benefícios exibidos na página inicial",
+        defaultEnvironment: "interno",
+        viewKey: "integrations.planos.view",
+        editKey: "integrations.planos.edit",
+        streamsDebugOverPusher: true,
+        publicFields: [],
+        secretFields: [],
+    },
+    {
+        // Termos de uso e política de privacidade versionados (ZC-9): `legal_versions`, rotas `/api/integrations/termos`.
+        id: "termos",
+        name: "Termos e privacidade",
+        description: "Termos de uso e política de privacidade, com versões e aceite obrigatório",
+        defaultEnvironment: "interno",
+        viewKey: "integrations.termos.view",
+        editKey: "integrations.termos.edit",
+        streamsDebugOverPusher: true,
+        publicFields: [],
+        secretFields: [],
     },
 ]
 

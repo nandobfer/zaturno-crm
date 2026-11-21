@@ -45,7 +45,13 @@ function SignupForm({ settings, canEdit }: { settings: SignupSettingsDto; canEdi
                 ]}
             />
             <AnimatePresence initial={false} mode="wait">
-                {selected === NO_DEFAULT_ROLE ? (
+                {!settings.termosPublicados && selected !== NO_DEFAULT_ROLE ? (
+                    <motion.div key="sem-termos" {...noticeMotion}>
+                        <Alert appearance="warning" title="Cadastro fechado">
+                            Publique os termos de uso e a política de privacidade na integração Termos e privacidade para abrir os novos cadastros.
+                        </Alert>
+                    </motion.div>
+                ) : selected === NO_DEFAULT_ROLE ? (
                     <motion.div key="fechado" {...noticeMotion}>
                         <Alert appearance="warning" title="Cadastro fechado">
                             Sem perfil padrão válido, novos cadastros (Criar conta e primeiro login com Google) ficam bloqueados.
