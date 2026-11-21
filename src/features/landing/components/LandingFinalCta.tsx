@@ -13,7 +13,7 @@ export function LandingFinalCta({ ctas }: { ctas: LandingCtas }) {
     return (
         <section aria-labelledby="landing-cta-titulo" className="py-800 lg:py-1000">
             <div className={LANDING_CONTAINER}>
-                <Reveal className="relative overflow-hidden rounded-400 border border-brand bg-surface-raised px-300 py-800 sm:px-600 lg:py-1000">
+                <Reveal className="relative overflow-hidden rounded-400 border border-brand bg-surface-raised px-300 py-800 lg:px-400 lg:py-1000">
                     <div aria-hidden className="pointer-events-none absolute inset-0" style={{ backgroundImage: GLOW }} />
                     <LandingParticles id="landing-cta-particles" variant="network" />
                     <div className={cn("relative mx-auto flex max-w-2xl flex-col items-center gap-300 text-center")}>

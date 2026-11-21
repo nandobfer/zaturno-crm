@@ -53,7 +53,9 @@ describe("rotas previstas mostram 'Em desenvolvimento' (dentro do shell), nunca 
 describe("layout padrão do Smart Desk", () => {
     it("o espaçamento externo é do shell; páginas não definem contêiner próprio", () => {
         const shell = readFileSync("src/features/layout/components/AppShell.tsx", "utf8")
-        expect(shell).toContain("px-4 py-6 md:px-6 lg:px-8")
+        // 16, 24 e 32px na lateral: o respiro único das páginas (`PAGE_GUTTER_X`), também usado fora do shell (ZC-9).
+        expect(shell).toMatch(/py-6", PAGE_GUTTER_X\)/)
+        expect(readFileSync("src/components/crm/page-gutter.ts", "utf8")).toContain('PAGE_GUTTER_X = "px-200 md:px-300 lg:px-400"')
         for (const file of [
             "src/features/companies/components/CompanyDetailPage.tsx",
             "src/features/users/components/UserList.tsx",

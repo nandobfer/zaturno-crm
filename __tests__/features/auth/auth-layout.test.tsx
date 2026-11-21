@@ -28,6 +28,7 @@ vi.mock("@tsparticles/slim", () => ({ loadSlim: vi.fn(async () => {}) }))
 vi.mock("@tsparticles/plugin-manual-particles", () => ({ loadManualParticlesPlugin: vi.fn(async () => {}) }))
 
 import { AuthLayout } from "@/features/auth/components/AuthLayout"
+import { PAGE_GUTTER_X } from "@/components/crm/page-gutter"
 import { SignInForm } from "@/features/auth/components/SignInForm"
 import { ForgotPasswordInDevelopment } from "@/features/auth/components/ForgotPasswordInDevelopment"
 
@@ -84,6 +85,16 @@ describe("moldura de entrada (ZC-3)", () => {
         // A rede de nós agora é o canvas do tsParticles (carregado só no cliente).
         const particles = await screen.findByTestId("tsparticles")
         expect(art.contains(particles)).toBe(true)
+    })
+
+    it("respiro lateral padrão do sistema (sem recuo de 10% da tela) e o logo leva à página de apresentação", () => {
+        render(<SignInPage />)
+        const content = screen.getByTestId("auth-content-column")
+        for (const cls of PAGE_GUTTER_X.split(" ")) expect(content.classList.contains(cls)).toBe(true)
+        expect(content.getAttribute("class")).not.toMatch(/pl-\[10vw\]|sm:px-12/)
+        const link = screen.getByRole("link", { name: "Zaturno CRM: página inicial" })
+        expect(link.getAttribute("href")).toBe("/")
+        expect(link.contains(screen.getByAltText("Zaturno CRM"))).toBe(true)
     })
 
     it("a arte some antes do formulário apertar (só aparece a partir de xl)", () => {

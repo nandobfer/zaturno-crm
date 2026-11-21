@@ -124,10 +124,10 @@ describe('moldura do Aprender', () => {
     expect(within(screen.getByTestId('app-top-bar')).getByRole('link', { name: 'Ajuda e treinamentos' }).getAttribute('aria-current')).toBe('page')
   })
 
-  it('a barra é a da Administração: logo Zaturno que leva ao hub, sem seletor de empresa; o caminho vai de Zaturno a Aprender', async () => {
+  it('a barra é a da Administração: logo Zaturno que leva à página de apresentação, sem seletor de empresa; o caminho vai de Zaturno a Aprender', async () => {
     renderShell()
     const topBar = screen.getByTestId('app-top-bar')
-    expect(within(topBar).getByRole('link', { name: 'Zaturno: início do hub' }).getAttribute('href')).toBe('/inicio')
+    expect(within(topBar).getByRole('link', { name: 'Zaturno CRM: página inicial' }).getAttribute('href')).toBe('/')
     const path = await screen.findByRole('navigation', { name: 'Caminho' })
     expect(within(path).getByRole('link', { name: 'Zaturno' })).toBeTruthy()
     expect(within(path).getByRole('link', { name: 'Aprender' }).getAttribute('href')).toBe('/aprender')

@@ -4,6 +4,7 @@ import React from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import { PublicLegalPage } from '@/features/legal/components/PublicLegalPage'
+import { PAGE_GUTTER_X } from '@/components/crm/page-gutter'
 
 afterEach(() => cleanup())
 
@@ -19,6 +20,14 @@ describe('/termos e /privacidade (ZC-9)', () => {
     const main = container.querySelector('main')!
     expect([main.getAttribute('data-theme'), main.getAttribute('data-brand')]).toEqual(['dark', 'zaturno'])
     expect(screen.getByRole('link', { name: 'Política de privacidade' }).getAttribute('href')).toBe('/privacidade')
+  })
+
+  it('respiro lateral padrão do sistema na largura toda e o logo leva à página de apresentação', () => {
+    const { container } = render(<PublicLegalPage title="Termos de uso" legal={legal} pick="termosDeUso" />)
+    const main = container.querySelector('main')!
+    for (const cls of PAGE_GUTTER_X.split(' ')) expect(main.classList.contains(cls)).toBe(true)
+    expect(container.innerHTML).not.toMatch(/max-w-3xl|sm:px-600/)
+    expect(screen.getByRole('link', { name: 'Zaturno CRM: página inicial' }).getAttribute('href')).toBe('/')
   })
 
   it('sem versão publicada: "Documento ainda não publicado."', () => {
