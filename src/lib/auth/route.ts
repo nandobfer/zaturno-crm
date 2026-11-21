@@ -7,6 +7,7 @@ import type { AuthContext } from "./context"
 import { AuthorizationError, authErrorResponse, isAuthorizationError } from "./errors"
 import { getAuthContext, requireRealAdministrator } from "./server"
 import { assertTermsAccepted } from "./terms"
+import { assertCompanySetupDone } from "./company-setup"
 import { runWithViewAs } from "./view-as-store"
 
 /**
@@ -27,6 +28,12 @@ export interface AuthRouteOptions {
      * (`/api/users/me`, `/api/users/me/terms*`); as demais respondem 403 `TERMS_ACCEPTANCE_REQUIRED`.
      */
     allowPendingTerms?: boolean
+    /**
+     * Atende mesmo com a empresa pendente (primeiro login com Google, ZC-11). Só as rotas da própria conta, dos termos
+     * e da criação da empresa (`/api/users/me`, `/api/users/me/terms*`, `/api/users/me/company`); as demais
+     * respondem 403 `COMPANY_SETUP_REQUIRED`.
+     */
+    allowPendingCompany?: boolean
 }
 
 export interface AuthRouteArgs<P extends Record<string, string>> {
@@ -44,6 +51,7 @@ export function withAuthRoute<P extends Record<string, string> = Record<string, 
         try {
             auth = options.realAdministratorOnly ? await requireRealAdministrator() : await getAuthContext()
             if (!options.allowPendingTerms) await assertTermsAccepted(auth)
+            if (!options.allowPendingCompany) assertCompanySetupDone(auth)
             if (options.administratorOnly && !auth.isAdministrator) throw new AuthorizationError(403)
             if (options.permission && !auth.can(options.permission)) throw new AuthorizationError(403)
             if (options.anyPermission && !auth.canAny(options.anyPermission)) throw new AuthorizationError(403)

@@ -60,8 +60,13 @@ generalizados** (vários escopos definidos pela aplicação, em vez do escopo fi
   1. autenticação (Auth.js, sessão JWT; o middleware já barra quem não tem sessão, ver `users-access.md`, "Autenticação") — falha → 401 / redirecionamento para `/sign-in`;
   2. acesso à empresa resolvida pelo slug (vínculo, ou perfil sem restrição por empresa) —
      falha → **404 genérica** (nunca 403);
-  3. permissão da ação — falha → 403;
-  4. escopos de dados declarados pelo recurso (quando o cargo restringe).
+  3. pendências da conta real: aceite dos termos vigentes (403 `TERMS_ACCEPTANCE_REQUIRED`, ZC-9) e, depois, a
+     empresa do primeiro login com Google (403 `COMPANY_SETUP_REQUIRED`, ZC-11) — liberadas só nas rotas que declaram
+     `allowPendingTerms`/`allowPendingCompany` (ver `users-access.md`);
+  4. permissão da ação — falha → 403;
+  5. escopos de dados declarados pelo recurso (quando o cargo restringe).
+- Perfil padrão do autocadastro (`/sign-up` e primeiro login com Google) precisa restringir `empresa` (ZC-11): a
+  conta nasce vinculada só à empresa que a pessoa criou e não alcança as demais.
 
 ### Escopos de dados (generalizados)
 

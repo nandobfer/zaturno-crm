@@ -4,16 +4,19 @@ import { recordAudit } from "@/lib/audit/record"
 import { DomainError } from "@/lib/auth/company-route"
 import { buildCrmAssignment } from "@/lib/auth/assignment"
 import { logger } from "@/lib/logger"
-import { createProfileWithAccount } from "@/features/users/services/account-admin"
-import type { SignUpInput } from "../schemas"
+import { createProfileWithAccount, newAccountIds } from "@/features/users/services/account-admin"
+import { assertSlugAvailable, createCompany, removeCompanyAfterFailedSetup } from "@/features/companies/services/company-service"
+import type { SignUpInput, SignUpWithCompanyInput } from "../schemas"
 import { LEGAL_VERSION_OUTDATED_CODE, LEGAL_VERSION_OUTDATED_MESSAGE } from "@/features/legal/constants"
 import { signupRequirements, signupRoleIds } from "./signup-settings"
 
 /**
  * Contas criadas pela própria pessoa (cópia do `register` e do `findOrCreateGoogleUser` do dndicas):
  * autocadastro em `/sign-up` e primeiro login com Google. Recebem o perfil padrão da integração
- * Autenticação, sem empresa vinculada; o admin vincula as empresas depois (perfil que não restringe
- * `empresa` já alcança todas). Mesma porta de criação do cadastro pelo admin (`createProfileWithAccount`).
+ * Autenticação (sempre restrito ao escopo `empresa`). Desde a ZC-11 a conta nasce com a própria empresa: no
+ * `/sign-up`, as duas são gravadas juntas (`registerAccountWithCompany`); no Google, a conta nasce com
+ * `empresaPendente` e a pessoa cria a empresa depois de entrar (`completeCompanySetup`). Mesma porta de criação do
+ * cadastro pelo admin (`createProfileWithAccount`).
  */
 
 export const DUPLICATE_ACCOUNT_MESSAGE = "Já existe uma conta com este e-mail."
@@ -31,16 +34,22 @@ export function errorMetadata(error: unknown) {
     }
 }
 
-async function auditSelfCreated(row: { _id: unknown; authId: string; email: string }, roles: string[], origem: "autocadastro" | "google", aceiteTermos?: { versao: number; aceitoEm: string }) {
+async function auditSelfCreated(
+    row: { _id: unknown; authId: string; email: string },
+    roles: string[],
+    origem: "autocadastro" | "google",
+    aceiteTermos?: { versao: number; aceitoEm: string },
+    empresas: string[] = [],
+) {
     await recordAudit({
         userId: String(row._id),
         authId: row.authId,
         entidade: "Usuario",
         entidadeId: String(row._id),
         acao: "CRIAR",
-        depois: { email: row.email, cargos: roles, empresas: [], origem, ...(origem === "autocadastro" ? { senhaInicial: true } : {}), ...(aceiteTermos ? { aceiteTermos } : {}) },
+        depois: { email: row.email, cargos: roles, empresas, origem, ...(origem === "google" ? { empresaPendente: true } : {}), ...(origem === "autocadastro" ? { senhaInicial: true } : {}), ...(aceiteTermos ? { aceiteTermos } : {}) },
     })
-    logger.info({ userId: String(row._id), origem }, "[auth] Conta criada pelo próprio usuário")
+    logger.info({ userId: String(row._id), origem, ...(empresas[0] ? { companyId: empresas[0] } : {}) }, "[auth] Conta criada pelo próprio usuário")
 }
 
 /**
@@ -70,6 +79,40 @@ export async function registerAccount(input: SignUpInput): Promise<{ id: string;
     }
 }
 
+/**
+ * Autocadastro com a empresa (ZC-11): a empresa (ativa, sem filiais) e a conta nascem juntas, com
+ * `extra.empresas` = só a empresa criada, o perfil padrão e o aceite da versão vigente dos termos. E-mail e slug são
+ * conferidos ANTES de gravar; se a conta falhar depois da empresa (inclusive na corrida do e-mail), a empresa é
+ * removida — nunca sobra empresa nem conta órfã. @throws {DomainError} 409 `EMAIL_TAKEN`; 409 `SLUG_TAKEN`; 409
+ * `LEGAL_VERSION_OUTDATED`; 503 `SIGNUP_UNAVAILABLE`.
+ */
+export async function registerAccountWithCompany(input: SignUpWithCompanyInput): Promise<{ id: string; email: string; companyId: string; slug: string }> {
+    await dbConnect()
+    const { roleIds: roles, versaoTermos } = await signupRequirements()
+    if (input.versaoTermos !== versaoTermos) throw new DomainError(409, LEGAL_VERSION_OUTDATED_MESSAGE, LEGAL_VERSION_OUTDATED_CODE)
+    if (await User.exists({ email: input.email })) throw new DomainError(409, DUPLICATE_ACCOUNT_MESSAGE, "EMAIL_TAKEN")
+    await assertSlugAvailable(input.empresa.slug)
+
+    // A conta ainda não existe, mas a auditoria da empresa já leva o autor real: os ids são gerados antes.
+    const ids = newAccountIds()
+    const actor = { userId: String(ids._id), authId: ids.authId }
+    const company = await createCompany({ nome: input.empresa.nome, slug: input.empresa.slug, ativa: true }, actor)
+    try {
+        const aceitoEm = new Date()
+        const row = await createProfileWithAccount(
+            { ids, nome: input.nome, email: input.email, senha: input.senha, aceiteTermos: { versao: versaoTermos, aceitoEm } },
+            buildCrmAssignment(roles, [{ companyId: company.id, filiais: [], regionais: [] }]),
+            "self-signup",
+        )
+        await auditSelfCreated(row, roles, "autocadastro", { versao: versaoTermos, aceitoEm: aceitoEm.toISOString() }, [company.id])
+        return { id: String(row._id), email: row.email, companyId: company.id, slug: company.slug }
+    } catch (error) {
+        await removeCompanyAfterFailedSetup(company.id, actor, "falha ao criar a conta do autocadastro")
+        if (isDuplicateKey(error)) throw new DomainError(409, DUPLICATE_ACCOUNT_MESSAGE, "EMAIL_TAKEN")
+        throw error
+    }
+}
+
 export interface GoogleProfileInput {
     email?: string | null
     name?: string | null
@@ -82,8 +125,8 @@ export type GoogleAccountOutcome =
 
 /**
  * Primeiro login com Google: e-mail já cadastrado entra na conta existente (se ativa); e-mail novo cria a
- * conta com o perfil padrão (sem senha — entra só pelo Google). O aceite dos termos acontece na primeira tela depois
- * de entrar (ZC-9). @throws {DomainError} 503 `SIGNUP_UNAVAILABLE` quando precisaria criar e não há perfil padrão
+ * conta com o perfil padrão (sem senha — entra só pelo Google) e com `empresaPendente` (ZC-11). O aceite dos termos e
+ * a criação da empresa acontecem nas primeiras telas depois de entrar (ZC-9, ZC-11). @throws {DomainError} 503 `SIGNUP_UNAVAILABLE` quando precisaria criar e não há perfil padrão
  * ou termos publicados.
  */
 export async function findOrCreateGoogleAccount(profile: GoogleProfileInput): Promise<GoogleAccountOutcome> {
@@ -101,7 +144,7 @@ export async function findOrCreateGoogleAccount(profile: GoogleProfileInput): Pr
     const roles = await signupRoleIds()
     const nome = profile.name?.trim().slice(0, 100) || email.split("@")[0] || email
     try {
-        const row = await createProfileWithAccount({ nome: nome.length >= 2 ? nome : email, email }, buildCrmAssignment(roles, []), "google-signin")
+        const row = await createProfileWithAccount({ nome: nome.length >= 2 ? nome : email, email, empresaPendente: true }, buildCrmAssignment(roles, []), "google-signin")
         await User.updateOne({ _id: row._id }, { $set: { ultimoAcesso: new Date() } })
         await auditSelfCreated(row, roles, "google")
         return { status: "ok", user: { id: row.authId, email: row.email, name: row.nome }, created: true }

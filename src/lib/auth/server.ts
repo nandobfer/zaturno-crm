@@ -17,6 +17,7 @@ import { parseCrmAssignment } from "./assignment"
 import { getSessionAuthId } from "./session"
 import { expandRegionalLinks } from "./regional-links"
 import { assertTermsAccepted } from "./terms"
+import { assertCompanySetupDone } from "./company-setup"
 import {
     readViewAsRequest,
     resolveRequestViewAs,
@@ -63,6 +64,7 @@ async function loadRealAuthContext(): Promise<AuthContext | null> {
         fotoKey: profile.fotoKey ?? "",
         telefone: profile.telefone ?? "",
         aceiteTermosVersao: profile.aceiteTermos?.versao ?? null,
+        empresaPendente: profile.empresaPendente === true,
     }
     return buildAuthContext(row)
 }
@@ -141,11 +143,13 @@ export async function requireRealAdministrator(): Promise<AuthContext> {
 
 /**
  * Guardas das rotas que não usam `withAuthRoute`/`withCompanyRoute` (integrações). Como os wrappers, recusam com 403
- * `TERMS_ACCEPTANCE_REQUIRED` enquanto o aceite dos termos vigentes estiver pendente (ZC-9).
+ * `TERMS_ACCEPTANCE_REQUIRED` enquanto o aceite dos termos vigentes estiver pendente (ZC-9) e com 403
+ * `COMPANY_SETUP_REQUIRED` enquanto a empresa do primeiro login com Google não for criada (ZC-11).
  */
 export async function requirePermission(key: PermissionKey): Promise<AuthContext> {
     const ctx = await getAuthContext()
     await assertTermsAccepted(ctx)
+    assertCompanySetupDone(ctx)
     if (!ctx.can(key)) throw new AuthorizationError(403)
     return ctx
 }
@@ -153,6 +157,7 @@ export async function requirePermission(key: PermissionKey): Promise<AuthContext
 export async function requireAnyPermission(keys: readonly PermissionKey[]): Promise<AuthContext> {
     const ctx = await getAuthContext()
     await assertTermsAccepted(ctx)
+    assertCompanySetupDone(ctx)
     if (!ctx.canAny(keys)) throw new AuthorizationError(403)
     return ctx
 }
@@ -160,6 +165,7 @@ export async function requireAnyPermission(keys: readonly PermissionKey[]): Prom
 export async function requireAdministrator(): Promise<AuthContext> {
     const ctx = await getAuthContext()
     await assertTermsAccepted(ctx)
+    assertCompanySetupDone(ctx)
     if (!ctx.isAdministrator) throw new AuthorizationError(403, "Acesso restrito ao Administrador")
     return ctx
 }

@@ -22,10 +22,10 @@ const noticeMotion = { initial: { opacity: 0, y: -4 }, animate: { opacity: 1, y:
 
 function SignupForm({ settings, canEdit }: { settings: SignupSettingsDto; canEdit: boolean }) {
     const save = useSaveSignupSettings()
-    const [selected, setSelected] = useState(settings.defaultRoleId ?? NO_DEFAULT_ROLE)
+    // Perfil salvo que deixou de valer (ex.: não restringe mais o escopo empresa) não está nas opções: cadastro fechado.
+    const current = settings.roleOptions.some((item) => item.id === settings.defaultRoleId) ? settings.defaultRoleId! : NO_DEFAULT_ROLE
+    const [selected, setSelected] = useState(current)
     const [confirmClose, setConfirmClose] = useState(false)
-    const current = settings.defaultRoleId ?? NO_DEFAULT_ROLE
-    const role = settings.roleOptions.find((item) => item.id === selected)
     const dirty = selected !== current
 
     const persist = () => save.mutateAsync({ defaultRoleId: selected === NO_DEFAULT_ROLE ? null : selected, version: settings.version })
@@ -38,7 +38,7 @@ function SignupForm({ settings, canEdit }: { settings: SignupSettingsDto; canEdi
                 value={selected}
                 onValueChange={setSelected}
                 disabled={!canEdit || save.isPending}
-                helperText="Aplica-se ao cadastro pela tela de entrada (Criar conta) e ao primeiro login com Google."
+                helperText="Aplica-se ao cadastro pela tela de entrada (Criar conta) e ao primeiro login com Google. Só perfis que restringem o escopo empresa: quem se cadastra cria a própria empresa e acessa só ela."
                 options={[
                     { value: NO_DEFAULT_ROLE, label: "Sem perfil — cadastro indisponível" },
                     ...settings.roleOptions.map((item) => ({ value: item.id, label: item.nome })),
@@ -55,12 +55,6 @@ function SignupForm({ settings, canEdit }: { settings: SignupSettingsDto; canEdi
                     <motion.div key="fechado" {...noticeMotion}>
                         <Alert appearance="warning" title="Cadastro fechado">
                             Sem perfil padrão válido, novos cadastros (Criar conta e primeiro login com Google) ficam bloqueados.
-                        </Alert>
-                    </motion.div>
-                ) : role?.todasEmpresas ? (
-                    <motion.div key="todas" {...noticeMotion}>
-                        <Alert appearance="warning" title="Acesso a todas as empresas">
-                            O perfil {role.nome} não restringe o escopo empresa: quem se cadastrar sozinho verá todas as empresas ativas.
                         </Alert>
                     </motion.div>
                 ) : null}

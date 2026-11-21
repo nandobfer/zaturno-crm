@@ -4,9 +4,9 @@ import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Button } from "@/components/zaturno/button"
 import { Checkbox } from "@/components/zaturno/checkbox"
-import { TextField } from "@/components/zaturno/text-field"
 import { companyDataSchema, type CompanyDataInput } from "../schemas"
 import type { CompanyDto } from "../types"
+import { CompanyDataFields } from "./CompanyDataFields"
 
 interface CompanyFormProps {
     company: CompanyDto | null
@@ -42,13 +42,16 @@ export function CompanyForm({ company, readOnly, saving, onSubmit }: CompanyForm
     return (
         <form onSubmit={submit} className="grid gap-6" noValidate>
             <fieldset disabled={readOnly || saving} className="grid gap-4 sm:grid-cols-2">
-                <TextField id="nome" label="Nome" className="sm:col-span-2" error={errors.nome?.message} {...register("nome")} />
-                <div className="flex flex-col gap-050 sm:col-span-2">
-                    <TextField id="slug" label="Identificador na URL" prefix="/" error={errors.slug?.message} {...register("slug")} />
-                    {company && values.slug !== company.slug && (
-                        <p className="text-body-small text-warning">Links antigos com /{company.slug} deixarão de funcionar.</p>
-                    )}
-                </div>
+                <CompanyDataFields
+                    nome={register("nome")}
+                    slug={register("slug")}
+                    errors={{ nome: errors.nome?.message, slug: errors.slug?.message }}
+                    slugNotice={
+                        company && values.slug !== company.slug && (
+                            <p className="text-body-small text-warning">Links antigos com /{company.slug} deixarão de funcionar.</p>
+                        )
+                    }
+                />
                 <Checkbox
                     className="sm:col-span-2"
                     label="Empresa ativa"

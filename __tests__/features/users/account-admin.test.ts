@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ save: vi.fn(), set: vi.fn(), setAssignment: vi.fn() }))
+const mocks = vi.hoisted(() => ({ save: vi.fn(), set: vi.fn(), setAssignment: vi.fn(), deleteOne: vi.fn() }))
 
 vi.mock('@/lib/db/models/User', () => {
   function User(this: Record<string, unknown>, data: Record<string, unknown>) {
@@ -15,6 +15,7 @@ vi.mock('@/lib/db/models/User', () => {
   User.prototype.toObject = function () {
     return { ...this }
   }
+  Object.assign(User, { deleteOne: mocks.deleteOne })
   return { User }
 })
 vi.mock('@/lib/auth/password', () => ({ hashPassword: async (senha: string) => `hash:${senha}` }))
@@ -46,7 +47,20 @@ describe('criação de conta + perfil (porta única)', () => {
 
   it('sem senha (primeiro login com Google): perfil sem hash, celular vazio', async () => {
     await createProfileWithAccount({ nome: 'Bia', email: 'bia@x.com' }, assignment, 'google-signin')
-    expect(mocks.save.mock.calls[0]![0]).toMatchObject({ senhaHash: null, telefone: '', aceiteTermos: null })
+    expect(mocks.save.mock.calls[0]![0]).toMatchObject({ senhaHash: null, telefone: '', aceiteTermos: null, empresaPendente: false })
+  })
+
+  it('ZC-11: ids pré-gerados e a marca de empresa pendente vão para o perfil', async () => {
+    const ids = newAccountIds()
+    await createProfileWithAccount({ ids, nome: 'Bia', email: 'bia@x.com', empresaPendente: true }, assignment, 'google-signin')
+    expect(mocks.save.mock.calls[0]![0]).toMatchObject({ _id: ids._id, authId: ids.authId, empresaPendente: true })
+  })
+
+  it('ZC-11: a atribuição falhou → o perfil recém-criado é apagado e o erro segue (nunca fica conta órfã)', async () => {
+    mocks.setAssignment.mockRejectedValueOnce(new Error('store fora'))
+    const ids = newAccountIds()
+    await expect(createProfileWithAccount({ ids, nome: 'Bia', email: 'bia@x.com' }, assignment, 'google-signin')).rejects.toThrow('store fora')
+    expect(mocks.deleteOne).toHaveBeenCalledWith({ _id: ids._id })
   })
 
   it('ZC-9: o aceite dos termos do autocadastro é gravado no mesmo insert do perfil', async () => {

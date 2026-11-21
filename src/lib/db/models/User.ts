@@ -39,6 +39,11 @@ const userSchema = new Schema(
         ultimoAcesso: { type: Date, default: null },
         /** Último aceite dos termos de uso e da política de privacidade (ZC-9): versão e data/hora. `null` = nunca aceitou. */
         aceiteTermos: { type: new Schema({ versao: { type: Number, required: true }, aceitoEm: { type: Date, required: true } }, { _id: false }), default: null },
+        /**
+         * Falta criar a própria empresa (ZC-11): só o primeiro login com Google grava `true`; vira `false` quando a pessoa
+         * cria a empresa em "Crie sua empresa". Conta criada pelo admin nunca tem a marca.
+         */
+        empresaPendente: { type: Boolean, default: false },
         /** Atribuição serializada do `@nandobfer/perfix`: `{ roles, extra: { empresas }, version }`. */
         atribuicao: { type: Schema.Types.Mixed, default: () => ({ roles: [], extra: { empresas: [] } }) },
     },
