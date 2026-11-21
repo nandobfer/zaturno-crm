@@ -43,9 +43,10 @@ describe('catálogo de permissões do CRM', () => {
     expect(getBootstrapRolePermissions('vendedor')).not.toContain('conversations.bolsao')
   })
 
-  it('WhatsApp em desenvolvimento: sem as configurações de WhatsApp da empresa nem as ações de disparo no catálogo', () => {
-    expect(catalog.isKnownKey('settings.whatsapp.view')).toBe(false)
-    expect(catalog.isKnownKey('campaigns.dispatch')).toBe(false)
+  it('canal WhatsApp: número/templates da empresa, ações de disparo e integração Meta no catálogo', () => {
+    for (const key of ['settings.whatsapp.view', 'settings.whatsapp.edit', 'settings.whatsapp.templates', 'campaigns.dispatch', 'campaigns.abort', 'integrations.meta.view', 'integrations.meta.edit', 'integrations.meta.explore']) {
+      expect(catalog.isKnownKey(key)).toBe(true)
+    }
   })
 
   it('nenhum cargo inicial restringe filial sem restringir empresa', () => {

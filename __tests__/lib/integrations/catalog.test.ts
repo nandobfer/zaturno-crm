@@ -16,7 +16,7 @@ import { KEY_RING_INTEGRATION_IDS } from '@/lib/integrations/key-ring'
 
 describe('catálogo de integrações do CRM', () => {
   it('traz exatamente as integrações ativas do CRM (cópia do Smart Desk)', () => {
-    expect([...INTEGRATION_IDS]).toEqual(['auth', 'pusher', 'smtp', 'storage_s3', 'crm_api', 'crons', 'cep', 'ai', 'ai_gemini', 'ai_openai', 'ai_anthropic', 'ai_opencode_go', 'ai_deepseek', 'ai_jev', 'atendimento', 'engramind', 'tema'])
+    expect([...INTEGRATION_IDS]).toEqual(['auth', 'pusher', 'smtp', 'storage_s3', 'crm_api', 'crons', 'cep', 'ai', 'ai_gemini', 'ai_openai', 'ai_anthropic', 'ai_opencode_go', 'ai_deepseek', 'ai_jev', 'atendimento', 'engramind', 'tema', 'meta'])
     // "Agentes" saiu de "Em desenvolvimento": virou a integração "Inteligência artificial" (Agente Vendedor).
     expect(IN_DEVELOPMENT_INTEGRATIONS.map((item) => item.id)).toEqual([])
   })
@@ -53,6 +53,13 @@ describe('catálogo de integrações do CRM', () => {
     const def = getIntegrationDef('atendimento')
     expect(def.secretFields).toEqual([])
     expect(def.publicFields.map((field) => [field.key, field.kind, field.defaultValue])).toEqual([['perfilNoBalao', 'segmented', 'outros']])
+  })
+
+  it('Meta: só o que vale para todas as empresas (versão da Graph, mídia recebida, token do webhook, App do Zaturno)', () => {
+    const def = getIntegrationDef('meta')
+    expect(def.publicFields.map((field) => [field.key, field.defaultValue ?? null])).toEqual([['graphApiVersion', 'v23.0'], ['inboundMediaMode', 'storage'], ['zaturnoAppId', null]])
+    expect(def.secretFields.map((field) => [field.key, field.required ?? false])).toEqual([['webhookVerifyToken', true], ['zaturnoAppSecret', false]])
+    expect([def.viewKey, def.editKey, def.exploreKey]).toEqual(['integrations.meta.view', 'integrations.meta.edit', 'integrations.meta.explore'])
   })
 
   it('os provedores de IA são integrações-filhas de "Inteligência artificial"', () => {

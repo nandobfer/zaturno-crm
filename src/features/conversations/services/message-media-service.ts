@@ -5,14 +5,20 @@ import { Message, type IMessage } from "@/lib/db/models/Message"
 import { DomainError } from "@/lib/auth/company-route"
 import type { CompanyContext } from "@/lib/auth/context"
 import { conversationMediaPrefix, isConversationMediaKey, safeFileName } from "@/lib/storage/keys"
-import { getFileUrl, getUploadUrl } from "@/lib/storage/s3"
+import { getFileUrl, getUploadUrl, uploadFile } from "@/lib/storage/s3"
+import { loggerFor } from "@/lib/logger"
+import { integrationDebug } from "@/lib/integrations/debug"
+import type { MediaStatus } from "@/lib/db/models/Message"
+import { loadCompanyNumber } from "@/features/whatsapp/numbers/credentials"
+import { downloadMetaMedia } from "@/features/whatsapp/meta/media-download"
+import { publishToConversation } from "./conversation-events"
 import type { MediaUploadUrlInput } from "../schemas"
 import { validateMediaFile } from "../utils/media-rules"
 import { findScopedConversation } from "./conversation-access"
 
 /**
  * Arquivos da conversa no storage do CRM. Enviados: o navegador sobe direto ao S3 por
- * PUT pré-assinado. Recebidos: obtenção pelo canal WhatsApp em desenvolvimento. Chaves sempre sob
+ * PUT pré-assinado. Recebidos: baixados da Meta (`downloadInboundMedia`). Chaves sempre sob
  * `companies/{companyId}/conversations/{conversationId}/`.
  */
 
@@ -23,13 +29,48 @@ const EXTENSIONS: Record<string, string> = { "image/jpeg": "jpg", "image/png": "
 const defaultFileName = (mediaType: string, mime?: string) => `${mediaType}.${EXTENSIONS[mime?.split(";")[0] ?? ""] ?? "bin"}`
 
 /**
- * Obtém o arquivo de uma mensagem recebida para o storage do CRM. O recebimento pelo WhatsApp está
- * em desenvolvimento: por ora devolve a mensagem sem alterações. Nunca lança.
- * TODO: baixar a mídia do canal WhatsApp quando o recebimento for reconstruído no produto.
+ * Obtém o arquivo de uma mensagem recebida da Meta (`GET /{media-id}` + download com o token do
+ * número da empresa) e o grava no storage do CRM. Pode repetir: a chave é determinística e o arquivo
+ * é regravado. Nunca lança: o status do arquivo (`disponivel` | `expirada` | `falha`) fica na
+ * mensagem e a falha vai para o debug da integração Meta.
  */
 export async function downloadInboundMedia(message: IMessage, requestedBy?: string): Promise<IMessage> {
     void requestedBy
-    return message
+    const media = message.conteudo?.midia
+    if (message.direcao !== "entrada" || !media || !media.referenceHandle) return message
+    const log = loggerFor({ companyId: String(message.companyId) })
+    const mimeType = media.mimeType ?? "application/octet-stream"
+    const key = `${conversationMediaPrefix(String(message.companyId), String(message.conversationId))}in-${String(message._id)}-${safeFileName(media.fileName ?? defaultFileName(media.mediaType, mimeType))}`
+    try {
+        const number = await loadCompanyNumber(String(message.companyId))
+        if (!number) return setMediaStatus(message, { "conteudo.midia.status": "falha" satisfies MediaStatus })
+        const file = await downloadMetaMedia(number, media.referenceHandle)
+        if (!file.ok) {
+            log.warn({ messageId: String(message._id), gone: file.gone }, "[conversations] Falha ao obter mídia recebida")
+            integrationDebug("meta").warn(`Mídia recebida indisponível (mensagem ${String(message._id)}): ${file.reason}`)
+            return setMediaStatus(message, { "conteudo.midia.status": (file.gone ? "expirada" : "falha") satisfies MediaStatus })
+        }
+        await uploadFile(key, file.data, file.mimeType)
+        log.info({ messageId: String(message._id), fileSize: file.fileSize }, "[conversations] Mídia recebida gravada no storage")
+        return setMediaStatus(message, {
+            "conteudo.midia.status": "disponivel" satisfies MediaStatus,
+            "conteudo.midia.storageKey": key,
+            "conteudo.midia.fileSize": file.fileSize,
+            ...(file.sha256 ? { "conteudo.midia.sha256": file.sha256 } : {}),
+            ...(media.mimeType ? {} : { "conteudo.midia.mimeType": file.mimeType }),
+        })
+    } catch (error) {
+        log.warn({ err: error, messageId: String(message._id) }, "[conversations] Falha ao gravar mídia recebida")
+        integrationDebug("meta").error(`Mídia recebida não gravada (mensagem ${String(message._id)})`, error)
+        return setMediaStatus(message, { "conteudo.midia.status": "falha" satisfies MediaStatus })
+    }
+}
+
+async function setMediaStatus(message: IMessage, $set: Record<string, unknown>): Promise<IMessage> {
+    const updated = (await Message.findOneAndUpdate({ _id: message._id, companyId: message.companyId }, { $set }, { returnDocument: "after" }).lean()) as IMessage | null
+    const result = updated ?? message
+    await publishToConversation({ _id: result.conversationId, companyId: result.companyId }, "message-updated", { messageId: String(result._id), midia: result.conteudo?.midia?.status ?? null })
+    return result
 }
 
 async function findScopedMessage(ctx: CompanyContext, conversationId: string, messageId: string) {

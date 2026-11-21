@@ -36,7 +36,7 @@ vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), logger: { warn: vi.fn(), 
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn(), AcaoAuditoria: {}, logAuditAction: vi.fn() }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/features/users/services/user-display-names', () => ({ userDisplayNames: vi.fn(async () => new Map([['999999999999999999999999', 'Fernanda Alves']])) }))
-vi.mock('@/features/whatsapp/outbound', () => ({ sendOutbound: mocks.sendOutbound, WHATSAPP_IN_DEVELOPMENT: 'WHATSAPP_IN_DEVELOPMENT' }))
+vi.mock('@/features/whatsapp/outbound', () => ({ sendOutbound: mocks.sendOutbound, WHATSAPP_NOT_CONFIGURED: 'WHATSAPP_NOT_CONFIGURED' }))
 vi.mock('@/features/conversations/services/conversation-service', () => ({ takeConversation: mocks.take }))
 vi.mock('@/features/conversations/services/service-settings', () => ({ getPerfilNoBalao: vi.fn(async () => 'outros') }))
 vi.mock('@/features/conversations/services/conversation-events', () => ({

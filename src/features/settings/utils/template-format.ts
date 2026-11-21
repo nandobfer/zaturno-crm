@@ -41,9 +41,10 @@ export const TEMPLATE_CATEGORY_LABEL: Record<WhatsAppTemplateDto["category"], st
     AUTHENTICATION: "Autenticação",
 }
 
-export const TEMPLATE_CATEGORY_HINT: Record<"MARKETING" | "UTILITY", string> = {
+export const TEMPLATE_CATEGORY_HINT: Record<WhatsAppTemplateDto["category"], string> = {
     MARKETING: "Promoções, ofertas, novidades e convites.",
     UTILITY: "Avisos de um pedido, cotação ou atendimento já em andamento.",
+    AUTHENTICATION: "Código de verificação (senha de uso único), com texto fixo da Meta.",
 }
 
 export const QUALITY_TONE: Record<NonNullable<WhatsAppTemplateDto["qualityScore"]>, { label: string; className: string }> = {

@@ -1,0 +1,84 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { memoryCollection } from '../../../helpers/mongo-memory'
+import { companyCtx, IDS } from '../../../helpers/auth'
+
+// Documento gravado na coleção em memória (leitura livre nas assertivas).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Stored = Record<string, any>
+
+const CAMPAIGN = 'c0c0c0c0c0c0c0c0c0c0c0c0'
+const NOW = new Date('2026-11-18T15:00:00Z')
+
+const mocks = vi.hoisted(() => ({
+  campaigns: null as unknown as ReturnType<typeof import('../../../helpers/mongo-memory').memoryCollection>,
+  recipients: null as unknown as ReturnType<typeof import('../../../helpers/mongo-memory').memoryCollection>,
+  recordAudit: vi.fn(),
+  replan: vi.fn(),
+  discard: vi.fn(),
+}))
+
+vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
+vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
+vi.mock('@/lib/db/models/Campaign', () => ({ get Campaign() { return mocks.campaigns } }))
+vi.mock('@/lib/db/models/CampaignRecipient', () => ({ get CampaignRecipient() { return mocks.recipients } }))
+vi.mock('@/features/campaigns/services/campaign-goal-timing', () => ({ replanFromNow: mocks.replan }))
+vi.mock('@/features/campaigns/services/campaign-change-discard', () => ({ discardPendingChange: mocks.discard }))
+
+import { runDispatchAction } from '@/features/campaigns/dispatch/actions'
+
+const campaign = (over: Record<string, unknown> = {}) => ({ _id: CAMPAIGN, companyId: IDS.companyA, status: 'em_disparo', agenda: { inicio: new Date('2026-11-20T12:00:00Z') }, disparo: { iniciadoEm: null }, ...over })
+const stored = () => mocks.campaigns.docs[0] as Stored
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  mocks.recipients = memoryCollection([
+    { _id: 'r1', companyId: IDS.companyA, campaignId: CAMPAIGN, status: 'pendente' },
+    { _id: 'r2', companyId: IDS.companyA, campaignId: CAMPAIGN, status: 'enviado' },
+  ])
+})
+
+describe('ações de disparo no CRM', () => {
+  it('pausar grava a pausa pedida no CRM (não automática) e audita', async () => {
+    mocks.campaigns = memoryCollection([campaign()])
+    await runDispatchAction(companyCtx(['admin']), campaign() as never, 'pause', NOW)
+    expect(stored()).toMatchObject({ status: 'pausada', disparo: { pausa: { motivo: 'REQUESTED', desde: NOW } } })
+    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'Campanha', acao: 'ATUALIZAR', depois: expect.objectContaining({ status: 'pausada', acao: 'pausar' }) }))
+  })
+
+  it('retomar volta a "em envio" se já começou, senão a "agendada"; limpa pausa, limitação e cursor', async () => {
+    mocks.campaigns = memoryCollection([campaign({ status: 'pausada', disparo: { iniciadoEm: NOW, pausa: { motivo: 'ACCOUNT_RESTRICTED' }, limitacao: { motivo: 'RATE_LIMITED' }, cursorEnvio: NOW } })])
+    await runDispatchAction(companyCtx(['admin']), stored() as never, 'resume', NOW)
+    expect(stored()).toMatchObject({ status: 'em_disparo', disparo: { pausa: null, limitacao: null, cursorEnvio: null } })
+    mocks.campaigns = memoryCollection([campaign({ status: 'pausada', disparo: { iniciadoEm: null } })])
+    await runDispatchAction(companyCtx(['admin']), stored() as never, 'resume', NOW)
+    expect(stored().status).toBe('agendada')
+  })
+
+  it('iniciar agora move o início para agora, começa o envio e replaneja as metas', async () => {
+    mocks.campaigns = memoryCollection([campaign({ status: 'agendada' })])
+    await runDispatchAction(companyCtx(['admin']), stored() as never, 'start', NOW)
+    expect(stored()).toMatchObject({ status: 'em_disparo', agenda: { inicio: NOW }, disparo: { iniciadoEm: NOW } })
+    expect(mocks.replan).toHaveBeenCalled()
+  })
+
+  it('concluir e abortar cancelam só os pendentes; abortar descarta a alteração pendente', async () => {
+    mocks.campaigns = memoryCollection([campaign()])
+    await runDispatchAction(companyCtx(['admin']), campaign() as never, 'abort', NOW)
+    expect(stored()).toMatchObject({ status: 'abortada', disparo: { concluidoEm: NOW, cancelados: 1, lease: null } })
+    expect(mocks.recipients.docs.map((doc) => doc.status)).toEqual(['cancelado', 'enviado'])
+    expect(mocks.discard).toHaveBeenCalledWith(IDS.companyA, expect.anything(), 'abortada', IDS.user)
+    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ acao: 'ABORTAR', depois: expect.objectContaining({ cancelados: 1 }) }))
+  })
+
+  it('corrida com o motor (status mudou depois da leitura) → 409 sem gravar nada', async () => {
+    mocks.campaigns = memoryCollection([campaign({ status: 'pausada' })])
+    await expect(runDispatchAction(companyCtx(['admin']), campaign({ status: 'em_disparo' }) as never, 'pause', NOW)).rejects.toMatchObject({ status: 409, code: 'STALE_CAMPAIGN' })
+    expect(mocks.recordAudit).not.toHaveBeenCalled()
+  })
+
+  it('só altera campanha da própria empresa', async () => {
+    mocks.campaigns = memoryCollection([campaign({ companyId: IDS.companyB })])
+    await expect(runDispatchAction(companyCtx(['admin']), campaign() as never, 'pause', NOW)).rejects.toMatchObject({ status: 409 })
+    expect(stored().status).toBe('em_disparo')
+  })
+})

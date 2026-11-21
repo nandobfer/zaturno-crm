@@ -65,7 +65,7 @@ export function WhatsAppPreview({ values, businessName, showExamples }: WhatsApp
     const body = values.body ?? ""
     const buttons = (values.buttons ?? []).map((button) => ({
         type: button.type,
-        label: button.type === "COPY_CODE" ? "Copiar código" : button.text?.trim() || "Botão",
+        label: button.type === "COPY_CODE" ? button.text?.trim() || "Copiar código" : button.text?.trim() || "Botão",
     }))
     const visible = buttons.length > 3 ? buttons.slice(0, 2) : buttons
     const initials = businessName.trim().slice(0, 2).toUpperCase() || "WA"

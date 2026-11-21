@@ -5,6 +5,7 @@ import type { IntegrationDef, PublicFieldValue } from "@/lib/integrations/catalo
 import type { IntegrationDetailDto } from "../../types"
 import { SystemApiTokensCard } from "../crm-api/SystemApiTokensCard"
 import { SignupSettingsCard } from "../auth/SignupSettingsCard"
+import { MetaWebhookCard } from "../meta/MetaWebhookCard"
 import { ThemeSettingsCard } from "../tema/ThemeSettingsCard"
 import { ApiDocsCard } from "./ApiDocsCard"
 import { CronJobsCard } from "./CronJobsCard"
@@ -50,6 +51,7 @@ export function DefaultIntegrationSections({ def, data, draft, setDraft, dirty, 
 
             {def.id === "auth" && <SignupSettingsCard />}
 
+            {def.id === "meta" && <MetaWebhookCard />}
             {def.id === "tema" && <ThemeSettingsCard />}
 
             {regularFields.length > 0 && (

@@ -13,8 +13,8 @@ CRM de marketing e campanhas da Zaturno operado como **multiplicador de CRM**:
 - cada empresa cadastrada tem o seu CRM (dados, identidade visual e configurações próprias);
 - todas as empresas são servidas pelo mesmo app Next.js, no mesmo domínio e no mesmo banco;
 - a empresa é selecionada pela URL, através do seu `slug`;
-- mensageria, atendimento via WhatsApp e disparo de campanhas serão construídos dentro do produto
-  (hoje em desenvolvimento).
+- mensageria, atendimento via WhatsApp e disparo de campanhas são do produto, falando direto com a
+  Meta (WhatsApp Cloud API) pelo número de cada empresa.
 
 ## Arquitetura
 
@@ -131,21 +131,22 @@ divergência entre projetos.
 - o pacote é o Perfix (`nandobfer/Perfix`, público), instalado do GitHub com commit fixo
   (`github:nandobfer/Perfix#<commit>`) por `pnpm install`, sem registry privado nem token.
 
-### 5. Mensageria, atendimento e disparo: canal WhatsApp no produto (em desenvolvimento)
+### 5. Mensageria, atendimento e disparo: canal WhatsApp próprio na Meta
 
-**Decisão**: a integração externa de WhatsApp (sistema de mensageria de terceiros) foi removida. Envio,
-recebimento, templates e disparo de campanhas serão reconstruídos dentro do produto, numa entrega
-própria.
+**Decisão**: o Zaturno fala direto com a WhatsApp Cloud API da Meta (Graph API por `fetch`), no
+lugar do orquestrador externo. Cada empresa cadastra o próprio número; a integração global `meta`
+guarda só o que vale para todas. O disparo de campanhas tem motor próprio.
 
-**Razão**: o canal passa a ser parte do produto, sem depender de um sistema externo.
+**Razão**: o canal passa a ser parte do produto, sem depender de um sistema externo, e cada empresa
+usa o próprio número.
 
-**Implementação atual**:
+**Implementação** (detalhes em `modules/whatsapp.md` e `modules/campaigns.md`, "Disparo"):
 - todo envio passa pela costura `sendOutbound` (`src/features/whatsapp/outbound.ts`, tipos
-  `OutboundInstruction`/`OutboundSendInput`/`OutboundSendResult`), que não acessa a rede, nunca
-  lança e devolve `failed` com `WHATSAPP_IN_DEVELOPMENT`;
-- aprovar campanha e as ações de disparo recusam com 409 `WHATSAPP_IN_DEVELOPMENT`; templates e
-  limite de 24 h do número respondem "em desenvolvimento";
-- não há endpoint MCP, webhooks nem link público de mídia.
+  `OutboundInstruction`/`OutboundSendInput`/`OutboundSendResult`), com idempotência por chave e o
+  adaptador da Meta por trás; sem número → `failed` com `WHATSAPP_NOT_CONFIGURED`;
+- webhook público `/api/webhooks/meta` com assinatura `X-Hub-Signature-256` por App Secret do número;
+- motor de disparo `runCampaignDispatchTick` (lease por campanha, reserva por destinatário, ritmo,
+  janela, cota de 24 h, pausa automática), com relógio `setInterval` no Docker e Vercel Cron.
 
 ### 6. Background próprio só com variante Vercel; sem filas nem workers dedicados
 

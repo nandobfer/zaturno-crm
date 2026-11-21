@@ -323,3 +323,16 @@ export const schedulePreviewSchema = z.object({
     porMinuto: z.coerce.number().int().min(MIN_RATE).max(MAX_RATE),
     total: z.coerce.number().int().min(0).max(1_000_000),
 })
+
+/** Página de destinatários da campanha (motor de disparo do CRM). */
+export const RECIPIENT_STATE_FILTERS = ["pending", "sending", "sent", "failed", "cancelled", "excluded"] as const
+export const recipientsQuerySchema = z.object({
+    cursor: z.string().regex(/^\d+$/, "Página inválida").optional(),
+    /** Estados separados por vírgula (`?estados=sent,failed`). */
+    estados: z
+        .string()
+        .optional()
+        .transform((value) => (value ? value.split(",").filter(Boolean) : []))
+        .pipe(z.array(z.enum(RECIPIENT_STATE_FILTERS, { message: "Estado inválido" }))),
+})
+export type RecipientsQuery = z.infer<typeof recipientsQuerySchema>

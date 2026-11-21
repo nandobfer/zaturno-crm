@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   recordAudit: vi.fn(),
   assertTemplate: vi.fn(),
   channelLimit: vi.fn(),
+  dispatchAction: vi.fn(),
   products: [] as Array<{ _id: string; precos?: Array<{ uf: string; vigenteDesde: Date; valores: Record<string, number> }> }>,
 }))
 
@@ -22,7 +23,11 @@ const chain = (value: unknown) => {
 }
 
 vi.mock('@/lib/auth/server', () => ({ requireCompany: mocks.requireCompany }))
-vi.mock('@/lib/logger', () => ({ logApiError: vi.fn() }))
+vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
+vi.mock('@/features/campaigns/dispatch/actions', () => ({ runDispatchAction: mocks.dispatchAction }))
+vi.mock('@/features/campaigns/services/dispatch-data', () => ({
+  loadFixedData: vi.fn(async () => ({ campanha: { nome: 'Setembro' }, oferta: null, empresa: { nome: 'Acme' } })),
+}))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/lib/pusher/channels', () => ({ publishCompanyEvent: vi.fn() }))
@@ -35,7 +40,7 @@ vi.mock('@/lib/db/models/Client', () => ({ Client: { find: () => chain([]) } }))
 vi.mock('@/lib/db/models/Offer', () => ({ Offer: { findOne: () => chain(() => mocks.offer), find: () => chain([]) } }))
 vi.mock('@/lib/db/models/Branch', () => ({ Branch: { find: () => chain(() => mocks.branches) } }))
 vi.mock('@/lib/db/models/Product', () => ({ Product: { find: () => chain(() => mocks.products) } }))
-vi.mock('@/lib/db/models/CampaignRecipient', () => ({ CampaignRecipient: { deleteMany: vi.fn(), insertMany: mocks.insertMany } }))
+vi.mock('@/lib/db/models/CampaignRecipient', () => ({ CampaignRecipient: { deleteMany: vi.fn(), insertMany: mocks.insertMany, aggregate: vi.fn(async () => []) } }))
 vi.mock('@/lib/db/models/Campaign', () => ({
   Campaign: {
     findOne: () => chain(() => mocks.campaign),
@@ -46,7 +51,6 @@ vi.mock('@/lib/db/models/Campaign', () => ({
 import { POST as returnRoute } from '@/app/api/[slug]/campaigns/[id]/return/route'
 import { runCampaignAction, updateCampaign } from '@/features/campaigns/services/campaign-service'
 import { checkCampaignAction } from '@/features/campaigns/utils/lifecycle'
-import { AuthorizationError } from '@/lib/auth/errors'
 import { companyCtx, IDS } from '../../helpers/auth'
 
 const ID = 'c0000000000000000000000c'
@@ -75,7 +79,8 @@ beforeEach(() => {
   mocks.offer = offer()
   mocks.branches = []
   mocks.products = [priced(OFFER_PRODUCT, { '*': { a_vista: 100 } })]
-  mocks.assertTemplate.mockResolvedValue({})
+  mocks.assertTemplate.mockResolvedValue({ templateId: 't1', name: 'promo', header: null, body: { text: 'Olá, conheça a campanha {{1}}' }, buttons: [] })
+  mocks.dispatchAction.mockResolvedValue(undefined)
   mocks.channelLimit.mockResolvedValue({ registrationId: 'reg', numero: 'Acme', tier: 'TIER_10K', limite: 10000 })
   mocks.audience.mockResolvedValue({ clientes: 5, contatos: 10, exclusoes: { foraFiliais: 0, foraFiltros: 0, semWhatsapp: 0, optOut: 0 }, incluidos: [] })
   mocks.audienceScope.mockResolvedValue({ filiais: null, vendedores: null })
@@ -109,17 +114,38 @@ describe('ciclo de vida', () => {
     expect(String(mocks.findOneAndUpdate.mock.calls[0]![1].$set.submetidaPor)).toBe(IDS.user)
   })
 
-  it('aprovar: disparo pelo WhatsApp em desenvolvimento → 409 sem congelar o público nem mudar o status', async () => {
-    mocks.campaign = campaign({ status: 'aguardando_aprovacao', submetidaPor: IDS.user })
+  it('aprovar congela o público (só contatos com WhatsApp válido) e deixa a campanha Agendada para o motor de disparo', async () => {
+    mocks.campaign = campaign({ status: 'aguardando_aprovacao', submetidaPor: IDS.user, template: { templateId: 't1', nome: 'promo', idioma: 'pt_BR', categoria: 'MARKETING', variaveis: { 'body.1': { tipo: 'campanha', campo: 'nome' } } } })
     // A autoaprovação continua exigindo a justificativa antes de qualquer outra coisa.
     await expect(runCampaignAction(companyCtx(['gerente']), ID, 'approve')).rejects.toMatchObject({ status: 400, code: 'JUSTIFICATION_REQUIRED' })
-    await expect(runCampaignAction(companyCtx(['gerente']), ID, 'approve', { justificativa: 'Gerente ausente, campanha urgente' })).rejects.toMatchObject({ status: 409, code: 'WHATSAPP_IN_DEVELOPMENT' })
-    mocks.campaign = campaign({ status: 'aguardando_aprovacao', submetidaPor: OTHER })
-    await expect(runCampaignAction(companyCtx(['gerente']), ID, 'approve')).rejects.toMatchObject({ status: 409, code: 'WHATSAPP_IN_DEVELOPMENT', message: 'Disparo de campanhas em desenvolvimento' })
-    expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
     expect(mocks.audience).not.toHaveBeenCalled()
+    mocks.audience.mockResolvedValue({
+      clientes: 1, contatos: 2, exclusoes: {},
+      incluidos: [{ id: 'a1a1a1a1a1a1a1a1a1a1a1a1', contatos: [{ id: 'b1b1b1b1b1b1b1b1b1b1b1b1', whatsappValido: true }, { id: 'b2b2b2b2b2b2b2b2b2b2b2b2', whatsappValido: false }] }],
+    })
+    await runCampaignAction(companyCtx(['gerente']), ID, 'approve', { justificativa: 'Gerente ausente, campanha urgente' })
+    expect(mocks.insertMany.mock.calls[0]![0]).toHaveLength(1)
+    const $set = mocks.findOneAndUpdate.mock.calls[0]![1].$set
+    expect($set.status).toBe('agendada')
+    expect($set['disparo.templateEnviado']).toBe('promo')
+    expect($set['disparo.textoEnviado']).toBe('Olá, conheça a campanha Setembro')
+    expect($set['disparo.lease']).toBeNull()
+    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ acao: 'APROVAR', depois: expect.objectContaining({ destinatarios: 1, autoaprovacao: true }) }))
+  })
+
+  it('aprovar sem nenhum contato com WhatsApp válido → 409 sem mudar o status', async () => {
+    mocks.campaign = campaign({ status: 'aguardando_aprovacao', submetidaPor: OTHER, template: { templateId: 't1', nome: 'promo', idioma: 'pt_BR', categoria: 'MARKETING' } })
+    await expect(runCampaignAction(companyCtx(['gerente']), ID, 'approve')).rejects.toMatchObject({ status: 409, code: 'EMPTY_AUDIENCE' })
+    expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
+  })
+
+  it('aprovar sem número de WhatsApp (limite indisponível) → 409 sem congelar o público', async () => {
+    const { DomainError } = await import('@/lib/auth/company-route')
+    mocks.channelLimit.mockRejectedValue(new DomainError(409, 'O WhatsApp não está configurado para esta empresa.', 'WHATSAPP_NOT_CONFIGURED'))
+    mocks.campaign = campaign({ status: 'aguardando_aprovacao', submetidaPor: OTHER })
+    await expect(runCampaignAction(companyCtx(['gerente']), ID, 'approve')).rejects.toMatchObject({ status: 409, code: 'WHATSAPP_NOT_CONFIGURED' })
     expect(mocks.insertMany).not.toHaveBeenCalled()
-    expect(mocks.assertTemplate).not.toHaveBeenCalled()
+    expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
   })
 
   it('submeter grava o escopo de quem submeteu (#197)', async () => {
@@ -159,16 +185,24 @@ describe('ciclo de vida', () => {
     expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
   })
 
-  it('ações de disparo (iniciar, pausar, retomar, concluir, abortar): em desenvolvimento → 409, sem conferir o template', async () => {
+  it('ações de disparo (iniciar, pausar, retomar, concluir, abortar) vão para o motor, sem conferir o template', async () => {
     for (const [status, action] of [['pausada', 'resume'], ['agendada', 'start'], ['em_disparo', 'pause'], ['em_disparo', 'complete'], ['agendada', 'abort']] as const) {
       mocks.campaign = campaign({ status })
-      await expect(runCampaignAction(companyCtx(['admin']), ID, action)).rejects.toMatchObject({ status: 409, code: 'WHATSAPP_IN_DEVELOPMENT' })
+      await runCampaignAction(companyCtx(['admin']), ID, action)
+      expect(mocks.dispatchAction).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ status }), action)
     }
     // Fora do status, a validação do ciclo de vida responde antes.
+    mocks.dispatchAction.mockClear()
     mocks.campaign = campaign({ status: 'rascunho' })
     await expect(runCampaignAction(companyCtx(['admin']), ID, 'abort')).rejects.toMatchObject({ status: 409, code: 'INVALID_STATUS' })
+    expect(mocks.dispatchAction).not.toHaveBeenCalled()
     expect(mocks.assertTemplate).not.toHaveBeenCalled()
-    expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
+  })
+
+  it('iniciar ou retomar campanha com o período encerrado → 409 sem mexer no disparo', async () => {
+    mocks.campaign = campaign({ status: 'pausada', periodo: { inicio: day(-30), fim: day(-1) } })
+    await expect(runCampaignAction(companyCtx(['admin']), ID, 'resume')).rejects.toMatchObject({ status: 409, code: 'CAMPAIGN_EXPIRED' })
+    expect(mocks.dispatchAction).not.toHaveBeenCalled()
   })
 
   it('edição só em rascunho/agendada', async () => {
@@ -240,7 +274,7 @@ describe('ciclo de vida', () => {
   })
 })
 
-describe('disparo pelo WhatsApp em desenvolvimento', () => {
+describe('campanha agendada', () => {
   it('editar campanha agendada volta ao rascunho e descarta o público congelado', async () => {
     mocks.campaign = campaign({ status: 'agendada', disparo: {} })
     await updateCampaign(companyCtx(['gerente']), ID, { nome: 'Outro nome' })

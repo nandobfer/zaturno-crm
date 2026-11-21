@@ -22,6 +22,7 @@ export type TemplateButtonDto =
     | { type: "URL"; text: string; url: string; example?: string }
     | { type: "PHONE_NUMBER"; text: string; phoneNumber: string }
     | { type: "COPY_CODE"; example: string }
+    | { type: "OTP"; text: string }
 
 /** Por que a empresa não pode editar/excluir (ou `null` quando pode). */
 export type TemplateLockReason = "external" | "other_company" | "status" | null
@@ -56,4 +57,19 @@ export interface WhatsAppTemplateListDto {
     templates: WhatsAppTemplateDto[]
     lastSyncedAt: string | null
     syncError: string | null
+}
+
+/** Recusa (422) de criação/edição: erros por campo do formulário. */
+export interface TemplateRejectionDetails {
+    fieldErrors: Array<{ field: string; reason: string }>
+}
+
+export interface TemplateMediaUploadUrlDto {
+    uploadUrl: string
+    key: string
+}
+
+export interface TemplateMediaDto {
+    mediaHandle: string
+    previewUrl: string | null
 }

@@ -5,7 +5,7 @@ import { resolveMessageMediaUrl } from "@/features/conversations/services/messag
 /**
  * GET /api/{slug}/conversations/{id}/messages/{messageId}/media[?download=1] — redireciona (302)
  * para a URL assinada do arquivo. Mídia recebida ainda não baixada responde 404
- * `MEDIA_UNAVAILABLE` (recebimento pelo WhatsApp em desenvolvimento).
+ * `MEDIA_UNAVAILABLE` (mídia recebida baixada da Meta sob demanda; expirada após 30 dias).
  */
 export const GET = withCompanyRoute<{ id: string; messageId: string }>(
     async ({ req, ctx, params }) => {

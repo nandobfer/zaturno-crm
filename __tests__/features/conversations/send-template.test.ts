@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
+  listSendableCompany: vi.fn(),
   conversation: null as Record<string, unknown> | null,
   contact: null as Record<string, unknown> | null,
   messageCreate: vi.fn(),
@@ -20,8 +21,10 @@ vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info:
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn(), AcaoAuditoria: {}, logAuditAction: vi.fn() }))
 vi.mock('@/lib/storage/s3', () => ({ getFileUrl: mocks.getFileUrl, getUploadUrl: vi.fn() }))
 vi.mock('@/features/users/services/user-display-names', () => ({ userDisplayNames: vi.fn(async () => new Map()) }))
-vi.mock('@/features/whatsapp/outbound', () => ({ sendOutbound: mocks.sendOutbound, WHATSAPP_IN_DEVELOPMENT: 'WHATSAPP_IN_DEVELOPMENT' }))
+vi.mock('@/features/whatsapp/outbound', () => ({ sendOutbound: mocks.sendOutbound, WHATSAPP_NOT_CONFIGURED: 'WHATSAPP_NOT_CONFIGURED' }))
 vi.mock('@/features/conversations/services/template-service', () => ({ findSendableTemplate: mocks.findSendable }))
+vi.mock('@/features/whatsapp/templates/template-service', () => ({ findApprovedCompanyTemplate: vi.fn(async () => null), listSendableCompanyTemplates: mocks.listSendableCompany }))
+vi.mock('@/features/whatsapp/numbers/credentials', () => ({ loadCompanyNumber: vi.fn(async () => null) }))
 vi.mock('@/features/conversations/services/conversation-events', () => ({
   publishConversationUpdated: vi.fn(),
   publishToConversation: vi.fn(),
@@ -84,8 +87,20 @@ describe('envio de template pelo atendimento', () => {
     expect(mocks.sendOutbound).not.toHaveBeenCalled()
   })
 
-  it('templates do WhatsApp em desenvolvimento: nenhum template é conferido para envio (409)', async () => {
+  it('lista do compositor: sem conversations.send_template → 403; sem número → 409; com número, suportados primeiro', async () => {
     const actual = await vi.importActual<typeof import('@/features/conversations/services/template-service')>('@/features/conversations/services/template-service')
-    await expect(actual.findSendableTemplate(companyCtx(['vendedor']), 't1')).rejects.toMatchObject({ status: 409, code: 'WHATSAPP_IN_DEVELOPMENT' })
+    await expect(actual.listSendableTemplates(companyCtx([]))).rejects.toMatchObject({ status: 403 })
+    mocks.listSendableCompany.mockResolvedValue({ registrationId: '', templates: [], numero: '—', isGlobalWaba: false, lastSyncedAt: null, syncError: 'x' })
+    await expect(actual.listSendableTemplates(companyCtx(['vendedor']))).rejects.toMatchObject({ status: 409, code: 'WHATSAPP_NOT_CONFIGURED' })
+    const tpl = (name: string, header: unknown = null) => ({ templateId: name, name, language: 'pt_BR', category: 'MARKETING', status: 'APPROVED', header, body: { text: 'Olá' }, footer: null, buttons: [] })
+    mocks.listSendableCompany.mockResolvedValue({ registrationId: 'n1', templates: [tpl('b_texto'), tpl('a_texto')], numero: '+55', isGlobalWaba: false, lastSyncedAt: null, syncError: null })
+    const list = await actual.listSendableTemplates(companyCtx(['vendedor']))
+    expect(list.registrationId).toBe('n1')
+    expect(list.templates.map((item) => item.name)).toEqual(['a_texto', 'b_texto'])
+  })
+
+  it('empresa sem número: nenhum template é conferido para envio (409 "não configurado")', async () => {
+    const actual = await vi.importActual<typeof import('@/features/conversations/services/template-service')>('@/features/conversations/services/template-service')
+    await expect(actual.findSendableTemplate(companyCtx(['vendedor']), 't1')).rejects.toMatchObject({ status: 409, code: 'WHATSAPP_NOT_CONFIGURED' })
   })
 })

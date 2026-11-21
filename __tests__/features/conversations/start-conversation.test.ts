@@ -19,7 +19,7 @@ vi.mock('@/features/clients/services/client-contact', () => ({ touchClientContac
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), warn: vi.fn() }) }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/features/users/services/user-display-names', () => ({ userDisplayNames: vi.fn(async () => new Map([['888888888888888888888888', 'Carla Lima']])) }))
-vi.mock('@/features/whatsapp/outbound', () => ({ sendOutbound: mocks.sendOutbound, WHATSAPP_IN_DEVELOPMENT: 'WHATSAPP_IN_DEVELOPMENT' }))
+vi.mock('@/features/whatsapp/outbound', () => ({ sendOutbound: mocks.sendOutbound, WHATSAPP_NOT_CONFIGURED: 'WHATSAPP_NOT_CONFIGURED' }))
 vi.mock('@/features/conversations/services/template-service', () => ({ findSendableTemplate: mocks.findSendable }))
 vi.mock('@/features/conversations/services/conversation-events', () => ({ publishConversationUpdated: vi.fn(), publishToConversation: vi.fn(), publishConversationOwnership: vi.fn(), recordConversationEvent: vi.fn() }))
 vi.mock('@/features/conversations/services/conversation-service', () => ({ takeConversation: mocks.take }))

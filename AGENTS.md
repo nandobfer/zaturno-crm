@@ -348,6 +348,9 @@ dupliquem a função de uma já adotada.
   `git.deploymentEnabled` do `vercel.json`); demais prévias e ambientes em Docker
 - Agendador interno (integrações/Crons, como no Smart Desk): `instrumentation.ts` no Docker;
   `vercel.json` com cron `* * * * *` → `GET /api/routines/scheduler-tick` na Vercel
+- Motor de disparo de campanhas (fora do agendador): `setInterval` de 5 s no `instrumentation.ts`
+  no Docker; `vercel.json` com cron `* * * * *` → `GET /api/routines/campaign-dispatch-tick` na Vercel
+- WhatsApp: WhatsApp Cloud API da Meta (Graph API por `fetch`, sem SDK) por trás de `sendOutbound`
 - Integrações (cópia do Smart Desk): terminal de logs com `@xterm/xterm` (+ `@xterm/addon-fit`,
   `@xterm/addon-search`), e-mail com `nodemailer`, Swagger UI via CDN (unpkg), sem dependência
 
@@ -409,11 +412,19 @@ dupliquem a função de uma já adotada.
 
 ## 7. WhatsApp — regras específicas
 
-- O envio e o recebimento pelo WhatsApp (atendimento, templates e disparo de campanhas) estão **em
-  desenvolvimento**: a integração externa foi removida e o canal será reconstruído dentro do
-  produto, numa entrega própria.
-- Todo envio passa por `sendOutbound` (`src/features/whatsapp/outbound.ts`), que hoje não acessa a
-  rede e devolve falha `WHATSAPP_IN_DEVELOPMENT`. Não crie outro ponto de envio.
+- O WhatsApp (atendimento, templates e disparo de campanhas) fala direto com a Meta (WhatsApp
+  Cloud API). Detalhes em `aicontext/modules/whatsapp.md`.
+- Todo envio passa por `sendOutbound` (`src/features/whatsapp/outbound.ts`), com o adaptador da Meta
+  por trás (`src/features/whatsapp/meta`). Não crie outro ponto de envio nem escolha canal em função
+  de negócio; o canal é decidido pela integração **Meta**, nunca por variável de ambiente.
+- Cada empresa cadastra o próprio número em Configurações › WhatsApp (segredos cifrados, nunca
+  devolvidos em resposta, tela, log ou auditoria). Sem número, o envio falha com
+  `WHATSAPP_NOT_CONFIGURED` e as telas mostram `WhatsAppNotConfiguredNotice`.
+- Webhook público `/api/webhooks/meta`: valida `X-Hub-Signature-256` antes de processar, responde 200
+  a número não cadastrado e entrega a mensagem a todas as empresas que cadastraram o mesmo número.
+- Disparo de campanhas: motor próprio (`src/features/campaigns/dispatch`), fora do agendador de
+  rotinas — `setInterval` de 5 s no `instrumentation.ts` (Docker) e Vercel Cron
+  `/api/routines/campaign-dispatch-tick` a cada minuto (mesmo motor, lease por campanha).
 - Botões de resposta usam `interactive_buttons` com `buttons: Array<{id, title}>`; a apresentação
   (botões ou lista) é decisão do canal de envio. Não force "list message" no lugar de botões.
 

@@ -4,9 +4,10 @@
  * Integrações ativas: Autenticação (login com Google, duração da sessão e perfil padrão do
  * cadastro), Pusher, SMTP, Storage S3, API do CRM, Crons,
  * Consulta de CEP, Inteligência artificial (`ai`, com os provedores `ai_*` como integrações-filhas,
- * que só aparecem dentro dela — cópia do módulo de IA do my-tasks), Atendimento, Engramind
- * (memórias do Agente Vendedor, ZC-2) e Tema (cor e marca da plataforma, configuradas num card próprio,
- * ZC-3). Não há
+ * que só aparecem dentro dela — cópia do módulo de IA do my-tasks), Atendimento, Meta (canal
+ * WhatsApp: webhook, mídia recebida e App do Zaturno; os números ficam no cadastro de cada empresa),
+ * Engramind (memórias do Agente Vendedor, ZC-2) e Tema (cor e marca da plataforma, configuradas num
+ * card próprio, ZC-3). Não há
  * integração "Em desenvolvimento" no momento (`IN_DEVELOPMENT_INTEGRATIONS` vazio).
  *
  * Fonte única dos metadados: nome, descrição, ambiente padrão, permissões e campos. É
@@ -40,6 +41,7 @@ export const INTEGRATION_IDS = [
     "atendimento",
     "engramind",
     "tema",
+    "meta",
 ] as const
 
 export type IntegrationId = (typeof INTEGRATION_IDS)[number]
@@ -393,6 +395,19 @@ export function findMissingConditionalField(
 /** Sessão "persistente" do dndicas: 20 anos, renovada a cada 30 dias. */
 export const AUTH_SESSION_MAX_AGE_DAYS_DEFAULT = 7300
 export const AUTH_SESSION_UPDATE_AGE_DAYS_DEFAULT = 30
+
+// ---------------------------------------------------------------------------
+// Meta (WhatsApp Cloud API)
+// ---------------------------------------------------------------------------
+
+export const META_GRAPH_API_VERSION_DEFAULT = "v23.0"
+
+export type MetaInboundMediaMode = "storage" | "reference"
+
+export const META_INBOUND_MEDIA_MODE_OPTIONS = [
+    { value: "storage", label: "Guardar no storage" },
+    { value: "reference", label: "Só referência da Meta" },
+] as const satisfies readonly FieldOption[]
 
 // ---------------------------------------------------------------------------
 // O catálogo
@@ -754,6 +769,56 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
         streamsDebugOverPusher: true,
         publicFields: [],
         secretFields: [],
+    },
+    {
+        id: "meta",
+        name: "Meta",
+        description: "WhatsApp Cloud API: webhook, mídia recebida e App do Zaturno (os números ficam em cada empresa)",
+        defaultEnvironment: "externo",
+        viewKey: "integrations.meta.view",
+        editKey: "integrations.meta.edit",
+        exploreKey: "integrations.meta.explore",
+        streamsDebugOverPusher: true,
+        publicFields: [
+            {
+                key: "graphApiVersion",
+                label: "Versão da Graph API",
+                description: "Versão usada em todas as chamadas à Meta (ex.: v23.0)",
+                kind: "text",
+                defaultValue: META_GRAPH_API_VERSION_DEFAULT,
+                placeholder: META_GRAPH_API_VERSION_DEFAULT,
+                required: true,
+            },
+            {
+                key: "inboundMediaMode",
+                label: "Mídia recebida",
+                description: "Vale para todas as empresas. \"Só referência\" guarda o id da Meta e baixa quando alguém abre o arquivo (a Meta guarda a mídia por 30 dias).",
+                kind: "segmented",
+                options: META_INBOUND_MEDIA_MODE_OPTIONS,
+                defaultValue: "storage",
+                required: true,
+            },
+            {
+                key: "zaturnoAppId",
+                label: "App ID do Zaturno (embedded signup)",
+                description: "Opcional. Só guardado nesta versão; será usado quando o cadastro do número vier do embedded signup.",
+                kind: "text",
+                placeholder: "Somente dígitos",
+            },
+        ],
+        secretFields: [
+            {
+                key: "webhookVerifyToken",
+                label: "Token de verificação do webhook",
+                description: "O mesmo valor informado na Meta ao cadastrar o endereço do webhook (hub.verify_token)",
+                required: true,
+            },
+            {
+                key: "zaturnoAppSecret",
+                label: "App Secret do Zaturno (embedded signup)",
+                description: "Opcional. Também usado para validar a assinatura de eventos que não citam nenhum número cadastrado.",
+            },
+        ],
     },
 ]
 

@@ -8,23 +8,21 @@ import { validateMediaFile, type SendableMediaType } from "@/features/conversati
 import type { WhatsAppTemplateDto } from "@/features/settings/types"
 import type { HeaderMediaUploadInput } from "../schemas"
 import type { CampaignTemplateListDto } from "../types"
+import { listSendableCompanyTemplates } from "@/features/whatsapp/templates/template-service"
 import { templateMappingIssues, type CampaignTemplateValue } from "../utils/template-variables"
 
 /**
  * Templates da etapa WhatsApp da campanha e da Nova conversa do Atendimento (o mapa de variáveis
- * é o mesmo). Os templates do WhatsApp estão em desenvolvimento (serão reconstruídos no produto):
- * a lista é sempre vazia, com o aviso em `syncError`. A permissão fica em cada rota.
+ * é o mesmo): os APROVADOS (Marketing/Utilidade) da WABA do número da empresa (Configurações ›
+ * WhatsApp). Sem número: lista vazia com "O WhatsApp não está configurado para esta empresa." em
+ * `syncError`. A permissão fica em cada rota.
  */
 
 const storageNotConfigured = () =>
     new DomainError(409, "O storage de arquivos não está configurado. Peça a um administrador para configurá-lo em Administração › Integrações.", "STORAGE_NOT_CONFIGURED")
 
-const TEMPLATES_IN_DEVELOPMENT = "Templates do WhatsApp em desenvolvimento"
-
 export async function listApprovedTemplates(ctx: CompanyContext, refresh = false): Promise<CampaignTemplateListDto> {
-    void ctx
-    void refresh
-    return { registrationId: "", isGlobalWaba: false, numero: "—", templates: [], lastSyncedAt: null, syncError: TEMPLATES_IN_DEVELOPMENT }
+    return listSendableCompanyTemplates(ctx, refresh)
 }
 
 export const listCampaignTemplates = listApprovedTemplates

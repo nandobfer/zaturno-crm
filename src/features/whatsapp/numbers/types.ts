@@ -1,0 +1,51 @@
+import type { CloudApiRegistrationOutcome, ReadReceiptMode, WhatsAppNumberOrigin, WhatsAppNumberStatus } from "./constants"
+
+/** Número da empresa como as telas veem (sem nenhum segredo). */
+export interface WhatsAppNumberDto {
+    id: string
+    wabaId: string
+    phoneNumberId: string
+    appId: string
+    displayPhoneNumber: string | null
+    verifiedName: string | null
+    situacao: WhatsAppNumberStatus
+    situacaoMotivo: string | null
+    qualidade: string | null
+    limiteTier: string | null
+    origem: WhatsAppNumberOrigin
+    accessTokenConfigurado: boolean
+    appSecretConfigurado: boolean
+    cloudApiRegistration: {
+        outcome: CloudApiRegistrationOutcome
+        checkedAt: string
+        registeredAt: string | null
+        twoStepPinStored: boolean
+        warning: string | null
+    } | null
+    confirmacaoLeitura: ReadReceiptMode
+    digitando: boolean
+    verificadoEm: string | null
+    updatedAt: string
+}
+
+export interface WhatsAppNumberStateDto {
+    number: WhatsAppNumberDto | null
+}
+
+export const WHATSAPP_STATUS_LABELS: Record<WhatsAppNumberStatus, string> = {
+    conectada: "Conectada",
+    em_analise: "Em análise",
+    restrita: "Restrita",
+    credenciais_invalidas: "Credenciais inválidas",
+}
+
+export const WHATSAPP_ORIGIN_LABELS: Record<WhatsAppNumberOrigin, string> = {
+    manual: "Manual",
+    embedded_signup: "Embedded signup",
+}
+
+export const READ_RECEIPT_LABELS: Record<ReadReceiptMode, { label: string; description: string }> = {
+    nao_enviar: { label: "Não enviar", description: "O cliente não vê os dois tracinhos azuis." },
+    ao_receber: { label: "Ao receber", description: "Marca como lida assim que a mensagem chega ao CRM." },
+    ao_abrir: { label: "Ao abrir a conversa", description: "Marca como lida quando alguém abre a conversa no atendimento." },
+}

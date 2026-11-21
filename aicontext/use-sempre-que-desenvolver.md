@@ -157,12 +157,12 @@ A verificação de acesso à empresa (item 3) acontece **antes** da verificaçã
 acesso à empresa a resposta é 404, não 403. Depois da permissão aplica-se o escopo de filial.
 
 ### 12. Integrações
-- O envio e o recebimento pelo WhatsApp (atendimento, templates e disparo de campanhas) estão em
-  desenvolvimento e serão reconstruídos dentro do produto. Todo envio passa por `sendOutbound`
-  (`src/features/whatsapp/outbound.ts`), que hoje devolve falha `WHATSAPP_IN_DEVELOPMENT`.
-- Não crie workers nem filas. Processo em background só no agendador interno (`instrumentation.ts`
-  no Docker e Vercel Cron na Vercel, o mesmo motor); disparo e agendamento de campanhas nunca usam
-  esse agendador.
+- O WhatsApp (atendimento, templates e disparo de campanhas) fala direto com a Meta pelo número de
+  cada empresa. Todo envio passa por `sendOutbound` (`src/features/whatsapp/outbound.ts`); sem
+  número devolve `WHATSAPP_NOT_CONFIGURED` (ver `modules/whatsapp.md`).
+- Não crie workers nem filas. Processo em background só no agendador interno ou no motor de disparo
+  de campanhas (`instrumentation.ts` no Docker e Vercel Cron na Vercel, o mesmo motor); disparo de
+  campanhas nunca é rotina do agendador de rotinas.
 - Arquivos (logos das empresas) ficam em storage **S3 compatível** pelo serviço central
   (`src/lib/storage/`), com chaves prefixadas pela empresa (`companies/{companyId}/...`).
 - URLs e tokens vêm do ambiente; nunca são versionados.

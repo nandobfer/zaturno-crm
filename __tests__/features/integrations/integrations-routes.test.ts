@@ -74,7 +74,7 @@ describe('GET /api/integrations', () => {
 
 describe('GET/PATCH /api/integrations/[id]', () => {
   it('404 para integração desconhecida', async () => {
-    expect((await detailGET(new NextRequest('http://x'), params('meta'))).status).toBe(404)
+    expect((await detailGET(new NextRequest('http://x'), params('nao-existe'))).status).toBe(404)
   })
 
   it('GET exige a permissão de visualização daquela integração', async () => {

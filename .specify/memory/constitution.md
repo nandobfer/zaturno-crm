@@ -1,20 +1,26 @@
 <!--
 SYNC IMPACT REPORT
 ==================
-Version Change: 3.0.0 → 3.1.0 (MINOR: Princípio III atualizado; produto renomeado)
+Version Change: 3.1.0 → 4.0.0 (MAJOR: Princípio VI redefinido; seção "Processos em background" ampliada)
 Modified Principles:
-  - III. Multi-Empresa por Slug, Simples e Isolado: o escopo de filial passa ao modelo de escopos
-    generalizados do `@nandobfer/perfix` — `empresa` (acesso à empresa), `filial` e `carteira`
-    —, consistente com `aicontext/modules/permissions.md`.
-Modified Sections: título (produto renomeado para "Zaturno CRM").
+  - VI. Integrações Externas por Contrato Oficial: o canal WhatsApp deixa de estar "em
+    desenvolvimento" e passa a falar direto com a Meta (WhatsApp Cloud API) por trás do ponto único
+    `sendOutbound`. Cada empresa cadastra o próprio número; empresa sem número recebe
+    `WHATSAPP_NOT_CONFIGURED`. A escolha do canal é da integração Meta, nunca de variável de ambiente
+    nem de função de negócio.
+Modified Sections: "Processos em background" — o disparo de campanhas tem motor próprio (fora do
+  agendador de rotinas), com relógio `setInterval` no Docker e Vercel Cron na Vercel, mesmo motor e
+  lease por campanha.
 Added Sections: nenhuma
 Removed Sections: nenhuma
-Motivação: alinhar a constituição ao modelo de escopos já implementado e ao novo nome do produto.
-Templates Requiring Updates: `AGENTS.md` (seções 1, 3, 5, 6 e 9) e `aicontext/` (README,
-diretrizes, uso geral, tema e permissões), atualizados na mesma mudança.
+Motivação: ZC-4 — trazer o canal de WhatsApp para dentro do Zaturno (substitui o orquestrador
+  externo) incluindo o motor de disparo de campanhas, decisão aprovada pelo responsável técnico.
+Templates Requiring Updates: `AGENTS.md` (seções 5 e 7) e `aicontext/` (campanhas, conversas,
+  integrações, configurações e permissões), atualizados na mesma mudança.
 Follow-up TODOs: nenhum.
 
-Histórico anterior: 2.1.0 → 3.0.0 (MAJOR) — Princípio VI redefinido, integração externa de
+Histórico anterior: 3.0.0 → 3.1.0 (MINOR) — escopos generalizados do `@nandobfer/perfix` no
+Princípio III e produto renomeado; 2.1.0 → 3.0.0 (MAJOR) — Princípio VI redefinido, integração externa de
 WhatsApp removida; 2.0.0 → 2.1.0 (MINOR) — branch `qa` com deploy automático na Vercel;
 1.2.0 → 2.0.0 (MAJOR) — removida a regra de incrementar a versão em `package.json` a cada
 commit; 1.1.0 → 1.2.0 (MINOR) — canais privados globais, stack adotada e processos em
@@ -139,18 +145,24 @@ necessária para suporte, disputas e conformidade.
 - Integrações externas MUST seguir o contrato oficial do provedor (documentação publicada); nunca
   inventar contrato nem presumir comportamento não documentado.
 - WhatsApp (atendimento, templates e disparo/agendamento de campanhas) MUST ser construído dentro
-  do produto. A integração com o sistema externo de mensageria foi removida; até a nova entrega, o
-  canal fica **em desenvolvimento**: todo envio passa por um único ponto (`sendOutbound`), que MUST
-  NOT simular envio — devolve falha explícita (`WHATSAPP_IN_DEVELOPMENT`) — e aprovar/disparar
-  campanha MUST recusar com a mesma indicação.
+  do produto, falando direto com a Meta (WhatsApp Cloud API, Graph API). Todo envio MUST passar por
+  um único ponto (`sendOutbound`), com o adaptador da Meta por trás; nenhuma função de negócio
+  escolhe o canal, e o canal em uso é decidido pela integração Meta (nunca por variável de ambiente).
+- Cada empresa MUST cadastrar o próprio número (WABA, identificador do número, token, App ID e App
+  Secret, cifrados); a integração global guarda só o que vale para todas as empresas. Empresa sem
+  número MUST receber falha explícita (`WHATSAPP_NOT_CONFIGURED`), nunca envio simulado. Número
+  compartilhado entre empresas recebe a mensagem em todas elas.
+- O webhook da Meta MUST validar a assinatura (`X-Hub-Signature-256`) antes de processar e MUST
+  responder 200 a evento de número não cadastrado. Segredos (token, App Secret, PIN) MUST NOT voltar
+  em resposta, tela, log ou auditoria.
 - Botões no WhatsApp MUST usar `interactive_buttons` com `buttons: Array<{id, title}>`; nunca
   forçar "list message" — a apresentação é decidida pelo canal de envio.
 - URLs e tokens de integração MUST vir do ambiente ou do cadastro cifrado das integrações; nunca
   versionados.
 
 **Rationale**: contratos oficiais evitam divergência silenciosa entre sistemas; manter o WhatsApp
-no produto elimina a dependência de um sistema externo e um ponto único de envio deixa explícito o
-que ainda não existe.
+no produto elimina a dependência de um sistema externo, e um ponto único de envio permite trocar ou
+somar canais sem tocar nas regras de negócio.
 
 ### VII. Implementar → Documentar → Testar (NON-NEGOTIABLE)
 
@@ -220,7 +232,11 @@ formulários ou tempo real).
   dentro da função.
 - A mesma lógica MUST servir aos dois modos (motor único, com execução exclusiva por lease), de
   forma que Docker e Vercel se comportem igual.
-- Disparo e agendamento de campanhas (Princípio VI) MUST NOT usar o agendador próprio.
+- Disparo de campanhas MUST NOT ser rotina do agendador de rotinas (Administração › Integrações ›
+  Crons): tem motor próprio (`features/campaigns/dispatch`), com relógio `setInterval` no
+  `instrumentation.ts` (Docker) e Vercel Cron a cada minuto chamando o mesmo motor
+  (`/api/routines/campaign-dispatch-tick`), lease por campanha e reserva por destinatário com chave
+  de idempotência.
 
 ### Práticas proibidas
 
@@ -310,4 +326,4 @@ Emendas exigem:
 - Retrospectivas SHOULD apontar lacunas ou ambiguidades; violações recorrentes MUST ser
   analisadas.
 
-**Version**: 3.1.0 | **Ratified**: 2026-09-25 | **Last Amended**: 2026-11-21
+**Version**: 4.0.0 | **Ratified**: 2026-09-25 | **Last Amended**: 2026-11-21

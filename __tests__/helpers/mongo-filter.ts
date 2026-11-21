@@ -1,6 +1,6 @@
 /**
  * Avaliador mínimo de filtros do MongoDB para os mocks de modelo nos testes: `$and`, `$or`, `$nor`,
- * `$in`, `$nin`, `$ne`, `$eq`, `$gt`, `$gte`, `$lt`, `$lte`, `$regex` (+ `$options`), `RegExp`, `null` (campo ausente ou nulo)
+ * `$in`, `$nin`, `$ne`, `$eq`, `$gt`, `$gte`, `$lt`, `$lte`, `$regex` (+ `$options`), `$type` (tipo JS), `$not`, `RegExp`, `null` (campo ausente ou nulo)
  * campos lista (igualdade com algum elemento) e caminhos com ponto. ObjectId e Date comparam pelo valor. Também ordena (`sort`) como o Mongo.
  */
 
@@ -58,6 +58,10 @@ function matchValue(actual: unknown, condition: unknown): boolean {
           return typeof actual === 'string' && new RegExp(expected as string, (condition.$options as string | undefined) ?? '').test(actual)
         case '$options':
           return true
+        case '$type':
+          return typeof actual === expected
+        case '$not':
+          return !matchValue(actual, expected)
         default:
           throw new Error(`Operador não suportado no mock: ${op}`)
       }

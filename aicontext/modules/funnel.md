@@ -23,7 +23,7 @@ propostas (`modules/proposals.md`) e tempo real.
 
 ## Criação de lead
 
-Lead nasce por quatro origens: mensagem recebida, criação manual, importação e **envio de campanha** (ver `campaigns.md`). Mensagem recebida e envio de campanha dependem do canal WhatsApp, em desenvolvimento. Toda criação passa por `createLead`
+Lead nasce por quatro origens: mensagem recebida, criação manual, importação e **envio de campanha** (ver `campaigns.md`). Mensagem recebida e envio de campanha vêm do canal WhatsApp (webhook da Meta e motor de disparo). Toda criação passa por `createLead`
 (`lead-creation-service.ts`), o **único** ponto que cria lead — um teste varre `src/` e falha se
 surgir `new Lead(`/`Lead.create(`/`Lead.insertMany(` fora dele e do modelo. `createLead` põe o card
 no topo da coluna, grava `LeadEvent { tipo: "criacao", caminho: inbound|manual|importacao|campanha }`,
@@ -37,7 +37,7 @@ lead para cliente ou contato em opt-out.
 | Mensagem de cliente cadastrado | cliente sem lead em andamento (mesmo com lead convertido/perdido antigo — nova oportunidade) | Lead (`respondeuEm` gravado) | vendedor do cliente |
 | Criação manual (`POST /api/{slug}/leads`, `funnel.create`) | botão "+" das colunas Prospecção, Lead e Venda quente | a da coluna | quem cria; outro usuário exige `funnel.assign` |
 | Importação de planilha (`funnel.import`) | ver "Importação de leads" | a da linha (vazio = Prospecção) | e-mail da linha, senão o vendedor do cliente |
-| Envio de campanha (disparo em desenvolvimento) | cliente do público sem lead em andamento (com lead em andamento, mantém o lead) | Prospecção (`campanhaOrigemId` = campanha) | responsável congelado na aprovação (alocação por filial ou manual) |
+| Envio de campanha (motor de disparo) | cliente do público sem lead em andamento (com lead em andamento, mantém o lead) | Prospecção (`campanhaOrigemId` = campanha) | responsável congelado na aprovação (alocação por filial ou manual) |
 
 Mensagens seguintes de um contato sem cliente **não** movem o card: ele fica em Prospecção até o
 usuário vincular ou cadastrar o cliente. Mensagem de cliente com lead em andamento segue

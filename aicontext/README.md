@@ -30,7 +30,7 @@ selecionada pela URL através do seu identificador (`slug`), por exemplo `/<slug
 **[use-diretrizes-do-projeto.md](./use-diretrizes-do-projeto.md)**
 - Visão geral da arquitetura do projeto
 - Decisões técnicas e suas motivações (autenticação com Auth.js, MongoDB, multi-empresa por slug, permissões,
-  WhatsApp em desenvolvimento, ausência de workers, Vercel/Docker, Framer Motion, Pusher, S3)
+  canal WhatsApp próprio na Meta, ausência de workers, Vercel/Docker, Framer Motion, Pusher, S3)
 - Padrões de segurança, API, UI, testes e documentação
 - Checklist de qualidade
 
@@ -48,7 +48,7 @@ selecionada pela URL através do seu identificador (`slug`), por exemplo `/<slug
 | `modules/portfolio.md` | Minha carteira | Tela `/[slug]/carteira`: clientes do vendedor em ordem de prioridade, visão Da equipe, Criar/Abrir lead, aba Bolsão com Assumir, selos de cobertura e de devolução, Pedir mais clientes, permissão `clients.portfolio` |
 | `modules/portfolios.md` | Carteiras (movimentação da carteira) | Tela `/[slug]/carteiras`: transferência em lote, cobertura temporária, Devolução ao Bolsão (contato, aviso, rotina), pedidos de cliente (Pedir para minha carteira, Pedir mais clientes), Pendências, permissões `portfolios.*` |
 | `modules/offers.md` | Produtos e ofertas | Catálogo de produtos (SKU, preço, imagem), ofertas com vários produtos e desconto por produto, telas Produtos (abas Geral/Ofertas) e Ofertas, sobreposição, trava por campanha, preço das ofertas nas cotações, planilhas e API |
-| `modules/campaigns.md` | Campanhas | Ciclo de vida e aprovação (autoaprovação, histórico, situação Ativa/Encerrada pelo período), regras e metas, público (situação e frequência de compra, período de compra, faturamento, vendedor, categoria nas regras, lista importada, tirados à mão), filtros em grupos, painel do público (por situação, quanto cada filtro tira) e régua de exclusão, oferta opcional (oferta, produtos avulsos ou sem oferta), plano de envio e limite diário do canal, alocação, custo estimado, template da campanha (lista aprovada, variáveis, cabeçalho de mídia), aprovação e disparo em desenvolvimento |
+| `modules/campaigns.md` | Campanhas | Ciclo de vida e aprovação (autoaprovação, histórico, situação Ativa/Encerrada pelo período), regras e metas, público (situação e frequência de compra, período de compra, faturamento, vendedor, categoria nas regras, lista importada, tirados à mão), filtros em grupos, painel do público (por situação, quanto cada filtro tira) e régua de exclusão, oferta opcional (oferta, produtos avulsos ou sem oferta), plano de envio e limite diário do canal, alocação, custo estimado, template da campanha (lista aprovada, variáveis, cabeçalho de mídia), aprovação e motor de disparo (lease, ritmo, janela, cota de 24 h, pausa automática, tela de envios) |
 | `modules/funnel.md` | Funil, cotações e ficha do cliente | Etapas/transições, ordem dos cards, interesse, atribuição e rodízio, cotações com vários produtos (oferta ou tabela), piso de preço, cancelamento, alerta de crédito e escolha da cotação aceita na conversão, ficha, resposta otimista e tempo real |
 | `modules/proposals.md` | Propostas | Modelos de proposta por filial (Configurações › Vendas: imagem, texto com variáveis, validade, pagamento), emissão versionada em PDF a partir da cotação, revalidação de preços da vencida, selos (vencida, desatualizada, cancelada), envio pelo WhatsApp (documento ou template), status de entrega, resposta do cliente (aceita/recusada) |
 | `modules/conversations.md` | Atendimento (conversas) | Lista e linha do tempo, guardas do compositor, envio/reenvio, assumir/devolver, opt-out, contato não identificado, SLA e filas |
@@ -67,7 +67,8 @@ selecionada pela URL através do seu identificador (`slug`), por exemplo `/<slug
 | `modules/audience-presets.md` | Públicos prontos das campanhas | Configurações › Públicos prontos (seis padrão, criar/editar/ativar/reordenar, período relativo), cartões na etapa Segmento com a contagem do dia, disponibilidade por empresa, permissão `settings.audiences.edit` |
 | `modules/purchase-history.md` | Histórico de compras por produto | Compras mensais por cliente × produto × filial vindas da planilha ou da API de entrada (`purchase_history`), chave pelo SKU, Demanda prevista da cobertura do estoque e filtro "Compra de produtos" das campanhas, permissão `purchase_history.import` |
 | `modules/custom-fields.md` | Campos personalizados | Campos próprios de cada empresa no cliente (definição, valores em `clients.campos`, trava da fonte, aba "Ficha do cliente") |
-| `modules/settings.md` | Configurações da empresa | Página `/[slug]/configuracoes` com abas (Fontes de dados, Ficha do cliente, Produtos, Dashboards, Metas, Públicos prontos, Alertas, Carteira, Vendas, Agente Vendedor e Agente Garimpeiro); componentes de template do WhatsApp reaproveitados |
+| `modules/whatsapp.md` | WhatsApp (Meta) | Integração `meta`, número de cada empresa (validação na Meta, registro na Cloud API, PIN, troca/remoção), templates por WABA, `sendOutbound` (idempotência, payload, mídia, classificação de erros), webhook `/api/webhooks/meta` (assinatura, número compartilhado, status), confirmação de leitura |
+| `modules/settings.md` | Configurações da empresa | Página `/[slug]/configuracoes` com abas (WhatsApp: número, confirmação de leitura e templates; Fontes de dados, Ficha do cliente, Produtos, Dashboards, Metas, Públicos prontos, Alertas, Carteira, Vendas, Agente Vendedor e Agente Garimpeiro); componentes de template do WhatsApp reaproveitados |
 
 Novos módulos ganham um arquivo aqui quando forem
 implementados, conforme o fluxo obrigatório do `AGENTS.md`.
@@ -83,7 +84,7 @@ implementados, conforme o fluxo obrigatório do `AGENTS.md`.
 | Tema, componente, animação, formulário ou lista | `use-para-atualizar-tema-e-componentes-ui.md` |
 | Tempo real (Pusher) | `use-sempre-que-desenvolver.md`, seção "Tempo real" |
 | Construir tela ou componente | `references/smart-desk` (implementação, somente leitura/cópia; link simbólico local opcional, ignorado pelo git, que pode não existir — nesse caso siga os padrões deste repositório) — ver `AGENTS.md` seção 3, "Referências para construção" |
-| Mensageria, atendimento, WhatsApp ou disparo de campanhas | `modules/conversations.md` e `modules/campaigns.md` (o canal WhatsApp está em desenvolvimento: `src/features/whatsapp/outbound.ts`) |
+| Mensageria, atendimento, WhatsApp ou disparo de campanhas | `modules/whatsapp.md`, `modules/conversations.md` e `modules/campaigns.md` (ponto único `src/features/whatsapp/outbound.ts`) |
 
 ## Princípios-Chave
 
@@ -94,9 +95,8 @@ implementados, conforme o fluxo obrigatório do `AGENTS.md`.
 3. **Vocabulário**: "empresa", `companyId`, coleção `companies`. Não usar "tenant".
 4. **Permissões por pacote**: o mecanismo de autorização vem de `@nandobfer/perfix` (mesmo modelo
    do Smart Desk); o CRM só declara as folhas do seu domínio e os adapters.
-5. **WhatsApp em desenvolvimento**: a integração externa de WhatsApp foi removida; envio,
-   recebimento, templates e disparo de campanhas serão reconstruídos dentro do produto. Até lá, o
-   aicontext descreve o comportamento atual ("em desenvolvimento").
+5. **WhatsApp na Meta**: envio, recebimento, templates e disparo de campanhas falam direto com a
+   WhatsApp Cloud API pelo número de cada empresa, sempre por `sendOutbound` (`modules/whatsapp.md`).
 6. **Documentação por Contexto**: cada arquivo `use-*` fornece diretrizes para um cenário
    específico; cada arquivo em `modules/` documenta um módulo de negócio.
 

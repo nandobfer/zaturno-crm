@@ -9,8 +9,8 @@ import { CHANGE_STATUSES, EDITABLE_STATUSES, SELF_APPROVAL_MIN, type CampaignSta
  *   agendada | em_disparo ─pausar─► pausada ─retomar─► em_disparo (ou agendada, se ainda não começou)
  *   agendada | em_disparo | pausada ─concluir envios─► concluida ; ─abortar─► abortada
  * `concluida` = envios terminados: a campanha segue "Ativa" até a data fim do período (situação exibida).
- * Aprovar e as ações de disparo (iniciar, pausar, retomar, concluir, abortar) estão em desenvolvimento
- * junto com o disparo pelo WhatsApp: o servidor recusa com 409 `WHATSAPP_IN_DEVELOPMENT`.
+ * Aprovar congela o público; as ações de disparo mudam o status que o motor de disparo obedece
+ * (`features/campaigns/dispatch`). O motor também pausa sozinho (conta, pagamento, template, credencial).
  */
 
 export type CampaignAction = "submit" | "approve" | "return" | "withdraw" | "start" | "pause" | "resume" | "complete" | "abort"

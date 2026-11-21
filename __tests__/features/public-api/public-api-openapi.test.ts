@@ -36,11 +36,13 @@ describe('buildPublicApiSpec', () => {
     expect(spec.servers).toEqual(['/'])
     expect(spec.operations.map((op) => op.key).sort()).toEqual([
       'GET /api/entrada/v1/{slug}/status',
+      'GET /api/webhooks/meta',
       'POST /api/entrada/v1/{slug}/clientes',
       'POST /api/entrada/v1/{slug}/estoque',
       'POST /api/entrada/v1/{slug}/historico-compras',
       'POST /api/entrada/v1/{slug}/ofertas',
       'POST /api/entrada/v1/{slug}/produtos',
+      'POST /api/webhooks/meta',
     ])
   })
 
@@ -70,11 +72,11 @@ describe('buildPublicApiSpec', () => {
     expect(raw.components.schemas.HistoricoCompras!.required).toEqual(['cliente', 'produto', 'filial', 'mes', 'quantidade'])
   })
 
-  it('não documenta endpoint MCP nem link público de mídia (WhatsApp em desenvolvimento)', () => {
+  it('não documenta endpoint MCP nem link público de mídia; o único canal WhatsApp público é o webhook da Meta', () => {
     const raw = buildPublicApiSpec() as { paths: Record<string, unknown>; components: { securitySchemes: Record<string, unknown>; schemas: Record<string, unknown> } }
     expect(raw.paths['/api/mcp']).toBeUndefined()
     expect(raw.paths['/api/public/media/{token}']).toBeUndefined()
-    expect(Object.keys(raw.components.securitySchemes)).toEqual([SECURITY_SCHEMES.companyToken])
+    expect(Object.keys(raw.components.securitySchemes)).toEqual([SECURITY_SCHEMES.companyToken, SECURITY_SCHEMES.metaSignature])
     expect(raw.components.schemas.JsonRpcRequest).toBeUndefined()
   })
 
@@ -89,6 +91,20 @@ describe('buildPublicApiSpec', () => {
 
     const paths = Object.keys((buildPublicApiSpec() as { paths: object }).paths)
     for (const route of PUBLIC_TOKEN_ROUTES) expect(paths).toContain(route.path)
+  })
+
+  it('webhook da Meta: handshake sem segurança, eventos pela assinatura e corpo do schema Zod da rota', () => {
+    const raw = buildPublicApiSpec() as {
+      paths: Record<string, Record<string, { security?: unknown; responses: object; parameters?: Array<{ name: string }> }>>
+      components: { schemas: Record<string, { properties?: Record<string, unknown> }> }
+    }
+    const webhook = raw.paths['/api/webhooks/meta']!
+    expect(webhook.get!.security).toEqual([])
+    expect(webhook.get!.parameters!.map((p) => p.name)).toEqual(['hub.mode', 'hub.verify_token', 'hub.challenge'])
+    expect(Object.keys(webhook.get!.responses)).toEqual(['200', '403'])
+    expect(webhook.post!.security).toEqual([{ [SECURITY_SCHEMES.metaSignature]: [] }])
+    expect(Object.keys(webhook.post!.responses)).toEqual(['200', '401'])
+    expect(Object.keys(raw.components.schemas.MetaWebhookBody!.properties!)).toEqual(['object', 'entry'])
   })
 
   it('não documenta rotinas/crons', () => {

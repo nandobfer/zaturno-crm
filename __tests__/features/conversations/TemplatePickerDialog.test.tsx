@@ -6,17 +6,23 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { framerMotionMock } from '../../helpers/framer-motion'
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), templates: [] as unknown[] }))
+const mocks = vi.hoisted(() => ({ get: vi.fn(), templates: [] as unknown[], notConfigured: false }))
 
 vi.mock('framer-motion', () => framerMotionMock())
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 vi.mock('next/navigation', () => ({ useParams: () => ({ slug: 'acme' }), useRouter: () => ({ push: vi.fn() }) }))
-vi.mock('@/lib/api', () => ({ api: { get: mocks.get, post: vi.fn() }, apiErrorMessage: (_e: unknown, fallback: string) => fallback }))
+vi.mock('@/lib/api', () => ({
+  api: { get: mocks.get, post: vi.fn() },
+  apiErrorMessage: (_e: unknown, fallback: string) => fallback,
+  apiErrorCode: (error: { response?: { data?: { code?: string } } } | null) => error?.response?.data?.code ?? null,
+}))
 vi.mock('@/lib/pusher/useCompanyRealtime', () => ({ useCompanyRealtime: vi.fn() }))
 vi.mock('@/features/users/hooks/usePermissions', () => ({ usePermissions: () => ({ can: () => false }) }))
-// Os templates do WhatsApp estão em desenvolvimento (lista sempre vazia): a lista é injetada para testar o seletor.
+// A lista de templates aprovados (e o erro, quando a empresa não tem número) é injetada para testar o seletor.
 vi.mock('@/features/conversations/hooks/useSendTemplate', () => ({
-  useSendableTemplates: () => ({ data: { registrationId: '', templates: mocks.templates }, isLoading: false, isError: false, error: null, refetch: vi.fn() }),
+  useSendableTemplates: () => (mocks.notConfigured
+    ? { data: undefined, isLoading: false, isError: true, error: { response: { data: { code: 'WHATSAPP_NOT_CONFIGURED' } } }, refetch: vi.fn() }
+    : { data: { registrationId: 'n1', templates: mocks.templates }, isLoading: false, isError: false, error: null, refetch: vi.fn() }),
 }))
 
 import { TemplatePickerDialog } from '@/features/conversations/components/templates/TemplatePickerDialog'
@@ -39,6 +45,7 @@ function renderDialog(onSubmit = vi.fn()) {
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.templates = templates
+  mocks.notConfigured = false
 })
 afterEach(() => cleanup())
 
@@ -69,9 +76,15 @@ describe('seletor de templates do atendimento', () => {
     expect(onSubmit).not.toHaveBeenCalled()
   })
 
-  it('sem templates: avisa que os templates do WhatsApp estão em desenvolvimento', async () => {
+  it('sem templates aprovados: avisa que o número não tem template aprovado', async () => {
     mocks.templates = []
     renderDialog()
-    expect(await screen.findByText('Templates do WhatsApp em desenvolvimento.')).toBeTruthy()
+    expect(await screen.findByText('Nenhum template aprovado pela Meta neste número.')).toBeTruthy()
+  })
+
+  it('empresa sem número: mostra "O WhatsApp não está configurado para esta empresa."', async () => {
+    mocks.notConfigured = true
+    renderDialog()
+    expect(await screen.findByText('O WhatsApp não está configurado para esta empresa.')).toBeTruthy()
   })
 })

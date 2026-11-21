@@ -3,20 +3,26 @@
 Interface do WhatsApp Web, atendimento **exclusivamente humano**, guardas do compositor, assumir/devolver, opt-out/consentimento, contato não identificado
 e tempo real.
 
-## Canal WhatsApp (em desenvolvimento)
+## Canal WhatsApp (Meta)
 
-A integração externa de WhatsApp foi removida; o envio e o recebimento pelo WhatsApp serão
-reconstruídos dentro do produto numa entrega própria. Enquanto isso:
+O canal fala direto com a Meta pelo número de WhatsApp da empresa (`whatsapp.md`):
 
-- Todo envio passa por `sendOutbound` (`src/features/whatsapp/outbound.ts`), que não acessa a rede,
-  nunca lança e devolve `failed` com `WHATSAPP_IN_DEVELOPMENT` ("Envio pelo WhatsApp em
-  desenvolvimento", não reenviável). A mensagem é gravada e fica `falha`, com a pílula
-  `falha_envio`.
-- Nenhuma mensagem chega do cliente (não há inbound); `downloadInboundMedia` devolve a mensagem sem
-  alterações e a mídia recebida não baixada responde 404 `MEDIA_UNAVAILABLE`.
-- Não há confirmação de leitura nem "digitando" ao cliente.
-- Templates: a lista é vazia ("Templates do WhatsApp em desenvolvimento.") e conferir um template
-  para envio recusa com 409 `WHATSAPP_IN_DEVELOPMENT` ("Envio de template em desenvolvimento").
+- Todo envio passa por `sendOutbound` (`src/features/whatsapp/outbound.ts`), que nunca lança. Empresa
+  sem número → `failed` com `WHATSAPP_NOT_CONFIGURED` ("O WhatsApp não está configurado para esta
+  empresa.", não reenviável): a mensagem fica `falha` (pílula `falha_envio`) e o compositor mostra
+  `WhatsAppNotConfiguredNotice`. Recusa da Meta grava o motivo classificado (ex.: janela de 24 h
+  fechada, Meta 131047); falha repetível pode ser reenviada.
+- Mensagens recebidas chegam pelo webhook `/api/webhooks/meta` e entram na conversa do contato em
+  **todas** as empresas que cadastraram o número. Mídia recebida: baixada para o storage na chegada
+  (modo `storage`) ou ao abrir (modo `reference`); `downloadInboundMedia` grava em
+  `companies/{companyId}/conversations/{id}/in-...`, marca `disponivel`, `expirada` (mais de 30 dias
+  na Meta) ou `falha`; abrir mídia não disponível responde 404 `MEDIA_UNAVAILABLE`.
+- Confirmação de leitura e "digitando" seguem a configuração da empresa (Configurações › WhatsApp):
+  não enviar, ao receber ou ao abrir a conversa.
+- Status de entrega (enviada → entregue → lida; falha com motivo) chega pelo webhook e só avança.
+- Templates: os aprovados de Marketing/Utilidade da WABA do número; sem número a lista mostra o aviso
+  "não configurado" e conferir um template para envio recusa com 409 `WHATSAPP_NOT_CONFIGURED`;
+  template inexistente → 404 `TEMPLATE_NOT_FOUND`.
 
 ## Onde fica
 

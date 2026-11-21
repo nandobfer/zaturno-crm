@@ -9,7 +9,9 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { EmptyState } from "@/components/feedback/EmptyState"
 import { ErrorState } from "@/components/feedback/ErrorState"
-import { apiErrorMessage } from "@/lib/api"
+import { apiErrorCode, apiErrorMessage } from "@/lib/api"
+import { WhatsAppNotConfiguredNotice } from "@/features/whatsapp/components/WhatsAppNotConfiguredNotice"
+import { WHATSAPP_NOT_CONFIGURED } from "@/features/whatsapp/constants"
 import type { WhatsAppTemplateListDto } from "../../../types"
 import { matchesSearch } from "../../../utils/template-format"
 import { TemplateFilters, type TemplateListFilters } from "./TemplateFilters"
@@ -43,8 +45,10 @@ interface TemplateListProps {
 }
 
 /**
- * Lista de templates da WABA de um número (etapa WhatsApp da campanha e Nova conversa): sincronização, avisos, filtros (padrão das listas) e linhas em modo gerenciar ou
- * selecionar. Os dados vêm de quem usa (cada tela tem a sua rota e permissão).
+ * Lista de templates da WABA do número da empresa (Configurações › WhatsApp › Templates, etapa
+ * WhatsApp da campanha e Nova conversa): sincronização, avisos, filtros (padrão das listas) e linhas
+ * em modo gerenciar ou selecionar. Os dados vêm de quem usa (cada tela tem a sua rota e permissão).
+ * Empresa sem número (`registrationId` vazio ou 409 `WHATSAPP_NOT_CONFIGURED`): o aviso "não configurado".
  */
 export function TemplateList({
     data,
@@ -80,6 +84,8 @@ export function TemplateList({
     const templates = pinned ? [pinned] : filtered
     const hasFilters = filters.busca !== "" || filters.status.length > 0 || filters.categoria.length > 0
 
+    if ((data && !data.registrationId) || (isError && apiErrorCode(error) === WHATSAPP_NOT_CONFIGURED)) return <WhatsAppNotConfiguredNotice />
+
     return (
         <div className="space-y-3">
             {showSync && (
@@ -90,7 +96,7 @@ export function TemplateList({
                             : "Mensagens pré-aprovadas pela Meta para iniciar conversas e campanhas."}
                     </p>
                     <div className="flex gap-2">
-                        <Button size="sm" variant="outline" onClick={onSync} disabled={syncing || isLoading}>
+                        <Button size="sm" variant="outline" onClick={onSync} disabled={!onSync || syncing || isLoading}>
                             <RefreshCw className={syncing ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} aria-hidden /> Sincronizar
                         </Button>
                         {actions}

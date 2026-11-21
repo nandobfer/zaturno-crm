@@ -1,7 +1,8 @@
 "use client"
 
 import { useState } from "react"
-import { useMutation, useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useCompanyRealtime } from "@/lib/pusher/useCompanyRealtime"
 import axios from "axios"
 import { toast } from "sonner"
 import { api, apiErrorMessage } from "@/lib/api"
@@ -24,12 +25,14 @@ import { failureToast, newTempId, optimisticMessage, postMessage, useTimelineCac
 
 export const templateKeys = { list: (slug: string) => ["conversations", slug, "templates"] as const }
 
-/** Templates do WhatsApp em desenvolvimento: a lista é sempre vazia (sem requisição). */
+/** Templates aprovados da WABA da empresa; aprovado, pausado ou excluído na Meta: a lista se atualiza sozinha. */
 export function useSendableTemplates(enabled: boolean) {
     const slug = useCompanySlug()
+    const queryClient = useQueryClient()
+    useCompanyRealtime({ "whatsapp-templates-updated": () => void queryClient.invalidateQueries({ queryKey: templateKeys.list(slug) }) })
     return useQuery({
         queryKey: templateKeys.list(slug),
-        queryFn: async (): Promise<SendableTemplateListDto> => ({ registrationId: "", templates: [] }),
+        queryFn: async () => unwrapApi((await api.get<ApiResponse<SendableTemplateListDto>>(`/${slug}/conversations/templates`)).data),
         enabled: Boolean(slug) && enabled,
         staleTime: 60_000,
         retry: false,

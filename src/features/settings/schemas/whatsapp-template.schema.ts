@@ -22,6 +22,9 @@ export const TEMPLATE_LIMITS = {
     copyCode: 15,
 } as const
 
+export const TEMPLATE_CATEGORIES = ["MARKETING", "UTILITY", "AUTHENTICATION"] as const
+export type TemplateCategory = (typeof TEMPLATE_CATEGORIES)[number]
+
 export const HEADER_TYPES = ["NONE", "TEXT", "IMAGE", "VIDEO", "DOCUMENT"] as const
 export type HeaderType = (typeof HEADER_TYPES)[number]
 export type MediaFormat = Exclude<HeaderType, "NONE" | "TEXT">
@@ -67,7 +70,7 @@ export const templateFormSchema = z
             .min(1, "Nome: obrigatório")
             .max(TEMPLATE_LIMITS.name, `Nome: até ${TEMPLATE_LIMITS.name} caracteres`)
             .regex(/^[a-z0-9_]+$/, "Nome: use só letras minúsculas, números e _"),
-        category: z.enum(["MARKETING", "UTILITY"], { message: "Escolha a categoria" }),
+        category: z.enum(TEMPLATE_CATEGORIES, { message: "Escolha a categoria" }),
         headerType: z.enum(HEADER_TYPES).default("NONE"),
         headerText: z.string().default(""),
         headerExample: z.string().default(""),
@@ -76,9 +79,22 @@ export const templateFormSchema = z
         bodyExamples: z.array(z.string().nullish().transform((value) => value ?? "")).default([]),
         footer: z.string().default(""),
         buttons: z.array(buttonSchema).default([]),
+        /**
+         * Autenticação: corpo, rodapé e botão têm texto fixo da Meta (código de verificação). O CRM só
+         * escolhe a recomendação de segurança, a validade do código e o texto do botão de copiar.
+         */
+        authSecurityRecommendation: z.boolean().default(true),
+        authCodeExpirationMinutes: z.number().int().min(1, "Validade: de 1 a 90 minutos").max(90, "Validade: de 1 a 90 minutos").nullable().default(null),
+        authButtonText: z.string().default("Copiar código"),
     })
     .superRefine((value, ctx) => {
         const issue = (path: (string | number)[], message: string) => ctx.addIssue({ code: "custom", path, message })
+
+        if (value.category === "AUTHENTICATION") {
+            if (!value.authButtonText.trim()) issue(["authButtonText"], "Informe o texto do botão")
+            else if (value.authButtonText.length > TEMPLATE_LIMITS.buttonText) issue(["authButtonText"], `Até ${TEMPLATE_LIMITS.buttonText} caracteres`)
+            return
+        }
 
         // Cabeçalho
         if (value.headerType === "TEXT") {
@@ -168,6 +184,9 @@ export const EMPTY_TEMPLATE_FORM: TemplateFormData = {
     bodyExamples: [],
     footer: "",
     buttons: [],
+    authSecurityRecommendation: true,
+    authCodeExpirationMinutes: null,
+    authButtonText: "Copiar código",
 }
 
 /** Normaliza o que o usuário digita no nome (`Boas vindas!` → `boas_vindas`). */

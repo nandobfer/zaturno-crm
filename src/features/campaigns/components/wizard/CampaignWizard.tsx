@@ -18,10 +18,13 @@ import { useCampaignWizard, type WizardStepId } from "../../hooks/useCampaignWiz
 import { useStepScroll } from "../../hooks/useStepScroll"
 import { useSubmitChecks } from "../../hooks/useSubmitChecks"
 import { campaignSubtitle } from "../../utils/campaign-subtitle"
+import { dispatchExpiredReason } from "../../utils/campaign-situation"
 import { fieldLocker, wizardEditMode } from "../../utils/campaign-change"
 import { useSegmentNames } from "../../hooks/useSegmentNames"
 import { campaignHasProducts, campaignProducts } from "../../utils/campaign-products"
+import { DispatchActions } from "../actions/DispatchActions"
 import { CampaignDetailPanels } from "../detail/CampaignDetailPanels"
+import { CampaignDispatchPanel } from "../dispatch/CampaignDispatchPanel"
 import { CampaignPageHeader } from "../CampaignPageHeader"
 import { AudienceAside } from "./audience/AudienceAside"
 import { CampaignLeaveNameField } from "./CampaignLeaveNameField"
@@ -43,7 +46,7 @@ interface CampaignWizardProps {
 }
 
 /**
- * Assistente de 5 etapas em página: cabeçalho com voltar, stepper do Smart Desk,
+ * Assistente de 5 etapas (FR-051–FR-058) em página: cabeçalho com voltar, stepper do Smart Desk,
  * card da etapa com o público ao lado e rodapé de ações abaixo. Navegação livre entre as etapas;
  * "Salvar rascunho" em qualquer etapa; submeter exige todas as etapas completas. Em andamento (#293), o
  * "Editar" libera só alguns campos e a alteração vai para aprovação.
@@ -67,8 +70,7 @@ export function CampaignWizard({ campaign, initialOfferId, editing = false }: Ca
     const audienceQuery = useAudiencePreview(segmento, !segmentLocked, products)
     const audience = audienceQuery.data ?? campaign?.publicoEstimado ?? { clientes: 0, contatos: 0 }
     const names = useSegmentNames(segmento)
-    // Envios pendentes do disparo em andamento: o disparo pelo WhatsApp está em desenvolvimento (nenhum pendente).
-    const change = changing ? { pendentes: 0, offerChanged: wizard.changes.includes("oferta") } : null
+    const change = changing ? { pendentes: campaign?.disparo.progresso?.pendentes ?? 0, offerChanged: wizard.changes.includes("oferta") } : null
     const { blockers, warnings } = useSubmitChecks({ control: form.control, audience, enabled: !readOnly, issues: wizard.issues, change })
     const [confirmingWarnings, setConfirmingWarnings] = useState(false)
     const submit = () => (warnings.length ? setConfirmingWarnings(true) : wizard.submitForApproval())
@@ -85,12 +87,14 @@ export function CampaignWizard({ campaign, initialOfferId, editing = false }: Ca
                     status={campaign?.status}
                     pendingChange={Boolean(campaign?.alteracaoPendente)}
                     actions={
-                        campaign &&
-                        canChange && (
+                        campaign && (
                             <div className="flex flex-wrap items-center gap-2">
-                                <Button asChild iconBefore="pencil">
-                                    <Link href={`/${slug}/campanhas/${campaign.id}?editar=1`}>Editar</Link>
-                                </Button>
+                                {canChange && (
+                                    <Button asChild iconBefore="pencil">
+                                        <Link href={`/${slug}/campanhas/${campaign.id}?editar=1`}>Editar</Link>
+                                    </Button>
+                                )}
+                                <DispatchActions id={campaign.id} status={campaign.status} codigo={campaign.codigo} publicada={campaign.disparo.publicada} expiredReason={dispatchExpiredReason(campaign)} />
                             </div>
                         )
                     }
@@ -98,6 +102,7 @@ export function CampaignWizard({ campaign, initialOfferId, editing = false }: Ca
 
                 <WizardNotices campaign={campaign} mode={mode} />
 
+                {campaign && <CampaignDispatchPanel campaign={campaign} />}
                 {campaign && <CampaignDetailPanels campaign={campaign} />}
 
                 <div ref={anchorRef} className="scroll-mt-4">

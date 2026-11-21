@@ -4,12 +4,25 @@ import { NextRequest } from 'next/server'
 const mocks = vi.hoisted(() => ({
   requireCompany: vi.fn(),
   getUploadUrl: vi.fn(),
+  number: null as Record<string, unknown> | null,
+  templates: [] as Array<Record<string, unknown>>,
 }))
 
 vi.mock('@/lib/auth/server', () => ({ requireCompany: mocks.requireCompany }))
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn(), logAuditAction: vi.fn(), AcaoAuditoria: {} }))
 vi.mock('@/lib/storage/s3', () => ({ getUploadUrl: mocks.getUploadUrl, getFileUrl: vi.fn(async () => 'https://s3/get') }))
+vi.mock('@/features/whatsapp/numbers/credentials', () => ({ loadCompanyNumber: vi.fn(async () => mocks.number) }))
+vi.mock('@/lib/db/models/WhatsAppTemplate', () => ({
+  WhatsAppTemplate: { find: () => ({ lean: async () => mocks.templates }) },
+  WhatsAppTemplateSync: { findOne: () => ({ lean: async () => ({ wabaId: 'w1', lastSyncedAt: new Date(), syncError: null }) }) },
+}))
+
+const NUMBER = { id: 'n1', companyId: 'c1', wabaId: 'w1', phoneNumberId: 'p1', appId: 'a1', accessToken: 't', appSecret: 's', situacao: 'conectada', displayPhoneNumber: '+55 11 4000-0000' }
+const template = (templateId: string, status: string, category = 'MARKETING') => ({
+  templateId, wabaId: 'w1', name: `tpl_${templateId}`, language: 'pt_BR', category, status, rejectedReason: null, qualityScore: null,
+  header: null, body: { text: 'Olá' }, footer: null, buttons: [], ownerCompanyId: null, lastSyncedAt: new Date(), deletedAt: null,
+})
 
 import { GET } from '@/app/api/[slug]/campaigns/whatsapp-templates/route'
 import { POST as uploadUrl } from '@/app/api/[slug]/campaigns/header-media/upload-url/route'
@@ -23,13 +36,23 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.requireCompany.mockResolvedValue(companyCtx(['vendedor']))
   mocks.getUploadUrl.mockResolvedValue('https://s3/put')
+  mocks.number = null
+  mocks.templates = []
 })
 
 describe('GET /api/{slug}/campaigns/whatsapp-templates', () => {
-  it('templates do WhatsApp em desenvolvimento: lista vazia com o aviso', async () => {
+  it('empresa sem número de WhatsApp: lista vazia com o aviso "não configurado"', async () => {
     const res = await GET(new NextRequest('http://x/api/acme/campaigns/whatsapp-templates'), params)
     expect(res.status).toBe(200)
-    expect((await res.json()).data).toEqual({ registrationId: '', isGlobalWaba: false, numero: '—', templates: [], lastSyncedAt: null, syncError: 'Templates do WhatsApp em desenvolvimento' })
+    expect((await res.json()).data).toEqual({ registrationId: '', isGlobalWaba: false, numero: '—', templates: [], lastSyncedAt: null, syncError: 'O WhatsApp não está configurado para esta empresa.' })
+  })
+
+  it('com número: só os aprovados de Marketing/Utilidade da WABA da empresa', async () => {
+    mocks.number = NUMBER
+    mocks.templates = [template('1', 'APPROVED'), template('2', 'PENDING'), template('3', 'APPROVED', 'AUTHENTICATION'), template('4', 'APPROVED', 'UTILITY')]
+    const { data } = await (await GET(new NextRequest('http://x/api/acme/campaigns/whatsapp-templates'), params)).json()
+    expect(data.numero).toBe('+55 11 4000-0000')
+    expect(data.templates.map((item: { templateId: string }) => item.templateId).sort()).toEqual(['1', '4'])
   })
 
   it('leitura com campaigns.view; sem ela → 403; sem acesso → 404', async () => {
@@ -45,7 +68,7 @@ describe('GET /api/{slug}/campaigns/whatsapp-templates', () => {
 describe('submissão: template da campanha', () => {
   const value = { templateId: 't-ok', nome: 'oferta', idioma: 'pt_BR', categoria: 'MARKETING' as const, midiaCabecalho: null, variaveis: {} }
 
-  it('sem template não submete; com templates em desenvolvimento, nenhum template está disponível', async () => {
+  it('sem template não submete; sem número, nenhum template está disponível', async () => {
     const ctx = companyCtx(['gerente'])
     await expect(assertCampaignTemplate(ctx, null)).rejects.toMatchObject({ status: 409, code: 'NO_TEMPLATE' })
     await expect(assertCampaignTemplate(ctx, value)).rejects.toMatchObject({
