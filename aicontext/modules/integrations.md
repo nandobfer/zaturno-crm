@@ -125,7 +125,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 - **Teste de conexão** (cópia do dndicas): informa a sessão configurada, exige Client ID + secret e troca
   um código de teste no token endpoint do Google — `invalid_client`/`unauthorized_client` falham;
   `invalid_grant`/`redirect_uri_mismatch` provam as credenciais. Lembra o redirecionamento autorizado
-  `<URL do app>/api/auth/callback/google`.
+  `<URL do app>/api/auth/callback/google` — o host público de cada ambiente usado (dev, prévia, produção).
 - Sem documentação OpenAPI; o explorador fica vazio. Comportamento da entrada em `users-access.md`.
 
 ### Consulta de CEP

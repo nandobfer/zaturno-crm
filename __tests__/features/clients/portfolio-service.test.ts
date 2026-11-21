@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 import { Types } from 'mongoose'
 import { findChain, matchesFilter } from '../../helpers/mongo-filter'
@@ -197,6 +197,15 @@ describe('filtros e ordens', () => {
 
 describe('GET /api/{slug}/clients/portfolio', () => {
   const params = { params: Promise.resolve({ slug: 'acme' }) }
+
+  // A rota chama `listPortfolio` sem `now` e usa o relógio real; a régua 6/12 meses da fixture é
+  // ancorada em NOW, então o relógio do teste precisa estar na mesma data (senão "Em risco antigo"
+  // cruza os 12 meses conforme o calendário avança).
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(NOW)
+  })
+  afterEach(() => vi.useRealTimers())
 
   it('404 para slug inexistente/sem acesso, 403 sem "Ver a Minha carteira", 400 com consulta inválida e 200', async () => {
     const req = new NextRequest('http://x/api/acme/clients/portfolio?compras=em_risco,inativo')

@@ -21,11 +21,12 @@ conta é o próprio perfil (`users`). Entrou na ZC-1 (#1). Detalhes de comportam
   do admin; senha temporária (exibida uma vez) no cadastro em lote; `--senha` nos scripts
   `bootstrap-admin` e `cadastrar-usuario` (perguntada com o eco desligado; rodar de novo não troca a senha).
 - **Duração da sessão** configurável na integração (padrão 7300 dias, renovação a cada 30).
-- **Ambiente**: `AUTH_SECRET` (obrigatório), `AUTH_TRUST_HOST` (Docker/proxy) — `AUTH_URL` é opcional, só
-  quando o endereço público difere do `Host` da requisição (sem ela, a mesma `.env` atende prévia em HTTP e
-  produção em HTTPS) — e o fallback
+- **Ambiente**: `AUTH_SECRET` (obrigatório), `AUTH_TRUST_HOST` (Docker/proxy) — `AUTH_URL` fica vazia
+  (preenchida, fixa todos os redirecionamentos num endereço só); as rotas `/api/auth/*` usam a origem
+  pública da requisição (`X-Forwarded-Host`/`Host`, nunca o bind `0.0.0.0:PORT` do container; reserva
+  `NEXT_PUBLIC_APP_URL`), e a mesma `.env` atende prévia em HTTP e produção em HTTPS — e o fallback
   `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` no `.env.example`. No Google Cloud, autorize o redirecionamento
-  `<URL do app>/api/auth/callback/google`.
+  `<URL do app>/api/auth/callback/google` de cada ambiente usado (dev, prévia, produção).
 
 ## Fora do escopo (pendente)
 
