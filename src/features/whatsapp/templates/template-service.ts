@@ -103,12 +103,17 @@ async function handleGraphError(number: NumberCredentials, error: GraphError): P
 
 /**
  * Lê TODAS as páginas de `GET /{waba}/message_templates` e atualiza a cópia da WABA: upsert por
- * `templateId` (o dono fica), os que sumiram ficam `DELETED`. Falha grava `syncError` (mantém a
- * última sincronização boa) e nunca lança.
+ * `templateId` (o dono fica). Os que sumiram ficam `DELETED` **só com a leitura completa**: toda
+ * página com `data` em lista e a última sem `paging.next`. Resposta sem `data` → falha sem apagar
+ * nada; limite de páginas atingido → atualiza o que leu e não remove nenhum. Template gravado
+ * depois do início da leitura (criado/editado pelo CRM no meio) nunca é removido. Falha grava
+ * `syncError` (mantém a última sincronização boa) e nunca lança.
  */
 export async function syncWabaTemplates(number: NumberCredentials, now = new Date()): Promise<{ ok: boolean; error: string | null }> {
     await dbConnect()
+    const startedAt = now
     const seen = new Set<string>()
+    let complete = false
     let path: string | undefined = `${number.wabaId}/message_templates`
     let query: Record<string, string> | undefined = { fields: TEMPLATE_FIELDS, limit: "100" }
     for (let page = 0; page < MAX_TEMPLATE_PAGES && path; page++) {
@@ -119,7 +124,13 @@ export async function syncWabaTemplates(number: NumberCredentials, now = new Dat
             dbg.warn(`Sincronização de templates falhou (WABA ${number.wabaId})`, { error })
             return { ok: false, error }
         }
-        const nodes = (result.data.data ?? []).filter((node) => node.id && node.name)
+        if (!Array.isArray(result.data?.data)) {
+            const error = "Resposta inesperada da Meta ao listar os templates (sem a lista). Nada foi removido; tente sincronizar de novo."
+            await WhatsAppTemplateSync.updateOne({ wabaId: number.wabaId }, { $set: { syncError: error, updatedAt: now } }, { upsert: true })
+            dbg.warn(`Sincronização de templates sem lista na resposta (WABA ${number.wabaId}, página ${page + 1})`)
+            return { ok: false, error }
+        }
+        const nodes = result.data.data.filter((node) => node.id && node.name)
         if (nodes.length) {
             await WhatsAppTemplate.bulkWrite(
                 nodes.map((node) => {
@@ -130,11 +141,16 @@ export async function syncWabaTemplates(number: NumberCredentials, now = new Dat
         }
         path = result.data.paging?.next
         query = undefined
+        if (!path) complete = true
     }
-    await WhatsAppTemplate.updateMany(
-        { wabaId: number.wabaId, templateId: { $nin: [...seen] }, status: { $ne: "DELETED" } },
-        { $set: { status: "DELETED", deletedAt: now, lastSyncedAt: now } },
-    )
+    if (complete) {
+        await WhatsAppTemplate.updateMany(
+            { wabaId: number.wabaId, templateId: { $nin: [...seen] }, status: { $ne: "DELETED" }, lastSyncedAt: { $lt: startedAt } },
+            { $set: { status: "DELETED", deletedAt: now, lastSyncedAt: now } },
+        )
+    } else {
+        dbg.warn(`Templates da WABA ${number.wabaId} passam de ${MAX_TEMPLATE_PAGES} páginas: ${seen.size} atualizados e nenhum removido`)
+    }
     await WhatsAppTemplateSync.updateOne({ wabaId: number.wabaId }, { $set: { lastSyncedAt: now, syncError: null, updatedAt: now } }, { upsert: true })
     dbg.info(`Templates sincronizados (WABA ${number.wabaId}): ${seen.size}`)
     return { ok: true, error: null }

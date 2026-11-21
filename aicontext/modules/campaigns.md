@@ -401,7 +401,9 @@ no Mongo (`disparo.lease`, 2 min; solto só pelo dono):
    `MESSAGING_LIMIT_REACHED`. Qualidade amarela/vermelha → aviso `QUALITY_YELLOW`.
 6. **Ritmo**: intervalo `60 s / porMinuto` com cursor que só avança (`disparo.cursorEnvio`); recupera
    no máximo 1 minuto de atraso.
-7. Cada destinatário é **reservado** por 5 min (`envio.reservadoAte`) e enviado por `sendOutbound` com a
+7. `envio` do destinatário é sempre um objeto (`dispatch/send-state.ts`; destinatários antigos com
+   `envio: null` são preenchidos pela migração `campaign-recipient-send-state` e no início de cada ciclo —
+   o Mongo recusa `$set` em `envio.*` dentro de `null`). Cada destinatário é **reservado** por 5 min (`envio.reservadoAte`) e enviado por `sendOutbound` com a
    chave `campaign:{campanha}:{destinatário}:{envio.seq}` — queda no meio reusa a chave e a
    idempotência impede envio duplo. Enviado → `enviado` com `providerMessageId`, mensagem de template
    na conversa do contato (regra da carteira e reserva da campanha) e lead em Prospecção
@@ -411,7 +413,7 @@ no Mongo (`disparo.lease`, 2 min; solto só pelo dono):
    da Meta, sem gastar tentativa (`envio.seq` avança); vazão do número (130429, 80007, 131048…) ou Meta
    fora sem nenhum envio bom no ciclo → **limitação**, para no ciclo sem gastar tentativa; falha
    repetível do destinatário → nova tentativa com espera exponencial (1, 2, 4… até 30 min) até 5
-   tentativas; o resto → `falha` com o motivo.
+   tentativas; o resto (inclusive o resultado incerto `SEND_OUTCOME_UNKNOWN`) → `falha` com o motivo.
 
 Entrega/leitura/falha depois do envio chegam pelo webhook (`whatsapp.md`, "Status"). Progresso
 (`progressByCampaign`) é contado nos destinatários (total, pendentes, enviando, enviados, entregues,

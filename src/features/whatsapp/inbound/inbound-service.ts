@@ -198,18 +198,22 @@ async function processForCompany(target: CompanyTarget, event: InboundEvent, inb
     return "processada"
 }
 
-/** Uma mensagem do webhook → todas as empresas ativas que cadastraram o número que recebeu. */
-export async function processInboundEvent(event: InboundEvent): Promise<{ outcome: InboundOutcome; companies: number }> {
+/**
+ * Uma mensagem do webhook → todas as empresas ativas que cadastraram o número que recebeu. Cada
+ * empresa é isolada: a falha numa (registrada no log e no debug, com a empresa) não impede a entrega
+ * às outras — a Meta já recebeu 200 e não reenvia.
+ */
+export async function processInboundEvent(event: InboundEvent): Promise<{ outcome: InboundOutcome; companies: number; failures: number }> {
     await dbConnect()
     const numbers = (await WhatsAppNumber.find({ phoneNumberId: event.phoneNumberId }).lean()) as IWhatsAppNumber[]
     if (numbers.length === 0) {
         dbg.warn(`Mensagem descartada: número ${event.phoneNumberId} não cadastrado em nenhuma empresa`)
-        return { outcome: "descartada", companies: 0 }
+        return { outcome: "descartada", companies: 0, failures: 0 }
     }
     const companies = (await Company.find({ _id: { $in: numbers.map((number) => number.companyId) }, ativa: true }).select({ _id: 1, filialEntradaId: 1 }).lean()) as Array<{ _id: Types.ObjectId; filialEntradaId?: Types.ObjectId | null }>
     if (companies.length === 0) {
         dbg.warn(`Mensagem descartada: as empresas do número ${event.phoneNumberId} estão inativas`)
-        return { outcome: "descartada", companies: 0 }
+        return { outcome: "descartada", companies: 0, failures: 0 }
     }
     let mediaMode = "storage"
     try {
@@ -219,10 +223,18 @@ export async function processInboundEvent(event: InboundEvent): Promise<{ outcom
     }
     const inbound = normalizeInbound(event.message)
     let processed = 0
+    let failures = 0
     for (const company of companies) {
         const number = numbers.find((item) => String(item.companyId) === String(company._id))!
-        const outcome = await processForCompany({ companyId: company._id, filialEntradaId: company.filialEntradaId ?? null, number }, event, inbound, mediaMode)
-        if (outcome === "processada") processed += 1
+        try {
+            const outcome = await processForCompany({ companyId: company._id, filialEntradaId: company.filialEntradaId ?? null, number }, event, inbound, mediaMode)
+            if (outcome === "processada") processed += 1
+        } catch (error) {
+            failures += 1
+            loggerFor({ companyId: String(company._id) }).error({ err: error, messageId: event.message.id }, "[whatsapp] Falha ao entregar mensagem recebida à empresa")
+            dbg.error(`Mensagem ${event.message.id} não entregue à empresa ${String(company._id)}`, error)
+        }
     }
-    return { outcome: processed > 0 ? "processada" : "duplicada", companies: companies.length }
+    if (failures > 0 && processed === 0 && failures === companies.length) throw new Error(`Mensagem ${event.message.id} não entregue a nenhuma das ${companies.length} empresa(s)`)
+    return { outcome: processed > 0 ? "processada" : "duplicada", companies: companies.length, failures }
 }

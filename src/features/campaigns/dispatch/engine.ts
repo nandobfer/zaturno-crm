@@ -3,6 +3,7 @@ import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { Campaign, type ICampaign } from "@/lib/db/models/Campaign"
 import { CampaignRecipient, type ICampaignRecipient } from "@/lib/db/models/CampaignRecipient"
+import { EMPTY_RECIPIENT_SEND } from "./send-state"
 import { WhatsAppNumber } from "@/lib/db/models/WhatsAppNumber"
 import { WhatsAppSendAttempt } from "@/lib/db/models/WhatsAppSendAttempt"
 import { loggerFor, logger } from "@/lib/logger"
@@ -135,6 +136,8 @@ async function processCampaign(leased: ICampaign, owner: string, deadline: numbe
         await failPendingCampaignsWithoutNumber(companyId, now)
         return result
     }
+    // Destinatário antigo com `envio: null`: o Mongo recusa `$set` em `envio.*` dentro de `null`.
+    await CampaignRecipient.updateMany({ companyId: campaign.companyId, campaignId: campaign._id, envio: null }, { $set: { envio: { ...EMPTY_RECIPIENT_SEND } } })
     if (campaign.status === "agendada") {
         campaign = ((await Campaign.findOneAndUpdate(
             { _id: campaign._id, status: "agendada", "disparo.lease.owner": owner },

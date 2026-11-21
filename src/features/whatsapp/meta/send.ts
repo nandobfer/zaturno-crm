@@ -29,6 +29,13 @@ export async function sendViaMeta(credentials: NumberCredentials, to: string, in
         json: payload.body,
         label: `Enviar ${payload.messageType}`,
     })
-    if (!response.ok) return fail(classifyMetaFailure(response.error))
+    if (!response.ok) {
+        // A Meta pode ter aceitado (tempo limite, conexão cortada no meio): resultado incerto e
+        // definitivo para esta chave — reenviar com a mesma chave poderia duplicar a mensagem.
+        if (response.error.ambiguous) {
+            return fail({ code: "SEND_OUTCOME_UNKNOWN", reason: "A Meta não confirmou o envio a tempo: a mensagem pode ter sido entregue. Confira antes de reenviar.", retryable: false })
+        }
+        return fail(classifyMetaFailure(response.error))
+    }
     return { status: "sent", providerMessageId: response.data.messages?.[0]?.id ?? null, messageType: payload.messageType }
 }

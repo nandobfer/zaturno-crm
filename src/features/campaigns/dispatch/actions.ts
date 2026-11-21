@@ -25,7 +25,7 @@ const LABEL: Record<DispatchAction, string> = {
 
 /** Destinatários ainda pendentes viram `cancelado` (conclusão antecipada ou aborto). */
 export async function cancelPendingRecipients(companyId: string, campaign: Pick<ICampaign, "_id" | "companyId">): Promise<number> {
-    const result = await CampaignRecipient.updateMany({ companyId: campaign.companyId, campaignId: campaign._id, status: "pendente" }, { $set: { status: "cancelado", "envio.reservadoAte": null } })
+    const result = await CampaignRecipient.updateMany({ companyId: campaign.companyId, campaignId: campaign._id, status: "pendente" }, { $set: { status: "cancelado" } })
     loggerFor({ companyId }).info({ campaignId: String(campaign._id), cancelados: result.modifiedCount }, "[campaigns] Pendentes cancelados")
     return result.modifiedCount
 }

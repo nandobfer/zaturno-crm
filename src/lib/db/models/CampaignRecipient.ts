@@ -1,4 +1,5 @@
 import mongoose, { Schema, type InferSchemaType, type Model, type Types } from "mongoose"
+import { EMPTY_RECIPIENT_SEND } from "@/features/campaigns/dispatch/send-state"
 
 /**
  * Destinatário da campanha — gerado ao APROVAR, congelando o público (`campaign_recipients`). O
@@ -40,7 +41,8 @@ const campaignRecipientSchema = new Schema(
                 },
                 { _id: false },
             ),
-            default: null,
+            // Sempre um objeto: `$set` em `envio.*` falha no Mongo quando `envio` é `null` (erro 28).
+            default: () => ({ ...EMPTY_RECIPIENT_SEND }),
         },
         entregueEm: { type: Date, default: null },
         lidaEm: { type: Date, default: null },

@@ -45,6 +45,8 @@ describe('recusa da Meta no disparo', () => {
   it('falha definitiva do destinatário (sem WhatsApp, opt-out de marketing) não pausa nem repete', () => {
     expect(decideSendFailure({ ...base, errorCode: 'RECIPIENT_UNAVAILABLE', metaCode: 131026 }, NOW)).toEqual({ kind: 'fail', tentativas: 1 })
     expect(decideSendFailure({ ...base, errorCode: 'WHATSAPP_NOT_CONFIGURED' }, NOW)).toEqual({ kind: 'fail', tentativas: 1 })
+    // Resultado incerto (a Meta pode ter enviado): nunca reenvia com nova tentativa.
+    expect(decideSendFailure({ ...base, errorCode: 'SEND_OUTCOME_UNKNOWN', sentInCycle: true }, NOW)).toEqual({ kind: 'fail', tentativas: 1 })
   })
 })
 

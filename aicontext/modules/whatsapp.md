@@ -34,6 +34,12 @@ das campanhas está em `campaigns.md`, "Disparo".
 | `webhookVerifyToken` (segredo) | — | obrigatório | `hub.verify_token` do handshake do webhook |
 | `zaturnoAppSecret` (segredo) | — | — | Valida a assinatura de eventos que não citam número cadastrado |
 
+Cartão **Webhook** na tela da integração (`components/meta/MetaWebhookCard`,
+`GET /api/integrations/meta/webhook`, `integrations.meta.view`): endereço para cadastrar na Meta,
+somente leitura e com Copiar, derivado da URL base do app (`NEXT_PUBLIC_APP_URL` → domínio de produção
+da Vercel → origem pública da requisição) + `/api/webhooks/meta`; data e resultado do último evento
+autêntico, último processado e o total de recusas por assinatura inválida (relido a cada 30 s).
+
 Teste de conexão (`meta/tester.ts`): exige o token de verificação; mostra quantas empresas têm número
 e o último evento; com App do Zaturno preenchido, valida o app na Graph (`GET /{appId}` com app token).
 
@@ -80,7 +86,10 @@ Token recusado no envio (190) marca o número `credenciais_invalidas`.
 
 Cópia local por WABA, sincronizada da Meta (`GET /{waba}/message_templates`, a cada 10 min na
 leitura ou em "Sincronizar com a Meta" — `?refresh=true`, exige `settings.whatsapp.templates`) e
-pelos eventos de template do webhook. `ownerCompanyId` = empresa que criou pelo CRM; decide
+pelos eventos de template do webhook. A sincronização só marca `DELETED` o que sumiu quando a leitura
+foi **completa** (toda página com a lista e a última sem `paging.next`): resposta sem a lista falha
+sem apagar nada; o limite de 50 páginas atualiza o que leu e não remove nenhum; template gravado depois
+do início da leitura (criado/editado no meio) nunca é removido. `ownerCompanyId` = empresa que criou pelo CRM; decide
 `ownedByCompany`/`lockReason` (`other_company` ou criado fora do CRM): só a dona edita ou exclui.
 Templates que sumiram da Meta ficam `DELETED`. Rotas `/api/{slug}/settings/whatsapp/templates`
 (GET; POST cria e envia para aprovação; `[templateId]` PUT/DELETE; `media/upload-url` + `media`
@@ -102,7 +111,12 @@ da WABA. Campanhas, propostas, cotações e o Atendimento usam só os **aprovado
    pedido de localização, localização, contatos e reação; `replyToMessageId` → `context`.
 4. Mídia com link `http` (ex.: MinIO local) é enviada antes à Meta (`/{phone}/media`, até 100 MB) e
    vai por `{ id }`; `https` vai por `link`.
-5. Erro da Meta → `failure-classifier.ts` (tabela de códigos do orquestrador antigo: janela de 24 h,
+5. **Resultado incerto**: tempo limite ou conexão cortada no meio do `POST /messages` (a Meta pode ter
+   aceitado) → `SEND_OUTCOME_UNKNOWN`, **não repetível** e definitivo para a chave (a mesma chave nunca
+   reenvia; reenviar no atendimento usa chave nova, e a mensagem pede para conferir antes). Conexão
+   recusada/DNS (nada saiu) continua `META_UNAVAILABLE` repetível. Se a Meta aceitou e a gravação do
+   resultado falhar, `sendOutbound` devolve `sent` mesmo assim (nunca abre reenvio duplicado).
+6. Erro da Meta → `failure-classifier.ts` (tabela de códigos do orquestrador antigo: janela de 24 h,
    destinatário, vazão, conta restrita, pagamento, mídia, template, 190 credencial, 5xx/rede
    repetível); `errorMessage` traz o motivo pt-BR e "(Meta N)".
 
@@ -118,14 +132,17 @@ Rota pública (`PUBLIC_ROUTE_PATTERNS` + OpenAPI). `GET` = handshake (`hub.mode=
   `entry[].id` = WABA e `metadata.phone_number_id`) no índice em memória (`app-secret-index.ts`, TTL
   30 s, invalidado ao salvar/remover número); entry sem número conhecido usa o App Secret do Zaturno;
 - `X-Hub-Signature-256` precisa bater com um segredo de **cada** origem (corpo misto não se autentica
-  com o segredo de um só número) → senão 401;
+  com o segredo de um só número) → senão 401. A recusa não toca na situação do último evento: só
+  `lastInvalidSignatureAt` e `invalidSignatureCount` (no máximo uma gravação por minuto por processo);
 - responde 200 logo e processa depois da resposta (`runAfterResponse`): mensagens recebidas, status
   de entrega, eventos de template e de conta. Número não cadastrado em nenhuma empresa: 200 e
   descarte (log de debug). Nunca devolve erro à Meta por evento desconhecido.
 
 Recebimento (`inbound/**`): o normalizador converte cada mensagem (texto, mídia, botão/lista
 respondida, localização, contatos, reação) e o roteamento entrega a **todas** as empresas com aquele
-`phone_number_id`, criando contato/conversa como o Atendimento faz. Mídia recebida: modo `storage`
+`phone_number_id`, criando contato/conversa como o Atendimento faz. Cada empresa é isolada: a falha
+numa vai ao log e ao debug com a empresa e não impede a entrega às outras (a situação do evento fica
+`erro`); falha em todas lança para o webhook registrar. Mídia recebida: modo `storage`
 baixa (`media-download.ts`, Bearer do número) e grava em `companies/{companyId}/conversations/...`;
 modo `reference` guarda o id e baixa ao abrir; mídia com mais de 30 dias fica `expirada`.
 
@@ -138,6 +155,11 @@ restrição) atualizam o cadastro do número de todas as empresas com ele (`acco
 ## Testes
 
 `__tests__/features/whatsapp/**` (builder, classificador, assinatura, índice de segredos,
-idempotência, validação da conta, cadastro do número, normalizador, roteamento, status),
-`__tests__/app/api/webhooks-meta.test.ts`, `__tests__/app/api/settings-whatsapp-number.test.ts` e,
-para o envio, `__tests__/features/whatsapp/outbound.test.ts`.
+idempotência, validação da conta, cadastro do número, parser do webhook, eventos de conta, envio e
+resultado incerto, normalizador, roteamento, entrega isolada por empresa, confirmação de leitura ao
+abrir, status, codec e serviço de templates — dono, bloqueios, sincronização completa/incompleta —,
+teste de conexão), `__tests__/app/api/{webhooks-meta,settings-whatsapp-number,settings-whatsapp-templates}.test.ts`,
+`__tests__/features/integrations/meta-webhook-{status,card}.test.ts(x)` e
+`__tests__/features/whatsapp/outbound.test.ts`. O motor de disparo tem também um teste contra MongoDB
+real (`__tests__/features/campaigns/dispatch/dispatch-mongo.integration.test.ts`), que só roda com
+`MONGODB_TEST_URI` (banco descartável, apagado ao final; pulado no CI).

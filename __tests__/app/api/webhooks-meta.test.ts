@@ -26,6 +26,7 @@ vi.mock('@/features/whatsapp/meta/account-events', () => ({ applyAccountEvents: 
 
 import { GET, POST } from '@/app/api/webhooks/meta/route'
 import { invalidateAppSecretIndex } from '@/features/whatsapp/meta/app-secret-index'
+import { resetInvalidSignatureThrottle } from '@/features/whatsapp/meta/webhook-processor'
 
 const sign = (body: string, secret: string) => `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`
 const messageBody = (phoneNumberId: string, wabaId = 'W1') =>
@@ -56,6 +57,7 @@ const verify = (query: string) => GET(new NextRequest(`http://x/api/webhooks/met
 beforeEach(() => {
   vi.clearAllMocks()
   invalidateAppSecretIndex()
+  resetInvalidSignatureThrottle()
   mocks.config.mockResolvedValue({ webhookVerifyToken: 'verifica-123', zaturnoAppSecret: 'zaturno-secret' })
   mocks.numbers = [{ companyId: 'c1', phoneNumberId: 'P1', wabaId: 'W1', appSecret: { plain: 'app-secret-p1' } }]
   mocks.processInboundEvent.mockResolvedValue({ outcome: 'processada', companies: 1 })
@@ -92,6 +94,17 @@ describe('POST /api/webhooks/meta', () => {
     expect((await post(body, sign(body, 'zaturno-secret'))).status).toBe(401)
     expect(mocks.processInboundEvent).not.toHaveBeenCalled()
     expect(mocks.applyStatusEvent).not.toHaveBeenCalled()
+  })
+
+  it('recusa por assinatura não apaga a situação do último evento: só data e contador à parte, no máximo uma gravação por minuto', async () => {
+    const body = messageBody('P1')
+    await post(body)
+    await post(body, 'sha256=abc')
+    await post(body, sign(body, 'outro-segredo'))
+    expect(mocks.stateUpdate).toHaveBeenCalledTimes(1)
+    const [, update] = mocks.stateUpdate.mock.calls[0]!
+    expect(update).toEqual({ $set: { lastInvalidSignatureAt: expect.any(Date) }, $inc: { invalidSignatureCount: 1 } })
+    for (const [, call] of mocks.stateUpdate.mock.calls) expect(JSON.stringify(call)).not.toMatch(/lastOutcome|lastEventAt/)
   })
 
   it('assinatura válida: responde 200 na hora e processa mensagens e status depois da resposta', async () => {

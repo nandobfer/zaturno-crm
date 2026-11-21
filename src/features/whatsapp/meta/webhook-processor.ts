@@ -26,6 +26,32 @@ export interface WebhookResult {
     detail: string
 }
 
+/** Intervalo mínimo entre gravações de recusa por assinatura (endpoint público: no máximo uma escrita por minuto por processo). */
+export const INVALID_SIGNATURE_WRITE_MS = 60_000
+let lastInvalidWrite = 0
+let pendingInvalid = 0
+
+/** Recusa por assinatura: só contador e data à parte (o último evento autêntico continua visível). */
+async function recordInvalidSignature(now = Date.now()) {
+    pendingInvalid += 1
+    if (now - lastInvalidWrite < INVALID_SIGNATURE_WRITE_MS) return
+    const count = pendingInvalid
+    lastInvalidWrite = now
+    pendingInvalid = 0
+    try {
+        await dbConnect()
+        await MetaWebhookState.updateOne({ _id: "global" }, { $set: { lastInvalidSignatureAt: new Date(now) }, $inc: { invalidSignatureCount: count } }, { upsert: true })
+    } catch (error) {
+        logger.warn({ err: error }, "[meta] Recusa por assinatura não gravada")
+    }
+}
+
+/** Só para testes: zera o limitador de gravação das recusas. */
+export function resetInvalidSignatureThrottle() {
+    lastInvalidWrite = 0
+    pendingInvalid = 0
+}
+
 async function recordState(outcome: MetaWebhookOutcome, detail: string) {
     try {
         await dbConnect()
@@ -44,14 +70,14 @@ async function recordState(outcome: MetaWebhookOutcome, detail: string) {
 export async function authenticateMetaWebhook(rawBody: Buffer, signature: string | null): Promise<WebhookResult | null> {
     if (!isWellFormedSignature(signature)) {
         dbg.warn("Webhook recusado: assinatura ausente ou malformada")
-        await recordState("assinatura_invalida", "Assinatura ausente ou malformada")
+        await recordInvalidSignature()
         return { status: 401, outcome: "assinatura_invalida", detail: "Assinatura ausente ou malformada" }
     }
     const origins = extractWebhookOrigins(rawBody.toString("utf8"))
     const groups = await resolveWebhookSecretGroups(origins)
     if (!isAuthenticWebhook(rawBody, signature, groups)) {
         dbg.warn(`Webhook recusado: assinatura inválida (${origins.length} origem(ns), ${groups.reduce((total, group) => total + group.secrets.length, 0)} segredo(s) testado(s))`)
-        await recordState("assinatura_invalida", "Assinatura inválida")
+        await recordInvalidSignature()
         return { status: 401, outcome: "assinatura_invalida", detail: "Assinatura inválida" }
     }
     return null
@@ -74,6 +100,7 @@ export async function processMetaWebhookBody(rawBody: Buffer): Promise<WebhookRe
             const result = await processInboundEvent(event)
             if (result.outcome === "descartada") counts.descartadas += 1
             else counts.mensagens += 1
+            counts.erros += result.failures ?? 0
         } catch (error) {
             counts.erros += 1
             dbg.error("Falha ao processar mensagem recebida", error)

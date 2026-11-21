@@ -24,6 +24,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.loadCompanyNumber.mockResolvedValue(NUMBER)
   mocks.beginAttempt.mockResolvedValue({ kind: 'run', attemptId: 'att1', tentativas: 1 })
+  mocks.finishAttempt.mockResolvedValue(undefined)
   mocks.sendViaMeta.mockResolvedValue({ status: 'sent', providerMessageId: 'wamid.1' })
 })
 
@@ -61,6 +62,17 @@ describe('sendOutbound pela Meta (canal da empresa)', () => {
     expect(await sendOutbound(input)).toEqual({ status: 'failed', errorCode: 'CREDENTIALS_INVALID', errorMessage: 'Token inválido (Meta 190)', retryable: false })
     expect(mocks.finishAttempt).toHaveBeenCalledWith('att1', expect.objectContaining({ status: 'failed', metaCode: 190 }))
     expect(mocks.setNumberStatus).toHaveBeenCalledWith('n1', 'c1', 'credenciais_invalidas', 'Token inválido (Meta 190)')
+  })
+
+  it('Meta aceitou mas a gravação do resultado falhou: continua "enviado" (não abre reenvio duplicado)', async () => {
+    mocks.finishAttempt.mockRejectedValueOnce(new Error('Mongo fora'))
+    expect(await sendOutbound(input)).toEqual({ status: 'sent', providerMessageId: 'wamid.1' })
+  })
+
+  it('resultado incerto (tempo limite) fica definitivo para a chave: falha não repetível', async () => {
+    mocks.sendViaMeta.mockResolvedValue({ status: 'failed', errorCode: 'SEND_OUTCOME_UNKNOWN', errorMessage: 'A Meta não confirmou o envio a tempo', retryable: false, failure: { code: 'SEND_OUTCOME_UNKNOWN' } })
+    expect(await sendOutbound(input)).toMatchObject({ status: 'failed', errorCode: 'SEND_OUTCOME_UNKNOWN', retryable: false })
+    expect(mocks.finishAttempt).toHaveBeenCalledWith('att1', expect.objectContaining({ status: 'failed', retryable: false }))
   })
 
   it('erro inesperado nunca lança: falha repetível', async () => {

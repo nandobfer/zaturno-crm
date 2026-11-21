@@ -65,7 +65,7 @@ beforeEach(() => {
 
 describe('processInboundEvent', () => {
   it('o mesmo número cadastrado em duas empresas entrega a mensagem às DUAS', async () => {
-    expect(await processInboundEvent(event)).toEqual({ outcome: 'processada', companies: 2 })
+    expect(await processInboundEvent(event)).toEqual({ outcome: 'processada', companies: 2, failures: 0 })
     expect(mocks.route).toHaveBeenCalledTimes(2)
     expect(mocks.route).toHaveBeenCalledWith(expect.objectContaining({ companyId: A, filialEntradaId: FILIAL, celular: '5541999999999', displayName: 'Ana', phoneNumberId: 'P1' }))
     expect(mocks.route).toHaveBeenCalledWith(expect.objectContaining({ companyId: B, filialEntradaId: null }))
@@ -75,23 +75,35 @@ describe('processInboundEvent', () => {
 
   it('só empresas ativas recebem', async () => {
     mocks.companies = [{ _id: B }]
-    expect(await processInboundEvent(event)).toEqual({ outcome: 'processada', companies: 1 })
+    expect(await processInboundEvent(event)).toEqual({ outcome: 'processada', companies: 1, failures: 0 })
     expect(mocks.companyFind).toHaveBeenCalledWith({ _id: { $in: [A, B] }, ativa: true })
     expect(mocks.route).toHaveBeenCalledTimes(1)
     mocks.companies = []
-    expect(await processInboundEvent(event)).toEqual({ outcome: 'descartada', companies: 0 })
+    expect(await processInboundEvent(event)).toEqual({ outcome: 'descartada', companies: 0, failures: 0 })
   })
 
   it('número não cadastrado em nenhuma empresa → descartada, sem roteamento', async () => {
     mocks.numbers = []
-    expect(await processInboundEvent(event)).toEqual({ outcome: 'descartada', companies: 0 })
+    expect(await processInboundEvent(event)).toEqual({ outcome: 'descartada', companies: 0, failures: 0 })
     expect(mocks.companyFind).not.toHaveBeenCalled()
     expect(mocks.route).not.toHaveBeenCalled()
   })
 
+  it('falha na primeira empresa não impede a entrega à segunda (cada empresa isolada)', async () => {
+    mocks.route.mockRejectedValueOnce(new Error('Mongo fora na empresa A'))
+    expect(await processInboundEvent(event)).toEqual({ outcome: 'processada', companies: 2, failures: 1 })
+    expect(mocks.route).toHaveBeenCalledTimes(2)
+    expect(mocks.route).toHaveBeenLastCalledWith(expect.objectContaining({ companyId: B }))
+  })
+
+  it('falha em todas as empresas: lança para o webhook registrar o erro', async () => {
+    mocks.route.mockRejectedValue(new Error('fora'))
+    await expect(processInboundEvent(event)).rejects.toThrow(/não entregue a nenhuma das 2/)
+  })
+
   it('mensagem já recebida nas duas empresas → duplicada', async () => {
     mocks.exists.mockResolvedValue({ _id: 'm' })
-    expect(await processInboundEvent(event)).toEqual({ outcome: 'duplicada', companies: 2 })
+    expect(await processInboundEvent(event)).toEqual({ outcome: 'duplicada', companies: 2, failures: 0 })
     expect(mocks.route).not.toHaveBeenCalled()
   })
 })

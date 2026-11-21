@@ -124,7 +124,11 @@ export async function sendOutbound(input: OutboundSendInput): Promise<OutboundSe
 
         const result = await sendViaMeta(credentials, to, input.payload)
         if (result.status === "sent") {
-            await finishAttempt(begin.attemptId, { status: "sent", providerMessageId: result.providerMessageId })
+            // A Meta aceitou: o resultado é "enviado" mesmo se a gravação da chave falhar (devolver
+            // falha repetível aqui faria o chamador reenviar e duplicar a mensagem).
+            await finishAttempt(begin.attemptId, { status: "sent", providerMessageId: result.providerMessageId }).catch((error: unknown) =>
+                loggerFor({ companyId: input.companyId }).error({ err: error, messageId: input.messageId }, "[whatsapp] Enviado, mas o resultado da chave não foi gravado"),
+            )
             return { status: "sent", providerMessageId: result.providerMessageId }
         }
         await finishAttempt(begin.attemptId, { status: "failed", errorCode: result.errorCode, errorMessage: result.errorMessage, retryable: result.retryable, metaCode: result.failure.metaCode ?? null })

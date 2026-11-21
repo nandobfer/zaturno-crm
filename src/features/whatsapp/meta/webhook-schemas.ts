@@ -48,4 +48,5 @@ export const metaWebhookBodySchema = z
         },
     })
 
-export const metaWebhookResponseSchema = z.object({ received: z.boolean(), outcome: z.enum(["processado", "descartado", "assinatura_invalida", "erro"]) })
+/** Resposta do POST: `recebido` = assinatura válida (o processamento segue depois da resposta). */
+export const metaWebhookResponseSchema = z.object({ received: z.boolean(), outcome: z.enum(["recebido", "assinatura_invalida"]) })

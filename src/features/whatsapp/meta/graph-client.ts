@@ -14,6 +14,8 @@ import { logger } from "@/lib/logger"
 
 export const GRAPH_HOST = "https://graph.facebook.com"
 const DEFAULT_TIMEOUT_MS = 20_000
+/** Erros de rede em que a requisição não saiu (conexão recusada, DNS): repetir é seguro. */
+const PRE_SEND_NETWORK_CODES = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "EHOSTUNREACH", "UND_ERR_CONNECT_TIMEOUT"])
 const VERSION_FORMAT = /^v\d+\.\d+$/
 
 export interface GraphError {
@@ -27,6 +29,11 @@ export interface GraphError {
     /** `error_data.details` ou `error_user_msg`: a causa real dos códigos genéricos. */
     details?: string
     network?: boolean
+    /**
+     * Falha de rede em que a requisição PODE ter chegado à Meta (tempo limite, conexão cortada no
+     * meio). Não é o caso de conexão recusada ou nome que não resolve (nada saiu).
+     */
+    ambiguous?: boolean
 }
 
 export type GraphResult<T> = { ok: true; status: number; data: T } | { ok: false; error: GraphError }
@@ -127,10 +134,12 @@ export async function graphRequest<T = unknown>(path: string, options: GraphRequ
         response = await fetch(url, { method, headers, body, cache: "no-store", signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS) })
     } catch (error) {
         const timeout = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")
+        const causeCode = error instanceof Error ? String((error.cause as { code?: unknown } | undefined)?.code ?? "") : ""
+        const neverSent = PRE_SEND_NETWORK_CODES.has(causeCode)
         const message = timeout ? "A Meta não respondeu a tempo" : "Falha de rede ao chamar a Meta"
         dbg.warn(`${label}: ${message} (${Date.now() - startedAt} ms)`)
         logger.warn({ label, path: loggablePath(url), timeout }, "[meta] Falha de rede na Graph API")
-        return { ok: false, error: { httpStatus: 0, message, network: true } }
+        return { ok: false, error: { httpStatus: 0, message, network: true, ambiguous: timeout || !neverSent } }
     }
     const text = await response.text().catch(() => "")
     let parsed: unknown = null

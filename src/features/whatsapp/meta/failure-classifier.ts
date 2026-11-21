@@ -20,6 +20,7 @@ export type MetaFailureCode =
     | "TEMPLATE_ERROR"
     | "CREDENTIALS_INVALID"
     | "META_UNAVAILABLE"
+    | "SEND_OUTCOME_UNKNOWN"
     | "UNKNOWN"
 
 export interface MetaFailure {

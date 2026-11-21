@@ -18,7 +18,7 @@ export async function failPendingCampaignsWithoutNumber(companyId: string, now =
     for (const campaign of campaigns) {
         await CampaignRecipient.updateMany(
             { companyId: companyObjectId, campaignId: campaign._id, status: "pendente" },
-            { $set: { status: "falha", falha: { code: WHATSAPP_NOT_CONFIGURED, motivo: WHATSAPP_NOT_CONFIGURED_MESSAGE, metaCode: null }, "envio.reservadoAte": null } },
+            { $set: { status: "falha", falha: { code: WHATSAPP_NOT_CONFIGURED, motivo: WHATSAPP_NOT_CONFIGURED_MESSAGE, metaCode: null } } },
         )
         await Campaign.updateOne(
             { _id: campaign._id, companyId: companyObjectId, status: campaign.status },
