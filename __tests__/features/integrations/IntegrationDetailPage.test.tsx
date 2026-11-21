@@ -1,7 +1,8 @@
 /** @vitest-environment happy-dom */
 
 import React from "react"
-import { act, fireEvent, render, screen } from "@testing-library/react"
+import { act, fireEvent, render, screen, within } from "@testing-library/react"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { IntegrationDetailDto } from "@/features/integrations/types"
 
@@ -21,9 +22,17 @@ vi.mock("@/features/integrations/hooks/useIntegrationTestStream", () => ({
 vi.mock("@/features/integrations/hooks/useIntegrationStatusLive", () => ({ useIntegrationStatusLive: vi.fn() }))
 vi.mock("next/link", () => ({ default: ({ children, ...props }: { children: React.ReactNode }) => <a {...props}>{children}</a> }))
 vi.mock("sonner", () => ({ toast: mocks.toast }))
+// Sem rede: as abas da IA, dos provedores e do Storage consultam dados próprios e ficam carregando.
+vi.mock("@/lib/api", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/lib/api")>()
+    const pending = () => new Promise(() => {})
+    return { ...actual, api: { get: pending, post: pending, patch: pending, put: pending, delete: pending } }
+})
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/administracao/integracoes", useSearchParams: () => new URLSearchParams() }))
 vi.mock("@/features/users/hooks/usePermissions", () => ({ usePermissions: () => ({ can: mocks.can }) }))
 vi.mock("@/features/integrations/hooks/useIntegrations", () => ({
     useIntegration: mocks.useIntegration,
+    useIntegrations: () => ({ data: [], isLoading: false, isError: false }),
     useUpdateIntegration: () => ({ mutateAsync: mocks.mutateAsync, isPending: false }),
     integrationErrorMessage: (_e: unknown, fallback: string) => fallback,
 }))
@@ -57,6 +66,7 @@ vi.mock("framer-motion", () => {
     return {
         AnimatePresence: ({ children }: { children: React.ReactNode }) => <>{children}</>,
         animate: () => Object.assign(Promise.resolve(), { stop: () => {} }),
+        useReducedMotion: () => false,
         // Componente estável por tag: um novo a cada acesso remontaria a árvore a cada render.
         motion: new Proxy({} as Record<string, ReturnType<typeof passthrough>>, {
             get: (cache, tag: string) => (cache[tag] ??= passthrough(tag)),
@@ -66,6 +76,7 @@ vi.mock("framer-motion", () => {
 
 import { IntegrationDetailPage } from "@/features/integrations/components/IntegrationDetailPage"
 import { generateApiToken } from "@/features/integrations/components/TokenField"
+import { DEBUG_DISABLED_REASON } from "@/features/integrations/components/IntegrationList"
 
 const detail = (overrides: Partial<IntegrationDetailDto> = {}): IntegrationDetailDto => ({
     id: "smtp",
@@ -85,8 +96,26 @@ const detail = (overrides: Partial<IntegrationDetailDto> = {}): IntegrationDetai
     ...overrides,
 })
 
+/** Largura da tela: `narrow` casa `(max-width: 1279px)` (logs na janela); senão, coluna ao lado do formulário. */
+function setViewport(narrow: boolean) {
+    window.matchMedia = ((query: string) => ({
+        matches: query === "(max-width: 1279px)" ? narrow : false,
+        media: query,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia
+}
+
+const withDebug = () => mocks.useIntegration.mockReturnValue({ data: detail({ debugMode: true }), isLoading: false, isError: false })
+const openLogs = () => fireEvent.click(screen.getByRole("button", { name: "Abrir logs de debug" }))
+
 beforeEach(() => {
     vi.clearAllMocks()
+    setViewport(false)
     mocks.can.mockReturnValue(true)
     mocks.debugMode = "realtime"
     mocks.layoutTags = []
@@ -131,8 +160,9 @@ describe("IntegrationDetailPage", () => {
     })
 
     it("debug ligado: barra com tempo real e Atualizar, que busca os eventos novos", () => {
-        mocks.useIntegration.mockReturnValue({ data: detail({ debugMode: true }), isLoading: false, isError: false })
+        withDebug()
         render(<IntegrationDetailPage id="smtp" />)
+        openLogs()
         expect(screen.getByText("Tempo real")).toBeTruthy()
         expect(screen.queryByRole("button", { name: /Recarregar/ })).toBeNull()
         fireEvent.click(screen.getByRole("button", { name: "Atualizar" }))
@@ -140,8 +170,9 @@ describe("IntegrationDetailPage", () => {
     })
 
     it("regressão: nenhum elemento da página usa projeção de layout (tela em branco ao navegar)", () => {
-        mocks.useIntegration.mockReturnValue({ data: detail({ debugMode: true }), isLoading: false, isError: false })
+        withDebug()
         render(<IntegrationDetailPage id="smtp" />)
+        openLogs()
         expect(mocks.layoutTags).toEqual([])
     })
 
@@ -167,6 +198,7 @@ describe("IntegrationDetailPage", () => {
         document.body.appendChild(scroller)
 
         render(<IntegrationDetailPage id="smtp" />, { container: scroller.appendChild(document.createElement("div")) })
+        openLogs()
         act(() => observers.forEach((cb) => cb()))
 
         expect(screen.getByTestId("integration-debug-panel").style.height).toBe("852px")
@@ -175,8 +207,9 @@ describe("IntegrationDetailPage", () => {
     })
 
     it("maximizar redimensiona só o Card (o aside fica como placeholder, terminal não remonta); Esc restaura", () => {
-        mocks.useIntegration.mockReturnValue({ data: detail({ debugMode: true }), isLoading: false, isError: false })
+        withDebug()
         render(<IntegrationDetailPage id="smtp" />)
+        openLogs()
         const panel = screen.getByTestId("integration-debug-panel")
         const consoleBefore = screen.getByTestId("console")
 
@@ -195,9 +228,97 @@ describe("IntegrationDetailPage", () => {
 
     it("sem Pusher, o indicador informa que não há tempo real", () => {
         mocks.debugMode = "manual"
-        mocks.useIntegration.mockReturnValue({ data: detail({ debugMode: true }), isLoading: false, isError: false })
+        withDebug()
         render(<IntegrationDetailPage id="smtp" />)
+        openLogs()
         expect(screen.getByText("Sem tempo real")).toBeTruthy()
+    })
+})
+
+describe("IntegrationDetailPage — botão de logs de debug no cabeçalho", () => {
+    const grid = () => screen.getByRole("heading", { level: 1 }).closest("form")!.parentElement as HTMLElement
+
+    it("debug ligado: os logs começam fechados e a grade tem uma coluna só", () => {
+        withDebug()
+        render(<IntegrationDetailPage id="smtp" />)
+        expect(screen.queryByTestId("integration-debug-panel")).toBeNull()
+        expect(grid().className).not.toContain("xl:grid-cols")
+        const toggle = screen.getByRole("button", { name: "Abrir logs de debug" })
+        expect(toggle.getAttribute("aria-expanded")).toBe("false")
+    })
+
+    it("o botão mostra e esconde a coluna de logs, com aria-expanded/aria-controls coerentes", () => {
+        withDebug()
+        render(<IntegrationDetailPage id="smtp" />)
+        openLogs()
+        const panel = screen.getByTestId("integration-debug-panel")
+        const toggle = screen.getByRole("button", { name: "Fechar logs de debug" })
+        expect(toggle.getAttribute("aria-expanded")).toBe("true")
+        expect(toggle.getAttribute("aria-controls")).toBe(panel.id)
+        expect(grid().className).toContain("xl:grid-cols")
+
+        fireEvent.click(toggle)
+        expect(screen.queryByTestId("integration-debug-panel")).toBeNull()
+        expect(screen.getByRole("button", { name: "Abrir logs de debug" }).getAttribute("aria-expanded")).toBe("false")
+    })
+
+    it("o X da barra dos logs fecha a coluna", () => {
+        withDebug()
+        render(<IntegrationDetailPage id="smtp" />)
+        openLogs()
+        fireEvent.click(screen.getByRole("button", { name: "Fechar" }))
+        expect(screen.queryByTestId("integration-debug-panel")).toBeNull()
+    })
+
+    it("debug desligado: o botão existe, desabilitado, com o motivo", () => {
+        render(<IntegrationDetailPage id="smtp" />)
+        const toggle = screen.getByRole("button", { name: "Abrir logs de debug" })
+        expect(toggle.hasAttribute("disabled")).toBe(true)
+        expect(screen.getByLabelText(DEBUG_DISABLED_REASON).contains(toggle)).toBe(true)
+        expect(screen.queryByTestId("integration-debug-panel")).toBeNull()
+    })
+
+    it("desligar o debug com os logs abertos fecha a coluna", () => {
+        withDebug()
+        const view = render(<IntegrationDetailPage id="smtp" />)
+        openLogs()
+        mocks.useIntegration.mockReturnValue({ data: detail({ debugMode: false }), isLoading: false, isError: false })
+        view.rerender(<IntegrationDetailPage id="smtp" />)
+        expect(screen.queryByTestId("integration-debug-panel")).toBeNull()
+    })
+
+    it("tela estreita: o botão abre os logs na janela, não na coluna", () => {
+        setViewport(true)
+        withDebug()
+        render(<IntegrationDetailPage id="smtp" />)
+        openLogs()
+        expect(screen.queryByTestId("integration-debug-panel")).toBeNull()
+        const dialog = screen.getByRole("dialog")
+        expect(within(dialog).getByTestId("console")).toBeTruthy()
+    })
+
+    it.each(["ai", "ai_gemini", "storage_s3"] as const)("o botão também está no cabeçalho da página %s", (id) => {
+        mocks.useIntegration.mockReturnValue({ data: detail({ id, debugMode: true }), isLoading: false, isError: false })
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        render(
+            <QueryClientProvider client={client}>
+                <IntegrationDetailPage id={id} />
+            </QueryClientProvider>,
+        )
+        openLogs()
+        expect(screen.getByTestId("integration-debug-panel")).toBeTruthy()
+    })
+
+    it("fechar a coluna maximizada restaura: ao reabrir, volta sem maximizar", () => {
+        withDebug()
+        render(<IntegrationDetailPage id="smtp" />)
+        openLogs()
+        fireEvent.click(screen.getByRole("button", { name: "Maximizar" }))
+        fireEvent.click(screen.getByRole("button", { name: "Fechar logs de debug" }))
+        openLogs()
+        expect(screen.getByRole("button", { name: "Maximizar" })).toBeTruthy()
+        const card = screen.getByTestId("integration-debug-panel").firstElementChild as HTMLElement
+        expect(card.style.position).toBe("")
     })
 })
 

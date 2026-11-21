@@ -150,10 +150,18 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 
 ### Tela de listagem (`/administracao/integracoes`)
 
-- Tabela no padrão dos cadastros: Status (bolinha animada com tooltip de mensagem, latência e
-  horário da última verificação), Nome + descrição truncada em uma linha, Ambiente (badge).
-- Ações por linha: **Testar conexão**, **Debug** (desabilitado com motivo quando o modo debug
-  está desligado) e **Editar** (navega para a página da integração).
+- Lista no padrão do Opex (`IntegrationList` + `IntegrationListItem`, sem colunas): bolinha de status
+  (animada, com tooltip de mensagem, latência e horário da última verificação), nome com o selo de
+  Ambiente e, quando faltam campos obrigatórios, o selo **Não configurado** (`configured` do
+  `GET /api/integrations`, calculado por `isIntegrationConfigured` em `src/lib/integrations/config.ts`:
+  públicos obrigatórios visíveis preenchidos e segredos obrigatórios legíveis — não diz se a conexão
+  funciona), descrição truncada em uma linha e chevron. A mesma lista mostra os provedores dentro de
+  "Inteligência artificial" (`parentId`).
+- **O item inteiro abre a integração**: um `<button>` nativo cobre a linha (`absolute inset-0`, nome
+  "Abrir {integração}", foco visível; Enter e Espaço ativam) e navega com `router.push(integrationPath(id))`.
+  Clicar na bolinha também abre. Não há botão Editar.
+- Ações por linha, numa camada acima do botão (clicar nelas não navega): **Testar conexão** e
+  **Debug** (desabilitado com motivo `DEBUG_DISABLED_REASON` quando o modo debug está desligado).
 - Mostra somente as integrações que o usuário pode visualizar; estado vazio em pt-BR.
 
 ### Página da integração (`/administracao/integracoes/[id]`)
@@ -163,11 +171,19 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   segredos) e, em Crons, Rotinas. O teste de conexão fica somente na listagem.
 - Rodapé no padrão dos formulários (`border-t`, `justify-end`): **Desfazer** e **Salvar**,
   ambos desabilitados sem alterações; oculto para quem não tem `.edit`.
-- Com modo debug ligado, o cartão de Debug ocupa a coluna da direita desde a altura do título
-  e entra/sai com animação. Fica `sticky` no topo com a altura EXATA da área visível do
-  `<main>` rolável (`useScrollViewportHeight`: `clientHeight` menos o padding vertical,
-  atualizado por `ResizeObserver`, mínimo 360px), para a última linha aparecer sem rolar a
-  página. Abaixo de `xl` o cartão vai para baixo do formulário com a mesma altura.
+- **Logs de debug pelo botão do cabeçalho** (`DebugToggleButton`, slot `actions` do `PageHeader`
+  no `DetailHeader`, presente em todas as páginas: padrão, IA, provedores de IA e Storage S3): ícone
+  `Bug` que abre/fecha os logs ("Abrir logs de debug"/"Fechar logs de debug", `aria-expanded` e
+  `aria-controls`). Com o modo debug desligado, o botão fica desabilitado com o motivo
+  `DEBUG_DISABLED_REASON`. Os logs começam **fechados** a cada visita; abrir/fechar é estado local do
+  `IntegrationEditor` (contexto `debug-toggle-context.tsx`), não grava nada. Desligar o debug ou trocar
+  de integração fecha.
+- A partir de `xl` os logs abrem numa coluna à direita (a grade só ganha 2 colunas com ela aberta),
+  com entrada/saída animada e **X (Fechar)** na barra do console. Fica `sticky` no topo com a altura
+  EXATA da área visível do `<main>` rolável (`useScrollViewportHeight`: `clientHeight` menos o padding
+  vertical, atualizado por `ResizeObserver`, mínimo 360px), para a última linha aparecer sem rolar a
+  página. Abaixo de `xl` (`DEBUG_DIALOG_MEDIA_QUERY`) o botão abre os logs na janela
+  `IntegrationDebugDialog`, a mesma da listagem.
 - Transições animadas com framer-motion (cartões, estados de segredo, editor de agenda, copiar
   token, painel de debug). **Não use `layout` na grade/formulário desta página**: a projeção
   de layout dentro do `<motion.main>` do `AppShell` (que anima a troca de rota e é o
@@ -234,7 +250,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   até o `scrollback` de 5000 linhas — logs mais antigos do banco não entram. Linhas novas com busca
   ativa recalculam destaques e contagem sem mudar a ocorrência atual (`incremental`). O terminal
   usa `allowProposedApi: true` (decorações).
-- **Maximizar/Restaurar** — **só no painel de Logs do formulário** da integração (ícone após
+- **Maximizar/Restaurar** — **só na coluna de Logs do formulário** da integração (ícone após
   Atualizar); o modal de Logs da listagem não tem. O terminal ocupa toda a **área de conteúdo**
   do app (`<main data-dashboard-content>` do `AppShell`) — a sidebar
   continuam visíveis; não é o fullscreen do navegador. `useMaximizedFrame` redimensiona o
@@ -243,7 +259,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   certo, acompanha resize da janela e da sidebar), então o xterm não remonta e mantém logs,
   busca e destaques. O `aside` fica na grade como placeholder (o formulário não pula).
   Entrada/saída com `animate()` do framer-motion (fade + escala 0,97), imediatas com
-  `prefers-reduced-motion`; sem `layout`. Desligar o debug volta a restaurado.
+  `prefers-reduced-motion`; sem `layout`. Fechar a coluna (ou desligar o debug) volta a restaurado.
 - Ordem do Esc: com texto na busca, limpa a busca (não propaga). Depois, no formulário
   maximizado, restaura; no modal, fecha.
 - Barra do terminal: título à esquerda; à direita o indicador "Tempo real"/"Sem tempo real" e os
@@ -358,7 +374,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   Swagger 2.0, YAML e outros formatos são recusados com mensagem em pt-BR ao explorar.
 - **Explorar** fica habilitado com URL salva, sem alterações pendentes e com a permissão
   `integrations.<id>.explore` (tooltip explica o motivo quando desabilitado). Troca a coluna da
-  esquerda (formulário ↔ explorador) com animação; o debug segue à direita e recebe as linhas
+  esquerda (formulário ↔ explorador) com animação; os logs, se abertos pelo botão do cabeçalho, seguem à direita e recebem as linhas
   `[explorar] MÉTODO caminho → status (ms)` quando o debug da integração está ligado.
 - **Localização da especificação** (`src/features/integrations/openapi/spec-source.ts`): JSON direto;
   HTML → `url:` do `SwaggerUIBundle`/`swagger-initializer.js` → `openapi.json`,

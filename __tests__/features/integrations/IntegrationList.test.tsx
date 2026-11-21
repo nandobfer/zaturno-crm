@@ -32,7 +32,7 @@ vi.mock("framer-motion", () => {
         }
     return {
         AnimatePresence: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-        motion: { tbody: passthrough("tbody"), tr: passthrough("tr"), span: passthrough("span"), div: passthrough("div") },
+        motion: { ul: passthrough("ul"), li: passthrough("li"), span: passthrough("span"), div: passthrough("div") },
     }
 })
 
@@ -46,6 +46,7 @@ const item = (overrides: Partial<IntegrationListItemDto>): IntegrationListItemDt
     debugMode: false,
     health: { status: "ok" },
     canEdit: true,
+    configured: true,
     ...overrides,
 })
 
@@ -61,10 +62,10 @@ describe("IntegrationList", () => {
             isLoading: false,
         })
         render(<IntegrationList />)
-        const row = screen.getByText("SMTP").closest("tr")!
+        const row = screen.getByText("SMTP").closest("li")!
         expect(within(row).getByText("Envio de e-mails transacionais")).toBeTruthy()
         expect(within(row).getByText("Interno")).toBeTruthy()
-        expect(within(screen.getByText("Clima").closest("tr")!).getByText("Externo")).toBeTruthy()
+        expect(within(screen.getByText("Clima").closest("li")!).getByText("Externo")).toBeTruthy()
     })
 
     it("Debug fica desabilitado quando o modo debug está desligado", () => {
@@ -74,18 +75,71 @@ describe("IntegrationList", () => {
         expect(debug.hasAttribute("disabled")).toBe(true)
     })
 
-    it("editar navega para a página da integração; testar e debug abrem os modais", () => {
+    it("clicar no item navega para a página da integração; não há mais botão Editar", () => {
         mocks.useIntegrations.mockReturnValue({ data: [item({ debugMode: true })], isLoading: false })
         render(<IntegrationList />)
 
-        fireEvent.click(screen.getByRole("button", { name: "Editar" }))
+        expect(screen.queryByRole("button", { name: "Editar" })).toBeNull()
+        fireEvent.click(screen.getByRole("button", { name: "Abrir SMTP" }))
         expect(mocks.push).toHaveBeenCalledWith("/administracao/integracoes/smtp")
+    })
+
+    it("o item tem só o botão de abrir, o chevron e as ações Testar conexão e Debug", () => {
+        mocks.useIntegrations.mockReturnValue({ data: [item({ debugMode: true })], isLoading: false })
+        render(<IntegrationList />)
+        const row = screen.getByText("SMTP").closest("li")!
+        const names = within(row)
+            .getAllByRole("button")
+            .map((button) => button.getAttribute("aria-label"))
+        expect(names).toEqual(["Abrir SMTP", "Testar conexão", "Debug"])
+        expect(row.querySelector("svg.lucide-chevron-right")).not.toBeNull()
+    })
+
+    it("o alvo do item é um botão nativo habilitado, antes das ações na ordem de Tab", () => {
+        mocks.useIntegrations.mockReturnValue({ data: [item({ debugMode: true })], isLoading: false })
+        render(<IntegrationList />)
+        const open = screen.getByRole("button", { name: "Abrir SMTP" })
+        expect(open.tagName).toBe("BUTTON")
+        expect(open.getAttribute("type")).toBe("button")
+        expect(open.hasAttribute("disabled")).toBe(false)
+        const test = screen.getByRole("button", { name: "Testar conexão" })
+        expect(open.compareDocumentPosition(test) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it("teclado: o item recebe foco e é um botão nativo (Enter e Espaço ativam o clique, que navega)", () => {
+        // O happy-dom não sintetiza o clique de Enter/Espaço; o navegador o faz em todo <button> habilitado.
+        // Aqui: foco alcança o botão, nenhum keydown é cancelado e o clique dele navega.
+        mocks.useIntegrations.mockReturnValue({ data: [item({})], isLoading: false })
+        render(<IntegrationList />)
+        const open = screen.getByRole("button", { name: "Abrir SMTP" })
+        open.focus()
+        expect(document.activeElement).toBe(open)
+        expect(fireEvent.keyDown(open, { key: "Enter" })).toBe(true)
+        expect(fireEvent.keyDown(open, { key: " " })).toBe(true)
+        fireEvent.click(open)
+        expect(mocks.push).toHaveBeenCalledWith("/administracao/integracoes/smtp")
+    })
+
+    it("Testar conexão e Debug abrem os modais sem navegar", () => {
+        mocks.useIntegrations.mockReturnValue({ data: [item({ debugMode: true })], isLoading: false })
+        render(<IntegrationList />)
 
         fireEvent.click(screen.getByRole("button", { name: "Testar conexão" }))
         expect(mocks.testDialog).toHaveBeenLastCalledWith("smtp")
 
         fireEvent.click(screen.getByRole("button", { name: "Debug" }))
         expect(mocks.debugDialog).toHaveBeenLastCalledWith("smtp")
+        expect(mocks.push).not.toHaveBeenCalled()
+    })
+
+    it("selo Não configurado só quando faltam campos obrigatórios", () => {
+        mocks.useIntegrations.mockReturnValue({
+            data: [item({ id: "smtp", name: "SMTP", configured: false }), item({ id: "pusher", name: "Pusher", configured: true })],
+            isLoading: false,
+        })
+        render(<IntegrationList />)
+        expect(within(screen.getByText("SMTP").closest("li")!).getByText("Não configurado")).toBeTruthy()
+        expect(within(screen.getByText("Pusher").closest("li")!).queryByText("Não configurado")).toBeNull()
     })
 
     it("estado vazio em pt-BR quando não há integrações visíveis", () => {
