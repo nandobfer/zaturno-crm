@@ -30,6 +30,7 @@ vi.mock("@/features/view-as/hooks/useViewAsShell", () => ({
 import { AppShell } from "@/features/layout/components/AppShell"
 import { PageHeader } from "@/features/layout/components/PageHeader"
 import { COMPANY_AREAS, COMPANY_NAV, buildGlobalNav } from "@/features/layout/navigation"
+import { PAGE_GUTTER_X } from "@/components/crm/page-gutter"
 
 afterEach(cleanup)
 
@@ -54,7 +55,7 @@ describe("barra superior da moldura (#188)", () => {
         mocks.pathname = "/acme/funil"
         renderShell()
         const topBar = screen.getByTestId("app-top-bar")
-        expect(within(topBar).getByRole("link", { name: "Início do hub" }).getAttribute("href")).toBe("/inicio")
+        expect(within(topBar).getByRole("link", { name: "Zaturno CRM: página inicial" }).getAttribute("href")).toBe("/")
         expect(within(topBar).getByText("Acme")).toBeTruthy()
         expect(within(topBar).queryByText("Funil de cotações")).toBeNull()
         const path = within(screen.getByRole("main")).getByRole("navigation", { name: "Caminho" })
@@ -81,12 +82,18 @@ describe("barra superior da moldura (#188)", () => {
         expect(screen.queryByRole("navigation", { name: "Trilha" })).toBeNull()
     })
 
-    it("fora de um CRM: só o logo Zaturno, que leva ao hub, e a trilha fica no cabeçalho da página", () => {
+    it("fora de um CRM: só o logo Zaturno, que leva à página de apresentação, e a trilha fica no cabeçalho da página", () => {
         mocks.pathname = "/administracao/integracoes/x"
         renderShell(true, <PageHeader title="ERP" trail={{ label: "Integrações", href: "/administracao/integracoes" }} />)
         expect(screen.queryByRole("navigation", { name: "Caminho" })).toBeNull()
-        expect(screen.getByRole("link", { name: "Zaturno: início do hub" }).getAttribute("href")).toBe("/inicio")
+        expect(screen.getByRole("link", { name: "Zaturno CRM: página inicial" }).getAttribute("href")).toBe("/")
         expect(within(screen.getByRole("navigation", { name: "Trilha" })).getByRole("link", { name: "Integrações" })).toBeTruthy()
+    })
+
+    it("o conteúdo tem o respiro lateral padrão do sistema (16, 24 e 32px)", () => {
+        renderShell()
+        const main = screen.getByRole("main")
+        for (const cls of PAGE_GUTTER_X.split(" ")) expect(main.classList.contains(cls)).toBe(true)
     })
 
     it("sem busca; notificações aparecem esmaecidas, \"em desenvolvimento\", e a ajuda é o link \"Ajuda e treinamentos\"", () => {

@@ -1,2 +1,4 @@
-/** Contêiner das seções da página de apresentação: mesma largura e o mesmo respiro lateral em todas. */
-export const LANDING_CONTAINER = "mx-auto w-full max-w-6xl px-300 sm:px-600"
+import { PAGE_GUTTER_X } from "@/components/crm/page-gutter"
+
+/** Contêiner das seções da página de apresentação: largura toda, com o respiro lateral padrão do sistema. */
+export const LANDING_CONTAINER = `w-full ${PAGE_GUTTER_X}`

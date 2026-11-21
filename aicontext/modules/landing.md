@@ -11,9 +11,10 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
   perfil → "Acesso não liberado"; aceite dos termos pendente → tela de aceite; administrador e quem tem dois ou mais CRMs
   → hub (`CompanyHub` no `GlobalShell`); um CRM → primeira tela permitida dele; nenhum → `NoCompanyAccess`.
 - Tudo que levava ao "início do app" usa `APP_HOME_PATH`: destino padrão do login e do cadastro (`safeCallbackUrl`,
-  inclusive `callbackUrl=/`), quem tem sessão e abre `/sign-in`/`/sign-up` (middleware), o item "Início" e o logo da
-  barra superior, "Zaturno ›" no caminho, o seletor de CRMs, "Retornar para a Home", a simulação ("visualizar como") e o
+  inclusive `callbackUrl=/`), quem tem sessão e abre `/sign-in`/`/sign-up` (middleware), o item "Início", "Zaturno ›" no caminho, o seletor de CRMs, "Retornar para a Home", a simulação ("visualizar como") e o
   `href` do hub em `resolveHomeDestination`. A 404 de quem não entrou continua com "Voltar para o início" em `/`.
+- **Todo logo Zaturno leva a `/`** (`ZaturnoLogoLink`, inclusive na barra superior do app e na moldura de entrada): quem
+  entrou vê a página de apresentação com "Acessar meus CRMs".
 - `inicio`, `termos` e `privacidade` são slugs reservados.
 
 ## Botões pela sessão (`utils/landing-cta.ts`, regra única)
@@ -27,7 +28,7 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
 ## Seções (ordem)
 
 1. **Topo fixo** (`LandingHeader`): transparente sobre o início e com fundo `bg-surface` translúcido e borda ao rolar;
-   logo `ZaturnoLogo` (`crm`, negativo), âncoras Recursos / Como funciona / Planos (esta só com planos) e os botões. No
+   logo (`ZaturnoLogoLink`, `crm`, negativo, leva a `/`), âncoras Recursos / Como funciona / Planos (esta só com planos) e os botões. No
    celular, botão "Abrir menu"/"Fechar menu" com o menu animado, que fecha ao escolher um destino.
 2. **Início** (`LandingHero`): sobretítulo, título com destaque no neon, subtítulo, botões e três destaques com ✓; a
    partir de `lg`, a arte da entrada (`HeroGlobe`, `HeroDashboard`, `HeroFloatingCards`) num quadro quadrado. Abaixo de
@@ -39,7 +40,7 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
    em reais com o período ("/mês" ou "/ano"), benefícios e o selo "Mais escolhido"; no lugar do botão, o selo **"Em
    desenvolvimento"** (decisão do dono), sem controle. Sem plano ativo, a seção e a âncora não aparecem.
 6. **Convite final**: faixa com borda no neon, título, texto e botões.
-7. **Rodapé**: logo, frase, "Zaturno · {ano}" (o mesmo rodapé do app, ZC-10), "Termos de uso" (`/termos`), "Política de
+7. **Rodapé**: logo (leva a `/`), frase, "Zaturno · {ano}" (o mesmo rodapé do app, ZC-10), "Termos de uso" (`/termos`), "Política de
    privacidade" (`/privacidade`) e "Entrar" (sem sessão). Sem contato comercial (não há dado cadastrado).
 
 ## Textos
@@ -52,8 +53,9 @@ em pt-BR de marketing, sem termos técnicos ("CRM" pode). Preços e benefícios 
 - Clima da entrada: `data-theme="dark"`, `data-brand="zaturno"` (marca da plataforma, nunca de uma empresa),
   `bg-surface`, brilhos do `HeroBackdrop`.
 - Só tokens e utilitários do DS: espaçamento `p-*`/`gap-*`/`m*` da escala `--sp-space-*`, `rounded-100..400`,
-  `text-heading-*`/`text-body*` e cores por utilitário; contêiner `LANDING_CONTAINER` (`max-w-6xl`, `px-300 sm:px-600`) em
-  todas as seções; títulos grandes pela escala do Tailwind (`text-4xl`…`text-6xl`). Nenhum valor arbitrário.
+  `text-heading-*`/`text-body*` e cores por utilitário; contêiner `LANDING_CONTAINER` (largura toda, com o respiro
+  lateral padrão do sistema `PAGE_GUTTER_X`: 16/24/32px, o mesmo do conteúdo do app; sem `max-w-*` centralizado) em
+  todas as seções — só blocos de texto têm largura de leitura (`max-w-2xl`/`max-w-xl`); títulos grandes pela escala do Tailwind (`text-4xl`…`text-6xl`). Nenhum valor arbitrário.
 - Responsiva de 320 px a telas largas: uma coluna no celular, duas ou três a partir de `md`/`lg`; raiz com
   `overflow-x-hidden`.
 - Animação só com Framer Motion: entrada do início, seções e listas com `whileInView` (`once`); com movimento reduzido, o
@@ -77,7 +79,7 @@ em pt-BR de marketing, sem termos técnicos ("CRM" pode). Preços e benefícios 
 
 ## `/termos` e `/privacidade`
 
-`PublicLegalPage` (`src/features/legal/components/`), públicas: logo (volta para `/`), título, "Versão N, publicada em
+`PublicLegalPage` (`src/features/legal/components/`), públicas, na largura toda com o respiro lateral `PAGE_GUTTER_X`: logo (volta para `/`), título, "Versão N, publicada em
 dd/MM/aaaa." e o texto vigente em Markdown, no mesmo clima escuro; sem versão, "Documento ainda não publicado.". Links
 entre os dois documentos e para a página inicial. Os textos vêm da integração "Termos e privacidade"
 (`modules/integrations.md`).
@@ -91,3 +93,9 @@ entre os dois documentos e para a página inicial. Os textos vêm da integraçã
   canvases montados ao rolar, nenhum com movimento reduzido, sem erro de hidratação na página. **Pendente de conferência
   visual por uma pessoa** (a medição foi por script, sem olhar a tela): proporção da arte no início, intensidade das
   partículas, Safari e Firefox.
+- **Essa medição é anterior à troca para a largura toda** (ZC-9 reaberta: `LANDING_CONTAINER`, `AuthLayout` e
+  `PublicLegalPage` com `PAGE_GUTTER_X` e sem `mx-auto max-w-*`). A nova medição não pôde ser feita (o Chromium de
+  testes não abre nesta máquina por falta de bibliotecas do sistema); os testes conferem só as classes. **Pendente**:
+  refazer a medição de rolagem horizontal em 320, 390, 768, 1024, 1440 e 1920 px e conferir à vista, em ≥ 1440 px, o
+  início (duas colunas com a arte quadrada), os cards de recursos e de planos, a entrada sem o recuo de 10% da tela e
+  `/termos`/`/privacidade` na largura toda.

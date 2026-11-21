@@ -204,8 +204,9 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 - **Card**: lista arrastável (`SortableList`; a ordem é a da página), com preço, quantidade de benefícios, selos
   "Mais escolhido"/"Inativo", interruptor ativo/inativo, editar e excluir (com confirmação; o último plano não sai).
   "Adicionar plano" e "Editar" abrem o modal (Nome, Preço, Cobrança "Por mês/Por ano", Para quem serve, Benefícios
-  com adicionar/remover, selo e Ativo); marcar o selo tira dos outros. Tudo só vale ao **Salvar** (lista inteira com a
-  versão; conflito → 409 e a lista recarrega) ou é desfeito em **Desfazer**; alterações não salvas avisam ao sair.
+  com adicionar/remover, selo e Ativo); marcar o selo tira dos outros. Tudo só vale ao **Salvar** do rodapé único da página
+  (lista inteira com a versão; conflito → 409 e a lista recarrega) ou é desfeito no **Desfazer** do mesmo rodapé; o
+  card não tem botões próprios de salvar/desfazer. Alterações não salvas avisam ao sair.
 - **Rotas**: `GET/PUT /api/integrations/planos/settings` (`.view`/`.edit`). Auditoria `PlanosPlataforma`/`ATUALIZAR`
   (antes/depois), evento `plans-updated` (`{ version }`) em `private-integration-planos` só depois de gravar.
 - **Página de apresentação**: `getPublicPlans` entrega só os ativos, na ordem; sem nenhum (ou banco fora do ar), a
@@ -270,7 +271,10 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   Geral (ambiente, modo debug), Campos públicos, Campos privados (só quando a integração tem
   segredos) e, em Crons, Rotinas. O teste de conexão fica somente na listagem.
 - Rodapé no padrão dos formulários (`border-t`, `justify-end`): **Desfazer** e **Salvar**,
-  ambos desabilitados sem alterações; oculto para quem não tem `.edit`.
+  ambos desabilitados sem alterações; oculto para quem não tem `.edit`. É o **único** par da página: card com rascunho
+  próprio (hoje, Planos) entra nele por `useSectionDraft` (`detail/section-draft.tsx`) — o rodapé fica ativo com
+  alteração no Geral ou no card, "Salvar" grava o Geral (se mudou) e depois o card (se mudou), parando no primeiro erro,
+  e "Desfazer" restaura os dois.
 - **Logs de debug pelo botão do cabeçalho** (`DebugToggleButton`, slot `actions` do `PageHeader`
   no `DetailHeader`, presente em todas as páginas: padrão, IA, provedores de IA e Storage S3): ícone
   `Bug` que abre/fecha os logs ("Abrir logs de debug"/"Fechar logs de debug", `aria-expanded` e

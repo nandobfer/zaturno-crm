@@ -1,11 +1,10 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
 import { AnimatePresence, motion, useMotionValueEvent, useScroll } from "framer-motion"
 import { Menu, X } from "lucide-react"
 import { buttonVariants } from "@/components/zaturno/button"
-import { ZaturnoLogo } from "@/components/brand/ZaturnoLogo"
+import { ZaturnoLogoLink } from "@/components/brand/ZaturnoLogoLink"
 import { cn } from "@/lib/utils"
 import { LANDING_NAV } from "../content"
 import type { LandingCtas } from "../utils/landing-cta"
@@ -33,9 +32,7 @@ export function LandingHeader({ ctas, showPlans }: { ctas: LandingCtas; showPlan
             data-testid="landing-header"
         >
             <div className={cn(LANDING_CONTAINER, "flex h-800 items-center justify-between gap-300")}>
-                <Link href="/" aria-label="Zaturno CRM: início da página" className="shrink-0" onClick={close}>
-                    <ZaturnoLogo variant="crm" tone="negative" height={28} priority />
-                </Link>
+                <ZaturnoLogoLink variant="crm" tone="negative" height={28} priority onClick={close} />
                 <nav aria-label="Seções" className="hidden items-center gap-400 md:flex">
                     {nav.map((item) => (
                         <a key={item.id} href={`#${item.id}`} className="text-body font-medium text-subtle transition-colors hover:text-default">

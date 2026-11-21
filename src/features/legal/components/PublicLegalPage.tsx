@@ -1,5 +1,7 @@
 import Link from "next/link"
-import { ZaturnoLogo } from "@/components/brand/ZaturnoLogo"
+import { ZaturnoLogoLink } from "@/components/brand/ZaturnoLogoLink"
+import { PAGE_GUTTER_X } from "@/components/crm/page-gutter"
+import { cn } from "@/lib/utils"
 import { Markdown } from "@/components/crm/markdown"
 import { PRIVACY_PATH, TERMS_PATH } from "../constants"
 import type { LegalVersionDto } from "../types"
@@ -13,11 +15,9 @@ const link = "text-body text-brand underline underline-offset-2 hover:opacity-80
  */
 export function PublicLegalPage({ title, legal, pick }: { title: string; legal: LegalVersionDto | null; pick: "termosDeUso" | "politicaPrivacidade" }) {
     return (
-        <main data-theme="dark" data-brand="zaturno" style={{ colorScheme: "dark" }} className="min-h-screen w-full bg-surface px-300 py-600 text-default sm:px-600">
-            <div className="mx-auto flex w-full max-w-3xl flex-col gap-400">
-                <Link href="/" aria-label="Zaturno CRM: página inicial" className="self-start">
-                    <ZaturnoLogo variant="crm" tone="negative" height={32} />
-                </Link>
+        <main data-theme="dark" data-brand="zaturno" style={{ colorScheme: "dark" }} className={cn("min-h-screen w-full bg-surface py-600 text-default", PAGE_GUTTER_X)}>
+            <div className="flex w-full flex-col gap-400">
+                <ZaturnoLogoLink variant="crm" tone="negative" height={32} linkClassName="self-start" />
                 <header className="flex flex-col gap-100">
                     <h1 className="text-heading-xlarge text-default">{title}</h1>
                     {legal && (
