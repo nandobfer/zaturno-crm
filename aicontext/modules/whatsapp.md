@@ -38,7 +38,7 @@ Cartão **Webhook** na tela da integração (`components/meta/MetaWebhookCard`,
 `GET /api/integrations/meta/webhook`, `integrations.meta.view`): endereço para cadastrar na Meta,
 somente leitura e com Copiar, derivado da URL base do app (`NEXT_PUBLIC_APP_URL` → domínio de produção
 da Vercel → origem pública da requisição) + `/api/webhooks/meta`; data e resultado do último evento
-autêntico, último processado e o total de recusas por assinatura inválida (relido a cada 30 s).
+autêntico, último processado e o total aproximado de recusas por assinatura inválida (relido a cada 30 s).
 
 Teste de conexão (`meta/tester.ts`): exige o token de verificação; mostra quantas empresas têm número
 e o último evento; com App do Zaturno preenchido, valida o app na Graph (`GET /{appId}` com app token).
@@ -133,7 +133,9 @@ Rota pública (`PUBLIC_ROUTE_PATTERNS` + OpenAPI). `GET` = handshake (`hub.mode=
   30 s, invalidado ao salvar/remover número); entry sem número conhecido usa o App Secret do Zaturno;
 - `X-Hub-Signature-256` precisa bater com um segredo de **cada** origem (corpo misto não se autentica
   com o segredo de um só número) → senão 401. A recusa não toca na situação do último evento: só
-  `lastInvalidSignatureAt` e `invalidSignatureCount` (no máximo uma gravação por minuto por processo);
+  `lastInvalidSignatureAt` e `invalidSignatureCount` (no máximo uma gravação por minuto por processo:
+  as recusas da janela se acumulam e são gravadas juntas no fim dela, com a data da última; instância
+  reciclada antes disso perde o acumulado, por isso o cartão mostra a contagem como aproximada);
 - responde 200 logo e processa depois da resposta (`runAfterResponse`): mensagens recebidas, status
   de entrega, eventos de template e de conta. Número não cadastrado em nenhuma empresa: 200 e
   descarte (log de debug). Nunca devolve erro à Meta por evento desconhecido.

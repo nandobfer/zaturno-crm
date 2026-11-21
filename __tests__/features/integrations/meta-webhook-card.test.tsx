@@ -30,7 +30,8 @@ describe('cartão Webhook da integração Meta', () => {
     expect(input.readOnly).toBe(true)
     expect(screen.getByText(/Processado/)).toBeTruthy()
     expect(screen.getByText('1 mensagem(ns)')).toBeTruthy()
-    expect(screen.getByText(/Recusados por assinatura inválida/)).toBeTruthy()
+    expect(screen.getByText('Recusados por assinatura inválida (aproximado)')).toBeTruthy()
+    expect(screen.getByText(/cerca de 2 · último em/)).toBeTruthy()
   })
 
   it('sem evento: "Nenhum evento recebido ainda"; sem permissão: não aparece', () => {

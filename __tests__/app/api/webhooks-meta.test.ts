@@ -107,6 +107,32 @@ describe('POST /api/webhooks/meta', () => {
     for (const [, call] of mocks.stateUpdate.mock.calls) expect(JSON.stringify(call)).not.toMatch(/lastOutcome|lastEventAt/)
   })
 
+  it('as recusas acumuladas na janela são gravadas juntas no fim dela (contagem total e data da última)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      const body = messageBody('P1')
+      vi.setSystemTime(new Date('2026-11-21T10:00:00Z'))
+      await post(body)
+      await vi.advanceTimersByTimeAsync(10_000)
+      await post(body)
+      await vi.advanceTimersByTimeAsync(10_000)
+      await post(body, 'sha256=abc')
+      expect(mocks.stateUpdate).toHaveBeenCalledTimes(1)
+      expect(mocks.stateUpdate.mock.calls[0]![1]).toEqual({ $set: { lastInvalidSignatureAt: new Date('2026-11-21T10:00:00Z') }, $inc: { invalidSignatureCount: 1 } })
+      // Fim da janela de 1 minuto: grava o acumulado (2) com a data da última recusa.
+      await vi.advanceTimersByTimeAsync(39_000)
+      expect(mocks.stateUpdate).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(mocks.stateUpdate).toHaveBeenCalledTimes(2)
+      expect(mocks.stateUpdate.mock.calls[1]![1]).toEqual({ $set: { lastInvalidSignatureAt: new Date('2026-11-21T10:00:20Z') }, $inc: { invalidSignatureCount: 2 } })
+      // Sem recusas pendentes, o fim da janela seguinte não grava nada.
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(mocks.stateUpdate).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('assinatura válida: responde 200 na hora e processa mensagens e status depois da resposta', async () => {
     const body = messageBody('P1')
     const res = await post(body, sign(body, 'app-secret-p1'))

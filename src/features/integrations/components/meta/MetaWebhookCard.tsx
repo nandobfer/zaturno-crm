@@ -67,10 +67,11 @@ function WebhookDetails({ status }: { status: MetaWebhookStatusDto }) {
                 </div>
                 {status.assinaturaInvalida && (
                     <div className="sm:col-span-2">
-                        <dt className="text-xs font-semibold text-muted-foreground">Recusados por assinatura inválida</dt>
+                        <dt className="text-xs font-semibold text-muted-foreground">Recusados por assinatura inválida (aproximado)</dt>
                         <dd>
-                            {status.assinaturaInvalida.total.toLocaleString("pt-BR")} · último em {when(status.assinaturaInvalida.em)}
+                            cerca de {status.assinaturaInvalida.total.toLocaleString("pt-BR")} · último em {when(status.assinaturaInvalida.em)}
                         </dd>
+                        <dd className="text-xs text-muted-foreground">Contados em lotes de até 1 minuto; recusas muito recentes podem ainda não aparecer.</dd>
                     </div>
                 )}
             </dl>

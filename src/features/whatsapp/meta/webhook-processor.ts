@@ -26,30 +26,54 @@ export interface WebhookResult {
     detail: string
 }
 
-/** Intervalo mínimo entre gravações de recusa por assinatura (endpoint público: no máximo uma escrita por minuto por processo). */
+/**
+ * Recusas por assinatura (endpoint público): no máximo uma gravação por minuto por processo. As
+ * recusas dentro da janela se acumulam e são gravadas juntas no fim dela (timer), com a data da
+ * última. Em instância reciclada antes do fim da janela o acumulado se perde — por isso o cartão
+ * mostra a contagem como aproximada.
+ */
 export const INVALID_SIGNATURE_WRITE_MS = 60_000
 let lastInvalidWrite = 0
 let pendingInvalid = 0
+let pendingLastAt = 0
+let flushTimer: ReturnType<typeof setTimeout> | null = null
 
-/** Recusa por assinatura: só contador e data à parte (o último evento autêntico continua visível). */
-async function recordInvalidSignature(now = Date.now()) {
-    pendingInvalid += 1
-    if (now - lastInvalidWrite < INVALID_SIGNATURE_WRITE_MS) return
+async function flushInvalidSignatures(now: number) {
+    if (pendingInvalid === 0) return
     const count = pendingInvalid
+    const lastAt = pendingLastAt
     lastInvalidWrite = now
     pendingInvalid = 0
     try {
         await dbConnect()
-        await MetaWebhookState.updateOne({ _id: "global" }, { $set: { lastInvalidSignatureAt: new Date(now) }, $inc: { invalidSignatureCount: count } }, { upsert: true })
+        await MetaWebhookState.updateOne({ _id: "global" }, { $set: { lastInvalidSignatureAt: new Date(lastAt) }, $inc: { invalidSignatureCount: count } }, { upsert: true })
     } catch (error) {
-        logger.warn({ err: error }, "[meta] Recusa por assinatura não gravada")
+        logger.warn({ err: error, count }, "[meta] Recusa por assinatura não gravada")
+    }
+}
+
+/** Recusa por assinatura: só contador e data à parte (o último evento autêntico continua visível). */
+async function recordInvalidSignature(now = Date.now()) {
+    pendingInvalid += 1
+    pendingLastAt = now
+    const wait = lastInvalidWrite + INVALID_SIGNATURE_WRITE_MS - now
+    if (wait <= 0) return flushInvalidSignatures(now)
+    if (!flushTimer) {
+        flushTimer = setTimeout(() => {
+            flushTimer = null
+            void flushInvalidSignatures(Date.now())
+        }, wait)
+        flushTimer.unref?.()
     }
 }
 
 /** Só para testes: zera o limitador de gravação das recusas. */
 export function resetInvalidSignatureThrottle() {
+    if (flushTimer) clearTimeout(flushTimer)
+    flushTimer = null
     lastInvalidWrite = 0
     pendingInvalid = 0
+    pendingLastAt = 0
 }
 
 async function recordState(outcome: MetaWebhookOutcome, detail: string) {
