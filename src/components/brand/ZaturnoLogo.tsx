@@ -1,27 +1,28 @@
+"use client"
+
 import Image from "next/image"
 import { cn } from "@/lib/utils"
+import { usePlatformBrand } from "@/features/platform-theme/components/PlatformBrandProvider"
 
 /**
- * Marca da plataforma (manual Zaturno v0.1). As cores do logo nunca mudam com o tema nem com a empresa:
- * sobre fundo escuro, use a versão negativa. O símbolo não aparece com menos de 32px (abaixo disso, só o
- * favicon, `src/app/icon.svg`).
+ * Marca da plataforma: os arquivos da integração Tema (ou os de fábrica, `public/brand/`). O logo com nome e o
+ * ícone transparente são claros (brancos): sobre fundo claro, vale a versão para fundo claro enviada; sem ela,
+ * a versão clara escurecida por filtro. O símbolo não aparece com menos de 32px (abaixo disso, só o favicon).
  */
 
 const MIN_SYMBOL_HEIGHT = 32
 
-const LOGOS = {
-    symbol: { positive: "/brand/zaturno-simbolo.svg", negative: "/brand/zaturno-simbolo-negativa.svg", ratio: 1, alt: "Zaturno" },
-    horizontal: { positive: "/brand/zaturno-horizontal.svg", negative: "/brand/zaturno-horizontal-negativa.svg", ratio: 456 / 103, alt: "Zaturno" },
-    crm: { positive: "/brand/zaturno-crm.svg", negative: "/brand/zaturno-crm-negativa.svg", ratio: 456 / 103, alt: "Zaturno CRM" },
+/** Proporção dos arquivos de fábrica (largura ÷ altura); arquivos enviados usam a própria (largura automática). */
+const VARIANTS = {
+    symbol: { onDark: "iconeTransparente", onLight: "iconeTransparenteClaro", ratio: 882 / 555, alt: "Zaturno" },
+    horizontal: { onDark: "logoNome", onLight: "logoNomeClaro", ratio: 959 / 96, alt: "Zaturno" },
+    crm: { onDark: "logoNome", onLight: "logoNomeClaro", ratio: 959 / 96, alt: "Zaturno CRM" },
 } as const
 
 interface ZaturnoLogoProps {
-    /**
-     * `symbol`: só o símbolo; `horizontal`: principal sem descritor (manual: dentro do sistema); `crm`: com o
-     * descritor "CRM embaixo" (manual: só na tela de entrada).
-     */
-    variant?: keyof typeof LOGOS
-    /** `negative` sobre fundo escuro (azul institucional ou foto com véu); `auto` segue o tema (barra neutra). */
+    /** `symbol`: só o ícone; `horizontal`: logo com nome; `crm`: logo com nome (nome acessível "Zaturno CRM"). */
+    variant?: keyof typeof VARIANTS
+    /** `negative` sobre fundo escuro; `positive` sobre fundo claro; `auto` segue o fundo (tema e barra). */
     tone?: "positive" | "negative" | "auto"
     /** Altura em px. */
     height?: number
@@ -30,16 +31,36 @@ interface ZaturnoLogoProps {
 }
 
 export function ZaturnoLogo({ variant = "crm", tone = "positive", height = 40, className, priority }: ZaturnoLogoProps) {
-    const logo = LOGOS[variant]
+    const urls = usePlatformBrand()
+    const logo = VARIANTS[variant]
     const h = variant === "symbol" ? Math.max(height, MIN_SYMBOL_HEIGHT) : height
     const width = Math.round(h * logo.ratio)
-    if (tone === "auto") {
-        return (
-            <>
-                <Image src={logo.positive} alt={logo.alt} height={h} width={width} className={cn("dark:hidden", className)} priority={priority} unoptimized />
-                <Image src={logo.negative} alt={logo.alt} height={h} width={width} className={cn("hidden dark:block", className)} priority={priority} unoptimized />
-            </>
-        )
-    }
-    return <Image src={logo[tone]} alt={logo.alt} height={h} width={width} className={className} priority={priority} unoptimized />
+    const onDark = urls[logo.onDark]
+    const onLight = urls[logo.onLight]
+
+    const image = (src: string, extra?: string, testId?: string) => (
+        <Image
+            src={src}
+            alt={logo.alt}
+            height={h}
+            width={width}
+            style={{ height: h, width: "auto" }}
+            className={cn(extra, className)}
+            data-testid={testId}
+            priority={priority}
+            unoptimized
+        />
+    )
+    // Sem versão para fundo claro: a clara escurecida (silhueta).
+    const light = (extra?: string) => (onLight ? image(onLight, extra, "zaturno-logo-light") : image(onDark, cn("brightness-0", extra), "zaturno-logo-light"))
+
+    if (tone === "negative") return image(onDark, undefined, "zaturno-logo-dark")
+    if (tone === "positive") return light()
+    // `auto`: as duas montadas; crm.css mostra uma conforme o fundo (tema Escuro, barra no painel verde).
+    return (
+        <>
+            {light("zt-logo-light")}
+            {image(onDark, "zt-logo-dark", "zaturno-logo-dark")}
+        </>
+    )
 }

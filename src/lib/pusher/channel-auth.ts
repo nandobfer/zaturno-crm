@@ -11,6 +11,8 @@
  * - `private-learning`: `learning.manage` (painel de cursos do Aprender; canal GLOBAL).
  * - `private-learning-catalog`: qualquer usuário autenticado (área dos alunos do Aprender; canal GLOBAL,
  *   payload mínimo `{ tipo, cursoId? }`, sem progresso).
+ * - `private-platform-theme`: qualquer usuário autenticado (Tema da plataforma; canal GLOBAL, payload
+ *   `{ version }`: a tela recarrega o layout com a cor e os logos novos).
  *
  * `companyId` é lido do NOME do canal e conferido contra os vínculos; nada vem do corpo.
  */
@@ -20,7 +22,7 @@ import type { AuthContext, CompanyContext } from "@/lib/auth/context"
 import { getIntegrationDef, isIntegrationId } from "@/lib/integrations/catalog"
 import type { PermissionKey } from "@/lib/permissions/catalog"
 import { scopes } from "@/lib/permissions/scopes"
-import { LEARNING_CATALOG_CHANNEL, LEARNING_CHANNEL } from "./channel-names"
+import { LEARNING_CATALOG_CHANNEL, LEARNING_CHANNEL, PLATFORM_THEME_CHANNEL } from "./channel-names"
 
 export const COMPANY_RESOURCE_VIEW_KEYS: readonly PermissionKey[] = [
     "dashboard.view",
@@ -45,6 +47,7 @@ export type ParsedChannel =
     | { kind: "integration"; integrationId: string }
     | { kind: "learning" }
     | { kind: "learning-catalog" }
+    | { kind: "platform-theme" }
     | { kind: "unknown" }
 
 const OBJECT_ID = "[a-f0-9]{24}"
@@ -55,6 +58,7 @@ const COMPANY_CONVERSATION = new RegExp(`^private-company-(${OBJECT_ID})-convers
 export function parseChannel(channel: string): ParsedChannel {
     if (channel === LEARNING_CHANNEL) return { kind: "learning" }
     if (channel === LEARNING_CATALOG_CHANNEL) return { kind: "learning-catalog" }
+    if (channel === PLATFORM_THEME_CHANNEL) return { kind: "platform-theme" }
     let match = COMPANY_ALL.exec(channel)
     if (match) return { kind: "company-all", companyId: match[1]! }
     match = COMPANY_BRANCH.exec(channel)
@@ -94,6 +98,7 @@ export async function isChannelAuthorized(
         case "learning":
             return auth.can("learning.manage")
         case "learning-catalog":
+        case "platform-theme":
             return true
         case "company-all": {
             const ctx = await deps.companyContextById(auth, parsed.companyId)

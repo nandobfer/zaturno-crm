@@ -50,6 +50,7 @@ vi.mock("@/features/integrations/components/explorer/IntegrationExplorer", () =>
         </div>
     ),
 }))
+vi.mock("@/features/integrations/components/tema/ThemeSettingsCard", () => ({ ThemeSettingsCard: () => <div data-testid="theme-settings-card" /> }))
 vi.mock("@/features/integrations/components/IntegrationConsole", () => ({
     SEARCH_HIGHLIGHT_LIMIT: 1000,
     IntegrationConsole: React.forwardRef(function Console() {
@@ -374,6 +375,13 @@ describe("generateApiToken", () => {
             })
             render(<IntegrationDetailPage id="smtp" />)
             expect(explorar().hasAttribute("disabled")).toBe(true)
+        })
+
+        it("Tema (sem chave de explorar): sem o card Documentação da API, com o card do tema", () => {
+            mocks.useIntegration.mockReturnValue({ data: detail({ id: "tema", name: "Tema", publicValues: {} }), isLoading: false, isError: false })
+            render(<IntegrationDetailPage id="tema" />)
+            expect(screen.queryByText("Documentação da API")).toBeNull()
+            expect(screen.getByTestId("theme-settings-card")).toBeTruthy()
         })
 
         it("Explorar troca o formulário pelo explorador e Voltar restaura", () => {

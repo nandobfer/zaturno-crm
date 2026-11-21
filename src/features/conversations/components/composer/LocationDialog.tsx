@@ -54,7 +54,7 @@ export function LocationDialog({ open, onOpenChange, onSend }: LocationDialogPro
             <DialogContent className="max-w-lg">
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
-                        <MapPin className="h-5 w-5 text-emerald-600" aria-hidden /> Enviar localização
+                        <MapPin className="h-5 w-5 text-success" aria-hidden /> Enviar localização
                     </DialogTitle>
                     <DialogDescription>Escolha uma filial ou informe o ponto. O cliente recebe o local para abrir no mapa.</DialogDescription>
                 </DialogHeader>

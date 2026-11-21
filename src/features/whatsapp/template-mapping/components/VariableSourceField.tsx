@@ -67,7 +67,7 @@ export function VariableSourceField<T extends string>({ catalog, field, value, o
                                 <CornerDownRight className="h-3.5 w-3.5 shrink-0" aria-hidden /> Vai sair: <span className="truncate font-medium text-foreground">{resolved}</span>
                             </span>
                         ) : (
-                            <span role="alert" className="flex items-center gap-1 text-amber-700">
+                            <span role="alert" className="flex items-center gap-1 text-warning">
                                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden /> Este dado está vazio no cadastro: escolha outra origem ou texto livre.
                             </span>
                         )}

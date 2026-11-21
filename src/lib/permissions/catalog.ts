@@ -497,6 +497,15 @@ export const PERMISSION_TREE = [
                     { key: "integrations.atendimento.explore", label: "Explorar a API" },
                 ],
             },
+            {
+                id: "integracao-tema",
+                label: "Tema",
+                viewKey: "integrations.tema.view",
+                children: [
+                    { key: "integrations.tema.view", label: "Visualizar" },
+                    { key: "integrations.tema.edit", label: "Editar a cor e a marca da plataforma", sensitive: true },
+                ],
+            },
         ],
     },
 ] as const satisfies readonly PermissionBranchDef[]

@@ -21,23 +21,26 @@ visual.
 - **Divergências do CRM em relação ao DS** (decisões vigentes; qualquer nova adaptação de componente copiado
   do DS é registrada nesta seção):
   - **Acabamento**: fonte Inter (mono para números e códigos), botões e campos de 36px com raio de 6px, avisos
-    sólidos, abas segmentadas, neutros cinza no lugar dos esverdeados do DS;
-  - **Moldura**: barra superior sempre neutra, menu lateral por áreas que recolhe em trilho de ícones de 64px,
+    sólidos, abas segmentadas, neutros derivados da cor primária da plataforma (integração Tema) no lugar dos
+    esverdeados do DS;
+  - **Moldura**: barra superior neutra (no tema Padrão, fora de um CRM, no verde do painel da plataforma), menu
+    lateral por áreas que recolhe em trilho de ícones de 64px,
     "Sair" só no menu do usuário (o `Shell` do DS não é usado);
   - **Stack**: gráficos no recharts, animação só com Framer Motion (as animações em CSS dos componentes copiados
     são reescritas com `motion`/`AnimatePresence`), toasts no sonner, `cn` com `clsx` + `tailwind-merge`;
-  - **Marca**: paleta `zaturno` (`#233362` no claro, `#00A99F` no escuro) em `[data-brand="zaturno"]` fora dos
-    CRMs (login, hub, administração); dentro de um CRM vale a cor da empresa, pelo whitelabel do DS;
+  - **Marca**: paleta `zaturno` derivada da cor primária da integração **Tema** (de fábrica, o verde neon
+    `#29FA94`) em `[data-brand="zaturno"]` fora dos CRMs (login, hub, administração) e nas empresas sem cor;
+    dentro de um CRM com cor vale a cor da empresa, pelo whitelabel do DS;
   - **Peças do CRM no lugar das do DS**: tabela, abas preenchidas com a cor da empresa, seletor de data e sliders
     (detalhes nos itens abaixo).
 
 - **Tokens**: `src/styles/zaturno/tokens/*.css`, copiados do DS **sem edição** (ajustes do CRM vão em
   `crm.css`). Utilitários Tailwind dos tokens (`bg-surface`, `text-subtle`,
   `p-200`, `rounded-200`, `z-modal`…) vêm de `tokens/tailwind.css`.
-- **Adaptações do CRM**: `src/styles/zaturno/crm.css`, importado depois dos tokens: fonte Inter, **neutros
-  cinza de hoje** no lugar dos neutros esverdeados do DS (borda de campo no tom atual, abaixo do 3:1 do DS,
-  decisão de produto), paleta `zaturno` e a **ponte do shadcn** (`--primary`, `--background`, `--border`…
-  apontam para os tokens, redeclarada em `:root, [data-brand], [data-theme]`).
+- **Adaptações do CRM**: `src/styles/zaturno/crm.css`, importado depois dos tokens: fonte Inter, o **tema da
+  plataforma** (ver "Tema da plataforma"), a paleta `zaturno` e a **ponte do shadcn** (`--primary`,
+  `--background`, `--border`… apontam para os tokens, redeclarada em `:root, [data-brand], [data-theme]`).
+  Bordas suaves de aviso sem token no DS: `--crm-border-{warning,success,information,discovery}`.
 - **Componentes próprios do CRM**: `src/components/crm/` reúne os componentes do CRM que não existem no DS
   (`OptionTabs`, `ToggleCard`, `Combobox`, `SearchPicker`, `MultiAutocomplete`, `PresetDateRangeFilter`,
   `IconAction`, `CoordinatesInput`, `ColorTokenSelect`, `FORM_GRID`, `useFormTabErrors`, e a base dos campos
@@ -84,11 +87,31 @@ visual.
 - **Fontes**: Inter (`--font-inter`) na interface; JetBrains Mono (`--font-jetbrains-mono`, classe
   `font-mono`) para números e códigos. Carregadas no `src/app/layout.tsx`.
 
+## Tema da plataforma (integração Tema, ZC-3)
+
+- **Uma cor só**: a cor primária da integração Tema (Administração › Integrações › Tema; de fábrica, o neon
+  `#29FA94` da tela de referência). `derivePlatformTheme` (`src/lib/platform-theme/derive.ts`, OKLCH) tira dela:
+  - **marca** (5 valores por tema): no Escuro, a própria primária (o neon é preservado; só clareia se o texto
+    escuro sobre ela não der 4,5:1; muito clara, hovered/pressed escurecem); no Claro, a mesma matiz escurecida até
+    4,5:1 com o branco (`#00844A` de fábrica);
+  - **neutros** dos dois temas (`--sp-text*`, `--sp-icon*`, `--sp-border*`, `--sp-background-neutral*`,
+    `--sp-background-disabled`, `--sp-elevation-surface*`, `--sp-text-inverse`): croma baixo numa matiz vizinha
+    à da primária (+80°), com luminosidades calibradas pela referência (fundo `#040E15`, campo `#0C161B`);
+    primária quase cinza deixa os neutros cinza;
+  - **painel** (`--zaturno-painel`, `--zaturno-painel-brilho`): o verde muito escuro da barra e do menu no tema
+    Padrão fora de um CRM e o brilho da entrada; `--zaturno-destaque` = o destaque do Escuro;
+  - **gráficos** (`--chart-1..6`), pela mesma regra das empresas.
+- As variáveis saem como `--zt-*`; `crm.css` monta os tokens com `light-dark(var(--zt-…-light), var(--zt-…-dark))`.
+  O bloco `:root { --zt-… }` de `crm.css` (e o `--chart-*` do `globals.css`) é o tema de fábrica — um teste
+  confere que bate com o cálculo. Com cor salva, o layout raiz injeta `:root:root { --zt-… }` (vence sem depender
+  da ordem; só hex calculados).
+- Prévia na tela da integração: o trecho recebe as `--zt-*` no `style` junto de `data-theme`/`data-brand`, e os
+  tokens se recalculam dentro dele.
+
 ## Marca da plataforma e marca da empresa
 
-- O `<html>` sai com `data-brand="zaturno"`: paleta da plataforma (azul escuro `--zaturno-azul` no
-  claro, ciano `--zaturno-ciano` no escuro), usada no login, no hub e na administração. Não existe no DS
-  ainda (pedido ao time do DS).
+- O `<html>` sai com `data-brand="zaturno"`: paleta da plataforma (o tema acima), usada no login, no hub, na
+  administração e nas empresas sem cor própria.
 - Dentro de um CRM vale a **marca da empresa pelo whitelabel do DS** (`src/lib/companies/theme.ts`): a cor
   cadastrada vira os 5 valores de marca (`--sp-brand-{bold,bold-hovered,bold-pressed,subtlest,text}-{light,dark}`),
   mantendo o tom e ajustando só a luminosidade para o contraste AA. Cor inválida → paleta da plataforma.
@@ -112,35 +135,43 @@ visual.
   `next-themes`.
 - O modo escuro do Tailwind segue `data-theme` (`@custom-variant dark` em `tokens/tailwind.css`), não mais
   a classe `.dark`.
-- **Escuro indisponível por enquanto** (`AVAILABLE_THEME_MODES`): só entra quando as telas estiverem no DS;
-  cookie `dark` vira Padrão. O seletor fica no rodapé do menu lateral (`useThemeMode`):
-  troca na hora (`applyThemeMode` do DS no `<html>`) e guarda no cookie.
+- **Escuro é o padrão** (ZC-3): `AVAILABLE_THEME_MODES` = Padrão, Claro e Escuro; sem escolha ou com valor
+  inválido no cookie, vale o Escuro (`defaultThemeMode`). O seletor fica no rodapé do menu lateral
+  (`useThemeMode`): troca na hora (`applyThemeMode` do DS no `<html>`) e guarda no cookie.
+- Telas não usam cor fixa clara sem par escuro: aviso/estado usa os tokens (`bg-warning`/`text-warning`,
+  `bg-danger`/`text-danger`, `bg-success`, `bg-information`, `bg-discovery`, `border-danger`,
+  `border-[var(--crm-border-warning)]`…). A paleta do WhatsApp Web (`--color-wa-*` no `globals.css`) tem o par do
+  modo escuro do próprio WhatsApp. Ficam fixas de propósito só peças sempre escuras (console de logs, vídeo) ou
+  sempre brancas (logo da empresa no selo).
 
-## Tela de login (`/sign-in`) e cadastro (`/sign-up`)
+## Tela de login (`/sign-in`), cadastro (`/sign-up`), "Esqueci minha senha" e erro
 
-- Sempre a marca **Zaturno** e sempre o tema claro (`main` com `data-brand="zaturno"` e
-  `data-theme="light"`): mostrar a marca de uma empresa revelaria que o slug existe.
-- Componentes em `src/features/auth/components/`:
-  - `AuthLayout`: computador — fotos em tela cheia, marca à esquerda e o painel de entrada à
-    direita, por cima das fotos; celular — fundo claro, logo positivo acima do painel. **Sem título
-    próprio** (nenhum heading) e **sem versão**.
-  - `SignInForm` / `SignUpForm` dentro do `AuthCard` (painel branco, sem título): campos do DS
-    (`TextField`, `Button` primário de largura total), erro do formulário em `AuthFormError` (entrada e
-    saída com Framer Motion), "Entrar com Google" em `GoogleSignInButton` (marca "G" em
-    `src/components/brand/GoogleLogo.tsx`, exceção ao lucide por ser logotipo) e links "Criar conta" /
-    "Entrar". `SignUpUnavailable` quando o cadastro está fechado. Regras em `modules/users-access.md`,
-    "Autenticação".
-  - `LoginCarousel` + `useLoginCarousel`: fotos dos segmentos (`AUTH_SLIDES` em `constants.ts`,
-    `public/login/*.webp`) trocando a cada 6 s por opacidade com aproximação leve; sem controles; todas
-    montadas (a próxima já carregada); parado na primeira foto com movimento reduzido. Duração da troca
-    (1,6 s) é exceção à regra de 150–300 ms: fundo da tela de abertura, sem bloquear interação.
-  - `AuthBrandPanel`: véu azul em diagonal, feixe ciano translúcido (mais forte em cima), logo
-    "Zaturno" com "CRM embaixo" negativo (versão do manual para a tela de entrada), "Pessoas certas." / "Vendas reais." (uma frase por linha), traço ciano e assinatura em caixa-alta.
-- Logo: `src/components/brand/ZaturnoLogo.tsx` (`variant` `symbol`/`crm`, `tone` `positive`/`negative`;
-  SVGs do manual em `public/brand/`; o "CRM" só no login, nunca dentro do sistema nem abaixo de 200px de largura). As cores do logo nunca mudam; o símbolo tem no mínimo 32px. Favicon
-  em `src/app/icon.svg` (símbolo negativo sobre o azul escuro).
+- Sempre a marca **Zaturno** e sempre o **tema escuro** (`main` com `data-brand="zaturno"`, `data-theme="dark"` e
+  `color-scheme: dark`), independente da preferência: mostrar a marca de uma empresa revelaria que o slug existe.
+- Layout da referência da ZC-3 (componentes em `src/features/auth/components/`):
+  - `AuthLayout`: a partir de `xl`, coluna esquerda (44%) com o logo com nome e o conteúdo, e a arte na direita;
+    abaixo de `xl`, o logo acima do conteúdo e a arte oculta (some antes de apertar o formulário). Fundo
+    `HeroBackdrop` (brilhos do painel e do destaque). Entrada do conteúdo com Framer Motion.
+  - `AuthHeroArt` (decorativa, `aria-hidden`): `hero/HeroNetwork` (SVG com rede de nós e o globo com paralelos,
+    meridianos e borda brilhante), `hero/HeroDashboard` (painel inclinado com indicadores, linhas e barras) e
+    `hero/HeroFloatingCards` (usuário, meta, aperto de mãos, dólar e gráfico flutuando devagar; parados com
+    movimento reduzido). Cores só das variáveis do tema (`--zaturno-destaque`, `--zaturno-painel*`).
+  - `AuthHeading` (título grande + subtítulo `AUTH_SUBTITLE`), `AuthCard` (conteúdo direto sobre o fundo),
+    `auth-styles.ts` (campos de 48px e o botão neon com degradê), `PasswordToggle` (olho "Mostrar senha"/"Ocultar
+    senha"), `GoogleSignInButton` (divisor "ou" + "Entrar com Google", marca "G" em `GoogleLogo`, exceção ao
+    lucide por ser logotipo), `AuthFormError`, `SignUpUnavailable` e `ForgotPasswordInDevelopment`.
+  - Regras de entrada, "Lembrar meu acesso" e `/forgot-password` em `modules/users-access.md`, "Autenticação".
+- Logo: `src/components/brand/ZaturnoLogo.tsx` (`variant` `symbol` = ícone transparente; `horizontal`/`crm` = logo
+  com nome; `tone` `negative` = versão clara para fundo escuro, `positive` = versão para fundo claro — sem ela, a
+  clara escurecida por filtro —, `auto` = as duas, e `crm.css` mostra uma pelo fundo: `.zt-logo-light`/
+  `.zt-logo-dark`, inclusive na barra no painel verde). Os arquivos vêm da integração Tema pelo
+  `PlatformBrandProvider` do layout raiz; de fábrica, `public/brand/` (`zaturno-logo-nome*.webp`,
+  `zaturno-icone-transparente*.webp`, versões escuras geradas dos anexos). O símbolo tem no mínimo 32px.
+- Favicon: por `generateMetadata` no layout raiz (`icons`), não por `src/app/icon.*` (a convenção de arquivo do
+  Next venceria o enviado): o ícone com fundo enviado na integração Tema ou, de fábrica,
+  `public/brand/zaturno-favicon-512.png` e `zaturno-apple-icon-180.png`.
 - O login só aponta para `/sign-up` quando o cadastro está aberto (perfil padrão válido na integração
-  Autenticação); `src/app/(auth)/error.tsx` é a fronteira de erro das duas telas.
+  Autenticação); `src/app/(auth)/error.tsx` é a fronteira de erro das telas de entrada.
 
 ## Componentes UI (Shadcn/Radix)
 
@@ -352,9 +383,11 @@ não são usados: não têm barra neutra separada do menu, trilho de ícones nem
 
 ### Barra superior (`topbar/TopBar.tsx`)
 
-- 64px, **sempre neutra** (`bg-card`, borda e sombra leve): branca no claro, escura no Escuro.
-- **Fora de um CRM**: logo Zaturno horizontal **sem** o "CRM" (manual: o descritor só no login), que
-  leva ao hub; abaixo de 768px, só o símbolo. Os logos seguem o tema (`ZaturnoLogo tone="auto"`).
+- 64px, neutra (`bg-card`, borda e sombra leve): branca no claro, escura no Escuro. No tema **Padrão, fora de
+  um CRM** (hub e administração), fica no verde do painel da plataforma, em esquema escuro (`.crm-topbar` em
+  `crm.css`); dentro de um CRM continua neutra.
+- **Fora de um CRM**: logo Zaturno com nome, que leva ao hub; abaixo de 768px, só o símbolo. Os logos seguem o
+  fundo (`ZaturnoLogo tone="auto"`).
 - **Dentro de um CRM**: símbolo (leva ao hub) / selo da empresa (`CompanySeal`: logo em fundo branco ou,
   sem logo, o ícone do cadastro na cor da empresa) + seletor de CRM. A página
   atual fica no caminho no topo da tela, não na barra.
@@ -391,11 +424,12 @@ não são usados: não têm barra neutra separada do menu, trilho de ícones nem
 - **Trilho**: "Recolher menu"/"Expandir menu" no rodapé (só no computador) alterna 240px ↔ 64px. A escolha
   fica no cookie `crm-sidebar-collapsed`, lido no layout raiz (`SidebarPreferenceProvider`): a página já
   abre no estado certo. O Atendimento recolhe ao entrar e devolve ao sair, sem mudar a escolha.
-- **Rodapé**: "TEMA" com Padrão/Claro (Escuro quando liberado, ver "Tema de cada pessoa"); no trilho, um
-  botão só que passa para o próximo tema.
+- **Rodapé**: "TEMA" com Padrão/Claro/Escuro (ver "Tema de cada pessoa"); no trilho, um botão só que passa
+  para o próximo tema.
 - **Cores** (`.crm-sidebar` em `src/styles/zaturno/crm.css`, pelo `data-theme-mode` do `<html>`): Padrão =
-  tom escuro da cor da marca (empresa no CRM; azul Zaturno no hub e na administração), Claro = neutro
-  claro, Escuro = neutro escuro; o item ativo na cor da marca. No tema Padrão, dentro de um CRM, vale o
+  no hub e na administração, o verde do painel da plataforma com o item ativo no neon e texto escuro; dentro de
+  um CRM, tom escuro da cor da empresa com o item ativo na cor dela; Claro = neutro claro, Escuro = neutro
+  escuro, com o item ativo na cor da marca. No tema Padrão, dentro de um CRM, vale o
   fundo escolhido no cadastro (`data-menu` no layout): Marca, Escuro (neutro escuro) ou Claro
   (neutro claro, item ativo em tom claro da marca com o texto na cor dela).
 - **Hub**: Início · Meus CRMs (um item por CRM, com o ícone dele) · Grupo › Administração (só com acesso a alguma tela dela).

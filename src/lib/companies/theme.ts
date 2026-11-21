@@ -7,8 +7,11 @@
 import type { CSSProperties } from "react"
 import { brandCss, brandFromColor, brandStyle } from "@/lib/zaturno/whitelabel"
 
-/** Destaque da paleta da plataforma (Zaturno, tema claro): o que vale com cor inválida. */
-export const PLATFORM_PRIMARY = "#233362"
+/**
+ * Destaque da paleta de fábrica da plataforma (Zaturno, tema claro: o neon escurecido para o contraste): o que
+ * vale com cor inválida. Um teste confere que é o mesmo de `derivePlatformTheme` com a cor de fábrica.
+ */
+export const PLATFORM_PRIMARY = "#00844A"
 
 /** Valor de `data-brand` do contêiner com a marca da empresa (não é uma paleta do DS: os valores vêm do style). */
 export const COMPANY_BRAND_ATTRIBUTE = "empresa"

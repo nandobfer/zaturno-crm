@@ -65,9 +65,9 @@ export function contrastRatio(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-type Oklch = { l: number; c: number; h: number };
+export type Oklch = { l: number; c: number; h: number };
 
-function hexToOklch(hex: string): Oklch {
+export function hexToOklch(hex: string): Oklch {
   const [r, g, b] = hexToRgb(hex).map(toLinear) as Rgb;
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
   const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
@@ -95,7 +95,7 @@ function oklchToLinear({ l, c, h }: Oklch): Rgb {
 const inGamut = (rgb: Rgb) => rgb.every((c) => c >= -0.0001 && c <= 1.0001);
 
 /** OKLCH → hex. Fora do sRGB, reduz o croma (mantém tom e luminosidade). */
-function oklchToHex(color: Oklch): string {
+export function oklchToHex(color: Oklch): string {
   let { c } = color;
   if (!inGamut(oklchToLinear(color))) {
     let lo = 0;
@@ -116,7 +116,7 @@ const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(mi
  * Anda na luminosidade (para baixo ou para cima) até a cor atingir o contraste com todas as referências.
  * Devolve a cor mais próxima da original que passa.
  */
-function reachContrast(color: Oklch, against: string[], direction: -1 | 1): Oklch {
+export function reachContrast(color: Oklch, against: string[], direction: -1 | 1): Oklch {
   let current = color;
   for (let i = 0; i < 200; i++) {
     const hex = oklchToHex(current);

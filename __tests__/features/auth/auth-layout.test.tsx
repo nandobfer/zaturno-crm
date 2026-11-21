@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import React from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { act, cleanup, render, screen } from "@testing-library/react"
+import { cleanup, render, screen } from "@testing-library/react"
 
-const motionState = vi.hoisted(() => ({ reduced: false }))
+const motionState = vi.hoisted(() => ({ reduced: false, animated: [] as unknown[] }))
 
 vi.mock("framer-motion", () => {
     const MOTION_PROPS = new Set(["initial", "animate", "exit", "variants", "transition", "whileTap", "whileHover", "layout"])
@@ -12,6 +12,7 @@ vi.mock("framer-motion", () => {
         {
             get: (_target, tag: string) =>
                 function Motion({ children, ...props }: Record<string, unknown> & { children?: React.ReactNode }) {
+                    if (props["data-testid"]) motionState.animated.push(props.animate)
                     const domProps = Object.fromEntries(Object.entries(props).filter(([key]) => !MOTION_PROPS.has(key)))
                     return React.createElement(tag, domProps, children)
                 },
@@ -24,9 +25,8 @@ vi.mock("next-auth/react", () => ({ signIn: vi.fn() }))
 
 import { AuthLayout } from "@/features/auth/components/AuthLayout"
 import { SignInForm } from "@/features/auth/components/SignInForm"
-import { AUTH_SLIDE_INTERVAL_MS, AUTH_SLIDES } from "@/features/auth/constants"
+import { ForgotPasswordInDevelopment } from "@/features/auth/components/ForgotPasswordInDevelopment"
 
-/** A tela de entrada como a página monta (sem Google e sem cadastro aberto). */
 function SignInPage() {
     return (
         <AuthLayout>
@@ -35,37 +35,15 @@ function SignInPage() {
     )
 }
 
-function activeSlide(): number {
-    return [...screen.getByTestId("login-carousel").children].findIndex((slide) => slide.getAttribute("data-active") === "true")
-}
-
 beforeEach(() => {
     motionState.reduced = false
+    motionState.animated = []
 })
 
-afterEach(() => {
-    cleanup()
-    vi.useRealTimers()
-})
+afterEach(cleanup)
 
-describe("tela de login Zaturno", () => {
-    it("mostra a marca Zaturno, a frase, a assinatura e o painel de entrada", () => {
-        render(<SignInPage />)
-        expect(screen.getAllByAltText("Zaturno CRM").length).toBeGreaterThan(0)
-        expect(screen.getByText("Pessoas certas.")).toBeTruthy()
-        expect(screen.getByText("Vendas reais.")).toBeTruthy()
-        expect(screen.getByText("Dados em movimento")).toBeTruthy()
-        expect(screen.getByText("para grandes conquistas.")).toBeTruthy()
-        expect(screen.getByTestId("sign-in-form")).toBeTruthy()
-    })
-
-    it("não tem título próprio nem número de versão", () => {
-        render(<SignInPage />)
-        expect(screen.queryByRole("heading")).toBeNull()
-        expect(screen.queryByText(/v\d+\.\d+/)).toBeNull()
-    })
-
-    it("sempre na marca da plataforma e no tema claro (nunca a de uma empresa)", () => {
+describe("moldura de entrada (ZC-3)", () => {
+    it("sempre escura e sempre na marca da plataforma (nunca a de uma empresa), sem cor fixa nas classes", () => {
         const { container } = render(
             <AuthLayout>
                 <span />
@@ -73,44 +51,53 @@ describe("tela de login Zaturno", () => {
         )
         const main = container.querySelector("main")!
         expect(main.getAttribute("data-brand")).toBe("zaturno")
-        expect(main.getAttribute("data-theme")).toBe("light")
+        expect(main.getAttribute("data-theme")).toBe("dark")
+        expect(main.style.colorScheme).toBe("dark")
         const classes = [...container.querySelectorAll("[class]")].map((el) => el.getAttribute("class") ?? "").join(" ")
         expect(classes).not.toMatch(/#[0-9a-fA-F]{3,6}\b/)
     })
 
-    it("o painel de entrada tem E-mail, Senha e Entrar (sem 'Em desenvolvimento')", () => {
+    it("coluna da esquerda com o logo com nome e o conteúdo; arte decorativa na coluna da direita", () => {
         render(<SignInPage />)
-        expect(screen.getByLabelText("E-mail")).toBeTruthy()
-        expect(screen.getByLabelText("Senha").getAttribute("type")).toBe("password")
-        expect(screen.getByRole("button", { name: "Entrar" })).toBeTruthy()
-        expect(screen.queryByText("Em desenvolvimento")).toBeNull()
-    })
-})
-
-describe("carrossel de fotos do login", () => {
-    it("troca de foto a cada 6 segundos e volta à primeira no fim", () => {
-        vi.useFakeTimers()
-        render(<SignInPage />)
-        expect(screen.getByTestId("login-carousel").children).toHaveLength(AUTH_SLIDES.length)
-        expect(activeSlide()).toBe(0)
-        act(() => vi.advanceTimersByTime(AUTH_SLIDE_INTERVAL_MS))
-        expect(activeSlide()).toBe(1)
-        act(() => vi.advanceTimersByTime(AUTH_SLIDE_INTERVAL_MS * (AUTH_SLIDES.length - 1)))
-        expect(activeSlide()).toBe(0)
+        const content = screen.getByTestId("auth-content-column")
+        const logo = screen.getByAltText("Zaturno CRM")
+        expect(content.contains(logo)).toBe(true)
+        expect(logo.getAttribute("src")).toContain("zaturno-logo-nome.webp")
+        expect(content.contains(screen.getByTestId("sign-in-form"))).toBe(true)
+        const art = screen.getByTestId("auth-hero-art")
+        expect(screen.getByTestId("auth-art-column").contains(art)).toBe(true)
+        expect(art.getAttribute("aria-hidden")).toBe("true")
+        for (const id of ["auth-hero-dashboard", "auth-hero-network", "auth-hero-user", "auth-hero-goal", "auth-hero-handshake", "auth-hero-dollar", "auth-hero-chart"]) {
+            expect(art.contains(screen.getByTestId(id)), id).toBe(true)
+        }
     })
 
-    it("todas as fotos ficam montadas (a próxima já carregada) e são decorativas", () => {
+    it("a arte some antes do formulário apertar (só aparece a partir de xl)", () => {
         render(<SignInPage />)
-        const carousel = screen.getByTestId("login-carousel")
-        expect(carousel.getAttribute("aria-hidden")).toBe("true")
-        expect(carousel.querySelectorAll("img")).toHaveLength(AUTH_SLIDES.length)
+        const column = screen.getByTestId("auth-art-column")
+        expect(column.classList.contains("hidden")).toBe(true)
+        expect(column.classList.contains("xl:block")).toBe(true)
     })
 
-    it("com movimento reduzido, fica parado na primeira foto", () => {
+    it("os cartões flutuam; com movimento reduzido, ficam parados", () => {
+        render(<SignInPage />)
+        expect(motionState.animated.some((value) => value !== undefined)).toBe(true)
+        cleanup()
         motionState.reduced = true
-        vi.useFakeTimers()
+        motionState.animated = []
         render(<SignInPage />)
-        act(() => vi.advanceTimersByTime(AUTH_SLIDE_INTERVAL_MS * 3))
-        expect(activeSlide()).toBe(0)
+        expect(motionState.animated.length).toBeGreaterThan(0)
+        expect(motionState.animated.every((value) => value === undefined)).toBe(true)
+    })
+
+    it("Esqueci minha senha: \"Em desenvolvimento\", sem formulário, com volta para a entrada", () => {
+        const { container } = render(
+            <AuthLayout>
+                <ForgotPasswordInDevelopment />
+            </AuthLayout>,
+        )
+        expect(screen.getByText("Em desenvolvimento")).toBeTruthy()
+        expect(container.querySelector("form, input")).toBeNull()
+        expect(screen.getByRole("link", { name: "Voltar para a entrada" }).getAttribute("href")).toBe("/sign-in")
     })
 })

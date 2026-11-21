@@ -13,14 +13,14 @@ export function UnidentifiedContactBanner({ canLink, onLink }: { canLink: boolea
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.2 }}
             role="status"
-            className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900"
+            className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--crm-border-warning)] bg-warning px-4 py-2 text-xs text-warning"
         >
             <span className="flex items-center gap-2">
                 <UserX className="h-4 w-4 shrink-0" aria-hidden />
                 Contato não identificado: este número não pertence a nenhum cliente. Até o vínculo, ele não entra em campanhas.
             </span>
             {canLink && (
-                <Button size="sm" variant="outline" onClick={onLink} className="h-7 border-amber-300 bg-white">
+                <Button size="sm" variant="outline" onClick={onLink} className="h-7 border-[var(--crm-border-warning)] bg-surface-raised">
                     <Link2 aria-hidden /> Vincular a cliente
                 </Button>
             )}

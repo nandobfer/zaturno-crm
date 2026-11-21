@@ -13,7 +13,7 @@ describe('paleta dos gráficos', () => {
   })
 
   it('marca inválida cai na paleta da plataforma', () => {
-    expect(brandChartPalette({ primaria: 'azul' })[0]).toBe('#233362')
+    expect(brandChartPalette({ primaria: 'azul' })[0]).toBe('#00844a')
   })
 
   it('variáveis CSS só com cores #rrggbb (sem injeção)', () => {

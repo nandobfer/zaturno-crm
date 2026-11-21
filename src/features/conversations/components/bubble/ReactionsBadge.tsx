@@ -31,7 +31,7 @@ export function ReactionsBadge({ reactions, out, contactName }: ReactionsBadgePr
                     title={title}
                     aria-label={`Reações: ${title}`}
                     className={cn(
-                        "absolute -bottom-3 flex items-center gap-0.5 rounded-full border border-wa-border bg-white px-1.5 py-px text-[13px] leading-5 shadow-sm",
+                        "absolute -bottom-3 flex items-center gap-0.5 rounded-full border border-wa-border bg-wa-in px-1.5 py-px text-[13px] leading-5 shadow-sm",
                         out ? "right-3" : "left-3",
                     )}
                 >

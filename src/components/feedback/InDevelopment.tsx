@@ -22,11 +22,11 @@ export function InDevelopment({ title, dependency, className, children }: InDeve
             className={cn("flex items-start gap-3 rounded-lg border border-dashed border-border bg-muted/30 p-4", className)}
             aria-disabled="true"
         >
-            <Construction className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden />
+            <Construction className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
             <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                     <p className="text-sm font-medium text-foreground">{title}</p>
-                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                    <span className="rounded-full bg-warning px-2 py-0.5 text-[10px] font-semibold text-warning">
                         Em desenvolvimento
                     </span>
                 </div>

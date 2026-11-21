@@ -55,7 +55,7 @@ function LocationStatus({ state, onRetry, precisionHint }: { state: GeolocationS
                 )}
                 {state.status === "located" && (
                     <>
-                        <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden />
+                        <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden />
                         <span>
                             Localização obtida{precisionHint ? ` (${precisionHint})` : ""}. A foto do local é opcional.
                         </span>
@@ -63,7 +63,7 @@ function LocationStatus({ state, onRetry, precisionHint }: { state: GeolocationS
                 )}
                 {(state.status === "denied" || state.status === "unavailable") && (
                     <>
-                        <MapPinOff className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden />
+                        <MapPinOff className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
                         <span className="flex-1">{state.status === "denied" ? "A localização foi negada." : "Não foi possível obter a localização."} Anexe uma foto do local para fazer o check-in.</span>
                         <Button type="button" variant="ghost" size="sm" className="-my-1 shrink-0" onClick={onRetry}>
                             <LocateFixed className="mr-1 h-4 w-4" aria-hidden /> Tentar de novo
