@@ -156,10 +156,27 @@ visual.
   - `AuthLayout`: a partir de `xl`, coluna esquerda (44%) com o logo com nome e o conteúdo, e a arte na direita;
     abaixo de `xl`, o logo acima do conteúdo e a arte oculta (some antes de apertar o formulário). Fundo
     `HeroBackdrop` (brilhos do painel e do destaque). Entrada do conteúdo com Framer Motion.
-  - `AuthHeroArt` (decorativa, `aria-hidden`): `hero/HeroNetwork` (SVG com rede de nós e o globo com paralelos,
-    meridianos e borda brilhante), `hero/HeroDashboard` (painel inclinado com indicadores, linhas e barras) e
-    `hero/HeroFloatingCards` (usuário, meta, aperto de mãos, dólar e gráfico flutuando devagar; parados com
-    movimento reduzido). Cores só das variáveis do tema (`--zaturno-destaque`, `--zaturno-painel*`).
+  - `AuthHeroArt` (decorativa, `aria-hidden`), em camadas de baixo para cima: `hero/HeroParticles` (rede de nós e
+    linhas em **tsParticles**, ZC-8), `hero/HeroGlobe` (SVG do globo com paralelos, meridianos e borda brilhante),
+    `hero/HeroDashboard` (painel inclinado com indicadores, linhas e barras) e `hero/HeroFloatingCards` (usuário, meta,
+    aperto de mãos, dólar e gráfico flutuando devagar; parados com movimento reduzido). Cores só das variáveis do
+    tema (`--zaturno-destaque`, `--zaturno-painel*`).
+  - Rede de partículas (`hero/HeroParticles` + `hero/hero-particles-options.ts`, `@tsparticles/react` + `slim` +
+    `plugin-manual-particles`, versões exatas e iguais):
+    - nasce nos 13 nós da arte original (`HERO_SEED_NODES`, em % da área) mais 6 partículas soltas; linhas tênues
+      por distância (170 px, opacidade 0,22), na cor de `--zaturno-destaque` lida do próprio elemento (sem o token,
+      não desenha; nada de cor fixa);
+    - deriva lenta (velocidade 0,35, `bounce` nas bordas) e, com o cursor sobre a arte, `grab` (liga o cursor às
+      partículas próximas). Sem ação no clique. O ponteiro só é lido no canvas (`detectsOn: "canvas"`);
+    - só a camada do canvas tem `pointer-events-auto`: a raiz da arte e o globo, o painel e os cartões por cima
+      continuam `pointer-events-none`, e a coluna da arte não sobrepõe o formulário;
+    - com `prefers-reduced-motion`, as partículas ficam paradas nas posições originais e o cursor não interage;
+    - só no cliente (`next/dynamic` com `ssr: false`) e só a partir de `xl` (`useMediaQuery("(min-width: 1280px)")`,
+      `null` no servidor e na hidratação): abaixo disso nem o pacote é baixado. Entra com fade de 250 ms (Framer
+      Motion), sem fade com movimento reduzido;
+    - desempenho: 30 fps, `detectRetina`, pausa com a aba sem foco (`pauseOnBlur`) e fora da tela
+      (`pauseOnOutsideViewport`); as opções são memorizadas (nenhum estado do React por quadro) e não há
+      requisição externa.
   - `AuthHeading` (título grande + subtítulo `AUTH_SUBTITLE`), `AuthCard` (conteúdo direto sobre o fundo),
     `auth-styles.ts` (campos de 48px e o botão neon com degradê), `PasswordToggle` (olho "Mostrar senha"/"Ocultar
     senha"), `GoogleSignInButton` (divisor "ou" + "Entrar com Google", marca "G" em `GoogleLogo`, exceção ao

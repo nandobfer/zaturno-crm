@@ -1,46 +1,16 @@
 /**
- * Rede de nós e o globo verde na base da arte da entrada (SVG puro, decorativo). Coordenadas no espaço 920 × 900
- * da coluna direita da referência.
+ * Globo verde na base da arte da entrada (SVG puro, decorativo): preenchimento, meridianos, paralelos e a borda
+ * brilhante. Coordenadas no espaço 920 × 900 da coluna direita da referência. A rede de nós por cima dele é o
+ * `HeroParticles` (tsParticles).
  */
-
-const NODES: ReadonlyArray<readonly [number, number, number]> = [
-    [400, 45, 3],
-    [655, 70, 4],
-    [880, 55, 3],
-    [345, 140, 2.5],
-    [480, 135, 3],
-    [612, 25, 2],
-    [820, 160, 2.5],
-    [905, 250, 3],
-    [120, 330, 2],
-    [60, 520, 2.5],
-    [880, 610, 3],
-    [810, 820, 2.5],
-    [560, 845, 2],
-]
-
-const LINKS: ReadonlyArray<readonly [number, number]> = [
-    [0, 4],
-    [4, 1],
-    [1, 5],
-    [1, 2],
-    [2, 6],
-    [6, 7],
-    [3, 4],
-    [0, 3],
-    [8, 9],
-    [7, 10],
-    [10, 11],
-    [11, 12],
-]
 
 /** Paralelos e meridianos do globo (centro e raio no mesmo espaço). */
 const GLOBE = { cx: 700, cy: 1380, r: 760 }
 
-export function HeroNetwork() {
+export function HeroGlobe() {
     const { cx, cy, r } = GLOBE
     return (
-        <svg aria-hidden className="absolute inset-0 h-full w-full" viewBox="0 0 920 900" preserveAspectRatio="xMidYMid slice" data-testid="auth-hero-network">
+        <svg aria-hidden className="absolute inset-0 h-full w-full" viewBox="0 0 920 900" preserveAspectRatio="xMidYMid slice" data-testid="auth-hero-globe">
             <defs>
                 <radialGradient id="auth-globe-fill" cx="50%" cy="0%" r="70%">
                     <stop offset="0%" stopColor="var(--zaturno-destaque)" stopOpacity="0.14" />
@@ -60,25 +30,7 @@ export function HeroNetwork() {
                         <feMergeNode in="SourceGraphic" />
                     </feMerge>
                 </filter>
-                <filter id="auth-glow" x="-50%" y="-50%" width="200%" height="200%">
-                    <feGaussianBlur stdDeviation="6" result="blur" />
-                    <feMerge>
-                        <feMergeNode in="blur" />
-                        <feMergeNode in="SourceGraphic" />
-                    </feMerge>
-                </filter>
             </defs>
-
-            <g stroke="var(--zaturno-destaque)" strokeOpacity="0.22" strokeWidth="1">
-                {LINKS.map(([a, b]) => (
-                    <line key={`${a}-${b}`} x1={NODES[a]![0]} y1={NODES[a]![1]} x2={NODES[b]![0]} y2={NODES[b]![1]} />
-                ))}
-            </g>
-            <g fill="var(--zaturno-destaque)" filter="url(#auth-glow)">
-                {NODES.map(([x, y, size]) => (
-                    <circle key={`${x}-${y}`} cx={x} cy={y} r={size} />
-                ))}
-            </g>
 
             <circle cx={cx} cy={cy} r={r} fill="url(#auth-globe-fill)" />
             <g fill="none" stroke="var(--zaturno-destaque)" strokeOpacity="0.1" strokeWidth="1">

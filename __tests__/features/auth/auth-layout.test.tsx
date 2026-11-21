@@ -2,6 +2,7 @@
 import React from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { cleanup, render, screen } from "@testing-library/react"
+import { stubCssToken, stubMatchMedia, tsParticlesReactMock } from "../../helpers/hero-particles"
 
 const motionState = vi.hoisted(() => ({ reduced: false, animated: [] as unknown[] }))
 
@@ -22,6 +23,9 @@ vi.mock("framer-motion", () => {
 })
 
 vi.mock("next-auth/react", () => ({ signIn: vi.fn() }))
+vi.mock("@tsparticles/react", () => tsParticlesReactMock())
+vi.mock("@tsparticles/slim", () => ({ loadSlim: vi.fn(async () => {}) }))
+vi.mock("@tsparticles/plugin-manual-particles", () => ({ loadManualParticlesPlugin: vi.fn(async () => {}) }))
 
 import { AuthLayout } from "@/features/auth/components/AuthLayout"
 import { SignInForm } from "@/features/auth/components/SignInForm"
@@ -38,9 +42,16 @@ function SignInPage() {
 beforeEach(() => {
     motionState.reduced = false
     motionState.animated = []
+    // Tela larga (a arte aparece a partir de xl) e o token do tema, que o happy-dom não carrega do CSS.
+    stubMatchMedia(true)
+    stubCssToken("--zaturno-destaque", "#29FA94")
 })
 
-afterEach(cleanup)
+afterEach(() => {
+    cleanup()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+})
 
 describe("moldura de entrada (ZC-3)", () => {
     it("sempre escura e sempre na marca da plataforma (nunca a de uma empresa), sem cor fixa nas classes", () => {
@@ -57,7 +68,7 @@ describe("moldura de entrada (ZC-3)", () => {
         expect(classes).not.toMatch(/#[0-9a-fA-F]{3,6}\b/)
     })
 
-    it("coluna da esquerda com o logo com nome e o conteúdo; arte decorativa na coluna da direita", () => {
+    it("coluna da esquerda com o logo com nome e o conteúdo; arte decorativa na coluna da direita", async () => {
         render(<SignInPage />)
         const content = screen.getByTestId("auth-content-column")
         const logo = screen.getByAltText("Zaturno CRM")
@@ -67,9 +78,12 @@ describe("moldura de entrada (ZC-3)", () => {
         const art = screen.getByTestId("auth-hero-art")
         expect(screen.getByTestId("auth-art-column").contains(art)).toBe(true)
         expect(art.getAttribute("aria-hidden")).toBe("true")
-        for (const id of ["auth-hero-dashboard", "auth-hero-network", "auth-hero-user", "auth-hero-goal", "auth-hero-handshake", "auth-hero-dollar", "auth-hero-chart"]) {
+        for (const id of ["auth-hero-dashboard", "auth-hero-globe", "auth-hero-user", "auth-hero-goal", "auth-hero-handshake", "auth-hero-dollar", "auth-hero-chart"]) {
             expect(art.contains(screen.getByTestId(id)), id).toBe(true)
         }
+        // A rede de nós agora é o canvas do tsParticles (carregado só no cliente).
+        const particles = await screen.findByTestId("tsparticles")
+        expect(art.contains(particles)).toBe(true)
     })
 
     it("a arte some antes do formulário apertar (só aparece a partir de xl)", () => {
