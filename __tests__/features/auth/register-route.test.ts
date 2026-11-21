@@ -10,7 +10,7 @@ import { POST } from '@/app/api/auth/register/route'
 import { DomainError } from '@/lib/auth/company-route'
 
 const post = (body: unknown) => POST(new NextRequest('http://crm.test/api/auth/register', { method: 'POST', body: JSON.stringify(body) }))
-const valid = { nome: 'Ana Souza', email: 'ANA@x.com', senha: 'S3nhaForte!', confirmarSenha: 'S3nhaForte!' }
+const valid = { nome: 'Ana Souza', email: 'ANA@x.com', senha: 'S3nhaForte!', confirmarSenha: 'S3nhaForte!', aceiteTermos: true, versaoTermos: 1 }
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -23,6 +23,14 @@ describe('POST /api/auth/register (autocadastro, público)', () => {
     expect(res.status).toBe(201)
     await expect(res.json()).resolves.toEqual({ success: true, data: { id: 'p1', email: 'ana@x.com' } })
     expect(mocks.register).toHaveBeenCalledWith(expect.objectContaining({ email: 'ana@x.com' }))
+  })
+
+  it('ZC-9: 400 sem o aceite dos termos (nada é criado)', async () => {
+    const res = await post({ ...valid, aceiteTermos: false })
+    expect(res.status).toBe(400)
+    expect(JSON.stringify(await res.json())).toContain('Aceite os termos de uso e a política de privacidade para criar a conta.')
+    expect((await post({ ...valid, versaoTermos: undefined })).status).toBe(400)
+    expect(mocks.register).not.toHaveBeenCalled()
   })
 
   it('400 quando a senha é curta ou não confere (nada é criado)', async () => {

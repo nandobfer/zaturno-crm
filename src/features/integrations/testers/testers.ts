@@ -211,6 +211,21 @@ const testTema: IntegrationTester = async ({ emit }) => {
     return "Tema da plataforma carregado"
 }
 
+const testPlanos: IntegrationTester = async ({ emit }) => {
+    const { getPlansSettings } = await import("@/features/plans/services/plans-service")
+    const settings = await getPlansSettings()
+    const ativos = settings.planos.filter((plano) => plano.ativo).length
+    emit("success", settings.planos.length ? `${settings.planos.length} plano(s) cadastrado(s), ${ativos} ativo(s) na página inicial` : "Nenhum plano cadastrado: a seção Planos não aparece na página inicial")
+    return "Planos carregados"
+}
+
+const testTermos: IntegrationTester = async ({ emit }) => {
+    const { getCurrentLegal } = await import("@/features/legal/services/legal-service")
+    const vigente = await getCurrentLegal()
+    emit(vigente ? "success" : "warn", vigente ? `Versão vigente: ${vigente.versao}` : "Nenhuma versão publicada: o cadastro de novos usuários fica fechado")
+    return vigente ? "Termos publicados" : "Termos não publicados"
+}
+
 export const INTEGRATION_TESTERS: Record<IntegrationId, IntegrationTester> = {
     auth: testAuth,
     pusher: testPusher,
@@ -223,5 +238,7 @@ export const INTEGRATION_TESTERS: Record<IntegrationId, IntegrationTester> = {
     meta: testMeta,
     engramind: testEngramind,
     tema: testTema,
+    planos: testPlanos,
+    termos: testTermos,
     ...AI_TESTERS,
 }

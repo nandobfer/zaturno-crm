@@ -5,7 +5,7 @@ import { cleanup, render, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { framerMotionMock } from "../../helpers/framer-motion"
 
-const mocks = vi.hoisted(() => ({ pathname: "/", granted: [] as string[], area: vi.fn() }))
+const mocks = vi.hoisted(() => ({ pathname: "/inicio", granted: [] as string[], area: vi.fn() }))
 
 vi.mock("framer-motion", () => framerMotionMock())
 vi.mock("next/navigation", () => ({ usePathname: () => mocks.pathname, useRouter: () => ({ push: vi.fn() }) }))
@@ -54,7 +54,7 @@ describe("menu único fora do CRM (#12)", () => {
     for (const area of ["hub", "admin"] as const) {
         const navName = area === "hub" ? "Menu do início" : "Menu da administração"
         it(`${area}: Início leva ao hub, Meus CRMs a cada CRM e Administração aos itens liberados`, () => {
-            mocks.pathname = area === "hub" ? "/" : "/administracao/empresas"
+            mocks.pathname = area === "hub" ? "/inicio" : "/administracao/empresas"
             mocks.granted = ["companies.view", "users.view"]
             render(
                 <GlobalShell area={area} companies={companies}>
@@ -62,7 +62,7 @@ describe("menu único fora do CRM (#12)", () => {
                 </GlobalShell>,
             )
             const nav = menu(navName)
-            expect(within(nav).getByRole("link", { name: /Início/ }).getAttribute("href")).toBe("/")
+            expect(within(nav).getByRole("link", { name: /Início/ }).getAttribute("href")).toBe("/inicio")
             expect(within(nav).getByText("Meus CRMs")).toBeTruthy()
             expect(within(nav).getByRole("link", { name: /CRM Agro/ }).getAttribute("href")).toBe("/agro")
             expect(within(nav).getByRole("link", { name: /CRM Concessionárias/ }).getAttribute("href")).toBe("/conc")

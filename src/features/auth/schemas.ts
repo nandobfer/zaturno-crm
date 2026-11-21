@@ -27,12 +27,19 @@ export const signInSchema = z.object({
 })
 export type SignInInput = z.infer<typeof signInSchema>
 
-/** Autocadastro (`/sign-up`): nome, e-mail, senha e confirmação. O celular fica para o "Meu perfil". */
+export const TERMS_REQUIRED_MESSAGE = "Aceite os termos de uso e a política de privacidade para criar a conta."
+
+/**
+ * Autocadastro (`/sign-up`): nome, e-mail, senha e confirmação, mais o aceite da versão vigente dos termos de uso e
+ * da política de privacidade (ZC-9; o servidor confere a versão). O celular fica para o "Meu perfil".
+ */
 export const signUpSchema = z
     .object({
         nome: z.string().trim().min(2, "Informe ao menos 2 caracteres").max(100, "Máximo de 100 caracteres"),
         email: emailSchema,
         ...passwordFields,
+        aceiteTermos: z.boolean().refine((value) => value, TERMS_REQUIRED_MESSAGE),
+        versaoTermos: z.number().int().positive(TERMS_REQUIRED_MESSAGE),
     })
     .refine(passwordsMatch, PASSWORD_MISMATCH_ISSUE)
 export type SignUpInput = z.infer<typeof signUpSchema>

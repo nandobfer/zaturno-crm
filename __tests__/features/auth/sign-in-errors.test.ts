@@ -30,9 +30,9 @@ describe('destino depois de entrar (contra redirecionamento aberto)', () => {
     expect(safeCallbackUrl('/acme/funil?etapa=2')).toBe('/acme/funil?etapa=2')
   })
 
-  it('externo, protocolo relativo, vazio ou a própria tela de entrada/cadastro → /', () => {
-    for (const raw of ['https://malicioso.com', '//malicioso.com', '/\\malicioso.com', '', null, undefined, '/sign-in', '/sign-up?x=1', 'acme']) {
-      expect(safeCallbackUrl(raw)).toBe('/')
+  it('externo, protocolo relativo, vazio, a raiz (página pública) ou a própria tela de entrada/cadastro → /inicio', () => {
+    for (const raw of ['https://malicioso.com', '//malicioso.com', '/\\malicioso.com', '', null, undefined, '/sign-in', '/sign-up?x=1', 'acme', '/', '/?x=1']) {
+      expect(safeCallbackUrl(raw)).toBe('/inicio')
     }
   })
 })

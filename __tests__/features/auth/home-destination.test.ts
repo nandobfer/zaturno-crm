@@ -38,22 +38,22 @@ describe("resolveHomeDestination", () => {
     })
 
     it("não-administrador com duas ou mais vai à escolha de empresa", () => {
-        expect(destinationHref(resolveHomeDestination("ok", companies("acme", "beta"), allows()))).toBe("/")
+        expect(destinationHref(resolveHomeDestination("ok", companies("acme", "beta"), allows()))).toBe("/inicio")
     })
 
     it("#12: administrador com uma empresa só fica no hub, não entra direto no CRM", () => {
-        expect(resolveHomeDestination("ok", companies("acme"), admin)).toEqual({ kind: "hub", href: "/" })
+        expect(resolveHomeDestination("ok", companies("acme"), admin)).toEqual({ kind: "hub", href: "/inicio" })
     })
 
     it("#12: administrador sem empresas fica no hub (vazio com \"Criar a primeira empresa\"), não no bloqueio", () => {
-        expect(resolveHomeDestination("ok", [], allows("users.view"))).toEqual({ kind: "hub", href: "/" })
+        expect(resolveHomeDestination("ok", [], allows("users.view"))).toEqual({ kind: "hub", href: "/inicio" })
     })
 
     it("#12: administrador com várias empresas fica no hub", () => {
-        expect(destinationHref(resolveHomeDestination("ok", companies("acme", "beta"), admin))).toBe("/")
+        expect(destinationHref(resolveHomeDestination("ok", companies("acme", "beta"), admin))).toBe("/inicio")
     })
 
     it("#12: o critério de administrador é qualquer tela da administração (ex.: só auditoria)", () => {
-        expect(resolveHomeDestination("ok", companies("acme"), allows("audit.view", "dashboard.view"))).toEqual({ kind: "hub", href: "/" })
+        expect(resolveHomeDestination("ok", companies("acme"), allows("audit.view", "dashboard.view"))).toEqual({ kind: "hub", href: "/inicio" })
     })
 })

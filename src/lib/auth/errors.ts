@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import type { ApiResponse } from "@/lib/types/api"
 
-export type AuthErrorCode = "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "VIEW_AS_FORBIDDEN" | "VIEW_AS_INVALID"
+export type AuthErrorCode = "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "VIEW_AS_FORBIDDEN" | "VIEW_AS_INVALID" | "TERMS_ACCEPTANCE_REQUIRED"
 
 /**
  * Erro tipado de autorização. 404 é usado para empresa inexistente, inativa ou sem vínculo —

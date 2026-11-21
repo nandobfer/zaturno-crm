@@ -6,7 +6,8 @@ import { buildCrmAssignment } from "@/lib/auth/assignment"
 import { logger } from "@/lib/logger"
 import { createProfileWithAccount } from "@/features/users/services/account-admin"
 import type { SignUpInput } from "../schemas"
-import { signupRoleIds } from "./signup-settings"
+import { LEGAL_VERSION_OUTDATED_CODE, LEGAL_VERSION_OUTDATED_MESSAGE } from "@/features/legal/constants"
+import { signupRequirements, signupRoleIds } from "./signup-settings"
 
 /**
  * Contas criadas pela própria pessoa (cópia do `register` e do `findOrCreateGoogleUser` do dndicas):
@@ -30,28 +31,37 @@ export function errorMetadata(error: unknown) {
     }
 }
 
-async function auditSelfCreated(row: { _id: unknown; authId: string; email: string }, roles: string[], origem: "autocadastro" | "google") {
+async function auditSelfCreated(row: { _id: unknown; authId: string; email: string }, roles: string[], origem: "autocadastro" | "google", aceiteTermos?: { versao: number; aceitoEm: string }) {
     await recordAudit({
         userId: String(row._id),
         authId: row.authId,
         entidade: "Usuario",
         entidadeId: String(row._id),
         acao: "CRIAR",
-        depois: { email: row.email, cargos: roles, empresas: [], origem, ...(origem === "autocadastro" ? { senhaInicial: true } : {}) },
+        depois: { email: row.email, cargos: roles, empresas: [], origem, ...(origem === "autocadastro" ? { senhaInicial: true } : {}), ...(aceiteTermos ? { aceiteTermos } : {}) },
     })
     logger.info({ userId: String(row._id), origem }, "[auth] Conta criada pelo próprio usuário")
 }
 
 /**
- * Autocadastro. @throws {DomainError} 409 e-mail já usado; 503 `SIGNUP_UNAVAILABLE` sem perfil padrão.
+ * Autocadastro, já com o aceite da versão vigente dos termos (ZC-9). @throws {DomainError} 409 e-mail já usado; 409
+ * `LEGAL_VERSION_OUTDATED` quando a tela aceitou uma versão que não é mais a vigente; 503 `SIGNUP_UNAVAILABLE` sem
+ * perfil padrão ou sem termos publicados.
  */
 export async function registerAccount(input: SignUpInput): Promise<{ id: string; email: string }> {
     await dbConnect()
-    const roles = await signupRoleIds()
+    const { roleIds: roles, versaoTermos } = await signupRequirements()
+    if (input.versaoTermos !== versaoTermos) throw new DomainError(409, LEGAL_VERSION_OUTDATED_MESSAGE, LEGAL_VERSION_OUTDATED_CODE)
     if (await User.exists({ email: input.email })) throw new DomainError(409, DUPLICATE_ACCOUNT_MESSAGE, "EMAIL_TAKEN")
     try {
-        const row = await createProfileWithAccount({ nome: input.nome, email: input.email, senha: input.senha }, buildCrmAssignment(roles, []), "self-signup")
-        await auditSelfCreated(row, roles, "autocadastro")
+        // O aceite nasce com o perfil (mesmo insert): nunca fica uma conta criada sem o aceite do formulário.
+        const aceitoEm = new Date()
+        const row = await createProfileWithAccount(
+            { nome: input.nome, email: input.email, senha: input.senha, aceiteTermos: { versao: versaoTermos, aceitoEm } },
+            buildCrmAssignment(roles, []),
+            "self-signup",
+        )
+        await auditSelfCreated(row, roles, "autocadastro", { versao: versaoTermos, aceitoEm: aceitoEm.toISOString() })
         return { id: String(row._id), email: row.email }
     } catch (error) {
         // Corrida entre a checagem e o insert: o mesmo conflito vira 409, nunca 500.
@@ -72,8 +82,9 @@ export type GoogleAccountOutcome =
 
 /**
  * Primeiro login com Google: e-mail já cadastrado entra na conta existente (se ativa); e-mail novo cria a
- * conta com o perfil padrão (sem senha — entra só pelo Google). @throws {DomainError} 503
- * `SIGNUP_UNAVAILABLE` quando precisaria criar e não há perfil padrão.
+ * conta com o perfil padrão (sem senha — entra só pelo Google). O aceite dos termos acontece na primeira tela depois
+ * de entrar (ZC-9). @throws {DomainError} 503 `SIGNUP_UNAVAILABLE` quando precisaria criar e não há perfil padrão
+ * ou termos publicados.
  */
 export async function findOrCreateGoogleAccount(profile: GoogleProfileInput): Promise<GoogleAccountOutcome> {
     const email = profile.email?.trim().toLowerCase() ?? ""

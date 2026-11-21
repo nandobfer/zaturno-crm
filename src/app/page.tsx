@@ -1,41 +1,23 @@
 import type { Metadata } from "next"
-import { redirect } from "next/navigation"
 import { getAuthEntry } from "@/lib/auth/server"
-import { AccessNotGranted } from "@/features/auth/components/AccessNotGranted"
-import { NoCompanyAccess } from "@/features/auth/components/NoCompanyAccess"
-import { resolveHomeDestination } from "@/features/auth/utils/home-destination"
-import { listUserCompanies } from "@/features/users/services/me-service"
-import { CompanyHub } from "@/features/companies/components/hub/CompanyHub"
-import { GlobalShell } from "@/features/layout/components/GlobalShell"
-import { PAGE_TITLES } from "@/features/layout/page-titles"
-import { senderRoleName } from "@/features/conversations/utils/sender-profile"
+import { isSignupAvailable } from "@/features/auth/services/signup-settings"
+import { LANDING_METADATA } from "@/features/landing/content"
+import { LandingPage } from "@/features/landing/components/LandingPage"
+import { getPublicPlans } from "@/features/plans/services/plans-service"
 
-export const metadata: Metadata = { title: PAGE_TITLES.home }
+export const dynamic = "force-dynamic"
+
+export const metadata: Metadata = {
+    title: { absolute: LANDING_METADATA.title },
+    description: LANDING_METADATA.description,
+    robots: { index: true, follow: true },
+}
 
 /**
- * Início. O administrador cai sempre no hub (#12), com qualquer número de CRMs (sem nenhum, o vazio com "Criar a
- * primeira empresa"). Os demais: com dois ou mais CRMs, o hub (#190); com um, vai direto à primeira tela permitida
- * dele (o Dashboard, se liberado); sem nenhum, a tela de bloqueio (cabeçalho padrão, aviso e Sair). Regra de
- * destino em `resolveHomeDestination`.
- * Sessão sem perfil ativo vê "Acesso não liberado" aqui mesmo (ir ao login geraria loop).
+ * Página de apresentação pública (ZC-9). Lê no servidor só o que decide os botões (há sessão? o cadastro está aberto?)
+ * e os planos ativos. Quem já usa o sistema entra pelo "Acessar meus CRMs", que leva ao início do app (`/inicio`).
  */
 export default async function Home() {
-    const entry = await getAuthEntry()
-    if (entry.status === "signed-out") redirect("/sign-in")
-    if (entry.status === "no-profile") return <AccessNotGranted />
-    const auth = entry.ctx
-
-    const companies = await listUserCompanies(auth)
-    const destination = resolveHomeDestination(entry.status, companies, (keys) => auth.canAny(keys))
-    if (destination.kind === "company") redirect(destination.href)
-
-    if (destination.kind === "hub") {
-        return (
-            <GlobalShell area="hub" companies={companies}>
-                <CompanyHub companies={companies} cargo={senderRoleName(auth.roles)} />
-            </GlobalShell>
-        )
-    }
-
-    return <NoCompanyAccess />
+    const [entry, signupOpen, plans] = await Promise.all([getAuthEntry(), isSignupAvailable(), getPublicPlans()])
+    return <LandingPage signedIn={entry.status !== "signed-out"} signupOpen={signupOpen} plans={plans} />
 }

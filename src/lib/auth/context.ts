@@ -60,6 +60,8 @@ export interface AuthUserRow {
     fotoKey?: string
     /** Celular (E.164 só com dígitos). */
     telefone?: string
+    /** Versão dos termos de uso que a pessoa aceitou por último (ZC-9); `null`/ausente = nenhuma. */
+    aceiteTermosVersao?: number | null
 }
 
 /** Simulação ativa ("visualizar como"), já validada no servidor. */

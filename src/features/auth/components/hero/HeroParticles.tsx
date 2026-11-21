@@ -2,15 +2,9 @@
 
 import { useCallback, useMemo, useState } from "react"
 import { motion, useReducedMotion } from "framer-motion"
-import Particles, { ParticlesProvider, type ParticlesPluginRegistrar } from "@tsparticles/react"
-import { loadSlim } from "@tsparticles/slim"
-import { loadManualParticlesPlugin } from "@tsparticles/plugin-manual-particles"
+import Particles, { ParticlesProvider } from "@tsparticles/react"
+import { registerParticlesPlugins } from "@/components/particles/register-particles"
 import { buildHeroParticlesOptions, HERO_PARTICLES_COLOR_TOKEN } from "./hero-particles-options"
-
-const registerPlugins: ParticlesPluginRegistrar = async (engine) => {
-    await loadSlim(engine)
-    await loadManualParticlesPlugin(engine)
-}
 
 /**
  * Rede de partículas da arte da entrada (tsParticles): nós e linhas tênues que derivam devagar e se ligam ao cursor.
@@ -40,7 +34,7 @@ export function HeroParticles() {
             data-testid="auth-hero-particles"
         >
             {options && (
-                <ParticlesProvider init={registerPlugins}>
+                <ParticlesProvider init={registerParticlesPlugins}>
                     <Particles id="auth-hero-particles-canvas" options={options} className="h-full w-full" />
                 </ParticlesProvider>
             )}

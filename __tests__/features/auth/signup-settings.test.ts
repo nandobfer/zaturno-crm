@@ -12,7 +12,8 @@ vi.mock('@/lib/db/models/RoleHierarchy', () => ({ comPosicao: async (rows: unkno
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
-import { getDefaultRoleId, getSignupSettings, isSignupAvailable, updateSignupSettings } from '@/features/auth/services/signup-settings'
+import { getDefaultRoleId, getSignupSettings, isSignupAvailable, signupRoleIds, updateSignupSettings } from '@/features/auth/services/signup-settings'
+import { currentLegalVersion } from '@/lib/auth/terms'
 import { buildAuthContext } from '@/lib/auth/context'
 import { makeRoleRow, makeUser } from '../../helpers/auth'
 
@@ -44,6 +45,27 @@ describe('perfil padrão dos novos usuários', () => {
     mocks.settings.mockResolvedValue({ defaultRoleId: ID.vendedor })
     mocks.roles.mockResolvedValue([row('vendedor', { ativo: false })])
     await expect(isSignupAvailable()).resolves.toBe(false)
+  })
+
+  it('ZC-9: sem termos publicados, o cadastro fica fechado mesmo com perfil padrão válido (falha fechado)', async () => {
+    vi.mocked(currentLegalVersion).mockResolvedValue(0)
+    await expect(isSignupAvailable()).resolves.toBe(false)
+    await expect(signupRoleIds()).rejects.toMatchObject({ status: 503, code: 'SIGNUP_UNAVAILABLE', message: expect.stringContaining('Termos e privacidade') })
+    expect((await getSignupSettings()).termosPublicados).toBe(false)
+    vi.mocked(currentLegalVersion).mockResolvedValue(2)
+    await expect(isSignupAvailable()).resolves.toBe(true)
+    await expect(signupRoleIds()).resolves.toEqual([ID.vendedor])
+    expect((await getSignupSettings()).termosPublicados).toBe(true)
+    vi.mocked(currentLegalVersion).mockResolvedValue(1)
+  })
+
+  it('ZC-9: a exibição (página pública) usa a versão guardada; criar conta lê o banco', async () => {
+    vi.mocked(currentLegalVersion).mockClear()
+    await isSignupAvailable()
+    expect(currentLegalVersion).toHaveBeenCalledWith({ fresh: false })
+    vi.mocked(currentLegalVersion).mockClear()
+    await signupRoleIds()
+    expect(currentLegalVersion).toHaveBeenCalledWith({ fresh: true })
   })
 
   it('as opções nunca trazem o Administrador e avisam quem alcança todas as empresas', async () => {

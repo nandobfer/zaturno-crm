@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { getPusherServer } from "@/lib/pusher/server"
 import { authErrorResponse, getAuthResolution, isAuthorizationError, assertViewAsAccepted } from "@/lib/auth/server"
+import { assertTermsAccepted } from "@/lib/auth/terms"
 import { isChannelAuthorized } from "@/lib/pusher/channel-auth"
 import { pusherChannelDeps } from "@/lib/pusher/channel-deps"
 import { logger } from "@/lib/logger"
@@ -16,6 +17,8 @@ export async function POST(request: NextRequest) {
     if (!auth) return NextResponse.json({ error: "Não autenticado" }, { status: 401 })
     try {
         assertViewAsAccepted(viewAs)
+        // Aceite dos termos vigentes pendente (ZC-9): nenhum canal até aceitar, como as demais APIs.
+        await assertTermsAccepted(auth)
     } catch (error) {
         if (isAuthorizationError(error)) return authErrorResponse(error)
         throw error

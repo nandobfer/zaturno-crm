@@ -70,7 +70,7 @@ describe("RouteGuard: aviso de acesso negado (#225)", () => {
 
     it("sem nenhuma tela permitida, 'Retornar para a Home' vai ao início em vez da tela atual", () => {
         renderGuard("company")
-        expect(screen.getByRole("link", { name: "Retornar para a Home" }).getAttribute("href")).toBe("/")
+        expect(screen.getByRole("link", { name: "Retornar para a Home" }).getAttribute("href")).toBe("/inicio")
     })
 
     it("administração: volta para a primeira tela da administração liberada", () => {

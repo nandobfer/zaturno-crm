@@ -6,6 +6,7 @@ import { DomainError } from "./company-route"
 import type { AuthContext } from "./context"
 import { AuthorizationError, authErrorResponse, isAuthorizationError } from "./errors"
 import { getAuthContext, requireRealAdministrator } from "./server"
+import { assertTermsAccepted } from "./terms"
 import { runWithViewAs } from "./view-as-store"
 
 /**
@@ -21,6 +22,11 @@ export interface AuthRouteOptions {
      * verdade. Só para o próprio seletor da simulação (`/api/view-as/*`).
      */
     realAdministratorOnly?: boolean
+    /**
+     * Atende mesmo com o aceite dos termos pendente (ZC-9). Só as rotas da própria conta usadas pela tela de aceite
+     * (`/api/users/me`, `/api/users/me/terms*`); as demais respondem 403 `TERMS_ACCEPTANCE_REQUIRED`.
+     */
+    allowPendingTerms?: boolean
 }
 
 export interface AuthRouteArgs<P extends Record<string, string>> {
@@ -37,6 +43,7 @@ export function withAuthRoute<P extends Record<string, string> = Record<string, 
         let auth: AuthContext | undefined
         try {
             auth = options.realAdministratorOnly ? await requireRealAdministrator() : await getAuthContext()
+            if (!options.allowPendingTerms) await assertTermsAccepted(auth)
             if (options.administratorOnly && !auth.isAdministrator) throw new AuthorizationError(403)
             if (options.permission && !auth.can(options.permission)) throw new AuthorizationError(403)
             if (options.anyPermission && !auth.canAny(options.anyPermission)) throw new AuthorizationError(403)

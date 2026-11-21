@@ -25,6 +25,18 @@ vi.mock('@/lib/integrations/store', () => ({
   invalidateStoredIntegrations: vi.fn(),
 }))
 
+// Aceite dos termos (ZC-9): por padrão, o mundo dos testes tem termos publicados (versão 1) e já aceitos — o
+// cadastro fica aberto e nenhuma rota é barrada. Os testes do aceite usam o módulo real (`vi.unmock`).
+vi.mock('@/lib/auth/terms', () => ({
+  TERMS_ACCEPTANCE_REQUIRED_CODE: 'TERMS_ACCEPTANCE_REQUIRED',
+  TERMS_ACCEPTANCE_REQUIRED_MESSAGE: 'Aceite os termos de uso e a política de privacidade para continuar.',
+  LEGAL_VERSION_TTL_MS: 10_000,
+  resetLegalVersionCache: vi.fn(),
+  currentLegalVersion: vi.fn(async () => 1),
+  isTermsAcceptancePending: vi.fn(async () => false),
+  assertTermsAccepted: vi.fn(async () => {}),
+}))
+
 // Silencia console durante os testes — use DEBUG=1 para ver logs
 if (!process.env.DEBUG) {
   vi.spyOn(console, 'error').mockImplementation(() => {})

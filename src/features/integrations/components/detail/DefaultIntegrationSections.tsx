@@ -7,6 +7,8 @@ import { SystemApiTokensCard } from "../crm-api/SystemApiTokensCard"
 import { SignupSettingsCard } from "../auth/SignupSettingsCard"
 import { MetaWebhookCard } from "../meta/MetaWebhookCard"
 import { ThemeSettingsCard } from "../tema/ThemeSettingsCard"
+import { LegalTermsCard } from "../termos/LegalTermsCard"
+import { PlansSettingsCard } from "../planos/PlansSettingsCard"
 import { ApiDocsCard } from "./ApiDocsCard"
 import { CronJobsCard } from "./CronJobsCard"
 import { DetailActions } from "./DetailActions"
@@ -53,6 +55,8 @@ export function DefaultIntegrationSections({ def, data, draft, setDraft, dirty, 
 
             {def.id === "meta" && <MetaWebhookCard />}
             {def.id === "tema" && <ThemeSettingsCard />}
+            {def.id === "planos" && <PlansSettingsCard />}
+            {def.id === "termos" && <LegalTermsCard />}
 
             {regularFields.length > 0 && (
                 <PublicFieldsCard fields={regularFields} data={data} publicValues={draft.publicValues} setPublic={setPublic} readOnly={readOnly} />

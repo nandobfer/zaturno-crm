@@ -82,8 +82,9 @@ Arquivos: `src/auth.ts` (NextAuth com configuração montada por requisição), 
   habilitados, o divisor "ou", "Entrar com Google" e "Ainda não tem conta? Criar conta" (desligados, nem o
   divisor aparece). Rótulos acessíveis em todos os campos, foco na ordem da tela. `useSignIn` chama o `signIn` do cliente do Auth.js (`next-auth/react`, como no
   dndicas: `redirect: false`, mensagem pelo `code` do erro em `credentialsResultMessage`); depois de
-  entrar, recarrega no destino (`callbackUrl` só relativo — `safeCallbackUrl`; sem destino, `/`, que leva
-  ao CRM ou ao hub de empresas).
+  entrar, recarrega no destino (`callbackUrl` só relativo — `safeCallbackUrl`; sem destino, ou com a raiz `/`, que é
+  a página pública de apresentação, vai ao **início do app `/inicio`** — `APP_HOME_PATH`, `src/lib/auth/paths.ts` —,
+  que leva ao CRM ou ao hub de empresas).
   - Campos vazios → **"Informe o e-mail e a senha."** (sem chamar o servidor).
   - E-mail desconhecido, senha errada ou perfil sem senha (criado pelo Google) → **"E-mail ou senha
     inválidos."**, com os campos mantidos.
@@ -92,7 +93,7 @@ Arquivos: `src/auth.ts` (NextAuth com configuração montada por requisição), 
     senha também passam por um `compare` do bcrypt contra um hash descartável (`rejectWithEqualTiming`).
   - O login atualiza `users.ultimoAcesso`.
   - **"Entrar com Google"** aparece só com a integração **Autenticação** configurada (Client ID +
-    secret); **"Criar conta"** aparece só com perfil padrão válido.
+    secret); **"Criar conta"** aparece só com o cadastro aberto (perfil padrão válido **e** termos publicados).
   - Erros do Google voltam em `?error=`: `UserInactive` (desativado), `SignupUnavailable` (sem perfil
     padrão), `GoogleSignInFailed` (falha; o log leva só metadados) — mensagens em `sign-in-errors.ts`.
   - **"Lembrar meu acesso"** (`useRememberedEmail`, localStorage `zaturno:lembrar-acesso`): marcado numa entrada
@@ -105,23 +106,30 @@ Arquivos: `src/auth.ts` (NextAuth com configuração montada por requisição), 
   senha real ainda não existe.
 - **Autocadastro** (`/sign-up`, `SignUpForm`, `POST /api/auth/register` público), na mesma moldura, com o
   título **"Crie sua conta"** e o subtítulo da entrada: Nome, E-mail, Senha e
-  Confirmar senha (mín. 8; "As senhas não conferem."). Cria a conta com o **perfil padrão** e **sem
-  empresa** e já entra. 409 "Já existe uma conta com este e-mail." (inclusive na corrida do índice);
-  503 `SIGNUP_UNAVAILABLE` sem perfil padrão (a página mostra "Cadastro indisponível"). Celular fica para
-  o "Meu perfil". Auditoria `CRIAR` com `origem: autocadastro`.
+  Confirmar senha (mín. 8; "As senhas não conferem.") e a caixa obrigatória **"Li e aceito os termos de uso e a
+  política de privacidade."** (links para `/termos` e `/privacidade` em nova aba; sem marcar: "Aceite os termos de
+  uso e a política de privacidade para criar a conta."). A página entrega a versão vigente (`versaoTermos`) e o
+  servidor confere: outra versão → 409 `LEGAL_VERSION_OUTDATED`. Cria a conta com o **perfil padrão**, **sem
+  empresa** e com o **aceite gravado** (`users.aceiteTermos { versao, aceitoEm }`) e já entra em `/inicio`. 409
+  "Já existe uma conta com este e-mail." (inclusive na corrida do índice); 503 `SIGNUP_UNAVAILABLE` sem perfil
+  padrão ou sem termos publicados (a página mostra "Cadastro indisponível"). Celular fica para o "Meu perfil".
+  Auditoria `CRIAR` com `origem: autocadastro` e o `aceiteTermos`.
 - **Primeiro login com Google** (`findOrCreateGoogleAccount`): só com `email_verified` do Google
   (senão `GoogleSignInFailed`, sem procurar nem criar conta); e-mail já cadastrado e ativo entra na
   conta existente; desativado não entra; e-mail novo cria a conta **sem senha** com o perfil padrão
-  (auditoria `origem: google`).
+  (auditoria `origem: google`). Sem termos publicados, não cria (`SignupUnavailable`); o aceite dessa conta acontece
+  na primeira tela depois de entrar (ver "Aceite dos termos").
 - **Perfil padrão** (integração Autenticação › "Cadastro de novos usuários", `AuthSettings`): qualquer
   perfil ativo que não seja o Administrador nem tenha `*` — inclusive um que não restringe `empresa`
-  (alcança todas as empresas ativas; o card avisa). Sem perfil = cadastro fechado.
+  (alcança todas as empresas ativas; o card avisa). Sem perfil = cadastro fechado. **Sem termos de uso publicados
+  na integração "Termos e privacidade" o cadastro também fica fechado** (falha fechado, ZC-9; o card avisa).
 - **Sessão**: JWT; duração e renovação da integração (padrão 7300 dias / 30 dias). O JWT leva só o
   `authId`; perfil ativo, cargos e empresas são lidos a cada requisição — desativar bloqueia na hora
   (as sessões abertas não são encerradas; ver `docs/todo-auth.md`).
-- **Middleware**: sem sessão, página → `/sign-in?callbackUrl=…` e `/api/**` → 401 JSON; com sessão,
-  `/sign-in` e `/sign-up` vão para `/`. Públicas (`PUBLIC_ROUTE_PATTERNS`): `/sign-in`, `/sign-up`,
-  `/forgot-password`, `/api/auth/*`, `/api/platform-theme/*` (logos e favicon do Tema), `/api/entrada/*`,
+- **Middleware**: sem sessão, página → `/sign-in?callbackUrl=…` (o início do app, `/inicio`, vai sem destino) e
+  `/api/**` → 401 JSON; com sessão, `/sign-in` e `/sign-up` vão para `/inicio`. Públicas (`PUBLIC_ROUTE_PATTERNS`):
+  a raiz `/` (página de apresentação, padrão exato — não abre outras rotas por prefixo), `/termos`, `/privacidade`,
+  `/sign-in`, `/sign-up`, `/forgot-password`, `/api/auth/*`, `/api/platform-theme/*` (logos e favicon do Tema), `/api/entrada/*`,
   `/api/routines/*`, `/api/openapi.json`, `/api/docs`. O middleware só
   confere o JWT (`getToken`) e não importa banco nem `src/auth.ts`.
 - **Ambiente**: `AUTH_SECRET` (obrigatório) e `AUTH_TRUST_HOST=true` atrás de proxy/Docker. `AUTH_URL` fica
@@ -138,6 +146,35 @@ Arquivos: `src/auth.ts` (NextAuth com configuração montada por requisição), 
   `NEXT_PUBLIC_APP_URL`; `localhost` vale (dev local). O mesmo helper monta o redirecionamento de fábrica
   de `/api/platform-theme/assets/*` e a origem do endereço do webhook da Meta. No Google Cloud, cadastre
   `https://<host público>/api/auth/callback/google` de **cada** ambiente usado (dev, prévia, produção).
+
+## Aceite dos termos (ZC-9)
+
+Termos de uso e política de privacidade versionados, publicados na integração **"Termos e privacidade"**
+(`integrations.md`). Cópia das regras do Ciliar, com a decisão do dono: **o aceite fica no cadastro e no login, nunca
+ao abrir a página de apresentação.**
+
+- **Versão vigente**: a maior de `legal_versions` (`currentLegalVersion`, `src/lib/auth/terms.ts`, lida no máximo uma vez
+  a cada 10 s por processo; publicar neste processo esquece a guardada). `fresh` (banco) só ao gravar: criar conta e
+  aceitar. A exibição — `isSignupAvailable`, que a página pública `/` e as telas de entrada consultam — usa a guardada. Sem versão,
+  ninguém é barrado.
+- **Aceite**: `users.aceiteTermos { versao, aceitoEm }`, do usuário **real** (a simulação não muda; `AuthUserRow.aceiteTermosVersao`).
+  No cadastro com senha, a própria caixa do formulário grava o aceite, no mesmo insert do perfil
+  (`createProfileWithAccount` com `aceiteTermos`): nunca fica conta criada sem ele. Conta nova pelo Google, ou nova versão publicada
+  (inclusive para quem publicou), passa pela tela de aceite.
+- **Telas**: `/inicio` e os layouts de `/[slug]` (depois da 404 genérica), `/administracao`, `/perfil` e `/aprender`
+  mostram `TermsAcceptanceScreen` no lugar do conteúdo: moldura da entrada, "Termos de uso e privacidade" (primeiro
+  aceite) ou "Os termos foram atualizados" (nova versão), "Versão N, publicada em …", os dois textos em abas, a caixa
+  "Li e aceito os termos de uso e a política de privacidade (versão N)." e só **Sair** ou **Aceitar e continuar**
+  (desabilitado até marcar). Aceito, toast "Termos aceitos" e a página é relida. Versão trocada no meio → toast, caixa
+  desmarcada e a tela recarrega a vigente. Sessão sem perfil ativo continua em "Acesso não liberado".
+- **APIs**: `withAuthRoute`, `withCompanyRoute` (depois da 404 da empresa), as guardas `requirePermission`/
+  `requireAnyPermission`/`requireAdministrator` (rotas de integrações) e a autorização de canais do Pusher
+  (`/api/pusher/auth`) respondem 403 `TERMS_ACCEPTANCE_REQUIRED` ("Aceite os termos de uso e a política de privacidade para continuar.") com o aceite
+  pendente. Liberadas (`allowPendingTerms`): `GET /api/users/me`, `GET /api/users/me/terms` (vigente + aceite do
+  usuário) e `POST /api/users/me/terms/accept` (`{ versao }`; outra versão → 409 `LEGAL_VERSION_OUTDATED`; auditoria
+  `Usuario`/`ACEITAR`). No navegador, a primeira API barrada recarrega a página uma vez (no máximo a cada 30 s), para a
+  tela de aceite aparecer quando uma versão nova sai com a tela aberta.
+- **Livres do aceite**: a página de apresentação `/`, `/termos`, `/privacidade` e as telas de entrada.
 
 ## Primeiro administrador — `scripts/bootstrap-admin.ts`
 

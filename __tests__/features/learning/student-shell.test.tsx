@@ -70,7 +70,7 @@ describe('botão "Ajuda e treinamentos"', () => {
 
   it.each([
     ['Administração', '/administracao/perfis'],
-    ['hub', '/'],
+    ['hub', '/inicio'],
   ])('fora de uma empresa (%s) leva ao Início sem origem', (_name, pathname) => {
     mocks.pathname = pathname
     render(<HelpButton />)
@@ -127,7 +127,7 @@ describe('moldura do Aprender', () => {
   it('a barra é a da Administração: logo Zaturno que leva ao hub, sem seletor de empresa; o caminho vai de Zaturno a Aprender', async () => {
     renderShell()
     const topBar = screen.getByTestId('app-top-bar')
-    expect(within(topBar).getByRole('link', { name: 'Zaturno: início do hub' }).getAttribute('href')).toBe('/')
+    expect(within(topBar).getByRole('link', { name: 'Zaturno: início do hub' }).getAttribute('href')).toBe('/inicio')
     const path = await screen.findByRole('navigation', { name: 'Caminho' })
     expect(within(path).getByRole('link', { name: 'Zaturno' })).toBeTruthy()
     expect(within(path).getByRole('link', { name: 'Aprender' }).getAttribute('href')).toBe('/aprender')

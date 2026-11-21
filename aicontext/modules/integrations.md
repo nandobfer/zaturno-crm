@@ -120,7 +120,8 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   coleção `auth_settings`, documento `global` com versão otimista e auditoria `ConfiguracaoCadastro`):
   o **perfil padrão** de quem se cadastra em `/sign-up` ou entra pela primeira vez com o Google. Opções:
   perfis ativos, sem o Administrador e sem `*`; "Sem perfil — cadastro indisponível" fecha o cadastro e
-  pede confirmação. Perfil que não restringe `empresa` mostra o aviso "Acesso a todas as empresas".
+  pede confirmação. Perfil que não restringe `empresa` mostra o aviso "Acesso a todas as empresas". Sem termos
+  publicados (integração Termos e privacidade), o card avisa "Cadastro fechado" mesmo com perfil (ZC-9).
   Quem salva só escolhe um perfil que poderia conceder (403 `ROLE_ESCALATION`); conflito → 409.
 - **Teste de conexão** (cópia do dndicas): informa a sessão configurada, exige Client ID + secret e troca
   um código de teste no token endpoint do Google — `invalid_client`/`unauthorized_client` falham;
@@ -185,6 +186,53 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   só com sessão) recarrega o layout (`router.refresh()`), sem recarregar a página. A tela de entrada pega o tema
   novo ao abrir.
 - **Teste de conexão**: confirma que o tema é lido (cor e quantos arquivos foram enviados).
+
+### Planos (planos da página de apresentação, ZC-9)
+
+> **Decisão do dono (ZC-9, issue #17, 21/11/2026, no planejamento):** os preços não ficam "Sob consulta": nova
+> integração "Planos" para configurar o **valor certo** e os benefícios; lista **sem limite, com no mínimo 1 plano**;
+> o botão de cada card na página fica **"Em desenvolvimento"**; permissões **`integrations.planos.view` + `.edit`**.
+
+- Integração só de configuração, global, em `/administracao/integracoes/planos`, card próprio
+  `components/planos/PlansSettingsCard` (sem campos públicos nem segredos no catálogo, sem `explore`). `edit` sensível.
+- **Dados**: `platform_plans` (documento `global`, `version` otimista): lista ordenada de planos com `nome`, `publico`
+  ("Para quem serve"), `preco` (reais, ≥ 0, até dois decimais), `periodo` (`mensal` → "/mês", `anual` → "/ano"),
+  `beneficios` (1 a 20, cada um até 120 caracteres), `destaque` (selo "Mais escolhido", **no máximo um**) e `ativo`.
+  Schema único `features/plans/schemas.ts` (formulário e API): lista vazia → "Cadastre ao menos um plano".
+- **Card**: lista arrastável (`SortableList`; a ordem é a da página), com preço, quantidade de benefícios, selos
+  "Mais escolhido"/"Inativo", interruptor ativo/inativo, editar e excluir (com confirmação; o último plano não sai).
+  "Adicionar plano" e "Editar" abrem o modal (Nome, Preço, Cobrança "Por mês/Por ano", Para quem serve, Benefícios
+  com adicionar/remover, selo e Ativo); marcar o selo tira dos outros. Tudo só vale ao **Salvar** (lista inteira com a
+  versão; conflito → 409 e a lista recarrega) ou é desfeito em **Desfazer**; alterações não salvas avisam ao sair.
+- **Rotas**: `GET/PUT /api/integrations/planos/settings` (`.view`/`.edit`). Auditoria `PlanosPlataforma`/`ATUALIZAR`
+  (antes/depois), evento `plans-updated` (`{ version }`) em `private-integration-planos` só depois de gravar.
+- **Página de apresentação**: `getPublicPlans` entrega só os ativos, na ordem; sem nenhum (ou banco fora do ar), a
+  seção Planos e a âncora do topo somem (`modules/landing.md`).
+
+### Termos e privacidade (termos de uso versionados, ZC-9)
+
+> **Decisão do dono (ZC-9, 21/11/2026):** "crie isso nas integrações, veja o ~/code/ciliar e vamos fazer igualzinho
+> para os termos e serviços": versões imutáveis com histórico, páginas públicas `/termos` e `/privacidade`, aceite
+> obrigatório e cadastro fechado sem termos publicados — **exceto que o aceite fica no cadastro/login, e não ao abrir a
+> página de apresentação**. Permissões `integrations.termos.view` + `.edit`.
+
+- Integração só de configuração, global, em `/administracao/integracoes/termos`, card próprio
+  `components/termos/LegalTermsCard` (sem campos no catálogo, sem `explore`). `edit` sensível.
+- **Dados**: `legal_versions` (`versao` única e imutável, `termosDeUso`, `politicaPrivacidade` em Markdown até 100 mil
+  caracteres, `notas` até 500, `publicadoPor`, `publicadoEm`). A vigente é a maior versão.
+- **Card**: rascunho a partir da vigente com os dois textos em `MarkdownField` (Escrever/Visualizar, barra de
+  formatação; `src/components/crm/markdown-field.tsx`), "Resumo das mudanças (opcional)", **Desfazer** e **Publicar nova
+  versão** com confirmação ("Todos os usuários, inclusive você, precisarão aceitar a versão N…"). Textos iguais aos da
+  vigente não são publicados ("Os textos são iguais aos da versão vigente"). Sem `edit`, só a leitura da vigente em abas.
+  Card "Histórico de versões": versão, data, quem publicou, resumo, selo "Vigente" e **Ver** (modal com os textos).
+  Sem versão: "Nenhuma versão publicada: o cadastro de novos usuários fica fechado até a primeira publicação."
+- **Rotas**: `GET /api/integrations/termos/versions` (vigente + 200 últimas; `?versao=N` → texto, 404 se não existe) e
+  `POST` (publica, 201; concorrência pelo índice único → 409 `VERSION_CONFLICT`). Não usar `/api/integrations/termos`:
+  é o detalhe genérico da integração (`/api/integrations/[id]`). Auditoria `TermosPlataforma`/`PUBLICAR`, evento
+  `legal-published` (`{ versao }`) em `private-integration-termos` só depois de gravar.
+- **Efeitos**: aceite obrigatório nas telas e APIs do app e cadastro fechado sem termos (`users-access.md`, "Aceite dos
+  termos"); `/termos` e `/privacidade` mostram a vigente (`modules/landing.md`). O Markdown é renderizado por
+  `src/components/crm/markdown.tsx` (`react-markdown` + `remark-gfm`, HTML cru ignorado, links em nova aba).
 
 ### Atendimento (preferências)
 

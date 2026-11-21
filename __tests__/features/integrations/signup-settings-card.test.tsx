@@ -35,6 +35,7 @@ const DIRETORIA = 'd00000000000000000000000'
 const settings = {
   defaultRoleId: VENDEDOR,
   version: 4,
+  termosPublicados: true,
   roleOptions: [
     { id: DIRETORIA, nome: 'Diretoria', cor: 'azul', todasEmpresas: true },
     { id: VENDEDOR, nome: 'Vendedor', cor: 'verde', todasEmpresas: false },
@@ -67,6 +68,12 @@ describe('Cadastro de novos usuários (integração Autenticação)', () => {
     expect(screen.getByText('Acesso a todas as empresas')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledWith({ defaultRoleId: DIRETORIA, version: 4 }))
+  })
+
+  it('ZC-9: sem termos publicados, avisa que o cadastro está fechado mesmo com perfil padrão', () => {
+    mocks.query.mockReturnValue({ data: { ...settings, termosPublicados: false }, isLoading: false, isError: false, refetch: vi.fn() })
+    render(<SignupSettingsCard />)
+    expect(screen.getByText(/Publique os termos de uso e a política de privacidade na integração Termos e privacidade/)).toBeTruthy()
   })
 
   it('fechar o cadastro ("Sem perfil") pede confirmação antes de salvar', async () => {

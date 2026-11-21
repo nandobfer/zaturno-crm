@@ -16,7 +16,7 @@ vi.mock('@/features/companies/components/hub/CompanyHub', () => ({ CompanyHub: (
 vi.mock('@/features/auth/components/AccessNotGranted', () => ({ AccessNotGranted: () => null }))
 vi.mock('@/features/auth/components/NoCompanyAccess', () => ({ NoCompanyAccess: () => null }))
 
-import Home from '@/app/page'
+import Home from '@/app/inicio/page'
 import { GlobalShell } from '@/features/layout/components/GlobalShell'
 import { AccessNotGranted } from '@/features/auth/components/AccessNotGranted'
 import { NoCompanyAccess } from '@/features/auth/components/NoCompanyAccess'
@@ -29,7 +29,7 @@ beforeEach(() => {
   mocks.getAuthEntry.mockResolvedValue({ status: 'ok', ctx: auth })
 })
 
-describe('início (/)', () => {
+describe('início do app (/inicio)', () => {
   it('sem sessão, vai para o login', async () => {
     mocks.getAuthEntry.mockResolvedValue({ status: 'signed-out' })
     await expect(Home()).rejects.toThrow('NEXT_REDIRECT:/sign-in')

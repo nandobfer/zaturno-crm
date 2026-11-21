@@ -16,6 +16,7 @@ import { getAccessControl } from "./access"
 import { parseCrmAssignment } from "./assignment"
 import { getSessionAuthId } from "./session"
 import { expandRegionalLinks } from "./regional-links"
+import { assertTermsAccepted } from "./terms"
 import {
     readViewAsRequest,
     resolveRequestViewAs,
@@ -61,6 +62,7 @@ async function loadRealAuthContext(): Promise<AuthContext | null> {
         ultimaEmpresaId: profile.ultimaEmpresaId ? String(profile.ultimaEmpresaId) : null,
         fotoKey: profile.fotoKey ?? "",
         telefone: profile.telefone ?? "",
+        aceiteTermosVersao: profile.aceiteTermos?.versao ?? null,
     }
     return buildAuthContext(row)
 }
@@ -96,9 +98,9 @@ export type AuthEntry =
     | { status: "ok"; ctx: AuthContext }
 
 /**
- * Entrada das páginas fora do `/[slug]` (`/` e `/administracao`): distingue "sem sessão" (vai ao
+ * Entrada das páginas fora do `/[slug]` (`/inicio`, a página de apresentação `/` e `/administracao`): distingue "sem sessão" (vai ao
  * login) de "sessão sem perfil ativo" (perfil inexistente ou inativo), que não
- * pode ir ao login: o login devolveria o usuário logado para `/` e viraria um loop.
+ * pode ir ao login: o login devolveria o usuário logado para `/inicio` e viraria um loop.
  */
 export const getAuthEntry = cache(async (): Promise<AuthEntry> => {
     const ctx = await getOptionalAuthContext()
@@ -137,20 +139,27 @@ export async function requireRealAdministrator(): Promise<AuthContext> {
     return real
 }
 
+/**
+ * Guardas das rotas que não usam `withAuthRoute`/`withCompanyRoute` (integrações). Como os wrappers, recusam com 403
+ * `TERMS_ACCEPTANCE_REQUIRED` enquanto o aceite dos termos vigentes estiver pendente (ZC-9).
+ */
 export async function requirePermission(key: PermissionKey): Promise<AuthContext> {
     const ctx = await getAuthContext()
+    await assertTermsAccepted(ctx)
     if (!ctx.can(key)) throw new AuthorizationError(403)
     return ctx
 }
 
 export async function requireAnyPermission(keys: readonly PermissionKey[]): Promise<AuthContext> {
     const ctx = await getAuthContext()
+    await assertTermsAccepted(ctx)
     if (!ctx.canAny(keys)) throw new AuthorizationError(403)
     return ctx
 }
 
 export async function requireAdministrator(): Promise<AuthContext> {
     const ctx = await getAuthContext()
+    await assertTermsAccepted(ctx)
     if (!ctx.isAdministrator) throw new AuthorizationError(403, "Acesso restrito ao Administrador")
     return ctx
 }

@@ -27,6 +27,8 @@ export interface NewAccountProfile {
     ativo?: boolean
     /** Senha em texto puro (vira `senhaHash`); sem senha = só entra pelo Google. */
     senha?: string | null
+    /** Aceite dos termos gravado junto com o perfil (autocadastro, ZC-9). */
+    aceiteTermos?: { versao: number; aceitoEm: Date } | null
 }
 
 /**
@@ -43,6 +45,7 @@ export async function createProfileWithAccount(input: NewAccountProfile, assignm
         telefone: input.telefone ?? "",
         ativo: input.ativo ?? true,
         senhaHash,
+        aceiteTermos: input.aceiteTermos ?? null,
     })
     profile.set("_auditContext", createAuditContext(auditUserId))
     await profile.save()

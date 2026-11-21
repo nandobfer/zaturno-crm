@@ -529,6 +529,24 @@ export const PERMISSION_TREE = [
                     { key: "integrations.tema.edit", label: "Editar a cor e a marca da plataforma", sensitive: true },
                 ],
             },
+            {
+                id: "integracao-planos",
+                label: "Planos",
+                viewKey: "integrations.planos.view",
+                children: [
+                    { key: "integrations.planos.view", label: "Visualizar" },
+                    { key: "integrations.planos.edit", label: "Editar os planos, preços e benefícios da página inicial", sensitive: true },
+                ],
+            },
+            {
+                id: "integracao-termos",
+                label: "Termos e privacidade",
+                viewKey: "integrations.termos.view",
+                children: [
+                    { key: "integrations.termos.view", label: "Visualizar" },
+                    { key: "integrations.termos.edit", label: "Publicar novas versões dos termos de uso e da política de privacidade", sensitive: true },
+                ],
+            },
         ],
     },
 ] as const satisfies readonly PermissionBranchDef[]
