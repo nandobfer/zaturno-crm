@@ -32,7 +32,7 @@ const { mocks, lean, db, finds } = vi.hoisted(() => {
   recordAudit: vi.fn(),
   updateOne: vi.fn(),
   account: {
-    createAccountId: vi.fn(),
+    createProfileWithAccount: vi.fn(),
     getAssignment: vi.fn(),
     listAssignments: vi.fn(),
     setAssignment: vi.fn(),
@@ -87,21 +87,36 @@ beforeEach(() => {
   mocks.branchCount.mockResolvedValue(1)
   mocks.getRoles.mockImplementation(async (ids: string[]) => ids.map((id) => roleRow(id.replace('role-', ''))))
   mocks.account.getAssignment.mockResolvedValue({ roles: [], extra: { empresas: [] } })
-  mocks.account.createAccountId.mockReturnValue('auth_novo')
+  // A porta única de criação (conta + perfil + atribuição) tem teste próprio (account-admin.test.ts).
+  mocks.account.createProfileWithAccount.mockImplementation(async (input: Record<string, unknown>, assignment: unknown) => {
+    const row = { _id: TARGET, authId: 'auth_novo', telefone: '', ...input }
+    delete (row as Record<string, unknown>).senha
+    await mocks.save(row)
+    await mocks.account.setAssignment('auth_novo', assignment)
+    return row
+  })
 })
 
 const TEL = '5544999998888'
-const novo = (extra: Record<string, unknown> = {}) => ({ nome: 'Ana', email: 'ana@x.com', telefone: TEL, ativo: true, cargos: [] as string[], empresas, ...extra })
+const SENHA = 'S3nhaForte!'
+const novo = (extra: Record<string, unknown> = {}) => ({ nome: 'Ana', email: 'ana@x.com', telefone: TEL, ativo: true, cargos: [] as string[], empresas, senha: SENHA, confirmarSenha: SENHA, ...extra })
 
 describe('cadastrar usuário', () => {
-  it('gera o id da conta, grava o perfil (com celular) e a atribuição; audita sem senha', async () => {
+  it('cria a conta com a senha inicial, o perfil (com celular) e a atribuição; audita sem senha', async () => {
     const dto = await createUser(novo({ cargos: ['role-vendedor'] }), admin)
+    expect(mocks.account.createProfileWithAccount).toHaveBeenCalledWith(
+      { nome: 'Ana', email: 'ana@x.com', telefone: TEL, ativo: true, senha: SENHA },
+      { roles: ['role-vendedor'], extra: { empresas } },
+      admin.authId,
+    )
     expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ authId: 'auth_novo', email: 'ana@x.com', telefone: TEL }))
     expect(mocks.account.setAssignment).toHaveBeenCalledWith('auth_novo', { roles: ['role-vendedor'], extra: { empresas } })
     expect(dto).toMatchObject({ telefone: TEL, cargos: [expect.objectContaining({ id: 'role-vendedor' })], empresas })
     expect(dto).not.toHaveProperty('emailBoasVindas')
     const audit = mocks.recordAudit.mock.calls[0]![0] as { depois: Record<string, unknown> }
-    expect(audit.depois).toMatchObject({ telefone: TEL, cargos: ['role-vendedor'] })
+    expect(audit.depois).toMatchObject({ telefone: TEL, cargos: ['role-vendedor'], senhaInicial: true })
+    expect(JSON.stringify(audit)).not.toContain(SENHA)
+    expect(dto).not.toHaveProperty('senhaHash')
   })
 
   it('Mongo falhou: nada de atribuição nem auditoria', async () => {

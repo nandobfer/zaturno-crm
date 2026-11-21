@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import api, { apiErrorMessage } from "@/lib/api"
 import type { ApiResponse } from "@/lib/types/api"
-import type { UserInput, UserUpdate } from "../schemas"
+import type { UserCreateInput, UserUpdate } from "../schemas"
 import type { AdminUserDto, AssignableRoleDto } from "../services/user-admin-service"
 
 export type AssignableRole = AssignableRoleDto
@@ -33,7 +33,7 @@ export function useAssignableRoles(enabled: boolean) {
 export function useSaveUser(id: string | null) {
     const queryClient = useQueryClient()
     return useMutation({
-        mutationFn: async (input: UserInput | UserUpdate): Promise<AdminUserDto> =>
+        mutationFn: async (input: UserCreateInput | UserUpdate): Promise<AdminUserDto> =>
             unwrap<AdminUserDto>(
                 id
                     ? (await api.patch<ApiResponse<AdminUserDto>>(`/users/${id}`, input)).data

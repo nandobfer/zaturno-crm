@@ -23,17 +23,17 @@ import { buildCrmAssignment, companyLinksOf, type CompanyLink, type CrmAssignmen
 import { getCompanyLogoUrl } from "@/lib/companies/logo"
 import { catalog } from "@/lib/permissions/catalog"
 import { logger } from "@/lib/logger"
-import type { UserInput, UserUpdate } from "../schemas"
+import type { UserCreateInput, UserInput, UserUpdate } from "../schemas"
 import { UNASSIGNABLE_PROFILE_LABELS } from "../utils/profile-labels"
-import { createAccountId, getAssignment, listAssignments, setAssignment } from "./account-admin"
+import { createProfileWithAccount, getAssignment, listAssignments, setAssignment } from "./account-admin"
 import { saveUserPhone } from "./user-phone-service"
 
 /**
  * Administração de usuários (global).
  * - PERFIL no Mongo (`users`), com CARGOS e VÍNCULOS empresa/filial em `users.atribuicao` (store do
  *   `@nandobfer/perfix`, pela conta `authId`).
- * - Novo usuário = id de conta gerado (`createAccountId`) + perfil + atribuição.
- *   TODO(Auth.js): criação da conta de login (e senha/convite) virá com o Auth.js; ver `docs/todo-auth.md`.
+ * - Novo usuário = conta + perfil + atribuição (`createProfileWithAccount`): `authId = String(_id)` e a
+ *   senha inicial vira `senhaHash` (bcrypt), nunca exposto nem auditado.
  * - Celular: o admin grava só no CRM (`users.telefone`, WhatsApp).
  * - Regras do Smart Desk: hierarquia (ninguém administra quem está acima nem concede cargo acima
  *   do próprio, com piso de chaves sensíveis); ninguém altera os próprios cargos nem se desativa.
@@ -219,26 +219,25 @@ export async function resolveRoles(caller: AuthContext, requested: string[] | un
     return result.status === "ok" ? result.cargos : undefined
 }
 
-type NewProfileInput = Pick<UserInput, "nome" | "email" | "telefone" | "ativo">
+type NewProfileInput = Pick<UserInput, "nome" | "email" | "telefone" | "ativo"> & { senha?: string | null }
 
-/** Usuário NOVO: id de conta gerado, perfil (com o celular só no CRM) e atribuição. */
+/** Usuário NOVO criado pela administração: conta (com a senha inicial), perfil e atribuição. */
 export async function createAccountWithProfile(input: NewProfileInput, assignment: CrmAssignment, caller: AuthContext): Promise<ProfileRow> {
-    const authId = createAccountId()
-    const profile = new User({ authId, nome: input.nome, email: input.email, telefone: input.telefone, ativo: input.ativo })
-    profile.set("_auditContext", createAuditContext(caller.authId))
-    await profile.save()
-    await setAssignment(authId, assignment)
-    return profile.toObject() as unknown as ProfileRow
+    return (await createProfileWithAccount(input, assignment, caller.authId)) as unknown as ProfileRow
 }
 
-export async function createUser(input: UserInput, caller: AuthContext): Promise<AdminUserDto> {
+export async function createUser(input: UserCreateInput, caller: AuthContext): Promise<AdminUserDto> {
     await dbConnect()
     if (await User.exists({ email: input.email })) throw new DomainError(409, "Já existe um usuário com este e-mail", "EMAIL_TAKEN")
     await validateCompanyLinks(input.empresas)
     const cargos = (await resolveRoles(caller, input.cargos, [])) ?? []
     const locais = companyLinksOf(buildCrmAssignment([], input.empresas))
     const assignment = buildCrmAssignment(cargos, locais)
-    const row = await createAccountWithProfile(input, assignment, caller)
+    const row = await createAccountWithProfile(
+        { nome: input.nome, email: input.email, telefone: input.telefone, ativo: input.ativo, senha: input.senha },
+        assignment,
+        caller,
+    )
 
     await recordAudit({
         userId: caller.userId,
@@ -246,7 +245,8 @@ export async function createUser(input: UserInput, caller: AuthContext): Promise
         entidade: "Usuario",
         entidadeId: String(row._id),
         acao: "CRIAR",
-        depois: snapshot(row, cargos, locais),
+        // Só o fato de a senha inicial ter sido definida; nunca o valor nem o hash.
+        depois: { ...snapshot(row, cargos, locais), senhaInicial: true },
     })
     return toDto(row, assignment, locais, await rolesMap([assignment]))
 }

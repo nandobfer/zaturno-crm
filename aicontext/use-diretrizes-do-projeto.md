@@ -23,7 +23,7 @@ CRM de marketing e campanhas da Zaturno operado como **multiplicador de CRM**:
 ```
 src/
 ├── app/
-│   ├── (auth)/             # Páginas públicas de autenticação (Auth.js — a definir)
+│   ├── (auth)/             # Páginas públicas de autenticação (entrada e cadastro, Auth.js)
 │   ├── [slug]/             # CRM da empresa: layout resolve empresa + tema
 │   └── api/                # API Routes (dados da empresa sob /api/[slug]/...)
 ├── features/               # Módulos de negócio (companies, clients, campaigns, ...)
@@ -70,22 +70,32 @@ runtime no servidor. Não há subdomínio nem domínio por empresa.
 **Deliberadamente fora**: termo "tenant", repositório com contexto obrigatório, validação
 `$jsonSchema` no banco e suítes dedicadas a vazamento. Adotá-los exige emenda à constituição.
 
-### 2. Autenticação: a definir — Auth.js
+### 2. Autenticação: Auth.js v5
 
-**Estado atual**: o Clerk foi removido e a autenticação será feita com **Auth.js** numa entrega
-separada (pendências em `docs/todo-auth.md`). Até lá não há login nem sessão:
-`getSessionAuthId()` (`src/lib/auth/session.ts`) devolve `null`, o `middleware.ts` é uma passagem
-(mantém `PUBLIC_ROUTE_PATTERNS`) e `/sign-in` mostra "Em desenvolvimento".
+**Decisão**: **Auth.js v5** (`next-auth@5.0.0-beta.32`) com **sessão JWT** e **sem adapter**: a conta é
+o próprio perfil (`users`), com `authId = String(_id)` e a senha em `users.senhaHash` (bcryptjs, custo
+12, `select: false`). Providers: e-mail e senha (Credentials) e Google (só quando a integração
+**Autenticação** tem Client ID + secret). A configuração é montada a cada requisição (`src/auth.ts`,
+inicialização preguiçosa) para ler a integração: Google e duração da sessão.
 
-**Implementação que já vale**:
+**Razão**: a autorização já lê perfil, cargos e vínculos no Mongo a cada requisição
+(`src/lib/auth/server.ts`); a sessão só precisa dizer QUAL conta está logada. JWT dispensa coleção de
+sessões e funciona na Vercel e no Docker. O middleware lê o JWT com `getToken` (sem banco, edge) e não
+importa `src/auth.ts`.
+
+**Implementação que vale**:
 - as atribuições de cada usuário (cargos e vínculos empresa/filial) ficam no perfil
   (`users.atribuicao`), escritas só pelo servidor; as definições de cargos (permissões e escopos) e
   o perfil do usuário também ficam no MongoDB (ver `modules/permissions.md` e
   `modules/users-access.md`);
-- o perfil é ligado à conta de login pelo `authId`; novos usuários são cadastrados pela
-  administração de usuários (sem convite) e o admin inicial é criado por
-  `npx tsx scripts/bootstrap-admin.ts`;
-- marque com `TODO(Auth.js)` todo ponto que depende da sessão.
+- `getSessionAuthId()` (`src/lib/auth/session.ts`) devolve `session.user.id` (= `users.authId`);
+- novos usuários são cadastrados pela administração (senha inicial; senha temporária no lote), se
+  cadastram sozinhos em `/sign-up` ou entram pela primeira vez com o Google — esses dois recebem o
+  perfil padrão da integração Autenticação; o admin inicial é criado por
+  `npx tsx scripts/bootstrap-admin.ts --senha …`;
+- toda criação de conta passa por `createProfileWithAccount`
+  (`src/features/users/services/account-admin.ts`);
+- pendências (convite, troca/redefinição de senha, Entra ID) em `docs/todo-auth.md`.
 
 ### 3. Banco de Dados: MongoDB + Mongoose
 
@@ -228,9 +238,10 @@ prévias e ambientes em container Docker.
 
 - Todas as rotas requerem autenticação, exceto as explicitamente públicas (páginas de login e
   endpoints por token, como a API de entrada).
-- O middleware (`src/middleware.ts`) vai **proteger ativamente** com o Auth.js as rotas fora de
-  `PUBLIC_ROUTE_PATTERNS`, não apenas registrar; hoje ele só repassa (`TODO(Auth.js)`, ver
-  `docs/todo-auth.md`).
+- O middleware (`src/middleware.ts`) **protege ativamente** as rotas fora de `PUBLIC_ROUTE_PATTERNS`
+  (JWT do Auth.js por `getToken`): página sem sessão → `/sign-in?callbackUrl=…`; API → 401 JSON; quem
+  já tem sessão e abre `/sign-in`/`/sign-up` vai para `/`. Perfil inativo, permissões e empresa são
+  decididos no servidor.
 
 ### Acesso à Empresa
 

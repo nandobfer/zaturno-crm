@@ -29,7 +29,7 @@ selecionada pela URL através do seu identificador (`slug`), por exemplo `/<slug
 
 **[use-diretrizes-do-projeto.md](./use-diretrizes-do-projeto.md)**
 - Visão geral da arquitetura do projeto
-- Decisões técnicas e suas motivações (autenticação a definir — Auth.js, MongoDB, multi-empresa por slug, permissões,
+- Decisões técnicas e suas motivações (autenticação com Auth.js, MongoDB, multi-empresa por slug, permissões,
   WhatsApp em desenvolvimento, ausência de workers, Vercel/Docker, Framer Motion, Pusher, S3)
 - Padrões de segurança, API, UI, testes e documentação
 - Checklist de qualidade
@@ -110,14 +110,14 @@ zaturno-crm/
 │   ├── app/
 │   │   ├── [slug]/         # CRM de cada empresa (layout resolve a empresa → 404 genérica)
 │   │   ├── (admin)/administracao/  # Administração global (empresas, usuários, cargos, integrações)
-│   │   ├── (auth)/         # Login (Auth.js — a definir, ver docs/todo-auth.md)
+│   │   ├── (auth)/         # Entrada e cadastro (Auth.js, ver docs/todo-auth.md)
 │   │   └── api/            # API Routes (`/api/[slug]/...` para dados de empresa)
 │   ├── components/         # ui (Shadcn), motion, feedback (vazio/erro/em desenvolvimento)
 │   ├── features/           # Módulos de negócio (companies, users, integrations, layout, whatsapp...)
 │   ├── hooks/              # Hooks genéricos
 │   ├── lib/                # auth, db, permissions, pusher, storage, email, integrations, logger
 │   ├── instrumentation.ts  # Agendador interno (Docker)
-│   └── middleware.ts       # Passagem + rotas públicas (TODO Auth.js)
+│   └── middleware.ts       # Sessão obrigatória (JWT do Auth.js) fora das rotas públicas
 └── __tests__/              # Testes Vitest
 ```
 

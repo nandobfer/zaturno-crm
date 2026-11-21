@@ -29,7 +29,7 @@ export type { AuthContext, CompanyContext } from "./context"
 
 /**
  * Porta de entrada server-side da autorização.
- * - A sessão identifica a conta (`getSessionAuthId`; TODO(Auth.js), ver `docs/todo-auth.md`).
+ * - A sessão do Auth.js identifica a conta (`getSessionAuthId`: `session.user.id` = `users.authId`).
  * - Mongo guarda o PERFIL (`users`), as ATRIBUIÇÕES (cargos + vínculos, `users.atribuicao`) e as
  *   DEFINIÇÕES de cargos.
  * A cópia de permissões enviada ao navegador serve só para a tela; a decisão é sempre aqui.

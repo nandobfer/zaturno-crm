@@ -10,11 +10,11 @@ import { TextField } from "@/components/zaturno/text-field"
 import { Field } from "@/components/crm/field"
 import { FORM_GRID } from "@/components/crm/form-grid"
 import { PhoneInput } from "@/components/crm/phone-input"
-import type { UserInput } from "../schemas"
+import type { UserFormValues } from "../schemas"
 import type { AdminUserDto } from "../services/user-admin-service"
 
 interface UserGeneralTabProps {
-    form: UseFormReturn<UserInput>
+    form: UseFormReturn<UserFormValues>
     /** Usuário em edição (null ao cadastrar): cabeçalho com a foto. */
     user: AdminUserDto | null
     isEditMode: boolean
@@ -74,12 +74,36 @@ export function UserGeneralTab({ form, user, isEditMode, isSelf }: UserGeneralTa
                 >
                     <PhoneInput id="user-telefone" placeholder="(44) 99999-0000" aria-required="true" {...register("telefone")} />
                 </Field>
+                {!isEditMode && (
+                    <>
+                        <TextField
+                            id="user-senha"
+                            label="Senha inicial"
+                            required
+                            type="password"
+                            autoComplete="new-password"
+                            placeholder="Mínimo de 8 caracteres"
+                            error={errors.senha?.message}
+                            {...register("senha", { deps: ["confirmarSenha"] })}
+                        />
+                        <TextField
+                            id="user-confirmar-senha"
+                            label="Confirmar senha"
+                            required
+                            type="password"
+                            autoComplete="new-password"
+                            placeholder="Repita a senha inicial"
+                            error={errors.confirmarSenha?.message}
+                            {...register("confirmarSenha")}
+                        />
+                    </>
+                )}
             </div>
 
             {!isEditMode && (
                 <Alert appearance="information" title="Acesso">
-                    O usuário é cadastrado com os perfis e empresas escolhidos. O login no CRM (senha e e-mail de boas-vindas) está em
-                    desenvolvimento.
+                    O usuário entra no CRM com o próprio e-mail e a senha inicial definida aqui (ou com o Google, se estiver configurado),
+                    com os perfis e empresas escolhidos. Entregue a senha à pessoa: ela não é enviada por e-mail.
                 </Alert>
             )}
         </div>

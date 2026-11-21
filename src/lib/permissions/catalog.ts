@@ -396,6 +396,16 @@ export const PERMISSION_TREE = [
         sensitive: true,
         children: [
             {
+                id: "integracao-auth",
+                label: "Autenticação",
+                viewKey: "integrations.auth.view",
+                children: [
+                    { key: "integrations.auth.view", label: "Visualizar" },
+                    { key: "integrations.auth.edit", label: "Editar o login com Google, a sessão e o perfil padrão dos novos usuários", sensitive: true },
+                    { key: "integrations.auth.explore", label: "Explorar a API" },
+                ],
+            },
+            {
                 id: "integracao-pusher",
                 label: "Pusher",
                 viewKey: "integrations.pusher.view",

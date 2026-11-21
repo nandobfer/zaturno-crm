@@ -10,7 +10,48 @@ import { getRawPusherServer } from "@/lib/pusher/server"
 import { PUBLIC_API_SPEC_PATH } from "@/lib/public-api/paths"
 import { lookupCep } from "@/lib/cep"
 import { AI_TESTERS } from "@/features/ai/server/testers"
-import { describeFetchError, fail, stepSignal, type IntegrationTester } from "./types"
+import { describeFetchError, fail, stepSignal, warnResult, type IntegrationTester } from "./types"
+
+// ---------------------------------------------------------------------------
+// Autenticação: credenciais OAuth do Google (troca de código inválido no token endpoint)
+// ---------------------------------------------------------------------------
+
+const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
+
+const testAuth: IntegrationTester = async ({ emit, signal }) => {
+    const config = await getIntegrationConfig("auth")
+    emit("info", `Sessão: ${config.sessionMaxAgeDays} dia(s), renovada a cada ${config.sessionUpdateAgeDays} dia(s)`)
+    if (!config.clientId || !config.clientSecret) fail("Client ID ou Client secret não configurados: o login com Google fica oculto")
+    if (!config.clientId.endsWith(".apps.googleusercontent.com")) emit("warn", "O Client ID não termina em .apps.googleusercontent.com")
+    emit("step", `POST ${GOOGLE_TOKEN_URL} (código de teste, sem login real)`)
+    let res: Response
+    try {
+        res = await fetch(GOOGLE_TOKEN_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({
+                grant_type: "authorization_code",
+                code: "zaturno-crm-connection-test",
+                client_id: config.clientId,
+                client_secret: config.clientSecret,
+                redirect_uri: "http://localhost",
+            }),
+            cache: "no-store",
+            signal: stepSignal(signal, 20_000),
+        })
+    } catch (error) {
+        fail(`Não foi possível conectar ao Google: ${describeFetchError(error)}`)
+    }
+    const body = (await res.json().catch(() => ({}))) as { error?: string; error_description?: string }
+    // Com credenciais válidas o Google recusa só o código de teste (invalid_grant/redirect).
+    if (body.error === "invalid_client" || body.error === "unauthorized_client") fail(`O Google recusou as credenciais: ${body.error_description ?? body.error}`)
+    if (body.error && body.error !== "invalid_grant" && body.error !== "redirect_uri_mismatch") {
+        return warnResult(`Resposta inesperada do Google: ${body.error_description ?? body.error}`)
+    }
+    emit("success", "Client ID e Client secret aceitos pelo Google")
+    emit("info", "Confirme no console do Google o redirecionamento autorizado: <URL do app>/api/auth/callback/google")
+    return "Credenciais OAuth do Google válidas"
+}
 
 // ---------------------------------------------------------------------------
 // Pusher: GET /channels
@@ -160,6 +201,7 @@ const testAtendimento: IntegrationTester = async ({ emit }) => {
 }
 
 export const INTEGRATION_TESTERS: Record<IntegrationId, IntegrationTester> = {
+    auth: testAuth,
     pusher: testPusher,
     smtp: testSmtp,
     storage_s3: testStorage,

@@ -16,9 +16,22 @@ import { KEY_RING_INTEGRATION_IDS } from '@/lib/integrations/key-ring'
 
 describe('catálogo de integrações do CRM', () => {
   it('traz exatamente as integrações ativas do CRM (cópia do Smart Desk)', () => {
-    expect([...INTEGRATION_IDS]).toEqual(['pusher', 'smtp', 'storage_s3', 'crm_api', 'crons', 'cep', 'ai', 'ai_gemini', 'ai_openai', 'ai_anthropic', 'ai_opencode_go', 'ai_deepseek', 'ai_jev', 'atendimento'])
+    expect([...INTEGRATION_IDS]).toEqual(['auth', 'pusher', 'smtp', 'storage_s3', 'crm_api', 'crons', 'cep', 'ai', 'ai_gemini', 'ai_openai', 'ai_anthropic', 'ai_opencode_go', 'ai_deepseek', 'ai_jev', 'atendimento'])
     // "Agentes" saiu de "Em desenvolvimento": virou a integração "Inteligência artificial" (Agente Vendedor).
     expect(IN_DEVELOPMENT_INTEGRATIONS.map((item) => item.id)).toEqual([])
+  })
+
+  it('Autenticação: Google (Client ID + secret, com fallback do .env) e duração da sessão do dndicas por padrão', () => {
+    const def = getIntegrationDef('auth')
+    expect(def.name).toBe('Autenticação')
+    expect(def.publicFields.map((field) => [field.key, field.kind, field.defaultValue])).toEqual([
+      ['clientId', 'text', undefined],
+      ['sessionMaxAgeDays', 'number', 7300],
+      ['sessionUpdateAgeDays', 'number', 30],
+    ])
+    expect(def.publicFields.find((field) => field.key === 'clientId')?.env).toEqual(['GOOGLE_CLIENT_ID'])
+    expect(def.secretFields).toEqual([expect.objectContaining({ key: 'clientSecret', env: ['GOOGLE_CLIENT_SECRET'] })])
+    expect([def.viewKey, def.editKey, def.exploreKey]).toEqual(['integrations.auth.view', 'integrations.auth.edit', 'integrations.auth.explore'])
   })
 
   it('Atendimento: só preferências, com o perfil no balão "só de quem não é o responsável" por padrão', () => {

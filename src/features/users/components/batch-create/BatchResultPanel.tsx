@@ -10,6 +10,7 @@ import { toast } from "sonner"
 import type { BatchCreateInput } from "../../schemas"
 import type { BatchResultDto } from "../../services/batch-create-service"
 import { useRetryBatch } from "../../hooks/useBatchCreate"
+import { BatchPasswordsList } from "./BatchPasswordsList"
 
 interface BatchResultPanelProps {
     result: BatchResultDto
@@ -32,12 +33,12 @@ function EmailList({ emails }: { emails: readonly string[] }) {
 }
 
 /**
- * Resultado do cadastro em lote. Fica na tela (não é um toast que some): quem não foi cadastrado,
- * por quê e o "Tentar de novo" só para essas pessoas.
+ * Resultado do cadastro em lote. Fica na tela (não é um toast que some): as senhas temporárias de
+ * quem foi criado (uma única vez), quem não foi cadastrado, por quê e o "Tentar de novo" só para essas pessoas.
  */
 export function BatchResultPanel({ result, input, onRestart }: BatchResultPanelProps) {
     const retry = useRetryBatch()
-    const [criados, setCriados] = useState(result.criados.length)
+    const [criados, setCriados] = useState(result.criados)
     const [falhos, setFalhos] = useState(result.falhos)
     const [jaCadastrados, setJaCadastrados] = useState(0)
     const motivos = [...new Set(falhos.map((item) => item.motivo))]
@@ -46,7 +47,7 @@ export function BatchResultPanel({ result, input, onRestart }: BatchResultPanelP
         const pessoas = falhos.map(({ nome, email, telefone }) => ({ nome, email, telefone }))
         const res = await retry.mutateAsync({ pessoas, cargos: input.cargos, empresas: input.empresas }).catch(() => null)
         if (!res) return
-        setCriados((total) => total + res.criados.length)
+        setCriados((atuais) => [...atuais, ...res.criados])
         setFalhos(res.falhos)
         setJaCadastrados((total) => total + res.jaCadastrados.length)
         const feitos = res.criados.length
@@ -59,9 +60,11 @@ export function BatchResultPanel({ result, input, onRestart }: BatchResultPanelP
                 <p className="flex items-start gap-2" data-testid="lote-resumo">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />
                     <span>
-                        <strong>{criados}</strong> usuário(s) cadastrado(s).
+                        <strong>{criados.length}</strong> usuário(s) cadastrado(s).
                     </span>
                 </p>
+
+                <BatchPasswordsList criados={criados} />
 
                 {falhos.length > 0 && (
                     <Alert

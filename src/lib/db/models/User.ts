@@ -4,11 +4,14 @@ import { auditPlugin } from "../plugins/audit.plugin"
 /**
  * PERFIL do usuário (coleção GLOBAL `users`), com as ATRIBUIÇÕES (cargos e vínculos com
  * empresas/filiais) em `atribuicao` (store do `@nandobfer/perfix`). O `_id` é o id usado como
- * responsável nos dados de negócio; `authId` é o id da conta na autenticação (TODO(Auth.js)).
+ * responsável nos dados de negócio; `authId` é o id da conta no Auth.js — igual a `String(_id)` em todo
+ * perfil criado a partir do Auth.js (o `_id` é gerado antes do insert). `senhaHash` (bcrypt) nunca sai do
+ * servidor (`select: false`); perfil criado pelo Google não tem senha.
  */
 const userSchema = new Schema(
     {
         authId: { type: String, required: [true, "AuthId é obrigatório"], unique: true },
+        senhaHash: { type: String, select: false, default: null },
         ativo: { type: Boolean, default: true },
         nome: {
             type: String,

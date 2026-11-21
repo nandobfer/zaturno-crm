@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { normalizePhone } from "@/features/clients/utils/phone"
+import { PASSWORD_MISMATCH_ISSUE, passwordFields, passwordsMatch } from "@/features/auth/schemas"
 import { MAX_PHOTO_BYTES, PHOTO_INVALID, PHOTO_MIMES } from "./constants"
 
 /** Schemas de usuário (API e formulários). */
@@ -37,6 +38,12 @@ export const userInputSchema = z.object({
     empresas: userCompanyLinksSchema,
 })
 export type UserInput = z.infer<typeof userInputSchema>
+
+/** Cadastro individual pelo admin: os dados do usuário + senha inicial (mín. 8) e confirmação. */
+export const userCreateSchema = userInputSchema.extend(passwordFields).refine(passwordsMatch, PASSWORD_MISMATCH_ISSUE)
+export type UserCreateInput = z.infer<typeof userCreateSchema>
+/** Valores do formulário de usuário (a senha só vale ao cadastrar). */
+export type UserFormValues = UserInput & { senha: string; confirmarSenha: string }
 
 export const userUpdateSchema = userInputSchema.omit({ email: true }).partial()
 export type UserUpdate = z.infer<typeof userUpdateSchema>

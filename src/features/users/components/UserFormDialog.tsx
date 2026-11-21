@@ -1,7 +1,7 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
-import { useForm, type FieldErrors } from "react-hook-form"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { useForm, type FieldErrors, type Resolver } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { AnimatePresence, motion } from "framer-motion"
 import { Button } from "@/components/zaturno/button"
@@ -14,7 +14,7 @@ import { cn } from "@/lib/zaturno/utils"
 import { maskPhoneBR } from "@/lib/phone-mask"
 import { tabMotionProps } from "@/features/cadastros/motion/tab-motion"
 import { useCompanies } from "@/features/companies/hooks/useCompanies"
-import { userInputSchema, type UserInput } from "../schemas"
+import { userCreateSchema, userInputSchema, type UserFormValues } from "../schemas"
 import type { AdminUserDto } from "../services/user-admin-service"
 import { useAssignableRoles, useSaveUser } from "../hooks/useUsersAdmin"
 import { UserCompanyLinks } from "./UserCompanyLinks"
@@ -32,19 +32,19 @@ interface UserFormDialogProps {
 
 type Tab = "geral" | "perfis" | "empresas"
 
-const empty: UserInput = { nome: "", email: "", telefone: "", ativo: true, cargos: [], empresas: [] }
+const empty: UserFormValues = { nome: "", email: "", telefone: "", ativo: true, cargos: [], empresas: [], senha: "", confirmarSenha: "" }
 
 /** Campos validados ao avançar de cada etapa do passo a passo de criação. */
-const CAMPOS_POR_ETAPA: Partial<Record<Tab, (keyof UserInput)[]>> = { geral: ["nome", "email", "telefone"], perfis: ["cargos"] }
+const CAMPOS_POR_ETAPA: Partial<Record<Tab, (keyof UserFormValues)[]>> = { geral: ["nome", "email", "telefone", "senha", "confirmarSenha"], perfis: ["cargos"] }
 const ROTULO_PROXIMA_ETAPA: Record<Exclude<Tab, "geral">, string> = { perfis: "Definir Perfis", empresas: "Vincular Empresas" }
 const ETAPAS_CRIACAO: Tab[] = ["geral", "perfis", "empresas"]
 /** Contorno de erro de um grupo sem controle nativo (perfis, empresas), na cor de erro do DS. */
 const INVALID_RING = "ring-1 ring-(--sp-border-danger) ring-offset-4 ring-offset-(--sp-elevation-surface)"
 
 /** Abas com erro, na ordem das abas. */
-export function userErrorTabs(errors: FieldErrors<UserInput>): Tab[] {
+export function userErrorTabs(errors: FieldErrors<UserFormValues>): Tab[] {
     const tabs: Tab[] = []
-    if (errors.nome || errors.email || errors.telefone) tabs.push("geral")
+    if (errors.nome || errors.email || errors.telefone || errors.senha || errors.confirmarSenha) tabs.push("geral")
     if (errors.cargos) tabs.push("perfis")
     if (errors.empresas) tabs.push("empresas")
     return tabs
@@ -63,7 +63,15 @@ export function UserFormDialog({ open, user, isSelf, onOpenChange }: UserFormDia
         setLastOpen(open)
         if (open) setActiveTab("geral")
     }
-    const form = useForm<UserInput>({ resolver: zodResolver(userInputSchema), defaultValues: empty, mode: "onChange" })
+    // Cadastrar exige a senha inicial (mesmo schema da API); editar não mexe na senha.
+    const isEditRef = useRef(user !== null)
+    isEditRef.current = user !== null
+    const resolver = useMemo<Resolver<UserFormValues>>(() => {
+        const create = zodResolver(userCreateSchema) as unknown as Resolver<UserFormValues>
+        const edit = zodResolver(userInputSchema) as unknown as Resolver<UserFormValues>
+        return (values, context, options) => (isEditRef.current ? edit : create)(values, context, options)
+    }, [])
+    const form = useForm<UserFormValues>({ resolver, defaultValues: empty, mode: "onChange" })
     const roles = useAssignableRoles(open)
     const companies = useCompanies()
     const save = useSaveUser(user?.id ?? null)
@@ -76,7 +84,7 @@ export function UserFormDialog({ open, user, isSelf, onOpenChange }: UserFormDia
         if (open)
             form.reset(
                 user
-                    ? { nome: user.nome, email: user.email, telefone: maskPhoneBR(user.telefone, true), ativo: user.ativo, cargos: user.cargos.map((c) => c.id), empresas: user.empresas }
+                    ? { nome: user.nome, email: user.email, telefone: maskPhoneBR(user.telefone, true), ativo: user.ativo, cargos: user.cargos.map((c) => c.id), empresas: user.empresas, senha: "", confirmarSenha: "" }
                     : empty,
             )
     }, [open, user, form])

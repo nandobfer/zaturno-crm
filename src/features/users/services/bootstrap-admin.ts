@@ -1,4 +1,3 @@
-import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { User } from "@/lib/db/models/User"
 import { Role } from "@/lib/db/models/Role"
@@ -11,6 +10,9 @@ import { buildCrmAssignment, companyLinksOf, parseCrmAssignment } from "@/lib/au
 import { createMongoAssignmentStore } from "@/lib/auth/assignment-store"
 import { ADMIN_ROLE_SLUG } from "@/lib/permissions/bootstrap-roles"
 import { normalizePhone } from "@/features/clients/utils/phone"
+import { hashPassword } from "@/lib/auth/password"
+import { PASSWORD_MIN_LENGTH } from "@/features/auth/schemas"
+import { newAccountIds } from "./account-admin"
 
 /**
  * Criação do administrador inicial (sem webhook e sem "primeiro usuário vira admin").
@@ -18,10 +20,10 @@ import { normalizePhone } from "@/features/clients/utils/phone"
  * cargos/vínculos existentes e só ACRESCENTA o Administrador e a empresa informada).
  *
  * Usado pelo CLI `scripts/bootstrap-admin.ts` (executado com `npx tsx`, sem script no package.json).
- * `provisionUser` é o mesmo fluxo para qualquer perfil (`scripts/cadastrar-usuario.ts`): perfil no Mongo
- * (pelo e-mail; id de conta gerado na criação) e atribuição em `users.atribuicao`.
- *
- * TODO(Auth.js): a conta de login (senha) virá com o Auth.js; ver `docs/todo-auth.md`.
+ * `provisionUser` é o mesmo fluxo para qualquer perfil (`scripts/cadastrar-usuario.ts`): conta + perfil no
+ * Mongo (pelo e-mail; na criação `authId = String(_id)` e a senha vira `senhaHash`) e atribuição em
+ * `users.atribuicao`. A senha é obrigatória para criar; de quem já existe, só é redefinida quando
+ * informada de propósito (`senha`) — rodar de novo sem senha não troca a senha.
  */
 
 export interface BootstrapAdminInput {
@@ -32,6 +34,8 @@ export interface BootstrapAdminInput {
     telefone?: string
     /** Slug de uma empresa existente para já vincular o admin. */
     companySlug?: string
+    /** Senha do login (mín. 8). Obrigatória para criar; em usuário existente, redefine a senha. */
+    senha?: string
 }
 
 export interface BootstrapAdminResult {
@@ -39,6 +43,8 @@ export interface BootstrapAdminResult {
     userId: string
     /** O perfil foi criado nesta execução (não existia usuário com o e-mail). */
     created: boolean
+    /** A senha de um usuário que já existia foi redefinida (`senha` informada). */
+    passwordReset: boolean
     companyLinked: string | null
 }
 
@@ -108,6 +114,8 @@ export async function provisionUser(input: ProvisionUserInput): Promise<Provisio
     const phone = input.telefone?.trim() ? normalizePhone(input.telefone) : null
     if (phone && !phone.whatsappValido) throw new BootstrapAdminError("Celular inválido: informe com DDD (WhatsApp)")
     const telefone = phone?.e164 ?? null
+    const senha = input.senha ?? ""
+    if (senha && senha.length < PASSWORD_MIN_LENGTH) throw new BootstrapAdminError(`A senha precisa ter no mínimo ${PASSWORD_MIN_LENGTH} caracteres`)
 
     await dbConnect() // roda as migrações: garante os cargos iniciais
     const roleRef = input.role.trim()
@@ -133,15 +141,19 @@ export async function provisionUser(input: ProvisionUserInput): Promise<Provisio
     if (created) {
         if (!input.firstName) throw new BootstrapAdminError("Informe o nome para criar o usuário")
         if (!telefone) throw new BootstrapAdminError("Informe o celular com DDD para criar o usuário")
+        if (!senha) throw new BootstrapAdminError("Informe a senha para criar o usuário")
     }
+    const senhaHash = senha ? await hashPassword(senha) : null
     const nome = [input.firstName, input.lastName].filter(Boolean).join(" ").trim() || existing?.nome || email
 
-    // Perfil pelo e-mail; o id da conta só é gerado na criação. TODO(Auth.js): id real da conta de login.
+    // Perfil pelo e-mail. Na criação, conta = perfil (`authId = String(_id)`) com a senha; de quem já
+    // existe, a senha só muda quando informada.
+    const ids = newAccountIds()
     const profile = await User.findOneAndUpdate(
         { email },
         {
-            $set: { email, nome, ativo: true, ...(telefone ? { telefone } : {}) },
-            $setOnInsert: { authId: String(new Types.ObjectId()) },
+            $set: { email, nome, ativo: true, ...(telefone ? { telefone } : {}), ...(senhaHash && !created ? { senhaHash } : {}) },
+            $setOnInsert: { ...ids, ...(created ? { senhaHash } : {}) },
             _auditContext: createAuditContext("system-bootstrap"),
         },
         { returnDocument: "after", upsert: true, setDefaultsOnInsert: true },
@@ -172,7 +184,16 @@ export async function provisionUser(input: ProvisionUserInput): Promise<Provisio
         entidadeId: String(profile!._id),
         acao: created ? "CRIAR" : "ATUALIZAR",
         antes: created ? undefined : { cargos: [...current.roles].sort() },
-        depois: { email, cargos: [...next.roles].sort(), empresa: companyId, filiais: branchIds, regionais: regionIds, origem: input.origem },
+        depois: {
+            email,
+            cargos: [...next.roles].sort(),
+            empresa: companyId,
+            filiais: branchIds,
+            regionais: regionIds,
+            origem: input.origem,
+            // Só o fato; nunca a senha nem o hash.
+            ...(created ? { senhaInicial: true } : senhaHash ? { senhaRedefinida: true } : {}),
+        },
     })
 
     const link = companyLinksOf(next).find((item) => item.companyId === companyId)
@@ -180,6 +201,7 @@ export async function provisionUser(input: ProvisionUserInput): Promise<Provisio
         authId,
         userId: String(profile!._id),
         created,
+        passwordReset: !created && Boolean(senhaHash),
         companyLinked: companyId,
         roleName: role.nome,
         linkedBranches: branchIds.length,

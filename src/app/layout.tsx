@@ -14,6 +14,8 @@ import { themeModeStorageKey } from "@/lib/zaturno/theme-mode"
 import { resolveThemeMode, themeModeAttributes } from "@/lib/theme/preference"
 import { SidebarPreferenceProvider } from "@/features/layout/components/SidebarPreferenceProvider"
 import { isSidebarCollapsed, SIDEBAR_COLLAPSED_COOKIE } from "@/features/layout/sidebar-preference"
+import { AuthSessionProvider } from "@/features/auth/components/AuthSessionProvider"
+import { auth } from "@/auth"
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] })
 const mono = JetBrains_Mono({ variable: "--font-jetbrains-mono", subsets: ["latin"] })
@@ -26,7 +28,8 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
     // Key e cluster/URL do Pusher vêm da integração (banco → .env), não do build.
-    const [pusherConfig, cookieStore] = await Promise.all([getPusherPublicConfig(), cookies()])
+    // A sessão do Auth.js também vem do servidor: o navegador já nasce sabendo se há login.
+    const [pusherConfig, cookieStore, session] = await Promise.all([getPusherPublicConfig(), cookies(), auth().catch(() => null)])
     // Tema da pessoa lido no servidor: a página já sai no tema certo, sem piscar (#186).
     const theme = themeModeAttributes(resolveThemeMode(cookieStore.get(themeModeStorageKey)?.value))
     // Menu recolhido em trilho (#188): a escolha também vem do cookie, para a moldura não piscar.
@@ -36,14 +39,16 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <html lang="pt-BR" data-brand="zaturno" {...theme} className={cn(inter.variable, mono.variable)}>
             <body className="min-h-screen bg-background font-sans antialiased">
                 <PusherConfigBridge config={pusherConfig} />
-                <QueryProvider>
-                    <ViewAsRoot>
-                        <MotionProvider>
-                            <SidebarPreferenceProvider collapsed={sidebarCollapsed}>{children}</SidebarPreferenceProvider>
-                            <Toaster richColors position="top-right" />
-                        </MotionProvider>
-                    </ViewAsRoot>
-                </QueryProvider>
+                <AuthSessionProvider session={session}>
+                    <QueryProvider>
+                        <ViewAsRoot>
+                            <MotionProvider>
+                                <SidebarPreferenceProvider collapsed={sidebarCollapsed}>{children}</SidebarPreferenceProvider>
+                                <Toaster richColors position="top-right" />
+                            </MotionProvider>
+                        </ViewAsRoot>
+                    </QueryProvider>
+                </AuthSessionProvider>
             </body>
         </html>
     )

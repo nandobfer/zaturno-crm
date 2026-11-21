@@ -44,6 +44,8 @@ export const RESERVED_SLUGS = [
     "ai",
     "storage",
     "access",
+    // Rotas do Auth.js e o autocadastro (`/api/auth/**`).
+    "auth",
 ] as const
 
 const RESERVED = new Set<string>(RESERVED_SLUGS)

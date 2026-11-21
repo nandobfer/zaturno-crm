@@ -1,0 +1,38 @@
+import { z } from "zod"
+
+/** Schemas da entrada (login), do autocadastro e da senha inicial (API e formulários). */
+
+export const PASSWORD_MIN_LENGTH = 8
+export const SIGN_IN_EMPTY_MESSAGE = "Informe o e-mail e a senha."
+export const PASSWORD_MISMATCH_MESSAGE = "As senhas não conferem."
+
+export const emailSchema = z.string().trim().toLowerCase().email("E-mail inválido").max(100, "Máximo de 100 caracteres")
+
+export const passwordSchema = z
+    .string()
+    .min(PASSWORD_MIN_LENGTH, `A senha precisa ter no mínimo ${PASSWORD_MIN_LENGTH} caracteres`)
+    .max(200, "Senha longa demais")
+
+/** Campos de senha + confirmação (cadastro individual pelo admin e autocadastro). */
+export const passwordFields = { senha: passwordSchema, confirmarSenha: z.string() }
+
+/** As duas senhas iguais? Use com `PASSWORD_MISMATCH_ISSUE` no `.refine` (erro no campo de confirmação). */
+export const passwordsMatch = (value: { senha: string; confirmarSenha: string }) => value.senha === value.confirmarSenha
+export const PASSWORD_MISMATCH_ISSUE = { message: PASSWORD_MISMATCH_MESSAGE, path: ["confirmarSenha"] }
+
+/** Entrada: campos vazios → "Informe o e-mail e a senha."; o resto vira "E-mail ou senha inválidos.". */
+export const signInSchema = z.object({
+    email: z.string().trim().toLowerCase().min(1, SIGN_IN_EMPTY_MESSAGE),
+    senha: z.string().min(1, SIGN_IN_EMPTY_MESSAGE),
+})
+export type SignInInput = z.infer<typeof signInSchema>
+
+/** Autocadastro (`/sign-up`): nome, e-mail, senha e confirmação. O celular fica para o "Meu perfil". */
+export const signUpSchema = z
+    .object({
+        nome: z.string().trim().min(2, "Informe ao menos 2 caracteres").max(100, "Máximo de 100 caracteres"),
+        email: emailSchema,
+        ...passwordFields,
+    })
+    .refine(passwordsMatch, PASSWORD_MISMATCH_ISSUE)
+export type SignUpInput = z.infer<typeof signUpSchema>

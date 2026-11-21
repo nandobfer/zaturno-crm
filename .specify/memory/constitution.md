@@ -183,7 +183,8 @@ formulários ou tempo real).
 - **Framework**: Next.js 16+ com React 19+
 - **Linguagem**: TypeScript 5+ em modo strict
 - **UI**: Tailwind CSS 4+ com Shadcn/ui e Radix
-- **Autenticação**: a definir — Auth.js (ver `docs/todo-auth.md`)
+- **Autenticação**: Auth.js v5 com sessão JWT (e-mail e senha + Google pela integração Autenticação),
+  conta = perfil `users` (`authId = String(_id)`), senha com bcryptjs (ver `docs/todo-auth.md`)
 - **Banco**: MongoDB com Mongoose (conectar antes de usar)
 - **Estado de servidor**: TanStack Query; estado local via Context + hooks
 - **Validação**: Zod em todos os payloads de API
@@ -205,7 +206,7 @@ formulários ou tempo real).
 
 ### APIs
 
-- Rotas ficam em `src/app/api`, protegidas pela autenticação do projeto (Auth.js, a definir), com payload validado por Zod e respostas
+- Rotas ficam em `src/app/api`, protegidas pela autenticação do projeto (Auth.js), com payload validado por Zod e respostas
   padronizadas (`ApiResponse` / `PaginatedResponse`).
 - Endpoints públicos autenticados apenas por token MUST ter especificação OpenAPI atualizada no
   mesmo commit em que forem criados, alterados ou removidos, gerada a partir dos mesmos schemas Zod.

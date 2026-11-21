@@ -1,7 +1,8 @@
 /**
  * Catálogo das integrações administráveis (cópia do Smart Desk, catálogo do CRM).
  *
- * Integrações ativas: Pusher, SMTP, Storage S3, API do CRM, Crons,
+ * Integrações ativas: Autenticação (login com Google, duração da sessão e perfil padrão do
+ * cadastro), Pusher, SMTP, Storage S3, API do CRM, Crons,
  * Consulta de CEP, Inteligência artificial (`ai`, com os provedores `ai_*` como integrações-filhas,
  * que só aparecem dentro dela — cópia do módulo de IA do my-tasks) e Atendimento. Não há
  * integração "Em desenvolvimento" no momento (`IN_DEVELOPMENT_INTEGRATIONS` vazio).
@@ -20,6 +21,7 @@ import { PUBLIC_API_SPEC_PATH } from "@/lib/public-api/paths"
 import type { Schedule } from "./schedule"
 
 export const INTEGRATION_IDS = [
+    "auth",
     "pusher",
     "smtp",
     "storage_s3",
@@ -363,10 +365,60 @@ export function findMissingConditionalField(
 }
 
 // ---------------------------------------------------------------------------
+// Autenticação
+// ---------------------------------------------------------------------------
+
+/** Sessão "persistente" do dndicas: 20 anos, renovada a cada 30 dias. */
+export const AUTH_SESSION_MAX_AGE_DAYS_DEFAULT = 7300
+export const AUTH_SESSION_UPDATE_AGE_DAYS_DEFAULT = 30
+
+// ---------------------------------------------------------------------------
 // O catálogo
 // ---------------------------------------------------------------------------
 
 export const INTEGRATIONS: readonly IntegrationDef[] = [
+    {
+        id: "auth",
+        name: "Autenticação",
+        description: "Login com conta Google (OAuth) na tela de entrada, duração da sessão e perfil padrão dos novos usuários",
+        defaultEnvironment: "externo",
+        viewKey: "integrations.auth.view",
+        editKey: "integrations.auth.edit",
+        exploreKey: "integrations.auth.explore",
+        streamsDebugOverPusher: true,
+        publicFields: [
+            {
+                key: "clientId",
+                label: "Client ID",
+                description: "ID do cliente OAuth 2.0 (console.cloud.google.com › APIs e serviços › Credenciais). Vazio esconde o \"Entrar com Google\"",
+                kind: "text",
+                env: ["GOOGLE_CLIENT_ID"],
+            },
+            {
+                key: "sessionMaxAgeDays",
+                label: "Duração da sessão",
+                description: "Por quanto tempo a pessoa continua logada sem entrar de novo",
+                kind: "number",
+                unit: "dias",
+                defaultValue: AUTH_SESSION_MAX_AGE_DAYS_DEFAULT,
+                min: 1,
+                max: 36500,
+                required: true,
+            },
+            {
+                key: "sessionUpdateAgeDays",
+                label: "Renovação da sessão",
+                description: "De quanto em quanto tempo a sessão em uso é renovada",
+                kind: "number",
+                unit: "dias",
+                defaultValue: AUTH_SESSION_UPDATE_AGE_DAYS_DEFAULT,
+                min: 1,
+                max: 365,
+                required: true,
+            },
+        ],
+        secretFields: [{ key: "clientSecret", label: "Client secret", env: ["GOOGLE_CLIENT_SECRET"] }],
+    },
     {
         id: "pusher",
         name: "Pusher",

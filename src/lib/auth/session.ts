@@ -1,9 +1,12 @@
+import { auth } from "@/auth"
+
 /**
- * Identidade da sessão: id da conta autenticada (`users.authId`) ou `null` sem sessão.
- *
- * TODO(Auth.js): o app ainda não tem autenticação (o provedor anterior foi removido). Enquanto o Auth.js não
- * entra, não há sessão e todo acesso cai em "sem sessão". Ver `docs/todo-auth.md`.
+ * Identidade da sessão: id da conta autenticada no Auth.js (`session.user.id`, o mesmo valor de
+ * `users.authId`) ou `null` sem sessão. O perfil (ativo, cargos, empresas) é lido no servidor a cada
+ * requisição em `src/lib/auth/server.ts`: desativar o usuário bloqueia o acesso na hora.
  */
 export async function getSessionAuthId(): Promise<string | null> {
-    return null
+    const session = await auth()
+    const id = session?.user?.id
+    return typeof id === "string" && id ? id : null
 }
