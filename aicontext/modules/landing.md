@@ -93,3 +93,9 @@ entre os dois documentos e para a página inicial. Os textos vêm da integraçã
   canvases montados ao rolar, nenhum com movimento reduzido, sem erro de hidratação na página. **Pendente de conferência
   visual por uma pessoa** (a medição foi por script, sem olhar a tela): proporção da arte no início, intensidade das
   partículas, Safari e Firefox.
+- **Essa medição é anterior à troca para a largura toda** (ZC-9 reaberta: `LANDING_CONTAINER`, `AuthLayout` e
+  `PublicLegalPage` com `PAGE_GUTTER_X` e sem `mx-auto max-w-*`). A nova medição não pôde ser feita (o Chromium de
+  testes não abre nesta máquina por falta de bibliotecas do sistema); os testes conferem só as classes. **Pendente**:
+  refazer a medição de rolagem horizontal em 320, 390, 768, 1024, 1440 e 1920 px e conferir à vista, em ≥ 1440 px, o
+  início (duas colunas com a arte quadrada), os cards de recursos e de planos, a entrada sem o recuo de 10% da tela e
+  `/termos`/`/privacidade` na largura toda.

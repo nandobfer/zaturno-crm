@@ -145,6 +145,19 @@ describe('integração Planos (ZC-9)', () => {
     expect(mocks.save).toHaveBeenCalledWith({ planos: [expect.objectContaining({ id: 'a', ativo: false }), expect.objectContaining({ id: 'b' })], version: 5 })
   })
 
+  it('se o Geral falha ao salvar, o "Salvar" do rodapé para e os planos não são gravados', async () => {
+    mocks.updateIntegration.mockRejectedValue(new Error('falhou'))
+    mocks.query.mockReturnValue(settings([plan('a'), plan('b')]))
+    renderPage()
+    fireEvent.click(screen.getByRole('switch', { name: /Modo debug/ }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Plano Plano a ativo' }))
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(mocks.updateIntegration).toHaveBeenCalledTimes(1))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(mocks.save).not.toHaveBeenCalled()
+    expect(saveButton().hasAttribute('disabled')).toBe(false)
+  })
+
   it('o card fora da página não tem botões próprios de salvar ou desfazer', () => {
     render(<PlansSettingsCard />)
     expect(screen.getByText('Plano a')).toBeTruthy()

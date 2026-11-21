@@ -20,7 +20,7 @@ export function ZaturnoLogoLink({ children, linkClassName, onClick, ...logo }: Z
             href={PUBLIC_HOME_PATH}
             aria-label="Zaturno CRM: página inicial"
             onClick={onClick}
-            className={cn("shrink-0 rounded-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", linkClassName)}
+            className={cn("shrink-0 rounded-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", linkClassName)}
         >
             {children ?? <ZaturnoLogo {...logo} />}
         </Link>
