@@ -9,7 +9,9 @@ import { brandCss, brandFromColor, brandStyle } from "@/lib/zaturno/whitelabel"
 
 /**
  * Destaque da paleta de fábrica da plataforma (Zaturno, tema claro: o neon escurecido para o contraste): o que
- * vale com cor inválida. Um teste confere que é o mesmo de `derivePlatformTheme` com a cor de fábrica.
+ * vale com cor inválida. Um teste confere que é o mesmo de `derivePlatformTheme` com a cor de fábrica. É só o valor de
+ * referência: a interface de uma empresa sem cor não aplica marca nem `--chart-*` próprios e herda do `<html>` o
+ * tema salvo na integração Tema (`companyThemeStyle` e `companyChartStyle` devolvem vazio).
  */
 export const PLATFORM_PRIMARY = "#00844A"
 

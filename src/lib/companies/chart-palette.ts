@@ -52,3 +52,11 @@ export function brandChartPalette(colors: CompanyColors | null | undefined): str
 export function chartPaletteStyle(palette: readonly string[]): CSSProperties {
     return Object.fromEntries(palette.filter((color) => HEX.test(color)).map((color, index) => [`--chart-${index + 1}`, color])) as CSSProperties
 }
+
+/**
+ * `--chart-*` do dashboard de uma empresa: com cor própria, a paleta dela; sem cor válida, nada — o contêiner herda a
+ * paleta do `<html>`, que é a do tema salvo da plataforma (integração Tema), e não a de fábrica.
+ */
+export function companyChartStyle(colors: CompanyColors | null | undefined): CSSProperties {
+    return resolveTheme(colors).platform ? {} : chartPaletteStyle(brandChartPalette(colors))
+}

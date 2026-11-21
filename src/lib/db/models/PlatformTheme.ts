@@ -5,7 +5,7 @@ import { PLATFORM_ASSETS, type PlatformAsset } from "@/lib/platform-theme/assets
  * Tema da plataforma (`platform_theme`, documento único `_id: "global"`), administrado na integração "Tema"
  * (ZC-3). Recurso GLOBAL, como as integrações: vale no login, no hub, na administração e nas empresas sem cor
  * própria. `primaria` ausente/`null` = cor de fábrica; arquivo ausente = padrão de fábrica (`public/brand/`).
- * `version` protege contra edição concorrente da cor.
+ * `version` protege contra edição concorrente da cor (só a cor a incrementa; os arquivos salvam na hora, sem versão).
  */
 export interface PlatformThemeAssetDoc {
     key: string

@@ -134,7 +134,9 @@ async function saveAsset(asset: PlatformAsset, value: IPlatformTheme["assets"][P
     const previous = before?.assets?.[asset] ?? null
     await PlatformTheme.updateOne(
         { _id: PLATFORM_THEME_ID },
-        { $set: { [`assets.${asset}`]: value, updatedBy: actor.userId, updatedAt: new Date() }, $inc: { version: 1 } },
+        // Sem `$inc` da versão: ela protege só a cor. Enviar um logo não pode descartar a cor que outra pessoa (ou a
+        // mesma tela) ainda está editando, nem fazer o "Salvar" da cor dar 409.
+        { $set: { [`assets.${asset}`]: value, updatedBy: actor.userId, updatedAt: new Date() } },
         { upsert: true },
     )
     if (previous?.key && previous.key !== value?.key) await removeStored(previous.key)

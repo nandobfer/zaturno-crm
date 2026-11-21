@@ -100,6 +100,8 @@ describe('arquivos de marca', () => {
     expect(mocks.updateOne).toHaveBeenCalledWith({ _id: 'global' }, expect.objectContaining({ $set: expect.objectContaining({ 'assets.logoNome': expect.objectContaining({ key, contentType: 'image/png' }) }) }), { upsert: true })
     expect(mocks.deleteFile).toHaveBeenCalledWith('platform/brand/logoNome-1.webp')
     expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'TemaPlataforma', antes: { logoNome: 'platform/brand/logoNome-1.webp' }, depois: { logoNome: key } }))
+    // A versão é só da cor: enviar um arquivo não a muda (a cor pendente de outra tela continua salvável).
+    expect(mocks.updateOne.mock.calls[0]![1]).not.toHaveProperty('$inc')
     expect(mocks.publish).toHaveBeenCalledWith(['private-platform-theme'], 'platform-theme-updated', expect.any(Object))
   })
 

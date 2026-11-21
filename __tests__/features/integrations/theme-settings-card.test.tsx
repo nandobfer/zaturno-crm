@@ -77,6 +77,17 @@ describe('integração Tema', () => {
     await waitFor(() => expect(mocks.saveColor).toHaveBeenCalledWith({ primaria: null, version: 3 }))
   })
 
+  it('enviar um logo (dados novos, mesma versão da cor) não descarta a cor ainda não salva', async () => {
+    const { rerender } = render(<ThemeSettingsCard />)
+    fireEvent.change(hex(), { target: { value: '#2196F3' } })
+    const after = settings(null)
+    after.assets.icone = asset('/api/platform-theme/assets/icone?v=2', true)
+    mocks.query.mockReturnValue({ data: after, isLoading: false, isError: false, refetch: vi.fn() })
+    rerender(<ThemeSettingsCard />)
+    expect(hex().value).toBe('#2196F3')
+    expect(within(screen.getByTestId('platform-asset-icone')).getByRole('button', { name: 'Restaurar padrão' })).toBeTruthy()
+  })
+
   it('hexadecimal inválido: mensagem em pt-BR e Salvar travado', async () => {
     render(<ThemeSettingsCard />)
     fireEvent.change(hex(), { target: { value: 'verde' } })

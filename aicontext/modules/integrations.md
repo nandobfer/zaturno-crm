@@ -139,6 +139,18 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 
 ### Tema (cor e marca da plataforma)
 
+> **Decisão do dono (ZC-3, issue #3, 21/11/2026, no planejamento da tarefa):** a pedido do dono, a paleta
+> verde neon deixou de ser fixa em `crm.css` e virou a integração "Tema", para os admins configurarem o tema do
+> Zaturno: "Deixe como padrão esse verde neon. No caso, a cor primária. As outras cores devem ser derivadas dela.
+> Logo e ícones também devem ser uploadados, similar a como é feito na identidade da empresa." Nas mesmas
+> respostas o dono escolheu **tempo real para todos** (canal `private-platform-theme`), **upload opcional das
+> versões para fundo claro** e as permissões **`integrations.tema.view` + `.edit`** (sem `explore`). Isso amplia
+> o critério "mudanças só em tokens e assets" da issue: entram a coleção `platform_theme`, as rotas
+> `/api/integrations/tema/*`, a rota pública `/api/platform-theme/assets/*`, as permissões e o canal. Consequência
+> registrada na mesma decisão: o favicon sai por `generateMetadata` (ver o guia de tema), e não por
+> `src/app/icon.png`/`apple-icon.png`, porque a convenção de arquivo do Next teria prioridade e o favicon
+> enviado nunca apareceria; `src/app/icon.svg` foi removido como pedido.
+
 - Integração só de configuração (ZC-3), global, em `/administracao/integracoes/tema`, com o card próprio
   `components/tema/ThemeSettingsCard` (sem campos públicos nem segredos no catálogo). Permissões
   `integrations.tema.view` e `integrations.tema.edit` (sensível), sem `explore` (`exploreKey` é opcional no
@@ -154,7 +166,9 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   escurece a principal. "Trocar"/"Enviar" salva na hora; "Restaurar padrão" (com confirmação) apaga o enviado.
   Sem envio, os arquivos de fábrica de `public/brand/`.
 - **Persistência**: coleção `platform_theme`, documento `global` (`primaria`, `assets.{arquivo}` com
-  `{ key, contentType, atualizadoEm }`, `version`). S3 em `platform/brand/{arquivo}-{timestamp}.{ext}`.
+  `{ key, contentType, atualizadoEm }`, `version`). A `version` protege **só a cor**: enviar ou restaurar um
+  arquivo salva na hora sem mudar a versão, para não descartar a cor que está sendo editada nem fazer o "Salvar" da
+  cor dar 409. S3 em `platform/brand/{arquivo}-{timestamp}.{ext}`.
 - **API**: `GET`/`PATCH /api/integrations/tema/settings` (`view`/`edit`; versão otimista, 409 em conflito; campo
   desconhecido ou cor fora do formato → 400) e `POST`/`DELETE /api/integrations/tema/assets/{arquivo}` (`edit`;
   arquivo desconhecido → 404). **Pública** (logos no login e favicon sem sessão):

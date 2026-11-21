@@ -89,6 +89,8 @@ visual.
 
 ## Tema da plataforma (integração Tema, ZC-3)
 
+- **Origem**: decisão do dono no planejamento da ZC-3 (issue #3, 21/11/2026) de tornar a paleta configurável a
+  partir de uma cor primária, com logos e ícones enviados — registro completo em `modules/integrations.md`, "Tema".
 - **Uma cor só**: a cor primária da integração Tema (Administração › Integrações › Tema; de fábrica, o neon
   `#29FA94` da tela de referência). `derivePlatformTheme` (`src/lib/platform-theme/derive.ts`, OKLCH) tira dela:
   - **marca** (5 valores por tema): no Escuro, a própria primária (o neon é preservado; só clareia se o texto
@@ -125,7 +127,9 @@ visual.
   `:root` e a marca de um contêiner não aparece (teste `__tests__/lib/companies/theme-css.test.ts`). Cores
   fixas de dado (etapas do funil, SLA, WhatsApp) seguem no `@theme` normal e não mudam por empresa.
 - Componentes usam **apenas tokens**; nunca cor de marca fixa (`bg-[#0a5]`, `text-green-600` para a marca).
-- Gráficos: `--chart-1..6` continuam gerados da cor da marca (`chart-palette.ts`), já ajustada pelo whitelabel.
+- Gráficos: `--chart-1..6` continuam gerados da cor da marca (`chart-palette.ts`), já ajustada pelo whitelabel. No
+  dashboard, `companyChartStyle` só fixa a paleta da empresa quando ela tem cor válida; sem cor, o contêiner herda
+  do `<html>` a paleta do tema salvo da plataforma (nunca a do verde de fábrica).
 
 ## Tema de cada pessoa
 
@@ -167,7 +171,8 @@ visual.
   `.zt-logo-dark`, inclusive na barra no painel verde). Os arquivos vêm da integração Tema pelo
   `PlatformBrandProvider` do layout raiz; de fábrica, `public/brand/` (`zaturno-logo-nome*.webp`,
   `zaturno-icone-transparente*.webp`, versões escuras geradas dos anexos). O símbolo tem no mínimo 32px.
-- Favicon: por `generateMetadata` no layout raiz (`icons`), não por `src/app/icon.*` (a convenção de arquivo do
+- Favicon (desvio de `src/app/icon.png`/`apple-icon.png` pedido na issue #3, aceito junto da decisão da integração
+  Tema): por `generateMetadata` no layout raiz (`icons`), não por `src/app/icon.*` (a convenção de arquivo do
   Next venceria o enviado): o ícone com fundo enviado na integração Tema ou, de fábrica,
   `public/brand/zaturno-favicon-512.png` e `zaturno-apple-icon-180.png`.
 - O login só aponta para `/sign-up` quando o cadastro está aberto (perfil padrão válido na integração

@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import { PAGE_TITLES } from "@/features/layout/page-titles"
 import { notFound } from "next/navigation"
 import { getCompanyContext } from "@/lib/auth/server"
-import { brandChartPalette, chartPaletteStyle } from "@/lib/companies/chart-palette"
+import { companyChartStyle } from "@/lib/companies/chart-palette"
 import { DashboardView } from "@/features/dashboard/components/DashboardView"
 import { PageHeader } from "@/features/layout/components/PageHeader"
 import { ProvisionalHome } from "@/features/layout/components/ProvisionalHome"
@@ -32,7 +32,7 @@ export default async function DashboardPage({ params }: { params: Promise<{ slug
     const agentInUse = ctx.can("sales_agent.view") && (await isSalesAgentInUse(ctx.companyId))
     // Cores dos gráficos geradas da cor da marca da empresa, como variáveis `--chart-1..6`.
     return (
-        <div style={chartPaletteStyle(brandChartPalette(ctx.company.cores))} className="space-y-6">
+        <div style={companyChartStyle(ctx.company.cores)} className="space-y-6">
             {heading}
             <DashboardView agentInUse={agentInUse} />
         </div>
