@@ -179,8 +179,8 @@ export function buildInstructions(context: AgentContext): string {
                   "Compras anteriores: pode citar o produto e a data aproximada (mês). NUNCA cite valor, nota fiscal, filial, vendedor ou quantidade. Contato não identificado nunca ouve histórico.",
                   "Frota: só orienta suas perguntas; NUNCA a cite nem diga que tem a informação. Se o cliente falar da frota, pode usar o que ele disse.",
               ]),
-        section("Memória do contato", "Use as ferramentas de memória para registrar, atualizar ou remover fatos úteis para os próximos atendimentos (preferências, aplicação, o que o cliente contou). Não registre dados sensíveis, preços nem o que já está no cadastro."),
-        section("Memórias e instruções permanentes", [...context.memorias.globais, ...context.memorias.empresa].map((text) => `- ${text}`)),
+        section("Memória do contato", "Use as ferramentas de memória para registrar, atualizar ou remover fatos úteis para os próximos atendimentos (preferências, aplicação, o que o cliente contou). Não registre dados sensíveis, preços nem o que já está no cadastro. Para atualizar ou remover, use o id da memória (o que vem depois de # na seção \"Memórias do contato\", sem o #)."),
+        section("Memórias e instruções permanentes", context.memorias.permanentes),
         "Ao terminar, chame SEMPRE a ferramenta `responder` com as mensagens e os registros do turno.",
     ]
         .filter(Boolean)
@@ -215,7 +215,7 @@ export function buildTurnPrompt(context: AgentContext, state: SessionState, inco
         ]),
         section("Perfil de compra", profileLines),
         context.campanha ? section("Resposta a campanha", `O cliente recebeu a campanha "${context.campanha.nome}" com a mensagem:\n${context.campanha.mensagem}\nContinue a partir dela.`) : "",
-        section("Memórias do contato", context.memorias.contato.map((memory) => `- [${memory.id}] ${memory.texto}`)),
+        section("Memórias do contato", context.memorias.contato),
         section("Já registrado neste atendimento", [
             state.qualificacao.length ? `Informações: ${state.qualificacao.map((info) => `${info.informacao} = ${info.valor} (${info.origem}${info.confirmada ? "" : ", a confirmar"})`).join("; ")}` : "Nenhuma informação qualificada ainda.",
             state.escolhidos.length ? `Escolhidos: ${state.escolhidos.map((item) => `${item.nome} (${item.productId}) × ${item.quantidade ?? "?"}`).join("; ")}` : "",

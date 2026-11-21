@@ -14,8 +14,8 @@ import { ProviderModelCard } from "../ProviderModelCard"
 import { useFeatureForm } from "../useFeatureForm"
 
 /**
- * Aba "Resumo": formata e resume as memórias (globais, da empresa e do contato) e dá acabamento à
- * nota de passagem do Agente Vendedor. Cópia de "Resumos de tarefas" do my-tasks.
+ * Aba "Resumo": dá acabamento à necessidade da nota de passagem do Agente Vendedor. As memórias não
+ * passam por ele (o título vem do Redator do Engramind). Cópia de "Resumos de tarefas" do my-tasks.
  */
 export function SummaryFeatureTab({ onDirtyChange, readOnly }: { onDirtyChange: (dirty: boolean) => void; readOnly: boolean }) {
     const query = useAiFeature("summary")
@@ -31,7 +31,7 @@ export function SummaryFeatureTab({ onDirtyChange, readOnly }: { onDirtyChange: 
         <FeatureFormShell
             id="ai-summary-enabled"
             label="Resumo"
-            description="Revisa o texto das memórias antes de salvar e gera o resumo de uma linha mostrado nas listas. Desligado, a memória é salva como escrita"
+            description="Dá acabamento à necessidade da nota de passagem do Agente Vendedor. Desligado, o texto é cortado no tamanho máximo"
             enabled={form.watch("enabled")}
             onEnabledChange={(value) => form.setValue("enabled", value, { shouldDirty: true, shouldValidate: true })}
             availability={data.availability}

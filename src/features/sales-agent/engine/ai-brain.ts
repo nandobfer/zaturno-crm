@@ -298,7 +298,7 @@ export function createAiBrain(settings: AiBrainSettings): AgentBrain {
                     },
                 }),
                 atualizar_memoria_contato: tool({
-                    description: "Atualiza uma memória existente do contato (pelo id).",
+                    description: "Atualiza uma memória existente do contato pelo id (o que vem depois de # na seção \"Memórias do contato\", sem o #).",
                     inputSchema: z.object({ id: z.string(), texto: z.string().min(3).max(500) }),
                     execute: async ({ id, texto }) => {
                         const saved = withEffect(await request.memory.update(id, texto))
@@ -307,7 +307,7 @@ export function createAiBrain(settings: AiBrainSettings): AgentBrain {
                     },
                 }),
                 remover_memoria_contato: tool({
-                    description: "Remove uma memória do contato que deixou de valer (pelo id).",
+                    description: "Remove uma memória do contato que deixou de valer, pelo id (o que vem depois de # na seção \"Memórias do contato\", sem o #).",
                     inputSchema: z.object({ id: z.string() }),
                     execute: async ({ id }) => {
                         const removed = withEffect(await request.memory.remove(id))

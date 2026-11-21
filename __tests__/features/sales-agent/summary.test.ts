@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildHandoffSummary, playLine } from '@/features/sales-agent/utils/summary'
-import { fallbackSummary, parseFormattedMemory, truncateAtWord } from '@/features/ai/summary'
+import { fallbackSummary, truncateAtWord } from '@/features/ai/summary'
 import { parseSuggestion } from '@/features/sales-agent/services/cards-service'
 
 const input = {
@@ -64,12 +64,7 @@ describe('nota de resumo da passagem', () => {
   })
 })
 
-describe('uso "Resumo" (memórias)', () => {
-  it('lê o JSON do modelo com cerca de código', () => {
-    expect(parseFormattedMemory('```json\n{"texto":"Não  atendemos frota grande.","resumo":"**Frota grande** fora"}\n```', 80)).toEqual({ texto: 'Não atendemos frota grande.', resumo: 'Frota grande fora' })
-    expect(parseFormattedMemory('sem json', 80)).toBeNull()
-  })
-
+describe('uso "Resumo"', () => {
   it('resumo de reserva corta em palavra', () => {
     expect(fallbackSummary('Atenda sempre com cordialidade. Depois cite a linha.', 80)).toBe('Atenda sempre com cordialidade')
     expect(truncateAtWord('uma frase bem comprida para cortar', 15)).toBe('uma frase bem…')

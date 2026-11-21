@@ -16,7 +16,7 @@ import { KEY_RING_INTEGRATION_IDS } from '@/lib/integrations/key-ring'
 
 describe('catálogo de integrações do CRM', () => {
   it('traz exatamente as integrações ativas do CRM (cópia do Smart Desk)', () => {
-    expect([...INTEGRATION_IDS]).toEqual(['auth', 'pusher', 'smtp', 'storage_s3', 'crm_api', 'crons', 'cep', 'ai', 'ai_gemini', 'ai_openai', 'ai_anthropic', 'ai_opencode_go', 'ai_deepseek', 'ai_jev', 'atendimento'])
+    expect([...INTEGRATION_IDS]).toEqual(['auth', 'pusher', 'smtp', 'storage_s3', 'crm_api', 'crons', 'cep', 'ai', 'ai_gemini', 'ai_openai', 'ai_anthropic', 'ai_opencode_go', 'ai_deepseek', 'ai_jev', 'atendimento', 'engramind'])
     // "Agentes" saiu de "Em desenvolvimento": virou a integração "Inteligência artificial" (Agente Vendedor).
     expect(IN_DEVELOPMENT_INTEGRATIONS.map((item) => item.id)).toEqual([])
   })
@@ -32,6 +32,21 @@ describe('catálogo de integrações do CRM', () => {
     expect(def.publicFields.find((field) => field.key === 'clientId')?.env).toEqual(['GOOGLE_CLIENT_ID'])
     expect(def.secretFields).toEqual([expect.objectContaining({ key: 'clientSecret', env: ['GOOGLE_CLIENT_SECRET'] })])
     expect([def.viewKey, def.editKey, def.exploreKey]).toEqual(['integrations.auth.view', 'integrations.auth.edit', 'integrations.auth.explore'])
+  })
+
+  it('Engramind: URL base e token do app editáveis; token do agente e segredo do webhook só pela configuração automática', () => {
+    const def = getIntegrationDef('engramind')
+    expect(def.publicFields.map((field) => [field.key, field.kind, field.required ?? false])).toEqual([
+      ['baseUrl', 'url', true],
+      ['publicAppUrl', 'url', false],
+    ])
+    expect(def.secretFields.map((field) => [field.key, field.managed ?? false])).toEqual([
+      ['appToken', false],
+      ['webhookSecret', true],
+      ['agentToken', true],
+    ])
+    expect(def.secretFields.find((field) => field.key === 'appToken')?.env).toEqual(['ENGRAMIND_APP_TOKEN'])
+    expect([def.viewKey, def.editKey, def.exploreKey]).toEqual(['integrations.engramind.view', 'integrations.engramind.edit', 'integrations.engramind.explore'])
   })
 
   it('Atendimento: só preferências, com o perfil no balão "só de quem não é o responsável" por padrão', () => {

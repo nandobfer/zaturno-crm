@@ -5,6 +5,7 @@ import { EMPTY_STATE, type AgentBrain, type AgentContext, type BrainDecision, ty
 import { commerceToolsFor } from '@/features/sales-agent/engine/ai-brain'
 import { UNCONFIRMED_PRICE_REPLY } from '@/features/sales-agent/constants'
 import { buildJevTurnQuestions, JEV_TURN_RECORD, parseJevTurnAnswers } from '@/features/sales-agent/utils/jev-turn'
+import { formatSimulatedContactBlock } from '@/features/sales-agent/utils/memory-block'
 import { DEFAULT_SALES_AGENT_CONFIG } from '@/features/sales-agent/schemas'
 import { filterCatalog, toCatalogProduct } from '@/features/sales-agent/services/catalog-service'
 import type { CustomFieldDto } from '@/features/custom-fields/types'
@@ -29,7 +30,7 @@ const context = (patch: Partial<AgentContext> = {}): AgentContext => ({
   config: { ...DEFAULT_SALES_AGENT_CONFIG, geral: { ...DEFAULT_SALES_AGENT_CONFIG.geral, nome: 'Ana' } },
   instrucoesBase: 'Base',
   maxMessageLength: 700,
-  memorias: { globais: [], empresa: [], contato: [] },
+  memorias: { permanentes: '', contato: '' },
   fichas: [],
   atributos: [],
   familiaRotulo: null,
@@ -448,5 +449,28 @@ describe('runAgentTurn com o JEV (pontos fixos, três faixas)', () => {
     const result = await runAgentTurn({ context: context(), state: started, incoming: text('quero ver pneu') }, { brain: brainOf(decision({ mensagens: [], passagem: { motivo: 'quer_comprar', assunto: null } })), catalog, memory })
     expect(result.passagem).toEqual({ motivo: 'quer_comprar', assunto: null })
     expect(result.trace.jev ?? null).toBeNull()
+  })
+})
+
+describe('memórias do Engramind no prompt (ZC-2)', () => {
+  const permanentes = '<memories>\n#m_000001: Nunca prometa prazo de entrega.\n</memories>'
+  const contato = '<memories>\n#m_000002: Prefere pneus Michelin.\n</memories>'
+
+  it('instruções permanentes (global + empresa) entram sem alteração no prompt de sistema', () => {
+    const instructions = buildInstructions(context({ memorias: { permanentes, contato } }))
+    expect(instructions).toContain(`## Memórias e instruções permanentes\n${permanentes}`)
+    expect(instructions).not.toContain('Prefere pneus Michelin.')
+    expect(instructions).toContain('use o id da memória')
+  })
+
+  it('memórias do contato entram no prompt do turno com os ids; vazias, a seção some', () => {
+    const turn = buildTurnPrompt(context({ memorias: { permanentes, contato } }), EMPTY_STATE, text('oi'))
+    expect(turn).toContain(`## Memórias do contato\n${contato}`)
+    expect(turn).not.toContain('Nunca prometa prazo')
+    expect(buildTurnPrompt(context(), EMPTY_STATE, text('oi'))).not.toContain('## Memórias do contato')
+  })
+
+  it('o simulador formata as memórias em memória no mesmo formato de linha', () => {
+    expect(formatSimulatedContactBlock([{ id: 'sim-1', texto: 'Usa Hilux\n2020' }, { id: 'sim-2', texto: '  ' }])).toBe('#sim-1: Usa Hilux 2020')
   })
 })

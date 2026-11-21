@@ -109,9 +109,9 @@ export const SUMMARY_MAX_LENGTH_MIN = 40
 export const SUMMARY_MAX_LENGTH_MAX = 200
 export const SUMMARY_MAX_LENGTH_DEFAULT = 80
 
-export const DEFAULT_SUMMARY_INSTRUCTIONS = `Você organiza instruções e memórias de um agente de vendas.
+export const DEFAULT_SUMMARY_INSTRUCTIONS = `Você resume textos de um agente de vendas (ex.: a necessidade da nota de passagem).
 - Corrija ortografia e pontuação, deixe o texto claro e direto, em português do Brasil, sem mudar o sentido nem acrescentar fatos.
-- Escreva um resumo de UMA linha, curto, que identifique a memória numa lista.`
+- Seja curto: o resumo identifica o assunto numa lista.`
 
 /**
  * Pontos fixos em que o Agente Vendedor consulta o JEV (uma pergunta sim/não cada). Os quatro

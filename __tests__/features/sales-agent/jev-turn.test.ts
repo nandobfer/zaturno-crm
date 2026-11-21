@@ -26,7 +26,7 @@ const context = (patch: Partial<AgentContext> = {}): AgentContext => ({
   config: { ...DEFAULT_SALES_AGENT_CONFIG, assuntos: topics() },
   instrucoesBase: 'Base',
   maxMessageLength: 700,
-  memorias: { globais: [], empresa: [], contato: [] },
+  memorias: { permanentes: '', contato: '' },
   fichas: [],
   atributos: [],
   familiaRotulo: null,

@@ -28,6 +28,7 @@ export const PUBLIC_ROUTES_OUTSIDE_SPEC = [
     "/sign-up(.*)",
     "/api/auth/(.*)",
     "/api/routines/(.*)",
+    "/api/engramind/webhook",
     "/api/openapi.json",
     "/api/docs",
 ] as const

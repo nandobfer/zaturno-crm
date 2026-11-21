@@ -151,7 +151,7 @@ export const DEFAULT_SALES_AGENT_FEATURE: SalesAgentFeatureSettings = {
     jev: DEFAULT_JEV_DECISION,
 }
 
-/** Uso "Resumo" (formata e resume memórias e a nota da passagem) — mesmo schema na tela e na API. */
+/** Uso "Resumo" (acabamento da necessidade da nota de passagem) — mesmo schema na tela e na API. */
 export const summaryFeatureSchema = z
     .object({
         ...modelFields,
@@ -310,7 +310,7 @@ export function fallbackChoice(fallback: { provider: AiProviderId | null; model:
     return { provider: fallback.provider, model: fallback.model, variant: fallback.variant ?? null }
 }
 
-/** Memória (global, da empresa ou do contato): o texto livre é formatado pelo Resumo antes de salvar. */
+/** Memória (global, da empresa ou do contato), gravada no Engramind como escrita (o título vem do Redator). */
 export const MEMORY_TEXT_MAX = 2000
 export const memoryInputSchema = z.object({
     texto: z.string().trim().min(3, "Escreva a memória").max(MEMORY_TEXT_MAX, "Até 2.000 caracteres"),

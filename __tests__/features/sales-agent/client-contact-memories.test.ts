@@ -5,10 +5,6 @@ const mocks = vi.hoisted(() => ({
   requireCompany: vi.fn(),
   findScopedClient: vi.fn(),
   contacts: [] as Array<{ _id: string; nome: string }>,
-  memories: [] as Array<Record<string, unknown>>,
-  memory: null as Record<string, unknown> | null,
-  findOneFilter: vi.fn(),
-  updateOne: vi.fn(),
   recordAudit: vi.fn(),
   publishCompanyEvent: vi.fn(),
   publishToConversation: vi.fn(),
@@ -20,20 +16,13 @@ const chain = (value: () => unknown) => {
 }
 
 vi.mock('@/lib/auth/server', () => ({ requireCompany: mocks.requireCompany }))
-vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
+vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }) }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
-vi.mock('@/lib/pusher/channels', () => ({ publishCompanyEvent: mocks.publishCompanyEvent }))
-vi.mock('@/lib/db/models/ContactMemory', () => ({
-  ContactMemory: {
-    find: () => chain(() => mocks.memories),
-    findOne: (filter: unknown) => {
-      mocks.findOneFilter(filter)
-      return chain(() => mocks.memory)
-    },
-    updateOne: mocks.updateOne,
-  },
-}))
+vi.mock('@/lib/pusher/channels', () => ({ publishCompanyEvent: mocks.publishCompanyEvent, publishToChannels: vi.fn() }))
+vi.mock('@/lib/integrations/config', async () => (await import('../../helpers/engramind-env')).configMock)
+vi.mock('@/lib/integrations/debug', () => ({ integrationDebug: () => ({ warn: vi.fn(), response: vi.fn() }) }))
+vi.mock('@/features/engramind/server/models', async () => (await import('../../helpers/engramind-env')).modelsMock())
 vi.mock('@/lib/db/models/Contact', () => ({ Contact: { find: () => chain(() => mocks.contacts), findOne: () => chain(() => ({ clientId: 'cl1' })) } }))
 vi.mock('@/lib/db/models/Client', () => ({ Client: { findOne: () => chain(() => ({ filialId: '111111111111111111111111' })) } }))
 vi.mock('@/lib/db/models/Conversation', () => ({ Conversation: { find: () => chain(() => [{ _id: 'conv1', companyId: 'aaaaaaaaaaaaaaaaaaaaaaaa' }]) } }))
@@ -41,7 +30,6 @@ vi.mock('@/features/clients/services/client-access', () => ({ findScopedClient: 
 vi.mock('@/features/conversations/services/conversation-access', () => ({ findScopedConversation: vi.fn() }))
 vi.mock('@/features/conversations/services/conversation-events', () => ({ publishToConversation: mocks.publishToConversation, recordConversationEvent: vi.fn() }))
 vi.mock('@/features/users/services/user-display-names', () => ({ userDisplayNames: vi.fn(async () => new Map()) }))
-vi.mock('@/features/ai/server/summary', () => ({ formatMemory: vi.fn(async (texto: string) => ({ texto, resumo: texto, formatadaPorIa: true })) }))
 
 import { GET } from '@/app/api/[slug]/clients/[id]/contact-memories/route'
 import { DELETE } from '@/app/api/[slug]/clients/[id]/contact-memories/[memoryId]/route'
@@ -49,12 +37,20 @@ import { AuthorizationError } from '@/lib/auth/errors'
 import { DomainError } from '@/lib/auth/company-route'
 import { buildAuthContext, buildCompanyContext } from '@/lib/auth/context'
 import { companyCtx, IDS, makeCompany, makeRoleRow, makeUser, vinculo } from '../../helpers/auth'
+import { env, resetEngramindEnv } from '../../helpers/engramind-env'
+import { contactChannel } from '@/features/engramind/constants'
 
 const CT1 = 'c1c1c1c1c1c1c1c1c1c1c1c1'
 const CT2 = 'c2c2c2c2c2c2c2c2c2c2c2c2'
-const MEM = 'e0e0e0e0e0e0e0e0e0e0e0e0'
-const at = new Date('2026-10-20T10:00:00Z')
-const row = (id: string, contactId: string, resumo: string) => ({ _id: id, companyId: IDS.companyA, contactId, texto: resumo, resumo, origem: 'agente', ativa: true, updatedBy: 'agente', createdAt: at, updatedAt: at })
+const CT_OTHER = 'c3c3c3c3c3c3c3c3c3c3c3c3'
+
+/** Memória gravada pelo agente no canal do contato (Engramind falso). */
+async function seed(contactId: string, text: string): Promise<string> {
+  const channel = contactChannel(IDS.companyA, contactId)
+  env.fake.addChannel(channel)
+  const response = await env.fake.fetch('https://engramind.test/v1/memories', { method: 'POST', headers: { Authorization: `Bearer ${env.values.agentToken}` }, body: JSON.stringify({ channel, text, origin: { source: 'agente-vendedor', label: 'Agente Vendedor' } }) })
+  return ((await response.json()) as { memory: { id: string } }).memory.id
+}
 
 const readOnlyCtx = () => {
   const role = makeRoleRow('vendedor', { permissoes: ['clients.view'] })
@@ -64,13 +60,17 @@ const readOnlyCtx = () => {
 const params = (extra: Record<string, string> = {}) => ({ params: Promise.resolve({ slug: 'acme', id: 'cl1', ...extra }) })
 const req = (method = 'GET') => new NextRequest('http://x/api/acme/clients/cl1/contact-memories', { method })
 
-beforeEach(() => {
+let MEM = ''
+
+beforeEach(async () => {
   vi.clearAllMocks()
+  resetEngramindEnv()
   mocks.requireCompany.mockResolvedValue(companyCtx(['admin']))
   mocks.findScopedClient.mockResolvedValue({ _id: 'cl1', filialId: IDS.branch1 })
   mocks.contacts = [{ _id: CT1, nome: 'Helena' }]
-  mocks.memories = [row('m1', CT1, 'Hilux 2020 para trabalho'), row('m2', CT1, 'Prefere Michelin'), row('m3', CT1, 'Entrega em Pato Branco')]
-  mocks.memory = row(MEM, CT1, 'Prefere Michelin')
+  await seed(CT1, 'Hilux 2020 para trabalho')
+  MEM = await seed(CT1, 'Prefere Michelin')
+  await seed(CT1, 'Entrega em Pato Branco')
 })
 
 describe('Memórias do agente na ficha do cliente (API)', () => {
@@ -85,9 +85,10 @@ describe('Memórias do agente na ficha do cliente (API)', () => {
 
   it('cliente com mais de um contato: cada memória traz o nome do contato', async () => {
     mocks.contacts = [{ _id: CT1, nome: 'Helena' }, { _id: CT2, nome: 'Paulo' }]
-    mocks.memories = [row('m1', CT1, 'A'), row('m2', CT2, 'B')]
-    const data = (await (await GET(req(), params())).json()).data as Array<{ contato: string }>
-    expect(data.map((item) => item.contato)).toEqual(['Helena', 'Paulo'])
+    await seed(CT2, 'Prefere ligação à tarde')
+    const data = (await (await GET(req(), params())).json()).data as Array<{ resumo: string; contato: string }>
+    expect(data.map((item) => item.contato)).toEqual(['Helena', 'Helena', 'Helena', 'Paulo'])
+    expect(data.at(-1)!.resumo).toBe('Prefere ligação à tarde')
   })
 
   it('cliente fora do escopo ou de outra empresa: 404', async () => {
@@ -103,8 +104,7 @@ describe('Memórias do agente na ficha do cliente (API)', () => {
   it('exclui (arquiva) com a permissão, auditado e avisando a ficha e a conversa', async () => {
     const res = await DELETE(req('DELETE'), params({ memoryId: MEM }))
     expect(res.status).toBe(200)
-    expect(mocks.findOneFilter).toHaveBeenCalledWith(expect.objectContaining({ _id: MEM, companyId: IDS.companyA, contactId: { $in: [CT1] }, ativa: true }))
-    expect(mocks.updateOne).toHaveBeenCalledWith({ _id: MEM }, { $set: expect.objectContaining({ ativa: false }) })
+    expect(env.fake.state.memories.get(MEM)!.status).toBe('archived')
     expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'MemoriaContato', acao: 'EXCLUIR' }))
     expect(mocks.publishCompanyEvent).toHaveBeenCalledWith(expect.objectContaining({ event: 'client-contact-memories-updated', payload: { clientId: 'cl1' } }))
     expect(mocks.publishToConversation).toHaveBeenCalledWith(expect.objectContaining({ _id: 'conv1' }), 'contact-memories-updated', { conversationId: 'conv1' })
@@ -114,12 +114,18 @@ describe('Memórias do agente na ficha do cliente (API)', () => {
     mocks.requireCompany.mockResolvedValue(readOnlyCtx())
     expect((await GET(req(), params())).status).toBe(200)
     expect((await DELETE(req('DELETE'), params({ memoryId: MEM }))).status).toBe(403)
-    expect(mocks.updateOne).not.toHaveBeenCalled()
+    expect(env.fake.state.memories.get(MEM)!.status).toBe('active')
   })
 
   it('memória de um contato de outro cliente: 404', async () => {
-    mocks.memory = null
-    expect((await DELETE(req('DELETE'), params({ memoryId: MEM }))).status).toBe(404)
-    expect(mocks.updateOne).not.toHaveBeenCalled()
+    const other = await seed(CT_OTHER, 'Memória de outro contato')
+    expect((await DELETE(req('DELETE'), params({ memoryId: other }))).status).toBe(404)
+    expect(env.fake.state.memories.get(other)!.status).toBe('active')
+  })
+
+  it('Engramind fora do ar: 503 acionável', async () => {
+    env.fake.state.down = true
+    const res = await GET(req(), params())
+    expect(res.status).toBe(503)
   })
 })

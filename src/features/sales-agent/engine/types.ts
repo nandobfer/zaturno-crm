@@ -59,7 +59,12 @@ export interface AgentContext {
     /** Instruções-base do uso "Agente Vendedor" (integração de IA). */
     instrucoesBase: string
     maxMessageLength: number
-    memorias: { globais: string[]; empresa: string[]; contato: Array<{ id: string; texto: string }> }
+    /**
+     * Blocos prontos das memórias (Engramind, formato `tagged`, ZC-2): `permanentes` = canal global +
+     * canal da empresa; `contato` = canal do contato, com os ids `#…` que as ferramentas de memória usam.
+     * Vazios sem memórias (ou com o Engramind fora do ar e sem cache).
+     */
+    memorias: { permanentes: string; contato: string }
     fichas: KnowledgeCard[]
     /** Atributos não internos do produto (rótulos e opções) para a qualificação e o filtro. */
     atributos: Array<{ chave: string; rotulo: string; tipo: string; opcoes: string[] }>

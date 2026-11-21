@@ -10,6 +10,7 @@ import { getRawPusherServer } from "@/lib/pusher/server"
 import { PUBLIC_API_SPEC_PATH } from "@/lib/public-api/paths"
 import { lookupCep } from "@/lib/cep"
 import { AI_TESTERS } from "@/features/ai/server/testers"
+import { testEngramind } from "@/features/engramind/server/tester"
 import { describeFetchError, fail, stepSignal, warnResult, type IntegrationTester } from "./types"
 
 // ---------------------------------------------------------------------------
@@ -209,5 +210,6 @@ export const INTEGRATION_TESTERS: Record<IntegrationId, IntegrationTester> = {
     crons: testCrons,
     cep: testCep,
     atendimento: testAtendimento,
+    engramind: testEngramind,
     ...AI_TESTERS,
 }

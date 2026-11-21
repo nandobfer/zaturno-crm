@@ -12,6 +12,7 @@ import {
     PRICE_VIGENCIA_JOB_ID,
     SALES_AGENT_KNOWLEDGE_JOB_ID,
     SALES_AGENT_KNOWLEDGE_CLEANUP_JOB_ID,
+    ENGRAMIND_PENDING_WRITES_JOB_ID,
     VISITS_JOB_ID,
     ALERTS_JOB_ID,
     type CronJobConfig,
@@ -334,6 +335,11 @@ export function registerBuiltInJobs(): void {
     registerInternalJob(SALES_AGENT_KNOWLEDGE_CLEANUP_JOB_ID, async () => {
         const { runKnowledgeCleanup } = await import("@/features/sales-agent/knowledge/cleanup-service")
         return runKnowledgeCleanup()
+    })
+    registerInternalJob(ENGRAMIND_PENDING_WRITES_JOB_ID, async () => {
+        const { flushPendingWrites } = await import("@/features/engramind/server/pending-writes")
+        const result = await flushPendingWrites()
+        return `${result.delivered} entregue(s), ${result.failed} recusada(s), ${result.remaining} na fila`
     })
 }
 

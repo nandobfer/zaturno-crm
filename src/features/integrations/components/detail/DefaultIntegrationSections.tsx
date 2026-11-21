@@ -34,7 +34,7 @@ export function DefaultIntegrationSections({ def, data, draft, setDraft, dirty, 
     const setPublic = (key: string, value: PublicFieldValue | "") =>
         setDraft((prev) => ({ ...prev, publicValues: { ...prev.publicValues, [key]: value } }))
 
-    const secretFields = def.secretFields
+    const secretFields = def.secretFields.filter((field) => !field.managed)
     const regularFields = def.publicFields.filter((field) => field.kind !== "cron-jobs")
     const jobsField = def.publicFields.find((field) => field.kind === "cron-jobs")
 
