@@ -9,8 +9,11 @@ import { fadeUp } from "@/components/motion/presets"
 export const NEW_COMPANY_HREF = "/administracao/empresas/nova"
 
 interface HubEmptyStateProps {
-    /** `none`: nenhuma empresa cadastrada; `no-access`: há empresas, mas nenhum CRM ativo liberado para a pessoa. */
-    reason: "none" | "no-access"
+    /**
+     * `none`: nenhuma empresa cadastrada; `no-access`: há empresas, mas nenhum CRM ativo liberado para a pessoa;
+     * `no-crm`: sem `companies.view` (o total do cadastro é desconhecido), só que a pessoa não tem CRM liberado.
+     */
+    reason: "none" | "no-access" | "no-crm"
     canEdit: boolean
 }
 
@@ -21,6 +24,7 @@ interface HubEmptyStateProps {
 export function HubEmptyState({ reason, canEdit }: HubEmptyStateProps) {
     const reduceMotion = useReducedMotion()
     const none = reason === "none"
+    const unknown = reason === "no-crm"
     return (
         <motion.section
             variants={fadeUp}
@@ -47,14 +51,16 @@ export function HubEmptyState({ reason, canEdit }: HubEmptyStateProps) {
                 </span>
             </div>
             <h2 id="hub-vazio" className="text-lg font-semibold text-foreground">
-                {none ? "Nenhuma empresa cadastrada" : "Nenhum CRM ativo liberado para você"}
+                {none ? "Nenhuma empresa cadastrada" : unknown ? "Nenhum CRM liberado" : "Nenhum CRM ativo liberado para você"}
             </h2>
             <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
                 {none
                     ? canEdit
                         ? "Cadastre a primeira empresa para começar. Cada empresa é um CRM com a própria identidade visual."
                         : "Ainda não há empresas. Peça a quem cadastra empresas para criar a primeira."
-                    : "As empresas cadastradas estão inativas ou fora do seu acesso. Veja o cadastro para ativar ou ajustar."}
+                    : unknown
+                      ? "Você ainda não tem acesso a nenhum CRM. Fale com o administrador do grupo."
+                      : "As empresas cadastradas estão inativas ou fora do seu acesso. Veja o cadastro para ativar ou ajustar."}
             </p>
             {none && canEdit && (
                 <Button asChild appearance="primary" className="mt-6">
@@ -64,7 +70,7 @@ export function HubEmptyState({ reason, canEdit }: HubEmptyStateProps) {
                     </Link>
                 </Button>
             )}
-            {!none && (
+            {reason === "no-access" && (
                 <Button asChild className="mt-6">
                     <Link href="/administracao/empresas">
                         Ver empresas

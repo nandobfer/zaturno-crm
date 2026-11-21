@@ -202,8 +202,19 @@ describe('hub único com o recorte administrativo (#12)', () => {
     expect(mocks.navigate).toHaveBeenCalledWith('/administracao/empresas')
   })
 
-  it('sem companies.edit, o vazio não oferece criar', () => {
+  it('regressão: administrador sem companies.view e sem CRM não lê "Nenhuma empresa cadastrada" (o total é desconhecido)', () => {
     mocks.granted = ['users.view']
+    render(<CompanyHub companies={[]} cargo={null} />)
+    expect(screen.getByRole('heading', { name: 'Nenhum CRM liberado' })).toBeTruthy()
+    expect(screen.getByText('Você ainda não tem acesso a nenhum CRM. Fale com o administrador do grupo.')).toBeTruthy()
+    expect(screen.queryByText('Nenhuma empresa cadastrada')).toBeNull()
+    expect(screen.queryByText('Criar a primeira empresa')).toBeNull()
+    expect(screen.queryByText('Ver empresas')).toBeNull()
+  })
+
+  it('com companies.view sem companies.edit e cadastro vazio: "Nenhuma empresa cadastrada" sem oferecer criar', () => {
+    mocks.granted = ['companies.view']
+    mocks.registry.data = []
     render(<CompanyHub companies={[]} cargo={null} />)
     expect(screen.getByRole('heading', { name: 'Nenhuma empresa cadastrada' })).toBeTruthy()
     expect(screen.queryByText('Criar a primeira empresa')).toBeNull()

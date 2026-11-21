@@ -64,7 +64,8 @@ export function CompanyHub({ mode = "home", companies, cargo }: CompanyHubProps)
         [admin, hub.entries, filters.busca, filters.status],
     )
     const empty = !hub.isLoading && !hub.isError && hub.entries.length === 0
-    const emptyReason = admin || !hub.registryCount ? "none" : "no-access"
+    // Sem `companies.view` o cadastro não é buscado: não dá para afirmar que não há empresas.
+    const emptyReason = admin || hub.registryCount === 0 ? "none" : hub.registryCount === null ? "no-crm" : "no-access"
 
     return (
         <div className="mx-auto w-full max-w-6xl space-y-8">

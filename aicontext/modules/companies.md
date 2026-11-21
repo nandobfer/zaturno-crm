@@ -70,7 +70,9 @@ mesmo app, no mesmo domínio e banco. A empresa é resolvida pelo `slug` da URL.
   - **vazio do administrador** (`HubEmptyState`, animado): sem nenhuma empresa cadastrada, "Nenhuma empresa
     cadastrada" com **"Criar a primeira empresa"** (com `companies.edit`; sem ela, a orientação de pedir a quem
     cadastra); com empresas cadastradas mas nenhum CRM ativo acessível, "Nenhum CRM ativo liberado para você"
-    com **"Ver empresas"** (→ `/administracao/empresas`).
+    com **"Ver empresas"** (→ `/administracao/empresas`); sem `companies.view` (o cadastro não é lido, então não
+    se afirma que não há empresas), "Nenhum CRM liberado" / "Você ainda não tem acesso a nenhum CRM. Fale com o
+    administrador do grupo.", sem ação.
 - **Tempo real** (`useCompanyIdentityRealtime`): mudar capa, logo, cor, nome, descrição, ícone ou fundo do
   menu publica `company-identity-updated` (`{ companyId }`) no canal da empresa e no de cada filial
   (`company-events.ts`); o hub assina o de cada CRM acessível conforme o escopo e recarrega os cartões
