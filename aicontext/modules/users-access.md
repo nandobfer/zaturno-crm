@@ -104,25 +104,41 @@ Arquivos: `src/auth.ts` (NextAuth com configuração montada por requisição), 
 - **"Esqueci minha senha"** (`/forgot-password`, pública, abre com ou sem sessão): mesma moldura, estado
   **"Em desenvolvimento"** (ícone e texto, sem formulário) e o link **"Voltar para a entrada"**. A recuperação de
   senha real ainda não existe.
-- **Autocadastro** (`/sign-up`, `SignUpForm`, `POST /api/auth/register` público), na mesma moldura, com o
-  título **"Crie sua conta"** e o subtítulo da entrada: Nome, E-mail, Senha e
-  Confirmar senha (mín. 8; "As senhas não conferem.") e a caixa obrigatória **"Li e aceito os termos de uso e a
-  política de privacidade."** (links para `/termos` e `/privacidade` em nova aba; sem marcar: "Aceite os termos de
-  uso e a política de privacidade para criar a conta."). A página entrega a versão vigente (`versaoTermos`) e o
-  servidor confere: outra versão → 409 `LEGAL_VERSION_OUTDATED`. Cria a conta com o **perfil padrão**, **sem
-  empresa** e com o **aceite gravado** (`users.aceiteTermos { versao, aceitoEm }`) e já entra em `/inicio`. 409
-  "Já existe uma conta com este e-mail." (inclusive na corrida do índice); 503 `SIGNUP_UNAVAILABLE` sem perfil
-  padrão ou sem termos publicados (a página mostra "Cadastro indisponível"). Celular fica para o "Meu perfil".
-  Auditoria `CRIAR` com `origem: autocadastro` e o `aceiteTermos`.
+- **Autocadastro com a empresa** (`/sign-up`, `SignUpForm`, `POST /api/auth/register` público, ZC-11), na mesma
+  moldura, com o título **"Crie sua conta"** e o subtítulo da entrada. Abas do DS (sempre montadas: trocar de aba
+  não perde o que foi digitado; ponto vermelho na aba com erro):
+  - **Empresa**: "Nome da empresa" e "Identificador na URL" (prefixo `/`, ajuda "Endereço do seu CRM: letras
+    minúsculas, números e hífen."), os mesmos campos do cadastro da administração (`CompanyDataFields`), sem
+    "Empresa ativa" (nasce ativa). O identificador é sugerido pelo nome (`suggestCompanySlug`: minúsculas, sem
+    acento, hífen, até 40; curto ou reservado → vazio) até a pessoa editá-lo à mão.
+  - **Usuário**: Nome, E-mail, Senha e Confirmar senha (mín. 8; "As senhas não conferem.") e a caixa obrigatória
+    **"Li e aceito os termos de uso e a política de privacidade."** (links para `/termos` e `/privacidade` em nova
+    aba; sem marcar: "Aceite os termos de uso e a política de privacidade para criar a conta.").
+  - Um único **"Criar conta"** fora das abas valida as duas (`signUpWithCompanySchema`: `empresa { nome, slug }` +
+    os campos da conta) e abre a aba com erro (Empresa primeiro). Do servidor: `EMAIL_TAKEN` → erro no E-mail e aba
+    Usuário; `SLUG_TAKEN` → erro no identificador e aba Empresa; o resto aparece acima do botão.
+  - Servidor (`registerAccountWithCompany`): perfil padrão e termos vigentes (outra versão → 409
+    `LEGAL_VERSION_OUTDATED`; 503 `SIGNUP_UNAVAILABLE`); e-mail livre (409 "Já existe uma conta com este e-mail.")
+    e slug livre (409 `SLUG_TAKEN`) conferidos **antes** de gravar; cria a empresa (ativa, sem filiais, auditoria
+    `Empresa`/`CRIAR` já com o autor — os ids da conta são gerados antes) e a conta com o **perfil padrão**, o
+    **aceite gravado** (`users.aceiteTermos { versao, aceitoEm }`) e `extra.empresas` = **só** a empresa criada
+    (`filiais: []`, `regionais: []`). Falha na conta depois da empresa (inclusive a corrida do índice do e-mail) →
+    a empresa é removida (`removeCompanyAfterFailedSetup`, auditoria `EXCLUIR` com o motivo): nunca sobra empresa
+    nem conta órfã. Sem transação no Mongo: a garantia é a compensação. 201 `{ id, email, companyId, slug }` e já
+    entra em `/inicio`, que leva ao CRM criado. Celular fica para o "Meu perfil". Auditoria `CRIAR` do usuário
+    com `origem: autocadastro`, `empresas` e o `aceiteTermos`, nunca a senha.
 - **Primeiro login com Google** (`findOrCreateGoogleAccount`): só com `email_verified` do Google
   (senão `GoogleSignInFailed`, sem procurar nem criar conta); e-mail já cadastrado e ativo entra na
-  conta existente; desativado não entra; e-mail novo cria a conta **sem senha** com o perfil padrão
-  (auditoria `origem: google`). Sem termos publicados, não cria (`SignupUnavailable`); o aceite dessa conta acontece
-  na primeira tela depois de entrar (ver "Aceite dos termos").
-- **Perfil padrão** (integração Autenticação › "Cadastro de novos usuários", `AuthSettings`): qualquer
-  perfil ativo que não seja o Administrador nem tenha `*` — inclusive um que não restringe `empresa`
-  (alcança todas as empresas ativas; o card avisa). Sem perfil = cadastro fechado. **Sem termos de uso publicados
-  na integração "Termos e privacidade" o cadastro também fica fechado** (falha fechado, ZC-9; o card avisa).
+  conta existente; desativado não entra; e-mail novo cria a conta **sem senha** com o perfil padrão, sem empresa e
+  com a marca **`users.empresaPendente: true`** (auditoria `origem: google`, `empresaPendente`). Sem termos publicados,
+  não cria (`SignupUnavailable`). Depois de entrar, essa conta passa pelo aceite dos termos e depois por
+  **"Crie sua empresa"** (ver "Empresa pendente do Google").
+- **Perfil padrão** (integração Autenticação › "Cadastro de novos usuários", `AuthSettings`): perfil ativo que não
+  seja o Administrador, não tenha `*` e **restrinja o escopo `empresa`** (ZC-11, decisão do dono; mesma regra de
+  `resolveCompanyAccess`): quem se cadastra sozinho só alcança as empresas vinculadas — a própria. Perfil sem a
+  restrição não aparece nas opções, salvar responde 400 `INVALID_ROLE` e, se já estava salvo, o cadastro fecha (503).
+  Sem perfil = cadastro fechado. **Sem termos de uso publicados na integração "Termos e privacidade" o cadastro
+  também fica fechado** (falha fechado, ZC-9; o card avisa).
 - **Sessão**: JWT; duração e renovação da integração (padrão 7300 dias / 30 dias). O JWT leva só o
   `authId`; perfil ativo, cargos e empresas são lidos a cada requisição — desativar bloqueia na hora
   (as sessões abertas não são encerradas; ver `docs/todo-auth.md`).
@@ -170,11 +186,34 @@ ao abrir a página de apresentação.**
 - **APIs**: `withAuthRoute`, `withCompanyRoute` (depois da 404 da empresa), as guardas `requirePermission`/
   `requireAnyPermission`/`requireAdministrator` (rotas de integrações) e a autorização de canais do Pusher
   (`/api/pusher/auth`) respondem 403 `TERMS_ACCEPTANCE_REQUIRED` ("Aceite os termos de uso e a política de privacidade para continuar.") com o aceite
-  pendente. Liberadas (`allowPendingTerms`): `GET /api/users/me`, `GET /api/users/me/terms` (vigente + aceite do
+  pendente. Liberadas (`allowPendingTerms`; as três também têm `allowPendingCompany`, ZC-11): `GET /api/users/me`, `GET /api/users/me/terms` (vigente + aceite do
   usuário) e `POST /api/users/me/terms/accept` (`{ versao }`; outra versão → 409 `LEGAL_VERSION_OUTDATED`; auditoria
   `Usuario`/`ACEITAR`). No navegador, a primeira API barrada recarrega a página uma vez (no máximo a cada 30 s), para a
   tela de aceite aparecer quando uma versão nova sai com a tela aberta.
 - **Livres do aceite**: a página de apresentação `/`, `/termos`, `/privacidade` e as telas de entrada.
+
+## Empresa pendente do Google (ZC-11)
+
+Quem entra pela primeira vez com o Google nasce com `users.empresaPendente: true` (lido para
+`AuthUserRow.empresaPendente`, sempre do usuário **real**). É a marca — não a falta de empresas — que abre a criação:
+conta criada pelo administrador sem vínculo nunca tem a marca e continua em "Nenhum CRM liberado".
+
+- **Telas**: `/inicio` e os layouts de `/[slug]` (depois da 404 genérica), `/administracao`, `/perfil` e `/aprender`
+  mostram, **depois** do aceite dos termos, `CompanySetupScreen` no lugar do conteúdo: moldura da entrada, "Crie sua
+  empresa" / "Último passo: dê um nome e um endereço para o seu CRM.", os mesmos campos da aba Empresa do
+  autocadastro (com a sugestão do identificador), **Sair** e **Criar empresa**. Criada, toast "Empresa criada" e vai a
+  `/inicio`, que leva ao CRM criado. Slug em uso → erro no identificador; já criada em outra aba → relê a página.
+- **APIs**: os mesmos pontos do aceite dos termos — `withAuthRoute`, `withCompanyRoute`, as guardas
+  `requirePermission`/`requireAnyPermission`/`requireAdministrator` e `/api/pusher/auth` — respondem 403
+  `COMPANY_SETUP_REQUIRED` ("Crie sua empresa para continuar.") enquanto a marca existir (`src/lib/auth/company-setup.ts`).
+  Liberadas só por declaração (`allowPendingCompany`): `GET /api/users/me`, `GET /api/users/me/terms`,
+  `POST /api/users/me/terms/accept` e a criação da empresa.
+- **`POST /api/users/me/company`** (`{ nome, slug }`, `ownCompanySchema`; com sessão e termos aceitos, **sem**
+  `companies.edit`): `completeCompanySetup` confere o slug (409 `SLUG_TAKEN`), reserva a pendência de forma atômica
+  (`empresaPendente: true → false`; sem a marca, ou já criada em outra aba → 409 `COMPANY_SETUP_DONE`), cria a empresa
+  (ativa, auditoria `Empresa`/`CRIAR`) e acrescenta `{ companyId, filiais: [], regionais: [] }` aos cargos atuais
+  (auditoria `Usuario`/`ATUALIZAR` com as empresas antes/depois). Falha depois da reserva → a empresa é removida e a
+  marca volta. 201 `{ companyId, slug }`.
 
 ## Primeiro administrador — `scripts/bootstrap-admin.ts`
 

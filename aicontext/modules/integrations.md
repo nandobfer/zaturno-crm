@@ -119,8 +119,10 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 - **Card "Cadastro de novos usuários"** (`SignupSettingsCard`, `GET/PATCH /api/integrations/auth/settings`,
   coleção `auth_settings`, documento `global` com versão otimista e auditoria `ConfiguracaoCadastro`):
   o **perfil padrão** de quem se cadastra em `/sign-up` ou entra pela primeira vez com o Google. Opções:
-  perfis ativos, sem o Administrador e sem `*`; "Sem perfil — cadastro indisponível" fecha o cadastro e
-  pede confirmação. Perfil que não restringe `empresa` mostra o aviso "Acesso a todas as empresas". Sem termos
+  perfis ativos, sem o Administrador, sem `*` e que restringem o escopo `empresa` (ZC-11: quem se cadastra cria a
+  própria empresa e acessa só ela; o texto de ajuda do seletor diz isso); "Sem perfil — cadastro indisponível" fecha
+  o cadastro e pede confirmação. Perfil salvo que deixou de valer (ex.: perdeu a restrição de `empresa`) não está nas
+  opções: o seletor mostra "Sem perfil" e o aviso "Cadastro fechado". Sem termos
   publicados (integração Termos e privacidade), o card avisa "Cadastro fechado" mesmo com perfil (ZC-9).
   Quem salva só escolhe um perfil que poderia conceder (403 `ROLE_ESCALATION`); conflito → 409.
 - **Teste de conexão** (cópia do dndicas): informa a sessão configurada, exige Client ID + secret e troca

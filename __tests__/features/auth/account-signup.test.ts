@@ -8,6 +8,9 @@ const mocks = vi.hoisted(() => ({
   roles: vi.fn(),
   recordAudit: vi.fn(),
   terms: vi.fn(),
+  assertSlug: vi.fn(),
+  createCompany: vi.fn(),
+  removeCompany: vi.fn(),
 }))
 
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
@@ -20,16 +23,25 @@ vi.mock('@/lib/db/models/User', () => ({
 }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
-vi.mock('@/features/users/services/account-admin', () => ({ createProfileWithAccount: mocks.create }))
+vi.mock('@/features/users/services/account-admin', () => ({
+  createProfileWithAccount: mocks.create,
+  newAccountIds: () => ({ _id: 'p-novo', authId: 'p-novo' }),
+}))
+vi.mock('@/features/companies/services/company-service', () => ({
+  assertSlugAvailable: mocks.assertSlug,
+  createCompany: mocks.createCompany,
+  removeCompanyAfterFailedSetup: mocks.removeCompany,
+}))
 vi.mock('@/features/auth/services/signup-settings', () => ({
   signupRoleIds: mocks.roles,
   signupRequirements: async () => ({ roleIds: await mocks.roles(), versaoTermos: await mocks.terms() }),
 }))
 
-import { findOrCreateGoogleAccount, registerAccount } from '@/features/auth/services/account-signup'
+import { findOrCreateGoogleAccount, registerAccount, registerAccountWithCompany } from '@/features/auth/services/account-signup'
 import { DomainError } from '@/lib/auth/company-route'
 
 const PADRAO = 'cccccccccccccccccccccccc'
+const EMPRESA = 'eeeeeeeeeeeeeeeeeeeeeeee'
 const novo = { nome: 'Ana Souza', email: 'ana@x.com', senha: 'S3nhaForte!', confirmarSenha: 'S3nhaForte!', aceiteTermos: true, versaoTermos: 3 }
 const unavailable = () => new DomainError(503, 'Cadastro indisponível', 'SIGNUP_UNAVAILABLE')
 
@@ -40,6 +52,9 @@ beforeEach(() => {
   mocks.exists.mockResolvedValue(null)
   mocks.findOne.mockResolvedValue(null)
   mocks.create.mockImplementation(async (input: { nome: string; email: string }) => ({ _id: 'p-novo', authId: 'p-novo', nome: input.nome, email: input.email }))
+  mocks.assertSlug.mockResolvedValue(undefined)
+  mocks.createCompany.mockResolvedValue({ id: EMPRESA, slug: 'acme' })
+  mocks.removeCompany.mockResolvedValue(undefined)
 })
 
 describe('autocadastro', () => {
@@ -88,6 +103,56 @@ describe('autocadastro', () => {
   })
 })
 
+describe('autocadastro com a empresa (ZC-11)', () => {
+  const comEmpresa = { ...novo, empresa: { nome: 'Acme', slug: 'acme' } }
+
+  it('cria a empresa ativa e a conta vinculada SÓ a ela, com o perfil padrão e o aceite; a auditoria da empresa já leva o autor', async () => {
+    await expect(registerAccountWithCompany(comEmpresa)).resolves.toEqual({ id: 'p-novo', email: 'ana@x.com', companyId: EMPRESA, slug: 'acme' })
+    expect(mocks.createCompany).toHaveBeenCalledWith({ nome: 'Acme', slug: 'acme', ativa: true }, { userId: 'p-novo', authId: 'p-novo' })
+    expect(mocks.create).toHaveBeenCalledWith(
+      { ids: { _id: 'p-novo', authId: 'p-novo' }, nome: 'Ana Souza', email: 'ana@x.com', senha: 'S3nhaForte!', aceiteTermos: { versao: 3, aceitoEm: expect.any(Date) } },
+      { roles: [PADRAO], extra: { empresas: [{ companyId: EMPRESA, filiais: [], regionais: [] }] } },
+      'self-signup',
+    )
+    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'Usuario', depois: expect.objectContaining({ empresas: [EMPRESA], origem: 'autocadastro' }) }))
+    expect(JSON.stringify(mocks.recordAudit.mock.calls)).not.toContain('S3nhaForte!')
+    expect(mocks.removeCompany).not.toHaveBeenCalled()
+  })
+
+  it('e-mail já cadastrado → 409 EMAIL_TAKEN sem criar a empresa', async () => {
+    mocks.exists.mockResolvedValueOnce({ _id: 'x' })
+    await expect(registerAccountWithCompany(comEmpresa)).rejects.toMatchObject({ status: 409, code: 'EMAIL_TAKEN' })
+    expect(mocks.createCompany).not.toHaveBeenCalled()
+    expect(mocks.create).not.toHaveBeenCalled()
+  })
+
+  it('slug já usado → 409 SLUG_TAKEN sem criar a empresa nem a conta', async () => {
+    mocks.assertSlug.mockRejectedValueOnce(new DomainError(409, 'Este identificador já está em uso por outra empresa', 'SLUG_TAKEN'))
+    await expect(registerAccountWithCompany(comEmpresa)).rejects.toMatchObject({ status: 409, code: 'SLUG_TAKEN' })
+    expect(mocks.createCompany).not.toHaveBeenCalled()
+    expect(mocks.create).not.toHaveBeenCalled()
+  })
+
+  it('a conta falha depois da empresa (corrida do e-mail ou erro qualquer) → a empresa é removida', async () => {
+    mocks.create.mockRejectedValueOnce(Object.assign(new Error('E11000'), { code: 11000 }))
+    await expect(registerAccountWithCompany(comEmpresa)).rejects.toMatchObject({ status: 409, code: 'EMAIL_TAKEN' })
+    expect(mocks.removeCompany).toHaveBeenCalledWith(EMPRESA, { userId: 'p-novo', authId: 'p-novo' }, expect.any(String))
+
+    mocks.create.mockRejectedValueOnce(new Error('falhou'))
+    await expect(registerAccountWithCompany(comEmpresa)).rejects.toThrow('falhou')
+    expect(mocks.removeCompany).toHaveBeenCalledTimes(2)
+  })
+
+  it('versão dos termos desatualizada ou cadastro fechado: nada é gravado', async () => {
+    mocks.terms.mockResolvedValueOnce(4)
+    await expect(registerAccountWithCompany(comEmpresa)).rejects.toMatchObject({ code: 'LEGAL_VERSION_OUTDATED' })
+    mocks.roles.mockRejectedValueOnce(unavailable())
+    await expect(registerAccountWithCompany(comEmpresa)).rejects.toMatchObject({ code: 'SIGNUP_UNAVAILABLE' })
+    expect(mocks.createCompany).not.toHaveBeenCalled()
+    expect(mocks.create).not.toHaveBeenCalled()
+  })
+})
+
 describe('primeiro login com Google', () => {
   it('e-mail já cadastrado e ativo: entra na conta existente sem criar outra', async () => {
     mocks.findOne.mockResolvedValue({ _id: 'p1', authId: 'p1', nome: 'Bia', email: 'bia@x.com', ativo: true })
@@ -102,11 +167,12 @@ describe('primeiro login com Google', () => {
     await expect(findOrCreateGoogleAccount({ email: 'bia@x.com' })).resolves.toEqual({ status: 'inactive' })
   })
 
-  it('e-mail novo: cria a conta sem senha com o perfil padrão', async () => {
+  it('e-mail novo: cria a conta sem senha com o perfil padrão e a empresa pendente (ZC-11)', async () => {
     const outcome = await findOrCreateGoogleAccount({ email: 'novo@x.com', name: 'Novo Usuário' })
-    expect(mocks.create).toHaveBeenCalledWith({ nome: 'Novo Usuário', email: 'novo@x.com' }, { roles: [PADRAO], extra: { empresas: [] } }, 'google-signin')
+    expect(mocks.create).toHaveBeenCalledWith({ nome: 'Novo Usuário', email: 'novo@x.com', empresaPendente: true }, { roles: [PADRAO], extra: { empresas: [] } }, 'google-signin')
     expect(outcome).toMatchObject({ status: 'ok', created: true, user: { id: 'p-novo' } })
-    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ depois: expect.objectContaining({ origem: 'google' }) }))
+    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ depois: expect.objectContaining({ origem: 'google', empresaPendente: true }) }))
+    expect(mocks.createCompany).not.toHaveBeenCalled()
   })
 
   it('e-mail novo sem perfil padrão: SIGNUP_UNAVAILABLE; sem e-mail: no-email', async () => {

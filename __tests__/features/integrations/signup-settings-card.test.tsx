@@ -37,8 +37,8 @@ const settings = {
   version: 4,
   termosPublicados: true,
   roleOptions: [
-    { id: DIRETORIA, nome: 'Diretoria', cor: 'azul', todasEmpresas: true },
-    { id: VENDEDOR, nome: 'Vendedor', cor: 'verde', todasEmpresas: false },
+    { id: DIRETORIA, nome: 'Diretoria', cor: 'azul' },
+    { id: VENDEDOR, nome: 'Vendedor', cor: 'verde' },
   ],
 }
 
@@ -62,12 +62,20 @@ describe('Cadastro de novos usuários (integração Autenticação)', () => {
     expect(screen.getByRole('button', { name: 'Salvar' }).hasAttribute('disabled')).toBe(true)
   })
 
-  it('perfil que alcança todas as empresas: avisa e salva com a versão atual', async () => {
+  it('troca de perfil: salva com a versão atual, sem aviso de acesso a todas as empresas (ZC-11)', async () => {
     render(<SignupSettingsCard />)
     fireEvent.change(select(), { target: { value: DIRETORIA } })
-    expect(screen.getByText('Acesso a todas as empresas')).toBeTruthy()
+    expect(screen.queryByText('Acesso a todas as empresas')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledWith({ defaultRoleId: DIRETORIA, version: 4 }))
+  })
+
+  it('ZC-11: perfil salvo que deixou de valer (fora das opções): mostra "Sem perfil" e o cadastro fechado', () => {
+    mocks.query.mockReturnValue({ data: { ...settings, defaultRoleId: 'f00000000000000000000000' }, isLoading: false, isError: false, refetch: vi.fn() })
+    render(<SignupSettingsCard />)
+    expect(select().value).toBe(NO_DEFAULT_ROLE)
+    expect(screen.getByText('Cadastro fechado')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Salvar' }).hasAttribute('disabled')).toBe(true)
   })
 
   it('ZC-9: sem termos publicados, avisa que o cadastro está fechado mesmo com perfil padrão', () => {

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server"
 import { getPusherServer } from "@/lib/pusher/server"
 import { authErrorResponse, getAuthResolution, isAuthorizationError, assertViewAsAccepted } from "@/lib/auth/server"
 import { assertTermsAccepted } from "@/lib/auth/terms"
+import { assertCompanySetupDone } from "@/lib/auth/company-setup"
 import { isChannelAuthorized } from "@/lib/pusher/channel-auth"
 import { pusherChannelDeps } from "@/lib/pusher/channel-deps"
 import { logger } from "@/lib/logger"
@@ -19,6 +20,8 @@ export async function POST(request: NextRequest) {
         assertViewAsAccepted(viewAs)
         // Aceite dos termos vigentes pendente (ZC-9): nenhum canal até aceitar, como as demais APIs.
         await assertTermsAccepted(auth)
+        // Empresa do primeiro login com Google ainda não criada (ZC-11): nenhum canal até criar.
+        assertCompanySetupDone(auth)
     } catch (error) {
         if (isAuthorizationError(error)) return authErrorResponse(error)
         throw error

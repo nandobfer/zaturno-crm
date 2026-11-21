@@ -1,112 +1,109 @@
 "use client"
 
 import Link from "next/link"
-import { useState } from "react"
-import { Controller, useForm } from "react-hook-form"
+import { useState, type ReactNode } from "react"
+import { useForm, type FieldErrors } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Button } from "@/components/zaturno/button"
-import { Checkbox } from "@/components/zaturno/checkbox"
-import { TextField } from "@/components/zaturno/text-field"
-import { apiErrorMessage } from "@/lib/api"
-import { signUpSchema, type SignUpInput } from "../schemas"
-import { useRegisterAccount } from "../hooks/useRegisterAccount"
+import { motion } from "framer-motion"
 import { signIn } from "next-auth/react"
+import { Button } from "@/components/zaturno/button"
+import { Tabs, TabsPanel } from "@/components/zaturno/tabs"
+import { apiErrorCode, apiErrorMessage } from "@/lib/api"
+import { APP_HOME_PATH } from "@/lib/auth/paths"
+import { CompanyDataFields } from "@/features/companies/components/CompanyDataFields"
+import { useCompanySlugSuggestion } from "@/features/companies/hooks/useCompanySlugSuggestion"
+import { signUpWithCompanySchema, type SignUpWithCompanyInput } from "../schemas"
+import { useRegisterAccount } from "../hooks/useRegisterAccount"
 import { credentialsResultMessage } from "../sign-in-errors"
 import { navigateTo } from "../navigate"
 import { AuthCard } from "./AuthCard"
 import { AuthFormError } from "./AuthFormError"
 import { AUTH_SUBTITLE, AuthHeading } from "./AuthHeading"
 import { AUTH_FIELD, AUTH_SUBMIT, AUTH_SUBMIT_STYLE } from "./auth-styles"
-import { APP_HOME_PATH } from "@/lib/auth/paths"
-import { PRIVACY_PATH, TERMS_PATH } from "@/features/legal/constants"
+import { SignUpUserFields } from "./SignUpUserFields"
 
-const legalLink = "font-medium text-brand hover:underline"
+type SignUpTab = "empresa" | "usuario"
+
+const USER_FIELDS = ["nome", "email", "senha", "confirmarSenha", "aceiteTermos", "versaoTermos"] as const
+const hasUserError = (errors: FieldErrors<SignUpWithCompanyInput>) => USER_FIELDS.some((field) => Boolean(errors[field]))
 
 /**
- * Autocadastro: Nome, E-mail, Senha, Confirmar senha e o aceite da versão vigente dos termos de uso e da política de
- * privacidade (ZC-9; o celular fica para o "Meu perfil"). Cria a conta com o perfil padrão e já entra; se a entrada
- * falhar, leva à tela de entrada.
+ * Autocadastro (ZC-11): abas Empresa (nome e identificador na URL, sugerido pelo nome) e Usuário (Nome, E-mail, Senha,
+ * Confirmar senha e o aceite dos termos, ZC-9). Os dois painéis ficam montados — trocar de aba não perde nada — e um
+ * único botão valida os dois, levando à aba com erro. Cria a empresa e a conta juntas e já entra; se a entrada falhar,
+ * leva à tela de entrada.
  */
 export function SignUpForm({ versaoTermos }: { versaoTermos: number }) {
-    const form = useForm<SignUpInput>({
-        resolver: zodResolver(signUpSchema),
-        defaultValues: { nome: "", email: "", senha: "", confirmarSenha: "", aceiteTermos: false, versaoTermos },
+    const form = useForm<SignUpWithCompanyInput>({
+        resolver: zodResolver(signUpWithCompanySchema),
+        defaultValues: { empresa: { nome: "", slug: "" }, nome: "", email: "", senha: "", confirmarSenha: "", aceiteTermos: false, versaoTermos },
         mode: "onChange",
     })
     const register = useRegisterAccount()
+    const nomeEmpresa = useCompanySlugSuggestion(form, "empresa.nome", "empresa.slug")
+    const [tab, setTab] = useState<SignUpTab>("empresa")
     const [error, setError] = useState<string | null>(null)
     const [entering, setEntering] = useState(false)
     const { errors } = form.formState
 
-    const submit = form.handleSubmit(async (values) => {
-        setError(null)
-        try {
-            await register.mutateAsync(values)
-        } catch (err) {
-            setError(apiErrorMessage(err, "Não foi possível criar sua conta."))
-            return
-        }
-        setEntering(true)
-        const result = await signIn("credentials", { email: values.email, senha: values.senha, redirect: false, redirectTo: APP_HOME_PATH }).catch(() => null)
-        navigateTo(credentialsResultMessage(result) ? "/sign-in" : APP_HOME_PATH)
-    })
+    const submit = form.handleSubmit(
+        async (values) => {
+            setError(null)
+            try {
+                await register.mutateAsync(values)
+            } catch (err) {
+                const message = apiErrorMessage(err, "Não foi possível criar sua conta.")
+                const code = apiErrorCode(err)
+                if (code === "EMAIL_TAKEN") {
+                    form.setError("email", { message }, { shouldFocus: false })
+                    setTab("usuario")
+                } else if (code === "SLUG_TAKEN") {
+                    form.setError("empresa.slug", { message }, { shouldFocus: false })
+                    setTab("empresa")
+                } else {
+                    setError(message)
+                }
+                return
+            }
+            setEntering(true)
+            const result = await signIn("credentials", { email: values.email, senha: values.senha, redirect: false, redirectTo: APP_HOME_PATH }).catch(() => null)
+            navigateTo(credentialsResultMessage(result) ? "/sign-in" : APP_HOME_PATH)
+        },
+        (invalid) => setTab(invalid.empresa ? "empresa" : "usuario"),
+    )
 
     const busy = register.isPending || entering
     return (
         <AuthCard testId="sign-up-form">
             <AuthHeading title="Crie sua conta" subtitle={AUTH_SUBTITLE} />
             <form onSubmit={submit} className="flex flex-col gap-4" noValidate aria-label="Criar conta">
-                <TextField id="sign-up-nome" label="Nome" size="lg" className={AUTH_FIELD} required autoComplete="name" placeholder="Seu nome completo" error={errors.nome?.message} {...form.register("nome")} />
-                <TextField id="sign-up-email" label="E-mail" size="lg" className={AUTH_FIELD} required type="email" autoComplete="email" placeholder="seu@email.com" error={errors.email?.message} {...form.register("email")} />
-                <TextField
-                    id="sign-up-senha"
-                    label="Senha"
-                    size="lg"
-                    className={AUTH_FIELD}
-                    required
-                    type="password"
-                    autoComplete="new-password"
-                    placeholder="Mínimo de 8 caracteres"
-                    error={errors.senha?.message}
-                    {...form.register("senha", { deps: ["confirmarSenha"] })}
-                />
-                <TextField
-                    id="sign-up-confirmar-senha"
-                    label="Confirmar senha"
-                    size="lg"
-                    className={AUTH_FIELD}
-                    required
-                    type="password"
-                    autoComplete="new-password"
-                    error={errors.confirmarSenha?.message}
-                    {...form.register("confirmarSenha")}
-                />
-                <Controller
-                    control={form.control}
-                    name="aceiteTermos"
-                    render={({ field }) => (
-                        <Checkbox
-                            id="sign-up-aceite-termos"
-                            checked={field.value}
-                            onCheckedChange={(checked) => field.onChange(checked === true)}
-                            onBlur={field.onBlur}
-                            error={errors.aceiteTermos?.message}
-                            label={
-                                <span className="text-subtle">
-                                    Li e aceito os{" "}
-                                    <Link href={TERMS_PATH} target="_blank" className={legalLink}>
-                                        termos de uso
-                                    </Link>{" "}
-                                    e a{" "}
-                                    <Link href={PRIVACY_PATH} target="_blank" className={legalLink}>
-                                        política de privacidade
-                                    </Link>
-                                    .
-                                </span>
-                            }
+                <Tabs
+                    label="Etapas do cadastro"
+                    fullWidth
+                    value={tab}
+                    onValueChange={(value) => setTab(value as SignUpTab)}
+                    items={[
+                        { value: "empresa", label: "Empresa", hasError: Boolean(errors.empresa) },
+                        { value: "usuario", label: "Usuário", hasError: hasUserError(errors) },
+                    ]}
+                    className="gap-4"
+                >
+                    <SignUpPanel tab="empresa" active={tab}>
+                        <CompanyDataFields
+                            nome={nomeEmpresa}
+                            slug={form.register("empresa.slug")}
+                            errors={{ nome: errors.empresa?.nome?.message, slug: errors.empresa?.slug?.message }}
+                            idPrefix="sign-up-empresa"
+                            nomeLabel="Nome da empresa"
+                            size="lg"
+                            fieldClassName={AUTH_FIELD}
+                            slugNotice={<p className="text-body-small text-subtle">Endereço do seu CRM: letras minúsculas, números e hífen.</p>}
                         />
-                    )}
-                />
+                    </SignUpPanel>
+                    <SignUpPanel tab="usuario" active={tab}>
+                        <SignUpUserFields form={form} />
+                    </SignUpPanel>
+                </Tabs>
                 <AuthFormError message={error} />
                 <Button type="submit" appearance="primary" fullWidth isLoading={busy} className={AUTH_SUBMIT} style={AUTH_SUBMIT_STYLE}>
                     Criar conta
@@ -119,5 +116,22 @@ export function SignUpForm({ versaoTermos }: { versaoTermos: number }) {
                 </p>
             </form>
         </AuthCard>
+    )
+}
+
+/** Painel sempre montado (forceMount): fora da aba ativa fica só escondido, sem perder o que foi digitado. */
+function SignUpPanel({ tab, active, children }: { tab: SignUpTab; active: SignUpTab; children: ReactNode }) {
+    return (
+        <TabsPanel value={tab} forceMount asChild>
+            <motion.div
+                hidden={tab !== active}
+                initial={false}
+                animate={tab === active ? { opacity: 1, y: 0 } : { opacity: 0, y: 4 }}
+                transition={{ duration: 0.18, ease: "easeOut" }}
+                className="flex flex-col gap-4"
+            >
+                {children}
+            </motion.div>
+        </TabsPanel>
     )
 }

@@ -3,6 +3,8 @@ import { redirect } from "next/navigation"
 import { getAuthEntry } from "@/lib/auth/server"
 import { isTermsAcceptancePending } from "@/lib/auth/terms"
 import { TermsAcceptanceScreen } from "@/features/legal/components/TermsAcceptanceScreen"
+import { isCompanySetupPending } from "@/lib/auth/company-setup"
+import { CompanySetupScreen } from "@/features/companies/components/onboarding/CompanySetupScreen"
 import { AccessNotGranted } from "@/features/auth/components/AccessNotGranted"
 import { NoCompanyAccess } from "@/features/auth/components/NoCompanyAccess"
 import { resolveHomeDestination } from "@/features/auth/utils/home-destination"
@@ -27,6 +29,8 @@ export default async function Home() {
     if (entry.status === "no-profile") return <AccessNotGranted />
     // Aceite dos termos vigentes pendente (ZC-9): só aceitar ou sair.
     if (await isTermsAcceptancePending(entry.ctx)) return <TermsAcceptanceScreen />
+    // Primeiro login com Google sem empresa (ZC-11): só criar a empresa ou sair.
+    if (isCompanySetupPending(entry.ctx)) return <CompanySetupScreen />
     const auth = entry.ctx
 
     const companies = await listUserCompanies(auth)

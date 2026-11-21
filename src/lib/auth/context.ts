@@ -62,6 +62,8 @@ export interface AuthUserRow {
     telefone?: string
     /** Versão dos termos de uso que a pessoa aceitou por último (ZC-9); `null`/ausente = nenhuma. */
     aceiteTermosVersao?: number | null
+    /** Falta criar a própria empresa (primeiro login com Google, ZC-11). */
+    empresaPendente?: boolean
 }
 
 /** Simulação ativa ("visualizar como"), já validada no servidor. */

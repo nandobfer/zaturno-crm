@@ -29,14 +29,19 @@ export interface NewAccountProfile {
     senha?: string | null
     /** Aceite dos termos gravado junto com o perfil (autocadastro, ZC-9). */
     aceiteTermos?: { versao: number; aceitoEm: Date } | null
+    /** Falta criar a própria empresa (primeiro login com Google, ZC-11). */
+    empresaPendente?: boolean
+    /** Ids já gerados (`newAccountIds`), quando outra gravação precisa do autor antes da conta existir (ZC-11). */
+    ids?: { _id: Types.ObjectId; authId: string }
 }
 
 /**
  * Porta ÚNICA de criação de conta + perfil (cadastro do admin, lote, autocadastro e primeiro login
- * com Google): ids pré-gerados, hash da senha, perfil e atribuição. O hash nunca volta no retorno.
+ * com Google): ids pré-gerados, hash da senha, perfil e atribuição. O hash nunca volta no retorno. Se a atribuição
+ * falhar, o perfil recém-criado é apagado (nunca fica conta sem cargos nem vínculos) e o erro segue.
  */
 export async function createProfileWithAccount(input: NewAccountProfile, assignment: CrmAssignment, auditUserId: string) {
-    const ids = newAccountIds()
+    const ids = input.ids ?? newAccountIds()
     const senhaHash = input.senha ? await hashPassword(input.senha) : null
     const profile = new User({
         ...ids,
@@ -46,10 +51,16 @@ export async function createProfileWithAccount(input: NewAccountProfile, assignm
         ativo: input.ativo ?? true,
         senhaHash,
         aceiteTermos: input.aceiteTermos ?? null,
+        empresaPendente: input.empresaPendente === true,
     })
     profile.set("_auditContext", createAuditContext(auditUserId))
     await profile.save()
-    await setAssignment(ids.authId, assignment)
+    try {
+        await setAssignment(ids.authId, assignment)
+    } catch (error) {
+        await User.deleteOne({ _id: ids._id })
+        throw error
+    }
     const { senhaHash: _omit, ...row } = profile.toObject() as Record<string, unknown> & { senhaHash?: unknown }
     void _omit
     return row as unknown as IUser

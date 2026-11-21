@@ -7,7 +7,7 @@ import { comPosicao } from "@/lib/db/models/RoleHierarchy"
 import { ADMIN_ROLE_SLUG } from "@/lib/permissions/bootstrap-roles"
 import { catalog } from "@/lib/permissions/catalog"
 import { DomainError } from "@/lib/auth/company-route"
-import type { AuthContext } from "@/lib/auth/context"
+import { resolveCompanyAccess, type AuthContext } from "@/lib/auth/context"
 import { recordAudit } from "@/lib/audit/record"
 import { logger } from "@/lib/logger"
 import { currentLegalVersion } from "@/lib/auth/terms"
@@ -18,9 +18,9 @@ import { currentLegalVersion } from "@/lib/auth/terms"
  * Google. Sem perfil padrão válido o cadastro fica indisponível (`SIGNUP_UNAVAILABLE`), e também sem termos de uso
  * publicados na integração "Termos e privacidade" (ZC-9, falha fechado, como no Ciliar).
  *
- * Perfil válido: existe, está ativo, não é o Administrador e não tem o coringa `*`. Qualquer outro
- * perfil vale — inclusive um sem a restrição de escopo `empresa`, que alcança todas as empresas ativas
- * (decisão do dono; a tela avisa).
+ * Perfil válido: existe, está ativo, não é o Administrador, não tem o coringa `*` e RESTRINGE o escopo `empresa`
+ * (ZC-11, decisão do dono): quem se cadastra sozinho cria a própria empresa e só alcança as empresas vinculadas —
+ * a sua. Perfil sem a restrição alcançaria todas as empresas ativas, então não serve de padrão (cadastro fechado).
  */
 
 export const SIGNUP_UNAVAILABLE_CODE = "SIGNUP_UNAVAILABLE"
@@ -31,8 +31,6 @@ export interface SignupRoleOption {
     id: string
     nome: string
     cor: string
-    /** O perfil não restringe o escopo `empresa`: quem se cadastrar acessa todas as empresas ativas. */
-    todasEmpresas: boolean
 }
 
 export interface SignupSettingsDto {
@@ -51,9 +49,18 @@ export const signupSettingsSchema = z
     .strict()
 export type SignupSettingsInput = z.infer<typeof signupSettingsSchema>
 
-/** Pode ser perfil padrão? (ativo, sem Administrador e sem `*`). Regra única da tela e do servidor. */
-export function isValidSignupRole(role: Pick<RoleLike, "slug" | "ativo" | "permissoes"> | null | undefined): boolean {
-    return Boolean(role) && role!.ativo !== false && role!.slug !== ADMIN_ROLE_SLUG && !role!.permissoes.includes(WILDCARD)
+/**
+ * Pode ser perfil padrão? (ativo, sem Administrador, sem `*` e restringindo o escopo `empresa`, pela mesma regra do
+ * contexto de acesso, `resolveCompanyAccess`). Regra única da tela e do servidor.
+ */
+export function isValidSignupRole(role: RoleLike | null | undefined): boolean {
+    return (
+        Boolean(role) &&
+        role!.ativo !== false &&
+        role!.slug !== ADMIN_ROLE_SLUG &&
+        !role!.permissoes.includes(WILDCARD) &&
+        resolveCompanyAccess([role!]) === "linked"
+    )
 }
 
 async function loadRoles(): Promise<RoleLike[]> {
@@ -120,7 +127,7 @@ export async function getSignupSettings(): Promise<SignupSettingsDto> {
         roleOptions: roles
             .filter(isValidSignupRole)
             .sort((a, b) => a.posicao - b.posicao)
-            .map((role) => ({ id: role.id, nome: role.nome, cor: role.cor ?? "cinza", todasEmpresas: !(role.escopos ?? []).includes("empresa") })),
+            .map((role) => ({ id: role.id, nome: role.nome, cor: role.cor ?? "cinza" })),
     }
 }
 
@@ -134,7 +141,7 @@ export async function updateSignupSettings(input: SignupSettingsInput, caller: A
     if (input.defaultRoleId) {
         const roles = await loadRoles()
         const role = roles.find((item) => item.id === input.defaultRoleId)
-        if (!isValidSignupRole(role)) throw new DomainError(400, "Selecione um perfil ativo que não seja administrador.", "INVALID_ROLE")
+        if (!isValidSignupRole(role)) throw new DomainError(400, "Selecione um perfil ativo, que não seja administrador e que restrinja o escopo empresa.", "INVALID_ROLE")
         const assignment = evaluateRoleAssignment({ catalog, callerCargos: caller.roles, requested: [role!.id], current: [], loaded: roles })
         if (assignment.status !== "ok" || getUngrantableKeys(caller.effective, role!.permissoes).length > 0) {
             throw new DomainError(403, "Você não pode definir como padrão um perfil com permissões que não pode conceder.", "ROLE_ESCALATION")
