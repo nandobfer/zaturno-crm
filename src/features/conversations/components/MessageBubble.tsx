@@ -106,9 +106,10 @@ export function MessageBubble(props: MessageBubbleProps) {
                 {firstOfSequence && !sticker && (
                     <span
                         aria-hidden
+                        data-bubble-tail={out ? "out" : "in"}
                         className={cn(
                             "absolute top-0 h-0 w-0 border-t-[8px]",
-                            out ? "-right-2 border-l-[8px] border-l-transparent border-t-wa-out" : "-left-2 border-r-[8px] border-r-transparent border-t-wa-in",
+                            out ? "-right-2 border-r-[8px] border-r-transparent border-t-wa-out" : "-left-2 border-l-[8px] border-l-transparent border-t-wa-in",
                         )}
                     />
                 )}
