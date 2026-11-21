@@ -100,7 +100,21 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
   | 1440×900, densidade 1, convite visível | 25 (rede do início ainda desenhando fora da tela) e 23 | 49–54 e 54–55 (rede do início pausada) |
   | 1440×900, densidade 2, convite visível | 22 e 21 | 45–53 e 50–56 |
   | 390 px, densidade 3, CPU 4× mais lenta, convite visível | 20 e 18 | 60 e 74 |
-  | 1440×900, densidade 1, início em repouso | 20 (saltos de até 87 ms) | 31–33, limitado pelo quadro da própria página nesse ambiente sem GPU |
+  | 1440×900, densidade 1, início em repouso | 20 (saltos de até 87 ms) | 25–33 (ver o controle abaixo) |
+
+- Controle do início em repouso (1440×900, densidade 1, mesmo ambiente; quadros da página por segundo, duas rodadas):
+
+  | Variante | Quadros da página | Canvases |
+  |---|---|---|
+  | Página completa (arte do início + fundo + rede do início) | 21–25 | 25–31 |
+  | Sem a arte do início (globo, painel e cartões retirados) | 35–44 | 38–50 |
+  | Sem os canvases (arte animando) | 43–51 | — |
+  | Movimento reduzido (sem canvas, arte parada) | 53–58 | — |
+
+  Nenhum dos dois sozinho prende o início: só a arte deixa a página em 43–51 e só os canvases em 35–44; juntos, somam
+  e ficam em 21–25. Nesse ambiente o desenho é todo feito pelo processador (sem GPU), então esses números não dizem
+  quanto sobra numa máquina comum. **Pendente de conferência em máquina com GPU** (1440×900, início em repouso: os
+  canvases devem acompanhar a taxa da tela, ~60 qps), junto da conferência visual abaixo.
 
 - Plugins registrados pela função única `registerParticlesPlugins` (`src/components/particles/register-particles.ts`),
   a mesma da arte da entrada: o `ParticlesProvider` exige `init` estável no app inteiro.
@@ -119,5 +133,6 @@ entre os dois documentos e para a página inicial. Os textos vêm da integraçã
   `__tests__/app/inicio-page.test.tsx`.
 - Medido no Chromium (`next dev`, 21/11/2026) em 320, 390, 768, 1024, 1440 e 1920 px: sem rolagem horizontal, os
   canvases montados ao rolar, nenhum com movimento reduzido, sem erro de hidratação na página. **Pendente de conferência
-  visual por uma pessoa** (a medição foi por script, sem olhar a tela): proporção da arte no início, intensidade das
-  partículas, Safari e Firefox.
+  visual por uma pessoa** (a medição foi por script, sem olhar a tela): proporção da arte no início, intensidade e
+  nitidez das partículas, Safari e Firefox; e a **fluidez do início numa máquina com GPU** (ver "Controle do início em
+  repouso").

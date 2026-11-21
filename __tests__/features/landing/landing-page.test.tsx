@@ -64,6 +64,17 @@ describe('página de apresentação (ZC-9)', () => {
     expect(dust[0]!.getAttribute('data-layer')).toBe('page')
     // Fora do `main`: o fundo não pertence a nenhuma seção (os Planos não montam camada própria).
     expect(screen.getByRole('main').contains(dust[0]!)).toBe(false)
+    // Empilhamento: o fundo fixo (sem z-index) vem ANTES do conteúdo no DOM, e o conteúdo é posicionado, então pinta por
+    // cima dele; o topo continua fixo acima de tudo.
+    const main = screen.getByRole('main')
+    const footer = screen.getByTestId('landing-footer')
+    const header = screen.getByTestId('landing-header')
+    for (const content of [main, footer]) {
+      expect(dust[0]!.compareDocumentPosition(content) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(content.classList.contains('relative')).toBe(true)
+    }
+    expect(header.classList.contains('fixed')).toBe(true)
+    expect(header.classList.contains('z-sticky')).toBe(true)
     const constellations = screen.getAllByTestId('particles-constellation').map((el) => el.getAttribute('data-id'))
     expect(constellations).toEqual(['landing-hero-particles', 'landing-cta-particles'])
     const cta = screen.getByRole('heading', { level: 2, name: 'Pronto para vender mais?' }).closest('section')!
