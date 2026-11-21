@@ -18,7 +18,7 @@ import type { CompanyDto } from '@/features/companies/types'
 afterEach(cleanup)
 
 const company: CompanyDto = {
-  id: 'c1', slug: 'acme', nome: 'Acme', ativa: true, corPrimaria: '#0B57C4', corSecundaria: null, entrada: false, filialEntradaId: null,
+  id: 'c1', slug: 'acme', nome: 'Acme', ativa: true, corPrimaria: '#0B57C4', corSecundaria: null,
   logoUrl: null, descricao: '', icone: 'predio', menu: 'marca', capa: null, filiaisCount: 0, usuariosCount: 0,
 }
 

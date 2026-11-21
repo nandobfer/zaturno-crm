@@ -48,18 +48,16 @@ vi.mock('@/lib/storage/s3', () => ({ uploadFile: mocks.uploadFile }))
 vi.mock('@/features/companies/services/company-events', () => ({ publishCompanyIdentityUpdated: mocks.publishIdentity }))
 
 import { createCompany, removeCompanyCover, updateCompany, updateCompanyCoverFocus, uploadCompanyCover } from '@/features/companies/services/company-service'
-import { companyInputSchema } from '@/features/companies/schemas'
+import { companyInputSchema, companyUpdateSchema } from '@/features/companies/schemas'
 
 const actor = { userId: 'u1', authId: 'c1' }
-const input = { nome: 'Acme', slug: 'acme', ativa: true, corPrimaria: '#0B57C4', corSecundaria: null, entrada: false, filialEntradaId: null }
+const input = { nome: 'Acme', slug: 'acme', ativa: true, corPrimaria: '#0B57C4', corSecundaria: null }
 const existing = (over: Record<string, unknown> = {}) => ({
   _id: 'cccccccccccccccccccccccc',
   slug: 'acme',
   nome: 'Acme',
   ativa: true,
   cores: { primaria: '#0B57C4' },
-  entrada: false,
-  filialEntradaId: null,
   ...over,
 })
 
@@ -78,21 +76,15 @@ describe('schema da empresa', () => {
 })
 
 describe('createCompany', () => {
-  it('a primeira empresa nasce como empresa de entrada e é auditada', async () => {
+  it('cria e audita, sem empresa de entrada (#12): nada de marcar a primeira nem desmarcar as demais', async () => {
     mocks.company.estimatedDocumentCount.mockResolvedValue(0)
     const dto = await createCompany(input, actor)
-    expect(dto.entrada).toBe(true)
-    expect(mocks.company.updateMany).toHaveBeenCalledWith(
-      { _id: { $ne: 'cccccccccccccccccccccccc' }, entrada: true },
-      expect.objectContaining({ $set: { entrada: false, filialEntradaId: null } }),
-    )
-    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'Empresa', acao: 'CRIAR' }))
-  })
-
-  it('demais empresas não viram entrada automaticamente', async () => {
-    mocks.company.estimatedDocumentCount.mockResolvedValue(3)
-    expect((await createCompany(input, actor)).entrada).toBe(false)
+    expect('entrada' in dto).toBe(false)
+    expect('filialEntradaId' in dto).toBe(false)
+    expect(mocks.company.lastDoc).not.toHaveProperty('entrada')
+    expect(mocks.company.lastDoc).not.toHaveProperty('filialEntradaId')
     expect(mocks.company.updateMany).not.toHaveBeenCalled()
+    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'Empresa', acao: 'CRIAR' }))
   })
 
   it('slug já usado → 409', async () => {
@@ -109,22 +101,16 @@ describe('updateCompany', () => {
     expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ antes: { slug: 'acme' }, depois: { slug: 'acme-nova' } }))
   })
 
-  it('não desmarca a empresa de entrada atual sem escolher outra', async () => {
-    mocks.company.findById.mockResolvedValue(existing({ entrada: true }))
-    await expect(updateCompany('cccccccccccccccccccccccc', { entrada: false }, actor)).rejects.toMatchObject({ status: 409 })
-  })
-
-  it('marcar outra como entrada desmarca a anterior', async () => {
+  it('regressão #12: o schema descarta empresa e filial de entrada; o serviço nunca grava esses campos', async () => {
+    const parsed = companyUpdateSchema.parse({ nome: 'Acme', entrada: true, filialEntradaId: '111111111111111111111111' })
+    expect(parsed).toEqual({ nome: 'Acme' })
     mocks.company.findById.mockResolvedValue(existing())
-    mocks.company.findOneAndUpdate.mockResolvedValue(existing({ entrada: true }))
-    await updateCompany('cccccccccccccccccccccccc', { entrada: true }, actor)
-    expect(mocks.company.updateMany).toHaveBeenCalled()
-  })
-
-  it('filial de entrada precisa ser da própria empresa', async () => {
-    mocks.company.findById.mockResolvedValue(existing({ entrada: true }))
-    mocks.branchExists.mockResolvedValue(null)
-    await expect(updateCompany('cccccccccccccccccccccccc', { filialEntradaId: '111111111111111111111111' }, actor)).rejects.toMatchObject({ status: 400 })
+    mocks.company.findOneAndUpdate.mockResolvedValue(existing())
+    await updateCompany('cccccccccccccccccccccccc', { nome: 'Acme', entrada: true, filialEntradaId: '111111111111111111111111' } as never, actor)
+    const [, update] = mocks.company.findOneAndUpdate.mock.calls[0]
+    expect(update.$set).toEqual({ nome: 'Acme' })
+    expect(mocks.company.updateMany).not.toHaveBeenCalled()
+    expect(mocks.branchExists).not.toHaveBeenCalled()
   })
 
   it('empresa inexistente → 404', async () => {

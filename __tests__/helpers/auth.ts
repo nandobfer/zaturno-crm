@@ -46,7 +46,7 @@ export const vinculo = (companyId: string, filiais: string[] = []) => ({
 })
 
 export function makeCompany(id: string = IDS.companyA, overrides: Partial<CompanySummary> = {}): CompanySummary {
-  return { id, slug: 'acme', nome: 'Acme', cores: { primaria: '#0B57C4' }, logoKey: null, entrada: false, ...overrides }
+  return { id, slug: 'acme', nome: 'Acme', cores: { primaria: '#0B57C4' }, logoKey: null, ...overrides }
 }
 
 export function companyCtx(roles: string[], filiais: string[] = [IDS.branch1]) {

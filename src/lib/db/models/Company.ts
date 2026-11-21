@@ -71,9 +71,6 @@ const companySchema = new Schema(
                 default: null,
             },
         },
-        /** Empresa de entrada dos contatos não identificados (exatamente uma `true`). */
-        entrada: { type: Boolean, default: false },
-        filialEntradaId: { type: Schema.Types.ObjectId, ref: "Branch", default: null },
         /** Situação de compra dos clientes (filial sem regra própria usa esta); `null` = padrão 6/12 meses. */
         situacaoCompra: { type: purchaseWindowSchema, default: null },
         /** Tags de perfil de compra (Compra frequente, Esfriando, Novo cliente); `null` = padrão. */
@@ -84,7 +81,6 @@ const companySchema = new Schema(
 
 companySchema.plugin(auditPlugin)
 companySchema.index({ ativa: 1, nome: 1 })
-companySchema.index({ entrada: 1 })
 
 export type ICompany = InferSchemaType<typeof companySchema> & { _id: Types.ObjectId }
 

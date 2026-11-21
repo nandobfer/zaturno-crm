@@ -6,15 +6,17 @@ import { NoCompanyAccess } from "@/features/auth/components/NoCompanyAccess"
 import { resolveHomeDestination } from "@/features/auth/utils/home-destination"
 import { listUserCompanies } from "@/features/users/services/me-service"
 import { CompanyHub } from "@/features/companies/components/hub/CompanyHub"
-import { HubShell } from "@/features/layout/components/HubShell"
+import { GlobalShell } from "@/features/layout/components/GlobalShell"
 import { PAGE_TITLES } from "@/features/layout/page-titles"
 import { senderRoleName } from "@/features/conversations/utils/sender-profile"
 
 export const metadata: Metadata = { title: PAGE_TITLES.home }
 
 /**
- * Início. Com dois ou mais CRMs, o hub (#190); com um, vai direto à primeira tela permitida dele (o Dashboard, se liberado). Sem nenhum, a tela de
- * bloqueio (cabeçalho padrão, aviso e Sair). Regra de destino em `resolveHomeDestination`.
+ * Início. O administrador cai sempre no hub (#12), com qualquer número de CRMs (sem nenhum, o vazio com "Criar a
+ * primeira empresa"). Os demais: com dois ou mais CRMs, o hub (#190); com um, vai direto à primeira tela permitida
+ * dele (o Dashboard, se liberado); sem nenhum, a tela de bloqueio (cabeçalho padrão, aviso e Sair). Regra de
+ * destino em `resolveHomeDestination`.
  * Sessão sem perfil ativo vê "Acesso não liberado" aqui mesmo (ir ao login geraria loop).
  */
 export default async function Home() {
@@ -29,9 +31,9 @@ export default async function Home() {
 
     if (destination.kind === "hub") {
         return (
-            <HubShell companies={companies}>
+            <GlobalShell area="hub" companies={companies}>
                 <CompanyHub companies={companies} cargo={senderRoleName(auth.roles)} />
-            </HubShell>
+            </GlobalShell>
         )
     }
 

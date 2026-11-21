@@ -29,7 +29,7 @@ vi.mock("@/features/view-as/hooks/useViewAsShell", () => ({
 
 import { AppShell } from "@/features/layout/components/AppShell"
 import { PageHeader } from "@/features/layout/components/PageHeader"
-import { ADMIN_NAV, COMPANY_AREAS, COMPANY_NAV } from "@/features/layout/navigation"
+import { COMPANY_AREAS, COMPANY_NAV, buildGlobalNav } from "@/features/layout/navigation"
 
 afterEach(cleanup)
 
@@ -37,7 +37,7 @@ function renderShell(admin = false, page: React.ReactNode = <h1>Título da pági
     return render(
         <AppShell
             area={admin ? "admin" : "company"}
-            sections={admin ? ADMIN_NAV : COMPANY_NAV}
+            sections={admin ? buildGlobalNav([]) : COMPANY_NAV}
             areas={admin ? undefined : COMPANY_AREAS}
             basePath={admin ? "" : "/acme"}
             navLabel="Menu principal"

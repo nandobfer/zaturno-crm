@@ -19,7 +19,7 @@ export async function eligibleSellerScope(companyId: string, userId: string | nu
     if (!target?.ativo) return null
     const auth = buildSubjectAuthContext({ id: target.id, nome: target.nome, roles: target.roles, links: target.extra ?? [] })
     if (!auth.can("conversations.take")) return null
-    const ctx = buildCompanyContext(auth, { id: companyId, slug: "", nome: "", cores: { primaria: "" }, logoKey: null, entrada: false })
+    const ctx = buildCompanyContext(auth, { id: companyId, slug: "", nome: "", cores: { primaria: "" }, logoKey: null })
     if (!ctx) return null
     const scope = await ctx.scope("conversations.view")
     if (!scope.allowed) return null

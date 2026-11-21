@@ -12,22 +12,25 @@ vi.mock('@/features/companies/components/CompanyThemePreview', () => ({ CompanyT
 
 import { CompanyForm } from '@/features/companies/components/CompanyForm'
 import { CompanyThemeForm } from '@/features/companies/components/theme/CompanyThemeForm'
-import type { BranchDto, CompanyDto } from '@/features/companies/types'
+import type { CompanyDto } from '@/features/companies/types'
 
 afterEach(cleanup)
 
 const company = {
-  id: 'c1', nome: 'Órbita Pneus', slug: 'orbita', ativa: true, entrada: true, filialEntradaId: null,
+  id: 'c1', nome: 'Órbita Pneus', slug: 'orbita', ativa: true,
   corPrimaria: '#0B57C4', corSecundaria: '#0B57C4', descricao: '', icone: 'predio', menu: 'marca', logoUrl: null, capa: null,
 } as unknown as CompanyDto
-const branches = [{ id: 'b1', codigo: '01', nome: 'Matriz' }] as unknown as BranchDto[]
 
 describe('cadastro da empresa no DS (#191)', () => {
-  it('Filial de entrada usa a seleção do DS (lista no padrão, não a do sistema) e mostra "Sem filial" sem valor', () => {
-    render(<CompanyForm company={company} branches={branches} readOnly={false} saving={false} onSubmit={async () => true} />)
-    const trigger = screen.getByRole('combobox', { name: 'Filial de entrada (contatos não identificados)' })
-    expect(trigger.tagName).toBe('BUTTON')
-    expect(trigger.textContent).toContain('Sem filial')
+  it('regressão #12: Dados gerais sem "Empresa de entrada" nem "Filial de entrada"; "Empresa ativa" na linha inteira', () => {
+    render(<CompanyForm company={company} readOnly={false} saving={false} onSubmit={async () => true} />)
+    expect(screen.getByLabelText('Nome')).toBeTruthy()
+    expect(screen.getByLabelText('Identificador na URL')).toBeTruthy()
+    expect(screen.queryByText('Empresa de entrada')).toBeNull()
+    expect(screen.queryByText(/Filial de entrada/)).toBeNull()
+    expect(screen.queryByRole('combobox')).toBeNull()
+    const ativa = screen.getByText('Empresa ativa').closest('.sm\\:col-span-2')
+    expect(ativa).not.toBeNull()
   })
 
   it('aba Tema: Desfazer e Salvar ficam fora da grade da prévia (a prévia não os cobre ao rolar)', () => {

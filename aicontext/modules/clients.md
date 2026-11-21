@@ -306,7 +306,7 @@ cadastro, dados alterados (campo: antes → depois, filial e vendedor pelo nome)
   mesmo celular reativa o arquivado (nome e cargo novos), sem duplicar. Auditoria `ATUALIZAR` com
   `arquivadoEm` antes/depois.
 - Contato com `clientId: null` = **contato não identificado** (número desconhecido que falou com a
-  empresa de entrada); criado pelo roteamento inbound (módulo de atendimento), único por celular
+  empresa; nasce sem filial — não há filial de entrada, #12); criado pelo roteamento inbound (módulo de atendimento), único por celular
   na empresa. Nunca entra em público de campanha nem no funil.
 
 ## Memórias

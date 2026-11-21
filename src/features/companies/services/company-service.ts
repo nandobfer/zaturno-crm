@@ -40,8 +40,6 @@ function snapshot(company: CompanyLean) {
         ativa: company.ativa,
         corPrimaria: company.cores?.primaria,
         corSecundaria: company.cores?.secundaria ?? null,
-        entrada: company.entrada,
-        filialEntradaId: company.filialEntradaId ? String(company.filialEntradaId) : null,
         descricao: company.descricao ?? "",
         icone: company.icone ?? DEFAULT_COMPANY_ICON,
         menu: company.menu ?? "marca",
@@ -63,8 +61,6 @@ async function toDto(company: CompanyLean, counts?: { filiais: number; usuarios:
         ativa: company.ativa,
         corPrimaria: company.cores?.primaria ?? "#0B57C4",
         corSecundaria: company.cores?.secundaria ?? null,
-        entrada: company.entrada === true,
-        filialEntradaId: company.filialEntradaId ? String(company.filialEntradaId) : null,
         logoUrl: await getCompanyLogoUrl(company.logo?.key),
         descricao: company.descricao ?? "",
         icone: (company.icone ?? DEFAULT_COMPANY_ICON) as CompanyIcon,
@@ -113,29 +109,13 @@ async function assertSlugAvailable(slug: string, exceptId?: string) {
     if (existing) throw new DomainError(409, "Este identificador já está em uso por outra empresa", "SLUG_TAKEN")
 }
 
-async function assertBranchOfCompany(branchId: string | null | undefined, companyId: string) {
-    if (!branchId) return
-    const ok = Types.ObjectId.isValid(branchId) && (await Branch.exists({ _id: branchId, companyId }))
-    if (!ok) throw new DomainError(400, "A filial de entrada precisa ser uma filial desta empresa", "INVALID_BRANCH")
-}
-
 function isDuplicateKey(error: unknown): boolean {
     return typeof error === "object" && error !== null && (error as { code?: number }).code === 11000
-}
-
-/** Garante a empresa de entrada única: desmarca as demais. */
-async function setAsEntry(companyId: string, actor: Actor) {
-    await Company.updateMany(
-        { _id: { $ne: companyId }, entrada: true },
-        { $set: { entrada: false, filialEntradaId: null }, _auditContext: createAuditContext(actor.authId) },
-    )
 }
 
 export async function createCompany(input: CompanyInput, actor: Actor): Promise<CompanyDto> {
     await dbConnect()
     await assertSlugAvailable(input.slug)
-    const isFirst = (await Company.estimatedDocumentCount()) === 0
-    const entrada = isFirst || input.entrada
 
     const company = new Company({
         slug: input.slug,
@@ -145,8 +125,6 @@ export async function createCompany(input: CompanyInput, actor: Actor): Promise<
         descricao: input.descricao ?? "",
         icone: input.icone ?? DEFAULT_COMPANY_ICON,
         menu: input.menu ?? "marca",
-        entrada,
-        filialEntradaId: null,
     })
     company.set("_auditContext", createAuditContext(actor.authId))
     try {
@@ -155,7 +133,6 @@ export async function createCompany(input: CompanyInput, actor: Actor): Promise<
         if (isDuplicateKey(error)) throw new DomainError(409, "Este identificador já está em uso por outra empresa", "SLUG_TAKEN")
         throw error
     }
-    if (entrada) await setAsEntry(String(company._id), actor)
 
     const created = company.toObject() as CompanyLean
     await recordAudit({ companyId: company._id, userId: actor.userId, authId: actor.authId, entidade: "Empresa", entidadeId: String(company._id), acao: "CRIAR", depois: snapshot(created) })
@@ -166,10 +143,6 @@ export async function createCompany(input: CompanyInput, actor: Actor): Promise<
 export async function updateCompany(id: string, input: CompanyUpdate, actor: Actor): Promise<CompanyDto> {
     const current = await findCompanyOr404(id)
     if (input.slug !== undefined && input.slug !== current.slug) await assertSlugAvailable(input.slug, id)
-    if (input.entrada === false && current.entrada) {
-        throw new DomainError(409, "Escolha outra empresa como empresa de entrada antes de desmarcar esta", "ENTRY_REQUIRED")
-    }
-    await assertBranchOfCompany(input.filialEntradaId, id)
 
     const $set: Record<string, unknown> = {}
     if (input.nome !== undefined) $set.nome = input.nome
@@ -177,8 +150,6 @@ export async function updateCompany(id: string, input: CompanyUpdate, actor: Act
     if (input.ativa !== undefined) $set.ativa = input.ativa
     if (input.corPrimaria !== undefined) $set["cores.primaria"] = input.corPrimaria
     if (input.corSecundaria !== undefined) $set["cores.secundaria"] = input.corSecundaria
-    if (input.entrada !== undefined) $set.entrada = input.entrada
-    if (input.filialEntradaId !== undefined) $set.filialEntradaId = input.filialEntradaId
     if (input.descricao !== undefined) $set.descricao = input.descricao
     if (input.icone !== undefined) $set.icone = input.icone
     if (input.menu !== undefined) $set.menu = input.menu
@@ -191,7 +162,6 @@ export async function updateCompany(id: string, input: CompanyUpdate, actor: Act
         throw error
     }
     if (!updated) throw new DomainError(404, "Empresa não encontrada")
-    if (input.entrada === true && !current.entrada) await setAsEntry(id, actor)
 
     const { antes, depois } = diffSnapshots(snapshot(current), snapshot(updated))
     if (Object.keys(depois).length > 0) {

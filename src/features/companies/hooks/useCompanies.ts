@@ -19,8 +19,9 @@ function unwrap<T>(data: ApiResponse<T>): T {
     return data.data
 }
 
-export function useCompanies() {
-    return useQuery({ queryKey: companyKeys.all, queryFn: async () => unwrap((await api.get<ApiResponse<CompanyDto[]>>("/companies")).data) })
+/** Cadastro de todas as empresas (`companies.view`). `enabled: false` para quem não pode ver (hub do início). */
+export function useCompanies(options: { enabled?: boolean } = {}) {
+    return useQuery({ queryKey: companyKeys.all, enabled: options.enabled ?? true, queryFn: async () => unwrap((await api.get<ApiResponse<CompanyDto[]>>("/companies")).data) })
 }
 
 export function useCompany(id: string | null) {

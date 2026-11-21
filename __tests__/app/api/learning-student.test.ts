@@ -60,7 +60,7 @@ beforeEach(() => {
   mocks.getAuthContext.mockReset()
   company.seed({ _id: new Types.ObjectId(IDS.companyA), slug: 'acme', nome: 'Acme', ativa: true })
   mocks.findActiveCompanyBySlug.mockImplementation(async (slug: string) =>
-    slug === 'acme' ? { id: IDS.companyA, slug: 'acme', nome: 'Acme', cores: { primaria: '#0B57C4' }, logoKey: null, entrada: false } : null,
+    slug === 'acme' ? { id: IDS.companyA, slug: 'acme', nome: 'Acme', cores: { primaria: '#0B57C4' }, logoKey: null } : null,
   )
   as(seller())
 })

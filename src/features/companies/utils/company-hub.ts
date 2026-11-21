@@ -1,6 +1,8 @@
 import { differenceInCalendarDays, format } from "date-fns"
 import { ptBR } from "date-fns/locale"
 import { normalizeSearch } from "@/features/clients/utils/search"
+import type { MeCompany } from "@/features/users/types"
+import type { CompanyDto } from "../types"
 
 /** Quantas empresas aparecem em "Acessados recentemente". */
 export const RECENT_COMPANIES_LIMIT = 3
@@ -32,6 +34,87 @@ export function companyReach(restricted: readonly string[], linked: readonly str
     if (mine.length === branches.length) return "Todas as filiais"
     if (mine.length === 1) return `Filial ${mine[0]!.nome}`
     return `${mine.length} de ${branches.length} filiais`
+}
+
+/** Dados do cadastro no cartão do hub, só para quem tem `companies.view` (#12). */
+export interface HubAdminDetails {
+    slug: string
+    filiaisCount: number
+    usuariosCount: number
+    ativa: boolean
+}
+
+/** Um cartão do hub: identidade, o que a pessoa tem no CRM (se acessa) e, para o administrador, o cadastro. */
+export interface HubEntry {
+    id: string
+    slug: string
+    nome: string
+    descricao: string
+    icone: MeCompany["icone"]
+    logoUrl: string | null
+    corPrimaria: string
+    capa: MeCompany["capa"]
+    ativa: boolean
+    /** Alcance da pessoa no CRM; `null` quando ela não acessa o CRM. */
+    alcance: string | null
+    filiais: string[]
+    ultimoAcesso: string | null
+    /** Destino de "Entrar" (`/{slug}`); `null` quando não há CRM para abrir (inativa ou sem acesso). */
+    href: string | null
+    /** Por que não dá para entrar ("Empresa inativa", "Sem acesso"). */
+    blockedReason: string | null
+    admin: HubAdminDetails | null
+}
+
+export type HubMode = "home" | "admin"
+
+const adminDetails = (company: CompanyDto): HubAdminDetails => ({
+    slug: company.slug,
+    filiaisCount: company.filiaisCount,
+    usuariosCount: company.usuariosCount,
+    ativa: company.ativa,
+})
+
+/**
+ * Cartões do hub (#12). No início (`home`), os CRMs acessíveis, com os dados do cadastro quando ele veio (quem tem
+ * `companies.view`). Na administração (`admin`), todas as empresas do cadastro, inclusive inativas e sem vínculo:
+ * as que a pessoa acessa ganham o alcance e o "Entrar"; as demais ficam sem destino, com o motivo.
+ */
+export function buildHubEntries(mode: HubMode, accessible: readonly MeCompany[], registry: readonly CompanyDto[] | null): HubEntry[] {
+    const byId = new Map((registry ?? []).map((company) => [company.id, company]))
+    if (mode === "home") {
+        return accessible.map((company) => {
+            const record = byId.get(company.id)
+            return {
+                ...company,
+                ativa: record?.ativa ?? true,
+                href: `/${company.slug}`,
+                blockedReason: null,
+                admin: record ? adminDetails(record) : null,
+            }
+        })
+    }
+    const mine = new Map(accessible.map((company) => [company.id, company]))
+    return (registry ?? []).map((company) => {
+        const own = mine.get(company.id)
+        return {
+            id: company.id,
+            slug: company.slug,
+            nome: company.nome,
+            descricao: company.descricao,
+            icone: company.icone,
+            logoUrl: company.logoUrl,
+            corPrimaria: company.corPrimaria,
+            capa: company.capa,
+            ativa: company.ativa,
+            alcance: own?.alcance ?? null,
+            filiais: own?.filiais ?? [],
+            ultimoAcesso: own?.ultimoAcesso ?? null,
+            href: own ? `/${company.slug}` : null,
+            blockedReason: own ? null : company.ativa ? "Sem acesso" : "Empresa inativa",
+            admin: adminDetails(company),
+        }
+    })
 }
 
 /** Mais recente primeiro; as nunca acessadas vão para o fim, em ordem alfabética. */

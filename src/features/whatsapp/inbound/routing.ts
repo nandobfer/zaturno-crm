@@ -8,8 +8,8 @@ import { Conversation, type IConversation } from "@/lib/db/models/Conversation"
  *   1. a conversa com envio mais recente para o celular;
  *   2. senão, a conversa com atividade mais recente;
  *   3. senão, o contato conhecido mais recente (cria a conversa);
- *   4. senão (celular desconhecido): contato NÃO IDENTIFICADO + conversa, na filial de entrada da
- *      empresa (se houver), sem responsável. Upsert evita duplicar com mensagens simultâneas.
+ *   4. senão (celular desconhecido): contato NÃO IDENTIFICADO + conversa, sem filial e sem responsável
+ *      (#12: não há filial de entrada). Upsert evita duplicar com mensagens simultâneas.
  */
 
 export type RoutingReason = "ultimo_outbound" | "ultima_atividade" | "contato_conhecido" | "numero_da_empresa"
@@ -44,7 +44,7 @@ async function ensureConversation(contact: IContact): Promise<IConversation> {
     )
 }
 
-async function createUnidentified(companyId: Types.ObjectId, filialEntradaId: Types.ObjectId | null, celular: string, displayName: string | null): Promise<IContact> {
+async function createUnidentified(companyId: Types.ObjectId, celular: string, displayName: string | null): Promise<IContact> {
     return upsertWithRetry(
         async () =>
             (await Contact.findOneAndUpdate(
@@ -56,7 +56,7 @@ async function createUnidentified(companyId: Types.ObjectId, filialEntradaId: Ty
                         origem: "inbound_desconhecido",
                         whatsappValido: true,
                         principal: false,
-                        filialId: filialEntradaId,
+                        filialId: null,
                         createdAt: new Date(),
                         createdBy: "system",
                     },
@@ -68,7 +68,6 @@ async function createUnidentified(companyId: Types.ObjectId, filialEntradaId: Ty
 
 export async function routeInboundInCompany(input: {
     companyId: Types.ObjectId
-    filialEntradaId: Types.ObjectId | null
     celular: string
     displayName: string | null
     phoneNumberId: string
@@ -86,6 +85,6 @@ export async function routeInboundInCompany(input: {
         const recent = [...contacts].sort((a, b) => time((b as { updatedAt?: Date }).updatedAt) - time((a as { updatedAt?: Date }).updatedAt))[0]!
         return { contact: recent, conversation: await ensureConversation(recent), roteamento: { motivo: "contato_conhecido", phoneNumberId: input.phoneNumberId }, novoContato: false }
     }
-    const contact = await createUnidentified(input.companyId, input.filialEntradaId, input.celular, input.displayName)
+    const contact = await createUnidentified(input.companyId, input.celular, input.displayName)
     return { contact, conversation: await ensureConversation(contact), roteamento: { motivo: "numero_da_empresa", phoneNumberId: input.phoneNumberId }, novoContato: true }
 }

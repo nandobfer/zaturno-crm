@@ -167,7 +167,6 @@ export async function findActiveCompanyBySlug(slug: string): Promise<CompanySumm
         nome: company.nome,
         cores: { primaria: company.cores?.primaria ?? "#0B57C4", secundaria: company.cores?.secundaria ?? null },
         logoKey: company.logo?.key ?? null,
-        entrada: company.entrada === true,
         icone: company.icone ?? undefined,
         menu: company.menu ?? undefined,
     }

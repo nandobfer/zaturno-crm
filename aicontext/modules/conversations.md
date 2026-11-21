@@ -68,7 +68,8 @@ O canal fala direto com a Meta pelo número de WhatsApp da empresa (`whatsapp.md
 ## Escopos
 
 `CONVERSATION_SCOPE_FIELDS = { filial: "filialId", carteira: "responsavelId" }`. Conversa sem
-filial (não identificado sem filial de entrada) só aparece para quem não restringe filial.
+filial (o não identificado nasce sem filial: não há filial de entrada, #12) só aparece para quem não
+restringe filial.
 Fora do escopo → 404. Sem `conversations.bolsao`, `conversationScopeFilter` também exclui as
 conversas do Bolsão (`bolsaoDesde: null`) — listas, detalhe (404), prévia na ficha, indicador de
 não lidas e canal da conversa. Os indicadores agregados do dashboard usam
@@ -472,7 +473,8 @@ manual: `POST /clients/{id}/opt-out` (`conversations.opt_out`, confirmação exp
 
 ## Contato não identificado
 
-Criado pelo recebimento de mensagens (em desenvolvimento) na empresa de entrada, sem responsável. `POST
+Criado pelo recebimento de mensagens em cada empresa que cadastrou o número, **sem filial** e sem responsável
+(não há empresa nem filial de entrada, #12). `POST
 /contacts/{contactId}/link` (`clients.edit`) com `{ clientId }` ou `{ novoCliente }` e
 `converterEmLead?`: preserva conversa e histórico; se o cliente já tem contato com o mesmo celular,
 mescla (mensagens e pílulas migram para a conversa do contato existente); aplica a filial do

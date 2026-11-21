@@ -26,8 +26,7 @@ vi.mock('@/lib/db/models/Conversation', () => ({
 import { routeInboundInCompany, upsertWithRetry } from '@/features/whatsapp/inbound/routing'
 
 const COMPANY = new Types.ObjectId()
-const FILIAL = new Types.ObjectId()
-const input = { companyId: COMPANY, filialEntradaId: FILIAL, celular: '5541999999999', displayName: 'Ana', phoneNumberId: 'P1' }
+const input = { companyId: COMPANY, celular: '5541999999999', displayName: 'Ana', phoneNumberId: 'P1' }
 const c1 = { _id: new Types.ObjectId(), companyId: COMPANY, updatedAt: new Date('2026-01-01') }
 const c2 = { _id: new Types.ObjectId(), companyId: COMPANY, updatedAt: new Date('2026-06-01') }
 
@@ -64,12 +63,12 @@ describe('routeInboundInCompany', () => {
     expect(mocks.conversationUpsert).toHaveBeenCalledWith({ companyId: COMPANY, contactId: c2._id }, expect.anything(), expect.objectContaining({ upsert: true }))
   })
 
-  it('celular desconhecido: contato não identificado na filial de entrada da empresa', async () => {
+  it('regressão #12: celular desconhecido vira contato não identificado sem filial (não há filial de entrada)', async () => {
     const result = await routeInboundInCompany(input)
     expect(result).toMatchObject({ novoContato: true, roteamento: { motivo: 'numero_da_empresa' } })
     expect(mocks.contactUpsert).toHaveBeenCalledWith(
       { companyId: COMPANY, celular: '5541999999999', clientId: null },
-      { $setOnInsert: expect.objectContaining({ nome: 'Ana', origem: 'inbound_desconhecido', filialId: FILIAL }) },
+      { $setOnInsert: expect.objectContaining({ nome: 'Ana', origem: 'inbound_desconhecido', filialId: null }) },
       expect.objectContaining({ upsert: true }),
     )
   })

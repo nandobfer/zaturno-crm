@@ -384,8 +384,8 @@ template próprios e precisou ser refeita). Componentes que já existem:
 
 ## Moldura: barra superior e menu lateral
 
-Uma só moldura (`AppShell`) para o hub (`HubShell`), os CRMs (`CompanyShell`) e a administração
-(`AdminShell`), sobre os tokens do DS. Os componentes de navegação do DS (Shell, SideNavigation, Navbar)
+Uma só moldura (`AppShell`) para os CRMs (`CompanyShell`) e, fora do CRM, o menu único `GlobalShell`
+(hub, "Meu perfil" e administração, #12: Início, Meus CRMs e Administração), sobre os tokens do DS. Os componentes de navegação do DS (Shell, SideNavigation, Navbar)
 não são usados: não têm barra neutra separada do menu, trilho de ícones nem seletor de áreas.
 
 ### Barra superior (`topbar/TopBar.tsx`)

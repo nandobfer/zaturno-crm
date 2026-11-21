@@ -16,7 +16,7 @@ vi.mock('@/features/companies/hooks/useCompanies', () => ({
 
 import { UserCompanyLinks, type CompanyLinkValue } from '@/features/users/components/UserCompanyLinks'
 
-const company = { id: 'c1', slug: 'orbita', nome: 'Órbita Pneus', ativa: true, corPrimaria: '#0B57C4', corSecundaria: null, entrada: false, filialEntradaId: null, logoUrl: null, filiaisCount: 2, usuariosCount: 0 }
+const company = { id: 'c1', slug: 'orbita', nome: 'Órbita Pneus', ativa: true, corPrimaria: '#0B57C4', corSecundaria: null, logoUrl: null, filiaisCount: 2, usuariosCount: 0 }
 
 afterEach(cleanup)
 
