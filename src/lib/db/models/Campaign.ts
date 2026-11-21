@@ -71,6 +71,14 @@ export interface ICampaignDispatch {
     concluidoEm: Date | null
     /** Cópia do plano de envio (dias da agenda) gravada na publicação: base do ritmo da meta de acionamento. */
     planoEnvio?: ICampaignSendPlan | null
+    /** Pausa (manual ou automática pelo motor: conta restrita, pagamento, credencial inválida). */
+    pausa?: { desde: Date; motivo: string; codigo: string | null; automatica: boolean } | null
+    /** Motor de disparo: posse da campanha numa instância (lease) e cursor do ritmo (leaky bucket). */
+    lease?: { owner: string; ate: Date } | null
+    cursorEnvio?: Date | null
+    /** Por que terminou sem enviar tudo (ex.: número removido). */
+    motivoConclusao?: string | null
+    atualizadoEm?: Date | null
 }
 
 export interface ICampaignSendPlan {
@@ -251,6 +259,11 @@ const campaignSchema = new Schema<ICampaign>(
             iniciadoEm: { type: Date, default: null },
             concluidoEm: { type: Date, default: null },
             planoEnvio: { type: Schema.Types.Mixed, default: null },
+            pausa: { type: Schema.Types.Mixed, default: null },
+            lease: { type: Schema.Types.Mixed, default: null },
+            cursorEnvio: { type: Date, default: null },
+            motivoConclusao: { type: String, default: null },
+            atualizadoEm: { type: Date, default: null },
         },
         metricas: {
             envios: { type: Number, default: 0 },
@@ -267,6 +280,7 @@ campaignSchema.index({ companyId: 1, codigo: 1 }, { unique: true })
 campaignSchema.index({ companyId: 1, status: 1, createdAt: -1 })
 campaignSchema.index({ companyId: 1, status: 1, "periodo.fim": 1 })
 campaignSchema.index({ companyId: 1, offerId: 1 })
+campaignSchema.index({ status: 1, "agenda.inicio": 1 })
 
 export const Campaign: Model<ICampaign> =
     (mongoose.models.Campaign as Model<ICampaign>) || mongoose.model<ICampaign>("Campaign", campaignSchema)

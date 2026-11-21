@@ -62,7 +62,7 @@ export function TemplateStep({ flow, data, disabled }: TemplateStepProps) {
                 onlySelected
                 showSync={false}
                 aria-label="Templates aprovados"
-                empty={{ description: "Templates do WhatsApp em desenvolvimento." }}
+                empty={{ description: "Nenhum template aprovado pela Meta neste número." }}
                 mode={{
                     kind: "select",
                     selectedId: draft?.templateId ?? null,

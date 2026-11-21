@@ -1,3 +1,5 @@
+import { runAfterResponse } from "@/lib/after-response"
+import { sendReadReceiptOnOpen } from "@/features/whatsapp/inbound/read-on-open"
 import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { Client, type IClient } from "@/lib/db/models/Client"
@@ -128,6 +130,8 @@ export async function markConversationRead(ctx: CompanyContext, conversationId: 
     if (!isOwner && conversation.responsavelId) return
     const updated = (await Conversation.findOneAndUpdate({ _id: conversation._id }, { $set: { naoLidas: [] } }, { returnDocument: "after" }).lean()) as IConversation
     await publishConversationUpdated(updated)
+    // Confirmação de leitura "Ao abrir a conversa" (Configurações › WhatsApp): sai depois da resposta.
+    runAfterResponse("whatsapp-read-on-open", () => sendReadReceiptOnOpen(ctx.companyId, conversation._id))
 }
 
 /**

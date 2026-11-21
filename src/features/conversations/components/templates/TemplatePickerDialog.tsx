@@ -5,7 +5,8 @@ import { AnimatePresence, motion } from "framer-motion"
 import { FileText } from "lucide-react"
 import { tabSwap } from "@/components/motion/presets"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { apiErrorMessage } from "@/lib/api"
+import { apiErrorCode, apiErrorMessage } from "@/lib/api"
+import { WHATSAPP_NOT_CONFIGURED } from "@/features/whatsapp/constants"
 import { useSendableTemplates, type TemplateDraft } from "../../hooks/useSendTemplate"
 import type { SendableTemplateDto } from "../../types"
 import { TemplateFillForm, type TemplateShortcut } from "./TemplateFillForm"
@@ -54,6 +55,7 @@ export function TemplatePickerDialog({ open, onOpenChange, shortcuts, submitting
                                 templates={templates.data?.templates}
                                 isLoading={templates.isLoading}
                                 error={templates.isError ? apiErrorMessage(templates.error, "Não foi possível carregar os templates.") : null}
+                                notConfigured={templates.isError && apiErrorCode(templates.error) === WHATSAPP_NOT_CONFIGURED}
                                 onRetry={() => void templates.refetch()}
                                 onSelect={setSelected}
                             />

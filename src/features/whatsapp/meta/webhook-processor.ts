@@ -1,0 +1,99 @@
+import { dbConnect } from "@/lib/db"
+import { MetaWebhookState, type MetaWebhookOutcome } from "@/lib/db/models/MetaWebhookState"
+import { integrationDebug } from "@/lib/integrations/debug"
+import { logger } from "@/lib/logger"
+import { processInboundEvent } from "../inbound/inbound-service"
+import { applyStatusEvent } from "../status/message-status-service"
+import { applyTemplateWebhookUpdates } from "../templates/template-service"
+import { applyAccountEvents } from "./account-events"
+import { resolveWebhookSecretGroups } from "./app-secret-index"
+import { extractWebhookOrigins } from "./webhook-origins"
+import { parseMetaWebhook } from "./webhook-parser"
+import { isAuthenticWebhook, isWellFormedSignature } from "./webhook-signature"
+
+/**
+ * POST do webhook da Meta: assinatura → leitura → processamento. Nada é processado antes da
+ * assinatura válida (401). Com assinatura válida a Meta SEMPRE recebe 200 (evita reenvio infinito):
+ * número não cadastrado, status de mensagem desconhecida e falha de um item são descartados com
+ * registro no debug da integração Meta e na situação do último evento.
+ */
+
+const dbg = integrationDebug("meta")
+
+export interface WebhookResult {
+    status: 200 | 401
+    outcome: MetaWebhookOutcome
+    detail: string
+}
+
+async function recordState(outcome: MetaWebhookOutcome, detail: string) {
+    try {
+        await dbConnect()
+        const now = new Date()
+        await MetaWebhookState.updateOne(
+            { _id: "global" },
+            { $set: { lastEventAt: now, lastOutcome: outcome, lastDetail: detail.slice(0, 300), ...(outcome === "processado" ? { lastProcessedAt: now } : {}) } },
+            { upsert: true },
+        )
+    } catch (error) {
+        logger.warn({ err: error }, "[meta] Situação do webhook não gravada")
+    }
+}
+
+export async function handleMetaWebhook(rawBody: Buffer, signature: string | null): Promise<WebhookResult> {
+    if (!isWellFormedSignature(signature)) {
+        dbg.warn("Webhook recusado: assinatura ausente ou malformada")
+        await recordState("assinatura_invalida", "Assinatura ausente ou malformada")
+        return { status: 401, outcome: "assinatura_invalida", detail: "Assinatura ausente ou malformada" }
+    }
+    const text = rawBody.toString("utf8")
+    const origins = extractWebhookOrigins(text)
+    const groups = await resolveWebhookSecretGroups(origins)
+    if (!isAuthenticWebhook(rawBody, signature, groups)) {
+        dbg.warn(`Webhook recusado: assinatura inválida (${origins.length} origem(ns), ${groups.reduce((total, group) => total + group.secrets.length, 0)} segredo(s) testado(s))`)
+        await recordState("assinatura_invalida", "Assinatura inválida")
+        return { status: 401, outcome: "assinatura_invalida", detail: "Assinatura inválida" }
+    }
+
+    let body: unknown
+    try {
+        body = JSON.parse(text)
+    } catch {
+        await recordState("descartado", "Corpo não é JSON")
+        return { status: 200, outcome: "descartado", detail: "Corpo não é JSON" }
+    }
+    const parsed = parseMetaWebhook(body)
+    const counts = { mensagens: 0, descartadas: 0, status: 0, templates: 0, conta: 0, erros: 0 }
+    for (const event of parsed.messages) {
+        try {
+            const result = await processInboundEvent(event)
+            if (result.outcome === "descartada") counts.descartadas += 1
+            else counts.mensagens += 1
+        } catch (error) {
+            counts.erros += 1
+            dbg.error("Falha ao processar mensagem recebida", error)
+            logger.error({ err: error }, "[meta] Falha ao processar mensagem recebida")
+        }
+    }
+    for (const event of parsed.statuses) {
+        try {
+            if ((await applyStatusEvent(event)) === "updated") counts.status += 1
+        } catch (error) {
+            counts.erros += 1
+            dbg.error("Falha ao aplicar status", error)
+        }
+    }
+    try {
+        counts.templates = parsed.templates.length ? await applyTemplateWebhookUpdates(parsed.templates) : 0
+        counts.conta = parsed.accounts.length ? await applyAccountEvents(parsed.accounts) : 0
+    } catch (error) {
+        counts.erros += 1
+        dbg.error("Falha ao aplicar evento de template/conta", error)
+    }
+    const nothing = counts.mensagens + counts.status + counts.templates + counts.conta === 0
+    const outcome: MetaWebhookOutcome = counts.erros > 0 ? "erro" : nothing ? "descartado" : "processado"
+    const detail = `${counts.mensagens} mensagem(ns), ${counts.status} status, ${counts.templates} template(s), ${counts.conta} conta(s), ${counts.descartadas} descartada(s), ${counts.erros} erro(s)`
+    dbg.info(`Webhook ${outcome}: ${detail}`)
+    await recordState(outcome, detail)
+    return { status: 200, outcome, detail }
+}

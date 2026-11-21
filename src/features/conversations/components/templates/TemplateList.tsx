@@ -1,5 +1,6 @@
 "use client"
 
+import { WhatsAppNotConfiguredNotice } from "@/features/whatsapp/components/WhatsAppNotConfiguredNotice"
 import { useMemo, useState } from "react"
 import Fuse from "fuse.js"
 import { motion, useReducedMotion } from "framer-motion"
@@ -18,18 +19,21 @@ interface TemplateListProps {
     templates: SendableTemplateDto[] | undefined
     isLoading: boolean
     error: string | null
+    /** Empresa sem número de WhatsApp: mostra o aviso "não configurado" no lugar do erro. */
+    notConfigured?: boolean
     onRetry: () => void
     onSelect: (template: SendableTemplateDto) => void
 }
 
 /** Etapa 1: templates aprovados, com busca tolerante e filtro por categoria. */
-export function TemplateList({ templates, isLoading, error, onRetry, onSelect }: TemplateListProps) {
+export function TemplateList({ templates, isLoading, error, notConfigured = false, onRetry, onSelect }: TemplateListProps) {
     const reduceMotion = useReducedMotion()
     const [search, setSearch] = useState("")
     const [category, setCategory] = useState<CategoryFilter>("todas")
     const fuse = useMemo(() => new Fuse(templates ?? [], { keys: ["name", "body"], threshold: 0.35, ignoreLocation: true }), [templates])
     const visible = (search.trim() ? fuse.search(search.trim()).map((result) => result.item) : (templates ?? [])).filter((template) => category === "todas" || template.category === category)
 
+    if (notConfigured) return <WhatsAppNotConfiguredNotice />
     if (isLoading) return <div className="space-y-2">{[0, 1, 2].map((index) => <Skeleton key={index} className="h-16 w-full" />)}</div>
     if (error)
         return (
@@ -45,7 +49,7 @@ export function TemplateList({ templates, isLoading, error, onRetry, onSelect }:
         return (
             <div className="flex flex-col items-center gap-2 py-8 text-center text-sm text-muted-foreground">
                 <FileText className="h-6 w-6" aria-hidden />
-                Templates do WhatsApp em desenvolvimento.
+                Nenhum template aprovado pela Meta neste número.
             </div>
         )
 
@@ -79,7 +83,7 @@ export function TemplateList({ templates, isLoading, error, onRetry, onSelect }:
                             <span className="flex items-center justify-between gap-2">
                                 <span className="truncate text-sm font-medium">{template.name}</span>
                                 <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
-                                    {template.suportado ? CATEGORY_LABEL[template.category] : "Envio pelo CRM em desenvolvimento"}
+                                    {template.suportado ? CATEGORY_LABEL[template.category] : "Não enviado pelo atendimento"}
                                 </span>
                             </span>
                             <span className="mt-0.5 line-clamp-2 block text-xs text-muted-foreground">{template.body}</span>

@@ -20,7 +20,7 @@ export function TemplateMappingPreview({ template, render, headerMedia, mediaPre
     const header = template.header
     const values: TemplateFormInput = {
         name: template.name,
-        category: template.category === "UTILITY" ? "UTILITY" : "MARKETING",
+        category: template.category,
         headerType: header ? header.format : "NONE",
         headerText: header?.format === "TEXT" ? render(header.text, "header") : "",
         headerExample: "",
@@ -28,7 +28,7 @@ export function TemplateMappingPreview({ template, render, headerMedia, mediaPre
         body: render(template.body.text, "body"),
         bodyExamples: [],
         footer: template.footer ?? "",
-        buttons: template.buttons.map((button) => ({ type: button.type, text: "text" in button ? button.text : "" })),
+        buttons: template.buttons.map((button) => ({ type: button.type === "OTP" ? "COPY_CODE" : button.type, text: "text" in button ? button.text : "" })),
     }
     return <WhatsAppPreview values={values} businessName={businessName} showExamples={false} />
 }

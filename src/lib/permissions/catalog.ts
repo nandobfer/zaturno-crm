@@ -25,6 +25,7 @@ const ACTIVE_INTEGRATIONS = [
     ["storage_s3", "Storage S3"],
     ["crm_api", "API do CRM"],
     ["crons", "Crons"],
+    ["meta", "Meta"],
 ] as const
 
 export const PERMISSION_TREE = [
@@ -341,6 +342,16 @@ export const PERMISSION_TREE = [
                     { key: "settings.products.manage", label: "Criar, editar, arquivar e ordenar condições de pagamento e campos dos produtos", sensitive: true },
                 ],
             },
+            {
+                id: "configuracoes-whatsapp",
+                label: "WhatsApp",
+                viewKey: "settings.whatsapp.view",
+                children: [
+                    { key: "settings.whatsapp.view", label: "Ver o número de WhatsApp da empresa, a situação na Meta e a lista de templates" },
+                    { key: "settings.whatsapp.edit", label: "Cadastrar, trocar ou remover o número e as credenciais da Meta; alterar a confirmação de leitura", sensitive: true },
+                    { key: "settings.whatsapp.templates", label: "Criar, editar, excluir e sincronizar templates do WhatsApp", sensitive: true },
+                ],
+            },
         ],
     },
     {
@@ -485,6 +496,16 @@ export const PERMISSION_TREE = [
                     { key: "integrations.atendimento.view", label: "Visualizar" },
                     { key: "integrations.atendimento.edit", label: "Editar as preferências do atendimento" },
                     { key: "integrations.atendimento.explore", label: "Explorar a API" },
+                ],
+            },
+            {
+                id: "integracao-meta",
+                label: "Meta (WhatsApp)",
+                viewKey: "integrations.meta.view",
+                children: [
+                    { key: "integrations.meta.view", label: "Visualizar" },
+                    { key: "integrations.meta.edit", label: "Editar o token de verificação do webhook, o modo da mídia recebida e o App do Zaturno", sensitive: true },
+                    { key: "integrations.meta.explore", label: "Explorar a API" },
                 ],
             },
         ],

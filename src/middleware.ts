@@ -19,6 +19,7 @@ export const PUBLIC_ROUTE_PATTERNS = [
     "/api/auth/(.*)",
     "/api/entrada/(.*)",
     "/api/routines/(.*)",
+    "/api/webhooks/meta",
     "/api/openapi.json",
     "/api/docs",
 ] as const

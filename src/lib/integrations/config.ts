@@ -12,6 +12,7 @@ import {
     type PublicFieldDef,
     type PublicFieldValue,
     type ServicePerfilNoBalao,
+    type MetaInboundMediaMode,
 } from "./catalog"
 import { vercelProductionUrl } from "./runtime"
 import { loadStoredIntegration, type StoredApiKey, type StoredIntegration } from "./store"
@@ -59,6 +60,7 @@ export interface IntegrationConfigMap {
     ai_deepseek: { apiKey?: string }
     ai_jev: { apiKey?: string }
     atendimento: { perfilNoBalao: ServicePerfilNoBalao }
+    meta: { graphApiVersion: string; inboundMediaMode: MetaInboundMediaMode; zaturnoAppId?: string; webhookVerifyToken?: string; zaturnoAppSecret?: string }
 }
 
 export type SecretSource = "db" | "env" | "none"

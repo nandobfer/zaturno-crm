@@ -1,11 +1,14 @@
 import { z } from "zod"
 import packageJson from "../../../../package.json"
+import { metaWebhookBodySchema, metaWebhookResponseSchema, metaWebhookVerifyQuerySchema } from "@/features/whatsapp/meta/webhook-schemas"
 import { externalClientSchema, externalOfferSchema, externalProductSchema, externalPurchaseSchema, externalStockSchema, INBOUND_BATCH_LIMIT, type InboundEntity } from "@/features/data-sources/schemas"
 
 /**
  * Especificação OpenAPI 3.1 da API do CRM: os endpoints públicos (fora da sessão do usuário) autenticados
  * apenas por token e consumidos por terceiros: a API de entrada das fontes de dados, cujos
  * corpos saem dos MESMOS schemas Zod usados pelas rotas (`z.toJSONSchema`).
+ *
+ * Inclui o webhook público da Meta (WhatsApp Cloud API), autenticado pela assinatura do corpo.
  *
  * REGRA (AGENTS.md): toda rota pública por token entra aqui. Criar, alterar ou remover uma rota
  * exige atualizar este arquivo — e `PUBLIC_TOKEN_ROUTES` — no mesmo commit.
@@ -15,11 +18,13 @@ type JsonObject = Record<string, unknown>
 
 export const SECURITY_SCHEMES = {
     companyToken: "companyToken",
+    metaSignature: "metaSignature",
 } as const
 
 /** Rotas públicas por token documentadas (prefixo usado no `isPublicRoute` do middleware). */
 export const PUBLIC_TOKEN_ROUTES = [
     { matcher: "/api/entrada/(.*)", path: "/api/entrada/v1/{slug}/clientes" },
+    { matcher: "/api/webhooks/meta", path: "/api/webhooks/meta" },
 ] as const
 
 /** Rotas públicas do middleware que NÃO são API por token para terceiros. */
@@ -169,11 +174,14 @@ export function buildPublicApiSpec(options: PublicApiSpecOptions = {}): JsonObje
                 "**API de entrada** — o sistema de uma empresa envia clientes, produtos, ofertas, estoque e histórico de compras ao CRM (regionais e filiais são cadastradas no CRM). `Authorization: Bearer crm_…`",
                 "com um token gerado em Configurações › Fontes de dados da empresa, ou um token do sistema (`crm_sys_…`) que alcança várias empresas escolhidas",
                 "(Administração › Integrações › API do CRM). A fonte da entidade, em cada empresa, precisa ser \"API de entrada\".",
+                "",
+                "**Webhook da Meta** — endereço cadastrado no Meta App para o canal WhatsApp (assinatura `X-Hub-Signature-256`).",
             ].join("\n"),
         },
         servers: [{ url: "/", description: "Mesmo host desta documentação" }],
         tags: [
             { name: "API de entrada", description: "O sistema da empresa envia os dados dela ao CRM (fontes de dados por empresa)." },
+            { name: "Webhook da Meta", description: "A Meta (WhatsApp Cloud API) avisa o CRM de mensagens recebidas, status de entrega, templates e conta." },
         ],
         paths: {
             "/api/entrada/v1/{slug}/clientes": inboundOperation("clientes", "Cliente", "Envia clientes e contatos", [
@@ -231,6 +239,38 @@ export function buildPublicApiSpec(options: PublicApiSpecOptions = {}): JsonObje
                 "Ignorados com o motivo: cliente, produto ou filial inexistentes no CRM, mês futuro, a mesma combinação repetida no lote e dados inválidos.",
                 "A fonte do histórico de compras na empresa precisa ser \"API de entrada\" (409).",
             ]),
+            "/api/webhooks/meta": {
+                get: {
+                    operationId: "metaWebhookVerify",
+                    tags: ["Webhook da Meta"],
+                    summary: "Confirma o endereço do webhook (handshake)",
+                    description: "A Meta chama ao cadastrar o webhook. Responde `hub.challenge` em texto puro quando `hub.verify_token` confere com o token de verificação da integração Meta (Administração › Integrações › Meta).",
+                    security: [],
+                    parameters: Object.entries((fromZod(metaWebhookVerifyQuerySchema).properties ?? {}) as Record<string, JsonObject>).map(([name, schema]) => ({ name, in: "query", required: true, schema, description: schema.description })),
+                    responses: {
+                        "200": { description: "Token confere: o corpo é o `hub.challenge`.", content: { "text/plain": { schema: { type: "string" }, example: "1158201444" } } },
+                        "403": { description: "Token de verificação ausente, diferente ou não definido na integração." },
+                    },
+                },
+                post: {
+                    operationId: "metaWebhookEvents",
+                    tags: ["Webhook da Meta"],
+                    summary: "Recebe eventos da WhatsApp Cloud API",
+                    description: [
+                        "Mensagens recebidas (incluindo resposta de botão e de lista), status (`sent`, `delivered`, `read`, `failed`), eventos de template",
+                        "(`message_template_status_update`, `message_template_quality_update`, `template_category_update`) e de conta/número.",
+                        "A assinatura `X-Hub-Signature-256` (HMAC-SHA256 do corpo bruto) é conferida com o App Secret de cada cadastro cujo número",
+                        "(`metadata.phone_number_id`) ou WABA (`entry[].id`) aparece no evento; nada é processado antes dela. Com assinatura válida a",
+                        "resposta é sempre 200 (número não cadastrado é descartado e registrado no debug da integração). Reprocessar o mesmo evento não duplica nada.",
+                    ].join(" "),
+                    security: [{ [SECURITY_SCHEMES.metaSignature]: [] }],
+                    requestBody: { required: true, content: jsonContent(ref("MetaWebhookBody"), metaWebhookBodySchema.meta()?.example) },
+                    responses: {
+                        "200": { description: "Assinatura válida (processado ou descartado).", content: jsonContent(fromZod(metaWebhookResponseSchema), { received: true, outcome: "processado" }) },
+                        "401": { description: "Assinatura ausente, malformada ou inválida.", content: jsonContent(fromZod(metaWebhookResponseSchema), { received: false, outcome: "assinatura_invalida" }) },
+                    },
+                },
+            },
             "/api/entrada/v1/{slug}/status": {
                 get: {
                     operationId: "entradaStatus",
@@ -258,6 +298,12 @@ export function buildPublicApiSpec(options: PublicApiSpecOptions = {}): JsonObje
                     description:
                         "Token da API de entrada: o da empresa (`crm_…`, gerado em Configurações › Fontes de dados) ou um token do sistema (`crm_sys_…`, gerado em Administração › Integrações › API do CRM) que vale para as empresas escolhidas nele. A empresa é a do `{slug}`; fora das empresas do token, a mesma 404.",
                 },
+                [SECURITY_SCHEMES.metaSignature]: {
+                    type: "apiKey",
+                    in: "header",
+                    name: "X-Hub-Signature-256",
+                    description: "`sha256=` + HMAC-SHA256 (hex) do corpo bruto com o App Secret do Meta App do número que recebeu.",
+                },
             },
             parameters: {
                 Slug: { name: "slug", in: "path", required: true, description: "Identificador da empresa no CRM, o da URL, sem barra (ex.: `acme`).", schema: { type: "string" }, example: "acme" },
@@ -268,6 +314,7 @@ export function buildPublicApiSpec(options: PublicApiSpecOptions = {}): JsonObje
                 Oferta: fromZod(externalOfferSchema),
                 Estoque: fromZod(externalStockSchema),
                 HistoricoCompras: fromZod(externalPurchaseSchema),
+                MetaWebhookBody: fromZod(metaWebhookBodySchema),
                 InboundResultResponse: {
                     type: "object",
                     properties: {

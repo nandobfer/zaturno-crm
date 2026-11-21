@@ -1,0 +1,88 @@
+import { Types } from "mongoose"
+import { dbConnect } from "@/lib/db"
+import { Message, type IMessage, type MessageStatus } from "@/lib/db/models/Message"
+import { CampaignRecipient } from "@/lib/db/models/CampaignRecipient"
+import { WhatsAppNumber } from "@/lib/db/models/WhatsAppNumber"
+import { integrationDebug } from "@/lib/integrations/debug"
+import { loggerFor } from "@/lib/logger"
+import { publishCompanyEvent } from "@/lib/pusher/channels"
+import { publishToConversation, recordConversationEvent } from "@/features/conversations/services/conversation-events"
+import { applyProposalDeliveryStatus } from "@/features/proposals/services/proposal-send-service"
+import { applyQuoteDeliveryStatus } from "@/features/funnel/services/quote-send-service"
+import { classifyMetaFailure, failureMessage } from "../meta/failure-classifier"
+import type { StatusEvent } from "../meta/webhook-parser"
+
+/**
+ * Status de entrega do webhook da Meta (`sent`, `delivered`, `read`, `failed`) — cópia do
+ * `message-status-service` do CRM antigo. Localiza a mensagem enviada pelo CRM (`canalMessageId` =
+ * wamid) nas empresas do número que enviou e avança o status SÓ PARA FRENTE, de forma atômica:
+ * enviando → enviada → entregue → lida; `falha` a partir de enviando/enviada/entregue, final.
+ * Evento fora de ordem ou repetido não muda nada; status de mensagem desconhecida é ignorado (sem
+ * erro para a Meta). Mensagem de proposta/cotação e destinatário de campanha acompanham.
+ */
+
+type TrackedStatus = "enviada" | "entregue" | "lida" | "falha"
+
+const STATUS_MAP: Record<string, TrackedStatus | undefined> = { sent: "enviada", delivered: "entregue", read: "lida", failed: "falha" }
+
+/** Status de onde se pode chegar a cada destino (só avança). */
+export const ADVANCES_FROM: Record<TrackedStatus, MessageStatus[]> = {
+    enviada: ["enviando"],
+    entregue: ["enviando", "enviada"],
+    lida: ["enviando", "enviada", "entregue"],
+    falha: ["enviando", "enviada", "entregue"],
+}
+
+/** Mesma regra para o destinatário da campanha. */
+const RECIPIENT_FROM: Record<TrackedStatus, string[]> = {
+    enviada: ["pendente"],
+    entregue: ["pendente", "enviado"],
+    lida: ["pendente", "enviado", "entregue"],
+    falha: ["pendente", "enviado", "entregue"],
+}
+const RECIPIENT_TO: Record<TrackedStatus, string> = { enviada: "enviado", entregue: "entregue", lida: "lida", falha: "falha" }
+
+export type StatusOutcome = "updated" | "unchanged" | "not_found" | "ignored"
+
+const dbg = integrationDebug("meta")
+
+async function applyToRecipient(companyId: Types.ObjectId, event: StatusEvent, next: TrackedStatus, failure: ReturnType<typeof classifyMetaFailure> | null): Promise<boolean> {
+    const $set: Record<string, unknown> = { status: RECIPIENT_TO[next] }
+    if (next === "entregue") $set.entregueEm = event.timestamp
+    if (next === "lida") $set.lidaEm = event.timestamp
+    if (failure) $set.falha = { code: failure.code, message: failureMessage(failure), retryable: failure.retryable, metaCode: failure.metaCode ?? null }
+    const filter: Record<string, unknown> = { companyId, providerMessageId: event.id, status: { $in: RECIPIENT_FROM[next] } }
+    const recipient = (await CampaignRecipient.findOneAndUpdate(filter, { $set }, { returnDocument: "after" }).lean()) as { campaignId: Types.ObjectId } | null
+    if (recipient) await publishCompanyEvent({ companyId: String(companyId), filialId: null, event: "campaign-updated", payload: { campaignId: String(recipient.campaignId) } })
+    return Boolean(recipient)
+}
+
+export async function applyStatusEvent(event: StatusEvent): Promise<StatusOutcome> {
+    const next = STATUS_MAP[event.status]
+    if (!next) return "ignored"
+    await dbConnect()
+    const companies = (await WhatsAppNumber.find({ phoneNumberId: event.phoneNumberId }).select({ companyId: 1 }).lean()).map((row) => row.companyId)
+    if (companies.length === 0) return "not_found"
+    const failure = next === "falha" ? classifyMetaFailure(event.errors[0] ? { ...event.errors[0], httpStatus: 400 } : undefined) : null
+    const message = (await Message.findOne({ companyId: { $in: companies }, canalMessageId: event.id, direcao: "saida" }).lean()) as IMessage | null
+    let recipientUpdated = false
+    for (const companyId of companies) recipientUpdated = (await applyToRecipient(companyId, event, next, failure)) || recipientUpdated
+    if (!message) {
+        if (!recipientUpdated) dbg.info(`Status "${event.status}" de mensagem desconhecida ignorado`)
+        return recipientUpdated ? "updated" : "not_found"
+    }
+    const $set: Record<string, unknown> = { status: next }
+    if (failure) $set.erro = { code: failure.code, message: failureMessage(failure), retryable: failure.retryable, metaCode: failure.metaCode ?? null }
+    const updated = (await Message.findOneAndUpdate({ _id: message._id, companyId: message.companyId, status: { $in: ADVANCES_FROM[next] } }, { $set }, { returnDocument: "after" }).lean()) as IMessage | null
+    if (!updated) return recipientUpdated ? "updated" : "unchanged"
+
+    const log = loggerFor({ companyId: String(updated.companyId) })
+    await publishToConversation({ _id: updated.conversationId, companyId: updated.companyId }, "message-status", { messageId: String(updated._id), status: updated.status })
+    await applyProposalDeliveryStatus(updated).catch((error: unknown) => log.warn({ err: error }, "[whatsapp] Status da proposta não aplicado"))
+    await applyQuoteDeliveryStatus(updated).catch((error: unknown) => log.warn({ err: error }, "[whatsapp] Status da cotação não aplicado"))
+    if (failure) {
+        await recordConversationEvent({ companyId: updated.companyId, conversationId: updated.conversationId, tipo: "falha_envio", dados: { messageId: String(updated._id), motivo: failureMessage(failure) } })
+        log.warn({ messageId: String(updated._id), code: failure.code, metaCode: failure.metaCode }, "[whatsapp] Falha de entrega informada pela Meta")
+    }
+    return "updated"
+}

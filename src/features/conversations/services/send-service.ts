@@ -33,8 +33,8 @@ import { fulfillCampaignReservation } from "./campaign-reservation"
 /**
  * Envio pelo canal WhatsApp (`sendOutbound`), sempre server-side. Reaplica os guardas do
  * compositor. A mensagem nasce `enviando`; `sent` → `enviada` (com
- * `providerMessageId`); recusa/erro → `falha` (reenviar usa novo `idempotencyKey`). Enquanto o
- * canal está em desenvolvimento, todo envio termina em `falha` (`WHATSAPP_IN_DEVELOPMENT`).
+ * `providerMessageId`); recusa/erro → `falha` (reenviar usa novo `idempotencyKey`). Empresa sem
+ * número de WhatsApp → `falha` `WHATSAPP_NOT_CONFIGURED`; entrega/leitura chegam pelo webhook da Meta.
  *
  * O conteúdo é gravado no formato do CRM (`conteudo`) e o `payload` de envio é SEMPRE derivado
  * dele (`payloadFor`) — o reenvio monta o mesmo payload, com URL de arquivo nova.

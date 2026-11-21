@@ -2,9 +2,8 @@ import mongoose, { Schema, type InferSchemaType, type Model, type Types } from "
 
 /**
  * Destinatário da campanha — gerado ao APROVAR, congelando o público (`campaign_recipients`). O
- * status só avança (enviado/falha, entregue/lida) pelo canal de envio (disparo pelo WhatsApp em
- * desenvolvimento); `cancelado` vem da conclusão antecipada ou do aborto e `excluido` do opt-out
- * durante o disparo.
+ * status só avança (enviado/falha pelo motor de disparo; entregue/lida/falha pelo webhook da Meta);
+ * `cancelado` vem da conclusão antecipada ou do aborto e `excluido` do opt-out durante o disparo.
  */
 export const RECIPIENT_STATUSES = ["pendente", "enviado", "entregue", "lida", "falha", "cancelado", "excluido"] as const
 export type RecipientStatus = (typeof RECIPIENT_STATUSES)[number]
@@ -25,6 +24,24 @@ const campaignRecipientSchema = new Schema(
         respondeuEm: { type: Date, default: null },
         leadId: { type: Schema.Types.ObjectId, ref: "Lead", default: null },
         messageId: { type: Schema.Types.ObjectId, ref: "Message", default: null },
+        /**
+         * Motor de disparo: tentativas, reserva por instância (`reservadoAte`, 5 min — uma queda no meio
+         * reusa a mesma chave de idempotência) e próxima tentativa (espera exponencial nas falhas repetíveis).
+         */
+        envio: {
+            type: new Schema(
+                {
+                    tentativas: { type: Number, default: 0 },
+                    reservadoAte: { type: Date, default: null },
+                    proximaTentativaEm: { type: Date, default: null },
+                    chave: { type: String, default: null },
+                },
+                { _id: false },
+            ),
+            default: null,
+        },
+        entregueEm: { type: Date, default: null },
+        lidaEm: { type: Date, default: null },
         /**
          * Agente Garimpeiro congelado na APROVAÇÃO (issue #45): classe (nome e cor do momento), nota, motivo
          * da indicação (`null` = não indicado) e filial do cliente. Reclassificar a base depois não muda a
@@ -51,6 +68,7 @@ const campaignRecipientSchema = new Schema(
 campaignRecipientSchema.index({ companyId: 1, campaignId: 1, status: 1 })
 campaignRecipientSchema.index({ companyId: 1, clientId: 1 })
 campaignRecipientSchema.index({ companyId: 1, "garimpeiro.motivo": 1, campaignId: 1 })
+campaignRecipientSchema.index({ companyId: 1, providerMessageId: 1 }, { partialFilterExpression: { providerMessageId: { $type: "string" } } })
 
 export type ICampaignRecipient = InferSchemaType<typeof campaignRecipientSchema> & { _id: Types.ObjectId }
 

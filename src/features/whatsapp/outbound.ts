@@ -1,10 +1,20 @@
+import { loggerFor } from "@/lib/logger"
+import { integrationDebug } from "@/lib/integrations/debug"
+import { WHATSAPP_NOT_CONFIGURED, WHATSAPP_NOT_CONFIGURED_MESSAGE } from "./constants"
+
 /**
- * Ponto único de envio de mensagens pelo WhatsApp. O canal ainda não existe no produto (será
- * reconstruído numa entrega própria): `sendOutbound` não acessa a rede e sempre devolve
- * `failed` com o código `WHATSAPP_IN_DEVELOPMENT`. Nunca lança.
+ * Ponto único de envio de mensagens pelo WhatsApp (canal próprio na Meta — WhatsApp Cloud API).
+ * Nenhuma função de negócio escolhe canal: `sendOutbound` resolve o número pelo `companyId` do envio
+ * (Configurações › WhatsApp da empresa) e chama o adapter Meta. Nunca lança.
+ *
+ * - Sem empresa ou sem número cadastrado → `failed` `WHATSAPP_NOT_CONFIGURED`.
+ * - Idempotência por `(companyId, idempotencyKey)`: a mesma chave não chega duas vezes ao
+ *   destinatário e devolve o resultado guardado; cada tentativa fica em `whatsapp_send_attempts`.
+ * - Erro da Meta → `{ errorCode, errorMessage, retryable }`; credencial inválida (190) marca o
+ *   número como "Credenciais inválidas" (não repetível); limite de taxa é repetível.
  */
 
-export const WHATSAPP_IN_DEVELOPMENT = "WHATSAPP_IN_DEVELOPMENT"
+export { WHATSAPP_NOT_CONFIGURED } from "./constants"
 
 type ReplyTo = { replyToMessageId?: string }
 
@@ -81,7 +91,49 @@ export type OutboundSendResult =
     | { status: "sent"; providerMessageId: string | null; outboundMessageId?: string | null }
     | { status: "failed"; errorCode: string; errorMessage: string; retryable: boolean }
 
+const notConfigured = (): OutboundSendResult => ({ status: "failed", errorCode: WHATSAPP_NOT_CONFIGURED, errorMessage: WHATSAPP_NOT_CONFIGURED_MESSAGE, retryable: false })
+
 export async function sendOutbound(input: OutboundSendInput): Promise<OutboundSendResult> {
-    void input
-    return { status: "failed", errorCode: WHATSAPP_IN_DEVELOPMENT, errorMessage: "Envio pelo WhatsApp em desenvolvimento", retryable: false }
+    if (!input.companyId) return notConfigured()
+    try {
+        const [{ loadCompanyNumber, setNumberStatus }, { beginAttempt, finishAttempt }, { sendViaMeta }] = await Promise.all([
+            import("./numbers/credentials"),
+            import("./idempotency/send-attempts"),
+            import("./meta/send"),
+        ])
+        const credentials = await loadCompanyNumber(input.companyId)
+        if (!credentials) return notConfigured()
+        const to = input.to.replace(/\D/g, "")
+        const begin = await beginAttempt({
+            companyId: input.companyId,
+            idempotencyKey: input.idempotencyKey,
+            messageId: input.messageId,
+            correlationId: input.correlationId,
+            to,
+            payload: input.payload,
+            phoneNumberId: credentials.phoneNumberId,
+            wabaId: credentials.wabaId,
+        })
+        if (begin.kind === "done") {
+            return begin.result.status === "sent"
+                ? { status: "sent", providerMessageId: begin.result.providerMessageId ?? null }
+                : { status: "failed", errorCode: begin.result.errorCode ?? "UNKNOWN", errorMessage: begin.result.errorMessage ?? "Falha no envio", retryable: begin.result.retryable ?? false }
+        }
+        if (begin.kind === "in_progress") return { status: "failed", errorCode: "REQUEST_IN_PROGRESS", errorMessage: "Este envio já está em andamento", retryable: true }
+        if (begin.kind === "conflict") return { status: "failed", errorCode: "IDEMPOTENCY_CONFLICT", errorMessage: "Chave de envio já usada com outro conteúdo", retryable: false }
+
+        const result = await sendViaMeta(credentials, to, input.payload)
+        if (result.status === "sent") {
+            await finishAttempt(begin.attemptId, { status: "sent", providerMessageId: result.providerMessageId })
+            return { status: "sent", providerMessageId: result.providerMessageId }
+        }
+        await finishAttempt(begin.attemptId, { status: "failed", errorCode: result.errorCode, errorMessage: result.errorMessage, retryable: result.retryable, metaCode: result.failure.metaCode ?? null })
+        if (result.failure.code === "CREDENTIALS_INVALID") await setNumberStatus(credentials.id, credentials.companyId, "credenciais_invalidas", result.errorMessage)
+        loggerFor({ companyId: input.companyId }).warn({ messageId: input.messageId, code: result.errorCode, metaCode: result.failure.metaCode, retryable: result.retryable }, "[whatsapp] Envio recusado pela Meta")
+        return { status: "failed", errorCode: result.errorCode, errorMessage: result.errorMessage, retryable: result.retryable }
+    } catch (error) {
+        loggerFor({ companyId: input.companyId }).error({ err: error, messageId: input.messageId }, "[whatsapp] Falha inesperada no envio")
+        integrationDebug("meta").error("Envio: falha inesperada", error, { messageId: input.messageId })
+        return { status: "failed", errorCode: "CHANNEL_UNAVAILABLE", errorMessage: "Falha inesperada no envio pelo WhatsApp", retryable: true }
+    }
 }
