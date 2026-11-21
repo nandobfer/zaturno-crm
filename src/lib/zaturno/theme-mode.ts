@@ -10,7 +10,8 @@ export type ThemeMode = "default" | "light" | "dark";
 
 export const themeModes: readonly ThemeMode[] = ["default", "light", "dark"];
 
-export const defaultThemeMode: ThemeMode = "default";
+/** Quem não escolheu (ou tem valor inválido guardado) abre no Escuro (ZC-3). */
+export const defaultThemeMode: ThemeMode = "dark";
 
 /** Onde o tema fica guardado (localStorage e cookie, para o servidor já renderizar certo). */
 export const themeModeStorageKey = "sp-theme-mode";
@@ -43,10 +44,10 @@ export function storeThemeMode(mode: ThemeMode, storageKey = themeModeStorageKey
 
 /**
  * Script para o <head>, antes de qualquer conteúdo: aplica o tema guardado antes de pintar a página,
- * sem piscar o Padrão para quem usa Claro ou Escuro. Valor inválido ou ausente vira o Padrão.
+ * sem piscar o Escuro para quem usa Padrão ou Claro. Valor inválido ou ausente vira o Escuro.
  * Use com <script dangerouslySetInnerHTML={{ __html: themeModeScript() }} />.
  */
 export function themeModeScript(storageKey = themeModeStorageKey) {
   const key = JSON.stringify(storageKey);
-  return `(function(){try{var m=localStorage.getItem(${key});if(m!=="light"&&m!=="dark")m="default";var s=m==="dark"?"dark":"light";var r=document.documentElement;r.dataset.themeMode=m;r.dataset.theme=s;r.style.colorScheme=s;}catch(e){}})();`;
+  return `(function(){try{var m=localStorage.getItem(${key});if(m!=="light"&&m!=="default")m="dark";var s=m==="dark"?"dark":"light";var r=document.documentElement;r.dataset.themeMode=m;r.dataset.theme=s;r.style.colorScheme=s;}catch(e){}})();`;
 }

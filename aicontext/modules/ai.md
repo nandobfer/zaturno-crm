@@ -91,7 +91,7 @@ modelos, usos (features) e consumo. Nenhuma feature fala com um provedor diretam
 | Catálogo | `src/lib/ai/catalog.ts` — situação dos provedores e modelos (cache de 2 min por versão da configuração) |
 | Usos | `src/features/ai/server/settings.ts` (`ai_feature_settings`, um documento por uso, validado pelo schema Zod do uso; auditoria `UsoIA`; evento `ai-feature-updated` no canal `private-integration-ai`) |
 | Resumo | `src/features/ai/server/summary.ts` + `src/features/ai/summary.ts` (puro) |
-| Memórias globais | `src/features/ai/server/agent-memory-service.ts` (`agent_memories`, escopos `global`/`empresa`) |
+| Memórias globais e da empresa | `src/features/ai/server/agent-memory-service.ts` sobre o Engramind (canais `zaturno/vendedor/global` e `zaturno/empresas/<companyId>`; ver `engramind.md`) |
 | UI | `src/features/ai/components/**` (`AiEditorForm`, `ProviderModelCard`, `ProviderModelFields` — o seletor de provedor/modelo compartilhado —, `FallbackModelSection`, `FeatureFormShell`, abas dos usos, `api-keys/*`, `memories/MemoryList`) |
 
 ## Usos de IA
@@ -99,7 +99,7 @@ modelos, usos (features) e consumo. Nenhuma feature fala com um provedor diretam
 | Uso | Para quê | Configuração |
 |---|---|---|
 | **Agente Vendedor** (`sales-agent`) | Atende no WhatsApp (ver `sales-agent.md`) | Ligado, provedor/modelo/variante, temperatura, máximo de tokens, instruções-base do fluxo, tempo-limite (padrão 30 s), janela de agrupamento (8 s), tamanho máximo da mensagem (700), regras fixas (somente leitura), **memórias globais** |
-| **Resumo** (`summary`) | Revisa o texto das memórias antes de salvar e gera o resumo de uma linha; dá acabamento à necessidade da nota de passagem | Ligado, provedor/modelo, instruções e tamanho máximo do resumo |
+| **Resumo** (`summary`) | Dá acabamento à necessidade da nota de passagem (as memórias não passam mais por ele: o título vem do Redator do Engramind, ZC-2) | Ligado, provedor/modelo, instruções e tamanho máximo do resumo |
 | **Leitura de documentos** (`knowledge-reading`) | Lê os documentos da Base de conhecimento do Agente Vendedor (lotes de 10 páginas do PDF e imagens, transcritos em Markdown) e extrai as sugestões de famílias, fichas e atributos (ver `sales-agent.md`, "Base de conhecimento") | Ligado, provedor (só os que leem arquivo, `supportsFiles`; os demais aparecem desabilitados com "não lê PDF nem imagem", também no fallback), modelo, variante, amostragem, instruções-base e **tempo-limite por lote** (30–300 s, padrão 120). **Sem configuração salva, segue o provedor, o modelo e o liga/desliga do Agente Vendedor** quando ele lê arquivos (mesmo chaveiro); salvar a aba passa a valer a escolha própria. Indisponível: o envio de documento é recusado (409 `AI_UNAVAILABLE`) |
 | **Transcrição de áudio** (`transcription`) | Transcreve, em português, os áudios recebidos no Atendimento (ver `conversations.md`); é o texto que o Agente Vendedor lê | Ligado, provedor (**OpenAI** e **Gemini**; os demais aparecem desabilitados com "não transcreve áudio"), modelo, `modo` (definido pelo grupo do modelo), tempo-limite por tentativa (10–120 s, padrão 60) e idioma fixo pt-BR (só leitura). Sem amostragem nem variante |
 
@@ -207,11 +207,23 @@ Regras de uso e dados enviados: `garimpeiro.md`.
 
 ## Memórias (global, empresa e contato)
 
-- Lista compacta (`MemoryList`): cada linha mostra o **resumo**; clicar expande o texto completo;
-  editar e excluir (com confirmação). Criar/editar é otimista: a linha entra com o resumo
-  carregando até o "Resumo" responder.
-- Sem o "Resumo" disponível (desligado ou falha), a memória é salva **como escrita**, com o resumo
-  de reserva (primeira frase cortada em palavra) e um aviso ("Memória salva sem formatação").
+- **Fonte: Engramind** (ZC-2; ver `engramind.md`). Global → canal `zaturno/vendedor/global`; da
+  empresa → `zaturno/empresas/<companyId>`; do contato → `zaturno/empresas/<companyId>/contatos/<contactId>`.
+  Não há mais `agent_memories`/`contact_memories` no Mongo.
+- Lista compacta (`MemoryList`): cada linha mostra o **resumo**, que é o **título da memória no
+  Engramind** (o do Redator; enquanto ele não fica pronto, o título provisório — a primeira frase);
+  clicar expande o texto completo; editar e excluir (com confirmação). Criar/editar é otimista: a
+  linha entra com o resumo carregando até a gravação voltar. O texto é gravado **como escrito** (o
+  uso "Resumo" não formata memórias).
+- Autor: a origem da última gravação (`last_origin`): `usuario` (id de quem escreveu → nome) ou
+  `agente-vendedor` ("Agente Vendedor").
+- Até 50 ativas por escopo (global/empresa; `409 MEMORY_LIMIT`). Excluir global/empresa apaga no
+  Engramind (a auditoria `MemoriaAgente` guarda o texto).
+- Engramind fora do ar ou integração sem configuração: as telas recebem **503** acionável
+  ("Engramind indisponível no momento. Tente novamente em instantes." / "Configure a integração
+  Engramind…"), sem fila — a pessoa está na tela.
+- Tempo real: além do aviso da própria gravação, o webhook do Engramind avisa as telas quando a
+  memória muda fora do CRM (rede no Opex) ou quando o título do Redator fica pronto.
 - Globais: aba Agente Vendedor da integração. Da empresa: Configurações › Agente Vendedor ›
   Memórias. Do contato: criadas só pelo agente (ver `sales-agent.md`).
 

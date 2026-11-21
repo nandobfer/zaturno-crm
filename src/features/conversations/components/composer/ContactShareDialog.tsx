@@ -53,7 +53,7 @@ export function ContactShareDialog({ open, onOpenChange, clientId, onSend }: Con
             <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
-                        <UserRound className="h-5 w-5 text-sky-600" aria-hidden /> Enviar contato
+                        <UserRound className="h-5 w-5 text-information" aria-hidden /> Enviar contato
                     </DialogTitle>
                     <DialogDescription>O cliente recebe o cartão e pode salvar o contato ou iniciar uma conversa.</DialogDescription>
                 </DialogHeader>

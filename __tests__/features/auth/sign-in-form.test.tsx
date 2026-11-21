@@ -11,6 +11,7 @@ vi.mock('next-auth/react', () => ({ signIn: mocks.signIn }))
 vi.mock('@/features/auth/navigate', () => ({ navigateTo: mocks.navigate }))
 
 import { SignInForm } from '@/features/auth/components/SignInForm'
+import { REMEMBERED_EMAIL_KEY } from '@/features/auth/hooks/useRememberedEmail'
 
 const props = { googleEnabled: false, signupEnabled: false, callbackUrl: '/acme/funil', initialError: null }
 
@@ -22,6 +23,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
+  window.localStorage.clear()
 })
 
 const fill = (email: string, senha: string) => {
@@ -35,12 +37,44 @@ describe('tela de entrada', () => {
     expect(screen.getByRole('button', { name: 'Entrar' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Google/ })).toBeNull()
     expect(container.querySelector('a[href^="/sign-up"]')).toBeNull()
-    expect(screen.queryByRole('heading')).toBeNull()
+    // Sem Google e sem cadastro, nem o divisor "ou" aparece.
+    expect(screen.queryByTestId('auth-divider')).toBeNull()
+    expect(screen.queryByText('ou')).toBeNull()
+  })
+
+  it('layout da referência: "Acesse seu CRM" (CRM no neon), subtítulo, campos com ícone, lembrar e esqueci', () => {
+    render(<SignInForm {...props} />)
+    const heading = screen.getByRole('heading', { level: 1 })
+    expect(heading.textContent).toBe('Acesse seu CRM')
+    expect(heading.querySelector('span')?.textContent).toBe('CRM')
+    expect(heading.querySelector('span')?.classList.contains('text-brand')).toBe(true)
+    expect(screen.getByText('Gerencie seus leads, vendas e oportunidades em um só lugar.')).toBeTruthy()
+    expect(screen.getByLabelText('E-mail').getAttribute('type')).toBe('email')
+    expect(screen.getByRole('checkbox', { name: 'Lembrar meu acesso' }).getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByRole('link', { name: 'Esqueci minha senha' }).getAttribute('href')).toBe('/forgot-password')
+  })
+
+  it('olho da senha: "Mostrar senha" mostra o texto e vira "Ocultar senha"', () => {
+    render(<SignInForm {...props} />)
+    const senha = screen.getByLabelText('Senha')
+    expect(senha.getAttribute('type')).toBe('password')
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar senha' }))
+    expect(senha.getAttribute('type')).toBe('text')
+    fireEvent.click(screen.getByRole('button', { name: 'Ocultar senha' }))
+    expect(senha.getAttribute('type')).toBe('password')
+  })
+
+  it('a ordem de foco é a natural: e-mail, senha, olho, lembrar, esqueci, entrar', () => {
+    const { container } = render(<SignInForm {...props} />)
+    const focusables = [...container.querySelectorAll('input:not([type=hidden]), button, a[href]')].filter((el) => el.getAttribute('tabindex') !== '-1' && !(el as HTMLInputElement).hidden && el.getAttribute('aria-hidden') !== 'true')
+    const names = focusables.map((el) => el.getAttribute('aria-label') ?? el.getAttribute('id') ?? el.textContent?.trim())
+    expect(names.slice(0, 6)).toEqual(['sign-in-email', 'sign-in-senha', 'Mostrar senha', 'sign-in-lembrar', 'Esqueci minha senha', 'Entrar'])
   })
 
   it('com a integração e o perfil padrão: "Entrar com Google" e "Criar conta"', () => {
     render(<SignInForm {...props} googleEnabled signupEnabled />)
     expect(screen.getByRole('button', { name: /Entrar com Google/ })).toBeTruthy()
+    expect(screen.getByTestId('auth-divider').textContent).toContain('ou')
     expect(screen.getByRole('link', { name: 'Criar conta' }).getAttribute('href')).toBe('/sign-up')
   })
 
@@ -57,6 +91,44 @@ describe('tela de entrada', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Entrar' }))
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith('/acme/funil'))
     expect(credentialsCalls()).toEqual([['credentials', { email: 'ana@x.com', senha: 'S3nhaForte!', redirect: false, redirectTo: '/acme/funil' }]])
+  })
+
+  it('lembrar marcado: guarda só o e-mail e, na próxima visita, preenche o campo e marca a opção', async () => {
+    render(<SignInForm {...props} />)
+    fill('ana@x.com', 'S3nhaForte!')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Lembrar meu acesso' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }))
+    await waitFor(() => expect(mocks.navigate).toHaveBeenCalled())
+    expect(window.localStorage.getItem(REMEMBERED_EMAIL_KEY)).toBe('ana@x.com')
+    expect(JSON.stringify({ ...window.localStorage })).not.toContain('S3nhaForte!')
+
+    cleanup()
+    render(<SignInForm {...props} />)
+    await waitFor(() => expect((screen.getByLabelText('E-mail') as HTMLInputElement).value).toBe('ana@x.com'))
+    expect(screen.getByRole('checkbox', { name: 'Lembrar meu acesso' }).getAttribute('aria-checked')).toBe('true')
+    expect((screen.getByLabelText('Senha') as HTMLInputElement).value).toBe('')
+  })
+
+  it('lembrar desmarcado com e-mail guardado: a entrada certa apaga o guardado', async () => {
+    window.localStorage.setItem(REMEMBERED_EMAIL_KEY, 'ana@x.com')
+    render(<SignInForm {...props} />)
+    await waitFor(() => expect((screen.getByLabelText('E-mail') as HTMLInputElement).value).toBe('ana@x.com'))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Lembrar meu acesso' }))
+    fireEvent.change(screen.getByLabelText('Senha'), { target: { value: 'S3nhaForte!' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }))
+    await waitFor(() => expect(mocks.navigate).toHaveBeenCalled())
+    expect(window.localStorage.getItem(REMEMBERED_EMAIL_KEY)).toBeNull()
+  })
+
+  it('lembrar marcado, mas a entrada falha (e-mail guardado que não existe mais): erro genérico e nada muda', async () => {
+    window.localStorage.setItem(REMEMBERED_EMAIL_KEY, 'antigo@x.com')
+    mocks.signIn.mockResolvedValue({ ok: false, status: 401, error: 'CredentialsSignin', code: 'credentials', url: null })
+    render(<SignInForm {...props} />)
+    await waitFor(() => expect((screen.getByLabelText('E-mail') as HTMLInputElement).value).toBe('antigo@x.com'))
+    fireEvent.change(screen.getByLabelText('Senha'), { target: { value: 'qualquer' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }))
+    expect(await screen.findByText('E-mail ou senha inválidos.')).toBeTruthy()
+    expect(window.localStorage.getItem(REMEMBERED_EMAIL_KEY)).toBe('antigo@x.com')
   })
 
   it('errado: mostra "E-mail ou senha inválidos." e mantém os campos', async () => {

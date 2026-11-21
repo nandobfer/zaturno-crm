@@ -47,11 +47,11 @@ describe('MemoryList', () => {
     expect(screen.getByText(longa.texto).classList.contains('break-words')).toBe(true)
   })
 
-  it('cria a memória pelo "Resumo" e mostra o resumo devolvido', async () => {
+  it('cria a memória e mostra o título devolvido pelo Engramind', async () => {
     const created = { ...memory, id: 'm2', texto: 'Use sempre você.', resumo: 'Tratar por você' }
     mocks.post.mockImplementation(async () => {
       mocks.get.mockResolvedValue({ data: { success: true, data: [created, memory] } })
-      return { data: { success: true, data: { memoria: created, formatadaPorIa: true } } }
+      return { data: { success: true, data: { memoria: created } } }
     })
     renderList()
     await screen.findByText('Frota acima de 50 fora do WhatsApp')
@@ -63,15 +63,16 @@ describe('MemoryList', () => {
     expect(await screen.findByText('Tratar por você')).toBeTruthy()
   })
 
-  it('sem o Resumo da IA, avisa que salvou sem formatação', async () => {
-    mocks.post.mockResolvedValue({ data: { success: true, data: { memoria: { ...memory, id: 'm3' }, formatadaPorIa: false } } })
+  it('confirma a gravação com toast de sucesso, sem aviso de formatação', async () => {
+    mocks.post.mockResolvedValue({ data: { success: true, data: { memoria: { ...memory, id: 'm3' } } } })
     renderList()
     await screen.findByText('Frota acima de 50 fora do WhatsApp')
     fireEvent.click(screen.getByRole('button', { name: /Nova memória/ }))
     fireEvent.change(screen.getByLabelText('Nova memória'), { target: { value: 'outra memória' } })
     await waitFor(() => expect(screen.getByRole('button', { name: /Salvar/ }).hasAttribute('disabled')).toBe(false))
     fireEvent.click(screen.getByRole('button', { name: /Salvar/ }))
-    await waitFor(() => expect(mocks.toast.warning).toHaveBeenCalled())
+    await waitFor(() => expect(mocks.toast.success).toHaveBeenCalledWith('Memória adicionada'))
+    expect(mocks.toast.warning).not.toHaveBeenCalled()
   })
 
   it('somente leitura e só o agente cria (memórias do contato)', async () => {

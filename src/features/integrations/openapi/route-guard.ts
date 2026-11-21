@@ -5,8 +5,8 @@ import { getIntegrationDef, type IntegrationId } from "@/lib/integrations/catalo
 export async function requireExplorePermission(id: IntegrationId): Promise<AuthContext> {
     const def = getIntegrationDef(id)
     const ctx = await requirePermission(def.viewKey)
-    if (!ctx.can(def.exploreKey)) {
-        throw new AuthorizationError(403, "Acesso restrito: permissão insuficiente para explorar a API", [def.exploreKey])
+    if (!def.exploreKey || !ctx.can(def.exploreKey)) {
+        throw new AuthorizationError(403, "Acesso restrito: permissão insuficiente para explorar a API", def.exploreKey ? [def.exploreKey] : [])
     }
     return ctx
 }

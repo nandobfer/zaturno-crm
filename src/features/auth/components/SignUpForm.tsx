@@ -14,6 +14,8 @@ import { credentialsResultMessage } from "../sign-in-errors"
 import { navigateTo } from "../navigate"
 import { AuthCard } from "./AuthCard"
 import { AuthFormError } from "./AuthFormError"
+import { AUTH_SUBTITLE, AuthHeading } from "./AuthHeading"
+import { AUTH_FIELD, AUTH_SUBMIT, AUTH_SUBMIT_STYLE } from "./auth-styles"
 
 const empty: SignUpInput = { nome: "", email: "", senha: "", confirmarSenha: "" }
 
@@ -44,12 +46,15 @@ export function SignUpForm() {
     const busy = register.isPending || entering
     return (
         <AuthCard testId="sign-up-form">
+            <AuthHeading title="Crie sua conta" subtitle={AUTH_SUBTITLE} />
             <form onSubmit={submit} className="flex flex-col gap-4" noValidate aria-label="Criar conta">
-                <TextField id="sign-up-nome" label="Nome" required autoComplete="name" placeholder="Seu nome completo" error={errors.nome?.message} {...form.register("nome")} />
-                <TextField id="sign-up-email" label="E-mail" required type="email" autoComplete="email" placeholder="seu@email.com" error={errors.email?.message} {...form.register("email")} />
+                <TextField id="sign-up-nome" label="Nome" size="lg" className={AUTH_FIELD} required autoComplete="name" placeholder="Seu nome completo" error={errors.nome?.message} {...form.register("nome")} />
+                <TextField id="sign-up-email" label="E-mail" size="lg" className={AUTH_FIELD} required type="email" autoComplete="email" placeholder="seu@email.com" error={errors.email?.message} {...form.register("email")} />
                 <TextField
                     id="sign-up-senha"
                     label="Senha"
+                    size="lg"
+                    className={AUTH_FIELD}
                     required
                     type="password"
                     autoComplete="new-password"
@@ -60,6 +65,8 @@ export function SignUpForm() {
                 <TextField
                     id="sign-up-confirmar-senha"
                     label="Confirmar senha"
+                    size="lg"
+                    className={AUTH_FIELD}
                     required
                     type="password"
                     autoComplete="new-password"
@@ -67,7 +74,7 @@ export function SignUpForm() {
                     {...form.register("confirmarSenha")}
                 />
                 <AuthFormError message={error} />
-                <Button type="submit" appearance="primary" fullWidth isLoading={busy}>
+                <Button type="submit" appearance="primary" fullWidth isLoading={busy} className={AUTH_SUBMIT} style={AUTH_SUBMIT_STYLE}>
                     Criar conta
                 </Button>
                 <p className="text-center text-sm text-subtle">

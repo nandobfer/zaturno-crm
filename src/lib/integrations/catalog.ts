@@ -4,8 +4,10 @@
  * Integrações ativas: Autenticação (login com Google, duração da sessão e perfil padrão do
  * cadastro), Pusher, SMTP, Storage S3, API do CRM, Crons,
  * Consulta de CEP, Inteligência artificial (`ai`, com os provedores `ai_*` como integrações-filhas,
- * que só aparecem dentro dela — cópia do módulo de IA do my-tasks), Atendimento e Meta (canal
- * WhatsApp: webhook, mídia recebida e App do Zaturno; os números ficam no cadastro de cada empresa). Não há
+ * que só aparecem dentro dela — cópia do módulo de IA do my-tasks), Atendimento, Meta (canal
+ * WhatsApp: webhook, mídia recebida e App do Zaturno; os números ficam no cadastro de cada empresa),
+ * Engramind (memórias do Agente Vendedor, ZC-2) e Tema (cor e marca da plataforma, configuradas num
+ * card próprio, ZC-3). Não há
  * integração "Em desenvolvimento" no momento (`IN_DEVELOPMENT_INTEGRATIONS` vazio).
  *
  * Fonte única dos metadados: nome, descrição, ambiente padrão, permissões e campos. É
@@ -37,6 +39,8 @@ export const INTEGRATION_IDS = [
     "ai_deepseek",
     "ai_jev",
     "atendimento",
+    "engramind",
+    "tema",
     "meta",
 ] as const
 
@@ -113,6 +117,11 @@ export interface SecretFieldDef {
      * pelas rotas do chaveiro (`/api/ai/providers/{provider}/keys`): fica fora do PATCH genérico.
      */
     readonly keyRing?: boolean
+    /**
+     * Gravado SOMENTE pela configuração automática da própria integração (ex.: token do agente e
+     * segredo do webhook do Engramind): fica fora do PATCH genérico e da tela de segredos.
+     */
+    readonly managed?: boolean
 }
 
 export interface IntegrationDef {
@@ -125,8 +134,11 @@ export interface IntegrationDef {
     readonly defaultEnvironment: IntegrationEnvironment
     readonly viewKey: PermissionKey
     readonly editKey: PermissionKey
-    /** Abre a documentação Swagger (OpenAPI) e executa operações pelo explorador. */
-    readonly exploreKey: PermissionKey
+    /**
+     * Abre a documentação Swagger (OpenAPI) e executa operações pelo explorador. Sem chave (ex.: Tema, que
+     * não tem API para explorar), ninguém explora.
+     */
+    readonly exploreKey?: PermissionKey
     /**
      * Adaptador do explorador: campo público com a URL base das chamadas e autenticação injetada
      * pelo servidor. Sem adaptador, as chamadas seguem o `servers` da especificação e vão sem
@@ -189,6 +201,8 @@ export const ALERTS_JOB_ID = "central-de-alertas"
 export const SALES_AGENT_KNOWLEDGE_JOB_ID = "agente-vendedor-leitura-documentos"
 /** Limpeza diária dos órfãos da base de conhecimento do Agente Vendedor (issue #285). */
 export const SALES_AGENT_KNOWLEDGE_CLEANUP_JOB_ID = "agente-vendedor-limpeza-base"
+/** Entrega das gravações de memória que o Engramind não aceitou (fila `engramind_pending_writes`, ZC-2). */
+export const ENGRAMIND_PENDING_WRITES_JOB_ID = "engramind-entregar-pendencias"
 
 /**
  * Rotinas padrão. Disparo e agendamento de campanhas NUNCA são rotinas deste agendador
@@ -296,6 +310,14 @@ export const DEFAULT_CRON_JOBS: CronJobConfig[] = [
         label: "Limpar trechos, sugestões e arquivos órfãos da base de conhecimento do Agente Vendedor",
         kind: "internal",
         schedule: { type: "daily", time: "04:00" },
+        enabled: true,
+    },
+    {
+        // Memórias do Agente Vendedor que o Engramind recusou por estar fora do ar (ZC-2).
+        id: ENGRAMIND_PENDING_WRITES_JOB_ID,
+        label: "Entregar ao Engramind as memórias pendentes do Agente Vendedor",
+        kind: "internal",
+        schedule: { type: "interval", minutes: 1 },
         enabled: true,
     },
 ]
@@ -709,6 +731,43 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
                 required: true,
             },
         ],
+        secretFields: [],
+    },
+    {
+        id: "engramind",
+        name: "Engramind",
+        description: "Rede de memórias do Agente Vendedor (canais global, por empresa e por contato)",
+        defaultEnvironment: "externo",
+        viewKey: "integrations.engramind.view",
+        editKey: "integrations.engramind.edit",
+        exploreKey: "integrations.engramind.explore",
+        streamsDebugOverPusher: true,
+        publicFields: [
+            { key: "baseUrl", label: "URL base", description: "Endereço do serviço Engramind", kind: "url", env: ["ENGRAMIND_BASE_URL"], placeholder: "https://engramind.exemplo.com", required: true },
+            {
+                key: "publicAppUrl",
+                label: "URL pública do CRM",
+                description: "Origem usada no webhook (/api/engramind/webhook). Vazio usa NEXT_PUBLIC_APP_URL",
+                kind: "url",
+                urlOriginOnly: true,
+                placeholder: "https://crm.exemplo.com",
+            },
+        ],
+        secretFields: [
+            { key: "appToken", label: "Token do app", description: "Token kind: app do app zaturno, emitido no Opex", env: ["ENGRAMIND_APP_TOKEN"], required: true },
+            { key: "webhookSecret", label: "Segredo do webhook", description: "Gravado pela configuração automática", managed: true },
+            { key: "agentToken", label: "Token do Agente Vendedor", description: "Gravado pela configuração automática", managed: true },
+        ],
+    },
+    {
+        id: "tema",
+        name: "Tema",
+        description: "Cor e marca da plataforma (login, hub e administração)",
+        defaultEnvironment: "interno",
+        viewKey: "integrations.tema.view",
+        editKey: "integrations.tema.edit",
+        streamsDebugOverPusher: true,
+        publicFields: [],
         secretFields: [],
     },
     {

@@ -38,12 +38,19 @@ describe('middleware de autenticação', () => {
   })
 
   it('rotas públicas continuam abertas sem sessão (entrada, cadastro, Auth.js, API de entrada, rotinas, docs)', async () => {
-    for (const path of ['/sign-in', '/sign-up', '/api/auth/session', '/api/auth/register', '/api/entrada/v1/acme/clientes', '/api/routines/scheduler-tick', '/api/openapi.json', '/api/docs']) {
+    for (const path of ['/sign-in', '/sign-up', '/forgot-password', '/api/platform-theme/assets/logoNome', '/api/auth/session', '/api/auth/register', '/api/entrada/v1/acme/clientes', '/api/routines/scheduler-tick', '/api/openapi.json', '/api/docs']) {
       expect(isPublicRoute(path)).toBe(true)
       const res = await middleware(request(path))
       expect(res.headers.get('x-middleware-next')).toBe('1')
     }
     expect(isPublicRoute('/api/users')).toBe(false)
+    expect(isPublicRoute('/api/integrations/tema/settings')).toBe(false)
+  })
+
+  it('com sessão, /forgot-password abre normalmente (não volta para /)', async () => {
+    const res = await middleware(request('/forgot-password', validCookie))
+    expect(res.headers.get('x-middleware-next')).toBe('1')
+    expect(res.headers.get('location')).toBeNull()
   })
 
   it('com sessão: segue; quem já entrou e abre /sign-in ou /sign-up vai para /', async () => {

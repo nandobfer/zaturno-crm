@@ -54,4 +54,11 @@ describe('autorização dos canais privados', () => {
     expect(await isChannelAuthorized(auth(['vendedor']), `private-user-${IDS.user}`, deps())).toBe(true)
     expect(await isChannelAuthorized(auth(['vendedor']), 'private-user-outro', deps())).toBe(false)
   })
+
+  it('canal do Tema da plataforma: qualquer usuário autenticado (sem dado de empresa); nome parecido não vale', async () => {
+    expect(parseChannel('private-platform-theme')).toEqual({ kind: 'platform-theme' })
+    expect(await isChannelAuthorized(auth(['vendedor']), 'private-platform-theme', deps())).toBe(true)
+    expect(await isChannelAuthorized(auth(['admin']), 'private-platform-theme', deps())).toBe(true)
+    expect(await isChannelAuthorized(auth(['vendedor']), 'private-platform-theme-x', deps())).toBe(false)
+  })
 })

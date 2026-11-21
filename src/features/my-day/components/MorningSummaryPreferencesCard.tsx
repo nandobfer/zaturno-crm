@@ -45,7 +45,7 @@ export function MorningSummaryPreferencesCard() {
     return (
         <section className="rounded-md border bg-card" aria-labelledby="resumo-matinal-preferencias-title">
             <button type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open} className="flex w-full items-center gap-3 px-4 py-3 text-left">
-                <BellRing className={cn("h-4 w-4 shrink-0", status.tone === "ok" ? "text-primary" : status.tone === "warn" ? "text-amber-600" : "text-muted-foreground")} aria-hidden />
+                <BellRing className={cn("h-4 w-4 shrink-0", status.tone === "ok" ? "text-primary" : status.tone === "warn" ? "text-warning" : "text-muted-foreground")} aria-hidden />
                 <span className="min-w-0 flex-1">
                     <span id="resumo-matinal-preferencias-title" className="block text-sm font-semibold">
                         Resumo matinal no WhatsApp

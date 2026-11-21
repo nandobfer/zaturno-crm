@@ -86,7 +86,7 @@ export function FunnelColumn({ stage, column, actionsFor, canDrag, onCreate }: F
             {column.emCotacao > 0 ? (
                 <div className="mb-2 flex items-center justify-between rounded border bg-background px-2 py-1 font-mono text-xs tabular-nums">
                     <span className="font-sans text-muted-foreground">Em cotação:</span>
-                    <AnimatedNumber value={column.emCotacao} formatter={brl} className="font-semibold text-emerald-600" />
+                    <AnimatedNumber value={column.emCotacao} formatter={brl} className="font-semibold text-success" />
                 </div>
             ) : (
                 (stage === "prospeccao" || stage === "lead") &&

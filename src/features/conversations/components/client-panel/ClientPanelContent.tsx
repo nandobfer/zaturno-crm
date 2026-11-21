@@ -97,7 +97,7 @@ export function ClientPanelContent({ slug, clientId, conversationId, contactId, 
                         <span className="flex items-center gap-1"><Building2 className="h-3.5 w-3.5" aria-hidden /> {client.filialNome ?? "—"}</span>
                         <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" aria-hidden /> {[client.cidade, client.uf].filter(Boolean).join(" / ") || "—"}</span>
                         <span className="flex items-center gap-1"><UserCheck className="h-3.5 w-3.5" aria-hidden /> {clientSellerLabel(client)}</span>
-                        {client.optOut && <span className="flex items-center gap-1 text-amber-700"><BellOff className="h-3.5 w-3.5" aria-hidden /> Opt-out</span>}
+                        {client.optOut && <span className="flex items-center gap-1 text-warning"><BellOff className="h-3.5 w-3.5" aria-hidden /> Opt-out</span>}
                     </div>
                     {(client.externo || client.situacaoCompra.status !== "sem_compra" || client.tags.length > 0) && (
                         <div className="flex flex-wrap items-center gap-1.5">

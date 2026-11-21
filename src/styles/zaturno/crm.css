@@ -9,55 +9,117 @@
 }
 
 /*
- * Neutros: os cinzas de hoje (#186, "acabamento igual ao de hoje"), no lugar dos neutros esverdeados do DS.
- * A borda dos campos fica no tom atual, abaixo do 3:1 do DS — decisão consciente de produto.
+ * Tema da plataforma (integração "Tema", ZC-3): todas as cores saem da cor primária configurada pelos admins
+ * (de fábrica, o verde neon da tela de referência). O cálculo é `derivePlatformTheme`
+ * (src/lib/platform-theme/derive.ts), que escreve as variáveis `--zt-*`. Os valores abaixo são o tema de
+ * fábrica (um teste confere que batem com o cálculo); o layout raiz injeta o tema salvo em `:root:root`,
+ * que vence este bloco sem depender da ordem. Só o <html> declara `--zt-*`: os trechos com tema próprio
+ * (data-theme) leem as mesmas variáveis herdadas.
  */
+:root {
+  --zt-text-light: #13191D;
+  --zt-text-dark: #F3F6F7;
+  --zt-text-subtle-light: #454F55;
+  --zt-text-subtle-dark: #CBD2D7;
+  --zt-text-subtlest-light: #636E74;
+  --zt-text-subtlest-dark: #9CA6AD;
+  --zt-text-disabled-light: #9FA6AA;
+  --zt-text-disabled-dark: #495156;
+  --zt-icon-light: #13191D;
+  --zt-icon-dark: #F3F6F7;
+  --zt-icon-subtle-light: #636E74;
+  --zt-icon-subtle-dark: #9CA6AD;
+  --zt-border-light: #DFE4E7;
+  --zt-border-dark: #1E282E;
+  --zt-border-bold-light: #CCD2D6;
+  --zt-border-bold-dark: #303A40;
+  --zt-border-input-light: #D2D9DD;
+  --zt-border-input-dark: #283238;
+  --zt-background-neutral-light: #EFF3F5;
+  --zt-background-neutral-dark: #172126;
+  --zt-background-neutral-hovered-light: #E0E5E9;
+  --zt-background-neutral-hovered-dark: #232D33;
+  --zt-background-neutral-subtle-hovered-light: #EFF3F5;
+  --zt-background-neutral-subtle-hovered-dark: #0E171D;
+  --zt-background-neutral-bold-light: #636E74;
+  --zt-background-neutral-bold-dark: #9CA6AD;
+  --zt-background-disabled-light: #EFF3F5;
+  --zt-background-disabled-dark: #0E171D;
+  --zt-elevation-surface-light: #F8FAFC;
+  --zt-elevation-surface-dark: #040E15;
+  --zt-elevation-surface-sunken-light: #EFF3F5;
+  --zt-elevation-surface-sunken-dark: #02080D;
+  --zt-elevation-surface-raised-light: #FFFFFF;
+  --zt-elevation-surface-raised-dark: #0C161B;
+  --zt-elevation-surface-overlay-light: #FFFFFF;
+  --zt-elevation-surface-overlay-dark: #141D23;
+  --zt-text-inverse-light: #FFFFFF;
+  --zt-text-inverse-dark: #040E15;
+  --zt-brand-bold-light: #00844A;
+  --zt-brand-bold-dark: #29FA94;
+  --zt-brand-bold-hovered-light: #00703E;
+  --zt-brand-bold-hovered-dark: #00E886;
+  --zt-brand-bold-pressed-light: #005D32;
+  --zt-brand-bold-pressed-dark: #00D67B;
+  --zt-brand-subtlest-light: #E7F4EB;
+  --zt-brand-subtlest-dark: #182F20;
+  --zt-brand-text-light: #00844A;
+  --zt-brand-text-dark: #29FA94;
+  --zt-panel: #041E1D;
+  --zt-panel-glow: #002B2A;
+}
+
+/* Neutros esverdeados do tema, nos dois temas (no lugar dos cinzas zinc). */
 :root,
 [data-theme] {
-  --sp-text: light-dark(#1A1A1A, #FAFAFA);
-  --sp-text-subtle: light-dark(#52525B, #D4D4D8);
-  --sp-text-subtlest: light-dark(#71717A, #A1A1AA);
-  --sp-text-disabled: light-dark(#A1A1AA, #52525B);
-  --sp-icon: light-dark(#1A1A1A, #FAFAFA);
-  --sp-icon-subtle: light-dark(#71717A, #A1A1AA);
+  --sp-text: light-dark(var(--zt-text-light), var(--zt-text-dark));
+  --sp-text-subtle: light-dark(var(--zt-text-subtle-light), var(--zt-text-subtle-dark));
+  --sp-text-subtlest: light-dark(var(--zt-text-subtlest-light), var(--zt-text-subtlest-dark));
+  --sp-text-disabled: light-dark(var(--zt-text-disabled-light), var(--zt-text-disabled-dark));
+  --sp-text-inverse: light-dark(var(--zt-text-inverse-light), var(--zt-text-inverse-dark));
+  --sp-icon: light-dark(var(--zt-icon-light), var(--zt-icon-dark));
+  --sp-icon-subtle: light-dark(var(--zt-icon-subtle-light), var(--zt-icon-subtle-dark));
+  --sp-border: light-dark(var(--zt-border-light), var(--zt-border-dark));
+  --sp-border-bold: light-dark(var(--zt-border-bold-light), var(--zt-border-bold-dark));
+  --sp-border-input: light-dark(var(--zt-border-input-light), var(--zt-border-input-dark));
+  --sp-background-neutral: light-dark(var(--zt-background-neutral-light), var(--zt-background-neutral-dark));
+  --sp-background-neutral-hovered: light-dark(var(--zt-background-neutral-hovered-light), var(--zt-background-neutral-hovered-dark));
+  --sp-background-neutral-subtle-hovered: light-dark(var(--zt-background-neutral-subtle-hovered-light), var(--zt-background-neutral-subtle-hovered-dark));
+  --sp-background-neutral-bold: light-dark(var(--zt-background-neutral-bold-light), var(--zt-background-neutral-bold-dark));
+  --sp-background-disabled: light-dark(var(--zt-background-disabled-light), var(--zt-background-disabled-dark));
+  --sp-elevation-surface: light-dark(var(--zt-elevation-surface-light), var(--zt-elevation-surface-dark));
+  --sp-elevation-surface-sunken: light-dark(var(--zt-elevation-surface-sunken-light), var(--zt-elevation-surface-sunken-dark));
+  --sp-elevation-surface-raised: light-dark(var(--zt-elevation-surface-raised-light), var(--zt-elevation-surface-raised-dark));
+  --sp-elevation-surface-overlay: light-dark(var(--zt-elevation-surface-overlay-light), var(--zt-elevation-surface-overlay-dark));
 
-  --sp-border: light-dark(#E4E4E7, #27272A);
-  --sp-border-bold: light-dark(#D4D4D8, #3F3F46);
-  --sp-border-input: light-dark(#E4E4E7, #3F3F46);
+  /* Verde muito escuro da barra e do menu no tema Padrão (hub e administração) e o neon da plataforma. */
+  --zaturno-painel: var(--zt-panel);
+  --zaturno-painel-brilho: var(--zt-panel-glow);
+  --zaturno-destaque: var(--zt-brand-bold-dark);
+  --zaturno-sobre-destaque: var(--zt-text-inverse-dark);
 
-  --sp-background-neutral: light-dark(#F4F4F5, #27272A);
-  --sp-background-neutral-hovered: light-dark(#E4E4E7, #3F3F46);
-  --sp-background-neutral-subtle-hovered: light-dark(#F4F4F5, #18181B);
-  --sp-background-neutral-bold: light-dark(#71717A, #A1A1AA);
-  --sp-background-disabled: light-dark(#F4F4F5, #18181B);
-
-  --sp-elevation-surface: light-dark(#FAFAFA, #09090B);
-  --sp-elevation-surface-sunken: light-dark(#F4F4F5, #000000);
-  --sp-elevation-surface-raised: light-dark(#FFFFFF, #18181B);
-  --sp-elevation-surface-overlay: light-dark(#FFFFFF, #27272A);
+  /* Bordas suaves de aviso (o DS só tem a de perigo), legíveis nos dois temas. */
+  --crm-border-warning: color-mix(in oklab, var(--sp-text-warning) 40%, transparent);
+  --crm-border-success: color-mix(in oklab, var(--sp-text-success) 40%, transparent);
+  --crm-border-information: color-mix(in oklab, var(--sp-text-information) 40%, transparent);
+  --crm-border-discovery: color-mix(in oklab, var(--sp-text-discovery) 40%, transparent);
 }
 
 /*
- * Paleta da plataforma Zaturno (manual da marca v0.1): azul escuro no claro, ciano no escuro. Ainda não
- * existe no DS (pedido ao time do DS); vale no login, no hub e na administração. Dentro de um CRM vale a
- * cor da empresa (whitelabel, src/lib/companies/theme.ts).
+ * Paleta da plataforma Zaturno: vale no login, no hub, na administração e nas empresas sem cor própria.
+ * Dentro de um CRM com cor cadastrada vale a cor da empresa (whitelabel, src/lib/companies/theme.ts).
  */
-:root {
-  --zaturno-azul: #233362;
-  --zaturno-ciano: #00A99F;
-}
-
 [data-brand="zaturno"] {
-  --sp-brand-bold-light: var(--zaturno-azul);
-  --sp-brand-bold-dark: var(--zaturno-ciano);
-  --sp-brand-bold-hovered-light: #1C294F;
-  --sp-brand-bold-hovered-dark: #1BBBB1;
-  --sp-brand-bold-pressed-light: #161F3C;
-  --sp-brand-bold-pressed-dark: #35D4CA;
-  --sp-brand-subtlest-light: #E9EEF4;
-  --sp-brand-subtlest-dark: #113230;
-  --sp-brand-text-light: #233362;
-  --sp-brand-text-dark: #00A99F;
+  --sp-brand-bold-light: var(--zt-brand-bold-light);
+  --sp-brand-bold-dark: var(--zt-brand-bold-dark);
+  --sp-brand-bold-hovered-light: var(--zt-brand-bold-hovered-light);
+  --sp-brand-bold-hovered-dark: var(--zt-brand-bold-hovered-dark);
+  --sp-brand-bold-pressed-light: var(--zt-brand-bold-pressed-light);
+  --sp-brand-bold-pressed-dark: var(--zt-brand-bold-pressed-dark);
+  --sp-brand-subtlest-light: var(--zt-brand-subtlest-light);
+  --sp-brand-subtlest-dark: var(--zt-brand-subtlest-dark);
+  --sp-brand-text-light: var(--zt-brand-text-light);
+  --sp-brand-text-dark: var(--zt-brand-text-dark);
 }
 
 /*
@@ -95,16 +157,19 @@
 
 /*
  * Menu lateral da moldura (#188), `.crm-sidebar`. O fundo segue o tema da pessoa (data-theme-mode do <html>):
- * - Padrão: tom escuro da cor da marca (da empresa no CRM; azul Zaturno no hub e na administração), item
- *   ativo na cor da marca;
+ * - Padrão: no hub e na administração, o verde muito escuro do tema da plataforma (--zaturno-painel) com o item
+ *   ativo no neon (--zaturno-destaque) e texto escuro; dentro de um CRM, tom escuro da cor da empresa, item
+ *   ativo na cor dela;
  * - Claro: neutro claro, item ativo na cor da marca;
  * - Escuro: neutro escuro, item ativo na cor da marca.
- * A cor da marca é sempre a do tema claro (--sp-brand-bold-light): tem 4,5:1 com o texto branco do item ativo.
+ * Dentro de um CRM, a cor da marca é a do tema claro (--sp-brand-bold-light): tem 4,5:1 com o texto branco do item
+ * ativo. Fora dele (tema Padrão), o neon tem 4,5:1 com o texto escuro.
  * As variáveis do shadcn também são trocadas, para os componentes de dentro (abas do tema) acompanharem.
  * No tema Padrão, dentro de um CRM, vale o fundo escolhido no cadastro da empresa (#189, `data-menu` no layout):
  * Marca (o de cima), Escuro (neutro escuro, item ativo na cor da marca) ou Claro (neutro claro, item ativo em tom
  * claro da marca com o texto na cor dela).
- * A barra superior não usa nada disto: é sempre neutra.
+ * A barra superior (`.crm-topbar`) é neutra, menos no tema Padrão fora de um CRM: lá ela também fica no verde
+ * do painel, em esquema escuro (logo branco e detalhes no neon).
  */
 .crm-sidebar {
   --crm-side-bg: color-mix(in oklab, var(--sp-brand-bold-light), black 50%);
@@ -144,6 +209,32 @@
   --sp-border-focused: var(--crm-side-focus);
 }
 
+/* Tema Padrão no hub e na administração (fora de um CRM): o painel verde da plataforma. */
+[data-theme-mode="default"] .crm-sidebar {
+  --crm-side-bg: var(--zaturno-painel);
+  --crm-side-active-bg: var(--zaturno-destaque);
+  --crm-side-active-text: var(--zaturno-sobre-destaque);
+}
+
+/* Dentro de um CRM, o tema Padrão volta à cor da empresa (as regras de data-menu abaixo ainda valem). */
+[data-theme-mode="default"] [data-brand="empresa"] .crm-sidebar {
+  --crm-side-bg: color-mix(in oklab, var(--sp-brand-bold-light), black 50%);
+  --crm-side-active-bg: var(--sp-brand-bold-light);
+  --crm-side-active-text: #FFFFFF;
+}
+
+[data-theme-mode="default"] .crm-topbar {
+  color-scheme: dark;
+  --card: var(--zaturno-painel);
+  --border: rgb(255 255 255 / 0.08);
+}
+
+[data-theme-mode="default"] [data-brand="empresa"] .crm-topbar {
+  color-scheme: inherit;
+  --card: var(--sp-elevation-surface-raised);
+  --border: var(--sp-border);
+}
+
 [data-theme-mode="dark"] .crm-sidebar {
   --crm-side-bg: var(--sp-elevation-surface-raised);
 }
@@ -170,4 +261,30 @@
   --crm-side-muted: var(--sp-background-neutral);
   --crm-side-well: var(--sp-background-neutral);
   --crm-side-focus: var(--sp-border-focused);
+}
+
+/*
+ * Logo e ícone da plataforma com `tone="auto"` (ZaturnoLogo): a versão clara sobre fundo escuro (tema Escuro ou a
+ * barra no painel verde do tema Padrão, fora de um CRM) e a versão para fundo claro nos demais.
+ */
+.zt-logo-dark {
+  display: none;
+}
+
+[data-theme="dark"] .zt-logo-light,
+[data-theme-mode="default"] .crm-topbar .zt-logo-light {
+  display: none;
+}
+
+[data-theme="dark"] .zt-logo-dark,
+[data-theme-mode="default"] .crm-topbar .zt-logo-dark {
+  display: block;
+}
+
+[data-theme-mode="default"] [data-brand="empresa"] .crm-topbar .zt-logo-light {
+  display: block;
+}
+
+[data-theme-mode="default"] [data-brand="empresa"] .crm-topbar .zt-logo-dark {
+  display: none;
 }

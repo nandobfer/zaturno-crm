@@ -6,6 +6,7 @@ import type { IntegrationDetailDto } from "../../types"
 import { SystemApiTokensCard } from "../crm-api/SystemApiTokensCard"
 import { SignupSettingsCard } from "../auth/SignupSettingsCard"
 import { MetaWebhookCard } from "../meta/MetaWebhookCard"
+import { ThemeSettingsCard } from "../tema/ThemeSettingsCard"
 import { ApiDocsCard } from "./ApiDocsCard"
 import { CronJobsCard } from "./CronJobsCard"
 import { DetailActions } from "./DetailActions"
@@ -35,7 +36,7 @@ export function DefaultIntegrationSections({ def, data, draft, setDraft, dirty, 
     const setPublic = (key: string, value: PublicFieldValue | "") =>
         setDraft((prev) => ({ ...prev, publicValues: { ...prev.publicValues, [key]: value } }))
 
-    const secretFields = def.secretFields
+    const secretFields = def.secretFields.filter((field) => !field.managed)
     const regularFields = def.publicFields.filter((field) => field.kind !== "cron-jobs")
     const jobsField = def.publicFields.find((field) => field.kind === "cron-jobs")
 
@@ -43,13 +44,15 @@ export function DefaultIntegrationSections({ def, data, draft, setDraft, dirty, 
         <>
             <GeneralCard draft={draft} setDraft={setDraft} readOnly={readOnly} />
 
-            <ApiDocsCard data={data} draft={draft} setDraft={setDraft} dirty={dirty} readOnly={readOnly} onExplore={onExplore} />
+            {/* Sem chave de explorar (ex.: Tema), não há API para documentar. */}
+            {def.exploreKey && <ApiDocsCard data={data} draft={draft} setDraft={setDraft} dirty={dirty} readOnly={readOnly} onExplore={onExplore} />}
 
             {def.id === "crm_api" && <SystemApiTokensCard />}
 
             {def.id === "auth" && <SignupSettingsCard />}
 
             {def.id === "meta" && <MetaWebhookCard />}
+            {def.id === "tema" && <ThemeSettingsCard />}
 
             {regularFields.length > 0 && (
                 <PublicFieldsCard fields={regularFields} data={data} publicValues={draft.publicValues} setPublic={setPublic} readOnly={readOnly} />

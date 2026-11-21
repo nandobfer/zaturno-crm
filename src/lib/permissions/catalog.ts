@@ -491,6 +491,16 @@ export const PERMISSION_TREE = [
                 ],
             },
             {
+                id: "integracao-engramind",
+                label: "Engramind (memórias do Agente Vendedor)",
+                viewKey: "integrations.engramind.view",
+                children: [
+                    { key: "integrations.engramind.view", label: "Visualizar" },
+                    { key: "integrations.engramind.edit", label: "Editar a conexão, executar a configuração automática e a fila de pendências", sensitive: true },
+                    { key: "integrations.engramind.explore", label: "Explorar a API" },
+                ],
+            },
+            {
                 id: "integracao-atendimento",
                 label: "Atendimento",
                 viewKey: "integrations.atendimento.view",
@@ -508,6 +518,15 @@ export const PERMISSION_TREE = [
                     { key: "integrations.meta.view", label: "Visualizar" },
                     { key: "integrations.meta.edit", label: "Editar o token de verificação do webhook, o modo da mídia recebida e o App do Zaturno", sensitive: true },
                     { key: "integrations.meta.explore", label: "Explorar a API" },
+                ],
+            },
+            {
+                id: "integracao-tema",
+                label: "Tema",
+                viewKey: "integrations.tema.view",
+                children: [
+                    { key: "integrations.tema.view", label: "Visualizar" },
+                    { key: "integrations.tema.edit", label: "Editar a cor e a marca da plataforma", sensitive: true },
                 ],
             },
         ],

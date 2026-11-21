@@ -71,8 +71,8 @@ export function FunnelListFilters({ values, onChange }: { values: FunnelFilters;
                     title="Depende da Visualização do Bolsão (#50)."
                     className="flex h-10 items-center gap-2 rounded-md border border-dashed bg-muted/30 px-3 text-xs text-muted-foreground"
                 >
-                    <Construction className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden />
-                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">Em desenvolvimento</span>
+                    <Construction className="h-3.5 w-3.5 shrink-0 text-warning" aria-hidden />
+                    <span className="rounded-full bg-warning px-2 py-0.5 text-[10px] font-semibold text-warning">Em desenvolvimento</span>
                 </span>
             </FilterGroup>
             <AnimatePresence initial={false}>

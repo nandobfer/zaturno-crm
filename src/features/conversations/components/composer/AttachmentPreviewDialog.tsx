@@ -65,7 +65,7 @@ export function AttachmentPreviewDialog({ drafts, onChange, onAddFiles, onSend, 
                 <DialogTitle className="text-base">
                     {drafts.length === 1 ? "Enviar arquivo" : `Enviar ${drafts.length} arquivos`}
                 </DialogTitle>
-                <div className="flex min-h-[260px] flex-1 items-center justify-center rounded-lg bg-white p-4">
+                <div className="flex min-h-[260px] flex-1 items-center justify-center rounded-lg bg-wa-in p-4">
                     <AnimatePresence mode="wait" initial={false}>
                         {selected && (
                             <motion.div key={selected.id} initial={{ opacity: 0, scale: reduceMotion ? 1 : 0.97 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }}>
@@ -82,7 +82,7 @@ export function AttachmentPreviewDialog({ drafts, onChange, onAddFiles, onSend, 
                         onChange={(event) => update(selected.id, { legenda: event.target.value })}
                         placeholder={allowCaption ? "Adicione uma legenda" : selected.mediaType === "sticker" ? "Figurinhas não têm legenda" : "Áudios não têm legenda"}
                         aria-label="Legenda"
-                        className="h-10 w-full rounded-lg bg-white px-3 text-sm outline-none focus-visible:ring-1 focus-visible:ring-primary disabled:opacity-60"
+                        className="h-10 w-full rounded-lg bg-wa-in px-3 text-sm text-wa-text outline-none focus-visible:ring-1 focus-visible:ring-primary disabled:opacity-60"
                     />
                 )}
                 <div className="flex items-center gap-2">
@@ -94,7 +94,7 @@ export function AttachmentPreviewDialog({ drafts, onChange, onAddFiles, onSend, 
                                         type="button"
                                         onClick={() => setSelectedId(draft.id)}
                                         aria-label={`Ver ${draft.file.name}`}
-                                        className={cn("flex h-14 w-14 items-center justify-center overflow-hidden rounded-md border-2 bg-white", draft.id === selected?.id ? "border-primary" : "border-transparent")}
+                                        className={cn("flex h-14 w-14 items-center justify-center overflow-hidden rounded-md border-2 bg-wa-in", draft.id === selected?.id ? "border-primary" : "border-transparent")}
                                     >
                                         {draft.mediaType === "image" || draft.mediaType === "sticker" ? (
                                             // eslint-disable-next-line @next/next/no-img-element -- blob local

@@ -16,10 +16,13 @@ import { getToken } from "next-auth/jwt"
 export const PUBLIC_ROUTE_PATTERNS = [
     "/sign-in(.*)",
     "/sign-up(.*)",
+    "/forgot-password",
     "/api/auth/(.*)",
+    "/api/platform-theme/(.*)",
     "/api/entrada/(.*)",
     "/api/routines/(.*)",
     "/api/webhooks/meta",
+    "/api/engramind/webhook",
     "/api/openapi.json",
     "/api/docs",
 ] as const

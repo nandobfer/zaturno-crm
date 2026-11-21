@@ -18,9 +18,11 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   artificial, com os provedores da lista padrão `ai_gemini` (Google), `ai_openai`, `ai_anthropic`,
   `ai_opencode_go`, `ai_deepseek` e `ai_jev` como **integrações-filhas** — `parent: "ai"` — que só
   aparecem na aba Provedores; a API key de cada um é gerenciada pelo **chaveiro** (campo `keyRing`,
-  fora do PATCH genérico); ver `ai.md`), `atendimento` (preferências da tela de atendimento, ver abaixo)
-  e `meta` (canal WhatsApp: versão da Graph API, modo da mídia recebida, token de verificação do
-  webhook e App do Zaturno; os números ficam no cadastro de cada empresa — ver `whatsapp.md`).
+  fora do PATCH genérico); ver `ai.md`), `atendimento` (preferências da tela de atendimento, ver abaixo),
+  `meta` (canal WhatsApp: versão da Graph API, modo da mídia recebida, token de verificação do
+  webhook e App do Zaturno; os números ficam no cadastro de cada empresa — ver `whatsapp.md`),
+  `engramind` (memórias do Agente Vendedor, ver `engramind.md`) e `tema` (cor e marca da plataforma,
+  ver "Tema").
 - **Em desenvolvimento**: nenhuma (`IN_DEVELOPMENT_INTEGRATIONS` vazio; a antiga `agents` virou a
   integração de IA). O mecanismo continua: item com a visão aparece com o selo "Em desenvolvimento"
   e sem status, teste, debug, edição ou explorar.
@@ -137,6 +139,52 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 - **Teste de conexão**: consulta o CEP 01001000 (Praça da Sé) pelo mesmo `lookupCep` do cadastro e
   exige cidade e UF na resposta.
 - Sem documentação OpenAPI (o ViaCEP não publica); o explorador fica vazio.
+
+### Tema (cor e marca da plataforma)
+
+> **Decisão do dono (ZC-3, issue #3, 21/11/2026, no planejamento da tarefa):** a pedido do dono, a paleta
+> verde neon deixou de ser fixa em `crm.css` e virou a integração "Tema", para os admins configurarem o tema do
+> Zaturno: "Deixe como padrão esse verde neon. No caso, a cor primária. As outras cores devem ser derivadas dela.
+> Logo e ícones também devem ser uploadados, similar a como é feito na identidade da empresa." Nas mesmas
+> respostas o dono escolheu **tempo real para todos** (canal `private-platform-theme`), **upload opcional das
+> versões para fundo claro** e as permissões **`integrations.tema.view` + `.edit`** (sem `explore`). Isso amplia
+> o critério "mudanças só em tokens e assets" da issue: entram a coleção `platform_theme`, as rotas
+> `/api/integrations/tema/*`, a rota pública `/api/platform-theme/assets/*`, as permissões e o canal. Consequência
+> registrada na mesma decisão: o favicon sai por `generateMetadata` (ver o guia de tema), e não por
+> `src/app/icon.png`/`apple-icon.png`, porque a convenção de arquivo do Next teria prioridade e o favicon
+> enviado nunca apareceria; `src/app/icon.svg` foi removido como pedido.
+
+- Integração só de configuração (ZC-3), global, em `/administracao/integracoes/tema`, com o card próprio
+  `components/tema/ThemeSettingsCard` (sem campos públicos nem segredos no catálogo). Permissões
+  `integrations.tema.view` e `integrations.tema.edit` (sensível), sem `explore` (`exploreKey` é opcional no
+  catálogo: sem ela, ninguém explora). Administrador pelo coringa.
+- **Cor primária** (`ThemeColorForm`): seletor + hexadecimal (`#RRGGBB`, mesmo schema Zod da API,
+  `features/platform-theme/schemas.ts`); **todas as outras cores saem dela** (`derivePlatformTheme`, ver o guia de
+  tema, "Tema da plataforma"). De fábrica, o neon `#29FA94`, salvo como `null`. A prévia (Escuro, Claro e Padrão
+  + as cores geradas + o contraste) usa a cor ainda não salva; avisa quando o destaque precisou de ajuste.
+  "Voltar ao padrão", "Desfazer" e "Salvar" (com confirmação: vale para todos na hora).
+- **Logos e ícones** (`ThemeAssetField`, no padrão do logo da empresa; PNG/JPG/SVG/WEBP até 1 MB): logo com nome
+  (claro, para fundo escuro), logo com nome para fundo claro (opcional), ícone com fundo (favicon), ícone
+  transparente e ícone transparente para fundo claro (opcional). Sem a versão para fundo claro, o tema Claro
+  escurece a principal. "Trocar"/"Enviar" salva na hora; "Restaurar padrão" (com confirmação) apaga o enviado.
+  Sem envio, os arquivos de fábrica de `public/brand/`.
+- **Persistência**: coleção `platform_theme`, documento `global` (`primaria`, `assets.{arquivo}` com
+  `{ key, contentType, atualizadoEm }`, `version`). A `version` protege **só a cor**: enviar ou restaurar um
+  arquivo salva na hora sem mudar a versão, para não descartar a cor que está sendo editada nem fazer o "Salvar" da
+  cor dar 409. S3 em `platform/brand/{arquivo}-{timestamp}.{ext}`.
+- **API**: `GET`/`PATCH /api/integrations/tema/settings` (`view`/`edit`; versão otimista, 409 em conflito; campo
+  desconhecido ou cor fora do formato → 400) e `POST`/`DELETE /api/integrations/tema/assets/{arquivo}` (`edit`;
+  arquivo desconhecido → 404). **Pública** (logos no login e favicon sem sessão):
+  `GET /api/platform-theme/assets/{arquivo}` serve o enviado (cache de um ano com `?v=`) ou redireciona para o de
+  fábrica (também quando o storage falha). Não é API por token: fica em `PUBLIC_ROUTES_OUTSIDE_SPEC`.
+- **Leitura**: `getPlatformThemeState` (um `findOne` por requisição, sem o cache de 30 s; banco fora do ar → tema
+  de fábrica). O layout raiz injeta o CSS do tema, entrega as URLs ao `PlatformBrandProvider` e monta o favicon.
+- **Auditoria** `TemaPlataforma` (cor antes/depois; chave do arquivo antes/depois) e log estruturado.
+- **Tempo real**: depois de gravar e auditar, `platform-theme-updated` (`{ version }`) no canal global
+  `private-platform-theme` (qualquer usuário autenticado); `usePlatformThemeRealtime` (montado no layout raiz,
+  só com sessão) recarrega o layout (`router.refresh()`), sem recarregar a página. A tela de entrada pega o tema
+  novo ao abrir.
+- **Teste de conexão**: confirma que o tema é lido (cor e quantos arquivos foram enviados).
 
 ### Atendimento (preferências)
 
@@ -307,7 +355,9 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   agendar). `withBuiltInJobs` (`config.ts`) acrescenta à lista salva as rotinas internas de
   `DEFAULT_CRON_JOBS` que faltam, para uma rotina nova aparecer também em quem já salvou os Crons.
   Hoje: `integrations-health-check`, `precos-virada-vigencia` (diária às 00:00, nasce ligada:
-  avisa as telas das empresas com preço de produto começando no dia — `offers.md`).
+  avisa as telas das empresas com preço de produto começando no dia — `offers.md`) e
+  `engramind-entregar-pendencias` (a cada minuto, nasce ligada: entrega as memórias do Agente
+  Vendedor que o Engramind recusou por estar fora do ar — `engramind.md`).
 - Tick por minuto em cada instância (ou por invocação do Vercel Cron); cada rotina é reivindicada atomicamente em
   `integration_cron_jobs` (lease `lockedUntil` de 15 min) — só uma instância executa. A
   reivindicação já avança `nextRunAt`, então falha não repete no minuto seguinte.
@@ -470,6 +520,15 @@ e na Vercel (tick do Vercel Cron). O Garimpeiro lê só as compras guardadas (`c
 Mesmo motor no Docker e na Vercel. Detalhe em `modules/portfolios.md`, `modules/clients.md`
 ("Importância do cliente") e `modules/my-day.md`.
 
+### Engramind (memórias do Agente Vendedor)
+
+Integração `engramind` (abas **Geral** e **Rede de memórias**): URL base (`ENGRAMIND_BASE_URL`), URL
+pública do CRM (vazio = `NEXT_PUBLIC_APP_URL`) e token do app (`ENGRAMIND_APP_TOKEN`). O token do
+agente e o segredo do webhook são campos privados `managed` (gravados só pela configuração
+automática; o PATCH genérico recusa e a tela não os mostra). Permissões
+`integrations.engramind.view`/`.edit`/`.explore`. Rotina interna `engramind-entregar-pendencias`
+(a cada minuto, nasce ligada). Detalhes em `engramind.md`.
+
 ### Storage S3 — abas Geral e Consumo
 
 A página `/administracao/integracoes/storage_s3` usa abas (`StorageEditorForm` em
@@ -536,6 +595,10 @@ A página `/administracao/integracoes/storage_s3` usa abas (`StorageEditorForm` 
 | `GET /api/docs` | pública | Swagger UI da API do CRM |
 | `GET/POST /api/routines/scheduler-tick` | Bearer `CRON_SECRET` ou cron secret | Tick do agendador (Vercel Cron) |
 | `GET/POST /api/routines/campaign-dispatch-tick` | Bearer `CRON_SECRET` ou cron secret | Ciclo do motor de disparo de campanhas (Vercel Cron; no Docker, `setInterval` de 5 s) |
+| `GET /api/engramind/connection` | `integrations.engramind.view` | Estado do Engramind (configuração automática, saúde do contexto, pendências; sem segredos) |
+| `POST /api/engramind/connection/bootstrap` | `integrations.engramind.edit` | Executa/repete a configuração automática |
+| `POST /api/engramind/pending-writes` · `DELETE …/{id}` | `integrations.engramind.edit` | Entregar agora / descartar uma pendência |
+| `POST /api/engramind/webhook` | pública (assinatura HMAC) | Eventos do Engramind |
 | `GET /api/storage/usage?from&to` | `integrations.storage_s3.view` | Consumo do storage no período (total, por recurso, por empresa); 400 período inválido |
 | `GET /api/storage/occupancy` | `integrations.storage_s3.view` | Espaço ocupado agora (listagem do bucket); 502 storage indisponível |
 

@@ -20,7 +20,11 @@ const chain = (value: unknown) => {
 }
 
 vi.mock('@/lib/auth/server', () => ({ requireCompany: mocks.requireCompany }))
-vi.mock('@/lib/logger', () => ({ logApiError: vi.fn() }))
+vi.mock('@/lib/logger', () => ({
+  logApiError: vi.fn(),
+  // O painel lê a sessão do Agente Vendedor, que monta o contexto do turno (Engramind) e usa o logger da empresa.
+  loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
+}))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/db/models/Conversation', () => ({ Conversation: { find: (f: unknown) => (mocks.conversationFind(f), chain(mocks.conversations)) } }))
 vi.mock('@/lib/db/models/Lead', () => ({ Lead: { find: (f: unknown) => (mocks.leadFind(f), chain(mocks.leads)) } }))

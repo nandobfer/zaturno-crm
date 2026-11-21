@@ -27,7 +27,7 @@ export function ReturnWarningBanner({ total, active, onShow }: { total: number; 
                             <AnimatedNumber value={total} className="font-semibold tabular-nums" /> {total === 1 ? "cliente volta" : "clientes voltam"} ao Bolsão em breve por falta de contato.
                         </span>
                         {!active && (
-                            <Button size="sm" variant="outline" className="h-8 border-amber-300 bg-transparent" onClick={onShow}>
+                            <Button size="sm" variant="outline" className="h-8 border-[var(--crm-border-warning)] bg-transparent" onClick={onShow}>
                                 Ver os clientes
                             </Button>
                         )}

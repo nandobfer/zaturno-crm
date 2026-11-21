@@ -16,12 +16,14 @@ export function useSignIn(callbackUrl: string | null, initialError: string | nul
     const [pending, setPending] = useState<"credentials" | "google" | null>(null)
     const redirectTo = safeCallbackUrl(callbackUrl)
 
-    const withCredentials = async (values: SignInInput) => {
+    /** `onSuccess` roda depois da entrada aceita e antes de navegar (ex.: "Lembrar meu acesso"). */
+    const withCredentials = async (values: SignInInput, onSuccess?: () => void) => {
         setError(null)
         setPending("credentials")
         const result = await signIn("credentials", { email: values.email, senha: values.senha, redirect: false, redirectTo }).catch(() => null)
         const message = credentialsResultMessage(result)
         if (!message) {
+            onSuccess?.()
             navigateTo(redirectTo)
             return true
         }

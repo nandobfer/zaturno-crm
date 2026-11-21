@@ -23,7 +23,7 @@ function Option({ id, label, checked, locked, inDevelopment, onToggle }: { id: s
             <Checkbox id={id} checked={checked} disabled={disabled} onCheckedChange={onToggle} />
             <span className="min-w-0 flex-1 truncate">{label}</span>
             {locked && <Lock className="h-3 w-3 shrink-0" aria-label="Sempre visível" />}
-            {inDevelopment && <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">Em desenvolvimento</span>}
+            {inDevelopment && <span className="shrink-0 rounded-full bg-warning px-1.5 py-0.5 text-[10px] font-semibold text-warning">Em desenvolvimento</span>}
         </motion.label>
     )
 }

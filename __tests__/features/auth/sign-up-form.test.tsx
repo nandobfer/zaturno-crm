@@ -43,6 +43,12 @@ afterEach(() => {
 })
 
 describe('criar conta', () => {
+  it('no layout da entrada: "Crie sua conta" e o mesmo subtítulo', () => {
+    renderForm()
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Crie sua conta')
+    expect(screen.getByText('Gerencie seus leads, vendas e oportunidades em um só lugar.')).toBeTruthy()
+  })
+
   it('cria a conta e já entra', async () => {
     renderForm()
     fill()

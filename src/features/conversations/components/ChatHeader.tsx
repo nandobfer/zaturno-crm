@@ -129,7 +129,7 @@ export function ChatHeader({ slug, conversation, currentUserId, canTake, canOptO
                     {canOptOut && conversation.clientId && !conversation.optOut && (
                         <>
                             <DropdownMenuSeparator />
-                            <DropdownMenuItem onSelect={onOptOut} className="text-red-700">
+                            <DropdownMenuItem onSelect={onOptOut} className="text-danger">
                                 <BellOff className="h-4 w-4" aria-hidden /> Registrar opt-out
                             </DropdownMenuItem>
                         </>

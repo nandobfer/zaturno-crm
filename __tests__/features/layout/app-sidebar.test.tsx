@@ -109,11 +109,11 @@ describe("menu lateral por áreas (#188)", () => {
         expect(screen.getByRole("button", { name: "Expandir menu" })).toBeTruthy()
     })
 
-    it("rodapé: \"TEMA\" com Padrão/Claro e \"Recolher menu\"", () => {
+    it("rodapé: \"TEMA\" com Padrão/Claro/Escuro e \"Recolher menu\"", () => {
         const onToggle = vi.fn()
         renderSidebar({ onToggle })
         const themes = screen.getByRole("radiogroup", { name: "Tema" })
-        expect(Array.from(themes.querySelectorAll("[role=radio]")).map((radio) => radio.textContent)).toEqual(["Padrão", "Claro"])
+        expect(Array.from(themes.querySelectorAll("[role=radio]")).map((radio) => radio.textContent)).toEqual(["Padrão", "Claro", "Escuro"])
         fireEvent.click(screen.getByRole("radio", { name: "Claro" }))
         expect(document.documentElement.dataset.themeMode).toBe("light")
         expect(document.cookie).toContain("sp-theme-mode=light")

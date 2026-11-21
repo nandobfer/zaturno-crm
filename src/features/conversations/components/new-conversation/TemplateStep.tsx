@@ -41,7 +41,7 @@ export function TemplateStep({ flow, data, disabled }: TemplateStepProps) {
                         animate={{ opacity: 1, height: "auto" }}
                         exit={{ opacity: 0, height: 0 }}
                         role="alert"
-                        className="flex items-start gap-2 overflow-hidden rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"
+                        className="flex items-start gap-2 overflow-hidden rounded-md border border-[var(--crm-border-warning)] bg-warning p-3 text-sm text-warning"
                     >
                         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
                         O template “{draft.templateName}” não está mais aprovado no número de envio. Escolha outro template.

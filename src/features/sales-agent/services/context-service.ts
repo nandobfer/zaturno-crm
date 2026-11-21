@@ -16,13 +16,14 @@ import { messagePreviewText } from "@/features/conversations/utils/message-text"
 import { readyTranscript } from "@/features/conversations/utils/transcription"
 import { getPurchaseRules, clientPurchaseStatus } from "@/features/clients/services/purchase-status-service"
 import { getClientFleet, getClientPurchaseSummary, getClientPurchases } from "@/features/data-sources/panels/service"
-import { agentMemoryTexts } from "@/features/ai/server/agent-memory-service"
+import { turnChannels } from "@/features/engramind/constants"
+import { getMemoryContext } from "@/features/engramind/server/memory-context"
 import { loadAiFeature } from "@/features/ai/server/settings"
 import type { Segment } from "../constants"
 import type { AgentContext, KnowledgeCard, PurchaseProfile } from "../engine/types"
 import { segmentOf, firstName } from "../utils/rules"
 import { loadAgentCatalog, toCatalogProduct, type AgentCatalog } from "./catalog-service"
-import { activeContactMemories } from "./contact-memory-service"
+import { formatSimulatedContactBlock } from "../utils/memory-block"
 import { loadSalesAgentSettings } from "./settings-service"
 import { agentCompanyContext } from "./system-context"
 import { getStockSettings } from "@/features/stock/services/stock-service"
@@ -139,7 +140,7 @@ export interface ContextInput {
     excludeMessageIds?: readonly string[]
     /** Configuração em edição (simulador); ausente = a salva. */
     configOverride?: AgentContext["config"]
-    /** Memórias do contato do simulador (em memória). */
+    /** Memórias do contato do simulador (em memória; o canal do contato não é lido). */
     contactMemories?: Array<{ id: string; texto: string }>
     /** Histórico do simulador. */
     history?: AgentContext["historico"]
@@ -148,11 +149,14 @@ export interface ContextInput {
 export async function buildAgentContext(input: ContextInput): Promise<{ context: AgentContext; catalog: AgentCatalog }> {
     await dbConnect()
     const { companyId, conversation } = input
-    const [company, settings, feature, memories, cards, contact, client, stock, baseConhecimento] = await Promise.all([
+    // Memórias (ZC-2): blocos prontos do Engramind, nos canais montados no servidor a partir da empresa e
+    // do contato da conversa. Nunca lança: fora do ar usa o cache (ou segue sem memórias).
+    const channels = turnChannels(companyId, String(conversation.contactId))
+    const [company, settings, feature, permanentes, cards, contact, client, stock, baseConhecimento] = await Promise.all([
         Company.findById(companyId).select("nome").lean(),
         loadSalesAgentSettings(companyId),
         loadAiFeature("sales-agent"),
-        agentMemoryTexts(companyId),
+        getMemoryContext(companyId, channels.permanentes),
         activeCards(companyId),
         Contact.findOne({ _id: conversation.contactId, companyId }).select("nome cargo").lean(),
         conversation.clientId ? Client.findOne({ _id: conversation.clientId, companyId }).select("razaoSocial nomeFantasia cidade uf").lean() : null,
@@ -166,7 +170,7 @@ export async function buildAgentContext(input: ContextInput): Promise<{ context:
     const [perfil, lead, contactMemories, history, campanha] = await Promise.all([
         loadPurchaseProfile(companyId, conversation.clientId, input.segmento, input.grupo, catalog),
         openLeadFor(companyId, conversation),
-        input.contactMemories ? Promise.resolve(input.contactMemories) : activeContactMemories(companyId, conversation.contactId).then((rows) => rows.map((row) => ({ id: String(row._id), texto: row.texto }))),
+        input.contactMemories ? Promise.resolve(formatSimulatedContactBlock(input.contactMemories)) : getMemoryContext(companyId, channels.contato).then((result) => result.block),
         input.history ? Promise.resolve(input.history) : loadHistory(companyId, conversation._id, input.excludeMessageIds ?? []),
         loadCampaign(companyId, conversation._id),
     ])
@@ -176,7 +180,7 @@ export async function buildAgentContext(input: ContextInput): Promise<{ context:
         config,
         instrucoesBase: feature.settings.instructions,
         maxMessageLength: feature.settings.maxMessageLength,
-        memorias: { globais: memories.globais, empresa: memories.empresa, contato: contactMemories },
+        memorias: { permanentes: permanentes.block, contato: contactMemories },
         // Família sem ficha ativa é apresentada só pelos atributos.
         fichas: cards,
         atributos: catalog.attributes.map((attr) => ({ chave: attr.chave, rotulo: attr.rotulo, tipo: attr.tipo, opcoes: attr.opcoes })),

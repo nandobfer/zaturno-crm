@@ -16,7 +16,7 @@ export interface MemorySource {
 
 export type MemoryAction = { type: "create"; texto: string } | { type: "update"; id: string; texto: string } | { type: "delete"; id: string }
 
-/** Marca de memória ainda sem resumo (o "Resumo" está formatando). */
+/** Marca de memória ainda sem resposta do servidor (o resumo aparece quando a gravação volta). */
 export const PENDING_PREFIX = "pendente-"
 
 function optimistic(list: MemoryDto[], action: MemoryAction): MemoryDto[] {
@@ -28,7 +28,8 @@ function optimistic(list: MemoryDto[], action: MemoryAction): MemoryDto[] {
 
 /**
  * Lista de memórias (global, da empresa ou do contato) com criar/editar/excluir otimistas: a linha
- * entra (ou muda) na hora com o resumo "carregando" e, ao responder, mostra o resumo do "Resumo".
+ * entra (ou muda) na hora com o resumo "carregando" e, ao responder, mostra o título da memória no
+ * Engramind (o do Redator, ou o provisório — a primeira frase — até ele ficar pronto).
  * Falha → volta ao estado anterior com toast.
  */
 export function useMemories(source: MemorySource) {
@@ -62,8 +63,7 @@ export function useMemories(source: MemorySource) {
                     if (action.type === "create") return [result.memoria, ...list.filter((item) => !item.id.startsWith(PENDING_PREFIX))]
                     return list.map((item) => (item.id === result.memoria.id ? result.memoria : item))
                 })
-                if (!result.formatadaPorIa) toast.warning("Memória salva sem formatação: o uso \"Resumo\" da IA está indisponível.")
-                else toast.success(action.type === "create" ? "Memória adicionada" : "Memória atualizada")
+                toast.success(action.type === "create" ? "Memória adicionada" : "Memória atualizada")
             } else toast.success("Memória excluída")
         },
         onSettled: () => void queryClient.invalidateQueries({ queryKey: source.queryKey }),

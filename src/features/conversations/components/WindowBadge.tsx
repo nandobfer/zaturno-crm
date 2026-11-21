@@ -6,9 +6,9 @@ import { windowState, type WindowState } from "../utils/window"
 
 const TONES: Record<WindowState, string> = {
     nunca: "bg-muted text-muted-foreground",
-    aberta: "bg-emerald-50 text-emerald-800",
-    expirando: "bg-amber-50 text-amber-800",
-    expirada: "bg-red-50 text-red-700",
+    aberta: "bg-success text-success",
+    expirando: "bg-warning text-warning",
+    expirada: "bg-danger text-danger",
 }
 
 export function windowLabel(expiresAt: string | null, now = new Date()): { state: WindowState; label: string } {
