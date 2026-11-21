@@ -4,22 +4,22 @@ import { Lozenge } from "@/components/zaturno/lozenge"
 import { cn } from "@/lib/utils"
 import type { PublicPlanDto } from "@/features/plans/types"
 import { formatPlanPrice, planPeriodSuffix } from "@/features/plans/utils/format-price"
-import { LANDING_PLANS } from "../content"
+import { LANDING_FIXED_TEXT } from "../content"
 
 /**
  * Card de um plano: nome, para quem serve, preço com o período e benefícios. A contratação ainda não existe: no lugar
  * do botão, o selo "Em desenvolvimento" (decisão do dono, ZC-9), sem controle que pareça funcionar.
  */
-export function LandingPlanCard({ plan }: { plan: PublicPlanDto }) {
+export function LandingPlanCard({ plan, featuredLabel }: { plan: PublicPlanDto; featuredLabel: string }) {
     return (
         <Card
             title={plan.nome}
             headingLevel={3}
             description={plan.publico || undefined}
-            actions={plan.destaque ? <Lozenge appearance="success" isBold>{LANDING_PLANS.featured}</Lozenge> : undefined}
+            actions={plan.destaque ? <Lozenge appearance="success" isBold>{featuredLabel}</Lozenge> : undefined}
             padding="lg"
             className={cn("h-full bg-surface-raised/80 backdrop-blur-sm", plan.destaque && "border-brand shadow-raised")}
-            footer={<Lozenge>{LANDING_PLANS.inDevelopment}</Lozenge>}
+            footer={<Lozenge>{LANDING_FIXED_TEXT.inDevelopment}</Lozenge>}
             data-testid="landing-plan"
         >
             <p className="flex items-baseline gap-050 text-default">

@@ -221,10 +221,11 @@ visual.
 
 - Mesmo clima da entrada (escura, `data-brand="zaturno"`, `HeroBackdrop`) e as peças da arte da entrada no início
   (`HeroGlobe`, `HeroDashboard`, `HeroFloatingCards`). Só tokens/utilitários do DS; contêiner único
-  `LANDING_CONTAINER` (largura toda, com `PAGE_GUTTER_X`). Detalhes (seções, botões pela sessão, textos em `content.ts`) em `modules/landing.md`.
-- **tsParticles fora da entrada (exceção registrada no `AGENTS.md`)**: três climas (`constellation`, `dust`, `network`),
-  um canvas por bloco com `id` próprio, `next/dynamic` sem SSR, montagem só perto da tela (`useInView`), 30 fps, pausa
-  fora da tela e sem foco, metade das partículas no celular e **nenhum canvas com movimento reduzido** (a entrada
+  `LANDING_CONTAINER` (largura toda, com `PAGE_GUTTER_X`). Detalhes (seções, botões pela sessão, conteúdo pela integração Landing Page) em `modules/landing.md`.
+- **tsParticles fora da entrada (exceção registrada no `AGENTS.md`)**: dois climas: `dust` no fundo único da página
+  inteira (fixo na janela) e `constellation` no início e no convite final (ZC-13); `next/dynamic` sem SSR, montagem só
+  perto da tela (`useInView`), teto de 120 qps, `detectRetina` desligado, pausa própria fora da tela e sem foco, metade
+  das partículas no celular e **nenhum canvas com movimento reduzido** (a entrada
   mantém a versão parada). Plugins pela função única `registerParticlesPlugins` (`src/components/particles/`): o
   `ParticlesProvider` exige o mesmo `init` em todo o app — nunca registre uma função própria.
 - Botão só com ícone sem `Tooltip` no topo da página (menu do celular): a dica do `IconButton` divergia na hidratação

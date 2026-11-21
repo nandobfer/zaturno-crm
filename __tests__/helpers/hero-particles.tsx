@@ -1,16 +1,22 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { vi } from 'vitest'
 
 /**
  * Apoio dos testes da arte da entrada com tsParticles (canvas não roda no happy-dom).
  *
  * Uso:
- * - `vi.mock('@tsparticles/react', () => tsParticlesReactMock())`
+ * - `vi.mock('@tsparticles/react', () => tsParticlesReactMock())` (ou `tsParticlesReactMock({ container })` para receber
+ *   o contêiner no `particlesLoaded`)
  * - `vi.mock('@tsparticles/slim', () => ({ loadSlim: vi.fn(async () => {}) }))`
  * - `vi.mock('@tsparticles/plugin-manual-particles', () => ({ loadManualParticlesPlugin: vi.fn(async () => {}) }))`
  */
-export function tsParticlesReactMock() {
-  function Particles(props: { id?: string; options?: unknown; className?: string }) {
+export function tsParticlesReactMock(loaded?: { container: unknown }) {
+  function Particles(props: { id?: string; options?: unknown; className?: string; particlesLoaded?: (container?: never) => unknown }) {
+    const { particlesLoaded } = props
+    // Com `loaded`, entrega o contêiner falso ao `particlesLoaded`, como o pacote faz depois de carregar o canvas.
+    useEffect(() => {
+      if (loaded) void particlesLoaded?.(loaded.container as never)
+    }, [particlesLoaded])
     return <div data-testid="tsparticles" data-id={props.id} data-options={JSON.stringify(props.options)} className={props.className} />
   }
   return {

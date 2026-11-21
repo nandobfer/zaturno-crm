@@ -6,21 +6,21 @@ import { Menu, X } from "lucide-react"
 import { buttonVariants } from "@/components/zaturno/button"
 import { ZaturnoLogoLink } from "@/components/brand/ZaturnoLogoLink"
 import { cn } from "@/lib/utils"
-import { LANDING_NAV } from "../content"
+import type { LandingNavItem } from "../utils/landing-sections"
 import type { LandingCtas } from "../utils/landing-cta"
 import { LandingCtaButtons } from "./LandingCtaButtons"
 import { LANDING_CONTAINER } from "./landing-layout"
 
 /**
- * Topo fixo: transparente sobre o início e com fundo ao rolar. Âncoras das seções e os botões da sessão; no celular,
+ * Topo fixo: transparente sobre o início e com fundo ao rolar. Âncoras das seções visíveis (na ordem publicada) e os
+ * botões da sessão; no celular,
  * um menu que fecha ao escolher um destino.
  */
-export function LandingHeader({ ctas, showPlans }: { ctas: LandingCtas; showPlans: boolean }) {
+export function LandingHeader({ ctas, nav }: { ctas: LandingCtas; nav: LandingNavItem[] }) {
     const { scrollY } = useScroll()
     const [scrolled, setScrolled] = useState(false)
     const [open, setOpen] = useState(false)
     useMotionValueEvent(scrollY, "change", (value) => setScrolled(value > 8))
-    const nav = LANDING_NAV.filter((item) => showPlans || item.id !== "planos")
     const close = () => setOpen(false)
 
     return (

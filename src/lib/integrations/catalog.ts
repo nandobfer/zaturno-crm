@@ -7,8 +7,9 @@
  * que só aparecem dentro dela — cópia do módulo de IA do my-tasks), Atendimento, Meta (canal
  * WhatsApp: webhook, mídia recebida e App do Zaturno; os números ficam no cadastro de cada empresa),
  * Engramind (memórias do Agente Vendedor, ZC-2), Tema (cor e marca da plataforma, configuradas num
- * card próprio, ZC-3), Planos (planos da página inicial) e Termos e privacidade (termos versionados com aceite
- * obrigatório), as duas últimas com card próprio (ZC-9). Não há
+ * card próprio, ZC-3), Planos (planos da página inicial), Termos e privacidade (termos versionados com aceite
+ * obrigatório), as duas com card próprio (ZC-9), e Landing Page (textos e seções da página de apresentação,
+ * versionados, com card próprio, ZC-14). Não há
  * integração "Em desenvolvimento" no momento (`IN_DEVELOPMENT_INTEGRATIONS` vazio).
  *
  * Fonte única dos metadados: nome, descrição, ambiente padrão, permissões e campos. É
@@ -45,6 +46,7 @@ export const INTEGRATION_IDS = [
     "meta",
     "planos",
     "termos",
+    "landing",
 ] as const
 
 export type IntegrationId = (typeof INTEGRATION_IDS)[number]
@@ -843,6 +845,18 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
         defaultEnvironment: "interno",
         viewKey: "integrations.termos.view",
         editKey: "integrations.termos.edit",
+        streamsDebugOverPusher: true,
+        publicFields: [],
+        secretFields: [],
+    },
+    {
+        // Página de apresentação versionada (ZC-14): `landing_versions`, rotas `/api/integrations/landing/versions`.
+        id: "landing",
+        name: "Landing Page",
+        description: "Textos, ordem das seções e partículas da página de apresentação, com versões",
+        defaultEnvironment: "interno",
+        viewKey: "integrations.landing.view",
+        editKey: "integrations.landing.edit",
         streamsDebugOverPusher: true,
         publicFields: [],
         secretFields: [],

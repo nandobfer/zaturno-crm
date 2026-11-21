@@ -6,10 +6,12 @@ import { cleanup, render, screen } from "@testing-library/react"
 import { framerMotionMock } from "../../helpers/framer-motion"
 import { particlesOptionsOf, stubCssToken, stubMatchMedia, tsParticlesReactMock } from "../../helpers/hero-particles"
 
-const motionState = vi.hoisted(() => ({ reduced: false, inView: true }))
+const motionState = vi.hoisted(() => ({ reduced: false, near: true, visible: true }))
+const fake = vi.hoisted(() => ({ container: { destroyed: false, play: vi.fn(), pause: vi.fn() } }))
 
-vi.mock("framer-motion", () => ({ ...framerMotionMock(), useReducedMotion: () => motionState.reduced, useInView: () => motionState.inView }))
-vi.mock("@tsparticles/react", () => tsParticlesReactMock())
+// `once` é a montagem (perto da tela); sem `once`, se a camada está na tela agora (pausa e retomada).
+vi.mock("framer-motion", () => ({ ...framerMotionMock(), useReducedMotion: () => motionState.reduced, useInView: (_ref: unknown, options?: { once?: boolean }) => (options?.once ? motionState.near : motionState.visible) }))
+vi.mock("@tsparticles/react", () => tsParticlesReactMock(fake))
 vi.mock("@tsparticles/slim", () => ({ loadSlim: vi.fn(async () => {}) }))
 vi.mock("@tsparticles/plugin-manual-particles", () => ({ loadManualParticlesPlugin: vi.fn(async () => {}) }))
 // `next/dynamic` sem o bundler: carrega o canvas de forma síncrona.
@@ -25,6 +27,7 @@ import { registerParticlesPlugins } from "@/components/particles/register-partic
 type Options = {
     fullScreen: { enable: boolean }
     fpsLimit: number
+    detectRetina: boolean
     pauseOnBlur: boolean
     pauseOnOutsideViewport: boolean
     interactivity: { detectsOn: string; events: { onHover: { mode: string }; onClick?: { enable: boolean; mode: string } } }
@@ -33,7 +36,10 @@ type Options = {
 
 beforeEach(() => {
     motionState.reduced = false
-    motionState.inView = true
+    motionState.near = true
+    motionState.visible = true
+    fake.container.play.mockClear()
+    fake.container.pause.mockClear()
     stubMatchMedia(false)
 })
 afterEach(() => {
@@ -42,12 +48,16 @@ afterEach(() => {
     vi.unstubAllGlobals()
 })
 
-describe("opções das partículas da página de apresentação (ZC-9)", () => {
-    it("três climas, todos sem tela cheia, com 30 fps e pausa fora da tela e sem foco", () => {
-        for (const variant of ["constellation", "dust", "network"] as const) {
+describe("opções das partículas da página de apresentação (ZC-9, ZC-13)", () => {
+    it("dois climas, sem tela cheia, com teto de quadros acima da taxa da tela e pausa fora da tela e sem foco", () => {
+        // Teto acima de 60: com 30 (ou exatamente 60) o limitador do pacote pula quadros pela variação do rAF.
+        expect(LANDING_FPS_LIMIT).toBeGreaterThan(60)
+        expect(Object.keys(LANDING_PARTICLE_COUNTS).sort()).toEqual(["constellation", "dust"])
+        for (const variant of ["constellation", "dust"] as const) {
             const options = buildLandingParticlesOptions({ variant, color: "#29FA94", compact: false }) as unknown as Options
             expect(options.fullScreen.enable).toBe(false)
             expect(options.fpsLimit).toBe(LANDING_FPS_LIMIT)
+            expect(options.detectRetina).toBe(false)
             expect(options.pauseOnBlur).toBe(true)
             expect(options.pauseOnOutsideViewport).toBe(true)
             expect(options.particles.paint.color.value).toBe("#29FA94")
@@ -56,7 +66,7 @@ describe("opções das partículas da página de apresentação (ZC-9)", () => {
         }
     })
 
-    it("constelação liga ao cursor e ganha nós no clique (com teto); poeira sobe sem linhas; rede final se afasta do cursor", () => {
+    it("constelação liga ao cursor e ganha nós no clique (com teto); poeira sobe sem linhas e segue o cursor de leve", () => {
         const constellation = buildLandingParticlesOptions({ variant: "constellation", color: "#fff", compact: false }) as unknown as Options
         expect(constellation.interactivity.events.onHover.mode).toBe("grab")
         expect(constellation.interactivity.events.onClick).toEqual({ enable: true, mode: "push" })
@@ -64,7 +74,7 @@ describe("opções das partículas da página de apresentação (ZC-9)", () => {
         const dust = buildLandingParticlesOptions({ variant: "dust", color: "#fff", compact: false }) as unknown as Options
         expect(dust.particles.links.enable).toBe(false)
         expect(dust.particles.move.direction).toBe("top")
-        expect((buildLandingParticlesOptions({ variant: "network", color: "#fff", compact: false }) as unknown as Options).interactivity.events.onHover.mode).toBe("repulse")
+        expect(dust.interactivity.events.onHover.mode).toBe("parallax")
     })
 
     it("no celular, metade das partículas", () => {
@@ -83,6 +93,39 @@ describe("camada de partículas", () => {
         const layer = screen.getByTestId("landing-particles-constellation")
         expect(layer.classList.contains("pointer-events-none")).toBe(true)
         expect(layer.getAttribute("aria-hidden")).toBe("true")
+        expect(layer.classList.contains("absolute")).toBe(true)
+    })
+
+    it("fundo da página: camada fixa na janela (não acompanha a rolagem)", async () => {
+        stubCssToken(LANDING_PARTICLES_COLOR_TOKEN, "#29FA94")
+        render(<LandingParticles id="landing-background-particles" variant="dust" layer="page" />)
+        await screen.findByTestId("tsparticles")
+        const layer = screen.getByTestId("landing-particles-dust")
+        expect(layer.classList.contains("fixed")).toBe(true)
+        expect(layer.classList.contains("absolute")).toBe(false)
+        expect(layer.classList.contains("pointer-events-none")).toBe(true)
+    })
+
+    it("fora da tela pausa e, de volta, retoma (o pacote não pausa sozinho com o cursor lido na janela)", async () => {
+        stubCssToken(LANDING_PARTICLES_COLOR_TOKEN, "#29FA94")
+        const view = render(<LandingParticles id="landing-cta-particles" variant="constellation" />)
+        await screen.findByTestId("tsparticles")
+        expect(fake.container.pause).not.toHaveBeenCalled()
+        motionState.visible = false
+        view.rerender(<LandingParticles id="landing-cta-particles" variant="constellation" />)
+        expect(fake.container.pause).toHaveBeenCalledTimes(1)
+        motionState.visible = true
+        view.rerender(<LandingParticles id="landing-cta-particles" variant="constellation" />)
+        expect(fake.container.play).toHaveBeenCalledTimes(1)
+    })
+
+    it("carregado já fora da tela: nasce pausado", async () => {
+        stubCssToken(LANDING_PARTICLES_COLOR_TOKEN, "#29FA94")
+        motionState.visible = false
+        render(<LandingParticles id="landing-hero-particles" variant="constellation" />)
+        await screen.findByTestId("tsparticles")
+        expect(fake.container.pause).toHaveBeenCalled()
+        expect(fake.container.play).not.toHaveBeenCalled()
     })
 
     it("com movimento reduzido ou longe da tela, nenhum canvas", () => {
@@ -92,13 +135,13 @@ describe("camada de partículas", () => {
         expect(screen.queryByTestId("tsparticles")).toBeNull()
         cleanup()
         motionState.reduced = false
-        motionState.inView = false
+        motionState.near = false
         render(<LandingParticles id="b" variant="dust" />)
         expect(screen.queryByTestId("tsparticles")).toBeNull()
     })
 
     it("sem o token de cor, não desenha", () => {
-        render(<LandingParticles id="c" variant="network" />)
+        render(<LandingParticles id="c" variant="constellation" />)
         expect(screen.queryByTestId("tsparticles")).toBeNull()
     })
 

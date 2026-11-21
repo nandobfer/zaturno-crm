@@ -547,6 +547,15 @@ export const PERMISSION_TREE = [
                     { key: "integrations.termos.edit", label: "Publicar novas versões dos termos de uso e da política de privacidade", sensitive: true },
                 ],
             },
+            {
+                id: "integracao-landing",
+                label: "Landing Page",
+                viewKey: "integrations.landing.view",
+                children: [
+                    { key: "integrations.landing.view", label: "Visualizar" },
+                    { key: "integrations.landing.edit", label: "Publicar novas versões da página de apresentação", sensitive: true },
+                ],
+            },
         ],
     },
 ] as const satisfies readonly PermissionBranchDef[]

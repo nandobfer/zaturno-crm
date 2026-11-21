@@ -81,6 +81,7 @@ export const AUDIT_ENTITY_CONFIG: Record<string, { label: string; color: TagColo
     ProgressoAprender: { label: "Progresso do Aprender", color: "purple" },
     TermosPlataforma: { label: "Termos e privacidade", color: "gray" },
     PlanosPlataforma: { label: "Planos", color: "gray" },
+    LandingPagePlataforma: { label: "Landing Page", color: "gray" },
 }
 
 export function getEntityConfig(entity: string) {

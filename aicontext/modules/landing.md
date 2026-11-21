@@ -25,17 +25,18 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
 - Com sessão: só **"Acessar meus CRMs"** → `/inicio`.
 - Os mesmos botões no topo, no início e no convite final.
 
-## Seções (ordem)
+## Seções (ordem de fábrica; a vigente vem da integração)
 
 1. **Topo fixo** (`LandingHeader`): transparente sobre o início e com fundo `bg-surface` translúcido e borda ao rolar;
    logo (`ZaturnoLogoLink`, `crm`, negativo, leva a `/`), âncoras Recursos / Como funciona / Planos (esta só com planos) e os botões. No
    celular, botão "Abrir menu"/"Fechar menu" com o menu animado, que fecha ao escolher um destino.
-2. **Início** (`LandingHero`): sobretítulo, título com destaque no neon, subtítulo, botões e três destaques com ✓; a
+2. **Início** (`LandingHero`): sobretítulo, título com destaque no neon, subtítulo, botões e os destaques com ✓ (sem
+   destaques, a lista não aparece); com a rede de partículas do início ligada, a `constellation` atrás da seção; a
    partir de `lg`, a arte da entrada (`HeroGlobe`, `HeroDashboard`, `HeroFloatingCards`) num quadro quadrado. Abaixo de
    `lg` a arte nem monta (`useMediaQuery("(min-width: 1024px)")`, `null` no servidor): o globo e os cartões animados não
-   rodam no celular.
-3. **Recursos** (`#recursos`): seis cards (`Card` do DS) com ícone do lucide, título de benefício e uma frase.
-4. **Como funciona** (`#como-funciona`): três passos numerados.
+   rodam no celular. Topo e início ficam sempre no alto; o rodapé, sempre no fim.
+3. **Recursos** (`#recursos`): cards (1 a 9) (`Card` do DS) com ícone do lucide, título de benefício e uma frase.
+4. **Como funciona** (`#como-funciona`): passos numerados (1 a 6).
 5. **Planos** (`#planos`): os planos **ativos** da integração "Planos", na ordem cadastrada: nome, para quem serve, preço
    em reais com o período ("/mês" ou "/ano"), benefícios e o selo "Mais escolhido"; no lugar do botão, o selo **"Em
    desenvolvimento"** (decisão do dono), sem controle. Sem plano ativo, a seção e a âncora não aparecem.
@@ -43,10 +44,18 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
 7. **Rodapé**: logo (leva a `/`), frase, "Zaturno · {ano}" (o mesmo rodapé do app, ZC-10), "Termos de uso" (`/termos`), "Política de
    privacidade" (`/privacidade`) e "Entrar" (sem sessão). Sem contato comercial (não há dado cadastrado).
 
-## Textos
+## Textos e seções (integração "Landing Page", ZC-14)
 
-Todos em `src/features/landing/content.ts` (metadata, botões, topo, início, recursos, passos, planos, convite e rodapé),
-em pt-BR de marketing, sem termos técnicos ("CRM" pode). Preços e benefícios vêm da integração Planos.
+- Todo o conteúdo vem da versão vigente da integração **Landing Page** (`modules/integrations.md`): buscadores
+  (`generateMetadata` em `src/app/page.tsx`), botões, nomes no menu do topo, início, recursos, passos, cabeçalho dos
+  planos e selo do destaque, convite final, rodapé, ordem e visibilidade das seções e a rede de partículas do início.
+- `src/app/page.tsx` lê `getPublicLandingContent()` no servidor e entrega `content` pronto ao `LandingPage`; sem
+  publicação, com o banco fora do ar ou com conteúdo inválido, vale `DEFAULT_LANDING_CONTENT` (`content.ts`, os textos
+  de fábrica), sem erro na tela.
+- Fixos no código (`LANDING_FIXED_TEXT`): "Em desenvolvimento" dos planos (regra) e os nomes "Termos de uso" e "Política
+  de privacidade". Preços e benefícios vêm da integração Planos. Textos em pt-BR de marketing.
+- Seções do meio (`utils/landing-sections.ts`): na ordem de `content.secoes`, só as visíveis; Planos some também sem
+  plano ativo. O menu do topo segue a mesma ordem, com o nome no menu de cada seção (o convite final não tem âncora).
 
 ## Visual
 
@@ -64,16 +73,55 @@ em pt-BR de marketing, sem termos técnicos ("CRM" pode). Preços e benefícios 
 
 ## Partículas (tsParticles)
 
-- Três climas (`components/particles/landing-particles-options.ts`), um canvas por bloco, cada um com `id` próprio:
-  - `constellation` (início, `landing-hero-particles`): 70 nós com linhas, `grab` ao cursor e `push` (3 nós) no clique,
-    teto de 110;
-  - `dust` (planos, `landing-plans-particles`): 45 partículas subindo devagar e cintilando, sem linhas, com `parallax`;
-  - `network` (convite final, `landing-cta-particles`): 50 nós com linhas que se afastam do cursor (`repulse`).
+- Dois climas (`components/particles/landing-particles-options.ts`), cada canvas com `id` próprio:
+  - `dust` (fundo da página inteira, `landing-background-particles`): 45 partículas subindo devagar e cintilando, sem
+    linhas, com `parallax`. Uma única camada, irmã do conteúdo em `LandingPage` (`layer="page"`: `fixed inset-0`,
+    fixa na janela; o conteúdo rola por cima). As seções não montam fundo próprio (os Planos não têm mais o seu);
+  - `constellation` (início, `landing-hero-particles`, só com a rede do início ligada na integração, e convite final, `landing-cta-particles`): 70 nós com linhas,
+    `grab` ao cursor e `push` (3 nós) no clique, teto de 110. No convite, fica dentro do card opaco, atrás do texto.
 - Cor do token `--zaturno-destaque` lida do próprio elemento (sem token, não desenha). Ponteiro lido na janela
-  (`detectsOn: "window"`); a camada é `pointer-events-none` e `aria-hidden`.
-- Desempenho: `next/dynamic` sem SSR; o canvas só monta quando o bloco chega a 200 px da tela (`useInView`, uma vez);
-  30 fps, `pauseOnOutsideViewport`, `pauseOnBlur`, `fullScreen` desligado; no celular (até 767 px), metade das partículas.
-  Com `prefers-reduced-motion`, nenhum canvas.
+  (`detectsOn: "window"`); a camada é `pointer-events-none` e `aria-hidden`. Header, `main` e rodapé são posicionados
+  para ficar por cima do fundo fixo.
+- Desempenho (ZC-13):
+  - teto de **120 qps** (`LANDING_FPS_LIMIT`). O limitador do tsParticles pula o quadro sempre que o intervalo fica um
+    pouco abaixo de `1000 / fpsLimit`: com o teto antigo de 30, numa tela de 60 Hz o canvas desenhava a ~20 qps em
+    saltos de 33 e 50 ms (a "lentidão" percebida). Acima da taxa da tela, todo quadro é desenhado;
+  - `detectRetina` desligado: em densidade 2 o canvas da janela inteira teria 4× os pixels; com ele ligado o convite
+    final caía a ~15 qps na medição, e desligado fica em ~50;
+  - pausa fora da tela própria: o `pauseOnOutsideViewport` do pacote não age com `detectsOn: "window"` (observa o
+    `document`), então `LandingParticles` acompanha a camada com `useInView` e chama `pause()`/`play()` no contêiner.
+    O fundo fixo está sempre na tela; a rede do início pausa ao rolar para baixo e a do convite só anda perto do fim
+    (no máximo 2 canvases desenhando ao mesmo tempo);
+  - `next/dynamic` sem SSR; o canvas monta quando a camada chega a 200 px da tela (`useInView`, uma vez);
+    `pauseOnBlur`, `fullScreen` desligado; no celular (até 767 px), metade das partículas. Com
+    `prefers-reduced-motion`, nenhum canvas.
+- Medição (Chromium sem GPU num contêiner, `next dev`, 21/11/2026; quadros desenhados por segundo de cada canvas).
+  A coluna "Depois" foi refeita sobre a branch com a `main` integrada (largura toda, ZC-9 reaberta); a "Antes" é da
+  versão anterior a essa troca de largura, então serve de ordem de grandeza do ganho, não de comparação exata:
+
+  | Cenário | Antes (30 qps, retina) | Depois (120 qps, sem retina) |
+  |---|---|---|
+  | 1440×900, densidade 1, convite visível | 25 (rede do início ainda desenhando fora da tela) e 23 | 48–49 e 49 (rede do início pausada) |
+  | 1440×900, densidade 2, convite visível | 22 e 21 | 41 e 44 |
+  | 1440×900, densidade 2, rolando | 19–21 e 21 | 16 e 15 (arte do início na tela; ver o controle abaixo) |
+  | 390 px, densidade 3, CPU 4× mais lenta, convite visível | 20 e 18 | 52 e 57 |
+  | 1440×900, densidade 1, início em repouso | 20 (saltos de até 87 ms) | 17–25 (ver o controle abaixo) |
+
+- Controle do início em repouso (1440×900, densidade 1, mesmo ambiente; quadros da página por segundo, duas rodadas):
+
+  | Variante | Quadros da página | Canvases |
+  |---|---|---|
+  | Página completa (arte do início + fundo + rede do início) | 17–25 | 21–30 |
+  | Sem a arte do início (globo, painel e cartões retirados) | 53–56 | 56–60 |
+  | Sem os canvases (arte animando; o `<canvas>` do pacote não obtém contexto) | 40–45 | — |
+  | Movimento reduzido (sem canvas, arte parada) | 54–58 | — |
+
+  Neste ambiente o desenho é todo feito pelo processador (sem GPU). No início, o peso maior é a **arte** (globo,
+  painel e cartões animados): sem ela os canvases sobem a 56–60 qps; sem os canvases, a página fica em 40–45. Os
+  números, portanto, não dizem quanto sobra numa máquina comum. **Pendente de conferência em máquina com GPU**
+  (1440×900, início em repouso: os canvases devem acompanhar a taxa da tela, ~60 qps), junto da conferência visual
+  abaixo.
+
 - Plugins registrados pela função única `registerParticlesPlugins` (`src/components/particles/register-particles.ts`),
   a mesma da arte da entrada: o `ParticlesProvider` exige `init` estável no app inteiro.
 
@@ -89,13 +137,13 @@ entre os dois documentos e para a página inicial. Os textos vêm da integraçã
 - Testes: `__tests__/features/landing/*` (botões por sessão, seções, planos, menu do celular, partículas),
   `__tests__/app/landing-and-legal-pages.test.tsx`, `__tests__/features/auth/middleware.test.ts`,
   `__tests__/app/inicio-page.test.tsx`.
-- Medido no Chromium (`next dev`, 21/11/2026) em 320, 390, 768, 1024, 1440 e 1920 px: sem rolagem horizontal, os três
+- Medido no Chromium (`next dev`, 21/11/2026) em 320, 390, 768, 1024, 1440 e 1920 px: sem rolagem horizontal, os
   canvases montados ao rolar, nenhum com movimento reduzido, sem erro de hidratação na página. **Pendente de conferência
-  visual por uma pessoa** (a medição foi por script, sem olhar a tela): proporção da arte no início, intensidade das
-  partículas, Safari e Firefox.
-- **Essa medição é anterior à troca para a largura toda** (ZC-9 reaberta: `LANDING_CONTAINER`, `AuthLayout` e
-  `PublicLegalPage` com `PAGE_GUTTER_X` e sem `mx-auto max-w-*`). A nova medição não pôde ser feita (o Chromium de
-  testes não abre nesta máquina por falta de bibliotecas do sistema); os testes conferem só as classes. **Pendente**:
-  refazer a medição de rolagem horizontal em 320, 390, 768, 1024, 1440 e 1920 px e conferir à vista, em ≥ 1440 px, o
-  início (duas colunas com a arte quadrada), os cards de recursos e de planos, a entrada sem o recuo de 10% da tela e
-  `/termos`/`/privacidade` na largura toda.
+  visual por uma pessoa** (a medição foi por script, sem olhar a tela): proporção da arte no início, intensidade e
+  nitidez das partículas, Safari e Firefox.
+- **Rolagem horizontal refeita sobre a largura toda** (ZC-9 reaberta: `LANDING_CONTAINER`, `AuthLayout` e
+  `PublicLegalPage` com `PAGE_GUTTER_X` e sem `mx-auto max-w-*`; Chromium sem GPU, 21/11/2026): em 320, 390, 768,
+  1024, 1440 e 1920 px a largura da página é igual à da janela (`scrollWidth` = `innerWidth`), sem rolagem lateral.
+  **Pendente** de conferência à vista, em ≥ 1440 px: o início (duas colunas com a arte quadrada), os cards de
+  recursos e de planos, a entrada sem o recuo de 10% da tela e `/termos`/`/privacidade` na largura toda — junto da
+  **fluidez do início numa máquina com GPU** (ver "Controle do início em repouso").

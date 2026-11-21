@@ -65,6 +65,7 @@ export interface IntegrationConfigMap {
     tema: Record<string, never>
     planos: Record<string, never>
     termos: Record<string, never>
+    landing: Record<string, never>
 }
 
 export type SecretSource = "db" | "env" | "none"

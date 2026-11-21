@@ -1,0 +1,106 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => ({
+  latest: vi.fn(),
+  findVersion: vi.fn(),
+  list: vi.fn(),
+  create: vi.fn(),
+  users: vi.fn(),
+  recordAudit: vi.fn(),
+  publish: vi.fn(),
+  connect: vi.fn(),
+  warn: vi.fn(),
+}))
+
+vi.mock('@/lib/db', () => ({ dbConnect: mocks.connect }))
+vi.mock('@/lib/db/models/LandingVersion', () => ({
+  LandingVersion: {
+    findOne: (filter?: unknown) => (filter ? { lean: () => mocks.findVersion(filter) } : { sort: () => ({ lean: () => mocks.latest() }) }),
+    find: () => ({ sort: () => ({ limit: () => ({ lean: () => mocks.list() }) }) }),
+    create: mocks.create,
+  },
+}))
+vi.mock('@/lib/db/models/User', () => ({ User: { find: () => ({ select: () => ({ lean: () => mocks.users() }) }) } }))
+vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
+vi.mock('@/lib/pusher/channels', () => ({ publishToChannels: mocks.publish }))
+vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: mocks.warn }) }))
+
+import { DEFAULT_LANDING_CONTENT as content } from '@/features/landing/content'
+import { getLandingOverview, getPublicLandingContent, publishLandingVersion } from '@/features/landing/services/landing-service'
+import type { LandingContent } from '@/features/landing/schemas'
+
+const PUBLISHER = 'a00000000000000000000001'
+const actor = { userId: PUBLISHER, authId: PUBLISHER }
+const withInvite = (titulo: string): LandingContent => ({ ...content, convite: { ...content.convite, titulo } })
+const record = (versao: number, conteudo: unknown = withInvite(`Convite ${versao}`)) => ({ versao, conteudo, notas: '', publicadoPor: PUBLISHER, publicadoEm: new Date('2026-11-21T12:00:00Z') })
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  mocks.connect.mockResolvedValue(undefined)
+  mocks.latest.mockResolvedValue(null)
+  mocks.users.mockResolvedValue([{ _id: PUBLISHER, nome: 'Ana' }])
+  mocks.create.mockResolvedValue({})
+})
+
+describe('conteúdo da página pública (ZC-14)', () => {
+  it('sem versão publicada: o conteúdo de fábrica; com versão: o da vigente', async () => {
+    await expect(getPublicLandingContent()).resolves.toEqual(content)
+    mocks.latest.mockResolvedValue(record(3))
+    expect((await getPublicLandingContent()).convite.titulo).toBe('Convite 3')
+  })
+
+  it('banco fora do ar ou conteúdo gravado inválido: nunca lança, cai no de fábrica e avisa no log', async () => {
+    mocks.connect.mockRejectedValue(new Error('sem banco'))
+    await expect(getPublicLandingContent()).resolves.toEqual(content)
+    mocks.connect.mockResolvedValue(undefined)
+    mocks.latest.mockResolvedValue(record(2, { seo: 'quebrado' }))
+    await expect(getPublicLandingContent()).resolves.toEqual(content)
+    expect(mocks.warn).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('publicar uma nova versão', () => {
+  it('sem versão: cria a versão 1, audita e avisa o card em tempo real uma vez', async () => {
+    await expect(publishLandingVersion({ conteudo: withInvite('Novo'), notas: 'convite' }, actor)).resolves.toEqual({ versao: 1 })
+    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ versao: 1, notas: 'convite', publicadoPor: PUBLISHER, conteudo: withInvite('Novo') }))
+    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'LandingPagePlataforma', entidadeId: '1', acao: 'PUBLICAR', antes: { versao: 0 }, depois: expect.objectContaining({ versao: 1, redeNoInicio: true }) }))
+    expect(mocks.publish).toHaveBeenCalledTimes(1)
+    expect(mocks.publish).toHaveBeenCalledWith(['private-integration-landing'], 'landing-published', { versao: 1 })
+  })
+
+  it('conteúdo igual ao da vigente (ou ao de fábrica, sem publicação) → 400 sem gravar', async () => {
+    await expect(publishLandingVersion({ conteudo: content, notas: '' }, actor)).rejects.toMatchObject({ status: 400, code: 'LANDING_UNCHANGED' })
+    mocks.latest.mockResolvedValue(record(2))
+    await expect(publishLandingVersion({ conteudo: withInvite('Convite 2'), notas: '' }, actor)).rejects.toMatchObject({ status: 400, code: 'LANDING_UNCHANGED' })
+    expect(mocks.create).not.toHaveBeenCalled()
+    expect(mocks.publish).not.toHaveBeenCalled()
+  })
+
+  it('outra publicação ganhou a corrida (índice único) → 409 sem auditar', async () => {
+    mocks.latest.mockResolvedValue(record(1))
+    mocks.create.mockRejectedValue(Object.assign(new Error('dup'), { code: 11000 }))
+    await expect(publishLandingVersion({ conteudo: withInvite('Outro'), notas: '' }, actor)).rejects.toMatchObject({ status: 409, code: 'VERSION_CONFLICT' })
+    expect(mocks.recordAudit).not.toHaveBeenCalled()
+  })
+
+  it('restaurar a versão 1 com a 2 vigente: publica a 3 com o conteúdo da 1, sem apagar nada', async () => {
+    mocks.latest.mockResolvedValue(record(2))
+    await expect(publishLandingVersion({ conteudo: withInvite('Convite 1'), notas: 'volta para a 1' }, actor)).resolves.toEqual({ versao: 3 })
+    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ versao: 3, conteudo: withInvite('Convite 1') }))
+  })
+
+  it('a falha do aviso em tempo real não desfaz a publicação', async () => {
+    mocks.publish.mockRejectedValue(new Error('pusher'))
+    await expect(publishLandingVersion({ conteudo: withInvite('X'), notas: '' }, actor)).resolves.toEqual({ versao: 1 })
+  })
+})
+
+describe('histórico', () => {
+  it('vigente (a maior) com o conteúdo e o nome de quem publicou; histórico só com o resumo', async () => {
+    mocks.list.mockResolvedValue([record(2), record(1)])
+    const overview = await getLandingOverview()
+    expect(overview.vigente).toMatchObject({ versao: 2, publicadoPorNome: 'Ana', conteudo: { convite: { titulo: 'Convite 2' } } })
+    expect(overview.historico.map((item) => item.versao)).toEqual([2, 1])
+    expect(overview.historico[0]).not.toHaveProperty('conteudo')
+  })
+})
