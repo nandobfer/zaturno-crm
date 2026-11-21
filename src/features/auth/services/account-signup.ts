@@ -7,7 +7,7 @@ import { logger } from "@/lib/logger"
 import { createProfileWithAccount } from "@/features/users/services/account-admin"
 import type { SignUpInput } from "../schemas"
 import { LEGAL_VERSION_OUTDATED_CODE, LEGAL_VERSION_OUTDATED_MESSAGE } from "@/features/legal/constants"
-import { requirePublishedTerms, signupRoleIds } from "./signup-settings"
+import { signupRequirements, signupRoleIds } from "./signup-settings"
 
 /**
  * Contas criadas pela própria pessoa (cópia do `register` e do `findOrCreateGoogleUser` do dndicas):
@@ -50,14 +50,17 @@ async function auditSelfCreated(row: { _id: unknown; authId: string; email: stri
  */
 export async function registerAccount(input: SignUpInput): Promise<{ id: string; email: string }> {
     await dbConnect()
-    const roles = await signupRoleIds()
-    const versaoTermos = await requirePublishedTerms()
+    const { roleIds: roles, versaoTermos } = await signupRequirements()
     if (input.versaoTermos !== versaoTermos) throw new DomainError(409, LEGAL_VERSION_OUTDATED_MESSAGE, LEGAL_VERSION_OUTDATED_CODE)
     if (await User.exists({ email: input.email })) throw new DomainError(409, DUPLICATE_ACCOUNT_MESSAGE, "EMAIL_TAKEN")
     try {
-        const row = await createProfileWithAccount({ nome: input.nome, email: input.email, senha: input.senha }, buildCrmAssignment(roles, []), "self-signup")
+        // O aceite nasce com o perfil (mesmo insert): nunca fica uma conta criada sem o aceite do formulário.
         const aceitoEm = new Date()
-        await User.updateOne({ _id: row._id }, { $set: { aceiteTermos: { versao: versaoTermos, aceitoEm } } })
+        const row = await createProfileWithAccount(
+            { nome: input.nome, email: input.email, senha: input.senha, aceiteTermos: { versao: versaoTermos, aceitoEm } },
+            buildCrmAssignment(roles, []),
+            "self-signup",
+        )
         await auditSelfCreated(row, roles, "autocadastro", { versao: versaoTermos, aceitoEm: aceitoEm.toISOString() })
         return { id: String(row._id), email: row.email }
     } catch (error) {

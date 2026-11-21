@@ -46,7 +46,14 @@ describe('criação de conta + perfil (porta única)', () => {
 
   it('sem senha (primeiro login com Google): perfil sem hash, celular vazio', async () => {
     await createProfileWithAccount({ nome: 'Bia', email: 'bia@x.com' }, assignment, 'google-signin')
-    expect(mocks.save.mock.calls[0]![0]).toMatchObject({ senhaHash: null, telefone: '' })
+    expect(mocks.save.mock.calls[0]![0]).toMatchObject({ senhaHash: null, telefone: '', aceiteTermos: null })
+  })
+
+  it('ZC-9: o aceite dos termos do autocadastro é gravado no mesmo insert do perfil', async () => {
+    const aceitoEm = new Date('2026-11-21T12:00:00Z')
+    await createProfileWithAccount({ nome: 'Ana', email: 'ana@x.com', senha: 'S3nhaForte!', aceiteTermos: { versao: 3, aceitoEm } }, assignment, 'self-signup')
+    expect(mocks.save).toHaveBeenCalledTimes(1)
+    expect(mocks.save.mock.calls[0]![0]).toMatchObject({ aceiteTermos: { versao: 3, aceitoEm } })
   })
 
   it('Mongo falhou: nenhuma atribuição gravada', async () => {

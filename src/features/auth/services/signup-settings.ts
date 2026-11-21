@@ -73,9 +73,13 @@ export async function getDefaultRoleId(): Promise<string> {
     return role!.id
 }
 
-/** Versão vigente dos termos (o aceite do cadastro é dela). @throws {DomainError} 503 `SIGNUP_UNAVAILABLE` sem termos. */
-export async function requirePublishedTerms(): Promise<number> {
-    const versao = await currentLegalVersion({ fresh: true })
+/**
+ * Versão vigente dos termos (o aceite do cadastro é dela). `fresh` (padrão) lê o banco: use ao gravar; a exibição
+ * (`isSignupAvailable`, página pública) usa a versão guardada por 10 s. @throws {DomainError} 503 `SIGNUP_UNAVAILABLE`
+ * sem termos.
+ */
+export async function requirePublishedTerms({ fresh = true }: { fresh?: boolean } = {}): Promise<number> {
+    const versao = await currentLegalVersion({ fresh })
     if (versao < 1) {
         logger.warn({ code: SIGNUP_UNAVAILABLE_CODE }, "Cadastro bloqueado: termos de uso não publicados")
         throw new DomainError(503, SIGNUP_NO_TERMS_MESSAGE, SIGNUP_UNAVAILABLE_CODE)
@@ -83,18 +87,23 @@ export async function requirePublishedTerms(): Promise<number> {
     return versao
 }
 
+/** O que uma conta nova recebe: os cargos (perfil padrão) e a versão vigente dos termos, lida uma vez do banco. */
+export async function signupRequirements(): Promise<{ roleIds: string[]; versaoTermos: number }> {
+    const roleId = await getDefaultRoleId()
+    return { roleIds: [roleId], versaoTermos: await requirePublishedTerms() }
+}
+
 /** Cargos de uma conta nova (autocadastro ou primeiro login com Google). Exige termos publicados. */
 export async function signupRoleIds(): Promise<string[]> {
-    const roleId = await getDefaultRoleId()
-    await requirePublishedTerms()
-    return [roleId]
+    return (await signupRequirements()).roleIds
 }
 
 /** O cadastro está aberto? (perfil padrão válido e termos publicados). Nunca lança. */
 export async function isSignupAvailable(): Promise<boolean> {
     try {
         await getDefaultRoleId()
-        await requirePublishedTerms()
+        // Só exibição (página pública e telas de entrada): a versão guardada basta, sem ir ao banco a cada visita.
+        await requirePublishedTerms({ fresh: false })
         return true
     } catch {
         return false

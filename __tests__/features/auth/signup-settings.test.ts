@@ -59,6 +59,15 @@ describe('perfil padrão dos novos usuários', () => {
     vi.mocked(currentLegalVersion).mockResolvedValue(1)
   })
 
+  it('ZC-9: a exibição (página pública) usa a versão guardada; criar conta lê o banco', async () => {
+    vi.mocked(currentLegalVersion).mockClear()
+    await isSignupAvailable()
+    expect(currentLegalVersion).toHaveBeenCalledWith({ fresh: false })
+    vi.mocked(currentLegalVersion).mockClear()
+    await signupRoleIds()
+    expect(currentLegalVersion).toHaveBeenCalledWith({ fresh: true })
+  })
+
   it('as opções nunca trazem o Administrador e avisam quem alcança todas as empresas', async () => {
     const settings = await getSignupSettings()
     expect(settings).toMatchObject({ defaultRoleId: ID.vendedor, version: 3 })

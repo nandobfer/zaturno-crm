@@ -21,7 +21,10 @@ vi.mock('@/lib/db/models/User', () => ({
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('@/features/users/services/account-admin', () => ({ createProfileWithAccount: mocks.create }))
-vi.mock('@/features/auth/services/signup-settings', () => ({ signupRoleIds: mocks.roles, requirePublishedTerms: mocks.terms }))
+vi.mock('@/features/auth/services/signup-settings', () => ({
+  signupRoleIds: mocks.roles,
+  signupRequirements: async () => ({ roleIds: await mocks.roles(), versaoTermos: await mocks.terms() }),
+}))
 
 import { findOrCreateGoogleAccount, registerAccount } from '@/features/auth/services/account-signup'
 import { DomainError } from '@/lib/auth/company-route'
@@ -42,14 +45,20 @@ beforeEach(() => {
 describe('autocadastro', () => {
   it('cria a conta com a senha e o perfil padrão, sem empresa; audita sem a senha', async () => {
     await expect(registerAccount(novo)).resolves.toEqual({ id: 'p-novo', email: 'ana@x.com' })
-    expect(mocks.create).toHaveBeenCalledWith({ nome: 'Ana Souza', email: 'ana@x.com', senha: 'S3nhaForte!' }, { roles: [PADRAO], extra: { empresas: [] } }, 'self-signup')
+    expect(mocks.create).toHaveBeenCalledWith(
+      { nome: 'Ana Souza', email: 'ana@x.com', senha: 'S3nhaForte!', aceiteTermos: { versao: 3, aceitoEm: expect.any(Date) } },
+      { roles: [PADRAO], extra: { empresas: [] } },
+      'self-signup',
+    )
     expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ acao: 'CRIAR', entidade: 'Usuario', depois: expect.objectContaining({ origem: 'autocadastro', cargos: [PADRAO] }) }))
     expect(JSON.stringify(mocks.recordAudit.mock.calls)).not.toContain('S3nhaForte!')
   })
 
-  it('ZC-9: a conta nasce com o aceite da versão vigente dos termos (versão e data/hora), auditado', async () => {
+  it('ZC-9: a conta nasce com o aceite da versão vigente na própria criação do perfil (sem gravação separada), auditado; a versão é lida uma vez', async () => {
     await registerAccount(novo)
-    expect(mocks.updateOne).toHaveBeenCalledWith({ _id: 'p-novo' }, { $set: { aceiteTermos: { versao: 3, aceitoEm: expect.any(Date) } } })
+    expect(mocks.create.mock.calls[0]![0]).toMatchObject({ aceiteTermos: { versao: 3, aceitoEm: expect.any(Date) } })
+    expect(mocks.updateOne).not.toHaveBeenCalled()
+    expect(mocks.terms).toHaveBeenCalledTimes(1)
     expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ depois: expect.objectContaining({ aceiteTermos: { versao: 3, aceitoEm: expect.any(String) } }) }))
   })
 

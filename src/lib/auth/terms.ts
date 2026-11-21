@@ -5,9 +5,11 @@ import { AuthorizationError } from "./errors"
 
 /**
  * Aceite obrigatório dos termos de uso e da política de privacidade (ZC-9). Publicada uma versão na integração
- * "Termos e privacidade", toda API autenticada (`withAuthRoute`/`withCompanyRoute`) responde 403
- * `TERMS_ACCEPTANCE_REQUIRED` até o usuário REAL aceitar a versão vigente; as telas do app mostram o aceite no lugar do
- * conteúdo. Ficam de fora só as rotas da própria conta que a tela de aceite usa (`allowPendingTerms`).
+ * "Termos e privacidade", toda API autenticada responde 403 `TERMS_ACCEPTANCE_REQUIRED` até o usuário REAL aceitar a
+ * versão vigente: os wrappers `withAuthRoute`/`withCompanyRoute`, as guardas `requirePermission`/`requireAnyPermission`/
+ * `requireAdministrator` (rotas de integrações) e a autorização de canais do Pusher (`/api/pusher/auth`). As telas do
+ * app mostram o aceite no lugar do conteúdo. Ficam de fora só as rotas da própria conta que a tela de aceite usa
+ * (`allowPendingTerms`).
  *
  * Nos testes, `__tests__/setup.ts` troca este módulo por um mundo "termos publicados e aceitos"; os testes do aceite
  * usam o módulo real.

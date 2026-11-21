@@ -154,10 +154,12 @@ Termos de uso e política de privacidade versionados, publicados na integração
 ao abrir a página de apresentação.**
 
 - **Versão vigente**: a maior de `legal_versions` (`currentLegalVersion`, `src/lib/auth/terms.ts`, lida no máximo uma vez
-  a cada 10 s por processo; publicar neste processo esquece a guardada; `fresh` no cadastro e no aceite). Sem versão,
+  a cada 10 s por processo; publicar neste processo esquece a guardada). `fresh` (banco) só ao gravar: criar conta e
+  aceitar. A exibição — `isSignupAvailable`, que a página pública `/` e as telas de entrada consultam — usa a guardada. Sem versão,
   ninguém é barrado.
 - **Aceite**: `users.aceiteTermos { versao, aceitoEm }`, do usuário **real** (a simulação não muda; `AuthUserRow.aceiteTermosVersao`).
-  No cadastro com senha, a própria caixa do formulário grava o aceite. Conta nova pelo Google, ou nova versão publicada
+  No cadastro com senha, a própria caixa do formulário grava o aceite, no mesmo insert do perfil
+  (`createProfileWithAccount` com `aceiteTermos`): nunca fica conta criada sem ele. Conta nova pelo Google, ou nova versão publicada
   (inclusive para quem publicou), passa pela tela de aceite.
 - **Telas**: `/inicio` e os layouts de `/[slug]` (depois da 404 genérica), `/administracao`, `/perfil` e `/aprender`
   mostram `TermsAcceptanceScreen` no lugar do conteúdo: moldura da entrada, "Termos de uso e privacidade" (primeiro
@@ -165,8 +167,9 @@ ao abrir a página de apresentação.**
   "Li e aceito os termos de uso e a política de privacidade (versão N)." e só **Sair** ou **Aceitar e continuar**
   (desabilitado até marcar). Aceito, toast "Termos aceitos" e a página é relida. Versão trocada no meio → toast, caixa
   desmarcada e a tela recarrega a vigente. Sessão sem perfil ativo continua em "Acesso não liberado".
-- **APIs**: `withAuthRoute` e `withCompanyRoute` (depois da 404 da empresa) respondem 403
-  `TERMS_ACCEPTANCE_REQUIRED` ("Aceite os termos de uso e a política de privacidade para continuar.") com o aceite
+- **APIs**: `withAuthRoute`, `withCompanyRoute` (depois da 404 da empresa), as guardas `requirePermission`/
+  `requireAnyPermission`/`requireAdministrator` (rotas de integrações) e a autorização de canais do Pusher
+  (`/api/pusher/auth`) respondem 403 `TERMS_ACCEPTANCE_REQUIRED` ("Aceite os termos de uso e a política de privacidade para continuar.") com o aceite
   pendente. Liberadas (`allowPendingTerms`): `GET /api/users/me`, `GET /api/users/me/terms` (vigente + aceite do
   usuário) e `POST /api/users/me/terms/accept` (`{ versao }`; outra versão → 409 `LEGAL_VERSION_OUTDATED`; auditoria
   `Usuario`/`ACEITAR`). No navegador, a primeira API barrada recarrega a página uma vez (no máximo a cada 30 s), para a

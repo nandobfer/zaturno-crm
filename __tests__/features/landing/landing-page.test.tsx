@@ -8,6 +8,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 vi.mock('@/features/landing/components/particles/LandingParticles', () => ({ LandingParticles: ({ variant }: { variant: string }) => <div data-testid={`particles-${variant}`} /> }))
 
 import { LandingPage } from '@/features/landing/components/LandingPage'
+import { stubMatchMedia } from '../../helpers/hero-particles'
 import { LANDING_FEATURES } from '@/features/landing/content'
 
 const plans = [
@@ -15,7 +16,10 @@ const plans = [
   { id: 'b', nome: 'Rede', publico: '', preco: 8990, periodo: 'anual' as const, beneficios: ['Filiais ilimitadas'], destaque: true },
 ]
 
-afterEach(() => cleanup())
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 const ctaLinks = () => screen.getAllByRole('link').filter((link) => /Testar agora|Entrar|Acessar meus CRMs/.test(link.textContent ?? '')).map((link) => `${link.textContent?.trim()} → ${link.getAttribute('href')}`)
 
@@ -80,6 +84,16 @@ describe('página de apresentação (ZC-9)', () => {
     fireEvent.click(within(menu).getByRole('link', { name: 'Recursos' }))
     await waitFor(() => expect(document.getElementById('landing-mobile-menu')).toBeNull())
     expect(screen.getByRole('button', { name: 'Abrir menu' }).getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('arte do início (globo, painel e cartões animados) só monta a partir de lg; no celular nem entra na árvore', () => {
+    stubMatchMedia(false)
+    render(<LandingPage signedIn={false} signupOpen plans={plans} />)
+    expect(screen.queryByTestId('landing-hero-art')).toBeNull()
+    cleanup()
+    stubMatchMedia(true)
+    render(<LandingPage signedIn={false} signupOpen plans={plans} />)
+    expect(screen.getByTestId('landing-hero-art')).toBeTruthy()
   })
 
   it('página da plataforma no tema escuro (nunca a marca de uma empresa)', () => {

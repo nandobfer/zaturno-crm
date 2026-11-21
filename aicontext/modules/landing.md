@@ -30,7 +30,9 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
    logo `ZaturnoLogo` (`crm`, negativo), âncoras Recursos / Como funciona / Planos (esta só com planos) e os botões. No
    celular, botão "Abrir menu"/"Fechar menu" com o menu animado, que fecha ao escolher um destino.
 2. **Início** (`LandingHero`): sobretítulo, título com destaque no neon, subtítulo, botões e três destaques com ✓; a
-   partir de `lg`, a arte da entrada (`HeroGlobe`, `HeroDashboard`, `HeroFloatingCards`) num quadro quadrado.
+   partir de `lg`, a arte da entrada (`HeroGlobe`, `HeroDashboard`, `HeroFloatingCards`) num quadro quadrado. Abaixo de
+   `lg` a arte nem monta (`useMediaQuery("(min-width: 1024px)")`, `null` no servidor): o globo e os cartões animados não
+   rodam no celular.
 3. **Recursos** (`#recursos`): seis cards (`Card` do DS) com ícone do lucide, título de benefício e uma frase.
 4. **Como funciona** (`#como-funciona`): três passos numerados.
 5. **Planos** (`#planos`): os planos **ativos** da integração "Planos", na ordem cadastrada: nome, para quem serve, preço
