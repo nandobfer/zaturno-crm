@@ -7,6 +7,7 @@ import { INTEGRATIONS_BASE_PATH, type IntegrationDef } from "@/lib/integrations/
 import { formatLogTimestamp } from "@/lib/integrations/log-format"
 import type { IntegrationDetailDto } from "../../types"
 import { IntegrationStatusDot } from "../IntegrationBadges"
+import { DebugToggleButton } from "./DebugToggleButton"
 
 interface DetailHeaderProps {
     def: IntegrationDef
@@ -14,7 +15,7 @@ interface DetailHeaderProps {
     hasAnySecret: boolean
 }
 
-/** Cabeçalho (`PageHeader`: trilha, nome, status, última alteração) e aviso de chave de criptografia ausente. */
+/** Cabeçalho (`PageHeader`: trilha, nome, status, última alteração, botão dos logs de debug à direita) e aviso de chave de criptografia ausente. */
 export function DetailHeader({ def, data, hasAnySecret }: DetailHeaderProps) {
     return (
         <>
@@ -23,6 +24,7 @@ export function DetailHeader({ def, data, hasAnySecret }: DetailHeaderProps) {
                 titleAdornment={<IntegrationStatusDot health={data.health} />}
                 description={def.description}
                 trail={{ label: "Integrações", href: INTEGRATIONS_BASE_PATH }}
+                actions={<DebugToggleButton />}
             >
                 {data.updatedAt && <p className="text-xs text-muted-foreground">Última alteração em {formatLogTimestamp(data.updatedAt).slice(0, 16)}</p>}
             </PageHeader>

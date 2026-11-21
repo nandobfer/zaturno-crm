@@ -3,6 +3,7 @@
 import { motion } from "framer-motion"
 import type { IntegrationId } from "@/lib/integrations/catalog"
 import { IntegrationExplorer } from "../explorer/IntegrationExplorer"
+import { DebugToggleButton } from "./DebugToggleButton"
 
 interface ExplorerPaneProps {
     id: IntegrationId
@@ -11,7 +12,7 @@ interface ExplorerPaneProps {
     onBack: () => void
 }
 
-/** Explorador da API, que substitui o formulário na coluna da esquerda. */
+/** Explorador da API, que substitui o formulário na coluna da esquerda (com o botão dos logs de debug na barra). */
 export function ExplorerPane({ id, integrationName, swaggerUrl, onBack }: ExplorerPaneProps) {
     return (
         <motion.div
@@ -22,7 +23,7 @@ export function ExplorerPane({ id, integrationName, swaggerUrl, onBack }: Explor
             transition={{ duration: 0.22, ease: "easeOut" }}
             className="min-w-0"
         >
-            <IntegrationExplorer id={id} integrationName={integrationName} swaggerUrl={swaggerUrl} onBack={onBack} />
+            <IntegrationExplorer id={id} integrationName={integrationName} swaggerUrl={swaggerUrl} onBack={onBack} actions={<DebugToggleButton />} />
         </motion.div>
     )
 }

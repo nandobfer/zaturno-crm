@@ -45,6 +45,7 @@ import {
   getIntegrationDetail,
   IntegrationUpdateError,
   jobsToReschedule,
+  listIntegrations,
   updateIntegration,
 } from '@/features/integrations/services/integration-service'
 
@@ -80,6 +81,24 @@ describe('getIntegrationDetail', () => {
     expect(detail.secrets.secretKey.configured).toBe(false)
     expect(detail.publicValues.endpoint).toBe('https://s3.antigo')
     expect(detail.health.status).toBe('unknown')
+  })
+})
+
+describe('listIntegrations — configured', () => {
+  const onlyStorage = (key: string) => key === 'integrations.storage_s3.view'
+
+  it('false quando falta campo obrigatório (segredo secretKey ausente)', async () => {
+    mocks.loadStoredIntegration.mockResolvedValue(storedDoc())
+    const [storage] = await listIntegrations(onlyStorage as never)
+    expect(storage.id).toBe('storage_s3')
+    expect(storage.configured).toBe(false)
+  })
+
+  it('true com todos os obrigatórios preenchidos (públicos e segredos legíveis)', async () => {
+    const doc = storedDoc()
+    mocks.loadStoredIntegration.mockResolvedValue({ ...doc, secretValues: { ...doc.secretValues, secretKey: encryptSecret('segredo') } })
+    const [storage] = await listIntegrations(onlyStorage as never)
+    expect(storage.configured).toBe(true)
   })
 })
 
