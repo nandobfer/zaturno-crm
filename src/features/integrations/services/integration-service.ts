@@ -18,7 +18,7 @@ import {
     type IntegrationId,
 } from "@/lib/integrations/catalog"
 import { scheduleSignature } from "@/lib/integrations/schedule"
-import { buildResolvedIntegration, getIntegration, managedSwaggerUrl } from "@/lib/integrations/config"
+import { buildResolvedIntegration, getIntegration, isIntegrationConfigured, managedSwaggerUrl } from "@/lib/integrations/config"
 import { invalidateStoredIntegrations, loadStoredIntegration } from "@/lib/integrations/store"
 import type { IntegrationLogLine } from "@/lib/integrations/log-format"
 import type { IntegrationUpdateInput } from "../schemas/integration.schema"
@@ -85,6 +85,7 @@ export async function listIntegrations(can: Can): Promise<IntegrationListItemDto
                 debugMode: resolved.debugMode,
                 health: toHealth(statusById.get(def.id)),
                 canEdit: can(def.editKey),
+                configured: isIntegrationConfigured(def, resolved),
             }
         }),
     )

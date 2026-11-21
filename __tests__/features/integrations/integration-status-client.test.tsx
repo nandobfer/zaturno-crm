@@ -43,6 +43,7 @@ const item = (id: IntegrationListItemDto["id"], health: IntegrationListItemDto["
     debugMode: false,
     health,
     canEdit: true,
+    configured: true,
 })
 
 function setup() {

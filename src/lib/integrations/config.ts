@@ -4,6 +4,7 @@ import { decryptSecret, isEncryptedSecret } from "@/lib/crypto/secretBox"
 import {
     DEFAULT_CRON_JOBS,
     getIntegrationDef,
+    isPublicFieldVisible,
     type CronJobConfig,
     type IntegrationDef,
     type IntegrationEnvironment,
@@ -232,6 +233,26 @@ export function buildResolvedIntegration<Id extends IntegrationId>(
         stored: stored !== null,
         activeApiKeyId,
     }
+}
+
+/**
+ * Todos os campos obrigatórios preenchidos (públicos visíveis e segredos legíveis)?
+ * Não diz se a conexão funciona — isso é o status do teste.
+ */
+export function isIntegrationConfigured(
+    def: IntegrationDef,
+    resolved: Pick<ResolvedIntegration, "values" | "secretSources" | "secretErrors">,
+): boolean {
+    const values = resolved.values as unknown as Record<string, unknown>
+    const publicOk = def.publicFields.every((field) => {
+        if (!field.required || !isPublicFieldVisible(field, def.publicFields, values)) return true
+        const value = values[field.key]
+        return value !== undefined && value !== null && String(value).trim() !== ""
+    })
+    const secretsOk = def.secretFields.every(
+        (field) => !field.required || (resolved.secretSources[field.key] !== "none" && !resolved.secretErrors.includes(field.key)),
+    )
+    return publicOk && secretsOk
 }
 
 async function safeLoad(id: IntegrationId): Promise<StoredIntegration | null> {

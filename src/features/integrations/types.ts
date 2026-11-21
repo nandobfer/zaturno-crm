@@ -31,6 +31,8 @@ export interface IntegrationListItemDto {
     debugMode: boolean
     health: IntegrationHealthDto
     canEdit: boolean
+    /** Campos obrigatórios preenchidos (não diz se a conexão funciona). */
+    configured: boolean
 }
 
 export type SecretSource = "db" | "env" | "none"
