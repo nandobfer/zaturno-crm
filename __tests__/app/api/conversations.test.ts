@@ -32,7 +32,7 @@ vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info:
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/features/funnel/services/lead-link-service', () => ({ attachContactLeadToClient: mocks.attachLead }))
-vi.mock('@/features/whatsapp/outbound', () => ({ sendOutbound: mocks.sendOutbound, WHATSAPP_IN_DEVELOPMENT: 'WHATSAPP_IN_DEVELOPMENT' }))
+vi.mock('@/features/whatsapp/outbound', () => ({ sendOutbound: mocks.sendOutbound, WHATSAPP_NOT_CONFIGURED: 'WHATSAPP_NOT_CONFIGURED' }))
 vi.mock('@/features/conversations/services/conversation-events', () => ({
   publishConversationUpdated: vi.fn(),
   publishToConversation: vi.fn(),

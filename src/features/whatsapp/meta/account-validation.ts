@@ -88,7 +88,8 @@ export async function checkToken(input: NumberCredentialsInput): Promise<true | 
     if (!result.ok) {
         const appRefusal = result.error.httpStatus >= 400 && result.error.httpStatus < 500 && (result.error.code === 190 || result.error.code === 101)
         if (appRefusal) return { ok: false, code: "APP_CREDENTIALS_INVALID", reason: `A Meta recusou o App ID/App Secret informados (App ID ${input.appId}).`, field: "appSecret", retryable: false }
-        return unavailable(result.error, "validar o token")
+        if (result.error.httpStatus === 0 || result.error.httpStatus >= 500) return unavailable(result.error, "validar o token")
+        return { ok: false, code: "TOKEN_INVALID", reason: `A Meta recusou o token: ${result.error.details ?? result.error.message}`, field: "accessToken", retryable: false }
     }
     const data = result.data.data
     if (!data) return { ok: false, code: "META_UNAVAILABLE", reason: "Resposta inesperada da Meta ao validar o token.", retryable: true }

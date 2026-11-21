@@ -13,6 +13,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: mocks.replace }),
 }))
 vi.mock('@/features/users/hooks/usePermissions', () => ({ usePermissions: () => ({ can: mocks.can }) }))
+vi.mock('@/features/settings/components/whatsapp/WhatsAppSettingsTab', () => ({ WhatsAppSettingsTab: () => <p>Aba WhatsApp</p> }))
 vi.mock('@/features/settings/components/data-sources/DataSourcesTab', () => ({ DataSourcesTab: () => <p>Aba Fontes</p> }))
 vi.mock('@/features/custom-fields/components/settings/ClientProfileTab', () => ({ ClientProfileTab: () => <p>Aba Ficha</p> }))
 vi.mock('@/features/products/components/settings/ProductSettingsTab', () => ({ ProductSettingsTab: () => null }))
@@ -33,7 +34,11 @@ afterEach(() => {
 })
 
 describe('Configurações — aba pela URL (?secao=)', () => {
-  it('sem ?secao= abre a primeira aba visível', () => {
+  it('sem ?secao= abre a primeira aba visível (WhatsApp; sem ela, Fontes de dados)', () => {
+    const view = render(<SettingsView />)
+    expect(screen.getByText('Aba WhatsApp')).toBeTruthy()
+    view.unmount()
+    mocks.can.mockImplementation((key: string) => key !== 'settings.whatsapp.view')
     render(<SettingsView />)
     expect(screen.getByText('Aba Fontes')).toBeTruthy()
   })
@@ -72,7 +77,7 @@ describe('Configurações — aba pela URL (?secao=)', () => {
 
   it('aba pedida que a pessoa não pode ver cai na primeira visível', () => {
     mocks.secao = 'fontes'
-    mocks.can.mockImplementation((key: string) => key !== 'settings.datasources.view')
+    mocks.can.mockImplementation((key: string) => key !== 'settings.datasources.view' && key !== 'settings.whatsapp.view')
     render(<SettingsView />)
     expect(screen.getByText('Aba Ficha')).toBeTruthy()
     expect(screen.queryByText('Aba Fontes')).toBeNull()

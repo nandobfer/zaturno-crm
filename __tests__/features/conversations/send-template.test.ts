@@ -20,8 +20,10 @@ vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info:
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn(), AcaoAuditoria: {}, logAuditAction: vi.fn() }))
 vi.mock('@/lib/storage/s3', () => ({ getFileUrl: mocks.getFileUrl, getUploadUrl: vi.fn() }))
 vi.mock('@/features/users/services/user-display-names', () => ({ userDisplayNames: vi.fn(async () => new Map()) }))
-vi.mock('@/features/whatsapp/outbound', () => ({ sendOutbound: mocks.sendOutbound, WHATSAPP_IN_DEVELOPMENT: 'WHATSAPP_IN_DEVELOPMENT' }))
+vi.mock('@/features/whatsapp/outbound', () => ({ sendOutbound: mocks.sendOutbound, WHATSAPP_NOT_CONFIGURED: 'WHATSAPP_NOT_CONFIGURED' }))
 vi.mock('@/features/conversations/services/template-service', () => ({ findSendableTemplate: mocks.findSendable }))
+vi.mock('@/features/whatsapp/templates/template-service', () => ({ findApprovedCompanyTemplate: vi.fn(async () => null) }))
+vi.mock('@/features/whatsapp/numbers/credentials', () => ({ loadCompanyNumber: vi.fn(async () => null) }))
 vi.mock('@/features/conversations/services/conversation-events', () => ({
   publishConversationUpdated: vi.fn(),
   publishToConversation: vi.fn(),
@@ -84,8 +86,8 @@ describe('envio de template pelo atendimento', () => {
     expect(mocks.sendOutbound).not.toHaveBeenCalled()
   })
 
-  it('templates do WhatsApp em desenvolvimento: nenhum template é conferido para envio (409)', async () => {
+  it('empresa sem número: nenhum template é conferido para envio (409 "não configurado")', async () => {
     const actual = await vi.importActual<typeof import('@/features/conversations/services/template-service')>('@/features/conversations/services/template-service')
-    await expect(actual.findSendableTemplate(companyCtx(['vendedor']), 't1')).rejects.toMatchObject({ status: 409, code: 'WHATSAPP_IN_DEVELOPMENT' })
+    await expect(actual.findSendableTemplate(companyCtx(['vendedor']), 't1')).rejects.toMatchObject({ status: 409, code: 'WHATSAPP_NOT_CONFIGURED' })
   })
 })

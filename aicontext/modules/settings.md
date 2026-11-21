@@ -2,18 +2,47 @@
 
 Página `/[slug]/configuracoes` (menu **Configurações**, último item da empresa) com um container de
 abas copiado das abas de Fretes do Smart Desk (`FreightList`), usando a cor primária da empresa.
-Cada aba aparece por permissão: **Fontes de dados**, **Ficha do cliente**, **Produtos**,
-**Dashboards**, **Metas**, **Públicos prontos**, **Alertas**, **Carteira**, **Vendas**, **Agente
-Vendedor** e **Agente Garimpeiro**. Troca de aba com `AnimatePresence mode="wait"` +
-`tabMotionProps`. Não há aba WhatsApp: o cadastro de números e de templates do WhatsApp saiu junto
-com a integração externa e será reconstruído no produto.
+Cada aba aparece por permissão: **WhatsApp** (primeira, quando visível), **Fontes de dados**,
+**Ficha do cliente**, **Produtos**, **Dashboards**, **Metas**, **Públicos prontos**, **Alertas**,
+**Carteira**, **Vendas**, **Agente Vendedor** e **Agente Garimpeiro**. Troca de aba com
+`AnimatePresence mode="wait"` + `tabMotionProps`.
+
+## Aba WhatsApp (`components/whatsapp/WhatsAppSettingsTab.tsx`)
+
+Regras do canal em `modules/whatsapp.md`. Abas internas na URL (`?aba=`): **Número da empresa** e
+**Templates** (só depois de cadastrar o número).
+
+- **Número da empresa** (`number/CompanyNumberTab`): sem número, estado vazio com "Cadastrar número"
+  (`settings.whatsapp.edit`). Com número, `NumberDetailsCard`: número de exibição, nome verificado,
+  situação com motivo, qualidade, limite de 24 h, origem, aviso âmbar do registro na Cloud API e
+  "Configurado/Não configurado" do token e do App Secret (valores nunca aparecem); ações "Atualizar
+  dados" (`POST number/refresh`), trocar e remover. `NumberFormDialog` (mesmo schema da API,
+  `whatsAppNumberSchema`): no cadastro os segredos são obrigatórios; na atualização "vazio mantém o
+  atual"; 422 marca o campo apontado pelo servidor; 409 `NUMBER_SWAP_CONFIRMATION_REQUIRED` abre
+  `SwapNumberDialog` ("Os próximos envios sairão do novo número…") e reenvia com `confirmarTroca`.
+  `RemoveNumberDialog` exige confirmação e avisa que os envios pendentes das campanhas falham como
+  "não configurado".
+- **Confirmação de leitura** (`number/ReadReceiptSection`): `OptionTabs` com Não enviar / Ao receber /
+  Ao abrir a conversa e switch "digitando", gravados na hora (resposta otimista com reversão e toast).
+- **Templates** (`templates/TemplatesTab`): lista da WABA com filtros, "Sincronizar com a Meta",
+  "Novo template", editar/excluir só os da empresa (`DeleteTemplateDialog`, exclusão otimista com
+  reversão). Formulário em página: `/[slug]/configuracoes/whatsapp/templates/novo` e
+  `/[slug]/configuracoes/whatsapp/templates/{templateId}` (`template-form/**`, prévia no estilo do
+  WhatsApp, categorias Marketing, Utilidade e Autenticação — esta com recomendação de segurança,
+  validade do código e texto do botão de copiar). O editor acha o template na lista; voltar leva a
+  `?secao=whatsapp&aba=templates`. `error.tsx` no segmento `configuracoes/whatsapp`.
+- Tempo real: `whatsapp-number-updated` e `whatsapp-templates-updated` (canal `-all` e canais de
+  filial da empresa) invalidam as consultas.
+- Permissões: `settings.whatsapp.view` (aba), `settings.whatsapp.edit` (número e confirmação de
+  leitura), `settings.whatsapp.templates` (criar/editar/excluir/sincronizar templates).
 
 ## Onde fica
 
 | Parte | Caminho |
 |---|---|
 | Página | `src/app/[slug]/configuracoes/page.tsx` → `src/features/settings/components/SettingsView.tsx` |
-| Componentes de template do WhatsApp (reaproveitados) | `components/whatsapp/templates/{TemplateList,TemplateFilters,TemplateRow,TemplateStatusBadge}.tsx` (lista em modo seleção da campanha e da Nova conversa), `components/whatsapp/template-form/preview/*` (prévia no estilo do WhatsApp), `schemas/whatsapp-template.schema.ts` (`MEDIA_RULES`, `TemplateFormInput`), `utils/template-*.ts`, `utils/text-formatting.ts`, `types.ts` (`WhatsAppTemplateDto`, `WhatsAppTemplateListDto`), `hooks/useWhatsAppTemplates.ts` (só as chaves do cache) |
+| Aba WhatsApp | `components/whatsapp/{WhatsAppSettingsTab,number-tabs,field-errors}`, `components/whatsapp/number/*`, `components/whatsapp/templates/TemplatesTab.tsx`, `components/whatsapp/template-form/**`, `hooks/useWhatsAppSettings.ts`, `hooks/useWhatsAppTemplates.ts`, páginas `src/app/[slug]/configuracoes/whatsapp/templates/**` |
+| Componentes de template do WhatsApp (reaproveitados) | `components/whatsapp/templates/{TemplateList,TemplateFilters,TemplateRow,TemplateStatusBadge}.tsx` (lista em modo seleção da campanha e da Nova conversa), `components/whatsapp/template-form/preview/*` (prévia no estilo do WhatsApp), `schemas/whatsapp-template.schema.ts` (`MEDIA_RULES`, `TemplateFormInput`), `utils/template-*.ts`, `utils/text-formatting.ts`, `types.ts` (`WhatsAppTemplateDto`, `WhatsAppTemplateListDto`), `hooks/useWhatsAppTemplates.ts` (chaves do cache) |
 | Formatação do WhatsApp | `src/features/whatsapp/utils/whatsapp-markdown.ts` (parser puro, reaproveitável no atendimento) |
 
 ## Aba Dashboards
@@ -195,6 +224,8 @@ escolher o mesmo valor do padrão volta a seguir a empresa (ver `proposals.md`).
 ## Testes
 
 `__tests__/features/settings/{settings-view-section,template-list-select,whatsapp-template-schema}.test.ts(x)`,
+`__tests__/features/settings/whatsapp/*` (aba WhatsApp: card do número, estado vazio, cadastro, troca,
+campo marcado no 422, confirmação de leitura, templates e mapeamento do formulário),
 `__tests__/features/whatsapp/whatsapp-markdown.test.ts`.
 
 ## Aba Carteira › Visitas

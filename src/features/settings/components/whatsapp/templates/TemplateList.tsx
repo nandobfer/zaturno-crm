@@ -96,7 +96,7 @@ export function TemplateList({
                             : "Mensagens pré-aprovadas pela Meta para iniciar conversas e campanhas."}
                     </p>
                     <div className="flex gap-2">
-                        <Button size="sm" variant="outline" onClick={onSync} disabled={syncing || isLoading}>
+                        <Button size="sm" variant="outline" onClick={onSync} disabled={!onSync || syncing || isLoading}>
                             <RefreshCw className={syncing ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} aria-hidden /> Sincronizar
                         </Button>
                         {actions}

@@ -66,7 +66,7 @@ export interface CampaignsDashboardDto {
         codigo: string
         nome: string
         status: string
-        /** Progresso do disparo; `null` = ainda sem progresso (disparo pelo WhatsApp em desenvolvimento). */
+        /** Progresso do disparo (contado nos destinatários); `null` = ainda sem destinatários. */
         progresso: { total: number; enviados: number; entregues: number; respostas: number; falhas: number } | null
         pausa: string | null
         limitacao: string | null

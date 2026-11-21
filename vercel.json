@@ -3,6 +3,10 @@
     {
       "path": "/api/routines/scheduler-tick",
       "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/routines/campaign-dispatch-tick",
+      "schedule": "* * * * *"
     }
   ],
   "git": {

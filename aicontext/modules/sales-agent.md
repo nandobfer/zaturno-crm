@@ -7,9 +7,8 @@ quando cabe, a cotação montada. **Nada é de um ramo**: atributos, perguntas, 
 jogadas são dados de cada empresa (os exemplos de pneus da issue são só ilustração).
 
 Serviço de IA, provedores e memórias globais: `ai.md`. Mensagens saem pelo canal WhatsApp
-(`sendOutbound` de `src/features/whatsapp/outbound.ts`), como as demais do CRM; enquanto o envio
-pelo WhatsApp está em desenvolvimento, toda mensagem do agente fica `falha`
-(`WHATSAPP_IN_DEVELOPMENT`).
+(`sendOutbound` de `src/features/whatsapp/outbound.ts`), como as demais do CRM, pelo número da empresa na Meta; empresa sem número → mensagem do agente
+fica `falha` (`WHATSAPP_NOT_CONFIGURED`).
 
 ## Telas
 
@@ -114,7 +113,7 @@ pelo WhatsApp está em desenvolvimento, toda mensagem do agente fica `falha`
 
 `agentEligibility` (puro, `utils/rules.ts`): agente ligado, IA disponível, conversa **sem
 responsável**, sem opt-out, lead em Prospecção ou Lead e conversa que ele não passou e aguarda o
-vendedor. Ao receber uma mensagem (recebimento pelo WhatsApp em desenvolvimento), depois do opt-out
+vendedor. Ao receber uma mensagem (pelo webhook da Meta), depois do opt-out
 e do funil:
 
 - elegível → `handleInboundForAgent` abre (ou retoma) o atendimento (`agent_sessions`; ao abrir grava

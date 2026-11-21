@@ -1,0 +1,202 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+// Documento gravado na coleção em memória (leitura livre nas assertivas).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Stored = Record<string, any>
+
+const COMPANY = 'a0a0a0a0a0a0a0a0a0a0a0a0'
+const CAMPAIGN = 'c0c0c0c0c0c0c0c0c0c0c0c0'
+const NOW = new Date('2026-11-18T15:00:00Z') // quarta, 12:00 em Brasília
+
+const mocks = vi.hoisted(() => ({
+  campaigns: null as unknown as ReturnType<typeof import('../../../helpers/mongo-memory').memoryCollection>,
+  recipients: null as unknown as ReturnType<typeof import('../../../helpers/mongo-memory').memoryCollection>,
+  number: null as Record<string, unknown> | null,
+  stored: { limiteTier: 'TIER_1K', qualidade: 'GREEN' } as Record<string, unknown>,
+  used24h: 0,
+  template: { dto: { templateId: 't1' }, number: {} } as unknown,
+  sendOutbound: vi.fn(),
+  metaCodes: new Map<string, number>(),
+  applyRecipientSent: vi.fn(),
+  publish: vi.fn(),
+}))
+
+vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
+vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
+vi.mock('@/lib/pusher/channels', () => ({ publishCompanyEvent: mocks.publish }))
+vi.mock('@/lib/db/models/Campaign', () => ({ get Campaign() { return mocks.campaigns } }))
+vi.mock('@/lib/db/models/CampaignRecipient', () => ({ get CampaignRecipient() { return mocks.recipients } }))
+vi.mock('@/lib/db/models/WhatsAppNumber', () => ({ WhatsAppNumber: { findById: () => ({ select: () => ({ lean: async () => mocks.stored }) }) } }))
+vi.mock('@/lib/db/models/WhatsAppSendAttempt', () => ({
+  WhatsAppSendAttempt: { findOne: (filter: { idempotencyKey: string }) => ({ select: () => ({ lean: async () => (mocks.metaCodes.has(filter.idempotencyKey) ? { result: { metaCode: mocks.metaCodes.get(filter.idempotencyKey) } } : null) }) }) },
+}))
+vi.mock('@/features/whatsapp/numbers/credentials', () => ({ loadCompanyNumber: vi.fn(async () => mocks.number) }))
+vi.mock('@/features/whatsapp/idempotency/send-attempts', () => ({ templateRecipientsLast24h: vi.fn(async () => mocks.used24h) }))
+vi.mock('@/features/whatsapp/templates/template-service', () => ({ findApprovedCompanyTemplate: vi.fn(async () => mocks.template) }))
+vi.mock('@/features/whatsapp/outbound', () => ({ sendOutbound: mocks.sendOutbound }))
+vi.mock('@/features/campaigns/services/dispatch-data', () => ({
+  channelUserIdOf: (celular: string) => `55${celular}`,
+  loadRecipientContexts: vi.fn(async (_companyId: string, recipients: Array<{ _id: string; contactId: string | null }>) =>
+    recipients.map((recipient) => ({ recipient, celular: recipient.contactId ? '41999990000' : null, data: { contato: { nome: 'Ana' } } })),
+  ),
+}))
+vi.mock('@/features/campaigns/dispatch/message-builder', () => ({
+  buildCampaignBase: vi.fn(async () => ({ texto: 'Olá' })),
+  instructionFor: () => ({ type: 'template', templateName: 'promo', parameters: {} }),
+  renderFor: () => 'Olá Ana',
+}))
+vi.mock('@/features/campaigns/dispatch/recipient-sent', () => ({ applyRecipientSent: mocks.applyRecipientSent }))
+
+import { memoryCollection as collection } from '../../../helpers/mongo-memory'
+import { runCampaignDispatchTick } from '@/features/campaigns/dispatch/engine'
+
+const campaign = (over: Record<string, unknown> = {}) => ({
+  _id: CAMPAIGN, companyId: COMPANY, status: 'agendada', template: { templateId: 't1', nome: 'promo', idioma: 'pt_BR' },
+  agenda: { inicio: new Date('2026-11-18T12:00:00Z'), janela: { de: '08:30', ate: '17:30' }, porMinuto: 20 },
+  disparo: { iniciadoEm: null, lease: null, cursorEnvio: null, pausa: null, limitacao: null }, ...over,
+})
+const recipient = (n: number, over: Record<string, unknown> = {}) => ({
+  _id: `r${String(n).padStart(23, '0')}`, companyId: COMPANY, campaignId: CAMPAIGN, clientId: 'b0', contactId: `k${n}`, status: 'pendente', envio: null, ...over,
+})
+const tick = (owner = 'eu') => runCampaignDispatchTick({ budgetMs: 60_000, now: () => NOW, owner })
+const stored = () => mocks.campaigns.docs[0] as Stored
+const recipientsByStatus = (status: string) => mocks.recipients.docs.filter((doc) => doc.status === status)
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  mocks.campaigns = collection([campaign()])
+  mocks.recipients = collection([recipient(1), recipient(2), recipient(3)])
+  mocks.number = { id: 'n1', companyId: COMPANY, wabaId: 'w1', phoneNumberId: 'p1' }
+  mocks.stored = { limiteTier: 'TIER_1K', qualidade: 'GREEN' }
+  mocks.used24h = 0
+  mocks.template = { dto: { templateId: 't1' }, number: {} }
+  mocks.metaCodes = new Map()
+  let n = 0
+  mocks.sendOutbound.mockImplementation(async () => ({ status: 'sent', providerMessageId: `wamid.${++n}` }))
+})
+
+describe('motor de disparo de campanhas', () => {
+  it('agendada com início vencido, na janela: começa, envia todos com chave por destinatário e conclui', async () => {
+    const result = await tick()
+    expect(result).toEqual({ campanhas: 1, enviados: 3, falhas: 0 })
+    expect(mocks.sendOutbound.mock.calls.map(([input]) => input.idempotencyKey)).toEqual([1, 2, 3].map((n) => `campaign:${CAMPAIGN}:${recipient(n)._id}:0`))
+    expect(mocks.sendOutbound.mock.calls[0]![0]).toMatchObject({ companyId: COMPANY, to: '5541999990000', correlationId: CAMPAIGN })
+    expect(recipientsByStatus('enviado').map((doc) => doc.providerMessageId)).toEqual(['wamid.1', 'wamid.2', 'wamid.3'])
+    expect(mocks.applyRecipientSent).toHaveBeenCalledTimes(3)
+    expect(stored().status).toBe('concluida')
+    expect(stored().disparo.iniciadoEm).toEqual(NOW)
+    expect(stored().disparo.lease).toBeNull()
+  })
+
+  it('respeita o ritmo: 2 msg/min recupera no máximo 1 minuto de atraso e guarda o cursor', async () => {
+    mocks.campaigns = collection([campaign({ status: 'em_disparo', agenda: { ...campaign().agenda, porMinuto: 2 } })])
+    mocks.recipients = collection([1, 2, 3, 4, 5].map((n) => recipient(n)))
+    const result = await tick()
+    expect(result.enviados).toBe(3)
+    expect(recipientsByStatus('pendente')).toHaveLength(2)
+    expect(stored().status).toBe('em_disparo')
+    expect(new Date(stored().disparo.cursorEnvio).getTime()).toBe(NOW.getTime() + 30_000)
+    // No ciclo seguinte, antes do cursor, nada sai.
+    mocks.sendOutbound.mockClear()
+    await tick()
+    expect(mocks.sendOutbound).not.toHaveBeenCalled()
+  })
+
+  it('fora da janela não envia nem muda o status (só solta o lease)', async () => {
+    const night = new Date('2026-11-18T23:00:00Z')
+    await runCampaignDispatchTick({ budgetMs: 60_000, now: () => night, owner: 'eu' })
+    expect(mocks.sendOutbound).not.toHaveBeenCalled()
+    expect(stored().status).toBe('em_disparo')
+    expect(stored().disparo.lease).toBeNull()
+  })
+
+  it('cota de 24 h da WABA esgotada: limitação, nenhum envio; cota parcial limita os envios', async () => {
+    mocks.used24h = 1000
+    await tick()
+    expect(mocks.sendOutbound).not.toHaveBeenCalled()
+    expect(stored().disparo.limitacao).toMatchObject({ motivo: 'MESSAGING_LIMIT_REACHED' })
+    mocks.used24h = 999
+    await tick()
+    expect(mocks.sendOutbound).toHaveBeenCalledTimes(1)
+    expect(stored().disparo.limitacao).toMatchObject({ motivo: 'MESSAGING_LIMIT_REACHED' })
+  })
+
+  it('conta restrita na Meta: pausa sozinha com o motivo, sem gastar a tentativa; ao retomar, envia com chave nova', async () => {
+    mocks.sendOutbound.mockResolvedValueOnce({ status: 'failed', errorCode: 'ACCOUNT_RESTRICTED', errorMessage: 'Conta bloqueada (Meta 131031)', retryable: false })
+    await tick()
+    expect(stored().status).toBe('pausada')
+    expect(stored().disparo.pausa).toMatchObject({ motivo: 'ACCOUNT_RESTRICTED', mensagem: 'Conta bloqueada (Meta 131031)' })
+    expect(mocks.sendOutbound).toHaveBeenCalledTimes(1)
+    const first = mocks.recipients.docs[0] as Stored
+    expect(first).toMatchObject({ status: 'pendente', envio: { seq: 1, reservadoAte: null } })
+    // Pausada: o motor não olha a campanha.
+    await tick()
+    expect(mocks.sendOutbound).toHaveBeenCalledTimes(1)
+  })
+
+  it('template pausado pela Meta (132015) também pausa a campanha', async () => {
+    mocks.sendOutbound.mockImplementationOnce(async ({ idempotencyKey }: { idempotencyKey: string }) => {
+      mocks.metaCodes.set(idempotencyKey, 132015)
+      return { status: 'failed', errorCode: 'TEMPLATE_ERROR', errorMessage: 'Template pausado (Meta 132015)', retryable: false }
+    })
+    await tick()
+    expect(stored().disparo.pausa).toMatchObject({ motivo: 'TEMPLATE_PAUSED' })
+  })
+
+  it('Meta fora do ar no primeiro envio: limitação, destinatário continua pendente sem gastar tentativa', async () => {
+    mocks.sendOutbound.mockResolvedValue({ status: 'failed', errorCode: 'META_UNAVAILABLE', errorMessage: 'fora', retryable: true })
+    await tick()
+    expect(mocks.sendOutbound).toHaveBeenCalledTimes(1)
+    expect(stored().disparo.limitacao).toMatchObject({ motivo: 'META_UNAVAILABLE' })
+    expect(recipientsByStatus('pendente')).toHaveLength(3)
+    expect((mocks.recipients.docs[0] as Stored).envio.tentativas ?? 0).toBe(0)
+  })
+
+  it('falha definitiva do destinatário grava o motivo e segue para os próximos', async () => {
+    mocks.sendOutbound.mockResolvedValueOnce({ status: 'failed', errorCode: 'RECIPIENT_UNAVAILABLE', errorMessage: 'Sem WhatsApp (Meta 131026)', retryable: false })
+    const result = await tick()
+    expect(result).toMatchObject({ enviados: 2, falhas: 1 })
+    expect(recipientsByStatus('falha')[0]).toMatchObject({ falha: { code: 'RECIPIENT_UNAVAILABLE', motivo: 'Sem WhatsApp (Meta 131026)' } })
+    expect(stored().status).toBe('concluida')
+  })
+
+  it('queda no meio: reserva vencida reusa a MESMA chave (sendOutbound não envia duas vezes)', async () => {
+    mocks.recipients = collection([recipient(1, { envio: { reservadoAte: new Date(NOW.getTime() - 1000), seq: 0, tentativas: 0 } })])
+    await tick()
+    expect(mocks.sendOutbound.mock.calls[0]![0].idempotencyKey).toBe(`campaign:${CAMPAIGN}:${recipient(1)._id}:0`)
+  })
+
+  it('destinatário reservado por outra instância (reserva válida) não é enviado de novo', async () => {
+    mocks.recipients = collection([recipient(1, { envio: { reservadoAte: new Date(NOW.getTime() + 60_000), seq: 0 } })])
+    await tick()
+    expect(mocks.sendOutbound).not.toHaveBeenCalled()
+  })
+
+  it('campanha com lease válido de outra instância é pulada', async () => {
+    mocks.campaigns = collection([campaign({ disparo: { lease: { owner: 'outra', ate: new Date(NOW.getTime() + 60_000) } } })])
+    expect(await tick()).toEqual({ campanhas: 0, enviados: 0, falhas: 0 })
+    expect(mocks.sendOutbound).not.toHaveBeenCalled()
+  })
+
+  it('empresa sem número: pendentes falham com "não configurado" e a campanha conclui', async () => {
+    mocks.number = null
+    await tick()
+    expect(mocks.sendOutbound).not.toHaveBeenCalled()
+    expect(recipientsByStatus('falha')).toHaveLength(3)
+    expect(recipientsByStatus('falha')[0]).toMatchObject({ falha: { code: 'WHATSAPP_NOT_CONFIGURED', motivo: 'O WhatsApp não está configurado para esta empresa.' } })
+    expect(stored().status).toBe('concluida')
+    expect(stored().disparo.motivoConclusao).toBe('O WhatsApp não está configurado para esta empresa.')
+  })
+
+  it('template deixou de estar aprovado: pausa com TEMPLATE_DISABLED antes de enviar', async () => {
+    mocks.template = null
+    await tick()
+    expect(mocks.sendOutbound).not.toHaveBeenCalled()
+    expect(stored()).toMatchObject({ status: 'pausada', disparo: { pausa: { motivo: 'TEMPLATE_DISABLED' } } })
+  })
+
+  it('início no futuro: a campanha nem entra no ciclo', async () => {
+    mocks.campaigns = collection([campaign({ agenda: { ...campaign().agenda, inicio: new Date(NOW.getTime() + 3_600_000) } })])
+    expect((await tick()).campanhas).toBe(0)
+  })
+})

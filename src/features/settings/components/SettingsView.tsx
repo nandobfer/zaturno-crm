@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { AnimatePresence, motion } from "framer-motion"
-import { BarChart3, Bell, Bot, Briefcase, ClipboardList, Database, FileSignature, Package, Pickaxe, Sparkles, Target } from "lucide-react"
+import { BarChart3, Bell, Bot, Briefcase, ClipboardList, Database, FileSignature, MessageCircle, Package, Pickaxe, Sparkles, Target } from "lucide-react"
 import { Tabs, TabsContent, TabsTrigger } from "@/components/ui/tabs"
 import { tabMotionProps } from "@/features/cadastros/motion/tab-motion"
 import { usePermissions } from "@/features/users/hooks/usePermissions"
@@ -14,6 +14,7 @@ import { DataSourcesTab } from "./data-sources/DataSourcesTab"
 import { GoalTypesTab } from "./goals/GoalTypesTab"
 import { AudiencePresetsTab } from "@/features/audience-presets/components/AudiencePresetsTab"
 import { AlertSettingsTab } from "@/features/alerts/components/settings/AlertSettingsTab"
+import { WhatsAppSettingsTab } from "./whatsapp/WhatsAppSettingsTab"
 import { SalesSettingsTab } from "@/features/proposals/components/settings/SalesSettingsTab"
 import { SalesAgentSettingsTab } from "@/features/sales-agent/components/settings/SalesAgentSettingsTab"
 import { GarimpeiroSettingsTab } from "@/features/garimpeiro/components/settings/GarimpeiroSettingsTab"
@@ -25,14 +26,15 @@ import { PageHeader } from "@/features/layout/components/PageHeader"
 
 const SETTINGS_TAB_CLASS_NAME = PAGE_TAB_CLASS_NAME
 
-type SettingsTab = "fontes" | "ficha" | "produtos" | "dashboards" | "metas" | "publicos" | "alertas" | "carteira" | "vendas" | "agente" | "garimpeiro"
+type SettingsTab = "whatsapp" | "fontes" | "ficha" | "produtos" | "dashboards" | "metas" | "publicos" | "alertas" | "carteira" | "vendas" | "agente" | "garimpeiro"
 
 /**
- * Configurações da empresa: container de abas ("Fontes de dados", "Ficha do cliente", "Produtos", "Dashboards", "Metas", "Públicos prontos", "Alertas", "Carteira", "Vendas", "Agente Vendedor", "Agente Garimpeiro"), cada aba por permissão.
+ * Configurações da empresa: container de abas ("WhatsApp", "Fontes de dados", "Ficha do cliente", "Produtos", "Dashboards", "Metas", "Públicos prontos", "Alertas", "Carteira", "Vendas", "Agente Vendedor", "Agente Garimpeiro"), cada aba por permissão.
  * `?secao=` abre a aba pedida quando ela é visível (ex.: `?secao=fontes`, link "Ir para Fontes de dados").
  */
 export function SettingsView() {
     const { can } = usePermissions()
+    const canViewWhatsApp = can("settings.whatsapp.view")
     const canViewSources = can("settings.datasources.view")
     const canViewProfile = can("settings.clientprofile.view")
     const canViewProducts = can("settings.products.view")
@@ -45,6 +47,7 @@ export function SettingsView() {
     const canConfigureAgent = can("sales_agent.configure")
     const canConfigureGarimpeiro = can("garimpeiro.configure")
     const visible: Record<SettingsTab, boolean> = {
+        whatsapp: canViewWhatsApp,
         fontes: canViewSources,
         ficha: canViewProfile,
         produtos: canViewProducts,
@@ -73,11 +76,11 @@ export function SettingsView() {
     const tab: SettingsTab =
         chosen ??
         requested ??
-        (canViewSources ? "fontes" : canViewProfile ? "ficha" : canViewProducts ? "produtos" : canViewDashboards ? "dashboards" : canViewGoals ? "metas" : canEditAudiences ? "publicos" : canViewAlerts ? "alertas" : canViewPortfolio ? "carteira" : canViewSales ? "vendas" : canConfigureAgent ? "agente" : "garimpeiro")
+        (canViewWhatsApp ? "whatsapp" : canViewSources ? "fontes" : canViewProfile ? "ficha" : canViewProducts ? "produtos" : canViewDashboards ? "dashboards" : canViewGoals ? "metas" : canEditAudiences ? "publicos" : canViewAlerts ? "alertas" : canViewPortfolio ? "carteira" : canViewSales ? "vendas" : canConfigureAgent ? "agente" : "garimpeiro")
 
     return (
         <div className="space-y-3">
-            <PageHeader title={PAGE_TITLES.settings} description="Preferências da empresa, como de onde vêm os dados, os campos da ficha do cliente, as condições de pagamento dos produtos, o que os dashboards contam, as metas das campanhas, os alertas, os tipos de compromisso da Agenda e os modelos de proposta." />
+            <PageHeader title={PAGE_TITLES.settings} description="Preferências da empresa, como o número de WhatsApp usado nas conversas, de onde vêm os dados, os campos da ficha do cliente, as condições de pagamento dos produtos, o que os dashboards contam, as metas das campanhas, os alertas, os tipos de compromisso da Agenda e os modelos de proposta." />
 
             <Tabs
                 value={tab}
@@ -93,6 +96,12 @@ export function SettingsView() {
                 }}
             >
                 <PageTabList label="Configurações" active={tab}>
+                    {canViewWhatsApp && (
+                        <TabsTrigger value="whatsapp" className={SETTINGS_TAB_CLASS_NAME}>
+                            <MessageCircle className="h-4 w-4" aria-hidden />
+                            WhatsApp
+                        </TabsTrigger>
+                    )}
                     {canViewSources && (
                         <TabsTrigger value="fontes" className={SETTINGS_TAB_CLASS_NAME}>
                             <Database className="h-4 w-4" aria-hidden />
@@ -161,6 +170,13 @@ export function SettingsView() {
                     )}
                 </PageTabList>
                 <AnimatePresence mode="wait" initial={false}>
+                    {canViewWhatsApp && tab === "whatsapp" && (
+                        <TabsContent value="whatsapp" className="mt-4" key="whatsapp">
+                            <motion.div {...tabMotionProps}>
+                                <WhatsAppSettingsTab />
+                            </motion.div>
+                        </TabsContent>
+                    )}
                     {canViewSources && tab === "fontes" && (
                         <TabsContent value="fontes" className="mt-4" key="fontes">
                             <motion.div {...tabMotionProps}>

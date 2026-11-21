@@ -1,0 +1,97 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { Types } from 'mongoose'
+
+const mocks = vi.hoisted(() => ({
+  numbers: [] as Array<Record<string, unknown>>,
+  companies: [] as Array<Record<string, unknown>>,
+  companyFind: vi.fn(),
+  exists: vi.fn(),
+  route: vi.fn(),
+}))
+
+vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
+vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
+vi.mock('@/lib/integrations/debug', () => ({ integrationDebug: () => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn() }) }))
+vi.mock('@/lib/integrations/config', () => ({ getIntegrationConfig: async () => ({ inboundMediaMode: 'storage' }) }))
+vi.mock('@/lib/after-response', () => ({ runAfterResponse: vi.fn() }))
+vi.mock('@/lib/db/models/WhatsAppNumber', () => ({ WhatsAppNumber: { find: () => ({ lean: async () => mocks.numbers }) } }))
+vi.mock('@/lib/db/models/Company', () => ({
+  Company: {
+    find: (filter: unknown) => {
+      mocks.companyFind(filter)
+      return { select: () => ({ lean: async () => mocks.companies }) }
+    },
+  },
+}))
+vi.mock('@/lib/db/models/Message', () => ({ Message: { exists: mocks.exists, findOne: () => ({ lean: async () => null }), create: vi.fn(), updateOne: vi.fn() } }))
+vi.mock('@/lib/db/models/Conversation', () => ({ Conversation: { updateOne: vi.fn(), findById: () => ({ lean: async () => ({}) }) } }))
+vi.mock('@/features/whatsapp/inbound/routing', () => ({ routeInboundInCompany: mocks.route }))
+vi.mock('@/features/clients/utils/phone', () => ({ canonicalizeChannelNumber: (value: string) => value }))
+vi.mock('@/features/conversations/utils/message-text', () => ({ messagePreviewText: () => '', previewKind: () => 'text', reactionPreviewText: () => '' }))
+vi.mock('@/features/conversations/services/message-media-service', () => ({ downloadInboundMedia: vi.fn() }))
+vi.mock('@/features/conversations/services/transcription-service', () => ({ initialTranscription: vi.fn(), transcribeInboundAudio: vi.fn() }))
+vi.mock('@/features/conversations/utils/transcription', () => ({ isTranscribableAudio: () => false }))
+vi.mock('@/features/conversations/utils/window', () => ({ WINDOW_MS: 86_400_000 }))
+vi.mock('@/features/conversations/utils/opt-out', () => ({ consentReply: vi.fn(), detectOptOut: () => null, OPT_OUT_CONFIRMATION: '' }))
+vi.mock('@/features/conversations/services/conversation-events', () => ({ incrementUnread: vi.fn(), publishConversationUpdated: vi.fn(), publishToConversation: vi.fn(), recordConversationEvent: vi.fn() }))
+vi.mock('@/features/funnel/services/lead-automation', () => ({ onInboundMessage: vi.fn() }))
+vi.mock('@/features/conversations/services/conversation-assignment', () => ({ evaluateConversationOwner: vi.fn() }))
+vi.mock('@/features/conversations/services/campaign-reservation', () => ({ startCampaignReservation: vi.fn() }))
+vi.mock('@/features/sales-agent/services/turn-service', () => ({ handleInboundForAgent: vi.fn() }))
+vi.mock('@/features/campaigns/dispatch/reply-attribution', () => ({ recordCampaignReply: vi.fn() }))
+vi.mock('@/features/whatsapp/services/opt-out-service', () => ({ applyOptOut: vi.fn(), optOutOrigin: vi.fn(), priceContextFor: vi.fn() }))
+vi.mock('@/features/whatsapp/numbers/credentials', () => ({ credentialsOf: () => null }))
+vi.mock('@/features/whatsapp/meta/read-receipt', () => ({ markMessageRead: vi.fn() }))
+vi.mock('@/features/whatsapp/outbound', () => ({ sendOutbound: vi.fn() }))
+
+import { processInboundEvent } from '@/features/whatsapp/inbound/inbound-service'
+
+const A = new Types.ObjectId()
+const B = new Types.ObjectId()
+const FILIAL = new Types.ObjectId()
+// Reação sem mensagem-alvo: percorre o roteamento por empresa sem gravar mensagem.
+const event = { wabaId: 'W1', phoneNumberId: 'P1', displayPhoneNumber: null, profileName: 'Ana', message: { id: 'wamid.1', from: '5541999999999', type: 'reaction', reaction: { emoji: '👍' } } }
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  mocks.numbers = [
+    { companyId: A, phoneNumberId: 'P1', confirmacaoLeitura: 'nao_enviar' },
+    { companyId: B, phoneNumberId: 'P1', confirmacaoLeitura: 'nao_enviar' },
+  ]
+  mocks.companies = [{ _id: A, filialEntradaId: FILIAL }, { _id: B }]
+  mocks.exists.mockResolvedValue(null)
+  mocks.route.mockImplementation(async (input: { companyId: Types.ObjectId }) => ({ contact: { _id: new Types.ObjectId() }, conversation: { _id: new Types.ObjectId(), companyId: input.companyId }, roteamento: { motivo: 'numero_da_empresa', phoneNumberId: 'P1' }, novoContato: true }))
+})
+
+describe('processInboundEvent', () => {
+  it('o mesmo número cadastrado em duas empresas entrega a mensagem às DUAS', async () => {
+    expect(await processInboundEvent(event)).toEqual({ outcome: 'processada', companies: 2 })
+    expect(mocks.route).toHaveBeenCalledTimes(2)
+    expect(mocks.route).toHaveBeenCalledWith(expect.objectContaining({ companyId: A, filialEntradaId: FILIAL, celular: '5541999999999', displayName: 'Ana', phoneNumberId: 'P1' }))
+    expect(mocks.route).toHaveBeenCalledWith(expect.objectContaining({ companyId: B, filialEntradaId: null }))
+    expect(mocks.exists).toHaveBeenCalledWith({ companyId: A, canalMessageId: 'wamid.1' })
+    expect(mocks.exists).toHaveBeenCalledWith({ companyId: B, canalMessageId: 'wamid.1' })
+  })
+
+  it('só empresas ativas recebem', async () => {
+    mocks.companies = [{ _id: B }]
+    expect(await processInboundEvent(event)).toEqual({ outcome: 'processada', companies: 1 })
+    expect(mocks.companyFind).toHaveBeenCalledWith({ _id: { $in: [A, B] }, ativa: true })
+    expect(mocks.route).toHaveBeenCalledTimes(1)
+    mocks.companies = []
+    expect(await processInboundEvent(event)).toEqual({ outcome: 'descartada', companies: 0 })
+  })
+
+  it('número não cadastrado em nenhuma empresa → descartada, sem roteamento', async () => {
+    mocks.numbers = []
+    expect(await processInboundEvent(event)).toEqual({ outcome: 'descartada', companies: 0 })
+    expect(mocks.companyFind).not.toHaveBeenCalled()
+    expect(mocks.route).not.toHaveBeenCalled()
+  })
+
+  it('mensagem já recebida nas duas empresas → duplicada', async () => {
+    mocks.exists.mockResolvedValue({ _id: 'm' })
+    expect(await processInboundEvent(event)).toEqual({ outcome: 'duplicada', companies: 2 })
+    expect(mocks.route).not.toHaveBeenCalled()
+  })
+})

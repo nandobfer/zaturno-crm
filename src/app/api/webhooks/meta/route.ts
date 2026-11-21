@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { getIntegrationConfig } from "@/lib/integrations/config"
 import { integrationDebug } from "@/lib/integrations/debug"
-import { handleMetaWebhook } from "@/features/whatsapp/meta/webhook-processor"
+import { runAfterResponse } from "@/lib/after-response"
+import { authenticateMetaWebhook, processMetaWebhookBody } from "@/features/whatsapp/meta/webhook-processor"
 import { metaWebhookVerifyQuerySchema } from "@/features/whatsapp/meta/webhook-schemas"
 
 export const runtime = "nodejs"
@@ -12,7 +13,8 @@ export const maxDuration = 60
  * Webhook público da Meta (WhatsApp Cloud API), sem sessão: documentado na especificação OpenAPI.
  * GET: handshake — responde `hub.challenge` quando `hub.verify_token` confere com o token da
  * integração Meta. POST: valida `X-Hub-Signature-256` com o App Secret dos números citados no corpo;
- * assinatura inválida → 401; válida → 200 sempre (descartes vão para o debug da integração).
+ * assinatura inválida → 401; válida → 200 na hora e o processamento segue depois da resposta
+ * (`runAfterResponse`; descartes e falhas vão para o debug da integração).
  */
 export async function GET(req: NextRequest) {
     const parsed = metaWebhookVerifyQuerySchema.safeParse(Object.fromEntries(req.nextUrl.searchParams))
@@ -32,6 +34,8 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
     const raw = Buffer.from(await req.arrayBuffer())
-    const result = await handleMetaWebhook(raw, req.headers.get("x-hub-signature-256"))
-    return NextResponse.json({ received: result.status === 200, outcome: result.outcome }, { status: result.status })
+    const rejected = await authenticateMetaWebhook(raw, req.headers.get("x-hub-signature-256"))
+    if (rejected) return NextResponse.json({ received: false, outcome: rejected.outcome }, { status: rejected.status })
+    runAfterResponse("meta-webhook", () => processMetaWebhookBody(raw))
+    return NextResponse.json({ received: true, outcome: "recebido" }, { status: 200 })
 }

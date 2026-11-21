@@ -6,6 +6,7 @@ import { listItem } from "@/components/motion/presets"
 import { Skeleton } from "@/components/zaturno/skeleton"
 import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import type { CampaignListItemDto } from "../../types"
+import { CampaignDispatchSummary } from "../dispatch/CampaignDispatchSummary"
 import { CampaignCardFooter } from "./CampaignCardFooter"
 import { CampaignCardMeta } from "./CampaignCardMeta"
 import { CampaignCardPeople } from "./CampaignCardPeople"
@@ -67,6 +68,8 @@ export function CampaignCard({ campaign }: { campaign: CampaignListItemDto }) {
                 <CampaignCardMeta campaign={campaign} />
 
                 <CampaignCardPeople campaign={campaign} />
+
+                <CampaignDispatchSummary dispatch={campaign.disparo} status={campaign.status} className="mt-auto border-t pt-3" />
             </div>
 
             <div className="relative z-10">

@@ -18,7 +18,9 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   artificial, com os provedores da lista padrão `ai_gemini` (Google), `ai_openai`, `ai_anthropic`,
   `ai_opencode_go`, `ai_deepseek` e `ai_jev` como **integrações-filhas** — `parent: "ai"` — que só
   aparecem na aba Provedores; a API key de cada um é gerenciada pelo **chaveiro** (campo `keyRing`,
-  fora do PATCH genérico); ver `ai.md`) e `atendimento` (preferências da tela de atendimento, ver abaixo).
+  fora do PATCH genérico); ver `ai.md`), `atendimento` (preferências da tela de atendimento, ver abaixo)
+  e `meta` (canal WhatsApp: versão da Graph API, modo da mídia recebida, token de verificação do
+  webhook e App do Zaturno; os números ficam no cadastro de cada empresa — ver `whatsapp.md`).
 - **Em desenvolvimento**: nenhuma (`IN_DEVELOPMENT_INTEGRATIONS` vazio; a antiga `agents` virou a
   integração de IA). O mecanismo continua: item com a visão aparece com o selo "Em desenvolvimento"
   e sem status, teste, debug, edição ou explorar.
@@ -27,8 +29,8 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   Agente Vendedor das Configurações.
 - As integrações são **globais** (fora do `/[slug]`): todas as empresas usam o mesmo Pusher, S3 e
   SMTP.
-- Não há integração de WhatsApp: a integração externa foi removida e o canal será reconstruído no
-  produto (ver `conversations.md`, "Canal WhatsApp (em desenvolvimento)").
+- WhatsApp: integração `meta` (global) + número por empresa (Configurações › WhatsApp). O debug da
+  integração mostra as chamadas à Graph (método e caminho, sem query nem segredos).
 - **Ambiente** (`interno`/`externo`) é campo editável da integração; o catálogo define só o
   default: externo para o Pusher; interno para as demais.
 - **Resolvedor** (`src/lib/integrations/config.ts`, somente servidor):
@@ -533,13 +535,15 @@ A página `/administracao/integracoes/storage_s3` usa abas (`StorageEditorForm` 
 | `GET /api/openapi.json` | pública | Especificação OpenAPI 3.1 da API do CRM |
 | `GET /api/docs` | pública | Swagger UI da API do CRM |
 | `GET/POST /api/routines/scheduler-tick` | Bearer `CRON_SECRET` ou cron secret | Tick do agendador (Vercel Cron) |
+| `GET/POST /api/routines/campaign-dispatch-tick` | Bearer `CRON_SECRET` ou cron secret | Ciclo do motor de disparo de campanhas (Vercel Cron; no Docker, `setInterval` de 5 s) |
 | `GET /api/storage/usage?from&to` | `integrations.storage_s3.view` | Consumo do storage no período (total, por recurso, por empresa); 400 período inválido |
 | `GET /api/storage/occupancy` | `integrations.storage_s3.view` | Espaço ocupado agora (listagem do bucket); 502 storage indisponível |
 
 ## Consumidores
 
-- WhatsApp: `src/features/whatsapp/outbound.ts` (`sendOutbound`, `OutboundInstruction`): canal em
-  desenvolvimento, sem rede, sempre `failed` com `WHATSAPP_IN_DEVELOPMENT`.
+- WhatsApp: `src/features/whatsapp/outbound.ts` (`sendOutbound`, `OutboundInstruction`) com o
+  adaptador da Meta (`src/features/whatsapp/meta`); sem número da empresa → `failed` com
+  `WHATSAPP_NOT_CONFIGURED`.
 - Pusher: `src/lib/pusher/server.ts` (`getPusherServer`, fachada `pusher.trigger`), layout raiz
   injeta key/cluster públicos (`PusherConfigBridge`); autorização de canais em
   `src/lib/pusher/channel-auth.ts`; publicação de eventos de empresa em `src/lib/pusher/channels.ts`

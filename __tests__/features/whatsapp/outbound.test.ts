@@ -1,9 +1,70 @@
-import { describe, expect, it } from 'vitest'
-import { sendOutbound, WHATSAPP_IN_DEVELOPMENT } from '@/features/whatsapp/outbound'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-describe('envio pelo WhatsApp (em desenvolvimento)', () => {
-  it('nunca envia nem lança: devolve falha definitiva com o código de em desenvolvimento', async () => {
-    const result = await sendOutbound({ to: '5541999990000', payload: { type: 'text', text: 'Olá' }, idempotencyKey: 'k1', messageId: 'm1', companyId: 'c1' })
-    expect(result).toEqual({ status: 'failed', errorCode: WHATSAPP_IN_DEVELOPMENT, errorMessage: 'Envio pelo WhatsApp em desenvolvimento', retryable: false })
+const mocks = vi.hoisted(() => ({
+  loadCompanyNumber: vi.fn(),
+  setNumberStatus: vi.fn(),
+  beginAttempt: vi.fn(),
+  finishAttempt: vi.fn(),
+  sendViaMeta: vi.fn(),
+}))
+
+vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
+vi.mock('@/lib/integrations/debug', () => ({ integrationDebug: () => ({ error: vi.fn(), warn: vi.fn(), request: vi.fn(), response: vi.fn() }) }))
+vi.mock('@/features/whatsapp/numbers/credentials', () => ({ loadCompanyNumber: mocks.loadCompanyNumber, setNumberStatus: mocks.setNumberStatus }))
+vi.mock('@/features/whatsapp/idempotency/send-attempts', () => ({ beginAttempt: mocks.beginAttempt, finishAttempt: mocks.finishAttempt }))
+vi.mock('@/features/whatsapp/meta/send', () => ({ sendViaMeta: mocks.sendViaMeta }))
+
+import { sendOutbound, WHATSAPP_NOT_CONFIGURED } from '@/features/whatsapp/outbound'
+
+const NUMBER = { id: 'n1', companyId: 'c1', wabaId: 'w1', phoneNumberId: 'p1', appId: 'a1', accessToken: 'tok', appSecret: 's', situacao: 'conectada', displayPhoneNumber: null }
+const input = { to: '+55 (41) 99999-0000', payload: { type: 'text' as const, text: 'Olá' }, idempotencyKey: 'k1', messageId: 'm1', companyId: 'c1' }
+const NOT_CONFIGURED = { status: 'failed', errorCode: WHATSAPP_NOT_CONFIGURED, errorMessage: 'O WhatsApp não está configurado para esta empresa.', retryable: false }
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  mocks.loadCompanyNumber.mockResolvedValue(NUMBER)
+  mocks.beginAttempt.mockResolvedValue({ kind: 'run', attemptId: 'att1', tentativas: 1 })
+  mocks.sendViaMeta.mockResolvedValue({ status: 'sent', providerMessageId: 'wamid.1' })
+})
+
+describe('sendOutbound pela Meta (canal da empresa)', () => {
+  it('sem empresa ou sem número cadastrado: falha definitiva "não configurado", sem tocar na Meta', async () => {
+    expect(await sendOutbound({ ...input, companyId: undefined })).toEqual(NOT_CONFIGURED)
+    mocks.loadCompanyNumber.mockResolvedValue(null)
+    expect(await sendOutbound(input)).toEqual(NOT_CONFIGURED)
+    expect(mocks.sendViaMeta).not.toHaveBeenCalled()
+  })
+
+  it('envia com o número da empresa (destino só com dígitos) e grava o resultado da chave', async () => {
+    expect(await sendOutbound(input)).toEqual({ status: 'sent', providerMessageId: 'wamid.1' })
+    expect(mocks.beginAttempt).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'c1', idempotencyKey: 'k1', to: '5541999990000', phoneNumberId: 'p1', wabaId: 'w1' }))
+    expect(mocks.sendViaMeta).toHaveBeenCalledWith(NUMBER, '5541999990000', input.payload)
+    expect(mocks.finishAttempt).toHaveBeenCalledWith('att1', { status: 'sent', providerMessageId: 'wamid.1' })
+  })
+
+  it('mesma chave já concluída: devolve o resultado guardado e não envia de novo', async () => {
+    mocks.beginAttempt.mockResolvedValue({ kind: 'done', result: { status: 'sent', providerMessageId: 'wamid.old' } })
+    expect(await sendOutbound(input)).toEqual({ status: 'sent', providerMessageId: 'wamid.old' })
+    expect(mocks.sendViaMeta).not.toHaveBeenCalled()
+  })
+
+  it('chave em andamento é repetível; chave com outro conteúdo é conflito definitivo', async () => {
+    mocks.beginAttempt.mockResolvedValue({ kind: 'in_progress' })
+    expect(await sendOutbound(input)).toMatchObject({ status: 'failed', errorCode: 'REQUEST_IN_PROGRESS', retryable: true })
+    mocks.beginAttempt.mockResolvedValue({ kind: 'conflict' })
+    expect(await sendOutbound(input)).toMatchObject({ status: 'failed', errorCode: 'IDEMPOTENCY_CONFLICT', retryable: false })
+    expect(mocks.sendViaMeta).not.toHaveBeenCalled()
+  })
+
+  it('token recusado (190): falha definitiva e o número passa a "credenciais inválidas"', async () => {
+    mocks.sendViaMeta.mockResolvedValue({ status: 'failed', errorCode: 'CREDENTIALS_INVALID', errorMessage: 'Token inválido (Meta 190)', retryable: false, failure: { code: 'CREDENTIALS_INVALID', metaCode: 190 } })
+    expect(await sendOutbound(input)).toEqual({ status: 'failed', errorCode: 'CREDENTIALS_INVALID', errorMessage: 'Token inválido (Meta 190)', retryable: false })
+    expect(mocks.finishAttempt).toHaveBeenCalledWith('att1', expect.objectContaining({ status: 'failed', metaCode: 190 }))
+    expect(mocks.setNumberStatus).toHaveBeenCalledWith('n1', 'c1', 'credenciais_invalidas', 'Token inválido (Meta 190)')
+  })
+
+  it('erro inesperado nunca lança: falha repetível', async () => {
+    mocks.sendViaMeta.mockRejectedValue(new Error('boom'))
+    expect(await sendOutbound(input)).toMatchObject({ status: 'failed', errorCode: 'CHANNEL_UNAVAILABLE', retryable: true })
   })
 })

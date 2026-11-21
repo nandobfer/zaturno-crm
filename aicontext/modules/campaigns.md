@@ -1,9 +1,8 @@
 # Campanhas
 
-Campanhas de WhatsApp B2B da empresa: criação em 5 etapas, submissão e aprovação. **O disparo pelo
-WhatsApp está em desenvolvimento** (a integração externa foi removida e o disparo será reconstruído
-no produto): aprovar e as ações de disparo recusam com 409 `WHATSAPP_IN_DEVELOPMENT` ("Disparo de
-campanhas em desenvolvimento"). Campanhas nunca usam o agendador interno, fila ou cron.
+Campanhas de WhatsApp B2B da empresa: criação em 5 etapas, submissão, aprovação e disparo pelo
+número de WhatsApp da empresa (canal da Meta, `whatsapp.md`). O disparo tem **motor próprio**
+(`src/features/campaigns/dispatch`, ver "Disparo"), fora do agendador de rotinas, sem fila.
 
 Código: `src/features/campaigns/` (constantes, schemas, `utils/` puros, `services/`, `hooks/`,
 `components/`), rotas `src/app/api/[slug]/campaigns/**` e telas `src/app/[slug]/campanhas/**`.
@@ -22,11 +21,20 @@ agendada | em_disparo | pausada ─concluir envios─► concluida ; ─abortar 
 concluida (envios terminados) ── exibida como "Ativa" até a data fim do período, depois "Encerrada"
 ```
 
-- **Em desenvolvimento**: `runCampaignAction` valida o ciclo de vida (status, autoaprovação com
-  justificativa) e, para **aprovar** (que congela o público e agenda o disparo) e para **iniciar,
-  pausar, retomar, concluir e abortar**, recusa com 409 `WHATSAPP_IN_DEVELOPMENT` antes de qualquer
-  mudança. Não há rotas de disparo (`start`, `pause`, `resume`, `complete`, `abort`, `refresh`,
-  `recipients`, `cost`) nem a tela de envios.
+- `runCampaignAction` valida o ciclo de vida (status, autoaprovação com justificativa).
+- **Aprovar** exige o limite de 24 h do número (`getChannelLimit`; sem número → 409
+  `WHATSAPP_NOT_CONFIGURED`), o template aprovado e completo, a versão revisada (`versao`; alterada
+  depois → 409 `STALE_CAMPAIGN`) e **congela o público** (`campaign_recipients`, só contatos com
+  WhatsApp válido; vazio → 409 `EMPTY_AUDIENCE`). Grava `disparo.templateEnviado`, `textoEnviado`
+  (variáveis comuns já trocadas) e `planoEnvio`; a campanha fica **Agendada** e o motor começa no
+  início da agenda. Corrida com outra pessoa descarta o público congelado.
+- **Iniciar agora, pausar, retomar, concluir e abortar** (`dispatch/actions.ts`, rotas
+  `POST /api/{slug}/campaigns/{id}/{start|pause|resume|complete|abort}`, permissões
+  `campaigns.dispatch` e `campaigns.abort`): mudam o status com filtro pelo status lido (corrida com o
+  motor → 409 `STALE_CAMPAIGN`). Iniciar move o início para agora e replaneja as metas; pausar grava
+  pausa `REQUESTED`; retomar volta a Em envio (ou Agendada, se não começou) e limpa pausa, limitação
+  e cursor; concluir/abortar cancelam os pendentes (`disparo.cancelados`) e abortar descarta a
+  alteração pendente. Iniciar/retomar com o período ou a oferta vencidos → 409 `CAMPAIGN_EXPIRED`.
 
 - Editável por inteiro em **Rascunho** e **Agendada** (`EDITABLE_STATUSES`) e, para **quem submeteu**, em
   **Aguardando aprovação** (sem retirar). Em **Em envio**, **Pausada** e **Ativa**, só alguns campos,
@@ -347,16 +355,17 @@ lista e o detalhe usam o mesmo motor com o limite lido no servidor.
 
 ### Limite de 24 h do número (`services/channel-limit-service.ts`)
 
-- `getChannelLimit(ctx)`: com o canal WhatsApp em desenvolvimento, lança sempre 409
-  `CHANNEL_LIMIT_UNAVAILABLE` ("Limite de 24 h do número em desenvolvimento"). **Sem valor de
-  reserva**: o processo trava — plano substituído por erro com "Tentar novamente" (Agenda e resumo),
+- `getChannelLimit(ctx)`: lê o limite do número da empresa na Meta a cada consulta
+  (`whatsapp_business_manager_messaging_limit` do número → `messaging_limit_tier` legado → limite da
+  WABA) e guarda a leitura no cadastro do número; se a Meta não responder vale a última leitura. Sem
+  número → 409 `WHATSAPP_NOT_CONFIGURED`; sem nenhuma leitura → 502 `CHANNEL_LIMIT_UNAVAILABLE`.
+  **Sem valor de reserva**: o processo trava — plano substituído por erro com "Tentar novamente" (Agenda e resumo),
   pendência no assistente (leva à Agenda; "Submeter" desabilitado) e **submeter** volta 409 sem mudar
   o status. Salvar rascunho segue funcionando. Na lista/detalhe, sem o limite o término previsto fica
   vazio e `plano: null` (a leitura não quebra).
 - `GET /api/{slug}/campaigns/channel-limit` (`campaigns.view`): `{ registrationId, numero, tier,
-  limite, fonte }` quando houver canal; hoje responde o 409 acima.
-- `utils/messaging-tier.ts` (`readMessagingLimit`, `messagingTierLimit`, `messagingLimitLabel`) segue
-  como regra pura para quando o canal existir: `TIER_<n>`/`TIER_<n>K` → número; `TIER_UNLIMITED` →
+  limite, fonte }` (`registrationId` = id do cadastro do número).
+- `utils/messaging-tier.ts` (`readMessagingLimit`, `messagingTierLimit`, `messagingLimitLabel`): `TIER_<n>`/`TIER_<n>K` → número; `TIER_UNLIMITED` →
   `null`. "Canal aceita" no plano mostra o limite com "destinatários por 24 h" (ou "Sem limite").
 
 ## Alocação e custo
@@ -370,18 +379,52 @@ lista e o detalhe usam o mesmo motor com o limite lido no servidor.
   (`conversations.md`, "Reserva da conversa da campanha"). Fica fixo a partir da aprovação, como o resto.
 - **Sem custo estimado**: a Meta não fornece tabela de preços e o CRM não guarda valor digitado
   (o campo "Custo estimado por mensagem" da empresa foi removido; migração
-  `remove-company-message-cost`). O custo real (relatório da Meta) está em desenvolvimento junto com
-  o disparo: no dashboard, a coluna de custo mostra "Custo real das campanhas em desenvolvimento.".
+  `remove-company-message-cost`). O custo real (relatório da Meta) fica fora desta entrega: no dashboard, a coluna de custo mostra "Custo real das campanhas em desenvolvimento.".
 
-## Disparo (em desenvolvimento)
+## Disparo (motor do CRM — `features/campaigns/dispatch`)
 
-- O disparo pelo WhatsApp será reconstruído no produto. Hoje aprovar e as ações de disparo recusam
-  com 409 `WHATSAPP_IN_DEVELOPMENT` (ver "Ciclo de vida"); não há publicação, controle, eventos,
-  destinatários consultáveis nem custo real.
-- `disparo` (modelo `Campaign`) guarda só `templateEnviado`, `textoEnviado`, `iniciadoEm`,
-  `concluidoEm` e `planoEnvio` (base do ritmo da meta de acionamento). O DTO das telas
-  (`toDispatchDto`) traz `iniciadoEm`, `concluidoEm` e `leads` (leads criados pelos envios).
-- `CampaignRecipient` (destinatário congelado ao aprovar) continua no modelo para o disparo futuro.
+Substitui o orquestrador externo. **Relógio**: `setInterval` de 5 s no `instrumentation.ts`
+(Docker, `dispatch/clock.ts`, sem sobreposição) e Vercel Cron `* * * * *` em
+`GET /api/routines/campaign-dispatch-tick` (Bearer do cron, orçamento de 50 s). Mesmo motor
+(`runCampaignDispatchTick`) nos dois modos; não é rotina de Administração › Integrações › Crons.
+
+Cada ciclo pega até 20 campanhas Agendadas/Em envio com início vencido e, por campanha, com **lease**
+no Mongo (`disparo.lease`, 2 min; solto só pelo dono):
+
+1. **Sem número** da empresa → pendentes falham `WHATSAPP_NOT_CONFIGURED`, a campanha conclui com
+   `disparo.motivoConclusao` (o mesmo acontece ao remover o número — `dispatch/number-removed.ts`).
+2. Agendada → **Em envio** (`iniciadoEm`). Sem pendentes → **Concluída**.
+3. Fora da **janela** (dias úteis, janela recortada a 08:00–18:00, Brasília — `nextSendSlot`) espera.
+4. Template deixou de estar aprovado → pausa `TEMPLATE_DISABLED`.
+5. **Cota de 24 h** da WABA: limite do tier (`limiteTier` do número) menos os destinatários distintos
+   de template enviados nas últimas 24 h na WABA (`whatsapp_send_attempts`); esgotada → limitação
+   `MESSAGING_LIMIT_REACHED`. Qualidade amarela/vermelha → aviso `QUALITY_YELLOW`.
+6. **Ritmo**: intervalo `60 s / porMinuto` com cursor que só avança (`disparo.cursorEnvio`); recupera
+   no máximo 1 minuto de atraso.
+7. Cada destinatário é **reservado** por 5 min (`envio.reservadoAte`) e enviado por `sendOutbound` com a
+   chave `campaign:{campanha}:{destinatário}:{envio.seq}` — queda no meio reusa a chave e a
+   idempotência impede envio duplo. Enviado → `enviado` com `providerMessageId`, mensagem de template
+   na conversa do contato (regra da carteira e reserva da campanha) e lead em Prospecção
+   (`dispatch/recipient-sent.ts`).
+8. **Recusa** (`dispatch/failure-policy.ts`): conta restrita, pagamento, credencial (190) ou template
+   pausado/desativado/inexistente (132015/132016/132001) → **pausa automática** com o motivo e o texto
+   da Meta, sem gastar tentativa (`envio.seq` avança); vazão do número (130429, 80007, 131048…) ou Meta
+   fora sem nenhum envio bom no ciclo → **limitação**, para no ciclo sem gastar tentativa; falha
+   repetível do destinatário → nova tentativa com espera exponencial (1, 2, 4… até 30 min) até 5
+   tentativas; o resto → `falha` com o motivo.
+
+Entrega/leitura/falha depois do envio chegam pelo webhook (`whatsapp.md`, "Status"). Progresso
+(`progressByCampaign`) é contado nos destinatários (total, pendentes, enviando, enviados, entregues,
+lidas, respostas, falhas, falhas após o envio, cancelados, excluídos). `toDispatchDto`: `publicada`,
+`estado` (scheduled/running/paused/completed/aborted), `progresso`, `pausa` (texto + automática),
+`limitacao`, `aviso`, datas, `cancelados`, `motivoConclusao`, `leads`.
+
+Telas: painel "Disparo pelo WhatsApp" no detalhe (`CampaignDispatchPanel`: datas, ritmo, avisos,
+métricas, mensagem, "Atualizar", "Ver clientes", "Ver envios"), resumo no card
+(`CampaignDispatchSummary`), controles `DispatchActions` (resposta otimista com reversão; abortar
+exige digitar "ABORTAR") e a página **Envios** `/[slug]/campanhas/{id}/envios` (`CampaignSendsView` +
+`GET /api/{slug}/campaigns/{id}/recipients?cursor=&estados=`, `campaigns.view`, 100 por página,
+estados pending/sending/sent/failed/cancelled/excluded, primeira resposta do contato).
 
 ### Opt-out durante o disparo (`services/dispatch-opt-out.ts`)
 
@@ -403,8 +446,9 @@ envio, Pausada) em que ainda está pendente — o destinatário vira `excluido` 
   - rodapé (`CampaignCardFooter`): contexto à esquerda ("Alteração aguardando aprovação de…",
     "Aguardando aprovação de outra pessoa" ou "Criada em…"); à direita ações em **ícone com dica**
     (`IconAction` de `src/components/crm/icon-action.tsx`: Editar/Ver campanha, Retirar da aprovação)
-    e **uma só ação com texto**, a principal do status (Submeter, Revisar, Revisar alteração). Não há
-    controles de disparo (em desenvolvimento).
+    e **uma só ação com texto**, a principal do status (Submeter, Revisar, Revisar alteração, Iniciar
+    agora, Retomar — `DispatchActions` em modo card; abortar fica em "Mais ações"); com disparo, o
+    contexto mostra "Atualizado há…" e o card traz o resumo do disparo (`CampaignDispatchSummary`).
 - Lista de campanhas no padrão das
   listas: `CadastroHeader` ("Nova campanha" à direita) + `CampaignFilters` sobre `ListFilters`
   (Busca por nome sem diferenciar acento e por trecho do código a partir de 2 caracteres — "04",
@@ -564,11 +608,11 @@ envio, Pausada) em que ainda está pendente — o destinatário vira `excluido` 
 
 ## Etapa WhatsApp (template da campanha)
 
-- **Templates em desenvolvimento**: o canal WhatsApp (números e templates) será reconstruído no
-  produto. Hoje `listApprovedTemplates`/`listCampaignTemplates` devolvem a lista vazia com
-  `syncError: "Templates do WhatsApp em desenvolvimento"` e `numero: "—"`; por isso nenhuma campanha
-  passa em "Template" ao submeter (`TEMPLATE_UNAVAILABLE`). A etapa não cria, edita nem exclui
-  templates.
+- **Templates**: `listApprovedTemplates`/`listCampaignTemplates` devolvem os aprovados de
+  Marketing/Utilidade da WABA do número da empresa (`whatsapp.md`, "Templates"). Sem número: lista
+  vazia com `syncError: "O WhatsApp não está configurado para esta empresa."` e `numero: "—"` — a
+  etapa mostra o aviso e nenhuma campanha passa em "Template" ao submeter (`TEMPLATE_UNAVAILABLE`). A
+  etapa não cria, edita nem exclui templates (isso é em Configurações › WhatsApp).
 - **Lista**: `TemplateList` de Configurações em modo `select` com `onlySelected` (linha inteira
   clicável, `aria-pressed`, sem editar/excluir/"Novo template") e `showSync={false}` (sem
   "Sincronizado com a Meta…", sem "Sincronizar" e sem o aviso de falha da Meta), com filtros locais (busca e categoria; sem status).
@@ -679,14 +723,14 @@ Regras completas: `garimpeiro.md`.
 `campaigns.view` (lista/detalhe, escopo `filial`), `campaigns.clients`
 (tela de clientes da campanha e os atalhos para ela), `campaigns.edit`
 (criar/editar, prévia de público), `campaigns.submit` (submeter/retirar), `campaigns.approve`
-(aprovar/devolver; autoaprovar também — aprovar hoje recusa com 409 `WHATSAPP_IN_DEVELOPMENT`). Alteração de campanha em
+(aprovar/devolver; autoaprovar também), `campaigns.dispatch` (iniciar, pausar, retomar e concluir
+disparo) e `campaigns.abort` (abortar disparo). Alteração de campanha em
 andamento, sem folha nova: enviar = `campaigns.edit` + `campaigns.submit`, retirar =
-`campaigns.submit` (só quem enviou), aprovar e devolver = `campaigns.approve`. Não há chaves de disparo
-(`campaigns.dispatch`/`campaigns.abort` saíram com o disparo, em desenvolvimento). Metas: ler o acompanhamento com
+`campaigns.submit` (só quem enviou), aprovar e devolver = `campaigns.approve`. Metas: ler o acompanhamento com
 `campaigns.view`, informar o realizado das personalizadas com `campaigns.edit`; os tipos de meta são lidos
 com `settings.goals.view`, `campaigns.edit` ou `campaigns.view` e alterados com `settings.goals.edit`. Lista
 importada: `campaigns.edit`. Custo real: `dashboard.campaigns.costs` ("Custo
-real e retorno das campanhas", em desenvolvimento). A lista de templates da etapa WhatsApp usa
+real e retorno das campanhas", custo real fora desta entrega). A lista de templates da etapa WhatsApp usa
 `campaigns.view`/`campaigns.edit`. `campaigns.templates.create`
 foi removida (migração `remove-campaign-template-permission`). Com filial restrita, o
 usuário vê as campanhas que criou ou cujo segmento inclui suas filiais (ou "todas").

@@ -50,7 +50,7 @@ async function applyToRecipient(companyId: Types.ObjectId, event: StatusEvent, n
     const $set: Record<string, unknown> = { status: RECIPIENT_TO[next] }
     if (next === "entregue") $set.entregueEm = event.timestamp
     if (next === "lida") $set.lidaEm = event.timestamp
-    if (failure) $set.falha = { code: failure.code, message: failureMessage(failure), retryable: failure.retryable, metaCode: failure.metaCode ?? null }
+    if (failure) $set.falha = { code: failure.code, motivo: failureMessage(failure), metaCode: failure.metaCode ?? null, metaTitle: failure.metaTitle ?? null }
     const filter: Record<string, unknown> = { companyId, providerMessageId: event.id, status: { $in: RECIPIENT_FROM[next] } }
     const recipient = (await CampaignRecipient.findOneAndUpdate(filter, { $set }, { returnDocument: "after" }).lean()) as { campaignId: Types.ObjectId } | null
     if (recipient) await publishCompanyEvent({ companyId: String(companyId), filialId: null, event: "campaign-updated", payload: { campaignId: String(recipient.campaignId) } })

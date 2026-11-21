@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { format } from "date-fns"
+import { format, formatDistanceToNow } from "date-fns"
 import { ptBR } from "date-fns/locale"
 import { Eye, Pencil, Undo2 } from "lucide-react"
 import { Button } from "@/components/zaturno/button"
@@ -13,18 +13,21 @@ import { changeReviewHref } from "../wizard/WizardNotices"
 import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import { useCampaignAction } from "../../hooks/useCampaignActions"
 import type { CampaignListItemDto } from "../../types"
+import { dispatchExpiredReason } from "../../utils/campaign-situation"
+import { DispatchActions } from "../actions/DispatchActions"
 
 const stop = (event: { stopPropagation: () => void }) => event.stopPropagation()
 
 function contextLine(campaign: CampaignListItemDto, isSubmitter: boolean): string {
     if (campaign.alteracaoPendente) return `Alteração aguardando aprovação de ${campaign.alteracaoPendente.enviadaPor.nome}`
+    if (campaign.disparo.publicada && campaign.disparo.atualizadoEm) return `Atualizado ${formatDistanceToNow(new Date(campaign.disparo.atualizadoEm), { addSuffix: true, locale: ptBR })}`
     if (campaign.status === "aguardando_aprovacao") return isSubmitter ? "Aguardando aprovação de outra pessoa" : "Aguardando aprovação"
     return `Criada em ${format(new Date(campaign.criadaEm), "dd/MM/yyyy", { locale: ptBR })}`
 }
 
 /**
  * Rodapé do card: contexto à esquerda; à direita, ações em ícone com dica e só a ação principal do
- * status com texto (Submeter, Revisar).
+ * status com texto (Submeter, Revisar, Iniciar agora, Retomar). Abortar fica em "Mais ações".
  */
 export function CampaignCardFooter({ campaign, href }: { campaign: CampaignListItemDto; href: string }) {
     const router = useRouter()
@@ -48,6 +51,7 @@ export function CampaignCardFooter({ campaign, href }: { campaign: CampaignListI
                 {awaiting && isSubmitter && can("campaigns.submit") && (
                     <IconAction icon={Undo2} label="Retirar da aprovação" busy={busy} onClick={() => action.mutate({ id: campaign.id, action: "withdraw" })} />
                 )}
+                <DispatchActions id={campaign.id} status={campaign.status} codigo={campaign.codigo} publicada={campaign.disparo.publicada} expiredReason={dispatchExpiredReason(campaign)} variant="card" />
                 {campaign.status === "rascunho" && can("campaigns.submit") && (
                     <Button
                         appearance="primary"

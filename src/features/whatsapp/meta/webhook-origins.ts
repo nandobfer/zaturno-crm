@@ -19,7 +19,7 @@ export function extractWebhookOrigins(rawBody: string): WebhookEntryOrigin[] {
     const entries = (parsed as { entry?: unknown })?.entry
     if (!Array.isArray(entries)) return []
     return entries.map((entry): WebhookEntryOrigin => {
-        const value = entry as { id?: unknown; changes?: unknown }
+        const value = (entry && typeof entry === "object" ? entry : {}) as { id?: unknown; changes?: unknown }
         const phones = new Set<string>()
         if (Array.isArray(value.changes)) {
             for (const change of value.changes) {

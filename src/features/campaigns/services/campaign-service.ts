@@ -21,10 +21,16 @@ import { campaignEditMode, checkCampaignAction, editBlockedReason, isDispatchAct
 import { campaignSituation, periodIssues, situationFilter } from "../utils/campaign-situation"
 import { campaignSearchFilter } from "../utils/campaign-search"
 import { buildCampaignHistory } from "../utils/campaign-history"
-import { leadsByCampaign } from "./dispatch-dto"
+import { leadsByCampaign, progressByCampaign } from "./dispatch-dto"
 import { pendingChangeDetail } from "./campaign-change-dto"
 import { discardEndedChanges, discardPendingChange, discardReasonOf } from "./campaign-change-discard"
-import { renderWithSources } from "../utils/template-variables"
+import { renderCommon, renderWithSources, type CampaignTemplateValue } from "../utils/template-variables"
+import { dispatchExpiredReason } from "../utils/campaign-situation"
+import { offerSituation } from "@/features/offers/constants"
+import { Client } from "@/lib/db/models/Client"
+import { runDispatchAction } from "../dispatch/actions"
+import { loadFixedData } from "./dispatch-data"
+import { toStoredPlan } from "./campaign-goal-timing"
 import { audienceScope, computeAudience, type AudienceScope } from "./audience-service"
 import { assertCampaignTemplate } from "./campaign-template-service"
 import { getChannelLimit } from "./channel-limit-service"
@@ -32,12 +38,15 @@ import { campaignPeople, creatorOf, inputOf, namedSteps, offerMap, offerModeOf, 
 
 /**
  * Campanhas: CRUD de rascunho/agendada, prévia de público e plano, ciclo de aprovação com
- * auditoria e tempo real. O disparo pelo WhatsApp está em desenvolvimento (será reconstruído no
- * produto): aprovar e as ações de disparo recusam com 409 `WHATSAPP_IN_DEVELOPMENT`.
+ * auditoria e tempo real. Aprovar congela o público e deixa a campanha Agendada para o motor de
+ * disparo (`dispatch/engine.ts`, canal WhatsApp do CRM); iniciar, pausar, retomar, concluir e abortar
+ * mudam o status que o motor obedece (`dispatch/actions.ts`).
  */
 
+/** Aprovada (público congelado): o progresso do disparo é contado nos destinatários. */
+const isDispatched = (campaign: Pick<ICampaign, "status">) => campaign.status !== "rascunho" && campaign.status !== "aguardando_aprovacao"
+
 const notFound = () => new DomainError(404, "Campanha não encontrada")
-const dispatchInDevelopment = () => new DomainError(409, "Disparo de campanhas em desenvolvimento", "WHATSAPP_IN_DEVELOPMENT")
 
 /** Quem edita e como (#293): situação exibida, quem submeteu e se há alteração pendente. */
 export function editModeInput(ctx: CompanyContext, campaign: Pick<ICampaign, "status" | "periodo" | "submetidaPor" | "alteracaoPendente">): EditModeInput {
@@ -91,29 +100,31 @@ export async function listCampaigns(ctx: CompanyContext, query: { status?: Campa
         const reason = discardReasonOf(campaign)
         if (reason && (await discardPendingChange(ctx.companyId, campaign, reason))) campaign.alteracaoPendente = null
     }
-    const [offers, limite, leads, people] = await Promise.all([
+    const [offers, limite, leads, people, progress] = await Promise.all([
         offerMap(ctx.companyId, campaigns.map((c) => c.offerId)),
         channelLimitFor(ctx, campaigns),
         leadsByCampaign(ctx.companyId, campaigns.map((c) => c._id)),
         campaignPeople(campaigns),
+        progressByCampaign(ctx.companyId, campaigns.filter(isDispatched).map((c) => c._id)),
     ])
-    return campaigns.map((campaign) => toListItem(campaign, offers, limite, leads, people))
+    return campaigns.map((campaign) => toListItem(campaign, offers, limite, leads, people, progress))
 }
 
 export async function getCampaign(ctx: CompanyContext, id: string): Promise<CampaignDetailDto> {
     let campaign = await findCampaign(ctx, id)
     if (await discardEndedChanges(ctx.companyId, [campaign])) campaign = await findCampaign(ctx, id)
-    const [offers, people, limite, leads] = await Promise.all([
+    const [offers, people, limite, leads, progress] = await Promise.all([
         offerMap(ctx.companyId, [campaign.offerId]),
         campaignPeople([campaign]),
         channelLimitFor(ctx, [campaign]),
         leadsByCampaign(ctx.companyId, [campaign._id]),
+        progressByCampaign(ctx.companyId, isDispatched(campaign) ? [campaign._id] : []),
     ])
     const steps = namedSteps(campaign, people)
     const criadaEm = campaign.createdAt ? new Date(campaign.createdAt).toISOString() : new Date().toISOString()
     const exclusoes = campaign.publicoEstimado?.exclusoes
     return {
-        ...toListItem(campaign, offers, limite, leads, people),
+        ...toListItem(campaign, offers, limite, leads, people, progress),
         input: inputOf(campaign),
         exclusoes: {
             foraFiliais: exclusoes?.foraFiliais ?? 0,
@@ -345,6 +356,68 @@ async function assertSubmittable(ctx: CompanyContext, campaign: ICampaign) {
 /** O segmento usa o atalho "Produtos da campanha" no filtro de compra. */
 const usesCampaignProducts = (segmento: CampaignData["segmento"]) => (segmento.filtros.compraProdutos ?? []).some((rule) => "atalho" in rule.produtos)
 
+async function assertDispatchInForce(ctx: CompanyContext, campaign: ICampaign) {
+    const modo = offerModeOf(campaign)
+    const offer =
+        modo === "oferta" && campaign.offerId
+            ? ((await Offer.findOne({ _id: campaign.offerId, companyId: ctx.companyId }).select("ativa vigencia").lean()) as Pick<IOffer, "ativa" | "vigencia"> | null)
+            : null
+    const reason = dispatchExpiredReason({
+        periodo: campaign.periodo ?? null,
+        ofertaModo: modo,
+        oferta: offer ? { situacao: offerSituation({ ativa: offer.ativa !== false, vigencia: offer.vigencia }) } : null,
+    })
+    if (reason) throw new DomainError(409, reason, "CAMPAIGN_EXPIRED")
+}
+
+/**
+ * Aprovar congela o público. Com o Garimpeiro ligado, a classe (nome e cor do momento), a nota, o
+ * motivo da indicação e a filial de cada destinatário ficam congelados junto (Resultado das indicações).
+ */
+async function freezeRecipients(ctx: CompanyContext, campaign: ICampaign): Promise<number> {
+    // Escopo de quem submeteu (sem ele, o de quem aprova).
+    const escopo = campaign.escopoPublico ? { filiais: campaign.escopoPublico.filiais ?? null, vendedores: campaign.escopoPublico.vendedores ?? null } : null
+    const audience = await computeAudience(ctx, segmentOf(campaign), productsOf(campaign), escopo)
+    const clientRows = (await Client.find({ companyId: ctx.companyId, _id: { $in: audience.incluidos.map((c) => new Types.ObjectId(c.id)) } }).select("_id vendedorId filialId").lean()) as Array<{
+        _id: Types.ObjectId
+        vendedorId?: Types.ObjectId | null
+        filialId?: Types.ObjectId | null
+    }>
+    const sellers = new Map(clientRows.map((c) => [String(c._id), c.vendedorId ? String(c.vendedorId) : null]))
+    const branches = new Map(clientRows.map((c) => [String(c._id), c.filialId ?? null]))
+    const classes = new Map((audience.garimpeiro?.classes ?? []).map((item) => [item.id, item]))
+    const frozen = (client: (typeof audience.incluidos)[number]) => {
+        if (!audience.garimpeiro || !client.garimpeiro) return null
+        const klass = client.garimpeiro.classeId ? classes.get(client.garimpeiro.classeId) : undefined
+        return {
+            classeId: klass ? new Types.ObjectId(klass.id) : null,
+            classeNome: klass?.nome ?? null,
+            classeCor: klass?.cor ?? null,
+            nota: client.garimpeiro.nota,
+            motivo: client.garimpeiro.motivo,
+            filialId: branches.get(client.id) ?? null,
+        }
+    }
+    const manual = campaign.alocacao?.modo === "manual" ? (campaign.alocacao.vendedores ?? []).map(String) : []
+    // A regra da carteira decide no envio: inativo e sem compra vão ao Bolsão mesmo com responsável aqui.
+    const docs = audience.incluidos.flatMap((client, index) =>
+        client.contatos
+            .filter((contact) => contact.whatsappValido)
+            .map((contact) => ({
+                companyId: ctx.companyId,
+                campaignId: campaign._id,
+                clientId: new Types.ObjectId(client.id),
+                contactId: new Types.ObjectId(contact.id),
+                responsavelId: manual.length ? new Types.ObjectId(manual[index % manual.length]) : sellers.get(client.id) ? new Types.ObjectId(sellers.get(client.id)!) : null,
+                status: "pendente",
+                garimpeiro: frozen(client),
+            })),
+    )
+    await CampaignRecipient.deleteMany({ companyId: ctx.companyId, campaignId: campaign._id })
+    if (docs.length) await CampaignRecipient.insertMany(docs, { ordered: false })
+    return docs.length
+}
+
 export interface CampaignActionInput {
     /** Devolver: observação obrigatória. */
     observacao?: string
@@ -366,13 +439,19 @@ export async function runCampaignAction(ctx: CompanyContext, id: string, action:
         justificativa: extra.justificativa,
     })
     if (!check.ok) throw new DomainError(check.status, check.message, check.code)
-    // Disparo pelo WhatsApp em desenvolvimento: aprovar (que congela o público e agenda o disparo) e as
-    // ações de disparo recusam antes de qualquer mudança.
-    if (action === "approve" || isDispatchAction(action)) throw dispatchInDevelopment()
+    if (action === "approve" && extra.versao && campaign.updatedAt && new Date(campaign.updatedAt).toISOString() !== extra.versao) {
+        throw new DomainError(409, "A campanha foi alterada por quem a enviou enquanto você revisava. Revise de novo antes de aprovar.", "STALE_CAMPAIGN")
+    }
+    if (action === "start" || action === "resume") await assertDispatchInForce(ctx, campaign)
+    if (isDispatchAction(action)) {
+        await runDispatchAction(ctx, campaign, action)
+        await publish(ctx, await findCampaign(ctx, id))
+        return getCampaign(ctx, id)
+    }
     const $set: Record<string, unknown> = { status: check.to }
+    // Sem o limite de 24 h do número não há previsão de término: submeter e aprovar travam.
+    const limite = action === "submit" || action === "approve" ? (await getChannelLimit(ctx)).limite : undefined
     if (action === "submit") {
-        // Sem o limite de 24 h do número não há previsão de término: submeter trava (409).
-        await getChannelLimit(ctx)
         await assertSubmittable(ctx, campaign)
         const escopo = await audienceScope(ctx)
         const publico = await refreshAudience(ctx, segmentOf(campaign), productsOf(campaign), escopo)
@@ -381,26 +460,51 @@ export async function runCampaignAction(ctx: CompanyContext, id: string, action:
         $set.escopoPublico = escopo
         $set.submetidaPor = new Types.ObjectId(ctx.auth.userId)
     }
+    let recipients: number | undefined
+    if (action === "approve") {
+        // Aprovar = congelar o público; o motor de disparo envia a partir do início da agenda.
+        const template = await assertCampaignTemplate(ctx, templateOf(campaign))
+        recipients = await freezeRecipients(ctx, campaign)
+        if (recipients === 0) throw new DomainError(409, "O público está vazio: ajuste o segmento antes de aprovar.", "EMPTY_AUDIENCE")
+        const value = templateOf(campaign) as CampaignTemplateValue
+        const fixed = await loadFixedData(ctx.companyId, campaign)
+        Object.assign($set, {
+            "disparo.templateEnviado": value.nome,
+            "disparo.textoEnviado": renderCommon(template.body.text, "body", value, fixed),
+            "disparo.planoEnvio": toStoredPlan(plan(campaign, limite)),
+            "disparo.pausa": null,
+            "disparo.limitacao": null,
+            "disparo.lease": null,
+            "disparo.cursorEnvio": null,
+        })
+    }
     if (action === "return" || action === "withdraw") $set.submetidaPor = null
-    const acao = { submit: "submeter", return: "devolver", withdraw: "retirar" }[action as "submit" | "return" | "withdraw"]
-    const observacao = extra.observacao
+    const autoaprovacao = action === "approve" && check.autoaprovacao === true
+    const acao = autoaprovacao ? "autoaprovar" : { submit: "submeter", approve: "aprovar", return: "devolver", withdraw: "retirar" }[action as "submit" | "approve" | "return" | "withdraw"]
+    const observacao = autoaprovacao ? extra.justificativa?.trim() : extra.observacao
     const updated = (await Campaign.findOneAndUpdate(
         { _id: campaign._id, companyId: ctx.companyId, status: campaign.status },
         { $set, $push: { aprovacao: { acao, userId: new Types.ObjectId(ctx.auth.userId), observacao: observacao ?? null, em: new Date() } }, _auditContext: createAuditContext(ctx.auth.authId) },
         { returnDocument: "after" },
     ).lean()) as ICampaign | null
-    if (!updated) throw new DomainError(409, "A campanha foi alterada por outra pessoa. Atualize e tente novamente.", "STALE_CAMPAIGN")
+    if (!updated) {
+        // Corrida: outra pessoa mudou a campanha enquanto ela era aprovada — o público congelado é descartado.
+        if (action === "approve") await CampaignRecipient.deleteMany({ companyId: ctx.companyId, campaignId: campaign._id })
+        throw new DomainError(409, "A campanha foi alterada por outra pessoa. Atualize e tente novamente.", "STALE_CAMPAIGN")
+    }
     await recordAudit({
         companyId: ctx.companyId,
         userId: ctx.auth.userId,
         authId: ctx.auth.authId,
         entidade: "Campanha",
         entidadeId: id,
-        acao: action === "return" ? "DEVOLVER" : "ATUALIZAR",
+        acao: action === "approve" ? "APROVAR" : action === "return" ? "DEVOLVER" : "ATUALIZAR",
         antes: { status: campaign.status },
         depois: {
             status: updated.status,
             ...(observacao ? { observacao } : {}),
+            ...(autoaprovacao ? { autoaprovacao: true } : {}),
+            ...(recipients !== undefined ? { destinatarios: recipients } : {}),
         },
     })
     await publish(ctx, updated)

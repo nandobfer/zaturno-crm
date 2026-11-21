@@ -6,7 +6,7 @@ import { decryptSecret, encryptSecret, isSecretBoxConfigured, type EncryptedSecr
 import { DomainError, fieldDomainError } from "@/lib/auth/company-route"
 import type { CompanyContext } from "@/lib/auth/context"
 import { WhatsAppNumber, type ICloudApiRegistration, type IWhatsAppNumber } from "@/lib/db/models/WhatsAppNumber"
-import { publishCompanyEvent } from "@/lib/pusher/channels"
+import { publishWhatsAppEvent } from "../realtime"
 import { loggerFor } from "@/lib/logger"
 import { WHATSAPP_NUMBER_EVENT } from "../constants"
 import { invalidateAppSecretIndex } from "../meta/app-secret-index"
@@ -72,7 +72,7 @@ export function toNumberDto(doc: IWhatsAppNumber): WhatsAppNumberDto {
 }
 
 /** Campos auditáveis (sem segredo: só se estão configurados). */
-function auditView(doc: Pick<IWhatsAppNumber, "wabaId" | "phoneNumberId" | "appId" | "displayPhoneNumber" | "situacao" | "origem"> & { twoStepPin?: unknown } | null) {
+function auditView(doc: (Pick<IWhatsAppNumber, "wabaId" | "phoneNumberId" | "appId" | "displayPhoneNumber" | "situacao" | "origem"> & { accessToken?: unknown; appSecret?: unknown; twoStepPin?: unknown }) | null) {
     if (!doc) return null
     return {
         wabaId: doc.wabaId,
@@ -81,8 +81,8 @@ function auditView(doc: Pick<IWhatsAppNumber, "wabaId" | "phoneNumberId" | "appI
         displayPhoneNumber: doc.displayPhoneNumber,
         situacao: doc.situacao,
         origem: doc.origem,
-        accessTokenConfigurado: true,
-        appSecretConfigurado: true,
+        accessTokenConfigurado: Boolean(doc.accessToken),
+        appSecretConfigurado: Boolean(doc.appSecret),
         twoStepPinGuardado: Boolean(doc.twoStepPin),
     }
 }
@@ -243,7 +243,7 @@ export async function saveCompanyNumber(ctx: CompanyContext, input: WhatsAppNumb
         depois: { ...auditView(saved), troca: swap, cloudApiRegistration: decision.registration.outcome, tokenAlterado: Boolean(input.accessToken), appSecretAlterado: Boolean(input.appSecret) },
     })
     loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId }).info({ troca: swap, novo: !existing, registro: decision.registration.outcome }, "[whatsapp] Número salvo")
-    await publishCompanyEvent({ companyId: ctx.companyId, filialId: null, event: WHATSAPP_NUMBER_EVENT, payload: { acao: existing ? "atualizado" : "cadastrado" } })
+    await publishWhatsAppEvent(ctx.companyId, WHATSAPP_NUMBER_EVENT, { acao: existing ? "atualizado" : "cadastrado" })
     return toNumberDto(saved)
 }
 
@@ -267,7 +267,7 @@ export async function removeCompanyNumber(ctx: CompanyContext): Promise<void> {
     const { failPendingCampaignsWithoutNumber } = await import("@/features/campaigns/dispatch/number-removed")
     await failPendingCampaignsWithoutNumber(ctx.companyId)
     loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId }).info("[whatsapp] Número removido")
-    await publishCompanyEvent({ companyId: ctx.companyId, filialId: null, event: WHATSAPP_NUMBER_EVENT, payload: { acao: "removido" } })
+    await publishWhatsAppEvent(ctx.companyId, WHATSAPP_NUMBER_EVENT, { acao: "removido" })
 }
 
 /** Relê da Meta o número de exibição, a situação, a qualidade e o limite (sem auditoria: não muda o cadastro). */
@@ -300,7 +300,7 @@ export async function refreshCompanyNumber(ctx: CompanyContext): Promise<WhatsAp
         },
         { returnDocument: "after" },
     ).lean()) as IWhatsAppNumber
-    await publishCompanyEvent({ companyId: ctx.companyId, filialId: null, event: WHATSAPP_NUMBER_EVENT, payload: { acao: "atualizado" } })
+    await publishWhatsAppEvent(ctx.companyId, WHATSAPP_NUMBER_EVENT, { acao: "atualizado" })
     return toNumberDto(updated)
 }
 
@@ -323,6 +323,6 @@ export async function saveReadReceiptSettings(ctx: CompanyContext, input: ReadRe
         antes: { confirmacaoLeitura: existing.confirmacaoLeitura, digitando: existing.digitando },
         depois: { confirmacaoLeitura: input.confirmacaoLeitura, digitando: input.digitando },
     })
-    await publishCompanyEvent({ companyId: ctx.companyId, filialId: null, event: WHATSAPP_NUMBER_EVENT, payload: { acao: "atualizado" } })
+    await publishWhatsAppEvent(ctx.companyId, WHATSAPP_NUMBER_EVENT, { acao: "atualizado" })
     return toNumberDto(updated)
 }

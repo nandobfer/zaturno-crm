@@ -13,12 +13,14 @@ import type { CampaignsDashboardDto } from "../types"
 import { resolvePeriod } from "../utils/period"
 import { inRange } from "./dashboard-scope"
 import { agentCampaignSummaries } from "./sales-agent-dashboard"
+import { progressByCampaign } from "@/features/campaigns/services/dispatch-dto"
+import { pauseReasonLabel, throttleReasonLabel } from "@/features/campaigns/utils/dispatch"
 
 /**
  * "Campanhas" com os dados do disparo: progresso das ativas e, por campanha,
  * disparos, taxa de resposta, leads, opt-outs, convertido e meta financeira (% e status). Para quem vê custos (Diretoria +
- * `dashboard.campaigns.costs`): custo real (em desenvolvimento junto com o disparo pelo WhatsApp),
- * retorno e taxa de opt-out.
+ * `dashboard.campaigns.costs`): custo real (fora desta entrega), retorno e taxa de opt-out. O
+ * progresso é contado nos destinatários (`progressByCampaign`, motor de disparo do CRM).
  */
 
 const COST_UNAVAILABLE_MESSAGE = "Custo real das campanhas em desenvolvimento."
@@ -89,22 +91,33 @@ export async function campaignsDashboard(ctx: CompanyContext, query: DashboardQu
     ])) as [CampaignRow[], Pick<ICampaign, "_id" | "codigo" | "nome" | "status" | "disparo">[]]
     const costsVisible = ctx.can("dashboard.base") && ctx.can("dashboard.campaigns.costs")
     const ids = campaigns.map((campaign) => campaign._id)
-    const [{ leads, converted }, optOuts, goals, agent] = await Promise.all([
+    const [{ leads, converted }, optOuts, goals, agent, progress] = await Promise.all([
         convertedValue(ctx.companyId, ids),
         optOutsByCampaign(ctx.companyId, campaigns),
         financialGoalSummaries(ctx.companyId, campaigns, now),
         // Agente Vendedor por campanha (só com `sales_agent.view`; `null` sem a permissão).
         agentCampaignSummaries(ctx, ids.map(String)),
+        progressByCampaign(ctx.companyId, campaigns.filter((campaign) => campaign.status !== "rascunho" && campaign.status !== "aguardando_aprovacao").map((campaign) => campaign._id), now),
     ])
     return {
         // `sort` é estável: dentro do mesmo status mantém as mais recentes primeiro.
         ativas: [...dispatching]
             .sort((a, b) => DISPATCH_STATUSES.indexOf(a.status) - DISPATCH_STATUSES.indexOf(b.status))
-            .map((campaign) => ({ id: String(campaign._id), codigo: campaign.codigo, nome: campaign.nome, status: campaign.status, progresso: null, pausa: null, limitacao: null })),
+            .map((campaign) => {
+                const p = progress.get(String(campaign._id))
+                return {
+                    id: String(campaign._id),
+                    codigo: campaign.codigo,
+                    nome: campaign.nome,
+                    status: campaign.status,
+                    progresso: p ? { total: p.total, enviados: p.enviados, entregues: p.entregues, respostas: p.respostas, falhas: p.falhas } : null,
+                    pausa: campaign.status === "pausada" && campaign.disparo?.pausa ? pauseReasonLabel(campaign.disparo.pausa.motivo) : null,
+                    limitacao: campaign.disparo?.limitacao ? throttleReasonLabel(campaign.disparo.limitacao.motivo) : null,
+                }
+            }),
         tabela: campaigns.map((campaign) => {
             const id = String(campaign._id)
-            // Progresso do disparo pelo WhatsApp em desenvolvimento: ainda não há envios contados.
-            const sent = 0
+            const sent = progress.get(id)?.enviados ?? 0
             const valor = converted.get(id) ?? 0
             return {
                 id,
@@ -113,7 +126,7 @@ export async function campaignsDashboard(ctx: CompanyContext, query: DashboardQu
                 // Envios concluídos seguem "Ativa" até a data fim do período.
                 status: campaignSituation(campaign.status, campaign.periodo?.fim),
                 disparos: sent,
-                taxaResposta: pct(0, sent),
+                taxaResposta: pct(progress.get(id)?.respostas ?? 0, sent),
                 leads: leads.get(id) ?? 0,
                 optOuts: optOuts.get(id) ?? 0,
                 convertido: valor,

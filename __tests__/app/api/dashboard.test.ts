@@ -37,7 +37,7 @@ vi.mock('@/lib/db/models/Client', () => ({ Client: { find: () => chain([{ _id: '
 vi.mock('@/lib/db/models/Branch', () => ({ Branch: { find: () => chain([{ _id: '111111111111111111111111', nome: 'Curitiba', regionalId: 'rrrrrrrrrrrrrrrrrrrrrrrr' }]) } }))
 vi.mock('@/lib/db/models/Region', () => ({ Region: { find: () => chain([{ _id: 'rrrrrrrrrrrrrrrrrrrrrrrr', nome: 'Sul' }]) } }))
 vi.mock('@/lib/db/models/Campaign', () => ({ Campaign: { find: (f: unknown) => chain(mocks.campaignFind(f) ?? mocks.campaigns) } }))
-vi.mock('@/lib/db/models/CampaignRecipient', () => ({ CampaignRecipient: { find: () => chain([]) } }))
+vi.mock('@/lib/db/models/CampaignRecipient', () => ({ CampaignRecipient: { find: () => chain([]), aggregate: vi.fn(async () => []) } }))
 vi.mock('@/lib/db/models/DashboardSettings', () => ({ DashboardSettings: { findOne: () => chain(null) } }))
 vi.mock('@/features/dashboard/services/sales-agent-dashboard', async (importOriginal) => ({
   ...(await importOriginal<object>()),

@@ -7,7 +7,7 @@ import type { CompanyContext } from "@/lib/auth/context"
 import { WhatsAppTemplate, WhatsAppTemplateSync, type IWhatsAppTemplate } from "@/lib/db/models/WhatsAppTemplate"
 import { WhatsAppNumber } from "@/lib/db/models/WhatsAppNumber"
 import { loggerFor, logger } from "@/lib/logger"
-import { publishCompanyEvent } from "@/lib/pusher/channels"
+import { publishWhatsAppEvent } from "../realtime"
 import { safeFileName } from "@/lib/storage/keys"
 import { getFileBuffer, getFileUrl, getUploadUrl } from "@/lib/storage/s3"
 import { integrationDebug } from "@/lib/integrations/debug"
@@ -147,7 +147,7 @@ async function companiesOfWaba(wabaId: string): Promise<string[]> {
 
 async function publishTemplatesChanged(wabaId: string, templateId?: string): Promise<void> {
     for (const companyId of await companiesOfWaba(wabaId)) {
-        await publishCompanyEvent({ companyId, filialId: null, event: WHATSAPP_TEMPLATES_EVENT, payload: templateId ? { templateId } : {} })
+        await publishWhatsAppEvent(companyId, WHATSAPP_TEMPLATES_EVENT, templateId ? { templateId } : {})
     }
 }
 
@@ -385,6 +385,6 @@ export async function applyTemplateWebhookUpdates(updates: readonly TemplateWebh
 export async function findApprovedCompanyTemplate(companyId: string, templateId: string): Promise<{ dto: WhatsAppTemplateDto; number: NumberCredentials } | null> {
     const number = await loadCompanyNumber(companyId)
     if (!number) return null
-    const doc = (await WhatsAppTemplate.findOne({ templateId, wabaId: number.wabaId, status: { $ne: "DELETED" } }).lean()) as IWhatsAppTemplate | null
+    const doc = (await WhatsAppTemplate.findOne({ templateId, wabaId: number.wabaId, status: "APPROVED" }).lean()) as IWhatsAppTemplate | null
     return doc ? { dto: toTemplateDto(recordView(doc), companyId), number } : null
 }

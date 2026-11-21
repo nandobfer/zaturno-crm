@@ -40,21 +40,26 @@ async function recordState(outcome: MetaWebhookOutcome, detail: string) {
     }
 }
 
-export async function handleMetaWebhook(rawBody: Buffer, signature: string | null): Promise<WebhookResult> {
+/** Assinatura do corpo bruto: `null` = autêntico; senão o 401 a devolver. */
+export async function authenticateMetaWebhook(rawBody: Buffer, signature: string | null): Promise<WebhookResult | null> {
     if (!isWellFormedSignature(signature)) {
         dbg.warn("Webhook recusado: assinatura ausente ou malformada")
         await recordState("assinatura_invalida", "Assinatura ausente ou malformada")
         return { status: 401, outcome: "assinatura_invalida", detail: "Assinatura ausente ou malformada" }
     }
-    const text = rawBody.toString("utf8")
-    const origins = extractWebhookOrigins(text)
+    const origins = extractWebhookOrigins(rawBody.toString("utf8"))
     const groups = await resolveWebhookSecretGroups(origins)
     if (!isAuthenticWebhook(rawBody, signature, groups)) {
         dbg.warn(`Webhook recusado: assinatura inválida (${origins.length} origem(ns), ${groups.reduce((total, group) => total + group.secrets.length, 0)} segredo(s) testado(s))`)
         await recordState("assinatura_invalida", "Assinatura inválida")
         return { status: 401, outcome: "assinatura_invalida", detail: "Assinatura inválida" }
     }
+    return null
+}
 
+/** Processa um corpo já autenticado (cada item isolado: a falha de um não derruba os outros). */
+export async function processMetaWebhookBody(rawBody: Buffer): Promise<WebhookResult> {
+    const text = rawBody.toString("utf8")
     let body: unknown
     try {
         body = JSON.parse(text)
@@ -96,4 +101,9 @@ export async function handleMetaWebhook(rawBody: Buffer, signature: string | nul
     dbg.info(`Webhook ${outcome}: ${detail}`)
     await recordState(outcome, detail)
     return { status: 200, outcome, detail }
+}
+
+/** Assinatura e processamento na mesma chamada (scripts e testes). */
+export async function handleMetaWebhook(rawBody: Buffer, signature: string | null): Promise<WebhookResult> {
+    return (await authenticateMetaWebhook(rawBody, signature)) ?? processMetaWebhookBody(rawBody)
 }

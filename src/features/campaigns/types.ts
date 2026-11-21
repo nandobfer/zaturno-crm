@@ -14,11 +14,39 @@ import type { LeadStage } from "@/features/funnel/constants"
 import type { AudienceGarimpeiroDto } from "@/features/garimpeiro/types"
 import type { ReportFilterOptions, ReportFilters, VolumeIndicatorRef } from "@/features/dashboard/types"
 
-/** DTOs das campanhas. O disparo pelo WhatsApp está em desenvolvimento (será reconstruído no produto). */
+/** DTOs das campanhas. O disparo sai pelo canal WhatsApp do CRM (motor de disparo, `dispatch/engine.ts`). */
+
+export interface DispatchProgressDto {
+    total: number
+    pendentes: number
+    enviando: number
+    enviados: number
+    entregues: number
+    lidas: number
+    respostas: number
+    falhas: number
+    /** Falharam depois de enviadas (status `failed` da Meta). */
+    falhasAposEnvio: number
+    cancelados: number
+    excluidos: number
+}
 
 export interface CampaignDispatchDto {
+    /** Aprovada: público congelado e envios a cargo do motor de disparo. */
+    publicada: boolean
+    estado: string | null
+    progresso: DispatchProgressDto | null
+    /** `desde`: quando a campanha foi pausada. */
+    pausa: { motivo: string; texto: string; automatica: boolean; desde: string | null } | null
+    limitacao: { motivo: string; texto: string; desde: string } | null
+    /** Aviso do número de envio (sem pausar); `detalhe` = texto da Meta. */
+    aviso: { motivo: string; texto: string; detalhe: string | null; em: string } | null
     iniciadoEm: string | null
     concluidoEm: string | null
+    atualizadoEm: string | null
+    cancelados: number | null
+    /** Por que terminou sem enviar tudo (ex.: número removido). */
+    motivoConclusao: string | null
     /** Leads criados pelos envios desta campanha. */
     leads: number
 }
@@ -275,4 +303,27 @@ export interface AudienceClientsDto {
     contatos: number
     /** Todas as linhas da lista (inclui os tirados), já na ordem. */
     itens: AudienceClientRowDto[]
+}
+
+export interface CampaignRecipientRowDto {
+    recipientId: string
+    cliente: string | null
+    contato: string | null
+    numero: string
+    /** `pending`, `sending`, `sent`, `failed`, `cancelled` ou `excluded`. */
+    estado: string
+    /** Confirmação da Meta depois do envio: `sent`, `delivered`, `read` ou `failed`. */
+    entrega: string | null
+    enviadoEm: string | null
+    respondeuEm: string | null
+    tentativas: number
+    conteudo: string | null
+    falha: string | null
+    /** Primeira resposta do contato atribuída à campanha (mensagem de entrada com `campanhaId`). */
+    resposta: { previa: string; em: string; conversationId: string } | null
+}
+
+export interface CampaignRecipientPageDto {
+    destinatarios: CampaignRecipientRowDto[]
+    proximo: string | null
 }

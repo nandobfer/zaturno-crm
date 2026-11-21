@@ -2,8 +2,8 @@ import mongoose, { Schema, type Model, type Types } from "mongoose"
 import { auditPlugin } from "../plugins/audit.plugin"
 
 /**
- * Campanha — `campaigns`. O CRM cria, submete e aprova. O disparo pelo WhatsApp está em
- * desenvolvimento (será reconstruído no produto); `disparo` guarda o que foi enviado e o plano.
+ * Campanha — `campaigns`. O CRM cria, submete, aprova e dispara (motor em
+ * `features/campaigns/dispatch`); `disparo` guarda o que foi enviado, o plano e o estado do motor.
  */
 
 import { CAMPAIGN_APPROVAL_ACTIONS, CAMPAIGN_OFFER_MODES, CAMPAIGN_STATUSES, type CampaignApprovalAction, type CampaignOfferMode, type CampaignStatus } from "@/features/campaigns/constants"
@@ -71,8 +71,14 @@ export interface ICampaignDispatch {
     concluidoEm: Date | null
     /** Cópia do plano de envio (dias da agenda) gravada na publicação: base do ritmo da meta de acionamento. */
     planoEnvio?: ICampaignSendPlan | null
-    /** Pausa (manual ou automática pelo motor: conta restrita, pagamento, credencial inválida). */
-    pausa?: { desde: Date; motivo: string; codigo: string | null; automatica: boolean } | null
+    /** Pausa: `motivo` = código (`REQUESTED` = pedida no CRM; os demais, automáticos do motor). */
+    pausa?: { motivo: string; mensagem: string | null; desde: Date } | null
+    /** O motor está segurando o ritmo (cota de 24 h, vazão da Meta, Meta fora). */
+    limitacao?: { motivo: string; desde: Date } | null
+    /** Aviso do número de envio sem pausar (ex.: qualidade amarela). */
+    aviso?: { motivo: string; mensagem: string | null; em: Date } | null
+    /** Destinatários cancelados ao concluir antecipadamente ou abortar. */
+    cancelados?: number | null
     /** Motor de disparo: posse da campanha numa instância (lease) e cursor do ritmo (leaky bucket). */
     lease?: { owner: string; ate: Date } | null
     cursorEnvio?: Date | null
@@ -260,6 +266,9 @@ const campaignSchema = new Schema<ICampaign>(
             concluidoEm: { type: Date, default: null },
             planoEnvio: { type: Schema.Types.Mixed, default: null },
             pausa: { type: Schema.Types.Mixed, default: null },
+            limitacao: { type: Schema.Types.Mixed, default: null },
+            aviso: { type: Schema.Types.Mixed, default: null },
+            cancelados: { type: Number, default: null },
             lease: { type: Schema.Types.Mixed, default: null },
             cursorEnvio: { type: Date, default: null },
             motivoConclusao: { type: String, default: null },

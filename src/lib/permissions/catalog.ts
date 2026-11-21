@@ -208,6 +208,8 @@ export const PERMISSION_TREE = [
             { key: "campaigns.edit", label: "Criar e editar campanhas" },
             { key: "campaigns.submit", label: "Submeter para aprovação" },
             { key: "campaigns.approve", label: "Aprovar e devolver campanhas", sensitive: true },
+            { key: "campaigns.dispatch", label: "Iniciar, pausar, retomar e concluir disparo", sensitive: true },
+            { key: "campaigns.abort", label: "Abortar disparo", sensitive: true },
             { key: "campaigns.clients", label: "Ver os clientes da campanha (contato, etapa e conversão)" },
         ],
     },

@@ -1,5 +1,5 @@
 import { WhatsAppNumber, type IWhatsAppNumber, type WhatsAppNumberStatus } from "@/lib/db/models/WhatsAppNumber"
-import { publishCompanyEvent } from "@/lib/pusher/channels"
+import { publishWhatsAppEvent } from "../realtime"
 import { integrationDebug } from "@/lib/integrations/debug"
 import { WHATSAPP_NUMBER_EVENT } from "../constants"
 import type { AccountEvent } from "./webhook-parser"
@@ -65,7 +65,7 @@ export async function applyAccountEvents(events: readonly AccountEvent[]): Promi
         const targets = displayPhoneDigits ? rows.filter((row) => digits(row.displayPhoneNumber) === displayPhoneDigits) : rows
         if (targets.length === 0) continue
         await WhatsAppNumber.updateMany({ _id: { $in: targets.map((row) => row._id) } }, { $set: change.$set })
-        for (const row of targets) await publishCompanyEvent({ companyId: String(row.companyId), filialId: null, event: WHATSAPP_NUMBER_EVENT, payload: { acao: "atualizado" } })
+        for (const row of targets) await publishWhatsAppEvent(String(row.companyId), WHATSAPP_NUMBER_EVENT, { acao: "atualizado" })
         dbg.info(`Evento de conta ${event.field} aplicado em ${targets.length} cadastro(s)`)
         applied += targets.length
     }

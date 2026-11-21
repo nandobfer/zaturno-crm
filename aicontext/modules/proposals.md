@@ -326,7 +326,7 @@ Oportunidades do Garimpeiro (`ListFilters`, `CadastroTableCard`, tabela em grid)
   quem e quando) e avança a proposta para Enviada. Auditoria `Proposta` `ENVIAR`. Falha no envio
   vira aviso na linha ("Não foi possível enviar a proposta nº X para {contato}. A proposta continua
   gerada.") com **Reenviar**.
-- **Situação de entrega**: o status das mensagens no canal WhatsApp (em desenvolvimento) chama
+- **Situação de entrega**: o status das mensagens que chega pelo webhook da Meta (`whatsapp.md`, "Status") chama
   `applyProposalDeliveryStatus`: atualiza o envio e avança a proposta **só para frente**
   (Enviada → Entregue → Lida); falha ou confirmação atrasada não rebaixam. Publica `lead-updated`.
 - Botões de aceite pelo cliente no WhatsApp não existem: a resposta é registrada pelo vendedor.

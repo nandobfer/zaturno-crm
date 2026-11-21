@@ -7,7 +7,7 @@ import { userDisplayNames } from "@/features/users/services/user-display-names"
 import { unclosedQuoteFilterSchema } from "@/features/unclosed-quotes/schemas"
 import type { CampaignApprovalAction, CampaignOfferMode } from "../constants"
 import { campaignTemplateSchema, purchaseRuleSchema, type CampaignData, type CampaignInput, type SegmentInput } from "../schemas"
-import type { CampaignListItemDto } from "../types"
+import type { CampaignListItemDto, DispatchProgressDto } from "../types"
 import { campaignSituation } from "../utils/campaign-situation"
 import { currentApproval, type NamedApprovalStep } from "../utils/campaign-history"
 import { buildSchedulePlan } from "../utils/schedule-plan"
@@ -152,7 +152,14 @@ export function creatorOf(campaign: Pick<ICampaign, "createdBy">, people: Campai
     return user ? { id: user.id, nome: user.nome } : null
 }
 
-export function toListItem(campaign: ICampaign, offers: Map<string, { nome: string; situacao: OfferSituation }>, limiteDiario: ChannelLimit, leads: Map<string, number>, people: CampaignPeople): CampaignListItemDto {
+export function toListItem(
+    campaign: ICampaign,
+    offers: Map<string, { nome: string; situacao: OfferSituation }>,
+    limiteDiario: ChannelLimit,
+    leads: Map<string, number>,
+    people: CampaignPeople,
+    progress: Map<string, DispatchProgressDto> = new Map(),
+): CampaignListItemDto {
     const modo = offerModeOf(campaign)
     const offer = modo === "oferta" && campaign.offerId ? offers.get(String(campaign.offerId)) : undefined
     return {
@@ -169,7 +176,7 @@ export function toListItem(campaign: ICampaign, offers: Map<string, { nome: stri
         agendaInicio: campaign.agenda?.inicio ? new Date(campaign.agenda.inicio).toISOString() : null,
         // Previsão pelo plano de envio (ritmo, janela e limite de 24 h).
         terminoPrevisto: plan(campaign, limiteDiario)?.terminoPrevisto ?? null,
-        disparo: toDispatchDto(campaign, leads.get(String(campaign._id)) ?? 0),
+        disparo: toDispatchDto(campaign, leads.get(String(campaign._id)) ?? 0, progress.get(String(campaign._id)) ?? null),
         submetidaPor: campaign.submetidaPor ? String(campaign.submetidaPor) : null,
         criadaEm: campaign.createdAt ? new Date(campaign.createdAt).toISOString() : new Date().toISOString(),
         criadaPor: creatorOf(campaign, people),

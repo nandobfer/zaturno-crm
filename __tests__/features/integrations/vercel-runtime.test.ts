@@ -2,8 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   startCronScheduler: vi.fn(),
+  startCampaignDispatchClock: vi.fn(),
   runAllIntegrationHealthChecks: vi.fn(),
 }))
+
+vi.mock('@/features/campaigns/dispatch/clock', () => ({ startCampaignDispatchClock: mocks.startCampaignDispatchClock }))
 
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('@/features/integrations/services/integration-test-runner', () => ({
@@ -72,11 +75,12 @@ describe('instrumentation.register', () => {
     setIntervalSpy.mockRestore()
   })
 
-  it('fora da Vercel (Docker) inicia o agendador interno', async () => {
+  it('fora da Vercel (Docker) inicia o agendador interno e o relógio do motor de disparo', async () => {
     vi.useFakeTimers()
     const { register } = await import('@/instrumentation')
     await register()
     expect(mocks.startCronScheduler).toHaveBeenCalledTimes(1)
+    expect(mocks.startCampaignDispatchClock).toHaveBeenCalledTimes(1)
   })
 })
 

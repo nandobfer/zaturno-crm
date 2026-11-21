@@ -39,7 +39,7 @@ vi.mock('@/lib/db/models/Lead', () => ({ Lead: { aggregate: vi.fn(async () => []
 vi.mock('@/lib/db/models/Client', () => ({ Client: { find: () => chain([{ _id: 'b1b1b1b1b1b1b1b1b1b1b1b1', vendedorId: null }]) } }))
 vi.mock('@/lib/db/models/Offer', () => ({ Offer: { findOne: () => chain(() => mocks.offer), find: () => chain([]) } }))
 vi.mock('@/lib/db/models/Product', () => ({ Product: { find: () => chain([]) } }))
-vi.mock('@/lib/db/models/CampaignRecipient', () => ({ CampaignRecipient: { deleteMany: vi.fn(), insertMany: vi.fn(), find: () => chain(() => mocks.recipients), bulkWrite: mocks.bulkWrite } }))
+vi.mock('@/lib/db/models/CampaignRecipient', () => ({ CampaignRecipient: { deleteMany: vi.fn(), insertMany: vi.fn(), find: () => chain(() => mocks.recipients), bulkWrite: mocks.bulkWrite, aggregate: vi.fn(async () => []) } }))
 vi.mock('@/lib/db/models/Campaign', () => ({
   Campaign: {
     findOne: () => chain(() => mocks.campaign),
@@ -116,9 +116,9 @@ describe('editar em Aguardando aprovação (#293, seção 2)', () => {
     expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
   })
 
-  it('aprovar a campanha: disparo pelo WhatsApp em desenvolvimento → 409 sem alterar nada', async () => {
-    mocks.campaign = campaign({ status: 'aguardando_aprovacao', submetidaPor: SENDER })
-    await expect(runCampaignAction(companyCtx(['gerente']), ID, 'approve', { versao: '2026-11-01T00:00:00.000Z' })).rejects.toMatchObject({ status: 409, code: 'WHATSAPP_IN_DEVELOPMENT' })
+  it('aprovar a campanha alterada depois da revisão (versão antiga) → 409 sem alterar nada', async () => {
+    mocks.campaign = campaign({ status: 'aguardando_aprovacao', submetidaPor: SENDER, updatedAt: new Date('2026-11-02T00:00:00.000Z') })
+    await expect(runCampaignAction(companyCtx(['gerente']), ID, 'approve', { versao: '2026-11-01T00:00:00.000Z' })).rejects.toMatchObject({ status: 409, code: 'STALE_CAMPAIGN' })
     expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
   })
 })

@@ -14,6 +14,9 @@ const mocks = vi.hoisted(() => ({
   getFileUrl: vi.fn(),
   getUploadUrl: vi.fn(),
   publish: vi.fn(),
+  uploadFile: vi.fn(),
+  loadCompanyNumber: vi.fn(),
+  downloadMetaMedia: vi.fn(),
 }))
 
 const chain = (value: unknown) => {
@@ -25,9 +28,12 @@ vi.mock('@/features/clients/services/client-contact', () => ({ touchClientContac
 vi.mock('@/lib/auth/server', () => ({ requireCompany: mocks.requireCompany }))
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), warn: vi.fn() }) }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
-vi.mock('@/lib/storage/s3', () => ({ getFileUrl: mocks.getFileUrl, getUploadUrl: mocks.getUploadUrl }))
+vi.mock('@/lib/storage/s3', () => ({ getFileUrl: mocks.getFileUrl, getUploadUrl: mocks.getUploadUrl, uploadFile: mocks.uploadFile }))
+vi.mock('@/features/whatsapp/numbers/credentials', () => ({ loadCompanyNumber: mocks.loadCompanyNumber }))
+vi.mock('@/features/whatsapp/meta/media-download', () => ({ downloadMetaMedia: mocks.downloadMetaMedia }))
+vi.mock('@/lib/integrations/debug', () => ({ integrationDebug: () => ({ warn: vi.fn(), error: vi.fn(), info: vi.fn() }) }))
 vi.mock('@/features/users/services/user-display-names', () => ({ userDisplayNames: vi.fn(async () => new Map()) }))
-vi.mock('@/features/whatsapp/outbound', () => ({ sendOutbound: mocks.sendOutbound, WHATSAPP_IN_DEVELOPMENT: 'WHATSAPP_IN_DEVELOPMENT' }))
+vi.mock('@/features/whatsapp/outbound', () => ({ sendOutbound: mocks.sendOutbound, WHATSAPP_NOT_CONFIGURED: 'WHATSAPP_NOT_CONFIGURED' }))
 vi.mock('@/features/conversations/services/conversation-events', () => ({
   publishConversationUpdated: vi.fn(),
   publishToConversation: mocks.publish,
@@ -143,17 +149,35 @@ describe('envio de anexo e reação', () => {
   })
 })
 
-describe('arquivos recebidos (recebimento pelo WhatsApp em desenvolvimento)', () => {
+describe('arquivos recebidos pela Meta', () => {
   const inbound = { _id: MSG, ...base, direcao: 'entrada', canalMessageId: 'wamid.IN', conteudo: { midia: { mediaType: 'image', mimeType: 'image/jpeg', referenceHandle: 'h', status: 'pendente' } } }
+  const NUMBER = { id: 'n1', companyId: 'c1', wabaId: 'w1', phoneNumberId: 'p1', appId: 'a1', accessToken: 'tok', appSecret: 's', situacao: 'conectada', displayPhoneNumber: null }
 
-  it('não baixa nada: devolve a mensagem sem alterações', async () => {
-    expect(await downloadInboundMedia(inbound as never)).toBe(inbound)
-    expect(mocks.getUploadUrl).not.toHaveBeenCalled()
-    expect(mocks.messageFindOneAndUpdate).not.toHaveBeenCalled()
+  it('baixa da Meta com o token do número, grava no storage sob o prefixo da conversa e marca disponível', async () => {
+    mocks.loadCompanyNumber.mockResolvedValue(NUMBER)
+    mocks.downloadMetaMedia.mockResolvedValue({ ok: true, data: Buffer.from('img'), mimeType: 'image/jpeg', sha256: 'abc', fileSize: 3 })
+    mocks.messageFindOneAndUpdate.mockImplementation((_f: unknown, update: { $set: Record<string, unknown> }) => ({ ...inbound, conteudo: { midia: { ...inbound.conteudo.midia, status: update.$set['conteudo.midia.status'], storageKey: update.$set['conteudo.midia.storageKey'] } } }))
+    const result = await downloadInboundMedia(inbound as never)
+    expect(mocks.downloadMetaMedia).toHaveBeenCalledWith(NUMBER, 'h')
+    const [key] = mocks.uploadFile.mock.calls[0]!
+    expect(String(key).startsWith(PREFIX)).toBe(true)
+    expect(result.conteudo?.midia?.status).toBe('disponivel')
   })
 
-  it('abrir mídia recebida ainda não baixada responde 404 MEDIA_UNAVAILABLE', async () => {
+  it('mídia expirada na Meta (30 dias) fica "expirada"; empresa sem número fica "falha"; nada vai ao storage', async () => {
+    mocks.messageFindOneAndUpdate.mockImplementation((_f: unknown, update: { $set: Record<string, unknown> }) => ({ ...inbound, conteudo: { midia: { ...inbound.conteudo.midia, status: update.$set['conteudo.midia.status'] } } }))
+    mocks.loadCompanyNumber.mockResolvedValue(NUMBER)
+    mocks.downloadMetaMedia.mockResolvedValue({ ok: false, gone: true, reason: 'expirou' })
+    expect((await downloadInboundMedia(inbound as never)).conteudo?.midia?.status).toBe('expirada')
+    mocks.loadCompanyNumber.mockResolvedValue(null)
+    expect((await downloadInboundMedia(inbound as never)).conteudo?.midia?.status).toBe('falha')
+    expect(mocks.uploadFile).not.toHaveBeenCalled()
+  })
+
+  it('abrir mídia recebida que não pôde ser baixada responde 404 MEDIA_UNAVAILABLE; disponível vira URL assinada', async () => {
+    mocks.loadCompanyNumber.mockResolvedValue(null)
     mocks.messageFindOne.mockReturnValue(inbound)
+    mocks.messageFindOneAndUpdate.mockImplementation(() => ({ ...inbound, conteudo: { midia: { ...inbound.conteudo.midia, status: 'falha' } } }))
     await expect(resolveMessageMediaUrl(companyCtx(['vendedor']), CONV, MSG)).rejects.toMatchObject({ status: 404, code: 'MEDIA_UNAVAILABLE' })
     mocks.messageFindOne.mockReturnValue({ ...inbound, conteudo: { midia: { ...inbound.conteudo.midia, status: 'disponivel', storageKey: `${PREFIX}in.jpg` } } })
     expect(await resolveMessageMediaUrl(companyCtx(['vendedor']), CONV, MSG)).toBe('https://storage/assinada')

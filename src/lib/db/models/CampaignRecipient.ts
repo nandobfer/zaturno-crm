@@ -35,6 +35,8 @@ const campaignRecipientSchema = new Schema(
                     reservadoAte: { type: Date, default: null },
                     proximaTentativaEm: { type: Date, default: null },
                     chave: { type: String, default: null },
+                    /** Sequência da chave: avança quando a chave anterior foi encerrada sem contar tentativa (pausa). */
+                    seq: { type: Number, default: 0 },
                 },
                 { _id: false },
             ),
