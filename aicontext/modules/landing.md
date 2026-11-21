@@ -39,8 +39,8 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
    em reais com o período ("/mês" ou "/ano"), benefícios e o selo "Mais escolhido"; no lugar do botão, o selo **"Em
    desenvolvimento"** (decisão do dono), sem controle. Sem plano ativo, a seção e a âncora não aparecem.
 6. **Convite final**: faixa com borda no neon, título, texto e botões.
-7. **Rodapé**: logo, frase, ano, "Termos de uso" (`/termos`), "Política de privacidade" (`/privacidade`) e "Entrar" (sem
-   sessão). Sem contato comercial (não há dado cadastrado).
+7. **Rodapé**: logo, frase, "Zaturno · {ano}" (o mesmo rodapé do app, ZC-10), "Termos de uso" (`/termos`), "Política de
+   privacidade" (`/privacidade`) e "Entrar" (sem sessão). Sem contato comercial (não há dado cadastrado).
 
 ## Textos
 

@@ -50,6 +50,7 @@ describe('página de apresentação (ZC-9)', () => {
     const footer = within(screen.getByTestId('landing-footer'))
     expect(footer.getByRole('link', { name: 'Termos de uso' }).getAttribute('href')).toBe('/termos')
     expect(footer.getByRole('link', { name: 'Política de privacidade' }).getAttribute('href')).toBe('/privacidade')
+    expect(footer.getByText(`Zaturno · ${new Date().getFullYear()}`)).toBeTruthy()
     expect(screen.getByTestId('particles-constellation')).toBeTruthy()
     expect(screen.getByTestId('particles-dust')).toBeTruthy()
     expect(screen.getByTestId('particles-network')).toBeTruthy()

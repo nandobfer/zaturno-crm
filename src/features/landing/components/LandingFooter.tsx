@@ -7,7 +7,7 @@ import { LANDING_CONTAINER } from "./landing-layout"
 
 const link = "text-body text-subtle transition-colors hover:text-default"
 
-/** Rodapé: marca, frase, termos de uso, política de privacidade e "Entrar" para quem não entrou. */
+/** Rodapé: marca, frase, "Zaturno · {ano}" (o mesmo do rodapé do app, ZC-10), termos de uso, política de privacidade e "Entrar" para quem não entrou. */
 export function LandingFooter({ signedIn }: { signedIn: boolean }) {
     return (
         <footer className="border-t border-default py-600" data-testid="landing-footer">
@@ -15,7 +15,10 @@ export function LandingFooter({ signedIn }: { signedIn: boolean }) {
                 <div className="flex flex-col gap-100">
                     <ZaturnoLogo variant="crm" tone="negative" height={24} />
                     <p className="text-body text-subtle">{LANDING_FOOTER.tagline}</p>
-                    <p className="text-body-small text-subtlest">© {new Date().getFullYear()} Zaturno</p>
+                    {/* O ano do servidor e o do navegador só divergem na virada do ano: sem aviso de hidratação. */}
+                    <p suppressHydrationWarning className="text-body-small text-subtlest">
+                        Zaturno · {new Date().getFullYear()}
+                    </p>
                 </div>
                 <nav aria-label="Rodapé" className="flex flex-wrap gap-x-400 gap-y-100">
                     <Link href={TERMS_PATH} className={link}>
