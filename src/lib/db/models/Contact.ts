@@ -3,7 +3,7 @@ import { auditPlugin } from "../plugins/audit.plugin"
 
 /**
  * Contato — `contacts`. `clientId: null` = contato NÃO IDENTIFICADO (número desconhecido que
- * falou com a empresa de entrada). Celular em E.164 só com dígitos, único por cliente; um único
+ * falou com a empresa; nasce sem filial). Celular em E.164 só com dígitos, único por cliente; um único
  * contato não identificado por celular na empresa (o roteamento inbound usa upsert).
  * `telefone`: fixo, sem WhatsApp, como o número real (sem o 9 inserido no celular); só exibição.
  * Contato de cliente tem celular e/ou telefone. `origem: "fonte"` = veio da fonte de dados dona dos

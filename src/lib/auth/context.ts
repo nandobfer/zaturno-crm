@@ -233,7 +233,6 @@ export interface CompanySummary {
     nome: string
     cores: { primaria: string; secundaria?: string | null }
     logoKey: string | null
-    entrada: boolean
     /** Identidade (#189): ícone do selo sem logo e fundo do menu no tema Padrão. */
     icone?: string
     menu?: string

@@ -22,20 +22,29 @@ mesmo app, no mesmo domínio e banco. A empresa é resolvida pelo `slug` da URL.
 
 ## Entrada pelo `/` e hub de CRMs
 
-- `src/app/page.tsx`: **dois ou mais CRMs** → hub; **um** → direto para a primeira tela permitida dele
-  (`companyHomeHref`: o Dashboard se liberado, senão o primeiro item do menu, com as telas que
-  dependem de recurso ligado por último; sem nenhuma tela, o mesmo
-  bloqueio de "nenhum"); **nenhum**
-  → "Nenhum CRM liberado" / "Você ainda não tem acesso a nenhum CRM. Fale com o administrador do grupo."
-  (`NoCompanyAccess`), com o cabeçalho padrão (menu do usuário com Administração para quem acessa alguma
-  tela dela, e "Visualizar como") e só o aviso e Sair no corpo. Sem sessão, login.
+- `src/app/page.tsx` (regra em `resolveHomeDestination`, `features/auth/utils/home-destination.ts`):
+  - **administrador** — acessa alguma tela da administração (`hasAdminAccess`: o mesmo critério do atalho
+    "Administração", qualquer item de `ADMIN_NAV`) — cai **sempre no hub**, com qualquer número de CRMs,
+    inclusive um só ou nenhum (#12);
+  - demais pessoas: **dois ou mais CRMs** → hub; **um** → direto para a primeira tela permitida dele
+    (`companyHomeHref`: o Dashboard se liberado, senão o primeiro item do menu, com as telas que dependem de
+    recurso ligado por último; sem nenhuma tela, o mesmo bloqueio de "nenhum"); **nenhum** → "Nenhum CRM
+    liberado" / "Você ainda não tem acesso a nenhum CRM. Fale com o administrador do grupo."
+    (`NoCompanyAccess`), com o cabeçalho padrão (menu do usuário com Administração para quem acessa alguma
+    tela dela, e "Visualizar como") e só o aviso e Sair no corpo. Sem sessão, login.
 - Links para um CRM (hub, recentes, seletor de CRM, cadastro da empresa, 404 interna) apontam para a raiz
   `/{slug}`, que redireciona à primeira tela permitida ou, sem nenhuma, mostra o aviso "Acesso negado"
   ali mesmo, sem redirecionar.
-- O hub (`features/companies/components/hub/CompanyHub`) usa a casca `HubShell` (menu Início, Meus CRMs com
-  o ícone de cada CRM e Grupo › Administração). Na tela, o termo é **"CRM"**:
+- **Menu único** (#12, `GlobalShell` + `buildGlobalNav`): o hub (`/`), o "Meu perfil" e a administração usam a
+  mesma casca e o mesmo menu — **Início** (`/`), **Meus CRMs** (um item por CRM acessível, com o ícone do
+  cadastro; some sem CRMs) e **Administração** (os itens de `ADMIN_NAV`, filtrados pela permissão; some sem
+  acesso a nenhuma tela dela). As preferências do menu (seções abertas/fechadas) são as mesmas nas áreas. Muda só
+  o nome do menu para leitor de tela ("Menu do início" / "Menu da administração") e, na administração, o caminho
+  do topo "Administração". O layout da administração lê os CRMs da pessoa (`listUserCompanies`) no servidor.
+- O hub é **um só componente** (`features/companies/components/hub/CompanyHub`), usado no `/` (`mode="home"`) e
+  no cadastro de empresas (`mode="admin"`, seção abaixo). Na tela do início, o termo é **"CRM"**:
   - cabeçalho **"Seus CRMs"** / "Cada empresa com a própria identidade. Escolha uma para começar." (sem
-    saudação nem indicadores);
+    saudação nem indicadores); com `companies.edit`, **"Nova empresa"** à direita (→ `/administracao/empresas/nova`);
   - **Vistos recentemente**: até 3 CRMs já acessados, do mais recente ao mais antigo, em cartões compactos lado
     a lado (1 coluna no celular, 3 a partir do tablet) com selo (logo, ou ícone na cor da marca), nome e último acesso ("hoje, 09:12", "ontem, 17:40", "28 set";
     `utils/company-hub.ts`); some se nunca acessou nenhum e durante a busca;
@@ -45,18 +54,31 @@ mesmo app, no mesmo domínio e banco. A empresa é resolvida pelo `slug` da URL.
     reservadas), **alcance** (ícone de carteira ou de local) e "Entrar" com a seta. O cartão inteiro leva ao Dashboard; todos com a mesma altura; a cor
     da empresa (whitelabel, `data-brand`) só na capa, no selo, no cargo e no botão; a capa aproxima no
     hover (sem animação com movimento reduzido); 1/2/3 colunas;
+  - **recorte administrativo** (#12): quem tem `companies.view` vê também, no cartão, o identificador (`/slug`),
+    "N filiais", "N usuários" e o status (Ativa/Inativa, `StatusPill`) — o hub busca o cadastro
+    (`GET /api/companies`) só para essas pessoas e os dados aparecem quando chegam. Com `companies.edit`, o
+    cartão ganha **"Editar"** (→ `/administracao/empresas/{id}`); só com `companies.view`, Editar fica oculto.
+    Nesse cartão, "Entrar" é um link esticado sobre o cartão inteiro e "Editar" fica por cima (sem link dentro
+    de link). Quem não tem `companies.view` vê o hub sem nenhum dado nem botão administrativo;
   - **alcance** (`companyReach`, calculado em `listUserCompanies`): "Minha carteira" (cargo restringe
     carteira); com restrição de filial, pelas filiais **ativas** do vínculo: "Filial Londrina", "3 de 5
     filiais", "Todas as filiais" ou "Nenhuma filial"; sem restrição, "Todas as filiais";
   - **busca** "Buscar CRM" à direita do título (abaixo no celular), pelo nome sem acento, maiúsculas,
     espaços e hífens, na URL (`?busca=`). Durante a busca o título vira "Resultado da busca" e o leitor de
     tela ouve "N CRMs encontrados"; sem resultado, "Nenhum CRM encontrado" / "Confira a grafia ou limpe a
-    busca para ver todos os CRMs." com "Limpar busca".
+    busca para ver todos os CRMs." com "Limpar busca";
+  - **vazio do administrador** (`HubEmptyState`, animado): sem nenhuma empresa cadastrada, "Nenhuma empresa
+    cadastrada" com **"Criar a primeira empresa"** (com `companies.edit`; sem ela, a orientação de pedir a quem
+    cadastra); com empresas cadastradas mas nenhum CRM ativo acessível, "Nenhum CRM ativo liberado para você"
+    com **"Ver empresas"** (→ `/administracao/empresas`); sem `companies.view` (o cadastro não é lido, então não
+    se afirma que não há empresas), "Nenhum CRM liberado" / "Você ainda não tem acesso a nenhum CRM. Fale com o
+    administrador do grupo.", sem ação.
 - **Tempo real** (`useCompanyIdentityRealtime`): mudar capa, logo, cor, nome, descrição, ícone ou fundo do
   menu publica `company-identity-updated` (`{ companyId }`) no canal da empresa e no de cada filial
-  (`company-events.ts`); o hub assina o de cada CRM conforme o escopo e recarrega os cartões
-  (`router.refresh()`) e o seletor de CRM.
-- Os dados vêm com a página (Server Component): não há estado de carregamento no navegador; erro do
+  (`company-events.ts`); o hub assina o de cada CRM acessível conforme o escopo e recarrega os cartões
+  (`router.refresh()`), o seletor de CRM e a lista do cadastro. Empresas inativas ou fora do acesso não têm canal
+  liberado; as mudanças do próprio administrador recarregam a lista pela mutação.
+- No início, os CRMs vêm com a página (Server Component): não há estado de carregamento no navegador; erro do
   servidor cai na página de erro do app.
 
 ## Seletor de CRM na barra superior (`CompanySwitcher`)
@@ -100,16 +122,14 @@ Serviço `src/features/companies/services/company-service.ts`; schemas compartil
 | `slug` | 3–40, `a-z0-9-`, sem hífen nas pontas, único, não reservado; troca auditada e avisada na tela |
 | `ativa` | Inativa → 404 genérica para todos |
 | `corPrimaria`/`corSecundaria` | `#RRGGBB` |
-| `entrada` | Exatamente UMA empresa de entrada (recebe contatos não identificados). A primeira empresa nasce de entrada; marcar outra desmarca a anterior; não se desmarca a atual sem escolher outra (409) |
-| `filialEntradaId` | Opcional; precisa ser filial da própria empresa |
 | `descricao` | Até 80 caracteres (opcional) |
 | `icone` | Um dos 10 ícones; padrão prédio |
 | `menu` | `marca` (padrão), `escuro` ou `claro` |
 
 Toda criação/alteração grava auditoria (`Empresa`, `CRIAR`/`ATUALIZAR`, só campos alterados).
 
-**Abas** (`CompanyDetailPage`, `?aba=`): **Dados gerais** (nome, identificador, ativa,
-entrada, filial de entrada; `companyDataSchema`), **Tema** (`companyThemeSchema`),
+**Abas** (`CompanyDetailPage`, `?aba=`): **Dados gerais** (nome, identificador e ativa;
+`companyDataSchema`), **Tema** (`companyThemeSchema`),
 **Regionais** e **Filiais** (com a importação por planilha). Empresa nova só tem Dados gerais até ser salva; as
 abas ficam montadas, então trocar de aba não perde o que foi digitado.
 Na Tema, quem pode editar o cadastro (`companies.edit`, sem permissão nova):
@@ -128,8 +148,30 @@ Na Tema, quem pode editar o cadastro (`companies.edit`, sem permissão nova):
   temas.
 Cor, logo, nome, descrição, ícone, fundo do menu e capa são auditados e avisam o hub em tempo real.
 
-Lista com filtros (`CompanyFilters` sobre o `ListFilters`, estado na URL): busca por nome ou
-identificador e Status (ativa/inativa).
+Não existe "empresa de entrada" nem "filial de entrada" (#12): o formulário não tem esses campos, o schema os
+descarta e a migração `remove-company-entry` apaga `entrada`/`filialEntradaId` e o índice `entrada_1` das empresas
+já gravadas. O WhatsApp entrega a mensagem a toda empresa que cadastrou o número, e o contato não identificado
+nasce **sem filial** (`modules/conversations.md`).
+
+**Lista = o hub** (#12): `/administracao/empresas` renderiza o mesmo `CompanyHub` do início em `mode="admin"`
+(sem tabela). Título "Empresas" / "Cada empresa é um CRM com identidade visual própria, acessado pelo seu
+identificador na URL" e **"Nova empresa"** no topo (com `companies.edit`).
+- Lista **todas as empresas** do cadastro (`GET /api/companies`, `useCompanies`), inclusive inativas e sem vínculo
+  com quem vê, cruzadas com os CRMs acessíveis do usuário atual (`buildHubEntries`): a identidade vem do
+  cadastro; cargo, alcance e último acesso, do acesso da pessoa. "Vistos recentemente" aparece fora da busca e
+  dos filtros, como no início.
+- Cada cartão traz o recorte administrativo (identificador, filiais, usuários e status) e, com `companies.edit`,
+  "Editar". Nada da antiga tabela se perdeu: Empresa → nome e selo; Endereço → `/slug`; Filiais, Usuários e
+  Status → linha do cadastro no cartão; Ações → Editar (oculto só com `companies.view`).
+- **Sem CRM para abrir** (empresa inativa, ou ativa fora do acesso de quem vê): "Entrar" desabilitado, com o
+  motivo "Empresa inativa" ou "Sem acesso" abaixo (`aria-describedby`); sem cargo nem alcance. "Editar" continua.
+- Filtros (`CompanyFilters` sobre o `ListFilters`, estado na URL `?busca=&status=`): busca "Nome ou
+  identificador" (Fuse, sem acento, também pelo `/slug`) e Status (ativa/inativa). Título "Todas as empresas", ou
+  "Resultado da busca" com o anúncio "N empresas encontradas"; sem resultado, "Nenhuma empresa encontrada" /
+  "Ajuste ou limpe os filtros." com "Limpar filtros".
+- Carregando: grade de esqueletos de cartão (`CompanyHubSkeleton`); erro: `ErrorState` com "Tentar novamente";
+  cadastro vazio: "Nenhuma empresa cadastrada" com "Criar a primeira empresa".
+- Tempo real de identidade vale também aqui (recarrega a lista do cadastro).
 
 ## Filiais
 
@@ -202,8 +244,10 @@ organizar filiais e para **vincular usuários a todas as filiais de uma regional
 ## Permissões
 
 `companies.view`, `companies.edit`, `branches.edit` (filiais **e regionais**), `branches.import`
-(planilha de filiais e regionais) — ver matriz em `modules/permissions.md`. A lista de regionais também abre com `users.view` (vínculo de usuários).
+(planilha de filiais e regionais) — ver matriz em `modules/permissions.md`. No hub (início e cadastro, #12), os
+dados administrativos dos cartões exigem `companies.view`; "Nova empresa" e "Editar", `companies.edit`. A rota
+`/administracao/empresas` continua exigindo `companies.view`. A lista de regionais também abre com `users.view` (vínculo de usuários).
 
 ---
 
-**Última atualização**: 2026-10-16
+**Última atualização**: 2026-11-21

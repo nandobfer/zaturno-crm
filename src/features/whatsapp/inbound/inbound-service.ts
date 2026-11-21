@@ -88,7 +88,6 @@ async function sendSystemReply(conversation: IConversation, celular: string, tex
 
 interface CompanyTarget {
     companyId: Types.ObjectId
-    filialEntradaId: Types.ObjectId | null
     number: IWhatsAppNumber
 }
 
@@ -97,7 +96,7 @@ async function processForCompany(target: CompanyTarget, event: InboundEvent, inb
     const log = loggerFor({ companyId })
     if (await Message.exists({ companyId: target.companyId, canalMessageId: inbound.channelMessageId })) return "duplicada"
     const celular = canonicalizeChannelNumber(onlyDigits(event.message.from ?? ""))
-    const route = await routeInboundInCompany({ companyId: target.companyId, filialEntradaId: target.filialEntradaId, celular, displayName: event.profileName, phoneNumberId: event.phoneNumberId })
+    const route = await routeInboundInCompany({ companyId: target.companyId, celular, displayName: event.profileName, phoneNumberId: event.phoneNumberId })
     const { conversation, contact } = route
 
     if (inbound.reaction) {
@@ -210,7 +209,7 @@ export async function processInboundEvent(event: InboundEvent): Promise<{ outcom
         dbg.warn(`Mensagem descartada: número ${event.phoneNumberId} não cadastrado em nenhuma empresa`)
         return { outcome: "descartada", companies: 0, failures: 0 }
     }
-    const companies = (await Company.find({ _id: { $in: numbers.map((number) => number.companyId) }, ativa: true }).select({ _id: 1, filialEntradaId: 1 }).lean()) as Array<{ _id: Types.ObjectId; filialEntradaId?: Types.ObjectId | null }>
+    const companies = (await Company.find({ _id: { $in: numbers.map((number) => number.companyId) }, ativa: true }).select({ _id: 1 }).lean()) as Array<{ _id: Types.ObjectId }>
     if (companies.length === 0) {
         dbg.warn(`Mensagem descartada: as empresas do número ${event.phoneNumberId} estão inativas`)
         return { outcome: "descartada", companies: 0, failures: 0 }
@@ -227,7 +226,7 @@ export async function processInboundEvent(event: InboundEvent): Promise<{ outcom
     for (const company of companies) {
         const number = numbers.find((item) => String(item.companyId) === String(company._id))!
         try {
-            const outcome = await processForCompany({ companyId: company._id, filialEntradaId: company.filialEntradaId ?? null, number }, event, inbound, mediaMode)
+            const outcome = await processForCompany({ companyId: company._id, number }, event, inbound, mediaMode)
             if (outcome === "processada") processed += 1
         } catch (error) {
             failures += 1

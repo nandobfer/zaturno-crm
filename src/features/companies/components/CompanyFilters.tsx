@@ -19,13 +19,13 @@ const STATUS_OPTIONS: { value: CompanyStatus; label: string }[] = [
     { value: "inativa", label: "Inativas" },
 ]
 
-/** Filtros da lista de empresas: busca (wrapper) + Status. */
+/** Filtros do hub da administração (#12): busca por nome ou identificador (wrapper) + Status. */
 export function CompanyFilters({ values, onChange, onClear, total }: CompanyFiltersProps) {
     return (
         <ListFilters
             total={total}
             onClear={onClear}
-            search={{ value: values.search, onChange: (search) => onChange({ ...values, search }), placeholder: "Nome ou identificador..." }}
+            search={{ value: values.search, onChange: (search) => onChange({ ...values, search }), label: "Nome ou identificador", placeholder: "Buscar por nome ou /identificador..." }}
         >
             <FilterGroup label="Status" className="min-w-[150px] flex-1">
                 <CadastroMultiSelect

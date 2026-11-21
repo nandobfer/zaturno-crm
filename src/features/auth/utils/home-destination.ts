@@ -1,14 +1,18 @@
 import type { AuthEntry } from "@/lib/auth/server"
 import type { PermissionKey } from "@/lib/permissions/catalog"
 import { companyHomeHref } from "@/features/layout/utils/company-home"
+import { hasAdminAccess } from "@/features/layout/navigation"
 
 /**
  * Para onde o início (`/`) leva a pessoa.
  * - `login`: sem sessão.
- * - `blocked`: sessão sem perfil ativo, sem nenhuma empresa acessível ou, com uma empresa só, sem
- *   nenhuma tela dela liberada (ir até ela e voltar seria o loop do #225).
- * - `company`: uma empresa só, vai direto à primeira tela permitida dela (o Dashboard, se liberado).
- * - `hub`: duas ou mais empresas, tela de escolha de empresa.
+ * - `blocked`: sessão sem perfil ativo; ou, para quem não é administrador, sem nenhuma empresa acessível ou, com
+ *   uma empresa só, sem nenhuma tela dela liberada (ir até ela e voltar seria o loop do #225).
+ * - `company`: quem não é administrador e tem uma empresa só vai direto à primeira tela permitida dela (o
+ *   Dashboard, se liberado).
+ * - `hub`: o hub de empresas. O administrador (acessa alguma tela da administração, o mesmo critério do atalho
+ *   "Administração") cai sempre nele, com qualquer número de empresas, inclusive nenhuma (estado vazio com
+ *   "Criar a primeira empresa"); os demais, com duas ou mais empresas.
  */
 export type HomeDestination =
     | { kind: "login" }
@@ -23,6 +27,7 @@ export function resolveHomeDestination(
 ): HomeDestination {
     if (entry === "signed-out") return { kind: "login" }
     if (entry === "no-profile") return { kind: "blocked" }
+    if (hasAdminAccess(canAny)) return { kind: "hub", href: "/" }
     if (companies.length === 1) {
         const href = companyHomeHref(companies[0]!.slug, canAny)
         return href ? { kind: "company", href } : { kind: "blocked" }

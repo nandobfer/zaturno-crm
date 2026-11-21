@@ -45,14 +45,13 @@ const SKIPPED_MEMBER = "skip"
 /** URL pública do CRM (links do resumo); vazia sem `NEXT_PUBLIC_APP_URL`. */
 const publicUrl = () => (process.env.NEXT_PUBLIC_APP_URL ?? "").trim().replace(/\/+$/, "")
 
-function companySummary(company: { _id: Types.ObjectId; slug: string; nome: string; cores?: { primaria?: string | null; secundaria?: string | null } | null; logo?: { key?: string | null } | null; entrada?: boolean | null }): CompanySummary {
+function companySummary(company: { _id: Types.ObjectId; slug: string; nome: string; cores?: { primaria?: string | null; secundaria?: string | null } | null; logo?: { key?: string | null } | null }): CompanySummary {
     return {
         id: String(company._id),
         slug: company.slug,
         nome: company.nome,
         cores: { primaria: company.cores?.primaria ?? "#0B57C4", secundaria: company.cores?.secundaria ?? null },
         logoKey: company.logo?.key ?? null,
-        entrada: company.entrada === true,
     }
 }
 
@@ -178,7 +177,7 @@ export async function runMorningSummaries(now: Date = new Date()): Promise<strin
     await dbConnect()
     const deadline = Date.now() + TIME_BUDGET_MS
     const day = brasiliaClock(now).day
-    const companies = await Company.find({ ativa: true }).select("_id slug nome cores logo entrada").lean()
+    const companies = await Company.find({ ativa: true }).select("_id slug nome cores logo").lean()
     const totals = { enviados: 0, falhas: 0, ignorados: 0 }
     for (const company of companies) {
         if (Date.now() >= deadline) break

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { companyReach, formatAccessTime, recentCompanies, searchCompanies, sortByRecentAccess } from '@/features/companies/utils/company-hub'
+import { buildHubEntries, companyReach, formatAccessTime, recentCompanies, searchCompanies, sortByRecentAccess } from '@/features/companies/utils/company-hub'
+import { filterCompanies } from '@/features/companies/utils/company-filters'
+import type { CompanyDto } from '@/features/companies/types'
+import type { MeCompany } from '@/features/users/types'
 import { coverNeedsFraming } from '@/lib/companies/identity'
 
 const companies = [
@@ -63,5 +66,48 @@ describe('capa (#189)', () => {
     expect(coverNeedsFraming(1200, 400)).toBe(false)
     expect(coverNeedsFraming(1500, 505)).toBe(false)
     expect(coverNeedsFraming(1920, 1080)).toBe(true)
+  })
+})
+
+describe('buildHubEntries (#12)', () => {
+  const me = (id: string, slug: string, extra: Partial<MeCompany> = {}): MeCompany => ({
+    id, slug, nome: `CRM ${slug}`, logoUrl: null, corPrimaria: '#111111', descricao: '', icone: 'predio', capa: null,
+    alcance: 'Todas as filiais', filiais: [], ultimoAcesso: null, ...extra,
+  })
+  const dto = (id: string, slug: string, extra: Partial<CompanyDto> = {}): CompanyDto => ({
+    id, slug, nome: `CRM ${slug}`, ativa: true, corPrimaria: '#222222', corSecundaria: null, logoUrl: null, descricao: 'do cadastro',
+    icone: 'loja', menu: 'marca', capa: null, filiaisCount: 2, usuariosCount: 7, ...extra,
+  })
+
+  it('início: só os CRMs acessíveis, com os dados do cadastro quando ele veio', () => {
+    const entries = buildHubEntries('home', [me('a', 'agro')], [dto('a', 'agro'), dto('b', 'beta')])
+    expect(entries.map((e) => e.slug)).toEqual(['agro'])
+    expect(entries[0]).toMatchObject({ href: '/agro', blockedReason: null, alcance: 'Todas as filiais', admin: { slug: 'agro', filiaisCount: 2, usuariosCount: 7, ativa: true } })
+  })
+
+  it('início sem cadastro (quem não é administrador): nenhum dado administrativo', () => {
+    expect(buildHubEntries('home', [me('a', 'agro')], null)[0]!.admin).toBeNull()
+  })
+
+  it('administração: todas as empresas; inativa e sem vínculo ficam sem "Entrar", com o motivo', () => {
+    const entries = buildHubEntries('admin', [me('a', 'agro', { alcance: '3 de 5 filiais', ultimoAcesso: '2026-10-06T13:05:00.000Z' })], [
+      dto('a', 'agro'),
+      dto('i', 'inativa', { ativa: false }),
+      dto('s', 'sem-vinculo'),
+    ])
+    expect(entries.map((e) => [e.slug, e.href, e.blockedReason, e.alcance])).toEqual([
+      ['agro', '/agro', null, '3 de 5 filiais'],
+      ['inativa', null, 'Empresa inativa', null],
+      ['sem-vinculo', null, 'Sem acesso', null],
+    ])
+    // Identidade vem do cadastro (mais atual que a da sessão).
+    expect(entries[0]).toMatchObject({ descricao: 'do cadastro', icone: 'loja', ultimoAcesso: '2026-10-06T13:05:00.000Z' })
+    expect(entries.every((e) => e.admin !== null)).toBe(true)
+  })
+
+  it('filtro da administração: busca pelo identificador e por status', () => {
+    const entries = buildHubEntries('admin', [], [dto('a', 'agro'), dto('i', 'orbita-pneus', { nome: 'Pneus Sul', ativa: false })])
+    expect(filterCompanies(entries, { search: 'orbita', status: [] }).map((e) => e.slug)).toEqual(['orbita-pneus'])
+    expect(filterCompanies(entries, { search: '', status: ['inativa'] }).map((e) => e.slug)).toEqual(['orbita-pneus'])
   })
 })

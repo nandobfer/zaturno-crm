@@ -11,13 +11,13 @@ const mocks = vi.hoisted(() => ({
 vi.mock('next/navigation', () => ({ redirect: mocks.redirect }))
 vi.mock('@/lib/auth/server', () => ({ getAuthEntry: mocks.getAuthEntry }))
 vi.mock('@/features/users/services/me-service', () => ({ listUserCompanies: mocks.listUserCompanies }))
-vi.mock('@/features/layout/components/HubShell', () => ({ HubShell: () => null }))
+vi.mock('@/features/layout/components/GlobalShell', () => ({ GlobalShell: () => null }))
 vi.mock('@/features/companies/components/hub/CompanyHub', () => ({ CompanyHub: () => null }))
 vi.mock('@/features/auth/components/AccessNotGranted', () => ({ AccessNotGranted: () => null }))
 vi.mock('@/features/auth/components/NoCompanyAccess', () => ({ NoCompanyAccess: () => null }))
 
 import Home from '@/app/page'
-import { HubShell } from '@/features/layout/components/HubShell'
+import { GlobalShell } from '@/features/layout/components/GlobalShell'
 import { AccessNotGranted } from '@/features/auth/components/AccessNotGranted'
 import { NoCompanyAccess } from '@/features/auth/components/NoCompanyAccess'
 
@@ -60,8 +60,26 @@ describe('início (/)', () => {
     mocks.listUserCompanies.mockResolvedValue([company('acme'), company('beta')])
     const element = (await Home()) as { type: unknown; props: { companies: unknown[] } }
     expect(mocks.redirect).not.toHaveBeenCalled()
-    expect(element.type).toBe(HubShell)
+    expect(element.type).toBe(GlobalShell)
     expect(element.props.companies).toHaveLength(2)
+  })
+
+  it('#12: administrador com uma empresa só fica no hub, sem redirecionar', async () => {
+    const admin = { ...auth, canAny: (keys: readonly string[]) => keys.includes('companies.view') || keys.includes('dashboard.view') }
+    mocks.getAuthEntry.mockResolvedValue({ status: 'ok', ctx: admin })
+    mocks.listUserCompanies.mockResolvedValue([company('acme')])
+    const element = (await Home()) as { type: unknown; props: { area: string; companies: unknown[] } }
+    expect(mocks.redirect).not.toHaveBeenCalled()
+    expect(element.type).toBe(GlobalShell)
+    expect(element.props.area).toBe('hub')
+    expect(element.props.companies).toHaveLength(1)
+  })
+
+  it('#12: administrador sem nenhuma empresa vê o hub (vazio com "Criar a primeira empresa"), não o bloqueio', async () => {
+    mocks.getAuthEntry.mockResolvedValue({ status: 'ok', ctx: { ...auth, canAny: (keys: readonly string[]) => keys.includes('users.view') } })
+    mocks.listUserCompanies.mockResolvedValue([])
+    const element = (await Home()) as { type: unknown }
+    expect(element.type).toBe(GlobalShell)
   })
 
   it('sem empresas, mostra a tela de bloqueio (a administração fica no menu do usuário do cabeçalho)', async () => {

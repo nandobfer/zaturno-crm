@@ -14,6 +14,7 @@ import {
     Contact,
     FolderKanban,
     GraduationCap,
+    Home,
     KanbanSquare,
     LayoutDashboard,
     MessageSquare,
@@ -30,6 +31,7 @@ import {
     Users,
 } from "lucide-react"
 import { INTEGRATION_VIEW_KEYS } from "@/lib/integrations/catalog"
+import { companyIcon } from "@/lib/companies/identity"
 import type { PermissionKey } from "@/lib/permissions/catalog"
 import { PAGE_TITLES } from "./page-titles"
 import type { NavAreaDef, NavBadgeKey, NavFeatures, NavItemDef, NavSectionDef } from "./types"
@@ -139,6 +141,31 @@ export const ADMIN_NAV_ITEMS: readonly NavItemDef[] = flattenNav(ADMIN_NAV)
 /** Primeira tela da administração que a pessoa acessa (atalho "Administração"), ou `null` sem acesso a nenhuma. */
 export function adminHomeHref(canAny: (keys: readonly PermissionKey[]) => boolean): string | null {
     return ADMIN_NAV_ITEMS.find((item) => !item.requires || canAny(item.requires))?.href ?? null
+}
+
+/**
+ * Perfil de administrador: acessa alguma tela da administração (o mesmo critério do atalho "Administração").
+ * Decide o destino do início (#12: o administrador começa sempre no hub).
+ */
+export function hasAdminAccess(canAny: (keys: readonly PermissionKey[]) => boolean): boolean {
+    return adminHomeHref(canAny) !== null
+}
+
+/**
+ * Menu único fora de um CRM (#12), igual no hub, na administração e no "Meu perfil": Início (`/`), Meus CRMs (um
+ * item por CRM acessível, com o ícone do cadastro; some sem empresas) e Administração (os itens de `ADMIN_NAV`,
+ * filtrados pela permissão no menu; some sem acesso a nenhuma tela dela).
+ */
+export function buildGlobalNav(companies: readonly { slug: string; nome: string; icone?: string }[]): NavSectionDef[] {
+    return [
+        { id: "inicio", items: [{ href: "/", label: "Início", title: PAGE_TITLES.home, icon: Home }] },
+        {
+            id: "crms",
+            label: "Meus CRMs",
+            items: companies.map((company) => ({ href: `/${company.slug}`, label: company.nome, title: company.nome, icon: companyIcon(company.icone) })),
+        },
+        ...ADMIN_NAV,
+    ]
 }
 
 /** Tira os itens de recursos que a empresa não usa (ex.: Estoque sem fonte de estoque). */

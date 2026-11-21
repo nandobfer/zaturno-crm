@@ -22,6 +22,8 @@ import { useViewAsShell } from "@/features/view-as/hooks/useViewAsShell"
 
 interface AppShellProps {
     area: ShellArea
+    /** Chave das preferências do menu (seções abertas/fechadas); padrão: a área. O menu único fora do CRM usa uma só. */
+    menuScope?: ShellArea
     sections: readonly NavSectionDef[]
     /** Áreas do menu (seletor no topo do menu lateral). */
     areas?: readonly NavAreaDef[]
@@ -52,7 +54,7 @@ interface AppShellProps {
  * Shell do DS Zaturno: "Pular para o conteúdo" como primeiro foco; a gaveta fecha com Esc/fundo/link, devolve o
  * foco ao botão de menu e deixa o resto da tela inerte enquanto aberta.
  */
-export function AppShell({ area, sections, areas, basePath, navLabel, company, trailRoot, homeHref, badges, notifications, immersiveHrefs = [], children }: AppShellProps) {
+export function AppShell({ area, menuScope = area, sections, areas, basePath, navLabel, company, trailRoot, homeHref, badges, notifications, immersiveHrefs = [], children }: AppShellProps) {
     const pathname = usePathname()
     const reduceMotion = useReducedMotion()
     const immersive = immersiveHrefs.some((href) => isActiveHref(pathname, `${basePath}${href}`))
@@ -80,7 +82,7 @@ export function AppShell({ area, sections, areas, basePath, navLabel, company, t
 
     const sidebarNode = (
         <AppSidebar
-            scope={area}
+            scope={menuScope}
             sections={sections}
             areas={areas}
             basePath={basePath}

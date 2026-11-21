@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 
 // Telas da administração: aqui só importa o `metadata` da rota, não o conteúdo.
-vi.mock("@/features/companies/components/CompanyList", () => ({ CompanyList: () => null }))
 vi.mock("@/features/users/components/UserList", () => ({ UserList: () => null }))
 vi.mock("@/features/roles/components/RoleList", () => ({ RoleList: () => null }))
 vi.mock("@/features/integrations/components/IntegrationList", () => ({ IntegrationList: () => null }))

@@ -48,7 +48,6 @@ import { processInboundEvent } from '@/features/whatsapp/inbound/inbound-service
 
 const A = new Types.ObjectId()
 const B = new Types.ObjectId()
-const FILIAL = new Types.ObjectId()
 // Reação sem mensagem-alvo: percorre o roteamento por empresa sem gravar mensagem.
 const event = { wabaId: 'W1', phoneNumberId: 'P1', displayPhoneNumber: null, profileName: 'Ana', message: { id: 'wamid.1', from: '5541999999999', type: 'reaction', reaction: { emoji: '👍' } } }
 
@@ -58,7 +57,7 @@ beforeEach(() => {
     { companyId: A, phoneNumberId: 'P1', confirmacaoLeitura: 'nao_enviar' },
     { companyId: B, phoneNumberId: 'P1', confirmacaoLeitura: 'nao_enviar' },
   ]
-  mocks.companies = [{ _id: A, filialEntradaId: FILIAL }, { _id: B }]
+  mocks.companies = [{ _id: A }, { _id: B }]
   mocks.exists.mockResolvedValue(null)
   mocks.route.mockImplementation(async (input: { companyId: Types.ObjectId }) => ({ contact: { _id: new Types.ObjectId() }, conversation: { _id: new Types.ObjectId(), companyId: input.companyId }, roteamento: { motivo: 'numero_da_empresa', phoneNumberId: 'P1' }, novoContato: true }))
 })
@@ -67,8 +66,9 @@ describe('processInboundEvent', () => {
   it('o mesmo número cadastrado em duas empresas entrega a mensagem às DUAS', async () => {
     expect(await processInboundEvent(event)).toEqual({ outcome: 'processada', companies: 2, failures: 0 })
     expect(mocks.route).toHaveBeenCalledTimes(2)
-    expect(mocks.route).toHaveBeenCalledWith(expect.objectContaining({ companyId: A, filialEntradaId: FILIAL, celular: '5541999999999', displayName: 'Ana', phoneNumberId: 'P1' }))
-    expect(mocks.route).toHaveBeenCalledWith(expect.objectContaining({ companyId: B, filialEntradaId: null }))
+    expect(mocks.route).toHaveBeenCalledWith(expect.objectContaining({ companyId: A, celular: '5541999999999', displayName: 'Ana', phoneNumberId: 'P1' }))
+    expect(mocks.route).toHaveBeenCalledWith(expect.objectContaining({ companyId: B }))
+    expect(mocks.route.mock.calls.every(([input]) => !('filialEntradaId' in (input as object)))).toBe(true)
     expect(mocks.exists).toHaveBeenCalledWith({ companyId: A, canalMessageId: 'wamid.1' })
     expect(mocks.exists).toHaveBeenCalledWith({ companyId: B, canalMessageId: 'wamid.1' })
   })

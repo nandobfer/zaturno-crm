@@ -348,7 +348,7 @@ gravada nos perfis de cada banco.
 
 ## Meu perfil (`/perfil`)
 
-Tela GLOBAL, fora do `/[slug]` (`src/app/(profile)/perfil`, moldura do início `HubShell`): abre para
+Tela GLOBAL, fora do `/[slug]` (`src/app/(profile)/perfil`, moldura do início `GlobalShell` com `area="hub"`): abre para
 **todo usuário logado, sem folha de permissão**, sempre com os dados de **quem está logado** (também no
 "visualizar como"). Item **"Meu perfil"** no menu do avatar (`UserMenu`), entre nome/e-mail e
 "Administração". Título "Meu perfil", subtítulo "Gerencie seus dados" e um cartão com as abas

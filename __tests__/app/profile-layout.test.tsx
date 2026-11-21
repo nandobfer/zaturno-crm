@@ -13,11 +13,11 @@ const mocks = vi.hoisted(() => ({
 vi.mock('next/navigation', () => ({ redirect: mocks.redirect }))
 vi.mock('@/lib/auth/server', () => ({ getAuthEntry: mocks.getAuthEntry }))
 vi.mock('@/features/users/services/me-service', () => ({ listUserCompanies: mocks.listUserCompanies }))
-vi.mock('@/features/layout/components/HubShell', () => ({ HubShell: () => null }))
+vi.mock('@/features/layout/components/GlobalShell', () => ({ GlobalShell: () => null }))
 vi.mock('@/features/auth/components/AccessNotGranted', () => ({ AccessNotGranted: () => null }))
 
 import ProfileLayout from '@/app/(profile)/perfil/layout'
-import { HubShell } from '@/features/layout/components/HubShell'
+import { GlobalShell } from '@/features/layout/components/GlobalShell'
 import { AccessNotGranted } from '@/features/auth/components/AccessNotGranted'
 
 const children = 'conteúdo do perfil'
@@ -35,10 +35,11 @@ describe('layout do Meu perfil (/perfil)', () => {
     expect(((await ProfileLayout({ children })) as { type: unknown }).type).toBe(AccessNotGranted)
   })
 
-  it('logado abre o perfil no HubShell, sem exigir permissão', async () => {
+  it('logado abre o perfil no GlobalShell (área hub), sem exigir permissão', async () => {
     mocks.getAuthEntry.mockResolvedValue({ status: 'ok', ctx: { user: { nome: 'Ana' }, can: () => false } })
     const element = (await ProfileLayout({ children })) as { type: unknown; props: { children: unknown } }
-    expect(element.type).toBe(HubShell)
+    expect(element.type).toBe(GlobalShell)
+    expect((element.props as { area?: string }).area).toBe('hub')
     expect(element.props.children).toBe(children)
     expect(mocks.redirect).not.toHaveBeenCalled()
   })

@@ -11,7 +11,7 @@ import { Card } from "@/components/zaturno/card"
 import { Skeleton } from "@/components/zaturno/skeleton"
 import { ErrorState } from "@/components/feedback/ErrorState"
 import { usePermissions } from "@/features/users/hooks/usePermissions"
-import { useBranches, useCompany, useSaveCompany } from "../hooks/useCompanies"
+import { useCompany, useSaveCompany } from "../hooks/useCompanies"
 import { CompanyForm } from "./CompanyForm"
 import { CompanyThemeForm } from "./theme/CompanyThemeForm"
 import { BranchesPanel } from "./BranchesPanel"
@@ -41,7 +41,6 @@ export function CompanyDetailPage({ id }: { id: string | null }) {
     const router = useRouter()
     const { can } = usePermissions()
     const company = useCompany(id)
-    const branches = useBranches(id)
     const save = useSaveCompany(id)
     const readOnly = !can("companies.edit")
     useDocumentTitle(id ? company.data?.nome : null)
@@ -62,7 +61,6 @@ export function CompanyDetailPage({ id }: { id: string | null }) {
                             <CompanyForm
                                 key={company.data?.id ?? "nova"}
                                 company={company.data ?? null}
-                                branches={branches.data ?? []}
                                 readOnly={readOnly}
                                 saving={save.isPending}
                                 onSubmit={async (input) => {

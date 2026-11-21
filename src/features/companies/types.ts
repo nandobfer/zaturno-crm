@@ -16,8 +16,6 @@ export interface CompanyDto {
     ativa: boolean
     corPrimaria: string
     corSecundaria: string | null
-    entrada: boolean
-    filialEntradaId: string | null
     logoUrl: string | null
     descricao: string
     icone: CompanyIcon

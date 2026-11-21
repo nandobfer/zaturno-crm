@@ -89,7 +89,7 @@ beforeEach(() => {
   mocks.getFileUrl.mockImplementation(async (key: string) => `https://signed.test/${key}`)
   mocks.findActiveCompanyBySlug.mockImplementation(async (slug: string) => {
     const row = [...company.rows.values()].find((item) => item.slug === slug && item.ativa)
-    return row ? { id: String(row._id), slug: row.slug, nome: row.nome, cores: { primaria: '#0B57C4' }, logoKey: null, entrada: false } : null
+    return row ? { id: String(row._id), slug: row.slug, nome: row.nome, cores: { primaria: '#0B57C4' }, logoKey: null } : null
   })
 })
 

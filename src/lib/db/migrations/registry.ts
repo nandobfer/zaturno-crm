@@ -11,6 +11,7 @@ import { roleScopeEmpresaMigration } from "./role-scope-empresa"
 import { branchErpIndexMigration } from "./branch-erp-index"
 import { removeCampaignTemplatePermissionMigration } from "./remove-campaign-template-permission"
 import { removeCompanyMessageCostMigration } from "./remove-company-message-cost"
+import { removeCompanyEntryMigration } from "./remove-company-entry"
 import { campaignRecipientSendStateMigration } from "./campaign-recipient-send-state"
 import { productsAndOffersMigration } from "./products-and-offers"
 import { customFieldsIndexMigration } from "./custom-fields-index"
@@ -66,6 +67,7 @@ registerMigrations(
     branchErpIndexMigration,
     removeCampaignTemplatePermissionMigration,
     removeCompanyMessageCostMigration,
+    removeCompanyEntryMigration,
     campaignRecipientSendStateMigration,
     productsAndOffersMigration,
     customFieldsIndexMigration,

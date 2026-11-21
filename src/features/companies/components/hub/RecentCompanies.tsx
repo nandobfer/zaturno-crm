@@ -4,7 +4,7 @@ import Link from "next/link"
 import { motion } from "framer-motion"
 import { ChevronRight } from "lucide-react"
 import { listContainer, listItem } from "@/components/motion/presets"
-import type { MeCompany } from "@/features/users/types"
+import type { HubEntry } from "../../utils/company-hub"
 import { CompanySeal } from "@/features/layout/components/topbar/CompanySeal"
 import { formatAccessFull, formatAccessTime } from "../../utils/company-hub"
 
@@ -13,7 +13,9 @@ import { formatAccessFull, formatAccessTime } from "../../utils/company-hub"
  * a lado (1 coluna no celular, 3 a partir do tablet): selo, nome e último acesso. O cartão inteiro abre o
  * Dashboard.
  */
-export function RecentCompanies({ companies }: { companies: readonly MeCompany[] }) {
+type RecentCompany = Pick<HubEntry, "id" | "slug" | "nome" | "logoUrl" | "icone" | "corPrimaria" | "ultimoAcesso">
+
+export function RecentCompanies({ companies }: { companies: readonly RecentCompany[] }) {
     return (
         <section aria-labelledby="hub-recentes" className="space-y-3">
             <h2 id="hub-recentes" className="text-base font-semibold text-foreground">

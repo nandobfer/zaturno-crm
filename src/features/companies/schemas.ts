@@ -19,8 +19,6 @@ export const companyDataSchema = z.object({
     nome: z.string().trim().min(2, "Informe ao menos 2 caracteres").max(120, "Máximo de 120 caracteres"),
     slug: companySlugSchema,
     ativa: z.boolean(),
-    entrada: z.boolean(),
-    filialEntradaId: z.string().nullable(),
 })
 export type CompanyDataInput = z.infer<typeof companyDataSchema>
 

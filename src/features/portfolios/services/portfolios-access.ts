@@ -77,7 +77,7 @@ export async function branchManagers(companyId: string, filialId: string | null,
         if (!target?.ativo) continue
         const auth = buildSubjectAuthContext({ id: target.id, nome: target.nome, roles: target.roles, links: target.extra ?? [] })
         if (!auth.can(key)) continue
-        const ctx = buildCompanyContext(auth, { id: companyId, slug: "", nome: "", cores: { primaria: "" }, logoKey: null, entrada: false })
+        const ctx = buildCompanyContext(auth, { id: companyId, slug: "", nome: "", cores: { primaria: "" }, logoKey: null })
         if (!ctx) continue
         if (branchInScope(await managerBranches(ctx), filialId)) result.push(member.id)
     }

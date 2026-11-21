@@ -56,7 +56,6 @@ describe("layout padrão do Smart Desk", () => {
         expect(shell).toContain("px-4 py-6 md:px-6 lg:px-8")
         for (const file of [
             "src/features/companies/components/CompanyDetailPage.tsx",
-            "src/features/companies/components/CompanyList.tsx",
             "src/features/users/components/UserList.tsx",
         ]) {
             expect(readFileSync(file, "utf8")).not.toMatch(/mx-auto|max-w-(?:[3-7]xl|screen)/)
