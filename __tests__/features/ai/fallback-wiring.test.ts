@@ -18,7 +18,7 @@ vi.mock('@/features/sales-agent/services/jev-decision-service', async (importOri
   createJevDecisionPort: mocks.createJevPort,
 }))
 
-import { formatMemory, summarizeLine } from '@/features/ai/server/summary'
+import { summarizeLine } from '@/features/ai/server/summary'
 import { generateText, readyFeature } from '@/features/garimpeiro/services/ai-call'
 import { agentBrainSettings, agentJevPort } from '@/features/sales-agent/services/agent-ai-settings'
 import { DEFAULT_SALES_AGENT_FEATURE, DEFAULT_SUMMARY_FEATURE, DEFAULT_GARIMPEIRO_WEIGHTS_FEATURE } from '@/features/ai/schemas'
@@ -31,11 +31,10 @@ beforeEach(() => {
 })
 
 describe('Resumo', () => {
-  it('formatMemory e summarizeLine repassam o fallback salvo', async () => {
+  it('summarizeLine repassa o fallback salvo', async () => {
     mocks.settings = { ...DEFAULT_SUMMARY_FEATURE, enabled: true, provider: 'openai', model: 'gpt-5', fallback: reserva }
-    await formatMemory('prefere entrega na fazenda', 'c1')
     await summarizeLine('texto longo', 80, 'c1')
-    expect(mocks.generateAi.mock.calls.map((call) => call[0].fallback)).toEqual([reserva, reserva])
+    expect(mocks.generateAi.mock.calls.map((call) => call[0].fallback)).toEqual([reserva])
   })
 
   it('fallback incompleto não é repassado', async () => {

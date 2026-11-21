@@ -46,6 +46,8 @@ export const RESERVED_SLUGS = [
     "access",
     // Rotas do Auth.js e o autocadastro (`/api/auth/**`).
     "auth",
+    // Integração Engramind (`/api/engramind/**`: estado, configuração automática, pendências e webhook).
+    "engramind",
 ] as const
 
 const RESERVED = new Set<string>(RESERVED_SLUGS)

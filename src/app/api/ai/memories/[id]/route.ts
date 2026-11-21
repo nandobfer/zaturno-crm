@@ -6,7 +6,7 @@ import { deleteAgentMemory, updateAgentMemory } from "@/features/ai/server/agent
 
 const GLOBAL = { escopo: "global", companyId: null } as const
 
-/** PATCH /api/ai/memories/{id} — edita (formatada e resumida de novo). */
+/** PATCH /api/ai/memories/{id} — edita no Engramind (o Redator refaz o título). */
 export const PATCH = withAuthRoute<{ id: string }>(
     async ({ req, auth, params }) => {
         const body = await parseBody(req, memoryInputSchema)

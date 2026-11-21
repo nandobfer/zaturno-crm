@@ -1,0 +1,162 @@
+import type { EngramindMemory, MemoryWrite } from "@engramind/client"
+import type { EngramindClient } from "@engramind/client/server"
+import { engramindCodeOf } from "@engramind/client/server"
+import { dbConnect } from "@/lib/db"
+import { Company } from "@/lib/db/models/Company"
+import { Contact } from "@/lib/db/models/Contact"
+import { userDisplayNames } from "@/features/users/services/user-display-names"
+import type { MemoryDto } from "@/features/ai/types"
+import {
+    GLOBAL_CHANNEL_DESCRIPTION,
+    GLOBAL_CHANNEL_NAME,
+    ORIGIN_AGENT,
+    ORIGIN_USER_SOURCE,
+    assertChannelSelection,
+    companyChannelName,
+    contactChannelName,
+    parseMemoryChannel,
+} from "../constants"
+import { agentTarget, clientFor, engramindConnection } from "./client"
+import { withChannel, type ChannelLabel } from "./channels"
+import { EngramindUnavailableError, notConfigured } from "./errors"
+
+/**
+ * Memórias por canal do Agente Vendedor (ZC-2), SOMENTE servidor, sempre com o token do agente. Toda
+ * leitura informa os canais (`assertChannelSelection`); ler, editar, arquivar ou excluir pelo id confere
+ * antes o canal da memória (outro canal → "não encontrada", como se não existisse). O resumo exibido é o
+ * título do Redator do Engramind (o provisório — a primeira frase — enquanto `title_state = pending`).
+ */
+
+export interface MemoryOrigin {
+    source: string
+    label?: string | null
+}
+
+/** Memória do Engramind com os campos que a lib não tipa. */
+export type RemoteMemory = EngramindMemory & { key?: string | null; last_origin?: MemoryOrigin | null }
+
+const MEMORY_ID = /^m_[A-Za-z0-9_-]+$/
+const MAX_PAGES = 20
+
+export const userOrigin = (userId: string): MemoryOrigin => ({ source: ORIGIN_USER_SOURCE, label: userId })
+
+/** Cliente do agente; sem configuração ou sem token, erro de indisponibilidade acionável. */
+export async function agentClient(): Promise<EngramindClient> {
+    if (!(await engramindConnection())) throw notConfigured()
+    const target = await agentTarget()
+    if (!target) throw new EngramindUnavailableError("Token do Agente Vendedor indisponível: execute a configuração automática em Integrações › Engramind.")
+    return clientFor(target.baseUrl, target.token)
+}
+
+/** Nome e descrição do canal (para criá-lo na primeira gravação). */
+export async function channelLabel(slug: string): Promise<ChannelLabel> {
+    const ref = parseMemoryChannel(slug)
+    if (!ref) throw new Error(`Canal fora da rede do Agente Vendedor: ${slug}`)
+    if (ref.kind === "global") return { name: GLOBAL_CHANNEL_NAME, description: GLOBAL_CHANNEL_DESCRIPTION }
+    await dbConnect()
+    const company = await Company.findById(ref.companyId).select("nome").lean()
+    const companyName = company?.nome ?? ref.companyId
+    if (ref.kind === "empresa") return { name: companyChannelName(companyName), description: `Instruções que o Agente Vendedor segue na empresa ${companyName}.` }
+    const contact = await Contact.findOne({ _id: ref.contactId, companyId: ref.companyId }).select("nome").lean()
+    return { name: contactChannelName(contact?.nome ?? ""), description: `Memórias do Agente Vendedor sobre um contato da empresa ${companyName}.` }
+}
+
+export async function listChannelMemories(channels: readonly string[], companyId: string | null, options: { client?: EngramindClient } = {}): Promise<RemoteMemory[]> {
+    const selection = assertChannelSelection(channels, companyId)
+    const client = options.client ?? (await agentClient())
+    const all: RemoteMemory[] = []
+    let cursor: string | null = null
+    for (let page = 0; page < MAX_PAGES; page++) {
+        const result: { memories: EngramindMemory[]; next_cursor: string | null } = await client.memories.list({ channels: selection.join(","), status: "active,permanent", limit: 100, ...(cursor ? { cursor } : {}) })
+        all.push(...(result.memories as RemoteMemory[]))
+        cursor = result.next_cursor
+        if (!cursor) break
+    }
+    return all
+}
+
+export async function countActiveMemories(channel: string, companyId: string | null, client?: EngramindClient): Promise<number> {
+    return (await listChannelMemories([channel], companyId, client ? { client } : {})).length
+}
+
+/** Memória pelo id, só se estiver num dos canais esperados (senão `null`). */
+export async function getChannelMemory(id: string, channels: readonly string[], client?: EngramindClient): Promise<RemoteMemory | null> {
+    if (!MEMORY_ID.test(id) || channels.length === 0) return null
+    const api = client ?? (await agentClient())
+    try {
+        const memory = (await api.memories.get(id)) as RemoteMemory
+        return channels.includes(memory.channel) && memory.status !== "archived" ? memory : null
+    } catch (error) {
+        const code = engramindCodeOf(error)
+        if (code === "MEMORY_NOT_FOUND" || code === "CHANNEL_NOT_SUBSCRIBED") return null
+        throw error
+    }
+}
+
+export interface CreateMemoryInput {
+    text: string
+    key: string
+    origin: MemoryOrigin
+}
+
+/** Corpo de `create_memory` com chave determinística e `upsert` (repetir nunca duplica). */
+export function createBody(channel: string, input: CreateMemoryInput): Record<string, unknown> {
+    return { channel, text: input.text, key: input.key, upsert: true, origin: input.origin }
+}
+
+export async function createChannelMemory(channel: string, input: CreateMemoryInput, client?: EngramindClient): Promise<RemoteMemory> {
+    const api = client ?? (await agentClient())
+    const written = await withChannel(channel, () => channelLabel(channel), () => api.call<MemoryWrite>("POST", "/v1/memories", { body: createBody(channel, input) }))
+    return written.memory as RemoteMemory
+}
+
+export async function updateChannelMemory(id: string, input: { text: string; origin: MemoryOrigin }, client?: EngramindClient): Promise<RemoteMemory> {
+    const api = client ?? (await agentClient())
+    const written = await api.call<MemoryWrite>("PATCH", `/v1/memories/${encodeURIComponent(id)}`, { body: { text: input.text, origin: input.origin } })
+    return written.memory as RemoteMemory
+}
+
+export async function archiveChannelMemory(id: string, client?: EngramindClient): Promise<void> {
+    const api = client ?? (await agentClient())
+    await api.memories.archive(id)
+}
+
+export async function deleteChannelMemory(id: string, client?: EngramindClient): Promise<void> {
+    const api = client ?? (await agentClient())
+    await api.memories.delete(id)
+}
+
+// ── DTO ─────────────────────────────────────────────────────────────────────
+
+const originOf = (memory: RemoteMemory): MemoryOrigin | null => memory.last_origin ?? memory.origin ?? null
+
+/** Primeira frase (até 100 caracteres), como o título provisório do Engramind. */
+export function provisionalTitle(text: string): string {
+    const first = text.trim().split(/(?<=[.!?])\s|\n/)[0] ?? ""
+    return first.length > 100 ? `${first.slice(0, 99)}…` : first
+}
+
+export function memoryResumo(memory: Pick<RemoteMemory, "title" | "text">): string {
+    return memory.title?.trim() || provisionalTitle(memory.text)
+}
+
+export function toMemoryDto(memory: RemoteMemory, names: ReadonlyMap<string, string>, options: { withOrigin?: boolean } = {}): MemoryDto {
+    const origin = originOf(memory)
+    const byAgent = origin?.source === ORIGIN_AGENT.source
+    const byUser = origin?.source === ORIGIN_USER_SOURCE
+    return {
+        id: memory.id,
+        texto: memory.text,
+        resumo: memoryResumo(memory),
+        ...(options.withOrigin ? { origem: byAgent ? ("agente" as const) : ("usuario" as const) } : {}),
+        autor: byAgent ? ORIGIN_AGENT.label : byUser && origin?.label ? (names.get(origin.label) ?? null) : null,
+        criadaEm: new Date(memory.created_at).toISOString(),
+        atualizadaEm: new Date(memory.updated_at).toISOString(),
+    }
+}
+
+/** Nomes dos usuários que escreveram por último (origem `usuario`). */
+export async function authorNames(memories: readonly RemoteMemory[]): Promise<Map<string, string>> {
+    const ids = memories.map(originOf).filter((origin): origin is MemoryOrigin => origin?.source === ORIGIN_USER_SOURCE && Boolean(origin.label)).map((origin) => origin.label!)
+    return ids.length ? userDisplayNames(ids) : new Map()
+}

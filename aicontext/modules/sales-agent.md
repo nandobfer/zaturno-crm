@@ -242,7 +242,7 @@ texto não ganha ferramenta do JEV; o CRM consulta o JEV nos pontos fixos de tod
 
 ### O que vai ao serviço de IA (lista positiva — `services/context-service.ts`)
 
-Configuração, instruções-base, memórias globais/da empresa/do contato, fichas ativas, atributos não
+Configuração, instruções-base, memórias globais/da empresa/do contato (blocos do Engramind, ver `engramind.md`), fichas ativas, atributos não
 internos (rótulos e opções), contato (nome, cargo), cliente (nome, cidade/UF), etapa do lead,
 campanha de origem (nome e mensagem), histórico da conversa (30 mensagens) e o **perfil de compra
 sem valores**: segmento, última compra (mês), mais comprados e compras de 24 meses ligados ao
@@ -367,13 +367,27 @@ Perguntas repetidas e o que conta como confirmado são **configuração da empre
 da integração de IA, Instruções de estilo, memórias, fichas e rótulos do roteiro de Qualificação):
 texto que manda "confirmar" o que o cliente já informou faz o agente perguntar de novo.
 
-## Memórias do agente (`contact_memories`)
+## Memórias do agente (canal do contato no Engramind)
 
 As memórias do contato criadas pelo agente — diferentes das **Memórias do vendedor** (escritas
-pela equipe na ficha, até 8 ativas). Só o agente cria, pelas ferramentas; cada uma gera a pílula
-"Nova memória · {resumo}" / "Memória atualizada · …" / "Memória removida · …". Até 20 ativas por
-contato (a mais antiga sai). Com `conversations.contact_memories` a equipe edita (formatada pelo
-"Resumo") e exclui (arquiva); sem ela, só lê.
+pela equipe na ficha, até 8 ativas, que continuam no Mongo em `client_memories` e não entram no
+prompt). Ficam no **Engramind** (ZC-2, ver `engramind.md`), no canal
+`zaturno/empresas/<companyId>/contatos/<contactId>` — sempre aninhado sob a empresa, criado na
+primeira memória do contato. Só o agente cria, pelas ferramentas; cada uma gera a pílula
+"Nova memória · {resumo}" / "Memória atualizada · …" / "Memória removida · …" (o resumo é o título
+da memória no Engramind). Até 20 ativas por contato (ao criar a 21ª, a menos recente é arquivada).
+Com `conversations.contact_memories` a equipe edita (texto como escrito) e exclui (arquiva); sem
+ela, só lê.
+
+- **No prompt**: o bloco do canal do contato (formato `tagged` do Engramind, linhas `#m_…: texto`)
+  entra na seção "Memórias do contato" do prompt do turno; o global + o da empresa entram em
+  "Memórias e instruções permanentes" (prompt de sistema). As ferramentas
+  `atualizar_memoria_contato`/`remover_memoria_contato` recebem o id do bloco (com ou sem `#`); um id
+  de outro canal (outro contato ou outra empresa) responde "Memória não encontrada" sem gravar.
+- **Engramind fora do ar**: o contexto usa o último bloco em cache (`engramind_context_cache`) e o
+  turno nunca quebra; as gravações das ferramentas vão para a fila `engramind_pending_writes` (a
+  criação ganha o id `pendente:<chave>`, aceito pelas próprias ferramentas) e são entregues pela
+  rotina `engramind-entregar-pendencias` quando ele volta. A equipe recebe 503 acionável.
 
 - **Onde aparecem** (bloco **Memórias do agente**, `AgentMemoriesSection`, que reutiliza o
   `MemoryList`): no painel lateral do Atendimento (as do contato da conversa, com estado vazio) e

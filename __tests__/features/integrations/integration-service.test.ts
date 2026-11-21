@@ -141,6 +141,16 @@ describe('updateIntegration', () => {
     expect(mocks.updateOne).not.toHaveBeenCalled()
   })
 
+  it('o token do agente e o segredo do webhook do Engramind só são gravados pela configuração automática', async () => {
+    mocks.loadStoredIntegration.mockResolvedValue(null)
+    for (const key of ['agentToken', 'webhookSecret']) {
+      const error = await updateIntegration('engramind', { secrets: { [key]: { action: 'set', value: 'eng.tk_x.segredo' } } }, actor).catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(IntegrationUpdateError)
+      expect((error as Error).message).toBe('Este segredo é gravado pela configuração automática da integração')
+    }
+    expect(mocks.updateOne).not.toHaveBeenCalled()
+  })
+
   it('cria o documento no primeiro salvamento quando não houve seed', async () => {
     mocks.loadStoredIntegration.mockResolvedValue(null)
     await updateIntegration('storage_s3', { debugMode: true }, actor)

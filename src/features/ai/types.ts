@@ -50,6 +50,4 @@ export interface MemoryDto {
 
 export interface MemoryMutationResult {
     memoria: MemoryDto
-    /** `false` quando o Resumo estava indisponível e o texto foi salvo como escrito. */
-    formatadaPorIa: boolean
 }

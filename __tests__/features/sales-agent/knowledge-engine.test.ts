@@ -34,7 +34,7 @@ const context = (patch: Partial<AgentContext> = {}, substitutoAtributos: string[
   config: { ...DEFAULT_SALES_AGENT_CONFIG, geral: { ...DEFAULT_SALES_AGENT_CONFIG.geral, nome: 'Ana' }, conhecimento: { familiaAtributo: null, substitutoAtributos } },
   instrucoesBase: 'Base',
   maxMessageLength: 700,
-  memorias: { globais: [], empresa: [], contato: [] },
+  memorias: { permanentes: '', contato: '' },
   fichas: [],
   atributos,
   familiaRotulo: null,

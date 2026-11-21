@@ -9,7 +9,7 @@ const GLOBAL = { escopo: "global", companyId: null } as const
 /** GET /api/ai/memories — memórias globais do Agente Vendedor (todas as empresas). */
 export const GET = withAuthRoute(async () => ok(await listAgentMemories(GLOBAL)), { permission: "integrations.ai.view" })
 
-/** POST /api/ai/memories — cria (formatada e resumida pelo uso "Resumo"). */
+/** POST /api/ai/memories — cria no canal global do Engramind (o título vem do Redator). */
 export const POST = withAuthRoute(
     async ({ req, auth }) => {
         const body = await parseBody(req, memoryInputSchema)

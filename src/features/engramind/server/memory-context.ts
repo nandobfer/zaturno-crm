@@ -1,0 +1,115 @@
+import { createHash } from "node:crypto"
+import { dbConnect } from "@/lib/db"
+import { loggerFor } from "@/lib/logger"
+import { assertChannelSelection } from "../constants"
+import { agentTarget, clientFor, engramindConnection } from "./client"
+import { ENGRAMIND_STATE_ID, EngramindContextCache, EngramindState } from "./models"
+import { messageOf, publishEngramind } from "./shared"
+
+/**
+ * Contexto das memórias do Agente Vendedor (ZC-2): o bloco pronto do Engramind (`GET /v1/context`,
+ * formato `tagged`, com os ids `#m_…`), pedido com o token do agente nos canais do turno, com
+ * `If-None-Match` (o `304` reaproveita o bloco). Cada resposta boa vira o cache persistente daqueles canais
+ * (`engramind_context_cache`); com o Engramind fora do ar ou sem token, o turno usa o último bloco em cache
+ * (log `warn`) ou segue sem memórias. Integração não configurada: sem memórias, sem aviso. **Nunca lança.**
+ */
+
+const CONTEXT_TIMEOUT_MS = 5_000
+export const CONTEXT_FORMAT = "tagged"
+
+export interface MemoryContextResult {
+    block: string
+    source: "live" | "cache" | "none"
+    cachedAt: string | null
+    reason: string | null
+}
+
+export const contextCacheKey = (channels: readonly string[]) => createHash("sha256").update(`agente-vendedor|${CONTEXT_FORMAT}|${[...channels].sort().join(",")}`).digest("hex")
+
+async function markHealth(ok: boolean, reason: string | null): Promise<void> {
+    const state = await EngramindState.findById(ENGRAMIND_STATE_ID).select({ memoryContext: 1 }).lean()
+    const wasUnavailable = Boolean(state?.memoryContext?.unavailableSince)
+    const now = new Date()
+    const next = ok
+        ? { lastOkAt: now, unavailableSince: null, lastError: null }
+        : { lastOkAt: state?.memoryContext?.lastOkAt ?? null, unavailableSince: state?.memoryContext?.unavailableSince ?? now, lastError: reason }
+    await EngramindState.updateOne({ _id: ENGRAMIND_STATE_ID }, { $set: { memoryContext: next } }, { upsert: true })
+    if (wasUnavailable === ok) await publishEngramind({ type: "memories.context" })
+}
+
+/** Bloco dos canais `channels` da empresa `companyId` (`null` = só o global). */
+export async function getMemoryContext(companyId: string | null, channels: readonly string[]): Promise<MemoryContextResult> {
+    const log = loggerFor({ ...(companyId ? { companyId } : {}), feature: "engramind" })
+    let selection: string[]
+    try {
+        selection = assertChannelSelection(channels, companyId)
+    } catch (error) {
+        log.error({ err: messageOf(error) }, "[engramind] seleção de canais inválida: turno sem memórias")
+        return { block: "", source: "none", cachedAt: null, reason: messageOf(error) }
+    }
+    if (!(await engramindConnection().catch(() => null))) return { block: "", source: "none", cachedAt: null, reason: "Engramind não configurado" }
+    let cached: Awaited<ReturnType<typeof readCache>> = null
+    try {
+        await dbConnect()
+        cached = await readCache(selection)
+    } catch (error) {
+        log.warn({ err: messageOf(error) }, "[engramind] cache do contexto das memórias ilegível")
+    }
+    try {
+        const target = await agentTarget()
+        if (!target) throw new Error("token do Agente Vendedor indisponível (execute a configuração automática em Integrações › Engramind)")
+        const client = clientFor(target.baseUrl, target.token)
+        const view = await client.context({ channels: selection, format: CONTEXT_FORMAT, ifNoneMatch: cached && !cached.dirty ? cached.version : null }, { timeoutMs: CONTEXT_TIMEOUT_MS })
+        const now = new Date()
+        if (view === null && cached) {
+            await EngramindContextCache.updateOne({ _id: cached._id }, { $set: { fetchedAt: now } })
+            await markHealth(true, null).catch(() => undefined)
+            return { block: cached.content, source: "live", cachedAt: now.toISOString(), reason: null }
+        }
+        if (!view) throw new Error("o Engramind respondeu sem o contexto")
+        const content = typeof view.content === "string" ? view.content : ""
+        await EngramindContextCache.updateOne(
+            { _id: contextCacheKey(selection) },
+            { $set: { companyId, channels: selection, content, version: view.version ?? "", dirty: false, fetchedAt: now } },
+            { upsert: true },
+        )
+        await markHealth(true, null).catch(() => undefined)
+        return { block: content, source: "live", cachedAt: now.toISOString(), reason: null }
+    } catch (error) {
+        const reason = messageOf(error)
+        log.warn({ channels: selection, err: reason, cache: Boolean(cached) }, cached ? "[engramind] contexto das memórias indisponível: o turno usa o cache" : "[engramind] contexto das memórias indisponível: turno sem memórias")
+        await markHealth(false, reason).catch(() => undefined)
+        if (cached) return { block: cached.content, source: "cache", cachedAt: new Date(cached.fetchedAt).toISOString(), reason }
+        return { block: "", source: "none", cachedAt: null, reason }
+    }
+}
+
+async function readCache(channels: readonly string[]) {
+    return EngramindContextCache.findById(contextCacheKey(channels)).lean()
+}
+
+/** Webhook: os blocos dos canais alterados voltam a ser pedidos sem `If-None-Match`. */
+export async function markContextDirty(channel: string | null | undefined): Promise<void> {
+    if (!channel) return
+    await dbConnect()
+    await EngramindContextCache.updateMany({ channels: channel }, { $set: { dirty: true } })
+}
+
+export interface MemoryContextHealth {
+    unavailable: boolean
+    since: string | null
+    lastOkAt: string | null
+    reason: string | null
+}
+
+export async function memoryContextHealth(): Promise<MemoryContextHealth> {
+    await dbConnect()
+    const state = await EngramindState.findById(ENGRAMIND_STATE_ID).select({ memoryContext: 1 }).lean()
+    const health = state?.memoryContext
+    return {
+        unavailable: Boolean(health?.unavailableSince),
+        since: health?.unavailableSince ? new Date(health.unavailableSince).toISOString() : null,
+        lastOkAt: health?.lastOkAt ? new Date(health.lastOkAt).toISOString() : null,
+        reason: health?.lastError ?? null,
+    }
+}

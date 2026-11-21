@@ -10,7 +10,7 @@ export const GET = withCompanyRoute(async ({ ctx }) => {
     return ok(await listAgentMemories({ escopo: "empresa", companyId: ctx.companyId }))
 }, { permission: "sales_agent.configure" })
 
-/** POST /api/{slug}/settings/sales-agent/memories — cria (formatada e resumida pelo uso "Resumo"). */
+/** POST /api/{slug}/settings/sales-agent/memories — cria no canal da empresa no Engramind (o título vem do Redator). */
 export const POST = withCompanyRoute(async ({ req, ctx }) => {
     await assertCanConfigure(ctx)
     const body = await parseBody(req, memoryInputSchema)

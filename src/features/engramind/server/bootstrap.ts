@@ -1,0 +1,212 @@
+import { randomBytes } from "node:crypto"
+import { engramindCodeOf, type EngramindClient } from "@engramind/client/server"
+import { dbConnect } from "@/lib/db"
+import { Company } from "@/lib/db/models/Company"
+import {
+    AGENT_DESCRIPTION,
+    AGENT_IDENTITY,
+    AGENT_NAME,
+    AGENT_SLUG,
+    AGENT_TOKEN_SCOPES,
+    COMPANIES_SUBSCRIPTION_TARGET,
+    ENGRAMIND_APP,
+    GLOBAL_CHANNEL,
+    GLOBAL_CHANNEL_DESCRIPTION,
+    GLOBAL_CHANNEL_NAME,
+    companyChannel,
+    companyChannelName,
+} from "../constants"
+import type { BootstrapDto, BootstrapStepDto } from "../types"
+import { clientFor, engramindConnection, webhookUrlOf, writeEngramindSecrets, type EngramindConnection } from "./client"
+import { ensureChannel, ensureSubscription } from "./channels"
+import { ENGRAMIND_STATE_ID, EngramindState, type BootstrapStepRecord } from "./models"
+import { AcaoAuditoria, auditEngramind, engramindLog, messageOf, publishEngramind } from "./shared"
+
+/**
+ * Configuração automática da rede do Agente Vendedor no Engramind (idempotente; "Repetir configuração
+ * automática"). Tudo com o token de app:
+ * 1. `whoami` (exige `kind: app` do app `zaturno`);
+ * 2. o agente `zaturno/agente-vendedor` (existente é reaproveitado, desativado é reativado);
+ * 3. o canal global `zaturno/vendedor/global`, criado pela assinatura exata `inject`, e o prefixo
+ *    `zaturno/empresas/*` (`inject`);
+ * 4. os canais das empresas existentes (`zaturno/empresas/<companyId>`, assinatura exata `inject`);
+ * 5. o token `agent` `read+write+delete`, cifrado na integração (reemitido quando falta, foi revogado,
+ *    expirou ou tem outros escopos; o anterior é revogado);
+ * 6. o webhook `<URL pública>/api/engramind/webhook` com segredo novo (pulado se já está igual).
+ * Cada passo é auditado e logado, sem segredos. Uma falha para no passo e mantém os anteriores.
+ */
+
+type StepResult = { status: BootstrapStepRecord["status"]; message: string }
+
+export const BOOTSTRAP_STEPS = [
+    { id: "whoami", label: "Validar o token do app" },
+    { id: "agent", label: "Agente Vendedor" },
+    { id: "subscriptions", label: "Canal global e assinaturas" },
+    { id: "companies", label: "Canais das empresas" },
+    { id: "token", label: "Token do agente" },
+    { id: "webhook", label: "Webhook" },
+] as const
+
+type StepId = (typeof BOOTSTRAP_STEPS)[number]["id"]
+
+export class BootstrapTokenError extends Error {}
+
+/** Valida o token configurado: precisa ser `kind: app` do app `zaturno`. */
+export async function assertAppToken(client: EngramindClient): Promise<void> {
+    const me = await client.whoami()
+    if (me.kind !== "app") throw new BootstrapTokenError(`O token configurado é do tipo "${me.kind}": use um token de app (kind: app) do app ${ENGRAMIND_APP}, emitido no Opex.`)
+    if (me.app?.slug !== ENGRAMIND_APP) throw new BootstrapTokenError(`O token é do app "${me.app?.slug ?? "?"}": use um token de app do app ${ENGRAMIND_APP}, emitido no Opex.`)
+}
+
+async function ensureAgent(client: EngramindClient): Promise<StepResult> {
+    try {
+        const agent = await client.agents.create({ app: ENGRAMIND_APP, slug: AGENT_IDENTITY, name: AGENT_NAME, description: AGENT_DESCRIPTION })
+        if (agent.disabled_at) await client.agents.update(AGENT_SLUG, { disabled: false })
+        return { status: "ok", message: agent.created === false ? `${AGENT_SLUG} já existia` : `${AGENT_SLUG} criado` }
+    } catch (error) {
+        if (engramindCodeOf(error) !== "SLUG_ALREADY_EXISTS") throw error
+        const current = await client.agents.get(AGENT_SLUG)
+        await client.agents.update(AGENT_SLUG, { name: AGENT_NAME, description: AGENT_DESCRIPTION, ...(current.disabled_at ? { disabled: false } : {}) })
+        return { status: "ok", message: current.disabled_at ? `${AGENT_SLUG} reativado` : `${AGENT_SLUG} já existia` }
+    }
+}
+
+async function ensureBaseSubscriptions(client: EngramindClient): Promise<StepResult> {
+    const global = await ensureChannel(GLOBAL_CHANNEL, { name: GLOBAL_CHANNEL_NAME, description: GLOBAL_CHANNEL_DESCRIPTION }, { force: true, client })
+    const prefix = await ensureSubscription(client, COMPANIES_SUBSCRIPTION_TARGET, "inject")
+    return { status: "ok", message: `Canal global ${global === "created" ? "criado" : global === "restored" ? "restaurado" : "existente"}; prefixo ${COMPANIES_SUBSCRIPTION_TARGET} ${prefix.created ? "assinado" : "já assinado"}` }
+}
+
+async function ensureCompanyChannels(client: EngramindClient): Promise<StepResult> {
+    const companies = await Company.find({}).select("nome").lean()
+    const counts = { created: 0, restored: 0, exists: 0 }
+    const failures: string[] = []
+    for (const company of companies) {
+        const id = String(company._id)
+        try {
+            counts[await ensureChannel(companyChannel(id), { name: companyChannelName(company.nome), description: `Instruções que o Agente Vendedor segue na empresa ${company.nome}.` }, { force: true, client })]++
+        } catch (error) {
+            failures.push(id)
+            engramindLog.warn({ companyId: id, err: messageOf(error) }, "[engramind] canal da empresa não configurado")
+        }
+    }
+    const message = `${companies.length - failures.length}/${companies.length} empresas com canal (${counts.created} criados, ${counts.restored} restaurados)`
+    if (failures.length) return { status: "warn", message: `${message} · ${failures.length} sem canal: a primeira gravação tenta de novo` }
+    return { status: "ok", message }
+}
+
+const tokenIdOf = (secret: string | null) => secret?.split(".")[1] ?? null
+const sameScopes = (scopes: readonly string[]) => scopes.length === AGENT_TOKEN_SCOPES.length && AGENT_TOKEN_SCOPES.every((scope) => scopes.includes(scope))
+
+async function listAgentTokens(client: EngramindClient) {
+    const tokens: Awaited<ReturnType<EngramindClient["tokens"]["list"]>>["tokens"] = []
+    let cursor: string | null = null
+    for (let page = 0; page < 10; page++) {
+        const result: Awaited<ReturnType<EngramindClient["tokens"]["list"]>> = await client.tokens.list({ agent: AGENT_SLUG, limit: 100, cursor })
+        tokens.push(...result.tokens)
+        cursor = result.next_cursor
+        if (!cursor) break
+    }
+    return tokens
+}
+
+async function ensureAgentToken(client: EngramindClient, connection: EngramindConnection, actorId: string): Promise<StepResult> {
+    const storedId = tokenIdOf(connection.agentToken)
+    const tokens = await listAgentTokens(client)
+    const current = storedId ? tokens.find((token) => token.id === storedId) : undefined
+    const expired = current?.expires_at ? new Date(current.expires_at).getTime() <= Date.now() : false
+    if (current && current.status === "active" && !expired && sameScopes(current.scopes)) {
+        await EngramindState.updateOne({ _id: ENGRAMIND_STATE_ID }, { $set: { agentTokenId: current.id } }, { upsert: true }).catch(() => undefined)
+        return { status: "ok", message: "Token em uso" }
+    }
+    const result = await client.tokens.issue({ kind: "agent", agent: AGENT_SLUG, scopes: [...AGENT_TOKEN_SCOPES], label: `zaturno-crm ${AGENT_IDENTITY}` })
+    if (!result.secret) throw new Error(`O Engramind não devolveu o segredo do token de ${AGENT_SLUG}`)
+    await writeEngramindSecrets({ agentToken: result.secret }, actorId)
+    await EngramindState.updateOne({ _id: ENGRAMIND_STATE_ID }, { $set: { agentTokenId: result.token.id } }, { upsert: true }).catch(() => undefined)
+    if (current && current.status === "active") {
+        await client.tokens.revoke(current.id).catch((error: unknown) => engramindLog.warn({ err: messageOf(error) }, "[engramind] token anterior do agente não revogado"))
+    }
+    await auditEngramind(actorId, "issue_token", AcaoAuditoria.CRIAR, { agente: AGENT_SLUG, token: result.token.id, anterior: current?.id ?? null, escopos: [...AGENT_TOKEN_SCOPES] })
+    return { status: "ok", message: "Token emitido" }
+}
+
+async function ensureWebhook(client: EngramindClient, connection: EngramindConnection, actorId: string): Promise<StepResult> {
+    if (!connection.publicAppUrl) return { status: "warn", message: "Sem URL pública do CRM (nem NEXT_PUBLIC_APP_URL): sem tempo real das memórias; o contexto continua sendo conferido a cada turno." }
+    const url = webhookUrlOf(connection.publicAppUrl)
+    const app = await client.apps.get(ENGRAMIND_APP)
+    const state = await EngramindState.findById(ENGRAMIND_STATE_ID).select({ webhookPending: 1 }).lean()
+    if (!state?.webhookPending && app.webhook?.url === url && app.webhook.secret.configured && connection.webhookSecret) return { status: "skipped", message: `Já registrado em ${url}` }
+    const secret = randomBytes(48).toString("base64url")
+    // Marcador antes de mexer: se o registro remoto ou a gravação local falhar no meio, a próxima execução
+    // não pula o passo (o segredo do Engramind e o local podem estar diferentes).
+    await EngramindState.updateOne({ _id: ENGRAMIND_STATE_ID }, { $set: { webhookPending: true } }, { upsert: true })
+    await client.apps.updateWebhook(ENGRAMIND_APP, { url, secret })
+    await writeEngramindSecrets({ webhookSecret: secret }, actorId)
+    await EngramindState.updateOne({ _id: ENGRAMIND_STATE_ID }, { $set: { webhookPending: false } })
+    await auditEngramind(actorId, "update_app_webhook", AcaoAuditoria.ATUALIZAR, { url })
+    return { status: "ok", message: `Registrado em ${url}` }
+}
+
+const running = globalThis as typeof globalThis & { __engramindBootstrap?: Promise<BootstrapDto> | null }
+
+/** Roda a configuração automática (uma por vez; uma chamada concorrente espera a que está rodando). */
+export function runBootstrap(actorId: string): Promise<BootstrapDto> {
+    if (running.__engramindBootstrap) return running.__engramindBootstrap
+    const job = execute(actorId).finally(() => {
+        running.__engramindBootstrap = null
+    })
+    running.__engramindBootstrap = job
+    return job
+}
+
+async function execute(actorId: string): Promise<BootstrapDto> {
+    await dbConnect()
+    const connection = await engramindConnection()
+    const steps: BootstrapStepRecord[] = BOOTSTRAP_STEPS.map((step) => ({ ...step, status: "pending", message: "", at: new Date() }))
+    const save = async (ok: boolean) => {
+        await EngramindState.updateOne({ _id: ENGRAMIND_STATE_ID }, { $set: { bootstrap: { ranAt: new Date(), ok, steps } } }, { upsert: true })
+        await publishEngramind({ type: "bootstrap.updated" })
+    }
+    if (!connection) {
+        steps[0] = { ...steps[0]!, status: "error", message: "Configure a URL base do Engramind e o token do app antes", at: new Date() }
+        await save(false)
+        return toDto(steps, false)
+    }
+    const client = clientFor(connection.baseUrl, connection.appToken)
+    const work: Record<StepId, () => Promise<StepResult>> = {
+        whoami: async () => {
+            await assertAppToken(client)
+            return { status: "ok", message: `Token de app do app ${ENGRAMIND_APP}` }
+        },
+        agent: () => ensureAgent(client),
+        subscriptions: () => ensureBaseSubscriptions(client),
+        companies: () => ensureCompanyChannels(client),
+        token: () => ensureAgentToken(client, connection, actorId),
+        webhook: () => ensureWebhook(client, connection, actorId),
+    }
+    let ok = true
+    for (let index = 0; index < steps.length; index++) {
+        const step = steps[index]!
+        try {
+            const result = await work[step.id as StepId]()
+            steps[index] = { ...step, ...result, at: new Date() }
+            engramindLog.info({ step: step.id, status: result.status }, `[engramind] configuração automática: ${step.label}`)
+        } catch (error) {
+            ok = false
+            const message = engramindCodeOf(error) === "AUTH_INVALID" ? "O Engramind recusou o token do app (ENGRAMIND_AUTH_INVALID): emita outro no Opex e reconfigure a integração." : messageOf(error)
+            steps[index] = { ...step, status: "error", message, at: new Date() }
+            engramindLog.warn({ step: step.id, err: message }, `[engramind] configuração automática parou em: ${step.label}`)
+            await auditEngramind(actorId, `bootstrap.${step.id}`, AcaoAuditoria.EXECUTAR, { status: "error", mensagem: message })
+            break
+        }
+        await auditEngramind(actorId, `bootstrap.${step.id}`, AcaoAuditoria.EXECUTAR, { status: steps[index]!.status, mensagem: steps[index]!.message })
+        await save(false)
+    }
+    const finalOk = ok && steps.every((step) => step.status !== "error" && step.status !== "pending")
+    await save(finalOk)
+    return toDto(steps, finalOk)
+}
+
+function toDto(steps: readonly BootstrapStepRecord[], ok: boolean): BootstrapDto {
+    return { ok, ranAt: new Date().toISOString(), steps: steps.map((step): BootstrapStepDto => ({ id: step.id, label: step.label, status: step.status, message: step.message, at: new Date(step.at).toISOString() })) }
+}

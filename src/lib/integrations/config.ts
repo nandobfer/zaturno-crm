@@ -58,6 +58,7 @@ export interface IntegrationConfigMap {
     ai_deepseek: { apiKey?: string }
     ai_jev: { apiKey?: string }
     atendimento: { perfilNoBalao: ServicePerfilNoBalao }
+    engramind: { baseUrl?: string; publicAppUrl?: string; appToken?: string; webhookSecret?: string; agentToken?: string }
 }
 
 export type SecretSource = "db" | "env" | "none"

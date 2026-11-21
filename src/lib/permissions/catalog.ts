@@ -478,6 +478,16 @@ export const PERMISSION_TREE = [
                 ],
             },
             {
+                id: "integracao-engramind",
+                label: "Engramind (memórias do Agente Vendedor)",
+                viewKey: "integrations.engramind.view",
+                children: [
+                    { key: "integrations.engramind.view", label: "Visualizar" },
+                    { key: "integrations.engramind.edit", label: "Editar a conexão, executar a configuração automática e a fila de pendências", sensitive: true },
+                    { key: "integrations.engramind.explore", label: "Explorar a API" },
+                ],
+            },
+            {
                 id: "integracao-atendimento",
                 label: "Atendimento",
                 viewKey: "integrations.atendimento.view",

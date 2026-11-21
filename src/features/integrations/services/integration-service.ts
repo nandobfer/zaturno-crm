@@ -237,6 +237,8 @@ export async function updateIntegration(
         if (!action) continue
         // A API key dos provedores de IA é gravada só pelo chaveiro (rotas `/api/ai/providers/{provider}/keys`).
         if (def.secretFields.some((field) => field.key === key && field.keyRing)) throw new IntegrationUpdateError("Gerencie esta chave na lista Chaves de API do provedor")
+        // Segredos gravados só pela configuração automática (ex.: token do agente do Engramind).
+        if (def.secretFields.some((field) => field.key === key && field.managed)) throw new IntegrationUpdateError("Este segredo é gravado pela configuração automática da integração")
         if (action.action === "clear") {
             $set[`secretValues.${key}`] = null
             previousData[key] = before.secretSources[key] === "none" ? "(vazio)" : "(configurado)"

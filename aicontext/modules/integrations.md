@@ -288,7 +288,9 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   agendar). `withBuiltInJobs` (`config.ts`) acrescenta à lista salva as rotinas internas de
   `DEFAULT_CRON_JOBS` que faltam, para uma rotina nova aparecer também em quem já salvou os Crons.
   Hoje: `integrations-health-check`, `precos-virada-vigencia` (diária às 00:00, nasce ligada:
-  avisa as telas das empresas com preço de produto começando no dia — `offers.md`).
+  avisa as telas das empresas com preço de produto começando no dia — `offers.md`) e
+  `engramind-entregar-pendencias` (a cada minuto, nasce ligada: entrega as memórias do Agente
+  Vendedor que o Engramind recusou por estar fora do ar — `engramind.md`).
 - Tick por minuto em cada instância (ou por invocação do Vercel Cron); cada rotina é reivindicada atomicamente em
   `integration_cron_jobs` (lease `lockedUntil` de 15 min) — só uma instância executa. A
   reivindicação já avança `nextRunAt`, então falha não repete no minuto seguinte.
@@ -451,6 +453,15 @@ e na Vercel (tick do Vercel Cron). O Garimpeiro lê só as compras guardadas (`c
 Mesmo motor no Docker e na Vercel. Detalhe em `modules/portfolios.md`, `modules/clients.md`
 ("Importância do cliente") e `modules/my-day.md`.
 
+### Engramind (memórias do Agente Vendedor)
+
+Integração `engramind` (abas **Geral** e **Rede de memórias**): URL base (`ENGRAMIND_BASE_URL`), URL
+pública do CRM (vazio = `NEXT_PUBLIC_APP_URL`) e token do app (`ENGRAMIND_APP_TOKEN`). O token do
+agente e o segredo do webhook são campos privados `managed` (gravados só pela configuração
+automática; o PATCH genérico recusa e a tela não os mostra). Permissões
+`integrations.engramind.view`/`.edit`/`.explore`. Rotina interna `engramind-entregar-pendencias`
+(a cada minuto, nasce ligada). Detalhes em `engramind.md`.
+
 ### Storage S3 — abas Geral e Consumo
 
 A página `/administracao/integracoes/storage_s3` usa abas (`StorageEditorForm` em
@@ -516,6 +527,10 @@ A página `/administracao/integracoes/storage_s3` usa abas (`StorageEditorForm` 
 | `GET /api/openapi.json` | pública | Especificação OpenAPI 3.1 da API do CRM |
 | `GET /api/docs` | pública | Swagger UI da API do CRM |
 | `GET/POST /api/routines/scheduler-tick` | Bearer `CRON_SECRET` ou cron secret | Tick do agendador (Vercel Cron) |
+| `GET /api/engramind/connection` | `integrations.engramind.view` | Estado do Engramind (configuração automática, saúde do contexto, pendências; sem segredos) |
+| `POST /api/engramind/connection/bootstrap` | `integrations.engramind.edit` | Executa/repete a configuração automática |
+| `POST /api/engramind/pending-writes` · `DELETE …/{id}` | `integrations.engramind.edit` | Entregar agora / descartar uma pendência |
+| `POST /api/engramind/webhook` | pública (assinatura HMAC) | Eventos do Engramind |
 | `GET /api/storage/usage?from&to` | `integrations.storage_s3.view` | Consumo do storage no período (total, por recurso, por empresa); 400 período inválido |
 | `GET /api/storage/occupancy` | `integrations.storage_s3.view` | Espaço ocupado agora (listagem do bucket); 502 storage indisponível |
 
