@@ -1,15 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ getAuthEntry: vi.fn(), signupOpen: vi.fn(), plans: vi.fn(), currentLegal: vi.fn() }))
+const mocks = vi.hoisted(() => ({ getAuthEntry: vi.fn(), signupOpen: vi.fn(), plans: vi.fn(), currentLegal: vi.fn(), landing: vi.fn() }))
 
 vi.mock('@/lib/auth/server', () => ({ getAuthEntry: mocks.getAuthEntry }))
 vi.mock('@/features/auth/services/signup-settings', () => ({ isSignupAvailable: mocks.signupOpen }))
 vi.mock('@/features/plans/services/plans-service', () => ({ getPublicPlans: mocks.plans }))
 vi.mock('@/features/legal/services/legal-service', () => ({ getCurrentLegal: mocks.currentLegal }))
+vi.mock('@/features/landing/services/landing-service', () => ({ getPublicLandingContent: mocks.landing }))
 vi.mock('@/features/landing/components/LandingPage', () => ({ LandingPage: () => null }))
 vi.mock('@/features/legal/components/PublicLegalPage', () => ({ PublicLegalPage: () => null }))
 
-import Home, { metadata } from '@/app/page'
+import Home, { generateMetadata } from '@/app/page'
+import { DEFAULT_LANDING_CONTENT } from '@/features/landing/content'
 import TermosPage from '@/app/termos/page'
 import PrivacidadePage from '@/app/privacidade/page'
 import { LandingPage } from '@/features/landing/components/LandingPage'
@@ -22,6 +24,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.signupOpen.mockResolvedValue(true)
   mocks.plans.mockResolvedValue(plans)
+  mocks.landing.mockResolvedValue(DEFAULT_LANDING_CONTENT)
 })
 
 describe('página de apresentação em / (ZC-9)', () => {
@@ -29,7 +32,7 @@ describe('página de apresentação em / (ZC-9)', () => {
     mocks.getAuthEntry.mockResolvedValue({ status: 'signed-out' })
     const element = (await Home()) as Element
     expect(element.type).toBe(LandingPage)
-    expect(element.props).toEqual({ signedIn: false, signupOpen: true, plans })
+    expect(element.props).toEqual({ signedIn: false, signupOpen: true, plans, content: DEFAULT_LANDING_CONTENT })
   })
 
   it('com sessão (inclusive sem perfil ativo): "Acessar meus CRMs"; cadastro fechado chega à página', async () => {
@@ -40,10 +43,19 @@ describe('página de apresentação em / (ZC-9)', () => {
     }
   })
 
-  it('indexável, com título e descrição de marketing', () => {
+  it('indexável, com título e descrição de marketing (de fábrica)', async () => {
+    const metadata = await generateMetadata()
     expect(metadata.robots).toEqual({ index: true, follow: true })
     expect(metadata.title).toEqual({ absolute: expect.stringContaining('Zaturno CRM') })
     expect(typeof metadata.description).toBe('string')
+  })
+
+  it('ZC-14: título, descrição e conteúdo vêm da versão vigente da integração Landing Page', async () => {
+    const content = { ...DEFAULT_LANDING_CONTENT, seo: { titulo: 'Título publicado', descricao: 'Descrição publicada' } }
+    mocks.landing.mockResolvedValue(content)
+    mocks.getAuthEntry.mockResolvedValue({ status: 'signed-out' })
+    expect(await generateMetadata()).toMatchObject({ title: { absolute: 'Título publicado' }, description: 'Descrição publicada', robots: { index: true, follow: true } })
+    expect(((await Home()) as Element).props.content).toBe(content)
   })
 })
 

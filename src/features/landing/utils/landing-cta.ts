@@ -1,5 +1,5 @@
 import { APP_HOME_PATH } from "@/lib/auth/paths"
-import { LANDING_CTA } from "../content"
+import type { LandingContent } from "../schemas"
 
 export interface LandingCta {
     label: string
@@ -14,12 +14,13 @@ export interface LandingCtas {
 
 /**
  * Botões da página de apresentação (regra única do topo, do início e do convite final). Com sessão: só "Acessar meus
- * CRMs" (início do app). Sem sessão: "Testar agora" (cadastro; com o cadastro fechado, a entrada) e "Entrar".
+ * CRMs" (início do app). Sem sessão: "Testar agora" (cadastro; com o cadastro fechado, a entrada) e "Entrar". Os
+ * textos vêm da integração "Landing Page" (ZC-14); os destinos são sempre estes.
  */
-export function landingCtas({ signedIn, signupOpen }: { signedIn: boolean; signupOpen: boolean }): LandingCtas {
-    if (signedIn) return { primary: { label: LANDING_CTA.myCrms, href: APP_HOME_PATH }, secondary: null }
+export function landingCtas({ signedIn, signupOpen, labels }: { signedIn: boolean; signupOpen: boolean; labels: LandingContent["botoes"] }): LandingCtas {
+    if (signedIn) return { primary: { label: labels.acessarMeusCrms, href: APP_HOME_PATH }, secondary: null }
     return {
-        primary: { label: LANDING_CTA.signUp, href: signupOpen ? "/sign-up" : "/sign-in" },
-        secondary: { label: LANDING_CTA.signIn, href: "/sign-in" },
+        primary: { label: labels.testarAgora, href: signupOpen ? "/sign-up" : "/sign-in" },
+        secondary: { label: labels.entrar, href: "/sign-in" },
     }
 }

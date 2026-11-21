@@ -226,6 +226,13 @@ const testTermos: IntegrationTester = async ({ emit }) => {
     return vigente ? "Termos publicados" : "Termos não publicados"
 }
 
+const testLanding: IntegrationTester = async ({ emit }) => {
+    const { getLandingOverview } = await import("@/features/landing/services/landing-service")
+    const { vigente } = await getLandingOverview()
+    emit("success", vigente ? `Versão vigente: ${vigente.versao}` : "Nenhuma versão publicada: a página de apresentação usa os textos de fábrica")
+    return vigente ? "Página de apresentação publicada" : "Página de apresentação com os textos de fábrica"
+}
+
 export const INTEGRATION_TESTERS: Record<IntegrationId, IntegrationTester> = {
     auth: testAuth,
     pusher: testPusher,
@@ -240,5 +247,6 @@ export const INTEGRATION_TESTERS: Record<IntegrationId, IntegrationTester> = {
     tema: testTema,
     planos: testPlanos,
     termos: testTermos,
+    landing: testLanding,
     ...AI_TESTERS,
 }

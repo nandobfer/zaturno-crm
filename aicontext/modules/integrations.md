@@ -234,6 +234,46 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   termos"); `/termos` e `/privacidade` mostram a vigente (`modules/landing.md`). O Markdown é renderizado por
   `src/components/crm/markdown.tsx` (`react-markdown` + `remark-gfm`, HTML cru ignorado, links em nova aba).
 
+### Landing Page (página de apresentação versionada, ZC-14)
+
+> **Decisão do dono (ZC-14, 21/11/2026):** "vamos criar uma nova integração 'Landing Page' onde configuraremos os textos
+> da LP, ordenaremos suas seções, etc. Aqui pode ser parecido com os termos de uso e privacidade, publicando uma versão
+> nova a cada alteração e podendo voltar para versões anteriores ou voltar para a atual sem perdas". No planejamento
+> (ZC-13/ZC-14): todo texto da página entra (inclusive botões, menu, buscadores e o selo do plano em destaque; ficam
+> fixos "Em desenvolvimento" e os nomes dos links legais), seções podem ser ordenadas **e escondidas**, listas editáveis
+> com limites e a **rede de partículas do início** vira interruptor (de fábrica: ligada).
+
+- Integração só de configuração, global, em `/administracao/integracoes/landing`, card próprio
+  `components/landing/LandingPageCard` (sem campos no catálogo, sem `explore`). Permissões
+  `integrations.landing.view` + `.edit` (sensível: "Publicar novas versões da página de apresentação").
+- **Dados**: `landing_versions` (`versao` única e imutável, `conteudo` inteiro validado por `landingContentSchema` em
+  `src/features/landing/schemas.ts`, `notas` até 500, `publicadoPor`, `publicadoEm`). A vigente é a maior versão; sem
+  nenhuma, vale o conteúdo de fábrica (`DEFAULT_LANDING_CONTENT`, `src/features/landing/content.ts`).
+- **Conteúdo**: buscadores (título até 70, descrição até 160), botões (3 textos; os destinos não mudam), início
+  (sobretítulo, título, trecho em destaque, subtítulo e 0–5 destaques), Recursos (nome no menu, sobretítulo, título,
+  descrição e 1–9 cartões com ícone de uma lista fixa de 6), Como funciona (nome no menu, sobretítulo, título e 1–6
+  passos), Planos (nome no menu, sobretítulo, título, descrição e o selo do plano em destaque; planos e preços ficam na
+  integração Planos), convite final (título e texto), rodapé (frase), `secoes` (as 4 do meio, cada uma uma vez, na ordem
+  e com `visivel`) e `particulas.redeNoInicio`.
+- **Card "Página de apresentação"**: rascunho a partir da vigente (ou da fábrica) em abas (Seções, Início, Recursos,
+  Como funciona, Planos, Convite final, Rodapé, Botões, Buscadores; ponto vermelho na aba com erro e, ao publicar com
+  erro, a primeira aba com erro abre). Seções: lista de arrastar com "Mostrar" por seção e o interruptor "Rede de
+  partículas no início". Listas: arrastar, adicionar até o limite e remover respeitando o mínimo. "Resumo das mudanças
+  (opcional)", **Voltar para a vigente** (ou "para o de fábrica"; descarta o rascunho) e **Publicar nova versão** com
+  confirmação ("A página de apresentação passa a usar a versão N imediatamente…"). Conteúdo igual ao da vigente não é
+  publicado ("O conteúdo é igual ao da versão vigente."). Sem `edit`, só a leitura da vigente.
+- **Histórico de versões**: versão, data, quem publicou, resumo, selo "Vigente", **Ver** (modal com a leitura da versão)
+  e, para quem publica, **Restaurar** (no histórico e no modal): o conteúdo daquela versão vai ao rascunho, com o aviso
+  "Rascunho com o conteúdo da versão N…" (se houver alteração não publicada, pede confirmação antes de substituir).
+  Publicar gera a versão seguinte com aquele conteúdo; nada do histórico é apagado.
+- **Rotas**: `GET /api/integrations/landing/versions` (vigente + 200 últimas; `?versao=N` → conteúdo, 404 se não existe)
+  e `POST` (publica, 201; 400 `LANDING_UNCHANGED`; corrida pelo índice único → 409 `VERSION_CONFLICT`). Auditoria
+  `LandingPagePlataforma`/`PUBLICAR` (versão, notas, ordem das seções e a rede do início), evento `landing-published`
+  (`{ versao }`) em `private-integration-landing` só depois de gravar.
+- **Efeito**: a página `/` lê a vigente a cada acesso (`getPublicLandingContent`, nunca lança: banco fora do ar ou
+  conteúdo inválido → fábrica) e o título/descrição nos buscadores vêm dela (`generateMetadata`). Ver
+  `modules/landing.md`.
+
 ### Atendimento (preferências)
 
 - Integração só de configuração (sem serviço externo nem segredo), global, em

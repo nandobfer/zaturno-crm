@@ -24,17 +24,18 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
 - Com sessão: só **"Acessar meus CRMs"** → `/inicio`.
 - Os mesmos botões no topo, no início e no convite final.
 
-## Seções (ordem)
+## Seções (ordem de fábrica; a vigente vem da integração)
 
 1. **Topo fixo** (`LandingHeader`): transparente sobre o início e com fundo `bg-surface` translúcido e borda ao rolar;
    logo `ZaturnoLogo` (`crm`, negativo), âncoras Recursos / Como funciona / Planos (esta só com planos) e os botões. No
    celular, botão "Abrir menu"/"Fechar menu" com o menu animado, que fecha ao escolher um destino.
-2. **Início** (`LandingHero`): sobretítulo, título com destaque no neon, subtítulo, botões e três destaques com ✓; a
+2. **Início** (`LandingHero`): sobretítulo, título com destaque no neon, subtítulo, botões e os destaques com ✓ (sem
+   destaques, a lista não aparece); com a rede de partículas do início ligada, a `constellation` atrás da seção; a
    partir de `lg`, a arte da entrada (`HeroGlobe`, `HeroDashboard`, `HeroFloatingCards`) num quadro quadrado. Abaixo de
    `lg` a arte nem monta (`useMediaQuery("(min-width: 1024px)")`, `null` no servidor): o globo e os cartões animados não
-   rodam no celular.
-3. **Recursos** (`#recursos`): seis cards (`Card` do DS) com ícone do lucide, título de benefício e uma frase.
-4. **Como funciona** (`#como-funciona`): três passos numerados.
+   rodam no celular. Topo e início ficam sempre no alto; o rodapé, sempre no fim.
+3. **Recursos** (`#recursos`): cards (1 a 9) (`Card` do DS) com ícone do lucide, título de benefício e uma frase.
+4. **Como funciona** (`#como-funciona`): passos numerados (1 a 6).
 5. **Planos** (`#planos`): os planos **ativos** da integração "Planos", na ordem cadastrada: nome, para quem serve, preço
    em reais com o período ("/mês" ou "/ano"), benefícios e o selo "Mais escolhido"; no lugar do botão, o selo **"Em
    desenvolvimento"** (decisão do dono), sem controle. Sem plano ativo, a seção e a âncora não aparecem.
@@ -42,10 +43,18 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
 7. **Rodapé**: logo, frase, "Zaturno · {ano}" (o mesmo rodapé do app, ZC-10), "Termos de uso" (`/termos`), "Política de
    privacidade" (`/privacidade`) e "Entrar" (sem sessão). Sem contato comercial (não há dado cadastrado).
 
-## Textos
+## Textos e seções (integração "Landing Page", ZC-14)
 
-Todos em `src/features/landing/content.ts` (metadata, botões, topo, início, recursos, passos, planos, convite e rodapé),
-em pt-BR de marketing, sem termos técnicos ("CRM" pode). Preços e benefícios vêm da integração Planos.
+- Todo o conteúdo vem da versão vigente da integração **Landing Page** (`modules/integrations.md`): buscadores
+  (`generateMetadata` em `src/app/page.tsx`), botões, nomes no menu do topo, início, recursos, passos, cabeçalho dos
+  planos e selo do destaque, convite final, rodapé, ordem e visibilidade das seções e a rede de partículas do início.
+- `src/app/page.tsx` lê `getPublicLandingContent()` no servidor e entrega `content` pronto ao `LandingPage`; sem
+  publicação, com o banco fora do ar ou com conteúdo inválido, vale `DEFAULT_LANDING_CONTENT` (`content.ts`, os textos
+  de fábrica), sem erro na tela.
+- Fixos no código (`LANDING_FIXED_TEXT`): "Em desenvolvimento" dos planos (regra) e os nomes "Termos de uso" e "Política
+  de privacidade". Preços e benefícios vêm da integração Planos. Textos em pt-BR de marketing.
+- Seções do meio (`utils/landing-sections.ts`): na ordem de `content.secoes`, só as visíveis; Planos some também sem
+  plano ativo. O menu do topo segue a mesma ordem, com o nome no menu de cada seção (o convite final não tem âncora).
 
 ## Visual
 
@@ -66,7 +75,7 @@ em pt-BR de marketing, sem termos técnicos ("CRM" pode). Preços e benefícios 
   - `dust` (fundo da página inteira, `landing-background-particles`): 45 partículas subindo devagar e cintilando, sem
     linhas, com `parallax`. Uma única camada, irmã do conteúdo em `LandingPage` (`layer="page"`: `fixed inset-0`,
     fixa na janela; o conteúdo rola por cima). As seções não montam fundo próprio (os Planos não têm mais o seu);
-  - `constellation` (início, `landing-hero-particles`, e convite final, `landing-cta-particles`): 70 nós com linhas,
+  - `constellation` (início, `landing-hero-particles`, só com a rede do início ligada na integração, e convite final, `landing-cta-particles`): 70 nós com linhas,
     `grab` ao cursor e `push` (3 nós) no clique, teto de 110. No convite, fica dentro do card opaco, atrás do texto.
 - Cor do token `--zaturno-destaque` lida do próprio elemento (sem token, não desenha). Ponteiro lido na janela
   (`detectsOn: "window"`); a camada é `pointer-events-none` e `aria-hidden`. Header, `main` e rodapé são posicionados
