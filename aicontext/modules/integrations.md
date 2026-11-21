@@ -119,8 +119,10 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 - **Card "Cadastro de novos usuários"** (`SignupSettingsCard`, `GET/PATCH /api/integrations/auth/settings`,
   coleção `auth_settings`, documento `global` com versão otimista e auditoria `ConfiguracaoCadastro`):
   o **perfil padrão** de quem se cadastra em `/sign-up` ou entra pela primeira vez com o Google. Opções:
-  perfis ativos, sem o Administrador e sem `*`; "Sem perfil — cadastro indisponível" fecha o cadastro e
-  pede confirmação. Perfil que não restringe `empresa` mostra o aviso "Acesso a todas as empresas". Sem termos
+  perfis ativos, sem o Administrador, sem `*` e que restringem o escopo `empresa` (ZC-11: quem se cadastra cria a
+  própria empresa e acessa só ela; o texto de ajuda do seletor diz isso); "Sem perfil — cadastro indisponível" fecha
+  o cadastro e pede confirmação. Perfil salvo que deixou de valer (ex.: perdeu a restrição de `empresa`) não está nas
+  opções: o seletor mostra "Sem perfil" e o aviso "Cadastro fechado". Sem termos
   publicados (integração Termos e privacidade), o card avisa "Cadastro fechado" mesmo com perfil (ZC-9).
   Quem salva só escolhe um perfil que poderia conceder (403 `ROLE_ESCALATION`); conflito → 409.
 - **Teste de conexão** (cópia do dndicas): informa a sessão configurada, exige Client ID + secret e troca
@@ -202,8 +204,9 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 - **Card**: lista arrastável (`SortableList`; a ordem é a da página), com preço, quantidade de benefícios, selos
   "Mais escolhido"/"Inativo", interruptor ativo/inativo, editar e excluir (com confirmação; o último plano não sai).
   "Adicionar plano" e "Editar" abrem o modal (Nome, Preço, Cobrança "Por mês/Por ano", Para quem serve, Benefícios
-  com adicionar/remover, selo e Ativo); marcar o selo tira dos outros. Tudo só vale ao **Salvar** (lista inteira com a
-  versão; conflito → 409 e a lista recarrega) ou é desfeito em **Desfazer**; alterações não salvas avisam ao sair.
+  com adicionar/remover, selo e Ativo); marcar o selo tira dos outros. Tudo só vale ao **Salvar** do rodapé único da página
+  (lista inteira com a versão; conflito → 409 e a lista recarrega) ou é desfeito no **Desfazer** do mesmo rodapé; o
+  card não tem botões próprios de salvar/desfazer. Alterações não salvas avisam ao sair.
 - **Rotas**: `GET/PUT /api/integrations/planos/settings` (`.view`/`.edit`). Auditoria `PlanosPlataforma`/`ATUALIZAR`
   (antes/depois), evento `plans-updated` (`{ version }`) em `private-integration-planos` só depois de gravar.
 - **Página de apresentação**: `getPublicPlans` entrega só os ativos, na ordem; sem nenhum (ou banco fora do ar), a
@@ -308,7 +311,10 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   Geral (ambiente, modo debug), Campos públicos, Campos privados (só quando a integração tem
   segredos) e, em Crons, Rotinas. O teste de conexão fica somente na listagem.
 - Rodapé no padrão dos formulários (`border-t`, `justify-end`): **Desfazer** e **Salvar**,
-  ambos desabilitados sem alterações; oculto para quem não tem `.edit`.
+  ambos desabilitados sem alterações; oculto para quem não tem `.edit`. É o **único** par da página: card com rascunho
+  próprio (hoje, Planos) entra nele por `useSectionDraft` (`detail/section-draft.tsx`) — o rodapé fica ativo com
+  alteração no Geral ou no card, "Salvar" grava o Geral (se mudou) e depois o card (se mudou), parando no primeiro erro,
+  e "Desfazer" restaura os dois.
 - **Logs de debug pelo botão do cabeçalho** (`DebugToggleButton`, slot `actions` do `PageHeader`
   no `DetailHeader`, presente em todas as páginas: padrão, IA, provedores de IA e Storage S3): ícone
   `Bug` que abre/fecha os logs ("Abrir logs de debug"/"Fechar logs de debug", `aria-expanded` e

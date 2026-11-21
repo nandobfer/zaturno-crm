@@ -4,3 +4,6 @@
  * pública de apresentação (ZC-9).
  */
 export const APP_HOME_PATH = "/inicio"
+
+/** Página pública de apresentação: destino de todo logo Zaturno (ZC-9). */
+export const PUBLIC_HOME_PATH = "/"

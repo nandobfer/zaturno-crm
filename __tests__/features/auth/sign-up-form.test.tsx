@@ -26,13 +26,25 @@ const renderForm = () =>
     </QueryClientProvider>,
   )
 
-const fill = (senha = 'S3nhaForte!', confirmar = senha, aceitar = true) => {
-  fireEvent.change(screen.getByLabelText(/Nome/), { target: { value: 'Ana Souza' } })
-  fireEvent.change(screen.getByLabelText(/E-mail/), { target: { value: 'ana@x.com' } })
-  fireEvent.change(screen.getByLabelText(/^Senha/), { target: { value: senha } })
-  fireEvent.change(screen.getByLabelText(/Confirmar senha/), { target: { value: confirmar } })
+const field = (id: string) => document.getElementById(id) as HTMLInputElement
+const tab = (name: string) => screen.getByRole('tab', { name: new RegExp(name) })
+const selected = (name: string) => tab(name).getAttribute('aria-selected') === 'true'
+
+const fillCompany = (nome = 'Padaria São João') => fireEvent.change(field('sign-up-empresa-nome'), { target: { value: nome } })
+const fillUser = (senha = 'S3nhaForte!', confirmar = senha, aceitar = true) => {
+  fireEvent.change(field('sign-up-nome'), { target: { value: 'Ana Souza' } })
+  fireEvent.change(field('sign-up-email'), { target: { value: 'ana@x.com' } })
+  fireEvent.change(field('sign-up-senha'), { target: { value: senha } })
+  fireEvent.change(field('sign-up-confirmar-senha'), { target: { value: confirmar } })
   if (aceitar) fireEvent.click(screen.getByRole('checkbox', { name: /Li e aceito/ }))
 }
+const fill = (senha = 'S3nhaForte!', confirmar = senha, aceitar = true) => {
+  fillCompany()
+  fireEvent.mouseDown(tab('Usuário'), { button: 0 })
+  fillUser(senha, confirmar, aceitar)
+}
+const conflict = (code: string, error: string) =>
+  new AxiosError('409', 'ERR_BAD_REQUEST', undefined, undefined, { status: 409, statusText: 'Conflict', headers: {}, config: { headers: new AxiosHeaders() }, data: { success: false, error, code } })
 
 beforeEach(() => {
   mocks.post.mockResolvedValue({ data: { success: true, data: { id: 'p1', email: 'ana@x.com' } } })
@@ -50,12 +62,12 @@ describe('criar conta', () => {
     expect(screen.getByText('Gerencie seus leads, vendas e oportunidades em um só lugar.')).toBeTruthy()
   })
 
-  it('cria a conta e já entra', async () => {
+  it('ZC-11: cria a empresa (slug sugerido pelo nome) e a conta juntas e já entra', async () => {
     renderForm()
     fill()
     fireEvent.click(screen.getByRole('button', { name: 'Criar conta' }))
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith('/inicio'))
-    expect(mocks.post).toHaveBeenCalledWith('/auth/register', { nome: 'Ana Souza', email: 'ana@x.com', senha: 'S3nhaForte!', confirmarSenha: 'S3nhaForte!', aceiteTermos: true, versaoTermos: 2 })
+    expect(mocks.post).toHaveBeenCalledWith('/auth/register', { empresa: { nome: 'Padaria São João', slug: 'padaria-sao-joao' }, nome: 'Ana Souza', email: 'ana@x.com', senha: 'S3nhaForte!', confirmarSenha: 'S3nhaForte!', aceiteTermos: true, versaoTermos: 2 })
     expect(mocks.signIn).toHaveBeenCalledWith('credentials', { email: 'ana@x.com', senha: 'S3nhaForte!', redirect: false, redirectTo: '/inicio' })
   })
 
@@ -77,13 +89,57 @@ describe('criar conta', () => {
     expect(mocks.post).not.toHaveBeenCalled()
   })
 
-  it('e-mail já usado: mostra o erro do servidor e não entra', async () => {
-    const response = { status: 409, statusText: 'Conflict', headers: {}, config: { headers: new AxiosHeaders() }, data: { success: false, error: 'Já existe uma conta com este e-mail.' } }
-    mocks.post.mockRejectedValue(new AxiosError('409', 'ERR_BAD_REQUEST', undefined, undefined, response))
+  it('ZC-11: abas Empresa e Usuário; trocar de aba não perde o que foi digitado', () => {
+    renderForm()
+    expect(selected('Empresa')).toBe(true)
+    fillCompany('Acme')
+    fireEvent.mouseDown(tab('Usuário'), { button: 0 })
+    expect(selected('Usuário')).toBe(true)
+    fireEvent.change(field('sign-up-email'), { target: { value: 'ana@x.com' } })
+    fireEvent.mouseDown(tab('Empresa'), { button: 0 })
+    expect(field('sign-up-empresa-nome').value).toBe('Acme')
+    expect(field('sign-up-empresa-slug').value).toBe('acme')
+    expect(field('sign-up-email').value).toBe('ana@x.com')
+  })
+
+  it('ZC-11: slug editado à mão deixa de acompanhar o nome', () => {
+    renderForm()
+    fillCompany('Acme')
+    fireEvent.change(field('sign-up-empresa-slug'), { target: { value: 'meu-crm' } })
+    fillCompany('Acme Ltda')
+    expect(field('sign-up-empresa-slug').value).toBe('meu-crm')
+  })
+
+  it('ZC-11: empresa sem preencher leva à aba Empresa com o erro; nada é enviado', async () => {
+    renderForm()
+    fireEvent.mouseDown(tab('Usuário'), { button: 0 })
+    fillUser()
+    fireEvent.click(screen.getByRole('button', { name: 'Criar conta' }))
+    await waitFor(() => expect(selected('Empresa')).toBe(true))
+    expect(await screen.findByText('Informe ao menos 2 caracteres')).toBeTruthy()
+    expect(mocks.post).not.toHaveBeenCalled()
+  })
+
+  it('e-mail já usado: o erro vai para o campo E-mail na aba Usuário e não entra', async () => {
+    mocks.post.mockRejectedValue(conflict('EMAIL_TAKEN', 'Já existe uma conta com este e-mail.'))
+    renderForm()
+    fill()
+    fireEvent.mouseDown(tab('Empresa'), { button: 0 })
+    fireEvent.click(screen.getByRole('button', { name: 'Criar conta' }))
+    expect(await screen.findByText('Já existe uma conta com este e-mail.')).toBeTruthy()
+    expect(selected('Usuário')).toBe(true)
+    expect(field('sign-up-email').getAttribute('aria-invalid')).toBe('true')
+    expect(mocks.signIn).not.toHaveBeenCalled()
+  })
+
+  it('ZC-11: slug já usado: o erro vai para o identificador na aba Empresa', async () => {
+    mocks.post.mockRejectedValue(conflict('SLUG_TAKEN', 'Este identificador já está em uso por outra empresa'))
     renderForm()
     fill()
     fireEvent.click(screen.getByRole('button', { name: 'Criar conta' }))
-    expect(await screen.findByText('Já existe uma conta com este e-mail.')).toBeTruthy()
+    expect(await screen.findByText('Este identificador já está em uso por outra empresa')).toBeTruthy()
+    expect(selected('Empresa')).toBe(true)
+    expect(field('sign-up-empresa-slug').getAttribute('aria-invalid')).toBe('true')
     expect(mocks.signIn).not.toHaveBeenCalled()
   })
 

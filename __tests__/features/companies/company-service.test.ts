@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
     updateMany: vi.fn(),
     findOneAndUpdate: vi.fn(),
     save: vi.fn(),
+    deleteOne: vi.fn(),
     lastDoc: null as Record<string, unknown> | null,
   },
   branchExists: vi.fn(),
@@ -37,6 +38,7 @@ vi.mock('@/lib/db/models/Company', () => {
     estimatedDocumentCount: mocks.company.estimatedDocumentCount,
     updateMany: mocks.company.updateMany,
     findOneAndUpdate: (...args: unknown[]) => lean(mocks.company.findOneAndUpdate(...args)),
+    deleteOne: mocks.company.deleteOne,
   })
   return { Company }
 })
@@ -47,7 +49,7 @@ vi.mock('@/lib/companies/logo', () => ({ getCompanyLogoUrl: vi.fn(async () => nu
 vi.mock('@/lib/storage/s3', () => ({ uploadFile: mocks.uploadFile }))
 vi.mock('@/features/companies/services/company-events', () => ({ publishCompanyIdentityUpdated: mocks.publishIdentity }))
 
-import { createCompany, removeCompanyCover, updateCompany, updateCompanyCoverFocus, uploadCompanyCover } from '@/features/companies/services/company-service'
+import { createCompany, removeCompanyAfterFailedSetup, removeCompanyCover, updateCompany, updateCompanyCoverFocus, uploadCompanyCover } from '@/features/companies/services/company-service'
 import { companyInputSchema, companyUpdateSchema } from '@/features/companies/schemas'
 
 const actor = { userId: 'u1', authId: 'c1' }
@@ -171,5 +173,14 @@ describe('identidade do CRM (#189)', () => {
     expect(mocks.company.findOneAndUpdate.mock.calls[0]![1].$set).toEqual({ capa: null })
     expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ antes: { capa: 'k' }, depois: { capa: null } }))
     expect(mocks.publishIdentity).toHaveBeenCalledWith(ID)
+  })
+})
+
+describe('compensação do autocadastro (ZC-11)', () => {
+  it('remove a empresa criada para o cadastro que falhou e audita EXCLUIR com o motivo', async () => {
+    const actor = { userId: 'u1', authId: 'u1' }
+    await removeCompanyAfterFailedSetup('cccccccccccccccccccccccc', actor, 'falha ao criar a conta')
+    expect(mocks.company.deleteOne).toHaveBeenCalledWith({ _id: 'cccccccccccccccccccccccc' })
+    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'Empresa', acao: 'EXCLUIR', entidadeId: 'cccccccccccccccccccccccc', depois: { motivo: 'falha ao criar a conta' } }))
   })
 })

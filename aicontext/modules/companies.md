@@ -129,7 +129,8 @@ Serviço `src/features/companies/services/company-service.ts`; schemas compartil
 Toda criação/alteração grava auditoria (`Empresa`, `CRIAR`/`ATUALIZAR`, só campos alterados).
 
 **Abas** (`CompanyDetailPage`, `?aba=`): **Dados gerais** (nome, identificador e ativa;
-`companyDataSchema`), **Tema** (`companyThemeSchema`),
+`companyDataSchema`; nome e identificador vêm de `CompanyDataFields`, os mesmos campos da aba Empresa do autocadastro
+e de "Crie sua empresa"), **Tema** (`companyThemeSchema`),
 **Regionais** e **Filiais** (com a importação por planilha). Empresa nova só tem Dados gerais até ser salva; as
 abas ficam montadas, então trocar de aba não perde o que foi digitado.
 Na Tema, quem pode editar o cadastro (`companies.edit`, sem permissão nova):
@@ -147,6 +148,12 @@ Na Tema, quem pode editar o cadastro (`companies.edit`, sem permissão nova):
 - **prévia ao vivo**: o cartão do hub (cargo de quem edita e alcance de exemplo) e a moldura nos três
   temas.
 Cor, logo, nome, descrição, ícone, fundo do menu e capa são auditados e avisam o hub em tempo real.
+
+**Empresa criada pela própria pessoa** (ZC-11, `users-access.md`): o autocadastro (`/sign-up`) e o "Crie sua
+empresa" do primeiro login com Google criam a empresa **ativa**, sem filiais e com a identidade padrão
+(`ownCompanySchema` = `companyDataSchema` sem `ativa`), pela mesma `createCompany` (slug livre e auditoria), sem
+`companies.edit`, e vinculam só quem a criou. Se a conta ou o vínculo falham depois, `removeCompanyAfterFailedSetup`
+apaga a empresa (auditoria `EXCLUIR` com o motivo).
 
 Não existe "empresa de entrada" nem "filial de entrada" (#12): o formulário não tem esses campos, o schema os
 descarta e a migração `remove-company-entry` apaga `entrada`/`filialEntradaId` e o índice `entrada_1` das empresas

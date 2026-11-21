@@ -153,7 +153,8 @@ visual.
 - Sempre a marca **Zaturno** e sempre o **tema escuro** (`main` com `data-brand="zaturno"`, `data-theme="dark"` e
   `color-scheme: dark`), independente da preferência: mostrar a marca de uma empresa revelaria que o slug existe.
 - Layout da referência da ZC-3 (componentes em `src/features/auth/components/`):
-  - `AuthLayout`: a partir de `xl`, coluna esquerda (44%) com o logo com nome e o conteúdo, e a arte na direita;
+  - `AuthLayout`: a partir de `xl`, coluna esquerda (44%) com o logo com nome (link para `/`) e o conteúdo, com o
+    respiro lateral padrão `PAGE_GUTTER_X` (o formulário fica com até 30rem), e a arte na direita;
     abaixo de `xl`, o logo acima do conteúdo e a arte oculta (some antes de apertar o formulário). Fundo
     `HeroBackdrop` (brilhos do painel e do destaque). Entrada do conteúdo com Framer Motion.
   - `AuthHeroArt` (decorativa, `aria-hidden`), em camadas de baixo para cima: `hero/HeroParticles` (rede de nós e
@@ -220,10 +221,11 @@ visual.
 
 - Mesmo clima da entrada (escura, `data-brand="zaturno"`, `HeroBackdrop`) e as peças da arte da entrada no início
   (`HeroGlobe`, `HeroDashboard`, `HeroFloatingCards`). Só tokens/utilitários do DS; contêiner único
-  `LANDING_CONTAINER`. Detalhes (seções, botões pela sessão, conteúdo pela integração Landing Page) em `modules/landing.md`.
+  `LANDING_CONTAINER` (largura toda, com `PAGE_GUTTER_X`). Detalhes (seções, botões pela sessão, conteúdo pela integração Landing Page) em `modules/landing.md`.
 - **tsParticles fora da entrada (exceção registrada no `AGENTS.md`)**: dois climas: `dust` no fundo único da página
   inteira (fixo na janela) e `constellation` no início e no convite final (ZC-13); `next/dynamic` sem SSR, montagem só
-  perto da tela (`useInView`), teto de 120 qps, `detectRetina` desligado, pausa própria fora da tela e sem foco, metade das partículas no celular e **nenhum canvas com movimento reduzido** (a entrada
+  perto da tela (`useInView`), teto de 120 qps, `detectRetina` desligado, pausa própria fora da tela e sem foco, metade
+  das partículas no celular e **nenhum canvas com movimento reduzido** (a entrada
   mantém a versão parada). Plugins pela função única `registerParticlesPlugins` (`src/components/particles/`): o
   `ParticlesProvider` exige o mesmo `init` em todo o app — nunca registre uma função própria.
 - Botão só com ícone sem `Tooltip` no topo da página (menu do celular): a dica do `IconButton` divergia na hidratação
@@ -341,8 +343,12 @@ template próprios e precisou ser refeita). Componentes que já existem:
 
 - Toda página autenticada renderiza **dentro do shell** (`AppShell`: barra superior + menu lateral +
   conteúdo; ver "Moldura"), que define o espaçamento externo único: `<main>` com
-  `px-4 py-6 md:px-6 lg:px-8`, igual ao `DashboardShell` do Smart Desk, e o rodapé
+  `py-6` e o respiro lateral `PAGE_GUTTER_X` (`src/components/crm/page-gutter.ts`: `px-200 md:px-300 lg:px-400`,
+  16/24/32px, igual ao `DashboardShell` do Smart Desk), sem largura máxima, e o rodapé
   **"ZATURNO · {ano}"** no fim de toda página (fora das telas cheias, como o Atendimento).
+- **Telas fora do shell usam o mesmo respiro lateral** (`PAGE_GUTTER_X`, sem `mx-auto max-w-*` na página): a página de
+  apresentação (`LANDING_CONTAINER`), a moldura de entrada (`AuthLayout`) e `/termos`/`/privacidade` (ZC-9). Limites de
+  largura só valem para o comprimento de um bloco de texto ou do formulário de entrada, nunca como margem da página.
 - **Nenhuma página define margem, padding ou largura máxima externos** (`mx-auto`, `max-w-*xl`,
   `p-*` na raiz). A raiz da página é só `flex flex-col gap-6`; cartões e tabelas ocupam a largura.
 - Rota prevista e ainda não implementada tem **página própria** dentro do shell, com a mesma
@@ -444,9 +450,13 @@ não são usados: não têm barra neutra separada do menu, trilho de ícones nem
 - 64px, neutra (`bg-card`, borda e sombra leve): branca no claro, escura no Escuro. No tema **Padrão, fora de
   um CRM** (hub e administração), fica no verde do painel da plataforma, em esquema escuro (`.crm-topbar` em
   `crm.css`); dentro de um CRM continua neutra.
-- **Fora de um CRM**: logo Zaturno com nome, que leva ao hub; abaixo de 768px, só o símbolo. Os logos seguem o
+- **Todo logo Zaturno leva à página de apresentação (`/`)**, com ou sem sessão (ZC-9): use `ZaturnoLogoLink`
+  (`src/components/brand/`, rótulo "Zaturno CRM: página inicial") — barra superior, topo e rodapé da página de
+  apresentação, moldura de entrada e `/termos`/`/privacidade`. O "Início" do menu, "Zaturno ›" no caminho e "Início do
+  hub" no seletor continuam em `/inicio`.
+- **Fora de um CRM**: logo Zaturno com nome; abaixo de 768px, só o símbolo. Os logos seguem o
   fundo (`ZaturnoLogo tone="auto"`).
-- **Dentro de um CRM**: símbolo (leva ao hub) / selo da empresa (`CompanySeal`: logo em fundo branco ou,
+- **Dentro de um CRM**: símbolo (leva a `/`) / selo da empresa (`CompanySeal`: logo em fundo branco ou,
   sem logo, o ícone do cadastro na cor da empresa) + seletor de CRM. A página
   atual fica no caminho no topo da tela, não na barra.
 - **Seletor de CRM** (`CompanySwitcher`): "Início do hub" e os CRMs da pessoa (do último acessado ao

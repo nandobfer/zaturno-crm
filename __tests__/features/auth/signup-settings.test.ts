@@ -24,8 +24,7 @@ const gerente = buildAuthContext(makeUser(['gerente'], [], { cargos: [row('geren
 
 beforeEach(() => {
   vi.clearAllMocks()
-  // Diretoria sem a restrição de empresa: alcança todas as empresas ativas.
-  mocks.roles.mockResolvedValue([row('admin'), row('diretoria', { escopos: [] }), row('gerente'), row('vendedor')])
+  mocks.roles.mockResolvedValue([row('admin'), row('diretoria'), row('gerente'), row('vendedor')])
   mocks.settings.mockResolvedValue({ _id: 'global', defaultRoleId: ID.vendedor, version: 3 })
   mocks.updateOne.mockResolvedValue({ matchedCount: 1, upsertedCount: 0 })
 })
@@ -68,12 +67,20 @@ describe('perfil padrão dos novos usuários', () => {
     expect(currentLegalVersion).toHaveBeenCalledWith({ fresh: true })
   })
 
-  it('as opções nunca trazem o Administrador e avisam quem alcança todas as empresas', async () => {
+  it('as opções nunca trazem o Administrador nem perfil que alcança todas as empresas (ZC-11)', async () => {
+    mocks.roles.mockResolvedValue([row('admin'), row('diretoria', { escopos: [] }), row('gerente'), row('vendedor')])
     const settings = await getSignupSettings()
     expect(settings).toMatchObject({ defaultRoleId: ID.vendedor, version: 3 })
-    expect(settings.roleOptions.map((option) => option.id)).not.toContain(ID.admin)
-    expect(settings.roleOptions.find((option) => option.id === ID.vendedor)?.todasEmpresas).toBe(false)
-    expect(settings.roleOptions.find((option) => option.id === ID.diretoria)?.todasEmpresas).toBe(true)
+    const ids = settings.roleOptions.map((option) => option.id)
+    expect(ids).not.toContain(ID.admin)
+    expect(ids).not.toContain(ID.diretoria)
+    expect(ids).toContain(ID.vendedor)
+  })
+
+  it('ZC-11: perfil padrão salvo que não restringe o escopo empresa fecha o cadastro (503)', async () => {
+    mocks.roles.mockResolvedValue([row('vendedor', { escopos: [] })])
+    await expect(getDefaultRoleId()).rejects.toMatchObject({ status: 503, code: 'SIGNUP_UNAVAILABLE' })
+    await expect(isSignupAvailable()).resolves.toBe(false)
   })
 })
 
@@ -94,6 +101,12 @@ describe('salvar o perfil padrão', () => {
   it('Administrador como padrão → 400; perfil acima do de quem salva → 403', async () => {
     await expect(updateSignupSettings({ defaultRoleId: ID.admin, version: 3 }, admin)).rejects.toMatchObject({ status: 400 })
     await expect(updateSignupSettings({ defaultRoleId: ID.diretoria, version: 3 }, gerente)).rejects.toMatchObject({ status: 403 })
+    expect(mocks.updateOne).not.toHaveBeenCalled()
+  })
+
+  it('ZC-11: perfil sem a restrição de escopo empresa como padrão → 400 INVALID_ROLE, sem gravar', async () => {
+    mocks.roles.mockResolvedValue([row('admin'), row('gerente', { escopos: [] })])
+    await expect(updateSignupSettings({ defaultRoleId: ID.gerente, version: 3 }, admin)).rejects.toMatchObject({ status: 400, code: 'INVALID_ROLE', message: expect.stringContaining('restrinja o escopo empresa') })
     expect(mocks.updateOne).not.toHaveBeenCalled()
   })
 

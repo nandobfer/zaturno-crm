@@ -104,9 +104,12 @@ export async function getCompany(id: string): Promise<CompanyDto> {
     return toDto(await findCompanyOr404(id))
 }
 
-async function assertSlugAvailable(slug: string, exceptId?: string) {
+export const SLUG_TAKEN_MESSAGE = "Este identificador já está em uso por outra empresa"
+
+/** @throws {DomainError} 409 `SLUG_TAKEN` quando outra empresa já usa o slug. */
+export async function assertSlugAvailable(slug: string, exceptId?: string) {
     const existing = await Company.findOne({ slug, ...(exceptId ? { _id: { $ne: exceptId } } : {}) }).lean()
-    if (existing) throw new DomainError(409, "Este identificador já está em uso por outra empresa", "SLUG_TAKEN")
+    if (existing) throw new DomainError(409, SLUG_TAKEN_MESSAGE, "SLUG_TAKEN")
 }
 
 function isDuplicateKey(error: unknown): boolean {
@@ -130,7 +133,7 @@ export async function createCompany(input: CompanyInput, actor: Actor): Promise<
     try {
         await company.save()
     } catch (error) {
-        if (isDuplicateKey(error)) throw new DomainError(409, "Este identificador já está em uso por outra empresa", "SLUG_TAKEN")
+        if (isDuplicateKey(error)) throw new DomainError(409, SLUG_TAKEN_MESSAGE, "SLUG_TAKEN")
         throw error
     }
 
@@ -138,6 +141,17 @@ export async function createCompany(input: CompanyInput, actor: Actor): Promise<
     await recordAudit({ companyId: company._id, userId: actor.userId, authId: actor.authId, entidade: "Empresa", entidadeId: String(company._id), acao: "CRIAR", depois: snapshot(created) })
     loggerFor({ companyId: String(company._id), userId: actor.userId }).info({ slug: input.slug }, "Empresa criada")
     return toDto(created, { filiais: 0, usuarios: 0 })
+}
+
+/**
+ * Compensação do autocadastro (ZC-11): a empresa criada para uma conta que não chegou a existir (ou a ser vinculada)
+ * é removida, com auditoria `EXCLUIR` e o motivo. Nunca sobra empresa órfã de um cadastro que falhou.
+ */
+export async function removeCompanyAfterFailedSetup(companyId: string, actor: Actor, motivo: string): Promise<void> {
+    await dbConnect()
+    await Company.deleteOne({ _id: companyId })
+    await recordAudit({ companyId, userId: actor.userId, authId: actor.authId, entidade: "Empresa", entidadeId: companyId, acao: "EXCLUIR", depois: { motivo } })
+    loggerFor({ companyId, userId: actor.userId }).warn({ motivo }, "Empresa do autocadastro removida (compensação)")
 }
 
 export async function updateCompany(id: string, input: CompanyUpdate, actor: Actor): Promise<CompanyDto> {
@@ -158,7 +172,7 @@ export async function updateCompany(id: string, input: CompanyUpdate, actor: Act
     try {
         updated = await Company.findOneAndUpdate({ _id: id }, { $set, _auditContext: createAuditContext(actor.authId) }, { returnDocument: "after" }).lean()
     } catch (error) {
-        if (isDuplicateKey(error)) throw new DomainError(409, "Este identificador já está em uso por outra empresa", "SLUG_TAKEN")
+        if (isDuplicateKey(error)) throw new DomainError(409, SLUG_TAKEN_MESSAGE, "SLUG_TAKEN")
         throw error
     }
     if (!updated) throw new DomainError(404, "Empresa não encontrada")

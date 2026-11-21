@@ -22,6 +22,10 @@ export const companyDataSchema = z.object({
 })
 export type CompanyDataInput = z.infer<typeof companyDataSchema>
 
+/** Empresa criada pela própria pessoa (aba Empresa do `/sign-up` e "Crie sua empresa", ZC-11): nasce ativa. */
+export const ownCompanySchema = companyDataSchema.omit({ ativa: true })
+export type OwnCompanyInput = z.infer<typeof ownCompanySchema>
+
 /** Aba Tema do cadastro (#189). Logo e capa têm rotas próprias. */
 export const companyThemeSchema = z.object({
     corPrimaria: hexColor,

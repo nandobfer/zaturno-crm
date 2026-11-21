@@ -231,6 +231,12 @@ Paginação por cursor (`ultimaMensagemEm`, `_id`).
   rodapé das interativas; "Encaminhada"; anúncio de origem; "Mensagem não suportada". Arquivos
   vêm de `GET messages/{id}/media` (empresa → escopo; 302 para a URL assinada; `?download=1`
   força o download). Mídia expirada mostra aviso; falha de carga mostra "Tentar novamente".
+  **Cauda:** só o primeiro balão de cada sequência do mesmo lado (`firstOfSequence`) tem cauda; os
+  seguintes e as figurinhas não têm. A cauda é um triângulo de 8px feito com bordas (`border-t` na
+  cor do balão, `wa-in`/`wa-out`, e a borda transparente do lado do balão: `border-l` na entrada,
+  `border-r` na saída). Assim o topo fica alinhado ao topo do balão e a aresta vertical encosta na
+  lateral, onde o canto superior é reto (`rounded-tl-none`/`rounded-tr-none`), sem vértice solto. Ela
+  sai 8px do balão (`-left-2`/`-right-2`) e cabe no `px-2` da linha, sem overflow horizontal.
 - **Responder citando**: seta do balão → "Responder" (só mensagens com `canalMessageId`) abre a
   `ReplyBar`; o envio leva `responderA` (id do CRM). No balão, a citação (`citada`, resolvida por
   `buildMessageDtos` na mesma conversa) mostra autor e prévia; clicar rola até a original e a

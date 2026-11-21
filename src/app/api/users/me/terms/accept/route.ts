@@ -14,5 +14,5 @@ export const POST = withAuthRoute(
         if (!body.ok) return body.response
         return ok(await acceptLegal(body.data.versao, auth))
     },
-    { allowPendingTerms: true },
+    { allowPendingTerms: true, allowPendingCompany: true },
 )

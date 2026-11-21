@@ -11,9 +11,10 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
   perfil → "Acesso não liberado"; aceite dos termos pendente → tela de aceite; administrador e quem tem dois ou mais CRMs
   → hub (`CompanyHub` no `GlobalShell`); um CRM → primeira tela permitida dele; nenhum → `NoCompanyAccess`.
 - Tudo que levava ao "início do app" usa `APP_HOME_PATH`: destino padrão do login e do cadastro (`safeCallbackUrl`,
-  inclusive `callbackUrl=/`), quem tem sessão e abre `/sign-in`/`/sign-up` (middleware), o item "Início" e o logo da
-  barra superior, "Zaturno ›" no caminho, o seletor de CRMs, "Retornar para a Home", a simulação ("visualizar como") e o
+  inclusive `callbackUrl=/`), quem tem sessão e abre `/sign-in`/`/sign-up` (middleware), o item "Início", "Zaturno ›" no caminho, o seletor de CRMs, "Retornar para a Home", a simulação ("visualizar como") e o
   `href` do hub em `resolveHomeDestination`. A 404 de quem não entrou continua com "Voltar para o início" em `/`.
+- **Todo logo Zaturno leva a `/`** (`ZaturnoLogoLink`, inclusive na barra superior do app e na moldura de entrada): quem
+  entrou vê a página de apresentação com "Acessar meus CRMs".
 - `inicio`, `termos` e `privacidade` são slugs reservados.
 
 ## Botões pela sessão (`utils/landing-cta.ts`, regra única)
@@ -27,7 +28,7 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
 ## Seções (ordem de fábrica; a vigente vem da integração)
 
 1. **Topo fixo** (`LandingHeader`): transparente sobre o início e com fundo `bg-surface` translúcido e borda ao rolar;
-   logo `ZaturnoLogo` (`crm`, negativo), âncoras Recursos / Como funciona / Planos (esta só com planos) e os botões. No
+   logo (`ZaturnoLogoLink`, `crm`, negativo, leva a `/`), âncoras Recursos / Como funciona / Planos (esta só com planos) e os botões. No
    celular, botão "Abrir menu"/"Fechar menu" com o menu animado, que fecha ao escolher um destino.
 2. **Início** (`LandingHero`): sobretítulo, título com destaque no neon, subtítulo, botões e os destaques com ✓ (sem
    destaques, a lista não aparece); com a rede de partículas do início ligada, a `constellation` atrás da seção; a
@@ -40,7 +41,7 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
    em reais com o período ("/mês" ou "/ano"), benefícios e o selo "Mais escolhido"; no lugar do botão, o selo **"Em
    desenvolvimento"** (decisão do dono), sem controle. Sem plano ativo, a seção e a âncora não aparecem.
 6. **Convite final**: faixa com borda no neon, título, texto e botões.
-7. **Rodapé**: logo, frase, "Zaturno · {ano}" (o mesmo rodapé do app, ZC-10), "Termos de uso" (`/termos`), "Política de
+7. **Rodapé**: logo (leva a `/`), frase, "Zaturno · {ano}" (o mesmo rodapé do app, ZC-10), "Termos de uso" (`/termos`), "Política de
    privacidade" (`/privacidade`) e "Entrar" (sem sessão). Sem contato comercial (não há dado cadastrado).
 
 ## Textos e seções (integração "Landing Page", ZC-14)
@@ -61,8 +62,9 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
 - Clima da entrada: `data-theme="dark"`, `data-brand="zaturno"` (marca da plataforma, nunca de uma empresa),
   `bg-surface`, brilhos do `HeroBackdrop`.
 - Só tokens e utilitários do DS: espaçamento `p-*`/`gap-*`/`m*` da escala `--sp-space-*`, `rounded-100..400`,
-  `text-heading-*`/`text-body*` e cores por utilitário; contêiner `LANDING_CONTAINER` (`max-w-6xl`, `px-300 sm:px-600`) em
-  todas as seções; títulos grandes pela escala do Tailwind (`text-4xl`…`text-6xl`). Nenhum valor arbitrário.
+  `text-heading-*`/`text-body*` e cores por utilitário; contêiner `LANDING_CONTAINER` (largura toda, com o respiro
+  lateral padrão do sistema `PAGE_GUTTER_X`: 16/24/32px, o mesmo do conteúdo do app; sem `max-w-*` centralizado) em
+  todas as seções — só blocos de texto têm largura de leitura (`max-w-2xl`/`max-w-xl`); títulos grandes pela escala do Tailwind (`text-4xl`…`text-6xl`). Nenhum valor arbitrário.
 - Responsiva de 320 px a telas largas: uma coluna no celular, duas ou três a partir de `md`/`lg`; raiz com
   `overflow-x-hidden`.
 - Animação só com Framer Motion: entrada do início, seções e listas com `whileInView` (`once`); com movimento reduzido, o
@@ -93,35 +95,39 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
   - `next/dynamic` sem SSR; o canvas monta quando a camada chega a 200 px da tela (`useInView`, uma vez);
     `pauseOnBlur`, `fullScreen` desligado; no celular (até 767 px), metade das partículas. Com
     `prefers-reduced-motion`, nenhum canvas.
-- Medição (Chromium sem GPU num contêiner, `next dev`, 21/11/2026; quadros desenhados por segundo de cada canvas):
+- Medição (Chromium sem GPU num contêiner, `next dev`, 21/11/2026; quadros desenhados por segundo de cada canvas).
+  A coluna "Depois" foi refeita sobre a branch com a `main` integrada (largura toda, ZC-9 reaberta); a "Antes" é da
+  versão anterior a essa troca de largura, então serve de ordem de grandeza do ganho, não de comparação exata:
 
   | Cenário | Antes (30 qps, retina) | Depois (120 qps, sem retina) |
   |---|---|---|
-  | 1440×900, densidade 1, convite visível | 25 (rede do início ainda desenhando fora da tela) e 23 | 49–54 e 54–55 (rede do início pausada) |
-  | 1440×900, densidade 2, convite visível | 22 e 21 | 45–53 e 50–56 |
-  | 390 px, densidade 3, CPU 4× mais lenta, convite visível | 20 e 18 | 60 e 74 |
-  | 1440×900, densidade 1, início em repouso | 20 (saltos de até 87 ms) | 25–33 (ver o controle abaixo) |
+  | 1440×900, densidade 1, convite visível | 25 (rede do início ainda desenhando fora da tela) e 23 | 48–49 e 49 (rede do início pausada) |
+  | 1440×900, densidade 2, convite visível | 22 e 21 | 41 e 44 |
+  | 1440×900, densidade 2, rolando | 19–21 e 21 | 16 e 15 (arte do início na tela; ver o controle abaixo) |
+  | 390 px, densidade 3, CPU 4× mais lenta, convite visível | 20 e 18 | 52 e 57 |
+  | 1440×900, densidade 1, início em repouso | 20 (saltos de até 87 ms) | 17–25 (ver o controle abaixo) |
 
 - Controle do início em repouso (1440×900, densidade 1, mesmo ambiente; quadros da página por segundo, duas rodadas):
 
   | Variante | Quadros da página | Canvases |
   |---|---|---|
-  | Página completa (arte do início + fundo + rede do início) | 21–25 | 25–31 |
-  | Sem a arte do início (globo, painel e cartões retirados) | 35–44 | 38–50 |
-  | Sem os canvases (arte animando) | 43–51 | — |
-  | Movimento reduzido (sem canvas, arte parada) | 53–58 | — |
+  | Página completa (arte do início + fundo + rede do início) | 17–25 | 21–30 |
+  | Sem a arte do início (globo, painel e cartões retirados) | 53–56 | 56–60 |
+  | Sem os canvases (arte animando; o `<canvas>` do pacote não obtém contexto) | 40–45 | — |
+  | Movimento reduzido (sem canvas, arte parada) | 54–58 | — |
 
-  Nenhum dos dois sozinho prende o início: só a arte deixa a página em 43–51 e só os canvases em 35–44; juntos, somam
-  e ficam em 21–25. Nesse ambiente o desenho é todo feito pelo processador (sem GPU), então esses números não dizem
-  quanto sobra numa máquina comum. **Pendente de conferência em máquina com GPU** (1440×900, início em repouso: os
-  canvases devem acompanhar a taxa da tela, ~60 qps), junto da conferência visual abaixo.
+  Neste ambiente o desenho é todo feito pelo processador (sem GPU). No início, o peso maior é a **arte** (globo,
+  painel e cartões animados): sem ela os canvases sobem a 56–60 qps; sem os canvases, a página fica em 40–45. Os
+  números, portanto, não dizem quanto sobra numa máquina comum. **Pendente de conferência em máquina com GPU**
+  (1440×900, início em repouso: os canvases devem acompanhar a taxa da tela, ~60 qps), junto da conferência visual
+  abaixo.
 
 - Plugins registrados pela função única `registerParticlesPlugins` (`src/components/particles/register-particles.ts`),
   a mesma da arte da entrada: o `ParticlesProvider` exige `init` estável no app inteiro.
 
 ## `/termos` e `/privacidade`
 
-`PublicLegalPage` (`src/features/legal/components/`), públicas: logo (volta para `/`), título, "Versão N, publicada em
+`PublicLegalPage` (`src/features/legal/components/`), públicas, na largura toda com o respiro lateral `PAGE_GUTTER_X`: logo (volta para `/`), título, "Versão N, publicada em
 dd/MM/aaaa." e o texto vigente em Markdown, no mesmo clima escuro; sem versão, "Documento ainda não publicado.". Links
 entre os dois documentos e para a página inicial. Os textos vêm da integração "Termos e privacidade"
 (`modules/integrations.md`).
@@ -134,5 +140,10 @@ entre os dois documentos e para a página inicial. Os textos vêm da integraçã
 - Medido no Chromium (`next dev`, 21/11/2026) em 320, 390, 768, 1024, 1440 e 1920 px: sem rolagem horizontal, os
   canvases montados ao rolar, nenhum com movimento reduzido, sem erro de hidratação na página. **Pendente de conferência
   visual por uma pessoa** (a medição foi por script, sem olhar a tela): proporção da arte no início, intensidade e
-  nitidez das partículas, Safari e Firefox; e a **fluidez do início numa máquina com GPU** (ver "Controle do início em
-  repouso").
+  nitidez das partículas, Safari e Firefox.
+- **Rolagem horizontal refeita sobre a largura toda** (ZC-9 reaberta: `LANDING_CONTAINER`, `AuthLayout` e
+  `PublicLegalPage` com `PAGE_GUTTER_X` e sem `mx-auto max-w-*`; Chromium sem GPU, 21/11/2026): em 320, 390, 768,
+  1024, 1440 e 1920 px a largura da página é igual à da janela (`scrollWidth` = `innerWidth`), sem rolagem lateral.
+  **Pendente** de conferência à vista, em ≥ 1440 px: o início (duas colunas com a arte quadrada), os cards de
+  recursos e de planos, a entrada sem o recuo de 10% da tela e `/termos`/`/privacidade` na largura toda — junto da
+  **fluidez do início numa máquina com GPU** (ver "Controle do início em repouso").
