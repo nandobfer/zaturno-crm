@@ -5,7 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 // O canvas tem teste próprio (`landing-particles.test.tsx`); aqui só a página.
-vi.mock('@/features/landing/components/particles/LandingParticles', () => ({ LandingParticles: ({ variant }: { variant: string }) => <div data-testid={`particles-${variant}`} /> }))
+vi.mock('@/features/landing/components/particles/LandingParticles', () => ({
+  LandingParticles: ({ id, variant, layer = 'block' }: { id: string; variant: string; layer?: string }) => <div data-testid={`particles-${variant}`} data-id={id} data-layer={layer} />,
+}))
 
 import { LandingPage } from '@/features/landing/components/LandingPage'
 import { stubMatchMedia } from '../../helpers/hero-particles'
@@ -51,9 +53,21 @@ describe('página de apresentação (ZC-9)', () => {
     expect(footer.getByRole('link', { name: 'Termos de uso' }).getAttribute('href')).toBe('/termos')
     expect(footer.getByRole('link', { name: 'Política de privacidade' }).getAttribute('href')).toBe('/privacidade')
     expect(footer.getByText(`Zaturno · ${new Date().getFullYear()}`)).toBeTruthy()
-    expect(screen.getByTestId('particles-constellation')).toBeTruthy()
-    expect(screen.getByTestId('particles-dust')).toBeTruthy()
-    expect(screen.getByTestId('particles-network')).toBeTruthy()
+  })
+
+  it('partículas (ZC-13): um único fundo fixo da página inteira; rede do início no topo e no convite final', () => {
+    render(<LandingPage signedIn={false} signupOpen plans={plans} />)
+    const dust = screen.getAllByTestId('particles-dust')
+    expect(dust).toHaveLength(1)
+    expect(dust[0]!.getAttribute('data-id')).toBe('landing-background-particles')
+    expect(dust[0]!.getAttribute('data-layer')).toBe('page')
+    // Fora do `main`: o fundo não pertence a nenhuma seção (os Planos não montam camada própria).
+    expect(screen.getByRole('main').contains(dust[0]!)).toBe(false)
+    const constellations = screen.getAllByTestId('particles-constellation').map((el) => el.getAttribute('data-id'))
+    expect(constellations).toEqual(['landing-hero-particles', 'landing-cta-particles'])
+    const cta = screen.getByRole('heading', { level: 2, name: 'Pronto para vender mais?' }).closest('section')!
+    expect(within(cta).getByTestId('particles-constellation').getAttribute('data-id')).toBe('landing-cta-particles')
+    expect(screen.queryByTestId('particles-network')).toBeNull()
   })
 
   it('planos: preço com o período, benefícios e o selo; no lugar do botão, "Em desenvolvimento" sem controle', () => {
@@ -74,7 +88,8 @@ describe('página de apresentação (ZC-9)', () => {
     render(<LandingPage signedIn={false} signupOpen plans={[]} />)
     expect(screen.queryByRole('heading', { name: 'Escolha o plano ideal para a sua empresa' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'Planos' })).toBeNull()
-    expect(screen.queryByTestId('particles-dust')).toBeNull()
+    // O fundo da página continua: ele não depende dos planos.
+    expect(screen.getAllByTestId('particles-dust')).toHaveLength(1)
   })
 
   it('celular: o menu abre e fecha ao escolher uma seção', async () => {

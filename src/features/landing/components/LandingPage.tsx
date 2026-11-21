@@ -12,6 +12,7 @@ import { LandingHeader } from "./LandingHeader"
 import { LandingHero } from "./LandingHero"
 import { LandingPlans } from "./LandingPlans"
 import { LandingSteps } from "./LandingSteps"
+import { LandingParticles } from "./particles/LandingParticles"
 
 export interface LandingPageProps {
     /** Há sessão (com ou sem perfil ativo): mostra "Acessar meus CRMs". Decidido no servidor. */
@@ -42,6 +43,8 @@ export function LandingPage({ signedIn, signupOpen, plans }: LandingPageProps) {
     return (
         <div data-theme="dark" data-brand="zaturno" style={{ colorScheme: "dark" }} className="relative min-h-screen w-full overflow-x-hidden bg-surface text-default" data-testid="landing-page">
             <HeroBackdrop />
+            {/* Fundo único da página inteira (ZC-13): fixo na janela, atrás do topo, do conteúdo e do rodapé. */}
+            <LandingParticles id="landing-background-particles" variant="dust" layer="page" />
             <LandingHeader ctas={ctas} showPlans={plans.length > 0} />
             <main className="relative">
                 <LandingHero ctas={ctas} />

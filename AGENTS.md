@@ -185,8 +185,9 @@ Nada dentro dele é código deste projeto.
   `@tsparticles/plugin-manual-particles`), parado e sem interação com movimento reduzido. Não é transição de estado;
   entradas, saídas e demais animações da tela continuam com Framer Motion.
 - **Exceção — partículas da página de apresentação (`/`, ZC-9, pedido do dono):** a página pública usa tsParticles
-  nos fundos do início, dos planos e do convite final (`src/features/landing/components/particles`), cada canvas
-  montado só perto da tela, pausado fora dela e ausente com movimento reduzido. Os plugins são registrados pela função
+  num fundo único da página inteira, fixo na janela, e na rede do início e do convite final
+  (`src/features/landing/components/particles`, ZC-13), cada canvas montado só perto da tela, pausado fora dela e
+  ausente com movimento reduzido. Os plugins são registrados pela função
   única `registerParticlesPlugins` (`src/components/particles/register-particles.ts`), a mesma da entrada. Não use
   tsParticles fora dessas duas telas.
 - Animações são curtas (≈150–300 ms), não bloqueiam a interação nem atrasam dados e respeitam

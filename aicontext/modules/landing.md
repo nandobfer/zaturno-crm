@@ -62,16 +62,37 @@ em pt-BR de marketing, sem termos técnicos ("CRM" pode). Preços e benefícios 
 
 ## Partículas (tsParticles)
 
-- Três climas (`components/particles/landing-particles-options.ts`), um canvas por bloco, cada um com `id` próprio:
-  - `constellation` (início, `landing-hero-particles`): 70 nós com linhas, `grab` ao cursor e `push` (3 nós) no clique,
-    teto de 110;
-  - `dust` (planos, `landing-plans-particles`): 45 partículas subindo devagar e cintilando, sem linhas, com `parallax`;
-  - `network` (convite final, `landing-cta-particles`): 50 nós com linhas que se afastam do cursor (`repulse`).
+- Dois climas (`components/particles/landing-particles-options.ts`), cada canvas com `id` próprio:
+  - `dust` (fundo da página inteira, `landing-background-particles`): 45 partículas subindo devagar e cintilando, sem
+    linhas, com `parallax`. Uma única camada, irmã do conteúdo em `LandingPage` (`layer="page"`: `fixed inset-0`,
+    fixa na janela; o conteúdo rola por cima). As seções não montam fundo próprio (os Planos não têm mais o seu);
+  - `constellation` (início, `landing-hero-particles`, e convite final, `landing-cta-particles`): 70 nós com linhas,
+    `grab` ao cursor e `push` (3 nós) no clique, teto de 110. No convite, fica dentro do card opaco, atrás do texto.
 - Cor do token `--zaturno-destaque` lida do próprio elemento (sem token, não desenha). Ponteiro lido na janela
-  (`detectsOn: "window"`); a camada é `pointer-events-none` e `aria-hidden`.
-- Desempenho: `next/dynamic` sem SSR; o canvas só monta quando o bloco chega a 200 px da tela (`useInView`, uma vez);
-  30 fps, `pauseOnOutsideViewport`, `pauseOnBlur`, `fullScreen` desligado; no celular (até 767 px), metade das partículas.
-  Com `prefers-reduced-motion`, nenhum canvas.
+  (`detectsOn: "window"`); a camada é `pointer-events-none` e `aria-hidden`. Header, `main` e rodapé são posicionados
+  para ficar por cima do fundo fixo.
+- Desempenho (ZC-13):
+  - teto de **120 qps** (`LANDING_FPS_LIMIT`). O limitador do tsParticles pula o quadro sempre que o intervalo fica um
+    pouco abaixo de `1000 / fpsLimit`: com o teto antigo de 30, numa tela de 60 Hz o canvas desenhava a ~20 qps em
+    saltos de 33 e 50 ms (a "lentidão" percebida). Acima da taxa da tela, todo quadro é desenhado;
+  - `detectRetina` desligado: em densidade 2 o canvas da janela inteira teria 4× os pixels; com ele ligado o convite
+    final caía a ~15 qps na medição, e desligado fica em ~50;
+  - pausa fora da tela própria: o `pauseOnOutsideViewport` do pacote não age com `detectsOn: "window"` (observa o
+    `document`), então `LandingParticles` acompanha a camada com `useInView` e chama `pause()`/`play()` no contêiner.
+    O fundo fixo está sempre na tela; a rede do início pausa ao rolar para baixo e a do convite só anda perto do fim
+    (no máximo 2 canvases desenhando ao mesmo tempo);
+  - `next/dynamic` sem SSR; o canvas monta quando a camada chega a 200 px da tela (`useInView`, uma vez);
+    `pauseOnBlur`, `fullScreen` desligado; no celular (até 767 px), metade das partículas. Com
+    `prefers-reduced-motion`, nenhum canvas.
+- Medição (Chromium sem GPU num contêiner, `next dev`, 21/11/2026; quadros desenhados por segundo de cada canvas):
+
+  | Cenário | Antes (30 qps, retina) | Depois (120 qps, sem retina) |
+  |---|---|---|
+  | 1440×900, densidade 1, convite visível | 25 (rede do início ainda desenhando fora da tela) e 23 | 49–54 e 54–55 (rede do início pausada) |
+  | 1440×900, densidade 2, convite visível | 22 e 21 | 45–53 e 50–56 |
+  | 390 px, densidade 3, CPU 4× mais lenta, convite visível | 20 e 18 | 60 e 74 |
+  | 1440×900, densidade 1, início em repouso | 20 (saltos de até 87 ms) | 31–33, limitado pelo quadro da própria página nesse ambiente sem GPU |
+
 - Plugins registrados pela função única `registerParticlesPlugins` (`src/components/particles/register-particles.ts`),
   a mesma da arte da entrada: o `ParticlesProvider` exige `init` estável no app inteiro.
 
@@ -87,7 +108,7 @@ entre os dois documentos e para a página inicial. Os textos vêm da integraçã
 - Testes: `__tests__/features/landing/*` (botões por sessão, seções, planos, menu do celular, partículas),
   `__tests__/app/landing-and-legal-pages.test.tsx`, `__tests__/features/auth/middleware.test.ts`,
   `__tests__/app/inicio-page.test.tsx`.
-- Medido no Chromium (`next dev`, 21/11/2026) em 320, 390, 768, 1024, 1440 e 1920 px: sem rolagem horizontal, os três
+- Medido no Chromium (`next dev`, 21/11/2026) em 320, 390, 768, 1024, 1440 e 1920 px: sem rolagem horizontal, os
   canvases montados ao rolar, nenhum com movimento reduzido, sem erro de hidratação na página. **Pendente de conferência
   visual por uma pessoa** (a medição foi por script, sem olhar a tela): proporção da arte no início, intensidade das
   partículas, Safari e Firefox.
