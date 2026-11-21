@@ -124,10 +124,20 @@ Arquivos: `src/auth.ts` (NextAuth com configuração montada por requisição), 
   `/forgot-password`, `/api/auth/*`, `/api/platform-theme/*` (logos e favicon do Tema), `/api/entrada/*`,
   `/api/routines/*`, `/api/openapi.json`, `/api/docs`. O middleware só
   confere o JWT (`getToken`) e não importa banco nem `src/auth.ts`.
-- **Ambiente**: `AUTH_SECRET` (obrigatório) e `AUTH_TRUST_HOST=true` atrás de proxy/Docker. `AUTH_URL` é
-  opcional: só quando o endereço público difere do `Host` da requisição — sem ela, o Auth.js usa o `Host` e
-  o esquema de cada acesso (prévia em HTTP e produção em HTTPS com o mesmo `.env`; cookies `Secure` só em
-  HTTPS, o que o `MissingCSRF` da prévia em HTTP exigia).
+- **Ambiente**: `AUTH_SECRET` (obrigatório) e `AUTH_TRUST_HOST=true` atrás de proxy/Docker. `AUTH_URL` fica
+  **vazia**: preenchida, ela fixa todo redirecionamento (pós-login, "Sair", callback do Google) num único
+  endereço, e quem testa a prévia por `ip:porta` seria levado ao domínio publicado. Só preencha quando o
+  endereço público não chegar na requisição de jeito nenhum. Vazia, a mesma `.env` atende prévia em HTTP e
+  produção em HTTPS (cookies `Secure` só em HTTPS, o que o `MissingCSRF` da prévia em HTTP exigia).
+- **Origem pública das URLs do Auth.js** (`src/auth.ts` + `src/lib/http/public-origin.ts`): no container o
+  Next escuta em `0.0.0.0:PORT` e entrega `req.url` com esse bind (`https://0.0.0.0:4012/...`); sem
+  `AUTH_URL`, o Auth.js montaria com ele o `redirect_uri` do Google (400 `invalid_request`) e o destino do
+  "Sair". Por isso `GET`/`POST` de `/api/auth/*` recebem a requisição reescrita na origem pública:
+  `X-Forwarded-Host` (o Next o preenche com o `Host`) ou `Host`, com `X-Forwarded-Proto` (`http`/`https`;
+  senão, o da requisição). Host de bind (`0.0.0.0`, `[::]`) ou header malformado é descartado e vale
+  `NEXT_PUBLIC_APP_URL`; `localhost` vale (dev local). O mesmo helper monta o redirecionamento de fábrica
+  de `/api/platform-theme/assets/*` e a origem do endereço do webhook da Meta. No Google Cloud, cadastre
+  `https://<host público>/api/auth/callback/google` de **cada** ambiente usado (dev, prévia, produção).
 
 ## Primeiro administrador — `scripts/bootstrap-admin.ts`
 

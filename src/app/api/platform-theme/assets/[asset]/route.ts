@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server"
 import { isPlatformAsset, PLATFORM_ASSET_INFO, type PlatformAsset } from "@/lib/platform-theme/assets"
 import { getFileObject } from "@/lib/storage/s3"
 import { logger } from "@/lib/logger"
+import { resolvePublicOrigin } from "@/lib/http/public-origin"
 import { getPlatformAssetFile } from "@/features/platform-theme/services/platform-theme-service"
 
 export const runtime = "nodejs"
@@ -9,7 +10,7 @@ export const dynamic = "force-dynamic"
 
 /** Sem envio: o padrão de fábrica; versão para fundo claro sem envio próprio cai na versão principal. */
 function fallbackUrl(req: NextRequest, asset: PlatformAsset) {
-    return new URL(PLATFORM_ASSET_INFO[asset].fallback, req.nextUrl.origin)
+    return new URL(PLATFORM_ASSET_INFO[asset].fallback, resolvePublicOrigin(req.headers, req.url))
 }
 
 /**

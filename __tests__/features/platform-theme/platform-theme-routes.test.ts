@@ -83,6 +83,13 @@ describe('/api/platform-theme/assets (pública)', () => {
     expect(mocks.getAuthContext).not.toHaveBeenCalled()
   })
 
+  it('atrás do bind do container (0.0.0.0:4012): o redirecionamento vai para o host público', async () => {
+    mocks.assetFile.mockResolvedValue(null)
+    const req = new NextRequest('https://0.0.0.0:4012/api/platform-theme/assets/icone', { headers: { host: 'crm.zaturno.com', 'x-forwarded-proto': 'https' } })
+    const res = await GET_ASSET(req, asset('icone'))
+    expect(res.headers.get('location')).toBe('https://crm.zaturno.com/brand/zaturno-favicon-512.png')
+  })
+
   it('enviado: serve o arquivo com o tipo; com ?v=, cache longo', async () => {
     mocks.assetFile.mockResolvedValue({ key: 'platform/brand/logoNome-1.png', contentType: 'image/png' })
     mocks.getFileObject.mockResolvedValue({ body: new Blob(['png']).stream(), contentType: 'image/png' })

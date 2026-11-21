@@ -43,6 +43,11 @@ describe('GET /api/integrations/meta/webhook', () => {
     expect((await (await get()).json()).data.url).toBe('http://crm.test/api/webhooks/meta')
   })
 
+  it('sem NEXT_PUBLIC_APP_URL e atrás do bind do container: usa o Host público, nunca 0.0.0.0:4012', async () => {
+    const res = await GET(new NextRequest('https://0.0.0.0:4012/api/integrations/meta/webhook', { headers: { host: '203.0.113.7:4012', 'x-forwarded-proto': 'http' } }), noParams)
+    expect((await res.json()).data.url).toBe('http://203.0.113.7:4012/api/webhooks/meta')
+  })
+
   it('situação do último evento e das recusas por assinatura; sem evento, null', async () => {
     expect((await (await get()).json()).data).toMatchObject({ ultimoEvento: null, assinaturaInvalida: null })
     mocks.state = {
