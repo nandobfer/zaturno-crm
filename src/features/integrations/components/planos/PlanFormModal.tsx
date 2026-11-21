@@ -52,7 +52,14 @@ export function PlanFormModal({ plan, isNew, onClose, onSubmit }: PlanFormModalP
                 </>
             }
         >
-            <form id="plan-form" onSubmit={submit} noValidate className="flex flex-col gap-300" aria-label={isNew ? "Novo plano" : "Editar plano"}>
+            {/* O modal abre num portal, mas o evento de envio sobe pela árvore do React até o formulário da integração: para aqui. */}
+            <form
+                id="plan-form"
+                onSubmit={(event) => {
+                    event.stopPropagation()
+                    void submit(event)
+                }}
+                noValidate className="flex flex-col gap-300" aria-label={isNew ? "Novo plano" : "Editar plano"}>
                 <div className={FORM_GRID}>
                     <TextField id="plan-nome" label="Nome" isRequired maxLength={PLAN_NAME_MAX} placeholder="Ex.: Profissional" error={errors.nome?.message} {...form.register("nome")} />
                     <Field id="plan-preco" label="Preço" required error={errors.preco?.message}>

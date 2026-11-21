@@ -22,15 +22,16 @@ import { SignUpUnavailable } from '@/features/auth/components/SignUpUnavailable'
 const renderForm = () =>
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}>
-      <SignUpForm />
+      <SignUpForm versaoTermos={2} />
     </QueryClientProvider>,
   )
 
-const fill = (senha = 'S3nhaForte!', confirmar = senha) => {
+const fill = (senha = 'S3nhaForte!', confirmar = senha, aceitar = true) => {
   fireEvent.change(screen.getByLabelText(/Nome/), { target: { value: 'Ana Souza' } })
   fireEvent.change(screen.getByLabelText(/E-mail/), { target: { value: 'ana@x.com' } })
   fireEvent.change(screen.getByLabelText(/^Senha/), { target: { value: senha } })
   fireEvent.change(screen.getByLabelText(/Confirmar senha/), { target: { value: confirmar } })
+  if (aceitar) fireEvent.click(screen.getByRole('checkbox', { name: /Li e aceito/ }))
 }
 
 beforeEach(() => {
@@ -54,8 +55,18 @@ describe('criar conta', () => {
     fill()
     fireEvent.click(screen.getByRole('button', { name: 'Criar conta' }))
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith('/inicio'))
-    expect(mocks.post).toHaveBeenCalledWith('/auth/register', { nome: 'Ana Souza', email: 'ana@x.com', senha: 'S3nhaForte!', confirmarSenha: 'S3nhaForte!' })
+    expect(mocks.post).toHaveBeenCalledWith('/auth/register', { nome: 'Ana Souza', email: 'ana@x.com', senha: 'S3nhaForte!', confirmarSenha: 'S3nhaForte!', aceiteTermos: true, versaoTermos: 2 })
     expect(mocks.signIn).toHaveBeenCalledWith('credentials', { email: 'ana@x.com', senha: 'S3nhaForte!', redirect: false, redirectTo: '/inicio' })
+  })
+
+  it('ZC-9: sem marcar o aceite dos termos, avisa e nada é enviado; os links abrem os termos e a privacidade', async () => {
+    renderForm()
+    fill('S3nhaForte!', 'S3nhaForte!', false)
+    fireEvent.click(screen.getByRole('button', { name: 'Criar conta' }))
+    expect(await screen.findByText('Aceite os termos de uso e a política de privacidade para criar a conta.')).toBeTruthy()
+    expect(mocks.post).not.toHaveBeenCalled()
+    expect(screen.getByRole('link', { name: 'termos de uso' }).getAttribute('href')).toBe('/termos')
+    expect(screen.getByRole('link', { name: 'política de privacidade' }).getAttribute('href')).toBe('/privacidade')
   })
 
   it('senhas diferentes: "As senhas não conferem." e nada é enviado', async () => {

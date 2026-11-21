@@ -33,7 +33,8 @@ export function LegalTermsEditor({ vigente }: { vigente: LegalVersionDto | null 
     })
 
     return (
-        <form onSubmit={requestPublish} noValidate className="flex flex-col gap-300" aria-label="Nova versão dos termos">
+        // Sem <form>: o card fica dentro do formulário da integração (form aninhado é HTML inválido).
+        <div role="group" className="flex flex-col gap-300" aria-label="Nova versão dos termos">
             <Controller
                 control={form.control}
                 name="termosDeUso"
@@ -56,7 +57,7 @@ export function LegalTermsEditor({ vigente }: { vigente: LegalVersionDto | null 
                 <Button type="button" iconBefore="undo-2" disabled={!isDirty || publish.isPending} onClick={() => { form.reset(base); setUnchanged(false) }}>
                     Desfazer
                 </Button>
-                <Button type="submit" appearance="primary" iconBefore="send" disabled={!isDirty} isLoading={publish.isPending}>
+                <Button type="button" appearance="primary" iconBefore="send" disabled={!isDirty} isLoading={publish.isPending} onClick={() => void requestPublish()}>
                     Publicar nova versão
                 </Button>
             </div>
@@ -73,6 +74,6 @@ export function LegalTermsEditor({ vigente }: { vigente: LegalVersionDto | null 
                 errorMessage="Não foi possível publicar. Tente novamente."
             />
             <UnsavedChangesDialog {...leave.dialog} />
-        </form>
+        </div>
     )
 }

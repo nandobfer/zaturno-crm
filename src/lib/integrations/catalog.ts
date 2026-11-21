@@ -836,7 +836,7 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
         secretFields: [],
     },
     {
-        // Termos de uso e política de privacidade versionados (ZC-9): `legal_versions`, rotas `/api/integrations/termos`.
+        // Termos de uso e política de privacidade versionados (ZC-9): `legal_versions`, rotas `/api/integrations/termos/versions`.
         id: "termos",
         name: "Termos e privacidade",
         description: "Termos de uso e política de privacidade, com versões e aceite obrigatório",

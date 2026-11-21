@@ -7,7 +7,7 @@ import { getLegalOverview, getLegalVersion, publishLegalVersion } from "@/featur
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
-/** GET /api/integrations/termos — vigente + histórico; `?versao=N` devolve o texto de uma versão (404 se não existir). */
+/** GET /api/integrations/termos/versions — vigente + histórico; `?versao=N` devolve o texto de uma versão (404 se não existir). */
 export const GET = withAuthRoute(
     async ({ req }) => {
         const raw = req.nextUrl.searchParams.get("versao")
@@ -20,7 +20,7 @@ export const GET = withAuthRoute(
     { permission: "integrations.termos.view" },
 )
 
-/** POST /api/integrations/termos — publica uma nova versão; todos os usuários precisarão aceitá-la. 409 em corrida. */
+/** POST /api/integrations/termos/versions — publica uma nova versão; todos os usuários precisarão aceitá-la. 409 em corrida. */
 export const POST = withAuthRoute(
     async ({ req, auth }) => {
         const body = await parseBody(req, legalPublishSchema)

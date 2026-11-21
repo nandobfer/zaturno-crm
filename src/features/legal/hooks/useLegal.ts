@@ -11,7 +11,8 @@ import { legalKeys } from "./legal-keys"
 
 /** Termos e privacidade: card da integração (vigente, histórico, publicar) e tela de aceite (ZC-9). */
 
-const BASE = "/integrations/termos"
+// Não use `/integrations/termos`: é a rota do detalhe genérico da integração (`/api/integrations/[id]`).
+const BASE = "/integrations/termos/versions"
 
 export function useLegalOverview(enabled = true) {
     return useQuery({
