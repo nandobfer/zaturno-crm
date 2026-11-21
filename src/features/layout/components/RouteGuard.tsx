@@ -9,6 +9,7 @@ import { adminHomeHref } from "../navigation"
 import { companyHomeHref } from "../utils/company-home"
 import { requiresForPath, type ShellArea } from "../utils/route-permissions"
 import { AccessDenied } from "./AccessDenied"
+import { APP_HOME_PATH } from "@/lib/auth/paths"
 
 /**
  * Faz a URL respeitar a permissão (copiado do Smart Desk). ISTO É UX, NÃO SEGURANÇA: as rotas
@@ -41,5 +42,5 @@ export function allowedHomeHref(area: ShellArea, pathname: string, canAny: (keys
         const slug = pathname.split("/").filter(Boolean)[0]
         return slug ? companyHomeHref(slug, canAny) : null
     }
-    return "/"
+    return APP_HOME_PATH
 }

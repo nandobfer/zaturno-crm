@@ -3,6 +3,7 @@ import type { PermissionKey } from "@/lib/permissions/catalog"
 import { isReservedSlug } from "@/lib/companies/reserved-slugs"
 import { companyHomeHref } from "@/features/layout/utils/company-home"
 import type { CurrentUser, MeCompany } from "@/features/users/types"
+import { APP_HOME_PATH } from "@/lib/auth/paths"
 
 type CanAny = (keys: readonly PermissionKey[]) => boolean
 
@@ -22,12 +23,12 @@ export function canAnyFromUser(user: Pick<CurrentUser, "cargos"> | null): CanAny
 
 /**
  * Para onde ir depois de iniciar, trocar ou sair da simulação: a primeira tela da empresa atual
- * que o novo contexto acessa (o Dashboard, se liberado); senão o início (`/`), que lista só as
+ * que o novo contexto acessa (o Dashboard, se liberado); senão o início (`/inicio`), que lista só as
  * empresas acessíveis. Nunca uma tela sem permissão (#225).
  */
 export function viewAsDestination(currentSlug: string | null, companies: readonly Pick<MeCompany, "slug">[] | null, canAny: CanAny): string {
-    if (currentSlug && companies?.some((company) => company.slug === currentSlug)) return companyHomeHref(currentSlug, canAny) ?? "/"
-    return "/"
+    if (currentSlug && companies?.some((company) => company.slug === currentSlug)) return companyHomeHref(currentSlug, canAny) ?? APP_HOME_PATH
+    return APP_HOME_PATH
 }
 
 /** Rótulo do botão do cabeçalho. */

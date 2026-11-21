@@ -29,6 +29,9 @@ export const PUBLIC_TOKEN_ROUTES = [
 
 /** Rotas públicas do middleware que NÃO são API por token para terceiros. */
 export const PUBLIC_ROUTES_OUTSIDE_SPEC = [
+    "/",
+    "/termos",
+    "/privacidade",
     "/sign-in(.*)",
     "/sign-up(.*)",
     "/forgot-password",

@@ -30,8 +30,8 @@ describe("tela inicial da empresa (#225)", () => {
     })
 
     it("o destino de 'Retornar' nunca é a tela atual", () => {
-        expect(safeHomeHref("/acme/dashboard", "/acme/dashboard")).toBe("/")
-        expect(safeHomeHref(null, "/acme/funil")).toBe("/")
+        expect(safeHomeHref("/acme/dashboard", "/acme/dashboard")).toBe("/inicio")
+        expect(safeHomeHref(null, "/acme/funil")).toBe("/inicio")
         expect(safeHomeHref("/acme/funil", "/acme/dashboard")).toBe("/acme/funil")
     })
 })

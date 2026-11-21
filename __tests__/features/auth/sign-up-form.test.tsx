@@ -53,9 +53,9 @@ describe('criar conta', () => {
     renderForm()
     fill()
     fireEvent.click(screen.getByRole('button', { name: 'Criar conta' }))
-    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith('/'))
+    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith('/inicio'))
     expect(mocks.post).toHaveBeenCalledWith('/auth/register', { nome: 'Ana Souza', email: 'ana@x.com', senha: 'S3nhaForte!', confirmarSenha: 'S3nhaForte!' })
-    expect(mocks.signIn).toHaveBeenCalledWith('credentials', { email: 'ana@x.com', senha: 'S3nhaForte!', redirect: false, redirectTo: '/' })
+    expect(mocks.signIn).toHaveBeenCalledWith('credentials', { email: 'ana@x.com', senha: 'S3nhaForte!', redirect: false, redirectTo: '/inicio' })
   })
 
   it('senhas diferentes: "As senhas não conferem." e nada é enviado', async () => {

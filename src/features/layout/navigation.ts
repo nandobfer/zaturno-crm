@@ -35,6 +35,7 @@ import { companyIcon } from "@/lib/companies/identity"
 import type { PermissionKey } from "@/lib/permissions/catalog"
 import { PAGE_TITLES } from "./page-titles"
 import type { NavAreaDef, NavBadgeKey, NavFeatures, NavItemDef, NavSectionDef } from "./types"
+import { APP_HOME_PATH } from "@/lib/auth/paths"
 
 /** Seção do menu que só aparece com o Agente Garimpeiro ligado. */
 export const GARIMPEIRO_NAV_SECTION = "garimpeiro"
@@ -152,13 +153,13 @@ export function hasAdminAccess(canAny: (keys: readonly PermissionKey[]) => boole
 }
 
 /**
- * Menu único fora de um CRM (#12), igual no hub, na administração e no "Meu perfil": Início (`/`), Meus CRMs (um
+ * Menu único fora de um CRM (#12), igual no hub, na administração e no "Meu perfil": Início (`/inicio`), Meus CRMs (um
  * item por CRM acessível, com o ícone do cadastro; some sem empresas) e Administração (os itens de `ADMIN_NAV`,
  * filtrados pela permissão no menu; some sem acesso a nenhuma tela dela).
  */
 export function buildGlobalNav(companies: readonly { slug: string; nome: string; icone?: string }[]): NavSectionDef[] {
     return [
-        { id: "inicio", items: [{ href: "/", label: "Início", title: PAGE_TITLES.home, icon: Home }] },
+        { id: "inicio", items: [{ href: APP_HOME_PATH, label: "Início", title: PAGE_TITLES.home, icon: Home }] },
         {
             id: "crms",
             label: "Meus CRMs",

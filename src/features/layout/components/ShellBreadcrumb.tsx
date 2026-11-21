@@ -4,6 +4,7 @@ import { createContext, Fragment, useSyncExternalStore } from "react"
 import Link from "next/link"
 import { ChevronRight } from "lucide-react"
 import { listReturnHref } from "../utils/list-return"
+import { APP_HOME_PATH } from "@/lib/auth/paths"
 
 /** Trilha de uma tela de detalhe, passada pelo `PageHeader` ao caminho da moldura. */
 export interface ShellTrail {
@@ -42,7 +43,7 @@ export function ShellBreadcrumb({ root, page, trail }: ShellBreadcrumbProps) {
     const pageHref = useListReturnHref(page?.isDetail ? page.href : undefined)
     const trailHref = useListReturnHref(page?.isDetail && trail && trail.href !== page.href ? trail.href : undefined)
 
-    const crumbs: Crumb[] = [{ label: "Zaturno", href: "/" }, root]
+    const crumbs: Crumb[] = [{ label: "Zaturno", href: APP_HOME_PATH }, root]
     if (page) crumbs.push({ label: page.title, href: page.isDetail ? pageHref : undefined })
     if (page?.isDetail && trail) {
         if (trailHref) crumbs.push({ label: trail.label, href: trailHref })

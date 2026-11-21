@@ -16,6 +16,7 @@ import { AuthCard } from "./AuthCard"
 import { AuthFormError } from "./AuthFormError"
 import { AUTH_SUBTITLE, AuthHeading } from "./AuthHeading"
 import { AUTH_FIELD, AUTH_SUBMIT, AUTH_SUBMIT_STYLE } from "./auth-styles"
+import { APP_HOME_PATH } from "@/lib/auth/paths"
 
 const empty: SignUpInput = { nome: "", email: "", senha: "", confirmarSenha: "" }
 
@@ -39,8 +40,8 @@ export function SignUpForm() {
             return
         }
         setEntering(true)
-        const result = await signIn("credentials", { email: values.email, senha: values.senha, redirect: false, redirectTo: "/" }).catch(() => null)
-        navigateTo(credentialsResultMessage(result) ? "/sign-in" : "/")
+        const result = await signIn("credentials", { email: values.email, senha: values.senha, redirect: false, redirectTo: APP_HOME_PATH }).catch(() => null)
+        navigateTo(credentialsResultMessage(result) ? "/sign-in" : APP_HOME_PATH)
     })
 
     const busy = register.isPending || entering

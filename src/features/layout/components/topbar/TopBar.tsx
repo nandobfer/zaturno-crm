@@ -9,6 +9,7 @@ import { CompanySeal } from "./CompanySeal"
 import { HelpButton } from "./HelpButton"
 import { InDevelopmentButton } from "./InDevelopmentButton"
 import { UserMenu } from "./UserMenu"
+import { APP_HOME_PATH } from "@/lib/auth/paths"
 
 export interface TopBarCompany {
     slug: string
@@ -63,7 +64,7 @@ export function TopBar({ company, menuButtonRef, onOpenMenu, menuOpen, menuId, a
                 )}
                 {company ? (
                     <div className="flex min-w-0 items-center gap-2">
-                        <Link href="/" aria-label="Início do hub" className="shrink-0 rounded-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        <Link href={APP_HOME_PATH} aria-label="Início do hub" className="shrink-0 rounded-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                             <ZaturnoLogo variant="symbol" tone="auto" height={32} />
                         </Link>
                         {separator}
@@ -71,7 +72,7 @@ export function TopBar({ company, menuButtonRef, onOpenMenu, menuOpen, menuId, a
                         <CompanySwitcher currentSlug={company.slug} currentName={company.name} />
                     </div>
                 ) : (
-                    <Link href="/" aria-label="Zaturno: início do hub" className="shrink-0 rounded-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    <Link href={APP_HOME_PATH} aria-label="Zaturno: início do hub" className="shrink-0 rounded-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                         <span className="md:hidden">
                             <ZaturnoLogo variant="symbol" tone="auto" height={32} />
                         </span>

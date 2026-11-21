@@ -42,7 +42,7 @@ function renderShell(admin = false, page: React.ReactNode = <h1>Título da pági
             basePath={admin ? "" : "/acme"}
             navLabel="Menu principal"
             company={admin ? undefined : { slug: "acme", name: "Acme", logoUrl: null }}
-            homeHref={admin ? "/" : "/acme/dashboard"}
+            homeHref={admin ? "/inicio" : "/acme/dashboard"}
         >
             {page}
         </AppShell>,
@@ -54,11 +54,11 @@ describe("barra superior da moldura (#188)", () => {
         mocks.pathname = "/acme/funil"
         renderShell()
         const topBar = screen.getByTestId("app-top-bar")
-        expect(within(topBar).getByRole("link", { name: "Início do hub" }).getAttribute("href")).toBe("/")
+        expect(within(topBar).getByRole("link", { name: "Início do hub" }).getAttribute("href")).toBe("/inicio")
         expect(within(topBar).getByText("Acme")).toBeTruthy()
         expect(within(topBar).queryByText("Funil de cotações")).toBeNull()
         const path = within(screen.getByRole("main")).getByRole("navigation", { name: "Caminho" })
-        expect(within(path).getByRole("link", { name: "Zaturno" }).getAttribute("href")).toBe("/")
+        expect(within(path).getByRole("link", { name: "Zaturno" }).getAttribute("href")).toBe("/inicio")
         expect(within(path).getByRole("link", { name: "Acme" }).getAttribute("href")).toBe("/acme/dashboard")
         expect(within(path).getByText("Funil de cotações").getAttribute("aria-current")).toBe("page")
         expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Título da página"])
@@ -85,7 +85,7 @@ describe("barra superior da moldura (#188)", () => {
         mocks.pathname = "/administracao/integracoes/x"
         renderShell(true, <PageHeader title="ERP" trail={{ label: "Integrações", href: "/administracao/integracoes" }} />)
         expect(screen.queryByRole("navigation", { name: "Caminho" })).toBeNull()
-        expect(screen.getByRole("link", { name: "Zaturno: início do hub" }).getAttribute("href")).toBe("/")
+        expect(screen.getByRole("link", { name: "Zaturno: início do hub" }).getAttribute("href")).toBe("/inicio")
         expect(within(screen.getByRole("navigation", { name: "Trilha" })).getByRole("link", { name: "Integrações" })).toBeTruthy()
     })
 

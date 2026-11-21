@@ -13,7 +13,7 @@ import { senderRoleName } from "@/features/conversations/utils/sender-profile"
 export const metadata: Metadata = { title: PAGE_TITLES.home }
 
 /**
- * Início. O administrador cai sempre no hub (#12), com qualquer número de CRMs (sem nenhum, o vazio com "Criar a
+ * Início do app (`/inicio`; a raiz `/` é a página pública de apresentação, ZC-9). O administrador cai sempre no hub (#12), com qualquer número de CRMs (sem nenhum, o vazio com "Criar a
  * primeira empresa"). Os demais: com dois ou mais CRMs, o hub (#190); com um, vai direto à primeira tela permitida
  * dele (o Dashboard, se liberado); sem nenhum, a tela de bloqueio (cabeçalho padrão, aviso e Sair). Regra de
  * destino em `resolveHomeDestination`.

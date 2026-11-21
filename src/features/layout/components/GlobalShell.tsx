@@ -3,6 +3,7 @@
 import { useMemo, type ReactNode } from "react"
 import { buildGlobalNav } from "../navigation"
 import { AppShell } from "./AppShell"
+import { APP_HOME_PATH } from "@/lib/auth/paths"
 
 /** "Zaturno › Administração › {página}" no topo das telas da administração (#188). */
 const ADMIN_TRAIL_ROOT = { label: "Administração", href: "/administracao" }
@@ -31,7 +32,7 @@ export function GlobalShell({ area, companies, children }: GlobalShellProps) {
             sections={sections}
             basePath=""
             navLabel={NAV_LABEL[area]}
-            homeHref="/"
+            homeHref={APP_HOME_PATH}
             trailRoot={area === "admin" ? ADMIN_TRAIL_ROOT : undefined}
         >
             {children}

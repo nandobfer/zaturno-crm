@@ -18,11 +18,22 @@ beforeAll(async () => {
 const request = (path: string, cookie?: string) => new NextRequest(`http://crm.test${path}`, cookie ? { headers: { cookie } } : undefined)
 
 describe('middleware de autenticação', () => {
-  it('sem sessão: página protegida vai para /sign-in com o destino; a raiz vai sem destino', async () => {
+  it('sem sessão: página protegida vai para /sign-in com o destino; o início do app (/inicio) vai sem destino', async () => {
     const res = await middleware(request('/acme/funil?etapa=2'))
     expect(res.status).toBe(307)
     expect(res.headers.get('location')).toBe('http://crm.test/sign-in?callbackUrl=%2Facme%2Ffunil%3Fetapa%3D2')
-    expect((await middleware(request('/'))).headers.get('location')).toBe('http://crm.test/sign-in')
+    expect((await middleware(request('/inicio'))).headers.get('location')).toBe('http://crm.test/sign-in')
+  })
+
+  it('ZC-9: a raiz (página de apresentação), /termos e /privacidade abrem sem sessão, com padrão exato', async () => {
+    for (const path of ['/', '/termos', '/privacidade']) {
+      expect(isPublicRoute(path)).toBe(true)
+      const res = await middleware(request(path))
+      expect(res.headers.get('x-middleware-next')).toBe('1')
+      expect(res.headers.get('location')).toBeNull()
+    }
+    // O padrão da raiz não abre as demais rotas por prefixo.
+    for (const path of ['/inicio', '/acme', '/acme/funil', '/administracao', '/termos/x', '/privacidade-x']) expect(isPublicRoute(path)).toBe(false)
   })
 
   it('sem sessão: API protegida responde 401 em JSON', async () => {
@@ -53,18 +64,20 @@ describe('middleware de autenticação', () => {
     expect(res.headers.get('location')).toBeNull()
   })
 
-  it('com sessão: segue; quem já entrou e abre /sign-in ou /sign-up vai para /', async () => {
+  it('com sessão: segue; quem já entrou e abre /sign-in ou /sign-up vai para o início do app (/inicio)', async () => {
     expect((await middleware(request('/api/users/me', validCookie))).headers.get('x-middleware-next')).toBe('1')
     expect((await middleware(request('/acme/funil', validCookie))).headers.get('x-middleware-next')).toBe('1')
     for (const path of ['/sign-in', '/sign-up']) {
       const res = await middleware(request(path, validCookie))
-      expect(res.headers.get('location')).toBe('http://crm.test/')
+      expect(res.headers.get('location')).toBe('http://crm.test/inicio')
     }
+    // A página de apresentação continua aberta para quem tem sessão (sem redirecionar).
+    expect((await middleware(request('/', validCookie))).headers.get('x-middleware-next')).toBe('1')
   })
 
-  it('guarda: o middleware (edge) não importa banco, bcrypt nem a configuração completa do Auth.js', () => {
+  it('guarda: o middleware (edge) não importa banco, bcrypt nem a configuração completa do Auth.js (só o módulo puro de caminhos)', () => {
     const source = readFileSync(join(process.cwd(), 'src/middleware.ts'), 'utf8')
     const imports = Array.from(source.matchAll(/^import .* from "([^"]+)"/gm), (m) => m[1])
-    expect(imports).toEqual(['next/server', 'next-auth/jwt'])
+    expect(imports).toEqual(['next/server', 'next-auth/jwt', '@/lib/auth/paths'])
   })
 })

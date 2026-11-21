@@ -45,7 +45,7 @@ describe('seletor de CRM da barra superior (#188)', () => {
     expect(mocks.refetch).toHaveBeenCalled()
     const links = screen.getAllByRole('link')
     expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
-      ['Início do hub', '/'],
+      ['Início do hub', '/inicio'],
       ['CRM Concessionárias', '/conc'],
       ['CRM Agro', '/agro'],
       ['CRM VÃ©rtice', '/vertice'],

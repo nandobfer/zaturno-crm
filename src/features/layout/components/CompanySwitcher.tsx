@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils"
 import { searchCompanies, sortByRecentAccess } from "@/features/companies/utils/company-hub"
 import { useCurrentUser } from "@/features/users/hooks/useCurrentUser"
 import { CompanySeal } from "./topbar/CompanySeal"
+import { APP_HOME_PATH } from "@/lib/auth/paths"
 
 /** A busca do seletor aparece a partir desta quantidade de CRMs (#188). */
 export const SWITCHER_SEARCH_FROM = 8
@@ -75,7 +76,7 @@ export function CompanySwitcher({ currentSlug, currentName }: CompanySwitcherPro
                 )}
                 <ul aria-label="CRMs" className="max-h-[60vh] space-y-0.5 overflow-y-auto" onKeyDown={onListKeyDown}>
                     <li>
-                        <Link href="/" onClick={() => setOpen(false)} className={itemClass}>
+                        <Link href={APP_HOME_PATH} onClick={() => setOpen(false)} className={itemClass}>
                             <LayoutGrid className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
                             Início do hub
                         </Link>

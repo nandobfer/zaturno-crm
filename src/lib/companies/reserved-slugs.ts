@@ -52,6 +52,11 @@ export const RESERVED_SLUGS = [
     "forgot-password",
     // Arquivos de marca do Tema da plataforma (`/api/platform-theme/**`).
     "platform-theme",
+    // Início do app de quem entrou (`/inicio`; a raiz é a página pública de apresentação, ZC-9).
+    "inicio",
+    // Termos de uso e política de privacidade públicos (`/termos`, `/privacidade`, ZC-9).
+    "termos",
+    "privacidade",
 ] as const
 
 const RESERVED = new Set<string>(RESERVED_SLUGS)

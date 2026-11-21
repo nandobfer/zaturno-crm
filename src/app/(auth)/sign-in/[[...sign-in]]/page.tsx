@@ -18,7 +18,7 @@ const first = (value: string | string[] | undefined) => (Array.isArray(value) ? 
 
 /**
  * Entrada com e-mail e senha (Auth.js). "Entrar com Google" só com a integração Autenticação
- * configurada; "Criar conta" só com perfil padrão válido. Quem já tem sessão é levado a `/` pelo middleware.
+ * configurada; "Criar conta" só com perfil padrão válido. Quem já tem sessão é levado a `/inicio` pelo middleware.
  */
 export default async function SignInPage({ searchParams }: { searchParams: SearchParams }) {
     const params = await searchParams

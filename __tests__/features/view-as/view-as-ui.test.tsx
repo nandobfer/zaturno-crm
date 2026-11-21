@@ -162,14 +162,14 @@ describe('navegação ao trocar a simulação', () => {
 
   it('vai ao Dashboard da empresa atual se o novo contexto a acessa; senão para o início', () => {
     expect(viewAsDestination('acme', [{ slug: 'acme' }], allows('dashboard.view'))).toBe('/acme/dashboard')
-    expect(viewAsDestination('acme', [{ slug: 'beta' }], allows('dashboard.view'))).toBe('/')
-    expect(viewAsDestination(null, [{ slug: 'acme' }], allows('dashboard.view'))).toBe('/')
+    expect(viewAsDestination('acme', [{ slug: 'beta' }], allows('dashboard.view'))).toBe('/inicio')
+    expect(viewAsDestination(null, [{ slug: 'acme' }], allows('dashboard.view'))).toBe('/inicio')
   })
 
   it('regressão #225: perfil sem dashboard.view vai para a primeira tela permitida, nunca para o Dashboard', () => {
     expect(viewAsDestination('acme', [{ slug: 'acme' }], allows('funnel.view'))).toBe('/acme/funil')
-    expect(viewAsDestination('acme', [{ slug: 'acme' }], allows())).toBe('/')
-    expect(viewAsDestination('acme', null, allows('dashboard.view'))).toBe('/')
+    expect(viewAsDestination('acme', [{ slug: 'acme' }], allows())).toBe('/inicio')
+    expect(viewAsDestination('acme', null, allows('dashboard.view'))).toBe('/inicio')
   })
 
   it('canAnyFromUser usa os cargos ativos devolvidos por /users/me', () => {

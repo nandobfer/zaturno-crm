@@ -1,6 +1,7 @@
 import type { PermissionKey } from "@/lib/permissions/catalog"
 import { COMPANY_NAV, GARIMPEIRO_NAV_SECTION } from "../navigation"
 import type { NavItemDef } from "../types"
+import { APP_HOME_PATH } from "@/lib/auth/paths"
 
 type CanAny = (keys: readonly PermissionKey[]) => boolean
 
@@ -35,9 +36,9 @@ export function companyHomeHref(slug: string, canAny: CanAny): string | null {
 
 /**
  * Destino seguro de "Retornar para a Home": nunca a tela atual (seria o loop do #225). Sem outra
- * tela permitida, o início (`/`), que mostra o aviso na própria raiz da empresa sem redirecionar.
+ * tela permitida, o início (`/inicio`), que mostra o aviso na própria raiz da empresa sem redirecionar.
  */
 export function safeHomeHref(candidate: string | null, pathname: string): string {
-    if (!candidate || candidate === pathname) return "/"
+    if (!candidate || candidate === pathname) return APP_HOME_PATH
     return candidate
 }

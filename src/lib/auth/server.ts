@@ -96,9 +96,9 @@ export type AuthEntry =
     | { status: "ok"; ctx: AuthContext }
 
 /**
- * Entrada das páginas fora do `/[slug]` (`/` e `/administracao`): distingue "sem sessão" (vai ao
+ * Entrada das páginas fora do `/[slug]` (`/inicio`, a página de apresentação `/` e `/administracao`): distingue "sem sessão" (vai ao
  * login) de "sessão sem perfil ativo" (perfil inexistente ou inativo), que não
- * pode ir ao login: o login devolveria o usuário logado para `/` e viraria um loop.
+ * pode ir ao login: o login devolveria o usuário logado para `/inicio` e viraria um loop.
  */
 export const getAuthEntry = cache(async (): Promise<AuthEntry> => {
     const ctx = await getOptionalAuthContext()

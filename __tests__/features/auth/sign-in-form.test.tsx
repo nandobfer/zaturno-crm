@@ -148,7 +148,7 @@ describe('tela de entrada', () => {
     fill('ana@x.com', 'S3nhaForte!')
     fireEvent.click(screen.getByRole('button', { name: 'Entrar' }))
     expect(await screen.findByText('Usuário sem acesso. Fale com o administrador.')).toBeTruthy()
-    expect(credentialsCalls()[0]![1]).toMatchObject({ redirectTo: '/' })
+    expect(credentialsCalls()[0]![1]).toMatchObject({ redirectTo: '/inicio' })
   })
 
   it('erro vindo da URL (ex.: Google recusado) aparece ao abrir; Google navega para a autorização', async () => {
