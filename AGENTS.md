@@ -180,6 +180,10 @@ Nada dentro dele é código deste projeto.
 - **Exceção — gráficos:** o desenho das séries (barras crescendo, fatias, linhas) usa a animação
   interna do recharts, desligada com movimento reduzido (`useChartAnimation`). Blocos, cards e abas
   ao redor dos gráficos continuam com Framer Motion.
+- **Exceção — rede de partículas da arte da entrada:** o canvas decorativo da coluna direita da moldura de
+  entrada (`hero/HeroParticles`) usa **tsParticles** (`@tsparticles/react` + `@tsparticles/slim` +
+  `@tsparticles/plugin-manual-particles`), parado e sem interação com movimento reduzido. Não é transição de estado;
+  entradas, saídas e demais animações da tela continuam com Framer Motion. Não use tsParticles fora dessa arte.
 - Animações são curtas (≈150–300 ms), não bloqueiam a interação nem atrasam dados e respeitam
   `prefers-reduced-motion` (`useReducedMotion`/`MotionConfig reducedMotion="user"`).
 - Mutações com efeito visual imediato (mover card, enviar mensagem, atribuir responsável) usam
@@ -323,7 +327,9 @@ dupliquem a função de uma já adotada.
 - HTTP no cliente: axios do projeto (`baseURL: '/api'`)
 - Validação: Zod
 - Formulários: react-hook-form + `@hookform/resolvers` (Zod)
-- Animações: Framer Motion (única biblioteca de animação)
+- Animações: Framer Motion (única biblioteca de animação; exceção: rede de partículas da arte da entrada, com
+  tsParticles — `@tsparticles/engine`, `@tsparticles/react`, `@tsparticles/slim` e
+  `@tsparticles/plugin-manual-particles`, versões exatas e iguais)
 - Arrastar e soltar: dnd-kit (`@dnd-kit/core`, `@dnd-kit/sortable`, `@dnd-kit/utilities`)
 - Virtualização: TanStack Virtual
 - Tempo real: Pusher (`pusher` no servidor, `pusher-js` no cliente)
