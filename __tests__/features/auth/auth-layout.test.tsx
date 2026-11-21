@@ -20,9 +20,20 @@ vi.mock("framer-motion", () => {
     return { motion, AnimatePresence: ({ children }: { children: React.ReactNode }) => <>{children}</>, useReducedMotion: () => motionState.reduced }
 })
 
-import SignInPage from "@/app/(auth)/sign-in/[[...sign-in]]/page"
+vi.mock("next-auth/react", () => ({ signIn: vi.fn() }))
+
 import { AuthLayout } from "@/features/auth/components/AuthLayout"
+import { SignInForm } from "@/features/auth/components/SignInForm"
 import { AUTH_SLIDE_INTERVAL_MS, AUTH_SLIDES } from "@/features/auth/constants"
+
+/** A tela de entrada como a página monta (sem Google e sem cadastro aberto). */
+function SignInPage() {
+    return (
+        <AuthLayout>
+            <SignInForm googleEnabled={false} signupEnabled={false} callbackUrl={null} initialError={null} />
+        </AuthLayout>
+    )
+}
 
 function activeSlide(): number {
     return [...screen.getByTestId("login-carousel").children].findIndex((slide) => slide.getAttribute("data-active") === "true")
@@ -45,7 +56,7 @@ describe("tela de login Zaturno", () => {
         expect(screen.getByText("Vendas reais.")).toBeTruthy()
         expect(screen.getByText("Dados em movimento")).toBeTruthy()
         expect(screen.getByText("para grandes conquistas.")).toBeTruthy()
-        expect(screen.getByTestId("sign-in-pending")).toBeTruthy()
+        expect(screen.getByTestId("sign-in-form")).toBeTruthy()
     })
 
     it("não tem título próprio nem número de versão", () => {
@@ -67,11 +78,12 @@ describe("tela de login Zaturno", () => {
         expect(classes).not.toMatch(/#[0-9a-fA-F]{3,6}\b/)
     })
 
-    it("enquanto a autenticação não existe, o painel avisa 'Em desenvolvimento' sem formulário nem link de cadastro", () => {
-        const { container } = render(<SignInPage />)
-        expect(screen.getByText("Em desenvolvimento")).toBeTruthy()
-        expect(container.querySelector("form, input, button")).toBeNull()
-        expect(container.querySelector('a[href^="/sign-up"]')).toBeNull()
+    it("o painel de entrada tem E-mail, Senha e Entrar (sem 'Em desenvolvimento')", () => {
+        render(<SignInPage />)
+        expect(screen.getByLabelText("E-mail")).toBeTruthy()
+        expect(screen.getByLabelText("Senha").getAttribute("type")).toBe("password")
+        expect(screen.getByRole("button", { name: "Entrar" })).toBeTruthy()
+        expect(screen.queryByText("Em desenvolvimento")).toBeNull()
     })
 })
 

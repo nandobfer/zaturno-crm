@@ -27,6 +27,7 @@ vi.mock('@/lib/db/models/User', () => ({
 vi.mock('@/lib/db/models/Branch', () => ({ Branch: { find: (...args: unknown[]) => ({ select: () => ({ lean: () => mocks.branchFind(...args) }) }) } }))
 vi.mock('@/lib/db/models/Region', () => ({ Region: { find: (...args: unknown[]) => ({ select: () => ({ lean: () => mocks.regionFind(...args) }) }) } }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
+vi.mock('@/lib/auth/password', () => ({ hashPassword: async (senha: string) => `hash:${senha}` }))
 vi.mock('@/lib/auth/assignment-store', () => ({ createMongoAssignmentStore: () => ({ get: mocks.storeGet, set: mocks.storeSet }) }))
 
 import { bootstrapAdmin, provisionUser, replaceMongoHost } from '@/features/users/services/bootstrap-admin'
@@ -52,6 +53,7 @@ describe('--mongohost (troca só o host do MONGODB_URI)', () => {
 })
 
 const ADMIN = 'adadadadadadadadadadadad'
+const SENHA = 'S3nhaForte!'
 const COMPANY = 'aaaaaaaaaaaaaaaaaaaaaaaa'
 const EMPTY = { roles: [], extra: { empresas: [] } }
 
@@ -73,12 +75,17 @@ beforeEach(() => {
 })
 
 describe('bootstrap do administrador (Mongo, sem webhook)', () => {
-  it('cria o perfil (id de conta gerado) e grava o Administrador na atribuição', async () => {
-    const result = await bootstrapAdmin({ email: ' ADMIN@x.com ', firstName: 'Ana', lastName: 'Souza', telefone: '(41) 99999-9999', companySlug: 'acme' })
+  it('cria a conta com a senha (authId = _id) e grava o Administrador na atribuição', async () => {
+    const result = await bootstrapAdmin({ email: ' ADMIN@x.com ', firstName: 'Ana', lastName: 'Souza', telefone: '(41) 99999-9999', senha: SENHA, companySlug: 'acme' })
     const [filter, update] = mocks.userUpsert.mock.calls[0]!
     expect(filter).toEqual({ email: 'admin@x.com' })
     expect(update.$set).toMatchObject({ email: 'admin@x.com', nome: 'Ana Souza', ativo: true, telefone: '5541999999999' })
+    expect(update.$set).not.toHaveProperty('senhaHash')
     expect(update.$setOnInsert.authId).toMatch(/^[a-f0-9]{24}$/)
+    expect(String(update.$setOnInsert._id)).toBe(update.$setOnInsert.authId)
+    expect(update.$setOnInsert.senhaHash).toBe(`hash:${SENHA}`)
+    expect(result.passwordReset).toBe(false)
+    expect(JSON.stringify(mocks.recordAudit.mock.calls)).not.toContain(SENHA)
     expect(mocks.storeSet).toHaveBeenCalledWith(update.$setOnInsert.authId, { roles: [ADMIN], extra: { empresas: [{ companyId: COMPANY, filiais: [], regionais: [] }] } })
     expect(result).toMatchObject({ created: true, companyLinked: COMPANY, authId: update.$setOnInsert.authId })
     expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ acao: 'CRIAR', entidade: 'Usuario' }))
@@ -100,6 +107,26 @@ describe('bootstrap do administrador (Mongo, sem webhook)', () => {
     mocks.companyFindOne.mockResolvedValue({ _id: COMPANY })
     await expect(bootstrapAdmin({ email: 'a@x.com' })).rejects.toThrow(/Informe o nome/)
     await expect(bootstrapAdmin({ email: 'invalido' })).rejects.toThrow('E-mail inválido')
+  })
+
+  it('senha: obrigatória para criar e com no mínimo 8 caracteres', async () => {
+    await expect(bootstrapAdmin({ email: 'a@x.com', firstName: 'Ana', telefone: '41999999999' })).rejects.toThrow(/Informe a senha/)
+    await expect(bootstrapAdmin({ email: 'a@x.com', firstName: 'Ana', telefone: '41999999999', senha: '1234567' })).rejects.toThrow(/mínimo 8/)
+    expect(mocks.userUpsert).not.toHaveBeenCalled()
+  })
+
+  it('rodar de novo sem senha não duplica nem troca a senha; com senha, redefine de propósito', async () => {
+    existing()
+    const semSenha = await bootstrapAdmin({ email: 'bia@x.com' })
+    const update = mocks.userUpsert.mock.calls[0]![1]
+    expect(update.$set).not.toHaveProperty('senhaHash')
+    expect(update.$setOnInsert).not.toHaveProperty('senhaHash')
+    expect(semSenha).toMatchObject({ created: false, passwordReset: false })
+
+    const comSenha = await bootstrapAdmin({ email: 'bia@x.com', senha: 'Nov4Senha!' })
+    expect(mocks.userUpsert.mock.calls[1]![1].$set).toMatchObject({ senhaHash: 'hash:Nov4Senha!' })
+    expect(comSenha).toMatchObject({ created: false, passwordReset: true })
+    expect(mocks.recordAudit).toHaveBeenLastCalledWith(expect.objectContaining({ depois: expect.objectContaining({ senhaRedefinida: true }) }))
   })
 
   it('celular: obrigatório para criar o usuário e validado com DDD', async () => {
@@ -125,7 +152,7 @@ describe('cadastro de usuário (scripts/cadastrar-usuario.ts)', () => {
   })
 
   it('cria o usuário com o perfil, a empresa e as filiais pelo código', async () => {
-    const result = await provisionUser({ email: 'vend@x.com', firstName: 'Ana', telefone: '41999999999', role: 'Vendedor', companySlug: 'acme', branchCodes: [' 001 '], origem: 'cadastrar-usuario' })
+    const result = await provisionUser({ email: 'vend@x.com', firstName: 'Ana', telefone: '41999999999', senha: SENHA, role: 'Vendedor', companySlug: 'acme', branchCodes: [' 001 '], origem: 'cadastrar-usuario' })
     expect(mocks.userUpsert.mock.calls[0]?.[1].$set).toMatchObject({ email: 'vend@x.com', nome: 'Ana' })
     expect(mocks.branchFind).toHaveBeenCalledWith({ companyId: COMPANY, codigo: { $in: ['001'] } })
     expect(mocks.storeSet).toHaveBeenCalledWith(result.authId, { roles: [VENDEDOR], extra: { empresas: [{ companyId: COMPANY, filiais: [FILIAL], regionais: [] }] } })
@@ -145,7 +172,7 @@ describe('cadastro de usuário (scripts/cadastrar-usuario.ts)', () => {
   it('--todas-filiais: vincula todas as regionais e filiais da empresa', async () => {
     const REGIONAL = 'eeeeeeeeeeeeeeeeeeeeeeee'
     mocks.regionFind.mockResolvedValue([{ _id: REGIONAL }])
-    const result = await provisionUser({ email: 'vend@x.com', firstName: 'Ana', telefone: '41999999999', role: 'vendedor', companySlug: 'acme', allBranches: true, origem: 'cadastrar-usuario' })
+    const result = await provisionUser({ email: 'vend@x.com', firstName: 'Ana', telefone: '41999999999', senha: SENHA, role: 'vendedor', companySlug: 'acme', allBranches: true, origem: 'cadastrar-usuario' })
     expect(mocks.branchFind).toHaveBeenCalledWith({ companyId: COMPANY })
     expect(mocks.regionFind).toHaveBeenCalledWith({ companyId: COMPANY })
     expect(mocks.storeSet).toHaveBeenCalledWith(result.authId, { roles: [VENDEDOR], extra: { empresas: [{ companyId: COMPANY, filiais: [FILIAL], regionais: [REGIONAL] }] } })
@@ -153,13 +180,13 @@ describe('cadastro de usuário (scripts/cadastrar-usuario.ts)', () => {
   })
 
   it('avisa quando o perfil restringe por filial e o usuário ficou sem filial', async () => {
-    const result = await provisionUser({ email: 'vend@x.com', firstName: 'Ana', telefone: '41999999999', role: 'vendedor', companySlug: 'acme', origem: 'cadastrar-usuario' })
+    const result = await provisionUser({ email: 'vend@x.com', firstName: 'Ana', telefone: '41999999999', senha: SENHA, role: 'vendedor', companySlug: 'acme', origem: 'cadastrar-usuario' })
     expect(result.branchScopeEmpty).toBe(true)
     expect(mocks.branchFind).not.toHaveBeenCalled()
   })
 
   it('sem empresa: cria o usuário só com o perfil, sem vínculo de empresa', async () => {
-    const result = await provisionUser({ email: 'vend@x.com', firstName: 'Ana', telefone: '41999999999', role: 'vendedor', origem: 'cadastrar-usuario' })
+    const result = await provisionUser({ email: 'vend@x.com', firstName: 'Ana', telefone: '41999999999', senha: SENHA, role: 'vendedor', origem: 'cadastrar-usuario' })
     expect(mocks.companyFindOne).not.toHaveBeenCalled()
     expect(mocks.branchFind).not.toHaveBeenCalled()
     expect(mocks.storeSet).toHaveBeenCalledWith(result.authId, { roles: [VENDEDOR], extra: { empresas: [] } })

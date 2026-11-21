@@ -1,0 +1,84 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => ({ settings: vi.fn(), updateOne: vi.fn(), roles: vi.fn(), recordAudit: vi.fn() }))
+
+vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
+vi.mock('@/lib/db/models/AuthSettings', () => ({
+  AUTH_SETTINGS_ID: 'global',
+  AuthSettings: { findById: () => ({ lean: () => mocks.settings() }), updateOne: mocks.updateOne },
+}))
+vi.mock('@/lib/db/models/Role', () => ({ Role: { find: () => ({ lean: () => mocks.roles() }) } }))
+vi.mock('@/lib/db/models/RoleHierarchy', () => ({ comPosicao: async (rows: unknown[]) => rows }))
+vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
+vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
+
+import { getDefaultRoleId, getSignupSettings, isSignupAvailable, updateSignupSettings } from '@/features/auth/services/signup-settings'
+import { buildAuthContext } from '@/lib/auth/context'
+import { makeRoleRow, makeUser } from '../../helpers/auth'
+
+const ID = { admin: 'a00000000000000000000000', vendedor: 'b00000000000000000000000', diretoria: 'd00000000000000000000000', gerente: 'e00000000000000000000000' }
+const row = (slug: keyof typeof ID, overrides: Record<string, unknown> = {}) => makeRoleRow(slug, { _id: ID[slug], ...overrides })
+const admin = buildAuthContext(makeUser(['admin'], [], { cargos: [row('admin')] }))
+const gerente = buildAuthContext(makeUser(['gerente'], [], { cargos: [row('gerente')] }))
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  // Diretoria sem a restrição de empresa: alcança todas as empresas ativas.
+  mocks.roles.mockResolvedValue([row('admin'), row('diretoria', { escopos: [] }), row('gerente'), row('vendedor')])
+  mocks.settings.mockResolvedValue({ _id: 'global', defaultRoleId: ID.vendedor, version: 3 })
+  mocks.updateOne.mockResolvedValue({ matchedCount: 1, upsertedCount: 0 })
+})
+
+describe('perfil padrão dos novos usuários', () => {
+  it('perfil padrão válido: o cadastro está aberto', async () => {
+    await expect(getDefaultRoleId()).resolves.toBe(ID.vendedor)
+    await expect(isSignupAvailable()).resolves.toBe(true)
+  })
+
+  it('sem perfil, perfil inativo, removido ou Administrador: cadastro indisponível (503)', async () => {
+    for (const settings of [null, { defaultRoleId: null }, { defaultRoleId: 'f00000000000000000000000' }, { defaultRoleId: ID.admin }]) {
+      mocks.settings.mockResolvedValue(settings)
+      await expect(getDefaultRoleId()).rejects.toMatchObject({ status: 503, code: 'SIGNUP_UNAVAILABLE' })
+      await expect(isSignupAvailable()).resolves.toBe(false)
+    }
+    mocks.settings.mockResolvedValue({ defaultRoleId: ID.vendedor })
+    mocks.roles.mockResolvedValue([row('vendedor', { ativo: false })])
+    await expect(isSignupAvailable()).resolves.toBe(false)
+  })
+
+  it('as opções nunca trazem o Administrador e avisam quem alcança todas as empresas', async () => {
+    const settings = await getSignupSettings()
+    expect(settings).toMatchObject({ defaultRoleId: ID.vendedor, version: 3 })
+    expect(settings.roleOptions.map((option) => option.id)).not.toContain(ID.admin)
+    expect(settings.roleOptions.find((option) => option.id === ID.vendedor)?.todasEmpresas).toBe(false)
+    expect(settings.roleOptions.find((option) => option.id === ID.diretoria)?.todasEmpresas).toBe(true)
+  })
+})
+
+describe('salvar o perfil padrão', () => {
+  it('troca com versão otimista e audita antes/depois', async () => {
+    await expect(updateSignupSettings({ defaultRoleId: ID.gerente, version: 3 }, admin)).resolves.toEqual({ defaultRoleId: ID.gerente, version: 4 })
+    expect(mocks.updateOne).toHaveBeenCalledWith({ _id: 'global', version: 3 }, expect.objectContaining({ $inc: { version: 1 } }))
+    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ acao: 'ATUALIZAR', antes: { defaultRoleId: ID.vendedor }, depois: { defaultRoleId: ID.gerente } }))
+  })
+
+  it('primeira configuração (sem documento) e fechar o cadastro (null)', async () => {
+    mocks.settings.mockResolvedValue(null)
+    mocks.updateOne.mockResolvedValue({ matchedCount: 0, upsertedCount: 1 })
+    await expect(updateSignupSettings({ defaultRoleId: null, version: 0 }, admin)).resolves.toEqual({ defaultRoleId: null, version: 1 })
+    expect(mocks.updateOne).toHaveBeenCalledWith({ _id: 'global' }, expect.objectContaining({ $setOnInsert: expect.objectContaining({ defaultRoleId: null, version: 1 }) }), { upsert: true })
+  })
+
+  it('Administrador como padrão → 400; perfil acima do de quem salva → 403', async () => {
+    await expect(updateSignupSettings({ defaultRoleId: ID.admin, version: 3 }, admin)).rejects.toMatchObject({ status: 400 })
+    await expect(updateSignupSettings({ defaultRoleId: ID.diretoria, version: 3 }, gerente)).rejects.toMatchObject({ status: 403 })
+    expect(mocks.updateOne).not.toHaveBeenCalled()
+  })
+
+  it('outra pessoa salvou antes → 409, sem gravar', async () => {
+    await expect(updateSignupSettings({ defaultRoleId: ID.gerente, version: 2 }, admin)).rejects.toMatchObject({ status: 409, code: 'VERSION_CONFLICT' })
+    mocks.updateOne.mockResolvedValue({ matchedCount: 0 })
+    await expect(updateSignupSettings({ defaultRoleId: ID.gerente, version: 3 }, admin)).rejects.toMatchObject({ status: 409 })
+    expect(mocks.recordAudit).not.toHaveBeenCalled()
+  })
+})

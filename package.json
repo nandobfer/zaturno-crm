@@ -1,6 +1,6 @@
 {
   "name": "zaturno-crm",
-  "version": "0.100.0",
+  "version": "0.101.0",
   "private": true,
   "packageManager": "pnpm@11.8.0",
   "scripts": {
@@ -31,6 +31,7 @@
     "ai": "^7.0.142",
     "ai-sdk-provider-opencode-sdk": "^5.0.1",
     "axios": "^1.13.2",
+    "bcryptjs": "^3.0.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.3.0",
@@ -44,6 +45,7 @@
     "mini-svg-data-uri": "^1.4.4",
     "mongoose": "^9.1.5",
     "next": "16.1.4",
+    "next-auth": "5.0.0-beta.32",
     "nodemailer": "^7.0.12",
     "opus-recorder": "8.0.5",
     "pdf-lib": "^1.17.1",

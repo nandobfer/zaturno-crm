@@ -4,7 +4,7 @@
 
 | Dado | Onde | Observação |
 |---|---|---|
-| Autenticação | **A definir — Auth.js** | Hoje não há login nem sessão: `getSessionAuthId()` devolve `null`. Ver `docs/todo-auth.md` |
+| Autenticação | **Auth.js v5** (sessão JWT, sem adapter) | Conta = perfil `users`: `authId = String(_id)`, senha em `users.senhaHash` (bcryptjs, `select: false`). Ver "Autenticação" abaixo e `docs/todo-auth.md` |
 | **Atribuições** (cargos + vínculos empresa/filial) | Mongo, `users.atribuicao` | Store do `@nandobfer/perfix` (`createMongoAssignmentStore`, `src/lib/auth/assignment-store.ts`), pela conta `authId`; só o servidor escreve |
 | Definições de cargos (permissões, escopos, hierarquia) | Mongo (`roles`, `role_hierarchy`) | `getRolesByIds` em `src/lib/auth/access.ts` |
 | Perfil (nome, e-mail, celular, foto `fotoKey`, ativo, última empresa) | Mongo (`users`) | O `_id` é o id usado como responsável nos dados de negócio; `authId` é o id da conta de login |
@@ -50,8 +50,8 @@ conhece mais. A tela **só administra os vínculos com empresas que existem** (`
 
 ## Leitura por requisição (`src/lib/auth/server.ts`)
 
-1. `getSessionAuthId()` (`src/lib/auth/session.ts`) → id da conta (`authId`) ou `null`.
-   **TODO(Auth.js)**: hoje sempre `null` (sem sessão: páginas mandam ao `/sign-in`, APIs respondem 401).
+1. `getSessionAuthId()` (`src/lib/auth/session.ts`) → `session.user.id` do Auth.js (= `users.authId`)
+   ou `null` sem sessão.
 2. Perfil no Mongo pelo `authId`. Perfil inativo ou inexistente → sem acesso.
 3. Atribuição lida do próprio perfil (`users.atribuicao`).
 4. Cargos carregados do Mongo com a posição da hierarquia → `buildAuthContext`.
@@ -64,10 +64,55 @@ conhece mais. A tela **só administra os vínculos com empresas que existem** (`
 
 Mudanças de cargo/vínculo valem na próxima requisição (a atribuição é lida do perfil a cada vez).
 
-No navegador, `src/features/auth/session-client.ts` expõe `useSessionStatus()` (deduzido do
-`/api/users/me`: 401 = `unauthenticated`) e `signOut()` (hoje só navega para `/sign-in`), usados
-pelo menu do usuário e pelas telas de bloqueio. O `middleware.ts` é uma passagem e mantém a lista
-`PUBLIC_ROUTE_PATTERNS` para o Auth.js. A tela `/sign-in` mostra "Em desenvolvimento".
+No navegador, `src/features/auth/session-client.ts` expõe `useSessionStatus()` (`useSession().status`
+do Auth.js; o `AuthSessionProvider` do layout raiz recebe a sessão do servidor) e `signOut()` (encerra
+a sessão do Auth.js e recarrega em `/sign-in`), usados pelo menu do usuário ("Sair") e pelas telas de
+bloqueio.
+
+## Autenticação (Auth.js v5)
+
+Arquivos: `src/auth.ts` (NextAuth com configuração montada por requisição), `src/features/auth/server/auth-config.ts`
+(providers e callbacks), `src/app/api/auth/[...nextauth]/route.ts`, `src/middleware.ts`.
+
+- **Entrada** (`/sign-in`, `SignInForm`): **E-mail**, **Senha** e **"Entrar"**, dentro do `AuthLayout`,
+  sem título próprio. `useSignIn` chama o `signIn` do cliente do Auth.js (`next-auth/react`, como no
+  dndicas: `redirect: false`, mensagem pelo `code` do erro em `credentialsResultMessage`); depois de
+  entrar, recarrega no destino (`callbackUrl` só relativo — `safeCallbackUrl`; sem destino, `/`, que leva
+  ao CRM ou ao hub de empresas).
+  - Campos vazios → **"Informe o e-mail e a senha."** (sem chamar o servidor).
+  - E-mail desconhecido, senha errada ou perfil sem senha (criado pelo Google) → **"E-mail ou senha
+    inválidos."**, com os campos mantidos.
+  - Perfil desativado → **"Usuário sem acesso. Fale com o administrador."** — só depois de a senha
+    conferir (a tela nunca revela se o e-mail existe). Nem pelo tempo: e-mail desconhecido ou perfil sem
+    senha também passam por um `compare` do bcrypt contra um hash descartável (`rejectWithEqualTiming`).
+  - O login atualiza `users.ultimoAcesso`.
+  - **"Entrar com Google"** aparece só com a integração **Autenticação** configurada (Client ID +
+    secret); **"Criar conta"** aparece só com perfil padrão válido.
+  - Erros do Google voltam em `?error=`: `UserInactive` (desativado), `SignupUnavailable` (sem perfil
+    padrão), `GoogleSignInFailed` (falha; o log leva só metadados) — mensagens em `sign-in-errors.ts`.
+- **Autocadastro** (`/sign-up`, `SignUpForm`, `POST /api/auth/register` público): Nome, E-mail, Senha e
+  Confirmar senha (mín. 8; "As senhas não conferem."). Cria a conta com o **perfil padrão** e **sem
+  empresa** e já entra. 409 "Já existe uma conta com este e-mail." (inclusive na corrida do índice);
+  503 `SIGNUP_UNAVAILABLE` sem perfil padrão (a página mostra "Cadastro indisponível"). Celular fica para
+  o "Meu perfil". Auditoria `CRIAR` com `origem: autocadastro`.
+- **Primeiro login com Google** (`findOrCreateGoogleAccount`): só com `email_verified` do Google
+  (senão `GoogleSignInFailed`, sem procurar nem criar conta); e-mail já cadastrado e ativo entra na
+  conta existente; desativado não entra; e-mail novo cria a conta **sem senha** com o perfil padrão
+  (auditoria `origem: google`).
+- **Perfil padrão** (integração Autenticação › "Cadastro de novos usuários", `AuthSettings`): qualquer
+  perfil ativo que não seja o Administrador nem tenha `*` — inclusive um que não restringe `empresa`
+  (alcança todas as empresas ativas; o card avisa). Sem perfil = cadastro fechado.
+- **Sessão**: JWT; duração e renovação da integração (padrão 7300 dias / 30 dias). O JWT leva só o
+  `authId`; perfil ativo, cargos e empresas são lidos a cada requisição — desativar bloqueia na hora
+  (as sessões abertas não são encerradas; ver `docs/todo-auth.md`).
+- **Middleware**: sem sessão, página → `/sign-in?callbackUrl=…` e `/api/**` → 401 JSON; com sessão,
+  `/sign-in` e `/sign-up` vão para `/`. Públicas (`PUBLIC_ROUTE_PATTERNS`): `/sign-in`, `/sign-up`,
+  `/api/auth/*`, `/api/entrada/*`, `/api/routines/*`, `/api/openapi.json`, `/api/docs`. O middleware só
+  confere o JWT (`getToken`) e não importa banco nem `src/auth.ts`.
+- **Ambiente**: `AUTH_SECRET` (obrigatório) e `AUTH_TRUST_HOST=true` atrás de proxy/Docker. `AUTH_URL` é
+  opcional: só quando o endereço público difere do `Host` da requisição — sem ela, o Auth.js usa o `Host` e
+  o esquema de cada acesso (prévia em HTTP e produção em HTTPS com o mesmo `.env`; cookies `Secure` só em
+  HTTPS, o que o `MissingCSRF` da prévia em HTTP exigia).
 
 ## Primeiro administrador — `scripts/bootstrap-admin.ts`
 
@@ -76,23 +121,25 @@ Não existe "primeiro usuário vira admin" nem webhook. O admin inicial é criad
 
 ```bash
 npx tsx scripts/bootstrap-admin.ts --email admin@empresa.com --firstname Ana --lastname Souza \
-  --celular 41999999999 [--company acme] [--mongohost 127.0.0.1]
+  --celular 41999999999 [--senha 'S3nh@forte'] [--company acme] [--mongohost 127.0.0.1]
 # Docker:
 docker compose --profile dev run --rm app-dev npx tsx scripts/bootstrap-admin.ts ...
 ```
 
-- Requer `MONGODB_URI`. O que faltar nos argumentos é perguntado (nome e celular só para usuário novo).
+- Requer `MONGODB_URI`. O que faltar nos argumentos é perguntado (nome, celular e senha só para usuário
+  novo; a senha com o eco desligado e confirmação).
 - `--mongohost` (opcional) troca só o host do `MONGODB_URI` do `.env` — para rodar fora do Docker,
   onde o nome do container do Mongo não resolve. Mantém credenciais, porta, banco e opções e
   acrescenta `directConnection=true`; não se aplica a `mongodb+srv`.
 - Conecta ao Mongo e roda as migrações (garante os cargos iniciais); faz upsert do perfil **pelo
-  e-mail** (usuário novo recebe um `authId` gerado, `$setOnInsert`; volta a ficar `ativo`), grava na
+  e-mail** (usuário novo recebe `_id`/`authId` iguais e o `senhaHash`, `$setOnInsert`; volta a ficar `ativo`), grava na
   atribuição o cargo Administrador e, se informada, a empresa; audita (`origem: bootstrap-admin`).
   O celular é obrigatório para usuário novo e validado com DDD.
 - **Idempotente**: para um usuário existente, preserva cargos e vínculos e só acrescenta o
-  Administrador (e a empresa).
+  Administrador (e a empresa). A senha só muda com `--senha` informado de propósito ("Senha
+  redefinida"); a auditoria registra `senhaInicial`/`senhaRedefinida`, nunca o valor.
+- A senha (mín. 8) é obrigatória para criar; ao terminar, o administrador entra com o e-mail e a senha.
 - Lógica em `src/features/users/services/bootstrap-admin.ts` (`provisionUser`).
-- **TODO(Auth.js)**: a conta de login (senha) do administrador virá com o Auth.js.
 
 ## Cadastro por script — `scripts/cadastrar-usuario.ts`
 
@@ -123,12 +170,15 @@ npx tsx scripts/cadastrar-usuario.ts --email ana@empresa.com --perfil vendedor -
 
 - **Cadastrar usuário** (padrão do Smart Desk, sem convite):
   - Campos: nome, e-mail, **celular (WhatsApp)** obrigatório (`celularSchema`: celular com DDD válido
-    para WhatsApp, gravado em E.164), ativo, perfis e vínculos.
-  - `createAccountWithProfile`: gera o id da conta (`createAccountId`,
-    `src/features/users/services/account-admin.ts`; **TODO(Auth.js)**: o id real virá do Auth.js), grava o
-    perfil com `telefone` e depois a atribuição (`setAssignment`). E-mail já cadastrado → 409.
-  - Não há senha inicial, convite nem e-mail de boas-vindas: o login está em desenvolvimento (o formulário
-    avisa). Auditoria `CRIAR` com o celular, cargos e vínculos.
+    para WhatsApp, gravado em E.164), **Senha inicial** e **Confirmar senha** (só ao cadastrar; mín. 8,
+    "As senhas não conferem."; `userCreateSchema`, o mesmo da API), ativo, perfis e vínculos.
+  - `createAccountWithProfile` → `createProfileWithAccount` (`src/features/users/services/account-admin.ts`,
+    porta ÚNICA de criação de conta): `_id` gerado antes e `authId = String(_id)`, `senhaHash` (bcryptjs),
+    perfil com `telefone` e depois a atribuição (`setAssignment`). E-mail já cadastrado → 409 (um e-mail
+    nunca recebe segundo acesso).
+  - O usuário criado entra com o próprio e-mail e a senha inicial (ou pelo Google). Sem convite nem
+    e-mail de boas-vindas: o admin entrega a senha. Auditoria `CRIAR` com o celular, cargos, vínculos e
+    `senhaInicial: true` (nunca a senha nem o hash).
 - **Celular na edição**: obrigatório também ao editar (o formulário usa o mesmo schema). A troca grava
   `users.telefone` (`saveUserPhone`, `services/user-phone-service.ts`) e entra na auditoria `ATUALIZAR`.
 - Filtros (`UserFilters` sobre o `ListFilters`, estado na URL): busca por nome/e-mail, Perfis,
@@ -145,7 +195,8 @@ npx tsx scripts/cadastrar-usuario.ts --email ana@empresa.com --perfil vendedor -
   Ninguém exclui a própria conta (409 `SELF_DELETE`) nem quem está acima na hierarquia (403
   `HIERARCHY`). Auditoria `EXCLUIR` com os dados anteriores (nome, e-mail, ativo, cargos, vínculos) +
   log estruturado.
-- **Resetar senha**: não existe enquanto o Auth.js não entrar (a ação saiu da tabela; ver `docs/todo-auth.md`).
+- **Resetar senha**: ainda não existe (fora do escopo da entrada com Auth.js; ver `docs/todo-auth.md`).
+  Desativar continua bloqueando o acesso (a entrada mostra "Usuário sem acesso. Fale com o administrador.").
 - **Foto**: `GET /api/users` devolve `fotoUrl` (URL assinada do `fotoKey` do Meu perfil, vazia sem
   foto). A tabela mostra o `Avatar` do DS ao lado do nome (iniciais sem foto) e a edição abre a aba
   Geral com um cabeçalho de identidade (foto, nome, e-mail, último acesso). Só exibição: a foto é
@@ -159,8 +210,9 @@ npx tsx scripts/cadastrar-usuario.ts --email ana@empresa.com --perfil vendedor -
   na entrada e na saída (`dialogPanelMotion`; o diálogo fica montado 250 ms ao fechar). Ao
   cadastrar é passo a passo — o rodapé mostra "Definir Perfis" → "Vincular Empresas" →
   "Cadastrar", validando a etapa ao avançar; erro de validação leva à aba correspondente.
-  - Geral: status (switch), nome, e-mail, celular (`PhoneInput`, "Usado no WhatsApp"), o aviso de que o
-    login no CRM está em desenvolvimento (ao cadastrar) e os perfis marcados em leitura com atalho para a aba.
+  - Geral: status (switch), nome, e-mail, celular (`PhoneInput`, "Usado no WhatsApp"), Senha inicial e
+    Confirmar senha (só ao cadastrar), o aviso de acesso (entra com o e-mail e a senha inicial) e os
+    perfis marcados em leitura com atalho para a aba.
   - Perfis (`UserRoleSelect`): linhas com `PermissionCheckbox`, `RoleChip` (contagem de
     permissões), descrição e tooltip do motivo de bloqueio; "Permissões resultantes"
     (`PermissionSummary`) com a soma dos perfis marcados. Componentes copiados do Smart Desk em
@@ -186,12 +238,13 @@ npx tsx scripts/cadastrar-usuario.ts --email ana@empresa.com --perfil vendedor -
 - Contagem de usuários por empresa e listas por filial vêm de `listAssignments()` (todas as atribuições
   de `users`).
 - Atribuições e id de conta centralizados em `src/features/users/services/account-admin.ts`
-  (`getAssignment`, `setAssignment`, `listAssignments`, `countUsersByCompany`, `createAccountId`).
+  (`getAssignment`, `setAssignment`, `listAssignments`, `countUsersByCompany`, `newAccountIds`, `createProfileWithAccount`).
 
 ## Cadastro em lote (`/administracao/usuarios/cadastrar-em-lote`)
 
 Cadastra uma lista de pessoas com **os mesmos acessos**. Cada pessoa segue a regra do cadastro
-individual (`createAccountWithProfile`: id de conta gerado, perfil com o celular e atribuição). Rotas
+individual (`createAccountWithProfile`: conta com uma **senha temporária** aleatória por pessoa, perfil
+com o celular e atribuição). Rotas
 `/api/users/batch-create*`, código em `batch-create`/`BatchCreate*`, situação `cadastrar` para pessoa
 nova. A URL antiga `/administracao/usuarios/convidar-em-lote` redireciona para a nova
 (`redirects` do `next.config.ts`). A chave de permissão continua `users.invite_batch`, porque está
@@ -255,8 +308,12 @@ gravada nos perfis de cada banco.
   tempo** (`BATCH_CONCURRENCY`).
   - O e-mail cadastrado entre a revisão e o envio (chave duplicada) fica de fora.
   - Recusa ou falha de uma pessoa a põe em `falhos`, com o motivo em pt-BR, sem derrubar as outras.
-- **Resultado** (`BatchResultPanel`, fica na tela): usuários cadastrados, quem não foi cadastrado
-  (e-mail e motivo) com **"Tentar de novo"** e quem ficou de fora (linha e motivo).
+- **Resultado** (`BatchResultPanel`, fica na tela): usuários cadastrados, com as **senhas temporárias**
+  (`BatchPasswordsList`: e-mail + senha, copiar uma ou todas, aviso "exibidas uma única vez" — a senha
+  só existe nesta resposta: não é guardada em texto puro, auditada, registrada no log nem enviada por
+  e-mail; `generateTemporaryPassword`, 12 caracteres sem ambíguos), quem não foi cadastrado (e-mail e
+  motivo) com **"Tentar de novo"** (que também devolve as senhas de quem entrou) e quem ficou de fora
+  (linha e motivo). A API devolve `criados: { email, senhaTemporaria }[]`.
   `POST /api/users/batch-create/retry` recebe as pessoas que falharam (`nome`, `email`, `telefone`),
   revalida os acessos e cadastra de novo **só** quem ainda não está no CRM; quem entrou nesse
   meio-tempo volta em `jaCadastrados`.
@@ -286,7 +343,7 @@ Tela GLOBAL, fora do `/[slug]` (`src/app/(profile)/perfil`, moldura do início `
     alteração; nome e foto atualizam a barra superior na hora (cache do `current-user`).
   - Auditoria `Usuario`/`ATUALIZAR` com antes e depois (nome, telefone, foto "enviada/trocada/sem foto").
 - **Segurança** (`ProfileSecurityTab`): bloco "Em desenvolvimento" (`InDevelopment`), sem controles. A troca
-  de senha volta com o Auth.js (**TODO(Auth.js)**, `docs/todo-auth.md`).
+  de senha pelo próprio usuário ainda não existe (fora do escopo da entrada com Auth.js, `docs/todo-auth.md`).
 
 ## `GET /api/users/me`
 

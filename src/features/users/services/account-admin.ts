@@ -1,4 +1,7 @@
 import { Types } from "mongoose"
+import { User, type IUser } from "@/lib/db/models/User"
+import { createAuditContext } from "@/lib/db/plugins/audit.plugin"
+import { hashPassword } from "@/lib/auth/password"
 import { parseCrmAssignment, type CrmAssignment } from "@/lib/auth/assignment"
 import { getAccessControl } from "@/lib/auth/access"
 
@@ -9,13 +12,44 @@ import { getAccessControl } from "@/lib/auth/access"
  */
 
 /**
- * Id da conta de um usuário novo (`users.authId`).
- *
- * TODO(Auth.js): o id real da conta virá do Auth.js quando a autenticação entrar. Por enquanto é um
- * id gerado localmente. Ver `docs/todo-auth.md`.
+ * Ids de um usuário novo: o `_id` do perfil é gerado antes do insert e a conta do Auth.js usa o mesmo
+ * valor (`users.authId = String(_id)`), então a sessão (`session.user.id`) aponta direto para o perfil.
  */
-export function createAccountId(): string {
-    return String(new Types.ObjectId())
+export function newAccountIds(): { _id: Types.ObjectId; authId: string } {
+    const _id = new Types.ObjectId()
+    return { _id, authId: String(_id) }
+}
+
+export interface NewAccountProfile {
+    nome: string
+    email: string
+    telefone?: string
+    ativo?: boolean
+    /** Senha em texto puro (vira `senhaHash`); sem senha = só entra pelo Google. */
+    senha?: string | null
+}
+
+/**
+ * Porta ÚNICA de criação de conta + perfil (cadastro do admin, lote, autocadastro e primeiro login
+ * com Google): ids pré-gerados, hash da senha, perfil e atribuição. O hash nunca volta no retorno.
+ */
+export async function createProfileWithAccount(input: NewAccountProfile, assignment: CrmAssignment, auditUserId: string) {
+    const ids = newAccountIds()
+    const senhaHash = input.senha ? await hashPassword(input.senha) : null
+    const profile = new User({
+        ...ids,
+        nome: input.nome,
+        email: input.email,
+        telefone: input.telefone ?? "",
+        ativo: input.ativo ?? true,
+        senhaHash,
+    })
+    profile.set("_auditContext", createAuditContext(auditUserId))
+    await profile.save()
+    await setAssignment(ids.authId, assignment)
+    const { senhaHash: _omit, ...row } = profile.toObject() as Record<string, unknown> & { senhaHash?: unknown }
+    void _omit
+    return row as unknown as IUser
 }
 
 export async function getAssignment(authId: string): Promise<CrmAssignment> {

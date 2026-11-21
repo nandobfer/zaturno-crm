@@ -1,17 +1,36 @@
 import type { Metadata } from "next"
 import { AuthLayout } from "@/features/auth/components/AuthLayout"
-import { SignInPending } from "@/features/auth/components/SignInPending"
+import { SignInForm } from "@/features/auth/components/SignInForm"
+import { isGoogleSignInEnabled } from "@/features/auth/services/auth-integration"
+import { isSignupAvailable } from "@/features/auth/services/signup-settings"
+import { signInErrorMessage } from "@/features/auth/sign-in-errors"
 
 export const metadata: Metadata = {
     title: "Entrar",
     robots: { index: false, follow: false },
 }
 
-/** TODO(Auth.js): formulário de entrada do Auth.js; ver `docs/todo-auth.md`. */
-export default function SignInPage() {
+export const dynamic = "force-dynamic"
+
+type SearchParams = Promise<Record<string, string | string[] | undefined>>
+
+const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value) ?? null
+
+/**
+ * Entrada com e-mail e senha (Auth.js). "Entrar com Google" só com a integração Autenticação
+ * configurada; "Criar conta" só com perfil padrão válido. Quem já tem sessão é levado a `/` pelo middleware.
+ */
+export default async function SignInPage({ searchParams }: { searchParams: SearchParams }) {
+    const params = await searchParams
+    const [googleEnabled, signupEnabled] = await Promise.all([isGoogleSignInEnabled(), isSignupAvailable()])
     return (
         <AuthLayout>
-            <SignInPending />
+            <SignInForm
+                googleEnabled={googleEnabled}
+                signupEnabled={signupEnabled}
+                callbackUrl={first(params.callbackUrl)}
+                initialError={signInErrorMessage(first(params.error))}
+            />
         </AuthLayout>
     )
 }

@@ -101,6 +101,29 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   sem isso as telas caem no polling. Teste de conexão, health check e debug usam o mesmo cliente
   do servidor (a etapa do teste informa o cluster ou a URL usada).
 
+### Autenticação (login com Google, sessão e cadastro)
+
+- Integração `auth` ("Autenticação"), cópia da "Autenticação Google" do dndicas; ambiente padrão
+  externo; permissões `integrations.auth.{view,edit,explore}` (`edit` sensível). Lida a cada requisição
+  pelo Auth.js (`getAuthIntegrationSettings`, `src/features/auth/services/auth-integration.ts`); falha ao
+  ler cai no padrão (sem Google, sessão padrão) e nunca derruba o login por senha.
+- **Campos**: Client ID (`clientId`, `.env` legado `GOOGLE_CLIENT_ID`) e Client secret (`clientSecret`,
+  segredo, `GOOGLE_CLIENT_SECRET`). Com os dois preenchidos aparece "Entrar com Google" na entrada (sem
+  eles, o provider nem é montado). **Duração da sessão** (`sessionMaxAgeDays`, 1–36500, padrão 7300) e
+  **Renovação da sessão** (`sessionUpdateAgeDays`, 1–365, padrão 30 — limitada à duração): o padrão é a
+  sessão "persistente" do dndicas.
+- **Card "Cadastro de novos usuários"** (`SignupSettingsCard`, `GET/PATCH /api/integrations/auth/settings`,
+  coleção `auth_settings`, documento `global` com versão otimista e auditoria `ConfiguracaoCadastro`):
+  o **perfil padrão** de quem se cadastra em `/sign-up` ou entra pela primeira vez com o Google. Opções:
+  perfis ativos, sem o Administrador e sem `*`; "Sem perfil — cadastro indisponível" fecha o cadastro e
+  pede confirmação. Perfil que não restringe `empresa` mostra o aviso "Acesso a todas as empresas".
+  Quem salva só escolhe um perfil que poderia conceder (403 `ROLE_ESCALATION`); conflito → 409.
+- **Teste de conexão** (cópia do dndicas): informa a sessão configurada, exige Client ID + secret e troca
+  um código de teste no token endpoint do Google — `invalid_client`/`unauthorized_client` falham;
+  `invalid_grant`/`redirect_uri_mismatch` provam as credenciais. Lembra o redirecionamento autorizado
+  `<URL do app>/api/auth/callback/google`.
+- Sem documentação OpenAPI; o explorador fica vazio. Comportamento da entrada em `users-access.md`.
+
 ### Consulta de CEP
 
 - Provedor de CEP usado pela busca de endereço do cadastro de clientes (`src/lib/cep.ts`,
@@ -370,7 +393,8 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   OpenAPI 3.1, `info.version` = versão do `package.json`, `servers: ["/"]`. Documenta os endpoints
   públicos por token (hoje a API de entrada, `companyToken`). O endpoint MCP e o link público de
   mídia saíram junto com a integração externa de WhatsApp.
-- **Fora de propósito** (`PUBLIC_ROUTES_OUTSIDE_SPEC`): rotinas/crons, login e as
+- **Fora de propósito** (`PUBLIC_ROUTES_OUTSIDE_SPEC`): rotinas/crons, entrada e cadastro
+  (`/sign-in`, `/sign-up`), as rotas do Auth.js (`/api/auth/*`, inclusive o autocadastro) e as
   próprias páginas de documentação.
 - **Rotas públicas** (sem sessão nem token, só contrato): `GET /api/openapi.json` e `GET /api/docs`
   (Swagger UI do `swagger-ui-dist` via unpkg).
@@ -488,6 +512,7 @@ A página `/administracao/integracoes/storage_s3` usa abas (`StorageEditorForm` 
 | `POST /api/integrations/crons/jobs/[jobId]/run` | `integrations.crons.run` | Executar agora a rotina salva (lease; 404/409; auditada) |
 | `GET /api/integrations/[id]/openapi` | `.view` + `.explore` | Especificação normalizada, base, resumo da autenticação; `?refresh=1`; 422 se não for OpenAPI 3.x |
 | `POST /api/integrations/[id]/explore` | `.view` + `.explore` | Executa `{operation, path, query, headers, body}` com a autenticação do adaptador |
+| `GET/PATCH /api/integrations/auth/settings` | `integrations.auth.view` / `.edit` | Perfil padrão dos novos usuários (versão otimista; 400/403/409) |
 | `GET /api/openapi.json` | pública | Especificação OpenAPI 3.1 da API do CRM |
 | `GET /api/docs` | pública | Swagger UI da API do CRM |
 | `GET/POST /api/routines/scheduler-tick` | Bearer `CRON_SECRET` ou cron secret | Tick do agendador (Vercel Cron) |

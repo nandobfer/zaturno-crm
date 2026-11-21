@@ -1,10 +1,12 @@
 /**
- * Cria (ou promove) o administrador inicial do CRM no Mongo (perfil + atribuição em `users.atribuicao`).
+ * Cria (ou promove) o administrador inicial do CRM no Mongo (conta com senha + perfil + atribuição em
+ * `users.atribuicao`). Ao terminar, o administrador entra no CRM com o e-mail e a senha informados.
  *
  *   npx tsx scripts/bootstrap-admin.ts --email admin@empresa.com --firstname Ana --lastname Souza \
- *     --celular 41999999999 [--company acme] [--mongohost 127.0.0.1]
+ *     --celular 41999999999 [--senha 'S3nh@forte'] [--company acme] [--mongohost 127.0.0.1]
  *
- * TODO(Auth.js): a conta de login (senha) virá com o Auth.js; ver `docs/todo-auth.md`.
+ * --senha: senha do login (mín. 8). Para criar, sem --senha o script pergunta com o eco desligado. Para
+ * quem já existe, a senha só é redefinida quando --senha é informado (rodar de novo não troca a senha).
  *
  * --mongohost: troca só o host do MONGODB_URI do .env (ex.: rodar fora do Docker, onde o nome do
  * container do Mongo não resolve). Mantém credenciais, porta, banco e opções.
@@ -18,6 +20,8 @@ import "dotenv/config"
 import readline from "node:readline/promises"
 import { stdin as input, stdout as output } from "node:process"
 import mongoose from "mongoose"
+import { PASSWORD_MIN_LENGTH } from "../src/features/auth/schemas"
+import { askNewPassword } from "./lib/ask-password"
 import { bootstrapAdmin, BootstrapAdminError, profileExists, replaceMongoHost } from "../src/features/users/services/bootstrap-admin"
 
 function parseArgs(argv: string[]): Record<string, string> {
@@ -60,10 +64,12 @@ async function main() {
     const lastName = existing ? undefined : args.lastname ?? (await ask("Sobrenome: "))
 
     const telefone = existing ? args.celular : args.celular ?? (await ask("Celular com DDD: "))
+    const senha = existing ? args.senha : args.senha ?? (await askNewPassword(PASSWORD_MIN_LENGTH))
 
-    const result = await bootstrapAdmin({ email, firstName, lastName, telefone, companySlug: args.company })
+    const result = await bootstrapAdmin({ email, firstName, lastName, telefone, senha, companySlug: args.company })
 
-    console.log(result.created ? "Usuário criado." : "Usuário já existia: promovido a Administrador.")
+    console.log(result.created ? "Usuário criado: já pode entrar no CRM com o e-mail e a senha informados." : "Usuário já existia: promovido a Administrador.")
+    if (result.passwordReset) console.log("Senha redefinida (--senha).")
     console.log(result.companyLinked ? "Vinculado à empresa informada." : "Sem empresa vinculada: crie a empresa em /cadastros/empresas e vincule-se em /cadastros/usuarios.")
 }
 

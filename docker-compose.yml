@@ -90,6 +90,8 @@ services:
           path: ./Dockerfile
 
 networks:
+  # Rede compartilhada desta máquina (MongoDB, MinIO e Soketi para os demais projetos). Antes apontava
+  # para "docker_default", que não existe aqui, e o compose falhava ao subir a prévia.
   devteam:
     external: true
-    name: docker_default
+    name: mongodb-network

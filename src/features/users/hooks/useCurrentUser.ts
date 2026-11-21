@@ -14,8 +14,8 @@ export const isUnauthenticatedError = (error: unknown): boolean => axios.isAxios
 /**
  * Usuário autenticado no Mongo (cargos, permissões efetivas e empresas vinculadas).
  *
- * TODO(Auth.js): a sessão é deduzida da própria resposta do `/users/me` (401 = sem sessão); com o Auth.js,
- * a consulta pode esperar o estado da sessão. Ver `docs/todo-auth.md`.
+ * Sem sessão o `/users/me` responde 401 (`isUnauthenticatedError`) e não há nova tentativa. O estado da
+ * sessão em si vem do Auth.js (`useSessionStatus`, `src/features/auth/session-client.ts`).
  */
 export function useCurrentUser() {
     return useQuery<CurrentUser>({

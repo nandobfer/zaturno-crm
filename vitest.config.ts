@@ -22,6 +22,9 @@ export default defineConfig({
         // Sem package.json: todo commit sobe a versão, e o gatilho padrão faria `vitest --changed`
         // rodar a suíte inteira (AGENTS.md, seção 6, "Execução local").
         forceRerunTriggers: ["**/{vitest,vite}.config.*/**"],
+        // O next-auth (Auth.js v5) importa `next/server` sem extensão, o que o Node ESM não resolve
+        // fora do Next: processado pelo Vite, o import resolve como no app.
+        server: { deps: { inline: ["next-auth"] } },
         coverage: {
             provider: "v8",
             include: ["src/features/**/*.ts", "src/lib/**/*.ts"],

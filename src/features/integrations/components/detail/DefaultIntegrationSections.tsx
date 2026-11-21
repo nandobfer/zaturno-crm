@@ -4,6 +4,7 @@ import type { Dispatch, SetStateAction } from "react"
 import type { IntegrationDef, PublicFieldValue } from "@/lib/integrations/catalog"
 import type { IntegrationDetailDto } from "../../types"
 import { SystemApiTokensCard } from "../crm-api/SystemApiTokensCard"
+import { SignupSettingsCard } from "../auth/SignupSettingsCard"
 import { ApiDocsCard } from "./ApiDocsCard"
 import { CronJobsCard } from "./CronJobsCard"
 import { DetailActions } from "./DetailActions"
@@ -44,6 +45,8 @@ export function DefaultIntegrationSections({ def, data, draft, setDraft, dirty, 
             <ApiDocsCard data={data} draft={draft} setDraft={setDraft} dirty={dirty} readOnly={readOnly} onExplore={onExplore} />
 
             {def.id === "crm_api" && <SystemApiTokensCard />}
+
+            {def.id === "auth" && <SignupSettingsCard />}
 
             {regularFields.length > 0 && (
                 <PublicFieldsCard fields={regularFields} data={data} publicValues={draft.publicValues} setPublic={setPublic} readOnly={readOnly} />

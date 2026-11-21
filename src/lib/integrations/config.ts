@@ -24,6 +24,7 @@ import { loadStoredIntegration, type StoredApiKey, type StoredIntegration } from
  */
 
 export interface IntegrationConfigMap {
+    auth: { clientId?: string; sessionMaxAgeDays: number; sessionUpdateAgeDays: number; clientSecret?: string }
     pusher: {
         /** `cluster` (Pusher na nuvem) ou `host` (servidor próprio, ex.: Soketi). */
         mode: string

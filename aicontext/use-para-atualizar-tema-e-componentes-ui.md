@@ -116,7 +116,7 @@ visual.
   cookie `dark` vira Padrão. O seletor fica no rodapé do menu lateral (`useThemeMode`):
   troca na hora (`applyThemeMode` do DS no `<html>`) e guarda no cookie.
 
-## Tela de login (`/sign-in`)
+## Tela de login (`/sign-in`) e cadastro (`/sign-up`)
 
 - Sempre a marca **Zaturno** e sempre o tema claro (`main` com `data-brand="zaturno"` e
   `data-theme="light"`): mostrar a marca de uma empresa revelaria que o slug existe.
@@ -124,8 +124,12 @@ visual.
   - `AuthLayout`: computador — fotos em tela cheia, marca à esquerda e o painel de entrada à
     direita, por cima das fotos; celular — fundo claro, logo positivo acima do painel. **Sem título
     próprio** (nenhum heading) e **sem versão**.
-  - `SignInPending`: painel "Em desenvolvimento" enquanto a autenticação (Auth.js) não existe, sem
-    formulário nem controles (`TODO(Auth.js)`, ver `docs/todo-auth.md`).
+  - `SignInForm` / `SignUpForm` dentro do `AuthCard` (painel branco, sem título): campos do DS
+    (`TextField`, `Button` primário de largura total), erro do formulário em `AuthFormError` (entrada e
+    saída com Framer Motion), "Entrar com Google" em `GoogleSignInButton` (marca "G" em
+    `src/components/brand/GoogleLogo.tsx`, exceção ao lucide por ser logotipo) e links "Criar conta" /
+    "Entrar". `SignUpUnavailable` quando o cadastro está fechado. Regras em `modules/users-access.md`,
+    "Autenticação".
   - `LoginCarousel` + `useLoginCarousel`: fotos dos segmentos (`AUTH_SLIDES` em `constants.ts`,
     `public/login/*.webp`) trocando a cada 6 s por opacidade com aproximação leve; sem controles; todas
     montadas (a próxima já carregada); parado na primeira foto com movimento reduzido. Duração da troca
@@ -135,8 +139,8 @@ visual.
 - Logo: `src/components/brand/ZaturnoLogo.tsx` (`variant` `symbol`/`crm`, `tone` `positive`/`negative`;
   SVGs do manual em `public/brand/`; o "CRM" só no login, nunca dentro do sistema nem abaixo de 200px de largura). As cores do logo nunca mudam; o símbolo tem no mínimo 32px. Favicon
   em `src/app/icon.svg` (símbolo negativo sobre o azul escuro).
-- Sem página de cadastro: a conta é criada pela administração de usuários; o login não aponta
-  para `/sign-up`.
+- O login só aponta para `/sign-up` quando o cadastro está aberto (perfil padrão válido na integração
+  Autenticação); `src/app/(auth)/error.tsx` é a fronteira de erro das duas telas.
 
 ## Componentes UI (Shadcn/Radix)
 

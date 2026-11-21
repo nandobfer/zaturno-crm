@@ -110,8 +110,9 @@ Nada dentro dele é código deste projeto.
 
 - Rotas ficam em `src/app/api`.
 - Valide payloads com Zod.
-- Proteja rotas com a autenticação do projeto (`withAuthRoute`/`getAuthContext`). Autenticação: a
-  definir — Auth.js, ver `docs/todo-auth.md`.
+- Proteja rotas com a autenticação do projeto (`withAuthRoute`/`getAuthContext`). Autenticação:
+  Auth.js v5 (sessão JWT, `src/auth.ts`; o middleware responde 401 às APIs sem sessão fora de
+  `PUBLIC_ROUTE_PATTERNS`), ver `docs/todo-auth.md`.
 - Retorne respostas padronizadas compatíveis com `ApiResponse` ou `PaginatedResponse`.
 - Em código cliente, use o axios do projeto (`baseURL: '/api'`) e chame endpoints **sem**
   prefixar `/api` (`api.get('/acme/campaigns')`, nunca `api.get('/api/acme/campaigns')`).
@@ -223,8 +224,10 @@ Nada dentro dele é código deste projeto.
   (`users.atribuicao`, `AssignmentStore` próprio do CRM em `src/lib/auth/assignment-store.ts`; só o
   servidor escreve), pela conta `authId`; o Mongo também guarda o perfil e as definições de cargos.
   Não há "primeiro usuário vira admin": o admin inicial é criado por
-  `npx tsx scripts/bootstrap-admin.ts` e os demais são cadastrados pela administração de usuários.
-  Autenticação: a definir — Auth.js (`TODO(Auth.js)`, ver `docs/todo-auth.md`).
+  `npx tsx scripts/bootstrap-admin.ts --senha …` e os demais são cadastrados pela administração de
+  usuários (com senha inicial) ou se cadastram sozinhos (`/sign-up` ou Google) com o perfil padrão da
+  integração Autenticação. Autenticação: Auth.js v5 (`users.authId = String(_id)`, ver
+  `docs/todo-auth.md`).
 - A biblioteca é o **Perfix**, repositório público `nandobfer/Perfix` no GitHub, instalado direto
   do git com commit fixo (`"@nandobfer/perfix": "github:nandobfer/Perfix#<commit>"`, como no
   dndicas) por `pnpm install`, sem registry privado nem token. Para atualizar, troque o commit no
@@ -312,7 +315,8 @@ dupliquem a função de uma já adotada.
 - Linguagem: TypeScript 5 em modo strict
 - UI: Tailwind CSS 4 + Design System Zaturno (tokens `--sp-*` e `src/components/zaturno`) +
   Shadcn/ui + Radix (pacote único `radix-ui`)
-- Auth: a definir — Auth.js (ver `docs/todo-auth.md`)
+- Auth: Auth.js v5 (`next-auth@5.0.0-beta.32`, sessão JWT, Credentials + Google pela integração
+  Autenticação, sem adapter) + `bcryptjs` para as senhas (ver `docs/todo-auth.md`)
 - Banco: MongoDB + Mongoose
 - Permissões: `@nandobfer/perfix`
 - Estado assíncrono: TanStack Query (com resposta otimista nas mutações de efeito imediato)

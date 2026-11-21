@@ -6,6 +6,7 @@ import { DomainError } from "@/lib/auth/company-route"
 import type { AuthContext } from "@/lib/auth/context"
 import { buildCrmAssignment, companyLinksOf, type CompanyLink } from "@/lib/auth/assignment"
 import { logger } from "@/lib/logger"
+import { generateTemporaryPassword } from "@/lib/auth/password"
 import type { BatchCreateInput, BatchRetryInput } from "../schemas"
 import {
     BATCH_CREATE_LIMIT,
@@ -24,8 +25,9 @@ import { createAccountWithProfile, resolveRoles, snapshot, validateCompanyLinks 
  * - Os acessos são validados UMA vez, antes de qualquer linha: perfil acima do de quem cadastra ou
  *   vínculo inválido atingiria a lista inteira.
  * - A revisão não grava nada; o envio classifica tudo de novo (a revisão pode ter envelhecido).
- * - Cada pessoa segue a regra do cadastro individual (`createAccountWithProfile`): id de conta gerado,
- *   perfil e atribuição. TODO(Auth.js): conta de login; ver `docs/todo-auth.md`.
+ * - Cada pessoa segue a regra do cadastro individual (`createAccountWithProfile`): conta, perfil e
+ *   atribuição, com uma SENHA TEMPORÁRIA aleatória por pessoa. A senha volta só nesta resposta (exibida
+ *   uma única vez ao administrador): não é guardada em texto puro, auditada, registrada no log nem enviada.
  */
 
 /** Pessoas cadastradas ao mesmo tempo. */
@@ -51,9 +53,15 @@ export interface BatchFailureDto {
     motivo: string
 }
 
+/** Usuário criado no lote, com a senha temporária (só nesta resposta). */
+export interface BatchCreatedDto {
+    email: string
+    senhaTemporaria: string
+}
+
 export interface BatchCreateResult {
-    /** E-mails dos usuários criados. */
-    criados: string[]
+    /** Usuários criados, com a senha temporária de cada um. */
+    criados: BatchCreatedDto[]
     falhos: BatchFailureDto[]
 }
 
@@ -130,7 +138,8 @@ async function createPeople(
     }
 
     await runLimited(people, BATCH_CONCURRENCY, async (person) => {
-        const input = { nome: person.nome, email: person.email, telefone: person.telefone, ativo: true }
+        const senhaTemporaria = generateTemporaryPassword()
+        const input = { nome: person.nome, email: person.email, telefone: person.telefone, ativo: true, senha: senhaTemporaria }
         const audit = (entidadeId: string) =>
             recordAudit({
                 userId: caller.userId,
@@ -138,11 +147,11 @@ async function createPeople(
                 entidade: "Usuario",
                 entidadeId,
                 acao: "CRIAR",
-                depois: { ...snapshot({ nome: person.nome, ativo: true, telefone: person.telefone }, access.cargos, access.locais), email: person.email, lote },
+                depois: { ...snapshot({ nome: person.nome, ativo: true, telefone: person.telefone }, access.cargos, access.locais), email: person.email, lote, senhaTemporaria: true },
             })
         try {
             const row = await createAccountWithProfile(input, assignment, caller)
-            result.criados.push(person.email)
+            result.criados.push({ email: person.email, senhaTemporaria })
             await audit(String(row._id))
         } catch (error) {
             if (isDuplicateKey(error)) {
