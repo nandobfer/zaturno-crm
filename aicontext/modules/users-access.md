@@ -109,7 +109,10 @@ Arquivos: `src/auth.ts` (NextAuth com configuração montada por requisição), 
   `/sign-in` e `/sign-up` vão para `/`. Públicas (`PUBLIC_ROUTE_PATTERNS`): `/sign-in`, `/sign-up`,
   `/api/auth/*`, `/api/entrada/*`, `/api/routines/*`, `/api/openapi.json`, `/api/docs`. O middleware só
   confere o JWT (`getToken`) e não importa banco nem `src/auth.ts`.
-- **Ambiente**: `AUTH_SECRET` (obrigatório), `AUTH_URL`, `AUTH_TRUST_HOST=true` atrás de proxy/Docker.
+- **Ambiente**: `AUTH_SECRET` (obrigatório) e `AUTH_TRUST_HOST=true` atrás de proxy/Docker. `AUTH_URL` é
+  opcional: só quando o endereço público difere do `Host` da requisição — sem ela, o Auth.js usa o `Host` e
+  o esquema de cada acesso (prévia em HTTP e produção em HTTPS com o mesmo `.env`; cookies `Secure` só em
+  HTTPS, o que o `MissingCSRF` da prévia em HTTP exigia).
 
 ## Primeiro administrador — `scripts/bootstrap-admin.ts`
 
