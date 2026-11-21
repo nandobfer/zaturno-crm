@@ -54,9 +54,13 @@ describe('índices dos modelos de negócio', () => {
    * storage (`storage_usage_logs`) é global do bucket (`resource`), e o índice de expiração (TTL)
    * precisa ser um campo único `createdAt`; a limpeza das explicações do Garimpeiro também é TTL
    * (campo único `criadaEm`); a rotina diária do Garimpeiro e o interruptor global procuram as empresas
-   * ligadas antes de saber a empresa (`{ ativo: true }`).
+   * ligadas antes de saber a empresa (`{ ativo: true }`). No WhatsApp (ZC-4): o webhook procura o
+   * número pelo `phoneNumberId` e os eventos de conta/template/programação procuram a WABA antes de
+   * saber a empresa; a cota de 24 h é da WABA compartilhada entre empresas; o motor de disparo
+   * procura as campanhas vencidas por `status` sem empresa; e a expiração das tentativas de envio é
+   * TTL de campo único (`purgeAt`).
    */
-  const ALLOWED = new Set(['CompanyAccess.ts: índice começa por userId', 'Contact.ts: índice começa por celular', 'CompanyApiToken.ts: índice começa por hash', 'CompanyApiToken.ts: índice começa por companyIds', 'AiUsageLog.ts: índice começa por feature', 'AiUsageLog.ts: índice começa por createdAt', 'AiUsageLog.ts: índice começa por provider', 'StorageUsageLog.ts: índice começa por resource', 'StorageUsageLog.ts: índice começa por createdAt', 'GarimpeiroExplanation.ts: índice começa por criadaEm', 'GarimpeiroSettings.ts: índice começa por ativo'])
+  const ALLOWED = new Set(['Campaign.ts: índice começa por status', 'WhatsAppNumber.ts: índice começa por phoneNumberId', 'WhatsAppNumber.ts: índice começa por wabaId', 'WhatsAppSendAttempt.ts: índice começa por wabaId', 'WhatsAppSendAttempt.ts: índice começa por purgeAt', 'CompanyAccess.ts: índice começa por userId', 'Contact.ts: índice começa por celular', 'CompanyApiToken.ts: índice começa por hash', 'CompanyApiToken.ts: índice começa por companyIds', 'AiUsageLog.ts: índice começa por feature', 'AiUsageLog.ts: índice começa por createdAt', 'AiUsageLog.ts: índice começa por provider', 'StorageUsageLog.ts: índice começa por resource', 'StorageUsageLog.ts: índice começa por createdAt', 'GarimpeiroExplanation.ts: índice começa por criadaEm', 'GarimpeiroSettings.ts: índice começa por ativo'])
 
   it('todo índice composto de coleção de empresa começa por companyId', () => {
     const offenders: string[] = []
