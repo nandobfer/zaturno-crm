@@ -342,7 +342,7 @@ template próprios e precisou ser refeita). Componentes que já existem:
 - Toda página autenticada renderiza **dentro do shell** (`AppShell`: barra superior + menu lateral +
   conteúdo; ver "Moldura"), que define o espaçamento externo único: `<main>` com
   `px-4 py-6 md:px-6 lg:px-8`, igual ao `DashboardShell` do Smart Desk, e o rodapé
-  **"CRM GRUPO ZATURNO · ZATURNO {ano}"** no fim de toda página (fora das telas cheias, como o Atendimento).
+  **"ZATURNO · {ano}"** no fim de toda página (fora das telas cheias, como o Atendimento).
 - **Nenhuma página define margem, padding ou largura máxima externos** (`mx-auto`, `max-w-*xl`,
   `p-*` na raiz). A raiz da página é só `flex flex-col gap-6`; cartões e tabelas ocupam a largura.
 - Rota prevista e ainda não implementada tem **página própria** dentro do shell, com a mesma
