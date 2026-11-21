@@ -5,6 +5,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      # Docker rootless: o build sai pela rede do host (mesmo padrão do Opex e do dndicas).
+      network: host
       args:
         NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-}
         NEXT_PUBLIC_PUSHER_KEY: ${NEXT_PUBLIC_PUSHER_KEY:-}
@@ -16,12 +18,15 @@ services:
     ports:
       - "${PORT:?defina PORT no .env}:${PORT:?defina PORT no .env}"
     environment:
-      MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017/zaturno-crm}
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongodb:27017/zaturno-crm}
       NODE_ENV: production
       PORT: ${PORT:?defina PORT no .env}
     networks:
-      - default
-      - devteam
+      - mongodb-network
+      - soketi-network
+      - minio-network
+      # Rede compartilhada dos MCPs em container (Playwright MCP na porta 8931).
+      - mcp
     deploy:
       resources:
         limits:
@@ -36,12 +41,14 @@ services:
       context: .
       dockerfile: Dockerfile
       target: dev
+      # Docker rootless: o build sai pela rede do host (mesmo padrão do Opex e do dndicas).
+      network: host
     env_file:
       - .env
     ports:
       - "${PORT:?defina PORT no .env}:${PORT:?defina PORT no .env}"
     environment:
-      MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017/zaturno-crm}
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongodb:27017/zaturno-crm}
       NODE_ENV: development
       PORT: ${PORT:?defina PORT no .env}
     deploy:
@@ -60,8 +67,9 @@ services:
       - --port
       - ${PORT:?defina PORT no .env}
     networks:
-      - default
-      - devteam
+      - mongodb-network
+      - soketi-network
+      - minio-network
     develop:
       watch:
         - action: sync
@@ -90,8 +98,13 @@ services:
           path: ./Dockerfile
 
 networks:
-  # Rede compartilhada desta máquina (MongoDB, MinIO e Soketi para os demais projetos). Antes apontava
-  # para "docker_default", que não existe aqui, e o compose falhava ao subir a prévia.
-  devteam:
+  # Redes externas compartilhadas desta máquina (mesmas do Opex): containers mongodb, soketi e minio
+  # e os MCPs em container.
+  mongodb-network:
     external: true
-    name: mongodb-network
+  soketi-network:
+    external: true
+  minio-network:
+    external: true
+  mcp:
+    external: true

@@ -90,8 +90,8 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 - App ID, Key, Secret e Key pública do cliente valem para os dois modos.
 - As URLs são separadas porque o servidor costuma falar com o Soketi pelo nome interno da rede
   Docker e o navegador precisa de um endereço público. Ex. local com o container compartilhado
-  `devteam-soketi` (porta 6001, sem TLS, app/key `devteam`): servidor em Docker
-  `http://devteam-soketi:6001` (fora do Docker, `http://localhost:6001`); navegador
+  `soketi` (rede externa `soketi-network`, porta 6001, sem TLS): servidor em Docker
+  `http://soketi:6001` (fora do Docker, `http://localhost:6001`); navegador
   `ws://localhost:6001`.
 - Servidor (`buildPusherServerOptions`): host → `{ host, port, useTLS }` da URL. Navegador
   (`buildPusherClientOptions`, config injetada pelo layout raiz via `PusherConfigBridge`): host →
