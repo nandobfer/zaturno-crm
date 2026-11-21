@@ -216,6 +216,21 @@ visual.
 - O login só aponta para `/sign-up` quando o cadastro está aberto (perfil padrão válido na integração
   Autenticação); `src/app/(auth)/error.tsx` é a fronteira de erro das telas de entrada.
 
+## Página de apresentação (`/`, ZC-9)
+
+- Mesmo clima da entrada (escura, `data-brand="zaturno"`, `HeroBackdrop`) e as peças da arte da entrada no início
+  (`HeroGlobe`, `HeroDashboard`, `HeroFloatingCards`). Só tokens/utilitários do DS; contêiner único
+  `LANDING_CONTAINER`. Detalhes (seções, botões pela sessão, textos em `content.ts`) em `modules/landing.md`.
+- **tsParticles fora da entrada (exceção registrada no `AGENTS.md`)**: três climas (`constellation`, `dust`, `network`),
+  um canvas por bloco com `id` próprio, `next/dynamic` sem SSR, montagem só perto da tela (`useInView`), 30 fps, pausa
+  fora da tela e sem foco, metade das partículas no celular e **nenhum canvas com movimento reduzido** (a entrada
+  mantém a versão parada). Plugins pela função única `registerParticlesPlugins` (`src/components/particles/`): o
+  `ParticlesProvider` exige o mesmo `init` em todo o app — nunca registre uma função própria.
+- Botão só com ícone sem `Tooltip` no topo da página (menu do celular): a dica do `IconButton` divergia na hidratação
+  dessa página; o nome fica no `aria-label`.
+- Markdown (termos e privacidade): `Markdown` e `MarkdownField` em `src/components/crm/` (cópia do Ciliar sem envio de
+  mídia), com os tokens do DS; o `MarkdownField` usa as abas do DS (Escrever/Visualizar) e o `TextArea` do DS.
+
 ## Componentes UI (Shadcn/Radix)
 
 - Componentes base ficam em `src/components/ui/` (gerados pelo CLI do Shadcn).

@@ -10,7 +10,7 @@ const link = "text-body text-subtle transition-colors hover:text-default"
 /** Rodapé: marca, frase, termos de uso, política de privacidade e "Entrar" para quem não entrou. */
 export function LandingFooter({ signedIn }: { signedIn: boolean }) {
     return (
-        <footer className="border-t border-default py-600">
+        <footer className="border-t border-default py-600" data-testid="landing-footer">
             <div className={cn(LANDING_CONTAINER, "flex flex-col gap-400 md:flex-row md:items-center md:justify-between")}>
                 <div className="flex flex-col gap-100">
                     <ZaturnoLogo variant="crm" tone="negative" height={24} />
