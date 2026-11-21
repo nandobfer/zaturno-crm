@@ -1,7 +1,9 @@
 import { engramindCodeOf } from "@engramind/client/server"
 import { dbConnect } from "@/lib/db"
 import { loggerFor } from "@/lib/logger"
-import { agentClient, archiveChannelMemory, channelLabel, getChannelMemory, type MemoryOrigin } from "./memories"
+import { recordAudit } from "@/lib/audit/record"
+import { CONTACT_MEMORY_LIMIT, ORIGIN_AGENT, parseMemoryChannel } from "../constants"
+import { activeKeyExists, agentClient, archiveChannelMemory, channelLabel, getChannelMemory, makeRoomInChannel, type MemoryOrigin } from "./memories"
 import { withChannel } from "./channels"
 import { isEngramindUnavailable } from "./errors"
 import { ENGRAMIND_STATE_ID, EngramindState, PendingWrite, type IPendingWrite, type PendingOp } from "./models"
@@ -67,6 +69,8 @@ const BATCH = 200
 
 async function deliver(entry: IPendingWrite, client: Awaited<ReturnType<typeof agentClient>>): Promise<void> {
     if (entry.op === "upsert") {
+        // Mesmo limite do caminho direto: criação nova no canal do contato arquiva a menos recente.
+        if (parseMemoryChannel(entry.channel)?.kind === "contato") await makeRoomForDelivery(entry, client)
         await withChannel(entry.channel, () => channelLabel(entry.channel), () => client.call("POST", "/v1/memories", { body: { ...entry.body, channel: entry.channel, key: entry.target, upsert: true } }))
         return
     }
@@ -78,6 +82,19 @@ async function deliver(entry: IPendingWrite, client: Awaited<ReturnType<typeof a
         return
     }
     await archiveChannelMemory(current.id, client)
+}
+
+async function makeRoomForDelivery(entry: IPendingWrite, client: Awaited<ReturnType<typeof agentClient>>): Promise<void> {
+    const exists = await activeKeyExists(entry.channel, entry.target, client).catch((error: unknown) => {
+        // Canal ainda não criado: nada a arquivar (a entrega cria o canal).
+        if (engramindCodeOf(error) === "CHANNEL_NOT_FOUND" || engramindCodeOf(error) === "CHANNEL_NOT_SUBSCRIBED") return true
+        throw error
+    })
+    if (exists) return
+    const archived = await makeRoomInChannel(entry.channel, entry.companyId, CONTACT_MEMORY_LIMIT, client)
+    for (const memory of archived) {
+        await recordAudit({ companyId: entry.companyId, userId: ORIGIN_AGENT.source, entidade: "MemoriaContato", entidadeId: memory.id, acao: "EXCLUIR", antes: { texto: memory.text }, depois: { autor: ORIGIN_AGENT.label, motivo: "limite" } })
+    }
 }
 
 /** A memória da pendência não existe (mais) no canal da pendência: nada a entregar. */

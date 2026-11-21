@@ -25,7 +25,10 @@ vi.mock('@/features/engramind/server/client', async (importOriginal) => {
   }
 })
 
-import { runBootstrap } from '@/features/engramind/server/bootstrap'
+import { BOOTSTRAP_BUSY_MESSAGE, runBootstrap } from '@/features/engramind/server/bootstrap'
+import { resetEngramindLazyForTests } from '@/features/engramind/server/client'
+import { getMemoryContext } from '@/features/engramind/server/memory-context'
+import { companyChannel } from '@/features/engramind/constants'
 import { handleWebhook } from '@/features/engramind/server/webhook'
 import { resetEnsuredChannelsForTests } from '@/features/engramind/server/channels'
 import { env, resetEngramindEnv } from '../../helpers/engramind-env'
@@ -83,6 +86,71 @@ describe('configuração automática', () => {
     const result = await runBootstrap('user-1')
     expect(result.steps[0]!.message).toContain('Configure a URL base')
     expect(env.fake.state.requests).toHaveLength(0)
+  })
+})
+
+describe('trava da configuração automática entre instâncias', () => {
+  it('com a trava de outra instância válida, desiste sem tocar no Engramind', async () => {
+    env.collections.state.rows.push({ _id: 'global', bootstrapLease: { owner: 'outra-instancia', until: new Date(Date.now() + 60_000) } })
+    const result = await runBootstrap('user-1')
+    expect(result.ok).toBe(false)
+    expect(result.steps[0]).toMatchObject({ status: 'warn', message: BOOTSTRAP_BUSY_MESSAGE })
+    expect(env.fake.state.requests).toHaveLength(0)
+    expect(env.collections.state.rows[0]!.bootstrapLease).toMatchObject({ owner: 'outra-instancia' })
+  })
+
+  it('trava vencida é assumida; ao terminar, a trava é solta', async () => {
+    env.collections.state.rows.push({ _id: 'global', bootstrapLease: { owner: 'instancia-morta', until: new Date(Date.now() - 1000) } })
+    expect((await runBootstrap('user-1')).ok).toBe(true)
+    expect(env.collections.state.rows[0]!.bootstrapLease).toBeNull()
+  })
+
+  it('token emitido por outra execução depois da leitura: o desta execução é revogado e não sobrescreve o gravado', async () => {
+    const issue = env.fake.fetch
+    // Simula a outra instância trocando o token entre a leitura e a gravação condicional.
+    env.fake.fetch = async (input, init) => {
+      const response = await issue(input, init)
+      if (String(input).endsWith('/v1/tokens') && init?.method === 'POST') {
+        const row = env.collections.state.rows.find((item) => item._id === 'global')!
+        row.agentTokenId = 'tk_da_outra_instancia'
+      }
+      return response
+    }
+    const result = await runBootstrap('user-1')
+    expect(result.steps.find((step) => step.id === 'token')).toMatchObject({ status: 'warn' })
+    expect(env.values.agentToken).toBeUndefined()
+    const issued = env.fake.state.tokens.filter((token) => token.kind === 'agent')
+    expect(issued).toHaveLength(1)
+    expect(issued[0]!.status).toBe('revoked')
+  })
+})
+
+describe('provisionamento sob demanda do token do agente', () => {
+  it('sem token do agente, o primeiro turno dispara a configuração e já usa o bloco', async () => {
+    resetEngramindLazyForTests({ waitMs: 2_000 })
+    env.fake.seedMemory(companyChannel(A), 'Atendemos só o Paraná.')
+    const result = await getMemoryContext(A, [companyChannel(A)])
+    expect(result.source).toBe('live')
+    expect(result.block).toContain('Atendemos só o Paraná.')
+    expect(env.values.agentToken).toMatch(/^eng\.tk_agent/)
+  })
+
+  it('no máximo uma tentativa a cada 5 min: a segunda chamada não dispara outra configuração', async () => {
+    resetEngramindLazyForTests({ waitMs: 2_000 })
+    env.values.appToken = 'token-recusado'
+    expect((await getMemoryContext(A, [companyChannel(A)])).source).toBe('none')
+    expect(await getMemoryContext(A, [companyChannel(A)])).toMatchObject({ source: 'none' })
+    expect(env.fake.state.requests.filter((request) => request.path === '/v1/whoami')).toHaveLength(1)
+  })
+
+  it('Engramind lento: o turno espera só o prazo e segue sem memórias, sem lançar', async () => {
+    resetEngramindLazyForTests({ waitMs: 20 })
+    env.fake.state.delayMs = 40
+    const started = Date.now()
+    await expect(getMemoryContext(A, [companyChannel(A)])).resolves.toMatchObject({ block: '', source: 'none' })
+    expect(Date.now() - started).toBeLessThan(1_000)
+    // Deixa a configuração em segundo plano terminar antes do próximo teste.
+    await new Promise((resolve) => setTimeout(resolve, 2_000))
   })
 })
 

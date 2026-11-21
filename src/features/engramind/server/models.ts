@@ -28,6 +28,11 @@ export interface IEngramindState {
     agentTokenId: string | null
     /** Registro do webhook começado e não concluído (segredo local e remoto podem divergir). */
     webhookPending: boolean
+    /**
+     * Trava da configuração automática entre instâncias (Vercel/Docker com várias réplicas): dono e
+     * validade, renovada a cada passo. Vencida, outra execução pode assumir.
+     */
+    bootstrapLease: { owner: string; until: Date } | null
     memoryContext: { lastOkAt: Date | null; unavailableSince: Date | null; lastError: string | null } | null
     pendingWrites: { lastRunAt: Date | null; lastResult: { delivered: number; failed: number; remaining: number } | null } | null
 }
@@ -54,6 +59,7 @@ const stateSchema = new Schema<IEngramindState>(
         bootstrap: { type: Schema.Types.Mixed, default: null },
         agentTokenId: { type: String, default: null },
         webhookPending: { type: Boolean, default: false },
+        bootstrapLease: { type: Schema.Types.Mixed, default: null },
         memoryContext: { type: Schema.Types.Mixed, default: null },
         pendingWrites: { type: Schema.Types.Mixed, default: null },
     },

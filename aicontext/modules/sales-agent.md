@@ -375,7 +375,8 @@ prompt). Ficam no **Engramind** (ZC-2, ver `engramind.md`), no canal
 `zaturno/empresas/<companyId>/contatos/<contactId>` — sempre aninhado sob a empresa, criado na
 primeira memória do contato. Só o agente cria, pelas ferramentas; cada uma gera a pílula
 "Nova memória · {resumo}" / "Memória atualizada · …" / "Memória removida · …" (o resumo é o título
-da memória no Engramind). Até 20 ativas por contato (ao criar a 21ª, a menos recente é arquivada).
+da memória no Engramind). Até 20 ativas por contato (ao criar a 21ª, a menos recente é arquivada,
+inclusive quando a criação chega pela fila de pendências).
 Com `conversations.contact_memories` a equipe edita (texto como escrito) e exclui (arquiva); sem
 ela, só lê.
 

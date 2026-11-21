@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Types } from 'mongoose'
 
-const mocks = vi.hoisted(() => ({ warn: vi.fn(), notify: vi.fn() }))
+const mocks = vi.hoisted(() => ({ warn: vi.fn(), notify: vi.fn(), findScopedConversation: vi.fn() }))
 
 vi.mock('@/lib/integrations/config', async () => (await import('../../helpers/engramind-env')).configMock)
 vi.mock('@/features/engramind/server/models', async () => (await import('../../helpers/engramind-env')).modelsMock())
@@ -12,13 +12,14 @@ vi.mock('@/lib/audit/record', () => ({ recordAudit: vi.fn() }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: mocks.warn, error: vi.fn(), debug: vi.fn() }) }))
 vi.mock('@/features/users/services/user-display-names', () => ({ userDisplayNames: vi.fn(async () => new Map()) }))
 vi.mock('@/features/sales-agent/services/contact-memory-notify', () => ({ notifyContactMemories: mocks.notify }))
-vi.mock('@/features/conversations/services/conversation-access', () => ({ findScopedConversation: vi.fn() }))
+vi.mock('@/features/conversations/services/conversation-access', () => ({ findScopedConversation: mocks.findScopedConversation }))
 vi.mock('@/features/conversations/services/conversation-events', () => ({ publishToConversation: vi.fn(), recordConversationEvent: vi.fn() }))
 vi.mock('@/features/clients/services/client-access', () => ({ findScopedClient: vi.fn() }))
 vi.mock('@/lib/db/models/Company', () => ({ Company: { findById: () => ({ select: () => ({ lean: async () => ({ nome: 'Acme' }) }) }) } }))
 vi.mock('@/lib/db/models/Contact', () => ({ Contact: { findOne: () => ({ select: () => ({ lean: async () => ({ nome: 'Helena' }) }) }) } }))
 
-import { contactMemoryPort } from '@/features/sales-agent/services/contact-memory-service'
+import { contactMemoryPort, listContactMemories } from '@/features/sales-agent/services/contact-memory-service'
+import type { CompanyContext } from '@/lib/auth/context'
 import { enqueuePendingWrite, flushPendingWrites, pendingWritesSummary } from '@/features/engramind/server/pending-writes'
 import { createBody } from '@/features/engramind/server/memories'
 import { resetEnsuredChannelsForTests } from '@/features/engramind/server/channels'
@@ -89,6 +90,37 @@ describe('fila de pendências das memórias do agente', () => {
     await flushPendingWrites()
     expect(env.fake.state.memories.get(foreign)!.text).toBe('Da empresa B.')
     expect(env.collections.pending.rows).toHaveLength(0)
+  })
+
+  it('entrega da fila respeita o limite de 20 por contato: a menos recente é arquivada e a lista mostra as novas', async () => {
+    const channel = contactChannel(A, CA)
+    const oldest = env.fake.seedMemory(channel, 'Memória 0 do contato.')
+    for (let i = 1; i < 20; i++) env.fake.seedMemory(channel, `Memória ${i} do contato.`)
+    env.fake.state.down = true
+    await port().create('Criada com o Engramind fora.')
+    await port().create('Outra criada com o Engramind fora.')
+    env.fake.state.down = false
+    expect(await flushPendingWrites()).toMatchObject({ delivered: 2, remaining: 0 })
+    expect(activeTexts()).toHaveLength(20)
+    expect(env.fake.state.memories.get(oldest)!.status).toBe('archived')
+    expect(activeTexts()).toEqual(expect.arrayContaining(['Criada com o Engramind fora.', 'Outra criada com o Engramind fora.']))
+    mocks.findScopedConversation.mockResolvedValue({ contactId: new Types.ObjectId(CA) })
+    const list = await listContactMemories({ companyId: A, auth: { userId: 'u1' } } as unknown as CompanyContext, 'conv')
+    expect(list).toHaveLength(20)
+    expect(list.map((item) => item.texto).slice(-2)).toEqual(['Criada com o Engramind fora.', 'Outra criada com o Engramind fora.'])
+  })
+
+  it('entregar de novo uma criação já entregue (mesma chave) não arquiva nenhuma outra', async () => {
+    const channel = contactChannel(A, CA)
+    for (let i = 0; i < 19; i++) env.fake.seedMemory(channel, `Memória ${i} do contato.`)
+    env.fake.state.down = true
+    const saved = await port().create('Vigésima memória.')
+    env.fake.state.down = false
+    await flushPendingWrites()
+    const key = saved.id.slice('pendente:'.length)
+    await enqueuePendingWrite({ companyId: A, contactId: CA, channel, op: 'upsert', target: key, body: createBody(channel, { text: 'Vigésima memória.', key, origin: { source: 'agente-vendedor' } }) }, new Error('perdida'))
+    await flushPendingWrites()
+    expect(activeTexts()).toHaveLength(20)
   })
 
   it('recusa de validação vira falha visível; Engramind ainda fora mantém na fila', async () => {

@@ -52,6 +52,8 @@ export function createFakeEngramind() {
   const now = () => new Date((clock += 1000)).toISOString()
   const state = {
     down: false,
+    /** Atraso de cada resposta (Engramind lento). */
+    delayMs: 0,
     channels: new Map<string, { slug: string; name: string; description: string | null; archived_at: string | null }>(),
     subscriptions: [] as Array<{ id: string; agent: string; target: string; mode: string }>,
     memories: new Map<string, FakeMemory>(),
@@ -231,6 +233,7 @@ export function createFakeEngramind() {
 
   const fetch = async (input: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
     if (state.down) throw new TypeError('fetch failed')
+    if (state.delayMs) await new Promise((resolve) => setTimeout(resolve, state.delayMs))
     const url = new URL(String(input))
     const headers = new Headers(init.headers ?? {})
     const method = (init.method ?? 'GET').toUpperCase()
@@ -254,7 +257,16 @@ export function createFakeEngramind() {
     state.channels.set(slug, { slug, name: slug, description: null, archived_at: null })
   }
 
-  return { state, fetch, provisionAgent, addChannel }
+  /** Grava uma memória direto no estado (sem token), criando o canal se preciso. */
+  function seedMemory(channel: string, text: string): string {
+    if (!state.channels.has(channel)) addChannel(channel)
+    const at = now()
+    const id = `m_${(++seq).toString().padStart(6, '0')}`
+    state.memories.set(id, { id, channel, channel_id: `ch_${channel}`, title: firstSentence(text), title_state: 'pending', text, category: 'PROJECT_RULES', status: 'active', version: 1, key: null, origin: null, last_origin: null, author: { app: 'zaturno', app_id: 'app_1', agent: AGENT_SLUG, agent_id: 'ag_1' }, created_at: at, updated_at: at, archived_at: null })
+    return id
+  }
+
+  return { state, fetch, provisionAgent, addChannel, seedMemory }
 }
 
 export type FakeEngramind = ReturnType<typeof createFakeEngramind>

@@ -110,6 +110,24 @@ export async function createChannelMemory(channel: string, input: CreateMemoryIn
     return written.memory as RemoteMemory
 }
 
+/**
+ * Abre espaço para uma memória nova no canal: com `limit` ativas ou mais, arquiva as menos recentes
+ * (por `updated_at`) até sobrar uma vaga. Devolve as arquivadas (para a auditoria de quem chamou).
+ */
+export async function makeRoomInChannel(channel: string, companyId: string, limit: number, client: EngramindClient): Promise<RemoteMemory[]> {
+    const active = await listChannelMemories([channel], companyId, { client })
+    if (active.length < limit) return []
+    const victims = [...active].sort((a, b) => a.updated_at.localeCompare(b.updated_at)).slice(0, active.length - limit + 1)
+    for (const memory of victims) await archiveChannelMemory(memory.id, client)
+    return victims
+}
+
+/** A chave já existe ativa no canal (o `upsert` vai editar, não criar)? */
+export async function activeKeyExists(channel: string, key: string, client: EngramindClient): Promise<boolean> {
+    const result = await client.call<{ memories: RemoteMemory[] }>("GET", "/v1/memories", { query: { channels: channel, key, limit: 1 } })
+    return result.memories.some((memory) => memory.channel === channel && memory.status !== "archived")
+}
+
 export async function updateChannelMemory(id: string, input: { text: string; origin: MemoryOrigin }, client?: EngramindClient): Promise<RemoteMemory> {
     const api = client ?? (await agentClient())
     const written = await api.call<MemoryWrite>("PATCH", `/v1/memories/${encodeURIComponent(id)}`, { body: { text: input.text, origin: input.origin } })

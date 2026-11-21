@@ -65,7 +65,14 @@ navegador.
 6. webhook `<URL pública>/api/engramind/webhook` com segredo novo (pulado se já está igual; marcador
    `webhookPending` contra divergência no meio).
 
-Uma execução por vez; cada passo é auditado (`Engramind`, sem segredos) e logado. Sem token do agente
+Uma execução por vez **em todas as instâncias**: no processo, uma chamada concorrente espera a que
+está rodando; entre instâncias (Vercel/réplicas Docker), a trava `engramind_state.bootstrapLease`
+(dono + validade de 2 min, renovada a cada passo e a cada 20 empresas; solta no fim só pelo próprio
+dono; vencida, outra execução assume) faz a segunda execução desistir com "Outra configuração
+automática está em andamento…" sem tocar no Engramind. A troca do token do agente é ainda
+**condicional** ao `agentTokenId` lido antes de emitir: se outra execução gravou outro token no meio,
+o desta é revogado (nunca fica órfão) e o passo vira aviso. Cada passo é auditado (`Engramind`, sem
+segredos) e logado. Sem token do agente
 gravado, o primeiro uso dispara a configuração em segundo plano (no máximo a cada 5 min) e espera até
 3 s.
 
@@ -101,7 +108,8 @@ empresa do Engramind e formata as memórias do contato em memória no mesmo form
   mais memórias. O Redator pode revisar o texto (`redator.rewrite_text`): o token de app não desliga
   isso por canal.
 - Limites mantidos: 50 ativas por escopo (global/empresa, `409 MEMORY_LIMIT`); 20 por contato (a
-  menos recente é arquivada ao criar a 21ª). Excluir global/empresa = `delete`; contato = `archive`.
+  menos recente é arquivada ao criar a 21ª — também na entrega da fila; reentregar a mesma chave não
+  arquiva nada). As listas do contato mostram as 20 mais recentes, das mais antigas para as mais novas. Excluir global/empresa = `delete`; contato = `archive`.
 - Auditoria: `MemoriaAgente` (global/empresa) e `MemoriaContato` (contato), com o texto.
 - Erros (`server/errors.ts`): indisponível/sem configuração/token recusado → 503 pt-BR; memória
   inexistente → 404; validação do texto → 400 com a mensagem do Engramind.

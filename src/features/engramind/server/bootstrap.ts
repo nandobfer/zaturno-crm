@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto"
+import { randomBytes, randomUUID } from "node:crypto"
 import { engramindCodeOf, type EngramindClient } from "@engramind/client/server"
 import { dbConnect } from "@/lib/db"
 import { Company } from "@/lib/db/models/Company"
@@ -34,6 +34,8 @@ import { AcaoAuditoria, auditEngramind, engramindLog, messageOf, publishEngramin
  *    expirou ou tem outros escopos; o anterior é revogado);
  * 6. o webhook `<URL pública>/api/engramind/webhook` com segredo novo (pulado se já está igual).
  * Cada passo é auditado e logado, sem segredos. Uma falha para no passo e mantém os anteriores.
+ * Uma execução por vez em todas as instâncias (trava em `engramind_state.bootstrapLease`); a troca do
+ * token do agente ainda é condicional ao id lido (um token concorrente é revogado, nunca fica órfão).
  */
 
 type StepResult = { status: BootstrapStepRecord["status"]; message: string }
@@ -77,11 +79,12 @@ async function ensureBaseSubscriptions(client: EngramindClient): Promise<StepRes
     return { status: "ok", message: `Canal global ${global === "created" ? "criado" : global === "restored" ? "restaurado" : "existente"}; prefixo ${COMPANIES_SUBSCRIPTION_TARGET} ${prefix.created ? "assinado" : "já assinado"}` }
 }
 
-async function ensureCompanyChannels(client: EngramindClient): Promise<StepResult> {
+async function ensureCompanyChannels(client: EngramindClient, renew: () => Promise<void>): Promise<StepResult> {
     const companies = await Company.find({}).select("nome").lean()
     const counts = { created: 0, restored: 0, exists: 0 }
     const failures: string[] = []
-    for (const company of companies) {
+    for (const [index, company] of companies.entries()) {
+        if (index > 0 && index % 20 === 0) await renew()
         const id = String(company._id)
         try {
             counts[await ensureChannel(companyChannel(id), { name: companyChannelName(company.nome), description: `Instruções que o Agente Vendedor segue na empresa ${company.nome}.` }, { force: true, client })]++
@@ -119,10 +122,16 @@ async function ensureAgentToken(client: EngramindClient, connection: EngramindCo
         await EngramindState.updateOne({ _id: ENGRAMIND_STATE_ID }, { $set: { agentTokenId: current.id } }, { upsert: true }).catch(() => undefined)
         return { status: "ok", message: "Token em uso" }
     }
+    const previousId = (await EngramindState.findById(ENGRAMIND_STATE_ID).select({ agentTokenId: 1 }).lean())?.agentTokenId ?? null
     const result = await client.tokens.issue({ kind: "agent", agent: AGENT_SLUG, scopes: [...AGENT_TOKEN_SCOPES], label: `zaturno-crm ${AGENT_IDENTITY}` })
     if (!result.secret) throw new Error(`O Engramind não devolveu o segredo do token de ${AGENT_SLUG}`)
+    // Troca condicional: se outra execução emitiu um token depois da leitura, este é revogado (nunca fica órfão).
+    const claimed = await EngramindState.updateOne({ _id: ENGRAMIND_STATE_ID, agentTokenId: previousId }, { $set: { agentTokenId: result.token.id } })
+    if (claimed.matchedCount !== 1) {
+        await client.tokens.revoke(result.token.id).catch((error: unknown) => engramindLog.warn({ err: messageOf(error) }, "[engramind] token concorrente do agente não revogado"))
+        return { status: "warn", message: "Outra execução emitiu o token do agente ao mesmo tempo: o desta execução foi revogado" }
+    }
     await writeEngramindSecrets({ agentToken: result.secret }, actorId)
-    await EngramindState.updateOne({ _id: ENGRAMIND_STATE_ID }, { $set: { agentTokenId: result.token.id } }, { upsert: true }).catch(() => undefined)
     if (current && current.status === "active") {
         await client.tokens.revoke(current.id).catch((error: unknown) => engramindLog.warn({ err: messageOf(error) }, "[engramind] token anterior do agente não revogado"))
     }
@@ -149,7 +158,11 @@ async function ensureWebhook(client: EngramindClient, connection: EngramindConne
 
 const running = globalThis as typeof globalThis & { __engramindBootstrap?: Promise<BootstrapDto> | null }
 
-/** Roda a configuração automática (uma por vez; uma chamada concorrente espera a que está rodando). */
+/**
+ * Roda a configuração automática. Uma por vez em todas as instâncias: no processo, uma chamada
+ * concorrente espera a que está rodando; entre instâncias, a trava `engramind_state.bootstrapLease`
+ * (2 min, renovada a cada passo) faz a segunda execução desistir sem tocar no Engramind.
+ */
 export function runBootstrap(actorId: string): Promise<BootstrapDto> {
     if (running.__engramindBootstrap) return running.__engramindBootstrap
     const job = execute(actorId).finally(() => {
@@ -159,8 +172,45 @@ export function runBootstrap(actorId: string): Promise<BootstrapDto> {
     return job
 }
 
+export const BOOTSTRAP_LEASE_MS = 2 * 60_000
+export const BOOTSTRAP_BUSY_MESSAGE = "Outra configuração automática está em andamento (em outra instância do CRM). Tente de novo em instantes."
+
+async function acquireLease(owner: string): Promise<boolean> {
+    await EngramindState.updateOne({ _id: ENGRAMIND_STATE_ID }, { $setOnInsert: { bootstrapLease: null } }, { upsert: true })
+    const now = new Date()
+    const result = await EngramindState.updateOne(
+        { _id: ENGRAMIND_STATE_ID, $or: [{ bootstrapLease: null }, { "bootstrapLease.until": { $lt: now } }] },
+        { $set: { bootstrapLease: { owner, until: new Date(now.getTime() + BOOTSTRAP_LEASE_MS) } } },
+    )
+    return result.matchedCount === 1
+}
+
+async function renewLease(owner: string): Promise<void> {
+    await EngramindState.updateOne({ _id: ENGRAMIND_STATE_ID, "bootstrapLease.owner": owner }, { $set: { "bootstrapLease.until": new Date(Date.now() + BOOTSTRAP_LEASE_MS) } })
+}
+
+/** Solta a trava só se ela ainda for desta execução. */
+async function releaseLease(owner: string): Promise<void> {
+    await EngramindState.updateOne({ _id: ENGRAMIND_STATE_ID, "bootstrapLease.owner": owner }, { $set: { bootstrapLease: null } }).catch((error: unknown) => engramindLog.warn({ err: messageOf(error) }, "[engramind] trava da configuração automática não liberada"))
+}
+
 async function execute(actorId: string): Promise<BootstrapDto> {
     await dbConnect()
+    const owner = randomUUID()
+    if (!(await acquireLease(owner))) {
+        engramindLog.info({ actorId }, "[engramind] configuração automática já em andamento em outra instância")
+        const steps: BootstrapStepRecord[] = BOOTSTRAP_STEPS.map((step) => ({ ...step, status: "pending", message: "", at: new Date() }))
+        steps[0] = { ...steps[0]!, status: "warn", message: BOOTSTRAP_BUSY_MESSAGE, at: new Date() }
+        return toDto(steps, false)
+    }
+    try {
+        return await executeLocked(actorId, () => renewLease(owner))
+    } finally {
+        await releaseLease(owner)
+    }
+}
+
+async function executeLocked(actorId: string, renew: () => Promise<void>): Promise<BootstrapDto> {
     const connection = await engramindConnection()
     const steps: BootstrapStepRecord[] = BOOTSTRAP_STEPS.map((step) => ({ ...step, status: "pending", message: "", at: new Date() }))
     const save = async (ok: boolean) => {
@@ -180,7 +230,7 @@ async function execute(actorId: string): Promise<BootstrapDto> {
         },
         agent: () => ensureAgent(client),
         subscriptions: () => ensureBaseSubscriptions(client),
-        companies: () => ensureCompanyChannels(client),
+        companies: () => ensureCompanyChannels(client, renew),
         token: () => ensureAgentToken(client, connection, actorId),
         webhook: () => ensureWebhook(client, connection, actorId),
     }
@@ -201,6 +251,7 @@ async function execute(actorId: string): Promise<BootstrapDto> {
         }
         await auditEngramind(actorId, `bootstrap.${step.id}`, AcaoAuditoria.EXECUTAR, { status: steps[index]!.status, mensagem: steps[index]!.message })
         await save(false)
+        await renew()
     }
     const finalOk = ok && steps.every((step) => step.status !== "error" && step.status !== "pending")
     await save(finalOk)

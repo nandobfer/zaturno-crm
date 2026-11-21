@@ -97,5 +97,8 @@ export const ENGRAMIND_UPDATED_EVENT = "engramind-updated"
 /** Espera máxima de um turno pelo provisionamento sob demanda do token do agente. */
 export const LAZY_WAIT_MS = 3_000
 
+/** Memórias ativas por contato: ao criar além disso, a menos recente é arquivada (também na entrega da fila). */
+export const CONTACT_MEMORY_LIMIT = 20
+
 /** Prefixo dos ids devolvidos para criações que ficaram na fila (sem id no Engramind ainda). */
 export const PENDING_ID_PREFIX = "pendente:"

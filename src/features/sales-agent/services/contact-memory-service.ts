@@ -10,7 +10,7 @@ import { findScopedClient } from "@/features/clients/services/client-access"
 import { findScopedConversation } from "@/features/conversations/services/conversation-access"
 import { publishToConversation, recordConversationEvent } from "@/features/conversations/services/conversation-events"
 import type { MemoryDto, MemoryMutationResult } from "@/features/ai/types"
-import { ORIGIN_AGENT, PENDING_ID_PREFIX, contactChannel, parseMemoryChannel } from "@/features/engramind/constants"
+import { CONTACT_MEMORY_LIMIT, ORIGIN_AGENT, PENDING_ID_PREFIX, contactChannel, parseMemoryChannel } from "@/features/engramind/constants"
 import { isEngramindUnavailable, toMemoryDomainError } from "@/features/engramind/server/errors"
 import {
     agentClient,
@@ -19,6 +19,7 @@ import {
     createBody,
     createChannelMemory,
     getChannelMemory,
+    makeRoomInChannel,
     listChannelMemories,
     provisionalTitle,
     memoryResumo,
@@ -43,7 +44,7 @@ import { notifyContactMemories } from "./contact-memory-notify"
  * equipe recebe erro acionável.
  */
 
-export const CONTACT_MEMORY_LIMIT = 20
+export { CONTACT_MEMORY_LIMIT }
 const ENTITY = "MemoriaContato"
 
 const memoryNotFound = () => new DomainError(404, "Memória não encontrada")
@@ -63,6 +64,9 @@ async function dtos(rows: RemoteMemory[]): Promise<MemoryDto[]> {
 
 /** Ativas mais antigas primeiro (como o agente e as telas sempre mostraram). */
 const oldestFirst = (rows: RemoteMemory[]) => [...rows].sort((a, b) => a.created_at.localeCompare(b.created_at))
+
+/** As `CONTACT_MEMORY_LIMIT` mais recentes, mais antigas primeiro (acima do limite, as novas nunca somem da lista). */
+const latestOldestFirst = (rows: RemoteMemory[]) => oldestFirst(rows).slice(-CONTACT_MEMORY_LIMIT)
 
 /** Edição pela equipe (origem `usuario`), auditada. */
 async function updateByUser(ctx: CompanyContext, current: RemoteMemory, contactId: string, texto: string): Promise<MemoryMutationResult> {
@@ -91,7 +95,7 @@ async function findMemory(companyId: string, contactIds: readonly string[], id: 
 
 export async function listContactMemories(ctx: CompanyContext, conversationId: string): Promise<MemoryDto[]> {
     const conversation = await findScopedConversation(ctx, conversationId)
-    return guarded(async () => dtos(oldestFirst(await listChannelMemories([contactChannel(ctx.companyId, String(conversation.contactId))], ctx.companyId)).slice(0, CONTACT_MEMORY_LIMIT)))
+    return guarded(async () => dtos(latestOldestFirst(await listChannelMemories([contactChannel(ctx.companyId, String(conversation.contactId))], ctx.companyId))))
 }
 
 export async function updateContactMemoryByUser(ctx: CompanyContext, conversationId: string, id: string, texto: string): Promise<MemoryMutationResult> {
@@ -190,12 +194,10 @@ export function contactMemoryPort(conversation: Pick<IConversation, "_id" | "com
     }
 
     async function makeRoom(client: Awaited<ReturnType<typeof agentClient>>) {
-        const active = await listChannelMemories([channel], companyId, { client })
-        if (active.length < CONTACT_MEMORY_LIMIT) return
         // Limite: a menos recente sai (o agente mantém o que é atual).
-        const oldest = [...active].sort((a, b) => a.updated_at.localeCompare(b.updated_at))[0]!
-        await archiveChannelMemory(oldest.id, client)
-        await audit("EXCLUIR", oldest.id, { antes: { texto: oldest.text }, depois: { autor: ORIGIN_AGENT.label, motivo: "limite" } })
+        for (const oldest of await makeRoomInChannel(channel, companyId, CONTACT_MEMORY_LIMIT, client)) {
+            await audit("EXCLUIR", oldest.id, { antes: { texto: oldest.text }, depois: { autor: ORIGIN_AGENT.label, motivo: "limite" } })
+        }
     }
 
     return {
