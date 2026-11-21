@@ -177,6 +177,25 @@ visual.
     - desempenho: 30 fps, `detectRetina`, pausa com a aba sem foco (`pauseOnBlur`) e fora da tela
       (`pauseOnOutsideViewport`); as opções são memorizadas (nenhum estado do React por quadro) e não há
       requisição externa.
+  - Verificação da arte da entrada: os testes Vitest (`__tests__/features/auth/hero-particles.test.tsx`,
+    `auth-layout.test.tsx`) cobrem opções, estrutura das camadas e classes, **não** leiaute nem ponteiro — o
+    happy-dom não calcula leiaute, não desenha canvas e não herda `pointer-events` no estilo calculado. Ao mexer na
+    arte, meça no navegador (Chromium, `next dev`):
+    - medido na ZC-8 (21/11/2026), em `/sign-in` (e `/sign-up`/`/forgot-password` com a mesma rede):
+      - 1280, 1440 e 1920 px: canvas do tamanho da coluna da arte, 19 partículas na cor `#29fa94` do token,
+        animando; sem rolagem horizontal, sem erro de console nem requisição externa;
+      - estilo calculado: raiz da arte, globo, painel e cartões `pointer-events: none`; camada e canvas `auto`;
+        `elementFromPoint` no centro do painel, de um cartão e na base do globo devolve o canvas, e o engine
+        registra o cursor (`pointermove`, `inside`);
+      - formulário: `elementFromPoint` no e-mail e no botão de entrar devolve o próprio controle; clique e
+        digitação funcionam; o canvas não tem `tabindex`;
+      - `prefers-reduced-motion: reduce`: sementes paradas nas posições originais e o `grab` sem efeito;
+      - 1024, 390 e 360 px: coluna da arte oculta, sem canvas e sem o pacote carregado;
+    - **pendente de conferência visual por uma pessoa** (a medição foi numérica, por script, sem olhar a tela):
+      a rede parecida com o desenho original e integrada ao globo, ao painel e aos cartões; a intensidade da deriva
+      e das linhas do `grab` ao passar o cursor; o formulário clicável com mouse real; a arte parada com movimento
+      reduzido; a tela de erro (`src/app/(auth)/error.tsx`, mesma moldura, não aberta); o uso de CPU com a aba
+      visível; Safari e Firefox (só o Chromium foi medido).
   - `AuthHeading` (título grande + subtítulo `AUTH_SUBTITLE`), `AuthCard` (conteúdo direto sobre o fundo),
     `auth-styles.ts` (campos de 48px e o botão neon com degradê), `PasswordToggle` (olho "Mostrar senha"/"Ocultar
     senha"), `GoogleSignInButton` (divisor "ou" + "Entrar com Google", marca "G" em `GoogleLogo`, exceção ao

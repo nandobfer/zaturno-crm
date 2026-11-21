@@ -78,6 +78,8 @@ describe("camada de partículas da arte (ZC-8)", () => {
         render(<HeroParticles />)
         const layer = screen.getByTestId("auth-hero-particles")
         expect(layer.getAttribute("aria-hidden")).toBe("true")
+        // Classe = estrutura, não prova de hit-test: o happy-dom não herda `pointer-events` no estilo calculado. O
+        // efeito real foi medido no navegador (aicontext, "Verificação da arte da entrada").
         expect(layer.classList.contains("pointer-events-auto")).toBe(true)
         const canvas = screen.getByTestId("tsparticles")
         expect(layer.contains(canvas)).toBe(true)
