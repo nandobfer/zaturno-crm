@@ -168,7 +168,9 @@ visual.
 - Logo: `src/components/brand/ZaturnoLogo.tsx` (`variant` `symbol` = ícone transparente; `horizontal`/`crm` = logo
   com nome; `tone` `negative` = versão clara para fundo escuro, `positive` = versão para fundo claro — sem ela, a
   clara escurecida por filtro —, `auto` = as duas, e `crm.css` mostra uma pelo fundo: `.zt-logo-light`/
-  `.zt-logo-dark`, inclusive na barra no painel verde). Os arquivos vêm da integração Tema pelo
+  `.zt-logo-dark`, inclusive na barra no painel verde; o estilo calculado de cada combinação — Padrão/Claro/Escuro,
+  barra do hub ou de um CRM — é conferido em `__tests__/styles/logo-swap-css.test.ts`, que injeta as regras de
+  `crm.css`). Os arquivos vêm da integração Tema pelo
   `PlatformBrandProvider` do layout raiz; de fábrica, `public/brand/` (`zaturno-logo-nome*.webp`,
   `zaturno-icone-transparente*.webp`, versões escuras geradas dos anexos). O símbolo tem no mínimo 32px.
 - Favicon (desvio de `src/app/icon.png`/`apple-icon.png` pedido na issue #3, aceito junto da decisão da integração
