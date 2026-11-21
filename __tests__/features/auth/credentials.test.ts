@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ findOne: vi.fn(), updateOne: vi.fn(), verify: vi.fn() }))
+const mocks = vi.hoisted(() => ({ findOne: vi.fn(), updateOne: vi.fn(), verify: vi.fn(), dummy: vi.fn() }))
 
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/db/models/User', () => ({
   User: { findOne: (...args: unknown[]) => ({ select: () => ({ lean: () => mocks.findOne(...args) }) }), updateOne: mocks.updateOne },
 }))
-vi.mock('@/lib/auth/password', () => ({ verifyPassword: mocks.verify }))
+vi.mock('@/lib/auth/password', () => ({ verifyPassword: mocks.verify, rejectWithEqualTiming: mocks.dummy }))
 
 import { authorizeCredentials } from '@/features/auth/services/credentials'
 
@@ -16,6 +16,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.findOne.mockResolvedValue(profile)
   mocks.verify.mockImplementation(async (senha: string) => senha === 'S3nhaForte!')
+  mocks.dummy.mockResolvedValue(false)
 })
 
 describe('login por e-mail e senha', () => {
@@ -32,6 +33,19 @@ describe('login por e-mail e senha', () => {
     mocks.findOne.mockResolvedValue(null)
     await expect(authorizeCredentials({ email: 'nao@x.com', senha: 'S3nhaForte!' })).resolves.toEqual({ status: 'invalid' })
     expect(mocks.updateOne).not.toHaveBeenCalled()
+  })
+
+  it('e-mail desconhecido ou perfil sem senha também passam pelo bcrypt (tempo igual: não revela o e-mail)', async () => {
+    mocks.findOne.mockResolvedValue(null)
+    await authorizeCredentials({ email: 'nao@x.com', senha: 'S3nhaForte!' })
+    expect(mocks.dummy).toHaveBeenCalledWith('S3nhaForte!')
+    mocks.findOne.mockResolvedValue({ ...profile, senhaHash: null })
+    await authorizeCredentials({ email: 'ana@x.com', senha: 'S3nhaForte!' })
+    expect(mocks.dummy).toHaveBeenCalledTimes(2)
+    // E-mail com senha confere o hash real, não o descartável.
+    mocks.findOne.mockResolvedValue(profile)
+    await authorizeCredentials({ email: 'ana@x.com', senha: 'errada' })
+    expect(mocks.dummy).toHaveBeenCalledTimes(2)
   })
 
   it('perfil criado pelo Google (sem senha) não entra por senha', async () => {

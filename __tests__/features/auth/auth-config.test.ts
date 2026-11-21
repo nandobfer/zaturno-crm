@@ -20,7 +20,7 @@ const USER_ID = 'a1a1a1a1a1a1a1a1a1a1a1a1'
 
 type SignInArgs = Parameters<NonNullable<NonNullable<ReturnType<typeof buildAuthConfig>['callbacks']>['signIn']>>[0]
 const googleSignIn = (config: ReturnType<typeof buildAuthConfig>, user: Record<string, unknown> = { id: 'google-sub', email: 'bia@x.com', name: 'Bia' }) =>
-  config.callbacks!.signIn!({ account: { provider: 'google' }, profile: { email: 'bia@x.com', name: 'Bia' }, user } as unknown as SignInArgs)
+  config.callbacks!.signIn!({ account: { provider: 'google' }, profile: { email: 'bia@x.com', name: 'Bia', email_verified: true }, user } as unknown as SignInArgs)
 
 beforeEach(() => vi.clearAllMocks())
 
@@ -66,6 +66,15 @@ describe('configuração do Auth.js', () => {
     await expect(googleSignIn(config)).resolves.toBe('/sign-in?error=SignupUnavailable')
     mocks.google.mockRejectedValueOnce(Object.assign(new Error('E11000'), { code: 11000 }))
     await expect(googleSignIn(config)).resolves.toBe('/sign-in?error=GoogleSignInFailed')
+  })
+
+  it('Google com e-mail não verificado: recusado antes de procurar ou criar a conta', async () => {
+    const config = buildAuthConfig({ google, session: DEFAULT_SESSION_DURATIONS })
+    for (const profile of [{ email: 'bia@x.com', email_verified: false }, { email: 'bia@x.com' }]) {
+      const result = await config.callbacks!.signIn!({ account: { provider: 'google' }, profile, user: { id: 'g', email: 'bia@x.com' } } as unknown as SignInArgs)
+      expect(result).toBe('/sign-in?error=GoogleSignInFailed')
+    }
+    expect(mocks.google).not.toHaveBeenCalled()
   })
 
   it('o login por senha não passa pelo callback do Google; jwt/session levam só o authId', async () => {

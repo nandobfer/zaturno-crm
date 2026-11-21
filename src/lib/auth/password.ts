@@ -12,6 +12,19 @@ export function hashPassword(password: string): Promise<string> {
     return hash(password, PASSWORD_HASH_COST)
 }
 
+/**
+ * Hash bcrypt descartável (custo 12, de uma senha que ninguém usa). Conferir contra ele quando o e-mail não
+ * existe ou o perfil não tem senha iguala o tempo de resposta ao de um e-mail cadastrado: o login não
+ * revela, pela latência, se um e-mail existe.
+ */
+export const TIMING_DUMMY_HASH = "$2b$12$ZJDlU6uhes5tqg5RyvbvBe4JhDCA.1luq7/Tka56D1OXJ.Hb344kG"
+
+/** Gasta o mesmo tempo de uma conferência real e devolve sempre `false`. */
+export async function rejectWithEqualTiming(password: string): Promise<false> {
+    await compare(password || "-", TIMING_DUMMY_HASH)
+    return false
+}
+
 export async function verifyPassword(password: string, passwordHash: string | null | undefined): Promise<boolean> {
     if (!password || !passwordHash) return false
     return compare(password, passwordHash)

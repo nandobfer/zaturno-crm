@@ -50,6 +50,11 @@ export function buildAuthConfig(settings: AuthIntegrationSettings): NextAuthConf
         callbacks: {
             async signIn({ account, profile, user }) {
                 if (account?.provider !== "google") return true
+                // Só e-mail confirmado pelo Google liga (ou cria) a conta do CRM com aquele e-mail.
+                if ((profile as { email_verified?: unknown } | undefined)?.email_verified !== true) {
+                    logger.warn({ provider: "google", code: "EMAIL_UNVERIFIED" }, "Login com Google recusado: e-mail não verificado")
+                    return signInRedirect(SIGN_IN_ERROR_CODES.googleFailed)
+                }
                 try {
                     const outcome = await findOrCreateGoogleAccount({ email: profile?.email ?? user.email, name: profile?.name ?? user.name })
                     if (outcome.status === "inactive") return signInRedirect(SIGN_IN_ERROR_CODES.userInactive)

@@ -83,7 +83,8 @@ Arquivos: `src/auth.ts` (NextAuth com configuração montada por requisição), 
   - E-mail desconhecido, senha errada ou perfil sem senha (criado pelo Google) → **"E-mail ou senha
     inválidos."**, com os campos mantidos.
   - Perfil desativado → **"Usuário sem acesso. Fale com o administrador."** — só depois de a senha
-    conferir (a tela nunca revela se o e-mail existe).
+    conferir (a tela nunca revela se o e-mail existe). Nem pelo tempo: e-mail desconhecido ou perfil sem
+    senha também passam por um `compare` do bcrypt contra um hash descartável (`rejectWithEqualTiming`).
   - O login atualiza `users.ultimoAcesso`.
   - **"Entrar com Google"** aparece só com a integração **Autenticação** configurada (Client ID +
     secret); **"Criar conta"** aparece só com perfil padrão válido.
@@ -94,7 +95,8 @@ Arquivos: `src/auth.ts` (NextAuth com configuração montada por requisição), 
   empresa** e já entra. 409 "Já existe uma conta com este e-mail." (inclusive na corrida do índice);
   503 `SIGNUP_UNAVAILABLE` sem perfil padrão (a página mostra "Cadastro indisponível"). Celular fica para
   o "Meu perfil". Auditoria `CRIAR` com `origem: autocadastro`.
-- **Primeiro login com Google** (`findOrCreateGoogleAccount`): e-mail já cadastrado e ativo entra na
+- **Primeiro login com Google** (`findOrCreateGoogleAccount`): só com `email_verified` do Google
+  (senão `GoogleSignInFailed`, sem procurar nem criar conta); e-mail já cadastrado e ativo entra na
   conta existente; desativado não entra; e-mail novo cria a conta **sem senha** com o perfil padrão
   (auditoria `origem: google`).
 - **Perfil padrão** (integração Autenticação › "Cadastro de novos usuários", `AuthSettings`): qualquer
