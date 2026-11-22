@@ -114,6 +114,15 @@ describe('tokens pessoais do MCP', () => {
     await expect(revokePersonalToken(other, second.item.id)).rejects.toMatchObject({ status: 404 })
   })
 
+  it('"Gerar outro" em paralelo: a segunda tentativa dá 404 sem criar token ativo a mais', async () => {
+    const first = await createPersonalToken(auth, input())
+    await createPersonalToken(auth, input({ substituiTokenId: first.item.id }))
+    const before = db.rows.length
+    await expect(createPersonalToken(auth, input({ substituiTokenId: first.item.id }))).rejects.toMatchObject({ status: 404 })
+    expect(db.rows.length).toBe(before)
+    expect(await listPersonalTokens(auth)).toHaveLength(1)
+  })
+
   it('autenticação: inválido, revogado, expirado e válido (com último uso)', async () => {
     const now = new Date('2026-11-22T12:00:00Z')
     expect(await authenticatePersonalToken(null)).toEqual({ status: 'invalid' })

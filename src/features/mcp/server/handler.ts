@@ -41,9 +41,17 @@ function jsonRpcError(status: number, code: number, message: string, headers: Re
     return Response.json({ jsonrpc: "2.0", id: null, error: { code, message } }, { status, headers })
 }
 
-/** Schema de entrada completo: o da ferramenta + `empresa` nas ferramentas de empresa. */
+const CONFIRMAR_DESCRIPTION =
+    "Obrigatório e igual a true: esta ação é irreversível (exclui, aborta ou envia mensagem real pelo WhatsApp ao cliente ou ao público da campanha). Confirme com a pessoa antes de chamar."
+
+/**
+ * Schema de entrada completo: o da ferramenta + `empresa` nas ferramentas de empresa + `confirmar: true` nas
+ * destrutivas (o mesmo papel do diálogo de confirmação da tela; o MCP não executa sem ele).
+ */
 export function toolInputSchema(tool: McpToolDef): z.ZodObject {
-    return tool.kind === "route" && isCompanyPath(tool.path) ? z.object({ ...tool.input.shape, empresa: z.string().trim().min(1).max(80).optional().describe(EMPRESA_DESCRIPTION) }) : tool.input
+    const company = tool.kind === "route" && isCompanyPath(tool.path) ? { empresa: z.string().trim().min(1).max(80).optional().describe(EMPRESA_DESCRIPTION) } : {}
+    const confirm = tool.risco === "destructive" ? { confirmar: z.literal(true, { message: "Confirme a ação com confirmar: true (irreversível)" }).describe(CONFIRMAR_DESCRIPTION) } : {}
+    return Object.keys(company).length || Object.keys(confirm).length ? z.object({ ...tool.input.shape, ...company, ...confirm }) : tool.input
 }
 
 export function toolDescriptor(tool: McpToolDef): McpToolDescriptor {
@@ -95,7 +103,9 @@ async function executeTool(tool: McpToolDef, args: Record<string, unknown>, auth
         const issues = parsed.error.issues.map((issue) => ({ campo: issue.path.join("."), motivo: issue.message }))
         return { ok: false, status: 400, code: "INVALID_INPUT", result: mcpTextResult(errorText("INVALID_INPUT", 400, "Parâmetros inválidos", issues), true) }
     }
-    const input = parsed.data as Record<string, unknown>
+    // `confirmar` só autoriza a chamada no MCP: não vai para a rota espelhada.
+    const { confirmar: _confirmar, ...input } = parsed.data as Record<string, unknown>
+    void _confirmar
     await assertTermsAccepted(auth)
     assertCompanySetupDone(auth)
     if (tool.kind === "custom") {
@@ -167,7 +177,14 @@ export async function handleMcpRequest(req: NextRequest): Promise<Response> {
                     await recordMcpCall({ tokenId: token.id, userId: token.userId, ferramenta: name, ok: false, status: 403, codigo: "TOKEN_SCOPE", duracaoMs: 0 })
                     return mcpTextResult(refusal, true)
                 }
-                const rate = await consumeRateLimit(token.id)
+                let rate: { allowed: boolean; retryAfterSeconds: number }
+                try {
+                    rate = await consumeRateLimit(token.id)
+                } catch (error) {
+                    // Sem conseguir contar, não executa (falha fechada) e não devolve a mensagem interna do banco.
+                    loggerFor({ userId: token.userId }).error({ err: error, ferramenta: name }, "Falha no limite de uso do MCP")
+                    return mcpTextResult("INTERNAL: não foi possível executar a ferramenta agora. Tente novamente.", true)
+                }
                 if (!rate.allowed) {
                     await recordMcpCall({ tokenId: token.id, userId: token.userId, ferramenta: name, ok: false, status: 429, codigo: "RATE_LIMITED", duracaoMs: 0 })
                     return mcpTextResult(MCP_REFUSALS.rateLimited(rate.retryAfterSeconds), true)

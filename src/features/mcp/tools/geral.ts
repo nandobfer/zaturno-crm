@@ -2,7 +2,7 @@ import { z } from "zod"
 import { listTokenCompanies } from "../server/company-resolver"
 import { customTool, routeTool, type McpToolDef } from "./define"
 
-/** Contexto da conta e da empresa (domínio `geral`, sempre liberado para o token). */
+/** Contexto da conta (domínio `geral`, sempre liberado, sem dado de negócio) e membros/filiais da empresa (domínio `equipe`). */
 export const geralTools: McpToolDef[] = [
     customTool({
         name: "conta_resumo",
@@ -39,7 +39,7 @@ export const geralTools: McpToolDef[] = [
         name: "empresa_membros_listar",
         title: "Membros da empresa",
         description: "Pessoas da empresa (para escolher responsável, vendedor ou destino de repasse).",
-        dominio: "geral",
+        dominio: "equipe",
         risco: "read",
         permissoes: ["clients.view", "funnel.view", "conversations.view", "campaigns.view", "dashboard.team"],
         input: z.object({}),
@@ -51,7 +51,7 @@ export const geralTools: McpToolDef[] = [
         name: "empresa_filiais_listar",
         title: "Filiais da empresa",
         description: "Filiais ativas da empresa no escopo do módulo indicado em \"para\" (padrão clientes); para=transfer lista todas para quem pode trocar a filial do cliente.",
-        dominio: "geral",
+        dominio: "equipe",
         risco: "read",
         permissoes: ["clients.view", "funnel.view", "conversations.view", "campaigns.view", "offers.view", "dashboard.view", "quotes.view", "portfolios.view"],
         input: z.object({ para: z.enum(["clients", "funnel", "conversations", "campaigns", "offers", "dashboard", "quotes", "portfolios", "transfer"]).optional().describe("Módulo cujo escopo de filial vale") }),

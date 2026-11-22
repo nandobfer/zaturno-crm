@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   listClients: vi.fn(),
   createTask: vi.fn(),
   rate: vi.fn(),
+  archiveMemory: vi.fn(),
   callLog: vi.fn(),
   originSeen: [] as unknown[],
 }))
@@ -47,6 +48,7 @@ vi.mock('@/lib/db/models/Company', () => ({
 }))
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), error: vi.fn(), warn: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('@/features/clients/services/client-service', () => ({ listClients: mocks.listClients, createClient: vi.fn() }))
+vi.mock('@/features/clients/services/memory-service', () => ({ archiveMemory: mocks.archiveMemory }))
 vi.mock('@/features/tasks/services/task-service', async () => {
   const { currentAuditOrigin } = await vi.importActual<typeof import('@/lib/auth/token-principal-store')>('@/lib/auth/token-principal-store')
   return {
@@ -65,7 +67,7 @@ import { makeRoleRow, makeUser, vinculo, IDS } from '../../helpers/auth'
 const token = { id: 'tok-1', userId: IDS.user, authId: 'auth-1', prefixo: 'ztn_AbCd1234', acesso: 'escrita', dominios: [] as string[] }
 const owner = (permissoes: string[], empresas = [vinculo(IDS.companyA, [IDS.branch1])]) =>
   buildAuthContext(makeUser([], empresas, { cargos: [makeRoleRow('custom', { _id: 'c'.repeat(24), posicao: 1, permissoes, escopos: [] })] }))
-const FULL = ['profile.api_token.view', 'clients.view', 'agenda.own']
+const FULL = ['profile.api_token.view', 'clients.view', 'clients.memories', 'agenda.own']
 
 const rpc = (body: unknown, authorization = 'Bearer ztn_valor') =>
   POST(new NextRequest('http://localhost/api/mcp', { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', authorization } }))
@@ -83,6 +85,7 @@ beforeEach(() => {
   mocks.rate.mockResolvedValue({ allowed: true, retryAfterSeconds: 60 })
   mocks.listClients.mockResolvedValue({ items: [{ id: 'c1', nome: 'Transportes Exemplo' }], nextCursor: null })
   mocks.createTask.mockResolvedValue({ id: 't1', titulo: 'Ligar' })
+  mocks.archiveMemory.mockResolvedValue({ arquivada: true })
 })
 
 describe('POST /api/mcp — autenticação do token', () => {
@@ -193,6 +196,46 @@ describe('POST /api/mcp — ferramentas', () => {
     const result = await call('clientes_listar', { empresa: 'acme' })
     expect(result.content[0]!.text).toContain('RATE_LIMITED')
     expect(result.content[0]!.text).toContain('12 s')
+    expect(mocks.listClients).not.toHaveBeenCalled()
+  })
+
+  it('ferramenta destrutiva exige confirmar: true; sem ele não executa, com ele executa sem repassar o campo à rota', async () => {
+    const args = { empresa: 'acme', id: 'eeeeeeeeeeeeeeeeeeeeeeee', memoryId: 'ffffffffffffffffffffffff' }
+    const refused = await call('clientes_memoria_excluir', args)
+    expect(refused.isError).toBe(true)
+    expect(refused.content[0]!.text).toMatch(/^INVALID_INPUT/)
+    expect(refused.content[0]!.text).toContain('confirmar')
+    expect(mocks.archiveMemory).not.toHaveBeenCalled()
+    expect((await call('clientes_memoria_excluir', { ...args, confirmar: false })).isError).toBe(true)
+    const done = await call('clientes_memoria_excluir', { ...args, confirmar: true })
+    expect(done.isError).toBeUndefined()
+    expect(mocks.archiveMemory).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(mocks.archiveMemory.mock.calls[0]!.slice(1))).not.toContain('confirmar')
+  })
+
+  it('o descritor da destrutiva traz confirmar obrigatório e destructiveHint', async () => {
+    const list = await (await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' })).json()
+    const tool = (list.result.tools as Array<{ name: string; inputSchema: { required?: string[] }; annotations: { destructiveHint?: boolean } }>).find((item) => item.name === 'clientes_memoria_excluir')!
+    expect(tool.inputSchema.required).toContain('confirmar')
+    expect(tool.annotations.destructiveHint).toBe(true)
+  })
+
+  it('token restrito a um domínio não vê nem chama membros e filiais da empresa (domínio equipe)', async () => {
+    mocks.authenticate.mockResolvedValue({ status: 'ok', token: { ...token, dominios: ['agenda'] } })
+    const list = await (await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' })).json()
+    const names = (list.result.tools as Array<{ name: string }>).map((tool) => tool.name)
+    expect(names).not.toContain('empresa_membros_listar')
+    expect(names).not.toContain('empresa_filiais_listar')
+    expect(names).toContain('conta_resumo')
+    expect((await call('empresa_membros_listar', { empresa: 'acme' })).content[0]!.text).toMatch(/^TOKEN_SCOPE/)
+  })
+
+  it('falha ao contar o limite de uso: erro genérico, sem a mensagem interna e sem executar', async () => {
+    mocks.rate.mockRejectedValue(new Error('MongoServerSelectionError: connect ECONNREFUSED 10.0.0.5:27017'))
+    const result = await call('clientes_listar', { empresa: 'acme' })
+    expect(result.isError).toBe(true)
+    expect(result.content[0]!.text).toMatch(/^INTERNAL/)
+    expect(result.content[0]!.text).not.toContain('ECONNREFUSED')
     expect(mocks.listClients).not.toHaveBeenCalled()
   })
 

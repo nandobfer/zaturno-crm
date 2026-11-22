@@ -11,13 +11,15 @@ Servidor **MCP** (Model Context Protocol) do app para agentes de IA (Claude, Ope
   `https://<host>/api/mcp` e exemplo de configuração, copiáveis) e a lista de tokens vigentes: nome, prefixo
   (`ztn_xxxxxxxx…`), acesso, domínios, criado em, último uso e validade.
 - Com `profile.api_token.manage` (sensível): **Gerar token** (nome, acesso, domínios, validade), **Gerar outro**
-  (o novo nasce com o nome e o escopo do atual, que é revogado na mesma operação) e **Revogar** (confirmação
+  (o novo nasce com o nome e o escopo do atual; o atual é revogado primeiro, num update condicional, e só então o
+  novo é criado — duas abas no mesmo token: a segunda recebe 404 sem criar token a mais) e **Revogar** (confirmação
   explícita; resposta otimista com reversão). O valor completo aparece **uma única vez**, no diálogo de criação.
 - Vários tokens por pessoa (um por agente/dispositivo), até **10 ativos** (409 `TOKEN_LIMIT`).
 - Escopo do token (vale no máximo o que a pessoa pode, nunca mais):
   - **Acesso**: `escrita` (leitura e escrita) ou `leitura` (só ferramentas de risco `read`);
-  - **Domínios**: lista de `MCP_DOMAINS` (`src/features/mcp/constants.ts`); vazio = todos. O domínio `geral`
-    (contexto da conta e documentação) está sempre liberado. Menos domínios = lista de ferramentas menor, o que
+  - **Domínios**: lista de `MCP_DOMAINS` (`src/features/mcp/constants.ts`); vazio = todos. O domínio `geral` está
+    sempre liberado e só tem ferramentas sem dado de negócio (`conta_resumo`, `empresas_listar_minhas` e a
+    documentação do app); membros e filiais da empresa ficam no domínio selecionável `equipe`. Menos domínios = lista de ferramentas menor, o que
     ajuda clientes MCP com teto de ferramentas.
 - Validade: 30, 90 (padrão) ou 365 dias, ou sem expiração.
 - Coleção `personal_api_tokens` (`PersonalApiToken`, global, sem `companyId`): `userId`, `authId`, `nome`,
@@ -69,8 +71,14 @@ Servidor **MCP** (Model Context Protocol) do app para agentes de IA (Claude, Ope
 - **Auditoria**: `recordAudit` grava `origem: { canal: "mcp", tokenId, tokenPrefixo, ferramenta }` em toda ação
   feita pelo MCP, e `loggerFor` inclui o mesmo marcador. Na tela de auditoria aparece o selo "via MCP · ztn_…" e a
   API aceita `origem=mcp` (ver `audit.md`).
+- **Ações destrutivas** (`risco: "destructive"`, anotação `destructiveHint`): exclusões, abortar e descartar, e todo
+  **envio real pelo WhatsApp** — responder, reagir, reenviar e template no atendimento, iniciar conversa, enviar e
+  reenviar cotação, enviar proposta, e aprovar, aprovar alteração, iniciar e retomar campanha (que disparam para o
+  público). Elas exigem o argumento **`confirmar: true`** (o papel do diálogo de confirmação da tela): sem ele,
+  `INVALID_INPUT` e nada é executado. O campo não vai para a rota espelhada.
 - **Limite de uso**: 120 chamadas de ferramenta por minuto por token (`mcp_rate_buckets`, janela fixa com `$inc`,
-  igual na Vercel e no Docker) → `RATE_LIMITED` com o tempo de espera.
+  igual na Vercel e no Docker) → `RATE_LIMITED` com o tempo de espera. Se o contador falhar, a ferramenta não executa e
+  volta `INTERNAL` genérico (sem a mensagem do banco).
 - **Registro de chamadas** (`mcp_call_logs`, apagado após 30 dias): ferramenta, empresa, resultado, status, código e
   duração, sem argumentos nem resposta; mais uma linha Pino por chamada.
 
@@ -104,11 +112,16 @@ pelo WhatsApp.
 |---|---|---|---|
 | `conta_resumo` | leitura | só o token | — |
 | `empresas_listar_minhas` | leitura | só o token | — |
-| `empresa_membros_listar` | leitura | `clients.view`, `funnel.view`, `conversations.view`, `campaigns.view`, `dashboard.team` | `GET /api/{slug}/members` |
-| `empresa_filiais_listar` | leitura | `clients.view`, `funnel.view`, `conversations.view`, `campaigns.view`, `offers.view`, `dashboard.view`, `quotes.view`, `portfolios.view` | `GET /api/{slug}/branches` |
 | `list_app_docs` | leitura | só o token | — |
 | `read_app_doc` | leitura | só o token | — |
 | `search_app_docs` | leitura | só o token | — |
+
+### Membros e filiais da empresa (`equipe`)
+
+| Ferramenta | Risco | Permissão (qualquer uma) | Rota espelhada |
+|---|---|---|---|
+| `empresa_membros_listar` | leitura | `clients.view`, `funnel.view`, `conversations.view`, `campaigns.view`, `dashboard.team` | `GET /api/{slug}/members` |
+| `empresa_filiais_listar` | leitura | `clients.view`, `funnel.view`, `conversations.view`, `campaigns.view`, `offers.view`, `dashboard.view`, `quotes.view`, `portfolios.view` | `GET /api/{slug}/branches` |
 
 ### Dashboard (`dashboard`)
 
@@ -170,14 +183,14 @@ pelo WhatsApp.
 | `clientes_registrar_opt_out` | escrita | `conversations.opt_out` | `POST /api/{slug}/clients/{id}/opt-out` |
 | `clientes_contato_criar` | escrita | `clients.edit` | `POST /api/{slug}/clients/{id}/contacts` |
 | `clientes_contato_editar` | escrita | `clients.edit` | `PATCH /api/{slug}/clients/{id}/contacts/{contactId}` |
-| `clientes_contato_excluir` | **destrutiva** | `clients.edit` | `DELETE /api/{slug}/clients/{id}/contacts/{contactId}` |
+| `clientes_contato_excluir` | **destrutiva** (`confirmar: true`) | `clients.edit` | `DELETE /api/{slug}/clients/{id}/contacts/{contactId}` |
 | `clientes_vincular_contato` | escrita | `clients.edit` | `POST /api/{slug}/contacts/{contactId}/link` |
 | `clientes_memoria_criar` | escrita | `clients.memories` | `POST /api/{slug}/clients/{id}/memories` |
-| `clientes_memoria_excluir` | **destrutiva** | `clients.memories` | `DELETE /api/{slug}/clients/{id}/memories/{memoryId}` |
+| `clientes_memoria_excluir` | **destrutiva** (`confirmar: true`) | `clients.memories` | `DELETE /api/{slug}/clients/{id}/memories/{memoryId}` |
 | `clientes_memoria_restaurar` | escrita | `clients.memories` | `POST /api/{slug}/clients/{id}/memories/{memoryId}/restore` |
 | `clientes_memorias_contato_listar` | leitura | `clients.view` | `GET /api/{slug}/clients/{id}/contact-memories` |
 | `clientes_memoria_contato_editar` | escrita | `conversations.contact_memories` | `PATCH /api/{slug}/clients/{id}/contact-memories/{memoryId}` |
-| `clientes_memoria_contato_excluir` | **destrutiva** | `conversations.contact_memories` | `DELETE /api/{slug}/clients/{id}/contact-memories/{memoryId}` |
+| `clientes_memoria_contato_excluir` | **destrutiva** (`confirmar: true`) | `conversations.contact_memories` | `DELETE /api/{slug}/clients/{id}/contact-memories/{memoryId}` |
 | `clientes_localizacao_obter` | leitura | `clients.view` | `GET /api/{slug}/clients/{id}/location` |
 | `clientes_localizacao_atualizar` | escrita | `clients.edit` | `PUT /api/{slug}/clients/{id}/location` |
 | `clientes_painel_compras` | leitura | `clients.purchases.view` | `GET /api/{slug}/clients/{id}/paineis/compras` |
@@ -248,8 +261,8 @@ pelo WhatsApp.
 | `cotacoes_catalogo` | leitura | `quotes.edit` | `GET /api/{slug}/leads/{id}/quotes/catalog` |
 | `cotacoes_credito` | leitura | `quotes.view` | `GET /api/{slug}/leads/{id}/quotes/credit` |
 | `cotacoes_ofertas_cotaveis` | leitura | `quotes.edit` | `GET /api/{slug}/offers/quotable` |
-| `cotacoes_enviar` | escrita | `quotes.send` | `POST /api/{slug}/leads/{id}/quotes/{quoteId}/send` |
-| `cotacoes_reenviar` | escrita | `quotes.send` | `POST /api/{slug}/leads/{id}/quotes/{quoteId}/sends/{sendId}/resend` |
+| `cotacoes_enviar` | **destrutiva** (`confirmar: true`) | `quotes.send` | `POST /api/{slug}/leads/{id}/quotes/{quoteId}/send` |
+| `cotacoes_reenviar` | **destrutiva** (`confirmar: true`) | `quotes.send` | `POST /api/{slug}/leads/{id}/quotes/{quoteId}/sends/{sendId}/resend` |
 
 ### Propostas (`propostas`)
 
@@ -263,7 +276,7 @@ pelo WhatsApp.
 | `propostas_registrar_resultado` | escrita | `proposals.create` | `POST /api/{slug}/leads/{id}/proposals/{proposalId}/result` |
 | `propostas_desfazer_resultado` | escrita | `proposals.create` | `DELETE /api/{slug}/leads/{id}/proposals/{proposalId}/result` |
 | `propostas_destinatarios` | leitura | `proposals.send` | `GET /api/{slug}/leads/{id}/proposals/recipients` |
-| `propostas_enviar` | escrita | `proposals.send` | `POST /api/{slug}/leads/{id}/proposals/{proposalId}/send` |
+| `propostas_enviar` | **destrutiva** (`confirmar: true`) | `proposals.send` | `POST /api/{slug}/leads/{id}/proposals/{proposalId}/send` |
 
 ### Atendimento (`atendimento`)
 
@@ -275,10 +288,10 @@ pelo WhatsApp.
 | `atendimento_bolsao_contagem` | leitura | `conversations.bolsao` | `GET /api/{slug}/conversations/bolsao` |
 | `atendimento_conversa_campanha` | leitura | `conversations.view` | `GET /api/{slug}/conversations/{id}/campaign` |
 | `atendimento_agente_status` | leitura | `conversations.view` | `GET /api/{slug}/conversations/{id}/agent` |
-| `atendimento_responder` | escrita | `conversations.reply` | `POST /api/{slug}/conversations/{id}/messages` |
-| `atendimento_enviar_template` | escrita | `conversations.send_template` | `POST /api/{slug}/conversations/{id}/messages` |
-| `atendimento_reagir` | escrita | `conversations.reply` | `POST /api/{slug}/conversations/{id}/messages/{messageId}/reaction` |
-| `atendimento_reenviar_mensagem` | escrita | `conversations.reply`, `conversations.send_template` | `POST /api/{slug}/conversations/{id}/messages/{messageId}/retry` |
+| `atendimento_responder` | **destrutiva** (`confirmar: true`) | `conversations.reply` | `POST /api/{slug}/conversations/{id}/messages` |
+| `atendimento_enviar_template` | **destrutiva** (`confirmar: true`) | `conversations.send_template` | `POST /api/{slug}/conversations/{id}/messages` |
+| `atendimento_reagir` | **destrutiva** (`confirmar: true`) | `conversations.reply` | `POST /api/{slug}/conversations/{id}/messages/{messageId}/reaction` |
+| `atendimento_reenviar_mensagem` | **destrutiva** (`confirmar: true`) | `conversations.reply`, `conversations.send_template` | `POST /api/{slug}/conversations/{id}/messages/{messageId}/retry` |
 | `atendimento_marcar_lida` | escrita | `conversations.view` | `POST /api/{slug}/conversations/{id}/read` |
 | `atendimento_assumir` | escrita | `conversations.take` | `POST /api/{slug}/conversations/{id}/take` |
 | `atendimento_devolver` | escrita | `conversations.take` | `POST /api/{slug}/conversations/{id}/release` |
@@ -287,7 +300,7 @@ pelo WhatsApp.
 | `atendimento_vendedores_elegiveis` | leitura | `conversations.assign` | `POST /api/{slug}/conversations/assignable-sellers` |
 | `atendimento_templates_listar` | leitura | `conversations.send_template` | `GET /api/{slug}/conversations/whatsapp-templates` |
 | `atendimento_templates_enviaveis_listar` | leitura | `conversations.send_template` | `GET /api/{slug}/conversations/templates` |
-| `atendimento_iniciar_conversa` | escrita | `conversations.send_template` | `POST /api/{slug}/contacts/{contactId}/conversation` |
+| `atendimento_iniciar_conversa` | **destrutiva** (`confirmar: true`) | `conversations.send_template` | `POST /api/{slug}/contacts/{contactId}/conversation` |
 
 ### Agente Garimpeiro (`garimpeiro`)
 
@@ -320,17 +333,17 @@ pelo WhatsApp.
 | `campanhas_demanda_estoque` | leitura | `campaigns.view` | `POST /api/{slug}/campaigns/stock-demand` |
 | `campanhas_submeter` | escrita | `campaigns.submit` | `POST /api/{slug}/campaigns/{id}/submit` |
 | `campanhas_retirar` | escrita | `campaigns.submit` | `POST /api/{slug}/campaigns/{id}/withdraw` |
-| `campanhas_aprovar` | escrita | `campaigns.approve` | `POST /api/{slug}/campaigns/{id}/approve` |
+| `campanhas_aprovar` | **destrutiva** (`confirmar: true`) | `campaigns.approve` | `POST /api/{slug}/campaigns/{id}/approve` |
 | `campanhas_devolver` | escrita | `campaigns.approve` | `POST /api/{slug}/campaigns/{id}/return` |
 | `campanhas_alteracao_submeter` | escrita | `campaigns.submit` | `POST /api/{slug}/campaigns/{id}/change` |
-| `campanhas_alteracao_descartar` | **destrutiva** | `campaigns.submit` | `DELETE /api/{slug}/campaigns/{id}/change` |
-| `campanhas_alteracao_aprovar` | escrita | `campaigns.approve` | `POST /api/{slug}/campaigns/{id}/change/approve` |
+| `campanhas_alteracao_descartar` | **destrutiva** (`confirmar: true`) | `campaigns.submit` | `DELETE /api/{slug}/campaigns/{id}/change` |
+| `campanhas_alteracao_aprovar` | **destrutiva** (`confirmar: true`) | `campaigns.approve` | `POST /api/{slug}/campaigns/{id}/change/approve` |
 | `campanhas_alteracao_devolver` | escrita | `campaigns.approve` | `POST /api/{slug}/campaigns/{id}/change/return` |
-| `campanhas_iniciar` | escrita | `campaigns.dispatch` | `POST /api/{slug}/campaigns/{id}/start` |
+| `campanhas_iniciar` | **destrutiva** (`confirmar: true`) | `campaigns.dispatch` | `POST /api/{slug}/campaigns/{id}/start` |
 | `campanhas_pausar` | escrita | `campaigns.dispatch` | `POST /api/{slug}/campaigns/{id}/pause` |
-| `campanhas_retomar` | escrita | `campaigns.dispatch` | `POST /api/{slug}/campaigns/{id}/resume` |
+| `campanhas_retomar` | **destrutiva** (`confirmar: true`) | `campaigns.dispatch` | `POST /api/{slug}/campaigns/{id}/resume` |
 | `campanhas_concluir` | escrita | `campaigns.dispatch` | `POST /api/{slug}/campaigns/{id}/complete` |
-| `campanhas_abortar` | **destrutiva** | `campaigns.abort` | `POST /api/{slug}/campaigns/{id}/abort` |
+| `campanhas_abortar` | **destrutiva** (`confirmar: true`) | `campaigns.abort` | `POST /api/{slug}/campaigns/{id}/abort` |
 
 ### Produtos (`produtos`)
 
@@ -342,14 +355,14 @@ pelo WhatsApp.
 | `produtos_campos_personalizados` | leitura | `products.view` | `GET /api/{slug}/products/custom-fields` |
 | `produtos_criar` | escrita | `products.edit` | `POST /api/{slug}/products` |
 | `produtos_editar` | escrita | `products.edit` | `PUT /api/{slug}/products/{id}` |
-| `produtos_excluir` | **destrutiva** | `products.edit` | `DELETE /api/{slug}/products/{id}` |
+| `produtos_excluir` | **destrutiva** (`confirmar: true`) | `products.edit` | `DELETE /api/{slug}/products/{id}` |
 | `produtos_precos_definir` | escrita | `products.edit` | `PUT /api/{slug}/products/{id}/prices` |
-| `produtos_precos_remover` | **destrutiva** | `products.edit` | `DELETE /api/{slug}/products/{id}/prices` |
+| `produtos_precos_remover` | **destrutiva** (`confirmar: true`) | `products.edit` | `DELETE /api/{slug}/products/{id}/prices` |
 | `produtos_ofertas_listar` | leitura | `offers.view` | `GET /api/{slug}/products/{id}/offers` |
 | `produtos_oferta_criar` | escrita | `offers.edit` | `POST /api/{slug}/products/{id}/offers` |
 | `produtos_oferta_incluir` | escrita | `offers.edit` | `POST /api/{slug}/products/{id}/offers/{offerId}` |
 | `produtos_oferta_editar` | escrita | `offers.edit` | `PUT /api/{slug}/products/{id}/offers/{offerId}` |
-| `produtos_oferta_excluir` | **destrutiva** | `offers.edit` | `DELETE /api/{slug}/products/{id}/offers/{offerId}` |
+| `produtos_oferta_excluir` | **destrutiva** (`confirmar: true`) | `offers.edit` | `DELETE /api/{slug}/products/{id}/offers/{offerId}` |
 | `produtos_condicoes_pagamento` | leitura | `settings.products.view`, `products.view` | `GET /api/{slug}/settings/payment-conditions` |
 
 ### Estoque (`estoque`)
@@ -370,7 +383,7 @@ pelo WhatsApp.
 | `ofertas_criar` | escrita | `offers.edit` | `POST /api/{slug}/offers` |
 | `ofertas_editar` | escrita | `offers.edit` | `PUT /api/{slug}/offers/{id}` |
 | `ofertas_ativar` | escrita | `offers.edit` | `PATCH /api/{slug}/offers/{id}/active` |
-| `ofertas_excluir` | **destrutiva** | `offers.edit` | `DELETE /api/{slug}/offers/{id}` |
+| `ofertas_excluir` | **destrutiva** (`confirmar: true`) | `offers.edit` | `DELETE /api/{slug}/offers/{id}` |
 
 ### Configurações (somente leitura) (`configuracoes`)
 
@@ -414,9 +427,8 @@ pelo WhatsApp.
 |---|---|---|---|
 | `usuarios_listar` | leitura | `users.view` | `GET /api/users` |
 | `usuarios_perfis_atribuiveis` | leitura | `users.edit`, `users.invite_batch` | `GET /api/users/assignable-roles` |
-| `usuarios_criar` | escrita | `users.edit` | `POST /api/users` |
 | `usuarios_editar` | escrita | `users.edit` | `PATCH /api/users/{id}` |
-| `usuarios_excluir` | **destrutiva** | `users.edit` | `DELETE /api/users/{id}` |
+| `usuarios_excluir` | **destrutiva** (`confirmar: true`) | `users.edit` | `DELETE /api/users/{id}` |
 
 ### Perfis (`perfis`)
 
@@ -430,7 +442,6 @@ pelo WhatsApp.
 | Ferramenta | Risco | Permissão (qualquer uma) | Rota espelhada |
 |---|---|---|---|
 | `auditoria_listar` | leitura | `audit.view` | `GET /api/audit-logs` |
-
 ## O que fica fora do MCP, e por quê
 
 | Fora | Motivo |
@@ -441,6 +452,7 @@ pelo WhatsApp.
 | Check-in e check-out de visita | Exige presença física (localização e foto) |
 | Gravação de configurações (`settings/**`), Agente Vendedor, configuração do Garimpeiro, número e templates do WhatsApp | Configuração sensível, segredos da Meta e custo de IA; candidatas a evolução com escopo próprio |
 | Edição de perfis (`roles` POST/PUT/DELETE, membros, ordem) | Escalada de privilégio |
+| Cadastro de usuário (`POST /api/users`) | Definiria e-mail e senha de login de uma conta nova: acesso que sobrevive à revogação do token. Editar e excluir usuários existentes continuam (sem senha nem e-mail) |
 | Integrações (`integrations/**`, `ai/**`, `engramind/**`) | Segredos de servidor |
 | Tokens (`users/me/api-tokens`, tokens da API de entrada) | Token não cria nem perpetua token |
 | Conta própria (`users/me/*`), `view-as/**`, Aprender, Pusher, rotinas, webhooks, API de entrada, storage, CEP | Da pessoa na tela, ou não é operação de CRM |

@@ -8,6 +8,23 @@ import { ALL_PERMISSION_KEYS } from '@/lib/permissions/catalog'
 import { COMPANY_ROUTE_MARKER } from '@/lib/auth/company-route'
 
 const DOC_TOOLS = ['list_app_docs', 'read_app_doc', 'search_app_docs']
+/** Envio real pelo WhatsApp (cliente ou público da campanha): irreversível, sempre destrutivo e com `confirmar: true`. */
+const EXTERNAL_SEND_TOOLS = [
+  'campanhas_aprovar',
+  'campanhas_alteracao_aprovar',
+  'campanhas_iniciar',
+  'campanhas_retomar',
+  'cotacoes_enviar',
+  'cotacoes_reenviar',
+  'propostas_enviar',
+  'atendimento_responder',
+  'atendimento_reagir',
+  'atendimento_reenviar_mensagem',
+  'atendimento_enviar_template',
+  'atendimento_iniciar_conversa',
+]
+/** Ferramentas que nunca entram: criariam acesso que sobrevive ao token (conta com senha) ou ampliam privilégio. */
+const NEVER_EXPOSED = ['usuarios_criar', 'perfis_criar', 'perfis_editar']
 const routeTools = MCP_TOOLS.filter((tool): tool is RouteToolDef => tool.kind === 'route')
 
 /** Rotas que nunca entram no MCP (segredos, tokens, lote, arquivos, privilégio): ver aicontext/modules/mcp.md. */
@@ -35,6 +52,31 @@ describe('registro das ferramentas do MCP', () => {
       if (tool.method === 'DELETE') expect(tool.risco, tool.name).not.toBe('read')
       if (tool.name.endsWith('_excluir') || tool.name.endsWith('_abortar')) expect(tool.risco, tool.name).toBe('destructive')
     }
+  })
+
+  it('envio pelo WhatsApp e disparo de campanha são destrutivos e exigem confirmar: true', () => {
+    for (const name of EXTERNAL_SEND_TOOLS) {
+      const tool = MCP_TOOLS.find((item) => item.name === name)
+      expect(tool, name).toBeDefined()
+      expect(tool!.risco, name).toBe('destructive')
+    }
+    for (const tool of MCP_TOOLS.filter((item) => item.risco === 'destructive')) {
+      const descriptor = toolDescriptor(tool)
+      expect(descriptor.inputSchema.required as string[], tool.name).toContain('confirmar')
+      expect(descriptor.annotations?.destructiveHint, tool.name).toBe(true)
+    }
+  })
+
+  it('cadastro de usuário (senha de login) e edição de perfis ficam fora', () => {
+    const names = MCP_TOOLS.map((tool) => tool.name)
+    for (const name of NEVER_EXPOSED) expect(names).not.toContain(name)
+    for (const tool of routeTools) if (tool.path === '/users') expect(tool.method, tool.name).toBe('GET')
+  })
+
+  it('o domínio geral (sempre liberado) não tem ferramenta de dado de negócio', () => {
+    const geral = MCP_TOOLS.filter((tool) => tool.dominio === 'geral')
+    expect(geral.every((tool) => tool.kind === 'custom')).toBe(true)
+    expect(geral.map((tool) => tool.name).sort()).toEqual(['conta_resumo', 'empresas_listar_minhas', 'list_app_docs', 'read_app_doc', 'search_app_docs'])
   })
 
   it('nenhuma rota proibida é espelhada', () => {

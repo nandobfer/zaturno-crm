@@ -111,7 +111,7 @@ export const propostasTools: McpToolDef[] = [
         description:
             "Envia o PDF da proposta pelo WhatsApp ao contato: com a janela de 24 h aberta, como documento com a legenda; fechada, exige um template aprovado com cabeçalho de documento. Proposta desatualizada exige `confirmarDesatualizada`. Também valem os guardas e permissões do atendimento (responder ou enviar template).",
         dominio: "propostas",
-        risco: "write",
+        risco: "destructive",
         permissoes: ["proposals.send"],
         input: z.object({ ...proposalIds, ...shapeOf(proposalSendSchema) }),
         method: "POST",

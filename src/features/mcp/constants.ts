@@ -34,10 +34,11 @@ export const PERSONAL_TOKEN_EXPIRATION_LABELS: Record<PersonalTokenExpiration, s
 }
 
 /**
- * Domínios das ferramentas (escopo opcional do token). `geral` (contexto da conta e documentação) não entra na
- * escolha: está sempre liberado.
+ * Domínios das ferramentas (escopo opcional do token). `geral` não entra na escolha: está sempre liberado e só tem
+ * ferramentas sem dado de negócio (a própria conta, as empresas que a pessoa acessa e a documentação do app).
  */
 export const MCP_DOMAINS = [
+    "equipe",
     "dashboard",
     "meu_dia",
     "alertas",
@@ -64,6 +65,7 @@ export type McpDomain = (typeof MCP_DOMAINS)[number]
 export type McpToolDomain = McpDomain | "geral"
 
 export const MCP_DOMAIN_LABELS: Record<McpDomain, string> = {
+    equipe: "Membros e filiais da empresa",
     dashboard: "Dashboard",
     meu_dia: "Meu dia",
     alertas: "Alertas",

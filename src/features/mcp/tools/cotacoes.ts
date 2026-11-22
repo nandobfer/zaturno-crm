@@ -127,7 +127,7 @@ export const cotacoesTools: McpToolDef[] = [
         description:
             "Envia a cotação pelo WhatsApp ao contato do cliente: gera um novo PDF com os valores atuais. Com a janela de 24 h aberta vai como documento com a legenda; fechada, exige um template aprovado com cabeçalho de documento. Prazo opcional (1 a 30 dias, limitado ao fim das ofertas); oferta encerrada bloqueia. Não muda o funil.",
         dominio: "cotacoes",
-        risco: "write",
+        risco: "destructive",
         permissoes: ["quotes.send"],
         input: z.object({ ...quoteIds, ...shapeOf(quoteSendSchema) }),
         method: "POST",
@@ -139,7 +139,7 @@ export const cotacoesTools: McpToolDef[] = [
         title: "Reenviar cotação",
         description: "Reenvia pelo WhatsApp o mesmo PDF de um envio anterior da cotação, num novo envio (legenda ou template, como no envio).",
         dominio: "cotacoes",
-        risco: "write",
+        risco: "destructive",
         permissoes: ["quotes.send"],
         input: z.object({ ...quoteIds, sendId: objectIdParam("Id do envio anterior"), ...shapeOf(resendSchema) }),
         method: "POST",

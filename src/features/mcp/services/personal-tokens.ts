@@ -94,8 +94,9 @@ export async function createPersonalToken(auth: AuthContext, input: PersonalToke
     await dbConnect()
     const owner = ownerOf(auth)
     if (input.substituiTokenId) {
-        const exists = await PersonalApiToken.exists({ _id: input.substituiTokenId, userId: new Types.ObjectId(owner.userId), revogadoEm: null })
-        if (!exists) throw new DomainError(404, "Token não encontrado")
+        // "Gerar outro": revoga o atual ANTES de criar, num update condicional (`revogadoEm: null`). Duas abas no mesmo
+        // token: só a primeira revoga e gera; a segunda recebe 404 sem deixar um token ativo cujo valor nunca apareceu.
+        await revokeOwned(owner, input.substituiTokenId, now)
     } else {
         const active = await PersonalApiToken.countDocuments(activeFilter(owner.userId, now))
         if (active >= PERSONAL_TOKEN_MAX_ACTIVE) {
@@ -116,7 +117,6 @@ export async function createPersonalToken(auth: AuthContext, input: PersonalToke
     doc.set("_auditContext", createAuditContext(owner.authId))
     await doc.save()
     await recordAudit({ userId: owner.userId, authId: owner.authId, entidade: AUDIT_ENTITY_PERSONAL_TOKEN, entidadeId: String(doc._id), acao: "CRIAR", depois: auditSnapshot(doc) })
-    if (input.substituiTokenId) await revokeOwned(owner, input.substituiTokenId, now)
     return { token, item: toPersonalTokenDto(doc.toObject() as TokenRow) }
 }
 

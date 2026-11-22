@@ -8,7 +8,7 @@ import {
     regionInputSchema,
     regionUpdateSchema,
 } from "@/features/companies/schemas"
-import { userCreateSchema, userUpdateSchema } from "@/features/users/schemas"
+import { userUpdateSchema } from "@/features/users/schemas"
 import { objectIdParam, routeTool, shapeOf, type McpToolDef } from "./define"
 
 /**
@@ -169,19 +169,8 @@ export const usuariosTools: McpToolDef[] = [
         path: "/users/assignable-roles",
         load: () => import("@/app/api/users/assignable-roles/route"),
     }),
-    routeTool({
-        name: "usuarios_criar",
-        title: "Criar usuário",
-        description:
-            "Cadastra uma pessoa (nome, e-mail de login, celular com DDD, ativo, perfis e vínculos de empresas/filiais/regionais). A senha inicial informada (mín. 8, com confirmação igual) é definida para a pessoa. A rota aplica a hierarquia de perfis: só concede perfis atribuíveis.",
-        dominio: "usuarios",
-        risco: "write",
-        permissoes: ["users.edit"],
-        input: z.object(shapeOf(userCreateSchema)),
-        method: "POST",
-        path: "/users",
-        load: () => import("@/app/api/users/route"),
-    }),
+    // `usuarios_criar` fica FORA do MCP: definiria e-mail e senha de login de uma conta nova, acesso que
+    // sobrevive à revogação do token (ver aicontext/modules/mcp.md). Cadastro de pessoas só pela tela.
     routeTool({
         name: "usuarios_editar",
         title: "Editar usuário",
