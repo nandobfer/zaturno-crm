@@ -5,9 +5,14 @@ const nextConfig: NextConfig = {
     output: "standalone",
     // PDF das propostas: o renderizador usa WASM (yoga) e fontes do pacote; roda fora do bundle.
     serverExternalPackages: ["@react-pdf/renderer"],
-    // Documentação do app (`aicontext/`) lida pelas ferramentas de documentação do MCP (ZC-19): o standalone e a
-    // Vercel só levam os arquivos rastreados pelo build, e os `.md` são lidos do disco em tempo de execução.
-    outputFileTracingIncludes: { "/api/mcp": ["./aicontext/**/*.md"] },
+    // Documentação do app (`aicontext/`) lida pelas ferramentas de documentação do MCP (ZC-19) e do Agente
+    // Assistente (ZC-20, mesmas ferramentas): o standalone e a Vercel só levam os arquivos rastreados pelo build, e
+    // os `.md` são lidos do disco em tempo de execução.
+    outputFileTracingIncludes: {
+        "/api/mcp": ["./aicontext/**/*.md"],
+        "/api/assistant/sessions/[id]/messages": ["./aicontext/**/*.md"],
+        "/api/assistant/actions/[id]": ["./aicontext/**/*.md"],
+    },
     env: {
         APP_VERSION: pkg.version,
     },

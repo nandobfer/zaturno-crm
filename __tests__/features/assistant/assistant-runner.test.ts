@@ -1,0 +1,187 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
+
+/**
+ * Turno do assistente (`startTurn`/`executeTurn`) com a AI SDK simulada: interceptação das ferramentas que pedem
+ * confirmação, reserva só antes de emitir, interrupção gravando o parcial e o turno concorrente (409).
+ */
+
+const USER = '999999999999999999999999'
+const SESSION = 'dddddddddddddddddddddddd'
+
+type Part = Record<string, unknown>
+type Script = (args: { tools: Record<string, { execute: (input: unknown, options: { toolCallId: string }) => Promise<unknown> }>; abortSignal: AbortSignal; model: string }) => AsyncGenerator<Part>
+
+const mocks = vi.hoisted(() => ({
+  script: null as unknown as Script,
+  claimed: true,
+  created: [] as Array<Record<string, unknown>>,
+  sessionUpdates: [] as Array<Record<string, unknown>>,
+  requestConfirmation: vi.fn(async () => ({ actionId: 'act-1', summary: 'Excluir produto: Caneta', status: 'pending' })),
+  run: vi.fn(async () => ({ ok: true, code: null, text: '{"ok":true}' })),
+  usage: vi.fn(),
+  fallback: null as null | { provider: string; model: string; variant: null },
+}))
+
+vi.mock('ai', async (importOriginal) => {
+  const original = await importOriginal<typeof import('ai')>()
+  return {
+    ...original,
+    streamText: (options: { tools: never; abortSignal: AbortSignal; model: string }) => {
+      const stream = mocks.script({ tools: options.tools, abortSignal: options.abortSignal, model: options.model })
+      return { fullStream: stream, responseMessages: Promise.resolve([{ role: 'assistant', content: 'ok' }]) }
+    },
+  }
+})
+vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
+vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
+vi.mock('@/lib/auth/server', async () => {
+  const { buildAuthContext } = await import('@/lib/auth/context')
+  const { makeUser } = await import('../../helpers/auth')
+  return { getAuthContext: async () => buildAuthContext(makeUser(['admin'])), findActiveCompanyBySlug: async () => null }
+})
+vi.mock('@/lib/ai/usage', () => ({ recordAiUsage: mocks.usage }))
+vi.mock('@/lib/ai/provider-clients', () => ({ prepareLanguageModel: async (_provider: string, model: string) => ({ model, providerOptions: {}, reasoning: null, apiKeyId: null, dispose: async () => undefined }) }))
+vi.mock('@/features/ai/server/settings', () => ({
+  loadAiFeature: async () => ({ settings: { enabled: true, provider: 'openai', model: 'principal', variant: null, temperature: null, maxOutputTokens: null, instructions: 'x', displayName: 'Agente Titania', fallback: mocks.fallback, disabledTools: [], confirmationOverrides: {}, title: { provider: null, model: null, variant: null }, titleInstructions: 'x' } }),
+  availabilityOf: async () => ({ available: true, reason: null }),
+}))
+vi.mock('@/features/assistant/server/confirmations', () => ({ requestConfirmation: mocks.requestConfirmation }))
+vi.mock('@/features/assistant/server/memory', () => ({ assistantMemoryContext: async () => ({ block: '', source: 'none', cachedAt: null, reason: null }) }))
+vi.mock('@/features/assistant/server/titler', () => ({ refreshSessionTitle: vi.fn(async () => undefined) }))
+vi.mock('@/features/assistant/server/sessions', () => ({
+  publishSessionUpdated: vi.fn(),
+  toMessageDto: (doc: { _id: unknown; text: string }) => ({ id: String(doc._id), text: doc.text }),
+  toSessionDto: (doc: { _id: unknown }) => ({ id: String(doc._id) }),
+}))
+vi.mock('@/features/assistant/server/turn-tools', () => {
+  const tool = (name: string, confirms: boolean) => ({ name, title: name, label: `Passo ${name}`, group: 'produtos', risk: confirms ? 'destructive' : 'read', description: name, confirms, modelInput: z.object({}), run: mocks.run })
+  return {
+    principalOf: () => ({ canal: 'assistente', authId: 'auth-1', userId: USER, sessaoId: SESSION }),
+    scopedAuthFor: async (auth: unknown) => auth,
+    appToolsFor: () => [tool('produtos_excluir', true), tool('produtos_listar', false)],
+    memoryToolsFor: () => [],
+    skillToolsFor: async () => ({ catalog: [], tools: [] }),
+    mcpToolsFor: async () => ({ tools: [], origins: new Map(), close: async () => undefined }),
+  }
+})
+vi.mock('@/lib/db/models/Assistant', () => ({
+  AssistantSession: {
+    findOneAndUpdate: () => ({ lean: async () => (mocks.claimed ? { _id: SESSION, summary: '', nextSeq: 0 } : null) }),
+    exists: async () => ({ _id: SESSION }),
+    updateOne: async (_filter: unknown, update: Record<string, unknown>) => void mocks.sessionUpdates.push(update),
+    findById: () => ({ lean: async () => ({ _id: SESSION }) }),
+  },
+  AssistantMessage: {
+    find: () => ({ sort: () => ({ select: () => ({ lean: async () => [] }) }) }),
+    create: async (doc: Record<string, unknown>) => {
+      mocks.created.push(doc)
+      return { toObject: () => ({ ...doc, _id: doc._id ?? 'user-msg' }) }
+    },
+  },
+}))
+
+import { startTurn } from '@/features/assistant/server/runner'
+
+const identity = { userId: USER, authId: 'auth-1', sessionId: SESSION, displayName: '', companySlug: null, companyId: null }
+
+async function runTurn(signal: AbortSignal = new AbortController().signal) {
+  const stream = await startTurn({ identity, text: 'Oi', kind: 'message', signal })
+  const reader = stream.getReader()
+  const lines: Array<Record<string, unknown>> = []
+  const decoder = new TextDecoder()
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) break
+    for (const line of decoder.decode(value).split('\n').filter(Boolean)) lines.push(JSON.parse(line))
+  }
+  const assistant = mocks.created.find((doc) => doc.role === 'assistant')!
+  return { lines, assistant }
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  mocks.claimed = true
+  mocks.created = []
+  mocks.sessionUpdates = []
+  mocks.fallback = null
+})
+
+describe('turno do Agente Assistente', () => {
+  it('ferramenta que pede confirmação NÃO executa: grava a ação pendente e o passo leva a confirmação', async () => {
+    mocks.script = async function* ({ tools }) {
+      yield { type: 'tool-call', toolCallId: 'c1', toolName: 'produtos_excluir', input: { id: 'x' } }
+      const output = await tools.produtos_excluir!.execute({ id: 'x' }, { toolCallId: 'c1' })
+      expect(output).toMatchObject({ status: 'confirmation_required' })
+      yield { type: 'tool-result', toolCallId: 'c1', output }
+      yield { type: 'text-delta', text: 'Confirme no botão.' }
+      yield { type: 'finish', totalUsage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } }
+    }
+    const { lines, assistant } = await runTurn()
+    expect(mocks.requestConfirmation).toHaveBeenCalledTimes(1)
+    expect(mocks.run).not.toHaveBeenCalled()
+    expect(lines.find((line) => line.type === 'step-end')).toMatchObject({ confirmation: { actionId: 'act-1', status: 'pending' } })
+    expect(assistant.status).toBe('complete')
+    expect(mocks.sessionUpdates.at(-1)).toMatchObject({ $set: { status: 'awaiting_confirmation' } })
+  })
+
+  it('ferramenta sem confirmação executa direto', async () => {
+    mocks.script = async function* ({ tools }) {
+      const output = await tools.produtos_listar!.execute({}, { toolCallId: 'c2' })
+      yield { type: 'tool-call', toolCallId: 'c2', toolName: 'produtos_listar', input: {} }
+      yield { type: 'tool-result', toolCallId: 'c2', output }
+      yield { type: 'finish', totalUsage: {} }
+    }
+    await runTurn()
+    expect(mocks.run).toHaveBeenCalledTimes(1)
+    expect(mocks.requestConfirmation).not.toHaveBeenCalled()
+  })
+
+  it('falha do provedor antes de emitir: a reserva assume', async () => {
+    mocks.fallback = { provider: 'anthropic', model: 'reserva', variant: null }
+    mocks.script = async function* ({ model }) {
+      if (model === 'principal') {
+        yield { type: 'error', error: Object.assign(new Error('fora do ar'), { statusCode: 503 }) }
+        return
+      }
+      yield { type: 'text-delta', text: 'Resposta da reserva' }
+      yield { type: 'finish', totalUsage: {} }
+    }
+    const { assistant } = await runTurn()
+    expect(assistant).toMatchObject({ status: 'complete', text: 'Resposta da reserva', model: 'anthropic/reserva' })
+    expect(mocks.usage).toHaveBeenCalledTimes(2)
+  })
+
+  it('falha depois de já ter emitido texto: NÃO troca de modelo; grava o erro', async () => {
+    mocks.fallback = { provider: 'anthropic', model: 'reserva', variant: null }
+    mocks.script = async function* () {
+      yield { type: 'text-delta', text: 'Começando…' }
+      yield { type: 'error', error: Object.assign(new Error('caiu'), { statusCode: 503 }) }
+    }
+    const { assistant, lines } = await runTurn()
+    expect(assistant).toMatchObject({ status: 'error', errorCode: 'provider', text: 'Começando…' })
+    expect(mocks.usage).toHaveBeenCalledTimes(1)
+    expect(lines.at(-2)).toMatchObject({ type: 'turn-end', status: 'error', errorCode: 'provider' })
+  })
+
+  it('parar: grava o parcial como interrompido mesmo que o provedor ignore o abort', async () => {
+    const controller = new AbortController()
+    mocks.script = async function* () {
+      yield { type: 'text-delta', text: 'Parcial' }
+      controller.abort()
+      await new Promise(() => {}) // provedor travado, ignorando o sinal
+    }
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    const pending = runTurn(controller.signal)
+    await vi.advanceTimersByTimeAsync(5_000)
+    vi.useRealTimers()
+    const { assistant } = await pending
+    expect(assistant).toMatchObject({ status: 'interrupted', errorCode: 'interrupted', text: 'Parcial' })
+  })
+
+  it('conversa já respondendo: 409 ASSISTANT_SESSION_BUSY, sem gravar mensagem', async () => {
+    mocks.claimed = false
+    await expect(startTurn({ identity, text: 'Oi', kind: 'message', signal: new AbortController().signal })).rejects.toMatchObject({ status: 409, code: 'ASSISTANT_SESSION_BUSY' })
+    expect(mocks.created).toHaveLength(0)
+  })
+})

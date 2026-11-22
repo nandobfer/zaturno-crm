@@ -21,12 +21,12 @@ export function EntityChip({ entity, className }: { entity: string; className?: 
     )
 }
 
-/** Selo "via MCP" das ações feitas por agentes com token pessoal (ZC-19). */
+/** Selo "via MCP" (token pessoal, ZC-19) ou "via Assistente" (Agente Assistente, ZC-20) das ações feitas por agentes. */
 export function OriginChip({ origem, className }: { origem?: AuditOriginDto | null; className?: string }) {
     if (!origem) return null
     return (
         <Tag color="purple" className={className}>
-            {`via MCP · ${origem.tokenPrefixo}`}
+            {origem.canal === "assistente" ? "via Assistente" : `via MCP · ${origem.tokenPrefixo}`}
         </Tag>
     )
 }

@@ -1,0 +1,91 @@
+/**
+ * DTOs do Agente Assistente (ZC-20). O chat NUNCA recebe termo técnico: o passo de ferramenta chega só com o
+ * rótulo humano e o estado (sem nome da ferramenta, entrada, resultado ou duração), e a mensagem sem modelo,
+ * tokens nem o texto cru do erro — só um código que a tela traduz (`friendly.ts`).
+ */
+
+export type AssistantSessionStatus = "idle" | "running" | "awaiting_confirmation" | "error"
+
+export interface AssistantSessionDto {
+    id: string
+    title: string
+    summary: string
+    titleSource: "auto" | "manual"
+    status: AssistantSessionStatus
+    archived: boolean
+    messageCount: number
+    lastMessageAt: string
+    createdAt: string
+}
+
+export type AssistantConfirmationStatus = "pending" | "confirmed" | "cancelled" | "failed" | "expired"
+
+export interface AssistantConfirmationDto {
+    actionId: string
+    summary: string
+    status: AssistantConfirmationStatus
+}
+
+export type AssistantStepState = "running" | "done" | "error"
+
+/** Passo de ferramenta como a pessoa vê: rótulo humano e estado. */
+export interface AssistantStepPart {
+    type: "step"
+    id: string
+    label: string
+    state: AssistantStepState
+    /** Código do erro (traduzido na tela); nunca o texto técnico. */
+    errorCode: string | null
+    confirmation: AssistantConfirmationDto | null
+}
+
+export type AssistantPart = { type: "text"; text: string } | AssistantStepPart
+
+export type AssistantMessageStatus = "complete" | "interrupted" | "error"
+
+export interface AssistantMessageDto {
+    id: string
+    role: "user" | "assistant"
+    kind: "message" | "confirmation"
+    text: string
+    parts: AssistantPart[]
+    status: AssistantMessageStatus
+    errorCode: string | null
+    createdAt: string
+}
+
+export interface AssistantSessionDetailDto {
+    session: AssistantSessionDto
+    messages: AssistantMessageDto[]
+}
+
+/** Resposta em andamento (reconstruída no cliente pelas linhas do stream). */
+export interface AssistantLiveMessage {
+    id: string
+    parts: AssistantPart[]
+    startedAt: string
+    thinking: boolean
+}
+
+/** Linha do stream NDJSON do turno (`POST …/messages` e `POST /api/assistant/actions/[id]`). */
+export type AssistantStreamLine =
+    | { type: "session"; session: AssistantSessionDto }
+    | { type: "user-message"; message: AssistantMessageDto }
+    | { type: "turn-start"; messageId: string; startedAt: string }
+    | { type: "thinking" }
+    | { type: "text-delta"; text: string }
+    | { type: "step-start"; id: string; label: string }
+    | { type: "step-end"; id: string; state: "done" | "error"; errorCode: string | null; confirmation: AssistantConfirmationDto | null }
+    | { type: "turn-end"; messageId: string; status: AssistantMessageStatus; errorCode: string | null }
+    | { type: "ping" }
+
+/** Situação do assistente para a pessoa logada (FAB e cabeçalho do chat). */
+export interface AssistantStatusDto {
+    /** Ligado e com provedor/modelo utilizáveis. */
+    available: boolean
+    /** Ligado na configuração (mesmo que o provedor falhe agora). */
+    enabled: boolean
+    displayName: string
+    /** Mostra o botão de configuração (`integrations.ai.edit`). */
+    canConfigure: boolean
+}

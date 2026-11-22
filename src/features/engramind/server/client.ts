@@ -5,7 +5,7 @@ import { Integration } from "@/lib/db/models/Integration"
 import { getIntegration } from "@/lib/integrations/config"
 import { integrationDebug } from "@/lib/integrations/debug"
 import { invalidateStoredIntegrations } from "@/lib/integrations/store"
-import { ENGRAMIND_USER_AGENT, LAZY_WAIT_MS } from "../constants"
+import { ENGRAMIND_USER_AGENT, LAZY_WAIT_MS, type EngramindAgentKind } from "../constants"
 import { engramindLog, messageOf } from "./shared"
 
 /**
@@ -24,6 +24,8 @@ export interface EngramindConnection {
     publicAppUrl: string | null
     webhookSecret: string | null
     agentToken: string | null
+    /** Token do Agente Assistente (ZC-20), gravado só pela configuração automática. */
+    assistantAgentToken: string | null
 }
 
 function publicOrigin(value: string | undefined): string | null {
@@ -48,6 +50,7 @@ export async function engramindConnection(): Promise<EngramindConnection | null>
         publicAppUrl: publicOrigin(values.publicAppUrl),
         webhookSecret: values.webhookSecret?.trim() || null,
         agentToken: values.agentToken?.trim() || null,
+        assistantAgentToken: values.assistantAgentToken?.trim() || null,
     }
 }
 
@@ -100,10 +103,13 @@ const lazyState = () => (lazy.__engramindLazy ??= { lastAt: 0, inflight: null, w
  * Token do agente. Sem token gravado, dispara a configuração automática em segundo plano (no máximo uma
  * vez a cada 5 min) e espera até 3 s: com o Engramind lento, o turno segue sem o token.
  */
-export async function agentTarget(): Promise<{ baseUrl: string; token: string } | null> {
+const tokenOf = (connection: EngramindConnection, agent: EngramindAgentKind) => (agent === "assistente" ? connection.assistantAgentToken : connection.agentToken)
+
+export async function agentTarget(agent: EngramindAgentKind = "vendedor"): Promise<{ baseUrl: string; token: string } | null> {
     const connection = await engramindConnection()
     if (!connection) return null
-    if (connection.agentToken) return { baseUrl: connection.baseUrl, token: connection.agentToken }
+    const token = tokenOf(connection, agent)
+    if (token) return { baseUrl: connection.baseUrl, token }
     const state = lazyState()
     if (!state.inflight && Date.now() - state.lastAt >= LAZY_INTERVAL_MS) {
         state.lastAt = Date.now()
@@ -119,13 +125,14 @@ export async function agentTarget(): Promise<{ baseUrl: string; token: string } 
         await Promise.race([state.inflight, new Promise<void>((resolve) => (timer = setTimeout(resolve, state.waitMs)))])
         clearTimeout(timer)
         const fresh = await engramindConnection()
-        if (fresh?.agentToken) return { baseUrl: fresh.baseUrl, token: fresh.agentToken }
+        const freshToken = fresh ? tokenOf(fresh, agent) : null
+        if (fresh && freshToken) return { baseUrl: fresh.baseUrl, token: freshToken }
     }
     return null
 }
 
-export async function engramindAgentClient(): Promise<EngramindClient | null> {
-    const target = await agentTarget()
+export async function engramindAgentClient(agent: EngramindAgentKind = "vendedor"): Promise<EngramindClient | null> {
+    const target = await agentTarget(agent)
     return target ? clientFor(target.baseUrl, target.token) : null
 }
 

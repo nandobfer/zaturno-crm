@@ -21,6 +21,7 @@ import { RealtimeStatusBanner } from "@/lib/pusher/RealtimeStatusBanner"
 import { ViewAsBanner } from "@/features/view-as/components/ViewAsBanner"
 import { ViewAsSelector } from "@/features/view-as/components/ViewAsSelector"
 import { useViewAsShell } from "@/features/view-as/hooks/useViewAsShell"
+import { AssistantFab } from "@/features/assistant/components/AssistantFab"
 
 interface AppShellProps {
     area: ShellArea
@@ -196,6 +197,8 @@ export function AppShell({ area, menuScope = area, sections, areas, basePath, na
                     </div>
                 </div>
             </div>
+            {/* Agente Assistente (ZC-20): em todas as áreas logadas (CRMs, início, perfil e administração). */}
+            <AssistantFab />
         </NavigationGuardProvider>
     )
 }

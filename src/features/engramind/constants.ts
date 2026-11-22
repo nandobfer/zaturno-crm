@@ -104,3 +104,90 @@ export const CONTACT_MEMORY_LIMIT = 20
 
 /** Prefixo dos ids devolvidos para criações que ficaram na fila (sem id no Engramind ainda). */
 export const PENDING_ID_PREFIX = "pendente:"
+
+// ── Agente Assistente (ZC-20) ────────────────────────────────────────────────
+//
+// Rede própria, fora de `zaturno/empresas/*` (o Agente Vendedor não alcança nada do assistente, e vice-versa):
+// - global: `zaturno/assistente/global`;
+// - empresa: `zaturno/assistente/empresas/<companyId>`;
+// - usuário: `zaturno/assistente/usuarios/<userId>` (independente de empresa).
+// O agente `zaturno/agente-assistente` assina o global (exata) e os dois prefixos. O slug nunca muda; o nome de
+// exibição acompanha a configuração do uso de IA `assistant`.
+
+export type EngramindAgentKind = "vendedor" | "assistente"
+
+export const ASSISTANT_AGENT_IDENTITY = "agente-assistente"
+export const ASSISTANT_AGENT_SLUG = `${ENGRAMIND_APP}/${ASSISTANT_AGENT_IDENTITY}`
+export const ASSISTANT_AGENT_DESCRIPTION = "Assistente do Zaturno CRM: conversa com as pessoas dentro do CRM e lê as memórias globais, da empresa aberta e da própria pessoa."
+
+export const ASSISTANT_GLOBAL_CHANNEL = "zaturno/assistente/global"
+export const ASSISTANT_COMPANY_CHANNEL_PREFIX = "zaturno/assistente/empresas/"
+export const ASSISTANT_USER_CHANNEL_PREFIX = "zaturno/assistente/usuarios/"
+export const ASSISTANT_COMPANIES_SUBSCRIPTION_TARGET = `${ASSISTANT_COMPANY_CHANNEL_PREFIX}*`
+export const ASSISTANT_USERS_SUBSCRIPTION_TARGET = `${ASSISTANT_USER_CHANNEL_PREFIX}*`
+
+export const assistantCompanyChannel = (companyId: string) => `${ASSISTANT_COMPANY_CHANNEL_PREFIX}${assertObjectId(companyId, "companyId")}`
+export const assistantUserChannel = (userId: string) => `${ASSISTANT_USER_CHANNEL_PREFIX}${assertObjectId(userId, "userId")}`
+
+export type AssistantChannelRef = { kind: "global" } | { kind: "empresa"; companyId: string } | { kind: "usuario"; userId: string }
+
+/** Slug → global, empresa ou usuário do assistente (outro slug → `null`). */
+export function parseAssistantChannel(slug: string | null | undefined): AssistantChannelRef | null {
+    if (!slug) return null
+    if (slug === ASSISTANT_GLOBAL_CHANNEL) return { kind: "global" }
+    for (const [prefix, kind] of [
+        [ASSISTANT_COMPANY_CHANNEL_PREFIX, "empresa"],
+        [ASSISTANT_USER_CHANNEL_PREFIX, "usuario"],
+    ] as const) {
+        if (!slug.startsWith(prefix)) continue
+        const id = slug.slice(prefix.length)
+        if (!OBJECT_ID.test(id)) return null
+        return kind === "empresa" ? { kind, companyId: id } : { kind, userId: id }
+    }
+    return null
+}
+
+/** Agente dono do canal (`null` = fora das redes do CRM). */
+export function agentOfChannel(slug: string): EngramindAgentKind | null {
+    if (parseMemoryChannel(slug)) return "vendedor"
+    if (parseAssistantChannel(slug)) return "assistente"
+    return null
+}
+
+export interface AssistantChannelScope {
+    /** Empresa aberta no turno (`null` = fora de um CRM). */
+    companyId: string | null
+    /** Pessoa que conversa (`null` = só global/empresa, ex.: tela do administrador). */
+    userId: string | null
+}
+
+/**
+ * Seleção de canais de uma leitura do assistente: nunca vazia (com os prefixos, uma leitura sem seleção alcançaria
+ * todas as empresas e pessoas) e só com o global, o canal da empresa do escopo e o da própria pessoa.
+ */
+export function assertAssistantChannelSelection(channels: readonly string[], scope: AssistantChannelScope): string[] {
+    if (channels.length === 0) throw new Error("Seleção de canais vazia: informe os canais da leitura")
+    for (const channel of channels) {
+        const ref = parseAssistantChannel(channel)
+        if (!ref) throw new Error(`Canal fora da rede do Agente Assistente: ${channel}`)
+        if (ref.kind === "empresa" && ref.companyId !== scope.companyId) throw new Error("Canal de outra empresa na seleção")
+        if (ref.kind === "usuario" && ref.userId !== scope.userId) throw new Error("Canal de outra pessoa na seleção")
+    }
+    return [...channels]
+}
+
+/** Canais lidos no turno do assistente: global + pessoa + empresa aberta (quando houver). */
+export function assistantTurnChannels(userId: string, companyId: string | null): string[] {
+    return [ASSISTANT_GLOBAL_CHANNEL, assistantUserChannel(userId), ...(companyId ? [assistantCompanyChannel(companyId)] : [])]
+}
+
+export const ASSISTANT_GLOBAL_CHANNEL_DESCRIPTION = "Instruções que o assistente segue com todas as pessoas, em todas as empresas do Zaturno CRM."
+export const assistantGlobalChannelName = (displayName: string) => `${displayName} · global`.slice(0, 120)
+export const assistantCompanyChannelName = (displayName: string, companyName: string) => `${displayName} · ${companyName}`.slice(0, 120)
+export const assistantUserChannelName = (displayName: string, userName: string) => `${displayName} · ${userName || "pessoa"}`.slice(0, 120)
+
+/** Origem gravada nas memórias escritas pelo próprio assistente. */
+export const ORIGIN_ASSISTANT_SOURCE = "agente-assistente"
+
+/** Memórias ativas por pessoa (o assistente arquiva a mais antiga ao passar disso). */
+export const ASSISTANT_USER_MEMORY_LIMIT = 20

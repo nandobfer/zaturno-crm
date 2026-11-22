@@ -8,11 +8,19 @@ import {
     AGENT_NAME,
     AGENT_SLUG,
     AGENT_TOKEN_SCOPES,
+    ASSISTANT_AGENT_DESCRIPTION,
+    ASSISTANT_AGENT_IDENTITY,
+    ASSISTANT_AGENT_SLUG,
+    ASSISTANT_COMPANIES_SUBSCRIPTION_TARGET,
+    ASSISTANT_GLOBAL_CHANNEL,
+    ASSISTANT_GLOBAL_CHANNEL_DESCRIPTION,
+    ASSISTANT_USERS_SUBSCRIPTION_TARGET,
     COMPANIES_SUBSCRIPTION_TARGET,
     ENGRAMIND_APP,
     GLOBAL_CHANNEL,
     GLOBAL_CHANNEL_DESCRIPTION,
     GLOBAL_CHANNEL_NAME,
+    assistantGlobalChannelName,
     companyChannel,
     companyChannelName,
 } from "../constants"
@@ -46,6 +54,9 @@ export const BOOTSTRAP_STEPS = [
     { id: "subscriptions", label: "Canal global e assinaturas" },
     { id: "companies", label: "Canais das empresas" },
     { id: "token", label: "Token do agente" },
+    { id: "assistant-agent", label: "Agente Assistente" },
+    { id: "assistant-subscriptions", label: "Canais e assinaturas do Agente Assistente" },
+    { id: "assistant-token", label: "Token do Agente Assistente" },
     { id: "webhook", label: "Webhook" },
 ] as const
 
@@ -60,16 +71,75 @@ export async function assertAppToken(client: EngramindClient): Promise<void> {
     if (me.app?.slug !== ENGRAMIND_APP) throw new BootstrapTokenError(`O token é do app "${me.app?.slug ?? "?"}": use um token de app do app ${ENGRAMIND_APP}, emitido no Opex.`)
 }
 
-async function ensureAgent(client: EngramindClient): Promise<StepResult> {
+/** Agente provisionado pela configuração automática: o Agente Vendedor (ZC-2) e o Agente Assistente (ZC-20). */
+interface AgentDescriptor {
+    identity: string
+    slug: string
+    name: () => Promise<string>
+    description: string
+    /** Campo do segredo na integração e do id em `engramind_state`. */
+    secretKey: "agentToken" | "assistantAgentToken"
+    stateKey: "agentTokenId" | "assistantAgentTokenId"
+    secretOf: (connection: EngramindConnection) => string | null
+}
+
+const SALES_AGENT: AgentDescriptor = {
+    identity: AGENT_IDENTITY,
+    slug: AGENT_SLUG,
+    name: async () => AGENT_NAME,
+    description: AGENT_DESCRIPTION,
+    secretKey: "agentToken",
+    stateKey: "agentTokenId",
+    secretOf: (connection) => connection.agentToken,
+}
+
+/** Nome de exibição configurado em Integrações › Inteligência artificial › Agente Assistente (o slug nunca muda). */
+export async function assistantDisplayName(): Promise<string> {
+    const { loadAiFeature } = await import("@/features/ai/server/settings")
+    return (await loadAiFeature("assistant")).settings.displayName
+}
+
+const ASSISTANT_AGENT: AgentDescriptor = {
+    identity: ASSISTANT_AGENT_IDENTITY,
+    slug: ASSISTANT_AGENT_SLUG,
+    name: assistantDisplayName,
+    description: ASSISTANT_AGENT_DESCRIPTION,
+    secretKey: "assistantAgentToken",
+    stateKey: "assistantAgentTokenId",
+    secretOf: (connection) => connection.assistantAgentToken,
+}
+
+async function ensureAgent(client: EngramindClient, agent: AgentDescriptor = SALES_AGENT): Promise<StepResult> {
+    const name = await agent.name()
     try {
-        const agent = await client.agents.create({ app: ENGRAMIND_APP, slug: AGENT_IDENTITY, name: AGENT_NAME, description: AGENT_DESCRIPTION })
-        if (agent.disabled_at) await client.agents.update(AGENT_SLUG, { disabled: false })
-        return { status: "ok", message: agent.created === false ? `${AGENT_SLUG} já existia` : `${AGENT_SLUG} criado` }
+        const created = await client.agents.create({ app: ENGRAMIND_APP, slug: agent.identity, name, description: agent.description })
+        if (created.disabled_at) await client.agents.update(agent.slug, { disabled: false })
+        return { status: "ok", message: created.created === false ? `${agent.slug} já existia` : `${agent.slug} criado` }
     } catch (error) {
         if (engramindCodeOf(error) !== "SLUG_ALREADY_EXISTS") throw error
-        const current = await client.agents.get(AGENT_SLUG)
-        await client.agents.update(AGENT_SLUG, { name: AGENT_NAME, description: AGENT_DESCRIPTION, ...(current.disabled_at ? { disabled: false } : {}) })
-        return { status: "ok", message: current.disabled_at ? `${AGENT_SLUG} reativado` : `${AGENT_SLUG} já existia` }
+        const current = await client.agents.get(agent.slug)
+        await client.agents.update(agent.slug, { name, description: agent.description, ...(current.disabled_at ? { disabled: false } : {}) })
+        return { status: "ok", message: current.disabled_at ? `${agent.slug} reativado` : `${agent.slug} já existia` }
+    }
+}
+
+/** Renomeia o Agente Assistente no Engramind (nome de exibição configurado; o slug nunca muda). */
+export async function syncAssistantAgentName(name: string): Promise<void> {
+    const connection = await engramindConnection()
+    if (!connection) return
+    const client = clientFor(connection.baseUrl, connection.appToken)
+    await client.agents.update(ASSISTANT_AGENT_SLUG, { name })
+}
+
+async function ensureAssistantSubscriptions(client: EngramindClient): Promise<StepResult> {
+    const name = await assistantDisplayName()
+    const global = await ensureChannel(ASSISTANT_GLOBAL_CHANNEL, { name: assistantGlobalChannelName(name), description: ASSISTANT_GLOBAL_CHANNEL_DESCRIPTION }, { force: true, client })
+    const companies = await ensureSubscription(client, ASSISTANT_COMPANIES_SUBSCRIPTION_TARGET, "inject", ASSISTANT_AGENT_SLUG)
+    const users = await ensureSubscription(client, ASSISTANT_USERS_SUBSCRIPTION_TARGET, "inject", ASSISTANT_AGENT_SLUG)
+    const label = (created: boolean) => (created ? "assinado" : "já assinado")
+    return {
+        status: "ok",
+        message: `Canal global ${global === "created" ? "criado" : global === "restored" ? "restaurado" : "existente"}; prefixos ${ASSISTANT_COMPANIES_SUBSCRIPTION_TARGET} ${label(companies.created)} e ${ASSISTANT_USERS_SUBSCRIPTION_TARGET} ${label(users.created)}`,
     }
 }
 
@@ -101,11 +171,11 @@ async function ensureCompanyChannels(client: EngramindClient, renew: () => Promi
 const tokenIdOf = (secret: string | null) => secret?.split(".")[1] ?? null
 const sameScopes = (scopes: readonly string[]) => scopes.length === AGENT_TOKEN_SCOPES.length && AGENT_TOKEN_SCOPES.every((scope) => scopes.includes(scope))
 
-async function listAgentTokens(client: EngramindClient) {
+async function listAgentTokens(client: EngramindClient, slug: string) {
     const tokens: Awaited<ReturnType<EngramindClient["tokens"]["list"]>>["tokens"] = []
     let cursor: string | null = null
     for (let page = 0; page < 10; page++) {
-        const result: Awaited<ReturnType<EngramindClient["tokens"]["list"]>> = await client.tokens.list({ agent: AGENT_SLUG, limit: 100, cursor })
+        const result: Awaited<ReturnType<EngramindClient["tokens"]["list"]>> = await client.tokens.list({ agent: slug, limit: 100, cursor })
         tokens.push(...result.tokens)
         cursor = result.next_cursor
         if (!cursor) break
@@ -113,29 +183,30 @@ async function listAgentTokens(client: EngramindClient) {
     return tokens
 }
 
-async function ensureAgentToken(client: EngramindClient, connection: EngramindConnection, actorId: string): Promise<StepResult> {
-    const storedId = tokenIdOf(connection.agentToken)
-    const tokens = await listAgentTokens(client)
+async function ensureAgentToken(client: EngramindClient, connection: EngramindConnection, actorId: string, agent: AgentDescriptor = SALES_AGENT): Promise<StepResult> {
+    const storedId = tokenIdOf(agent.secretOf(connection))
+    const tokens = await listAgentTokens(client, agent.slug)
     const current = storedId ? tokens.find((token) => token.id === storedId) : undefined
     const expired = current?.expires_at ? new Date(current.expires_at).getTime() <= Date.now() : false
     if (current && current.status === "active" && !expired && sameScopes(current.scopes)) {
-        await EngramindState.updateOne({ _id: ENGRAMIND_STATE_ID }, { $set: { agentTokenId: current.id } }, { upsert: true }).catch(() => undefined)
+        await EngramindState.updateOne({ _id: ENGRAMIND_STATE_ID }, { $set: { [agent.stateKey]: current.id } }, { upsert: true }).catch(() => undefined)
         return { status: "ok", message: "Token em uso" }
     }
-    const previousId = (await EngramindState.findById(ENGRAMIND_STATE_ID).select({ agentTokenId: 1 }).lean())?.agentTokenId ?? null
-    const result = await client.tokens.issue({ kind: "agent", agent: AGENT_SLUG, scopes: [...AGENT_TOKEN_SCOPES], label: `zaturno-crm ${AGENT_IDENTITY}` })
-    if (!result.secret) throw new Error(`O Engramind não devolveu o segredo do token de ${AGENT_SLUG}`)
+    const state = await EngramindState.findById(ENGRAMIND_STATE_ID).select({ [agent.stateKey]: 1 }).lean()
+    const previousId = (state?.[agent.stateKey] as string | null | undefined) ?? null
+    const result = await client.tokens.issue({ kind: "agent", agent: agent.slug, scopes: [...AGENT_TOKEN_SCOPES], label: `zaturno-crm ${agent.identity}` })
+    if (!result.secret) throw new Error(`O Engramind não devolveu o segredo do token de ${agent.slug}`)
     // Troca condicional: se outra execução emitiu um token depois da leitura, este é revogado (nunca fica órfão).
-    const claimed = await EngramindState.updateOne({ _id: ENGRAMIND_STATE_ID, agentTokenId: previousId }, { $set: { agentTokenId: result.token.id } })
+    const claimed = await EngramindState.updateOne({ _id: ENGRAMIND_STATE_ID, [agent.stateKey]: previousId }, { $set: { [agent.stateKey]: result.token.id } })
     if (claimed.matchedCount !== 1) {
         await client.tokens.revoke(result.token.id).catch((error: unknown) => engramindLog.warn({ err: messageOf(error) }, "[engramind] token concorrente do agente não revogado"))
         return { status: "warn", message: "Outra execução emitiu o token do agente ao mesmo tempo: o desta execução foi revogado" }
     }
-    await writeEngramindSecrets({ agentToken: result.secret }, actorId)
+    await writeEngramindSecrets({ [agent.secretKey]: result.secret }, actorId)
     if (current && current.status === "active") {
         await client.tokens.revoke(current.id).catch((error: unknown) => engramindLog.warn({ err: messageOf(error) }, "[engramind] token anterior do agente não revogado"))
     }
-    await auditEngramind(actorId, "issue_token", AcaoAuditoria.CRIAR, { agente: AGENT_SLUG, token: result.token.id, anterior: current?.id ?? null, escopos: [...AGENT_TOKEN_SCOPES] })
+    await auditEngramind(actorId, "issue_token", AcaoAuditoria.CRIAR, { agente: agent.slug, token: result.token.id, anterior: current?.id ?? null, escopos: [...AGENT_TOKEN_SCOPES] })
     return { status: "ok", message: "Token emitido" }
 }
 
@@ -232,6 +303,9 @@ async function executeLocked(actorId: string, renew: () => Promise<void>): Promi
         subscriptions: () => ensureBaseSubscriptions(client),
         companies: () => ensureCompanyChannels(client, renew),
         token: () => ensureAgentToken(client, connection, actorId),
+        "assistant-agent": () => ensureAgent(client, ASSISTANT_AGENT),
+        "assistant-subscriptions": () => ensureAssistantSubscriptions(client),
+        "assistant-token": () => ensureAgentToken(client, connection, actorId, ASSISTANT_AGENT),
         webhook: () => ensureWebhook(client, connection, actorId),
     }
     let ok = true

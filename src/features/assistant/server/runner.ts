@@ -1,0 +1,405 @@
+import { dynamicTool, isStepCount, jsonSchema, streamText, type ModelMessage, type ToolSet } from "ai"
+import { Types } from "mongoose"
+import { dbConnect } from "@/lib/db"
+import { DomainError } from "@/lib/auth/company-route"
+import { getAuthContext, findActiveCompanyBySlug } from "@/lib/auth/server"
+import { runWithAgentPrincipal } from "@/lib/auth/token-principal-store"
+import { recordAiUsage } from "@/lib/ai/usage"
+import { getAiProvider } from "@/lib/ai/providers"
+import { classifyAiFailure, type AiModelChoice } from "@/lib/ai/fallback"
+import { loggerFor } from "@/lib/logger"
+import { AssistantMessage, AssistantSession, type IAssistantMessage, type IAssistantPart, type IAssistantToolPart } from "@/lib/db/models/Assistant"
+import { availabilityOf, loadAiFeature } from "@/features/ai/server/settings"
+import type { AssistantFeatureSettings } from "@/features/ai/schemas"
+import { ASSISTANT_ABORT_GRACE_MS, ASSISTANT_FEATURE, ASSISTANT_LANGUAGE_RULES, ASSISTANT_TURN_TIMEOUT_MS } from "../constants"
+import { errorCodeOfToolText } from "../friendly"
+import { selectHistory, stripPastReasoning, withTurnContext } from "../history"
+import { partsText } from "../live-message"
+import { skillsCatalogBlock } from "../skills"
+import type { AssistantConfirmationDto, AssistantMessageStatus, AssistantStreamLine } from "../types"
+import { requestConfirmation } from "./confirmations"
+import { assistantMemoryContext } from "./memory"
+import { publishSessionUpdated, toMessageDto, toSessionDto } from "./sessions"
+import { refreshSessionTitle } from "./titler"
+import { appToolsFor, mcpToolsFor, memoryToolsFor, principalOf, scopedAuthFor, skillToolsFor, type McpTurn, type TurnIdentity, type TurnTool } from "./turn-tools"
+
+/**
+ * Turno do Agente Assistente (ZC-20; AI SDK `streamText`, como o runner do Agente Opex). Diferente do Opex, o turno
+ * roda DENTRO da requisição e a resposta É o stream NDJSON (sem hub em memória nem processo em segundo plano), o
+ * que funciona igual na Vercel e no Docker. Teto técnico de 240 s; parar fecha o turno depois de uma folga curta,
+ * mesmo que o provedor ignore o abort. Reserva (fallback) só antes de qualquer texto ou ferramenta.
+ */
+
+const log = loggerFor({ module: "assistant" })
+const MAX_STEPS = 25
+
+export const CONFIRMATION_INSTRUCTION =
+    "A ação NÃO foi executada: aguarda a pessoa clicar em Confirmar ou Cancelar no chat. Diga em uma frase o que será feito e encerre a resposta."
+
+export interface TurnRequest {
+    identity: TurnIdentity
+    /** Texto exibido como mensagem da pessoa. */
+    text: string
+    /** Conteúdo enviado ao modelo (padrão: o texto). */
+    modelText?: string
+    kind: "message" | "confirmation"
+    signal: AbortSignal
+}
+
+export async function loadAssistantSettings(): Promise<AssistantFeatureSettings> {
+    return (await loadAiFeature("assistant")).settings
+}
+
+/** Ligado e com provedor/modelo utilizáveis (principal ou reserva). */
+export async function assertAssistantAvailable(settings: AssistantFeatureSettings): Promise<void> {
+    const availability = await availabilityOf("assistant", settings)
+    if (!availability.available) throw new DomainError(409, "O assistente não está disponível no momento.", "ASSISTANT_UNAVAILABLE")
+}
+
+/** Prompt de sistema: estável entre turnos (a data e a hora vão no fim da mensagem da pessoa). */
+export function instructionsFor(settings: Pick<AssistantFeatureSettings, "instructions" | "displayName">, context: { personName: string; companyName: string | null; companySlug: string | null; memories: string; skills: { name: string; description: string }[] }): string {
+    const scope = context.companyName
+        ? `Empresa aberta no CRM: ${context.companyName} (${context.companySlug}). As ferramentas de empresa usam esta empresa quando você não informar outra.`
+        : "A pessoa está fora de um CRM (início, perfil ou administração): nas ferramentas de empresa, use a última empresa acessada ou pergunte qual empresa."
+    const memories = context.memories.trim() ? `## Memórias e instruções permanentes\n${context.memories.trim()}` : ""
+    return [
+        `Seu nome é ${settings.displayName}.`,
+        settings.instructions,
+        "",
+        ASSISTANT_LANGUAGE_RULES,
+        "",
+        `Pessoa que conversa com você: ${context.personName}. ${scope}`,
+        "Você age como esta pessoa, com as permissões dela: só use as ferramentas disponíveis neste turno.",
+        memories,
+        skillsCatalogBlock(context.skills),
+    ]
+        .filter(Boolean)
+        .join("\n")
+}
+
+const encoder = new TextEncoder()
+const lineOf = (line: AssistantStreamLine) => encoder.encode(`${JSON.stringify(line)}\n`)
+
+function nowContext(): string {
+    const now = new Date()
+    const local = now.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "full", timeStyle: "short" })
+    return `Contexto do turno: agora é ${local} (America/Sao_Paulo).`
+}
+
+function parseModelMessages(json: string): unknown[] {
+    try {
+        const parsed: unknown = JSON.parse(json)
+        return Array.isArray(parsed) ? parsed : []
+    } catch {
+        return []
+    }
+}
+
+async function loadHistory(sessionId: Types.ObjectId, summary: string): Promise<ModelMessage[]> {
+    const stored = await AssistantMessage.find({ sessionId }).sort({ seq: 1 }).select({ role: 1, modelMessages: 1 }).lean<Pick<IAssistantMessage, "role" | "modelMessages">[]>()
+    const turns = stored.map((item) => ({ role: item.role, modelMessages: parseModelMessages(item.modelMessages) }))
+    return withTurnContext(stripPastReasoning(selectHistory(turns, summary).messages), nowContext()) as ModelMessage[]
+}
+
+const numberOrNull = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : null)
+
+/** Reserva a conversa (um turno por vez, atômico) e grava a mensagem da pessoa. */
+async function claimSession(request: TurnRequest) {
+    const { identity } = request
+    await dbConnect()
+    const now = new Date()
+    const claimed = await AssistantSession.findOneAndUpdate(
+        { _id: new Types.ObjectId(identity.sessionId), userId: new Types.ObjectId(identity.userId), status: { $ne: "running" } },
+        { $set: { status: "running", turnStartedAt: now, lastError: null, lastMessageAt: now }, $inc: { nextSeq: 2, messageCount: 2 } },
+        { new: false },
+    ).lean()
+    if (!claimed) {
+        const exists = await AssistantSession.exists({ _id: new Types.ObjectId(identity.sessionId), userId: new Types.ObjectId(identity.userId) })
+        if (!exists) throw new DomainError(404, "Conversa não encontrada", "NOT_FOUND")
+        throw new DomainError(409, "O assistente ainda está respondendo nesta conversa.", "ASSISTANT_SESSION_BUSY")
+    }
+    const userDoc = await AssistantMessage.create({
+        sessionId: claimed._id,
+        userId: new Types.ObjectId(identity.userId),
+        seq: claimed.nextSeq,
+        role: "user",
+        kind: request.kind,
+        text: request.text,
+        parts: [],
+        modelMessages: JSON.stringify([{ role: "user", content: request.modelText ?? request.text }]),
+        status: "complete",
+    })
+    return { claimed, userDoc: userDoc.toObject() as IAssistantMessage }
+}
+
+/**
+ * Começa o turno e devolve o stream NDJSON. Erros de antes do turno (indisponível, ocupado, conversa alheia) sobem
+ * como `DomainError` (a rota responde o status); os de dentro do turno viram `turn-end` com o código.
+ */
+export async function startTurn(input: TurnRequest): Promise<ReadableStream<Uint8Array>> {
+    const settings = await loadAssistantSettings()
+    const request: TurnRequest = { ...input, identity: { ...input.identity, displayName: input.identity.displayName || settings.displayName } }
+    await assertAssistantAvailable(settings)
+    const { claimed, userDoc } = await claimSession(request)
+    await publishSessionUpdated(request.identity.userId, request.identity.sessionId)
+    const assistantId = new Types.ObjectId()
+    return new ReadableStream<Uint8Array>({
+        start: async (controller) => {
+            const emit = (line: AssistantStreamLine) => {
+                try {
+                    controller.enqueue(lineOf(line))
+                } catch {
+                    // A pessoa fechou a conexão: o turno continua até gravar.
+                }
+            }
+            emit({ type: "user-message", message: toMessageDto(userDoc) })
+            emit({ type: "turn-start", messageId: String(assistantId), startedAt: new Date().toISOString() })
+            await runWithAgentPrincipal(principalOf(request.identity), () => executeTurn(request, settings, { sessionId: claimed._id, summary: claimed.summary, seq: claimed.nextSeq + 1, assistantId }, emit))
+            const session = await AssistantSession.findById(claimed._id).lean()
+            if (session) emit({ type: "session", session: toSessionDto(session) })
+            try {
+                controller.close()
+            } catch {
+                // já fechado
+            }
+        },
+    })
+}
+
+interface TurnState {
+    sessionId: Types.ObjectId
+    summary: string
+    seq: number
+    assistantId: Types.ObjectId
+}
+
+async function executeTurn(request: TurnRequest, settings: AssistantFeatureSettings, state: TurnState, emit: (line: AssistantStreamLine) => void): Promise<void> {
+    const { identity } = request
+    const startedAt = Date.now()
+    const timeout = AbortSignal.timeout(ASSISTANT_TURN_TIMEOUT_MS)
+    const signal = AbortSignal.any([request.signal, timeout])
+    const parts: IAssistantPart[] = []
+    let errorCode: string | null = null
+    let aborted = false
+    let responseMessages: unknown[] | null = null
+    let usage: IAssistantMessage["usage"] = null
+    let mcp: McpTurn | null = null
+    let usedModel: AiModelChoice | null = null
+    const textOfParts = () => partsText(parts as { type: string; text?: string }[])
+
+    try {
+        const auth = await getAuthContext()
+        const scoped = await scopedAuthFor(auth, identity.companySlug)
+        const company = identity.companySlug ? await findActiveCompanyBySlug(identity.companySlug) : null
+        const [memory, skills] = await Promise.all([assistantMemoryContext(identity.userId, identity.companyId), skillToolsFor(settings)])
+        mcp = await mcpToolsFor(
+            scoped.roles.map((role) => role.id),
+            identity,
+        )
+        const tools: TurnTool[] = [...appToolsFor(scoped, settings, identity), ...memoryToolsFor(settings, identity), ...skills.tools]
+        const names = new Set(tools.map((tool) => tool.name))
+        tools.push(...mcp.tools.filter((tool) => !names.has(tool.name)))
+        const byName = new Map(tools.map((tool) => [tool.name, tool]))
+        const codes = new Map<string, string | null>()
+        const confirmations = new Map<string, AssistantConfirmationDto>()
+        const durations = new Map<string, number>()
+        const toolSet: ToolSet = {}
+        for (const tool of tools) {
+            toolSet[tool.name] = dynamicTool({
+                description: tool.description,
+                inputSchema: "jsonSchema" in tool.modelInput ? jsonSchema(tool.modelInput.jsonSchema) : tool.modelInput,
+                execute: async (input: unknown, options) => {
+                    const begun = Date.now()
+                    const args = (input && typeof input === "object" ? input : {}) as Record<string, unknown>
+                    try {
+                        if (tool.confirms) {
+                            const origin = mcp?.origins.get(tool.name)
+                            const confirmation = await requestConfirmation(identity, String(state.assistantId), tool, args, options.toolCallId, origin)
+                            confirmations.set(options.toolCallId, confirmation)
+                            codes.set(options.toolCallId, null)
+                            return { status: "confirmation_required", summary: confirmation.summary, instruction: CONFIRMATION_INSTRUCTION }
+                        }
+                        const result = await tool.run(args)
+                        codes.set(options.toolCallId, result.ok ? null : (result.code ?? errorCodeOfToolText(result.text)))
+                        return result.ok ? result.text : { erro: result.text }
+                    } finally {
+                        durations.set(options.toolCallId, Date.now() - begun)
+                    }
+                },
+            })
+        }
+        const instructions = instructionsFor(settings, { personName: auth.user.nome ?? "", companyName: company?.nome ?? null, companySlug: identity.companySlug, memories: memory.block, skills: skills.catalog })
+        const history = await loadHistory(state.sessionId, state.summary)
+        const choices: AiModelChoice[] = [{ provider: settings.provider!, model: settings.model!, variant: settings.variant }]
+        if (settings.fallback?.provider && settings.fallback.model && getAiProvider(settings.fallback.provider).supportsTools) choices.push({ provider: settings.fallback.provider, model: settings.fallback.model, variant: settings.fallback.variant })
+
+        for (const [index, choice] of choices.entries()) {
+            let emitted = false
+            let failed: unknown = null
+            usedModel = choice
+            const attemptStart = Date.now()
+            const { prepareLanguageModel } = await import("@/lib/ai/provider-clients")
+            let prepared: Awaited<ReturnType<typeof prepareLanguageModel>> | null = null
+            try {
+                prepared = await prepareLanguageModel(choice.provider, choice.model, choice.variant, signal)
+                const def = getAiProvider(choice.provider)
+                const result = streamText({
+                    model: prepared.model,
+                    instructions,
+                    messages: history,
+                    tools: toolSet,
+                    stopWhen: isStepCount(MAX_STEPS),
+                    abortSignal: signal,
+                    maxRetries: 0,
+                    providerOptions: prepared.providerOptions,
+                    ...(prepared.reasoning ? { reasoning: prepared.reasoning } : {}),
+                    ...(def.supportsSampling ? { ...(settings.temperature != null ? { temperature: settings.temperature } : {}), ...(settings.maxOutputTokens != null ? { maxOutputTokens: settings.maxOutputTokens } : {}) } : {}),
+                })
+                const loop = (async () => {
+                    for await (const part of result.fullStream) {
+                        switch (part.type) {
+                            case "text-delta":
+                                if (!part.text) break
+                                emitted = true
+                                appendText(parts, part.text)
+                                emit({ type: "text-delta", text: part.text })
+                                break
+                            case "tool-call": {
+                                emitted = true
+                                const tool = byName.get(part.toolName)
+                                const label = tool?.label ?? "Trabalhando no seu pedido"
+                                parts.push({ type: "tool", id: part.toolCallId, name: part.toolName, group: tool?.group ?? "", label, state: "running", input: safeJson(part.input), output: null, error: null, errorCode: null, confirmation: null, durationMs: null })
+                                emit({ type: "step-start", id: part.toolCallId, label })
+                                break
+                            }
+                            case "tool-result": {
+                                const code = codes.get(part.toolCallId) ?? null
+                                const confirmation = confirmations.get(part.toolCallId) ?? null
+                                updateTool(parts, part.toolCallId, { state: code ? "error" : "done", output: safeJson(part.output), errorCode: code, error: code ? safeJson(part.output) : null, confirmation, durationMs: durations.get(part.toolCallId) ?? null })
+                                emit({ type: "step-end", id: part.toolCallId, state: code ? "error" : "done", errorCode: code, confirmation })
+                                break
+                            }
+                            case "tool-error":
+                                updateTool(parts, part.toolCallId, { state: "error", error: String(part.error instanceof Error ? part.error.message : part.error), errorCode: "ERRO", durationMs: durations.get(part.toolCallId) ?? null })
+                                emit({ type: "step-end", id: part.toolCallId, state: "error", errorCode: "ERRO", confirmation: null })
+                                break
+                            case "error":
+                                failed = part.error
+                                break
+                            case "abort":
+                                aborted = true
+                                break
+                            case "finish":
+                                usage = { inputTokens: numberOrNull(part.totalUsage.inputTokens), outputTokens: numberOrNull(part.totalUsage.outputTokens), totalTokens: numberOrNull(part.totalUsage.totalTokens) }
+                                break
+                        }
+                    }
+                    if (!failed && !aborted) responseMessages = (await result.responseMessages) as unknown[]
+                })()
+                // Parar/tempo-limite: fecha o turno depois de uma folga, mesmo que o provedor ignore o abort.
+                await Promise.race([loop, abortedAfterGrace(signal)])
+                if (signal.aborted) aborted = true
+            } catch (error) {
+                if (signal.aborted) aborted = true
+                else failed = error
+            } finally {
+                await prepared?.dispose().catch(() => undefined)
+            }
+            const durationMs = Date.now() - attemptStart
+            const failureKind = failed ? classifyAiFailure(failed, request.signal) : null
+            await recordAiUsage({
+                feature: ASSISTANT_FEATURE,
+                companyId: identity.companyId,
+                provider: choice.provider,
+                model: choice.model,
+                apiKeyId: prepared?.apiKeyId ?? null,
+                fallback: index > 0,
+                ok: !failed && !aborted,
+                error: failed ? "Falha do provedor de IA" : null,
+                durationMs,
+                ...(usage ? { usage } : {}),
+            })
+            if (failed) log.warn({ sessionId: identity.sessionId, provider: choice.provider, model: choice.model, err: failed instanceof Error ? failed.message : String(failed) }, "[assistant] falha no turno")
+            // Reserva: só falha do provedor, antes de qualquer texto ou ferramenta.
+            if (failed && failureKind === "provider" && !emitted && !aborted && index < choices.length - 1) continue
+            if (failed) errorCode = "provider"
+            break
+        }
+        if (aborted) errorCode = timeout.aborted && !request.signal.aborted ? "timeout" : "interrupted"
+    } catch (error) {
+        if (signal.aborted) {
+            aborted = true
+            errorCode = timeout.aborted && !request.signal.aborted ? "timeout" : "interrupted"
+        } else {
+            errorCode = error instanceof DomainError && error.status === 404 ? "notFound" : "generic"
+            log.error({ err: error, sessionId: identity.sessionId }, "[assistant] falha ao preparar o turno")
+        }
+    } finally {
+        await mcp?.close().catch(() => undefined)
+    }
+
+    const status: AssistantMessageStatus = aborted ? "interrupted" : errorCode ? "error" : "complete"
+    for (const part of parts) if (part.type === "tool" && part.state === "running") Object.assign(part, { state: "error", errorCode: "interrupted" })
+    const text = textOfParts()
+    const fallbackMessages = [{ role: "assistant", content: text || (status === "complete" ? "(sem resposta)" : "(resposta interrompida)") }]
+    try {
+        await AssistantMessage.create({
+            _id: state.assistantId,
+            sessionId: state.sessionId,
+            userId: new Types.ObjectId(identity.userId),
+            seq: state.seq,
+            role: "assistant",
+            kind: "message",
+            text,
+            parts,
+            modelMessages: JSON.stringify(responseMessages ?? fallbackMessages),
+            status,
+            errorCode: status === "complete" ? null : errorCode,
+            usage,
+            durationMs: Date.now() - startedAt,
+            model: usedModel ? `${(usedModel as AiModelChoice).provider}/${(usedModel as AiModelChoice).model}` : null,
+        })
+        const pending = parts.some((part) => part.type === "tool" && part.confirmation?.status === "pending")
+        await AssistantSession.updateOne(
+            { _id: state.sessionId },
+            { $set: { status: status === "error" ? "error" : pending ? "awaiting_confirmation" : "idle", lastError: status === "error" ? errorCode : null, turnStartedAt: null, lastMessageAt: new Date() } },
+        )
+    } catch (error) {
+        log.error({ err: error, sessionId: identity.sessionId }, "[assistant] falha ao gravar o turno")
+        await AssistantSession.updateOne({ _id: state.sessionId }, { $set: { status: "error", lastError: "generic", turnStartedAt: null } }).catch(() => undefined)
+    }
+    emit({ type: "turn-end", messageId: String(state.assistantId), status, errorCode: status === "complete" ? null : errorCode })
+    await publishSessionUpdated(identity.userId, identity.sessionId)
+    if (status === "complete" || text) {
+        await refreshSessionTitle(identity.sessionId, identity.userId, settings, { userText: request.text, assistantText: text }).catch((error: unknown) => log.warn({ err: error, sessionId: identity.sessionId }, "[assistant] falha no título"))
+    }
+}
+
+function abortedAfterGrace(signal: AbortSignal): Promise<void> {
+    return new Promise((resolve) => {
+        const onAbort = () => setTimeout(resolve, ASSISTANT_ABORT_GRACE_MS)
+        if (signal.aborted) onAbort()
+        else signal.addEventListener("abort", onAbort, { once: true })
+    })
+}
+
+function appendText(parts: IAssistantPart[], text: string) {
+    const last = parts.at(-1)
+    if (last && last.type === "text") last.text += text
+    else parts.push({ type: "text", text })
+}
+
+function updateTool(parts: IAssistantPart[], id: string, patch: Partial<IAssistantToolPart>) {
+    const part = parts.find((item): item is IAssistantToolPart => item.type === "tool" && item.id === id)
+    if (part) Object.assign(part, patch)
+}
+
+function safeJson(value: unknown): string | null {
+    if (value === undefined) return null
+    try {
+        const text = typeof value === "string" ? value : JSON.stringify(value)
+        return text.length > 6000 ? `${text.slice(0, 6000)}…` : text
+    } catch {
+        return null
+    }
+}

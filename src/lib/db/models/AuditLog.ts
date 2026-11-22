@@ -60,7 +60,7 @@ export interface IAuditLog {
     userAgent?: string
     /** Marcador de "visualizar como" quando a ação ocorreu durante uma simulação. */
     simulacao?: Record<string, unknown> | null
-    /** Origem da ação quando não veio da interface: `{ canal: "mcp", tokenId, tokenPrefixo, ferramenta }` (ZC-19). */
+    /** Origem da ação quando não veio da interface: `{ canal: "mcp", tokenId, tokenPrefixo, ferramenta }` (ZC-19) ou `{ canal: "assistente", sessaoId, ferramenta }` (ZC-20). */
     origem?: Record<string, unknown> | null
 }
 

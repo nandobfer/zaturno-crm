@@ -36,6 +36,7 @@ import {
     TRANSCRIPTION_TIMEOUT_MAX,
     TRANSCRIPTION_TIMEOUT_MIN,
 } from "./constants"
+import { ASSISTANT_DEFAULT_NAME, ASSISTANT_NAME_MAX, ASSISTANT_TITLE_INSTRUCTIONS_MAX, DEFAULT_ASSISTANT_INSTRUCTIONS, DEFAULT_ASSISTANT_TITLE_INSTRUCTIONS } from "@/features/assistant/constants"
 
 /**
  * Provedor/modelo de reserva (fallback) de um seletor: tentado uma vez quando o principal falha no
@@ -149,6 +150,51 @@ export const DEFAULT_SALES_AGENT_FEATURE: SalesAgentFeatureSettings = {
     groupingSeconds: SALES_AGENT_GROUPING_DEFAULT,
     maxMessageLength: SALES_AGENT_MESSAGE_MAX_DEFAULT,
     jev: DEFAULT_JEV_DECISION,
+}
+
+/** Modelo do subagente de título do Agente Assistente (`provider: null` = usa o principal). */
+export const assistantTitleModelSchema = z.object({
+    provider: z.enum(AI_TEXT_PROVIDER_IDS, { error: "Escolha um provedor que gere texto" }).nullable(),
+    model: z.string().trim().max(200).nullable(),
+    variant: z.string().trim().max(50).nullable(),
+})
+
+/**
+ * Uso "Agente Assistente" (ZC-20) — mesmo schema na tela e na API. Guarda as ferramentas DESLIGADAS (ferramenta
+ * nova nasce ligada) e os ajustes de confirmação por ferramenta (ausente = padrão pelo risco).
+ */
+export const assistantFeatureSchema = z
+    .object({
+        ...modelFields,
+        displayName: z.string().trim().min(1, "Informe o nome de exibição").max(ASSISTANT_NAME_MAX, `Até ${ASSISTANT_NAME_MAX} caracteres`),
+        title: assistantTitleModelSchema,
+        titleInstructions: z.string().trim().min(1, "Informe as instruções do título").max(ASSISTANT_TITLE_INSTRUCTIONS_MAX, "Até 4.000 caracteres"),
+        disabledTools: z.array(z.string().trim().min(1).max(120)).max(500),
+        confirmationOverrides: z.record(z.string().trim().min(1).max(120), z.boolean()),
+    })
+    .superRefine((value, ctx) => {
+        requireModelWhenEnabled(value, ctx)
+        checkFallback(value, ctx, { needsTools: true })
+        if (value.title.provider && !value.title.model) ctx.addIssue({ code: "custom", path: ["title", "model"], message: "Selecione o modelo do título" })
+        if (value.provider && !getAiProvider(value.provider).supportsTools) ctx.addIssue({ code: "custom", path: ["provider"], message: `${getAiProvider(value.provider).name} não executa as ferramentas do CRM` })
+    })
+
+export type AssistantFeatureSettings = z.infer<typeof assistantFeatureSchema>
+
+export const DEFAULT_ASSISTANT_FEATURE: AssistantFeatureSettings = {
+    enabled: false,
+    provider: null,
+    model: null,
+    variant: null,
+    temperature: null,
+    maxOutputTokens: null,
+    instructions: DEFAULT_ASSISTANT_INSTRUCTIONS,
+    fallback: null,
+    displayName: ASSISTANT_DEFAULT_NAME,
+    title: { provider: null, model: null, variant: null },
+    titleInstructions: DEFAULT_ASSISTANT_TITLE_INSTRUCTIONS,
+    disabledTools: [],
+    confirmationOverrides: {},
 }
 
 /** Uso "Resumo" (acabamento da necessidade da nota de passagem) — mesmo schema na tela e na API. */

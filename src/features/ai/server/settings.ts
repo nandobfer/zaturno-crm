@@ -10,6 +10,8 @@ import { integrationChannel, publishToChannels } from "@/lib/pusher/channels"
 import { runAfterResponse } from "@/lib/after-response"
 import { AI_AUDIT_ENTITY, AI_FEATURE_LABELS, AI_FEATURE_UPDATED_EVENT, GARIMPEIRO_AI_FEATURES, GARIMPEIRO_GLOBAL_OFF_REASON, type AiFeatureId } from "../constants"
 import {
+    assistantFeatureSchema,
+    DEFAULT_ASSISTANT_FEATURE,
     DEFAULT_GARIMPEIRO_AFFINITIES_FEATURE,
     DEFAULT_GARIMPEIRO_FEATURE,
     DEFAULT_GARIMPEIRO_EXPLANATION_FEATURE,
@@ -28,7 +30,7 @@ import {
     withFallbackDefaults,
 } from "../schemas"
 import type { AiFeatureAvailability, AiFeatureDto, AiFeatureSettingsOf } from "../types"
-import type { SalesAgentFeatureSettings } from "../schemas"
+import type { AssistantFeatureSettings, SalesAgentFeatureSettings } from "../schemas"
 
 /**
  * Configuração dos usos de IA (SOMENTE servidor): leitura com o padrão quando não há documento
@@ -57,6 +59,7 @@ const FEATURES: { [F in AiFeatureId]: FeatureDef<AiFeatureSettingsOf<F>> } = {
     "garimpeiro-explanation": { schema: garimpeiroTextFeatureSchema, defaults: DEFAULT_GARIMPEIRO_EXPLANATION_FEATURE, needsTools: false },
     "garimpeiro-weights": { schema: garimpeiroTextFeatureSchema, defaults: DEFAULT_GARIMPEIRO_WEIGHTS_FEATURE, needsTools: false },
     "garimpeiro-affinities": { schema: garimpeiroAffinitiesFeatureSchema, defaults: DEFAULT_GARIMPEIRO_AFFINITIES_FEATURE, needsTools: false },
+    assistant: { schema: assistantFeatureSchema, defaults: DEFAULT_ASSISTANT_FEATURE, needsTools: true },
 }
 
 type SettingsOf<F extends AiFeatureId> = AiFeatureSettingsOf<F>
@@ -157,6 +160,11 @@ export async function saveAiFeature<F extends AiFeatureId>(feature: F, input: Se
     const next = def.schema.parse(withFallbackDefaults(input))
     const before = await loadAiFeature(feature)
     if (feature === "sales-agent") await assertJevReady(next as SalesAgentFeatureSettings, before.settings as SalesAgentFeatureSettings)
+    if (feature === "assistant") {
+        // Import dinâmico: o catálogo do assistente alcança o registro de ferramentas do MCP (evita ciclo de módulos).
+        const { assertKnownAssistantTools } = await import("@/features/assistant/server/tool-catalog")
+        assertKnownAssistantTools(next as AssistantFeatureSettings)
+    }
     if (feature === "garimpeiro-affinities") {
         const provider = (next as { enabled: boolean; provider: AiProviderId | null }).provider
         if ((next as { enabled: boolean }).enabled && provider === "jev" && !(await isAiProviderConfigured("jev"))) {
@@ -177,6 +185,16 @@ export async function saveAiFeature<F extends AiFeatureId>(feature: F, input: Se
         depois: next as Record<string, unknown>,
     })
     await publishToChannels([integrationChannel("ai")], AI_FEATURE_UPDATED_EVENT, { feature })
+    if (feature === "assistant") {
+        const name = (next as AssistantFeatureSettings).displayName
+        // O nome de exibição acompanha o agente no Engramind (o slug nunca muda); falha só vai para o log e a
+        // próxima configuração automática reaplica.
+        if (name !== (before.settings as AssistantFeatureSettings).displayName)
+            runAfterResponse("assistant-agent-name", async () => {
+                const { syncAssistantAgentName } = await import("@/features/engramind/server/bootstrap")
+                await syncAssistantAgentName(name)
+            })
+    }
     if (feature === "garimpeiro") {
         const was = (before.settings as { enabled: boolean }).enabled
         const now = (next as { enabled: boolean }).enabled

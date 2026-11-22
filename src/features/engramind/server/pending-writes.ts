@@ -2,8 +2,8 @@ import { engramindCodeOf } from "@engramind/client/server"
 import { dbConnect } from "@/lib/db"
 import { loggerFor } from "@/lib/logger"
 import { recordAudit } from "@/lib/audit/record"
-import { CONTACT_MEMORY_LIMIT, ORIGIN_AGENT, parseMemoryChannel } from "../constants"
-import { activeKeyExists, agentClient, archiveChannelMemory, channelLabel, getChannelMemory, makeRoomInChannel, type MemoryOrigin } from "./memories"
+import { ASSISTANT_USER_MEMORY_LIMIT, CONTACT_MEMORY_LIMIT, ORIGIN_AGENT, agentOfChannel, parseAssistantChannel, parseMemoryChannel, type EngramindAgentKind } from "../constants"
+import { activeKeyExists, agentClient, archiveChannelMemory, channelLabel, getChannelMemory, listChannelMemories, makeRoomInChannel, type MemoryOrigin } from "./memories"
 import { withChannel } from "./channels"
 import { isEngramindUnavailable } from "./errors"
 import { ENGRAMIND_STATE_ID, EngramindState, PendingWrite, type IPendingWrite, type PendingOp } from "./models"
@@ -71,6 +71,7 @@ async function deliver(entry: IPendingWrite, client: Awaited<ReturnType<typeof a
     if (entry.op === "upsert") {
         // Mesmo limite do caminho direto: criação nova no canal do contato arquiva a menos recente.
         if (parseMemoryChannel(entry.channel)?.kind === "contato") await makeRoomForDelivery(entry, client)
+        if (parseAssistantChannel(entry.channel)?.kind === "usuario") await makeRoomForAssistantUser(entry, client)
         await withChannel(entry.channel, () => channelLabel(entry.channel), () => client.call("POST", "/v1/memories", { body: { ...entry.body, channel: entry.channel, key: entry.target, upsert: true } }))
         return
     }
@@ -97,6 +98,16 @@ async function makeRoomForDelivery(entry: IPendingWrite, client: Awaited<ReturnT
     }
 }
 
+/** Canal da pessoa no Agente Assistente (ZC-20): o mesmo limite do caminho direto. */
+async function makeRoomForAssistantUser(entry: IPendingWrite, client: Awaited<ReturnType<typeof agentClient>>): Promise<void> {
+    const exists = await activeKeyExists(entry.channel, entry.target, client).catch(() => true)
+    if (exists) return
+    const active = await listChannelMemories([entry.channel], null, { client, validate: (channels) => [...channels] })
+    if (active.length < ASSISTANT_USER_MEMORY_LIMIT) return
+    const victims = [...active].sort((a, b) => a.updated_at.localeCompare(b.updated_at)).slice(0, active.length - ASSISTANT_USER_MEMORY_LIMIT + 1)
+    for (const memory of victims) await archiveChannelMemory(memory.id, client)
+}
+
 /** A memória da pendência não existe (mais) no canal da pendência: nada a entregar. */
 class MemoryGoneError extends Error {
     constructor() {
@@ -118,16 +129,25 @@ export async function flushPendingWrites(): Promise<FlushResult> {
     let delivered = 0
     let failed = 0
     if (entries.length) {
-        let client: Awaited<ReturnType<typeof agentClient>> | null = null
-        try {
-            client = await agentClient()
-        } catch (error) {
-            engramindLog.warn({ err: messageOf(error), pending: entries.length }, "[engramind] pendências não entregues: Engramind indisponível")
+        // Um cliente por agente (Agente Vendedor e Agente Assistente), pelo dono do canal da pendência.
+        const clients = new Map<EngramindAgentKind, Awaited<ReturnType<typeof agentClient>> | null>()
+        const clientOf = async (agent: EngramindAgentKind) => {
+            if (!clients.has(agent)) {
+                try {
+                    clients.set(agent, await agentClient(agent))
+                } catch (error) {
+                    clients.set(agent, null)
+                    engramindLog.warn({ err: messageOf(error), agent, pending: entries.length }, "[engramind] pendências não entregues: Engramind indisponível")
+                }
+            }
+            return clients.get(agent) ?? null
         }
         let unavailable = 0
-        for (const entry of client ? entries : []) {
+        for (const entry of entries) {
+            const client = await clientOf(agentOfChannel(entry.channel) ?? "vendedor")
+            if (!client) continue
             try {
-                await deliver(entry, client!)
+                await deliver(entry, client)
                 await PendingWrite.deleteOne({ _id: entry._id, updatedAt: entry.updatedAt })
                 delivered++
                 unavailable = 0

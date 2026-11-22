@@ -45,8 +45,11 @@ describe('índices dos modelos de negócio', () => {
    *
    * O token pessoal do MCP (ZC-19) é global e pessoal: pertence à pessoa (que escolhe empresas pelo vínculo
    * de cada uma), não a uma empresa, e é procurado pelo hash antes de saber empresa alguma.
+   *
+   * As conversas do Agente Assistente (ZC-20) também são pessoais (a pessoa troca de empresa pela URL e a lista é
+   * dela); `companyId` é só a empresa aberta quando a conversa começou. MCPs externos e skills são catálogo global.
    */
-  const GLOBAL = new Set(['AuditLog.ts', 'Company.ts', 'User.ts', 'Role.ts', 'RoleHierarchy.ts', 'Integration.ts', 'IntegrationLog.ts', 'IntegrationStatus.ts', 'CronJobState.ts', 'LearningCategory.ts', 'LearningCourse.ts', 'LearningLesson.ts', 'LearningProgress.ts', 'PersonalApiToken.ts'])
+  const GLOBAL = new Set(['AuditLog.ts', 'Company.ts', 'User.ts', 'Role.ts', 'RoleHierarchy.ts', 'Integration.ts', 'IntegrationLog.ts', 'IntegrationStatus.ts', 'CronJobState.ts', 'LearningCategory.ts', 'LearningCourse.ts', 'LearningLesson.ts', 'LearningProgress.ts', 'PersonalApiToken.ts', 'Assistant.ts'])
   /**
    * Exceções justificadas: o inbound procura o número ANTES de saber a empresa (research R9); o
    * evento `template.status` procura o dono do template (o id da Meta é único) antes de saber a empresa;

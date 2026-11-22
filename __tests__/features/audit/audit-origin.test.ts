@@ -15,4 +15,9 @@ describe('origem das ações na auditoria', () => {
     expect(toAuditOriginDto(null)).toBeNull()
     expect(toAuditOriginDto({ canal: 'outro' })).toBeNull()
   })
+
+  it('Agente Assistente (ZC-20): filtro origem=assistente e selo com a ferramenta, sem o id da sessão', () => {
+    expect(buildAuditLogFilter(auditLogQuerySchema.parse({ origem: 'assistente' }))).toEqual({ 'origem.canal': 'assistente' })
+    expect(toAuditOriginDto({ canal: 'assistente', sessaoId: 'sessao-1', ferramenta: 'clientes_editar' })).toEqual({ canal: 'assistente', ferramenta: 'clientes_editar' })
+  })
 })

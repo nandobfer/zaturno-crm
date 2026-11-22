@@ -1,5 +1,5 @@
 import { engramindCodeOf, type EngramindClient } from "@engramind/client/server"
-import { AGENT_SLUG, parseMemoryChannel } from "../constants"
+import { AGENT_SLUG, ASSISTANT_AGENT_SLUG, agentOfChannel } from "../constants"
 import { engramindAppClient } from "./client"
 import { notConfigured } from "./errors"
 import { engramindLog, messageOf } from "./shared"
@@ -14,16 +14,16 @@ import { engramindLog, messageOf } from "./shared"
 export type SubscriptionMode = "inject" | "search" | "manage"
 
 /** Assinatura idempotente: repetida igual é reaproveitada; com outro modo, é atualizada. */
-export async function ensureSubscription(client: EngramindClient, target: string, mode: SubscriptionMode): Promise<{ created: boolean; channelCreated: boolean }> {
+export async function ensureSubscription(client: EngramindClient, target: string, mode: SubscriptionMode, agent: string = AGENT_SLUG): Promise<{ created: boolean; channelCreated: boolean }> {
     try {
-        const result = (await client.subscriptions.create({ agent: AGENT_SLUG, target, mode })) as { created?: boolean; channel_created?: boolean }
+        const result = (await client.subscriptions.create({ agent, target, mode })) as { created?: boolean; channel_created?: boolean }
         return { created: result.created !== false, channelCreated: result.channel_created === true }
     } catch (error) {
         if (engramindCodeOf(error) !== "SUBSCRIPTION_EXISTS") throw error
         const details = (error as { details?: { existing?: { id?: string } } }).details
         let id = details?.existing?.id
         if (!id) {
-            const { subscriptions } = await client.subscriptions.list({ agent: AGENT_SLUG, limit: 200 })
+            const { subscriptions } = await client.subscriptions.list({ agent, limit: 200 })
             id = subscriptions.find((item) => item.target === target)?.id
         }
         if (!id) throw error
@@ -58,11 +58,12 @@ export interface ChannelLabel {
 
 /** Garante o canal (assinatura exata `inject` do agente + nome). Idempotente, com memo por processo. */
 export async function ensureChannel(slug: string, label: ChannelLabel, options: { force?: boolean; client?: EngramindClient } = {}): Promise<"created" | "restored" | "exists"> {
-    if (!parseMemoryChannel(slug)) throw new Error(`Canal fora da rede do Agente Atendente: ${slug}`)
+    const owner = agentOfChannel(slug)
+    if (!owner) throw new Error(`Canal fora da rede do Agente Atendente: ${slug}`)
     if (!options.force && done().has(slug)) return "exists"
     const client = options.client ?? (await engramindAppClient())
     if (!client) throw notConfigured()
-    const { channelCreated } = await ensureSubscription(client, slug, "inject")
+    const { channelCreated } = await ensureSubscription(client, slug, "inject", owner === "assistente" ? ASSISTANT_AGENT_SLUG : AGENT_SLUG)
     const result = await tidyChannel(client, slug, label.name, label.description, channelCreated)
     done().add(slug)
     return result

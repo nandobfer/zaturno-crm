@@ -6,6 +6,8 @@ import { toast } from "sonner"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { framerMotionMock } from "../../helpers/framer-motion"
 
+// O FAB do Agente Assistente (ZC-20) tem testes próprios; aqui a casca é testada sem ele.
+vi.mock("@/features/assistant/components/AssistantFab", () => ({ AssistantFab: () => null }))
 vi.mock("framer-motion", () => framerMotionMock())
 vi.mock("next/navigation", () => ({ usePathname: () => "/acme/dashboard", useRouter: () => ({ push: vi.fn() }) }))
 vi.mock("next/link", () => ({

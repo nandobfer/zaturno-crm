@@ -1,0 +1,38 @@
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('@/features/assistant/server/turn-tools', () => ({ runAppTool: vi.fn() }))
+
+import { describeAction, detailToolFor, nameOf } from '@/features/assistant/server/confirmation-summary'
+import { MCP_TOOLS } from '@/features/mcp/tools'
+
+const identity = { userId: '999999999999999999999999', authId: 'a', sessionId: 's', displayName: 'Agente Titania', companySlug: 'acme', companyId: null }
+const tool = (name: string) => MCP_TOOLS.find((item) => item.name === name)!
+
+describe('resumo da ação a confirmar', () => {
+  it('acha a ferramenta de detalhe do recurso do caminho', () => {
+    expect(detailToolFor(tool('produtos_excluir'))?.name).toBe('produtos_detalhar')
+    expect(detailToolFor(tool('campanhas_iniciar'))?.name).toBe('campanhas_detalhar')
+    expect(detailToolFor(tool('atendimento_responder'))?.name).toBe('atendimento_conversa_detalhar')
+  })
+
+  it('mostra o ALVO resolvido no servidor e o conteúdo que sai, sem JSON nem ids', async () => {
+    const resolve = vi.fn(async () => 'Maria Souza')
+    const summary = await describeAction({ name: 'atendimento_responder', title: 'Responder conversa', label: 'x' }, { id: 'aaaaaaaaaaaaaaaaaaaaaaaa', texto: 'Seu pedido sai amanhã.' }, identity, resolve)
+    expect(summary).toBe('Responder conversa: Maria Souza\nMensagem: “Seu pedido sai amanhã.”')
+    expect(resolve).toHaveBeenCalledWith(expect.objectContaining({ name: 'atendimento_conversa_detalhar' }), expect.objectContaining({ id: 'aaaaaaaaaaaaaaaaaaaaaaaa' }), identity)
+    expect(summary).not.toContain('aaaaaaaa')
+    expect(summary).not.toContain('{')
+  })
+
+  it('o alvo é o da entrada gravada: id do produto B → nome do produto B', async () => {
+    const names: Record<string, string> = { a1a1a1a1a1a1a1a1a1a1a1a1: 'Produto A', b2b2b2b2b2b2b2b2b2b2b2b2: 'Produto B' }
+    const summary = await describeAction({ name: 'produtos_excluir', title: 'Excluir produto', label: 'x' }, { id: 'b2b2b2b2b2b2b2b2b2b2b2b2' }, identity, async (_detail, input) => names[String(input.id)] ?? null)
+    expect(summary).toBe('Excluir produto: Produto B')
+  })
+
+  it('sem detalhe legível, fica o título; nome vem também de um nível abaixo', async () => {
+    expect(await describeAction({ name: 'usuarios_excluir', title: 'Excluir usuário', label: 'x' }, { id: 'x' }, identity, async () => null)).toBe('Excluir usuário')
+    expect(nameOf({ data: { contato: { nome: 'João' } } })).toBe('João')
+    expect(nameOf({ data: { nome: 'Caneta' } })).toBe('Caneta')
+  })
+})

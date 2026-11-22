@@ -18,6 +18,7 @@ vi.mock('@/features/ai/server/settings', async (importOriginal) => ({
 import { GET, PUT } from '@/app/api/ai/features/[feature]/route'
 import { AI_FEATURE_IDS } from '@/features/ai/constants'
 import {
+  DEFAULT_ASSISTANT_FEATURE,
   DEFAULT_GARIMPEIRO_AFFINITIES_FEATURE,
   DEFAULT_GARIMPEIRO_EXPLANATION_FEATURE,
   DEFAULT_GARIMPEIRO_FEATURE,
@@ -39,6 +40,7 @@ const DEFAULTS: Record<(typeof AI_FEATURE_IDS)[number], unknown> = {
   'garimpeiro-explanation': DEFAULT_GARIMPEIRO_EXPLANATION_FEATURE,
   'garimpeiro-weights': DEFAULT_GARIMPEIRO_WEIGHTS_FEATURE,
   'garimpeiro-affinities': DEFAULT_GARIMPEIRO_AFFINITIES_FEATURE,
+  assistant: DEFAULT_ASSISTANT_FEATURE,
 }
 
 const url = (feature: string) => `http://x/api/ai/features/${feature}`

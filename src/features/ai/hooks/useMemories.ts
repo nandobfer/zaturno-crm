@@ -11,6 +11,8 @@ import type { MemoryDto, MemoryMutationResult } from "../types"
 export interface MemorySource {
     queryKey: QueryKey
     basePath: string
+    /** Query string das chamadas (ex.: o escopo das memórias do Agente Assistente). */
+    params?: Record<string, string>
     enabled?: boolean
 }
 
@@ -34,16 +36,26 @@ function optimistic(list: MemoryDto[], action: MemoryAction): MemoryDto[] {
  */
 export function useMemories(source: MemorySource) {
     const queryClient = useQueryClient()
+    // `params` só entra na chamada quando existe: as rotas sem escopo não mudam de assinatura (e os testes conferem).
+    const params = source.params ? { params: source.params } : null
     const query = useQuery({
         queryKey: source.queryKey,
-        queryFn: async () => unwrapApi((await api.get<ApiResponse<MemoryDto[]>>(source.basePath)).data),
+        queryFn: async () => unwrapApi((await (params ? api.get<ApiResponse<MemoryDto[]>>(source.basePath, params) : api.get<ApiResponse<MemoryDto[]>>(source.basePath))).data),
         enabled: source.enabled !== false,
     })
     const mutation = useMutation({
         mutationFn: async (action: MemoryAction): Promise<MemoryMutationResult | null> => {
-            if (action.type === "create") return unwrapApi((await api.post<ApiResponse<MemoryMutationResult>>(source.basePath, { texto: action.texto })).data)
-            if (action.type === "update") return unwrapApi((await api.patch<ApiResponse<MemoryMutationResult>>(`${source.basePath}/${action.id}`, { texto: action.texto })).data)
-            await api.delete(`${source.basePath}/${action.id}`)
+            if (action.type === "create")
+                return unwrapApi((await (params ? api.post<ApiResponse<MemoryMutationResult>>(source.basePath, { texto: action.texto }, params) : api.post<ApiResponse<MemoryMutationResult>>(source.basePath, { texto: action.texto }))).data)
+            if (action.type === "update")
+                return unwrapApi(
+                    (
+                        await (params
+                            ? api.patch<ApiResponse<MemoryMutationResult>>(`${source.basePath}/${action.id}`, { texto: action.texto }, params)
+                            : api.patch<ApiResponse<MemoryMutationResult>>(`${source.basePath}/${action.id}`, { texto: action.texto }))
+                    ).data,
+                )
+            await (params ? api.delete(`${source.basePath}/${action.id}`, params) : api.delete(`${source.basePath}/${action.id}`))
             return null
         },
         onMutate: async (action) => {

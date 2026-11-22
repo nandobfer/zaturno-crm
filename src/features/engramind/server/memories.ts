@@ -9,9 +9,16 @@ import type { MemoryDto } from "@/features/ai/types"
 import {
     GLOBAL_CHANNEL_DESCRIPTION,
     GLOBAL_CHANNEL_NAME,
+    ASSISTANT_GLOBAL_CHANNEL_DESCRIPTION,
     ORIGIN_AGENT,
+    ORIGIN_ASSISTANT_SOURCE,
     ORIGIN_USER_SOURCE,
     assertChannelSelection,
+    assistantCompanyChannelName,
+    assistantGlobalChannelName,
+    assistantUserChannelName,
+    parseAssistantChannel,
+    type EngramindAgentKind,
     companyChannelName,
     contactChannelName,
     parseMemoryChannel,
@@ -41,15 +48,28 @@ const MAX_PAGES = 20
 export const userOrigin = (userId: string): MemoryOrigin => ({ source: ORIGIN_USER_SOURCE, label: userId })
 
 /** Cliente do agente; sem configuração ou sem token, erro de indisponibilidade acionável. */
-export async function agentClient(): Promise<EngramindClient> {
+export async function agentClient(agent: EngramindAgentKind = "vendedor"): Promise<EngramindClient> {
     if (!(await engramindConnection())) throw notConfigured()
-    const target = await agentTarget()
-    if (!target) throw new EngramindUnavailableError("Token do Agente Atendente indisponível: execute a configuração automática em Integrações › Engramind.")
+    const target = await agentTarget(agent)
+    if (!target) throw new EngramindUnavailableError(`Token do ${agent === "assistente" ? "Agente Assistente" : "Agente Atendente"} indisponível: execute a configuração automática em Integrações › Engramind.`)
     return clientFor(target.baseUrl, target.token)
 }
 
 /** Nome e descrição do canal (para criá-lo na primeira gravação). */
 export async function channelLabel(slug: string): Promise<ChannelLabel> {
+    const assistant = parseAssistantChannel(slug)
+    if (assistant) {
+        const { assistantDisplayName } = await import("./bootstrap")
+        const name = await assistantDisplayName()
+        if (assistant.kind === "global") return { name: assistantGlobalChannelName(name), description: ASSISTANT_GLOBAL_CHANNEL_DESCRIPTION }
+        await dbConnect()
+        if (assistant.kind === "empresa") {
+            const company = await Company.findById(assistant.companyId).select("nome").lean()
+            return { name: assistantCompanyChannelName(name, company?.nome ?? assistant.companyId), description: `Instruções que o assistente segue na empresa ${company?.nome ?? assistant.companyId}.` }
+        }
+        const names = await userDisplayNames([assistant.userId])
+        return { name: assistantUserChannelName(name, names.get(assistant.userId) ?? ""), description: "O que o assistente lembra sobre uma pessoa (preferências e jeito de trabalhar)." }
+    }
     const ref = parseMemoryChannel(slug)
     if (!ref) throw new Error(`Canal fora da rede do Agente Atendente: ${slug}`)
     if (ref.kind === "global") return { name: GLOBAL_CHANNEL_NAME, description: GLOBAL_CHANNEL_DESCRIPTION }
@@ -61,8 +81,8 @@ export async function channelLabel(slug: string): Promise<ChannelLabel> {
     return { name: contactChannelName(contact?.nome ?? ""), description: `Memórias do Agente Atendente sobre um contato da empresa ${companyName}.` }
 }
 
-export async function listChannelMemories(channels: readonly string[], companyId: string | null, options: { client?: EngramindClient } = {}): Promise<RemoteMemory[]> {
-    const selection = assertChannelSelection(channels, companyId)
+export async function listChannelMemories(channels: readonly string[], companyId: string | null, options: { client?: EngramindClient; validate?: (channels: readonly string[]) => string[] } = {}): Promise<RemoteMemory[]> {
+    const selection = options.validate ? options.validate(channels) : assertChannelSelection(channels, companyId)
     const client = options.client ?? (await agentClient())
     const all: RemoteMemory[] = []
     let cursor: string | null = null
@@ -160,14 +180,14 @@ export function memoryResumo(memory: Pick<RemoteMemory, "title" | "text">): stri
 
 export function toMemoryDto(memory: RemoteMemory, names: ReadonlyMap<string, string>, options: { withOrigin?: boolean } = {}): MemoryDto {
     const origin = originOf(memory)
-    const byAgent = origin?.source === ORIGIN_AGENT.source
+    const byAgent = origin?.source === ORIGIN_AGENT.source || origin?.source === ORIGIN_ASSISTANT_SOURCE
     const byUser = origin?.source === ORIGIN_USER_SOURCE
     return {
         id: memory.id,
         texto: memory.text,
         resumo: memoryResumo(memory),
         ...(options.withOrigin ? { origem: byAgent ? ("agente" as const) : ("usuario" as const) } : {}),
-        autor: byAgent ? ORIGIN_AGENT.label : byUser && origin?.label ? (names.get(origin.label) ?? null) : null,
+        autor: byAgent ? (origin?.source === ORIGIN_ASSISTANT_SOURCE ? (origin.label ?? "Assistente") : ORIGIN_AGENT.label) : byUser && origin?.label ? (names.get(origin.label) ?? null) : null,
         criadaEm: new Date(memory.created_at).toISOString(),
         atualizadaEm: new Date(memory.updated_at).toISOString(),
     }

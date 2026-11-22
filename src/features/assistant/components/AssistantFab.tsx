@@ -1,0 +1,141 @@
+"use client"
+
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react"
+import { usePathname } from "next/navigation"
+import { motion, useMotionValue, useReducedMotion } from "framer-motion"
+import { Bot } from "lucide-react"
+import { companySlugOfPath } from "@/features/users/hooks/useCurrentUser"
+import { useMediaQuery } from "@/hooks/useMediaQuery"
+import { cn } from "@/lib/utils"
+import { ASSISTANT_FAB_DRAG_THRESHOLD, ASSISTANT_FAB_KEY_STEP, ASSISTANT_FAB_MARGIN, ASSISTANT_MOBILE_MAX, isAssistantShortcut } from "../constants"
+import { moveFabByKey, positionFromRect } from "../fab-position"
+import { useAssistantRealtime, useAssistantSessions, useAssistantStatus } from "../hooks/useAssistantSessions"
+import { useFabPosition } from "../hooks/useFabPosition"
+import { AssistantSurface } from "./AssistantSurface"
+
+/**
+ * FAB do Agente Assistente (ZC-20), em todas as áreas logadas (montado no `AppShell`). Nasce no canto inferior
+ * direito e é ARRASTÁVEL com mola suave (Framer Motion, sem mola com movimento reduzido); a posição fica neste
+ * navegador e nunca sai da janela. Setas movem pelo teclado; Enter/Espaço ou Ctrl/⌘+Shift+A abrem o chat.
+ * Camada `sticky`: abaixo do menu lateral, dos diálogos e dos popovers.
+ */
+export function AssistantFab() {
+    const status = useAssistantStatus()
+    const visible = Boolean(status.data && (status.data.available || status.data.canConfigure))
+    if (!visible || !status.data) return null
+    return <AssistantFabButton displayName={status.data.displayName} canConfigure={status.data.canConfigure} available={status.data.available} />
+}
+
+function AssistantFabButton({ displayName, canConfigure, available }: { displayName: string; canConfigure: boolean; available: boolean }) {
+    const reduceMotion = useReducedMotion() ?? false
+    const mobile = useMediaQuery(`(max-width: ${ASSISTANT_MOBILE_MAX - 1}px)`)
+    const slug = companySlugOfPath(usePathname())
+    const [position, setPosition] = useFabPosition()
+    const [open, setOpen] = useState(false)
+    const x = useMotionValue(0)
+    const y = useMotionValue(0)
+    const buttonRef = useRef<HTMLButtonElement>(null)
+    const boundsRef = useRef<HTMLDivElement>(null)
+    const pointerStart = useRef<{ x: number; y: number } | null>(null)
+    const dragged = useRef(false)
+    const sessions = useAssistantSessions(open)
+    useAssistantRealtime()
+    const busy = (sessions.data ?? []).some((session) => session.status === "running" || session.status === "awaiting_confirmation")
+
+    useEffect(() => {
+        const onKey = (event: globalThis.KeyboardEvent) => {
+            if (!isAssistantShortcut(event)) return
+            event.preventDefault()
+            setOpen((value) => !value)
+        }
+        window.addEventListener("keydown", onKey)
+        return () => window.removeEventListener("keydown", onKey)
+    }, [])
+
+    const onPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
+        pointerStart.current = { x: event.clientX, y: event.clientY }
+        dragged.current = false
+    }
+    const onPointerMove = (event: PointerEvent<HTMLButtonElement>) => {
+        const start = pointerStart.current
+        if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > ASSISTANT_FAB_DRAG_THRESHOLD) dragged.current = true
+    }
+    const onDragEnd = () => {
+        const rect = buttonRef.current?.getBoundingClientRect()
+        if (!rect) return
+        // O deslocamento do arraste vira a nova posição (canto inferior direito); o x/y volta a 0 no mesmo quadro.
+        setPosition(positionFromRect(rect, { width: window.innerWidth, height: window.innerHeight }))
+        x.set(0)
+        y.set(0)
+    }
+    const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+        const next = moveFabByKey(position, event.key, ASSISTANT_FAB_KEY_STEP, { width: window.innerWidth, height: window.innerHeight })
+        if (!next) return
+        event.preventDefault()
+        setPosition(next)
+    }
+
+    const trigger = (
+        <motion.button
+            ref={buttonRef}
+            type="button"
+            data-testid="assistant-fab"
+            aria-label={`Abrir o ${displayName}`}
+            title={`${displayName} (Ctrl+Shift+A)`}
+            aria-expanded={open}
+            aria-haspopup="dialog"
+            drag
+            dragMomentum={false}
+            dragElastic={0.12}
+            dragConstraints={boundsRef}
+            dragTransition={reduceMotion ? { bounceStiffness: 2000, bounceDamping: 100 } : { bounceStiffness: 380, bounceDamping: 32 }}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onDragEnd={onDragEnd}
+            onKeyDown={onKeyDown}
+            onClick={() => {
+                if (dragged.current) {
+                    dragged.current = false
+                    return
+                }
+                setOpen((value) => !value)
+            }}
+            whileHover={reduceMotion ? undefined : { scale: 1.04 }}
+            whileTap={reduceMotion ? undefined : { scale: 0.96 }}
+            style={{ x, y, position: "fixed", right: position.right, bottom: position.bottom, touchAction: "none" }}
+            className={cn(
+                "z-sticky flex h-14 w-14 cursor-grab items-center justify-center rounded-full bg-gradient-to-br from-primary to-primary/70 p-[2px] shadow-2xl shadow-primary/30 outline-none active:cursor-grabbing",
+                "focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+            )}
+        >
+            <span className="flex h-full w-full items-center justify-center rounded-full bg-background/20 text-primary-foreground backdrop-blur-sm">
+                <motion.span animate={open && !reduceMotion ? { rotate: [0, -12, 10, 0] } : { rotate: 0 }} transition={{ duration: 0.4 }}>
+                    <Bot className="h-6 w-6" aria-hidden />
+                </motion.span>
+            </span>
+            {busy && (
+                <span data-testid="assistant-fab-busy" className="absolute right-0.5 top-0.5 flex h-3 w-3">
+                    {!reduceMotion && <motion.span className="absolute inset-0 rounded-full bg-amber-400" animate={{ opacity: [0.7, 0], scale: [1, 2.2] }} transition={{ duration: 1.4, repeat: Infinity }} />}
+                    <span className="relative h-3 w-3 rounded-full bg-amber-400 ring-2 ring-background" />
+                    <span className="sr-only">: respondendo</span>
+                </span>
+            )}
+        </motion.button>
+    )
+
+    return (
+        <>
+            <div ref={boundsRef} aria-hidden className="pointer-events-none fixed" style={{ inset: ASSISTANT_FAB_MARGIN }} />
+            <AssistantSurface
+                open={open}
+                onOpenChange={setOpen}
+                mobile={mobile}
+                trigger={trigger}
+                displayName={displayName}
+                canConfigure={canConfigure}
+                slug={slug}
+                unavailableReason={available ? null : "Configure o provedor e o modelo do assistente para começar"}
+            />
+        </>
+    )
+}
