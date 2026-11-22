@@ -41,6 +41,7 @@ const END_LABELS: Record<SessionEndReason, string> = {
     etapa: "mudança de etapa do lead",
     inatividade: "inatividade (janela de 24 h)",
     desligado: "agente desligado",
+    limite_plano: "limite do plano atingido",
 }
 
 export async function findActiveSession(companyId: string | Types.ObjectId, conversationId: string | Types.ObjectId): Promise<IAgentSession | null> {

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { planLimitsMock, campaignPlanQuotaMock } from '../../../helpers/plan-limits'
 
 // Documento gravado na coleção em memória (leitura livre nas assertivas).
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -21,6 +22,8 @@ const mocks = vi.hoisted(() => ({
   publish: vi.fn(),
 }))
 
+vi.mock('@/features/company-plan/services/plan-limits', () => planLimitsMock())
+vi.mock('@/features/campaigns/dispatch/plan-quota', () => campaignPlanQuotaMock())
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/pusher/channels', () => ({ publishCompanyEvent: mocks.publish }))
@@ -49,6 +52,8 @@ vi.mock('@/features/campaigns/dispatch/recipient-sent', () => ({ applyRecipientS
 
 import { memoryCollection as collection } from '../../../helpers/mongo-memory'
 import { runCampaignDispatchTick } from '@/features/campaigns/dispatch/engine'
+import { consumeCampaignDispatch } from '@/features/campaigns/dispatch/plan-quota'
+import { PlanLimitError } from '@/features/company-plan/services/plan-limits'
 
 const campaign = (over: Record<string, unknown> = {}) => ({
   _id: CAMPAIGN, companyId: COMPANY, status: 'agendada', template: { templateId: 't1', nome: 'promo', idioma: 'pt_BR' },
@@ -193,6 +198,13 @@ describe('motor de disparo de campanhas', () => {
     await tick()
     expect(mocks.sendOutbound).not.toHaveBeenCalled()
     expect(stored()).toMatchObject({ status: 'pausada', disparo: { pausa: { motivo: 'TEMPLATE_DISABLED' } } })
+  })
+
+  it('limite do plano (ZC-12): agendada sem saldo de campanhas/destinatários no horário pausa com PLAN_LIMIT e não envia nada', async () => {
+    vi.mocked(consumeCampaignDispatch).mockRejectedValueOnce(new PlanLimitError({ feature: 'destinatarios_mes', plano: 'Lua', limite: 100, necessario: 300, saldo: 40 }, true))
+    await tick()
+    expect(mocks.sendOutbound).not.toHaveBeenCalled()
+    expect(stored()).toMatchObject({ status: 'pausada', disparo: { pausa: { motivo: 'PLAN_LIMIT', mensagem: expect.stringContaining('Esta operação precisa de 300, e restam 40.') }, lease: null } })
   })
 
   it('início no futuro: a campanha nem entra no ciclo', async () => {

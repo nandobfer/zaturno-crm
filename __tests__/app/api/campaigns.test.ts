@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { planLimitsMock, campaignPlanQuotaMock } from '../../helpers/plan-limits'
 import { NextRequest } from 'next/server'
+import { assertCampaignFitsPlan } from '@/features/campaigns/dispatch/plan-quota'
+import { PlanLimitError } from '@/features/company-plan/services/plan-limits'
+import { CampaignRecipient } from '@/lib/db/models/CampaignRecipient'
 
 const mocks = vi.hoisted(() => ({
   requireCompany: vi.fn(),
@@ -22,6 +26,8 @@ const chain = (value: unknown) => {
   return query
 }
 
+vi.mock('@/features/company-plan/services/plan-limits', () => planLimitsMock())
+vi.mock('@/features/campaigns/dispatch/plan-quota', () => campaignPlanQuotaMock())
 vi.mock('@/lib/auth/server', () => ({ requireCompany: mocks.requireCompany }))
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
 vi.mock('@/features/campaigns/dispatch/actions', () => ({ runDispatchAction: mocks.dispatchAction }))
@@ -131,6 +137,16 @@ describe('ciclo de vida', () => {
     expect($set['disparo.textoEnviado']).toBe('Olá, conheça a campanha Setembro')
     expect($set['disparo.lease']).toBeNull()
     expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ acao: 'APROVAR', depois: expect.objectContaining({ destinatarios: 1, autoaprovacao: true }) }))
+  })
+
+  it('aprovar com público acima do saldo do plano (ZC-12) → 409 PLAN_LIMIT_REACHED, descarta o público congelado e não muda o status', async () => {
+    mocks.campaign = campaign({ status: 'aguardando_aprovacao', submetidaPor: OTHER, template: { templateId: 't1', nome: 'promo', idioma: 'pt_BR', categoria: 'MARKETING' } })
+    mocks.audience.mockResolvedValue({ clientes: 1, contatos: 1, exclusoes: {}, incluidos: [{ id: 'a1a1a1a1a1a1a1a1a1a1a1a1', contatos: [{ id: 'b1b1b1b1b1b1b1b1b1b1b1b1', whatsappValido: true }] }] })
+    vi.mocked(assertCampaignFitsPlan).mockRejectedValueOnce(new PlanLimitError({ feature: 'destinatarios_mes', plano: 'Lua', limite: 0, necessario: 1, saldo: 0 }, true))
+    await expect(runCampaignAction(companyCtx(['gerente']), ID, 'approve')).rejects.toMatchObject({ status: 409, code: 'PLAN_LIMIT_REACHED' })
+    expect(assertCampaignFitsPlan).toHaveBeenCalledWith(IDS.companyA, 1)
+    expect(vi.mocked(CampaignRecipient.deleteMany)).toHaveBeenCalledTimes(2)
+    expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
   })
 
   it('aprovar sem nenhum contato com WhatsApp válido → 409 sem mudar o status', async () => {

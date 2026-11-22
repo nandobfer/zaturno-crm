@@ -16,8 +16,17 @@ import type { LandingContent } from '@/features/landing/schemas'
 import { PAGE_GUTTER_X } from '@/components/crm/page-gutter'
 
 const plans = [
-  { id: 'a', nome: 'Essencial', publico: 'Para começar', preco: 149, periodo: 'mensal' as const, beneficios: ['Atendimento pelo WhatsApp', 'Funil'], destaque: false },
-  { id: 'b', nome: 'Rede', publico: '', preco: 8990, periodo: 'anual' as const, beneficios: ['Filiais ilimitadas'], destaque: true },
+  {
+    id: 'a',
+    nome: 'Essencial',
+    publico: 'Para começar',
+    precoMensal: 0,
+    precoAnualMensal: 0,
+    precoAnualTotal: 0,
+    beneficios: [{ rotulo: 'Atendimento pelo WhatsApp', feature: 'agente_conversas_mes' as const, valor: 5 }, { rotulo: 'Até 100 clientes', feature: 'clientes' as const, valor: 100 }],
+    destaque: false,
+  },
+  { id: 'b', nome: 'Rede', publico: '', precoMensal: 50, precoAnualMensal: 45, precoAnualTotal: 540, beneficios: [{ rotulo: 'Filiais ilimitadas', feature: 'filiais' as const, valor: null }], destaque: true },
 ]
 
 afterEach(() => {
@@ -83,13 +92,17 @@ describe('página de apresentação (ZC-9)', () => {
     expect(screen.queryByTestId('particles-network')).toBeNull()
   })
 
-  it('planos: preço com o período, benefícios e o selo; no lugar do botão, "Em desenvolvimento" sem controle', () => {
+  it('planos: preço mensal e anual (ou "Grátis"), rótulos dos benefícios e o selo; no lugar do botão, "Em desenvolvimento" sem controle', () => {
     render(<LandingPage signedIn={false} signupOpen plans={plans} content={content} />)
     const cards = screen.getAllByTestId('landing-plan')
     expect(cards).toHaveLength(2)
     const rede = within(cards[1]!)
-    expect(rede.getByText('R$ 8.990,00')).toBeTruthy()
-    expect(rede.getByText('/ano')).toBeTruthy()
+    expect(rede.getByText('R$ 50/mês')).toBeTruthy()
+    expect(rede.getByText('ou R$ 45/mês no plano anual (R$ 540 por ano)')).toBeTruthy()
+    expect(rede.getByText('Filiais ilimitadas')).toBeTruthy()
+    expect(within(cards[0]!).getByText('Grátis')).toBeTruthy()
+    expect(within(cards[0]!).queryByText(/plano anual/)).toBeNull()
+    expect(screen.queryByText('Plano padrão')).toBeNull()
     expect(rede.getByText('Mais escolhido')).toBeTruthy()
     expect(rede.getByText('Em desenvolvimento')).toBeTruthy()
     expect(rede.queryByRole('button')).toBeNull()

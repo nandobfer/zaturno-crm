@@ -1,0 +1,55 @@
+"use client"
+
+import { motion, useReducedMotion } from "framer-motion"
+import { cn } from "@/lib/utils"
+import type { PlanUsageItemDto } from "../types"
+import { formatCount, formatDayTime } from "../utils/format"
+import { usageLevel, usagePercent, type UsageLevel } from "../utils/usage-level"
+
+const BAR: Record<UsageLevel, string> = { ok: "bg-success-bold", alerta: "bg-warning-bold", critico: "bg-danger-bold" }
+
+interface PlanUsageRowProps {
+    item: PlanUsageItemDto
+    limiares: { alerta: number; critico: number }
+}
+
+/** Um recurso do plano: "usado / limite" e a barra nas cores dos limiares; sem limite, só o uso (sem barra). */
+export function PlanUsageRow({ item, limiares }: PlanUsageRowProps) {
+    const reduceMotion = useReducedMotion()
+    const percent = usagePercent(item.usado, item.limite)
+    const level = usageLevel(percent, limiares)
+    const unavailable = item.limite === 0
+    const text = item.limite === null ? `${formatCount(item.usado)} · Ilimitado` : unavailable ? "Indisponível no seu plano" : `${formatCount(item.usado)} / ${formatCount(item.limite)}`
+    const daily = item.feature === "agente_conversas_dia" && item.janela
+    return (
+        <li className="flex flex-col gap-075" data-testid={`plan-usage-${item.feature}`} data-level={item.limite === null ? "ilimitado" : level}>
+            <div className="flex items-baseline justify-between gap-150">
+                <span className="text-body font-medium text-default">{item.label}</span>
+                <span className="text-body-small tabular-nums text-subtle">{text}</span>
+            </div>
+            {item.limite !== null && (
+                <div
+                    role="progressbar"
+                    aria-label={item.label}
+                    aria-valuemin={0}
+                    aria-valuemax={item.limite}
+                    aria-valuenow={Math.min(item.usado, item.limite)}
+                    aria-valuetext={text}
+                    className="relative h-100 w-full overflow-hidden rounded-circle bg-[var(--sp-border-bold)]"
+                >
+                    <motion.div
+                        className={cn("h-full rounded-circle", BAR[level])}
+                        initial={{ width: 0 }}
+                        animate={{ width: `${Math.min(percent ?? 0, 100)}%` }}
+                        transition={{ duration: reduceMotion ? 0 : 0.3, ease: "easeOut" }}
+                    />
+                </div>
+            )}
+            {daily && item.janela && (
+                <span className="text-body-small text-subtle">
+                    Janela atual: {formatDayTime(item.janela.inicio)} a {formatDayTime(item.janela.fim)}
+                </span>
+            )}
+        </li>
+    )
+}

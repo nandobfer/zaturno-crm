@@ -3,6 +3,7 @@
 import { useMemo, type ReactNode } from "react"
 import { buildGlobalNav } from "../navigation"
 import { AppShell } from "./AppShell"
+import { PlanLimitDialog } from "@/features/company-plan/components/PlanLimitDialog"
 import { APP_HOME_PATH } from "@/lib/auth/paths"
 
 /** "Zaturno › Administração › {página}" no topo das telas da administração (#188). */
@@ -36,6 +37,8 @@ export function GlobalShell({ area, companies, children }: GlobalShellProps) {
             trailRoot={area === "admin" ? ADMIN_TRAIL_ROOT : undefined}
         >
             {children}
+            {/* Limite do plano de uma empresa atingido numa ação da administração (ZC-12): o aviso, sem "Melhorar plano". */}
+            <PlanLimitDialog />
         </AppShell>
     )
 }

@@ -1,3 +1,4 @@
+import { PlanLimitError } from "@/features/company-plan/services/plan-limits"
 import type { NextRequest } from "next/server"
 import { fail, notFoundResponse, ok } from "@/lib/api/responses"
 import { findActiveCompanyBySlug } from "@/lib/auth/server"
@@ -82,6 +83,8 @@ export function inboundRoute(entidade: InboundEntity) {
             loggerFor({ companyId }).info({ entidade, token: guard.token.prefixo, tokenId: guard.token.id, tokenSistema: guard.token.sistema, recebidos: result.recebidos, criados: result.criados, atualizados: result.atualizados, ignorados }, "[entrada] Lote recebido")
             return ok<InboundResultDto>({ recebidos: result.recebidos, criados: result.criados, atualizados: result.atualizados, ignorados, detalhes: result.detalhes })
         } catch (error) {
+            // Limite do plano (ZC-12): o lote inteiro foi recusado sem gravar nada.
+            if (error instanceof PlanLimitError) return fail(error.status, error.message, error.code, error.details)
             logApiError({ route: req.nextUrl?.pathname ?? "", method: req.method, error, companyId })
             return fail(500, "Erro interno. Tente novamente.")
         }

@@ -139,6 +139,10 @@ Toda criação/alteração grava auditoria (`Empresa`, `CRIAR`/`ATUALIZAR`, só 
 e de "Crie sua empresa"), **Tema** (`companyThemeSchema`),
 **Regionais** e **Filiais** (com a importação por planilha). Empresa nova só tem Dados gerais até ser salva; as
 abas ficam montadas, então trocar de aba não perde o que foi digitado.
+**Plano (ZC-12)**: na aba Dados gerais de uma empresa salva, o card **Plano** mostra o plano em vigor e desde quando;
+com `companies.plan` escolhe "Plano padrão" ou um plano ativo + Cobrança Mensal/Anual, com confirmação (o ciclo
+recomeça) e auditoria `PlanoEmpresa`. Empresa nova nasce seguindo o plano padrão (`createCompany`). Regras em
+`modules/company-plan.md`.
 Na Tema, quem pode editar o cadastro (`companies.edit`, sem permissão nova):
 - cor da marca (seletor + hexadecimal), fundo do menu (Marca/Escuro/Claro), descrição (contador 0/80) e
   ícone (sempre escolhível: aparece no menu lateral e no seletor de CRM; no selo da barra e no cartão do

@@ -26,6 +26,8 @@ export const PAGE_TITLES = {
     opportunities: "Oportunidades",
     indicationResults: "Resultado das indicações",
     settings: "Configurações",
+    myPlan: "Meu plano",
+    planCatalog: "Planos",
     companies: "Empresas",
     users: "Usuários",
     roles: "Cadastro de perfis",

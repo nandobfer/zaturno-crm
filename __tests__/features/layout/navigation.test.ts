@@ -20,9 +20,9 @@ describe("navegação em seções (padrão SideNavigation do DS Zaturno)", () =>
             Marketing: ["Campanhas", "Ofertas", "Oportunidades", "Resultado"],
             Gestão: ["Carteiras"],
             Cadastros: ["Produtos", "Estoque", "Clientes", "Empresa", "Usuários"],
-            Empresa: ["Configurações"],
+            Empresa: ["Configurações", "Meu plano"],
         })
-        expect(COMPANY_NAV_ITEMS).toHaveLength(20)
+        expect(COMPANY_NAV_ITEMS).toHaveLength(21)
     })
 
     it("ZC-17: Cadastros › Empresa e Usuários só com as chaves da empresa", () => {

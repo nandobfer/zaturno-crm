@@ -1,3 +1,4 @@
+import { assertCanAdd } from "@/features/company-plan/services/plan-limits"
 import { DomainError } from "@/lib/auth/company-route"
 import { recordAudit } from "@/lib/audit/record"
 import { loggerFor } from "@/lib/logger"
@@ -250,6 +251,12 @@ export async function applyBranchImport(companyId: string, items: BranchImportIt
     return result
 }
 
+/** Importação inteira bloqueada quando as filiais novas (ativas) passam do saldo do plano (ZC-12, decisão do dono). */
+async function assertBranchImportFitsPlan(companyId: string, items: BranchImportItem[]): Promise<void> {
+    const novas = items.filter((item) => item.acao === "nova" && item.data && item.data.ativa !== false).length
+    if (novas > 0) await assertCanAdd(companyId, "filiais", novas, { batch: true })
+}
+
 /** Modelo da tela. */
 export function branchImportTemplate(): Uint8Array {
     return buildTemplateWorkbook(TEMPLATE_COLUMNS, "Filiais")
@@ -260,6 +267,7 @@ export async function validateBranchImport(companyId: string, rows: RawImportRow
     // Empresa antes: id inválido dá 404, não erro de conversão do Mongoose.
     await assertCompany(companyId)
     const items = await planBranchImport(companyId, rows)
+    await assertBranchImportFitsPlan(companyId, items)
     const preview = items.map((item) => ({
         linha: item.linha,
         status: item.acao,
@@ -274,6 +282,7 @@ export async function validateBranchImport(companyId: string, rows: RawImportRow
 export async function importBranches(companyId: string, rows: RawImportRow[], actor: Actor, arquivoNome?: string): Promise<ImportExecutionResult> {
     await assertCompany(companyId)
     const items = await planBranchImport(companyId, rows)
+    await assertBranchImportFitsPlan(companyId, items)
     const applied = await applyBranchImport(companyId, items, actor)
     const erros = [...items.filter((item) => item.acao === "erro").map((item) => ({ linha: item.linha, motivo: item.motivo ?? "Linha inválida" })), ...applied.erros]
     const result: ImportExecutionResult = { criadas: applied.criadas, atualizadas: applied.atualizadas, recusadas: erros.length, erros }

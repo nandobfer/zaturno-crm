@@ -1,0 +1,123 @@
+# Plano da empresa e limites de uso (ZC-12)
+
+Cada empresa tem um plano da integração **Planos** (`modules/integrations.md`) e o uso das features dela é limitado por
+esse plano, dentro do ciclo da assinatura. Código: `src/features/company-plan` (regras, serviços, hooks e telas),
+`src/features/plans` (planos, features e conversão), `src/lib/db/models/CompanyPlanUsage.ts` e o campo `plano` de
+`src/lib/db/models/Company.ts`.
+
+## Decisões do dono (ZC-12, issue #22, planejamento)
+
+| # | Dúvida | Decisão |
+|---|---|---|
+| D1 | Campanha agendada sem saldo no horário de disparo | **Pausa automática** `PLAN_LIMIT` ("Limite do plano atingido…"); nada é enviado; retomar é manual. Também confere ao aprovar e em Disparar/Retomar |
+| D2 | Cotações do Agente Vendedor | **Contam e bloqueiam**: a passagem segue sem cotação; o envio de cotação pelo agente falha e passa ao vendedor |
+| D3 | Filiais inativas | **Só as ativas contam**: inativar libera a vaga; reativar passa pelo limite. Não há exclusão de cliente/filial no sistema |
+| D4 | Quem recebe as folhas do Meu plano | **Admin** (coringa) e **Diretoria** (bootstrap + migração `company-plan-permissions`) |
+| D5 | Benefício antigo sem feature na migração | **Sai do plano** e o texto fica no log e na auditoria da migração |
+| D6 | Convite em lote e importação de filiais acima do saldo | **Bloqueio inteiro** (como a importação de clientes) |
+| D7 | Recursos do Meu plano | **As 8 features numéricas sempre aparecem**; não declarada ou "Ilimitado" mostra só o uso |
+
+## Features e contagem
+
+Catálogo fixo em `src/features/plans/features.ts` (`PLAN_FEATURES`). Benefício = rótulo livre (LP e telas) + feature +
+valor (`null` = "Ilimitado"). Valor **0** = recurso indisponível; feature **não declarada** = sem limite.
+
+| Feature (id) | Tipo | Contagem |
+|---|---|---|
+| Usuários incluídos (`usuarios`, mínimo 1) | total | usuários com vínculo à empresa (`atribuicao.extra.empresas.companyId`), ativos e inativos. Quem alcança todas as empresas pelo cargo sem vínculo não conta |
+| Clientes cadastrados (`clientes`) | total | clientes da empresa (não há exclusão) |
+| Filiais (`filiais`) | total | filiais **ativas** (D3) |
+| Cotações por mês (`cotacoes_mes`) | mensal | ao criar (inclusive pelo agente); cancelar não devolve |
+| Campanhas por mês (`campanhas_mes`) | mensal | na primeira entrada em disparo (`disparo.iniciadoEm`), uma vez por campanha; abortada depois do disparo conta; rascunho/devolvida não |
+| Destinatários por mês (`destinatarios_mes`) | mensal | público congelado da campanha, no disparo |
+| Agente Vendedor: conversas por mês (`agente_conversas_mes`) | mensal | ao abrir atendimento novo (`openSession`); retomada nas 24 h não conta |
+| Agente Vendedor: conversas por dia (`agente_conversas_dia`) | janela de 24 h | mesma regra; vale o limite que bater primeiro |
+| Vaga adicional de usuário (`vaga_adicional`) | preço R$/mês | só exibido (sem "Ilimitado") |
+
+- **Total**: contado ao vivo (`countTotalFeature`). Dois cadastros simultâneos podem passar o limite em 1 (risco aceito).
+- **Por período**: reserva atômica em `company_plan_usage` (um documento por empresa, feature e início da janela,
+  índice único), `$inc` condicionado ao saldo; várias features juntas são tudo-ou-nada (devolve o que já reservou).
+  Feature sem limite também conta (para o Meu plano). `releaseQuota` devolve quando a operação não acontece.
+
+## Plano da empresa e ciclo
+
+`companies.plano = { escolhidoId, cobranca, vigenteId, desde, descontinuado }` (gravado só por `company-plan-service` e
+`plans-change`):
+
+- `escolhidoId: null` = **segue o padrão vigente** (sempre "mensal"). Empresa sem o campo (anterior à regra) segue o padrão
+  a partir da primeira leitura; a migração já grava todas as empresas no dia em que a regra entra no ar. Empresa nova
+  segue o padrão desde a criação (`initialCompanyPlan` em `createCompany`).
+- **Ciclo** (`utils/cycle.ts`, relógio de Brasília, UTC−3 fixo): janelas mensais contadas da entrada (`desde`), nunca
+  encadeadas — entrada no dia 31 vira no último dia dos meses curtos; janela diária de 24 h a partir do horário de
+  entrada; vigência de 1 mês (mensal) ou 1 ano (anual). **Trocar de plano reinicia o ciclo e zera o consumo** (novo `desde`).
+- **Padrão mudou** (`applyPlansChange`, depois de gravar os planos): todas as empresas que seguem o padrão passam ao novo,
+  com `desde = agora`, auditoria `PlanoEmpresa` e evento.
+- **Plano escolhido desativado ou excluído**: a empresa guarda o retrato do plano e o fim da vigência
+  (`descontinuado.ate`); até lá continua nele e o Meu plano mostra "Este plano foi descontinuado e vale até dd/mm/aaaa.
+  Escolha outro plano."; depois volta ao padrão com ciclo novo começando em `ate`. Reativado antes, o aviso some.
+- `resolveCompanyPlan` (puro) aplica as mesmas regras na leitura; `getCompanyPlanContext` grava a correção com update
+  condicionado ao que leu (auditoria como `system`), então nada depende só da etapa pós-gravação.
+- **Troca manual** (Administração › Empresas › detalhe, aba Dados gerais, card **Plano**): "Plano padrão" ou um plano
+  ativo + Cobrança Mensal/Anual; confirmação ("O ciclo da empresa recomeça agora…"); `PATCH /api/companies/{id}/plan`
+  (`companies.plan`, sensível, separada de `companies.edit`); 400 `INVALID_PLAN` (inativo/inexistente) e
+  `PLAN_UNCHANGED`; auditoria `PlanoEmpresa`/`ATUALIZAR`. `GET` exige `companies.view`.
+
+## Aplicação dos limites (bloqueio sempre em 100%)
+
+Erro único `PlanLimitError` → **409 `PLAN_LIMIT_REACHED`**, `details: { feature, plano, limite, necessario, saldo, lote }`.
+Texto: "Seu plano {Plano} permite {limite} {recurso}. Para continuar, melhore o seu plano." — em lote acrescenta "Esta
+operação precisa de {n}, e restam {saldo}.". Vale igual dentro da empresa e na administração da plataforma.
+
+| Onde | Regra |
+|---|---|
+| `createUser`, `updateUser` (empresa nova no vínculo) | `assertUsersFit` por empresa |
+| Convite em lote (`reviewBatch`, `createBatch`, `retryBatch`) | lote inteiro (D6) |
+| `registerAccountWithCompany`, `completeCompanySetup` | **nunca** bloqueiam (primeiro usuário) |
+| `createBranch` (ativa), `updateBranch` (reativar) | `assertCanAdd("filiais")` |
+| Importação de filiais (prévia e gravação) | novas ativas, lote inteiro (D6) |
+| `createClient` (inclui o cliente novo do Atendimento, `linkContact`) | `assertCanAdd("clientes")` |
+| Importação de clientes (prévia e gravação) | novos por documento, lote inteiro; nada é gravado |
+| API de entrada de clientes (`applyExternalClients`) | clientes novos acima do saldo recusam o **lote inteiro**, inclusive as atualizações; `markSyncFailure` + log `warn`; a rota responde 409 (documentado no OpenAPI) |
+| `createQuote` | consome `cotacoes_mes` antes de gerar o código; falha ao gravar devolve |
+| Campanha: aprovar | confere campanhas + público (descarta o público congelado se não couber) |
+| Campanha: Disparar agora / tick (`agendada → em_disparo`) | consome (`dispatch/plan-quota.ts`); no tick sem saldo pausa `PLAN_LIMIT` (D1) |
+| Campanha: Retomar sem ter disparado | só confere |
+| Agente Vendedor (`handleInboundForAgent`, antes de `openSession`) | sem saldo: não abre, solta a conversa devolvida (`limite_plano`) e devolve `"fora"` (segue no Atendimento) |
+
+Empresa acima do limite não perde nada: só fica impedido criar novos.
+
+## Telas
+
+- **Aviso de bloqueio** (`PlanLimitDialog`): o axios do projeto dispara `PLAN_LIMIT_EVENT` em todo 409
+  `PLAN_LIMIT_REACHED`; o diálogo "Limite do plano atingido" mostra o texto do servidor e **"Melhorar plano"**
+  (`/{slug}/meu-plano/planos`, só com `company_plan.manage` e com empresa aberta). Montado no `CompanyShell` e no
+  `GlobalShell` (administração, sem botão).
+- **Faixa no topo** (`PlanUsageBanner`, dentro do topo medido do `AppShell`): com `company_plan.view`, quando algum
+  recurso está no vermelho (≥ segundo limiar): "Você já usou {x}% de {recurso} do seu plano." ou "Você atingiu o limite
+  de {recurso} do seu plano." + "Ver meu plano". Fechar guarda no `localStorage` (por slug) o dia e os recursos; volta no
+  dia seguinte ou quando outro recurso entra no vermelho.
+- **Meu plano** (`/[slug]/meu-plano`, menu Empresa › Meu plano, `company_plan.view`): card do plano (nome, para quem
+  serve, preço da cobrança, Mensal/Anual, "Ciclo atual: dd/mm a dd/mm", aviso de descontinuado, **"Alterar plano"** com
+  `company_plan.manage`); lista das 8 features com "usado / limite" e barra animada (Framer Motion) verde/amarela/vermelha
+  pelos limiares, "Ilimitado" só com o uso, limite 0 "Indisponível no seu plano", janela de 24 h atual nas conversas por
+  dia; bloco **Usuários** com "Vaga adicional: R$ … por usuário/mês" e "Contratar vagas" desabilitado com o selo
+  "Em desenvolvimento". Skeleton, erro com tentar novamente e vazio (sem planos cadastrados).
+- **Planos** (`/[slug]/meu-plano/planos`): o mesmo `LandingPlanCard` da LP com os planos ativos, mais o atual mesmo
+  descontinuado (selo "Plano atual" e botão desabilitado); os demais com "Em desenvolvimento". O selo do destaque é o
+  texto publicado da LP.
+
+## APIs e tempo real
+
+- `GET /api/{slug}/plan` (visão do Meu plano) e `GET /api/{slug}/plan/plans` (planos do app): `company_plan.view`;
+  autenticação → empresa (404 genérica) → permissão (403).
+- Eventos `plan-usage-updated` (`{ companyId, feature }`) e `company-plan-changed` (`{ companyId }`) no canal da empresa e
+  no de cada filial (`plan-events.ts`); `company_plan.view` entra em `COMPANY_RESOURCE_VIEW_KEYS`.
+  `useCompanyPlanRealtime` invalida as consultas.
+
+## Testes
+
+`__tests__/features/company-plan/*` (ciclo, resolução, limites, mudanças dos planos, serviço, telas, faixa e aviso),
+`__tests__/app/api/company-plan-routes.test.ts`, `__tests__/lib/api-plan-limit.test.ts`,
+`__tests__/lib/db/plans-features-and-default-migration.test.ts`, `__tests__/lib/db/company-plan-permissions-migration.test.ts`
+e os casos de regressão em cada ponto de bloqueio. `__tests__/helpers/plan-limits.ts` deixa os limites neutros nos testes
+que não tratam deles.

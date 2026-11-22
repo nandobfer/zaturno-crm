@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { planLimitsMock } from '../../helpers/plan-limits'
 import { NextRequest } from 'next/server'
 
 const mocks = vi.hoisted(() => ({
@@ -18,6 +19,7 @@ const chain = (value: unknown) => {
   return query
 }
 
+vi.mock('@/features/company-plan/services/plan-limits', () => planLimitsMock())
 vi.mock('@/lib/auth/server', () => ({ requireCompany: mocks.requireCompany }))
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn() }) }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
@@ -44,6 +46,7 @@ vi.mock('@/lib/db/models/Contact', () => ({
 import { POST as validateRoute } from '@/app/api/[slug]/clients/import/validate/route'
 import { POST as importRoute } from '@/app/api/[slug]/clients/import/route'
 import { companyCtx, IDS } from '../../helpers/auth'
+import { assertCanAdd, PlanLimitError } from '@/features/company-plan/services/plan-limits'
 
 /** CPF fictício gerado em tempo de execução (nenhum documento válido fica no repositório). */
 function fakeCpf(base: string): string {
@@ -242,6 +245,20 @@ describe('POST /api/{slug}/clients/import/validate', () => {
 })
 
 describe('POST /api/{slug}/clients/import', () => {
+  it('limite de clientes do plano (ZC-12): planilha com clientes novos acima do saldo é bloqueada inteira (prévia e gravação), sem gravar nada', async () => {
+    const limit = () => new PlanLimitError({ feature: 'clientes', plano: 'Lua', limite: 10, necessario: 1, saldo: 0 }, true)
+    vi.mocked(assertCanAdd).mockRejectedValueOnce(limit())
+    const preview = await validateRoute(request('http://x', [row()]), params)
+    expect(preview.status).toBe(409)
+    vi.mocked(assertCanAdd).mockRejectedValueOnce(limit())
+    const res = await importRoute(request('http://x', [row()]), params)
+    expect(res.status).toBe(409)
+    expect(await res.json()).toMatchObject({ code: 'PLAN_LIMIT_REACHED', error: expect.stringContaining('Esta operação precisa de 1, e restam 0.') })
+    expect(assertCanAdd).toHaveBeenCalledWith(IDS.companyA, 'clientes', 1, { batch: true })
+    expect(mocks.clientBulk).not.toHaveBeenCalled()
+    expect(mocks.recordAudit).not.toHaveBeenCalled()
+  })
+
   it('grava só as válidas por upsert (documento na empresa / celular no cliente) e audita os totais', async () => {
     const res = await importRoute(request('http://x', [row(), row({ documento: '000' })]), params)
     expect(res.status).toBe(200)

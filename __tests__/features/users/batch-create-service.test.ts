@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { planLimitsMock } from '../../helpers/plan-limits'
 
 const SENHA = vi.hoisted(() => 'Temp0rariaXyz')
 const mocks = vi.hoisted(() => ({
@@ -12,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   },
 }))
 
+vi.mock('@/features/company-plan/services/plan-limits', () => planLimitsMock())
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
@@ -20,6 +22,7 @@ vi.mock('@/features/users/services/user-admin-service', () => mocks.admin)
 vi.mock('@/lib/auth/password', () => ({ generateTemporaryPassword: () => SENHA }))
 
 import { createBatch, retryBatch, reviewBatch } from '@/features/users/services/batch-create-service'
+import { assertUsersFit, PlanLimitError } from '@/features/company-plan/services/plan-limits'
 import { DomainError } from '@/lib/auth/company-route'
 import type { AuthContext } from '@/lib/auth/context'
 
@@ -76,6 +79,16 @@ describe('revisão do cadastro em lote', () => {
 })
 
 describe('cadastrar em lote', () => {
+  it('limite de usuários do plano (ZC-12): o lote que passa do saldo é bloqueado inteiro, na revisão e no envio', async () => {
+    const limit = () => new PlanLimitError({ feature: 'usuarios', plano: 'Lua', limite: 3, necessario: 2, saldo: 1 }, true)
+    vi.mocked(assertUsersFit).mockRejectedValueOnce(limit())
+    await expect(reviewBatch(input, caller)).rejects.toMatchObject({ code: 'PLAN_LIMIT_REACHED', message: expect.stringContaining('Esta operação precisa de 2, e restam 1.') })
+    expect(assertUsersFit).toHaveBeenCalledWith([COMPANY], 2, { batch: true })
+    vi.mocked(assertUsersFit).mockRejectedValueOnce(limit())
+    await expect(createBatch(input, caller)).rejects.toMatchObject({ code: 'PLAN_LIMIT_REACHED' })
+    expect(mocks.admin.createAccountWithProfile).not.toHaveBeenCalled()
+  })
+
   it('cadastra cada pessoa nova com o celular e os mesmos acessos; audita', async () => {
     const result = await createBatch(input, caller)
 

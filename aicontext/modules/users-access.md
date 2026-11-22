@@ -224,6 +224,14 @@ conta criada pelo administrador sem vínculo nunca tem a marca e continua em "Ne
   (auditoria `Usuario`/`ATUALIZAR` com as empresas antes/depois). Falha depois da reserva → a empresa é removida e a
   marca volta. 201 `{ companyId, slug }`.
 
+## Limite de usuários do plano (ZC-12)
+
+Cadastrar usuário, incluir uma empresa no vínculo de quem já existe e o convite em lote passam pelo limite "Usuários
+incluídos" do plano de cada empresa vinculada (contam todos os vinculados, ativos e inativos; quem alcança todas as
+empresas pelo cargo sem vínculo não conta). O lote que passa do saldo é bloqueado inteiro, já na revisão. O autocadastro
+com a empresa e o "Crie sua empresa" do Google **nunca** são bloqueados (primeiro usuário). Regras em
+`modules/company-plan.md`.
+
 ## Primeiro administrador — `scripts/bootstrap-admin.ts`
 
 Não existe "primeiro usuário vira admin" nem webhook. O admin inicial é criado por script

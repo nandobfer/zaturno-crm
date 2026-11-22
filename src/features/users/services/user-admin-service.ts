@@ -1,3 +1,4 @@
+import { assertUsersFit, notifyTotalChanged } from "@/features/company-plan/services/plan-limits"
 import { Types } from "mongoose"
 import {
     canManageUser,
@@ -268,6 +269,8 @@ export async function createUser(input: UserCreateInput, caller: AuthContext): P
     await dbConnect()
     if (await User.exists({ email: input.email })) throw new DomainError(409, "Já existe um usuário com este e-mail", "EMAIL_TAKEN")
     await validateCompanyLinks(input.empresas)
+    // Limite de usuários do plano de cada empresa vinculada (ZC-12).
+    await assertUsersFit(input.empresas.map((link) => link.companyId))
     const cargos = (await resolveRoles(caller, input.cargos, [])) ?? []
     const locais = companyLinksOf(buildCrmAssignment([], await resolveLinkRoles(caller, input.empresas, [])))
     const assignment = buildCrmAssignment(cargos, locais)
@@ -286,6 +289,7 @@ export async function createUser(input: UserCreateInput, caller: AuthContext): P
         // Só o fato de a senha inicial ter sido definida; nunca o valor nem o hash.
         depois: { ...snapshot(row, cargos, locais), senhaInicial: true },
     })
+    for (const link of locais) notifyTotalChanged(link.companyId, "usuarios")
     return toDto(row, assignment, locais, await rolesMap([assignment]))
 }
 
@@ -324,7 +328,12 @@ export async function updateUser(id: string, input: UserUpdate, caller: AuthCont
     const nextLocais = companyLinksOf(next).filter((link) => !externalIds.has(link.companyId))
     // Grava também quando só a limpeza de filiais/regionais apagadas mudou algo (saneia a atribuição).
     const assignmentChanged = JSON.stringify(fullSnapshot(profile, next)) !== JSON.stringify(fullSnapshot(profile, current))
+    // Empresa que entra no vínculo passa pelo limite de usuários do plano dela (ZC-12).
+    const currentIds = new Set(companyLinksOf(current).map((link) => link.companyId))
+    const joined = nextLocais.map((link) => link.companyId).filter((companyId) => !currentIds.has(companyId))
+    if (assignmentChanged && joined.length > 0) await assertUsersFit(joined)
     if (assignmentChanged) await setAssignment(profile.authId, next)
+    for (const companyId of joined) notifyTotalChanged(companyId, "usuarios")
 
     const $set: Record<string, unknown> = {}
     if (input.nome !== undefined) $set.nome = input.nome

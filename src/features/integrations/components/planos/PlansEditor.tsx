@@ -7,12 +7,13 @@ import { EmptyState } from "@/components/zaturno/empty-state"
 import { SortableList } from "@/components/crm/sortable-list"
 import { UnsavedChangesDialog } from "@/components/feedback/UnsavedChangesDialog"
 import { useUnsavedChangesGuard } from "@/features/layout/hooks/useUnsavedChangesGuard"
-import { plansListSchema, type PlanInput } from "@/features/plans/schemas"
+import { plansListSchema, planThresholdsSchema, type PlanInput, type PlanThresholds } from "@/features/plans/schemas"
 import { useSavePlans } from "@/features/plans/hooks/usePlans"
 import type { PlansSettingsDto } from "@/features/plans/types"
 import { emptyPlan, reorderPlans, upsertPlan } from "@/features/plans/utils/plan-list"
 import { PlanFormModal } from "./PlanFormModal"
 import { PlanRow } from "./PlanRow"
+import { PlanThresholdsField } from "./PlanThresholdsField"
 import { useSectionDraft } from "../detail/section-draft"
 
 const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `plano-${Date.now()}`)
@@ -25,10 +26,11 @@ const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? c
 export function PlansEditor({ settings, canEdit }: { settings: PlansSettingsDto; canEdit: boolean }) {
     const save = useSavePlans()
     const [planos, setPlanos] = useState<PlanInput[]>(settings.planos)
+    const [limiares, setLimiares] = useState<PlanThresholds>(settings.limiares)
     const [editing, setEditing] = useState<{ plan: PlanInput; isNew: boolean } | null>(null)
     const [removing, setRemoving] = useState<PlanInput | null>(null)
     const [error, setError] = useState<string | null>(null)
-    const dirty = JSON.stringify(planos) !== JSON.stringify(settings.planos)
+    const dirty = JSON.stringify(planos) !== JSON.stringify(settings.planos) || JSON.stringify(limiares) !== JSON.stringify(settings.limiares)
 
     const persist = async (): Promise<boolean> => {
         const parsed = plansListSchema.safeParse(planos)
@@ -36,9 +38,14 @@ export function PlansEditor({ settings, canEdit }: { settings: PlansSettingsDto;
             setError(parsed.error.issues[0]?.message ?? "Revise os planos")
             return false
         }
+        const thresholds = planThresholdsSchema.safeParse(limiares)
+        if (!thresholds.success) {
+            setError(thresholds.error.issues[0]?.message ?? "Revise os limiares")
+            return false
+        }
         setError(null)
         try {
-            await save.mutateAsync({ planos: parsed.data, version: settings.version })
+            await save.mutateAsync({ planos: parsed.data, limiares: thresholds.data, version: settings.version })
             return true
         } catch {
             return false
@@ -46,6 +53,7 @@ export function PlansEditor({ settings, canEdit }: { settings: PlansSettingsDto;
     }
     const undo = () => {
         setPlanos(settings.planos)
+        setLimiares(settings.limiares)
         setError(null)
     }
     useSectionDraft({ dirty, pending: save.isPending, save: persist, undo })
@@ -93,9 +101,11 @@ export function PlansEditor({ settings, canEdit }: { settings: PlansSettingsDto;
                     </Button>
                 </div>
             )}
+            <PlanThresholdsField value={limiares} onChange={setLimiares} disabled={!canEdit} />
             <PlanFormModal
                 plan={editing?.plan ?? null}
                 isNew={editing?.isNew ?? false}
+                isCurrentDefault={Boolean(editing && planos.find((item) => item.id === editing.plan.id)?.padrao)}
                 onClose={() => setEditing(null)}
                 onSubmit={(plan) => {
                     setPlanos((list) => upsertPlan(list, plan))

@@ -44,6 +44,7 @@ export const PAUSE_REASON_LABEL: Record<string, string> = {
     ACCOUNT_RESTRICTED: "A conta ou o número de envio foi restringido pela Meta.",
     PAYMENT_REQUIRED: "A conta do WhatsApp Business na Meta tem um problema de pagamento.",
     SENDER_UNAVAILABLE: "O número de envio está indisponível (token inválido ou número inativo).",
+    PLAN_LIMIT: "Limite do plano atingido: o público passa do saldo de campanhas ou de destinatários do mês. Retome depois que o plano ou o ciclo mudar.",
 }
 
 export const THROTTLE_REASON_LABEL: Record<string, string> = {

@@ -1,4 +1,6 @@
 import { randomUUID } from "crypto"
+import { PlanLimitError, releaseQuota, type QuotaReservation } from "@/features/company-plan/services/plan-limits"
+import { consumeCampaignDispatch } from "./plan-quota"
 import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { Campaign, type ICampaign } from "@/lib/db/models/Campaign"
@@ -103,6 +105,16 @@ async function pauseCampaign(campaign: ICampaign, owner: string, motivo: string,
     await publishCampaign(campaign, "pausada")
 }
 
+/** Campanha agendada sem saldo do plano no horário de disparo: pausa automática `PLAN_LIMIT`; nada é enviado. */
+async function pauseScheduledForPlanLimit(campaign: ICampaign, owner: string, mensagem: string, now: Date) {
+    await Campaign.updateOne(
+        { _id: campaign._id, status: "agendada", "disparo.lease.owner": owner },
+        { $set: { status: "pausada", "disparo.pausa": { motivo: "PLAN_LIMIT", mensagem, desde: now }, "disparo.limitacao": null, "disparo.lease": null, "disparo.atualizadoEm": now } },
+    )
+    loggerFor({ companyId: String(campaign.companyId) }).warn({ campaignId: String(campaign._id), motivo: "PLAN_LIMIT" }, "[campaigns] Disparo pausado: limite do plano atingido")
+    await publishCampaign(campaign, "pausada")
+}
+
 async function concludeIfDone(campaign: ICampaign, owner: string, now: Date): Promise<boolean> {
     const pending = await CampaignRecipient.countDocuments({ companyId: campaign.companyId, campaignId: campaign._id, status: "pendente" })
     if (pending > 0) return false
@@ -139,11 +151,22 @@ async function processCampaign(leased: ICampaign, owner: string, deadline: numbe
     // Destinatário antigo com `envio: null`: o Mongo recusa `$set` em `envio.*` dentro de `null`.
     await CampaignRecipient.updateMany({ companyId: campaign.companyId, campaignId: campaign._id, envio: null }, { $set: { envio: { ...EMPTY_RECIPIENT_SEND } } })
     if (campaign.status === "agendada") {
-        campaign = ((await Campaign.findOneAndUpdate(
+        // Limites do plano (ZC-12): a primeira entrada em disparo consome; sem saldo, pausa com o motivo (decisão do dono).
+        let reservation: QuotaReservation | null = null
+        try {
+            reservation = await consumeCampaignDispatch(campaign, now)
+        } catch (error) {
+            if (!(error instanceof PlanLimitError)) throw error
+            await pauseScheduledForPlanLimit(campaign, owner, error.message, now)
+            return result
+        }
+        const moved = (await Campaign.findOneAndUpdate(
             { _id: campaign._id, status: "agendada", "disparo.lease.owner": owner },
             { $set: { status: "em_disparo", "disparo.iniciadoEm": campaign.disparo?.iniciadoEm ?? now, "disparo.atualizadoEm": now } },
             { returnDocument: "after" },
-        ).lean()) as ICampaign | null) ?? campaign
+        ).lean()) as ICampaign | null
+        if (!moved && reservation) await releaseQuota(reservation)
+        campaign = moved ?? campaign
         await publishCampaign(campaign, "em_disparo")
     }
     if (await concludeIfDone(campaign, owner, now)) return result

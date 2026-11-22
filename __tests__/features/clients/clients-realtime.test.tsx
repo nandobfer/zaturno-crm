@@ -4,10 +4,12 @@ import React from "react"
 import { render } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { planLimitsMock } from "../../helpers/plan-limits"
 
 const mocks = vi.hoisted(() => ({ handlers: {} as Record<string, () => void> }))
 /** Cada hook assina o canal por conta própria: o evento chama todos os que o assinam. */
 const fire = (event: string) => mocks.handlers[event]!()
+vi.mock("@/features/company-plan/services/plan-limits", () => planLimitsMock())
 vi.mock('@/features/garimpeiro/hooks/useGarimpeiro', () => ({ useGarimpeiroStatus: () => ({ data: undefined }), useGarimpeiroRealtime: () => undefined }))
 vi.mock('@/features/garimpeiro/hooks/useClientGarimpeiro', () => ({ useClientGarimpeiro: () => ({ data: undefined }), useClassHistory: () => ({ data: [] }), useClassExplanation: () => ({ data: null }) }))
 vi.mock("@/lib/pusher/useCompanyRealtime", () => ({

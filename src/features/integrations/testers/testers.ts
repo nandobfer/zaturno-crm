@@ -216,6 +216,8 @@ const testPlanos: IntegrationTester = async ({ emit }) => {
     const settings = await getPlansSettings()
     const ativos = settings.planos.filter((plano) => plano.ativo).length
     emit("success", settings.planos.length ? `${settings.planos.length} plano(s) cadastrado(s), ${ativos} ativo(s) na página inicial` : "Nenhum plano cadastrado: a seção Planos não aparece na página inicial")
+    const padrao = settings.planos.find((plano) => plano.padrao)
+    if (settings.planos.length) emit(padrao ? "success" : "warn", padrao ? `Plano padrão das empresas: ${padrao.nome}` : "Nenhum plano padrão: as empresas ficam sem limites")
     return "Planos carregados"
 }
 

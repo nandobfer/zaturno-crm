@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { planLimitsMock } from '../../helpers/plan-limits'
 
 const { mocks, lean, db, finds } = vi.hoisted(() => {
   // Banco simulado para as leituras em lote de vínculos (`find().select().lean()`).
@@ -42,6 +43,7 @@ const { mocks, lean, db, finds } = vi.hoisted(() => {
   }
 })
 
+vi.mock('@/features/company-plan/services/plan-limits', () => planLimitsMock())
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/db/models/User', () => {
   function User(this: Record<string, unknown>, data: Record<string, unknown>) {
@@ -68,6 +70,7 @@ vi.mock('@/features/users/services/account-admin', () => mocks.account)
 vi.mock('@/lib/companies/logo', () => ({ getCompanyLogoUrl: async (key?: string) => (key ? `https://s3.test/${key}` : null) }))
 
 import { createUser, deleteUser, listUsers, updateUser } from '@/features/users/services/user-admin-service'
+import { assertUsersFit, PlanLimitError } from '@/features/company-plan/services/plan-limits'
 import { buildAuthContext } from '@/lib/auth/context'
 import { makeRoleRow, makeUser, IDS } from '../../helpers/auth'
 
@@ -153,6 +156,12 @@ describe('cadastrar usuário', () => {
   it('não concede cargo acima do próprio (Gerente não dá Administrador)', async () => {
     await expect(createUser(novo({ cargos: ['role-admin'], empresas: [] }), gerente)).rejects.toMatchObject({ status: 403 })
   })
+  it('limite de usuários do plano (ZC-12): empresa no limite bloqueia o cadastro sem criar a conta', async () => {
+    vi.mocked(assertUsersFit).mockRejectedValueOnce(new PlanLimitError({ feature: 'usuarios', plano: 'Lua', limite: 2, necessario: 1, saldo: 0 }, false))
+    await expect(createUser(novo(), admin)).rejects.toMatchObject({ status: 409, code: 'PLAN_LIMIT_REACHED' })
+    expect(assertUsersFit).toHaveBeenCalledWith([IDS.companyA])
+    expect(mocks.account.createProfileWithAccount).not.toHaveBeenCalled()
+  })
 })
 
 describe('editar usuário', () => {
@@ -164,6 +173,15 @@ describe('editar usuário', () => {
     await updateUser(TARGET, { empresas }, admin)
     expect(mocks.account.setAssignment).toHaveBeenCalledWith('user_t', { roles: ['role-vendedor'], extra: { empresas } })
     expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ acao: 'ATUALIZAR', entidade: 'Usuario' }))
+  })
+
+  it('limite de usuários do plano (ZC-12): empresa nova no vínculo passa pelo limite; sem saldo, nada é gravado', async () => {
+    mocks.findById.mockResolvedValue(active)
+    mocks.account.getAssignment.mockResolvedValue({ roles: ['role-vendedor'], extra: { empresas: [] } })
+    vi.mocked(assertUsersFit).mockRejectedValueOnce(new PlanLimitError({ feature: 'usuarios', plano: 'Lua', limite: 2, necessario: 1, saldo: 0 }, false))
+    await expect(updateUser(TARGET, { empresas }, admin)).rejects.toMatchObject({ code: 'PLAN_LIMIT_REACHED' })
+    expect(assertUsersFit).toHaveBeenCalledWith([IDS.companyA])
+    expect(mocks.account.setAssignment).not.toHaveBeenCalled()
   })
 
   describe('perfis por empresa (ZC-17)', () => {

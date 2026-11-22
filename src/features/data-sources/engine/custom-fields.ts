@@ -21,33 +21,45 @@ export async function sourceCustomFields(companyId: string): Promise<CustomField
 const asStrings = (value: unknown): string[] => (Array.isArray(value) ? value : [value]).filter((item): item is string => typeof item === "string" && item.trim() !== "").map((item) => item.trim())
 
 /** Acrescenta às listas da fonte as opções novas do lote (até o limite); devolve as definições atualizadas. */
-export async function growSourceListOptions(companyId: string, defs: CustomFieldDto[], batch: ReadonlyArray<Record<string, unknown>>): Promise<CustomFieldDto[]> {
-    let grew = false
+export interface SourceListOptionsPlan {
+    /** Definições já com as opções novas (para validar o lote). */
+    defs: CustomFieldDto[]
+    /** Opções novas por campo, ainda não gravadas. */
+    added: Array<{ def: CustomFieldDto; opcoes: string[] }>
+}
+
+/** Calcula as opções novas das listas do lote, sem gravar nada (a gravação é `saveSourceListOptions`). */
+export function planSourceListOptions(defs: CustomFieldDto[], batch: ReadonlyArray<Record<string, unknown>>): SourceListOptionsPlan {
     const next: CustomFieldDto[] = []
+    const added: SourceListOptionsPlan["added"] = []
     for (const def of defs) {
         if (!LIST_TYPES.includes(def.tipo)) {
             next.push(def)
             continue
         }
         const known = new Set(def.opcoes.map(normalizeText))
-        const added: string[] = []
+        const opcoes: string[] = []
         for (const values of batch) {
             for (const option of asStrings(values[def.chave])) {
                 const key = normalizeText(option)
-                if (known.has(key) || def.opcoes.length + added.length >= CUSTOM_FIELD_LIMITS.opcoes) continue
+                if (known.has(key) || def.opcoes.length + opcoes.length >= CUSTOM_FIELD_LIMITS.opcoes) continue
                 known.add(key)
-                added.push(option)
+                opcoes.push(option)
             }
         }
-        if (added.length) {
-            grew = true
-            await CustomField.updateOne({ _id: def.id, companyId }, { $push: { opcoes: { $each: added } } })
-            loggerFor({ companyId }).info({ campo: def.chave, opcoes: added.length }, "[fontes] Opções novas no campo da fonte")
-        }
-        next.push({ ...def, opcoes: [...def.opcoes, ...added] })
+        if (opcoes.length) added.push({ def, opcoes })
+        next.push({ ...def, opcoes: [...def.opcoes, ...opcoes] })
     }
-    if (grew) await publishCompanyEvent({ companyId, filialId: null, event: CUSTOM_FIELDS_EVENT, payload: { entidade: "clientes" } })
-    return next
+    return { defs: next, added }
+}
+
+/** Grava as opções novas calculadas por `planSourceListOptions` e avisa as telas. */
+export async function saveSourceListOptions(companyId: string, plan: SourceListOptionsPlan): Promise<void> {
+    for (const { def, opcoes } of plan.added) {
+        await CustomField.updateOne({ _id: def.id, companyId }, { $push: { opcoes: { $each: opcoes } } })
+        loggerFor({ companyId }).info({ campo: def.chave, opcoes: opcoes.length }, "[fontes] Opções novas no campo da fonte")
+    }
+    if (plan.added.length) await publishCompanyEvent({ companyId, filialId: null, event: CUSTOM_FIELDS_EVENT, payload: { entidade: "clientes" } })
 }
 
 /**

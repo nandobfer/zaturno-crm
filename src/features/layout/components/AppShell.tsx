@@ -41,6 +41,8 @@ interface AppShellProps {
     badges?: NavBadges
     /** Sino dos alertas na barra superior (só no CRM). */
     notifications?: ReactNode
+    /** Faixa logo abaixo da simulação, dentro do topo medido (ex.: aviso de consumo do plano, ZC-12). */
+    banner?: ReactNode
     /**
      * Rotas (relativas a `basePath`) em tela cheia: menu recolhido ao entrar e conteúdo
      * sem padding nem rolagem da casca (a própria tela rola por painel, ex.: atendimento).
@@ -56,7 +58,7 @@ interface AppShellProps {
  * Shell do DS Zaturno: "Pular para o conteúdo" como primeiro foco; a gaveta fecha com Esc/fundo/link, devolve o
  * foco ao botão de menu e deixa o resto da tela inerte enquanto aberta.
  */
-export function AppShell({ area, menuScope = area, sections, areas, basePath, navLabel, company, trailRoot, homeHref, badges, notifications, immersiveHrefs = [], children }: AppShellProps) {
+export function AppShell({ area, menuScope = area, sections, areas, basePath, navLabel, company, trailRoot, homeHref, badges, notifications, banner, immersiveHrefs = [], children }: AppShellProps) {
     const pathname = usePathname()
     const reduceMotion = useReducedMotion()
     const immersive = immersiveHrefs.some((href) => isActiveHref(pathname, `${basePath}${href}`))
@@ -114,6 +116,7 @@ export function AppShell({ area, menuScope = area, sections, areas, basePath, na
                 {/* Topo medido para os avisos começarem abaixo da barra (useToastTopOffset). */}
                 <div ref={topBarRef} inert={drawerOpen} data-testid="app-top-bar" className="shrink-0">
                     <ViewAsBanner needsBranch={viewAs.needsBranch} onChooseBranch={viewAs.chooseBranch} />
+                    {banner}
                     <TopBar
                         company={company}
                         menuButtonRef={menuButtonRef}

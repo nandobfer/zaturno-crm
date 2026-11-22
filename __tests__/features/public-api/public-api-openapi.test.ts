@@ -145,3 +145,15 @@ describe('rotas públicas da documentação', () => {
     expect(getIntegrationDef('crm_api').managedSwaggerPath).toBe(PUBLIC_API_SPEC_PATH)
   })
 })
+
+describe('limite do plano na API de entrada de clientes (ZC-12)', () => {
+  it('o 409 de clientes documenta SOURCE_NOT_API e PLAN_LIMIT_REACHED (lote inteiro recusado) com exemplos', () => {
+    const spec = buildPublicApiSpec({ version: 'test' }) as { paths: Record<string, { post: { responses: Record<string, { description: string; content: Record<string, { examples?: Record<string, { value: { code: string } }> }> }> } }> }
+    const conflict = spec.paths['/api/entrada/v1/{slug}/clientes']!.post.responses['409']!
+    expect(conflict.description).toContain('PLAN_LIMIT_REACHED')
+    const examples = conflict.content['application/json']!.examples!
+    expect(Object.values(examples).map((example) => example.value.code).sort()).toEqual(['PLAN_LIMIT_REACHED', 'SOURCE_NOT_API'])
+    const products = spec.paths['/api/entrada/v1/{slug}/produtos']!.post.responses['409']!
+    expect(products.description).not.toContain('PLAN_LIMIT_REACHED')
+  })
+})

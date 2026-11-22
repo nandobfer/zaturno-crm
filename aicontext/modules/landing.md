@@ -38,8 +38,11 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
 3. **Recursos** (`#recursos`): cards (1 a 9) (`Card` do DS) com ícone do lucide, título de benefício e uma frase.
 4. **Como funciona** (`#como-funciona`): passos numerados (1 a 6).
 5. **Planos** (`#planos`): os planos **ativos** da integração "Planos", na ordem cadastrada: nome, para quem serve, preço
-   em reais com o período ("/mês" ou "/ano"), benefícios e o selo "Mais escolhido"; no lugar do botão, o selo **"Em
-   desenvolvimento"** (decisão do dono), sem controle. Sem plano ativo, a seção e a âncora não aparecem.
+   mensal e anual ("R$ 50/mês" e, abaixo, "ou R$ 45/mês no plano anual (R$ 540 por ano)"; tudo em 0 = **"Grátis"**,
+   ZC-12), os rótulos dos benefícios e o selo "Mais escolhido"; no lugar do botão, o selo **"Em desenvolvimento"**
+   (decisão do dono), sem controle. O selo "Plano padrão" nunca aparece aqui. Sem plano ativo, a seção e a âncora não
+   aparecem. O mesmo `LandingPlanCard` é usado na página de planos do app (`modules/company-plan.md`), com selo e rodapé
+   opcionais (`badge`, `footer`).
 6. **Convite final**: faixa com borda no neon, título, texto e botões.
 7. **Rodapé**: logo (leva a `/`), frase, "Zaturno · {ano}" (o mesmo rodapé do app, ZC-10), "Termos de uso" (`/termos`), "Política de
    privacidade" (`/privacidade`) e "Entrar" (sem sessão). Sem contato comercial (não há dado cadastrado).

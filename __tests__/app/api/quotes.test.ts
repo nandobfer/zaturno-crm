@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { planLimitsMock } from '../../helpers/plan-limits'
 import { NextRequest } from 'next/server'
 
 const mocks = vi.hoisted(() => ({
@@ -23,6 +24,7 @@ const chain = (value: unknown) => {
   return query
 }
 
+vi.mock('@/features/company-plan/services/plan-limits', () => planLimitsMock())
 vi.mock('@/lib/auth/server', () => ({ requireCompany: mocks.requireCompany }))
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn() }) }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
@@ -65,6 +67,7 @@ import { cancelQuote, createQuote, listQuoteCatalog, updateQuote } from '@/featu
 import { quotableFilter } from '@/features/offers/services/offer-service'
 import { AuthorizationError } from '@/lib/auth/errors'
 import { companyCtx } from '../../helpers/auth'
+import { consumeQuota, PlanLimitError, releaseQuota } from '@/features/company-plan/services/plan-limits'
 
 const LEAD = '0000000000000000000000a1'
 const PNEU = 'd0000000000000000000000d'
@@ -94,6 +97,28 @@ beforeEach(() => {
   mocks.proposalAggregate.mockResolvedValue([])
   mocks.proposalUpdateMany.mockResolvedValue({ modifiedCount: 0 })
   mocks.quoteFindOneAndUpdate.mockImplementation((_f: unknown, update: { $set: Record<string, unknown> }) => ({ ...openQuote(), ...update.$set }))
+})
+
+describe('limite de cotações por mês do plano (ZC-12)', () => {
+  it('criar consome 1 cotação do ciclo; no limite, nada é gravado', async () => {
+    mocks.offerFind.mockReturnValue([])
+    mocks.productFind.mockReturnValue([alinhamento])
+    const ctx = companyCtx(['gerente'])
+    await createQuote(ctx, LEAD, { itens: [{ productId: ALINHAMENTO, quantidade: 2 }] })
+    expect(consumeQuota).toHaveBeenCalledWith(String(ctx.companyId), [{ feature: 'cotacoes_mes', n: 1 }])
+    mocks.quoteSave.mockClear()
+    vi.mocked(consumeQuota).mockRejectedValueOnce(new PlanLimitError({ feature: 'cotacoes_mes', plano: 'Lua', limite: 3, necessario: 1, saldo: 0 }, false))
+    await expect(createQuote(ctx, LEAD, { itens: [{ productId: ALINHAMENTO, quantidade: 2 }] })).rejects.toMatchObject({ code: 'PLAN_LIMIT_REACHED', message: 'Seu plano Lua permite 3 cotações por mês. Para continuar, melhore o seu plano.' })
+    expect(mocks.quoteSave).not.toHaveBeenCalled()
+  })
+
+  it('falha ao gravar devolve a cotação reservada', async () => {
+    mocks.offerFind.mockReturnValue([])
+    mocks.productFind.mockReturnValue([alinhamento])
+    mocks.quoteSave.mockRejectedValueOnce(new Error('mongo fora'))
+    await expect(createQuote(companyCtx(['gerente']), LEAD, { itens: [{ productId: ALINHAMENTO, quantidade: 2 }] })).rejects.toThrow('mongo fora')
+    expect(releaseQuota).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('cotação aberta: qualquer produto ativo', () => {

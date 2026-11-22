@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { planLimitsBlockingMock } from '../../helpers/plan-limits'
 
 const mocks = vi.hoisted(() => ({
   claim: vi.fn(),
@@ -11,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   recordAudit: vi.fn(),
 }))
 
+vi.mock('@/features/company-plan/services/plan-limits', () => planLimitsBlockingMock())
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/db/models/User', () => ({
   User: { findOneAndUpdate: (...a: unknown[]) => ({ lean: () => mocks.claim(...a) }), updateOne: mocks.updateOne },
@@ -94,5 +96,11 @@ describe('"Crie sua empresa" do primeiro login com Google (ZC-11)', () => {
     await expect(completeCompanySetup(pending(), input)).rejects.toMatchObject({ code: 'SLUG_TAKEN' })
     expect(mocks.removeCompany).not.toHaveBeenCalled()
     expect(mocks.updateOne).toHaveBeenCalledWith(expect.anything(), { $set: { empresaPendente: true } })
+  })
+})
+
+describe('limite do plano (ZC-12)', () => {
+  it('"Crie sua empresa" nunca é bloqueado pelo limite de usuários: o primeiro usuário sempre entra', async () => {
+    await expect(completeCompanySetup(pending(), input)).resolves.toMatchObject({ companyId: NOVA })
   })
 })

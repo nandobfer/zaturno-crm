@@ -63,6 +63,7 @@ import { POST as produtosRoute } from '@/app/api/entrada/v1/[slug]/produtos/rout
 import { GET as statusRoute } from '@/app/api/entrada/v1/[slug]/status/route'
 import { POST as historicoRoute } from '@/app/api/entrada/v1/[slug]/historico-compras/route'
 import type { CompanyContext } from '@/lib/auth/context'
+import { PlanLimitError } from '@/features/company-plan/services/plan-limits'
 
 const COMPANY = 'aaaaaaaaaaaaaaaaaaaaaaaa'
 const ctx = { companyId: COMPANY, auth: { userId: 'u1', authId: 'k1' } } as unknown as CompanyContext
@@ -124,6 +125,18 @@ describe('rotas /api/entrada/v1/{slug}', () => {
     expect((await res.json()).data).toEqual({ recebidos: 2, criados: 1, atualizados: 0, ignorados: 1, detalhes: [{ indice: 1, codigo: 'C-2', motivo: 'documento inválido' }] })
     expect(mocks.clients).toHaveBeenCalledWith(expect.objectContaining({ companyId: COMPANY, source: API, desde: null, items: [{ codigoExterno: 'C-1' }, { codigoExterno: 'C-2' }] }))
     expect(mocks.publish).toHaveBeenCalledWith(expect.objectContaining({ companyId: COMPANY, event: 'data-sources-updated' }))
+  })
+
+  it('limite de clientes do plano (ZC-12): o lote inteiro é recusado com 409 PLAN_LIMIT_REACHED e o saldo em details', async () => {
+    mocks.clients.mockRejectedValueOnce(new PlanLimitError({ feature: 'clientes', plano: 'Lua', limite: 10, necessario: 3, saldo: 1 }, true))
+    const res = await clientesRoute(post('acme/clientes', { itens: [{ codigoExterno: 'C-1' }] }), params())
+    expect(res.status).toBe(409)
+    expect(await res.json()).toMatchObject({
+      success: false,
+      code: 'PLAN_LIMIT_REACHED',
+      error: 'Seu plano Lua permite 10 clientes cadastrados. Para continuar, melhore o seu plano. Esta operação precisa de 3, e restam 1.',
+      details: { feature: 'clientes', limite: 10, necessario: 3, saldo: 1, lote: true },
+    })
   })
 
   it('slug com a barra colada (`/acme`, como no Swagger) funciona igual', async () => {

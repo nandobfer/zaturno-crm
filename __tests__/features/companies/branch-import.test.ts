@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { planLimitsMock } from '../../helpers/plan-limits'
 import { NextRequest } from 'next/server'
 
 const mocks = vi.hoisted(() => ({
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   getAuthContext: vi.fn(),
 }))
 
+vi.mock('@/features/company-plan/services/plan-limits', () => planLimitsMock())
 vi.mock('@/features/companies/services/branch-service', () => ({
   listBranches: mocks.listBranches,
   createBranch: mocks.createBranch,
@@ -26,6 +28,7 @@ vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info:
 
 import { applyBranchImport, planBranchImport } from '@/features/companies/services/branch-import'
 import { DomainError } from '@/lib/auth/company-route'
+import { assertCanAdd, PlanLimitError } from '@/features/company-plan/services/plan-limits'
 import { POST as validateRoute } from '@/app/api/companies/[id]/branches/import/validate/route'
 import { POST as importRoute } from '@/app/api/companies/[id]/branches/import/route'
 
@@ -231,5 +234,37 @@ describe('rotas /api/companies/{id}/branches/import', () => {
     expect(mocks.recordAudit).toHaveBeenCalledWith(
       expect.objectContaining({ companyId: COMPANY, entidade: 'ImportacaoFiliais', acao: 'IMPORTAR', depois: expect.objectContaining({ arquivoNome: 'filiais.xlsx', criadas: 1, recusadas: 1 }) }),
     )
+  })
+})
+
+describe('limite de filiais do plano na importação (ZC-12, bloqueio inteiro)', () => {
+  const limit = () => new PlanLimitError({ feature: 'filiais', plano: 'Lua', limite: 3, necessario: 2, saldo: 1 }, true)
+  // 2 novas (A, B), 2 atualizações (TOLEDO ativa, CAMBE inativa) e 1 erro (C, UF inválida): só as novas contam.
+  const rows = () => [row('A'), row('B'), row('TOLEDO', { cidade: 'Toledo nova' }), row('CAMBE', { cidade: 'Cambé nova' }), row('C', { uf: 'XX' })]
+
+  it('prévia e gravação com filiais novas acima do saldo: 409 PLAN_LIMIT_REACHED, nada gravado nem auditado', async () => {
+    mocks.getAuthContext.mockResolvedValue(auth(['branches.import']))
+    vi.mocked(assertCanAdd).mockRejectedValueOnce(limit())
+    const preview = await validateRoute(request('/validate', rows()), params)
+    expect(preview.status).toBe(409)
+    expect(assertCanAdd).toHaveBeenLastCalledWith(COMPANY, 'filiais', 2, { batch: true })
+    vi.mocked(assertCanAdd).mockRejectedValueOnce(limit())
+    const res = await importRoute(request('', rows()), params)
+    expect(res.status).toBe(409)
+    expect(await res.json()).toMatchObject({ code: 'PLAN_LIMIT_REACHED', error: expect.stringContaining('Esta operação precisa de 2, e restam 1.') })
+    expect(assertCanAdd).toHaveBeenLastCalledWith(COMPANY, 'filiais', 2, { batch: true })
+    expect(mocks.createBranch).not.toHaveBeenCalled()
+    expect(mocks.updateBranch).not.toHaveBeenCalled()
+    expect(mocks.createRegion).not.toHaveBeenCalled()
+    expect(mocks.recordAudit).not.toHaveBeenCalled()
+  })
+
+  it('só atualizações (inclusive de filial inativa) e linhas com erro não passam pelo limite', async () => {
+    mocks.getAuthContext.mockResolvedValue(auth(['branches.import']))
+    vi.mocked(assertCanAdd).mockClear()
+    await validateRoute(request('/validate', [row('TOLEDO', { cidade: 'Toledo nova' }), row('CAMBE', { cidade: 'Cambé nova' }), row('C', { uf: 'XX' })]), params)
+    await importRoute(request('', [row('TOLEDO', { cidade: 'Toledo nova' }), row('CAMBE', { cidade: 'Cambé nova' })]), params)
+    expect(assertCanAdd).not.toHaveBeenCalled()
+    expect(mocks.updateBranch).toHaveBeenCalled()
   })
 })
