@@ -106,6 +106,8 @@ export const COMPANY_NAV: readonly NavSectionDef[] = [
             { href: "/produtos", label: "Produtos", title: PAGE_TITLES.products, icon: Package, requires: ["products.view"] },
             { href: "/estoque", label: "Estoque", title: PAGE_TITLES.stock, icon: Warehouse, requires: ["stock.view"], feature: "stock" },
             { href: "/clientes", label: "Clientes", title: PAGE_TITLES.clients, icon: Contact, requires: ["clients.view"] },
+            { href: "/empresa", label: "Empresa", title: PAGE_TITLES.companyData, icon: Building2, requires: ["company.data.view"] },
+            { href: "/usuarios", label: "Usuários", title: PAGE_TITLES.companyUsers, icon: Users, requires: ["company.users.view"] },
         ],
     },
     {

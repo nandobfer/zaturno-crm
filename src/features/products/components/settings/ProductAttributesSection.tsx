@@ -41,7 +41,7 @@ export function ProductAttributesSection({ canManage }: { canManage: boolean }) 
                 title="Atributos do produto"
                 description={
                     <>
-                        O que importa no seu ramo para filtrar e comparar produtos (medida, linha, aplicação…), preenchido em “Informações adicionais” no cadastro, na planilha e pela fonte. Atributos internos nunca vão ao Agente Vendedor. {ativos} de {data.limite} atributos ativos.
+                        O que importa no seu ramo para filtrar e comparar produtos (medida, linha, aplicação…), preenchido em “Informações adicionais” no cadastro, na planilha e pela fonte. Atributos internos nunca vão ao Agente Atendente. {ativos} de {data.limite} atributos ativos.
                         {!canManage && " Para criar ou alterar atributos, é preciso a permissão de gerenciar as configurações de produtos."}
                     </>
                 }

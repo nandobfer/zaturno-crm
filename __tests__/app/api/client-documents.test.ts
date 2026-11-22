@@ -116,9 +116,9 @@ describe('GET /api/{slug}/clients/{id}/documents', () => {
 
     const body = await (await GET(req(), params)).json()
     const cot = body.data.find((doc: { id: string }) => doc.id === ACCEPTED)
-    expect(cot).toMatchObject({ tipo: 'cotacao', codigo: 'COT-000001', situacao: 'aprovada', total: 6395.6, itens: 2, montadaPeloAgente: true, criadaPor: 'Agente Vendedor', filialNome: 'Cambé', ultimoEnvio: { id: 's1', status: 'entregue' } })
+    expect(cot).toMatchObject({ tipo: 'cotacao', codigo: 'COT-000001', situacao: 'aprovada', total: 6395.6, itens: 2, montadaPeloAgente: true, criadaPor: 'Agente Atendente', filialNome: 'Cambé', ultimoEnvio: { id: 's1', status: 'entregue' } })
     // Colunas da tabela: envio pelo agente, com a validade do envio.
-    expect(cot).toMatchObject({ documentoKey: `cotacao:${ACCEPTED}`, enviadaEm: '2026-10-20T20:06:00.000Z', vencimento: '2026-10-27T20:06:00.000Z', responsavelNome: 'Agente Vendedor', naoEnviada: false })
+    expect(cot).toMatchObject({ documentoKey: `cotacao:${ACCEPTED}`, enviadaEm: '2026-10-20T20:06:00.000Z', vencimento: '2026-10-27T20:06:00.000Z', responsavelNome: 'Agente Atendente', naoEnviada: false })
     expect(body.data.find((doc: { id: string }) => doc.id === QUOTE)).toMatchObject({ situacao: 'cancelada', cancelamento: { origem: 'conversao', por: 'Helena', cotacaoAceita: 'COT-000001' } })
     expect(body.data.find((doc: { id: string }) => doc.id === 'p1')).toMatchObject({ tipo: 'proposta', cancelada: true, cancelamento: { cotacao: 'COT-000002', origem: 'conversao', cotacaoAceita: 'COT-000001' } })
     // Mais recentes primeiro, cotações e propostas misturadas.

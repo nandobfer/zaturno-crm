@@ -31,7 +31,7 @@ export function SummaryFeatureTab({ onDirtyChange, readOnly }: { onDirtyChange: 
         <FeatureFormShell
             id="ai-summary-enabled"
             label="Resumo"
-            description="Dá acabamento à necessidade da nota de passagem do Agente Vendedor. Desligado, o texto é cortado no tamanho máximo"
+            description="Dá acabamento à necessidade da nota de passagem do Agente Atendente. Desligado, o texto é cortado no tamanho máximo"
             enabled={form.watch("enabled")}
             onEnabledChange={(value) => form.setValue("enabled", value, { shouldDirty: true, shouldValidate: true })}
             availability={data.availability}

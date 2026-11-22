@@ -173,7 +173,7 @@ async function processForCompany(target: CompanyTarget, event: InboundEvent, inb
     const agentOutcome = conversation.responsavelId || kind
         ? "fora"
         : await handleInboundForAgent(conversation, message).catch((error: unknown) => {
-              log.warn({ err: error, conversationId: String(conversation._id) }, "[whatsapp] Falha ao encaminhar ao Agente Vendedor")
+              log.warn({ err: error, conversationId: String(conversation._id) }, "[whatsapp] Falha ao encaminhar ao Agente Atendente")
               return "fora" as const
           })
     if (!conversation.responsavelId && agentOutcome === "fora") {

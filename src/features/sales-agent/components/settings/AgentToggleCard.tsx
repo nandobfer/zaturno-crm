@@ -13,6 +13,7 @@ import type { SalesAgentSettingsDto } from "../../types"
 import type { EnableTab } from "../../utils/rules"
 import { missingMessage } from "../../utils/rules"
 import { useToggleSalesAgent } from "../../hooks/useSalesAgent"
+import { SALES_AGENT_NAME } from "../../constants"
 
 const reveal = { initial: { opacity: 0, height: 0 }, animate: { opacity: 1, height: "auto" }, exit: { opacity: 0, height: 0 }, transition: { duration: 0.2 } }
 
@@ -40,7 +41,7 @@ export function AgentToggleCard({ data, onGoTo }: { data: SalesAgentSettingsDto;
             <CardContent className="space-y-3 pt-6">
                 <ToggleCard
                     id="sales-agent-enabled"
-                    label="Agente Vendedor"
+                    label={SALES_AGENT_NAME}
                     description="Atende sozinho no WhatsApp os leads em Prospecção e Lead, qualifica, recomenda e passa ao vendedor com o resumo e a cotação montada."
                     checked={data.ativo}
                     onCheckedChange={(next) => {

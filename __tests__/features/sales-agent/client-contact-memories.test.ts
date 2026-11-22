@@ -48,7 +48,7 @@ const CT_OTHER = 'c3c3c3c3c3c3c3c3c3c3c3c3'
 async function seed(contactId: string, text: string): Promise<string> {
   const channel = contactChannel(IDS.companyA, contactId)
   env.fake.addChannel(channel)
-  const response = await env.fake.fetch('https://engramind.test/v1/memories', { method: 'POST', headers: { Authorization: `Bearer ${env.values.agentToken}` }, body: JSON.stringify({ channel, text, origin: { source: 'agente-vendedor', label: 'Agente Vendedor' } }) })
+  const response = await env.fake.fetch('https://engramind.test/v1/memories', { method: 'POST', headers: { Authorization: `Bearer ${env.values.agentToken}` }, body: JSON.stringify({ channel, text, origin: { source: 'agente-vendedor', label: 'Agente Atendente' } }) })
   return ((await response.json()) as { memory: { id: string } }).memory.id
 }
 

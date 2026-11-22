@@ -49,7 +49,10 @@ export interface AdminUserDto {
     /** Celular em E.164 só com dígitos (vazio em usuários antigos). */
     telefone: string
     cargos: { id: string; nome: string; cor: string }[]
-    empresas: { companyId: string; filiais: string[]; regionais: string[] }[]
+    /** Vínculos; `cargos` = perfis NESTA empresa (vazio = usa os perfis globais, ZC-17). */
+    empresas: { companyId: string; filiais: string[]; regionais: string[]; cargos?: string[] }[]
+    /** Perfis por empresa, com nome e cor (só os vínculos com perfil próprio). */
+    cargosPorEmpresa: { companyId: string; cargos: { id: string; nome: string; cor: string }[] }[]
     /** Nenhum perfil ativo restringe o escopo `empresa`: acessa todas as empresas ativas. */
     acessoTodasEmpresas: boolean
     ultimoAcesso: string | null
@@ -78,21 +81,23 @@ async function toDto(
     caller?: AuthContext,
 ): Promise<AdminUserDto> {
     const targetRoles = assignment.roles.map((id) => roles.get(id)).filter((role): role is RoleLike => Boolean(role))
+    const roleChip = (id: string) => {
+        const role = roles.get(id)
+        return { id, nome: role?.nome ?? "Perfil removido", cor: role?.cor ?? "cinza" }
+    }
     return {
         id: String(profile._id),
         nome: profile.nome,
         email: profile.email,
         ativo: profile.ativo,
         telefone: profile.telefone ?? "",
-        cargos: assignment.roles.map((id) => {
-            const role = roles.get(id)
-            return { id, nome: role?.nome ?? "Perfil removido", cor: role?.cor ?? "cinza" }
-        }),
+        cargos: assignment.roles.map(roleChip),
         empresas,
+        cargosPorEmpresa: empresas.flatMap((link) => (link.cargos?.length ? [{ companyId: link.companyId, cargos: link.cargos.map(roleChip) }] : [])),
         acessoTodasEmpresas: resolveCompanyAccess(targetRoles.filter((role) => role.ativo !== false)) === "all",
         ultimoAcesso: profile.ultimoAcesso ? profile.ultimoAcesso.toISOString() : null,
         fotoUrl: (await getCompanyLogoUrl(profile.fotoKey)) ?? "",
-        gerenciavel: caller ? canManageUser(caller.roles, targetRoles) : true,
+        gerenciavel: caller ? canManageUser(caller.roles, hierarchyRoles(assignment, roles)) : true,
     }
 }
 
@@ -102,16 +107,32 @@ export const snapshot = (profile: Pick<ProfileRow, "nome" | "ativo" | "telefone"
     telefone: profile.telefone ?? "",
     cargos: [...roles].sort(),
     empresas: empresas
-        .map((link) => `${link.companyId}:${[...link.filiais].sort().join(",")}${link.regionais.length ? `|regionais:${[...link.regionais].sort().join(",")}` : ""}`)
+        .map(
+            (link) =>
+                `${link.companyId}:${[...link.filiais].sort().join(",")}${link.regionais.length ? `|regionais:${[...link.regionais].sort().join(",")}` : ""}${
+                    link.cargos?.length ? `|perfis:${[...link.cargos].sort().join(",")}` : ""
+                }`,
+        )
         .sort(),
 })
 
 const fullSnapshot = (profile: Pick<ProfileRow, "nome" | "ativo" | "telefone">, assignment: CrmAssignment) =>
     snapshot(profile, assignment.roles, companyLinksOf(assignment))
 
-async function rolesMap(assignments: Iterable<CrmAssignment>) {
-    const ids = [...new Set([...assignments].flatMap((assignment) => assignment.roles))]
+/** Perfis globais e por empresa das atribuições, por id (uma consulta). */
+export async function rolesMap(assignments: Iterable<CrmAssignment>) {
+    const ids = [...new Set([...assignments].flatMap((assignment) => [...assignment.roles, ...companyLinksOf(assignment).flatMap((link) => link.cargos ?? [])]))]
     return new Map((await getRolesByIds(ids)).map((role) => [role.id, role]))
+}
+
+/**
+ * Perfis que contam na HIERARQUIA (ZC-17): os globais MAIS os de cada empresa (ou só os de `companyId`). Leitura
+ * protetora: ninguém administra quem tem, em algum lugar, um perfil acima do seu.
+ */
+export function hierarchyRoles(assignment: CrmAssignment, roles: ReadonlyMap<string, RoleLike>, companyId?: string): RoleLike[] {
+    const links = companyLinksOf(assignment).filter((link) => !companyId || link.companyId === companyId)
+    const ids = [...new Set([...assignment.roles, ...links.flatMap((link) => link.cargos ?? [])])]
+    return ids.map((id) => roles.get(id)).filter((role): role is RoleLike => Boolean(role) && role!.ativo !== false)
 }
 
 interface CompanyLinkSplit {
@@ -160,13 +181,14 @@ async function companyLinkSplitter(links: readonly CompanyLink[]): Promise<(list
                 companyId: link.companyId,
                 filiais: link.filiais.filter((id) => branchOwner.get(id) === link.companyId),
                 regionais: link.regionais.filter((id) => regionOwner.get(id) === link.companyId),
+                ...(link.cargos?.length ? { cargos: link.cargos } : {}),
             })
         }
         return split
     }
 }
 
-async function splitCompanyLinks(links: readonly CompanyLink[]): Promise<CompanyLinkSplit> {
+export async function splitCompanyLinks(links: readonly CompanyLink[]): Promise<CompanyLinkSplit> {
     return (await companyLinkSplitter(links))(links)
 }
 
@@ -186,7 +208,7 @@ export async function listUsers(caller?: AuthContext): Promise<AdminUserDto[]> {
 }
 
 /** Valida que cada empresa existe e que as filiais e regionais (ativas) pertencem à própria empresa. */
-export async function validateCompanyLinks(links: UserInput["empresas"]): Promise<void> {
+export async function validateCompanyLinks(links: readonly Pick<CompanyLink, "companyId" | "filiais" | "regionais">[]): Promise<void> {
     if (links.length === 0) return
     const companyIds = links.map((link) => link.companyId)
     const found = await Company.countDocuments({ _id: { $in: companyIds } })
@@ -219,6 +241,22 @@ export async function resolveRoles(caller: AuthContext, requested: string[] | un
     return result.status === "ok" ? result.cargos : undefined
 }
 
+type LinkInput = UserInput["empresas"][number]
+
+/**
+ * Perfis por empresa pedidos nos vínculos (ZC-17): ausentes mantêm os atuais; os pedidos passam pela mesma regra
+ * de concessão do perfix (ninguém concede perfil acima do próprio). Devolve os vínculos completos.
+ */
+export async function resolveLinkRoles(caller: AuthContext, links: readonly LinkInput[], current: readonly CompanyLink[]): Promise<CompanyLink[]> {
+    const result: CompanyLink[] = []
+    for (const link of links) {
+        const atual = current.find((item) => item.companyId === link.companyId)?.cargos ?? []
+        const cargos = link.cargos === undefined ? atual : ((await resolveRoles(caller, link.cargos, atual)) ?? atual)
+        result.push({ companyId: link.companyId, filiais: link.filiais, regionais: link.regionais, ...(cargos.length ? { cargos } : {}) })
+    }
+    return result
+}
+
 type NewProfileInput = Pick<UserInput, "nome" | "email" | "telefone" | "ativo"> & { senha?: string | null }
 
 /** Usuário NOVO criado pela administração: conta (com a senha inicial), perfil e atribuição. */
@@ -231,7 +269,7 @@ export async function createUser(input: UserCreateInput, caller: AuthContext): P
     if (await User.exists({ email: input.email })) throw new DomainError(409, "Já existe um usuário com este e-mail", "EMAIL_TAKEN")
     await validateCompanyLinks(input.empresas)
     const cargos = (await resolveRoles(caller, input.cargos, [])) ?? []
-    const locais = companyLinksOf(buildCrmAssignment([], input.empresas))
+    const locais = companyLinksOf(buildCrmAssignment([], await resolveLinkRoles(caller, input.empresas, [])))
     const assignment = buildCrmAssignment(cargos, locais)
     const row = await createAccountWithProfile(
         { nome: input.nome, email: input.email, telefone: input.telefone, ativo: input.ativo, senha: input.senha },
@@ -258,7 +296,7 @@ export async function updateUser(id: string, input: UserUpdate, caller: AuthCont
     if (!profile) throw new DomainError(404, "Usuário não encontrado")
 
     const current = await getAssignment(profile.authId)
-    if (!canManageUser(caller.roles, await getRolesByIds(current.roles))) {
+    if (!canManageUser(caller.roles, hierarchyRoles(current, await rolesMap([current])))) {
         throw new DomainError(403, "Este usuário tem um perfil acima do seu", "HIERARCHY")
     }
 
@@ -275,7 +313,14 @@ export async function updateUser(id: string, input: UserUpdate, caller: AuthCont
     const telefoneMudou = input.telefone !== undefined && (await saveUserPhone(profile, input.telefone))
     const atual = telefoneMudou ? { ...profile, telefone: input.telefone } : profile
 
-    const next = buildCrmAssignment(cargos ?? current.roles, [...(input.empresas ?? locais), ...externos])
+    // Os próprios perfis por empresa também não mudam pela própria edição (como os globais).
+    const pedidas = input.empresas
+        ? isSelf
+            ? input.empresas.map((link) => ({ ...link, cargos: undefined }))
+            : input.empresas
+        : undefined
+    const empresas = pedidas ? await resolveLinkRoles(caller, pedidas, companyLinksOf(current)) : locais
+    const next = buildCrmAssignment(cargos ?? current.roles, [...empresas, ...externos])
     const nextLocais = companyLinksOf(next).filter((link) => !externalIds.has(link.companyId))
     // Grava também quando só a limpeza de filiais/regionais apagadas mudou algo (saneia a atribuição).
     const assignmentChanged = JSON.stringify(fullSnapshot(profile, next)) !== JSON.stringify(fullSnapshot(profile, current))
@@ -309,7 +354,7 @@ export async function deleteUser(id: string, caller: AuthContext): Promise<void>
     if (!profile) throw new DomainError(404, "Usuário não encontrado")
 
     const current = await getAssignment(profile.authId)
-    if (!canManageUser(caller.roles, await getRolesByIds(current.roles))) {
+    if (!canManageUser(caller.roles, hierarchyRoles(current, await rolesMap([current])))) {
         throw new DomainError(403, "Você não pode excluir um usuário acima do seu perfil", "HIERARCHY")
     }
 
@@ -339,11 +384,12 @@ export interface AssignableRoleDto {
     motivo: string | null
 }
 
-export async function listAssignableRoles(caller: AuthContext): Promise<AssignableRoleDto[]> {
+/** Perfis ativos para escolher no formulário; `only` limita a lista (ex.: só os restritos à empresa, ZC-17). */
+export async function listAssignableRoles(caller: AuthContext, only?: (role: RoleLike) => boolean): Promise<AssignableRoleDto[]> {
     await dbConnect()
     const rows = (await Role.find({ ativo: true }).lean()) as unknown as Array<Record<string, unknown>>
     const descricaoById = new Map(rows.map((row) => [String(row._id), typeof row.descricao === "string" && row.descricao ? row.descricao : null]))
-    const roles = (await comPosicao(rows)).map(toRoleLike)
+    const roles = (await comPosicao(rows)).map(toRoleLike).filter((role) => !only || only(role))
     const blocked = new Map(getUnassignableRoles(catalog, caller.roles, roles).map((item) => [item.id, item.motivo]))
     return roles
         .sort((a, b) => a.posicao - b.posicao)

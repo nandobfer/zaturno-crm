@@ -51,7 +51,7 @@ describe('configuração automática', () => {
     const { state } = env.fake
     expect(state.agents.has('zaturno/agente-vendedor')).toBe(true)
     expect([...state.channels.keys()].sort()).toEqual(['zaturno/empresas/aaaaaaaaaaaaaaaaaaaaaaaa', 'zaturno/empresas/bbbbbbbbbbbbbbbbbbbbbbbb', 'zaturno/vendedor/global'])
-    expect(state.channels.get('zaturno/vendedor/global')!.name).toBe('Agente Vendedor · global')
+    expect(state.channels.get('zaturno/vendedor/global')!.name).toBe('Agente Atendente · global')
     expect(state.subscriptions.map((sub) => sub.target)).toContain('zaturno/empresas/*')
     expect(env.values.agentToken).toMatch(/^eng\.tk_agent/)
     expect(state.webhook?.url).toBe('https://crm.exemplo.com/api/engramind/webhook')

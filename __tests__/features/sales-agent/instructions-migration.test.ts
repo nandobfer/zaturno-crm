@@ -25,5 +25,6 @@ describe('instruções-base do Agente Vendedor (v3)', () => {
     expect(SALES_AGENT_INSTRUCTIONS_V2).toContain('quando um gatilho acontecer (pedido de cotação, preço, compra')
     expect(DEFAULT_SALES_AGENT_INSTRUCTIONS).toContain('só pelos gatilhos ligados')
     expect(DEFAULT_SALES_AGENT_INSTRUCTIONS).not.toBe(SALES_AGENT_INSTRUCTIONS_V2)
+    expect(DEFAULT_SALES_AGENT_INSTRUCTIONS.startsWith('Você é o Agente Atendente de uma empresa')).toBe(true)
   })
 })

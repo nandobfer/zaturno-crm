@@ -153,7 +153,7 @@ se falhar; `applyQuoteRules` aplica depois):
   sem ele → 409 `QUOTE_ITEMS_CHOICE_REQUIRED` (`details.itens`), nada muda; id que não é da cotação
   → 422 `QUOTE_ITEM_NOT_FOUND`; lista vazia → 400 (Zod). Os itens desmarcados ficam
   `aceito: false` e o **`total` da aceita passa a ser a soma só dos aceitos** — é esse total que
-  todo valor convertido lê (dashboard, funil, campanhas, metas, Agente Vendedor); a economia e os
+  todo valor convertido lê (dashboard, funil, campanhas, metas, Agente Atendente); a economia e os
   indicadores de volume também ignoram os não aceitos (`isAcceptedItem`, `utils/quote-items.ts`).
   Cotação de um item, ou todos marcados, não muda o total. A auditoria (`Cotacao` `ATUALIZAR`)
   registra o total aceito e as descrições dos itens não aceitos. Cotações aceitas antes desta
@@ -386,7 +386,7 @@ há…" e a ordem padrão do Bolsão. "Pedir para minha carteira" não existe na
   ordem de criação. Aparece no cartão, no assistente, na conversão, no PDF e nas mensagens
   (`quoteLabel`).
 - **Montada pelo agente**: `createQuote(ctx, leadId, input, { origem: "agente" })` grava
-  `Quote.origem = "agente"` (mesmas regras de preço e piso), autoria "Agente Vendedor" na auditoria,
+  `Quote.origem = "agente"` (mesmas regras de preço e piso), autoria "Agente Atendente" na auditoria,
   eventos do lead sem usuário e move o lead para Venda quente. O DTO traz `montadaPeloAgente` (selo no
   cartão) e o card do funil, `cotacaoDoAgente` (selo "Agente" no valor). Ver `sales-agent.md`.
 - **Até 100 itens** por cotação (MSG-057, `QUOTE_MAX_ITEMS`): Zod da API e do editor; no editor, o
@@ -484,7 +484,7 @@ há…" e a ordem padrão do Bolsão. "Pedir para minha carteira" não existe na
   - Cada envio fica em `Quote.envios[]` (contato, conversa, mensagem, tipo, situação, quem, quando,
     prazo, validade, observação, total e o PDF). A situação avança pelos eventos `message.status`
     (`applyQuoteDeliveryStatus`; falha não rebaixa). Auditoria `Cotacao` `ENVIAR`; `lead-updated`.
-  - **Envio pelo Agente Vendedor** (`sendQuoteFromAgent`, sem rota): mesmo PDF e registro, pela
+  - **Envio pelo Agente Atendente** (`sendQuoteFromAgent`, sem rota): mesmo PDF e registro, pela
     conversa do atendimento e só com a janela aberta; o prazo configurado na aba do agente passa ao
     fim das ofertas quando as excede; rodapé com o vendedor da carteira (ou só a empresa); a entrega
     é do agente (não assume a conversa); o envio fica sem usuário (`userId: null`, "por Agente

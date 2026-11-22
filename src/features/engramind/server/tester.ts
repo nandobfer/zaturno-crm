@@ -26,9 +26,9 @@ export const testEngramind: IntegrationTester = async ({ emit, signal }) => {
     const me = await step("whoami (token do app)", () => app.whoami())
     if (me.kind !== "app" || me.app?.slug !== ENGRAMIND_APP) fail(`O token não é um token de app do app ${ENGRAMIND_APP}`)
     emit("success", `Token de app do app ${ENGRAMIND_APP}`)
-    if (!connection.agentToken) return warnResult("Conectado, mas sem token do Agente Vendedor: execute a configuração automática")
+    if (!connection.agentToken) return warnResult("Conectado, mas sem token do Agente Atendente: execute a configuração automática")
     const agent = clientFor(connection.baseUrl, connection.agentToken)
-    await step("whoami (token do Agente Vendedor)", () => agent.whoami())
+    await step("whoami (token do Agente Atendente)", () => agent.whoami())
     const view = await step(`contexto de ${GLOBAL_CHANNEL}`, () => agent.context({ channels: [GLOBAL_CHANNEL], format: "tagged" }))
     emit("success", `Contexto do canal global: ${view?.counts.full ?? 0} memória(s)`)
     return "Engramind respondendo"

@@ -32,7 +32,7 @@ export function KnowledgeReadingFeatureTab({ onDirtyChange, readOnly }: { onDirt
         <FeatureFormShell
             id="ai-knowledge-reading-enabled"
             label="Leitura de documentos"
-            description="Lê os catálogos, folhetos e tabelas da Base de conhecimento do Agente Vendedor e sugere famílias, fichas e atributos. Sem configuração própria, usa o provedor e o modelo do Agente Vendedor quando ele lê PDF e imagem"
+            description="Lê os catálogos, folhetos e tabelas da Base de conhecimento do Agente Atendente e sugere famílias, fichas e atributos. Sem configuração própria, usa o provedor e o modelo do Agente Atendente quando ele lê PDF e imagem"
             enabled={form.watch("enabled")}
             onEnabledChange={(value) => form.setValue("enabled", value, { shouldDirty: true, shouldValidate: true })}
             availability={data.availability}

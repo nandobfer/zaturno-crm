@@ -4,7 +4,7 @@ Página `/[slug]/configuracoes` (menu **Configurações**, último item da empre
 abas copiado das abas de Fretes do Smart Desk (`FreightList`), usando a cor primária da empresa.
 Cada aba aparece por permissão: **WhatsApp** (primeira, quando visível), **Fontes de dados**,
 **Ficha do cliente**, **Produtos**, **Dashboards**, **Metas**, **Públicos prontos**, **Alertas**,
-**Carteira**, **Vendas**, **Agente Vendedor** e **Agente Garimpeiro**. Troca de aba com
+**Carteira**, **Vendas**, **Agente Atendente** e **Agente Garimpeiro**. Troca de aba com
 `AnimatePresence mode="wait"` + `tabMotionProps`.
 
 ## Aba WhatsApp (`components/whatsapp/WhatsAppSettingsTab.tsx`)
@@ -60,8 +60,8 @@ tela `src/features/settings/components/dashboards/*`, hook `hooks/useDashboardSe
   ordenação no ranking (ver `dashboard.md`). Excluir pede confirmação.
 - **Mensagem não entregue**: prazo em horas (1–168, padrão 24) para "Enviado, aguardando entrega"
   virar "Enviado, não entregue".
-- **Agente Vendedor** (`agenteVendedor`, só aparece quando a empresa usa o agente — `agenteEmUso`):
-  regra de **carteira** da aba "Agente Vendedor" do dashboard para quem tem a carteira restrita
+- **Agente Atendente** (`agenteVendedor`, só aparece quando a empresa usa o agente — `agenteEmUso`):
+  regra de **carteira** da aba "Agente Atendente" do dashboard para quem tem a carteira restrita
   (`lead`, padrão: responsável do lead; `destino`: quem recebeu a passagem; `filial`: só a filial).
   `OptionTabs` com a explicação da opção escolhida; ausente no `PUT` = mantém o gravado. O funil do
   agente não é configurável: `funil` gravado em documento antigo é ignorado e sai no
@@ -182,12 +182,12 @@ do plano. Detalhe em `modules/custom-fields.md`.
 - **Atributos do produto** (antes "Campos do produto"): campos personalizados com entidade `produtos`
   (mesma seção `CompanyFieldsSection` e mesmo formulário da Ficha do cliente; sem "quem preenche",
   destaque nem "onde usar"), com a marca **Interno** (selo com cadeado na lista): atributo interno
-  (ex.: custo) nunca vai ao Agente Vendedor nem a outro serviço de IA. O preenchimento no cadastro do
+  (ex.: custo) nunca vai ao Agente Atendente nem a outro serviço de IA. O preenchimento no cadastro do
   produto aparece como "em desenvolvimento" até a fase 3 do plano de preços. A seção é o componente
   `ProductAttributesSection` (`features/products/components/settings/`), reaproveitado na aba
-  Conhecimento do Agente Vendedor. Detalhe em `modules/custom-fields.md`.
+  Conhecimento do Agente Atendente. Detalhe em `modules/custom-fields.md`.
 
-## Aba Agente Vendedor
+## Aba Agente Atendente
 
 `sales_agent.configure` com acesso a todas as filiais. Interruptor (pré-requisitos ao ligar,
 confirmação ao desligar com conversas em andamento) e as abas Geral, Qualificação, Conhecimento,

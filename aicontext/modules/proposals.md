@@ -214,7 +214,7 @@ Oportunidades do Garimpeiro (`ListFilters`, `CadastroTableCard`, tabela em grid)
     a do cliente; proposta: a filial gravada nela), `enviadaEm` (último envio que chegou ou está
     chegando — envio com falha não conta; `null` = nunca enviado), `vencimento` (proposta:
     `validaAte`; cotação: a validade do último envio; sem envio, `null`), `responsavelNome` (quem fez
-    o último envio; sem envio, quem criou; "Agente Vendedor" quando foi o agente) e `naoEnviada`.
+    o último envio; sem envio, quem criou; "Agente Atendente" quando foi o agente) e `naoEnviada`.
   - **Cotação** (`ClientQuoteDto`): código (antigas sem código: `quoteLabel`), **situação** —
     Aguardando (aberta), Aprovada (aceita), **Reprovada** (aberta de lead **Perdido**, com o motivo
     da perda; lead reaberto volta a Aguardando) e Cancelada —, "Montada pelo agente", total (na

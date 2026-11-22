@@ -8,7 +8,7 @@ import { publishToChannels, userChannel } from "@/lib/pusher/channels"
 import { recordConversationEvent } from "@/features/conversations/services/conversation-events"
 import { createQuote } from "@/features/funnel/services/quote-service"
 import { sendQuoteFromAgent } from "@/features/funnel/services/quote-send-service"
-import { AGENT_QUOTE_EVENT } from "../constants"
+import { AGENT_QUOTE_EVENT, SALES_AGENT_NAME } from "../constants"
 import type { QuoteRequest } from "../engine/types"
 import { quoteItemsKey } from "../utils/rules"
 import { sendAgentDocument } from "./agent-messages"
@@ -60,7 +60,7 @@ export async function sendAgentQuote(input: AgentQuoteInput): Promise<AgentQuote
             conversation,
             prazoDias: input.prazoDias,
             vendedor: seller ? { nome: seller.nome, telefone: seller.telefone, email: seller.email } : null,
-            autorNome: `Agente Vendedor (${input.agentName})`,
+            autorNome: `${SALES_AGENT_NAME} (${input.agentName})`,
             deliver: (file) => sendAgentDocument(conversation, { ...file, legenda: quote.codigo ? `Cotação ${quote.codigo}` : "Cotação", agenteNome: input.agentName, sessionId: input.session._id }),
         })
         await AgentSession.updateOne({ _id: input.session._id }, { $set: { quoteId: new Types.ObjectId(quote.id) } })

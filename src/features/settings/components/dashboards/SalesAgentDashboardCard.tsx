@@ -17,6 +17,7 @@ import {
 import type { DashboardSettingsDto } from "@/features/dashboard-settings/types"
 import { settingsInput } from "@/features/dashboard-settings/utils"
 import { useSaveDashboardSettings } from "../../hooks/useDashboardSettings"
+import { SALES_AGENT_NAME } from "@/features/sales-agent/constants"
 
 const hint = { initial: { opacity: 0, y: -2 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: 2 }, transition: { duration: 0.16 } }
 
@@ -24,16 +25,16 @@ const hint = { initial: { opacity: 0, y: -2 }, animate: { opacity: 1, y: 0 }, ex
 export function SalesAgentDashboardCard({ settings, canEdit }: { settings: DashboardSettingsDto; canEdit: boolean }) {
     const save = useSaveDashboardSettings()
     const form = useForm<SalesAgentDashboardInput>({ resolver: zodResolver(salesAgentDashboardSchema), values: { carteira: settings.agenteVendedor.carteira }, mode: "onChange" })
-    const submit = form.handleSubmit((input) => save.mutate({ input: settingsInput(settings, { agenteVendedor: input }), successMessage: "Configuração do Agente Vendedor atualizada." }))
+    const submit = form.handleSubmit((input) => save.mutate({ input: settingsInput(settings, { agenteVendedor: input }), successMessage: "Configuração do Agente Atendente atualizada." }))
     const carteira = useWatch({ control: form.control, name: "carteira" })
     const dirty = carteira !== settings.agenteVendedor.carteira
 
     return (
         <section className="rounded-md border bg-card p-4" aria-labelledby="agente-vendedor-dashboard-title">
             <h2 id="agente-vendedor-dashboard-title" className="text-sm font-semibold">
-                Agente Vendedor
+                {SALES_AGENT_NAME}
             </h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">Quais atendimentos entram na aba Agente Vendedor do dashboard para quem tem a carteira restrita.</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">Quais atendimentos entram na aba Agente Atendente do dashboard para quem tem a carteira restrita.</p>
             <form onSubmit={submit} className="mt-3 space-y-3" noValidate>
                 <div className={FORM_GRID}>
                     <Field labelClassName="text-xs font-semibold" id="agente-carteira" label="Carteira nos atendimentos" error={form.formState.errors.carteira?.message}>

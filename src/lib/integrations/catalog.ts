@@ -302,7 +302,7 @@ export const DEFAULT_CRON_JOBS: CronJobConfig[] = [
         // A leitura começa logo depois do envio; esta rotina continua os documentos grandes (lotes de páginas)
         // e retoma leituras interrompidas. Sem documento pendente, não faz nada.
         id: SALES_AGENT_KNOWLEDGE_JOB_ID,
-        label: "Continuar a leitura dos documentos da base de conhecimento do Agente Vendedor",
+        label: "Continuar a leitura dos documentos da base de conhecimento do Agente Atendente",
         kind: "internal",
         schedule: { type: "interval", minutes: 1 },
         enabled: true,
@@ -312,7 +312,7 @@ export const DEFAULT_CRON_JOBS: CronJobConfig[] = [
         // arquivos do storage sem documento (envio nunca confirmado, troca ou exclusão que falhou). Madrugada,
         // fora da carga noturna do BI (21h10 à 1h30).
         id: SALES_AGENT_KNOWLEDGE_CLEANUP_JOB_ID,
-        label: "Limpar trechos, sugestões e arquivos órfãos da base de conhecimento do Agente Vendedor",
+        label: "Limpar trechos, sugestões e arquivos órfãos da base de conhecimento do Agente Atendente",
         kind: "internal",
         schedule: { type: "daily", time: "04:00" },
         enabled: true,
@@ -320,7 +320,7 @@ export const DEFAULT_CRON_JOBS: CronJobConfig[] = [
     {
         // Memórias do Agente Vendedor que o Engramind recusou por estar fora do ar (ZC-2).
         id: ENGRAMIND_PENDING_WRITES_JOB_ID,
-        label: "Entregar ao Engramind as memórias pendentes do Agente Vendedor",
+        label: "Entregar ao Engramind as memórias pendentes do Agente Atendente",
         kind: "internal",
         schedule: { type: "interval", minutes: 1 },
         enabled: true,
@@ -629,7 +629,7 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
     {
         id: "ai",
         name: "Inteligência artificial",
-        description: "Provedores de IA e os usos do CRM: Agente Vendedor e Resumo",
+        description: "Provedores de IA e os usos do CRM: Agente Atendente e Resumo",
         defaultEnvironment: "externo",
         viewKey: "integrations.ai.view",
         editKey: "integrations.ai.edit",
@@ -741,7 +741,7 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
     {
         id: "engramind",
         name: "Engramind",
-        description: "Rede de memórias do Agente Vendedor (canais global, por empresa e por contato)",
+        description: "Rede de memórias do Agente Atendente (canais global, por empresa e por contato)",
         defaultEnvironment: "externo",
         viewKey: "integrations.engramind.view",
         editKey: "integrations.engramind.edit",
@@ -761,7 +761,7 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
         secretFields: [
             { key: "appToken", label: "Token do app", description: "Token kind: app do app zaturno, emitido no Opex", env: ["ENGRAMIND_APP_TOKEN"], required: true },
             { key: "webhookSecret", label: "Segredo do webhook", description: "Gravado pela configuração automática", managed: true },
-            { key: "agentToken", label: "Token do Agente Vendedor", description: "Gravado pela configuração automática", managed: true },
+            { key: "agentToken", label: "Token do Agente Atendente", description: "Gravado pela configuração automática", managed: true },
         ],
     },
     {

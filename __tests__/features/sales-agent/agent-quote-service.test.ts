@@ -55,7 +55,7 @@ describe('cotação enviada pelo Agente Vendedor depois do turno', () => {
     const result = await sendAgentQuote(input())
     expect(result).toEqual({ ok: true, quoteId: QUOTE, codigo: 'COT-000002' })
     expect(mocks.createQuote).toHaveBeenCalledWith({ companyId: 'co1' }, 'l1', { itens: [{ productId: 'p1', quantidade: 1 }] }, { origem: 'agente' })
-    expect(mocks.sendQuoteFromAgent).toHaveBeenCalledWith({ companyId: 'co1' }, 'l1', QUOTE, expect.objectContaining({ prazoDias: 7, autorNome: 'Agente Vendedor (Rian)', vendedor: { nome: 'Carlos Lima', telefone: '(44) 99999-0000', email: 'carlos@exemplo.com' } }))
+    expect(mocks.sendQuoteFromAgent).toHaveBeenCalledWith({ companyId: 'co1' }, 'l1', QUOTE, expect.objectContaining({ prazoDias: 7, autorNome: 'Agente Atendente (Rian)', vendedor: { nome: 'Carlos Lima', telefone: '(44) 99999-0000', email: 'carlos@exemplo.com' } }))
     // O documento sai pela conversa com a autoria do agente.
     await mocks.sendQuoteFromAgent.mock.calls[0]![3].deliver({ storageKey: 'k', fileName: 'Cotacao-COT-000002.pdf', size: 10 })
     expect(mocks.sendDocument).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ legenda: 'Cotação COT-000002', agenteNome: 'Rian' }))
