@@ -25,6 +25,7 @@ export const PUBLIC_ROUTE_PATTERNS = [
     "/api/auth/(.*)",
     "/api/platform-theme/(.*)",
     "/api/entrada/(.*)",
+    "/api/mcp",
     "/api/routines/(.*)",
     "/api/webhooks/meta",
     "/api/engramind/webhook",

@@ -445,7 +445,7 @@ Tela GLOBAL, fora do `/[slug]` (`src/app/(profile)/perfil`, moldura do início `
 **todo usuário logado, sem folha de permissão**, sempre com os dados de **quem está logado** (também no
 "visualizar como"). Item **"Meu perfil"** no menu do avatar (`UserMenu`), entre nome/e-mail e
 "Administração". Título "Meu perfil", subtítulo "Gerencie seus dados" e um cartão com as abas
-**Dados gerais | Segurança** (`ProfileView`); a aba fica na URL (`?aba=seguranca`, a padrão é omitida,
+**Dados gerais | Segurança** e, com a permissão, **Acesso por agentes (MCP)** (`ProfileView`); a aba fica na URL (`?aba=seguranca`, a padrão é omitida,
 `useUrlTab`) e a troca é animada (`AnimatePresence mode="wait"`). Carregando: skeleton; erro:
 "Tentar novamente".
 
@@ -462,6 +462,11 @@ Tela GLOBAL, fora do `/[slug]` (`src/app/(profile)/perfil`, moldura do início `
   - Auditoria `Usuario`/`ATUALIZAR` com antes e depois (nome, telefone, foto "enviada/trocada/sem foto").
 - **Segurança** (`ProfileSecurityTab`): bloco "Em desenvolvimento" (`InDevelopment`), sem controles. A troca
   de senha pelo próprio usuário ainda não existe (fora do escopo da entrada com Auth.js, `docs/todo-auth.md`).
+- **Acesso por agentes (MCP)** (`ProfileMcpTab`, `?aba=mcp`, ZC-19): só existe com `profile.api_token.view` (sem a
+  permissão, `?aba=mcp` cai em Dados gerais). "Como conectar" (endereço `/api/mcp` e exemplo de configuração) e a lista
+  dos tokens pessoais vigentes (nome, prefixo, acesso, domínios, criado em, último uso, validade). Com
+  `profile.api_token.manage`: gerar (valor completo mostrado **uma única vez**), gerar outro e revogar, com
+  confirmação. Tokens sempre do usuário real; "visualizar como" não gera nem revoga. Detalhes em `mcp.md`.
 
 ## `GET /api/users/me`
 

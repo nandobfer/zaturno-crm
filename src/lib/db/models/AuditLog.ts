@@ -60,6 +60,8 @@ export interface IAuditLog {
     userAgent?: string
     /** Marcador de "visualizar como" quando a ação ocorreu durante uma simulação. */
     simulacao?: Record<string, unknown> | null
+    /** Origem da ação quando não veio da interface: `{ canal: "mcp", tokenId, tokenPrefixo, ferramenta }` (ZC-19). */
+    origem?: Record<string, unknown> | null
 }
 
 const AuditLogSchema = new Schema<IAuditLog>(
@@ -76,6 +78,7 @@ const AuditLogSchema = new Schema<IAuditLog>(
         ipAddress: { type: String },
         userAgent: { type: String },
         simulacao: { type: Schema.Types.Mixed, default: undefined },
+        origem: { type: Schema.Types.Mixed, default: undefined },
     },
     {
         capped: { size: 100 * 1024 * 1024, max: 500_000 },

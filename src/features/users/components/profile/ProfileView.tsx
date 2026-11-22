@@ -11,21 +11,38 @@ import { useUrlTab } from "@/features/integrations/components/tabs/useUrlTab"
 import { useCurrentUser } from "../../hooks/useCurrentUser"
 import { ProfileGeneralTab } from "./ProfileGeneralTab"
 import { ProfileSecurityTab } from "./ProfileSecurityTab"
+import { ProfileMcpTab } from "./ProfileMcpTab"
+import { usePermissions } from "../../hooks/usePermissions"
 
-const TABS = ["dados", "seguranca"] as const
-type ProfileTab = (typeof TABS)[number]
+const ALL_TABS = ["dados", "seguranca", "mcp"] as const
+type ProfileTab = (typeof ALL_TABS)[number]
 const TAB_ITEMS = [
     { value: "dados", label: "Dados gerais", icon: "user" as const },
     { value: "seguranca", label: "Segurança", icon: "shield-check" as const },
-]
+    { value: "mcp", label: "Acesso por agentes (MCP)", icon: "plug" as const },
+] satisfies Array<{ value: ProfileTab; label: string; icon: string }>
+const BASE_TABS: readonly ProfileTab[] = ["dados", "seguranca"]
+const MCP_TABS: readonly ProfileTab[] = ALL_TABS
+
+function TabPanel({ tab, me }: { tab: ProfileTab; me: Parameters<typeof ProfileGeneralTab>[0]["me"] }) {
+    if (tab === "mcp") return <ProfileMcpTab />
+    if (tab === "seguranca") return <ProfileSecurityTab />
+    return <ProfileGeneralTab me={me} />
+}
 
 /**
- * "Meu perfil" (#298): Dados gerais (foto, nome, celular) e Segurança (em desenvolvimento). A aba fica na URL
- * (`?aba=seguranca`, a padrão é omitida).
+ * "Meu perfil" (#298): Dados gerais (foto, nome, celular), Segurança (em desenvolvimento) e, com
+ * `profile.api_token.view`, Acesso por agentes (MCP, ZC-19). A aba fica na URL (`?aba=mcp`, a padrão é omitida);
+ * sem a permissão a aba não existe e `?aba=mcp` cai em Dados gerais.
  */
 export function ProfileView() {
     const { data: me, isLoading, isError, refetch } = useCurrentUser()
-    const { tab, requestTab } = useUrlTab<ProfileTab>(TABS, "dados", false, () => undefined)
+    const { can } = usePermissions()
+    const showMcp = can("profile.api_token.view")
+    const tabs = showMcp ? MCP_TABS : BASE_TABS
+    const items = TAB_ITEMS.filter((item) => tabs.includes(item.value))
+    const { tab: urlTab, requestTab } = useUrlTab<ProfileTab>(tabs, "dados", false, () => undefined)
+    const tab: ProfileTab = tabs.includes(urlTab) ? urlTab : "dados"
 
     return (
         <div className="space-y-300">
@@ -36,19 +53,19 @@ export function ProfileView() {
                 <ErrorState title="Não foi possível carregar o seu perfil" onRetry={() => void refetch()} />
             ) : (
                 <Card padding="lg">
-                    <Tabs label="Seções do perfil" items={TAB_ITEMS} value={tab} onValueChange={(value) => requestTab(value as ProfileTab)}>
+                    <Tabs label="Seções do perfil" items={items} value={tab} onValueChange={(value) => requestTab(value as ProfileTab)}>
                         <AnimatePresence mode="wait" initial={false}>
                             <motion.div
                                 key={tab}
                                 role="tabpanel"
-                                aria-label={tab === "dados" ? "Dados gerais" : "Segurança"}
+                                aria-label={TAB_ITEMS.find((item) => item.value === tab)?.label}
                                 initial={{ opacity: 0, y: 4 }}
                                 animate={{ opacity: 1, y: 0 }}
                                 exit={{ opacity: 0, y: -4 }}
                                 transition={{ duration: 0.18 }}
                                 className="pt-300"
                             >
-                                {tab === "dados" ? <ProfileGeneralTab me={me} /> : <ProfileSecurityTab />}
+                                <TabPanel tab={tab} me={me} />
                             </motion.div>
                         </AnimatePresence>
                     </Tabs>

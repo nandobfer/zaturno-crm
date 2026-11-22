@@ -1,0 +1,163 @@
+import { z } from "zod"
+import { alertListQuerySchema, ignoreAlertSchema } from "@/features/alerts/schemas"
+import { visitQuerySchema } from "@/features/visits/schemas"
+import { opportunitiesQuerySchema, resultsQuerySchema } from "@/features/garimpeiro/schemas"
+import { objectIdParam, routeTool, shapeOf, type McpToolDef } from "./define"
+
+/** Alertas (`alerts.*`), Visitas (`visits.*`, só leitura) e Agente Garimpeiro (`garimpeiro.*`). */
+
+const alertId = { id: objectIdParam("Id do alerta") }
+
+export const alertasTools: McpToolDef[] = [
+    routeTool({
+        name: "alertas_listar",
+        title: "Listar alertas",
+        description: "Tela Alertas: aba (abertos ou fechados), visão (meus ou equipe — equipe só com a carteira sem restrição, senão 403), tipo, responsável (id ou \"sem\") e página da rolagem (0 = primeira).",
+        dominio: "alertas",
+        risco: "read",
+        permissoes: ["alerts.view"],
+        input: z.object(shapeOf(alertListQuerySchema)),
+        method: "GET",
+        path: "/[slug]/alerts",
+        load: () => import("@/app/api/[slug]/alerts/route"),
+    }),
+    routeTool({
+        name: "alertas_resumo",
+        title: "Resumo dos alertas",
+        description: "Resumo do sino: quantidade de alertas abertos da pessoa (e da equipe) e até 8 por aba.",
+        dominio: "alertas",
+        risco: "read",
+        permissoes: ["alerts.view"],
+        input: z.object({}),
+        method: "GET",
+        path: "/[slug]/alerts/summary",
+        load: () => import("@/app/api/[slug]/alerts/summary/route"),
+    }),
+    routeTool({
+        name: "alertas_detalhar",
+        title: "Detalhar alerta",
+        description: "Um alerta com o histórico (fora do que a pessoa vê, 404).",
+        dominio: "alertas",
+        risco: "read",
+        permissoes: ["alerts.view"],
+        input: z.object(alertId),
+        method: "GET",
+        path: "/[slug]/alerts/[id]",
+        load: () => import("@/app/api/[slug]/alerts/[id]/route"),
+    }),
+    routeTool({
+        name: "alertas_resolver",
+        title: "Resolver alerta",
+        description: "Marca um alerta aberto como resolvido (já fechado, 409).",
+        dominio: "alertas",
+        risco: "write",
+        permissoes: ["alerts.resolve"],
+        input: z.object(alertId),
+        method: "POST",
+        path: "/[slug]/alerts/[id]/resolve",
+        load: () => import("@/app/api/[slug]/alerts/[id]/resolve/route"),
+    }),
+    routeTool({
+        name: "alertas_ignorar",
+        title: "Ignorar alerta",
+        description: 'Ignora um alerta aberto com o motivo (o motivo "outro" exige o detalhe); já fechado, 409.',
+        dominio: "alertas",
+        risco: "write",
+        permissoes: ["alerts.resolve"],
+        input: z.object({ ...alertId, ...shapeOf(ignoreAlertSchema) }),
+        method: "POST",
+        path: "/[slug]/alerts/[id]/ignore",
+        load: () => import("@/app/api/[slug]/alerts/[id]/ignore/route"),
+    }),
+]
+
+export const visitasTools: McpToolDef[] = [
+    routeTool({
+        name: "visitas_listar",
+        title: "Listar visitas",
+        description:
+            "Visitas da pessoa (visao=minha) ou da equipe (visao=equipe, exige visits.team), por período (de/ate AAAA-MM-DD), resultado[], status[], vendedor[] ou cliente (clientId = histórico do cliente), com paginação offset/limit.",
+        dominio: "visitas",
+        risco: "read",
+        permissoes: ["visits.view"],
+        input: z.object(shapeOf(visitQuerySchema)),
+        method: "GET",
+        path: "/[slug]/visits",
+        load: () => import("@/app/api/[slug]/visits/route"),
+    }),
+    routeTool({
+        name: "visitas_detalhar",
+        title: "Detalhar visita",
+        description: "Uma visita com o formulário respondido e as fotos (URLs assinadas temporárias).",
+        dominio: "visitas",
+        risco: "read",
+        permissoes: ["visits.view"],
+        input: z.object({ id: objectIdParam("Id da visita") }),
+        method: "GET",
+        path: "/[slug]/visits/[id]",
+        load: () => import("@/app/api/[slug]/visits/[id]/route"),
+    }),
+    routeTool({
+        name: "visitas_configuracao",
+        title: "Configuração de visitas",
+        description: "Configuração das visitas da empresa: se está ligada, raio do check-in, ciclo, motivos e formulário do check-out.",
+        dominio: "visitas",
+        risco: "read",
+        permissoes: ["visits.view"],
+        input: z.object({}),
+        method: "GET",
+        path: "/[slug]/visits/config",
+        load: () => import("@/app/api/[slug]/visits/config/route"),
+    }),
+    routeTool({
+        name: "visitas_atual",
+        title: "Visita em andamento",
+        description: "A visita em andamento (check-in feito, sem check-out) de quem está conectado, se houver.",
+        dominio: "visitas",
+        risco: "read",
+        permissoes: ["visits.checkin"],
+        input: z.object({}),
+        method: "GET",
+        path: "/[slug]/visits/current",
+        load: () => import("@/app/api/[slug]/visits/current/route"),
+    }),
+]
+
+export const garimpeiroTools: McpToolDef[] = [
+    routeTool({
+        name: "garimpeiro_oportunidades",
+        title: "Oportunidades do Garimpeiro",
+        description: "Clientes no momento de recompra ou atrasados (filiais do escopo), por classe[], recompra[] (momento, atrasado), filial[] e vendedor[], com paginação offset/limit.",
+        dominio: "garimpeiro",
+        risco: "read",
+        permissoes: ["garimpeiro.opportunities"],
+        input: z.object(shapeOf(opportunitiesQuerySchema)),
+        method: "GET",
+        path: "/[slug]/garimpeiro/opportunities",
+        load: () => import("@/app/api/[slug]/garimpeiro/opportunities/route"),
+    }),
+    routeTool({
+        name: "garimpeiro_resultados",
+        title: "Resultado das indicações",
+        description: "Taxa de resposta dos clientes indicados pelo Garimpeiro × não indicados (filiais do escopo), por período (de/ate AAAA-MM-DD; sem período, últimos 90 dias), campanha[], motivo[] e classe[].",
+        dominio: "garimpeiro",
+        risco: "read",
+        permissoes: ["garimpeiro.results"],
+        input: z.object(shapeOf(resultsQuerySchema)),
+        method: "GET",
+        path: "/[slug]/garimpeiro/results",
+        load: () => import("@/app/api/[slug]/garimpeiro/results/route"),
+    }),
+    routeTool({
+        name: "garimpeiro_status",
+        title: "Status do Garimpeiro",
+        description: "Se o Agente Garimpeiro está ligado na empresa, as classes e os pares ativos (só exige acesso à empresa).",
+        dominio: "garimpeiro",
+        risco: "read",
+        permissoes: [],
+        input: z.object({}),
+        method: "GET",
+        path: "/[slug]/garimpeiro/status",
+        load: () => import("@/app/api/[slug]/garimpeiro/status/route"),
+    }),
+]

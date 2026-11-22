@@ -1,6 +1,7 @@
 import type { Types } from "mongoose"
 import { AuditLog, type AcaoAuditoria as AcaoAuditoriaTipo } from "@/lib/db/models/AuditLog"
 import { currentViewAsMarker } from "@/lib/auth/view-as-store"
+import { currentAuditOrigin } from "@/lib/auth/token-principal-store"
 import { loggerFor } from "@/lib/logger"
 
 export interface RecordAuditInput {
@@ -27,6 +28,8 @@ export interface RecordAuditInput {
 export async function recordAudit(input: RecordAuditInput): Promise<void> {
     const marker = currentViewAsMarker()
     const simulacao: Record<string, unknown> | null = input.simulacao !== undefined ? input.simulacao : marker ? { ...marker } : null
+    // Ação feita pelo MCP (ZC-19): canal, token e ferramenta, para separar do uso pela interface.
+    const origem = currentAuditOrigin()
     try {
         await AuditLog.create({
             companyId: input.companyId ?? null,
@@ -41,6 +44,7 @@ export async function recordAudit(input: RecordAuditInput): Promise<void> {
             ipAddress: input.ipAddress,
             userAgent: input.userAgent,
             ...(simulacao ? { simulacao } : {}),
+            ...(origem ? { origem: { ...origem } as Record<string, unknown> } : {}),
         })
     } catch (error) {
         loggerFor({ companyId: input.companyId ? String(input.companyId) : undefined, userId: input.userId }).error(

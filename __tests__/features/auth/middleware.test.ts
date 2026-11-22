@@ -58,6 +58,13 @@ describe('middleware de autenticação', () => {
     expect(isPublicRoute('/api/integrations/tema/settings')).toBe(false)
   })
 
+  it('MCP (ZC-19): /api/mcp passa sem sessão (autenticado pelo token pessoal na rota), com padrão exato', async () => {
+    expect(isPublicRoute('/api/mcp')).toBe(true)
+    expect((await middleware(request('/api/mcp'))).headers.get('x-middleware-next')).toBe('1')
+    expect(isPublicRoute('/api/mcp/outra')).toBe(false)
+    expect(isPublicRoute('/api/mcpx')).toBe(false)
+  })
+
   it('com sessão, /forgot-password abre normalmente (não volta para /)', async () => {
     const res = await middleware(request('/forgot-password', validCookie))
     expect(res.headers.get('x-middleware-next')).toBe('1')

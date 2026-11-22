@@ -1,0 +1,51 @@
+import type { McpToolDef } from "./define"
+import { geralTools } from "./geral"
+import { docTools } from "./docs"
+import { dashboardTools, meuDiaTools } from "./paineis"
+import { alertasTools, garimpeiroTools, visitasTools } from "./paineis-2"
+import { funilTools } from "./funil"
+import { clientesTools } from "./clientes"
+import { clientes2Tools } from "./clientes-2"
+import { carteirasTools } from "./carteiras"
+import { agendaTools } from "./agenda"
+import { cotacoesTools } from "./cotacoes"
+import { propostasTools } from "./propostas"
+import { atendimentoTools } from "./atendimento"
+import { campanhasTools } from "./campanhas"
+import { campanhas2Tools } from "./campanhas-2"
+import { produtosTools } from "./produtos"
+import { estoqueTools, ofertasTools } from "./ofertas-estoque"
+import { configuracoesTools } from "./configuracoes"
+import { auditoriaTools, empresasTools, perfisTools, usuariosTools } from "./admin"
+
+/**
+ * Registro das ferramentas do MCP do Zaturno (ZC-19), por domínio. O mapa permissão → ferramenta e o que fica
+ * de fora estão em `aicontext/modules/mcp.md`; o teste `tools-registry` confere nomes, permissões e rotas.
+ */
+export const MCP_TOOLS: readonly McpToolDef[] = [
+    ...geralTools,
+    ...docTools,
+    ...dashboardTools,
+    ...meuDiaTools,
+    ...alertasTools,
+    ...funilTools,
+    ...clientesTools,
+    ...clientes2Tools,
+    ...carteirasTools,
+    ...agendaTools,
+    ...visitasTools,
+    ...cotacoesTools,
+    ...propostasTools,
+    ...atendimentoTools,
+    ...garimpeiroTools,
+    ...campanhasTools,
+    ...campanhas2Tools,
+    ...produtosTools,
+    ...estoqueTools,
+    ...ofertasTools,
+    ...configuracoesTools,
+    ...empresasTools,
+    ...usuariosTools,
+    ...perfisTools,
+    ...auditoriaTools,
+]
