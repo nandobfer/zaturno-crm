@@ -26,6 +26,8 @@ export const RESERVED_SLUGS = [
     "not-found",
     "webhooks",
     "mcp",
+    // Chat do Agente Assistente (`/api/assistant/**`, ZC-20).
+    "assistant",
     "routines",
     "openapi.json",
     "pusher",
