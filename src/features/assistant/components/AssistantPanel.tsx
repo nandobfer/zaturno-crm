@@ -1,0 +1,77 @@
+"use client"
+
+import { useMemo, useState } from "react"
+import { AnimatePresence, motion } from "framer-motion"
+import { useAssistantSessions } from "../hooks/useAssistantSessions"
+import { ASSISTANT_DRAFT_TAB, useAssistantTabs } from "../hooks/useAssistantTabs"
+import { AssistantChat } from "./chat/AssistantChat"
+import { AssistantDraftChat } from "./chat/AssistantDraftChat"
+import { AssistantHeader } from "./AssistantHeader"
+import { AssistantSessionTabs } from "./AssistantSessionTabs"
+import { AssistantSessionsPanel } from "./AssistantSessionsPanel"
+
+export interface AssistantPanelProps {
+    displayName: string
+    canConfigure: boolean
+    /** Empresa aberta (1º segmento do caminho) ou `null`. */
+    slug: string | null
+    unavailableReason: string | null
+    maximized: boolean
+    onToggleMaximize?: () => void
+    onClose: () => void
+}
+
+/** Conteúdo do chat (cópia do `AgentChatPanel` do Agente Opex): cabeçalho, abas, lista de conversas e o chat ativo. */
+export function AssistantPanel({ displayName, canConfigure, slug, unavailableReason, maximized, onToggleMaximize, onClose }: AssistantPanelProps) {
+    const sessions = useAssistantSessions()
+    const { tabs, ready, open, close, activate, startDraft } = useAssistantTabs(sessions.data)
+    const [listOpen, setListOpen] = useState(false)
+    const [handoff, setHandoff] = useState<{ sessionId: string; text: string } | null>(null)
+    const byId = useMemo(() => new Map((sessions.data ?? []).map((session) => [session.id, session])), [sessions.data])
+    const active = tabs.active ?? ASSISTANT_DRAFT_TAB
+
+    const newSession = () => {
+        startDraft()
+        setListOpen(false)
+    }
+
+    return (
+        <div className="flex h-full min-h-0 flex-col">
+            <AssistantHeader displayName={displayName} canConfigure={canConfigure} listOpen={listOpen} onToggleList={() => setListOpen((value) => !value)} onNew={newSession} maximized={maximized} onToggleMaximize={onToggleMaximize} onClose={onClose} />
+            <div className="border-b bg-muted/30 pt-1.5">{ready && <AssistantSessionTabs open={tabs.open} active={active} sessions={byId} onActivate={activate} onClose={close} />}</div>
+            <div className="relative flex min-h-0 flex-1 flex-col bg-background">
+                <AnimatePresence mode="wait" initial={false}>
+                    <motion.div key={active} initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -10 }} transition={{ duration: 0.16 }} className="flex min-h-0 flex-1 flex-col">
+                        {!ready ? null : active === ASSISTANT_DRAFT_TAB ? (
+                            <AssistantDraftChat
+                                displayName={displayName}
+                                slug={slug}
+                                unavailableReason={unavailableReason}
+                                onCreated={(sessionId, text) => {
+                                    setHandoff({ sessionId, text })
+                                    open(sessionId)
+                                }}
+                            />
+                        ) : (
+                            <AssistantChat sessionId={active} displayName={displayName} slug={slug} unavailableReason={unavailableReason} initialText={handoff?.sessionId === active ? handoff.text : undefined} />
+                        )}
+                    </motion.div>
+                </AnimatePresence>
+                <AnimatePresence>
+                    {listOpen && (
+                        <AssistantSessionsPanel
+                            displayName={displayName}
+                            activeId={active}
+                            onOpen={(id) => {
+                                open(id)
+                                setListOpen(false)
+                            }}
+                            onNew={newSession}
+                            onClose={() => setListOpen(false)}
+                        />
+                    )}
+                </AnimatePresence>
+            </div>
+        </div>
+    )
+}

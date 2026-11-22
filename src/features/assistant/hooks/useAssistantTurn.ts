@@ -1,0 +1,120 @@
+"use client"
+
+import { useCallback, useEffect, useRef, useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
+import { applyLiveLine } from "../live-message"
+import { friendlyError } from "../friendly"
+import type { AssistantLiveMessage, AssistantMessageDto, AssistantSessionDetailDto, AssistantSessionDto, AssistantStreamLine } from "../types"
+import { assistantKeys } from "./useAssistantSessions"
+
+/**
+ * Turno do chat do assistente: envia (ou decide uma confirmação) e lê o stream NDJSON da resposta (`fetch` com
+ * leitor, como o `useOpexStream` do Agente Opex — o axios não lê stream no navegador). Mensagem da pessoa
+ * otimista, com reversão e toast se o envio falhar; "Parar" corta a conexão e o servidor grava o parcial.
+ */
+
+export function splitLines(buffer: string): { lines: AssistantStreamLine[]; rest: string } {
+    const chunks = buffer.split("\n")
+    const rest = chunks.pop() ?? ""
+    const lines: AssistantStreamLine[] = []
+    for (const chunk of chunks) {
+        if (!chunk.trim()) continue
+        try {
+            lines.push(JSON.parse(chunk) as AssistantStreamLine)
+        } catch {
+            // linha incompleta ou inválida: ignorada
+        }
+    }
+    return { lines, rest }
+}
+
+const optimisticMessage = (text: string): AssistantMessageDto => ({ id: `optimistic-${Date.now()}`, role: "user", kind: "message", text, parts: [], status: "complete", errorCode: null, createdAt: new Date().toISOString() })
+
+export function useAssistantTurn(sessionId: string | null, slug: string | null) {
+    const queryClient = useQueryClient()
+    const [live, setLive] = useState<AssistantLiveMessage | null>(null)
+    const [pendingUser, setPendingUser] = useState<AssistantMessageDto | null>(null)
+    const [running, setRunning] = useState(false)
+    const controllerRef = useRef<AbortController | null>(null)
+
+    useEffect(() => () => controllerRef.current?.abort(), [])
+
+    const run = useCallback(
+        async (id: string, path: string, body: Record<string, unknown>, optimistic: AssistantMessageDto | null) => {
+            const controller = new AbortController()
+            controllerRef.current = controller
+            setRunning(true)
+            setPendingUser(optimistic)
+            let failedCode: string | null = null
+            try {
+                const response = await fetch(`/api${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, slug }), signal: controller.signal })
+                if (!response.ok || !response.body) {
+                    const json = (await response.json().catch(() => null)) as { code?: string } | null
+                    failedCode = json?.code ?? (response.status === 403 ? "forbidden" : response.status === 404 ? "notFound" : "generic")
+                    return false
+                }
+                const reader = response.body.getReader()
+                const decoder = new TextDecoder()
+                let buffer = ""
+                let current: AssistantLiveMessage | null = null
+                for (;;) {
+                    const { value, done } = await reader.read()
+                    if (done) break
+                    const { lines, rest } = splitLines(buffer + decoder.decode(value, { stream: true }))
+                    buffer = rest
+                    for (const line of lines) {
+                        if (line.type === "user-message") {
+                            setPendingUser(null)
+                            queryClient.setQueryData<AssistantSessionDetailDto>(assistantKeys.session(id), (detail) => (detail ? { ...detail, messages: [...detail.messages.filter((item) => item.id !== line.message.id), line.message] } : detail))
+                            continue
+                        }
+                        if (line.type === "session") {
+                            const session: AssistantSessionDto = line.session
+                            queryClient.setQueryData<AssistantSessionDto[]>(assistantKeys.sessions(), (list) => (list ? list.map((item) => (item.id === session.id ? session : item)) : list))
+                            continue
+                        }
+                        current = applyLiveLine(current, line)
+                        if (line.type !== "turn-end") setLive(current)
+                    }
+                }
+                return true
+            } catch (error) {
+                if (controller.signal.aborted) return true
+                failedCode = "network"
+                void error
+                return false
+            } finally {
+                controllerRef.current = null
+                await queryClient.invalidateQueries({ queryKey: assistantKeys.session(id) })
+                void queryClient.invalidateQueries({ queryKey: assistantKeys.sessions() })
+                setLive(null)
+                setPendingUser(null)
+                setRunning(false)
+                if (failedCode) toast.error(friendlyError(failedCode))
+            }
+        },
+        [queryClient, slug],
+    )
+
+    const send = useCallback(
+        async (text: string, targetId?: string) => {
+            const id = targetId ?? sessionId
+            if (!id || running) return false
+            return run(id, `/assistant/sessions/${id}/messages`, { text }, optimisticMessage(text))
+        },
+        [run, running, sessionId],
+    )
+
+    const decide = useCallback(
+        async (actionId: string, decision: "confirm" | "cancel") => {
+            if (!sessionId || running) return false
+            return run(sessionId, `/assistant/actions/${actionId}`, { decision }, null)
+        },
+        [run, running, sessionId],
+    )
+
+    const stop = useCallback(() => controllerRef.current?.abort(), [])
+
+    return { live, pendingUser, running, send, decide, stop }
+}
