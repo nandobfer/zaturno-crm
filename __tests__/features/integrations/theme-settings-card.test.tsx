@@ -2,7 +2,7 @@
 
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 const mocks = vi.hoisted(() => ({ query: vi.fn(), saveColor: vi.fn(), upload: vi.fn(), reset: vi.fn(), perms: new Set<string>() }))
 
@@ -113,11 +113,17 @@ describe('integração Tema', () => {
         <ThemeSettingsCard />
       </form>,
     )
-    fireEvent.keyDown(hex(), { key: 'Enter' })
+    // O happy-dom não faz o envio implícito do Enter: o que impede o navegador de enviar a página é o preventDefault.
+    const enter = () => {
+      const event = createEvent.keyDown(hex(), { key: 'Enter' })
+      fireEvent(hex(), event)
+      return event.defaultPrevented
+    }
+    expect(enter()).toBe(true)
     expect(screen.queryByRole('alertdialog')).toBeNull()
     fireEvent.change(hex(), { target: { value: '#2196F3' } })
     await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar' }).hasAttribute('disabled')).toBe(false))
-    fireEvent.keyDown(hex(), { key: 'Enter' })
+    expect(enter()).toBe(true)
     expect(await screen.findByRole('alertdialog')).toBeTruthy()
     expect(outerSubmit).not.toHaveBeenCalled()
   })
