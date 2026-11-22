@@ -14,7 +14,7 @@ import type { MeCompany } from "@/features/users/types"
 import { useCompanyIdentityRealtime } from "../../hooks/useCompanyIdentityRealtime"
 import { useHubEntries } from "../../hooks/useHubEntries"
 import { recentCompanies, searchCompanies, type HubMode } from "../../utils/company-hub"
-import { COMPANY_STATUS, filterCompanies, type CompanyStatus } from "../../utils/company-filters"
+import { COMPANY_STATUS, filterCompanies, planFilterOptions, type CompanyStatus } from "../../utils/company-filters"
 import { CompanyFilters } from "../CompanyFilters"
 import { CompanyHubGrid } from "./CompanyHubGrid"
 import { CompanyHubSkeleton } from "./CompanyHubSkeleton"
@@ -25,10 +25,15 @@ import { RecentCompanies } from "./RecentCompanies"
 interface HubFilters {
     busca: string
     status: CompanyStatus[]
+    plano: string[]
 }
 
-const DEFAULT_HUB_FILTERS: HubFilters = { busca: "", status: [] }
-const HUB_FILTER_SCHEMA: UrlFilterSchema<HubFilters> = { busca: urlFilterCodecs.string(), status: urlFilterCodecs.strings(COMPANY_STATUS) }
+const DEFAULT_HUB_FILTERS: HubFilters = { busca: "", status: [], plano: [] }
+const HUB_FILTER_SCHEMA: UrlFilterSchema<HubFilters> = {
+    busca: urlFilterCodecs.string(),
+    status: urlFilterCodecs.strings(COMPANY_STATUS),
+    plano: urlFilterCodecs.strings(),
+}
 
 const HEADER = {
     home: { title: "Seus CRMs", description: "Cada empresa com a própria identidade. Escolha uma para começar." },
@@ -48,7 +53,7 @@ interface CompanyHubProps {
  * Hub de empresas único (#190, #12): o mesmo componente no início e na administração. "Vistos recentemente" (fora
  * da busca) e um cartão de marca por CRM, em ordem alfabética, com a busca na URL (`?busca=`) anunciada ao leitor
  * de tela. Quem tem `companies.view` vê também os dados do cadastro nos cartões; com `companies.edit`, "Nova empresa"
- * e "Editar". Na administração, a lista inclui inativas e sem vínculo, com filtro de status (`?status=`) e busca
+ * e "Editar". Na administração, a lista inclui inativas e sem vínculo, com filtros de status (`?status=`) e de plano em vigor (`?plano=`, ZC-12) e busca
  * por nome ou identificador. Mudanças na identidade de um CRM chegam em tempo real.
  */
 export function CompanyHub({ mode = "home", companies, cargo }: CompanyHubProps) {
@@ -57,12 +62,13 @@ export function CompanyHub({ mode = "home", companies, cargo }: CompanyHubProps)
     const [filters, setFilters, resetFilters] = useUrlFilters(DEFAULT_HUB_FILTERS, HUB_FILTER_SCHEMA)
     useCompanyIdentityRealtime(hub.accessible)
     const admin = mode === "admin"
-    const searching = filters.busca.trim() !== "" || (admin && filters.status.length > 0)
+    const searching = filters.busca.trim() !== "" || (admin && (filters.status.length > 0 || filters.plano.length > 0))
     const recents = useMemo(() => recentCompanies(hub.entries.filter((entry) => entry.href)), [hub.entries])
     const visible = useMemo(
-        () => (admin ? filterCompanies(hub.entries, { search: filters.busca, status: filters.status }) : searchCompanies(hub.entries, filters.busca)),
-        [admin, hub.entries, filters.busca, filters.status],
+        () => (admin ? filterCompanies(hub.entries, { search: filters.busca, status: filters.status, plano: filters.plano }) : searchCompanies(hub.entries, filters.busca)),
+        [admin, hub.entries, filters.busca, filters.status, filters.plano],
     )
+    const planOptions = useMemo(() => (admin ? planFilterOptions(hub.entries) : []), [admin, hub.entries])
     const empty = !hub.isLoading && !hub.isError && hub.entries.length === 0
     // Sem `companies.view` o cadastro não é buscado: não dá para afirmar que não há empresas.
     const emptyReason = admin || hub.registryCount === 0 ? "none" : hub.registryCount === null ? "no-crm" : "no-access"
@@ -109,10 +115,11 @@ export function CompanyHub({ mode = "home", companies, cargo }: CompanyHubProps)
                         </div>
                         {admin && (
                             <CompanyFilters
-                                values={{ search: filters.busca, status: filters.status }}
-                                onChange={(values) => setFilters({ busca: values.search, status: values.status })}
+                                values={{ search: filters.busca, status: filters.status, plano: filters.plano }}
+                                onChange={(values) => setFilters({ busca: values.search, status: values.status, plano: values.plano })}
                                 onClear={resetFilters}
                                 total={visible.length}
+                                planOptions={planOptions}
                             />
                         )}
                         <CompanyHubGrid

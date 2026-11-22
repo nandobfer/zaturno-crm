@@ -44,13 +44,13 @@ vi.mock('@/features/companies/hooks/useCompanies', () => ({
 }))
 
 import { CompanyHub } from '@/features/companies/components/hub/CompanyHub'
-import type { CompanyDto } from '@/features/companies/types'
+import type { CompanyListItemDto } from '@/features/companies/types'
 import type { MeCompany } from '@/features/users/types'
 
 const today = new Date()
 today.setHours(10, 5, 0, 0)
 
-const base = { logoUrl: null, filiais: [], descricao: '', icone: 'predio' as const, capa: null, alcance: 'Todas as filiais' }
+const base = { logoUrl: null, filiais: [], descricao: '', icone: 'predio' as const, capa: null, alcance: 'Todas as filiais', plano: null }
 const companies: MeCompany[] = [
   {
     ...base,
@@ -67,14 +67,14 @@ const companies: MeCompany[] = [
   { ...base, id: 'c', slug: 'conc', nome: 'CRM Concessionárias', corPrimaria: '#0B57C4', ultimoAcesso: null },
 ]
 
-const dto = (id: string, slug: string, nome: string, extra: Partial<CompanyDto> = {}): CompanyDto => ({
+const dto = (id: string, slug: string, nome: string, extra: Partial<CompanyListItemDto> = {}): CompanyListItemDto => ({
   id, slug, nome, ativa: true, corPrimaria: '#0B57C4', corSecundaria: null, logoUrl: null, descricao: '', icone: 'predio', menu: 'marca',
-  capa: null, filiaisCount: 3, usuariosCount: 1, ...extra,
+  capa: null, filiaisCount: 3, usuariosCount: 1, plano: null, ...extra,
 })
 const registry = [
-  dto('a', 'agro', 'CRM Agro', { filiaisCount: 5, usuariosCount: 12 }),
-  dto('c', 'conc', 'CRM Concessionárias', { filiaisCount: 1 }),
-  dto('i', 'velha', 'CRM Antigo', { ativa: false, filiaisCount: 0, usuariosCount: 0 }),
+  dto('a', 'agro', 'CRM Agro', { filiaisCount: 5, usuariosCount: 12, plano: { id: 'sol', nome: 'Sol', descontinuadoAte: null } }),
+  dto('c', 'conc', 'CRM Concessionárias', { filiaisCount: 1, plano: { id: 'lua', nome: 'Lua', descontinuadoAte: null } }),
+  dto('i', 'velha', 'CRM Antigo', { ativa: false, filiaisCount: 0, usuariosCount: 0, plano: { id: 'terra', nome: 'Terra', descontinuadoAte: '2026-12-01T15:00:00.000Z' } }),
 ]
 
 beforeEach(() => {
@@ -106,6 +106,15 @@ describe('hub de CRMs (#190)', () => {
 
     const conc = screen.getByRole('link', { name: 'Entrar em CRM Concessionárias' })
     expect(conc.querySelector('img')).toBeNull()
+  })
+
+  it('selo do plano (ZC-12) só no cartão que o traz (permissão decidida no servidor)', () => {
+    const withPlan = companies.map((company) => (company.id === 'a' ? { ...company, plano: { id: 'lua', nome: 'Lua', descontinuadoAte: null } } : company))
+    render(<CompanyHub companies={withPlan} cargo="Gerente" />)
+    const agro = screen.getByRole('link', { name: 'Entrar em CRM Agro' })
+    expect(within(agro).getByTestId('company-plan-badge').textContent).toBe('Plano Lua')
+    expect(within(screen.getByRole('link', { name: 'Entrar em CRM Concessionárias' })).queryByTestId('company-plan-badge')).toBeNull()
+    expect(within(screen.getByRole('region', { name: 'Vistos recentemente' })).queryByTestId('company-plan-badge')).toBeNull()
   })
 
   it('busca sem acento, espaço nem hífen: título e anúncio do resultado, sem os recentes; vazio oferece limpar', () => {
@@ -279,6 +288,31 @@ describe('cadastro de empresas = hub (/administracao/empresas, #12)', () => {
     fireEvent.click(screen.getAllByText('Limpar filtros').at(-1)!)
     expect(window.location.search).toBe('')
     expect(screen.getAllByRole('article')).toHaveLength(3)
+  })
+
+  it('selo do plano (ZC-12) no canto superior esquerdo da capa; descontinuado em amarelo com a data', () => {
+    render(<CompanyHub mode="admin" />)
+    const agro = within(screen.getByRole('article', { name: 'CRM Agro' })).getByTestId('company-plan-badge')
+    expect(agro.textContent).toBe('Plano Sol')
+    expect(agro.classList.contains('left-3')).toBe(true)
+    expect(agro.classList.contains('top-3')).toBe(true)
+    expect(agro.classList.contains('bg-information')).toBe(true)
+    const old = within(screen.getByRole('article', { name: 'CRM Antigo' })).getByTestId('company-plan-badge')
+    expect(old.classList.contains('bg-warning')).toBe(true)
+    expect(old.getAttribute('aria-label')).toBe('Plano Terra — descontinuado, vale até 01/12/2026')
+    // "Vistos recentemente" fica sem selo.
+    expect(screen.getAllByTestId('company-plan-badge')).toHaveLength(3)
+  })
+
+  it('filtro de plano (ZC-12): pela URL, só as empresas no plano; opções vêm dos planos das empresas', () => {
+    window.history.replaceState(null, '', '/administracao/empresas?plano=lua')
+    render(<CompanyHub mode="admin" />)
+    expect(screen.getAllByRole('article').map((card) => card.getAttribute('aria-label'))).toEqual(['CRM Concessionárias'])
+    expect(screen.getByText('Plano')).toBeTruthy()
+    cleanup()
+    window.history.replaceState(null, '', '/administracao/empresas?plano=lua,terra')
+    render(<CompanyHub mode="admin" />)
+    expect(screen.getAllByRole('article').map((card) => card.getAttribute('aria-label'))).toEqual(['CRM Concessionárias', 'CRM Antigo'])
   })
 
   it('carregando mostra os esqueletos; erro oferece tentar novamente', () => {

@@ -6,9 +6,16 @@ import { createCompany, listCompanies } from "@/features/companies/services/comp
 
 /**
  * GET /api/companies — todas as empresas (administração global). O cadastro em lote também lê,
- * para vincular empresas às pessoas cadastradas (`users.invite_batch`).
+ * para vincular empresas às pessoas cadastradas (`users.invite_batch`). O selo do plano (ZC-12) só vai para quem tem
+ * `companies.view`.
  */
-export const GET = withAuthRoute(async () => ok(await listCompanies()), { anyPermission: ["companies.view", "users.invite_batch"] })
+export const GET = withAuthRoute(
+    async ({ auth }) => {
+        const companies = await listCompanies()
+        return ok(auth.can("companies.view") ? companies : companies.map((company) => ({ ...company, plano: null })))
+    },
+    { anyPermission: ["companies.view", "users.invite_batch"] },
+)
 
 /** POST /api/companies — cria empresa. */
 export const POST = withAuthRoute(

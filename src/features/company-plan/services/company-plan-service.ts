@@ -10,6 +10,7 @@ import type { PlanDto } from "@/features/plans/types"
 import type { CompanyPlanAdminDto, CompanyPlanCatalogDto, CompanyPlanState, ResolvedCompanyPlan } from "../types"
 import type { CompanyPlanUpdateInput } from "../schemas"
 import { followDefault, resolveCompanyPlan } from "../utils/resolve"
+import { toCompanyPlanState } from "../utils/state"
 import { publishCompanyPlanChanged } from "./plan-events"
 
 /**
@@ -27,23 +28,6 @@ export interface CompanyPlanContext {
 
 const SYSTEM_ACTOR = { userId: "system", authId: "system" }
 
-function toState(raw: unknown): CompanyPlanState | null {
-    if (!raw || typeof raw !== "object") return null
-    const value = raw as Record<string, unknown>
-    if (!(value.desde instanceof Date) && typeof value.desde !== "string") return null
-    const descontinuado = value.descontinuado as { plano?: unknown; ate?: unknown } | null | undefined
-    return {
-        escolhidoId: typeof value.escolhidoId === "string" ? value.escolhidoId : null,
-        cobranca: value.cobranca === "anual" ? "anual" : "mensal",
-        vigenteId: typeof value.vigenteId === "string" ? value.vigenteId : null,
-        desde: new Date(value.desde as string | Date),
-        descontinuado:
-            descontinuado && descontinuado.plano && descontinuado.ate
-                ? { plano: descontinuado.plano as PlanDto, ate: new Date(descontinuado.ate as string | Date) }
-                : null,
-    }
-}
-
 /** Estado inicial de uma empresa nova: segue o padrão a partir da criação. */
 export async function initialCompanyPlan(now = new Date()): Promise<CompanyPlanState> {
     try {
@@ -60,7 +44,7 @@ export async function getCompanyPlanContext(companyId: string, now = new Date())
     await dbConnect()
     const [catalog, company] = await Promise.all([loadPlansCatalog(), Company.findById(companyId).select("plano").lean<{ plano?: unknown }>()])
     if (!company) throw new DomainError(404, "Não encontrado")
-    const state = toState(company.plano)
+    const state = toCompanyPlanState(company.plano)
     const resolved = resolveCompanyPlan(state, catalog.planos, now)
     if (resolved.correction) {
         const filter = state ? { _id: companyId, "plano.desde": state.desde, "plano.vigenteId": state.vigenteId } : { _id: companyId, plano: null }
@@ -79,7 +63,7 @@ export async function getCompanyPlanContext(companyId: string, now = new Date())
         } else if (state) {
             // Outra requisição corrigiu antes: relê o que ficou gravado.
             const fresh = await Company.findById(companyId).select("plano").lean<{ plano?: unknown }>()
-            const freshState = toState(fresh?.plano)
+            const freshState = toCompanyPlanState(fresh?.plano)
             return { catalog, resolved: { ...resolveCompanyPlan(freshState, catalog.planos, now), correction: null } }
         }
     }
@@ -139,4 +123,17 @@ export async function setCompanyPlan(companyId: string, input: CompanyPlanUpdate
     loggerFor({ companyId, userId: actor.userId }).info({ plano: next.vigenteId, cobranca: next.cobranca }, "[plano] Plano da empresa alterado")
     await publishCompanyPlanChanged(companyId)
     return getCompanyPlanAdmin(companyId)
+}
+
+/**
+ * Planos para os selos do hub (ZC-12): lidos uma vez por listagem. Nunca lança: com os planos fora do ar, devolve
+ * `null` e os cartões ficam sem selo (o hub continua funcionando).
+ */
+export async function loadPlansForBadges(): Promise<readonly PlanDto[] | null> {
+    try {
+        return (await loadPlansCatalog()).planos
+    } catch (error) {
+        loggerFor({ module: "company-plan" }).warn({ err: error }, "[plano] Planos indisponíveis para os selos do hub")
+        return null
+    }
 }

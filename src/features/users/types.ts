@@ -1,3 +1,4 @@
+import type { CompanyPlanBadgeDto } from "@/features/company-plan/types"
 import type { CompanyIcon } from "@/lib/companies/identity"
 import type { CompanyCoverDto } from "@/features/companies/types"
 
@@ -29,6 +30,8 @@ export interface MeCompany {
     filiais: string[]
     /** Último acesso deste usuário à empresa (ISO), ou `null` se nunca acessou. */
     ultimoAcesso: string | null
+    /** Selo do plano em vigor no cartão do hub (ZC-12): só com `companies.view` ou `company_plan.view` na empresa. */
+    plano: CompanyPlanBadgeDto | null
 }
 
 export interface CurrentUser {
