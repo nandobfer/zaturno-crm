@@ -2,7 +2,7 @@
 
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 const mocks = vi.hoisted(() => ({ query: vi.fn(), saveColor: vi.fn(), upload: vi.fn(), reset: vi.fn(), perms: new Set<string>() }))
 
@@ -86,6 +86,46 @@ describe('integração Tema', () => {
     rerender(<ThemeSettingsCard />)
     expect(hex().value).toBe('#2196F3')
     expect(within(screen.getByTestId('platform-asset-icone')).getByRole('button', { name: 'Restaurar padrão' })).toBeTruthy()
+  })
+
+  it('dentro do formulário da integração (como na página): sem form aninhado, Salvar abre a confirmação e não envia a página', async () => {
+    const outerSubmit = vi.fn((event: React.FormEvent) => event.preventDefault())
+    const { container } = render(
+      <form onSubmit={outerSubmit}>
+        <ThemeSettingsCard />
+      </form>,
+    )
+    expect(container.querySelectorAll('form form')).toHaveLength(0)
+    fireEvent.change(hex(), { target: { value: '#2196F3' } })
+    const salvar = screen.getByRole('button', { name: 'Salvar' })
+    expect(salvar.getAttribute('type')).toBe('button')
+    fireEvent.click(salvar)
+    const dialog = await screen.findByRole('alertdialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Aplicar cor' }))
+    await waitFor(() => expect(mocks.saveColor).toHaveBeenCalledWith({ primaria: '#2196F3', version: 3 }))
+    expect(outerSubmit).not.toHaveBeenCalled()
+  })
+
+  it('Enter no hexadecimal pede a confirmação da cor e não envia o formulário da integração', async () => {
+    const outerSubmit = vi.fn((event: React.FormEvent) => event.preventDefault())
+    render(
+      <form onSubmit={outerSubmit}>
+        <ThemeSettingsCard />
+      </form>,
+    )
+    // O happy-dom não faz o envio implícito do Enter: o que impede o navegador de enviar a página é o preventDefault.
+    const enter = () => {
+      const event = createEvent.keyDown(hex(), { key: 'Enter' })
+      fireEvent(hex(), event)
+      return event.defaultPrevented
+    }
+    expect(enter()).toBe(true)
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    fireEvent.change(hex(), { target: { value: '#2196F3' } })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar' }).hasAttribute('disabled')).toBe(false))
+    expect(enter()).toBe(true)
+    expect(await screen.findByRole('alertdialog')).toBeTruthy()
+    expect(outerSubmit).not.toHaveBeenCalled()
   })
 
   it('hexadecimal inválido: mensagem em pt-BR e Salvar travado', async () => {
