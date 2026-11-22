@@ -42,8 +42,11 @@ describe('índices dos modelos de negócio', () => {
   /**
    * Coleções globais (sem `companyId`). O Aprender é global por desenho: o recorte por empresa é a lista
    * `empresas` de cada curso, avaliada em `canSeeCourse`, e não um filtro de coleção.
+   *
+   * O token pessoal do MCP (ZC-19) é global e pessoal: pertence à pessoa (que escolhe empresas pelo vínculo
+   * de cada uma), não a uma empresa, e é procurado pelo hash antes de saber empresa alguma.
    */
-  const GLOBAL = new Set(['AuditLog.ts', 'Company.ts', 'User.ts', 'Role.ts', 'RoleHierarchy.ts', 'Integration.ts', 'IntegrationLog.ts', 'IntegrationStatus.ts', 'CronJobState.ts', 'LearningCategory.ts', 'LearningCourse.ts', 'LearningLesson.ts', 'LearningProgress.ts'])
+  const GLOBAL = new Set(['AuditLog.ts', 'Company.ts', 'User.ts', 'Role.ts', 'RoleHierarchy.ts', 'Integration.ts', 'IntegrationLog.ts', 'IntegrationStatus.ts', 'CronJobState.ts', 'LearningCategory.ts', 'LearningCourse.ts', 'LearningLesson.ts', 'LearningProgress.ts', 'PersonalApiToken.ts'])
   /**
    * Exceções justificadas: o inbound procura o número ANTES de saber a empresa (research R9); o
    * evento `template.status` procura o dono do template (o id da Meta é único) antes de saber a empresa;
@@ -58,9 +61,10 @@ describe('índices dos modelos de negócio', () => {
    * número pelo `phoneNumberId` e os eventos de conta/template/programação procuram a WABA antes de
    * saber a empresa; a cota de 24 h é da WABA compartilhada entre empresas; o motor de disparo
    * procura as campanhas vencidas por `status` sem empresa; e a expiração das tentativas de envio é
-   * TTL de campo único (`purgeAt`).
+   * TTL de campo único (`purgeAt`). No MCP (ZC-19), o registro de chamadas é diagnóstico por token (índice
+   * `tokenId + em`) e a retenção é TTL de campo único (`em`); o recorte por empresa é só um filtro adicional.
    */
-  const ALLOWED = new Set(['Campaign.ts: índice começa por status', 'WhatsAppNumber.ts: índice começa por phoneNumberId', 'WhatsAppNumber.ts: índice começa por wabaId', 'WhatsAppSendAttempt.ts: índice começa por wabaId', 'WhatsAppSendAttempt.ts: índice começa por purgeAt', 'CompanyAccess.ts: índice começa por userId', 'Contact.ts: índice começa por celular', 'CompanyApiToken.ts: índice começa por hash', 'CompanyApiToken.ts: índice começa por companyIds', 'AiUsageLog.ts: índice começa por feature', 'AiUsageLog.ts: índice começa por createdAt', 'AiUsageLog.ts: índice começa por provider', 'StorageUsageLog.ts: índice começa por resource', 'StorageUsageLog.ts: índice começa por createdAt', 'GarimpeiroExplanation.ts: índice começa por criadaEm', 'GarimpeiroSettings.ts: índice começa por ativo'])
+  const ALLOWED = new Set(['Campaign.ts: índice começa por status', 'WhatsAppNumber.ts: índice começa por phoneNumberId', 'WhatsAppNumber.ts: índice começa por wabaId', 'WhatsAppSendAttempt.ts: índice começa por wabaId', 'WhatsAppSendAttempt.ts: índice começa por purgeAt', 'CompanyAccess.ts: índice começa por userId', 'Contact.ts: índice começa por celular', 'CompanyApiToken.ts: índice começa por hash', 'CompanyApiToken.ts: índice começa por companyIds', 'AiUsageLog.ts: índice começa por feature', 'AiUsageLog.ts: índice começa por createdAt', 'AiUsageLog.ts: índice começa por provider', 'StorageUsageLog.ts: índice começa por resource', 'StorageUsageLog.ts: índice começa por createdAt', 'GarimpeiroExplanation.ts: índice começa por criadaEm', 'GarimpeiroSettings.ts: índice começa por ativo', 'McpCallLog.ts: índice começa por em', 'McpCallLog.ts: índice começa por tokenId'])
 
   it('todo índice composto de coleção de empresa começa por companyId', () => {
     const offenders: string[] = []
