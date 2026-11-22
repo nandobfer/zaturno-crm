@@ -26,7 +26,7 @@ export function isEngramindUnavailable(error: unknown): boolean {
 }
 
 export const UNAVAILABLE_MESSAGE = "Engramind indisponível no momento. Tente novamente em instantes."
-const NOT_CONFIGURED_MESSAGE = "Configure a integração Engramind (Administração › Integrações › Engramind) para usar as memórias do Agente Vendedor."
+const NOT_CONFIGURED_MESSAGE = "Configure a integração Engramind (Administração › Integrações › Engramind) para usar as memórias do Agente Atendente."
 
 /** Erro do Engramind → `DomainError` pt-BR para as rotas das telas. */
 export function toMemoryDomainError(error: unknown): DomainError {

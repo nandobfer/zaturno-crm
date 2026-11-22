@@ -720,7 +720,7 @@ Vale para Novo/Editar cliente, Cadastrar/Editar usuário e qualquer cadastro em 
   **Continuar editando** e, quando a tela passa `onSave`, um terceiro com o rótulo da tela
   ("Salvar e continuar", "Salvar rascunho e sair"). `children` mostra conteúdo acima dos botões
   (ex.: nome da campanha); `saving` trava tudo. Usado por cotação, assistente de proposta, modelos
-  de proposta, abas de integração (`IntegrationTabs`: Agente Vendedor, IA, Storage S3), produto,
+  de proposta, abas de integração (`IntegrationTabs`: Agente Atendente, IA, Storage S3), produto,
   oferta e campanha. Não monte outro aviso de descarte.
 - **Página com formulário** (sair da tela, não só fechar um modal): `useUnsavedChangesGuard({
   dirty, enabled, onDiscard, onSave })` (`src/features/layout/hooks/`). Devolve `guard(action)` para

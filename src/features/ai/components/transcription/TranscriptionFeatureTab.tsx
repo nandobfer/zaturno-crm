@@ -36,7 +36,7 @@ export function TranscriptionFeatureTab({ onDirtyChange, readOnly }: { onDirtyCh
         <FeatureFormShell
             id="ai-transcription-enabled"
             label="Transcrição de áudio"
-            description="Transcreve automaticamente, em português, os áudios recebidos dos clientes. O texto aparece abaixo do player, na lista e na busca do Atendimento, e o Agente Vendedor responde a partir dele"
+            description="Transcreve automaticamente, em português, os áudios recebidos dos clientes. O texto aparece abaixo do player, na lista e na busca do Atendimento, e o Agente Atendente responde a partir dele"
             enabled={form.watch("enabled")}
             onEnabledChange={(value) => form.setValue("enabled", value, { shouldDirty: true, shouldValidate: true })}
             availability={data.availability}

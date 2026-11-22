@@ -29,7 +29,7 @@ export const VARIETY_BASES = ["familias", "produtos"] as const
 export type VarietyBase = (typeof VARIETY_BASES)[number]
 export const DEFAULT_VARIETY_BASE: VarietyBase = "familias"
 export const VARIETY_BASE_LABELS: Record<VarietyBase, string> = { familias: "Famílias", produtos: "Produtos" }
-export const VARIETY_BASE_HINT = "Famílias: grupos de produto distintos (atributo Família do Agente Vendedor ou categoria). Produtos: SKUs distintos do catálogo."
+export const VARIETY_BASE_HINT = "Famílias: grupos de produto distintos (atributo Família do Agente Atendente ou categoria). Produtos: SKUs distintos do catálogo."
 
 export const DEFAULT_WEIGHTS: SignalWeights = { recencia: 30, frequencia: 30, valor: 30, variedade: 10, resposta: 0 }
 

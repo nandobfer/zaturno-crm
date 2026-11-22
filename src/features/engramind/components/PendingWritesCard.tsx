@@ -29,7 +29,7 @@ export function PendingWritesCard({ state, readOnly }: { state: EngramindConnect
             <Card
                 icon={<Inbox />}
                 title="Pendências"
-                description="Memórias gravadas pelo Agente Vendedor enquanto o Engramind estava fora do ar. A rotina entrega a cada minuto."
+                description="Memórias gravadas pelo Agente Atendente enquanto o Engramind estava fora do ar. A rotina entrega a cada minuto."
                 actions={
                     !readOnly && pending.total > 0 && (
                         <Button size="sm" isLoading={flush.isPending} loadingLabel="Entregando" onClick={() => flush.mutate()}>

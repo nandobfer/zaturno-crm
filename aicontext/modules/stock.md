@@ -1,7 +1,7 @@
 # Estoque por filial (`src/features/stock`)
 
 O vendedor consulta o estoque dos produtos por filial ao negociar, a
-cotação avisa quando falta produto, ofertas e campanhas consideram o estoque e o Agente Vendedor diz
+cotação avisa quando falta produto, ofertas e campanhas consideram o estoque e o Agente Atendente diz
 se há disponibilidade, sem quantidade.
 
 ## Fonte do estoque
@@ -10,7 +10,7 @@ se há disponibilidade, sem quantidade.
   `estoque`), com as opções **Não usar estoque** (padrão = sem fonte), **Planilha** e **API de
   entrada**.
 - **Empresa sem fonte de estoque não usa estoque**: nenhuma tela, selo, aba, filtro ou menu mostra
-  estoque, e o Agente Vendedor continua sem falar de estoque.
+  estoque, e o Agente Atendente continua sem falar de estoque.
 - Uma fonte dona por vez: a planilha só é aceita com a fonte = Planilha (senão 409
   `SOURCE_NOT_SPREADSHEET`) e a API só com a fonte = API (409 `SOURCE_NOT_API`).
 - Trocar a fonte é auditado (`FonteDeDados`) e avisa em tempo real (`data-sources-updated`); os
@@ -108,7 +108,7 @@ menu (item Estoque, `stockKeys.settings`) e as telas na hora, em qualquer tela d
 `staleTime`; quem troca também invalida estoque, produtos e campanhas em `useChangeEntitySource`.
 `POST /campaigns/stock-demand` exige `campaigns.view` e `stock.view`.
 
-## Agente Vendedor
+## Agente Atendente
 
 - Com fonte de estoque, o contexto traz `estoque: true` e o agente ganha a ferramenta
   **`consultar_estoque`** (`stockToolFor` em `engine/ai-brain.ts`), que devolve só `disponivel`,

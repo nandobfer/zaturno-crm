@@ -42,7 +42,7 @@ type StepResult = { status: BootstrapStepRecord["status"]; message: string }
 
 export const BOOTSTRAP_STEPS = [
     { id: "whoami", label: "Validar o token do app" },
-    { id: "agent", label: "Agente Vendedor" },
+    { id: "agent", label: AGENT_NAME },
     { id: "subscriptions", label: "Canal global e assinaturas" },
     { id: "companies", label: "Canais das empresas" },
     { id: "token", label: "Token do agente" },
@@ -87,7 +87,7 @@ async function ensureCompanyChannels(client: EngramindClient, renew: () => Promi
         if (index > 0 && index % 20 === 0) await renew()
         const id = String(company._id)
         try {
-            counts[await ensureChannel(companyChannel(id), { name: companyChannelName(company.nome), description: `Instruções que o Agente Vendedor segue na empresa ${company.nome}.` }, { force: true, client })]++
+            counts[await ensureChannel(companyChannel(id), { name: companyChannelName(company.nome), description: `Instruções que o Agente Atendente segue na empresa ${company.nome}.` }, { force: true, client })]++
         } catch (error) {
             failures.push(id)
             engramindLog.warn({ companyId: id, err: messageOf(error) }, "[engramind] canal da empresa não configurado")

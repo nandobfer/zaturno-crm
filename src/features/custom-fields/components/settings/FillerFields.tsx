@@ -114,7 +114,7 @@ export function InternalFieldSwitch({ form }: { form: UseFormReturn<CustomFieldI
                             <Lock className="h-3.5 w-3.5 text-subtle" aria-hidden /> Interno
                         </span>
                     }
-                    helperText="Atributo interno (ex.: custo) nunca é enviado ao Agente Vendedor nem a outro serviço de IA."
+                    helperText="Atributo interno (ex.: custo) nunca é enviado ao Agente Atendente nem a outro serviço de IA."
                     checked={Boolean(input.value)}
                     onCheckedChange={(checked) => input.onChange(checked === true)}
                 />

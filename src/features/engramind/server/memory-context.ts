@@ -57,7 +57,7 @@ export async function getMemoryContext(companyId: string | null, channels: reado
     }
     try {
         const target = await agentTarget()
-        if (!target) throw new Error("token do Agente Vendedor indisponível (execute a configuração automática em Integrações › Engramind)")
+        if (!target) throw new Error("token do Agente Atendente indisponível (execute a configuração automática em Integrações › Engramind)")
         const client = clientFor(target.baseUrl, target.token)
         const view = await client.context({ channels: selection, format: CONTEXT_FORMAT, ifNoneMatch: cached && !cached.dirty ? cached.version : null }, { timeoutMs: CONTEXT_TIMEOUT_MS })
         const now = new Date()

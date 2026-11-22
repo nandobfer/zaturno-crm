@@ -9,7 +9,7 @@ import { Section } from "../TabContent"
 export function AgentCampaignBlock({ agent, inPeriod }: { agent: AgentCampaignSummary; inPeriod: boolean }) {
     return (
         <Section
-            title="Agente Vendedor nesta campanha"
+            title="Agente Atendente nesta campanha"
             description={`Atendimentos do agente com clientes que responderam à campanha${inPeriod ? " no período" : ""}`}
             info="Conversão e valor convertido contam só as cotações montadas ou enviadas pelo agente e aceitas dentro da validade, pela data do aceite."
         >

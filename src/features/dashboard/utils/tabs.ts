@@ -1,5 +1,6 @@
 import type { PermissionKey } from "@/lib/permissions/catalog"
 import type { DashboardTab } from "../schemas"
+import { SALES_AGENT_NAME } from "@/features/sales-agent/constants"
 
 /**
  * Abas por papel: Vendedor → Minhas filas, Meus resultados; Gerente → Time, Resultados,
@@ -28,7 +29,7 @@ export const TAB_LABEL: Record<DashboardTab, string> = {
     base: "Base",
     campanhas: "Campanhas",
     "por-campanha": "Por campanha",
-    "agente-vendedor": "Agente Vendedor",
+    "agente-vendedor": SALES_AGENT_NAME,
 }
 
 function roleTabs(can: (key: PermissionKey) => boolean): DashboardTab[] {

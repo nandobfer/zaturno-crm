@@ -64,7 +64,7 @@ export function SalesAgentSettingsTab() {
     }
 
     if (settings.isLoading) return <Skeleton className="h-96 w-full" />
-    if (settings.isError || !settings.data) return <ErrorState title="Não foi possível carregar o Agente Vendedor" description={apiErrorMessage(settings.error, "Tente novamente.")} onRetry={() => void settings.refetch()} />
+    if (settings.isError || !settings.data) return <ErrorState title="Não foi possível carregar o Agente Atendente" description={apiErrorMessage(settings.error, "Tente novamente.")} onRetry={() => void settings.refetch()} />
     const data = settings.data
     const hasSuperior = (cards.data?.fichas ?? []).some((card) => card.ativa && card.familiaSuperior)
 
@@ -83,7 +83,7 @@ export function SalesAgentSettingsTab() {
                     setResetKey((value) => value + 1)
                 }}
                 onCancelDiscard={() => setPendingTab(null)}
-                label="Seções do Agente Vendedor"
+                label="Seções do Agente Atendente"
                 idPrefix="sales-agent"
             >
                 <div key={`${tab}-${resetKey}`} className="space-y-4">

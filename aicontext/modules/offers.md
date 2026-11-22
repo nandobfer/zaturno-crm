@@ -362,7 +362,7 @@ produto ativo pode entrar: se estiver numa oferta cotável, vale o **menor preç
 elas (a regra de sobreposição já evita ambiguidade; o menor preço é o desempate); senão, o preço
 de tabela. O preço da oferta é o da **linha da UF da venda** (sem linha nem "Todas as UFs", o
 produto não está na oferta naquela UF; linha sem desconto = preço cheio, desconto 0%), e o
-`BestOffer` leva as `condicoes` dessa linha (parcelado do Agente Vendedor). A cotação congela só o à
+`BestOffer` leva as `condicoes` dessa linha (parcelado do Agente Atendente). A cotação congela só o à
 vista; o **PDF da cotação** e a **proposta** (congelado na emissão, `IProposalItem.condicoes`) mostram
 "Ou parcelado (por unidade): 2x de R$ 721,00 · 6x de R$ 255,00" com o valor da oferta ou, em
 branco, o da tabela da UF da venda (`quote-conditions.ts`, condições ativas da empresa). Preço ≤ 0 (dado antigo) é **sem preço**: `fullPriceOf` devolve `null` (o produto não

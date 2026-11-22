@@ -30,7 +30,7 @@ export function HealthCard({ state }: { state: EngramindConnectionDto }) {
                         <dd className="mt-1 text-body text-default">{when(health.lastOkAt)}</dd>
                     </div>
                     <div>
-                        <dt className="text-body-small text-subtle">Token do Agente Vendedor</dt>
+                        <dt className="text-body-small text-subtle">Token do Agente Atendente</dt>
                         <dd className="mt-1">{state.agentTokenConfigured ? <Lozenge appearance="success">Configurado</Lozenge> : <Lozenge appearance="warning">Ausente: execute a configuração automática</Lozenge>}</dd>
                     </div>
                     <div>

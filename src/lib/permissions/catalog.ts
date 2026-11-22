@@ -43,7 +43,7 @@ export const PERMISSION_TREE = [
             { key: "dashboard.campaigns.costs", label: "Custo real e retorno das campanhas" },
             { key: "dashboard.campaign_report", label: "Aba Por campanha (relatório de uma campanha)" },
             { key: "dashboard.ranking", label: "Ranking de vendedores (todos os vendedores, só nome e resultado)" },
-            { key: "sales_agent.view", label: "Ver a atuação do agente (aba Agente Vendedor e o agente nos dashboards de campanha)" },
+            { key: "sales_agent.view", label: "Ver a atuação do agente (aba Agente Atendente e o agente nos dashboards de campanha)" },
         ],
     },
     {
@@ -175,12 +175,12 @@ export const PERMISSION_TREE = [
             { key: "conversations.assign", label: "Atribuir e transferir conversas" },
             { key: "conversations.send_template", label: "Enviar template" },
             { key: "conversations.opt_out", label: "Registrar opt-out manual" },
-            { key: "conversations.contact_memories", label: "Editar e excluir as memórias do contato registradas pelo Agente Vendedor" },
+            { key: "conversations.contact_memories", label: "Editar e excluir as memórias do contato registradas pelo Agente Atendente" },
         ],
     },
     {
         id: "agente-vendedor",
-        label: "Agente Vendedor",
+        label: "Agente Atendente",
         viewKey: "sales_agent.configure",
         scopes: ["filial"],
         children: [
@@ -486,13 +486,13 @@ export const PERMISSION_TREE = [
                 viewKey: "integrations.ai.view",
                 children: [
                     { key: "integrations.ai.view", label: "Visualizar" },
-                    { key: "integrations.ai.edit", label: "Editar provedores, usos de IA e memórias globais do Agente Vendedor", sensitive: true },
+                    { key: "integrations.ai.edit", label: "Editar provedores, usos de IA e memórias globais do Agente Atendente", sensitive: true },
                     { key: "integrations.ai.explore", label: "Explorar a API" },
                 ],
             },
             {
                 id: "integracao-engramind",
-                label: "Engramind (memórias do Agente Vendedor)",
+                label: "Engramind (memórias do Agente Atendente)",
                 viewKey: "integrations.engramind.view",
                 children: [
                     { key: "integrations.engramind.view", label: "Visualizar" },

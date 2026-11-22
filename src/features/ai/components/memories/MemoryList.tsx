@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils"
 import { PENDING_PREFIX, useMemories, type MemorySource } from "../../hooks/useMemories"
 import type { MemoryDto } from "../../types"
 import { MemoryEditor } from "./MemoryEditor"
+import { SALES_AGENT_NAME } from "@/features/sales-agent/constants"
 
 interface MemoryListProps {
     source: MemorySource
@@ -134,7 +135,7 @@ export function MemoryList({ source, canEdit, canCreate = true, emptyTitle, empt
                                                             <p className="whitespace-pre-wrap break-words rounded-md bg-muted/50 p-2 text-sm">{memory.texto}</p>
                                                             <p className="mt-1 text-xs text-muted-foreground">
                                                                 {memory.contato ? `Contato ${memory.contato} · ` : ""}
-                                                                {memory.origem === "agente" ? "Agente Vendedor" : (memory.autor ?? "—")} · {formatDistanceToNow(new Date(memory.atualizadaEm), { addSuffix: true, locale: ptBR })}
+                                                                {memory.origem === "agente" ? SALES_AGENT_NAME : (memory.autor ?? "—")} · {formatDistanceToNow(new Date(memory.atualizadaEm), { addSuffix: true, locale: ptBR })}
                                                             </p>
                                                         </>
                                                     )}

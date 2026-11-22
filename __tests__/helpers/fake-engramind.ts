@@ -248,7 +248,7 @@ export function createFakeEngramind() {
     const secret = `eng.${id}.segredo`
     state.tokens.push({ id, secret, kind: 'agent', agent: AGENT_SLUG, scopes: ['read', 'write', 'delete'], status: 'active', expires_at: null })
     state.subscriptions.push({ id: 'sub_global', agent: AGENT_SLUG, target: 'zaturno/vendedor/global', mode: 'inject' }, { id: 'sub_prefix', agent: AGENT_SLUG, target: 'zaturno/empresas/*', mode: 'inject' })
-    state.channels.set('zaturno/vendedor/global', { slug: 'zaturno/vendedor/global', name: 'Agente Vendedor · global', description: null, archived_at: null })
+    state.channels.set('zaturno/vendedor/global', { slug: 'zaturno/vendedor/global', name: 'Agente Atendente · global', description: null, archived_at: null })
     return secret
   }
 

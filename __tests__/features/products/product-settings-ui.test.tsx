@@ -83,6 +83,6 @@ describe('Configurações › Produtos', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Atributos do produto/ }))
     expect(screen.getByText('Nenhum campo da empresa')).toBeTruthy()
     expect(screen.getByText(/preenchido em “Informações adicionais” no cadastro/)).toBeTruthy()
-    expect(screen.getByText(/Atributos internos nunca vão ao Agente Vendedor/)).toBeTruthy()
+    expect(screen.getByText(/ Atributos internos nunca vão ao Agente Atendente\. \d+ de \d+ atributos ativos\.$/)).toBeTruthy()
   })
 })
