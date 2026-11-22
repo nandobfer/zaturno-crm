@@ -1,3 +1,4 @@
+import type { CompanyPlanBadgeDto } from "@/features/company-plan/types"
 import type { CompanyIcon, CompanyMenu } from "@/lib/companies/identity"
 
 /** DTOs de empresa e filial trafegados pela API. */
@@ -23,6 +24,11 @@ export interface CompanyDto {
     capa: CompanyCoverDto | null
     filiaisCount: number
     usuariosCount: number
+}
+
+/** Empresa na listagem do cadastro (hub da administração): o selo do plano em vigor (ZC-12); `null` sem planos. */
+export interface CompanyListItemDto extends CompanyDto {
+    plano: CompanyPlanBadgeDto | null
 }
 
 export interface BranchDto {

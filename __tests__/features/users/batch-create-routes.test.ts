@@ -84,6 +84,24 @@ describe('rotas do cadastro em lote', () => {
   })
 })
 
+describe('selo do plano na lista de empresas (ZC-12)', () => {
+  const list = [{ id: 'a', slug: 'acme', nome: 'Acme', plano: { id: 'lua', nome: 'Lua', descontinuadoAte: null } }]
+  const read = async () => (await (await companies(new NextRequest('http://localhost/api/companies'), params)).json()).data
+
+  it('com companies.view, o plano em vigor vem junto', async () => {
+    mocks.listCompanies.mockResolvedValue(list)
+    mocks.getAuthContext.mockResolvedValue(ctx(['companies.view']))
+    expect((await read())[0].plano).toEqual({ id: 'lua', nome: 'Lua', descontinuadoAte: null })
+  })
+
+  it('só com users.invite_batch (cadastro em lote), as empresas vêm sem o plano', async () => {
+    mocks.listCompanies.mockResolvedValue(list)
+    mocks.getAuthContext.mockResolvedValue(ctx(['users.view', 'users.invite_batch']))
+    const [company] = await read()
+    expect(company).toMatchObject({ id: 'a', nome: 'Acme', plano: null })
+  })
+})
+
 describe('permissão users.invite_batch', () => {
   it('está no catálogo, guarda a página e fica fora dos cargos iniciais (só Admin pelo *)', () => {
     expect(catalog.isKnownKey('users.invite_batch')).toBe(true)

@@ -62,6 +62,7 @@ describe("filtros de empresas", () => {
         expect(filterCompanies(companies, { ...DEFAULT_COMPANY_FILTERS, status: ["inativa"] }).map((c) => c.id)).toEqual(["c2"])
         expect(filterCompanies(companies, { ...DEFAULT_COMPANY_FILTERS, search: "acme" }).map((c) => c.id)).toEqual(["c1"])
         expect(parseUrlFilters("?status=ativa", DEFAULT_COMPANY_FILTERS, COMPANY_FILTER_SCHEMA).status).toEqual(["ativa"])
+        expect(parseUrlFilters("?plano=lua,sol", DEFAULT_COMPANY_FILTERS, COMPANY_FILTER_SCHEMA).plano).toEqual(["lua", "sol"])
     })
 
     it("busca sem acento encontra a empresa com acento (#74)", () => {
