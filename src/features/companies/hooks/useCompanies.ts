@@ -7,6 +7,7 @@ import type { ApiResponse } from "@/lib/types/api"
 import type { BranchInput, CompanyInput, CompanyUpdate, CoverFocus, OwnCompanyUpdate, RegionInput } from "../schemas"
 import type { BranchDto, CompanyDto, RegionDto } from "../types"
 import { companyPlanKeys } from "@/features/company-plan/hooks/company-plan-keys"
+import { companyDirectoryKeys } from "./useCompanyDirectory"
 import type { PlanTotalUsageDto } from "@/features/company-plan/types"
 
 export const companyKeys = {
@@ -77,14 +78,16 @@ export function useOwnCompany(slug: string, enabled = true) {
     })
 }
 
-/** Dados gerais ou tema da própria empresa. Trocou o identificador: o cache do endereço antigo é descartado. */
+/**
+ * Dados gerais ou tema da própria empresa. Trocou o identificador: o cache do endereço antigo NÃO é removido aqui — a
+ * tela ainda o observa até navegar, e removê-lo refaria `GET /{antigo}/company` (404). Sem observador, ele expira.
+ */
 export function useSaveOwnCompany(slug: string) {
     const queryClient = useQueryClient()
     return useMutation({
         mutationFn: async (input: OwnCompanyUpdate) => unwrap((await api.patch<ApiResponse<CompanyDto>>(`/${slug}/company`, input)).data),
         onSuccess: (company) => {
             applySavedCompany(queryClient, company)
-            if (company.slug !== slug) queryClient.removeQueries({ queryKey: companyKeys.own(slug), exact: true })
             toast.success("Empresa atualizada")
         },
         onError: (error) => toast.error(apiErrorMessage(error, "Não foi possível salvar a empresa")),
@@ -164,6 +167,8 @@ export function useSaveBranch(target: CompanyApiTarget) {
             void queryClient.invalidateQueries({ queryKey: companyKeys.regions(companyId) })
             // Filiais ativas ocupam vaga do plano (indicador da aba Filiais e Meu plano).
             void queryClient.invalidateQueries({ queryKey: companyPlanKeys.all })
+            // Filtros e seletores do CRM (`/{slug}/branches`, resumo e membros) não podem ficar com a lista antiga.
+            void queryClient.invalidateQueries({ queryKey: companyDirectoryKeys.all })
             toast.success(variables.id ? "Filial atualizada" : "Filial criada")
         },
         onError: (error) => toast.error(apiErrorMessage(error, "Não foi possível salvar a filial")),
@@ -190,8 +195,9 @@ export function useSaveRegion(target: CompanyApiTarget) {
             ),
         onSuccess: (_region, variables) => {
             void queryClient.invalidateQueries({ queryKey: companyKeys.regions(companyId) })
-            // O nome da regional aparece na lista de filiais.
+            // O nome da regional aparece na lista de filiais e nos seletores do CRM.
             void queryClient.invalidateQueries({ queryKey: companyKeys.branches(companyId) })
+            void queryClient.invalidateQueries({ queryKey: companyDirectoryKeys.all })
             toast.success(variables.id ? "Regional atualizada" : "Regional criada")
         },
         onError: (error) => toast.error(apiErrorMessage(error, "Não foi possível salvar a regional")),

@@ -9,6 +9,7 @@ import { ImportChangedValue } from "@/features/spreadsheet-import/components/Imp
 import type { BranchImportRowData } from "../services/branch-import"
 import { companyKeys, type CompanyApiTarget } from "../hooks/useCompanies"
 import { companyPlanKeys } from "@/features/company-plan/hooks/company-plan-keys"
+import { companyDirectoryKeys } from "../hooks/useCompanyDirectory"
 
 /** Importar planilha de filiais e regionais (permissão própria: `branches.import` ou, na empresa, `company.branches.import`). */
 export function BranchImportControls({ target }: { target: CompanyApiTarget }) {
@@ -23,6 +24,7 @@ export function BranchImportControls({ target }: { target: CompanyApiTarget }) {
             void queryClient.invalidateQueries({ queryKey: companyKeys.regions(companyId) })
             void queryClient.invalidateQueries({ queryKey: companyKeys.all })
             void queryClient.invalidateQueries({ queryKey: companyPlanKeys.all })
+            void queryClient.invalidateQueries({ queryKey: companyDirectoryKeys.all })
         },
     })
 

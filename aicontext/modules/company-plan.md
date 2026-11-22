@@ -115,7 +115,9 @@ Empresa acima do limite não perde nada: só fica impedido criar novos.
   `company.branches.edit` ou `company.branches.import`. Chave `companyPlanKeys.branchUsage(slug)`, invalidada junto com o
   Meu plano (salvar/importar filial e tempo real).
 - Eventos `plan-usage-updated` (`{ companyId, feature }`) e `company-plan-changed` (`{ companyId }`) no canal da empresa e
-  no de cada filial (`plan-events.ts`); `company_plan.view` e `company.data.view` entram em `COMPANY_RESOURCE_VIEW_KEYS`.
+  no de cada filial (`plan-events.ts`); `company_plan.view` entra em `COMPANY_RESOURCE_VIEW_KEYS`. As chaves de Cadastros da empresa (`company.data.*`,
+  `company.branches.*`) **não** entram: o canal `-all` leva eventos de outros módulos. O indicador de filiais é
+  atualizado pelas gravações da própria tela e, em tempo real, só para quem também tem uma chave de recurso.
   `useCompanyPlanRealtime` invalida as consultas.
 
 ## Testes

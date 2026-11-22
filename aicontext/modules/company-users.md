@@ -41,7 +41,11 @@ Framer Motion):
 - `GET .../company/branches/usage` responde `getTotalFeatureUsage(companyId, "filiais")`: a mesma contagem da guarda
   (`countTotalFeature`, só filiais ativas) e o mesmo limite — indicador e bloqueio nunca divergem.
 - Trocar o identificador pede confirmação ("Trocar o endereço do CRM?") e leva para `/{novo}/empresa`, mantendo a aba;
-  o cache do endereço antigo é descartado.
+  o cache do endereço antigo não é removido na hora (a tela ainda o observa até navegar) e expira sozinho.
+- Gravar ou importar filial/regional invalida também os filtros e seletores do CRM (`companyDirectoryKeys`: filiais,
+  resumo "possui filiais" e membros), para Clientes, Funil etc. não ficarem com a lista antiga.
+- Tempo real do indicador de filiais: só para quem também tem uma chave de recurso da empresa (ex.: `company_plan.view`);
+  as chaves de Cadastros da empresa não abrem o canal `-all`, que leva eventos de outros módulos.
 - Sem `company.data.edit`: Dados gerais e Tema em leitura; sem `company.branches.edit`, regionais e filiais em
   leitura.
 

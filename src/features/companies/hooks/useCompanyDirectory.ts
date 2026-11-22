@@ -31,6 +31,8 @@ export interface CompanyMemberOption {
 export type BranchView = "clients" | "funnel" | "conversations" | "campaigns" | "offers" | "dashboard" | "transfer" | "quotes" | "portfolios"
 
 export const companyDirectoryKeys = {
+    /** Prefixo de tudo acima: gravar filial/regional (Cadastros › Empresa ou Administração) invalida filtros e seletores. */
+    all: ["company"] as const,
     branches: (slug: string, para: BranchView) => ["company", slug, "branches", para] as const,
     branchSummary: (slug: string) => ["company", slug, "branches", "summary"] as const,
     members: (slug: string) => ["company", slug, "members"] as const,

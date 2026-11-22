@@ -7,6 +7,9 @@ const mocks = vi.hoisted(() => ({
   updateCompany: vi.fn(),
   uploadLogo: vi.fn(),
   removeCover: vi.fn(),
+  uploadCover: vi.fn(),
+  coverFocus: vi.fn(),
+  createRegion: vi.fn(),
   listBranches: vi.fn(),
   createBranch: vi.fn(),
   updateBranch: vi.fn(),
@@ -26,21 +29,21 @@ vi.mock('@/features/companies/services/company-service', () => ({
   getCompany: mocks.getCompany,
   updateCompany: mocks.updateCompany,
   uploadCompanyLogo: mocks.uploadLogo,
-  uploadCompanyCover: vi.fn(),
-  updateCompanyCoverFocus: vi.fn(),
+  uploadCompanyCover: mocks.uploadCover,
+  updateCompanyCoverFocus: mocks.coverFocus,
   removeCompanyCover: mocks.removeCover,
 }))
 vi.mock('@/features/companies/services/branch-service', () => ({ listBranches: mocks.listBranches, createBranch: mocks.createBranch, updateBranch: mocks.updateBranch }))
-vi.mock('@/features/companies/services/region-service', () => ({ listRegions: mocks.listRegions, createRegion: vi.fn(), updateRegion: mocks.updateRegion }))
+vi.mock('@/features/companies/services/region-service', () => ({ listRegions: mocks.listRegions, createRegion: mocks.createRegion, updateRegion: mocks.updateRegion }))
 vi.mock('@/features/companies/services/branch-import', () => ({ validateBranchImport: mocks.validateImport, importBranches: mocks.importBranches, branchImportTemplate: () => new Uint8Array([1]) }))
 vi.mock('@/features/company-plan/services/plan-limits', () => ({ getTotalFeatureUsage: mocks.usage }))
 
 import { GET as companyGet, PATCH as companyPatch } from '@/app/api/[slug]/company/route'
 import { POST as logoPost } from '@/app/api/[slug]/company/logo/route'
-import { DELETE as coverDelete } from '@/app/api/[slug]/company/cover/route'
+import { DELETE as coverDelete, PATCH as coverPatch, POST as coverPost } from '@/app/api/[slug]/company/cover/route'
 import { GET as branchesGet, POST as branchesPost } from '@/app/api/[slug]/company/branches/route'
 import { PATCH as branchPatch } from '@/app/api/[slug]/company/branches/[branchId]/route'
-import { GET as regionsGet } from '@/app/api/[slug]/company/regions/route'
+import { GET as regionsGet, POST as regionsPost } from '@/app/api/[slug]/company/regions/route'
 import { PATCH as regionPatch } from '@/app/api/[slug]/company/regions/[regionId]/route'
 import { POST as importValidate } from '@/app/api/[slug]/company/branches/import/validate/route'
 import { POST as importPost } from '@/app/api/[slug]/company/branches/import/route'
@@ -154,5 +157,52 @@ describe('Cadastros › Empresa: /api/{slug}/company/** (ZC-17)', () => {
     expect((await importValidate(json('POST', ROWS), params())).status).toBe(200)
     expect((await importPost(json('POST', ROWS), params())).status).toBe(200)
     expect(mocks.importBranches.mock.calls[0][0]).toBe(IDS.companyA)
+  })
+
+  it('logo e capa: com company.data.edit gravam na empresa da rota; sem, POST e PATCH da capa → 403', async () => {
+    const upload = () => {
+      const form = new FormData()
+      form.append('file', new File(['x'], 'capa.png', { type: 'image/png' }))
+      form.append('focoX', '40')
+      form.append('focoY', '60')
+      return new NextRequest('http://x', { method: 'POST', body: form })
+    }
+    mocks.requireCompany.mockResolvedValue(ctxWith(['company.data.view']))
+    expect((await coverPost(upload(), params())).status).toBe(403)
+    expect((await coverPatch(json('PATCH', { focoX: 10, focoY: 20 }), params())).status).toBe(403)
+    expect(mocks.uploadCover).not.toHaveBeenCalled()
+    expect(mocks.coverFocus).not.toHaveBeenCalled()
+
+    mocks.requireCompany.mockResolvedValue(ctxWith(['company.data.view', 'company.data.edit']))
+    mocks.uploadLogo.mockResolvedValue({ id: IDS.companyA })
+    mocks.uploadCover.mockResolvedValue({ id: IDS.companyA })
+    mocks.coverFocus.mockResolvedValue({ id: IDS.companyA })
+    expect((await logoPost(upload(), params())).status).toBe(200)
+    expect(mocks.uploadLogo.mock.calls[0][0]).toBe(IDS.companyA)
+    expect((await coverPost(upload(), params())).status).toBe(200)
+    expect(mocks.uploadCover.mock.calls[0][0]).toBe(IDS.companyA)
+    expect(mocks.uploadCover.mock.calls[0][2]).toEqual({ focoX: 40, focoY: 60 })
+    expect((await coverPatch(json('PATCH', { focoX: 10, focoY: 20 }), params())).status).toBe(200)
+    expect(mocks.coverFocus.mock.calls[0].slice(0, 2)).toEqual([IDS.companyA, { focoX: 10, focoY: 20 }])
+  })
+
+  it('criar filial e regional com company.branches.edit grava na empresa da rota (companyId do corpo ignorado)', async () => {
+    mocks.requireCompany.mockResolvedValue(ctxWith(['company.branches.edit']))
+    mocks.createBranch.mockResolvedValue({ id: IDS.branch1 })
+    mocks.createRegion.mockResolvedValue({ id: IDS.branch2 })
+    const branch = { codigo: 'f1', nome: 'Centro', cidade: 'Goiânia', uf: 'GO', regionalId: null, ativa: true, companyId: IDS.companyB }
+    expect((await branchesPost(json('POST', branch), params())).status).toBe(201)
+    expect(mocks.createBranch.mock.calls[0][0]).toBe(IDS.companyA)
+    expect(mocks.createBranch.mock.calls[0][1]).not.toHaveProperty('companyId')
+    expect((await regionsPost(json('POST', { codigo: 'r1', nome: 'Sul', ativa: true, companyId: IDS.companyB }), params())).status).toBe(201)
+    expect(mocks.createRegion.mock.calls[0][0]).toBe(IDS.companyA)
+  })
+
+  it('sem company.branches.edit, criar filial e regional → 403', async () => {
+    mocks.requireCompany.mockResolvedValue(ctxWith(['company.data.view', 'company.data.edit', 'company.branches.import']))
+    expect((await branchesPost(json('POST', {}), params())).status).toBe(403)
+    expect((await regionsPost(json('POST', {}), params())).status).toBe(403)
+    expect(mocks.createBranch).not.toHaveBeenCalled()
+    expect(mocks.createRegion).not.toHaveBeenCalled()
   })
 })

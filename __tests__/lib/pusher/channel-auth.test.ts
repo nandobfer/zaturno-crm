@@ -25,11 +25,14 @@ describe('autorização dos canais privados', () => {
     expect(await isChannelAuthorized(auth(['vendedor']), channel, deps())).toBe(false)
   })
 
-  it('Cadastros › Empresa (ZC-17): quem só vê o cadastro da empresa assina o -all (indicador de filiais em tempo real)', async () => {
-    const channel = `private-company-${IDS.companyA}-all`
+  it('Cadastros da empresa (ZC-17) não abrem o -all: o canal leva eventos de funil, conversas e campanhas', async () => {
     const onlyKeys = (keys: string[]) => buildAuthContext(makeUser([], [vinculo(IDS.companyA)], { cargos: [makeRoleRow('perfil-teste', { permissoes: keys })] }))
-    expect(await isChannelAuthorized(onlyKeys(['company.data.view']), channel, deps())).toBe(true)
-    expect(await isChannelAuthorized(onlyKeys(['company.users.view']), channel, deps())).toBe(false)
+    for (const key of ['company.data.view', 'company.branches.edit', 'company.branches.import', 'company.users.view']) {
+      expect(await isChannelAuthorized(onlyKeys([key]), `private-company-${IDS.companyA}-all`, deps())).toBe(false)
+      expect(await isChannelAuthorized(onlyKeys([key]), `private-company-${IDS.companyA}-branch-${IDS.branch1}`, deps())).toBe(false)
+    }
+    // Com uma chave de recurso (ex.: Meu plano), o indicador de filiais acompanha o consumo em tempo real.
+    expect(await isChannelAuthorized(onlyKeys(['company.data.view', 'company_plan.view']), `private-company-${IDS.companyA}-all`, deps())).toBe(true)
   })
 
   it('canal de filial: só filiais do escopo do usuário', async () => {
