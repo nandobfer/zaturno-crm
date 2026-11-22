@@ -17,10 +17,102 @@ export const ASSISTANT_MCP_MAX_SERVERS = 20
 
 const SLUG = /^[a-z0-9_]{2,24}$/
 
-/** Hosts privados recusados (SSRF): localhost, redes internas, link-local e metadados de nuvem. */
-const PRIVATE_HOST = [/^localhost$/i, /^127\./, /^10\./, /^192\.168\./, /^172\.(1[6-9]|2\d|3[01])\./, /^169\.254\./, /^0\./, /^\[?::1\]?$/, /^\[?f[cd][0-9a-f]{2}:/i, /^\[?fe80:/i, /\.internal$/i, /\.local$/i]
+/** Nomes internos recusados (SSRF): localhost e subdomínios, mDNS, domínios internos e de metadados de nuvem. */
+const PRIVATE_NAME = [/^localhost$/, /\.localhost$/, /\.local$/, /\.localdomain$/, /\.internal$/, /\.intranet$/, /\.lan$/, /\.home\.arpa$/]
 
-/** URL aceita: `https` público (em desenvolvimento, `http://localhost` também). `null` = válida; senão o motivo. */
+function ipv4Octets(value: string): number[] | null {
+    const parts = value.split(".")
+    if (parts.length !== 4 || !parts.every((part) => /^\d{1,3}$/.test(part))) return null
+    const octets = parts.map(Number)
+    return octets.every((octet) => octet <= 255) ? octets : null
+}
+
+/** IPv4 fora da internet pública: própria máquina, redes privadas, CGNAT, link-local (metadados), reservados e multicast. */
+function isPrivateIpv4([a, b, c]: number[]): boolean {
+    if (a === 0 || a === 10 || a === 127 || a >= 224) return true
+    if (a === 100 && b! >= 64 && b! <= 127) return true
+    if (a === 169 && b === 254) return true
+    if (a === 172 && b! >= 16 && b! <= 31) return true
+    if (a === 192 && b === 168) return true
+    if (a === 192 && b === 0 && (c === 0 || c === 2)) return true
+    if (a === 198 && (b === 18 || b === 19)) return true
+    if (a === 198 && b === 51 && c === 100) return true
+    if (a === 203 && b === 0 && c === 113) return true
+    return false
+}
+
+/** IPv6 → 8 grupos de 16 bits (aceita `::` e o IPv4 no fim). `null` = não é IPv6. */
+function ipv6Groups(value: string): number[] | null {
+    let text = value.toLowerCase().split("%")[0]!
+    if (!text.includes(":")) return null
+    const v4 = /(\d{1,3}(?:\.\d{1,3}){3})$/.exec(text)
+    if (v4) {
+        const octets = ipv4Octets(v4[1]!)
+        if (!octets) return null
+        text = `${text.slice(0, -v4[1]!.length)}${((octets[0]! << 8) | octets[1]!).toString(16)}:${((octets[2]! << 8) | octets[3]!).toString(16)}`
+    }
+    const halves = text.split("::")
+    if (halves.length > 2) return null
+    const parse = (part: string) => (part ? part.split(":") : [])
+    const head = parse(halves[0]!)
+    const tail = halves.length === 2 ? parse(halves[1]!) : []
+    const missing = 8 - head.length - tail.length
+    if ((halves.length === 2 && missing < 1) || (halves.length === 1 && missing !== 0)) return null
+    const groups = [...head, ...Array<string>(halves.length === 2 ? missing : 0).fill("0"), ...tail]
+    if (!groups.every((group) => /^[0-9a-f]{1,4}$/.test(group))) return null
+    return groups.map((group) => parseInt(group, 16))
+}
+
+const embeddedIpv4 = (high: number, low: number) => [high >> 8, high & 255, low >> 8, low & 255]
+
+function isPrivateIpv6(groups: number[]): boolean {
+    const [g0, g1, g2, g3, g4, g5, g6, g7] = groups as [number, number, number, number, number, number, number, number]
+    const zeroPrefix = g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0
+    // `::`, `::1`, IPv4 compatível (`::a.b.c.d`) e IPv4 mapeado (`::ffff:a.b.c.d`): vale o IPv4 de dentro (ou é interno).
+    if (zeroPrefix && g5 === 0) return true
+    if (zeroPrefix && g5 === 0xffff) return isPrivateIpv4(embeddedIpv4(g6, g7))
+    // NAT64 (64:ff9b::/96) e 6to4 (2002::/16) carregam um IPv4.
+    if (g0 === 0x64 && g1 === 0xff9b && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) return isPrivateIpv4(embeddedIpv4(g6, g7))
+    if (g0 === 0x2002) return isPrivateIpv4(embeddedIpv4(g1, g2))
+    if ((g0 & 0xfe00) === 0xfc00) return true // ULA fc00::/7
+    if ((g0 & 0xffc0) === 0xfe80 || (g0 & 0xffc0) === 0xfec0) return true // link-local e site-local
+    if ((g0 & 0xff00) === 0xff00) return true // multicast
+    if (g0 === 0x2001 && g1 === 0x0db8) return true // documentação
+    return false
+}
+
+/** Endereço IP (v4 ou v6, com ou sem colchetes) fora da internet pública. Não é IP → `false`. */
+export function isPrivateAddress(value: string): boolean {
+    const address = value.replace(/^\[|\]$/g, "")
+    const v4 = ipv4Octets(address)
+    if (v4) return isPrivateIpv4(v4)
+    const v6 = ipv6Groups(address)
+    return v6 ? isPrivateIpv6(v6) : false
+}
+
+/** O host (nome ou IP literal) é interno? A resolução de nomes fica no servidor (`assertPublicMcpHost`). */
+export function isPrivateHost(hostname: string): boolean {
+    const host = hostname.toLowerCase().replace(/\.$/, "")
+    if (!host) return true
+    return isPrivateAddress(host) || PRIVATE_NAME.some((pattern) => pattern.test(host))
+}
+
+const isLocalDevHost = (host: string) => host === "localhost" || host === "127.0.0.1"
+
+/** Endereço local aceito só em desenvolvimento (`http://localhost`), sem resolução de DNS. */
+export function isAllowedLocalMcpUrl(raw: string, options: { allowLocal?: boolean } = {}): boolean {
+    try {
+        const url = new URL(raw)
+        return Boolean(options.allowLocal) && isLocalDevHost(url.hostname) && (url.protocol === "http:" || url.protocol === "https:")
+    } catch {
+        return false
+    }
+}
+
+/**
+ * URL aceita: `https` público (em desenvolvimento, `http://localhost` também). `null` = válida; senão o motivo.
+ * Confere o texto da URL; o servidor ainda resolve o nome e recusa se algum endereço for interno.
+ */
 export function mcpUrlProblem(raw: string, options: { allowLocal?: boolean } = {}): string | null {
     let url: URL
     try {
@@ -28,12 +120,10 @@ export function mcpUrlProblem(raw: string, options: { allowLocal?: boolean } = {
     } catch {
         return "Informe uma URL válida"
     }
-    const host = url.hostname
-    const isPrivate = PRIVATE_HOST.some((pattern) => pattern.test(host))
-    if (options.allowLocal && (host === "localhost" || host === "127.0.0.1") && (url.protocol === "http:" || url.protocol === "https:")) return null
-    if (url.protocol !== "https:") return "Use um endereço https"
-    if (isPrivate) return "Endereços internos não são permitidos"
     if (url.username || url.password) return "Não coloque usuário e senha na URL: use um cabeçalho"
+    if (isAllowedLocalMcpUrl(raw, options)) return null
+    if (url.protocol !== "https:") return "Use um endereço https"
+    if (isPrivateHost(url.hostname)) return "Endereços internos não são permitidos"
     return null
 }
 

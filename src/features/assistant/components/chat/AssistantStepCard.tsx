@@ -46,7 +46,7 @@ export function AssistantStepCard({ part, onDecide, deciding }: AssistantStepCar
             {failed && !confirmation && <p className="border-t px-2.5 py-1.5 text-destructive">{friendlyError(part.errorCode)}</p>}
             {confirmation && (
                 <div className="space-y-2 border-t px-2.5 py-2" data-testid="assistant-confirmation">
-                    <p className="text-foreground">{confirmation.summary}</p>
+                    <p className="whitespace-pre-line break-words text-foreground">{confirmation.summary}</p>
                     {confirmation.status === "pending" ? (
                         <div className="flex gap-2">
                             <Button type="button" size="sm" className="h-7 px-3 text-xs" disabled={deciding || !onDecide} onClick={() => onDecide?.(confirmation.actionId, "confirm")}>

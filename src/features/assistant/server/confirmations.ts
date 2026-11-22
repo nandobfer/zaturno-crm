@@ -5,9 +5,16 @@ import { decryptSecret, encryptSecret, type EncryptedSecret } from "@/lib/crypto
 import { AssistantMcpServer, AssistantMessage, AssistantPendingAction, AssistantSession, type IAssistantMcpServer, type IAssistantPart, type IAssistantPendingAction } from "@/lib/db/models/Assistant"
 import { loadAiFeature } from "@/features/ai/server/settings"
 import { MCP_TOOLS } from "@/features/mcp/tools"
+import { getAuthContext } from "@/lib/auth/server"
+import { runWithAgentPrincipal } from "@/lib/auth/token-principal-store"
+import { loggerFor } from "@/lib/logger"
 import { ASSISTANT_PENDING_ACTION_TTL_MS } from "../constants"
+import { mcpServerAllowedFor } from "../mcp"
+import { describeAction } from "./confirmation-summary"
 import type { AssistantConfirmationDto } from "../types"
-import { callMcpTool, memoryToolsFor, runAppTool, type ToolRunResult, type TurnIdentity, type TurnTool } from "./turn-tools"
+import { callMcpTool, memoryToolsFor, principalOf, runAppTool, scopedAuthFor, type ToolRunResult, type TurnIdentity, type TurnTool } from "./turn-tools"
+
+const log = loggerFor({ module: "assistant", area: "confirmations" })
 
 /**
  * Ações à espera de Confirmar/Cancelar no chat (cópia do fluxo de confirmações do Agente Opex). A ferramenta NÃO
@@ -33,7 +40,8 @@ export async function requestConfirmation(
     mcp?: { server: IAssistantMcpServer; original: string },
 ): Promise<AssistantConfirmationDto> {
     await dbConnect()
-    const summary = tool.description.split(/(?<=[.!?])\s/)[0]?.slice(0, 200) || tool.label
+    // Resumo humano montado no servidor a partir da entrada gravada (alvo e conteúdo): é o que a pessoa confere.
+    const summary = await describeAction(tool, input, identity)
     const doc = await AssistantPendingAction.create({
         sessionId: new Types.ObjectId(identity.sessionId),
         userId: new Types.ObjectId(identity.userId),
@@ -72,6 +80,15 @@ async function execute(action: IAssistantPendingAction, identity: TurnIdentity):
     if (sealed.mcp) {
         const server = Types.ObjectId.isValid(sealed.mcp.serverId) ? await AssistantMcpServer.findById(sealed.mcp.serverId).lean<IAssistantMcpServer>() : null
         if (!server || !server.enabled) return { ok: false, code: "FORBIDDEN", text: "FORBIDDEN: o serviço conectado foi desligado." }
+        // As ferramentas externas não passam pelas permissões do CRM: a liberação por perfil é relida agora (perfil da
+        // empresa do pedido), e a ferramenta precisa continuar no servidor.
+        const roles = await runWithAgentPrincipal(principalOf(identity), async () => {
+            const auth = await getAuthContext()
+            const scoped = await scopedAuthFor(auth, identity.companySlug).catch(() => auth)
+            return scoped.roles.map((role) => role.id)
+        })
+        if (!mcpServerAllowedFor(server, roles)) return { ok: false, code: "FORBIDDEN", text: "FORBIDDEN: o perfil desta pessoa não usa mais este serviço." }
+        if (!(server.tools ?? []).some((tool) => tool.name === sealed.mcp!.original)) return { ok: false, code: "NOT_FOUND", text: "NOT_FOUND: a ferramenta não existe mais neste serviço." }
         return callMcpTool(server, sealed.mcp.original, sealed.input)
     }
     if (settings.disabledTools.includes(action.toolName)) return { ok: false, code: "FORBIDDEN", text: "FORBIDDEN: a ferramenta foi desligada pelo administrador." }
@@ -110,7 +127,14 @@ export async function decideAction(actionId: string, decision: Decision, identit
         await markPart(claimed, "cancelled")
         return { action: claimed, status: "cancelled", result: null }
     }
-    const result = await execute(claimed, turnIdentity)
+    let result: ToolRunResult
+    try {
+        result = await execute(claimed, turnIdentity)
+    } catch (error) {
+        // Nunca deixa a ação presa em "running": falha inesperada (segredo ilegível, banco) vira "não deu certo".
+        log.error({ err: error, actionId, sessionId: String(claimed.sessionId) }, "[assistant] falha ao executar a ação confirmada")
+        result = { ok: false, code: "INTERNAL", text: "INTERNAL: não foi possível executar a ação." }
+    }
     const status = result.ok ? "confirmed" : "failed"
     await AssistantPendingAction.updateOne({ _id: claimed._id }, { $set: { status } })
     await markPart(claimed, status)

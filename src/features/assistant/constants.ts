@@ -22,6 +22,12 @@ export type AssistantSection = (typeof ASSISTANT_SECTIONS)[number]
 export const ASSISTANT_DEFAULT_TITLE = "Nova conversa"
 export const ASSISTANT_TITLE_MAX = 60
 export const ASSISTANT_SUMMARY_MAX = 280
+/**
+ * Tetos de PROTEÇÃO do título e do resumo gerados pelo modelo (bem acima do pedido no prompt): a saída da IA não é
+ * cortada; passou do teto, o título é recusado (vale o de reserva) e o resumo é descartado.
+ */
+export const ASSISTANT_TITLE_GUARD = 200
+export const ASSISTANT_SUMMARY_GUARD = 2000
 /** Orçamento do histórico enviado ao modelo, em caracteres de JSON (~100 mil tokens). */
 export const ASSISTANT_HISTORY_CHAR_BUDGET = 400_000
 export const ASSISTANT_MESSAGE_MAX = 8000

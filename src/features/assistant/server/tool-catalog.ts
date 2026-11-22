@@ -38,4 +38,10 @@ export const ASSISTANT_TOOL_NAMES: ReadonlySet<string> = new Set([...MCP_TOOLS.m
 export function assertKnownAssistantTools(settings: Pick<AssistantFeatureSettings, "disabledTools" | "confirmationOverrides">): void {
     const unknown = [...settings.disabledTools, ...Object.keys(settings.confirmationOverrides)].filter((name) => !ASSISTANT_TOOL_NAMES.has(name))
     if (unknown.length) throw new DomainError(400, `Ferramenta desconhecida: ${[...new Set(unknown)].join(", ")}`, "ASSISTANT_TOOL_NOT_FOUND")
+    // A confirmação das irreversíveis não é desligável (AGENTS.md: confirmação explícita em ações críticas).
+    const destructive = new Set(MCP_TOOLS.filter((tool) => tool.risco === "destructive").map((tool) => tool.name))
+    const unlocked = Object.entries(settings.confirmationOverrides)
+        .filter(([name, confirms]) => confirms === false && destructive.has(name))
+        .map(([name]) => name)
+    if (unlocked.length) throw new DomainError(400, `A confirmação de ações irreversíveis não pode ser desligada: ${unlocked.join(", ")}`, "ASSISTANT_CONFIRMATION_LOCKED")
 }

@@ -54,6 +54,11 @@ describe('ferramentas do assistente pelo perfil de quem conversa', () => {
     expect(JSON.stringify(excluir.modelInput)).not.toContain('confirmar')
   })
 
+  it('ajuste "não pedir confirmação" numa irreversível é ignorado no turno (envio e campanha continuam pedindo)', () => {
+    const tools = appToolsFor(buildAuthContext(makeUser(['admin'])), { ...policy, confirmationOverrides: { usuarios_excluir: false, campanhas_iniciar: false } }, identity)
+    for (const name of ['usuarios_excluir', 'campanhas_iniciar']) expect(tools.find((item) => item.name === name)?.confirms).toBe(true)
+  })
+
   it('chamada sem a permissão é recusada (FORBIDDEN) sem chegar à rota', async () => {
     mocks.getAuthContext.mockResolvedValue(buildAuthContext(makeUser(['vendedor'])))
     const result = await runAppTool(tool('usuarios_excluir'), { id: 'aaaaaaaaaaaaaaaaaaaaaaaa' }, identity)

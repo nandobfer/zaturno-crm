@@ -26,15 +26,22 @@ export const ASSISTANT_OWN_GROUP_LABELS: Record<string, string> = {
 
 export const groupLabelOf = (group: string) => ASSISTANT_OWN_GROUP_LABELS[group] ?? MCP_DOMAIN_LABELS[group as McpDomain] ?? group
 
-/** Pede confirmação? Ajuste do administrador, senão o padrão pelo risco (só destrutivas). */
+/**
+ * Pede confirmação? As irreversíveis (`destructive`: excluir, enviar ao cliente, disparar/abortar campanha) SEMPRE
+ * pedem — o ajuste do administrador não as desliga. As demais seguem o ajuste (padrão: não pedem).
+ */
 export function toolConfirms(tool: Pick<AssistantToolMetaDto, "name" | "risk">, overrides: Readonly<Record<string, boolean>>): boolean {
-    return overrides[tool.name] ?? tool.risk === "destructive"
+    if (tool.risk === "destructive") return true
+    return overrides[tool.name] ?? false
 }
+
+/** A confirmação desta ferramenta é travada (não desligável)? */
+export const confirmationLocked = (tool: Pick<AssistantToolMetaDto, "risk">) => tool.risk === "destructive"
 
 /** Grava só o que difere do padrão (o ajuste igual ao padrão sai da lista). */
 export function nextConfirmationOverrides(tool: Pick<AssistantToolMetaDto, "name" | "risk">, overrides: Readonly<Record<string, boolean>>, confirms: boolean): Record<string, boolean> {
     const next = { ...overrides }
-    if (confirms === (tool.risk === "destructive")) delete next[tool.name]
+    if (confirmationLocked(tool) || confirms === false) delete next[tool.name]
     else next[tool.name] = confirms
     return next
 }

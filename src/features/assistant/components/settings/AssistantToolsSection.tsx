@@ -10,7 +10,7 @@ import { Switch } from "@/components/zaturno/switch"
 import { ErrorState } from "@/components/feedback/ErrorState"
 import type { AssistantFeatureSettings } from "@/features/ai/schemas"
 import { useAssistantToolCatalog } from "../../hooks/useAssistantSettings"
-import { buildAssistantToolTree, nextConfirmationOverrides, toolConfirms, type AssistantToolGroupNode } from "../../tool-tree"
+import { buildAssistantToolTree, confirmationLocked, nextConfirmationOverrides, toolConfirms, type AssistantToolGroupNode } from "../../tool-tree"
 
 const RISK_LABELS = { read: "Leitura", write: "Altera dados", destructive: "Irreversível" } as const
 
@@ -89,10 +89,18 @@ function ToolGroup({ node, disabled, overrides, readOnly, onToggle, onConfirmCha
                                 <div className="min-w-0 flex-1">
                                     <p className="truncate font-medium">{tool.title}</p>
                                     <p className="truncate text-xs text-muted-foreground">
-                                        {RISK_LABELS[tool.risk]} · {tool.permissions.length ? `Perfil: ${tool.permissions.join(", ")}` : "Qualquer pessoa logada"}
+                                        {RISK_LABELS[tool.risk]}
+                                        {confirmationLocked(tool) ? " (sempre pede confirmação)" : ""} · {tool.permissions.length ? `Perfil: ${tool.permissions.join(", ")}` : "Qualquer pessoa logada"}
                                     </p>
                                 </div>
-                                <Switch label={`Pede confirmação: ${tool.title}`} isLabelHidden checked={toolConfirms(tool, overrides)} disabled={readOnly || disabled.has(tool.name)} onCheckedChange={(value) => onConfirmChange(tool, value)} />
+                                <Switch
+                                    label={`Pede confirmação: ${tool.title}`}
+                                    isLabelHidden
+                                    checked={toolConfirms(tool, overrides)}
+                                    disabled={readOnly || disabled.has(tool.name) || confirmationLocked(tool)}
+                                    title={confirmationLocked(tool) ? "Ações irreversíveis sempre pedem confirmação" : undefined}
+                                    onCheckedChange={(value) => onConfirmChange(tool, value)}
+                                />
                                 <Switch label={`Ligar ${tool.title}`} isLabelHidden checked={!disabled.has(tool.name)} disabled={readOnly} onCheckedChange={(value) => onToggle([tool.name], !value)} />
                             </li>
                         ))}

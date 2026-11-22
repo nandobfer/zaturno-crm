@@ -1,4 +1,5 @@
 import type { ListToolsResult, MCPClient } from "@ai-sdk/mcp"
+import { lookup } from "node:dns/promises"
 import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { DomainError } from "@/lib/auth/company-route"
@@ -11,6 +12,8 @@ import { ASSISTANT_AUDIT_ENTITY, ASSISTANT_CATALOG_UPDATED_EVENT } from "../cons
 import {
     ASSISTANT_MCP_CONNECT_TIMEOUT_MS,
     ASSISTANT_MCP_MAX_SERVERS,
+    isAllowedLocalMcpUrl,
+    isPrivateAddress,
     mcpServerAllowedFor,
     mcpUrlProblem,
     type AssistantMcpServerDto,
@@ -34,6 +37,30 @@ export function describeMcpError(error: unknown): string {
     return (message || "Falha desconhecida").slice(0, 300)
 }
 
+type Resolver = (hostname: string) => Promise<{ address: string }[]>
+const defaultResolver: Resolver = (hostname) => lookup(hostname, { all: true, verbatim: true })
+
+/**
+ * Confere a URL do MCP externo contra SSRF: o texto (`mcpUrlProblem`) e, depois, TODOS os endereços que o nome
+ * resolve — um nome público apontando para IP interno é recusado. Roda ao salvar e antes de cada conexão (testar e
+ * turno). `null` = pode conectar; senão o motivo (pt-BR).
+ */
+export async function mcpHostProblem(raw: string, resolve: Resolver = defaultResolver): Promise<string | null> {
+    const problem = mcpUrlProblem(raw, { allowLocal: allowLocal() })
+    if (problem) return problem
+    if (isAllowedLocalMcpUrl(raw, { allowLocal: allowLocal() })) return null
+    const hostname = new URL(raw).hostname.replace(/^\[|\]$/g, "")
+    let addresses: { address: string }[]
+    try {
+        addresses = await resolve(hostname)
+    } catch {
+        return "Não encontrei esse endereço"
+    }
+    if (addresses.length === 0) return "Não encontrei esse endereço"
+    if (addresses.some((item) => isPrivateAddress(item.address))) return "Endereços internos não são permitidos"
+    return null
+}
+
 export interface McpConnection {
     transport: AssistantMcpTransport
     url: string
@@ -41,7 +68,7 @@ export interface McpConnection {
 }
 
 export async function connectMcp(connection: McpConnection, signal?: AbortSignal): Promise<MCPClient> {
-    const problem = mcpUrlProblem(connection.url, { allowLocal: allowLocal() })
+    const problem = await mcpHostProblem(connection.url)
     if (problem) throw new Error(problem)
     const { createMCPClient } = await import("@ai-sdk/mcp")
     const pending = createMCPClient({
@@ -153,7 +180,7 @@ function mergeHeaders(input: AssistantMcpServerInput["headers"], current: IAssis
 
 export async function saveMcpServer(id: string | null, input: AssistantMcpServerInput, actor: { userId: string; authId?: string }): Promise<AssistantMcpServerDto> {
     await dbConnect()
-    const problem = mcpUrlProblem(input.url, { allowLocal: allowLocal() })
+    const problem = await mcpHostProblem(input.url)
     if (problem) throw new DomainError(400, problem, "INVALID_INPUT", { url: problem })
     const before = id ? await AssistantMcpServer.findById(Types.ObjectId.isValid(id) ? id : null).lean<IAssistantMcpServer>() : null
     if (id && !before) throw notFound()

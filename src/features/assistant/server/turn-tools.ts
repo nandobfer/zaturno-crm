@@ -55,6 +55,8 @@ export interface ToolRunResult {
 /** Ferramenta do turno: metadados + execução já com a política (perfil, desligadas, empresa). */
 export interface TurnTool {
     name: string
+    /** Título humano da ferramenta (cartão de confirmação). */
+    title: string
     label: string
     group: string
     risk: AssistantToolRisk
@@ -96,7 +98,7 @@ export async function runAppTool(tool: McpToolDef, input: Record<string, unknown
             const auth = await getAuthContext()
             const scoped = await scopedAuthFor(auth, identity.companySlug).catch(() => auth)
             if (!personCanUse(tool, scoped)) return { ok: false, code: "FORBIDDEN", text: "FORBIDDEN: o perfil desta pessoa não permite esta ação." }
-            // Destrutiva só chega aqui confirmada pela pessoa no chat (ou com a confirmação desligada pelo administrador).
+            // Destrutiva só chega aqui confirmada pela pessoa no chat: a confirmação dela não é desligável (`toolConfirms`).
             const args = tool.risco === "destructive" ? { ...input, confirmar: true } : input
             const outcome = await executeTool(tool, args, auth, { defaultCompanySlug: identity.companySlug, headers: { "user-agent": "zaturno-assistente" } })
             return { ok: outcome.ok, code: outcome.ok ? null : (outcome.code ?? (outcome.status ? `HTTP_${outcome.status}` : "ERRO")), text: clip(textOf(outcome.result)) }
@@ -116,6 +118,7 @@ function appTurnTool(tool: McpToolDef, identity: TurnIdentity, overrides: Readon
     const risk = tool.risco
     return {
         name: tool.name,
+        title: tool.title,
         label: stepLabelOf({ name: tool.name, group: tool.dominio, risk }),
         group: tool.dominio,
         risk,
@@ -136,7 +139,7 @@ const ownMeta = (name: string) => ASSISTANT_OWN_TOOLS.find((tool) => tool.name =
 
 function ownTool(name: string, overrides: Readonly<Record<string, boolean>>, modelInput: z.ZodType, run: TurnTool["run"]): TurnTool {
     const meta = ownMeta(name)
-    return { name, label: stepLabelOf({ name, group: meta.group, risk: meta.risk }), group: meta.group, risk: meta.risk, description: meta.description, confirms: toolConfirms(meta, overrides), modelInput, run }
+    return { name, title: meta.title, label: stepLabelOf({ name, group: meta.group, risk: meta.risk }), group: meta.group, risk: meta.risk, description: meta.description, confirms: toolConfirms(meta, overrides), modelInput, run }
 }
 
 const json = (value: unknown): ToolRunResult => ({ ok: true, code: null, text: clip(JSON.stringify(value ?? null)) })
@@ -242,6 +245,7 @@ export async function mcpToolsFor(roleIds: readonly string[], identity: TurnIden
                     origins.set(name, { server, original: info.name })
                     tools.push({
                         name,
+                        title: `${info.title || info.name} (${server.name})`,
                         label: stepLabelOf({ name, group: "mcp", risk }),
                         group: "mcp",
                         risk,

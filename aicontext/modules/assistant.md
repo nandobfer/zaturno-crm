@@ -34,7 +34,7 @@ tela e na API.
 | `title` + `titleInstructions` | Subagente de título e resumo (`provider: null` = usa o principal) |
 | `instructions` | Instruções-base, até 8.000 caracteres |
 | `disabledTools` | Guarda as ferramentas **desligadas**, então ferramenta nova nasce ligada |
-| `confirmationOverrides` | Ajuste de "pede confirmação" por ferramenta. Ausente vale o padrão: só as irreversíveis (`destructive`) pedem |
+| `confirmationOverrides` | Ajuste de "pede confirmação" por ferramenta que não é irreversível (padrão: não pede). As irreversíveis (`destructive`: excluir, enviar ao cliente, disparar/abortar campanha) **sempre pedem**: o ajuste é ignorado (`toolConfirms`) e gravar `false` nelas → 400 `ASSISTANT_CONFIRMATION_LOCKED`; na tela o interruptor fica travado |
 
 Ferramenta desconhecida em `disabledTools` ou em `confirmationOverrides` → 400 `ASSISTANT_TOOL_NOT_FOUND`.
 
@@ -71,12 +71,18 @@ Seções da aba (`?secao=geral|ferramentas|mcps|skills|memorias`, componente `As
 - **Confirmação** (cópia do fluxo do Agente Opex):
   1. A ferramenta que pede confirmação **não executa**. Ela grava `assistant_pending_actions` (entrada cifrada,
      24 h) e devolve ao modelo `confirmation_required`.
-  2. O chat mostra **Confirmar/Cancelar**.
+  2. O chat mostra **Confirmar/Cancelar** com um **resumo montado no servidor a partir da entrada gravada**
+     (`confirmation-summary.ts`): o título da ferramenta, o nome do alvo lido pela ferramenta de detalhe do mesmo
+     recurso como a pessoa (o produto, a campanha, o cliente, a conversa) e o conteúdo que sai (mensagem, legenda,
+     modelo…), sem JSON nem ids. É o que a pessoa confere, não o texto do modelo.
   3. `POST /api/assistant/actions/{id}` reclama a ação atomicamente: uma decisão só, e a segunda → 409
      `ASSISTANT_ACTION_DECIDED`; vencida → 409 `ASSISTANT_ACTION_EXPIRED`; conversa respondendo → 409
      `ASSISTANT_SESSION_BUSY`.
   4. A execução **relê a política atual**: ferramenta desligada depois do pedido → falha sem executar. Ela usa o
-     mesmo caminho do turno e injeta `confirmar: true`.
+     mesmo caminho do turno e injeta `confirmar: true`. Ferramenta de **MCP externo** relê o perfil da pessoa (na
+     empresa do pedido) e exige que ele continue na lista do servidor e que a ferramenta continue no servidor; senão,
+     `FORBIDDEN`/`NOT_FOUND` sem executar. Falha inesperada na execução (segredo ilegível, banco) grava a ação como
+     **não deu certo** — nunca fica presa em "executando".
   5. O modelo nunca vê `confirmar`. A conversa continua num turno novo, com o resultado.
 - Nenhuma ferramenta decide ações pendentes nem altera a configuração do assistente. O registro da ZC-19 já deixa
   de fora integrações, `ai/**`, tokens e criação de acesso.
@@ -88,8 +94,15 @@ Seções da aba (`?secao=geral|ferramentas|mcps|skills|memorias`, componente `As
 - Ficam em `assistant_mcp_servers`: nome, slug (`mcp_<slug>_<ferramenta>` no modelo), URL, transporte **HTTP ou
   SSE** (sem stdio, por causa da Vercel), cabeçalhos **cifrados** (o valor nunca volta em resposta, log ou
   auditoria), ajuste de confirmação, **perfis que usam** (vazio = ninguém), ferramentas sincronizadas e último erro.
-- A URL precisa ser `https` pública. Endereços internos, localhost e metadados de nuvem são recusados (SSRF). Em
-  desenvolvimento, `http://localhost` é aceito.
+- A URL precisa ser `https` pública (SSRF, `mcpUrlProblem` + `mcpHostProblem`):
+  - o texto é conferido: localhost e `*.localhost`, `*.local`/`*.internal`/`*.lan`, IPv4 privado, CGNAT, link-local
+    (metadados), reservados e multicast, e IPv6 `::`, `::1`, mapeado/compatível (`::ffff:…`, vale o IPv4 de dentro),
+    NAT64, 6to4, ULA, link-local e multicast;
+  - o servidor resolve o nome (todas as respostas do DNS) e recusa se **algum** endereço for interno — ao salvar e
+    **antes de cada conexão** (testar e turno);
+  - limitação: entre a resolução e a conexão o DNS pode mudar (rebinding); a conferência a cada conexão reduz a
+    janela, mas a conexão do `@ai-sdk/mcp` não fixa o IP.
+  - Em desenvolvimento, `http://localhost` é aceito.
 - No turno, entram só os servidores ligados com algum perfil da pessoa. As ferramentas externas **não seguem as
   permissões do CRM**, por isso existe a lista de perfis.
 - O risco vem das anotações: `readOnlyHint` = leitura, `destructiveHint: false` = altera, sem anotação =
@@ -160,7 +173,9 @@ O turno usa a AI SDK `streamText`, como o runner do Opex, mas **roda dentro da r
   terminou").
 - **Histórico**: turnos inteiros num orçamento de 400 mil caracteres, com resumo no lugar dos omitidos, sem o
   raciocínio antigo e com a data e a hora no fim da mensagem da pessoa (cópia de `history.ts`).
-- **Título** automático a cada turno (`titler.ts`), com reserva "Conversa de dd/MM".
+- **Título** automático a cada turno (`titler.ts`), com reserva "Conversa de dd/MM". A saída do modelo não é cortada:
+  o tamanho pedido fica no prompt; passou do teto de proteção (200 no título, 2.000 no resumo), o título é recusado
+  (vale o de reserva) e o resumo é descartado.
 - Consumo em `ai_usage_logs`: `assistant` e `assistant-title`.
 - Tempo real: `assistant-session-updated` e `assistant-session-deleted` `{ id }` no canal da pessoa
   (`private-user-{id}`). A outra aba mostra "Respondendo em outra aba…" e recarrega.

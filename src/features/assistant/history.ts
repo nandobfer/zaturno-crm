@@ -1,4 +1,4 @@
-import { ASSISTANT_HISTORY_CHAR_BUDGET, ASSISTANT_SUMMARY_MAX, ASSISTANT_TITLE_MAX } from "./constants"
+import { ASSISTANT_HISTORY_CHAR_BUDGET, ASSISTANT_SUMMARY_GUARD, ASSISTANT_TITLE_GUARD } from "./constants"
 
 /**
  * Histórico enviado ao modelo (módulo PURO; cópia de `history.ts` do Agente Opex). Cada mensagem guardada carrega
@@ -55,15 +55,6 @@ export function withTurnContext(messages: readonly unknown[], context: string): 
     return messages.map((item, position) => (position === index ? { ...message, content } : item))
 }
 
-/** Corta no limite sem quebrar palavra (com reticências). */
-export function clampWords(text: string, max: number): string {
-    const clean = text.replace(/\s+/g, " ").trim()
-    if (clean.length <= max) return clean
-    const cut = clean.slice(0, max - 1)
-    const space = cut.lastIndexOf(" ")
-    return `${(space > max * 0.5 ? cut.slice(0, space) : cut).replace(/[\s.,;:!?-]+$/, "")}…`
-}
-
 /** Lê o JSON do subagente de título (aceita cercas de código e texto ao redor). */
 export function parseTitleOutput(text: string): { title: string; summary: string } | null {
     const start = text.indexOf("{")
@@ -72,9 +63,10 @@ export function parseTitleOutput(text: string): { title: string; summary: string
     try {
         const parsed = JSON.parse(text.slice(start, end + 1)) as { title?: unknown; summary?: unknown }
         if (typeof parsed.title !== "string") return null
-        const title = clampWords(parsed.title.replace(/^["'“”]+|["'“”.]+$/g, ""), ASSISTANT_TITLE_MAX)
-        if (!title) return null
-        return { title, summary: clampWords(typeof parsed.summary === "string" ? parsed.summary : "", ASSISTANT_SUMMARY_MAX) }
+        const title = parsed.title.replace(/\s+/g, " ").trim().replace(/^["'“”]+|["'“”.]+$/g, "")
+        if (!title || title.length > ASSISTANT_TITLE_GUARD) return null
+        const summary = typeof parsed.summary === "string" ? parsed.summary.replace(/\s+/g, " ").trim() : ""
+        return { title, summary: summary.length > ASSISTANT_SUMMARY_GUARD ? "" : summary }
     } catch {
         return null
     }

@@ -18,7 +18,7 @@ export const POST = withAssistantRoute<{ id: string }>(async ({ req, auth, param
     if (!body.ok) return body.response
     const company = await resolveOpenCompany(auth, body.data.slug)
     const outcome = await decideAction(params.id, body.data.decision, { userId: auth.userId, authId: auth.authId, displayName: "", companyId: company?.id ?? null })
-    const summary = outcome.action.summary
+    const summary = outcome.action.summary.split("\n")[0] ?? ""
     const text = outcome.status === "cancelled" ? `Cancelado: ${summary}` : outcome.status === "confirmed" ? `Confirmado: ${summary}` : `Confirmado, mas não deu certo: ${summary}`
     const modelText =
         outcome.status === "cancelled"

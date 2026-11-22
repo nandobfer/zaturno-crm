@@ -9,18 +9,41 @@ const mocks = vi.hoisted(() => ({
   settings: { enabled: true, disabledTools: [] as string[] },
   runAppTool: vi.fn(async () => ({ ok: true, code: null, text: '{"ok":true}' })),
   sessionRunning: false,
+  server: null as Record<string, unknown> | null,
+  callMcpTool: vi.fn(async () => ({ ok: true, code: null, text: 'feito' })),
+  roles: ['r1'] as string[],
+  partStatus: [] as string[],
+  decryptFails: false,
 }))
 
 const lean = <T,>(value: T) => ({ lean: async () => value, select: () => ({ lean: async () => value }) })
 
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
-vi.mock('@/lib/crypto/secretBox', () => ({ encryptSecret: (value: string) => ({ v: value }), decryptSecret: (box: { v: string }) => box.v }))
+vi.mock('@/lib/crypto/secretBox', () => ({
+  encryptSecret: (value: string) => ({ v: value }),
+  decryptSecret: (box: { v: string }) => {
+    if (mocks.decryptFails) throw new Error('chave trocada')
+    return box.v
+  },
+}))
+vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
+vi.mock('@/lib/auth/server', () => ({ getAuthContext: async () => ({ roles: mocks.roles.map((id) => ({ id })) }) }))
 vi.mock('@/features/ai/server/settings', () => ({ loadAiFeature: async () => ({ settings: mocks.settings }) }))
-vi.mock('@/features/assistant/server/turn-tools', () => ({ runAppTool: mocks.runAppTool, memoryToolsFor: () => [], callMcpTool: vi.fn() }))
+vi.mock('@/features/assistant/server/turn-tools', () => ({
+  runAppTool: mocks.runAppTool,
+  memoryToolsFor: () => [],
+  callMcpTool: mocks.callMcpTool,
+  principalOf: () => ({ canal: 'assistente' }),
+  scopedAuthFor: async (auth: unknown) => auth,
+}))
+vi.mock('@/features/assistant/server/confirmation-summary', () => ({ describeAction: async () => 'resumo' }))
 vi.mock('@/lib/db/models/Assistant', () => ({
   AssistantSession: { exists: async () => (mocks.sessionRunning ? { _id: SESSION } : null) },
-  AssistantMcpServer: { findById: () => lean(null) },
-  AssistantMessage: { findById: () => lean(null), updateOne: vi.fn() },
+  AssistantMcpServer: { findById: () => lean(mocks.server) },
+  AssistantMessage: {
+    findById: () => lean({ _id: 'm1', parts: [{ type: 'tool', confirmation: { actionId: ACTION, summary: 'x', status: 'pending' } }] }),
+    updateOne: async (_filter: unknown, update: { $set: { parts: Array<{ confirmation: { status: string } }> } }) => void mocks.partStatus.push(update.$set.parts[0]!.confirmation.status),
+  },
   AssistantPendingAction: {
     findOne: () => lean(mocks.pending),
     // Reclama só se ainda estiver pendente (o banco faz isso atomicamente).
@@ -44,11 +67,15 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.settings = { enabled: true, disabledTools: [] }
   mocks.sessionRunning = false
+  mocks.decryptFails = false
+  mocks.roles = ['r1']
+  mocks.partStatus = []
+  mocks.server = { _id: 'eeeeeeeeeeeeeeeeeeeeeeee', name: 'Serviço', enabled: true, roleIds: ['r1'], tools: [{ name: 'apagar' }] }
   mocks.pending = {
     _id: ACTION,
     sessionId: SESSION,
     userId: USER,
-    messageId: 'nao-objectid',
+    messageId: 'ffffffffffffffffffffffff',
     toolCallId: 'call-1',
     toolName: 'produtos_excluir',
     summary: 'Exclui um produto',
@@ -96,5 +123,38 @@ describe('confirmações do assistente (Confirmar/Cancelar no chat)', () => {
     mocks.sessionRunning = true
     await expect(decideAction(ACTION, 'confirm', identity)).rejects.toMatchObject({ status: 409, code: 'ASSISTANT_SESSION_BUSY' })
     expect(mocks.runAppTool).not.toHaveBeenCalled()
+  })
+
+  it('falha inesperada na execução (segredo ilegível): a ação vira "não deu certo", nunca fica presa', async () => {
+    mocks.decryptFails = true
+    const outcome = await decideAction(ACTION, 'confirm', identity)
+    expect(outcome.status).toBe('failed')
+    expect(mocks.pending!.status).toBe('failed')
+    expect(mocks.partStatus.at(-1)).toBe('failed')
+  })
+})
+
+describe('confirmação de ferramenta de MCP externo', () => {
+  const mcpPending = () => ({ ...mocks.pending!, toolName: 'mcp_servico_apagar', input: JSON.stringify({ v: JSON.stringify({ input: { alvo: 'x' }, mcp: { serverId: 'eeeeeeeeeeeeeeeeeeeeeeee', original: 'apagar' } }) }) })
+
+  it('perfil ainda liberado e ferramenta ainda no servidor: executa', async () => {
+    mocks.pending = mcpPending()
+    expect((await decideAction(ACTION, 'confirm', identity)).status).toBe('confirmed')
+    expect(mocks.callMcpTool).toHaveBeenCalledWith(expect.objectContaining({ name: 'Serviço' }), 'apagar', { alvo: 'x' })
+  })
+
+  it('perfil removido da lista do servidor depois do pedido: FORBIDDEN, sem executar', async () => {
+    mocks.pending = mcpPending()
+    mocks.roles = ['r2']
+    const outcome = await decideAction(ACTION, 'confirm', identity)
+    expect(outcome).toMatchObject({ status: 'failed', result: { code: 'FORBIDDEN' } })
+    expect(mocks.callMcpTool).not.toHaveBeenCalled()
+  })
+
+  it('ferramenta que saiu do servidor: não executa', async () => {
+    mocks.pending = mcpPending()
+    mocks.server = { ...mocks.server!, tools: [{ name: 'outra' }] }
+    expect((await decideAction(ACTION, 'confirm', identity)).result?.code).toBe('NOT_FOUND')
+    expect(mocks.callMcpTool).not.toHaveBeenCalled()
   })
 })

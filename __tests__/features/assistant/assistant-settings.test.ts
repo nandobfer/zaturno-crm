@@ -33,7 +33,7 @@ describe('configuração do Agente Assistente (uso de IA "assistant")', () => {
   })
 
   it('ferramenta desconhecida nas desligadas ou nos ajustes de confirmação → 400 ASSISTANT_TOOL_NOT_FOUND', () => {
-    expect(() => assertKnownAssistantTools({ disabledTools: ['clientes_listar', 'memoria_lembrar'], confirmationOverrides: { produtos_excluir: false } })).not.toThrow()
+    expect(() => assertKnownAssistantTools({ disabledTools: ['clientes_listar', 'memoria_lembrar'], confirmationOverrides: { clientes_listar: true, produtos_excluir: true } })).not.toThrow()
     expect(() => assertKnownAssistantTools({ disabledTools: ['nao_existe'], confirmationOverrides: {} })).toThrow(expect.objectContaining({ status: 400, code: 'ASSISTANT_TOOL_NOT_FOUND' }))
   })
 
@@ -43,10 +43,20 @@ describe('configuração do Agente Assistente (uso de IA "assistant")', () => {
     expect(new Set(names).size).toBe(names.length)
   })
 
-  it('confirmação: padrão só nas irreversíveis; o ajuste igual ao padrão sai da lista', () => {
+  it('irreversíveis SEMPRE pedem confirmação: o ajuste não as desliga e a gravação recusa (400)', () => {
     const destructive = { name: 'produtos_excluir', risk: 'destructive' as const }
     expect(toolConfirms(destructive, {})).toBe(true)
-    expect(nextConfirmationOverrides(destructive, {}, false)).toEqual({ produtos_excluir: false })
-    expect(nextConfirmationOverrides(destructive, { produtos_excluir: false }, true)).toEqual({})
+    expect(toolConfirms(destructive, { produtos_excluir: false })).toBe(true)
+    expect(nextConfirmationOverrides(destructive, {}, false)).toEqual({})
+    for (const name of ['campanhas_iniciar', 'campanhas_abortar', 'atendimento_responder', 'usuarios_excluir'])
+      expect(() => assertKnownAssistantTools({ disabledTools: [], confirmationOverrides: { [name]: false } })).toThrow(expect.objectContaining({ status: 400, code: 'ASSISTANT_CONFIRMATION_LOCKED' }))
+  })
+
+  it('as demais seguem o ajuste: padrão sem confirmação; o ajuste igual ao padrão sai da lista', () => {
+    const write = { name: 'tarefas_criar', risk: 'write' as const }
+    expect(toolConfirms(write, {})).toBe(false)
+    expect(nextConfirmationOverrides(write, {}, true)).toEqual({ tarefas_criar: true })
+    expect(toolConfirms(write, { tarefas_criar: true })).toBe(true)
+    expect(nextConfirmationOverrides(write, { tarefas_criar: true }, false)).toEqual({})
   })
 })
