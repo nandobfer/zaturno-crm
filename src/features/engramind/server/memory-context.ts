@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 import { dbConnect } from "@/lib/db"
 import { loggerFor } from "@/lib/logger"
-import { assertChannelSelection } from "../constants"
+import { assertChannelSelection, type EngramindAgentKind } from "../constants"
 import { agentTarget, clientFor, engramindConnection } from "./client"
 import { ENGRAMIND_STATE_ID, EngramindContextCache, EngramindState } from "./models"
 import { messageOf, publishEngramind } from "./shared"
@@ -24,7 +24,17 @@ export interface MemoryContextResult {
     reason: string | null
 }
 
-export const contextCacheKey = (channels: readonly string[]) => createHash("sha256").update(`agente-vendedor|${CONTEXT_FORMAT}|${[...channels].sort().join(",")}`).digest("hex")
+export const contextCacheKey = (channels: readonly string[], agent: EngramindAgentKind = "vendedor") =>
+    createHash("sha256")
+        .update(`${agent === "assistente" ? "agente-assistente" : "agente-vendedor"}|${CONTEXT_FORMAT}|${[...channels].sort().join(",")}`)
+        .digest("hex")
+
+export interface MemoryContextOptions {
+    /** Agente dono dos canais (padrão: Agente Vendedor). */
+    agent?: EngramindAgentKind
+    /** Validação da seleção (padrão: `assertChannelSelection` da empresa). */
+    validate?: (channels: readonly string[]) => string[]
+}
 
 async function markHealth(ok: boolean, reason: string | null): Promise<void> {
     const state = await EngramindState.findById(ENGRAMIND_STATE_ID).select({ memoryContext: 1 }).lean()
@@ -38,11 +48,12 @@ async function markHealth(ok: boolean, reason: string | null): Promise<void> {
 }
 
 /** Bloco dos canais `channels` da empresa `companyId` (`null` = só o global). */
-export async function getMemoryContext(companyId: string | null, channels: readonly string[]): Promise<MemoryContextResult> {
+export async function getMemoryContext(companyId: string | null, channels: readonly string[], options: MemoryContextOptions = {}): Promise<MemoryContextResult> {
+    const agent = options.agent ?? "vendedor"
     const log = loggerFor({ ...(companyId ? { companyId } : {}), feature: "engramind" })
     let selection: string[]
     try {
-        selection = assertChannelSelection(channels, companyId)
+        selection = options.validate ? options.validate(channels) : assertChannelSelection(channels, companyId)
     } catch (error) {
         log.error({ err: messageOf(error) }, "[engramind] seleção de canais inválida: turno sem memórias")
         return { block: "", source: "none", cachedAt: null, reason: messageOf(error) }
@@ -51,13 +62,13 @@ export async function getMemoryContext(companyId: string | null, channels: reado
     let cached: Awaited<ReturnType<typeof readCache>> = null
     try {
         await dbConnect()
-        cached = await readCache(selection)
+        cached = await readCache(selection, agent)
     } catch (error) {
         log.warn({ err: messageOf(error) }, "[engramind] cache do contexto das memórias ilegível")
     }
     try {
-        const target = await agentTarget()
-        if (!target) throw new Error("token do Agente Atendente indisponível (execute a configuração automática em Integrações › Engramind)")
+        const target = await agentTarget(agent)
+        if (!target) throw new Error("token do agente indisponível (execute a configuração automática em Integrações › Engramind)")
         const client = clientFor(target.baseUrl, target.token)
         const view = await client.context({ channels: selection, format: CONTEXT_FORMAT, ifNoneMatch: cached && !cached.dirty ? cached.version : null }, { timeoutMs: CONTEXT_TIMEOUT_MS })
         const now = new Date()
@@ -69,7 +80,7 @@ export async function getMemoryContext(companyId: string | null, channels: reado
         if (!view) throw new Error("o Engramind respondeu sem o contexto")
         const content = typeof view.content === "string" ? view.content : ""
         await EngramindContextCache.updateOne(
-            { _id: contextCacheKey(selection) },
+            { _id: contextCacheKey(selection, agent) },
             { $set: { companyId, channels: selection, content, version: view.version ?? "", dirty: false, fetchedAt: now } },
             { upsert: true },
         )
@@ -84,8 +95,8 @@ export async function getMemoryContext(companyId: string | null, channels: reado
     }
 }
 
-async function readCache(channels: readonly string[]) {
-    return EngramindContextCache.findById(contextCacheKey(channels)).lean()
+async function readCache(channels: readonly string[], agent: EngramindAgentKind) {
+    return EngramindContextCache.findById(contextCacheKey(channels, agent)).lean()
 }
 
 /** Webhook: os blocos dos canais alterados voltam a ser pedidos sem `If-None-Match`. */

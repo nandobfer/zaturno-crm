@@ -1,0 +1,260 @@
+import { z } from "zod"
+import type { MCPClient } from "@ai-sdk/mcp"
+import type { AuthContext } from "@/lib/auth/context"
+import { buildCompanyContext } from "@/lib/auth/context"
+import { findActiveCompanyBySlug, getAuthContext } from "@/lib/auth/server"
+import { AuthorizationError } from "@/lib/auth/errors"
+import { runWithAgentPrincipal, type AssistantPrincipal } from "@/lib/auth/token-principal-store"
+import { loggerFor } from "@/lib/logger"
+import { MCP_TOOLS } from "@/features/mcp/tools"
+import type { McpToolDef } from "@/features/mcp/tools/define"
+import { companyInputShape, errorOutcome, executeTool, personCanUse } from "@/features/mcp/server/tool-executor"
+import type { AssistantFeatureSettings } from "@/features/ai/schemas"
+import type { IAssistantMcpServer } from "@/lib/db/models/Assistant"
+import { ASSISTANT_MEMORY_WRITES_PER_TURN, ASSISTANT_TOOL_OUTPUT_MAX } from "../constants"
+import { stepLabelOf } from "../friendly"
+import { cleanMcpInputSchema, mcpToolConfirms, mcpToolName, mcpToolRisk } from "../mcp"
+import { skillWindow } from "../skills"
+import { toolConfirms, type AssistantToolRisk } from "../tool-tree"
+import { ASSISTANT_OWN_TOOLS } from "./tool-catalog"
+import { connectMcp, headersOf, mcpServersFor } from "./mcp"
+import { readTurnMemory, rememberAboutUser, searchTurnMemories } from "./memory"
+import { enabledSkills } from "./skills"
+
+/**
+ * Ferramentas de UM turno do Agente Assistente (ZC-20), com a política em TODOS os caminhos de execução:
+ *
+ * - CRM: `MCP_TOOLS` (fonte única com o MCP da ZC-19) que o PERFIL de quem conversa permite (`personCanUse`, com o
+ *   perfil da empresa aberta quando houver) e que o administrador não desligou. Cada chamada roda dentro do principal
+ *   `assistente` (auditoria `origem.canal = "assistente"` + sessão + ferramenta) pelo MESMO `executeTool` do MCP,
+ *   que chama a rota espelhada — a rota revalida tudo (404 da empresa, termos, 403, escopo).
+ * - Memórias (só o canal da pessoa para gravar), skills ligadas e MCPs externos liberados para algum perfil dela.
+ *
+ * Nenhuma ferramenta decide ações pendentes nem altera a configuração do assistente.
+ */
+
+const log = loggerFor({ module: "assistant" })
+
+export interface TurnIdentity {
+    userId: string
+    authId: string
+    sessionId: string
+    displayName: string
+    /** Empresa aberta no navegador (slug já resolvido no servidor) ou `null` fora de um CRM. */
+    companySlug: string | null
+    companyId: string | null
+}
+
+export interface ToolRunResult {
+    ok: boolean
+    /** Texto para o modelo (resultado ou `CÓDIGO: mensagem`). */
+    text: string
+    code: string | null
+}
+
+/** Ferramenta do turno: metadados + execução já com a política (perfil, desligadas, empresa). */
+export interface TurnTool {
+    name: string
+    label: string
+    group: string
+    risk: AssistantToolRisk
+    description: string
+    confirms: boolean
+    /** Esquema exposto ao modelo (sem `confirmar`: a confirmação é o botão do chat). */
+    modelInput: z.ZodType | { jsonSchema: Record<string, unknown> }
+    run: (input: Record<string, unknown>) => Promise<ToolRunResult>
+}
+
+export const principalOf = (identity: TurnIdentity, ferramenta?: string): AssistantPrincipal => ({
+    canal: "assistente",
+    authId: identity.authId,
+    userId: identity.userId,
+    sessaoId: identity.sessionId,
+    ...(ferramenta ? { ferramenta } : {}),
+})
+
+/** Perfil efetivo para a lista do turno: o da empresa aberta (ZC-17) ou o global. Sem acesso → 404 genérica. */
+export async function scopedAuthFor(auth: AuthContext, companySlug: string | null): Promise<AuthContext> {
+    if (!companySlug) return auth
+    const company = await findActiveCompanyBySlug(companySlug)
+    const ctx = company ? buildCompanyContext(auth, company) : null
+    if (!ctx) throw new AuthorizationError(404)
+    return ctx.auth
+}
+
+const clip = (text: string) => (text.length > ASSISTANT_TOOL_OUTPUT_MAX ? `${text.slice(0, ASSISTANT_TOOL_OUTPUT_MAX)}\n[resultado cortado: peça menos itens ou um item por id]` : text)
+const textOf = (result: { content?: unknown[] }) =>
+    (result.content ?? [])
+        .map((item) => (item && typeof item === "object" && (item as { type?: unknown }).type === "text" ? String((item as { text?: unknown }).text ?? "") : ""))
+        .join("\n")
+
+/** Executa uma ferramenta do CRM como a pessoa (fonte única: `executeTool` do MCP). */
+export async function runAppTool(tool: McpToolDef, input: Record<string, unknown>, identity: TurnIdentity): Promise<ToolRunResult> {
+    return runWithAgentPrincipal(principalOf(identity, tool.name), async () => {
+        try {
+            // Perfil relido: desativar a pessoa ou tirar a permissão no meio da conversa vale na hora.
+            const auth = await getAuthContext()
+            const scoped = await scopedAuthFor(auth, identity.companySlug).catch(() => auth)
+            if (!personCanUse(tool, scoped)) return { ok: false, code: "FORBIDDEN", text: "FORBIDDEN: o perfil desta pessoa não permite esta ação." }
+            // Destrutiva só chega aqui confirmada pela pessoa no chat (ou com a confirmação desligada pelo administrador).
+            const args = tool.risco === "destructive" ? { ...input, confirmar: true } : input
+            const outcome = await executeTool(tool, args, auth, { defaultCompanySlug: identity.companySlug, headers: { "user-agent": "zaturno-assistente" } })
+            return { ok: outcome.ok, code: outcome.ok ? null : (outcome.code ?? (outcome.status ? `HTTP_${outcome.status}` : "ERRO")), text: clip(textOf(outcome.result)) }
+        } catch (error) {
+            try {
+                const outcome = errorOutcome(error)
+                return { ok: false, code: outcome.code ?? "ERRO", text: textOf(outcome.result) }
+            } catch {
+                log.error({ err: error, ferramenta: tool.name, sessionId: identity.sessionId }, "[assistant] falha inesperada em ferramenta")
+                return { ok: false, code: "INTERNAL", text: "INTERNAL: erro interno ao executar a ferramenta." }
+            }
+        }
+    })
+}
+
+function appTurnTool(tool: McpToolDef, identity: TurnIdentity, overrides: Readonly<Record<string, boolean>>): TurnTool {
+    const risk = tool.risco
+    return {
+        name: tool.name,
+        label: stepLabelOf({ name: tool.name, group: tool.dominio, risk }),
+        group: tool.dominio,
+        risk,
+        description: tool.description,
+        confirms: toolConfirms({ name: tool.name, risk }, overrides),
+        modelInput: z.object({ ...tool.input.shape, ...companyInputShape(tool) }),
+        run: (input) => runAppTool(tool, input, identity),
+    }
+}
+
+/** Ferramentas do CRM do turno: permitidas pelo perfil e não desligadas pelo administrador. */
+export function appToolsFor(auth: AuthContext, settings: Pick<AssistantFeatureSettings, "disabledTools" | "confirmationOverrides">, identity: TurnIdentity): TurnTool[] {
+    const disabled = new Set(settings.disabledTools)
+    return MCP_TOOLS.filter((tool) => !disabled.has(tool.name) && personCanUse(tool, auth)).map((tool) => appTurnTool(tool, identity, settings.confirmationOverrides))
+}
+
+const ownMeta = (name: string) => ASSISTANT_OWN_TOOLS.find((tool) => tool.name === name)!
+
+function ownTool(name: string, overrides: Readonly<Record<string, boolean>>, modelInput: z.ZodType, run: TurnTool["run"]): TurnTool {
+    const meta = ownMeta(name)
+    return { name, label: stepLabelOf({ name, group: meta.group, risk: meta.risk }), group: meta.group, risk: meta.risk, description: meta.description, confirms: toolConfirms(meta, overrides), modelInput, run }
+}
+
+const json = (value: unknown): ToolRunResult => ({ ok: true, code: null, text: clip(JSON.stringify(value ?? null)) })
+const fail = (code: string, message: string): ToolRunResult => ({ ok: false, code, text: `${code}: ${message}` })
+
+/** Memórias do turno: consultar e ler no escopo (global + pessoa + empresa aberta); lembrar só no canal da pessoa. */
+export function memoryToolsFor(settings: Pick<AssistantFeatureSettings, "disabledTools" | "confirmationOverrides">, identity: TurnIdentity): TurnTool[] {
+    const turn = { userId: identity.userId, companyId: identity.companyId, displayName: identity.displayName, sessionId: identity.sessionId }
+    let writes = 0
+    const guarded = async (run: () => Promise<ToolRunResult>) => {
+        try {
+            return await run()
+        } catch (error) {
+            log.warn({ err: error instanceof Error ? error.message : error, sessionId: identity.sessionId }, "[assistant] ferramenta de memória falhou")
+            return fail("MEMORY_UNAVAILABLE", "as memórias estão indisponíveis agora.")
+        }
+    }
+    const tools = [
+        ownTool("memorias_consultar", settings.confirmationOverrides, z.object({ consulta: z.string().trim().min(2).max(300).describe("O que procurar nas memórias") }), (input) =>
+            guarded(async () => json(await searchTurnMemories(turn, String(input.consulta ?? "")))),
+        ),
+        ownTool("memoria_ler", settings.confirmationOverrides, z.object({ id: z.string().trim().min(3).max(80).describe("Id da memória (m_…)") }), (input) =>
+            guarded(async () => {
+                const memory = await readTurnMemory(turn, String(input.id ?? ""))
+                return memory ? json(memory) : fail("NOT_FOUND", "memória não encontrada.")
+            }),
+        ),
+        ownTool(
+            "memoria_lembrar",
+            settings.confirmationOverrides,
+            z.object({ texto: z.string().trim().min(5).max(1000).describe("Preferência ou fato útil sobre a pessoa, em uma ou duas frases, sem dados sensíveis") }),
+            (input) =>
+                guarded(async () => {
+                    if (writes >= ASSISTANT_MEMORY_WRITES_PER_TURN) return fail("MEMORY_LIMIT", `no máximo ${ASSISTANT_MEMORY_WRITES_PER_TURN} memórias por resposta.`)
+                    writes++
+                    return json(await rememberAboutUser(turn, String(input.texto ?? "")))
+                }),
+        ),
+    ]
+    const disabled = new Set(settings.disabledTools)
+    return tools.filter((tool) => !disabled.has(tool.name))
+}
+
+/** Skills ligadas no início do turno. */
+export async function skillToolsFor(settings: Pick<AssistantFeatureSettings, "disabledTools" | "confirmationOverrides">): Promise<{ catalog: { name: string; description: string }[]; tools: TurnTool[] }> {
+    const skills = await enabledSkills().catch(() => [])
+    if (skills.length === 0) return { catalog: [], tools: [] }
+    const byName = new Map(skills.map((skill) => [skill.name, skill]))
+    const window = z.object({ startLine: z.number().int().min(1).optional(), maxLines: z.number().int().min(1).max(400).optional() })
+    const tools = [
+        ownTool("skill_carregar", settings.confirmationOverrides, window.extend({ nome: z.string().trim().min(1).max(64).describe("Nome exato da skill") }), async (input) => {
+            const skill = byName.get(String(input.nome ?? ""))
+            if (!skill) return fail("NOT_FOUND", "skill não encontrada ou desligada.")
+            return json({ nome: skill.name, arquivos: skill.files.map((file) => file.path), ...skillWindow(skill.body, Number(input.startLine ?? 1), Number(input.maxLines ?? 400)) })
+        }),
+        ownTool("skill_ler_arquivo", settings.confirmationOverrides, window.extend({ nome: z.string().trim().min(1).max(64), caminho: z.string().trim().min(1).max(200) }), async (input) => {
+            const file = byName.get(String(input.nome ?? ""))?.files.find((item) => item.path === input.caminho)
+            if (!file) return fail("NOT_FOUND", "arquivo não encontrado na skill.")
+            return json(skillWindow(file.content, Number(input.startLine ?? 1), Number(input.maxLines ?? 400)))
+        }),
+    ]
+    const disabled = new Set(settings.disabledTools)
+    return { catalog: skills.map((skill) => ({ name: skill.name, description: skill.description })), tools: tools.filter((tool) => !disabled.has(tool.name)) }
+}
+
+/** Chama uma ferramenta de MCP externo (conexão aberta no turno ou uma nova, na execução confirmada). */
+export async function callMcpTool(server: IAssistantMcpServer, original: string, input: Record<string, unknown>, client?: MCPClient | null): Promise<ToolRunResult> {
+    let own: MCPClient | null = null
+    try {
+        const api = client ?? (own = await connectMcp({ transport: server.transport, url: server.url, headers: headersOf(server) }))
+        const result = await api.callTool({ name: original, arguments: input, options: { timeout: 120_000 } })
+        const text = clip(textOf(result as { content?: unknown[] }))
+        return (result as { isError?: boolean }).isError ? { ok: false, code: "MCP_ERROR", text: `MCP_ERROR: ${text}` } : { ok: true, code: null, text }
+    } catch (error) {
+        log.warn({ server: server.slug, tool: original, err: error instanceof Error ? error.message : error }, "[assistant] ferramenta de MCP externo falhou")
+        return fail("MCP_UNAVAILABLE", `o serviço ${server.name} está indisponível no momento.`)
+    } finally {
+        await own?.close().catch(() => undefined)
+    }
+}
+
+export interface McpTurn {
+    tools: TurnTool[]
+    /** Ferramenta do modelo → servidor e nome original (para a execução confirmada). */
+    origins: Map<string, { server: IAssistantMcpServer; original: string }>
+    close: () => Promise<void>
+}
+
+/** MCPs externos liberados para algum perfil da pessoa: conecta em paralelo; falha de um vira só log. */
+export async function mcpToolsFor(roleIds: readonly string[], identity: TurnIdentity): Promise<McpTurn> {
+    const servers = await mcpServersFor(roleIds).catch(() => [])
+    const clients: MCPClient[] = []
+    const tools: TurnTool[] = []
+    const origins = new Map<string, { server: IAssistantMcpServer; original: string }>()
+    await Promise.all(
+        servers.map(async (server) => {
+            try {
+                const client = await connectMcp({ transport: server.transport, url: server.url, headers: headersOf(server) })
+                clients.push(client)
+                for (const info of server.tools ?? []) {
+                    const name = mcpToolName(server.slug, info.name)
+                    const risk = mcpToolRisk(info.annotations)
+                    origins.set(name, { server, original: info.name })
+                    tools.push({
+                        name,
+                        label: stepLabelOf({ name, group: "mcp", risk }),
+                        group: "mcp",
+                        risk,
+                        description: `[${server.name}] ${info.description || info.title}`.slice(0, 1000),
+                        confirms: mcpToolConfirms(info, server.confirmations ?? {}),
+                        modelInput: { jsonSchema: cleanMcpInputSchema(info.inputSchema) },
+                        run: (input) => callMcpTool(server, info.name, input, client),
+                    })
+                }
+            } catch (error) {
+                log.warn({ server: server.slug, sessionId: identity.sessionId, err: error instanceof Error ? error.message : error }, "[assistant] MCP externo indisponível neste turno")
+            }
+        }),
+    )
+    return { tools, origins, close: async () => void (await Promise.all(clients.map((client) => client.close().catch(() => undefined)))) }
+}
