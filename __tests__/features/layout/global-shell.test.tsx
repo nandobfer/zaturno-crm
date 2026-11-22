@@ -7,6 +7,8 @@ import { framerMotionMock } from "../../helpers/framer-motion"
 
 const mocks = vi.hoisted(() => ({ pathname: "/inicio", granted: [] as string[], area: vi.fn() }))
 
+// O FAB do Agente Assistente (ZC-20) tem testes próprios; aqui a casca é testada sem ele.
+vi.mock("@/features/assistant/components/AssistantFab", () => ({ AssistantFab: () => null }))
 vi.mock("framer-motion", () => framerMotionMock())
 vi.mock("next/navigation", () => ({ usePathname: () => mocks.pathname, useRouter: () => ({ push: vi.fn() }) }))
 vi.mock("next/link", () => ({

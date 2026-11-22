@@ -58,7 +58,8 @@ export async function saveSkill(id: string | null, input: AssistantSkillInput, a
     if (id && !before) throw notFound()
     if (before && before.name !== input.name) throw new DomainError(400, "O nome da skill não muda depois de criada", "SKILL_NAME_IMMUTABLE")
     if (!before && (await AssistantSkill.exists({ name: input.name }))) throw new DomainError(409, "Já existe uma skill com esse nome", "SKILL_NAME_TAKEN", { name: "Já existe uma skill com esse nome" })
-    const files = input.files.map((file) => ({ path: file.path, content: file.content, size: Buffer.byteLength(file.content) }))
+    // Editar o corpo de uma skill instalada mantém os arquivos de apoio (a tela não os edita).
+    const files = input.files.length || !before ? input.files.map((file) => ({ path: file.path, content: file.content, size: Buffer.byteLength(file.content) })) : before.files
     const base = { description: input.description, body: input.body, files }
     assertSize(base)
     const doc = { ...base, enabled: input.enabled, hash: hashOf(base), size: sizeOf(base) }

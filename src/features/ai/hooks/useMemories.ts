@@ -11,6 +11,8 @@ import type { MemoryDto, MemoryMutationResult } from "../types"
 export interface MemorySource {
     queryKey: QueryKey
     basePath: string
+    /** Query string das chamadas (ex.: o escopo das memórias do Agente Assistente). */
+    params?: Record<string, string>
     enabled?: boolean
 }
 
@@ -36,14 +38,14 @@ export function useMemories(source: MemorySource) {
     const queryClient = useQueryClient()
     const query = useQuery({
         queryKey: source.queryKey,
-        queryFn: async () => unwrapApi((await api.get<ApiResponse<MemoryDto[]>>(source.basePath)).data),
+        queryFn: async () => unwrapApi((await api.get<ApiResponse<MemoryDto[]>>(source.basePath, { params: source.params })).data),
         enabled: source.enabled !== false,
     })
     const mutation = useMutation({
         mutationFn: async (action: MemoryAction): Promise<MemoryMutationResult | null> => {
-            if (action.type === "create") return unwrapApi((await api.post<ApiResponse<MemoryMutationResult>>(source.basePath, { texto: action.texto })).data)
-            if (action.type === "update") return unwrapApi((await api.patch<ApiResponse<MemoryMutationResult>>(`${source.basePath}/${action.id}`, { texto: action.texto })).data)
-            await api.delete(`${source.basePath}/${action.id}`)
+            if (action.type === "create") return unwrapApi((await api.post<ApiResponse<MemoryMutationResult>>(source.basePath, { texto: action.texto }, { params: source.params })).data)
+            if (action.type === "update") return unwrapApi((await api.patch<ApiResponse<MemoryMutationResult>>(`${source.basePath}/${action.id}`, { texto: action.texto }, { params: source.params })).data)
+            await api.delete(`${source.basePath}/${action.id}`, { params: source.params })
             return null
         },
         onMutate: async (action) => {
