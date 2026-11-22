@@ -2,7 +2,9 @@
 
 import { AnimatePresence, motion } from "framer-motion"
 import { useBranches, useRegions } from "@/features/companies/hooks/useCompanies"
-import type { CompanyDto } from "@/features/companies/types"
+import type { BranchDto, CompanyDto, RegionDto } from "@/features/companies/types"
+import type { AssignableRole } from "../hooks/useUsersAdmin"
+import { CompanyRolePicker } from "./CompanyRolePicker"
 import { CompanySeal } from "@/features/layout/components/topbar/CompanySeal"
 import { directSelectionCount, groupBranchesByRegion, toggleRegionLink } from "../utils/link-groups"
 
@@ -10,6 +12,8 @@ export interface CompanyLinkValue {
     companyId: string
     filiais: string[]
     regionais: string[]
+    /** Perfis nesta empresa (ZC-17); vazio = usa os perfis globais. */
+    cargos?: string[]
 }
 
 interface UserCompanyLinksProps {
@@ -17,18 +21,38 @@ interface UserCompanyLinksProps {
     value: CompanyLinkValue[]
     disabled?: boolean
     onChange: (value: CompanyLinkValue[]) => void
+    /** Perfis atribuíveis: mostram "Perfis nesta empresa" em cada empresa marcada. */
+    roles?: AssignableRole[]
+    /** Os perfis por empresa ficam só leitura (ex.: o próprio usuário). */
+    rolesReadOnly?: boolean
 }
 
 const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter((item) => item !== id) : [...list, id])
 
 const CHECKBOX = "h-4 w-4 accent-primary"
 
-/** Árvore empresa → regional → filiais: marcar a regional cobre as filiais dela (inclusive as novas). */
-function LinkChecklist({ link, disabled, onChange }: { link: CompanyLinkValue; disabled?: boolean; onChange: (next: CompanyLinkValue) => void }) {
+/** Filiais e regionais da empresa pelas rotas da Administração. */
+function AdminLinkChecklist({ link, disabled, onChange }: { link: CompanyLinkValue; disabled?: boolean; onChange: (next: CompanyLinkValue) => void }) {
     const { data: branches = [], isLoading } = useBranches(link.companyId)
     const { data: regions = [], isLoading: loadingRegions } = useRegions(link.companyId)
+    return <LinkChecklist link={link} branches={branches} regions={regions} isLoading={isLoading || loadingRegions} disabled={disabled} onChange={onChange} />
+}
 
-    if (isLoading || loadingRegions) return <p className="pl-7 text-xs text-muted-foreground">Carregando filiais…</p>
+export interface LinkChecklistProps<T extends CompanyLinkValue> {
+    link: T
+    branches: BranchDto[]
+    regions: RegionDto[]
+    isLoading?: boolean
+    disabled?: boolean
+    onChange: (next: T) => void
+}
+
+/**
+ * Árvore empresa → regional → filiais: marcar a regional cobre as filiais dela (inclusive as novas). Recebe os
+ * dados por propriedade: a Administração e a tela Usuários da empresa (ZC-17) buscam cada uma pela sua rota.
+ */
+export function LinkChecklist<T extends CompanyLinkValue>({ link, branches, regions, isLoading, disabled, onChange }: LinkChecklistProps<T>) {
+    if (isLoading) return <p className="pl-7 text-xs text-muted-foreground">Carregando filiais…</p>
     if (branches.length === 0 && regions.length === 0) return <p className="pl-7 text-xs text-muted-foreground">Empresa sem filiais cadastradas.</p>
     const groups = groupBranchesByRegion(branches, regions, link.regionais)
     const flat = groups.length === 1 && groups[0]!.region === null
@@ -112,11 +136,12 @@ function LinkChecklist({ link, disabled, onChange }: { link: CompanyLinkValue; d
  * Vínculos do usuário: empresas que acessa e, opcionalmente, regionais e filiais dentro de cada
  * empresa. Sem filial nem regional marcada, cargos com escopo de filial não veem dados daquela empresa.
  */
-export function UserCompanyLinks({ companies, value, disabled, onChange }: UserCompanyLinksProps) {
+export function UserCompanyLinks({ companies, value, disabled, onChange, roles, rolesReadOnly }: UserCompanyLinksProps) {
     const toggleCompany = (companyId: string) => {
         const linked = value.some((link) => link.companyId === companyId)
-        onChange(linked ? value.filter((link) => link.companyId !== companyId) : [...value, { companyId, filiais: [], regionais: [] }])
+        onChange(linked ? value.filter((link) => link.companyId !== companyId) : [...value, { companyId, filiais: [], regionais: [], cargos: [] }])
     }
+    const update = (companyId: string, next: CompanyLinkValue) => onChange(value.map((item) => (item.companyId === companyId ? next : item)))
 
     return (
         <div className="space-y-3">
@@ -133,12 +158,18 @@ export function UserCompanyLinks({ companies, value, disabled, onChange }: UserC
                         </label>
                         <AnimatePresence initial={false}>
                             {link && (
-                                <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
-                                    <LinkChecklist
-                                        link={link}
-                                        disabled={disabled}
-                                        onChange={(next) => onChange(value.map((item) => (item.companyId === company.id ? next : item)))}
-                                    />
+                                <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="space-y-3 overflow-hidden">
+                                    {roles && (
+                                        <CompanyRolePicker
+                                            label="Perfis nesta empresa"
+                                            hint="Vazio = usa os perfis globais. Com perfis aqui, só eles valem nesta empresa."
+                                            roles={roles}
+                                            value={link.cargos ?? []}
+                                            disabled={disabled || rolesReadOnly}
+                                            onChange={(cargos) => update(company.id, { ...link, cargos })}
+                                        />
+                                    )}
+                                    <AdminLinkChecklist link={link} disabled={disabled} onChange={(next) => update(company.id, next)} />
                                 </motion.div>
                             )}
                         </AnimatePresence>

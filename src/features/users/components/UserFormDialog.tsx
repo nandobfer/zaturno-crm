@@ -183,6 +183,8 @@ export function UserFormDialog({ open, user, isSelf, onOpenChange }: UserFormDia
                                                 companies={companies.data ?? []}
                                                 value={empresas}
                                                 onChange={(next) => form.setValue("empresas", next, { shouldDirty: true, shouldValidate: true })}
+                                                roles={roles.data}
+                                                rolesReadOnly={isSelf}
                                             />
                                         </div>
                                         <FieldError id="user-empresas-erro" error={errors.empresas?.message} />

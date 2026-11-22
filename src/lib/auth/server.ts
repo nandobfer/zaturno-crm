@@ -16,6 +16,7 @@ import { getAccessControl } from "./access"
 import { parseCrmAssignment } from "./assignment"
 import { getSessionAuthId } from "./session"
 import { expandRegionalLinks } from "./regional-links"
+import { withCompanyRoles } from "./company-roles"
 import { assertTermsAccepted } from "./terms"
 import { assertCompanySetupDone } from "./company-setup"
 import {
@@ -59,7 +60,8 @@ async function loadRealAuthContext(): Promise<AuthContext | null> {
         ativo: profile.ativo,
         cargos: roles,
         // Regionais viram filiais aqui (ponto único): o escopo `filial` já cobre o resto.
-        empresas: await expandRegionalLinks(assignment.extra?.empresas ?? []),
+        // Perfis por empresa (ZC-17) carregados junto: o contexto da empresa troca os globais por eles.
+        empresas: await withCompanyRoles(await expandRegionalLinks(assignment.extra?.empresas ?? [])),
         ultimaEmpresaId: profile.ultimaEmpresaId ? String(profile.ultimaEmpresaId) : null,
         fotoKey: profile.fotoKey ?? "",
         telefone: profile.telefone ?? "",

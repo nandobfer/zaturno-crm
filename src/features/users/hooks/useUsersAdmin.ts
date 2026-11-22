@@ -46,7 +46,7 @@ export function useSaveUser(id: string | null) {
             queryClient.setQueryData<AdminUserDto[]>(keys.all, (list = []) =>
                 list.map((user) =>
                     user.id === id
-                        ? { ...user, ...(input.nome !== undefined ? { nome: input.nome } : {}), ...(input.ativo !== undefined ? { ativo: input.ativo } : {}), ...(input.empresas ? { empresas: input.empresas } : {}) }
+                        ? { ...user, ...(input.nome !== undefined ? { nome: input.nome } : {}), ...(input.ativo !== undefined ? { ativo: input.ativo } : {}), ...(input.empresas ? { empresas: input.empresas.map((link) => ({ ...link, cargos: link.cargos ?? user.empresas.find((item) => item.companyId === link.companyId)?.cargos })) } : {}) }
                         : user,
                 ),
             )

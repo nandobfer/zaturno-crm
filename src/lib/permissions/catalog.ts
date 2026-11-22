@@ -234,6 +234,35 @@ export const PERMISSION_TREE = [
         ],
     },
     {
+        // ZC-17: cadastro da própria empresa e das pessoas dela, dentro do CRM (sem a Administração global).
+        id: "cadastros-empresa",
+        label: "Cadastros da empresa",
+        children: [
+            {
+                id: "empresa-dados",
+                label: "Empresa (dados gerais)",
+                viewKey: "company.data.view",
+                children: [
+                    { key: "company.data.view", label: "Ver o cadastro da empresa (nome e identificador)" },
+                    { key: "company.data.edit", label: "Alterar o nome e o identificador (endereço) da empresa", sensitive: true },
+                ],
+            },
+            {
+                id: "empresa-usuarios",
+                label: "Usuários da empresa",
+                viewKey: "company.users.view",
+                children: [
+                    { key: "company.users.view", label: "Ver os usuários vinculados à empresa" },
+                    {
+                        key: "company.users.edit",
+                        label: "Convidar por e-mail, cadastrar, definir perfis e filiais nesta empresa e remover o vínculo",
+                        sensitive: true,
+                    },
+                ],
+            },
+        ],
+    },
+    {
         id: "ofertas",
         label: "Ofertas",
         viewKey: "offers.view",

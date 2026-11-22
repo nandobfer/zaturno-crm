@@ -111,6 +111,12 @@ mesmo app, no mesmo domínio e banco. A empresa é resolvida pelo `slug` da URL.
 - Neutros, cores de feedback e cores de dado (etapas do funil, SLA, janela de 24h, WhatsApp) não mudam por
   empresa.
 
+## Cadastro da própria empresa (`/[slug]/empresa`, ZC-17)
+
+A própria empresa edita **nome** e **identificador** pelo mesmo `CompanyForm` (`variant="own"`, schema
+`ownCompanySchema`), em `GET`/`PATCH /api/{slug}/company` com `company.data.view`/`company.data.edit`; "Empresa ativa",
+Tema, Regionais e Filiais ficam na Administração. Detalhes em `company-users.md`.
+
 ## Cadastro de empresas (global, `/administracao/empresas`)
 
 Serviço `src/features/companies/services/company-service.ts`; schemas compartilhados em

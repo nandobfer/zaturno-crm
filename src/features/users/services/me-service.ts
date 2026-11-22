@@ -1,5 +1,5 @@
 import { restrictedScopes } from "@nandobfer/perfix"
-import type { AuthContext } from "@/lib/auth/context"
+import { companyRolesOf, type AuthContext } from "@/lib/auth/context"
 import { dbConnect } from "@/lib/db"
 import { Company } from "@/lib/db/models/Company"
 import { CompanyAccess } from "@/lib/db/models/CompanyAccess"
@@ -37,7 +37,6 @@ export async function listUserCompanies(auth: AuthContext): Promise<MeCompany[]>
         CompanyAccess.find({ userId: auth.userId }).select("companyId ultimoAcesso").lean(),
     ])
     const lastAccess = new Map(accesses.map((access) => [String(access.companyId), access.ultimoAcesso]))
-    const restricted = restrictedScopes(scopes, auth.roles)
     // Filiais ativas de cada empresa: o alcance compara com as do vínculo ("3 de 5 filiais").
     const branchRows = await Branch.find({ companyId: { $in: companies.map((company) => company._id) }, ativa: true }).select("companyId nome").lean()
     const branchesOf = (companyId: string) => branchRows.filter((row) => String(row.companyId) === companyId).map((row) => ({ id: String(row._id), nome: row.nome }))
@@ -55,7 +54,8 @@ export async function listUserCompanies(auth: AuthContext): Promise<MeCompany[]>
                 descricao: company.descricao ?? "",
                 icone: (company.icone ?? DEFAULT_COMPANY_ICON) as CompanyIcon,
                 capa: capaUrl && company.capa ? { url: capaUrl, focoX: company.capa.focoX ?? 50, focoY: company.capa.focoY ?? 50 } : null,
-                alcance: companyReach(restricted, filiais, branchesOf(String(company._id))),
+                // Perfis por empresa (ZC-17): o alcance usa os escopos dos perfis válidos NESTA empresa.
+                alcance: companyReach(restrictedScopes(scopes, companyRolesOf(auth, vinculo)), filiais, branchesOf(String(company._id))),
                 filiais,
                 ultimoAcesso: lastAccess.get(String(company._id))?.toISOString() ?? null,
             }
@@ -63,7 +63,12 @@ export async function listUserCompanies(auth: AuthContext): Promise<MeCompany[]>
     )
 }
 
-export async function buildCurrentUser(auth: AuthContext): Promise<CurrentUser> {
+/**
+ * Usuário logado. Com `companyAuth` (contexto da empresa de `?slug=`, ZC-17), perfis, permissões e escopos
+ * são os válidos NESSA empresa; empresas, simulação e dados pessoais continuam os globais.
+ */
+export async function buildCurrentUser(globalAuth: AuthContext, companyAuth?: AuthContext): Promise<CurrentUser> {
+    const auth = companyAuth ?? globalAuth
     // Dados pessoais são sempre de quem está logado, mesmo no "visualizar como".
     const user = auth.user
     return {
@@ -85,9 +90,9 @@ export async function buildCurrentUser(auth: AuthContext): Promise<CurrentUser> 
         })),
         permissoes: [...auth.effective],
         escoposRestritos: restrictedScopes(scopes, auth.roles),
-        empresas: await listUserCompanies(auth),
+        empresas: await listUserCompanies(globalAuth),
         ultimaEmpresaId: user.ultimaEmpresaId ?? null,
-        realIsAdministrator: (auth.real ?? auth).isAdministrator,
+        realIsAdministrator: (globalAuth.real ?? globalAuth).isAdministrator,
         simulacao: auth.viewAs
             ? {
                   tipo: auth.viewAs.tipo,
