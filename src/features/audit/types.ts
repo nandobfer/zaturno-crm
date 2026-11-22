@@ -15,11 +15,8 @@ export interface AuditLogDto {
     origem?: AuditOriginDto | null
 }
 
-export interface AuditOriginDto {
-    canal: "mcp"
-    tokenPrefixo: string
-    ferramenta: string | null
-}
+/** Origem de ação feita por agente: MCP (token pessoal) ou Agente Assistente (ZC-20). */
+export type AuditOriginDto = { canal: "mcp"; tokenPrefixo: string; ferramenta: string | null } | { canal: "assistente"; ferramenta: string | null }
 
 export interface AuditLogPage {
     items: AuditLogDto[]

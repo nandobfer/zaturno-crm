@@ -18,7 +18,7 @@ export function buildAuditLogFilter(query: AuditLogQuery): Record<string, unknow
         const values = query.empresa.map((value) => (value === AUDIT_GLOBAL_COMPANY ? null : new Types.ObjectId(value)))
         filter.companyId = { $in: values }
     }
-    if (query.origem === "mcp") filter["origem.canal"] = "mcp"
+    if (query.origem) filter["origem.canal"] = query.origem
     return filter
 }
 
@@ -26,8 +26,10 @@ export function buildAuditLogFilter(query: AuditLogQuery): Record<string, unknow
 export function toAuditOriginDto(origem: unknown): AuditOriginDto | null {
     if (!origem || typeof origem !== "object") return null
     const value = origem as Record<string, unknown>
+    const ferramenta = typeof value.ferramenta === "string" ? value.ferramenta : null
+    if (value.canal === "assistente") return { canal: "assistente", ferramenta }
     if (value.canal !== "mcp") return null
-    return { canal: "mcp", tokenPrefixo: typeof value.tokenPrefixo === "string" ? value.tokenPrefixo : "", ferramenta: typeof value.ferramenta === "string" ? value.ferramenta : null }
+    return { canal: "mcp", tokenPrefixo: typeof value.tokenPrefixo === "string" ? value.tokenPrefixo : "", ferramenta }
 }
 
 interface AuditLogRow {

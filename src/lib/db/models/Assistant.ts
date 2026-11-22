@@ -1,0 +1,242 @@
+import mongoose, { Schema, type Model, type Types } from "mongoose"
+
+/**
+ * Coleções do Agente Assistente (ZC-20). Dado PESSOAL e global: a conversa é da pessoa (que troca de empresa pela
+ * URL), não de uma empresa. `companyId` guarda só a empresa aberta quando a conversa começou (informação), e toda
+ * leitura filtra por `userId`.
+ *
+ * - `assistant_sessions`: uma conversa (título e resumo automáticos, estado do turno);
+ * - `assistant_messages`: mensagens; `parts` (passos e texto, com os detalhes técnicos que a tela NÃO recebe) e
+ *   `modelMessages` (JSON das mensagens da AI SDK do turno, em texto porque resultados de ferramenta podem ter
+ *   chaves que o Mongo recusa);
+ * - `assistant_pending_actions`: ações à espera de Confirmar/Cancelar (entrada cifrada, expira em 24 h);
+ * - `assistant_mcp_servers`: servidores MCP externos (HTTP/SSE) cadastrados pelo administrador;
+ * - `assistant_skills`: skills (SKILL.md) do assistente.
+ */
+
+export type AssistantSessionStatus = "idle" | "running" | "awaiting_confirmation" | "error"
+
+export interface IAssistantSession {
+    _id: Types.ObjectId
+    userId: Types.ObjectId
+    companyId: Types.ObjectId | null
+    title: string
+    summary: string
+    titleSource: "auto" | "manual"
+    status: AssistantSessionStatus
+    lastError: string | null
+    turnStartedAt: Date | null
+    archived: boolean
+    messageCount: number
+    nextSeq: number
+    lastMessageAt: Date
+    createdAt: Date
+    updatedAt: Date
+}
+
+const sessionSchema = new Schema<IAssistantSession>(
+    {
+        userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+        companyId: { type: Schema.Types.ObjectId, ref: "Company", default: null },
+        title: { type: String, default: "" },
+        summary: { type: String, default: "" },
+        titleSource: { type: String, enum: ["auto", "manual"], default: "auto" },
+        status: { type: String, enum: ["idle", "running", "awaiting_confirmation", "error"], default: "idle" },
+        lastError: { type: String, default: null },
+        turnStartedAt: { type: Date, default: null },
+        archived: { type: Boolean, default: false },
+        messageCount: { type: Number, default: 0 },
+        nextSeq: { type: Number, default: 0 },
+        lastMessageAt: { type: Date, default: () => new Date() },
+    },
+    { collection: "assistant_sessions", timestamps: true },
+)
+sessionSchema.index({ userId: 1, archived: 1, lastMessageAt: -1 })
+
+export interface IAssistantToolPart {
+    type: "tool"
+    id: string
+    name: string
+    group: string
+    label: string
+    state: "running" | "done" | "error"
+    input: string | null
+    output: string | null
+    /** Detalhe técnico (só servidor). */
+    error: string | null
+    /** Código do erro (FORBIDDEN, NOT_FOUND…), para a mensagem humana. */
+    errorCode: string | null
+    confirmation: { actionId: string; summary: string; status: "pending" | "confirmed" | "cancelled" | "failed" | "expired" } | null
+    durationMs: number | null
+}
+
+export type IAssistantPart = { type: "text"; text: string } | IAssistantToolPart
+
+export interface IAssistantMessage {
+    _id: Types.ObjectId
+    sessionId: Types.ObjectId
+    userId: Types.ObjectId
+    seq: number
+    role: "user" | "assistant"
+    kind: "message" | "confirmation"
+    text: string
+    parts: IAssistantPart[]
+    modelMessages: string
+    status: "complete" | "interrupted" | "error"
+    /** Código da falha (`provider`, `timeout`…) — a tela mostra a mensagem humana; o detalhe vai só para o log. */
+    errorCode: string | null
+    usage: { inputTokens: number | null; outputTokens: number | null; totalTokens: number | null } | null
+    durationMs: number | null
+    model: string | null
+    createdAt: Date
+}
+
+const messageSchema = new Schema<IAssistantMessage>(
+    {
+        sessionId: { type: Schema.Types.ObjectId, ref: "AssistantSession", required: true },
+        userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+        seq: { type: Number, required: true },
+        role: { type: String, enum: ["user", "assistant"], required: true },
+        kind: { type: String, enum: ["message", "confirmation"], default: "message" },
+        text: { type: String, default: "" },
+        parts: { type: Schema.Types.Mixed, default: [] },
+        modelMessages: { type: String, default: "[]" },
+        status: { type: String, enum: ["complete", "interrupted", "error"], default: "complete" },
+        errorCode: { type: String, default: null },
+        usage: { type: Schema.Types.Mixed, default: null },
+        durationMs: { type: Number, default: null },
+        model: { type: String, default: null },
+    },
+    { collection: "assistant_messages", timestamps: { createdAt: true, updatedAt: false } },
+)
+messageSchema.index({ sessionId: 1, seq: 1 }, { unique: true })
+
+export interface IAssistantPendingAction {
+    _id: Types.ObjectId
+    sessionId: Types.ObjectId
+    userId: Types.ObjectId
+    messageId: string
+    toolCallId: string
+    toolName: string
+    summary: string
+    /** Entrada da ferramenta, cifrada (`secretBox`). */
+    input: string
+    /** Slug da empresa padrão do turno (resolvido de novo na execução). */
+    companySlug: string | null
+    status: "pending" | "running" | "confirmed" | "cancelled" | "failed" | "expired"
+    expiresAt: Date
+    decidedAt: Date | null
+    createdAt: Date
+}
+
+const pendingSchema = new Schema<IAssistantPendingAction>(
+    {
+        sessionId: { type: Schema.Types.ObjectId, ref: "AssistantSession", required: true },
+        userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+        messageId: { type: String, required: true },
+        toolCallId: { type: String, required: true },
+        toolName: { type: String, required: true },
+        summary: { type: String, default: "" },
+        input: { type: String, required: true },
+        companySlug: { type: String, default: null },
+        status: { type: String, enum: ["pending", "running", "confirmed", "cancelled", "failed", "expired"], default: "pending" },
+        expiresAt: { type: Date, required: true },
+        decidedAt: { type: Date, default: null },
+    },
+    { collection: "assistant_pending_actions", timestamps: { createdAt: true, updatedAt: false } },
+)
+pendingSchema.index({ userId: 1, sessionId: 1, status: 1 })
+// Remove do banco um dia depois de vencer (a vencida já não pode ser confirmada).
+pendingSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 24 * 60 * 60 })
+
+export interface IAssistantMcpTool {
+    name: string
+    title: string
+    description: string
+    inputSchema: Record<string, unknown>
+    annotations: { readOnlyHint?: boolean; destructiveHint?: boolean } | null
+}
+
+export interface IAssistantMcpServer {
+    _id: Types.ObjectId
+    name: string
+    slug: string
+    description: string
+    enabled: boolean
+    transport: "http" | "sse"
+    url: string
+    /** Cabeçalhos com o valor cifrado (`secretBox`); o valor nunca volta em resposta, log ou auditoria. */
+    headers: { key: string; value: string }[]
+    /** Ajuste de confirmação por ferramenta (nome original no servidor). */
+    confirmations: Record<string, boolean>
+    /** Perfis (cargos) que podem usar este servidor; vazio = ninguém. */
+    roleIds: string[]
+    tools: IAssistantMcpTool[]
+    toolsSyncedAt: Date | null
+    lastError: string | null
+    lastCheckedAt: Date | null
+    createdAt: Date
+    updatedAt: Date
+}
+
+const mcpServerSchema = new Schema<IAssistantMcpServer>(
+    {
+        name: { type: String, required: true, trim: true, maxlength: 60 },
+        slug: { type: String, required: true },
+        description: { type: String, default: "", maxlength: 300 },
+        enabled: { type: Boolean, default: false },
+        transport: { type: String, enum: ["http", "sse"], default: "http" },
+        url: { type: String, required: true },
+        headers: { type: [{ key: String, value: String, _id: false }], default: [] },
+        confirmations: { type: Schema.Types.Mixed, default: {} },
+        roleIds: { type: [String], default: [] },
+        tools: { type: Schema.Types.Mixed, default: [] },
+        toolsSyncedAt: { type: Date, default: null },
+        lastError: { type: String, default: null },
+        lastCheckedAt: { type: Date, default: null },
+    },
+    { collection: "assistant_mcp_servers", timestamps: true },
+)
+mcpServerSchema.index({ slug: 1 }, { unique: true })
+
+export interface IAssistantSkillFile {
+    path: string
+    content: string
+    size: number
+}
+
+export interface IAssistantSkill {
+    _id: Types.ObjectId
+    name: string
+    description: string
+    body: string
+    files: IAssistantSkillFile[]
+    origin: { kind: "manual" | "github"; repo: string | null; ref: string | null; path: string | null }
+    hash: string
+    enabled: boolean
+    size: number
+    createdAt: Date
+    updatedAt: Date
+}
+
+const skillSchema = new Schema<IAssistantSkill>(
+    {
+        name: { type: String, required: true },
+        description: { type: String, default: "" },
+        body: { type: String, default: "" },
+        files: { type: [{ path: String, content: String, size: Number, _id: false }], default: [] },
+        origin: { type: Schema.Types.Mixed, default: { kind: "manual", repo: null, ref: null, path: null } },
+        hash: { type: String, default: "" },
+        enabled: { type: Boolean, default: false },
+        size: { type: Number, default: 0 },
+    },
+    { collection: "assistant_skills", timestamps: true },
+)
+skillSchema.index({ name: 1 }, { unique: true })
+
+export const AssistantSession: Model<IAssistantSession> = (mongoose.models.AssistantSession as Model<IAssistantSession>) || mongoose.model<IAssistantSession>("AssistantSession", sessionSchema)
+export const AssistantMessage: Model<IAssistantMessage> = (mongoose.models.AssistantMessage as Model<IAssistantMessage>) || mongoose.model<IAssistantMessage>("AssistantMessage", messageSchema)
+export const AssistantPendingAction: Model<IAssistantPendingAction> =
+    (mongoose.models.AssistantPendingAction as Model<IAssistantPendingAction>) || mongoose.model<IAssistantPendingAction>("AssistantPendingAction", pendingSchema)
+export const AssistantMcpServer: Model<IAssistantMcpServer> = (mongoose.models.AssistantMcpServer as Model<IAssistantMcpServer>) || mongoose.model<IAssistantMcpServer>("AssistantMcpServer", mcpServerSchema)
+export const AssistantSkill: Model<IAssistantSkill> = (mongoose.models.AssistantSkill as Model<IAssistantSkill>) || mongoose.model<IAssistantSkill>("AssistantSkill", skillSchema)

@@ -1,0 +1,140 @@
+/**
+ * Agente Assistente (ZC-20; módulo PURO, tela e servidor): o assistente conversacional do CRM, aberto pelo FAB em
+ * todas as áreas logadas. Nome de exibição configurável (padrão "Agente Titania"); ferramentas = as do MCP do
+ * Zaturno (ZC-19), filtradas pelo perfil de quem conversa.
+ */
+
+export const ASSISTANT_DEFAULT_NAME = "Agente Titania"
+export const ASSISTANT_NAME_MAX = 40
+export const ASSISTANT_TITLE_INSTRUCTIONS_MAX = 4000
+
+/** Uso de IA (`ai_feature_settings.feature`) e consumo (`ai_usage_logs.feature`). */
+export const ASSISTANT_FEATURE = "assistant"
+export const ASSISTANT_TITLE_USAGE = "assistant-title"
+/** Aba da página "Inteligência artificial". */
+export const ASSISTANT_TAB = "assistente"
+export const ASSISTANT_SETTINGS_HREF = "/administracao/integracoes/ai?aba=assistente"
+
+/** Seções da aba do assistente (`?secao=`); `geral` é a padrão. */
+export const ASSISTANT_SECTIONS = ["geral", "ferramentas", "mcps", "skills", "memorias"] as const
+export type AssistantSection = (typeof ASSISTANT_SECTIONS)[number]
+
+export const ASSISTANT_DEFAULT_TITLE = "Nova conversa"
+export const ASSISTANT_TITLE_MAX = 60
+export const ASSISTANT_SUMMARY_MAX = 280
+/** Orçamento do histórico enviado ao modelo, em caracteres de JSON (~100 mil tokens). */
+export const ASSISTANT_HISTORY_CHAR_BUDGET = 400_000
+export const ASSISTANT_MESSAGE_MAX = 8000
+/** Sessões listadas por pessoa. */
+export const ASSISTANT_SESSIONS_LIST_LIMIT = 200
+
+/** Teto técnico de um turno (a rota tem `maxDuration` de 300 s na Vercel). */
+export const ASSISTANT_TURN_TIMEOUT_MS = 240_000
+/** Folga depois do abort para fechar o turno mesmo que o provedor ignore o sinal. */
+export const ASSISTANT_ABORT_GRACE_MS = 3_000
+/** Sessão "respondendo" mais velha que isso não tem processo vivo: é reconciliada como erro. */
+export const ASSISTANT_STALE_TURN_MS = ASSISTANT_TURN_TIMEOUT_MS + 60_000
+/** Validade de uma ação pendente de confirmação. */
+export const ASSISTANT_PENDING_ACTION_TTL_MS = 24 * 60 * 60_000
+/** Gravações de memória por turno. */
+export const ASSISTANT_MEMORY_WRITES_PER_TURN = 5
+/** Corte da saída de ferramenta enviada ao modelo. */
+export const ASSISTANT_TOOL_OUTPUT_MAX = 30_000
+
+/** Eventos no canal privado da pessoa (`private-user-{userId}`): `{ id }`, sem conteúdo. */
+export const ASSISTANT_SESSION_UPDATED_EVENT = "assistant-session-updated"
+export const ASSISTANT_SESSION_DELETED_EVENT = "assistant-session-deleted"
+/** Evento no canal da integração de IA quando MCPs ou skills do assistente mudam. */
+export const ASSISTANT_CATALOG_UPDATED_EVENT = "assistant-catalog-updated"
+
+export const ASSISTANT_AUDIT_ENTITY = "AgenteAssistente"
+
+/** FAB: posição salva por navegador (deslocamento do canto inferior direito, em px). */
+export const ASSISTANT_FAB_STORAGE_KEY = "zaturno:assistant-fab:v1"
+export const ASSISTANT_FAB_MARGIN = 16
+export const ASSISTANT_FAB_SIZE = 56
+/** Distância mínima do ponteiro para virar arraste (abaixo disso é clique). */
+export const ASSISTANT_FAB_DRAG_THRESHOLD = 6
+/** Passo das setas do teclado ao mover o FAB. */
+export const ASSISTANT_FAB_KEY_STEP = 16
+export const ASSISTANT_MOBILE_MAX = 768
+export const ASSISTANT_TABS_STORAGE_KEY = "zaturno:assistant-tabs:v1"
+
+/** Ctrl/⌘ + Shift + A abre e fecha o assistente. */
+export const isAssistantShortcut = (event: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "shiftKey" | "altKey" | "key">) =>
+    (event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && event.key.toLowerCase() === "a"
+
+export const DEFAULT_ASSISTANT_INSTRUCTIONS = `Você é o assistente do Zaturno CRM e conversa com as pessoas que usam o CRM no dia a dia (vendedores, gestores e administradores).
+1. Responda em português do Brasil, de forma clara, cordial e objetiva.
+2. Use as ferramentas para consultar e operar o CRM sempre que o pedido envolver dados: nunca invente números, nomes ou situações.
+3. Você age como a pessoa que conversa, com as permissões dela: se uma ferramenta recusar por permissão, explique que o perfil dela não permite essa ação e sugira falar com o administrador.
+4. Antes de qualquer ação que não pode ser desfeita (excluir, enviar mensagem pelo WhatsApp, disparar ou abortar campanha), descreva o que será feito; o CRM pede a confirmação da pessoa no chat.
+5. Para dúvidas de uso do CRM, consulte a documentação do app pelas ferramentas de documentação e explique com os nomes das telas, menus e botões.`
+
+export const DEFAULT_ASSISTANT_TITLE_INSTRUCTIONS = `Você dá título e resumo a uma conversa de uma pessoa com o assistente do CRM.
+Responda SOMENTE um JSON: {"title": "...", "summary": "..."}.
+- title: até 6 palavras, em português do Brasil, sem aspas nem ponto final, dizendo o assunto.
+- summary: até 2 frases com o que foi pedido e o que foi feito.`
+
+/**
+ * Linguagem do assistente (cópia da regra do Agente Opex do dndicas para quem não é admin, com a lista do ZC-20):
+ * sempre a linguagem da tela, sem termos técnicos.
+ */
+export const ASSISTANT_LANGUAGE_RULES = `## Como falar com a pessoa
+- Fale na linguagem da tela: nomes de menus, abas, botões e campos do CRM.
+- Nunca cite nomes de ferramentas, coleções do banco, rotas de API, arquivos, variáveis de ambiente, JSON, códigos de erro, provedores ou modelos de IA, tokens ou custos.
+- Quando algo falhar, diga em uma frase o que não deu certo e o que a pessoa pode fazer, sem detalhes técnicos.
+- Nunca diga que não pode fazer algo que as suas ferramentas permitem, e nunca invente condições ou requisitos para uma ação. Se faltar uma capacidade de fato, diga qual falta.`
+
+/** Rótulo humano do passo, por domínio da ferramenta (o nome da ferramenta nunca aparece no chat). */
+export const ASSISTANT_DOMAIN_LABELS: Record<string, { read: string; write: string }> = {
+    geral: { read: "Consultando sua conta", write: "Atualizando sua conta" },
+    equipe: { read: "Consultando a equipe", write: "Atualizando a equipe" },
+    dashboard: { read: "Consultando os painéis", write: "Atualizando os painéis" },
+    meu_dia: { read: "Consultando o seu dia", write: "Atualizando o seu dia" },
+    alertas: { read: "Consultando os alertas", write: "Atualizando os alertas" },
+    funil: { read: "Consultando o funil", write: "Atualizando o funil" },
+    clientes: { read: "Consultando clientes", write: "Atualizando clientes" },
+    carteiras: { read: "Consultando as carteiras", write: "Atualizando as carteiras" },
+    agenda: { read: "Consultando a agenda", write: "Atualizando a agenda" },
+    visitas: { read: "Consultando as visitas", write: "Atualizando as visitas" },
+    cotacoes: { read: "Consultando cotações", write: "Atualizando cotações" },
+    propostas: { read: "Consultando propostas", write: "Atualizando propostas" },
+    atendimento: { read: "Consultando o atendimento", write: "Atualizando o atendimento" },
+    garimpeiro: { read: "Consultando o Garimpeiro", write: "Atualizando o Garimpeiro" },
+    campanhas: { read: "Consultando campanhas", write: "Atualizando campanhas" },
+    produtos: { read: "Consultando produtos", write: "Atualizando produtos" },
+    estoque: { read: "Consultando o estoque", write: "Atualizando o estoque" },
+    ofertas: { read: "Consultando ofertas", write: "Atualizando ofertas" },
+    configuracoes: { read: "Consultando as configurações", write: "Atualizando as configurações" },
+    empresas: { read: "Consultando empresas", write: "Atualizando empresas" },
+    usuarios: { read: "Consultando usuários", write: "Atualizando usuários" },
+    perfis: { read: "Consultando perfis", write: "Atualizando perfis" },
+    auditoria: { read: "Consultando a auditoria", write: "Atualizando a auditoria" },
+    docs: { read: "Consultando a documentação do CRM", write: "Consultando a documentação do CRM" },
+    memorias: { read: "Lembrando o que já sei", write: "Guardando para lembrar depois" },
+    skills: { read: "Consultando um guia", write: "Consultando um guia" },
+    mcp: { read: "Consultando um serviço conectado", write: "Usando um serviço conectado" },
+}
+
+export const ASSISTANT_STEP_FALLBACK_LABEL = "Trabalhando no seu pedido"
+
+/** Mensagens humanas por código de erro (o texto técnico fica só no log do servidor). */
+export const ASSISTANT_FRIENDLY_ERRORS = {
+    forbidden: "Seu perfil não permite fazer isso por aqui.",
+    notFound: "Não encontrei o que você pediu.",
+    invalid: "Faltou alguma informação para concluir essa ação.",
+    busy: "Ainda estou respondendo à mensagem anterior. Aguarde um instante.",
+    unavailable: "O assistente não está disponível no momento.",
+    provider: "Não consegui responder agora. Tente novamente em instantes.",
+    timeout: "A resposta demorou demais e foi interrompida. Tente pedir em partes menores.",
+    interrupted: "Resposta interrompida.",
+    stale: "A resposta anterior não terminou. Envie a mensagem de novo.",
+    generic: "Não consegui concluir essa ação agora.",
+    network: "Sem conexão com o CRM. Confira sua internet e tente de novo.",
+} as const
+
+export type AssistantFriendlyError = keyof typeof ASSISTANT_FRIENDLY_ERRORS
+
+/** Sugestões do chat vazio. */
+export const ASSISTANT_SUGGESTIONS = ["O que tenho para hoje?", "Quais clientes estão sem contato há mais tempo?", "Como funciona o funil de vendas?", "Resuma os alertas abertos"] as const

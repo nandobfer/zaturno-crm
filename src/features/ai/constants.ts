@@ -3,7 +3,7 @@ import { SALES_AGENT_NAME } from "@/features/sales-agent/constants"
 /** Constantes dos usos de IA do CRM (módulo PURO). Cópia adaptada do my-tasks. */
 
 /** Usos de IA (uma configuração salva por uso, em Integrações › Inteligência artificial). */
-export const AI_FEATURE_IDS = ["sales-agent", "summary", "transcription", "knowledge-reading", "garimpeiro", "garimpeiro-explanation", "garimpeiro-weights", "garimpeiro-affinities"] as const
+export const AI_FEATURE_IDS = ["sales-agent", "summary", "transcription", "knowledge-reading", "garimpeiro", "garimpeiro-explanation", "garimpeiro-weights", "garimpeiro-affinities", "assistant"] as const
 export type AiFeatureId = (typeof AI_FEATURE_IDS)[number]
 
 /** Subagentes do Agente Garimpeiro (sub-abas da aba "Agente Garimpeiro"). */
@@ -22,10 +22,11 @@ export const AI_FEATURE_LABELS: Record<AiFeatureId, string> = {
     "garimpeiro-explanation": "Garimpeiro · Explicação da classe",
     "garimpeiro-weights": "Garimpeiro · Sugestão de pesos e cortes",
     "garimpeiro-affinities": "Garimpeiro · Sugestão de produtos afins",
+    assistant: "Agente Assistente",
 }
 
 /** Abas da página "Inteligência artificial". `provedores` (a primeira) é a padrão (omitida da URL). */
-export const AI_TABS = ["provedores", "agente-vendedor", "agente-garimpeiro", "resumo", "transcricao", "leitura-documentos"] as const
+export const AI_TABS = ["provedores", "agente-vendedor", "agente-garimpeiro", "assistente", "resumo", "transcricao", "leitura-documentos"] as const
 export type AiTab = (typeof AI_TABS)[number]
 
 /**

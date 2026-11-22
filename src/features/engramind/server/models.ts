@@ -26,6 +26,8 @@ export interface IEngramindState {
     bootstrap: { ranAt: Date; ok: boolean; steps: BootstrapStepRecord[] } | null
     /** Id (não o segredo) do token do agente em uso. */
     agentTokenId: string | null
+    /** Id (não o segredo) do token do Agente Assistente em uso (ZC-20). */
+    assistantAgentTokenId?: string | null
     /** Registro do webhook começado e não concluído (segredo local e remoto podem divergir). */
     webhookPending: boolean
     /**
@@ -58,6 +60,7 @@ const stateSchema = new Schema<IEngramindState>(
         _id: { type: String, required: true },
         bootstrap: { type: Schema.Types.Mixed, default: null },
         agentTokenId: { type: String, default: null },
+        assistantAgentTokenId: { type: String, default: null },
         webhookPending: { type: Boolean, default: false },
         bootstrapLease: { type: Schema.Types.Mixed, default: null },
         memoryContext: { type: Schema.Types.Mixed, default: null },

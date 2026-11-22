@@ -762,6 +762,7 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
             { key: "appToken", label: "Token do app", description: "Token kind: app do app zaturno, emitido no Opex", env: ["ENGRAMIND_APP_TOKEN"], required: true },
             { key: "webhookSecret", label: "Segredo do webhook", description: "Gravado pela configuração automática", managed: true },
             { key: "agentToken", label: "Token do Agente Atendente", description: "Gravado pela configuração automática", managed: true },
+            { key: "assistantAgentToken", label: "Token do Agente Assistente", description: "Gravado pela configuração automática", managed: true },
         ],
     },
     {

@@ -2,15 +2,11 @@ import { z } from "zod"
 import type { NextRequest } from "next/server"
 import type { AuthContext } from "@/lib/auth/context"
 import { getAuthContext } from "@/lib/auth/server"
-import { assertTermsAccepted } from "@/lib/auth/terms"
-import { assertCompanySetupDone } from "@/lib/auth/company-setup"
 import { isAuthorizationError } from "@/lib/auth/errors"
-import { DomainError } from "@/lib/auth/company-route"
 import { runWithTokenPrincipal, type TokenPrincipal } from "@/lib/auth/token-principal-store"
 import { dbConnect } from "@/lib/db"
 import { Company } from "@/lib/db/models/Company"
 import { loggerFor } from "@/lib/logger"
-import { MCP_MAX_RESULT_CHARS } from "../constants"
 import {
     handleMcpBody,
     JSON_RPC_ERRORS,
@@ -18,14 +14,12 @@ import {
     MCP_REFUSALS,
     MCP_UNAUTHORIZED_CODE,
     mcpTextResult,
-    type McpCallResult,
     type McpToolDescriptor,
 } from "../protocol"
 import { authenticatePersonalToken, type AuthenticatedPersonalToken } from "../services/personal-tokens"
-import { isCompanyPath, McpToolError, type McpToolDef } from "../tools/define"
+import type { McpToolDef } from "../tools/define"
 import { MCP_TOOLS } from "../tools"
-import { invokeRouteTool } from "./route-invoker"
-import { resolveToolCompanySlug } from "./company-resolver"
+import { errorOutcome, executeTool, personCanUse, toolInputSchema, type CallOutcome } from "./tool-executor"
 import { consumeRateLimit } from "./rate-limit"
 import { recordMcpCall } from "./call-log"
 
@@ -35,24 +29,11 @@ import { recordMcpCall } from "./call-log"
  * `runWithTokenPrincipal`, então a rota espelhada aplica as regras da tela e a auditoria grava a origem `mcp`.
  */
 
-const EMPRESA_DESCRIPTION = "Slug da empresa (como na URL do CRM). Omitido: a última empresa acessada, ou a única que você acessa."
-
 function jsonRpcError(status: number, code: number, message: string, headers: Record<string, string> = {}): Response {
     return Response.json({ jsonrpc: "2.0", id: null, error: { code, message } }, { status, headers })
 }
 
-const CONFIRMAR_DESCRIPTION =
-    "Obrigatório e igual a true: esta ação é irreversível (exclui, aborta ou envia mensagem real pelo WhatsApp ao cliente ou ao público da campanha). Confirme com a pessoa antes de chamar."
-
-/**
- * Schema de entrada completo: o da ferramenta + `empresa` nas ferramentas de empresa + `confirmar: true` nas
- * destrutivas (o mesmo papel do diálogo de confirmação da tela; o MCP não executa sem ele).
- */
-export function toolInputSchema(tool: McpToolDef): z.ZodObject {
-    const company = tool.kind === "route" && isCompanyPath(tool.path) ? { empresa: z.string().trim().min(1).max(80).optional().describe(EMPRESA_DESCRIPTION) } : {}
-    const confirm = tool.risco === "destructive" ? { confirmar: z.literal(true, { message: "Confirme a ação com confirmar: true (irreversível)" }).describe(CONFIRMAR_DESCRIPTION) } : {}
-    return Object.keys(company).length || Object.keys(confirm).length ? z.object({ ...tool.input.shape, ...company, ...confirm }) : tool.input
-}
+export { personCanUse, toolInputSchema }
 
 export function toolDescriptor(tool: McpToolDef): McpToolDescriptor {
     const { $schema: _ignored, ...inputSchema } = z.toJSONSchema(toolInputSchema(tool), { io: "input", unrepresentable: "any" }) as Record<string, unknown>
@@ -73,59 +54,9 @@ export function tokenScopeRefusal(tool: McpToolDef, token: Pick<AuthenticatedPer
     return null
 }
 
-/** A pessoa tem ao menos uma das permissões da ferramenta (vazio = só o token). */
-export const personCanUse = (tool: McpToolDef, auth: AuthContext) => tool.permissoes.length === 0 || auth.canAny(tool.permissoes)
-
 /** Ferramentas que o token e a pessoa podem usar. */
 export function visibleTools(token: Pick<AuthenticatedPersonalToken, "acesso" | "dominios">, auth: AuthContext, tools: readonly McpToolDef[] = MCP_TOOLS): McpToolDef[] {
     return tools.filter((tool) => tokenScopeRefusal(tool, token) === null && personCanUse(tool, auth))
-}
-
-function truncate(text: string): string {
-    if (text.length <= MCP_MAX_RESULT_CHARS) return text
-    return `${text.slice(0, MCP_MAX_RESULT_CHARS)}\n\n[Resultado cortado em ${MCP_MAX_RESULT_CHARS} caracteres. Use filtros, paginação (page/limit/cursor) ou peça um item por id.]`
-}
-
-const errorText = (code: string | undefined, status: number | undefined, message: string, details?: unknown) =>
-    `${code ?? (status ? `HTTP_${status}` : "ERRO")}: ${message}${details !== undefined ? `\n${JSON.stringify(details, null, 2)}` : ""}`
-
-interface CallOutcome {
-    result: McpCallResult
-    ok: boolean
-    status?: number
-    code?: string
-    slug?: string
-}
-
-async function executeTool(tool: McpToolDef, args: Record<string, unknown>, auth: AuthContext, headers: Record<string, string>): Promise<CallOutcome> {
-    const parsed = toolInputSchema(tool).safeParse(args)
-    if (!parsed.success) {
-        const issues = parsed.error.issues.map((issue) => ({ campo: issue.path.join("."), motivo: issue.message }))
-        return { ok: false, status: 400, code: "INVALID_INPUT", result: mcpTextResult(errorText("INVALID_INPUT", 400, "Parâmetros inválidos", issues), true) }
-    }
-    // `confirmar` só autoriza a chamada no MCP: não vai para a rota espelhada.
-    const { confirmar: _confirmar, ...input } = parsed.data as Record<string, unknown>
-    void _confirmar
-    await assertTermsAccepted(auth)
-    assertCompanySetupDone(auth)
-    if (tool.kind === "custom") {
-        const value = await tool.execute(input, { auth })
-        return { ok: true, status: 200, result: mcpTextResult(truncate(JSON.stringify(value ?? null, null, 2))) }
-    }
-    const slug = isCompanyPath(tool.path) ? await resolveToolCompanySlug(auth, input.empresa as string | undefined) : undefined
-    const invocation = await invokeRouteTool(tool, input, { slug, headers })
-    if (!invocation.ok) {
-        return { ok: false, status: invocation.status, code: invocation.code, slug, result: mcpTextResult(errorText(invocation.code, invocation.status, invocation.error ?? "Falha", invocation.details), true) }
-    }
-    const payload = invocation.pagination !== undefined || invocation.meta !== undefined ? { data: invocation.data, pagination: invocation.pagination, meta: invocation.meta } : invocation.data
-    return { ok: true, status: invocation.status, slug, result: mcpTextResult(truncate(JSON.stringify(payload ?? null, null, 2))) }
-}
-
-function errorOutcome(error: unknown): CallOutcome {
-    if (error instanceof McpToolError) return { ok: false, status: error.status, code: error.code, result: mcpTextResult(errorText(error.code, error.status, error.message), true) }
-    if (isAuthorizationError(error)) return { ok: false, status: error.status, code: error.code, result: mcpTextResult(errorText(error.code, error.status, error.message), true) }
-    if (error instanceof DomainError) return { ok: false, status: error.status, code: error.code, result: mcpTextResult(errorText(error.code, error.status, error.message, error.details), true) }
-    throw error
 }
 
 async function companyIdOf(slug: string | undefined): Promise<string | null> {
@@ -192,7 +123,7 @@ export async function handleMcpRequest(req: NextRequest): Promise<Response> {
                 const startedAt = Date.now()
                 const outcome = await runWithTokenPrincipal({ ...principal, ferramenta: name }, async () => {
                     try {
-                        return await executeTool(tool, args, auth, forwarded)
+                        return await executeTool(tool, args, auth, { headers: forwarded })
                     } catch (error) {
                         try {
                             return errorOutcome(error)
