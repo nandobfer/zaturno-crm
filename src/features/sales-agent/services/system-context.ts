@@ -3,7 +3,7 @@ import { toRoleLike } from "@nandobfer/perfix"
 import { dbConnect } from "@/lib/db"
 import { Company } from "@/lib/db/models/Company"
 import { buildCompanyContext, buildSubjectAuthContext, type CompanyContext } from "@/lib/auth/context"
-import { SALES_AGENT_ACTOR } from "../constants"
+import { SALES_AGENT_ACTOR, SALES_AGENT_NAME } from "../constants"
 
 /**
  * Contexto de empresa do Agente Vendedor (SOMENTE servidor): o agente age como sistema — sem
@@ -17,8 +17,8 @@ export async function agentCompanyContext(companyId: string): Promise<CompanyCon
     const auth = buildSubjectAuthContext({
         id: SALES_AGENT_ACTOR,
         authId: SALES_AGENT_ACTOR,
-        nome: "Agente Vendedor",
-        roles: [toRoleLike({ id: SALES_AGENT_ACTOR, slug: SALES_AGENT_ACTOR, nome: "Agente Vendedor", posicao: 0, permissoes: [WILDCARD] })],
+        nome: SALES_AGENT_NAME,
+        roles: [toRoleLike({ id: SALES_AGENT_ACTOR, slug: SALES_AGENT_ACTOR, nome: SALES_AGENT_NAME, posicao: 0, permissoes: [WILDCARD] })],
         links: [{ companyId: String(company._id) }],
     })
     return buildCompanyContext(auth, {

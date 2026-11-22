@@ -58,7 +58,7 @@ export interface ChannelLabel {
 
 /** Garante o canal (assinatura exata `inject` do agente + nome). Idempotente, com memo por processo. */
 export async function ensureChannel(slug: string, label: ChannelLabel, options: { force?: boolean; client?: EngramindClient } = {}): Promise<"created" | "restored" | "exists"> {
-    if (!parseMemoryChannel(slug)) throw new Error(`Canal fora da rede do Agente Vendedor: ${slug}`)
+    if (!parseMemoryChannel(slug)) throw new Error(`Canal fora da rede do Agente Atendente: ${slug}`)
     if (!options.force && done().has(slug)) return "exists"
     const client = options.client ?? (await engramindAppClient())
     if (!client) throw notConfigured()

@@ -58,7 +58,7 @@ describe('summarizeAiUsage', () => {
     expect(summary.total.requests).toBe(4)
     expect(summary.total.failedRequests).toBe(1)
     expect(summary.total.totalTokens).toBe(2020)
-    expect(summary.features.map((row) => row.label)).toEqual(['Agente Vendedor', 'Resumo'])
+    expect(summary.features.map((row) => row.label)).toEqual(['Agente Atendente', 'Resumo'])
     expect(summary.companies.map((row) => row.label)).toEqual(['Acme', 'Sem empresa', 'Empresa removida'])
   })
 

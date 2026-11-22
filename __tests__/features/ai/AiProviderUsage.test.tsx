@@ -111,14 +111,14 @@ describe('AiUsageCard', () => {
     mocks.get.mockResolvedValue(
       reply({
         total: metrics(),
-        features: [{ key: 'sales-agent', label: 'Agente Vendedor', ...metrics() }],
+        features: [{ key: 'sales-agent', label: 'Agente Atendente', ...metrics() }],
         companies: [{ key: 'c1', label: 'Acme', ...metrics() }],
       }),
     )
     render(withClient(<AiUsageCard provider="jev" />))
     expect(await screen.findByRole('table', { name: 'Consumo por uso de IA' })).toBeTruthy()
     expect(screen.getByRole('table', { name: 'Consumo por empresa' })).toBeTruthy()
-    expect(screen.getByText('Agente Vendedor')).toBeTruthy()
+    expect(screen.getByText('Agente Atendente')).toBeTruthy()
     expect(screen.getByText('Acme')).toBeTruthy()
     expect(screen.getByText(/3 chamada\(s\) · 1 falha\(s\)/)).toBeTruthy()
     expect(screen.getByText(/Registros retidos por 180 dias/)).toBeTruthy()

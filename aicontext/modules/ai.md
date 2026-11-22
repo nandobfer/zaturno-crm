@@ -7,7 +7,7 @@ modelos, usos (features) e consumo. Nenhuma feature fala com um provedor diretam
 
 - Tela: **Administração › Integrações › Inteligência artificial** (`/administracao/integracoes/ai`;
   o atalho `/administracao/integracoes/ia` redireciona). Abas na URL (`?aba=`, padrão omitido), nesta
-  ordem: **Provedores** (primeira e padrão), **Agente Vendedor**, **Agente Garimpeiro**, **Resumo**,
+  ordem: **Provedores** (primeira e padrão), **Agente Atendente**, **Agente Garimpeiro**, **Resumo**,
   **Transcrição de áudio** e **Leitura de documentos**.
 - Provedores são **integrações-filhas** da `ai` no catálogo (`IntegrationDef.parent = "ai"`). A
   **lista padrão** é a mesma em todo o app, nesta ordem: **Google** (`gemini`/`ai_gemini`), **OpenAI**,
@@ -98,22 +98,22 @@ modelos, usos (features) e consumo. Nenhuma feature fala com um provedor diretam
 
 | Uso | Para quê | Configuração |
 |---|---|---|
-| **Agente Vendedor** (`sales-agent`) | Atende no WhatsApp (ver `sales-agent.md`) | Ligado, provedor/modelo/variante, temperatura, máximo de tokens, instruções-base do fluxo, tempo-limite (padrão 30 s), janela de agrupamento (8 s), tamanho máximo da mensagem (700), regras fixas (somente leitura), **memórias globais** |
+| **Agente Atendente** (`sales-agent`) | Atende no WhatsApp (ver `sales-agent.md`) | Ligado, provedor/modelo/variante, temperatura, máximo de tokens, instruções-base do fluxo, tempo-limite (padrão 30 s), janela de agrupamento (8 s), tamanho máximo da mensagem (700), regras fixas (somente leitura), **memórias globais** |
 | **Resumo** (`summary`) | Dá acabamento à necessidade da nota de passagem (as memórias não passam mais por ele: o título vem do Redator do Engramind, ZC-2) | Ligado, provedor/modelo, instruções e tamanho máximo do resumo |
-| **Leitura de documentos** (`knowledge-reading`) | Lê os documentos da Base de conhecimento do Agente Vendedor (lotes de 10 páginas do PDF e imagens, transcritos em Markdown) e extrai as sugestões de famílias, fichas e atributos (ver `sales-agent.md`, "Base de conhecimento") | Ligado, provedor (só os que leem arquivo, `supportsFiles`; os demais aparecem desabilitados com "não lê PDF nem imagem", também no fallback), modelo, variante, amostragem, instruções-base e **tempo-limite por lote** (30–300 s, padrão 120). **Sem configuração salva, segue o provedor, o modelo e o liga/desliga do Agente Vendedor** quando ele lê arquivos (mesmo chaveiro); salvar a aba passa a valer a escolha própria. Indisponível: o envio de documento é recusado (409 `AI_UNAVAILABLE`) |
-| **Transcrição de áudio** (`transcription`) | Transcreve, em português, os áudios recebidos no Atendimento (ver `conversations.md`); é o texto que o Agente Vendedor lê | Ligado, provedor (**OpenAI** e **Gemini**; os demais aparecem desabilitados com "não transcreve áudio"), modelo, `modo` (definido pelo grupo do modelo), tempo-limite por tentativa (10–120 s, padrão 60) e idioma fixo pt-BR (só leitura). Sem amostragem nem variante |
+| **Leitura de documentos** (`knowledge-reading`) | Lê os documentos da Base de conhecimento do Agente Atendente (lotes de 10 páginas do PDF e imagens, transcritos em Markdown) e extrai as sugestões de famílias, fichas e atributos (ver `sales-agent.md`, "Base de conhecimento") | Ligado, provedor (só os que leem arquivo, `supportsFiles`; os demais aparecem desabilitados com "não lê PDF nem imagem", também no fallback), modelo, variante, amostragem, instruções-base e **tempo-limite por lote** (30–300 s, padrão 120). **Sem configuração salva, segue o provedor, o modelo e o liga/desliga do Agente Atendente** quando ele lê arquivos (mesmo chaveiro); salvar a aba passa a valer a escolha própria. Indisponível: o envio de documento é recusado (409 `AI_UNAVAILABLE`) |
+| **Transcrição de áudio** (`transcription`) | Transcreve, em português, os áudios recebidos no Atendimento (ver `conversations.md`); é o texto que o Agente Atendente lê | Ligado, provedor (**OpenAI** e **Gemini**; os demais aparecem desabilitados com "não transcreve áudio"), modelo, `modo` (definido pelo grupo do modelo), tempo-limite por tentativa (10–120 s, padrão 60) e idioma fixo pt-BR (só leitura). Sem amostragem nem variante |
 
-- O Agente Vendedor só aceita provedor que execute as ferramentas do CRM (`supportsTools`);
+- O Agente Atendente só aceita provedor que execute as ferramentas do CRM (`supportsTools`);
   provedor sem a capacidade aparece desabilitado com o motivo. Áudio com transcrição vai ao agente como texto, com
   qualquer modelo; áudio sem transcrição (uso desligado) e foto só vão como arquivo a provedores com
   `supportsAudio`/`supportsImage`; sem a capacidade, o agente responde "Não consegui entender…".
-- A Transcrição de áudio é global (vale para todas as empresas) e independe do Agente Vendedor.
+- A Transcrição de áudio é global (vale para todas as empresas) e independe do Agente Atendente.
 - **Modos** (`transcriptionModesOf` em `providers.ts`): `dedicado` = modelo de transcrição do
   catálogo fixo `AI_TRANSCRIPTION_MODELS` (`gpt-4o-mini-transcribe`, `gpt-4o-transcribe`,
   `whisper-1`, `gemini-3.5-transcribe`), para provedores com `supportsTranscription`; `arquivo` =
   modelo comum que ouve áudio (`supportsAudio`), recebendo o arquivo. Hoje o **Gemini** tem os dois
   e a **OpenAI** só o dedicado (`gpt-4o-audio-preview` fica de fora: ligar `supportsAudio` na OpenAI
-  também mandaria áudio do Agente Vendedor a ela). O schema valida: `dedicado` exige modelo do
+  também mandaria áudio do Agente Atendente a ela). O schema valida: `dedicado` exige modelo do
   catálogo do provedor; `arquivo` exige provedor que ouve áudio ("… não ouve áudio: escolha um modelo
   de transcrição"). Configuração salva antes dos modos carrega como `dedicado` (o padrão completa os
   campos ao carregar; o schema não tem `.default()`). `availabilityOf` recusa o modo que o provedor
@@ -138,7 +138,7 @@ modelos, usos (features) e consumo. Nenhuma feature fala com um provedor diretam
   | null`; na transcrição com o próprio `modo`; nas Decisões com o JEV, outro modelo do JEV). Na tela,
   o interruptor "Usar um provedor de reserva (fallback)" revela, com animação, o mesmo seletor e o
   mesmo filtro do principal (`FallbackModelSection`). O schema exige provedor e modelo com ele ligado,
-  recusa repetir o principal ("Igual ao provedor e modelo principais") e, no Agente Vendedor, exige
+  recusa repetir o principal ("Igual ao provedor e modelo principais") e, no Agente Atendente, exige
   provedor que execute as ferramentas. Configuração salva antes do fallback carrega sem fallback
   (`withFallbackDefaults`), sem voltar ao padrão.
 - **Quando troca**: toda falha do provedor no principal — credencial recusada, provedor não
@@ -146,10 +146,10 @@ modelos, usos (features) e consumo. Nenhuma feature fala com um provedor diretam
   (`classifyAiFailure`, pela classe/nome do erro e pelo sinal de cancelamento). **Não troca** no
   cancelamento por quem chamou nem em resposta inválida (o provedor respondeu, mas sem resultado
   utilizável: JSON inválido, ferramenta inexistente, "O JEV não devolveu respostas"). Uma única
-  tentativa com o fallback, com o **próprio tempo-limite** do uso (no pior caso o Agente Vendedor leva
+  tentativa com o fallback, com o **próprio tempo-limite** do uso (no pior caso o Agente Atendente leva
   até 2× o tempo-limite). Sem fallback, a mensagem original é mantida; se o fallback também falhar:
   "{Fallback} (reserva) falhou: … O principal ({Principal}) também falhou: …".
-- **Agente Vendedor**: o fallback refaz o turno do zero **só se nenhuma ferramenta com efeito rodou**
+- **Agente Atendente**: o fallback refaz o turno do zero **só se nenhuma ferramenta com efeito rodou**
   (criar/atualizar/remover memória do contato, pedido de cotação); leituras (busca, preço, estoque)
   não impedem. A decisão da primeira tentativa é descartada. Anexos que o provedor de reserva não lê
   (imagem/áudio) viram o texto "(anexo não lido pelo modelo de reserva)".
@@ -159,7 +159,7 @@ modelos, usos (features) e consumo. Nenhuma feature fala com um provedor diretam
   motivo do principal aparece com "(usando o provedor de reserva)".
 - A troca vai ao log (aviso) e ao consumo (`fallback: true`); não há aviso no Atendimento.
 
-- O Agente Vendedor tem ainda o card **Decisões com o JEV** (`jev: { enabled, model, fallback }`, padrão
+- O Agente Atendente tem ainda o card **Decisões com o JEV** (`jev: { enabled, model, fallback }`, padrão
   desligado; ligado exige o modelo). Ligar sem o provedor JEV configurado responde **409
   `JEV_NOT_CONFIGURED`** (o interruptor também fica desabilitado, com aviso e link para o
   provedor). O JEV decide só quando está seguro (três faixas; ver `sales-agent.md`). Desligado,
@@ -193,6 +193,27 @@ instruções-base:
 
 Regras de uso e dados enviados: `garimpeiro.md`.
 
+### Nome do agente nos dados gravados (ZC-21)
+
+As instruções-base padrão dizem "Você é o **Agente Atendente**…"; as da Leitura de documentos, do
+Resumo e o prompt das fichas de conhecimento dizem "agente de **atendimento**". A migração
+`agent-rename-atendente` (`src/lib/db/migrations/agent-rename-atendente.ts`, depois da
+`sales-agent-instructions-v3`, idempotente) troca nos dados gravados:
+
+- `ai_feature_settings`: "Agente Vendedor" → "Agente Atendente" nas instruções do `sales-agent` e
+  "agente de vendas" → "agente de atendimento" nas da `knowledge-reading` e do `summary` (inclusive
+  texto editado), com auditoria `UsoIA` (`userId: "system"`, antes/depois das instruções);
+- `quotes.envios[].userNome` dos envios do agente (`userId: null`): "Agente Vendedor (nome)" → "Agente Atendente (nome)";
+- rótulos salvos das rotinas `agente-vendedor-leitura-documentos` e `agente-vendedor-limpeza-base` na
+  integração Crons (voltam ao rótulo do catálogo);
+- `engramind_state` (rótulo do passo "agent" da configuração automática) e `engramind_pending_writes`
+  (`body.origin.label` das gravações do agente).
+
+Ficam como estão: `audit_logs` (coleção capped: o Mongo recusa atualização que aumente o documento),
+`integration_logs` (histórico), as memórias já gravadas no Engramind (o CRM exibe o autor pela
+constante) e textos escritos pelas pessoas (descrições de campos personalizados, benefícios dos planos,
+configurações das empresas).
+
 ## JEV como ferramenta de agentes
 
 - `createJevDecisionTool({ model, state, usage, onDecision })` devolve a ferramenta `consultar_jev`
@@ -202,7 +223,7 @@ Regras de uso e dados enviados: `garimpeiro.md`.
 - **Três faixas** (`JEV_TOOL_THRESHOLDS`: sim ≥ 0,70, não ≤ 0,30; escolha e nota pela confiança ≥
   0,70): resposta segura é **vinculante** (`vinculante: true`); incerta devolve `{ incerto }` e o
   agente decide sozinho. Falha ou tempo-limite não lança: devolve `{ erro }`.
-- **Ainda sem uso.** O Agente Vendedor não usa a ferramenta: o código consulta o JEV nos pontos fixos
+- **Ainda sem uso.** O Agente Atendente não usa a ferramenta: o código consulta o JEV nos pontos fixos
   do turno (ver `sales-agent.md`). Fica pronta para o próximo agente.
 
 ## Memórias (global, empresa e contato)
@@ -216,7 +237,7 @@ Regras de uso e dados enviados: `garimpeiro.md`.
   linha entra com o resumo carregando até a gravação voltar. O texto é gravado **como escrito** (o
   uso "Resumo" não formata memórias).
 - Autor: a origem da última gravação (`last_origin`): `usuario` (id de quem escreveu → nome) ou
-  `agente-vendedor` ("Agente Vendedor").
+  `agente-vendedor` ("Agente Atendente").
 - Até 50 ativas por escopo (global/empresa; `409 MEMORY_LIMIT`). Excluir global/empresa apaga no
   Engramind (a auditoria `MemoriaAgente` guarda o texto).
 - Engramind fora do ar ou integração sem configuração: as telas recebem **503** acionável
@@ -224,7 +245,7 @@ Regras de uso e dados enviados: `garimpeiro.md`.
   Engramind…"), sem fila — a pessoa está na tela.
 - Tempo real: além do aviso da própria gravação, o webhook do Engramind avisa as telas quando a
   memória muda fora do CRM (rede no Opex) ou quando o título do Redator fica pronto.
-- Globais: aba Agente Vendedor da integração. Da empresa: Configurações › Agente Vendedor ›
+- Globais: aba Agente Atendente da integração. Da empresa: Configurações › Agente Atendente ›
   Memórias. Do contato: criadas só pelo agente (ver `sales-agent.md`).
 
 ## Consumo

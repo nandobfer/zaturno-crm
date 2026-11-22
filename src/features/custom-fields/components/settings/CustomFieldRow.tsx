@@ -43,7 +43,7 @@ export function CustomFieldRow({ field, fonte, canManage, onEdit, onArchive, bus
                         {field.rotulo}
                         {field.obrigatorio && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">Obrigatório</span>}
                         {field.interno && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground" title="Nunca vai ao Agente Vendedor">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground" title="Nunca vai ao Agente Atendente">
                                 <Lock className="h-3 w-3" aria-hidden /> Interno
                             </span>
                         )}

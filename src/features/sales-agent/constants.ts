@@ -219,6 +219,9 @@ export const LINK_CONTACT_NOTICE = "Vincule o contato a um cliente para criar a 
 export const PURCHASES_UNAVAILABLE_NOTICE = "Histórico de compras indisponível neste atendimento."
 export const QUANTITY_TO_CONFIRM = "quantidade a confirmar"
 
+/** Nome do agente exibido na tela, na autoria dos registros e no Engramind. */
+export const SALES_AGENT_NAME = "Agente Atendente"
+
 /** Auditoria e eventos. */
 export const SALES_AGENT_AUDIT_ENTITY = "AgenteVendedor"
 export const SALES_AGENT_ACTOR = "agente-vendedor"

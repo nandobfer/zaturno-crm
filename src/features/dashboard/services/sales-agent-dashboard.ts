@@ -117,7 +117,7 @@ export async function salesAgentDashboard(ctx: CompanyContext, query: SalesAgent
     // `periodo.fim` é exclusivo do anterior (início do atual): a conversão no instante exato fica no atual.
     const inPrevious = (date: Date) => previous !== null && inWindow(date, previous.inicio, previous.fim) && date.getTime() < (current.inicio?.getTime() ?? 0)
 
-    loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId }).debug({ atendimentos: sessions.length, conversoes: conversions.length }, "[dashboard] Aba Agente Vendedor")
+    loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId }).debug({ atendimentos: sessions.length, conversoes: conversions.length }, "[dashboard] Aba Agente Atendente")
     return buildSalesAgentDashboard({
         sessions,
         conversions: conversions.filter((conversion) => inWindow(conversion.aceitaEm, current.inicio, current.fim)),

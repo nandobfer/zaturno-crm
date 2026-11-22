@@ -65,7 +65,7 @@ describe('memórias globais e da empresa no Engramind', () => {
   it('criar da empresa cria o canal da empresa na primeira gravação e só ela lê', async () => {
     const { memoria } = await createAgentMemory({ escopo: 'empresa', companyId: A }, 'Atendemos só o Paraná.', actor)
     expect(env.fake.state.memories.get(memoria.id)!.channel).toBe(companyChannel(A))
-    expect(env.fake.state.channels.get(companyChannel(A))!.name).toBe('Agente Vendedor · Acme')
+    expect(env.fake.state.channels.get(companyChannel(A))!.name).toBe('Agente Atendente · Acme')
     expect((await getMemoryContext(A, turnChannels(A, CA).permanentes)).block).toContain('Atendemos só o Paraná.')
     expect((await getMemoryContext(B, turnChannels(B, CB).permanentes)).block).not.toContain('Atendemos só o Paraná.')
     expect(await listAgentMemories({ escopo: 'empresa', companyId: B })).toEqual([])
@@ -101,7 +101,7 @@ describe('memórias do contato: isolamento entre empresas', () => {
     const saved = await port.create('Prefere pneus Michelin.')
     const stored = env.fake.state.memories.get(saved.id)!
     expect(stored.channel).toBe(contactChannel(A, CA))
-    expect(stored.origin).toEqual({ source: 'agente-vendedor', label: 'Agente Vendedor' })
+    expect(stored.origin).toEqual({ source: 'agente-vendedor', label: 'Agente Atendente' })
     expect(mocks.recordConversationEvent).toHaveBeenCalledWith(expect.objectContaining({ tipo: 'agente_memoria', dados: expect.objectContaining({ acao: 'criada', memoriaId: saved.id }) }))
     expect((await getMemoryContext(A, turnChannels(A, CA).contato)).block).toContain(`#${saved.id}: Prefere pneus Michelin.`)
     expect((await getMemoryContext(A, turnChannels(A, 'c3c3c3c3c3c3c3c3c3c3c3c3').contato)).block).toBe('')

@@ -23,6 +23,7 @@ import { PAGE_TAB_CLASS_NAME } from "@/features/cadastros/components/page-tabs"
 import { PageTabList } from "@/components/ui/page-tab-list"
 import { PAGE_TITLES } from "@/features/layout/page-titles"
 import { PageHeader } from "@/features/layout/components/PageHeader"
+import { SALES_AGENT_NAME } from "@/features/sales-agent/constants"
 
 const SETTINGS_TAB_CLASS_NAME = PAGE_TAB_CLASS_NAME
 
@@ -159,7 +160,7 @@ export function SettingsView() {
                     {canConfigureAgent && (
                         <TabsTrigger value="agente" className={SETTINGS_TAB_CLASS_NAME}>
                             <Bot className="h-4 w-4" aria-hidden />
-                            Agente Vendedor
+                            {SALES_AGENT_NAME}
                         </TabsTrigger>
                     )}
                     {canConfigureGarimpeiro && (

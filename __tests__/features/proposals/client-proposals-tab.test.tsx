@@ -48,8 +48,8 @@ const v1: ClientProposalDto = { ...base, id: 'b', versao: 1, substituida: true, 
 const conversion = { origem: 'conversao' as const, em: '2026-10-20T20:12:00Z', por: 'Helena', etapa: null, cotacaoAceita: 'COT-000001' }
 const cot: ClientQuoteDto = {
   tipo: 'cotacao', id: 'q1', leadId: 'l1', codigo: 'COT-000001', situacao: 'aprovada', motivoPerda: null, montadaPeloAgente: true, total: 6395.6, itens: 2,
-  ultimoEnvio: { id: 's1', status: 'entregue', contatoNome: 'Helena', em: '2026-10-20T20:06:00Z' }, criadaEm: '2026-10-20T19:50:00Z', criadaPor: 'Agente Vendedor', cancelamento: null,
-  documentoKey: 'cotacao:q1', filialNome: 'Cambé', enviadaEm: '2026-10-20T20:06:00Z', vencimento: '2026-10-27T12:00:00Z', responsavelNome: 'Agente Vendedor', naoEnviada: false,
+  ultimoEnvio: { id: 's1', status: 'entregue', contatoNome: 'Helena', em: '2026-10-20T20:06:00Z' }, criadaEm: '2026-10-20T19:50:00Z', criadaPor: 'Agente Atendente', cancelamento: null,
+  documentoKey: 'cotacao:q1', filialNome: 'Cambé', enviadaEm: '2026-10-20T20:06:00Z', vencimento: '2026-10-27T12:00:00Z', responsavelNome: 'Agente Atendente', naoEnviada: false,
 }
 const draft: ClientQuoteDto = { ...cot, id: 'q2', codigo: 'COT-000002', situacao: 'aguardando', montadaPeloAgente: false, ultimoEnvio: null, documentoKey: 'cotacao:q2', enviadaEm: null, vencimento: null, responsavelNome: 'Ana', naoEnviada: true, criadaEm: '2026-10-19T12:00:00Z' }
 const cancelled: ClientProposalDto = { ...base, id: 'p1', quoteId: 'q9', documentoKey: 'proposta:q9', numero: '000001', versao: 1, cancelada: true, total: 6319.6, criadaEm: '2026-10-20T20:10:00Z', enviadaEm: '2026-10-20T20:10:00Z', cancelamento: { ...conversion, cotacao: 'COT-000002' } }
@@ -93,7 +93,7 @@ describe('aba Cotações e propostas da página do cliente', () => {
     expect(row.textContent).toContain('Cambé')
     expect(row.textContent).toContain('20/10/2026')
     expect(row.textContent).toContain('27/10/2026')
-    expect(row.textContent).toContain('Agente Vendedor')
+    expect(within(row).getByText('Agente Atendente').textContent).toBe('Agente Atendente')
     expect(within(row).getByTestId('document-status').textContent).toBe('Aprovada')
     for (const header of ['Proposta/Cotação', 'Filial', 'Data de envio', 'Vencimento', 'Vendedor/Atendente', 'Status']) expect(screen.getByRole('columnheader', { name: header })).toBeTruthy()
   })

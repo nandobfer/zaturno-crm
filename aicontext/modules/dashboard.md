@@ -17,7 +17,7 @@ shadcn), todos com tooltip, nas cores da empresa (`--chart-1..6`, sempre geradas
 | Serviços | `src/features/dashboard/services/{dashboard-scope,my-day,my-results,my-campaign-goals,team,results,base-and-campaigns,campaign-report,sales-agent-dashboard,sales-agent-scope}.ts`; meta financeira em lote `src/features/campaigns/services/campaign-goal-summary.ts` |
 | Rotas | `src/app/api/[slug]/dashboard/{my-day,my-results,my-campaign-goals,team,results,base,campaigns,campaign-report,sales-agent,sales-agent/sessions}/route.ts` |
 | Aba "Por campanha" | `src/features/dashboard/components/campaign-report/*` + `hooks/useCampaignReport.ts` |
-| Aba "Agente Vendedor" | `src/features/dashboard/components/sales-agent/*` + `hooks/useSalesAgentDashboard.ts` |
+| Aba "Agente Atendente" | `src/features/dashboard/components/sales-agent/*` + `hooks/useSalesAgentDashboard.ts` |
 | Hooks | `src/features/dashboard/hooks/{useDashboardFilters,useDashboardTab,useDashboardQuery,useMyDay,useMyResults,useMyCampaignGoals,useTeam,useResults,useBase,useDashboardCampaigns,useTableSort}.ts` |
 | Tela | `src/app/[slug]/dashboard/page.tsx` → `DashboardView` (`DashboardTabsBar`, `DashboardFilters`, `IndicatorCard`, `TabContent` (`Section` com "?" de ajuda), `charts/*`, `MyDayTab`, `MyResultsTab`, `TeamTab` + `TeamCards`/`SellersTable`/`UnassignedLeads`, `ResultsTab`, `BaseTab`, `CampaignsTab` + `CampaignsComparisonTable`) |
 
@@ -38,7 +38,7 @@ restringe por filial e o usuário não tem filial vinculada, mostra o estado de 
 | Sem `dashboard.view` | nenhuma (estado vazio) |
 
 Qualquer papel com `dashboard.campaign_report` ganha "Por campanha" no **fim** da lista. Depois
-dela entra "Agente Vendedor" (`sales_agent.view`), só quando a empresa **usa o agente**
+dela entra "Agente Atendente" (`sales_agent.view`), só quando a empresa **usa o agente**
 (`isSalesAgentInUse`: ligado ou com algum atendimento, calculado na página e passado como
 `agentInUse` ao `DashboardView`).
 
@@ -87,7 +87,7 @@ mostra seta + rótulo e o valor anterior. `null` é exibido como "sem dado", nun
 soma das suas cotações aceitas. Vale para Convertido de Meus resultados (`convertedValueTotal`),
 Resultados (convertido, cotação aceita de campanha, por filial e mês a mês — `convertedValueByLead`), o
 comparativo da aba Campanhas e as metas (pelas linhas da campanha). A taxa de conversão de Meus
-resultados continua sobre as cotações (aceitas ÷ criadas). O Agente Vendedor continua com as cotações dele.
+resultados continua sobre as cotações (aceitas ÷ criadas). O Agente Atendente continua com as cotações dele.
 
 ## Aba "Por campanha" (relatório de uma campanha)
 
@@ -154,11 +154,11 @@ clientes da campanha (`campaigns.md`).
 Atribuir lead no Time: remove o lead da lista na hora (resposta otimista), chama `useAssignLeads`
 do funil e recarrega o Time; em falha a lista volta e o toast explica o motivo.
 
-**Agente Vendedor nesta campanha** (só com `sales_agent.view` e quando o agente atendeu clientes
+**Agente Atendente nesta campanha** (só com `sales_agent.view` e quando o agente atendeu clientes
 da campanha): atendimentos, passagens, cotações do agente, conversão e valor convertido, pelas
-regras da aba "Agente Vendedor", no recorte de dias e nas filiais escolhidas (`agente` no DTO).
+regras da aba "Agente Atendente", no recorte de dias e nas filiais escolhidas (`agente` no DTO).
 
-## Aba "Agente Vendedor"
+## Aba "Agente Atendente"
 
 Substitui a antiga tela `/{slug}/agente-vendedor` (o endereço redireciona para
 `/{slug}/dashboard?aba=agente-vendedor`, levando os filtros; período 7 → "7 dias", 30 → padrão, 90 →
@@ -301,6 +301,6 @@ não há dados. Erro em uma aba não afeta as outras.
 - `__tests__/app/api/sales-agent-dashboard.test.ts` — aceite em outubro de cotação de setembro,
   cotação do vendedor fora, filtros, regras de carteira, resumo por campanha, rotas (403/404/400).
 - `__tests__/features/dashboard/legacy-agent-url.test.ts` — redirecionamento do endereço antigo.
-- `DashboardTabs.test.tsx` também cobre a aba "Agente Vendedor" (posição, empresa sem agente,
+- `DashboardTabs.test.tsx` também cobre a aba "Agente Atendente" (posição, empresa sem agente,
   `?aba=`, variação, clique no motivo, grupos condicionais, vazio) e as colunas do agente na aba
   Campanhas.

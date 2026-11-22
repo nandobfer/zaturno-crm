@@ -17,7 +17,7 @@ vi.mock('@/features/users/hooks/usePermissions', () => ({ usePermissions: () => 
 
 import { ClientAgentMemories } from '@/features/sales-agent/components/memories/ClientAgentMemories'
 
-const memory = (id: string, resumo: string) => ({ id, texto: `${resumo}.`, resumo, origem: 'agente', autor: 'Agente Vendedor', criadaEm: '2026-10-20T10:00:00Z', atualizadaEm: '2026-10-20T10:00:00Z' })
+const memory = (id: string, resumo: string) => ({ id, texto: `${resumo}.`, resumo, origem: 'agente', autor: 'Agente Atendente', criadaEm: '2026-10-20T10:00:00Z', atualizadaEm: '2026-10-20T10:00:00Z' })
 
 function renderBlock() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })

@@ -27,6 +27,7 @@ import { cancelOpenQuotes } from "./quote-lifecycle"
 import { quoteOfferItems } from "./quote-offers"
 import { activeProducts, bestQuotableOffers, quotePriceOf } from "./quote-pricing"
 import { resolveSaleBranch, type SaleBranch } from "./sale-branch"
+import { SALES_AGENT_NAME } from "@/features/sales-agent/constants"
 
 /**
  * Cotações (RN-001 a RN-012): qualquer produto ATIVO do catálogo, com ou sem oferta, vários
@@ -300,7 +301,7 @@ export async function createQuote(ctx: CompanyContext, leadId: string, input: Qu
         entidade: "Cotacao",
         entidadeId: String(quote._id),
         acao: "CRIAR",
-        depois: { leadId, codigo, total: quote.total, itens: itens.length, filialVenda: branch?.nome ?? null, uf: branch?.uf ?? ALL_UFS, ...(byAgent ? { autor: "Agente Vendedor", origem: "agente" } : {}) },
+        depois: { leadId, codigo, total: quote.total, itens: itens.length, filialVenda: branch?.nome ?? null, uf: branch?.uf ?? ALL_UFS, ...(byAgent ? { autor: SALES_AGENT_NAME, origem: "agente" } : {}) },
     })
     if (isFirst || byAgent) await onFirstQuote(ctx.companyId, lead, eventUserId)
     await publishCompanyEvent({ companyId: ctx.companyId, filialId: lead.filialId ? String(lead.filialId) : null, event: "lead-updated", payload: { leadId } })

@@ -1,6 +1,6 @@
-# Módulo: Engramind — memórias do Agente Vendedor (`src/features/engramind/`)
+# Módulo: Engramind — memórias do Agente Atendente (`src/features/engramind/`)
 
-As memórias do Agente Vendedor (global, por empresa e por contato) ficam no **Engramind** (ZC-2), a
+As memórias do Agente Atendente (global, por empresa e por contato) ficam no **Engramind** (ZC-2), a
 rede de memórias usada também pelo Opex e pelo dndicas, consumida pela lib `@engramind/client`
 (0.13.1) no **modo app**. O Engramind é a **fonte de verdade**; o Mongo guarda só a integração, o
 cache do contexto, o estado de saúde e a fila de pendências. Nada do Engramind é chamado do
@@ -10,8 +10,8 @@ navegador.
 
 | Memória | Canal | Quem grava |
 |---|---|---|
-| Global (todas as empresas) | `zaturno/vendedor/global` | Integrações › Inteligência artificial › Agente Vendedor |
-| Da empresa | `zaturno/empresas/<companyId>` | Configurações › Agente Vendedor › Memórias |
+| Global (todas as empresas) | `zaturno/vendedor/global` | Integrações › Inteligência artificial › Agente Atendente |
+| Da empresa | `zaturno/empresas/<companyId>` | Configurações › Agente Atendente › Memórias |
 | Do contato | `zaturno/empresas/<companyId>/contatos/<contactId>` | Ferramentas do agente; a equipe edita/arquiva |
 
 - `companyId`/`contactId` = ObjectId em hex minúsculo. O canal do contato é **sempre aninhado sob a
@@ -33,7 +33,7 @@ navegador.
   exata** do agente (`inject`) + nome pt-BR (`ensureChannel`/`tidyChannel`, `server/channels.ts`). O
   da empresa nasce na configuração automática (empresas existentes) ou na primeira gravação; o do
   contato, na primeira memória daquele contato (`withChannel`: `CHANNEL_NOT_FOUND` →
-  garante o canal e repete uma vez). Nomes: `Agente Vendedor · global`, `Agente Vendedor · <empresa>`,
+  garante o canal e repete uma vez). Nomes: `Agente Atendente · global`, `Agente Atendente · <empresa>`,
   `Contato · <nome do contato>`.
 
 ## Integração `engramind` (Administração › Integrações › Engramind)
@@ -99,7 +99,7 @@ empresa do Engramind e formata as memórias do contato em memória no mesmo form
 |---|---|---|---|
 | Global/empresa pela tela (`src/features/ai/server/agent-memory-service.ts`) | agente | `{ source: "usuario", label: <userId> }` | 503 acionável |
 | Edição/arquivamento do contato pela equipe (`contact-memory-service.ts`) | agente | `{ source: "usuario", label: <userId> }` | 503 acionável |
-| Ferramentas do agente (`contactMemoryPort`) | agente | `{ source: "agente-vendedor", label: "Agente Vendedor" }` | fila de pendências |
+| Ferramentas do agente (`contactMemoryPort`) | agente | `{ source: "agente-vendedor", label: "Agente Atendente" }` | fila de pendências |
 
 - Criar sempre usa `key` determinística + `upsert` (`mem-<uuid>` na tela; `ctm-<ObjectId>` no agente):
   repetir a entrega nunca duplica.
@@ -145,6 +145,11 @@ conversas e `client-contact-memories-updated` na ficha (o contato é conferido n
 4. Resumo/título pelo Redator do Engramind.
 5. Corte direto, **sem migração**: não havia memórias em produção (ambiente em preparação); os
    modelos `AgentMemory`/`ContactMemory` saíram do código.
+6. **ZC-21:** o agente passou a "Agente Atendente" (`AGENT_NAME` = `SALES_AGENT_NAME`); canais `Agente
+   Atendente · global` e `Agente Atendente · <empresa>`. Os slugs não mudaram. O nome e a descrição do
+   agente, do canal global e dos canais das empresas no Engramind só mudam ao **repetir a configuração
+   automática** (que força a renomeação); a descrição dos canais de contato já criados e a `origin.label`
+   das memórias antigas ficam com o nome anterior (o CRM não lê esse rótulo).
 
 ## APIs (sessão)
 
