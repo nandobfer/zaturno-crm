@@ -21,6 +21,8 @@ export const PAGE_TITLES = {
     stock: "Estoque",
     offers: "Ofertas",
     clients: "Clientes",
+    companyData: "Empresa",
+    companyUsers: "Usuários da empresa",
     opportunities: "Oportunidades",
     indicationResults: "Resultado das indicações",
     settings: "Configurações",

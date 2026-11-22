@@ -15,6 +15,7 @@ import { isAcceptedItem } from "@/features/funnel/utils/quote-items"
 import type { ClientDocumentDto, ClientProposalDto, ClientQuoteDto, ClientQuoteSituation, DocumentCancellationDto } from "../types"
 import { toProposalDto } from "./proposal-dto"
 import { latestVersions } from "./proposal-service"
+import { SALES_AGENT_NAME } from "@/features/sales-agent/constants"
 
 /**
  * Histórico de documentos do cliente (aba "Cotações e propostas" da página do cliente): as
@@ -24,7 +25,7 @@ import { latestVersions } from "./proposal-service"
  * cancelamento (da cotação e das propostas ligadas) são calculadas aqui.
  */
 
-const AGENT_NAME = "Agente Vendedor"
+const AGENT_NAME = SALES_AGENT_NAME
 
 type LeadRow = { _id: Types.ObjectId; etapa: string; motivoPerda?: string | null }
 type AcceptedRow = Pick<IQuote, "_id" | "leadId" | "codigo" | "aceitaEm">

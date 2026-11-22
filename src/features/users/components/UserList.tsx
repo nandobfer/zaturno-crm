@@ -117,6 +117,11 @@ export function UserList() {
                                                 {user.acessoTodasEmpresas
                                                     ? "Todas (pelo perfil)"
                                                     : user.empresas.map((link) => companyName.get(link.companyId) ?? "—").join(", ") || "Nenhuma"}
+                                                {user.cargosPorEmpresa.map((item) => (
+                                                    <span key={item.companyId} className="block">
+                                                        {companyName.get(item.companyId) ?? "—"}: {item.cargos.map((cargo) => cargo.nome).join(", ")}
+                                                    </span>
+                                                ))}
                                             </td>
                                             <td className="p-3">
                                                 <StatusPill active={user.ativo} />

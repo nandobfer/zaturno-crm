@@ -24,6 +24,7 @@ import { proposalPermissionsMigration } from "./proposal-permissions"
 import { salesAgentPermissionsMigration } from "./sales-agent-permissions"
 import { salesAgentInstructionsV2Migration } from "./sales-agent-instructions-v2"
 import { salesAgentInstructionsV3Migration } from "./sales-agent-instructions-v3"
+import { agentRenameAtendenteMigration } from "./agent-rename-atendente"
 import { quoteSendPermissionMigration } from "./quote-send-permission"
 import { quoteCodesMigration } from "./quote-codes"
 import { proposalCategoriesMigration } from "./proposal-categories"
@@ -90,6 +91,7 @@ registerMigrations(
     salesAgentPermissionsMigration,
     salesAgentInstructionsV2Migration,
     salesAgentInstructionsV3Migration,
+    agentRenameAtendenteMigration,
     conversationReplyOthersPermissionMigration,
     funnelBulkPermissionsMigration,
     agentSessionCampaignMigration,

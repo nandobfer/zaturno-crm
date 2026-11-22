@@ -171,7 +171,7 @@ describe('envio da cotação pelo Agente Vendedor', () => {
     conversation: openConversation({ contactId: CONTACT, responsavelId: null }) as never,
     prazoDias: 10,
     vendedor: { nome: 'Ana Ribeiro', telefone: '', email: '' },
-    autorNome: 'Agente Vendedor (Rian)',
+    autorNome: 'Agente Atendente (Rian)',
     deliver: vi.fn(async () => ({ messageId: MESSAGE, status: 'enviada' as const })),
     ...over,
   })
@@ -184,7 +184,7 @@ describe('envio da cotação pelo Agente Vendedor', () => {
     expect(input.deliver.mock.calls[0]![0]).toMatchObject({ fileName: 'Cotacao-COT-000045.pdf', storageKey: expect.stringContaining('a4000000000000000000000a') })
     expect(mocks.sendMessage).not.toHaveBeenCalled()
     expect(mocks.ensureConversation).not.toHaveBeenCalled()
-    expect(mocks.quoteUpdateOne).toHaveBeenCalledWith(expect.anything(), { $push: { envios: expect.objectContaining({ userId: null, userNome: 'Agente Vendedor (Rian)', prazoDias: 3, tipo: 'documento', status: 'enviada' }) } })
+    expect(mocks.quoteUpdateOne).toHaveBeenCalledWith(expect.anything(), { $push: { envios: expect.objectContaining({ userId: null, userNome: 'Agente Atendente (Rian)', prazoDias: 3, tipo: 'documento', status: 'enviada' }) } })
     expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'Cotacao', acao: 'ENVIAR', depois: expect.objectContaining({ origem: 'agente' }) }))
   })
 

@@ -1,10 +1,10 @@
 "use client"
 
-import { useForm } from "react-hook-form"
+import { useForm, type Resolver } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Button } from "@/components/zaturno/button"
 import { Checkbox } from "@/components/zaturno/checkbox"
-import { companyDataSchema, type CompanyDataInput } from "../schemas"
+import { companyDataSchema, ownCompanySchema, type CompanyDataInput } from "../schemas"
 import type { CompanyDto } from "../types"
 import { CompanyDataFields } from "./CompanyDataFields"
 
@@ -14,6 +14,11 @@ interface CompanyFormProps {
     saving: boolean
     /** Resolve `true` quando salvou: o formulário volta a "sem alterações" com os valores salvos. */
     onSubmit: (input: CompanyDataInput) => Promise<boolean>
+    /**
+     * `own`: a própria empresa editando o cadastro (ZC-17, `/{slug}/empresa`) — só nome e identificador, com o schema
+     * da rota da empresa; "Empresa ativa" fica na Administração.
+     */
+    variant?: "admin" | "own"
 }
 
 function defaults(company: CompanyDto | null): CompanyDataInput {
@@ -28,8 +33,11 @@ function defaults(company: CompanyDto | null): CompanyDataInput {
  * Aba Dados da empresa (react-hook-form + o MESMO schema Zod da API, validação em tempo real). Cor, logo e o resto
  * da identidade ficam na aba Tema (#189); empresa nova nasce com a identidade padrão.
  */
-export function CompanyForm({ company, readOnly, saving, onSubmit }: CompanyFormProps) {
-    const form = useForm<CompanyDataInput>({ resolver: zodResolver(companyDataSchema), defaultValues: defaults(company), mode: "onChange" })
+export function CompanyForm({ company, readOnly, saving, onSubmit, variant = "admin" }: CompanyFormProps) {
+    const own = variant === "own"
+    // `ownCompanySchema` (o mesmo da rota) descarta `ativa`: a própria empresa nunca envia o campo.
+    const resolver = (own ? zodResolver(ownCompanySchema) : zodResolver(companyDataSchema)) as unknown as Resolver<CompanyDataInput>
+    const form = useForm<CompanyDataInput>({ resolver, defaultValues: defaults(company), mode: "onChange" })
     const { register, watch, setValue, formState } = form
     const values = watch()
     const errors = formState.errors
@@ -52,13 +60,15 @@ export function CompanyForm({ company, readOnly, saving, onSubmit }: CompanyForm
                         )
                     }
                 />
-                <Checkbox
-                    className="sm:col-span-2"
-                    label="Empresa ativa"
-                    helperText="Inativa, o endereço responde como página não encontrada."
-                    checked={values.ativa}
-                    onCheckedChange={(checked) => setValue("ativa", checked === true, { shouldDirty: true })}
-                />
+                {!own && (
+                    <Checkbox
+                        className="sm:col-span-2"
+                        label="Empresa ativa"
+                        helperText="Inativa, o endereço responde como página não encontrada."
+                        checked={values.ativa}
+                        onCheckedChange={(checked) => setValue("ativa", checked === true, { shouldDirty: true })}
+                    />
+                )}
             </fieldset>
 
             {!readOnly && (

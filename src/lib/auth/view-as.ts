@@ -15,9 +15,10 @@ import { Branch } from "@/lib/db/models/Branch"
 import { User } from "@/lib/db/models/User"
 import { logger } from "@/lib/logger"
 import { getAccessControl, getRolesByIds } from "./access"
-import { parseCrmAssignment, type CompanyLink } from "./assignment"
+import { parseCrmAssignment } from "./assignment"
 import { applyViewAs, type AuthContext } from "./context"
 import { expandRegionalLinks } from "./regional-links"
+import { withCompanyRoles, type CompanyLinkWithRoles } from "./company-roles"
 
 /**
  * "Visualizar como" no servidor: lê a simulação da requisição (cabeçalho `x-perfix-view-as` ou,
@@ -46,22 +47,22 @@ export const VIEW_AS_REJECTION_MESSAGES: Record<ViewAsRejection, string> = {
 export const VIEW_AS_FORBIDDEN_MESSAGE = "Apenas administradores podem visualizar como outro perfil ou usuário."
 
 const TARGET_TTL_MS = 30_000
-const targetCache = new Map<string, { at: number; target: ViewAsTarget<CompanyLink[]> | null }>()
+const targetCache = new Map<string, { at: number; target: ViewAsTarget<CompanyLinkWithRoles[]> | null }>()
 
 /** Alvo pelo id do PERFIL (Mongo): ativo; cargos e vínculos vêm da atribuição (`users.atribuicao`). */
-export async function loadViewAsTarget(userId: string): Promise<ViewAsTarget<CompanyLink[]> | null> {
+export async function loadViewAsTarget(userId: string): Promise<ViewAsTarget<CompanyLinkWithRoles[]> | null> {
     if (!Types.ObjectId.isValid(userId)) return null
     const cached = targetCache.get(userId)
     if (cached && Date.now() - cached.at < TARGET_TTL_MS) return cached.target
     await dbConnect()
     const profile = await User.findById(userId).select("authId nome ativo").lean()
-    let target: ViewAsTarget<CompanyLink[]> | null = null
+    let target: ViewAsTarget<CompanyLinkWithRoles[]> | null = null
     if (profile) {
         const ativo = profile.ativo !== false
         if (ativo) {
             const assignment = parseCrmAssignment(await getAccessControl().assignments.get(profile.authId))
             const { roles } = await getAccessControl().load(profile.authId, assignment)
-            const links = await expandRegionalLinks(assignment.extra?.empresas ?? [])
+            const links = await withCompanyRoles(await expandRegionalLinks(assignment.extra?.empresas ?? []))
             target = { id: String(profile._id), nome: profile.nome, ativo: true, roles, extra: links }
         } else {
             target = { id: String(profile._id), nome: profile.nome, ativo: false, roles: [] }
@@ -97,7 +98,7 @@ export async function applyResolution(real: AuthContext, viewAs: ViewAs | null):
     if (!viewAs) return { ctx: real, outcome: { status: "none" } }
 
     const chosen: { filial: Awaited<ReturnType<typeof loadBranch>> } = { filial: null }
-    const result = await resolveViewAs<CompanyLink[]>({
+    const result = await resolveViewAs<CompanyLinkWithRoles[]>({
         real: { userId: real.userId, nome: real.user.nome ?? "", effective: real.effective },
         viewAs,
         loadRole: loadActiveRole,

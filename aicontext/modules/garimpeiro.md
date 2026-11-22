@@ -57,7 +57,7 @@ ficha, listas e campanhas se atualizam) e, ao religar, reclassifica cada uma.
 
 ## Configuração (Configurações › Agente Garimpeiro)
 
-O interruptor fica no topo (`GarimpeiroToggleCard`). As abas seguem o padrão do Agente Vendedor
+O interruptor fica no topo (`GarimpeiroToggleCard`). As abas seguem o padrão do Agente Atendente
 (`IntegrationTabs` + `SectionShell`) e pedem confirmação ao trocar de aba com alteração não salva.
 Os botões "Sugerir pesos e cortes" e "Sugerir produtos afins" e o selo "Sugerido pela IA" ficam na
 linha do título da seção, à direita.
@@ -84,7 +84,7 @@ base está sendo reclassificada…" enquanto `execucao` estiver rodando ou pende
   campanhas. Os pesos somam 100: fora disso, "Os pesos somam {n}%. Ajuste para 100%." e nada é
   gravado.
 - **Variedade conta** (`variedadeBase`, `OptionTabs` abaixo do peso): `familias`
-  (padrão de todas as empresas: famílias distintas — atributo Família do Agente Vendedor ou a
+  (padrão de todas as empresas: famílias distintas — atributo Família do Agente Atendente ou a
   categoria) ou `produtos` (SKUs distintos do catálogo). Gravado na seção Sinais, auditado, entra na
   prévia e reclassifica. PATCH sem o campo mantém o gravado. Item fora do catálogo nunca conta.
 - "Sugerir pesos e cortes" envia à IA só a distribuição agregada (percentis; Valor relativo à
@@ -132,7 +132,7 @@ recompra.
 - Uma execução por empresa, com trava em `execucao`. Uma execução parada há mais de 30 minutos é
   considerada abandonada.
 - Pedido feito durante uma execução (`pendente`) roda logo depois dela.
-- Base: a janela das compras guardadas, a família do produto (atributo Família do Agente Vendedor
+- Base: a janela das compras guardadas, a família do produto (atributo Família do Agente Atendente
   ou, sem ele, a categoria) e as respostas a campanhas.
 - As respostas a campanhas vêm de `CampaignRecipient.respondeuEm`.
 
@@ -170,7 +170,7 @@ recompra.
 
 - O `totalCompra12m` do cliente (informado pela API de entrada, `faturamento12m`) é a base do
   **faturamento de 12 meses** da Importância do cliente, com fallback na soma das
-  compras guardadas; nunca vai ao Agente Vendedor.
+  compras guardadas; nunca vai ao Agente Atendente.
 - Gravar ou apagar compras de conversão também agenda o recálculo da Importância (`scheduleImportanceRecalc`).
 
 **Compras pela conversão**

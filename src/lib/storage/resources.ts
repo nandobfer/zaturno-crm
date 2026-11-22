@@ -30,7 +30,7 @@ export const STORAGE_RESOURCE_LABELS: Record<StorageResource, string> = {
     quotes: "PDFs de cotações",
     visits: "Fotos de visitas",
     learning: "Vídeos e capas do Aprender",
-    "sales-agent-knowledge": "Documentos da base de conhecimento do Agente Vendedor",
+    "sales-agent-knowledge": "Documentos da base de conhecimento do Agente Atendente",
     other: "Outros",
 }
 

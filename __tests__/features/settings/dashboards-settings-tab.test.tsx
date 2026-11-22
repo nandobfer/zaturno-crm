@@ -77,7 +77,7 @@ describe('aba Dashboards das configurações', () => {
 
   it('Agente Vendedor: só para empresa que usa o agente; grava a carteira com o resto da configuração, sem formato do funil (issue #128)', async () => {
     render(<DashboardsSettingsTab />)
-    expect(screen.queryByRole('region', { name: 'Agente Vendedor' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Agente Atendente' })).toBeNull()
     expect(screen.queryByRole('radiogroup', { name: 'Funil do agente' })).toBeNull()
     cleanup()
 
@@ -89,7 +89,7 @@ describe('aba Dashboards das configurações', () => {
     await waitFor(() => expect(mocks.save).toHaveBeenCalled())
     expect(mocks.save.mock.calls[0]![0]).toEqual({
       input: { prazoNaoEntregueHoras: 24, agenteVendedor: { carteira: 'destino' }, indicadoresVolume: [] },
-      successMessage: 'Configuração do Agente Vendedor atualizada.',
+      successMessage: 'Configuração do Agente Atendente atualizada.',
     })
   })
 })

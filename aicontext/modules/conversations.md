@@ -120,7 +120,7 @@ Paginação por cursor (`ultimaMensagemEm`, `_id`).
   `conversations.reply_others`, `canReplyOthers`) → opt-out → janela expirada/nunca aberta (só
   template) → contato sem conversa (só template). Reaplicados no servidor (409 `BLOCKED_*`).
 - Só quem assumiu responde (salvo quem tem `conversations.reply_others`, abaixo); responder conversa
-  sem responsável a **assume** automaticamente (exige `conversations.take`; com o Agente Vendedor
+  sem responsável a **assume** automaticamente (exige `conversations.take`; com o Agente Atendente
   atendendo, basta `conversations.reply_others`). Exceção: **iniciar a conversa por template** (Nova conversa, abaixo)
   assume para quem inicia sem `conversations.take` — a posse é implícita no início
   (`sendMessage(..., { inicio: true })`). Texto/botões exigem `conversations.reply`; template
@@ -260,7 +260,7 @@ Paginação por cursor (`ultimaMensagemEm`, `_id`).
 - **Quando**: todo áudio **recebido do cliente** (`isTranscribableAudio`: `entrada` + `media` +
   `audio`) é transcrito em português quando o uso **Transcrição de áudio** está disponível
   (Administração › Integrações › Inteligência artificial; ver `ai.md`) — em todas as empresas,
-  **mesmo com o Agente Vendedor desligado**. Áudio enviado pela equipe nunca é transcrito. Sem a
+  **mesmo com o Agente Atendente desligado**. Áudio enviado pela equipe nunca é transcrito. Sem a
   transcrição configurada, o áudio fica só com o player. O texto é **só leitura**.
 - **Dados**: `Message.conteudo.midia.transcricao` = `{ status: pendente|processando|pronta|falha,
   texto, tentativas, origem: automatica|manual, erro (só servidor), iniciadaEm, em }`; pronta grava
@@ -328,7 +328,7 @@ Entre os vendedores o bloqueio continua (409 `BLOCKED_ASSUMIDA_OUTRO`).
   para quem não é o responsável, o contador fica cinza ("Não lida por {nome}") e a conversa não
   entra no filtro Não lidas dela (ver "Lista"). Quando quem
   não é o responsável **responde**, `naoLidas` zera para todos.
-- Agente Vendedor: ver `sales-agent.md`, "Assumir, atribuir e devolver" (responder com o agente
+- Agente Atendente: ver `sales-agent.md`, "Assumir, atribuir e devolver" (responder com o agente
   atendendo assume; "Devolver ao agente" também na conversa de outra pessoa).
 
 ## Atribuir e transferir
@@ -499,9 +499,9 @@ conversa, fora dele 404; `services/conversation-campaign.ts`) devolve a campanha
 abortada e com a data fim do período a partir de hoje; campanha antiga sem período, até encerrar) — senão
 `null`, e o aviso não aparece. Sem regras registradas também não aparece.
 
-## Agente Vendedor
+## Agente Atendente
 
-Conversa sem responsável de lead em Prospecção/Lead pode ser atendida pelo Agente Vendedor (detalhes em
+Conversa sem responsável de lead em Prospecção/Lead pode ser atendida pelo Agente Atendente (detalhes em
 `sales-agent.md`). No atendimento: `Conversation.agente` (`atendendo`/`passada`) vira o selo "Agente
 atendendo"/"Passada pelo agente" na lista e no cabeçalho, e o chip **Com o agente** filtra
 (`agente=atendendo|passadas|todas` na URL; `GET /api/{slug}/conversations?agente=`). Enquanto o agente

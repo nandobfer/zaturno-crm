@@ -47,7 +47,7 @@ e `/api/{slug}/settings/portfolio-return`.
   por cliente, `setClientSeller` (evento `transferencia` = "Transferido por {nome}"; sem dono antes,
   `atribuicao` = "Atribuído por {nome}"), `reassignOpenLeads` e as conversas: com responsável →
   `handOverConversation` (transferência do Atendimento sem checagem de permissão: não lidas, pílula,
-  auditoria, tempo real, aviso pessoal, encerra o Agente Vendedor); sem responsável → regra da carteira.
+  auditoria, tempo real, aviso pessoal, encerra o Agente Atendente); sem responsável → regra da carteira.
   Destino sem a filial do cliente → `fora_da_filial`. Auditoria `Carteira/TRANSFERIR` com os totais.
 - Resposta otimista: as linhas trocam de vendedor (ou saem do Bolsão) na hora; falha volta com toast.
 
@@ -63,7 +63,7 @@ e `/api/{slug}/settings/portfolio-return`.
     ele vê e atende esses clientes nas filiais dele (ficha, Funil, Atendimento, Agenda);
   - Minha carteira do provisório mostra os clientes do titular (selo "Provisório…");
   - regra da carteira (`decideConversationOwner`): o provisório elegível recebe as conversas no lugar do
-    titular (`coverageProvisorioFor`); também vale para o Agente Vendedor (`portfolioSeller`);
+    titular (`coverageProvisorioFor`); também vale para o Agente Atendente (`portfolioSeller`);
   - assumir ou vender não tira o cliente do titular (`claimClientOnSale` ignora a venda do provisório do
     dono); a venda conta para quem fechou (responsável do lead).
 - Início (criação com início hoje, depois da resposta, ou rotina `carteira-coberturas` às 00:05): conversas e

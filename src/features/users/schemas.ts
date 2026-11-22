@@ -23,6 +23,11 @@ export const userCompanyLinkSchema = z.object({
     filiais: z.array(objectId),
     /** Regionais da empresa: dão acesso a todas as filiais delas. */
     regionais: z.array(objectId),
+    /**
+     * Perfis NESTA empresa (ZC-17): substituem os perfis globais dentro dela; vazio = usa os globais. Ausente na
+     * API = mantém os perfis atuais do vínculo.
+     */
+    cargos: z.array(objectId).optional(),
 })
 
 export const userCompanyLinksSchema = z

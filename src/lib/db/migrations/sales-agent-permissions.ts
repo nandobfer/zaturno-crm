@@ -46,7 +46,7 @@ export async function grantSalesAgentPermissions(): Promise<number> {
     }
     await Role.updateMany({ permissoes: "integrations.agents.view" }, { $pull: { permissoes: "integrations.agents.view" } })
     await markers.updateOne({ _id: MARKER }, { $setOnInsert: { em: new Date() } }, { upsert: true })
-    if (updated) logger.info({ updated }, "[migration] Permissões do Agente Vendedor concedidas aos perfis")
+    if (updated) logger.info({ updated }, "[migration] Permissões do Agente Atendente concedidas aos perfis")
     return updated
 }
 
@@ -56,7 +56,7 @@ export const salesAgentPermissionsMigration: Migration = {
         try {
             await grantSalesAgentPermissions()
         } catch (err) {
-            logger.error({ err }, "[migration] Falha ao conceder as permissões do Agente Vendedor")
+            logger.error({ err }, "[migration] Falha ao conceder as permissões do Agente Atendente")
         }
     },
 }

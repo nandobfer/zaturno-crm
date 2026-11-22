@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import api, { apiErrorMessage } from "@/lib/api"
 import type { ApiResponse } from "@/lib/types/api"
-import type { BranchInput, CompanyInput, CompanyUpdate, CoverFocus, RegionInput } from "../schemas"
+import type { BranchInput, CompanyInput, CompanyUpdate, CoverFocus, OwnCompanyInput, RegionInput } from "../schemas"
 import type { BranchDto, CompanyDto, RegionDto } from "../types"
 
 export const companyKeys = {
@@ -46,6 +46,28 @@ export function useSaveCompany(id: string | null) {
             void queryClient.invalidateQueries({ queryKey: companyKeys.all })
             void queryClient.invalidateQueries({ queryKey: ["current-user"] })
             toast.success(id ? "Empresa atualizada" : "Empresa criada")
+        },
+        onError: (error) => toast.error(apiErrorMessage(error, "Não foi possível salvar a empresa")),
+    })
+}
+
+/** Cadastro da PRÓPRIA empresa (ZC-17, `/{slug}/empresa`): `company.data.view`; a empresa é a do slug. */
+export function useOwnCompany(slug: string) {
+    return useQuery({
+        queryKey: ["own-company", slug] as const,
+        queryFn: async () => unwrap((await api.get<ApiResponse<CompanyDto>>(`/${slug}/company`)).data),
+        enabled: Boolean(slug),
+    })
+}
+
+export function useSaveOwnCompany(slug: string) {
+    const queryClient = useQueryClient()
+    return useMutation({
+        mutationFn: async (input: OwnCompanyInput) => unwrap((await api.patch<ApiResponse<CompanyDto>>(`/${slug}/company`, input)).data),
+        onSuccess: (company) => {
+            queryClient.setQueryData(["own-company", company.slug], company)
+            applySavedCompany(queryClient, company)
+            toast.success("Empresa atualizada")
         },
         onError: (error) => toast.error(apiErrorMessage(error, "Não foi possível salvar a empresa")),
     })

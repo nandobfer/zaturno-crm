@@ -1,6 +1,6 @@
 /**
  * Formato das ATRIBUIÇÕES do CRM guardadas no perfil (`users.atribuicao`, store do
- * `@nandobfer/perfix`): `{ roles: string[]; extra: { empresas: [{ companyId, filiais }] } }`.
+ * `@nandobfer/perfix`): `{ roles: string[]; extra: { empresas: [{ companyId, filiais, regionais, cargos }] } }`.
  *
  * Módulo PURO (sem Mongo): usado pelo servidor, pelo script de bootstrap e pelos testes.
  */
@@ -12,6 +12,12 @@ export interface CompanyLink {
     filiais: string[]
     /** Regionais vinculadas: dão acesso a todas as filiais delas (expandidas no servidor). */
     regionais: string[]
+    /**
+     * Perfis NESTA empresa (ZC-17). Com algum perfil, eles SUBSTITUEM os perfis globais dentro da
+     * empresa (permissões e escopos); ausente/vazio = valem os perfis globais. Só é gravado quando há perfil (os
+     * vínculos sem perfil próprio continuam no formato de sempre).
+     */
+    cargos?: string[]
 }
 
 /** Vínculo como entra nos construtores (`regionais` opcional para vínculos antigos). */
@@ -37,12 +43,13 @@ export function parseCrmExtra(value: unknown): CrmAssignmentExtra {
         const companyId = (item as { companyId?: unknown }).companyId
         if (typeof companyId !== "string" || !OBJECT_ID.test(companyId) || seen.has(companyId)) continue
         seen.add(companyId)
-        empresas.push({ companyId, filiais: objectIds(item, "filiais"), regionais: objectIds(item, "regionais") })
+        const cargos = objectIds(item, "cargos")
+        empresas.push({ companyId, filiais: objectIds(item, "filiais"), regionais: objectIds(item, "regionais"), ...(cargos.length ? { cargos } : {}) })
     }
     return { empresas }
 }
 
-function objectIds(item: object, key: "filiais" | "regionais"): string[] {
+function objectIds(item: object, key: "filiais" | "regionais" | "cargos"): string[] {
     const list = (item as Record<string, unknown>)[key]
     return Array.isArray(list) ? [...new Set(list.filter((id): id is string => typeof id === "string" && OBJECT_ID.test(id)))] : []
 }

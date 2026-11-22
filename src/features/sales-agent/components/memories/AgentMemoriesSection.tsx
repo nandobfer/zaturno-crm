@@ -34,7 +34,7 @@ export function AgentMemoriesSection({ source, canEdit, hideWhenEmpty = false, c
                         <Bot className="h-4 w-4 text-primary" aria-hidden /> Memórias do agente
                         {memories.length > 0 && <span className="text-xs font-normal text-muted-foreground">{memories.length} {memories.length === 1 ? "ativa" : "ativas"}</span>}
                     </h3>
-                    <p className="text-xs text-muted-foreground">O que o Agente Vendedor registrou nos atendimentos para os próximos.</p>
+                    <p className="text-xs text-muted-foreground">O que o Agente Atendente registrou nos atendimentos para os próximos.</p>
                     <MemoryList
                         source={source}
                         canEdit={canEdit}

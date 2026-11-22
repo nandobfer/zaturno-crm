@@ -19,6 +19,7 @@ import { SummaryFeatureTab } from "./summary/SummaryFeatureTab"
 import { GarimpeiroFeatureTab } from "./garimpeiro/GarimpeiroFeatureTab"
 import { TranscriptionFeatureTab } from "./transcription/TranscriptionFeatureTab"
 import { KnowledgeReadingFeatureTab } from "./knowledge-reading/KnowledgeReadingFeatureTab"
+import { SALES_AGENT_NAME } from "@/features/sales-agent/constants"
 
 interface AiEditorFormProps {
     def: IntegrationDef
@@ -34,7 +35,7 @@ interface AiEditorFormProps {
 
 const TABS: IntegrationTabDef<AiTab>[] = [
     { id: "provedores", label: "Provedores", icon: BrainCircuit },
-    { id: "agente-vendedor", label: "Agente Vendedor", icon: Bot },
+    { id: "agente-vendedor", label: SALES_AGENT_NAME, icon: Bot },
     { id: "agente-garimpeiro", label: "Agente Garimpeiro", icon: Pickaxe },
     { id: "resumo", label: "Resumo", icon: AlignLeft },
     { id: "transcricao", label: "Transcrição de áudio", icon: AudioLines },

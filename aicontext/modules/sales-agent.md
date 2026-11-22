@@ -1,4 +1,4 @@
-# Módulo: Agente Vendedor
+# Módulo: Agente Atendente
 
 Agente de IA que atende sozinho no WhatsApp os leads em **Prospecção** e **Lead** (prospecção,
 contato novo e respostas de campanha): apresenta-se, qualifica, recomenda produtos do catálogo, usa
@@ -10,12 +10,22 @@ Serviço de IA, provedores e memórias globais: `ai.md`. Mensagens saem pelo can
 (`sendOutbound` de `src/features/whatsapp/outbound.ts`), como as demais do CRM, pelo número da empresa na Meta; empresa sem número → mensagem do agente
 fica `falha` (`WHATSAPP_NOT_CONFIGURED`).
 
+**Nome (ZC-21).** O agente se chama **Agente Atendente** (antes "Agente Vendedor"). O nome exibido
+na tela, na autoria dos registros ("Agente Atendente ({nome})" nos envios de cotação, autor da
+auditoria, nome do ator do sistema) e no Engramind vem da constante única `SALES_AGENT_NAME`
+(`src/features/sales-agent/constants.ts`). Os identificadores técnicos **não mudaram**: rota antiga
+`/{slug}/agente-vendedor`, `?aba=agente-vendedor`, ids de abas e do grupo de permissão `agente-vendedor`,
+rotinas `agente-vendedor-*`, ator `agente-vendedor`, entidade de auditoria `AgenteVendedor`, campo
+`agenteVendedor` do DashboardSettings e, no Engramind, `zaturno/agente-vendedor` e `zaturno/vendedor/global`.
+A migração `agent-rename-atendente` reescreve os dados gravados pelo sistema (ver `ai.md`, "Nome do agente
+nos dados gravados"); a auditoria antiga fica como histórico.
+
 ## Telas
 
 | Tela | Permissão | O que tem |
 |---|---|---|
-| Configurações › **Agente Vendedor** | `sales_agent.configure` + todas as filiais | Interruptor (com o que falta para ligar e os links) e as abas Geral, Qualificação, Conhecimento, Assuntos e passagem, Oportunidades, Memórias (da empresa) e Simulador |
-| Dashboard › aba **Agente Vendedor** (depois de "Por campanha") | `sales_agent.view` (grupo Dashboard, escopos filial e carteira) e empresa que usa o agente | Atuação: indicadores com variação, funil e valor convertido, evolução, motivos, destino, segmento, jogadas, com jogadas × controle, por filial e a lista de atendimentos; filtros do dashboard + `motivo`, `destino`, `cotacao`, `segmento`, `grupo`. O endereço antigo `/[slug]/agente-vendedor` redireciona para essa aba (o item saiu do menu). O agente também aparece nas abas Por campanha e Campanhas. Detalhes em `dashboard.md` |
+| Configurações › **Agente Atendente** | `sales_agent.configure` + todas as filiais | Interruptor (com o que falta para ligar e os links) e as abas Geral, Qualificação, Conhecimento, Assuntos e passagem, Oportunidades, Memórias (da empresa) e Simulador |
+| Dashboard › aba **Agente Atendente** (depois de "Por campanha") | `sales_agent.view` (grupo Dashboard, escopos filial e carteira) e empresa que usa o agente | Atuação: indicadores com variação, funil e valor convertido, evolução, motivos, destino, segmento, jogadas, com jogadas × controle, por filial e a lista de atendimentos; filtros do dashboard + `motivo`, `destino`, `cotacao`, `segmento`, `grupo`. O endereço antigo `/[slug]/agente-vendedor` redireciona para essa aba (o item saiu do menu). O agente também aparece nas abas Por campanha e Campanhas. Detalhes em `dashboard.md` |
 | Atendimento | `conversations.view` | Selo "Agente atendendo" / "Passada pelo agente" (lista e cabeçalho), filtro **Com o agente** (`agente=atendendo\|passadas\|todas`), balão "Agente · {nome}", pílulas do agente, card **Resumo do agente** (expansível, só para a equipe), "Devolver ao agente" e **Memórias do agente** no painel lateral |
 | Ficha/funil | — | Selo "Montada pelo agente" no cartão da cotação e "Agente" no valor do card do funil; bloco **Memórias do agente** nas fichas do lead e do cliente (`clients.view`; editar/excluir com `conversations.contact_memories`) |
 | Configurações › Produtos › **Atributos do produto** | `settings.products.*` | Os campos personalizados do produto, agora "atributos", com a marca **Interno** (nunca vai ao agente) |
@@ -206,7 +216,7 @@ caminho descarta a resposta.
   manda nada depois. Até 3 mensagens de até N caracteres.
 - Foto: o valor lido entra com `confirmada: false` até o cliente confirmar.
 
-### Decisões com o JEV (opcional — integração de IA › Agente Vendedor)
+### Decisões com o JEV (opcional — integração de IA › Agente Atendente)
 
 Com o card "Decisões com o JEV" ligado (`jevSettingsOf` em `services/jev-decision-service.ts`), o
 mesmo valor vale no atendimento real e no Simulador. O **código controla o fluxo**: o modelo de
@@ -301,7 +311,7 @@ Nesta ordem: (1) destino pela regra da carteira (`decideConversationOwner`), (2)
 ("Vou passar seu atendimento para o vendedor {nome}…" ou "um de nossos vendedores"; fora do
 expediente: "…continua com você amanhã/na segunda a partir das 8h"), (3) **cotação montada** quando
 o motivo é cotação/compra/volume, o lead tem cliente e há produto escolhido (`createQuote` com
-`origem: "agente"` → selo, autoria "Agente Vendedor" na auditoria, lead vai a Venda quente;
+`origem: "agente"` → selo, autoria "Agente Atendente" na auditoria, lead vai a Venda quente;
 quantidade não informada = 1 "a confirmar"), (4) nota **Resumo do agente** (pílula rica
 `agente_resumo`, só para a equipe; sem cliente pede o **Vincular**), (5) atendimento `passado`,
 conversa "Passada pelo agente", pílula `agente_passagem`, regra da carteira aplicada, auditoria, e
@@ -320,7 +330,7 @@ validade configurada (passando do fim das ofertas, vale o fim delas), com o **ve
 no rodapé (sem vendedor, só a empresa), guarda no storage da cotação e na pasta da conversa e o
 entrega pela conversa como documento com autoria do agente (`sendAgentDocument`, sem assumir a
 conversa; só com a janela de 24 h aberta); o envio fica na cotação sem usuário (`userId: null`,
-"Agente Vendedor ({nome})"), auditado com `origem: "agente"`; (3) pílula `agente_cotacao` ("{agente}
+"Agente Atendente ({nome})"), auditado com `origem: "agente"`; (3) pílula `agente_cotacao` ("{agente}
 enviou a cotação COT-…"), `quoteId` na sessão e aviso pessoal `agent-quote-sent` ao vendedor da
 carteira ("O agente enviou a cotação … para {cliente}", **Abrir conversa**). Falhando, o agente diz
 "Não consegui gerar a cotação agora." e passa a conversa por "Pedido de cotação". Como o lead vai
@@ -451,7 +461,7 @@ consulta poucos trechos. Código em
 e busca), modelos `sales_agent_knowledge_documents`, `sales_agent_knowledge_chunks` e
 `sales_agent_knowledge_suggestions` (índices pela migração `sales-agent-knowledge-indexes`).
 
-### Documentos (Configurações › Agente Vendedor › Conhecimento › Base de conhecimento)
+### Documentos (Configurações › Agente Atendente › Conhecimento › Base de conhecimento)
 
 - Texto de apoio, contador "{n} de 30" e **Adicionar documento**: arquivo (PDF, JPG/PNG, .docx, .txt,
   .xlsx/.csv — o formato vem da extensão), **Nome** (obrigatório, até 60, único na empresa sem acento/caixa) e

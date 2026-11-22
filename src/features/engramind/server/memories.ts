@@ -44,21 +44,21 @@ export const userOrigin = (userId: string): MemoryOrigin => ({ source: ORIGIN_US
 export async function agentClient(): Promise<EngramindClient> {
     if (!(await engramindConnection())) throw notConfigured()
     const target = await agentTarget()
-    if (!target) throw new EngramindUnavailableError("Token do Agente Vendedor indisponível: execute a configuração automática em Integrações › Engramind.")
+    if (!target) throw new EngramindUnavailableError("Token do Agente Atendente indisponível: execute a configuração automática em Integrações › Engramind.")
     return clientFor(target.baseUrl, target.token)
 }
 
 /** Nome e descrição do canal (para criá-lo na primeira gravação). */
 export async function channelLabel(slug: string): Promise<ChannelLabel> {
     const ref = parseMemoryChannel(slug)
-    if (!ref) throw new Error(`Canal fora da rede do Agente Vendedor: ${slug}`)
+    if (!ref) throw new Error(`Canal fora da rede do Agente Atendente: ${slug}`)
     if (ref.kind === "global") return { name: GLOBAL_CHANNEL_NAME, description: GLOBAL_CHANNEL_DESCRIPTION }
     await dbConnect()
     const company = await Company.findById(ref.companyId).select("nome").lean()
     const companyName = company?.nome ?? ref.companyId
-    if (ref.kind === "empresa") return { name: companyChannelName(companyName), description: `Instruções que o Agente Vendedor segue na empresa ${companyName}.` }
+    if (ref.kind === "empresa") return { name: companyChannelName(companyName), description: `Instruções que o Agente Atendente segue na empresa ${companyName}.` }
     const contact = await Contact.findOne({ _id: ref.contactId, companyId: ref.companyId }).select("nome").lean()
-    return { name: contactChannelName(contact?.nome ?? ""), description: `Memórias do Agente Vendedor sobre um contato da empresa ${companyName}.` }
+    return { name: contactChannelName(contact?.nome ?? ""), description: `Memórias do Agente Atendente sobre um contato da empresa ${companyName}.` }
 }
 
 export async function listChannelMemories(channels: readonly string[], companyId: string | null, options: { client?: EngramindClient } = {}): Promise<RemoteMemory[]> {

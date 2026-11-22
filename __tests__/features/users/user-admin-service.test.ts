@@ -184,6 +184,34 @@ describe('editar usuário', () => {
     expect(mocks.account.setAssignment).not.toHaveBeenCalled()
   })
 
+  describe('perfis por empresa (ZC-17)', () => {
+    // Ids de perfil como no banco: a atribuição descarta ids que não são ObjectId.
+    const R = { vendedor: 'a00000000000000000000005', diretoria: 'a00000000000000000000002' }
+    const slugOf = (id: string) => Object.entries(R).find(([, value]) => value === id)?.[0] ?? id.replace('role-', '')
+    beforeEach(() => {
+      mocks.getRoles.mockImplementation(async (ids: string[]) => ids.map((id) => ({ ...roleRow(slugOf(id)), id })))
+    })
+
+    it('grava os perfis no vínculo; vínculo sem `cargos` no payload mantém os atuais', async () => {
+      mocks.findById.mockResolvedValue(active)
+      mocks.account.getAssignment.mockResolvedValue({ roles: [], extra: { empresas: [{ companyId: IDS.companyA, filiais: [], regionais: [], cargos: [R.vendedor] }] } })
+      await updateUser(TARGET, { empresas: [{ companyId: IDS.companyA, filiais: [IDS.branch1], regionais: [] }] }, gerente)
+      expect(mocks.account.setAssignment).toHaveBeenCalledWith('user_t', {
+        roles: [],
+        extra: { empresas: [{ companyId: IDS.companyA, filiais: [IDS.branch1], regionais: [], cargos: [R.vendedor] }] },
+      })
+    })
+
+    it('perfil por empresa acima do próprio → 403 ROLE_ESCALATION; alvo com perfil acima em alguma empresa → 403 HIERARCHY', async () => {
+      mocks.findById.mockResolvedValue(active)
+      mocks.account.getAssignment.mockResolvedValue({ roles: [], extra: { empresas: [] } })
+      await expect(updateUser(TARGET, { empresas: [{ companyId: IDS.companyA, filiais: [], regionais: [], cargos: [R.diretoria] }] }, gerente)).rejects.toMatchObject({ status: 403, code: 'ROLE_ESCALATION' })
+      mocks.account.getAssignment.mockResolvedValue({ roles: [], extra: { empresas: [{ companyId: IDS.companyA, filiais: [], regionais: [], cargos: [R.diretoria] }] } })
+      await expect(updateUser(TARGET, { nome: 'Outro' }, gerente)).rejects.toMatchObject({ status: 403, code: 'HIERARCHY' })
+      expect(mocks.account.setAssignment).not.toHaveBeenCalled()
+    })
+  })
+
   it('desativar grava ativo=false no perfil (bloqueia o acesso)', async () => {
     mocks.findById.mockResolvedValue(active)
     mocks.findOneAndUpdate.mockResolvedValue({ ...active, ativo: false })

@@ -22,7 +22,7 @@ function purchasesConsequence(current: SourceChoice, next: SourceChoice): string
 
 /** Estoque (issue #116): sem fonte, a empresa não usa estoque. */
 function stockConsequence(current: SourceChoice, next: SourceChoice): string {
-    if (next === "manual") return "O estoque deixa de aparecer em todas as telas e o Agente Vendedor volta a não falar de estoque. Os saldos gravados ficam guardados."
+    if (next === "manual") return "O estoque deixa de aparecer em todas as telas e o Agente Atendente volta a não falar de estoque. Os saldos gravados ficam guardados."
     const leaving = current === "api" ? " A API de entrada deixa de receber o estoque desta empresa." : current === "planilha" ? " A importação por planilha fica indisponível." : ""
     if (next === "planilha") return `O estoque passa a ser importado por planilha, na tela Estoque.${leaving}`
     return `O sistema da empresa passa a enviar o estoque pela API de entrada (token com "Estoque" em Pode enviar).${leaving}`

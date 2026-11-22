@@ -17,7 +17,7 @@ const options = <T extends string>(labels: Record<T, string>) => (Object.entries
 export function AgentFiltersBar({ values, onChange }: { values: AgentFilters; onChange: (values: AgentFilters) => void }) {
     const set = <K extends keyof AgentFilters>(key: K) => (value: AgentFilters[K]) => onChange({ ...values, [key]: value })
     return (
-        <div className="flex flex-wrap items-center gap-2 rounded-md border bg-card p-2" role="group" aria-label="Filtros do Agente Vendedor">
+        <div className="flex flex-wrap items-center gap-2 rounded-md border bg-card p-2" role="group" aria-label="Filtros do Agente Atendente">
             <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-3 xl:grid-cols-5">
                 <FilterSelect label="Motivo" value={values.motivo} options={HANDOFF_REASONS.map((reason) => ({ value: reason, label: HANDOFF_REASON_LABELS[reason] }))} onChange={set("motivo")} />
                 <FilterSelect label="Destino" value={values.destino} options={options(DESTINATION_LABELS)} onChange={set("destino")} />

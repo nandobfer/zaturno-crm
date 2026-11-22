@@ -21,14 +21,14 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   fora do PATCH genérico); ver `ai.md`), `atendimento` (preferências da tela de atendimento, ver abaixo),
   `meta` (canal WhatsApp: versão da Graph API, modo da mídia recebida, token de verificação do
   webhook e App do Zaturno; os números ficam no cadastro de cada empresa — ver `whatsapp.md`),
-  `engramind` (memórias do Agente Vendedor, ver `engramind.md`) e `tema` (cor e marca da plataforma,
+  `engramind` (memórias do Agente Atendente, ver `engramind.md`) e `tema` (cor e marca da plataforma,
   ver "Tema").
 - **Em desenvolvimento**: nenhuma (`IN_DEVELOPMENT_INTEGRATIONS` vazio; a antiga `agents` virou a
   integração de IA). O mecanismo continua: item com a visão aparece com o selo "Em desenvolvimento"
   e sem status, teste, debug, edição ou explorar.
 - Abas de uma página de integração: `components/tabs/IntegrationTabs` + `useUrlTab` (`?aba=`),
   compartilhados pela Inteligência artificial, pelos provedores de IA, pelo Storage S3 e pela aba
-  Agente Vendedor das Configurações.
+  Agente Atendente das Configurações.
 - As integrações são **globais** (fora do `/[slug]`): todas as empresas usam o mesmo Pusher, S3 e
   SMTP.
 - WhatsApp: integração `meta` (global) + número por empresa (Configurações › WhatsApp). O debug da
@@ -166,6 +166,11 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   tema, "Tema da plataforma"). De fábrica, o neon `#29FA94`, salvo como `null`. A prévia (Escuro, Claro e Padrão
   + as cores geradas + o contraste) usa a cor ainda não salva; avisa quando o destaque precisou de ajuste.
   "Voltar ao padrão", "Desfazer" e "Salvar" (com confirmação: vale para todos na hora).
+  O card **não tem `<form>` próprio** (ZC-16): a página da integração já é um `<form>` (`EditorForm`), e o form
+  aninhado fazia o "Salvar" enviar a página por GET (`?primaria=…`), recarregando a tela sem gravar. "Salvar" é
+  `type="button"` e chama o `handleSubmit` do react-hook-form; Enter no hexadecimal pede a mesma confirmação e nunca
+  envia o formulário da integração. Vale para todo card dentro de `DefaultIntegrationSections` (como Termos e
+  Landing Page): sem `<form>` próprio; formulário em modal (portal) para o envio com `stopPropagation`.
 - **Logos e ícones** (`ThemeAssetField`, no padrão do logo da empresa; PNG/JPG/SVG/WEBP até 1 MB): logo com nome
   (claro, para fundo escuro), logo com nome para fundo claro (opcional), ícone com fundo (favicon), ícone
   transparente e ícone transparente para fundo claro (opcional). Sem a versão para fundo claro, o tema Claro
@@ -619,7 +624,7 @@ e na Vercel (tick do Vercel Cron). O Garimpeiro lê só as compras guardadas (`c
   os alertas das empresas ativas (`runAlertRoutine`, as avaliadas há mais tempo primeiro, com orçamento de
   tempo). Só avisa no CRM. Ver `modules/alerts.md`.
 - `agente-vendedor-leitura-documentos` (interna, a cada 1 min, ligada): continua a leitura dos
-  documentos da base de conhecimento do Agente Vendedor (lotes de páginas do PDF e análise das sugestões) e
+  documentos da base de conhecimento do Agente Atendente (lotes de páginas do PDF e análise das sugestões) e
   retoma as interrompidas (`runKnowledgeReading`, com lease no documento e orçamento de 4 min). Sem documento
   pendente, não faz nada. Ver `modules/sales-agent.md`, "Base de conhecimento".
 - `agente-vendedor-limpeza-base` (interna, diária às 04:00, ligada): apaga os órfãos da base de
@@ -631,7 +636,7 @@ e na Vercel (tick do Vercel Cron). O Garimpeiro lê só as compras guardadas (`c
 Mesmo motor no Docker e na Vercel. Detalhe em `modules/portfolios.md`, `modules/clients.md`
 ("Importância do cliente") e `modules/my-day.md`.
 
-### Engramind (memórias do Agente Vendedor)
+### Engramind (memórias do Agente Atendente)
 
 Integração `engramind` (abas **Geral** e **Rede de memórias**): URL base (`ENGRAMIND_BASE_URL`), URL
 pública do CRM (vazio = `NEXT_PUBLIC_APP_URL`) e token do app (`ENGRAMIND_APP_TOKEN`). O token do
@@ -677,7 +682,7 @@ A página `/administracao/integracoes/storage_s3` usa abas (`StorageEditorForm` 
 - **Recurso e empresa** vêm da chave (`storageKeyInfo` em `src/lib/storage/resources.ts`,
   `companies/{companyId}/{segmento}/...`): logo, mídias de conversas, cabeçalho de campanha, imagens
   de produtos, imagens de modelos de proposta, PDFs de propostas, PDFs de cotações, fotos de
-  visitas, Aprender, base do Agente Vendedor e "Outros". Id que não é ObjectId (ex.: `system`) → sem
+  visitas, Aprender, base do Agente Atendente e "Outros". Id que não é ObjectId (ex.: `system`) → sem
   empresa. **A chave e o nome do arquivo nunca são gravados.**
 - **Volume desconhecido não vira zero**: se nenhuma gravação/acesso do grupo informou o tamanho, o
   volume é `null` ("Não informado"/"—"); a nota "Volumes parciais" conta as operações sem tamanho.

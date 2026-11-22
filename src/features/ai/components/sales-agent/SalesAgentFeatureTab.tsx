@@ -16,6 +16,7 @@ import { ProviderModelCard } from "../ProviderModelCard"
 import { MemoryList } from "../memories/MemoryList"
 import { useFeatureForm } from "../useFeatureForm"
 import { JevDecisionCard } from "./JevDecisionCard"
+import { SALES_AGENT_NAME } from "@/features/sales-agent/constants"
 
 /**
  * Aba "Agente Vendedor" da integração de IA: provedor e modelo, instruções-base do fluxo,
@@ -35,8 +36,8 @@ export function SalesAgentFeatureTab({ onDirtyChange, readOnly }: { onDirtyChang
     return (
         <FeatureFormShell
             id="ai-sales-agent-enabled"
-            label="Agente Vendedor"
-            description="Serviço de IA do Agente Vendedor de todas as empresas. Desligado (ou indisponível), nenhum agente responde e as conversas seguem para os vendedores"
+            label={SALES_AGENT_NAME}
+            description="Serviço de IA do Agente Atendente de todas as empresas. Desligado (ou indisponível), nenhum agente responde e as conversas seguem para os vendedores"
             enabled={form.watch("enabled")}
             onEnabledChange={(value) => form.setValue("enabled", value, { shouldDirty: true, shouldValidate: true })}
             availability={data.availability}

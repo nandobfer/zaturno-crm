@@ -293,14 +293,14 @@ describe('aba "Agente Vendedor"', () => {
   it('entra depois de "Por campanha", só com a permissão e quando a empresa usa o agente', () => {
     mocks.permissions = new Set(['dashboard.view', 'dashboard.campaign_report', 'sales_agent.view'])
     renderView(true)
-    expect(tabNames()).toEqual(['Minhas filas', 'Meus resultados', 'Por campanha', 'Agente Vendedor'])
+    expect(tabNames()).toEqual(['Minhas filas', 'Meus resultados', 'Por campanha', 'Agente Atendente'])
     cleanup()
     renderView(false)
-    expect(tabNames()).not.toContain('Agente Vendedor')
+    expect(tabNames()).not.toContain('Agente Atendente')
     cleanup()
     mocks.permissions = new Set(['dashboard.view', 'dashboard.campaign_report'])
     renderView(true)
-    expect(tabNames()).not.toContain('Agente Vendedor')
+    expect(tabNames()).not.toContain('Agente Atendente')
   })
 
   it('?aba=agente-vendedor (endereço antigo) abre na aba, passa a ser a lembrada e sai da URL', async () => {
@@ -308,7 +308,7 @@ describe('aba "Agente Vendedor"', () => {
     window.localStorage.clear()
     window.history.replaceState(null, '', '/acme/dashboard?aba=agente-vendedor&motivo=pedido_cotacao')
     renderView(true)
-    await waitFor(() => expect(selectedTab()).toBe('Agente Vendedor'))
+    await waitFor(() => expect(selectedTab()).toBe('Agente Atendente'))
     expect(window.localStorage.getItem(DASHBOARD_TAB_STORAGE_KEY)).toBe('agente-vendedor')
     expect(new URLSearchParams(window.location.search).get('aba')).toBeNull()
     expect(new URLSearchParams(window.location.search).get('motivo')).toBe('pedido_cotacao')

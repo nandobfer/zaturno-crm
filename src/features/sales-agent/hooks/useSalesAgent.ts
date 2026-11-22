@@ -70,7 +70,7 @@ export function useToggleSalesAgent() {
         },
         onSuccess: (saved) => {
             queryClient.setQueryData(key, saved)
-            toast.success(saved.ativo ? "Agente Vendedor ligado" : "Agente Vendedor desligado")
+            toast.success(saved.ativo ? "Agente Atendente ligado" : "Agente Atendente desligado")
         },
     })
 }
