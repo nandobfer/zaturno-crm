@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest'
+import { AI_FEATURE_IDS, AI_FEATURE_LABELS, AI_TABS } from '@/features/ai/constants'
+import { assistantFeatureSchema, DEFAULT_ASSISTANT_FEATURE } from '@/features/ai/schemas'
+import { ASSISTANT_DEFAULT_NAME, ASSISTANT_NAME_MAX } from '@/features/assistant/constants'
+import { assertKnownAssistantTools, assistantToolMetas } from '@/features/assistant/server/tool-catalog'
+import { MCP_TOOLS } from '@/features/mcp/tools'
+import { nextConfirmationOverrides, toolConfirms } from '@/features/assistant/tool-tree'
+
+describe('configuração do Agente Assistente (uso de IA "assistant")', () => {
+  it('o uso e a aba existem no mesmo padrão dos demais', () => {
+    expect(AI_FEATURE_IDS).toContain('assistant')
+    expect(AI_TABS).toContain('assistente')
+    expect(AI_FEATURE_LABELS.assistant).toBe('Agente Assistente')
+  })
+
+  it('nasce desligado, com o nome "Agente Titania" e sem ferramenta desligada', () => {
+    expect(DEFAULT_ASSISTANT_FEATURE.enabled).toBe(false)
+    expect(DEFAULT_ASSISTANT_FEATURE.displayName).toBe('Agente Titania')
+    expect(ASSISTANT_DEFAULT_NAME).toBe('Agente Titania')
+    expect(DEFAULT_ASSISTANT_FEATURE.disabledTools).toEqual([])
+    expect(assistantFeatureSchema.safeParse(DEFAULT_ASSISTANT_FEATURE).success).toBe(true)
+  })
+
+  it('nome de exibição: obrigatório e com limite de tamanho', () => {
+    expect(assistantFeatureSchema.safeParse({ ...DEFAULT_ASSISTANT_FEATURE, displayName: '  ' }).success).toBe(false)
+    expect(assistantFeatureSchema.safeParse({ ...DEFAULT_ASSISTANT_FEATURE, displayName: 'x'.repeat(ASSISTANT_NAME_MAX + 1) }).success).toBe(false)
+    expect(assistantFeatureSchema.safeParse({ ...DEFAULT_ASSISTANT_FEATURE, displayName: 'Agente Oberon' }).success).toBe(true)
+  })
+
+  it('ligado exige provedor e modelo; o provedor precisa executar as ferramentas do CRM', () => {
+    expect(assistantFeatureSchema.safeParse({ ...DEFAULT_ASSISTANT_FEATURE, enabled: true }).success).toBe(false)
+    expect(assistantFeatureSchema.safeParse({ ...DEFAULT_ASSISTANT_FEATURE, enabled: true, provider: 'openai', model: 'gpt-x' }).success).toBe(true)
+  })
+
+  it('ferramenta desconhecida nas desligadas ou nos ajustes de confirmação → 400 ASSISTANT_TOOL_NOT_FOUND', () => {
+    expect(() => assertKnownAssistantTools({ disabledTools: ['clientes_listar', 'memoria_lembrar'], confirmationOverrides: { produtos_excluir: false } })).not.toThrow()
+    expect(() => assertKnownAssistantTools({ disabledTools: ['nao_existe'], confirmationOverrides: {} })).toThrow(expect.objectContaining({ status: 400, code: 'ASSISTANT_TOOL_NOT_FOUND' }))
+  })
+
+  it('fonte única: o catálogo do assistente traz TODAS as ferramentas do MCP (ZC-19), sem duplicar nome', () => {
+    const names = assistantToolMetas().map((tool) => tool.name)
+    for (const tool of MCP_TOOLS) expect(names).toContain(tool.name)
+    expect(new Set(names).size).toBe(names.length)
+  })
+
+  it('confirmação: padrão só nas irreversíveis; o ajuste igual ao padrão sai da lista', () => {
+    const destructive = { name: 'produtos_excluir', risk: 'destructive' as const }
+    expect(toolConfirms(destructive, {})).toBe(true)
+    expect(nextConfirmationOverrides(destructive, {}, false)).toEqual({ produtos_excluir: false })
+    expect(nextConfirmationOverrides(destructive, { produtos_excluir: false }, true)).toEqual({})
+  })
+})
