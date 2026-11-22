@@ -1,3 +1,4 @@
+import { assertCanAdd, notifyTotalChanged } from "@/features/company-plan/services/plan-limits"
 import { Types, type AnyBulkWriteOperation } from "mongoose"
 import { isWithinScope, type ScopeResult } from "@nandobfer/perfix"
 import { dbConnect } from "@/lib/db"
@@ -272,14 +273,23 @@ async function validateRows(ctx: CompanyContext, rows: RawImportRow[]): Promise<
     return classify(rows, await loadContext(ctx, documentos, celulares))
 }
 
+/** Clientes novos da planilha (um por documento, mesmo com várias linhas de contato). */
+async function assertImportFitsPlan(ctx: CompanyContext, resolved: ResolvedRow[]): Promise<void> {
+    const novos = new Set(resolved.filter((row) => row.status === "nova").map((row) => row.dados.documento)).size
+    if (novos > 0) await assertCanAdd(String(ctx.companyId), "clientes", novos, { batch: true })
+}
+
 export async function validateClientImport(ctx: CompanyContext, rows: RawImportRow[]): Promise<ImportValidationResult<ClientImportRowData>> {
     const resolved = await validateRows(ctx, rows)
+    await assertImportFitsPlan(ctx, resolved)
     const output = resolved.map(({ linha, status, motivo, aviso, dados }) => ({ linha, status, ...(motivo ? { motivo } : {}), ...(aviso ? { aviso } : {}), dados }))
     return { rows: output, totais: countTotals(output) }
 }
 
 export async function importClients(ctx: CompanyContext, rows: RawImportRow[], arquivoNome?: string): Promise<ImportExecutionResult> {
     const resolved = await validateRows(ctx, rows)
+    // Importação inteira bloqueada quando os clientes novos passam do saldo do plano (ZC-12): nada é gravado.
+    await assertImportFitsPlan(ctx, resolved)
     const valid = resolved.filter((row) => row.status !== "erro")
     const byDocument = new Map<string, ResolvedRow[]>()
     for (const row of valid) byDocument.set(row.dados.documento, [...(byDocument.get(row.dados.documento) ?? []), row])
@@ -378,6 +388,7 @@ export async function importClients(ctx: CompanyContext, rows: RawImportRow[], a
         depois: { arquivoNome: arquivoNome ?? null, criadas: result.criadas, atualizadas: result.atualizadas, recusadas: result.recusadas },
     })
     loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId }).info({ ...result, erros: undefined }, "[clients] Importação concluída")
+    if (result.criadas > 0) notifyTotalChanged(String(ctx.companyId), "clientes")
     return result
 }
 

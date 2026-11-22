@@ -23,6 +23,12 @@ api.interceptors.request.use((config) => {
     return config
 })
 
+/**
+ * Evento disparado quando o servidor bloqueia uma ação pelo limite do plano da empresa (ZC-12, 409
+ * `PLAN_LIMIT_REACHED`): o aviso "Limite do plano atingido" (com o "Melhorar plano") abre em qualquer tela.
+ */
+export const PLAN_LIMIT_EVENT = "zaturno:plan-limit"
+
 /** Código das APIs barradas pelo aceite pendente dos termos (ZC-9; `src/lib/auth/terms.ts`). */
 const TERMS_ACCEPTANCE_REQUIRED = "TERMS_ACCEPTANCE_REQUIRED"
 const TERMS_RELOAD_KEY = "zaturno:terms-reload-at"
@@ -50,6 +56,9 @@ api.interceptors.response.use(undefined, (error: unknown) => {
             window.dispatchEvent(new CustomEvent(VIEW_AS_REJECTED_EVENT, { detail: { code: data.code, message: data.error ?? "" } }))
         }
         if (data?.code === TERMS_ACCEPTANCE_REQUIRED) reloadForTermsAcceptance()
+        if (data?.code === "PLAN_LIMIT_REACHED") {
+            window.dispatchEvent(new CustomEvent(PLAN_LIMIT_EVENT, { detail: { message: data.error ?? "", details: (data as { details?: unknown }).details ?? null } }))
+        }
     }
     return Promise.reject(error)
 })

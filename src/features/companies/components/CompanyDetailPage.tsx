@@ -18,6 +18,7 @@ import { BranchesPanel } from "./BranchesPanel"
 import { RegionsPanel } from "./RegionsPanel"
 import { useDocumentTitle } from "@/features/layout/hooks/useDocumentTitle"
 import { PageHeader } from "@/features/layout/components/PageHeader"
+import { CompanyPlanCard } from "@/features/company-plan/components/CompanyPlanCard"
 
 const TABS = [
     { id: "dados", label: "Dados gerais", icon: "building-2" },
@@ -71,6 +72,8 @@ export function CompanyDetailPage({ id }: { id: string | null }) {
                             />
                         )}
                     </Card>
+                    {/* Plano da empresa (ZC-12): troca manual pela administração da plataforma, com folha própria. */}
+                    {id && company.data && <CompanyPlanCard companyId={id} canEdit={can("companies.plan")} />}
                 </TabPanel>
 
                 {id && company.data && (

@@ -40,6 +40,9 @@ export const BOOTSTRAP_ROLES = [
             "dashboard.campaign_report",
             "dashboard.ranking",
             "my_day.view",
+            // Plano da empresa e consumo (ZC-12, decisão do dono: Admin pelo coringa e Diretoria).
+            "company_plan.view",
+            "company_plan.manage",
             // Ver e tratar alertas, sem o lote (alerts.bulk_ignore fica com o Gerente, #287).
             "alerts.view",
             "alerts.resolve",

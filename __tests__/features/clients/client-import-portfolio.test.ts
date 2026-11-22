@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { planLimitsMock } from '../../helpers/plan-limits'
 import { Types } from 'mongoose'
 
 const mocks = vi.hoisted(() => ({ existing: vi.fn(), clientBulk: vi.fn(), members: vi.fn() }))
@@ -9,6 +10,7 @@ const chain = (value: unknown) => {
 }
 
 let clientFind = 0
+vi.mock('@/features/company-plan/services/plan-limits', () => planLimitsMock())
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/db/models/Branch', () => ({ Branch: { find: () => chain([]) } }))
 vi.mock('@/lib/db/models/Client', () => ({

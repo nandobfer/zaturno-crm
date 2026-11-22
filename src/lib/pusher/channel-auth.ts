@@ -37,6 +37,8 @@ export const COMPANY_RESOURCE_VIEW_KEYS: readonly PermissionKey[] = [
     "settings.products.view",
     "sales_agent.view",
     "sales_agent.configure",
+    // Meu plano (ZC-12): consumo e troca do plano da empresa.
+    "company_plan.view",
 ]
 
 export type ParsedChannel =

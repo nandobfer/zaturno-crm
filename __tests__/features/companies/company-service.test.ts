@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { planLimitsMock, companyPlanServiceMock } from '../../helpers/plan-limits'
 
 const mocks = vi.hoisted(() => ({
   company: {
@@ -19,6 +20,8 @@ const mocks = vi.hoisted(() => ({
 
 const lean = (value: unknown) => ({ lean: () => Promise.resolve(value) })
 
+vi.mock('@/features/company-plan/services/plan-limits', () => planLimitsMock())
+vi.mock('@/features/company-plan/services/company-plan-service', () => companyPlanServiceMock())
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/db/models/Company', () => {
   function Company(this: Record<string, unknown>, data: Record<string, unknown>) {

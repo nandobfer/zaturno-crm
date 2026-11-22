@@ -134,6 +134,12 @@ e do funil:
   com `motivo` e `etapa`); atendimento aberto que deixou de valer encerra sem mensagem (opt-out,
   mudança de etapa, agente desligado). Conversa **com responsável** ou lead em Venda quente/Convertido
   não é do agente (o responsável pode "Devolver ao agente" quando o lead está em Prospecção ou Lead).
+- **Limite do plano (ZC-12, `modules/company-plan.md`)**: abrir um atendimento **novo** consome 1 de "Agente
+  Vendedor: conversas por mês" e 1 de "conversas por dia" (janela de 24 h desde a entrada no plano); vale o que bater
+  primeiro. Sem saldo, o agente não abre o atendimento (`[sales-agent] Limite do plano atingido…`), a marca de devolvida
+  ao agente sai (encerramento `limite_plano`) e a conversa segue no Atendimento como com o agente desligado. Retomada
+  dentro das 24 h e atendimentos já abertos não passam pelo limite. Cotação criada pelo agente conta em "Cotações por
+  mês"; no limite, a passagem segue sem cotação e o envio de cotação pelo agente falha e passa ao vendedor.
 - 24 h sem mensagem encerram o atendimento (inatividade); a próxima mensagem abre outro. A conversa
   devolvida ao agente não tem atendimento aberto até o cliente escrever, então fica com o agente
   sem prazo (ver "Assumir, atribuir e devolver").

@@ -1,3 +1,4 @@
+import { assertCanAdd, notifyTotalChanged } from "@/features/company-plan/services/plan-limits"
 import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { Branch, type IBranch } from "@/lib/db/models/Branch"
@@ -65,6 +66,8 @@ export async function createBranch(companyId: string, input: BranchData, actor: 
         throw new DomainError(409, `Já existe uma filial com o código ${input.codigo} nesta empresa`, "BRANCH_CODE_TAKEN")
     }
     await assertBranchRegion(companyId, input.regionalId)
+    // Limite de filiais do plano: só as ativas contam (ZC-12, decisão do dono).
+    if (input.ativa !== false) await assertCanAdd(companyId, "filiais")
     const branch = new Branch({ ...input, companyId })
     branch.set("_auditContext", createAuditContext(actor.authId))
     try {
@@ -75,6 +78,7 @@ export async function createBranch(companyId: string, input: BranchData, actor: 
     }
     const created = branch.toObject() as IBranch
     await recordAudit({ companyId, userId: actor.userId, authId: actor.authId, entidade: "Filial", entidadeId: String(branch._id), acao: "CRIAR", depois: snapshot(created) })
+    if (created.ativa !== false) notifyTotalChanged(companyId, "filiais")
     return toDto(created, await regionNames(companyId))
 }
 
@@ -88,6 +92,9 @@ export async function updateBranch(companyId: string, branchId: string, input: P
     }
     const currentRegion = current.regionalId ? String(current.regionalId) : null
     if (input.regionalId !== undefined && input.regionalId !== currentRegion) await assertBranchRegion(companyId, input.regionalId)
+    // Reativar uma filial passa pelo limite do plano; inativar libera a vaga (ZC-12).
+    const reactivating = input.ativa === true && current.ativa === false
+    if (reactivating) await assertCanAdd(companyId, "filiais")
     const updated = await Branch.findOneAndUpdate(
         { _id: branchId, companyId },
         { $set: input, _auditContext: createAuditContext(actor.authId) },
@@ -97,5 +104,6 @@ export async function updateBranch(companyId: string, branchId: string, input: P
     if (Object.keys(depois).length > 0) {
         await recordAudit({ companyId, userId: actor.userId, authId: actor.authId, entidade: "Filial", entidadeId: branchId, acao: "ATUALIZAR", antes, depois })
     }
+    if (input.ativa !== undefined && input.ativa !== current.ativa) notifyTotalChanged(companyId, "filiais")
     return toDto(updated!, await regionNames(companyId))
 }

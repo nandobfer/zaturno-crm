@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { planLimitsMock } from '../../../helpers/plan-limits'
 import { memoryCollection } from '../../../helpers/mongo-memory'
 import { companyCtx, IDS } from '../../../helpers/auth'
 
@@ -17,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   discard: vi.fn(),
 }))
 
+vi.mock('@/features/company-plan/services/plan-limits', () => planLimitsMock())
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/lib/db/models/Campaign', () => ({ get Campaign() { return mocks.campaigns } }))
@@ -25,6 +27,7 @@ vi.mock('@/features/campaigns/services/campaign-goal-timing', () => ({ replanFro
 vi.mock('@/features/campaigns/services/campaign-change-discard', () => ({ discardPendingChange: mocks.discard }))
 
 import { runDispatchAction } from '@/features/campaigns/dispatch/actions'
+import { assertQuotaAvailable, consumeQuota, PlanLimitError, releaseQuota } from '@/features/company-plan/services/plan-limits'
 
 const campaign = (over: Record<string, unknown> = {}) => ({ _id: CAMPAIGN, companyId: IDS.companyA, status: 'em_disparo', agenda: { inicio: new Date('2026-11-20T12:00:00Z') }, disparo: { iniciadoEm: null }, ...over })
 const stored = () => mocks.campaigns.docs[0] as Stored
@@ -59,6 +62,32 @@ describe('ações de disparo no CRM', () => {
     await runDispatchAction(companyCtx(['admin']), stored() as never, 'start', NOW)
     expect(stored()).toMatchObject({ status: 'em_disparo', agenda: { inicio: NOW }, disparo: { iniciadoEm: NOW } })
     expect(mocks.replan).toHaveBeenCalled()
+  })
+
+  it('limite do plano (ZC-12): disparar agora consome 1 campanha e o público inteiro, uma vez só; sem saldo, nada muda', async () => {
+    mocks.campaigns = memoryCollection([campaign({ status: 'agendada' })])
+    vi.mocked(consumeQuota).mockRejectedValueOnce(new PlanLimitError({ feature: 'campanhas_mes', plano: 'Lua', limite: 1, necessario: 1, saldo: 0 }, true))
+    await expect(runDispatchAction(companyCtx(['admin']), stored() as never, 'start', NOW)).rejects.toMatchObject({ code: 'PLAN_LIMIT_REACHED' })
+    expect(stored().status).toBe('agendada')
+    await runDispatchAction(companyCtx(['admin']), stored() as never, 'start', NOW)
+    expect(consumeQuota).toHaveBeenLastCalledWith(IDS.companyA, [{ feature: 'campanhas_mes', n: 1 }, { feature: 'destinatarios_mes', n: 2 }], { batch: true, now: NOW })
+    // Já disparou: pausar e iniciar de novo não conta outra vez.
+    vi.mocked(consumeQuota).mockClear()
+    mocks.campaigns.docs[0]!.status = 'pausada'
+    await runDispatchAction(companyCtx(['admin']), stored() as never, 'resume', NOW)
+    expect(consumeQuota).not.toHaveBeenCalled()
+    expect(assertQuotaAvailable).not.toHaveBeenCalled()
+  })
+
+  it('limite do plano (ZC-12): retomar campanha que ainda não disparou só confere o saldo; corrida no disparo devolve a reserva', async () => {
+    mocks.campaigns = memoryCollection([campaign({ status: 'pausada', disparo: { iniciadoEm: null } })])
+    vi.mocked(assertQuotaAvailable).mockRejectedValueOnce(new PlanLimitError({ feature: 'destinatarios_mes', plano: 'Lua', limite: 1, necessario: 2, saldo: 1 }, true))
+    await expect(runDispatchAction(companyCtx(['admin']), stored() as never, 'resume', NOW)).rejects.toMatchObject({ code: 'PLAN_LIMIT_REACHED' })
+    expect(stored().status).toBe('pausada')
+    expect(consumeQuota).not.toHaveBeenCalled()
+    mocks.campaigns = memoryCollection([campaign({ status: 'pausada' })])
+    await expect(runDispatchAction(companyCtx(['admin']), campaign({ status: 'agendada' }) as never, 'start', NOW)).rejects.toMatchObject({ code: 'STALE_CAMPAIGN' })
+    expect(releaseQuota).toHaveBeenCalledTimes(1)
   })
 
   it('concluir e abortar cancelam só os pendentes; abortar descarta a alteração pendente', async () => {

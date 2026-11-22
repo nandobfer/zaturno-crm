@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { planLimitsMock } from '../../helpers/plan-limits'
 import { NextRequest } from 'next/server'
 
 const mocks = vi.hoisted(() => ({
@@ -33,6 +34,7 @@ function modelCtor(bucket: { save: ReturnType<typeof vi.fn>; last?: Record<strin
   return Model
 }
 
+vi.mock('@/features/company-plan/services/plan-limits', () => planLimitsMock())
 vi.mock('@/features/garimpeiro/services/settings-store', () => ({ activeGarimpeiro: async () => null }))
 vi.mock('@/lib/auth/server', () => ({ requireCompany: mocks.requireCompany }))
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), error: vi.fn() }) }))

@@ -14,6 +14,8 @@ export const PERMISSION_DEPENDENCIES: Partial<Record<PermissionKey, readonly Per
     "alerts.bulk_ignore": ["alerts.resolve"],
     // Só quem vê o Bolsão encontra os clientes sem dono (issue #88).
     "clients.portfolio.request": ["conversations.bolsao"],
+    // Trocar o plano de uma empresa pela administração exige ver a empresa (ZC-12).
+    "companies.plan": ["companies.view"],
 }
 
 /** Requisitos de `key`, transitivos. */

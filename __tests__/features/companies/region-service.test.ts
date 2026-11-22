@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { planLimitsMock } from '../../helpers/plan-limits'
 
 const mocks = vi.hoisted(() => ({
   companyExists: vi.fn(),
@@ -6,11 +7,14 @@ const mocks = vi.hoisted(() => ({
   regionSave: vi.fn(),
   branchExists: vi.fn(),
   branchSave: vi.fn(),
+  branchFindOne: vi.fn(),
+  branchUpdate: vi.fn(),
   recordAudit: vi.fn(),
 }))
 
 const lean = (value: unknown) => ({ lean: () => Promise.resolve(value) })
 
+vi.mock('@/features/company-plan/services/plan-limits', () => planLimitsMock())
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/db/models/Company', () => ({ Company: { exists: mocks.companyExists } }))
 vi.mock('@/lib/db/models/Region', () => {
@@ -38,13 +42,19 @@ vi.mock('@/lib/db/models/Branch', () => {
   Branch.prototype.toObject = function () {
     return { ...this }
   }
-  Object.assign(Branch, { exists: mocks.branchExists })
+  Object.assign(Branch, {
+    exists: mocks.branchExists,
+    findOne: () => ({ lean: () => mocks.branchFindOne() }),
+    findOneAndUpdate: () => ({ lean: () => mocks.branchUpdate() }),
+    find: () => ({ select: () => ({ lean: async () => [] }) }),
+  })
   return { Branch }
 })
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 
 import { createRegion, listRegions } from '@/features/companies/services/region-service'
-import { createBranch } from '@/features/companies/services/branch-service'
+import { createBranch, updateBranch } from '@/features/companies/services/branch-service'
+import { assertCanAdd, PlanLimitError } from '@/features/company-plan/services/plan-limits'
 import { regionInputSchema } from '@/features/companies/schemas'
 
 const COMPANY = 'aaaaaaaaaaaaaaaaaaaaaaaa'
@@ -89,5 +99,32 @@ describe('regional na filial', () => {
   it('regional de outra empresa ou inativa → 400, sem gravar a filial', async () => {
     await expect(createBranch(COMPANY, branch, actor)).rejects.toMatchObject({ status: 400, code: 'INVALID_REGION' })
     expect(mocks.branchSave).not.toHaveBeenCalled()
+  })
+})
+
+describe('limite de filiais do plano (ZC-12)', () => {
+  const BRANCH = '111111111111111111111111'
+  const limit = () => new PlanLimitError({ feature: 'filiais', plano: 'Lua', limite: 1, necessario: 1, saldo: 0 }, false)
+
+  it('filial ativa nova passa pelo limite; no limite, nada é gravado; filial inativa não conta', async () => {
+    mocks.regionExists.mockResolvedValue({ _id: REGION })
+    vi.mocked(assertCanAdd).mockRejectedValueOnce(limit())
+    await expect(createBranch(COMPANY, branch, actor)).rejects.toMatchObject({ code: 'PLAN_LIMIT_REACHED' })
+    expect(mocks.branchSave).not.toHaveBeenCalled()
+    vi.mocked(assertCanAdd).mockClear()
+    await createBranch(COMPANY, { ...branch, ativa: false }, actor)
+    expect(assertCanAdd).not.toHaveBeenCalled()
+  })
+
+  it('reativar uma filial passa pelo limite; inativar não', async () => {
+    mocks.branchFindOne.mockResolvedValue({ _id: BRANCH, companyId: COMPANY, ...branch, ativa: false })
+    vi.mocked(assertCanAdd).mockRejectedValueOnce(limit())
+    await expect(updateBranch(COMPANY, BRANCH, { ativa: true }, actor)).rejects.toMatchObject({ code: 'PLAN_LIMIT_REACHED' })
+    expect(mocks.branchUpdate).not.toHaveBeenCalled()
+    mocks.branchFindOne.mockResolvedValue({ _id: BRANCH, companyId: COMPANY, ...branch, ativa: true })
+    mocks.branchUpdate.mockResolvedValue({ _id: BRANCH, companyId: COMPANY, ...branch, ativa: false })
+    vi.mocked(assertCanAdd).mockClear()
+    await updateBranch(COMPANY, BRANCH, { ativa: false }, actor)
+    expect(assertCanAdd).not.toHaveBeenCalled()
   })
 })

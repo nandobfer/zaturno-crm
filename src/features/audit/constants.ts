@@ -46,6 +46,7 @@ export const AUDIT_ACTIONS = [
 export const AUDIT_ENTITY_CONFIG: Record<string, { label: string; color: TagColor }> = {
     Empresa: { label: "Empresa", color: "purple" },
     Filial: { label: "Filial", color: "purple" },
+    PlanoEmpresa: { label: "Plano da empresa", color: "purple" },
     Regional: { label: "Regional", color: "blue" },
     Usuario: { label: "Usuário", color: "blue" },
     Perfil: { label: "Perfil", color: "purple" },

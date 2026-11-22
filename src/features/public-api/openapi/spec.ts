@@ -154,11 +154,42 @@ function inboundOperation(entidade: InboundEntity, itemSchema: string, summary: 
                 "401": errorResponse("Token ausente, inválido ou revogado.", "Token ausente, inválido ou revogado", "INVALID_TOKEN"),
                 "403": errorResponse("O token não pode enviar esta entidade.", `Este token não pode enviar ${entidade}`, "TOKEN_SCOPE"),
                 "404": errorResponse("Empresa não encontrada para este token (a mesma resposta para slug inexistente).", "Não encontrado"),
-                "409": errorResponse(
-                    "A fonte desta entidade na empresa não é a API de entrada (troque em Configurações › Fontes de dados).",
-                    "Clientes desta empresa são do cadastro do CRM. Para receber pela API, troque a fonte em Configurações › Fontes de dados.",
-                    "SOURCE_NOT_API",
-                ),
+                "409":
+                    entidade === "clientes"
+                        ? {
+                              description: [
+                                  "`SOURCE_NOT_API`: a fonte desta entidade na empresa não é a API de entrada (troque em Configurações › Fontes de dados).",
+                                  "`PLAN_LIMIT_REACHED`: os clientes novos do lote passariam do limite de clientes do plano da empresa. O lote inteiro é recusado,",
+                                  "inclusive as atualizações, e nada é gravado; `details` traz o limite, quantos o lote precisa e o saldo. Vale até o consumo ou o plano mudar.",
+                              ].join("\n"),
+                              content: {
+                                  "application/json": {
+                                      schema: ref("ApiError"),
+                                      examples: {
+                                          SOURCE_NOT_API: {
+                                              value: {
+                                                  success: false,
+                                                  error: "Clientes desta empresa são do cadastro do CRM. Para receber pela API, troque a fonte em Configurações › Fontes de dados.",
+                                                  code: "SOURCE_NOT_API",
+                                              },
+                                          },
+                                          PLAN_LIMIT_REACHED: {
+                                              value: {
+                                                  success: false,
+                                                  error: "Seu plano Lua permite 100 clientes cadastrados. Para continuar, melhore o seu plano. Esta operação precisa de 5, e restam 2.",
+                                                  code: "PLAN_LIMIT_REACHED",
+                                                  details: { feature: "clientes", plano: "Lua", limite: 100, necessario: 5, saldo: 2, lote: true },
+                                              },
+                                          },
+                                      },
+                                  },
+                              },
+                          }
+                        : errorResponse(
+                              "A fonte desta entidade na empresa não é a API de entrada (troque em Configurações › Fontes de dados).",
+                              "Clientes desta empresa são do cadastro do CRM. Para receber pela API, troque a fonte em Configurações › Fontes de dados.",
+                              "SOURCE_NOT_API",
+                          ),
             },
         },
     }

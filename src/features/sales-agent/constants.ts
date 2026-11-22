@@ -202,7 +202,8 @@ export const NOT_OFFERED_LABELS: Record<NotOfferedReason, string> = { limite: "l
 
 export const SESSION_STATUSES = ["ativo", "passado", "assumido", "encerrado"] as const
 export type SessionStatus = (typeof SESSION_STATUSES)[number]
-export const SESSION_END_REASONS = ["passagem", "assumida", "opt_out", "etapa", "inatividade", "desligado"] as const
+// `limite_plano` (ZC-12): a conversa devolvida ao agente não abre atendimento porque o limite do plano foi atingido.
+export const SESSION_END_REASONS = ["passagem", "assumida", "opt_out", "etapa", "inatividade", "desligado", "limite_plano"] as const
 export type SessionEndReason = (typeof SESSION_END_REASONS)[number]
 
 export const INFO_ORIGINS = ["texto", "audio", "foto"] as const
