@@ -60,7 +60,8 @@ describe('renomeação do agente nas instruções de IA (ZC-21)', () => {
 describe('renomeação do agente nos dados gravados (ZC-21)', () => {
   it('reescreve só a autoria dos envios do agente (sem userId) nas cotações', async () => {
     await renameQuoteSendAuthors()
-    const [filter, pipeline] = mocks.quoteUpdateMany.mock.calls[0]
+    const [filter, pipeline, options] = mocks.quoteUpdateMany.mock.calls[0]
+    expect(options).toEqual({ updatePipeline: true })
     expect(filter).toEqual({ envios: { $elemMatch: { userId: null, userNome: { $regex: '^Agente Vendedor \\(' } } } })
     const cond = pipeline[0].$set.envios.$map.in.$cond
     expect(cond[0].$and[0]).toEqual({ $eq: [{ $ifNull: ['$$envio.userId', null] }, null] })

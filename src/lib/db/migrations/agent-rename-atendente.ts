@@ -41,7 +41,7 @@ export async function renameAiInstructions(): Promise<string[]> {
     return changed
 }
 
-/** Autoria dos envios de cotação feitos pelo agente: "Agente Vendedor (nome)" → "Agente Atendente (nome)". */
+/** Autoria dos envios de cotação feitos pelo agente: "Agente Vendedor (nome)" → "Agente Atendente (nome)" (update com pipeline: o Mongoose 9 exige `updatePipeline`). */
 export async function renameQuoteSendAuthors(): Promise<number> {
     const prefix = `${OLD_AGENT_NAME} (`
     const { modifiedCount } = await Quote.updateMany({ envios: { $elemMatch: { userId: null, userNome: { $regex: `^${OLD_AGENT_NAME} \\(` } } } }, [
@@ -62,7 +62,7 @@ export async function renameQuoteSendAuthors(): Promise<number> {
                 },
             },
         },
-    ])
+    ], { updatePipeline: true })
     return modifiedCount
 }
 
