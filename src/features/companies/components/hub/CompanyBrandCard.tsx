@@ -57,6 +57,9 @@ function EnterLabel() {
  */
 export function CompanyBrandCard({ company, href, admin, blockedReason, className }: CompanyBrandCardProps) {
     const reasonId = useId()
+    const planId = useId()
+    // O link do cartão tem rótulo próprio ("Entrar em …"): o plano chega ao leitor de tela como descrição.
+    const planDescribedBy = company.plano ? planId : undefined
     const extended = Boolean(admin || blockedReason)
     const top = (
         <div className="relative aspect-[3/1] bg-[color-mix(in_oklab,var(--sp-background-brand-bold)_20%,var(--card))]">
@@ -72,7 +75,7 @@ export function CompanyBrandCard({ company, href, admin, blockedReason, classNam
                     />
                 )}
             </div>
-            {company.plano && <CompanyPlanBadge plano={company.plano} className="absolute left-3 top-3 max-w-[34%] overflow-hidden" />}
+            {company.plano && <CompanyPlanBadge plano={company.plano} id={planId} className="absolute left-3 top-3 max-w-[34%] overflow-hidden" />}
             {company.cargo && (
                 <span className="absolute right-3 top-3 max-w-[60%] truncate rounded-full bg-[var(--sp-brand-bold-light)] px-2.5 py-0.5 text-[11px] font-semibold text-white">
                     {company.cargo}
@@ -111,6 +114,7 @@ export function CompanyBrandCard({ company, href, admin, blockedReason, classNam
                             <Link
                                 href={href}
                                 aria-label={`Entrar em ${company.nome}`}
+                                aria-describedby={planDescribedBy}
                                 className={cn(
                                     ENTER_CLASS,
                                     "flex-1 after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -151,6 +155,7 @@ export function CompanyBrandCard({ company, href, admin, blockedReason, classNam
         <Link
             href={href}
             aria-label={`Entrar em ${company.nome}`}
+            aria-describedby={planDescribedBy}
             {...shared}
             className={cn(shared.className, "transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring")}
         >

@@ -112,8 +112,12 @@ describe('hub de CRMs (#190)', () => {
     const withPlan = companies.map((company) => (company.id === 'a' ? { ...company, plano: { id: 'lua', nome: 'Lua', descontinuadoAte: null } } : company))
     render(<CompanyHub companies={withPlan} cargo="Gerente" />)
     const agro = screen.getByRole('link', { name: 'Entrar em CRM Agro' })
-    expect(within(agro).getByTestId('company-plan-badge').textContent).toBe('Plano Lua')
-    expect(within(screen.getByRole('link', { name: 'Entrar em CRM Concessionárias' })).queryByTestId('company-plan-badge')).toBeNull()
+    expect(within(agro).getByTestId('company-plan-badge').querySelector('[aria-hidden]')!.textContent).toBe('Plano Lua')
+    // O link inteiro tem rótulo próprio: o plano chega ao leitor de tela pela descrição.
+    expect(document.getElementById(agro.getAttribute('aria-describedby')!)?.textContent).toBe('Plano Lua')
+    const conc = screen.getByRole('link', { name: 'Entrar em CRM Concessionárias' })
+    expect(within(conc).queryByTestId('company-plan-badge')).toBeNull()
+    expect(conc.hasAttribute('aria-describedby')).toBe(false)
     expect(within(screen.getByRole('region', { name: 'Vistos recentemente' })).queryByTestId('company-plan-badge')).toBeNull()
   })
 
@@ -293,13 +297,19 @@ describe('cadastro de empresas = hub (/administracao/empresas, #12)', () => {
   it('selo do plano (ZC-12) no canto superior esquerdo da capa; descontinuado em amarelo com a data', () => {
     render(<CompanyHub mode="admin" />)
     const agro = within(screen.getByRole('article', { name: 'CRM Agro' })).getByTestId('company-plan-badge')
-    expect(agro.textContent).toBe('Plano Sol')
+    expect(agro.querySelector('[aria-hidden]')!.textContent).toBe('Plano Sol')
     expect(agro.classList.contains('left-3')).toBe(true)
     expect(agro.classList.contains('top-3')).toBe(true)
-    expect(agro.classList.contains('bg-information')).toBe(true)
+    expect(agro.querySelector('.bg-information')).not.toBeNull()
+    // "Entrar" (rótulo próprio) leva o plano como descrição acessível.
+    const enter = within(screen.getByRole('article', { name: 'CRM Agro' })).getByRole('link', { name: 'Entrar em CRM Agro' })
+    expect(document.getElementById(enter.getAttribute('aria-describedby')!)?.textContent).toBe('Plano Sol')
     const old = within(screen.getByRole('article', { name: 'CRM Antigo' })).getByTestId('company-plan-badge')
-    expect(old.classList.contains('bg-warning')).toBe(true)
-    expect(old.getAttribute('aria-label')).toBe('Plano Terra — descontinuado, vale até 01/12/2026')
+    expect(old.querySelector('.bg-warning')).not.toBeNull()
+    // O aviso de vigência é texto para o leitor de tela (não um aria-label num span genérico) e a dica.
+    expect(old.querySelector('.sr-only')!.textContent).toBe('Plano Terra — descontinuado, vale até 01/12/2026')
+    expect(old.getAttribute('title')).toBe('Plano Terra — descontinuado, vale até 01/12/2026')
+    expect(old.hasAttribute('aria-label')).toBe(false)
     // "Vistos recentemente" fica sem selo.
     expect(screen.getAllByTestId('company-plan-badge')).toHaveLength(3)
   })

@@ -119,7 +119,8 @@ Empresa acima do limite não perde nada: só fica impedido criar novos.
 - **Selo do plano no hub** (`CompanyPlanBadge`, `Lozenge` informação/aviso): no canto superior esquerdo da capa do
   `CompanyBrandCard`, "Plano {nome}" do plano que vale agora (`companyPlanBadge`, só leitura: resolve sem gravar a
   correção, que é gravada ao entrar no CRM). Descontinuado: amarelo e "Plano {nome} — descontinuado, vale até
-  dd/mm/aaaa" na dica e no leitor de tela. Os planos são lidos uma vez por listagem (`loadPlansForBadges`, nunca
+  dd/mm/aaaa" na dica (`title`) e em texto `sr-only` no selo; o link "Entrar" do cartão (rótulo próprio) aponta para
+  esse texto com `aria-describedby`. Os planos são lidos uma vez por listagem (`loadPlansForBadges`, nunca
   lança): fora do ar, os cartões ficam sem selo. No início (`MeCompany.plano`, `listUserCompanies`), só com
   `companies.view` ou `company_plan.view` nos perfis válidos da empresa (`buildCompanyContext`); na administração
   (`CompanyListItemDto.plano`, `GET /api/companies`), só com `companies.view` (quem lê só pelo cadastro em lote
