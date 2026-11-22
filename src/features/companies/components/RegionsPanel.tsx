@@ -10,15 +10,15 @@ import { CadastroTableSkeleton } from "@/features/cadastros/components/CadastroT
 import { EmptyState } from "@/components/feedback/EmptyState"
 import { ErrorState } from "@/components/feedback/ErrorState"
 import { listContainer, tableRow } from "@/components/motion/presets"
-import { useRegions, useSaveRegion } from "../hooks/useCompanies"
+import { useRegions, useSaveRegion, type CompanyApiTarget } from "../hooks/useCompanies"
 import type { RegionDto } from "../types"
 import { RegionFormDialog } from "./RegionFormDialog"
 
 const TH = "text-left p-3 font-medium text-xs uppercase tracking-wider text-muted-foreground"
 
-export function RegionsPanel({ companyId, canEdit }: { companyId: string; canEdit: boolean }) {
-    const { data: regions = [], isLoading, isError, refetch } = useRegions(companyId)
-    const save = useSaveRegion(companyId)
+export function RegionsPanel({ target, canEdit }: { target: CompanyApiTarget; canEdit: boolean }) {
+    const { data: regions = [], isLoading, isError, refetch } = useRegions(target)
+    const save = useSaveRegion(target)
     const [editing, setEditing] = useState<RegionDto | null>(null)
     const [open, setOpen] = useState(false)
 

@@ -7,10 +7,10 @@ import { toast } from "sonner"
 import { Button } from "@/components/zaturno/button"
 import { cn } from "@/lib/utils"
 import { LOGO_MAX_BYTES, LOGO_TYPES } from "../schemas"
-import { useUploadCompanyLogo } from "../hooks/useCompanies"
+import { useUploadCompanyLogo, type CompanyApiTarget } from "../hooks/useCompanies"
 
 interface CompanyLogoFieldProps {
-    companyId: string
+    target: CompanyApiTarget
     logoUrl: string | null
     disabled?: boolean
 }
@@ -19,8 +19,8 @@ interface CompanyLogoFieldProps {
  * Logo da empresa (PNG/JPG/SVG/WEBP até 1 MB, storage S3), no mesmo estilo da capa (#189): sem logo, a área para
  * arrastar ou escolher; com logo, a imagem no campo e "Trocar". Salva na hora.
  */
-export function CompanyLogoField({ companyId, logoUrl, disabled }: CompanyLogoFieldProps) {
-    const upload = useUploadCompanyLogo(companyId)
+export function CompanyLogoField({ target, logoUrl, disabled }: CompanyLogoFieldProps) {
+    const upload = useUploadCompanyLogo(target)
     const dropzone = useDropzone({
         multiple: false,
         noClick: Boolean(logoUrl),

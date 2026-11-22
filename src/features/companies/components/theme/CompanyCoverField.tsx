@@ -9,7 +9,7 @@ import { ConfirmDialog } from "@/components/zaturno/confirm-dialog"
 import { FieldError } from "@/components/zaturno/field"
 import { cn } from "@/lib/utils"
 import { COVER_MAX_BYTES, COVER_MIN_HEIGHT, COVER_MIN_WIDTH, COVER_SIZE_MESSAGE, COVER_TYPE_MESSAGE, COVER_TYPES, coverNeedsFraming } from "@/lib/companies/identity"
-import { useCompanyCover } from "../../hooks/useCompanies"
+import { useCompanyCover, type CompanyApiTarget } from "../../hooks/useCompanies"
 import type { CoverFocus } from "../../schemas"
 import type { CompanyCoverDto } from "../../types"
 import { CoverFramingDialog } from "./CoverFramingDialog"
@@ -32,8 +32,8 @@ type Framing = { kind: "new"; file: File; url: string } | { kind: "current" }
  * da proporção 3:1, abre o ajuste de enquadramento antes de salvar. Com capa: "Ajustar enquadramento", "Trocar"
  * e "Remover" (com confirmação). Cada ação salva na hora.
  */
-export function CompanyCoverField({ companyId, cover, disabled }: { companyId: string; cover: CompanyCoverDto | null; disabled: boolean }) {
-    const mutation = useCompanyCover(companyId)
+export function CompanyCoverField({ target, cover, disabled }: { target: CompanyApiTarget; cover: CompanyCoverDto | null; disabled: boolean }) {
+    const mutation = useCompanyCover(target)
     const [error, setError] = useState<string | null>(null)
     const [framing, setFraming] = useState<Framing | null>(null)
     const [removing, setRemoving] = useState(false)

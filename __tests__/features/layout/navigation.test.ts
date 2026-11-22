@@ -29,6 +29,9 @@ describe("navegação em seções (padrão SideNavigation do DS Zaturno)", () =>
         const items = (keys: string[]) => visibleSections(COMPANY_NAV, allow(keys)).flatMap((section) => section.items.map((item) => item.href))
         expect(items(["company.data.view"])).toEqual(["/empresa"])
         expect(items(["company.users.view"])).toEqual(["/usuarios"])
+        // Quem só edita ou importa filiais também chega a Cadastros › Empresa (abas Regionais e Filiais).
+        expect(items(["company.branches.edit"])).toEqual(["/empresa"])
+        expect(items(["company.branches.import"])).toEqual(["/empresa"])
         // As chaves globais da Administração não abrem os menus da empresa.
         expect(items(["companies.edit", "users.edit"])).toEqual([])
         expect(activeItem(COMPANY_NAV, "/acme", "/acme/usuarios")?.label).toBe("Usuários")

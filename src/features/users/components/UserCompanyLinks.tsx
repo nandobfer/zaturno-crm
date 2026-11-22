@@ -1,7 +1,7 @@
 "use client"
 
 import { AnimatePresence, motion } from "framer-motion"
-import { useBranches, useRegions } from "@/features/companies/hooks/useCompanies"
+import { adminCompanyTarget, useBranches, useRegions } from "@/features/companies/hooks/useCompanies"
 import type { BranchDto, CompanyDto, RegionDto } from "@/features/companies/types"
 import type { AssignableRole } from "../hooks/useUsersAdmin"
 import { CompanyRolePicker } from "./CompanyRolePicker"
@@ -33,8 +33,8 @@ const CHECKBOX = "h-4 w-4 accent-primary"
 
 /** Filiais e regionais da empresa pelas rotas da Administração. */
 function AdminLinkChecklist({ link, disabled, onChange }: { link: CompanyLinkValue; disabled?: boolean; onChange: (next: CompanyLinkValue) => void }) {
-    const { data: branches = [], isLoading } = useBranches(link.companyId)
-    const { data: regions = [], isLoading: loadingRegions } = useRegions(link.companyId)
+    const { data: branches = [], isLoading } = useBranches(adminCompanyTarget(link.companyId))
+    const { data: regions = [], isLoading: loadingRegions } = useRegions(adminCompanyTarget(link.companyId))
     return <LinkChecklist link={link} branches={branches} regions={regions} isLoading={isLoading || loadingRegions} disabled={disabled} onChange={onChange} />
 }
 

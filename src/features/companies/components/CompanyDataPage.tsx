@@ -1,93 +1,106 @@
 "use client"
 
-import { useRef, useState } from "react"
-import { useRouter } from "next/navigation"
+import type { ReactNode } from "react"
+
 import { Card } from "@/components/zaturno/card"
-import { ConfirmDialog } from "@/components/zaturno/confirm-dialog"
 import { Skeleton } from "@/components/zaturno/skeleton"
+import { Tabs } from "@/components/zaturno/tabs"
 import { ErrorState } from "@/components/feedback/ErrorState"
 import { usePermissions } from "@/features/users/hooks/usePermissions"
 import { PageHeader } from "@/features/layout/components/PageHeader"
 import { PAGE_TITLES } from "@/features/layout/page-titles"
+import { MY_PLAN_CATALOG_PATH } from "@/features/company-plan/constants"
+import { useCompanyPlanOverview } from "@/features/company-plan/hooks/useCompanyPlan"
+import { PlanSummaryCard } from "@/features/company-plan/components/PlanSummaryCard"
+import { OWN_BRANCHES_READ_KEYS } from "../constants"
 import { useCompanySlug } from "../hooks/useCompanySlug"
-import { useOwnCompany, useSaveOwnCompany } from "../hooks/useCompanies"
-import type { CompanyDataInput } from "../schemas"
-import { CompanyForm } from "./CompanyForm"
+import { ownCompanyTarget, useOwnCompany, useSaveOwnCompany } from "../hooks/useCompanies"
+import { BranchesPanel } from "./BranchesPanel"
+import { RegionsPanel } from "./RegionsPanel"
+import { CompanyThemeForm } from "./theme/CompanyThemeForm"
+import { CompanyTabPanel, companyTabItems, useCompanyTab, type CompanyTab } from "./CompanySectionTabs"
+import { OwnBranchUsage } from "./own/OwnBranchUsage"
+import { OwnCompanyDataForm } from "./own/OwnCompanyDataForm"
 
 /**
- * Cadastros › Empresa (ZC-17): a própria empresa edita nome e identificador com o MESMO formulário da Administração
- * (`variant="own"`). A empresa vem sempre do slug da rota. Sem `company.data.edit`, só leitura. Trocar o
- * identificador muda o endereço do CRM: pede confirmação e leva para o endereço novo.
+ * Cadastros › Empresa (ZC-17): as MESMAS abas da Administração — Dados gerais, Tema, Regionais e Filiais —, com a
+ * empresa sempre a do slug. "Empresa ativa" e a troca manual de plano ficam na Administração.
+ * - Dados gerais e Tema: `company.data.view` (só leitura sem `company.data.edit`).
+ * - Regionais e Filiais: `company.data.view`, `company.branches.edit` ou `company.branches.import`.
  */
 export function CompanyDataPage() {
     const slug = useCompanySlug()
-    const router = useRouter()
     const { can } = usePermissions()
-    const company = useOwnCompany(slug)
+    const canView = can("company.data.view")
+    const canEdit = can("company.data.edit")
+    const canBranches = OWN_BRANCHES_READ_KEYS.some((key) => can(key))
+    const visible: CompanyTab[] = [...(canView ? (["dados", "tema"] as const) : []), ...(canBranches ? (["regionais", "filiais"] as const) : [])]
+    const [active, setTab] = useCompanyTab(visible)
+    const company = useOwnCompany(slug, canView)
+    const plan = useCompanyPlanOverview(canView && can("company_plan.view"))
     const save = useSaveOwnCompany(slug)
-    const [pendingSlug, setPendingSlug] = useState<CompanyDataInput | null>(null)
-    const confirmRef = useRef<((saved: boolean) => void) | null>(null)
+    const target = ownCompanyTarget(slug)
 
-    const persist = async (input: CompanyDataInput): Promise<boolean> => {
-        const saved = await save.mutateAsync({ nome: input.nome, slug: input.slug }).catch(() => null)
-        if (saved && saved.slug !== slug) router.replace(`/${saved.slug}/empresa`)
-        return Boolean(saved)
-    }
-
-    const submit = (input: CompanyDataInput): Promise<boolean> => {
-        if (!company.data || input.slug === company.data.slug) return persist(input)
-        setPendingSlug(input)
-        return new Promise((resolve) => (confirmRef.current = resolve))
-    }
-
-    const closeConfirm = (saved: boolean) => {
-        confirmRef.current?.(saved)
-        confirmRef.current = null
-        setPendingSlug(null)
-    }
+    const companyBody = (render: (data: NonNullable<typeof company.data>) => ReactNode) =>
+        company.isLoading ? (
+            <div className="space-y-3" aria-busy="true">
+                <Skeleton shape="rect" height="2.5rem" />
+                <Skeleton shape="rect" width="66%" height="2.5rem" />
+            </div>
+        ) : company.isError || !company.data ? (
+            <ErrorState onRetry={() => void company.refetch()} />
+        ) : (
+            render(company.data)
+        )
 
     return (
         <div className="flex flex-col gap-6">
-            <PageHeader title={PAGE_TITLES.companyData} description="Nome e endereço do CRM desta empresa" />
-            <Card>
-                {company.isLoading ? (
-                    <div className="space-y-3" aria-busy="true">
-                        <Skeleton shape="rect" height="2.5rem" />
-                        <Skeleton shape="rect" width="66%" height="2.5rem" />
-                    </div>
-                ) : company.isError || !company.data ? (
-                    <ErrorState onRetry={() => void company.refetch()} />
-                ) : (
-                    <CompanyForm
-                        key={company.data.id}
-                        variant="own"
-                        company={company.data}
-                        readOnly={!can("company.data.edit")}
-                        saving={save.isPending}
-                        onSubmit={submit}
-                    />
-                )}
-            </Card>
-            <ConfirmDialog
-                open={pendingSlug !== null}
-                onOpenChange={(open) => !open && closeConfirm(false)}
-                title="Trocar o endereço do CRM?"
-                appearance="primary"
-                description={
+            <PageHeader title={PAGE_TITLES.companyData} description="Dados, tema, regionais e filiais do CRM desta empresa" />
+            <Tabs label="Seções da empresa" items={companyTabItems(visible)} value={active} onValueChange={(value) => setTab(value as CompanyTab)} className="gap-6">
+                {canView && (
                     <>
-                        O CRM passa a abrir em <span className="font-semibold text-default">/{pendingSlug?.slug}</span>. Links e favoritos com /
-                        {company.data?.slug} deixarão de funcionar.
+                        <CompanyTabPanel standalone={false} tab="dados" active={active}>
+                            <Card>{companyBody((data) => <OwnCompanyDataForm slug={slug} company={data} readOnly={!canEdit} />)}</Card>
+                            {plan.data?.plano && (
+                                <PlanSummaryCard overview={plan.data} catalogHref={`/${slug}${MY_PLAN_CATALOG_PATH}`} canManage={can("company_plan.manage")} />
+                            )}
+                        </CompanyTabPanel>
+                        <CompanyTabPanel standalone={false} tab="tema" active={active}>
+                            <Card>
+                                {companyBody((data) => (
+                                    <CompanyThemeForm
+                                        key={data.id}
+                                        company={data}
+                                        target={target}
+                                        readOnly={!canEdit}
+                                        saving={save.isPending}
+                                        onSubmit={(input) => save.mutateAsync(input).then(() => true, () => false)}
+                                    />
+                                ))}
+                            </Card>
+                        </CompanyTabPanel>
                     </>
-                }
-                confirmLabel="Trocar endereço"
-                onConfirm={async () => {
-                    if (!pendingSlug) return
-                    const saved = await persist(pendingSlug)
-                    confirmRef.current?.(saved)
-                    confirmRef.current = null
-                    setPendingSlug(null)
-                }}
-            />
+                )}
+                {canBranches && (
+                    <>
+                        <CompanyTabPanel standalone={false} tab="regionais" active={active}>
+                            <Card>
+                                <RegionsPanel target={target} canEdit={can("company.branches.edit")} />
+                            </Card>
+                        </CompanyTabPanel>
+                        <CompanyTabPanel standalone={false} tab="filiais" active={active}>
+                            <Card>
+                                <BranchesPanel
+                                    target={target}
+                                    canEdit={can("company.branches.edit")}
+                                    canImport={can("company.branches.import")}
+                                    header={<OwnBranchUsage slug={slug} />}
+                                />
+                            </Card>
+                        </CompanyTabPanel>
+                    </>
+                )}
+            </Tabs>
         </div>
     )
 }

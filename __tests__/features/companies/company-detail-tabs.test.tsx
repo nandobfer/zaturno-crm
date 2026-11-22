@@ -11,6 +11,7 @@ vi.mock('next/link', () => ({ default: ({ children, href }: { children: React.Re
 vi.mock('@/features/company-plan/components/CompanyPlanCard', () => ({ CompanyPlanCard: () => null }))
 vi.mock('@/features/users/hooks/usePermissions', () => ({ usePermissions: () => ({ can: () => true }) }))
 vi.mock('@/features/companies/hooks/useCompanies', () => ({
+  adminCompanyTarget: (id: string) => ({ cacheId: id, apiBase: `/companies/${id}` }),
   useCompany: (id: string | null) => ({ data: id ? { id, slug: 'acme', nome: 'Acme' } : undefined, isLoading: false, isError: false }),
   useBranches: () => ({ data: [] }),
   useSaveCompany: () => ({ isPending: false, mutateAsync: vi.fn() }),
@@ -18,7 +19,7 @@ vi.mock('@/features/companies/hooks/useCompanies', () => ({
 vi.mock('@/features/companies/components/CompanyForm', () => ({ CompanyForm: () => <p>dados gerais</p> }))
 vi.mock('@/features/companies/components/theme/CompanyThemeForm', () => ({ CompanyThemeForm: () => <p>tema</p> }))
 vi.mock('@/features/companies/components/RegionsPanel', () => ({ RegionsPanel: () => <p>regionais</p> }))
-vi.mock('@/features/companies/components/BranchesPanel', () => ({ BranchesPanel: () => <p>filiais</p> }))
+vi.mock('@/features/companies/components/BranchesPanel', () => ({ BranchesPanel: ({ target }: { target: { apiBase: string } }) => <p>filiais {target.apiBase}</p> }))
 
 import { CompanyDetailPage } from '@/features/companies/components/CompanyDetailPage'
 
@@ -35,13 +36,14 @@ describe('cadastro da empresa em abas', () => {
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Filiais' }))
     expect(window.location.search).toBe('?aba=filiais')
     expect(screen.getByRole('tab', { name: 'Filiais' }).getAttribute('aria-selected')).toBe('true')
-    expect(visiblePanel()).toBe('filiais')
+    // A Administração continua falando com /companies/{id} (companies.* e branches.*).
+    expect(visiblePanel()).toBe('filiais /companies/c1')
   })
 
   it('empresa nova: só os dados gerais, sem abas', () => {
     render(<CompanyDetailPage id={null} />)
     expect(screen.queryByRole('tablist')).toBeNull()
     expect(visiblePanel()).toBe('dados gerais')
-    expect(screen.queryByText('filiais')).toBeNull()
+    expect(screen.queryByText(/^filiais/)).toBeNull()
   })
 })

@@ -12,10 +12,10 @@ import { TextField } from "@/components/zaturno/text-field"
 import { CoordinatesInput } from "@/components/crm/coordinates-input"
 import { branchInputSchema, UF_LIST, type BranchData, type BranchInput } from "../schemas"
 import type { BranchDto } from "../types"
-import { useRegions } from "../hooks/useCompanies"
+import { useRegions, type CompanyApiTarget } from "../hooks/useCompanies"
 
 interface BranchFormDialogProps {
-    companyId: string
+    target: CompanyApiTarget
     open: boolean
     branch: BranchDto | null
     saving: boolean
@@ -32,10 +32,10 @@ const NO_REGION = "sem-regional"
 
 const empty: BranchInput = { codigo: "", nome: "", cidade: "", uf: "SP", regionalId: null, endereco: "", latitude: null, longitude: null, ativa: true }
 
-export function BranchFormDialog({ companyId, open, branch, saving, onOpenChange, onSubmit }: BranchFormDialogProps) {
+export function BranchFormDialog({ target, open, branch, saving, onOpenChange, onSubmit }: BranchFormDialogProps) {
     const form = useForm<BranchInput, unknown, BranchData>({ resolver: zodResolver(branchInputSchema), defaultValues: empty, mode: "onChange" })
     const { register, formState, reset, watch, setValue } = form
-    const { data: regions = [] } = useRegions(open ? companyId : null)
+    const { data: regions = [] } = useRegions(open ? target : null)
     // Ativas + a atual (mesmo inativa), para não perder o valor ao editar.
     const regionOptions = regions.filter((region) => region.ativa || region.id === branch?.regionalId)
     const latitude = watch("latitude")

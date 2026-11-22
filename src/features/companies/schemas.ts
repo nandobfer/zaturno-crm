@@ -43,6 +43,13 @@ export type CompanyInput = z.infer<typeof companyInputSchema>
 export const companyUpdateSchema = companyInputSchema.partial()
 export type CompanyUpdate = z.infer<typeof companyUpdateSchema>
 
+/**
+ * Cadastro da PRÓPRIA empresa (ZC-17, `PATCH /api/{slug}/company`): dados e tema, nunca "Empresa ativa" — o campo
+ * enviado é descartado (fica na Administração).
+ */
+export const ownCompanyUpdateSchema = companyUpdateSchema.omit({ ativa: true })
+export type OwnCompanyUpdate = z.infer<typeof ownCompanyUpdateSchema>
+
 export const UF_LIST = [
     "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA", "PB", "PR", "PE", "PI", "RJ", "RN",
     "RS", "RO", "RR", "SC", "SP", "SE", "TO",

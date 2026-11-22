@@ -54,7 +54,7 @@ vi.mock('@/lib/db/models/CompanyPlanUsage', () => ({
 }))
 vi.mock('@/features/plans/services/plans-service', () => ({ toPublicPlan: (plan: PlanDto) => plan }))
 
-import { assertCanAdd, assertQuotaAvailable, consumeQuota, getCompanyPlanOverview, PlanLimitError } from '@/features/company-plan/services/plan-limits'
+import { assertCanAdd, assertQuotaAvailable, consumeQuota, getCompanyPlanOverview, getTotalFeatureUsage, PlanLimitError } from '@/features/company-plan/services/plan-limits'
 
 const COMPANY = new Types.ObjectId().toString()
 const lua = (beneficios: PlanDto['beneficios']): PlanDto => ({ id: 'lua', nome: 'Lua', publico: '', precoMensal: 0, precoAnualMensal: 0, precoAnualTotal: 0, beneficios, destaque: false, padrao: true, ativo: true })
@@ -108,6 +108,23 @@ describe('limites de total (usuários, clientes, filiais)', () => {
     mocks.plan = lua([{ rotulo: '3 filiais', feature: 'filiais', valor: 3 }])
     await assertCanAdd(COMPANY, 'filiais')
     expect(mocks.branches).toHaveBeenCalledWith(expect.objectContaining({ ativa: true }))
+  })
+})
+
+describe('indicador de filiais em Cadastros › Empresa (ZC-17)', () => {
+  it('usa a MESMA contagem da guarda (só filiais ativas) e o mesmo limite: o indicador cheio é o bloqueio', async () => {
+    mocks.plan = lua([{ rotulo: '2 filiais', feature: 'filiais', valor: 2 }])
+    mocks.branches.mockResolvedValue(2)
+    const usage = await getTotalFeatureUsage(COMPANY, 'filiais')
+    expect(usage).toEqual({ item: { feature: 'filiais', label: expect.any(String), limite: 2, usado: 2, janela: null }, limiares: { alerta: 80, critico: 95 } })
+    expect(mocks.branches).toHaveBeenCalledWith({ companyId: new Types.ObjectId(COMPANY), ativa: true })
+    await expect(assertCanAdd(COMPANY, 'filiais')).rejects.toBeInstanceOf(PlanLimitError)
+  })
+
+  it('sem limite declarado: limite nulo (Ilimitado)', async () => {
+    mocks.plan = lua([])
+    mocks.branches.mockResolvedValue(4)
+    expect((await getTotalFeatureUsage(COMPANY, 'filiais')).item).toMatchObject({ limite: null, usado: 4 })
   })
 })
 

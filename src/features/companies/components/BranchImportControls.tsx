@@ -7,19 +7,24 @@ import { SpreadsheetImportPreviewDialog } from "@/features/spreadsheet-import/co
 import { ImportMenu } from "@/features/spreadsheet-import/components/ImportMenu"
 import { ImportChangedValue } from "@/features/spreadsheet-import/components/ImportChangedValue"
 import type { BranchImportRowData } from "../services/branch-import"
-import { companyKeys } from "../hooks/useCompanies"
+import { companyKeys, type CompanyApiTarget } from "../hooks/useCompanies"
+import { companyPlanKeys } from "@/features/company-plan/hooks/company-plan-keys"
+import { companyDirectoryKeys } from "../hooks/useCompanyDirectory"
 
-/** Importar planilha de filiais e regionais (permissão própria `branches.import`). */
-export function BranchImportControls({ companyId }: { companyId: string }) {
+/** Importar planilha de filiais e regionais (permissão própria: `branches.import` ou, na empresa, `company.branches.import`). */
+export function BranchImportControls({ target }: { target: CompanyApiTarget }) {
     const queryClient = useQueryClient()
+    const { cacheId: companyId, apiBase } = target
     const workflow = useSpreadsheetImportWorkflow<BranchImportRowData>({
-        baseUrl: `/companies/${companyId}/branches/import`,
+        baseUrl: `${apiBase}/branches/import`,
         templateFilename: "modelo-filiais.xlsx",
         entityLabel: "filiais",
         onImportSuccess: () => {
             void queryClient.invalidateQueries({ queryKey: companyKeys.branches(companyId) })
             void queryClient.invalidateQueries({ queryKey: companyKeys.regions(companyId) })
             void queryClient.invalidateQueries({ queryKey: companyKeys.all })
+            void queryClient.invalidateQueries({ queryKey: companyPlanKeys.all })
+            void queryClient.invalidateQueries({ queryKey: companyDirectoryKeys.all })
         },
     })
 

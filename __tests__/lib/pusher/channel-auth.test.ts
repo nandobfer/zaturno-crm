@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { buildAuthContext, buildCompanyContext } from '@/lib/auth/context'
 import { isChannelAuthorized, parseChannel, type ChannelAuthDeps } from '@/lib/pusher/channel-auth'
-import { IDS, makeCompany, makeUser, vinculo } from '../../helpers/auth'
+import { IDS, makeCompany, makeRoleRow, makeUser, vinculo } from '../../helpers/auth'
 
 function deps(canAccessConversation = true): ChannelAuthDeps {
   return {
@@ -23,6 +23,16 @@ describe('autorização dos canais privados', () => {
     const channel = `private-company-${IDS.companyA}-all`
     expect(await isChannelAuthorized(auth(['diretoria']), channel, deps())).toBe(true)
     expect(await isChannelAuthorized(auth(['vendedor']), channel, deps())).toBe(false)
+  })
+
+  it('Cadastros da empresa (ZC-17) não abrem o -all: o canal leva eventos de funil, conversas e campanhas', async () => {
+    const onlyKeys = (keys: string[]) => buildAuthContext(makeUser([], [vinculo(IDS.companyA)], { cargos: [makeRoleRow('perfil-teste', { permissoes: keys })] }))
+    for (const key of ['company.data.view', 'company.branches.edit', 'company.branches.import', 'company.users.view']) {
+      expect(await isChannelAuthorized(onlyKeys([key]), `private-company-${IDS.companyA}-all`, deps())).toBe(false)
+      expect(await isChannelAuthorized(onlyKeys([key]), `private-company-${IDS.companyA}-branch-${IDS.branch1}`, deps())).toBe(false)
+    }
+    // Com uma chave de recurso (ex.: Meu plano), o indicador de filiais acompanha o consumo em tempo real.
+    expect(await isChannelAuthorized(onlyKeys(['company.data.view', 'company_plan.view']), `private-company-${IDS.companyA}-all`, deps())).toBe(true)
   })
 
   it('canal de filial: só filiais do escopo do usuário', async () => {

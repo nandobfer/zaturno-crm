@@ -2,7 +2,8 @@
 
 Dentro do CRM (`/[slug]/...`), a área **Cadastros** do menu tem, além de Produtos, Estoque e Clientes:
 
-- **Empresa** (`/[slug]/empresa`, `company.data.view`): a própria empresa edita o cadastro.
+- **Empresa** (`/[slug]/empresa`; menu com `company.data.view`, `company.branches.edit` ou `company.branches.import`):
+  a própria empresa cuida do cadastro, do tema, das regionais e das filiais.
 - **Usuários** (`/[slug]/usuarios`, `company.users.view`): as pessoas vinculadas à empresa, com convite por e-mail.
 
 Nada disso passa pela Administração global: as chaves `companies.*`/`users.*` não abrem estas telas e as chaves da
@@ -10,14 +11,43 @@ empresa não abrem a Administração. Chaves e guardas em `permissions.md` (matr
 
 ## Empresa (`CompanyDataPage`)
 
-- Mesmo `CompanyForm` da Administração com `variant="own"`: só **nome** e **identificador** (schema
-  `ownCompanySchema`, o mesmo da rota). "Empresa ativa", Tema, Regionais e Filiais continuam em
-  `/administracao/empresas/{id}`.
-- A empresa é sempre a do slug: `GET`/`PATCH /api/{slug}/company` (`withCompanyRoute`), nunca um id na query.
-  `ativa` enviado é descartado. Gravação por `updateCompany` (slug único e não reservado → 409 `SLUG_TAKEN`;
-  auditoria `Empresa`/`ATUALIZAR`; evento de identidade).
-- Trocar o identificador pede confirmação ("Trocar o endereço do CRM?") e leva para `/{novo}/empresa`.
-- Sem `company.data.edit`: formulário em leitura, sem Salvar/Desfazer.
+As **mesmas quatro abas** da Administração (`CompanySectionTabs`, aba na URL `?aba=`, painéis montados e animados com
+Framer Motion):
+
+| Aba | Quem vê | Conteúdo |
+|---|---|---|
+| Dados gerais | `company.data.view` | `CompanyForm variant="own"`: só **nome** e **identificador**; abaixo, com `company_plan.view`, o card do plano (`PlanSummaryCard`, "Alterar plano" leva ao Meu plano com `company_plan.manage`) |
+| Tema | `company.data.view` | `CompanyThemeForm`: cores, fundo do menu, descrição, ícone, logo e capa |
+| Regionais | `company.data.view`, `company.branches.edit` ou `company.branches.import` | `RegionsPanel` (criar/editar com `company.branches.edit`) |
+| Filiais | idem | indicador "Filiais" do plano (usadas / limite, barra pelos limiares, tempo real) + `BranchesPanel` (editar com `company.branches.edit`, importar planilha com `company.branches.import`) |
+
+- Aba fora das permitidas cai na primeira visível; sem `company.data.view` o cadastro da empresa nem é lido.
+- "Empresa ativa" e a troca manual de plano continuam só em `/administracao/empresas/{id}`.
+- A empresa é sempre a do slug (`withCompanyRoute`), nunca um id na query ou no corpo:
+
+| Rota | Permissão |
+|---|---|
+| `GET /api/{slug}/company` | `company.data.view` |
+| `PATCH /api/{slug}/company` (dados ou tema; `ownCompanyUpdateSchema`, `ativa` descartado) | `company.data.edit` |
+| `POST /api/{slug}/company/logo`; `POST`/`PATCH`/`DELETE .../company/cover` | `company.data.edit` |
+| `GET .../company/regions`, `GET .../company/branches`, `GET .../company/branches/usage` | qualquer de `company.data.view`, `company.branches.edit`, `company.branches.import` |
+| `POST .../company/regions`, `PATCH .../company/regions/{id}`, `POST .../company/branches`, `PATCH .../company/branches/{id}` | `company.branches.edit` |
+| `GET .../company/branches/import/template`, `POST .../import/validate`, `POST .../import` | `company.branches.import` |
+
+- Os serviços são os da Administração (`company-service`, `region-service`, `branch-service`, `branch-import`), sem
+  regra nova: filial/regional de outra empresa → 404 (busca por `{ _id, companyId }`); criar ou reativar filial ativa
+  e importar em lote passam por `assertCanAdd("filiais")` → 409 `PLAN_LIMIT_REACHED` (o aviso global abre sozinho);
+  auditoria `Empresa`/`Filial`/`Regional` com a empresa.
+- `GET .../company/branches/usage` responde `getTotalFeatureUsage(companyId, "filiais")`: a mesma contagem da guarda
+  (`countTotalFeature`, só filiais ativas) e o mesmo limite — indicador e bloqueio nunca divergem.
+- Trocar o identificador pede confirmação ("Trocar o endereço do CRM?") e leva para `/{novo}/empresa`, mantendo a aba;
+  o cache do endereço antigo não é removido na hora (a tela ainda o observa até navegar) e expira sozinho.
+- Gravar ou importar filial/regional invalida também os filtros e seletores do CRM (`companyDirectoryKeys`: filiais,
+  resumo "possui filiais" e membros), para Clientes, Funil etc. não ficarem com a lista antiga.
+- Tempo real do indicador de filiais: só para quem também tem uma chave de recurso da empresa (ex.: `company_plan.view`);
+  as chaves de Cadastros da empresa não abrem o canal `-all`, que leva eventos de outros módulos.
+- Sem `company.data.edit`: Dados gerais e Tema em leitura; sem `company.branches.edit`, regionais e filiais em
+  leitura.
 
 ## Usuários (`CompanyUserList`)
 

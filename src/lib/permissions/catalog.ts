@@ -243,8 +243,17 @@ export const PERMISSION_TREE = [
                 label: "Empresa (dados gerais)",
                 viewKey: "company.data.view",
                 children: [
-                    { key: "company.data.view", label: "Ver o cadastro da empresa (nome e identificador)" },
-                    { key: "company.data.edit", label: "Alterar o nome e o identificador (endereço) da empresa", sensitive: true },
+                    { key: "company.data.view", label: "Ver o cadastro da empresa (dados gerais, tema, regionais e filiais)" },
+                    { key: "company.data.edit", label: "Alterar nome, identificador e tema (cores, logo e capa) da empresa", sensitive: true },
+                ],
+            },
+            {
+                id: "empresa-filiais",
+                label: "Filiais e regionais da empresa",
+                viewKey: "company.data.view",
+                children: [
+                    { key: "company.branches.edit", label: "Cadastrar e editar filiais e regionais desta empresa" },
+                    { key: "company.branches.import", label: "Importar planilha de filiais e regionais desta empresa", sensitive: true },
                 ],
             },
             {
