@@ -10,7 +10,13 @@ vi.mock('framer-motion', async () => {
     for (const key of ['initial', 'animate', 'exit', 'transition', 'variants', 'layout', 'whileHover', 'whileTap']) delete rest[key]
     return rest
   }
-  const motion = new Proxy({}, { get: (_, tag: string) => React.forwardRef((props: Record<string, unknown>, ref) => React.createElement(tag, { ...strip(props), ref })) })
+  const motion = new Proxy({}, {
+    get: (_, tag: string) => {
+      const Component = React.forwardRef((props: Record<string, unknown>, ref) => React.createElement(tag, { ...strip(props), ref }))
+      Component.displayName = `motion.${tag}`
+      return Component
+    },
+  })
   return { motion, AnimatePresence: ({ children }: { children: React.ReactNode }) => children, useReducedMotion: () => true }
 })
 

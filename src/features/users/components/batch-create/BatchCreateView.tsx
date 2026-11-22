@@ -36,13 +36,17 @@ export function BatchCreateView() {
     // Texto gravado pelo "×" da revisão: essa mudança não descarta a revisão (ela é atualizada no lugar).
     const textoDaRemocao = useRef<string | null>(null)
 
-    useEffect(() => {
-        const subscription = form.watch((values, { name }) => {
-            if (name === "texto" && values.texto === textoDaRemocao.current) return
-            setRevisao(null)
-        })
-        return () => subscription.unsubscribe()
-    }, [form])
+    useEffect(
+        () =>
+            form.subscribe({
+                formState: { values: true },
+                callback: ({ values, name }) => {
+                    if (name === "texto" && values.texto === textoDaRemocao.current) return
+                    setRevisao(null)
+                },
+            }),
+        [form],
+    )
 
     const revisar = form.handleSubmit(async (data) => {
         const result = await review.mutateAsync(data).catch(() => null)

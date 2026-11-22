@@ -233,6 +233,27 @@ prévias e ambientes em container Docker.
   entre requisições, nada de processos longos);
 - configuração exclusivamente por variáveis de ambiente.
 
+### Versão do Next fixada: 16.4.5
+
+**Decisão**: `next` e `eslint-config-next` ficam fixados em `16.4.5`, sem `^`/`~` no
+`package.json`.
+
+**Motivo**: com o `16.1.4`, o `next build` da imagem Docker (Turbopack) travava em *"Creating an
+optimized production build"* de forma silenciosa: nenhum artefato novo em `.next`, nenhuma linha
+nova no log, cerca de 10,7 GB de RSS e o processo queimando CPU em kernel — refault de página
+(~19 mil falhas *major* por 10 s, ~185 MB/s relidos do disco) até o `timeout` do job de deploy.
+É o mesmo defeito que o Opex sofreu com o Turbopack dessa versão (panic interno) e resolveu
+atualizando para a `16.4.5`.
+
+**Implicações**:
+- trocar de versão não é um ajuste isolado: altera `package.json`, regenera o `pnpm-lock.yaml` e
+  exige validação com `tsc --noEmit`, `eslint` e os testes afetados;
+- `eslint-config-next` sempre acompanha a versão do `next` (as regras de hooks mudam junto);
+- o `Dockerfile` já fixa `NEXT_CPU_COUNT=2` e `NODE_OPTIONS=--max-old-space-size=4096` no estágio
+  de build por causa do host de memória curta — o limite do heap JS, porém, não contém o consumo do
+  Turbopack (Rust), então uma build que estoure a memória do host aparece como travamento, não
+  como erro.
+
 ## Segurança
 
 ### Proteção de Rotas
