@@ -120,6 +120,29 @@ describe("barra superior da moldura (#188)", () => {
         expect(mocks.signOut).toHaveBeenCalled()
     })
 
+    it("menu do usuário: tema acima de Meu perfil, com o ativo marcado, troca na hora e o menu continua aberto (ZC-18)", () => {
+        document.documentElement.dataset.themeMode = "default"
+        renderShell()
+        fireEvent.pointerDown(screen.getByRole("button", { name: "Menu do usuário (Ana Souza)" }), { button: 0, ctrlKey: false })
+        const group = screen.getByRole("group", { name: "Tema" })
+        const options = within(group).getAllByRole("menuitemradio")
+        expect(options.map((option) => option.textContent)).toEqual(["Padrão", "Claro", "Escuro"])
+        expect(options.map((option) => option.getAttribute("aria-checked"))).toEqual(["true", "false", "false"])
+        // Ordem: tema → Meu perfil.
+        expect(group.compareDocumentPosition(screen.getByRole("menuitem", { name: "Meu perfil" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+        fireEvent.click(within(group).getByRole("menuitemradio", { name: "Claro" }))
+        expect(document.documentElement.dataset.themeMode).toBe("light")
+        expect(document.documentElement.dataset.theme).toBe("light")
+        expect(document.cookie).toContain("sp-theme-mode=light")
+        // Escolher o tema não fecha o menu: dá para trocar de novo na hora.
+        expect(within(screen.getByRole("group", { name: "Tema" })).getByRole("menuitemradio", { name: "Claro" }).getAttribute("aria-checked")).toBe("true")
+        fireEvent.click(screen.getByRole("menuitemradio", { name: "Escuro" }))
+        expect(document.documentElement.dataset.themeMode).toBe("dark")
+        expect(screen.getByRole("menuitemradio", { name: "Escuro" }).getAttribute("aria-checked")).toBe("true")
+        expect(screen.getByRole("menuitem", { name: "Sair" })).toBeTruthy()
+    })
+
     it("rodapé de toda página: \"Zaturno · {ano}\"", () => {
         renderShell()
         expect(screen.getByRole("contentinfo").textContent).toBe(`Zaturno · ${new Date().getFullYear()}`)

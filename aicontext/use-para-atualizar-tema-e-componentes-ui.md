@@ -140,8 +140,9 @@ visual.
 - O modo escuro do Tailwind segue `data-theme` (`@custom-variant dark` em `tokens/tailwind.css`), não mais
   a classe `.dark`.
 - **Escuro é o padrão** (ZC-3): `AVAILABLE_THEME_MODES` = Padrão, Claro e Escuro; sem escolha ou com valor
-  inválido no cookie, vale o Escuro (`defaultThemeMode`). O seletor fica no rodapé do menu lateral
-  (`useThemeMode`): troca na hora (`applyThemeMode` do DS no `<html>`) e guarda no cookie.
+  inválido no cookie, vale o Escuro (`defaultThemeMode`). O seletor fica no menu do usuário (avatar na barra
+  superior), acima de "Meu perfil" (`ThemeMenuGroup`, ZC-18; `useThemeMode`): troca na hora (`applyThemeMode` do DS
+  no `<html>`) e guarda no cookie.
 - Telas não usam cor fixa clara sem par escuro: aviso/estado usa os tokens (`bg-warning`/`text-warning`,
   `bg-danger`/`text-danger`, `bg-success`, `bg-information`, `bg-discovery`, `border-danger`,
   `border-[var(--crm-border-warning)]`…). A paleta do WhatsApp Web (`--color-wa-*` no `globals.css`) tem o par do
@@ -468,8 +469,10 @@ não são usados: não têm barra neutra separada do menu, trilho de ícones nem
   divisor vertical e o **menu do usuário**. Notificações e ajuda ainda não existem: `InDevelopmentButton`
   (esmaecido, `aria-disabled`, dica "(em desenvolvimento)", não faz nada).
 - **Menu do usuário** (`UserMenu`): avatar, nome e cargos (estes a partir de 768px); ao abrir, nome e
-  e-mail, **Administração** (a primeira tela dela que a pessoa acessa, `adminHomeHref`; some sem
-  acesso), a versão do sistema (`APP_VERSION`) e **Sair**, o único Sair do sistema.
+  e-mail, **Tema** (Padrão/Claro/Escuro em `menuitemradio` com `aria-checked`, sob o rótulo "Tema"; escolher troca
+  na hora e o menu **continua aberto**, ZC-18), **Meu perfil** (`/perfil`), **Administração** (a primeira tela dela
+  que a pessoa acessa, `adminHomeHref`; some sem acesso), a versão do sistema (`APP_VERSION`) e **Sair**, o único
+  Sair do sistema.
 - Abaixo de 1024px, o botão à esquerda abre o menu lateral.
 
 ### Menu lateral (`AppSidebar`)
@@ -492,8 +495,8 @@ não são usados: não têm barra neutra separada do menu, trilho de ícones nem
 - **Trilho**: "Recolher menu"/"Expandir menu" no rodapé (só no computador) alterna 240px ↔ 64px. A escolha
   fica no cookie `crm-sidebar-collapsed`, lido no layout raiz (`SidebarPreferenceProvider`): a página já
   abre no estado certo. O Atendimento recolhe ao entrar e devolve ao sair, sem mudar a escolha.
-- **Rodapé**: "TEMA" com Padrão/Claro/Escuro (ver "Tema de cada pessoa"); no trilho, um botão só que passa
-  para o próximo tema.
+- **Rodapé**: só "Recolher menu"/"Expandir menu", no computador; no celular o menu lateral não tem rodapé. O
+  tema fica no menu do usuário (ver "Tema de cada pessoa").
 - **Cores** (`.crm-sidebar` em `src/styles/zaturno/crm.css`, pelo `data-theme-mode` do `<html>`): Padrão =
   no hub e na administração, o verde do painel da plataforma com o item ativo no neon e texto escuro; dentro de
   um CRM, tom escuro da cor da empresa com o item ativo na cor dela; Claro = neutro claro, Escuro = neutro

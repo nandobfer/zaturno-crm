@@ -31,7 +31,7 @@ import { AppSidebar } from "@/features/layout/components/AppSidebar"
 import { COMPANY_AREAS, COMPANY_NAV } from "@/features/layout/navigation"
 import type { NavBadges } from "@/features/layout/types"
 
-function renderSidebar(options: { collapsed?: boolean; badges?: NavBadges; onToggle?: () => void } = {}) {
+function renderSidebar(options: { collapsed?: boolean; canCollapse?: boolean; badges?: NavBadges; onToggle?: () => void } = {}) {
     return render(
         <AppSidebar
             scope="company"
@@ -40,7 +40,7 @@ function renderSidebar(options: { collapsed?: boolean; badges?: NavBadges; onTog
             basePath="/acme"
             navLabel="Menu principal"
             collapsed={options.collapsed ?? false}
-            canCollapse
+            canCollapse={options.canCollapse ?? true}
             onToggleCollapsed={options.onToggle ?? (() => {})}
             badges={options.badges}
         />,
@@ -98,27 +98,32 @@ describe("menu lateral por áreas (#188)", () => {
         expect(JSON.parse(window.localStorage.getItem("crm-sidebar-closed-sections-company") ?? "[]")).toEqual(["vendas"])
     })
 
-    it("trilho: nome na dica, contador vira ponto, seções viram divisores e o tema é um botão só", () => {
+    it("trilho: nome na dica, contador vira ponto, seções viram divisores e o rodapé só tem Expandir menu", () => {
         renderSidebar({ collapsed: true, badges: { unread: 2 } })
         const atendimento = screen.getByRole("link", { name: "Atendimento" })
         expect(atendimento.querySelector("[data-testid='sidebar-badge-dot']")?.textContent).toBe("2 conversas não lidas")
         expect(within(screen.getByRole("navigation", { name: "Menu principal" })).queryByRole("button", { name: "Vendas" })).toBeNull()
         expect(screen.getByRole("group", { name: "Vendas" })).toBeTruthy()
-        fireEvent.click(screen.getByRole("button", { name: "Tema: Padrão. Trocar para Claro" }))
-        expect(document.documentElement.dataset.themeMode).toBe("light")
+        // O tema mudou para o menu do usuário (ZC-18): nada de botão de tema no trilho.
+        expect(screen.queryByRole("button", { name: /^Tema/ })).toBeNull()
         expect(screen.getByRole("button", { name: "Expandir menu" })).toBeTruthy()
     })
 
-    it("rodapé: \"TEMA\" com Padrão/Claro/Escuro e \"Recolher menu\"", () => {
+    it("rodapé: só \"Recolher menu\", sem o tema (ZC-18)", () => {
         const onToggle = vi.fn()
         renderSidebar({ onToggle })
-        const themes = screen.getByRole("radiogroup", { name: "Tema" })
-        expect(Array.from(themes.querySelectorAll("[role=radio]")).map((radio) => radio.textContent)).toEqual(["Padrão", "Claro", "Escuro"])
-        fireEvent.click(screen.getByRole("radio", { name: "Claro" }))
-        expect(document.documentElement.dataset.themeMode).toBe("light")
-        expect(document.cookie).toContain("sp-theme-mode=light")
+        const sidebar = screen.getByTestId("app-sidebar")
+        expect(within(sidebar).queryByRole("radiogroup", { name: "Tema" })).toBeNull()
+        expect(within(sidebar).queryByText("Tema")).toBeNull()
         fireEvent.click(screen.getByRole("button", { name: "Recolher menu" }))
         expect(onToggle).toHaveBeenCalled()
+    })
+
+    it("celular (sem recolher): o menu lateral não tem rodapé", () => {
+        renderSidebar({ canCollapse: false })
+        expect(screen.queryByRole("button", { name: "Recolher menu" })).toBeNull()
+        expect(screen.queryByRole("button", { name: "Expandir menu" })).toBeNull()
+        expect(screen.getByTestId("app-sidebar").querySelector(".border-t")).toBeNull()
     })
 
     it("carregando permissões: 6 linhas de esqueleto anunciadas", () => {

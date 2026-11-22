@@ -8,10 +8,11 @@ import { signOut } from "@/features/auth/session-client"
 import { useCurrentUser } from "@/features/users/hooks/useCurrentUser"
 import { usePermissions } from "@/features/users/hooks/usePermissions"
 import { adminHomeHref } from "../../navigation"
+import { ThemeMenuGroup } from "./ThemeMenuGroup"
 
 /**
  * Menu do usuário na barra superior (#188): avatar, nome e cargos (estes a partir de 768px). Ao abrir: nome e
- * e-mail, Meu perfil (#298), Administração (só para quem acessa alguma tela dela), a versão do sistema e Sair — o único Sair.
+ * e-mail, o tema (Padrão/Claro/Escuro, ZC-18), Meu perfil (#298), Administração (só para quem acessa alguma tela dela), a versão do sistema e Sair — o único Sair.
  */
 export function UserMenu() {
     const { data: me } = useCurrentUser()
@@ -47,6 +48,8 @@ export function UserMenu() {
                     <span className="truncate text-sm font-semibold text-foreground">{me?.nome}</span>
                     <span className="truncate text-xs text-muted-foreground">{me?.email}</span>
                 </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <ThemeMenuGroup />
                 <DropdownMenuSeparator />
                 <DropdownMenuItem asChild>
                     <Link href="/perfil">
