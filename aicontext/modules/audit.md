@@ -27,6 +27,13 @@ A área dos alunos (`learning.md`, "Aprender — área dos alunos") registra o *
 `RECOMECAR` (`dadosNovos.aulasApagadas`). "Desmarcar conclusão" e as gravações de posição **não** são auditadas
 (só log Pino).
 
+## Plano da empresa (ZC-12)
+
+A troca do plano de uma empresa (manual pela administração, mudança do plano padrão, plano descontinuado/reativado ou
+ajuste automático na leitura) registra a entidade `PlanoEmpresa` ("Plano da empresa", com empresa; `entidadeId` = id da
+empresa) com a ação `ATUALIZAR`; o ajuste automático grava `userId: "system"` e `dadosNovos.motivo`. A gravação dos
+planos continua em `PlanosPlataforma`/`ATUALIZAR` (agora com os limiares) — `modules/company-plan.md`.
+
 ## Filtros (na URL, `useUrlFilters`)
 
 | Parâmetro URL | Filtro | Origem das opções |

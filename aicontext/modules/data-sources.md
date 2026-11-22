@@ -197,6 +197,13 @@ com `z.toJSONSchema`; Swagger em `/api/docs`). `entrada` é slug reservado.
   só acha os tokens dela). A opção "API de entrada" fica disponível para todas as entidades; a linha da
   entidade mostra "Último envio em …".
 
+### Limite de clientes do plano na API de entrada (ZC-12)
+
+Lote de clientes cujos clientes novos passariam do limite "Clientes cadastrados" do plano da empresa é **recusado
+inteiro**, inclusive as atualizações (nada é gravado): 409 `PLAN_LIMIT_REACHED` com `details` (limite, necessário,
+saldo), `markSyncFailure` (aparece na aba Fontes de dados) e log `warn`. O bloqueio dura até o consumo ou o plano mudar
+(cada lote é conferido de novo). Documentado no OpenAPI. Regras em `modules/company-plan.md`.
+
 ## Histórico de compras guardado (`client_purchases`)
 
 Base do Agente Garimpeiro e do filtro "Comprou o produto": os itens das cotações aceitas na conversão

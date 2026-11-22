@@ -393,7 +393,12 @@ no Mongo (`disparo.lease`, 2 min; solto só pelo dono):
 
 1. **Sem número** da empresa → pendentes falham `WHATSAPP_NOT_CONFIGURED`, a campanha conclui com
    `disparo.motivoConclusao` (o mesmo acontece ao remover o número — `dispatch/number-removed.ts`).
-2. Agendada → **Em envio** (`iniciadoEm`). Sem pendentes → **Concluída**.
+2. Agendada → **Em envio** (`iniciadoEm`). Sem pendentes → **Concluída**. Na primeira entrada em disparo, a campanha
+   consome do plano da empresa 1 de "Campanhas por mês" e o público inteiro de "Destinatários de campanhas por mês"
+   (`dispatch/plan-quota.ts`, ZC-12, `modules/company-plan.md`); sem saldo → **pausa automática `PLAN_LIMIT`** ("Limite
+   do plano atingido…", decisão do dono) e nada é enviado. Aprovar confere o saldo (público que não cabe → 409
+   `PLAN_LIMIT_REACHED` e o público congelado é descartado); "Disparar agora" consome; "Retomar" de uma campanha que
+   ainda não disparou só confere; retomar a que já disparou não conta de novo.
 3. Fora da **janela** (dias úteis, janela recortada a 08:00–18:00, Brasília — `nextSendSlot`) espera.
 4. Template deixou de estar aprovado → pausa `TEMPLATE_DISABLED`.
 5. **Cota de 24 h** da WABA: limite do tier (`limiteTier` do número) menos os destinatários distintos

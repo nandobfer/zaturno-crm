@@ -189,28 +189,45 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   novo ao abrir.
 - **Teste de conexão**: confirma que o tema é lido (cor e quantos arquivos foram enviados).
 
-### Planos (planos da página de apresentação, ZC-9)
+### Planos (planos da plataforma, ZC-9/ZC-12)
 
 > **Decisão do dono (ZC-9, issue #17, 21/11/2026, no planejamento):** os preços não ficam "Sob consulta": nova
 > integração "Planos" para configurar o **valor certo** e os benefícios; lista **sem limite, com no mínimo 1 plano**;
 > o botão de cada card na página fica **"Em desenvolvimento"**; permissões **`integrations.planos.view` + `.edit`**.
+>
+> **ZC-12 (issue #22):** os planos passam a valer para as empresas (`modules/company-plan.md`): plano padrão, benefícios
+> ligados a features reais com limite, preço mensal e anual, limiares de alerta globais.
 
 - Integração só de configuração, global, em `/administracao/integracoes/planos`, card próprio
   `components/planos/PlansSettingsCard` (sem campos públicos nem segredos no catálogo, sem `explore`). `edit` sensível.
-- **Dados**: `platform_plans` (documento `global`, `version` otimista): lista ordenada de planos com `nome`, `publico`
-  ("Para quem serve"), `preco` (reais, ≥ 0, até dois decimais), `periodo` (`mensal` → "/mês", `anual` → "/ano"),
-  `beneficios` (1 a 20, cada um até 120 caracteres), `destaque` (selo "Mais escolhido", **no máximo um**) e `ativo`.
-  Schema único `features/plans/schemas.ts` (formulário e API): lista vazia → "Cadastre ao menos um plano".
-- **Card**: lista arrastável (`SortableList`; a ordem é a da página), com preço, quantidade de benefícios, selos
-  "Mais escolhido"/"Inativo", interruptor ativo/inativo, editar e excluir (com confirmação; o último plano não sai).
-  "Adicionar plano" e "Editar" abrem o modal (Nome, Preço, Cobrança "Por mês/Por ano", Para quem serve, Benefícios
-  com adicionar/remover, selo e Ativo); marcar o selo tira dos outros. Tudo só vale ao **Salvar** do rodapé único da página
-  (lista inteira com a versão; conflito → 409 e a lista recarrega) ou é desfeito no **Desfazer** do mesmo rodapé; o
-  card não tem botões próprios de salvar/desfazer. Alterações não salvas avisam ao sair.
+- **Dados**: `platform_plans` (documento `global`, `version` otimista):
+  - lista ordenada de planos com `nome`, `publico` ("Para quem serve"), `precoMensal`, `precoAnualMensal` e
+    `precoAnualTotal` (reais, ≥ 0, até dois decimais; os dois do anual precisam conferir por ×12/÷12), `beneficios`
+    (1 a 20: `{ rotulo (até 120), feature, valor }`, feature do catálogo fixo `features/plans/features.ts`, no máximo uma
+    vez por plano; valor inteiro ≥ 0 ou `null` = "Ilimitado"; Usuários ≥ 1; Vaga adicional é preço, sem "Ilimitado"),
+    `destaque` (selo "Mais escolhido", **no máximo um**), `padrao` (**exatamente um**, sempre ativo) e `ativo`;
+  - `limiares: { alerta, critico }` (% globais, padrão 80/95, `alerta < critico`; o bloqueio é sempre em 100%).
+  - Schema único `features/plans/schemas.ts` (formulário e API): lista vazia → "Cadastre ao menos um plano"; sem padrão
+    ou com dois → "Marque exatamente um plano como padrão"; `id` repetido → recusado.
+  - Documento ainda no formato antigo (`preco`/`periodo`, benefícios em texto) é convertido na leitura pela mesma regra
+    da migração `plans-features-and-default` (`utils/legacy.ts`).
+- **Card**: lista arrastável (`SortableList`; a ordem é a da página), com "R$ 50/mês · R$ 540/ano" (ou "Grátis" com tudo
+  em 0), quantidade de benefícios, selos "Plano padrão" (só aqui, nunca na LP), "Mais escolhido" e "Inativo",
+  interruptor ativo/inativo, editar e excluir (com confirmação; o último plano não sai). O padrão não pode ser excluído
+  nem desativado: botões desabilitados com "O plano padrão não pode ser excluído nem desativado. Marque outro plano como
+  padrão antes.".
+  - Modal: Nome, **Preço mensal**, **Plano anual** (Por mês no anual ↔ Total do ano, digitar um calcula o outro em 2
+    casas), Para quem serve, Benefícios (rótulo, feature sem repetir, valor ou "Ilimitado"; 0 avisa que o recurso fica
+    indisponível), **Plano padrão** (marcar tira dos outros e liga Ativo; no padrão salvo fica travado), selo e Ativo.
+  - **Limiares de alerta**: slider de dois pontos (`RangeSlider`, verde/amarelo/vermelho) no mesmo card.
+  - Tudo só vale ao **Salvar** do rodapé único da página (lista + limiares com a versão; conflito → 409
+    `VERSION_CONFLICT` e a lista recarrega) ou é desfeito no **Desfazer** do mesmo rodapé; o card não tem botões próprios
+    de salvar/desfazer. Alterações não salvas avisam ao sair.
 - **Rotas**: `GET/PUT /api/integrations/planos/settings` (`.view`/`.edit`). Auditoria `PlanosPlataforma`/`ATUALIZAR`
-  (antes/depois), evento `plans-updated` (`{ version }`) em `private-integration-planos` só depois de gravar.
-- **Página de apresentação**: `getPublicPlans` entrega só os ativos, na ordem; sem nenhum (ou banco fora do ar), a
-  seção Planos e a âncora do topo somem (`modules/landing.md`).
+  (antes/depois, com os limiares), evento `plans-updated` (`{ version }`) em `private-integration-planos` só depois de
+  gravar. Depois de gravar, `applyPlansChange` repercute nas empresas (padrão trocado, plano descontinuado/reativado).
+- **Página de apresentação**: `getPublicPlans` entrega só os ativos, na ordem, sem `padrao`; sem nenhum (ou banco fora do
+  ar), a seção Planos e a âncora do topo somem (`modules/landing.md`).
 
 ### Termos e privacidade (termos de uso versionados, ZC-9)
 

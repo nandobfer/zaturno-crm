@@ -373,6 +373,13 @@ no navegador e no schema). Cabeçalhos normalizados sem acento (`"Razão social"
   contatos termina com exatamente um principal.
 - AuditLog `IMPORTAR` (entidade `ImportacaoClientes`) com `criadas`, `atualizadas` e `recusadas`.
 
+### Limite de clientes do plano (ZC-12)
+
+Cadastrar cliente (tela ou cliente novo criado pelo Atendimento ao vincular contato) e importar planilha passam pelo
+limite "Clientes cadastrados" do plano da empresa (`modules/company-plan.md`). Na importação, a prévia e a gravação
+contam os clientes novos (um por documento); passando do saldo, a importação inteira é bloqueada (409
+`PLAN_LIMIT_REACHED`, "Esta operação precisa de {n}, e restam {saldo}.") e nada é gravado nem auditado.
+
 ## Período da última compra e exportação
 
 - **Filtro "Período da última compra"** na lista de Clientes, ao lado de "Situação de compra" (que continua
