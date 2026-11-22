@@ -14,6 +14,7 @@
 import {
     expandPermissions,
     hasAllPermissions,
+    intersectPermissions,
     hasAnyPermission,
     hasPermission,
     intersectAccess,
@@ -41,6 +42,11 @@ type IdLike = { toString(): string }
 export interface CompanyLinkRow {
     companyId: IdLike
     filiais?: IdLike[]
+    /**
+     * Perfis NESTA empresa já carregados (ZC-17). Com algum perfil ativo, eles substituem os perfis
+     * globais dentro da empresa; vazio/ausente = valem os globais.
+     */
+    roles?: readonly RoleLike[]
 }
 
 /**
@@ -264,18 +270,48 @@ function filialIdsFor(auth: AuthContext, companyId: string, vinculo: CompanyLink
     return (vinculo?.filiais ?? []).map((id) => id.toString())
 }
 
+/** Perfis ativos do vínculo com a empresa (ZC-17); vazio = valem os perfis globais. */
+export function linkRolesOf(link: CompanyLinkRow | undefined): RoleLike[] {
+    return (link?.roles ?? []).filter((role) => role.ativo !== false)
+}
+
+/**
+ * Perfis EFETIVOS dentro de uma empresa: os do vínculo, quando houver, SUBSTITUEM os globais (ZC-17).
+ * Ao simular um perfil ("visualizar como" cargo), vale o perfil simulado.
+ */
+export function companyRolesOf(auth: AuthContext, link: CompanyLinkRow | undefined): RoleLike[] {
+    if (auth.viewAs?.tipo === "cargo") return auth.roles
+    const linkRoles = linkRolesOf(link)
+    return linkRoles.length > 0 ? linkRoles : auth.roles
+}
+
+/**
+ * Contexto de autorização DENTRO da empresa: troca perfis e permissões pelos da empresa (ZC-17). Empresas,
+ * vínculos, simulação e dados pessoais continuam os globais. Na simulação, as permissões ficam em
+ * INTERSEÇÃO com as reais nesta empresa (`realEffective`), nunca ampliando o acesso.
+ */
+export function companyScopedAuth(auth: AuthContext, link: CompanyLinkRow | undefined, realEffective?: EffectivePermissions): AuthContext {
+    const roles = companyRolesOf(auth, link)
+    const replaced = roles !== auth.roles
+    if (!replaced && !realEffective) return auth
+    const own = replaced || auth.viewAs ? expandPermissions(roles) : auth.effective
+    const effective = realEffective ? intersectPermissions(realEffective, own) : own
+    return { ...auth, roles, ...permissionHelpers(effective) }
+}
+
 /**
  * Monta o contexto da empresa se o usuário tiver vínculo — ou, sem vínculo, se nenhum cargo
  * restringir o escopo `empresa` (acesso a todas; filiais = nenhuma). Senão `null` (→ 404).
  * A empresa já deve ter sido carregada ativa pelo slug.
  */
-export function buildCompanyContext(auth: AuthContext, company: CompanySummary): CompanyContext | null {
-    const vinculo = auth.companyLinks.find((item) => item.companyId.toString() === company.id)
-    if (!vinculo && auth.companyAccess !== "all") return null
+export function buildCompanyContext(globalAuth: AuthContext, company: CompanySummary): CompanyContext | null {
+    const vinculo = globalAuth.companyLinks.find((item) => item.companyId.toString() === company.id)
+    if (!vinculo && globalAuth.companyAccess !== "all") return null
 
-    const realCtx = auth.real ? buildCompanyContext(auth.real, company) : null
-    if (auth.real && !realCtx) return null
+    const realCtx = globalAuth.real ? buildCompanyContext(globalAuth.real, company) : null
+    if (globalAuth.real && !realCtx) return null
 
+    const auth = companyScopedAuth(globalAuth, vinculo, realCtx?.auth.effective)
     const filialIds = filialIdsFor(auth, company.id, vinculo)
     // Cobertura temporária (issue #88): só importa para quem tem a carteira restrita.
     const restrictsPortfolio = restrictedScopes(scopes, auth.roles).includes("carteira")

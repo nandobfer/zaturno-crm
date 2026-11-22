@@ -43,8 +43,27 @@ generalizados** (vários escopos definidos pela aplicação, em vez do escopo fi
 
 ### Cargos globais e empresas
 
-- Cargos e permissões são **globais**: o mesmo catálogo de cargos vale para todas as empresas, e o
-  acesso efetivo do usuário é o mesmo em qualquer empresa que ele acesse.
+- O catálogo de cargos é **global** (o mesmo para todas as empresas). Os perfis **globais** do usuário
+  (`users.atribuicao.roles`) valem em qualquer empresa que ele acesse, **salvo** quando o vínculo com a empresa tem
+  perfis próprios.
+- **Perfil por empresa (ZC-17):** o vínculo (`extra.empresas[]`) pode ter `cargos` (gravado só quando há perfil).
+  Dentro de `/{slug}`, se o vínculo daquela empresa tem perfil ativo, **ele SUBSTITUI os globais** (permissões e
+  escopos `filial`/`carteira`); vínculo sem perfil = valem os globais (todo usuário antigo continua igual). Fora da
+  empresa (`/inicio`, Administração, Aprender, rotas `withAuthRoute`) valem só os globais. O acesso à empresa
+  (`companyAccess`) continua decidido pelos globais.
+  - Ponto único: `buildCompanyContext` troca `ctx.auth` pelo contexto da empresa (`companyScopedAuth`), então
+    `withCompanyRoute`, os canais Pusher e as decisões sobre outro usuário (`loadViewAsTarget` → carteiras, resumo
+    matinal, elegibilidade de vendedor) já respeitam o perfil por empresa. Os perfis do vínculo são carregados com
+    os globais por `withCompanyRoles` (`src/lib/auth/company-roles.ts`) em `loadRealAuthContext` e `loadViewAsTarget`.
+  - "Visualizar como": simulando usuário vale o perfil do alvo na empresa; simulando perfil vale o perfil
+    simulado; nos dois casos em **interseção** com as permissões reais NESSA empresa (`intersectPermissions`).
+  - Navegador: `GET /api/users/me?slug=` devolve perfis, permissões e escopos da empresa; `useCurrentUser` lê o slug
+    do 1º segmento do caminho (rotas reservadas não são empresa) e usa a chave `["current-user", slug]`.
+  - Hierarquia (`canManageUser`): o alvo conta com os perfis globais **mais** os das empresas (todas na
+    Administração; só a da rota na tela da empresa). Excluir perfil usado só num vínculo também dá 409
+    `ROLE_HAS_MEMBERS`.
+  - Perfil que uma **empresa** dá (tela Usuários da empresa) precisa restringir `empresa`
+    (`resolveCompanyAccess([perfil]) === "linked"`, 400 `INVALID_ROLE`).
 - O **acesso à empresa** é controlado pelo escopo **`empresa`** do perfil:
   - algum cargo ativo restringe `empresa` (restrição vence) → só as empresas **vinculadas** ao
     usuário;
@@ -417,6 +436,7 @@ de negócio em `src/features/roles/services/role-service.ts`.
 | Aprender — painel de cursos | `learning.manage` ("Gerenciar cursos", `sensitive`, grupo **Cursos do Aprender** da Administração); o grupo Aprender da tela Perfis usa `roles.view`/`roles.edit` | Menu/RouteGuard `/administracao/cursos` (`learning.manage`); `/api/learning/**` (`learning.manage`, 403 sem ela; global, sem empresa); `GET/PUT /api/roles/{id}/learning-courses` (`roles.view` / `roles.edit` + hierarquia do perfil); canal Pusher `private-learning` (`learning.manage`). Bootstrap: só o Administrador (coringa); nenhum cargo salvo foi reescrito. Ver `learning.md` |
 | Aprender — área dos alunos | **Sem folha nova**: abre para todo usuário logado; quem vê cada curso é decidido **por curso** (`canSeeCourse`: publicado + ao menos uma aula publicada + empresa ativa E perfil ativo liberados; o Administrador vê todos) | Menu/`RouteGuard` da área `learning` (`/aprender/**`, sem exigência de permissão); `/api/learning/me/**` (sessão, sem `permission`; curso/aula não visível → 404 igual); canal Pusher `private-learning-catalog` (qualquer usuário autenticado, payload `{ tipo, cursoId? }`, sem progresso). Ajuda da tela: a empresa de `?empresa=` repete a resolução do slug (ativa + acesso) e é ignorada em silêncio. Ver `learning.md` |
 | Meu perfil | **Sem folha nova**: só exige estar logado; sempre os dados de quem está logado (também no "visualizar como") | Página `/perfil` (fora do `/[slug]`, item "Meu perfil" no menu do avatar; `getAuthEntry`, sem `RouteGuard` de permissão); `PUT /api/users/me/profile` e `POST/DELETE /api/users/me/photo` (`withAuthRoute` sem `permission`; chave da foto só do próprio usuário). A aba Segurança (senha) está "Em desenvolvimento" até o Auth.js. Ver `users-access.md` |
+| Cadastros da empresa (ZC-17) | `company.data.view`, `company.data.edit` (`sensitive`), `company.users.view`, `company.users.edit` (`sensitive`), grupo **Cadastros da empresa**, sem escopo | Menu/RouteGuard `/[slug]/empresa` (`company.data.view`; sem `edit`, só leitura) e `/[slug]/usuarios` (`company.users.view`); `GET`/`PATCH /api/{slug}/company` (`view`/`edit`: nome e identificador; `ativa` é descartado); `GET /api/{slug}/users` (`company.users.view`); `GET .../users/options`, `GET .../users/lookup`, `POST .../users`, `POST .../users/links`, `PATCH`/`DELETE .../users/{id}` (`company.users.edit`). As chaves globais `companies.*`/`users.*` **não** abrem estas telas. Nenhum perfil inicial recebe (o Administrador, pelo coringa). Ver `company-users.md` |
 
 ## Exceções autenticadas deliberadas
 

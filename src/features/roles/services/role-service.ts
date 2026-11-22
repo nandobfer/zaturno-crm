@@ -90,13 +90,21 @@ const auditFields = (role: RoleRow) => ({
 })
 
 /** Usuários (perfil Mongo + atribuição) indexados por perfil. */
-async function membersByRole(): Promise<{ users: AdminUserDto[]; byRole: Map<string, AdminUserDto[]> }> {
+/**
+ * Membros por perfil. `byRole`: perfil GLOBAL (o que a aba Membros administra). `inCompanies`: usuários que têm o
+ * perfil só como perfil de alguma empresa (ZC-17) — contam para impedir a exclusão de um perfil em uso.
+ */
+async function membersByRole(): Promise<{ users: AdminUserDto[]; byRole: Map<string, AdminUserDto[]>; inCompanies: Map<string, number> }> {
     const users = await listUsers()
     const byRole = new Map<string, AdminUserDto[]>()
+    const inCompanies = new Map<string, number>()
     for (const user of users) {
         for (const cargo of user.cargos) byRole.set(cargo.id, [...(byRole.get(cargo.id) ?? []), user])
+        const globais = new Set(user.cargos.map((cargo) => cargo.id))
+        const porEmpresa = new Set(user.empresas.flatMap((link) => link.cargos ?? []).filter((id) => !globais.has(id)))
+        for (const id of porEmpresa) inCompanies.set(id, (inCompanies.get(id) ?? 0) + 1)
     }
-    return { users, byRole }
+    return { users, byRole, inCompanies }
 }
 
 async function loadRole(id: string): Promise<RoleDoc> {
@@ -161,8 +169,12 @@ export async function listRoles(auth: AuthContext, query: RoleListQuery) {
     // A redução vem DEPOIS de ordenar: `ordenarPorPosicao` precisa da `posicao`.
     let roles: Array<Record<string, unknown>>
     if (completo) {
-        const { byRole } = await membersByRole()
-        roles = pagina.map((role) => ({ ...serialize(role), usuariosCount: byRole.get(String(role._id))?.length ?? 0 }))
+        const { byRole, inCompanies } = await membersByRole()
+        roles = pagina.map((role) => ({
+            ...serialize(role),
+            usuariosCount: byRole.get(String(role._id))?.length ?? 0,
+            usuariosEmpresasCount: inCompanies.get(String(role._id)) ?? 0,
+        }))
     } else {
         roles = pagina.map((role) => ({ _id: String(role._id), nome: role.nome, cor: role.cor, ativo: role.ativo }))
     }
@@ -178,7 +190,7 @@ export async function listRoles(auth: AuthContext, query: RoleListQuery) {
 export async function getRole(id: string) {
     const role = await loadRole(id)
     const [row] = await comPosicao([role.toObject()])
-    const { byRole } = await membersByRole()
+    const { byRole, inCompanies } = await membersByRole()
     const authIds = [role.createdBy, role.updatedBy].filter((value): value is string => Boolean(value))
     const perfis = authIds.length
         ? ((await User.find({ authId: { $in: authIds } }).lean()) as unknown as Array<{ authId: string; nome: string }>)
@@ -187,6 +199,7 @@ export async function getRole(id: string) {
     return {
         ...serialize(row!),
         usuariosCount: byRole.get(id)?.length ?? 0,
+        usuariosEmpresasCount: inCompanies.get(id) ?? 0,
         createdByNome: nomePor(role.createdBy),
         updatedByNome: nomePor(role.updatedBy),
     }
@@ -279,8 +292,8 @@ export async function deleteRole(id: string, auth: AuthContext) {
     if (role.slug === ADMIN_ROLE_SLUG) throw new DomainError(403, "O perfil Administrador não pode ser excluído", "ADMIN_PROTECTED")
     await assertCanManage(role, auth, "Você não tem autoridade para excluir este perfil")
 
-    const { byRole } = await membersByRole()
-    const membros = byRole.get(id)?.length ?? 0
+    const { byRole, inCompanies } = await membersByRole()
+    const membros = (byRole.get(id)?.length ?? 0) + (inCompanies.get(id) ?? 0)
     if (membros > 0) {
         throw new DomainError(409, "Não é possível excluir perfil com membros", "ROLE_HAS_MEMBERS", `${membros} usuário(s) associado(s)`)
     }
@@ -397,11 +410,14 @@ export async function setRoleMembers(id: string, membros: string[], auth: AuthCo
 
     // Hierarquia sobre cada usuário tocado; perfil não resolvido bloqueia (fail-closed).
     const envolvidos = [...entrantes, ...saintes]
-    const loaded = new Map((await getRolesByIds(envolvidos.flatMap((user) => user.cargos.map((cargo) => cargo.id)))).map((r) => [r.id, r]))
+    // Perfis globais e por empresa (ZC-17): ninguém mexe em quem tem, em alguma empresa, um perfil acima.
+    const perfisDe = (user: AdminUserDto) => [...new Set([...user.cargos.map((cargo) => cargo.id), ...user.empresas.flatMap((link) => link.cargos ?? [])])]
+    const loaded = new Map((await getRolesByIds(envolvidos.flatMap(perfisDe))).map((r) => [r.id, r]))
     const foraDoAlcance = envolvidos.filter((user) => {
-        const cargos = user.cargos.map((cargo) => loaded.get(cargo.id))
-        if (cargos.some((cargo) => !cargo)) return true
-        return !canManageUser(auth.roles, (cargos as RoleLike[]).filter((cargo) => cargo.ativo !== false))
+        const globais = user.cargos.map((cargo) => loaded.get(cargo.id))
+        if (globais.some((cargo) => !cargo)) return true
+        const cargos = perfisDe(user).map((id) => loaded.get(id)).filter((cargo): cargo is RoleLike => Boolean(cargo))
+        return !canManageUser(auth.roles, cargos.filter((cargo) => cargo.ativo !== false))
     })
     if (foraDoAlcance.length > 0) {
         throw new DomainError(403, "Você não pode alterar perfis de usuários acima do seu", "HIERARCHY", foraDoAlcance.map((user) => user.nome))

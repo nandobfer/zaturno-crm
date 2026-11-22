@@ -284,6 +284,16 @@ describe('PUT/DELETE /api/roles/[id]', () => {
     expect(db.ordem).not.toContain(ID.vendedor)
   })
 
+  it('ZC-17: perfil usado só como perfil de uma empresa também conta como membro (409)', async () => {
+    as(adminCaller())
+    const porEmpresa = { ...member(OTHER_USER, []), empresas: [{ companyId: 'c1', filiais: [], regionais: [], cargos: [ID.vendedor] }] }
+    mocks.listUsers.mockResolvedValue([porEmpresa])
+    const res = await DELETE(req('DELETE', `/${ID.vendedor}`), params(ID.vendedor))
+    expect(res.status).toBe(409)
+    expect((await res.json()).code).toBe('ROLE_HAS_MEMBERS')
+    expect(db.roles.has(ID.vendedor)).toBe(true)
+  })
+
   it('403 sem roles.edit e fora da hierarquia', async () => {
     as(customCaller(['roles.view']))
     expect((await PUT(req('PUT', `/${ID.vendedor}`, { nome: 'X' }), params(ID.vendedor))).status).toBe(403)

@@ -11,6 +11,8 @@ interface TableActionProps {
   onClick: () => void
   disabled?: boolean
   disabledReason?: string
+  /** Nome da ação quando o padrão do tipo não descreve (ex.: "Remover vínculo" em vez de "Excluir"). */
+  label?: string
 }
 
 /**
@@ -27,9 +29,9 @@ const ACTION_CONFIG: Record<TableActionType, { icon: IconName; title: string; ap
   "reset-password": { icon: "rotate-ccw", title: "Resetar senha", appearance: "subtle", className: "text-warning not-disabled:not-aria-disabled:hover:text-warning not-disabled:not-aria-disabled:hover:bg-warning" },
 }
 
-export function TableAction({ type, onClick, disabled = false, disabledReason }: TableActionProps) {
+export function TableAction({ type, onClick, disabled = false, disabledReason, label }: TableActionProps) {
   const { icon, title, appearance, className } = ACTION_CONFIG[type]
-  const action = <IconButton icon={icon} label={title} appearance={appearance} className={className} onClick={onClick} disabled={disabled} />
+  const action = <IconButton icon={icon} label={label ?? title} appearance={appearance} className={className} onClick={onClick} disabled={disabled} />
 
   if (!disabled || !disabledReason) return action
 

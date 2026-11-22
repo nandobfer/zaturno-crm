@@ -35,6 +35,15 @@ conhece mais. A tela **só administra os vínculos com empresas que existem** (`
 - O acesso (`listUserCompanies`, contexto da empresa) parte das empresas do banco, então vínculo
   externo não aparece nem gera erro.
 
+### Perfis por empresa (ZC-17)
+
+- Cada vínculo pode ter `cargos` (perfis NESTA empresa; gravado só quando há perfil). Dentro da empresa eles
+  substituem os perfis globais; vínculo sem perfil usa os globais. Regra completa em `permissions.md`, "Cargos
+  globais e empresas"; telas em `company-users.md`.
+- `GET /api/users/me?slug={slug}` devolve `cargos`, `permissoes` e `escoposRestritos` válidos nessa empresa (sem o
+  parâmetro, os globais); `empresas`, `realIsAdministrator` e a simulação continuam globais. O hub calcula o alcance
+  de cada empresa com os escopos dos perfis dela.
+
 ### Vínculo por regional
 
 - Numa empresa, o usuário enxerga as **filiais vinculadas direto + as filiais das regionais
