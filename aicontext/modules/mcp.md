@@ -82,6 +82,13 @@ Servidor **MCP** (Model Context Protocol) do app para agentes de IA (Claude, Ope
 - **Registro de chamadas** (`mcp_call_logs`, apagado após 30 dias): ferramenta, empresa, resultado, status, código e
   duração, sem argumentos nem resposta; mais uma linha Pino por chamada.
 
+## Executor compartilhado com o Agente Assistente (ZC-20)
+
+O executor das ferramentas (`executeTool`, `toolInputSchema`, `personCanUse`, `errorOutcome`) fica em
+`src/features/mcp/server/tool-executor.ts`: o `/api/mcp` é só o adaptador JSON-RPC sobre ele e o **Agente Assistente**
+é o segundo cliente (mesmas ferramentas, mesma execução pela rota espelhada; ver `assistant.md`). O principal do
+`token-principal-store` é uma união: `mcp` (token) ou `assistente` (sessão de conversa), e a auditoria grava o canal.
+
 ## Conectar um cliente MCP
 
 OpenCode (`opencode.json`):

@@ -1,0 +1,218 @@
+# Módulo: Agente Assistente (ZC-20)
+
+O assistente conversacional do CRM. Abre por um **FAB** em todas as áreas logadas e é configurado em **Integrações ›
+Inteligência artificial › Agente Assistente**. O **nome de exibição** é configurável e vem como **"Agente Titania"**.
+O modelo de referência é o Agente Opex (`~/code/opex`, `src/features/opex-agent`): mesma composição de tela,
+sessões, confirmações, MCPs e skills.
+
+Código em `src/features/assistant/`. Rotas em `src/app/api/assistant/**` (chat) e `src/app/api/ai/assistant/**`
+(configuração).
+
+## Quem usa e o que pode
+
+- **Qualquer usuário logado** usa o assistente; não existe permissão própria para isso. Quem decide o que ele faz é
+  o perfil da pessoa: **cada ferramenta segue as permissões que ela tem na interface**.
+- O FAB aparece quando o assistente está disponível, ou seja, ligado e com provedor/modelo utilizáveis. Também
+  aparece desligado para quem tem `integrations.ai.edit`, com o aviso para configurar.
+- O **botão de configuração** do chat (leva a `/administracao/integracoes/ai?aba=assistente`) só aparece com
+  `integrations.ai.edit` (`GET /api/assistant/status` → `canConfigure`). As APIs de configuração exigem
+  `integrations.ai.view` para ler e `integrations.ai.edit` para gravar (403).
+- O assistente **sempre age como a pessoa real**. O "visualizar como" não vale aqui, porque o principal
+  `assistente` lê o perfil da conta da sessão.
+
+## Configuração (uso de IA `assistant`)
+
+Fica em `ai_feature_settings`, com o mesmo fluxo dos demais usos: `saveAiFeature` com auditoria `UsoIA`, evento
+`ai-feature-updated` e "Desfazer". O schema `assistantFeatureSchema` (`src/features/ai/schemas.ts`) é o mesmo na
+tela e na API.
+
+| Campo | Regra |
+|---|---|
+| `enabled` | Nasce **desligado**. Para ligar, exige provedor e modelo |
+| `displayName` | Obrigatório, até 40 caracteres, padrão "Agente Titania". Mudou: o nome do agente no Engramind acompanha (`syncAssistantAgentName`, depois da resposta); o slug nunca muda |
+| `provider`/`model`/`variant`/`temperature`/`maxOutputTokens`/`fallback` | Iguais aos demais usos. Só aceita provedor que executa ferramentas (`supportsTools`), inclusive na reserva |
+| `title` + `titleInstructions` | Subagente de título e resumo (`provider: null` = usa o principal) |
+| `instructions` | Instruções-base, até 8.000 caracteres |
+| `disabledTools` | Guarda as ferramentas **desligadas**, então ferramenta nova nasce ligada |
+| `confirmationOverrides` | Ajuste de "pede confirmação" por ferramenta. Ausente vale o padrão: só as irreversíveis (`destructive`) pedem |
+
+Ferramenta desconhecida em `disabledTools` ou em `confirmationOverrides` → 400 `ASSISTANT_TOOL_NOT_FOUND`.
+
+Seções da aba (`?secao=geral|ferramentas|mcps|skills|memorias`, componente `AssistantFeatureTab`):
+
+| Seção | Conteúdo |
+|---|---|
+| **Geral** | Identidade, provedor/modelo/reserva, título e instruções |
+| **Ferramentas** | Árvore por domínio, com interruptor e "pede confirmação" por ferramenta. Mostra o risco e as permissões exigidas |
+| **MCPs** | Servidores externos |
+| **Skills** | Criar à mão ou instalar do GitHub; ligar e desligar |
+| **Memórias** | Global, por empresa e por pessoa |
+
+## Ferramentas: fonte única com o MCP (ZC-19)
+
+- As ferramentas do CRM são **exatamente `MCP_TOOLS`** (`src/features/mcp/tools`), e a execução usa o **mesmo
+  `executeTool`** (`src/features/mcp/server/tool-executor.ts`) do servidor MCP. É uma implementação com dois
+  clientes; nenhuma definição é duplicada.
+- O catálogo do assistente (`server/tool-catalog.ts`) é `MCP_TOOLS` mais as ferramentas próprias:
+  - `memorias_consultar`, `memoria_ler`, `memoria_lembrar`;
+  - `skill_carregar`, `skill_ler_arquivo`.
+- **Lista do turno** (`server/turn-tools.ts`): `personCanUse(tool, auth)` (qualquer uma das permissões basta),
+  menos as desligadas pelo administrador. Com uma empresa aberta, `auth` é o perfil da empresa (ZC-17). Sem
+  nenhuma permissão, sobram só as ferramentas sem dado de negócio: conta, empresas e a documentação do app.
+- **Cada chamada**:
+  - roda dentro do principal `{ canal: "assistente", sessaoId, ferramenta }` (`runWithAgentPrincipal`);
+  - relê o perfil e confere a permissão de novo;
+  - chama a rota espelhada, que aplica a ordem da tela: 404 da empresa, termos, empresa pendente, 403, escopo,
+    Zod, auditoria e tempo real.
+  - Sem a permissão, volta `FORBIDDEN` e o chat diz "Seu perfil não permite fazer isso por aqui."
+- **Empresa**: o navegador envia o slug do caminho, e o servidor o resolve. Sem acesso ou inexistente → 404
+  genérica. A empresa resolvida vira a padrão do parâmetro `empresa`. Fora de um CRM, vale a regra do MCP: a
+  última empresa acessada, a única, ou o assistente pergunta. Nunca se aceita `companyId` do cliente.
+- **Confirmação** (cópia do fluxo do Agente Opex):
+  1. A ferramenta que pede confirmação **não executa**. Ela grava `assistant_pending_actions` (entrada cifrada,
+     24 h) e devolve ao modelo `confirmation_required`.
+  2. O chat mostra **Confirmar/Cancelar**.
+  3. `POST /api/assistant/actions/{id}` reclama a ação atomicamente: uma decisão só, e a segunda → 409
+     `ASSISTANT_ACTION_DECIDED`; vencida → 409 `ASSISTANT_ACTION_EXPIRED`; conversa respondendo → 409
+     `ASSISTANT_SESSION_BUSY`.
+  4. A execução **relê a política atual**: ferramenta desligada depois do pedido → falha sem executar. Ela usa o
+     mesmo caminho do turno e injeta `confirmar: true`.
+  5. O modelo nunca vê `confirmar`. A conversa continua num turno novo, com o resultado.
+- Nenhuma ferramenta decide ações pendentes nem altera a configuração do assistente. O registro da ZC-19 já deixa
+  de fora integrações, `ai/**`, tokens e criação de acesso.
+- **Auditoria**: toda ação grava `origem: { canal: "assistente", sessaoId, ferramenta }`. Na tela de auditoria
+  aparece o selo "via Assistente", e a API aceita `origem=assistente`.
+
+## MCPs externos
+
+- Ficam em `assistant_mcp_servers`: nome, slug (`mcp_<slug>_<ferramenta>` no modelo), URL, transporte **HTTP ou
+  SSE** (sem stdio, por causa da Vercel), cabeçalhos **cifrados** (o valor nunca volta em resposta, log ou
+  auditoria), ajuste de confirmação, **perfis que usam** (vazio = ninguém), ferramentas sincronizadas e último erro.
+- A URL precisa ser `https` pública. Endereços internos, localhost e metadados de nuvem são recusados (SSRF). Em
+  desenvolvimento, `http://localhost` é aceito.
+- No turno, entram só os servidores ligados com algum perfil da pessoa. As ferramentas externas **não seguem as
+  permissões do CRM**, por isso existe a lista de perfis.
+- O risco vem das anotações: `readOnlyHint` = leitura, `destructiveHint: false` = altera, sem anotação =
+  irreversível. Só as de leitura não pedem confirmação.
+- Conexão: 10 s; servidor com falha fica de fora do turno, só com log. Cliente `@ai-sdk/mcp`.
+- APIs:
+  - `GET/POST /api/ai/assistant/mcp-servers`;
+  - `PUT/DELETE /api/ai/assistant/mcp-servers/{id}`;
+  - `POST …/{id}/refresh` (testar e sincronizar as ferramentas).
+  - Evento `assistant-catalog-updated` em `private-integration-ai`.
+
+## Skills (só no assistente)
+
+- Ficam em `assistant_skills`, no formato SKILL.md (frontmatter `name` + `description` e o corpo), criadas à mão
+  ou instaladas de um **repositório público do GitHub** (`dono/repo[/pasta]` ou a URL; só arquivos de texto, até
+  1 MB e 50 arquivos). Editar uma skill instalada mantém os arquivos de apoio.
+- No turno, entram as ligadas: o bloco "Skills disponíveis" (nome e descrição) mais `skill_carregar` e
+  `skill_ler_arquivo`.
+- APIs:
+  - `GET/POST /api/ai/assistant/skills`;
+  - `PUT/PATCH/DELETE /api/ai/assistant/skills/{id}`;
+  - `POST /api/ai/assistant/skills/install`.
+
+## Memórias no Engramind
+
+- O agente é `zaturno/agente-assistente`, com token próprio (`assistantAgentToken`, gravado só pela configuração
+  automática).
+- Canais (`src/features/engramind/constants.ts`):
+
+| Canal | Slug |
+|---|---|
+| Global | `zaturno/assistente/global` |
+| Empresa | `zaturno/assistente/empresas/<companyId>` |
+| Pessoa | `zaturno/assistente/usuarios/<userId>` (independente de empresa) |
+
+- As assinaturas são o global (exata) e os dois prefixos, em modo `inject`. Essa rede fica separada da do Agente
+  Vendedor (`zaturno/empresas/*`).
+- **Leitura do turno**: global + pessoa + empresa aberta, pelo contexto do Engramind com cache
+  (`getMemoryContext(..., { agent: "assistente" })`). Com o Engramind fora do ar, o turno segue com o cache ou sem
+  memórias.
+- `assertAssistantChannelSelection` recusa seleção vazia, canal de outra empresa e canal de outra pessoa.
+- **O assistente grava só no canal da pessoa** (`memoria_lembrar`): até 20 ativas (arquiva a mais antiga) e 5 por
+  resposta. Com o Engramind fora do ar, a gravação vai para a fila de pendências.
+- A tela do administrador edita os três escopos, até 50 por escopo (pessoa: 20), com o 503 acionável:
+  `GET/POST /api/ai/assistant/memories?escopo=global|empresa&companyId=…|usuario&userId=…` e `PATCH/DELETE
+  …/{id}?escopo=…`. Auditoria `MemoriaAgente`.
+
+## Conversas e turno
+
+Coleções em `src/lib/db/models/Assistant.ts`. São pessoais e globais: toda leitura filtra por `userId`, e a
+conversa de outra pessoa → 404.
+
+- **`assistant_sessions`**: título, resumo, `titleSource`, `status` (`idle | running | awaiting_confirmation |
+  error`), `turnStartedAt`, arquivada, contadores. A empresa aberta no início fica gravada só como informação.
+- **`assistant_messages`**: partes (texto e passos) e `modelMessages`. O `seq` é único por conversa.
+
+O turno usa a AI SDK `streamText`, como o runner do Opex, mas **roda dentro da requisição**:
+
+- `POST /api/assistant/sessions/{id}/messages` responde com o stream **NDJSON** do turno. Linhas: `user-message`,
+  `turn-start`, `text-delta`, `step-start`, `step-end`, `turn-end`, `session`.
+- Não há hub em memória nem processo em segundo plano, e funciona igual na Vercel (`maxDuration` 300 s) e no
+  Docker.
+- **Teto técnico** de 240 s. **Parar** corta a conexão: o servidor grava o parcial como `interrupted` e fecha o
+  turno depois de uma folga de 3 s, mesmo que o provedor ignore o abort.
+- A reserva só assume antes de qualquer texto ou ferramenta.
+- Um turno por conversa (reivindicação atômica). Ocupada → 409 `ASSISTANT_SESSION_BUSY`.
+- Uma conversa `running` mais velha que teto + 60 s é **reconciliada** como erro ("A resposta anterior não
+  terminou").
+- **Histórico**: turnos inteiros num orçamento de 400 mil caracteres, com resumo no lugar dos omitidos, sem o
+  raciocínio antigo e com a data e a hora no fim da mensagem da pessoa (cópia de `history.ts`).
+- **Título** automático a cada turno (`titler.ts`), com reserva "Conversa de dd/MM".
+- Consumo em `ai_usage_logs`: `assistant` e `assistant-title`.
+- Tempo real: `assistant-session-updated` e `assistant-session-deleted` `{ id }` no canal da pessoa
+  (`private-user-{id}`). A outra aba mostra "Respondendo em outra aba…" e recarrega.
+- APIs:
+  - `GET/POST /api/assistant/sessions`;
+  - `GET/PATCH/DELETE /api/assistant/sessions/{id}`;
+  - `GET /api/assistant/status`.
+
+## Sem termos técnicos
+
+- O DTO de mensagem e o stream **não levam** nome de ferramenta, entrada, resultado, duração, modelo, tokens nem o
+  texto do erro (`toMessageDto`/`toPublicPart`). O passo chega como **rótulo humano** do domínio ("Consultando
+  clientes", "Atualizando a agenda", `friendly.ts`) e estado.
+- Erros viram frases por código, por exemplo `FORBIDDEN` → "Seu perfil não permite fazer isso por aqui." e falha
+  do provedor → "Não consegui responder agora…". O detalhe vai só para o log do servidor.
+- O prompt traz a regra de linguagem da tela (`ASSISTANT_LANGUAGE_RULES`) e **proíbe a recusa inventada**: nunca
+  dizer que não pode fazer o que a ferramenta permite, nem criar condição para isso.
+
+## FAB e chat
+
+- O **FAB** (`AssistantFab`) é montado no `AppShell`, portanto aparece nos CRMs, no início, no perfil e na
+  administração.
+  - Nasce no canto inferior direito e é **arrastável** (Framer Motion `drag`, limitado à janela e com retorno
+    suave). Clique e arraste se distinguem por 6 px.
+  - A posição fica neste navegador, em `localStorage` `zaturno:assistant-fab:v1` (`{ right, bottom }`; inválida
+    volta ao padrão) e é limitada de novo quando a janela muda.
+  - Teclado: setas movem 16 px; Enter/Espaço ou **Ctrl/⌘+Shift+A** abrem. Foco visível e `aria-label` "Abrir o
+    {nome}".
+  - Camada `sticky`: abaixo do menu lateral, dos diálogos e dos popovers. Com movimento reduzido, sem mola nem
+    pulso.
+  - Ponto pulsante enquanto alguma conversa responde ou espera confirmação.
+- O **chat** (`AssistantSurface` + `AssistantPanel`, cópia do `AgentChatPanel`/`OpexFab`):
+  - no desktop, popover ancorado no FAB (720×680; **Expandir** ocupa a janela); no celular (< 768 px), tela cheia;
+  - cabeçalho com **Ver conversas**, **Nova conversa**, **Configurar** (só com permissão), **Expandir/Recolher**
+    e **Fechar**;
+  - abas das conversas abertas, lembradas no navegador; fechar a aba não exclui a conversa;
+  - lista com busca (fuse.js), arquivadas, renomear e excluir com confirmação; "Nova conversa" não perde a
+    anterior;
+  - mensagens com Markdown, "Pensando…", passos amigáveis, Confirmar/Cancelar e "Tentar novamente";
+  - composer com Enter/Shift+Enter e Parar.
+
+## Documentação do app no assistente
+
+`list_app_docs`, `read_app_doc` e `search_app_docs` (as do MCP) valem para todos. Leem `aicontext/` a partir de
+`process.cwd()`:
+
+- na imagem Docker, pela cópia do `Dockerfile`;
+- na Vercel, por `outputFileTracingIncludes` também para as rotas do turno e da confirmação.
+
+## Fora desta entrega
+
+- Anexos no chat.
+- Retenção automática de conversas (a rotina de arquivar/expurgar do Opex).
+- A pessoa ver e apagar o que o assistente lembrou sobre ela em "Meu perfil": hoje isso fica na aba do
+  administrador.

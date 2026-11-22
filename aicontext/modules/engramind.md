@@ -171,3 +171,18 @@ outra → 405) e `__tests__/helpers/engramind-env.ts` (integração e coleções
 cache, sem configuração), `memories-isolation` (global/empresa/contato e empresa A × B),
 `pending-writes` (fila, idempotência, canal conferido), `bootstrap-webhook` e `EngramindStatusPanel`.
 Também `__tests__/features/sales-agent/{engine,client-contact-memories}.test.ts`.
+
+## Agente Assistente (ZC-20)
+
+- Segundo agente do app: `zaturno/agente-assistente` (nome = nome de exibição configurado no uso de IA `assistant`,
+  "Agente Titania" por padrão; o slug nunca muda), com token próprio `assistantAgentToken` (segredo gerenciado,
+  id em `engramind_state.assistantAgentTokenId`, mesma troca condicional do token do Agente Vendedor).
+- Canais `zaturno/assistente/global`, `zaturno/assistente/empresas/<companyId>` e `zaturno/assistente/usuarios/<userId>`;
+  assinaturas: o global (exata) e os prefixos `zaturno/assistente/empresas/*` e `zaturno/assistente/usuarios/*`
+  (`inject`). Rede separada da do Agente Vendedor (nenhum prefixo alcança a outra).
+- A configuração automática ganhou os passos **Agente Assistente**, **Canais e assinaturas do Agente Assistente** e
+  **Token do Agente Assistente** (idempotentes). `ensureChannel`/`ensureSubscription` escolhem o agente pelo dono do
+  canal (`agentOfChannel`); o contexto do turno (`getMemoryContext`) e as listagens aceitam o agente e a validação de
+  seleção (`assertAssistantChannelSelection`). A fila de pendências entrega com o token do agente dono do canal (canal
+  da pessoa: limite de 20 ativas). Detalhes em `assistant.md`.
+

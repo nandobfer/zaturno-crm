@@ -55,7 +55,8 @@ OR dentro de cada filtro, AND entre filtros.
   `companyId: null` na consulta. Valor inválido → 400 `VALIDATION_ERROR`.
 - Serviço `listAuditLogs` (`src/features/audit/services/audit-log-service.ts`): ordena por
   `timestamp` desc, resolve `usuarioNome` (`User.nome`) e `empresaNome` (`Company.nome`).
-- `origem=mcp` (opcional): só as ações feitas por agentes pelo MCP (`origem.canal = "mcp"`).
+- `origem=mcp` ou `origem=assistente` (opcional): só as ações feitas por agentes pelo MCP (`origem.canal = "mcp"`) ou
+  pelo Agente Assistente (`origem.canal = "assistente"`, ZC-20).
 - Resposta: `ApiResponse<{ items: AuditLogDto[], total, page, limit }>`.
 
 ## Origem MCP (ZC-19)
@@ -65,5 +66,9 @@ Ação feita por um agente com token pessoal grava `origem: { canal: "mcp", toke
 dono do token. O DTO devolve só `{ canal, tokenPrefixo, ferramenta }` (lista de campos permitidos, sem o id do token) e a
 tabela e o detalhe mostram o selo **"via MCP · ztn_…"** ao lado da ação. Gerar e revogar o token aparecem na entidade
 **Token de agente (MCP)** (`TokenPessoal`, ações `CRIAR`/`EXCLUIR`). Ver `mcp.md`.
+
+Ação feita pelo **Agente Assistente** (ZC-20) grava `origem: { canal: "assistente", sessaoId, ferramenta }` (o usuário
+é a pessoa que conversa); o DTO devolve `{ canal, ferramenta }` e a tela mostra o selo **"via Assistente"**. Ver
+`assistant.md`.
 - É uma visão administrativa **global**: não filtra por empresa da URL; o recorte por empresa é
   apenas o filtro Empresa.
