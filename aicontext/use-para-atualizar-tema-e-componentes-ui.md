@@ -473,6 +473,11 @@ não são usados: não têm barra neutra separada do menu, trilho de ícones nem
   na hora e o menu **continua aberto**, ZC-18), **Meu perfil** (`/perfil`), **Administração** (a primeira tela dela
   que a pessoa acessa, `adminHomeHref`; some sem acesso), a versão do sistema (`APP_VERSION`) e **Sair**, o único
   Sair do sistema.
+  - **Pendente de conferência visual por uma pessoa (ZC-18)**: os testes (happy-dom) só provam papéis,
+    `aria-checked`, atributos do `<html>` e cookie, sem olhar a tela. Falta conferir, nos temas Padrão, Claro e
+    Escuro: o menu do avatar aberto em 320 px e em telas baixas (altura com o grupo Tema e largura `w-64` cabendo na
+    janela, rolagem do Radix se faltar altura); o fim do menu lateral no celular, agora sem rodapé (respiro abaixo
+    do último item); e o trilho recolhido no computador, só com "Expandir menu" no rodapé.
 - Abaixo de 1024px, o botão à esquerda abre o menu lateral.
 
 ### Menu lateral (`AppSidebar`)
