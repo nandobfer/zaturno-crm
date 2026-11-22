@@ -166,6 +166,11 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   tema, "Tema da plataforma"). De fábrica, o neon `#29FA94`, salvo como `null`. A prévia (Escuro, Claro e Padrão
   + as cores geradas + o contraste) usa a cor ainda não salva; avisa quando o destaque precisou de ajuste.
   "Voltar ao padrão", "Desfazer" e "Salvar" (com confirmação: vale para todos na hora).
+  O card **não tem `<form>` próprio** (ZC-16): a página da integração já é um `<form>` (`EditorForm`), e o form
+  aninhado fazia o "Salvar" enviar a página por GET (`?primaria=…`), recarregando a tela sem gravar. "Salvar" é
+  `type="button"` e chama o `handleSubmit` do react-hook-form; Enter no hexadecimal pede a mesma confirmação e nunca
+  envia o formulário da integração. Vale para todo card dentro de `DefaultIntegrationSections` (como Termos e
+  Landing Page): sem `<form>` próprio; formulário em modal (portal) para o envio com `stopPropagation`.
 - **Logos e ícones** (`ThemeAssetField`, no padrão do logo da empresa; PNG/JPG/SVG/WEBP até 1 MB): logo com nome
   (claro, para fundo escuro), logo com nome para fundo claro (opcional), ícone com fundo (favicon), ícone
   transparente e ícone transparente para fundo claro (opcional). Sem a versão para fundo claro, o tema Claro

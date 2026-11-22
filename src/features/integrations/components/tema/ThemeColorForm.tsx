@@ -40,13 +40,23 @@ export function ThemeColorForm({ settings, canEdit }: { settings: PlatformThemeS
     const changed = { shouldDirty: true, shouldValidate: true } as const
     const error = form.formState.errors.primaria?.message
 
+    const requestSave = form.handleSubmit(() => setConfirming(true))
+    // Enter no hexadecimal: pede o salvar da cor, e nunca envia o formulário da integração em volta.
+    const onHexKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+        if (event.key !== "Enter") return
+        event.preventDefault()
+        if (canEdit && dirty && !error) void requestSave()
+    }
+
     const persist = async () => {
         const primaria = preview === DEFAULT_PLATFORM_PRIMARY ? null : preview
         await save.mutateAsync({ primaria, version: settings.version })
     }
 
     return (
-        <form className="flex flex-col gap-5" noValidate onSubmit={form.handleSubmit(() => setConfirming(true))}>
+        // Sem <form>: o card fica dentro do formulário da integração (form aninhado é HTML inválido, e o Salvar enviava
+        // o formulário da página por GET, recarregando a tela sem gravar a cor).
+        <div role="group" aria-label="Cor da plataforma" className="flex flex-col gap-5">
             <fieldset disabled={!canEdit || save.isPending} className="flex flex-col gap-050">
                 <Label aria-hidden>Cor primária</Label>
                 <div className="flex items-start gap-2">
@@ -65,6 +75,7 @@ export function ThemeColorForm({ settings, canEdit }: { settings: PlatformThemeS
                         helperText={`Botões, links, item ativo e o neon da entrada. Todas as outras cores saem dela. De fábrica: ${DEFAULT_PLATFORM_PRIMARY}.`}
                         error={error}
                         {...form.register("primaria")}
+                        onKeyDown={onHexKeyDown}
                     />
                 </div>
             </fieldset>
@@ -89,7 +100,7 @@ export function ThemeColorForm({ settings, canEdit }: { settings: PlatformThemeS
                     <Button onClick={() => form.reset({ primaria: saved })} disabled={!dirty || save.isPending}>
                         Desfazer
                     </Button>
-                    <Button type="submit" appearance="primary" isLoading={save.isPending} disabled={!dirty || Boolean(error)}>
+                    <Button appearance="primary" isLoading={save.isPending} disabled={!dirty || Boolean(error)} onClick={() => void requestSave()}>
                         Salvar
                     </Button>
                 </div>
@@ -105,6 +116,6 @@ export function ThemeColorForm({ settings, canEdit }: { settings: PlatformThemeS
                 onConfirm={persist}
                 errorMessage="Não foi possível salvar. Tente novamente."
             />
-        </form>
+        </div>
     )
 }
