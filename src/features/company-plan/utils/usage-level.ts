@@ -3,11 +3,15 @@ import type { PlanLimitDetails } from "../types"
 
 export type UsageLevel = "ok" | "alerta" | "critico"
 
-/** Percentual usado (0–100+), ou `null` sem limite. Limite 0 = recurso indisponível (100%). */
+/**
+ * Percentual usado (0–100+), ou `null` sem limite. Arredonda para baixo: 100% só quando `usado >= limite` (o mesmo ponto
+ * do bloqueio), nunca antes. Limite 0 = recurso indisponível (100%).
+ */
 export function usagePercent(usado: number, limite: number | null): number | null {
     if (limite === null) return null
     if (limite <= 0) return 100
-    return Math.round((usado / limite) * 100)
+    const percent = Math.floor((usado / limite) * 100)
+    return usado >= limite ? Math.max(100, percent) : Math.min(99, percent)
 }
 
 /** Verde até o primeiro ponto, amarelo entre os pontos e vermelho a partir do segundo (inclusive 100%). */

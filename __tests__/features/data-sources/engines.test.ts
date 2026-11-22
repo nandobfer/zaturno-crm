@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   recordAudit: vi.fn(),
   members: vi.fn(),
   fieldDefs: vi.fn(),
-  growOptions: vi.fn(),
+  saveOptions: vi.fn(),
   scheduleImportance: vi.fn(),
 }))
 vi.mock('@/features/company-plan/services/plan-limits', () => planLimitsMock())
@@ -38,7 +38,7 @@ vi.mock('@/lib/pusher/channels', () => ({ publishCompanyEvent: vi.fn() }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn() }) }))
 vi.mock('@/features/data-sources/engine/custom-fields', async () => {
   const actual = await vi.importActual<typeof import('@/features/data-sources/engine/custom-fields')>('@/features/data-sources/engine/custom-fields')
-  return { ...actual, sourceCustomFields: mocks.fieldDefs, growSourceListOptions: mocks.growOptions }
+  return { ...actual, sourceCustomFields: mocks.fieldDefs, saveSourceListOptions: mocks.saveOptions }
 })
 
 import { applyExternalClients } from '@/features/data-sources/engine/clients'
@@ -63,7 +63,7 @@ beforeEach(() => {
   mocks.clientsAfter.mockReturnValue([])
   mocks.members.mockResolvedValue([])
   mocks.fieldDefs.mockResolvedValue([])
-  mocks.growOptions.mockImplementation(async (_c: string, defs: unknown) => defs)
+  mocks.saveOptions.mockResolvedValue(undefined)
 })
 
 describe('motor de clientes (regras da API de entrada)', () => {
@@ -71,15 +71,18 @@ describe('motor de clientes (regras da API de entrada)', () => {
 
   it('limite de clientes do plano (ZC-12): clientes novos acima do saldo recusam o lote inteiro, inclusive as atualizações, e ficam no log da fonte', async () => {
     mocks.existing.mockReturnValue([{ _id: 'c-old', documento: '11444777000161', razaoSocial: 'Antigo', filialId: CASCAVEL, externo: null }])
+    mocks.fieldDefs.mockResolvedValue([{ id: 'f', chave: 'classe_abc', rotulo: 'Classe', tipo: 'lista', opcoes: ['A'], obrigatorio: false, preenchidoPor: 'fonte', colunaFonte: null }])
     vi.mocked(assertCanAdd).mockRejectedValueOnce(new PlanLimitError({ feature: 'clientes', plano: 'Lua', limite: 10, necessario: 1, saldo: 0 }, true))
     const items = [
-      { codigoExterno: 'C-1', documento: doc, razaoSocial: 'Novo', filial: 'CASCAVEL' },
+      { codigoExterno: 'C-1', documento: doc, razaoSocial: 'Novo', filial: 'CASCAVEL', campos: { classe_abc: 'Nova opção' } },
       { codigoExterno: 'C-2', documento: '11444777000161', razaoSocial: 'Atualizado', filial: 'CASCAVEL' },
     ]
     await expect(applyExternalClients({ companyId: COMPANY, source: API, now, desde: null, items })).rejects.toMatchObject({ code: 'PLAN_LIMIT_REACHED' })
     expect(assertCanAdd).toHaveBeenCalledWith(COMPANY, 'clientes', 1, { batch: true })
     expect(mocks.clientBulk).not.toHaveBeenCalled()
     expect(mocks.markSuccess).not.toHaveBeenCalled()
+    // A opção nova da lista não é gravada no campo da empresa quando o lote é recusado.
+    expect(mocks.saveOptions).not.toHaveBeenCalled()
     expect(mocks.markFailure).toHaveBeenCalledWith(API.id, 'clientes', now, expect.stringContaining('Seu plano Lua permite 10 clientes cadastrados'))
   })
 
@@ -136,11 +139,25 @@ describe('motor de clientes (regras da API de entrada)', () => {
       { indice: 1, codigo: 'C-2', motivo: 'campo segmento não é preenchido pela fonte' },
       { indice: 2, codigo: 'C-3', motivo: expect.stringMatching(/informe um número/) },
     ])
-    expect(mocks.growOptions).toHaveBeenCalled()
+    expect(mocks.saveOptions).toHaveBeenCalledWith(COMPANY, expect.objectContaining({ added: [] }))
   })
 
   it('sem `campos` em nenhum item (ERP), não consulta os campos personalizados', async () => {
     await applyExternalClients({ companyId: COMPANY, source: API, now, desde: null, items: [{ codigoExterno: 'C-1', documento: doc, razaoSocial: 'Exemplo', filial: 'CASCAVEL' }] })
     expect(mocks.fieldDefs).not.toHaveBeenCalled()
+  })
+})
+
+describe('opções novas das listas da fonte (ZC-12)', () => {
+  it('calcula as opções novas sem gravar; só o lote aceito grava', async () => {
+    const { planSourceListOptions } = await vi.importActual<typeof import('@/features/data-sources/engine/custom-fields')>('@/features/data-sources/engine/custom-fields')
+    const def = { id: 'f', chave: 'classe_abc', rotulo: 'Classe', tipo: 'lista', opcoes: ['A'], obrigatorio: false, preenchidoPor: 'fonte', colunaFonte: null } as never
+    const plan = planSourceListOptions([def], [{ classe_abc: 'a' }, { classe_abc: 'Nova' }])
+    expect(plan.defs[0]!.opcoes).toEqual(['A', 'Nova'])
+    expect(plan.added).toEqual([{ def, opcoes: ['Nova'] }])
+    mocks.fieldDefs.mockResolvedValue([def])
+    await applyExternalClients({ companyId: COMPANY, source: API, now, desde: null, items: [{ codigoExterno: 'C-1', documento: '11222333000181', razaoSocial: 'Novo', filial: 'CASCAVEL', campos: { classe_abc: 'Nova' } }] })
+    expect(mocks.saveOptions).toHaveBeenCalledWith(COMPANY, expect.objectContaining({ added: [expect.objectContaining({ opcoes: ['Nova'] })] }))
+    expect(mocks.saveOptions.mock.invocationCallOrder[0]!).toBeLessThan(mocks.clientBulk.mock.invocationCallOrder[0]!)
   })
 })

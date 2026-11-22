@@ -14,6 +14,18 @@ describe('limiares e textos do plano (ZC-12)', () => {
     expect(usagePercent(3, null)).toBeNull()
   })
 
+  it('arredonda para baixo: 100% e "atingiu o limite" só quando o uso chega ao limite (o ponto do bloqueio)', () => {
+    expect(usagePercent(1497, 1500)).toBe(99)
+    expect(usageLevel(usagePercent(1497, 1500), limiares)).toBe('critico')
+    expect(planBannerMessage('clientes', usagePercent(1497, 1500)!)).toBe('Você já usou 99% de clientes cadastrados do seu plano.')
+    expect(usagePercent(1499, 1500)).toBe(99)
+    expect(usagePercent(1500, 1500)).toBe(100)
+    expect(planBannerMessage('clientes', usagePercent(1500, 1500)!)).toBe('Você atingiu o limite de clientes cadastrados do seu plano.')
+    expect(usagePercent(1600, 1500)).toBe(106)
+    // 94,6% fica no amarelo com o segundo ponto em 95.
+    expect(usageLevel(usagePercent(946, 1000), limiares)).toBe('alerta')
+  })
+
   it('texto do bloqueio, com o saldo nas operações em lote', () => {
     const details = { feature: 'clientes' as const, plano: 'Lua', limite: 1500, necessario: 10, saldo: 3 }
     expect(planLimitMessage(details)).toBe('Seu plano Lua permite 1.500 clientes cadastrados. Para continuar, melhore o seu plano.')
