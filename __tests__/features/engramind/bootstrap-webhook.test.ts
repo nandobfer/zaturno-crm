@@ -11,6 +11,8 @@ vi.mock('@/lib/pusher/channels', () => ({ publishCompanyEvent: mocks.publishComp
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.audit, AcaoAuditoria: { CRIAR: 'CRIAR', ATUALIZAR: 'ATUALIZAR', EXECUTAR: 'EXECUTAR', EXCLUIR: 'EXCLUIR' } }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }) }))
 vi.mock('@/features/sales-agent/services/contact-memory-notify', () => ({ notifyContactMemories: mocks.notify }))
+// Nome de exibição do Agente Assistente (ZC-20), lido do uso de IA `assistant`.
+vi.mock('@/features/ai/server/settings', () => ({ loadAiFeature: async () => ({ settings: { displayName: 'Agente Titania' } }) }))
 vi.mock('@/lib/db/models/Company', () => ({ Company: { find: () => ({ select: () => ({ lean: async () => [{ _id: 'aaaaaaaaaaaaaaaaaaaaaaaa', nome: 'Acme' }, { _id: 'bbbbbbbbbbbbbbbbbbbbbbbb', nome: 'Beta' }] }) }) } }))
 // A gravação cifrada dos segredos vai direto à integração do Engramind em memória.
 vi.mock('@/features/engramind/server/client', async (importOriginal) => {
@@ -50,7 +52,7 @@ describe('configuração automática', () => {
     expect(result.ok).toBe(true)
     const { state } = env.fake
     expect(state.agents.has('zaturno/agente-vendedor')).toBe(true)
-    expect([...state.channels.keys()].sort()).toEqual(['zaturno/empresas/aaaaaaaaaaaaaaaaaaaaaaaa', 'zaturno/empresas/bbbbbbbbbbbbbbbbbbbbbbbb', 'zaturno/vendedor/global'])
+    expect([...state.channels.keys()].sort()).toEqual(['zaturno/assistente/global', 'zaturno/empresas/aaaaaaaaaaaaaaaaaaaaaaaa', 'zaturno/empresas/bbbbbbbbbbbbbbbbbbbbbbbb', 'zaturno/vendedor/global'])
     expect(state.channels.get('zaturno/vendedor/global')!.name).toBe('Agente Atendente · global')
     expect(state.subscriptions.map((sub) => sub.target)).toContain('zaturno/empresas/*')
     expect(env.values.agentToken).toMatch(/^eng\.tk_agent/)
@@ -119,7 +121,8 @@ describe('trava da configuração automática entre instâncias', () => {
     const result = await runBootstrap('user-1')
     expect(result.steps.find((step) => step.id === 'token')).toMatchObject({ status: 'warn' })
     expect(env.values.agentToken).toBeUndefined()
-    const issued = env.fake.state.tokens.filter((token) => token.kind === 'agent')
+    // O Agente Assistente (ZC-20) tem token próprio: aqui conta só o do Agente Vendedor.
+    const issued = env.fake.state.tokens.filter((token) => token.kind === 'agent' && token.agent === 'zaturno/agente-vendedor')
     expect(issued).toHaveLength(1)
     expect(issued[0]!.status).toBe('revoked')
   })
