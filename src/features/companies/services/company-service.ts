@@ -1,4 +1,5 @@
-import { initialCompanyPlan } from "@/features/company-plan/services/company-plan-service"
+import { initialCompanyPlan, loadPlansForBadges } from "@/features/company-plan/services/company-plan-service"
+import { companyPlanBadge } from "@/features/company-plan/utils/badge"
 import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { Company, type ICompany } from "@/lib/db/models/Company"
@@ -14,7 +15,7 @@ import { uploadFile } from "@/lib/storage/s3"
 import { loggerFor } from "@/lib/logger"
 import { LOGO_MAX_BYTES, LOGO_TYPES, type CompanyInput, type CompanyUpdate, type CoverFocus } from "../schemas"
 import { publishCompanyIdentityUpdated } from "./company-events"
-import type { CompanyDto } from "../types"
+import type { CompanyDto, CompanyListItemDto } from "../types"
 
 /**
  * Cadastro de empresas (coleção global). Regras:
@@ -77,19 +78,23 @@ async function coverDto(company: CompanyLean): Promise<CompanyDto["capa"]> {
     return url && company.capa ? { url, focoX: company.capa.focoX ?? 50, focoY: company.capa.focoY ?? 50 } : null
 }
 
-export async function listCompanies(): Promise<CompanyDto[]> {
+/** Cadastro inteiro (`companies.view`), com o selo do plano em vigor de cada empresa (ZC-12) para o hub. */
+export async function listCompanies(): Promise<CompanyListItemDto[]> {
     await dbConnect()
     const companies = await Company.find({}).sort({ nome: 1 }).lean()
     const ids = companies.map((company) => company._id)
-    const [branchCounts, users] = await Promise.all([
+    const [branchCounts, users, planos] = await Promise.all([
         Branch.aggregate<{ _id: Types.ObjectId; n: number }>([{ $match: { companyId: { $in: ids } } }, { $group: { _id: "$companyId", n: { $sum: 1 } } }]),
         countUsersByCompany(),
+        loadPlansForBadges(),
     ])
     const branches = new Map(branchCounts.map((row) => [String(row._id), row.n]))
+    const now = new Date()
     return Promise.all(
-        companies.map((company) =>
-            toDto(company, { filiais: branches.get(String(company._id)) ?? 0, usuarios: users.get(String(company._id)) ?? 0 }),
-        ),
+        companies.map(async (company) => ({
+            ...(await toDto(company, { filiais: branches.get(String(company._id)) ?? 0, usuarios: users.get(String(company._id)) ?? 0 })),
+            plano: planos ? companyPlanBadge((company as { plano?: unknown }).plano, planos, now) : null,
+        })),
     )
 }
 

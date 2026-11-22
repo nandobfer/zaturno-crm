@@ -2,7 +2,8 @@ import { differenceInCalendarDays, format } from "date-fns"
 import { ptBR } from "date-fns/locale"
 import { normalizeSearch } from "@/features/clients/utils/search"
 import type { MeCompany } from "@/features/users/types"
-import type { CompanyDto } from "../types"
+import type { CompanyPlanBadgeDto } from "@/features/company-plan/types"
+import type { CompanyDto, CompanyListItemDto } from "../types"
 
 /** Quantas empresas aparecem em "Acessados recentemente". */
 export const RECENT_COMPANIES_LIMIT = 3
@@ -64,6 +65,8 @@ export interface HubEntry {
     /** Por que não dá para entrar ("Empresa inativa", "Sem acesso"). */
     blockedReason: string | null
     admin: HubAdminDetails | null
+    /** Selo do plano em vigor (ZC-12); `null` = sem selo (sem permissão ou sem planos). */
+    plano: CompanyPlanBadgeDto | null
 }
 
 export type HubMode = "home" | "admin"
@@ -80,7 +83,7 @@ const adminDetails = (company: CompanyDto): HubAdminDetails => ({
  * `companies.view`). Na administração (`admin`), todas as empresas do cadastro, inclusive inativas e sem vínculo:
  * as que a pessoa acessa ganham o alcance e o "Entrar"; as demais ficam sem destino, com o motivo.
  */
-export function buildHubEntries(mode: HubMode, accessible: readonly MeCompany[], registry: readonly CompanyDto[] | null): HubEntry[] {
+export function buildHubEntries(mode: HubMode, accessible: readonly MeCompany[], registry: readonly CompanyListItemDto[] | null): HubEntry[] {
     const byId = new Map((registry ?? []).map((company) => [company.id, company]))
     if (mode === "home") {
         return accessible.map((company) => {
@@ -91,6 +94,7 @@ export function buildHubEntries(mode: HubMode, accessible: readonly MeCompany[],
                 href: `/${company.slug}`,
                 blockedReason: null,
                 admin: record ? adminDetails(record) : null,
+                plano: company.plano ?? record?.plano ?? null,
             }
         })
     }
@@ -113,6 +117,7 @@ export function buildHubEntries(mode: HubMode, accessible: readonly MeCompany[],
             href: own ? `/${company.slug}` : null,
             blockedReason: own ? null : company.ativa ? "Sem acesso" : "Empresa inativa",
             admin: adminDetails(company),
+            plano: company.plano ?? null,
         }
     })
 }

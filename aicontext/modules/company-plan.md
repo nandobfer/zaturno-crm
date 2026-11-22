@@ -17,6 +17,16 @@ esse plano, dentro do ciclo da assinatura. Código: `src/features/company-plan` 
 | D6 | Convite em lote e importação de filiais acima do saldo | **Bloqueio inteiro** (como a importação de clientes) |
 | D7 | Recursos do Meu plano | **As 8 features numéricas sempre aparecem**; não declarada ou "Ilimitado" mostra só o uso |
 
+### Selo do plano no hub (ZC-12 reaberta)
+
+| # | Dúvida | Decisão |
+|---|---|---|
+| D8 | Quem vê o selo | Quem tem `companies.view` (todos os cartões) ou, no início, `company_plan.view` **naquela** empresa (perfil por empresa da ZC-17) — plano aprovado |
+| D9 | O que o selo mostra | "Plano {nome}"; descontinuado em amarelo, com "descontinuado, vale até dd/mm/aaaa" na dica — plano aprovado |
+| D10 | Onde fica | **Canto superior esquerdo da capa** (pedido do dono na aprovação; o cargo segue no direito) |
+| D11 | Superfícies | Só o cartão grande do hub (início e administração); sem selo em "Vistos recentemente", na prévia da aba Tema e no seletor de CRM — plano aprovado |
+| — | Filtro | **Filtro "Plano"** na lista de empresas da administração (pedido do dono na aprovação) |
+
 ## Features e contagem
 
 Catálogo fixo em `src/features/plans/features.ts` (`PLAN_FEATURES`). Benefício = rótulo livre (LP e telas) + feature +
@@ -106,6 +116,19 @@ Empresa acima do limite não perde nada: só fica impedido criar novos.
   descontinuado (selo "Plano atual" e botão desabilitado); os demais com "Em desenvolvimento". O selo do destaque é o
   texto publicado da LP.
 
+- **Selo do plano no hub** (`CompanyPlanBadge`, `Lozenge` informação/aviso): no canto superior esquerdo da capa do
+  `CompanyBrandCard`, "Plano {nome}" do plano que vale agora (`companyPlanBadge`, só leitura: resolve sem gravar a
+  correção, que é gravada ao entrar no CRM). Descontinuado: amarelo e "Plano {nome} — descontinuado, vale até
+  dd/mm/aaaa" na dica (`title`) e em texto `sr-only` no selo; o link "Entrar" do cartão (rótulo próprio) aponta para
+  esse texto com `aria-describedby`. Os planos são lidos uma vez por listagem (`loadPlansForBadges`, nunca
+  lança): fora do ar, os cartões ficam sem selo. No início (`MeCompany.plano`, `listUserCompanies`), só com
+  `companies.view` ou `company_plan.view` nos perfis válidos da empresa (`buildCompanyContext`); na administração
+  (`CompanyListItemDto.plano`, `GET /api/companies`), só com `companies.view` (quem lê só pelo cadastro em lote
+  recebe `plano: null`).
+- **Filtro "Plano"** na lista de empresas (`/administracao/empresas`, `CompanyFilters`, URL `?plano=id1,id2`): as
+  opções são os planos em vigor nas empresas listadas, sem repetir, em ordem alfabética (`planFilterOptions`);
+  marcado, mostra só as empresas nesses planos.
+
 ## APIs e tempo real
 
 - `GET /api/{slug}/plan` (visão do Meu plano) e `GET /api/{slug}/plan/plans` (planos do app): `company_plan.view`;
@@ -115,10 +138,13 @@ Empresa acima do limite não perde nada: só fica impedido criar novos.
   `company.branches.edit` ou `company.branches.import`. Chave `companyPlanKeys.branchUsage(slug)`, invalidada junto com o
   Meu plano (salvar/importar filial e tempo real).
 - Eventos `plan-usage-updated` (`{ companyId, feature }`) e `company-plan-changed` (`{ companyId }`) no canal da empresa e
-  no de cada filial (`plan-events.ts`); `company_plan.view` entra em `COMPANY_RESOURCE_VIEW_KEYS`. As chaves de Cadastros da empresa (`company.data.*`,
-  `company.branches.*`) **não** entram: o canal `-all` leva eventos de outros módulos. O indicador de filiais é
-  atualizado pelas gravações da própria tela e, em tempo real, só para quem também tem uma chave de recurso.
-  `useCompanyPlanRealtime` invalida as consultas.
+  no de cada filial (`plan-events.ts`); `company_plan.view` entra em `COMPANY_RESOURCE_VIEW_KEYS`. As chaves de
+  Cadastros da empresa (`company.data.*`, `company.branches.*`) **não** entram: o canal `-all` leva eventos de outros
+  módulos. O indicador de filiais é atualizado pelas gravações da própria tela e, em tempo real, só para quem também tem
+  uma chave de recurso.
+  `useCompanyPlanRealtime` invalida as consultas. No hub, `useCompanyIdentityRealtime` também recarrega os cartões (e o
+  selo) com `company-plan-changed`. Renomear um plano na integração não avisa as empresas: o nome novo aparece no
+  próximo carregamento do hub.
 
 ## Testes
 

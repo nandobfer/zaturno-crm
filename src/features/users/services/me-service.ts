@@ -1,5 +1,5 @@
 import { restrictedScopes } from "@nandobfer/perfix"
-import { companyRolesOf, type AuthContext } from "@/lib/auth/context"
+import { buildCompanyContext, companyRolesOf, type AuthContext } from "@/lib/auth/context"
 import { dbConnect } from "@/lib/db"
 import { Company } from "@/lib/db/models/Company"
 import { CompanyAccess } from "@/lib/db/models/CompanyAccess"
@@ -9,6 +9,8 @@ import { companyReach } from "@/features/companies/utils/company-hub"
 import { logger } from "@/lib/logger"
 import { getCompanyLogoUrl } from "@/lib/companies/logo"
 import { scopes } from "@/lib/permissions/scopes"
+import { loadPlansForBadges } from "@/features/company-plan/services/company-plan-service"
+import { companyPlanBadge } from "@/features/company-plan/utils/badge"
 import type { CurrentUser, MeCompany } from "../types"
 
 /**
@@ -32,10 +34,24 @@ export async function listUserCompanies(auth: AuthContext): Promise<MeCompany[]>
     if (!filter) return []
     await dbConnect()
     const vinculos = auth.companyLinks
-    const [companies, accesses] = await Promise.all([
+    const [companies, accesses, planos] = await Promise.all([
         Company.find(filter).sort({ nome: 1 }).lean(),
         CompanyAccess.find({ userId: auth.userId }).select("companyId ultimoAcesso").lean(),
+        loadPlansForBadges(),
     ])
+    const now = new Date()
+    // Selo do plano (ZC-12): quem administra as empresas, ou quem vê o Meu plano NESTA empresa (perfil por empresa).
+    const seesPlan = (company: (typeof companies)[number]) =>
+        auth.can("companies.view") ||
+        Boolean(
+            buildCompanyContext(auth, {
+                id: String(company._id),
+                slug: company.slug,
+                nome: company.nome,
+                cores: { primaria: company.cores?.primaria ?? "#0B57C4" },
+                logoKey: company.logo?.key ?? null,
+            })?.auth.can("company_plan.view"),
+        )
     const lastAccess = new Map(accesses.map((access) => [String(access.companyId), access.ultimoAcesso]))
     // Filiais ativas de cada empresa: o alcance compara com as do vínculo ("3 de 5 filiais").
     const branchRows = await Branch.find({ companyId: { $in: companies.map((company) => company._id) }, ativa: true }).select("companyId nome").lean()
@@ -58,6 +74,7 @@ export async function listUserCompanies(auth: AuthContext): Promise<MeCompany[]>
                 alcance: companyReach(restrictedScopes(scopes, companyRolesOf(auth, vinculo)), filiais, branchesOf(String(company._id))),
                 filiais,
                 ultimoAcesso: lastAccess.get(String(company._id))?.toISOString() ?? null,
+                plano: planos && seesPlan(company) ? companyPlanBadge((company as { plano?: unknown }).plano, planos, now) : null,
             }
         }),
     )

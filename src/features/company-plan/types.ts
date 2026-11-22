@@ -76,3 +76,10 @@ export interface PlanTotalUsageDto {
     item: PlanUsageItemDto
     limiares: { alerta: number; critico: number }
 }
+
+/** Selo do plano no cartão do hub (ZC-12): o plano que vale agora e, se descontinuado, até quando (ISO). */
+export interface CompanyPlanBadgeDto {
+    id: string
+    nome: string
+    descontinuadoAte: string | null
+}

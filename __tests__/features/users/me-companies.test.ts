@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   accessUpdate: vi.fn(),
   userUpdate: vi.fn(),
   branches: [] as Array<{ _id: string; companyId: string; nome: string }>,
+  planos: null as unknown[] | null,
 }))
 
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn(async () => undefined) }))
@@ -14,9 +15,11 @@ vi.mock('@/lib/companies/logo', () => ({ getCompanyLogoUrl: vi.fn(async () => nu
 vi.mock('@/lib/db/models/Company', () => ({ Company: { find: mocks.find } }))
 vi.mock('@/lib/db/models/CompanyAccess', () => ({ CompanyAccess: { find: mocks.accessFind, updateOne: mocks.accessUpdate } }))
 vi.mock('@/lib/db/models/User', () => ({ User: { updateOne: mocks.userUpdate } }))
+vi.mock('@/features/company-plan/services/company-plan-service', () => ({ loadPlansForBadges: vi.fn(async () => mocks.planos) }))
 vi.mock('@/lib/db/models/Branch', () => ({ Branch: { find: () => ({ select: () => ({ lean: async () => mocks.branches }) }) } }))
 
 import { simulatedPermissions, toRoleLike } from '@nandobfer/perfix'
+import type { AuthUserRow } from '@/lib/auth/context'
 import { applyViewAs, buildAuthContext, type AuthContext } from '@/lib/auth/context'
 import { listUserCompanies, touchLastCompany } from '@/features/users/services/me-service'
 import { grantsAllCompanies } from '@/features/users/utils/company-access'
@@ -50,6 +53,7 @@ beforeEach(() => {
   })
   mocks.accessFind.mockReturnValue({ select: () => ({ lean: async () => [] }) })
   mocks.branches = []
+  mocks.planos = null
 })
 
 describe('empresas do usuário (seletor e início)', () => {
@@ -146,5 +150,64 @@ describe('identidade e alcance no hub (#189/#190)', () => {
     const [acme, beta] = await listUserCompanies(auth)
     expect(acme).toMatchObject({ descricao: 'Pneus', icone: 'caminhao', capa: null, alcance: 'Todas as filiais' })
     expect(beta).toMatchObject({ descricao: '', icone: 'predio' })
+  })
+})
+
+describe('selo do plano no hub (ZC-12)', () => {
+  const plan = (id: string, nome: string, extra: Record<string, unknown> = {}) => ({
+    id, nome, publico: '', precoMensal: 0, precoAnualMensal: 0, precoAnualTotal: 0, beneficios: [], destaque: false, ativo: true, padrao: false, ...extra,
+  })
+  const desde = new Date('2026-11-01T03:00:00.000Z')
+  const withPlans = () => {
+    mocks.planos = [plan('lua', 'Lua', { padrao: true }), plan('sol', 'Sol'), plan('terra', 'Terra', { ativo: false })]
+    mocks.find.mockImplementation(() => ({
+      sort: () => ({
+        lean: async () => [
+          { ...rows[0], plano: { escolhidoId: 'sol', cobranca: 'mensal', vigenteId: 'sol', desde, descontinuado: null } },
+          // Sem `plano` gravado (anterior à ZC-12): segue o padrão.
+          rows[1],
+        ],
+      }),
+    }))
+  }
+
+  it('com companies.view: o plano em vigor de cada empresa (sem plano gravado = padrão)', async () => {
+    withPlans()
+    const companies = await listUserCompanies(buildAuthContext(makeUser(['admin'], [])))
+    expect(companies.map((company) => company.plano)).toEqual([
+      { id: 'sol', nome: 'Sol', descontinuadoAte: null },
+      { id: 'lua', nome: 'Lua', descontinuadoAte: null },
+    ])
+  })
+
+  it('sem companies.view nem company_plan.view (Vendedor): nenhum selo', async () => {
+    withPlans()
+    const auth = buildAuthContext(makeUser(['vendedor'], [vinculo(IDS.companyA), vinculo(IDS.companyB)]))
+    expect((await listUserCompanies(auth)).map((company) => company.plano)).toEqual([null, null])
+  })
+
+  it('perfil por empresa (ZC-17): o selo só onde o perfil do vínculo tem company_plan.view', async () => {
+    withPlans()
+    const empresas = [{ ...vinculo(IDS.companyA), roles: [toRoleLike(makeRoleRow('diretoria'))] }, vinculo(IDS.companyB)] as unknown as AuthUserRow['empresas']
+    const auth = buildAuthContext(makeUser(['vendedor'], empresas))
+    expect((await listUserCompanies(auth)).map((company) => company.plano?.nome ?? null)).toEqual(['Sol', null])
+  })
+
+  it('plano descontinuado ainda vigente: o selo traz até quando vale', async () => {
+    mocks.planos = [plan('lua', 'Lua', { padrao: true })]
+    const ate = new Date(Date.now() + 86_400_000)
+    mocks.find.mockImplementation(() => ({
+      sort: () => ({
+        lean: async () => [{ ...rows[0], plano: { escolhidoId: 'sol', cobranca: 'mensal', vigenteId: 'sol', desde, descontinuado: { plano: plan('sol', 'Sol'), ate } } }],
+      }),
+    }))
+    const [company] = await listUserCompanies(buildAuthContext(makeUser(['admin'], [])))
+    expect(company!.plano).toEqual({ id: 'sol', nome: 'Sol', descontinuadoAte: ate.toISOString() })
+  })
+
+  it('planos indisponíveis: o hub segue sem selo e sem erro', async () => {
+    mocks.planos = null
+    const companies = await listUserCompanies(buildAuthContext(makeUser(['admin'], [])))
+    expect(companies.map((company) => company.plano)).toEqual([null, null])
   })
 })

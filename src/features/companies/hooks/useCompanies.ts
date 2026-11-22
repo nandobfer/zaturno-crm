@@ -5,7 +5,7 @@ import { toast } from "sonner"
 import api, { apiErrorMessage } from "@/lib/api"
 import type { ApiResponse } from "@/lib/types/api"
 import type { BranchInput, CompanyInput, CompanyUpdate, CoverFocus, OwnCompanyUpdate, RegionInput } from "../schemas"
-import type { BranchDto, CompanyDto, RegionDto } from "../types"
+import type { BranchDto, CompanyDto, CompanyListItemDto, RegionDto } from "../types"
 import { companyPlanKeys } from "@/features/company-plan/hooks/company-plan-keys"
 import { companyDirectoryKeys } from "./useCompanyDirectory"
 import type { PlanTotalUsageDto } from "@/features/company-plan/types"
@@ -39,7 +39,7 @@ function unwrap<T>(data: ApiResponse<T>): T {
 
 /** Cadastro de todas as empresas (`companies.view`). `enabled: false` para quem não pode ver (hub do início). */
 export function useCompanies(options: { enabled?: boolean } = {}) {
-    return useQuery({ queryKey: companyKeys.all, enabled: options.enabled ?? true, queryFn: async () => unwrap((await api.get<ApiResponse<CompanyDto[]>>("/companies")).data) })
+    return useQuery({ queryKey: companyKeys.all, enabled: options.enabled ?? true, queryFn: async () => unwrap((await api.get<ApiResponse<CompanyListItemDto[]>>("/companies")).data) })
 }
 
 export function useCompany(id: string | null) {

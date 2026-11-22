@@ -50,7 +50,8 @@ mesmo app, no mesmo domínio e banco. A empresa é resolvida pelo `slug` da URL.
     `utils/company-hub.ts`); some se nunca acessou nenhum e durante a busca;
   - **Todos os CRMs**: um **cartão de marca** por CRM (`CompanyBrandCard`), em ordem alfabética: capa 3:1
     com o enquadramento salvo (sem capa, tom claro chapado: 20% da marca sobre o fundo do cartão), selo sobre a borda, cargo de
-    quem vê no canto (o cargo ativo mais alto, `senderRoleName`), nome, descrição (duas linhas
+    quem vê no canto direito (o cargo ativo mais alto, `senderRoleName`), **selo do plano** em vigor no canto esquerdo
+    ("Plano {nome}", ZC-12, com `companies.view` ou `company_plan.view` na empresa — `modules/company-plan.md`), nome, descrição (duas linhas
     reservadas), **alcance** (ícone de carteira ou de local) e "Entrar" com a seta. O cartão inteiro leva ao Dashboard; todos com a mesma altura; a cor
     da empresa (whitelabel, `data-brand`) só na capa, no selo, no cargo e no botão; a capa aproxima no
     hover (sem animação com movimento reduzido); 1/2/3 colunas;
@@ -74,7 +75,7 @@ mesmo app, no mesmo domínio e banco. A empresa é resolvida pelo `slug` da URL.
     se afirma que não há empresas), "Nenhum CRM liberado" / "Você ainda não tem acesso a nenhum CRM. Fale com o
     administrador do grupo.", sem ação.
 - **Tempo real** (`useCompanyIdentityRealtime`): mudar capa, logo, cor, nome, descrição, ícone ou fundo do
-  menu publica `company-identity-updated` (`{ companyId }`) no canal da empresa e no de cada filial
+  menu publica `company-identity-updated` (`{ companyId }`; o plano em vigor, `company-plan-changed`) no canal da empresa e no de cada filial
   (`company-events.ts`); o hub assina o de cada CRM acessível conforme o escopo e recarrega os cartões
   (`router.refresh()`), o seletor de CRM e a lista do cadastro. Empresas inativas ou fora do acesso não têm canal
   liberado; as mudanças do próprio administrador recarregam a lista pela mutação.
@@ -185,8 +186,9 @@ identificador na URL" e **"Nova empresa"** no topo (com `companies.edit`).
   Status → linha do cadastro no cartão; Ações → Editar (oculto só com `companies.view`).
 - **Sem CRM para abrir** (empresa inativa, ou ativa fora do acesso de quem vê): "Entrar" desabilitado, com o
   motivo "Empresa inativa" ou "Sem acesso" abaixo (`aria-describedby`); sem cargo nem alcance. "Editar" continua.
-- Filtros (`CompanyFilters` sobre o `ListFilters`, estado na URL `?busca=&status=`): busca "Nome ou
-  identificador" (Fuse, sem acento, também pelo `/slug`) e Status (ativa/inativa). Título "Todas as empresas", ou
+- Filtros (`CompanyFilters` sobre o `ListFilters`, estado na URL `?busca=&status=&plano=`): busca "Nome ou
+  identificador" (Fuse, sem acento, também pelo `/slug`), Status (ativa/inativa) e Plano (os planos em vigor nas
+  empresas listadas, ZC-12). Título "Todas as empresas", ou
   "Resultado da busca" com o anúncio "N empresas encontradas"; sem resultado, "Nenhuma empresa encontrada" /
   "Ajuste ou limpe os filtros." com "Limpar filtros".
 - Carregando: grade de esqueletos de cartão (`CompanyHubSkeleton`); erro: `ErrorState` com "Tentar novamente";
