@@ -42,6 +42,7 @@ describe('buildPublicApiSpec', () => {
       'POST /api/entrada/v1/{slug}/historico-compras',
       'POST /api/entrada/v1/{slug}/ofertas',
       'POST /api/entrada/v1/{slug}/produtos',
+      'POST /api/mcp',
       'POST /api/webhooks/meta',
     ])
   })
@@ -72,12 +73,17 @@ describe('buildPublicApiSpec', () => {
     expect(raw.components.schemas.HistoricoCompras!.required).toEqual(['cliente', 'produto', 'filial', 'mes', 'quantidade'])
   })
 
-  it('não documenta endpoint MCP nem link público de mídia; o único canal WhatsApp público é o webhook da Meta', () => {
-    const raw = buildPublicApiSpec() as { paths: Record<string, unknown>; components: { securitySchemes: Record<string, unknown>; schemas: Record<string, unknown> } }
-    expect(raw.paths['/api/mcp']).toBeUndefined()
+  it('documenta o MCP do Zaturno (token pessoal, ZC-19) e não documenta link público de mídia', () => {
+    const raw = buildPublicApiSpec() as {
+      paths: Record<string, Record<string, { security?: Array<Record<string, unknown>>; responses: Record<string, unknown> }>>
+      components: { securitySchemes: Record<string, { scheme?: string }>; schemas: Record<string, unknown> }
+    }
+    const mcp = raw.paths['/api/mcp']!.post!
+    expect(mcp.security).toEqual([{ [SECURITY_SCHEMES.personalToken]: [] }])
+    expect(Object.keys(mcp.responses)).toEqual(expect.arrayContaining(['200', '202', '401', '403']))
+    expect(raw.components.securitySchemes[SECURITY_SCHEMES.personalToken]!.scheme).toBe('bearer')
     expect(raw.paths['/api/public/media/{token}']).toBeUndefined()
-    expect(Object.keys(raw.components.securitySchemes)).toEqual([SECURITY_SCHEMES.companyToken, SECURITY_SCHEMES.metaSignature])
-    expect(raw.components.schemas.JsonRpcRequest).toBeUndefined()
+    expect(Object.keys(raw.components.securitySchemes).sort()).toEqual([SECURITY_SCHEMES.companyToken, SECURITY_SCHEMES.metaSignature, SECURITY_SCHEMES.personalToken].sort())
   })
 
   it('toda rota pública do middleware está documentada ou explicitamente fora da especificação', () => {

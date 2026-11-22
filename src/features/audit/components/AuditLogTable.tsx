@@ -10,7 +10,7 @@ import { Tooltip } from "@/components/zaturno/tooltip"
 import { listContainer, tableRow } from "@/components/motion/presets"
 import { TableAction } from "@/features/cadastros/components/TableAction"
 import type { AuditLogDto } from "../types"
-import { ActionChip, EntityChip } from "./AuditLogChips"
+import { ActionChip, EntityChip, OriginChip } from "./AuditLogChips"
 
 const TH = "text-left p-3 font-medium text-xs uppercase tracking-wider text-muted-foreground"
 
@@ -61,7 +61,10 @@ export function AuditLogTable({ logs, onView }: { logs: AuditLogDto[]; onView: (
                     {logs.map((log) => (
                         <motion.tr key={log.id} variants={tableRow} className="border-b hover:bg-muted/50">
                             <td className="p-3">
-                                <ActionChip action={log.acao} />
+                                <div className="flex flex-wrap items-center gap-1">
+                                    <ActionChip action={log.acao} />
+                                    <OriginChip origem={log.origem} />
+                                </div>
                             </td>
                             <td className="p-3">
                                 <EntityChip entity={log.entidade} />

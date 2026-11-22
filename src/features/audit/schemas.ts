@@ -15,6 +15,8 @@ export const auditLogQuerySchema = z.object({
     acao: z.array(z.enum(AUDIT_ACTIONS)).optional(),
     entidade: z.array(z.string().min(1)).optional(),
     empresa: z.array(z.union([z.literal(AUDIT_GLOBAL_COMPANY), objectId])).optional(),
+    /** `mcp` = só as ações feitas por agentes pelo MCP (ZC-19). */
+    origem: z.enum(["mcp"]).optional(),
 })
 
 export type AuditLogQuery = z.infer<typeof auditLogQuerySchema>

@@ -3,7 +3,7 @@ import { AuditLog } from "@/lib/db/models/AuditLog"
 import { Company } from "@/lib/db/models/Company"
 import { User } from "@/lib/db/models/User"
 import { AUDIT_GLOBAL_COMPANY, type AuditLogQuery } from "../schemas"
-import type { AuditLogDto, AuditLogPage } from "../types"
+import type { AuditLogDto, AuditLogPage, AuditOriginDto } from "../types"
 
 /** Converte os filtros validados na consulta Mongo (OR dentro de cada filtro, AND entre eles). */
 export function buildAuditLogFilter(query: AuditLogQuery): Record<string, unknown> {
@@ -18,7 +18,16 @@ export function buildAuditLogFilter(query: AuditLogQuery): Record<string, unknow
         const values = query.empresa.map((value) => (value === AUDIT_GLOBAL_COMPANY ? null : new Types.ObjectId(value)))
         filter.companyId = { $in: values }
     }
+    if (query.origem === "mcp") filter["origem.canal"] = "mcp"
     return filter
+}
+
+/** Origem exibida na tela, por lista de campos permitidos (o id do token não sai). */
+export function toAuditOriginDto(origem: unknown): AuditOriginDto | null {
+    if (!origem || typeof origem !== "object") return null
+    const value = origem as Record<string, unknown>
+    if (value.canal !== "mcp") return null
+    return { canal: "mcp", tokenPrefixo: typeof value.tokenPrefixo === "string" ? value.tokenPrefixo : "", ferramenta: typeof value.ferramenta === "string" ? value.ferramenta : null }
 }
 
 interface AuditLogRow {
@@ -31,6 +40,7 @@ interface AuditLogRow {
     timestamp: Date
     dadosAnteriores?: Record<string, unknown>
     dadosNovos?: Record<string, unknown>
+    origem?: unknown
 }
 
 async function nameMap(ids: string[], load: (ids: string[]) => Promise<Array<{ _id: unknown; nome?: string }>>) {
@@ -74,6 +84,7 @@ export async function listAuditLogs(query: AuditLogQuery): Promise<AuditLogPage>
             timestamp: new Date(row.timestamp).toISOString(),
             dadosAnteriores: row.dadosAnteriores,
             dadosNovos: row.dadosNovos,
+            origem: toAuditOriginDto(row.origem),
         }
     })
     return { items, total, page: query.page, limit: query.limit }

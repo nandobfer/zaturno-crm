@@ -8,7 +8,7 @@ import { IconButton } from "@/components/zaturno/button"
 import { Modal } from "@/components/zaturno/modal"
 import { cn } from "@/lib/zaturno/utils"
 import type { AuditLogDto } from "../types"
-import { ActionChip, EntityChip } from "./AuditLogChips"
+import { ActionChip, EntityChip, OriginChip } from "./AuditLogChips"
 
 interface AuditLogDetailModalProps {
     log: AuditLogDto | null
@@ -29,6 +29,7 @@ export function AuditLogDetailModal({ log, open, onOpenChange }: AuditLogDetailM
                     <ActionChip action={log.acao} />
                     <span className="text-subtlest">•</span>
                     <EntityChip entity={log.entidade} />
+                    <OriginChip origem={log.origem} />
                 </span>
             }
         >

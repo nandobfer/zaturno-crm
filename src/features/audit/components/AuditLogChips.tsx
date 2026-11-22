@@ -2,6 +2,7 @@
 
 import { Tag } from "@/components/zaturno/tag"
 import { ACTION_TAG_COLOR, getEntityConfig } from "../constants"
+import type { AuditOriginDto } from "../types"
 
 export function ActionChip({ action, className }: { action: string; className?: string }) {
     return (
@@ -16,6 +17,16 @@ export function EntityChip({ entity, className }: { entity: string; className?: 
     return (
         <Tag color={config.color} className={className}>
             {config.label}
+        </Tag>
+    )
+}
+
+/** Selo "via MCP" das ações feitas por agentes com token pessoal (ZC-19). */
+export function OriginChip({ origem, className }: { origem?: AuditOriginDto | null; className?: string }) {
+    if (!origem) return null
+    return (
+        <Tag color="purple" className={className}>
+            {`via MCP · ${origem.tokenPrefixo}`}
         </Tag>
     )
 }

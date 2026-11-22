@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest'
+import { MCP_TOOLS } from '@/features/mcp/tools'
+import { MCP_DOMAINS } from '@/features/mcp/constants'
+import { isCompanyPath, type RouteToolDef } from '@/features/mcp/tools/define'
+import { toolDescriptor } from '@/features/mcp/server/handler'
+import { pathParamNames } from '@/features/mcp/server/route-invoker'
+import { ALL_PERMISSION_KEYS } from '@/lib/permissions/catalog'
+import { COMPANY_ROUTE_MARKER } from '@/lib/auth/company-route'
+
+const DOC_TOOLS = ['list_app_docs', 'read_app_doc', 'search_app_docs']
+const routeTools = MCP_TOOLS.filter((tool): tool is RouteToolDef => tool.kind === 'route')
+
+/** Rotas que nunca entram no MCP (segredos, tokens, lote, arquivos, privilégio): ver aicontext/modules/mcp.md. */
+const FORBIDDEN_PATHS = [/^\/integrations/, /^\/ai\//, /^\/engramind/, /api-tokens/, /\/tokens/, /\/import(\/|$)/, /\/export$/, /price-imports/, /upload-url/, /\/bulk/, /assign-bulk/, /round-robin/, /\/transfer/, /\/pdf$/, /^\/view-as/, /^\/learning/, /\/media/, /\/image$/, /\/logo$/, /\/cover$/, /batch-create/, /checkin|checkout/, /^\/users\/me/]
+
+describe('registro das ferramentas do MCP', () => {
+  it('nomes únicos, no padrão dominio_acao (exceto as de documentação)', () => {
+    const names = MCP_TOOLS.map((tool) => tool.name)
+    expect(new Set(names).size).toBe(names.length)
+    for (const name of names) if (!DOC_TOOLS.includes(name)) expect(name).toMatch(/^[a-z]+(_[a-z]+)+$/)
+    expect(names).toEqual(expect.arrayContaining(DOC_TOOLS))
+  })
+
+  it('permissões existem no catálogo e domínios são conhecidos', () => {
+    for (const tool of MCP_TOOLS) {
+      for (const key of tool.permissoes) expect(ALL_PERMISSION_KEYS).toContain(key)
+      expect(['geral', ...MCP_DOMAINS]).toContain(tool.dominio)
+    }
+    for (const domain of MCP_DOMAINS) expect(MCP_TOOLS.some((tool) => tool.dominio === domain)).toBe(true)
+  })
+
+  it('escrita nunca é marcada como leitura: GET é read; DELETE é write ou destructive; *_excluir é destructive', () => {
+    for (const tool of routeTools) {
+      if (tool.method === 'GET') expect(tool.risco, tool.name).toBe('read')
+      if (tool.method === 'DELETE') expect(tool.risco, tool.name).not.toBe('read')
+      if (tool.name.endsWith('_excluir') || tool.name.endsWith('_abortar')) expect(tool.risco, tool.name).toBe('destructive')
+    }
+  })
+
+  it('nenhuma rota proibida é espelhada', () => {
+    for (const tool of routeTools) for (const pattern of FORBIDDEN_PATHS) expect(pattern.test(tool.path), `${tool.name} → ${tool.path}`).toBe(false)
+  })
+
+  it('nenhuma ferramenta aceita companyId nem declara empresa/slug à mão', () => {
+    for (const tool of MCP_TOOLS) {
+      const keys = Object.keys(tool.input.shape)
+      expect(keys, tool.name).not.toContain('companyId')
+      // `slug` só é proibido como entrada nas ferramentas de empresa (no cadastro de empresa é o campo do formulário).
+      if (tool.kind === 'route' && isCompanyPath(tool.path)) {
+        expect(keys, tool.name).not.toContain('slug')
+        expect(keys, tool.name).not.toContain('empresa')
+      }
+    }
+  })
+
+  it('o JSON Schema de cada ferramenta é gerado e as de empresa expõem "empresa"', () => {
+    for (const tool of MCP_TOOLS) {
+      const descriptor = toolDescriptor(tool)
+      expect(descriptor.inputSchema.type, tool.name).toBe('object')
+      if (tool.kind === 'route' && isCompanyPath(tool.path)) expect(Object.keys(descriptor.inputSchema.properties as object)).toContain('empresa')
+    }
+  })
+
+  it('cada rota existe, exporta o método e as de empresa passam por withCompanyRoute; parâmetros do caminho estão no input', async () => {
+    for (const tool of routeTools) {
+      const mod = await tool.load()
+      const handler = mod[tool.method]
+      expect(handler, `${tool.name}: ${tool.method} ${tool.path}`).toBeTypeOf('function')
+      if (isCompanyPath(tool.path)) expect((handler as unknown as Record<symbol, unknown>)[COMPANY_ROUTE_MARKER], tool.name).toBe(true)
+      if (!tool.request) for (const name of pathParamNames(tool.path).filter((param) => param !== 'slug')) expect(Object.keys(tool.input.shape), `${tool.name} sem ${name}`).toContain(name)
+    }
+  }, 180_000)
+})

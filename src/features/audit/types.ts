@@ -11,6 +11,14 @@ export interface AuditLogDto {
     timestamp: string
     dadosAnteriores?: Record<string, unknown>
     dadosNovos?: Record<string, unknown>
+    /** Ação feita por um agente pelo MCP (ZC-19): prefixo do token e ferramenta. Ausente = pela interface. */
+    origem?: AuditOriginDto | null
+}
+
+export interface AuditOriginDto {
+    canal: "mcp"
+    tokenPrefixo: string
+    ferramenta: string | null
 }
 
 export interface AuditLogPage {

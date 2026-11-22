@@ -2,6 +2,7 @@ import { z } from "zod"
 import packageJson from "../../../../package.json"
 import { metaWebhookBodySchema, metaWebhookResponseSchema, metaWebhookVerifyQuerySchema } from "@/features/whatsapp/meta/webhook-schemas"
 import { externalClientSchema, externalOfferSchema, externalProductSchema, externalPurchaseSchema, externalStockSchema, INBOUND_BATCH_LIMIT, type InboundEntity } from "@/features/data-sources/schemas"
+import { mcpJsonRpcRequestSchema, mcpJsonRpcResponseSchema } from "@/features/mcp/schemas"
 
 /**
  * Especificação OpenAPI 3.1 da API do CRM: os endpoints públicos (fora da sessão do usuário) autenticados
@@ -19,12 +20,14 @@ type JsonObject = Record<string, unknown>
 export const SECURITY_SCHEMES = {
     companyToken: "companyToken",
     metaSignature: "metaSignature",
+    personalToken: "personalToken",
 } as const
 
 /** Rotas públicas por token documentadas (prefixo usado no `isPublicRoute` do middleware). */
 export const PUBLIC_TOKEN_ROUTES = [
     { matcher: "/api/entrada/(.*)", path: "/api/entrada/v1/{slug}/clientes" },
     { matcher: "/api/webhooks/meta", path: "/api/webhooks/meta" },
+    { matcher: "/api/mcp", path: "/api/mcp" },
 ] as const
 
 /** Rotas públicas do middleware que NÃO são API por token para terceiros. */
@@ -182,12 +185,15 @@ export function buildPublicApiSpec(options: PublicApiSpecOptions = {}): JsonObje
                 "(Administração › Integrações › API do CRM). A fonte da entidade, em cada empresa, precisa ser \"API de entrada\".",
                 "",
                 "**Webhook da Meta** — endereço cadastrado no Meta App para o canal WhatsApp (assinatura `X-Hub-Signature-256`).",
+                "",
+                "**MCP do Zaturno** — servidor MCP (Model Context Protocol) para agentes de IA, com o token pessoal (`ztn_…`) gerado em Meu perfil › Acesso por agentes (MCP).",
             ].join("\n"),
         },
         servers: [{ url: "/", description: "Mesmo host desta documentação" }],
         tags: [
             { name: "API de entrada", description: "O sistema da empresa envia os dados dela ao CRM (fontes de dados por empresa)." },
             { name: "Webhook da Meta", description: "A Meta (WhatsApp Cloud API) avisa o CRM de mensagens recebidas, status de entrega, templates e conta." },
+            { name: "MCP", description: "Ferramentas do CRM para agentes de IA, agindo como o dono do token pessoal." },
         ],
         paths: {
             "/api/entrada/v1/{slug}/clientes": inboundOperation("clientes", "Cliente", "Envia clientes e contatos", [
@@ -277,6 +283,39 @@ export function buildPublicApiSpec(options: PublicApiSpecOptions = {}): JsonObje
                     },
                 },
             },
+            "/api/mcp": {
+                post: {
+                    operationId: "mcp",
+                    tags: ["MCP"],
+                    summary: "Servidor MCP (Streamable HTTP sem estado, respostas JSON)",
+                    description: [
+                        "JSON-RPC 2.0: `initialize`, `ping`, `notifications/*`, `tools/list` e `tools/call` (mensagem única ou lote).",
+                        "Cada ferramenta espelha uma rota do CRM e age como o DONO do token: mesmas empresas, filiais, permissões, escopos e bloqueios",
+                        "(termos pendentes, empresa pendente). A empresa entra pelo argumento `empresa` (slug); fora do acesso, a mesma 404 genérica.",
+                        "`tools/list` mostra só o que o token (somente leitura e domínios) e a pessoa podem usar. Falha de uma ferramenta volta como",
+                        "resultado com `isError: true` e o código (ex.: `FORBIDDEN`, `NOT_FOUND`, `TOKEN_SCOPE`, `RATE_LIMITED`). Limite: 120 chamadas de ferramenta por minuto por token.",
+                        "Toda ação fica na auditoria como a pessoa, com a origem `mcp` e o token.",
+                    ].join(" "),
+                    security: [{ [SECURITY_SCHEMES.personalToken]: [] }],
+                    requestBody: { required: true, content: jsonContent(fromZod(mcpJsonRpcRequestSchema), mcpJsonRpcRequestSchema.meta()?.example) },
+                    responses: {
+                        "200": {
+                            description: "Resposta JSON-RPC (ou lista, num lote).",
+                            content: jsonContent(fromZod(mcpJsonRpcResponseSchema), { jsonrpc: "2.0", id: 2, result: { content: [{ type: "text", text: "{ \"items\": [] }" }] } }),
+                        },
+                        "202": { description: "Só notificações: sem corpo." },
+                        "400": { description: "JSON inválido.", content: jsonContent(fromZod(mcpJsonRpcResponseSchema), { jsonrpc: "2.0", id: null, error: { code: -32700, message: "JSON inválido" } }) },
+                        "401": {
+                            description: "Token ausente, inválido, ou dono inativo (cabeçalho `WWW-Authenticate: Bearer`).",
+                            content: jsonContent(fromZod(mcpJsonRpcResponseSchema), { jsonrpc: "2.0", id: null, error: { code: -32001, message: "Token pessoal ausente ou inválido." } }),
+                        },
+                        "403": {
+                            description: "Token revogado, expirado, ou o dono perdeu a permissão de usar tokens de agentes.",
+                            content: jsonContent(fromZod(mcpJsonRpcResponseSchema), { jsonrpc: "2.0", id: null, error: { code: -32003, message: "Este token foi revogado." } }),
+                        },
+                    },
+                },
+            },
             "/api/entrada/v1/{slug}/status": {
                 get: {
                     operationId: "entradaStatus",
@@ -303,6 +342,11 @@ export function buildPublicApiSpec(options: PublicApiSpecOptions = {}): JsonObje
                     scheme: "bearer",
                     description:
                         "Token da API de entrada: o da empresa (`crm_…`, gerado em Configurações › Fontes de dados) ou um token do sistema (`crm_sys_…`, gerado em Administração › Integrações › API do CRM) que vale para as empresas escolhidas nele. A empresa é a do `{slug}`; fora das empresas do token, a mesma 404.",
+                },
+                [SECURITY_SCHEMES.personalToken]: {
+                    type: "http",
+                    scheme: "bearer",
+                    description: "Token pessoal do MCP (`ztn_…`), gerado em Meu perfil › Acesso por agentes (MCP) por quem tem a permissão. Pode ser somente leitura e limitado a domínios; vale no máximo o que a pessoa pode.",
                 },
                 [SECURITY_SCHEMES.metaSignature]: {
                     type: "apiKey",

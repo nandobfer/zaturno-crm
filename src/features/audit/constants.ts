@@ -66,6 +66,7 @@ export const AUDIT_ENTITY_CONFIG: Record<string, { label: string; color: TagColo
     ImportacaoOfertas: { label: "Importação de ofertas", color: "red" },
     Campanha: { label: "Campanha", color: "magenta" },
     Simulacao: { label: "Visualizar como", color: "yellow" },
+    TokenPessoal: { label: "Token de agente (MCP)", color: "purple" },
     Tarefa: { label: "Tarefa", color: "blue" },
     Compromisso: { label: "Compromisso", color: "blue" },
     TipoCompromisso: { label: "Tipo de compromisso", color: "blue" },

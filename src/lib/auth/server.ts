@@ -15,6 +15,7 @@ import { AuthorizationError } from "./errors"
 import { getAccessControl } from "./access"
 import { parseCrmAssignment } from "./assignment"
 import { getSessionAuthId } from "./session"
+import { currentTokenPrincipal } from "./token-principal-store"
 import { expandRegionalLinks } from "./regional-links"
 import { assertTermsAccepted } from "./terms"
 import { assertCompanySetupDone } from "./company-setup"
@@ -44,7 +45,8 @@ async function loadProfile(authId: string) {
 
 /** Contexto REAL do usuário autenticado (sem simulação), ou `null`. */
 async function loadRealAuthContext(): Promise<AuthContext | null> {
-    const authId = await getSessionAuthId()
+    // MCP (ZC-19): dentro de uma chamada por token pessoal, o dono do token é quem está logado.
+    const authId = currentTokenPrincipal()?.authId ?? (await getSessionAuthId())
     if (!authId) return null
     const profile = await loadProfile(authId)
     if (!profile || profile.ativo === false) return null
@@ -82,6 +84,8 @@ export interface AuthResolution {
 export const getAuthResolution = cache(async (): Promise<AuthResolution> => {
     const real = await loadRealAuthContext()
     if (!real) return { ctx: null, viewAs: { status: "none" } }
+    // Token pessoal do MCP não simula ninguém: o cookie de "visualizar como" do navegador é ignorado.
+    if (currentTokenPrincipal()) return { ctx: real, viewAs: { status: "none" } }
     const { ctx, outcome } = await resolveRequestViewAs(real, await readViewAsRequest())
     return { ctx, viewAs: outcome }
 })

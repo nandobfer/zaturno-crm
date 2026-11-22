@@ -1,5 +1,6 @@
 import pino from "pino"
 import { currentViewAsMarker } from "@/lib/auth/view-as-store"
+import { currentAuditOrigin } from "@/lib/auth/token-principal-store"
 
 /** Logger estruturado do CRM. Nunca use `console.log` em código de produção. */
 export const logger = pino({
@@ -22,7 +23,9 @@ export interface LogBindings {
 export function loggerFor(bindings: LogBindings) {
     const clean = Object.fromEntries(Object.entries(bindings).filter(([, value]) => value !== undefined))
     const simulacao = currentViewAsMarker()
-    return logger.child(simulacao && clean.simulacao === undefined ? { ...clean, simulacao } : clean)
+    const origem = currentAuditOrigin()
+    const withSimulation = simulacao && clean.simulacao === undefined ? { ...clean, simulacao } : clean
+    return logger.child(origem && withSimulation.origem === undefined ? { ...withSimulation, origem } : withSimulation)
 }
 
 export interface ApiErrorLogContext {

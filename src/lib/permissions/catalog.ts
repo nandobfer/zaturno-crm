@@ -357,6 +357,16 @@ export const PERMISSION_TREE = [
         ],
     },
     {
+        // Token pessoal do MCP (ZC-19): `view` mostra a aba e é exigida para o token funcionar; `manage` gera e revoga.
+        id: "meu-perfil",
+        label: "Meu perfil",
+        viewKey: "profile.api_token.view",
+        children: [
+            { key: "profile.api_token.view", label: "Ver os próprios tokens de acesso de agentes (MCP) e conectar agentes com eles" },
+            { key: "profile.api_token.manage", label: "Gerar e revogar os próprios tokens de acesso de agentes (MCP)", sensitive: true },
+        ],
+    },
+    {
         id: "administracao",
         label: "Administração",
         children: [
