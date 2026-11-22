@@ -15,6 +15,8 @@ import { useVisitOutboxSync } from "@/features/visits/offline/useVisitOutbox"
 import { useAlertSummary, useAlertsRealtime } from "@/features/alerts/hooks/useAlerts"
 import { AlertsBell } from "@/features/alerts/components/bell/AlertsBell"
 import { usePermissions } from "@/features/users/hooks/usePermissions"
+import { PlanUsageBanner } from "@/features/company-plan/components/PlanUsageBanner"
+import { PlanLimitDialog } from "@/features/company-plan/components/PlanLimitDialog"
 
 interface CompanyShellProps {
     slug: string
@@ -70,8 +72,10 @@ export function CompanyShell({ slug, companyName, logoUrl, icone, children }: Co
             immersiveHrefs={IMMERSIVE_HREFS}
             badges={badges}
             notifications={canSeeAlerts ? <AlertsBell /> : undefined}
+            banner={<PlanUsageBanner />}
         >
             {children}
+            <PlanLimitDialog slug={slug} />
         </AppShell>
     )
 }

@@ -8,6 +8,7 @@ import { framerMotionMock } from '../../helpers/framer-motion'
 vi.mock('framer-motion', () => framerMotionMock())
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn() }) }))
 vi.mock('next/link', () => ({ default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a> }))
+vi.mock('@/features/company-plan/components/CompanyPlanCard', () => ({ CompanyPlanCard: () => null }))
 vi.mock('@/features/users/hooks/usePermissions', () => ({ usePermissions: () => ({ can: () => true }) }))
 vi.mock('@/features/companies/hooks/useCompanies', () => ({
   useCompany: (id: string | null) => ({ data: id ? { id, slug: 'acme', nome: 'Acme' } : undefined, isLoading: false, isError: false }),

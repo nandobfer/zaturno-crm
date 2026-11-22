@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { planLimitsMock } from '../../helpers/plan-limits'
 
 const mocks = vi.hoisted(() => ({
   regionFind: vi.fn(),
@@ -10,12 +11,14 @@ const mocks = vi.hoisted(() => ({
   clientsAfter: vi.fn(),
   contactBulk: vi.fn(),
   markSuccess: vi.fn(),
+  markFailure: vi.fn(),
   recordAudit: vi.fn(),
   members: vi.fn(),
   fieldDefs: vi.fn(),
   growOptions: vi.fn(),
   scheduleImportance: vi.fn(),
 }))
+vi.mock('@/features/company-plan/services/plan-limits', () => planLimitsMock())
 vi.mock('@/features/client-importance/services/importance-service', () => ({ scheduleImportanceRecalc: mocks.scheduleImportance }))
 const chain = (value: unknown) => {
   const query = { select: () => query, lean: () => Promise.resolve(value) }
@@ -28,17 +31,18 @@ vi.mock('@/lib/db/models/Branch', () => ({ Branch: { find: () => chain(mocks.bra
 vi.mock('@/lib/db/models/Client', () => ({ Client: { find: () => chain(clientFind++ === 0 ? mocks.existing() : mocks.clientsAfter()), bulkWrite: mocks.clientBulk } }))
 vi.mock('@/lib/db/models/Contact', () => ({ Contact: { distinct: vi.fn(async () => []), find: () => chain([]), bulkWrite: mocks.contactBulk } }))
 vi.mock('@/lib/db/models/Lead', () => ({ Lead: { distinct: vi.fn(async () => []) } }))
-vi.mock('@/features/data-sources/services/data-source-service', () => ({ markSyncSuccess: mocks.markSuccess }))
+vi.mock('@/features/data-sources/services/data-source-service', () => ({ markSyncSuccess: mocks.markSuccess, markSyncFailure: mocks.markFailure }))
 vi.mock('@/features/users/services/company-members', () => ({ listCompanyMembers: mocks.members }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/lib/pusher/channels', () => ({ publishCompanyEvent: vi.fn() }))
-vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn() }) }))
+vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn() }) }))
 vi.mock('@/features/data-sources/engine/custom-fields', async () => {
   const actual = await vi.importActual<typeof import('@/features/data-sources/engine/custom-fields')>('@/features/data-sources/engine/custom-fields')
   return { ...actual, sourceCustomFields: mocks.fieldDefs, growSourceListOptions: mocks.growOptions }
 })
 
 import { applyExternalClients } from '@/features/data-sources/engine/clients'
+import { assertCanAdd, PlanLimitError } from '@/features/company-plan/services/plan-limits'
 
 const COMPANY = 'aaaaaaaaaaaaaaaaaaaaaaaa'
 const API = { id: 'ffffffffffffffffffffff02', conector: 'api' as const, nome: 'API de entrada' }
@@ -64,6 +68,20 @@ beforeEach(() => {
 
 describe('motor de clientes (regras da API de entrada)', () => {
   const doc = '11222333000181'
+
+  it('limite de clientes do plano (ZC-12): clientes novos acima do saldo recusam o lote inteiro, inclusive as atualizações, e ficam no log da fonte', async () => {
+    mocks.existing.mockReturnValue([{ _id: 'c-old', documento: '11444777000161', razaoSocial: 'Antigo', filialId: CASCAVEL, externo: null }])
+    vi.mocked(assertCanAdd).mockRejectedValueOnce(new PlanLimitError({ feature: 'clientes', plano: 'Lua', limite: 10, necessario: 1, saldo: 0 }, true))
+    const items = [
+      { codigoExterno: 'C-1', documento: doc, razaoSocial: 'Novo', filial: 'CASCAVEL' },
+      { codigoExterno: 'C-2', documento: '11444777000161', razaoSocial: 'Atualizado', filial: 'CASCAVEL' },
+    ]
+    await expect(applyExternalClients({ companyId: COMPANY, source: API, now, desde: null, items })).rejects.toMatchObject({ code: 'PLAN_LIMIT_REACHED' })
+    expect(assertCanAdd).toHaveBeenCalledWith(COMPANY, 'clientes', 1, { batch: true })
+    expect(mocks.clientBulk).not.toHaveBeenCalled()
+    expect(mocks.markSuccess).not.toHaveBeenCalled()
+    expect(mocks.markFailure).toHaveBeenCalledWith(API.id, 'clientes', now, expect.stringContaining('Seu plano Lua permite 10 clientes cadastrados'))
+  })
 
   it('filial pelo código do CRM quando não há vínculo com a fonte; sem filial ou código que não é do CRM → ignorado', async () => {
     const result = await applyExternalClients({ companyId: COMPANY, source: API, now, desde: null, items: [{ codigoExterno: 'C-1', documento: doc, razaoSocial: 'Exemplo', filial: 'cascavel' }, { codigoExterno: 'C-2', documento: '11444777000161', razaoSocial: 'Sem filial' }, { codigoExterno: 'C-3', documento: '11222333000262', razaoSocial: 'Outra', filial: 'LJ-99' }] })

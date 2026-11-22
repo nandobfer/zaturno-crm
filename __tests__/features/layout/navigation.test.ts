@@ -20,9 +20,9 @@ describe("navegação em seções (padrão SideNavigation do DS Zaturno)", () =>
             Marketing: ["Campanhas", "Ofertas", "Oportunidades", "Resultado"],
             Gestão: ["Carteiras"],
             Cadastros: ["Produtos", "Estoque", "Clientes"],
-            Empresa: ["Configurações"],
+            Empresa: ["Configurações", "Meu plano"],
         })
-        expect(COMPANY_NAV_ITEMS).toHaveLength(18)
+        expect(COMPANY_NAV_ITEMS).toHaveLength(19)
     })
 
     it("área sem item visível some", () => {

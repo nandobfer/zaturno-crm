@@ -75,12 +75,34 @@ const companySchema = new Schema(
         situacaoCompra: { type: purchaseWindowSchema, default: null },
         /** Tags de perfil de compra (Compra frequente, Esfriando, Novo cliente); `null` = padrão. */
         perfilCompra: { type: purchaseProfileSchema, default: null },
+        /**
+         * Plano da empresa (ZC-12): `escolhidoId: null` segue o plano padrão; `desde` é a entrada no plano atual (início do
+         * ciclo); `descontinuado` guarda o retrato do plano desativado/excluído, que vale até `ate`. Empresa sem o campo
+         * (anterior à ZC-12) segue o padrão. Gravado só por `company-plan-service`.
+         */
+        plano: {
+            type: new Schema(
+                {
+                    escolhidoId: { type: String, default: null },
+                    cobranca: { type: String, enum: ["mensal", "anual"], default: "mensal" },
+                    vigenteId: { type: String, default: null },
+                    desde: { type: Date, required: true },
+                    descontinuado: {
+                        type: new Schema({ plano: { type: Schema.Types.Mixed, required: true }, ate: { type: Date, required: true } }, { _id: false }),
+                        default: null,
+                    },
+                },
+                { _id: false },
+            ),
+            default: null,
+        },
     },
     { collection: "companies" },
 )
 
 companySchema.plugin(auditPlugin)
 companySchema.index({ ativa: 1, nome: 1 })
+companySchema.index({ "plano.vigenteId": 1 })
 
 export type ICompany = InferSchemaType<typeof companySchema> & { _id: Types.ObjectId }
 

@@ -1,3 +1,4 @@
+import { initialCompanyPlan } from "@/features/company-plan/services/company-plan-service"
 import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { Company, type ICompany } from "@/lib/db/models/Company"
@@ -128,6 +129,8 @@ export async function createCompany(input: CompanyInput, actor: Actor): Promise<
         descricao: input.descricao ?? "",
         icone: input.icone ?? DEFAULT_COMPANY_ICON,
         menu: input.menu ?? "marca",
+        // Empresa nova segue o plano padrão, com o ciclo começando na criação (ZC-12).
+        plano: await initialCompanyPlan(),
     })
     company.set("_auditContext", createAuditContext(actor.authId))
     try {

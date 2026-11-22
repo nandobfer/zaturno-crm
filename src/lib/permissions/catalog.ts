@@ -357,6 +357,16 @@ export const PERMISSION_TREE = [
         ],
     },
     {
+        // Plano da empresa (ZC-12): consumo dos limites e a página de planos do app (a contratação ainda é "Em desenvolvimento").
+        id: "meu-plano",
+        label: "Meu plano",
+        viewKey: "company_plan.view",
+        children: [
+            { key: "company_plan.view", label: "Ver plano e consumo (menu Meu plano e o aviso de limite no topo)" },
+            { key: "company_plan.manage", label: "Alterar plano e contratar vagas", sensitive: true },
+        ],
+    },
+    {
         id: "administracao",
         label: "Administração",
         children: [
@@ -369,6 +379,7 @@ export const PERMISSION_TREE = [
                     { key: "companies.edit", label: "Cadastrar e editar empresas" },
                     { key: "branches.edit", label: "Cadastrar e editar filiais e regionais" },
                     { key: "branches.import", label: "Importar planilha de filiais e regionais" },
+                    { key: "companies.plan", label: "Alterar plano da empresa", sensitive: true },
                 ],
             },
             {

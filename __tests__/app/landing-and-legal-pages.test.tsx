@@ -17,7 +17,7 @@ import PrivacidadePage from '@/app/privacidade/page'
 import { LandingPage } from '@/features/landing/components/LandingPage'
 import { PublicLegalPage } from '@/features/legal/components/PublicLegalPage'
 
-const plans = [{ id: 'a', nome: 'Essencial', publico: '', preco: 99, periodo: 'mensal', beneficios: ['x'], destaque: false }]
+const plans = [{ id: 'a', nome: 'Essencial', publico: '', precoMensal: 99, precoAnualMensal: 89.1, precoAnualTotal: 1069.2, beneficios: [{ rotulo: 'x', feature: 'clientes', valor: 10 }], destaque: false }]
 type Element = { type: unknown; props: Record<string, unknown> }
 
 beforeEach(() => {

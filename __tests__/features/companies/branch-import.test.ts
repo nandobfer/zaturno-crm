@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { planLimitsMock } from '../../helpers/plan-limits'
 import { NextRequest } from 'next/server'
 
 const mocks = vi.hoisted(() => ({
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   getAuthContext: vi.fn(),
 }))
 
+vi.mock('@/features/company-plan/services/plan-limits', () => planLimitsMock())
 vi.mock('@/features/companies/services/branch-service', () => ({
   listBranches: mocks.listBranches,
   createBranch: mocks.createBranch,

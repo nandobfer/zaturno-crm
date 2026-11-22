@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { planLimitsMock } from '../../helpers/plan-limits'
 
 const mocks = vi.hoisted(() => ({
   sessions: [] as Array<Record<string, unknown> | null>,
@@ -21,6 +22,7 @@ const chain = (value: () => unknown) => {
 }
 const SESSION = { _id: 's1', status: 'ativo', segmento: 'recorrente', grupo: 'jogadas', apresentado: true, qualificacao: [], considerados: [], escolhidos: [], jogadas: [], ofertaExtraFeita: false, contadores: { foraEscopo: 0, naoEntendeu: 0, semAvanco: 0, midiaNaoSuportada: 0, mensagensCliente: 0, mensagensAgente: 0 }, turno: { token: 't1' } }
 
+vi.mock('@/features/company-plan/services/plan-limits', () => planLimitsMock())
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
 vi.mock('@/lib/after-response', () => ({ runAfterResponse: vi.fn() }))
@@ -50,6 +52,7 @@ import { campaignOfMessage, handleInboundForAgent, runScheduledTurn, setAgentBra
 import { loadSalesAgentSettings, salesAgentAiAvailability } from '@/features/sales-agent/services/settings-service'
 import { openLeadFor } from '@/features/sales-agent/services/context-service'
 import { findActiveSession, openSession } from '@/features/sales-agent/services/session-service'
+import { consumeQuota, PlanLimitError } from '@/features/company-plan/services/plan-limits'
 
 const decision = (patch: Record<string, unknown> = {}) => ({ ok: true, decision: { mensagens: ['Qual a medida?'], qualificacao: [], produtosConsiderados: [], escolhidos: [], jogadas: [], passagem: null, entendeu: true, foraDoEscopo: false, insatisfeito: false, novaInformacaoObrigatoria: true, midiaIlegivel: null, ...patch } })
 
@@ -96,6 +99,27 @@ describe('conversa devolvida ao agente', () => {
     expect(await handleInboundForAgent(mocks.conversation as never, TEXT_MESSAGE as never)).toBe('agente')
     expect(openSession).toHaveBeenCalled()
     expect(mocks.release).not.toHaveBeenCalled()
+    expect(consumeQuota).toHaveBeenCalledWith('aaaaaaaaaaaaaaaaaaaaaaaa', [
+      { feature: 'agente_conversas_mes', n: 1 },
+      { feature: 'agente_conversas_dia', n: 1 },
+    ])
+  })
+
+  it('limite de conversas do plano (ZC-12, dia ou mês): o agente não abre atendimento novo, a marca sai e a conversa segue no Atendimento', async () => {
+    vi.mocked(openLeadFor).mockResolvedValue({ _id: 'lead1', etapa: 'lead' } as never)
+    vi.mocked(loadSalesAgentSettings).mockResolvedValueOnce({ ativo: true, config: { geral: { nome: 'Ana' }, oportunidades: { grupoControle: 0 } } } as never)
+    vi.mocked(consumeQuota).mockRejectedValueOnce(new PlanLimitError({ feature: 'agente_conversas_dia', plano: 'Lua', limite: 1, necessario: 1, saldo: 0 }, false))
+    expect(await handleInboundForAgent(mocks.conversation as never, TEXT_MESSAGE as never)).toBe('fora')
+    expect(openSession).not.toHaveBeenCalled()
+    expect(mocks.release).toHaveBeenCalledWith('aaaaaaaaaaaaaaaaaaaaaaaa', 'conv1', 'limite_plano')
+  })
+
+  it('atendimento já aberto (retomada dentro das 24 h) não consome o limite', async () => {
+    vi.mocked(openLeadFor).mockResolvedValue({ _id: 'lead1', etapa: 'lead' } as never)
+    vi.mocked(loadSalesAgentSettings).mockResolvedValueOnce({ ativo: true, config: { geral: { nome: 'Ana' }, oportunidades: { grupoControle: 0 } } } as never)
+    vi.mocked(findActiveSession).mockResolvedValue({ _id: 's1', turno: {}, ultimaMensagemEm: new Date() } as never)
+    expect(await handleInboundForAgent(mocks.conversation as never, { ...TEXT_MESSAGE, enviadaEm: new Date() } as never)).toBe('agente')
+    expect(consumeQuota).not.toHaveBeenCalled()
   })
 })
 

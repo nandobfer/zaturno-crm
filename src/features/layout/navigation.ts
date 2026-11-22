@@ -12,6 +12,7 @@ import {
     MapPinned,
     Building2,
     Contact,
+    Gauge,
     FolderKanban,
     GraduationCap,
     Home,
@@ -112,7 +113,11 @@ export const COMPANY_NAV: readonly NavSectionDef[] = [
         id: "empresa",
         label: "Empresa",
         area: "empresa",
-        items: [{ href: "/configuracoes", label: "Configurações", title: PAGE_TITLES.settings, icon: Settings, requires: ["settings.datasources.view", "settings.clientprofile.view", "settings.products.view", "settings.dashboards.view", "settings.goals.view", "settings.audiences.edit", "settings.alerts.view", "settings.portfolio.view", "settings.sales.view", "sales_agent.configure", "garimpeiro.configure"] }],
+        items: [
+            { href: "/configuracoes", label: "Configurações", title: PAGE_TITLES.settings, icon: Settings, requires: ["settings.datasources.view", "settings.clientprofile.view", "settings.products.view", "settings.dashboards.view", "settings.goals.view", "settings.audiences.edit", "settings.alerts.view", "settings.portfolio.view", "settings.sales.view", "sales_agent.configure", "garimpeiro.configure"] },
+            // Plano da empresa e consumo (ZC-12), logo abaixo de Configurações.
+            { href: "/meu-plano", label: "Meu plano", title: PAGE_TITLES.myPlan, icon: Gauge, requires: ["company_plan.view"] },
+        ],
     },
 ]
 

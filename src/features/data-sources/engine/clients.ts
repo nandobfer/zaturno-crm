@@ -16,7 +16,8 @@ import { bolsaoTransition } from "@/features/clients/utils/client-bolsao"
 import { bolsaoSet, readBolsaoMark } from "@/features/clients/services/client-bolsao-mark"
 import { z } from "zod"
 import { externalClientSchema, type ExternalClientData } from "../schemas"
-import { markSyncSuccess, type SourceRef } from "../services/data-source-service"
+import { markSyncFailure, markSyncSuccess, type SourceRef } from "../services/data-source-service"
+import { assertCanAdd, notifyTotalChanged, PlanLimitError } from "@/features/company-plan/services/plan-limits"
 import { scheduleImportanceRecalc } from "@/features/client-importance/services/importance-service"
 import { ignoreTracker, itemCode, type IgnoredItem } from "./result"
 import { changedCustomFields, growSourceListOptions, sourceCustomFields, sourceFieldValues } from "./custom-fields"
@@ -118,6 +119,18 @@ export interface ApplyClientsInput {
     desde: string | null
     /** Prefixo do token da API de entrada que enviou (registro na auditoria). */
     token?: string
+}
+
+async function assertSourceBatchFitsPlan(companyId: string, source: SourceRef, novos: number, now: Date): Promise<void> {
+    try {
+        await assertCanAdd(companyId, "clientes", novos, { batch: true })
+    } catch (error) {
+        if (error instanceof PlanLimitError) {
+            await markSyncFailure(source.id, "clientes", now, error.message)
+            loggerFor({ companyId }).warn({ fonte: source.conector, novos, ...error.limit }, "[fontes] Sincronização de clientes bloqueada pelo limite do plano")
+        }
+        throw error
+    }
 }
 
 export async function applyExternalClients({ companyId, source, items, now, desde, token }: ApplyClientsInput): Promise<ClientSyncResult> {
@@ -223,6 +236,9 @@ export async function applyExternalClients({ companyId, source, items, now, desd
         if (contact) contactsByDoc.set(documento, contact)
     }
 
+    // Limite de clientes do plano (ZC-12): lote com clientes novos acima do saldo é recusado inteiro, inclusive as
+    // atualizações; fica no log da fonte até o consumo ou o plano mudar.
+    if (result.criados > 0) await assertSourceBatchFitsPlan(companyId, source, result.criados, now)
     if (clientOps.length) await Client.bulkWrite(clientOps as never, { ordered: false })
     result.contatosNovos = await upsertContacts(companyOid, fonteId, contactsByDoc, filialByDoc, movedDocs, now)
 
@@ -236,6 +252,7 @@ export async function applyExternalClients({ companyId, source, items, now, desd
         depois: { ...result, companyId: undefined, detalhes: undefined, fonte: source.nome, conector: source.conector, desde, token },
     })
     loggerFor({ companyId }).info({ ...result, detalhes: result.detalhes.length, fonte: source.conector, desde }, "[fontes] Clientes sincronizados")
+    if (result.criados > 0) notifyTotalChanged(companyId, "clientes")
     // `-all` e o canal de cada filial afetada: quem tem escopo de filial também atualiza a lista.
     await publishCompanyEvent({
         companyId,

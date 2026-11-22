@@ -1,3 +1,4 @@
+import { consumeQuota, PlanLimitError, releaseQuota, type QuotaReservation } from "@/features/company-plan/services/plan-limits"
 import { randomUUID } from "node:crypto"
 import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
@@ -102,12 +103,40 @@ export async function handleInboundForAgent(conversationInput: IConversation, me
         await endSession(session, { status: "encerrado", encerramento: "inatividade" })
         session = null
     }
-    if (!session) session = await openSession(conversation, { agentName: settings.config.geral.nome, leadId: lead?._id ?? null, controlPercent: settings.config.oportunidades.grupoControle, campanhaId: await campaignOfMessage(companyId, message) })
+    if (!session) {
+        const reservation = await reserveAgentConversation(companyId, conversation)
+        if (!reservation) return "fora"
+        try {
+            session = await openSession(conversation, { agentName: settings.config.geral.nome, leadId: lead?._id ?? null, controlPercent: settings.config.oportunidades.grupoControle, campanhaId: await campaignOfMessage(companyId, message) })
+        } catch (error) {
+            await releaseQuota(reservation)
+            throw error
+        }
+    }
     const token = randomUUID()
     await AgentSession.updateOne({ _id: session._id }, { $set: { "turno.token": token, "turno.desde": session.turno?.token ? session.turno.desde : new Date(), ultimaMensagemEm: new Date() } })
     const sessionId = session._id
     runAfterResponse("sales-agent-turn", () => runScheduledTurn(companyId, conversation._id, sessionId, token))
     return "agente"
+}
+
+/**
+ * Atendimento NOVO consome as conversas do Agente Vendedor por dia e por mês do plano (ZC-12; vale a que bater
+ * primeiro). Sem saldo, o agente não abre o atendimento e a conversa segue no Atendimento como com o agente desligado
+ * (a marca de devolvida ao agente sai). Retomada dentro das 24 h e atendimentos já abertos não passam por aqui.
+ */
+async function reserveAgentConversation(companyId: string, conversation: IConversation): Promise<QuotaReservation | null> {
+    try {
+        return await consumeQuota(companyId, [
+            { feature: "agente_conversas_mes", n: 1 },
+            { feature: "agente_conversas_dia", n: 1 },
+        ])
+    } catch (error) {
+        if (!(error instanceof PlanLimitError)) throw error
+        loggerFor({ companyId }).info({ conversationId: String(conversation._id), ...error.limit }, "[sales-agent] Limite do plano atingido: o agente não abre atendimento novo")
+        if (isReturnedAwaitingClient(conversation.agente)) await releaseReturnedConversation(companyId, conversation._id, "limite_plano")
+        return null
+    }
 }
 
 /**

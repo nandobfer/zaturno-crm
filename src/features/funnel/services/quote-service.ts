@@ -1,3 +1,4 @@
+import { consumeQuota, releaseQuota } from "@/features/company-plan/services/plan-limits"
 import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { Client } from "@/lib/db/models/Client"
@@ -286,11 +287,20 @@ export async function createQuote(ctx: CompanyContext, leadId: string, input: Qu
     const itens = await freezeNewItems(ctx.companyId, branch, fresh)
     assertNoDuplicates(itens)
     const isFirst = !(await Quote.exists({ companyId: ctx.companyId, leadId: lead._id }))
+    // Cotações por mês do plano (ZC-12): conta ao criar (inclusive as do Agente Vendedor); cancelar não devolve.
+    const reservation = await consumeQuota(String(ctx.companyId), [{ feature: "cotacoes_mes", n: 1 }])
     const now = new Date()
-    const codigo = await nextQuoteCode(ctx.companyId)
-    const quote = new Quote({ companyId: ctx.companyId, leadId: lead._id, clientId: lead.clientId, codigo, filialVenda: saleBranchDoc(branch), itens, total: quoteTotal(itens), status: "aberta", itensAlteradosEm: now, origem: byAgent ? "agente" : null })
-    quote.set("_auditContext", createAuditContext(ctx.auth.authId))
-    await quote.save()
+    let quote: InstanceType<typeof Quote>
+    let codigo: string
+    try {
+        codigo = await nextQuoteCode(ctx.companyId)
+        quote = new Quote({ companyId: ctx.companyId, leadId: lead._id, clientId: lead.clientId, codigo, filialVenda: saleBranchDoc(branch), itens, total: quoteTotal(itens), status: "aberta", itensAlteradosEm: now, origem: byAgent ? "agente" : null })
+        quote.set("_auditContext", createAuditContext(ctx.auth.authId))
+        await quote.save()
+    } catch (error) {
+        await releaseQuota(reservation)
+        throw error
+    }
 
     await recordLeadEvent({ companyId: ctx.companyId, leadId: lead._id, tipo: "cotacao", de: null, para: String(quote._id), caminho: byAgent ? "automatico" : "card", userId: eventUserId })
     await recordAudit({

@@ -52,13 +52,26 @@ const detail: IntegrationDetailDto = {
 /** Página da integração Planos de verdade: o card dentro do editor, com o rodapé único "Desfazer"/"Salvar". */
 const renderPage = () => render(<IntegrationEditor id="planos" data={detail} />)
 
-const plan = (id: string, over: Record<string, unknown> = {}) => ({ id, nome: `Plano ${id}`, publico: '', preco: 100, periodo: 'mensal', beneficios: ['Atendimento'], destaque: false, ativo: true, ...over })
-const settings = (planos: unknown[]) => ({ data: { planos, version: 5 }, isLoading: false, isError: false, refetch: vi.fn() })
+const plan = (id: string, over: Record<string, unknown> = {}) => ({
+  id,
+  nome: `Plano ${id}`,
+  publico: '',
+  precoMensal: 100,
+  precoAnualMensal: 90,
+  precoAnualTotal: 1080,
+  beneficios: [{ rotulo: 'Até 100 clientes', feature: 'clientes', valor: 100 }],
+  destaque: false,
+  padrao: false,
+  ativo: true,
+  ...over,
+})
+const limiares = { alerta: 80, critico: 95 }
+const settings = (planos: unknown[]) => ({ data: { planos, limiares, version: 5 }, isLoading: false, isError: false, refetch: vi.fn() })
 
 beforeEach(() => {
   mocks.perms = new Set(['integrations.planos.view', 'integrations.planos.edit'])
-  mocks.query.mockReturnValue(settings([plan('a', { destaque: true })]))
-  mocks.save.mockResolvedValue({ planos: [], version: 6 })
+  mocks.query.mockReturnValue(settings([plan('a', { destaque: true, padrao: true })]))
+  mocks.save.mockResolvedValue({ planos: [], limiares, version: 6 })
   window.matchMedia = ((query: string) => ({ matches: false, media: query, onchange: null, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false })) as unknown as typeof window.matchMedia
 })
 afterEach(() => {
@@ -68,14 +81,47 @@ afterEach(() => {
 
 const saveButton = () => screen.getByRole('button', { name: 'Salvar' })
 
-describe('integração Planos (ZC-9)', () => {
-  it('lista os planos com preço e selos; o único plano não pode ser excluído', () => {
+describe('integração Planos (ZC-9/ZC-12)', () => {
+  it('lista os planos com os preços e selos; o plano padrão não pode ser excluído nem desativado', () => {
     renderPage()
     expect(screen.getByText('Plano a')).toBeTruthy()
-    expect(screen.getByText(/R\$ 100,00\/mês · 1 benefício/)).toBeTruthy()
+    expect(screen.getByText(/R\$ 100\/mês · R\$ 1\.080\/ano · 1 benefício/)).toBeTruthy()
     expect(screen.getByText('Mais escolhido')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Mantenha ao menos um plano' }).hasAttribute('disabled')).toBe(true)
+    expect(screen.getByText('Plano padrão')).toBeTruthy()
+    const locked = 'O plano padrão não pode ser excluído nem desativado. Marque outro plano como padrão antes.'
+    expect(screen.getByRole('button', { name: locked }).hasAttribute('disabled')).toBe(true)
+    expect(screen.getByRole('switch', { name: locked }).hasAttribute('disabled')).toBe(true)
     expect(saveButton().hasAttribute('disabled')).toBe(true)
+  })
+
+  it('plano tudo em 0 aparece como "Grátis"', () => {
+    mocks.query.mockReturnValue(settings([plan('a', { padrao: true, precoMensal: 0, precoAnualMensal: 0, precoAnualTotal: 0 })]))
+    renderPage()
+    expect(screen.getByText(/Grátis · 1 benefício/)).toBeTruthy()
+  })
+
+  it('anual: digitar o total do ano calcula o valor por mês (÷12, 2 casas) e vice-versa', async () => {
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Editar o plano Plano a' }))
+    const dialog = await screen.findByRole('dialog')
+    const monthly = within(dialog).getByLabelText(/Por mês no anual/) as HTMLInputElement
+    const total = within(dialog).getByLabelText(/Total do ano/) as HTMLInputElement
+    expect(monthly.value).toBe('90,00')
+    fireEvent.change(total, { target: { value: '100,00' } })
+    await waitFor(() => expect(monthly.value).toBe('8,33'))
+    fireEvent.change(monthly, { target: { value: '45,00' } })
+    await waitFor(() => expect(total.value).toBe('540,00'))
+  })
+
+  it('limiares no slider de dois pontos salvam pelo mesmo rodapé, com a versão', async () => {
+    renderPage()
+    expect(screen.getByText('Limiares de alerta')).toBeTruthy()
+    const yellow = screen.getByRole('slider', { name: 'Amarelo a partir de (%)' })
+    expect(yellow.getAttribute('aria-valuenow')).toBe('80')
+    fireEvent.keyDown(yellow, { key: 'ArrowLeft' })
+    expect(saveButton().hasAttribute('disabled')).toBe(false)
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ limiares: { alerta: 79, critico: 95 }, version: 5 })))
   })
 
   it('adicionar plano pelo formulário e salvar a lista inteira com a versão atual; o selo sai do plano anterior', async () => {
@@ -83,16 +129,16 @@ describe('integração Planos (ZC-9)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Adicionar plano' }))
     const dialog = await screen.findByRole('dialog')
     fireEvent.change(within(dialog).getByLabelText(/^Nome/), { target: { value: 'Rede' } })
-    fireEvent.change(within(dialog).getByLabelText('Benefício 1'), { target: { value: 'Lojas ilimitadas' } })
+    fireEvent.change(within(dialog).getByLabelText(/^Rótulo do benefício 1/), { target: { value: '3 usuários incluídos' } })
     fireEvent.click(within(dialog).getByRole('switch', { name: /Mais escolhido/ }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Adicionar' }))
     await waitFor(() => expect(screen.getByText('Rede')).toBeTruthy())
     fireEvent.click(saveButton())
     await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1))
-    const sent = mocks.save.mock.calls[0]![0] as { planos: Array<{ nome: string; destaque: boolean; beneficios: string[] }>; version: number }
+    const sent = mocks.save.mock.calls[0]![0] as { planos: Array<{ nome: string; destaque: boolean; padrao: boolean; beneficios: unknown[] }>; version: number }
     expect(sent.version).toBe(5)
-    expect(sent.planos.map((item) => [item.nome, item.destaque])).toEqual([['Plano a', false], ['Rede', true]])
-    expect(sent.planos[1]!.beneficios).toEqual(['Lojas ilimitadas'])
+    expect(sent.planos.map((item) => [item.nome, item.destaque, item.padrao])).toEqual([['Plano a', false, true], ['Rede', true, false]])
+    expect(sent.planos[1]!.beneficios).toEqual([{ rotulo: '3 usuários incluídos', feature: 'usuarios', valor: 1 }])
   })
 
   it('formulário recusa plano sem nome ou sem benefício (nada entra na lista)', async () => {
@@ -106,7 +152,7 @@ describe('integração Planos (ZC-9)', () => {
   })
 
   it('inativar e excluir (com confirmação) só valem ao salvar', async () => {
-    mocks.query.mockReturnValue(settings([plan('a'), plan('b')]))
+    mocks.query.mockReturnValue(settings([plan('a'), plan('b'), plan('c', { padrao: true })]))
     renderPage()
     fireEvent.click(screen.getByRole('switch', { name: 'Plano Plano a ativo' }))
     expect(screen.getByText('Inativo')).toBeTruthy()
@@ -115,11 +161,11 @@ describe('integração Planos (ZC-9)', () => {
     await waitFor(() => expect(screen.queryByText('Plano b')).toBeNull())
     expect(mocks.save).not.toHaveBeenCalled()
     fireEvent.click(saveButton())
-    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith({ planos: [expect.objectContaining({ id: 'a', ativo: false })], version: 5 }))
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith({ planos: [expect.objectContaining({ id: 'a', ativo: false }), expect.objectContaining({ id: 'c' })], limiares, version: 5 }))
   })
 
   it('a página tem um só "Desfazer" e um só "Salvar": os do rodapé, que também valem para os planos', async () => {
-    mocks.query.mockReturnValue(settings([plan('a'), plan('b')]))
+    mocks.query.mockReturnValue(settings([plan('a'), plan('b', { padrao: true })]))
     renderPage()
     expect(screen.getAllByRole('button', { name: 'Salvar' })).toHaveLength(1)
     expect(screen.getAllByRole('button', { name: 'Desfazer' })).toHaveLength(1)
@@ -134,7 +180,7 @@ describe('integração Planos (ZC-9)', () => {
 
   it('com o Geral e os planos alterados, o "Salvar" do rodapé grava os dois, primeiro o Geral', async () => {
     mocks.updateIntegration.mockResolvedValue({ ...detail, debugMode: true })
-    mocks.query.mockReturnValue(settings([plan('a'), plan('b')]))
+    mocks.query.mockReturnValue(settings([plan('a'), plan('b', { padrao: true })]))
     renderPage()
     fireEvent.click(screen.getByRole('switch', { name: /Modo debug/ }))
     fireEvent.click(screen.getByRole('switch', { name: 'Plano Plano a ativo' }))
@@ -142,12 +188,12 @@ describe('integração Planos (ZC-9)', () => {
     await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1))
     expect(mocks.updateIntegration).toHaveBeenCalledTimes(1)
     expect(mocks.updateIntegration.mock.invocationCallOrder[0]!).toBeLessThan(mocks.save.mock.invocationCallOrder[0]!)
-    expect(mocks.save).toHaveBeenCalledWith({ planos: [expect.objectContaining({ id: 'a', ativo: false }), expect.objectContaining({ id: 'b' })], version: 5 })
+    expect(mocks.save).toHaveBeenCalledWith({ planos: [expect.objectContaining({ id: 'a', ativo: false }), expect.objectContaining({ id: 'b' })], limiares, version: 5 })
   })
 
   it('se o Geral falha ao salvar, o "Salvar" do rodapé para e os planos não são gravados', async () => {
     mocks.updateIntegration.mockRejectedValue(new Error('falhou'))
-    mocks.query.mockReturnValue(settings([plan('a'), plan('b')]))
+    mocks.query.mockReturnValue(settings([plan('a'), plan('b', { padrao: true })]))
     renderPage()
     fireEvent.click(screen.getByRole('switch', { name: /Modo debug/ }))
     fireEvent.click(screen.getByRole('switch', { name: 'Plano Plano a ativo' }))

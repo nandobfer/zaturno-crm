@@ -57,6 +57,8 @@ import { aiUsageKeyIndexMigration } from "./ai-usage-key-index"
 import { alertsPermissionsMigration } from "./alerts-permissions"
 import { alertsBulkIgnorePermissionMigration } from "./alerts-bulk-ignore-permission"
 import { salesAgentKnowledgeIndexesMigration } from "./sales-agent-knowledge-indexes"
+import { plansFeaturesAndDefaultMigration } from "./plans-features-and-default"
+import { companyPlanPermissionsMigration } from "./company-plan-permissions"
 
 registerMigrations(
     bootstrapRolesMigration,
@@ -114,4 +116,6 @@ registerMigrations(
     alertsPermissionsMigration,
     alertsBulkIgnorePermissionMigration,
     salesAgentKnowledgeIndexesMigration,
+    plansFeaturesAndDefaultMigration,
+    companyPlanPermissionsMigration,
 )

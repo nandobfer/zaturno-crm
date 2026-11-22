@@ -1,3 +1,4 @@
+import { assertCampaignFitsPlan } from "../dispatch/plan-quota"
 import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { Campaign, type ICampaign, type ICampaignGoal } from "@/lib/db/models/Campaign"
@@ -466,6 +467,13 @@ export async function runCampaignAction(ctx: CompanyContext, id: string, action:
         const template = await assertCampaignTemplate(ctx, templateOf(campaign))
         recipients = await freezeRecipients(ctx, campaign)
         if (recipients === 0) throw new DomainError(409, "O público está vazio: ajuste o segmento antes de aprovar.", "EMPTY_AUDIENCE")
+        // Limites do plano (ZC-12): o público inteiro precisa caber no saldo; o consumo acontece no disparo.
+        try {
+            await assertCampaignFitsPlan(String(ctx.companyId), recipients)
+        } catch (error) {
+            await CampaignRecipient.deleteMany({ companyId: ctx.companyId, campaignId: campaign._id })
+            throw error
+        }
         const value = templateOf(campaign) as CampaignTemplateValue
         const fixed = await loadFixedData(ctx.companyId, campaign)
         Object.assign($set, {

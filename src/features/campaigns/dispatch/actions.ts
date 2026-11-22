@@ -7,6 +7,8 @@ import { loggerFor } from "@/lib/logger"
 import type { DispatchAction } from "../utils/lifecycle"
 import { replanFromNow } from "../services/campaign-goal-timing"
 import { discardPendingChange } from "../services/campaign-change-discard"
+import { releaseQuota } from "@/features/company-plan/services/plan-limits"
+import { assertCampaignFitsPlan, campaignRecipientsCount, consumeCampaignDispatch } from "./plan-quota"
 
 /**
  * Iniciar agora, pausar, retomar, concluir e abortar o disparo — executados no CRM (o motor de
@@ -49,11 +51,15 @@ function updateFor(campaign: ICampaign, action: DispatchAction, now: Date): { st
 
 export async function runDispatchAction(ctx: CompanyContext, campaign: ICampaign, action: DispatchAction, now = new Date()): Promise<void> {
     const { status, $set } = updateFor(campaign, action, now)
+    // Limites do plano (ZC-12): disparar agora consome; retomar o que ainda não disparou só confere (o motor consome).
+    const reservation = action === "start" ? await consumeCampaignDispatch(campaign, now) : null
+    if (action === "resume" && !campaign.disparo?.iniciadoEm) await assertCampaignFitsPlan(String(ctx.companyId), await campaignRecipientsCount(campaign))
     const updated = (await Campaign.findOneAndUpdate(
         { _id: campaign._id, companyId: ctx.companyId, status: campaign.status },
         { $set: { ...$set, "disparo.atualizadoEm": now } },
         { returnDocument: "after" },
     ).lean()) as ICampaign | null
+    if (!updated && reservation) await releaseQuota(reservation)
     if (!updated) throw new DomainError(409, "O disparo mudou enquanto você agia (o motor pode ter pausado ou concluído a campanha). A tela foi atualizada.", "STALE_CAMPAIGN")
     let cancelados: number | undefined
     if (action === "start") await replanFromNow(ctx, updated, now)

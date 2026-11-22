@@ -22,7 +22,8 @@ const ctx = (keys: string[]) => ({ userId: 'u1', authId: 'u1', can: (k: string) 
 const noParams = { params: Promise.resolve({}) }
 const get = (url: string) => new NextRequest(`http://crm.test${url}`)
 const send = (method: string, body: unknown) => new NextRequest('http://crm.test/x', { method, body: JSON.stringify(body) })
-const plan = { id: 'p1', nome: 'Essencial', publico: '', preco: 99.9, periodo: 'mensal', beneficios: ['Atendimento'], destaque: false, ativo: true }
+const plan = { id: 'p1', nome: 'Essencial', publico: '', precoMensal: 99.9, precoAnualMensal: 89.91, precoAnualTotal: 1078.92, beneficios: [{ rotulo: 'Até 100 clientes', feature: 'clientes', valor: 100 }], destaque: false, padrao: true, ativo: true }
+const limiares = { alerta: 80, critico: 95 }
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -30,8 +31,8 @@ beforeEach(() => {
   mocks.publish.mockResolvedValue({ versao: 1 })
   mocks.mine.mockResolvedValue({ vigente: null, versaoAceita: null, aceitoEm: null, aceiteNecessario: false })
   mocks.accept.mockResolvedValue({ versao: 1, aceitoEm: '2026-11-21T12:00:00.000Z' })
-  mocks.plans.mockResolvedValue({ planos: [], version: 0 })
-  mocks.updatePlans.mockResolvedValue({ planos: [plan], version: 1 })
+  mocks.plans.mockResolvedValue({ planos: [], limiares, version: 0 })
+  mocks.updatePlans.mockResolvedValue({ planos: [plan], limiares, version: 1 })
 })
 
 describe('/api/integrations/termos/versions', () => {
@@ -90,16 +91,16 @@ describe('/api/integrations/planos/settings', () => {
     expect((await GET_PLANS(get('/x'), noParams)).status).toBe(403)
     mocks.getAuthContext.mockResolvedValue(ctx(['integrations.planos.view']))
     expect((await GET_PLANS(get('/x'), noParams)).status).toBe(200)
-    expect((await PUT_PLANS(send('PUT', { planos: [plan], version: 0 }), noParams)).status).toBe(403)
+    expect((await PUT_PLANS(send('PUT', { planos: [plan], limiares, version: 0 }), noParams)).status).toBe(403)
     expect(mocks.updatePlans).not.toHaveBeenCalled()
   })
 
   it('salva a lista validada; lista vazia → 400 sem gravar', async () => {
     mocks.getAuthContext.mockResolvedValue(ctx(['integrations.planos.view', 'integrations.planos.edit']))
-    expect((await PUT_PLANS(send('PUT', { planos: [plan], version: 0 }), noParams)).status).toBe(200)
-    expect(mocks.updatePlans).toHaveBeenCalledWith({ planos: [plan], version: 0 }, expect.objectContaining({ userId: 'u1' }))
+    expect((await PUT_PLANS(send('PUT', { planos: [plan], limiares, version: 0 }), noParams)).status).toBe(200)
+    expect(mocks.updatePlans).toHaveBeenCalledWith({ planos: [plan], limiares, version: 0 }, expect.objectContaining({ userId: 'u1' }))
     mocks.updatePlans.mockClear()
-    const empty = await PUT_PLANS(send('PUT', { planos: [], version: 0 }), noParams)
+    const empty = await PUT_PLANS(send('PUT', { planos: [], limiares, version: 0 }), noParams)
     expect(empty.status).toBe(400)
     expect(JSON.stringify(await empty.json())).toContain('Cadastre ao menos um plano')
     expect(mocks.updatePlans).not.toHaveBeenCalled()

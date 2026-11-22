@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { planLimitsBlockingMock } from '../../helpers/plan-limits'
 
 const mocks = vi.hoisted(() => ({
   exists: vi.fn(),
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   removeCompany: vi.fn(),
 }))
 
+vi.mock('@/features/company-plan/services/plan-limits', () => planLimitsBlockingMock())
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/db/models/User', () => ({
   User: {
@@ -179,5 +181,11 @@ describe('primeiro login com Google', () => {
     mocks.roles.mockRejectedValue(unavailable())
     await expect(findOrCreateGoogleAccount({ email: 'novo@x.com' })).rejects.toMatchObject({ code: 'SIGNUP_UNAVAILABLE' })
     await expect(findOrCreateGoogleAccount({ email: '' })).resolves.toEqual({ status: 'no-email' })
+  })
+})
+
+describe('limite do plano (ZC-12)', () => {
+  it('o cadastro com a empresa nunca é bloqueado pelo limite de usuários: o primeiro usuário sempre entra', async () => {
+    await expect(registerAccountWithCompany({ ...novo, empresa: { nome: 'Acme', slug: 'acme' } })).resolves.toMatchObject({ companyId: EMPRESA })
   })
 })

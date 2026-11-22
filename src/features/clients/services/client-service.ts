@@ -1,3 +1,4 @@
+import { assertCanAdd, notifyTotalChanged } from "@/features/company-plan/services/plan-limits"
 import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { Branch } from "@/lib/db/models/Branch"
@@ -314,6 +315,8 @@ export async function createClient(ctx: CompanyContext, input: ClientData): Prom
     await dbConnect()
     await assertClientPlacement(ctx, { filialId: input.filialId, vendedorId: input.vendedorId })
     if (await Client.exists({ companyId: ctx.companyId, documento: input.documento })) throw duplicateDocument()
+    // Limite de clientes do plano da empresa (ZC-12).
+    await assertCanAdd(String(ctx.companyId), "clientes")
     // Celular único na empresa: nenhum contato do cadastro pode ser de outro cliente (erro no celular do contato, #157).
     for (const [index, contato] of input.contatos.entries()) await assertCelularAvailable(ctx, contato.celular, null, `contatos.${index}.celular`)
     // Cliente novo é do cadastro (não veio da fonte): nenhum campo personalizado fica travado.
@@ -372,6 +375,7 @@ export async function createClient(ctx: CompanyContext, input: ClientData): Prom
         depois: { ...snapshot(client), contatos: input.contatos.map((contato) => contato.celular ?? contato.telefone), ...(campos && Object.keys(campos.depois).length ? { campos: campos.depois } : {}) },
     })
     loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId }).info({ clientId: String(client._id) }, "[clients] Cliente cadastrado")
+    notifyTotalChanged(String(ctx.companyId), "clientes")
     return getClient(ctx, String(client._id))
 }
 

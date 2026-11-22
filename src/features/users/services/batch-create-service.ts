@@ -1,3 +1,4 @@
+import { assertUsersFit, notifyTotalChanged } from "@/features/company-plan/services/plan-limits"
 import { randomUUID } from "node:crypto"
 import { dbConnect } from "@/lib/db"
 import { User } from "@/lib/db/models/User"
@@ -84,6 +85,14 @@ async function validateAccess(input: Pick<BatchCreateInput, "cargos" | "empresas
     return { cargos, locais: companyLinksOf(buildCrmAssignment([], input.empresas)) }
 }
 
+async function assertBatchFitsPlan(empresas: BatchCreateInput["empresas"], n: number) {
+    if (n > 0) await assertUsersFit(empresas.map((link) => link.companyId), n, { batch: true })
+}
+
+function notifyUsersChanged(empresas: BatchCreateInput["empresas"], criados: number) {
+    if (criados > 0) for (const link of empresas) notifyTotalChanged(link.companyId, "usuarios")
+}
+
 async function classify(texto: string): Promise<BatchCreateRow[]> {
     const rows = validateBatchLines(parseBatchList(texto))
     const emails = rows.filter((row) => row.situacao === "cadastrar").map((row) => row.email)
@@ -101,6 +110,7 @@ export async function reviewBatch(input: BatchCreateInput, caller: AuthContext):
     await dbConnect()
     await validateAccess(input, caller)
     const rows = await classify(input.texto)
+    await assertBatchFitsPlan(input.empresas, rows.filter((row) => row.situacao === "cadastrar").length)
     return { linhas: rows, contagem: countByStatus(rows), limite: BATCH_CREATE_LIMIT }
 }
 
@@ -179,7 +189,10 @@ export async function createBatch(input: BatchCreateInput, caller: AuthContext):
         .filter((row) => row.situacao === "cadastrar")
         .map((row) => ({ nome: row.nome, email: row.email, telefone: row.telefone, linha: row.linha, original: row.original }))
 
+    // Lote inteiro bloqueado quando passa do saldo de usuários do plano de alguma empresa (ZC-12, decisão do dono).
+    await assertBatchFitsPlan(input.empresas, people.length)
     const result = await createPeople(people, access, caller, lote)
+    notifyUsersChanged(input.empresas, result.criados.length)
     const resumo = { lote, by: caller.userId, criados: result.criados.length, falhos: result.falhos.length, ignorados: ignorados.length + result.ignorados.length }
     if (result.falhos.length > 0) logger.warn(resumo, "[users] Cadastro em lote com falhas")
     else logger.info(resumo, "[users] Cadastro em lote")
@@ -201,7 +214,9 @@ export async function retryBatch(input: BatchRetryInput, caller: AuthContext): P
     const people: Person[] = input.pessoas
         .filter((person) => !naBase.has(person.email))
         .map((person) => ({ ...person, linha: null, original: person.email }))
+    await assertBatchFitsPlan(input.empresas, people.length)
     const { ignorados, ...result } = await createPeople(people, access, caller, randomUUID())
+    notifyUsersChanged(input.empresas, result.criados.length)
     logger.info({ by: caller.userId, criados: result.criados.length, falhos: result.falhos.length }, "[users] Cadastro em lote: tentar de novo")
     return { ...result, jaCadastrados: [...naBase, ...ignorados.map((item) => item.original)] }
 }
