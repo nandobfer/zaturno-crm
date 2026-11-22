@@ -27,7 +27,7 @@ const card = () => preview().querySelector('[data-brand]') as HTMLElement
 
 describe('aba Tema da empresa (#189)', () => {
   it('trocar a cor atualiza a marca da prévia na hora; cor ajustada avisa a cor final', () => {
-    render(<CompanyThemeForm company={company} readOnly={false} saving={false} onSubmit={vi.fn()} />)
+    render(<CompanyThemeForm target={{ cacheId: "c1", apiBase: "/companies/c1" }} company={company} readOnly={false} saving={false} onSubmit={vi.fn()} />)
     expect(card().style.getPropertyValue('--sp-brand-bold-light')).toBe('#0B57C4')
     fireEvent.input(screen.getByLabelText('Escolher a cor da marca'), { target: { value: '#fce500' } })
     expect(card().style.getPropertyValue('--sp-brand-bold-light')).not.toBe('#0B57C4')
@@ -35,7 +35,7 @@ describe('aba Tema da empresa (#189)', () => {
   })
 
   it('cartão da prévia com o cargo mais alto de quem edita, a descrição e o ícone escolhido', () => {
-    render(<CompanyThemeForm company={company} readOnly={false} saving={false} onSubmit={vi.fn()} />)
+    render(<CompanyThemeForm target={{ cacheId: "c1", apiBase: "/companies/c1" }} company={company} readOnly={false} saving={false} onSubmit={vi.fn()} />)
     expect(within(preview()).getByText('Gerente')).toBeTruthy()
     fireEvent.change(screen.getByLabelText('Descrição'), { target: { value: 'Pneus e serviços' } })
     expect(within(preview()).getByText('Pneus e serviços')).toBeTruthy()
@@ -45,7 +45,7 @@ describe('aba Tema da empresa (#189)', () => {
   })
 
   it('fundo do menu Escuro: a moldura do tema Padrão fica escura; Claro e Escuro não mudam', () => {
-    render(<CompanyThemeForm company={company} readOnly={false} saving={false} onSubmit={vi.fn()} />)
+    render(<CompanyThemeForm target={{ cacheId: "c1", apiBase: "/companies/c1" }} company={company} readOnly={false} saving={false} onSubmit={vi.fn()} />)
     fireEvent.click(screen.getByRole('radio', { name: 'Escuro' }))
     expect(screen.getByTestId('frame-sidebar-default').style.colorScheme).toBe('dark')
     expect(screen.getByTestId('frame-sidebar-light').style.colorScheme).toBe('light')
@@ -53,7 +53,7 @@ describe('aba Tema da empresa (#189)', () => {
 
   it('com logo, o ícone continua escolhível (menu lateral e seletor de CRM); salvar envia só o tema', async () => {
     const onSubmit = vi.fn()
-    render(<CompanyThemeForm company={{ ...company, logoUrl: 'https://s3/logo.png' }} readOnly={false} saving={false} onSubmit={onSubmit} />)
+    render(<CompanyThemeForm target={{ cacheId: "c1", apiBase: "/companies/c1" }} company={{ ...company, logoUrl: 'https://s3/logo.png' }} readOnly={false} saving={false} onSubmit={onSubmit} />)
     expect(screen.getByRole('radiogroup', { name: 'Ícone' })).toBeTruthy()
     expect(screen.getByText('Aparece no menu lateral e no seletor de CRM. No selo da barra e no cartão do hub, vale o logo.')).toBeTruthy()
     fireEvent.change(screen.getByLabelText('Descrição'), { target: { value: 'Concessionária' } })
@@ -64,7 +64,7 @@ describe('aba Tema da empresa (#189)', () => {
 
   it('depois de salvar (regressão), "Salvar" e "Desfazer" voltam a desabilitar; falhou, continuam', async () => {
     const onSubmit = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
-    render(<CompanyThemeForm company={company} readOnly={false} saving={false} onSubmit={onSubmit} />)
+    render(<CompanyThemeForm target={{ cacheId: "c1", apiBase: "/companies/c1" }} company={company} readOnly={false} saving={false} onSubmit={onSubmit} />)
     fireEvent.change(screen.getByLabelText('Descrição'), { target: { value: 'Pneus' } })
     const salvar = screen.getByRole('button', { name: 'Salvar' }) as HTMLButtonElement
     fireEvent.click(salvar)

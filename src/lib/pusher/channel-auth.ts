@@ -39,6 +39,8 @@ export const COMPANY_RESOURCE_VIEW_KEYS: readonly PermissionKey[] = [
     "sales_agent.configure",
     // Meu plano (ZC-12): consumo e troca do plano da empresa.
     "company_plan.view",
+    // Cadastros › Empresa (ZC-17): o indicador de filiais do plano acompanha o consumo em tempo real.
+    "company.data.view",
 ]
 
 export type ParsedChannel =

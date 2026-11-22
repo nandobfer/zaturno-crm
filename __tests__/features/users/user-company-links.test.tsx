@@ -10,6 +10,7 @@ const branch = (id: string): BranchDto => ({ id, companyId: 'c1', codigo: id, no
 
 vi.mock('framer-motion', async () => (await import('../../helpers/framer-motion')).framerMotionMock())
 vi.mock('@/features/companies/hooks/useCompanies', () => ({
+  adminCompanyTarget: (id: string) => ({ cacheId: id, apiBase: `/companies/${id}` }),
   useBranches: () => ({ data: [branch('CHA'), branch('LAG')], isLoading: false }),
   useRegions: () => ({ data: [region], isLoading: false }),
 }))

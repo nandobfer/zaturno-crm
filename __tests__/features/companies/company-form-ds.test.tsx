@@ -34,7 +34,7 @@ describe('cadastro da empresa no DS (#191)', () => {
   })
 
   it('aba Tema: Desfazer e Salvar ficam fora da grade da prévia (a prévia não os cobre ao rolar)', () => {
-    render(<CompanyThemeForm company={company} readOnly={false} saving={false} onSubmit={async () => true} />)
+    render(<CompanyThemeForm target={{ cacheId: "c1", apiBase: "/companies/c1" }} company={company} readOnly={false} saving={false} onSubmit={async () => true} />)
     const preview = screen.getByLabelText('Prévia da identidade visual')
     const grid = preview.closest('.grid')!
     expect(grid.contains(screen.getByRole('button', { name: 'Salvar' }))).toBe(false)

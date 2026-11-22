@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import { MapPin } from "lucide-react"
 import { Button } from "@/components/zaturno/button"
@@ -10,7 +10,7 @@ import { CadastroTableSkeleton } from "@/features/cadastros/components/CadastroT
 import { EmptyState } from "@/components/feedback/EmptyState"
 import { ErrorState } from "@/components/feedback/ErrorState"
 import { listContainer, tableRow } from "@/components/motion/presets"
-import { useBranches, useSaveBranch } from "../hooks/useCompanies"
+import { useBranches, useSaveBranch, type CompanyApiTarget } from "../hooks/useCompanies"
 import type { BranchDto } from "../types"
 import { BranchFormDialog } from "./BranchFormDialog"
 import { BranchImportControls } from "./BranchImportControls"
@@ -18,15 +18,18 @@ import { BranchImportControls } from "./BranchImportControls"
 const TH = "text-left p-3 font-medium text-xs uppercase tracking-wider text-muted-foreground"
 
 interface BranchesPanelProps {
-    companyId: string
+    /** Administração (`/companies/{id}`) ou a própria empresa (`/{slug}/company`, ZC-17). */
+    target: CompanyApiTarget
     canEdit: boolean
-    /** `branches.import`: importar planilha de filiais e regionais. */
+    /** `branches.import` (Administração) ou `company.branches.import` (empresa): importar planilha. */
     canImport: boolean
+    /** Acima da tabela (ex.: o indicador de filiais do plano na tela da empresa). */
+    header?: ReactNode
 }
 
-export function BranchesPanel({ companyId, canEdit, canImport }: BranchesPanelProps) {
-    const { data: branches = [], isLoading, isError, refetch } = useBranches(companyId)
-    const save = useSaveBranch(companyId)
+export function BranchesPanel({ target, canEdit, canImport, header }: BranchesPanelProps) {
+    const { data: branches = [], isLoading, isError, refetch } = useBranches(target)
+    const save = useSaveBranch(target)
     const [editing, setEditing] = useState<BranchDto | null>(null)
     const [open, setOpen] = useState(false)
     const showActions = canEdit
@@ -44,7 +47,7 @@ export function BranchesPanel({ companyId, canEdit, canImport }: BranchesPanelPr
                     <p className="text-xs text-muted-foreground">Usuários podem ser vinculados às filiais para restringir o que veem.</p>
                 </div>
                 <div className="flex items-center gap-2">
-                    {canImport && <BranchImportControls companyId={companyId} />}
+                    {canImport && <BranchImportControls target={target} />}
                     {canEdit && (
                         <Button appearance="primary" size="sm" iconBefore="plus" onClick={() => openDialog(null)}>
                             Nova filial
@@ -52,6 +55,8 @@ export function BranchesPanel({ companyId, canEdit, canImport }: BranchesPanelPr
                     )}
                 </div>
             </div>
+
+            {header}
 
             {isLoading ? (
                 <CadastroTableSkeleton columns={6} rows={3} />
@@ -99,7 +104,7 @@ export function BranchesPanel({ companyId, canEdit, canImport }: BranchesPanelPr
             )}
 
             <BranchFormDialog
-                companyId={companyId}
+                target={target}
                 open={open}
                 branch={editing}
                 saving={save.isPending}

@@ -8,7 +8,7 @@ import { DomainError } from "@/lib/auth/company-route"
 import { loggerFor } from "@/lib/logger"
 import { PLAN_FEATURES, PLAN_LIMIT_FEATURE_IDS, type PlanLimitFeatureId, type PlanPeriodFeatureId, type PlanTotalFeatureId } from "@/features/plans/features"
 import { PLAN_LIMIT_REACHED } from "../constants"
-import type { CompanyPlanOverviewDto, PlanLimitDetails, PlanUsageItemDto } from "../types"
+import type { CompanyPlanOverviewDto, PlanLimitDetails, PlanTotalUsageDto, PlanUsageItemDto } from "../types"
 import { dailyWindow, monthlyWindow, type PlanWindow } from "../utils/cycle"
 import { planLimitOf } from "../utils/resolve"
 import { planLimitMessage } from "../utils/usage-level"
@@ -162,6 +162,17 @@ export async function consumeQuota(companyId: string, items: QuotaItem[], option
 
 function iso(window: PlanWindow) {
     return { inicio: window.inicio.toISOString(), fim: window.fim.toISOString() }
+}
+
+/**
+ * Uso de UMA feature de total (indicador de filiais em Cadastros › Empresa): mesma contagem da guarda de escrita
+ * (`countTotalFeature`) e mesmo limite (`planLimitOf`), para que indicador e bloqueio nunca divirjam.
+ */
+export async function getTotalFeatureUsage(companyId: string, feature: PlanTotalFeatureId, now = new Date()): Promise<PlanTotalUsageDto> {
+    const ctx = await getCompanyPlanContext(companyId, now)
+    const limite = planLimitOf(ctx.resolved.plano, feature)
+    const item: PlanUsageItemDto = { feature, label: PLAN_FEATURES[feature].label, limite: limite ?? null, usado: await countTotalFeature(companyId, feature), janela: null }
+    return { item, limiares: ctx.catalog.limiares }
 }
 
 /** Visão do Meu plano: plano, cobrança, ciclo atual e o uso das 8 features numéricas. */

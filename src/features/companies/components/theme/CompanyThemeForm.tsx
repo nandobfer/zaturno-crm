@@ -9,6 +9,7 @@ import { OptionTabs } from "@/components/crm/option-tabs"
 import { COMPANY_DESCRIPTION_MAX, COMPANY_MENU_LABELS, COMPANY_MENUS } from "@/lib/companies/identity"
 import { companyThemeSchema, type CompanyThemeInput } from "../../schemas"
 import type { CompanyDto } from "../../types"
+import type { CompanyApiTarget } from "../../hooks/useCompanies"
 import { CompanyLogoField } from "../CompanyLogoField"
 import { CompanyThemePreview } from "../CompanyThemePreview"
 import { CompanyCoverField } from "./CompanyCoverField"
@@ -16,6 +17,8 @@ import { CompanyIconPicker } from "./CompanyIconPicker"
 
 interface CompanyThemeFormProps {
     company: CompanyDto
+    /** Rotas do logo e da capa: Administração (`/companies/{id}`) ou a própria empresa (`/{slug}/company`). */
+    target: CompanyApiTarget
     readOnly: boolean
     saving: boolean
     /** Resolve `true` quando salvou: o formulário volta a "sem alterações" com os valores salvos. */
@@ -39,7 +42,7 @@ const MENU_OPTIONS = COMPANY_MENUS.map((value) => ({
  * Aba Tema da empresa (#189): cor da marca, fundo do menu, descrição e ícone salvos juntos; logo e
  * capa salvam na hora. A prévia (cartão do hub e moldura nos três temas) acompanha o que é digitado.
  */
-export function CompanyThemeForm({ company, readOnly, saving, onSubmit }: CompanyThemeFormProps) {
+export function CompanyThemeForm({ company, target, readOnly, saving, onSubmit }: CompanyThemeFormProps) {
     const form = useForm<CompanyThemeInput>({
         resolver: zodResolver(companyThemeSchema),
         defaultValues: themeDefaults(company),
@@ -112,7 +115,7 @@ export function CompanyThemeForm({ company, readOnly, saving, onSubmit }: Compan
 
                     <div className="flex flex-col gap-050">
                         <p className="text-heading-xsmall text-default">Logo</p>
-                        <CompanyLogoField companyId={company.id} logoUrl={company.logoUrl} disabled={readOnly} />
+                        <CompanyLogoField target={target} logoUrl={company.logoUrl} disabled={readOnly} />
                         <HelperMessage>Com logo, ele substitui o ícone no selo da barra superior, no cartão do hub e nas listas.</HelperMessage>
                     </div>
 
@@ -127,7 +130,7 @@ export function CompanyThemeForm({ company, readOnly, saving, onSubmit }: Compan
                         <HelperMessage>Aparece no menu lateral e no seletor de CRM. No selo da barra e no cartão do hub, vale o logo.</HelperMessage>
                     </div>
 
-                    <CompanyCoverField companyId={company.id} cover={company.capa} disabled={readOnly} />
+                    <CompanyCoverField target={target} cover={company.capa} disabled={readOnly} />
                 </fieldset>
 
                 {/* Mais alta que a tela, a prévia rola por dentro: nada fica escondido. */}

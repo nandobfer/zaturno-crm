@@ -70,3 +70,9 @@ export interface PlanLimitDetails {
     necessario: number
     saldo: number
 }
+
+/** Uso de uma feature de total, com os limiares do catálogo (indicador de filiais em Cadastros › Empresa). */
+export interface PlanTotalUsageDto {
+    item: PlanUsageItemDto
+    limiares: { alerta: number; critico: number }
+}

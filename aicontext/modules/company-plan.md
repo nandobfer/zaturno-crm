@@ -110,8 +110,12 @@ Empresa acima do limite não perde nada: só fica impedido criar novos.
 
 - `GET /api/{slug}/plan` (visão do Meu plano) e `GET /api/{slug}/plan/plans` (planos do app): `company_plan.view`;
   autenticação → empresa (404 genérica) → permissão (403).
+- `GET /api/{slug}/company/branches/usage` (indicador da aba Filiais em Cadastros › Empresa, ZC-17): `{ item, limiares }`
+  por `getTotalFeatureUsage` — mesma contagem e mesmo limite de `assertCanAdd`; leitura com `company.data.view`,
+  `company.branches.edit` ou `company.branches.import`. Chave `companyPlanKeys.branchUsage(slug)`, invalidada junto com o
+  Meu plano (salvar/importar filial e tempo real).
 - Eventos `plan-usage-updated` (`{ companyId, feature }`) e `company-plan-changed` (`{ companyId }`) no canal da empresa e
-  no de cada filial (`plan-events.ts`); `company_plan.view` entra em `COMPANY_RESOURCE_VIEW_KEYS`.
+  no de cada filial (`plan-events.ts`); `company_plan.view` e `company.data.view` entram em `COMPANY_RESOURCE_VIEW_KEYS`.
   `useCompanyPlanRealtime` invalida as consultas.
 
 ## Testes

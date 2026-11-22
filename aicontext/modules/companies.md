@@ -113,9 +113,12 @@ mesmo app, no mesmo domínio e banco. A empresa é resolvida pelo `slug` da URL.
 
 ## Cadastro da própria empresa (`/[slug]/empresa`, ZC-17)
 
-A própria empresa edita **nome** e **identificador** pelo mesmo `CompanyForm` (`variant="own"`, schema
-`ownCompanySchema`), em `GET`/`PATCH /api/{slug}/company` com `company.data.view`/`company.data.edit`; "Empresa ativa",
-Tema, Regionais e Filiais ficam na Administração. Detalhes em `company-users.md`.
+A própria empresa tem as **mesmas abas** da Administração — Dados gerais, Tema, Regionais e Filiais
+(`CompanySectionTabs`, aba em `?aba=`) —, com a empresa sempre a do slug e as rotas em `/api/{slug}/company/**`
+(`withCompanyRoute`). "Empresa ativa" e a troca manual de plano ficam só na Administração. Os painéis e hooks
+(`BranchesPanel`, `RegionsPanel`, `BranchImportControls`, `CompanyThemeForm`, logo e capa) recebem um
+`CompanyApiTarget` (`adminCompanyTarget(id)` → `/companies/{id}`; `ownCompanyTarget(slug)` → `/{slug}/company`) em vez
+de montar o endereço. Regras, rotas e permissões em `company-users.md`.
 
 ## Cadastro de empresas (global, `/administracao/empresas`)
 

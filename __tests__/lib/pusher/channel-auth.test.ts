@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { buildAuthContext, buildCompanyContext } from '@/lib/auth/context'
 import { isChannelAuthorized, parseChannel, type ChannelAuthDeps } from '@/lib/pusher/channel-auth'
-import { IDS, makeCompany, makeUser, vinculo } from '../../helpers/auth'
+import { IDS, makeCompany, makeRoleRow, makeUser, vinculo } from '../../helpers/auth'
 
 function deps(canAccessConversation = true): ChannelAuthDeps {
   return {
@@ -23,6 +23,13 @@ describe('autorização dos canais privados', () => {
     const channel = `private-company-${IDS.companyA}-all`
     expect(await isChannelAuthorized(auth(['diretoria']), channel, deps())).toBe(true)
     expect(await isChannelAuthorized(auth(['vendedor']), channel, deps())).toBe(false)
+  })
+
+  it('Cadastros › Empresa (ZC-17): quem só vê o cadastro da empresa assina o -all (indicador de filiais em tempo real)', async () => {
+    const channel = `private-company-${IDS.companyA}-all`
+    const onlyKeys = (keys: string[]) => buildAuthContext(makeUser([], [vinculo(IDS.companyA)], { cargos: [makeRoleRow('perfil-teste', { permissoes: keys })] }))
+    expect(await isChannelAuthorized(onlyKeys(['company.data.view']), channel, deps())).toBe(true)
+    expect(await isChannelAuthorized(onlyKeys(['company.users.view']), channel, deps())).toBe(false)
   })
 
   it('canal de filial: só filiais do escopo do usuário', async () => {
