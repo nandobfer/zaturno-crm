@@ -10,7 +10,8 @@ export type UsageLevel = "ok" | "alerta" | "critico"
 export function usagePercent(usado: number, limite: number | null): number | null {
     if (limite === null) return null
     if (limite <= 0) return 100
-    const percent = Math.floor((usado / limite) * 100)
+    // Multiplica antes de dividir: exato para inteiros ((57 / 100) * 100 daria 56,999…).
+    const percent = Math.floor((usado * 100) / limite)
     return usado >= limite ? Math.max(100, percent) : Math.min(99, percent)
 }
 

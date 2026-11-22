@@ -16,6 +16,11 @@ describe('limiares e textos do plano (ZC-12)', () => {
 
   it('arredonda para baixo: 100% e "atingiu o limite" só quando o uso chega ao limite (o ponto do bloqueio)', () => {
     expect(usagePercent(1497, 1500)).toBe(99)
+    // Sem erro de ponto flutuante: (57 / 100) * 100 = 56,999… em JS.
+    expect(usagePercent(57, 100)).toBe(57)
+    expect(usagePercent(29, 100)).toBe(29)
+    expect(usagePercent(58, 100)).toBe(58)
+    expect(usageLevel(usagePercent(57, 100), { alerta: 57, critico: 95 })).toBe('alerta')
     expect(usageLevel(usagePercent(1497, 1500), limiares)).toBe('critico')
     expect(planBannerMessage('clientes', usagePercent(1497, 1500)!)).toBe('Você já usou 99% de clientes cadastrados do seu plano.')
     expect(usagePercent(1499, 1500)).toBe(99)
