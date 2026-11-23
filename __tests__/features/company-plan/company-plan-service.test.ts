@@ -21,7 +21,12 @@ vi.mock('@/lib/db/models/BillingSubscription', () => ({
 }))
 vi.mock('@/features/plans/services/plans-service', () => ({
   loadPlansCatalog: async () => ({ planos: mocks.planos, limiares: { alerta: 80, critico: 95 }, version: 3 }),
-  toPublicPlan: ({ ativo: _a, padrao: _p, ...rest }: PlanDto) => rest,
+  toPublicPlan: (plan: PlanDto) => {
+    const rest: Partial<PlanDto> = { ...plan }
+    delete rest.ativo
+    delete rest.padrao
+    return rest
+  },
 }))
 
 import { getCompanyPlanAdmin, getCompanyPlanCatalog, getCompanyPlanContext, initialCompanyPlan, setCompanyPlan } from '@/features/company-plan/services/company-plan-service'
