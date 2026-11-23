@@ -25,6 +25,12 @@ import type { PermissionKey } from "@/lib/permissions/catalog"
 import { PUBLIC_API_SPEC_PATH } from "@/lib/public-api/paths"
 import type { Schedule } from "./schedule"
 
+/** Tamanho do painel dos guias de primeiros passos (ZC-24), configurável na integração Guias. */
+export const GUIDE_WINDOW = {
+    largura: { padrao: 440, min: 320, max: 720 },
+    altura: { padrao: 560, min: 320, max: 900 },
+} as const
+
 export const INTEGRATION_IDS = [
     "auth",
     "pusher",
@@ -911,7 +917,30 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
         viewKey: "integrations.guides.view",
         editKey: "integrations.guides.edit",
         streamsDebugOverPusher: true,
-        publicFields: [],
+        publicFields: [
+            {
+                key: "janelaLargura",
+                label: "Largura da janela do guia",
+                description: "Largura do painel do guia no computador. No celular, o painel ocupa a largura da tela",
+                kind: "number",
+                unit: "px",
+                defaultValue: GUIDE_WINDOW.largura.padrao,
+                min: GUIDE_WINDOW.largura.min,
+                max: GUIDE_WINDOW.largura.max,
+                required: true,
+            },
+            {
+                key: "janelaAltura",
+                label: "Altura da janela do guia",
+                description: "Altura máxima do painel do guia no computador e altura da conversa aberta pelo campo do guia",
+                kind: "number",
+                unit: "px",
+                defaultValue: GUIDE_WINDOW.altura.padrao,
+                min: GUIDE_WINDOW.altura.min,
+                max: GUIDE_WINDOW.altura.max,
+                required: true,
+            },
+        ],
         secretFields: [],
     },
     {

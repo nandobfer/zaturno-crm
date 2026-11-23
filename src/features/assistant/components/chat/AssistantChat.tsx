@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef, type ReactNode } from "react"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ErrorState } from "@/components/feedback/ErrorState"
 import { useAssistantSession } from "../../hooks/useAssistantSessions"
@@ -20,10 +20,12 @@ interface AssistantChatProps {
     /** Guia e passo à vista (chat dentro do painel do guia, ZC-24). */
     guide?: GuideScreenContext | null
     embedded?: boolean
+    /** Estado vazio próprio (ex.: aba da sessão de um guia); sem ele, as sugestões de sempre. */
+    emptyState?: ReactNode
 }
 
 /** Conversa aberta (cópia do `OpexChat`): mensagens, resposta ao vivo, confirmações e o campo. */
-export function AssistantChat({ sessionId, displayName, slug, initialText, unavailableReason, guide, embedded }: AssistantChatProps) {
+export function AssistantChat({ sessionId, displayName, slug, initialText, unavailableReason, guide, embedded, emptyState }: AssistantChatProps) {
     const detail = useAssistantSession(sessionId)
     const turn = useAssistantTurn(sessionId, slug, { guide, embedded })
     const sentInitial = useRef(false)
@@ -49,6 +51,8 @@ export function AssistantChat({ sessionId, displayName, slug, initialText, unava
                 <div className="flex flex-1 items-center justify-center p-4">
                     <ErrorState title="Não foi possível abrir a conversa" description="Tente novamente em instantes." onRetry={() => void detail.refetch()} />
                 </div>
+            ) : items.length === 0 && emptyState ? (
+                emptyState
             ) : items.length === 0 ? (
                 <AssistantEmptyChat displayName={displayName} onPick={(text) => void turn.send(text)} disabled={Boolean(unavailableReason) || running} />
             ) : (

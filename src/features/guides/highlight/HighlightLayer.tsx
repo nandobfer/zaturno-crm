@@ -3,6 +3,7 @@
 import { createPortal } from "react-dom"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import { ArrowDown, ArrowUp } from "lucide-react"
+import { GUIDE_OVERLAY_ATTRIBUTE } from "./resolve-target"
 import type { HighlightItem } from "./useHighlightTargets"
 
 const PAD = 6
@@ -19,13 +20,15 @@ export function HighlightLayer({ items, testId = "highlight-layer" }: { items: r
     const shown = items.filter((item) => item.rect)
     const numbered = shown.length > 1
     const viewport = typeof window === "undefined" ? 0 : window.innerHeight
+    // A seta fica fora do contorno animado: assim ela não depende de o contorno estar sem `transform`.
+    const offscreen = shown
+        .map((item) => ({ item, above: item.rect!.top + item.rect!.height < 0, below: item.rect!.top > viewport }))
+        .find((entry) => entry.above || entry.below)
     return createPortal(
-        <div data-testid={testId} aria-hidden className="pointer-events-none fixed inset-0 z-popover" style={{ pointerEvents: "none" }}>
+        <div data-testid={testId} aria-hidden {...{ [GUIDE_OVERLAY_ATTRIBUTE]: "" }} className="pointer-events-none fixed inset-0 z-popover" style={{ pointerEvents: "none" }}>
             <AnimatePresence>
                 {shown.map((item) => {
                     const rect = item.rect!
-                    const above = rect.top + rect.height < 0
-                    const below = rect.top > viewport
                     return (
                         <motion.div
                             key={`${item.id}-${item.state}`}
@@ -54,20 +57,20 @@ export function HighlightLayer({ items, testId = "highlight-layer" }: { items: r
                                     {item.state === "opener" && <span>Abra aqui</span>}
                                 </span>
                             )}
-                            {(above || below) && (
-                                <span
-                                    data-testid="highlight-direction"
-                                    className="fixed left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-primary px-2 py-1 text-xs font-medium text-primary-foreground shadow-lg"
-                                    style={above ? { top: 12 } : { bottom: 12 }}
-                                >
-                                    {above ? <ArrowUp className="h-3.5 w-3.5" /> : <ArrowDown className="h-3.5 w-3.5" />}
-                                    {numbered ? `Item ${item.order}` : "Role até o destaque"}
-                                </span>
-                            )}
                         </motion.div>
                     )
                 })}
             </AnimatePresence>
+            {offscreen && (
+                <span
+                    data-testid="highlight-direction"
+                    className="fixed left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-primary px-2 py-1 text-xs font-medium text-primary-foreground shadow-lg"
+                    style={offscreen.above ? { top: 12 } : { bottom: 12 }}
+                >
+                    {offscreen.above ? <ArrowUp className="h-3.5 w-3.5" /> : <ArrowDown className="h-3.5 w-3.5" />}
+                    {numbered ? `Item ${offscreen.item.order}` : "Role até o destaque"}
+                </span>
+            )}
         </div>,
         document.body,
     )

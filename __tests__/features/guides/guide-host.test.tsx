@@ -7,10 +7,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { framerMotionMock } from '../../helpers/framer-motion'
 import { makeApiMock } from '../../helpers/hooks'
 
-const mocks = vi.hoisted(() => ({ api: null as unknown as ReturnType<typeof import('../../helpers/hooks').makeApiMock>, path: '/acme/dashboard', push: vi.fn(), current: null as unknown }))
+const mocks = vi.hoisted(() => ({ api: null as unknown as ReturnType<typeof import('../../helpers/hooks').makeApiMock>, path: '/acme/dashboard', push: vi.fn(), current: null as unknown, search: '' }))
 
 vi.mock('framer-motion', () => framerMotionMock())
-vi.mock('next/navigation', () => ({ usePathname: () => mocks.path, useRouter: () => ({ push: mocks.push }), useSearchParams: () => new URLSearchParams() }))
+vi.mock('next/navigation', () => ({ usePathname: () => mocks.path, useRouter: () => ({ push: mocks.push }), useSearchParams: () => new URLSearchParams(mocks.search) }))
 vi.mock('@/lib/api', () => ({ get api() { return mocks.api }, apiErrorMessage: (_e: unknown, fallback: string) => fallback }))
 vi.mock('@/features/users/hooks/usePermissions', () => ({ usePermissions: () => ({ can: () => true, canAny: () => true }) }))
 // Espera curta pelo elemento encurtada, para o aviso de elemento ausente sair logo.
@@ -23,7 +23,9 @@ vi.mock('@/features/assistant/components/chat/AssistantChat', () => ({
   ),
 }))
 
-import { AssistantUiProvider } from '@/features/assistant/components/AssistantUiProvider'
+import { AssistantUiProvider, useAssistantUi } from '@/features/assistant/components/AssistantUiProvider'
+import { ASSISTANT_TABS_STORAGE_KEY } from '@/features/assistant/constants'
+import { GUIDE_PREVIEW_STORAGE_PREFIX } from '@/features/guides/constants'
 import { GuideHost } from '@/features/guides/components/host/GuideHost'
 
 const GUIDE = {
@@ -60,6 +62,7 @@ function mount() {
       <AssistantUiProvider>
         {mocks.path === '/acme/dashboard' && <button data-guide="dashboard.filtros">Filtros</button>}
         <button onClick={outside}>Botão da tela</button>
+        <ChatControls />
         <GuideHost />
       </AssistantUiProvider>
     </QueryClientProvider>
@@ -73,6 +76,21 @@ function mount() {
   return { outside, navigate }
 }
 
+/** Os pontos de entrada que abrem o chat: o clique no botão e o atalho (`setChatOpen(v => !v)`), "Voltar à conversa" e abrir uma sessão. */
+function ChatControls() {
+  const ui = useAssistantUi()!
+  return (
+    <>
+      <span data-testid="chat-state">{ui.chatOpen ? 'aberto' : 'fechado'}</span>
+      <button onClick={() => ui.setChatOpen((value) => !value)}>Botão do assistente</button>
+      <button onClick={() => ui.returnToChat()}>Voltar à conversa</button>
+      <button onClick={() => ui.openSession('outra')}>Abrir conversa</button>
+    </>
+  )
+}
+
+const storedTabs = () => JSON.parse(window.localStorage.getItem(ASSISTANT_TABS_STORAGE_KEY) ?? 'null')
+
 const missingReports = () => mocks.api.post.mock.calls.filter(([url]) => String(url).endsWith('/alvos-ausentes'))
 
 beforeEach(() => {
@@ -80,6 +98,8 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn()
   mocks.path = '/acme/dashboard'
   mocks.push.mockReset()
+  mocks.search = ''
+  window.localStorage.clear()
   mocks.current = { guia: GUIDE, exibirAgora: true }
   mocks.api = makeApiMock()
   mocks.api.get.mockImplementation(async (url: string) => {
@@ -182,5 +202,77 @@ describe('guia de primeiros passos na tela (ZC-24)', () => {
     expect(missingReports()).toEqual([])
     // Os passos da tela do guia continuam contando como lá (o "pular" não é refeito fora dela).
     expect(within(screen.getByTestId('guide-panel')).getByTestId('guide-progress').textContent).toBe('2 de 3')
+  })
+})
+
+describe('abrir o chat com o guia aberto fecha o guia (ZC-24)', () => {
+  for (const entry of ['Botão do assistente', 'Voltar à conversa', 'Abrir conversa']) {
+    it(`${entry}: o painel e o contorno somem, o chat fica aberto e o guia não volta sozinho`, async () => {
+      mount()
+      await screen.findByTestId('guide-panel')
+      expect(document.querySelector('[data-testid="highlight-ring"]')).not.toBeNull()
+      fireEvent.click(screen.getByText(entry))
+      await waitFor(() => expect(screen.queryByTestId('guide-panel')).toBeNull())
+      expect(document.querySelector('[data-testid="highlight-ring"]')).toBeNull()
+      expect(screen.getByTestId('chat-state').textContent).toBe('aberto')
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(screen.queryByTestId('guide-panel')).toBeNull()
+    })
+  }
+
+  it('fechar o chat não reabre nem fecha nada: só a abertura do chat fecha o guia', async () => {
+    mount()
+    await screen.findByTestId('guide-panel')
+    fireEvent.click(screen.getByText('Botão do assistente'))
+    await waitFor(() => expect(screen.queryByTestId('guide-panel')).toBeNull())
+    fireEvent.click(screen.getByText('Botão do assistente'))
+    expect(screen.getByTestId('chat-state').textContent).toBe('fechado')
+    expect(screen.queryByTestId('guide-panel')).toBeNull()
+  })
+})
+
+describe('tamanho da janela do guia (integração Guias, ZC-24)', () => {
+  it('sem configuração lida, usa o padrão maior (440 × até 560 px)', async () => {
+    mount()
+    const panel = await screen.findByTestId('guide-panel')
+    expect(panel.style.width).toBe('440px')
+    expect(panel.style.maxHeight).toBe('min(560px, calc(100vh - 24px))')
+  })
+
+  it('com a largura e a altura configuradas, o painel já nasce no tamanho da integração (sem saltar); a conversa do rodapé ocupa a altura toda', async () => {
+    const base = mocks.api.get.getMockImplementation()!
+    // O tamanho chega DEPOIS do guia da tela: o painel espera por ele em vez de abrir no padrão e mudar.
+    mocks.api.get.mockImplementation(async (url: string, config?: unknown) =>
+      url === '/guides/janela' ? new Promise((resolve) => setTimeout(() => resolve(ok({ largura: 600, altura: 700 })), 60)) : base(url, config),
+    )
+    mount()
+    const panel = await screen.findByTestId('guide-panel', undefined, { timeout: 2000 })
+    expect(panel.style.width).toBe('600px')
+    expect(panel.style.maxHeight).toBe('min(700px, calc(100vh - 24px))')
+    expect(panel.style.height).toBe('')
+    const input = await within(panel).findByLabelText('Mensagem para Agente Titania')
+    fireEvent.change(input, { target: { value: 'Oi' } })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Enviar' }))
+    expect(within(panel).getByTestId('guide-chat')).toBeTruthy()
+    expect(screen.getByTestId('guide-panel').style.height).toBe('700px')
+  })
+})
+
+describe('sessão do guia nas abas do chat (ZC-24)', () => {
+  it('ao abrir o guia, a sessão entra nas abas guardadas e fica ativa', async () => {
+    window.localStorage.setItem(ASSISTANT_TABS_STORAGE_KEY, JSON.stringify({ open: ['c1'], active: 'c1' }))
+    mount()
+    await screen.findByTestId('guide-panel')
+    await waitFor(() => expect(storedTabs()).toEqual({ open: ['c1', 'sess-guia'], active: 'sess-guia' }))
+  })
+
+  it('a prévia do editor não cria sessão nem aba', async () => {
+    window.localStorage.setItem(`${GUIDE_PREVIEW_STORAGE_PREFIX}n1`, JSON.stringify({ rota: GUIDE.rota, conteudo: GUIDE.conteudo }))
+    mocks.search = 'guia-previa=n1'
+    mount()
+    await screen.findByTestId('guide-panel')
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(mocks.api.post).not.toHaveBeenCalled()
+    expect(storedTabs()).toBeNull()
   })
 })

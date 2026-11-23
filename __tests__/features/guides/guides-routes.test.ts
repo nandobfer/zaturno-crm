@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   version: vi.fn(),
   publish: vi.fn(),
+  guideWindow: vi.fn(),
 }))
 
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() }, loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
@@ -22,11 +23,13 @@ vi.mock('@/lib/auth/server', async () => {
   return { ...errors, getAuthContext: mocks.getAuthContext, findActiveCompanyBySlug: mocks.company }
 })
 vi.mock('@/features/guides/services/guide-runtime-service', () => ({ getCurrentGuide: mocks.current, markGuideOpened: mocks.opened }))
+vi.mock('@/features/guides/services/guide-window', () => ({ getGuideWindow: mocks.guideWindow }))
 vi.mock('@/features/guides/services/guide-factory', () => ({ ensureFactoryGuides: async () => null }))
 vi.mock('@/features/guides/services/guide-service', () => ({ listGuides: mocks.list, createGuide: mocks.create, getGuideVersion: mocks.version, publishGuide: mocks.publish }))
 
 import { GET as current } from '@/app/api/guides/atual/route'
 import { POST as opened } from '@/app/api/guides/[id]/aberto/route'
+import { GET as guideWindow } from '@/app/api/guides/janela/route'
 import { GET as list, POST as create } from '@/app/api/integrations/guides/guias/route'
 import { GET as version } from '@/app/api/integrations/guides/guias/[id]/versoes/[versao]/route'
 import { POST as publish } from '@/app/api/integrations/guides/guias/[id]/versoes/route'
@@ -45,6 +48,7 @@ beforeEach(() => {
   mocks.opened.mockResolvedValue({ sessaoId: 's1' })
   mocks.list.mockResolvedValue([])
   mocks.publish.mockResolvedValue({ versao: 1, rev: 2 })
+  mocks.guideWindow.mockResolvedValue({ largura: 600, altura: 700 })
 })
 
 describe('/api/guides (pessoa logada, ZC-24)', () => {
@@ -73,6 +77,16 @@ describe('/api/guides (pessoa logada, ZC-24)', () => {
     // Fora de um CRM (/inicio): sem empresa.
     expect((await opened(send({ versao: 1 }), params({ id: 'g1' }))).status).toBe(200)
     expect(mocks.opened).toHaveBeenCalledWith('g1', 1, IDS.user, null)
+  })
+
+  it('janela: sem sessão → 401 sem ler a integração; logado → 200 com a largura e a altura da integração', async () => {
+    mocks.getAuthContext.mockRejectedValue(new AuthorizationError(401))
+    expect((await guideWindow(get('/api/guides/janela'), params({}))).status).toBe(401)
+    expect(mocks.guideWindow).not.toHaveBeenCalled()
+    mocks.getAuthContext.mockResolvedValue(person())
+    const response = await guideWindow(get('/api/guides/janela'), params({}))
+    expect(response.status).toBe(200)
+    expect((await response.json()).data).toEqual({ largura: 600, altura: 700 })
   })
 })
 

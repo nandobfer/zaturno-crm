@@ -234,7 +234,10 @@ O turno usa a AI SDK `streamText`, como o runner do Opex, mas **roda dentro da r
     mensagens (28 px, abaixo do mínimo de 32 px do símbolo) continua com o ícone genérico;
   - cabeçalho com **Ver conversas**, **Nova conversa**, **Configurar** (só com permissão), **Expandir/Recolher**
     e **Fechar**;
-  - abas das conversas abertas, lembradas no navegador; fechar a aba não exclui a conversa;
+  - abas das conversas abertas, lembradas no navegador; fechar a aba não exclui a conversa. `openAssistantTab(id)`
+    (`useAssistantTabs.ts`) abre uma aba de fora do painel (ex.: a sessão do guia, com o chat fechado) e as instâncias
+    montadas recebem na hora. A limpeza das abas de conversas que saíram da lista só roda com a lista atualizada
+    (sem busca em andamento), para não apagar a aba de uma conversa recém-criada;
   - lista com busca (fuse.js), arquivadas, renomear e excluir com confirmação; "Nova conversa" não perde a
     anterior;
   - mensagens com Markdown, "Pensando…", passos amigáveis, Confirmar/Cancelar e "Tentar novamente";
@@ -269,7 +272,11 @@ O turno usa a AI SDK `streamText`, como o runner do Opex, mas **roda dentro da r
   estado local como antes).
 - **Sessão de guia**: `assistant_sessions.tipo` (`conversa` | `guia`; sem o campo = conversa) e `guiaId`, uma por
   pessoa e guia. Na lista: selo "Guia", título do guia, sem renomear; só enquanto o guia está ativo e não arquivado.
-  Abrir reabre o guia na tela (não o chat). O DTO leva `tipo` e `guia: { id, rota }`.
+  Abrir reabre o guia na tela (não o chat). O DTO leva `tipo` e `guia: { id, rota }`. Quando o guia abre, a sessão
+  também entra nas **abas** do chat (ativa), com ícone de guia, a faixa "Mostrar o guia na tela" e um estado vazio
+  próprio (`AssistantGuideTab.tsx`).
+- **Abrir o chat fecha o guia**: botão, atalho, "Voltar à conversa" ou sessão aberta de fora fecham o guia que estiver
+  na tela (`useGuideHost` reage à passagem de `chatOpen` para aberto).
 - **Contexto de tela**: o corpo da mensagem aceita `tela: { caminho, alvos (≤ 100), guia? }`; o runner junta ao fim da
   mensagem da pessoa a tela aberta, os elementos destacáveis visíveis e o guia/passo à vista.
 - **Ferramentas próprias** `tela_elementos_listar` e `tela_destacar` (só no assistente, sem permissão própria; filtradas

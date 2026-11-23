@@ -41,7 +41,7 @@ export function GuidePanel({ agentName, guideTitle, preview, mode, sessionId, sl
 
     return (
         <>
-            <header className="flex items-center gap-2.5 border-b px-4 py-2.5">
+            <header className="flex shrink-0 items-center gap-2.5 border-b px-4 py-2.5">
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-foreground/90">
                     <AssistantMark />
                 </span>
@@ -65,11 +65,11 @@ export function GuidePanel({ agentName, guideTitle, preview, mode, sessionId, sl
             </header>
             <AnimatePresence mode="wait" initial={false}>
                 {mode === "chat" && sessionId ? (
-                    <motion.div key="chat" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} className="flex h-[360px] max-h-[50vh] min-h-0 flex-col">
+                    <motion.div key="chat" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} className="flex min-h-0 flex-1 flex-col max-md:h-[360px] max-md:max-h-[50vh] max-md:flex-none">
                         <AssistantChat sessionId={sessionId} displayName={agentName} slug={slug} unavailableReason={chatDisabledReason} initialText={pendingText ?? undefined} guide={guideContext} embedded />
                     </motion.div>
                 ) : (
-                    <motion.div key="guide" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }}>
+                    <motion.div key="guide" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} className="min-h-0 overflow-y-auto">
                         {children}
                         {!preview && sessionId && <GuideComposer agentName={agentName} disabledReason={chatDisabledReason} onSend={onSend} />}
                     </motion.div>

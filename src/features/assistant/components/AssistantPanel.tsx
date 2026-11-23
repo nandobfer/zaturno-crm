@@ -6,6 +6,7 @@ import { useAssistantSessions } from "../hooks/useAssistantSessions"
 import { ASSISTANT_DRAFT_TAB, useAssistantTabs } from "../hooks/useAssistantTabs"
 import { AssistantChat } from "./chat/AssistantChat"
 import { AssistantDraftChat } from "./chat/AssistantDraftChat"
+import { AssistantGuideEmptyChat, AssistantGuideTabBanner } from "./AssistantGuideTab"
 import { AssistantHeader } from "./AssistantHeader"
 import { AssistantSessionTabs } from "./AssistantSessionTabs"
 import { AssistantSessionsPanel } from "./AssistantSessionsPanel"
@@ -25,13 +26,14 @@ export interface AssistantPanelProps {
 /** Conteúdo do chat (cópia do `AgentChatPanel` do Agente Opex): cabeçalho, abas, lista de conversas e o chat ativo. */
 export function AssistantPanel({ displayName, canConfigure, slug, unavailableReason, maximized, onToggleMaximize, onClose }: AssistantPanelProps) {
     const sessions = useAssistantSessions()
-    const { tabs, ready, open, close, activate, startDraft } = useAssistantTabs(sessions.data)
+    const { tabs, ready, open, close, activate, startDraft } = useAssistantTabs(sessions.data, !sessions.isFetching)
     const [listOpen, setListOpen] = useState(false)
     const [handoff, setHandoff] = useState<{ sessionId: string; text: string } | null>(null)
     const byId = useMemo(() => new Map((sessions.data ?? []).map((session) => [session.id, session])), [sessions.data])
     const active = tabs.active ?? ASSISTANT_DRAFT_TAB
     const ui = useAssistantUi()
     const pending = ui?.pendingSession ?? null
+    const activeGuide = byId.get(active)?.tipo === "guia" ? byId.get(active) : undefined
 
     // Conversa pedida de fora do chat (ex.: "Voltar à conversa" do guia, ZC-24).
     useEffect(() => {
@@ -74,7 +76,17 @@ export function AssistantPanel({ displayName, canConfigure, slug, unavailableRea
                                 }}
                             />
                         ) : (
-                            <AssistantChat sessionId={active} displayName={displayName} slug={slug} unavailableReason={unavailableReason} initialText={handoff?.sessionId === active ? handoff.text : undefined} />
+                            <>
+                                {activeGuide?.guia && ui && <AssistantGuideTabBanner title={activeGuide.title} onShowGuide={() => ui.requestGuide(activeGuide.guia!.id, activeGuide.guia!.rota)} />}
+                                <AssistantChat
+                                    sessionId={active}
+                                    displayName={displayName}
+                                    slug={slug}
+                                    unavailableReason={unavailableReason}
+                                    initialText={handoff?.sessionId === active ? handoff.text : undefined}
+                                    emptyState={activeGuide ? <AssistantGuideEmptyChat title={activeGuide.title} /> : undefined}
+                                />
+                            </>
                         )}
                     </motion.div>
                 </AnimatePresence>

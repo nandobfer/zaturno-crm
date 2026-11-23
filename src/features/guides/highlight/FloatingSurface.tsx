@@ -5,6 +5,7 @@ import { createPortal } from "react-dom"
 import { motion, useReducedMotion } from "framer-motion"
 import { cn } from "@/lib/utils"
 import { panelPlacement, type PanelPlacement } from "./placement"
+import { GUIDE_OVERLAY_ATTRIBUTE } from "./resolve-target"
 import type { HighlightRect } from "./useHighlightTargets"
 
 const CORNER_STYLE: Record<Extract<PanelPlacement, { mode: "fixed" }>["corner"], CSSProperties> = {
@@ -21,6 +22,12 @@ interface FloatingSurfaceProps {
     mobile: boolean
     label: string
     testId: string
+    /** Largura do painel no computador (px). Padrão: 360 (legenda do agente). */
+    width?: number
+    /** Altura máxima do painel no computador (px); sem valor, cresce com o conteúdo. */
+    maxHeight?: number
+    /** Altura fixa no computador (px), ex.: a conversa aberta dentro do painel do guia; limitada por `maxHeight`. */
+    height?: number
     className?: string
     children: ReactNode
 }
@@ -30,10 +37,10 @@ interface FloatingSurfaceProps {
  * cobre (no celular, faixa inferior ou superior). Não há fundo, não trava a rolagem nem prende o foco: só ele recebe
  * cliques; o resto da tela continua utilizável.
  */
-export function FloatingSurface({ anchor, mobile, label, testId, className, children }: FloatingSurfaceProps) {
+export function FloatingSurface({ anchor, mobile, label, testId, width = 360, maxHeight, height, className, children }: FloatingSurfaceProps) {
     const reduceMotion = useReducedMotion() ?? false
     const ref = useRef<HTMLDivElement>(null)
-    const [size, setSize] = useState({ width: 360, height: 220 })
+    const [size, setSize] = useState({ width, height: 220 })
 
     useLayoutEffect(() => {
         const node = ref.current
@@ -48,7 +55,10 @@ export function FloatingSurface({ anchor, mobile, label, testId, className, chil
     if (typeof document === "undefined") return null
     const viewport = { width: window.innerWidth, height: window.innerHeight }
     const placement = panelPlacement(anchor, size, viewport, mobile)
-    const style: CSSProperties = placement.mode === "anchored" ? { top: placement.top, left: placement.left } : CORNER_STYLE[placement.corner]
+    const style: CSSProperties = {
+        ...(placement.mode === "anchored" ? { top: placement.top, left: placement.left } : CORNER_STYLE[placement.corner]),
+        ...(mobile ? {} : { width, maxWidth: "calc(100vw - 24px)", ...(maxHeight ? { maxHeight: `min(${maxHeight}px, calc(100vh - 24px))` } : {}), ...(height ? { height } : {}) }),
+    }
 
     return createPortal(
         <motion.div
@@ -57,13 +67,14 @@ export function FloatingSurface({ anchor, mobile, label, testId, className, chil
             aria-modal="false"
             aria-label={label}
             data-testid={testId}
+            {...{ [GUIDE_OVERLAY_ATTRIBUTE]: "" }}
             data-placement={placement.mode === "anchored" ? "anchored" : placement.corner}
             initial={{ opacity: 0, y: reduceMotion ? 0 : 8, scale: reduceMotion ? 1 : 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1, ...(placement.mode === "anchored" ? { top: placement.top, left: placement.left } : {}) }}
             exit={{ opacity: 0, y: reduceMotion ? 0 : 8 }}
             transition={reduceMotion ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 32 }}
             style={style}
-            className={cn("fixed z-popover flex flex-col overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-2xl shadow-primary/10", mobile ? "max-h-[60vh]" : "w-[360px] max-w-[calc(100vw-24px)]", className)}
+            className={cn("fixed z-popover flex flex-col overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-2xl shadow-primary/10", mobile && "max-h-[60vh]", className)}
         >
             {children}
         </motion.div>,

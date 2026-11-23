@@ -20,6 +20,11 @@ function subscribe(onChange: () => void): () => void {
     }
 }
 
+/** Texto guardado (localStorage, ou a memória quando o navegador bloqueia o localStorage). */
+export function readStoredPreference(key: string): string | null {
+    return readRaw(key)
+}
+
 function readRaw(key: string): string | null {
     try {
         return window.localStorage.getItem(key)

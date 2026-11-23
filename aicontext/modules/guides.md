@@ -68,7 +68,19 @@ complemento de query `?a=b` ≤ 120). Notas da versão ≤ 500.
   ordem numerada; sem máscara, sem travar o `body`, sem `inert`. Rola suavemente até o 1º elemento (instantâneo com
   movimento reduzido) e mostra uma seta na borda quando ele sai da vista. Camada `z-popover` (`--sp-layer-*`).
 - `FloatingSurface` + `panelPlacement`: painel não modal ao lado do elemento sem cobri-lo; elemento pequeno, sem espaço
-  ou tela < 768 px → fixo no canto/faixa que não cobre o elemento.
+  ou tela < 768 px → fixo no canto/faixa que não cobre o elemento. No computador, o painel do guia tem a largura e a
+  altura máxima da integração Guias (`GET /api/guides/janela`, padrão 440 × 560 px), buscadas junto do status do
+  assistente: o guia só abre (e grava "já viu") depois dessa resposta, para nascer no tamanho certo; a conversa aberta pelo campo do
+  rodapé ocupa a altura toda. A legenda do agente continua com 360 px.
+- `useHighlightTargets` acompanha os alvos em duas tarefas: a **posição** é relida a cada quadro enquanto o realce
+  está aberto (pega rolagem, resize, deslocamentos sem mudança no DOM e a rolagem suave) e só atualiza o estado
+  quando muda; **qual elemento** realçar é buscado de novo só por mudança estrutural (`observeStructure`:
+  `childList` e `hidden`/`aria-hidden`/`inert`/`data-state`/`data-guide`, ignorando as camadas marcadas com
+  `data-guide-overlay`), quando o elemento guardado some, e a cada ~0,5 s para alvo ausente ou no abridor. A primeira
+  busca é desenhada antes da pintura (contorno e âncora do painel no mesmo quadro do passo).
+- **Regra:** nunca observe `style`/`class` da página nem cancele e remarque a medição a cada mudança. As animações
+  infinitas do Framer Motion (halo do botão do assistente, pulso do realce) mudam `style` a cada quadro e impediam a
+  medição para sempre: o realce não aparecia ou ficava na posição antiga, e o painel ia para o canto.
 
 ## Na tela (`components/host/`, montado no `AppShell`)
 
@@ -78,6 +90,14 @@ envolve a moldura; `GuideHost` (guia da rota, `GET /api/guides/atual?caminho=&sl
 primeira pessoa, progresso, Voltar/Avançar/Concluir, botões de ação e o campo do rodapé: a pergunta vai para a sessão
 do guia com `tela.guia` (guia, versão, passo, título e texto do passo) e o painel vira o chat da mesma sessão, com
 "Voltar ao guia".
+
+- **Abrir o chat fecha o guia**: botão do assistente, atalho Ctrl/⌘+Shift+A, "Voltar à conversa" ou uma sessão aberta de
+  fora (qualquer passagem de `chatOpen` de fechado para aberto) fecham o guia ou a prévia, como o X: o guia não volta
+  sozinho naquela rota e o "já viu" continua gravado. Reabrir um guia pela lista de sessões ou pela aba fecha o chat.
+- **A sessão do guia entra nas abas do chat** quando o guia abre (`openAssistantTab(sessaoId)`, aba ativa); a prévia
+  não cria sessão nem aba. A aba tem o ícone de guia (`Compass`) e o rótulo "Guia: <título>"; o conteúdo é a conversa
+  da sessão com a faixa "Guia «…» · **Mostrar o guia na tela**" (`requestGuide`: rota do guia, 1º passo da versão
+  ativa) e, sem mensagens, o estado vazio próprio do guia. Guia desativado ou arquivado some da lista e a aba sai.
 
 ## Realce pedido pelo agente (só no assistente)
 
@@ -97,7 +117,9 @@ do guia com `tela.guia` (guia, versão, passo, título e texto do passo) e o pai
 
 ## Integração "Guias" (Administração › Integrações › Guias)
 
-Catálogo `guides`, sem campos nem `explore`; permissões `integrations.guides.view` e `.edit` (sensível). Card
+Catálogo `guides`, sem `explore`, com dois campos em "Campos": **Largura da janela do guia** (`janelaLargura`, px,
+padrão 440, 320–720) e **Altura da janela do guia** (`janelaAltura`, px, padrão 560, 320–900), lidos por `getGuideWindow`
+(nunca lança; fora dos limites é trazido para dentro, ilegível vira o padrão); permissões `integrations.guides.view` e `.edit` (sensível). Card
 `GuidesCard` (filtro Todos/Ativos/Inativos/Arquivados e o guia aberto em `?guia=` na URL): lista com tela, situação,
 versão vigente, publicação e o aviso de elemento; **Novo guia** com seletor de telas com busca (telas com guia
 desabilitadas); editor (react-hook-form + `guideContentSchema`): passos reordenáveis (dnd-kit), destaques do passo
@@ -121,6 +143,7 @@ somente leitura. Tempo real `guides-updated { guideId }` em `private-integration
 | `GET /api/integrations/guides/rotas` · `…/elementos?rota=` · `…/empresas` | view (empresas: edit) | Catálogos e empresas do editor para a prévia e a seleção |
 | `GET /api/guides/atual?caminho=&slug=` | logado | Guia ativo da tela e `exibirAgora`; slug sem acesso → 404 genérica |
 | `POST /api/guides/{id}/aberto` `{versao, slug?}` | logado | "Já viu" + sessão do guia (`sessaoId`) |
+| `GET /api/guides/janela` | logado | Largura e altura do painel do guia (integração Guias) |
 | `GET /api/guides/{id}` | logado | Versão ativa para reabrir (404 inativo/arquivado) |
 | `POST /api/guides/{id}/alvos-ausentes` `{versao, alvos}` | logado | Aviso de elemento não encontrado |
 
