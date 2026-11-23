@@ -32,6 +32,11 @@ Comportamento do `useTabRoute` (mesmo em toda tela):
   última aba do Dashboard lembrada no navegador) ou a **primeira visível**. A URL-base nunca fica
   aberta: sempre aponta a aba.
 - **Enquanto as permissões carregam** (`visible === null`): não redireciona. A tela mostra esqueleto.
+- **Fora da base não redireciona**: só o dono do caminho (pathname igual à base ou abaixo dela) redireciona. O painel
+  de uma aba que ainda está montado na animação de saída (`AnimatePresence`) relê o caminho novo, que não é dele, e
+  fica quieto — sem isso ele puxaria a URL de volta para a própria aba.
+- **Nenhuma aba visível** (`visible` carregado e vazio): não há redirecionamento; a tela mostra um estado vazio em
+  pt-BR (Configurações: "Nenhuma configuração disponível"), nunca esqueleto infinito.
 - **Trocar de aba**: `history.pushState` — a URL muda, **voltar/avançar trocam de aba** e a entrada é
   nova no histórico. O App Router sincroniza `usePathname` com `pushState`/`replaceState`, então nada
   precisa de `router.push`.
@@ -96,7 +101,11 @@ Os links internos apontam sempre o caminho novo (`whatsAppSettingsHref`, `templa
 Segmento estático novo que colide com uma rota dinâmica precisa entrar na lista de reservados:
 
 - `RESERVED_COURSE_SLUGS` (`features/learning/constants.ts`) ganhou `cursos` e `categorias`: são as
-  abas da lista de Cursos, e a tela do curso ocupa `[slug]`.
+  abas da lista de Cursos, e a tela do curso ocupa `[slug]`. Curso antigo gravado com um desses
+  endereços continua alcançável: o link do curso sempre leva a aba (`coursePath(slug)` →
+  `/administracao/cursos/categorias/dados`), caminho que só casa com a tela do curso; o endereço sem
+  aba é a aba da lista. A lista não monta nenhuma aba antes do redirecionamento do caminho-base e
+  aceita o antigo `?aba=categorias`.
 - Um segmento estático novo de primeiro nível continua exigindo `RESERVED_SLUGS`
   (`lib/companies/reserved-slugs.ts`), como antes.
 

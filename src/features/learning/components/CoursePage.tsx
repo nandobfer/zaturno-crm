@@ -27,7 +27,7 @@ import { CourseAccessTab } from "./CourseAccessTab"
 import { CourseActions } from "./CourseActions"
 import { CourseDataTab } from "./CourseDataTab"
 import { CourseLessonsTab } from "./CourseLessonsTab"
-import { COURSES_PATH } from "./CourseRow"
+import { COURSES_PATH, coursePath } from "./CourseRow"
 import { StatusLozenge } from "./StatusLozenge"
 
 const COURSE_TAB_IDS: readonly CourseTabName[] = COURSE_SCREEN_TABS.map((tab) => tab.id)
@@ -64,7 +64,7 @@ function CourseView({ course }: { course: CourseDetailDto }) {
     const route = useTabRoute<CourseTabName>(`${COURSES_PATH}/${course.slug}`, COURSE_TAB_IDS, { legacyParam: "aba" })
     const aba: CourseTabName = route.active ?? "dados"
     const { data: lessons } = useLessons(course.slug)
-    const onSlugChanged = useCallback((slug: string) => router.replace(`${COURSES_PATH}/${slug}/dados`), [router])
+    const onSlugChanged = useCallback((slug: string) => router.replace(coursePath(slug)), [router])
     const { form, save, submit, discard, isDirty, isSaving } = useCourseDataForm(course, onSlugChanged)
     const { dialog } = useUnsavedChangesGuard({ dirty: isDirty, onDiscard: discard, onSave: submit })
     const { select } = useGuardedTab(route, isDirty, discard)

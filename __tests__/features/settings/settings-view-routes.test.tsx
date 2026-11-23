@@ -67,6 +67,14 @@ describe('Configurações — cada aba no caminho (ZC-27)', () => {
     expect(tabRouter.replace).not.toHaveBeenCalled()
   })
 
+  it('sem nenhuma aba visível mostra o aviso em vez de carregar para sempre, sem redirecionar', () => {
+    mocks.can.mockImplementation(() => false)
+    open(BASE)
+    expect(screen.getByText('Nenhuma configuração disponível')).toBeTruthy()
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull()
+    expect(tabRouter.replace).not.toHaveBeenCalled()
+  })
+
   it('trocar de aba muda o caminho com entrada nova no histórico, sem remontar a tela', () => {
     open(`${BASE}/fontes`)
     const header = screen.getByRole('heading', { name: 'Configurações' })

@@ -23,6 +23,12 @@ export interface TabRoute<T extends string> {
     href: (tab: T) => string
 }
 
+/** O caminho é a própria base ou fica abaixo dela. */
+export function isUnderBase(pathname: string | null, basePath: string): boolean {
+    const base = basePath.replace(/\/+$/, "")
+    return Boolean(pathname) && (pathname === base || pathname!.startsWith(`${base}/`))
+}
+
 /** Segmentos do caminho depois de `basePath` (`/acme/configuracoes/whatsapp/templates` → `["whatsapp", "templates"]`). */
 export function segmentsAfter(pathname: string | null, basePath: string): string[] {
     const base = basePath.replace(/\/+$/, "")
@@ -47,8 +53,10 @@ export function useTabRoute<T extends string>(basePath: string, visible: readonl
     const active = visible && requested && visible.includes(requested as T) ? (requested as T) : null
     const legacy = legacyParam ? (searchParams?.get(legacyParam) ?? null) : null
 
+    // Fora da base (ex.: painel de outra aba ainda montado na animação de saída), a tela não é dona do caminho: não redireciona.
+    const onBase = isUnderBase(pathname, basePath)
     let target: string | null = null
-    if (visible && visible.length > 0) {
+    if (onBase && visible && visible.length > 0) {
         const fallback = [legacy, preferred].find((value): value is T => Boolean(value) && visible.includes(value as T)) ?? visible[0]!
         const params = new URLSearchParams(searchParams?.toString() ?? "")
         if (legacyParam) params.delete(legacyParam)

@@ -73,7 +73,7 @@ describe('Administração › Cursos — lista', () => {
     expect(first.textContent).toContain('Todas as empresas')
     expect(first.textContent).toContain('Todos os perfis')
     expect(first.textContent).toContain('Publicado')
-    expect(first.getAttribute('href')).toBe('/administracao/cursos/vendas-basico')
+    expect(first.getAttribute('href')).toBe('/administracao/cursos/vendas-basico/dados')
 
     const second = screen.getByText('Gestão', { selector: 'span' }).closest('a')!
     expect(second.textContent).toContain('Nenhuma aula')
@@ -152,6 +152,24 @@ describe('Administração › Cursos — lista', () => {
     mocks.get.mockRejectedValue(new Error('x'))
     renderPage()
     expect(await screen.findByRole('button', { name: 'Tentar novamente' })).toBeTruthy()
+  })
+
+  it('caminho-base: nenhuma aba monta antes do redirecionamento, que vai para Cursos; ?aba=categorias (antigo) vai para Categorias', async () => {
+    tabRouter.reset('/administracao/cursos')
+    renderPage()
+    expect(tabRouter.replace).toHaveBeenCalledWith('/administracao/cursos/cursos')
+    cleanup()
+    tabRouter.reset('/administracao/cursos?aba=categorias&busca=x')
+    renderPage()
+    expect(tabRouter.replace).toHaveBeenCalledWith('/administracao/cursos/categorias?busca=x')
+    expect(await screen.findByText('2 cursos')).toBeTruthy()
+  })
+
+  it('curso antigo com endereço igual a uma aba da lista continua alcançável: o link sempre leva a aba do curso', async () => {
+    mocks.courses.current = [makeCourse({ id: 'c3', slug: 'categorias', titulo: 'Curso Categorias' })]
+    renderPage()
+    const link = (await screen.findByText('Curso Categorias')).closest('a')!
+    expect(link.getAttribute('href')).toBe('/administracao/cursos/categorias/dados')
   })
 
   it('aba Categorias lista as categorias com a quantidade de cursos e a chave Ativa', async () => {

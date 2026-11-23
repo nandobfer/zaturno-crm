@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "framer-motion"
 import { BarChart3, Bell, Bot, Briefcase, ClipboardList, Database, FileSignature, MessageCircle, Package, Pickaxe, Sparkles, Target, type LucideIcon } from "lucide-react"
 import { Tabs, TabsContent, TabsTrigger } from "@/components/ui/tabs"
 import { Skeleton } from "@/components/zaturno/skeleton"
+import { EmptyState } from "@/components/zaturno/empty-state"
 import { tabMotionProps } from "@/features/cadastros/motion/tab-motion"
 import { usePermissions } from "@/features/users/hooks/usePermissions"
 import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
@@ -82,7 +83,9 @@ export function SettingsView() {
         <div className="space-y-3">
             <PageHeader title={PAGE_TITLES.settings} description="Preferências da empresa, como o número de WhatsApp usado nas conversas, de onde vêm os dados, os campos da ficha do cliente, as condições de pagamento dos produtos, o que os dashboards contam, as metas das campanhas, os alertas, os tipos de compromisso da Agenda e os modelos de proposta." />
 
-            {!tab || !visible || stray ? (
+            {visible && visible.length === 0 ? (
+                <EmptyState icon="shield-check" title="Nenhuma configuração disponível" description="O seu perfil não tem acesso a nenhuma aba das Configurações desta empresa. Fale com quem administra o CRM." />
+            ) : !tab || !visible || stray ? (
                 <div className="space-y-3" aria-busy="true">
                     <Skeleton shape="rect" height="2.5rem" />
                     <Skeleton shape="rect" height="12rem" />

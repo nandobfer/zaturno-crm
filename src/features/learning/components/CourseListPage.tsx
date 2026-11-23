@@ -4,6 +4,7 @@ import { useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import { GraduationCap } from "lucide-react"
 import { Button } from "@/components/zaturno/button"
+import { Skeleton } from "@/components/zaturno/skeleton"
 import { Tabs, TabsPanel } from "@/components/zaturno/tabs"
 import { PageHeader } from "@/features/layout/components/PageHeader"
 import { PAGE_TITLES } from "@/features/layout/page-titles"
@@ -24,7 +25,7 @@ import { NewCourseDialog } from "./NewCourseDialog"
 export function CourseListPage() {
     useLearningRealtime()
     const [filters, setFilters] = useCourseFilters()
-    const { active: aba, go } = useTabRoute<CourseTab>("/administracao/cursos", COURSE_TABS)
+    const { active: aba, go } = useTabRoute<CourseTab>("/administracao/cursos", COURSE_TABS, { legacyParam: "aba" })
     const { data: courses } = useCourses()
     const { data: categories } = useCategories()
     const [creating, setCreating] = useState(false)
@@ -53,7 +54,10 @@ export function CourseListPage() {
                 <AnimatePresence mode="wait">
                     <TabsPanel value={aba ?? "cursos"} key={aba} forceMount>
                         <motion.div {...tabMotionProps} className="pt-4">
-                            {aba === "cursos" ? (
+                            {/* Sem aba no caminho, o redirecionamento está a caminho: nenhuma aba monta (nem consulta) antes dele. */}
+                            {aba === null ? (
+                                <Skeleton shape="rect" height="16rem" />
+                            ) : aba === "cursos" ? (
                                 <CoursesTab filters={filters} onFiltersChange={(patch) => setFilters((current) => ({ ...current, ...patch }))} onNewCourse={() => setCreating(true)} />
                             ) : (
                                 <CategoriesTab />

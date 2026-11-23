@@ -17,7 +17,7 @@ import { useCourseMutations } from "../hooks/useLearningMutations"
 import { courseCreateSchema, type CourseCreateInput } from "../schemas/learning.schema"
 import type { CategoryDto } from "../services/category-service"
 import { suggestCourseSlug } from "../utils/course-slug"
-import { COURSES_PATH } from "./CourseRow"
+import { coursePath } from "./CourseRow"
 
 interface NewCourseDialogProps {
     open: boolean
@@ -55,7 +55,7 @@ export function NewCourseDialog({ open, onOpenChange, categories, existingSlugs 
             const course = await create.mutateAsync(values)
             toast.success("Curso criado em rascunho. Agora envie o vídeo da primeira aula.")
             close(false)
-            router.push(`${COURSES_PATH}/${course.slug}/aulas`)
+            router.push(coursePath(course.slug, "aulas"))
         } catch (error) {
             if (!applyServerFieldErrors(setError, error, ["titulo", "slug", "categoriaId"])) toast.error(apiErrorMessage(error, "Não foi possível criar o curso."))
         }
