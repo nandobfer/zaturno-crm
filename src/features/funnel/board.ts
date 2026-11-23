@@ -10,6 +10,9 @@ export const COLUMN_KEY_PATTERN = /^[a-z0-9][a-z0-9_-]{0,39}$/
 export const COLUMN_NAME_MAX = 40
 export const COLUMN_DESCRIPTION_MAX = 400
 
+/** Teto de colunas por empresa (todas, inclusive os desfechos): a ordem e os filtros por etapa cabem nos schemas. */
+export const MAX_FUNNEL_COLUMNS = 50
+
 /** Ícones das colunas, do registro aprovado do Design System (`components/zaturno/icons`); rótulos em `components/board/column-icons.tsx`. */
 export const COLUMN_ICON_KEYS = [
     "star",
@@ -259,6 +262,27 @@ export function columnUsage(board: FunnelBoardDto, key: string): { automacoes: F
 export const columnInUse = (board: FunnelBoardDto, key: string): boolean => {
     const usage = columnUsage(board, key)
     return usage.papel !== null || usage.automacoes.length > 0
+}
+
+/**
+ * Automação que não avançaria na ordem do kanban (a regra de transição só move para a frente): a coluna da
+ * resposta precisa vir depois da de entrada, e a da primeira cotação depois das duas. Devolve a mensagem
+ * pt-BR do problema ou `null` quando a ordem atende.
+ */
+export function automationOrderIssue(board: FunnelBoardDto): string | null {
+    const { entrada, resposta, primeiraCotacao } = board.automacoes
+    const position = (key: string) => kanbanColumns(board).findIndex((column) => column.key === key)
+    const name = (key: string) => labelOf(board, key)
+    if (resposta && position(resposta) <= position(entrada)) {
+        return `A coluna da resposta do cliente (${name(resposta)}) precisa ficar depois da coluna de entrada (${name(entrada)}) no kanban.`
+    }
+    if (primeiraCotacao && position(primeiraCotacao) <= position(entrada)) {
+        return `A coluna da primeira cotação (${name(primeiraCotacao)}) precisa ficar depois da coluna de entrada (${name(entrada)}) no kanban.`
+    }
+    if (primeiraCotacao && resposta && primeiraCotacao !== resposta && position(primeiraCotacao) < position(resposta)) {
+        return `A coluna da primeira cotação (${name(primeiraCotacao)}) precisa ficar depois da coluna da resposta do cliente (${name(resposta)}) no kanban.`
+    }
+    return null
 }
 
 /** Coluna em que um lead perdido é reaberto: a da resposta do cliente; sem ela, a de entrada. */

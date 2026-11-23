@@ -2,8 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 /**
  * Migração `funnel-columns` (ZC-29): `emAndamento` nos leads antigos, troca dos índices únicos de lead
- * ativo (CRIA os novos e só então remove os antigos) e a permissão de configurar o funil UMA vez no
- * Gerente. Idempotente e sem derrubar o app.
+ * ativo (REMOVE os antigos e só então cria os novos, que têm as mesmas chaves) e a permissão de
+ * configurar o funil UMA vez no Gerente. Idempotente e sem derrubar o app.
+ *
+ * Os índices rodam numa coleção falsa que se comporta como o MongoDB anterior à 7.3: recusa criar um índice
+ * com as mesmas chaves de outro já existente e filtro parcial diferente (`IndexKeySpecsConflict`). Assim o
+ * teste falha se a ordem voltar a ser "cria antes de remover". Não há MongoDB real nos testes do projeto.
  */
 
 const mocks = vi.hoisted(() => ({
@@ -17,7 +21,19 @@ const mocks = vi.hoisted(() => ({
   roleCount: vi.fn(),
   recordAudit: vi.fn(),
   order: [] as string[],
+  /** Índices da coleção falsa: nome → chaves. */
+  existing: new Map<string, string>(),
+  /** Força a falha da criação (ex.: leads abertos duplicados). */
+  createError: null as Error | null,
 }))
+
+const KEYS: Record<string, string> = {
+  active_lead_per_client: 'companyId,clientId',
+  active_lead_per_client_v2: 'companyId,clientId',
+  active_lead_per_contact: 'companyId,contactId',
+  active_lead_per_client_v3: 'companyId,clientId',
+  active_lead_per_contact_v2: 'companyId,contactId',
+}
 
 vi.mock('mongoose', async (importOriginal) => {
   const actual = await importOriginal<typeof import('mongoose')>()
@@ -49,10 +65,24 @@ vi.mock('@/lib/db/models/Lead', () => ({
   Lead: {
     collection: {
       updateMany: mocks.collectionUpdateMany,
-      indexes: mocks.indexes,
-      dropIndex: (name: string) => (mocks.order.push(`drop:${name}`), mocks.dropIndex(name)),
+      indexes: async () => (mocks.indexes(), [...mocks.existing.keys()].map((name) => ({ name }))),
+      dropIndex: async (name: string) => {
+        mocks.order.push(`drop:${name}`)
+        mocks.dropIndex(name)
+        mocks.existing.delete(name)
+      },
     },
-    createIndexes: () => (mocks.order.push('createIndexes'), mocks.createIndexes()),
+    createIndexes: async () => {
+      mocks.order.push('createIndexes')
+      mocks.createIndexes()
+      if (mocks.createError) throw mocks.createError
+      for (const name of ['active_lead_per_client_v3', 'active_lead_per_contact_v2']) {
+        if (mocks.existing.has(name)) continue
+        const clash = [...mocks.existing.entries()].find(([other, keys]) => other !== name && keys === KEYS[name])
+        if (clash) throw Object.assign(new Error(`Index with name: ${clash[0]} already exists with a different filter`), { codeName: 'IndexKeySpecsConflict', code: 86 })
+        mocks.existing.set(name, KEYS[name]!)
+      }
+    },
   },
   ACTIVE_LEAD_PER_CLIENT_INDEX: 'active_lead_per_client_v3',
   ACTIVE_LEAD_PER_CONTACT_INDEX: 'active_lead_per_contact_v2',
@@ -61,21 +91,15 @@ vi.mock('@/lib/db/models/Lead', () => ({
 
 import { backfillLeadOpenFlag, funnelColumnsMigration, grantFunnelColumnsPermission, swapLeadOpenIndexes } from '@/lib/db/migrations/funnel-columns'
 
-const ALL_INDEXES = [
-  { name: 'active_lead_per_client' },
-  { name: 'active_lead_per_client_v2' },
-  { name: 'active_lead_per_contact' },
-  { name: 'active_lead_per_client_v3' },
-  { name: 'active_lead_per_contact_v2' },
-]
+const LEGACY = ['active_lead_per_client', 'active_lead_per_client_v2', 'active_lead_per_contact']
 
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.markers.clear()
   mocks.order = []
   mocks.collectionUpdateMany.mockResolvedValue({ modifiedCount: 3 })
-  mocks.createIndexes.mockResolvedValue([])
-  mocks.indexes.mockResolvedValue(ALL_INDEXES)
+  mocks.createError = null
+  mocks.existing = new Map(LEGACY.map((name) => [name, KEYS[name]!]))
   mocks.roleFind.mockClear()
   mocks.roleUpdateOne.mockResolvedValue({ modifiedCount: 1 })
   mocks.roleCount.mockResolvedValue(3)
@@ -90,16 +114,31 @@ describe('migração funnel-columns', () => {
     expect(mocks.collectionUpdateMany.mock.calls[1]![1]).toEqual({ $set: { emAndamento: true } })
   })
 
-  it('troca os índices: CRIA os novos e só então remove os antigos', async () => {
-    expect(await swapLeadOpenIndexes()).toEqual({ removidos: ['active_lead_per_client', 'active_lead_per_client_v2', 'active_lead_per_contact'] })
-    expect(mocks.order[0]).toBe('createIndexes')
-    expect(mocks.order.slice(1)).toEqual(['drop:active_lead_per_client', 'drop:active_lead_per_client_v2', 'drop:active_lead_per_contact'])
+  it('troca os índices: REMOVE os antigos (mesmas chaves) e só então cria os novos, sem conflito', async () => {
+    expect(await swapLeadOpenIndexes()).toEqual({ removidos: LEGACY, criados: true })
+    expect(mocks.order).toEqual([...LEGACY.map((name) => `drop:${name}`), 'createIndexes'])
+    expect([...mocks.existing.keys()].sort()).toEqual(['active_lead_per_client_v3', 'active_lead_per_contact_v2'])
   })
 
-  it('se os índices novos não ficaram de pé, os antigos são mantidos e o erro vai para o log', async () => {
-    mocks.indexes.mockResolvedValue([{ name: 'active_lead_per_client' }])
-    expect(await swapLeadOpenIndexes()).toEqual({ removidos: [] })
-    expect(mocks.dropIndex).not.toHaveBeenCalled()
+  it('criar os novos com os antigos de pé é recusado pelo banco (por isso a ordem importa)', async () => {
+    const { Lead } = await import('@/lib/db/models/Lead')
+    await expect((Lead as unknown as { createIndexes: () => Promise<void> }).createIndexes()).rejects.toMatchObject({ codeName: 'IndexKeySpecsConflict' })
+  })
+
+  it('já trocados: rodar de novo não remove nada e mantém os novos', async () => {
+    await swapLeadOpenIndexes()
+    mocks.order = []
+    expect(await swapLeadOpenIndexes()).toEqual({ removidos: [], criados: true })
+    expect(mocks.dropIndex).toHaveBeenCalledTimes(LEGACY.length)
+  })
+
+  it('se a criação falhar (leads abertos duplicados), a migração não derruba o boot e tenta de novo depois', async () => {
+    mocks.createError = Object.assign(new Error('E11000 duplicate key'), { code: 11000 })
+    await expect(funnelColumnsMigration.run()).resolves.toBeUndefined()
+    const { logger } = await import('@/lib/logger')
+    expect(logger.error).toHaveBeenCalled()
+    mocks.createError = null
+    expect(await swapLeadOpenIndexes()).toEqual({ removidos: [], criados: true })
   })
 
   it('concede funnel.columns.edit ao Gerente UMA vez (retirar depois não é desfeito) e audita', async () => {
@@ -119,10 +158,11 @@ describe('migração funnel-columns', () => {
 
   it('rodar de novo não duplica nem desfaz nada (idempotente)', async () => {
     await funnelColumnsMigration.run()
-    const depois = mocks.order.length
     mocks.order = []
     await funnelColumnsMigration.run()
-    expect(mocks.order.length).toBe(depois)
+    // Segunda vez: nada a remover; a criação é um no-op do Mongo com os índices já de pé.
+    expect(mocks.order).toEqual(['createIndexes'])
+    expect([...mocks.existing.keys()].sort()).toEqual(['active_lead_per_client_v3', 'active_lead_per_contact_v2'])
     expect(Array.from(mocks.markers.keys())).toEqual(['funnel-columns:grants'])
   })
 })

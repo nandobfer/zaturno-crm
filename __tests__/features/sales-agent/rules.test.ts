@@ -26,6 +26,7 @@ import {
   superiorFamilyError,
 } from '@/features/sales-agent/utils/rules'
 import { DEFAULT_SALES_AGENT_CONFIG } from '@/features/sales-agent/schemas'
+import { DEFAULT_FUNNEL_BOARD, agentStages } from '@/features/funnel/board'
 import { nextBusinessStart } from '@/features/conversations/utils/business-time'
 
 const base = { agentOn: true, aiAvailable: true, responsavelId: null, optOut: false, leadStage: 'lead', agentStatus: null } as const
@@ -43,6 +44,18 @@ describe('agentEligibility', () => {
     expect(agentEligibility({ ...base, agentStatus: 'passada' })).toEqual({ eligible: false, reason: 'aguardando_vendedor' })
     expect(agentEligibility({ ...base, aiAvailable: false })).toEqual({ eligible: false, reason: 'ia_indisponivel' })
     expect(agentEligibility({ ...base, agentOn: false })).toEqual({ eligible: false, reason: 'desligado' })
+  })
+
+  it('com o quadro da empresa, atende só as colunas de entrada e resposta configuradas (ZC-29)', () => {
+    const board = { ...DEFAULT_FUNNEL_BOARD, automacoes: { entrada: 'col-triagem', resposta: 'col-negociacao', primeiraCotacao: 'venda_quente' } }
+    const stages = agentStages(board)
+    expect(stages).toEqual(['col-triagem', 'col-negociacao'])
+    expect(agentEligibility({ ...base, leadStage: 'col-negociacao', agentStages: stages })).toEqual({ eligible: true })
+    expect(agentEligibility({ ...base, leadStage: 'lead', agentStages: stages })).toEqual({ eligible: false, reason: 'etapa' })
+    // Resposta desligada: só a coluna de entrada.
+    const onlyEntry = agentStages({ ...board, automacoes: { ...board.automacoes, resposta: null } })
+    expect(agentEligibility({ ...base, leadStage: 'col-negociacao', agentStages: onlyEntry })).toEqual({ eligible: false, reason: 'etapa' })
+    expect(canReturnToAgent({ agentOn: true, optOut: false, leadStage: 'col-triagem', agentStages: onlyEntry })).toBe(true)
   })
 
   it('devolver ao agente exige agente ligado e lead em Prospecção ou Lead', () => {

@@ -70,7 +70,7 @@ export const funilTools: McpToolDef[] = [
         name: "funil_criar_lead",
         title: "Criar lead",
         description:
-            "Cria um lead manualmente, numa coluna que permita criação (consulte funil_quadro_ler): de um cliente da base (tipo=cliente) ou temporário com nome e WhatsApp (tipo=temporario). Sem a etapa, vale a coluna de entrada das automações. Falha (409) se o cliente/contato já está no funil.",
+            "Cria um lead manualmente: de um cliente da base (tipo=cliente) ou temporário com nome e WhatsApp (tipo=temporario). A etapa é obrigatória e precisa ser a chave de uma coluna que permita criação — consulte funil_quadro_ler antes (coluna inexistente → 400 COLUMN_NOT_FOUND; sem criação → 400 COLUMN_NOT_CREATABLE). Falha (409) se o cliente/contato já está no funil.",
         dominio: "funil",
         risco: "write",
         permissoes: ["funnel.create"],

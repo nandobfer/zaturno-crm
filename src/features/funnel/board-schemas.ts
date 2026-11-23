@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { COLUMN_DESCRIPTION_MAX, COLUMN_ICON_KEYS, COLUMN_KEY_PATTERN, COLUMN_NAME_MAX } from "./board"
+import { COLUMN_DESCRIPTION_MAX, COLUMN_ICON_KEYS, COLUMN_KEY_PATTERN, COLUMN_NAME_MAX, MAX_FUNNEL_COLUMNS } from "./board"
 
 /** Schemas do quadro configurável do funil (ZC-29): mesmos na API, no formulário e no MCP. */
 
@@ -36,7 +36,7 @@ export const updateColumnSchema = columnInputSchema.partial().refine((value) => 
 export type UpdateColumnInput = z.infer<typeof updateColumnSchema>
 
 /** Nova ordem completa das colunas do kanban. */
-export const reorderColumnsSchema = z.object({ ordem: z.array(z.string().max(60)).min(1, "Informe a ordem das colunas").max(100) })
+export const reorderColumnsSchema = z.object({ ordem: z.array(z.string().max(60)).min(1, "Informe a ordem das colunas").max(MAX_FUNNEL_COLUMNS, `O funil tem no máximo ${MAX_FUNNEL_COLUMNS} colunas`) })
 
 /** Automações do funil: chaves de colunas de andamento; a entrada é obrigatória, as demais podem ser desligadas (`null`). */
 export const automationsSchema = z

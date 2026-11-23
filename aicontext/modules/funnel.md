@@ -47,8 +47,10 @@ usuário vincular ou cadastrar o cliente. Mensagem de cliente com lead em andame
 
 Um lead ATIVO por cliente e, sem cliente, um por contato (`emAndamento: true`, derivado da etapa pelos
 ganchos do modelo; índices únicos parciais `active_lead_per_client_v3` e `active_lead_per_contact_v2`, criados
-pela migração `funnel-columns`, que também remove os antigos `active_lead_per_client`,
-`active_lead_per_client_v2` e `active_lead_per_contact`).
+pela migração `funnel-columns` DEPOIS de remover os antigos `active_lead_per_client`,
+`active_lead_per_client_v2` e `active_lead_per_contact` — eles têm as mesmas chaves, e o MongoDB anterior à
+7.3 recusa dois índices com as mesmas chaves e filtro diferente; fica uma janela curta sem a unicidade, e
+falha na criação vai para o log e é tentada de novo no próximo boot).
 
 ### Lead sem cliente (temporário)
 
@@ -138,10 +140,17 @@ código; `prospeccao`, `lead`, `venda_quente`, `convertido`, `perdido` e `opt_ou
   `funnel.columns.edit`, auditoria (`ColunaFunil` `CRIAR`/`ATUALIZAR`/`EXCLUIR`/`MOVER`;
   `AutomacoesFunil` `ATUALIZAR`/`RESTAURAR`) e o evento `funnel-columns-updated` (payload vazio) no canal
   privado da empresa.
+- **Leitura com cache curto**: `getFunnelBoard` guarda o quadro por empresa por 5 s (ele é lido em cada
+  mensagem recebida, em cada destinatário do disparo, nos alertas e no dashboard); as mutações do serviço
+  limpam a entrada da empresa na hora e devolvem o quadro relido. Outra instância do servidor enxerga a
+  mudança em até 5 s.
 - **Recusas**: chave inexistente → 400 `COLUMN_NOT_FOUND` (API, lote e MCP); criar fora de coluna que
-  permite criação → 400 `COLUMN_NOT_CREATABLE`; reordenar com conjunto diferente → 409
-  `COLUMNS_CHANGED`; excluir coluna em uso (desfecho ou alvo de automação) → 409
-  `COLUMN_AUTOMATION_IN_USE` ("troque a coluna da automação antes").
+  permite criação → 400 `COLUMN_NOT_CREATABLE`; criar com o funil já no teto de `MAX_FUNNEL_COLUMNS` (50
+  colunas, inclusive os desfechos; os schemas da ordem e dos filtros por etapa usam o mesmo teto) → 409
+  `COLUMN_LIMIT`; reordenar com conjunto diferente → 409 `COLUMNS_CHANGED`; reordenar ou salvar automações
+  deixando uma automação fora da ordem do kanban → 409 `AUTOMATION_ORDER` (ver "Automações"); excluir
+  coluna em uso (desfecho ou alvo de automação) → 409 `COLUMN_AUTOMATION_IN_USE` ("troque a coluna da
+  automação antes").
 - **Excluir coluna com leads** → 409 `COLUMN_NOT_EMPTY` (`details.leads`). O diálogo da tela mostra a
   contagem, pede a coluna de destino e move os leads com as MESMAS regras da ação em lote
   (`lead-bulk-service`, `funnel.move_bulk`, justificativa e cancelamento de cotações); só então exclui. Quem
@@ -153,7 +162,7 @@ código; `prospeccao`, `lead`, `venda_quente`, `convertido`, `perdido` e `opt_ou
   findOneAndUpdate) — é o filtro dos índices únicos de lead ativo (`active_lead_per_client_v3`,
   `active_lead_per_contact_v2`, `partialFilterExpression: { emAndamento: true, … }`) e de toda leitura
   "lead em andamento" (`OPEN_LEAD_FILTER` em `constants.ts`). Migração `funnel-columns` preenche o campo,
-  cria os índices novos, remove os antigos e concede `funnel.columns.edit` ao Gerente uma vez.
+  remove os índices antigos, cria os novos e concede `funnel.columns.edit` ao Gerente uma vez.
 - **Tela**: `FunnelBoard` (rolagem horizontal, colunas arrastáveis pela alça com dnd-kit, "+" entre colunas
   e "Nova coluna" no fim), `FunnelColumnMenu` (Editar / Mover para a esquerda-direita / Excluir, bloqueado
   com o motivo quando em uso), `FunnelColumnFormDialog` (nome, cor da paleta, ícone, descrição e as regras),
@@ -176,7 +185,10 @@ overlay (padrão do `LogsPanel` das integrações); abaixo de `xl` abre na janel
 
 Cada uma precisa apontar para uma coluna de **andamento** existente; `resposta` e `primeiraCotacao` não
 podem ser iguais à `entrada`. A automação nunca volta (destino antes da origem na ordem não move) e nunca
-converte. O Agente Atendente atua e monta cotação apenas nas colunas de `entrada` e `resposta`
+converte — por isso a ordem do kanban precisa acompanhar: a coluna da `resposta` fica depois da de `entrada`,
+e a da `primeiraCotacao` depois das duas (`automationOrderIssue`). Salvar automações ou reordenar colunas
+quebrando essa ordem é recusado (409 `AUTOMATION_ORDER`, com a explicação), e a tela reverte a mudança com
+o aviso. O Agente Atendente atua e monta cotação apenas nas colunas de `entrada` e `resposta`
 (`agentStages`); sem `resposta`, só na de entrada. O painel mostra os papéis fixos (Venda, Perdido, Opt-out)
 como leitura e o botão "Restaurar padrão" (colunas, ordem e automações de fábrica; **não apaga** colunas
 criadas pela pessoa).

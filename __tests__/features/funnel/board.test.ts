@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   AUTOMATION_LABEL,
   COLUMN_KEY_PATTERN,
+  automationOrderIssue,
   DEFAULT_FUNNEL_BOARD,
   DEFAULT_FUNNEL_COLUMNS,
   LOST_STAGE,
@@ -135,6 +136,15 @@ describe('funções puras do quadro', () => {
     expect(cancelsQuotesOnMove(board, 'lead', 'venda_quente')).toBe(false)
     expect(cancelsQuotesOnMove(board, 'col-negociacao', 'lead')).toBe(true)
     expect(cancelsQuotesOnMove(board, 'lead', 'col-negociacao')).toBe(false)
+  })
+
+  it('automationOrderIssue: resposta depois da entrada e primeira cotação depois das duas', () => {
+    const board = customBoard()
+    expect(automationOrderIssue(board)).toBeNull()
+    expect(automationOrderIssue({ ...board, automacoes: { entrada: 'lead', resposta: 'prospeccao', primeiraCotacao: null } })).toContain('resposta do cliente')
+    expect(automationOrderIssue({ ...board, automacoes: { entrada: 'prospeccao', resposta: 'col-negociacao', primeiraCotacao: 'lead' } })).toContain('primeira cotação')
+    expect(automationOrderIssue({ ...board, ordem: ['venda_quente', 'prospeccao', 'lead', 'col-negociacao', SALE_STAGE] })).toContain('primeira cotação')
+    expect(automationOrderIssue({ ...board, automacoes: { entrada: 'prospeccao', resposta: null, primeiraCotacao: null } })).toBeNull()
   })
 
   it('AUTOMATION_LABEL nomeia as três automações', () => {

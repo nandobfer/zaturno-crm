@@ -32,6 +32,8 @@ vi.mock('@/features/conversations/services/campaign-reservation', () => ({ reser
 vi.mock('@/features/funnel/services/lead-creation-service', () => ({ createLead: mocks.createLead }))
 
 import { applyRecipientSent } from '@/features/campaigns/dispatch/recipient-sent'
+import { getFunnelBoard } from '@/features/funnel/services/funnel-board-service'
+import { DEFAULT_FUNNEL_BOARD } from '@/features/funnel/board'
 
 const COMPANY = new Types.ObjectId()
 const SELLER = new Types.ObjectId()
@@ -65,6 +67,13 @@ describe('destinatário enviado pelo motor', () => {
     await applyRecipientSent({ campaign: campaign as never, recipient: recipient() as never, providerMessageId: 'wamid.1', texto: 'Olá', sentAt })
     expect(mocks.publishTo).not.toHaveBeenCalled()
     expect(mocks.createLead).not.toHaveBeenCalled()
+  })
+
+  it('o lead da campanha nasce na coluna de ENTRADA configurada pela empresa (ZC-29)', async () => {
+    vi.mocked(getFunnelBoard).mockResolvedValueOnce({ ...DEFAULT_FUNNEL_BOARD, automacoes: { entrada: 'col-campanha', resposta: 'lead', primeiraCotacao: 'venda_quente' } })
+    await applyRecipientSent({ campaign: campaign as never, recipient: recipient() as never, providerMessageId: 'wamid.3', texto: 'Olá', sentAt })
+    expect(getFunnelBoard).toHaveBeenCalledWith(String(COMPANY))
+    expect(mocks.createLead).toHaveBeenCalledWith(expect.objectContaining({ etapa: 'col-campanha', origem: 'campanha' }))
   })
 
   it('conversa que já tem responsável não muda de dono; destinatário com lead mantém o lead', async () => {

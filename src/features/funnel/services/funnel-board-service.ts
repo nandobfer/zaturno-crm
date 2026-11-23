@@ -13,6 +13,8 @@ import { companyBranchChannel, publishCompanyEvent } from "@/lib/pusher/channels
 import {
     AUTOMATION_KEYS,
     AUTOMATION_LABEL,
+    MAX_FUNNEL_COLUMNS,
+    automationOrderIssue,
     DEFAULT_FUNNEL_AUTOMATIONS,
     DEFAULT_FUNNEL_COLUMNS,
     DEFAULT_FUNNEL_ORDER,
@@ -89,9 +91,38 @@ async function readBoard(companyId: string): Promise<{ board: FunnelBoardDto; la
     return { board: { colunas, ordem: normalizeLayout(stored.ordem ?? [], kanbanKeys), automacoes }, layout: stored }
 }
 
+/**
+ * Cache curto do quadro por empresa: o quadro é lido em toda mensagem recebida, em cada destinatário do
+ * disparo de campanha, nos alertas e no dashboard. As mutações deste serviço limpam a entrada da empresa
+ * na hora; outra instância do servidor enxerga a mudança em até `BOARD_CACHE_TTL_MS`.
+ */
+const BOARD_CACHE_TTL_MS = 5_000
+const boardCache = new Map<string, { board: FunnelBoardDto; expires: number }>()
+
+export function clearFunnelBoardCache(companyId?: string): void {
+    if (companyId) boardCache.delete(companyId)
+    else boardCache.clear()
+}
+
 /** Quadro da empresa (colunas, ordem do kanban e automações). Fonte única das etapas do funil. */
 export async function getFunnelBoard(companyId: string): Promise<FunnelBoardDto> {
-    return (await readBoard(companyId)).board
+    const cached = boardCache.get(companyId)
+    if (cached && cached.expires > Date.now()) return cached.board
+    const { board } = await readBoard(companyId)
+    boardCache.set(companyId, { board, expires: Date.now() + BOARD_CACHE_TTL_MS })
+    return board
+}
+
+/** Depois de uma mutação: limpa o cache da empresa e devolve o quadro relido do banco. */
+async function freshBoard(companyId: string): Promise<FunnelBoardDto> {
+    clearFunnelBoardCache(companyId)
+    return getFunnelBoard(companyId)
+}
+
+/** Ordem das automações no kanban (a automação só avança): 409 `AUTOMATION_ORDER` com a explicação. */
+function assertAutomationOrder(board: FunnelBoardDto): void {
+    const issue = automationOrderIssue(board)
+    if (issue) throw new DomainError(409, `${issue} Do contrário, a automação nunca moveria os leads.`, "AUTOMATION_ORDER")
 }
 
 /** Etapa existente no quadro; senão 400 `COLUMN_NOT_FOUND` (mesmo erro na API, no lote e no MCP). */
@@ -133,6 +164,9 @@ async function saveOrder(ctx: CompanyContext, ordem: string[]) {
 /** Cria uma coluna de andamento logo depois de `afterKey` (ou no fim do kanban). */
 export async function createFunnelColumn(ctx: CompanyContext, input: CreateColumnInput): Promise<FunnelBoardDto> {
     const { board } = await readBoard(ctx.companyId)
+    if (board.colunas.length >= MAX_FUNNEL_COLUMNS) {
+        throw new DomainError(409, `O funil já tem o máximo de ${MAX_FUNNEL_COLUMNS} colunas. Exclua uma coluna antes de criar outra.`, "COLUMN_LIMIT")
+    }
     const { afterKey, ...fields } = input
     const key = newColumnKey()
     const column: FunnelColumnDto = { key, ...fields, tipo: "andamento" }
@@ -143,7 +177,7 @@ export async function createFunnelColumn(ctx: CompanyContext, input: CreateColum
     await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: COLUMN_AUDIT_ENTITY, entidadeId: key, acao: "CRIAR", depois: auditView(column) })
     log(ctx).info({ key }, "[funnel] Coluna do funil criada")
     await notify(ctx)
-    return getFunnelBoard(ctx.companyId)
+    return freshBoard(ctx.companyId)
 }
 
 /** Edita nome, cor, ícone, descrição e regras. Nas colunas de desfecho e venda, as regras não se aplicam. */
@@ -160,7 +194,7 @@ export async function updateFunnelColumn(ctx: CompanyContext, key: string, input
     await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: COLUMN_AUDIT_ENTITY, entidadeId: key, acao: "ATUALIZAR", antes: auditView(current), depois: auditView(after) })
     log(ctx).info({ key, campos: Object.keys($set) }, "[funnel] Coluna do funil alterada")
     await notify(ctx)
-    return getFunnelBoard(ctx.companyId)
+    return freshBoard(ctx.companyId)
 }
 
 /**
@@ -196,7 +230,7 @@ export async function deleteFunnelColumn(ctx: CompanyContext, key: string): Prom
     await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: COLUMN_AUDIT_ENTITY, entidadeId: key, acao: "EXCLUIR", antes: auditView(column) })
     log(ctx).info({ key }, "[funnel] Coluna do funil excluída")
     await notify(ctx)
-    return getFunnelBoard(ctx.companyId)
+    return freshBoard(ctx.companyId)
 }
 
 /** Nova ordem do kanban: precisa ter exatamente as colunas atuais (409 `COLUMNS_CHANGED`, como no Opex). */
@@ -205,10 +239,11 @@ export async function reorderFunnelColumns(ctx: CompanyContext, ordem: string[])
     const same = ordem.length === board.ordem.length && [...ordem].sort().join("|") === [...board.ordem].sort().join("|")
     if (!same) throw new DomainError(409, "As colunas mudaram enquanto você reorganizava. Recarregue e tente de novo.", "COLUMNS_CHANGED")
     if (ordem.join("|") === board.ordem.join("|")) return board
+    assertAutomationOrder({ ...board, ordem })
     await saveOrder(ctx, ordem)
     await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: COLUMN_AUDIT_ENTITY, entidadeId: "board", acao: "MOVER", antes: { ordem: board.ordem }, depois: { ordem } })
     await notify(ctx)
-    return getFunnelBoard(ctx.companyId)
+    return freshBoard(ctx.companyId)
 }
 
 /** Automações: cada uma aponta para uma coluna de andamento existente (400 com mensagem pt-BR). */
@@ -223,12 +258,13 @@ export async function updateFunnelAutomations(ctx: CompanyContext, input: Automa
     }
     const automacoes: FunnelAutomations = { entrada: input.entrada, resposta: input.resposta, primeiraCotacao: input.primeiraCotacao }
     if (AUTOMATION_KEYS.every((name) => automacoes[name] === board.automacoes[name])) return board
+    assertAutomationOrder({ ...board, automacoes })
     await FunnelLayout.updateOne({ companyId: ctx.companyId }, { $set: { automacoes }, _auditContext: createAuditContext(ctx.auth.authId) })
     const view = (value: FunnelAutomations) => Object.fromEntries(AUTOMATION_KEYS.map((name) => [name, value[name] ? { key: value[name], nome: labelOf(board, value[name]!) } : null]))
     await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: AUTOMATIONS_AUDIT_ENTITY, entidadeId: "board", acao: "ATUALIZAR", antes: view(board.automacoes), depois: view(automacoes) })
     log(ctx).info({ automacoes }, "[funnel] Automações do funil alteradas")
     await notify(ctx)
-    return getFunnelBoard(ctx.companyId)
+    return freshBoard(ctx.companyId)
 }
 
 /**
@@ -263,5 +299,5 @@ export async function restoreFunnelBoard(ctx: CompanyContext): Promise<FunnelBoa
     })
     log(ctx).info("[funnel] Quadro do funil restaurado ao padrão")
     await notify(ctx)
-    return getFunnelBoard(ctx.companyId)
+    return freshBoard(ctx.companyId)
 }

@@ -2,6 +2,7 @@ import { z } from "zod"
 import { celularSchema } from "@/features/clients/schemas"
 import { MOVE_JUSTIFICATION_MAX } from "./constants"
 import { stageKeySchema } from "./board-schemas"
+import { MAX_FUNNEL_COLUMNS } from "./board"
 import { UNCLOSED_PERIOD_SHORTCUTS, UNCLOSED_PRODUCTS_MAX, UNCLOSED_REASONS, UNCLOSED_SITUATIONS } from "@/features/unclosed-quotes/constants"
 import { unclosedQuoteFilterSchema } from "@/features/unclosed-quotes/schemas"
 import { UNCLOSED_PERIOD_BETWEEN, unclosedFilterFromParams, type UnclosedParamKey, type UnclosedParams } from "@/features/unclosed-quotes/utils/unclosed-params"
@@ -29,7 +30,7 @@ export type LeadListQuery = z.infer<typeof leadListQuerySchema>
  * (`coluna:asc|desc`; vazio = ordem do funil), página e campos personalizados pedidos.
  */
 const tableFilterFields = {
-    etapa: z.array(stageKeySchema).max(100).optional(),
+    etapa: z.array(stageKeySchema).max(MAX_FUNNEL_COLUMNS).optional(),
     parado: z.enum(IDLE_BUCKETS).optional(),
     cotacao: z.enum(QUOTE_FILTERS).optional(),
     janela: z.enum(WINDOW_FILTERS).optional(),

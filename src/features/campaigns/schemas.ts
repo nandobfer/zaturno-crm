@@ -6,6 +6,7 @@ import { VARIABLE_SOURCE_TYPES } from "./utils/template-variables"
 import { PURCHASE_RULE_CATEGORIES_MAX, PURCHASE_RULE_PERIODS, PURCHASE_RULE_PRODUCTS_MAX, PURCHASE_RULE_TYPES, PURCHASE_RULES_MAX } from "@/features/purchase-history/utils/purchase-rules"
 import { unclosedQuoteFilterSchema } from "@/features/unclosed-quotes/schemas"
 import { stageKeySchema } from "@/features/funnel/board-schemas"
+import { MAX_FUNNEL_COLUMNS } from "@/features/funnel/board"
 import { PURCHASE_PERIOD_MODES, PURCHASE_PERIOD_SHORTCUTS, purchasePeriodIssues, shortcutsFor, todayBrasilia } from "./utils/purchase-period"
 
 /** Schemas de campanha (API e assistente). O template é opcional no rascunho e exigido ao submeter. */
@@ -93,7 +94,7 @@ const segmentFiltersShape = {
     // Chaves das colunas do funil da empresa (ZC-29); Opt-out nunca entra no público. A existência é validada no serviço.
     etapas: z
         .array(stageKeySchema.refine((key) => key !== "opt_out", "Opt-out não pode ser usado no público da campanha"))
-        .max(100)
+        .max(MAX_FUNNEL_COLUMNS)
         .optional(),
     interesseMin: z.number().int().min(0).max(5).nullable().optional(),
     campanhasAnteriores: z.array(objectId).optional(),

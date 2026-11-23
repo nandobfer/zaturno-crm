@@ -13,9 +13,12 @@ import type { Migration } from "./index"
  *
  * 1. `emAndamento`: preenche nos leads gravados antes do campo (`false` só em Convertido, Perdido e
  *    Opt-out), direto na coleção (sem os ganchos do modelo).
- * 2. Índices únicos de lead ativo: CRIA os novos (filtro `emAndamento: true`) e só depois remove os
- *    antigos (filtro por `etapa: { $in: [...] }`). Se a criação falhar, os antigos ficam e o erro vai
- *    para o log; o próximo boot tenta de novo.
+ * 2. Índices únicos de lead ativo: REMOVE os antigos (filtro por `etapa: { $in: [...] }`) e só então
+ *    cria os novos (filtro `emAndamento: true`), como o `funnel-lead-entries`. Os novos têm as MESMAS
+ *    chaves dos antigos (`{ companyId, clientId }`/`{ companyId, contactId }`), e o MongoDB recusa (antes
+ *    da 7.3) dois índices com as mesmas chaves e filtro diferente — criar antes de remover falharia.
+ *    Fica uma janela curta sem a unicidade. Se a criação falhar (ex.: leads abertos duplicados), o erro
+ *    vai para o log e o próximo boot tenta de novo.
  * 3. `funnel.columns.edit` entra UMA vez no Gerente (o Administrador tem pelo coringa), com marcador em
  *    `schema_migrations`: se o Admin tirar depois, não volta. Auditado.
  */
@@ -32,22 +35,21 @@ export async function backfillLeadOpenFlag(): Promise<{ abertos: number; fechado
     return { abertos: open.modifiedCount ?? 0, fechados: closed.modifiedCount ?? 0 }
 }
 
-/** Cria os índices novos e, só com eles de pé, remove os antigos. */
-export async function swapLeadOpenIndexes(): Promise<{ removidos: string[] }> {
+/** Remove os índices antigos (mesmas chaves dos novos) e só então cria os novos. */
+export async function swapLeadOpenIndexes(): Promise<{ removidos: string[]; criados: boolean }> {
     const collection = Lead.collection
-    await Lead.createIndexes()
-    const names = new Set((await collection.indexes().catch(() => [])).map((index) => index.name))
-    if (!names.has(ACTIVE_LEAD_PER_CLIENT_INDEX) || !names.has(ACTIVE_LEAD_PER_CONTACT_INDEX)) {
-        logger.error({ indexes: [...names] }, "[migration] Índices novos de lead ativo ausentes: os antigos foram mantidos")
-        return { removidos: [] }
-    }
+    const before = new Set((await collection.indexes().catch(() => [])).map((index) => index.name))
     const removidos: string[] = []
     for (const legacy of LEGACY_ACTIVE_LEAD_INDEXES) {
-        if (!names.has(legacy)) continue
+        if (!before.has(legacy)) continue
         await collection.dropIndex(legacy)
         removidos.push(legacy)
     }
-    return { removidos }
+    await Lead.createIndexes()
+    const after = new Set((await collection.indexes().catch(() => [])).map((index) => index.name))
+    const criados = after.has(ACTIVE_LEAD_PER_CLIENT_INDEX) && after.has(ACTIVE_LEAD_PER_CONTACT_INDEX)
+    if (!criados) logger.error({ indexes: [...after] }, "[migration] Índices novos de lead ativo ausentes: sem unicidade de lead aberto até o próximo boot")
+    return { removidos, criados }
 }
 
 export async function grantFunnelColumnsPermission(): Promise<{ perfisAtualizados: number } | null> {

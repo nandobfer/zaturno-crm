@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   recordAudit: vi.fn(),
   publish: vi.fn(),
   logInfo: vi.fn(),
+  columnReads: 0,
 }))
 
 const company = 'aaaaaaaaaaaaaaaaaaaaaaaa'
@@ -51,6 +52,7 @@ vi.mock('@/lib/db/models/FunnelColumn', () => {
       return docs
     }
     static find = (filter: Record<string, unknown>) => {
+      mocks.columnReads += 1
       const query = { sort: () => query, lean: async () => mocks.colunas.filter((column) => matches(column, filter)) }
       return query
     }
@@ -102,6 +104,7 @@ vi.mock('@/lib/db/models/FunnelLayout', () => {
 import {
   assertCreatableStage,
   assertStage,
+  clearFunnelBoardCache,
   createFunnelColumn,
   deleteFunnelColumn,
   ensureFunnelBoard,
@@ -111,7 +114,7 @@ import {
   updateFunnelAutomations,
   updateFunnelColumn,
 } from '@/features/funnel/services/funnel-board-service'
-import { COLUMN_DESCRIPTION_MAX, COLUMN_NAME_MAX } from '@/features/funnel/board'
+import { COLUMN_DESCRIPTION_MAX, COLUMN_NAME_MAX, MAX_FUNNEL_COLUMNS } from '@/features/funnel/board'
 import { companyCtx } from '../../helpers/auth'
 
 const ctx = () => companyCtx(['gerente'])
@@ -131,6 +134,69 @@ beforeEach(() => {
   mocks.colunas = []
   mocks.layout = null
   mocks.leads = []
+  mocks.columnReads = 0
+  clearFunnelBoardCache()
+})
+
+describe('teto de colunas (F6)', () => {
+  it(`com ${MAX_FUNNEL_COLUMNS} colunas, criar outra → 409 COLUMN_LIMIT e nada é gravado`, async () => {
+    await getFunnelBoard(company)
+    for (let i = mocks.colunas.length; i < MAX_FUNNEL_COLUMNS; i += 1) await createFunnelColumn(ctx(), fields({ nome: `Coluna ${i}` }))
+    expect(mocks.colunas).toHaveLength(MAX_FUNNEL_COLUMNS)
+    await expect(createFunnelColumn(ctx(), fields({ nome: 'Uma a mais' }))).rejects.toMatchObject({ status: 409, code: 'COLUMN_LIMIT' })
+    expect(mocks.colunas).toHaveLength(MAX_FUNNEL_COLUMNS)
+    // A ordem completa no teto ainda cabe no schema da reordenação.
+    const { reorderColumnsSchema } = await import('@/features/funnel/board-schemas')
+    const board = await getFunnelBoard(company)
+    expect(reorderColumnsSchema.safeParse({ ordem: board.ordem }).success).toBe(true)
+  })
+})
+
+describe('ordem das automações no kanban (F7)', () => {
+  it('salvar automação que ficaria antes da origem → 409 AUTOMATION_ORDER (nada é gravado)', async () => {
+    await getFunnelBoard(company)
+    await expect(updateFunnelAutomations(ctx(), { entrada: 'lead', resposta: 'prospeccao', primeiraCotacao: null })).rejects.toMatchObject({ status: 409, code: 'AUTOMATION_ORDER' })
+    await expect(updateFunnelAutomations(ctx(), { entrada: 'lead', resposta: null, primeiraCotacao: 'prospeccao' })).rejects.toMatchObject({ status: 409, code: 'AUTOMATION_ORDER' })
+    expect((await getFunnelBoard(company)).automacoes).toEqual({ entrada: 'prospeccao', resposta: 'lead', primeiraCotacao: 'venda_quente' })
+  })
+
+  it('reordenar pondo a coluna da primeira cotação antes da resposta → 409 AUTOMATION_ORDER', async () => {
+    await getFunnelBoard(company)
+    await expect(reorderFunnelColumns(ctx(), ['prospeccao', 'venda_quente', 'lead', 'convertido'])).rejects.toMatchObject({ status: 409, code: 'AUTOMATION_ORDER' })
+    expect(mocks.recordAudit).not.toHaveBeenCalled()
+    expect((await getFunnelBoard(company)).ordem).toEqual(['prospeccao', 'lead', 'venda_quente', 'convertido'])
+  })
+
+  it('reordenar sem tocar na ordem relativa das automações passa', async () => {
+    await getFunnelBoard(company)
+    const board = await reorderFunnelColumns(ctx(), ['prospeccao', 'lead', 'convertido', 'venda_quente'])
+    expect(board.ordem).toEqual(['prospeccao', 'lead', 'convertido', 'venda_quente'])
+  })
+})
+
+describe('cache curto do quadro (F8)', () => {
+  it('leituras seguidas da mesma empresa vão ao banco uma vez; a mutação devolve o quadro relido', async () => {
+    await getFunnelBoard(company)
+    const reads = mocks.columnReads
+    await getFunnelBoard(company)
+    await getFunnelBoard(company)
+    expect(mocks.columnReads).toBe(reads)
+    await updateFunnelColumn(ctx(), 'lead', { nome: 'Interessado' })
+    expect((await getFunnelBoard(company)).colunas.find((column) => column.key === 'lead')?.nome).toBe('Interessado')
+  })
+
+  it('o cache expira sozinho (outra instância do servidor enxerga a mudança)', async () => {
+    vi.useFakeTimers()
+    try {
+      await getFunnelBoard(company)
+      const reads = mocks.columnReads
+      vi.advanceTimersByTime(6_000)
+      await getFunnelBoard(company)
+      expect(mocks.columnReads).toBe(reads + 1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 describe('seed do quadro', () => {
