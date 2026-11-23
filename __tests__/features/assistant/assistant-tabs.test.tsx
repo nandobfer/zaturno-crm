@@ -1,10 +1,11 @@
 /** @vitest-environment happy-dom */
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { ASSISTANT_TABS_STORAGE_KEY } from '@/features/assistant/constants'
 import { openAssistantTab, useAssistantTabs, withTabOpened } from '@/features/assistant/hooks/useAssistantTabs'
 import type { AssistantSessionDto } from '@/features/assistant/types'
+import { readStoredPreference, writeStoredPreference } from '@/hooks/useStoredPreference'
 
 const session = (id: string): AssistantSessionDto => ({
   id,
@@ -23,7 +24,10 @@ const session = (id: string): AssistantSessionDto => ({
 const stored = () => JSON.parse(window.localStorage.getItem(ASSISTANT_TABS_STORAGE_KEY) ?? 'null')
 
 beforeEach(() => window.localStorage.clear())
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 describe('abas do chat do assistente (ZC-24)', () => {
   it('withTabOpened: acrescenta no fim e ativa, sem repetir, até 6 abas', () => {
@@ -37,6 +41,16 @@ describe('abas do chat do assistente (ZC-24)', () => {
     act(() => openAssistantTab('s-guia'))
     expect(result.current.tabs).toEqual({ open: ['s-guia'], active: 's-guia' })
     expect(stored()).toEqual({ open: ['s-guia'], active: 's-guia' })
+  })
+
+  it('localStorage bloqueado (modo privado): abrir a aba do guia preserva as conversas abertas guardadas em memória', () => {
+    const blocked = () => {
+      throw new Error('bloqueado')
+    }
+    vi.spyOn(window, 'localStorage', 'get').mockImplementation(blocked)
+    writeStoredPreference(ASSISTANT_TABS_STORAGE_KEY, JSON.stringify({ open: ['c1', 'c2'], active: 'c2' }))
+    openAssistantTab('s-guia')
+    expect(JSON.parse(readStoredPreference(ASSISTANT_TABS_STORAGE_KEY)!)).toEqual({ open: ['c1', 'c2', 's-guia'], active: 's-guia' })
   })
 
   it('regressão: com a lista de sessões sendo buscada de novo, a aba recém-aberta não é apagada', () => {

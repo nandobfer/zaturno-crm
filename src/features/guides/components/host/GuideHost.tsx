@@ -12,7 +12,7 @@ import { useGuideHost, type ActiveGuide } from "../../hooks/useGuideHost"
 import { useGuidePlayer } from "../../hooks/useGuidePlayer"
 import { useGuideWindow } from "../../hooks/useGuideRuntime"
 import type { GuideAction } from "../../schemas"
-import type { GuideScreenContext } from "../../types"
+import type { GuideScreenContext, GuideWindowDto } from "../../types"
 import { withAgentName } from "../../utils/guide-steps"
 import { GuidePanel } from "./GuidePanel"
 import { GuideStepBody } from "./GuideStepBody"
@@ -23,8 +23,10 @@ import { GuideStepBody } from "./GuideStepBody"
  */
 export function GuideHost() {
     const status = useAssistantStatus()
-    const host = useGuideHost(Boolean(status.data))
-    if (!status.data || !host.active) return null
+    // Tamanho buscado junto do status: o guia só abre (e grava "já viu") com ele resolvido, sem saltar de tamanho.
+    const guideWindow = useGuideWindow(Boolean(status.data))
+    const host = useGuideHost(Boolean(status.data) && guideWindow.settled)
+    if (!status.data || !guideWindow.settled || !host.active) return null
     return (
         <AnimatePresence>
             <ActiveGuideView
@@ -33,6 +35,7 @@ export function GuideHost() {
                 agentName={status.data.displayName}
                 chatDisabledReason={status.data.available ? null : "O assistente não está disponível no momento"}
                 slug={host.slug}
+                size={guideWindow.size}
                 onClose={host.close}
                 onAction={host.runAction}
             />
@@ -45,16 +48,16 @@ interface ActiveGuideViewProps {
     agentName: string
     chatDisabledReason: string | null
     slug: string | null
+    size: GuideWindowDto
     onClose: () => void
     onAction: (action: GuideAction) => void
 }
 
-function ActiveGuideView({ active, agentName, chatDisabledReason, slug, onClose, onAction }: ActiveGuideViewProps) {
+function ActiveGuideView({ active, agentName, chatDisabledReason, slug, size, onClose, onAction }: ActiveGuideViewProps) {
     const mobile = useMediaQuery(`(max-width: ${ASSISTANT_MOBILE_MAX - 1}px)`) ?? false
     const player = useGuidePlayer(active.guide, { preview: active.preview })
     const [mode, setMode] = useState<"guide" | "chat">("guide")
     const [pendingText, setPendingText] = useState<string | null>(null)
-    const size = useGuideWindow()
     const items = useHighlightTargets(player.step?.alvos ?? [])
     const anchor = items.find((item) => item.rect)?.rect ?? null
     const { conteudo } = active.guide

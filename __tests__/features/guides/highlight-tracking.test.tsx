@@ -82,7 +82,9 @@ beforeEach(() => {
   installFrames()
   rects.clear()
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-    const rect = rects.get(this.getAttribute('data-guide') ?? '') ?? { top: 10, left: 20, width: 120, height: 32 }
+    // Classe `hidden` (como a do Tailwind): elemento sem área, sem atributo observado mudando.
+    if (this.classList.contains('hidden')) return { top: 0, left: 0, width: 0, height: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect
+    const rect = rects.get(this.getAttribute('data-rect') ?? this.getAttribute('data-guide') ?? '') ?? { top: 10, left: 20, width: 120, height: 32 }
     return { ...rect, right: rect.left + rect.width, bottom: rect.top + rect.height, x: rect.left, y: rect.top, toJSON: () => ({}) } as DOMRect
   })
   Element.prototype.scrollIntoView = vi.fn()
@@ -177,6 +179,50 @@ describe('realce acompanha o alvo com a tela animando (ZC-24)', () => {
       ['dashboard.abas', '234px'],
       ['dashboard.filtros', '284px'],
     ])
+  })
+
+  it('alvo que só aparece por troca de classe (sem mutação estrutural): a busca é refeita a cada ~0,5 s', async () => {
+    let now = 1_000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const halo = addHalo()
+    document.body.insertAdjacentHTML('beforeend', '<button data-guide="menu.area.empresa">Empresa</button><a class="hidden" data-guide="menu.item.configuracoes">Configurações</a>')
+    render(<Harness ids={['menu.item.configuracoes']} />)
+    expect(ringOf('menu.item.configuracoes')?.getAttribute('data-state')).toBe('opener')
+    document.querySelector('a.hidden')!.classList.remove('hidden')
+    now += 200
+    await frame(halo, 2)
+    expect(ringOf('menu.item.configuracoes')?.getAttribute('data-state')).toBe('opener')
+    now += 400
+    await frame(halo)
+    expect(ringOf('menu.item.configuracoes')?.getAttribute('data-state')).toBe('found')
+  })
+
+  it('o elemento guardado some (sem área, sem mutação observada): a busca é refeita e o realce vai para o que está visível', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_000)
+    const halo = addHalo()
+    rects.set('primeiro', { top: 100, left: 40, width: 900, height: 44 })
+    rects.set('segundo', { top: 400, left: 40, width: 900, height: 44 })
+    document.body.insertAdjacentHTML('beforeend', '<div data-guide="dashboard.filtros" data-rect="primeiro">A</div><div data-guide="dashboard.filtros" data-rect="segundo">B</div>')
+    render(<Harness ids={['dashboard.filtros']} />)
+    expect(ringOf('dashboard.filtros')?.style.top).toBe('94px')
+    document.querySelector('[data-rect="primeiro"]')!.classList.add('hidden')
+    await frame(halo, 2)
+    expect(ringOf('dashboard.filtros')?.style.top).toBe('394px')
+  })
+
+  it('mutação dentro das camadas do guia (data-guide-overlay) não refaz a busca; fora delas, refaz', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_000)
+    const halo = addHalo()
+    document.body.insertAdjacentHTML('beforeend', '<div data-guide-overlay="" id="painel"></div><button data-guide="menu.area.empresa">Empresa</button><a class="hidden" data-guide="menu.item.configuracoes">Configurações</a>')
+    render(<Harness ids={['menu.item.configuracoes']} />)
+    document.querySelector('a.hidden')!.classList.remove('hidden')
+    // Ex.: o chat do painel do guia recebendo texto em streaming.
+    document.getElementById('painel')!.append(document.createElement('p'))
+    await frame(halo, 2)
+    expect(ringOf('menu.item.configuracoes')?.getAttribute('data-state')).toBe('opener')
+    document.body.append(document.createElement('section'))
+    await frame(halo, 2)
+    expect(ringOf('menu.item.configuracoes')?.getAttribute('data-state')).toBe('found')
   })
 
   it('ao desmontar, nenhum quadro fica marcado e mudanças da tela não fazem mais nada', async () => {

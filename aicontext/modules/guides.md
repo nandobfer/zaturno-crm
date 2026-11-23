@@ -69,7 +69,8 @@ complemento de query `?a=b` ≤ 120). Notas da versão ≤ 500.
   movimento reduzido) e mostra uma seta na borda quando ele sai da vista. Camada `z-popover` (`--sp-layer-*`).
 - `FloatingSurface` + `panelPlacement`: painel não modal ao lado do elemento sem cobri-lo; elemento pequeno, sem espaço
   ou tela < 768 px → fixo no canto/faixa que não cobre o elemento. No computador, o painel do guia tem a largura e a
-  altura máxima da integração Guias (`GET /api/guides/janela`, padrão 440 × 560 px); a conversa aberta pelo campo do
+  altura máxima da integração Guias (`GET /api/guides/janela`, padrão 440 × 560 px), buscadas junto do status do
+  assistente: o guia só abre (e grava "já viu") depois dessa resposta, para nascer no tamanho certo; a conversa aberta pelo campo do
   rodapé ocupa a altura toda. A legenda do agente continua com 360 px.
 - `useHighlightTargets` acompanha os alvos em duas tarefas: a **posição** é relida a cada quadro enquanto o realce
   está aberto (pega rolagem, resize, deslocamentos sem mudança no DOM e a rolagem suave) e só atualiza o estado

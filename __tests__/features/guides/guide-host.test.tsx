@@ -239,12 +239,15 @@ describe('tamanho da janela do guia (integração Guias, ZC-24)', () => {
     expect(panel.style.maxHeight).toBe('min(560px, calc(100vh - 24px))')
   })
 
-  it('com a largura e a altura configuradas, o painel segue a integração; a conversa do rodapé ocupa a altura toda', async () => {
+  it('com a largura e a altura configuradas, o painel já nasce no tamanho da integração (sem saltar); a conversa do rodapé ocupa a altura toda', async () => {
     const base = mocks.api.get.getMockImplementation()!
-    mocks.api.get.mockImplementation(async (url: string, config?: unknown) => (url === '/guides/janela' ? ok({ largura: 600, altura: 700 }) : base(url, config)))
+    // O tamanho chega DEPOIS do guia da tela: o painel espera por ele em vez de abrir no padrão e mudar.
+    mocks.api.get.mockImplementation(async (url: string, config?: unknown) =>
+      url === '/guides/janela' ? new Promise((resolve) => setTimeout(() => resolve(ok({ largura: 600, altura: 700 })), 60)) : base(url, config),
+    )
     mount()
-    const panel = await screen.findByTestId('guide-panel')
-    await waitFor(() => expect(panel.style.width).toBe('600px'))
+    const panel = await screen.findByTestId('guide-panel', undefined, { timeout: 2000 })
+    expect(panel.style.width).toBe('600px')
     expect(panel.style.maxHeight).toBe('min(700px, calc(100vh - 24px))')
     expect(panel.style.height).toBe('')
     const input = await within(panel).findByLabelText('Mensagem para Agente Titania')

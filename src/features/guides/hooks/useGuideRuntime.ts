@@ -23,8 +23,11 @@ export function useGuideForRoute(pathname: string, slug: string | null, enabled 
 
 export const DEFAULT_GUIDE_WINDOW: GuideWindowDto = { largura: GUIDE_WINDOW.largura.padrao, altura: GUIDE_WINDOW.altura.padrao }
 
-/** Tamanho do painel do guia (integração Guias); enquanto carrega ou com falha, o padrão. */
-export function useGuideWindow(enabled = true): GuideWindowDto {
+/**
+ * Tamanho do painel do guia (integração Guias); com falha, o padrão. `settled`: a consulta terminou (deu certo ou
+ * não) — o guia só abre depois disso, para o painel nascer no tamanho configurado, sem saltar.
+ */
+export function useGuideWindow(enabled = true): { size: GuideWindowDto; settled: boolean } {
     const query = useQuery({
         queryKey: guidesKeys.window(),
         enabled,
@@ -32,7 +35,7 @@ export function useGuideWindow(enabled = true): GuideWindowDto {
         retry: false,
         queryFn: async () => unwrapApi((await api.get<ApiResponse<GuideWindowDto>>("/guides/janela")).data),
     })
-    return query.data ?? DEFAULT_GUIDE_WINDOW
+    return { size: query.data ?? DEFAULT_GUIDE_WINDOW, settled: query.isSuccess || query.isError }
 }
 
 export const fetchRuntimeGuide = async (id: string) => unwrapApi((await api.get<ApiResponse<GuideRuntimeDto>>(`/guides/${id}`)).data)

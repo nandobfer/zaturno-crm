@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo } from "react"
 import { z } from "zod"
-import { useStoredPreference, writeStoredPreference } from "@/hooks/useStoredPreference"
+import { readStoredPreference, useStoredPreference, writeStoredPreference } from "@/hooks/useStoredPreference"
 import { ASSISTANT_TABS_STORAGE_KEY } from "../constants"
 import type { AssistantSessionDto } from "../types"
 
@@ -29,13 +29,10 @@ export function withTabOpened(tabs: AssistantTabs, id: string): AssistantTabs {
     return { open: [...tabs.open.filter((item) => item !== id), id].slice(-MAX_TABS), active: id }
 }
 
+/** Mesma leitura do `useStoredPreference` (inclusive a memória quando o localStorage está bloqueado). */
 function readTabs(): AssistantTabs {
-    try {
-        const raw = window.localStorage.getItem(ASSISTANT_TABS_STORAGE_KEY)
-        return (raw && parse(raw)) || EMPTY
-    } catch {
-        return EMPTY
-    }
+    const raw = readStoredPreference(ASSISTANT_TABS_STORAGE_KEY)
+    return (raw && parse(raw)) || EMPTY
 }
 
 /**
