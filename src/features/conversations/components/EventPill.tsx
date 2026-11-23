@@ -1,6 +1,8 @@
 import { format } from "date-fns"
 import { AlertTriangle, ArrowRightLeft, BellOff, Bot, BotOff, Brain, FileText, Inbox, Link2, NotebookText, Reply, Undo2, UserCog, MousePointerClick, ShieldQuestion, UserCheck, UserMinus, type LucideIcon } from "lucide-react"
 import type { ConversationEventType } from "@/lib/db/models/ConversationEvent"
+import { labelOf, type FunnelBoardDto } from "@/features/funnel/board"
+import { useFunnelBoard } from "@/features/funnel/hooks/useFunnelBoard"
 import { cn } from "@/lib/utils"
 import type { ConversationEventDto } from "../types"
 import { BOLSAO_MOTIVO_LABELS, BOLSAO_MOTIVOS, type BolsaoMotivo } from "../utils/bolsao"
@@ -20,6 +22,9 @@ const STAGE_LABELS: Record<string, string> = {
     perdido: "Perdido",
     opt_out: "Opt-out",
 }
+
+/** Nome da coluna: o do quadro da empresa; sem ele (fora do provedor, coluna removida), o de fábrica. */
+const stageLabel = (board: FunnelBoardDto | undefined, key: string) => (board ? labelOf(board, key) : (STAGE_LABELS[key] ?? key))
 
 const CONFIG: Record<ConversationEventType, { icon: LucideIcon; tone: string }> = {
     assumida: { icon: UserCheck, tone: "text-wa-text" },
@@ -48,7 +53,7 @@ const motivoLabel = (value: unknown) => ((BOLSAO_MOTIVOS as readonly unknown[]).
 
 const text = (value: unknown) => (typeof value === "string" && value.trim() ? value : null)
 
-export function eventLabel(event: Pick<ConversationEventDto, "tipo" | "dados" | "userNome">): string {
+export function eventLabel(event: Pick<ConversationEventDto, "tipo" | "dados" | "userNome">, board?: FunnelBoardDto): string {
     const who = event.userNome
     switch (event.tipo) {
         case "assumida":
@@ -77,7 +82,7 @@ export function eventLabel(event: Pick<ConversationEventDto, "tipo" | "dados" | 
             return who ? `${who} devolveu a conversa para a fila` : "Conversa devolvida para a fila"
         case "etapa": {
             const to = text(event.dados.para)
-            return to ? `Etapa alterada para ${STAGE_LABELS[to] ?? to}` : "Etapa do lead alterada"
+            return to ? `Etapa alterada para ${stageLabel(board, to)}` : "Etapa do lead alterada"
         }
         case "opt_out":
             return event.dados.motivo === "manual" ? `Opt-out registrado${who ? ` por ${who}` : ""}` : "Cliente pediu para não receber mensagens (opt-out)"
@@ -117,11 +122,12 @@ export function eventLabel(event: Pick<ConversationEventDto, "tipo" | "dados" | 
 
 export function EventPill({ event }: { event: ConversationEventDto }) {
     const { icon: Icon, tone } = CONFIG[event.tipo] ?? CONFIG.assumida
+    const { board } = useFunnelBoard()
     return (
         <div className="my-1.5 flex justify-center" data-event={event.tipo}>
             <span className={cn("inline-flex max-w-[85%] items-center gap-1.5 rounded-full bg-wa-panel px-3 py-1 text-[11px] shadow-[0_1px_0.5px_rgba(11,20,26,0.13)]", tone)}>
                 <Icon className="h-3 w-3 shrink-0" aria-hidden />
-                <span className="min-w-0 truncate">{eventLabel(event)}</span>
+                <span className="min-w-0 truncate">{eventLabel(event, board)}</span>
                 <span className="ml-1 tabular-nums opacity-60">{format(new Date(event.em), "HH:mm")}</span>
             </span>
         </div>

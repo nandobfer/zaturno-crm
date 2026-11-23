@@ -1,4 +1,5 @@
 import { Types } from "mongoose"
+import { OPEN_LEAD_FILTER } from "@/features/funnel/constants"
 import { dbConnect } from "@/lib/db"
 import { Branch } from "@/lib/db/models/Branch"
 import { Client, type IClient } from "@/lib/db/models/Client"
@@ -6,7 +7,7 @@ import { Lead } from "@/lib/db/models/Lead"
 import { DomainError } from "@/lib/auth/company-route"
 import type { CompanyContext } from "@/lib/auth/context"
 import { userDisplayNames } from "@/features/users/services/user-display-names"
-import { OPEN_STAGES, type LeadStage } from "@/features/funnel/constants"
+import type { LeadStage } from "@/features/funnel/constants"
 import { brasiliaDay } from "@/features/offers/constants"
 import { clientNextSteps, clientsWithOverdueTasks } from "@/features/agenda/services/client-next-step"
 import { PURCHASE_STATUSES, type PurchaseStatus } from "../constants"
@@ -146,7 +147,7 @@ async function pageAcrossSegments(base: Filter, segments: Segment[], offset: num
 /** Lead em andamento de cada cliente da página (na empresa toda: o cliente só pode ter um). */
 export async function openLeads(companyId: string, clientIds: Types.ObjectId[]): Promise<Map<string, { id: string; etapa: LeadStage }>> {
     if (!clientIds.length) return new Map()
-    const leads = await Lead.find({ companyId: new Types.ObjectId(companyId), clientId: { $in: clientIds }, etapa: { $in: [...OPEN_STAGES] } })
+    const leads = await Lead.find({ companyId: new Types.ObjectId(companyId), clientId: { $in: clientIds }, ...OPEN_LEAD_FILTER })
         .select("_id clientId etapa")
         .lean()
     return new Map(leads.map((lead) => [String(lead.clientId), { id: String(lead._id), etapa: lead.etapa as LeadStage }]))

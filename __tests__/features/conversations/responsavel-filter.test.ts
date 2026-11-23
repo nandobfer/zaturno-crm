@@ -46,10 +46,10 @@ describe('Atendimento: filtro de responsável inclui o Bolsão da carteira', () 
     const clientFilter = mocks.clientFind.mock.calls[0]![0] as { companyId: string; vendedorId: { $in: unknown[] } }
     expect(clientFilter.companyId).toBe(COMPANY)
     expect(clientFilter.vendedorId.$in.map(String)).toEqual([VENDEDORA_A])
-    const leadFilter = mocks.leadFind.mock.calls[0]![0] as { companyId: string; etapa: { $in: string[] }; responsavelId: { $in: unknown[] } }
+    const leadFilter = mocks.leadFind.mock.calls[0]![0] as { companyId: string; emAndamento: boolean; responsavelId: { $in: unknown[] } }
     expect(leadFilter.companyId).toBe(COMPANY)
-    // Só leads em andamento: convertido/perdido não puxam a conversa.
-    expect(leadFilter.etapa.$in).toEqual(['prospeccao', 'lead', 'venda_quente'])
+    // Só leads em andamento: convertido/perdido/opt-out não puxam a conversa (ZC-29).
+    expect(leadFilter.emAndamento).toBe(true)
     expect(leadFilter.responsavelId.$in.map(String)).toEqual([VENDEDORA_A])
     // O escopo do usuário continua na frente.
     expect(and[0]).toEqual({ companyId: COMPANY })

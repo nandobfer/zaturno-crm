@@ -3,7 +3,8 @@
 import { Bot, CalendarOff, MessageSquare, MoreHorizontal, UserX } from "lucide-react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
-import { OPEN_STAGES, type LeadStage } from "../constants"
+import { isOpenStage } from "../board"
+import type { LeadStage } from "../constants"
 
 /** Selos e ações do lead compartilhados pelo card do kanban e pela linha da visão Lista. */
 
@@ -64,7 +65,7 @@ export function LeadChatButton({ conversationId, onOpenChat }: { conversationId:
 
 /** Menu "Mais ações" (hoje: Marcar como perdido, só para leads em andamento). */
 export function LeadMoreActions({ etapa, canMarkLost, onMarkLost }: { etapa: LeadStage; canMarkLost: boolean; onMarkLost: () => void }) {
-    if (!canMarkLost || !(OPEN_STAGES as readonly LeadStage[]).includes(etapa)) return null
+    if (!canMarkLost || !isOpenStage(etapa)) return null
     return (
         <span {...stop}>
             <DropdownMenu>

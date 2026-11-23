@@ -10,7 +10,9 @@ import { createQuote } from "@/features/funnel/services/quote-service"
 import { sendQuoteFromAgent } from "@/features/funnel/services/quote-send-service"
 import { AGENT_QUOTE_EVENT, SALES_AGENT_NAME } from "../constants"
 import type { QuoteRequest } from "../engine/types"
-import { quoteItemsKey } from "../utils/rules"
+import { inAgentStage, quoteItemsKey } from "../utils/rules"
+import { agentStages } from "@/features/funnel/board"
+import { getFunnelBoard } from "@/features/funnel/services/funnel-board-service"
 import { sendAgentDocument } from "./agent-messages"
 import { openLeadFor } from "./context-service"
 import { portfolioSeller } from "./portfolio-seller"
@@ -18,7 +20,7 @@ import { agentCompanyContext } from "./system-context"
 
 /**
  * Cotação enviada pelo Agente Vendedor depois da resposta do turno ("Pedido de cotação" desligado):
- * cria a cotação pelas regras de sempre (`origem: "agente"`, preço congelado, lead em Venda quente)
+ * cria a cotação pelas regras de sempre (`origem: "agente"`, preço congelado, lead na coluna da primeira cotação)
  * — ou reaproveita a cotação aberta do agente com os mesmos itens — e envia o PDF pela conversa,
  * com autoria do agente e o vendedor da carteira no rodapé. Registra a pílula na conversa e avisa o
  * vendedor da carteira. Nunca lança: a falha volta para quem chama decidir a resposta ao cliente.
@@ -33,8 +35,6 @@ export interface AgentQuoteInput {
 }
 
 export type AgentQuoteResult = { ok: true; quoteId: string; codigo: string | null } | { ok: false; error: string }
-
-const QUOTABLE_BY_AGENT = new Set(["prospeccao", "lead"])
 
 /** Cotação aberta do agente neste lead com os mesmos produtos e quantidades. */
 async function reusableQuote(companyId: string, leadId: Types.ObjectId, key: string): Promise<IQuote | null> {
@@ -51,7 +51,7 @@ export async function sendAgentQuote(input: AgentQuoteInput): Promise<AgentQuote
         if (!ctx) return { ok: false, error: "Empresa inativa" }
         if (!conversation.clientId) return { ok: false, error: "Contato sem cliente vinculado" }
         const lead = await openLeadFor(companyId, conversation)
-        if (!lead || !QUOTABLE_BY_AGENT.has(lead.etapa)) return { ok: false, error: "Lead fora de Prospecção ou Lead" }
+        if (!lead || !inAgentStage(lead.etapa, agentStages(await getFunnelBoard(companyId)))) return { ok: false, error: "Lead fora das colunas em que o agente atua" }
         const itens = request.itens.map((item) => ({ productId: item.productId, quantidade: item.quantidade }))
         const existing = await reusableQuote(companyId, lead._id as Types.ObjectId, quoteItemsKey(itens))
         const quote = existing ? { id: String(existing._id), codigo: existing.codigo ?? null } : await createQuote(ctx, String(lead._id), { itens }, { origem: "agente" }).then((dto) => ({ id: dto.id, codigo: dto.codigo ?? null }))

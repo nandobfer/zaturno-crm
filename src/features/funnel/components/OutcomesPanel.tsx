@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "framer-motion"
 import { Archive, RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import type { LeadCardDto } from "../types"
+import { LOST_STAGE, OPT_OUT_STAGE, columnOf, labelOf, type FunnelBoardDto, type FunnelColumnDto } from "../board"
 
 interface OutcomesPanelProps {
     open: boolean
@@ -13,6 +14,10 @@ interface OutcomesPanelProps {
     canReopen: boolean
     onReopen: (card: LeadCardDto) => void
     onOpen: (card: LeadCardDto) => void
+    /** Nomes e ícones das colunas de desfecho vêm do quadro da empresa (ZC-29: renomeáveis). */
+    board: FunnelBoardDto
+    /** Abrir o formulário da coluna (nome, cor, ícone e descrição); ausente = sem permissão. */
+    onEdit?: (column: FunnelColumnDto) => void
 }
 
 function Item({ card, action }: { card: LeadCardDto; action?: React.ReactNode }) {
@@ -26,7 +31,9 @@ function Item({ card, action }: { card: LeadCardDto; action?: React.ReactNode })
 }
 
 /** Desfechos (Perdido e Opt-out) fora das colunas ativas, em painel recolhível. */
-export function OutcomesPanel({ open, onClose, perdidos, optOut, canReopen, onReopen, onOpen }: OutcomesPanelProps) {
+export function OutcomesPanel({ open, onClose, perdidos, optOut, canReopen, onReopen, onOpen, board, onEdit }: OutcomesPanelProps) {
+    const lossColumn = columnOf(board, LOST_STAGE)
+    const optOutColumn = columnOf(board, OPT_OUT_STAGE)
     return (
         <AnimatePresence initial={false}>
             {open && (
@@ -42,17 +49,26 @@ export function OutcomesPanel({ open, onClose, perdidos, optOut, canReopen, onRe
                         <div className="mb-3 flex items-center justify-between border-b border-zinc-700 pb-2">
                             <div className="flex items-center gap-1.5">
                                 <Archive className="h-4 w-4 text-zinc-400" aria-hidden />
-                                <h2 className="text-xs font-semibold text-white">Perdidos e opt-out</h2>
-                            </div>
+                                <h2 className="text-xs font-semibold text-white">Perdidos e opt-out</h2>                            </div>
                             <button type="button" onClick={onClose} className="text-xs font-medium text-zinc-400 hover:text-white">
                                 Fechar
                             </button>
                         </div>
                         <div className="flex-1 space-y-3 overflow-y-auto">
                             <section>
-                                <div className="mb-1.5 flex justify-between text-xs font-medium">
-                                    <span>Perdidos</span>
-                                    <span className="font-mono tabular-nums text-zinc-400">{perdidos.length}</span>
+                                <div className="mb-1.5 flex items-center justify-between gap-1 text-xs font-medium">
+                                    <span className="flex min-w-0 items-center gap-1.5">
+                                        <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: lossColumn?.cor }} aria-hidden />
+                                        <span className="truncate">{labelOf(board, LOST_STAGE)}</span>
+                                    </span>
+                                    <span className="flex shrink-0 items-center gap-1 font-mono tabular-nums text-zinc-400">
+                                        {perdidos.length}
+                                        {onEdit && lossColumn && (
+                                            <button type="button" onClick={() => onEdit(lossColumn)} className="ml-1 text-[11px] font-medium text-zinc-400 hover:text-white" aria-label={`Editar a coluna ${lossColumn.nome}`}>
+                                                Editar
+                                            </button>
+                                        )}
+                                    </span>
                                 </div>
                                 {perdidos.length === 0 ? (
                                     <p className="rounded border border-zinc-700 bg-zinc-900 p-2 text-xs text-zinc-400">Nenhum cliente marcado como perdido.</p>
@@ -82,9 +98,19 @@ export function OutcomesPanel({ open, onClose, perdidos, optOut, canReopen, onRe
                                 )}
                             </section>
                             <section className="border-t border-zinc-700 pt-2">
-                                <div className="mb-1.5 flex justify-between text-xs font-medium">
-                                    <span>Opt-out</span>
-                                    <span className="font-mono tabular-nums text-zinc-400">{optOut.length}</span>
+                                <div className="mb-1.5 flex items-center justify-between gap-1 text-xs font-medium">
+                                    <span className="flex min-w-0 items-center gap-1.5">
+                                        <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: optOutColumn?.cor }} aria-hidden />
+                                        <span className="truncate">{labelOf(board, OPT_OUT_STAGE)}</span>
+                                    </span>
+                                    <span className="flex shrink-0 items-center gap-1 font-mono tabular-nums text-zinc-400">
+                                        {optOut.length}
+                                        {onEdit && optOutColumn && (
+                                            <button type="button" onClick={() => onEdit(optOutColumn)} className="ml-1 text-[11px] font-medium text-zinc-400 hover:text-white" aria-label={`Editar a coluna ${optOutColumn.nome}`}>
+                                                Editar
+                                            </button>
+                                        )}
+                                    </span>
                                 </div>
                                 {optOut.length === 0 ? (
                                     <p className="rounded border border-zinc-700 bg-zinc-900 p-2 text-xs text-zinc-400">Nenhum cliente em opt-out.</p>

@@ -13,6 +13,14 @@ vi.mock('next/navigation', () => ({ useParams: () => ({ slug: 'acme' }) }))
 vi.mock('@/lib/api', () => ({ api: { get: mocks.get, post: vi.fn() }, apiErrorMessage: (_e: unknown, fallback: string) => fallback }))
 vi.mock('@/features/companies/hooks/useCompanySlug', () => ({ useCompanySlug: () => 'acme' }))
 vi.mock('@/features/custom-fields/hooks/useCustomFields', () => ({ useActiveCustomFields: () => ({ data: [] }) }))
+// Quadro do funil (ZC-29): o de fábrica, sem consulta própria (as asserções contam as chamadas da Lista).
+vi.mock('@/features/funnel/hooks/useFunnelBoard', async () => {
+  const { DEFAULT_FUNNEL_BOARD, labelOf, colorOf } = await import('@/features/funnel/board')
+  return {
+    useFunnelBoard: () => ({ board: DEFAULT_FUNNEL_BOARD, labelOf: (key: string) => labelOf(DEFAULT_FUNNEL_BOARD, key), colorOf: (key: string) => colorOf(DEFAULT_FUNNEL_BOARD, key) }),
+    useFunnelBoardRealtime: () => {},
+  }
+})
 
 import { FunnelListView } from '@/features/funnel/components/list/FunnelListView'
 import { DEFAULT_FUNNEL_FILTERS, type FunnelFilters } from '@/features/funnel/hooks/useFunnel'

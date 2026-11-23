@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+// Quadro do funil (ZC-29): o de fábrica; estes testes não exercitam a configuração.
+vi.mock('@/features/funnel/services/funnel-board-service', async () => (await import('../../helpers/funnel-board')).funnelBoardServiceMock())
 
 const mocks = vi.hoisted(() => ({
   conversation: null as Record<string, unknown> | null,

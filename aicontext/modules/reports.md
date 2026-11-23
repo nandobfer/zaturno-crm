@@ -36,6 +36,9 @@ Código: `src/features/reports` (constantes, schemas, construtores, serviços e 
 | `garimpeiro_resultados` | `getIndicationResults` | `garimpeiro.results` |
 | `personalizado` | seções montadas pelo agente com dados já consultados | só o acesso à empresa |
 
+- As seções que citam etapa (`time`, `resultados`, `relatorio_campanha`) recebem do quadro da empresa o nome de
+  cada coluna (`getFunnelBoard` → chave/nome), então uma coluna renomeada ou criada na ZC-29 aparece no PDF com o
+  nome configurado; coluna desconhecida cai na chave.
 - Os filtros reaproveitam os schemas das rotas (`dashboardQuerySchema`, `campaignReportQuerySchema`,
   `salesAgentDashboardQuerySchema`, `opportunitiesQuerySchema`, `resultsQuerySchema`), com os mesmos padrões: o mesmo
   filtro dá o mesmo número da tela. Os construtores (`builders/`) só convertem o DTO, sem recalcular.

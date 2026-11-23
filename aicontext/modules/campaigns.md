@@ -193,7 +193,8 @@ compras (`modules/purchase-history.md`). Nunca bloqueia o envio. Ver `stock.md`.
 ## Público e régua de exclusão (`utils/audience.ts`)
 
 Segmento = filiais (`"todas"` inclui filiais futuras, ou lista de ids) + filtros (cidades, UF,
-etapa do funil, interesse mínimo, participou de campanha anterior, **situação de compra**,
+**etapa do funil** (as colunas do quadro da empresa, pela chave; o serviço recusa chave inexistente e
+`opt_out`), interesse mínimo, participou de campanha anterior, **situação de compra**,
 **frequência média de compra**, **compra de produtos**, e — **período de compra**, **faturamento dos
 últimos 12 meses** e **vendedor responsável/Bolsão**) + **lista importada** opcional + **tirados à mão**
 (`segmento.excluidos`). Cada cliente é contado **só no primeiro motivo** de exclusão, nesta ordem: fora das

@@ -8,6 +8,8 @@ import type { CompanyContext } from "@/lib/auth/context"
 import { publishLeadMoved, recordLeadEvent } from "./lead-access"
 import { autoMove } from "./lead-automation"
 import { createLead, findOpenLead } from "./lead-creation-service"
+import { getFunnelBoard } from "./funnel-board-service"
+import { repliedEntryStage } from "../board"
 
 /**
  * Lead do contato não identificado ao VINCULAR o contato a um cliente:
@@ -15,8 +17,9 @@ import { createLead, findOpenLead } from "./lead-creation-service"
  *   filial e, sem responsável, o vendedor do cliente);
  * - o cliente já tem lead em andamento → MESCLA: o histórico do lead do contato vai para o lead
  *   do cliente e o lead do contato é removido (um lead ativo por cliente);
- * - "Vincular e converter em lead": o lead resultante em Prospecção vai para Lead (caminho
- *   `vinculo`); sem lead nenhum, cria o lead do cliente já em Lead.
+ * - "Vincular e converter em lead": o lead resultante na coluna de entrada vai para a coluna da resposta
+ *   do cliente (caminho `vinculo`; de fábrica, Prospecção → Lead); sem lead nenhum, cria o lead do
+ *   cliente já na coluna da resposta (sem ela, na de entrada).
  */
 
 export interface AttachLeadInput {
@@ -110,11 +113,13 @@ export async function attachContactLeadToClient(ctx: CompanyContext, input: Atta
     }
 
     if (input.converter && !input.client.optOut) {
+        const board = await getFunnelBoard(ctx.companyId)
+        const { entrada, resposta } = board.automacoes
         if (!lead) {
             lead = (
                 await createLead({
                     companyId: ctx.companyId,
-                    etapa: "lead",
+                    etapa: repliedEntryStage(board),
                     clientId: input.client._id,
                     contactId: input.targetContactId,
                     filialId: input.client.filialId,
@@ -124,8 +129,8 @@ export async function attachContactLeadToClient(ctx: CompanyContext, input: Atta
                     authId: ctx.auth.authId,
                 })
             ).lead
-        } else if (lead.etapa === "prospeccao") {
-            lead = (await autoMove(ctx.companyId, lead, "lead", ctx.auth.userId, "vinculo")) ?? lead
+        } else if (resposta && lead.etapa === entrada) {
+            lead = (await autoMove(ctx.companyId, lead, resposta, ctx.auth.userId, "vinculo", board)) ?? lead
         }
     }
     return { leadId: lead ? String(lead._id) : null, mesclado }

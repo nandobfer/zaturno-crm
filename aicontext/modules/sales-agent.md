@@ -1,7 +1,8 @@
 # Módulo: Agente Atendente
 
-Agente de IA que atende sozinho no WhatsApp os leads em **Prospecção** e **Lead** (prospecção,
-contato novo e respostas de campanha): apresenta-se, qualifica, recomenda produtos do catálogo, usa
+Agente de IA que atende sozinho no WhatsApp os leads nas colunas de **entrada** e **resposta** das
+automações do funil (de fábrica, Prospecção e Lead — ver `funnel.md`, "Automações"): apresenta-se,
+qualifica, recomenda produtos do catálogo, usa
 o perfil de compra para abrir oportunidades e passa a conversa ao vendedor com a nota de resumo e,
 quando cabe, a cotação montada. **Nada é de um ramo**: atributos, perguntas, fichas, assuntos e
 jogadas são dados de cada empresa (os exemplos de pneus da issue são só ilustração).
@@ -99,7 +100,7 @@ desativar, reprocessar, excluir; upload só pela tela) e memórias da empresa (`
     insistir, a mensagem com ele sai (sobrando nada, "Não consegui confirmar esse valor agora…").
   - **Pedido de cotação** desligado (preço e compra vão junto): o agente ganha também
     **`enviar_cotacao`** (produtos + quantidades confirmados), oferecida só quando o contato tem
-    cliente e o lead está em Prospecção/Lead (`cotacaoIndisponivel` no contexto, com o motivo no
+    cliente e o lead está numa coluna do agente — entrada ou resposta (`cotacaoIndisponivel` no contexto, com o motivo no
     prompt). A ferramenta só calcula a prévia; a cotação volta em `TurnResult.cotacao` e é criada e
     enviada **depois** das mensagens (ver "Cotação enviada pelo agente"). A mesma cotação não sai
     duas vezes e o limite é de 3 por atendimento (`cotacoes` da sessão); na passagem, nada sai.
@@ -130,7 +131,8 @@ desativar, reprocessar, excluir; upload só pela tela) e memórias da empresa (`
 ## Quando o agente atende
 
 `agentEligibility` (puro, `utils/rules.ts`): agente ligado, IA disponível, conversa **sem
-responsável**, sem opt-out, lead em Prospecção ou Lead e conversa que ele não passou e aguarda o
+responsável**, sem opt-out, lead nas colunas de `automacoes.entrada` ou `automacoes.resposta`
+(`agentStages`, do quadro da empresa) e conversa que ele não passou e aguarda o
 vendedor. Ao receber uma mensagem (pelo webhook da Meta), depois do opt-out
 e do funil:
 
@@ -140,8 +142,10 @@ e do funil:
   carteira não roda**: a conversa fica sem responsável e **fora do Bolsão** até a passagem;
 - não elegível → fluxo de hoje (o motivo vai ao log: `[sales-agent] Agente não atende esta mensagem`,
   com `motivo` e `etapa`); atendimento aberto que deixou de valer encerra sem mensagem (opt-out,
-  mudança de etapa, agente desligado). Conversa **com responsável** ou lead em Venda quente/Convertido
-  não é do agente (o responsável pode "Devolver ao agente" quando o lead está em Prospecção ou Lead).
+  mudança de etapa, agente desligado). Conversa **com responsável** ou lead fora das colunas de entrada e
+  resposta (na Venda, nos desfechos ou numa coluna criada pela empresa) não é do agente (o responsável
+  pode "Devolver ao agente" quando o lead está numa das colunas do agente). Com a automação de resposta
+  desligada, o agente fica só com a coluna de entrada — a cotação dele também só nasce nesse recorte.
 - **Limite do plano (ZC-12, `modules/company-plan.md`)**: abrir um atendimento **novo** consome 1 de "Agente
   Vendedor: conversas por mês" e 1 de "conversas por dia" (janela de 24 h desde a entrada no plano); vale o que bater
   primeiro. Sem saldo, o agente não abre o atendimento (`[sales-agent] Limite do plano atingido…`), a marca de devolvida
@@ -319,7 +323,8 @@ Nesta ordem: (1) destino pela regra da carteira (`decideConversationOwner`), (2)
 ("Vou passar seu atendimento para o vendedor {nome}…" ou "um de nossos vendedores"; fora do
 expediente: "…continua com você amanhã/na segunda a partir das 8h"), (3) **cotação montada** quando
 o motivo é cotação/compra/volume, o lead tem cliente e há produto escolhido (`createQuote` com
-`origem: "agente"` → selo, autoria "Agente Atendente" na auditoria, lead vai a Venda quente;
+`origem: "agente"` → selo, autoria "Agente Atendente" na auditoria, lead vai à coluna de
+`automacoes.primeiraCotacao`;
 quantidade não informada = 1 "a confirmar"), (4) nota **Resumo do agente** (pílula rica
 `agente_resumo`, só para a equipe; sem cliente pede o **Vincular**), (5) atendimento `passado`,
 conversa "Passada pelo agente", pílula `agente_passagem`, regra da carteira aplicada, auditoria, e
@@ -333,7 +338,7 @@ outra na passagem.
 
 Com "Pedido de cotação" desligado, depois da resposta do turno: (1) reaproveita a cotação aberta do
 agente no lead com os mesmos itens ou cria uma (`createQuote` com `origem: "agente"` → preço
-congelado, selo, lead em **Venda quente**); (2) `sendQuoteFromAgent` (funil) gera o PDF com a
+congelado, selo, lead na coluna de `automacoes.primeiraCotacao`); (2) `sendQuoteFromAgent` (funil) gera o PDF com a
 validade configurada (passando do fim das ofertas, vale o fim delas), com o **vendedor da carteira**
 no rodapé (sem vendedor, só a empresa), guarda no storage da cotação e na pasta da conversa e o
 entrega pela conversa como documento com autoria do agente (`sendAgentDocument`, sem assumir a
@@ -341,9 +346,9 @@ conversa; só com a janela de 24 h aberta); o envio fica na cotação sem usuár
 "Agente Atendente ({nome})"), auditado com `origem: "agente"`; (3) pílula `agente_cotacao` ("{agente}
 enviou a cotação COT-…"), `quoteId` na sessão e aviso pessoal `agent-quote-sent` ao vendedor da
 carteira ("O agente enviou a cotação … para {cliente}", **Abrir conversa**). Falhando, o agente diz
-"Não consegui gerar a cotação agora." e passa a conversa por "Pedido de cotação". Como o lead vai
-a Venda quente, a mensagem seguinte do cliente já não é do agente: o atendimento encerra (`etapa`) e
-a regra da carteira entrega a conversa ao vendedor (ou ao Bolsão).
+"Não consegui gerar a cotação agora." e passa a conversa por "Pedido de cotação". Como o lead sai
+da coluna de entrada/resposta para a de `primeiraCotacao`, a mensagem seguinte do cliente já não é do
+agente: o atendimento encerra (`etapa`) e a regra da carteira entrega a conversa ao vendedor (ou ao Bolsão).
 
 ## Assumir, atribuir e devolver
 
@@ -357,7 +362,7 @@ a regra da carteira entrega a conversa ao vendedor (ou ao Bolsão).
   agente, continua valendo `conversations.take`.
 - **Devolver ao agente** (responsável com `conversations.take`, ou quem tem
   `conversations.reply_others` na conversa de outra pessoa — `canReturnConversation`; o DTO traz
-  `podeVerDevolver` para mostrar o botão): agente ligado, lead em Prospecção ou Lead, sem opt-out
+  `podeVerDevolver` para mostrar o botão): agente ligado, lead numa coluna do agente (entrada ou resposta), sem opt-out
   nem cotação aberta (senão o botão fica desabilitado com o motivo). A conversa fica sem
   responsável (pílula `agente_devolvida`, com quem devolveu) e, **na hora**, com o selo "Agente
   atendendo" e no filtro **Com o agente › Atendendo** (lista e cabeçalho, também depois de

@@ -1,12 +1,16 @@
 import mongoose, { Schema, type Model, type Types } from "mongoose"
 import { auditPlugin } from "../plugins/audit.plugin"
-import { LEAD_STAGES, OPEN_STAGES, type LeadStage } from "@/features/funnel/constants"
+import type { LeadStage } from "@/features/funnel/constants"
+import { isOpenStage } from "@/features/funnel/board"
 
-/** Índices únicos de lead ativo (recriados pela migração `funnel-lead-entries`). */
-export const ACTIVE_LEAD_PER_CLIENT_INDEX = "active_lead_per_client_v2"
-export const ACTIVE_LEAD_PER_CONTACT_INDEX = "active_lead_per_contact"
-/** Índice antigo (sem filtro de `clientId`), removido pela migração. */
-export const LEGACY_ACTIVE_LEAD_INDEX = "active_lead_per_client"
+/**
+ * Índices únicos de lead ativo, filtrados por `emAndamento` (ZC-29: as etapas são colunas de cada
+ * empresa, então o filtro não pode listar chaves). Criados pela migração `funnel-columns`.
+ */
+export const ACTIVE_LEAD_PER_CLIENT_INDEX = "active_lead_per_client_v3"
+export const ACTIVE_LEAD_PER_CONTACT_INDEX = "active_lead_per_contact_v2"
+/** Índices antigos (filtro por `etapa: { $in: [...] }`), removidos pela migração depois de criar os novos. */
+export const LEGACY_ACTIVE_LEAD_INDEXES = ["active_lead_per_client", "active_lead_per_client_v2", "active_lead_per_contact"] as const
 
 /**
  * Lead — presença de um cliente (ou de um contato ainda sem cliente) no funil (`leads`).
@@ -23,7 +27,10 @@ export interface ILead {
     contactId: Types.ObjectId | null
     /** Filial do cliente; sem cliente, a filial de entrada (pode faltar). */
     filialId: Types.ObjectId | null
+    /** Chave da coluna do quadro da empresa (`funnel_columns.key`). */
     etapa: LeadStage
+    /** Derivado de `etapa` (`isOpenStage`), gravado pelo middleware do modelo: base do índice único. */
+    emAndamento: boolean
     ordem: number
     responsavelId: Types.ObjectId | null
     campanhaOrigemId: Types.ObjectId | null
@@ -44,7 +51,9 @@ const leadSchema = new Schema<ILead>(
         clientId: { type: Schema.Types.ObjectId, ref: "Client", default: null },
         contactId: { type: Schema.Types.ObjectId, ref: "Contact", default: null },
         filialId: { type: Schema.Types.ObjectId, ref: "Branch", default: null },
-        etapa: { type: String, enum: LEAD_STAGES, default: "prospeccao" },
+        // Sem enum: a etapa é validada contra o quadro da empresa no serviço (`assertStage`).
+        etapa: { type: String, required: true },
+        emAndamento: { type: Boolean, default: true },
         ordem: { type: Number, default: 0 },
         responsavelId: { type: Schema.Types.ObjectId, ref: "User", default: null },
         campanhaOrigemId: { type: Schema.Types.ObjectId, ref: "Campaign", default: null },
@@ -58,6 +67,28 @@ const leadSchema = new Schema<ILead>(
     { collection: "leads" },
 )
 
+/** `emAndamento` acompanha `etapa` em toda gravação pelo modelo (save, insertMany e updates). */
+leadSchema.pre("save", function () {
+    if (this.isNew || this.isModified("etapa")) this.emAndamento = isOpenStage(this.etapa)
+})
+leadSchema.pre("insertMany", function (_next: unknown, docs: unknown) {
+    for (const doc of Array.isArray(docs) ? docs : [docs]) {
+        const item = doc as { etapa?: unknown; emAndamento?: boolean }
+        if (typeof item?.etapa === "string") item.emAndamento = isOpenStage(item.etapa)
+    }
+})
+leadSchema.pre(["updateOne", "updateMany", "findOneAndUpdate"], function () {
+    const update = this.getUpdate() as Record<string, unknown> | null
+    if (!update || Array.isArray(update)) return
+    const etapa = (update.$set as Record<string, unknown> | undefined)?.etapa ?? update.etapa
+    if (typeof etapa === "string") {
+        this.set({ emAndamento: isOpenStage(etapa) })
+        return
+    }
+    const onInsert = update.$setOnInsert as Record<string, unknown> | undefined
+    if (typeof onInsert?.etapa === "string") update.$setOnInsert = { ...onInsert, emAndamento: isOpenStage(onInsert.etapa) }
+})
+
 leadSchema.plugin(auditPlugin)
 leadSchema.index({ companyId: 1, etapa: 1, ordem: 1 })
 leadSchema.index({ companyId: 1, filialId: 1, etapa: 1 })
@@ -68,7 +99,7 @@ leadSchema.index(
     { companyId: 1, clientId: 1 },
     {
         unique: true,
-        partialFilterExpression: { etapa: { $in: [...OPEN_STAGES] }, clientId: { $type: "objectId" } },
+        partialFilterExpression: { emAndamento: true, clientId: { $type: "objectId" } },
         name: ACTIVE_LEAD_PER_CLIENT_INDEX,
     },
 )
@@ -76,7 +107,7 @@ leadSchema.index(
     { companyId: 1, contactId: 1 },
     {
         unique: true,
-        partialFilterExpression: { etapa: { $in: [...OPEN_STAGES] }, clientId: null, contactId: { $type: "objectId" } },
+        partialFilterExpression: { emAndamento: true, clientId: null, contactId: { $type: "objectId" } },
         name: ACTIVE_LEAD_PER_CONTACT_INDEX,
     },
 )

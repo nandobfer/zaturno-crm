@@ -1,9 +1,9 @@
 import { Types } from "mongoose"
+import { OPEN_LEAD_FILTER } from "@/features/funnel/constants"
 import { Client } from "@/lib/db/models/Client"
 import { Lead, type ILead } from "@/lib/db/models/Lead"
 import { recordAudit } from "@/lib/audit/record"
 import { createAuditContext, SYSTEM_USER } from "@/lib/db/plugins/audit.plugin"
-import { OPEN_STAGES } from "@/features/funnel/constants"
 import { publishLeadAssigned, recordLeadEvent } from "@/features/funnel/services/lead-access"
 import { bolsaoMotivoForRelease, bolsaoTransition } from "@/features/clients/utils/client-bolsao"
 import { bolsaoSet, readBolsaoMark } from "@/features/clients/services/client-bolsao-mark"
@@ -84,7 +84,7 @@ export async function reassignOpenLeads(
     const match = owner.clientId ? { clientId: owner.clientId } : owner.contactId ? { clientId: null, contactId: owner.contactId } : null
     if (!match) return 0
     const from = options.onlyFrom ? { responsavelId: new Types.ObjectId(options.onlyFrom) } : {}
-    const leads = (await Lead.find({ companyId, ...match, ...from, etapa: { $in: [...OPEN_STAGES] } }).lean()) as ILead[]
+    const leads = (await Lead.find({ companyId, ...match, ...from, ...OPEN_LEAD_FILTER }).lean()) as ILead[]
     let changed = 0
     for (const lead of leads) {
         const before = lead.responsavelId ? String(lead.responsavelId) : null

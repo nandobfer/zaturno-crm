@@ -1,4 +1,5 @@
 import { Types } from "mongoose"
+import { OPEN_LEAD_FILTER } from "@/features/funnel/constants"
 import { dbConnect } from "@/lib/db"
 import { Lead, type ILead } from "@/lib/db/models/Lead"
 import { Quote } from "@/lib/db/models/Quote"
@@ -18,6 +19,8 @@ import { findScopedLead, leadScopeFilter, publishLeadAssigned, publishLeadMoved,
 import { getLeadCard } from "./lead-query"
 import { applyQuoteRules, planQuoteRules, type QuoteRulesPlan } from "./lead-quote-rules"
 import { runAfterResponse } from "@/lib/after-response"
+import { SALE_STAGE, type FunnelBoardDto } from "../board"
+import { assertStage, getFunnelBoard } from "./funnel-board-service"
 
 /**
  * Mutações do funil. A CRIAÇÃO de lead fica em `lead-creation-service.ts` (único ponto que cria).
@@ -50,11 +53,11 @@ async function orderFor(ctx: CompanyContext, lead: ILead, etapa: ILead["etapa"],
  * Movimento manual fora da categorização automática exige justificativa, salvo para quem tem
  * `funnel.move_unjustified`. Devolve o texto a registrar (ou `null`).
  */
-async function justificationFor(ctx: CompanyContext, lead: ILead, input: LeadMoveInput): Promise<string | null> {
+async function justificationFor(ctx: CompanyContext, lead: ILead, input: LeadMoveInput, board: FunnelBoardDto): Promise<string | null> {
     const text = input.justificativa?.trim() || null
     if (lead.etapa === input.etapa) return null
-    const temCotacaoAberta = input.etapa === "venda_quente" ? Boolean(await Quote.exists({ companyId: ctx.companyId, leadId: lead._id, status: "aberta" })) : false
-    const required = justificationRequired({ from: lead.etapa, to: input.etapa, respondeu: Boolean(lead.respondeuEm), temCotacaoAberta })
+    const temCotacaoAberta = input.etapa === board.automacoes.primeiraCotacao ? Boolean(await Quote.exists({ companyId: ctx.companyId, leadId: lead._id, status: "aberta" })) : false
+    const required = justificationRequired({ from: lead.etapa, to: input.etapa, respondeu: Boolean(lead.respondeuEm), temCotacaoAberta }, board)
     if (!required) return null
     if (!text && !ctx.can("funnel.move_unjustified")) {
         throw new DomainError(422, "Informe uma justificativa: este movimento foge da categorização automática do funil.", "JUSTIFICATION_REQUIRED")
@@ -74,14 +77,16 @@ export async function moveLead(ctx: CompanyContext, leadId: string, input: MoveL
  * ordem, LeadEvent e AuditLog. Usado pela rota de um lead e pelas ações em lote (`caminho: "lote"`,
  * `publish: false` — o lote publica um único evento no fim).
  */
-export async function moveScopedLead(ctx: CompanyContext, lead: ILead, input: LeadMoveInput, options: { publish?: boolean } = {}): Promise<ILead> {
+export async function moveScopedLead(ctx: CompanyContext, lead: ILead, input: LeadMoveInput, options: { publish?: boolean; board?: FunnelBoardDto } = {}): Promise<ILead> {
     const leadId = String(lead._id)
-    const result = checkTransition({ from: lead.etapa, to: input.etapa, path: input.caminho, motivoPerda: input.motivoPerda })
+    const board = options.board ?? (await getFunnelBoard(ctx.companyId))
+    assertStage(board, input.etapa)
+    const result = checkTransition({ from: lead.etapa, to: input.etapa, path: input.caminho, motivoPerda: input.motivoPerda }, board)
     if (!result.ok) throw new DomainError(422, result.message, result.code)
     const required = lead.etapa === input.etapa ? "funnel.move" : result.requires
     if (required && !ctx.can(required)) throw new DomainError(403, "Você não tem permissão para esta movimentação", "FORBIDDEN_TRANSITION")
-    const quoteRules = await planQuoteRules(ctx, lead, input)
-    const justificativa = await justificationFor(ctx, lead, input)
+    const quoteRules = await planQuoteRules(ctx, lead, input, board)
+    const justificativa = await justificationFor(ctx, lead, input, board)
 
     const ordem = await orderFor(ctx, lead, input.etapa, input)
     const changedStage = lead.etapa !== input.etapa
@@ -128,7 +133,7 @@ function syncConversionPurchases(companyId: string, lead: ILead, plan: QuoteRule
             const { recordConversionPurchases } = await import("@/features/garimpeiro/services/purchase-store-service")
             await recordConversionPurchases(companyId, { leadId: lead._id, clientId: lead.clientId, quoteId, at: now })
         })
-    } else if (lead.etapa === "convertido" && to !== "convertido") {
+    } else if (lead.etapa === SALE_STAGE && to !== SALE_STAGE) {
         runAfterResponse("garimpeiro-reabertura", async () => {
             const { removeConversionPurchases } = await import("@/features/garimpeiro/services/purchase-store-service")
             await removeConversionPurchases(companyId, { leadId: lead._id, clientId: lead.clientId })
@@ -173,10 +178,9 @@ export async function assignBulk(ctx: CompanyContext, leadIds: string[], respons
     return { atribuidos }
 }
 
-const ROUND_ROBIN_STAGES: ILead["etapa"][] = ["prospeccao", "lead", "venda_quente"]
-
+/** Rodízio: leads em andamento (qualquer coluna antes da Venda) sem responsável. */
 async function unassignedLeads(ctx: CompanyContext): Promise<ILead[]> {
-    return (await Lead.find({ ...(await leadScopeFilter(ctx)), responsavelId: null, etapa: { $in: ROUND_ROBIN_STAGES } })
+    return (await Lead.find({ ...(await leadScopeFilter(ctx)), responsavelId: null, ...OPEN_LEAD_FILTER })
         .sort({ etapa: 1, ordem: 1 })
         .lean()) as ILead[]
 }

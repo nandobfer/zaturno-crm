@@ -144,8 +144,8 @@ describe('Minha carteira (critérios de aceite)', () => {
 
   it('cliente com lead em andamento vem com o lead (o menu mostra "Abrir lead"); lead convertido não conta', async () => {
     mocks.leads = [
-      { _id: id(100), companyId: new Types.ObjectId(IDS.companyA), clientId: id(2), etapa: 'lead' },
-      { _id: id(101), companyId: new Types.ObjectId(IDS.companyA), clientId: id(5), etapa: 'convertido' },
+      { _id: id(100), companyId: new Types.ObjectId(IDS.companyA), clientId: id(2), etapa: 'lead', emAndamento: true },
+      { _id: id(101), companyId: new Types.ObjectId(IDS.companyA), clientId: id(5), etapa: 'convertido', emAndamento: false },
     ]
     const result = await listPortfolio(companyCtx(['vendedor']), query(), NOW)
     expect(result.items.find((item) => item.razaoSocial === 'Em risco novo')!.lead).toEqual({ id: String(id(100)), etapa: 'lead' })

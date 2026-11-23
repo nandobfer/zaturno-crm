@@ -8,8 +8,9 @@ import { CadastroMultiSelect } from "@/features/cadastros/components/CadastroMul
 import { FilterGroup } from "@/features/cadastros/components/FilterGroup"
 import { UnclosedQuoteFields } from "@/features/unclosed-quotes/components/UnclosedQuoteFields"
 import { EMPTY_UNCLOSED_PARAMS, unclosedFilterFromParams, unclosedParamsFromFilter } from "@/features/unclosed-quotes/utils/unclosed-params"
-import { LEAD_STAGES, STAGE_LABEL } from "../../constants"
+import { orderedColumns } from "../../board"
 import type { FunnelFilters } from "../../hooks/useFunnel"
+import { useFunnelBoard } from "../../hooks/useFunnelBoard"
 import { IDLE_BUCKET_LABEL, IDLE_BUCKETS, QUOTE_FILTER_LABEL, QUOTE_FILTERS, WINDOW_FILTER_LABEL, WINDOW_FILTERS } from "../../utils/lead-table"
 
 const ALL = "todos"
@@ -39,11 +40,12 @@ function ChoiceSelect<T extends string>({ label, value, options, labels, onChang
  */
 export function FunnelListFilters({ values, onChange }: { values: FunnelFilters; onChange: (patch: Partial<FunnelFilters>) => void }) {
     const reduce = useReducedMotion()
+    const { board } = useFunnelBoard()
     return (
         <div className="mt-3 flex w-full flex-wrap items-end gap-3 border-t pt-3" data-testid="funnel-list-filters">
             <FilterGroup label="Etapa" className="min-w-[200px] flex-1">
                 <CadastroMultiSelect
-                    options={LEAD_STAGES.map((stage) => ({ value: stage, label: STAGE_LABEL[stage] }))}
+                    options={(board ? orderedColumns(board) : []).map((stage) => ({ value: stage.key, label: stage.nome }))}
                     selected={values.etapa}
                     onSelect={(etapa) => onChange({ etapa })}
                     placeholder="Etapas ativas"

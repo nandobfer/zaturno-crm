@@ -1,4 +1,4 @@
-import { STAGE_LABEL } from "@/features/funnel/constants"
+import { labelOf } from "@/features/funnel/board"
 import { PURCHASE_STATUS_LABELS } from "@/features/clients/constants"
 import { garimpeiroSegmentParts } from "@/features/garimpeiro/utils/segment-text"
 import { FREQUENCY_BAND_LABEL } from "../constants"
@@ -95,10 +95,12 @@ export interface FilterTextOptions {
     productName?: (id: string) => string | undefined
     sellerName?: (id: string) => string | undefined
     garimpeiroClasses?: ReadonlyMap<string, string>
+    /** Nome da coluna do funil da empresa pela chave (`useFunnelBoard().labelOf`); sem ele, os nomes de fábrica. */
+    stageLabel?: (key: string) => string
 }
 
 /** Nome e valor do filtro preenchido (linha do painel "Filtros aplicados"). */
-export function filterText(filtros: Filters, key: AppliedFilterKey, { productName, sellerName, garimpeiroClasses }: FilterTextOptions = {}): { label: string; value: string } {
+export function filterText(filtros: Filters, key: AppliedFilterKey, { productName, sellerName, garimpeiroClasses, stageLabel = (stage) => labelOf(undefined, stage) }: FilterTextOptions = {}): { label: string; value: string } {
     if (key.startsWith("compraProdutos:")) {
         const rule = filtros.compraProdutos?.[Number(key.split(":")[1])]
         if (!rule) return { label: "Compra de produtos", value: "" }
@@ -133,7 +135,7 @@ export function filterText(filtros: Filters, key: AppliedFilterKey, { productNam
         case "cidades":
             return { label: "Cidades", value: (filtros.cidades ?? []).length <= 2 ? (filtros.cidades ?? []).join(", ") : plural(filtros.cidades!.length, "cidade", "cidades") }
         case "etapas":
-            return { label: "Etapa do funil", value: (filtros.etapas ?? []).map((stage) => STAGE_LABEL[stage]).join(", ") }
+            return { label: "Etapa do funil", value: (filtros.etapas ?? []).map(stageLabel).join(", ") }
         case "interesseMin":
             return { label: "Interesse mínimo", value: `A partir de ${filtros.interesseMin}` }
         case "campanhasAnteriores":

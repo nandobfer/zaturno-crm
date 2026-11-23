@@ -23,7 +23,8 @@ import { HANDOFF_REASON_LABELS, SEGMENT_LABELS } from "@/features/sales-agent/co
 import { REPORT_LIMITS, REPORT_TITLE } from "../constants"
 import type { ReportPdfRequest } from "../schemas"
 import type { ReportFilterLine, ReportModel } from "../types"
-import { buildBase, buildCampaignReport, buildCampaigns, buildMyDay, buildMyResults, buildResults, buildSalesAgent, buildTeam, type BuiltReport } from "../builders/dashboard"
+import { buildBase, buildCampaignReport, buildCampaigns, buildMyDay, buildMyResults, buildResults, buildSalesAgent, buildTeam, type BuiltReport, type StageLabelMap } from "../builders/dashboard"
+import { getFunnelBoard } from "@/features/funnel/services/funnel-board-service"
 import { buildIndicationResults, buildOpportunities } from "../builders/garimpeiro"
 import { buildCustom } from "../builders/custom"
 import { formatDayBr } from "../utils/format"
@@ -101,6 +102,9 @@ async function allOpportunities(ctx: CompanyContext, request: Extract<ReportPdfR
 
 const dashboardQuery = (request: DashboardQuery): DashboardQuery => ({ periodo: request.periodo, de: request.de, ate: request.ate, campanha: request.campanha, filial: request.filial })
 
+/** Nome de cada coluna do quadro da empresa (chave → nome), para os relatórios que citam a etapa. */
+const stageLabels = async (companyId: string): Promise<StageLabelMap> => Object.fromEntries((await getFunnelBoard(companyId)).colunas.map((column) => [column.key, column.nome]))
+
 /** Monta o modelo do relatório pedido (a permissão do tipo já foi conferida pelo serviço). */
 export async function buildReportModel(ctx: CompanyContext, request: ReportPdfRequest, now = new Date()): Promise<ReportModel> {
     await dbConnect()
@@ -116,11 +120,11 @@ export async function buildReportModel(ctx: CompanyContext, request: ReportPdfRe
             periodo = dashboardPeriodText(request, now)
             break
         case "time":
-            built = buildTeam(await team(ctx, dashboardQuery(request)))
+            built = buildTeam(await team(ctx, dashboardQuery(request)), await stageLabels(ctx.companyId))
             periodo = dashboardPeriodText(request, now)
             break
         case "resultados":
-            built = buildResults(await results(ctx, dashboardQuery(request)))
+            built = buildResults(await results(ctx, dashboardQuery(request)), await stageLabels(ctx.companyId))
             periodo = dashboardPeriodText(request, now)
             break
         case "base":
@@ -133,7 +137,7 @@ export async function buildReportModel(ctx: CompanyContext, request: ReportPdfRe
             break
         case "relatorio_campanha": {
             const dto = await campaignReport(ctx, { campanhaId: request.campanhaId, de: request.de, ate: request.ate, regional: request.regional, filial: request.filial, vendedor: request.vendedor })
-            built = buildCampaignReport(dto)
+            built = buildCampaignReport(dto, await stageLabels(ctx.companyId))
             periodo = dayRange(dto.periodo ?? dto.vigencia)
             break
         }

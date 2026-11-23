@@ -1,5 +1,5 @@
 import { QUEUE_PRIORITY } from "@/features/conversations/utils/queues"
-import { LEAD_STAGES, STAGE_LABEL } from "@/features/funnel/constants"
+import { DEFAULT_FUNNEL_BOARD, labelOf } from "@/features/funnel/board"
 import { CAMPAIGN_STATUS_LABEL, GOAL_STATUS_LABEL } from "@/features/campaigns/constants"
 import type { CampaignStatus } from "@/features/campaigns/constants"
 import { NOT_CONTACTED_REASON_LABEL } from "@/features/campaigns/utils/recipient-contact"
@@ -16,6 +16,14 @@ import { tableSection } from "../utils/format"
  * Construtores PUROS dos tipos prontos (ZC-30): DTO do serviço do dashboard → seções do relatório. Os números são
  * os do DTO, sem recálculo — o mesmo filtro dá o mesmo número da tela. Rótulos iguais aos da tela.
  */
+
+/**
+ * Nome de cada coluna do funil da empresa (chave → nome), lido do quadro configurado (ZC-29). Sem o mapa
+ * (relatório montado fora do serviço, em teste), vale o padrão de fábrica e, para coluna desconhecida, a chave.
+ */
+export type StageLabelMap = Record<string, string>
+
+const stageLabel = (labels: StageLabelMap | undefined, key: string): string => labels?.[key] ?? labelOf(DEFAULT_FUNNEL_BOARD, key)
 
 export interface BuiltReport {
     secoes: ReportSection[]
@@ -74,7 +82,7 @@ export function buildMyResults(dto: MyResultsDto): BuiltReport {
     }
 }
 
-export function buildTeam(dto: TeamDto): BuiltReport {
+export function buildTeam(dto: TeamDto, etapas?: StageLabelMap): BuiltReport {
     return {
         secoes: [
             { tipo: "indicadores", titulo: "Situação do time", itens: TEAM_CARD_ORDER.map((key) => plain(TEAM_CARD_LABEL[key], dto.cards[key]?.total ?? 0)) },
@@ -91,16 +99,16 @@ export function buildTeam(dto: TeamDto): BuiltReport {
                 ],
                 dto.vendedores.map((row) => [row.nome, row.filiais.join(", "), row.conversas, row.aguardando, row.slaEstourado, row.leadsAtivos, row.emCotacao]),
             ),
-            tableSection("Leads sem responsável", [{ rotulo: "Cliente", formato: "texto" }, { rotulo: "Etapa", formato: "texto" }], dto.leadsSemResponsavel.map((lead) => [lead.razaoSocial, STAGE_LABEL[lead.etapa]])),
+            tableSection("Leads sem responsável", [{ rotulo: "Cliente", formato: "texto" }, { rotulo: "Etapa", formato: "texto" }], dto.leadsSemResponsavel.map((lead) => [lead.razaoSocial, stageLabel(etapas, lead.etapa)])),
         ],
         resumo: `${dto.vendedores.length} vendedores no escopo; ${dto.cards.sla_estourado?.total ?? 0} conversas com SLA estourado e ${dto.leadsSemResponsavel.length} leads sem responsável.`,
     }
 }
 
-export function buildResults(dto: ResultsDto): BuiltReport {
+export function buildResults(dto: ResultsDto, etapas?: StageLabelMap): BuiltReport {
     const secoes: ReportSection[] = [
         { tipo: "indicadores", titulo: "Indicadores do período", itens: [fromIndicator("Convertido no período", dto.convertido, "moeda"), fromIndicator("Cotação aceita de campanha", dto.cotacaoAceitaCampanha, "moeda")] },
-        tableSection("Funil por etapa", [{ rotulo: "Etapa", formato: "texto" }, { rotulo: "Leads", formato: "numero", totalizar: true }], LEAD_STAGES.map((stage) => [STAGE_LABEL[stage], dto.funil[stage] ?? 0])),
+        tableSection("Funil por etapa", [{ rotulo: "Etapa", formato: "texto" }, { rotulo: "Leads", formato: "numero", totalizar: true }], Object.entries(dto.funil).map(([key, total]) => [stageLabel(etapas, key), total ?? 0])),
         tableSection(
             "Convertido por filial",
             [{ rotulo: "Filial", formato: "texto" }, { rotulo: "Regional", formato: "texto" }, { rotulo: "Convertido", formato: "moeda", totalizar: true }],
@@ -194,7 +202,7 @@ export function buildCampaigns(dto: CampaignsDashboardDto): BuiltReport {
     return { secoes, resumo: `${dto.tabela.length} campanhas no comparativo, com ${brl(convertido)} convertidos.` }
 }
 
-export function buildCampaignReport(dto: CampaignReportDto): BuiltReport {
+export function buildCampaignReport(dto: CampaignReportDto, etapas?: StageLabelMap): BuiltReport {
     if (!dto.campanha || !dto.relatorio) return { secoes: [{ tipo: "texto", texto: "Nenhuma campanha disparada encontrada com esses filtros." }], resumo: "Nenhuma campanha disparada encontrada." }
     const report = dto.relatorio
     const volumes = dto.indicadoresVolume.map((ref) => plain(`${ref.nome} (${ref.unidade})`, report.kpis.volumes[ref.id] ?? 0, "quantidade"))
@@ -209,7 +217,7 @@ export function buildCampaignReport(dto: CampaignReportDto): BuiltReport {
             titulo: "Entrega",
             itens: [plain("Público", report.entrega.publico), plain("Enviadas", report.entrega.enviadas), plain("Entregues", report.entrega.entregues), plain("Lidas", report.entrega.lidas), plain("Responderam", report.entrega.responderam)],
         },
-        tableSection("Clientes por etapa", [{ rotulo: "Etapa", formato: "texto" }, { rotulo: "Clientes", formato: "numero", totalizar: true }], report.etapas.map((row) => [STAGE_LABEL[row.etapa], row.total])),
+        tableSection("Clientes por etapa", [{ rotulo: "Etapa", formato: "texto" }, { rotulo: "Clientes", formato: "numero", totalizar: true }], report.etapas.map((row) => [stageLabel(etapas, row.etapa), row.total])),
         tableSection("Por responsável", [{ rotulo: "Responsável", formato: "texto" }, { rotulo: "Clientes", formato: "numero", totalizar: true }], report.responsaveis.map((row) => [row.nome, row.total])),
         tableSection("Motivos de não contato", [{ rotulo: "Motivo", formato: "texto" }, { rotulo: "Clientes", formato: "numero", totalizar: true }], report.motivos.map((row) => [NOT_CONTACTED_REASON_LABEL[row.motivo] ?? row.motivo, row.total])),
     ]

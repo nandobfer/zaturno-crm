@@ -1,5 +1,5 @@
 import mongoose from "mongoose"
-import { Lead, LEGACY_ACTIVE_LEAD_INDEX } from "@/lib/db/models/Lead"
+import { Lead } from "@/lib/db/models/Lead"
 import { Role } from "@/lib/db/models/Role"
 import { logger } from "@/lib/logger"
 import type { Migration } from "./index"
@@ -19,6 +19,8 @@ export const FUNNEL_ENTRIES_GRANTS: Record<string, readonly string[]> = {
     vendedor: ["funnel.create"],
 }
 const GRANTS_MARKER = "funnel-lead-entries:grants"
+/** Índice mais antigo (sem filtro de `clientId`); os demais índices antigos saem na migração `funnel-columns`. */
+const LEGACY_ACTIVE_LEAD_INDEX = "active_lead_per_client"
 
 async function repairLeadIndexes() {
     const collection = Lead.collection

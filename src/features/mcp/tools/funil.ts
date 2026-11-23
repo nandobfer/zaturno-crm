@@ -8,11 +8,13 @@ import {
     moveLeadSchema,
     temporaryLeadSchema,
 } from "@/features/funnel/schemas"
+import { automationsSchema, columnInputSchema, createColumnSchema, reorderColumnsSchema } from "@/features/funnel/board-schemas"
 import { objectIdParam, routeTool, shapeOf, type McpToolDef } from "./define"
 
-/** Funil de vendas (`funnel.*`): espelha `/api/{slug}/leads/**`. */
+/** Funil de vendas (`funnel.*`): espelha `/api/{slug}/leads/**` e `/api/{slug}/funnel/**` (quadro da ZC-29). */
 
 const leadId = { id: objectIdParam("Id do lead") }
+const columnKey = { key: z.string().trim().min(1).max(40).describe("Chave da coluna do funil (a mesma que aparece em funil_quadro_ler; renomear não muda a chave)") }
 
 /** Corpo do POST: união discriminada por `tipo` achatada num objeto; a rota valida a variante escolhida. */
 const createLeadInput = z.object({
@@ -68,7 +70,7 @@ export const funilTools: McpToolDef[] = [
         name: "funil_criar_lead",
         title: "Criar lead",
         description:
-            "Cria um lead manualmente em Prospecção, Lead ou Venda quente: de um cliente da base (tipo=cliente) ou temporário com nome e WhatsApp (tipo=temporario). Falha (409) se o cliente/contato já está no funil.",
+            "Cria um lead manualmente: de um cliente da base (tipo=cliente) ou temporário com nome e WhatsApp (tipo=temporario). A etapa é obrigatória e precisa ser a chave de uma coluna que permita criação — consulte funil_quadro_ler antes (coluna inexistente → 400 COLUMN_NOT_FOUND; sem criação → 400 COLUMN_NOT_CREATABLE). Falha (409) se o cliente/contato já está no funil.",
         dominio: "funil",
         risco: "write",
         permissoes: ["funnel.create"],
@@ -81,7 +83,7 @@ export const funilTools: McpToolDef[] = [
         name: "funil_mover_lead",
         title: "Mover lead",
         description:
-            "Move o lead de etapa, marca como perdido (etapa=perdido com motivoPerda) ou reabre um lead perdido (move para uma etapa ativa). Exige justificativa quando o movimento foge da categorização automática; na conversão pode exigir a cotação aceita e os itens aceitos; voltar para Prospecção/Lead exige confirmar o cancelamento das cotações abertas. Cada ação depende da permissão correspondente (mover, marcar perdido, reabrir).",
+            "Move o lead de coluna (etapa), marca como perdido (etapa=perdido com motivoPerda) ou reabre um lead perdido. As chaves das colunas mudam por empresa: consulte funil_quadro_ler antes. Exige justificativa quando o movimento foge da categorização automática; na conversão pode exigir a cotação aceita e os itens aceitos; voltar para uma coluna que cancela cotações exige confirmar `cancelarCotacoes`. Cada ação depende da permissão correspondente (mover, marcar perdido, reabrir).",
         dominio: "funil",
         risco: "write",
         permissoes: ["funnel.move", "funnel.mark_lost", "funnel.reopen"],
@@ -113,5 +115,95 @@ export const funilTools: McpToolDef[] = [
         method: "PATCH",
         path: "/[slug]/leads/[id]/interest",
         load: () => import("@/app/api/[slug]/leads/[id]/interest/route"),
+    }),
+    // ---- Quadro configurável (ZC-29) ----
+    routeTool({
+        name: "funil_quadro_ler",
+        title: "Ler o quadro do funil",
+        description:
+            "Colunas do funil da empresa (chave, nome, cor, ícone, descrição, tipo, regras e selo de automação), a ordem do kanban e as automações (entrada, resposta do cliente e primeira cotação). Chame antes de mover, criar ou filtrar por etapa.",
+        dominio: "funil",
+        risco: "read",
+        permissoes: ["funnel.view"],
+        input: z.object({}),
+        method: "GET",
+        path: "/[slug]/funnel/board",
+        load: () => import("@/app/api/[slug]/funnel/board/route"),
+    }),
+    routeTool({
+        name: "funil_coluna_criar",
+        title: "Criar coluna do funil",
+        description: "Cria uma coluna de andamento no fim do kanban (ou logo depois de `afterKey`). A chave é gerada pelo servidor e nunca muda.",
+        dominio: "funil",
+        risco: "write",
+        permissoes: ["funnel.columns.edit"],
+        input: z.object(shapeOf(createColumnSchema)),
+        method: "POST",
+        path: "/[slug]/funnel/columns",
+        load: () => import("@/app/api/[slug]/funnel/columns/route"),
+    }),
+    routeTool({
+        name: "funil_coluna_editar",
+        title: "Editar coluna do funil",
+        description:
+            "Renomeia e edita cor, ícone, descrição e regras de uma coluna (ex.: 'renomeia a coluna X para Y'). A chave não muda, então nenhum lead, evento ou relatório é reescrito. Nas colunas de desfecho/venda as regras são ignoradas.",
+        dominio: "funil",
+        risco: "write",
+        permissoes: ["funnel.columns.edit"],
+        input: z.object({ ...columnKey, ...shapeOf(columnInputSchema.partial()) }),
+        method: "PATCH",
+        path: "/[slug]/funnel/columns/[key]",
+        load: () => import("@/app/api/[slug]/funnel/columns/[key]/route"),
+    }),
+    routeTool({
+        name: "funil_colunas_reordenar",
+        title: "Reordenar as colunas do funil",
+        description: "Nova ordem completa das colunas do kanban (todas as chaves atuais; 409 se o conjunto mudou enquanto você organizava).",
+        dominio: "funil",
+        risco: "write",
+        permissoes: ["funnel.columns.edit"],
+        input: z.object(shapeOf(reorderColumnsSchema)),
+        method: "PUT",
+        path: "/[slug]/funnel/columns/order",
+        load: () => import("@/app/api/[slug]/funnel/columns/order/route"),
+    }),
+    routeTool({
+        name: "funil_coluna_excluir",
+        title: "Excluir coluna do funil",
+        description:
+            "Exclui uma coluna vazia e fora de uso. Recusa (409) quando a coluna é de desfecho/venda (papel fixo do funil), quando uma automação aponta para ela ou quando ainda tem leads — mova os leads antes.",
+        dominio: "funil",
+        risco: "destructive",
+        permissoes: ["funnel.columns.edit"],
+        input: z.object(columnKey),
+        method: "DELETE",
+        path: "/[slug]/funnel/columns/[key]",
+        load: () => import("@/app/api/[slug]/funnel/columns/[key]/route"),
+    }),
+    routeTool({
+        name: "funil_automacoes_editar",
+        title: "Editar as automações do funil",
+        description:
+            "Aponta as automações para colunas de andamento: entrada (mensagem de número desconhecido e envio de campanha; obrigatória), resposta do cliente e primeira cotação (null desliga). Só avança na ordem do kanban e nunca converte.",
+        dominio: "funil",
+        risco: "write",
+        permissoes: ["funnel.columns.edit"],
+        input: z.object(shapeOf(automationsSchema)),
+        method: "PUT",
+        path: "/[slug]/funnel/automations",
+        load: () => import("@/app/api/[slug]/funnel/automations/route"),
+    }),
+    routeTool({
+        name: "funil_quadro_restaurar",
+        title: "Restaurar o funil ao padrão",
+        description:
+            "Volta as colunas de fábrica (nome, cor, ícone, descrição, regras e ordem) e as automações ao padrão. Não apaga as colunas criadas pela pessoa: elas ficam no fim do kanban.",
+        dominio: "funil",
+        risco: "destructive",
+        permissoes: ["funnel.columns.edit"],
+        input: z.object({}),
+        method: "POST",
+        path: "/[slug]/funnel/restore",
+        load: () => import("@/app/api/[slug]/funnel/restore/route"),
     }),
 ]

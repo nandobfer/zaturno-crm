@@ -6,16 +6,14 @@ import { ptBR } from "date-fns/locale"
 import { Label } from "@/components/zaturno/field"
 import { MultiAutocomplete, type AutocompleteOption } from "@/components/crm/multi-autocomplete"
 import { INTEREST_LABELS, InterestFlames } from "@/components/crm/interest-flames"
-import { STAGE_LABEL } from "@/features/funnel/constants"
+import { DEFAULT_FUNNEL_BOARD, OPT_OUT_STAGE, orderedColumns } from "@/features/funnel/board"
+import { useFunnelBoard } from "@/features/funnel/hooks/useFunnelBoard"
 import { CAMPAIGN_STATUS_LABEL } from "../../../constants"
 import type { SegmentInput } from "../../../schemas"
 import type { CampaignListItemDto } from "../../../types"
 import { ToggleChip, toggleIn } from "../ToggleChip"
 
 type Filters = SegmentInput["filtros"]
-type Stage = NonNullable<Filters["etapas"]>[number]
-
-const STAGES: Stage[] = ["prospeccao", "lead", "venda_quente", "convertido", "perdido"]
 
 interface FunnelFiltersProps {
     value: Filters
@@ -24,8 +22,10 @@ interface FunnelFiltersProps {
     disabled?: boolean
 }
 
-/** Grupo "Funil e interesse": etapa do funil, interesse mínimo e campanha anterior. */
+/** Grupo "Funil e interesse": etapa do funil (colunas do quadro da empresa, sem Opt-out), interesse mínimo e campanha anterior. */
 export function FunnelFilters({ value, onChange, previousCampaigns, disabled }: FunnelFiltersProps) {
+    const { board } = useFunnelBoard()
+    const stages = orderedColumns(board ?? DEFAULT_FUNNEL_BOARD).filter((column) => column.key !== OPT_OUT_STAGE)
     const campaignOptions = useMemo<AutocompleteOption[]>(
         () =>
             previousCampaigns.map((campaign) => ({
@@ -43,9 +43,9 @@ export function FunnelFilters({ value, onChange, previousCampaigns, disabled }: 
                     Etapa do funil
                 </span>
                 <div className="flex flex-wrap gap-2" role="group" aria-labelledby="segment-stages">
-                    {STAGES.map((stage) => (
-                        <ToggleChip key={stage} active={(value.etapas ?? []).includes(stage)} disabled={disabled} onToggle={() => onChange({ etapas: toggleIn(value.etapas, stage) })}>
-                            {STAGE_LABEL[stage]}
+                    {stages.map((stage) => (
+                        <ToggleChip key={stage.key} active={(value.etapas ?? []).includes(stage.key)} disabled={disabled} onToggle={() => onChange({ etapas: toggleIn(value.etapas, stage.key) })}>
+                            {stage.nome}
                         </ToggleChip>
                     ))}
                 </div>

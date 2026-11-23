@@ -3,16 +3,16 @@
 import { format, parseISO } from "date-fns"
 import { ptBR } from "date-fns/locale"
 import { CircleDollarSign, Megaphone } from "lucide-react"
-import { STAGE_LABEL } from "@/features/funnel/constants"
+import { DEFAULT_FUNNEL_BOARD, kanbanColumns, outcomeColumns } from "@/features/funnel/board"
+import { useFunnelBoard } from "@/features/funnel/hooks/useFunnelBoard"
 import type { DashboardFilters } from "../hooks/useDashboardFilters"
 import { useResults } from "../hooks/useResults"
 import type { ResultsDto } from "../types"
-import { DonutChart, FunnelSteps, RankedBarsCard, stageColor, TrendLineChart } from "./charts"
+import { DonutChart, FunnelSteps, RankedBarsCard, TrendLineChart } from "./charts"
 import { CampaignGoalsSummaryCard } from "./CampaignGoalsSummaryCard"
 import { IndicatorCard } from "./IndicatorCard"
 import { Section, TabContent } from "./TabContent"
 
-const OPEN_STAGES = ["prospeccao", "lead", "venda_quente", "convertido"] as const
 const icon = (Icon: typeof CircleDollarSign) => <Icon className="h-4 w-4 text-muted-foreground" aria-hidden />
 
 /**
@@ -26,6 +26,8 @@ export function ResultsTab({ filters, onSeeCampaigns }: { filters: DashboardFilt
 }
 
 function ResultsContent({ data, onSeeCampaigns }: { data: ResultsDto; onSeeCampaigns?: () => void }) {
+    // Etapas e cores do quadro da empresa (ZC-29), inclusive as colunas criadas pela pessoa.
+    const board = useFunnelBoard().board ?? DEFAULT_FUNNEL_BOARD
     const regions = (data.porRegional ?? []).filter((region) => region.convertido !== null)
     const regionsWithoutData = (data.porRegional ?? []).filter((region) => region.convertido === null).map((region) => region.regional)
     return (
@@ -37,12 +39,12 @@ function ResultsContent({ data, onSeeCampaigns }: { data: ResultsDto; onSeeCampa
             </div>
             <div className="grid gap-3 lg:grid-cols-2">
                 <Section title="Funil por etapa" description="Leads em cada etapa no período." info="Leads criados ou movimentados no período, na etapa em que estão agora.">
-                    <FunnelSteps label="Funil por etapa" steps={OPEN_STAGES.map((stage) => ({ id: stage, label: STAGE_LABEL[stage], value: data.funil[stage] ?? 0, color: stageColor(stage) }))} />
+                    <FunnelSteps label="Funil por etapa" steps={kanbanColumns(board).map((stage) => ({ id: stage.key, label: stage.nome, value: data.funil[stage.key] ?? 0, color: stage.cor }))} />
                     <div className="mt-2 flex flex-wrap justify-center gap-2 text-[11px]">
-                        {(["perdido", "opt_out"] as const).map((stage) => (
-                            <span key={stage} className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5">
-                                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: stageColor(stage) }} aria-hidden />
-                                {STAGE_LABEL[stage]} <b className="font-mono">{(data.funil[stage] ?? 0).toLocaleString("pt-BR")}</b>
+                        {outcomeColumns(board).map((stage) => (
+                            <span key={stage.key} className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5">
+                                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: stage.cor }} aria-hidden />
+                                {stage.nome} <b className="font-mono">{(data.funil[stage.key] ?? 0).toLocaleString("pt-BR")}</b>
                             </span>
                         ))}
                     </div>

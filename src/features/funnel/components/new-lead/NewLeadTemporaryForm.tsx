@@ -11,12 +11,12 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { CompanyBranchOption } from "@/features/companies/hooks/useCompanyDirectory"
 import { formatPhone, normalizePhone } from "@/features/clients/utils/phone"
-import type { CreatableStage } from "../../constants"
+import type { LeadStage } from "../../constants"
 import { temporaryLeadSchema, type TemporaryLeadInput } from "../../schemas"
 import { Field } from "@/components/crm/field"
 
 interface NewLeadTemporaryFormProps {
-    etapa: CreatableStage
+    etapa: LeadStage
     branches: CompanyBranchOption[]
     pending: boolean
     onSubmit: (data: { nome: string; celular: string; filialId: string | null }) => void

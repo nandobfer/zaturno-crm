@@ -3,7 +3,6 @@
 import { Skeleton } from "@/components/zaturno/skeleton"
 import { INTEREST_LABELS, InterestFlames } from "@/components/crm/interest-flames"
 import { useCompanyBranches } from "@/features/companies/hooks/useCompanyDirectory"
-import { STAGE_LABEL } from "@/features/funnel/constants"
 import { PURCHASE_STATUS_LABELS } from "@/features/clients/constants"
 import { FREQUENCY_BAND_LABEL } from "../../../constants"
 import { DEFAULT_CAMPAIGN_FILTERS, useCampaigns } from "../../../hooks/useCampaigns"
@@ -61,7 +60,7 @@ export function SummarySegment({ segmento }: { segmento: CampaignInput["segmento
                 )}
             </SummaryRow>
             <SummaryRow label="Etapa do funil">
-                <ReadOnlyChips items={(filtros.etapas ?? []).map((stage) => STAGE_LABEL[stage])} empty="Todas as etapas" />
+                <ReadOnlyChips items={(filtros.etapas ?? []).map((stage) => names.stageLabel?.(stage) ?? stage)} empty="Todas as etapas" />
             </SummaryRow>
             <SummaryRow label="Situação de compra">
                 <ReadOnlyChips items={(filtros.situacaoCompra ?? []).map((status) => PURCHASE_STATUS_LABELS[status])} empty="Todas as situações" />

@@ -12,7 +12,9 @@ import { recordConversationEvent } from "@/features/conversations/services/conve
 import { userDisplayNames } from "@/features/users/services/user-display-names"
 import { summarizeLine } from "@/features/ai/server/summary"
 import { AGENT_HANDOFF_EVENT, QUOTE_REASONS, SALES_AGENT_ACTOR, SALES_AGENT_AUDIT_ENTITY, handoffReasonLabel, type HandoffReason } from "../constants"
-import { firstName, handoffMessage, quoteItemsFrom } from "../utils/rules"
+import { firstName, handoffMessage, inAgentStage, quoteItemsFrom } from "../utils/rules"
+import { agentStages } from "@/features/funnel/board"
+import { getFunnelBoard } from "@/features/funnel/services/funnel-board-service"
 import { buildHandoffSummary } from "../utils/summary"
 import { sendAgentMessages } from "./agent-messages"
 import { openLeadFor } from "./context-service"
@@ -58,8 +60,8 @@ export async function handoffToSeller(input: HandoffInput): Promise<{ destino: "
     // A cotação já enviada pelo agente neste atendimento vai no resumo (não monta outra).
     const sentQuote = session.quoteId ? ((await Quote.findOne({ _id: session.quoteId, companyId }).select("codigo").lean()) as Pick<IQuote, "_id" | "codigo"> | null) : null
     let quote: { id: string; codigo: string | null } | null = sentQuote ? { id: String(sentQuote._id), codigo: sentQuote.codigo ?? null } : null
-    const lead = await openLeadFor(companyId, conversation)
-    const canQuote = !quote && QUOTE_REASONS.has(motivo) && session.escolhidos.length > 0 && conversation.clientId && lead && (lead.etapa === "prospeccao" || lead.etapa === "lead")
+    const [lead, board] = await Promise.all([openLeadFor(companyId, conversation), getFunnelBoard(companyId)])
+    const canQuote = !quote && QUOTE_REASONS.has(motivo) && session.escolhidos.length > 0 && conversation.clientId && lead && inAgentStage(lead.etapa, agentStages(board))
     if (canQuote) {
         try {
             const ctx = await agentCompanyContext(companyId)

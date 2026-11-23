@@ -1,6 +1,6 @@
 import { format } from "date-fns"
 import { ptBR } from "date-fns/locale"
-import { STAGE_LABEL, type LeadStage } from "@/features/funnel/constants"
+import { labelOf, type FunnelBoardDto } from "@/features/funnel/board"
 import { inGender } from "../constants"
 import type { ClientDocumentDto, ClientProposalDto, ClientQuoteDto, DocumentCancellationDto, ProposalDto } from "../types"
 import { documentTitle } from "./proposal-text"
@@ -263,13 +263,13 @@ export const documentName = (doc: ClientDocumentDto) => (doc.tipo === "cotacao" 
 export const formatDay = (value: string | null) => (value ? day(value) : "—")
 
 /** Causa do cancelamento da cotação. */
-export function cancellationLine(cancel: DocumentCancellationDto): string {
+export function cancellationLine(cancel: DocumentCancellationDto, board?: FunnelBoardDto): string {
     const when = day(cancel.em)
     switch (cancel.origem) {
         case "conversao":
             return `Cancelada na conversão${cancel.cotacaoAceita ? ` com a ${cancel.cotacaoAceita}` : ""} em ${when}`
         case "volta_etapa":
-            return cancel.etapa ? `Cancelada ao voltar o lead para ${STAGE_LABEL[cancel.etapa as LeadStage] ?? cancel.etapa} em ${when}` : `Cancelada ao voltar o lead de etapa em ${when}`
+            return cancel.etapa ? `Cancelada ao voltar o lead para ${labelOf(board, cancel.etapa)} em ${when}` : `Cancelada ao voltar o lead de etapa em ${when}`
         case "manual":
             return cancel.por ? `Cancelada por ${cancel.por} em ${when}` : `Cancelada manualmente em ${when}`
         default:
@@ -278,10 +278,10 @@ export function cancellationLine(cancel: DocumentCancellationDto): string {
 }
 
 /** Dica do chip Cancelada: a causa (proposta: "Cancelada com a cotação COT-000002 · …"). */
-export function cancellationHint(doc: ClientDocumentDto): string | null {
+export function cancellationHint(doc: ClientDocumentDto, board?: FunnelBoardDto): string | null {
     if (!doc.cancelamento) return null
-    if (doc.tipo === "cotacao") return cancellationLine(doc.cancelamento)
-    return `${inGender("Cancelada", doc.categoria.artigo)} com a cotação ${doc.cancelamento.cotacao} · ${cancellationLine(doc.cancelamento)}`
+    if (doc.tipo === "cotacao") return cancellationLine(doc.cancelamento, board)
+    return `${inGender("Cancelada", doc.categoria.artigo)} com a cotação ${doc.cancelamento.cotacao} · ${cancellationLine(doc.cancelamento, board)}`
 }
 
 /** "R$ 97.000" (sem centavos quando inteiros) para a legenda de aprovados. */

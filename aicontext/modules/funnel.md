@@ -1,23 +1,25 @@
 # Módulo: Funil
 
-Kanban de 4 colunas com arrastar e soltar animado, desfechos,
-atribuição, cotações com qualquer produto ativo (preço da oferta ou de tabela), ficha do cliente,
-propostas (`modules/proposals.md`) e tempo real.
+Kanban com as colunas **configuráveis por empresa** (criar, renomear, reordenar e excluir, no modelo do
+quadro do Opex) com arrastar e soltar animado, desfechos, atribuição, cotações com qualquer produto ativo
+(preço da oferta ou de tabela), ficha do cliente, propostas (`modules/proposals.md`) e tempo real.
 
 ## Onde fica
 
 | Camada | Caminho |
 |---|---|
-| Constantes (etapas, regras, rótulos, motivos de perda) | `src/features/funnel/constants.ts` |
-| Modelos | `src/lib/db/models/{Lead,LeadEvent,Quote}.ts` (`leads`, `lead_events`, `quotes`) |
-| Regras puras | `src/features/funnel/utils/{transitions,interest,ordering,board-cache,drop-target}.ts` |
+| Constantes (chaves de fábrica, evento, filtro de lead em andamento) | `src/features/funnel/constants.ts` |
+| Quadro puro (colunas, ordem, automações) | `src/features/funnel/board.ts` e `board-schemas.ts` |
+| Modelos | `src/lib/db/models/{Lead,LeadEvent,Quote,FunnelColumn,FunnelLayout}.ts` (`leads`, `lead_events`, `quotes`, `funnel_columns`, `funnel_layouts`) |
+| Regras puras | `src/features/funnel/utils/{transitions,move-justification,interest,ordering,board-cache,drop-target}.ts` |
 | Schemas | `src/features/funnel/schemas.ts` |
-| Serviços | `src/features/funnel/services/{lead-access,lead-query,lead-service,lead-automation,quote-service}.ts` |
+| Serviços | `src/features/funnel/services/{lead-access,lead-query,lead-service,lead-automation,quote-service,funnel-board-service,lead-quote-rules}.ts` |
 | Entradas no funil | `src/features/funnel/services/{lead-creation-service,lead-manual-service,lead-import-service,lead-link-service}.ts` |
-| Migração (índices + permissões novas) | `src/lib/db/migrations/funnel-lead-entries.ts` |
-| Rotas | `src/app/api/[slug]/leads/**` |
-| Hooks | `src/features/funnel/hooks/{useFunnel,useFunnelMutations,useFunnelRealtime,useQuotes}.ts` |
+| Migrações (índices + permissões novas) | `src/lib/db/migrations/{funnel-lead-entries,funnel-columns}.ts` |
+| Rotas | `src/app/api/[slug]/leads/**` e `src/app/api/[slug]/funnel/**` (quadro) |
+| Hooks | `src/features/funnel/hooks/{useFunnel,useFunnelMutations,useFunnelRealtime,useQuotes,useFunnelBoard,useFunnelColumnMutations}.ts` |
 | Tela | `src/app/[slug]/funil/page.tsx` → `FunnelView` (`FunnelFilters`, `FunnelBoard`, `FunnelColumn`, `LeadCard`, `LeadBadges`, `OutcomesPanel`, `BulkAssignBar`, `RoundRobinDialog`, `LostReasonDialog`, `new-lead/NewLeadDialog`, `UnlinkedLeadDialog`, `LeadImportControls`) |
+| Configuração do quadro | `components/board/*` (`FunnelColumnMenu`, `FunnelColumnFormDialog`, `DeleteFunnelColumnDialog`, `FunnelAutomationsPanel`, `StageVisibilityMenu`, `column-icons`) |
 | Visão Lista | `components/list/*` (`FunnelListView`, `FunnelListFilters`, `LeadTable`, `LeadTableCell`, `ColumnsMenu`, `LeadBulkBar`, `BulkMoveDialog`, `BulkResultDialog`), hooks `useFunnelList`, `useFunnelPreferences`, `useLeadSelection`, `useLeadBulkFlow`, `useFunnelBulk`; serviços `lead-table-query.ts`, `lead-bulk-service.ts`, `lead-export-service.ts`; regras puras `utils/lead-table.ts` e `utils/lead-table-columns.ts` |
 | Ficha | `src/app/[slug]/funil/[clienteId]/page.tsx` → `src/features/clients/components/profile/ClientProfilePage.tsx` |
 
@@ -33,20 +35,22 @@ lead para cliente ou contato em opt-out.
 
 | Origem | Quando | Etapa | Responsável |
 |---|---|---|---|
-| Mensagem de número desconhecido (`onInboundMessage`) | contato não identificado sem lead em andamento | Prospecção (sem cliente) | nenhum |
-| Mensagem de cliente cadastrado | cliente sem lead em andamento (mesmo com lead convertido/perdido antigo — nova oportunidade) | Lead (`respondeuEm` gravado) | vendedor do cliente |
-| Criação manual (`POST /api/{slug}/leads`, `funnel.create`) | botão "+" das colunas Prospecção, Lead e Venda quente | a da coluna | quem cria; outro usuário exige `funnel.assign` |
-| Importação de planilha (`funnel.import`) | ver "Importação de leads" | a da linha (vazio = Prospecção) | e-mail da linha, senão o vendedor do cliente |
-| Envio de campanha (motor de disparo) | cliente do público sem lead em andamento (com lead em andamento, mantém o lead) | Prospecção (`campanhaOrigemId` = campanha) | responsável congelado na aprovação (alocação por filial ou manual) |
+| Mensagem de número desconhecido (`onInboundMessage`) | contato não identificado sem lead em andamento | coluna de `automacoes.entrada` (de fábrica, Prospecção; sem cliente) | nenhum |
+| Mensagem de cliente cadastrado | cliente sem lead em andamento (mesmo com lead convertido/perdido antigo — nova oportunidade) | coluna de `automacoes.resposta` (sem ela, a de entrada; `respondeuEm` gravado) | vendedor do cliente |
+| Criação manual (`POST /api/{slug}/leads`, `funnel.create`) | botão "+" das colunas com `permiteCriacao` (de fábrica, Prospecção, Lead e Venda quente) | a da coluna | quem cria; outro usuário exige `funnel.assign` |
+| Importação de planilha (`funnel.import`) | ver "Importação de leads" | a da linha (nome ou chave de coluna que permita criação; vazio = a de entrada) | e-mail da linha, senão o vendedor do cliente |
+| Envio de campanha (motor de disparo) | cliente do público sem lead em andamento (com lead em andamento, mantém o lead) | coluna de `automacoes.entrada` (`campanhaOrigemId` = campanha) | responsável congelado na aprovação (alocação por filial ou manual) |
 
-Mensagens seguintes de um contato sem cliente **não** movem o card: ele fica em Prospecção até o
+Mensagens seguintes de um contato sem cliente **não** movem o card: ele fica na coluna de entrada até o
 usuário vincular ou cadastrar o cliente. Mensagem de cliente com lead em andamento segue
-`onClientReply` (Prospecção → Lead).
+`onClientReply` (da coluna de entrada para a de resposta).
 
-Um lead ATIVO (`prospeccao | lead | venda_quente`) por cliente e, sem cliente, um por contato
-(índices únicos parciais `active_lead_per_client_v2` e `active_lead_per_contact`; a migração
-`funnel-lead-entries` remove o índice antigo `active_lead_per_client`, que não filtrava
-`clientId`).
+Um lead ATIVO por cliente e, sem cliente, um por contato (`emAndamento: true`, derivado da etapa pelos
+ganchos do modelo; índices únicos parciais `active_lead_per_client_v3` e `active_lead_per_contact_v2`, criados
+pela migração `funnel-columns` DEPOIS de remover os antigos `active_lead_per_client`,
+`active_lead_per_client_v2` e `active_lead_per_contact` — eles têm as mesmas chaves, e o MongoDB anterior à
+7.3 recusa dois índices com as mesmas chaves e filtro diferente; fica uma janela curta sem a unicidade, e
+falha na criação vai para o log e é tentada de novo no próximo boot).
 
 ### Lead sem cliente (temporário)
 
@@ -72,19 +76,21 @@ cadastro do cliente (ou é unido ao contato de mesmo celular).
 - Cliente já com lead em andamento → **mescla**: os `LeadEvent` vão para o lead do cliente, o lead
   do contato é removido (AuditLog `EXCLUIR` com `mescladoEm`, evento `mescla`, `lead-updated`
   com `removido`), e o responsável do contato só entra se o do cliente estiver vazio.
-- "Vincular e converter": o lead resultante em Prospecção vai para Lead (caminho `vinculo`); sem
-  lead nenhum, cria o do cliente já em Lead. Opt-out pendente do contato passa ao cliente e move o
-  lead para Opt-out.
+- "Vincular e converter": o lead resultante na coluna de entrada vai para a de `resposta` (caminho
+  `vinculo`); sem lead nenhum, cria o do cliente já na coluna de resposta (sem ela, na de entrada). Opt-out
+  pendente do contato passa ao cliente e move o lead para Opt-out.
 
 ### Criação manual ("+")
 
-Ícone "+" no cabeçalho das colunas Prospecção, Lead e Venda quente (só com `funnel.create`) abre
+Ícone "+" no cabeçalho das colunas que permitem criação (de fábrica, Prospecção, Lead e Venda quente;
+só com `funnel.create`) abre
 `NewLeadDialog` com abas animadas: **Cliente da base** (busca; clientes já no funil ou em opt-out
 aparecem bloqueados; "Cadastrar cliente novo" cria e já usa) e **Temporário** (nome + WhatsApp +
 filial, react-hook-form com `temporaryLeadSchema`, o mesmo da API). Schema da API:
 `createLeadSchema` (união por `tipo`). Regras: cliente no escopo (404), lead no escopo do funil
-(403 `OUT_OF_SCOPE`), cliente/contato já no funil → 409 `LEAD_ALREADY_OPEN` com a etapa,
-Convertido não é etapa de criação (400). O card aparece na hora (`useCreateLead` +
+(403 `OUT_OF_SCOPE`), cliente/contato já no funil → 409 `LEAD_ALREADY_OPEN` com a etapa, coluna que não
+permite criação (a Venda e os desfechos, ou coluna criada sem a regra) → 400 `COLUMN_NOT_CREATABLE`. O card
+aparece na hora (`useCreateLead` +
 `insertCardInBoard`) e some com animação e toast em falha.
 
 ### Importação de leads (`lead-import-service.ts`)
@@ -94,9 +100,9 @@ Padrão da importação de fretes do Smart Desk (`spreadsheet-import`): modelo
 (`POST /leads/import`, revalida e grava só as válidas), todas com `funnel.import`. Na tela, o
 botão **Importar ▾** (`LeadImportControls` sobre o `ImportMenu`, o mesmo de produtos, ofertas e
 clientes) tem "Leads", que abre a escolha do arquivo, e "Baixar modelo de leads". Colunas:
-`Documento cliente` **ou** `Nome` + `Celular` (temporário), `Etapa` (Prospecção, Lead ou Venda
-quente, com ou sem acento; vazio = Prospecção), `Filial código` (só temporário; obrigatória com
-filiais), `Responsável e-mail`, `Interesse` (0–5).
+`Documento cliente` **ou** `Nome` + `Celular` (temporário), `Etapa` (nome ou chave de uma coluna que
+permita criação, com ou sem acento; vazio = a coluna de entrada), `Filial código` (só temporário;
+obrigatória com filiais), `Responsável e-mail`, `Interesse` (0–5).
 
 - **Nova**: cria o lead (`caminho: importacao`).
 - **Atualização**: já há lead em andamento → atualiza só responsável e interesse (eventos com
@@ -106,15 +112,99 @@ filiais), `Responsável e-mail`, `Interesse` (0–5).
   outro, celular de cliente cadastrado, sem nome/celular/filial no temporário, linha repetida.
 - AuditLog `IMPORTAR` (`ImportacaoLeads`) com os totais; botão na barra do funil.
 
+## Quadro configurável (ZC-29)
+
+As etapas do funil **são colunas de cada empresa**, no modelo do quadro de tarefas do Opex (`~/code/opex`,
+`TaskBoard`/`server/columns.ts`): a chave é estável e o rótulo é editável. Não há lista fixa de etapas no
+código; `prospeccao`, `lead`, `venda_quente`, `convertido`, `perdido` e `opt_out` são apenas as chaves de
+**fábrica**, semeadas na primeira leitura de cada empresa (`ensureFunnelBoard`) e mantidas válidas.
+
+- **Coleções**: `funnel_columns` (um documento por coluna, índice único `{ companyId, key }`) com
+  `key`, `nome` (40), `cor` (`#RRGGBB`), `icone` (registro do DS), `descricao` (400 — o antigo
+  `STAGE_RULE`), `tipo` (`andamento` | `venda` | `perdido` | `opt_out`, imutável) e as regras
+  `permiteCriacao`, `cancelaCotacoes`, `exigeJustificativa`.
+- **`funnel_layouts`**: um documento por empresa com `ordem` (só colunas do kanban: andamento + venda)
+  e `automacoes { entrada, resposta, primeiraCotacao }`.
+- **Papéis fixos**: cada empresa tem exatamente uma coluna de venda (`convertido`), uma de perda e uma de
+  opt-out. Elas podem ser renomeadas/descritas/recoloridas e a Venda é reordenável, mas **não podem ser
+  excluídas** — os fluxos de conversão, perda e opt-out dependem delas.
+- **Regras da coluna** (só andamento): permite criar lead pelo "+" e pela importação; cancela as cotações
+  abertas ao voltar para ela (com confirmação); exige justificativa para entrar.
+- **Módulo puro** `features/funnel/board.ts` (cliente e servidor): `normalizeLayout`, `placeColumnAfter`,
+  `mergeVisibleOrder`, `isOpenStage`, `labelOf`/`colorOf` (coluna excluída mostra a própria chave),
+  `kanbanColumns`, `outcomeColumns`, `creatableColumns`, `stageIndex`, `columnUsage`/`columnInUse`,
+  `reopenStage`/`reopenTarget`, `cancelsQuotesOnMove`, `nextKanbanColumn`.
+- **API** (`/api/{slug}/funnel/**`): `GET /board` (acesso à empresa: os rótulos servem dashboard,
+  campanhas e ficha), `POST /columns` (`afterKey`), `PATCH`/`DELETE /columns/[key]`,
+  `PUT /columns/order`, `PUT /automations` e `POST /restore` — todas de escrita com
+  `funnel.columns.edit`, auditoria (`ColunaFunil` `CRIAR`/`ATUALIZAR`/`EXCLUIR`/`MOVER`;
+  `AutomacoesFunil` `ATUALIZAR`/`RESTAURAR`) e o evento `funnel-columns-updated` (payload vazio) no canal
+  privado da empresa.
+- **Leitura com cache validado pela versão**: `getFunnelBoard` guarda o quadro por empresa em memória e, a
+  cada chamada, lê só `funnel_layouts.versao` (consulta barata); colunas e layout são relidos apenas quando a
+  versão mudou. Toda mutação do quadro sobe a versão depois de gravar e ANTES de publicar `funnel-columns-updated`
+  (inclusive a corrida da exclusão que recria a coluna), então nenhuma instância do servidor devolve o quadro antigo no `GET /board` nem valida
+  etapa contra coluna já excluída — sem janela de atraso.
+- **Recusas**: chave inexistente → 400 `COLUMN_NOT_FOUND` (API, lote e MCP); criar fora de coluna que
+  permite criação → 400 `COLUMN_NOT_CREATABLE`; criar com o funil já no teto de `MAX_FUNNEL_COLUMNS` (50
+  colunas, inclusive os desfechos; os schemas da ordem e dos filtros por etapa usam o mesmo teto) → 409
+  `COLUMN_LIMIT`; reordenar com conjunto diferente → 409 `COLUMNS_CHANGED`; reordenar ou salvar automações
+  deixando uma automação fora da ordem do kanban → 409 `AUTOMATION_ORDER` (ver "Automações"); excluir
+  coluna em uso (desfecho ou alvo de automação) → 409 `COLUMN_AUTOMATION_IN_USE` ("troque a coluna da
+  automação antes").
+- **Excluir coluna com leads** → 409 `COLUMN_NOT_EMPTY` (`details.leads`). O diálogo da tela mostra a
+  contagem, pede a coluna de destino e move os leads com as MESMAS regras da ação em lote
+  (`lead-bulk-service`, `funnel.move_bulk`, justificativa e cancelamento de cotações); só então exclui. Quem
+  ficar de fora aparece no resumo, e a coluna continua existindo (a corrida de um lead entrando na coluna
+  durante a exclusão recria a coluna e responde 409).
+- **Renomear não reescreve dados**: leads, `LeadEvent`, cotações, relatórios e links usam a `key`.
+- **Lead**: `etapa` guarda a `key` (sem enum no schema; validada contra o quadro no serviço) e
+  `emAndamento: boolean` é derivado dela pelos ganchos do modelo (save, insertMany, updateOne/updateMany/
+  findOneAndUpdate) — é o filtro dos índices únicos de lead ativo (`active_lead_per_client_v3`,
+  `active_lead_per_contact_v2`, `partialFilterExpression: { emAndamento: true, … }`) e de toda leitura
+  "lead em andamento" (`OPEN_LEAD_FILTER` em `constants.ts`). Migração `funnel-columns` preenche o campo,
+  remove os índices antigos, cria os novos e concede `funnel.columns.edit` ao Gerente uma vez.
+- **Tela**: `FunnelBoard` (rolagem horizontal, colunas arrastáveis pela alça com dnd-kit, "+" entre colunas
+  e "Nova coluna" no fim), `FunnelColumnMenu` (Editar / Mover para a esquerda-direita / Excluir, bloqueado
+  com o motivo quando em uso), `FunnelColumnFormDialog` (nome, cor da paleta, ícone, descrição e as regras),
+  `DeleteFunnelColumnDialog`, `StageVisibilityMenu` ("Etapas" ocultas no navegador, por empresa,
+  `crm:funil:etapas:{slug}`, reordenação com `mergeVisibleOrder`) e o painel de automações. Mutação com
+  resposta otimista e reversão (`useFunnelColumnMutations`). Sem `funnel.columns.edit`, alça, menu, "Nova
+  coluna" e "Configurar automações" não aparecem.
+
+## Automações (`funnel_layouts.automacoes`)
+
+O que antes era fixo por nome de etapa agora é configuração da empresa, num painel lateral do próprio
+kanban ("Configurar automações", `funnel.columns.edit`): em tela larga é uma coluna fixa à direita, sem
+overlay (padrão do `LogsPanel` das integrações); abaixo de `xl` abre na janela.
+
+| Automação | Regra |
+|---|---|
+| `entrada` (**obrigatória**) | Mensagem de número desconhecido (`onInboundMessage`) e envio de campanha (`recipient-sent`) criam o lead aqui. Também é a coluna padrão da importação sem etapa. |
+| `resposta` | Do cliente que responde: da coluna de entrada para esta (`onClientReply`) e no "Vincular e converter em lead" (`vinculo`). Para cliente cadastrado que manda mensagem, o lead nasce aqui. `null` desliga. |
+| `primeiraCotacao` | Primeira cotação (`onFirstQuote`) leva das colunas de entrada ou resposta para esta. `null` desliga. |
+
+Cada uma precisa apontar para uma coluna de **andamento** existente; `resposta` e `primeiraCotacao` não
+podem ser iguais à `entrada`. A automação nunca volta (destino antes da origem na ordem não move) e nunca
+converte — por isso a ordem do kanban precisa acompanhar: a coluna da `resposta` fica depois da de `entrada`,
+e a da `primeiraCotacao` depois das duas (`automationOrderIssue`). Salvar automações ou reordenar colunas
+quebrando essa ordem é recusado (409 `AUTOMATION_ORDER`, com a explicação), e a tela reverte a mudança com
+o aviso. O Agente Atendente atua e monta cotação apenas nas colunas de `entrada` e `resposta`
+(`agentStages`); sem `resposta`, só na de entrada. O painel mostra os papéis fixos (Venda, Perdido, Opt-out)
+como leitura e o botão "Restaurar padrão" (colunas, ordem e automações de fábrica; **não apaga** colunas
+criadas pela pessoa).
+
 ## Etapas e transições (`checkTransition`)
 
-Colunas: Prospecção → Lead → Venda quente → Convertido; desfechos Perdido e Opt-out num painel
-recolhível. Cada coluna mostra contagem animada, "Em cotação" (soma do valor dos cards:
-em Venda quente, as cotações **abertas**; em Convertido, só a cotação **aceita mais recente** — a
-conversão atual; lead reaberto e convertido de novo não soma a aceita anterior) e a regra de entrada/saída (tooltip `STAGE_RULE`).
+Colunas do kanban: as da empresa, na ordem de `funnel_layouts.ordem`; desfechos Perdido e Opt-out num painel
+recolhível (`OutcomesPanel`, com o menu Editar das duas colunas). Cada coluna mostra ícone, cor, contagem
+animada, "Em cotação" (soma do valor dos cards: em andamento, as cotações **abertas**; na Venda, só a cotação
+**aceita mais recente** — a conversão atual; lead reaberto e convertido de novo não soma a aceita anterior),
+a descrição configurada (tooltip) e o selo da automação que aponta para ela. Em coluna com `cancelaCotacoes`,
+quando não há valor em cotação, aparece "Cotação só a partir de {coluna da primeira cotação}".
 
-**Carga do quadro (`listFunnel`):** cada etapa é consultada à parte, com teto próprio de
-`MAX_LEADS_PER_STAGE` (3.000) cards — colunas ativas pela `ordem`, desfechos pelos mais recentes —,
+**Carga do quadro (`listFunnel`):** cada coluna do quadro é consultada à parte, com teto próprio de
+`MAX_LEADS_PER_STAGE` (3.000) cards — kanban pela `ordem`, desfechos pelos mais recentes —,
 então o volume de uma coluna (ex.: Prospecção cheia por campanha) nunca esvazia as outras. A
 contagem da coluna é a real (`countDocuments` quando a etapa bate no teto), e o total de registros
 do Kanban soma essas contagens. Exceção: com filtro de **Interesse** (calculado, não gravado), a
@@ -123,20 +213,20 @@ os cards em memória.
 
 | De → Para | Caminho | Permissão |
 |---|---|---|
-| entre prospeccao, lead, venda_quente e convertido (qualquer direção, inclusive lead sem cliente) | **manual** (arrastar/card); fora da automação exige **justificativa** (ver abaixo) | `funnel.move` |
-| convertido → prospeccao/lead/venda_quente | manual (reabertura, evento `reabertura`), com justificativa | `funnel.reopen` |
-| → convertido | só **manual**; exige **cotação aberta**; o vendedor escolhe a **cotação aceita** (e, com mais de um item, os **itens aceitos**) e as demais abertas são canceladas | `funnel.move` |
-| prospeccao → lead | automático (resposta do cliente) ou "Vincular e converter em lead" (caminho `vinculo`) | — |
-| prospeccao/lead → venda_quente | automático (primeira cotação) | — |
-| ativa → perdido | só pelo card/ficha, **com motivo** (arrastar é recusado) | `funnel.mark_lost` |
+| entre as colunas do kanban (qualquer direção, inclusive lead sem cliente) | **manual** (arrastar/card); fora da automação exige **justificativa** (ver abaixo) | `funnel.move` |
+| Venda → qualquer coluna do kanban | manual (reabertura, evento `reabertura`), com justificativa | `funnel.reopen` |
+| → Venda (`convertido`) | só **manual**; exige **cotação aberta**; o vendedor escolhe a **cotação aceita** (e, com mais de um item, os **itens aceitos**) e as demais abertas são canceladas | `funnel.move` |
+| entrada → `resposta` | automático (resposta do cliente) ou "Vincular e converter em lead" (caminho `vinculo`) | — |
+| entrada/`resposta` → `primeiraCotacao` | automático (primeira cotação) | — |
+| andamento → perdido | só pelo card/ficha, **com motivo** (arrastar é recusado) | `funnel.mark_lost` |
 | qualquer → opt_out | só automático/fluxo de opt-out (arrastar é recusado) | — |
-| perdido → lead | manual (reabertura, evento `reabertura`), com justificativa | `funnel.reopen` |
+| perdido → coluna de `resposta` (sem ela, a de `entrada`) | manual (reabertura, evento `reabertura`), com justificativa | `funnel.reopen` |
 | opt_out → qualquer | recusado | — |
 
-O automático só avança (nunca volta etapa nem converte). Nenhuma origem cria lead em Convertido; a API
-manual recusa (400). Transição inválida → 422 com mensagem
-pt-BR. Movimentação concorrente (etapa mudou no meio) → 409. Converter sem cotação aberta → 422
-`QUOTE_REQUIRED`.
+O automático só avança na ordem do quadro (nunca volta etapa nem converte) e usa as colunas das
+automações. Nenhuma origem cria lead na Venda; a API manual recusa (400 `COLUMN_NOT_CREATABLE` para
+coluna sem `permiteCriacao`). Transição inválida → 422 com mensagem pt-BR. Movimentação concorrente (etapa
+mudou no meio) → 409. Converter sem cotação aberta → 422 `QUOTE_REQUIRED`.
 
 **Cotações no movimento** (`lead-quote-rules.ts`: `planQuoteRules` valida antes de mover, nada muda
 se falhar; `applyQuoteRules` aplica depois):
@@ -160,7 +250,8 @@ se falhar; `applyQuoteRules` aplica depois):
   regra não têm a marcação e valem inteiras.
 - **Marcar como Perdido**: as propostas vigentes que aguardavam o cliente ficam **Reprovadas** com
   o motivo da perda (origem funil); resultado já registrado não muda (RN-040).
-- **Voltar para Prospecção ou Lead** com cotações abertas (RN-011): sem `cancelarCotacoes: true` →
+- **Voltar para uma coluna com `cancelaCotacoes`** com cotações abertas (RN-011; de fábrica, Prospecção e
+  Lead): sem `cancelarCotacoes: true` →
   409 `OPEN_QUOTES_WILL_BE_CANCELLED` ("Mover para Lead? N cotações abertas serão canceladas, com
   as propostas ligadas."); confirmado, as abertas são canceladas (origem `volta_etapa`).
 - Tela: `useQuoteMoveGuard` abre o diálogo **antes** de mover (nada otimista enquanto aberto) —
@@ -177,7 +268,7 @@ se falhar; `applyQuoteRules` aplica depois):
   (e com a mesma justificativa, se houver). Os códigos não viram toast de erro.
 
 **Requisito da coluna destino no quadro** (`moveRequirement`, `useGuardedMove`,
-`ConvertRequirementFlow`): o card traz `temCotacaoAberta`; soltar em Convertido sem cotação não
+`ConvertRequirementFlow`): o card traz `temCotacaoAberta`; soltar na coluna de venda sem cotação não
 chama a API — abre o `QuoteEditor` (busca de oferta e de item com foto e preço; ver
 `offers.md`, "Formulário de cotação") (ou, lead sem cliente, antes o "Vincular" do contato, porque
 cotação é de um cliente; se os leads forem unidos, segue com o lead resultante). Salvou a cotação →
@@ -193,29 +284,31 @@ Movimento manual (arrastar ou card) que **foge da categorização automática** 
 
 | Movimento manual | Justificativa |
 |---|---|
-| Prospecção → Lead sem o cliente ter respondido (`respondeuEm` vazio; o card traz `respondeu`) | exige |
-| Prospecção/Lead → Venda quente sem cotação **aberta** | exige |
-| Voltar etapa (Venda quente → Lead/Prospecção, Lead → Prospecção) | exige (com cotações abertas, antes confirma o cancelamento delas) |
-| Reabrir (sair de Convertido ou Perdido) | exige |
-| Prospecção → Lead com resposta; → Venda quente com cotação aberta | segue direto |
-| → Convertido (cotação), → Perdido (motivo), Opt-out, reordenar na coluna | regras próprias, sem justificativa |
+| Entrar na coluna de `resposta` sem o cliente ter respondido (`respondeuEm` vazio; o card traz `respondeu`) | exige |
+| Entrar na coluna de `primeiraCotacao` sem cotação **aberta** | exige |
+| Voltar no kanban (destino antes da origem na ordem) | exige (com cotações abertas, antes confirma o cancelamento delas) |
+| Entrar em coluna com "Exige justificativa para entrar" | exige |
+| Reabrir (sair da Venda ou de Perdido) | exige |
+| Avançar na ordem, para coluna sem a regra | segue direto |
+| → Venda (cotação), → Perdido (motivo), Opt-out, reordenar na coluna | regras próprias, sem justificativa |
 
 - Texto livre, obrigatório (não vazio depois de `trim`), até 500 caracteres
   (`MOVE_JUSTIFICATION_MAX`), campo `justificativa` de `moveLeadSchema`.
 - Servidor (`moveLead`): sem texto → 422 `JUSTIFICATION_REQUIRED`, nada gravado. Quem tem
   `funnel.move_unjustified` é dispensado (Gerente e Admin; Vendedor justifica).
-- Tela: `useJustifiedMove` guarda o movimento e abre `MoveJustificationDialog` (etapa de origem →
+- Tela: `useJustifiedMove` guarda o movimento e abre `MoveJustificationDialog` (coluna de origem →
   destino e campo "Justificativa") **antes** de mover — nada otimista é aplicado. Confirmar move
   com o texto; cancelar deixa o card onde estava. Vale para arrastar (`useGuardedMove`), "Reabrir"
-  do painel de desfechos e "Mover para…"/"Reabrir como Lead" da ficha (`StageSection`). Se o
+  do painel de desfechos e "Mover para…"/"Reabrir em…" da ficha (`StageSection`). Se o
   servidor ainda responder `JUSTIFICATION_REQUIRED` (corrida, ex.: cotação cancelada), a resposta
   otimista é revertida e o modal abre.
 - Registro: `LeadEvent.justificativa` (com quem, quando, de/para e caminho) e AuditLog `MOVER`
   (`depois.justificativa`). O relatório por vendedor fica para outra entrega.
 
-Automáticas (`lead-automation.ts`, chamadas só pelo servidor): `onInboundMessage` (cria o lead ou
-registra a resposta), `onClientReply` (grava `respondeuEm` e move prospecção → lead),
-`onFirstQuote`, `onOptOut` (por cliente) e `onContactOptOut` (lead sem cliente).
+Automáticas (`lead-automation.ts`, chamadas só pelo servidor, apontando para as colunas das
+automações): `onInboundMessage` (cria o lead ou registra a resposta), `onClientReply` (grava
+`respondeuEm` e move da entrada para a resposta), `onFirstQuote`, `onOptOut` (por cliente) e
+`onContactOptOut` (lead sem cliente).
 
 ## Ordem dos cards (`ordering.ts`)
 
@@ -360,12 +453,12 @@ sequência.
 Fluxo na tela (`useLeadBulkFlow`): escolher → confirmar com a quantidade → aplicar → resumo
 (`BulkResultDialog`: "1.180 leads movidos. 60 não puderam ser movidos." e "Ver motivos").
 
-- **Mover de etapa** (`BulkMoveDialog`): Prospecção, Lead, Venda quente ou Convertido; título "Mover
+- **Mover de etapa** (`BulkMoveDialog`): as colunas de andamento do quadro; título "Mover
   N leads para X?". Uma justificativa vale para todos (some para quem tem `funnel.move_unjustified`;
-  não aparece para Convertido); o servidor só a exige nos leads cujo movimento foge da automação.
-  Para Prospecção/Lead, `POST .../leads/bulk/preview` conta os leads com cotação aberta e o diálogo
+  não aparece para a coluna de venda); o servidor só a exige nos leads cujo movimento foge da automação.
+  Para colunas com `cancelaCotacoes`, `POST .../leads/bulk/preview` conta os leads com cotação aberta e o diálogo
   avisa que serão canceladas com as propostas; ao confirmar, vai `cancelarCotacoes: true`.
-  Convertido: só entra lead com exatamente uma cotação aberta **de um item** (vira a aceita); os
+  Venda: só entra lead com exatamente uma cotação aberta **de um item** (vira a aceita); os
   demais ficam no resumo ("Cotação com mais de um item: marque os itens aceitos na ficha do lead.").
 - **Marcar como perdido**: `LostReasonDialog` com um motivo para todos.
 - **Atribuir**: seletor da barra (`BulkAssignBar`) + confirmação "Atribuir N leads a {nome}?".
@@ -387,14 +480,15 @@ há…" e a ordem padrão do Bolsão. "Pedir para minha carteira" não existe na
   (`quoteLabel`).
 - **Montada pelo agente**: `createQuote(ctx, leadId, input, { origem: "agente" })` grava
   `Quote.origem = "agente"` (mesmas regras de preço e piso), autoria "Agente Atendente" na auditoria,
-  eventos do lead sem usuário e move o lead para Venda quente. O DTO traz `montadaPeloAgente` (selo no
+  eventos do lead sem usuário e move o lead para a coluna de `automacoes.primeiraCotacao` (sem ela,
+  fica onde está). O DTO traz `montadaPeloAgente` (selo no
   cartão) e o card do funil, `cotacaoDoAgente` (selo "Agente" no valor). Ver `sales-agent.md`.
 - **Até 100 itens** por cotação (MSG-057, `QUOTE_MAX_ITEMS`): Zod da API e do editor; no editor, o
   catálogo para de adicionar e mostra o aviso.
 - **Lead Perdido** (RN-052): as cotações ficam só leitura — editar, cancelar, enviar, atualizar
   preços e gerar proposta → 409 `LEAD_LOST_READ_ONLY` ("Lead perdido: reabra o lead…"). O cartão
   mostra o aviso e mantém "Baixar PDF". Reabrir o lead devolve as ações.
-- Criadas para leads em andamento (prospecção, lead, venda quente) com **qualquer produto ativo**
+- Criadas para leads em andamento (qualquer coluna fora da Venda e dos desfechos) com **qualquer produto ativo**
   do catálogo da empresa, **vários por cotação** (item `{ productId, quantidade, precoUnitario? }`;
   inativo → 422 `PRODUCT_INACTIVE`, de outra empresa → 422 `PRODUCT_NOT_FOUND`, o mesmo produto
   duas vezes → 422 `PRODUCT_DUPLICATED` "… já está na cotação. Ajuste a quantidade na linha
@@ -438,7 +532,7 @@ há…" e a ordem padrão do Bolsão. "Pedir para minha carteira" não existe na
   para quem tem `clients.credit.view` (sem ela, só "Acima do limite de crédito do cliente…"); limite
   zero = "Sem limite · venda à vista."; limite não informado = "Limite não informado · depende de
   análise."; sem vínculo ou com falha da fonte, nenhum alerta (a falha vai para o log).
-- A primeira cotação move o lead para Venda quente (automático).
+- A primeira cotação move o lead para a coluna de `automacoes.primeiraCotacao` (automático).
 - Lead sem cliente não tem cotação: 409 `LEAD_WITHOUT_CLIENT` ("Vincule um cliente...").
 - **Catálogo da cotação**: `GET /api/{slug}/leads/{id}/quotes/catalog?busca&oferta=todos|com|sem&filialVendaId`
   (escopo do lead) → `{ filialVenda, produtos }`: produtos ativos com preço na UF da filial (busca por
@@ -513,7 +607,7 @@ há…" e a ordem padrão do Bolsão. "Pedir para minha carteira" não existe na
 
 - converter grava os itens da cotação aceita como compras do cliente (`client_purchases`, origem
   `crm`);
-- tirar o lead de Convertido apaga essas compras;
+- tirar o lead da coluna de venda apaga essas compras;
 - em seguida, a última compra e a frequência média do cliente são recalculadas.
 
 Isso roda depois da resposta e nunca bloqueia o movimento.
@@ -524,7 +618,7 @@ Página própria compartilhável (`/{slug}/funil/{clienteId}`); abrir o card lev
 query string, e "Voltar ao funil" preserva os filtros. `GET /api/{slug}/clients/{id}` compõe:
 cadastro, contatos, memórias, lead (`getClientLead`, se o usuário vê o funil) e a conversa mais
 recente (`getConversationPreview`, se vê o atendimento: só `conversationId`, janela de 24 h e
-responsável — sem mensagens). Seções: etapa com regra e ações, cotações, histórico, conversa
+responsável — sem mensagens). Seções: etapa com a descrição da coluna e ações, cotações, histórico, conversa
 (janela 24 h), contatos, memórias; **Crédito**, **Histórico de compras** e **Frota** pelos painéis da
 fonte (`ClientSourcePanels`, ver `clients.md`).
 
@@ -540,20 +634,25 @@ tempo do Atendimento (`useConversationTimeline` + `MessageTimeline` + `MediaView
 
 `useMoveLead`/`useAssignLeads` aplicam a mudança em todos os quadros em cache
 (`board-cache.ts`), restauram o snapshot em falha (o `layout` do Framer Motion anima a volta) e
-mostram toast. Kanban com `@dnd-kit/core` + `sortable` + `DragOverlay` (padrão
-`MarketStatusProducts` do Smart Desk): sensores mouse/touch/teclado, card acompanha o cursor,
-cursor `grabbing`. Colunas com mais de 50 cards usam TanStack Virtual.
+mostram toast. `useFunnelColumnMutations` faz o mesmo no quadro (editar, excluir, reordenar e
+automações; criar recarrega) e o estado final vem sempre do servidor depois da mutação. Kanban com
+`@dnd-kit/core` + `sortable` + `DragOverlay` (padrão `MarketStatusProducts` do Smart Desk): sensores
+mouse/touch/teclado, card acompanha o cursor, cursor `grabbing`; a alça do cabeçalho reordena a COLUNA
+(`col:{key}`, estratégia horizontal — como no quadro do Opex). Colunas com mais de 50 cards usam TanStack Virtual.
 
 ## Tempo real
 
 Servidor publica `lead-created`, `lead-moved`, `lead-assigned` (+ `private-user-{novo}`) e
 `lead-updated` (cotações; lead removido na mescla) em `private-company-{id}-all` e `-branch-{filial}`;
-as ações em lote publicam um único `leads-bulk-updated` (`{ acao, total }`) por canal. `useFunnelRealtime` assina conforme
-o escopo (`useCompanyRealtime`) e refaz o quadro. Sem Pusher: polling de 30 s.
+as ações em lote publicam um único `leads-bulk-updated` (`{ acao, total }`) e o quadro configurado
+publica `funnel-columns-updated` (payload vazio) em todos os canais da empresa, inclusive as filiais.
+`useFunnelRealtime` e `useFunnelBoardRealtime` assinam conforme
+o escopo (`useCompanyRealtime`) e refazem o quadro. Sem Pusher: polling de 30 s.
 
 ## Testes
 
-`__tests__/features/funnel/{transitions,move-justification,interest,ordering,FunnelBoard,history-section,lead-entries,lead-table,funnel-list-ui}.test.*`,
+`__tests__/features/funnel/{transitions,board,move-justification,interest,ordering,FunnelBoard,funnel-columns-ui,funnel-board-service,history-section,lead-entries,lead-table,funnel-list-ui}.test.*`,
 `__tests__/app/api/leads-table.test.ts` (lista, lote e exportação), `__tests__/lib/db/funnel-bulk-permissions-migration.test.ts`,
 `__tests__/app/api/{leads,leads-import,quotes,quote-send}.test.ts`, `__tests__/features/funnel/offer-window.test.ts`,
-`__tests__/lib/db/{funnel-lead-entries,funnel-move-justification}-migration.test.ts`.
+`__tests__/lib/db/{funnel-lead-entries,funnel-columns,funnel-move-justification}-migration.test.ts` e
+`__tests__/lib/db/lead-open-flag.test.ts` (ganchos e índices de `emAndamento`).

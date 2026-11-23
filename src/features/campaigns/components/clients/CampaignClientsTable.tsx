@@ -5,10 +5,9 @@ import { motion, useReducedMotion } from "framer-motion"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { ArrowUpRight, CheckCircle2, Reply } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { STAGE_LABEL } from "@/features/funnel/constants"
+import { useFunnelBoard } from "@/features/funnel/hooks/useFunnelBoard"
 import { formatDocument } from "@/features/clients/utils/document"
 import { formatValue } from "@/features/dashboard/utils/format"
-import { STAGE_BG } from "@/features/dashboard/components/campaign-report/report-format"
 import type { VolumeIndicatorRef } from "@/features/dashboard/types"
 import type { CampaignClientDto } from "../../types"
 import { NOT_CONTACTED_REASON_LABEL } from "../../utils/recipient-contact"
@@ -64,6 +63,7 @@ function Contact({ client }: { client: CampaignClientDto }) {
 }
 
 function Row({ client, indicators, onOpen, showGarimpeiro }: { client: CampaignClientDto; indicators: VolumeIndicatorRef[]; onOpen: () => void; showGarimpeiro: boolean }) {
+    const { labelOf, colorOf } = useFunnelBoard()
     return (
         <div className="grid h-full items-center gap-3 border-b px-3 text-sm transition-colors hover:bg-muted/50" style={{ gridTemplateColumns: columns(indicators.length, showGarimpeiro) }}>
             <span className="min-w-0">
@@ -80,8 +80,8 @@ function Row({ client, indicators, onOpen, showGarimpeiro }: { client: CampaignC
             <span className="text-xs">
                 {client.etapa ? (
                     <span className="inline-flex items-center gap-1.5">
-                        <span className={cn("h-2 w-2 rounded-full", STAGE_BG[client.etapa])} aria-hidden />
-                        {STAGE_LABEL[client.etapa]}
+                        <span className="h-2 w-2 rounded-full" style={{ backgroundColor: colorOf(client.etapa) }} aria-hidden />
+                        {labelOf(client.etapa)}
                     </span>
                 ) : (
                     <span className="text-muted-foreground">—</span>

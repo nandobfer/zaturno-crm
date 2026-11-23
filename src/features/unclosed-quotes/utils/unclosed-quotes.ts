@@ -1,5 +1,6 @@
 import { addDays, format, parseISO } from "date-fns"
-import { OPEN_STAGES, type LeadStage } from "@/features/funnel/constants"
+import type { LeadStage } from "@/features/funnel/constants"
+import { LOST_STAGE, isOpenStage } from "@/features/funnel/board"
 import { brasiliaDay } from "@/features/offers/constants"
 import { reasonKeyOf, UNCLOSED_PERIOD_SHORTCUT_DAYS, type UnclosedReason, type UnclosedSituation } from "../constants"
 import type { UnclosedQuoteFilter } from "../schemas"
@@ -10,13 +11,11 @@ import type { UnclosedQuoteFilter } from "../schemas"
  * Uma cotação aberta e já enviada é NÃO FECHADA quando:
  * - **Perdida**: o lead está em Perdido e foi marcado depois do envio (`ultimaMovimentacaoEm`); o motivo é o
  *   `motivoPerda` do lead; ou
- * - **Vencida**: a validade passou e o lead segue em andamento (Prospecção, Lead ou Venda quente). Sem
+ * - **Vencida**: a validade passou e o lead segue em andamento (qualquer coluna antes da Venda). Sem
  *   nenhuma validade, nunca é Vencida (só Perdida).
  * E o cliente NÃO saiu da visão: converteu uma cotação depois do envio ou comprou no mês do envio ou depois
  * (o histórico de compras é mensal). A saída vale por cotação.
  */
-
-const OPEN = new Set<LeadStage>(OPEN_STAGES)
 
 export interface UnclosedLeadInfo {
     etapa: LeadStage
@@ -49,11 +48,11 @@ export interface UnclosedQuote extends Omit<UnclosedQuoteInput, "lead"> {
 /** Situação da cotação no dia `now`, ou `null` quando ela não conta. */
 export function classifyQuote(input: UnclosedQuoteInput, now: Date): UnclosedQuote | null {
     const { lead, ...rest } = input
-    if (lead.etapa === "perdido") {
+    if (lead.etapa === LOST_STAGE) {
         if (new Date(lead.ultimaMovimentacaoEm).getTime() < input.enviadaEm.getTime()) return null
         return { ...rest, situacao: "perdida", motivo: reasonKeyOf(lead.motivoPerda), motivoTexto: lead.motivoPerda?.trim() || null }
     }
-    if (OPEN.has(lead.etapa) && input.validaAte && input.validaAte.getTime() < now.getTime()) return { ...rest, situacao: "vencida", motivo: null, motivoTexto: null }
+    if (isOpenStage(lead.etapa) && input.validaAte && input.validaAte.getTime() < now.getTime()) return { ...rest, situacao: "vencida", motivo: null, motivoTexto: null }
     return null
 }
 

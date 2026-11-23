@@ -5,7 +5,9 @@ import { Lead } from "@/lib/db/models/Lead"
 import { LeadEvent } from "@/lib/db/models/LeadEvent"
 import type { CompanyContext } from "@/lib/auth/context"
 import { convertedValueByLead } from "./converted-value"
-import { LEAD_STAGES, type LeadEventType, type LeadStage } from "@/features/funnel/constants"
+import type { LeadEventType, LeadStage } from "@/features/funnel/constants"
+import { SALE_STAGE, orderedColumns } from "@/features/funnel/board"
+import { getFunnelBoard } from "@/features/funnel/services/funnel-board-service"
 import type { DashboardQuery } from "../schemas"
 import type { ResultsDto } from "../types"
 import { resolvePeriod } from "../utils/period"
@@ -54,7 +56,7 @@ const FUNNEL_EVENTS: LeadEventType[] = ["criacao", "etapa", "reabertura"]
 /** Valor convertido (cotações aceitas) por lead convertido no intervalo. */
 async function convertedByLead(companyId: string, leadIds: Types.ObjectId[], inicio: Date | null, fim: Date): Promise<Map<string, { valor: number; em: Date }>> {
     if (!leadIds.length) return new Map()
-    const events = await LeadEvent.find({ companyId, leadId: { $in: leadIds }, tipo: "etapa", para: "convertido", ...inRange("em", inicio, fim) }).select("leadId em").lean()
+    const events = await LeadEvent.find({ companyId, leadId: { $in: leadIds }, tipo: "etapa", para: SALE_STAGE, ...inRange("em", inicio, fim) }).select("leadId em").lean()
     const converted = new Map(events.map((e) => [String(e.leadId), new Date(e.em)]))
     const values = await convertedValueByLead(companyId, [...converted.keys()].map((id) => new Types.ObjectId(id)))
     return new Map([...values].map(([key, valor]) => [key, { valor, em: converted.get(key)! }]))
@@ -81,8 +83,10 @@ export async function results(ctx: CompanyContext, query: DashboardQuery, now = 
     const moved = period.inicio
         ? new Set((await LeadEvent.find({ companyId: ctx.companyId, leadId: { $in: ids }, tipo: { $in: FUNNEL_EVENTS }, ...inRange("em", period.inicio, period.fim) }).select("leadId").lean()).map((e) => String(e.leadId)))
         : null
-    const funil = Object.fromEntries(LEAD_STAGES.map((stage) => [stage, 0])) as Record<LeadStage, number>
-    for (const lead of leads) if (!moved || moved.has(String(lead._id))) funil[lead.etapa] += 1
+    // Uma entrada por coluna do quadro da empresa (inclusive as criadas pela pessoa), na ordem do funil.
+    const board = await getFunnelBoard(ctx.companyId)
+    const funil: Record<LeadStage, number> = Object.fromEntries(orderedColumns(board).map((column) => [column.key, 0]))
+    for (const lead of leads) if (!moved || moved.has(String(lead._id))) funil[lead.etapa] = (funil[lead.etapa] ?? 0) + 1
 
     const diretoria = ctx.can("dashboard.base")
     let porFilial: ResultsDto["porFilial"] = []

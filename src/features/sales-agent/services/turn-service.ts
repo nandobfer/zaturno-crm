@@ -12,6 +12,8 @@ import { getFileBuffer } from "@/lib/storage/s3"
 import { isOptedOut } from "@/features/conversations/services/contact-opt-out"
 import { downloadInboundMedia } from "@/features/conversations/services/message-media-service"
 import { loadAiFeature } from "@/features/ai/server/settings"
+import { agentStages } from "@/features/funnel/board"
+import { getFunnelBoard } from "@/features/funnel/services/funnel-board-service"
 import { createKnowledgePort } from "../knowledge/search-service"
 import { createAiBrain } from "../engine/ai-brain"
 import { runAgentTurn } from "../engine/run-turn"
@@ -73,11 +75,12 @@ export async function handleInboundForAgent(conversationInput: IConversation, me
     await dbConnect()
     const companyId = String(conversationInput.companyId)
     const conversation = ((await Conversation.findById(conversationInput._id).lean()) as IConversation | null) ?? conversationInput
-    const [settings, ia, lead, contact] = await Promise.all([
+    const [settings, ia, lead, contact, board] = await Promise.all([
         loadSalesAgentSettings(companyId),
         salesAgentAiAvailability(),
         openLeadFor(companyId, conversation),
         Contact.findOne({ _id: conversation.contactId, companyId }).lean() as Promise<IContact | null>,
+        getFunnelBoard(companyId),
     ])
     const optOut = contact ? await isOptedOut(companyId, contact) : false
     let session = await findActiveSession(companyId, conversation._id)
@@ -87,6 +90,7 @@ export async function handleInboundForAgent(conversationInput: IConversation, me
         responsavelId: conversation.responsavelId ? String(conversation.responsavelId) : null,
         optOut,
         leadStage: lead?.etapa ?? null,
+        agentStages: agentStages(board),
         agentStatus: session ? "atendendo" : (conversation.agente?.status ?? null),
     })
     if (!eligibility.eligible) {

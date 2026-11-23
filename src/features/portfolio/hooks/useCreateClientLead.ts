@@ -5,7 +5,7 @@ import { toast } from "sonner"
 import { apiErrorMessage } from "@/lib/api"
 import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import type { PortfolioItemDto, PortfolioResponse } from "@/features/clients/types"
-import type { CreatableStage } from "@/features/funnel/constants"
+import type { LeadStage } from "@/features/funnel/constants"
 import { funnelKeys } from "@/features/funnel/hooks/useFunnel"
 import { postLead } from "@/features/funnel/hooks/useFunnelMutations"
 import { portfolioKeys } from "./usePortfolio"
@@ -20,7 +20,7 @@ export function withClientLead(data: InfiniteData<PortfolioResponse> | undefined
 
 export interface CreateClientLeadVariables {
     client: Pick<PortfolioItemDto, "id" | "razaoSocial">
-    etapa: CreatableStage
+    etapa: LeadStage
 }
 
 /**

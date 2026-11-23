@@ -1,10 +1,11 @@
 import { Types } from "mongoose"
+import { OPEN_LEAD_FILTER } from "@/features/funnel/constants"
 import { Lead, type ILead } from "@/lib/db/models/Lead"
 import { recordAudit } from "@/lib/audit/record"
 import { createAuditContext, SYSTEM_USER } from "@/lib/db/plugins/audit.plugin"
 import { publishCompanyEvent } from "@/lib/pusher/channels"
 import { loggerFor } from "@/lib/logger"
-import { OPEN_STAGES, type CreatableStage } from "../constants"
+import type { LeadStage } from "../constants"
 import { topOrder } from "../utils/ordering"
 import { recordLeadEvent } from "./lead-access"
 
@@ -19,7 +20,8 @@ export type LeadOrigin = "inbound" | "manual" | "importacao" | "campanha"
 
 export interface CreateLeadInput {
     companyId: string
-    etapa: CreatableStage
+    /** Coluna do quadro da empresa em que o lead nasce (validada por quem chama). */
+    etapa: LeadStage
     /** Cliente do lead; sem cliente, informe `contactId` (contato não identificado). */
     clientId?: Types.ObjectId | string | null
     contactId?: Types.ObjectId | string | null
@@ -44,7 +46,7 @@ const oid = (value: Types.ObjectId | string | null | undefined) => (value ? new 
 
 /** Filtro do lead em andamento do cliente ou, sem cliente, do contato. */
 export function openLeadFilter(companyId: string, key: { clientId?: Types.ObjectId | string | null; contactId?: Types.ObjectId | string | null }) {
-    const base = { companyId: new Types.ObjectId(companyId), etapa: { $in: [...OPEN_STAGES] } }
+    const base = { companyId: new Types.ObjectId(companyId), ...OPEN_LEAD_FILTER }
     if (key.clientId) return { ...base, clientId: oid(key.clientId) }
     return { ...base, clientId: null, contactId: oid(key.contactId) }
 }

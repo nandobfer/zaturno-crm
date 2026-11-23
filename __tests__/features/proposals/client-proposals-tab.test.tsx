@@ -2,6 +2,8 @@
 
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+// Quadro do funil (ZC-29): o de fábrica; estes testes não exercitam a configuração.
+vi.mock('@/features/funnel/services/funnel-board-service', async () => (await import('../../helpers/funnel-board')).funnelBoardServiceMock())
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { framerMotionMock } from '../../helpers/framer-motion'
 import type { ClientDocumentDto, ClientProposalDto, ClientQuoteDto } from '@/features/proposals/types'
@@ -17,7 +19,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('framer-motion', () => framerMotionMock())
 vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }), useParams: () => ({ slug: 'acme' }) }))
 vi.mock('@/features/proposals/hooks/useDocumentPdf', () => ({
   useDocumentPdfUrl: (doc: ClientDocumentDto | null) => {
     mocks.pdfUrl(doc)

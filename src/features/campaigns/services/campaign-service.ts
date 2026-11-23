@@ -15,6 +15,8 @@ import { DomainError } from "@/lib/auth/company-route"
 import type { CompanyContext } from "@/lib/auth/context"
 import { publishCompanyEvent } from "@/lib/pusher/channels"
 import { goalTypesByIds } from "@/features/goal-types/services/goal-type-service"
+import { assertStage, getFunnelBoard } from "@/features/funnel/services/funnel-board-service"
+import { OPT_OUT_STAGE } from "@/features/funnel/board"
 import type { CampaignStatusFilter } from "../constants"
 import type { CampaignData, CampaignProductsInput } from "../schemas"
 import type { CampaignDetailDto, CampaignListItemDto } from "../types"
@@ -189,6 +191,15 @@ async function activeProductIds(companyId: string, ids: readonly string[]): Prom
 export async function toDocument(ctx: CompanyContext, input: Partial<CampaignData>, current?: ICampaign): Promise<Record<string, unknown>> {
     const doc: Record<string, unknown> = { ...input }
     if (input.segmento) {
+        // Etapas do segmento: colunas do funil da empresa (ZC-29); chave inexistente → 400 `COLUMN_NOT_FOUND`.
+        // Opt-out não entra: esses clientes são excluídos do público de qualquer forma.
+        if (input.segmento.filtros.etapas?.length) {
+            const board = await getFunnelBoard(ctx.companyId)
+            for (const key of input.segmento.filtros.etapas) {
+                assertStage(board, key)
+                if (key === OPT_OUT_STAGE) throw new DomainError(400, `Opt-out não é uma etapa de público: esses clientes ficam fora de qualquer campanha.`, "INVALID_SEGMENT_STAGE")
+            }
+        }
         const lista = input.segmento.lista
         doc.segmento = {
             filiais: input.segmento.filiais === "todas" ? "todas" : input.segmento.filiais.map((id) => new Types.ObjectId(id)),

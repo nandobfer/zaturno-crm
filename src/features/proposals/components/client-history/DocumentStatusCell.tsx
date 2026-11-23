@@ -3,6 +3,7 @@
 import { StatusBadge, type StatusTone } from "@/components/crm/status-badge"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import type { ClientDocumentDto } from "../../types"
+import { useFunnelBoard } from "@/features/funnel/hooks/useFunnelBoard"
 import { cancellationHint, documentStatus, documentStatusLabel, secondaryChips, type DocumentStatus, type SecondaryChip } from "../../utils/client-history"
 
 const TONE: Record<DocumentStatus, StatusTone> = {
@@ -18,8 +19,9 @@ const CHIP_TONE: Record<SecondaryChip, StatusTone> = { desatualizada: "warning",
 
 /** Coluna Status: o status único (chip) e os chips menores; Cancelada mostra a causa na dica. */
 export function DocumentStatusCell({ doc }: { doc: ClientDocumentDto }) {
+    const { board } = useFunnelBoard()
     const status = documentStatus(doc)
-    const hint = status === "cancelada" ? cancellationHint(doc) : null
+    const hint = status === "cancelada" ? cancellationHint(doc, board) : null
     const main = (
         <StatusBadge tone={TONE[status]} tabIndex={hint ? 0 : undefined} data-testid="document-status">
             {documentStatusLabel(doc, status)}

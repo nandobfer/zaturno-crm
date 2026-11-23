@@ -17,7 +17,9 @@ import { normalizeSearch } from "@/features/clients/utils/search"
 import { productsById } from "@/features/offers/services/offer-dto"
 import { productImageUrl } from "@/features/products/services/product-image"
 import { ALL_UFS } from "@/features/products/pricing"
-import { STAGE_LABEL, type QuoteStatus } from "../constants"
+import type { QuoteStatus } from "../constants"
+import { isOpenStage, labelOf } from "../board"
+import { getFunnelBoard } from "./funnel-board-service"
 import type { QuoteCatalogQuery, QuoteCreateInput, QuoteUpdateInput } from "../schemas"
 import type { QuoteCatalogDto, QuoteDto } from "../types"
 import { offerWindowOf, type OfferWindowItem } from "../utils/offer-window"
@@ -36,10 +38,10 @@ import { SALES_AGENT_NAME } from "@/features/sales-agent/constants"
  * em oferta cotável dessa filial entra pelo menor preço de oferta; sem oferta, pelo preço cheio da
  * UF. Esse preço de entrada é CONGELADO na inclusão (com a UF) e vira o PISO do item: o vendedor pode
  * negociar acima, nunca abaixo. Trocar a filial da venda recalcula todos os itens. Total e economia
- * calculados no servidor. A primeira cotação move o lead para Venda quente (caminho automático).
+ * calculados no servidor. A primeira cotação move o lead para a coluna da automação "Primeira cotação" do
+ * quadro da empresa (de fábrica, Venda quente; caminho automático). Só leads em andamento recebem cotação.
  */
 
-const QUOTABLE_STAGES = new Set(["prospeccao", "lead", "venda_quente"])
 const CATALOG_LIMIT = 50
 const round2 = (value: number) => Math.round(value * 100) / 100
 const brl = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
@@ -277,8 +279,9 @@ export async function createQuote(ctx: CompanyContext, leadId: string, input: Qu
     const byAgent = options.origem === "agente"
     const eventUserId = byAgent ? null : ctx.auth.userId
     const lead = await findScopedLead(ctx, leadId, "quotes.view")
-    if (!QUOTABLE_STAGES.has(lead.etapa)) {
-        throw new DomainError(409, `Este lead está em ${STAGE_LABEL[lead.etapa]}. Cotações só podem ser criadas para leads em andamento.`, "LEAD_NOT_QUOTABLE")
+    if (!isOpenStage(lead.etapa)) {
+        const board = await getFunnelBoard(ctx.companyId)
+        throw new DomainError(409, `Este lead está em ${labelOf(board, lead.etapa)}. Cotações só podem ser criadas para leads em andamento.`, "LEAD_NOT_QUOTABLE")
     }
     const branch = await resolveSaleBranch(ctx, await clientFilial(ctx.companyId, lead.clientId), input.filialVendaId)
     const fresh = input.itens.map((item) => {

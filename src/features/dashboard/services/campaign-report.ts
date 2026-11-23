@@ -16,6 +16,8 @@ import { goalBreakdown } from "../utils/goal-breakdown"
 import { aggregateReport, buildRanking, clampPeriod, dayKeyBr, endOfDayKey, startOfDayKey } from "../utils/campaign-report-aggregate"
 import { matchesFilters, sanitizeFilters } from "../utils/campaign-report-filters"
 import { agentCampaignSummaries } from "./sales-agent-dashboard"
+import { orderedColumns } from "@/features/funnel/board"
+import { getFunnelBoard } from "@/features/funnel/services/funnel-board-service"
 
 /**
  * Aba "Por campanha" do dashboard: o resultado de UMA campanha já disparada, no escopo do usuário
@@ -102,7 +104,7 @@ export async function campaignReport(ctx: CompanyContext, query: CampaignReportQ
         opcoes,
         agente: agentSummary?.get(campanha.id) ?? null,
         indicadoresVolume: settings.indicadoresVolume.filter((item) => item.ativo).map(({ id, nome, unidade }) => ({ id, nome, unidade })),
-        relatorio: aggregateReport(rows, { periodo: range, vigencia, sellers, prazoHoras: settings.prazoNaoEntregueHoras }),
+        relatorio: aggregateReport(rows, { periodo: range, vigencia, sellers, prazoHoras: settings.prazoNaoEntregueHoras, etapas: orderedColumns(await getFunnelBoard(ctx.companyId)).map((column) => column.key) }),
         ranking,
         metas: await reportGoals(ctx, { ...data, campaignId: new Types.ObjectId(campanha.id) }, { filtros, opcoes, sellers }, now),
     }

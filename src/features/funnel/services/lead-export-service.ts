@@ -25,7 +25,7 @@ export async function exportFunnelLeads(ctx: CompanyContext, input: LeadExportIn
     const body: string[][] = []
     for (let start = 0; start < leads.length; start += CHUNK) {
         const rows = await buildLeadRows(ctx, leads.slice(start, start + CHUNK), facts, campos, { unclosed: columns.includes("cotacaoNaoFechada") })
-        for (const row of rows) body.push(columns.map((key) => columnText(row, key, campos)))
+        for (const row of rows) body.push(columns.map((key) => columnText(row, key, campos, facts.board)))
     }
 
     const sheet = XLSX.utils.aoa_to_sheet([header, ...body])

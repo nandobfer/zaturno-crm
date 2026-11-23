@@ -12,16 +12,20 @@ import { resolvePeriod } from "../utils/period"
 import { indicator } from "../utils/trend"
 import { dashboardLeadFilter, inRange, leadIdsWhere, quoteTotal } from "./dashboard-scope"
 import { convertedValueTotal } from "./converted-value"
+import { SALE_STAGE } from "@/features/funnel/board"
+import { getFunnelBoard } from "@/features/funnel/services/funnel-board-service"
 
 /**
  * "Meus resultados" — só os MEUS números, sem comparação com outros vendedores:
- * convertido no período, taxa de conversão sobre valor, carteira em cotação, potencial em Venda
- * quente, leads sem proposta, respostas recebidas e tempo médio de resposta (minutos comerciais).
+ * convertido no período, taxa de conversão sobre valor, carteira em cotação, potencial na coluna da
+ * primeira cotação (de fábrica, Venda quente; com a automação desligada, todas as colunas em andamento),
+ * leads sem proposta (em andamento, fora da coluna de entrada), respostas recebidas e tempo médio de
+ * resposta (minutos comerciais).
  */
 
 async function convertedValue(companyId: string, leadIds: Types.ObjectId[], inicio: Date | null, fim: Date) {
     if (!leadIds.length) return 0
-    const events = await LeadEvent.find({ companyId, leadId: { $in: leadIds }, tipo: "etapa", para: "convertido", ...inRange("em", inicio, fim) }).select("leadId").lean()
+    const events = await LeadEvent.find({ companyId, leadId: { $in: leadIds }, tipo: "etapa", para: SALE_STAGE, ...inRange("em", inicio, fim) }).select("leadId").lean()
     // Soma das cotações aceitas.
     return convertedValueTotal(companyId, [...new Set(events.map((e) => String(e.leadId)))].map((id) => new Types.ObjectId(id)))
 }
@@ -80,8 +84,9 @@ export async function myResults(ctx: CompanyContext, query: DashboardQuery, now 
         averageResponse(ctx.companyId, conversationIds, period.inicio, period.fim),
         prev ? averageResponse(ctx.companyId, conversationIds, prev.inicio, prev.fim) : null,
     ])
-    const hotIds = await leadIdsWhere({ $and: [mine, { etapa: "venda_quente" }] })
-    const activeIds = await leadIdsWhere({ $and: [mine, { etapa: { $in: ["lead", "venda_quente"] } }] })
+    const { automacoes } = await getFunnelBoard(ctx.companyId)
+    const hotIds = await leadIdsWhere({ $and: [mine, automacoes.primeiraCotacao ? { etapa: automacoes.primeiraCotacao } : { emAndamento: true }] })
+    const activeIds = await leadIdsWhere({ $and: [mine, { emAndamento: true, etapa: { $ne: automacoes.entrada } }] })
     const withQuote = new Set((await Quote.find({ companyId: ctx.companyId, leadId: { $in: activeIds } }).select("leadId").lean()).map((q) => String(q.leadId)))
 
     return {

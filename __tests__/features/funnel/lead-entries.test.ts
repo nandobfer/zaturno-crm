@@ -24,6 +24,8 @@ const mocks = vi.hoisted(() => ({
   recordAudit: vi.fn(),
   publish: vi.fn(),
   isMember: vi.fn(),
+  /** Quadro da empresa no caso; `null` = o de fábrica. */
+  board: null as unknown,
 }))
 
 const chain = (value: unknown) => {
@@ -66,7 +68,24 @@ vi.mock('@/lib/db/models/Lead', () => {
     static findOneAndUpdate = (...a: unknown[]) => chain(mocks.leadFindOneAndUpdate(...a))
     static deleteOne = mocks.leadDeleteOne
   }
-  return { Lead }
+  return { Lead, OPEN_LEAD_FILTER: { emAndamento: true } }
+})
+// Quadro do funil (ZC-29): estes testes usam o de fábrica, sem banco.
+vi.mock('@/features/funnel/services/funnel-board-service', async () => {
+  const { DEFAULT_FUNNEL_BOARD, columnOf, creatableColumns } = await import('@/features/funnel/board')
+  const { DomainError } = await import('@/lib/auth/company-route')
+  return {
+    getFunnelBoard: async () => mocks.board ?? DEFAULT_FUNNEL_BOARD,
+    assertStage: (board: typeof DEFAULT_FUNNEL_BOARD, key: string) => columnOf(board, key) ?? (() => { throw new DomainError(400, `A etapa "${key}" não existe no funil desta empresa.`, 'COLUMN_NOT_FOUND') })(),
+    assertCreatableStage: (board: typeof DEFAULT_FUNNEL_BOARD, key: string) => {
+      const column = columnOf(board, key)
+      if (!column) throw new DomainError(400, `A etapa "${key}" não existe no funil desta empresa.`, 'COLUMN_NOT_FOUND')
+      if (column.tipo !== 'andamento' || !creatableColumns(board).some((item) => item.key === key)) {
+        throw new DomainError(400, `Leads não podem ser criados em ${column.nome}.`, 'COLUMN_NOT_CREATABLE')
+      }
+      return column
+    },
+  }
 })
 
 import { POST as createRoute } from '@/app/api/[slug]/leads/route'
@@ -83,7 +102,7 @@ const CONTACT = OID(2)
 const SELLER = OID(3)
 const PHONE = '5541999990000'
 
-/** `findOne` com `etapa: { $in }` é a busca do lead em andamento; com etapa string, o topo da coluna. */
+/** `findOne` com `emAndamento: true` é a busca do lead em andamento (ZC-29); sem ele, o topo da coluna. */
 let openLeads: Array<Record<string, unknown>> = []
 const matchesOpen = (filter: Record<string, unknown>) =>
   openLeads.find((lead) => (filter.clientId ? String(lead.clientId) === String(filter.clientId) : !lead.clientId && String(lead.contactId) === String(filter.contactId))) ?? null
@@ -95,9 +114,9 @@ beforeEach(() => {
   vi.clearAllMocks()
   openLeads = []
   mocks.leadSaveError = null
+  mocks.board = null
   mocks.leadFindOne.mockImplementation((filter: Record<string, unknown>) => {
-    const etapa = filter.etapa as unknown
-    if (etapa && typeof etapa === 'object') return matchesOpen(filter)
+    if (filter.emAndamento === true) return matchesOpen(filter)
     return { ordem: 100 }
   })
   mocks.leadFindOneAndUpdate.mockImplementation((filter: Record<string, unknown>, update: { $set: Record<string, unknown> }) => ({ ...openLeads.find((l) => l._id === filter._id), ...update.$set }))
@@ -223,6 +242,28 @@ describe('vínculo do contato ao cliente', () => {
     mocks.leadFindOneAndUpdate.mockImplementation((filter: Record<string, unknown>, update: { $set: Record<string, unknown> }) => ({ ...openLeads[0], ...update.$set, _id: filter._id }))
     await attachContactLeadToClient(companyCtx(['gerente']), { ...base, converter: true })
     expect(mocks.leadEventCreate).toHaveBeenCalledWith(expect.objectContaining({ tipo: 'etapa', de: 'prospeccao', para: 'lead', caminho: 'vinculo' }))
+  })
+
+  it('"Vincular e converter" segue as automações da empresa: entrada → resposta configuradas (ZC-29)', async () => {
+    const { DEFAULT_FUNNEL_BOARD } = await import('@/features/funnel/board')
+    const custom = (key: string) => ({ key, nome: key, cor: '#2563EB', icone: 'star' as const, descricao: '', tipo: 'andamento' as const, permiteCriacao: true, cancelaCotacoes: false, exigeJustificativa: false })
+    mocks.board = {
+      colunas: [...DEFAULT_FUNNEL_BOARD.colunas, custom('col-triagem'), custom('col-negociacao')],
+      ordem: ['col-triagem', 'prospeccao', 'lead', 'col-negociacao', 'venda_quente', 'convertido'],
+      automacoes: { entrada: 'col-triagem', resposta: 'col-negociacao', primeiraCotacao: 'venda_quente' },
+    }
+    openLeads = [{ _id: 'lead-temp', companyId: IDS.companyA, clientId: null, contactId: CONTACT, etapa: 'col-triagem', responsavelId: null }]
+    mocks.leadFindOneAndUpdate.mockImplementation((filter: Record<string, unknown>, update: { $set: Record<string, unknown> }) => ({ ...openLeads[0], ...update.$set, _id: filter._id }))
+    await attachContactLeadToClient(companyCtx(['gerente']), { ...base, converter: true })
+    expect(mocks.leadEventCreate).toHaveBeenCalledWith(expect.objectContaining({ tipo: 'etapa', de: 'col-triagem', para: 'col-negociacao', caminho: 'vinculo' }))
+
+    // Sem lead nenhum: o lead do cliente nasce na coluna da resposta; com ela desligada, na de entrada.
+    openLeads = []
+    await attachContactLeadToClient(companyCtx(['gerente']), { ...base, converter: true })
+    expect(mocks.leadNew).toHaveBeenLastCalledWith(expect.objectContaining({ etapa: 'col-negociacao' }))
+    mocks.board = { ...(mocks.board as object), automacoes: { entrada: 'col-triagem', resposta: null, primeiraCotacao: null } }
+    await attachContactLeadToClient(companyCtx(['gerente']), { ...base, converter: true })
+    expect(mocks.leadNew).toHaveBeenLastCalledWith(expect.objectContaining({ etapa: 'col-triagem' }))
   })
 
   it('cliente já tem lead em andamento → mescla: histórico vai para o lead do cliente e o temporário é removido', async () => {

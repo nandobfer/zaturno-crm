@@ -10,8 +10,10 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { EmptyState } from "@/components/feedback/EmptyState"
 import { ErrorState } from "@/components/feedback/ErrorState"
 import type { CompanyMemberOption } from "@/features/companies/hooks/useCompanyDirectory"
+import { DEFAULT_FUNNEL_BOARD } from "../../board"
 import { tableFilterBody, type FunnelFilters } from "../../hooks/useFunnel"
 import { useExportLeads } from "../../hooks/useFunnelBulk"
+import { useFunnelBoard } from "../../hooks/useFunnelBoard"
 import type { FunnelListState } from "../../hooks/useFunnelList"
 import { useLeadBulkFlow } from "../../hooks/useLeadBulkFlow"
 import { useLeadSelection } from "../../hooks/useLeadSelection"
@@ -43,6 +45,7 @@ interface FunnelListViewProps {
  */
 export function FunnelListView({ list, filters, onFiltersChange, members, permissions, canSkipJustification, actions }: FunnelListViewProps) {
     const { table, columns, fields, pageSize, unclosedIssue } = list
+    const board = useFunnelBoard().board ?? DEFAULT_FUNNEL_BOARD
     const rows = useMemo(() => table.data?.items ?? [], [table.data])
     const total = table.data?.total ?? 0
     const page = Math.max(1, Number(filters.pagina) || 1)
@@ -57,7 +60,7 @@ export function FunnelListView({ list, filters, onFiltersChange, members, permis
         (): LeadSelectionBody => (selection.allFilter ? { tipo: "filtro", filtros: tableFilterBody(filters) } : { tipo: "ids", ids: [...selection.ids] }),
         [filters, selection.allFilter, selection.ids],
     )
-    const flow = useLeadBulkFlow({ selection: currentSelection, onApplied: selection.clear })
+    const flow = useLeadBulkFlow({ selection: currentSelection, board, onApplied: selection.clear })
     const exporter = useExportLeads()
     const exportLeads = () =>
         exporter.mutate({ selecao: count > 0 ? currentSelection() : { tipo: "filtro", filtros: tableFilterBody(filters) }, ordem: filters.ordem || undefined, colunas: columns })
@@ -136,6 +139,7 @@ export function FunnelListView({ list, filters, onFiltersChange, members, permis
             />
             <BulkMoveDialog
                 open={flow.dialog?.kind === "mover"}
+                board={board}
                 count={count}
                 comCotacaoAberta={flow.comCotacaoAberta}
                 canSkipJustification={canSkipJustification}

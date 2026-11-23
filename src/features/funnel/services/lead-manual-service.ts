@@ -10,14 +10,15 @@ import type { CompanyContext } from "@/lib/auth/context"
 import { isCompanyMember } from "@/features/users/services/company-members"
 import { findScopedClient } from "@/features/clients/services/client-access"
 import { normalizePhone } from "@/features/clients/utils/phone"
-import { STAGE_LABEL } from "../constants"
+import { labelOf, type FunnelBoardDto } from "../board"
 import type { CreateLeadBody } from "../schemas"
 import type { LeadCardDto } from "../types"
 import { createLead, findOpenLead } from "./lead-creation-service"
 import { getLeadCard } from "./lead-query"
+import { assertCreatableStage, getFunnelBoard } from "./funnel-board-service"
 
 /**
- * Criação manual de lead (botão "+" das colunas Prospecção, Lead e Venda quente), com
+ * Criação manual de lead (botão "+" das colunas que permitem criação no quadro da empresa), com
  * `funnel.create`. Lead de cliente da base ou TEMPORÁRIO (nome + WhatsApp → contato não
  * identificado, o mesmo tipo do número desconhecido). Ninguém cria lead que não veria.
  */
@@ -41,7 +42,7 @@ export async function assertLeadInScope(ctx: CompanyContext, placement: { filial
     }
 }
 
-const alreadyInFunnel = (etapa: string) => new DomainError(409, `Já está no funil, em ${STAGE_LABEL[etapa as keyof typeof STAGE_LABEL] ?? etapa}.`, "LEAD_ALREADY_OPEN")
+const alreadyInFunnel = (board: FunnelBoardDto, etapa: string) => new DomainError(409, `Já está no funil, em ${labelOf(board, etapa)}.`, "LEAD_ALREADY_OPEN")
 
 async function resolveTemporaryBranch(ctx: CompanyContext, filialId: string | null | undefined): Promise<string | null> {
     const hasBranches = await Branch.exists({ companyId: ctx.companyId, ativa: true })
@@ -81,17 +82,19 @@ export async function ensureUnidentifiedContact(
 
 export async function createManualLead(ctx: CompanyContext, input: CreateLeadBody): Promise<LeadCardDto> {
     await dbConnect()
+    const board = await getFunnelBoard(ctx.companyId)
+    assertCreatableStage(board, input.etapa)
     const responsavelId = await resolveCreator(ctx, input.responsavelId)
 
     if (input.tipo === "cliente") {
         const client = await findScopedClient(ctx, input.clientId)
         if (client.optOut) throw new DomainError(409, "Cliente em opt-out não volta ao funil.", "CLIENT_OPT_OUT")
         const open = await findOpenLead(ctx.companyId, { clientId: client._id })
-        if (open) throw alreadyInFunnel(open.etapa)
+        if (open) throw alreadyInFunnel(board, open.etapa)
         const filialId = client.filialId ? String(client.filialId) : null
         await assertLeadInScope(ctx, { filialId, responsavelId })
         const { lead, created } = await createLead({ companyId: ctx.companyId, etapa: input.etapa, clientId: client._id, filialId, responsavelId, origem: "manual", userId: ctx.auth.userId, authId: ctx.auth.authId })
-        if (!created) throw alreadyInFunnel(lead.etapa)
+        if (!created) throw alreadyInFunnel(board, lead.etapa)
         return getLeadCard(ctx, String(lead._id))
     }
 
@@ -100,7 +103,7 @@ export async function createManualLead(ctx: CompanyContext, input: CreateLeadBod
     const contact = await ensureUnidentifiedContact(ctx, { nome: input.nome, celular: input.celular, filialId, origem: "cadastro" })
     if (contact.optOutEm) throw new DomainError(409, "Este contato pediu para não receber mensagens (opt-out).", "CONTACT_OPT_OUT")
     const open = await findOpenLead(ctx.companyId, { contactId: contact._id })
-    if (open) throw alreadyInFunnel(open.etapa)
+    if (open) throw alreadyInFunnel(board, open.etapa)
     const { lead, created } = await createLead({
         companyId: ctx.companyId,
         etapa: input.etapa,
@@ -111,6 +114,6 @@ export async function createManualLead(ctx: CompanyContext, input: CreateLeadBod
         userId: ctx.auth.userId,
         authId: ctx.auth.authId,
     })
-    if (!created) throw alreadyInFunnel(lead.etapa)
+    if (!created) throw alreadyInFunnel(board, lead.etapa)
     return getLeadCard(ctx, String(lead._id))
 }

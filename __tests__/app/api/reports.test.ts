@@ -44,6 +44,8 @@ vi.mock('@/features/dashboard/services/campaign-report', () => ({ campaignReport
 vi.mock('@/features/garimpeiro/services/opportunities-service', () => ({ listOpportunities: mocks.listOpportunities }))
 vi.mock('@/features/dashboard/services/team', () => ({ team: mocks.team }))
 vi.mock('@/features/dashboard/services/results', () => ({ results: mocks.results }))
+// Rótulos das etapas nos relatórios (ZC-29): o quadro de fábrica, sem banco.
+vi.mock('@/features/funnel/services/funnel-board-service', async () => (await import('../../helpers/funnel-board')).funnelBoardServiceMock())
 // Identidade real é coberta em report-branding.test; aqui, empresa sem logo (com o aviso que a resposta leva).
 vi.mock('@/features/reports/services/report-branding', () => ({
   resolveReportBranding: async () => ({ empresaNome: 'Acme', corPrimaria: '#0B57C4', corSecundaria: '#0B57C4', logoEmpresa: null, capa: null, logoZaturno: null, avisos: ['A empresa não tem logo cadastrado; usei o nome da empresa no lugar.'] }),

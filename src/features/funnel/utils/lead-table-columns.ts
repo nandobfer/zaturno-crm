@@ -3,7 +3,7 @@ import { ptBR } from "date-fns/locale"
 import type { CustomFieldDto } from "@/features/custom-fields/types"
 import { formatCustomFieldValue } from "@/features/custom-fields/utils/format"
 import { formatDocument } from "@/features/clients/utils/document"
-import { STAGE_LABEL } from "../constants"
+import { labelOf, type FunnelBoardDto } from "../board"
 import type { LeadRowDto } from "../types"
 import { isCustomColumn, type FixedColumnKey, type TableColumnKey } from "./lead-table"
 
@@ -39,7 +39,7 @@ export const responsibleLabel = (row: Pick<LeadRowDto, "responsavelId" | "respon
 export const idleLabel = (dias: number) => (dias === 0 ? "Hoje" : dias === 1 ? "1 dia" : `${dias} dias`)
 
 /** Texto de uma célula (planilha exportada; "—" quando vazio). */
-export function columnText(row: LeadRowDto, key: TableColumnKey, fields: readonly CustomFieldDto[]): string {
+export function columnText(row: LeadRowDto, key: TableColumnKey, fields: readonly CustomFieldDto[], board?: FunnelBoardDto): string {
     if (isCustomColumn(key)) {
         const def = fields.find((field) => `campo:${field.chave}` === key)
         return (def && formatCustomFieldValue(def, row.campos[def.chave] ?? undefined)) ?? "—"
@@ -50,7 +50,7 @@ export function columnText(row: LeadRowDto, key: TableColumnKey, fields: readonl
                 .filter(Boolean)
                 .join(" · ")
         case "etapa":
-            return STAGE_LABEL[row.etapa]
+            return labelOf(board, row.etapa)
         case "responsavel":
             return responsibleLabel(row)
         case "filial":

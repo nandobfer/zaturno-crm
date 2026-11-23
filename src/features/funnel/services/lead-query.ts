@@ -1,4 +1,5 @@
 import { Types } from "mongoose"
+import { OPEN_LEAD_FILTER } from "@/features/funnel/constants"
 import { dbConnect } from "@/lib/db"
 import { Campaign } from "@/lib/db/models/Campaign"
 import { Client } from "@/lib/db/models/Client"
@@ -15,7 +16,8 @@ import { purchaseTags, type PurchaseTag } from "@/features/clients/constants"
 import { clientPurchaseStatus, getPurchaseRules } from "@/features/clients/services/purchase-status-service"
 import { getPurchaseProfile } from "@/features/clients/services/purchase-profile-service"
 import { closedCampaignFilter } from "@/features/campaigns/utils/campaign-situation"
-import { ACTIVE_STAGES, OUTCOME_STAGES, type ActiveStage } from "../constants"
+import { OUTCOME_KEYS, SALE_STAGE, isOpenStage, kanbanColumns } from "../board"
+import { getFunnelBoard } from "./funnel-board-service"
 import type { LeadListQuery } from "../schemas"
 import type { FunnelDto, LeadCardDto, LeadEventDto } from "../types"
 import { effectiveInterest } from "../utils/interest"
@@ -73,7 +75,7 @@ export interface CardContext {
     /** Conversa por cliente (`client:{id}`) e por contato (`contact:{id}`). */
     names: Map<string, string>
     conversations: Map<string, string>
-    /** Soma das cotações abertas (valor do card em Venda quente). */
+    /** Soma das cotações abertas (valor do card nas colunas em andamento). */
     openTotals: Map<string, number>
     /** Total da cotação aceita mais recente: a conversão atual (lead reaberto e convertido de novo não soma a anterior). */
     acceptedTotals: Map<string, { total: number; em: number }>
@@ -107,8 +109,8 @@ export function toCard(lead: ILead, cc: CardContext): LeadCardDto {
             ultimaMovimentacaoEm: lead.ultimaMovimentacaoEm,
             now: cc.now,
         }),
-        // Convertido: a cotação aceita.
-        valorCotacao: lead.etapa === "venda_quente" ? (cc.openTotals.get(id) ?? null) : lead.etapa === "convertido" ? (cc.acceptedTotals.get(id)?.total ?? null) : null,
+        // Em andamento: as cotações abertas; na Venda: a cotação aceita.
+        valorCotacao: isOpenStage(lead.etapa) ? (cc.openTotals.get(id) ?? null) : lead.etapa === SALE_STAGE ? (cc.acceptedTotals.get(id)?.total ?? null) : null,
         temCotacaoAberta: cc.openQuotes.has(id),
         cotacaoDoAgente: cc.agentQuotes.has(id),
         respondeu: Boolean(lead.respondeuEm),
@@ -217,13 +219,15 @@ export async function leadDisplayNames(companyId: string, leads: Array<Pick<ILea
 
 export async function listFunnel(ctx: CompanyContext, query: LeadListQuery): Promise<FunnelDto> {
     await dbConnect()
-    const filter = await buildLeadFilter(ctx, query)
-    // Teto POR ETAPA (#303): com um teto único, a Prospecção cheia (ordens mais negativas) ocupava
-    // todo o limite e esvaziava Lead e Venda quente. Desfechos trazem os mais recentes.
+    const [filter, board] = await Promise.all([buildLeadFilter(ctx, query), getFunnelBoard(ctx.companyId)])
+    const kanban = kanbanColumns(board).map((column) => column.key)
+    const isOutcome = (etapa: string) => (OUTCOME_KEYS as readonly string[]).includes(etapa)
+    // Teto POR ETAPA (#303): com um teto único, a coluna de entrada cheia (ordens mais negativas) ocupava
+    // todo o limite e esvaziava as outras. Desfechos trazem os mais recentes.
     const stages = await Promise.all(
-        [...ACTIVE_STAGES, ...OUTCOME_STAGES].map(async (etapa) => {
+        [...kanban, ...OUTCOME_KEYS].map(async (etapa) => {
             const where = { ...filter, etapa }
-            const sort: Record<string, 1 | -1> = (OUTCOME_STAGES as readonly string[]).includes(etapa) ? { ultimaMovimentacaoEm: -1, _id: 1 } : { ordem: 1, _id: 1 }
+            const sort: Record<string, 1 | -1> = isOutcome(etapa) ? { ultimaMovimentacaoEm: -1, _id: 1 } : { ordem: 1, _id: 1 }
             const leads = (await Lead.find(where).sort(sort).limit(MAX_LEADS_PER_STAGE).lean()) as ILead[]
             const count = leads.length < MAX_LEADS_PER_STAGE ? leads.length : await Lead.countDocuments(where)
             return { etapa, leads, count }
@@ -234,8 +238,8 @@ export async function listFunnel(ctx: CompanyContext, query: LeadListQuery): Pro
     const cc = await loadCardContext(ctx.companyId, leads)
     const cards = leads.map((lead) => toCard(lead, cc)).filter((card) => query.interesseMin === undefined || card.interesse >= query.interesseMin)
 
-    const colunas = Object.fromEntries(
-        ACTIVE_STAGES.map((stage) => {
+    const colunas: FunnelDto["colunas"] = Object.fromEntries(
+        kanban.map((stage) => {
             let list = cards.filter((card) => card.etapa === stage)
             if (query.ordenar === "interesse") list = [...list].sort((a, b) => b.interesse - a.interesse || a.ordem - b.ordem)
             const emCotacao = list.reduce((sum, card) => sum + (card.valorCotacao ?? 0), 0)
@@ -243,9 +247,8 @@ export async function listFunnel(ctx: CompanyContext, query: LeadListQuery): Pro
             const total = query.interesseMin === undefined ? (counts.get(stage) ?? list.length) : list.length
             return [stage, { cards: list, total, emCotacao }]
         }),
-    ) as FunnelDto["colunas"]
-    const outcomes = (stage: (typeof OUTCOME_STAGES)[number]) =>
-        cards.filter((card) => card.etapa === stage).sort((a, b) => b.ultimaMovimentacaoEm.localeCompare(a.ultimaMovimentacaoEm))
+    )
+    const outcomes = (stage: string) => cards.filter((card) => card.etapa === stage).sort((a, b) => b.ultimaMovimentacaoEm.localeCompare(a.ultimaMovimentacaoEm))
     return { colunas, desfechos: { perdido: outcomes("perdido"), opt_out: outcomes("opt_out") } }
 }
 
@@ -259,7 +262,7 @@ export async function getClientLead(ctx: CompanyContext, clientId: string): Prom
     if (!ctx.can("funnel.view") || !Types.ObjectId.isValid(clientId)) return null
     await dbConnect()
     const filter = { ...(await leadScopeFilter(ctx)), clientId: new Types.ObjectId(clientId) }
-    const lead = ((await Lead.findOne({ ...filter, etapa: { $in: ["prospeccao", "lead", "venda_quente"] } }).lean()) ??
+    const lead = ((await Lead.findOne({ ...filter, ...OPEN_LEAD_FILTER }).lean()) ??
         (await Lead.findOne(filter).sort({ ultimaMovimentacaoEm: -1 }).lean())) as ILead | null
     if (!lead) return null
     return toCard(lead, await loadCardContext(ctx.companyId, [lead]))
@@ -283,4 +286,3 @@ export async function listLeadEvents(ctx: CompanyContext, leadId: string): Promi
     }))
 }
 
-export type { ActiveStage }

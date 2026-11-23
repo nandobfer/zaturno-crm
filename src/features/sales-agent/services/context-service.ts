@@ -1,4 +1,5 @@
 import { Types } from "mongoose"
+import { OPEN_LEAD_FILTER } from "@/features/funnel/constants"
 import { format, subMonths } from "date-fns"
 import { ptBR } from "date-fns/locale"
 import { dbConnect } from "@/lib/db"
@@ -28,6 +29,9 @@ import { loadSalesAgentSettings } from "./settings-service"
 import { agentCompanyContext } from "./system-context"
 import { getStockSettings } from "@/features/stock/services/stock-service"
 import { hasConsultableKnowledge } from "../knowledge/search-service"
+import { agentStages, labelOf, type FunnelBoardDto } from "@/features/funnel/board"
+import { getFunnelBoard } from "@/features/funnel/services/funnel-board-service"
+import { inAgentStage } from "../utils/rules"
 
 /**
  * Monta o contexto do Agente Vendedor (SOMENTE servidor) — a lista POSITIVA do que vai ao serviço
@@ -37,7 +41,6 @@ import { hasConsultableKnowledge } from "../knowledge/search-service"
 
 const HISTORY_LIMIT = 30
 const PROFILE_TIMEOUT_MS = 12_000
-const ACTIVE_STAGES = ["prospeccao", "lead", "venda_quente"] as const
 
 const monthYear = (value: string | Date | null | undefined) => (value ? format(new Date(value), "MMMM 'de' yyyy", { locale: ptBR }) : null)
 
@@ -57,7 +60,7 @@ export async function activeCards(companyId: string): Promise<KnowledgeCard[]> {
 /** Lead em andamento do cliente (ou do contato não identificado). */
 export async function openLeadFor(companyId: string, conversation: Pick<IConversation, "clientId" | "contactId">) {
     const filter = conversation.clientId ? { clientId: conversation.clientId } : { contactId: conversation.contactId }
-    return Lead.findOne({ companyId: new Types.ObjectId(companyId), etapa: { $in: [...ACTIVE_STAGES] }, ...filter }).sort({ createdAt: -1 }).lean()
+    return Lead.findOne({ companyId: new Types.ObjectId(companyId), ...OPEN_LEAD_FILTER, ...filter }).sort({ createdAt: -1 }).lean()
 }
 
 async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
@@ -125,9 +128,13 @@ function historyLine(message: IMessage): AgentContext["historico"][number] | nul
 }
 
 /** Por que o agente não pode enviar cotação neste atendimento (`null` = pode). */
-export function quoteBlocker(clientId: unknown, leadStage: string | null): string | null {
+export function quoteBlocker(clientId: unknown, leadStage: string | null, board?: FunnelBoardDto): string | null {
     if (!clientId) return "o contato não está vinculado a um cliente"
-    if (leadStage && leadStage !== "prospeccao" && leadStage !== "lead") return "o lead não está em Prospecção ou Lead"
+    const stages = board ? agentStages(board) : undefined
+    if (leadStage && !inAgentStage(leadStage, stages)) {
+        const names = (stages ?? ["prospeccao", "lead"]).map((key) => labelOf(board, key)).join(" ou ")
+        return `o lead não está em ${names}`
+    }
     return null
 }
 
@@ -167,12 +174,13 @@ export async function buildAgentContext(input: ContextInput): Promise<{ context:
     ])
     const config = input.configOverride ?? settings.config
     const catalog = await loadAgentCatalog(companyId, config.conhecimento.familiaAtributo)
-    const [perfil, lead, contactMemories, history, campanha] = await Promise.all([
+    const [perfil, lead, contactMemories, history, campanha, board] = await Promise.all([
         loadPurchaseProfile(companyId, conversation.clientId, input.segmento, input.grupo, catalog),
         openLeadFor(companyId, conversation),
         input.contactMemories ? Promise.resolve(formatSimulatedContactBlock(input.contactMemories)) : getMemoryContext(companyId, channels.contato).then((result) => result.block),
         input.history ? Promise.resolve(input.history) : loadHistory(companyId, conversation._id, input.excludeMessageIds ?? []),
         loadCampaign(companyId, conversation._id),
+        getFunnelBoard(companyId),
     ])
     const nome = contact?.nome ?? ""
     const context: AgentContext = {
@@ -187,11 +195,11 @@ export async function buildAgentContext(input: ContextInput): Promise<{ context:
         familiaRotulo: catalog.familyAttribute?.rotulo ?? null,
         contato: { nome, primeiroNome: firstName(nome), identificado: Boolean(conversation.clientId), cargo: contact?.cargo || null },
         cliente: client ? { nome: client.nomeFantasia || client.razaoSocial, cidade: client.cidade || null, uf: client.uf || null } : null,
-        lead: lead ? { etapa: lead.etapa } : null,
+        lead: lead ? { etapa: labelOf(board, lead.etapa) } : null,
         campanha,
         perfil,
         historico: history,
-        cotacaoIndisponivel: quoteBlocker(conversation.clientId, lead?.etapa ?? null),
+        cotacaoIndisponivel: quoteBlocker(conversation.clientId, lead?.etapa ?? null, board),
         estoque: stock.ativo,
         baseConhecimento,
     }
