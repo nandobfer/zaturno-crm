@@ -41,6 +41,32 @@ export function resolveTarget(id: string, root: ParentNode = document): TargetRe
     return { id, state: "missing" }
 }
 
+/** Marca das camadas do próprio realce e do painel do guia: mudanças dentro delas não disparam nova busca. */
+export const GUIDE_OVERLAY_ATTRIBUTE = "data-guide-overlay"
+
+/**
+ * Só mudanças estruturais trocam QUAL elemento é realçado (nó entrou/saiu, aba/seção abriu ou fechou, marca trocada).
+ * `style` e `class` ficam de fora de propósito: as animações infinitas do Framer Motion (halo do botão do assistente,
+ * pulso do realce) mudam `style` a cada quadro, e observá-las fazia a busca ser cancelada e remarcada para sempre. A
+ * posição não depende disto: é relida a cada quadro por `useHighlightTargets`.
+ */
+export const STRUCTURE_ATTRIBUTES = ["hidden", "aria-hidden", "inert", "data-state", GUIDE_ATTRIBUTE] as const
+
+const insideOverlay = (node: Node) => {
+    const element = node instanceof Element ? node : node.parentElement
+    return Boolean(element?.closest(`[${GUIDE_OVERLAY_ATTRIBUTE}]`))
+}
+
+/** Observa mudanças estruturais do `body`, ignorando as que acontecem dentro das camadas do realce. */
+export function observeStructure(onChange: () => void): () => void {
+    if (typeof MutationObserver === "undefined") return () => {}
+    const observer = new MutationObserver((records) => {
+        if (records.some((record) => !insideOverlay(record.target))) onChange()
+    })
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: [...STRUCTURE_ATTRIBUTES] })
+    return () => observer.disconnect()
+}
+
 /** Ids `data-guide` visíveis agora (contexto da tela enviado ao assistente). */
 export function visibleGuideIds(root: ParentNode = document, limit = 150): string[] {
     const ids = new Set<string>()
@@ -65,14 +91,14 @@ export function waitForTargets(ids: readonly string[], timeoutMs: number, signal
         const finish = () => {
             if (done) return
             done = true
-            observer.disconnect()
+            stop()
             clearTimeout(timer)
             resolve(resolveAll())
         }
-        const observer = new MutationObserver(() => {
+        // O MutationObserver já entrega as mudanças em lote (uma chamada por tarefa); só as estruturais contam.
+        const stop = observeStructure(() => {
             if (resolveAll().every((item) => item.state !== "missing")) finish()
         })
-        observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "aria-hidden", "inert", "class", "style", GUIDE_ATTRIBUTE] })
         const timer = setTimeout(finish, timeoutMs)
         signal?.addEventListener("abort", finish, { once: true })
     })

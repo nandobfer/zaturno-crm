@@ -60,6 +60,7 @@ function SelectionToolbar({ nonce, rota, passo, initial }: { nonce: string; rota
             <HighlightLayer items={hoverItems} testId="selection-hover" />
             <motion.div
                 data-guide-toolbar=""
+                data-guide-overlay=""
                 role="region"
                 aria-label="Modo de seleção do guia"
                 initial={{ opacity: 0, y: reduceMotion ? 0 : -12 }}
