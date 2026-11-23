@@ -11,7 +11,8 @@ import { useBillingEvents, useReprocessEvent } from "@/features/billing/hooks/us
 import type { BillingEventDto } from "@/features/billing/types"
 import { formatDayTime } from "@/features/company-plan/utils/format"
 
-const RESULT: Record<BillingEventDto["resultado"], { label: string; appearance: "success" | "neutral" | "danger" }> = {
+const RESULT: Record<BillingEventDto["resultado"], { label: string; appearance: "success" | "neutral" | "danger" | "information" }> = {
+    processando: { label: "Processando", appearance: "information" },
     processado: { label: "Processado", appearance: "success" },
     ignorado: { label: "Ignorado", appearance: "neutral" },
     falha: { label: "Falha", appearance: "danger" },

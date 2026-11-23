@@ -202,8 +202,31 @@ async function activatePlan(sub: SubDoc, now: Date): Promise<void> {
         await BillingSubscription.updateOne({ _id: old._id }, { $set: { vigente: false, ...(agenda ? { cancelamentoAgendadoPara: agenda } : {}) } })
         if (agenda && !old.cancelamentoAgendadoPara) await audit(companyId, old, "AGENDAR_CANCELAMENTO", { cancelamentoAgendadoPara: agenda, motivo: "Substituída por outra assinatura" })
     }
-    await BillingSubscription.updateOne({ _id: sub._id }, { $set: { vigente: true } })
     await applySubscribedPlan(companyId, { planoId: sub.planoId, ciclo: sub.ciclo, desde: sub.periodoInicio ?? now }, "Assinatura contratada")
+    // Só depois do plano aplicado: se a aplicação falhar, a assinatura continua `vigente: false` e o reenvio (ou o
+    // "Reprocessar") termina a ativação (`needsActivation`).
+    await BillingSubscription.updateOne({ _id: sub._id }, { $set: { vigente: true } })
+}
+
+/**
+ * A contratação foi registrada mas o plano não chegou a ser aplicado (falha no meio do processamento): assinatura de
+ * plano ainda renovando, não vigente, sem cancelamento agendado (a substituída por troca de ciclo tem) e sem outra
+ * assinatura vigente mais nova.
+ */
+async function needsActivation(sub: SubDoc): Promise<boolean> {
+    if (sub.tipo !== "plano" || sub.vigente || sub.cancelamentoAgendadoPara) return false
+    if (sub.estado !== "ativa" && sub.estado !== "em_retentativa") return false
+    const newer = await BillingSubscription.findOne({ companyId: sub.companyId, tipo: "plano", vigente: true, _id: { $ne: sub._id }, ancora: { $gt: sub.ancora } }).lean<SubDoc>()
+    return !newer
+}
+
+async function finishActivation(sub: SubDoc, now: Date): Promise<boolean> {
+    if (!(await needsActivation(sub))) return false
+    const companyId = String(sub.companyId)
+    await activatePlan(sub, now)
+    await audit(companyId, sub, "CRIAR", { ciclo: sub.ciclo, valorCentavos: sub.valorCentavos, periodo: { inicio: sub.periodoInicio, fim: sub.periodoFim }, retomada: true })
+    loggerFor({ companyId }).warn({ subscriptionId: sub.subscriptionId }, "[billing] Ativação do plano concluída na nova tentativa")
+    return true
 }
 
 /** Encerra o acesso (plano volta ao padrão ou à sobreposição; vagas saem do limite). */
@@ -219,7 +242,10 @@ export async function endAccess(sub: SubDoc, now: Date, motivo: string): Promise
 async function onContracted(event: NormalizedEvent, origin: Origin, ctx: ProcessContext, now: Date): Promise<ProcessResult> {
     const { sub, created } = await ensureSubscription(event, origin, ctx, now)
     await recordPayment(event, sub, ctx.gatewayId)
-    if (!created) return done("Contratação já registrada", origin.companyId)
+    if (!created) {
+        if (await finishActivation(sub, now)) return done("Ativação do plano concluída na nova tentativa", origin.companyId)
+        return done("Contratação já registrada", origin.companyId)
+    }
     if (sub.tipo === "plano") await activatePlan(sub, now)
     else notifyTotalChanged(origin.companyId, "usuarios")
     await audit(origin.companyId, sub, "CRIAR", { ciclo: sub.ciclo, valorCentavos: sub.valorCentavos, periodo: { inicio: sub.periodoInicio, fim: sub.periodoFim } })
@@ -363,9 +389,12 @@ export async function processBillingEvent(event: NormalizedEvent, ctx: ProcessCo
     let result: ProcessResult
     switch (event.tipo) {
         case "contratada":
-            // Reenvio da contratação (id novo pelo dashboard): não reaplica o plano.
+            // Reenvio da contratação (retentativa do gateway, "Reprocessar" ou id novo pelo dashboard): não reaplica o
+            // plano já ativo, mas termina a ativação que falhou no meio.
             await recordPayment(event, sub, ctx.gatewayId)
-            result = done("Contratação já registrada", companyId)
+            result = (await finishActivation(sub, now))
+                ? done("Ativação do plano concluída na nova tentativa", companyId)
+                : done("Contratação já registrada", companyId)
             break
         case "renovada":
             result = await onRenewed(event, sub, ctx, now)

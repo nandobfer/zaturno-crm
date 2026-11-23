@@ -87,7 +87,7 @@ async function runEvent(gatewayId: PaymentGatewayId, event: NormalizedEvent, con
         const result = await processBillingEvent(event, contextFor(gatewayId, configuredMode))
         await BillingEvent.updateOne(
             { gateway: gatewayId, eventId: event.eventId },
-            { $set: { resultado: result.resultado, motivo: result.motivo, companyId: result.companyId, tipo: event.tipo, processadoEm: new Date() } },
+            { $set: { resultado: result.resultado, motivo: result.motivo, companyId: result.companyId, tipo: event.tipo, processadoEm: new Date(), processandoDesde: null } },
         )
         await announce({ eventId: event.eventId, resultado: result.resultado })
         return { status: 200, body: { received: true, resultado: result.resultado } }
@@ -95,7 +95,7 @@ async function runEvent(gatewayId: PaymentGatewayId, event: NormalizedEvent, con
         const motivo = error instanceof Error ? error.message : "Falha ao processar o evento"
         const companyId = typeof event.metadata?.companyId === "string" ? event.metadata.companyId : undefined
         loggerFor({ companyId, module: "billing-webhook" }).error({ err: error, eventId: event.eventId, tipo: event.tipo }, "[billing] Falha ao processar o evento do gateway")
-        await BillingEvent.updateOne({ gateway: gatewayId, eventId: event.eventId }, { $set: { resultado: "falha", motivo, processadoEm: new Date() } })
+        await BillingEvent.updateOne({ gateway: gatewayId, eventId: event.eventId }, { $set: { resultado: "falha", motivo, processadoEm: new Date(), processandoDesde: null } })
         await recordAudit({
             companyId: companyId ?? null,
             userId: "system",
@@ -129,10 +129,14 @@ export async function handlePaymentsWebhook(gatewayId: PaymentGatewayId, input: 
     if (!event) return { status: 200, body: { received: true, resultado: "ignorado" } }
 
     await dbConnect()
+    const now = new Date()
     const existing = await BillingEvent.findOne({ gateway: gatewayId, eventId: event.eventId }).lean<IBillingEvent>()
-    if (existing && existing.resultado !== "falha") return { status: 200, body: { received: true, resultado: existing.resultado } }
+    if (existing && (existing.resultado === "processado" || existing.resultado === "ignorado")) {
+        return { status: 200, body: { received: true, resultado: existing.resultado } }
+    }
     if (existing) {
-        await BillingEvent.updateOne({ _id: existing._id }, { $inc: { tentativas: 1 }, $set: { payload: json } })
+        // Falha real (ou processamento abandonado) é retentável; em curso, a entrega repetida espera (503).
+        if (!(await claimEvent(existing._id, now, { payload: json }))) return IN_PROGRESS
     } else {
         try {
             await BillingEvent.create({
@@ -141,19 +145,40 @@ export async function handlePaymentsWebhook(gatewayId: PaymentGatewayId, input: 
                 modo: event.modo,
                 eventoBruto: event.eventoBruto,
                 tipo: event.tipo,
-                resultado: "falha",
+                resultado: "processando",
                 motivo: "Em processamento",
+                processandoDesde: now,
                 tentativas: 1,
                 payload: json,
-                recebidoEm: new Date(),
+                recebidoEm: now,
             })
         } catch (error) {
-            // Outra entrega do mesmo evento está sendo processada agora: o gateway tenta de novo mais tarde.
-            if ((error as { code?: number }).code === 11000) return { status: 503, body: { received: false } }
+            // Outra entrega do mesmo evento acabou de começar: o gateway tenta de novo mais tarde.
+            if ((error as { code?: number }).code === 11000) return IN_PROGRESS
             throw error
         }
     }
     return runEvent(gatewayId, event, settings.modo)
+}
+
+/** Prazo do processamento em curso: acima dele (rota com `maxDuration` de 60 s), a execução foi abandonada e pode ser retomada. */
+export const PROCESSING_LEASE_MS = 2 * 60 * 1000
+
+const IN_PROGRESS: IntakeResponse = { status: 503, body: { received: false } }
+
+/**
+ * Reivindica o evento para processar (atômico): só uma execução por vez. Vale para a falha real e para o
+ * processamento abandonado (sem resposta há mais que o prazo); em curso dentro do prazo, devolve `false`.
+ */
+async function claimEvent(id: IBillingEvent["_id"], now: Date, extra: Record<string, unknown> = {}): Promise<boolean> {
+    const result = await BillingEvent.updateOne(
+        {
+            _id: id,
+            $or: [{ resultado: "falha" }, { resultado: "processando", processandoDesde: { $lt: new Date(now.getTime() - PROCESSING_LEASE_MS) } }],
+        },
+        { $set: { resultado: "processando", processandoDesde: now, ...extra }, $inc: { tentativas: 1 } },
+    )
+    return result.modifiedCount > 0
 }
 
 /** "Reprocessar" (tela da integração): só eventos com falha, a partir do corpo guardado. */
@@ -166,7 +191,7 @@ export async function reprocessBillingEvent(id: string, actor: { userId: string;
     const event = webhookCodecOf(gatewayId).normalizeEvent(record.payload)
     if (!event) throw new DomainError(409, "O corpo guardado deste evento não pode ser lido", "EVENT_UNREADABLE")
     const settings = await loadPaymentsSettings()
-    await BillingEvent.updateOne({ _id: record._id }, { $inc: { tentativas: 1 } })
+    if (!(await claimEvent(record._id, new Date()))) throw new DomainError(409, "Este evento já está sendo processado", "EVENT_IN_PROGRESS")
     await recordAudit({
         userId: actor.userId,
         authId: actor.authId,

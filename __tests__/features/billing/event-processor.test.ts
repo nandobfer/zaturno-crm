@@ -118,6 +118,31 @@ describe('contratação (ZC-23, §8.1)', () => {
     expect(mocks.payments.docs).toHaveLength(1)
   })
 
+  it('falha ao aplicar o plano: a assinatura fica não vigente e o reenvio do MESMO evento (retentativa ou "Reprocessar") termina a ativação', async () => {
+    const event = ev('contratada')
+    mocks.apply.mockRejectedValueOnce(new Error('banco fora'))
+    await expect(processBillingEvent(event, ctx)).rejects.toThrow('banco fora')
+    expect(sub()).toMatchObject({ vigente: false, estado: 'ativa' })
+    const retry = await processBillingEvent(event, ctx)
+    expect(retry).toEqual({ resultado: 'processado', motivo: 'Ativação do plano concluída na nova tentativa', companyId: COMPANY })
+    expect(mocks.apply).toHaveBeenCalledTimes(2)
+    expect(mocks.apply).toHaveBeenLastCalledWith(COMPANY, { planoId: 'terra', ciclo: 'mensal', desde: T0 }, 'Assinatura contratada')
+    expect(sub().vigente).toBe(true)
+    expect(mocks.audit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'Assinatura', acao: 'CRIAR', depois: expect.objectContaining({ retomada: true }) }))
+    expect(mocks.payments.docs).toHaveLength(1)
+    // Depois de ativada, o reenvio não reaplica.
+    mocks.apply.mockClear()
+    expect((await processBillingEvent(event, ctx)).motivo).toBe('Contratação já registrada')
+    expect(mocks.apply).not.toHaveBeenCalled()
+  })
+
+  it('a assinatura antiga substituída na troca de ciclo nunca volta a valer num reenvio da contratação dela', async () => {
+    mocks.subs.docs.push({ _id: 'b00000000000000000000001', companyId: COMPANY, gateway: 'abacatepay', tipo: 'plano', subscriptionId: 'subs_old', estado: 'ativa', vigente: false, cancelamentoAgendadoPara: JAN, periodoFim: JAN, ancora: T0, planoId: 'terra', quantidade: 1, ultimoEventoEm: null })
+    const result = await processBillingEvent(ev('contratada', { subscriptionId: 'subs_old', checkoutId: 'bill_old' }), ctx)
+    expect(result.motivo).toBe('Contratação já registrada')
+    expect(mocks.apply).not.toHaveBeenCalled()
+  })
+
   it('bloco de vagas: soma ao limite (avisa o indicador), sem mexer no plano', async () => {
     mocks.intents = billingCollection([], [intent({ tipo: 'vagas', quantidade: 3 })])
     await processBillingEvent(ev('contratada', { quantidade: 3 }), ctx)

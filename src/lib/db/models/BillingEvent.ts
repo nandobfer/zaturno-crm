@@ -5,7 +5,8 @@ import mongoose, { Schema, type Model, type Types } from "mongoose"
  * (as retentativas automáticas repetem o `id`). O corpo fica guardado por 90 dias para o "Reprocessar"
  * da tela da integração; o CPF/CNPJ já chega mascarado pelo gateway.
  */
-export type BillingEventResult = "processado" | "ignorado" | "falha"
+/** `processando`: uma entrega está em curso (com `processandoDesde`); entregas repetidas esperam até o prazo. */
+export type BillingEventResult = "processado" | "ignorado" | "falha" | "processando"
 
 export interface IBillingEvent {
     _id: Types.ObjectId
@@ -18,6 +19,7 @@ export interface IBillingEvent {
     resultado: BillingEventResult
     motivo: string | null
     tentativas: number
+    processandoDesde: Date | null
     payload: unknown
     recebidoEm: Date
     processadoEm: Date | null
@@ -31,9 +33,10 @@ const billingEventSchema = new Schema<IBillingEvent>(
         eventoBruto: { type: String, required: true },
         tipo: { type: String, required: true },
         companyId: { type: Schema.Types.ObjectId, ref: "Company", default: null, index: true },
-        resultado: { type: String, enum: ["processado", "ignorado", "falha"], required: true },
+        resultado: { type: String, enum: ["processado", "ignorado", "falha", "processando"], required: true },
         motivo: { type: String, default: null },
         tentativas: { type: Number, default: 1 },
+        processandoDesde: { type: Date, default: null },
         payload: { type: Schema.Types.Mixed, default: null },
         recebidoEm: { type: Date, required: true },
         processadoEm: { type: Date, default: null },

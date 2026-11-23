@@ -34,7 +34,7 @@ vi.mock('@/lib/payments/resolve', async () => {
 vi.mock('@/lib/integrations/debug', () => ({ integrationDebug: () => ({ response: vi.fn(), warn: vi.fn() }) }))
 
 import { POST } from '@/app/api/webhooks/payments/abacatepay/route'
-import { resetRejectionBufferForTests } from '@/features/billing/services/webhook-intake'
+import { reprocessBillingEvent, resetRejectionBufferForTests } from '@/features/billing/services/webhook-intake'
 import { ABACATEPAY_WEBHOOK_PUBLIC_KEY } from '@/lib/payments/abacatepay/signature'
 
 const payload = (id = 'log_1') =>
@@ -102,6 +102,35 @@ describe('webhook do AbacatePay (ZC-23, §8.1)', () => {
     expect(mocks.audit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'Assinatura', depois: expect.objectContaining({ falha: 'banco fora' }) }))
     expect((await POST(request(payload()))).status).toBe(200)
     expect(mocks.events.docs[0]).toMatchObject({ resultado: 'processado', tentativas: 2 })
+  })
+
+  it('entrega repetida enquanto a primeira ainda processa: 503 sem executar em paralelo; depois do prazo, retoma', async () => {
+    let release!: () => void
+    mocks.process.mockImplementationOnce(() => new Promise((resolve) => (release = () => resolve({ resultado: 'processado', motivo: null, companyId: null }))))
+    const first = POST(request(payload()))
+    await vi.waitFor(() => expect(mocks.process).toHaveBeenCalledTimes(1))
+    expect(mocks.events.docs[0]).toMatchObject({ resultado: 'processando' })
+    expect((await POST(request(payload()))).status).toBe(503)
+    expect(mocks.process).toHaveBeenCalledTimes(1)
+    release()
+    expect((await first).status).toBe(200)
+    expect(mocks.events.docs[0]).toMatchObject({ resultado: 'processado', processandoDesde: null })
+    // Processamento abandonado (a função caiu sem responder): passado o prazo, a próxima entrega retoma.
+    mocks.events.docs[0]!.resultado = 'processando'
+    mocks.events.docs[0]!.processandoDesde = new Date('2026-11-23T11:55:00Z')
+    expect((await POST(request(payload()))).status).toBe(200)
+    expect(mocks.process).toHaveBeenCalledTimes(2)
+  })
+
+  it('"Reprocessar" não roda evento em curso (409) e só aceita falha real', async () => {
+    mocks.process.mockRejectedValueOnce(new Error('banco fora'))
+    await POST(request(payload()))
+    const id = mocks.events.docs[0]!._id as string
+    mocks.events.docs[0]!.resultado = 'processando'
+    mocks.events.docs[0]!.processandoDesde = new Date()
+    await expect(reprocessBillingEvent(id, { userId: 'u', authId: 'a' })).rejects.toMatchObject({ status: 409 })
+    mocks.events.docs[0]!.resultado = 'falha'
+    expect(await reprocessBillingEvent(id, { userId: 'u', authId: 'a' })).toEqual({ resultado: 'processado', motivo: null })
   })
 
   it('evento ignorado (empresa inexistente, outro modo…) responde 2xx; JSON inválido responde 400', async () => {

@@ -92,7 +92,7 @@ export interface BillingEventDto {
     evento: string
     tipo: string
     modo: string
-    resultado: "processado" | "ignorado" | "falha"
+    resultado: "processado" | "ignorado" | "falha" | "processando"
     motivo: string | null
     empresa: { id: string; nome: string | null } | null
     recebidoEm: string

@@ -118,7 +118,10 @@ dentro da requisição:
 
 1. Verifica segredo (atual e anterior dos dois modos) + HMAC do corpo bruto → senão **401** sem efeito.
 2. JSON inválido → 400. `checkout.*`, desconhecido ou `apiVersion ≠ 2` → ignorado (200).
-3. Idempotência pelo `id` do evento: já processado/ignorado → 200; com falha anterior → reprocessa.
+3. Idempotência pelo `id` do evento: já processado/ignorado → 200; com falha anterior → reprocessa. O evento em curso
+   fica `processando` (com `processandoDesde`): a entrega repetida (ou o "Reprocessar") recebe 503/409 e não roda em
+   paralelo; passado o prazo de 2 min (rota com `maxDuration` de 60 s), o processamento é tido como abandonado e pode
+   ser retomado. A reivindicação é atômica (`updateOne` condicional).
 4. `processBillingEvent` (também usado pelo "Reprocessar"): empresa pela intenção, pelo metadata ou pela assinatura;
    empresa inexistente → ignorado; evento de outro modo → ignorado.
 5. Falha → `resultado: "falha"`, log `error` com `companyId`, auditoria e **500** (o gateway tenta de novo).
@@ -135,6 +138,10 @@ dentro da requisição:
 | `cancelada` por nós/dashboard (`NOW`) ou portal (`NEXT_CYCLE`) | Acesso até o fim do período pago | Idem |
 | `cancelada` por reembolso, contestação ou retentativas esgotadas | Corte imediato; volta ao padrão (ou sobreposição) | Saem na hora |
 | `cancelada` por causa não listada (Q2) | `NEXT_CYCLE` → fim do período; `NOW` → corte imediato ("Sua assinatura foi encerrada.") | Idem |
+
+Contratação interrompida: a assinatura só vira `vigente` depois de o plano ser aplicado. Se a aplicação falhar, o
+reenvio (retentativa do gateway ou "Reprocessar") encontra a assinatura de plano ativa, não vigente e sem cancelamento
+agendado e termina a ativação (auditoria `CRIAR` com `retomada: true`); a substituída numa troca de ciclo nunca volta.
 
 Ordem: `cancelada`/`encerrada` são terminais; evento mais velho que `ultimoEventoEm` não muda nada (exceto o
 cancelamento, que sempre vence). Reenvio manual (id novo) não reaplica a contratação; pagamento é único por
