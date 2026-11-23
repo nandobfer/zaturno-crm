@@ -2,7 +2,8 @@ import type { IRole } from "@/features/roles/types"
 
 /**
  * Origem do perfil na lista da empresa (ZC-26):
- * - `dono`: o perfil GLOBAL de quem criou a empresa (ou o Administrador) — só leitura, selecionável em Usuários;
+ * - `dono`: o perfil de referência de quem criou a empresa — o mais alto dela no vínculo; sem ele, o global mais alto
+ *   ou o Administrador — só leitura, selecionável em Usuários;
  * - `sincronizado`: clone de um global que ainda segue o original;
  * - `empresa`: perfil da empresa (criado nela ou clone já destacado).
  */

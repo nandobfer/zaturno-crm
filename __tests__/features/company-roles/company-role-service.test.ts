@@ -14,6 +14,7 @@ import { getBootstrapRolePermissions } from '@/lib/permissions/bootstrap-roles'
 import { buildAuthContext, buildCompanyContext } from '@/lib/auth/context'
 import {
   createCompanyRole,
+  companyRoleOptionIds,
   deleteCompanyRole,
   getCompanyRole,
   listCompanyRoleOptions,
@@ -39,6 +40,26 @@ function gerenteCtx(companyId: string = A, extra: string[] = []) {
 }
 
 const companyClone = (companyId: string, slug: string) => env.Role.rows.find((row) => row.companyId === companyId && row.slug === slug)!
+
+const OWNER = 'dddddddddddddddddddddd01'
+
+/** Contexto do Gerente numa empresa cujo dono é `OWNER` (o perfil do dono vem do vínculo dele, semeado à parte). */
+function ownerCtx(companyId: string = A, extra: string[] = []) {
+  const role = makeRoleRow('gerente', { _id: 'f00000000000000000000001', posicao: 2, permissoes: [...getBootstrapRolePermissions('gerente'), ...EDIT_KEYS, ...extra] })
+  return buildCompanyContext(buildAuthContext(makeUser([], [vinculo(companyId, [IDS.branch1])], { cargos: [role] })), makeCompany(companyId, { criadaPor: OWNER }))!
+}
+
+/** Vínculo do dono: `localRoles` são os perfis DESTA empresa; `globalRoles`, os globais da atribuição. */
+function seedOwner(companyId: string, localRoles: string[], globalRoles: string[] = []) {
+  env.User.seed({ _id: OWNER, authId: 'auth-dono' })
+  env.assignments.set('auth-dono', { roles: globalRoles, extra: { empresas: [{ companyId, filiais: [], regionais: [], cargos: localRoles }] } })
+}
+
+/** Administrador global (coringa): enxerga e edita qualquer perfil da empresa, inclusive acima do dono. */
+function adminCtx(companyId: string = A) {
+  const role = makeRoleRow('admin', { _id: 'f00000000000000000000009' })
+  return buildCompanyContext(buildAuthContext(makeUser([], [vinculo(companyId, [IDS.branch1])], { cargos: [role] })), makeCompany(companyId, { criadaPor: OWNER }))!
+}
 
 beforeEach(async () => {
   env.reset()
@@ -189,5 +210,80 @@ describe('op\u00e7\u00f5es da tela Usu\u00e1rios da empresa', () => {
     expect(options.find((option) => option.id === ids.admin)).toMatchObject({ bloqueado: true, motivo: 'hierarquia' })
     expect(options.find((option) => option.id === companyClone(A, 'vendedor')._id)).toMatchObject({ bloqueado: false })
     expect(options.some((option) => option.id === ids.vendedor)).toBe(false)
+  })
+})
+
+describe('perfil de referência do dono (D3)', () => {
+  it('dono com perfil da empresa: ele é o topo (uma vez), o global não aparece e nada fica acima dele', async () => {
+    const diretoria = companyClone(A, 'diretoria')
+    seedOwner(A, [diretoria._id], [ids.admin!])
+
+    const { roles, total } = await listCompanyRoles(ownerCtx())
+    expect(roles.map((role) => [role.slug, role.origem])).toEqual([
+      ['diretoria', 'dono'],
+      ['gerente', 'sincronizado'],
+      ['supervisor', 'sincronizado'],
+      ['vendedor', 'sincronizado'],
+    ])
+    expect(roles[0]).toMatchObject({ _id: diretoria._id, somenteLeitura: true })
+    expect(roles.filter((role) => role._id === diretoria._id)).toHaveLength(1)
+    expect(roles.some((role) => role.slug === 'admin')).toBe(false)
+    expect(total).toBe(roles.length)
+    expect(await getCompanyRole(ownerCtx(), diretoria._id)).toMatchObject({ origem: 'dono', somenteLeitura: true })
+  })
+
+  it('perfil no mesmo nível ou acima do dono não aparece na lista, no detalhe nem nas opções', async () => {
+    const diretoria = companyClone(A, 'diretoria')
+    seedOwner(A, [diretoria._id])
+    const acima = env.Role.seed({ companyId: A, slug: 'conselho', nome: 'Conselho', permissoes: ['funnel.view'], escopos: ['empresa'], ativo: true, origemRoleId: null, sincronizado: false, posicaoHierarquia: 0 })[0]!
+    const mesmoNivel = env.Role.seed({ companyId: A, slug: 'vice', nome: 'Vice', permissoes: ['funnel.view'], escopos: ['empresa'], ativo: true, origemRoleId: null, sincronizado: false, posicaoHierarquia: 1 })[0]!
+
+    const { roles } = await listCompanyRoles(ownerCtx())
+    expect(roles.map((role) => role.slug)).toEqual(['diretoria', 'gerente', 'supervisor', 'vendedor'])
+    await expect(getCompanyRole(ownerCtx(), acima._id)).rejects.toMatchObject({ status: 404, code: 'ROLE_NOT_FOUND' })
+    await expect(getCompanyRole(ownerCtx(), mesmoNivel._id)).rejects.toMatchObject({ status: 404, code: 'ROLE_NOT_FOUND' })
+
+    const options = await listCompanyRoleOptions(ownerCtx())
+    expect(options.map((option) => option.id)).toEqual([diretoria._id, ...['gerente', 'supervisor', 'vendedor'].map((slug) => companyClone(A, slug)._id)])
+    expect(new Set(options.map((option) => option.id)).size).toBe(options.length)
+
+    const allowed = await companyRoleOptionIds(ownerCtx())
+    expect(allowed.has(acima._id)).toBe(false)
+    expect(allowed.has(mesmoNivel._id)).toBe(false)
+    expect(allowed.has(diretoria._id)).toBe(true)
+  })
+
+  it('dono só com perfil global: o topo é o global e o perfil da empresa do mesmo nível fica de fora', async () => {
+    seedOwner(A, [], [ids.gerente!])
+
+    const { roles } = await listCompanyRoles(ownerCtx())
+    expect(roles.map((role) => [role.slug, role.origem])).toEqual([
+      ['gerente', 'dono'],
+      ['supervisor', 'sincronizado'],
+      ['vendedor', 'sincronizado'],
+    ])
+    expect(roles[0]).toMatchObject({ _id: ids.gerente, somenteLeitura: true })
+    expect(roles.some((role) => role._id === companyClone(A, 'gerente')._id)).toBe(false)
+    expect(roles.some((role) => role.slug === 'diretoria')).toBe(false)
+  })
+
+  it('o perfil do dono da empresa é só leitura para quem está acima dele (editar, excluir e reordenar)', async () => {
+    const diretoria = companyClone(A, 'diretoria')
+    seedOwner(A, [diretoria._id])
+
+    await expect(updateCompanyRole(adminCtx(), diretoria._id, { nome: 'Outro nome' })).rejects.toMatchObject({ status: 403, code: 'OWNER_ROLE_READ_ONLY' })
+    await expect(deleteCompanyRole(adminCtx(), diretoria._id)).rejects.toMatchObject({ status: 403, code: 'OWNER_ROLE_READ_ONLY' })
+    await expect(reorderCompanyRoles(adminCtx(), [diretoria._id, companyClone(A, 'gerente')._id])).rejects.toMatchObject({ status: 403, code: 'OWNER_ROLE_READ_ONLY' })
+    expect(companyClone(A, 'diretoria').nome).toBe(diretoria.nome)
+    expect(env.Role.rows.some((row) => row._id === diretoria._id)).toBe(true)
+  })
+
+  it('quem está acima do dono ainda edita o perfil que a leitura esconde e recebe o que foi salvo', async () => {
+    const diretoria = companyClone(A, 'diretoria')
+    seedOwner(A, [diretoria._id])
+    const acima = env.Role.seed({ companyId: A, slug: 'conselho', nome: 'Conselho', permissoes: ['funnel.view'], escopos: ['empresa'], ativo: true, origemRoleId: null, sincronizado: false, posicaoHierarquia: 0 })[0]!
+
+    await expect(getCompanyRole(adminCtx(), acima._id)).rejects.toMatchObject({ status: 404, code: 'ROLE_NOT_FOUND' })
+    expect(await updateCompanyRole(adminCtx(), acima._id, { nome: 'Conselho Geral' })).toMatchObject({ _id: acima._id, nome: 'Conselho Geral' })
   })
 })

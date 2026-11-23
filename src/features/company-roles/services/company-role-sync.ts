@@ -98,7 +98,7 @@ export async function syncGlobalRoleCreated(globalId: string, actor?: Actor): Pr
     for (const company of companies) {
         const companyId = String(company._id)
         try {
-            const teto = ceilingOf(await resolveOwnerRoleRow(company, globals))
+            const teto = ceilingOf(await resolveOwnerRoleRow({ companyId, criadaPor: company.criadaPor ?? null }, globals))
             if (!isCloneCandidate(global, teto, new Set((company.perfisIgnorados ?? []).map(String)))) continue
             if (await Role.exists({ companyId: company._id, origemRoleId: global._id })) continue
             // Perfil próprio da empresa com o mesmo slug: o clone ganha sufixo em vez de colidir para sempre.

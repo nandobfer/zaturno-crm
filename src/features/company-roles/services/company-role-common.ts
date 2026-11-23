@@ -4,6 +4,9 @@ import { dbConnect } from "@/lib/db"
 import { Role } from "@/lib/db/models/Role"
 import { comPosicao } from "@/lib/db/models/RoleHierarchy"
 import { User } from "@/lib/db/models/User"
+import { companyLinksOf } from "@/lib/auth/assignment"
+import { withCompanyRoles } from "@/lib/auth/company-roles"
+import type { CrmRoleLike } from "@/lib/auth/access"
 import { ADMIN_ROLE_SLUG } from "@/lib/permissions/bootstrap-roles"
 import { stripCompanyForbiddenKeys } from "@/lib/permissions/company-role-tree"
 import { scopes } from "@/lib/permissions/scopes"
@@ -17,6 +20,35 @@ export const COMPANY_ROLES_SYSTEM_USER = "system-company-roles"
 
 /** Documento cru de um perfil GLOBAL, já com a posição da hierarquia. */
 export interface GlobalRoleRow {
+    _id: Types.ObjectId
+    slug: string
+    nome: string
+    descricao?: string
+    cor?: string
+    permissoes: string[]
+    escopos?: string[]
+    ativo: boolean
+    posicao: number
+}
+
+/** Documento cru de um perfil da EMPRESA, com a posição da hierarquia dela. */
+interface CompanyOwnerRoleDoc {
+    _id: Types.ObjectId
+    slug: string
+    nome: string
+    descricao?: string
+    cor?: string
+    permissoes: string[]
+    escopos?: string[]
+    ativo: boolean
+    posicaoHierarquia?: number | null
+}
+
+/**
+ * Perfil de REFERÊNCIA do dono: pode ser um perfil GLOBAL (Administração) ou um perfil DESTA empresa. A posição já vem
+ * normalizada — hierarchy global para o global, `posicaoHierarquia` para o da empresa — para comparar com os perfis dela.
+ */
+export interface OwnerRoleRow {
     _id: Types.ObjectId
     slug: string
     nome: string
@@ -42,27 +74,83 @@ function highest(rows: readonly GlobalRoleRow[]): GlobalRoleRow | null {
     return [...rows].filter((row) => row.ativo !== false).sort((a, b) => rolePosition(roleLikeOfRow(a)) - rolePosition(roleLikeOfRow(b)))[0] ?? null
 }
 
+/** Mais alto primeiro entre os perfis da empresa (a posição já veio de `posicaoHierarquia`). */
+function highestScoped(rows: readonly CrmRoleLike[]): CrmRoleLike | null {
+    return [...rows].filter((row) => row.ativo !== false).sort((a, b) => rolePosition(a) - rolePosition(b))[0] ?? null
+}
+
+const ownerRowOfGlobal = (row: GlobalRoleRow): OwnerRoleRow => ({
+    _id: row._id,
+    slug: row.slug,
+    nome: row.nome,
+    descricao: row.descricao,
+    cor: row.cor,
+    permissoes: [...row.permissoes],
+    escopos: row.escopos ? [...row.escopos] : undefined,
+    ativo: row.ativo !== false,
+    posicao: row.posicao,
+})
+
+const ownerRowOfCompany = (row: CompanyOwnerRoleDoc): OwnerRoleRow => ({
+    _id: row._id,
+    slug: row.slug,
+    nome: row.nome,
+    descricao: row.descricao,
+    cor: row.cor,
+    permissoes: [...row.permissoes],
+    escopos: row.escopos ? [...row.escopos] : undefined,
+    ativo: row.ativo !== false,
+    posicao: row.posicaoHierarquia ?? Number.POSITIVE_INFINITY,
+})
+
 /**
- * Perfil de REFERÊNCIA do dono (D3): o perfil global ativo mais alto de quem criou a empresa (`criadaPor`); sem
- * `criadaPor` (empresa da Administração) ou sem perfil global ativo, o perfil padrão do sistema — o Administrador
- * (`*` de `BOOTSTRAP_ROLES`), o mais alto da hierarquia.
+ * Perfil de REFERÊNCIA do dono (D3): o perfil ativo mais alto que quem criou a empresa (`criadaPor`) tem DENTRO dela —
+ * os perfis da empresa no vínculo (`users.atribuicao.extra.empresas[].cargos`, carregados por `withCompanyRoles`, que já
+ * descarta inativo e perfil de outra empresa). Sem perfil da empresa no vínculo, o global ativo mais alto dele; sem
+ * `criadaPor` (empresa da Administração) ou sem perfil ativo, o perfil padrão do sistema — o Administrador (`*` de
+ * `BOOTSTRAP_ROLES`), o mais alto da hierarquia.
  */
-export async function resolveOwnerRoleRow(company: { criadaPor?: string | null }, globals: readonly GlobalRoleRow[]): Promise<GlobalRoleRow | null> {
+export async function resolveOwnerRoleRow(
+    company: { companyId: string; criadaPor?: string | null },
+    globals: readonly GlobalRoleRow[],
+): Promise<OwnerRoleRow | null> {
+    const companyId = String(company.companyId)
     if (company.criadaPor && Types.ObjectId.isValid(company.criadaPor)) {
         const profile = (await User.findById(company.criadaPor).select("authId").lean()) as { authId?: string } | null
         if (profile?.authId) {
-            const ids = new Set((await getAssignment(profile.authId)).roles)
-            const top = highest(globals.filter((row) => ids.has(String(row._id))))
-            if (top) return top
+            const assignment = await getAssignment(profile.authId)
+            const link = companyLinksOf(assignment).find((item) => item.companyId === companyId)
+            // Perfil do dono DENTRO da empresa: a mesma regra do vínculo (ZC-17), nunca o global quando há perfil dela.
+            const [scoped] = await withCompanyRoles([{ companyId, filiais: [], regionais: [], cargos: link?.cargos ?? [] }])
+            const localTop = highestScoped((scoped?.roles ?? []).filter((role) => role.companyId === companyId))
+            if (localTop) {
+                // `withCompanyRoles` já garantiu ativo e da empresa; a leitura do documento completa o que o DTO usa.
+                const doc = (await Role.findOne({ _id: localTop.id, companyId }).lean()) as unknown as CompanyOwnerRoleDoc | null
+                if (doc) return ownerRowOfCompany(doc)
+            }
+            const ids = new Set(assignment.roles)
+            const globalTop = highest(globals.filter((row) => ids.has(String(row._id))))
+            if (globalTop) return ownerRowOfGlobal(globalTop)
         }
     }
     const coringas = globals.filter((row) => row.permissoes.includes(WILDCARD))
-    return coringas.find((row) => row.slug === ADMIN_ROLE_SLUG) ?? coringas[0] ?? null
+    const padrao = coringas.find((row) => row.slug === ADMIN_ROLE_SLUG) ?? coringas[0] ?? null
+    return padrao ? ownerRowOfGlobal(padrao) : null
 }
 
-/** Teto do nascimento: só os globais ESTRITAMENTE abaixo dele viram perfis da empresa. Sem dono resolvido, nenhum teto. */
-export function ceilingOf(owner: GlobalRoleRow | null): number {
-    return owner ? rolePosition(roleLikeOfRow(owner)) : Number.NEGATIVE_INFINITY
+/** Teto do nascimento: só os perfis ESTRITAMENTE abaixo dele entram na empresa. Sem dono resolvido, nenhum teto. */
+export function ceilingOf(owner: OwnerRoleRow | null): number {
+    return owner ? rolePosition(toRoleLike(owner)) : Number.NEGATIVE_INFINITY
+}
+
+/**
+ * O perfil entra na leitura da empresa? Só os ESTRITAMENTE abaixo do perfil de referência do dono; o próprio perfil do
+ * dono nunca duplica (ele é renderizado uma vez, como “Do dono”). Perfil no mesmo nível ou acima fica fora da lista, do
+ * detalhe e das opções de Usuários.
+ */
+export function isBelowOwner(role: RoleLike, owner: OwnerRoleRow | null): boolean {
+    if (!owner) return true
+    return role.id !== String(owner._id) && rolePosition(role) > ceilingOf(owner)
 }
 
 /** O global entra (ou entraria) na empresa: abaixo do teto, sem coringa e fora dos ignorados. */

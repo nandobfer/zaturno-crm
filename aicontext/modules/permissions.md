@@ -52,7 +52,8 @@ generalizados** (vários escopos definidos pela aplicação, em vez do escopo fi
   escopos `filial`/`carteira`); vínculo sem perfil = valem os globais (todo usuário antigo continua igual). Fora da
   empresa (`/inicio`, Administração, Aprender, rotas `withAuthRoute`) valem só os globais. O acesso à empresa
   (`companyAccess`) continua decidido pelos globais.
-  - **D1 (ZC-26):** nenhum perfil dado pela empresa — inclusive o perfil do dono, que é global — abre outra empresa.
+  - **D1 (ZC-26):** nenhum perfil dado pela empresa — inclusive o perfil de referência do dono, ainda que seja um
+    perfil da própria empresa — abre outra empresa.
     `getRolesByIds` devolve a empresa dona (`CrmRoleLike.companyId`); a atribuição usa `getGlobalRolesByIds` (só
     `companyId: null`) em `getAccessControl` e no Visualizar como; `withCompanyRoles` descarta do vínculo o perfil de
     outra empresa. Usuário só com perfis da empresa fica `companyAccess = "linked"`.
@@ -72,7 +73,10 @@ generalizados** (vários escopos definidos pela aplicação, em vez do escopo fi
     empresa em `cargos` globais e perfil de outra empresa no vínculo (400 `INVALID_ROLES`).
 - **Tela Perfis da empresa (ZC-26):** `/[slug]/perfis` (`company.roles.view`/`company.roles.edit`) edita os perfis com
   `companyId` da empresa: ordem própria (= hierarquia, `posicaoHierarquia`), clones sincronizados dos globais e o
-  perfil do dono em leitura. Ninguém edita perfil no próprio nível ou acima (P2), a árvore não mostra Administração
+  perfil de referência do dono em leitura. A referência é o perfil ativo mais alto de quem criou a empresa **dentro
+  dela** (perfil da empresa no vínculo; sem ele, o global mais alto ou o Administrador); nada no mesmo nível ou acima
+  dele aparece na lista, no detalhe (404) nem nas opções de perfil da tela Usuários. Ninguém edita perfil no próprio
+  nível ou acima (P2), a árvore não mostra Administração
   nem Integrações (`company-role-tree.ts`) e ninguém concede o que não tem — nem chave (403 `UNGRANTABLE`) nem
   alcance de dados: tirar do perfil uma restrição de escopo que quem edita tem dá 403 `SCOPE_ESCALATION`. Regras
   completas em `company-users.md`, "Perfis da empresa".

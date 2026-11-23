@@ -23,13 +23,15 @@ import type { IRole } from "@/features/roles/types"
 import { companyRoleCreateSchema, companyRoleUpdateSchema, type CompanyRoleCreateData, type CompanyRoleUpdateData } from "../schemas"
 import type { CompanyRoleDto, CompanyRolesListDto } from "../types"
 import { ensureCompanyRoles } from "./company-role-bootstrap"
-import { cloneContentOf, contentSnapshot, loadGlobalRoleRows, notifyCompanyRolesChanged, resolveOwnerRoleRow, type GlobalRoleRow } from "./company-role-common"
+import { cloneContentOf, contentSnapshot, isBelowOwner, loadGlobalRoleRows, notifyCompanyRolesChanged, resolveOwnerRoleRow, type GlobalRoleRow, type OwnerRoleRow } from "./company-role-common"
 
 /**
  * Perfis da EMPRESA (ZC-26) — tela `/{slug}/perfis` e opções da tela Usuários da empresa.
  *
  * - Tudo por `{ _id, companyId }`: perfil de outra empresa (ou global) → 404.
- * - O perfil do DONO (global, D3) aparece em leitura e é selecionável em Usuários; esta API nunca o altera (403).
+ * - O perfil do DONO (D3) aparece em leitura e é selecionável em Usuários; esta API nunca o altera (403). O dono é o
+ *   perfil ativo mais alto de quem criou a empresa DENTRO dela (perfil da empresa no vínculo); sem ele, o global mais
+ *   alto ou o Administrador. Nada no mesmo nível ou acima do dono aparece na lista, no detalhe (404) nem nas opções.
  * - A ordem da empresa É a hierarquia dela (P1, `posicaoHierarquia`). Quem tem `company.roles.edit` mexe só nos
  *   perfis ABAIXO do seu perfil mais alto nesta empresa (P2).
  * - Permissões: ninguém acrescenta o que não tem (403 `UNGRANTABLE`); Administração/Integrações e `*` nunca
@@ -105,11 +107,11 @@ async function membersInCompany(companyId: string): Promise<Map<string, number>>
     return counts
 }
 
-async function ownerRow(ctx: CompanyContext, globals?: GlobalRoleRow[]): Promise<GlobalRoleRow | null> {
-    return resolveOwnerRoleRow({ criadaPor: ctx.company.criadaPor ?? null }, globals ?? (await loadGlobalRoleRows()))
+async function ownerRow(ctx: CompanyContext, globals?: GlobalRoleRow[]): Promise<OwnerRoleRow | null> {
+    return resolveOwnerRoleRow({ companyId: ctx.companyId, criadaPor: ctx.company.criadaPor ?? null }, globals ?? (await loadGlobalRoleRows()))
 }
 
-function ownerDto(owner: GlobalRoleRow, members: ReadonlyMap<string, number>): CompanyRoleDto {
+function ownerDto(owner: OwnerRoleRow, members: ReadonlyMap<string, number>): CompanyRoleDto {
     const coringa = owner.permissoes.includes(WILDCARD)
     return {
         _id: String(owner._id),
@@ -164,17 +166,18 @@ async function companyRows(companyId: string): Promise<CompanyRoleRow[]> {
     return rows.sort((a, b) => positionOf(a) - positionOf(b) || a.nome.localeCompare(b.nome))
 }
 
-/** Lista: o perfil do dono no topo (leitura) e os perfis da empresa na ordem (= hierarquia) dela. */
+/** Lista: o perfil do dono no topo (leitura) e SÓ os perfis estritamente abaixo dele, na ordem (= hierarquia) da empresa. */
 export async function listCompanyRoles(ctx: CompanyContext, query: CompanyRoleListQuery = {}): Promise<CompanyRolesListDto> {
     await ensureCompanyRoles(ctx.companyId, { userId: ctx.auth.userId, authId: ctx.auth.authId })
     await dbConnect()
     const [globals, rows, members] = await Promise.all([loadGlobalRoleRows(), companyRows(ctx.companyId), membersInCompany(ctx.companyId)])
     const owner = await ownerRow(ctx, globals)
     const globalNames = new Map(globals.map((row) => [String(row._id), row.nome]))
+    const visible = rows.filter((row) => isBelowOwner(companyRoleLike(row), owner))
     const keep = matches(query)
     const roles = [
         ...(owner && keep({ nome: owner.nome, descricao: owner.descricao, ativo: owner.ativo !== false }) ? [ownerDto(owner, members)] : []),
-        ...rows.filter(keep).map((row) => toDto(ctx, row, members, globalNames)),
+        ...visible.filter(keep).map((row) => toDto(ctx, row, members, globalNames)),
     ]
     return { roles, total: roles.length }
 }
@@ -187,7 +190,7 @@ async function loadCompanyRoleDoc(ctx: CompanyContext, id: string): Promise<Comp
     return role
 }
 
-/** O id é o do perfil do dono? (a API da empresa nunca o altera.) */
+/** O id é o do perfil do dono (global ou da própria empresa)? (a API da empresa nunca o altera.) */
 async function assertNotOwner(ctx: CompanyContext, id: string) {
     const owner = await ownerRow(ctx)
     if (owner && String(owner._id) === id) throw ownerReadOnly()
@@ -199,7 +202,11 @@ async function namesOf(authIds: Array<string | undefined>): Promise<(authId?: st
     return (authId?: string) => perfis.find((perfil) => perfil.authId === authId)?.nome ?? null
 }
 
-export async function getCompanyRole(ctx: CompanyContext, id: string): Promise<CompanyRoleDto> {
+/**
+ * Detalhe do perfil. `includeOutsideOwner` é só para as mutações internas (PATCH/RESTARAR): quem está acima do dono
+ * ainda pode editar um perfil que a leitura da empresa esconde, e a resposta devolve o que foi salvo.
+ */
+async function companyRoleDetail(ctx: CompanyContext, id: string, includeOutsideOwner: boolean): Promise<CompanyRoleDto> {
     assertObjectId(id)
     await dbConnect()
     const globals = await loadGlobalRoleRows()
@@ -208,12 +215,18 @@ export async function getCompanyRole(ctx: CompanyContext, id: string): Promise<C
     if (owner && String(owner._id) === id) return ownerDto(owner, members)
     const role = await loadCompanyRoleDoc(ctx, id)
     const row = role.toObject()
+    // Perfil no mesmo nível ou acima do dono não existe para a leitura da empresa.
+    if (!includeOutsideOwner && !isBelowOwner(companyRoleLike(row), owner)) throw roleNotFound()
     const nomePor = await namesOf([row.createdBy, row.updatedBy])
     return {
         ...toDto(ctx, row, members, new Map(globals.map((item) => [String(item._id), item.nome]))),
         createdByNome: nomePor(row.createdBy),
         updatedByNome: nomePor(row.updatedBy),
     }
+}
+
+export async function getCompanyRole(ctx: CompanyContext, id: string): Promise<CompanyRoleDto> {
+    return companyRoleDetail(ctx, id, false)
 }
 
 function assertCompanyKeys(permissoes: readonly string[] | undefined) {
@@ -331,7 +344,7 @@ export async function updateCompanyRole(ctx: CompanyContext, id: string, body: u
     Object.assign(role, data)
     // Normaliza (escopos/permissões) antes de comparar: sem mudança real, nada é gravado nem destacado.
     await role.validate()
-    if (JSON.stringify(antes) === JSON.stringify(contentSnapshot(role.toObject()))) return getCompanyRole(ctx, id)
+    if (JSON.stringify(antes) === JSON.stringify(contentSnapshot(role.toObject()))) return companyRoleDetail(ctx, id, true)
 
     const destacou = role.sincronizado === true
     if (destacou) role.sincronizado = false
@@ -340,7 +353,7 @@ export async function updateCompanyRole(ctx: CompanyContext, id: string, body: u
     const row = role.toObject()
     await audit(ctx, id, "ATUALIZAR", { ...antes, ...(destacou ? { sincronizado: true } : {}) }, { ...contentSnapshot(row), ...(destacou ? { sincronizado: false } : {}) })
     await afterChange(ctx, id, destacou ? "destacar" : "editar")
-    return getCompanyRole(ctx, id)
+    return companyRoleDetail(ctx, id, true)
 }
 
 export async function deleteCompanyRole(ctx: CompanyContext, id: string): Promise<{ id: string }> {
@@ -363,7 +376,8 @@ export async function deleteCompanyRole(ctx: CompanyContext, id: string): Promis
 
 /**
  * Reordena por SPLICE (como a tela global): os perfis enviados reocupam, na ordem nova, as posições que já tinham.
- * Todo perfil que muda de posição precisa estar abaixo de quem reordena (P2); o perfil do dono não entra.
+ * Todo perfil que muda de posição precisa estar abaixo de quem reordena (P2); o perfil do dono (mesmo quando é um perfil
+ * da empresa) não entra.
  */
 export async function reorderCompanyRoles(ctx: CompanyContext, pedida: string[]): Promise<{ alterados: number }> {
     if (new Set(pedida).size !== pedida.length) throw new DomainError(400, "A ordem tem perfis repetidos", "DUPLICATED")
@@ -421,12 +435,13 @@ export async function restoreCompanyRole(ctx: CompanyContext, id: string): Promi
     await role.save()
     await audit(ctx, id, "ATUALIZAR", antes, { ...contentSnapshot(role.toObject()), sincronizado: true, origem: "restaurar-do-global" })
     await afterChange(ctx, id, "restaurar")
-    return getCompanyRole(ctx, id)
+    return companyRoleDetail(ctx, id, true)
 }
 
 /**
- * Perfis que a tela Usuários da empresa oferece: os perfis ATIVOS da empresa + o perfil do dono (D3/regra 4), com
- * o bloqueio da regra de concessão do perfix (hierarquia e chaves sensíveis) de quem está atribuindo.
+ * Perfis que a tela Usuários da empresa oferece: os perfis ATIVOS da empresa ABAIXO do perfil de referência do dono + o
+ * próprio perfil do dono (D3/regra 4), com o bloqueio da regra de concessão do perfix (hierarquia e chaves sensíveis) de
+ * quem está atribuindo.
  */
 export async function listCompanyRoleOptions(ctx: CompanyContext): Promise<AssignableRoleDto[]> {
     await ensureCompanyRoles(ctx.companyId, { userId: ctx.auth.userId, authId: ctx.auth.authId })
@@ -434,7 +449,7 @@ export async function listCompanyRoleOptions(ctx: CompanyContext): Promise<Assig
     const [rows, owner] = await Promise.all([companyRows(ctx.companyId), ownerRow(ctx)])
     const options: Array<{ like: RoleLike; descricao: string | null }> = [
         ...(owner && owner.ativo !== false ? [{ like: toRoleLike(owner), descricao: owner.descricao || null }] : []),
-        ...rows.filter((row) => row.ativo !== false).map((row) => ({ like: companyRoleLike(row), descricao: row.descricao || null })),
+        ...rows.filter((row) => row.ativo !== false && isBelowOwner(companyRoleLike(row), owner)).map((row) => ({ like: companyRoleLike(row), descricao: row.descricao || null })),
     ]
     const blocked = new Map(getUnassignableRoles(catalog, ctx.auth.roles, options.map((item) => item.like)).map((item) => [item.id, item.motivo]))
     return options.map(({ like, descricao }) => ({
@@ -449,10 +464,13 @@ export async function listCompanyRoleOptions(ctx: CompanyContext): Promise<Assig
     }))
 }
 
-/** Ids que a empresa pode dar no vínculo: os perfis ATIVOS dela + o perfil do dono. */
+/** Ids que a empresa pode dar no vínculo: os perfis ATIVOS dela abaixo do dono + o perfil do dono. */
 export async function companyRoleOptionIds(ctx: CompanyContext): Promise<Set<string>> {
     await ensureCompanyRoles(ctx.companyId, { userId: ctx.auth.userId, authId: ctx.auth.authId })
     await dbConnect()
     const [rows, owner] = await Promise.all([companyRows(ctx.companyId), ownerRow(ctx)])
-    return new Set([...(owner && owner.ativo !== false ? [String(owner._id)] : []), ...rows.filter((row) => row.ativo !== false).map((row) => String(row._id))])
+    return new Set([
+        ...(owner && owner.ativo !== false ? [String(owner._id)] : []),
+        ...rows.filter((row) => row.ativo !== false && isBelowOwner(companyRoleLike(row), owner)).map((row) => String(row._id)),
+    ])
 }
