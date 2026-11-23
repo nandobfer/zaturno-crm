@@ -15,6 +15,10 @@ import { ENGRAMIND_TABS } from "@/features/engramind/constants"
 import { COURSE_LIST_SCREEN_TABS } from "@/features/learning/utils/course-filters"
 import { COURSE_SCREEN_TABS } from "@/features/learning/constants"
 import { ROLE_FORM_SCREEN_TABS } from "@/features/roles/components/RoleForm"
+import { ASSISTANT_PATH, ASSISTANT_SECTIONS } from "@/features/assistant/constants"
+import { AI_PATH, GARIMPEIRO_AI_FEATURES } from "@/features/ai/constants"
+import { LANDING_PATH, LANDING_TABS } from "@/features/integrations/components/landing/landing-form"
+import { GARIMPEIRO_FEATURE_COPY } from "@/features/ai/components/garimpeiro/GarimpeiroFeatureForm"
 import { AI_PROVIDERS } from "@/lib/ai/providers"
 import { INTEGRATIONS_BASE_PATH } from "@/lib/integrations/catalog"
 import type { GuideRouteDef } from "./routes"
@@ -70,12 +74,34 @@ const integrationScreen = (id: string, nome: string, abas: readonly ScreenTab[])
     abas,
 })
 
+const ASSISTANT_SECTION_LABELS: Record<(typeof ASSISTANT_SECTIONS)[number], string> = { geral: "Geral", ferramentas: "Ferramentas", mcps: "MCPs", skills: "Skills", memorias: "Memórias" }
+
 const INTEGRATION_TAB_ROUTES: readonly TabRouteGroup[] = [
     integrationScreen("ai", "Inteligência artificial", AI_TABS.map((id) => ({ id, label: AI_TAB_LABELS[id] }))),
     ...AI_PROVIDERS.map((provider) => integrationScreen(provider.integrationId, provider.name, AI_PROVIDER_TABS.map((id) => ({ id, label: AI_PROVIDER_TAB_LABELS[id] })))),
     integrationScreen("storage_s3", "Storage S3", STORAGE_TABS),
     integrationScreen("engramind", "Engramind", ENGRAMIND_TABS),
+    // Landing Page: a integração não tem abas, e as partes da página ficam no caminho dela (`/integracoes/landing/rodape`).
+    { pagina: `${INTEGRATIONS_BASE_PATH}/{id}/{aba}`, base: LANDING_PATH, reserva: `${INTEGRATIONS_BASE_PATH}/{id}`, titulo: "Landing Page", escopo: "global", abas: LANDING_TABS.map(({ value, label }) => ({ id: value, label })) },
 ]
+
+/** Abas dentro de uma aba de integração (`/administracao/integracoes/ai/assistente/<secao>`): seções e subagentes. */
+const nestedIntegrationScreen = (base: string, titulo: string, abas: readonly ScreenTab[]): TabRouteGroup => ({
+    pagina: `${INTEGRATIONS_BASE_PATH}/{id}/{aba}/{secao}`,
+    base,
+    reserva: base,
+    titulo,
+    escopo: "global",
+    abas,
+})
+
+const NESTED_INTEGRATION_TAB_ROUTES: readonly TabRouteGroup[] = [
+    nestedIntegrationScreen(ASSISTANT_PATH, "Inteligência artificial › Agente Assistente", ASSISTANT_SECTIONS.map((id) => ({ id, label: ASSISTANT_SECTION_LABELS[id] }))),
+    nestedIntegrationScreen(`${AI_PATH}/agente-garimpeiro`, "Inteligência artificial › Agente Garimpeiro", GARIMPEIRO_AI_FEATURES.map((id) => ({ id, label: GARIMPEIRO_FEATURE_COPY[id].label }))),
+]
+
+/** Grupos das seções dentro de uma aba de integração (assistente e garimpeiro), somados aos das integrações. */
+const ALL_INTEGRATION_TAB_ROUTES: readonly TabRouteGroup[] = [...INTEGRATION_TAB_ROUTES, ...NESTED_INTEGRATION_TAB_ROUTES]
 
 const SETTINGS_SUB_LABEL = (id: string) => SETTINGS_TABS.find((tab) => tab.id === id)?.label ?? id
 
@@ -125,7 +151,7 @@ export const TAB_ROUTE_GROUPS: readonly TabRouteGroup[] = [
         escopo: "global",
         abas: ROLE_FORM_SCREEN_TABS.filter((tab) => tab.id === "geral" || tab.id === "permissoes"),
     },
-    ...INTEGRATION_TAB_ROUTES
+    ...ALL_INTEGRATION_TAB_ROUTES
 ]
 
 /**

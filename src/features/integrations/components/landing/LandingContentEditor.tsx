@@ -1,6 +1,7 @@
 "use client"
 
 import { useImperativeHandle, useState, type Ref } from "react"
+import { useTabRoute } from "@/features/layout/tabs/useTabRoute"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { AnimatePresence, motion } from "framer-motion"
@@ -20,7 +21,7 @@ import { landingPublishSchema, type LandingContent } from "@/features/landing/sc
 import type { LandingVersionDto } from "@/features/landing/types"
 import { sameLandingContent } from "@/features/landing/utils/landing-content"
 import { LandingTabFields } from "./LandingTabFields"
-import { LANDING_TABS, landingErrorTabs, type LandingForm, type LandingTab } from "./landing-form"
+import { LANDING_PATH, LANDING_TABS, landingErrorTabs, type LandingForm, type LandingTab } from "./landing-form"
 
 /** Pedido do histórico: carregar uma versão no rascunho (com confirmação se houver alteração não publicada). */
 export interface LandingEditorHandle {
@@ -42,7 +43,10 @@ export function LandingContentEditor({ vigente, ref }: LandingContentEditorProps
     const base: LandingForm = { conteudo: vigente?.conteudo ?? DEFAULT_LANDING_CONTENT, notas: "" }
     const form = useForm<LandingForm>({ resolver: zodResolver(landingPublishSchema), defaultValues: base, mode: "onChange" })
     const { errors, isDirty, submitCount } = form.formState
-    const [tab, setTab] = useState<LandingTab>("secoes")
+    // Cada parte da página no caminho (`/administracao/integracoes/landing/rodape`, ZC-27).
+    const tabRoute = useTabRoute<LandingTab>(LANDING_PATH, LANDING_TABS.map((item) => item.value), { legacyParam: "aba" })
+    const tab: LandingTab = tabRoute.active ?? "secoes"
+    const setTab = tabRoute.go
     const [pending, setPending] = useState<{ conteudo: LandingContent; notas: string } | null>(null)
     const [unchanged, setUnchanged] = useState(false)
     const [restoredFrom, setRestoredFrom] = useState<number | null>(null)

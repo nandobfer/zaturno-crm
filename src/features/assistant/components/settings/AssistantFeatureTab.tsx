@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useState } from "react"
+import { useTabRoute } from "@/features/layout/tabs/useTabRoute"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useQueryClient } from "@tanstack/react-query"
 import { AnimatePresence, motion } from "framer-motion"
@@ -13,7 +13,7 @@ import { assistantFeatureSchema, DEFAULT_ASSISTANT_FEATURE, type AssistantFeatur
 import { useAiFeature, useAiProviderStatuses, useSaveAiFeature } from "@/features/ai/hooks/useAi"
 import { FeatureFormShell } from "@/features/ai/components/FeatureFormShell"
 import { useFeatureForm } from "@/features/ai/components/useFeatureForm"
-import { ASSISTANT_SECTIONS, type AssistantSection } from "../../constants"
+import { ASSISTANT_PATH, ASSISTANT_SECTIONS, type AssistantSection } from "../../constants"
 import { assistantKeys } from "../../hooks/useAssistantSessions"
 import { useAssistantCatalogRealtime } from "../../hooks/useAssistantSettings"
 import { AssistantGeneralSection } from "./AssistantGeneralSection"
@@ -30,23 +30,6 @@ const SECTION_ITEMS = [
     { value: "memorias", label: "Memórias", icon: Brain },
 ] as const
 
-/** Seção na URL (`?secao=`; `geral`, a padrão, é omitida), com `history.replaceState`. */
-function useSection(): [AssistantSection, (next: AssistantSection) => void] {
-    const [section, setSection] = useState<AssistantSection>(() => {
-        // A aba só desenha depois de carregar a configuração (esqueleto antes): ler a URL aqui não muda a hidratação.
-        const value = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("secao")
-        return value && (ASSISTANT_SECTIONS as readonly string[]).includes(value) ? (value as AssistantSection) : "geral"
-    })
-    const select = useCallback((next: AssistantSection) => {
-        setSection(next)
-        const url = new URL(window.location.href)
-        if (next === "geral") url.searchParams.delete("secao")
-        else url.searchParams.set("secao", next)
-        window.history.replaceState(window.history.state, "", url)
-    }, [])
-    return [section, select]
-}
-
 /**
  * Aba "Agente Assistente" (ZC-20) em Integrações › Inteligência artificial, nas seções do Agente Opex: Geral (nome
  * de exibição, provedor, modelo, reserva, título e instruções), Ferramentas (as do MCP do Zaturno, por perfil),
@@ -58,7 +41,9 @@ export function AssistantFeatureTab({ onDirtyChange, readOnly }: { onDirtyChange
     const save = useSaveAiFeature("assistant")
     const queryClient = useQueryClient()
     const { providers } = useAiProviderStatuses()
-    const [section, setSection] = useSection()
+    // Cada seção no caminho (`/administracao/integracoes/ai/assistente/memorias`, ZC-27).
+    const { active, go } = useTabRoute<AssistantSection>(ASSISTANT_PATH, ASSISTANT_SECTIONS, { legacyParam: "secao" })
+    const section: AssistantSection = active ?? "geral"
     const { form, dirty, modelValue, setModel, modelErrors, errorOf } = useFeatureForm<AssistantFeatureSettings>(zodResolver(assistantFeatureSchema), DEFAULT_ASSISTANT_FEATURE, query.data?.settings, onDirtyChange)
 
     if (query.isLoading) return <Skeleton shape="rect" height="24rem" />
@@ -88,7 +73,7 @@ export function AssistantFeatureTab({ onDirtyChange, readOnly }: { onDirtyChange
                 })()
             }
         >
-            <Tabs label="Seções do Agente Assistente" items={SECTION_ITEMS.map((item) => ({ ...item }))} value={section} onValueChange={(value) => setSection(value as AssistantSection)} activationMode="manual" className="gap-4">
+            <Tabs label="Seções do Agente Assistente" items={SECTION_ITEMS.map((item) => ({ ...item }))} value={section} onValueChange={(value) => go(value as AssistantSection)} activationMode="manual" className="gap-4">
                 <AnimatePresence mode="wait" initial={false}>
                     <TabsPanel key={section} value={section} forceMount asChild>
                         <motion.div {...tabMotionProps} className="space-y-4">

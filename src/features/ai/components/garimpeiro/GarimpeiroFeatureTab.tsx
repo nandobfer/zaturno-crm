@@ -1,6 +1,8 @@
 "use client"
 
 import { useCallback, useState } from "react"
+import { useGuardedTab, useTabRoute } from "@/features/layout/tabs/useTabRoute"
+import { AI_PATH } from "../../constants"
 import { AnimatePresence, motion } from "framer-motion"
 import { Link2, MessageSquareText, SlidersHorizontal } from "lucide-react"
 import { Tabs, TabsPanel } from "@/components/zaturno/tabs"
@@ -21,8 +23,9 @@ const ICONS: Record<GarimpeiroAiFeatureId, typeof Link2> = {
  * afins), no mesmo desenho das abas de Configurações da empresa; cada uma com provedor e modelo próprios.
  */
 export function GarimpeiroFeatureTab({ onDirtyChange, readOnly }: { onDirtyChange: (dirty: boolean) => void; readOnly: boolean }) {
-    const [sub, setSub] = useState<GarimpeiroAiFeatureId>("garimpeiro-explanation")
-    const [pending, setPending] = useState<GarimpeiroAiFeatureId | null>(null)
+    // Cada subagente no caminho (`/administracao/integracoes/ai/agente-garimpeiro/pesos`, ZC-27).
+    const route = useTabRoute<GarimpeiroAiFeatureId>(`${AI_PATH}/agente-garimpeiro`, GARIMPEIRO_AI_FEATURES)
+    const sub: GarimpeiroAiFeatureId = route.active ?? "garimpeiro-explanation"
     const [dirty, setDirty] = useState(false)
     const change = useCallback(
         (value: boolean) => {
@@ -31,11 +34,7 @@ export function GarimpeiroFeatureTab({ onDirtyChange, readOnly }: { onDirtyChang
         },
         [onDirtyChange],
     )
-    const select = (next: GarimpeiroAiFeatureId) => {
-        if (next === sub) return
-        if (dirty) setPending(next)
-        else setSub(next)
-    }
+    const { select, pendingTab, confirmDiscard, cancelDiscard } = useGuardedTab(route, dirty, () => change(false))
 
     return (
         <div className="space-y-4">
@@ -56,15 +55,7 @@ export function GarimpeiroFeatureTab({ onDirtyChange, readOnly }: { onDirtyChang
                     </TabsPanel>
                 </AnimatePresence>
             </Tabs>
-            <UnsavedChangesDialog
-                open={pending !== null}
-                onContinue={() => setPending(null)}
-                onDiscard={() => {
-                    if (pending) setSub(pending)
-                    setPending(null)
-                    change(false)
-                }}
-            />
+            <UnsavedChangesDialog open={pendingTab !== null} onContinue={cancelDiscard} onDiscard={confirmDiscard} />
         </div>
     )
 }

@@ -25,6 +25,9 @@ export const AI_FEATURE_LABELS: Record<AiFeatureId, string> = {
     assistant: "Agente Assistente",
 }
 
+/** Caminho da aba "Agente Garimpeiro" da IA, onde ficam os subagentes dela (ZC-27). */
+export const AI_PATH = "/administracao/integracoes/ai"
+
 /** Abas da página "Inteligência artificial". `provedores` (a primeira) é a padrão (omitida da URL). */
 export const AI_TABS = ["provedores", "agente-vendedor", "agente-garimpeiro", "assistente", "resumo", "transcricao", "leitura-documentos"] as const
 export type AiTab = (typeof AI_TABS)[number]
