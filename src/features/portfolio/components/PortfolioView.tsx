@@ -13,6 +13,8 @@ import { PageTabList } from "@/components/ui/page-tab-list"
 import { tabMotionProps } from "@/features/cadastros/motion/tab-motion"
 import { DEFAULT_CLIENT_BOLSAO_FILTERS, useClientBolsao } from "@/features/clients/hooks/useClientBolsao"
 import { usePermissions } from "@/features/users/hooks/usePermissions"
+import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
+import { Skeleton } from "@/components/zaturno/skeleton"
 import type { PortfolioTab as PortfolioTabValue } from "../constants"
 import { usePortfolioRealtime } from "../hooks/usePortfolio"
 import { usePortfolioTab } from "../hooks/usePortfolioUrlState"
@@ -22,7 +24,8 @@ import { PAGE_TITLES } from "@/features/layout/page-titles"
 
 /**
  * Minha carteira (issue #49): os clientes da pessoa em ordem de prioridade e, para quem tem "Ver o
- * Bolsão", a aba Bolsão com o total. A aba fica na URL (`?aba=bolsao`) e troca com animação.
+ * Bolsão", a aba Bolsão com o total. Cada aba no caminho (`/{empresa}/carteira/carteira|bolsao`, ZC-27); a base
+ * redireciona para a primeira e o endereço antigo `?aba=bolsao` para a do Bolsão.
  */
 export function PortfolioView() {
     const { can } = usePermissions()
@@ -30,7 +33,7 @@ export function PortfolioView() {
     // "Pedir mais clientes" (issue #88): no topo e, para quem não vê o Bolsão, na carteira vazia.
     const canRequestMore = can("clients.portfolio.request_more")
     const [requestsOpen, setRequestsOpen] = useState(false)
-    const { tab, setTab } = usePortfolioTab(canBolsao)
+    const { active: tab, go: setTab } = usePortfolioTab(useCompanySlug())
     // Total da aba: o Bolsão inteiro da pessoa (a mesma consulta da aba sem filtros).
     const bolsao = useClientBolsao(DEFAULT_CLIENT_BOLSAO_FILTERS, canBolsao)
     const bolsaoTotal = bolsao.data?.pages[0]?.total
@@ -45,6 +48,8 @@ export function PortfolioView() {
                     </Button>
                 )}
             </CadastroHeader>
+            {!tab && <Skeleton shape="rect" height="24rem" />}
+            {tab && (
             <Tabs value={tab} onValueChange={(value) => setTab(value as PortfolioTabValue)}>
                 {canBolsao && (
                     <PageTabList label="Minha carteira" active={tab}>
@@ -80,6 +85,7 @@ export function PortfolioView() {
                     )}
                 </AnimatePresence>
             </Tabs>
+            )}
             {canRequestMore && <MyRequestsSheet open={requestsOpen} onOpenChange={setRequestsOpen} />}
         </div>
     )

@@ -44,7 +44,7 @@ Seções da aba (`?secao=geral|ferramentas|mcps|skills|memorias`, componente `As
 | Seção | Conteúdo |
 |---|---|
 | **Geral** | Identidade, provedor/modelo/reserva, título e instruções |
-| **Ferramentas** | Árvore por domínio, com interruptor e "pede confirmação" por ferramenta. Mostra o risco e as permissões exigidas |
+| **Ferramentas** | Árvore por domínio, com interruptor e "pede confirmação" por ferramenta. Mostra o risco e as permissões exigidas. **Busca** (ZC-28, `Search` do DS, `data-guide="assistente.ferramentas.busca"`): procura no título, na descrição, no nome e no rótulo do grupo, tolerando erro de digitação (fuse.js, `filterAssistantToolTree` em `tool-tree.ts`); com termo, os grupos com resultado abrem sozinhos e mostram "n encontradas"; sem resultado, "Nenhuma ferramenta encontrada" com "Limpar busca". O termo fica na URL (`?ferramenta=`, pelo `useUrlFilters` das listas, vazio omitido) e sai ao trocar de seção. O "ligar todas" do grupo vale para o grupo inteiro, mesmo com busca (o estado e a contagem `n/total` são do grupo inteiro) |
 | **MCPs** | Servidores externos |
 | **Skills** | Criar à mão ou instalar do GitHub; ligar e desligar |
 | **Memórias** | Global, por empresa e por pessoa |
@@ -89,8 +89,17 @@ Seções da aba (`?secao=geral|ferramentas|mcps|skills|memorias`, componente `As
      `FORBIDDEN`/`NOT_FOUND` sem executar. Falha inesperada na execução (segredo ilegível, banco) grava a ação como
      **não deu certo** — nunca fica presa em "executando".
   5. O modelo nunca vê `confirmar`. A conversa continua num turno novo, com o resultado.
-- Nenhuma ferramenta decide ações pendentes nem altera a configuração do assistente. O registro da ZC-19 já deixa
+- Nenhuma ferramenta decide ações pendentes nem altera a **política** do assistente. O registro da ZC-19 já deixa
   de fora integrações, `ai/**`, tokens e criação de acesso.
+- **Configurar a empresa e os agentes pela conversa (ZC-28):** as ferramentas de escrita das Configurações, do
+  cadastro da empresa, do Agente Vendedor (seções, liga/desliga, fichas, documentos, memórias da empresa e, para perfil
+  sem restrição de empresa, as globais) e do Garimpeiro chegam de graça pelo `MCP_TOOLS` (lista em `mcp.md`). Do próprio
+  assistente, só `agente_assistente_config_ler` e `agente_assistente_config_salvar` (nome de exibição e cor do botão,
+  `integrations.ai.edit`); ferramentas desligadas e confirmações são só consulta. As destrutivas (trocar ou remover o
+  número do WhatsApp, ligar/desligar agentes, alterar o cadastro da empresa, excluir) sempre pedem confirmação.
+- **Segredos**: ferramenta com `segredos` (o token e o App Secret do WhatsApp) grava o passo com o valor trocado por
+  "definido" (`maskSecrets` no `runner.ts`) e o resumo da confirmação nunca mostra o valor. A entrada da ação pendente
+  já é cifrada.
 - **Auditoria**: toda ação grava `origem: { canal: "assistente", sessaoId, ferramenta }`. Na tela de auditoria
   aparece o selo "via Assistente", e a API aceita `origem=assistente`.
 
@@ -259,6 +268,12 @@ O turno usa a AI SDK `streamText`, como o runner do Opex, mas **roda dentro da r
       certo"); o rótulo animado é `aria-live="off"`, para o leitor de tela não anunciar cada ferramenta;
   - passo que **pede confirmação** nunca entra na linha: continua em card (`AssistantStepCard`) com o resumo e
     Confirmar/Cancelar, e quebra o bloco (os passos seguintes abrem outra linha);
+  - **arquivo gerado** (relatório em PDF, ZC-30): o passo continua na linha de atividade e, logo depois dela, aparece
+    o cartão `AssistantFileCard` (ícone, nome, tamanho, páginas e **Baixar**). O cartão vem de
+    `AssistantStepPart.arquivo` (`{ id, nome, tamanho, paginas, empresa }`, gravado na parte e enviado no `step-end`),
+    nunca de link no texto: o modelo recebe o resultado sem a URL e com a instrução de não escrever link. Baixar pede a
+    URL assinada à rota autenticada da empresa na hora do clique (`useReportDownload`), então funciona ao reabrir a
+    conversa; falha vira toast. Ver `reports.md`;
   - a mensagem enviada aparece **uma vez só**: o balão otimista sai quando chega a gravada com o mesmo
     `clientMessageId`, venha ela pelo tempo real (`assistant-session-updated` recarrega a conversa logo depois de
     gravar) ou pela linha `user-message` (`buildChatItems`). A chave do balão é o `clientMessageId`, então a troca
@@ -298,3 +313,7 @@ O turno usa a AI SDK `streamText`, como o runner do Opex, mas **roda dentro da r
 - Retenção automática de conversas (a rotina de arquivar/expurgar do Opex).
 - A pessoa ver e apagar o que o assistente lembrou sobre ela em "Meu perfil": hoje isso fica na aba do
   administrador.
+
+## Abas com caminho próprio (ZC-27)
+
+A aba **Agente Assistente** em Integrações › Inteligência artificial fica em `/administracao/integracoes/ai/assistente`, e as seções dela (**Geral, Ferramentas, MCPs, Skills, Memórias**) no caminho (`/administracao/integracoes/ai/assistente/<secao>`, ZC-27); o endereço antigo `?secao=` redireciona. Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).

@@ -14,7 +14,8 @@ export const audiencePresetInputSchema = z.object({
 export type AudiencePresetInput = z.input<typeof audiencePresetInputSchema>
 export type AudiencePresetData = z.output<typeof audiencePresetInputSchema>
 
-export const audiencePresetUpdateSchema = audiencePresetInputSchema.partial()
+/** Edição parcial. Sem `.default()`: um campo ausente não pode apagar a descrição nem reativar o público. */
+export const audiencePresetUpdateSchema = audiencePresetInputSchema.extend({ descricao: audiencePresetInputSchema.shape.descricao.unwrap(), ativo: z.boolean() }).partial()
 
 /** Nova ordem dos públicos prontos (todos os da empresa). */
 export const audiencePresetReorderSchema = z.object({ ids: z.array(z.string().regex(/^[a-f0-9]{24}$/i, "Identificador inválido")).min(1).max(200) })

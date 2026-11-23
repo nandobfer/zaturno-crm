@@ -1,3 +1,5 @@
+import type { ScreenTab } from "@/features/layout/tabs/screen-tabs"
+
 /**
  * Minha carteira (issue #49): os clientes em que a pessoa é o vendedor, em ordem de prioridade.
  * Quem não tem a carteira restrita (gerente, supervisor, Diretoria) também vê "Da equipe".
@@ -22,9 +24,13 @@ export const PORTFOLIO_ORDER_LABELS: Record<PortfolioOrder, string> = {
 // depois os Em risco e os demais pela Importância (Alta → Sem compra, #87) e, em cada trecho, a última
 // compra mais antiga primeiro e, no empate, quem está há mais tempo sem contato (#88).
 
-/** Abas da tela (`?aba=`); "Bolsão" só com "Ver o Bolsão". */
-export const PORTFOLIO_TABS = ["carteira", "bolsao"] as const
-export type PortfolioTab = (typeof PORTFOLIO_TABS)[number]
+/** Abas da tela, cada uma no caminho (`/{empresa}/carteira/bolsao`, ZC-27); "Bolsão" só com "Ver o Bolsão". */
+export const PORTFOLIO_SCREEN_TABS = [
+    { id: "carteira", label: "Minha carteira" },
+    { id: "bolsao", label: "Bolsão", permissoes: ["conversations.bolsao"] },
+] as const satisfies readonly ScreenTab[]
+export const PORTFOLIO_TABS = PORTFOLIO_SCREEN_TABS.map((tab) => tab.id)
+export type PortfolioTab = (typeof PORTFOLIO_SCREEN_TABS)[number]["id"]
 
 export const PORTFOLIO_PAGE_SIZE = 50
 

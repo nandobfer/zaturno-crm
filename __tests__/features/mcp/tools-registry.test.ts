@@ -24,14 +24,28 @@ const EXTERNAL_SEND_TOOLS = [
   'atendimento_iniciar_conversa',
 ]
 /** Ferramentas que nunca entram: criariam acesso que sobrevive ao token (conta com senha) ou ampliam privilégio. */
-const NEVER_EXPOSED = ['usuarios_criar', 'perfis_criar', 'perfis_editar']
+const NEVER_EXPOSED = [
+  'usuarios_criar',
+  'perfis_criar',
+  'perfis_editar',
+  // ZC-28: as escritas de configuração não incluem credencial de entrada nem política do próprio assistente.
+  'configuracoes_fontes_dados_token_criar',
+  'configuracoes_fontes_dados_tokens_criar',
+  'usuarios_convidar',
+  'perfis_conceder',
+  'agente_assistente_ferramentas_salvar',
+  'agente_assistente_confirmacoes_salvar',
+]
+/** Verbos que criam acesso (credencial, convite, papel ou permissão): nenhuma ferramenta pode ter um deles no nome. */
+const ACCESS_GRANTING = /(^|_)(token|tokens|convidar|convite|conceder|credencial|senha|perfis?_(criar|editar)|usuarios_criar|permissoes?_(criar|editar|salvar))(_|$)/
 const routeTools = MCP_TOOLS.filter((tool): tool is RouteToolDef => tool.kind === 'route')
 
 /**
- * Rotas que nunca entram no MCP (segredos, tokens, lote, arquivos, privilégio): ver aicontext/modules/mcp.md. Exceção
- * estreita: a integração Guias (ZC-24, `/integrations/guides/*`), que não guarda segredo.
+ * Rotas que nunca entram no MCP (segredos, tokens, lote, arquivos, privilégio): ver aicontext/modules/mcp.md. Exceções
+ * estreitas: a integração Guias (ZC-24, `/integrations/guides/*`), que não guarda segredo; e a GERAÇÃO do relatório em
+ * PDF (ZC-30, `POST /[slug]/reports/pdf`), que devolve JSON com metadados — o download (`/reports/[id]/pdf`) segue fora.
  */
-const FORBIDDEN_PATHS = [/^\/integrations(?!\/guides\/)/, /^\/ai\//, /^\/engramind/, /api-tokens/, /\/tokens/, /\/import(\/|$)/, /\/export$/, /price-imports/, /upload-url/, /\/bulk/, /assign-bulk/, /round-robin/, /\/transfer/, /\/pdf$/, /^\/view-as/, /^\/learning/, /\/media/, /\/image$/, /\/logo$/, /\/cover$/, /batch-create/, /checkin|checkout/, /^\/users\/me/]
+const FORBIDDEN_PATHS = [/^\/integrations(?!\/guides\/)/, /^\/ai\//, /^\/engramind/, /api-tokens/, /\/tokens/, /\/import(\/|$)/, /\/export$/, /price-imports/, /upload-url/, /\/bulk/, /assign-bulk/, /round-robin/, /\/transfer/, /(?<!^\/\[slug\]\/reports)\/pdf$/, /^\/view-as/, /^\/learning/, /\/media/, /\/image$/, /\/logo$/, /\/cover$/, /batch-create/, /checkin|checkout/, /^\/users\/me/]
 
 describe('registro das ferramentas do MCP', () => {
   it('nomes únicos, no padrão dominio_acao (exceto as de documentação)', () => {
@@ -53,7 +67,7 @@ describe('registro das ferramentas do MCP', () => {
     for (const tool of routeTools) {
       if (tool.method === 'GET') expect(tool.risco, tool.name).toBe('read')
       if (tool.method === 'DELETE') expect(tool.risco, tool.name).not.toBe('read')
-      if (tool.name.endsWith('_excluir') || tool.name.endsWith('_abortar')) expect(tool.risco, tool.name).toBe('destructive')
+      if (tool.name.endsWith('_excluir') || tool.name.endsWith('_abortar') || tool.name.endsWith('_remover')) expect(tool.risco, tool.name).toBe('destructive')
     }
   })
 
@@ -76,6 +90,19 @@ describe('registro das ferramentas do MCP', () => {
     for (const tool of routeTools) if (tool.path === '/users') expect(tool.method, tool.name).toBe('GET')
   })
 
+  it('ZC-28: nenhuma ferramenta de escrita cria acesso (token, convite, perfil, permissão) nem afrouxa a política do assistente', () => {
+    for (const tool of MCP_TOOLS) if (tool.risco !== 'read') expect(ACCESS_GRANTING.test(tool.name), tool.name).toBe(false)
+    const assistantWrite = MCP_TOOLS.find((tool) => tool.name === 'agente_assistente_config_salvar')!
+    expect(Object.keys(assistantWrite.input.shape).sort()).toEqual(['displayName', 'fabColor'])
+  })
+
+  it('ZC-28: o domínio configuracoes tem leitura e escrita', () => {
+    const config = MCP_TOOLS.filter((tool) => tool.dominio === 'configuracoes')
+    expect(config.some((tool) => tool.risco === 'read')).toBe(true)
+    expect(config.some((tool) => tool.risco === 'write')).toBe(true)
+    expect(config.some((tool) => tool.risco === 'destructive')).toBe(true)
+  })
+
   it('o domínio geral (sempre liberado) não tem ferramenta de dado de negócio', () => {
     const geral = MCP_TOOLS.filter((tool) => tool.dominio === 'geral')
     expect(geral.every((tool) => tool.kind === 'custom')).toBe(true)
@@ -83,6 +110,11 @@ describe('registro das ferramentas do MCP', () => {
   })
 
   it('nenhuma rota proibida é espelhada', () => {
+    // A exceção do relatório é só a geração: o download e os PDFs de proposta/cotação continuam proibidos.
+    const pdf = FORBIDDEN_PATHS.find((pattern) => pattern.source.includes('pdf'))!
+    expect(pdf.test('/[slug]/reports/[id]/pdf')).toBe(true)
+    expect(pdf.test('/[slug]/proposals/[id]/pdf')).toBe(true)
+    expect(pdf.test('/[slug]/reports/pdf')).toBe(false)
     for (const tool of routeTools) for (const pattern of FORBIDDEN_PATHS) expect(pattern.test(tool.path), `${tool.name} → ${tool.path}`).toBe(false)
   })
 

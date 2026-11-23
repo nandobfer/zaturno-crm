@@ -29,7 +29,7 @@ export function OwnCompanyDataForm({ slug, company, readOnly }: OwnCompanyDataFo
     const persist = async (input: CompanyDataInput): Promise<boolean> => {
         const saved = await save.mutateAsync({ nome: input.nome, slug: input.slug }).catch(() => null)
         if (saved && saved.slug !== slug) {
-            // A aba fica na URL (`?aba=`, escrita por `history.replaceState`): o endereço novo a preserva.
+            // A aba fica no caminho (`/{empresa}/empresa/tema`, ZC-27): o endereço novo a preserva.
             const rest = (pathname ?? "").split("/").slice(2).join("/") || "empresa"
             router.replace(`/${saved.slug}/${rest}${window.location.search}`)
         }

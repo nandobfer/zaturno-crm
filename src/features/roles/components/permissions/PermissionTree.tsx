@@ -16,6 +16,10 @@ interface PermissionTreeProps {
     /** Campo de busca no topo. */
     searchable?: boolean
     className?: string
+    /** Árvore já filtrada (ex.: perfis da empresa, ZC-26); ausente = o catálogo inteiro. */
+    nodes?: readonly PermissionBranchDef[]
+    /** Chaves do perfil que esta árvore não mostra e que continuam no perfil ao salvar (ZC-26, P3). */
+    hiddenCount?: number
 }
 
 /**
@@ -25,7 +29,7 @@ interface PermissionTreeProps {
  * `toggleNode` do `@nandobfer/perfix` — o mesmo helper do servidor, que também marca a folha
  * `view` do grupo quando uma ação filha é marcada.
  */
-export function PermissionTree({ selected, onChange, readOnly = false, searchable = true, className }: PermissionTreeProps) {
+export function PermissionTree({ selected, onChange, readOnly = false, searchable = true, className, nodes, hiddenCount = 0 }: PermissionTreeProps) {
     const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set())
     const [query, setQuery] = useState("")
 
@@ -37,8 +41,8 @@ export function PermissionTree({ selected, onChange, readOnly = false, searchabl
     const isSearching = query.trim().length > 0
 
     const modules = useMemo(
-        () => filterPermissionNodes(PERMISSION_TREE as unknown as readonly PermissionNodeDef[], query).filter(isBranch),
-        [query],
+        () => filterPermissionNodes((nodes ?? PERMISSION_TREE) as unknown as readonly PermissionNodeDef[], query).filter(isBranch),
+        [query, nodes],
     )
 
     const handleToggle = (node: PermissionNodeDef, next: boolean) => {
@@ -60,6 +64,12 @@ export function PermissionTree({ selected, onChange, readOnly = false, searchabl
             {isWildcard && (
                 <Alert appearance="danger">
                     Este perfil concede <strong>todas as permissões</strong>, inclusive as adicionadas no futuro.
+                </Alert>
+            )}
+
+            {hiddenCount > 0 && (
+                <Alert appearance="information">
+                    Este perfil tem {hiddenCount} {hiddenCount === 1 ? "permissão que você não possui" : "permissões que você não possui"}; {hiddenCount === 1 ? "ela será mantida" : "elas serão mantidas"} ao salvar.
                 </Alert>
             )}
 

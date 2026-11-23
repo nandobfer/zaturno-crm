@@ -27,6 +27,13 @@ import { adminRoleUpdateSchema, roleUpdateSchema, type RoleCreateData, type Role
 import { accentInsensitivePattern } from "@/lib/text/search"
 import { slugifyRoleName } from "../utils/slug"
 import { hasAssociatedBranch } from "../utils/has-associated-branch"
+import { logger } from "@/lib/logger"
+import {
+    syncGlobalRoleCreated,
+    syncGlobalRoleDeleted,
+    syncGlobalRoleUpdated,
+    type CompanyRoleSyncResult,
+} from "@/features/company-roles/services/company-role-sync"
 
 /**
  * Perfis (cargos) — regras de `src/app/api/roles/**` do Smart Desk sobre `@nandobfer/perfix`.
@@ -110,7 +117,8 @@ async function membersByRole(): Promise<{ users: AdminUserDto[]; byRole: Map<str
 async function loadRole(id: string): Promise<RoleDoc> {
     assertObjectId(id)
     await dbConnect()
-    const role = (await Role.findById(id)) as unknown as RoleDoc | null
+    // Só GLOBAIS: perfil da empresa (ZC-26) é da tela da empresa — por aqui, 404.
+    const role = (await Role.findOne({ _id: id, companyId: null })) as unknown as RoleDoc | null
     if (!role) throw roleNotFound()
     return role
 }
@@ -153,7 +161,7 @@ export async function listRoles(auth: AuthContext, query: RoleListQuery) {
     const completo = auth.isAdministrator || auth.canAny(["roles.view", "users.edit"])
     await dbConnect()
 
-    const filter: Record<string, unknown> = {}
+    const filter: Record<string, unknown> = { companyId: null }
     if (query.ativo !== undefined) filter.ativo = query.ativo
     const pattern = accentInsensitivePattern(query.search)
     if (pattern) {
@@ -219,7 +227,7 @@ export async function createRole(input: RoleCreateData, auth: AuthContext) {
     }
 
     await dbConnect()
-    if (await Role.findOne({ slug }).lean()) throw new DomainError(409, `Já existe um perfil com o nome "${data.nome}"`, "ROLE_EXISTS")
+    if (await Role.findOne({ slug, companyId: null }).lean()) throw new DomainError(409, `Já existe um perfil com o nome "${data.nome}"`, "ROLE_EXISTS")
 
     const role = new Role({ ...data, descricao: data.descricao || "", slug }) as unknown as RoleDoc
     role.set("_auditContext", createAuditContext(auth.authId))
@@ -248,7 +256,22 @@ export async function createRole(input: RoleCreateData, auth: AuthContext) {
         acao: "CRIAR",
         depois: { slug: role.slug, ...auditFields(role) },
     })
-    return serialize(role.toObject())
+    // ZC-26: global novo abaixo do perfil do dono vira perfil (sincronizado) nas empresas.
+    return { ...serialize(role.toObject()), ...(await companySync(() => syncGlobalRoleCreated(String(role._id), auth), String(role._id))) }
+}
+
+/**
+ * Sincronização dos perfis da empresa (ZC-26) depois da gravação global: a gravação global já valeu, então a falha
+ * não desfaz nada — volta em `sincronizacao.falhas` (a tela avisa) e o detalhe vai para o log.
+ */
+async function companySync(run: () => Promise<CompanyRoleSyncResult>, roleId: string): Promise<{ sincronizacao?: { falhas: number } }> {
+    try {
+        const result = await run()
+        return result.falhas > 0 ? { sincronizacao: { falhas: result.falhas } } : {}
+    } catch (err) {
+        logger.error({ err, roleId }, "[roles] Falha ao sincronizar os perfis das empresas com o global")
+        return { sincronizacao: { falhas: 1 } }
+    }
 }
 
 export async function updateRole(id: string, body: unknown, auth: AuthContext) {
@@ -284,7 +307,8 @@ export async function updateRole(id: string, body: unknown, auth: AuthContext) {
         antes,
         depois: auditFields(role),
     })
-    return serialize(role.toObject())
+    // ZC-26: clones ainda sincronizados seguem o global.
+    return { ...serialize(role.toObject()), ...(await companySync(() => syncGlobalRoleUpdated(id, auth), id)) }
 }
 
 export async function deleteRole(id: string, auth: AuthContext) {
@@ -318,7 +342,8 @@ export async function deleteRole(id: string, auth: AuthContext) {
         acao: "EXCLUIR",
         antes: { slug: role.slug, ...auditFields(role) },
     })
-    return { id }
+    // ZC-26: clones sincronizados se destacam (passam a ser só da empresa).
+    return { id, ...(await companySync(() => syncGlobalRoleDeleted(id, auth), id)) }
 }
 
 /**
@@ -329,7 +354,7 @@ export async function reorderRoles(pedida: string[], auth: AuthContext) {
     if (new Set(pedida).size !== pedida.length) throw new DomainError(400, "A ordem tem perfis repetidos", "DUPLICATED")
     await dbConnect()
 
-    const rows = (await Role.find({ _id: { $in: pedida } }).lean()) as unknown as RoleRow[]
+    const rows = (await Role.find({ _id: { $in: pedida }, companyId: null }).lean()) as unknown as RoleRow[]
     const byId = new Map(rows.map((row) => [String(row._id), row]))
     const ausentes = pedida.filter((id) => !byId.has(id))
     if (ausentes.length > 0) throw new DomainError(400, "Um ou mais perfis não foram encontrados", "ROLE_NOT_FOUND", ausentes)
@@ -412,7 +437,7 @@ export async function setRoleMembers(id: string, membros: string[], auth: AuthCo
     const envolvidos = [...entrantes, ...saintes]
     // Perfis globais e por empresa (ZC-17): ninguém mexe em quem tem, em alguma empresa, um perfil acima.
     const perfisDe = (user: AdminUserDto) => [...new Set([...user.cargos.map((cargo) => cargo.id), ...user.empresas.flatMap((link) => link.cargos ?? [])])]
-    const loaded = new Map((await getRolesByIds(envolvidos.flatMap(perfisDe))).map((r) => [r.id, r]))
+    const loaded = new Map<string, RoleLike>((await getRolesByIds(envolvidos.flatMap(perfisDe))).map((r) => [r.id, r]))
     const foraDoAlcance = envolvidos.filter((user) => {
         const globais = user.cargos.map((cargo) => loaded.get(cargo.id))
         if (globais.some((cargo) => !cargo)) return true

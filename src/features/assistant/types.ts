@@ -43,6 +43,18 @@ export interface AssistantStepPart {
     /** Código do erro (traduzido na tela); nunca o texto técnico. */
     errorCode: string | null
     confirmation: AssistantConfirmationDto | null
+    /** Arquivo gerado pela ferramenta (relatório em PDF, ZC-30): o cartão do chat baixa pela rota autenticada. */
+    arquivo?: AssistantFileRef | null
+}
+
+/** Arquivo entregue na conversa: só o necessário para o cartão (nunca a chave do storage nem a URL assinada). */
+export interface AssistantFileRef {
+    id: string
+    nome: string
+    tamanho: number
+    paginas: number | null
+    /** Empresa em que o arquivo foi gerado (nula fora de um CRM). */
+    empresa: string | null
 }
 
 export type AssistantPart = { type: "text"; text: string } | AssistantStepPart
@@ -83,7 +95,7 @@ export type AssistantStreamLine =
     | { type: "thinking" }
     | { type: "text-delta"; text: string }
     | { type: "step-start"; id: string; label: string }
-    | { type: "step-end"; id: string; state: "done" | "error"; errorCode: string | null; confirmation: AssistantConfirmationDto | null }
+    | { type: "step-end"; id: string; state: "done" | "error"; errorCode: string | null; confirmation: AssistantConfirmationDto | null; arquivo?: AssistantFileRef | null }
     | { type: "turn-end"; messageId: string; status: AssistantMessageStatus; errorCode: string | null }
     | { type: "ping" }
     /** Ação na tela da pessoa pedida pelo agente (realce, ZC-24). Não é gravada: reabrir a conversa não refaz. */

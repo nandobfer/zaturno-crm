@@ -248,6 +248,11 @@ configurações das empresas).
   memória muda fora do CRM (rede no Opex) ou quando o título do Redator fica pronto.
 - Globais: aba Agente Atendente da integração. Da empresa: Configurações › Agente Atendente ›
   Memórias. Do contato: criadas só pelo agente (ver `sales-agent.md`).
+- Pelo assistente e pelo MCP (ZC-28): as da empresa por `agente_vendedor_memorias_*` (rotas da empresa); as globais por
+  `agente_vendedor_memorias_globais_*`, só para perfil **sem restrição de empresa** (`companyAccess: "all"`) e com
+  `integrations.ai.view`/`.edit` — com restrição, `FORBIDDEN`. O mesmo serviço, o mesmo limite de 50 e a mesma auditoria.
+- O Agente Assistente pode ter **nome e cor do botão** alterados por `agente_assistente_config_salvar` (`saveAiFeature`,
+  mesma auditoria e tempo real); o resto do uso `assistant` só pela tela (ver `mcp.md`).
 
 ## Consumo
 
@@ -292,3 +297,7 @@ mesma linha).
   canal privado global da integração do provedor (`private-integration-ai_jev`…, autorizado por
   `integrations.ai.view`). O `useAiUsage` invalida a consulta no evento e ao (re)assinar o canal.
   Falha de gravação ou de publicação só vira log.
+
+## Abas com caminho próprio (ZC-27)
+
+A página Inteligência artificial tem sete abas no caminho (`/administracao/integracoes/ai/<aba>`, ZC-27); o Agente Garimpeiro tem os subagentes em `/administracao/integracoes/ai/agente-garimpeiro/<subagente>` e o Agente Assistente tem as seções em `/administracao/integracoes/ai/assistente/<secao>`. Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).

@@ -1,3 +1,5 @@
+import type { ScreenTab } from "@/features/layout/tabs/screen-tabs"
+
 /**
  * Situação de COMPRA do cliente (não é status do cadastro), pela última compra conhecida do ERP e pela
  * regra da filial do cliente (sem regra própria, a da empresa; sem nenhuma, `DEFAULT_PURCHASE_WINDOW`):
@@ -159,3 +161,11 @@ export function purchaseTagCondition(tag: PurchaseTag, profile: PurchaseProfile,
 
 /** Tempo real: a configuração do perfil de compra mudou → lista, ficha, funil e o card refazem. */
 export const PURCHASE_PROFILE_EVENT = "purchase-profile-updated"
+
+/** Abas da página do cliente, cada uma no caminho (`/{empresa}/clientes/{id}/historico`, ZC-27). */
+export const CLIENT_PAGE_SCREEN_TABS = [
+    { id: "visao-geral", label: "Visão geral" },
+    { id: "historico", label: "Cotações e propostas", permissoes: ["proposals.view", "quotes.view"] },
+] as const satisfies readonly ScreenTab[]
+export const CLIENT_PAGE_TABS = CLIENT_PAGE_SCREEN_TABS.map((tab) => tab.id)
+export type ClientPageTab = (typeof CLIENT_PAGE_SCREEN_TABS)[number]["id"]

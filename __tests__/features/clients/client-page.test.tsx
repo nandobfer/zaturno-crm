@@ -4,6 +4,7 @@ import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { framerMotionMock } from '../../helpers/framer-motion'
+import { tabRouter } from '../../helpers/tab-route'
 import type { ClientProfileDto } from '@/features/clients/types'
 
 const mocks = vi.hoisted(() => ({
@@ -20,9 +21,9 @@ vi.mock('@/features/garimpeiro/hooks/useGarimpeiro', () => ({ useGarimpeiroStatu
 vi.mock('@/features/garimpeiro/hooks/useClientGarimpeiro', () => ({ useClientGarimpeiro: () => ({ data: undefined }), useClassHistory: () => ({ data: [] }), useClassExplanation: () => ({ data: null }) }))
 vi.mock('framer-motion', () => framerMotionMock())
 vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }))
+vi.mock('next/navigation', async () => (await import('../../helpers/tab-route')).nextNavigationMock())
 vi.mock('@/features/companies/hooks/useCompanySlug', () => ({ useCompanySlug: () => 'acme' }))
-vi.mock('@/features/users/hooks/usePermissions', () => ({ usePermissions: () => ({ can: mocks.can }) }))
+vi.mock('@/features/users/hooks/usePermissions', () => ({ usePermissions: () => ({ isLoading: false, can: mocks.can, canAny: (keys: readonly string[]) => keys.some((key) => mocks.can(key)) }) }))
 vi.mock('@/features/users/hooks/useCurrentUser', () => ({ useCurrentUser: () => ({ data: { _id: 'me' } }) }))
 vi.mock('@/features/portfolios/components/requests/RequestClientDialog', () => ({ RequestClientDialog: ({ client }: { client: { nome: string } | null }) => (client ? <div>pedido de {client.nome}</div> : null) }))
 vi.mock('@/features/clients/hooks/useClients', () => ({ useClient: () => mocks.client }))
@@ -66,7 +67,7 @@ const historyCount = () => screen.getByRole('tab', { name: /Cotações e propost
 beforeEach(() => {
   vi.clearAllMocks()
   window.sessionStorage.clear()
-  window.history.replaceState(null, '', '/acme/clientes/c1')
+  tabRouter.reset('/acme/clientes/c1')
   mocks.can.mockImplementation(() => true)
   mocks.client = { data: client, isLoading: false, isError: false, error: null, refetch: vi.fn() }
   mocks.history = { data: [proposal({ id: 'a' }), proposal({ id: 'b', atual: false, substituida: true }), proposal({ id: 'c' })], isLoading: false, isError: false, refetch: vi.fn() }
@@ -125,18 +126,28 @@ describe('página do cliente', () => {
     expect(screen.queryByText('Fazenda Boa Ltda')).toBeNull()
     expect(screen.queryByRole('tab')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Voltar aos clientes' }))
-    expect(mocks.push).toHaveBeenCalledWith('/acme/clientes')
+    expect(tabRouter.routerPush).toHaveBeenCalledWith('/acme/clientes')
   })
 
   it('aba pelo link e contagem só das vigentes (critério 3)', () => {
-    window.history.replaceState(null, '', '/acme/clientes/c1?aba=historico')
+    tabRouter.reset('/acme/clientes/c1/historico')
     render(<ClientPage clientId="c1" />)
     expect(screen.getByText('conteúdo do histórico')).toBeTruthy()
     expect(historyCount()).toBe('2')
     fireEvent.mouseDown(screen.getByRole('tab', { name: /Visão geral/ }))
     expect(screen.getByText('conteúdo da visão geral')).toBeTruthy()
-    // Padrão fora da URL.
+    expect(tabRouter.push).toHaveBeenCalledWith('/acme/clientes/c1/visao-geral')
     expect(window.location.search).toBe('')
+  })
+
+  it('cada aba no caminho (ZC-27): a base abre a Visão geral e o link antigo ?aba=historico vai para /historico com os filtros', () => {
+    const view = render(<ClientPage clientId="c1" />)
+    expect(tabRouter.replace).toHaveBeenCalledWith('/acme/clientes/c1/visao-geral')
+    view.unmount()
+    tabRouter.reset('/acme/clientes/c1?aba=historico&categoria=cotacoes')
+    render(<ClientPage clientId="c1" />)
+    expect(tabRouter.replace).toHaveBeenCalledWith('/acme/clientes/c1/historico?categoria=cotacoes')
+    expect(screen.getByText('conteúdo do histórico')).toBeTruthy()
   })
 
   it('contagem (regressão #123): cotações não canceladas + propostas vigentes, nunca as canceladas', () => {

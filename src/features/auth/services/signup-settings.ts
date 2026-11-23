@@ -64,7 +64,7 @@ export function isValidSignupRole(role: RoleLike | null | undefined): boolean {
 }
 
 async function loadRoles(): Promise<RoleLike[]> {
-    const rows = await Role.find().lean()
+    const rows = await Role.find({ companyId: null }).lean()
     return (await comPosicao(rows as unknown as Array<Record<string, unknown> & { _id: unknown }>)).map((row) => toRoleLike(row))
 }
 

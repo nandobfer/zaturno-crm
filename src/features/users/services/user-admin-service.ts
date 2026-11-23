@@ -230,9 +230,20 @@ export async function validateCompanyLinks(links: readonly Pick<CompanyLink, "co
     }
 }
 
-export async function resolveRoles(caller: AuthContext, requested: string[] | undefined, current: readonly string[]): Promise<string[] | undefined> {
+/**
+ * `companyId` ausente = perfis GLOBAIS (`users.atribuicao.roles`): só aceitam perfil global. Com `companyId` = perfis do
+ * vínculo daquela empresa: aceitam global ou perfil DAQUELA empresa (ZC-26) — nunca o de outra empresa (400).
+ */
+export async function resolveRoles(caller: AuthContext, requested: string[] | undefined, current: readonly string[], companyId?: string): Promise<string[] | undefined> {
     if (requested === undefined) return undefined
     const loaded = await getRolesByIds([...requested, ...current])
+    const atuais = new Set(current)
+    const foraDoLugar = requested.filter((id) => {
+        if (atuais.has(id)) return false
+        const role = loaded.find((item) => item.id === id)
+        return Boolean(role?.companyId) && role!.companyId !== companyId
+    })
+    if (foraDoLugar.length > 0) throw new DomainError(400, "Um ou mais perfis não existem ou estão inativos", "INVALID_ROLES")
     const result = evaluateRoleAssignment({ catalog, callerCargos: caller.roles, requested, current: [...current], loaded })
     if (result.status === "invalid-roles") throw new DomainError(400, "Um ou mais perfis não existem ou estão inativos", "INVALID_ROLES")
     if (result.status === "escalation") {
@@ -252,7 +263,7 @@ export async function resolveLinkRoles(caller: AuthContext, links: readonly Link
     const result: CompanyLink[] = []
     for (const link of links) {
         const atual = current.find((item) => item.companyId === link.companyId)?.cargos ?? []
-        const cargos = link.cargos === undefined ? atual : ((await resolveRoles(caller, link.cargos, atual)) ?? atual)
+        const cargos = link.cargos === undefined ? atual : ((await resolveRoles(caller, link.cargos, atual, link.companyId)) ?? atual)
         result.push({ companyId: link.companyId, filiais: link.filiais, regionais: link.regionais, ...(cargos.length ? { cargos } : {}) })
     }
     return result
@@ -396,7 +407,8 @@ export interface AssignableRoleDto {
 /** Perfis ativos para escolher no formulário; `only` limita a lista (ex.: só os restritos à empresa, ZC-17). */
 export async function listAssignableRoles(caller: AuthContext, only?: (role: RoleLike) => boolean): Promise<AssignableRoleDto[]> {
     await dbConnect()
-    const rows = (await Role.find({ ativo: true }).lean()) as unknown as Array<Record<string, unknown>>
+    // Perfis GLOBAIS: os da empresa (ZC-26) só aparecem na tela da própria empresa.
+    const rows = (await Role.find({ ativo: true, companyId: null }).lean()) as unknown as Array<Record<string, unknown>>
     const descricaoById = new Map(rows.map((row) => [String(row._id), typeof row.descricao === "string" && row.descricao ? row.descricao : null]))
     const roles = (await comPosicao(rows)).map(toRoleLike).filter((role) => !only || only(role))
     const blocked = new Map(getUnassignableRoles(catalog, caller.roles, roles).map((item) => [item.id, item.motivo]))

@@ -4,13 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { AxiosError, AxiosHeaders } from 'axios'
 import { framerMotionMock } from '../../helpers/framer-motion'
+import { tabRouter } from '../../helpers/tab-route'
 
 const mocks = vi.hoisted(() => ({ replace: vi.fn(), save: vi.fn(), toastError: vi.fn() }))
 
 vi.mock('framer-motion', () => framerMotionMock())
 vi.mock('@/features/stock/hooks/useStock', () => ({ useStockAccess: () => ({ enabled: false, isLoading: false, fonte: null }) }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: mocks.toastError } }))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: mocks.replace }), useParams: () => ({ slug: 'acme' }) }))
+vi.mock('next/navigation', async () => ({ ...(await import('../../helpers/tab-route')).nextNavigationMock(), useRouter: () => ({ push: vi.fn(), replace: mocks.replace }), useParams: () => ({ slug: 'acme' }) }))
 vi.mock('@/features/companies/hooks/useCompanySlug', () => ({ useCompanySlug: () => 'acme' }))
 vi.mock('@/features/users/hooks/usePermissions', () => ({ usePermissions: () => ({ can: () => true }) }))
 vi.mock('@/features/products/hooks/useProducts', () => ({

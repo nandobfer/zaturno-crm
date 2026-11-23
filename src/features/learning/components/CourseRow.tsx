@@ -5,7 +5,7 @@ import { Icon } from "@/components/zaturno/icons/icon"
 import type { IconName } from "@/components/zaturno/icons/registry"
 import { Tag } from "@/components/zaturno/tag"
 import type { DragHandleProps } from "@/components/crm/sortable-list"
-import { LEARNING_ICONS } from "../constants"
+import { LEARNING_ICONS, type CourseTabName } from "../constants"
 import type { AccessOptionsDto, CourseListItemDto } from "../types"
 import { companiesSummary, rolesSummary } from "../utils/access-summary"
 import { formatTotalDuration, lessonsCountLabel } from "../utils/lessons-count-label"
@@ -19,6 +19,13 @@ interface CourseRowProps {
 }
 
 export const COURSES_PATH = "/administracao/cursos"
+
+/**
+ * Endereço do curso, sempre com a aba (ZC-27). A aba no caminho também mantém alcançável um curso antigo cujo endereço
+ * colide com as abas da lista (`cursos`, `categorias`): `/administracao/cursos/categorias` é a aba da lista, mas
+ * `/administracao/cursos/categorias/dados` só casa com a tela do curso.
+ */
+export const coursePath = (slug: string, aba: CourseTabName = "dados") => `${COURSES_PATH}/${slug}/${aba}`
 
 const KNOWN_ICONS = new Set<string>(LEARNING_ICONS.map((icon) => icon.name))
 
@@ -35,7 +42,7 @@ export function CourseRow({ course, options, drag }: CourseRowProps) {
     return (
         <div className="flex items-center gap-3 rounded-xl border border-default bg-surface-raised p-3 transition-shadow hover:shadow-sm">
             {drag.handle}
-            <Link href={`${COURSES_PATH}/${course.slug}`} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2">
+            <Link href={coursePath(course.slug)} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2">
                 <CourseCover url={course.capaUrl} />
                 <div className="min-w-[10rem] flex-1">
                     <div className="flex flex-wrap items-center gap-2">

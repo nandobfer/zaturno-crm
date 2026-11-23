@@ -19,7 +19,7 @@ export function templateFormHref(slug: string, templateId?: string): string {
 }
 
 /** Volta do formulário: Configurações › WhatsApp › Templates. */
-export const templatesTabHref = (slug: string) => `/${slug}/configuracoes?secao=whatsapp&aba=templates`
+export const templatesTabHref = (slug: string) => `/${slug}/configuracoes/whatsapp/templates`
 
 /** Templates do número da empresa em Configurações: `TemplateList` em modo gerenciar (criar, editar, excluir e sincronizar). */
 export function TemplatesTab() {

@@ -1,6 +1,5 @@
 "use client"
 
-import { useSearchParams } from "next/navigation"
 import { Package } from "lucide-react"
 import { Skeleton } from "@/components/zaturno/skeleton"
 import { EmptyState } from "@/components/feedback/EmptyState"
@@ -8,19 +7,15 @@ import { ErrorState } from "@/components/feedback/ErrorState"
 import { useProduct } from "../hooks/useProducts"
 import { useCatalogRealtime } from "../hooks/useCatalogRealtime"
 import { useActiveCustomFields, useCustomFieldsRealtime } from "@/features/custom-fields/hooks/useCustomFields"
-import { ProductForm, type ProductTab } from "./form/ProductForm"
+import { ProductForm } from "./form/ProductForm"
 
-const TABS: readonly ProductTab[] = ["geral", "precos", "ofertas", "estoque"]
-
-/** Página do produto: novo (sem id) ou edição (`?aba=precos|ofertas|estoque` abre a aba; Estoque só com a aba visível). Espera os campos da empresa para montar o formulário. */
+/** Página do produto: novo (sem id) ou edição (cada aba no caminho, `/{empresa}/produtos/{id}/precos`, ZC-27; Estoque só com a aba visível). Espera os campos da empresa para montar o formulário. */
 export function ProductEditor({ id }: { id?: string }) {
-    const searchParams = useSearchParams()
     const { data, isLoading, isError, error, refetch } = useProduct(id)
     const fields = useActiveCustomFields("produtos")
     useCatalogRealtime()
     useCustomFieldsRealtime()
     const defs = fields.data ?? []
-    const aba = searchParams?.get("aba") as ProductTab | null
 
     const loading = (
         <div aria-busy="true">
@@ -36,5 +31,5 @@ export function ProductEditor({ id }: { id?: string }) {
         return <ErrorState title="Não foi possível carregar o produto" onRetry={() => void refetch()} />
     }
     if (!data) return null
-    return <ProductForm key={data.id} product={data} defs={defs} initialTab={aba && TABS.includes(aba) ? aba : "geral"} />
+    return <ProductForm key={data.id} product={data} defs={defs} />
 }

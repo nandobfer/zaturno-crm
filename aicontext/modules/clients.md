@@ -528,3 +528,7 @@ A última compra e a frequência média vêm das conversões (compras guardadas 
 corrigida na ficha por quem tem `clients.edit` (`PUT /api/{slug}/clients/{id}/location`, auditada em `Cliente`
 com antes/depois). `Client.ultimaVisitaEm` = último check-out (ciclo de visita). A ficha ganha o **Histórico de
 visitas** (`visits.view`) e o botão Check-in no cabeçalho (Visitas ligado). Ver `visits.md`.
+
+## Abas com caminho próprio (ZC-27)
+
+A ficha do cliente tem as abas **Visão geral** e **Cotações e propostas** no caminho (`/{empresa}/clientes/{id}/visao-geral|historico`, ZC-27), com os filtros do histórico na query string; a aba do histórico só existe com `proposals.view` ou `quotes.view`, e o endereço antigo `?aba=historico` redireciona para o caminho. Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).

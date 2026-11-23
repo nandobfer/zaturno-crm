@@ -14,6 +14,9 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/features/company-plan/services/plan-limits', () => planLimitsBlockingMock())
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
+// ZC-26: o nascimento dos perfis da empresa tem teste próprio; aqui só o encaixe depois do vínculo.
+const bootstrapRoles = vi.hoisted(() => vi.fn())
+vi.mock('@/features/company-roles/services/company-role-bootstrap', () => ({ bootstrapCompanyRolesAfterCreate: bootstrapRoles }))
 vi.mock('@/lib/db/models/User', () => ({
   User: { findOneAndUpdate: (...a: unknown[]) => ({ lean: () => mocks.claim(...a) }), updateOne: mocks.updateOne },
 }))
@@ -57,6 +60,8 @@ describe('"Crie sua empresa" do primeiro login com Google (ZC-11)', () => {
     expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'Usuario', acao: 'ATUALIZAR', companyId: NOVA, depois: expect.objectContaining({ empresas: [NOVA], empresaPendente: false }) }))
     expect(mocks.removeCompany).not.toHaveBeenCalled()
     expect(mocks.updateOne).not.toHaveBeenCalled()
+    // ZC-26: os perfis da empresa nascem com o dono já vinculado.
+    expect(bootstrapRoles).toHaveBeenCalledWith(NOVA, { userId: String(auth.user._id), authId: auth.user.authId })
   })
 
   it('depois do vínculo, o perfil padrão (restrito a empresa) só alcança a empresa criada', () => {
@@ -90,6 +95,7 @@ describe('"Crie sua empresa" do primeiro login com Google (ZC-11)', () => {
     await expect(completeCompanySetup(auth, input)).rejects.toThrow('store fora')
     expect(mocks.removeCompany).toHaveBeenCalledWith(NOVA, { userId: String(auth.user._id), authId: auth.user.authId }, expect.any(String))
     expect(mocks.updateOne).toHaveBeenCalledWith({ _id: String(auth.user._id) }, { $set: { empresaPendente: true } })
+    expect(bootstrapRoles).not.toHaveBeenCalled()
   })
 
   it('a empresa falhou (corrida do slug) → nada a remover, a pendência volta', async () => {

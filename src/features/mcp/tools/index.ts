@@ -16,8 +16,11 @@ import { campanhas2Tools } from "./campanhas-2"
 import { produtosTools } from "./produtos"
 import { estoqueTools, ofertasTools } from "./ofertas-estoque"
 import { configuracoesTools } from "./configuracoes"
+import { configuracoesEdicaoTools } from "./configuracoes-edicao"
+import { agentesTools } from "./agentes"
 import { auditoriaTools, empresasTools, perfisTools, usuariosTools } from "./admin"
 import { guiasTools } from "./guias"
+import { relatoriosTools } from "./relatorios"
 
 /**
  * Registro das ferramentas do MCP do Zaturno (ZC-19), por domínio. O mapa permissão → ferramenta e o que fica
@@ -45,9 +48,12 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
     ...estoqueTools,
     ...ofertasTools,
     ...configuracoesTools,
+    ...configuracoesEdicaoTools,
+    ...agentesTools,
     ...empresasTools,
     ...usuariosTools,
     ...perfisTools,
     ...auditoriaTools,
     ...guiasTools,
+    ...relatoriosTools,
 ]

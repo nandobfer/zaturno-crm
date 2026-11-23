@@ -25,6 +25,15 @@ selecionada pela URL através do seu identificador (`slug`), por exemplo `/<slug
 - Animações com Framer Motion, kanban com dnd-kit, mock em testes
 - Formulários, filtros na URL, listas virtualizadas, importação de planilhas
 
+### Navegação e Abas
+
+**[abas-com-caminho-proprio.md](./abas-com-caminho-proprio.md)**
+- Toda aba de tela é um segmento do caminho (`/{empresa}/configuracoes/whatsapp`), nunca só estado ou query
+- `ScreenTab`, `useTabRoute`, `useGuardedTab`; caminho-base sempre redireciona para a primeira aba visível
+- Troca de aba pelo histórico do navegador, sem remontar a tela (rolagem e formulários preservados)
+- Guia por aba no catálogo, com o guia da tela como reserva (`guideRouteChain`)
+- Endereços antigos (`?aba=`, `?secao=`) redirecionam; lista de telas convertidas e o que fica fora
+
 ### Diretrizes e Decisões Arquiteturais
 
 **[use-diretrizes-do-projeto.md](./use-diretrizes-do-projeto.md)**
@@ -43,7 +52,7 @@ selecionada pela URL através do seu identificador (`slug`), por exemplo `/<slug
 | `modules/users-access.md` | Usuários e vínculos | Atribuições em `users.atribuicao`, vínculos empresa/filial, distribuição de cargos, `/api/users/me` |
 | `modules/mcp.md` | MCP do Zaturno (ZC-19) | Servidor MCP `/api/mcp` para agentes de IA com token pessoal (`ztn_…`) gerado em Meu perfil › Acesso por agentes (`profile.api_token.view/manage`), ferramentas por domínio espelhando as rotas, escopo do token (leitura/domínios), auditoria com origem `mcp`, limite de uso, documentação do app (`aicontext/`) na imagem |
 | `modules/assistant.md` | Agente Assistente (ZC-20) | Assistente de IA no FAB de todas as áreas logadas ("Agente Titania", nome configurável), aba em Integrações › IA, ferramentas do MCP (fonte única) filtradas pelo perfil, confirmações, MCPs externos por perfil, skills, canais próprios no Engramind (global/empresa/pessoa), chat sem termos técnicos com stream NDJSON |
-| `modules/company-users.md` | Cadastros da empresa (Empresa e Usuários) | Menus `/[slug]/empresa` (nome e identificador pela própria empresa) e `/[slug]/usuarios` (convite por e-mail, cadastro já vinculado, editar e remover só o vínculo), perfis por empresa (ZC-17), chaves `company.data.*`/`company.users.*` |
+| `modules/company-users.md` | Cadastros da empresa (Empresa, Usuários e Perfis) | Menus `/[slug]/empresa` (nome e identificador pela própria empresa), `/[slug]/usuarios` (convite por e-mail, cadastro já vinculado, editar e remover só o vínculo) e `/[slug]/perfis` (perfis da empresa: clones sincronizados do global, ordem própria, perfil do dono em leitura — ZC-26), perfis por empresa (ZC-17), chaves `company.data.*`/`company.users.*`/`company.roles.*` |
 | `modules/clients.md` | Clientes, contatos e memórias | Cadastro, escopos `filial`/`carteira` em clientes, contatos (E.164, principal), contato não identificado, memórias, importação por planilha (fluxo genérico `spreadsheet-import`) |
 | `modules/agenda.md` | Tarefas e Agenda | Telas `/[slug]/tarefas` e `/[slug]/agenda`: tarefas (Atrasada derivada, concluir/adiar/cancelar/repassar com histórico), compromissos (Dia/Semana, arrastar reagenda), tipos de compromisso, blocos na ficha, permissões `agenda.own`/`agenda.team` |
 | `modules/visits.md` | Visitas e check-in | Opcional por empresa (Configurações › Carteira › Visitas): check-in com localização/foto e raio, check-out com resultado e formulário, próximo passo, visita planejada pela Agenda, ciclo por importância ("Visita vencida"/"Nunca visitado"), rotina `visitas` (lembrete de 4 h e fechamento à meia-noite), fila sem internet, tela `/[slug]/visitas`, histórico na ficha, permissões `visits.*`/`settings.portfolio.visits` |
@@ -61,6 +70,7 @@ selecionada pela URL através do seu identificador (`slug`), por exemplo `/<slug
 | `modules/ai.md` | Inteligência artificial | Integração `ai` e provedores da lista padrão (Google, OpenAI, Anthropic, OpenCode Go, DeepSeek, JEV) pela Vercel AI SDK, chaveiro de chaves de API, fallback de provedor/modelo, JEV (decisão estruturada em três faixas; pontos fixos do Agente Atendente e ferramenta `consultar_jev`), usos "Agente Atendente", "Resumo", "Transcrição de áudio" e "Leitura de documentos", memórias globais e da empresa (no Engramind), consumo |
 | `modules/alerts.md` | Central de alertas | Sino da barra superior, tela `/[slug]/alertas`, Configurações › Alertas, tipos (Atividade vencida, Lead sem responsável, Proposta sem resposta, Lead parado, Visita atrasada, Sem próxima ação), ciclo por ocorrência (fecha sozinho, reabre, resolver/ignorar), rotina `central-de-alertas` (15 min), permissões `alerts.*`/`settings.alerts.*`, tempo real `alerts-changed` |
 | `modules/dashboard.md` | Dashboard | Abas por papel, aba lembrada, filtros na URL, tendência, indicadores de cada aba, privacidade da Diretoria, métricas "Em desenvolvimento" |
+| `modules/reports.md` | Relatórios em PDF (ZC-30) | Ferramenta `relatorio_pdf_gerar` (assistente e MCP): tipos prontos sobre os serviços dos dashboards e do Garimpeiro + `personalizado`, permissão por tipo, identidade (cores do tema da empresa, logo e capa da empresa, logo do Zaturno), `report_files`, download só por quem gerou e cartão de arquivo no chat |
 | `modules/learning.md` | Aprender — painel de cursos e área dos alunos | Administração › Cursos (`learning.manage`): categorias, cursos e aulas, endereço (slug) editável, vídeo em partes no S3, acesso por empresa E perfil (`canSeeCourse`), grupo Aprender em Perfis, auditoria e tempo real (`private-learning`). Área dos alunos `/aprender`: botão de ajuda, Início, Cursos, Curso, Aula, Meu aprendizado, regras de progresso, `/api/learning/me/**`, auditoria do progresso e canal `private-learning-catalog` |
 | `modules/audit.md` | Trilha de auditoria global | Página `/administracao/auditoria`, filtros (Período, Usuários, Ação, Entidade, Empresa/Global), `GET /api/audit-logs` (`audit.view`) |
 | `modules/company-plan.md` | Plano da empresa e limites de uso | Plano padrão e plano escolhido (Administração › Empresas), ciclo e janela de 24 h, plano descontinuado, 8 features limitadas e onde bloqueiam (409 `PLAN_LIMIT_REACHED`), Meu plano, página de planos do app, faixa no topo, permissões `company_plan.*`/`companies.plan` (ZC-12) |

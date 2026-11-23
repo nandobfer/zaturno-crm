@@ -119,7 +119,7 @@ export async function provisionUser(input: ProvisionUserInput): Promise<Provisio
 
     await dbConnect() // roda as migrações: garante os cargos iniciais
     const roleRef = input.role.trim()
-    const role = await Role.findOne({ $or: [{ slug: roleRef.toLowerCase() }, { nome: new RegExp(`^${escapeRegex(roleRef)}$`, "i") }] }).lean()
+    const role = await Role.findOne({ companyId: null, $or: [{ slug: roleRef.toLowerCase() }, { nome: new RegExp(`^${escapeRegex(roleRef)}$`, "i") }] }).lean()
     if (!role) throw new BootstrapAdminError(`Perfil "${roleRef}" não encontrado`)
     if (role.ativo === false) throw new BootstrapAdminError(`Perfil "${role.nome}" está inativo`)
 

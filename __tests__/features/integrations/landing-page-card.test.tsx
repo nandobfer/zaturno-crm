@@ -3,6 +3,7 @@
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { tabRouter } from '../../helpers/tab-route'
 
 const mocks = vi.hoisted(() => ({ overview: vi.fn(), version: vi.fn(), fetchVersion: vi.fn(), publish: vi.fn(), perms: new Set<string>() }))
 
@@ -11,6 +12,7 @@ vi.mock('@/features/users/hooks/usePermissions', () => ({ usePermissions: () => 
 vi.mock('@/features/layout/hooks/useUnsavedChangesGuard', () => ({
   useUnsavedChangesGuard: () => ({ guard: (action: () => void) => action(), dialog: { open: false, saving: false, onContinue: vi.fn(), onDiscard: vi.fn() } }),
 }))
+vi.mock('next/navigation', async () => (await import('../../helpers/tab-route')).nextNavigationMock())
 vi.mock('@/features/landing/hooks/useLandingRealtime', () => ({ useLandingRealtime: vi.fn() }))
 vi.mock('@/features/landing/hooks/useLanding', () => ({
   useLandingOverview: () => mocks.overview(),
@@ -34,6 +36,7 @@ const loaded = (vigente: ReturnType<typeof version> | null, historico = vigente 
 })
 
 beforeEach(() => {
+  tabRouter.reset('/administracao/integracoes/landing/secoes')
   mocks.perms = new Set(['integrations.landing.view', 'integrations.landing.edit'])
   mocks.overview.mockReturnValue(loaded(v2, [v2, v1]))
   mocks.version.mockReturnValue({ data: undefined, isError: false })
@@ -133,5 +136,21 @@ describe('integração Landing Page (ZC-14)', () => {
     render(<LandingPageCard />)
     expect(screen.getByText('Nenhuma versão publicada')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Voltar para o de fábrica' }).hasAttribute('disabled')).toBe(true)
+  })
+})
+
+describe('partes da página no caminho (ZC-27)', () => {
+  it('trocar de parte muda o caminho; o endereço antigo ?aba= redireciona', async () => {
+    mocks.perms = new Set(['integrations.landing.view', 'integrations.landing.edit'])
+    mocks.overview.mockReturnValue(loaded(null))
+    tabRouter.reset('/administracao/integracoes/landing/secoes')
+    render(<LandingPageCard />)
+    const rodape = await screen.findByRole('tab', { name: 'Rodapé' })
+    fireEvent.mouseDown(rodape)
+    expect(tabRouter.push).toHaveBeenCalledWith('/administracao/integracoes/landing/rodape')
+    cleanup()
+    tabRouter.reset('/administracao/integracoes/landing?aba=convite')
+    render(<LandingPageCard />)
+    await waitFor(() => expect(tabRouter.replace).toHaveBeenCalledWith('/administracao/integracoes/landing/convite'))
   })
 })

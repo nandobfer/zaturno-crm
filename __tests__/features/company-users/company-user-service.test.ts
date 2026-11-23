@@ -22,6 +22,9 @@ const { mocks, profiles, ROLE } = vi.hoisted(() => {
       validateLinks: vi.fn(),
       assertUsersFit: vi.fn(async () => undefined),
       notifyTotalChanged: vi.fn(),
+      // ZC-26: perfis que a empresa pode dar (os dela + o do dono).
+      companyRoleOptionIds: vi.fn(async () => new Set<string>([ROLE.diretoria, ROLE.supervisor, ROLE.vendedor])),
+      listCompanyRoleOptions: vi.fn(async () => [] as unknown[]),
     },
   }
 })
@@ -35,7 +38,7 @@ vi.mock('@/lib/companies/logo', () => ({ getCompanyLogoUrl: async () => null }))
 vi.mock('@/lib/auth/access', async () => {
   const { makeRoleRow } = await import('../../helpers/auth')
   const slugOf = (id: string) => Object.entries(ROLE).find(([, value]) => value === id)?.[0] ?? id.replace('role-', '')
-  return { getRolesByIds: async (ids: string[]) => ids.map((id) => toRoleLike(makeRoleRow(slugOf(id), { _id: id }))) }
+  return { getRolesByIds: async (ids: string[]) => ids.map((id) => toRoleLike(makeRoleRow(slugOf(id), { _id: id }))), getGlobalRolesByIds: async (ids: string[]) => ids.map((id) => toRoleLike(makeRoleRow(slugOf(id), { _id: id }))) }
 })
 vi.mock('@/features/users/services/company-members', () => ({ forgetCompanyMembersCache: mocks.forget }))
 vi.mock('@/features/companies/services/branch-service', () => ({ listBranches: async () => [] }))
@@ -47,12 +50,17 @@ vi.mock('@/features/users/services/account-admin', () => ({
   createProfileWithAccount: mocks.createProfileWithAccount,
 }))
 vi.mock('@/features/company-plan/services/plan-limits', () => ({ assertUsersFit: mocks.assertUsersFit, notifyTotalChanged: mocks.notifyTotalChanged }))
+vi.mock('@/features/company-roles/services/company-role-service', () => ({
+  companyRoleOptionIds: mocks.companyRoleOptionIds,
+  listCompanyRoleOptions: mocks.listCompanyRoleOptions,
+}))
 vi.mock('@/features/users/services/user-admin-service', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/users/services/user-admin-service')>()),
   validateCompanyLinks: mocks.validateLinks,
 }))
 
 import {
+  companyUserOptions,
   createCompanyUser,
   linkExistingUser,
   listCompanyUsers,
@@ -154,11 +162,29 @@ describe('convidar por e-mail', () => {
     await expect(linkExistingUser(ctx, { email: 'ana@x.com', ...link })).rejects.toMatchObject({ status: 403, code: 'HIERARCHY' })
   })
 
-  it('perfil que não restringe a empresa → 400 INVALID_ROLE; acima do próprio → 403 ROLE_ESCALATION', async () => {
+  it('perfil que não é desta empresa nem do dono → 400 INVALID_ROLE; acima do próprio → 403 ROLE_ESCALATION', async () => {
     seedAna({ roles: [], extra: { empresas: [] } })
     await expect(linkExistingUser(ctx, { email: 'ana@x.com', ...link, cargos: [ROLE.admin] })).rejects.toMatchObject({ status: 400, code: 'INVALID_ROLE' })
     await expect(linkExistingUser(ctx, { email: 'ana@x.com', ...link, cargos: [ROLE.diretoria] })).rejects.toMatchObject({ status: 403, code: 'ROLE_ESCALATION' })
     expect(mocks.setAssignment).not.toHaveBeenCalled()
+  })
+})
+
+describe('perfis que a empresa dá (ZC-26)', () => {
+  it('as opções são as dos perfis da empresa + o do dono (serviço de perfis da empresa)', async () => {
+    const roles = [{ id: ROLE.vendedor, nome: 'Vendedor', cor: 'cinza', descricao: null, permissoes: [], escopos: ['empresa'], bloqueado: false, motivo: null }]
+    mocks.listCompanyRoleOptions.mockResolvedValueOnce(roles)
+    expect((await companyUserOptions(ctx)).roles).toEqual(roles)
+    expect(mocks.listCompanyRoleOptions).toHaveBeenCalledWith(ctx)
+  })
+
+  it('perfil global fora das opções só é recusado quando ACRESCENTADO: o que o vínculo já tinha continua aceito', async () => {
+    seedAna({ roles: [], extra: { empresas: [{ companyId: IDS.companyA, filiais: [], regionais: [], cargos: [ROLE.vendedor] }] } })
+    mocks.companyRoleOptionIds.mockResolvedValue(new Set([ROLE.supervisor]))
+    await updateCompanyLink(ctx, ANA, { cargos: [ROLE.vendedor, ROLE.supervisor], filiais: [], regionais: [] })
+    expect(lastAssignment().extra.empresas[0].cargos).toEqual([ROLE.vendedor, ROLE.supervisor])
+    await expect(updateCompanyLink(ctx, ANA, { cargos: [ROLE.admin], filiais: [], regionais: [] })).rejects.toMatchObject({ status: 400, code: 'INVALID_ROLE' })
+    mocks.companyRoleOptionIds.mockResolvedValue(new Set([ROLE.diretoria, ROLE.supervisor, ROLE.vendedor]))
   })
 })
 

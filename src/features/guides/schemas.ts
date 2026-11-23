@@ -24,9 +24,9 @@ export const guideActionSchema = z.object({
         .string()
         .trim()
         .max(GUIDE_LIMITS.complemento, `Até ${GUIDE_LIMITS.complemento} caracteres`)
-        .refine((value) => value === "" || /^\?[\w\-.~%=&]+$/.test(value), "Use o formato ?secao=whatsapp")
+        .refine((value) => value === "" || /^\?[\w\-.~%=&]+$/.test(value), "Use o formato ?visao=equipe")
         .default("")
-        .describe("Parâmetros da tela de destino, ex.: ?secao=whatsapp"),
+        .describe("Parâmetros da tela de destino, ex.: ?visao=equipe"),
 })
 
 export const guideStepSchema = z.object({

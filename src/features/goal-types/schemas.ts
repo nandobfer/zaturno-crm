@@ -10,5 +10,8 @@ export const goalTypeInputSchema = z.object({
 export type GoalTypeInput = z.input<typeof goalTypeInputSchema>
 export type GoalTypeData = z.output<typeof goalTypeInputSchema>
 
-/** Edição: nos tipos padrão só o nome e o ativo mudam (o tipo do valor é ignorado). */
-export const goalTypeUpdateSchema = goalTypeInputSchema.partial()
+/**
+ * Edição: nos tipos padrão só o nome e o ativo mudam (o tipo do valor é ignorado). Sem `.default()`: no PATCH parcial
+ * um campo ausente não pode reativar o tipo.
+ */
+export const goalTypeUpdateSchema = goalTypeInputSchema.extend({ ativo: z.boolean() }).partial()

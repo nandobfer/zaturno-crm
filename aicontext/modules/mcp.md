@@ -415,7 +415,12 @@ configurável".
 | `ofertas_ativar` | escrita | `offers.edit` | `PATCH /api/{slug}/offers/{id}/active` |
 | `ofertas_excluir` | **destrutiva** (`confirmar: true`) | `offers.edit` | `DELETE /api/{slug}/offers/{id}` |
 
-### Configurações (somente leitura) (`configuracoes`)
+### Configurações (`configuracoes`)
+
+Leitura (`configuracoes.ts`), escrita (`configuracoes-edicao.ts`, ZC-28) e configuração dos agentes (`agentes.ts`, ZC-28),
+todas no mesmo domínio. **Mudança de contrato (ZC-28):** o rótulo do domínio passou de "Configurações (leitura)" para
+"Configurações", e **tokens já emitidos com esse domínio e acesso de escrita passam a gravar configurações** (decisão do
+dono). Quem quiser só leitura emite o token em modo leitura.
 
 | Ferramenta | Risco | Permissão (qualquer uma) | Rota espelhada |
 |---|---|---|---|
@@ -435,6 +440,79 @@ configurável".
 | `configuracoes_categorias_proposta` | leitura | `settings.sales.view` | `GET /api/{slug}/settings/proposal-categories` |
 | `configuracoes_fontes_dados` | leitura | `settings.datasources.view` | `GET /api/{slug}/settings/data-sources` |
 | `configuracoes_templates_whatsapp` | leitura | `settings.whatsapp.view` | `GET /api/{slug}/settings/whatsapp/templates` |
+
+#### Escrita das configurações (ZC-28)
+
+Edição parcial (`*_editar`) muda só os campos enviados: os schemas de edição de meta, público pronto e campo
+personalizado (inclusive `usos` e `apresentacao`) não têm `.default()`, então um campo ausente nunca reativa, apaga a
+descrição ou desliga um uso. A tela, que envia o formulário inteiro, não muda.
+
+Cada ferramenta espelha a rota da tela: a rota resolve a empresa (404), confere a permissão (403), valida com o schema da
+feature e audita com antes/depois e a origem (`mcp` ou `assistente`). O retorno é o estado salvo; a descrição orienta o
+modelo a ler antes, propor a mudança e confirmar com a pessoa, citando a aba da tela (`/{empresa}/configuracoes?secao=…`).
+
+| Ferramenta | Risco | Permissão | Rota espelhada |
+|---|---|---|---|
+| `configuracoes_whatsapp_numero` | leitura | `settings.whatsapp.view` | `GET …/settings/whatsapp/number` (segredos só como `accessTokenConfigurado`/`appSecretConfigurado`) |
+| `configuracoes_whatsapp_numero_salvar` | **destrutiva** | `settings.whatsapp.edit` | `PUT …/settings/whatsapp/number` (segredos: `accessToken`, `appSecret`, `twoStepPin`; trocar número/WABA sem `confirmarTroca` → 409 `NUMBER_SWAP_CONFIRMATION_REQUIRED`, e o modelo só repete com `confirmarTroca: true` depois de avisar a pessoa; o cartão de confirmação mostra a troca) |
+| `configuracoes_whatsapp_numero_remover` | **destrutiva** | `settings.whatsapp.edit` | `DELETE …/settings/whatsapp/number` |
+| `configuracoes_whatsapp_numero_atualizar` | escrita | `settings.whatsapp.view` | `POST …/settings/whatsapp/number/refresh` |
+| `configuracoes_whatsapp_confirmacao_leitura_salvar` | escrita | `settings.whatsapp.edit` | `PUT …/settings/whatsapp/read-receipt` |
+| `configuracoes_whatsapp_template_criar` · `_editar` | escrita | `settings.whatsapp.templates` | `POST …/whatsapp/templates`, `PUT …/whatsapp/templates/{templateId}` (vai para análise da Meta; mídia só pela tela) |
+| `configuracoes_whatsapp_template_excluir` | **destrutiva** | `settings.whatsapp.templates` | `DELETE …/whatsapp/templates/{templateId}` |
+| `configuracoes_fontes_dados_trocar` | escrita | `settings.datasources.manage` | `PUT …/settings/data-sources/{entidade}` |
+| `configuracoes_campos_cliente_criar` · `_editar` · `_ordenar` | escrita | `settings.clientprofile.manage` | `POST/PATCH …/settings/custom-fields[/{id}]`, `PUT …/custom-fields/reorder` |
+| `configuracoes_paineis_cliente_salvar` | escrita | `settings.clientprofile.manage` | `PUT …/settings/client-panels` |
+| `configuracoes_situacao_compra_salvar` · `configuracoes_perfil_compra_salvar` | escrita | `settings.clientprofile.manage` | `PUT …/settings/purchase-status`, `PUT …/settings/purchase-profile` |
+| `configuracoes_campos_produto_criar` · `_editar` · `_ordenar` | escrita | `settings.products.manage` | `…/settings/products/custom-fields/**` |
+| `configuracoes_condicoes_pagamento_criar` · `_editar` · `_ordenar` | escrita | `settings.products.manage` | `…/settings/payment-conditions/**` |
+| `configuracoes_dashboards_salvar` | escrita | `settings.dashboards.edit` | `PUT …/settings/dashboards` |
+| `configuracoes_metas_criar` · `_editar` | escrita | `settings.goals.edit` | `POST/PATCH …/settings/goal-types[/{id}]` |
+| `configuracoes_publicos_prontos` | leitura | `settings.audiences.edit` | `GET …/settings/audience-presets` |
+| `configuracoes_publicos_prontos_criar` · `_editar` · `_ordenar` | escrita | `settings.audiences.edit` | `…/settings/audience-presets/**` (sem exclusão: desativar) |
+| `configuracoes_alertas_salvar` | escrita | `settings.alerts.edit` | `PUT …/settings/alerts` |
+| `configuracoes_carteira_devolucao_salvar` | escrita | `settings.portfolio.return` | `PUT …/settings/portfolio-return` |
+| `configuracoes_carteira_venda_teste` · `_salvar` | leitura · escrita | `settings.portfolio.view` · `settings.portfolio.return` | `GET/PUT …/settings/portfolio-sale-trial` |
+| `configuracoes_carteira_importancia_salvar` | escrita | `settings.portfolio.importance` | `PUT …/settings/portfolio-importance` |
+| `configuracoes_resumo_matinal_templates` · `configuracoes_resumo_matinal_salvar` | leitura · escrita | `settings.portfolio.morning_summary` | `GET …/morning-summary/templates`, `PUT …/settings/morning-summary` |
+| `configuracoes_visitas_templates` · `configuracoes_visitas_salvar` | leitura · escrita | `settings.portfolio.visits` | `GET …/visits/templates`, `PUT …/settings/visits` |
+| `configuracoes_tipos_compromisso_criar` · `_editar` | escrita | `settings.portfolio.edit` | `POST/PATCH …/settings/appointment-types[/{id}]` |
+| `configuracoes_vendas_preferencias_salvar` | escrita | `settings.sales.preferences.edit` | `PUT …/settings/sales-preferences` |
+| `configuracoes_modelo_proposta_criar` · `_editar` | escrita | `settings.sales.edit` | `POST/PUT …/settings/proposal-templates[/{templateId}]` (imagem só pela tela) |
+| `configuracoes_modelo_proposta_excluir` | **destrutiva** | `settings.sales.edit` | `DELETE …/settings/proposal-templates/{templateId}` |
+| `configuracoes_categoria_proposta_criar` · `_editar` | escrita | `settings.sales.edit` | `POST/PUT …/settings/proposal-categories[/{categoryId}]` |
+| `configuracoes_categoria_proposta_excluir` | **destrutiva** | `settings.sales.edit` | `DELETE …/settings/proposal-categories/{categoryId}` |
+| `configuracoes_empresa` | leitura | `company.data.view` | `GET /api/{slug}/company` |
+| `configuracoes_empresa_salvar` | **destrutiva** | `company.data.edit` | `PATCH /api/{slug}/company` (o novo identificador entra como `identificador` e vira `slug` no corpo; logo e capa só pela tela) |
+
+#### Agentes (ZC-28)
+
+| Ferramenta | Risco | Permissão | Rota ou serviço |
+|---|---|---|---|
+| `agente_vendedor_config_ler` | leitura | `sales_agent.configure` | `GET …/settings/sales-agent` |
+| `agente_vendedor_config_salvar` | escrita | `sales_agent.configure` | `PATCH …/settings/sales-agent` (só as seções enviadas; `AGENT_NAME_REQUIRED`) |
+| `agente_vendedor_situacao_alterar` | **destrutiva** | `sales_agent.configure` | `POST …/sales-agent/toggle`. A confirmação da ação não presume a das conversas: desligar com conversas em andamento → 409 `AGENT_HAS_CONVERSATIONS` com o total; só `confirmarConversas: true` (depois do aceite da pessoa, e visível no cartão) vira `confirmar: true` no corpo |
+| `agente_vendedor_fichas_listar` · `_ficha_salvar` · `_ficha_excluir` | leitura · escrita · **destrutiva** | `sales_agent.configure` | `…/sales-agent/cards[/{familia}]` |
+| `agente_vendedor_documentos_listar` · `_documento_editar` · `_documento_reprocessar` · `_documento_excluir` | leitura · escrita · escrita · **destrutiva** | `sales_agent.configure` | `…/sales-agent/knowledge/**` (upload só pela tela) |
+| `agente_vendedor_memorias_listar` · `_criar` · `_editar` · `agente_vendedor_memoria_excluir` | leitura · escrita · escrita · **destrutiva** | `sales_agent.configure` | `…/sales-agent/memories/**` (50 por escopo, 409 `MEMORY_LIMIT`) |
+| `agente_vendedor_memorias_globais_listar` · `_criar` · `_editar` · `agente_vendedor_memoria_global_excluir` | leitura · escrita · escrita · **destrutiva** | `integrations.ai.view`/`.edit` **e** perfil sem restrição de empresa (`companyAccess: "all"`) | `custom` → `agent-memory-service` no escopo global (o mesmo de `/api/ai/memories`) |
+| `garimpeiro_config_ler` · `garimpeiro_config_salvar` | leitura · escrita | `garimpeiro.configure` | `GET/PATCH …/settings/garimpeiro` (`CLASS_IN_USE` → repetir com `removerFiltroCampanhas: true`) |
+| `garimpeiro_situacao_alterar` | **destrutiva** | `garimpeiro.configure` | `POST …/garimpeiro/toggle` |
+| `garimpeiro_afinidades_listar` · `_afinidade_criar` · `_afinidade_editar` · `_afinidade_excluir` | leitura · escrita · escrita · **destrutiva** | `garimpeiro.configure` | `…/garimpeiro/affinities/**` |
+| `agente_assistente_config_ler` | leitura | `integrations.ai.view` | `custom` → `loadAiFeature("assistant")`: nome, cor, ligado e, só para consulta, ferramentas desligadas e ajustes de confirmação (nunca provedor, modelo nem instruções) |
+| `agente_assistente_config_salvar` | escrita | `integrations.ai.edit` | `custom` → `saveAiFeature("assistant")` com entrada estrita `{ displayName?, fabColor? }` |
+
+As duas exceções `custom` existem porque `/ai/**` segue proibido para ferramentas de rota: elas chamam o mesmo serviço da
+tela e expõem só os campos liberados. A política de ferramentas do assistente (desligadas e confirmações), provedor,
+modelo, instruções e skills continuam só na tela: o agente não afrouxa a própria política.
+
+**Segredos (`segredos` no `McpToolDef`):** a ferramenta grava, mas o valor nunca volta. `maskSecrets` troca o valor por
+`"definido"` no passo gravado do chat do assistente e no resumo da confirmação; o registro de chamadas do MCP nunca
+guarda argumentos. A mensagem em que a pessoa cola o segredo continua no histórico da conversa (risco aceito pelo dono).
+
+Fora das escritas, de propósito: tokens da API de entrada (criam acesso), uploads (logo, capa, mídia de template, imagem
+de proposta, documento do agente), simular e sugestões de IA do Agente Vendedor e do Garimpeiro (custo de IA), e as
+integrações da plataforma (termos, planos, Landing Page), que não são da empresa.
 
 ### Empresas e filiais (`empresas`)
 
@@ -466,6 +544,8 @@ configurável".
 |---|---|---|---|
 | `perfis_listar` | leitura | `roles.view`, `users.view`, `users.edit` | `GET /api/roles` |
 | `perfis_detalhar` | leitura | `roles.view` | `GET /api/roles/{id}` |
+| `empresa_perfis_listar` | leitura | `company.roles.view` | `GET /api/{slug}/roles` |
+| `empresa_perfis_detalhar` | leitura | `company.roles.view` | `GET /api/{slug}/roles/{id}` |
 
 ### Auditoria (`auditoria`)
 
@@ -484,15 +564,25 @@ configurável".
 O realce na tela da pessoa (`tela_destacar`) é ferramenta própria do assistente, fora do MCP: cliente MCP não tem
 navegador. Detalhes em `modules/guides.md`.
 
+### Relatórios em PDF (`relatorios`, ZC-30)
+
+| Ferramenta | Risco | Permissão | Rota espelhada |
+|---|---|---|---|
+| `relatorio_pdf_gerar` | leitura (confirmação desligada) | nenhuma na ferramenta; a rota exige a permissão da área de cada tipo (`personalizado`: só o acesso à empresa) | `POST /api/{slug}/reports/pdf` |
+
+Gera o PDF com a identidade da empresa e do Zaturno, guarda na pasta da empresa e devolve resumo, avisos e o arquivo
+com uma URL assinada curta (10 min). No assistente, a URL sai do texto do modelo e o arquivo vira cartão no chat. O
+download posterior (`GET /api/{slug}/reports/{id}/pdf`) não é espelhado. Detalhes em `modules/reports.md`.
+
 ## O que fica fora do MCP, e por quê
 
 | Fora | Motivo |
 |---|---|
-| Importações (planilhas), exportações e PDFs | Arquivo e ação em massa; o fluxo prévia → confirmação é da tela |
+| Importações (planilhas), exportações e PDFs | Arquivo e ação em massa; o fluxo prévia → confirmação é da tela. Única exceção: a **geração** do relatório em PDF (`POST /[slug]/reports/pdf`, ZC-30), que devolve JSON; o `FORBIDDEN_PATHS` do teste do registry guarda o padrão |
 | Lotes (`leads/bulk`, `assign-bulk`, `round-robin`, `alerts/bulk-ignore`, atribuição de conversas em lote, `portfolios/transfer`) | Nada de ação em massa implícita |
 | Uploads e mídia (URLs de upload, imagens, logo, capa, mídia de mensagem, transcrição) | Binário por URL assinada do S3 |
 | Check-in e check-out de visita | Exige presença física (localização e foto) |
-| Gravação de configurações (`settings/**`), Agente Vendedor, configuração do Garimpeiro, número e templates do WhatsApp | Configuração sensível, segredos da Meta e custo de IA; candidatas a evolução com escopo próprio |
+| Tokens da API de entrada (`settings/data-sources/tokens`), simular e sugestões de IA dos agentes | Criam acesso ou têm custo de IA; as demais gravações de configuração entram pela ZC-28 |
 | Edição de perfis (`roles` POST/PUT/DELETE, membros, ordem) | Escalada de privilégio |
 | Cadastro de usuário (`POST /api/users`) | Definiria e-mail e senha de login de uma conta nova: acesso que sobrevive à revogação do token. Editar e excluir usuários existentes continuam (sem senha nem e-mail) |
 | Integrações (`integrations/**`, `ai/**`, `engramind/**`) | Segredos de servidor. Única exceção: `integrations/guides/**` (Guias, ZC-24), que não guarda segredo; o `FORBIDDEN_PATHS` do teste do registry guarda o padrão |

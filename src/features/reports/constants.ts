@@ -1,0 +1,90 @@
+import type { PermissionKey } from "@/lib/permissions/catalog"
+
+/**
+ * Relatórios em PDF do Agente Assistente e do MCP (ZC-30): catálogo de tipos prontos, que leem os mesmos serviços
+ * dos dashboards, e o tipo `personalizado`, montado pelo agente com dados que ele já consultou.
+ */
+
+export const REPORT_TYPES = [
+    "meu_dia",
+    "meus_resultados",
+    "time",
+    "resultados",
+    "base",
+    "campanhas",
+    "relatorio_campanha",
+    "agente_vendedor",
+    "garimpeiro_oportunidades",
+    "garimpeiro_resultados",
+    "personalizado",
+] as const
+export type ReportType = (typeof REPORT_TYPES)[number]
+
+/** Título padrão de cada tipo (a pessoa pode pedir outro). */
+export const REPORT_TITLE: Record<ReportType, string> = {
+    meu_dia: "Meu dia",
+    meus_resultados: "Meus resultados",
+    time: "Desempenho do time",
+    resultados: "Resultados da empresa",
+    base: "Base de clientes",
+    campanhas: "Desempenho das campanhas",
+    relatorio_campanha: "Relatório da campanha",
+    agente_vendedor: "Agente Vendedor",
+    garimpeiro_oportunidades: "Oportunidades de recompra",
+    garimpeiro_resultados: "Resultado das indicações do Garimpeiro",
+    personalizado: "Relatório",
+}
+
+/**
+ * Permissão exigida por tipo — a mesma da aba ou tela de onde os dados vêm (403 sem ela). `null` = só o acesso à
+ * empresa: no `personalizado` os dados já passaram pelas permissões das ferramentas que o agente usou.
+ */
+export const REPORT_PERMISSION: Record<ReportType, PermissionKey | null> = {
+    meu_dia: "dashboard.view",
+    meus_resultados: "dashboard.view",
+    time: "dashboard.team",
+    resultados: "dashboard.results",
+    base: "dashboard.base",
+    campanhas: "dashboard.campaigns",
+    relatorio_campanha: "dashboard.campaign_report",
+    agente_vendedor: "sales_agent.view",
+    garimpeiro_oportunidades: "garimpeiro.opportunities",
+    garimpeiro_resultados: "garimpeiro.results",
+    personalizado: null,
+}
+
+/** Formatos de valor das células e indicadores. */
+export const REPORT_FORMATS = ["texto", "numero", "moeda", "percentual", "data", "quantidade", "minutos"] as const
+export type ReportFormat = (typeof REPORT_FORMATS)[number]
+
+/** Formatos que podem ser totalizados (soma). */
+export const SUMMABLE_FORMATS: ReadonlySet<ReportFormat> = new Set(["numero", "moeda", "quantidade"])
+
+/** Limites do `personalizado` e das listas longas (o PDF roda dentro da requisição). */
+export const REPORT_LIMITS = {
+    secoes: 12,
+    colunas: 12,
+    linhasPorTabela: 500,
+    indicadores: 24,
+    texto: 4000,
+    /** Tipos paginados (oportunidades do Garimpeiro): linhas lidas no máximo. */
+    linhasPaginadas: 2000,
+    titulo: 120,
+    pedido: 500,
+} as const
+
+/** Entidade de auditoria e origem do registro. */
+export const REPORT_AUDIT_ENTITY = "RelatorioPdf"
+export const REPORT_ORIGINS = ["assistente", "mcp", "interface"] as const
+export type ReportOrigin = (typeof REPORT_ORIGINS)[number]
+
+/** Validade da URL assinada devolvida (segundos). */
+export const REPORT_URL_EXPIRES_IN = 600
+
+/** Avisos de identidade visual (vão para a resposta, que o agente repassa à pessoa). */
+export const REPORT_WARNINGS = {
+    semLogo: "A empresa não tem logo cadastrado; usei o nome da empresa no lugar.",
+    logoIlegivel: "Não consegui ler o logo da empresa; usei o nome da empresa no lugar.",
+    capaIlegivel: "Não consegui ler a capa da empresa; o relatório saiu sem ela.",
+    zaturnoIlegivel: "Não consegui ler o logo do Zaturno; o relatório saiu com o nome no lugar.",
+} as const

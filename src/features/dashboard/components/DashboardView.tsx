@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/feedback/EmptyState"
 import { tabSwap } from "@/components/motion/presets"
 import { useCompanyBranches } from "@/features/companies/hooks/useCompanyDirectory"
 import { usePermissions } from "@/features/users/hooks/usePermissions"
+import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import { useDashboardCampaignOptions, useDashboardFilters, type DashboardFilters as Filters } from "../hooks/useDashboardFilters"
 import { useDashboardTab } from "../hooks/useDashboardTab"
 import { useDashboardAppearanceRealtime } from "../hooks/useDashboardAppearanceRealtime"
@@ -26,19 +27,20 @@ import { TeamTab } from "./TeamTab"
 import { guideTarget } from "@/features/guides/catalog/targets"
 
 /**
- * Dashboard da empresa: abas por papel, filtros na URL e aba lembrada entre sessões.
+ * Dashboard da empresa: abas por papel, cada uma no caminho (`/{empresa}/dashboard/<aba>`, ZC-27), filtros na URL
+ * (comuns às abas) e a última aba lembrada entre sessões para o caminho-base.
  * `agentInUse` (resolvido no servidor): a empresa usa o Agente Vendedor, então a aba dele existe.
  */
 export function DashboardView({ agentInUse = false }: { agentInUse?: boolean }) {
     const { can, isLoading } = usePermissions()
-    const tabs = useMemo(() => (isLoading ? [] : dashboardTabs(can, { agentInUse })), [can, isLoading, agentInUse])
-    const [active, selectTab] = useDashboardTab(tabs)
+    const tabs = useMemo(() => (isLoading ? null : dashboardTabs(can, { agentInUse })), [can, isLoading, agentInUse])
+    const { active, go: selectTab } = useDashboardTab(useCompanySlug(), tabs)
     useDashboardAppearanceRealtime()
     const [filters, setFilters] = useDashboardFilters()
     const campaigns = useDashboardCampaignOptions(!isLoading && can("campaigns.view"))
     const branches = useCompanyBranches("dashboard")
 
-    if (isLoading) {
+    if (isLoading || !tabs || (!active && tabs.length > 0)) {
         return (
             <div className="space-y-3" aria-busy="true" aria-label="Carregando dashboard">
                 <Skeleton className="h-10 w-72" />

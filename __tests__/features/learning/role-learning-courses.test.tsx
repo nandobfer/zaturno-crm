@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { toRoleLike } from '@nandobfer/perfix'
 import { toast } from 'sonner'
 import { makeRoleRow } from '../../helpers/auth'
+import { tabRouter } from '../../helpers/tab-route'
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
@@ -15,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   permissions: { current: {} as Record<string, unknown> },
 }))
 
+vi.mock('next/navigation', async () => (await import('../../helpers/tab-route')).nextNavigationMock())
 vi.mock('framer-motion', async () => (await import('../../helpers/framer-motion')).framerMotionMock())
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/api', () => {
@@ -58,6 +60,7 @@ const vendedor = () => ({ ...makeRoleRow('vendedor', { _id: ROLE_ID }), usuarios
 const openPermissions = () => fireEvent.mouseDown(screen.getByRole('tab', { name: 'Permissões' }))
 
 beforeEach(() => {
+  tabRouter.reset('/administracao/perfis/a00000000000000000000004/geral')
   vi.clearAllMocks()
   mocks.permissions.current = adminPermissions()
   mocks.put.mockResolvedValue(respond({}))

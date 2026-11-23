@@ -11,7 +11,7 @@ import type { Draft } from "@/features/integrations/components/detail/draft"
 import { GeneralCard } from "@/features/integrations/components/detail/GeneralCard"
 import { IntegrationList } from "@/features/integrations/components/IntegrationList"
 import { IntegrationTabs, type IntegrationTabDef } from "@/features/integrations/components/tabs/IntegrationTabs"
-import { useUrlTab } from "@/features/integrations/components/tabs/useUrlTab"
+import { integrationTabBase, useUrlTab } from "@/features/integrations/components/tabs/useUrlTab"
 import { AI_TABS, type AiTab } from "../constants"
 import { useAiFeatureRealtime } from "../hooks/useAi"
 import { SalesAgentFeatureTab } from "./sales-agent/SalesAgentFeatureTab"
@@ -52,7 +52,7 @@ export function AiEditorForm({ def, data, draft, setDraft, dirty, readOnly, pend
     useAiFeatureRealtime()
     const [tabDirty, setTabDirty] = useState(false)
     const [resetKey, setResetKey] = useState(0)
-    const { tab, requestTab, pendingTab, confirmDiscard, cancelDiscard } = useUrlTab<AiTab>(AI_TABS, "provedores", dirty || tabDirty, () => {
+    const { tab, requestTab, pendingTab, confirmDiscard, cancelDiscard } = useUrlTab<AiTab>(integrationTabBase(def.id), AI_TABS, "provedores", dirty || tabDirty, () => {
         onUndo()
         setTabDirty(false)
         setResetKey((value) => value + 1)

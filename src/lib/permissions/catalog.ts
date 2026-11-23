@@ -271,6 +271,20 @@ export const PERMISSION_TREE = [
                     },
                 ],
             },
+            {
+                // ZC-26: perfis que pertencem à empresa (só valem dentro dela).
+                id: "empresa-perfis",
+                label: "Perfis da empresa",
+                viewKey: "company.roles.view",
+                children: [
+                    { key: "company.roles.view", label: "Ver os perfis da empresa" },
+                    {
+                        key: "company.roles.edit",
+                        label: "Criar, editar, reordenar e excluir os perfis desta empresa",
+                        sensitive: true,
+                    },
+                ],
+            },
         ],
     },
     {

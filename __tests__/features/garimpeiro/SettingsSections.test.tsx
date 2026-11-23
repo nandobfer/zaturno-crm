@@ -92,7 +92,7 @@ describe('interruptor da empresa com o global desligado', () => {
     expect((screen.getByRole('switch') as HTMLButtonElement).disabled).toBe(true)
     expect(screen.getByText(GARIMPEIRO_COMPANY_GLOBAL_OFF)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Ir para Inteligência artificial' }))
-    expect(mocks.push).toHaveBeenCalledWith(expect.stringContaining('?aba=agente-garimpeiro'))
+    expect(mocks.push).toHaveBeenCalledWith('/administracao/integracoes/ai/agente-garimpeiro/garimpeiro-explanation')
   })
 
   it('sem integrations.ai.view, o aviso vem sem link; ligado na empresa, ainda dá para desligar', () => {

@@ -49,6 +49,11 @@ interface ToolBase<S extends z.ZodObject> {
     risco: McpRisk
     permissoes: readonly PermissionKey[]
     input: S
+    /**
+     * Campos da entrada que são segredo (ZC-28: token e App Secret do WhatsApp): a ferramenta grava, mas o valor
+     * nunca é guardado no passo do chat nem mostrado no resumo da confirmação (`maskSecrets`).
+     */
+    segredos?: readonly string[]
 }
 
 export interface RouteToolDef<S extends z.ZodObject = z.ZodObject> extends ToolBase<S> {
@@ -82,13 +87,32 @@ export function customTool<S extends z.ZodObject>(def: Omit<CustomToolDef<S>, "k
     return { ...def, kind: "custom" } as unknown as McpToolDef
 }
 
+export const SECRET_PLACEHOLDER = "definido"
+
+/** Entrada sem os valores dos segredos da ferramenta (preenchido vira "definido"; vazio continua vazio). */
+export function maskSecrets<T>(tool: { segredos?: readonly string[] } | null | undefined, input: T): T {
+    if (!tool?.segredos?.length || !input || typeof input !== "object" || Array.isArray(input)) return input
+    const masked = { ...(input as Record<string, unknown>) }
+    for (const key of tool.segredos) {
+        if (!(key in masked)) continue
+        const value = masked[key]
+        masked[key] = value === undefined || value === null || value === "" ? value : SECRET_PLACEHOLDER
+    }
+    return masked as T
+}
+
 /** Id (ObjectId) de um parâmetro do caminho. */
 export const objectIdParam = (description: string) => z.string().regex(/^[a-f0-9]{24}$/i, "Id inválido").describe(description)
 
 /**
  * Campos de um schema de objeto da feature, sem os refinamentos (que o Zod 4 não deixa estender). A rota
- * espelhada valida de novo com o schema completo, então nenhuma regra se perde.
+ * espelhada valida de novo com o schema completo, então nenhuma regra se perde. Aceita o objeto direto e o
+ * `ZodPipe` de transformação (`z.object(...).transform(...)`), cujo objeto de entrada fica em `.def.in`.
  */
-export function shapeOf<S extends z.ZodObject>(schema: S): S["shape"] {
-    return schema.shape
+export function shapeOf(schema: z.ZodType): Record<string, z.ZodType> {
+    if (schema instanceof z.ZodObject) return schema.shape
+    const inner = (schema as unknown as { def?: { in?: z.ZodType; innerType?: z.ZodType } }).def
+    if (inner?.in) return shapeOf(inner.in)
+    if (inner?.innerType) return shapeOf(inner.innerType)
+    throw new Error("shapeOf: o schema precisa ser um objeto ou um pipe de objeto")
 }

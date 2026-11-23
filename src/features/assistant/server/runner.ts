@@ -9,6 +9,7 @@ import { getAiProvider } from "@/lib/ai/providers"
 import { classifyAiFailure, type AiModelChoice } from "@/lib/ai/fallback"
 import { loggerFor } from "@/lib/logger"
 import { toolJsonSchema } from "@/features/mcp/tool-json-schema"
+import { maskSecrets } from "@/features/mcp/tools/define"
 import { AssistantMessage, AssistantSession, type IAssistantMessage, type IAssistantPart, type IAssistantToolPart } from "@/lib/db/models/Assistant"
 import { availabilityOf, loadAiFeature } from "@/features/ai/server/settings"
 import type { AssistantFeatureSettings } from "@/features/ai/schemas"
@@ -20,7 +21,7 @@ import { errorCodeOfToolText } from "../friendly"
 import { selectHistory, stripPastReasoning, withTurnContext } from "../history"
 import { partsText } from "../live-message"
 import { skillsCatalogBlock } from "../skills"
-import type { AssistantConfirmationDto, AssistantMessageStatus, AssistantStreamLine } from "../types"
+import type { AssistantConfirmationDto, AssistantFileRef, AssistantMessageStatus, AssistantStreamLine } from "../types"
 import { requestConfirmation } from "./confirmations"
 import { assistantMemoryContext } from "./memory"
 import { publishSessionUpdated, toMessageDto, toSessionDto } from "./sessions"
@@ -216,6 +217,7 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
         const codes = new Map<string, string | null>()
         const confirmations = new Map<string, AssistantConfirmationDto>()
         const durations = new Map<string, number>()
+    const arquivos = new Map<string, AssistantFileRef>()
         const toolSet: ToolSet = {}
         for (const tool of tools) {
             // JSON Schema convertido AQUI, pela regra única do MCP (antes, o Zod cru ia ao `streamText`, e um
@@ -243,6 +245,7 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
                             return { status: "confirmation_required", summary: confirmation.summary, instruction: CONFIRMATION_INSTRUCTION }
                         }
                         const result = await tool.run(args)
+                        if (result.arquivo) arquivos.set(options.toolCallId, result.arquivo)
                         codes.set(options.toolCallId, result.ok ? null : (result.code ?? errorCodeOfToolText(result.text)))
                         return result.ok ? result.text : { erro: result.text }
                     } finally {
@@ -291,15 +294,16 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
                                 emitted = true
                                 const tool = byName.get(part.toolName)
                                 const label = tool?.label ?? "Trabalhando no seu pedido"
-                                parts.push({ type: "tool", id: part.toolCallId, name: part.toolName, group: tool?.group ?? "", label, state: "running", input: safeJson(part.input), output: null, error: null, errorCode: null, confirmation: null, durationMs: null })
+                                parts.push({ type: "tool", id: part.toolCallId, name: part.toolName, group: tool?.group ?? "", label, state: "running", input: safeJson(maskSecrets(tool, part.input)), output: null, error: null, errorCode: null, confirmation: null, durationMs: null })
                                 emit({ type: "step-start", id: part.toolCallId, label })
                                 break
                             }
                             case "tool-result": {
                                 const code = codes.get(part.toolCallId) ?? null
                                 const confirmation = confirmations.get(part.toolCallId) ?? null
-                                updateTool(parts, part.toolCallId, { state: code ? "error" : "done", output: safeJson(part.output), errorCode: code, error: code ? safeJson(part.output) : null, confirmation, durationMs: durations.get(part.toolCallId) ?? null })
-                                emit({ type: "step-end", id: part.toolCallId, state: code ? "error" : "done", errorCode: code, confirmation })
+                                const arquivo = arquivos.get(part.toolCallId) ?? null
+                                updateTool(parts, part.toolCallId, { state: code ? "error" : "done", output: safeJson(part.output), errorCode: code, error: code ? safeJson(part.output) : null, confirmation, durationMs: durations.get(part.toolCallId) ?? null, arquivo })
+                                emit({ type: "step-end", id: part.toolCallId, state: code ? "error" : "done", errorCode: code, confirmation, arquivo })
                                 break
                             }
                             case "tool-error":

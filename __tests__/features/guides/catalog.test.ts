@@ -5,8 +5,9 @@ import { GUIDE_ROUTES, routeHref } from '@/features/guides/catalog/routes'
 import { GUIDE_TARGETS, dashboardTabGuideId, guideTargetById, menuItemGuideId, targetsForRoute } from '@/features/guides/catalog/targets'
 import { FACTORY_GUIDES } from '@/features/guides/factory-content'
 import { guideContentSchema } from '@/features/guides/schemas'
-import { matchGuideRoute } from '@/features/guides/utils/route-match'
+import { matchGuideRoute, screenKeyOf } from '@/features/guides/utils/route-match'
 import { RESERVED_SLUGS } from '@/lib/companies/reserved-slugs'
+import { TAB_ROUTE_GROUPS, guideRouteChain } from '@/features/guides/catalog/tab-routes'
 
 const APP = join(process.cwd(), 'src/app')
 
@@ -18,13 +19,28 @@ function pages(dir: string): string[] {
   })
 }
 
-/** Caminho do arquivo → padrão do catálogo: grupos `(x)` somem, `[slug]` no 1º segmento vira `{empresa}` e os demais `[x]` viram `{id}`. */
+/**
+ * Caminho do arquivo → padrão do catálogo: grupos `(x)` somem, `[slug]` no 1º segmento vira `{empresa}`, `[aba]` e
+ * `[secao]` (abas com caminho próprio, ZC-27) viram `{aba}`/`{secao}` e os demais `[x]` viram `{id}`.
+ */
 const patternOf = (dir: string) =>
   `/${dir
     .split('/')
     .filter((segment) => segment && !/^\(.*\)$/.test(segment))
-    .map((segment, index) => (segment === '[slug]' && index === 0 ? '{empresa}' : /^\[.*\]$/.test(segment) ? '{id}' : segment))
+    .map((segment, index) => (segment === '[slug]' && index === 0 ? '{empresa}' : segment === '[aba]' ? '{aba}' : segment === '[secao]' ? '{secao}' : /^\[.*\]$/.test(segment) ? '{id}' : segment))
     .join('/')}`
+
+const TAB_PAGE = /\{(aba|secao)\}/
+
+/** Grupos por padrão de página (as integrações compartilham a mesma página `[aba]`). */
+const GROUPS_BY_PAGE = new Map<string, typeof TAB_ROUTE_GROUPS>()
+for (const group of TAB_ROUTE_GROUPS) GROUPS_BY_PAGE.set(group.pagina, [...(GROUPS_BY_PAGE.get(group.pagina) ?? []), group])
+
+/** Página de aba → as rotas reais de cada aba, pelos grupos que a declaram. */
+const expand = (pattern: string) => {
+  const groups = GROUPS_BY_PAGE.get(pattern)
+  return groups ? groups.flatMap((group) => group.abas.map((tab) => `${group.base}/${tab.id}`)) : [pattern]
+}
 
 /** Fora do catálogo, com o motivo: públicas, entrada, sem FAB (`/aprender`), redirecionamentos e catch-alls. */
 const OUTSIDE: Record<string, string> = {
@@ -43,8 +59,43 @@ const OUTSIDE: Record<string, string> = {
 
 describe('catálogo de rotas dos guias (ZC-24)', () => {
   it('toda tela logada com o assistente está no catálogo, e nenhuma pública', () => {
-    const real = pages(APP).map(patternOf).filter((pattern) => !pattern.startsWith('/aprender') && !OUTSIDE[pattern])
-    expect([...real].sort()).toEqual(GUIDE_ROUTES.map((route) => route.padrao).sort())
+    // Algumas abas têm página própria além de `[aba]` (WhatsApp, que também tem os templates): o padrão se repete.
+    const real = [...new Set(pages(APP).map(patternOf).filter((pattern) => !pattern.startsWith('/aprender') && !OUTSIDE[pattern]).flatMap(expand))]
+    expect(real.sort()).toEqual([...GUIDE_ROUTES.map((route) => route.padrao)].sort())
+  })
+
+  it('abas com caminho próprio (ZC-27): toda página de aba tem grupo, todo grupo tem página e a tela vale de reserva', () => {
+    const real = pages(APP).map(patternOf)
+    const tabPages = real.filter((pattern) => TAB_PAGE.test(pattern))
+    for (const page of tabPages) expect([...GROUPS_BY_PAGE.keys()], page).toContain(page)
+    for (const group of TAB_ROUTE_GROUPS) {
+      expect(real, group.base).toContain(group.pagina)
+      expect(group.abas.length, group.base).toBeGreaterThan(0)
+      expect(GUIDE_ROUTES.map((route) => route.padrao), group.reserva).toContain(group.reserva)
+    }
+    const padroes = GUIDE_ROUTES.map((route) => route.padrao)
+    expect(new Set(padroes).size).toBe(padroes.length)
+  })
+
+  it('Configurações: uma rota por aba e por sub-aba, sem colidir com os templates do WhatsApp', () => {
+    expect(matchGuideRoute('/acme/configuracoes/whatsapp')?.padrao).toBe('/{empresa}/configuracoes/whatsapp')
+    expect(matchGuideRoute('/acme/configuracoes/fontes')?.padrao).toBe('/{empresa}/configuracoes/fontes')
+    expect(matchGuideRoute('/acme/configuracoes/whatsapp/templates')?.padrao).toBe('/{empresa}/configuracoes/whatsapp/templates')
+    expect(matchGuideRoute('/acme/configuracoes/whatsapp/templates/novo')?.padrao).toBe('/{empresa}/configuracoes/whatsapp/templates/novo')
+    expect(matchGuideRoute('/acme/configuracoes/whatsapp/templates/abc123')?.padrao).toBe('/{empresa}/configuracoes/whatsapp/templates/{id}')
+    expect(matchGuideRoute('/acme/configuracoes/nao-existe')).toBeNull()
+    expect(GUIDE_ROUTES.find((route) => route.padrao === '/{empresa}/configuracoes/whatsapp')?.titulo).toBe('Configurações › WhatsApp')
+    expect(guideRouteChain('/{empresa}/configuracoes/whatsapp/templates')).toEqual(['/{empresa}/configuracoes/whatsapp/templates', '/{empresa}/configuracoes/whatsapp', '/{empresa}/configuracoes'])
+    expect(guideRouteChain('/{empresa}/campanhas/{id}/envios')).toEqual(['/{empresa}/campanhas/{id}/envios'])
+  })
+
+  it('chave da tela sem os segmentos de aba: trocar de aba não remonta a página', () => {
+    expect(screenKeyOf('/acme/configuracoes/whatsapp/templates')).toBe('/acme/configuracoes')
+    expect(screenKeyOf('/acme/configuracoes/fontes')).toBe('/acme/configuracoes')
+    expect(screenKeyOf('/acme/configuracoes')).toBe('/acme/configuracoes')
+    expect(screenKeyOf('/acme/dashboard/resultados')).toBe('/acme/dashboard')
+    expect(screenKeyOf('/acme/configuracoes/whatsapp/templates/novo')).toBe('/acme/configuracoes/whatsapp/templates/novo')
+    expect(screenKeyOf('/acme/campanhas/c1/envios')).toBe('/acme/campanhas/c1/envios')
   })
 
   it('pathname → padrão: slug vira {empresa}, estático vence dinâmico e reservado não é empresa', () => {
@@ -107,7 +158,7 @@ describe('catálogo de elementos destacáveis (ZC-24)', () => {
     }
     const company = FACTORY_GUIDES.find((factory) => factory.chave === 'cadastro-empresa')!
     const last = company.conteudo.passos.at(-1)!
-    expect(last.acoes.map((action) => action.destino + action.complemento)).toEqual(['/{empresa}/produtos', '/{empresa}/configuracoes?secao=whatsapp', '/{empresa}/configuracoes?secao=agente'])
+    expect(last.acoes.map((action) => action.destino + action.complemento)).toEqual(['/{empresa}/produtos', '/{empresa}/configuracoes/whatsapp/numero', '/{empresa}/configuracoes/agente/geral'])
     expect(FACTORY_GUIDES[0]!.conteudo.passos.at(-1)!.acoes[0]).toMatchObject({ rotulo: 'Ir para o cadastro da empresa', destino: '/{empresa}/empresa' })
   })
 })

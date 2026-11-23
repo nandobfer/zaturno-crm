@@ -62,6 +62,8 @@ import { salesAgentKnowledgeIndexesMigration } from "./sales-agent-knowledge-ind
 import { paymentsIntegrationMigration } from "./payments-integration"
 import { plansFeaturesAndDefaultMigration } from "./plans-features-and-default"
 import { companyPlanPermissionsMigration } from "./company-plan-permissions"
+import { companyRolesIndexesMigration } from "./company-roles-indexes"
+import { companyRolesPermissionsMigration } from "./company-roles-permissions"
 
 registerMigrations(
     bootstrapRolesMigration,
@@ -125,4 +127,6 @@ registerMigrations(
     plansFeaturesAndDefaultMigration,
     companyPlanPermissionsMigration,
     paymentsIntegrationMigration,
+    companyRolesIndexesMigration,
+    companyRolesPermissionsMigration,
 )

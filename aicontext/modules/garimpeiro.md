@@ -74,6 +74,11 @@ falta: {itens}." e cada item leva à aba certa.
 Ligar ou salvar com ele ligado pede a reclassificação (`requestClassification`). A tela mostra "A
 base está sendo reclassificada…" enquanto `execucao` estiver rodando ou pendente.
 
+Pelo assistente e pelo MCP (ZC-28, `garimpeiro.configure`): `garimpeiro_config_ler`/`garimpeiro_config_salvar` (seções
+`sinais`, `classes`, `recompra`; `CLASS_IN_USE` → repetir com `removerFiltroCampanhas: true`, que vira o `confirmar` da
+rota), `garimpeiro_situacao_alterar` (destrutiva, sempre com confirmação) e `garimpeiro_afinidade*` (listar, criar,
+ativar/desativar e excluir). Sugestões de IA e prévia ficam só na tela.
+
 ### Abas
 
 **Sinais e pesos**
@@ -291,3 +296,7 @@ São três sub-abas, cada uma com provedor e modelo próprios (`GarimpeiroFeatur
   juntos por {n} clientes."
 
 Ver `ai.md`.
+
+## Abas com caminho próprio (ZC-27)
+
+A sub-aba de cada subagente de IA (**Explicação, Pesos e cortes, Produtos afins**) fica no caminho (`/administracao/integracoes/ai/agente-garimpeiro/<subagente>`, ZC-27), e trocar de subagente com alterações não salvas pede descarte. Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).

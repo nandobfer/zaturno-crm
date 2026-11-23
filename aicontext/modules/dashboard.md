@@ -274,6 +274,12 @@ relatório). Mostra meta/realizado/ritmo/status da campanha inteira e só a cont
 vendedor ("Você: R$ …" na financeira, "Você: N clientes convertidos" na conversão), nunca números
 de outros vendedores. Sem campanha, o bloco não aparece.
 
+## Relatório em PDF pelo assistente (ZC-30)
+
+Cada aba (e as telas do Garimpeiro) pode virar um relatório em PDF pelo Agente Assistente ou pelo MCP
+(`relatorio_pdf_gerar`). O relatório chama o **mesmo serviço** da aba com a query validada pelo mesmo schema, então o
+mesmo período e filtros dão os mesmos números da tela; a permissão exigida é a da aba. Ver `modules/reports.md`.
+
 ## Guia de primeiros passos (ZC-24)
 
 A tela tem um guia de fábrica (`modules/guides.md`). Elementos identificados: `dashboard.abas` (barra de abas),
@@ -310,3 +316,7 @@ não há dados. Erro em uma aba não afeta as outras.
 - `DashboardTabs.test.tsx` também cobre a aba "Agente Atendente" (posição, empresa sem agente,
   `?aba=`, variação, clique no motivo, grupos condicionais, vazio) e as colunas do agente na aba
   Campanhas.
+
+## Abas com caminho próprio (ZC-27)
+
+As abas do Dashboard (**Minhas filas, Meus resultados, Time, Resultados, Base, Campanhas, Por campanha, Agente Atendente**) ficam no caminho (`/{empresa}/dashboard/<aba>`, ZC-27), com os filtros na query string preservados na troca. O caminho-base leva à última aba lembrada no navegador (`localStorage`) ou à primeira visível; a aba que o cargo não vê redireciona. Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).

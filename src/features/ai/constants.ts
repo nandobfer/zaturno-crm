@@ -25,6 +25,9 @@ export const AI_FEATURE_LABELS: Record<AiFeatureId, string> = {
     assistant: "Agente Assistente",
 }
 
+/** Caminho da aba "Agente Garimpeiro" da IA, onde ficam os subagentes dela (ZC-27). */
+export const AI_PATH = "/administracao/integracoes/ai"
+
 /** Abas da página "Inteligência artificial". `provedores` (a primeira) é a padrão (omitida da URL). */
 export const AI_TABS = ["provedores", "agente-vendedor", "agente-garimpeiro", "assistente", "resumo", "transcricao", "leitura-documentos"] as const
 export type AiTab = (typeof AI_TABS)[number]
@@ -130,3 +133,17 @@ export const JEV_FIXED_DECISIONS = [
     "O cliente está insatisfeito (com o assunto ligado na empresa)",
     "A mensagem está fora do escopo do negócio",
 ] as const
+
+/** Rótulo de cada aba da página "Inteligência artificial" (o mesmo do menu da tela). */
+export const AI_TAB_LABELS: Record<AiTab, string> = {
+    provedores: "Provedores",
+    "agente-vendedor": SALES_AGENT_NAME,
+    "agente-garimpeiro": "Agente Garimpeiro",
+    assistente: "Agente Assistente",
+    resumo: "Resumo",
+    transcricao: "Transcrição de áudio",
+    "leitura-documentos": "Leitura de documentos",
+}
+
+/** Rótulo de cada aba de um provedor de IA (o mesmo do menu da tela). */
+export const AI_PROVIDER_TAB_LABELS: Record<AiProviderTab, string> = { configuracao: "Configuração", modelos: "Modelos", consumo: "Consumo" }

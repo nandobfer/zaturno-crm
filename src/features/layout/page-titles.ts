@@ -23,6 +23,7 @@ export const PAGE_TITLES = {
     clients: "Clientes",
     companyData: "Empresa",
     companyUsers: "Usuários da empresa",
+    companyRoles: "Perfis da empresa",
     opportunities: "Oportunidades",
     indicationResults: "Resultado das indicações",
     settings: "Configurações",

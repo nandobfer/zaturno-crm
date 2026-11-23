@@ -43,14 +43,19 @@ generalizados** (vários escopos definidos pela aplicação, em vez do escopo fi
 
 ### Cargos globais e empresas
 
-- O catálogo de cargos é **global** (o mesmo para todas as empresas). Os perfis **globais** do usuário
-  (`users.atribuicao.roles`) valem em qualquer empresa que ele acesse, **salvo** quando o vínculo com a empresa tem
-  perfis próprios.
+- O catálogo de cargos tem dois escopos: **global** (`roles.companyId` ausente/`null`, Administração) e **da
+  empresa** (`roles.companyId`, ZC-26, tela `/[slug]/perfis`). Perfil da empresa vale **só dentro dela** e sempre
+  restringe `empresa`. Os perfis **globais** do usuário (`users.atribuicao.roles`) valem em qualquer empresa que ele
+  acesse, **salvo** quando o vínculo com a empresa tem perfis próprios.
 - **Perfil por empresa (ZC-17):** o vínculo (`extra.empresas[]`) pode ter `cargos` (gravado só quando há perfil).
   Dentro de `/{slug}`, se o vínculo daquela empresa tem perfil ativo, **ele SUBSTITUI os globais** (permissões e
   escopos `filial`/`carteira`); vínculo sem perfil = valem os globais (todo usuário antigo continua igual). Fora da
   empresa (`/inicio`, Administração, Aprender, rotas `withAuthRoute`) valem só os globais. O acesso à empresa
   (`companyAccess`) continua decidido pelos globais.
+  - **D1 (ZC-26):** nenhum perfil dado pela empresa — inclusive o perfil do dono, que é global — abre outra empresa.
+    `getRolesByIds` devolve a empresa dona (`CrmRoleLike.companyId`); a atribuição usa `getGlobalRolesByIds` (só
+    `companyId: null`) em `getAccessControl` e no Visualizar como; `withCompanyRoles` descarta do vínculo o perfil de
+    outra empresa. Usuário só com perfis da empresa fica `companyAccess = "linked"`.
   - Ponto único: `buildCompanyContext` troca `ctx.auth` pelo contexto da empresa (`companyScopedAuth`), então
     `withCompanyRoute`, os canais Pusher e as decisões sobre outro usuário (`loadViewAsTarget` → carteiras, resumo
     matinal, elegibilidade de vendedor) já respeitam o perfil por empresa. Os perfis do vínculo são carregados com
@@ -62,8 +67,23 @@ generalizados** (vários escopos definidos pela aplicação, em vez do escopo fi
   - Hierarquia (`canManageUser`): o alvo conta com os perfis globais **mais** os das empresas (todas na
     Administração; só a da rota na tela da empresa). Excluir perfil usado só num vínculo também dá 409
     `ROLE_HAS_MEMBERS`.
-  - Perfil que uma **empresa** dá (tela Usuários da empresa) precisa restringir `empresa`
-    (`resolveCompanyAccess([perfil]) === "linked"`, 400 `INVALID_ROLE`).
+  - Perfil que uma **empresa** dá (tela Usuários da empresa) é sempre **um perfil da própria empresa** ou o **perfil
+    do dono** (D3); global avulso nos perfis acrescentados dá 400 `INVALID_ROLE`. A Administração recusa perfil da
+    empresa em `cargos` globais e perfil de outra empresa no vínculo (400 `INVALID_ROLES`).
+- **Tela Perfis da empresa (ZC-26):** `/[slug]/perfis` (`company.roles.view`/`company.roles.edit`) edita os perfis com
+  `companyId` da empresa: ordem própria (= hierarquia, `posicaoHierarquia`), clones sincronizados dos globais e o
+  perfil do dono em leitura. Ninguém edita perfil no próprio nível ou acima (P2), a árvore não mostra Administração
+  nem Integrações (`company-role-tree.ts`) e ninguém concede o que não tem — nem chave (403 `UNGRANTABLE`) nem
+  alcance de dados: tirar do perfil uma restrição de escopo que quem edita tem dá 403 `SCOPE_ESCALATION`. Regras
+  completas em `company-users.md`, "Perfis da empresa".
+  - **Ordem da empresa x hierarquia global (limitação deliberada):** `posicaoHierarquia` é a posição global do
+    momento do nascimento e não acompanha a `role_hierarchy` depois (a ordem é da empresa). Perfis da empresa entre
+    si comparam certo; perfil da empresa x perfil global (`canManageUser`, `getUnassignableRoles`) compara índices de
+    escalas diferentes, que se desencontram quando globais são excluídos ou reordenados. O ajuste é reordenar na tela
+    da empresa.
+- Consultas a `roles` fora da tela da empresa devem filtrar `companyId: null` (catálogo global, autocadastro,
+  Aprender, Visualizar como, `bootstrap-admin`): o índice único é `{ companyId, slug }`, então o mesmo `slug` existe
+  num global e em cada empresa.
 - O **acesso à empresa** é controlado pelo escopo **`empresa`** do perfil:
   - algum cargo ativo restringe `empresa` (restrição vence) → só as empresas **vinculadas** ao
     usuário;
@@ -351,6 +371,11 @@ transporte e `ViewAsProvider`/`useViewAs`, headless). O CRM desenha o seletor e 
 Cópia de `cadastros/perfis` do Smart Desk (`src/features/roles/**`, `src/app/api/roles/**`); regras
 de negócio em `src/features/roles/services/role-service.ts`.
 
+- **Escopo:** esta tela e estas rotas tratam só os perfis **globais** (`companyId: null`). Perfil de empresa
+  (ZC-26) é da tela `/[slug]/perfis` (`src/features/company-roles/**`) — por aqui responde 404. Gravar um global
+  sincroniza os clones das empresas (`company-role-sync`); a falha volta em `sincronizacao: { falhas }` e a tela
+  avisa.
+
 - **Lista** (`RoleList`): ordem da lista = hierarquia (sem paginação). Quem pode definir perfis
   arrasta para reordenar (`PUT /api/roles/reorder`, resposta otimista revertida em erro); o
   Administrador fica sempre no topo. Sem autoridade a lista é só leitura.
@@ -440,7 +465,7 @@ de negócio em `src/features/roles/services/role-service.ts`.
 | Aprender — painel de cursos | `learning.manage` ("Gerenciar cursos", `sensitive`, grupo **Cursos do Aprender** da Administração); o grupo Aprender da tela Perfis usa `roles.view`/`roles.edit` | Menu/RouteGuard `/administracao/cursos` (`learning.manage`); `/api/learning/**` (`learning.manage`, 403 sem ela; global, sem empresa); `GET/PUT /api/roles/{id}/learning-courses` (`roles.view` / `roles.edit` + hierarquia do perfil); canal Pusher `private-learning` (`learning.manage`). Bootstrap: só o Administrador (coringa); nenhum cargo salvo foi reescrito. Ver `learning.md` |
 | Aprender — área dos alunos | **Sem folha nova**: abre para todo usuário logado; quem vê cada curso é decidido **por curso** (`canSeeCourse`: publicado + ao menos uma aula publicada + empresa ativa E perfil ativo liberados; o Administrador vê todos) | Menu/`RouteGuard` da área `learning` (`/aprender/**`, sem exigência de permissão); `/api/learning/me/**` (sessão, sem `permission`; curso/aula não visível → 404 igual); canal Pusher `private-learning-catalog` (qualquer usuário autenticado, payload `{ tipo, cursoId? }`, sem progresso). Ajuda da tela: a empresa de `?empresa=` repete a resolução do slug (ativa + acesso) e é ignorada em silêncio. Ver `learning.md` |
 | Meu perfil | **Sem folha nova** para os dados da conta: só exige estar logado; sempre os dados de quem está logado (também no "visualizar como"). Aba MCP (ZC-19): `profile.api_token.view` e `profile.api_token.manage` (`sensitive`), grupo **Meu perfil** | Página `/perfil` (fora do `/[slug]`, item "Meu perfil" no menu do avatar; `getAuthEntry`, sem `RouteGuard` de permissão); `PUT /api/users/me/profile` e `POST/DELETE /api/users/me/photo` (`withAuthRoute` sem `permission`; chave da foto só do próprio usuário). A aba Segurança (senha) está "Em desenvolvimento". **Acesso por agentes (MCP)**: a aba `?aba=mcp` e `GET /api/users/me/api-tokens` exigem `view`, que também é exigida para o token funcionar em `POST /api/mcp` (sem ela, 403); gerar, gerar outro e revogar (`POST /api/users/me/api-tokens`, `DELETE .../{tokenId}`) exigem `manage` (403; no "visualizar como", 403 `VIEW_AS_READ_ONLY`). Bootstrap: só o Administrador (coringa), sem migração. Cada ferramenta do MCP reavalia a permissão da sua rota com o contexto do dono do token. Ver `users-access.md` e `mcp.md` |
-| Cadastros da empresa (ZC-17) | `company.data.view`, `company.data.edit` (`sensitive`: nome, identificador e tema), `company.branches.edit`, `company.branches.import` (`sensitive`; subgrupo "Filiais e regionais da empresa", `viewKey` `company.data.view`), `company.users.view`, `company.users.edit` (`sensitive`), grupo **Cadastros da empresa**, sem escopo | Menu/RouteGuard `/[slug]/empresa` (qualquer de `company.data.view`, `company.branches.edit`, `company.branches.import`; abas Dados gerais/Tema com `company.data.view`, Regionais/Filiais com qualquer das três) e `/[slug]/usuarios` (`company.users.view`); `GET`/`PATCH /api/{slug}/company` (`view`/`edit`: dados e tema; `ativa` é descartado), logo e capa (`company.data.edit`); leitura de regionais, filiais e uso de filiais (qualquer das três), escrita (`company.branches.edit`) e importação (`company.branches.import`) em `/api/{slug}/company/**` (as chaves da empresa **não** autorizam o canal `-all`; gravar filial/regional invalida também os filtros e seletores `["company", slug, ...]`); `GET /api/{slug}/users` (`company.users.view`); `GET .../users/options`, `GET .../users/lookup`, `POST .../users`, `POST .../users/links`, `PATCH`/`DELETE .../users/{id}` (`company.users.edit`). As chaves globais `companies.*`/`users.*` **não** abrem estas telas. Nenhum perfil inicial recebe (o Administrador, pelo coringa). Ver `company-users.md` |
+| Cadastros da empresa (ZC-17) | `company.data.view`, `company.data.edit` (`sensitive`: nome, identificador e tema), `company.branches.edit`, `company.branches.import` (`sensitive`; subgrupo "Filiais e regionais da empresa", `viewKey` `company.data.view`), `company.users.view`, `company.users.edit` (`sensitive`), `company.roles.view`, `company.roles.edit` (`sensitive`; subgrupo "Perfis da empresa", `viewKey` `company.roles.view`), grupo **Cadastros da empresa**, sem escopo | Menu/RouteGuard `/[slug]/empresa` (qualquer de `company.data.view`, `company.branches.edit`, `company.branches.import`; abas Dados gerais/Tema com `company.data.view`, Regionais/Filiais com qualquer das três) e `/[slug]/usuarios` (`company.users.view`) e `/[slug]/perfis` (`company.roles.view`; `/perfis/novo` exige `company.roles.edit`); `GET`/`PATCH /api/{slug}/company` (`view`/`edit`: dados e tema; `ativa` é descartado), logo e capa (`company.data.edit`); leitura de regionais, filiais e uso de filiais (qualquer das três), escrita (`company.branches.edit`) e importação (`company.branches.import`) em `/api/{slug}/company/**` (as chaves da empresa **não** autorizam o canal `-all`; gravar filial/regional invalida também os filtros e seletores `["company", slug, ...]`); `GET /api/{slug}/users` (`company.users.view`); `GET .../users/options`, `GET .../users/lookup`, `POST .../users`, `POST .../users/links`, `PATCH`/`DELETE .../users/{id}` (`company.users.edit`). `GET`/`PATCH`/`DELETE /api/{slug}/roles/{id}`, `PUT .../roles/reorder` e `POST .../roles/{id}/restore` (`company.roles.view`/`company.roles.edit`) e as ferramentas `empresa_perfis_listar`/`empresa_perfis_detalhar` do MCP (`company.roles.view`). As chaves globais `companies.*`/`users.*` **não** abrem estas telas. Nenhum perfil inicial recebe (o Administrador, pelo coringa); a migração `company-roles-permissions` deu `company.roles.*` a quem já tinha `company.users.*`. Ver `company-users.md` |
 
 ## Exceções autenticadas deliberadas
 
@@ -461,4 +486,25 @@ de negócio em `src/features/roles/services/role-service.ts`.
 - As **ferramentas seguem o perfil**: a lista do turno é `personCanUse` sobre `MCP_TOOLS` (perfil da empresa aberta
   quando houver) e cada chamada passa pela rota espelhada, que aplica empresa (404), termos, empresa pendente,
   permissão (403) e escopos. O botão de configuração do chat exige `integrations.ai.edit`. Ver `assistant.md`.
+
+## Relatórios em PDF (ZC-30)
+
+- **Sem folha nova.** A ferramenta `relatorio_pdf_gerar` não tem permissão fixa; a rota `POST /api/{slug}/reports/pdf`
+  exige a permissão da área de onde os dados vêm (403 sem ela), e os serviços aplicam os mesmos escopos da tela:
+
+| Tipo | Permissão |
+|---|---|
+| `meu_dia`, `meus_resultados` | `dashboard.view` |
+| `time` | `dashboard.team` |
+| `resultados` | `dashboard.results` |
+| `base` | `dashboard.base` |
+| `campanhas` | `dashboard.campaigns` |
+| `relatorio_campanha` | `dashboard.campaign_report` (ranking só com `dashboard.ranking`) |
+| `agente_vendedor` | `sales_agent.view` |
+| `garimpeiro_oportunidades` | `garimpeiro.opportunities` |
+| `garimpeiro_resultados` | `garimpeiro.results` |
+| `personalizado` | só o acesso à empresa (os dados vieram de ferramentas que já exigiram as suas permissões) |
+
+- **Download só por quem gerou**: `GET /api/{slug}/reports/{id}/pdf` busca por empresa e dono (de outra pessoa ou de
+  outra empresa: 404) e repete a permissão do tipo (quem perdeu: 403). Ver `reports.md`.
 

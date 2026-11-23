@@ -55,6 +55,8 @@ export interface CallOutcome {
     status?: number
     code?: string
     slug?: string
+    /** Payload cru da rota (sem o texto para o modelo), quando é um objeto JSON. */
+    data?: unknown
 }
 
 export interface ExecuteToolOptions {
@@ -85,7 +87,7 @@ export async function executeTool(tool: McpToolDef, args: Record<string, unknown
         return { ok: false, status: invocation.status, code: invocation.code, slug, result: mcpTextResult(errorText(invocation.code, invocation.status, invocation.error ?? "Falha", invocation.details), true) }
     }
     const payload = invocation.pagination !== undefined || invocation.meta !== undefined ? { data: invocation.data, pagination: invocation.pagination, meta: invocation.meta } : invocation.data
-    return { ok: true, status: invocation.status, slug, result: mcpTextResult(truncate(JSON.stringify(payload ?? null, null, 2))) }
+    return { ok: true, status: invocation.status, slug, data: payload, result: mcpTextResult(truncate(JSON.stringify(payload ?? null, null, 2))) }
 }
 
 /** Erro conhecido (ferramenta, autorização, domínio) → resultado com `isError`; o resto sobe. */

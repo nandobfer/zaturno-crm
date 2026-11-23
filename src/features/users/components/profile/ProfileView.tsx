@@ -8,14 +8,14 @@ import { ErrorState } from "@/components/feedback/ErrorState"
 import { PageHeader } from "@/features/layout/components/PageHeader"
 import { PAGE_TITLES } from "@/features/layout/page-titles"
 import { useUrlTab } from "@/features/integrations/components/tabs/useUrlTab"
+import { PROFILE_SCREEN_TABS, profilePath, type ProfileTab } from "../../profile-tabs"
 import { useCurrentUser } from "../../hooks/useCurrentUser"
 import { ProfileGeneralTab } from "./ProfileGeneralTab"
 import { ProfileSecurityTab } from "./ProfileSecurityTab"
 import { ProfileMcpTab } from "./ProfileMcpTab"
 import { usePermissions } from "../../hooks/usePermissions"
 
-const ALL_TABS = ["dados", "seguranca", "mcp"] as const
-type ProfileTab = (typeof ALL_TABS)[number]
+const ALL_TABS: readonly ProfileTab[] = PROFILE_SCREEN_TABS.map((tab) => tab.id)
 const TAB_ITEMS = [
     { value: "dados", label: "Dados gerais", icon: "user" as const },
     { value: "seguranca", label: "Segurança", icon: "shield-check" as const },
@@ -32,8 +32,8 @@ function TabPanel({ tab, me }: { tab: ProfileTab; me: Parameters<typeof ProfileG
 
 /**
  * "Meu perfil" (#298): Dados gerais (foto, nome, celular), Segurança (em desenvolvimento) e, com
- * `profile.api_token.view`, Acesso por agentes (MCP, ZC-19). A aba fica na URL (`?aba=mcp`, a padrão é omitida);
- * sem a permissão a aba não existe e `?aba=mcp` cai em Dados gerais.
+ * `profile.api_token.view`, Acesso por agentes (MCP, ZC-19). Cada aba no caminho (`/perfil/mcp`, ZC-27; a base e o
+ * endereço antigo `?aba=mcp` redirecionam); sem a permissão a aba não existe e cai em Dados gerais.
  */
 export function ProfileView() {
     const { data: me, isLoading, isError, refetch } = useCurrentUser()
@@ -41,7 +41,7 @@ export function ProfileView() {
     const showMcp = can("profile.api_token.view")
     const tabs = showMcp ? MCP_TABS : BASE_TABS
     const items = TAB_ITEMS.filter((item) => tabs.includes(item.value))
-    const { tab: urlTab, requestTab } = useUrlTab<ProfileTab>(tabs, "dados", false, () => undefined)
+    const { tab: urlTab, requestTab } = useUrlTab<ProfileTab>(profilePath(), tabs, "dados", false, () => undefined)
     const tab: ProfileTab = tabs.includes(urlTab) ? urlTab : "dados"
 
     return (

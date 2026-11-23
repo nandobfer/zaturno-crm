@@ -45,6 +45,22 @@ describe('perfil por empresa (ZC-17)', () => {
   })
 })
 
+describe('perfis dados pela empresa valem só nela (ZC-26, D1)', () => {
+  it('só com perfis da empresa — mesmo um clone amplo e o perfil do dono com `*` — a pessoa não abre outra empresa (404)', () => {
+    const link = { ...vinculo(IDS.companyA, [IDS.branch1]), roles: [toRoleLike(makeRoleRow('diretoria', { escopos: [] })), toRoleLike(makeRoleRow('admin'))] }
+    const auth = buildAuthContext(makeUser([], [link]))
+    expect(auth.companyAccess).toBe('linked')
+    expect(buildCompanyContext(auth, makeCompany(IDS.companyB))).toBeNull()
+    const a = buildCompanyContext(auth, makeCompany(IDS.companyA))!
+    expect(a.auth.isAdministrator).toBe(true)
+    expect(a.can('portfolios.view')).toBe(true)
+  })
+
+  it('o perfil global sem restrição continua dando acesso a todas (regra atual)', () => {
+    expect(buildAuthContext(makeUser(['admin'], [])).companyAccess).toBe('all')
+  })
+})
+
 describe('perfil por empresa no "visualizar como"', () => {
   function simulateUser(real: AuthContext, subjectLinks: ReturnType<typeof vinculoComPerfis>[], subjectRoles: string[]) {
     const roles = subjectRoles.map((slug) => toRoleLike(makeRoleRow(slug)))

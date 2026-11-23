@@ -82,6 +82,15 @@ sem `INTEGRATIONS_ENCRYPTION_KEY` → 409 `ENCRYPTION_KEY_MISSING`. Auditoria `N
 (CRIAR/ATUALIZAR/EXCLUIR) sem segredos; tempo real `whatsapp-number-updated` no canal da empresa.
 Token recusado no envio (190) marca o número `credenciais_invalidas`.
 
+Pelo assistente e pelo MCP (ZC-28) as mesmas rotas têm ferramentas: `configuracoes_whatsapp_numero` (leitura, segredos só
+como `accessTokenConfigurado`/`appSecretConfigurado`), `configuracoes_whatsapp_numero_salvar` e `_remover` (destrutivas,
+sempre com confirmação), `_atualizar` e `configuracoes_whatsapp_confirmacao_leitura_salvar`. Token, App Secret e PIN são
+`segredos` da ferramenta: gravados, nunca devolvidos e trocados por "definido" no passo do chat e no resumo da confirmação.
+A troca de número mantém a confirmação própria: sem `confirmarTroca` volta o 409 `NUMBER_SWAP_CONFIRMATION_REQUIRED`, e o
+cartão de confirmação do assistente mostra "Trocar o número (os próximos envios sairão do novo número)".
+Templates: `configuracoes_whatsapp_template_criar`/`_editar` (escrita; vão para análise da Meta, sem mídia de cabeçalho) e
+`_excluir` (destrutiva).
+
 ## Templates (`whatsapp_templates`)
 
 Cópia local por WABA, sincronizada da Meta (`GET /{waba}/message_templates`, a cada 10 min na

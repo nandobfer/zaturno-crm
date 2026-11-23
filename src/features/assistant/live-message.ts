@@ -40,7 +40,11 @@ export function applyLiveLine(live: AssistantLiveMessage | null, line: Assistant
             return {
                 ...live,
                 thinking: true,
-                parts: live.parts.map((part) => (part.type === "step" && part.id === line.id ? { ...part, state: line.state, errorCode: line.errorCode, confirmation: line.confirmation ?? part.confirmation } : part)),
+                parts: live.parts.map((part) => {
+                    if (part.type !== "step" || part.id !== line.id) return part
+                    const arquivo = line.arquivo ?? part.arquivo
+                    return { ...part, state: line.state, errorCode: line.errorCode, confirmation: line.confirmation ?? part.confirmation, ...(arquivo ? { arquivo } : {}) }
+                }),
             }
     }
 }

@@ -5,6 +5,7 @@ import { TAB_LABEL, TAB_PERMISSION } from "@/features/dashboard/utils/tabs"
 import type { DashboardTab } from "@/features/dashboard/schemas"
 import { COMPANY_TABS, OWN_BRANCHES_READ_KEYS } from "@/features/companies/constants"
 import type { NavSectionDef } from "@/features/layout/types"
+import { guideRouteChain } from "./tab-routes"
 
 /**
  * Catálogo dos elementos destacáveis (ZC-24): fonte única do realce nos guias, do modo de seleção do editor, da
@@ -32,6 +33,7 @@ export const GUIDE_ATTRIBUTE = "data-guide"
 const DASHBOARD = "/{empresa}/dashboard"
 const COMPANY_DATA = "/{empresa}/empresa"
 const FUNNEL = "/{empresa}/funil"
+const COMPANY_ROLES = "/{empresa}/perfis"
 
 export function menuItemGuideId(href: string): string {
     return `menu.item.${href.replace(/^\//, "").replaceAll("/", "-")}`
@@ -68,6 +70,7 @@ export const GUIDE_TARGETS: readonly GuideTargetDef[] = [
     // Moldura (toda tela logada).
     { id: MENU_OPEN_GUIDE_ID, rota: "shell", caminho: "Barra superior › botão Abrir menu (celular)" },
     { id: "assistente.fab", rota: "shell", caminho: "Botão do agente assistente" },
+    { id: "assistente.ferramentas.busca", rota: "/administracao/integracoes/ia", caminho: "Integrações › Inteligência artificial › Agente Assistente › aba Ferramentas › busca", permissoes: ["integrations.ai.view"] },
     ...COMPANY_AREAS.map<GuideTargetDef>((area) => ({ id: menuAreaGuideId(area.id), rota: "shell:empresa", caminho: `Menu › área ${area.label}`, abridor: MENU_OPEN_GUIDE_ID })),
     ...navTargets(COMPANY_NAV, "shell:empresa", "Menu"),
     { id: menuItemGuideId(APP_HOME_PATH), rota: "shell:global", caminho: "Menu › Início", abridor: MENU_OPEN_GUIDE_ID },
@@ -89,6 +92,10 @@ export const GUIDE_TARGETS: readonly GuideTargetDef[] = [
         caminho: `Cadastro da empresa › aba ${tab.label}`,
         permissoes: tab.id === "dados" || tab.id === "tema" ? ["company.data.view"] : OWN_BRANCHES_READ_KEYS,
     })),
+    // Perfis da empresa (ZC-26).
+    { id: "perfis.novo", rota: COMPANY_ROLES, caminho: "Perfis da empresa › botão Novo perfil", permissoes: ["company.roles.edit"] },
+    { id: "perfis.lista", rota: COMPANY_ROLES, caminho: "Perfis da empresa › lista (a ordem é a hierarquia)", permissoes: ["company.roles.view"] },
+    { id: "perfis.formulario.abas", rota: `${COMPANY_ROLES}/{id}`, caminho: "Perfil da empresa › abas do formulário", permissoes: ["company.roles.view"] },
 ]
 
 const BY_ID = new Map(GUIDE_TARGETS.map((target) => [target.id, target]))
@@ -97,12 +104,15 @@ export function guideTargetById(id: string): GuideTargetDef | undefined {
     return BY_ID.get(id)
 }
 
-/** O alvo vale na rota: a própria rota, o shell de toda tela ou o shell da moldura (empresa ou global). */
+/**
+ * O alvo vale na rota: a própria rota (ou a tela da aba, ZC-27: os elementos da tela valem em todas as abas dela), o
+ * shell de toda tela ou o shell da moldura (empresa ou global).
+ */
 export function targetAppliesTo(target: GuideTargetDef, padrao: string): boolean {
     if (target.rota === "shell") return true
     if (target.rota === "shell:empresa") return padrao.startsWith("/{empresa}")
     if (target.rota === "shell:global") return !padrao.startsWith("/{empresa}")
-    return target.rota === padrao
+    return guideRouteChain(padrao).includes(target.rota)
 }
 
 export function targetsForRoute(padrao: string): GuideTargetDef[] {

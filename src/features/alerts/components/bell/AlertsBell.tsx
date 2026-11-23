@@ -90,7 +90,7 @@ export function AlertsBell() {
                             <Icon name="arrow-right" size="sm" />
                         </Link>
                         {can("settings.alerts.view") && (
-                            <Link href={`/${slug}/configuracoes?secao=alertas`} onClick={() => setOpen(false)} className="text-body-small text-subtle hover:text-default">
+                            <Link href={`/${slug}/configuracoes/alertas`} onClick={() => setOpen(false)} className="text-body-small text-subtle hover:text-default">
                                 Configurar
                             </Link>
                         )}
