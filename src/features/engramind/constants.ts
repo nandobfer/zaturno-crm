@@ -191,3 +191,12 @@ export const ORIGIN_ASSISTANT_SOURCE = "agente-assistente"
 
 /** Memórias ativas por pessoa (o assistente arquiva a mais antiga ao passar disso). */
 export const ASSISTANT_USER_MEMORY_LIMIT = 20
+
+import type { ScreenTab } from "@/features/layout/tabs/screen-tabs"
+
+/** Abas da integração Engramind, cada uma no caminho (`/administracao/integracoes/engramind/rede`, ZC-27). */
+export const ENGRAMIND_TABS = [
+    { id: "geral", label: "Geral" },
+    { id: "rede", label: "Rede de memórias" },
+] as const satisfies readonly ScreenTab[]
+export type EngramindTab = (typeof ENGRAMIND_TABS)[number]["id"]

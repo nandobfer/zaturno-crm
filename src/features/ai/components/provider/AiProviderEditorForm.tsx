@@ -14,7 +14,7 @@ import { GeneralCard } from "@/features/integrations/components/detail/GeneralCa
 import { PublicFieldsCard } from "@/features/integrations/components/detail/PublicFieldsCard"
 import { SecretFieldsCard } from "@/features/integrations/components/detail/SecretFieldsCard"
 import { IntegrationTabs, type IntegrationTabDef } from "@/features/integrations/components/tabs/IntegrationTabs"
-import { useUrlTab } from "@/features/integrations/components/tabs/useUrlTab"
+import { integrationTabBase, useUrlTab } from "@/features/integrations/components/tabs/useUrlTab"
 import { AI_PROVIDER_TABS, type AiProviderTab } from "../../constants"
 import { isAiApiKeyProviderId } from "../../api-keys"
 import { ApiKeysCard } from "../api-keys/ApiKeysCard"
@@ -47,7 +47,7 @@ const TABS: readonly IntegrationTabDef<AiProviderTab>[] = [
  * aba com alterações não salvas pede descarte.
  */
 export function AiProviderEditorForm({ def, provider, data, draft, setDraft, dirty, readOnly, pending, onSave, onUndo, onExplore }: AiProviderEditorFormProps) {
-    const { tab, requestTab, pendingTab, confirmDiscard, cancelDiscard } = useUrlTab<AiProviderTab>(AI_PROVIDER_TABS, "configuracao", dirty, onUndo)
+    const { tab, requestTab, pendingTab, confirmDiscard, cancelDiscard } = useUrlTab<AiProviderTab>(integrationTabBase(def.id), AI_PROVIDER_TABS, "configuracao", dirty, onUndo)
 
     const setPublic = (key: string, value: PublicFieldValue | "") => setDraft((prev) => ({ ...prev, publicValues: { ...prev.publicValues, [key]: value } }))
     // A API key dos provedores com chaveiro é gerenciada pelo card "Chaves de API", não pelos campos privados.

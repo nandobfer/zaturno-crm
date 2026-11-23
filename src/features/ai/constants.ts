@@ -130,3 +130,17 @@ export const JEV_FIXED_DECISIONS = [
     "O cliente está insatisfeito (com o assunto ligado na empresa)",
     "A mensagem está fora do escopo do negócio",
 ] as const
+
+/** Rótulo de cada aba da página "Inteligência artificial" (o mesmo do menu da tela). */
+export const AI_TAB_LABELS: Record<AiTab, string> = {
+    provedores: "Provedores",
+    "agente-vendedor": SALES_AGENT_NAME,
+    "agente-garimpeiro": "Agente Garimpeiro",
+    assistente: "Agente Assistente",
+    resumo: "Resumo",
+    transcricao: "Transcrição de áudio",
+    "leitura-documentos": "Leitura de documentos",
+}
+
+/** Rótulo de cada aba de um provedor de IA (o mesmo do menu da tela). */
+export const AI_PROVIDER_TAB_LABELS: Record<AiProviderTab, string> = { configuracao: "Configuração", modelos: "Modelos", consumo: "Consumo" }

@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { framerMotionMock } from '../../helpers/framer-motion'
+import { tabRouter } from '../../helpers/tab-route'
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }))
 const { stub } = vi.hoisted(() => ({
@@ -15,6 +16,7 @@ const { stub } = vi.hoisted(() => ({
 }))
 
 vi.mock('framer-motion', () => framerMotionMock())
+vi.mock('next/navigation', async () => (await import('../../helpers/tab-route')).nextNavigationMock())
 vi.mock('@/lib/api', () => ({ api: { get: mocks.get }, apiErrorMessage: (_e: unknown, fallback: string) => fallback }))
 vi.mock('@/lib/pusher/client', () => ({ isPusherClientAvailable: () => false, acquireChannel: vi.fn(), releaseChannel: vi.fn() }))
 vi.mock('@/features/integrations/components/detail/GeneralCard', () => ({ GeneralCard: stub('general-card') }))
@@ -60,8 +62,18 @@ function route(usageData: unknown = usage()) {
   mocks.get.mockImplementation(async (url: string) => (url === '/storage/usage' ? reply(usageData) : reply(occupancy)))
 }
 
+/** Endereço da tela: `?aba=<aba>` (endereço antigo) vira o caminho da aba (ZC-27); os demais parâmetros ficam na query. */
+const URL_OF = '/administracao/integracoes/storage_s3'
+function addressOf(search = '') {
+  const params = new URLSearchParams(search.replace(/^\?/, ''))
+  const aba = params.get('aba')
+  params.delete('aba')
+  const query = params.toString()
+  return `${URL_OF}${aba ? `/${aba}` : ''}${query ? `?${query}` : ''}`
+}
+
 function renderForm(search = '', dirty = false, onUndo = vi.fn()) {
-  window.history.replaceState(null, '', `/administracao/integracoes/storage_s3${search}`)
+  tabRouter.reset(addressOf(search))
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const draft = { environment: 'interno', debugMode: false, swaggerUrl: '', publicValues: {}, secrets: {} } as never
   render(
@@ -97,24 +109,25 @@ describe('página do Storage S3', () => {
     expect(mocks.get).not.toHaveBeenCalled()
   })
 
-  it('troca para Consumo pela URL e volta sem a aba padrão na query string', async () => {
+  it('troca para Consumo pelo caminho (ZC-27) e volta para a Geral', async () => {
     route()
     renderForm()
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Consumo' }))
-    expect(window.location.search).toBe('?aba=consumo')
+    expect(tabRouter.push).toHaveBeenCalledWith(`${URL_OF}/consumo`)
     expect(await screen.findByRole('table', { name: 'Consumo por recurso' })).toBeTruthy()
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Geral' }))
-    expect(window.location.search).toBe('')
+    expect(tabRouter.path).toBe(`${URL_OF}/geral`)
   })
 
   it('com alteração não salva, trocar de aba pede descarte', async () => {
     const onUndo = vi.fn()
     renderForm('', true, onUndo)
+    expect(tabRouter.path).toBe(`${URL_OF}/geral`)
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Consumo' }))
-    expect(window.location.search).toBe('')
+    expect(tabRouter.path).toBe(`${URL_OF}/geral`)
     fireEvent.click(await screen.findByRole('button', { name: /Descartar/ }))
     expect(onUndo).toHaveBeenCalled()
-    expect(window.location.search).toBe('?aba=consumo')
+    expect(tabRouter.path).toBe(`${URL_OF}/consumo`)
   })
 })
 

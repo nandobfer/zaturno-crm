@@ -8,6 +8,12 @@ import { TAB_LABEL, TAB_PERMISSION } from "@/features/dashboard/utils/tabs"
 import { COMPANY_TABS, OWN_BRANCHES_READ_KEYS } from "@/features/companies/constants"
 import { CLIENT_PAGE_SCREEN_TABS } from "@/features/clients/constants"
 import { PRODUCT_SCREEN_TABS } from "@/features/products/constants"
+import { PROFILE_SCREEN_TABS } from "@/features/users/profile-tabs"
+import { AI_PROVIDER_TAB_LABELS, AI_PROVIDER_TABS, AI_TAB_LABELS, AI_TABS } from "@/features/ai/constants"
+import { STORAGE_TABS } from "@/features/storage/constants"
+import { ENGRAMIND_TABS } from "@/features/engramind/constants"
+import { AI_PROVIDERS } from "@/lib/ai/providers"
+import { INTEGRATIONS_BASE_PATH } from "@/lib/integrations/catalog"
 import type { GuideRouteDef } from "./routes"
 
 /**
@@ -48,6 +54,26 @@ const companyScreen = (path: string, titulo: string, abas: readonly ScreenTab[])
     return { pagina: `${base}/{aba}`, base, reserva: base, titulo, escopo: "empresa", abas }
 }
 
+/**
+ * Abas de uma integração (`/administracao/integracoes/{id}/<aba>`). Todas dividem a mesma página `[aba]`, e o guia da
+ * aba é o da integração: `reserva` é o guia da integração.
+ */
+const integrationScreen = (id: string, nome: string, abas: readonly ScreenTab[]): TabRouteGroup => ({
+    pagina: `${INTEGRATIONS_BASE_PATH}/{id}/{aba}`,
+    base: `${INTEGRATIONS_BASE_PATH}/${id}`,
+    reserva: `${INTEGRATIONS_BASE_PATH}/{id}`,
+    titulo: nome,
+    escopo: "global",
+    abas,
+})
+
+const INTEGRATION_TAB_ROUTES: readonly TabRouteGroup[] = [
+    integrationScreen("ai", "Inteligência artificial", AI_TABS.map((id) => ({ id, label: AI_TAB_LABELS[id] }))),
+    ...AI_PROVIDERS.map((provider) => integrationScreen(provider.integrationId, provider.name, AI_PROVIDER_TABS.map((id) => ({ id, label: AI_PROVIDER_TAB_LABELS[id] })))),
+    integrationScreen("storage_s3", "Storage S3", STORAGE_TABS),
+    integrationScreen("engramind", "Engramind", ENGRAMIND_TABS),
+]
+
 const SETTINGS_SUB_LABEL = (id: string) => SETTINGS_TABS.find((tab) => tab.id === id)?.label ?? id
 
 export const TAB_ROUTE_GROUPS: readonly TabRouteGroup[] = [
@@ -66,7 +92,9 @@ export const TAB_ROUTE_GROUPS: readonly TabRouteGroup[] = [
     companyScreen("/empresa", "Cadastro da empresa", COMPANY_DATA_TABS),
     companyScreen("/clientes/{id}", "Ficha do cliente", CLIENT_PAGE_SCREEN_TABS),
     companyScreen("/produtos/{id}", "Produto", PRODUCT_SCREEN_TABS),
-    globalScreen("/administracao/empresas/{id}", "Empresa (administração)", COMPANY_TABS.map(({ id, label }) => ({ id, label })))
+    globalScreen("/administracao/empresas/{id}", "Empresa (administração)", COMPANY_TABS.map(({ id, label }) => ({ id, label }))),
+    globalScreen("/perfil", PAGE_TITLES.profile, PROFILE_SCREEN_TABS),
+    ...INTEGRATION_TAB_ROUTES
 ]
 
 /** Rotas do catálogo geradas pelas abas, na ordem dos grupos. */
