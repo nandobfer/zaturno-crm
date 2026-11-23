@@ -1,6 +1,6 @@
 "use client"
 
-import type { HTMLAttributes } from "react"
+import type { HTMLAttributes, ReactNode } from "react"
 import { GripVertical, Lock, Users } from "lucide-react"
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
@@ -25,13 +25,17 @@ interface RoleCellsProps {
     arrastando?: boolean
     onEdit?: () => void
     onDelete?: () => void
+    /** Selo ao lado do nome (ex.: origem do perfil na tela da empresa, ZC-26). */
+    badge?: ReactNode
+    /** Só "Visualizar" no lugar de editar/excluir (ex.: perfil do dono na tela da empresa). */
+    somenteLeitura?: boolean
 }
 
 /**
  * As células do perfil, sem o `<tr>` (copiado do Smart Desk). Renderizadas em DOIS lugares: na
  * linha sortable e na cópia que flutua no `DragOverlay` — que não pode chamar `useSortable`.
  */
-export function RoleCells({ role, mostrarOrdem, arrastavel, larguras, alcaProps, arrastando, onEdit, onDelete }: RoleCellsProps) {
+export function RoleCells({ role, mostrarOrdem, arrastavel, larguras, alcaProps, arrastando, onEdit, onDelete, badge, somenteLeitura = false }: RoleCellsProps) {
     const largura = (indice: number) => (larguras ? { width: larguras[indice] } : undefined)
     // Sem a alça, a primeira coluna de dado é a 0.
     const desloca = mostrarOrdem ? 1 : 0
@@ -72,8 +76,9 @@ export function RoleCells({ role, mostrarOrdem, arrastavel, larguras, alcaProps,
                 <StatusPill active={role.ativo} />
             </td>
             <td className="p-3" style={largura(desloca + 1)}>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     <RoleChip cargo={role} />
+                    {badge}
                 </div>
                 {role.descricao && <p className="mt-0.5 text-[11px] text-muted-foreground">{role.descricao}</p>}
             </td>
@@ -91,7 +96,12 @@ export function RoleCells({ role, mostrarOrdem, arrastavel, larguras, alcaProps,
                 </div>
             </td>
             <td className="p-3" style={largura(desloca + 5)}>
-                {!arrastando && onEdit && onDelete && (
+                {!arrastando && onEdit && somenteLeitura && (
+                    <div className="flex items-center justify-center">
+                        <TableAction type="visualize" onClick={onEdit} />
+                    </div>
+                )}
+                {!arrastando && onEdit && onDelete && !somenteLeitura && (
                     <div className="flex items-center justify-center">
                         <TableAction type="edit" onClick={onEdit} />
                         <TableAction
@@ -119,6 +129,8 @@ interface RoleSortableRowProps {
     arrastavel: boolean
     onEdit: () => void
     onDelete: () => void
+    badge?: ReactNode
+    somenteLeitura?: boolean
 }
 
 /**
@@ -126,7 +138,7 @@ interface RoleSortableRowProps {
  * quem segue o ponteiro é a cópia no `DragOverlay`. `CSS.Translate`, NUNCA `CSS.Transform`: a
  * escala derivada achataria linhas de alturas diferentes.
  */
-export function RoleSortableRow({ role, mostrarOrdem, arrastavel, onEdit, onDelete }: RoleSortableRowProps) {
+export function RoleSortableRow({ role, mostrarOrdem, arrastavel, onEdit, onDelete, badge, somenteLeitura }: RoleSortableRowProps) {
     const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: role._id, disabled: !arrastavel })
 
     return (
@@ -143,6 +155,8 @@ export function RoleSortableRow({ role, mostrarOrdem, arrastavel, onEdit, onDele
                 alcaProps={{ ...attributes, ...listeners } as HTMLAttributes<HTMLButtonElement>}
                 onEdit={onEdit}
                 onDelete={onDelete}
+                badge={badge}
+                somenteLeitura={somenteLeitura}
             />
         </tr>
     )

@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useMemo, useRef, useState } from "react"
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react"
 import {
     DndContext,
     DragOverlay,
@@ -41,6 +41,10 @@ interface RoleSortableTableProps {
     onReorder: (ids: string[]) => void
     onEdit: (role: IRole) => void
     onDelete: (role: IRole) => void
+    /** Selo ao lado do nome (tela da empresa, ZC-26). */
+    renderBadge?: (role: IRole) => ReactNode
+    /** Linha só com "Visualizar" (tela da empresa, ZC-26). */
+    isReadOnly?: (role: IRole) => boolean
 }
 
 /**
@@ -48,7 +52,7 @@ interface RoleSortableTableProps {
  * Quem segue o ponteiro é a cópia no `DragOverlay` (portal `position: fixed`), com as larguras
  * lidas do `<thead>` no início do gesto.
  */
-export function RoleSortableTable({ roles, mostrarOrdem, podeReordenar, onReorder, onEdit, onDelete }: RoleSortableTableProps) {
+export function RoleSortableTable({ roles, mostrarOrdem, podeReordenar, onReorder, onEdit, onDelete, renderBadge, isReadOnly }: RoleSortableTableProps) {
     const [cargoArrastado, setCargoArrastado] = useState<IRole | null>(null)
     const [larguras, setLarguras] = useState<number[]>([])
     const tabelaRef = useRef<HTMLTableElement>(null)
@@ -125,6 +129,8 @@ export function RoleSortableTable({ roles, mostrarOrdem, podeReordenar, onReorde
                                     arrastavel={podeReordenar(role)}
                                     onEdit={() => onEdit(role)}
                                     onDelete={() => onDelete(role)}
+                                    badge={renderBadge?.(role)}
+                                    somenteLeitura={isReadOnly?.(role)}
                                 />
                             ))}
                         </tbody>
@@ -145,6 +151,7 @@ export function RoleSortableTable({ roles, mostrarOrdem, podeReordenar, onReorde
                                             mostrarOrdem={mostrarOrdem}
                                             arrastavel={podeReordenar(cargoArrastado)}
                                             larguras={larguras}
+                                            badge={renderBadge?.(cargoArrastado)}
                                             arrastando
                                         />
                                     </tr>

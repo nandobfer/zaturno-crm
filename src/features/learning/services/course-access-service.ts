@@ -26,7 +26,7 @@ export async function getAccessOptions(): Promise<AccessOptionsDto> {
     await dbConnect()
     const [companies, roles] = await Promise.all([
         Company.find({}, { nome: 1, ativa: 1 }).sort({ nome: 1 }).lean() as unknown as Promise<Array<{ _id: unknown; nome: string; ativa?: boolean }>>,
-        Role.find({}, { nome: 1, cor: 1, ativo: 1, slug: 1 }).sort({ nome: 1 }).lean() as unknown as Promise<Array<{ _id: unknown; nome: string; cor?: string; ativo?: boolean; slug: string }>>,
+        Role.find({ companyId: null }, { nome: 1, cor: 1, ativo: 1, slug: 1 }).sort({ nome: 1 }).lean() as unknown as Promise<Array<{ _id: unknown; nome: string; cor?: string; ativo?: boolean; slug: string }>>,
     ])
     return {
         companies: companies.map((company) => ({ id: idOf(company._id), nome: company.nome, ativa: company.ativa !== false })),
@@ -76,7 +76,7 @@ export async function setCourseAccess(slug: string, change: CourseAccessChange, 
         if (!result.matchedCount) throw new DomainError(409, "Desmarque \"Todas as empresas\" para escolher as empresas.", "ALL_COMPANIES_ON")
     } else if (change.tipo === "perfis") {
         // Todos de uma vez, atomicamente: marcar vale para os perfis ativos (fora o Administrador, que sempre vê); desmarcar tira todos.
-        const roles = (await Role.find({}, { ativo: 1, slug: 1 }).lean()) as unknown as Array<{ _id: Types.ObjectId; ativo?: boolean; slug: string }>
+        const roles = (await Role.find({ companyId: null }, { ativo: 1, slug: 1 }).lean()) as unknown as Array<{ _id: Types.ObjectId; ativo?: boolean; slug: string }>
         const others = roles.filter((role) => role.slug !== ADMIN_ROLE_SLUG)
         if (change.marcado) {
             const ids = others.filter((role) => role.ativo !== false).map((role) => role._id)

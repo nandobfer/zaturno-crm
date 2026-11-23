@@ -1,6 +1,7 @@
 "use client"
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
 import api from "@/lib/api"
 import type { ApiResponse } from "@/lib/types/api"
 import type { GetRolesParams, GetRolesResponse, IRole } from "../types"
@@ -11,6 +12,20 @@ const STALE_TIME = 3 * 60 * 1000 // 3 minutos
 
 /** Tudo que depende de perfis fora desta tela: lista de usuários, perfis atribuíveis e o usuário logado. */
 const DEPENDENT_KEYS = [["admin-users"], ["assignable-roles"], ["current-user"]] as const
+
+/** Resposta das gravações globais: `sincronizacao` só vem quando a cópia para os perfis das empresas falhou (ZC-26). */
+type WithCompanySync<T> = T & { sincronizacao?: { falhas: number } }
+
+/**
+ * Única exceção ao "hook sem toast": a gravação global já valeu, mas a cópia para os perfis das empresas (ZC-26)
+ * não — o aviso precisa sair em qualquer tela que salve um perfil global.
+ */
+function warnCompanySync(data: { sincronizacao?: { falhas: number } } | undefined) {
+    const falhas = data?.sincronizacao?.falhas ?? 0
+    if (falhas > 0) {
+        toast.warning("Perfil salvo, mas os perfis de algumas empresas não foram atualizados. Salve de novo para tentar outra vez.")
+    }
+}
 
 function unwrap<T>(data: ApiResponse<T>): T {
     if (data.data === undefined) throw new Error(data.error ?? "Resposta inválida")
@@ -26,15 +41,15 @@ async function fetchRole(id: string) {
 }
 
 async function createRole(roleData: RoleFormData) {
-    return unwrap((await api.post<ApiResponse<IRole>>("/roles", roleData)).data)
+    return unwrap((await api.post<ApiResponse<WithCompanySync<IRole>>>("/roles", roleData)).data)
 }
 
 async function updateRole({ id, data: roleData }: { id: string; data: RoleUpdateData }) {
-    return unwrap((await api.put<ApiResponse<IRole>>(`/roles/${id}`, roleData)).data)
+    return unwrap((await api.put<ApiResponse<WithCompanySync<IRole>>>(`/roles/${id}`, roleData)).data)
 }
 
 async function deleteRole(id: string) {
-    return unwrap((await api.delete<ApiResponse<{ id: string }>>(`/roles/${id}`)).data)
+    return unwrap((await api.delete<ApiResponse<WithCompanySync<{ id: string }>>>(`/roles/${id}`)).data)
 }
 
 async function updateRoleMembers({ id, membros }: { id: string; membros: string[] }) {
@@ -62,7 +77,8 @@ export function useRoles(params?: GetRolesParams) {
 
     const createRoleMutation = useMutation({
         mutationFn: createRole,
-        onSuccess: () => {
+        onSuccess: (data) => {
+            warnCompanySync(data)
             void queryClient.invalidateQueries({ queryKey: [ROLES_QUERY_KEY] })
             invalidateDependents()
         },
@@ -70,7 +86,8 @@ export function useRoles(params?: GetRolesParams) {
 
     const updateRoleMutation = useMutation({
         mutationFn: updateRole,
-        onSuccess: (_data, variables) => {
+        onSuccess: (data, variables) => {
+            warnCompanySync(data)
             void queryClient.invalidateQueries({ queryKey: [ROLES_QUERY_KEY] })
             void queryClient.invalidateQueries({ queryKey: [ROLES_QUERY_KEY, "detail", variables.id] })
             invalidateDependents()
@@ -79,7 +96,8 @@ export function useRoles(params?: GetRolesParams) {
 
     const deleteRoleMutation = useMutation({
         mutationFn: deleteRole,
-        onSuccess: () => {
+        onSuccess: (data) => {
+            warnCompanySync(data)
             void queryClient.invalidateQueries({ queryKey: [ROLES_QUERY_KEY] })
             invalidateDependents()
         },

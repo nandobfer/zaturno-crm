@@ -126,6 +126,10 @@ const companySchema = new Schema(
         planoSobreposto: { type: Boolean, default: false },
         /** Usuário que criou a empresa no autocadastro (ZC-23, D24); `null` quando criada pela administração. */
         criadaPor: { type: String, default: null },
+        /** Quando os perfis da empresa nasceram (ZC-26: clones dos globais abaixo do perfil do dono); `null` = ainda não. */
+        perfisIniciadosEm: { type: Date, default: null },
+        /** Globais cujo clone a empresa excluiu (ZC-26): a sincronização nunca os recria. */
+        perfisIgnorados: { type: [Schema.Types.ObjectId], default: [] },
     },
     { collection: "companies" },
 )

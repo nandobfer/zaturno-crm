@@ -14,7 +14,7 @@ import { dbConnect } from "@/lib/db"
 import { Branch } from "@/lib/db/models/Branch"
 import { User } from "@/lib/db/models/User"
 import { logger } from "@/lib/logger"
-import { getAccessControl, getRolesByIds } from "./access"
+import { getAccessControl, getGlobalRolesByIds } from "./access"
 import { parseCrmAssignment } from "./assignment"
 import { applyViewAs, type AuthContext } from "./context"
 import { expandRegionalLinks } from "./regional-links"
@@ -73,7 +73,8 @@ export async function loadViewAsTarget(userId: string): Promise<ViewAsTarget<Com
 }
 
 async function loadActiveRole(roleId: string) {
-    const [role] = await getRolesByIds([roleId])
+    // Simula-se só perfil global (perfil da empresa não entra no seletor, ZC-26).
+    const [role] = await getGlobalRolesByIds([roleId])
     return role && role.ativo !== false ? role : null
 }
 

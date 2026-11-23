@@ -41,11 +41,14 @@ afterEach(() => {
 })
 
 describe('Cadastros › Usuários (ZC-17)', () => {
-  it('mostra os perfis nesta empresa e, sem perfil próprio, os globais marcados', () => {
+  it('mostra os perfis nesta empresa e, sem perfil próprio, os que valem nela — sem o texto "(perfis globais)" (ZC-26)', () => {
     mocks.users = [user({}), user({ id: 'u2', nome: 'Bia', cargos: [], cargosGlobais: [{ id: 'r2', nome: 'Gerente', cor: 'verde' }] })]
     render(<CompanyUserList />)
     expect(screen.getByText('Vendedor')).toBeTruthy()
-    expect(within(screen.getByText('Bia').closest('tr')!).getByText('(perfis globais)')).toBeTruthy()
+    const row = within(screen.getByText('Bia').closest('tr')!)
+    expect(row.getByText('Gerente')).toBeTruthy()
+    expect(row.queryByText('(perfis globais)')).toBeNull()
+    expect(screen.queryByText(/perfis globais/)).toBeNull()
   })
 
   it('remover pede confirmação, avisa o acesso pelo perfil global e só então tira o vínculo', async () => {

@@ -1,10 +1,11 @@
-# Módulo: Cadastros da empresa — Empresa e Usuários (ZC-17)
+# Módulo: Cadastros da empresa — Empresa, Usuários e Perfis (ZC-17, ZC-26)
 
 Dentro do CRM (`/[slug]/...`), a área **Cadastros** do menu tem, além de Produtos, Estoque e Clientes:
 
 - **Empresa** (`/[slug]/empresa`; menu com `company.data.view`, `company.branches.edit` ou `company.branches.import`):
   a própria empresa cuida do cadastro, do tema, das regionais e das filiais.
 - **Usuários** (`/[slug]/usuarios`, `company.users.view`): as pessoas vinculadas à empresa, com convite por e-mail.
+- **Perfis** (`/[slug]/perfis`, `company.roles.view`): os perfis que valem **só nesta empresa** (ZC-26).
 
 Nada disso passa pela Administração global: as chaves `companies.*`/`users.*` não abrem estas telas e as chaves da
 empresa não abrem a Administração. Chaves e guardas em `permissions.md` (matriz, "Cadastros da empresa").
@@ -57,8 +58,8 @@ Serviço `src/features/company-users/services/company-user-service.ts`; schemas 
 ### Lista
 
 - Só quem tem vínculo com esta empresa (`users.atribuicao.extra.empresas[].companyId`), ativos e inativos (vínculo por
-  regional conta: o vínculo é da empresa). Colunas: usuário, **perfis nesta empresa** (sem perfil próprio, os
-  globais com "(perfis globais)"), filiais/regionais, status e ações.
+  regional conta: o vínculo é da empresa). Colunas: usuário, **perfis nesta empresa** (sem perfil próprio, os que
+  valem nela — os globais, sem rótulo), filiais/regionais, status e ações.
 - Aviso "Acessa todas as empresas pelo perfil global" quando os perfis globais não restringem `empresa`.
 - Busca por nome/e-mail na URL (`?search=`). Tempo real: evento `company-users-changed` (`{ userId }`) no canal
   `private-company-{companyId}-all`; a lista refaz.
@@ -87,14 +88,16 @@ Serviço `src/features/company-users/services/company-user-service.ts`; schemas 
 
 ### Regras
 
-- Perfis que uma empresa dá: ativos e que restringem `empresa` (`isCompanyAssignableRole`; senão 400
-  `INVALID_ROLE`), além da regra de concessão do perfix (`resolveRoles` → 403 `ROLE_ESCALATION`).
-  `GET /api/{slug}/users/options` só lista esses (com o bloqueio do perfix), mais regionais e filiais da empresa.
+- Perfis que uma empresa dá: **os perfis da própria empresa mais o perfil do dono** (D3), ativos; qualquer outro
+  global nos perfis **acrescentados** → 400 `INVALID_ROLE` (o que o vínculo já tinha continua aceito), além da regra
+  de concessão do perfix (`resolveRoles` com o `companyId` do vínculo → 403 `ROLE_ESCALATION`).
+  `GET /api/{slug}/users/options` lista esse conjunto (com o bloqueio do perfix), mais regionais e filiais da empresa.
 - Filiais/regionais só desta empresa (`validateCompanyLinks` com o `companyId` da rota).
 - Ninguém altera nem remove o **próprio** vínculo (409 `SELF_LINK`/`SELF_UNLINK`) e ninguém mexe em quem tem perfil
   acima — globais **mais** os desta empresa (403 `HIERARCHY`). Usuário sem vínculo com a empresa → 404.
 - Os perfis escolhidos aqui são **perfis por empresa** e substituem os globais dentro desta empresa (regra em
-  `permissions.md`, "Cargos globais e empresas").
+  `permissions.md`, "Cargos globais e empresas"). Como só valem no vínculo, **nenhum deles abre outra empresa** —
+  inclusive o perfil do dono (D1, ZC-26).
 - Auditoria `Usuario`, com `companyId`: `CRIAR` (`origem: "empresa"`, `senhaInicial: true`, nunca a senha) e
   `ATUALIZAR` com o vínculo antes/depois (`{ empresa: null }` ao vincular; `depois: { empresa: null }` ao remover).
 - Depois de gravar: `forgetCompanyMembersCache()` (seletores de responsável) e o evento de tempo real.
@@ -103,9 +106,87 @@ Serviço `src/features/company-users/services/company-user-service.ts`; schemas 
   `PLAN_LIMIT_REACHED` (o aviso mostra "Contratar vagas" quando dá para comprar) e nada é gravado. Gravado, avisa o
   indicador de usuários do Meu plano (`notifyTotalChanged("usuarios")`). Editar e remover vínculo não conferem.
 
+## Perfis da empresa (`CompanyRoleList`, ZC-26)
+
+Tela `/[slug]/perfis` (Cadastros, logo depois de Usuários) e APIs `/[slug]/roles/**`: a empresa cria e edita os
+**próprios perfis**, que valem **só dentro dela**. Componentes, hooks e serviços em `src/features/company-roles/`,
+moldados nos de `src/features/roles/` (que continuam sendo os perfis globais da Administração).
+
+| Rota | Permissão |
+|---|---|
+| `GET /api/{slug}/roles` (`?search=`, `?ativo=`) | `company.roles.view` |
+| `GET /api/{slug}/roles/{id}` | `company.roles.view` |
+| `POST /api/{slug}/roles` | `company.roles.edit` |
+| `PATCH`/`DELETE /api/{slug}/roles/{id}` | `company.roles.edit` |
+| `PUT /api/{slug}/roles/reorder` (nova ordem da empresa) | `company.roles.edit` |
+| `POST /api/{slug}/roles/{id}/restore` ("Restaurar do global") | `company.roles.edit` |
+
+### Modelo e isolamento
+
+- `roles.companyId` ausente/`null` = perfil **global** (Administração); com a empresa = perfil **da empresa**, sempre
+  restrito ao escopo `empresa`, sem `*` e sem chaves de Administração/Integrações (o `pre("validate")` do modelo
+  garante isso também fora da API).
+- `posicaoHierarquia` é a ordem **e** a hierarquia da empresa: a lista é arrastável e a ordem vale para quem pode
+  conceder o quê. `origemRoleId` + `sincronizado` dizem se o perfil é um clone que ainda segue o global.
+- `slug` é único por `{ companyId, slug }` (global no par `null`), por índice composto — o índice antigo `slug_1` sai
+  na migração `company-roles-indexes`.
+- Toda leitura/edição/exclusão é por `{ _id, companyId }`: perfil de outra empresa → 404. Pela API **global**, perfil
+  da empresa também dá 404 (as rotas globais leem só `companyId: null`).
+- Perfis da empresa nunca contam como perfil global: `getRolesByIds` devolve a empresa dona, a atribuição
+  (`getGlobalRolesByIds`) e o vínculo (`withCompanyRoles`) descartam o que não é da empresa, e a Administração
+  recusa perfil da empresa em `cargos` globais (400 `INVALID_ROLES`). Ver `permissions.md`, D1.
+
+### Nascimento (bootstrap, D2/D3)
+
+- **Teto**: o perfil global ativo mais alto de `Company.criadaPor`; sem `criadaPor` (empresa criada pela Administração)
+  ou sem perfil ativo, o Administrador (`*` de `BOOTSTRAP_ROLES`).
+- Cada global ativo **abaixo do teto** vira um perfil da empresa (`origemRoleId`, `sincronizado: true`,
+  `posicaoHierarquia` = posição do global), com permissões sem Administração/Integrações e escopo `empresa` forçado.
+  O perfil do próprio dono **não** é clonado: ele aparece na lista em **leitura** e é selecionável em Usuários.
+- Depois de criar os clones, os vínculos **desta** empresa que apontavam para um global clonado passam a apontar para
+  o clone (P4); cada troca é auditada. Vínculo que falhar fica no global (que continua valendo) e vai para o log.
+- Marcador `companies.perfisIniciadosEm` reservado atomicamente (uma chamada só nasce os perfis) e índice único
+  `{ companyId, origemRoleId }` contra clone duplicado. Se criar os clones falhar, o marcador volta a `null` e nada
+  fica pela metade.
+- Gatilhos: criação da empresa (autocadastro com senha, primeiro login com Google e Administração) e, como garantia,
+  `GET /api/{slug}/roles`, `GET /api/{slug}/users/options` e a validação dos perfis do vínculo. Na criação o
+  nascimento não bloqueia o cadastro (falha só no log); na garantia, falha responde 503
+  `COMPANY_ROLES_BOOTSTRAP_FAILED` ("Não foi possível preparar os perfis da empresa") em vez de lista vazia.
+
+### Sincronização e destaque
+
+- `createRole`/`updateRole`/`deleteRole` **globais** chamam `company-role-sync`: clone `sincronizado` recebe nome,
+  descrição, cor, permissões (mesmo filtro de módulos), escopos (sempre com `empresa`) e ativo; global novo abaixo do
+  teto vira clone nas empresas que já nasceram (fora de `perfisIgnorados`); global excluído **destaca** o clone em vez
+  de apagá-lo. A posição não acompanha o global depois do nascimento (a ordem é da empresa).
+- A sincronização é do sistema: não depende de quem está logado, nunca falha por permissão e **nunca** vai do clone
+  para o global. Audita `Perfil` com `companyId` e `origem: "sincronizacao"` e avisa cada empresa em tempo real. Se
+  falhar depois da gravação global, a resposta global traz `sincronizacao: { falhas }` e a tela global mostra um
+  aviso (`useRoles`) — o detalhe fica no log.
+- A primeira alteração pela empresa **destaca** o clone (`sincronizado: false`, `origemRoleId` como histórico).
+  "Restaurar do global" copia o original de novo e volta a sincronizar (409 `ORIGIN_MISSING` sem original).
+
+### Lista, formulário e regras
+
+- Lista: perfil do dono no topo (selo "Do dono", só "Visualizar"), depois os da empresa na ordem dela; selos
+  "Sincronizado" x "Da empresa"; coluna de membros conta só os vínculos **desta** empresa; busca e status na URL.
+  Arrastar é otimista, com reversão e toast em falha. Estados de carregando, erro ("Tentar novamente") e vazio
+  (com "Novo perfil" só para quem edita).
+- Formulário: abas Geral, Permissões e Log; "Restringir por empresa" marcado e travado; árvore de permissões sem
+  Administração/Integrações e, ao criar/editar, só as chaves que quem edita tem (`companyRoleTree`).
+- **Quem edita só os perfis abaixo do seu** perfil mais alto nesta empresa (P2); o próprio nível, os de cima e o
+  perfil do dono ficam em leitura (403 `HIERARCHY` / `OWNER_ROLE_READ_ONLY`).
+- Só se **acrescenta** o que se tem (403 `UNGRANTABLE`); Administração/Integrações e `*` são recusados pela API
+  (400 `FORBIDDEN_PERMISSION_MODULE`); chaves do perfil que quem edita não tem são **mantidas** e a árvore avisa (P3).
+- Excluir com membros **desta** empresa → 409 `ROLE_HAS_MEMBERS` (D4); o clone excluído entra em
+  `companies.perfisIgnorados` para o global não voltar pela sincronização.
+- Tempo real: evento `company-roles-changed` (`{ roleId }`) no canal `private-company-{companyId}-all`; a lista, o
+  detalhe e as opções de Usuários refazem.
+
 ## Perfis por empresa na Administração
 
 Em Administração › Usuários, cada empresa marcada na aba "Empresas e filiais" tem "Perfis nesta empresa" (vazio =
 usa os perfis globais). O payload aceita `empresas[].cargos`; ausente mantém os perfis atuais do vínculo; o próprio
 usuário não altera os próprios perfis por empresa. A lista mostra "Empresa: perfis" para os vínculos com perfil
-próprio.
+próprio. A lista de perfis oferecida ali continua sendo a **global** (ZC-26: oferecer os perfis da empresa nessa tela
+ficou fora da entrega), mas gravar aceita o perfil daquela mesma empresa que já estiver no vínculo.

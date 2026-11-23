@@ -17,9 +17,11 @@ const ADMIN_TABLE = new Map<string, readonly PermissionKey[]>([
     ["/administracao/usuarios/cadastrar-em-lote", ["users.invite_batch"]],
 ])
 
-const COMPANY_TABLE = new Map<string, readonly PermissionKey[]>(
-    COMPANY_NAV_ITEMS.filter((item) => item.requires).map((item) => [item.href, item.requires!] as const),
-)
+const COMPANY_TABLE = new Map<string, readonly PermissionKey[]>([
+    ...COMPANY_NAV_ITEMS.filter((item) => item.requires).map((item) => [item.href, item.requires!] as const),
+    // Criar perfil da empresa exige edição; ver/editar um existente cai no prefixo `/perfis` (company.roles.view).
+    ["/perfis/novo", ["company.roles.edit"]],
+])
 
 function longestMatch(table: Map<string, readonly PermissionKey[]>, pathname: string): readonly PermissionKey[] | null {
     let best: readonly PermissionKey[] | null = null

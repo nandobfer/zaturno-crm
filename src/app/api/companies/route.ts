@@ -3,6 +3,7 @@ import { parseBody } from "@/lib/auth/company-route"
 import { withAuthRoute } from "@/lib/auth/route"
 import { companyInputSchema } from "@/features/companies/schemas"
 import { createCompany, listCompanies } from "@/features/companies/services/company-service"
+import { bootstrapCompanyRolesAfterCreate } from "@/features/company-roles/services/company-role-bootstrap"
 
 /**
  * GET /api/companies — todas as empresas (administração global). O cadastro em lote também lê,
@@ -22,7 +23,11 @@ export const POST = withAuthRoute(
     async ({ req, auth }) => {
         const body = await parseBody(req, companyInputSchema)
         if (!body.ok) return body.response
-        return created(await createCompany(body.data, { userId: auth.userId, authId: auth.authId }))
+        const actor = { userId: auth.userId, authId: auth.authId }
+        const company = await createCompany(body.data, actor)
+        // ZC-26: sem `criadaPor`, o teto é o Administrador — todos os globais viram perfis da empresa.
+        await bootstrapCompanyRolesAfterCreate(company.id, actor)
+        return created(company)
     },
     { permission: "companies.edit" },
 )

@@ -1,6 +1,7 @@
 "use client"
 
 import type { FieldErrors } from "react-hook-form"
+import type { PermissionBranchDef } from "@nandobfer/perfix"
 import { Alert } from "@/components/zaturno/alert"
 import { FieldError } from "@/components/zaturno/field"
 import { reconcilePermissionDependencies } from "@/lib/permissions/dependencies"
@@ -16,10 +17,14 @@ interface RolePermissionsTabProps {
     usuariosCount: number
     /** Permissões que os membros PERDEM ao salvar. */
     removidas: number
+    /** Árvore já filtrada (perfis da empresa, ZC-26). */
+    nodes?: readonly PermissionBranchDef[]
+    /** Chaves do perfil fora da árvore de quem edita, mantidas ao salvar (ZC-26, P3). */
+    hiddenCount?: number
 }
 
 /** Aba Permissões do formulário de perfil (copiada do `RoleForm` do Smart Desk). */
-export function RolePermissionsTab({ selecionadas, onChange, readOnly, errors, usuariosCount, removidas }: RolePermissionsTabProps) {
+export function RolePermissionsTab({ selecionadas, onChange, readOnly, errors, usuariosCount, removidas, nodes, hiddenCount }: RolePermissionsTabProps) {
     const mostrarImpacto = usuariosCount > 0 && removidas > 0
 
     return (
@@ -42,7 +47,13 @@ export function RolePermissionsTab({ selecionadas, onChange, readOnly, errors, u
 
             {/* Dependências entre permissões (ex.: responder conversas de outra pessoa liga "Responder conversas"). */}
             <div data-invalid={errors.permissoes ? "true" : undefined}>
-                <PermissionTree selected={selecionadas} onChange={(next) => onChange(reconcilePermissionDependencies(selecionadas, next))} readOnly={readOnly} />
+                <PermissionTree
+                    selected={selecionadas}
+                    onChange={(next) => onChange(reconcilePermissionDependencies(selecionadas, next))}
+                    readOnly={readOnly}
+                    nodes={nodes}
+                    hiddenCount={hiddenCount}
+                />
             </div>
 
             {/* `errors.permissoes.message` só existe em erro do ARRAY (ex.: o `.max(200)`). Erro de

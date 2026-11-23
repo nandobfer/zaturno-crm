@@ -34,6 +34,8 @@ vi.mock('@/lib/auth/access', () => ({
     load: async (_id: string, given: { roles: string[] }) => ({ assignment: given, roles: await mocks.getRoles(given.roles) }),
   }),
   getRolesByIds: (ids: string[]) => mocks.getRoles(ids),
+  // D1 (ZC-26): perfil da empresa nunca vale como global.
+  getGlobalRolesByIds: (ids: string[]) => mocks.getRoles(ids),
 }))
 vi.mock('@/lib/auth/regional-links', () => ({ expandRegionalLinks: async (links: unknown) => links }))
 vi.mock('@/lib/logger', () => ({ logger: { warn: mocks.warn, info: vi.fn() } }))

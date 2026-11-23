@@ -17,7 +17,7 @@ interface CompanyUserRowProps {
     onUnlink: () => void
 }
 
-/** Linha da lista de usuários da empresa: perfis NESTA empresa (ou os globais), filiais, status e ações. */
+/** Linha da lista de usuários da empresa: perfis NESTA empresa (sem perfil próprio, os que valem nela), filiais, status e ações. */
 export function CompanyUserRow({ user, canEdit, blockReason, onEdit, onUnlink }: CompanyUserRowProps) {
     const usaGlobais = user.cargos.length === 0
     const perfis = usaGlobais ? user.cargosGlobais : user.cargos
@@ -38,7 +38,6 @@ export function CompanyUserRow({ user, canEdit, blockReason, onEdit, onUnlink }:
                         <RoleChip key={role.id} cargo={role} />
                     ))}
                     {perfis.length === 0 && <span className="text-xs text-muted-foreground">Sem perfil</span>}
-                    {usaGlobais && perfis.length > 0 && <span className="text-[11px] text-muted-foreground">(perfis globais)</span>}
                 </div>
                 {user.acessoTodasEmpresas && (
                     <p className="mt-1 flex items-center gap-1 text-[11px] text-information">

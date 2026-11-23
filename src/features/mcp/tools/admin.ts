@@ -227,6 +227,35 @@ export const perfisTools: McpToolDef[] = [
         path: "/roles/[id]",
         load: () => import("@/app/api/roles/[id]/route"),
     }),
+    // Perfis da EMPRESA (ZC-26): só leitura — criar/editar perfil distribui acesso e fica fora do MCP.
+    routeTool({
+        name: "empresa_perfis_listar",
+        title: "Listar perfis da empresa",
+        description:
+            "Perfis desta empresa na ordem (= hierarquia) dela, com o perfil do dono no topo em leitura, a origem (dono, sincronizado com o global ou da empresa), escopos e quantos usuários da empresa têm cada um.",
+        dominio: "perfis",
+        risco: "read",
+        permissoes: ["company.roles.view"],
+        input: z.object({
+            search: z.string().optional().describe("Busca pelo nome ou descrição"),
+            ativo: z.enum(["true", "false"]).optional().describe("Só ativos (true) ou só inativos (false)"),
+        }),
+        method: "GET",
+        path: "/[slug]/roles",
+        load: () => import("@/app/api/[slug]/roles/route"),
+    }),
+    routeTool({
+        name: "empresa_perfis_detalhar",
+        title: "Detalhar perfil da empresa",
+        description: "Um perfil desta empresa (ou o perfil do dono) com permissões, escopos, origem, se segue o global e autores.",
+        dominio: "perfis",
+        risco: "read",
+        permissoes: ["company.roles.view"],
+        input: z.object({ id: objectIdParam("Id do perfil") }),
+        method: "GET",
+        path: "/[slug]/roles/[id]",
+        load: () => import("@/app/api/[slug]/roles/[id]/route"),
+    }),
 ]
 
 const auditInput = z.object({

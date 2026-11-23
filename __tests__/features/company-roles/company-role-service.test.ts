@@ -1,0 +1,165 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
+vi.mock('@/lib/db/models/Role', async () => ({ Role: (await import('../../helpers/company-roles-env')).env.Role }))
+vi.mock('@/lib/db/models/Company', async () => ({ Company: (await import('../../helpers/company-roles-env')).env.Company }))
+vi.mock('@/lib/db/models/User', async () => ({ User: (await import('../../helpers/company-roles-env')).env.User }))
+vi.mock('@/lib/db/models/RoleHierarchy', async () => ({ comPosicao: (await import('../../helpers/company-roles-env')).comPosicao }))
+vi.mock('@/lib/audit/record', async () => ({ recordAudit: (await import('../../helpers/company-roles-env')).env.recordAudit }))
+vi.mock('@/lib/pusher/channels', async () => ({ publishCompanyEvent: (await import('../../helpers/company-roles-env')).env.publish }))
+vi.mock('@/features/users/services/account-admin', async () => (await import('../../helpers/company-roles-env')).accountAdminMock())
+vi.mock('@/features/users/services/company-members', () => ({ forgetCompanyMembersCache: vi.fn() }))
+
+import { getBootstrapRolePermissions } from '@/lib/permissions/bootstrap-roles'
+import { buildAuthContext, buildCompanyContext } from '@/lib/auth/context'
+import {
+  createCompanyRole,
+  deleteCompanyRole,
+  getCompanyRole,
+  listCompanyRoleOptions,
+  listCompanyRoles,
+  reorderCompanyRoles,
+  restoreCompanyRole,
+  updateCompanyRole,
+} from '@/features/company-roles/services/company-role-service'
+import { ensureCompanyRoles } from '@/features/company-roles/services/company-role-bootstrap'
+import { IDS, makeCompany, makeRoleRow, makeUser, vinculo } from '../../helpers/auth'
+import { env, seedGlobalRoles } from '../../helpers/company-roles-env'
+
+const A = IDS.companyA
+const B = IDS.companyB
+const EDIT_KEYS = ['company.roles.view', 'company.roles.edit']
+
+let ids: Record<string, string>
+
+/** Quem edita: Gerente (posição 2) com as chaves dos perfis da empresa. */
+function gerenteCtx(companyId: string = A, extra: string[] = []) {
+  const role = makeRoleRow('gerente', { _id: 'f00000000000000000000001', posicao: 2, permissoes: [...getBootstrapRolePermissions('gerente'), ...EDIT_KEYS, ...extra] })
+  return buildCompanyContext(buildAuthContext(makeUser([], [vinculo(companyId, [IDS.branch1])], { cargos: [role] })), makeCompany(companyId))!
+}
+
+const companyClone = (companyId: string, slug: string) => env.Role.rows.find((row) => row.companyId === companyId && row.slug === slug)!
+
+beforeEach(async () => {
+  env.reset()
+  ids = seedGlobalRoles()
+  env.Company.seed({ _id: A, criadaPor: null, perfisIniciadosEm: null, perfisIgnorados: [] }, { _id: B, criadaPor: null, perfisIniciadosEm: null, perfisIgnorados: [] })
+  await ensureCompanyRoles(A)
+  await ensureCompanyRoles(B)
+  env.recordAudit.mockClear()
+})
+
+describe('lista e detalhe dos perfis da empresa (ZC-26)', () => {
+  it('o perfil do dono vem no topo, só leitura; depois os da empresa na ordem (= hierarquia) dela', async () => {
+    const { roles } = await listCompanyRoles(gerenteCtx())
+    expect(roles.map((role) => [role.slug, role.origem])).toEqual([
+      ['admin', 'dono'],
+      ['diretoria', 'sincronizado'],
+      ['gerente', 'sincronizado'],
+      ['supervisor', 'sincronizado'],
+      ['vendedor', 'sincronizado'],
+    ])
+    // P2: só os ABAIXO de quem edita são editáveis.
+    expect(roles.map((role) => role.somenteLeitura)).toEqual([true, true, true, false, false])
+  })
+
+  it('membros contam só os vínculos DESTA empresa (D4)', async () => {
+    const vendedorA = companyClone(A, 'vendedor')._id
+    env.assignments.set('auth-ana', { roles: [], extra: { empresas: [{ companyId: A, filiais: [], regionais: [], cargos: [vendedorA] }] } })
+    env.assignments.set('auth-bia', { roles: [], extra: { empresas: [{ companyId: B, filiais: [], regionais: [], cargos: [vendedorA] }] } })
+    const { roles } = await listCompanyRoles(gerenteCtx())
+    expect(roles.find((role) => role.slug === 'vendedor')!.usuariosCount).toBe(1)
+  })
+
+  it('perfil de outra empresa ou global pela rota da empresa \u2192 404; o do dono abre em leitura', async () => {
+    await expect(getCompanyRole(gerenteCtx(), companyClone(B, 'vendedor')._id)).rejects.toMatchObject({ status: 404 })
+    await expect(getCompanyRole(gerenteCtx(), ids.vendedor!)).rejects.toMatchObject({ status: 404 })
+    expect(await getCompanyRole(gerenteCtx(), ids.admin!)).toMatchObject({ origem: 'dono', somenteLeitura: true, permissoes: ['*'] })
+  })
+})
+
+describe('criar, editar, excluir e reordenar', () => {
+  const novo = { nome: 'Atendente', descricao: '', cor: 'cinza', permissoes: ['funnel.view'], escopos: ['empresa'], ativo: true }
+
+  it('cria na empresa, no fim da hierarquia; o mesmo nome em outra empresa n\u00e3o conflita', async () => {
+    const dto = await createCompanyRole(gerenteCtx(), novo)
+    expect(dto).toMatchObject({ origem: 'empresa', somenteLeitura: false, escopos: ['empresa'] })
+    expect(dto.posicao).toBeGreaterThan(companyClone(A, 'vendedor').posicaoHierarquia as number)
+    await expect(createCompanyRole(gerenteCtx(), novo)).rejects.toMatchObject({ status: 409, code: 'ROLE_EXISTS' })
+    await expect(createCompanyRole(gerenteCtx(B), novo)).resolves.toMatchObject({ slug: 'atendente' })
+    expect(env.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ companyId: A, entidade: 'Perfil', acao: 'CRIAR' }))
+  })
+
+  it('n\u00e3o concede o que n\u00e3o tem (403 UNGRANTABLE) nem Administra\u00e7\u00e3o/Integra\u00e7\u00f5es (400), mesmo pela API', async () => {
+    await expect(createCompanyRole(gerenteCtx(), { ...novo, permissoes: ['settings.datasources.manage'] })).rejects.toMatchObject({ status: 403, code: 'UNGRANTABLE' })
+    await expect(createCompanyRole(gerenteCtx(), { ...novo, permissoes: ['users.view'] })).rejects.toMatchObject({ status: 400, code: 'FORBIDDEN_PERMISSION_MODULE' })
+    await expect(createCompanyRole(gerenteCtx(), { ...novo, permissoes: ['*'] })).rejects.toMatchObject({ status: 400, code: 'FORBIDDEN_PERMISSION_MODULE' })
+  })
+
+  it('editar um clone sincronizado o DESTACA; as chaves que quem edita n\u00e3o tem s\u00e3o mantidas (P3)', async () => {
+    const vendedor = companyClone(A, 'vendedor')
+    vendedor.permissoes = [...(vendedor.permissoes as string[]), 'settings.datasources.view']
+    const dto = await updateCompanyRole(gerenteCtx(), vendedor._id, { nome: 'Vendedor Interno', permissoes: vendedor.permissoes })
+    expect(dto).toMatchObject({ nome: 'Vendedor Interno', origem: 'empresa' })
+    expect(companyClone(A, 'vendedor').permissoes).toContain('settings.datasources.view')
+    expect(env.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ acao: 'ATUALIZAR', depois: expect.objectContaining({ sincronizado: false }) }))
+    // Acrescentar o que n\u00e3o tem continua recusado.
+    await expect(updateCompanyRole(gerenteCtx(), vendedor._id, { permissoes: [...(vendedor.permissoes as string[]), 'settings.dashboards.edit'] })).rejects.toMatchObject({ code: 'UNGRANTABLE' })
+  })
+
+  it('sem mudan\u00e7a real n\u00e3o grava nem destaca', async () => {
+    const vendedor = companyClone(A, 'vendedor')
+    await updateCompanyRole(gerenteCtx(), vendedor._id, { nome: vendedor.nome })
+    expect(companyClone(A, 'vendedor').sincronizado).toBe(true)
+    expect(env.recordAudit).not.toHaveBeenCalled()
+  })
+
+  it('P2 e dono: perfil do mesmo n\u00edvel \u2192 403 HIERARCHY; perfil do dono \u2192 403 OWNER_ROLE_READ_ONLY; de outra empresa \u2192 404', async () => {
+    await expect(updateCompanyRole(gerenteCtx(), companyClone(A, 'gerente')._id, { nome: 'X' })).rejects.toMatchObject({ status: 403, code: 'HIERARCHY' })
+    await expect(updateCompanyRole(gerenteCtx(), ids.admin!, { nome: 'X' })).rejects.toMatchObject({ status: 403, code: 'OWNER_ROLE_READ_ONLY' })
+    await expect(deleteCompanyRole(gerenteCtx(), ids.admin!)).rejects.toMatchObject({ status: 403, code: 'OWNER_ROLE_READ_ONLY' })
+    await expect(updateCompanyRole(gerenteCtx(), companyClone(B, 'vendedor')._id, { nome: 'X' })).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('excluir: com membros DESTA empresa \u2192 409; s\u00f3 de outra empresa n\u00e3o conta; clone exclu\u00eddo entra nos ignorados', async () => {
+    const vendedor = companyClone(A, 'vendedor')
+    env.assignments.set('auth-ana', { roles: [], extra: { empresas: [{ companyId: A, filiais: [], regionais: [], cargos: [vendedor._id] }] } })
+    await expect(deleteCompanyRole(gerenteCtx(), vendedor._id)).rejects.toMatchObject({ status: 409, code: 'ROLE_HAS_MEMBERS' })
+    env.assignments.set('auth-ana', { roles: [], extra: { empresas: [{ companyId: B, filiais: [], regionais: [], cargos: [vendedor._id] }] } })
+    await deleteCompanyRole(gerenteCtx(), vendedor._id)
+    expect(env.Role.rows.some((row) => row._id === vendedor._id)).toBe(false)
+    expect(env.Company.rows.find((row) => row._id === A)!.perfisIgnorados).toContain(ids.vendedor)
+    expect(env.Role.rows.some((row) => row._id === ids.vendedor)).toBe(true)
+  })
+
+  it('reordenar troca as posi\u00e7\u00f5es entre os perfis enviados; mexer em perfil do mesmo n\u00edvel \u2192 403', async () => {
+    const supervisor = companyClone(A, 'supervisor')
+    const vendedor = companyClone(A, 'vendedor')
+    const [pSup, pVen] = [supervisor.posicaoHierarquia, vendedor.posicaoHierarquia]
+    expect(await reorderCompanyRoles(gerenteCtx(), [vendedor._id, supervisor._id])).toEqual({ alterados: 2 })
+    expect(companyClone(A, 'vendedor').posicaoHierarquia).toBe(pSup)
+    expect(companyClone(A, 'supervisor').posicaoHierarquia).toBe(pVen)
+    await expect(reorderCompanyRoles(gerenteCtx(), [vendedor._id, companyClone(A, 'gerente')._id])).rejects.toMatchObject({ status: 403, code: 'HIERARCHY' })
+    await expect(reorderCompanyRoles(gerenteCtx(), [ids.admin!, vendedor._id])).rejects.toMatchObject({ code: 'OWNER_ROLE_READ_ONLY' })
+  })
+
+  it('"Restaurar do global" volta o conte\u00fado do original e a sincroniza\u00e7\u00e3o', async () => {
+    const vendedor = companyClone(A, 'vendedor')
+    await updateCompanyRole(gerenteCtx(), vendedor._id, { nome: 'Outro nome' })
+    const dto = await restoreCompanyRole(gerenteCtx(), vendedor._id)
+    expect(dto).toMatchObject({ nome: 'Vendedor', origem: 'sincronizado' })
+    const criado = await createCompanyRole(gerenteCtx(), { ...novo, nome: 'Sem origem' })
+    await expect(restoreCompanyRole(gerenteCtx(), criado._id)).rejects.toMatchObject({ status: 409, code: 'ORIGIN_MISSING' })
+  })
+})
+
+describe('op\u00e7\u00f5es da tela Usu\u00e1rios da empresa', () => {
+  it('s\u00e3o os perfis ATIVOS da empresa + o do dono, com o bloqueio da hierarquia de quem atribui', async () => {
+    companyClone(A, 'diretoria').ativo = false
+    const options = await listCompanyRoleOptions(gerenteCtx())
+    expect(options.map((option) => option.id)).toEqual([ids.admin, ...['gerente', 'supervisor', 'vendedor'].map((slug) => companyClone(A, slug)._id)])
+    expect(options.find((option) => option.id === ids.admin)).toMatchObject({ bloqueado: true, motivo: 'hierarquia' })
+    expect(options.find((option) => option.id === companyClone(A, 'vendedor')._id)).toMatchObject({ bloqueado: false })
+    expect(options.some((option) => option.id === ids.vendedor)).toBe(false)
+  })
+})
