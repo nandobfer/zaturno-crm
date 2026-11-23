@@ -23,6 +23,7 @@ import { guideTarget } from "@/features/guides/catalog/targets"
 import { mergeVisibleOrder, type FunnelBoardDto, type FunnelColumnDto } from "../board"
 import type { FunnelDto, LeadCardDto } from "../types"
 import { resolveDropTarget } from "../utils/drop-target"
+import { KANBAN_BOARD_CLASS, KANBAN_CARD_DRAG_CLASS, KANBAN_COLUMN_DRAG_CLASS, KANBAN_NEW_COLUMN_CLASS } from "./board-layout"
 import { COLUMN_SORT_PREFIX, FunnelColumn } from "./FunnelColumn"
 import { LeadCardView, type LeadCardActions } from "./LeadCard"
 
@@ -59,7 +60,8 @@ const collisionDetection: CollisionDetection = (args) => {
 /**
  * Kanban com dnd-kit (`DndContext` + `SortableContext` + `DragOverlay`) animado com Framer Motion:
  * o card acompanha o cursor e os demais abrem espaço; ao soltar, a resposta é otimista. Arrastar a
- * alça do cabeçalho reordena a COLUNA (ZC-29, como o quadro de tarefas do Opex).
+ * alça do cabeçalho reordena a COLUNA (ZC-29, como o quadro de tarefas do Opex). ZC-33: o quadro
+ * ocupa a altura útil e as colunas esticam até ela, todas com a mesma altura.
  */
 export function FunnelBoard({ config, stages, board, canDrag, canConfigure, actionsFor, onMove, onCreate, onReorder, onEditColumn, onDeleteColumn, onCreateAfter }: FunnelBoardProps) {
     const [active, setActive] = useState<LeadCardDto | null>(null)
@@ -118,7 +120,7 @@ export function FunnelBoard({ config, stages, board, canDrag, canConfigure, acti
 
     return (
         <DndContext sensors={sensors} collisionDetection={collisionDetection} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => (setActive(null), setDraggingColumn(null))}>
-            <div className="flex min-w-0 flex-1 items-start gap-3 overflow-x-auto pb-4" data-testid="funnel-columns">
+            <div className={KANBAN_BOARD_CLASS} data-testid="funnel-columns">
                 <SortableContext items={stages.map((stage) => `${COLUMN_SORT_PREFIX}${stage.key}`)} strategy={horizontalListSortingStrategy}>
                     {stages.map((stage, index) => (
                         <FunnelColumn
@@ -152,7 +154,7 @@ export function FunnelBoard({ config, stages, board, canDrag, canConfigure, acti
                         whileTap={{ scale: 0.98 }}
                         onClick={() => onCreateAfter(null)}
                         {...guideTarget("funil.nova-coluna")}
-                        className="flex h-[120px] w-[180px] min-w-[180px] flex-col items-center justify-center gap-1 rounded-md border border-dashed bg-muted/30 text-xs text-muted-foreground transition-colors hover:border-primary hover:text-primary"
+                        className={KANBAN_NEW_COLUMN_CLASS}
                     >
                         <Plus className="h-4 w-4" aria-hidden /> Nova coluna
                     </motion.button>
@@ -160,12 +162,12 @@ export function FunnelBoard({ config, stages, board, canDrag, canConfigure, acti
             </div>
             <DragOverlay>
                 {active ? (
-                    <div className="pointer-events-none rotate-1 scale-105">
+                    <div className={KANBAN_CARD_DRAG_CLASS}>
                         <LeadCardView card={active} dragging />
                     </div>
                 ) : null}
                 {draggingColumn ? (
-                    <div className="pointer-events-none w-[280px] rotate-1 rounded-md border border-t-4 bg-surface p-2.5 shadow-lg" style={{ borderTopColor: config.colunas.find((item) => item.key === draggingColumn)?.cor }}>
+                    <div className={KANBAN_COLUMN_DRAG_CLASS} style={{ borderTopColor: config.colunas.find((item) => item.key === draggingColumn)?.cor }}>
                         <p className="truncate text-xs font-semibold">{config.colunas.find((item) => item.key === draggingColumn)?.nome}</p>
                     </div>
                 ) : null}
