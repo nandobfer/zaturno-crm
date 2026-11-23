@@ -9,6 +9,7 @@ import { mcpTextResult, type McpCallResult } from "../protocol"
 import { isCompanyPath, McpToolError, type McpToolDef } from "../tools/define"
 import { invokeRouteTool } from "./route-invoker"
 import { resolveToolCompanySlug } from "./company-resolver"
+import { toolJsonSchema } from "../tool-json-schema"
 
 /**
  * Executor único das ferramentas do Zaturno (ZC-19/ZC-20): o servidor MCP (`/api/mcp`) e o Agente Assistente
@@ -36,6 +37,7 @@ export function toolInputSchema(tool: McpToolDef): z.ZodObject {
     return Object.keys(company).length || Object.keys(confirm).length ? z.object({ ...tool.input.shape, ...company, ...confirm }) : tool.input
 }
 
+export { toolJsonSchema }
 /** A pessoa tem ao menos uma das permissões da ferramenta (vazio = só a identificação). */
 export const personCanUse = (tool: McpToolDef, auth: AuthContext) => tool.permissoes.length === 0 || auth.canAny(tool.permissoes)
 

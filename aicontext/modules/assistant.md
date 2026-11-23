@@ -56,6 +56,10 @@ Seções da aba (`?secao=geral|ferramentas|mcps|skills|memorias`, componente `As
 - O catálogo do assistente (`server/tool-catalog.ts`) é `MCP_TOOLS` mais as ferramentas próprias:
   - `memorias_consultar`, `memoria_ler`, `memoria_lembrar`;
   - `skill_carregar`, `skill_ler_arquivo`.
+- **Schema para o modelo**: o turno (`runner.ts`) sempre entrega **JSON Schema** ao `dynamicTool`, convertido
+  antes de chamar o provedor pela regra única do MCP (`toolJsonSchema`; datas como string `date-time`, ver
+  `mcp.md`). Uma ferramenta cujo schema não converte **sai do catálogo daquele turno** com log de erro (nome da
+  ferramenta); o turno segue e a reserva não é gasta. Nenhuma ferramenta derruba o turno inteiro.
 - **Lista do turno** (`server/turn-tools.ts`): `personCanUse(tool, auth)` (qualquer uma das permissões basta),
   menos as desligadas pelo administrador. Com uma empresa aberta, `auth` é o perfil da empresa (ZC-17). Sem
   nenhuma permissão, sobram só as ferramentas sem dado de negócio: conta, empresas e a documentação do app.

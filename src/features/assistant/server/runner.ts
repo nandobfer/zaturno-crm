@@ -8,6 +8,7 @@ import { recordAiUsage } from "@/lib/ai/usage"
 import { getAiProvider } from "@/lib/ai/providers"
 import { classifyAiFailure, type AiModelChoice } from "@/lib/ai/fallback"
 import { loggerFor } from "@/lib/logger"
+import { toolJsonSchema } from "@/features/mcp/tool-json-schema"
 import { AssistantMessage, AssistantSession, type IAssistantMessage, type IAssistantPart, type IAssistantToolPart } from "@/lib/db/models/Assistant"
 import { availabilityOf, loadAiFeature } from "@/features/ai/server/settings"
 import type { AssistantFeatureSettings } from "@/features/ai/schemas"
@@ -205,9 +206,19 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
         const durations = new Map<string, number>()
         const toolSet: ToolSet = {}
         for (const tool of tools) {
+            // JSON Schema convertido AQUI, pela regra única do MCP (antes, o Zod cru ia ao `streamText`, e um
+            // `z.coerce.date()` derrubava o turno inteiro). Uma ferramenta sem conversão sai do catálogo; o turno segue.
+            let schema: Record<string, unknown>
+            try {
+                schema = "jsonSchema" in tool.modelInput ? tool.modelInput.jsonSchema : toolJsonSchema(tool.modelInput)
+            } catch (error) {
+                log.error({ err: error, tool: tool.name, sessionId: identity.sessionId }, "[assistant] ferramenta fora do turno: schema de entrada sem conversão")
+                byName.delete(tool.name)
+                continue
+            }
             toolSet[tool.name] = dynamicTool({
                 description: tool.description,
-                inputSchema: "jsonSchema" in tool.modelInput ? jsonSchema(tool.modelInput.jsonSchema) : tool.modelInput,
+                inputSchema: jsonSchema(schema),
                 execute: async (input: unknown, options) => {
                     const begun = Date.now()
                     const args = (input && typeof input === "object" ? input : {}) as Record<string, unknown>

@@ -1,4 +1,3 @@
-import { z } from "zod"
 import type { NextRequest } from "next/server"
 import type { AuthContext } from "@/lib/auth/context"
 import { getAuthContext } from "@/lib/auth/server"
@@ -19,7 +18,7 @@ import {
 import { authenticatePersonalToken, type AuthenticatedPersonalToken } from "../services/personal-tokens"
 import type { McpToolDef } from "../tools/define"
 import { MCP_TOOLS } from "../tools"
-import { errorOutcome, executeTool, personCanUse, toolInputSchema, type CallOutcome } from "./tool-executor"
+import { errorOutcome, executeTool, personCanUse, toolInputSchema, toolJsonSchema, type CallOutcome } from "./tool-executor"
 import { consumeRateLimit } from "./rate-limit"
 import { recordMcpCall } from "./call-log"
 
@@ -33,11 +32,10 @@ function jsonRpcError(status: number, code: number, message: string, headers: Re
     return Response.json({ jsonrpc: "2.0", id: null, error: { code, message } }, { status, headers })
 }
 
-export { personCanUse, toolInputSchema }
+export { personCanUse, toolInputSchema, toolJsonSchema }
 
 export function toolDescriptor(tool: McpToolDef): McpToolDescriptor {
-    const { $schema: _ignored, ...inputSchema } = z.toJSONSchema(toolInputSchema(tool), { io: "input", unrepresentable: "any" }) as Record<string, unknown>
-    void _ignored
+    const inputSchema = toolJsonSchema(toolInputSchema(tool))
     return {
         name: tool.name,
         title: tool.title,
