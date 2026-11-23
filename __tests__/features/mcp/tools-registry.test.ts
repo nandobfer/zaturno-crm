@@ -27,8 +27,11 @@ const EXTERNAL_SEND_TOOLS = [
 const NEVER_EXPOSED = ['usuarios_criar', 'perfis_criar', 'perfis_editar']
 const routeTools = MCP_TOOLS.filter((tool): tool is RouteToolDef => tool.kind === 'route')
 
-/** Rotas que nunca entram no MCP (segredos, tokens, lote, arquivos, privilégio): ver aicontext/modules/mcp.md. */
-const FORBIDDEN_PATHS = [/^\/integrations/, /^\/ai\//, /^\/engramind/, /api-tokens/, /\/tokens/, /\/import(\/|$)/, /\/export$/, /price-imports/, /upload-url/, /\/bulk/, /assign-bulk/, /round-robin/, /\/transfer/, /\/pdf$/, /^\/view-as/, /^\/learning/, /\/media/, /\/image$/, /\/logo$/, /\/cover$/, /batch-create/, /checkin|checkout/, /^\/users\/me/]
+/**
+ * Rotas que nunca entram no MCP (segredos, tokens, lote, arquivos, privilégio): ver aicontext/modules/mcp.md. Exceção
+ * estreita: a integração Guias (ZC-24, `/integrations/guides/*`), que não guarda segredo.
+ */
+const FORBIDDEN_PATHS = [/^\/integrations(?!\/guides\/)/, /^\/ai\//, /^\/engramind/, /api-tokens/, /\/tokens/, /\/import(\/|$)/, /\/export$/, /price-imports/, /upload-url/, /\/bulk/, /assign-bulk/, /round-robin/, /\/transfer/, /\/pdf$/, /^\/view-as/, /^\/learning/, /\/media/, /\/image$/, /\/logo$/, /\/cover$/, /batch-create/, /checkin|checkout/, /^\/users\/me/]
 
 describe('registro das ferramentas do MCP', () => {
   it('nomes únicos, no padrão dominio_acao (exceto as de documentação)', () => {
@@ -81,6 +84,24 @@ describe('registro das ferramentas do MCP', () => {
 
   it('nenhuma rota proibida é espelhada', () => {
     for (const tool of routeTools) for (const pattern of FORBIDDEN_PATHS) expect(pattern.test(tool.path), `${tool.name} → ${tool.path}`).toBe(false)
+  })
+
+  it('ZC-24: a exceção de integrações é só a de Guias (/integrations/guides/*); demais integrações seguem fora', () => {
+    const integrations = FORBIDDEN_PATHS[0]!
+    for (const path of ['/integrations', '/integrations/ai', '/integrations/guides', '/integrations/guidesx/guias', '/integrations/landing/versions']) expect(integrations.test(path), path).toBe(true)
+    expect(integrations.test('/integrations/guides/guias')).toBe(false)
+    const guias = MCP_TOOLS.filter((tool) => tool.dominio === 'guias')
+    expect(guias.map((tool) => tool.name).sort()).toEqual([
+      'guias_alterar_status', 'guias_arquivar', 'guias_ativar_versao', 'guias_criar', 'guias_descartar_rascunho', 'guias_detalhar',
+      'guias_editar_rascunho', 'guias_elementos_listar', 'guias_listar', 'guias_publicar', 'guias_rotas_listar', 'guias_versao_detalhar',
+    ])
+    for (const tool of guias) {
+      expect(tool.kind === 'route' && tool.path.startsWith('/integrations/guides/'), tool.name).toBe(true)
+      expect(tool.permissoes, tool.name).toEqual([tool.risco === 'read' ? 'integrations.guides.view' : 'integrations.guides.edit'])
+    }
+    expect(guias.find((tool) => tool.name === 'guias_arquivar')?.risco).toBe('destructive')
+    // O realce na tela é só do assistente (decisão do dono): nenhuma ferramenta do MCP destaca elementos.
+    expect(MCP_TOOLS.some((tool) => /destac/.test(tool.name))).toBe(false)
   })
 
   it('nenhuma ferramenta aceita companyId nem declara empresa/slug à mão', () => {

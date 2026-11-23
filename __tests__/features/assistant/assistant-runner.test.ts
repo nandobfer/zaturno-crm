@@ -77,6 +77,8 @@ vi.mock('@/features/assistant/server/turn-tools', () => {
     mcpToolsFor: async () => ({ tools: [], origins: new Map(), close: async () => undefined }),
   }
 })
+// Ferramentas da tela (ZC-24) têm teste próprio (assistant-highlight).
+vi.mock('@/features/assistant/server/screen-tools', () => ({ screenToolsFor: () => [] }))
 vi.mock('@/lib/db/models/Assistant', () => ({
   AssistantSession: {
     findOneAndUpdate: () => ({ lean: async () => (mocks.claimed ? { _id: SESSION, summary: '', nextSeq: 0 } : null) }),
