@@ -12,6 +12,8 @@ import { IntegrationTabs, type IntegrationTabDef } from "@/features/integrations
 import { MemoryList } from "@/features/ai/components/memories/MemoryList"
 import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import { useCurrentUser } from "@/features/users/hooks/useCurrentUser"
+import { useGuardedTab, useTabRoute } from "@/features/layout/tabs/useTabRoute"
+import { SALES_AGENT_SETTINGS_TABS, settingsPath, type SalesAgentSettingsSubTab as AgentTab } from "@/features/settings/tabs"
 import { salesAgentKeys, useKnowledgeCards, useSalesAgentRealtime, useSalesAgentSettings } from "../../hooks/useSalesAgent"
 import type { EnableTab } from "../../utils/rules"
 import { SimulatorTab } from "../simulator/SimulatorTab"
@@ -22,7 +24,7 @@ import { OpportunitiesSection } from "./OpportunitiesSection"
 import { QualificationSection } from "./QualificationSection"
 import { TopicsSection } from "./TopicsSection"
 
-type AgentTab = "geral" | "qualificacao" | "conhecimento" | "assuntos" | "oportunidades" | "memorias" | "simulador"
+const TAB_IDS = SALES_AGENT_SETTINGS_TABS.map((tab) => tab.id)
 
 const TABS: IntegrationTabDef<AgentTab>[] = [
     { id: "geral", label: "Geral", icon: Settings2 },
@@ -36,7 +38,8 @@ const TABS: IntegrationTabDef<AgentTab>[] = [
 
 /**
  * Configurações › Agente Vendedor (`sales_agent.configure`, todas as filiais): interruptor e as
- * abas da configuração da empresa. Trocar de aba com alterações não salvas pede confirmação.
+ * abas da configuração da empresa, cada uma no caminho (`/{empresa}/configuracoes/agente/<aba>`, ZC-27). Trocar de aba
+ * com alterações não salvas pede confirmação.
  */
 export function SalesAgentSettingsTab() {
     const slug = useCompanySlug()
@@ -46,24 +49,18 @@ export function SalesAgentSettingsTab() {
     const settings = useSalesAgentSettings()
     useSalesAgentRealtime()
     const cards = useKnowledgeCards(Boolean(settings.data?.config.conhecimento.familiaAtributo))
-    const [tab, setTab] = useState<AgentTab>("geral")
-    const [pendingTab, setPendingTab] = useState<AgentTab | null>(null)
+    const route = useTabRoute<AgentTab>(settingsPath(slug, "agente"), TAB_IDS)
+    const tab = route.active
     const [dirty, setDirty] = useState(false)
-    const [resetKey, setResetKey] = useState(0)
     const onDirtyChange = useCallback((value: boolean) => setDirty(value), [])
-
-    const select = (next: AgentTab) => {
-        if (next === tab) return
-        if (dirty) setPendingTab(next)
-        else setTab(next)
-    }
+    const { select, pendingTab, confirmDiscard, cancelDiscard } = useGuardedTab(route, dirty, () => setDirty(false))
     const goTo = (target: EnableTab) => {
         if (target === "ia") router.push(integrationPath("ai"))
         else if (target === "produtos") router.push(`/${slug}/produtos`)
         else select(target)
     }
 
-    if (settings.isLoading) return <Skeleton className="h-96 w-full" />
+    if (settings.isLoading || !tab) return <Skeleton className="h-96 w-full" />
     if (settings.isError || !settings.data) return <ErrorState title="Não foi possível carregar o Agente Atendente" description={apiErrorMessage(settings.error, "Tente novamente.")} onRetry={() => void settings.refetch()} />
     const data = settings.data
     const hasSuperior = (cards.data?.fichas ?? []).some((card) => card.ativa && card.familiaSuperior)
@@ -76,17 +73,12 @@ export function SalesAgentSettingsTab() {
                 active={tab}
                 onSelect={select}
                 pendingTab={pendingTab}
-                onConfirmDiscard={() => {
-                    if (pendingTab) setTab(pendingTab)
-                    setPendingTab(null)
-                    setDirty(false)
-                    setResetKey((value) => value + 1)
-                }}
-                onCancelDiscard={() => setPendingTab(null)}
+                onConfirmDiscard={confirmDiscard}
+                onCancelDiscard={cancelDiscard}
                 label="Seções do Agente Atendente"
                 idPrefix="sales-agent"
             >
-                <div key={`${tab}-${resetKey}`} className="space-y-4">
+                <div key={tab} className="space-y-4">
                     {tab === "geral" && <GeneralSection saved={data.config.geral} companyName={company?.nome ?? ""} onDirtyChange={onDirtyChange} />}
                     {tab === "qualificacao" && <QualificationSection saved={data.config.qualificacao} attributes={data.atributos} onDirtyChange={onDirtyChange} />}
                     {tab === "conhecimento" && <KnowledgeSection saved={data.config.conhecimento} attributes={data.atributos} aiAvailable={data.ia.available} onDirtyChange={onDirtyChange} />}

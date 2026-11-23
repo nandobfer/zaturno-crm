@@ -561,3 +561,7 @@ migração `product-prices-import-permission` (uma vez) dá `products.prices.imp
 `__tests__/features/funnel/quote-editor.test.tsx`,
 `__tests__/lib/db/products-and-offers-migration.test.ts`,
 `__tests__/features/cadastros/list-filters-pages.test.tsx`.
+
+## Abas com caminho próprio (ZC-27)
+
+Na página do produto, as abas **Geral, Preços, Ofertas e Estoque** ficam no caminho (`/{empresa}/produtos/{id}/<aba>`, ZC-27); Estoque só existe com fonte de estoque (`stock.view`), o endereço antigo `?aba=` redireciona e a matriz de estoque abre o produto em `/estoque`. Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).

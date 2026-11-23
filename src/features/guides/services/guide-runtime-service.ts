@@ -6,6 +6,7 @@ import { DomainError } from "@/lib/auth/company-route"
 import { publishSessionUpdated } from "@/features/assistant/server/sessions"
 import { GUIDE_MESSAGES } from "../constants"
 import { matchGuideRoute } from "../utils/route-match"
+import { guideRouteChain } from "../catalog/tab-routes"
 import type { GuideCurrentDto, GuideRuntimeDto } from "../types"
 import { guideLog, normalizeContent } from "./guide-mappers"
 import { ensureFactoryGuides } from "./guide-factory"
@@ -31,17 +32,24 @@ export function shouldAutoShow(view: { versaoVista: number } | null, active: { v
     return active.reexibir && active.versao > view.versaoVista
 }
 
-/** Guia ativo da tela (pelo caminho real) e se ele abre sozinho. Nunca lança: erro vira "sem guia" e vai para o log. */
+/**
+ * Guia ativo da tela (pelo caminho real) e se ele abre sozinho. Numa aba com caminho próprio (ZC-27) vale o guia da
+ * aba; sem ele, o da tela (reserva). Nunca lança: erro vira "sem guia" e vai para o log.
+ */
 export async function getCurrentGuide(caminho: string, userId: string): Promise<GuideCurrentDto> {
     const match = matchGuideRoute(caminho)
     if (!match) return { guia: null, exibirAgora: false }
     try {
         await ensureFactoryGuides()
         await dbConnect()
-        const guide = await Guide.findOne({ rota: match.padrao, ativo: true, arquivado: false }).lean<IGuide>()
-        if (!guide) return { guia: null, exibirAgora: false }
-        const active = await activeRuntime(guide)
-        if (!active) return { guia: null, exibirAgora: false }
+        let guide: IGuide | null = null
+        let active: Awaited<ReturnType<typeof activeRuntime>> = null
+        for (const rota of guideRouteChain(match.padrao)) {
+            guide = await Guide.findOne({ rota, ativo: true, arquivado: false }).lean<IGuide>()
+            active = guide ? await activeRuntime(guide) : null
+            if (active) break
+        }
+        if (!guide || !active) return { guia: null, exibirAgora: false }
         const view = await GuideView.findOne({ userId, guideId: guide._id }).lean()
         return { guia: active.runtime, exibirAgora: shouldAutoShow(view, { versao: active.runtime.versao, reexibir: active.reexibir }) }
     } catch (error) {

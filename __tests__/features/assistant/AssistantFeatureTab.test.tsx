@@ -5,10 +5,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { framerMotionMock } from '../../helpers/framer-motion'
+import { tabRouter } from '../../helpers/tab-route'
 import { DEFAULT_ASSISTANT_FEATURE } from '@/features/ai/schemas'
 
 vi.mock('framer-motion', () => framerMotionMock())
-vi.mock('next/navigation', () => ({ usePathname: () => '/administracao/integracoes/ai', useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams() }))
+vi.mock('next/navigation', async () => (await import('../../helpers/tab-route')).nextNavigationMock())
 vi.mock('@/lib/api', () => ({
   api: {
     get: vi.fn(async (url: string) => {
@@ -79,5 +80,33 @@ describe('aba "Agente Assistente" em Integrações › Inteligência artificial'
     fireEvent.click(screen.getByRole('tab', { name: 'Ferramentas' }))
     expect(await screen.findByText(/cada pessoa só usa as que o perfil dela permite/)).toBeTruthy()
     expect(screen.getByText('Clientes')).toBeTruthy()
+  })
+})
+
+describe('seções do Agente Assistente no caminho (ZC-27)', () => {
+  it('cada seção tem caminho; o endereço antigo ?secao= redireciona e seção fora das visíveis cai na Geral', async () => {
+    renderTab()
+    await screen.findByRole('tab', { name: /Memórias/ })
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /Memórias/ }))
+    expect(tabRouter.push).toHaveBeenCalledWith('/administracao/integracoes/ai/assistente/memorias')
+    cleanup()
+    tabRouter.reset('/administracao/integracoes/ai/assistente?secao=mcps')
+    renderTab()
+    await waitFor(() => expect(tabRouter.replace).toHaveBeenCalledWith('/administracao/integracoes/ai/assistente/mcps'))
+    cleanup()
+    tabRouter.reset('/administracao/integracoes/ai/assistente/nao-existe')
+    renderTab()
+    await waitFor(() => expect(tabRouter.replace).toHaveBeenCalledWith('/administracao/integracoes/ai/assistente/geral'))
+  })
+})
+
+describe('busca de ferramentas só na seção dela (ZC-28) com as seções no caminho (ZC-27)', () => {
+  it('sair de Ferramentas tira ?ferramenta= da URL e mantém os outros parâmetros', async () => {
+    tabRouter.reset('/administracao/integracoes/ai/assistente/ferramentas?ferramenta=whatsapp&outro=1')
+    renderTab()
+    await screen.findByRole('tab', { name: /Memórias/ })
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /Memórias/ }))
+    await waitFor(() => expect(tabRouter.path).toBe('/administracao/integracoes/ai/assistente/memorias'))
+    await waitFor(() => expect(window.location.search).toBe('?outro=1'))
   })
 })

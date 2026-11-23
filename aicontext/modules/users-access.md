@@ -489,3 +489,7 @@ numa empresa simulando não grava `company_accesses` nem `ultimaEmpresaId` (`tou
 ---
 
 **Última atualização**: 2026-11-20
+
+## Abas com caminho próprio (ZC-27)
+
+Meu perfil tem as abas **Dados gerais, Segurança e Acesso por agentes (MCP)** no caminho (`/perfil/<aba>`, ZC-27); a aba do MCP exige `profile.api_token.view`, a base e o endereço antigo `?aba=mcp` redirecionam. As abas do formulário de perfil da administração (Geral, Permissões, Membros, Log de auditoria) ficam em `/administracao/perfis/{id}/<aba>` (perfil novo só em Geral e Permissões). Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).

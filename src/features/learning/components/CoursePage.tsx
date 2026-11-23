@@ -13,7 +13,8 @@ import { Tag } from "@/components/zaturno/tag"
 import { ErrorState } from "@/components/feedback/ErrorState"
 import { UnsavedChangesDialog } from "@/components/feedback/UnsavedChangesDialog"
 import { tabMotionProps } from "@/features/cadastros/motion/tab-motion"
-import { urlFilterCodecs, useUrlFilters, type UrlFilterSchema } from "@/features/cadastros/hooks/useUrlFilters"
+import { useGuardedTab, useTabRoute } from "@/features/layout/tabs/useTabRoute"
+import { COURSE_SCREEN_TABS, type CourseTabName } from "../constants"
 import { PageHeader } from "@/features/layout/components/PageHeader"
 import { useDocumentTitle } from "@/features/layout/hooks/useDocumentTitle"
 import { useUnsavedChangesGuard } from "@/features/layout/hooks/useUnsavedChangesGuard"
@@ -26,16 +27,10 @@ import { CourseAccessTab } from "./CourseAccessTab"
 import { CourseActions } from "./CourseActions"
 import { CourseDataTab } from "./CourseDataTab"
 import { CourseLessonsTab } from "./CourseLessonsTab"
-import { COURSES_PATH } from "./CourseRow"
+import { COURSES_PATH, coursePath } from "./CourseRow"
 import { StatusLozenge } from "./StatusLozenge"
 
-const COURSE_TABS = ["dados", "aulas", "acesso"] as const
-type CourseTabName = (typeof COURSE_TABS)[number]
-interface CourseTabFilters {
-    aba: CourseTabName
-}
-const DEFAULTS: CourseTabFilters = { aba: "dados" }
-const SCHEMA: UrlFilterSchema<CourseTabFilters> = { aba: urlFilterCodecs.string(COURSE_TABS) }
+const COURSE_TAB_IDS: readonly CourseTabName[] = COURSE_SCREEN_TABS.map((tab) => tab.id)
 
 /** Tela do curso: cabeçalho (status e ações) e as abas Dados, Aulas e Acesso (guardadas no endereço). */
 export function CoursePage({ slug }: { slug: string }) {
@@ -66,11 +61,13 @@ export function CoursePage({ slug }: { slug: string }) {
 
 function CourseView({ course }: { course: CourseDetailDto }) {
     const router = useRouter()
-    const [filters, setFilters] = useUrlFilters(DEFAULTS, SCHEMA)
+    const route = useTabRoute<CourseTabName>(`${COURSES_PATH}/${course.slug}`, COURSE_TAB_IDS, { legacyParam: "aba" })
+    const aba: CourseTabName = route.active ?? "dados"
     const { data: lessons } = useLessons(course.slug)
-    const onSlugChanged = useCallback((slug: string) => router.replace(`${COURSES_PATH}/${slug}?aba=dados`), [router])
+    const onSlugChanged = useCallback((slug: string) => router.replace(coursePath(slug)), [router])
     const { form, save, submit, discard, isDirty, isSaving } = useCourseDataForm(course, onSlugChanged)
-    const { guard, dialog } = useUnsavedChangesGuard({ dirty: isDirty, onDiscard: discard, onSave: submit })
+    const { dialog } = useUnsavedChangesGuard({ dirty: isDirty, onDiscard: discard, onSave: submit })
+    const { select } = useGuardedTab(route, isDirty, discard)
 
     return (
         <div className="space-y-6">
@@ -87,10 +84,8 @@ function CourseView({ course }: { course: CourseDetailDto }) {
             />
             <Tabs
                 label="Seções do curso"
-                value={filters.aba}
-                onValueChange={(aba) => {
-                    guard(() => setFilters({ aba: aba as CourseTabName }))
-                }}
+                value={aba}
+                onValueChange={(next) => select(next as CourseTabName)}
                 items={[
                     // CirclePlay: o registro de ícones do DS ainda não tem ícone de aula (migração da #191).
                     { value: "dados", label: "Dados", icon: "file-pen-line" },
@@ -99,11 +94,11 @@ function CourseView({ course }: { course: CourseDetailDto }) {
                 ]}
             >
                 <AnimatePresence mode="wait">
-                    <TabsPanel value={filters.aba} key={filters.aba} forceMount>
+                    <TabsPanel value={aba} key={aba} forceMount>
                         <motion.div {...tabMotionProps} className="pt-4">
-                            {filters.aba === "dados" && <CourseDataTab course={course} form={form} onSave={() => void save()} onDiscard={discard} isSaving={isSaving} />}
-                            {filters.aba === "aulas" && <CourseLessonsTab course={course} />}
-                            {filters.aba === "acesso" && <CourseAccessTab course={course} />}
+                            {aba === "dados" && <CourseDataTab course={course} form={form} onSave={() => void save()} onDiscard={discard} isSaving={isSaving} />}
+                            {aba === "aulas" && <CourseLessonsTab course={course} />}
+                            {aba === "acesso" && <CourseAccessTab course={course} />}
                         </motion.div>
                     </TabsPanel>
                 </AnimatePresence>

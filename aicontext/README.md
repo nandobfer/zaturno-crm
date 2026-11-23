@@ -25,6 +25,15 @@ selecionada pela URL através do seu identificador (`slug`), por exemplo `/<slug
 - Animações com Framer Motion, kanban com dnd-kit, mock em testes
 - Formulários, filtros na URL, listas virtualizadas, importação de planilhas
 
+### Navegação e Abas
+
+**[abas-com-caminho-proprio.md](./abas-com-caminho-proprio.md)**
+- Toda aba de tela é um segmento do caminho (`/{empresa}/configuracoes/whatsapp`), nunca só estado ou query
+- `ScreenTab`, `useTabRoute`, `useGuardedTab`; caminho-base sempre redireciona para a primeira aba visível
+- Troca de aba pelo histórico do navegador, sem remontar a tela (rolagem e formulários preservados)
+- Guia por aba no catálogo, com o guia da tela como reserva (`guideRouteChain`)
+- Endereços antigos (`?aba=`, `?secao=`) redirecionam; lista de telas convertidas e o que fica fora
+
 ### Diretrizes e Decisões Arquiteturais
 
 **[use-diretrizes-do-projeto.md](./use-diretrizes-do-projeto.md)**

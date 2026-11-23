@@ -3,6 +3,7 @@
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { tabRouter } from '../../helpers/tab-route'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { CAT1, CATEGORIES, OPTIONS, makeCourse, makeCourseDetail } from '../../helpers/learning-fixtures'
 
@@ -15,7 +16,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('framer-motion', async () => (await import('../../helpers/framer-motion')).framerMotionMock())
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push, replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/administracao/cursos', useSearchParams: () => new URLSearchParams() }))
+vi.mock('next/navigation', async () => ({ ...(await import('../../helpers/tab-route')).nextNavigationMock(), useRouter: () => ({ push: mocks.push, replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }) }))
 vi.mock('@/lib/pusher/client', () => ({ isPusherClientAvailable: () => false, acquireChannel: vi.fn(), releaseChannel: vi.fn() }))
 vi.mock('@/lib/api', () => {
   const api = { get: mocks.get, post: mocks.post, put: vi.fn(), patch: vi.fn(), delete: vi.fn() }
@@ -37,7 +38,7 @@ const respond = (data: unknown) => ({ data: { success: true, data } })
 
 beforeEach(() => {
   vi.clearAllMocks()
-  window.history.replaceState(null, '', '/administracao/cursos')
+  tabRouter.reset('/administracao/cursos/cursos')
   mocks.courses.current = [
     makeCourse({ id: 'c1', slug: 'vendas-basico', titulo: 'Vendas básico', status: 'publicado', boasVindas: true, perfis: ['p1'] }),
     makeCourse({ id: 'c2', slug: 'gestao', titulo: 'Gestão', status: 'rascunho', aulasPublicadas: 0, aulasTotal: 0, duracaoSegundos: 0, categoriaNome: 'Gestão', categoriaAtiva: false, empresas: { todas: false, ids: [] } }),
@@ -72,7 +73,7 @@ describe('Administração › Cursos — lista', () => {
     expect(first.textContent).toContain('Todas as empresas')
     expect(first.textContent).toContain('Todos os perfis')
     expect(first.textContent).toContain('Publicado')
-    expect(first.getAttribute('href')).toBe('/administracao/cursos/vendas-basico')
+    expect(first.getAttribute('href')).toBe('/administracao/cursos/vendas-basico/dados')
 
     const second = screen.getByText('Gestão', { selector: 'span' }).closest('a')!
     expect(second.textContent).toContain('Nenhuma aula')
@@ -153,6 +154,24 @@ describe('Administração › Cursos — lista', () => {
     expect(await screen.findByRole('button', { name: 'Tentar novamente' })).toBeTruthy()
   })
 
+  it('caminho-base: nenhuma aba monta antes do redirecionamento, que vai para Cursos; ?aba=categorias (antigo) vai para Categorias', async () => {
+    tabRouter.reset('/administracao/cursos')
+    renderPage()
+    expect(tabRouter.replace).toHaveBeenCalledWith('/administracao/cursos/cursos')
+    cleanup()
+    tabRouter.reset('/administracao/cursos?aba=categorias&busca=x')
+    renderPage()
+    expect(tabRouter.replace).toHaveBeenCalledWith('/administracao/cursos/categorias?busca=x')
+    expect(await screen.findByText('2 cursos')).toBeTruthy()
+  })
+
+  it('curso antigo com endereço igual a uma aba da lista continua alcançável: o link sempre leva a aba do curso', async () => {
+    mocks.courses.current = [makeCourse({ id: 'c3', slug: 'categorias', titulo: 'Curso Categorias' })]
+    renderPage()
+    const link = (await screen.findByText('Curso Categorias')).closest('a')!
+    expect(link.getAttribute('href')).toBe('/administracao/cursos/categorias/dados')
+  })
+
   it('aba Categorias lista as categorias com a quantidade de cursos e a chave Ativa', async () => {
     renderPage()
     await screen.findByText('Vendas básico')
@@ -162,7 +181,7 @@ describe('Administração › Cursos — lista', () => {
     expect(screen.getByText('1 curso')).toBeTruthy()
     expect(screen.getAllByRole('button', { name: 'Renomear' })).toHaveLength(2)
     expect(screen.getAllByRole('switch', { name: 'Ativa' })).toHaveLength(2)
-    expect(window.location.search).toContain('aba=categorias')
+    expect(tabRouter.path).toBe('/administracao/cursos/categorias')
   })
 
   it('aba Categorias: rótulo "Nome da nova categoria:", regras antes da primeira categoria e lápis no Renomear', async () => {
@@ -249,7 +268,7 @@ describe('Novo curso', () => {
 
     await waitFor(() => expect(mocks.post).toHaveBeenCalled())
     expect(mocks.post).toHaveBeenCalledWith('/learning/courses', { titulo: 'Novo curso', slug: 'novo-curso', categoriaId: CAT1 })
-    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/administracao/cursos/novo-curso?aba=aulas'))
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/administracao/cursos/novo-curso/aulas'))
   })
 
   it('só categorias ativas podem ser escolhidas', async () => {

@@ -41,3 +41,6 @@ export function landingErrorTabs(errors: FieldErrors<LandingForm>): LandingTab[]
 
 /** Id de um item novo (o `crypto.randomUUID` não existe fora de HTTPS, como na prévia por IP). */
 export const newLandingItemId = (prefix: string) => `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`
+
+/** Caminho da integração Landing Page, onde ficam as partes da página (ZC-27). */
+export const LANDING_PATH = "/administracao/integracoes/landing"

@@ -5,11 +5,9 @@ import { Network, Settings2 } from "lucide-react"
 import { DetailHeader } from "@/features/integrations/components/detail/DetailHeader"
 import { DefaultIntegrationSections, type DefaultIntegrationSectionsProps } from "@/features/integrations/components/detail/DefaultIntegrationSections"
 import { IntegrationTabs, type IntegrationTabDef } from "@/features/integrations/components/tabs/IntegrationTabs"
-import { useUrlTab } from "@/features/integrations/components/tabs/useUrlTab"
+import { integrationTabBase, useUrlTab } from "@/features/integrations/components/tabs/useUrlTab"
 import { EngramindStatusPanel } from "./EngramindStatusPanel"
-
-export const ENGRAMIND_TABS = ["geral", "rede"] as const
-export type EngramindTab = (typeof ENGRAMIND_TABS)[number]
+import { ENGRAMIND_TABS, type EngramindTab } from "../constants"
 
 const TABS: readonly IntegrationTabDef<EngramindTab>[] = [
     { id: "geral", label: "Geral", icon: Settings2 },
@@ -23,7 +21,7 @@ const TABS: readonly IntegrationTabDef<EngramindTab>[] = [
  */
 export function EngramindEditorForm(props: DefaultIntegrationSectionsProps & { onSave: () => Promise<boolean> }) {
     const { def, data, dirty, readOnly, onSave, onUndo } = props
-    const { tab, requestTab, pendingTab, confirmDiscard, cancelDiscard } = useUrlTab<EngramindTab>(ENGRAMIND_TABS, "geral", dirty, onUndo)
+    const { tab, requestTab, pendingTab, confirmDiscard, cancelDiscard } = useUrlTab<EngramindTab>(integrationTabBase(def.id), ENGRAMIND_TABS.map((item) => item.id), "geral", dirty, onUndo)
 
     return (
         <motion.form

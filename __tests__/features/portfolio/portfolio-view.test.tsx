@@ -4,6 +4,7 @@ import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { framerMotionMock } from '../../helpers/framer-motion'
+import { tabRouter } from '../../helpers/tab-route'
 import type { ClientBolsaoItemDto, PortfolioItemDto } from '@/features/clients/types'
 
 const mocks = vi.hoisted(() => ({
@@ -22,10 +23,10 @@ vi.mock('@/features/visits/components/useVisitLauncher', () => ({ useVisitLaunch
 vi.mock('@/features/garimpeiro/hooks/useGarimpeiro', () => ({ useGarimpeiroStatus: () => ({ data: undefined }), useGarimpeiroRealtime: () => undefined }))
 vi.mock('@/features/garimpeiro/hooks/useClientGarimpeiro', () => ({ useClientGarimpeiro: () => ({ data: undefined }), useClassHistory: () => ({ data: [] }), useClassExplanation: () => ({ data: null }) }))
 vi.mock('framer-motion', () => framerMotionMock())
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }))
+vi.mock('next/navigation', async () => (await import('../../helpers/tab-route')).nextNavigationMock())
 vi.mock('@/features/companies/hooks/useCompanySlug', () => ({ useCompanySlug: () => 'acme' }))
 vi.mock('@/features/users/hooks/usePermissions', () => ({
-  usePermissions: () => ({ can: (key: string) => mocks.perms.has(key), escoposRestritos: mocks.restricted }),
+  usePermissions: () => ({ isLoading: false, can: (key: string) => mocks.perms.has(key), canAny: (keys: readonly string[]) => keys.some((key) => mocks.perms.has(key)), escoposRestritos: mocks.restricted }),
 }))
 vi.mock('@/features/companies/hooks/useCompanyDirectory', () => ({ useCompanyMembers: () => ({ data: [{ id: 'u2', nome: 'Ana' }] }), useCompanyBranches: () => ({ data: [] }) }))
 vi.mock('@/features/portfolios/hooks/usePortfolios', () => ({ usePending: () => ({ data: undefined }), usePortfolioSellers: () => ({ data: [] }) }))
@@ -97,13 +98,15 @@ beforeEach(() => {
   mocks.portfolio = { items: [item()], error: false, podeVerEquipe: false }
   mocks.portfolioCalls = []
   mocks.bolsao = { items: [], total: 0 }
-  window.history.replaceState(null, '', '/acme/carteira')
+  tabRouter.reset('/acme/carteira')
 })
+
+const renderView = () => render(<PortfolioView />)
 afterEach(() => cleanup())
 
 describe('Minha carteira', () => {
   it('mostra o título, o subtítulo e cada cliente com cidade/UF e filial, situação e última compra', () => {
-    render(<PortfolioView />)
+    renderView()
     expect(screen.getByRole('heading', { name: 'Minha carteira' })).toBeTruthy()
     expect(screen.getByText('Seus clientes, com os em risco primeiro e depois os de maior importância.')).toBeTruthy()
     const row = screen.getByTestId('portfolio-row')
@@ -119,14 +122,14 @@ describe('Minha carteira', () => {
   })
 
   it('clicar no cliente abre a ficha', () => {
-    render(<PortfolioView />)
+    renderView()
     fireEvent.click(screen.getByRole('button', { name: /^Fazenda Boa Vista/ }))
-    expect(mocks.push).toHaveBeenCalledWith('/acme/clientes/c1')
+    expect(tabRouter.routerPush).toHaveBeenCalledWith('/acme/clientes/c1')
   })
 
   it('sem compra mostra "Sem registro"', () => {
     mocks.portfolio.items = [item({ ultimaCompraEm: null, situacaoCompra: status('sem_compra') as PortfolioItemDto['situacaoCompra'] })]
-    render(<PortfolioView />)
+    renderView()
     expect(screen.getByText('Sem registro')).toBeTruthy()
   })
 
@@ -134,27 +137,38 @@ describe('Minha carteira', () => {
     mocks.perms = new Set([...SELLER, 'conversations.bolsao'])
     mocks.portfolio.items = []
     mocks.bolsao = { items: [bolsaoItem()], total: 12 }
-    render(<PortfolioView />)
+    renderView()
     expect(screen.getByText('Carteira vazia')).toBeTruthy()
     expect(screen.getByText('Os clientes em que você é o vendedor aparecem aqui.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Ver o Bolsão' }))
-    expect(window.location.search).toBe('?aba=bolsao')
+    expect(tabRouter.path).toBe('/acme/carteira/bolsao')
     expect(screen.getByText('Sítio Sem Dono')).toBeTruthy()
   })
 
   it('sem "Ver o Bolsão": nem a aba Bolsão nem o botão na carteira vazia', () => {
     mocks.portfolio.items = []
     window.history.replaceState(null, '', '/acme/carteira?aba=bolsao')
-    render(<PortfolioView />)
+    renderView()
     expect(screen.queryByRole('tab', { name: /Bolsão/ })).toBeNull()
     expect(screen.getByText('Carteira vazia')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Ver o Bolsão' })).toBeNull()
+    expect(tabRouter.path).toBe('/acme/carteira/carteira')
+  })
+
+  it('cada aba no caminho (ZC-27): a base vai para /carteira e o endereço antigo ?aba=bolsao para /bolsao, mantendo os filtros', () => {
+    mocks.perms = new Set([...SELLER, 'conversations.bolsao'])
+    tabRouter.reset('/acme/carteira?aba=bolsao&cidade=Toledo')
+    renderView()
+    expect(tabRouter.replace).toHaveBeenCalledWith('/acme/carteira/bolsao?cidade=Toledo')
+    expect(screen.getByRole('tab', { name: /Bolsão/ }).getAttribute('aria-selected')).toBe('true')
+    fireEvent.click(screen.getByRole('tab', { name: /Minha carteira/ }))
+    expect(tabRouter.push).toHaveBeenCalledWith('/acme/carteira/carteira')
   })
 
   it('nenhum resultado com filtros: "Limpar filtros" tira os filtros da URL', () => {
     mocks.portfolio.items = []
     window.history.replaceState(null, '', '/acme/carteira?busca=xyz&compras=inativo')
-    render(<PortfolioView />)
+    renderView()
     expect(screen.getByText('Nenhum cliente com esses filtros')).toBeTruthy()
     fireEvent.click(screen.getAllByRole('button', { name: 'Limpar filtros' }).at(-1)!)
     expect(window.location.search).toBe('')
@@ -162,7 +176,7 @@ describe('Minha carteira', () => {
 
   it('erro ao carregar: "Tentar novamente" refaz a consulta', () => {
     mocks.portfolio.error = true
-    render(<PortfolioView />)
+    renderView()
     fireEvent.click(screen.getByRole('button', { name: /Tentar novamente/ }))
     expect(mocks.refetch).toHaveBeenCalled()
   })
@@ -170,14 +184,14 @@ describe('Minha carteira', () => {
 
 describe('visão da equipe', () => {
   it('vendedor (carteira restrita) não vê o filtro Carteira', () => {
-    render(<PortfolioView />)
+    renderView()
     expect(screen.queryByRole('radiogroup', { name: 'Carteira' })).toBeNull()
   })
 
   it('gerente escolhe "Da equipe": aparecem o vendedor de cada cliente e o filtro Vendedor (critério 3)', () => {
     mocks.restricted = ['filial']
     mocks.portfolio = { items: [item({ vendedorId: 'u2', vendedorNome: 'Ana' })], error: false, podeVerEquipe: true }
-    render(<PortfolioView />)
+    renderView()
     fireEvent.click(screen.getByRole('radio', { name: 'Da equipe' }))
     expect(window.location.search).toBe('?visao=equipe')
     expect(mocks.portfolioCalls.at(-1)).toMatchObject({ visao: 'equipe' })
@@ -189,14 +203,14 @@ describe('visão da equipe', () => {
 describe('ações por cliente', () => {
   it('com lead em andamento, "Abrir lead" no lugar de "Criar lead" (critério 4)', () => {
     mocks.portfolio.items = [item({ lead: { id: 'l1', etapa: 'lead' } })]
-    render(<PortfolioView />)
+    renderView()
     expect(screen.queryByText('Criar lead')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /Abrir lead/ }))
-    expect(mocks.push).toHaveBeenCalledWith('/acme/funil/c1')
+    expect(tabRouter.routerPush).toHaveBeenCalledWith('/acme/funil/c1')
   })
 
   it('"Criar lead" escolhe a etapa e cria o lead do cliente', () => {
-    render(<PortfolioView />)
+    renderView()
     expect(screen.queryByText('Abrir lead')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Venda quente' }))
     expect(mocks.createLead).toHaveBeenCalledWith({ client: expect.objectContaining({ id: 'c1' }), etapa: 'venda_quente' })
@@ -204,7 +218,7 @@ describe('ações por cliente', () => {
 
   it('sem permissão de criar lead no Funil, "Criar lead" não aparece', () => {
     mocks.perms = new Set(['clients.portfolio', 'clients.view', 'funnel.view'])
-    render(<PortfolioView />)
+    renderView()
     expect(screen.queryByText('Criar lead')).toBeNull()
     expect(screen.getByRole('button', { name: /Abrir a ficha/ })).toBeTruthy()
   })
@@ -221,7 +235,7 @@ describe('aba Bolsão', () => {
       items: [bolsaoItem(), bolsaoItem({ id: 'b2', razaoSocial: 'Com conversa', conversaEsperando: { id: 'v1', desde: new Date(Date.now() - 2 * 3_600_000).toISOString() } })],
       total: 2,
     }
-    render(<PortfolioView />)
+    renderView()
     expect(screen.getByRole('tab', { name: /Bolsão/ }).textContent).toContain('2')
     const [first, second] = screen.getAllByTestId('bolsao-row')
     expect(within(first!).getByText('Devolvido por Ana')).toBeTruthy()
@@ -235,12 +249,12 @@ describe('aba Bolsão', () => {
   it('sem permissão de assumir conversa, "Assumir" não aparece', () => {
     mocks.perms.delete('conversations.take')
     mocks.bolsao = { items: [bolsaoItem({ conversaEsperando: { id: 'v1', desde: new Date().toISOString() } })], total: 1 }
-    render(<PortfolioView />)
+    renderView()
     expect(screen.queryByRole('button', { name: /Assumir/ })).toBeNull()
   })
 
   it('Bolsão vazio', () => {
-    render(<PortfolioView />)
+    renderView()
     expect(screen.getByText('Nenhum cliente no Bolsão')).toBeTruthy()
     expect(screen.getByText('Os clientes sem dono das suas filiais aparecem aqui.')).toBeTruthy()
   })
@@ -254,7 +268,7 @@ describe('Minha carteira — Tarefas e Agenda (issue #89)', () => {
       item({ id: 'c2', razaoSocial: 'Sítio Novo', proximoPasso: { compromisso: null, tarefasAbertas: 2, tarefaAtrasada: false } }),
       item({ id: 'c3', razaoSocial: 'Granja Vazia', proximoPasso: { compromisso: null, tarefasAbertas: 0, tarefaAtrasada: false } }),
     ]
-    render(<PortfolioView />)
+    renderView()
     expect(screen.getByText('Próximo passo')).toBeTruthy()
     expect(screen.getByText('Reunião · 23/10, 14h')).toBeTruthy()
     expect(screen.getByText('Tarefa atrasada').closest('span')!.parentElement!.className).toContain('text-destructive')
@@ -265,7 +279,9 @@ describe('Minha carteira — Tarefas e Agenda (issue #89)', () => {
 
   it('"Nova tarefa" e "Agendar compromisso" do menu abrem com o cliente preenchido', () => {
     mocks.perms = new Set([...SELLER, 'agenda.own'])
-    render(<PortfolioView />)
+    renderView()
+    // O menu falso não para o clique: a linha também abriria a ficha. Aqui só interessa o diálogo, então não navega.
+    tabRouter.routerPush.mockImplementationOnce(() => undefined).mockImplementationOnce(() => undefined)
     fireEvent.click(screen.getByRole('button', { name: /Nova tarefa/ }))
     expect(screen.getByTestId('task-dialog').textContent).toBe('Nova tarefa para Fazenda Boa Vista')
     fireEvent.click(screen.getByRole('button', { name: /Agendar compromisso/ }))
@@ -273,7 +289,7 @@ describe('Minha carteira — Tarefas e Agenda (issue #89)', () => {
   })
 
   it('sem "Tarefas e Agenda": nem a coluna, nem o filtro Alerta, nem as ações', () => {
-    render(<PortfolioView />)
+    renderView()
     expect(screen.queryByText('Próximo passo')).toBeNull()
     expect(screen.queryByText('Alerta')).toBeNull()
     expect(screen.queryByRole('button', { name: /Nova tarefa/ })).toBeNull()

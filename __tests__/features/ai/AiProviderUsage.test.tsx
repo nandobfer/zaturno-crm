@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { framerMotionMock } from '../../helpers/framer-motion'
+import { tabRouter } from '../../helpers/tab-route'
 
 /** `get` = consumo; o chaveiro (`/keys`) responde por `keys`. */
 const mocks = vi.hoisted(() => ({
@@ -19,6 +20,7 @@ const { stub } = vi.hoisted(() => ({
 }))
 
 vi.mock('framer-motion', () => framerMotionMock())
+vi.mock('next/navigation', async () => (await import('../../helpers/tab-route')).nextNavigationMock())
 vi.mock('@/lib/api', () => ({
   api: { get: (url: string, config?: unknown) => (url.endsWith('/keys') ? mocks.keys() : mocks.get(url, config)) },
   apiErrorMessage: (_e: unknown, fallback: string) => fallback,
@@ -55,8 +57,18 @@ function withClient(node: React.ReactNode) {
 
 const reply = (data: unknown) => ({ data: { success: true, data } })
 
+const URL_OF = '/administracao/integracoes/ai_jev'
+/** Endereço da tela: `?aba=<aba>` (endereço antigo) vira o caminho da aba (ZC-27); os demais parâmetros ficam na query. */
+function addressOf(search = '') {
+  const params = new URLSearchParams(search.replace(/^\?/, ''))
+  const aba = params.get('aba')
+  params.delete('aba')
+  const query = params.toString()
+  return `${URL_OF}${aba ? `/${aba}` : ''}${query ? `?${query}` : ''}`
+}
+
 function renderForm(search = '') {
-  window.history.replaceState(null, '', `/administracao/integracoes/ai_jev${search}`)
+  tabRouter.reset(addressOf(search))
   const draft = { environment: 'externo', debugMode: false, swaggerUrl: '', publicValues: {}, secrets: {} } as never
   render(
     withClient(
@@ -82,12 +94,12 @@ const keyRing = (keys: Array<{ id: string; name: string; active: boolean }>) => 
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.keys.mockImplementation(async () => keyRing([]))
-  window.history.replaceState(null, '', '/administracao/integracoes/ai_jev')
+  tabRouter.reset('/administracao/integracoes/ai_jev')
 })
 afterEach(cleanup)
 
 describe('página do provedor de IA', () => {
-  it('mostra Configuração, Modelos e Consumo; ?aba=consumo abre o consumo', async () => {
+  it('mostra Configuração, Modelos e Consumo; /consumo abre o consumo', async () => {
     mocks.get.mockResolvedValue(reply({ total: metrics({ requests: 0 }), features: [], companies: [] }))
     renderForm('?aba=consumo')
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Configuração', 'Modelos', 'Consumo'])
@@ -95,14 +107,14 @@ describe('página do provedor de IA', () => {
     expect(await screen.findByText('Nenhum uso do JEV neste período')).toBeTruthy()
   })
 
-  it('troca de aba pela URL, sem a padrão na query string', () => {
+  it('troca de aba pelo caminho (ZC-27), sem a aba padrão na URL', () => {
     renderForm()
     expect(screen.getByTestId('general-card')).toBeTruthy()
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Modelos' }))
     expect(screen.getByTestId('models-card')).toBeTruthy()
-    expect(window.location.search).toBe('?aba=modelos')
+    expect(tabRouter.push).toHaveBeenCalledWith(`${URL_OF}/modelos`)
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Configuração' }))
-    expect(window.location.search).toBe('')
+    expect(tabRouter.path).toBe(`${URL_OF}/configuracao`)
   })
 })
 
@@ -146,7 +158,7 @@ describe('AiUsageCard', () => {
   it('filtro por chave de API: opções na ordem, escolha vai para a URL e recorta a consulta', async () => {
     mocks.keys.mockImplementation(async () => keyRing([{ id: 'key_aaaaaaaaaaaaaaaaaa', name: 'Principal', active: true }, { id: 'key_bbbbbbbbbbbbbbbbbb', name: 'Reserva', active: false }]))
     mocks.get.mockResolvedValue(reply({ total: metrics(), features: [], companies: [] }))
-    window.history.replaceState(null, '', '/administracao/integracoes/ai_jev?usageKey=key_bbbbbbbbbbbbbbbbbb')
+    tabRouter.reset('/administracao/integracoes/ai_jev?usageKey=key_bbbbbbbbbbbbbbbbbb')
     render(withClient(<AiUsageCard provider="jev" />))
     await waitFor(() => expect(mocks.get.mock.calls.some((call) => (call[1] as { params: { key?: string } }).params.key === 'key_bbbbbbbbbbbbbbbbbb')).toBe(true))
     expect(screen.getByRole('combobox', { name: 'Chave de API' }).textContent).toContain('Reserva')
@@ -155,14 +167,14 @@ describe('AiUsageCard', () => {
   it('id de chave que não é do chaveiro volta para "Todas" e consulta sem recorte', async () => {
     mocks.keys.mockImplementation(async () => keyRing([{ id: 'key_aaaaaaaaaaaaaaaaaa', name: 'Principal', active: true }]))
     mocks.get.mockResolvedValue(reply({ total: metrics({ requests: 0 }), features: [], companies: [] }))
-    window.history.replaceState(null, '', '/administracao/integracoes/ai_jev?usageKey=key_cccccccccccccccccc')
+    tabRouter.reset('/administracao/integracoes/ai_jev?usageKey=key_cccccccccccccccccc')
     render(withClient(<AiUsageCard provider="jev" />))
     expect(await screen.findByText('Selecione outro período ou outra chave para consultar o consumo.')).toBeTruthy()
     expect(mocks.get.mock.calls.every((call) => (call[1] as { params: { key?: string } }).params.key === undefined)).toBe(true)
   })
 
   it('período inválido na URL não consulta a API', () => {
-    window.history.replaceState(null, '', '/administracao/integracoes/ai_jev?usageFrom=2026-13-01')
+    tabRouter.reset('/administracao/integracoes/ai_jev?usageFrom=2026-13-01')
     render(withClient(<AiUsageCard provider="jev" />))
     expect(screen.getByText('Período inválido')).toBeTruthy()
     expect(mocks.get).not.toHaveBeenCalled()

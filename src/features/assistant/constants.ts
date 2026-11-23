@@ -19,9 +19,9 @@ export const ASSISTANT_FEATURE = "assistant"
 export const ASSISTANT_TITLE_USAGE = "assistant-title"
 /** Aba da página "Inteligência artificial". */
 export const ASSISTANT_TAB = "assistente"
-export const ASSISTANT_SETTINGS_HREF = "/administracao/integracoes/ai?aba=assistente"
+export const ASSISTANT_SETTINGS_HREF = "/administracao/integracoes/ai/assistente/geral"
 
-/** Seções da aba do assistente (`?secao=`); `geral` é a padrão. */
+/** Seções da aba do assistente, cada uma no caminho (`/administracao/integracoes/ai/assistente/<secao>`, ZC-27). */
 export const ASSISTANT_SECTIONS = ["geral", "ferramentas", "mcps", "skills", "memorias"] as const
 export type AssistantSection = (typeof ASSISTANT_SECTIONS)[number]
 
@@ -158,3 +158,6 @@ export type AssistantFriendlyError = keyof typeof ASSISTANT_FRIENDLY_ERRORS
 
 /** Sugestões do chat vazio. */
 export const ASSISTANT_SUGGESTIONS = ["O que tenho para hoje?", "Quais clientes estão sem contato há mais tempo?", "Como funciona o funil de vendas?", "Resuma os alertas abertos"] as const
+
+/** Caminho da aba "Agente Assistente" em Integrações › Inteligência artificial, onde ficam as seções dela (ZC-27). */
+export const ASSISTANT_PATH = "/administracao/integracoes/ai/assistente"

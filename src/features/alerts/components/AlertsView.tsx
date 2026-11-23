@@ -93,7 +93,7 @@ export function AlertsView() {
                 actions={
                     can("settings.alerts.view") ? (
                         <Button asChild iconBefore="sliders-horizontal">
-                            <Link href={`/${slug}/configuracoes?secao=alertas`}>Configurar alertas</Link>
+                            <Link href={`/${slug}/configuracoes/alertas`}>Configurar alertas</Link>
                         </Button>
                     ) : undefined
                 }

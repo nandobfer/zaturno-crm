@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { framerMotionMock } from '../../helpers/framer-motion'
+import { tabRouter } from '../../helpers/tab-route'
 
 /** "Meu perfil" (#298): abas pela URL, dados gerais e a Segurança em desenvolvimento. */
 
@@ -17,6 +18,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('framer-motion', () => framerMotionMock())
+vi.mock('next/navigation', async () => (await import('../../helpers/tab-route')).nextNavigationMock())
 vi.mock('sonner', () => ({ toast: { success: mocks.toastSuccess, error: mocks.toastError } }))
 vi.mock('@/lib/api', () => ({ default: { post: mocks.post, put: mocks.put, delete: vi.fn() }, apiErrorMessage: (_error: unknown, fallback: string) => fallback }))
 vi.mock('@/features/users/hooks/useCurrentUser', () => ({
@@ -40,7 +42,7 @@ const type = (id: string, value: string) => fireEvent.change(document.getElement
 
 beforeEach(() => {
   vi.clearAllMocks()
-  window.history.replaceState(null, '', '/perfil')
+  tabRouter.reset('/perfil')
   mocks.me = { _id: 'u1', nome: 'Ana Souza', email: 'ana@acme.com', fotoUrl: '', telefone: '5544999990000', cargos: [], empresas: [] }
 })
 afterEach(() => cleanup())
@@ -68,8 +70,8 @@ describe('Meu perfil (/perfil)', () => {
     expect(mocks.toastSuccess).toHaveBeenCalledWith('Dados salvos')
   })
 
-  it('?aba=seguranca abre a Segurança como "Em desenvolvimento", sem campos de senha', () => {
-    window.history.replaceState(null, '', '/perfil?aba=seguranca')
+  it('/perfil/seguranca abre a Segurança como "Em desenvolvimento", sem campos de senha', () => {
+    tabRouter.reset('/perfil/seguranca')
     renderView()
     expect(screen.getByText('Em desenvolvimento')).toBeTruthy()
     expect(document.querySelector('input[type="password"]')).toBeNull()

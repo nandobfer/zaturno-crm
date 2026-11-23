@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { framerMotionMock } from '../../helpers/framer-motion'
+import { tabRouter } from '../../helpers/tab-route'
 
 /** Meu perfil › Acesso por agentes (MCP) (ZC-19): aba só com a permissão; gerar mostra o valor uma única vez. */
 
@@ -18,6 +19,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('framer-motion', () => framerMotionMock())
+vi.mock('next/navigation', async () => (await import('../../helpers/tab-route')).nextNavigationMock())
 vi.mock('sonner', () => ({ toast: { success: mocks.toastSuccess, error: mocks.toastError } }))
 vi.mock('@/lib/api', () => {
   const client = { get: mocks.get, post: mocks.post, put: vi.fn(), delete: mocks.del }
@@ -46,14 +48,14 @@ function renderView() {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  window.history.replaceState(null, '', '/perfil?aba=mcp')
+  tabRouter.reset('/perfil/mcp')
   mocks.get.mockResolvedValue({ data: { success: true, data: [token] } })
   Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn().mockResolvedValue(undefined) }, configurable: true })
 })
 afterEach(() => cleanup())
 
 describe('Meu perfil › Acesso por agentes (MCP)', () => {
-  it('sem a permissão, a aba não existe e ?aba=mcp cai em Dados gerais', () => {
+  it('sem a permissão, a aba não existe e /perfil/mcp cai em Dados gerais', () => {
     mocks.me = meWith(['clients.view'])
     renderView()
     expect(screen.queryByRole('tab', { name: /Acesso por agentes/ })).toBeNull()

@@ -7,10 +7,21 @@ Cada aba aparece por permissão: **WhatsApp** (primeira, quando visível), **Fon
 **Carteira**, **Vendas**, **Agente Atendente** e **Agente Garimpeiro**. Troca de aba com
 `AnimatePresence mode="wait"` + `tabMotionProps`.
 
+**Cada aba — e cada sub-aba — é um segmento do caminho** (ZC-27, ver
+[abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md)): `/[slug]/configuracoes/<aba>` e
+`/[slug]/configuracoes/<aba>/<secao>`. As abas vivem em `tabs.ts` (`SETTINGS_TABS`,
+`WHATSAPP_SETTINGS_TABS`, `CLIENT_PROFILE_TABS`, `PRODUCT_SETTINGS_TABS`,
+`SALES_AGENT_SETTINGS_TABS`, `GARIMPEIRO_SETTINGS_TABS`, `SETTINGS_SUB_TABS`, `settingsPath`), lidas
+pela tela e pelo catálogo de guias. O caminho-base, a aba desconhecida, a aba sem permissão e o
+endereço antigo `?secao=<aba>` redirecionam para a primeira aba visível (ou a aba pedida). Trocar de
+aba muda a URL e o histórico sem remontar a tela; as sub-abas também têm endereço e o guia da aba
+vale de reserva para elas. Cada aba tem um guia próprio no catálogo.
+
 ## Aba WhatsApp (`components/whatsapp/WhatsAppSettingsTab.tsx`)
 
-Regras do canal em `modules/whatsapp.md`. Abas internas na URL (`?aba=`): **Número da empresa** e
-**Templates** (só depois de cadastrar o número).
+Regras do canal em `modules/whatsapp.md`. Sub-abas no caminho
+(`/[slug]/configuracoes/whatsapp/<numero|templates>`): **Número da empresa** e **Templates** (só
+depois de cadastrar o número; sem número, `/templates` cai em `/numero`).
 
 - **Número da empresa** (`number/CompanyNumberTab`): sem número, estado vazio com "Cadastrar número"
   (`settings.whatsapp.edit`). Com número, `NumberDetailsCard`: número de exibição, nome verificado,
@@ -30,7 +41,7 @@ Regras do canal em `modules/whatsapp.md`. Abas internas na URL (`?aba=`): **Núm
   `/[slug]/configuracoes/whatsapp/templates/{templateId}` (`template-form/**`, prévia no estilo do
   WhatsApp, categorias Marketing, Utilidade e Autenticação — esta com recomendação de segurança,
   validade do código e texto do botão de copiar). O editor acha o template na lista; voltar leva a
-  `?secao=whatsapp&aba=templates`. `error.tsx` no segmento `configuracoes/whatsapp`.
+  `/[slug]/configuracoes/whatsapp/templates` (`templatesTabHref`). `error.tsx` no segmento `configuracoes/whatsapp`.
 - Tempo real: `whatsapp-number-updated` e `whatsapp-templates-updated` (canal `-all` e canais de
   filial da empresa) invalidam as consultas.
 - Permissões: `settings.whatsapp.view` (aba), `settings.whatsapp.edit` (número e confirmação de
@@ -40,7 +51,8 @@ Regras do canal em `modules/whatsapp.md`. Abas internas na URL (`?aba=`): **Núm
 
 | Parte | Caminho |
 |---|---|
-| Página | `src/app/[slug]/configuracoes/page.tsx` → `src/features/settings/components/SettingsView.tsx` |
+| Página | `src/app/[slug]/configuracoes/page.tsx` (base), `.../configuracoes/[aba]/page.tsx`, `.../configuracoes/[aba]/[secao]/page.tsx` → `src/features/settings/components/SettingsView.tsx` |
+| Abas e sub-abas | `src/features/settings/tabs.ts` (ids, rótulos, permissões e `settingsPath`) |
 | Aba WhatsApp | `components/whatsapp/{WhatsAppSettingsTab,number-tabs,field-errors}`, `components/whatsapp/number/*`, `components/whatsapp/templates/TemplatesTab.tsx`, `components/whatsapp/template-form/**`, `hooks/useWhatsAppSettings.ts`, `hooks/useWhatsAppTemplates.ts`, páginas `src/app/[slug]/configuracoes/whatsapp/templates/**` |
 | Componentes de template do WhatsApp (reaproveitados) | `components/whatsapp/templates/{TemplateList,TemplateFilters,TemplateRow,TemplateStatusBadge}.tsx` (lista em modo seleção da campanha e da Nova conversa), `components/whatsapp/template-form/preview/*` (prévia no estilo do WhatsApp), `schemas/whatsapp-template.schema.ts` (`MEDIA_RULES`, `TemplateFormInput`), `utils/template-*.ts`, `utils/text-formatting.ts`, `types.ts` (`WhatsAppTemplateDto`, `WhatsAppTemplateListDto`), `hooks/useWhatsAppTemplates.ts` (chaves do cache) |
 | Formatação do WhatsApp | `src/features/whatsapp/utils/whatsapp-markdown.ts` (parser puro, reaproveitável no atendimento) |

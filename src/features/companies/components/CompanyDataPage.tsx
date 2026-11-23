@@ -24,18 +24,19 @@ import { OwnCompanyDataForm } from "./own/OwnCompanyDataForm"
 
 /**
  * Cadastros › Empresa (ZC-17): as MESMAS abas da Administração — Dados gerais, Tema, Regionais e Filiais —, com a
- * empresa sempre a do slug. "Empresa ativa" e a troca manual de plano ficam na Administração.
+ * empresa sempre a do slug, cada aba no caminho (`/{empresa}/empresa/<aba>`, ZC-27). "Empresa ativa" e a troca manual de
+ * plano ficam na Administração.
  * - Dados gerais e Tema: `company.data.view` (só leitura sem `company.data.edit`).
  * - Regionais e Filiais: `company.data.view`, `company.branches.edit` ou `company.branches.import`.
  */
 export function CompanyDataPage() {
     const slug = useCompanySlug()
-    const { can } = usePermissions()
+    const { can, isLoading } = usePermissions()
     const canView = can("company.data.view")
     const canEdit = can("company.data.edit")
     const canBranches = OWN_BRANCHES_READ_KEYS.some((key) => can(key))
     const visible: CompanyTab[] = [...(canView ? (["dados", "tema"] as const) : []), ...(canBranches ? (["regionais", "filiais"] as const) : [])]
-    const [active, setTab] = useCompanyTab(visible)
+    const [active, setTab] = useCompanyTab(`/${slug}/empresa`, isLoading ? null : visible)
     const company = useOwnCompany(slug, canView)
     const plan = useCompanyPlanOverview(canView && can("company_plan.view"))
     const save = useSaveOwnCompany(slug)
@@ -56,6 +57,13 @@ export function CompanyDataPage() {
     return (
         <div className="flex flex-col gap-6">
             <PageHeader title={PAGE_TITLES.companyData} description="Dados, tema, regionais e filiais do CRM desta empresa" />
+            {!active && (
+                <div className="space-y-3" aria-busy="true">
+                    <Skeleton shape="rect" height="2.5rem" />
+                    <Skeleton shape="rect" height="12rem" />
+                </div>
+            )}
+            {active && (
             <Tabs label="Seções da empresa" listGuide="empresa.abas" items={companyTabItems(visible)} value={active} onValueChange={(value) => setTab(value as CompanyTab)} className="gap-6">
                 {canView && (
                     <>
@@ -101,6 +109,7 @@ export function CompanyDataPage() {
                     </>
                 )}
             </Tabs>
+            )}
         </div>
     )
 }

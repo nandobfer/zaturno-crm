@@ -303,3 +303,7 @@ dados administrativos dos cartões exigem `companies.view`; "Nova empresa" e "Ed
 ---
 
 **Última atualização**: 2026-11-21
+
+## Abas com caminho próprio (ZC-27)
+
+O cadastro da empresa tem as abas **Dados gerais, Tema, Regionais e Filiais** no caminho, tanto na empresa (`/{empresa}/empresa/<aba>`) quanto na administração (`/administracao/empresas/{id}/<aba>`, ZC-27); a empresa nova só tem Dados gerais, sem abas, e a base redireciona para a primeira aba visível. Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).

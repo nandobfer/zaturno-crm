@@ -5,12 +5,10 @@ import { BarChart3, Settings2 } from "lucide-react"
 import { DetailHeader } from "@/features/integrations/components/detail/DetailHeader"
 import { DefaultIntegrationSections, type DefaultIntegrationSectionsProps } from "@/features/integrations/components/detail/DefaultIntegrationSections"
 import { IntegrationTabs, type IntegrationTabDef } from "@/features/integrations/components/tabs/IntegrationTabs"
-import { useUrlTab } from "@/features/integrations/components/tabs/useUrlTab"
+import { integrationTabBase, useUrlTab } from "@/features/integrations/components/tabs/useUrlTab"
 import { StorageOccupancyCard } from "./StorageOccupancyCard"
 import { StorageUsageCard } from "./StorageUsageCard"
-
-export const STORAGE_TABS = ["geral", "consumo"] as const
-export type StorageTab = (typeof STORAGE_TABS)[number]
+import { STORAGE_TABS, type StorageTab } from "../constants"
 
 const TABS: readonly IntegrationTabDef<StorageTab>[] = [
     { id: "geral", label: "Geral", icon: Settings2 },
@@ -23,7 +21,7 @@ const TABS: readonly IntegrationTabDef<StorageTab>[] = [
  */
 export function StorageEditorForm(props: DefaultIntegrationSectionsProps & { onSave: () => Promise<boolean> }) {
     const { def, data, dirty, readOnly, onSave, onUndo } = props
-    const { tab, requestTab, pendingTab, confirmDiscard, cancelDiscard } = useUrlTab<StorageTab>(STORAGE_TABS, "geral", dirty, onUndo)
+    const { tab, requestTab, pendingTab, confirmDiscard, cancelDiscard } = useUrlTab<StorageTab>(integrationTabBase(def.id), STORAGE_TABS.map((item) => item.id), "geral", dirty, onUndo)
 
     return (
         <motion.form

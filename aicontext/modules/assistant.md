@@ -313,3 +313,7 @@ O turno usa a AI SDK `streamText`, como o runner do Opex, mas **roda dentro da r
 - Retenção automática de conversas (a rotina de arquivar/expurgar do Opex).
 - A pessoa ver e apagar o que o assistente lembrou sobre ela em "Meu perfil": hoje isso fica na aba do
   administrador.
+
+## Abas com caminho próprio (ZC-27)
+
+A aba **Agente Assistente** em Integrações › Inteligência artificial fica em `/administracao/integracoes/ai/assistente`, e as seções dela (**Geral, Ferramentas, MCPs, Skills, Memórias**) no caminho (`/administracao/integracoes/ai/assistente/<secao>`, ZC-27); o endereço antigo `?secao=` redireciona. Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).

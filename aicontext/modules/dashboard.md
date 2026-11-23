@@ -316,3 +316,7 @@ não há dados. Erro em uma aba não afeta as outras.
 - `DashboardTabs.test.tsx` também cobre a aba "Agente Atendente" (posição, empresa sem agente,
   `?aba=`, variação, clique no motivo, grupos condicionais, vazio) e as colunas do agente na aba
   Campanhas.
+
+## Abas com caminho próprio (ZC-27)
+
+As abas do Dashboard (**Minhas filas, Meus resultados, Time, Resultados, Base, Campanhas, Por campanha, Agente Atendente**) ficam no caminho (`/{empresa}/dashboard/<aba>`, ZC-27), com os filtros na query string preservados na troca. O caminho-base leva à última aba lembrada no navegador (`localStorage`) ou à primeira visível; a aba que o cargo não vê redireciona. Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).

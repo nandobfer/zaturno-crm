@@ -1,12 +1,16 @@
 "use client"
 
-import { useState } from "react"
-import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { useEffect, type ComponentType } from "react"
 import { AnimatePresence, motion } from "framer-motion"
-import { BarChart3, Bell, Bot, Briefcase, ClipboardList, Database, FileSignature, MessageCircle, Package, Pickaxe, Sparkles, Target } from "lucide-react"
+import { BarChart3, Bell, Bot, Briefcase, ClipboardList, Database, FileSignature, MessageCircle, Package, Pickaxe, Sparkles, Target, type LucideIcon } from "lucide-react"
 import { Tabs, TabsContent, TabsTrigger } from "@/components/ui/tabs"
+import { Skeleton } from "@/components/zaturno/skeleton"
+import { EmptyState } from "@/components/zaturno/empty-state"
 import { tabMotionProps } from "@/features/cadastros/motion/tab-motion"
 import { usePermissions } from "@/features/users/hooks/usePermissions"
+import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
+import { visibleScreenTabs } from "@/features/layout/tabs/screen-tabs"
+import { useTabRoute } from "@/features/layout/tabs/useTabRoute"
 import { ClientProfileTab } from "@/features/custom-fields/components/settings/ClientProfileTab"
 import { ProductSettingsTab } from "@/features/products/components/settings/ProductSettingsTab"
 import { DashboardsSettingsTab } from "./dashboards/DashboardsSettingsTab"
@@ -23,240 +27,93 @@ import { PAGE_TAB_CLASS_NAME } from "@/features/cadastros/components/page-tabs"
 import { PageTabList } from "@/components/ui/page-tab-list"
 import { PAGE_TITLES } from "@/features/layout/page-titles"
 import { PageHeader } from "@/features/layout/components/PageHeader"
-import { SALES_AGENT_NAME } from "@/features/sales-agent/constants"
+import { SETTINGS_SUB_TABS, SETTINGS_TABS, settingsPath, type SettingsTab } from "../tabs"
 
-const SETTINGS_TAB_CLASS_NAME = PAGE_TAB_CLASS_NAME
+const ICONS: Record<SettingsTab, LucideIcon> = {
+    whatsapp: MessageCircle,
+    fontes: Database,
+    ficha: ClipboardList,
+    produtos: Package,
+    dashboards: BarChart3,
+    metas: Target,
+    publicos: Sparkles,
+    alertas: Bell,
+    carteira: Briefcase,
+    vendas: FileSignature,
+    agente: Bot,
+    garimpeiro: Pickaxe,
+}
 
-type SettingsTab = "whatsapp" | "fontes" | "ficha" | "produtos" | "dashboards" | "metas" | "publicos" | "alertas" | "carteira" | "vendas" | "agente" | "garimpeiro"
+/** Conteúdo de cada aba; as de sub-abas recebem a sub-aba do caminho. */
+const PANELS: Record<SettingsTab, ComponentType> = {
+    whatsapp: WhatsAppSettingsTab,
+    fontes: DataSourcesTab,
+    ficha: ClientProfileTab,
+    produtos: ProductSettingsTab,
+    dashboards: DashboardsSettingsTab,
+    metas: GoalTypesTab,
+    publicos: AudiencePresetsTab,
+    alertas: AlertSettingsTab,
+    carteira: PortfolioSettingsTab,
+    vendas: SalesSettingsTab,
+    agente: SalesAgentSettingsTab,
+    garimpeiro: GarimpeiroSettingsTab,
+}
 
 /**
- * Configurações da empresa: container de abas ("WhatsApp", "Fontes de dados", "Ficha do cliente", "Produtos", "Dashboards", "Metas", "Públicos prontos", "Alertas", "Carteira", "Vendas", "Agente Vendedor", "Agente Garimpeiro"), cada aba por permissão.
- * `?secao=` abre a aba pedida quando ela é visível (ex.: `?secao=fontes`, link "Ir para Fontes de dados").
+ * Configurações da empresa (ZC-27): cada aba tem caminho próprio, visível pela permissão. O caminho-base, aba
+ * desconhecida ou sem permissão redirecionam para a primeira aba visível; o endereço antigo `?secao=<aba>` redireciona
+ * para o caminho da aba. Trocar de aba muda a URL e o histórico (voltar e avançar trocam de aba); as sub-abas
+ * (`/{empresa}/configuracoes/whatsapp/templates`) são lidas do caminho pela própria aba.
  */
 export function SettingsView() {
-    const { can } = usePermissions()
-    const canViewWhatsApp = can("settings.whatsapp.view")
-    const canViewSources = can("settings.datasources.view")
-    const canViewProfile = can("settings.clientprofile.view")
-    const canViewProducts = can("settings.products.view")
-    const canViewDashboards = can("settings.dashboards.view")
-    const canViewGoals = can("settings.goals.view")
-    const canEditAudiences = can("settings.audiences.edit")
-    const canViewAlerts = can("settings.alerts.view")
-    const canViewPortfolio = can("settings.portfolio.view")
-    const canViewSales = can("settings.sales.view")
-    const canConfigureAgent = can("sales_agent.configure")
-    const canConfigureGarimpeiro = can("garimpeiro.configure")
-    const visible: Record<SettingsTab, boolean> = {
-        whatsapp: canViewWhatsApp,
-        fontes: canViewSources,
-        ficha: canViewProfile,
-        produtos: canViewProducts,
-        dashboards: canViewDashboards,
-        metas: canViewGoals,
-        publicos: canEditAudiences,
-        alertas: canViewAlerts,
-        carteira: canViewPortfolio,
-        vendas: canViewSales,
-        agente: canConfigureAgent,
-        garimpeiro: canConfigureGarimpeiro,
-    }
-    const router = useRouter()
-    const pathname = usePathname()
-    const searchParams = useSearchParams()
-    const secao = searchParams?.get("secao") ?? null
-    const requested = secao && secao in visible && visible[secao as SettingsTab] ? (secao as SettingsTab) : null
-    const [chosen, setTab] = useState<SettingsTab | null>(null)
-    // Um novo `?secao=` (link de outra aba) vale sobre a escolha anterior; tirar o `?secao=` (troca de aba à mão) mantém a escolha.
-    const [lastSecao, setLastSecao] = useState(secao)
-    if (secao !== lastSecao) {
-        setLastSecao(secao)
-        if (secao) setTab(null)
-    }
-    // Sem escolha, abre a aba pedida ou a primeira que a pessoa pode ver.
-    const tab: SettingsTab =
-        chosen ??
-        requested ??
-        (canViewWhatsApp ? "whatsapp" : canViewSources ? "fontes" : canViewProfile ? "ficha" : canViewProducts ? "produtos" : canViewDashboards ? "dashboards" : canViewGoals ? "metas" : canEditAudiences ? "publicos" : canViewAlerts ? "alertas" : canViewPortfolio ? "carteira" : canViewSales ? "vendas" : canConfigureAgent ? "agente" : "garimpeiro")
+    const { canAny, isLoading } = usePermissions()
+    const slug = useCompanySlug()
+    const visible = isLoading ? null : visibleScreenTabs(SETTINGS_TABS, canAny)
+    const { active: tab, rest, go } = useTabRoute<SettingsTab>(settingsPath(slug), visible, { legacyParam: "secao" })
+    // Sub-aba em aba que não tem sub-abas: volta para a própria aba.
+    const stray = tab && rest.length > 0 && !SETTINGS_SUB_TABS[tab] ? settingsPath(slug, tab) : null
+    useEffect(() => {
+        if (stray) window.history.replaceState(null, "", stray)
+    }, [stray])
+
+    const Panel = tab ? PANELS[tab] : null
 
     return (
         <div className="space-y-3">
             <PageHeader title={PAGE_TITLES.settings} description="Preferências da empresa, como o número de WhatsApp usado nas conversas, de onde vêm os dados, os campos da ficha do cliente, as condições de pagamento dos produtos, o que os dashboards contam, as metas das campanhas, os alertas, os tipos de compromisso da Agenda e os modelos de proposta." />
 
-            <Tabs
-                value={tab}
-                onValueChange={(value) => {
-                    setTab(value as SettingsTab)
-                    // Trocar de aba à mão tira o `?secao=`: o próximo link para a mesma seção volta a abri-la.
-                    if (secao) {
-                        const params = new URLSearchParams(searchParams?.toString() ?? "")
-                        params.delete("secao")
-                        const query = params.toString()
-                        router.replace(`${pathname}${query ? `?${query}` : ""}`, { scroll: false })
-                    }
-                }}
-            >
-                <PageTabList label="Configurações" active={tab}>
-                    {canViewWhatsApp && (
-                        <TabsTrigger value="whatsapp" className={SETTINGS_TAB_CLASS_NAME}>
-                            <MessageCircle className="h-4 w-4" aria-hidden />
-                            WhatsApp
-                        </TabsTrigger>
-                    )}
-                    {canViewSources && (
-                        <TabsTrigger value="fontes" className={SETTINGS_TAB_CLASS_NAME}>
-                            <Database className="h-4 w-4" aria-hidden />
-                            Fontes de dados
-                        </TabsTrigger>
-                    )}
-                    {canViewProfile && (
-                        <TabsTrigger value="ficha" className={SETTINGS_TAB_CLASS_NAME}>
-                            <ClipboardList className="h-4 w-4" aria-hidden />
-                            Ficha do cliente
-                        </TabsTrigger>
-                    )}
-                    {canViewProducts && (
-                        <TabsTrigger value="produtos" className={SETTINGS_TAB_CLASS_NAME}>
-                            <Package className="h-4 w-4" aria-hidden />
-                            Produtos
-                        </TabsTrigger>
-                    )}
-                    {canViewDashboards && (
-                        <TabsTrigger value="dashboards" className={SETTINGS_TAB_CLASS_NAME}>
-                            <BarChart3 className="h-4 w-4" aria-hidden />
-                            Dashboards
-                        </TabsTrigger>
-                    )}
-                    {canViewGoals && (
-                        <TabsTrigger value="metas" className={SETTINGS_TAB_CLASS_NAME}>
-                            <Target className="h-4 w-4" aria-hidden />
-                            Metas
-                        </TabsTrigger>
-                    )}
-                    {canEditAudiences && (
-                        <TabsTrigger value="publicos" className={SETTINGS_TAB_CLASS_NAME}>
-                            <Sparkles className="h-4 w-4" aria-hidden />
-                            Públicos prontos
-                        </TabsTrigger>
-                    )}
-                    {canViewAlerts && (
-                        <TabsTrigger value="alertas" className={SETTINGS_TAB_CLASS_NAME}>
-                            <Bell className="h-4 w-4" aria-hidden />
-                            Alertas
-                        </TabsTrigger>
-                    )}
-                    {canViewPortfolio && (
-                        <TabsTrigger value="carteira" className={SETTINGS_TAB_CLASS_NAME}>
-                            <Briefcase className="h-4 w-4" aria-hidden />
-                            Carteira
-                        </TabsTrigger>
-                    )}
-                    {canViewSales && (
-                        <TabsTrigger value="vendas" className={SETTINGS_TAB_CLASS_NAME}>
-                            <FileSignature className="h-4 w-4" aria-hidden />
-                            Vendas
-                        </TabsTrigger>
-                    )}
-                    {canConfigureAgent && (
-                        <TabsTrigger value="agente" className={SETTINGS_TAB_CLASS_NAME}>
-                            <Bot className="h-4 w-4" aria-hidden />
-                            {SALES_AGENT_NAME}
-                        </TabsTrigger>
-                    )}
-                    {canConfigureGarimpeiro && (
-                        <TabsTrigger value="garimpeiro" className={SETTINGS_TAB_CLASS_NAME}>
-                            <Pickaxe className="h-4 w-4" aria-hidden />
-                            Agente Garimpeiro
-                        </TabsTrigger>
-                    )}
-                </PageTabList>
-                <AnimatePresence mode="wait" initial={false}>
-                    {canViewWhatsApp && tab === "whatsapp" && (
-                        <TabsContent value="whatsapp" className="mt-4" key="whatsapp">
-                            <motion.div {...tabMotionProps}>
-                                <WhatsAppSettingsTab />
-                            </motion.div>
-                        </TabsContent>
-                    )}
-                    {canViewSources && tab === "fontes" && (
-                        <TabsContent value="fontes" className="mt-4" key="fontes">
-                            <motion.div {...tabMotionProps}>
-                                <DataSourcesTab />
-                            </motion.div>
-                        </TabsContent>
-                    )}
-                    {canViewProfile && tab === "ficha" && (
-                        <TabsContent value="ficha" className="mt-4" key="ficha">
-                            <motion.div {...tabMotionProps}>
-                                <ClientProfileTab />
-                            </motion.div>
-                        </TabsContent>
-                    )}
-                    {canViewProducts && tab === "produtos" && (
-                        <TabsContent value="produtos" className="mt-4" key="produtos">
-                            <motion.div {...tabMotionProps}>
-                                <ProductSettingsTab />
-                            </motion.div>
-                        </TabsContent>
-                    )}
-                    {canViewDashboards && tab === "dashboards" && (
-                        <TabsContent value="dashboards" className="mt-4" key="dashboards">
-                            <motion.div {...tabMotionProps}>
-                                <DashboardsSettingsTab />
-                            </motion.div>
-                        </TabsContent>
-                    )}
-                    {canViewGoals && tab === "metas" && (
-                        <TabsContent value="metas" className="mt-4" key="metas">
-                            <motion.div {...tabMotionProps}>
-                                <GoalTypesTab />
-                            </motion.div>
-                        </TabsContent>
-                    )}
-                    {canEditAudiences && tab === "publicos" && (
-                        <TabsContent value="publicos" className="mt-4" key="publicos">
-                            <motion.div {...tabMotionProps}>
-                                <AudiencePresetsTab />
-                            </motion.div>
-                        </TabsContent>
-                    )}
-                    {canViewAlerts && tab === "alertas" && (
-                        <TabsContent value="alertas" className="mt-4" key="alertas">
-                            <motion.div {...tabMotionProps}>
-                                <AlertSettingsTab />
-                            </motion.div>
-                        </TabsContent>
-                    )}
-                    {canViewPortfolio && tab === "carteira" && (
-                        <TabsContent value="carteira" className="mt-4" key="carteira">
-                            <motion.div {...tabMotionProps}>
-                                <PortfolioSettingsTab />
-                            </motion.div>
-                        </TabsContent>
-                    )}
-                    {canViewSales && tab === "vendas" && (
-                        <TabsContent value="vendas" className="mt-4" key="vendas">
-                            <motion.div {...tabMotionProps}>
-                                <SalesSettingsTab />
-                            </motion.div>
-                        </TabsContent>
-                    )}
-                    {canConfigureAgent && tab === "agente" && (
-                        <TabsContent value="agente" className="mt-4" key="agente">
-                            <motion.div {...tabMotionProps}>
-                                <SalesAgentSettingsTab />
-                            </motion.div>
-                        </TabsContent>
-                    )}
-                    {canConfigureGarimpeiro && tab === "garimpeiro" && (
-                        <TabsContent value="garimpeiro" className="mt-4" key="garimpeiro">
-                            <motion.div {...tabMotionProps}>
-                                <GarimpeiroSettingsTab />
-                            </motion.div>
-                        </TabsContent>
-                    )}
-                </AnimatePresence>
-            </Tabs>
+            {visible && visible.length === 0 ? (
+                <EmptyState icon="shield-check" title="Nenhuma configuração disponível" description="O seu perfil não tem acesso a nenhuma aba das Configurações desta empresa. Fale com quem administra o CRM." />
+            ) : !tab || !visible || stray ? (
+                <div className="space-y-3" aria-busy="true">
+                    <Skeleton shape="rect" height="2.5rem" />
+                    <Skeleton shape="rect" height="12rem" />
+                </div>
+            ) : (
+                <Tabs value={tab} onValueChange={(value) => go(value as SettingsTab)}>
+                    <PageTabList label="Configurações" active={tab}>
+                        {SETTINGS_TABS.filter((item) => visible.includes(item.id)).map((item) => {
+                            const Icon = ICONS[item.id]
+                            return (
+                                <TabsTrigger key={item.id} value={item.id} className={PAGE_TAB_CLASS_NAME}>
+                                    <Icon className="h-4 w-4" aria-hidden />
+                                    {item.label}
+                                </TabsTrigger>
+                            )
+                        })}
+                    </PageTabList>
+                    <AnimatePresence mode="wait" initial={false}>
+                        {Panel && (
+                            <TabsContent value={tab} className="mt-4" key={tab}>
+                                <motion.div {...tabMotionProps}>
+                                    <Panel />
+                                </motion.div>
+                            </TabsContent>
+                        )}
+                    </AnimatePresence>
+                </Tabs>
+            )}
         </div>
     )
 }

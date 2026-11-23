@@ -35,7 +35,7 @@ export function GuideStepActions({ index }: { index: number }) {
                                     <Combobox label="Tela de destino" placeholder="Busque a tela" options={DESTINATIONS} value={destination.value || undefined} onValueChange={(value) => destination.onChange(value ?? "")} error={fieldState.error?.message} required />
                                 )}
                             />
-                            <TextField label="Complemento (opcional)" placeholder="?secao=whatsapp" maxLength={GUIDE_LIMITS.complemento} {...form.register(`passos.${index}.acoes.${at}.complemento`)} error={errors?.[at]?.complemento?.message} helperText="Abre uma aba da tela de destino." />
+                            <TextField label="Complemento (opcional)" placeholder="?visao=equipe" maxLength={GUIDE_LIMITS.complemento} {...form.register(`passos.${index}.acoes.${at}.complemento`)} error={errors?.[at]?.complemento?.message} helperText="Filtros da tela de destino. Cada aba tem a própria tela." />
                         </div>
                         <IconButton icon={Trash2} label={`Remover o botão ${at + 1}`} size="sm" appearance="subtle" onClick={() => actions.remove(at)} />
                     </motion.div>

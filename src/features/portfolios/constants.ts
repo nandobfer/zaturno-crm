@@ -1,3 +1,5 @@
+import type { ScreenTab } from "@/features/layout/tabs/screen-tabs"
+
 /**
  * Tela Carteiras e movimentação da carteira (issue #88): transferência em lote, cobertura temporária,
  * devolução ao Bolsão por falta de contato e pedidos de cliente pelo vendedor.
@@ -19,9 +21,15 @@ export const PORTFOLIO_SELECTION_MAX = 20_000
 export const MOTIVO_MIN = 10
 export const MOTIVO_MAX = 500
 
-/** Abas da tela Carteiras (`?aba=`; "clientes" é o padrão). */
-export const PORTFOLIOS_TABS = ["clientes", "coberturas", "pendencias", "bolsao"] as const
-export type PortfoliosTab = (typeof PORTFOLIOS_TABS)[number]
+/** Abas da tela Carteiras, cada uma no caminho (`/{empresa}/carteiras/coberturas`, ZC-27); Bolsão só com "Ver o Bolsão". */
+export const PORTFOLIOS_SCREEN_TABS = [
+    { id: "clientes", label: "Clientes" },
+    { id: "coberturas", label: "Coberturas" },
+    { id: "pendencias", label: "Pendências" },
+    { id: "bolsao", label: "Bolsão", permissoes: ["conversations.bolsao"] },
+] as const satisfies readonly ScreenTab[]
+export const PORTFOLIOS_TABS = PORTFOLIOS_SCREEN_TABS.map((tab) => tab.id)
+export type PortfoliosTab = (typeof PORTFOLIOS_SCREEN_TABS)[number]["id"]
 
 export const COVERAGE_SITUATIONS = ["agendada", "ativa", "encerrada"] as const
 export type CoverageSituation = (typeof COVERAGE_SITUATIONS)[number]

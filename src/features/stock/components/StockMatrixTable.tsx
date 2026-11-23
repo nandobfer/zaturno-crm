@@ -61,7 +61,7 @@ export function StockMatrixTable({ items, filiais }: { items: ProductStockRow[];
     const virtualize = items.length > VIRTUALIZE_ABOVE
     const virtualizer = useVirtualizer({ count: virtualize ? items.length : 0, getScrollElement: () => scrollRef.current, estimateSize: () => ROW_HEIGHT, overscan: 8 })
     const columns = gridColumns(filiais.length)
-    const href = (row: ProductStockRow) => `/${slug}${PRODUCTS_PATH}/${row.productId}?aba=estoque`
+    const href = (row: ProductStockRow) => `/${slug}${PRODUCTS_PATH}/${row.productId}/estoque`
 
     return (
         <div ref={scrollRef} className="max-h-[calc(100vh-340px)] min-h-[240px] overflow-auto" aria-label="Estoque por filial" data-testid="stock-matrix-scroll">

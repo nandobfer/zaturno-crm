@@ -26,6 +26,7 @@ import { AssistantUiProvider } from "@/features/assistant/components/AssistantUi
 import { AgentHighlight } from "@/features/guides/components/host/AgentHighlight"
 import { GuideHost } from "@/features/guides/components/host/GuideHost"
 import { GuideSelectionMode } from "@/features/guides/components/selection/GuideSelectionMode"
+import { screenKeyOf } from "@/features/guides/utils/route-match"
 
 interface AppShellProps {
     area: ShellArea
@@ -173,7 +174,8 @@ export function AppShell({ area, menuScope = area, sections, areas, basePath, na
 
                         <AnimatePresence mode="wait" initial={false}>
                             <motion.main
-                                key={pathname}
+                                // Por tela, não por caminho: trocar de aba (ZC-27) muda o caminho sem remontar a página.
+                                key={screenKeyOf(pathname)}
                                 id="main-content"
                                 tabIndex={-1}
                                 data-dashboard-content=""

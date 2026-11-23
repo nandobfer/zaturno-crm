@@ -3,26 +3,28 @@
 import type { ReactNode } from "react"
 import { motion } from "framer-motion"
 import { TabsPanel } from "@/components/zaturno/tabs"
-import { urlFilterCodecs, useUrlFilters, type UrlFilterSchema } from "@/features/cadastros/hooks/useUrlFilters"
+import { useTabRoute } from "@/features/layout/tabs/useTabRoute"
 import { companyTabGuideId } from "@/features/guides/catalog/targets"
 import { COMPANY_TABS, type CompanyTab } from "../constants"
 
-/** Abas do cadastro da empresa (`COMPANY_TABS`), com a aba na URL (`?aba=`). */
+/** Abas do cadastro da empresa (`COMPANY_TABS`), cada uma no caminho (`.../empresa/tema`, ZC-27). */
 export { COMPANY_TABS, type CompanyTab }
 
-const TAB_DEFAULTS: { aba: CompanyTab } = { aba: "dados" }
-const TAB_SCHEMA: UrlFilterSchema<{ aba: CompanyTab }> = { aba: urlFilterCodecs.string<CompanyTab>(COMPANY_TABS.map((tab) => tab.id)) }
+const ALL_TABS: readonly CompanyTab[] = COMPANY_TABS.map((tab) => tab.id)
 
 /** Itens do `Tabs` para as abas visíveis. */
-export function companyTabItems(visible: readonly CompanyTab[] = COMPANY_TABS.map((tab) => tab.id)) {
+export function companyTabItems(visible: readonly CompanyTab[] = ALL_TABS) {
     return COMPANY_TABS.filter((tab) => visible.includes(tab.id)).map(({ id, label, icon }) => ({ value: id, label, icon, guide: companyTabGuideId(id) }))
 }
 
-/** Aba da URL; fora das visíveis, cai na primeira visível. */
-export function useCompanyTab(visible: readonly CompanyTab[] = COMPANY_TABS.map((tab) => tab.id)) {
-    const [{ aba }, setFilters] = useUrlFilters(TAB_DEFAULTS, TAB_SCHEMA)
-    const active: CompanyTab = visible.includes(aba) ? aba : (visible[0] ?? "dados")
-    return [active, (tab: CompanyTab) => setFilters({ aba: tab })] as const
+/**
+ * Aba do caminho (`<basePath>/<aba>`); a base, a aba fora das visíveis e o endereço antigo `?aba=` redirecionam para a
+ * primeira visível (ou a pedida). `visible` é `null` enquanto as permissões carregam; `basePath` `null` desliga (empresa
+ * nova, sem abas).
+ */
+export function useCompanyTab(basePath: string | null, visible: readonly CompanyTab[] | null = ALL_TABS) {
+    const route = useTabRoute<CompanyTab>(basePath ?? "", basePath ? visible : null, { legacyParam: "aba" })
+    return [route.active, route.go] as const
 }
 
 export function CompanyTabPanel({ tab, active, standalone, children }: { tab: CompanyTab; active: CompanyTab; standalone: boolean; children: ReactNode }) {

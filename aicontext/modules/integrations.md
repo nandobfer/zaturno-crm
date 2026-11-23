@@ -795,3 +795,7 @@ O setup do Vitest faz mock de `@/lib/integrations/store` (store vazio → todos 
 
 **Mantido por**: Equipe Zaturno
 **Última atualização**: 2026-10-23
+
+## Abas com caminho próprio (ZC-27)
+
+As abas de cada integração ficam no caminho (`/administracao/integracoes/{id}/<aba>`, ZC-27): IA, cada provedor de IA, Storage S3 e Engramind. A integração Landing Page não tem abas de configuração, e as partes da página ficam em `/administracao/integracoes/landing/<parte>`. `useUrlTab` recebe `integrationTabBase(def.id)`; o endereço antigo `?aba=` redireciona e a aba com alterações não salvas pede descarte. Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).

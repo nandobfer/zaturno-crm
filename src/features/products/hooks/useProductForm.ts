@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
+import { useTabRoute } from "@/features/layout/tabs/useTabRoute"
 import { useRouter } from "next/navigation"
 import { useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
@@ -9,15 +10,16 @@ import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import { useUnsavedChangesGuard } from "@/features/layout/hooks/useUnsavedChangesGuard"
 import { usePermissions } from "@/features/users/hooks/usePermissions"
 import type { CustomFieldDto } from "@/features/custom-fields/types"
-import { PRODUCTS_PATH } from "../constants"
+import { PRODUCT_SCREEN_TABS, PRODUCTS_PATH } from "../constants"
 import type { ProductData } from "../schemas"
 import type { ProductDto } from "../types"
 import { productFormResolver, toProductForm, type ProductFormContext } from "../components/form/product-form-resolver"
 import { useProductImage, useSaveProduct } from "./useProducts"
 
-export type ProductTab = "geral" | "precos" | "ofertas" | "estoque"
+export type ProductTab = (typeof PRODUCT_SCREEN_TABS)[number]["id"]
 
-const TAB_QUERY: Record<ProductTab, string> = { geral: "", precos: "?aba=precos", ofertas: "?aba=ofertas", estoque: "?aba=estoque" }
+/** Caminho do produto ou de uma aba dele (`/{empresa}/produtos/{id}/estoque`, ZC-27). */
+export const productPath = (slug: string, id: string, tab?: ProductTab) => `/${slug}${PRODUCTS_PATH}/${id}${tab ? `/${tab}` : ""}`
 
 /** Campos que o servidor pode apontar ao salvar (ex.: SKU duplicado). */
 const SERVER_FIELDS = ["sku", "nome", "categoria", "unidade", "preco", "descricao", "campos"] as const
@@ -25,22 +27,24 @@ const SERVER_FIELDS = ["sku", "nome", "categoria", "unidade", "preco", "descrica
 interface UseProductFormOptions {
     product: ProductDto | null
     defs: CustomFieldDto[]
-    initialTab: ProductTab
+    /** Abas do produto salvo que a pessoa vê (`null` enquanto carregam; produto novo só tem a Geral). */
+    visibleTabs: readonly ProductTab[] | null
     /** Foco no primeiro campo com erro (`useErrorFocus` da página). */
     focusError?: () => void
 }
 
 /**
- * Estado da página do produto: formulário (mesmo resolver da API), aba, imagem pendente do
+ * Estado da página do produto: formulário (mesmo resolver da API), aba (no caminho do produto salvo, ZC-27), imagem pendente do
  * cadastro e proteção de alterações não salvas ("Salvar e continuar"/"Descartar"/"Continuar
  * editando" ao trocar de aba ou sair da tela). A imagem escolhida no cadastro conta como alteração.
  */
-export function useProductForm({ product, defs, initialTab, focusError = () => {} }: UseProductFormOptions) {
+export function useProductForm({ product, defs, visibleTabs, focusError = () => {} }: UseProductFormOptions) {
     const slug = useCompanySlug()
     const router = useRouter()
     const { can } = usePermissions()
     const readOnly = !can("products.edit")
-    const [tab, setTab] = useState<ProductTab>(product ? initialTab : "geral")
+    const route = useTabRoute<ProductTab>(product ? productPath(slug, product.id) : "", product ? visibleTabs : null, { legacyParam: "aba" })
+    const tab: ProductTab = (product && route.active) || "geral"
     const [pendingImage, setPendingImage] = useState<File | null>(null)
     const form = useForm<ProductData, ProductFormContext, ProductData>({
         resolver: productFormResolver,
@@ -63,8 +67,7 @@ export function useProductForm({ product, defs, initialTab, focusError = () => {
     }, [ativo, form])
 
     const changeTab = (next: ProductTab) => {
-        setTab(next)
-        if (product) window.history.replaceState(null, "", `/${slug}${PRODUCTS_PATH}/${product.id}${TAB_QUERY[next]}`)
+        if (product) route.go(next)
     }
 
     /** Leva à aba Geral (onde ficam os campos) e ao primeiro campo com erro. */
@@ -93,7 +96,7 @@ export function useProductForm({ product, defs, initialTab, focusError = () => {
             if (pendingImage) await image.mutateAsync({ id: saved.id, file: pendingImage }).catch(() => null)
             setPendingImage(null)
             toast.success(`Produto ${saved.sku} cadastrado`)
-            if (!stay) router.replace(`/${slug}${PRODUCTS_PATH}/${saved.id}${thenOffers ? "?aba=ofertas" : ""}`)
+            if (!stay) router.replace(productPath(slug, saved.id, thenOffers ? "ofertas" : "geral"))
         }, showErrors)()
         return ok
     }

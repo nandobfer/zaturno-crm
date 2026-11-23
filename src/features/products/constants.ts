@@ -1,3 +1,5 @@
+import type { ScreenTab } from "@/features/layout/tabs/screen-tabs"
+
 /** Constantes dos produtos compartilhadas por modelo, API e telas (sem dependência do Mongoose). */
 
 /** Imagem do produto: PNG, JPG ou WEBP de até 2 MB, no storage S3 da empresa. */
@@ -30,3 +32,11 @@ export const PRODUCTS_EVENT = "products-updated"
 
 export const PRODUCTS_PATH = "/produtos"
 export const OFFERS_PATH = "/ofertas"
+
+/** Abas do produto salvo, cada uma no caminho (`/{empresa}/produtos/{id}/precos`, ZC-27); Estoque só com fonte de estoque. */
+export const PRODUCT_SCREEN_TABS = [
+    { id: "geral", label: "Geral" },
+    { id: "precos", label: "Preços" },
+    { id: "ofertas", label: "Ofertas" },
+    { id: "estoque", label: "Estoque", permissoes: ["stock.view"] },
+] as const satisfies readonly ScreenTab[]

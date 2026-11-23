@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { toRoleLike } from '@nandobfer/perfix'
 import { makeRoleRow } from '../../helpers/auth'
+import { tabRouter } from '../../helpers/tab-route'
 
 const mocks = vi.hoisted(() => ({
   post: vi.fn(),
@@ -21,6 +22,7 @@ vi.mock('@/lib/api', () => {
   const api = { get: mocks.get, post: mocks.post, put: mocks.put, delete: vi.fn() }
   return { default: api, api, apiErrorMessage: (_e: unknown, fallback: string) => fallback }
 })
+vi.mock('next/navigation', async () => (await import('../../helpers/tab-route')).nextNavigationMock())
 vi.mock('@/features/users/hooks/usePermissions', () => ({ usePermissions: () => mocks.permissions.current }))
 vi.mock('@/features/users/hooks/useUsersAdmin', () => ({ useAdminUsers: () => ({ data: mocks.users.current, isLoading: false }) }))
 
@@ -58,6 +60,7 @@ const checkbox = (name: string) => screen.getByRole('checkbox', { name })
 const scopeChecked = (label: string) => screen.getByLabelText(label).getAttribute('aria-checked') === 'true'
 
 beforeEach(() => {
+  tabRouter.reset('/administracao/perfis/r1/geral')
   vi.clearAllMocks()
   mocks.permissions.current = permissionsFor('admin')
   mocks.users.current = []
@@ -172,5 +175,18 @@ describe('rotas de Perfis', () => {
     expect(requiresForPath('/administracao/perfis', 'admin')).toEqual(['roles.view'])
     expect(requiresForPath('/administracao/perfis/a00000000000000000000003', 'admin')).toEqual(['roles.view'])
     expect(requiresForPath('/administracao/perfis/novo', 'admin')).toEqual(['roles.edit'])
+  })
+})
+
+describe('abas do formulário de perfil no caminho (ZC-27)', () => {
+  it('trocar de aba muda o caminho; aba que o perfil novo não tem cai na Geral; o endereço antigo ?aba= redireciona', () => {
+    renderForm({ ...makeRoleRow('gerente', { _id: 'a00000000000000000000003' }), usuariosCount: 1 } as unknown as IRole)
+    tab('Permissões')
+    expect(tabRouter.path).toBe('/administracao/perfis/a00000000000000000000003/permissoes')
+    cleanup()
+    tabRouter.reset('/administracao/perfis/novo/membros')
+    renderForm()
+    expect(tabRouter.replace).toHaveBeenCalledWith('/administracao/perfis/novo/geral')
+    expect(screen.queryByRole('tab', { name: 'Membros' })).toBeNull()
   })
 })

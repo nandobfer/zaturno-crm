@@ -39,6 +39,10 @@ describe('endereço (slug) do curso', () => {
     expect(courseSlugError('-vendas')).toMatch(/hífen/)
     expect(courseSlugError('ab')).toMatch(/3 a 40/)
     expect(courseSlugError('novo')).toMatch(/reservado/)
+    // As abas da lista de Cursos ocupam esses segmentos no caminho (ZC-27).
+    expect(courseSlugError('cursos')).toMatch(/reservado/)
+    expect(courseSlugError('categorias')).toMatch(/reservado/)
+    expect(suggestCourseSlug('Categorias')).toBe('categorias-2')
   })
 
   it('título sem letras ou números não gera sugestão', () => {

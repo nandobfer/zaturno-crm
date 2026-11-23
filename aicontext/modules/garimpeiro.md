@@ -296,3 +296,7 @@ São três sub-abas, cada uma com provedor e modelo próprios (`GarimpeiroFeatur
   juntos por {n} clientes."
 
 Ver `ai.md`.
+
+## Abas com caminho próprio (ZC-27)
+
+A sub-aba de cada subagente de IA (**Explicação, Pesos e cortes, Produtos afins**) fica no caminho (`/administracao/integracoes/ai/agente-garimpeiro/<subagente>`, ZC-27), e trocar de subagente com alterações não salvas pede descarte. Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).

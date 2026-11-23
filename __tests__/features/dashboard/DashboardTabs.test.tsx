@@ -14,9 +14,9 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('framer-motion', () => framerMotionMock())
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
-vi.mock('next/navigation', () => ({
+vi.mock('next/navigation', async () => ({
+  ...(await import('../../helpers/tab-route')).nextNavigationMock(),
   useParams: () => ({ slug: 'acme' }),
-  useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
   notFound: () => {
     throw new Error('NEXT_NOT_FOUND')
   },
@@ -35,7 +35,8 @@ vi.mock('@/lib/auth/server', () => ({ getCompanyContext: mocks.companyContext })
 vi.mock('@/lib/pusher/useCompanyRealtime', () => ({ useCompanyRealtime: vi.fn(), useCompanyChannels: () => [] }))
 
 import { DashboardView } from '@/features/dashboard/components/DashboardView'
-import DashboardPage from '@/app/[slug]/dashboard/page'
+import { tabRouter } from '../../helpers/tab-route'
+import { DashboardScreen } from '@/features/dashboard/components/DashboardScreen'
 import { DASHBOARD_TAB_STORAGE_KEY } from '@/features/dashboard/utils/tabs'
 import type { CampaignReportDto, CampaignReportGoalDto, CampaignsDashboardDto, MyCampaignGoalsDto, MyDayDto, MyResultsDto, ResultsDto, SalesAgentDashboardDto } from '@/features/dashboard/types'
 
@@ -130,7 +131,11 @@ function ok<T>(data: T) {
 
 function renderView(agentInUse = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(<QueryClientProvider client={client}><DashboardView agentInUse={agentInUse} /></QueryClientProvider>)
+  return render(
+    <QueryClientProvider client={client}>
+      <DashboardView agentInUse={agentInUse} />
+    </QueryClientProvider>,
+  )
 }
 
 const agentDto = (patch: Partial<SalesAgentDashboardDto> = {}): SalesAgentDashboardDto => ({
@@ -158,7 +163,7 @@ const selectedTab = () => screen.getAllByRole('tab').find((tab) => tab.getAttrib
 beforeEach(() => {
   vi.clearAllMocks()
   window.localStorage.clear()
-  window.history.replaceState(null, '', '/acme/dashboard')
+  tabRouter.reset('/acme/dashboard')
   mocks.permissions = new Set(['dashboard.view'])
   responses = {
     '/acme/branches': ok([]),
@@ -303,7 +308,7 @@ describe('aba "Agente Vendedor"', () => {
     expect(tabNames()).not.toContain('Agente Atendente')
   })
 
-  it('?aba=agente-vendedor (endereço antigo) abre na aba, passa a ser a lembrada e sai da URL', async () => {
+  it('?aba=agente-vendedor (endereço antigo) vai para o caminho da aba, passa a ser a lembrada e mantém os filtros', async () => {
     withAgent()
     window.localStorage.clear()
     window.history.replaceState(null, '', '/acme/dashboard?aba=agente-vendedor&motivo=pedido_cotacao')
@@ -312,6 +317,7 @@ describe('aba "Agente Vendedor"', () => {
     expect(window.localStorage.getItem(DASHBOARD_TAB_STORAGE_KEY)).toBe('agente-vendedor')
     expect(new URLSearchParams(window.location.search).get('aba')).toBeNull()
     expect(new URLSearchParams(window.location.search).get('motivo')).toBe('pedido_cotacao')
+    expect(tabRouter.path).toBe('/acme/dashboard/agente-vendedor')
   })
 
   it('usa os períodos do dashboard e mostra a variação contra o período anterior', async () => {
@@ -323,7 +329,7 @@ describe('aba "Agente Vendedor"', () => {
     expect(document.querySelector('[data-indicator="Valor convertido"] [data-variacao]')?.getAttribute('data-variacao')).toBe('100')
     expect(document.querySelector('[data-etapa="passados"]')).toBeNull()
     expect(document.querySelector('[data-indicator="Passados ao vendedor"]')?.textContent).toContain('Vendedor 5 · Bolsão 1')
-    expect(screen.getByRole('link', { name: /João Frota/ }).getAttribute('href')).toBe('/acme/atendimento?conversa=conv9')
+    expect((await screen.findByRole('link', { name: /João Frota/ })).getAttribute('href')).toBe('/acme/atendimento?conversa=conv9')
   })
 
   it('"Todo o período": sem comparação, a variação não aparece', async () => {
@@ -385,9 +391,25 @@ describe('última aba lembrada', () => {
     window.localStorage.setItem(DASHBOARD_TAB_STORAGE_KEY, 'resultados')
     renderView()
     expect(selectedTab()).toBe('Resultados')
+    expect(tabRouter.path).toBe('/acme/dashboard/resultados')
     fireEvent.click(screen.getByRole('tab', { name: 'Campanhas' }))
+    expect(tabRouter.push).toHaveBeenCalledWith('/acme/dashboard/campanhas')
     expect(window.localStorage.getItem(DASHBOARD_TAB_STORAGE_KEY)).toBe('campanhas')
     expect(selectedTab()).toBe('Campanhas')
+  })
+
+  it('cada aba no caminho (ZC-27): o caminho da aba vale sobre a lembrada; aba que o cargo não vê redireciona', () => {
+    mocks.permissions = new Set(['dashboard.view', 'dashboard.team', 'dashboard.results', 'dashboard.campaigns'])
+    window.localStorage.setItem(DASHBOARD_TAB_STORAGE_KEY, 'resultados')
+    tabRouter.reset('/acme/dashboard/time')
+    renderView()
+    expect(selectedTab()).toBe('Time')
+    expect(tabRouter.replace).not.toHaveBeenCalled()
+    cleanup()
+    // A aba aberta pelo caminho (Time) passou a ser a lembrada: é para ela que a aba proibida redireciona.
+    tabRouter.reset('/acme/dashboard/base')
+    renderView()
+    expect(tabRouter.replace).toHaveBeenCalledWith('/acme/dashboard/time')
   })
 
   it('aba salva que o cargo não permite cai na primeira disponível', () => {
@@ -548,6 +570,6 @@ describe('conteúdo das abas', () => {
 describe('página do dashboard', () => {
   it('slug inexistente ou sem acesso resulta em 404', async () => {
     mocks.companyContext.mockResolvedValue(null)
-    await expect(DashboardPage({ params: Promise.resolve({ slug: 'nao-existe' }) })).rejects.toThrow('NEXT_NOT_FOUND')
+    await expect(DashboardScreen({ slug: 'nao-existe' })).rejects.toThrow('NEXT_NOT_FOUND')
   })
 })

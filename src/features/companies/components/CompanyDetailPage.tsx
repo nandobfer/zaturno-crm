@@ -22,12 +22,12 @@ const TAB_ITEMS = companyTabItems()
 
 /**
  * Cadastro/edição de uma empresa (`id = null` → nova). Abas Dados gerais, Tema (#189), Regionais e Filiais,
- * com a aba na URL (`?aba=`); empresa nova só tem Dados gerais até ser salva. As abas ficam montadas:
- * trocar de aba não perde o que foi digitado.
+ * cada aba no caminho (`/administracao/empresas/{id}/<aba>`, ZC-27); empresa nova só tem Dados gerais até ser salva.
+ * As abas ficam montadas: trocar de aba não perde o que foi digitado.
  */
 export function CompanyDetailPage({ id }: { id: string | null }) {
-    const [aba, setTab] = useCompanyTab()
-    const active: CompanyTab = id ? aba : "dados"
+    const [aba, setTab] = useCompanyTab(id ? `/administracao/empresas/${id}` : null)
+    const active: CompanyTab = id ? (aba ?? "dados") : "dados"
     const router = useRouter()
     const { can } = usePermissions()
     const company = useCompany(id)
@@ -114,7 +114,9 @@ export function CompanyDetailPage({ id }: { id: string | null }) {
 
 
             {/* Empresa nova só tem Dados gerais, sem abas; com abas, os painéis ficam montados (trocar de aba não perde o que foi digitado). */}
-            {id ? (
+            {id && !aba ? (
+                <Skeleton shape="rect" height="12rem" />
+            ) : id ? (
                 <Tabs label="Seções da empresa" items={TAB_ITEMS} value={active} onValueChange={(value) => setTab(value as CompanyTab)} className="gap-6">
                     {panelsOf()}
                 </Tabs>
