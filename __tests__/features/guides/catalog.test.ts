@@ -59,8 +59,9 @@ const OUTSIDE: Record<string, string> = {
 
 describe('catálogo de rotas dos guias (ZC-24)', () => {
   it('toda tela logada com o assistente está no catálogo, e nenhuma pública', () => {
-    const real = pages(APP).map(patternOf).filter((pattern) => !pattern.startsWith('/aprender') && !OUTSIDE[pattern]).flatMap(expand)
-    expect([...real].sort()).toEqual(GUIDE_ROUTES.map((route) => route.padrao).sort())
+    // Algumas abas têm página própria além de `[aba]` (WhatsApp, que também tem os templates): o padrão se repete.
+    const real = [...new Set(pages(APP).map(patternOf).filter((pattern) => !pattern.startsWith('/aprender') && !OUTSIDE[pattern]).flatMap(expand))]
+    expect(real.sort()).toEqual([...GUIDE_ROUTES.map((route) => route.padrao)].sort())
   })
 
   it('abas com caminho próprio (ZC-27): toda página de aba tem grupo, todo grupo tem página e a tela vale de reserva', () => {

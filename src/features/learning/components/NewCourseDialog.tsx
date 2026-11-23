@@ -55,7 +55,7 @@ export function NewCourseDialog({ open, onOpenChange, categories, existingSlugs 
             const course = await create.mutateAsync(values)
             toast.success("Curso criado em rascunho. Agora envie o vídeo da primeira aula.")
             close(false)
-            router.push(`${COURSES_PATH}/${course.slug}?aba=aulas`)
+            router.push(`${COURSES_PATH}/${course.slug}/aulas`)
         } catch (error) {
             if (!applyServerFieldErrors(setError, error, ["titulo", "slug", "categoriaId"])) toast.error(apiErrorMessage(error, "Não foi possível criar o curso."))
         }

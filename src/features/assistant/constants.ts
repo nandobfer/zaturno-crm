@@ -19,9 +19,9 @@ export const ASSISTANT_FEATURE = "assistant"
 export const ASSISTANT_TITLE_USAGE = "assistant-title"
 /** Aba da página "Inteligência artificial". */
 export const ASSISTANT_TAB = "assistente"
-export const ASSISTANT_SETTINGS_HREF = "/administracao/integracoes/ai?aba=assistente"
+export const ASSISTANT_SETTINGS_HREF = "/administracao/integracoes/ai/assistente/geral"
 
-/** Seções da aba do assistente (`?secao=`); `geral` é a padrão. */
+/** Seções da aba do assistente, cada uma no caminho (`/administracao/integracoes/ai/assistente/<secao>`, ZC-27). */
 export const ASSISTANT_SECTIONS = ["geral", "ferramentas", "mcps", "skills", "memorias"] as const
 export type AssistantSection = (typeof ASSISTANT_SECTIONS)[number]
 

@@ -250,7 +250,7 @@ describe('Novo curso', () => {
 
     await waitFor(() => expect(mocks.post).toHaveBeenCalled())
     expect(mocks.post).toHaveBeenCalledWith('/learning/courses', { titulo: 'Novo curso', slug: 'novo-curso', categoriaId: CAT1 })
-    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/administracao/cursos/novo-curso?aba=aulas'))
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/administracao/cursos/novo-curso/aulas'))
   })
 
   it('só categorias ativas podem ser escolhidas', async () => {

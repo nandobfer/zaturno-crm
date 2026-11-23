@@ -48,7 +48,8 @@ export function GarimpeiroToggleCard({ data, onGoTo }: { data: GarimpeiroSetting
                         <motion.div key="global" {...reveal} className="overflow-hidden">
                             <RequirementsNotice
                                 message={GARIMPEIRO_COMPANY_GLOBAL_OFF}
-                                links={can("integrations.ai.view") ? [{ key: "ia", label: "Ir para Inteligência artificial", onClick: () => router.push(`${integrationPath("ai")}?aba=agente-garimpeiro`) }] : []}
+                                // A aba do Agente Garimpeiro abre no primeiro subagente (ZC-27).
+                                links={can("integrations.ai.view") ? [{ key: "ia", label: "Ir para Inteligência artificial", onClick: () => router.push(`${integrationPath("ai")}/agente-garimpeiro/garimpeiro-explanation`) }] : []}
                             />
                         </motion.div>
                     )}
