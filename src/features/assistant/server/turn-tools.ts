@@ -64,6 +64,8 @@ export interface TurnTool {
     confirms: boolean
     /** Esquema exposto ao modelo (sem `confirmar`: a confirmação é o botão do chat). */
     modelInput: z.ZodType | { jsonSchema: Record<string, unknown> }
+    /** Campos da entrada que são segredo: nunca vão para o passo gravado nem para o resumo da confirmação. */
+    segredos?: readonly string[]
     run: (input: Record<string, unknown>) => Promise<ToolRunResult>
 }
 
@@ -125,6 +127,7 @@ function appTurnTool(tool: McpToolDef, identity: TurnIdentity, overrides: Readon
         description: tool.description,
         confirms: toolConfirms({ name: tool.name, risk }, overrides),
         modelInput: z.object({ ...tool.input.shape, ...companyInputShape(tool) }),
+        ...(tool.segredos?.length ? { segredos: tool.segredos } : {}),
         run: (input) => runAppTool(tool, input, identity),
     }
 }

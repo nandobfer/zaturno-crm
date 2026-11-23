@@ -35,4 +35,12 @@ describe('resumo da ação a confirmar', () => {
     expect(nameOf({ data: { contato: { nome: 'João' } } })).toBe('João')
     expect(nameOf({ data: { nome: 'Caneta' } })).toBe('Caneta')
   })
+
+  it('ZC-28: segredo da entrada (token do WhatsApp) nunca chega ao resumo nem ao resolvedor do alvo', async () => {
+    const resolve = vi.fn(async () => null)
+    const input = { wabaId: '1', phoneNumberId: '2', appId: '3', accessToken: 'EAAG-segredo', appSecret: 'app-segredo' }
+    const summary = await describeAction({ name: 'configuracoes_whatsapp_numero_salvar', title: 'Cadastrar ou trocar o número do WhatsApp', label: 'x' }, input, identity, resolve)
+    expect(summary).not.toContain('segredo')
+    for (const call of resolve.mock.calls) expect(JSON.stringify(call)).not.toContain('segredo')
+  })
 })

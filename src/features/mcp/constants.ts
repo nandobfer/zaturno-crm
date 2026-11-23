@@ -83,7 +83,7 @@ export const MCP_DOMAIN_LABELS: Record<McpDomain, string> = {
     produtos: "Produtos",
     estoque: "Estoque",
     ofertas: "Ofertas",
-    configuracoes: "Configurações (leitura)",
+    configuracoes: "Configurações",
     empresas: "Empresas e filiais",
     usuarios: "Usuários",
     perfis: "Perfis",

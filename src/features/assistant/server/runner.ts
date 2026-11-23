@@ -9,6 +9,7 @@ import { getAiProvider } from "@/lib/ai/providers"
 import { classifyAiFailure, type AiModelChoice } from "@/lib/ai/fallback"
 import { loggerFor } from "@/lib/logger"
 import { toolJsonSchema } from "@/features/mcp/tool-json-schema"
+import { maskSecrets } from "@/features/mcp/tools/define"
 import { AssistantMessage, AssistantSession, type IAssistantMessage, type IAssistantPart, type IAssistantToolPart } from "@/lib/db/models/Assistant"
 import { availabilityOf, loadAiFeature } from "@/features/ai/server/settings"
 import type { AssistantFeatureSettings } from "@/features/ai/schemas"
@@ -291,7 +292,7 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
                                 emitted = true
                                 const tool = byName.get(part.toolName)
                                 const label = tool?.label ?? "Trabalhando no seu pedido"
-                                parts.push({ type: "tool", id: part.toolCallId, name: part.toolName, group: tool?.group ?? "", label, state: "running", input: safeJson(part.input), output: null, error: null, errorCode: null, confirmation: null, durationMs: null })
+                                parts.push({ type: "tool", id: part.toolCallId, name: part.toolName, group: tool?.group ?? "", label, state: "running", input: safeJson(maskSecrets(tool, part.input)), output: null, error: null, errorCode: null, confirmation: null, durationMs: null })
                                 emit({ type: "step-start", id: part.toolCallId, label })
                                 break
                             }

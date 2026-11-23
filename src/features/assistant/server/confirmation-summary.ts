@@ -1,5 +1,6 @@
 import { MCP_TOOLS } from "@/features/mcp/tools"
 import type { McpToolDef } from "@/features/mcp/tools/define"
+import { maskSecrets } from "@/features/mcp/tools/define"
 import { runAppTool, type TurnIdentity, type TurnTool } from "./turn-tools"
 
 /**
@@ -73,8 +74,7 @@ const resolveByDetail: Resolve = async (detail, input, identity) => {
 
 function contentLines(input: Record<string, unknown>, external: boolean): string[] {
     const lines: string[] = []
-    for (const [key, value] of Object.entries(input)) {
-        const label = CONTENT_FIELDS[key] ?? (external ? key.replace(/[_-]+/g, " ").replace(/^./, (char) => char.toUpperCase()) : null)
+    for (const [key, value] of Object.entries(input)) {        const label = CONTENT_FIELDS[key] ?? (external ? key.replace(/[_-]+/g, " ").replace(/^./, (char) => char.toUpperCase()) : null)
         if (!label) continue
         if (typeof value === "string" && value.trim() && !/^[a-f0-9]{24}$/i.test(value)) lines.push(`${label}: “${clip(value)}”`)
         else if (typeof value === "number" || typeof value === "boolean") lines.push(`${label}: ${typeof value === "boolean" ? (value ? "sim" : "não") : value}`)
@@ -84,8 +84,10 @@ function contentLines(input: Record<string, unknown>, external: boolean): string
 
 export async function describeAction(tool: Pick<TurnTool, "name" | "title" | "label">, input: Record<string, unknown>, identity: TurnIdentity, resolve: Resolve = resolveByDetail): Promise<string> {
     const app = MCP_TOOLS.find((item) => item.name === tool.name)
+    // Segredo (token, App Secret) não entra no resumo: só o passo gravado já sai mascarado.
+    const visible = maskSecrets(app, input)
     const detail = app ? detailToolFor(app) : null
-    const target = detail ? await resolve(detail, input, identity) : null
+    const target = detail ? await resolve(detail, visible, identity) : null
     const head = `${tool.title || tool.label}${target ? `: ${target}` : ""}`
-    return [head, ...contentLines(input, !app)].join("\n")
+    return [head, ...contentLines(visible, !app)].join("\n")
 }
