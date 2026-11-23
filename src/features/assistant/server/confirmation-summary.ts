@@ -19,6 +19,10 @@ const CONTENT_FIELDS: Record<string, string> = {
     uf: "UF",
     vigenteDesde: "Vigente desde",
     prazoDias: "Validade (dias)",
+    // ZC-28: o que a tela confirmava num diálogo próprio aparece no cartão.
+    ativo: "Ligado",
+    confirmarTroca: "Trocar o número (os próximos envios sairão do novo número)",
+    confirmarConversas: "Passar as conversas em andamento ao vendedor de cada cliente ou ao Bolsão",
 }
 
 const NAME_KEYS = ["nome", "name", "titulo", "title", "nomeFantasia", "razaoSocial", "contatoNome", "codigo"]

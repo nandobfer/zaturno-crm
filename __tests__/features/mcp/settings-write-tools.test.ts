@@ -26,6 +26,10 @@ const mocks = vi.hoisted(() => ({
   getCompanyNumber: vi.fn(),
   loadAiFeature: vi.fn(),
   saveAiFeature: vi.fn(),
+  updateGoalType: vi.fn(),
+  updateAudiencePreset: vi.fn(),
+  updateCustomField: vi.fn(),
+  saveCompanyNumber: vi.fn(),
 }))
 
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
@@ -54,7 +58,10 @@ vi.mock('@/features/sales-agent/services/settings-service', async (importOrigina
 }))
 vi.mock('@/features/ai/server/agent-memory-service', async (importOriginal) => ({ ...(await importOriginal<object>()), createAgentMemory: mocks.createAgentMemory, listAgentMemories: mocks.listAgentMemories }))
 vi.mock('@/features/companies/services/company-service', async (importOriginal) => ({ ...(await importOriginal<object>()), updateCompany: mocks.updateCompany }))
-vi.mock('@/features/whatsapp/numbers/number-service', async (importOriginal) => ({ ...(await importOriginal<object>()), getCompanyNumber: mocks.getCompanyNumber }))
+vi.mock('@/features/whatsapp/numbers/number-service', async (importOriginal) => ({ ...(await importOriginal<object>()), getCompanyNumber: mocks.getCompanyNumber, saveCompanyNumber: mocks.saveCompanyNumber }))
+vi.mock('@/features/goal-types/services/goal-type-service', async (importOriginal) => ({ ...(await importOriginal<object>()), updateGoalType: mocks.updateGoalType }))
+vi.mock('@/features/audience-presets/services/audience-preset-service', async (importOriginal) => ({ ...(await importOriginal<object>()), updateAudiencePreset: mocks.updateAudiencePreset }))
+vi.mock('@/features/custom-fields/services/custom-field-service', async (importOriginal) => ({ ...(await importOriginal<object>()), updateCustomField: mocks.updateCustomField }))
 vi.mock('@/features/ai/server/settings', async (importOriginal) => ({ ...(await importOriginal<object>()), loadAiFeature: mocks.loadAiFeature, saveAiFeature: mocks.saveAiFeature }))
 
 import { errorOutcome, executeTool } from '@/features/mcp/server/tool-executor'
@@ -183,7 +190,7 @@ function routePermissions(item: Extract<McpToolDef, { kind: 'route' }>): string[
 beforeEach(() => {
   mocks.auth = owner()
   mocks.company = makeCompany()
-  for (const fn of [mocks.saveAlertSettings, mocks.saveSalesAgentSections, mocks.toggleSalesAgent, mocks.createAgentMemory, mocks.listAgentMemories, mocks.updateCompany, mocks.getCompanyNumber, mocks.loadAiFeature, mocks.saveAiFeature]) fn.mockReset()
+  for (const fn of [mocks.saveAlertSettings, mocks.saveSalesAgentSections, mocks.toggleSalesAgent, mocks.createAgentMemory, mocks.listAgentMemories, mocks.updateCompany, mocks.getCompanyNumber, mocks.loadAiFeature, mocks.saveAiFeature, mocks.updateGoalType, mocks.updateAudiencePreset, mocks.updateCustomField, mocks.saveCompanyNumber]) fn.mockReset()
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
 })
 
@@ -274,13 +281,46 @@ describe('ZC-28: caminho feliz pelo mesmo serviço da tela', () => {
     expect(outcome).toMatchObject({ ok: false, status: 422, code: 'AGENT_NAME_REQUIRED' })
   })
 
-  it('ligar/desligar o Agente Vendedor: destrutiva, exige confirmar e repassa a confirmação à rota', async () => {
-    mocks.toggleSalesAgent.mockResolvedValue({ ativo: false })
+  it('ligar/desligar o Agente Vendedor: destrutiva (exige confirmar) e NÃO presume a confirmação das conversas', async () => {
     expect((await call('agente_vendedor_situacao_alterar', { ativo: false })).ok).toBe(false)
     expect(mocks.toggleSalesAgent).not.toHaveBeenCalled()
-    const done = await call('agente_vendedor_situacao_alterar', { ativo: false, confirmar: true })
+    // O serviço real recusa sem `confirmar` quando há conversas com o agente.
+    mocks.toggleSalesAgent.mockImplementation(async (_ctx: unknown, input: { confirmar?: boolean }) => {
+      if (!input.confirmar) throw new DomainError(409, '3 conversas estão com o agente agora.', 'AGENT_HAS_CONVERSATIONS', { conversas: 3 })
+      return { ativo: false }
+    })
+    const blocked = await call('agente_vendedor_situacao_alterar', { ativo: false, confirmar: true })
+    expect(blocked).toMatchObject({ ok: false, status: 409, code: 'AGENT_HAS_CONVERSATIONS' })
+    expect(blocked.text).toContain('"conversas": 3')
+    expect(mocks.toggleSalesAgent.mock.calls[0]![1]).toEqual({ ativo: false })
+    const done = await call('agente_vendedor_situacao_alterar', { ativo: false, confirmarConversas: true, confirmar: true })
     expect(done.ok, done.text).toBe(true)
-    expect(mocks.toggleSalesAgent.mock.calls[0]![1]).toEqual({ ativo: false, confirmar: true })
+    expect(mocks.toggleSalesAgent.mock.calls[1]![1]).toEqual({ ativo: false, confirmar: true })
+  })
+
+  it('troca de número do WhatsApp: sem confirmarTroca a rota devolve 409 e o serviço recebe confirmarTroca: false', async () => {
+    mocks.saveCompanyNumber.mockImplementation(async (_ctx: unknown, input: { confirmarTroca: boolean }) => {
+      if (!input.confirmarTroca) throw new DomainError(409, 'Confirme a troca do número: os próximos envios sairão do novo número.', 'NUMBER_SWAP_CONFIRMATION_REQUIRED')
+      return { phoneNumberId: '2' }
+    })
+    const base = { wabaId: '1', phoneNumberId: '2', appId: '3', confirmar: true }
+    expect(await call('configuracoes_whatsapp_numero_salvar', base)).toMatchObject({ ok: false, status: 409, code: 'NUMBER_SWAP_CONFIRMATION_REQUIRED' })
+    expect((await call('configuracoes_whatsapp_numero_salvar', { ...base, confirmarTroca: true })).ok).toBe(true)
+  })
+
+  it('edição parcial não aplica defaults: só o nome chega ao serviço (meta, público pronto e campo personalizado)', async () => {
+    mocks.updateGoalType.mockResolvedValue({ id: IDS.branch1 })
+    mocks.updateAudiencePreset.mockResolvedValue({ id: IDS.branch1 })
+    mocks.updateCustomField.mockResolvedValue({ id: IDS.branch1 })
+    expect((await call('configuracoes_metas_editar', { id: IDS.branch1, nome: 'Novo nome' })).ok).toBe(true)
+    expect(mocks.updateGoalType.mock.calls[0]!.find((arg) => arg && typeof arg === 'object' && 'nome' in arg)).toEqual({ nome: 'Novo nome' })
+    expect((await call('configuracoes_publicos_prontos_editar', { id: IDS.branch1, nome: 'Clientes VIP' })).ok).toBe(true)
+    expect(mocks.updateAudiencePreset.mock.calls[0]!.find((arg) => arg && typeof arg === 'object' && 'nome' in arg)).toEqual({ nome: 'Clientes VIP' })
+    const field = await call('configuracoes_campos_cliente_editar', { id: IDS.branch1, usos: { lista: true } })
+    expect(field.ok, field.text).toBe(true)
+    expect(mocks.updateCustomField.mock.calls[0]!.find((arg) => arg && typeof arg === 'object' && 'usos' in arg)).toEqual({ usos: { lista: true } })
+    // O schema da ferramenta (que o modelo vê) também não preenche nada.
+    expect(tool('configuracoes_campos_cliente_editar').input.parse({ id: IDS.branch1, apresentacao: { destaque: true } })).toEqual({ id: IDS.branch1, apresentacao: { destaque: true } })
   })
 
   it('memória da empresa: com 50 ativas o serviço recusa com 409 MEMORY_LIMIT e a ferramenta devolve o erro claro', async () => {

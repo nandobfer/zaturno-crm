@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { useWatch, type UseFormReturn } from "react-hook-form"
 import { ChevronRight } from "lucide-react"
 import { AnimatePresence, motion } from "framer-motion"
@@ -11,6 +11,7 @@ import { Search } from "@/components/zaturno/search"
 import { Skeleton } from "@/components/zaturno/skeleton"
 import { Switch } from "@/components/zaturno/switch"
 import { ErrorState } from "@/components/feedback/ErrorState"
+import { urlFilterCodecs, useUrlFilters } from "@/features/cadastros/hooks/useUrlFilters"
 import type { AssistantFeatureSettings } from "@/features/ai/schemas"
 import { guideTarget } from "@/features/guides/catalog/targets"
 import { useAssistantToolCatalog } from "../../hooks/useAssistantSettings"
@@ -18,19 +19,14 @@ import { buildAssistantToolTree, confirmationLocked, filterAssistantToolTree, ne
 
 const RISK_LABELS = { read: "Leitura", write: "Altera dados", destructive: "Irreversível" } as const
 
-/** Busca da lista de ferramentas na URL (`?ferramenta=`; vazia é omitida), com `history.replaceState`. */
-const TOOL_SEARCH_PARAM = "ferramenta"
+/** Busca da lista de ferramentas na URL (`?ferramenta=`; vazia é omitida), pelo `useUrlFilters` das listas. */
+export const TOOL_SEARCH_PARAM = "ferramenta"
+const SEARCH_DEFAULTS = { [TOOL_SEARCH_PARAM]: "" }
+const SEARCH_SCHEMA = { [TOOL_SEARCH_PARAM]: urlFilterCodecs.string() }
 
 function useToolSearch(): [string, (next: string) => void] {
-    const [query, setQuery] = useState(() => (typeof window === "undefined" ? "" : (new URLSearchParams(window.location.search).get(TOOL_SEARCH_PARAM) ?? "")))
-    const change = useCallback((next: string) => {
-        setQuery(next)
-        const url = new URL(window.location.href)
-        if (next.trim()) url.searchParams.set(TOOL_SEARCH_PARAM, next)
-        else url.searchParams.delete(TOOL_SEARCH_PARAM)
-        window.history.replaceState(window.history.state, "", url)
-    }, [])
-    return [query, change]
+    const [values, setValues] = useUrlFilters(SEARCH_DEFAULTS, SEARCH_SCHEMA)
+    return [values[TOOL_SEARCH_PARAM], (next) => setValues({ [TOOL_SEARCH_PARAM]: next })]
 }
 
 /**
@@ -91,6 +87,7 @@ export function AssistantToolsSection({ form, readOnly }: { form: UseFormReturn<
                             <ToolGroup
                                 key={node.group}
                                 node={node}
+                                groupTools={tree.find((full) => full.group === node.group)?.tools ?? node.tools}
                                 disabled={new Set(disabled)}
                                 overrides={overrides}
                                 readOnly={readOnly}
@@ -107,7 +104,10 @@ export function AssistantToolsSection({ form, readOnly }: { form: UseFormReturn<
 }
 
 interface ToolGroupProps {
+    /** Grupo como aparece (com busca, só as encontradas). */
     node: AssistantToolGroupNode
+    /** O grupo inteiro: o "ligar todas" vale para ele mesmo com busca. */
+    groupTools: AssistantToolGroupNode["tools"]
     disabled: ReadonlySet<string>
     overrides: Record<string, boolean>
     readOnly: boolean
@@ -117,10 +117,10 @@ interface ToolGroupProps {
     onConfirmChange: (tool: AssistantToolGroupNode["tools"][number], confirms: boolean) => void
 }
 
-function ToolGroup({ node, disabled, overrides, readOnly, searching, onToggle, onConfirmChange }: ToolGroupProps) {
+function ToolGroup({ node, groupTools, disabled, overrides, readOnly, searching, onToggle, onConfirmChange }: ToolGroupProps) {
     const [open, setOpen] = useState(false)
     const expanded = searching || open
-    const on = node.tools.filter((tool) => !disabled.has(tool.name)).length
+    const on = groupTools.filter((tool) => !disabled.has(tool.name)).length
     return (
         <div className="rounded-md border">
             <div className="flex items-center gap-2 px-3 py-2">
@@ -129,9 +129,9 @@ function ToolGroup({ node, disabled, overrides, readOnly, searching, onToggle, o
                         <ChevronRight className="h-4 w-4" />
                     </motion.span>
                     <span className="truncate">{node.label}</span>
-                    <span className="text-xs font-normal text-muted-foreground">{searching ? `${node.tools.length} ${node.tools.length === 1 ? "encontrada" : "encontradas"}` : `${on}/${node.tools.length}`}</span>
+                    <span className="text-xs font-normal text-muted-foreground">{searching ? `${node.tools.length} ${node.tools.length === 1 ? "encontrada" : "encontradas"}` : `${on}/${groupTools.length}`}</span>
                 </button>
-                <Switch label={`Ligar todas de ${node.label}`} isLabelHidden checked={on > 0} disabled={readOnly} onCheckedChange={(value) => onToggle(node.tools.map((tool) => tool.name), !value)} />
+                <Switch label={`Ligar todas de ${node.label}`} isLabelHidden checked={on > 0} disabled={readOnly} onCheckedChange={(value) => onToggle(groupTools.map((tool) => tool.name), !value)} />
             </div>
             <AnimatePresence initial={false}>
                 {expanded && (

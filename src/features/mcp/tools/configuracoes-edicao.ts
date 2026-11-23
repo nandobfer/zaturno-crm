@@ -54,7 +54,7 @@ export const configuracoesEdicaoTools: McpToolDef[] = [
         name: "configuracoes_whatsapp_numero_salvar",
         title: "Cadastrar ou trocar o número do WhatsApp",
         description:
-            "Cadastra ou troca o número de WhatsApp da empresa (WABA, número, App ID e credenciais da Meta), validado na Meta antes de gravar. Token, App Secret e PIN vazios mantêm os atuais; nunca são devolvidos. Trocar de número exige confirmarTroca: true.",
+            "Cadastra ou troca o número de WhatsApp da empresa (WABA, número, App ID e credenciais da Meta), validado na Meta antes de gravar. Token, App Secret e PIN vazios mantêm os atuais; nunca são devolvidos. Trocar de número ou de WABA falha com NUMBER_SWAP_CONFIRMATION_REQUIRED: avise a pessoa que os próximos envios sairão do novo número e, só se ela concordar, repita com confirmarTroca: true (nunca na primeira chamada).",
         dominio: "configuracoes",
         risco: "destructive",
         permissoes: ["settings.whatsapp.edit"],

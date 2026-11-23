@@ -34,7 +34,8 @@ nos dados gravados"); a auditoria antiga fica como histórico.
 
 Pelo assistente e pelo MCP (ZC-28, `sales_agent.configure`, mesmas rotas e serviços da tela): `agente_vendedor_config_ler`
 e `agente_vendedor_config_salvar` (seção por seção — o mesmo `PATCH /settings/sales-agent`, só as enviadas),
-`agente_vendedor_situacao_alterar` (destrutiva; a confirmação vira `confirmar: true` no toggle), fichas
+`agente_vendedor_situacao_alterar` (destrutiva; desligar com conversas em andamento devolve 409 `AGENT_HAS_CONVERSATIONS` com o
+total, e só `confirmarConversas: true`, depois do aceite da pessoa, vira `confirmar: true` no toggle), fichas
 (`agente_vendedor_fichas_listar`/`_ficha_salvar`/`_ficha_excluir`), documentos da base de conhecimento (listar, ativar ou
 desativar, reprocessar, excluir; upload só pela tela) e memórias da empresa (`agente_vendedor_memorias_*`, 50 ativas, 409
 `MEMORY_LIMIT`). Simulador e sugestões de IA ficam só na tela. Memórias globais: ver `ai.md`.

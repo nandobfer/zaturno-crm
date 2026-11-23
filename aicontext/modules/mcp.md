@@ -431,6 +431,10 @@ dono). Quem quiser só leitura emite o token em modo leitura.
 
 #### Escrita das configurações (ZC-28)
 
+Edição parcial (`*_editar`) muda só os campos enviados: os schemas de edição de meta, público pronto e campo
+personalizado (inclusive `usos` e `apresentacao`) não têm `.default()`, então um campo ausente nunca reativa, apaga a
+descrição ou desliga um uso. A tela, que envia o formulário inteiro, não muda.
+
 Cada ferramenta espelha a rota da tela: a rota resolve a empresa (404), confere a permissão (403), valida com o schema da
 feature e audita com antes/depois e a origem (`mcp` ou `assistente`). O retorno é o estado salvo; a descrição orienta o
 modelo a ler antes, propor a mudança e confirmar com a pessoa, citando a aba da tela (`/{empresa}/configuracoes?secao=…`).
@@ -438,7 +442,7 @@ modelo a ler antes, propor a mudança e confirmar com a pessoa, citando a aba da
 | Ferramenta | Risco | Permissão | Rota espelhada |
 |---|---|---|---|
 | `configuracoes_whatsapp_numero` | leitura | `settings.whatsapp.view` | `GET …/settings/whatsapp/number` (segredos só como `accessTokenConfigurado`/`appSecretConfigurado`) |
-| `configuracoes_whatsapp_numero_salvar` | **destrutiva** | `settings.whatsapp.edit` | `PUT …/settings/whatsapp/number` (segredos: `accessToken`, `appSecret`, `twoStepPin`) |
+| `configuracoes_whatsapp_numero_salvar` | **destrutiva** | `settings.whatsapp.edit` | `PUT …/settings/whatsapp/number` (segredos: `accessToken`, `appSecret`, `twoStepPin`; trocar número/WABA sem `confirmarTroca` → 409 `NUMBER_SWAP_CONFIRMATION_REQUIRED`, e o modelo só repete com `confirmarTroca: true` depois de avisar a pessoa; o cartão de confirmação mostra a troca) |
 | `configuracoes_whatsapp_numero_remover` | **destrutiva** | `settings.whatsapp.edit` | `DELETE …/settings/whatsapp/number` |
 | `configuracoes_whatsapp_numero_atualizar` | escrita | `settings.whatsapp.view` | `POST …/settings/whatsapp/number/refresh` |
 | `configuracoes_whatsapp_confirmacao_leitura_salvar` | escrita | `settings.whatsapp.edit` | `PUT …/settings/whatsapp/read-receipt` |
@@ -475,7 +479,7 @@ modelo a ler antes, propor a mudança e confirmar com a pessoa, citando a aba da
 |---|---|---|---|
 | `agente_vendedor_config_ler` | leitura | `sales_agent.configure` | `GET …/settings/sales-agent` |
 | `agente_vendedor_config_salvar` | escrita | `sales_agent.configure` | `PATCH …/settings/sales-agent` (só as seções enviadas; `AGENT_NAME_REQUIRED`) |
-| `agente_vendedor_situacao_alterar` | **destrutiva** | `sales_agent.configure` | `POST …/sales-agent/toggle` (a confirmação do chat/`confirmar` vira `confirmar: true` no corpo) |
+| `agente_vendedor_situacao_alterar` | **destrutiva** | `sales_agent.configure` | `POST …/sales-agent/toggle`. A confirmação da ação não presume a das conversas: desligar com conversas em andamento → 409 `AGENT_HAS_CONVERSATIONS` com o total; só `confirmarConversas: true` (depois do aceite da pessoa, e visível no cartão) vira `confirmar: true` no corpo |
 | `agente_vendedor_fichas_listar` · `_ficha_salvar` · `_ficha_excluir` | leitura · escrita · **destrutiva** | `sales_agent.configure` | `…/sales-agent/cards[/{familia}]` |
 | `agente_vendedor_documentos_listar` · `_documento_editar` · `_documento_reprocessar` · `_documento_excluir` | leitura · escrita · escrita · **destrutiva** | `sales_agent.configure` | `…/sales-agent/knowledge/**` (upload só pela tela) |
 | `agente_vendedor_memorias_listar` · `_criar` · `_editar` · `agente_vendedor_memoria_excluir` | leitura · escrita · escrita · **destrutiva** | `sales_agent.configure` | `…/sales-agent/memories/**` (50 por escopo, 409 `MEMORY_LIMIT`) |

@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { framerMotionMock } from '../../helpers/framer-motion'
 import { DEFAULT_ASSISTANT_FEATURE, type AssistantFeatureSettings } from '@/features/ai/schemas'
 import { filterAssistantToolTree, buildAssistantToolTree, type AssistantToolMetaDto } from '@/features/assistant/tool-tree'
@@ -30,7 +30,13 @@ import { AssistantToolsSection } from '@/features/assistant/components/settings/
 
 function Harness() {
   const form = useForm<AssistantFeatureSettings>({ defaultValues: DEFAULT_ASSISTANT_FEATURE })
-  return <AssistantToolsSection form={form} readOnly={false} />
+  const disabled = useWatch({ control: form.control, name: 'disabledTools' })
+  return (
+    <>
+      <AssistantToolsSection form={form} readOnly={false} />
+      <output data-testid="disabled-tools">{[...disabled].sort().join(',')}</output>
+    </>
+  )
 }
 
 function renderSection() {
@@ -73,6 +79,14 @@ describe('busca da lista de ferramentas (ZC-28)', () => {
     renderSection()
     expect(await screen.findByText('Salvar configuração do Agente Vendedor')).toBeTruthy()
     expect(((await screen.findByRole('searchbox')) as HTMLInputElement).value).toBe('agente vendedor')
+  })
+
+  it('com busca ativa, "Ligar todas" do grupo vale para o grupo inteiro (não só as encontradas)', async () => {
+    renderSection()
+    fireEvent.change(await screen.findByRole('searchbox'), { target: { value: 'whatsapp' } })
+    expect(screen.queryByText('Salvar configuração do Agente Vendedor')).toBeNull()
+    fireEvent.click(screen.getByRole('switch', { name: 'Ligar todas de Configurações' }))
+    expect(screen.getByTestId('disabled-tools').textContent).toBe('agente_vendedor_config_salvar,configuracoes_whatsapp_numero_salvar')
   })
 
   it('o filtro procura também na descrição e no rótulo do grupo, preservando a ordem', () => {

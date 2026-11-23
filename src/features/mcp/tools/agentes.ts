@@ -53,16 +53,19 @@ const salesAgentTools: McpToolDef[] = [
         name: "agente_vendedor_situacao_alterar",
         title: "Ligar ou desligar o Agente Vendedor",
         description:
-            "Liga ou desliga o Agente Vendedor da empresa (muda quem responde aos clientes no WhatsApp). Ligar falha com AGENT_MISSING_REQUIREMENTS se faltar algo; ao desligar, as conversas com o agente vão para o vendedor de cada cliente ou para o Bolsão.",
+            "Liga ou desliga o Agente Vendedor da empresa (muda quem responde aos clientes no WhatsApp). Ligar falha com AGENT_MISSING_REQUIREMENTS se faltar algo. Desligar com conversas em andamento falha com AGENT_HAS_CONVERSATIONS e o total: conte à pessoa quantas conversas vão para o vendedor de cada cliente ou para o Bolsão e, só se ela concordar, repita com confirmarConversas: true.",
         dominio: "configuracoes",
         risco: "destructive",
         permissoes: ["sales_agent.configure"],
-        input: z.object({ ativo: salesAgentToggleSchema.shape.ativo }),
+        input: z.object({
+            ativo: salesAgentToggleSchema.shape.ativo,
+            confirmarConversas: z.boolean().optional().describe("Só depois de AGENT_HAS_CONVERSATIONS e do aceite da pessoa: as conversas em andamento vão para o vendedor de cada cliente ou para o Bolsão"),
+        }),
         method: "POST",
         path: "/[slug]/settings/sales-agent/toggle",
         load: () => import("@/app/api/[slug]/settings/sales-agent/toggle/route"),
-        // A ação já foi confirmada (destrutiva): desligar com conversas em andamento segue sem novo 409.
-        request: ({ ativo }) => ({ body: { ativo, confirmar: true } }),
+        // A confirmação específica da tela (o total de conversas) não é presumida: só vai com `confirmarConversas`.
+        request: ({ ativo, confirmarConversas }) => ({ body: { ativo, ...(confirmarConversas ? { confirmar: true } : {}) } }),
     }),
     routeTool({
         name: "agente_vendedor_fichas_listar",

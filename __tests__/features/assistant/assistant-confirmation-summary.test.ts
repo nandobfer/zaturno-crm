@@ -43,4 +43,11 @@ describe('resumo da ação a confirmar', () => {
     expect(summary).not.toContain('segredo')
     for (const call of resolve.mock.calls) expect(JSON.stringify(call)).not.toContain('segredo')
   })
+
+  it('ZC-28: o que a tela confirmava num diálogo próprio aparece no cartão (desligar com conversas, trocar número)', async () => {
+    const off = await describeAction({ name: 'agente_vendedor_situacao_alterar', title: 'Ligar ou desligar o Agente Vendedor', label: 'x' }, { ativo: false, confirmarConversas: true }, identity, async () => null)
+    expect(off).toBe('Ligar ou desligar o Agente Vendedor\nLigado: não\nPassar as conversas em andamento ao vendedor de cada cliente ou ao Bolsão: sim')
+    const swap = await describeAction({ name: 'configuracoes_whatsapp_numero_salvar', title: 'Trocar número', label: 'x' }, { wabaId: '1', confirmarTroca: true }, identity, async () => null)
+    expect(swap).toContain('Trocar o número (os próximos envios sairão do novo número): sim')
+  })
 })

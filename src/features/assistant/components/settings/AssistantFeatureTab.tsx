@@ -17,7 +17,7 @@ import { ASSISTANT_SECTIONS, type AssistantSection } from "../../constants"
 import { assistantKeys } from "../../hooks/useAssistantSessions"
 import { useAssistantCatalogRealtime } from "../../hooks/useAssistantSettings"
 import { AssistantGeneralSection } from "./AssistantGeneralSection"
-import { AssistantToolsSection } from "./AssistantToolsSection"
+import { AssistantToolsSection, TOOL_SEARCH_PARAM } from "./AssistantToolsSection"
 import { AssistantMcpSection } from "./AssistantMcpSection"
 import { AssistantSkillsSection } from "./AssistantSkillsSection"
 import { AssistantMemoriesSection } from "./AssistantMemoriesSection"
@@ -42,6 +42,8 @@ function useSection(): [AssistantSection, (next: AssistantSection) => void] {
         const url = new URL(window.location.href)
         if (next === "geral") url.searchParams.delete("secao")
         else url.searchParams.set("secao", next)
+        // A busca da lista de ferramentas só vale na própria seção.
+        if (next !== "ferramentas") url.searchParams.delete(TOOL_SEARCH_PARAM)
         window.history.replaceState(window.history.state, "", url)
     }, [])
     return [section, select]
