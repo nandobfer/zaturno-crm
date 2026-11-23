@@ -119,7 +119,7 @@ export async function ensureCompanyRoles(companyId: string, actor?: Actor): Prom
     const cloneByOrigin = new Map<string, string>()
     try {
         const globals = await loadGlobalRoleRows()
-        const owner = await resolveOwnerRoleRow(company, globals)
+        const owner = await resolveOwnerRoleRow({ companyId, criadaPor: company.criadaPor ?? null }, globals)
         const teto = ceilingOf(owner)
         const ignorados = new Set((company.perfisIgnorados ?? []).map(String))
         // Tentativa anterior interrompida: os clones que já existem são reaproveitados, nunca duplicados.

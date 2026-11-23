@@ -41,7 +41,7 @@ export function CompanyRoleSyncBanner({ role, canRestore }: CompanyRoleSyncBanne
             <motion.div key={role.origem} variants={fadeUp} initial="hidden" animate="visible" exit="hidden">
                 {role.origem === "dono" && (
                     <Alert appearance="information" title="Perfil do dono da empresa">
-                        É o perfil global de quem criou a empresa. Aqui ele é só para leitura, mas pode ser dado aos usuários desta empresa — e vale só dentro dela.
+                        É o perfil de referência de quem criou a empresa. Aqui ele é só para leitura, mas pode ser dado aos usuários desta empresa — e vale só dentro dela.
                     </Alert>
                 )}
                 {role.origem === "sincronizado" && (

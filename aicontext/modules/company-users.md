@@ -88,9 +88,10 @@ Serviço `src/features/company-users/services/company-user-service.ts`; schemas 
 
 ### Regras
 
-- Perfis que uma empresa dá: **os perfis da própria empresa mais o perfil do dono** (D3), ativos; qualquer outro
-  global nos perfis **acrescentados** → 400 `INVALID_ROLE` (o que o vínculo já tinha continua aceito), além da regra
-  de concessão do perfix (`resolveRoles` com o `companyId` do vínculo → 403 `ROLE_ESCALATION`).
+- Perfis que uma empresa dá: **os perfis da própria empresa abaixo do perfil de referência do dono mais o próprio
+  perfil do dono** (D3), ativos; qualquer outro global nos perfis **acrescentados** → 400 `INVALID_ROLE` (o que o
+  vínculo já tinha continua aceito), além da regra de concessão do perfix (`resolveRoles` com o `companyId` do
+  vínculo → 403 `ROLE_ESCALATION`).
   `GET /api/{slug}/users/options` lista esse conjunto (com o bloqueio do perfix), mais regionais e filiais da empresa.
 - Filiais/regionais só desta empresa (`validateCompanyLinks` com o `companyId` da rota).
 - Ninguém altera nem remove o **próprio** vínculo (409 `SELF_LINK`/`SELF_UNLINK`) e ninguém mexe em quem tem perfil
@@ -149,11 +150,15 @@ moldados nos de `src/features/roles/` (que continuam sendo os perfis globais da 
 
 ### Nascimento (bootstrap, D2/D3)
 
-- **Teto**: o perfil global ativo mais alto de `Company.criadaPor`; sem `criadaPor` (empresa criada pela Administração)
-  ou sem perfil ativo, o Administrador (`*` de `BOOTSTRAP_ROLES`).
+- **Teto = perfil de referência do dono**: o perfil ativo mais alto de `Company.criadaPor` **dentro da empresa** —
+  os perfis com `companyId` dela no vínculo (`users.atribuicao.extra.empresas[].cargos`), carregados por
+  `withCompanyRoles` (que já descarta inativo e perfil de outra empresa). Sem perfil da empresa no vínculo, o global
+  ativo mais alto dele; sem `criadaPor` (empresa criada pela Administração) ou sem perfil ativo, o Administrador
+  (`*` de `BOOTSTRAP_ROLES`).
 - Cada global ativo **abaixo do teto** vira um perfil da empresa (`origemRoleId`, `sincronizado: true`,
   `posicaoHierarquia` = posição do global), com permissões sem Administração/Integrações e escopo `empresa` forçado.
-  O perfil do próprio dono **não** é clonado: ele aparece na lista em **leitura** e é selecionável em Usuários.
+  O perfil do próprio dono **não** é clonado: quando ele é global, aparece na lista em **leitura**; quando é um perfil
+  da empresa, aparece uma única vez como o próprio topo, sem clone duplicado.
 - Depois de criar os clones, os vínculos **desta** empresa que apontavam para um global clonado passam a apontar para
   o clone (P4); cada troca é auditada. Vínculo que falhar fica no global (que continua valendo) e vai para o log.
 - `companies.perfisIniciadosEm` ("pronto") só é gravado ao concluir. O trabalho roda sob uma trava com prazo
@@ -187,10 +192,12 @@ moldados nos de `src/features/roles/` (que continuam sendo os perfis globais da 
 
 ### Lista, formulário e regras
 
-- Lista: perfil do dono no topo (selo "Do dono", só "Visualizar"), depois os da empresa na ordem dela; selos
-  "Sincronizado" x "Da empresa"; coluna de membros conta só os vínculos **desta** empresa; busca e status na URL.
-  Arrastar é otimista, com reversão e toast em falha. Estados de carregando, erro ("Tentar novamente") e vazio
-  (com "Novo perfil" só para quem edita).
+- Lista: o **perfil de referência do dono** no topo (selo "Do dono", só "Visualizar"), depois **só os perfis
+  estritamente abaixo dele**, na ordem da empresa; selos "Sincronizado" x "Da empresa"; coluna de membros conta só
+  os vínculos **desta** empresa; busca e status na URL. Perfil no mesmo nível ou acima do dono não aparece na lista,
+  não abre no detalhe (`GET /api/{slug}/roles/{id}` → 404 `ROLE_NOT_FOUND`) e não entra nas opções de Usuários;
+  `total` é o que foi exibido. Arrastar é otimista, com reversão e toast em falha. Estados de carregando, erro
+  ("Tentar novamente") e vazio (com "Novo perfil" só para quem edita).
 - Formulário: abas Geral, Permissões e Log; "Restringir por empresa" marcado e travado; árvore de permissões sem
   Administração/Integrações e, ao criar/editar, só as chaves que quem edita tem (`companyRoleTree`).
 - **Quem edita só os perfis abaixo do seu** perfil mais alto nesta empresa (P2); o próprio nível, os de cima e o

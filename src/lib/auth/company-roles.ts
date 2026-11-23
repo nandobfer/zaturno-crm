@@ -1,9 +1,8 @@
-import type { RoleLike } from "@nandobfer/perfix"
 import type { CompanyLink } from "./assignment"
 import { getRolesByIds, type CrmRoleLike } from "./access"
 
-/** Vínculo com os perfis da empresa já carregados (só os ativos). */
-export type CompanyLinkWithRoles<T extends CompanyLink = CompanyLink> = T & { roles: RoleLike[] }
+/** Vínculo com os perfis da empresa já carregados (só os ativos, com a empresa dona). */
+export type CompanyLinkWithRoles<T extends CompanyLink = CompanyLink> = T & { roles: CrmRoleLike[] }
 
 /**
  * Carrega, numa consulta só, os perfis por empresa (ZC-17) de cada vínculo. Perfil inativo ou excluído
@@ -17,6 +16,6 @@ export async function withCompanyRoles<T extends CompanyLink>(links: readonly T[
         ...link,
         roles: (link.cargos ?? [])
             .map((id) => byId.get(id))
-            .filter((role): role is CrmRoleLike => Boolean(role) && (!role!.companyId || role!.companyId === String(link.companyId))) as RoleLike[],
+            .filter((role): role is CrmRoleLike => Boolean(role) && (!role!.companyId || role!.companyId === String(link.companyId))),
     }))
 }

@@ -134,4 +134,16 @@ describe('nascimento dos perfis da empresa (ZC-26, D2 + D3)', () => {
     await ensureCompanyRoles(COMPANY)
     expect(cloneOf(ids.gerente!)).toMatchObject({ slug: 'gerente-global', sincronizado: true })
   })
+
+  it('teto = perfil do dono DENTRO da empresa quando o vínculo dele tem um perfil dela', async () => {
+    const ids = seedGlobalRoles()
+    env.Company.seed({ _id: COMPANY, criadaPor: OWNER, perfisIniciadosEm: null, perfisIgnorados: [] })
+    env.User.seed({ _id: OWNER, authId: 'auth-dono' })
+    const [local] = env.Role.seed({ companyId: COMPANY, slug: 'gerente-local', nome: 'Gerente local', permissoes: [], escopos: ['empresa'], ativo: true, origemRoleId: null, sincronizado: false, posicaoHierarquia: 2 })
+    env.assignments.set('auth-dono', { roles: [ids.admin!], extra: { empresas: [{ companyId: COMPANY, filiais: [], regionais: [], cargos: [local!._id] }] } })
+
+    expect(await ensureCompanyRoles(COMPANY)).toMatchObject({ iniciados: true, criados: 2 })
+    expect(clones().filter((row) => row.sincronizado).map((row) => row.slug).sort()).toEqual(['supervisor', 'vendedor'])
+    expect(cloneOf(ids.gerente!)).toBeUndefined()
+  })
 })
