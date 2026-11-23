@@ -23,7 +23,7 @@ import type { ViewAsBranchOption, ViewAsEventInput, ViewAsRoleOption, ViewAsUser
 /** Perfis ATIVOS na ordem da hierarquia. */
 export async function listViewAsRoles(): Promise<ViewAsRoleOption[]> {
     await dbConnect()
-    const rows = await Role.find({ ativo: true }).select("_id").lean()
+    const rows = await Role.find({ ativo: true, companyId: null }).select("_id").lean()
     const roles = resolveUserRoles(await getRolesByIds(rows.map((row) => String(row._id))))
     return roles
         .filter((role) => role.ativo !== false)

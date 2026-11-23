@@ -16,6 +16,9 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/features/company-plan/services/plan-limits', () => planLimitsBlockingMock())
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
+// ZC-26: o nascimento dos perfis da empresa tem teste próprio; aqui só o encaixe depois da conta criada.
+const bootstrapRoles = vi.hoisted(() => vi.fn())
+vi.mock('@/features/company-roles/services/company-role-bootstrap', () => ({ bootstrapCompanyRolesAfterCreate: bootstrapRoles }))
 vi.mock('@/lib/db/models/User', () => ({
   User: {
     exists: mocks.exists,
@@ -120,6 +123,8 @@ describe('autocadastro com a empresa (ZC-11)', () => {
     expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'Usuario', depois: expect.objectContaining({ empresas: [EMPRESA], origem: 'autocadastro' }) }))
     expect(JSON.stringify(mocks.recordAudit.mock.calls)).not.toContain('S3nhaForte!')
     expect(mocks.removeCompany).not.toHaveBeenCalled()
+    // ZC-26: só depois da conta criada (o teto é o perfil do dono) os perfis da empresa nascem.
+    expect(bootstrapRoles).toHaveBeenCalledWith(EMPRESA, { userId: 'p-novo', authId: 'p-novo' })
   })
 
   it('e-mail já cadastrado → 409 EMAIL_TAKEN sem criar a empresa', async () => {

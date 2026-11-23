@@ -10,6 +10,8 @@ interface RoleScopeSelectorProps {
     value: readonly string[]
     onChange: (next: ScopeName[]) => void
     disabled?: boolean
+    /** Escopos sempre marcados e travados (perfis da empresa restringem `empresa`, ZC-26). */
+    lockedScopes?: readonly ScopeName[]
 }
 
 /**
@@ -19,7 +21,7 @@ interface RoleScopeSelectorProps {
  * Escopo com dependência (`filial` → `empresa`) só habilita com o requisito marcado; desmarcar
  * o requisito desmarca o dependente.
  */
-export function RoleScopeSelector({ value, onChange, disabled }: RoleScopeSelectorProps) {
+export function RoleScopeSelector({ value, onChange, disabled, lockedScopes = [] }: RoleScopeSelectorProps) {
     const selecionados = new Set(value)
 
     const toggle = (name: ScopeName, checked: boolean) => {
@@ -37,6 +39,7 @@ export function RoleScopeSelector({ value, onChange, disabled }: RoleScopeSelect
                     const def = scopes.defs[name]
                     const requisito = SCOPE_DEPENDENCIES[name]
                     const bloqueado = requisito !== undefined && !selecionados.has(requisito)
+                    const travado = lockedScopes.includes(name)
                     return (
                         <Checkbox
                             key={name}
@@ -46,11 +49,12 @@ export function RoleScopeSelector({ value, onChange, disabled }: RoleScopeSelect
                                 <>
                                     {def.description}
                                     {bloqueado && requisito && <> — exige a restrição por {scopes.defs[requisito].label.toLowerCase()}</>}
+                                    {travado && (name === "empresa" ? <> — sempre ligado nos perfis da empresa</> : <> — você tem essa restrição, então o perfil também precisa ter</>)}
                                 </>
                             }
-                            checked={selecionados.has(name)}
+                            checked={travado || selecionados.has(name)}
                             onCheckedChange={(checked) => toggle(name, checked === true)}
-                            disabled={disabled || bloqueado}
+                            disabled={disabled || bloqueado || travado}
                         />
                     )
                 })}

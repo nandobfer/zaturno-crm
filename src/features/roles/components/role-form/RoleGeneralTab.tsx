@@ -30,6 +30,8 @@ interface RoleGeneralTabProps {
     /** Membros selecionados sem filial em alguma empresa, com o escopo `filial` restrito. */
     membrosSemFilial: number
     onReviewMembers: () => void
+    /** Escopos sempre marcados e travados (perfis da empresa, ZC-26). */
+    lockedScopes?: readonly ScopeName[]
 }
 
 /** Aba Geral do formulário de perfil (copiada do `RoleForm` do Smart Desk). */
@@ -47,6 +49,7 @@ export function RoleGeneralTab({
     isAdminRole,
     membrosSemFilial,
     onReviewMembers,
+    lockedScopes,
 }: RoleGeneralTabProps) {
     return (
         <>
@@ -108,7 +111,7 @@ export function RoleGeneralTab({
                 data-invalid={errors.escopos ? "true" : undefined}
                 className={cn("rounded-md", errors.escopos && "outline outline-1 outline-offset-4 outline-(--sp-border-danger)")}
             >
-                <RoleScopeSelector value={escopos} onChange={onEscoposChange} disabled={salvando || camposBloqueados || isAdminRole} />
+                <RoleScopeSelector value={escopos} onChange={onEscoposChange} disabled={salvando || camposBloqueados || isAdminRole} lockedScopes={lockedScopes} />
             </div>
             <FieldError id="escopos-error" error={errors.escopos?.message ?? (errors.escopos ? "Escopo desconhecido" : undefined)} />
 

@@ -5,7 +5,7 @@ import { User } from "@/lib/db/models/User"
 import { recordAudit } from "@/lib/audit/record"
 import { DomainError } from "@/lib/auth/company-route"
 import { resolveCompanyAccess, type CompanyContext } from "@/lib/auth/context"
-import { getRolesByIds } from "@/lib/auth/access"
+import { getGlobalRolesByIds } from "@/lib/auth/access"
 import { buildCrmAssignment, companyLinksOf, type CompanyLink, type CrmAssignment } from "@/lib/auth/assignment"
 import { getCompanyLogoUrl } from "@/lib/companies/logo"
 import { publishCompanyEvent } from "@/lib/pusher/channels"
@@ -14,7 +14,8 @@ import { listBranches } from "@/features/companies/services/branch-service"
 import { listRegions } from "@/features/companies/services/region-service"
 import { createProfileWithAccount, getAssignment, listAssignments, setAssignment } from "@/features/users/services/account-admin"
 import { forgetCompanyMembersCache } from "@/features/users/services/company-members"
-import { hierarchyRoles, listAssignableRoles, resolveRoles, rolesMap, validateCompanyLinks } from "@/features/users/services/user-admin-service"
+import { hierarchyRoles, resolveRoles, rolesMap, validateCompanyLinks } from "@/features/users/services/user-admin-service"
+import { companyRoleOptionIds, listCompanyRoleOptions } from "@/features/company-roles/services/company-role-service"
 import { assertUsersFit, notifyTotalChanged } from "@/features/company-plan/services/plan-limits"
 import { COMPANY_USERS_EVENT } from "../constants"
 import type { CompanyUserCreateInput, CompanyUserLinkInput, CompanyUserLinkUpdate } from "../schemas"
@@ -27,8 +28,9 @@ import type { CompanyUserDto, CompanyUserLinkResult, CompanyUserLookupDto, Compa
  *   global (só os perfis desta empresa);
  * - editar = perfis, regionais e filiais DESTA empresa; remover = tira só o vínculo (conta e outras empresas
  *   intactas);
- * - perfis por empresa só podem restringir o escopo `empresa` e passam pela regra de concessão do perfix;
- *   ninguém mexe em quem tem perfil acima (globais + desta empresa) nem no próprio vínculo.
+ * - perfis que a empresa dá (ZC-26): só os perfis DA EMPRESA e o perfil do dono, sempre com a regra de concessão
+ *   do perfix; valem só dentro desta empresa (D1). Ninguém mexe em quem tem perfil acima (globais + desta empresa)
+ *   nem no próprio vínculo.
  */
 
 const HIERARCHY_MESSAGE = "Este usuário tem um perfil acima do seu"
@@ -44,11 +46,6 @@ interface ProfileRow {
 }
 
 const PROFILE_FIELDS = "_id authId nome email ativo fotoKey ultimoAcesso"
-
-/** Perfil que pode ser dado por uma empresa: só os que restringem o escopo `empresa` (mesma regra do autocadastro). */
-export function isCompanyAssignableRole(role: RoleLike): boolean {
-    return role.ativo !== false && resolveCompanyAccess([role]) === "linked"
-}
 
 const chip = (roles: ReadonlyMap<string, RoleLike>) => (id: string): RoleChipDto => {
     const role = roles.get(id)
@@ -66,7 +63,10 @@ function canManage(ctx: CompanyContext, assignment: CrmAssignment, roles: Readon
 
 async function toDto(ctx: CompanyContext, profile: ProfileRow, assignment: CrmAssignment, roles: ReadonlyMap<string, RoleLike>): Promise<CompanyUserDto> {
     const link = linkOf(assignment, ctx.companyId)
-    const globais = assignment.roles.map((id) => roles.get(id)).filter((role): role is RoleLike => Boolean(role) && role!.ativo !== false)
+    // Só os GLOBAIS decidem o acesso a outras empresas (D1, ZC-26): um perfil da empresa aqui nunca dá "all".
+    const globais = assignment.roles
+        .map((id) => roles.get(id))
+        .filter((role): role is RoleLike => Boolean(role) && role!.ativo !== false && !(role as { companyId?: string | null }).companyId)
     return {
         id: String(profile._id),
         nome: profile.nome,
@@ -121,10 +121,10 @@ export async function lookupCompanyUser(ctx: CompanyContext, email: string): Pro
     }
 }
 
-/** Perfis que esta empresa pode dar (com o bloqueio do perfix) e as regionais e filiais dela. */
+/** Perfis que esta empresa pode dar — os dela + o do dono (com o bloqueio do perfix) — e as regionais e filiais dela. */
 export async function companyUserOptions(ctx: CompanyContext): Promise<CompanyUserOptionsDto> {
     const [roles, branches, regions] = await Promise.all([
-        listAssignableRoles(ctx.auth, isCompanyAssignableRole),
+        listCompanyRoleOptions(ctx),
         listBranches(ctx.companyId),
         listRegions(ctx.companyId),
     ])
@@ -132,17 +132,17 @@ export async function companyUserOptions(ctx: CompanyContext): Promise<CompanyUs
 }
 
 /**
- * Perfis pedidos para o vínculo: todos existentes, ativos e restritos à empresa (400 `INVALID_ROLE`), e
- * concedíveis por quem pede (403 `ROLE_ESCALATION`, regra do perfix).
+ * Perfis pedidos para o vínculo (ZC-26): os ACRESCENTADOS precisam ser perfis ativos desta empresa ou o do dono (400
+ * `INVALID_ROLE`); os que o vínculo já tinha continuam aceitos. Tudo passa pela regra de concessão do perfix (403
+ * `ROLE_ESCALATION`).
  */
 async function resolveCompanyRoles(ctx: CompanyContext, requested: string[], current: readonly string[]): Promise<string[]> {
-    const loaded = await getRolesByIds(requested)
-    const valid = requested.every((id) => {
-        const role = loaded.find((item) => item.id === id)
-        return role ? isCompanyAssignableRole(role) : false
-    })
-    if (!valid) throw new DomainError(400, "Escolha perfis ativos que restrinjam o acesso às empresas vinculadas", "INVALID_ROLE")
-    return (await resolveRoles(ctx.auth, requested, current)) ?? [...current]
+    const atuais = new Set(current)
+    const permitidos = await companyRoleOptionIds(ctx)
+    if (!requested.every((id) => atuais.has(id) || permitidos.has(id))) {
+        throw new DomainError(400, "Escolha perfis ativos desta empresa", "INVALID_ROLE")
+    }
+    return (await resolveRoles(ctx.auth, requested, current, ctx.companyId)) ?? [...current]
 }
 
 async function buildLink(ctx: CompanyContext, input: CompanyUserLinkUpdate, current: readonly string[]): Promise<CompanyLink> {
@@ -241,6 +241,6 @@ export async function unlinkCompanyUser(ctx: CompanyContext, id: string): Promis
     await setAssignment(profile.authId, next)
     await audit(ctx, id, "ATUALIZAR", { empresa: ctx.companyId, vinculo: linkSnapshot(link) }, { empresa: null })
     await afterChange(ctx, id, "desvincular")
-    const globais = (await getRolesByIds(current.roles)).filter((role) => role.ativo !== false)
+    const globais = (await getGlobalRolesByIds(current.roles)).filter((role) => role.ativo !== false)
     return { id, continuaComAcesso: resolveCompanyAccess(globais) === "all" }
 }

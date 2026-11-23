@@ -108,6 +108,7 @@ export const COMPANY_NAV: readonly NavSectionDef[] = [
             { href: "/clientes", label: "Clientes", title: PAGE_TITLES.clients, icon: Contact, requires: ["clients.view"] },
             { href: "/empresa", label: "Empresa", title: PAGE_TITLES.companyData, icon: Building2, requires: ["company.data.view", "company.branches.edit", "company.branches.import"] },
             { href: "/usuarios", label: "Usuários", title: PAGE_TITLES.companyUsers, icon: Users, requires: ["company.users.view"] },
+            { href: "/perfis", label: "Perfis", title: PAGE_TITLES.companyRoles, icon: ShieldCheck, requires: ["company.roles.view"] },
         ],
     },
     {

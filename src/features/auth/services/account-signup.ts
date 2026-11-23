@@ -6,6 +6,7 @@ import { buildCrmAssignment } from "@/lib/auth/assignment"
 import { logger } from "@/lib/logger"
 import { createProfileWithAccount, newAccountIds } from "@/features/users/services/account-admin"
 import { assertSlugAvailable, createCompany, removeCompanyAfterFailedSetup } from "@/features/companies/services/company-service"
+import { bootstrapCompanyRolesAfterCreate } from "@/features/company-roles/services/company-role-bootstrap"
 import type { SignUpInput, SignUpWithCompanyInput } from "../schemas"
 import { LEGAL_VERSION_OUTDATED_CODE, LEGAL_VERSION_OUTDATED_MESSAGE } from "@/features/legal/constants"
 import { signupRequirements, signupRoleIds } from "./signup-settings"
@@ -97,6 +98,7 @@ export async function registerAccountWithCompany(input: SignUpWithCompanyInput):
     const ids = newAccountIds()
     const actor = { userId: String(ids._id), authId: ids.authId }
     const company = await createCompany({ nome: input.empresa.nome, slug: input.empresa.slug, ativa: true }, actor, { criadaPor: actor.userId })
+    let conta: { id: string; email: string }
     try {
         const aceitoEm = new Date()
         const row = await createProfileWithAccount(
@@ -105,12 +107,15 @@ export async function registerAccountWithCompany(input: SignUpWithCompanyInput):
             "self-signup",
         )
         await auditSelfCreated(row, roles, "autocadastro", { versao: versaoTermos, aceitoEm: aceitoEm.toISOString() }, [company.id])
-        return { id: String(row._id), email: row.email, companyId: company.id, slug: company.slug }
+        conta = { id: String(row._id), email: row.email }
     } catch (error) {
         await removeCompanyAfterFailedSetup(company.id, actor, "falha ao criar a conta do autocadastro")
         if (isDuplicateKey(error)) throw new DomainError(409, DUPLICATE_ACCOUNT_MESSAGE, "EMAIL_TAKEN")
         throw error
     }
+    // ZC-26: só agora o dono existe (teto = perfil dele). Falha não desfaz o cadastro: a tela de perfis refaz.
+    await bootstrapCompanyRolesAfterCreate(company.id, actor)
+    return { ...conta, companyId: company.id, slug: company.slug }
 }
 
 export interface GoogleProfileInput {

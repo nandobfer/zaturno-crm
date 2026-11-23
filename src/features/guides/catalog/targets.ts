@@ -32,6 +32,7 @@ export const GUIDE_ATTRIBUTE = "data-guide"
 
 const DASHBOARD = "/{empresa}/dashboard"
 const COMPANY_DATA = "/{empresa}/empresa"
+const COMPANY_ROLES = "/{empresa}/perfis"
 
 export function menuItemGuideId(href: string): string {
     return `menu.item.${href.replace(/^\//, "").replaceAll("/", "-")}`
@@ -86,6 +87,10 @@ export const GUIDE_TARGETS: readonly GuideTargetDef[] = [
         caminho: `Cadastro da empresa › aba ${tab.label}`,
         permissoes: tab.id === "dados" || tab.id === "tema" ? ["company.data.view"] : OWN_BRANCHES_READ_KEYS,
     })),
+    // Perfis da empresa (ZC-26).
+    { id: "perfis.novo", rota: COMPANY_ROLES, caminho: "Perfis da empresa › botão Novo perfil", permissoes: ["company.roles.edit"] },
+    { id: "perfis.lista", rota: COMPANY_ROLES, caminho: "Perfis da empresa › lista (a ordem é a hierarquia)", permissoes: ["company.roles.view"] },
+    { id: "perfis.formulario.abas", rota: `${COMPANY_ROLES}/{id}`, caminho: "Perfil da empresa › abas do formulário", permissoes: ["company.roles.view"] },
 ]
 
 const BY_ID = new Map(GUIDE_TARGETS.map((target) => [target.id, target]))

@@ -8,6 +8,7 @@ import { loggerFor } from "@/lib/logger"
 import { getAssignment, setAssignment } from "@/features/users/services/account-admin"
 import type { OwnCompanyInput } from "../schemas"
 import { assertSlugAvailable, createCompany, removeCompanyAfterFailedSetup } from "./company-service"
+import { bootstrapCompanyRolesAfterCreate } from "@/features/company-roles/services/company-role-bootstrap"
 
 /**
  * "Crie sua empresa" (ZC-11): quem entrou pela primeira vez com o Google (`users.empresaPendente`) cria a própria
@@ -32,6 +33,7 @@ export async function completeCompanySetup(auth: Pick<AuthContext, "user" | "use
     if (!claimed) throw new DomainError(409, COMPANY_SETUP_DONE_MESSAGE, COMPANY_SETUP_DONE_CODE)
 
     let companyId: string | null = null
+    let result: { companyId: string; slug: string }
     try {
         const company = await createCompany({ nome: input.nome, slug: input.slug, ativa: true }, actor, { criadaPor: userId })
         companyId = company.id
@@ -50,10 +52,13 @@ export async function completeCompanySetup(auth: Pick<AuthContext, "user" | "use
             depois: { empresas: empresas.map((link) => link.companyId), empresaPendente: false, origem: "google" },
         })
         loggerFor({ companyId: company.id, userId }).info({ slug: company.slug }, "[auth] Empresa criada pela própria conta (Google)")
-        return { companyId: company.id, slug: company.slug }
+        result = { companyId: company.id, slug: company.slug }
     } catch (error) {
         if (companyId) await removeCompanyAfterFailedSetup(companyId, actor, "falha ao vincular a conta do Google à empresa")
         await User.updateOne({ _id: userId }, { $set: { empresaPendente: true } })
         throw error
     }
+    // ZC-26: perfis da empresa nascem com o dono já vinculado (teto = perfil dele). Falha não desfaz a empresa.
+    await bootstrapCompanyRolesAfterCreate(result.companyId, actor)
+    return result
 }

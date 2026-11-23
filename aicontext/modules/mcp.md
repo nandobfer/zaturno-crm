@@ -532,6 +532,8 @@ integrações da plataforma (termos, planos, Landing Page), que não são da emp
 |---|---|---|---|
 | `perfis_listar` | leitura | `roles.view`, `users.view`, `users.edit` | `GET /api/roles` |
 | `perfis_detalhar` | leitura | `roles.view` | `GET /api/roles/{id}` |
+| `empresa_perfis_listar` | leitura | `company.roles.view` | `GET /api/{slug}/roles` |
+| `empresa_perfis_detalhar` | leitura | `company.roles.view` | `GET /api/{slug}/roles/{id}` |
 
 ### Auditoria (`auditoria`)
 

@@ -19,16 +19,19 @@ describe("navegação em seções (padrão SideNavigation do DS Zaturno)", () =>
             Vendas: ["Meu dia", "Dashboard", "Alertas", "Minha carteira", "Tarefas", "Agenda", "Funil", "Visitas", "Atendimento"],
             Marketing: ["Campanhas", "Ofertas", "Oportunidades", "Resultado"],
             Gestão: ["Carteiras"],
-            Cadastros: ["Produtos", "Estoque", "Clientes", "Empresa", "Usuários"],
+            Cadastros: ["Produtos", "Estoque", "Clientes", "Empresa", "Usuários", "Perfis"],
             Empresa: ["Configurações", "Meu plano"],
         })
-        expect(COMPANY_NAV_ITEMS).toHaveLength(21)
+        expect(COMPANY_NAV_ITEMS).toHaveLength(22)
     })
 
     it("ZC-17: Cadastros › Empresa e Usuários só com as chaves da empresa", () => {
         const items = (keys: string[]) => visibleSections(COMPANY_NAV, allow(keys)).flatMap((section) => section.items.map((item) => item.href))
         expect(items(["company.data.view"])).toEqual(["/empresa"])
         expect(items(["company.users.view"])).toEqual(["/usuarios"])
+        // ZC-26: Perfis da empresa vem logo depois de Usuários.
+        expect(items(["company.roles.view"])).toEqual(["/perfis"])
+        expect(activeItem(COMPANY_NAV, "/acme", "/acme/perfis/novo")?.label).toBe("Perfis")
         // Quem só edita ou importa filiais também chega a Cadastros › Empresa (abas Regionais e Filiais).
         expect(items(["company.branches.edit"])).toEqual(["/empresa"])
         expect(items(["company.branches.import"])).toEqual(["/empresa"])
