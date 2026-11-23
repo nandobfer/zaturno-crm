@@ -82,9 +82,30 @@ describe('middleware de autenticação', () => {
     expect((await middleware(request('/', validCookie))).headers.get('x-middleware-next')).toBe('1')
   })
 
-  it('guarda: o middleware (edge) não importa banco, bcrypt nem a configuração completa do Auth.js (só o módulo puro de caminhos)', () => {
+  it('ZC-23: quem já entrou e abre /sign-in ou /sign-up com um destino seguro vai para ele (ex.: /assinar); inseguro → /inicio', async () => {
+    const assinar = encodeURIComponent('/assinar?plano=terra&ciclo=anual')
+    for (const path of [`/sign-in?callbackUrl=${assinar}`, `/sign-up?callbackUrl=${assinar}`]) {
+      expect((await middleware(request(path, validCookie))).headers.get('location')).toBe('http://crm.test/assinar?plano=terra&ciclo=anual')
+    }
+    for (const target of ['https://evil.test/x', '//evil.test', '/sign-in', '/']) {
+      expect((await middleware(request(`/sign-up?callbackUrl=${encodeURIComponent(target)}`, validCookie))).headers.get('location')).toBe('http://crm.test/inicio')
+    }
+  })
+
+  it('ZC-23: o webhook do AbacatePay passa sem sessão (validado pelo segredo na rota), com padrão exato', async () => {
+    expect(isPublicRoute('/api/webhooks/payments/abacatepay')).toBe(true)
+    expect((await middleware(request('/api/webhooks/payments/abacatepay'))).headers.get('x-middleware-next')).toBe('1')
+    expect(isPublicRoute('/api/webhooks/payments/abacatepay/x')).toBe(false)
+    expect(isPublicRoute('/api/webhooks/payments/outro')).toBe(false)
+    expect(isPublicRoute('/assinar')).toBe(false)
+  })
+
+  it('guarda: o middleware (edge) não importa banco, bcrypt nem a configuração completa do Auth.js (só módulos puros)', () => {
     const source = readFileSync(join(process.cwd(), 'src/middleware.ts'), 'utf8')
     const imports = Array.from(source.matchAll(/^import .* from "([^"]+)"/gm), (m) => m[1])
-    expect(imports).toEqual(['next/server', 'next-auth/jwt', '@/lib/auth/paths'])
+    expect(imports).toEqual(['next/server', 'next-auth/jwt', '@/lib/auth/paths', '@/lib/auth/callback-url'])
+    // O módulo do destino também é puro: só importa o de caminhos.
+    const callback = readFileSync(join(process.cwd(), 'src/lib/auth/callback-url.ts'), 'utf8')
+    expect(Array.from(callback.matchAll(/^import .* from "([^"]+)"/gm), (m) => m[1])).toEqual(['./paths'])
   })
 })

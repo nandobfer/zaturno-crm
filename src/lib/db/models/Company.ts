@@ -98,6 +98,34 @@ const companySchema = new Schema(
             ),
             default: null,
         },
+        /**
+         * Dados de cobrança (ZC-23): pedidos na primeira compra e editáveis no Meu plano. A empresa é a cliente
+         * pagante (um cliente do gateway por modo, guardado em `clientes[gateway][modo]`). O nome não é `cobranca` para
+         * não confundir com `plano.cobranca` (mensal/anual).
+         */
+        dadosCobranca: {
+            type: new Schema(
+                {
+                    razaoSocial: { type: String, required: true, trim: true },
+                    cnpj: { type: String, required: true },
+                    email: { type: String, required: true, trim: true, lowercase: true },
+                    celular: { type: String, required: true },
+                    clientes: { type: Schema.Types.Mixed, default: {} },
+                    atualizadoEm: { type: Date, required: true },
+                    atualizadoPor: { type: String, required: true },
+                },
+                { _id: false, minimize: false },
+            ),
+            default: null,
+        },
+        /**
+         * Sobreposição da administração (ZC-23, D17): a troca manual do plano vale sobre a assinatura (nas renovações e
+         * depois do fim dela) até "Seguir assinatura". Fica fora de `plano` porque as correções automáticas regravam o
+         * subdocumento inteiro. Ausente = `false`.
+         */
+        planoSobreposto: { type: Boolean, default: false },
+        /** Usuário que criou a empresa no autocadastro (ZC-23, D24); `null` quando criada pela administração. */
+        criadaPor: { type: String, default: null },
     },
     { collection: "companies" },
 )

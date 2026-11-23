@@ -102,19 +102,21 @@ export async function isChannelAuthorized(
         case "learning-catalog":
         case "platform-theme":
             return true
+        // Permissões e escopos DENTRO da empresa (`ctx.auth`): perfis por empresa (ZC-17) e a concessão do plano a quem
+        // criou a empresa no autocadastro (ZC-23, D24).
         case "company-all": {
             const ctx = await deps.companyContextById(auth, parsed.companyId)
-            if (!ctx || !auth.canAny(COMPANY_RESOURCE_VIEW_KEYS)) return false
-            return filialIsGlobal(auth)
+            if (!ctx || !ctx.auth.canAny(COMPANY_RESOURCE_VIEW_KEYS)) return false
+            return filialIsGlobal(ctx.auth)
         }
         case "company-branch": {
             const ctx = await deps.companyContextById(auth, parsed.companyId)
-            if (!ctx || !auth.canAny(COMPANY_RESOURCE_VIEW_KEYS)) return false
-            return filialIsGlobal(auth) || ctx.filialIds.includes(parsed.branchId)
+            if (!ctx || !ctx.auth.canAny(COMPANY_RESOURCE_VIEW_KEYS)) return false
+            return filialIsGlobal(ctx.auth) || ctx.filialIds.includes(parsed.branchId)
         }
         case "company-conversation": {
             const ctx = await deps.companyContextById(auth, parsed.companyId)
-            if (!ctx || !auth.can("conversations.view")) return false
+            if (!ctx || !ctx.auth.can("conversations.view")) return false
             return deps.canAccessConversation(ctx, parsed.conversationId)
         }
         default:

@@ -12,12 +12,13 @@ vi.mock('@/lib/pusher/channels', () => ({ publishToChannels: mocks.publish }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
 vi.mock('@/features/company-plan/services/plans-change', () => ({ applyPlansChange: mocks.applyPlansChange }))
 
-import { plansListSchema, planSchema, planThresholdsSchema } from '@/features/plans/schemas'
-import { getPublicPlans, updatePlans } from '@/features/plans/services/plans-service'
+import { plansListSchema, planSchema, planThresholdsSchema, plansUpdateSchema } from '@/features/plans/schemas'
+import { getPlansSettings, getPublicPlans, updatePlans } from '@/features/plans/services/plans-service'
 import { emptyPlan, reorderPlans, upsertPlan } from '@/features/plans/utils/plan-list'
 import { formatAnnualPrice, formatMonthlyPrice, formatPlanPrice, isFreePlan } from '@/features/plans/utils/format-price'
 import { annualMonthlyFromTotal, annualPricesMatch, annualTotalFromMonthly } from '@/features/plans/utils/annual-price'
 import { normalizeStoredPlans } from '@/features/plans/utils/stored-plans'
+import { productTargetOf } from '@/features/plans/utils/product-versions'
 
 const plan = (id: string, over: Record<string, unknown> = {}) => ({
   id,
@@ -130,7 +131,7 @@ describe('serviço dos planos', () => {
     const next = [plan('b', { padrao: true })]
     const result = await updatePlans({ planos: next, limiares: { alerta: 70, critico: 90 }, version: 2 }, actor)
     expect(result).toMatchObject({ version: 3, limiares: { alerta: 70, critico: 90 } })
-    expect(mocks.updateOne).toHaveBeenCalledWith({ _id: 'global', version: 2 }, expect.objectContaining({ $inc: { version: 1 }, $set: expect.objectContaining({ limiares: { alerta: 70, critico: 90 } }) }))
+    expect(mocks.updateOne).toHaveBeenCalledWith(expect.objectContaining({ _id: 'global', version: 2 }), expect.objectContaining({ $inc: { version: 1 }, $set: expect.objectContaining({ limiares: { alerta: 70, critico: 90 } }) }))
     expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'PlanosPlataforma', acao: 'ATUALIZAR', antes: expect.objectContaining({ limiares }) }))
     expect(mocks.applyPlansChange).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ id: 'a', padrao: true })]), next, actor)
     expect(mocks.publish).toHaveBeenCalledTimes(1)
@@ -145,6 +146,34 @@ describe('serviço dos planos', () => {
     expect(mocks.recordAudit).not.toHaveBeenCalled()
     expect(mocks.applyPlansChange).not.toHaveBeenCalled()
     expect(mocks.publish).not.toHaveBeenCalled()
+  })
+
+  it('ZC-23: texto do botão de assinatura: padrão "Assinar", 1 a 30 caracteres, mantido quando o editor não manda', async () => {
+    expect((await getPlansSettings()).textoBotaoAssinatura).toBe('Assinar')
+    expect(plansUpdateSchema.safeParse({ planos: [plan('a', { padrao: true })], limiares, textoBotaoAssinatura: '', version: 2 }).success).toBe(false)
+    expect(plansUpdateSchema.safeParse({ planos: [plan('a', { padrao: true })], limiares, textoBotaoAssinatura: 'x'.repeat(31), version: 2 }).success).toBe(false)
+    const saved = await updatePlans({ planos: [plan('a', { padrao: true })], limiares, textoBotaoAssinatura: 'Quero este', version: 2 }, actor)
+    expect(saved.textoBotaoAssinatura).toBe('Quero este')
+    mocks.doc.mockResolvedValue({ _id: 'global', version: 2, planos: [plan('a', { padrao: true })], limiares, textoBotaoAssinatura: 'Contratar' })
+    expect((await updatePlans({ planos: [plan('a', { padrao: true })], limiares, version: 2 }, actor)).textoBotaoAssinatura).toBe('Contratar')
+  })
+
+  it('ZC-23: o editor não manda os produtos do gateway (o schema recusa) e a gravação os recalcula do estado SALVO', async () => {
+    expect(plansUpdateSchema.safeParse({ planos: [{ ...plan('a', { padrao: true }), pagamentos: {} }], limiares, version: 2 }).success).toBe(false)
+    const v1 = { productId: 'prod_1', externalId: 'zaturno-a-mensal-v1', versao: 1, ...productTargetOf(plan('a', { padrao: true, precoMensal: 50 }), 'mensal')!, criadoEm: '2026-11-01T00:00:00.000Z', estado: 'sincronizado' }
+    const saved = { ...plan('a', { padrao: true, precoMensal: 50 }), pagamentos: { abacatepay: { teste: { mensal: v1, anual: null, vaga: null, historico: [] } } } }
+    mocks.doc.mockResolvedValue({ _id: 'global', version: 2, produtosVersao: 4, planos: [saved], limiares })
+    // Preço mensal mudou: nasce a v2 pendente e a v1 vai para o histórico.
+    await updatePlans({ planos: [plan('a', { padrao: true, precoMensal: 60 })], limiares, version: 2 }, actor)
+    const [filter, update] = mocks.updateOne.mock.calls.at(-1)!
+    expect(filter).toEqual({ _id: 'global', version: 2, produtosVersao: 4 })
+    const products = update.$set.planos[0].pagamentos.abacatepay.teste
+    expect(products.mensal).toMatchObject({ versao: 2, estado: 'pendente', productId: null, precoCentavos: 6000, externalId: 'zaturno-a-mensal-v2' })
+    expect(products.historico).toEqual([v1])
+    // Mudou só o destaque: nada versiona (a referência salva continua).
+    mocks.updateOne.mockClear()
+    await updatePlans({ planos: [plan('a', { padrao: true, precoMensal: 50, destaque: true })], limiares, version: 2 }, actor)
+    expect(mocks.updateOne.mock.calls.at(-1)![1].$set.planos[0].pagamentos.abacatepay.teste.mensal).toEqual(v1)
   })
 
   it('primeira gravação cria o documento com a versão 1', async () => {

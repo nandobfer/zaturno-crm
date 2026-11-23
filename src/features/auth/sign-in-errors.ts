@@ -4,7 +4,6 @@
  */
 
 export const SIGN_IN_INVALID_MESSAGE = "E-mail ou senha inválidos."
-import { APP_HOME_PATH } from "@/lib/auth/paths"
 export const SIGN_IN_INACTIVE_MESSAGE = "Usuário sem acesso. Fale com o administrador."
 export const SIGN_IN_GENERIC_MESSAGE = "Não foi possível entrar agora. Tente novamente em instantes."
 
@@ -51,18 +50,5 @@ export function credentialsResultMessage(result: CredentialsSignInResult | null 
     return result.error === "CredentialsSignin" ? credentialsErrorMessage(result.code) : SIGN_IN_GENERIC_MESSAGE
 }
 
-const AUTH_PAGES = ["/sign-in", "/sign-up"]
-
-/**
- * Destino depois de entrar: só caminhos RELATIVOS da própria aplicação (contra redirecionamento aberto).
- * Externo, protocolo relativo (`//host`), vazio, a raiz (`/`, página pública) ou a própria tela de entrada/cadastro →
- * `/inicio`.
- */
-export function safeCallbackUrl(raw: string | null | undefined): string {
-    const value = raw?.trim() ?? ""
-    if (!value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return APP_HOME_PATH
-    const path = value.split(/[?#]/)[0]!
-    // A raiz é a página pública de apresentação: quem entra vai ao início do app.
-    if (path === "/" || AUTH_PAGES.some((page) => path === page || path.startsWith(`${page}/`))) return APP_HOME_PATH
-    return value
-}
+/** Destino depois de entrar (módulo puro em `src/lib/auth/callback-url.ts`, usado também pelo middleware). */
+export { authPageHref, safeCallbackUrl } from "@/lib/auth/callback-url"

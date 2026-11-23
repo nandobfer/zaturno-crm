@@ -6,6 +6,8 @@ export type PlanBenefitDto = PlanDto["beneficios"][number]
 export interface PlansSettingsDto {
     planos: PlanDto[]
     limiares: PlanThresholds
+    /** Texto do botão de assinatura dos cards (padrão "Assinar"). */
+    textoBotaoAssinatura: string
     version: number
 }
 

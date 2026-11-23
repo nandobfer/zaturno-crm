@@ -13,6 +13,9 @@ import {
     type PublicFieldValue,
     type ServicePerfilNoBalao,
     type MetaInboundMediaMode,
+    type PaymentsGatewayChoice,
+    type PaymentsModeChoice,
+    type SecretFieldDef,
 } from "./catalog"
 import { vercelProductionUrl } from "./runtime"
 import { loadStoredIntegration, type StoredApiKey, type StoredIntegration } from "./store"
@@ -66,6 +69,16 @@ export interface IntegrationConfigMap {
     planos: Record<string, never>
     termos: Record<string, never>
     landing: Record<string, never>
+    pagamentos: {
+        gateway: PaymentsGatewayChoice
+        modo: PaymentsModeChoice
+        apiKeyTeste?: string
+        apiKeyProducao?: string
+        webhookSecretTeste?: string
+        webhookSecretAnteriorTeste?: string
+        webhookSecretProducao?: string
+        webhookSecretAnteriorProducao?: string
+    }
 }
 
 export type SecretSource = "db" | "env" | "none"
@@ -256,9 +269,21 @@ export function isIntegrationConfigured(
         return value !== undefined && value !== null && String(value).trim() !== ""
     })
     const secretsOk = def.secretFields.every(
-        (field) => !field.required || (resolved.secretSources[field.key] !== "none" && !resolved.secretErrors.includes(field.key)),
+        (field) =>
+            !isSecretRequired(field, def.publicFields, values) ||
+            (resolved.secretSources[field.key] !== "none" && !resolved.secretErrors.includes(field.key)),
     )
     return publicOk && secretsOk
+}
+
+/** Segredo obrigatório sempre (`required`) ou só quando a condição `requiredWhen` vale com os valores informados. */
+export function isSecretRequired(field: SecretFieldDef, publicFields: readonly PublicFieldDef[], values: Record<string, unknown>): boolean {
+    if (field.required) return true
+    if (!field.requiredWhen) return false
+    const controller = publicFields.find((item) => item.key === field.requiredWhen!.field)
+    const raw = values[field.requiredWhen.field]
+    const current = raw !== undefined && raw !== null && raw !== "" ? String(raw) : controller?.defaultValue === undefined ? "" : String(controller.defaultValue)
+    return current === field.requiredWhen.equals
 }
 
 async function safeLoad(id: IntegrationId): Promise<StoredIntegration | null> {

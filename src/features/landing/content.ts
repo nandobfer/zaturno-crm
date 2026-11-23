@@ -70,8 +70,6 @@ export const DEFAULT_LANDING_CONTENT: LandingContent = {
 
 /** Textos fixos (rótulos de regra, fora da integração). */
 export const LANDING_FIXED_TEXT = {
-    /** O botão de cada plano ainda não contrata nada (ZC-9: decisão do dono). */
-    inDevelopment: "Em desenvolvimento",
     terms: "Termos de uso",
     privacy: "Política de privacidade",
 }

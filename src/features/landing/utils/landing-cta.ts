@@ -1,4 +1,6 @@
 import { APP_HOME_PATH } from "@/lib/auth/paths"
+import { authPageHref } from "@/lib/auth/callback-url"
+import { subscribePath } from "@/features/billing/utils/subscribe-footer"
 import type { LandingContent } from "../schemas"
 
 export interface LandingCta {
@@ -23,4 +25,14 @@ export function landingCtas({ signedIn, signupOpen, labels }: { signedIn: boolea
         primary: { label: labels.testarAgora, href: signupOpen ? "/sign-up" : "/sign-in" },
         secondary: { label: labels.entrar, href: "/sign-in" },
     }
+}
+
+/**
+ * Destino do botão de assinar de um plano (ZC-23): com sessão, `/assinar`; sem sessão, o cadastro (ou a entrada, com o
+ * cadastro fechado) levando `/assinar` como destino depois de entrar.
+ */
+export function subscribeHref({ signedIn, signupOpen }: { signedIn: boolean; signupOpen: boolean }, planoId: string, ciclo: "mensal" | "anual"): string {
+    const target = subscribePath(planoId, ciclo)
+    if (signedIn) return target
+    return authPageHref(signupOpen ? "/sign-up" : "/sign-in", target)
 }

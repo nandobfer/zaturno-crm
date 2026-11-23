@@ -2,6 +2,7 @@ import { z } from "zod"
 import { PLAN_AUDIENCE_MAX, PLAN_BENEFIT_MAX, PLAN_BENEFITS_MAX, PLAN_LIMIT_MAX, PLAN_NAME_MAX, PLAN_PRICE_MAX } from "./constants"
 import { PLAN_FEATURE_IDS, PLAN_FEATURES } from "./features"
 import { annualPricesMatch } from "./utils/annual-price"
+import { SUBSCRIBE_BUTTON_TEXT_MAX } from "@/features/billing/constants"
 
 const twoDecimals = (value: number) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6
 
@@ -79,5 +80,18 @@ export const planThresholdsSchema = z
     .refine((value) => value.alerta < value.critico, { message: "O primeiro ponto precisa ficar antes do segundo", path: ["critico"] })
 export type PlanThresholds = z.infer<typeof planThresholdsSchema>
 
-export const plansUpdateSchema = z.strictObject({ planos: plansListSchema, limiares: planThresholdsSchema, version: z.number().int().min(0) })
+/** Texto do botão de assinatura dos cards de plano (landing e app), de 1 a 30 caracteres. */
+export const subscribeButtonTextSchema = z
+    .string()
+    .trim()
+    .min(1, "Informe o texto do botão")
+    .max(SUBSCRIBE_BUTTON_TEXT_MAX, `Use no máximo ${SUBSCRIBE_BUTTON_TEXT_MAX} caracteres`)
+
+export const plansUpdateSchema = z.strictObject({
+    planos: plansListSchema,
+    limiares: planThresholdsSchema,
+    /** Ausente = mantém o texto gravado. */
+    textoBotaoAssinatura: subscribeButtonTextSchema.optional(),
+    version: z.number().int().min(0),
+})
 export type PlansUpdateInput = z.infer<typeof plansUpdateSchema>

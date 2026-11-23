@@ -9,6 +9,9 @@ vi.mock('@/features/landing/components/particles/LandingParticles', () => ({
   LandingParticles: ({ id, variant, layer = 'block' }: { id: string; variant: string; layer?: string }) => <div data-testid={`particles-${variant}`} data-id={id} data-layer={layer} />,
 }))
 
+const router = vi.hoisted(() => ({ push: vi.fn() }))
+vi.mock('next/navigation', () => ({ useRouter: () => router }))
+
 import { LandingPage } from '@/features/landing/components/LandingPage'
 import { stubMatchMedia } from '../../helpers/hero-particles'
 import { DEFAULT_LANDING_CONTENT as content } from '@/features/landing/content'
@@ -29,16 +32,21 @@ const plans = [
   { id: 'b', nome: 'Rede', publico: '', precoMensal: 50, precoAnualMensal: 45, precoAnualTotal: 540, beneficios: [{ rotulo: 'Filiais ilimitadas', feature: 'filiais' as const, valor: null }], destaque: true },
 ]
 
+/** Pagamento indisponível (gateway "Nenhum" ou sem webhook): os cards ficam sem controle. */
+const SUBSCRIBE_OFF = { disponivel: false, textoBotao: 'Assinar' }
+const SUBSCRIBE_ON = { disponivel: true, textoBotao: 'Quero assinar' }
+
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  router.push.mockReset()
 })
 
 const ctaLinks = () => screen.getAllByRole('link').filter((link) => /Testar agora|Entrar|Acessar meus CRMs/.test(link.textContent ?? '')).map((link) => `${link.textContent?.trim()} → ${link.getAttribute('href')}`)
 
 describe('página de apresentação (ZC-9)', () => {
   it('sem sessão: "Testar agora" (cadastro) e "Entrar" no topo, no início e no convite final; nada de "Acessar meus CRMs"', () => {
-    render(<LandingPage signedIn={false} signupOpen plans={plans} content={content} />)
+    render(<LandingPage signedIn={false} signupOpen plans={plans} subscribe={SUBSCRIBE_OFF} content={content} />)
     const links = ctaLinks()
     expect(links.filter((link) => link === 'Testar agora → /sign-up').length).toBeGreaterThanOrEqual(3)
     expect(links).toContain('Entrar → /sign-in')
@@ -47,14 +55,14 @@ describe('página de apresentação (ZC-9)', () => {
   })
 
   it('com sessão: só "Acessar meus CRMs", levando ao início do app', () => {
-    render(<LandingPage signedIn signupOpen plans={plans} content={content} />)
+    render(<LandingPage signedIn signupOpen plans={plans} subscribe={SUBSCRIBE_OFF} content={content} />)
     const links = ctaLinks()
     expect(links.length).toBeGreaterThanOrEqual(3)
     expect(links.every((link) => link === 'Acessar meus CRMs → /inicio')).toBe(true)
   })
 
   it('topo, início, recursos, como funciona, planos, convite final e rodapé com os links legais', () => {
-    render(<LandingPage signedIn={false} signupOpen plans={plans} content={content} />)
+    render(<LandingPage signedIn={false} signupOpen plans={plans} subscribe={SUBSCRIBE_OFF} content={content} />)
     expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Transforme conversas em vendas')
     for (const title of ['Tudo o que sua equipe precisa para vender mais', 'Comece a vender melhor em três passos', 'Escolha o plano ideal para a sua empresa', 'Pronto para vender mais?']) {
       expect(screen.getByRole('heading', { level: 2, name: title })).toBeTruthy()
@@ -67,7 +75,7 @@ describe('página de apresentação (ZC-9)', () => {
   })
 
   it('partículas (ZC-13): um único fundo fixo da página inteira; rede do início no topo e no convite final', () => {
-    render(<LandingPage signedIn={false} signupOpen plans={plans} content={content} />)
+    render(<LandingPage signedIn={false} signupOpen plans={plans} subscribe={SUBSCRIBE_OFF} content={content} />)
     const dust = screen.getAllByTestId('particles-dust')
     expect(dust).toHaveLength(1)
     expect(dust[0]!.getAttribute('data-id')).toBe('landing-background-particles')
@@ -92,8 +100,32 @@ describe('página de apresentação (ZC-9)', () => {
     expect(screen.queryByTestId('particles-network')).toBeNull()
   })
 
-  it('planos: preço mensal e anual (ou "Grátis"), rótulos dos benefícios e o selo; no lugar do botão, "Em desenvolvimento" sem controle', () => {
-    render(<LandingPage signedIn={false} signupOpen plans={plans} content={content} />)
+  it('ZC-23: com o pagamento disponível, só os planos pagos têm o botão (texto da integração); o ciclo leva ao cadastro com volta para /assinar', async () => {
+    render(<LandingPage signedIn={false} signupOpen plans={plans} subscribe={SUBSCRIBE_ON} content={content} />)
+    const [gratis, rede] = screen.getAllByTestId('landing-plan')
+    expect(within(gratis!).queryByRole('button')).toBeNull()
+    expect(screen.queryByText('Em desenvolvimento')).toBeNull()
+    fireEvent.click(within(rede!).getByRole('button', { name: 'Quero assinar' }))
+    const anual = await screen.findByRole('button', { name: 'Assinar o plano Rede, cobrança anual' })
+    expect(anual.textContent).toContain('R$ 540 por ano')
+    fireEvent.click(anual)
+    expect(router.push).toHaveBeenCalledWith(`/sign-up?callbackUrl=${encodeURIComponent('/assinar?plano=b&ciclo=anual')}`)
+  })
+
+  it('ZC-23: cadastro fechado leva à entrada; com sessão, direto para /assinar', async () => {
+    render(<LandingPage signedIn={false} signupOpen={false} plans={plans} subscribe={SUBSCRIBE_ON} content={content} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Quero assinar' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Assinar o plano Rede, cobrança mensal' }))
+    expect(router.push).toHaveBeenLastCalledWith(`/sign-in?callbackUrl=${encodeURIComponent('/assinar?plano=b&ciclo=mensal')}`)
+    cleanup()
+    render(<LandingPage signedIn signupOpen plans={plans} subscribe={SUBSCRIBE_ON} content={content} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Quero assinar' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Assinar o plano Rede, cobrança mensal' }))
+    expect(router.push).toHaveBeenLastCalledWith('/assinar?plano=b&ciclo=mensal')
+  })
+
+  it('planos: preço mensal e anual (ou "Grátis"), rótulos dos benefícios e o selo; sem pagamento disponível, nenhum controle nem selo (ZC-23)', () => {
+    render(<LandingPage signedIn={false} signupOpen plans={plans} subscribe={SUBSCRIBE_OFF} content={content} />)
     const cards = screen.getAllByTestId('landing-plan')
     expect(cards).toHaveLength(2)
     const rede = within(cards[1]!)
@@ -104,14 +136,14 @@ describe('página de apresentação (ZC-9)', () => {
     expect(within(cards[0]!).queryByText(/plano anual/)).toBeNull()
     expect(screen.queryByText('Plano padrão')).toBeNull()
     expect(rede.getByText('Mais escolhido')).toBeTruthy()
-    expect(rede.getByText('Em desenvolvimento')).toBeTruthy()
+    expect(rede.queryByText('Em desenvolvimento')).toBeNull()
     expect(rede.queryByRole('button')).toBeNull()
     expect(rede.queryByRole('link')).toBeNull()
     expect(within(cards[0]!).getByText('Atendimento pelo WhatsApp')).toBeTruthy()
   })
 
   it('sem plano ativo: a seção Planos e a âncora do topo somem', () => {
-    render(<LandingPage signedIn={false} signupOpen plans={[]} content={content} />)
+    render(<LandingPage signedIn={false} signupOpen plans={[]} subscribe={SUBSCRIBE_OFF} content={content} />)
     expect(screen.queryByRole('heading', { name: 'Escolha o plano ideal para a sua empresa' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'Planos' })).toBeNull()
     // O fundo da página continua: ele não depende dos planos.
@@ -119,7 +151,7 @@ describe('página de apresentação (ZC-9)', () => {
   })
 
   it('celular: o menu abre e fecha ao escolher uma seção', async () => {
-    render(<LandingPage signedIn={false} signupOpen plans={plans} content={content} />)
+    render(<LandingPage signedIn={false} signupOpen plans={plans} subscribe={SUBSCRIBE_OFF} content={content} />)
     fireEvent.click(screen.getByRole('button', { name: 'Abrir menu' }))
     const menu = document.getElementById('landing-mobile-menu')!
     expect(menu).toBeTruthy()
@@ -130,16 +162,16 @@ describe('página de apresentação (ZC-9)', () => {
 
   it('arte do início (globo, painel e cartões animados) só monta a partir de lg; no celular nem entra na árvore', () => {
     stubMatchMedia(false)
-    render(<LandingPage signedIn={false} signupOpen plans={plans} content={content} />)
+    render(<LandingPage signedIn={false} signupOpen plans={plans} subscribe={SUBSCRIBE_OFF} content={content} />)
     expect(screen.queryByTestId('landing-hero-art')).toBeNull()
     cleanup()
     stubMatchMedia(true)
-    render(<LandingPage signedIn={false} signupOpen plans={plans} content={content} />)
+    render(<LandingPage signedIn={false} signupOpen plans={plans} subscribe={SUBSCRIBE_OFF} content={content} />)
     expect(screen.getByTestId('landing-hero-art')).toBeTruthy()
   })
 
   it('respiro lateral padrão do sistema (16, 24 e 32px), sem largura máxima centralizada', () => {
-    const { container } = render(<LandingPage signedIn={false} signupOpen plans={plans} content={content} />)
+    const { container } = render(<LandingPage signedIn={false} signupOpen plans={plans} subscribe={SUBSCRIBE_OFF} content={content} />)
     const gutters = [...container.querySelectorAll('[class]')].filter((el) => PAGE_GUTTER_X.split(' ').every((cls) => el.classList.contains(cls)))
     // topo, início, recursos, como funciona, planos, convite final e rodapé
     expect(gutters.length).toBeGreaterThanOrEqual(7)
@@ -148,7 +180,7 @@ describe('página de apresentação (ZC-9)', () => {
   })
 
   it('o logo do topo e o do rodapé levam à página de apresentação', () => {
-    render(<LandingPage signedIn signupOpen plans={plans} content={content} />)
+    render(<LandingPage signedIn signupOpen plans={plans} subscribe={SUBSCRIBE_OFF} content={content} />)
     const logos = screen.getAllByRole('link', { name: 'Zaturno CRM: página inicial' })
     expect(logos).toHaveLength(2)
     expect(within(screen.getByTestId('landing-header')).getByRole('link', { name: 'Zaturno CRM: página inicial' }).getAttribute('href')).toBe('/')
@@ -156,7 +188,7 @@ describe('página de apresentação (ZC-9)', () => {
   })
 
   it('página da plataforma no tema escuro (nunca a marca de uma empresa)', () => {
-    render(<LandingPage signedIn={false} signupOpen plans={plans} content={content} />)
+    render(<LandingPage signedIn={false} signupOpen plans={plans} subscribe={SUBSCRIBE_OFF} content={content} />)
     const root = screen.getByTestId('landing-page')
     expect(root.getAttribute('data-theme')).toBe('dark')
     expect(root.getAttribute('data-brand')).toBe('zaturno')
@@ -173,7 +205,7 @@ describe('página de apresentação (ZC-9)', () => {
         { id: 'como-funciona', visivel: true },
       ],
     }
-    render(<LandingPage signedIn={false} signupOpen plans={plans} content={custom} />)
+    render(<LandingPage signedIn={false} signupOpen plans={plans} subscribe={SUBSCRIBE_OFF} content={custom} />)
     const titles = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
     expect(titles).toEqual([content.planos.titulo, content.convite.titulo, content.recursos.titulo, content.passos.titulo])
     const nav = within(screen.getAllByRole('navigation', { name: 'Seções' })[0]!).getAllByRole('link').map((link) => `${link.textContent} ${link.getAttribute('href')}`)
@@ -182,7 +214,7 @@ describe('página de apresentação (ZC-9)', () => {
 
   it('ZC-14: seção escondida some da página e do menu; Planos escondido mesmo com planos ativos', () => {
     const custom: LandingContent = { ...content, secoes: content.secoes.map((section) => ({ ...section, visivel: section.id !== 'como-funciona' && section.id !== 'planos' })) }
-    render(<LandingPage signedIn={false} signupOpen plans={plans} content={custom} />)
+    render(<LandingPage signedIn={false} signupOpen plans={plans} subscribe={SUBSCRIBE_OFF} content={custom} />)
     expect(screen.queryByRole('heading', { name: content.passos.titulo })).toBeNull()
     expect(screen.queryByRole('heading', { name: content.planos.titulo })).toBeNull()
     expect(screen.queryByRole('link', { name: 'Como funciona' })).toBeNull()
@@ -191,7 +223,7 @@ describe('página de apresentação (ZC-9)', () => {
   })
 
   it('ZC-14: rede de partículas do início desligada: só o fundo da página e a rede do convite final', () => {
-    render(<LandingPage signedIn={false} signupOpen plans={plans} content={{ ...content, particulas: { redeNoInicio: false } }} />)
+    render(<LandingPage signedIn={false} signupOpen plans={plans} subscribe={SUBSCRIBE_OFF} content={{ ...content, particulas: { redeNoInicio: false } }} />)
     expect(screen.getAllByTestId('particles-constellation').map((el) => el.getAttribute('data-id'))).toEqual(['landing-cta-particles'])
     expect(screen.getAllByTestId('particles-dust')).toHaveLength(1)
   })
@@ -203,7 +235,7 @@ describe('página de apresentação (ZC-9)', () => {
       inicio: { ...content.inicio, titulo: 'Venda mais,', destaques: [] },
       rodape: { frase: 'Frase nova do rodapé.' },
     }
-    render(<LandingPage signedIn={false} signupOpen plans={plans} content={custom} />)
+    render(<LandingPage signedIn={false} signupOpen plans={plans} subscribe={SUBSCRIBE_OFF} content={custom} />)
     expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Venda mais,')
     expect(screen.getAllByRole('link', { name: 'Começar grátis' })[0]!.getAttribute('href')).toBe('/sign-up')
     expect(within(screen.getByTestId('landing-footer')).getByRole('link', { name: 'Já tenho conta' }).getAttribute('href')).toBe('/sign-in')

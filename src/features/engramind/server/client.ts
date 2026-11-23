@@ -1,10 +1,7 @@
 import { createEngramindClient, type EngramindClient } from "@engramind/client/server"
-import { encryptSecret, isSecretBoxConfigured } from "@/lib/crypto/secretBox"
-import { dbConnect } from "@/lib/db"
-import { Integration } from "@/lib/db/models/Integration"
 import { getIntegration } from "@/lib/integrations/config"
 import { integrationDebug } from "@/lib/integrations/debug"
-import { invalidateStoredIntegrations } from "@/lib/integrations/store"
+import { writeManagedSecrets } from "@/lib/integrations/managed-secrets"
 import { ENGRAMIND_USER_AGENT, LAZY_WAIT_MS, type EngramindAgentKind } from "../constants"
 import { engramindLog, messageOf } from "./shared"
 
@@ -81,16 +78,7 @@ export async function engramindAppClient(): Promise<EngramindClient | null> {
 
 /** Grava (cifrados) os segredos gravados só pela configuração automática. */
 export async function writeEngramindSecrets(values: Record<string, string | null>, actorId: string): Promise<void> {
-    if (!isSecretBoxConfigured()) throw new Error("INTEGRATIONS_ENCRYPTION_KEY ausente: os segredos do Engramind não podem ser gravados")
-    await dbConnect()
-    const set: Record<string, unknown> = { updatedBy: actorId, updatedAt: new Date() }
-    for (const [key, value] of Object.entries(values)) set[`secretValues.${key}`] = value === null ? null : encryptSecret(value)
-    await Integration.updateOne(
-        { integrationId: "engramind" },
-        { $set: set, $setOnInsert: { environment: "externo", debugMode: false, publicValues: {}, createdBy: actorId, createdAt: new Date() } },
-        { upsert: true },
-    )
-    invalidateStoredIntegrations()
+    await writeManagedSecrets("engramind", values, actorId)
 }
 
 // ── Token do agente, com provisionamento sob demanda ────────────────────────

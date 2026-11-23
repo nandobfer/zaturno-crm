@@ -615,6 +615,15 @@ export const PERMISSION_TREE = [
                     { key: "integrations.landing.edit", label: "Publicar novas versões da página de apresentação", sensitive: true },
                 ],
             },
+            {
+                id: "integracao-pagamentos",
+                label: "Pagamentos",
+                viewKey: "integrations.pagamentos.view",
+                children: [
+                    { key: "integrations.pagamentos.view", label: "Visualizar" },
+                    { key: "integrations.pagamentos.edit", label: "Configurar o gateway de pagamento e registrar o webhook", sensitive: true },
+                ],
+            },
         ],
     },
 ] as const satisfies readonly PermissionBranchDef[]

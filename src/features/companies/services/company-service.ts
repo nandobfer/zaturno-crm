@@ -122,7 +122,11 @@ function isDuplicateKey(error: unknown): boolean {
     return typeof error === "object" && error !== null && (error as { code?: number }).code === 11000
 }
 
-export async function createCompany(input: CompanyInput, actor: Actor): Promise<CompanyDto> {
+/**
+ * `criadaPor`: só no autocadastro (cadastro com senha e "Crie sua empresa" do Google) — quem criou sempre gerencia o
+ * plano da empresa (ZC-23, D24). Empresa criada pela administração fica sem.
+ */
+export async function createCompany(input: CompanyInput, actor: Actor, options: { criadaPor?: string } = {}): Promise<CompanyDto> {
     await dbConnect()
     await assertSlugAvailable(input.slug)
 
@@ -136,6 +140,7 @@ export async function createCompany(input: CompanyInput, actor: Actor): Promise<
         menu: input.menu ?? "marca",
         // Empresa nova segue o plano padrão, com o ciclo começando na criação (ZC-12).
         plano: await initialCompanyPlan(),
+        criadaPor: options.criadaPor ?? null,
     })
     company.set("_auditContext", createAuditContext(actor.authId))
     try {

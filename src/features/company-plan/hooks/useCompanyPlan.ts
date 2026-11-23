@@ -51,3 +51,17 @@ export function useSetCompanyPlan(companyId: string) {
         onError: (error) => toast.error(apiErrorMessage(error, "Não foi possível alterar o plano da empresa")),
     })
 }
+
+/** "Seguir assinatura" (ZC-23, D17): tira a sobreposição da administração. */
+export function useFollowSubscription(companyId: string) {
+    const queryClient = useQueryClient()
+    return useMutation({
+        mutationFn: async () => unwrapApi((await api.post<ApiResponse<CompanyPlanAdminDto>>(`/companies/${companyId}/plan/follow-subscription`)).data),
+        onSuccess: (data) => {
+            toast.success("A empresa voltou a seguir a assinatura")
+            queryClient.setQueryData(companyPlanKeys.admin(companyId), data)
+            void queryClient.invalidateQueries({ queryKey: companyPlanKeys.all })
+        },
+        onError: (error) => toast.error(apiErrorMessage(error, "Não foi possível seguir a assinatura")),
+    })
+}

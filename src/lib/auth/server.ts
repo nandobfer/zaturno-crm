@@ -190,6 +190,7 @@ export async function findActiveCompanyBySlug(slug: string): Promise<CompanySumm
         logoKey: company.logo?.key ?? null,
         icone: company.icone ?? undefined,
         menu: company.menu ?? undefined,
+        criadaPor: company.criadaPor ?? null,
     }
 }
 

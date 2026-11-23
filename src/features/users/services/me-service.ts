@@ -50,6 +50,7 @@ export async function listUserCompanies(auth: AuthContext): Promise<MeCompany[]>
                 nome: company.nome,
                 cores: { primaria: company.cores?.primaria ?? "#0B57C4" },
                 logoKey: company.logo?.key ?? null,
+                criadaPor: company.criadaPor ?? null,
             })?.auth.can("company_plan.view"),
         )
     const lastAccess = new Map(accesses.map((access) => [String(access.companyId), access.ultimoAcesso]))

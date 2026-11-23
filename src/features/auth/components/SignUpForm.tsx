@@ -9,7 +9,7 @@ import { signIn } from "next-auth/react"
 import { Button } from "@/components/zaturno/button"
 import { Tabs, TabsPanel } from "@/components/zaturno/tabs"
 import { apiErrorCode, apiErrorMessage } from "@/lib/api"
-import { APP_HOME_PATH } from "@/lib/auth/paths"
+import { authPageHref, safeCallbackUrl } from "@/lib/auth/callback-url"
 import { CompanyDataFields } from "@/features/companies/components/CompanyDataFields"
 import { useCompanySlugSuggestion } from "@/features/companies/hooks/useCompanySlugSuggestion"
 import { signUpWithCompanySchema, type SignUpWithCompanyInput } from "../schemas"
@@ -31,9 +31,10 @@ const hasUserError = (errors: FieldErrors<SignUpWithCompanyInput>) => USER_FIELD
  * Autocadastro (ZC-11): abas Empresa (nome e identificador na URL, sugerido pelo nome) e Usuário (Nome, E-mail, Senha,
  * Confirmar senha e o aceite dos termos, ZC-9). Os dois painéis ficam montados — trocar de aba não perde nada — e um
  * único botão valida os dois, levando à aba com erro. Cria a empresa e a conta juntas e já entra; se a entrada falhar,
- * leva à tela de entrada.
+ * leva à tela de entrada. Depois de entrar, segue para o `callbackUrl` seguro (ex.: `/assinar`, ZC-23) ou para `/inicio`.
  */
-export function SignUpForm({ versaoTermos }: { versaoTermos: number }) {
+export function SignUpForm({ versaoTermos, callbackUrl = null }: { versaoTermos: number; callbackUrl?: string | null }) {
+    const destino = safeCallbackUrl(callbackUrl)
     const form = useForm<SignUpWithCompanyInput>({
         resolver: zodResolver(signUpWithCompanySchema),
         defaultValues: { empresa: { nome: "", slug: "" }, nome: "", email: "", senha: "", confirmarSenha: "", aceiteTermos: false, versaoTermos },
@@ -66,8 +67,8 @@ export function SignUpForm({ versaoTermos }: { versaoTermos: number }) {
                 return
             }
             setEntering(true)
-            const result = await signIn("credentials", { email: values.email, senha: values.senha, redirect: false, redirectTo: APP_HOME_PATH }).catch(() => null)
-            navigateTo(credentialsResultMessage(result) ? "/sign-in" : APP_HOME_PATH)
+            const result = await signIn("credentials", { email: values.email, senha: values.senha, redirect: false, redirectTo: destino }).catch(() => null)
+            navigateTo(credentialsResultMessage(result) ? authPageHref("/sign-in", callbackUrl) : destino)
         },
         (invalid) => setTab(invalid.empresa ? "empresa" : "usuario"),
     )
@@ -110,7 +111,7 @@ export function SignUpForm({ versaoTermos }: { versaoTermos: number }) {
                 </Button>
                 <p className="text-center text-sm text-subtle">
                     Já tem conta?{" "}
-                    <Link href="/sign-in" className="font-medium text-brand hover:underline">
+                    <Link href={authPageHref("/sign-in", callbackUrl)} className="font-medium text-brand hover:underline">
                         Entrar
                     </Link>
                 </p>

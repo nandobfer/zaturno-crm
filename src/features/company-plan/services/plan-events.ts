@@ -3,6 +3,7 @@ import { companyBranchChannel } from "@/lib/pusher/channel-names"
 import { publishCompanyEvent } from "@/lib/pusher/channels"
 import { loggerFor } from "@/lib/logger"
 import { COMPANY_PLAN_CHANGED_EVENT, PLAN_USAGE_UPDATED_EVENT } from "../constants"
+import { COMPANY_BILLING_CHANGED_EVENT } from "@/features/billing/constants"
 
 /**
  * Tempo real do plano da empresa (ZC-12): no canal da empresa e no de cada filial (quem tem escopo de filial só assina
@@ -29,4 +30,9 @@ export function publishPlanUsageUpdated(companyId: string, feature: string): Pro
 
 export function publishCompanyPlanChanged(companyId: string): Promise<void> {
     return publish(companyId, COMPANY_PLAN_CHANGED_EVENT, { companyId })
+}
+
+/** Assinatura, bloco de vagas, intenção de checkout ou dados de cobrança mudaram (ZC-23). */
+export function publishCompanyBillingChanged(companyId: string): Promise<void> {
+    return publish(companyId, COMPANY_BILLING_CHANGED_EVENT, { companyId })
 }

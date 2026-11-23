@@ -1,19 +1,13 @@
 import { dbConnect } from "@/lib/db"
 import { MetaWebhookState, type IMetaWebhookState } from "@/lib/db/models/MetaWebhookState"
-import { vercelProductionUrl } from "@/lib/integrations/runtime"
+import { appBaseUrl } from "@/lib/http/app-base-url"
 import type { MetaWebhookStatusDto } from "./webhook-status-dto"
 
 export type { MetaWebhookStatusDto }
+export { appBaseUrl }
 
 /** Caminho fixo do webhook da Meta (rota pública `src/app/api/webhooks/meta`). */
 export const META_WEBHOOK_PATH = "/api/webhooks/meta"
-
-/** URL base do app: `NEXT_PUBLIC_APP_URL` → domínio de produção da Vercel → origem da requisição. */
-export function appBaseUrl(requestOrigin: string): string {
-    const configured = (process.env.NEXT_PUBLIC_APP_URL ?? "").trim()
-    const base = configured || vercelProductionUrl() || requestOrigin
-    return base.replace(/\/+$/, "")
-}
 
 const iso = (value: Date | null | undefined) => (value ? new Date(value).toISOString() : null)
 

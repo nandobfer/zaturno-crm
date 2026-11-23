@@ -1,6 +1,7 @@
 import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { Company } from "@/lib/db/models/Company"
+import { BillingSubscription } from "@/lib/db/models/BillingSubscription"
 import { DomainError } from "@/lib/auth/company-route"
 import type { AuthContext } from "@/lib/auth/context"
 import { recordAudit } from "@/lib/audit/record"
@@ -76,11 +77,17 @@ export async function getCompanyPlanCatalog(companyId: string): Promise<CompanyP
     const planos = catalog.planos.filter((plan) => plan.ativo).map(toPublicPlan)
     const atual = resolved.plano
     if (atual && !planos.some((plan) => plan.id === atual.id)) planos.push(toPublicPlan(atual))
-    return { planos, atualId: atual?.id ?? null }
+    return { planos, atualId: atual?.id ?? null, textoBotao: catalog.textoBotaoAssinatura }
 }
 
 export async function getCompanyPlanAdmin(companyId: string): Promise<CompanyPlanAdminDto> {
     const { catalog, resolved } = await getCompanyPlanContext(companyId)
+    const [company, assinatura] = await Promise.all([
+        Company.findById(companyId).select("planoSobreposto").lean<{ planoSobreposto?: boolean }>(),
+        BillingSubscription.findOne({ companyId, tipo: "plano", vigente: true, estado: { $ne: "encerrada" } })
+            .select("planoNome ciclo")
+            .lean<{ planoNome: string; ciclo: "mensal" | "anual" }>(),
+    ])
     const opcoes = catalog.planos.filter((plan) => plan.ativo || plan.id === resolved.plano?.id).map((plan) => ({ id: plan.id, nome: plan.nome, ativo: plan.ativo }))
     if (resolved.plano && !opcoes.some((plan) => plan.id === resolved.plano?.id)) opcoes.push({ id: resolved.plano.id, nome: resolved.plano.nome, ativo: false })
     return {
@@ -90,10 +97,47 @@ export async function getCompanyPlanAdmin(companyId: string): Promise<CompanyPla
         desde: resolved.desde.toISOString(),
         descontinuadoAte: resolved.descontinuadoAte?.toISOString() ?? null,
         opcoes,
+        sobreposto: company?.planoSobreposto === true,
+        assinatura: assinatura ? { planoNome: assinatura.planoNome, ciclo: assinatura.ciclo } : null,
     }
 }
 
-/** Troca manual pela administração da plataforma: reinicia o ciclo e zera o consumo. Auditada. */
+/**
+ * Escritor ÚNICO de uma troca de plano da empresa (admin, assinatura, fim da assinatura, "Seguir assinatura"): grava o
+ * estado (o ciclo recomeça em `next.desde` e o consumo zera), audita `PlanoEmpresa`/`ATUALIZAR` e publica
+ * `company-plan-changed`. `sobreposto` grava junto a sobreposição da administração (D17).
+ */
+export async function writeCompanyPlan(
+    companyId: string,
+    next: CompanyPlanState,
+    before: { escolhidoId: string | null; cobranca: string; vigenteId: string | null },
+    actor: Actor,
+    options: { motivo?: string; sobreposto?: boolean } = {},
+): Promise<void> {
+    await dbConnect()
+    await Company.updateOne({ _id: companyId }, { $set: { plano: next, ...(options.sobreposto !== undefined ? { planoSobreposto: options.sobreposto } : {}) } })
+    await recordAudit({
+        companyId,
+        userId: actor.userId,
+        authId: actor.authId,
+        entidade: "PlanoEmpresa",
+        entidadeId: companyId,
+        acao: "ATUALIZAR",
+        antes: { plano: before },
+        depois: {
+            plano: { escolhidoId: next.escolhidoId, cobranca: next.cobranca, vigenteId: next.vigenteId, desde: next.desde },
+            ...(options.sobreposto !== undefined ? { sobreposto: options.sobreposto } : {}),
+            ...(options.motivo ? { motivo: options.motivo } : {}),
+        },
+    })
+    loggerFor({ companyId, userId: actor.userId }).info({ plano: next.vigenteId, cobranca: next.cobranca, motivo: options.motivo }, "[plano] Plano da empresa alterado")
+    await publishCompanyPlanChanged(companyId)
+}
+
+/**
+ * Troca manual pela administração da plataforma: reinicia o ciclo e zera o consumo. Auditada. Não chama o gateway e
+ * sobrepõe a assinatura (D17) até "Seguir assinatura".
+ */
 export async function setCompanyPlan(companyId: string, input: CompanyPlanUpdateInput, actor: Actor, now = new Date()): Promise<CompanyPlanAdminDto> {
     if (!Types.ObjectId.isValid(companyId)) throw new DomainError(404, "Não encontrado")
     const { catalog, resolved } = await getCompanyPlanContext(companyId, now)
@@ -109,19 +153,7 @@ export async function setCompanyPlan(companyId: string, input: CompanyPlanUpdate
     if (before.escolhidoId === next.escolhidoId && before.cobranca === next.cobranca && before.vigenteId === next.vigenteId) {
         throw new DomainError(400, "O plano da empresa já é este", "PLAN_UNCHANGED")
     }
-    await Company.updateOne({ _id: companyId }, { $set: { plano: next } })
-    await recordAudit({
-        companyId,
-        userId: actor.userId,
-        authId: actor.authId,
-        entidade: "PlanoEmpresa",
-        entidadeId: companyId,
-        acao: "ATUALIZAR",
-        antes: { plano: before },
-        depois: { plano: { escolhidoId: next.escolhidoId, cobranca: next.cobranca, vigenteId: next.vigenteId, desde: next.desde } },
-    })
-    loggerFor({ companyId, userId: actor.userId }).info({ plano: next.vigenteId, cobranca: next.cobranca }, "[plano] Plano da empresa alterado")
-    await publishCompanyPlanChanged(companyId)
+    await writeCompanyPlan(companyId, next, before, actor, { sobreposto: true })
     return getCompanyPlanAdmin(companyId)
 }
 

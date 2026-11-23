@@ -5,21 +5,20 @@ import { Lozenge } from "@/components/zaturno/lozenge"
 import { cn } from "@/lib/utils"
 import type { PublicPlanDto } from "@/features/plans/types"
 import { formatAnnualPrice, formatMonthlyPrice, isFreePlan } from "@/features/plans/utils/format-price"
-import { LANDING_FIXED_TEXT } from "../content"
 
 interface LandingPlanCardProps {
     plan: PublicPlanDto
     featuredLabel: string
     /** Selo extra no topo (ex.: "Plano atual" na página de planos do app). */
     badge?: ReactNode
-    /** Rodapé no lugar do selo "Em desenvolvimento" (ex.: botão desabilitado do plano atual no app). */
+    /** Rodapé: botão de assinar, selo "Plano atual" ou nada (ZC-23, decidido por `subscribeFooterState`). */
     footer?: ReactNode
 }
 
 /**
  * Card de um plano (página inicial e página de planos do app, ZC-12): nome, para quem serve, preço mensal e anual (ou
- * "Grátis") e os rótulos dos benefícios. A contratação ainda não existe: no lugar do botão, o selo "Em desenvolvimento"
- * (decisão do dono, ZC-9), sem controle que pareça funcionar.
+ * "Grátis") e os rótulos dos benefícios. O rodapé é o botão de assinar (ZC-23) quando o pagamento está disponível;
+ * sem ele, o card fica sem controle.
  */
 export function LandingPlanCard({ plan, featuredLabel, badge, footer }: LandingPlanCardProps) {
     const free = isFreePlan(plan)
@@ -36,7 +35,7 @@ export function LandingPlanCard({ plan, featuredLabel, badge, footer }: LandingP
             actions={featured || badge ? <>{badge}{featured}</> : undefined}
             padding="lg"
             className={cn("h-full bg-surface-raised/80 backdrop-blur-sm", plan.destaque && "border-brand shadow-raised")}
-            footer={footer ?? <Lozenge>{LANDING_FIXED_TEXT.inDevelopment}</Lozenge>}
+            footer={footer ?? undefined}
             data-testid="landing-plan"
         >
             <div className="flex flex-col gap-050 text-default" data-testid="landing-plan-price">

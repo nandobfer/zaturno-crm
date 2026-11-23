@@ -12,6 +12,7 @@ import { lookupCep } from "@/lib/cep"
 import { AI_TESTERS } from "@/features/ai/server/testers"
 import { testMeta } from "@/features/whatsapp/meta/tester"
 import { testEngramind } from "@/features/engramind/server/tester"
+import { testPayments } from "@/features/billing/services/payments-tester"
 import { describeFetchError, fail, stepSignal, warnResult, type IntegrationTester } from "./types"
 
 // ---------------------------------------------------------------------------
@@ -250,5 +251,6 @@ export const INTEGRATION_TESTERS: Record<IntegrationId, IntegrationTester> = {
     planos: testPlanos,
     termos: testTermos,
     landing: testLanding,
+    pagamentos: testPayments,
     ...AI_TESTERS,
 }

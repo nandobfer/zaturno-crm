@@ -110,7 +110,8 @@ describe('autocadastro com a empresa (ZC-11)', () => {
 
   it('cria a empresa ativa e a conta vinculada SÓ a ela, com o perfil padrão e o aceite; a auditoria da empresa já leva o autor', async () => {
     await expect(registerAccountWithCompany(comEmpresa)).resolves.toEqual({ id: 'p-novo', email: 'ana@x.com', companyId: EMPRESA, slug: 'acme' })
-    expect(mocks.createCompany).toHaveBeenCalledWith({ nome: 'Acme', slug: 'acme', ativa: true }, { userId: 'p-novo', authId: 'p-novo' })
+    // ZC-23 (D24): quem criou a empresa no autocadastro fica gravado em `criadaPor`.
+    expect(mocks.createCompany).toHaveBeenCalledWith({ nome: 'Acme', slug: 'acme', ativa: true }, { userId: 'p-novo', authId: 'p-novo' }, { criadaPor: 'p-novo' })
     expect(mocks.create).toHaveBeenCalledWith(
       { ids: { _id: 'p-novo', authId: 'p-novo' }, nome: 'Ana Souza', email: 'ana@x.com', senha: 'S3nhaForte!', aceiteTermos: { versao: 3, aceitoEm: expect.any(Date) } },
       { roles: [PADRAO], extra: { empresas: [{ companyId: EMPRESA, filiais: [], regionais: [] }] } },

@@ -59,6 +59,8 @@ export const RESERVED_SLUGS = [
     // Termos de uso e política de privacidade públicos (`/termos`, `/privacidade`, ZC-9).
     "termos",
     "privacidade",
+    // Assinatura de um plano depois de entrar ou se cadastrar (`/assinar?plano=&ciclo=`, ZC-23).
+    "assinar",
 ] as const
 
 const RESERVED = new Set<string>(RESERVED_SLUGS)

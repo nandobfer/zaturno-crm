@@ -75,6 +75,12 @@ describe('tela de entrada', () => {
     render(<SignInForm {...props} googleEnabled signupEnabled />)
     expect(screen.getByRole('button', { name: /Entrar com Google/ })).toBeTruthy()
     expect(screen.getByTestId('auth-divider').textContent).toContain('ou')
+    // ZC-23: o cadastro leva o mesmo destino (ex.: `/assinar`), para voltar a ele depois de criar a conta.
+    expect(screen.getByRole('link', { name: 'Criar conta' }).getAttribute('href')).toBe(`/sign-up?callbackUrl=${encodeURIComponent(props.callbackUrl!)}`)
+  })
+
+  it('sem destino (ou destino = início do app): "Criar conta" vai ao cadastro sem parâmetro', () => {
+    render(<SignInForm {...props} callbackUrl={null} googleEnabled signupEnabled />)
     expect(screen.getByRole('link', { name: 'Criar conta' }).getAttribute('href')).toBe('/sign-up')
   })
 

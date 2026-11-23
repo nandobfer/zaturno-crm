@@ -96,7 +96,7 @@ export async function registerAccountWithCompany(input: SignUpWithCompanyInput):
     // A conta ainda não existe, mas a auditoria da empresa já leva o autor real: os ids são gerados antes.
     const ids = newAccountIds()
     const actor = { userId: String(ids._id), authId: ids.authId }
-    const company = await createCompany({ nome: input.empresa.nome, slug: input.empresa.slug, ativa: true }, actor)
+    const company = await createCompany({ nome: input.empresa.nome, slug: input.empresa.slug, ativa: true }, actor, { criadaPor: actor.userId })
     try {
         const aceitoEm = new Date()
         const row = await createProfileWithAccount(

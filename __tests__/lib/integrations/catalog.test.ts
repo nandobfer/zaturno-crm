@@ -16,7 +16,7 @@ import { KEY_RING_INTEGRATION_IDS } from '@/lib/integrations/key-ring'
 
 describe('catálogo de integrações do CRM', () => {
   it('traz exatamente as integrações ativas do CRM (cópia do Smart Desk)', () => {
-    expect([...INTEGRATION_IDS]).toEqual(['auth', 'pusher', 'smtp', 'storage_s3', 'crm_api', 'crons', 'cep', 'ai', 'ai_gemini', 'ai_openai', 'ai_anthropic', 'ai_opencode_go', 'ai_deepseek', 'ai_jev', 'atendimento', 'engramind', 'tema', 'meta', 'planos', 'termos', 'landing'])
+    expect([...INTEGRATION_IDS]).toEqual(['auth', 'pusher', 'smtp', 'storage_s3', 'crm_api', 'crons', 'cep', 'ai', 'ai_gemini', 'ai_openai', 'ai_anthropic', 'ai_opencode_go', 'ai_deepseek', 'ai_jev', 'atendimento', 'engramind', 'tema', 'meta', 'planos', 'termos', 'landing', 'pagamentos'])
     // "Agentes" saiu de "Em desenvolvimento": virou a integração "Inteligência artificial" (Agente Vendedor).
     expect(IN_DEVELOPMENT_INTEGRATIONS.map((item) => item.id)).toEqual([])
   })
@@ -79,9 +79,9 @@ describe('catálogo de integrações do CRM', () => {
     expect([...AI_TABS]).toEqual(['provedores', 'agente-vendedor', 'agente-garimpeiro', 'assistente', 'resumo', 'transcricao', 'leitura-documentos'])
   })
 
-  it('cada integração tem visualizar, editar e explorar no catálogo, exigindo a visualização (Tema, Planos, Termos e Landing Page não têm API para explorar)', () => {
+  it('cada integração tem visualizar, editar e explorar no catálogo, exigindo a visualização (Tema, Planos, Termos, Landing Page e Pagamentos não têm API para explorar)', () => {
     for (const def of INTEGRATIONS) {
-      if (['tema', 'planos', 'termos', 'landing'].includes(def.id)) expect(def.exploreKey).toBeUndefined()
+      if (['tema', 'planos', 'termos', 'landing', 'pagamentos'].includes(def.id)) expect(def.exploreKey).toBeUndefined()
       else expect(def.exploreKey, def.id).toMatch(/^integrations\.[a-z0-9_]+\.explore$/)
       for (const key of [def.viewKey, def.editKey, def.exploreKey].filter((key) => key !== undefined)) expect(catalog.isKnownKey(key), key).toBe(true)
       expect(catalog.requiredViewFor(def.editKey)).toBe(def.viewKey)
@@ -100,6 +100,26 @@ describe('catálogo de integrações do CRM', () => {
       expect(def.secretFields).toEqual([])
     }
     expect(getIntegrationDef('termos').name).toBe('Termos e privacidade')
+  })
+
+  it('ZC-23: Pagamentos: gateway e modo, uma chave por modo (exigida só no modo dela) e segredos do webhook só pelo registro', () => {
+    const def = getIntegrationDef('pagamentos')
+    expect(def.name).toBe('Pagamentos')
+    expect(def.publicFields.map((field) => [field.key, field.kind, field.defaultValue, field.required ?? false])).toEqual([
+      ['gateway', 'segmented', 'abacatepay', true],
+      ['modo', 'segmented', 'teste', true],
+    ])
+    expect(def.secretFields.map((field) => [field.key, field.managed ?? false, field.requiredWhen ?? null])).toEqual([
+      ['apiKeyTeste', false, { field: 'modo', equals: 'teste' }],
+      ['apiKeyProducao', false, { field: 'modo', equals: 'producao' }],
+      ['webhookSecretTeste', true, null],
+      ['webhookSecretAnteriorTeste', true, null],
+      ['webhookSecretProducao', true, null],
+      ['webhookSecretAnteriorProducao', true, null],
+    ])
+    expect([def.viewKey, def.editKey]).toEqual(['integrations.pagamentos.view', 'integrations.pagamentos.edit'])
+    expect(catalog.meta.get('integrations.pagamentos.edit')?.sensitive).toBe(true)
+    expect(def.streamsDebugOverPusher).toBe(true)
   })
 
   it('ZC-14: Landing Page: só visualizar e editar (sensível), configurada num card próprio', () => {

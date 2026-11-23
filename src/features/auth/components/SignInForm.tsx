@@ -9,6 +9,7 @@ import { Button } from "@/components/zaturno/button"
 import { Checkbox } from "@/components/zaturno/checkbox"
 import { TextField } from "@/components/zaturno/text-field"
 import { cn } from "@/lib/utils"
+import { authPageHref } from "@/lib/auth/callback-url"
 import { SIGN_IN_EMPTY_MESSAGE, signInSchema, type SignInInput } from "../schemas"
 import { useSignIn } from "../hooks/useSignIn"
 import { useRememberedEmail } from "../hooks/useRememberedEmail"
@@ -107,7 +108,7 @@ export function SignInForm({ googleEnabled, signupEnabled, callbackUrl, initialE
                 {signupEnabled && (
                     <p className="text-center text-sm text-subtle">
                         Ainda não tem conta?{" "}
-                        <Link href="/sign-up" className="font-medium text-brand hover:underline">
+                        <Link href={authPageHref("/sign-up", callbackUrl)} className="font-medium text-brand hover:underline">
                             Criar conta
                         </Link>
                     </p>

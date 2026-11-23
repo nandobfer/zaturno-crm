@@ -13,6 +13,7 @@ import {
     SALES_AGENT_KNOWLEDGE_JOB_ID,
     SALES_AGENT_KNOWLEDGE_CLEANUP_JOB_ID,
     ENGRAMIND_PENDING_WRITES_JOB_ID,
+    PAYMENTS_JOB_ID,
     VISITS_JOB_ID,
     ALERTS_JOB_ID,
     type CronJobConfig,
@@ -340,6 +341,10 @@ export function registerBuiltInJobs(): void {
         const { flushPendingWrites } = await import("@/features/engramind/server/pending-writes")
         const result = await flushPendingWrites()
         return `${result.delivered} entregue(s), ${result.failed} recusada(s), ${result.remaining} na fila`
+    })
+    registerInternalJob(PAYMENTS_JOB_ID, async () => {
+        const { describeRoutineSummary, runBillingRoutine } = await import("@/features/billing/services/billing-routine")
+        return describeRoutineSummary(await runBillingRoutine())
     })
 }
 

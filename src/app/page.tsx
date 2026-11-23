@@ -4,6 +4,7 @@ import { isSignupAvailable } from "@/features/auth/services/signup-settings"
 import { LandingPage } from "@/features/landing/components/LandingPage"
 import { getPublicLandingContent } from "@/features/landing/services/landing-service"
 import { getPublicPlans } from "@/features/plans/services/plans-service"
+import { getPublicSubscribeState } from "@/features/billing/services/public-subscribe-state"
 
 export const dynamic = "force-dynamic"
 
@@ -19,10 +20,16 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /**
  * Página de apresentação pública (ZC-9). Lê no servidor só o que decide os botões (há sessão? o cadastro está aberto?),
- * os planos ativos e o conteúdo vigente da integração "Landing Page" (ZC-14). Quem já usa o sistema entra pelo
+ * os planos ativos, o conteúdo vigente da integração "Landing Page" (ZC-14) e se o botão de assinar aparece (ZC-23). Quem já usa o sistema entra pelo
  * "Acessar meus CRMs", que leva ao início do app (`/inicio`).
  */
 export default async function Home() {
-    const [entry, signupOpen, plans, content] = await Promise.all([getAuthEntry(), isSignupAvailable(), getPublicPlans(), getPublicLandingContent()])
-    return <LandingPage signedIn={entry.status !== "signed-out"} signupOpen={signupOpen} plans={plans} content={content} />
+    const [entry, signupOpen, plans, content, subscribe] = await Promise.all([
+        getAuthEntry(),
+        isSignupAvailable(),
+        getPublicPlans(),
+        getPublicLandingContent(),
+        getPublicSubscribeState(),
+    ])
+    return <LandingPage signedIn={entry.status !== "signed-out"} signupOpen={signupOpen} plans={plans} subscribe={subscribe} content={content} />
 }

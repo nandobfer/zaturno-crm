@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   branches: vi.fn(async () => 0),
   usage: [] as Array<{ companyId: unknown; feature: string; inicio: Date; fim: Date; total: number }>,
   publish: vi.fn(async () => undefined),
+  seats: vi.fn(async () => 0),
+  payments: vi.fn(async () => ({ disponivel: true, gateway: 'abacatepay', modo: 'teste' })),
 }))
 
 const sameKey = (doc: UsageDoc, filter: { companyId: Types.ObjectId; feature: string; inicio: Date }) =>
@@ -53,6 +55,8 @@ vi.mock('@/lib/db/models/CompanyPlanUsage', () => ({
   },
 }))
 vi.mock('@/features/plans/services/plans-service', () => ({ toPublicPlan: (plan: PlanDto) => plan }))
+vi.mock('@/features/billing/services/extra-seats', () => ({ activeExtraSeats: mocks.seats }))
+vi.mock('@/lib/payments/resolve', () => ({ getPaymentsAvailability: mocks.payments }))
 
 import { assertCanAdd, assertQuotaAvailable, consumeQuota, getCompanyPlanOverview, getTotalFeatureUsage, PlanLimitError } from '@/features/company-plan/services/plan-limits'
 
@@ -65,6 +69,8 @@ beforeEach(() => {
   mocks.users.mockResolvedValue(0)
   mocks.clients.mockResolvedValue(0)
   mocks.branches.mockResolvedValue(0)
+  mocks.seats.mockResolvedValue(0)
+  mocks.payments.mockResolvedValue({ disponivel: true, gateway: 'abacatepay', modo: 'teste' })
   mocks.plan = lua([
     { rotulo: '2 usuários', feature: 'usuarios', valor: 2 },
     { rotulo: '10 clientes', feature: 'clientes', valor: 10 },
@@ -108,6 +114,41 @@ describe('limites de total (usuários, clientes, filiais)', () => {
     mocks.plan = lua([{ rotulo: '3 filiais', feature: 'filiais', valor: 3 }])
     await assertCanAdd(COMPANY, 'filiais')
     expect(mocks.branches).toHaveBeenCalledWith(expect.objectContaining({ ativa: true }))
+  })
+})
+
+describe('vagas adicionais no limite de usuários (ZC-23)', () => {
+  it('usuários = incluídos no plano + vagas ativas; as vagas liberam o que o plano sozinho bloquearia', async () => {
+    mocks.users.mockResolvedValue(2)
+    await expect(assertCanAdd(COMPANY, 'usuarios')).rejects.toBeInstanceOf(PlanLimitError)
+    mocks.seats.mockResolvedValue(3)
+    await expect(assertCanAdd(COMPANY, 'usuarios', 3)).resolves.toBeUndefined()
+    await expect(assertCanAdd(COMPANY, 'usuarios', 4, { batch: true })).rejects.toMatchObject({ details: expect.objectContaining({ limite: 5, saldo: 3 }) })
+    const overview = await getCompanyPlanOverview(COMPANY)
+    expect(overview.uso.find((item) => item.feature === 'usuarios')?.limite).toBe(5)
+    expect(overview).toMatchObject({ usuariosIncluidos: 2, vagasAtivas: 3 })
+    expect((await getTotalFeatureUsage(COMPANY, 'usuarios')).item.limite).toBe(5)
+  })
+
+  it('ilimitado continua ilimitado; as vagas não entram em outras features', async () => {
+    mocks.seats.mockResolvedValue(10)
+    mocks.plan = lua([{ rotulo: 'Usuários ilimitados', feature: 'usuarios', valor: null }, { rotulo: '10 clientes', feature: 'clientes', valor: 10 }])
+    mocks.users.mockResolvedValue(1000)
+    await expect(assertCanAdd(COMPANY, 'usuarios')).resolves.toBeUndefined()
+    mocks.clients.mockResolvedValue(10)
+    await expect(assertCanAdd(COMPANY, 'clientes')).rejects.toMatchObject({ details: expect.objectContaining({ limite: 10 }) })
+  })
+
+  it('details.vagas: só em usuários, com preço de vaga no plano e pagamento disponível', async () => {
+    mocks.users.mockResolvedValue(2)
+    const semVaga = await assertCanAdd(COMPANY, 'usuarios').catch((err: unknown) => err)
+    expect(semVaga).toMatchObject({ details: expect.objectContaining({ vagas: false }) })
+    mocks.plan = lua([{ rotulo: '2 usuários', feature: 'usuarios', valor: 2 }, { rotulo: 'Vaga R$ 20', feature: 'vaga_adicional', valor: 20 }])
+    const comVaga = await assertCanAdd(COMPANY, 'usuarios').catch((err: unknown) => err)
+    expect(comVaga).toMatchObject({ details: expect.objectContaining({ vagas: true }) })
+    mocks.payments.mockResolvedValue({ disponivel: false, gateway: null, modo: 'teste' })
+    const semPagamento = await assertCanAdd(COMPANY, 'usuarios').catch((err: unknown) => err)
+    expect(semPagamento).toMatchObject({ details: expect.objectContaining({ vagas: false }) })
   })
 })
 

@@ -47,6 +47,7 @@ export const INTEGRATION_IDS = [
     "planos",
     "termos",
     "landing",
+    "pagamentos",
 ] as const
 
 export type IntegrationId = (typeof INTEGRATION_IDS)[number]
@@ -127,6 +128,11 @@ export interface SecretFieldDef {
      * segredo do webhook do Engramind): fica fora do PATCH genérico e da tela de segredos.
      */
     readonly managed?: boolean
+    /**
+     * Obrigatório só quando um campo público tem o valor indicado (ex.: a chave de produção dos Pagamentos
+     * só é exigida no modo Produção). O PATCH genérico recusa deixar o segredo vazio nesse caso.
+     */
+    readonly requiredWhen?: FieldCondition
 }
 
 export interface IntegrationDef {
@@ -208,6 +214,8 @@ export const SALES_AGENT_KNOWLEDGE_JOB_ID = "agente-vendedor-leitura-documentos"
 export const SALES_AGENT_KNOWLEDGE_CLEANUP_JOB_ID = "agente-vendedor-limpeza-base"
 /** Entrega das gravações de memória que o Engramind não aceitou (fila `engramind_pending_writes`, ZC-2). */
 export const ENGRAMIND_PENDING_WRITES_JOB_ID = "engramind-entregar-pendencias"
+/** Cancelamentos agendados das assinaturas (24 h antes da cobrança) e fim do acesso pago (ZC-23). */
+export const PAYMENTS_JOB_ID = "pagamentos"
 
 /**
  * Rotinas padrão. Disparo e agendamento de campanhas NUNCA são rotinas deste agendador
@@ -325,6 +333,15 @@ export const DEFAULT_CRON_JOBS: CronJobConfig[] = [
         schedule: { type: "interval", minutes: 1 },
         enabled: true,
     },
+    {
+        // Pagamentos (ZC-23): cancela no gateway, 24 h antes da cobrança, o que foi agendado para o fim do período e
+        // encerra o acesso vencido. Nasce LIGADA: sem ela a cobrança cancelada continuaria acontecendo.
+        id: PAYMENTS_JOB_ID,
+        label: "Cancelar as assinaturas agendadas e encerrar acessos vencidos (Pagamentos)",
+        kind: "internal",
+        schedule: { type: "interval", minutes: 15 },
+        enabled: true,
+    },
 ]
 
 // ---------------------------------------------------------------------------
@@ -413,6 +430,28 @@ export const META_INBOUND_MEDIA_MODE_OPTIONS = [
     { value: "storage", label: "Guardar no storage" },
     { value: "reference", label: "Só referência da Meta" },
 ] as const satisfies readonly FieldOption[]
+
+// ---------------------------------------------------------------------------
+// Pagamentos (ZC-23)
+// ---------------------------------------------------------------------------
+
+export type PaymentsGatewayChoice = "abacatepay" | "nenhum"
+
+export const PAYMENTS_GATEWAY_OPTIONS = [
+    { value: "abacatepay", label: "AbacatePay" },
+    { value: "nenhum", label: "Nenhum" },
+] as const satisfies readonly FieldOption[]
+
+export type PaymentsModeChoice = "teste" | "producao"
+
+export const PAYMENTS_MODE_OPTIONS = [
+    { value: "teste", label: "Modo Teste" },
+    { value: "producao", label: "Produção" },
+] as const satisfies readonly FieldOption[]
+
+/** Permissões que a chave de API do AbacatePay precisa ter (as de criação não dá para testar sem efeito). */
+const PAYMENTS_KEY_PERMISSIONS_TEXT =
+    "Permissões da chave: STORE:READ, PRODUCT:CREATE, PRODUCT:READ, PRODUCT:DELETE, CUSTOMER:CREATE, SUBSCRIPTION:CREATE, SUBSCRIPTION:READ, SUBSCRIPTION:DELETE, WEBHOOK:CREATE, WEBHOOK:READ e WEBHOOK:DELETE."
 
 // ---------------------------------------------------------------------------
 // O catálogo
@@ -861,6 +900,56 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
         streamsDebugOverPusher: true,
         publicFields: [],
         secretFields: [],
+    },
+    {
+        // Cobrança da assinatura dos planos e das vagas adicionais (ZC-23). Gateway atrás do contrato
+        // `src/lib/payments`; webhook registrado pelo card próprio (`/api/integrations/pagamentos/*`).
+        id: "pagamentos",
+        name: "Pagamentos",
+        description: "Cobra a assinatura dos planos e as vagas adicionais pelo gateway escolhido",
+        defaultEnvironment: "interno",
+        viewKey: "integrations.pagamentos.view",
+        editKey: "integrations.pagamentos.edit",
+        streamsDebugOverPusher: true,
+        publicFields: [
+            {
+                key: "gateway",
+                label: "Gateway",
+                description: "Com \"Nenhum\", os botões de assinar, contratar vagas, cancelar e gerenciar pagamento somem.",
+                kind: "segmented",
+                options: PAYMENTS_GATEWAY_OPTIONS,
+                defaultValue: "abacatepay",
+                required: true,
+            },
+            {
+                key: "modo",
+                label: "Modo",
+                description:
+                    "Modo Teste e Produção usam chaves, produtos, clientes e webhooks separados. Cada modo usa a própria chave, e as duas ficam guardadas.",
+                kind: "segmented",
+                options: PAYMENTS_MODE_OPTIONS,
+                defaultValue: "teste",
+                required: true,
+            },
+        ],
+        secretFields: [
+            {
+                key: "apiKeyTeste",
+                label: "Chave de API do Modo Teste",
+                description: `Chave da API v2 que começa com abc_dev_. Obrigatória no Modo Teste. ${PAYMENTS_KEY_PERMISSIONS_TEXT}`,
+                requiredWhen: { field: "modo", equals: "teste" },
+            },
+            {
+                key: "apiKeyProducao",
+                label: "Chave de API de produção",
+                description: `Chave da API v2 que começa com abc_prod_. Obrigatória em Produção. ${PAYMENTS_KEY_PERMISSIONS_TEXT}`,
+                requiredWhen: { field: "modo", equals: "producao" },
+            },
+            { key: "webhookSecretTeste", label: "Segredo do webhook (Modo Teste)", description: "Gerado pelo Zaturno ao registrar o webhook", managed: true },
+            { key: "webhookSecretAnteriorTeste", label: "Segredo anterior do webhook (Modo Teste)", managed: true },
+            { key: "webhookSecretProducao", label: "Segredo do webhook (Produção)", description: "Gerado pelo Zaturno ao registrar o webhook", managed: true },
+            { key: "webhookSecretAnteriorProducao", label: "Segredo anterior do webhook (Produção)", managed: true },
+        ],
     },
 ]
 

@@ -58,6 +58,7 @@ import { aiUsageKeyIndexMigration } from "./ai-usage-key-index"
 import { alertsPermissionsMigration } from "./alerts-permissions"
 import { alertsBulkIgnorePermissionMigration } from "./alerts-bulk-ignore-permission"
 import { salesAgentKnowledgeIndexesMigration } from "./sales-agent-knowledge-indexes"
+import { paymentsIntegrationMigration } from "./payments-integration"
 import { plansFeaturesAndDefaultMigration } from "./plans-features-and-default"
 import { companyPlanPermissionsMigration } from "./company-plan-permissions"
 
@@ -120,4 +121,5 @@ registerMigrations(
     salesAgentKnowledgeIndexesMigration,
     plansFeaturesAndDefaultMigration,
     companyPlanPermissionsMigration,
+    paymentsIntegrationMigration,
 )

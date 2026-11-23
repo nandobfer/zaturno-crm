@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   planos: [] as unknown[],
   recordAudit: vi.fn(),
   publish: vi.fn(async () => undefined),
+  subscription: null as unknown,
 }))
 
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
@@ -15,6 +16,9 @@ vi.mock('@/lib/db/models/Company', () => ({ get Company() { return mocks.compani
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn() }) }))
 vi.mock('@/features/company-plan/services/plan-events', () => ({ publishCompanyPlanChanged: mocks.publish }))
+vi.mock('@/lib/db/models/BillingSubscription', () => ({
+  BillingSubscription: { findOne: () => ({ select: () => ({ lean: async () => mocks.subscription }) }) },
+}))
 vi.mock('@/features/plans/services/plans-service', () => ({
   loadPlansCatalog: async () => ({ planos: mocks.planos, limiares: { alerta: 80, critico: 95 }, version: 3 }),
   toPublicPlan: ({ ativo: _a, padrao: _p, ...rest }: PlanDto) => rest,
@@ -30,6 +34,20 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.planos = [plan('lua', { padrao: true }), plan('terra'), plan('velho', { ativo: false })]
   mocks.companies = memoryCollection([{ _id: COMPANY }])
+  mocks.subscription = null
+})
+
+describe('sobreposição da administração (ZC-23, D17)', () => {
+  it('toda troca manual grava a sobreposição (inclusive voltar ao padrão) e o card mostra a cobrança da assinatura', async () => {
+    mocks.subscription = { planoNome: 'Terra', ciclo: 'anual' }
+    const before = await getCompanyPlanAdmin(COMPANY)
+    expect(before).toMatchObject({ sobreposto: false, assinatura: { planoNome: 'Terra', ciclo: 'anual' } })
+    await setCompanyPlan(COMPANY, { planoId: 'terra', cobranca: 'mensal' }, actor, now)
+    expect(mocks.companies.docs[0]!.planoSobreposto).toBe(true)
+    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'PlanoEmpresa', depois: expect.objectContaining({ sobreposto: true }) }))
+    const result = await setCompanyPlan(COMPANY, { planoId: null, cobranca: 'mensal' }, actor, now)
+    expect(result.sobreposto).toBe(true)
+  })
 })
 
 describe('plano da empresa (ZC-12)', () => {

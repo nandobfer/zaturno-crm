@@ -15,6 +15,7 @@ import { listRegions } from "@/features/companies/services/region-service"
 import { createProfileWithAccount, getAssignment, listAssignments, setAssignment } from "@/features/users/services/account-admin"
 import { forgetCompanyMembersCache } from "@/features/users/services/company-members"
 import { hierarchyRoles, listAssignableRoles, resolveRoles, rolesMap, validateCompanyLinks } from "@/features/users/services/user-admin-service"
+import { assertUsersFit, notifyTotalChanged } from "@/features/company-plan/services/plan-limits"
 import { COMPANY_USERS_EVENT } from "../constants"
 import type { CompanyUserCreateInput, CompanyUserLinkInput, CompanyUserLinkUpdate } from "../schemas"
 import type { CompanyUserDto, CompanyUserLinkResult, CompanyUserLookupDto, CompanyUserOptionsDto, CompanyUserUnlinkResult, RoleChipDto } from "../types"
@@ -172,10 +173,13 @@ export async function linkExistingUser(ctx: CompanyContext, input: CompanyUserLi
     if (!canManage(ctx, current, await rolesMap([current]))) throw new DomainError(403, HIERARCHY_MESSAGE, "HIERARCHY")
 
     const link = await buildLink(ctx, input, [])
+    // Um vínculo novo ocupa uma vaga do plano (incluídas + vagas adicionais): 409 `PLAN_LIMIT_REACHED` sem espaço.
+    await assertUsersFit([ctx.companyId])
     const next = buildCrmAssignment(current.roles, [...companyLinksOf(current), link])
     await setAssignment(profile.authId, next)
     await audit(ctx, String(profile._id), "ATUALIZAR", { empresa: null }, { empresa: ctx.companyId, vinculo: linkSnapshot(link) })
     await afterChange(ctx, String(profile._id), "vincular")
+    notifyTotalChanged(ctx.companyId, "usuarios")
     return { status: "linked", user: await toDto(ctx, profile, next, await rolesMap([next])) }
 }
 
@@ -183,6 +187,7 @@ export async function linkExistingUser(ctx: CompanyContext, input: CompanyUserLi
 export async function createCompanyUser(ctx: CompanyContext, input: CompanyUserCreateInput): Promise<CompanyUserDto> {
     if (await findByEmail(input.email)) throw new DomainError(409, "Já existe um usuário com este e-mail", "EMAIL_TAKEN")
     const link = await buildLink(ctx, input, [])
+    await assertUsersFit([ctx.companyId])
     const assignment = buildCrmAssignment([], [link])
     const row = (await createProfileWithAccount(
         { nome: input.nome, email: input.email, telefone: input.telefone, ativo: true, senha: input.senha },
@@ -199,6 +204,7 @@ export async function createCompanyUser(ctx: CompanyContext, input: CompanyUserC
         senhaInicial: true,
     })
     await afterChange(ctx, String(row._id), "criar")
+    notifyTotalChanged(ctx.companyId, "usuarios")
     return toDto(ctx, row, assignment, await rolesMap([assignment]))
 }
 
