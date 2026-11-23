@@ -6,7 +6,6 @@ import { AnimatePresence, motion } from "framer-motion"
 import { useQueryClient } from "@tanstack/react-query"
 import { Archive, Building2, ChevronLeft, ChevronRight, Settings2, Shuffle } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Skeleton } from "@/components/ui/skeleton"
 import { CadastroHeader } from "@/features/cadastros/components/CadastroHeader"
 import { ErrorState } from "@/components/feedback/ErrorState"
 import { useUrlFilters } from "@/features/cadastros/hooks/useUrlFilters"
@@ -41,6 +40,8 @@ import { UnlinkedLeadDialog } from "./UnlinkedLeadDialog"
 import { DeleteFunnelColumnDialog } from "./board/DeleteFunnelColumnDialog"
 import { FunnelAutomationsPanel } from "./board/FunnelAutomationsPanel"
 import { FunnelColumnFormDialog } from "./board/FunnelColumnFormDialog"
+import { FunnelBoardSkeleton } from "./board/FunnelBoardSkeleton"
+import { KANBAN_PAGE_CLASS, KANBAN_ROW_CLASS, KANBAN_VIEW_CLASS } from "./board-layout"
 import { StageVisibilityMenu } from "./board/StageVisibilityMenu"
 import { PAGE_TITLES } from "@/features/layout/page-titles"
 import { guideTarget } from "@/features/guides/catalog/targets"
@@ -146,7 +147,7 @@ export function FunnelView({ campaigns = [] }: { campaigns?: Array<{ id: string;
     const outcomesCount = (board?.desfechos.perdido.length ?? 0) + (board?.desfechos.opt_out.length ?? 0)
 
     return (
-        <div className="flex flex-col gap-6">
+        <div className={KANBAN_PAGE_CLASS} data-testid="funnel-page">
             <CadastroHeader title={PAGE_TITLES.funnel} description="As colunas do funil são suas: renomeie, reordene e crie quantas precisar. Arraste os cards para mover; a ordem muda só pela sua ação.">
                 {!isList && can("funnel.round_robin") && (
                     <Button variant="outline" className="h-9 px-4" onClick={() => setRoundRobinOpen(true)}>
@@ -202,13 +203,9 @@ export function FunnelView({ campaigns = [] }: { campaigns?: Array<{ id: string;
                         />
                     </motion.div>
                 ) : (
-                    <motion.div key="kanban" {...VIEW_SWAP}>
+                    <motion.div key="kanban" {...VIEW_SWAP} className={KANBAN_VIEW_CLASS} data-testid="funnel-kanban">
                         {isLoading ? (
-                            <div className="flex gap-3" aria-busy="true">
-                                {[0, 1, 2, 3].map((index) => (
-                                    <Skeleton key={index} className="h-[560px] w-[280px]" />
-                                ))}
-                            </div>
+                            <FunnelBoardSkeleton />
                         ) : isError || !board ? (
                             <ErrorState onRetry={() => void refetch()} />
                         ) : (
@@ -221,7 +218,7 @@ export function FunnelView({ campaigns = [] }: { campaigns?: Array<{ id: string;
                                         </Button>
                                     )}
                                 </div>
-                                <div className="flex items-start gap-3">
+                                <div className={KANBAN_ROW_CLASS} data-testid="funnel-board-row">
                                     <FunnelBoard
                                         config={config}
                                         stages={visible}

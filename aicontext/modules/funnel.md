@@ -18,7 +18,8 @@ quadro do Opex) com arrastar e soltar animado, desfechos, atribuição, cotaçõ
 | Migrações (índices + permissões novas) | `src/lib/db/migrations/{funnel-lead-entries,funnel-columns}.ts` |
 | Rotas | `src/app/api/[slug]/leads/**` e `src/app/api/[slug]/funnel/**` (quadro) |
 | Hooks | `src/features/funnel/hooks/{useFunnel,useFunnelMutations,useFunnelRealtime,useQuotes,useFunnelBoard,useFunnelColumnMutations}.ts` |
-| Tela | `src/app/[slug]/funil/page.tsx` → `FunnelView` (`FunnelFilters`, `FunnelBoard`, `FunnelColumn`, `LeadCard`, `LeadBadges`, `OutcomesPanel`, `BulkAssignBar`, `RoundRobinDialog`, `LostReasonDialog`, `new-lead/NewLeadDialog`, `UnlinkedLeadDialog`, `LeadImportControls`) |
+| Tela | `src/app/[slug]/funil/page.tsx` → `FunnelView` (`FunnelFilters`, `FunnelBoard`, `FunnelColumn`, `LeadCard`, `LeadBadges`, `OutcomesPanel`, `BulkAssignBar`, `RoundRobinDialog`, `LostReasonDialog`, `new-lead/NewLeadDialog`, `UnlinkedLeadDialog`, `LeadImportControls`, `board/FunnelBoardSkeleton`) |
+| Leiaute do kanban | `components/board-layout.ts` (largura da coluna, piso/teto do quadro e as classes compartilhadas por `FunnelBoard`, `FunnelColumn` e `FunnelBoardSkeleton`) |
 | Configuração do quadro | `components/board/*` (`FunnelColumnMenu`, `FunnelColumnFormDialog`, `DeleteFunnelColumnDialog`, `FunnelAutomationsPanel`, `StageVisibilityMenu`, `column-icons`) |
 | Visão Lista | `components/list/*` (`FunnelListView`, `FunnelListFilters`, `LeadTable`, `LeadTableCell`, `ColumnsMenu`, `LeadBulkBar`, `BulkMoveDialog`, `BulkResultDialog`), hooks `useFunnelList`, `useFunnelPreferences`, `useLeadSelection`, `useLeadBulkFlow`, `useFunnelBulk`; serviços `lead-table-query.ts`, `lead-bulk-service.ts`, `lead-export-service.ts`; regras puras `utils/lead-table.ts` e `utils/lead-table-columns.ts` |
 | Ficha | `src/app/[slug]/funil/[clienteId]/page.tsx` → `src/features/clients/components/profile/ClientProfilePage.tsx` |
@@ -171,6 +172,26 @@ código; `prospeccao`, `lead`, `venda_quente`, `convertido`, `perdido` e `opt_ou
   `crm:funil:etapas:{slug}`, reordenação com `mergeVisibleOrder`) e o painel de automações. Mutação com
   resposta otimista e reversão (`useFunnelColumnMutations`). Sem `funnel.columns.edit`, alça, menu, "Nova
   coluna" e "Configurar automações" não aparecem.
+- **Leiaute do kanban (ZC-33)**: as classes ficam em `components/board-layout.ts` — inclusive as da
+  casca da tela (`KANBAN_PAGE_CLASS`, `KANBAN_VIEW_CLASS`, `KANBAN_ROW_CLASS`, cobertas por
+  `funnel-view-shell.test.tsx`) — e valem para o quadro real e para o carregamento
+  (`FunnelBoardSkeleton`), então o esqueleto nasce com as dimensões do resultado. A coluna tem **340px** (`w-[340px] min-w-[340px]`), não declara altura própria e estica até
+  a altura do quadro (`items-stretch`); o quadro ocupa a sobra da página (`md:min-h-full` na tela +
+  `flex-1` no bloco do kanban) com **piso de 520px** e **teto de 880px**, e a área de cards
+  (`min-h-0 flex-1 overflow-y-auto`, sem `max-h` próprio) rola por dentro — a coluna vazia ocupa a área
+  (`h-full min-h-40`). O botão "Nova coluna" acompanha a altura do quadro, e os overlays de arraste usam a
+  mesma largura da coluna (card: 318px, a área interna: 340 − padding − borda, vinda das constantes e não
+  de um literal duplicado). Nenhum componente mede a altura em JavaScript:
+  tudo vem do flex da casca mais o piso/teto.
+  - **Conferência visual pendente (23/11/2026)**: a implementação foi validada por TypeScript, ESLint e
+    Vitest, que provam apenas a aplicação das classes — o ambiente não calcula leiaute e não havia
+    navegador disponível nesta máquina. Falta conferir na tela renderizada, nos temas claro e escuro, em
+    **360, 390, 768, 1024, 1440 e 1920px**: (a) colunas vazias, com 1 card e com muitos cards com a mesma
+    altura e ocupando a altura útil; (b) cards rolando dentro da coluna sem a página crescer; (c) cabeçalho
+    (alça + ícone + nome + contagem + "+" + menu) sem truncamento indevido em 340px; (d) arrastar coluna e
+    card, inclusive soltar em coluna vazia, com a ordem salva; (e) rolagem horizontal do quadro em tela
+    estreita e a visão Lista sem regressão. Em telas baixas (notebook ~800px), o piso de 520px faz a página
+    rolar alguns pixels até o fim do quadro — é intencional.
 
 ## Automações (`funnel_layouts.automacoes`)
 

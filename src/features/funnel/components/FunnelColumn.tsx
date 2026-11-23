@@ -13,6 +13,7 @@ import { AnimatedNumber } from "@/components/motion/AnimatedNumber"
 import { cn } from "@/lib/utils"
 import { AUTOMATION_KEYS, AUTOMATION_LABEL, type FunnelBoardDto, type FunnelColumnDto } from "../board"
 import type { FunnelColumnDto as FunnelColumnState, LeadCardDto } from "../types"
+import { KANBAN_CARDS_CLASS, KANBAN_COLUMN_CLASS } from "./board-layout"
 import { FunnelColumnGlyph } from "./board/column-icons"
 import { FunnelColumnMenu } from "./board/FunnelColumnMenu"
 import { SortableLeadCard, type LeadCardActions } from "./LeadCard"
@@ -45,6 +46,7 @@ interface FunnelColumnProps {
 /**
  * Coluna do kanban (ZC-29): nome, cor, ícone e descrição vêm da configuração da empresa; contagem,
  * "Em cotação" e cards (virtualizada acima de 50). A alça do cabeçalho reordena a coluna (dnd-kit).
+ * ZC-33: a coluna não tem altura própria — herda a do quadro (todas iguais) e os cards rolam por dentro.
  */
 export function FunnelColumn({ board, column, state, actionsFor, canDrag, onCreate, canConfigure, onEdit, onMove, onDelete, onInsertAfter, position, total }: FunnelColumnProps) {
     const { setNodeRef, isOver } = useDroppable({ id: `column-${column.key}`, data: { etapa: column.key } })
@@ -70,11 +72,7 @@ export function FunnelColumn({ board, column, state, actionsFor, canDrag, onCrea
             aria-label={column.nome}
             data-stage={column.key}
             style={{ transform: CSS.Translate.toString(transform), transition, borderTopColor: column.cor }}
-            className={cn(
-                "flex w-[280px] min-w-[280px] flex-col rounded-md border border-t-4 bg-muted/60 p-2.5 transition-colors",
-                isOver && "bg-primary/5 ring-1 ring-primary/30",
-                isDragging && "z-10 opacity-70 shadow-lg",
-            )}
+            className={cn(KANBAN_COLUMN_CLASS, isOver && "bg-primary/5 ring-1 ring-primary/30", isDragging && "z-10 opacity-70 shadow-lg")}
         >
             <header className="mb-2 flex items-center justify-between gap-1 border-b pb-2">
                 <div className="flex min-w-0 items-center gap-1.5">
@@ -141,10 +139,10 @@ export function FunnelColumn({ board, column, state, actionsFor, canDrag, onCrea
                 notice && state.total > 0 && <p className="mb-2 rounded border border-dashed bg-background px-2 py-1 text-[11px] text-muted-foreground">{notice}</p>
             )}
 
-            <div ref={scrollRef} className="max-h-[640px] flex-1 space-y-2 overflow-y-auto pr-0.5">
+            <div ref={scrollRef} className={KANBAN_CARDS_CLASS} data-testid={`funnel-column-cards-${column.key}`}>
                 <SortableContext items={state.cards.map((card) => card.id)} strategy={verticalListSortingStrategy}>
                     {state.cards.length === 0 ? (
-                        <div className="flex h-40 flex-col items-center justify-center rounded border border-dashed p-3 text-center text-muted-foreground">
+                        <div className="flex h-full min-h-40 flex-col items-center justify-center rounded border border-dashed p-3 text-center text-muted-foreground">
                             <p className="text-xs font-medium">Nenhum lead nesta etapa</p>
                             <p className="mt-1 text-[11px]">{column.descricao || "Arraste um card para cá."}</p>
                         </div>

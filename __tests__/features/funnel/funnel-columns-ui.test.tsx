@@ -44,6 +44,18 @@ import {
   type FunnelColumnDto,
 } from '@/features/funnel/board'
 import { FunnelBoard } from '@/features/funnel/components/FunnelBoard'
+import { FunnelBoardSkeleton } from '@/features/funnel/components/board/FunnelBoardSkeleton'
+import {
+  KANBAN_BOARD_CLASS,
+  KANBAN_BOARD_MIN_HEIGHT,
+  KANBAN_CARD_DRAG_CLASS,
+  KANBAN_CARD_DRAG_WIDTH,
+  KANBAN_COLUMN_CLASS,
+  KANBAN_COLUMN_DRAG_CLASS,
+  KANBAN_COLUMN_WIDTH,
+  kanbanCardDragStyle,
+  kanbanColumnDragStyle,
+} from '@/features/funnel/components/board-layout'
 import { FunnelColumnFormDialog } from '@/features/funnel/components/board/FunnelColumnFormDialog'
 import { FunnelAutomationsPanel } from '@/features/funnel/components/board/FunnelAutomationsPanel'
 import { StageVisibilityMenu } from '@/features/funnel/components/board/StageVisibilityMenu'
@@ -155,6 +167,96 @@ describe('kanban com as colunas da empresa', () => {
     expect(screen.getAllByRole('button', { name: /Ações da coluna/ }).length).toBeGreaterThanOrEqual(5)
     fireEvent.click(screen.getByRole('button', { name: 'Nova coluna' }))
     expect(onCreateAfter).toHaveBeenCalledWith(null)
+  })
+})
+
+describe('altura e largura do quadro (ZC-33)', () => {
+  const classesOf = (node: Element) => node.getAttribute('class') ?? ''
+  /** Classes de `expected` que faltam em `actual` (a ordem do `cn` não importa). */
+  const missingTokens = (actual: string, expected: string) => {
+    const tokens = new Set(actual.split(/\s+/).filter(Boolean))
+    return expected.split(/\s+/).filter((token) => !tokens.has(token))
+  }
+
+  it('as colunas ficam mais largas e esticam até a altura do quadro', () => {
+    render(<FunnelBoard {...boardProps()} />)
+    const columns = Array.from(document.querySelectorAll('[data-stage]'))
+    expect(columns.length).toBeGreaterThanOrEqual(5)
+    for (const column of columns) {
+      const className = classesOf(column)
+      expect(className).toContain(`w-[${KANBAN_COLUMN_WIDTH}px]`)
+      expect(className).toContain(`min-w-[${KANBAN_COLUMN_WIDTH}px]`)
+      // A coluna não declara altura própria: quem manda é o quadro (stretch).
+      expect(className).not.toMatch(/(^|\s)h-/)
+    }
+    const boardClass = classesOf(screen.getByTestId('funnel-columns'))
+    expect(boardClass).not.toContain('items-start')
+    expect(boardClass).toContain('items-stretch')
+    expect(boardClass).toContain(`min-h-[${KANBAN_BOARD_MIN_HEIGHT}px]`)
+    // Constantes e classes não podem se descolar; os overlays tiram a largura das constantes (estilo).
+    expect(KANBAN_COLUMN_CLASS).toContain(`w-[${KANBAN_COLUMN_WIDTH}px]`)
+    expect(KANBAN_BOARD_CLASS).toContain(`min-h-[${KANBAN_BOARD_MIN_HEIGHT}px]`)
+    expect(kanbanColumnDragStyle().width).toBe(KANBAN_COLUMN_WIDTH)
+    expect(kanbanColumnDragStyle('#2563EB').borderTopColor).toBe('#2563EB')
+    expect(kanbanCardDragStyle().width).toBe(KANBAN_CARD_DRAG_WIDTH)
+    expect(KANBAN_CARD_DRAG_WIDTH).toBe(KANBAN_COLUMN_WIDTH - 22)
+    // Ninguém voltou a duplicar a largura como literal nas classes dos overlays.
+    expect(KANBAN_COLUMN_DRAG_CLASS).not.toMatch(/w-\[/)
+    expect(KANBAN_CARD_DRAG_CLASS).not.toMatch(/w-\[/)
+  })
+
+  it('os cards rolam dentro da coluna, sem teto de altura próprio', () => {
+    const b = funnel(['prospeccao', 'lead', 'col-negociacao', 'venda_quente', 'convertido'], {
+      lead: [card('a', 'lead'), card('b', 'lead')],
+    })
+    render(<FunnelBoard {...boardProps({ board: b })} />)
+    const areas = Array.from(document.querySelectorAll('[data-testid^="funnel-column-cards-"]'))
+    expect(areas.length).toBe(5)
+    for (const area of areas) {
+      const className = classesOf(area)
+      expect(className).toContain('min-h-0')
+      expect(className).toContain('flex-1')
+      expect(className).toContain('overflow-y-auto')
+      expect(className).not.toMatch(/(^|\s)max-h-/)
+    }
+  })
+
+  it('a coluna vazia ocupa a área, em vez de ditar a altura da coluna', () => {
+    render(<FunnelBoard {...boardProps()} />)
+    const empty = screen.getAllByText('Nenhum lead nesta etapa')[0]!.parentElement!
+    const className = classesOf(empty)
+    expect(className).toContain('h-full')
+    expect(className).toContain('min-h-40')
+    // O `h-40` fixo era o que deixava a coluna com altura de conteúdo.
+    expect(/(^|\s)h-40(\s|$)/.test(className)).toBe(false)
+  })
+
+  it('"Nova coluna" acompanha a altura do quadro (sem altura fixa)', () => {
+    render(<FunnelBoard {...boardProps({ canConfigure: true })} />)
+    const className = classesOf(screen.getByRole('button', { name: 'Nova coluna' }))
+    expect(className).not.toContain('h-[120px]')
+    expect(className).toContain('w-[180px]')
+    expect(className).toContain('shrink-0')
+  })
+
+  it('o esqueleto de carregamento usa as mesmas dimensões do quadro real', () => {
+    const { unmount } = render(<FunnelBoard {...boardProps()} />)
+    const realBoardClass = classesOf(screen.getByTestId('funnel-columns'))
+    const realColumnClass = classesOf(document.querySelector('[data-stage]')!)
+    expect(missingTokens(realBoardClass, KANBAN_BOARD_CLASS)).toEqual([])
+    expect(missingTokens(realColumnClass, KANBAN_COLUMN_CLASS)).toEqual([])
+    unmount()
+
+    render(<FunnelBoardSkeleton />)
+    const skeletonBoard = screen.getByTestId('funnel-board-skeleton')
+    expect(skeletonBoard.getAttribute('aria-busy')).toBe('true')
+    // Mesmas dimensões do quadro real; só a rolagem difere (o esqueleto não rola para os lados).
+    const layoutTokens = (value: string) => value.split(/\s+/).filter((token) => !token.startsWith('overflow'))
+    expect(missingTokens(layoutTokens(classesOf(skeletonBoard)).join(' '), layoutTokens(KANBAN_BOARD_CLASS).join(' '))).toEqual([])
+    expect(classesOf(skeletonBoard)).toContain('overflow-x-hidden')
+    const skeletons = screen.getAllByTestId('funnel-column-skeleton')
+    expect(skeletons.length).toBeGreaterThanOrEqual(4)
+    for (const column of skeletons) expect(missingTokens(classesOf(column), KANBAN_COLUMN_CLASS)).toEqual([])
   })
 })
 
