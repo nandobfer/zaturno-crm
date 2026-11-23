@@ -322,7 +322,8 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 ### Guias (ZC-24)
 
 - Integração só de configuração, global, em `/administracao/integracoes/guides`, card próprio
-  `components/guides/GuidesCard` (sem campos, sem `explore`). Permissões `integrations.guides.view` + `.edit`
+  `components/guides/GuidesCard` (sem `explore`) e dois campos públicos: largura (`janelaLargura`, padrão 440 px) e
+  altura máxima (`janelaAltura`, padrão 560 px) do painel do guia. Permissões `integrations.guides.view` + `.edit`
   (sensível). Rotas próprias em subcaminho (`/api/integrations/guides/{guias,rotas,elementos,empresas}`), canal
   `private-integration-guides` (`guides-updated`).
 - Diferenças em relação à Landing Page: vários guias (um por tela), rascunho no servidor com revisão otimista (a IA e

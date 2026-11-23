@@ -3,10 +3,10 @@
  */
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-const mocks = vi.hoisted(() => ({ status: { available: true, enabled: true, displayName: 'Agente Titania', fabColor: 'black' as 'black' | 'primary', canConfigure: false }, push: vi.fn(), reduceMotion: true }))
+const mocks = vi.hoisted(() => ({ status: { available: true, enabled: true, displayName: 'Agente Titania', fabColor: 'black' as 'black' | 'primary', canConfigure: false }, push: vi.fn(), reduceMotion: true, sessions: [] as unknown[] }))
 
 vi.mock('framer-motion', async () => {
   const { framerMotionMock } = await import('../../helpers/framer-motion')
@@ -27,7 +27,10 @@ vi.mock('@/lib/api', () => ({
   api: {
     get: vi.fn(async (url: string) => {
       if (url === '/assistant/status') return { data: { data: mocks.status } }
-      if (url === '/assistant/sessions') return { data: { data: [] } }
+      if (url === '/assistant/sessions') return { data: { data: mocks.sessions } }
+      const detail = /^\/assistant\/sessions\/([^/]+)$/.exec(url)
+      const found = detail && (mocks.sessions as { id: string }[]).find((session) => session.id === detail[1])
+      if (found) return { data: { data: { session: found, messages: [] } } }
       return new Promise(() => {})
     }),
     post: vi.fn(() => new Promise(() => {})),
@@ -37,15 +40,34 @@ vi.mock('@/lib/api', () => ({
 }))
 
 import { AssistantFab } from '@/features/assistant/components/AssistantFab'
+import { AssistantUiProvider, useAssistantUi } from '@/features/assistant/components/AssistantUiProvider'
 import { ASSISTANT_FAB_STORAGE_KEY } from '@/features/assistant/constants'
 import { PlatformBrandProvider } from '@/features/platform-theme/components/PlatformBrandProvider'
 import { DEFAULT_PLATFORM_BRAND_URLS, type PlatformBrandUrls } from '@/lib/platform-theme/assets'
 
-function renderFab(brand?: PlatformBrandUrls) {
+/** Estado compartilhado do chat (o mesmo que o guia de primeiros passos lê para se fechar). */
+function UiProbe() {
+  const ui = useAssistantUi()!
+  return (
+    <>
+      <span data-testid="ui-chat">{ui.chatOpen ? 'aberto' : 'fechado'}</span>
+      <span data-testid="ui-guide-request">{ui.guideRequest ? `${ui.guideRequest.guideId}|${ui.guideRequest.rota}` : ''}</span>
+    </>
+  )
+}
+
+function renderFab(brand?: PlatformBrandUrls, withUi = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const fab = (
     <QueryClientProvider client={client}>
-      <AssistantFab />
+      {withUi ? (
+        <AssistantUiProvider>
+          <AssistantFab />
+          <UiProbe />
+        </AssistantUiProvider>
+      ) : (
+        <AssistantFab />
+      )}
     </QueryClientProvider>
   )
   return render(brand ? <PlatformBrandProvider urls={brand}>{fab}</PlatformBrandProvider> : fab)
@@ -55,6 +77,7 @@ beforeEach(() => {
   window.localStorage.clear()
   mocks.status = { available: true, enabled: true, displayName: 'Agente Titania', fabColor: 'black', canConfigure: false }
   mocks.reduceMotion = true
+  mocks.sessions = []
 })
 afterEach(cleanup)
 
@@ -190,5 +213,53 @@ describe('FAB do Agente Assistente', () => {
     fireEvent.click(await screen.findByTestId('assistant-fab'))
     fireEvent.click(await screen.findByRole('button', { name: 'Ver conversas' }))
     expect(await screen.findByText('Nenhuma conversa ainda')).toBeTruthy()
+  })
+})
+
+const guideSession = {
+  id: 's-guia',
+  title: 'Conhecendo o dashboard',
+  summary: '',
+  titleSource: 'manual',
+  status: 'idle',
+  archived: false,
+  messageCount: 0,
+  lastMessageAt: '2026-11-22T10:00:00.000Z',
+  createdAt: '2026-11-22T10:00:00.000Z',
+  tipo: 'guia',
+  guia: { id: 'g1', rota: '/{empresa}/dashboard' },
+}
+
+describe('FAB, guia de primeiros passos e abas (ZC-24)', () => {
+  it('o clique no botão e o atalho abrem o chat pelo estado compartilhado (o guia aberto se fecha com ele)', async () => {
+    renderFab(undefined, true)
+    fireEvent.click(await screen.findByTestId('assistant-fab'))
+    expect(screen.getByTestId('ui-chat').textContent).toBe('aberto')
+    fireEvent.keyDown(window, { key: 'a', ctrlKey: true, shiftKey: true })
+    expect(screen.getByTestId('ui-chat').textContent).toBe('fechado')
+    fireEvent.keyDown(window, { key: 'A', ctrlKey: true, shiftKey: true })
+    expect(screen.getByTestId('ui-chat').textContent).toBe('aberto')
+  })
+
+  it('a sessão do guia aparece como aba, com ícone de guia, faixa "Mostrar o guia na tela" e estado vazio próprio', async () => {
+    mocks.sessions = [guideSession]
+    window.localStorage.setItem('zaturno:assistant-tabs:v1', JSON.stringify({ open: ['s-guia'], active: 's-guia' }))
+    renderFab(undefined, true)
+    fireEvent.click(await screen.findByTestId('assistant-fab'))
+    const panel = await screen.findByTestId('assistant-panel')
+    const tab = await within(panel).findByRole('tab', { name: 'Guia: Conhecendo o dashboard' })
+    expect(tab.getAttribute('aria-selected')).toBe('true')
+    expect((await within(panel).findByTestId('assistant-guide-empty')).textContent).toContain('Este é o guia «Conhecendo o dashboard»')
+    fireEvent.click(within(within(panel).getByTestId('assistant-guide-banner')).getByRole('button', { name: 'Mostrar o guia na tela' }))
+    expect(screen.getByTestId('ui-guide-request').textContent).toBe('g1|/{empresa}/dashboard')
+    expect(screen.getByTestId('ui-chat').textContent).toBe('fechado')
+  })
+
+  it('a aba da sessão que não está na lista atualizada (guia arquivado, conversa excluída) sai das abas', async () => {
+    window.localStorage.setItem('zaturno:assistant-tabs:v1', JSON.stringify({ open: ['s-guia'], active: 's-guia' }))
+    renderFab(undefined, true)
+    fireEvent.click(await screen.findByTestId('assistant-fab'))
+    await screen.findByTestId('assistant-panel')
+    await waitFor(() => expect(JSON.parse(window.localStorage.getItem('zaturno:assistant-tabs:v1')!)).toEqual({ open: [], active: null }))
   })
 })

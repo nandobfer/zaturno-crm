@@ -5,7 +5,8 @@ import { api } from "@/lib/api"
 import type { ApiResponse } from "@/lib/types/api"
 import { unwrapApi } from "@/features/clients/hooks/useClients"
 import { matchGuideRoute } from "../utils/route-match"
-import type { GuideCurrentDto, GuideRuntimeDto } from "../types"
+import { GUIDE_WINDOW } from "@/lib/integrations/catalog"
+import type { GuideCurrentDto, GuideRuntimeDto, GuideWindowDto } from "../types"
 import { guidesKeys } from "./guides-keys"
 
 /** Guia da tela aberta (ZC-24). Só consulta caminhos do catálogo; fora dele (telas públicas) não há requisição. */
@@ -18,6 +19,20 @@ export function useGuideForRoute(pathname: string, slug: string | null, enabled 
         retry: false,
         queryFn: async () => unwrapApi((await api.get<ApiResponse<GuideCurrentDto>>("/guides/atual", { params: { caminho: pathname, ...(slug ? { slug } : {}) } })).data),
     })
+}
+
+export const DEFAULT_GUIDE_WINDOW: GuideWindowDto = { largura: GUIDE_WINDOW.largura.padrao, altura: GUIDE_WINDOW.altura.padrao }
+
+/** Tamanho do painel do guia (integração Guias); enquanto carrega ou com falha, o padrão. */
+export function useGuideWindow(enabled = true): GuideWindowDto {
+    const query = useQuery({
+        queryKey: guidesKeys.window(),
+        enabled,
+        staleTime: 5 * 60_000,
+        retry: false,
+        queryFn: async () => unwrapApi((await api.get<ApiResponse<GuideWindowDto>>("/guides/janela")).data),
+    })
+    return query.data ?? DEFAULT_GUIDE_WINDOW
 }
 
 export const fetchRuntimeGuide = async (id: string) => unwrapApi((await api.get<ApiResponse<GuideRuntimeDto>>(`/guides/${id}`)).data)

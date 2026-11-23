@@ -9,4 +9,5 @@ export const guidesKeys = {
     targets: (rota: string) => [...guidesKeys.admin(), "targets", rota] as const,
     current: (caminho: string) => [...guidesKeys.all, "current", caminho] as const,
     runtime: (id: string) => [...guidesKeys.all, "runtime", id] as const,
+    window: () => [...guidesKeys.all, "window"] as const,
 }

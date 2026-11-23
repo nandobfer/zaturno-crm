@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 import { companySlugOfPath } from "@/features/users/hooks/useCurrentUser"
 import { useAssistantUi } from "@/features/assistant/components/AssistantUiProvider"
+import { openAssistantTab } from "@/features/assistant/hooks/useAssistantTabs"
 import { routeHref } from "../catalog/routes"
 import { GUIDE_PREVIEW_PARAM, GUIDE_PREVIEW_STORAGE_PREFIX } from "../constants"
 import { guideContentSchema, type GuideAction } from "../schemas"
@@ -64,7 +65,13 @@ export function useGuideHost(ready: boolean) {
             if (preview) return
             markOpened(
                 { id: guide.id, versao: guide.versao, slug },
-                { onSuccess: ({ sessaoId }) => setActive((value) => (value && value.guide.id === guide.id ? { ...value, sessionId: sessaoId } : value)) },
+                {
+                    onSuccess: ({ sessaoId }) => {
+                        // A sessão do guia também vira aba do chat (a lista de sessões já é invalidada pela mutação).
+                        openAssistantTab(sessaoId)
+                        setActive((value) => (value && value.guide.id === guide.id ? { ...value, sessionId: sessaoId } : value))
+                    },
+                },
             )
         },
         [markOpened, slug],
@@ -84,6 +91,15 @@ export function useGuideHost(ready: boolean) {
             return null
         })
     }, [previewGuide])
+
+    // Abrir o chat (botão do assistente, atalho ou "Voltar à conversa") fecha o guia: o chat normal aparece sozinho.
+    const chatOpen = ui?.chatOpen ?? false
+    const wasChatOpen = useRef(chatOpen)
+    useEffect(() => {
+        const opened = chatOpen && !wasChatOpen.current
+        wasChatOpen.current = chatOpen
+        if (opened) close()
+    }, [chatOpen, close])
 
     // Exibição automática, troca ao navegar com o guia aberto e o botão de ação.
     const data = current.data

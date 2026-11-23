@@ -72,6 +72,12 @@ export interface GuideCurrentDto {
     exibirAgora: boolean
 }
 
+/** Tamanho do painel do guia no computador (px), da integração Guias. */
+export interface GuideWindowDto {
+    largura: number
+    altura: number
+}
+
 export interface GuideRouteOptionDto {
     padrao: string
     titulo: string

@@ -10,6 +10,7 @@ import { HighlightLayer } from "../../highlight/HighlightLayer"
 import { useHighlightTargets } from "../../highlight/useHighlightTargets"
 import { useGuideHost, type ActiveGuide } from "../../hooks/useGuideHost"
 import { useGuidePlayer } from "../../hooks/useGuidePlayer"
+import { useGuideWindow } from "../../hooks/useGuideRuntime"
 import type { GuideAction } from "../../schemas"
 import type { GuideScreenContext } from "../../types"
 import { withAgentName } from "../../utils/guide-steps"
@@ -53,6 +54,7 @@ function ActiveGuideView({ active, agentName, chatDisabledReason, slug, onClose,
     const player = useGuidePlayer(active.guide, { preview: active.preview })
     const [mode, setMode] = useState<"guide" | "chat">("guide")
     const [pendingText, setPendingText] = useState<string | null>(null)
+    const size = useGuideWindow()
     const items = useHighlightTargets(player.step?.alvos ?? [])
     const anchor = items.find((item) => item.rect)?.rect ?? null
     const { conteudo } = active.guide
@@ -77,7 +79,7 @@ function ActiveGuideView({ active, agentName, chatDisabledReason, slug, onClose,
     return (
         <>
             <HighlightLayer items={items} />
-            <FloatingSurface anchor={anchor} mobile={mobile} label={`Guia: ${conteudo.titulo}`} testId="guide-panel">
+            <FloatingSurface anchor={anchor} mobile={mobile} label={`Guia: ${conteudo.titulo}`} testId="guide-panel" width={size.largura} maxHeight={size.altura} height={mode === "chat" && active.sessionId ? size.altura : undefined}>
                 <GuidePanel
                     agentName={agentName}
                     guideTitle={conteudo.titulo}

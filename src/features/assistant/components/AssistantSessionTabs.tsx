@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
-import { MessageSquarePlus, X } from "lucide-react"
+import { Compass, MessageSquarePlus, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { ASSISTANT_DEFAULT_TITLE } from "../constants"
 import { ASSISTANT_DRAFT_TAB } from "../hooks/useAssistantTabs"
@@ -35,6 +35,8 @@ export function AssistantSessionTabs({ open, active, sessions, onActivate, onClo
                 {tabs.map(({ id, session }) => {
                     const selected = id === active
                     const title = id === ASSISTANT_DRAFT_TAB ? ASSISTANT_DEFAULT_TITLE : session?.title || "Carregando…"
+                    // Sessão de guia de primeiros passos (ZC-24): ícone de guia no lugar do status.
+                    const guide = session?.tipo === "guia"
                     return (
                         <motion.div
                             key={id}
@@ -48,11 +50,19 @@ export function AssistantSessionTabs({ open, active, sessions, onActivate, onClo
                                 type="button"
                                 role="tab"
                                 aria-selected={selected}
+                                aria-label={guide ? `Guia: ${title}` : undefined}
+                                data-guide-tab={guide ? "" : undefined}
                                 onClick={() => onActivate(id)}
                                 title={session?.summary || title}
                                 className={cn("flex min-w-0 items-center gap-1.5 py-2 pl-3 pr-1 text-xs outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/70", selected ? "font-medium text-foreground" : "text-muted-foreground")}
                             >
-                                {id === ASSISTANT_DRAFT_TAB ? <MessageSquarePlus className="h-3 w-3 shrink-0 text-primary" aria-hidden /> : <AssistantStatusDot status={session?.status ?? "idle"} />}
+                                {id === ASSISTANT_DRAFT_TAB ? (
+                                    <MessageSquarePlus className="h-3 w-3 shrink-0 text-primary" aria-hidden />
+                                ) : guide && session?.status === "idle" ? (
+                                    <Compass className="h-3 w-3 shrink-0 text-primary" aria-hidden />
+                                ) : (
+                                    <AssistantStatusDot status={session?.status ?? "idle"} />
+                                )}
                                 <span className="truncate">{title}</span>
                             </button>
                             {id !== ASSISTANT_DRAFT_TAB && (
