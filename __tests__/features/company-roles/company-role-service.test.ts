@@ -267,6 +267,17 @@ describe('perfil de referência do dono (D3)', () => {
     expect(roles.some((role) => role.slug === 'diretoria')).toBe(false)
   })
 
+  it('o perfil do dono da empresa é só leitura para quem está acima dele (editar, excluir e reordenar)', async () => {
+    const diretoria = companyClone(A, 'diretoria')
+    seedOwner(A, [diretoria._id])
+
+    await expect(updateCompanyRole(adminCtx(), diretoria._id, { nome: 'Outro nome' })).rejects.toMatchObject({ status: 403, code: 'OWNER_ROLE_READ_ONLY' })
+    await expect(deleteCompanyRole(adminCtx(), diretoria._id)).rejects.toMatchObject({ status: 403, code: 'OWNER_ROLE_READ_ONLY' })
+    await expect(reorderCompanyRoles(adminCtx(), [diretoria._id, companyClone(A, 'gerente')._id])).rejects.toMatchObject({ status: 403, code: 'OWNER_ROLE_READ_ONLY' })
+    expect(companyClone(A, 'diretoria').nome).toBe(diretoria.nome)
+    expect(env.Role.rows.some((row) => row._id === diretoria._id)).toBe(true)
+  })
+
   it('quem está acima do dono ainda edita o perfil que a leitura esconde e recebe o que foi salvo', async () => {
     const diretoria = companyClone(A, 'diretoria')
     seedOwner(A, [diretoria._id])
