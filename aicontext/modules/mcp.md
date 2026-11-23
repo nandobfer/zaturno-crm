@@ -89,6 +89,17 @@ O executor das ferramentas (`executeTool`, `toolInputSchema`, `personCanUse`, `e
 é o segundo cliente (mesmas ferramentas, mesma execução pela rota espelhada; ver `assistant.md`). O principal do
 `token-principal-store` é uma união: `mcp` (token) ou `assistente` (sessão de conversa), e a auditoria grava o canal.
 
+**Schema de entrada em JSON Schema: regra única** (`toolJsonSchema`, `src/features/mcp/tool-json-schema.ts`). O
+`tools/list` (`toolDescriptor`) e o turno do assistente convertem pela mesma função (`z.toJSONSchema` com
+`io: "input"`):
+
+- campo de data (`z.coerce.date()`, sem equivalente em JSON Schema) vira `{ type: "string", format: "date-time" }`
+  com a descrição "Data e hora em ISO 8601" (a descrição própria do campo, quando houver, prevalece);
+- outro tipo sem equivalente vira `{}`;
+- a validação continua no Zod (`toolInputSchema(...).safeParse`), que converte a string ISO em `Date`.
+
+Nunca entregue o Zod cru a quem converte com a regra padrão (ela lança em datas).
+
 ## Conectar um cliente MCP
 
 OpenCode (`opencode.json`):

@@ -21,6 +21,9 @@ const mocks = vi.hoisted(() => ({
   run: vi.fn(async () => ({ ok: true, code: null, text: '{"ok":true}' })),
   usage: vi.fn(),
   fallback: null as null | { provider: string; model: string; variant: null },
+  extraTools: [] as Array<{ name: string; modelInput: unknown }>,
+  brokenSchema: null as unknown,
+  logError: vi.fn(),
 }))
 
 vi.mock('ai', async (importOriginal) => {
@@ -34,7 +37,16 @@ vi.mock('ai', async (importOriginal) => {
   }
 })
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
-vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
+vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: mocks.logError }) }))
+vi.mock('@/features/mcp/tool-json-schema', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/features/mcp/tool-json-schema')>()
+  return {
+    toolJsonSchema: (schema: Parameters<typeof original.toolJsonSchema>[0]) => {
+      if (schema === mocks.brokenSchema) throw new Error('schema sem conversão')
+      return original.toolJsonSchema(schema)
+    },
+  }
+})
 vi.mock('@/lib/auth/server', async () => {
   const { buildAuthContext } = await import('@/lib/auth/context')
   const { makeUser } = await import('../../helpers/auth')
@@ -59,7 +71,7 @@ vi.mock('@/features/assistant/server/turn-tools', () => {
   return {
     principalOf: () => ({ canal: 'assistente', authId: 'auth-1', userId: USER, sessaoId: SESSION }),
     scopedAuthFor: async (auth: unknown) => auth,
-    appToolsFor: () => [tool('produtos_excluir', true), tool('produtos_listar', false)],
+    appToolsFor: () => [tool('produtos_excluir', true), tool('produtos_listar', false), ...mocks.extraTools.map((extra) => ({ ...tool(extra.name, false), modelInput: extra.modelInput }))],
     memoryToolsFor: () => [],
     skillToolsFor: async () => ({ catalog: [], tools: [] }),
     mcpToolsFor: async () => ({ tools: [], origins: new Map(), close: async () => undefined }),
@@ -81,6 +93,7 @@ vi.mock('@/lib/db/models/Assistant', () => ({
   },
 }))
 
+import { asSchema } from 'ai'
 import { startTurn } from '@/features/assistant/server/runner'
 
 const identity = { userId: USER, authId: 'auth-1', sessionId: SESSION, displayName: '', companySlug: null, companyId: null }
@@ -105,6 +118,8 @@ beforeEach(() => {
   mocks.created = []
   mocks.sessionUpdates = []
   mocks.fallback = null
+  mocks.extraTools = []
+  mocks.brokenSchema = null
 })
 
 describe('turno do Agente Assistente', () => {
@@ -177,6 +192,38 @@ describe('turno do Agente Assistente', () => {
     vi.useRealTimers()
     const { assistant } = await pending
     expect(assistant).toMatchObject({ status: 'interrupted', errorCode: 'interrupted', text: 'Parcial' })
+  })
+
+  it('regressão: ferramenta com data (z.coerce.date) vai ao modelo como JSON Schema, não como Zod cru, e o turno conclui', async () => {
+    mocks.extraTools = [{ name: 'campanhas_previa_agenda', modelInput: z.object({ inicio: z.coerce.date().optional() }) }]
+    let schema: Record<string, unknown> | null = null
+    mocks.script = async function* ({ tools }) {
+      // O `streamText` real converte cada `inputSchema` com `asSchema`; com o Zod cru, isto lança
+      // "Date cannot be represented in JSON Schema" e o turno inteiro falhava como erro do provedor.
+      schema = asSchema((tools.campanhas_previa_agenda as unknown as { inputSchema: Parameters<typeof asSchema>[0] }).inputSchema).jsonSchema as Record<string, unknown>
+      yield { type: 'text-delta', text: 'Pronto' }
+      yield { type: 'finish', totalUsage: {} }
+    }
+    const { assistant } = await runTurn()
+    expect(assistant).toMatchObject({ status: 'complete', text: 'Pronto' })
+    expect(schema).toMatchObject({ type: 'object', properties: { inicio: { type: 'string', format: 'date-time' } } })
+  })
+
+  it('ferramenta cujo schema não converte sai do catálogo; o turno segue sem gastar a reserva', async () => {
+    mocks.fallback = { provider: 'anthropic', model: 'reserva', variant: null }
+    mocks.brokenSchema = z.object({ x: z.string() })
+    mocks.extraTools = [{ name: 'quebrada', modelInput: mocks.brokenSchema }]
+    let names: string[] = []
+    mocks.script = async function* ({ tools }) {
+      names = Object.keys(tools)
+      yield { type: 'text-delta', text: 'Ok' }
+      yield { type: 'finish', totalUsage: {} }
+    }
+    const { assistant } = await runTurn()
+    expect(assistant).toMatchObject({ status: 'complete', text: 'Ok' })
+    expect(names).toEqual(['produtos_excluir', 'produtos_listar'])
+    expect(mocks.usage).toHaveBeenCalledTimes(1)
+    expect(mocks.logError).toHaveBeenCalledWith(expect.objectContaining({ tool: 'quebrada' }), expect.any(String))
   })
 
   it('conversa já respondendo: 409 ASSISTANT_SESSION_BUSY, sem gravar mensagem', async () => {

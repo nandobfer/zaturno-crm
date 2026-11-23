@@ -31,9 +31,14 @@ export function parseFabPosition(raw: string): FabPosition | null {
 
 export const serializeFabPosition = (position: FabPosition) => JSON.stringify({ right: Math.round(position.right), bottom: Math.round(position.bottom) })
 
-/** Posição depois de soltar: o retângulo do botão na janela vira o deslocamento do canto inferior direito. */
-export function positionFromRect(rect: { right: number; bottom: number }, viewport: { width: number; height: number }): FabPosition {
-    return clampFabPosition({ right: viewport.width - rect.right, bottom: viewport.height - rect.bottom }, viewport)
+/**
+ * Posição depois de soltar: o retângulo do botão na janela vira o deslocamento do canto inferior direito. Mede pelo
+ * CENTRO do retângulo (menos meio botão), para a escala do arraste (`whileDrag`) não deslocar a posição salva.
+ */
+export function positionFromRect(rect: { left: number; top: number; right: number; bottom: number }, viewport: { width: number; height: number }, size = ASSISTANT_FAB_SIZE): FabPosition {
+    const centerX = (rect.left + rect.right) / 2
+    const centerY = (rect.top + rect.bottom) / 2
+    return clampFabPosition({ right: viewport.width - centerX - size / 2, bottom: viewport.height - centerY - size / 2 }, viewport, size)
 }
 
 /** Setas do teclado movem o FAB (`step` px). */

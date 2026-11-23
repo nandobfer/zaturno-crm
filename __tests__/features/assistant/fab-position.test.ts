@@ -20,7 +20,12 @@ describe('posição do FAB do assistente', () => {
   })
 
   it('soltar depois de arrastar: o retângulo vira o deslocamento do canto inferior direito', () => {
-    expect(positionFromRect({ right: 1000, bottom: 500 }, VIEWPORT)).toEqual({ right: 280, bottom: 300 })
+    expect(positionFromRect({ left: 944, top: 444, right: 1000, bottom: 500 }, VIEWPORT)).toEqual({ right: 280, bottom: 300 })
+  })
+
+  it('soltar ainda com a escala do arraste (1,08) não desloca a posição salva', () => {
+    const half = (56 * 1.08) / 2
+    expect(positionFromRect({ left: 972 - half, top: 472 - half, right: 972 + half, bottom: 472 + half }, VIEWPORT)).toEqual({ right: 280, bottom: 300 })
   })
 
   it('setas movem pelo teclado, sem sair da janela; outra tecla não move', () => {
