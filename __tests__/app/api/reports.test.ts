@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   createFails: false,
   members: new Map<string, string>(),
   campaignReport: vi.fn(),
+  listOpportunities: vi.fn(),
 }))
 
 vi.mock('@/lib/auth/server', () => ({ requireCompany: mocks.requireCompany }))
@@ -40,6 +41,7 @@ vi.mock('@/lib/db/models/Campaign', () => ({ Campaign: { find: () => chain([]) }
 vi.mock('@/lib/db/models/Region', () => ({ Region: { find: () => chain([]) } }))
 vi.mock('@/features/users/services/company-members', () => ({ memberNames: async () => mocks.members }))
 vi.mock('@/features/dashboard/services/campaign-report', () => ({ campaignReport: mocks.campaignReport }))
+vi.mock('@/features/garimpeiro/services/opportunities-service', () => ({ listOpportunities: mocks.listOpportunities }))
 vi.mock('@/features/dashboard/services/team', () => ({ team: mocks.team }))
 vi.mock('@/features/dashboard/services/results', () => ({ results: mocks.results }))
 // Identidade real é coberta em report-branding.test; aqui, empresa sem logo (com o aviso que a resposta leva).
@@ -52,6 +54,7 @@ import { GET as downloadRoute } from '@/app/api/[slug]/reports/[id]/pdf/route'
 import { GET as teamRoute } from '@/app/api/[slug]/dashboard/team/route'
 import { AuthorizationError } from '@/lib/auth/errors'
 import { REPORT_AUDIT_ENTITY } from '@/features/reports/constants'
+import { buildReportModel } from '@/features/reports/services/report-data'
 import { companyCtx, IDS } from '../../helpers/auth'
 
 const params = { params: Promise.resolve({ slug: 'acme' }) }
@@ -159,6 +162,24 @@ describe('POST /api/{slug}/reports/pdf', () => {
   it('entrada inválida → 400', async () => {
     expect((await POST(post({ relatorio: 'inexistente' }), params)).status).toBe(400)
     expect((await POST(post({ relatorio: 'personalizado', titulo: 'Sem seções', secoes: [] }), params)).status).toBe(400)
+  })
+})
+
+describe('relatório de oportunidades do Garimpeiro', () => {
+  it('lê todas as páginas e os indicadores vêm dos totais do serviço, não das linhas carregadas', async () => {
+    const row = (id: string, recompra: 'momento' | 'atrasado') => ({ id, razaoSocial: `Cliente ${id}`, classe: null, nota: 50, recompra, vendedorNome: null, filialNome: null, ultimaCompraEm: null, frequenciaMediaDias: null, proximaCompraEm: null })
+    // As linhas carregadas são todas "momento"; os totais do filtro inteiro dizem outra coisa.
+    const totais = [{ classeId: 'a', momento: 70, atrasado: 25 }, { classeId: 'b', momento: 5, atrasado: 0 }]
+    mocks.listOpportunities
+      .mockResolvedValueOnce({ items: [row('1', 'momento'), row('2', 'momento')], total: 100, nextOffset: 200, totais, classes: [] })
+      .mockResolvedValueOnce({ items: [row('3', 'momento')], total: 100, nextOffset: null, totais, classes: [] })
+    const model = await buildReportModel(companyCtx(['admin']), { relatorio: 'garimpeiro_oportunidades' })
+    expect(mocks.listOpportunities).toHaveBeenCalledTimes(2)
+    expect(mocks.listOpportunities.mock.calls[1]![1]).toMatchObject({ offset: 200, limit: 200 })
+    const kpis = model.secoes[0]!
+    expect(kpis.tipo === 'indicadores' && kpis.itens.map((item) => [item.rotulo, item.valor])).toEqual([['Clientes', 100], ['No momento de recompra', 75], ['Atrasados', 25]])
+    const table = model.secoes[1]!
+    expect(table.tipo === 'tabela' && table.linhas).toHaveLength(3)
   })
 })
 
