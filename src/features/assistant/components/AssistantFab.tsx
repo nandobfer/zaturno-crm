@@ -157,6 +157,7 @@ function AssistantFabButton({ displayName, canConfigure, available }: { displayN
                 onOpenChange={setOpen}
                 mobile={mobile}
                 trigger={trigger}
+                fabPosition={position}
                 displayName={displayName}
                 canConfigure={canConfigure}
                 slug={slug}

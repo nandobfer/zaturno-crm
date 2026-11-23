@@ -41,6 +41,17 @@ export function positionFromRect(rect: { left: number; top: number; right: numbe
     return clampFabPosition({ right: viewport.width - centerX - size / 2, bottom: viewport.height - centerY - size / 2 }, viewport, size)
 }
 
+/**
+ * Deslocamentos do popover EXPANDIDO (ancorado no FAB com `side="top"`/`align="end"`) para ele ocupar a janela com
+ * `margin` px de folga: a base vai a `margin` do fim da janela e a lateral direita a `margin` da borda, esteja o FAB
+ * onde estiver. Convenção do floating-ui: com o lado `top`, o conteúdo termina `sideOffset` px acima do topo da
+ * âncora; com `align="end"`, `alignOffset` positivo empurra para a esquerda. Depende só da distância do FAB às
+ * bordas, não do tamanho da janela.
+ */
+export function maximizedPanelOffsets(position: FabPosition, margin = 24, size = ASSISTANT_FAB_SIZE): { sideOffset: number; alignOffset: number } {
+    return { sideOffset: margin - position.bottom - size, alignOffset: margin - position.right }
+}
+
 /** Setas do teclado movem o FAB (`step` px). */
 export function moveFabByKey(position: FabPosition, key: string, step: number, viewport: { width: number; height: number }): FabPosition | null {
     const delta: Record<string, Partial<FabPosition>> = {
