@@ -5,7 +5,9 @@ import { DomainError } from "@/lib/auth/company-route"
 import type { CompanyContext } from "@/lib/auth/context"
 import { loggerFor } from "@/lib/logger"
 import { companyAllChannel, companyBranchChannel, publishToChannels } from "@/lib/pusher/channels"
-import { LEADS_BULK_EVENT, STAGE_LABEL } from "../constants"
+import { LEADS_BULK_EVENT } from "../constants"
+import { LOST_STAGE, isKanbanColumn, labelOf, type FunnelBoardDto } from "../board"
+import { assertStage, getFunnelBoard } from "./funnel-board-service"
 import type { BulkLeadActionInput, LeadSelection } from "../schemas"
 import type { BulkPreviewDto, BulkResultDto, BulkSkippedDto } from "../types"
 import { leadDisplayNames } from "./lead-query"
@@ -43,20 +45,20 @@ export async function previewBulkSelection(ctx: CompanyContext, selecao: LeadSel
     return { total: leads.length, comCotacaoAberta: withQuote.length }
 }
 
-async function applyOne(ctx: CompanyContext, lead: ILead, input: BulkLeadActionInput): Promise<string | null> {
+async function applyOne(ctx: CompanyContext, lead: ILead, input: BulkLeadActionInput, board: FunnelBoardDto): Promise<string | null> {
     if (input.acao === "atribuir") {
         const changed = await applyAssignment(ctx, lead, input.responsavelId, "lote", { publish: false })
         return changed ? null : "Já estava com este responsável."
     }
-    const etapa = input.acao === "perder" ? "perdido" : input.etapa
-    if (lead.etapa === etapa) return `Já estava em ${STAGE_LABEL[etapa]}.`
+    const etapa = input.acao === "perder" ? LOST_STAGE : input.etapa
+    if (lead.etapa === etapa) return `Já estava em ${labelOf(board, etapa)}.`
     await moveScopedLead(
         ctx,
         lead,
         input.acao === "perder"
             ? { etapa: "perdido", motivoPerda: input.motivoPerda, caminho: "lote" }
             : { etapa: input.etapa, justificativa: input.justificativa ?? null, cancelarCotacoes: input.cancelarCotacoes, caminho: "lote" },
-        { publish: false },
+        { publish: false, board },
     )
     return null
 }
@@ -65,6 +67,11 @@ export async function runBulkLeadAction(ctx: CompanyContext, input: BulkLeadActi
     if (!ctx.can(BULK_PERMISSION[input.acao])) throw new DomainError(403, "Você não tem permissão para esta ação em lote", "FORBIDDEN")
     await dbConnect()
     if (input.acao === "atribuir") await assertAssignee(ctx, input.responsavelId)
+    const board = await getFunnelBoard(ctx.companyId)
+    if (input.acao === "mover") {
+        const column = assertStage(board, input.etapa)
+        if (!isKanbanColumn(board, input.etapa)) throw new DomainError(400, `Não é possível mover em lote para ${column.nome}.`, "INVALID_TRANSITION")
+    }
     const { leads } = await resolveSelection(ctx, input.selecao)
 
     const skipped: Array<{ lead: ILead; motivo: string }> = []
@@ -72,7 +79,7 @@ export async function runBulkLeadAction(ctx: CompanyContext, input: BulkLeadActi
     let aplicados = 0
     for (const lead of leads) {
         try {
-            const motivo = await applyOne(ctx, lead, input)
+            const motivo = await applyOne(ctx, lead, input, board)
             if (motivo) skipped.push({ lead, motivo })
             else {
                 aplicados += 1

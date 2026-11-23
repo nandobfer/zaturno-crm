@@ -8,17 +8,18 @@ import { SpreadsheetImportPreviewDialog } from "@/features/spreadsheet-import/co
 import { ImportMenu } from "@/features/spreadsheet-import/components/ImportMenu"
 import { formatDocument } from "@/features/clients/utils/document"
 import { formatPhone } from "@/features/clients/utils/phone"
-import { STAGE_LABEL, type LeadStage } from "../constants"
+import { labelOf } from "../board"
 import type { LeadImportRowData } from "../services/lead-import-service"
 import { funnelKeys } from "../hooks/useFunnel"
+import { useFunnelBoard } from "../hooks/useFunnelBoard"
 
-const stageText = (item: LeadImportRowData) =>
-    item.etapaAtual ? `Mantém ${STAGE_LABEL[item.etapaAtual as LeadStage] ?? item.etapaAtual}` : STAGE_LABEL[item.etapa ?? "prospeccao"]
+const stageText = (item: LeadImportRowData, labelOfStage: (key: string) => string) => (item.etapaAtual ? `Mantém ${labelOfStage(item.etapaAtual)}` : labelOfStage(item.etapa ?? "prospeccao"))
 
 /** Importar planilha de leads (permissão própria `funnel.import`): cliente por documento ou temporário. */
 export function LeadImportControls() {
     const slug = useCompanySlug()
     const queryClient = useQueryClient()
+    const { board } = useFunnelBoard()
     const workflow = useSpreadsheetImportWorkflow<LeadImportRowData>({
         baseUrl: `/${slug}/leads/import`,
         templateFilename: "modelo-leads.xlsx",
@@ -50,7 +51,7 @@ export function LeadImportControls() {
                         cellClassName: "font-mono text-xs",
                         render: (item) => (item.documento ? formatDocument(item.documento) : item.celular ? formatPhone(item.celular) : "—"),
                     },
-                    { key: "etapa", header: "Etapa", cellClassName: "text-xs", render: stageText },
+                    { key: "etapa", header: "Etapa", cellClassName: "text-xs", render: (item) => stageText(item, (key) => labelOf(board, key)) },
                     { key: "responsavel", header: "Responsável", cellClassName: "max-w-[180px] truncate text-xs", render: (item) => item.responsavelEmail ?? "—" },
                 ]}
             />

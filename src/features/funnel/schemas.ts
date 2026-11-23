@@ -1,6 +1,7 @@
 import { z } from "zod"
 import { celularSchema } from "@/features/clients/schemas"
-import { CREATABLE_STAGES, LEAD_STAGES, MOVE_JUSTIFICATION_MAX } from "./constants"
+import { MOVE_JUSTIFICATION_MAX } from "./constants"
+import { stageKeySchema } from "./board-schemas"
 import { UNCLOSED_PERIOD_SHORTCUTS, UNCLOSED_PRODUCTS_MAX, UNCLOSED_REASONS, UNCLOSED_SITUATIONS } from "@/features/unclosed-quotes/constants"
 import { unclosedQuoteFilterSchema } from "@/features/unclosed-quotes/schemas"
 import { UNCLOSED_PERIOD_BETWEEN, unclosedFilterFromParams, type UnclosedParamKey, type UnclosedParams } from "@/features/unclosed-quotes/utils/unclosed-params"
@@ -28,7 +29,7 @@ export type LeadListQuery = z.infer<typeof leadListQuerySchema>
  * (`coluna:asc|desc`; vazio = ordem do funil), página e campos personalizados pedidos.
  */
 const tableFilterFields = {
-    etapa: z.array(z.enum(LEAD_STAGES)).optional(),
+    etapa: z.array(stageKeySchema).max(100).optional(),
     parado: z.enum(IDLE_BUCKETS).optional(),
     cotacao: z.enum(QUOTE_FILTERS).optional(),
     janela: z.enum(WINDOW_FILTERS).optional(),
@@ -97,7 +98,8 @@ export const bulkLeadActionSchema = z.discriminatedUnion("acao", [
     z.object({
         acao: z.literal("mover"),
         selecao: leadSelectionSchema,
-        etapa: z.enum(["prospeccao", "lead", "venda_quente", "convertido"]),
+        /** Coluna do kanban de destino (andamento ou venda). */
+        etapa: stageKeySchema,
         justificativa: z.string().trim().max(MOVE_JUSTIFICATION_MAX, `A justificativa deve ter no máximo ${MOVE_JUSTIFICATION_MAX} caracteres`).nullable().optional(),
         /** Voltar para Prospecção ou Lead: confirma o cancelamento das cotações abertas. */
         cancelarCotacoes: z.boolean().optional(),
@@ -122,7 +124,7 @@ export type LeadExportInput = z.infer<typeof leadExportSchema>
 export type LeadExportBody = z.input<typeof leadExportSchema>
 
 export const moveLeadSchema = z.object({
-    etapa: z.enum(LEAD_STAGES),
+    etapa: stageKeySchema,
     /** Card que fica logo ABAIXO do card movido (o movido entra antes dele). */
     antesDe: objectId.nullable().optional(),
     /** Card que fica logo ACIMA do card movido. */
@@ -142,7 +144,8 @@ export type MoveLeadInput = z.infer<typeof moveLeadSchema>
 /** Movimento interno: a rota de um lead usa `arrastar`/`card`; as ações em lote, `lote`. */
 export type LeadMoveInput = Omit<MoveLeadInput, "caminho"> & { caminho: MoveLeadInput["caminho"] | "lote" }
 
-const creatableStage = z.enum(CREATABLE_STAGES, { message: "Etapa inválida: use Prospecção, Lead ou Venda quente" })
+/** Coluna em que o lead nasce: precisa permitir criação no quadro da empresa (validado no serviço). */
+const creatableStage = stageKeySchema
 
 /** Lead de um cliente da base (botão "+" da coluna). */
 export const clientLeadSchema = z.object({

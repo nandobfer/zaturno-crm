@@ -8,7 +8,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { useDialogPresence } from "@/features/cadastros/hooks/useDialogPresence"
-import { MOVE_JUSTIFICATION_MAX, STAGE_LABEL } from "../constants"
+import { MOVE_JUSTIFICATION_MAX } from "../constants"
+import { useFunnelBoard } from "../hooks/useFunnelBoard"
 import type { PendingJustification } from "../hooks/useJustifiedMove"
 
 interface MoveJustificationDialogProps {
@@ -51,6 +52,7 @@ function JustificationForm({
     const [text, setText] = useState("")
     const justificativa = text.trim()
     const { card, target } = pending
+    const { labelOf } = useFunnelBoard()
 
     return (
         <motion.div {...panelProps} className="space-y-4 p-6">
@@ -61,9 +63,9 @@ function JustificationForm({
                 </DialogDescription>
             </DialogHeader>
             <div className="flex items-center gap-2 text-sm font-medium" aria-label="Etapas">
-                <span className="rounded-full border px-2.5 py-0.5">{STAGE_LABEL[card.etapa]}</span>
+                <span className="rounded-full border px-2.5 py-0.5">{labelOf(card.etapa)}</span>
                 <ArrowRight className="h-4 w-4 text-muted-foreground" aria-hidden />
-                <span className="rounded-full border border-primary px-2.5 py-0.5 text-primary">{STAGE_LABEL[target.etapa]}</span>
+                <span className="rounded-full border border-primary px-2.5 py-0.5 text-primary">{labelOf(target.etapa)}</span>
             </div>
             <div className="space-y-1.5">
                 <Label htmlFor="justificativa-movimento">Justificativa</Label>

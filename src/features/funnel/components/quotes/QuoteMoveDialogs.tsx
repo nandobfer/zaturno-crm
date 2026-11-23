@@ -3,7 +3,7 @@
 import { format } from "date-fns"
 import { ptBR } from "date-fns/locale"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import { STAGE_LABEL } from "../../constants"
+import { useFunnelBoard } from "../../hooks/useFunnelBoard"
 import type { QuoteMoveGuard } from "../../hooks/useQuoteMoveGuard"
 import { useQuotes } from "../../hooks/useQuotes"
 import { QuoteChoiceDialog } from "./QuoteChoiceDialog"
@@ -35,8 +35,9 @@ function BackStageConfirm({ guard }: { guard: QuoteMoveGuard }) {
     const abertas = (quotes.data ?? []).filter((quote) => quote.status === "aberta")
     const count = abertas.length
     const proposals = abertas.reduce((sum, quote) => sum + quote.propostas, 0)
-    const destino = pending ? STAGE_LABEL[pending.target.etapa] : ""
-    const atual = pending ? STAGE_LABEL[pending.card.etapa] : ""
+    const { labelOf } = useFunnelBoard()
+    const destino = pending ? labelOf(pending.target.etapa) : ""
+    const atual = pending ? labelOf(pending.card.etapa) : ""
     const noun = count === 0 ? "As cotações abertas serão canceladas" : count === 1 ? "1 cotação aberta será cancelada" : `${count} cotações abertas serão canceladas`
     return (
         <ConfirmDialog

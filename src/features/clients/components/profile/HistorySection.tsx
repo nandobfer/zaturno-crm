@@ -7,7 +7,9 @@ import { motion } from "framer-motion"
 import { ExpandableList } from "@/components/crm/expandable-list"
 import { Skeleton } from "@/components/zaturno/skeleton"
 import { listItem } from "@/components/motion/presets"
-import { STAGE_LABEL, type LeadEventPath, type LeadStage } from "@/features/funnel/constants"
+import type { LeadEventPath } from "@/features/funnel/constants"
+import { labelOf, type FunnelBoardDto } from "@/features/funnel/board"
+import { useFunnelBoard } from "@/features/funnel/hooks/useFunnelBoard"
 import { useLeadEvents } from "@/features/funnel/hooks/useFunnel"
 import type { LeadEventDto } from "@/features/funnel/types"
 import { useCompanyMembers } from "@/features/companies/hooks/useCompanyDirectory"
@@ -26,8 +28,8 @@ const PATH: Record<LeadEventPath, string> = {
     atendimento: "pelo atendimento (assumir ou devolver conversa)",
 }
 
-function describe(event: LeadEventDto, names: Map<string, string>): string {
-    const stage = (value: string | null) => (value ? (STAGE_LABEL[value as LeadStage] ?? value) : "—")
+function describe(event: LeadEventDto, names: Map<string, string>, board?: FunnelBoardDto): string {
+    const stage = (value: string | null) => (value ? labelOf(board, value) : "—")
     const person = (value: string | null) => (value ? (names.get(value) ?? "usuário removido") : "sem responsável")
     switch (event.tipo) {
         case "etapa":
@@ -69,6 +71,7 @@ const MAX = 10
 export function HistorySection({ leadId }: { leadId: string | null }) {
     const events = useLeadEvents(leadId)
     const members = useCompanyMembers(Boolean(leadId))
+    const { board } = useFunnelBoard()
     if (!leadId) return null
     const names = new Map((members.data ?? []).map((member) => [member.id, member.nome]))
 
@@ -93,7 +96,7 @@ export function HistorySection({ leadId }: { leadId: string | null }) {
                         <motion.li variants={listItem} initial="hidden" animate="visible" exit="exit" className="relative text-xs">
                             <span className="absolute -left-[21px] top-1 h-2 w-2 rounded-full bg-primary" aria-hidden />
                             <p className="flex flex-wrap items-center gap-1.5 font-medium">
-                                {describe(event, names)}
+                                {describe(event, names, board)}
                                 {isStageMove(event) && <MoveKindBadge event={event} />}
                             </p>
                             <p className="text-muted-foreground">

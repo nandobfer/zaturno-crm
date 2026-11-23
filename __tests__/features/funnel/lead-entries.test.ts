@@ -66,7 +66,24 @@ vi.mock('@/lib/db/models/Lead', () => {
     static findOneAndUpdate = (...a: unknown[]) => chain(mocks.leadFindOneAndUpdate(...a))
     static deleteOne = mocks.leadDeleteOne
   }
-  return { Lead }
+  return { Lead, OPEN_LEAD_FILTER: { emAndamento: true } }
+})
+// Quadro do funil (ZC-29): estes testes usam o de fábrica, sem banco.
+vi.mock('@/features/funnel/services/funnel-board-service', async () => {
+  const { DEFAULT_FUNNEL_BOARD, columnOf, creatableColumns } = await import('@/features/funnel/board')
+  const { DomainError } = await import('@/lib/auth/company-route')
+  return {
+    getFunnelBoard: async () => DEFAULT_FUNNEL_BOARD,
+    assertStage: (board: typeof DEFAULT_FUNNEL_BOARD, key: string) => columnOf(board, key) ?? (() => { throw new DomainError(400, `A etapa "${key}" não existe no funil desta empresa.`, 'COLUMN_NOT_FOUND') })(),
+    assertCreatableStage: (board: typeof DEFAULT_FUNNEL_BOARD, key: string) => {
+      const column = columnOf(board, key)
+      if (!column) throw new DomainError(400, `A etapa "${key}" não existe no funil desta empresa.`, 'COLUMN_NOT_FOUND')
+      if (column.tipo !== 'andamento' || !creatableColumns(board).some((item) => item.key === key)) {
+        throw new DomainError(400, `Leads não podem ser criados em ${column.nome}.`, 'COLUMN_NOT_CREATABLE')
+      }
+      return column
+    },
+  }
 })
 
 import { POST as createRoute } from '@/app/api/[slug]/leads/route'
@@ -83,7 +100,7 @@ const CONTACT = OID(2)
 const SELLER = OID(3)
 const PHONE = '5541999990000'
 
-/** `findOne` com `etapa: { $in }` é a busca do lead em andamento; com etapa string, o topo da coluna. */
+/** `findOne` com `emAndamento: true` é a busca do lead em andamento (ZC-29); sem ele, o topo da coluna. */
 let openLeads: Array<Record<string, unknown>> = []
 const matchesOpen = (filter: Record<string, unknown>) =>
   openLeads.find((lead) => (filter.clientId ? String(lead.clientId) === String(filter.clientId) : !lead.clientId && String(lead.contactId) === String(filter.contactId))) ?? null
@@ -96,8 +113,7 @@ beforeEach(() => {
   openLeads = []
   mocks.leadSaveError = null
   mocks.leadFindOne.mockImplementation((filter: Record<string, unknown>) => {
-    const etapa = filter.etapa as unknown
-    if (etapa && typeof etapa === 'object') return matchesOpen(filter)
+    if (filter.emAndamento === true) return matchesOpen(filter)
     return { ordem: 100 }
   })
   mocks.leadFindOneAndUpdate.mockImplementation((filter: Record<string, unknown>, update: { $set: Record<string, unknown> }) => ({ ...openLeads.find((l) => l._id === filter._id), ...update.$set }))

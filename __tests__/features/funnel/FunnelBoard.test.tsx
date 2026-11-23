@@ -23,6 +23,7 @@ import { useGuardedMove } from '@/features/funnel/hooks/useGuardedMove'
 import { moveRequirement } from '@/features/funnel/utils/move-requirement'
 import { DEFAULT_FUNNEL_FILTERS, funnelKeys } from '@/features/funnel/hooks/useFunnel'
 import { FunnelBoard } from '@/features/funnel/components/FunnelBoard'
+import { DEFAULT_FUNNEL_AUTOMATIONS, DEFAULT_FUNNEL_COLUMNS, DEFAULT_FUNNEL_ORDER, kanbanColumns, type FunnelBoardDto } from '@/features/funnel/board'
 import { MoveJustificationDialog } from '@/features/funnel/components/MoveJustificationDialog'
 import { FUNNEL_FILTER_SCHEMA, FunnelFilters } from '@/features/funnel/components/FunnelFilters'
 import { useUrlFilters } from '@/features/cadastros/hooks/useUrlFilters'
@@ -33,6 +34,18 @@ const card = (id: string, etapa: LeadCardDto['etapa'], over: Partial<LeadCardDto
   conversationId: null, filialId: 'f', campanhaOrigemId: null, campanhaEncerrada: false, motivoPerda: null, ultimaMovimentacaoEm: '2026-09-01T00:00:00Z', ...over,
 })
 const col = (cards: LeadCardDto[]) => ({ cards, total: cards.length, emCotacao: 0 })
+
+/** Quadro da empresa usado nos testes do kanban: o de fábrica (ZC-29). */
+const config = (): FunnelBoardDto => ({ colunas: DEFAULT_FUNNEL_COLUMNS.map((column) => ({ ...column })), ordem: [...DEFAULT_FUNNEL_ORDER], automacoes: { ...DEFAULT_FUNNEL_AUTOMATIONS } })
+const boardProps = () => ({
+  config: config(),
+  stages: kanbanColumns(config()),
+  canConfigure: false,
+  onReorder: vi.fn(),
+  onEditColumn: vi.fn(),
+  onDeleteColumn: vi.fn(),
+  onCreateAfter: vi.fn(),
+})
 const board = (): FunnelDto => ({
   colunas: { prospeccao: col([]), lead: col([card('a', 'lead'), card('b', 'lead', { responsavelId: null, responsavelNome: null })]), venda_quente: col([]), convertido: col([]) },
   desfechos: { perdido: [], opt_out: [] },
@@ -262,7 +275,7 @@ describe('resposta otimista ao criar (botão "+")', () => {
 
 describe('FunnelBoard', () => {
   it('renderiza as 4 colunas e destaca o card sem responsável', () => {
-    render(<FunnelBoard board={board()} canDrag actionsFor={() => ({ members: [], canAssign: false, canSelect: false, canMarkLost: false, selected: false, onToggleSelect: vi.fn(), onAssign: vi.fn(), onOpen: vi.fn(), onOpenChat: vi.fn(), onMarkLost: vi.fn() })} onMove={vi.fn()} />)
+    render(<FunnelBoard {...boardProps()} board={board()} canDrag actionsFor={() => ({ members: [], canAssign: false, canSelect: false, canMarkLost: false, selected: false, onToggleSelect: vi.fn(), onAssign: vi.fn(), onOpen: vi.fn(), onOpenChat: vi.fn(), onMarkLost: vi.fn() })} onMove={vi.fn()} />)
     expect(screen.getAllByRole('region').length).toBeGreaterThanOrEqual(4)
     const semDono = screen.getByRole('button', { name: 'Abrir ficha de Cliente b' })
     expect(semDono.hasAttribute('data-sem-responsavel')).toBe(true)
@@ -274,21 +287,21 @@ describe('FunnelBoard', () => {
 
   it('"+" só aparece com permissão e só em Prospecção, Lead e Venda quente', () => {
     const onCreate = vi.fn()
-    const { unmount } = render(<FunnelBoard board={board()} canDrag actionsFor={noActions} onMove={vi.fn()} onCreate={onCreate} />)
+    const { unmount } = render(<FunnelBoard {...boardProps()} board={board()} canDrag actionsFor={noActions} onMove={vi.fn()} onCreate={onCreate} />)
     expect(screen.getByRole('button', { name: 'Novo lead em Prospecção' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Novo lead em Venda quente' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Novo lead em Convertido' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Novo lead em Lead' }))
     expect(onCreate).toHaveBeenCalledWith('lead')
     unmount()
-    render(<FunnelBoard board={board()} canDrag actionsFor={noActions} onMove={vi.fn()} />)
+    render(<FunnelBoard {...boardProps()} board={board()} canDrag actionsFor={noActions} onMove={vi.fn()} />)
     expect(screen.queryByRole('button', { name: /Novo lead em/ })).toBeNull()
   })
 
   it('card sem cliente mostra o selo "Sem cliente" e o celular', () => {
     const b = board()
     b.colunas.prospeccao = col([card('t', 'prospeccao', { clientId: null, contactId: 'ct', semCliente: true, razaoSocial: 'Maria', celular: '5541999990000' })])
-    render(<FunnelBoard board={b} canDrag actionsFor={noActions} onMove={vi.fn()} />)
+    render(<FunnelBoard {...boardProps()} board={b} canDrag actionsFor={noActions} onMove={vi.fn()} />)
     expect(screen.getByRole('button', { name: 'Abrir lead sem cliente Maria' })).toBeTruthy()
     expect(screen.getByText('Sem cliente')).toBeTruthy()
     expect(screen.getByText('+55 (41) 99999-0000')).toBeTruthy()

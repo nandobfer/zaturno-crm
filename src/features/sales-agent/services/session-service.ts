@@ -13,6 +13,8 @@ import { evaluateConversationOwner } from "@/features/conversations/services/con
 import { isOptedOut } from "@/features/conversations/services/contact-opt-out"
 import { publishConversationUpdated, publishToConversation, recordConversationEvent } from "@/features/conversations/services/conversation-events"
 import { userDisplayNames } from "@/features/users/services/user-display-names"
+import { agentStages } from "@/features/funnel/board"
+import { getFunnelBoard } from "@/features/funnel/services/funnel-board-service"
 import {
     AGENT_SESSION_EVENT,
     RETURN_DISABLED_REASON,
@@ -176,16 +178,17 @@ export async function closeAllSessionsOnDisable(companyId: string): Promise<numb
 // ── Atendimento: estado do agente na conversa e "Devolver ao agente" ────────
 
 async function returnState(companyId: string, conversation: IConversation): Promise<{ ligado: boolean; podeDevolver: boolean; bloqueio: string | null }> {
-    const [settings, ia, lead, contact] = await Promise.all([
+    const [settings, ia, lead, contact, board] = await Promise.all([
         loadSalesAgentSettings(companyId),
         salesAgentAiAvailability(),
         openLeadFor(companyId, conversation),
         Contact.findOne({ _id: conversation.contactId, companyId }).lean(),
+        getFunnelBoard(companyId),
     ])
     const ligado = settings.ativo && ia.available
     const optOut = contact ? await isOptedOut(companyId, contact) : false
     const openQuote = lead ? Boolean(await Quote.exists({ companyId, leadId: lead._id, status: "aberta" })) : false
-    const pode = canReturnToAgent({ agentOn: ligado, leadStage: lead?.etapa ?? null, optOut }) && !openQuote
+    const pode = canReturnToAgent({ agentOn: ligado, leadStage: lead?.etapa ?? null, optOut, agentStages: agentStages(board) }) && !openQuote
     return { ligado, podeDevolver: pode, bloqueio: pode ? null : !ligado ? "O agente está desligado." : optOut ? "O contato pediu para não receber mensagens." : RETURN_DISABLED_REASON }
 }
 

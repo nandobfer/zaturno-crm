@@ -1,5 +1,5 @@
 import type { Discount } from "@/features/offers/constants"
-import type { ActiveStage, LeadEventPath, LeadEventType, LeadStage, QuoteStatus } from "./constants"
+import type { LeadEventPath, LeadEventType, LeadStage, QuoteStatus } from "./constants"
 
 /** DTOs do funil (formato JSON das rotas `/api/{slug}/leads`). */
 
@@ -93,12 +93,13 @@ export interface BulkPreviewDto {
 export interface FunnelColumnDto {
     cards: LeadCardDto[]
     total: number
-    /** Soma das cotações abertas da coluna (Venda quente/Convertido). */
+    /** Soma das cotações da coluna (abertas nas colunas em andamento; a aceita na Venda). */
     emCotacao: number
 }
 
 export interface FunnelDto {
-    colunas: Record<ActiveStage, FunnelColumnDto>
+    /** Colunas do kanban da empresa, pela chave (a ordem vem do quadro, `useFunnelBoard`). */
+    colunas: Record<LeadStage, FunnelColumnDto>
     desfechos: { perdido: LeadCardDto[]; opt_out: LeadCardDto[] }
 }
 

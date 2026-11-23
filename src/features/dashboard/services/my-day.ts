@@ -1,4 +1,5 @@
 import { Types } from "mongoose"
+import { OPEN_LEAD_FILTER } from "@/features/funnel/constants"
 import { dbConnect } from "@/lib/db"
 import { Contact } from "@/lib/db/models/Contact"
 import { Conversation, type IConversation } from "@/lib/db/models/Conversation"
@@ -40,7 +41,7 @@ export async function myDay(ctx: CompanyContext, query: DashboardQuery, now = ne
     const top = ranked.slice(0, 8)
     const contacts = new Map((await Contact.find({ companyId: ctx.companyId, _id: { $in: top.map((r) => r.conversation.contactId) } }).select("_id nome").lean()).map((c) => [String(c._id), c.nome]))
 
-    const leadBase = { $and: [await dashboardLeadFilter(ctx, query), { responsavelId: me, etapa: { $in: ["prospeccao", "lead", "venda_quente"] } }] }
+    const leadBase = { $and: [await dashboardLeadFilter(ctx, query), { responsavelId: me, ...OPEN_LEAD_FILTER }] }
     const myLeads = (await Lead.find(leadBase).limit(1000).lean()) as ILead[]
     const openLeadQuotes = new Set((await Quote.find({ companyId: ctx.companyId, leadId: { $in: myLeads.map((l) => l._id) }, status: "aberta" }).select("leadId").lean()).map((q) => String(q.leadId)))
     const hot = myLeads

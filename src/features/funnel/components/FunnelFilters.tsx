@@ -9,7 +9,6 @@ import { FilterGroup } from "@/features/cadastros/components/FilterGroup"
 import { ListFilters } from "@/features/cadastros/components/ListFilters"
 import { urlFilterCodecs, type UrlFilterSchema } from "@/features/cadastros/hooks/useUrlFilters"
 import type { CompanyBranchOption, CompanyMemberOption } from "@/features/companies/hooks/useCompanyDirectory"
-import { LEAD_STAGES } from "../constants"
 import type { FunnelFilters as FunnelFiltersValues } from "../hooks/useFunnel"
 import type { FunnelViewMode } from "../hooks/useFunnelPreferences"
 import { IDLE_BUCKETS, QUOTE_FILTERS, WINDOW_FILTERS } from "../utils/lead-table"
@@ -27,7 +26,8 @@ export const FUNNEL_FILTER_SCHEMA: UrlFilterSchema<FunnelFiltersValues> = {
     quentes: urlFilterCodecs.string(),
     encerrada: urlFilterCodecs.string(),
     ordenar: urlFilterCodecs.string(["ordem", "interesse"]),
-    etapa: urlFilterCodecs.strings<string>(LEAD_STAGES),
+    // Etapas são as colunas do quadro da empresa (ZC-29): a chave é livre aqui e conferida na tela/API.
+    etapa: urlFilterCodecs.strings<string>(),
     parado: urlFilterCodecs.string<string>(IDLE_BUCKETS),
     cotacao: urlFilterCodecs.string<string>(QUOTE_FILTERS),
     janela: urlFilterCodecs.string<string>(WINDOW_FILTERS),

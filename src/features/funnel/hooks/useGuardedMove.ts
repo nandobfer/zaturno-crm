@@ -3,7 +3,8 @@
 import { useCallback, useState } from "react"
 import { toast } from "sonner"
 import { apiErrorCode } from "@/lib/api"
-import { ACTIVE_STAGES } from "../constants"
+import { DEFAULT_FUNNEL_BOARD } from "../board"
+import { useFunnelBoard } from "./useFunnelBoard"
 import type { PendingConversion } from "../components/ConvertRequirementFlow"
 import type { FunnelDto, LeadCardDto } from "../types"
 import type { DropTarget } from "../utils/drop-target"
@@ -27,7 +28,8 @@ interface GuardedMoveOptions {
  */
 export function useGuardedMove(board: FunnelDto | undefined, { canQuote, canLink }: GuardedMoveOptions) {
     const move = useMoveLead()
-    const quoteGuard = useQuoteMoveGuard()
+    const funnelBoard = useFunnelBoard().board ?? DEFAULT_FUNNEL_BOARD
+    const quoteGuard = useQuoteMoveGuard(funnelBoard)
     // Corrida (o servidor pediu a confirmação das cotações): confirma e repete com a mesma justificativa.
     const justification = useJustifiedMove(move, undefined, (error, item) =>
         quoteGuard.handleError(error, { ...item.card, temCotacaoAberta: true }, item.target, (extra) =>
@@ -72,10 +74,10 @@ export function useGuardedMove(board: FunnelDto | undefined, { canQuote, canLink
 
     const requestMove = useCallback(
         (leadId: string, target: DropTarget) => {
-            const card = board ? ACTIVE_STAGES.flatMap((stage) => board.colunas[stage].cards).find((item) => item.id === leadId) : undefined
+            const card = board ? Object.values(board.colunas).flatMap((column) => column.cards).find((item) => item.id === leadId) : undefined
             if (card && moveRequirement(card, target.etapa)) return openRequirement({ card, target })
             if (card && target.etapa === "convertido") return convert(card, target)
-            // Voltar para Prospecção/Lead com cotações abertas confirma o cancelamento antes da justificativa.
+            // Voltar para uma coluna que cancela cotações, com cotações abertas, confirma o cancelamento antes da justificativa.
             if (card) return quoteGuard.guard(card, target, (extra) => justification.request(card, { ...target, ...extra }, "arrastar"))
             move.mutate({ leadId, ...target, caminho: "arrastar" })
         },

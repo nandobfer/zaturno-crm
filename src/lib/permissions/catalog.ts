@@ -85,6 +85,8 @@ export const PERMISSION_TREE = [
             { key: "funnel.move_bulk", label: "Mover etapa em lote" },
             { key: "funnel.mark_lost_bulk", label: "Marcar como perdido em lote" },
             { key: "funnel.export", label: "Exportar o funil", sensitive: true },
+            // ZC-29: criar, renomear, reordenar e excluir colunas e apontar as automações (renomear coluna de sistema é sensível).
+            { key: "funnel.columns.edit", label: "Configurar colunas e automações do funil", sensitive: true },
         ],
     },
     {

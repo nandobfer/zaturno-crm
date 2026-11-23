@@ -1,4 +1,5 @@
 import { Types } from "mongoose"
+import { OPEN_LEAD_FILTER } from "@/features/funnel/constants"
 import { Client } from "@/lib/db/models/Client"
 import { Lead, type ILead } from "@/lib/db/models/Lead"
 import { recordAudit } from "@/lib/audit/record"
@@ -9,21 +10,23 @@ import { topOrder } from "../utils/ordering"
 import { publishLeadMoved, recordLeadEvent } from "./lead-access"
 import { createLead, findOpenLead } from "./lead-creation-service"
 import { removeClientFromActiveCampaigns } from "@/features/campaigns/services/dispatch-opt-out"
+import { OPT_OUT_STAGE, repliedEntryStage, type FunnelBoardDto } from "../board"
+import { getFunnelBoard } from "./funnel-board-service"
 
 /**
- * Movimentações AUTOMÁTICAS do funil, chamadas pelo servidor — nunca pelo cliente:
- * - mensagem recebida (`onInboundMessage`): sem lead em andamento, CRIA o lead — em `lead` para
- *   cliente cadastrado (dono = vendedor do cliente) e em `prospeccao` para contato não
- *   identificado (sem responsável); nunca para quem está em opt-out;
- * - resposta do cliente: registra `respondeuEm` e move `prospeccao → lead`;
- * - primeira cotação: move para `venda_quente`;
+ * Movimentações AUTOMÁTICAS do funil, chamadas pelo servidor — nunca pelo cliente. As colunas vêm das
+ * automações do quadro da empresa (ZC-29; de fábrica: Prospecção, Lead e Venda quente):
+ * - mensagem recebida (`onInboundMessage`): sem lead em andamento, CRIA o lead — na coluna da resposta
+ *   (sem ela, na de entrada) para cliente cadastrado (dono = vendedor do cliente) e na coluna de entrada
+ *   para contato não identificado (sem responsável); nunca para quem está em opt-out;
+ * - resposta do cliente: registra `respondeuEm` e move da coluna de entrada para a da resposta;
+ * - primeira cotação: move das colunas de entrada ou resposta para a da primeira cotação;
  * - opt-out detectado: move para `opt_out` e retira o cliente das campanhas em andamento.
+ * Automação desligada (`null`) não move nada.
  */
 
-const ACTIVE: LeadStage[] = ["prospeccao", "lead", "venda_quente"]
-
-export async function autoMove(companyId: string, lead: ILead, to: LeadStage, userId: string | null, path: "automatico" | "vinculo" = "automatico"): Promise<ILead | null> {
-    const check = checkTransition({ from: lead.etapa, to, path })
+export async function autoMove(companyId: string, lead: ILead, to: LeadStage, userId: string | null, path: "automatico" | "vinculo" = "automatico", board?: FunnelBoardDto): Promise<ILead | null> {
+    const check = checkTransition({ from: lead.etapa, to, path }, board ?? (await getFunnelBoard(companyId)))
     if (!check.ok || lead.etapa === to) return null
     const top = await Lead.findOne({ companyId, etapa: to }).sort({ ordem: 1 }).select("ordem").lean()
     const updated = (await Lead.findOneAndUpdate(
@@ -47,7 +50,7 @@ export async function autoMove(companyId: string, lead: ILead, to: LeadStage, us
 }
 
 async function activeLead(companyId: string, clientId: string | Types.ObjectId): Promise<ILead | null> {
-    return (await Lead.findOne({ companyId, clientId, etapa: { $in: ACTIVE } }).lean()) as ILead | null
+    return (await Lead.findOne({ companyId, clientId, ...OPEN_LEAD_FILTER }).lean()) as ILead | null
 }
 
 interface InboundContact {
@@ -63,7 +66,8 @@ export async function onInboundMessage(companyId: string, contact: InboundContac
         if (await activeLead(companyId, contact.clientId)) return onClientReply(companyId, contact.clientId, at)
         const client = await Client.findOne({ _id: contact.clientId, companyId }).select("_id filialId vendedorId optOut").lean()
         if (!client || client.optOut) return
-        await createLead({ companyId, etapa: "lead", clientId: client._id, filialId: client.filialId ?? null, responsavelId: client.vendedorId ?? null, respondeuEm: at, origem: "inbound", userId: null })
+        const board = await getFunnelBoard(companyId)
+        await createLead({ companyId, etapa: repliedEntryStage(board), clientId: client._id, filialId: client.filialId ?? null, responsavelId: client.vendedorId ?? null, respondeuEm: at, origem: "inbound", userId: null })
         return
     }
     if (contact.optOutEm) return
@@ -72,29 +76,34 @@ export async function onInboundMessage(companyId: string, contact: InboundContac
         if (!open.respondeuEm) await Lead.updateOne({ _id: open._id, companyId }, { $set: { respondeuEm: at } })
         return
     }
-    await createLead({ companyId, etapa: "prospeccao", contactId: contact._id, filialId: contact.filialId ?? null, respondeuEm: at, origem: "inbound", userId: null })
+    const board = await getFunnelBoard(companyId)
+    await createLead({ companyId, etapa: board.automacoes.entrada, contactId: contact._id, filialId: contact.filialId ?? null, respondeuEm: at, origem: "inbound", userId: null })
 }
 
 /** Opt-out de contato ainda sem cliente: o lead dele vai para Opt-out. */
 export async function onContactOptOut(companyId: string, contactId: Types.ObjectId | string): Promise<void> {
     const lead = await findOpenLead(companyId, { contactId })
-    if (lead) await autoMove(companyId, lead, "opt_out", null)
+    if (lead) await autoMove(companyId, lead, OPT_OUT_STAGE, null)
 }
 
 export async function onClientReply(companyId: string, clientId: string | Types.ObjectId, at = new Date()): Promise<void> {
     const lead = await activeLead(companyId, clientId)
     if (!lead) return
     if (!lead.respondeuEm) await Lead.updateOne({ _id: lead._id, companyId }, { $set: { respondeuEm: at } })
-    if (lead.etapa === "prospeccao") await autoMove(companyId, { ...lead, respondeuEm: lead.respondeuEm ?? at }, "lead", null)
+    const board = await getFunnelBoard(companyId)
+    const { entrada, resposta } = board.automacoes
+    if (resposta && lead.etapa === entrada) await autoMove(companyId, { ...lead, respondeuEm: lead.respondeuEm ?? at }, resposta, null, "automatico", board)
 }
 
 export async function onOptOut(companyId: string, clientId: string | Types.ObjectId): Promise<void> {
     const lead = await activeLead(companyId, clientId)
-    if (lead) await autoMove(companyId, lead, "opt_out", null)
+    if (lead) await autoMove(companyId, lead, OPT_OUT_STAGE, null)
     // Opt-out durante o disparo: sai das campanhas em andamento em que ainda está pendente.
     await removeClientFromActiveCampaigns(companyId, clientId)
 }
 
 export async function onFirstQuote(companyId: string, lead: ILead, userId: string | null): Promise<void> {
-    if (lead.etapa === "prospeccao" || lead.etapa === "lead") await autoMove(companyId, lead, "venda_quente", userId)
+    const board = await getFunnelBoard(companyId)
+    const { entrada, resposta, primeiraCotacao } = board.automacoes
+    if (primeiraCotacao && (lead.etapa === entrada || lead.etapa === resposta)) await autoMove(companyId, lead, primeiraCotacao, userId, "automatico", board)
 }

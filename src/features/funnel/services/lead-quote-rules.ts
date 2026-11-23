@@ -6,7 +6,7 @@ import { createAuditContext } from "@/lib/db/plugins/audit.plugin"
 import { recordAudit } from "@/lib/audit/record"
 import { DomainError } from "@/lib/auth/company-route"
 import type { CompanyContext } from "@/lib/auth/context"
-import { STAGE_LABEL } from "../constants"
+import { DEFAULT_FUNNEL_BOARD, LOST_STAGE, SALE_STAGE, cancelsQuotesOnMove, labelOf, type FunnelBoardDto } from "../board"
 import type { LeadMoveInput } from "../schemas"
 import { cancelOpenQuotes } from "./quote-lifecycle"
 import { claimClientOnSale } from "@/features/clients/services/client-owner-sale"
@@ -22,12 +22,11 @@ import { quoteTotal } from "./quote-service"
  *   resultado (RN-040). Cliente sem dono passa ao responsável do lead ("Fechou a venda", issue #86).
  * - Marcar como Perdido (RN-040): as propostas vigentes que aguardam o cliente ficam Reprovadas com
  *   o motivo da perda (origem funil); resultado já registrado não muda.
- * - Voltar para Prospecção ou Lead (RN-011): com cotações abertas, exige a confirmação
- *   `cancelarCotacoes`; confirmada, as cotações abertas e as propostas ligadas são canceladas.
+ * - Voltar para uma coluna com "Cancela cotações abertas ao voltar para cá" (RN-011; de fábrica, Prospecção
+ *   e Lead): com cotações abertas, exige a confirmação `cancelarCotacoes`; confirmada, as cotações
+ *   abertas e as propostas ligadas são canceladas.
  * `planQuoteRules` valida ANTES de mover (nada muda se falhar); `applyQuoteRules` aplica DEPOIS.
  */
-
-const BACK_STAGES = new Set(["prospeccao", "lead"])
 
 /** `recusados`: itens da aceita que o cliente não levou; `total`: soma dos aceitos (`null` = todos aceitos, total intacto). */
 export type QuoteRulesPlan =
@@ -54,10 +53,10 @@ function acceptedItemsPlan(quote: Pick<IQuote, "itens">, itensAceitos: readonly 
     return { recusados: recusados.map((item) => ({ _id: item._id, descricao: item.descricao })), total: quoteTotal(itens.filter((item) => aceitos.has(String(item._id)))) }
 }
 
-export async function planQuoteRules(ctx: CompanyContext, lead: ILead, input: LeadMoveInput): Promise<QuoteRulesPlan> {
+export async function planQuoteRules(ctx: CompanyContext, lead: ILead, input: LeadMoveInput, board: FunnelBoardDto = DEFAULT_FUNNEL_BOARD): Promise<QuoteRulesPlan> {
     if (lead.etapa === input.etapa) return { kind: "none" }
 
-    if (input.etapa === "convertido") {
+    if (input.etapa === SALE_STAGE) {
         const open = (await Quote.find({ companyId: ctx.companyId, leadId: lead._id, status: "aberta" }).select("_id itens._id itens.descricao itens.subtotal").lean()) as Pick<IQuote, "_id" | "itens">[]
         if (open.length === 0) throw new DomainError(422, "Crie uma cotação antes de converter o lead.", "QUOTE_REQUIRED")
         const chosen = input.cotacaoAceitaId ?? (open.length === 1 ? String(open[0]._id) : null)
@@ -67,14 +66,14 @@ export async function planQuoteRules(ctx: CompanyContext, lead: ILead, input: Le
         return { kind: "convert", acceptedId: accepted._id, ...acceptedItemsPlan(accepted, input.itensAceitos) }
     }
 
-    if (input.etapa === "perdido") return { kind: "lost", motivo: input.motivoPerda?.trim() ?? "" }
+    if (input.etapa === LOST_STAGE) return { kind: "lost", motivo: input.motivoPerda?.trim() ?? "" }
 
-    if (BACK_STAGES.has(input.etapa)) {
+    if (cancelsQuotesOnMove(board, lead.etapa, input.etapa)) {
         const count = await Quote.countDocuments({ companyId: ctx.companyId, leadId: lead._id, status: "aberta" })
         if (count === 0) return { kind: "none" }
         if (!input.cancelarCotacoes) {
             const noun = count === 1 ? "1 cotação aberta será cancelada" : `${count} cotações abertas serão canceladas`
-            throw new DomainError(409, `Mover para ${STAGE_LABEL[input.etapa]}? ${noun}, com as propostas ligadas.`, "OPEN_QUOTES_WILL_BE_CANCELLED", { cotacoesAbertas: count })
+            throw new DomainError(409, `Mover para ${labelOf(board, input.etapa)}? ${noun}, com as propostas ligadas.`, "OPEN_QUOTES_WILL_BE_CANCELLED", { cotacoesAbertas: count })
         }
         return { kind: "back", etapa: input.etapa }
     }

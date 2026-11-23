@@ -37,6 +37,18 @@ vi.mock('@/lib/db/models/Client', () => ({ Client: { find: empty } }))
 vi.mock('@/lib/db/models/Conversation', () => ({ Conversation: { find: empty } }))
 vi.mock('@/lib/db/models/Quote', () => ({ Quote: { find: () => ({ select: () => ({ lean: () => Promise.resolve(mocks.quotes) }) }) } }))
 vi.mock('@/lib/db/models/Campaign', () => ({ Campaign: { find: empty } }))
+// Quadro do funil (ZC-29): o de fábrica, sem banco.
+vi.mock('@/features/funnel/services/funnel-board-service', async () => {
+  const { DEFAULT_FUNNEL_BOARD, columnOf, creatableColumns } = await import('@/features/funnel/board')
+  return {
+    getFunnelBoard: async () => DEFAULT_FUNNEL_BOARD,
+    assertStage: (board: typeof DEFAULT_FUNNEL_BOARD, key: string) => columnOf(board, key),
+    assertCreatableStage: (board: typeof DEFAULT_FUNNEL_BOARD, key: string) => (creatableColumns(board).some((item) => item.key === key) ? columnOf(board, key) : undefined),
+  }
+})
+
+/** Quadro da empresa usado no kanban: o de fábrica. */
+const config = (): FunnelBoardDto => ({ colunas: DEFAULT_FUNNEL_COLUMNS.map((column) => ({ ...column })), ordem: [...DEFAULT_FUNNEL_ORDER], automacoes: { ...DEFAULT_FUNNEL_AUTOMATIONS } })
 
 // jsdom não mede layout: dá altura ao contêiner rolável para o virtualizador calcular a janela.
 beforeEach(() => {
@@ -52,6 +64,7 @@ afterEach(() => {
 
 import { listFunnel, MAX_LEADS_PER_STAGE } from '@/features/funnel/services/lead-query'
 import { FunnelBoard } from '@/features/funnel/components/FunnelBoard'
+import { DEFAULT_FUNNEL_AUTOMATIONS, DEFAULT_FUNNEL_COLUMNS, DEFAULT_FUNNEL_ORDER, kanbanColumns, type FunnelBoardDto } from '@/features/funnel/board'
 import { LeadCardView } from '@/features/funnel/components/LeadCard'
 import type { FunnelDto, LeadCardDto } from '@/features/funnel/types'
 import { companyCtx, IDS } from '../../helpers/auth'
@@ -85,8 +98,15 @@ describe('carga do funil', () => {
     const board: FunnelDto = { colunas: { prospeccao: col([]), lead: col(cards), venda_quente: col([]), convertido: col([]) }, desfechos: { perdido: [], opt_out: [] } }
     const { container } = render(
       <FunnelBoard
+        config={config()}
+        stages={kanbanColumns(config())}
         board={board}
         canDrag={false}
+        canConfigure={false}
+        onReorder={vi.fn()}
+        onEditColumn={vi.fn()}
+        onDeleteColumn={vi.fn()}
+        onCreateAfter={vi.fn()}
         onMove={vi.fn()}
         actionsFor={() => ({ members: [], canAssign: false, canSelect: false, canMarkLost: false, selected: false, onToggleSelect: vi.fn(), onAssign: vi.fn(), onOpen: vi.fn(), onOpenChat: vi.fn(), onMarkLost: vi.fn() })}
       />,

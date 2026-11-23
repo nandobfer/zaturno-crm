@@ -1,4 +1,5 @@
 import { Types } from "mongoose"
+import { OPEN_LEAD_FILTER } from "@/features/funnel/constants"
 import { dbConnect } from "@/lib/db"
 import { Branch } from "@/lib/db/models/Branch"
 import { Contact } from "@/lib/db/models/Contact"
@@ -59,7 +60,7 @@ export async function team(ctx: CompanyContext, query: DashboardQuery, now = new
     }
 
     const leadFilter = await dashboardLeadFilter(ctx, query)
-    const activeLeads = await Lead.find({ $and: [leadFilter, { etapa: { $in: ["prospeccao", "lead", "venda_quente"] } }] }).select("_id clientId contactId responsavelId etapa").limit(5000).lean()
+    const activeLeads = await Lead.find({ $and: [leadFilter, OPEN_LEAD_FILTER] }).select("_id clientId contactId responsavelId etapa").limit(5000).lean()
     const quotesOpen = await Quote.find({ companyId: ctx.companyId, leadId: { $in: activeLeads.map((l) => l._id) }, status: "aberta" }).select("leadId total").lean()
     const quoteByLead = new Map(quotesOpen.map((q) => [String(q.leadId), q.total ?? 0]))
     const leadStats = new Map<string, { leadsAtivos: number; emCotacao: number }>()

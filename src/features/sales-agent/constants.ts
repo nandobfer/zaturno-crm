@@ -241,4 +241,4 @@ export type AgentFilter = (typeof AGENT_FILTERS)[number]
 export const AGENT_FILTER_LABELS: Record<AgentFilter, string> = { atendendo: "Atendendo", passadas: "Passadas", todas: "Todas" }
 
 
-export const RETURN_DISABLED_REASON = "O agente não atende leads em Venda quente nem com cotação aberta."
+export const RETURN_DISABLED_REASON = "O agente só atende leads nas colunas de entrada e de resposta do funil, sem cotação aberta."

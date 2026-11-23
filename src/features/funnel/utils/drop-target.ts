@@ -1,22 +1,24 @@
 import { arrayMove } from "@dnd-kit/sortable"
-import { ACTIVE_STAGES, type ActiveStage } from "../constants"
+import type { LeadStage } from "../constants"
 import type { FunnelDto } from "../types"
 
 /**
  * Converte o resultado do arrastar (card ativo + alvo) em `{ etapa, antesDe, depoisDe }` para a
  * API de mover. Alvo pode ser outro card (entra na posição dele) ou a coluna vazia/fundo (topo).
+ * As colunas são as do quadro da empresa (ZC-29), pela chave.
  */
 
 export interface DropTarget {
-    etapa: ActiveStage
+    etapa: LeadStage
     antesDe: string | null
     depoisDe: string | null
 }
 
-export function resolveDropTarget(board: FunnelDto, activeId: string, overId: string, overStage: ActiveStage | undefined): DropTarget | null {
-    const sourceStage = ACTIVE_STAGES.find((stage) => board.colunas[stage].cards.some((card) => card.id === activeId))
+export function resolveDropTarget(board: FunnelDto, activeId: string, overId: string, overStage: LeadStage | undefined): DropTarget | null {
+    const stages = Object.keys(board.colunas)
+    const sourceStage = stages.find((stage) => board.colunas[stage].cards.some((card) => card.id === activeId))
     if (!sourceStage) return null
-    const targetStage = overStage ?? ACTIVE_STAGES.find((stage) => board.colunas[stage].cards.some((card) => card.id === overId))
+    const targetStage = overStage && Object.hasOwn(board.colunas, overStage) ? overStage : stages.find((stage) => board.colunas[stage].cards.some((card) => card.id === overId))
     if (!targetStage) return null
 
     const targetIds = board.colunas[targetStage].cards.map((card) => card.id)

@@ -1,11 +1,12 @@
 import { Types } from "mongoose"
+import { OPEN_LEAD_FILTER } from "@/features/funnel/constants"
 import { dbConnect } from "@/lib/db"
 import { Client } from "@/lib/db/models/Client"
 import { Contact, type IContact } from "@/lib/db/models/Contact"
 import { Conversation, type IConversation } from "@/lib/db/models/Conversation"
 import { ConversationEvent } from "@/lib/db/models/ConversationEvent"
 import { Lead } from "@/lib/db/models/Lead"
-import { OPEN_STAGES } from "@/features/funnel/constants"
+import { LOST_STAGE, OPT_OUT_STAGE } from "@/features/funnel/board"
 import { Message, type IMessage } from "@/lib/db/models/Message"
 import { Quote } from "@/lib/db/models/Quote"
 import type { CompanyContext } from "@/lib/auth/context"
@@ -46,7 +47,8 @@ async function enrich(companyId: string, conversations: IConversation[]): Promis
         // Leads do cliente e, em conversa de contato não identificado, o lead sem cliente do contato.
         Lead.find({
             companyId,
-            etapa: { $in: ["prospeccao", "lead", "venda_quente", "convertido"] },
+            // Em andamento ou na Venda (fora só Perdido e Opt-out).
+            etapa: { $nin: [LOST_STAGE, OPT_OUT_STAGE] },
             $or: [{ clientId: { $in: clientIds } }, { clientId: null, contactId: { $in: contactIds } }],
         })
             .select("_id clientId contactId")
@@ -120,7 +122,7 @@ async function responsavelFilter(ctx: CompanyContext, responsavel: string[]): Pr
     if (!ids.length || !ctx.can("conversations.bolsao")) return owners
     const [clients, leads] = await Promise.all([
         Client.find({ companyId: ctx.companyId, vendedorId: { $in: ids } }).select("_id").lean(),
-        Lead.find({ companyId: ctx.companyId, etapa: { $in: [...OPEN_STAGES] }, responsavelId: { $in: ids }, clientId: { $ne: null } }).select("clientId").lean(),
+        Lead.find({ companyId: ctx.companyId, ...OPEN_LEAD_FILTER, responsavelId: { $in: ids }, clientId: { $ne: null } }).select("clientId").lean(),
     ])
     const clientIds = [...new Set([...clients.map((c) => String(c._id)), ...leads.map((l) => String(l.clientId))])].map((id) => new Types.ObjectId(id))
     return clientIds.length ? { $or: [owners, { ...BOLSAO_FILTER, clientId: { $in: clientIds } }] } : owners

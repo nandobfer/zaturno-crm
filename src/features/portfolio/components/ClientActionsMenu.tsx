@@ -12,7 +12,8 @@ import {
     DropdownMenuSubTrigger,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { CREATABLE_STAGES, STAGE_LABEL, type CreatableStage } from "@/features/funnel/constants"
+import { creatableColumns, type FunnelColumnDto } from "@/features/funnel/board"
+import { useFunnelBoard } from "@/features/funnel/hooks/useFunnelBoard"
 
 interface ClientActionsMenuProps {
     clientName: string
@@ -22,7 +23,7 @@ interface ClientActionsMenuProps {
     /** "Abrir lead" (precisa ver o Funil). */
     onOpenLead?: () => void
     /** "Criar lead ▸ etapa" (só com permissão de criar lead e sem lead em andamento). */
-    onCreateLead?: (etapa: CreatableStage) => void
+    onCreateLead?: (etapa: string) => void
     /** "Agendar compromisso" e "Nova tarefa" com o cliente preenchido (só com "Tarefas e Agenda"). */
     onSchedule?: () => void
     onNewTask?: () => void
@@ -34,6 +35,8 @@ interface ClientActionsMenuProps {
 
 /** Menu "…" de um cliente da Minha carteira e do Bolsão: Abrir a ficha, Criar lead / Abrir lead, Agendar compromisso e Nova tarefa. */
 export function ClientActionsMenu({ clientName, onOpenProfile, hasLead = false, onOpenLead, onCreateLead, onSchedule, onNewTask, onCheckIn, children }: ClientActionsMenuProps) {
+    const { board } = useFunnelBoard()
+    const creatable: FunnelColumnDto[] = board ? creatableColumns(board) : []
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -56,9 +59,9 @@ export function ClientActionsMenu({ clientName, onOpenProfile, hasLead = false, 
                             <Plus className="mr-2 h-4 w-4" aria-hidden /> Criar lead
                         </DropdownMenuSubTrigger>
                         <DropdownMenuSubContent>
-                            {CREATABLE_STAGES.map((etapa) => (
-                                <DropdownMenuItem key={etapa} onSelect={() => onCreateLead(etapa)}>
-                                    {STAGE_LABEL[etapa]}
+                            {creatable.map((column) => (
+                                <DropdownMenuItem key={column.key} onSelect={() => onCreateLead(column.key)}>
+                                    {column.nome}
                                 </DropdownMenuItem>
                             ))}
                         </DropdownMenuSubContent>

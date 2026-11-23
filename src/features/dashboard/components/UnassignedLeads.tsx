@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from "framer-motion"
 import { listItem } from "@/components/motion/presets"
-import { STAGE_LABEL } from "@/features/funnel/constants"
+import { useFunnelBoard } from "@/features/funnel/hooks/useFunnelBoard"
 import { AssigneeSelect } from "@/features/funnel/components/AssigneeSelect"
 import type { CompanyMemberOption } from "@/features/companies/hooks/useCompanyDirectory"
 import { useAssignUnassignedLead } from "../hooks/useTeam"
@@ -17,6 +17,7 @@ interface UnassignedLeadsProps {
 /** Leads sem responsável, atribuíveis sem sair do dashboard. */
 export function UnassignedLeads({ leads, members, canAssign }: UnassignedLeadsProps) {
     const { assign } = useAssignUnassignedLead()
+    const { labelOf } = useFunnelBoard()
     if (leads.length === 0) return <p className="py-4 text-center text-xs text-muted-foreground">Todos os leads têm responsável.</p>
     return (
         <ul className="divide-y" aria-label="Leads sem responsável">
@@ -24,7 +25,7 @@ export function UnassignedLeads({ leads, members, canAssign }: UnassignedLeadsPr
                 {leads.map((lead) => (
                     <motion.li key={lead.leadId} variants={listItem} initial="hidden" animate="visible" exit="exit" className="flex items-center gap-2 py-1.5 text-xs">
                         <span className="min-w-0 flex-1 truncate font-medium">{lead.razaoSocial}</span>
-                        <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold">{STAGE_LABEL[lead.etapa]}</span>
+                        <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold">{labelOf(lead.etapa)}</span>
                         <div className="w-44 shrink-0">
                             <AssigneeSelect
                                 value={null}

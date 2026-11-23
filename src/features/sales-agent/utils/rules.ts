@@ -29,6 +29,11 @@ export interface EligibilityInput {
     optOut: boolean
     /** Etapa do lead em andamento do contato/cliente; `null` sem lead. */
     leadStage: string | null
+    /**
+     * Colunas em que o agente atua: as das automações de entrada e de resposta do quadro da empresa
+     * (`agentStages`, ZC-29). Padrão: as de fábrica, Prospecção e Lead.
+     */
+    agentStages?: readonly string[]
     /** Situação do agente na conversa: `passada` = aguardando o vendedor. */
     agentStatus: "atendendo" | "passada" | null
 }
@@ -37,7 +42,8 @@ export type EligibilityResult = { eligible: true } | { eligible: false; reason: 
 
 /**
  * O agente responde só quando TODAS valem: ligado, IA disponível, conversa sem responsável, sem
- * opt-out, lead em Prospecção ou Lead e conversa que ele não passou e aguarda o vendedor.
+ * opt-out, lead numa das colunas do agente (entrada e resposta; de fábrica, Prospecção e Lead) e conversa
+ * que ele não passou e aguarda o vendedor.
  */
 export function agentEligibility(input: EligibilityInput): EligibilityResult {
     if (!input.agentOn) return { eligible: false, reason: "desligado" }
@@ -45,13 +51,18 @@ export function agentEligibility(input: EligibilityInput): EligibilityResult {
     if (input.optOut) return { eligible: false, reason: "opt_out" }
     if (input.responsavelId) return { eligible: false, reason: "responsavel" }
     if (input.agentStatus === "passada") return { eligible: false, reason: "aguardando_vendedor" }
-    if (input.leadStage !== "prospeccao" && input.leadStage !== "lead") return { eligible: false, reason: "etapa" }
+    if (!inAgentStage(input.leadStage, input.agentStages)) return { eligible: false, reason: "etapa" }
     return { eligible: true }
 }
 
-/** "Devolver ao agente": agente ligado e lead em Prospecção ou Lead, sem opt-out. */
-export function canReturnToAgent(input: { agentOn: boolean; leadStage: string | null; optOut: boolean }): boolean {
-    return input.agentOn && !input.optOut && (input.leadStage === "prospeccao" || input.leadStage === "lead")
+const DEFAULT_AGENT_STAGES = ["prospeccao", "lead"] as const
+
+/** Lead numa das colunas em que o agente atua. */
+export const inAgentStage = (leadStage: string | null, agentStages: readonly string[] = DEFAULT_AGENT_STAGES): boolean => Boolean(leadStage && agentStages.includes(leadStage))
+
+/** "Devolver ao agente": agente ligado e lead numa das colunas do agente, sem opt-out. */
+export function canReturnToAgent(input: { agentOn: boolean; leadStage: string | null; optOut: boolean; agentStages?: readonly string[] }): boolean {
+    return input.agentOn && !input.optOut && inAgentStage(input.leadStage, input.agentStages)
 }
 
 /**

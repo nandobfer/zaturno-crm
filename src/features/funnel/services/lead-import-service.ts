@@ -1,4 +1,5 @@
 import { Types } from "mongoose"
+import { OPEN_LEAD_FILTER } from "@/features/funnel/constants"
 import { isWithinScope, type ScopeResult } from "@nandobfer/perfix"
 import { dbConnect } from "@/lib/db"
 import { Branch } from "@/lib/db/models/Branch"
@@ -15,7 +16,9 @@ import { normalizeDocument } from "@/features/clients/utils/document"
 import { normalizePhone } from "@/features/clients/utils/phone"
 import { countTotals, type ImportExecutionResult, type ImportValidationResult, type RawImportRow, type ValidatedImportRow } from "@/features/spreadsheet-import/types"
 import { buildTemplateWorkbook, cellText, type TemplateColumn } from "@/features/spreadsheet-import/utils/spreadsheet"
-import { CREATABLE_STAGES, OPEN_STAGES, STAGE_LABEL, type CreatableStage } from "../constants"
+import type { LeadStage } from "../constants"
+import { DEFAULT_FUNNEL_BOARD, creatableColumns, type FunnelBoardDto } from "../board"
+import { getFunnelBoard } from "./funnel-board-service"
 import { publishLeadAssigned, publishLeadMoved, recordLeadEvent } from "./lead-access"
 import { createLead } from "./lead-creation-service"
 import { ensureUnidentifiedContact } from "./lead-manual-service"
@@ -23,7 +26,8 @@ import { ensureUnidentifiedContact } from "./lead-manual-service"
 /**
  * Importação de leads por planilha (padrão da importação de fretes do Smart Desk), com
  * `funnel.import`. Cada linha é um lead de CLIENTE (documento) ou TEMPORÁRIO (nome + celular).
- * - Nova: cria o lead na etapa informada (Prospecção, Lead ou Venda quente; vazio = Prospecção).
+ * - Nova: cria o lead na etapa informada (nome ou chave de uma coluna que permite criação no quadro da
+ *   empresa; vazio = a coluna de entrada).
  * - Atualização: já há lead em andamento → atualiza só responsável e interesse; a etapa é mantida.
  * - Erro, com motivo: cliente inexistente/fora do escopo/opt-out, etapa inválida, responsável
  *   sem acesso, celular de cliente cadastrado, linha repetida.
@@ -46,7 +50,7 @@ export interface LeadImportRowData {
     /** Razão social (cliente) ou nome informado (temporário). */
     nome: string
     celular: string | null
-    etapa: CreatableStage | null
+    etapa: LeadStage | null
     etapaTexto: string
     filialCodigo: string
     responsavelEmail: string | null
@@ -68,20 +72,28 @@ export function leadImportTemplate(): Uint8Array {
 }
 
 const plain = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase().replace(/[\s_-]+/g, " ")
-const STAGE_BY_TEXT = new Map<string, CreatableStage>(CREATABLE_STAGES.flatMap((stage) => [[plain(STAGE_LABEL[stage]), stage], [plain(stage), stage]]))
-
-export function parseStage(text: string): CreatableStage | null | "invalida" {
+/** Etapa da planilha pelo nome da coluna ou pela chave, só entre as colunas que permitem criação no quadro da empresa. */
+export function parseStage(text: string, board: FunnelBoardDto = DEFAULT_FUNNEL_BOARD): LeadStage | null | "invalida" {
     if (!text.trim()) return null
-    return STAGE_BY_TEXT.get(plain(text)) ?? "invalida"
+    const byText = new Map<string, LeadStage>(creatableColumns(board).flatMap((column) => [[plain(column.nome), column.key], [plain(column.key), column.key]]))
+    return byText.get(plain(text)) ?? "invalida"
 }
 
-function readRow(row: RawImportRow): LeadImportRowData & { etapaInvalida: boolean; interesseInvalido: boolean; celularValido: boolean } {
+/** Etapa da linha sem etapa: a coluna de entrada, se aceitar criação; senão, a primeira que aceita. */
+export function defaultImportStage(board: FunnelBoardDto): LeadStage {
+    const creatable = creatableColumns(board)
+    return creatable.find((column) => column.key === board.automacoes.entrada)?.key ?? creatable[0]?.key ?? board.automacoes.entrada
+}
+
+const creatableNames = (board: FunnelBoardDto) => creatableColumns(board).map((column) => column.nome).join(", ")
+
+function readRow(row: RawImportRow, board: FunnelBoardDto): LeadImportRowData & { etapaInvalida: boolean; interesseInvalido: boolean; celularValido: boolean } {
     const rawDocument = row.documento_cliente
     const docText = typeof rawDocument === "number" ? String(rawDocument) : cellText(row, "documento_cliente")
     const celularRaw = cellText(row, "celular")
     const phone = celularRaw ? normalizePhone(celularRaw) : null
     const etapaTexto = cellText(row, "etapa")
-    const stage = parseStage(etapaTexto)
+    const stage = parseStage(etapaTexto, board)
     const interesseText = cellText(row, "interesse")
     const interesse = interesseText === "" ? null : Number(interesseText.replace(",", "."))
     return {
@@ -114,9 +126,10 @@ interface ValidationContext {
     openByContact: Map<string, ILead>
     canAssign: boolean
     me: string
+    board: FunnelBoardDto
 }
 
-async function loadContext(ctx: CompanyContext, raws: ReturnType<typeof readRow>[]): Promise<ValidationContext> {
+async function loadContext(ctx: CompanyContext, raws: ReturnType<typeof readRow>[], board: FunnelBoardDto): Promise<ValidationContext> {
     const documentos = [...new Set(raws.map((row) => row.documento).filter((doc): doc is string => Boolean(doc && normalizeDocument(doc))))]
     const celulares = [...new Set(raws.filter((row) => row.tipo === "temporario" && row.celularValido).map((row) => row.celular!))]
     const [branches, members, clients, clientScope, funnelScope, phoneContacts] = await Promise.all([
@@ -131,7 +144,7 @@ async function loadContext(ctx: CompanyContext, raws: ReturnType<typeof readRow>
     const unidentified = (phoneContacts as IContact[]).filter((contact) => !contact.clientId)
     const open = await Lead.find({
         companyId: ctx.companyId,
-        etapa: { $in: [...OPEN_STAGES] },
+        ...OPEN_LEAD_FILTER,
         $or: [{ clientId: { $in: clientIds } }, { clientId: null, contactId: { $in: unidentified.map((contact) => contact._id) } }],
     }).lean()
     const ownerIds = (phoneContacts as IContact[]).map((c) => c.clientId).filter((id): id is Types.ObjectId => Boolean(id))
@@ -152,6 +165,7 @@ async function loadContext(ctx: CompanyContext, raws: ReturnType<typeof readRow>
         openByContact: new Map((open as ILead[]).filter((lead) => !lead.clientId && lead.contactId).map((lead) => [String(lead.contactId), lead])),
         canAssign: ctx.can("funnel.assign"),
         me: ctx.auth.userId,
+        board,
     }
 }
 
@@ -162,7 +176,7 @@ function classify(raws: ReturnType<typeof readRow>[], vc: ValidationContext): Re
         const linha = index + 2
         const erro = (motivo: string): ResolvedRow => ({ linha, status: "erro", motivo, dados })
 
-        if (etapaInvalida) return erro(`Etapa "${dados.etapaTexto}" inválida: use Prospecção, Lead ou Venda quente`)
+        if (etapaInvalida) return erro(`Etapa "${dados.etapaTexto}" inválida: use ${creatableNames(vc.board)}`)
         if (interesseInvalido) return erro("Interesse deve ser um número inteiro de 0 a 5")
         let responsavelId: string | null = null
         if (dados.responsavelEmail) {
@@ -225,8 +239,9 @@ function classify(raws: ReturnType<typeof readRow>[], vc: ValidationContext): Re
 
 async function validateRows(ctx: CompanyContext, rows: RawImportRow[]): Promise<ResolvedRow[]> {
     await dbConnect()
-    const raws = rows.map(readRow)
-    return classify(raws, await loadContext(ctx, raws))
+    const board = await getFunnelBoard(ctx.companyId)
+    const raws = rows.map((row) => readRow(row, board))
+    return classify(raws, await loadContext(ctx, raws, board))
 }
 
 export async function validateLeadImport(ctx: CompanyContext, rows: RawImportRow[]): Promise<ImportValidationResult<LeadImportRowData>> {
@@ -260,10 +275,10 @@ async function updateExisting(ctx: CompanyContext, row: ResolvedRow): Promise<bo
     return true
 }
 
-async function createFromRow(ctx: CompanyContext, row: ResolvedRow): Promise<boolean> {
+async function createFromRow(ctx: CompanyContext, row: ResolvedRow, board: FunnelBoardDto): Promise<boolean> {
     const base = {
         companyId: ctx.companyId,
-        etapa: row.dados.etapa ?? "prospeccao",
+        etapa: row.dados.etapa ?? defaultImportStage(board),
         responsavelId: row.responsavelId ?? null,
         interesse: row.dados.interesse ?? 0,
         origem: "importacao" as const,
@@ -279,6 +294,7 @@ async function createFromRow(ctx: CompanyContext, row: ResolvedRow): Promise<boo
 
 export async function importLeads(ctx: CompanyContext, rows: RawImportRow[], arquivoNome?: string): Promise<ImportExecutionResult> {
     const resolved = await validateRows(ctx, rows)
+    const board = await getFunnelBoard(ctx.companyId)
     const erros = resolved.filter((row) => row.status === "erro").map((row) => ({ linha: row.linha, motivo: row.motivo ?? "Linha inválida" }))
     let criadas = 0
     let atualizadas = 0
@@ -287,7 +303,7 @@ export async function importLeads(ctx: CompanyContext, rows: RawImportRow[], arq
         try {
             if (row.status === "atualizacao") {
                 if (await updateExisting(ctx, row)) atualizadas += 1
-            } else if (await createFromRow(ctx, row)) {
+            } else if (await createFromRow(ctx, row, board)) {
                 criadas += 1
             } else {
                 erros.push({ linha: row.linha, motivo: "Já estava no funil" })

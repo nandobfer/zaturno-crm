@@ -7,6 +7,7 @@ import { bootstrapRolesMigration } from "./bootstrap-roles"
 import { seedIntegrationsFromEnv } from "./seed-integrations-from-env"
 import { repairIntegrationIndexes } from "./repair-integration-indexes"
 import { funnelLeadEntriesMigration } from "./funnel-lead-entries"
+import { funnelColumnsMigration } from "./funnel-columns"
 import { roleScopeEmpresaMigration } from "./role-scope-empresa"
 import { branchErpIndexMigration } from "./branch-erp-index"
 import { removeCampaignTemplatePermissionMigration } from "./remove-campaign-template-permission"
@@ -66,6 +67,8 @@ registerMigrations(
     bootstrapRolesMigration,
     { name: "seed-integrations-from-env", run: () => seedIntegrationsFromEnv() },
     { name: "repair-integration-indexes", run: () => repairIntegrationIndexes() },
+    // Antes de `funnel-lead-entries`: preenche `emAndamento` antes de qualquer `Lead.createIndexes()`.
+    funnelColumnsMigration,
     funnelLeadEntriesMigration,
     roleScopeEmpresaMigration,
     branchErpIndexMigration,

@@ -11,7 +11,7 @@ import { CadastroTableSkeleton } from "@/features/cadastros/components/CadastroT
 import { useCompanyMembers } from "@/features/companies/hooks/useCompanyDirectory"
 import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import type { PortfolioItemDto } from "@/features/clients/types"
-import type { CreatableStage } from "@/features/funnel/constants"
+import type { LeadStage } from "@/features/funnel/constants"
 import { usePermissions } from "@/features/users/hooks/usePermissions"
 import { AppointmentFormDialog, type AppointmentDialogState } from "@/features/agenda/components/AppointmentFormDialog"
 import { TaskFormDialog, type TaskPrefill } from "@/features/tasks/components/TaskFormDialog"
@@ -60,7 +60,7 @@ export function PortfolioTab({ onOpenBolsao, onRequestMore }: PortfolioTabProps)
 
     const openProfile = (item: PortfolioItemDto) => router.push(`/${slug}/clientes/${item.id}`)
     const openLead = can("funnel.view") ? (item: PortfolioItemDto) => router.push(`/${slug}/funil/${item.id}`) : undefined
-    const create = can("funnel.create") ? (item: PortfolioItemDto, etapa: CreatableStage) => createLead.mutate({ client: item, etapa }) : undefined
+    const create = can("funnel.create") ? (item: PortfolioItemDto, etapa: LeadStage) => createLead.mutate({ client: item, etapa }) : undefined
 
     const prefillOf = (item: PortfolioItemDto) => ({ client: { id: item.id, nome: item.razaoSocial }, leadId: item.lead?.id ?? null })
     const newTask = canAgenda ? (item: PortfolioItemDto) => setTask(prefillOf(item)) : undefined

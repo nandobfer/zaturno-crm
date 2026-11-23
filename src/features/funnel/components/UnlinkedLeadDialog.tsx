@@ -9,7 +9,7 @@ import { dialogPanelMotion } from "@/features/cadastros/motion/dialog-panel-moti
 import { formatPhone } from "@/features/clients/utils/phone"
 import { LinkContactDialog } from "@/features/conversations/components/LinkContactDialog"
 import { HistorySection } from "@/features/clients/components/profile/HistorySection"
-import { STAGE_LABEL } from "../constants"
+import { useFunnelBoard } from "../hooks/useFunnelBoard"
 import type { LeadCardDto } from "../types"
 
 interface UnlinkedLeadDialogProps {
@@ -29,6 +29,7 @@ interface UnlinkedLeadDialogProps {
 export function UnlinkedLeadDialog({ card, onClose, canLink, onOpenChat, onLinked }: UnlinkedLeadDialogProps) {
     const [linking, setLinking] = useState(false)
     const open = card !== null
+    const { labelOf } = useFunnelBoard()
 
     return (
         <>
@@ -40,7 +41,7 @@ export function UnlinkedLeadDialog({ card, onClose, canLink, onOpenChat, onLinke
                                 <DialogTitle className="flex items-center gap-2">
                                     <UserX className="h-5 w-5 text-warning" aria-hidden /> {card.razaoSocial}
                                 </DialogTitle>
-                                <DialogDescription>Lead sem cliente cadastrado, em {STAGE_LABEL[card.etapa]}. Vincule ou cadastre o cliente para cotar e ver a ficha completa.</DialogDescription>
+                                <DialogDescription>Lead sem cliente cadastrado, em {labelOf(card.etapa)}. Vincule ou cadastre o cliente para cotar e ver a ficha completa.</DialogDescription>
                             </DialogHeader>
                             <dl className="grid grid-cols-2 gap-3 rounded-xl border p-4 text-sm">
                                 <div>

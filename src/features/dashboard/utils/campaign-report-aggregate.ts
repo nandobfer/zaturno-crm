@@ -1,4 +1,4 @@
-import { LEAD_STAGES, type LeadStage } from "@/features/funnel/constants"
+import { DEFAULT_STAGE_KEYS, type LeadStage } from "@/features/funnel/constants"
 import { NOT_CONTACTED_REASONS, reasonSource, type NotContactedReason } from "@/features/campaigns/utils/recipient-contact"
 import type { CampaignReportData, RankingEntryDto } from "../types"
 import { NONE } from "./campaign-report-filters"
@@ -57,7 +57,20 @@ function sumVolumes(rows: readonly ReportRow[], target: Record<string, number> =
 
 export function aggregateReport(
     rows: readonly ReportRow[],
-    { periodo, vigencia, sellers, prazoHoras }: { periodo: DayRange | null; vigencia: { de: string; ate: string }; sellers: Map<string, string>; prazoHoras: number },
+    {
+        periodo,
+        vigencia,
+        sellers,
+        prazoHoras,
+        etapas: stages = DEFAULT_STAGE_KEYS,
+    }: {
+        periodo: DayRange | null
+        vigencia: { de: string; ate: string }
+        sellers: Map<string, string>
+        prazoHoras: number
+        /** Chaves das colunas do quadro da empresa, na ordem do funil (ZC-29). */
+        etapas?: readonly LeadStage[]
+    },
 ): CampaignReportData {
     const inPeriod = within(periodo)
     const contatados = rows.filter((row) => row.contatado && inPeriod(row.contatoEm))
@@ -84,7 +97,7 @@ export function aggregateReport(
             volumes: sumVolumes(convertidos),
         },
         conversao: { comContato: convertidos.filter((row) => row.contatado).length, semContato: convertidos.filter((row) => !row.contatado).length },
-        etapas: LEAD_STAGES.map((etapa) => ({ etapa, total: rows.filter((row) => row.etapa === etapa).length })),
+        etapas: stages.map((etapa) => ({ etapa, total: rows.filter((row) => row.etapa === etapa).length })),
         responsaveis,
         motivos,
         entrega: {

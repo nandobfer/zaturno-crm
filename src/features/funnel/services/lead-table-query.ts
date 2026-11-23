@@ -14,7 +14,9 @@ import { loadUnclosedQuotes } from "@/features/unclosed-quotes/services/unclosed
 import { unclosedFilterFromParams } from "@/features/unclosed-quotes/utils/unclosed-params"
 import { quotesByLead, resolveUnclosedFilter, type ResolvedUnclosedFilter, type UnclosedQuote } from "@/features/unclosed-quotes/utils/unclosed-quotes"
 import { todayBrasilia } from "@/features/campaigns/utils/purchase-period"
-import { ACTIVE_STAGES, LEAD_STAGES, type LeadStage } from "../constants"
+import type { LeadStage } from "../constants"
+import { LOST_STAGE, kanbanColumns, type FunnelBoardDto } from "../board"
+import { getFunnelBoard } from "./funnel-board-service"
 import type { LeadSelection, LeadTableFilters, LeadTableQuery } from "../schemas"
 import type { LeadRowDto } from "../types"
 import { effectiveInterest } from "../utils/interest"
@@ -68,17 +70,24 @@ export interface TableFacts {
     unclosed: ResolvedUnclosedFilter
     /** Cotações não fechadas por lead (carregadas quando o filtro ou a ordenação pedem); `null` = não carregadas. */
     unclosedByLead: Map<string, UnclosedQuote[]> | null
+    /** Quadro da empresa (ordem das etapas na ordenação e rótulos). */
+    board: FunnelBoardDto
 }
 
 const oid = (id: string) => new Types.ObjectId(id)
 
-/** Filtro Mongo da lista: o do kanban + etapa (padrão: as 4 ativas) + dias parado. */
-export async function buildTableFilter(ctx: CompanyContext, query: LeadTableFilters, now: Date): Promise<Record<string, unknown>> {
+/**
+ * Filtro Mongo da lista: o do kanban + etapa (padrão: as colunas do kanban da empresa; `todasEtapas` = sem
+ * filtro de etapa, para os ids marcados) + dias parado.
+ */
+export async function buildTableFilter(ctx: CompanyContext, query: LeadTableFilters, now: Date, board: FunnelBoardDto, options: { todasEtapas?: boolean } = {}): Promise<Record<string, unknown>> {
     const base = await buildLeadFilter(ctx, { ...query, ordenar: "ordem" })
     const and = base.$and as Record<string, unknown>[]
-    const stages: LeadStage[] = query.etapa?.length ? query.etapa : [...ACTIVE_STAGES]
-    // "Não fechada": os leads Perdidos entram mesmo sem a etapa Perdido marcada.
-    and.push({ etapa: { $in: query.cotacao === "nao_fechada" && !stages.includes("perdido") ? [...stages, "perdido"] : stages } })
+    if (!options.todasEtapas) {
+        const stages: LeadStage[] = query.etapa?.length ? query.etapa : kanbanColumns(board).map((column) => column.key)
+        // "Não fechada": os leads Perdidos entram mesmo sem a etapa Perdido marcada.
+        and.push({ etapa: { $in: query.cotacao === "nao_fechada" && !stages.includes(LOST_STAGE) ? [...stages, LOST_STAGE] : stages } })
+    }
     if (query.parado) and.push({ ultimaMovimentacaoEm: idleBucketRange(query.parado, now) })
     return base
 }
@@ -131,9 +140,9 @@ async function loadConversationFacts(companyId: string, leads: LightLead[]): Pro
     return facts
 }
 
-export async function loadTableFacts(companyId: string, leads: LightLead[], now: Date): Promise<TableFacts> {
-    const [quotes, conversations] = await Promise.all([loadQuoteFacts(companyId, leads.map((lead) => lead._id), now), loadConversationFacts(companyId, leads)])
-    return { quotes, conversations, now, unclosed: resolveUnclosedFilter(null, todayBrasilia(now)), unclosedByLead: null }
+export async function loadTableFacts(companyId: string, leads: LightLead[], now: Date, board?: FunnelBoardDto): Promise<TableFacts> {
+    const [quotes, conversations, resolvedBoard] = await Promise.all([loadQuoteFacts(companyId, leads.map((lead) => lead._id), now), loadConversationFacts(companyId, leads), board ?? getFunnelBoard(companyId)])
+    return { quotes, conversations, now, unclosed: resolveUnclosedFilter(null, todayBrasilia(now)), unclosedByLead: null, board: resolvedBoard }
 }
 
 const conversationOf = (lead: LightLead, facts: TableFacts) => {
@@ -187,7 +196,7 @@ async function sortValues(companyId: string, leads: LightLead[], sort: TableSort
             break
         }
         case "etapa":
-            set((lead) => stageRank(lead.etapa))
+            set((lead) => stageRank(lead.etapa, facts.board))
             break
         case "responsavel": {
             const names = await userDisplayNames(leads.map((lead) => lead.responsavelId))
@@ -243,11 +252,11 @@ async function sortValues(companyId: string, leads: LightLead[], sort: TableSort
     return values
 }
 
-/** Ordem do funil: etapa e, dentro dela, a ordem dos cards. */
-const funnelOrder = (a: LightLead, b: LightLead) => stageRank(a.etapa) - stageRank(b.etapa) || a.ordem - b.ordem || String(a._id).localeCompare(String(b._id))
+/** Ordem do funil: etapa (na ordem do quadro da empresa) e, dentro dela, a ordem dos cards. */
+const funnelOrder = (board: FunnelBoardDto) => (a: LightLead, b: LightLead) => stageRank(a.etapa, board) - stageRank(b.etapa, board) || a.ordem - b.ordem || String(a._id).localeCompare(String(b._id))
 
 export async function sortLeads(companyId: string, leads: LightLead[], sort: TableSort | null, facts: TableFacts, fields: CustomFieldDto[]): Promise<LightLead[]> {
-    if (!sort) return [...leads].sort(funnelOrder)
+    if (!sort) return [...leads].sort(funnelOrder(facts.board))
     const values = await sortValues(companyId, leads, sort, facts, fields)
     return [...leads].sort((a, b) => compareSortValues(values.get(String(a._id)) ?? null, values.get(String(b._id)) ?? null, sort.direcao) || String(a._id).localeCompare(String(b._id)))
 }
@@ -265,18 +274,19 @@ export interface ResolvedTable {
 /** Leads do filtro, já filtrados pelos campos calculados e ordenados (base da lista, do lote e da exportação). */
 export async function resolveTableLeads(ctx: CompanyContext, query: LeadTableFilters, options: { now?: Date; ids?: string[] } = {}): Promise<ResolvedTable> {
     const now = options.now ?? new Date()
+    const board = await getFunnelBoard(ctx.companyId)
     // "Não fechada": a regra comum devolve as cotações por lead; o filtro do Mongo restringe aos leads delas.
     const unclosedFilter = query.cotacao === "nao_fechada" ? resolveUnclosedFilter(unclosedFilterFromParams(query), todayBrasilia(now)) : null
     const unclosedData = unclosedFilter || parseTableSort(query.ordem)?.coluna === "cotacaoNaoFechada" ? await loadUnclosedQuotes(ctx.companyId, { now }) : null
     const unclosed = unclosedFilter ?? resolveUnclosedFilter(null, todayBrasilia(now))
     const unclosedByLead = unclosedData ? quotesByLead(unclosedData.porCliente, unclosed) : null
-    const filter = await buildTableFilter(ctx, query, now)
+    const filter = await buildTableFilter(ctx, query, now, board, { todasEtapas: Boolean(options.ids) && !query.etapa?.length })
     if (unclosedFilter && unclosedByLead) (filter.$and as Record<string, unknown>[]).push({ _id: { $in: [...unclosedByLead.keys()].map(oid) } })
     if (options.ids) (filter.$and as Record<string, unknown>[]).push({ _id: { $in: options.ids.filter((id) => Types.ObjectId.isValid(id)).map(oid) } })
     const found = (await Lead.find(filter).select(LIGHT_FIELDS).sort({ _id: 1 }).limit(MAX_TABLE_LEADS + 1).lean()) as LightLead[]
     const truncated = found.length > MAX_TABLE_LEADS
     const candidates = truncated ? found.slice(0, MAX_TABLE_LEADS) : found
-    const [facts, fields] = await Promise.all([loadTableFacts(ctx.companyId, candidates, now), getVisibleCustomFields(ctx, "clientes")])
+    const [facts, fields] = await Promise.all([loadTableFacts(ctx.companyId, candidates, now, board), getVisibleCustomFields(ctx, "clientes")])
     facts.unclosed = unclosed
     facts.unclosedByLead = unclosedByLead
     const filtered = candidates.filter((lead) => matchesComputedFilters(lead, query, facts))
@@ -289,7 +299,7 @@ export async function resolveTableLeads(ctx: CompanyContext, query: LeadTableFil
  * os do filtro, refeito no servidor. `ordem` vale para a planilha.
  */
 export async function resolveSelection(ctx: CompanyContext, selecao: LeadSelection, ordem?: string): Promise<ResolvedTable> {
-    if (selecao.tipo === "ids") return resolveTableLeads(ctx, { etapa: [...LEAD_STAGES], ordem }, { ids: selecao.ids })
+    if (selecao.tipo === "ids") return resolveTableLeads(ctx, { ordem }, { ids: selecao.ids })
     return resolveTableLeads(ctx, ordem === undefined ? selecao.filtros : { ...selecao.filtros, ordem })
 }
 

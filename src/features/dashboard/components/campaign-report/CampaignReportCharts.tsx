@@ -1,22 +1,23 @@
 "use client"
 
 import { NOT_CONTACTED_REASON_LABEL } from "@/features/campaigns/utils/recipient-contact"
-import { STAGE_LABEL } from "@/features/funnel/constants"
+import { useFunnelBoard } from "@/features/funnel/hooks/useFunnelBoard"
 import type { CampaignReportData } from "../../types"
-import { BarsChart, DailyComboChart, DonutChart, FunnelSteps, chartColor, stageColor } from "../charts"
+import { BarsChart, DailyComboChart, DonutChart, FunnelSteps, chartColor } from "../charts"
 import { SectionEmpty } from "../TabContent"
 import { REASON_COLOR, REASON_ACTION } from "./report-format"
 
 /** Gráficos do relatório por campanha (todos com tooltip), separados do layout da aba. */
 
 export function CampaignFunnelChart({ kpis }: { kpis: CampaignReportData["kpis"] }) {
+    const { colorOf } = useFunnelBoard()
     return (
         <FunnelSteps
             label="Funil da campanha"
             steps={[
                 { id: "clientes", label: "Clientes", value: kpis.clientes, color: chartColor(0) },
                 { id: "contatados", label: "Contatados", value: kpis.contatados, color: chartColor(1) },
-                { id: "convertidos", label: "Convertidos", value: kpis.convertidos, color: stageColor("convertido") },
+                { id: "convertidos", label: "Convertidos", value: kpis.convertidos, color: colorOf("convertido") },
             ]}
         />
     )
@@ -37,13 +38,14 @@ export function ConversionContactChart({ conversao }: { conversao: CampaignRepor
 }
 
 export function StagesChart({ etapas }: { etapas: CampaignReportData["etapas"] }) {
+    const { labelOf, colorOf } = useFunnelBoard()
     const total = etapas.reduce((sum, item) => sum + item.total, 0)
     return (
         <BarsChart
             label="Oportunidades por etapa"
             showValues
             series={[{ key: "total", label: "Oportunidades" }]}
-            data={etapas.map((item) => ({ id: item.etapa, label: STAGE_LABEL[item.etapa], values: { total: item.total }, color: stageColor(item.etapa) }))}
+            data={etapas.map((item) => ({ id: item.etapa, label: labelOf(item.etapa), values: { total: item.total }, color: colorOf(item.etapa) }))}
             footer={(datum) => `${total ? Math.round(((datum.values.total ?? 0) / total) * 100) : 0}% das oportunidades da campanha`}
         />
     )

@@ -1,4 +1,5 @@
-import { LEAD_STAGES, type LeadStage } from "../constants"
+import type { LeadStage } from "../constants"
+import { DEFAULT_FUNNEL_BOARD, stageIndex, type FunnelBoardDto } from "../board"
 
 /**
  * Regras puras da visão Lista do funil: faixas de "Dias parado", validade da
@@ -178,8 +179,8 @@ export function compareSortValues(a: SortValue, b: SortValue, direcao: SortDirec
     return String(a).localeCompare(String(b), "pt-BR", { numeric: true, sensitivity: "base" }) * factor
 }
 
-/** Posição da etapa na ordem do funil (Perdido e Opt-out depois de Convertido). */
-export const stageRank = (etapa: LeadStage) => LEAD_STAGES.indexOf(etapa)
+/** Posição da etapa na ordem do quadro da empresa (Perdido e Opt-out depois do kanban). */
+export const stageRank = (etapa: LeadStage, board: FunnelBoardDto = DEFAULT_FUNNEL_BOARD) => stageIndex(board, etapa)
 
 /**
  * Colunas guardadas da pessoa → colunas válidas: Cliente e Etapa sempre, campos que deixaram de

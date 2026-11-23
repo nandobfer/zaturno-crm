@@ -183,6 +183,18 @@ pelo WhatsApp.
 | `funil_mover_lead` | escrita | `funnel.move`, `funnel.mark_lost`, `funnel.reopen` | `PATCH /api/{slug}/leads/{id}/move` |
 | `funil_atribuir_lead` | escrita | `funnel.assign` | `PATCH /api/{slug}/leads/{id}/assign` |
 | `funil_interesse_lead` | escrita | `funnel.move` | `PATCH /api/{slug}/leads/{id}/interest` |
+| `funil_quadro_ler` | leitura | `funnel.view` | `GET /api/{slug}/funnel/board` |
+| `funil_coluna_criar` | escrita | `funnel.columns.edit` | `POST /api/{slug}/funnel/columns` |
+| `funil_coluna_editar` | escrita | `funnel.columns.edit` | `PATCH /api/{slug}/funnel/columns/{key}` |
+| `funil_colunas_reordenar` | escrita | `funnel.columns.edit` | `PUT /api/{slug}/funnel/columns/order` |
+| `funil_coluna_excluir` | destrutiva (sob confirmação) | `funnel.columns.edit` | `DELETE /api/{slug}/funnel/columns/{key}` |
+| `funil_automacoes_editar` | escrita | `funnel.columns.edit` | `PUT /api/{slug}/funnel/automations` |
+| `funil_quadro_restaurar` | destrutiva (sob confirmação) | `funnel.columns.edit` | `POST /api/{slug}/funnel/restore` |
+
+As etapas são chaves do quadro de cada empresa (ZC-29): as ferramentas de lead e de campanha aceitam a
+chave da coluna sem mudança própria (chave inexistente → 400 `COLUMN_NOT_FOUND`), e a orientação é
+chamar `funil_quadro_ler` antes de mover, criar ou filtrar por etapa. Ver `funnel.md`, "Quadro
+configurável".
 
 ### Clientes (`clientes`)
 

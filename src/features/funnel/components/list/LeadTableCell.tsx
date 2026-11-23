@@ -6,27 +6,19 @@ import type { CustomFieldDto } from "@/features/custom-fields/types"
 import { formatCustomFieldValue } from "@/features/custom-fields/utils/format"
 import { formatDocument } from "@/features/clients/utils/document"
 import { formatPhone } from "@/features/clients/utils/phone"
-import { STAGE_LABEL, type LeadStage } from "../../constants"
 import type { LeadRowDto } from "../../types"
+import { useFunnelBoard } from "../../hooks/useFunnelBoard"
 import { brl, formatDateTime, formatDay, idleLabel, responsibleLabel } from "../../utils/lead-table-columns"
 import { isCustomColumn, type TableColumnKey } from "../../utils/lead-table"
 import { AgentQuoteBadge, ClosedCampaignBadge, NoClientBadge } from "../LeadBadges"
 
 const Empty = () => <span className="text-muted-foreground">—</span>
 
-const STAGE_TONE: Record<LeadStage, string> = {
-    prospeccao: "border-slate-300 bg-slate-50 text-slate-700 dark:bg-slate-900/40 dark:text-slate-300",
-    lead: "border-sky-300 bg-sky-50 text-sky-800 dark:bg-sky-950/40 dark:text-sky-300",
-    venda_quente: "border-amber-300 bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300",
-    convertido: "border-emerald-300 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300",
-    perdido: "border-red-300 bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300",
-    opt_out: "border-zinc-300 bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
-}
-
 const VALIDITY_TONE = { valida: "text-muted-foreground", vencendo: "text-amber-700 dark:text-amber-400", vencida: "text-red-600 dark:text-red-400" } as const
 
 /** Conteúdo de uma célula da visão Lista (mesmos selos do card do kanban). */
 export function LeadTableCell({ row, column, fields }: { row: LeadRowDto; column: TableColumnKey; fields: readonly CustomFieldDto[] }) {
+    const { labelOf, colorOf } = useFunnelBoard()
     if (isCustomColumn(column)) {
         const def = fields.find((field) => `campo:${field.chave}` === column)
         const text = def ? formatCustomFieldValue(def, row.campos[def.chave] ?? undefined) : null
@@ -52,8 +44,9 @@ export function LeadTableCell({ row, column, fields }: { row: LeadRowDto; column
         case "etapa":
             return (
                 <span className="flex flex-col items-start gap-0.5">
-                    <span className={cn("inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium", STAGE_TONE[row.etapa])} title={row.etapa === "perdido" && row.motivoPerda ? `Motivo: ${row.motivoPerda}` : undefined}>
-                        {STAGE_LABEL[row.etapa]}
+                    <span className={cn("inline-flex items-center gap-1.5 rounded-full border border-default bg-surface px-2 py-0.5 text-[11px] font-medium", !colorOf(row.etapa) && "text-muted-foreground")} title={row.etapa === "perdido" && row.motivoPerda ? `Motivo: ${row.motivoPerda}` : undefined}>
+                        <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: colorOf(row.etapa) }} aria-hidden />
+                        {labelOf(row.etapa)}
                     </span>
                 </span>
             )

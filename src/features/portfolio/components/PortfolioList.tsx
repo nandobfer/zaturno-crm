@@ -4,7 +4,7 @@ import { InfiniteRowList } from "@/components/crm/infinite-row-list"
 import { cn } from "@/lib/utils"
 import { PurchaseStatusBadge } from "@/features/clients/components/PurchaseStatusBadge"
 import type { PortfolioItemDto } from "@/features/clients/types"
-import type { CreatableStage } from "@/features/funnel/constants"
+import type { LeadStage } from "@/features/funnel/constants"
 import { lastPurchaseText, placeText } from "../utils/format"
 import { ClientActionsMenu } from "./ClientActionsMenu"
 import { GarimpeiroClassBadge } from "@/features/garimpeiro/components/GarimpeiroBadges"
@@ -18,7 +18,7 @@ export interface PortfolioRowActions {
     /** Sem `funnel.view`, "Abrir lead" não aparece. */
     onOpenLead?: (item: PortfolioItemDto) => void
     /** Sem `funnel.create`, "Criar lead" não aparece. */
-    onCreateLead?: (item: PortfolioItemDto, etapa: CreatableStage) => void
+    onCreateLead?: (item: PortfolioItemDto, etapa: LeadStage) => void
     /** Sem "Tarefas e Agenda", a coluna Próximo passo e as ações não aparecem. */
     onSchedule?: (item: PortfolioItemDto) => void
     onNewTask?: (item: PortfolioItemDto) => void

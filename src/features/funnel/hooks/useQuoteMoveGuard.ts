@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react"
 import { apiErrorCode } from "@/lib/api"
 import type { LeadStage } from "../constants"
+import { DEFAULT_FUNNEL_BOARD, SALE_STAGE, cancelsQuotesOnMove, type FunnelBoardDto } from "../board"
 import type { LeadCardDto } from "../types"
 import type { MoveTarget } from "../utils/board-cache"
 
@@ -23,13 +24,11 @@ export interface PendingQuoteMove {
     onCancel?: () => void
 }
 
-const BACK_STAGES = new Set<LeadStage>(["prospeccao", "lead"])
-
 /** Qual confirmação o movimento pede (sem cotação aberta, nenhuma). */
-export function quoteMoveKind(card: Pick<LeadCardDto, "etapa" | "temCotacaoAberta">, to: LeadStage): QuoteMoveKind | null {
+export function quoteMoveKind(card: Pick<LeadCardDto, "etapa" | "temCotacaoAberta">, to: LeadStage, board: FunnelBoardDto = DEFAULT_FUNNEL_BOARD): QuoteMoveKind | null {
     if (!card.temCotacaoAberta || card.etapa === to) return null
-    if (to === "convertido") return "convert"
-    if (BACK_STAGES.has(to)) return "back"
+    if (to === SALE_STAGE) return "convert"
+    if (cancelsQuotesOnMove(board, card.etapa, to)) return "back"
     return null
 }
 
@@ -37,17 +36,18 @@ export function quoteMoveKind(card: Pick<LeadCardDto, "etapa" | "temCotacaoAbert
  * Regras das cotações no movimento do lead, antes de mover (nada otimista é aplicado enquanto o
  * diálogo está aberto):
  * - Converter: o vendedor escolhe a cotação aceita (TEL-007); as demais são canceladas.
- * - Voltar para Prospecção/Lead com cotações abertas: confirma o cancelamento (MSG-020).
+ * - Voltar para uma coluna que "cancela cotações abertas ao voltar para cá" (de fábrica, Prospecção e
+ *   Lead), com cotações abertas: confirma o cancelamento (MSG-020).
  * Se o servidor ainda pedir a confirmação (corrida com outra pessoa), o diálogo abre do mesmo jeito.
  */
-export function useQuoteMoveGuard() {
+export function useQuoteMoveGuard(board: FunnelBoardDto = DEFAULT_FUNNEL_BOARD) {
     const [pending, setPending] = useState<PendingQuoteMove | null>(null)
 
     const guard = useCallback((card: GuardCard, target: MoveTarget, proceed: (extra: Extra) => void, options: { lockedQuoteId?: string | null; onCancel?: () => void } = {}) => {
-        const kind = options.lockedQuoteId ? "convert" : quoteMoveKind(card, target.etapa)
+        const kind = options.lockedQuoteId ? "convert" : quoteMoveKind(card, target.etapa, board)
         if (!kind) return proceed({})
         setPending({ kind, card, target, lockedQuoteId: options.lockedQuoteId ?? null, proceed, onCancel: options.onCancel })
-    }, [])
+    }, [board])
 
     /** Resposta do servidor que pede a confirmação: abre o diálogo. Devolve `true` se tratou. */
     const handleError = useCallback((error: unknown, card: GuardCard, target: MoveTarget, proceed: (extra: Extra) => void) => {

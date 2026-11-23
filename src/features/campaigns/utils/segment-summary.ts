@@ -1,4 +1,4 @@
-import { STAGE_LABEL } from "@/features/funnel/constants"
+import { labelOf } from "@/features/funnel/board"
 import { PURCHASE_STATUS_LABELS } from "@/features/clients/constants"
 import { PURCHASE_RULE_TYPE_LABEL } from "@/features/purchase-history/utils/purchase-rules"
 import { FREQUENCY_BAND_LABEL } from "../constants"
@@ -37,15 +37,17 @@ export interface SegmentSummaryOptions {
     productName?: (id: string) => string | undefined
     /** Classes do Agente Garimpeiro (id → nome); sem elas, os filtros do Garimpeiro não aparecem. */
     garimpeiroClasses?: ReadonlyMap<string, string>
+    /** Nome da coluna do funil da empresa pela chave; sem ele, os nomes de fábrica. */
+    stageLabel?: (key: string) => string
 }
 
-export function segmentSummary(segment: SegmentInput | undefined, { productName, garimpeiroClasses }: SegmentSummaryOptions = {}): string {
+export function segmentSummary(segment: SegmentInput | undefined, { productName, garimpeiroClasses, stageLabel = (stage) => labelOf(undefined, stage) }: SegmentSummaryOptions = {}): string {
     if (!segment) return ""
     const { filiais, filtros } = segment
     const parts = [filiais === "todas" ? "Todas as filiais" : plural(filiais.length, "filial", "filiais")]
     if (filtros.ufs?.length) parts.push(filtros.ufs.join(", "))
     if (filtros.cidades?.length) parts.push(filtros.cidades.length <= 2 ? filtros.cidades.join(", ") : plural(filtros.cidades.length, "cidade", "cidades"))
-    if (filtros.etapas?.length) parts.push(filtros.etapas.map((stage) => STAGE_LABEL[stage]).join(", "))
+    if (filtros.etapas?.length) parts.push(filtros.etapas.map(stageLabel).join(", "))
     if (filtros.interesseMin) parts.push(`Interesse ${filtros.interesseMin}+`)
     if (filtros.campanhasAnteriores?.length) parts.push(`Participou de ${plural(filtros.campanhasAnteriores.length, "campanha", "campanhas")}`)
     if (filtros.situacaoCompra?.length) parts.push(filtros.situacaoCompra.map((status) => PURCHASE_STATUS_LABELS[status]).join(", "))

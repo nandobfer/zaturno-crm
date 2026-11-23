@@ -2,7 +2,9 @@ import { Types } from "mongoose"
 import { Lead } from "@/lib/db/models/Lead"
 import { Task } from "@/lib/db/models/Task"
 import { Appointment } from "@/lib/db/models/Appointment"
-import { OPEN_STAGES, STAGE_LABEL } from "@/features/funnel/constants"
+import { labelOf } from "@/features/funnel/board"
+import { OPEN_LEAD_FILTER } from "@/features/funnel/constants"
+import { getFunnelBoard } from "@/features/funnel/services/funnel-board-service"
 import { brDateTime, brDayMonth, plural } from "../utils/alert-time"
 import { leadNames } from "./names"
 import { RULE_LIMIT, idOf, type AlertOccurrence, type RuleContext } from "./types"
@@ -22,7 +24,7 @@ const latest = (...dates: Array<Date | null | undefined>): Date => new Date(Math
  */
 export async function unassignedLeads({ companyId, prazo: horas, now }: RuleContext): Promise<AlertOccurrence[]> {
     const cutoff = new Date(now.getTime() - horas * HOUR)
-    const leads = await Lead.find({ companyId, etapa: { $in: OPEN_STAGES }, responsavelId: null, createdAt: { $lt: cutoff } })
+    const leads = await Lead.find({ companyId, ...OPEN_LEAD_FILTER, responsavelId: null, createdAt: { $lt: cutoff } })
         .select(LEAD_FIELDS)
         .sort({ _id: 1 })
         .limit(RULE_LIMIT)
@@ -46,19 +48,19 @@ export async function unassignedLeads({ companyId, prazo: horas, now }: RuleCont
 /** Lead parado na etapa: lead aberto, com responsável, sem mudar de etapa há N dias. Ocorrência = lead + última mudança. */
 export async function stalledLeads({ companyId, prazo: dias, now }: RuleContext): Promise<AlertOccurrence[]> {
     const cutoff = new Date(now.getTime() - dias * DAY)
-    const leads = await Lead.find({ companyId, etapa: { $in: OPEN_STAGES }, responsavelId: { $ne: null }, ultimaMovimentacaoEm: { $lt: cutoff } })
+    const leads = await Lead.find({ companyId, ...OPEN_LEAD_FILTER, responsavelId: { $ne: null }, ultimaMovimentacaoEm: { $lt: cutoff } })
         .select(LEAD_FIELDS)
         .sort({ _id: 1 })
         .limit(RULE_LIMIT)
         .lean()
-    const nameOf = await leadNames(companyId, leads)
+    const [nameOf, board] = await Promise.all([leadNames(companyId, leads), leads.length ? getFunnelBoard(String(companyId)) : undefined])
     return leads.map((lead) => ({
         chave: `${lead._id}:${new Date(lead.ultimaMovimentacaoEm).toISOString()}`,
         responsavelId: idOf(lead.responsavelId),
         filialId: idOf(lead.filialId),
         ref: leadRef(lead),
         titulo: nameOf(lead),
-        porque: `O lead está na etapa ${STAGE_LABEL[lead.etapa]} desde ${brDayMonth(lead.ultimaMovimentacaoEm)} e não mudou de etapa em ${plural(dias, "dia", "dias")}.`,
+        porque: `O lead está na etapa ${labelOf(board, lead.etapa)} desde ${brDayMonth(lead.ultimaMovimentacaoEm)} e não mudou de etapa em ${plural(dias, "dia", "dias")}.`,
         problemaDesde: new Date(lead.ultimaMovimentacaoEm),
     }))
 }
@@ -71,7 +73,7 @@ export async function stalledLeads({ companyId, prazo: dias, now }: RuleContext)
 export async function leadsWithoutNextAction({ companyId, prazo: dias, now }: RuleContext): Promise<AlertOccurrence[]> {
     const cutoff = new Date(now.getTime() - dias * DAY)
     // Lead sem cliente fica de fora: tarefa e compromisso exigem cliente, então o alerta não teria como fechar.
-    const leads = await Lead.find({ companyId, etapa: { $in: OPEN_STAGES }, responsavelId: { $ne: null }, clientId: { $ne: null }, createdAt: { $lt: cutoff } })
+    const leads = await Lead.find({ companyId, ...OPEN_LEAD_FILTER, responsavelId: { $ne: null }, clientId: { $ne: null }, createdAt: { $lt: cutoff } })
         .select(LEAD_FIELDS)
         .sort({ _id: 1 })
         .limit(RULE_LIMIT)

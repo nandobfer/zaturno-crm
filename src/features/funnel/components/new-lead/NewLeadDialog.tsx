@@ -9,7 +9,8 @@ import { dialogPanelMotion } from "@/features/cadastros/motion/dialog-panel-moti
 import { tabMotionProps } from "@/features/cadastros/motion/tab-motion"
 import { QuickClientDialog } from "@/features/clients/components/QuickClientDialog"
 import { useCompanyBranches } from "@/features/companies/hooks/useCompanyDirectory"
-import { STAGE_LABEL, type CreatableStage } from "../../constants"
+import { labelOf } from "../../board"
+import { useFunnelBoard } from "../../hooks/useFunnelBoard"
 import { useCreateLead } from "../../hooks/useFunnelMutations"
 import type { CreateLeadBody } from "../../schemas"
 import type { LeadCardDto } from "../../types"
@@ -18,7 +19,7 @@ import { NewLeadTemporaryForm } from "./NewLeadTemporaryForm"
 
 interface NewLeadDialogProps {
     /** Coluna do "+"; `null` = fechado. */
-    etapa: CreatableStage | null
+    etapa: string | null
     onClose: () => void
     inFunnel: ReadonlySet<string>
     me: { id: string | null; nome: string | null }
@@ -64,7 +65,8 @@ export function NewLeadDialog({ etapa, onClose, inFunnel, me, canCreateClient }:
     const open = etapa !== null
     const [tab, setTab] = useState<Tab>("cliente")
     const [creatingClient, setCreatingClient] = useState(false)
-    const [visibleStage, setVisibleStage] = useState<CreatableStage | null>(etapa)
+    const [visibleStage, setVisibleStage] = useState<string | null>(etapa)
+    const { board } = useFunnelBoard()
     const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
     const branches = useCompanyBranches("funnel")
     const create = useCreateLead()
@@ -99,7 +101,7 @@ export function NewLeadDialog({ etapa, onClose, inFunnel, me, canCreateClient }:
                     <motion.div initial={dialogPanelMotion.initial} animate={open ? dialogPanelMotion.animate : dialogPanelMotion.exit} transition={dialogPanelMotion.transition} className="space-y-4 p-6">
                         <DialogHeader>
                             <DialogTitle className="flex items-center gap-2">
-                                <Plus className="h-5 w-5 text-primary" aria-hidden /> Novo lead em {STAGE_LABEL[stage]}
+                                <Plus className="h-5 w-5 text-primary" aria-hidden /> Novo lead em {labelOf(board, stage)}
                             </DialogTitle>
                             <DialogDescription>Escolha um cliente da base ou crie um lead temporário, sem cliente vinculado.</DialogDescription>
                         </DialogHeader>

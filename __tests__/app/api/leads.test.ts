@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+// Quadro do funil (ZC-29): o de fábrica; estes testes não exercitam a configuração.
+vi.mock('@/features/funnel/services/funnel-board-service', async () => (await import('../../helpers/funnel-board')).funnelBoardServiceMock())
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { NextRequest } from 'next/server'
@@ -100,6 +102,18 @@ describe('criação de lead', () => {
     )
     expect(offenders).toEqual([])
     expect('POST' in leadsRoute).toBe(true)
+  })
+
+  it('nenhuma escrita em massa de lead escapa do modelo (o emAndamento depende dos ganchos)', () => {
+    // bulkWrite e a coleção nativa NÃO passam pelos ganchos do modelo: gravar `etapa` por eles deixaria
+    // emAndamento desatualizado e furaria o índice de lead ativo (ZC-29). bulkWrite só por `ordem` passa.
+    const offenders = sourceFiles('src')
+      .filter((file) => !file.replaceAll('\\', '/').endsWith('models/Lead.ts'))
+      .filter((file) => {
+        const source = readFileSync(file, 'utf8')
+        return /Lead\.bulkWrite\([\s\S]{0,300}?etapa/.test(source) || /Lead\.collection\.(?:updateOne|updateMany|bulkWrite|findOneAndUpdate|replaceOne)\(/.test(source)
+      })
+    expect(offenders).toEqual([])
   })
 })
 

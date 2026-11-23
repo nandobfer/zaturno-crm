@@ -3,6 +3,7 @@
 import { useState } from "react"
 import type { LeadSelectionBody } from "../schemas"
 import type { BulkResultDto } from "../types"
+import type { FunnelBoardDto } from "../board"
 import type { BulkMoveChoice } from "../components/list/BulkMoveDialog"
 import { cancelsQuotes } from "../components/list/BulkMoveDialog"
 import type { BulkActionKind } from "../components/list/BulkResultDialog"
@@ -14,7 +15,7 @@ type Dialog = { kind: "mover" } | { kind: "perder" } | { kind: "atribuir"; respo
  * Fluxo de uma ação em lote da visão Lista: escolher → confirmar com a quantidade → aplicar →
  * resumo com "Ver motivos". `selection()` lê a seleção na hora (ids marcados ou o filtro).
  */
-export function useLeadBulkFlow({ selection, onApplied }: { selection: () => LeadSelectionBody; onApplied: () => void }) {
+export function useLeadBulkFlow({ selection, board, onApplied }: { selection: () => LeadSelectionBody; board: FunnelBoardDto; onApplied: () => void }) {
     const [dialog, setDialog] = useState<Dialog>(null)
     const [comCotacaoAberta, setComCotacaoAberta] = useState<number | null>(null)
     const [result, setResult] = useState<{ kind: BulkActionKind; data: BulkResultDto } | null>(null)
@@ -42,7 +43,7 @@ export function useLeadBulkFlow({ selection, onApplied }: { selection: () => Lea
         cancel: () => !bulk.isPending && setDialog(null),
         confirmMove(choice: BulkMoveChoice) {
             bulk.mutate(
-                { acao: "mover", selecao: selection(), etapa: choice.etapa, justificativa: choice.justificativa, cancelarCotacoes: cancelsQuotes(choice.etapa) },
+                { acao: "mover", selecao: selection(), etapa: choice.etapa, justificativa: choice.justificativa, cancelarCotacoes: cancelsQuotes(choice.etapa, board) },
                 { onSuccess: done("mover") },
             )
         },

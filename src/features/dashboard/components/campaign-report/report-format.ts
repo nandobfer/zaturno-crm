@@ -6,15 +6,6 @@ export const percentOf = (part: number, total: number) => (total > 0 ? `${Math.r
 
 export const shortDay = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`
 
-export const STAGE_BG: Record<string, string> = {
-    prospeccao: "bg-stage-prospeccao",
-    lead: "bg-stage-lead",
-    venda_quente: "bg-stage-venda-quente",
-    convertido: "bg-stage-convertido",
-    perdido: "bg-stage-perdido",
-    opt_out: "bg-stage-opt-out",
-}
-
 /** Cores dos motivos de não contato (significado fixo: erro é vermelho, fila é cinza). */
 export const REASON_COLOR: Record<NotContactedReason, string> = {
     fila: "#a1a1aa",

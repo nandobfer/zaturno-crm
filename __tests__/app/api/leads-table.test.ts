@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+// Quadro do funil (ZC-29): o de fábrica; estes testes não exercitam a configuração.
+vi.mock('@/features/funnel/services/funnel-board-service', async () => (await import('../../helpers/funnel-board')).funnelBoardServiceMock())
 import { NextRequest } from 'next/server'
 
 type LeanLead = Record<string, unknown> & { _id: string; etapa: string }
@@ -323,7 +325,7 @@ describe('POST /api/{slug}/leads/bulk', () => {
     expect(mocks.leadEventCreate).toHaveBeenCalledTimes(2)
     expect(mocks.leadEventCreate).toHaveBeenCalledWith(expect.objectContaining({ de: 'venda_quente', para: 'lead', caminho: 'lote', justificativa: 'Cliente pediu para esperar' }))
     expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ acao: 'MOVER', depois: expect.objectContaining({ caminho: 'lote' }) }))
-    expect(mocks.planQuoteRules).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ cancelarCotacoes: true }))
+    expect(mocks.planQuoteRules).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ cancelarCotacoes: true }), expect.anything())
     expect(mocks.publishCompanyEvent).not.toHaveBeenCalled()
     expect(mocks.publishToChannels).toHaveBeenCalledTimes(1)
     expect(mocks.publishToChannels).toHaveBeenCalledWith(expect.arrayContaining([`private-company-${IDS.companyA}-all`]), 'leads-bulk-updated', { acao: 'mover', total: 2 }, IDS.companyA)
@@ -369,7 +371,8 @@ describe('POST /api/{slug}/leads/bulk', () => {
     mocks.leads = []
     await post(bulkRoute, { acao: 'atribuir', selecao: { tipo: 'ids', ids: [id(1)] }, responsavelId: IDS.user })
     const and = andOf(mocks.leadFind.mock.calls[0]![0])
-    expect(and).toContainEqual({ etapa: { $in: ['prospeccao', 'lead', 'venda_quente', 'convertido', 'perdido', 'opt_out'] } })
+    // Qualquer etapa, sem lista fixa de colunas (ZC-29): a seleção por ids não filtra etapa.
+    expect(and).not.toContainEqual(expect.objectContaining({ etapa: { $in: expect.anything() } }))
     expect(JSON.stringify(and)).toContain(id(1))
     expect(JSON.stringify(and)).toContain(IDS.branch1)
   })

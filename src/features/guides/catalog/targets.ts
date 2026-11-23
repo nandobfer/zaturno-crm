@@ -31,6 +31,7 @@ export const GUIDE_ATTRIBUTE = "data-guide"
 
 const DASHBOARD = "/{empresa}/dashboard"
 const COMPANY_DATA = "/{empresa}/empresa"
+const FUNNEL = "/{empresa}/funil"
 
 export function menuItemGuideId(href: string): string {
     return `menu.item.${href.replace(/^\//, "").replaceAll("/", "-")}`
@@ -76,6 +77,10 @@ export const GUIDE_TARGETS: readonly GuideTargetDef[] = [
     ...DASHBOARD_TABS.map<GuideTargetDef>((tab) => ({ id: dashboardTabGuideId(tab), rota: DASHBOARD, caminho: `Dashboard › aba ${TAB_LABEL[tab]}`, permissoes: [TAB_PERMISSION[tab]] })),
     { id: "dashboard.filtros", rota: DASHBOARD, caminho: "Dashboard › filtros", permissoes: ["dashboard.view"] },
     { id: "dashboard.painel", rota: DASHBOARD, caminho: "Dashboard › gráficos e indicadores da aba aberta", permissoes: ["dashboard.view"] },
+    // Funil (ZC-29): colunas e automações configuráveis.
+    { id: "funil.nova-coluna", rota: FUNNEL, caminho: "Funil › botão Nova coluna (fim do kanban)", permissoes: ["funnel.columns.edit"] },
+    { id: "funil.automacoes", rota: FUNNEL, caminho: "Funil › botão Configurar automações", permissoes: ["funnel.columns.edit"] },
+    { id: "funil.coluna-menu", rota: FUNNEL, caminho: "Funil › menu da coluna (editar, mover, excluir)", permissoes: ["funnel.columns.edit"] },
     // Cadastro da empresa.
     { id: "empresa.abas", rota: COMPANY_DATA, caminho: "Cadastro da empresa › abas", permissoes: ["company.data.view", ...OWN_BRANCHES_READ_KEYS] },
     ...COMPANY_TABS.map<GuideTargetDef>((tab) => ({

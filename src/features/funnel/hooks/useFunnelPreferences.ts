@@ -5,7 +5,8 @@ import { DEFAULT_TABLE_PAGE_SIZE, DEFAULT_VISIBLE_COLUMNS, TABLE_PAGE_SIZES, typ
 
 /**
  * Preferências do funil lembradas neste navegador: visão (Kanban na primeira vez),
- * colunas da lista (por empresa, porque os campos personalizados são da empresa) e itens por página.
+ * colunas da lista (por empresa, porque os campos personalizados são da empresa), itens por página
+ * e etapas ocultas do kanban (ZC-29, por empresa).
  */
 
 export type FunnelViewMode = "kanban" | "lista"
@@ -38,4 +39,12 @@ const parsePageSize = (raw: string): TablePageSize | null => {
 
 export function useFunnelPageSize() {
     return useStoredPreference<TablePageSize>("crm:funil:por-pagina", DEFAULT_TABLE_PAGE_SIZE, parsePageSize)
+}
+
+/**
+ * Etapas OCULTAS do kanban (ZC-29), por empresa. Guarda o que está oculto, e não o que aparece: uma
+ * coluna criada depois entra visível. Reordenar com etapas ocultas usa `mergeVisibleOrder`.
+ */
+export function useFunnelStageVisibility(slug: string) {
+    return useStoredPreference<readonly string[]>(`crm:funil:etapas:${slug}`, [], parseColumns, serializeColumns)
 }

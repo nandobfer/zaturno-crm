@@ -9,6 +9,7 @@ import { publishConversationUpdated, publishToConversation } from "@/features/co
 import { evaluateConversationOwner } from "@/features/conversations/services/conversation-assignment"
 import { reserveForCampaign } from "@/features/conversations/services/campaign-reservation"
 import { createLead } from "@/features/funnel/services/lead-creation-service"
+import { getFunnelBoard } from "@/features/funnel/services/funnel-board-service"
 import { campaignReservationHours } from "../utils/reservation"
 import type { CampaignTemplateValue } from "../utils/template-variables"
 
@@ -97,7 +98,8 @@ export async function applyRecipientSent(input: SentRecipientInput): Promise<voi
     }
     const { lead, created } = await createLead({
         companyId: String(campaign.companyId),
-        etapa: "prospeccao",
+        // Coluna da automação de entrada do quadro da empresa (de fábrica, Prospecção).
+        etapa: (await getFunnelBoard(String(campaign.companyId))).automacoes.entrada,
         clientId: client._id,
         filialId: client.filialId ?? null,
         responsavelId: recipient.responsavelId ?? null,
