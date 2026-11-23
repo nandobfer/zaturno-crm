@@ -5,6 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { ErrorState } from "@/components/feedback/ErrorState"
 import { useAssistantSession } from "../../hooks/useAssistantSessions"
 import { useAssistantTurn } from "../../hooks/useAssistantTurn"
+import { ReportDownloadContext } from "../../hooks/useReportDownload"
 import { AssistantComposer } from "./AssistantComposer"
 import { AssistantEmptyChat } from "./AssistantEmptyChat"
 import { AssistantMessageList, buildChatItems } from "./AssistantMessageList"
@@ -39,27 +40,30 @@ export function AssistantChat({ sessionId, displayName, slug, initialText, unava
     const items = useMemo(() => buildChatItems(detail.data?.messages ?? [], turn.pendingUser, turn.live), [detail.data?.messages, turn.pendingUser, turn.live])
     const remoteRunning = detail.data?.session.status === "running"
     const running = turn.running || remoteRunning
+    const providerValue = useMemo(() => ({ companySlug: slug }), [slug])
 
     return (
-        <div className="flex min-h-0 flex-1 flex-col">
-            {detail.isLoading ? (
-                <div className="flex-1 space-y-3 p-4" aria-busy>
-                    <Skeleton className="ml-auto h-10 w-2/3" />
-                    <Skeleton className="h-16 w-3/4" />
-                </div>
-            ) : detail.isError ? (
-                <div className="flex flex-1 items-center justify-center p-4">
-                    <ErrorState title="Não foi possível abrir a conversa" description="Tente novamente em instantes." onRetry={() => void detail.refetch()} />
-                </div>
-            ) : items.length === 0 && emptyState ? (
-                emptyState
-            ) : items.length === 0 ? (
-                <AssistantEmptyChat displayName={displayName} onPick={(text) => void turn.send(text)} disabled={Boolean(unavailableReason) || running} />
-            ) : (
-                <AssistantMessageList displayName={displayName} items={items} busy={running} onDecide={(actionId, decision) => void turn.decide(actionId, decision)} onRetry={(text) => void turn.send(text)} />
-            )}
-            {remoteRunning && !turn.running && <p className="px-4 pb-1 text-[11px] text-muted-foreground" role="status">Respondendo em outra aba…</p>}
-            <AssistantComposer displayName={displayName} running={running} onSend={(text) => void turn.send(text)} onStop={turn.stop} disabledReason={unavailableReason} />
-        </div>
+        <ReportDownloadContext.Provider value={providerValue}>
+            <div className="flex min-h-0 flex-1 flex-col">
+                {detail.isLoading ? (
+                    <div className="flex-1 space-y-3 p-4" aria-busy>
+                        <Skeleton className="ml-auto h-10 w-2/3" />
+                        <Skeleton className="h-16 w-3/4" />
+                    </div>
+                ) : detail.isError ? (
+                    <div className="flex flex-1 items-center justify-center p-4">
+                        <ErrorState title="Não foi possível abrir a conversa" description="Tente novamente em instantes." onRetry={() => void detail.refetch()} />
+                    </div>
+                ) : items.length === 0 && emptyState ? (
+                    emptyState
+                ) : items.length === 0 ? (
+                    <AssistantEmptyChat displayName={displayName} onPick={(text) => void turn.send(text)} disabled={Boolean(unavailableReason) || running} />
+                ) : (
+                    <AssistantMessageList displayName={displayName} items={items} busy={running} onDecide={(actionId, decision) => void turn.decide(actionId, decision)} onRetry={(text) => void turn.send(text)} />
+                )}
+                {remoteRunning && !turn.running && <p className="px-4 pb-1 text-[11px] text-muted-foreground" role="status">Respondendo em outra aba…</p>}
+                <AssistantComposer displayName={displayName} running={running} onSend={(text) => void turn.send(text)} onStop={turn.stop} disabledReason={unavailableReason} />
+            </div>
+        </ReportDownloadContext.Provider>
     )
 }

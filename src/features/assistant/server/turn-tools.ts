@@ -13,6 +13,7 @@ import type { AssistantFeatureSettings } from "@/features/ai/schemas"
 import type { IAssistantMcpServer } from "@/lib/db/models/Assistant"
 import { ASSISTANT_MEMORY_WRITES_PER_TURN, ASSISTANT_TOOL_OUTPUT_MAX } from "../constants"
 import { stepLabelOf } from "../friendly"
+import type { AssistantFileRef } from "../types"
 import { cleanMcpInputSchema, mcpToolConfirms, mcpToolName, mcpToolRisk } from "../mcp"
 import { skillWindow } from "../skills"
 import { toolConfirms, type AssistantToolRisk } from "../tool-tree"
@@ -50,6 +51,8 @@ export interface ToolRunResult {
     /** Texto para o modelo (resultado ou `CÓDIGO: mensagem`). */
     text: string
     code: string | null
+    /** Arquivo entregue pela ferramenta (relatório em PDF): vira cartão no chat, sem URL no texto do modelo. */
+    arquivo?: AssistantFileRef | null
 }
 
 /** Ferramenta do turno: metadados + execução já com a política (perfil, desligadas, empresa). */
@@ -90,6 +93,25 @@ const textOf = (result: { content?: unknown[] }) =>
         .map((item) => (item && typeof item === "object" && (item as { type?: unknown }).type === "text" ? String((item as { text?: unknown }).text ?? "") : ""))
         .join("\n")
 
+/** Envelope genérico de arquivo gerado por uma ferramenta: `data.arquivo` com id, nome, tamanho e páginas. */
+interface ToolFileEnvelope {
+    arquivo?: { id?: unknown; nome?: unknown; tamanho?: unknown; paginas?: unknown }
+}
+
+/** Cartão de arquivo a partir do payload da rota (sem chave do storage nem URL assinada). */
+export function attachmentOf(data: unknown, empresa: string | null): AssistantFileRef | null {
+    if (!data || typeof data !== "object") return null
+    const arquivo = (data as ToolFileEnvelope).arquivo
+    if (!arquivo || typeof arquivo.id !== "string" || typeof arquivo.nome !== "string") return null
+    return { id: arquivo.id, nome: arquivo.nome, tamanho: typeof arquivo.tamanho === "number" ? arquivo.tamanho : 0, paginas: typeof arquivo.paginas === "number" ? arquivo.paginas : null, empresa }
+}
+
+/** Texto enviado ao modelo quando há arquivo: o cartão já aparece na conversa, então sem URL nem caminho. */
+function attachmentText(data: unknown, arquivo: AssistantFileRef): string {
+    const rest = { ...(data as Record<string, unknown>), arquivo: { id: arquivo.id, nome: arquivo.nome, tamanho: arquivo.tamanho, paginas: arquivo.paginas } }
+    return `${clip(JSON.stringify(rest, null, 2))}\n\nO arquivo já aparece para a pessoa como cartão na conversa, com o botão de baixar. Não escreva link, URL nem caminho do arquivo; só comente o conteúdo.`
+}
+
 /** Executa uma ferramenta do CRM como a pessoa (fonte única: `executeTool` do MCP). */
 export async function runAppTool(tool: McpToolDef, input: Record<string, unknown>, identity: TurnIdentity): Promise<ToolRunResult> {
     return runWithAgentPrincipal(principalOf(identity, tool.name), async () => {
@@ -101,7 +123,13 @@ export async function runAppTool(tool: McpToolDef, input: Record<string, unknown
             // Destrutiva só chega aqui confirmada pela pessoa no chat: a confirmação dela não é desligável (`toolConfirms`).
             const args = tool.risco === "destructive" ? { ...input, confirmar: true } : input
             const outcome = await executeTool(tool, args, auth, { defaultCompanySlug: identity.companySlug, headers: { "user-agent": "zaturno-assistente" } })
-            return { ok: outcome.ok, code: outcome.ok ? null : (outcome.code ?? (outcome.status ? `HTTP_${outcome.status}` : "ERRO")), text: clip(textOf(outcome.result)) }
+            const arquivo = outcome.ok ? attachmentOf(outcome.data, outcome.slug ?? identity.companySlug) : null
+            return {
+                ok: outcome.ok,
+                code: outcome.ok ? null : (outcome.code ?? (outcome.status ? `HTTP_${outcome.status}` : "ERRO")),
+                text: arquivo ? attachmentText(outcome.data, arquivo) : clip(textOf(outcome.result)),
+                ...(arquivo ? { arquivo } : {}),
+            }
         } catch (error) {
             try {
                 const outcome = errorOutcome(error)

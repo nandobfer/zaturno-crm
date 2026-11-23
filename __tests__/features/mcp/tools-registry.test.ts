@@ -28,10 +28,11 @@ const NEVER_EXPOSED = ['usuarios_criar', 'perfis_criar', 'perfis_editar']
 const routeTools = MCP_TOOLS.filter((tool): tool is RouteToolDef => tool.kind === 'route')
 
 /**
- * Rotas que nunca entram no MCP (segredos, tokens, lote, arquivos, privilégio): ver aicontext/modules/mcp.md. Exceção
- * estreita: a integração Guias (ZC-24, `/integrations/guides/*`), que não guarda segredo.
+ * Rotas que nunca entram no MCP (segredos, tokens, lote, arquivos, privilégio): ver aicontext/modules/mcp.md. Exceções
+ * estreitas: a integração Guias (ZC-24, `/integrations/guides/*`), que não guarda segredo; e a GERAÇÃO do relatório em
+ * PDF (ZC-30, `POST /[slug]/reports/pdf`), que devolve JSON com metadados — o download (`/reports/[id]/pdf`) segue fora.
  */
-const FORBIDDEN_PATHS = [/^\/integrations(?!\/guides\/)/, /^\/ai\//, /^\/engramind/, /api-tokens/, /\/tokens/, /\/import(\/|$)/, /\/export$/, /price-imports/, /upload-url/, /\/bulk/, /assign-bulk/, /round-robin/, /\/transfer/, /\/pdf$/, /^\/view-as/, /^\/learning/, /\/media/, /\/image$/, /\/logo$/, /\/cover$/, /batch-create/, /checkin|checkout/, /^\/users\/me/]
+const FORBIDDEN_PATHS = [/^\/integrations(?!\/guides\/)/, /^\/ai\//, /^\/engramind/, /api-tokens/, /\/tokens/, /\/import(\/|$)/, /\/export$/, /price-imports/, /upload-url/, /\/bulk/, /assign-bulk/, /round-robin/, /\/transfer/, /(?<!^\/\[slug\]\/reports)\/pdf$/, /^\/view-as/, /^\/learning/, /\/media/, /\/image$/, /\/logo$/, /\/cover$/, /batch-create/, /checkin|checkout/, /^\/users\/me/]
 
 describe('registro das ferramentas do MCP', () => {
   it('nomes únicos, no padrão dominio_acao (exceto as de documentação)', () => {
@@ -83,6 +84,11 @@ describe('registro das ferramentas do MCP', () => {
   })
 
   it('nenhuma rota proibida é espelhada', () => {
+    // A exceção do relatório é só a geração: o download e os PDFs de proposta/cotação continuam proibidos.
+    const pdf = FORBIDDEN_PATHS.find((pattern) => pattern.source.includes('pdf'))!
+    expect(pdf.test('/[slug]/reports/[id]/pdf')).toBe(true)
+    expect(pdf.test('/[slug]/proposals/[id]/pdf')).toBe(true)
+    expect(pdf.test('/[slug]/reports/pdf')).toBe(false)
     for (const tool of routeTools) for (const pattern of FORBIDDEN_PATHS) expect(pattern.test(tool.path), `${tool.name} → ${tool.path}`).toBe(false)
   })
 

@@ -1,0 +1,165 @@
+import { Types } from "mongoose"
+import type { CompanyContext } from "@/lib/auth/context"
+import { dbConnect } from "@/lib/db"
+import { Branch } from "@/lib/db/models/Branch"
+import { Campaign } from "@/lib/db/models/Campaign"
+import { Region } from "@/lib/db/models/Region"
+import { User } from "@/lib/db/models/User"
+import { myDay } from "@/features/dashboard/services/my-day"
+import { myResults } from "@/features/dashboard/services/my-results"
+import { team } from "@/features/dashboard/services/team"
+import { results } from "@/features/dashboard/services/results"
+import { base } from "@/features/dashboard/services/base-and-campaigns"
+import { campaignsDashboard } from "@/features/dashboard/services/campaigns-dashboard"
+import { campaignReport } from "@/features/dashboard/services/campaign-report"
+import { salesAgentDashboard } from "@/features/dashboard/services/sales-agent-dashboard"
+import { PERIOD_LABEL, resolvePeriod } from "@/features/dashboard/utils/period"
+import type { DashboardQuery } from "@/features/dashboard/schemas"
+import { listOpportunities } from "@/features/garimpeiro/services/opportunities-service"
+import { getIndicationResults } from "@/features/garimpeiro/services/results-service"
+import { INDICATION_LABELS, REPURCHASE_LABELS, type IndicationReason, type RepurchaseStatus } from "@/features/garimpeiro/constants"
+import type { OpportunityDto } from "@/features/garimpeiro/types"
+import { HANDOFF_REASON_LABELS, SEGMENT_LABELS } from "@/features/sales-agent/constants"
+import { REPORT_LIMITS, REPORT_TITLE } from "../constants"
+import type { ReportPdfRequest } from "../schemas"
+import type { ReportFilterLine, ReportModel } from "../types"
+import { buildBase, buildCampaignReport, buildCampaigns, buildMyDay, buildMyResults, buildResults, buildSalesAgent, buildTeam, type BuiltReport } from "../builders/dashboard"
+import { buildIndicationResults, buildOpportunities } from "../builders/garimpeiro"
+import { buildCustom } from "../builders/custom"
+import { formatDayBr } from "../utils/format"
+
+/**
+ * Dados do relatório (ZC-30): cada tipo pronto chama o MESMO serviço da rota do dashboard (ou do Garimpeiro), com a
+ * mesma query já validada pelo schema da rota — por isso o número do PDF é o da tela. Os filtros viram texto
+ * legível (nomes de filiais, campanhas, regionais e vendedores, sempre da empresa resolvida).
+ */
+
+const isId = (value: string) => Types.ObjectId.isValid(value) && /^[a-f0-9]{24}$/i.test(value)
+
+async function namesOf(model: "branch" | "campaign" | "region" | "user", companyId: string, values: readonly string[] | undefined, none: string): Promise<string | null> {
+    if (!values?.length) return null
+    const ids = values.filter(isId)
+    const labels = new Map<string, string>()
+    if (ids.length) {
+        if (model === "branch") (await Branch.find({ _id: { $in: ids }, companyId }).select("nome").lean<Array<{ _id: unknown; nome: string }>>()).forEach((row) => labels.set(String(row._id), row.nome))
+        if (model === "campaign") (await Campaign.find({ _id: { $in: ids }, companyId }).select("codigo nome").lean<Array<{ _id: unknown; codigo: string; nome: string }>>()).forEach((row) => labels.set(String(row._id), `${row.codigo} · ${row.nome}`))
+        if (model === "region") (await Region.find({ _id: { $in: ids }, companyId }).select("nome").lean<Array<{ _id: unknown; nome: string }>>()).forEach((row) => labels.set(String(row._id), row.nome))
+        if (model === "user") (await User.find({ _id: { $in: ids } }).select("nome").lean<Array<{ _id: unknown; nome: string }>>()).forEach((row) => labels.set(String(row._id), row.nome))
+    }
+    return values.map((value) => (value === "sem" ? none : (labels.get(value) ?? "não encontrado"))).join(", ")
+}
+
+/** Período do dashboard em texto: rótulo e os dias (Brasília). */
+export function dashboardPeriodText(query: Pick<DashboardQuery, "periodo" | "de" | "ate">, now = new Date()): string {
+    const resolved = resolvePeriod({ periodo: query.periodo, de: query.de ?? null, ate: query.ate ?? null }, now)
+    if (!resolved.inicio) return query.periodo === "personalizado" && query.ate ? `Até ${formatDayBr(resolved.fim)}` : PERIOD_LABEL.todo
+    const range = `${formatDayBr(resolved.inicio)} a ${formatDayBr(resolved.fim)}`
+    return query.periodo === "personalizado" ? range : `${PERIOD_LABEL[query.periodo]} · ${range}`
+}
+
+const dayRange = (period: { de: string; ate: string } | null | undefined) => (period ? `${formatDayBr(period.de)} a ${formatDayBr(period.ate)}` : null)
+
+async function filterLines(ctx: CompanyContext, request: ReportPdfRequest): Promise<ReportFilterLine[]> {
+    const companyId = ctx.companyId
+    const lines: Array<[string, string | null]> = []
+    const r = request as Record<string, unknown>
+    const list = (key: string) => (Array.isArray(r[key]) ? (r[key] as string[]) : undefined)
+    lines.push(["Campanhas", await namesOf("campaign", companyId, list("campanha"), "Sem campanha")])
+    lines.push(["Regionais", await namesOf("region", companyId, list("regional"), "Sem regional")])
+    lines.push(["Filiais", await namesOf("branch", companyId, list("filial"), "Sem filial")])
+    lines.push(["Vendedores", await namesOf("user", companyId, list("vendedor"), "Sem vendedor")])
+    if (request.relatorio === "agente_vendedor") {
+        if (request.motivo) lines.push(["Motivo de repasse", HANDOFF_REASON_LABELS[request.motivo]])
+        if (request.destino) lines.push(["Destino", request.destino === "bolsao" ? "Bolsão" : "Vendedor"])
+        if (request.cotacao) lines.push(["Cotação", request.cotacao === "com" ? "Com cotação" : "Sem cotação"])
+        if (request.segmento) lines.push(["Segmento", SEGMENT_LABELS[request.segmento]])
+        if (request.grupo) lines.push(["Grupo", request.grupo === "controle" ? "Controle" : "Jogadas"])
+    }
+    if (request.relatorio === "garimpeiro_oportunidades" || request.relatorio === "garimpeiro_resultados") {
+        if (request.classe?.length) lines.push(["Classes", request.classe.join(", ")])
+    }
+    if (request.relatorio === "garimpeiro_oportunidades" && request.recompra?.length) lines.push(["Recompra", request.recompra.map((item) => REPURCHASE_LABELS[item as RepurchaseStatus]).join(", ")])
+    if (request.relatorio === "garimpeiro_resultados" && request.motivo?.length) lines.push(["Motivos", request.motivo.map((item) => INDICATION_LABELS[item as IndicationReason]).join(", ")])
+    return lines.filter((line): line is [string, string] => Boolean(line[1])).map(([rotulo, valor]) => ({ rotulo, valor }))
+}
+
+/** Lê as oportunidades em páginas até o limite do relatório. */
+async function allOpportunities(ctx: CompanyContext, request: Extract<ReportPdfRequest, { relatorio: "garimpeiro_oportunidades" }>): Promise<{ items: OpportunityDto[]; total: number }> {
+    const items: OpportunityDto[] = []
+    let offset: number | null = 0
+    let total = 0
+    while (offset !== null && items.length < REPORT_LIMITS.linhasPaginadas) {
+        const page = await listOpportunities(ctx, { classe: request.classe, recompra: request.recompra, filial: request.filial, vendedor: request.vendedor, offset, limit: 200 })
+        total = page.total
+        items.push(...page.items)
+        offset = page.nextOffset
+    }
+    return { items: items.slice(0, REPORT_LIMITS.linhasPaginadas), total }
+}
+
+const dashboardQuery = (request: DashboardQuery): DashboardQuery => ({ periodo: request.periodo, de: request.de, ate: request.ate, campanha: request.campanha, filial: request.filial })
+
+/** Monta o modelo do relatório pedido (a permissão do tipo já foi conferida pelo serviço). */
+export async function buildReportModel(ctx: CompanyContext, request: ReportPdfRequest, now = new Date()): Promise<ReportModel> {
+    await dbConnect()
+    let built: BuiltReport
+    let periodo: string | null = null
+    switch (request.relatorio) {
+        case "meu_dia":
+            built = buildMyDay(await myDay(ctx, dashboardQuery(request)))
+            periodo = dashboardPeriodText(request, now)
+            break
+        case "meus_resultados":
+            built = buildMyResults(await myResults(ctx, dashboardQuery(request)))
+            periodo = dashboardPeriodText(request, now)
+            break
+        case "time":
+            built = buildTeam(await team(ctx, dashboardQuery(request)))
+            periodo = dashboardPeriodText(request, now)
+            break
+        case "resultados":
+            built = buildResults(await results(ctx, dashboardQuery(request)))
+            periodo = dashboardPeriodText(request, now)
+            break
+        case "base":
+            built = buildBase(await base(ctx, dashboardQuery(request)))
+            periodo = dashboardPeriodText(request, now)
+            break
+        case "campanhas":
+            built = buildCampaigns(await campaignsDashboard(ctx, dashboardQuery(request)))
+            periodo = dashboardPeriodText(request, now)
+            break
+        case "relatorio_campanha": {
+            const dto = await campaignReport(ctx, { campanhaId: request.campanhaId, de: request.de, ate: request.ate, regional: request.regional, filial: request.filial, vendedor: request.vendedor })
+            built = buildCampaignReport(dto)
+            periodo = dayRange(dto.periodo ?? dto.vigencia)
+            break
+        }
+        case "agente_vendedor": {
+            const { relatorio: _r, titulo: _t, pedido: _p, ...query } = request
+            void _r
+            void _t
+            void _p
+            built = buildSalesAgent(await salesAgentDashboard(ctx, query))
+            periodo = dashboardPeriodText(request, now)
+            break
+        }
+        case "garimpeiro_oportunidades": {
+            const { items, total } = await allOpportunities(ctx, request)
+            built = buildOpportunities(items, total)
+            break
+        }
+        case "garimpeiro_resultados": {
+            const dto = await getIndicationResults(ctx, { de: request.de, ate: request.ate, campanha: request.campanha, motivo: request.motivo, classe: request.classe }, now)
+            built = buildIndicationResults(dto)
+            periodo = dayRange(dto.periodo)
+            break
+        }
+        case "personalizado":
+            built = buildCustom(request.secoes)
+            periodo = request.periodoDescricao || null
+            break
+    }
+    const titulo = request.titulo?.trim() || built.titulo || REPORT_TITLE[request.relatorio]
+    return { tipo: request.relatorio, titulo, periodo, filtros: await filterLines(ctx, request), secoes: built.secoes, resumo: built.resumo }
+}

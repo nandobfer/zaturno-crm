@@ -40,7 +40,7 @@ export function toSessionDto(doc: SessionFields, guide?: { rota: string } | null
 /** Parte gravada → parte exibida: o passo leva só o rótulo humano, o estado e o código do erro. */
 export function toPublicPart(part: IAssistantPart): AssistantPart {
     if (part.type === "text") return { type: "text", text: part.text }
-    return { type: "step", id: part.id, label: part.label, state: part.state, errorCode: part.state === "error" ? (part.errorCode ?? "ERRO") : null, confirmation: part.confirmation }
+    return { type: "step", id: part.id, label: part.label, state: part.state, errorCode: part.state === "error" ? (part.errorCode ?? "ERRO") : null, confirmation: part.confirmation, ...(part.arquivo ? { arquivo: part.arquivo } : {}) }
 }
 
 export function toMessageDto(doc: Pick<IAssistantMessage, "_id" | "role" | "kind" | "text" | "clientMessageId" | "parts" | "status" | "errorCode" | "createdAt">): AssistantMessageDto {

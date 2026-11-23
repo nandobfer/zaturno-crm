@@ -3,6 +3,7 @@ import { inGender, type CategoryArticle } from "../constants"
 import type { ProposalItemDto } from "../types"
 import { brl, documentTitle, proposalBlocks, type ProposalVariables } from "../utils/proposal-text"
 import { fitImage, imageSize } from "./image-size"
+import { PDF_CONTENT_WIDTH, PDF_INK, PDF_LINE, PDF_MUTED, PDF_ZEBRA } from "@/lib/pdf/base-styles"
 
 /**
  * Documento PDF da proposta (RF-019), gerado no servidor com `@react-pdf/renderer`: imagem do topo
@@ -32,10 +33,10 @@ export interface ProposalDocumentProps {
     imagem: { data: Buffer; format: "png" | "jpg" } | null
 }
 
-const INK = "#1f2329"
-const MUTED = "#5f6670"
-const LINE = "#d9dce1"
-const ZEBRA = "#f5f6f8"
+const INK = PDF_INK
+const MUTED = PDF_MUTED
+const LINE = PDF_LINE
+const ZEBRA = PDF_ZEBRA
 
 const styles = StyleSheet.create({
     page: { paddingTop: 0, paddingBottom: 64, paddingHorizontal: 0, fontFamily: "Helvetica", fontSize: 10, color: INK, lineHeight: 1.45 },
@@ -64,7 +65,7 @@ const styles = StyleSheet.create({
 
 /** Imagem do topo: até 40% da faixa antiga (170 pt), na largura útil da página A4 (595 − 2 × 40). */
 export const COVER_MAX_HEIGHT = 68
-const CONTENT_WIDTH = 515
+const CONTENT_WIDTH = PDF_CONTENT_WIDTH
 
 const quantity = (value: number) => value.toLocaleString("pt-BR", { maximumFractionDigits: 4 })
 

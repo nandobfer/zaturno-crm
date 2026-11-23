@@ -461,3 +461,24 @@ de negócio em `src/features/roles/services/role-service.ts`.
   quando houver) e cada chamada passa pela rota espelhada, que aplica empresa (404), termos, empresa pendente,
   permissão (403) e escopos. O botão de configuração do chat exige `integrations.ai.edit`. Ver `assistant.md`.
 
+## Relatórios em PDF (ZC-30)
+
+- **Sem folha nova.** A ferramenta `relatorio_pdf_gerar` não tem permissão fixa; a rota `POST /api/{slug}/reports/pdf`
+  exige a permissão da área de onde os dados vêm (403 sem ela), e os serviços aplicam os mesmos escopos da tela:
+
+| Tipo | Permissão |
+|---|---|
+| `meu_dia`, `meus_resultados` | `dashboard.view` |
+| `time` | `dashboard.team` |
+| `resultados` | `dashboard.results` |
+| `base` | `dashboard.base` |
+| `campanhas` | `dashboard.campaigns` |
+| `relatorio_campanha` | `dashboard.campaign_report` (ranking só com `dashboard.ranking`) |
+| `agente_vendedor` | `sales_agent.view` |
+| `garimpeiro_oportunidades` | `garimpeiro.opportunities` |
+| `garimpeiro_resultados` | `garimpeiro.results` |
+| `personalizado` | só o acesso à empresa (os dados vieram de ferramentas que já exigiram as suas permissões) |
+
+- **Download só por quem gerou**: `GET /api/{slug}/reports/{id}/pdf` busca por empresa e dono (de outra pessoa ou de
+  outra empresa: 404) e repete a permissão do tipo (quem perdeu: 403). Ver `reports.md`.
+
