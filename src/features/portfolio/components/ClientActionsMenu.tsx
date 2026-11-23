@@ -12,7 +12,7 @@ import {
     DropdownMenuSubTrigger,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { creatableColumns, type FunnelColumnDto } from "@/features/funnel/board"
+import { DEFAULT_FUNNEL_BOARD, creatableColumns, type FunnelColumnDto } from "@/features/funnel/board"
 import { useFunnelBoard } from "@/features/funnel/hooks/useFunnelBoard"
 
 interface ClientActionsMenuProps {
@@ -36,7 +36,8 @@ interface ClientActionsMenuProps {
 /** Menu "…" de um cliente da Minha carteira e do Bolsão: Abrir a ficha, Criar lead / Abrir lead, Agendar compromisso e Nova tarefa. */
 export function ClientActionsMenu({ clientName, onOpenProfile, hasLead = false, onOpenLead, onCreateLead, onSchedule, onNewTask, onCheckIn, children }: ClientActionsMenuProps) {
     const { board } = useFunnelBoard()
-    const creatable: FunnelColumnDto[] = board ? creatableColumns(board) : []
+    // Sem o quadro carregado, valem as colunas de fábrica (mesmo critério dos rótulos em `labelOf`/`colorOf`).
+    const creatable: FunnelColumnDto[] = creatableColumns(board ?? DEFAULT_FUNNEL_BOARD)
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>

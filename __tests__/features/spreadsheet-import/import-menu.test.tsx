@@ -19,7 +19,8 @@ const { mocks, workflow } = vi.hoisted(() => {
   return { mocks, workflow }
 })
 
-vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: vi.fn() }) }))
+// O menu de importação renderiza o hook do quadro do funil (ZC-29), que usa `QueryClient` sem provider.
+vi.mock('@tanstack/react-query', async (importOriginal) => ({ ...(await importOriginal<object>()), useQueryClient: () => ({ invalidateQueries: vi.fn() }) }))
 vi.mock('@/features/companies/hooks/useCompanySlug', () => ({ useCompanySlug: () => 'acme' }))
 vi.mock('@/features/spreadsheet-import/hooks/useSpreadsheetImportWorkflow', () => ({ useSpreadsheetImportWorkflow: workflow }))
 vi.mock('@/features/offers/hooks/useOfferImport', () => ({ useOfferImport: workflow }))
