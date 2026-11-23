@@ -147,3 +147,7 @@ nunca visitado; `overdueVisitFilter`), selo do ciclo na coluna de situação (`V
 há {n} dias"/"Nunca visitado"), item `visita` e `localizacao` (raio do check-in no aparelho) em cada cliente e
 "Fazer check-in" no menu "…" (com `visits.checkin`). Desligado, o alerta é ignorado e nada aparece. Ver
 `visits.md`.
+
+## Abas com caminho próprio (ZC-27)
+
+As abas **Carteira** e **Bolsão** ficam no caminho (`/{empresa}/carteira/carteira|bolsao`, ZC-27), com os filtros na query string; o endereço antigo `?aba=bolsao` redireciona e `Pedir mais clientes` abre `/bolsao?pedido=…`. Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).

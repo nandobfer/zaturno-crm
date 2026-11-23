@@ -54,6 +54,13 @@ complemento de query `?a=b` ≤ 120). Notas da versão ≤ 500.
   `/perfil`, `/assinar`, `/administracao/**`). Fora: públicas, entrada, `/aprender`, redirecionamentos e catch-alls.
   `matchGuideRoute(pathname)` (`utils/route-match.ts`): 1º segmento não reservado vira `{empresa}`, estático vence
   dinâmico. Um teste compara o catálogo com os `page.tsx` reais.
+- **Abas com caminho próprio** (`catalog/tab-routes.ts`, ZC-27): cada tela converte as abas em segmentos do caminho
+  (`/{empresa}/configuracoes/whatsapp`, `/{empresa}/configuracoes/whatsapp/templates`), e `TAB_ROUTE_GROUPS` declara,
+  por página `[aba]`/`[secao]`, o `base`, o `reserva` (o guia da tela) e as abas. `TAB_GUIDE_ROUTES` entra no catálogo
+  como **uma rota por aba**; `guideRouteChain(padrao)` devolve `[aba, tela]` para o guia da tela valer de reserva em
+  todas as abas dela, e `screenKeyOf(pathname)` corta os segmentos de aba para o `AppShell` não remontar a página ao
+  trocar de aba. `isOnGuideRoute(pathname, rota)` decide se o guia aberto é desta tela. Detalhes das telas convertidas
+  em [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).
 - **Elementos destacáveis** (`catalog/targets.ts`): `{ id, rota | shell, caminho legível, permissoes?, abridor? }`,
   no DOM como `data-guide="<id>"` (`guideTarget(id)`). Os do menu e as abas do dashboard e do cadastro da empresa são
   gerados das mesmas constantes da tela (`COMPANY_NAV`, `ADMIN_NAV`, `TAB_PERMISSION`, `COMPANY_TABS`). O `abridor`

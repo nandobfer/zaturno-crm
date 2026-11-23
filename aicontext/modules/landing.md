@@ -153,3 +153,7 @@ entre os dois documentos e para a página inicial. Os textos vêm da integraçã
   **Pendente** de conferência à vista, em ≥ 1440 px: o início (duas colunas com a arte quadrada), os cards de
   recursos e de planos, a entrada sem o recuo de 10% da tela e `/termos`/`/privacidade` na largura toda — junto da
   **fluidez do início numa máquina com GPU** (ver "Controle do início em repouso").
+
+## Abas com caminho próprio (ZC-27)
+
+As partes da página (**Seções, Início, Recursos, Como funciona, Planos, Convite final, Rodapé, Botões, Buscadores**) ficam no caminho (`/administracao/integracoes/landing/<parte>`, ZC-27), com o endereço antigo `?aba=` redirecionando; com erro de formulário, a parte com erro é a que abre. Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).

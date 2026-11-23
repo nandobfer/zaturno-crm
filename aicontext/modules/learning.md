@@ -307,3 +307,7 @@ conferir se já existe empresa com esse slug antes do deploy.
 - O vídeo é servido por URL assinada (~6 h); a revogação do acesso vale nas próximas consultas, não derruba uma URL já
   emitida.
 - Os cursos do lançamento não têm semente nem migração: o administrador cadastra pelo painel.
+
+## Abas com caminho próprio (ZC-27)
+
+Na administração, a lista tem as abas **Cursos** e **Categorias** em segmentos estáticos (`/administracao/cursos/cursos|categorias`, ZC-27, porque a tela do curso ocupa `[slug]`; `cursos` e `categorias` entram em `RESERVED_COURSE_SLUGS`) e a tela do curso tem **Dados, Aulas e Acesso** em `/administracao/cursos/{endereco}/<aba>`. Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).

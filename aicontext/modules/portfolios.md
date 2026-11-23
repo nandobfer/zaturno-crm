@@ -173,3 +173,7 @@ cliente" a quem tem também `conversations.bolsao` e a configuração a quem tem
 
 O check-out de visita realizada chama `touchClientContact` com o horário real do check-out: conta como contato
 para a Devolução ao Bolsão. Visita "Sem check-out" não conta. Ver `visits.md`.
+
+## Abas com caminho próprio (ZC-27)
+
+As abas **Clientes, Coberturas, Pendências e Bolsão** ficam no caminho (`/{empresa}/carteiras/<aba>`, ZC-27), com os filtros na query string; o endereço antigo `?aba=` redireciona para o caminho da aba. Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).

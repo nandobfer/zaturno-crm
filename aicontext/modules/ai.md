@@ -292,3 +292,7 @@ mesma linha).
   canal privado global da integração do provedor (`private-integration-ai_jev`…, autorizado por
   `integrations.ai.view`). O `useAiUsage` invalida a consulta no evento e ao (re)assinar o canal.
   Falha de gravação ou de publicação só vira log.
+
+## Abas com caminho próprio (ZC-27)
+
+A página Inteligência artificial tem sete abas no caminho (`/administracao/integracoes/ai/<aba>`, ZC-27); o Agente Garimpeiro tem os subagentes em `/administracao/integracoes/ai/agente-garimpeiro/<subagente>` e o Agente Assistente tem as seções em `/administracao/integracoes/ai/assistente/<secao>`. Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).
