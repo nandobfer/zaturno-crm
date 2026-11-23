@@ -67,6 +67,7 @@ export const GUIDE_TARGETS: readonly GuideTargetDef[] = [
     // Moldura (toda tela logada).
     { id: MENU_OPEN_GUIDE_ID, rota: "shell", caminho: "Barra superior › botão Abrir menu (celular)" },
     { id: "assistente.fab", rota: "shell", caminho: "Botão do agente assistente" },
+    { id: "assistente.ferramentas.busca", rota: "/administracao/integracoes/ia", caminho: "Integrações › Inteligência artificial › Agente Assistente › aba Ferramentas › busca", permissoes: ["integrations.ai.view"] },
     ...COMPANY_AREAS.map<GuideTargetDef>((area) => ({ id: menuAreaGuideId(area.id), rota: "shell:empresa", caminho: `Menu › área ${area.label}`, abridor: MENU_OPEN_GUIDE_ID })),
     ...navTargets(COMPANY_NAV, "shell:empresa", "Menu"),
     { id: menuItemGuideId(APP_HOME_PATH), rota: "shell:global", caminho: "Menu › Início", abridor: MENU_OPEN_GUIDE_ID },

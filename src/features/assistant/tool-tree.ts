@@ -1,3 +1,4 @@
+import Fuse from "fuse.js"
 import { MCP_DOMAIN_LABELS, type McpDomain } from "@/features/mcp/constants"
 
 /**
@@ -57,4 +58,17 @@ export function buildAssistantToolTree(tools: readonly AssistantToolMetaDto[]): 
     const groups = new Map<string, AssistantToolMetaDto[]>()
     for (const tool of tools) groups.set(tool.group, [...(groups.get(tool.group) ?? []), tool])
     return [...groups.entries()].map(([group, items]) => ({ group, label: groupLabelOf(group), tools: items }))
+}
+
+/**
+ * Árvore filtrada pela busca (ZC-28): procura no título, na descrição e no rótulo do grupo, tolerando erro de
+ * digitação (fuse.js). Sem termo, a árvore volta inteira; grupos sem resultado somem e a ordem é preservada.
+ */
+export function filterAssistantToolTree(tree: readonly AssistantToolGroupNode[], query: string): AssistantToolGroupNode[] {
+    const term = query.trim()
+    if (!term) return [...tree]
+    const entries = tree.flatMap((node) => node.tools.map((tool) => ({ tool, group: node.group, label: node.label })))
+    const fuse = new Fuse(entries, { keys: ["tool.title", "tool.description", "tool.name", "label"], threshold: 0.35, ignoreLocation: true })
+    const found = new Set(fuse.search(term).map((hit) => hit.item.tool.name))
+    return tree.map((node) => ({ ...node, tools: node.tools.filter((tool) => found.has(tool.name)) })).filter((node) => node.tools.length > 0)
 }

@@ -35,4 +35,19 @@ describe('resumo da ação a confirmar', () => {
     expect(nameOf({ data: { contato: { nome: 'João' } } })).toBe('João')
     expect(nameOf({ data: { nome: 'Caneta' } })).toBe('Caneta')
   })
+
+  it('ZC-28: segredo da entrada (token do WhatsApp) nunca chega ao resumo nem ao resolvedor do alvo', async () => {
+    const resolve = vi.fn(async () => null)
+    const input = { wabaId: '1', phoneNumberId: '2', appId: '3', accessToken: 'EAAG-segredo', appSecret: 'app-segredo' }
+    const summary = await describeAction({ name: 'configuracoes_whatsapp_numero_salvar', title: 'Cadastrar ou trocar o número do WhatsApp', label: 'x' }, input, identity, resolve)
+    expect(summary).not.toContain('segredo')
+    for (const call of resolve.mock.calls) expect(JSON.stringify(call)).not.toContain('segredo')
+  })
+
+  it('ZC-28: o que a tela confirmava num diálogo próprio aparece no cartão (desligar com conversas, trocar número)', async () => {
+    const off = await describeAction({ name: 'agente_vendedor_situacao_alterar', title: 'Ligar ou desligar o Agente Vendedor', label: 'x' }, { ativo: false, confirmarConversas: true }, identity, async () => null)
+    expect(off).toBe('Ligar ou desligar o Agente Vendedor\nLigado: não\nPassar as conversas em andamento ao vendedor de cada cliente ou ao Bolsão: sim')
+    const swap = await describeAction({ name: 'configuracoes_whatsapp_numero_salvar', title: 'Trocar número', label: 'x' }, { wabaId: '1', confirmarTroca: true }, identity, async () => null)
+    expect(swap).toContain('Trocar o número (os próximos envios sairão do novo número): sim')
+  })
 })

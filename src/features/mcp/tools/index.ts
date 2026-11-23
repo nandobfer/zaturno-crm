@@ -16,6 +16,8 @@ import { campanhas2Tools } from "./campanhas-2"
 import { produtosTools } from "./produtos"
 import { estoqueTools, ofertasTools } from "./ofertas-estoque"
 import { configuracoesTools } from "./configuracoes"
+import { configuracoesEdicaoTools } from "./configuracoes-edicao"
+import { agentesTools } from "./agentes"
 import { auditoriaTools, empresasTools, perfisTools, usuariosTools } from "./admin"
 import { guiasTools } from "./guias"
 import { relatoriosTools } from "./relatorios"
@@ -46,6 +48,8 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
     ...estoqueTools,
     ...ofertasTools,
     ...configuracoesTools,
+    ...configuracoesEdicaoTools,
+    ...agentesTools,
     ...empresasTools,
     ...usuariosTools,
     ...perfisTools,

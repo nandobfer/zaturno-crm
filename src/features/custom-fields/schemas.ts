@@ -109,8 +109,12 @@ export const customFieldUpdateSchema = z.object({
     obrigatorio: z.boolean().optional(),
     interno: z.boolean().optional(),
     grupo: z.string().trim().max(L.grupo, `Máximo de ${L.grupo} caracteres`).optional(),
-    usos: usesSchema.partial().optional(),
-    apresentacao: presentationSchema.partial().optional(),
+    // Sem `.default()` dentro: `usos: { lista: true }` não pode desligar o filtro (nem a apresentação voltar ao padrão).
+    usos: z.object({ lista: usesSchema.shape.lista.unwrap(), filtro: usesSchema.shape.filtro.unwrap() }).partial().optional(),
+    apresentacao: z
+        .object({ destaque: presentationSchema.shape.destaque.unwrap(), tom: presentationSchema.shape.tom.unwrap(), tempoDecorrido: presentationSchema.shape.tempoDecorrido.unwrap() })
+        .partial()
+        .optional(),
     /** `true` arquiva (some das telas, o valor fica gravado); `false` restaura. */
     arquivado: z.boolean().optional(),
 })
