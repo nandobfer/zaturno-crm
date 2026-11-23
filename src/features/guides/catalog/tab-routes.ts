@@ -5,6 +5,7 @@ import { PORTFOLIO_SCREEN_TABS } from "@/features/portfolio/constants"
 import { PORTFOLIOS_SCREEN_TABS } from "@/features/portfolios/constants"
 import { DASHBOARD_TABS } from "@/features/dashboard/schemas"
 import { TAB_LABEL, TAB_PERMISSION } from "@/features/dashboard/utils/tabs"
+import { COMPANY_TABS, OWN_BRANCHES_READ_KEYS } from "@/features/companies/constants"
 import type { GuideRouteDef } from "./routes"
 
 /**
@@ -30,6 +31,15 @@ export interface TabRouteGroup {
 
 const SETTINGS = "/{empresa}/configuracoes"
 
+/** Tela global com uma aba no caminho: `<base>/{aba}` (com `{id}` quando a tela é de um item). */
+const globalScreen = (base: string, titulo: string, abas: readonly ScreenTab[]): TabRouteGroup => ({ pagina: `${base}/{aba}`, base, reserva: base, titulo, escopo: "global", abas })
+
+const COMPANY_DATA_TABS: readonly ScreenTab[] = COMPANY_TABS.map(({ id, label }) => ({
+    id,
+    label,
+    permissoes: id === "dados" || id === "tema" ? ["company.data.view"] : OWN_BRANCHES_READ_KEYS,
+}))
+
 /** Tela de empresa com uma aba no caminho: `/{empresa}<path>/{aba}`. */
 const companyScreen = (path: string, titulo: string, abas: readonly ScreenTab[]): TabRouteGroup => {
     const base = `/{empresa}${path}`
@@ -51,6 +61,8 @@ export const TAB_ROUTE_GROUPS: readonly TabRouteGroup[] = [
     companyScreen("/dashboard", PAGE_TITLES.dashboard, DASHBOARD_TABS.map((id) => ({ id, label: TAB_LABEL[id], permissoes: [TAB_PERMISSION[id]] }))),
     companyScreen("/carteira", PAGE_TITLES.portfolio, PORTFOLIO_SCREEN_TABS),
     companyScreen("/carteiras", PAGE_TITLES.portfolios, PORTFOLIOS_SCREEN_TABS),
+    companyScreen("/empresa", "Cadastro da empresa", COMPANY_DATA_TABS),
+    globalScreen("/administracao/empresas/{id}", "Empresa (administração)", COMPANY_TABS.map(({ id, label }) => ({ id, label })))
 ]
 
 /** Rotas do catálogo geradas pelas abas, na ordem dos grupos. */

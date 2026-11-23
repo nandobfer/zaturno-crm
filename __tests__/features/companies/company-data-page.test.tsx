@@ -4,19 +4,19 @@ import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { framerMotionMock } from '../../helpers/framer-motion'
+import { tabRouter } from '../../helpers/tab-route'
 
 const mocks = vi.hoisted(() => ({
   mutateAsync: vi.fn(),
-  replace: vi.fn(),
   keys: new Set<string>(),
   ownCompany: vi.fn(),
   planOverview: vi.fn(),
 }))
 
 vi.mock('framer-motion', () => framerMotionMock())
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: mocks.replace }), useParams: () => ({ slug: 'orbita' }), usePathname: () => '/orbita/empresa' }))
+vi.mock('next/navigation', async () => ({ ...(await import('../../helpers/tab-route')).nextNavigationMock(), useParams: () => ({ slug: 'orbita' }) }))
 vi.mock('next/link', () => ({ default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a> }))
-vi.mock('@/features/users/hooks/usePermissions', () => ({ usePermissions: () => ({ can: (key: string) => mocks.keys.has(key) }) }))
+vi.mock('@/features/users/hooks/usePermissions', () => ({ usePermissions: () => ({ isLoading: false, can: (key: string) => mocks.keys.has(key) }) }))
 vi.mock('@/features/layout/components/PageHeader', () => ({ PageHeader: ({ title }: { title: string }) => <h1>{title}</h1> }))
 vi.mock('@/features/company-plan/hooks/useCompanyPlan', () => ({ useCompanyPlanOverview: (enabled: boolean) => mocks.planOverview(enabled) }))
 vi.mock('@/features/company-plan/components/PlanSummaryCard', () => ({ PlanSummaryCard: ({ catalogHref }: { catalogHref: string }) => <p>plano {catalogHref}</p> }))
@@ -53,7 +53,7 @@ const visiblePanel = () => document.querySelector('[role="tabpanel"]:not([hidden
 const grant = (...keys: string[]) => keys.forEach((key) => mocks.keys.add(key))
 
 beforeEach(() => {
-  window.history.replaceState(null, '', '/orbita/empresa')
+  tabRouter.reset('/orbita/empresa')
   mocks.keys.clear()
   mocks.ownCompany.mockReturnValue({ data: COMPANY, isLoading: false, isError: false })
   mocks.planOverview.mockReturnValue({ data: undefined })
@@ -65,12 +65,13 @@ afterEach(() => {
 })
 
 describe('Cadastros › Empresa (ZC-17)', () => {
-  it('as mesmas quatro abas da Administração; a escolhida vai para a URL e fala com /{slug}/company', () => {
+  it('as mesmas quatro abas da Administração; cada uma no caminho (ZC-27) e fala com /{slug}/company', () => {
     grant('company.data.view', 'company.data.edit', 'company.branches.edit', 'company.branches.import')
     render(<CompanyDataPage />)
+    expect(tabRouter.replace).toHaveBeenCalledWith('/orbita/empresa/dados')
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Dados gerais', 'Tema', 'Regionais', 'Filiais'])
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Filiais' }))
-    expect(window.location.search).toBe('?aba=filiais')
+    expect(tabRouter.push).toHaveBeenCalledWith('/orbita/empresa/filiais')
     expect(visiblePanel()).toBe('uso de filiais' + 'filiais /orbita/company editável importável')
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Regionais' }))
     expect(visiblePanel()).toBe('regionais /orbita/company editável')
@@ -86,7 +87,7 @@ describe('Cadastros › Empresa (ZC-17)', () => {
     fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Órbita Pneus SA' } })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledWith({ nome: 'Órbita Pneus SA', slug: 'orbita' }))
-    expect(mocks.replace).not.toHaveBeenCalled()
+    expect(tabRouter.routerReplace).not.toHaveBeenCalled()
   })
 
   it('Tema salva pela rota da empresa', async () => {
@@ -100,7 +101,7 @@ describe('Cadastros › Empresa (ZC-17)', () => {
 
   it('trocar o identificador pede confirmação e leva ao endereço novo, mantendo a aba', async () => {
     grant('company.data.view', 'company.data.edit')
-    window.history.replaceState(null, '', '/orbita/empresa?aba=dados')
+    tabRouter.reset('/orbita/empresa?aba=dados')
     mocks.mutateAsync.mockResolvedValue({ id: 'c1', slug: 'orbita-nova' })
     render(<CompanyDataPage />)
     fireEvent.change(screen.getByLabelText('Identificador na URL'), { target: { value: 'orbita-nova' } })
@@ -108,7 +109,7 @@ describe('Cadastros › Empresa (ZC-17)', () => {
     const confirm = await screen.findByRole('button', { name: 'Trocar endereço' })
     expect(mocks.mutateAsync).not.toHaveBeenCalled()
     fireEvent.click(confirm)
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/orbita-nova/empresa?aba=dados'))
+    await waitFor(() => expect(tabRouter.routerReplace).toHaveBeenCalledWith('/orbita-nova/empresa/dados'))
     expect(mocks.mutateAsync).toHaveBeenCalledWith({ nome: 'Órbita Pneus', slug: 'orbita-nova' })
   })
 
@@ -127,6 +128,19 @@ describe('Cadastros › Empresa (ZC-17)', () => {
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Regionais', 'Filiais'])
     expect(visiblePanel()).toBe('regionais /orbita/company editável')
     expect(mocks.ownCompany).toHaveBeenCalledWith('orbita', false)
+  })
+
+  it('aba sem permissão e o endereço antigo ?aba= redirecionam para o caminho da aba', () => {
+    grant('company.branches.edit')
+    tabRouter.reset('/orbita/empresa/tema')
+    const view = render(<CompanyDataPage />)
+    expect(tabRouter.replace).toHaveBeenCalledWith('/orbita/empresa/regionais')
+    view.unmount()
+    grant('company.data.view')
+    tabRouter.reset('/orbita/empresa?aba=filiais')
+    render(<CompanyDataPage />)
+    expect(tabRouter.replace).toHaveBeenCalledWith('/orbita/empresa/filiais')
+    expect(visiblePanel()).toContain('filiais /orbita/company')
   })
 
   it('com company_plan.view, Dados gerais mostra o plano com o caminho para trocar no Meu plano', () => {
