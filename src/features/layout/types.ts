@@ -23,6 +23,16 @@ export interface NavItemDef {
     /** Só aparece quando a empresa usa o recurso (`withFeatures`). */
     feature?: NavFeatureKey
     badge?: NavBadgeKey
+    /**
+     * Item de empresa (seção Empresas do menu global, ZC-22): no lugar de `icon`, o logo da empresa ou, sem logo, o
+     * ícone do cadastro. `icon` continua como reserva.
+     */
+    company?: NavCompanyGlyph
+}
+
+export interface NavCompanyGlyph {
+    logoUrl: string | null
+    icone?: string
 }
 
 /**

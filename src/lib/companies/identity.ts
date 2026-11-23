@@ -1,31 +1,19 @@
-import { Building2, Car, Factory, ShoppingCart, Sprout, Store, Tractor, Truck, Warehouse, Wheat, type LucideIcon } from "lucide-react"
+import type { LucideIconName } from "./lucide-icon-names"
+import { FALLBACK_COMPANY_ICON_NAME, LEGACY_COMPANY_ICONS, isLegacyCompanyIcon, type LegacyCompanyIcon } from "./icon-aliases"
 
 /**
  * Identidade do CRM além da cor e do logo (#189): ícone, descrição, fundo do menu e capa do cartão do hub.
- * Módulo puro (cliente e servidor). Ícones só do registro aprovado do Design System.
+ * Módulo puro (cliente e servidor), sem componentes: o desenho do ícone fica em `CompanyIconGlyph`. A validação do
+ * ícone contra a lista do lucide fica em `icon-catalog.ts`, fora daqui: este módulo chega à casca (evento de
+ * identidade) e não deve levar os 2 mil nomes junto (ZC-22).
  */
 
-export const COMPANY_ICONS = {
-    predio: { label: "Prédio", icon: Building2 },
-    loja: { label: "Loja", icon: Store },
-    carro: { label: "Carro", icon: Car },
-    caminhao: { label: "Caminhão", icon: Truck },
-    trator: { label: "Trator", icon: Tractor },
-    broto: { label: "Broto", icon: Sprout },
-    trigo: { label: "Trigo", icon: Wheat },
-    armazem: { label: "Armazém", icon: Warehouse },
-    fabrica: { label: "Fábrica", icon: Factory },
-    carrinho: { label: "Carrinho de compras", icon: ShoppingCart },
-} as const satisfies Record<string, { label: string; icon: LucideIcon }>
+export { FALLBACK_COMPANY_ICON_NAME, LEGACY_COMPANY_ICONS, isLegacyCompanyIcon }
+export type { LegacyCompanyIcon, LucideIconName }
+/** Ícone do CRM (ZC-22): um apelido antigo ou o nome (kebab-case) de qualquer ícone do lucide. */
+export type CompanyIcon = LegacyCompanyIcon | LucideIconName
 
-export type CompanyIcon = keyof typeof COMPANY_ICONS
-export const COMPANY_ICON_IDS = Object.keys(COMPANY_ICONS) as [CompanyIcon, ...CompanyIcon[]]
 export const DEFAULT_COMPANY_ICON: CompanyIcon = "predio"
-
-/** Ícone do CRM; valor desconhecido (cadastro antigo) vira o prédio. */
-export function companyIcon(id: string | null | undefined): LucideIcon {
-    return COMPANY_ICONS[(id ?? "") as CompanyIcon]?.icon ?? Building2
-}
 
 /** Fundo do menu lateral para quem usa o tema Padrão. */
 export const COMPANY_MENUS = ["marca", "escuro", "claro"] as const

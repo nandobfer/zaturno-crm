@@ -37,9 +37,14 @@ vi.mock("@/features/view-as/hooks/useViewAsShell", () => ({
 import { GlobalShell } from "@/features/layout/components/GlobalShell"
 
 const companies = [
-    { id: "a", slug: "agro", nome: "CRM Agro", icone: "trator" },
+    { id: "a", slug: "agro", nome: "CRM Agro", icone: "trator", logoUrl: null },
     { id: "c", slug: "conc", nome: "CRM Concessionárias" },
 ]
+
+/** Título da seção no menu aberto (botão de recolher dentro do `h2`). */
+function sectionHeading(nav: HTMLElement, name: string) {
+    return within(nav).queryByRole("heading", { name })
+}
 
 beforeEach(() => {
     window.innerWidth = 1280
@@ -55,7 +60,7 @@ function menu(name: string) {
 describe("menu único fora do CRM (#12)", () => {
     for (const area of ["hub", "admin"] as const) {
         const navName = area === "hub" ? "Menu do início" : "Menu da administração"
-        it(`${area}: Início leva ao hub, Meus CRMs a cada CRM e Administração aos itens liberados`, () => {
+        it(`${area}: Início leva ao hub, Empresas a cada CRM e Administração aos itens liberados`, () => {
             mocks.pathname = area === "hub" ? "/inicio" : "/administracao/empresas"
             mocks.granted = ["companies.view", "users.view"]
             render(
@@ -65,18 +70,36 @@ describe("menu único fora do CRM (#12)", () => {
             )
             const nav = menu(navName)
             expect(within(nav).getByRole("link", { name: /Início/ }).getAttribute("href")).toBe("/inicio")
-            expect(within(nav).getByText("Meus CRMs")).toBeTruthy()
+            expect(sectionHeading(nav, "Empresas")).toBeTruthy()
+            expect(within(nav).queryByText("Meus CRMs")).toBeNull()
             expect(within(nav).getByRole("link", { name: /CRM Agro/ }).getAttribute("href")).toBe("/agro")
             expect(within(nav).getByRole("link", { name: /CRM Concessionárias/ }).getAttribute("href")).toBe("/conc")
             expect(within(nav).getByText("Administração")).toBeTruthy()
-            expect(within(nav).getByRole("link", { name: /Empresas/ }).getAttribute("href")).toBe("/administracao/empresas")
+            expect(within(nav).getByRole("link", { name: "Empresas" }).getAttribute("href")).toBe("/administracao/empresas")
             expect(within(nav).getByRole("link", { name: /Usuários/ }).getAttribute("href")).toBe("/administracao/usuarios")
             expect(within(nav).queryByRole("link", { name: /Auditoria/ })).toBeNull()
             expect(mocks.area).toHaveBeenCalledWith(area)
         })
     }
 
-    it("sem empresas, Meus CRMs some; sem acesso à administração, a seção Administração some", () => {
+    it("cada empresa mostra o logo antes do nome ou, sem logo, o ícone do cadastro (prédio sem ícone)", () => {
+        render(
+            <GlobalShell area="hub" companies={[...companies, { slug: "loja", nome: "CRM Loja", icone: "store", logoUrl: "https://s3/logo-loja.png" }]}>
+                <p>conteúdo</p>
+            </GlobalShell>,
+        )
+        const nav = menu("Menu do início")
+        const loja = within(nav).getByRole("link", { name: /CRM Loja/ })
+        expect(loja.querySelector('[data-testid="sidebar-company-logo"]')!.getAttribute("src")).toBe("https://s3/logo-loja.png")
+        expect(loja.querySelector("[data-icon-name]")).toBeNull()
+        const agro = within(nav).getByRole("link", { name: /CRM Agro/ })
+        expect(agro.querySelector('[data-testid="sidebar-company-logo"]')).toBeNull()
+        expect(agro.querySelector("[data-icon-name]")!.getAttribute("data-icon-name")).toBe("tractor")
+        const conc = within(nav).getByRole("link", { name: /CRM Concessionárias/ })
+        expect(conc.querySelector("[data-icon-name]")!.getAttribute("data-icon-name")).toBe("building-2")
+    })
+
+    it("sem empresas, a seção Empresas some; sem acesso à administração, a seção Administração some", () => {
         render(
             <GlobalShell area="hub" companies={[]}>
                 <p>conteúdo</p>
@@ -84,7 +107,7 @@ describe("menu único fora do CRM (#12)", () => {
         )
         const nav = menu("Menu do início")
         expect(within(nav).getByRole("link", { name: /Início/ })).toBeTruthy()
-        expect(within(nav).queryByText("Meus CRMs")).toBeNull()
+        expect(sectionHeading(nav, "Empresas")).toBeNull()
         expect(within(nav).queryByText("Administração")).toBeNull()
         expect(within(nav).queryByRole("link", { name: /Empresas/ })).toBeNull()
     })

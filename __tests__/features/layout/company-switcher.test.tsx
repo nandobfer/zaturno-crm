@@ -53,17 +53,21 @@ describe('seletor de CRM da barra superior (#188)', () => {
     expect(screen.getByRole('link', { name: /CRM Concessionárias/ }).getAttribute('aria-current')).toBe('page')
   })
 
-  it('cada CRM com o ícone (nunca o logo) e a descrição abaixo do nome (#189)', () => {
+  it('cada CRM com o logo ou, sem logo, o ícone (ZC-22) e a descrição abaixo do nome (#189)', () => {
     withCompanies([
       company('agro', 'CRM Agro', null, { logoUrl: 'https://s3/logo.png', icone: 'trator', descricao: 'Máquinas agrícolas' }),
       company('conc', 'CRM Concessionárias', null),
+      company('loja', 'CRM Loja', null, { icone: 'store' }),
     ])
     render(<CompanySwitcher currentSlug="conc" currentName="CRM Concessionárias" />)
     open()
     const agro = screen.getByRole('link', { name: /CRM Agro/ })
     expect(agro.textContent).toContain('Máquinas agrícolas')
-    expect(agro.querySelector('img')).toBeNull()
-    expect(agro.querySelector('[data-testid="company-seal-icon"]')!.getAttribute('data-icon')).toBe('trator')
+    expect(agro.querySelector('img')!.getAttribute('src')).toBe('https://s3/logo.png')
+    expect(agro.querySelector('[data-testid="company-seal-icon"]')).toBeNull()
+    const loja = screen.getByRole('link', { name: /CRM Loja/ })
+    expect(loja.querySelector('img')).toBeNull()
+    expect(loja.querySelector('[data-testid="company-seal-icon"]')!.getAttribute('data-icon')).toBe('store')
   })
 
   it('a busca só aparece a partir de 8 CRMs', () => {

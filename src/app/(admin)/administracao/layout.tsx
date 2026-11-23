@@ -11,7 +11,7 @@ import { listUserCompanies } from "@/features/users/services/me-service"
 
 /**
  * Administração GLOBAL (fora do `/[slug]`): empresas, usuários, perfis, integrações e auditoria. Usa o menu único
- * (#12), com Meus CRMs a partir dos CRMs acessíveis da pessoa.
+ * (#12), com a seção Empresas a partir dos CRMs acessíveis da pessoa.
  */
 export default async function AdminLayout({ children }: { children: ReactNode }) {
     const entry = await getAuthEntry()

@@ -32,7 +32,6 @@ import {
     Users,
 } from "lucide-react"
 import { INTEGRATION_VIEW_KEYS } from "@/lib/integrations/catalog"
-import { companyIcon } from "@/lib/companies/identity"
 import type { PermissionKey } from "@/lib/permissions/catalog"
 import { PAGE_TITLES } from "./page-titles"
 import type { NavAreaDef, NavBadgeKey, NavFeatures, NavItemDef, NavSectionDef } from "./types"
@@ -160,20 +159,34 @@ export function hasAdminAccess(canAny: (keys: readonly PermissionKey[]) => boole
 }
 
 /**
- * Menu único fora de um CRM (#12), igual no hub, na administração e no "Meu perfil": Início (`/inicio`), Meus CRMs (um
- * item por CRM acessível, com o ícone do cadastro; some sem empresas) e Administração (os itens de `ADMIN_NAV`,
- * filtrados pela permissão no menu; some sem acesso a nenhuma tela dela).
+ * Menu único fora de um CRM (#12), igual no hub, na administração e no "Meu perfil": Início (`/inicio`), Empresas (um
+ * item por CRM acessível, com o logo da empresa ou, sem logo, o ícone do cadastro, ZC-22; some sem empresas) e
+ * Administração (os itens de `ADMIN_NAV`, filtrados pela permissão no menu; some sem acesso a nenhuma tela dela).
+ * A seção mantém o id `crms` (chave da preferência aberta/fechada salva no navegador).
  */
-export function buildGlobalNav(companies: readonly { slug: string; nome: string; icone?: string }[]): NavSectionDef[] {
+export function buildGlobalNav(companies: readonly GlobalNavCompany[]): NavSectionDef[] {
     return [
         { id: "inicio", items: [{ href: APP_HOME_PATH, label: "Início", title: PAGE_TITLES.home, icon: Home }] },
         {
             id: "crms",
-            label: "Meus CRMs",
-            items: companies.map((company) => ({ href: `/${company.slug}`, label: company.nome, title: company.nome, icon: companyIcon(company.icone) })),
+            label: "Empresas",
+            items: companies.map((company) => ({
+                href: `/${company.slug}`,
+                label: company.nome,
+                title: company.nome,
+                icon: Building2,
+                company: { logoUrl: company.logoUrl ?? null, icone: company.icone },
+            })),
         },
         ...ADMIN_NAV,
     ]
+}
+
+export interface GlobalNavCompany {
+    slug: string
+    nome: string
+    icone?: string
+    logoUrl?: string | null
 }
 
 /** Tira os itens de recursos que a empresa não usa (ex.: Estoque sem fonte de estoque). */

@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils"
 import { badgeLabel } from "../../navigation"
 import type { NavItemDef } from "../../types"
 import { SidebarBadge } from "./SidebarBadge"
+import { SidebarCompanyGlyph } from "./SidebarCompanyGlyph"
 import { SidebarTooltip } from "./SidebarTooltip"
 import { SIDEBAR_FOCUS_RING, sidebarItemVariants } from "./sidebar-styles"
 
@@ -22,7 +23,8 @@ interface SidebarNavItemProps {
 /**
  * Item do menu: movimento do Smart Desk (entra da esquerda, desliza 4px no hover, "afunda" no
  * clique) + anatomia do DS Zaturno; o ativo fica na cor da marca (#188) (ícone 20px, rótulo 14px,
- * `aria-current`, contador com texto para leitor de tela, foco visível, dica quando recolhido).
+ * `aria-current`, contador com texto para leitor de tela, foco visível, dica quando recolhido). Item de empresa
+ * mostra o logo ou o ícone do cadastro (ZC-22).
  */
 export function SidebarNavItem({ item, href, active, collapsed, badgeCount, reduceMotion, onNavigate }: SidebarNavItemProps) {
     const Icon = item.icon
@@ -50,7 +52,7 @@ export function SidebarNavItem({ item, href, active, collapsed, badgeCount, redu
                             collapsed && "justify-center px-0 py-2.5",
                         )}
                     >
-                        <Icon className="h-5 w-5 shrink-0" aria-hidden />
+                        {item.company ? <SidebarCompanyGlyph company={item.company} /> : <Icon className="h-5 w-5 shrink-0" aria-hidden />}
                         {!collapsed && <span className="min-w-0 flex-1 truncate">{item.label}</span>}
                         {item.badge && <SidebarBadge count={badgeCount} label={badgeLabel(item.badge, badgeCount)} collapsed={collapsed} />}
                     </motion.div>

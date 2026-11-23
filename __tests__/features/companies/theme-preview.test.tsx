@@ -40,8 +40,10 @@ describe('aba Tema da empresa (#189)', () => {
     fireEvent.change(screen.getByLabelText('Descrição'), { target: { value: 'Pneus e serviços' } })
     expect(within(preview()).getByText('Pneus e serviços')).toBeTruthy()
     expect(screen.getByText('16/80')).toBeTruthy()
+    // ZC-22: o catálogo é o lucide inteiro (grade virtualizada); a busca acha o ícone e grava o nome do lucide.
+    fireEvent.change(screen.getByLabelText('Buscar ícone'), { target: { value: 'caminhão' } })
     fireEvent.click(screen.getByRole('radio', { name: 'Caminhão' }))
-    expect(within(card()).getByTestId('company-seal-icon').getAttribute('data-icon')).toBe('caminhao')
+    expect(within(card()).getByTestId('company-seal-icon').getAttribute('data-icon')).toBe('truck')
   })
 
   it('fundo do menu Escuro: a moldura do tema Padrão fica escura; Claro e Escuro não mudam', () => {
@@ -51,11 +53,11 @@ describe('aba Tema da empresa (#189)', () => {
     expect(screen.getByTestId('frame-sidebar-light').style.colorScheme).toBe('light')
   })
 
-  it('com logo, o ícone continua escolhível (menu lateral e seletor de CRM); salvar envia só o tema', async () => {
+  it('com logo, o ícone continua escolhível (vale onde não há logo); salvar envia só o tema', async () => {
     const onSubmit = vi.fn()
     render(<CompanyThemeForm target={{ cacheId: "c1", apiBase: "/companies/c1" }} company={{ ...company, logoUrl: 'https://s3/logo.png' }} readOnly={false} saving={false} onSubmit={onSubmit} />)
     expect(screen.getByRole('radiogroup', { name: 'Ícone' })).toBeTruthy()
-    expect(screen.getByText('Aparece no menu lateral e no seletor de CRM. No selo da barra e no cartão do hub, vale o logo.')).toBeTruthy()
+    expect(screen.getByText('Aparece quando a empresa não tem logo: no menu lateral, no seletor de CRM, no selo da barra e no cartão do hub.')).toBeTruthy()
     fireEvent.change(screen.getByLabelText('Descrição'), { target: { value: 'Concessionária' } })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(onSubmit).toHaveBeenCalled())

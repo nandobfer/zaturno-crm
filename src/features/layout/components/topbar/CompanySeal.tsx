@@ -1,9 +1,8 @@
-import { createElement } from "react"
 import { cn } from "@/lib/utils"
-import { companyIcon } from "@/lib/companies/identity"
+import { CompanyIconGlyph } from "@/components/crm/company-icon-glyph"
 
 interface CompanySealProps {
-    /** Logo do cadastro; `null` (ou onde o logo não entra, como o seletor de CRM) usa o ícone. */
+    /** Logo do cadastro; `null` usa o ícone. */
     logoUrl: string | null
     /** Ícone do cadastro (#189); ausente ou desconhecido = prédio. */
     icone?: string | null
@@ -40,7 +39,7 @@ export function CompanySeal({ logoUrl, icone, color, size = "md", className }: C
             className={cn("flex shrink-0 items-center justify-center text-white", SIZES[size], className)}
             style={{ backgroundColor: color ?? "var(--sp-brand-bold-light)" }}
         >
-            {createElement(companyIcon(icone))}
+            <CompanyIconGlyph icone={icone} />
         </span>
     )
 }
