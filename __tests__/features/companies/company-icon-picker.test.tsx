@@ -10,6 +10,7 @@ vi.mock('lucide-react/dynamic', () => ({
 }))
 
 import { CompanyIconPicker } from '@/features/companies/components/theme/CompanyIconPicker'
+import { COMPANY_ICON_OPTIONS } from '@/features/companies/utils/company-icon-search'
 
 function Harness({ initial, onChange = () => {} }: { initial: string; onChange?: (value: string) => void }) {
   const [value, setValue] = useState(initial)
@@ -58,6 +59,20 @@ describe('seletor de ícone da empresa (ZC-22)', () => {
     await waitFor(() => expect(scroller.scrollTop).toBeGreaterThan(0))
     const stops = within(group()).getAllByRole('radio').filter((radio) => radio.getAttribute('tabindex') === '0')
     expect(stops).toHaveLength(1)
+  })
+
+  it('com outra largura (12 colunas), a rolagem inicial usa as colunas medidas, não as 8 padrão', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 600, height: 192, top: 0, left: 0, right: 600, bottom: 192, x: 0, y: 0, toJSON: () => ({}) })
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(192)
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600)
+    render(<Harness initial="zap" />)
+    const index = COMPANY_ICON_OPTIONS.findIndex((option) => option.name === 'zap')
+    const scroller = group().parentElement!
+    await waitFor(() => expect(scroller.scrollTop).toBe(Math.floor(index / 12) * 48))
+    expect(Math.floor(index / 12)).not.toBe(Math.floor(index / 8))
+    // O navegador avisa a rolagem por evento; o happy-dom não, então o teste dispara.
+    fireEvent.scroll(scroller)
+    await waitFor(() => expect(within(group()).getAllByRole('radio').some((radio) => radio.getAttribute('data-icon-option') === 'zap')).toBe(true))
   })
 
   it('rolou para longe do escolhido: a parada de Tab passa ao primeiro botão montado', () => {

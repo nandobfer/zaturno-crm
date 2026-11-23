@@ -55,17 +55,22 @@ export function CompanyIconPicker({ value, onChange, disabled, "aria-labelledby"
     // Uma parada de Tab sempre montada: o escolhido, se a linha dele está na tela; senão, o primeiro botão montado.
     const tabbable = mountedRows.includes(selectedRow) ? selected : options[(mountedRows[0] ?? 0) * columns]?.name
 
-    // Ao abrir, a grade já mostra o ícone gravado (que pode estar no meio do catálogo).
-    const scrolledToSelected = useRef(false)
+    // Ao abrir, a grade já mostra o ícone gravado (que pode estar no meio do catálogo). A linha dele depende das
+    // colunas, medidas depois da primeira pintura: a rolagem é refeita a cada nova medida até a pessoa mexer na grade
+    // (buscar, escolher, usar as setas ou rolar), para não tirar a vista do que ela está olhando.
+    const userMoved = useRef(false)
+    const markUserMoved = () => {
+        userMoved.current = true
+    }
     useEffect(() => {
-        if (scrolledToSelected.current || selectedRow < 0) return
-        scrolledToSelected.current = true
+        if (userMoved.current || selectedRow < 0) return
         // Linhas de altura fixa: a posição é a linha × 48px (o TanStack Virtual acompanha pela rolagem).
         if (scrollRef.current) scrollRef.current.scrollTop = selectedRow * CELL
-    }, [selectedRow])
+    }, [selectedRow, columns])
 
     // Busca nova: a lista recomeça do topo, com os resultados mais relevantes à vista.
     const onSearch = (next: string) => {
+        markUserMoved()
         setTerm(next)
         scrollRef.current?.scrollTo({ top: 0 })
     }
@@ -74,6 +79,7 @@ export function CompanyIconPicker({ value, onChange, disabled, "aria-labelledby"
         const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]
         if (!step) return
         event.preventDefault()
+        markUserMoved()
         const next = (index + step + options.length) % options.length
         const name = options[next]!.name
         pendingFocus.current = name
@@ -107,7 +113,10 @@ export function CompanyIconPicker({ value, onChange, disabled, "aria-labelledby"
                         title={option.label}
                         tabIndex={option.name === tabbable ? 0 : -1}
                         disabled={disabled}
-                        onClick={() => onChange(option.name)}
+                        onClick={() => {
+                            markUserMoved()
+                            onChange(option.name)
+                        }}
                         onKeyDown={(event) => onKeyDown(event, index)}
                         className={cn(
                             "flex h-10 items-center justify-center rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
@@ -143,7 +152,15 @@ export function CompanyIconPicker({ value, onChange, disabled, "aria-labelledby"
             <p className="sr-only" aria-live="polite">
                 {options.length === 1 ? "1 ícone" : `${options.length.toLocaleString("pt-BR")} ícones`}
             </p>
-            <div ref={scrollRef} className="overflow-y-auto pr-1" style={{ maxHeight: CELL * VISIBLE_ROWS }}>
+            <div
+                ref={scrollRef}
+                className="overflow-y-auto pr-1"
+                style={{ maxHeight: CELL * VISIBLE_ROWS }}
+                onWheel={markUserMoved}
+                onTouchMove={markUserMoved}
+                onPointerDown={markUserMoved}
+                onKeyDown={markUserMoved}
+            >
                 {options.length === 0 ? (
                     <p className="py-6 text-center text-sm text-muted-foreground">Nenhum ícone encontrado.</p>
                 ) : (
