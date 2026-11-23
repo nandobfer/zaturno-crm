@@ -274,6 +274,12 @@ relatório). Mostra meta/realizado/ritmo/status da campanha inteira e só a cont
 vendedor ("Você: R$ …" na financeira, "Você: N clientes convertidos" na conversão), nunca números
 de outros vendedores. Sem campanha, o bloco não aparece.
 
+## Guia de primeiros passos (ZC-24)
+
+A tela tem um guia de fábrica (`modules/guides.md`). Elementos identificados: `dashboard.abas` (barra de abas),
+`dashboard.aba.<aba>` (uma por aba, com a permissão dela; o guia pula as que o perfil não vê), `dashboard.filtros` e
+`dashboard.painel` (gráficos e indicadores da aba aberta).
+
 ## Estados
 
 Cada aba tem a sua consulta (TanStack Query, `["dashboard", slug, endpoint, filtros]`) e o seu

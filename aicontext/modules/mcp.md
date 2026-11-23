@@ -460,6 +460,18 @@ pelo WhatsApp.
 | Ferramenta | Risco | Permissão (qualquer uma) | Rota espelhada |
 |---|---|---|---|
 | `auditoria_listar` | leitura | `audit.view` | `GET /api/audit-logs` |
+
+### Guias de primeiros passos (`guias`, ZC-24)
+
+| Ferramenta | Risco | Permissão | Rota espelhada |
+|---|---|---|---|
+| `guias_listar` · `guias_detalhar` · `guias_versao_detalhar` · `guias_rotas_listar` · `guias_elementos_listar` | leitura | `integrations.guides.view` | `GET /api/integrations/guides/{guias,guias/{id},guias/{id}/versoes/{versao},rotas,elementos}` |
+| `guias_criar` · `guias_editar_rascunho` · `guias_descartar_rascunho` · `guias_publicar` · `guias_ativar_versao` · `guias_alterar_status` | escrita | `integrations.guides.edit` | `POST/PUT/DELETE/PATCH /api/integrations/guides/guias/**` |
+| `guias_arquivar` | destrutiva | `integrations.guides.edit` | `PATCH /api/integrations/guides/guias/{id}` (`arquivado: true`) |
+
+O realce na tela da pessoa (`tela_destacar`) é ferramenta própria do assistente, fora do MCP: cliente MCP não tem
+navegador. Detalhes em `modules/guides.md`.
+
 ## O que fica fora do MCP, e por quê
 
 | Fora | Motivo |
@@ -471,7 +483,7 @@ pelo WhatsApp.
 | Gravação de configurações (`settings/**`), Agente Vendedor, configuração do Garimpeiro, número e templates do WhatsApp | Configuração sensível, segredos da Meta e custo de IA; candidatas a evolução com escopo próprio |
 | Edição de perfis (`roles` POST/PUT/DELETE, membros, ordem) | Escalada de privilégio |
 | Cadastro de usuário (`POST /api/users`) | Definiria e-mail e senha de login de uma conta nova: acesso que sobrevive à revogação do token. Editar e excluir usuários existentes continuam (sem senha nem e-mail) |
-| Integrações (`integrations/**`, `ai/**`, `engramind/**`) | Segredos de servidor |
+| Integrações (`integrations/**`, `ai/**`, `engramind/**`) | Segredos de servidor. Única exceção: `integrations/guides/**` (Guias, ZC-24), que não guarda segredo; o `FORBIDDEN_PATHS` do teste do registry guarda o padrão |
 | Tokens (`users/me/api-tokens`, tokens da API de entrada) | Token não cria nem perpetua token |
 | Conta própria (`users/me/*`), `view-as/**`, Aprender, Pusher, rotinas, webhooks, API de entrada, storage, CEP | Da pessoa na tela, ou não é operação de CRM |
 

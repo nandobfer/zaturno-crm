@@ -34,6 +34,14 @@ ajuste automático na leitura) registra a entidade `PlanoEmpresa` ("Plano da emp
 empresa) com a ação `ATUALIZAR`; o ajuste automático grava `userId: "system"` e `dadosNovos.motivo`. A gravação dos
 planos continua em `PlanosPlataforma`/`ATUALIZAR` (agora com os limiares) — `modules/company-plan.md`.
 
+## Guias de primeiros passos (ZC-24)
+
+Entidades `GuiaPrimeirosPassos` ("Guia de primeiros passos", global) e `DestaqueTela` ("Destaque na tela", com a
+empresa aberta quando há). Ações novas: `ATIVAR`, `DESATIVAR`, `ATIVAR_VERSAO` ("Tornar ativa", de/para) e `DESTACAR`
+(realce pedido pelo agente); o guia usa também `CRIAR`, `ATUALIZAR` (rascunho), `PUBLICAR`, `ARQUIVAR` e `RESTAURAR`.
+O antes/depois vai resumido (versão, título, passos, elementos, `reexibir`, notas). Origem `mcp`/`assistente` como nas
+demais — `modules/guides.md`.
+
 ## Filtros (na URL, `useUrlFilters`)
 
 | Parâmetro URL | Filtro | Origem das opções |
