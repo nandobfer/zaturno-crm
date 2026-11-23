@@ -29,10 +29,10 @@ const TABS: IntegrationTabDef<GarimpeiroTab>[] = [
  * as abas Sinais e pesos, Classes, Recompra e Indicação (mesmo padrão do Agente Vendedor). Trocar de
  * aba com alterações não salvas pede confirmação. Cada aba no caminho (`/{empresa}/configuracoes/garimpeiro/<aba>`, ZC-27).
  */
-export function GarimpeiroSettingsTab({ secao }: { secao: string | null }) {
+export function GarimpeiroSettingsTab() {
     const settings = useGarimpeiroSettings()
     const slug = useCompanySlug()
-    const route = useTabRoute<GarimpeiroTab>(settingsPath(slug, "garimpeiro"), GARIMPEIRO_TABS, secao)
+    const route = useTabRoute<GarimpeiroTab>(settingsPath(slug, "garimpeiro"), GARIMPEIRO_TABS)
     const tab = route.active
     const [dirty, setDirty] = useState(false)
     const onDirtyChange = useCallback((value: boolean) => setDirty(value), [])

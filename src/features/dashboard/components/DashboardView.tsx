@@ -31,10 +31,10 @@ import { guideTarget } from "@/features/guides/catalog/targets"
  * (comuns às abas) e a última aba lembrada entre sessões para o caminho-base.
  * `agentInUse` (resolvido no servidor): a empresa usa o Agente Vendedor, então a aba dele existe.
  */
-export function DashboardView({ agentInUse = false, aba = null }: { agentInUse?: boolean; aba?: string | null }) {
+export function DashboardView({ agentInUse = false }: { agentInUse?: boolean }) {
     const { can, isLoading } = usePermissions()
     const tabs = useMemo(() => (isLoading ? null : dashboardTabs(can, { agentInUse })), [can, isLoading, agentInUse])
-    const { active, go: selectTab } = useDashboardTab(useCompanySlug(), tabs, aba)
+    const { active, go: selectTab } = useDashboardTab(useCompanySlug(), tabs)
     useDashboardAppearanceRealtime()
     const [filters, setFilters] = useDashboardFilters()
     const campaigns = useDashboardCampaignOptions(!isLoading && can("campaigns.view"))

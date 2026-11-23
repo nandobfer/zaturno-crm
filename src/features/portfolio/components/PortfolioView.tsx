@@ -27,13 +27,13 @@ import { PAGE_TITLES } from "@/features/layout/page-titles"
  * Bolsão", a aba Bolsão com o total. Cada aba no caminho (`/{empresa}/carteira/carteira|bolsao`, ZC-27); a base
  * redireciona para a primeira e o endereço antigo `?aba=bolsao` para a do Bolsão.
  */
-export function PortfolioView({ aba }: { aba: string | null }) {
+export function PortfolioView() {
     const { can } = usePermissions()
     const canBolsao = can("conversations.bolsao")
     // "Pedir mais clientes" (issue #88): no topo e, para quem não vê o Bolsão, na carteira vazia.
     const canRequestMore = can("clients.portfolio.request_more")
     const [requestsOpen, setRequestsOpen] = useState(false)
-    const { active: tab, go: setTab } = usePortfolioTab(useCompanySlug(), aba)
+    const { active: tab, go: setTab } = usePortfolioTab(useCompanySlug())
     // Total da aba: o Bolsão inteiro da pessoa (a mesma consulta da aba sem filtros).
     const bolsao = useClientBolsao(DEFAULT_CLIENT_BOLSAO_FILTERS, canBolsao)
     const bolsaoTotal = bolsao.data?.pages[0]?.total

@@ -41,7 +41,7 @@ const TABS: IntegrationTabDef<AgentTab>[] = [
  * abas da configuração da empresa, cada uma no caminho (`/{empresa}/configuracoes/agente/<aba>`, ZC-27). Trocar de aba
  * com alterações não salvas pede confirmação.
  */
-export function SalesAgentSettingsTab({ secao }: { secao: string | null }) {
+export function SalesAgentSettingsTab() {
     const slug = useCompanySlug()
     const router = useRouter()
     const { data: me } = useCurrentUser()
@@ -49,7 +49,7 @@ export function SalesAgentSettingsTab({ secao }: { secao: string | null }) {
     const settings = useSalesAgentSettings()
     useSalesAgentRealtime()
     const cards = useKnowledgeCards(Boolean(settings.data?.config.conhecimento.familiaAtributo))
-    const route = useTabRoute<AgentTab>(settingsPath(slug, "agente"), TAB_IDS, secao)
+    const route = useTabRoute<AgentTab>(settingsPath(slug, "agente"), TAB_IDS)
     const tab = route.active
     const [dirty, setDirty] = useState(false)
     const onDirtyChange = useCallback((value: boolean) => setDirty(value), [])

@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect, type ComponentType } from "react"
-import { useRouter } from "next/navigation"
 import { AnimatePresence, motion } from "framer-motion"
 import { BarChart3, Bell, Bot, Briefcase, ClipboardList, Database, FileSignature, MessageCircle, Package, Pickaxe, Sparkles, Target, type LucideIcon } from "lucide-react"
 import { Tabs, TabsContent, TabsTrigger } from "@/components/ui/tabs"
@@ -45,7 +44,7 @@ const ICONS: Record<SettingsTab, LucideIcon> = {
 }
 
 /** Conteúdo de cada aba; as de sub-abas recebem a sub-aba do caminho. */
-const PANELS: Record<SettingsTab, ComponentType<{ secao: string | null }>> = {
+const PANELS: Record<SettingsTab, ComponentType> = {
     whatsapp: WhatsAppSettingsTab,
     fontes: DataSourcesTab,
     ficha: ClientProfileTab,
@@ -60,29 +59,22 @@ const PANELS: Record<SettingsTab, ComponentType<{ secao: string | null }>> = {
     garimpeiro: GarimpeiroSettingsTab,
 }
 
-interface SettingsViewProps {
-    /** Aba do caminho (`/{empresa}/configuracoes/<aba>`); `null` no caminho-base, que redireciona. */
-    aba: string | null
-    /** Sub-aba do caminho (`/{empresa}/configuracoes/whatsapp/templates`). */
-    secao?: string | null
-}
-
 /**
  * Configurações da empresa (ZC-27): cada aba tem caminho próprio, visível pela permissão. O caminho-base, aba
  * desconhecida ou sem permissão redirecionam para a primeira aba visível; o endereço antigo `?secao=<aba>` redireciona
- * para o caminho da aba. Trocar de aba é navegar (voltar e avançar trocam de aba).
+ * para o caminho da aba. Trocar de aba muda a URL e o histórico (voltar e avançar trocam de aba); as sub-abas
+ * (`/{empresa}/configuracoes/whatsapp/templates`) são lidas do caminho pela própria aba.
  */
-export function SettingsView({ aba, secao = null }: SettingsViewProps) {
+export function SettingsView() {
     const { canAny, isLoading } = usePermissions()
     const slug = useCompanySlug()
-    const router = useRouter()
     const visible = isLoading ? null : visibleScreenTabs(SETTINGS_TABS, canAny)
-    const { active: tab, go } = useTabRoute<SettingsTab>(settingsPath(slug), visible, aba, { legacyParam: "secao" })
+    const { active: tab, rest, go } = useTabRoute<SettingsTab>(settingsPath(slug), visible, { legacyParam: "secao" })
     // Sub-aba em aba que não tem sub-abas: volta para a própria aba.
-    const stray = tab && secao && !SETTINGS_SUB_TABS[tab] ? settingsPath(slug, tab) : null
+    const stray = tab && rest.length > 0 && !SETTINGS_SUB_TABS[tab] ? settingsPath(slug, tab) : null
     useEffect(() => {
-        if (stray) router.replace(stray, { scroll: false })
-    }, [stray, router])
+        if (stray) window.history.replaceState(null, "", stray)
+    }, [stray])
 
     const Panel = tab ? PANELS[tab] : null
 
@@ -112,7 +104,7 @@ export function SettingsView({ aba, secao = null }: SettingsViewProps) {
                         {Panel && (
                             <TabsContent value={tab} className="mt-4" key={tab}>
                                 <motion.div {...tabMotionProps}>
-                                    <Panel secao={secao} />
+                                    <Panel />
                                 </motion.div>
                             </TabsContent>
                         )}

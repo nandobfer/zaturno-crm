@@ -6,10 +6,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AxiosError, AxiosHeaders } from 'axios'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { framerMotionMock } from '../../../helpers/framer-motion'
+import { tabRouter } from '../../../helpers/tab-route'
 import type { WhatsAppNumberDto } from '@/features/whatsapp/numbers/types'
 import type { WhatsAppTemplateDto, WhatsAppTemplateListDto } from '@/features/settings/types'
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), post: vi.fn(), delete: vi.fn(), can: vi.fn(), push: vi.fn(), replace: vi.fn(), query: '', success: vi.fn(), error: vi.fn() }))
+const mocks = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), post: vi.fn(), delete: vi.fn(), can: vi.fn(), success: vi.fn(), error: vi.fn() }))
 
 vi.mock('framer-motion', () => framerMotionMock())
 vi.mock('@/lib/api', async (importOriginal) => {
@@ -21,7 +22,7 @@ vi.mock('sonner', () => ({ toast: { success: mocks.success, error: mocks.error, 
 vi.mock('@/lib/pusher/useCompanyRealtime', () => ({ useCompanyRealtime: vi.fn() }))
 vi.mock('@/features/companies/hooks/useCompanySlug', () => ({ useCompanySlug: () => 'orbita' }))
 vi.mock('@/features/users/hooks/usePermissions', () => ({ usePermissions: () => ({ can: mocks.can }) }))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push, replace: mocks.replace }), useSearchParams: () => new URLSearchParams(mocks.query), usePathname: () => '/orbita/configuracoes/whatsapp' }))
+vi.mock('next/navigation', async () => (await import('../../../helpers/tab-route')).nextNavigationMock())
 
 import { WhatsAppSettingsTab } from '@/features/settings/components/whatsapp/WhatsAppSettingsTab'
 
@@ -43,11 +44,12 @@ const ok = <T,>(data: T) => ({ data: { success: true, data } })
 const axiosError = (status: number, body: Record<string, unknown>) =>
   new AxiosError('erro', String(status), undefined, undefined, { status, statusText: '', headers: {}, config: { headers: new AxiosHeaders() }, data: { success: false, ...body } })
 
-function renderTab(secao: string | null = 'numero') {
+function renderTab(secao: string | null = 'numero', query = '') {
+  tabRouter.reset(`/orbita/configuracoes/whatsapp${secao ? `/${secao}` : ''}${query}`)
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={queryClient}>
-      <WhatsAppSettingsTab secao={secao} />
+      <WhatsAppSettingsTab />
     </QueryClientProvider>,
   )
   return queryClient
@@ -64,7 +66,6 @@ function mockGet(number: WhatsAppNumberDto | null) {
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.can.mockReturnValue(true)
-  mocks.query = ''
 })
 afterEach(() => cleanup())
 
@@ -172,7 +173,7 @@ describe('aba WhatsApp — templates', () => {
     expect(await screen.findByText('oferta_semana')).toBeTruthy()
     expect(screen.getByText('aviso_entrega')).toBeTruthy()
     fireEvent.click(screen.getAllByRole('button', { name: /Novo template/ })[0]!)
-    expect(mocks.push).toHaveBeenCalledWith('/orbita/configuracoes/whatsapp/templates/novo')
+    expect(tabRouter.routerPush).toHaveBeenCalledWith('/orbita/configuracoes/whatsapp/templates/novo')
   })
 
   it('sem permissão de templates: sem "Novo template" e "Sincronizar" desabilitado', async () => {
@@ -188,18 +189,17 @@ describe('aba WhatsApp — templates', () => {
     mockGet(NUMBER)
     renderTab('numero')
     fireEvent.click(await screen.findByRole('tab', { name: /Templates/ }))
-    expect(mocks.push).toHaveBeenCalledWith('/orbita/configuracoes/whatsapp/templates', { scroll: false })
+    expect(tabRouter.push).toHaveBeenCalledWith('/orbita/configuracoes/whatsapp/templates')
+    expect(await screen.findByText('oferta_semana')).toBeTruthy()
   })
 
   it('sem sub-aba, ou Templates sem número, redireciona para Número da empresa; ?aba=templates antigo vai para Templates', async () => {
     mockGet(null)
     renderTab('templates')
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/orbita/configuracoes/whatsapp/numero', { scroll: false }))
+    await waitFor(() => expect(tabRouter.replace).toHaveBeenCalledWith('/orbita/configuracoes/whatsapp/numero'))
     cleanup()
-    mocks.replace.mockReset()
     mockGet(NUMBER)
-    mocks.query = 'aba=templates'
-    renderTab(null)
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/orbita/configuracoes/whatsapp/templates', { scroll: false }))
+    renderTab(null, '?aba=templates')
+    await waitFor(() => expect(tabRouter.replace).toHaveBeenCalledWith('/orbita/configuracoes/whatsapp/templates'))
   })
 })

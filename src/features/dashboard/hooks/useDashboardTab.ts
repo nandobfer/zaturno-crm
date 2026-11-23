@@ -43,9 +43,9 @@ function remember(tab: DashboardTab) {
  * primeira; `?aba=` (endereço antigo, ex.: o do Agente Vendedor) redireciona para o caminho da aba.
  * `tabs` é `null` enquanto as permissões carregam.
  */
-export function useDashboardTab(slug: string, tabs: readonly DashboardTab[] | null, requested: string | null): TabRoute<DashboardTab> {
+export function useDashboardTab(slug: string, tabs: readonly DashboardTab[] | null): TabRoute<DashboardTab> {
     const remembered = useSyncExternalStore(subscribe, readRemembered, () => null)
-    const route = useTabRoute<DashboardTab>(dashboardPath(slug), tabs, requested, { legacyParam: DASHBOARD_TAB_PARAM, keepQuery: true, preferred: remembered })
+    const route = useTabRoute<DashboardTab>(dashboardPath(slug), tabs, { legacyParam: DASHBOARD_TAB_PARAM, keepQuery: true, preferred: remembered })
     const { active } = route
     useEffect(() => {
         if (active && active !== readRemembered()) remember(active)

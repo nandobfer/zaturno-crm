@@ -4,8 +4,7 @@ import { SettingsView } from "@/features/settings/components/SettingsView"
 
 export const metadata: Metadata = { title: PAGE_TITLES.settings }
 
-/** Uma aba das Configurações (`/{empresa}/configuracoes/whatsapp`); aba desconhecida ou sem permissão redireciona. */
-export default async function ConfiguracoesAbaPage({ params }: { params: Promise<{ aba: string }> }) {
-    const { aba } = await params
-    return <SettingsView aba={aba} />
+/** Uma aba das Configurações (`/{empresa}/configuracoes/whatsapp`, ZC-27): a tela lê a aba do caminho e redireciona a desconhecida ou sem permissão. */
+export default function ConfiguracoesAbaPage() {
+    return <SettingsView />
 }

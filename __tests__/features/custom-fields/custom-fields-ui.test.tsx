@@ -5,7 +5,7 @@ import { fireEvent, render, screen } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { CustomFieldDto } from "@/features/custom-fields/types"
 import { framerMotionMock } from "../../helpers/framer-motion"
-import { RoutedTab, tabRouter } from "../../helpers/tab-route"
+import { tabRouter } from "../../helpers/tab-route"
 
 const mocks = vi.hoisted(() => ({ create: vi.fn(), can: vi.fn(), settings: vi.fn(), active: vi.fn(), archive: vi.fn(), reorder: vi.fn(), panels: vi.fn(), toast: vi.fn() }))
 vi.mock("next/navigation", async () => (await import("../../helpers/tab-route")).nextNavigationMock())
@@ -79,7 +79,7 @@ beforeEach(() => {
 })
 
 const BASE = "/acme/configuracoes/ficha"
-const renderTab = () => render(<RoutedTab base={BASE}>{(secao) => <ClientProfileTab secao={secao} />}</RoutedTab>)
+const renderTab = () => render(<ClientProfileTab />)
 beforeEach(() => tabRouter.reset(BASE))
 
 // Abas do Radix (DS) trocam no mouseDown.
@@ -95,8 +95,8 @@ describe("aba Ficha do cliente", () => {
         expect(screen.getByText("Card da situação de compra")).toBeTruthy()
         expect(screen.queryByText("Dados do ERP")).toBeNull()
         // Cada sub-aba no caminho (ZC-27): a base redireciona para a da fonte; trocar navega.
-        expect(tabRouter.replace).toHaveBeenCalledWith(`${BASE}/fonte`, { scroll: false })
-        expect(tabRouter.push).toHaveBeenCalledWith(`${BASE}/situacao`, { scroll: false })
+        expect(tabRouter.replace).toHaveBeenCalledWith(`${BASE}/fonte`)
+        expect(tabRouter.push).toHaveBeenCalledWith(`${BASE}/situacao`)
     })
 
     it("Dados do ERP: um interruptor por coluna; ligado = campo ativo, com o aviso da permissão própria", () => {

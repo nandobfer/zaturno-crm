@@ -22,13 +22,13 @@ import { TemplatesTab } from "./templates/TemplatesTab"
  * leitura) e "Templates" (da WABA desse número, só com número cadastrado). Cada uma no caminho
  * (`/{empresa}/configuracoes/whatsapp/numero|templates`, ZC-27); o endereço antigo `?aba=templates` redireciona.
  */
-export function WhatsAppSettingsTab({ secao }: { secao: string | null }) {
+export function WhatsAppSettingsTab() {
     const { can } = usePermissions()
     const slug = useCompanySlug()
     const { data: number, isLoading, isError, error, refetch } = useWhatsAppNumber()
     useWhatsAppNumberRealtime()
     const visible: WhatsAppTab[] | null = isLoading || number === undefined ? null : number ? ["numero", "templates"] : ["numero"]
-    const { active: tab, go } = useTabRoute<WhatsAppTab>(settingsPath(slug, "whatsapp"), visible, secao, { legacyParam: "aba" })
+    const { active: tab, go } = useTabRoute<WhatsAppTab>(settingsPath(slug, "whatsapp"), visible, { legacyParam: "aba" })
 
     if (isLoading || (!isError && number !== undefined && !tab)) {
         return (

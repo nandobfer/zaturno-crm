@@ -5,7 +5,7 @@ import { GUIDE_ROUTES, routeHref } from '@/features/guides/catalog/routes'
 import { GUIDE_TARGETS, dashboardTabGuideId, guideTargetById, menuItemGuideId, targetsForRoute } from '@/features/guides/catalog/targets'
 import { FACTORY_GUIDES } from '@/features/guides/factory-content'
 import { guideContentSchema } from '@/features/guides/schemas'
-import { matchGuideRoute } from '@/features/guides/utils/route-match'
+import { matchGuideRoute, screenKeyOf } from '@/features/guides/utils/route-match'
 import { RESERVED_SLUGS } from '@/lib/companies/reserved-slugs'
 import { TAB_ROUTE_GROUPS, guideRouteChain } from '@/features/guides/catalog/tab-routes'
 
@@ -81,6 +81,15 @@ describe('catálogo de rotas dos guias (ZC-24)', () => {
     expect(GUIDE_ROUTES.find((route) => route.padrao === '/{empresa}/configuracoes/whatsapp')?.titulo).toBe('Configurações › WhatsApp')
     expect(guideRouteChain('/{empresa}/configuracoes/whatsapp/templates')).toEqual(['/{empresa}/configuracoes/whatsapp/templates', '/{empresa}/configuracoes/whatsapp', '/{empresa}/configuracoes'])
     expect(guideRouteChain('/{empresa}/campanhas/{id}/envios')).toEqual(['/{empresa}/campanhas/{id}/envios'])
+  })
+
+  it('chave da tela sem os segmentos de aba: trocar de aba não remonta a página', () => {
+    expect(screenKeyOf('/acme/configuracoes/whatsapp/templates')).toBe('/acme/configuracoes')
+    expect(screenKeyOf('/acme/configuracoes/fontes')).toBe('/acme/configuracoes')
+    expect(screenKeyOf('/acme/configuracoes')).toBe('/acme/configuracoes')
+    expect(screenKeyOf('/acme/dashboard/resultados')).toBe('/acme/dashboard')
+    expect(screenKeyOf('/acme/configuracoes/whatsapp/templates/novo')).toBe('/acme/configuracoes/whatsapp/templates/novo')
+    expect(screenKeyOf('/acme/campanhas/c1/envios')).toBe('/acme/campanhas/c1/envios')
   })
 
   it('pathname → padrão: slug vira {empresa}, estático vence dinâmico e reservado não é empresa', () => {

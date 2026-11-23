@@ -35,7 +35,7 @@ vi.mock('@/lib/auth/server', () => ({ getCompanyContext: mocks.companyContext })
 vi.mock('@/lib/pusher/useCompanyRealtime', () => ({ useCompanyRealtime: vi.fn(), useCompanyChannels: () => [] }))
 
 import { DashboardView } from '@/features/dashboard/components/DashboardView'
-import { RoutedTab, tabRouter } from '../../helpers/tab-route'
+import { tabRouter } from '../../helpers/tab-route'
 import { DashboardScreen } from '@/features/dashboard/components/DashboardScreen'
 import { DASHBOARD_TAB_STORAGE_KEY } from '@/features/dashboard/utils/tabs'
 import type { CampaignReportDto, CampaignReportGoalDto, CampaignsDashboardDto, MyCampaignGoalsDto, MyDayDto, MyResultsDto, ResultsDto, SalesAgentDashboardDto } from '@/features/dashboard/types'
@@ -133,7 +133,7 @@ function renderView(agentInUse = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <RoutedTab base="/acme/dashboard">{(aba) => <DashboardView agentInUse={agentInUse} aba={aba} />}</RoutedTab>
+      <DashboardView agentInUse={agentInUse} />
     </QueryClientProvider>,
   )
 }
@@ -393,7 +393,7 @@ describe('última aba lembrada', () => {
     expect(selectedTab()).toBe('Resultados')
     expect(tabRouter.path).toBe('/acme/dashboard/resultados')
     fireEvent.click(screen.getByRole('tab', { name: 'Campanhas' }))
-    expect(tabRouter.push).toHaveBeenCalledWith('/acme/dashboard/campanhas', { scroll: false })
+    expect(tabRouter.push).toHaveBeenCalledWith('/acme/dashboard/campanhas')
     expect(window.localStorage.getItem(DASHBOARD_TAB_STORAGE_KEY)).toBe('campanhas')
     expect(selectedTab()).toBe('Campanhas')
   })
@@ -409,7 +409,7 @@ describe('última aba lembrada', () => {
     // A aba aberta pelo caminho (Time) passou a ser a lembrada: é para ela que a aba proibida redireciona.
     tabRouter.reset('/acme/dashboard/base')
     renderView()
-    expect(tabRouter.replace).toHaveBeenCalledWith('/acme/dashboard/time', { scroll: false })
+    expect(tabRouter.replace).toHaveBeenCalledWith('/acme/dashboard/time')
   })
 
   it('aba salva que o cargo não permite cai na primeira disponível', () => {
@@ -570,7 +570,6 @@ describe('conteúdo das abas', () => {
 describe('página do dashboard', () => {
   it('slug inexistente ou sem acesso resulta em 404', async () => {
     mocks.companyContext.mockResolvedValue(null)
-    await expect(DashboardScreen({ slug: 'nao-existe', aba: null })).rejects.toThrow('NEXT_NOT_FOUND')
-    await expect(DashboardScreen({ slug: 'nao-existe', aba: 'resultados' })).rejects.toThrow('NEXT_NOT_FOUND')
+    await expect(DashboardScreen({ slug: 'nao-existe' })).rejects.toThrow('NEXT_NOT_FOUND')
   })
 })

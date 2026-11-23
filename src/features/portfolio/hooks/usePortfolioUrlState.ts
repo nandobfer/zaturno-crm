@@ -56,10 +56,10 @@ const BOLSAO_SCHEMA: UrlFilterSchema<BolsaoTabFilters> = {
  * Aba ativa pelo caminho (`/{empresa}/carteira/<aba>`, ZC-27): a base e o endereço antigo `?aba=` redirecionam; sem
  * "Ver o Bolsão", o Bolsão cai na carteira.
  */
-export function usePortfolioTab(slug: string, requested: string | null) {
+export function usePortfolioTab(slug: string) {
     const { canAny, isLoading } = usePermissions()
     const visible = isLoading ? null : visibleScreenTabs(PORTFOLIO_SCREEN_TABS, canAny)
-    return useTabRoute<PortfolioTab>(`/${slug}/carteira`, visible, requested, { legacyParam: "aba" })
+    return useTabRoute<PortfolioTab>(`/${slug}/carteira`, visible, { legacyParam: "aba" })
 }
 
 /**

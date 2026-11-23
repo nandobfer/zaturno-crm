@@ -11,7 +11,7 @@ import { DashboardView } from "./DashboardView"
  * Tela do dashboard (servidor), no caminho-base e em cada aba (`/{empresa}/dashboard/<aba>`, ZC-27). Sem filial
  * vinculada quando o cargo restringe por filial, mostra o estado de escopo vazio em vez de números.
  */
-export async function DashboardScreen({ slug, aba }: { slug: string; aba: string | null }) {
+export async function DashboardScreen({ slug }: { slug: string }) {
     const ctx = await getCompanyContext(slug)
     if (!ctx) notFound()
     const scope = await ctx.scope("dashboard.view")
@@ -30,7 +30,7 @@ export async function DashboardScreen({ slug, aba }: { slug: string; aba: string
     return (
         <div style={companyChartStyle(ctx.company.cores)} className="space-y-6">
             {heading}
-            <DashboardView agentInUse={agentInUse} aba={aba} />
+            <DashboardView agentInUse={agentInUse} />
         </div>
     )
 }

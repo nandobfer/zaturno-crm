@@ -45,10 +45,10 @@ function Panel({ value, children }: { value: PortfoliosTab; children: ReactNode 
  * pendências (perto de voltar ao Bolsão e pedidos) e o Bolsão. Cada aba no caminho (`/{empresa}/carteiras/<aba>`,
  * ZC-27); a base e o endereço antigo `?aba=` redirecionam. Troca animada.
  */
-export function PortfoliosView({ aba }: { aba: string | null }) {
+export function PortfoliosView() {
     const { can } = usePermissions()
     const canBolsao = can("conversations.bolsao")
-    const { active: tab, go: setTab } = usePortfoliosTab(useCompanySlug(), aba)
+    const { active: tab, go: setTab } = usePortfoliosTab(useCompanySlug())
     const pending = usePending()
     const bolsao = useClientBolsao(DEFAULT_CLIENT_BOLSAO_FILTERS, canBolsao)
     usePortfoliosRealtime()

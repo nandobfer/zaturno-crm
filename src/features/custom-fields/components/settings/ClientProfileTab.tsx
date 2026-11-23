@@ -38,7 +38,7 @@ function sourceNameOf(data: FieldSettings): string | undefined {
  * e "Situação de compra" (empresa e filiais). Alterar com `settings.clientprofile.manage`; só ver com `.view`.
  * Cada sub-aba no caminho (`/{empresa}/configuracoes/ficha/fonte|campos|situacao`, ZC-27).
  */
-export function ClientProfileTab({ secao }: { secao: string | null }) {
+export function ClientProfileTab() {
     const slug = useCompanySlug()
     const { can } = usePermissions()
     const canManage = can("settings.clientprofile.manage")
@@ -47,7 +47,7 @@ export function ClientProfileTab({ secao }: { secao: string | null }) {
     const [editing, setEditing] = useState<CustomFieldDto | "novo" | null>(null)
     const sourceName = data ? sourceNameOf(data) : undefined
     const visible: FichaTab[] | null = isLoading || !data ? null : [...(sourceName ? ["fonte" as const] : []), "campos", "situacao"]
-    const { active: tab, go } = useTabRoute<FichaTab>(settingsPath(slug, "ficha"), visible, secao)
+    const { active: tab, go } = useTabRoute<FichaTab>(settingsPath(slug, "ficha"), visible)
 
     if (isLoading || (data && !tab)) {
         return (

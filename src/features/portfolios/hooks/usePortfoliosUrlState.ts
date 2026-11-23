@@ -27,10 +27,10 @@ const FILTERS_SCHEMA: UrlFilterSchema<PortfoliosClientsFilters> = {
  * Aba ativa pelo caminho (`/{empresa}/carteiras/<aba>`, ZC-27): a base e o endereço antigo `?aba=` redirecionam
  * (mantendo os filtros); sem "Ver o Bolsão", o Bolsão cai em Clientes.
  */
-export function usePortfoliosTab(slug: string, requested: string | null) {
+export function usePortfoliosTab(slug: string) {
     const { canAny, isLoading } = usePermissions()
     const visible = isLoading ? null : visibleScreenTabs(PORTFOLIOS_SCREEN_TABS, canAny)
-    return useTabRoute<PortfoliosTab>(portfoliosPath(slug), visible, requested, { legacyParam: "aba" })
+    return useTabRoute<PortfoliosTab>(portfoliosPath(slug), visible, { legacyParam: "aba" })
 }
 
 export const portfoliosPath = (slug: string, tab?: PortfoliosTab) => `/${slug}/carteiras${tab ? `/${tab}` : ""}`

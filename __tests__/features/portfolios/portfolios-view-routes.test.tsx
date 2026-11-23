@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { framerMotionMock } from '../../helpers/framer-motion'
-import { RoutedTab, tabRouter } from '../../helpers/tab-route'
+import { tabRouter } from '../../helpers/tab-route'
 
 const mocks = vi.hoisted(() => ({ perms: new Set<string>() }))
 
@@ -24,7 +24,7 @@ import { PortfoliosView } from '@/features/portfolios/components/PortfoliosView'
 import { fulfillHref } from '@/features/portfolios/components/pending/PendingTab'
 
 const BASE = '/acme/carteiras'
-const renderView = () => render(<RoutedTab base={BASE}>{(aba) => <PortfoliosView aba={aba} />}</RoutedTab>)
+const renderView = () => render(<PortfoliosView />)
 
 beforeEach(() => {
   mocks.perms = new Set(['portfolios.view', 'conversations.bolsao'])
@@ -35,7 +35,7 @@ afterEach(cleanup)
 describe('Carteiras — cada aba no caminho (ZC-27)', () => {
   it('a base abre Clientes; trocar de aba navega e mostra a aba', () => {
     renderView()
-    expect(tabRouter.replace).toHaveBeenCalledWith(`${BASE}/clientes`, { scroll: false })
+    expect(tabRouter.replace).toHaveBeenCalledWith(`${BASE}/clientes`)
     expect(screen.getByText('Aba Clientes')).toBeTruthy()
     fireEvent.click(screen.getByRole('tab', { name: /Pendências/ }))
     expect(tabRouter.path).toBe(`${BASE}/pendencias`)
@@ -45,13 +45,13 @@ describe('Carteiras — cada aba no caminho (ZC-27)', () => {
   it('endereço antigo ?aba=bolsao vai para /bolsao com os filtros; sem "Ver o Bolsão" cai em Clientes', () => {
     tabRouter.reset(`${BASE}?aba=bolsao&pedido=p1`)
     renderView()
-    expect(tabRouter.replace).toHaveBeenCalledWith(`${BASE}/bolsao?pedido=p1`, { scroll: false })
+    expect(tabRouter.replace).toHaveBeenCalledWith(`${BASE}/bolsao?pedido=p1`)
     expect(screen.getByText('Aba Bolsão')).toBeTruthy()
     cleanup()
     mocks.perms = new Set(['portfolios.view'])
     tabRouter.reset(`${BASE}/bolsao`)
     renderView()
-    expect(tabRouter.replace).toHaveBeenCalledWith(`${BASE}/clientes`, { scroll: false })
+    expect(tabRouter.replace).toHaveBeenCalledWith(`${BASE}/clientes`)
     expect(screen.queryByRole('tab', { name: /Bolsão/ })).toBeNull()
   })
 

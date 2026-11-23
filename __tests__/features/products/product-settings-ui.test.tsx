@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { framerMotionMock } from '../../helpers/framer-motion'
-import { RoutedTab, tabRouter } from '../../helpers/tab-route'
+import { tabRouter } from '../../helpers/tab-route'
 import type { PaymentConditionDto } from '@/features/products/types'
 
 const mocks = vi.hoisted(() => ({ can: vi.fn(), conditions: vi.fn(), archive: vi.fn(), create: vi.fn(), fields: vi.fn() }))
@@ -40,7 +40,7 @@ const CONDITIONS = [
 ]
 
 const BASE = '/acme/configuracoes/produtos'
-const renderTab = () => render(<RoutedTab base={BASE}>{(secao) => <ProductSettingsTab secao={secao} />}</RoutedTab>)
+const renderTab = () => render(<ProductSettingsTab />)
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -96,7 +96,7 @@ describe('Configurações › Produtos', () => {
 
   it('cada sub-aba no caminho (ZC-27): sem sub-aba abre Condições de pagamento; /campos abre Atributos', () => {
     renderTab()
-    expect(tabRouter.replace).toHaveBeenCalledWith(`${BASE}/condicoes`, { scroll: false })
+    expect(tabRouter.replace).toHaveBeenCalledWith(`${BASE}/condicoes`)
     expect(screen.getByRole('tab', { name: /Condições de pagamento/ }).getAttribute('aria-selected')).toBe('true')
     cleanup()
     tabRouter.reset(`${BASE}/campos`)

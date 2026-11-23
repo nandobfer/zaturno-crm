@@ -2,37 +2,48 @@ import { useSyncExternalStore, type ReactNode } from 'react'
 import { vi } from 'vitest'
 
 /**
- * Roteador falso para telas com abas no caminho (ZC-27), sobre o `window.location` do DOM de teste: `push`/`replace`
- * trocam o endereço e `RoutedTab` relê o segmento da aba, como a navegação real remonta a página da aba. Filtros em
- * `useUrlFilters` (que leem `window.location`) continuam valendo. Uso:
+ * Navegação falsa para telas com abas no caminho (ZC-27), sobre o `window.location` do DOM de teste. As abas trocam
+ * por `history.pushState` (redirecionam por `history.replaceState`), como no App Router; aqui as duas chamadas são
+ * registradas em `tabRouter.push`/`tabRouter.replace` e avisam `usePathname`/`useSearchParams`. `router.push` e
+ * `router.replace` (navegação para outra tela) ficam em `routerPush`/`routerReplace`. Filtros em `useUrlFilters`
+ * (que leem `window.location`) continuam valendo. Uso:
  *
  *   vi.mock('next/navigation', async () => (await import('../../helpers/tab-route')).nextNavigationMock())
  *   tabRouter.reset('/acme/configuracoes/ficha')
- *   render(<RoutedTab base="/acme/configuracoes/ficha">{(secao) => <ClientProfileTab secao={secao} />}</RoutedTab>)
+ *   render(<ClientProfileTab />)
  */
 const listeners = new Set<() => void>()
-
-function navigate(href: string) {
-  window.history.replaceState(null, '', href)
-  listeners.forEach((listener) => listener())
-}
+const notify = () => listeners.forEach((listener) => listener())
 
 export const tabRouter = {
-  push: vi.fn((href: string) => navigate(href)),
-  replace: vi.fn((href: string) => navigate(href)),
+  /** `history.pushState` (troca de aba). */
+  push: vi.fn<(href: string) => void>(),
+  /** `history.replaceState` (redirecionamento para a aba). */
+  replace: vi.fn<(href: string) => void>(),
+  routerPush: vi.fn((href: string) => window.history.pushState(null, '', href)),
+  routerReplace: vi.fn((href: string) => window.history.replaceState(null, '', href)),
   /** Caminho atual (sem a query). */
   get path() {
     return window.location.pathname
   },
-  get query() {
-    return window.location.search.replace(/^\?/, '')
-  },
-  /** Endereço inicial do caso e limpa as chamadas. */
+  /** Endereço inicial do caso; limpa as chamadas. */
   reset(href = '/') {
-    window.history.replaceState(null, '', href)
-    tabRouter.push.mockClear()
-    tabRouter.replace.mockClear()
+    original.replaceState(null, '', href)
+    for (const spy of [tabRouter.push, tabRouter.replace, tabRouter.routerPush, tabRouter.routerReplace]) spy.mockClear()
+    notify()
   },
+}
+
+const original = { pushState: window.history.pushState.bind(window.history), replaceState: window.history.replaceState.bind(window.history) }
+window.history.pushState = (state: unknown, title: string, url?: string | URL | null) => {
+  original.pushState(state, title, url)
+  tabRouter.push(String(url))
+  notify()
+}
+window.history.replaceState = (state: unknown, title: string, url?: string | URL | null) => {
+  original.replaceState(state, title, url)
+  tabRouter.replace(String(url))
+  notify()
 }
 
 const subscribe = (listener: () => void) => {
@@ -44,16 +55,15 @@ const useHref = () => useSyncExternalStore(subscribe, () => `${window.location.p
 
 export function nextNavigationMock() {
   return {
-    useRouter: () => ({ push: tabRouter.push, replace: tabRouter.replace, back: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
+    useRouter: () => ({ push: tabRouter.routerPush, replace: tabRouter.routerReplace, back: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
     useSearchParams: () => new URLSearchParams(useHref().split('?')[1] ?? ''),
     usePathname: () => useHref().split('?')[0]!,
     useParams: () => ({}),
   }
 }
 
-/** Segmentos depois de `base` no caminho atual (a aba e, se houver, a sub-aba). */
-export function RoutedTab({ base, children }: { base: string; children: (tab: string | null, sub: string | null) => ReactNode }) {
-  const path = useHref().split('?')[0]!
-  const rest = path.startsWith(`${base}/`) ? path.slice(base.length + 1).split('/') : []
-  return <>{children(rest[0] ?? null, rest[1] ?? null)}</>
+/** Re-renderiza os filhos a cada troca de endereço (útil para ler o caminho atual no meio do teste). */
+export function RoutedTab({ children }: { children: ReactNode }) {
+  useHref()
+  return <>{children}</>
 }

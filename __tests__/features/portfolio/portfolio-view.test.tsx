@@ -4,7 +4,7 @@ import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { framerMotionMock } from '../../helpers/framer-motion'
-import { RoutedTab, tabRouter } from '../../helpers/tab-route'
+import { tabRouter } from '../../helpers/tab-route'
 import type { ClientBolsaoItemDto, PortfolioItemDto } from '@/features/clients/types'
 
 const mocks = vi.hoisted(() => ({
@@ -101,7 +101,7 @@ beforeEach(() => {
   tabRouter.reset('/acme/carteira')
 })
 
-const renderView = () => render(<RoutedTab base="/acme/carteira">{(aba) => <PortfolioView aba={aba} />}</RoutedTab>)
+const renderView = () => render(<PortfolioView />)
 afterEach(() => cleanup())
 
 describe('Minha carteira', () => {
@@ -124,7 +124,7 @@ describe('Minha carteira', () => {
   it('clicar no cliente abre a ficha', () => {
     renderView()
     fireEvent.click(screen.getByRole('button', { name: /^Fazenda Boa Vista/ }))
-    expect(tabRouter.push).toHaveBeenCalledWith('/acme/clientes/c1')
+    expect(tabRouter.routerPush).toHaveBeenCalledWith('/acme/clientes/c1')
   })
 
   it('sem compra mostra "Sem registro"', () => {
@@ -159,10 +159,10 @@ describe('Minha carteira', () => {
     mocks.perms = new Set([...SELLER, 'conversations.bolsao'])
     tabRouter.reset('/acme/carteira?aba=bolsao&cidade=Toledo')
     renderView()
-    expect(tabRouter.replace).toHaveBeenCalledWith('/acme/carteira/bolsao?cidade=Toledo', { scroll: false })
+    expect(tabRouter.replace).toHaveBeenCalledWith('/acme/carteira/bolsao?cidade=Toledo')
     expect(screen.getByRole('tab', { name: /Bolsão/ }).getAttribute('aria-selected')).toBe('true')
     fireEvent.click(screen.getByRole('tab', { name: /Minha carteira/ }))
-    expect(tabRouter.push).toHaveBeenCalledWith('/acme/carteira/carteira', { scroll: false })
+    expect(tabRouter.push).toHaveBeenCalledWith('/acme/carteira/carteira')
   })
 
   it('nenhum resultado com filtros: "Limpar filtros" tira os filtros da URL', () => {
@@ -206,7 +206,7 @@ describe('ações por cliente', () => {
     renderView()
     expect(screen.queryByText('Criar lead')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /Abrir lead/ }))
-    expect(tabRouter.push).toHaveBeenCalledWith('/acme/funil/c1')
+    expect(tabRouter.routerPush).toHaveBeenCalledWith('/acme/funil/c1')
   })
 
   it('"Criar lead" escolhe a etapa e cria o lead do cliente', () => {
@@ -281,7 +281,7 @@ describe('Minha carteira — Tarefas e Agenda (issue #89)', () => {
     mocks.perms = new Set([...SELLER, 'agenda.own'])
     renderView()
     // O menu falso não para o clique: a linha também abriria a ficha. Aqui só interessa o diálogo, então não navega.
-    tabRouter.push.mockImplementationOnce(() => undefined).mockImplementationOnce(() => undefined)
+    tabRouter.routerPush.mockImplementationOnce(() => undefined).mockImplementationOnce(() => undefined)
     fireEvent.click(screen.getByRole('button', { name: /Nova tarefa/ }))
     expect(screen.getByTestId('task-dialog').textContent).toBe('Nova tarefa para Fazenda Boa Vista')
     fireEvent.click(screen.getByRole('button', { name: /Agendar compromisso/ }))

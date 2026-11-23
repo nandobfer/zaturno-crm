@@ -18,11 +18,11 @@ const TABS: readonly ProductTab[] = ["condicoes", "campos"]
  * personalizados do produto, cada uma no caminho (`/{empresa}/configuracoes/produtos/condicoes|campos`, ZC-27).
  * Alterar com `settings.products.manage`; só ver com `.view`.
  */
-export function ProductSettingsTab({ secao }: { secao: string | null }) {
+export function ProductSettingsTab() {
     const { can } = usePermissions()
     const canManage = can("settings.products.manage")
     const slug = useCompanySlug()
-    const { active: tab, go } = useTabRoute<ProductTab>(settingsPath(slug, "produtos"), TABS, secao)
+    const { active: tab, go } = useTabRoute<ProductTab>(settingsPath(slug, "produtos"), TABS)
     if (!tab) return null
 
     return (
