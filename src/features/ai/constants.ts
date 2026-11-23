@@ -147,3 +147,25 @@ export const AI_TAB_LABELS: Record<AiTab, string> = {
 
 /** Rótulo de cada aba de um provedor de IA (o mesmo do menu da tela). */
 export const AI_PROVIDER_TAB_LABELS: Record<AiProviderTab, string> = { configuracao: "Configuração", modelos: "Modelos", consumo: "Consumo" }
+/**
+ * Rótulo, descrição e dados de cada subagente do Garimpeiro (aba "Agente Garimpeiro").
+ * Módulo PURO: o catálogo de rotas dos guias (servidor) lê os rótulos — um export de módulo `"use client"` vira
+ * referência de cliente no build.
+ */
+export const GARIMPEIRO_FEATURE_COPY: Record<GarimpeiroAiFeatureId, { label: string; description: string; data: string }> = {
+    "garimpeiro-explanation": {
+        label: "Explicação da classe",
+        description: "Escreve, em linguagem natural, o \"Por que {classe}?\" da ficha do cliente. Desligado (ou indisponível), o detalhe mostra só as notas",
+        data: "Recebe a classe, as notas e os pesos dos sinais, a frequência média, as datas de compra e os nomes das famílias compradas. Nunca valores em dinheiro.",
+    },
+    "garimpeiro-weights": {
+        label: "Sugestão de pesos e cortes",
+        description: "Propõe os pesos dos sinais e as notas mínimas das classes. A proposta chega com o selo e só vale depois de salva",
+        data: "Recebe só números agregados da base (distribuição de recência, frequência, valor relativo e variedade), sem identificar nenhum cliente.",
+    },
+    "garimpeiro-affinities": {
+        label: "Sugestão de produtos afins",
+        description: "Sugere pares de produtos comprados juntos. Os pares chegam inativos, com o selo, e só valem depois de ativados",
+        data: "Recebe só os produtos do catálogo e quantos clientes compraram cada combinação. Com o JEV, ele responde sim/não por par e a justificativa sai do CRM.",
+    },
+}

@@ -8,8 +8,8 @@ import { Link2, MessageSquareText, SlidersHorizontal } from "lucide-react"
 import { Tabs, TabsPanel } from "@/components/zaturno/tabs"
 import { tabMotionProps } from "@/features/cadastros/motion/tab-motion"
 import { UnsavedChangesDialog } from "@/components/feedback/UnsavedChangesDialog"
-import { GARIMPEIRO_AI_FEATURES, type GarimpeiroAiFeatureId } from "../../constants"
-import { GarimpeiroFeatureForm, GARIMPEIRO_FEATURE_COPY } from "./GarimpeiroFeatureForm"
+import { GARIMPEIRO_AI_FEATURES, GARIMPEIRO_FEATURE_COPY, type GarimpeiroAiFeatureId } from "../../constants"
+import { GarimpeiroFeatureForm } from "./GarimpeiroFeatureForm"
 import { GarimpeiroGlobalCard } from "./GarimpeiroGlobalCard"
 
 const ICONS: Record<GarimpeiroAiFeatureId, typeof Link2> = {

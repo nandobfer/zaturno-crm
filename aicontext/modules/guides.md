@@ -61,6 +61,11 @@ complemento de query `?a=b` ≤ 120). Notas da versão ≤ 500.
   todas as abas dela, e `screenKeyOf(pathname)` corta os segmentos de aba para o `AppShell` não remontar a página ao
   trocar de aba. `isOnGuideRoute(pathname, rota)` decide se o guia aberto é desta tela. Detalhes das telas convertidas
   em [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).
+  **O catálogo é lido pelo servidor** (`schemas.ts` → `routes.ts` → `tab-routes.ts`), então as listas de abas que
+  ele importa moram em **módulos puros** (`*-filters.ts`, `constants.ts`, `utils/*-tabs.ts`), nunca em arquivo
+  `"use client"`: o export de um módulo de cliente vira referência de cliente e o build falha em "Collecting page
+  data" (`urlFilterCodecs.string is not a function`). O teste
+  `__tests__/app/client-bundle-boundary.test.ts` barra módulo `"use client"` na cadeia.
 - **Elementos destacáveis** (`catalog/targets.ts`): `{ id, rota | shell, caminho legível, permissoes?, abridor? }`,
   no DOM como `data-guide="<id>"` (`guideTarget(id)`). Os do menu e as abas do dashboard e do cadastro da empresa são
   gerados das mesmas constantes da tela (`COMPANY_NAV`, `ADMIN_NAV`, `TAB_PERMISSION`, `COMPANY_TABS`). O `abridor`

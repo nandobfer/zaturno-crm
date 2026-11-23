@@ -2,7 +2,6 @@
 
 import { useMemo, type FormEvent } from "react"
 import { useTabRoute } from "@/features/layout/tabs/useTabRoute"
-import type { ScreenTab } from "@/features/layout/tabs/screen-tabs"
 import type { FieldErrors } from "react-hook-form"
 import { AnimatePresence, motion } from "framer-motion"
 import { toast } from "sonner"
@@ -22,6 +21,7 @@ import { useRoleForm } from "../hooks/useRoleForm"
 import { useRoleMembersEditor } from "../hooks/useRoleMembersEditor"
 import { useRoleLearningCourses } from "../hooks/useRoleLearningCourses"
 import { hasAssociatedBranch } from "../utils/has-associated-branch"
+import { ROLE_FORM_SCREEN_TABS } from "../utils/role-tabs"
 import { RoleMembersPanel } from "./RoleMembersPanel"
 import { RoleLearningCourses } from "./permissions/RoleLearningCourses"
 import { RoleAuditTab } from "./role-form/RoleAuditTab"
@@ -34,13 +34,6 @@ interface RoleFormProps {
     onCancel: () => void
 }
 
-/** Abas do formulário de perfil, cada uma no caminho (`/administracao/perfis/{id}/permissoes`, ZC-27); Membros e Log só na edição. */
-export const ROLE_FORM_SCREEN_TABS = [
-    { id: "geral", label: "Geral" },
-    { id: "permissoes", label: "Permissões" },
-    { id: "membros", label: "Membros" },
-    { id: "log", label: "Log de Auditoria" },
-] as const satisfies readonly ScreenTab[]
 type RoleTab = (typeof ROLE_FORM_SCREEN_TABS)[number]["id"]
 
 const GERAL_FIELDS = ["nome", "descricao", "cor", "ativo", "escopos"]

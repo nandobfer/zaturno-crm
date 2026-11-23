@@ -1,4 +1,4 @@
-import { urlFilterCodecs, type UrlFilterSchema } from "@/features/cadastros/hooks/useUrlFilters"
+import { urlFilterCodecs, type UrlFilterSchema } from "@/features/cadastros/url-filters"
 import { ALL_CATEGORIES } from "./student-search"
 
 /** Busca e categoria da tela Cursos, guardadas no endereço (padrões omitidos). */

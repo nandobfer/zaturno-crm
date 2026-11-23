@@ -1,5 +1,5 @@
 import Fuse from "fuse.js"
-import { urlFilterCodecs, type UrlFilterSchema } from "@/features/cadastros/hooks/useUrlFilters"
+import { urlFilterCodecs, type UrlFilterSchema } from "@/features/cadastros/url-filters"
 import type { CompanyUserDto } from "../types"
 
 export interface CompanyUserFilters {

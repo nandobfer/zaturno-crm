@@ -1,4 +1,4 @@
-import { urlFilterCodecs, type UrlFilterSchema } from "@/features/cadastros/hooks/useUrlFilters"
+import { urlFilterCodecs, type UrlFilterSchema } from "@/features/cadastros/url-filters"
 import { SCOPE_NAMES, scopes } from "@/lib/permissions/scopes"
 
 /** Opção do filtro "Escopos" para perfis que não restringem nenhum escopo. */

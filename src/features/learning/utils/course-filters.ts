@@ -1,4 +1,4 @@
-import { urlFilterCodecs, type UrlFilterSchema } from "@/features/cadastros/hooks/useUrlFilters"
+import { urlFilterCodecs, type UrlFilterSchema } from "@/features/cadastros/url-filters"
 import { normalizeText } from "@/lib/text/search"
 import { COURSE_STATUS_VALUES } from "../constants"
 

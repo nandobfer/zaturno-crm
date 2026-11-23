@@ -1,5 +1,5 @@
 import Fuse from "fuse.js"
-import { urlFilterCodecs, type UrlFilterSchema } from "@/features/cadastros/hooks/useUrlFilters"
+import { urlFilterCodecs, type UrlFilterSchema } from "@/features/cadastros/url-filters"
 
 export const COMPANY_STATUS = ["ativa", "inativa"] as const
 export type CompanyStatus = (typeof COMPANY_STATUS)[number]

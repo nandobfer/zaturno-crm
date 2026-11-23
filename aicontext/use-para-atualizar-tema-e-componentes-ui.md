@@ -828,6 +828,16 @@ Listas filtráveis usam um hook `useUrlFilters` no padrão do Smart Desk: a quer
 - Parâmetros alheios ao schema, `history.state` e hash são preservados.
 - Cada tela declara schema e defaults tipados no dono do estado, não no componente visual.
 - Paginação, modais e buscas internas de popovers não fazem parte do contrato.
+- **Dois módulos, por causa da fronteira cliente/servidor**: os codecs (`urlFilterCodecs`), os tipos e
+  `parseUrlFilters`/`serializeUrlFilters`/`serializeAllUrlFilters` vivem em
+  `src/features/cadastros/url-filters.ts`, **sem `"use client"**; o hook e `clearUrlFilters` ficam em
+  `src/features/cadastros/hooks/useUrlFilters.ts` (`"use client"`), que reexporta os símbolos puros para
+  quem já importava de lá. Os arquivos `*-filters.ts` (schema da tela) importam do módulo **puro**:
+  eles também são lidos pelo servidor (o catálogo de rotas dos guias, ZC-24). Importar de um módulo
+  `"use client"` a partir do servidor vira referência de cliente e quebra o build em "Collecting page
+  data" (`urlFilterCodecs.string is not a function`). O teste
+  `__tests__/app/client-bundle-boundary.test.ts` barra arquivo sem `"use client"` importando o módulo
+  do hook.
 
 ### Filtro de período (janela de datas)
 

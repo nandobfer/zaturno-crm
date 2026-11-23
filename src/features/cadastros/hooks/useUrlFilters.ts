@@ -2,61 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from "react"
 import { rememberListSearch } from "@/features/layout/utils/list-return"
+import { parseUrlFilters, serializeUrlFilters, type UrlFilterSchema } from "../url-filters"
+
+// Os codecs e a (de)serialização vivem em `../url-filters` (módulo puro): as telas declaram o schema dos filtros em
+// arquivos sem `"use client"`, lidos também pelo servidor. Este arquivo é só o hook e o que toca o navegador.
+export { parseUrlFilters, serializeAllUrlFilters, serializeUrlFilters, urlFilterCodecs } from "../url-filters"
+export type { UrlFilterCodec, UrlFilterSchema } from "../url-filters"
 
 const URL_FILTERS_CHANGE_EVENT = "crm:url-filters-change"
-
-export interface UrlFilterCodec<T> {
-    parse: (raw: string | null, fallback: T) => T
-    serialize: (value: T) => string
-}
-
-export type UrlFilterSchema<T extends object> = {
-    [K in keyof T]: UrlFilterCodec<T[K]>
-}
-
-function allowedValue<T extends string>(value: string, allowed?: readonly T[]): value is T {
-    return !allowed || allowed.includes(value as T)
-}
-
-export const urlFilterCodecs = {
-    string<T extends string = string>(allowed?: readonly T[]): UrlFilterCodec<T> {
-        return {
-            parse: (raw, fallback) => (raw !== null && allowedValue(raw, allowed) ? raw : fallback),
-            serialize: (value) => value,
-        }
-    },
-
-    strings<T extends string = string>(allowed?: readonly T[]): UrlFilterCodec<T[]> {
-        return {
-            parse: (raw, fallback) => {
-                if (raw === null) return fallback
-                if (!raw) return []
-
-                return raw
-                    .split(",")
-                    .map((value) => value.trim())
-                    .filter((value): value is T => Boolean(value) && allowedValue(value, allowed))
-            },
-            serialize: (value) => value.join(","),
-        }
-    },
-
-    booleans(): UrlFilterCodec<boolean[]> {
-        return {
-            parse: (raw, fallback) => {
-                if (raw === null) return fallback
-                if (!raw) return []
-
-                return raw
-                    .split(",")
-                    .map((value) => value.trim())
-                    .filter((value) => value === "true" || value === "false")
-                    .map((value) => value === "true")
-            },
-            serialize: (value) => value.map(String).join(","),
-        }
-    },
-}
 
 /**
  * Tira vários filtros da URL de uma vez (ex.: "Limpar filtros" de uma tela com dois grupos de
@@ -85,62 +38,6 @@ function getSnapshot(): string {
 
 function getServerSnapshot(): string {
     return ""
-}
-
-function valuesEqual(left: unknown, right: unknown): boolean {
-    if (Array.isArray(left) && Array.isArray(right)) {
-        return left.length === right.length && left.every((value, index) => value === right[index])
-    }
-
-    return left === right
-}
-
-export function parseUrlFilters<T extends object>(
-    search: string,
-    defaults: T,
-    schema: UrlFilterSchema<T>,
-): T {
-    const params = new URLSearchParams(search)
-    const parsed = { ...defaults }
-
-    for (const key of Object.keys(schema) as Array<keyof T>) {
-        parsed[key] = schema[key].parse(params.get(String(key)), defaults[key])
-    }
-
-    return parsed
-}
-
-export function serializeUrlFilters<T extends object>(
-    search: string,
-    values: T,
-    defaults: T,
-    schema: UrlFilterSchema<T>,
-): string {
-    const params = new URLSearchParams(search)
-
-    for (const key of Object.keys(schema) as Array<keyof T>) {
-        const param = String(key)
-        params.delete(param)
-
-        if (!valuesEqual(values[key], defaults[key])) {
-            params.set(param, schema[key].serialize(values[key]))
-        }
-    }
-
-    return params.toString()
-}
-
-export function serializeAllUrlFilters<T extends object>(
-    values: T,
-    schema: UrlFilterSchema<T>,
-): string {
-    const params = new URLSearchParams()
-
-    for (const key of Object.keys(schema) as Array<keyof T>) {
-        params.set(String(key), schema[key].serialize(values[key]))
-    }
-
-    return params.toString()
 }
 
 export function useUrlFilters<T extends object>(

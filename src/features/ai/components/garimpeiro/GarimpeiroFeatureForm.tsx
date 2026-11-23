@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/zaturno/skeleton"
 import { TextArea } from "@/components/zaturno/textarea"
 import { ErrorState } from "@/components/feedback/ErrorState"
 import type { GarimpeiroAiFeatureId } from "../../constants"
+import { GARIMPEIRO_FEATURE_COPY } from "../../constants"
 import {
     DEFAULT_GARIMPEIRO_AFFINITIES_FEATURE,
     DEFAULT_GARIMPEIRO_EXPLANATION_FEATURE,
@@ -24,24 +25,6 @@ const DEFAULTS = {
     "garimpeiro-weights": DEFAULT_GARIMPEIRO_WEIGHTS_FEATURE,
     "garimpeiro-affinities": DEFAULT_GARIMPEIRO_AFFINITIES_FEATURE,
 } as const
-
-export const GARIMPEIRO_FEATURE_COPY: Record<GarimpeiroAiFeatureId, { label: string; description: string; data: string }> = {
-    "garimpeiro-explanation": {
-        label: "Explicação da classe",
-        description: "Escreve, em linguagem natural, o \"Por que {classe}?\" da ficha do cliente. Desligado (ou indisponível), o detalhe mostra só as notas",
-        data: "Recebe a classe, as notas e os pesos dos sinais, a frequência média, as datas de compra e os nomes das famílias compradas. Nunca valores em dinheiro.",
-    },
-    "garimpeiro-weights": {
-        label: "Sugestão de pesos e cortes",
-        description: "Propõe os pesos dos sinais e as notas mínimas das classes. A proposta chega com o selo e só vale depois de salva",
-        data: "Recebe só números agregados da base (distribuição de recência, frequência, valor relativo e variedade), sem identificar nenhum cliente.",
-    },
-    "garimpeiro-affinities": {
-        label: "Sugestão de produtos afins",
-        description: "Sugere pares de produtos comprados juntos. Os pares chegam inativos, com o selo, e só valem depois de ativados",
-        data: "Recebe só os produtos do catálogo e quantos clientes compraram cada combinação. Com o JEV, ele responde sim/não por par e a justificativa sai do CRM.",
-    },
-}
 
 /**
  * Formulário de um subagente do Garimpeiro (provedor, modelo e instruções-base). A sugestão de produtos

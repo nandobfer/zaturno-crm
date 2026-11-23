@@ -1,4 +1,4 @@
-import { urlFilterCodecs, type UrlFilterSchema } from "@/features/cadastros/hooks/useUrlFilters"
+import { urlFilterCodecs, type UrlFilterSchema } from "@/features/cadastros/url-filters"
 import type { AcaoAuditoria } from "@/lib/db/models/AuditLog"
 import { AUDIT_ACTIONS } from "../constants"
 
