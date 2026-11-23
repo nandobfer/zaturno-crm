@@ -1,3 +1,4 @@
+import type { ScreenTab } from "@/features/layout/tabs/screen-tabs"
 import type { IconName } from "@/components/zaturno/icons/registry"
 
 /** Limites e textos do Aprender (painel de cursos). Módulo PURO: vale no servidor e no navegador. */
@@ -21,7 +22,8 @@ export const VIDEO_PART_BYTES = 16 * 1024 * 1024
 export const MAX_VIDEO_PARTS = 10_000
 
 /** Slugs que o painel usa como rota própria. */
-export const RESERVED_COURSE_SLUGS = ["novo"] as const
+/** Endereços de curso reservados: a lista e as abas da tela ocupam esses segmentos no caminho (ZC-27). */
+export const RESERVED_COURSE_SLUGS = ["novo", "cursos", "categorias"] as const
 
 export const LEARNING_UPDATED_EVENT = "learning-updated"
 /** Aviso dos alunos (canal `private-learning-catalog`): o catálogo mudou; o cliente refaz as consultas. */
@@ -100,3 +102,11 @@ export const LEARNING_ICONS: ReadonlyArray<{ name: IconName; label: string }> = 
 ]
 
 export const DEFAULT_LEARNING_ICON: IconName = LEARNING_ICONS[0]!.name
+
+/** Abas da tela do curso, cada uma no caminho (`/administracao/cursos/{endereco}/aulas`, ZC-27). */
+export const COURSE_SCREEN_TABS = [
+    { id: "dados", label: "Dados" },
+    { id: "aulas", label: "Aulas" },
+    { id: "acesso", label: "Acesso" },
+] as const satisfies readonly ScreenTab[]
+export type CourseTabName = (typeof COURSE_SCREEN_TABS)[number]["id"]

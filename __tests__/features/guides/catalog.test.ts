@@ -32,11 +32,15 @@ const patternOf = (dir: string) =>
 
 const TAB_PAGE = /\{(aba|secao)\}/
 
+/** Grupos por padrão de página (as integrações compartilham a mesma página `[aba]`). */
+const GROUPS_BY_PAGE = new Map<string, typeof TAB_ROUTE_GROUPS>()
+for (const group of TAB_ROUTE_GROUPS) GROUPS_BY_PAGE.set(group.pagina, [...(GROUPS_BY_PAGE.get(group.pagina) ?? []), group])
+
 /** Página de aba → as rotas reais de cada aba, pelos grupos que a declaram. */
-const expand = (pattern: string) =>
-  TAB_PAGE.test(pattern)
-    ? TAB_ROUTE_GROUPS.filter((group) => group.pagina === pattern).flatMap((group) => group.abas.map((tab) => `${group.base}/${tab.id}`))
-    : [pattern]
+const expand = (pattern: string) => {
+  const groups = GROUPS_BY_PAGE.get(pattern)
+  return groups ? groups.flatMap((group) => group.abas.map((tab) => `${group.base}/${tab.id}`)) : [pattern]
+}
 
 /** Fora do catálogo, com o motivo: públicas, entrada, sem FAB (`/aprender`), redirecionamentos e catch-alls. */
 const OUTSIDE: Record<string, string> = {
@@ -60,10 +64,11 @@ describe('catálogo de rotas dos guias (ZC-24)', () => {
   })
 
   it('abas com caminho próprio (ZC-27): toda página de aba tem grupo, todo grupo tem página e a tela vale de reserva', () => {
-    const tabPages = pages(APP).map(patternOf).filter((pattern) => TAB_PAGE.test(pattern))
-    for (const page of tabPages) expect(TAB_ROUTE_GROUPS.some((group) => group.pagina === page), page).toBe(true)
+    const real = pages(APP).map(patternOf)
+    const tabPages = real.filter((pattern) => TAB_PAGE.test(pattern))
+    for (const page of tabPages) expect([...GROUPS_BY_PAGE.keys()], page).toContain(page)
     for (const group of TAB_ROUTE_GROUPS) {
-      expect(tabPages, group.base).toContain(group.pagina)
+      expect(real, group.base).toContain(group.pagina)
       expect(group.abas.length, group.base).toBeGreaterThan(0)
       expect(GUIDE_ROUTES.map((route) => route.padrao), group.reserva).toContain(group.reserva)
     }

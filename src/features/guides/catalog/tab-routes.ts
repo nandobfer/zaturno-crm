@@ -12,6 +12,9 @@ import { PROFILE_SCREEN_TABS } from "@/features/users/profile-tabs"
 import { AI_PROVIDER_TAB_LABELS, AI_PROVIDER_TABS, AI_TAB_LABELS, AI_TABS } from "@/features/ai/constants"
 import { STORAGE_TABS } from "@/features/storage/constants"
 import { ENGRAMIND_TABS } from "@/features/engramind/constants"
+import { COURSE_LIST_SCREEN_TABS } from "@/features/learning/utils/course-filters"
+import { COURSE_SCREEN_TABS } from "@/features/learning/constants"
+import { ROLE_FORM_SCREEN_TABS } from "@/features/roles/components/RoleForm"
 import { AI_PROVIDERS } from "@/lib/ai/providers"
 import { INTEGRATIONS_BASE_PATH } from "@/lib/integrations/catalog"
 import type { GuideRouteDef } from "./routes"
@@ -94,13 +97,45 @@ export const TAB_ROUTE_GROUPS: readonly TabRouteGroup[] = [
     companyScreen("/produtos/{id}", "Produto", PRODUCT_SCREEN_TABS),
     globalScreen("/administracao/empresas/{id}", "Empresa (administração)", COMPANY_TABS.map(({ id, label }) => ({ id, label }))),
     globalScreen("/perfil", PAGE_TITLES.profile, PROFILE_SCREEN_TABS),
+    // Cursos: a lista usa segmentos estáticos (`/administracao/cursos/cursos`), porque a tela do curso ocupa `[slug]`:
+    // um grupo por aba, cada um com o seu arquivo de página.
+    ...COURSE_LIST_SCREEN_TABS.map<TabRouteGroup>((tab) => ({
+        pagina: `/administracao/cursos/${tab.id}`,
+        base: "/administracao/cursos",
+        reserva: "/administracao/cursos",
+        titulo: PAGE_TITLES.learningCourses,
+        escopo: "global",
+        abas: [tab],
+    })),
+    globalScreen("/administracao/cursos/{id}", "Curso", COURSE_SCREEN_TABS),
+    // Perfis: o formulário novo só tem Geral e Permissões; a edição tem as quatro abas.
+    {
+        pagina: "/administracao/perfis/{id}/{aba}",
+        base: "/administracao/perfis/{id}",
+        reserva: "/administracao/perfis/{id}",
+        titulo: "Perfil",
+        escopo: "global",
+        abas: ROLE_FORM_SCREEN_TABS,
+    },
+    {
+        pagina: "/administracao/perfis/novo/{aba}",
+        base: "/administracao/perfis/novo",
+        reserva: "/administracao/perfis/novo",
+        titulo: "Novo perfil",
+        escopo: "global",
+        abas: ROLE_FORM_SCREEN_TABS.filter((tab) => tab.id === "geral" || tab.id === "permissoes"),
+    },
     ...INTEGRATION_TAB_ROUTES
 ]
 
-/** Rotas do catálogo geradas pelas abas, na ordem dos grupos. */
+/**
+ * Rotas do catálogo geradas pelas abas, na ordem dos grupos. A lista de Cursos declara `{aba}` como literal para casar
+ * com o arquivo `cursos/cursos|page.tsx`; nas demais, o grupo expande em `base/<aba>`.
+ */
 export const TAB_GUIDE_ROUTES: readonly GuideRouteDef[] = TAB_ROUTE_GROUPS.flatMap((group) =>
     group.abas.map((tab) => ({ padrao: `${group.base}/${tab.id}`, titulo: `${group.titulo} › ${tab.label}`, escopo: group.escopo })),
 )
+
 
 const RESERVA = new Map<string, string>(TAB_ROUTE_GROUPS.flatMap((group) => group.abas.map((tab) => [`${group.base}/${tab.id}`, group.reserva] as const)))
 

@@ -2,21 +2,26 @@ import { urlFilterCodecs, type UrlFilterSchema } from "@/features/cadastros/hook
 import { normalizeText } from "@/lib/text/search"
 import { COURSE_STATUS_VALUES } from "../constants"
 
-export const COURSE_TABS = ["cursos", "categorias"] as const
-export type CourseTab = (typeof COURSE_TABS)[number]
+import type { ScreenTab } from "@/features/layout/tabs/screen-tabs"
+
+/** Abas de Administração › Cursos, cada uma no caminho (`/administracao/cursos/categorias`, ZC-27). */
+export const COURSE_LIST_SCREEN_TABS = [
+    { id: "cursos", label: "Cursos" },
+    { id: "categorias", label: "Categorias" },
+] as const satisfies readonly ScreenTab[]
+export const COURSE_TABS = COURSE_LIST_SCREEN_TABS.map((tab) => tab.id)
+export type CourseTab = (typeof COURSE_LIST_SCREEN_TABS)[number]["id"]
 export const COURSE_STATUS_FILTERS = ["todos", ...COURSE_STATUS_VALUES] as const
 export type CourseStatusFilter = (typeof COURSE_STATUS_FILTERS)[number]
 
 export interface CourseListFilters {
-    aba: CourseTab
     busca: string
     status: CourseStatusFilter
 }
 
-export const DEFAULT_COURSE_FILTERS: CourseListFilters = { aba: "cursos", busca: "", status: "todos" }
+export const DEFAULT_COURSE_FILTERS: CourseListFilters = { busca: "", status: "todos" }
 
 export const COURSE_FILTER_SCHEMA: UrlFilterSchema<CourseListFilters> = {
-    aba: urlFilterCodecs.string(COURSE_TABS),
     busca: urlFilterCodecs.string(),
     status: urlFilterCodecs.string(COURSE_STATUS_FILTERS),
 }

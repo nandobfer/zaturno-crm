@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { CATEGORIES, OPTIONS, makeCourseDetail, makeLesson } from '../../helpers/learning-fixtures'
+import { tabRouter } from '../../helpers/tab-route'
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
@@ -21,11 +22,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('framer-motion', async () => (await import('../../helpers/framer-motion')).framerMotionMock())
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
-vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: mocks.push, replace: mocks.replace, back: vi.fn(), prefetch: vi.fn() }),
-  usePathname: () => '/administracao/cursos/vendas-basico',
-  useSearchParams: () => new URLSearchParams(),
-}))
+vi.mock('next/navigation', async () => ({ ...(await import('../../helpers/tab-route')).nextNavigationMock(), useRouter: () => ({ push: mocks.push, replace: mocks.replace, back: vi.fn(), prefetch: vi.fn() }) }))
 vi.mock('@/lib/pusher/client', () => ({ isPusherClientAvailable: () => false, acquireChannel: vi.fn(), releaseChannel: vi.fn() }))
 vi.mock('@/lib/api', () => {
   const api = { get: mocks.get, post: mocks.post, put: vi.fn(), patch: mocks.patch, delete: mocks.del }
@@ -42,7 +39,7 @@ const SLUG = 'vendas-basico'
 const clientRef = { current: null as null | QueryClient }
 
 function renderPage(aba = 'dados') {
-  window.history.replaceState(null, '', `/administracao/cursos/${SLUG}${aba === 'dados' ? '' : `?aba=${aba}`}`)
+  tabRouter.reset(`/administracao/cursos/${SLUG}/${aba}`)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   clientRef.current = client
   return render(
@@ -123,7 +120,7 @@ describe('Aba Dados', () => {
     await waitFor(() => expect(mocks.patch).toHaveBeenCalled())
     expect(mocks.patch.mock.calls[0]![0]).toBe(`/learning/courses/${SLUG}`)
     expect(mocks.patch.mock.calls[0]![1]).toMatchObject({ titulo: 'Vendas avançado', slug: 'vendas-avancado', categoriaId: CATEGORIES[0]!.id })
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/administracao/cursos/vendas-avancado?aba=dados'))
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/administracao/cursos/vendas-avancado/dados'))
   })
 
   it('depois de trocar o endereço a tela não pisca "Curso não encontrado" enquanto navega para o novo', async () => {
@@ -135,7 +132,7 @@ describe('Aba Dados', () => {
     renderPage()
     fireEvent.change(await screen.findByRole('textbox', { name: /Endereço/ }), { target: { value: 'vendas-avancado' } })
     fireEvent.click(await screen.findByRole('button', { name: 'Salvar' }))
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/administracao/cursos/vendas-avancado?aba=dados'))
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/administracao/cursos/vendas-avancado/dados'))
 
     // O tempo real do próprio salvamento (e a invalidação) refaz a consulta do endereço antigo: 404.
     await clientRef.current!.invalidateQueries()

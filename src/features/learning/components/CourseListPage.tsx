@@ -8,18 +8,23 @@ import { Tabs, TabsPanel } from "@/components/zaturno/tabs"
 import { PageHeader } from "@/features/layout/components/PageHeader"
 import { PAGE_TITLES } from "@/features/layout/page-titles"
 import { tabMotionProps } from "@/features/cadastros/motion/tab-motion"
+import { useTabRoute } from "@/features/layout/tabs/useTabRoute"
+import { COURSE_TABS, type CourseTab } from "../utils/course-filters"
 import { useCourseFilters } from "../hooks/useCourseFilters"
 import { useLearningRealtime } from "../hooks/useLearningRealtime"
 import { useCategories, useCourses } from "../hooks/useLearningQueries"
-import type { CourseTab } from "../utils/course-filters"
 import { CategoriesTab } from "./CategoriesTab"
 import { CoursesTab } from "./CoursesTab"
 import { NewCourseDialog } from "./NewCourseDialog"
 
-/** Administração › Cursos: lista de cursos e categorias do Aprender. */
+/**
+ * Administração › Cursos: lista de cursos e categorias do Aprender, cada aba no caminho
+ * (`/administracao/cursos/cursos|categorias`, ZC-27); busca e situação ficam na query string.
+ */
 export function CourseListPage() {
     useLearningRealtime()
     const [filters, setFilters] = useCourseFilters()
+    const { active: aba, go } = useTabRoute<CourseTab>("/administracao/cursos", COURSE_TABS)
     const { data: courses } = useCourses()
     const { data: categories } = useCategories()
     const [creating, setCreating] = useState(false)
@@ -37,8 +42,8 @@ export function CourseListPage() {
             />
             <Tabs
                 label="Cursos e categorias"
-                value={filters.aba}
-                onValueChange={(aba) => setFilters((current) => ({ ...current, aba: aba as CourseTab }))}
+                value={aba ?? "cursos"}
+                onValueChange={(next) => go(next as CourseTab)}
                 items={[
                     // GraduationCap: o registro de ícones do DS ainda não tem ícone de curso (migração da #191).
                     { value: "cursos", label: "Cursos", icon: GraduationCap, count: courses?.length },
@@ -46,9 +51,9 @@ export function CourseListPage() {
                 ]}
             >
                 <AnimatePresence mode="wait">
-                    <TabsPanel value={filters.aba} key={filters.aba} forceMount>
+                    <TabsPanel value={aba ?? "cursos"} key={aba} forceMount>
                         <motion.div {...tabMotionProps} className="pt-4">
-                            {filters.aba === "cursos" ? (
+                            {aba === "cursos" ? (
                                 <CoursesTab filters={filters} onFiltersChange={(patch) => setFilters((current) => ({ ...current, ...patch }))} onNewCourse={() => setCreating(true)} />
                             ) : (
                                 <CategoriesTab />

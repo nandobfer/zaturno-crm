@@ -1,6 +1,8 @@
 "use client"
 
-import { useMemo, useState, type FormEvent } from "react"
+import { useMemo, type FormEvent } from "react"
+import { useTabRoute } from "@/features/layout/tabs/useTabRoute"
+import type { ScreenTab } from "@/features/layout/tabs/screen-tabs"
 import type { FieldErrors } from "react-hook-form"
 import { AnimatePresence, motion } from "framer-motion"
 import { toast } from "sonner"
@@ -32,11 +34,20 @@ interface RoleFormProps {
     onCancel: () => void
 }
 
-type RoleTab = "geral" | "permissoes" | "membros" | "log"
+/** Abas do formulário de perfil, cada uma no caminho (`/administracao/perfis/{id}/permissoes`, ZC-27); Membros e Log só na edição. */
+export const ROLE_FORM_SCREEN_TABS = [
+    { id: "geral", label: "Geral" },
+    { id: "permissoes", label: "Permissões" },
+    { id: "membros", label: "Membros" },
+    { id: "log", label: "Log de Auditoria" },
+] as const satisfies readonly ScreenTab[]
+type RoleTab = (typeof ROLE_FORM_SCREEN_TABS)[number]["id"]
 
 const GERAL_FIELDS = ["nome", "descricao", "cor", "ativo", "escopos"]
 
 /** Abas com erro, na ordem das abas. */
+const BASE_TABS: readonly RoleTab[] = ["geral", "permissoes"]
+
 function roleErrorTabs(errors: FieldErrors<RoleFormData>): RoleTab[] {
     const tabs: RoleTab[] = []
     if (Object.keys(errors).some((key) => GERAL_FIELDS.includes(key))) tabs.push("geral")
@@ -53,7 +64,9 @@ function roleErrorTabs(errors: FieldErrors<RoleFormData>): RoleTab[] {
  * `users.edit`). Sem espelhar isso aqui, a tela ofereceria uma edição que volta 403.
  */
 export function RoleForm({ role, onCancel }: RoleFormProps) {
-    const [activeTab, setActiveTab] = useState<RoleTab>("geral")
+    const tabRoute = useTabRoute<RoleTab>(role ? `/administracao/perfis/${String(role._id)}` : "/administracao/perfis/novo", role ? ROLE_FORM_SCREEN_TABS.map((tab) => tab.id) : BASE_TABS)
+    const activeTab: RoleTab = tabRoute.active ?? "geral"
+    const setActiveTab = tabRoute.go
     const { cargos, userId, can, canAll, isAdministrator } = usePermissions()
     const members = useRoleMembersEditor(role)
     const learning = useRoleLearningCourses(role)
