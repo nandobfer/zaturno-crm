@@ -104,7 +104,8 @@ mesmo app, no mesmo domínio e banco. A empresa é resolvida pelo `slug` da URL.
   os neutros de todos os CRMs também saem dele).
 - **Selo** (`CompanySeal`): com logo, o logo em fundo branco (barra superior, cartão do hub, lista de
   empresas e vínculos do usuário); sem logo, o ícone na cor da empresa. O seletor de CRM segue a mesma regra
-  (ZC-22). Na seção Empresas do menu lateral, o logo em miniatura de 20px ou, sem logo, o ícone na cor do texto
+  (ZC-22, decisão do dono no planejamento: "Sim, também o seletor"; antes o logo não entrava na lista). O logo tem
+  prioridade sobre o ícone também no menu (decisão do dono: "Logo, senão ícone"). Na seção Empresas do menu lateral, o logo em miniatura de 20px ou, sem logo, o ícone na cor do texto
   do menu (`SidebarCompanyGlyph`).
 - **Ícone** (ZC-22): qualquer ícone do lucide instalado (2.176 no 1.62), gravado pelo nome em kebab-case
   (`building-2`, `tractor`). Os 10 ids anteriores (`predio`, `loja`, `carro`, `caminhao`, `trator`, `broto`,
@@ -112,14 +113,22 @@ mesmo app, no mesmo domínio e banco. A empresa é resolvida pelo `slug` da URL.
   migração; o padrão segue `predio`. Valor desconhecido é desenhado como prédio (`resolveCompanyIconName`).
   A lista de nomes é gerada em `src/lib/companies/lucide-icon-names.ts` por
   `npx tsx scripts/generate-lucide-icon-names.ts` (rodar de novo ao atualizar o lucide; um teste acusa a lista
-  desatualizada). O desenho é o `CompanyIconGlyph` (`src/components/crm/company-icon-glyph.tsx`): os 10 dos
-  apelidos estáticos, os demais carregados sob demanda (`DynamicIcon`).
+  desatualizada). A validação contra a lista (`isCompanyIconId`, `resolveCompanyIconName`) fica em
+  `src/lib/companies/icon-catalog.ts`, e os apelidos em `icon-aliases.ts`. O desenho é o `CompanyIconGlyph`
+  (`src/components/crm/company-icon-glyph.tsx`): os 10 dos apelidos estáticos; os demais num pedaço carregado sob
+  demanda (`next/dynamic` → `company-dynamic-icon.tsx`, com o `DynamicIcon`). Assim a casca (menu e selo, em toda
+  tela) não leva a lista dos 2 mil nomes nem o mapa de `import()` do lucide; só o formulário da aba Tema e o
+  pedaço sob demanda levam. Um teste confere os imports da casca (`__tests__/components/company-icon-glyph.test.tsx`).
 - **Seletor de ícone** (`CompanyIconPicker`, aba Tema): a escolha atual ("Escolhido: Prédio") sempre visível,
   campo "Buscar ícone" e grade virtualizada de 4 linhas (TanStack Virtual; colunas pela largura). A busca
   (fuse.js, sem acento) olha o nome em pt-BR (apelidos e termos do registro do DS), os termos e o nome do lucide;
-  os demais ícones têm o nome do lucide legível ("Shopping bag"). Sem resultado, "Nenhum ícone encontrado.".
+  os demais ícones têm o nome do lucide legível ("Shopping bag"): cerca de 150 têm nome em pt-BR e o resto fica
+  em inglês, limitação aceita pelo dono ao escolher o lucide inteiro (opção "nomes em inglês na busca") no lugar
+  do registro do DS. Sem resultado, "Nenhum ícone encontrado.".
   Os 10 de antes vêm primeiro, o resto em ordem alfabética. Setas trocam a escolha dentro do resultado da busca
-  (rolando até o ícone); o escolhido fica `aria-checked`. Um apelido gravado marca o ícone dele (`predio` →
+  (rolando até o ícone); o escolhido fica `aria-checked`. Ao abrir, a grade já rola até o ícone gravado; uma busca
+  nova volta ao topo. Há sempre uma parada de Tab montada: o escolhido, se a linha dele está na tela, senão o
+  primeiro botão visível. Um apelido gravado marca o ícone dele (`predio` →
   `building-2`); salvar sem mexer mantém o apelido.
 - **Fundo do menu** vale para quem usa o tema Padrão (`data-menu` no layout da empresa, `.crm-sidebar` em
   `crm.css`): Marca (tom escuro da cor), Escuro (neutro escuro) ou Claro (neutro claro, item ativo em tom

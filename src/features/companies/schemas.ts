@@ -1,7 +1,8 @@
 import { z } from "zod"
 import { HEX_COLOR_REGEX, SLUG_REGEX } from "@/lib/companies/validation"
 import { isReservedSlug } from "@/lib/companies/reserved-slugs"
-import { COMPANY_DESCRIPTION_MAX, COMPANY_MENUS, isCompanyIconId } from "@/lib/companies/identity"
+import { COMPANY_DESCRIPTION_MAX, COMPANY_MENUS } from "@/lib/companies/identity"
+import { isCompanyIconId } from "@/lib/companies/icon-catalog"
 
 /** Schemas de empresa e filial — os MESMOS na API e nos formulários (mensagens pt-BR). */
 

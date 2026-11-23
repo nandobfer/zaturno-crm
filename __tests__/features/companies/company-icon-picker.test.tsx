@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 
 import React, { useState } from 'react'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 // Os ícones fora dos apelidos carregam sob demanda; aqui viram um svg com o nome, sem import dinâmico.
@@ -48,6 +48,36 @@ describe('seletor de ícone da empresa (ZC-22)', () => {
     expect(radios.length).toBeLessThan(400)
     expect(checked().map((radio) => radio.getAttribute('aria-label'))).toEqual(['Prédio'])
     expect(screen.getByTestId('company-icon-current').textContent).toContain('Prédio')
+  })
+
+  it('ícone gravado no meio do catálogo: a grade abre nele e sempre há uma (e só uma) parada de Tab montada', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 384, height: 192, top: 0, left: 0, right: 384, bottom: 192, x: 0, y: 0, toJSON: () => ({}) })
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(192)
+    render(<Harness initial="zap" />)
+    const scroller = group().parentElement!
+    await waitFor(() => expect(scroller.scrollTop).toBeGreaterThan(0))
+    const stops = within(group()).getAllByRole('radio').filter((radio) => radio.getAttribute('tabindex') === '0')
+    expect(stops).toHaveLength(1)
+  })
+
+  it('rolou para longe do escolhido: a parada de Tab passa ao primeiro botão montado', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 384, height: 192, top: 0, left: 0, right: 384, bottom: 192, x: 0, y: 0, toJSON: () => ({}) })
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(192)
+    render(<Harness initial="zap" />)
+    const scroller = group().parentElement!
+    scroller.scrollTop = 0
+    fireEvent.scroll(scroller)
+    const radios = within(group()).getAllByRole('radio')
+    expect(radios.some((radio) => radio.getAttribute('data-icon-option') === 'zap')).toBe(false)
+    expect(radios.filter((radio) => radio.getAttribute('tabindex') === '0').map((radio) => radio.getAttribute('data-icon-option'))).toEqual([radios[0]!.getAttribute('data-icon-option')])
+  })
+
+  it('busca nova volta a lista ao topo (os mais relevantes à vista)', () => {
+    render(<Harness initial="predio" />)
+    const scroller = group().parentElement!
+    scroller.scrollTop = 480
+    search('ab')
+    expect(scroller.scrollTop).toBe(0)
   })
 
   it('a busca filtra pelo nome em pt-BR e anuncia a quantidade', () => {

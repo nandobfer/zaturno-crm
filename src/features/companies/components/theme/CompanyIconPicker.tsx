@@ -1,11 +1,13 @@
 "use client"
 
-import { useMemo, useRef, useState, type KeyboardEvent } from "react"
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
+import { useVirtualizer } from "@tanstack/react-virtual"
 import { CompanyIconGlyph } from "@/components/crm/company-icon-glyph"
-import { VirtualStack } from "@/components/crm/virtual-stack"
+import { VIRTUALIZE_AFTER } from "@/components/crm/virtual-stack"
 import { TextField } from "@/components/zaturno/text-field"
 import { cn } from "@/lib/utils"
-import { resolveCompanyIconName, type LucideIconName } from "@/lib/companies/identity"
+import type { LucideIconName } from "@/lib/companies/identity"
+import { resolveCompanyIconName } from "@/lib/companies/icon-catalog"
 import { companyIconOption, searchCompanyIcons } from "../../utils/company-icon-search"
 import { useGridColumns } from "./useGridColumns"
 
@@ -37,7 +39,36 @@ export function CompanyIconPicker({ value, onChange, disabled, "aria-labelledby"
     const current = companyIconOption(selected)
     const options = useMemo(() => searchCompanyIcons(term), [term])
     const rows = Math.ceil(options.length / columns)
-    const tabbable = options.some((option) => option.name === selected) ? selected : options[0]?.name
+    const virtualized = rows > VIRTUALIZE_AFTER
+    // eslint-disable-next-line react-hooks/incompatible-library -- padrão do TanStack Virtual
+    const virtualizer = useVirtualizer({
+        count: rows,
+        enabled: virtualized,
+        getScrollElement: () => scrollRef.current,
+        estimateSize: () => CELL,
+        overscan: 8,
+        initialRect: { width: 0, height: CELL * VISIBLE_ROWS },
+    })
+    const mountedRows = virtualized ? virtualizer.getVirtualItems().map((item) => item.index) : Array.from({ length: rows }, (_, row) => row)
+    const selectedIndex = options.findIndex((option) => option.name === selected)
+    const selectedRow = selectedIndex < 0 ? -1 : Math.floor(selectedIndex / columns)
+    // Uma parada de Tab sempre montada: o escolhido, se a linha dele está na tela; senão, o primeiro botão montado.
+    const tabbable = mountedRows.includes(selectedRow) ? selected : options[(mountedRows[0] ?? 0) * columns]?.name
+
+    // Ao abrir, a grade já mostra o ícone gravado (que pode estar no meio do catálogo).
+    const scrolledToSelected = useRef(false)
+    useEffect(() => {
+        if (scrolledToSelected.current || selectedRow < 0) return
+        scrolledToSelected.current = true
+        // Linhas de altura fixa: a posição é a linha × 48px (o TanStack Virtual acompanha pela rolagem).
+        if (scrollRef.current) scrollRef.current.scrollTop = selectedRow * CELL
+    }, [selectedRow])
+
+    // Busca nova: a lista recomeça do topo, com os resultados mais relevantes à vista.
+    const onSearch = (next: string) => {
+        setTerm(next)
+        scrollRef.current?.scrollTo({ top: 0 })
+    }
 
     const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
         const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]
@@ -106,7 +137,7 @@ export function CompanyIconPicker({ value, onChange, disabled, "aria-labelledby"
                 iconBefore="search"
                 placeholder="Buscar ícone"
                 value={term}
-                onChange={(event) => setTerm(event.target.value)}
+                onChange={(event) => onSearch(event.target.value)}
                 disabled={disabled}
             />
             <p className="sr-only" aria-live="polite">
@@ -117,7 +148,17 @@ export function CompanyIconPicker({ value, onChange, disabled, "aria-labelledby"
                     <p className="py-6 text-center text-sm text-muted-foreground">Nenhum ícone encontrado.</p>
                 ) : (
                     <div role="radiogroup" aria-labelledby={labelledBy}>
-                        <VirtualStack count={rows} scrollRef={scrollRef} getKey={(row) => `${term}:${columns}:${row}`} renderItem={renderRow} estimateSize={CELL} />
+                        {virtualized ? (
+                            <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
+                                {virtualizer.getVirtualItems().map((item) => (
+                                    <div key={`${term}:${columns}:${item.index}`} style={{ position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${item.start}px)` }}>
+                                        {renderRow(item.index)}
+                                    </div>
+                                ))}
+                            </div>
+                        ) : (
+                            mountedRows.map((row) => <div key={`${term}:${columns}:${row}`}>{renderRow(row)}</div>)
+                        )}
                     </div>
                 )}
             </div>

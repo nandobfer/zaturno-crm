@@ -248,8 +248,8 @@ visual.
   componente base.
 - Use `cn()` (`clsx` + `tailwind-merge`, em `src/lib/utils.ts`) para combinar classes.
 - Ícones: somente `lucide-react`. Exceção ao registro aprovado (pedido do dono, ZC-22): o ícone da empresa pode ser
-  qualquer ícone do lucide, desenhado pelo `CompanyIconGlyph` (`lucide-react/dynamic`, sob demanda). Não use o
-  `DynamicIcon` fora dele.
+  qualquer ícone do lucide, desenhado pelo `CompanyIconGlyph` (`lucide-react/dynamic` num pedaço `next/dynamic`,
+  `company-dynamic-icon.tsx`, para a casca não levar o mapa de 2 mil `import()`). Não use o `DynamicIcon` fora dele.
 - Toasts: somente `sonner` (`<Toaster />` no layout raiz; `toast.success`, `toast.error`,
   `toast.promise`).
   - Posição: à direita, começando **abaixo da barra superior** da casca (empresa, hub e

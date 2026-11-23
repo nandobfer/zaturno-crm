@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import dynamicIconImports from 'lucide-react/dynamicIconImports'
 import { LUCIDE_ICON_NAMES } from '@/lib/companies/lucide-icon-names'
-import { DEFAULT_COMPANY_ICON, LEGACY_COMPANY_ICONS, isCompanyIconId, resolveCompanyIconName } from '@/lib/companies/identity'
+import { DEFAULT_COMPANY_ICON, LEGACY_COMPANY_ICONS } from '@/lib/companies/identity'
+import { isCompanyIconId, resolveCompanyIconName } from '@/lib/companies/icon-catalog'
 
 describe('catálogo de ícones da empresa (ZC-22)', () => {
   it('a lista gerada é a do lucide instalado, sem repetidos (desatualizada: npx tsx scripts/generate-lucide-icon-names.ts)', () => {

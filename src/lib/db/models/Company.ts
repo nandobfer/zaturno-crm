@@ -2,7 +2,8 @@ import mongoose, { Schema, type InferSchemaType, type Model, type Types } from "
 import { auditPlugin } from "../plugins/audit.plugin"
 import { purchaseProfileSchema, purchaseWindowSchema } from "./purchase-window"
 import { HEX_COLOR_REGEX, SLUG_REGEX } from "@/lib/companies/validation"
-import { COMPANY_DESCRIPTION_MAX, COMPANY_MENUS, DEFAULT_COMPANY_ICON, isCompanyIconId } from "@/lib/companies/identity"
+import { COMPANY_DESCRIPTION_MAX, COMPANY_MENUS, DEFAULT_COMPANY_ICON } from "@/lib/companies/identity"
+import { isCompanyIconId } from "@/lib/companies/icon-catalog"
 
 /**
  * Empresa (coleção GLOBAL `companies`). Cada empresa é um CRM, resolvido pelo `slug` da URL.
