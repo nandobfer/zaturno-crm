@@ -7,10 +7,28 @@ const slugField = z.string().trim().max(80).nullable().optional()
 
 export const assistantSessionCreateSchema = z.object({ slug: slugField })
 
+/** Tela aberta no navegador (ZC-24): caminho, elementos destacáveis visíveis e o guia/passo à vista. */
+export const screenContextSchema = z.object({
+    caminho: z.string().trim().min(1).max(300),
+    alvos: z.array(z.string().trim().min(1).max(120)).max(150).default([]),
+    guia: z
+        .object({
+            id: z.string().regex(/^[a-f0-9]{24}$/i),
+            versao: z.number().int().min(1),
+            titulo: z.string().max(120),
+            passo: z.number().int().min(1),
+            totalPassos: z.number().int().min(1),
+            tituloPasso: z.string().max(120),
+            textoPasso: z.string().max(400),
+        })
+        .optional(),
+})
+
 export const assistantMessageSchema = z.object({
     text: z.string().trim().min(1, "Escreva uma mensagem").max(ASSISTANT_MESSAGE_MAX, "Mensagem longa demais"),
     /** Empresa aberta no navegador (resolvida no servidor). */
     slug: slugField,
+    tela: screenContextSchema.nullable().optional(),
 })
 
 export const assistantSessionPatchSchema = z

@@ -30,6 +30,9 @@ export interface IAssistantSession {
     messageCount: number
     nextSeq: number
     lastMessageAt: Date
+    /** `guia`: sessão de um guia de primeiros passos (ZC-24); registro antigo sem o campo é conversa. */
+    tipo?: "conversa" | "guia"
+    guiaId?: Types.ObjectId | null
     createdAt: Date
     updatedAt: Date
 }
@@ -48,10 +51,14 @@ const sessionSchema = new Schema<IAssistantSession>(
         messageCount: { type: Number, default: 0 },
         nextSeq: { type: Number, default: 0 },
         lastMessageAt: { type: Date, default: () => new Date() },
+        tipo: { type: String, enum: ["conversa", "guia"], default: "conversa" },
+        guiaId: { type: Schema.Types.ObjectId, ref: "Guide", default: null },
     },
     { collection: "assistant_sessions", timestamps: true },
 )
 sessionSchema.index({ userId: 1, archived: 1, lastMessageAt: -1 })
+// Uma sessão de guia por pessoa e por guia (ZC-24).
+sessionSchema.index({ userId: 1, guiaId: 1 }, { unique: true, partialFilterExpression: { tipo: "guia" } })
 
 export interface IAssistantToolPart {
     type: "tool"

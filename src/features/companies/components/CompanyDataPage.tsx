@@ -56,7 +56,7 @@ export function CompanyDataPage() {
     return (
         <div className="flex flex-col gap-6">
             <PageHeader title={PAGE_TITLES.companyData} description="Dados, tema, regionais e filiais do CRM desta empresa" />
-            <Tabs label="Seções da empresa" items={companyTabItems(visible)} value={active} onValueChange={(value) => setTab(value as CompanyTab)} className="gap-6">
+            <Tabs label="Seções da empresa" listGuide="empresa.abas" items={companyTabItems(visible)} value={active} onValueChange={(value) => setTab(value as CompanyTab)} className="gap-6">
                 {canView && (
                     <>
                         <CompanyTabPanel standalone={false} tab="dados" active={active}>

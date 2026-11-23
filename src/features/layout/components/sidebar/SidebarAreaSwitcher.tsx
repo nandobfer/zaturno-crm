@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils"
 import type { NavAreaDef } from "../../types"
 import { SidebarTooltip } from "./SidebarTooltip"
 import { SIDEBAR_FOCUS_RING } from "./sidebar-styles"
+import { menuAreaGuideId } from "@/features/guides/catalog/targets"
 
 interface SidebarAreaSwitcherProps {
     areas: readonly NavAreaDef[]
@@ -61,6 +62,7 @@ export function SidebarAreaSwitcher({ areas, active, onPick, collapsed }: Sideba
                             type="button"
                             aria-pressed={selected}
                             aria-label={area.label}
+                            data-guide={menuAreaGuideId(area.id)}
                             tabIndex={selected ? 0 : -1}
                             onClick={() => onPick(area.id)}
                             onKeyDown={(event) => onKeyDown(event, index)}

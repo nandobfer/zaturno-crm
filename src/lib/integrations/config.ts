@@ -69,6 +69,7 @@ export interface IntegrationConfigMap {
     planos: Record<string, never>
     termos: Record<string, never>
     landing: Record<string, never>
+    guides: Record<string, never>
     pagamentos: {
         gateway: PaymentsGatewayChoice
         modo: PaymentsModeChoice

@@ -17,6 +17,9 @@ export const ASSISTANT_OWN_TOOLS: readonly AssistantToolMetaDto[] = [
     { name: "memoria_lembrar", title: "Lembrar sobre a pessoa", description: "Guarda uma preferência ou fato útil da pessoa para as próximas conversas.", group: "memorias", risk: "write", permissions: [] },
     { name: "skill_carregar", title: "Carregar skill", description: "Lê as instruções de uma skill habilitada.", group: "skills", risk: "read", permissions: [] },
     { name: "skill_ler_arquivo", title: "Ler arquivo de skill", description: "Lê um arquivo de apoio de uma skill habilitada.", group: "skills", risk: "read", permissions: [] },
+    // Tela da pessoa (ZC-24): só no assistente (o MCP não tem navegador).
+    { name: "tela_elementos_listar", title: "Ver elementos da tela", description: "Lista os elementos identificados da tela aberta que podem ser destacados.", group: "tela", risk: "read", permissions: [] },
+    { name: "tela_destacar", title: "Destacar na tela", description: "Destaca elementos da tela aberta, com uma legenda curta, sem bloquear a tela.", group: "tela", risk: "write", permissions: [] },
 ]
 
 export const appToolMeta = (tool: McpToolDef): AssistantToolMetaDto => ({

@@ -1,0 +1,100 @@
+import { companyTabGuideId, dashboardTabGuideId, menuItemGuideId } from "./catalog/targets"
+import type { GuideContent } from "./schemas"
+
+/**
+ * Guias de fábrica (ZC-24), semeados uma vez em cada ambiente (`guide-factory.ts`) e depois mantidos pelo dono na
+ * integração "Guias". Textos curtos, em primeira pessoa, na voz do agente assistente (o nome entra por `{{agente}}`).
+ * Conferidos contra as telas reais: Dashboard (`DashboardView`) e Cadastros › Empresa (`CompanyDataPage`).
+ */
+export interface FactoryGuide {
+    chave: string
+    rota: string
+    conteudo: GuideContent
+}
+
+const tab = (id: string, titulo: string, texto: string) => ({ id: `dashboard-${id}`, titulo, texto, alvos: [dashboardTabGuideId(id)], pularSemAlvo: true, acoes: [] })
+
+export const FACTORY_GUIDES: readonly FactoryGuide[] = [
+    {
+        chave: "dashboard",
+        rota: "/{empresa}/dashboard",
+        conteudo: {
+            titulo: "Conhecendo o dashboard",
+            passos: [
+                {
+                    id: "dashboard-boas-vindas",
+                    titulo: "Oi, eu sou {{agente}}!",
+                    texto: "Este é o seu dashboard. Vou te mostrar rapidinho onde ficam os números da empresa. As abas mudam conforme o seu perfil.",
+                    alvos: ["dashboard.abas"],
+                    pularSemAlvo: false,
+                    acoes: [],
+                },
+                {
+                    id: "dashboard-filtros",
+                    titulo: "Filtros",
+                    texto: "Escolha aqui o período, a campanha ou a filial. Os números e gráficos da aba aberta seguem esses filtros.",
+                    alvos: ["dashboard.filtros"],
+                    pularSemAlvo: true,
+                    acoes: [],
+                },
+                tab("meu-dia", "Minhas filas", "Suas conversas por fila, as próximas ações e os leads quentes para você atender agora."),
+                tab("meus-resultados", "Meus resultados", "O que você converteu, suas respostas, o tempo médio e o caminho do potencial ao convertido."),
+                tab("time", "Time", "A carga de cada vendedor, quem está aguardando, SLA estourado e leads sem responsável."),
+                tab("resultados", "Resultados", "O convertido da empresa, o funil por etapa e o desempenho de cada filial."),
+                tab("base", "Base", "Como está a sua base de clientes e quantos você alcança pelo WhatsApp."),
+                tab("campanhas", "Campanhas", "O andamento dos disparos, o convertido e a taxa de resposta de cada campanha."),
+                tab("por-campanha", "Por campanha", "Escolha uma campanha e veja metas, funil, entrega e evolução dia a dia."),
+                tab("agente-vendedor", "Aba do agente", "Os atendimentos feitos pelo agente de IA: funil, motivos e resultados."),
+                {
+                    id: "dashboard-graficos",
+                    titulo: "Gráficos",
+                    texto: "Os indicadores e gráficos da aba aberta ficam aqui. Passe o mouse sobre eles para ver os valores.",
+                    alvos: ["dashboard.painel"],
+                    pularSemAlvo: true,
+                    acoes: [],
+                },
+                {
+                    id: "dashboard-empresa",
+                    titulo: "Agora, a sua empresa",
+                    texto: "Que tal deixar a empresa com a sua cara? Vamos ao cadastro: eu continuo aqui com você.",
+                    alvos: [],
+                    pularSemAlvo: false,
+                    acoes: [{ rotulo: "Ir para o cadastro da empresa", destino: "/{empresa}/empresa", complemento: "" }],
+                },
+            ],
+        },
+    },
+    {
+        chave: "cadastro-empresa",
+        rota: "/{empresa}/empresa",
+        conteudo: {
+            titulo: "Cadastro da empresa",
+            passos: [
+                {
+                    id: "empresa-abas",
+                    titulo: "O cadastro da sua empresa",
+                    texto: "Aqui você configura a empresa em quatro abas. Vou passar por cada uma.",
+                    alvos: ["empresa.abas"],
+                    pularSemAlvo: false,
+                    acoes: [],
+                },
+                { id: "empresa-dados", titulo: "Dados gerais", texto: "Nome e identificador da empresa, além do resumo do seu plano.", alvos: [companyTabGuideId("dados")], pularSemAlvo: true, acoes: [] },
+                { id: "empresa-tema", titulo: "Tema", texto: "As cores e o logo que deixam o CRM com a identidade da empresa.", alvos: [companyTabGuideId("tema")], pularSemAlvo: true, acoes: [] },
+                { id: "empresa-regionais", titulo: "Regionais", texto: "Agrupe as filiais por região para acompanhar os números de cada uma.", alvos: [companyTabGuideId("regionais")], pularSemAlvo: true, acoes: [] },
+                { id: "empresa-filiais", titulo: "Filiais", texto: "Cadastre as filiais: elas organizam clientes, estoque e equipe.", alvos: [companyTabGuideId("filiais")], pularSemAlvo: true, acoes: [] },
+                {
+                    id: "empresa-proximos-passos",
+                    titulo: "Próximos passos",
+                    texto: "Depois, cadastre seus produtos e, em Configurações, conecte o WhatsApp e configure o agente.",
+                    alvos: [menuItemGuideId("/produtos"), menuItemGuideId("/configuracoes")],
+                    pularSemAlvo: false,
+                    acoes: [
+                        { rotulo: "Cadastrar produtos", destino: "/{empresa}/produtos", complemento: "" },
+                        { rotulo: "Conectar o WhatsApp", destino: "/{empresa}/configuracoes", complemento: "?secao=whatsapp" },
+                        { rotulo: "Configurar o agente", destino: "/{empresa}/configuracoes", complemento: "?secao=agente" },
+                    ],
+                },
+            ],
+        },
+    },
+]

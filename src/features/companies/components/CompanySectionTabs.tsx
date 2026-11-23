@@ -4,25 +4,18 @@ import type { ReactNode } from "react"
 import { motion } from "framer-motion"
 import { TabsPanel } from "@/components/zaturno/tabs"
 import { urlFilterCodecs, useUrlFilters, type UrlFilterSchema } from "@/features/cadastros/hooks/useUrlFilters"
+import { companyTabGuideId } from "@/features/guides/catalog/targets"
+import { COMPANY_TABS, type CompanyTab } from "../constants"
 
-/**
- * Abas do cadastro da empresa, as MESMAS na Administração (`/administracao/empresas/{id}`) e na própria empresa
- * (Cadastros › Empresa, ZC-17): Dados gerais, Tema, Regionais e Filiais, com a aba na URL (`?aba=`).
- */
-export const COMPANY_TABS = [
-    { id: "dados", label: "Dados gerais", icon: "building-2" },
-    { id: "tema", label: "Tema", icon: "palette" },
-    { id: "regionais", label: "Regionais", icon: "map" },
-    { id: "filiais", label: "Filiais", icon: "map-pin" },
-] as const
-export type CompanyTab = (typeof COMPANY_TABS)[number]["id"]
+/** Abas do cadastro da empresa (`COMPANY_TABS`), com a aba na URL (`?aba=`). */
+export { COMPANY_TABS, type CompanyTab }
 
 const TAB_DEFAULTS: { aba: CompanyTab } = { aba: "dados" }
 const TAB_SCHEMA: UrlFilterSchema<{ aba: CompanyTab }> = { aba: urlFilterCodecs.string<CompanyTab>(COMPANY_TABS.map((tab) => tab.id)) }
 
 /** Itens do `Tabs` para as abas visíveis. */
 export function companyTabItems(visible: readonly CompanyTab[] = COMPANY_TABS.map((tab) => tab.id)) {
-    return COMPANY_TABS.filter((tab) => visible.includes(tab.id)).map(({ id, label, icon }) => ({ value: id, label, icon }))
+    return COMPANY_TABS.filter((tab) => visible.includes(tab.id)).map(({ id, label, icon }) => ({ value: id, label, icon, guide: companyTabGuideId(id) }))
 }
 
 /** Aba da URL; fora das visíveis, cai na primeira visível. */

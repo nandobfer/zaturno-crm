@@ -9,6 +9,7 @@ import { CompanySeal } from "./CompanySeal"
 import { HelpButton } from "./HelpButton"
 import { InDevelopmentButton } from "./InDevelopmentButton"
 import { UserMenu } from "./UserMenu"
+import { MENU_OPEN_GUIDE_ID } from "@/features/guides/catalog/targets"
 
 export interface TopBarCompany {
     slug: string
@@ -51,6 +52,7 @@ export function TopBar({ company, menuButtonRef, onOpenMenu, menuOpen, menuId, a
                 {onOpenMenu && (
                 <button
                     ref={menuButtonRef}
+                    data-guide={MENU_OPEN_GUIDE_ID}
                     type="button"
                     onClick={onOpenMenu}
                     className="rounded-[6px] p-2 text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"

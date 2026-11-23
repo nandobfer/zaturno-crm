@@ -23,6 +23,7 @@ import { MyResultsTab } from "./MyResultsTab"
 import { ResultsTab } from "./ResultsTab"
 import { SalesAgentTab } from "./sales-agent/SalesAgentTab"
 import { TeamTab } from "./TeamTab"
+import { guideTarget } from "@/features/guides/catalog/targets"
 
 /**
  * Dashboard da empresa: abas por papel, filtros na URL e aba lembrada entre sessões.
@@ -53,11 +54,16 @@ export function DashboardView({ agentInUse = false }: { agentInUse?: boolean }) 
         <div className="space-y-3">
             <DashboardTabsBar tabs={tabs} active={active} onSelect={selectTab} />
             {/* "Por campanha" tem filtros próprios (campanha, dias, regional, filial e vendedor). */}
-            {active !== "por-campanha" && <DashboardFilters values={filters} onChange={setFilters} campaigns={campaigns.data ?? []} branches={branches.data ?? []} />}
+            {active !== "por-campanha" && (
+                <div {...guideTarget("dashboard.filtros")}>
+                    <DashboardFilters values={filters} onChange={setFilters} campaigns={campaigns.data ?? []} branches={branches.data ?? []} />
+                </div>
+            )}
             <AnimatePresence mode="wait" initial={false}>
                 <motion.div
                     key={active}
                     id="dashboard-tabpanel"
+                    {...guideTarget("dashboard.painel")}
                     role="tabpanel"
                     aria-label={TAB_LABEL[active]}
                     aria-labelledby={`dashboard-tab-${active}`}

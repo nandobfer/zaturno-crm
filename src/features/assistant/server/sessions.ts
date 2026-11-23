@@ -6,6 +6,7 @@ import { userChannel } from "@/lib/pusher/channel-names"
 import { AssistantMessage, AssistantPendingAction, AssistantSession, type IAssistantMessage, type IAssistantPart, type IAssistantSession } from "@/lib/db/models/Assistant"
 import { ASSISTANT_SESSION_DELETED_EVENT, ASSISTANT_SESSION_UPDATED_EVENT, ASSISTANT_SESSIONS_LIST_LIMIT, ASSISTANT_STALE_TURN_MS } from "../constants"
 import type { AssistantMessageDto, AssistantPart, AssistantSessionDto } from "../types"
+import { Guide, type IGuide } from "@/lib/db/models/Guide"
 
 /**
  * Conversas do Agente Assistente (SOMENTE servidor). Toda leitura é da própria pessoa (`userId`): a conversa de
@@ -17,7 +18,10 @@ export const sessionNotFound = () => new DomainError(404, "Conversa não encontr
 
 const toObjectId = (id: string) => (Types.ObjectId.isValid(id) ? new Types.ObjectId(id) : null)
 
-export function toSessionDto(doc: Pick<IAssistantSession, "_id" | "title" | "summary" | "titleSource" | "status" | "archived" | "messageCount" | "lastMessageAt" | "createdAt">): AssistantSessionDto {
+type SessionFields = Pick<IAssistantSession, "_id" | "title" | "summary" | "titleSource" | "status" | "archived" | "messageCount" | "lastMessageAt" | "createdAt"> & Partial<Pick<IAssistantSession, "tipo" | "guiaId">>
+
+export function toSessionDto(doc: SessionFields, guide?: { rota: string } | null): AssistantSessionDto {
+    const isGuide = doc.tipo === "guia" && doc.guiaId != null
     return {
         id: String(doc._id),
         title: doc.title,
@@ -28,6 +32,8 @@ export function toSessionDto(doc: Pick<IAssistantSession, "_id" | "title" | "sum
         messageCount: doc.messageCount,
         lastMessageAt: new Date(doc.lastMessageAt).toISOString(),
         createdAt: new Date(doc.createdAt).toISOString(),
+        tipo: isGuide ? "guia" : "conversa",
+        guia: isGuide ? { id: String(doc.guiaId), rota: guide?.rota ?? "" } : null,
     }
 }
 
@@ -72,7 +78,15 @@ export async function listSessions(userId: string, options: { archived?: boolean
         .sort({ lastMessageAt: -1 })
         .limit(ASSISTANT_SESSIONS_LIST_LIMIT)
         .lean<IAssistantSession[]>()
-    return rows.map(toSessionDto)
+    // Sessões de guia (ZC-24) só aparecem enquanto o guia está ativo e não arquivado.
+    const guides = await activeGuidesById(rows.filter((row) => row.tipo === "guia" && row.guiaId).map((row) => row.guiaId!))
+    return rows.filter((row) => row.tipo !== "guia" || (row.guiaId && guides.has(String(row.guiaId)))).map((row) => toSessionDto(row, row.guiaId ? guides.get(String(row.guiaId)) : null))
+}
+
+async function activeGuidesById(ids: Types.ObjectId[]): Promise<Map<string, { rota: string }>> {
+    if (!ids.length) return new Map()
+    const guides = await Guide.find({ _id: { $in: ids }, ativo: true, arquivado: false }).select({ rota: 1 }).lean<Pick<IGuide, "_id" | "rota">[]>()
+    return new Map(guides.map((guide) => [String(guide._id), { rota: guide.rota }]))
 }
 
 /** Conversa da própria pessoa (outra pessoa ou inexistente → 404). */

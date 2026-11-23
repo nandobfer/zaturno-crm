@@ -616,6 +616,15 @@ export const PERMISSION_TREE = [
                 ],
             },
             {
+                id: "integracao-guides",
+                label: "Guias",
+                viewKey: "integrations.guides.view",
+                children: [
+                    { key: "integrations.guides.view", label: "Visualizar" },
+                    { key: "integrations.guides.edit", label: "Criar, editar e publicar os guias de primeiros passos", sensitive: true },
+                ],
+            },
+            {
                 id: "integracao-pagamentos",
                 label: "Pagamentos",
                 viewKey: "integrations.pagamentos.view",
