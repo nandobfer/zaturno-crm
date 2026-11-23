@@ -2,7 +2,7 @@
  * @vitest-environment happy-dom
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { framerMotionMock } from '../../helpers/framer-motion'
 import { DEFAULT_ASSISTANT_FEATURE } from '@/features/ai/schemas'
@@ -18,6 +18,7 @@ vi.mock('@/lib/api', () => ({
         return { data: { data: [{ name: 'clientes_listar', title: 'Listar clientes', description: '', group: 'clientes', risk: 'read', permissions: ['clients.view'] }, { name: 'produtos_excluir', title: 'Excluir produto', description: '', group: 'produtos', risk: 'destructive', permissions: ['products.edit'] }] } }
       return new Promise(() => {})
     }),
+    put: vi.fn(async (_url: string, body: Record<string, unknown>) => ({ data: { success: true, data: { settings: body, isDefault: false, availability: { available: false, reason: 'Desligado' }, updatedAt: new Date().toISOString() } } })),
   },
   apiErrorCode: () => null,
   apiErrorMessage: () => 'erro',
@@ -25,11 +26,11 @@ vi.mock('@/lib/api', () => ({
 }))
 
 import { AssistantFeatureTab } from '@/features/assistant/components/settings/AssistantFeatureTab'
+import { api } from '@/lib/api'
 
 afterEach(cleanup)
 
-function renderTab(readOnly = false) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+function renderTab(readOnly = false, client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
     <QueryClientProvider client={client}>
       <AssistantFeatureTab onDirtyChange={vi.fn()} readOnly={readOnly} />
@@ -43,6 +44,28 @@ describe('aba "Agente Assistente" em Integrações › Inteligência artificial'
     const name = (await screen.findByLabelText('Nome de exibição')) as HTMLInputElement
     expect(name.value).toBe('Agente Titania')
     for (const section of ['Geral', 'Ferramentas', 'MCPs', 'Skills', 'Memórias']) expect(screen.getByRole('tab', { name: section })).toBeTruthy()
+  })
+
+  it('Geral: cor do botão escolhe entre preto (padrão) e cor primária', async () => {
+    renderTab()
+    const group = await screen.findByRole('radiogroup', { name: 'Cor do botão' })
+    const black = screen.getByRole('radio', { name: 'Preto' })
+    const primary = screen.getByRole('radio', { name: 'Cor primária' })
+    expect(group.contains(black)).toBe(true)
+    expect(black.getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(primary)
+    expect(primary.getAttribute('aria-checked')).toBe('true')
+    expect(black.getAttribute('aria-checked')).toBe('false')
+  })
+
+  it('salvar envia a cor escolhida e invalida o status do assistente (o FAB muda na hora)', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    renderTab(false, client)
+    fireEvent.click(await screen.findByRole('radio', { name: 'Cor primária' }))
+    fireEvent.click(screen.getByRole('button', { name: /Salvar/ }))
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['assistant', 'status'] }))
+    expect(vi.mocked(api.put)).toHaveBeenCalledWith('/ai/features/assistant', expect.objectContaining({ fabColor: 'primary' }))
   })
 
   it('sem integrations.ai.edit (somente leitura): o nome não é editável', async () => {

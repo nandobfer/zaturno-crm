@@ -27,6 +27,17 @@ describe('configuração do Agente Assistente (uso de IA "assistant")', () => {
     expect(assistantFeatureSchema.safeParse({ ...DEFAULT_ASSISTANT_FEATURE, displayName: 'Agente Oberon' }).success).toBe(true)
   })
 
+  it('cor do botão: preto por padrão, só preto ou cor primária; configuração antiga sem o campo lê o padrão', () => {
+    expect(DEFAULT_ASSISTANT_FEATURE.fabColor).toBe('black')
+    expect(assistantFeatureSchema.safeParse({ ...DEFAULT_ASSISTANT_FEATURE, fabColor: 'primary' }).success).toBe(true)
+    expect(assistantFeatureSchema.safeParse({ ...DEFAULT_ASSISTANT_FEATURE, fabColor: 'azul' }).success).toBe(false)
+    const { fabColor: _ignored, ...legacy } = DEFAULT_ASSISTANT_FEATURE
+    void _ignored
+    // `loadAiFeature` mescla o documento salvo sobre os padrões antes de validar.
+    const parsed = assistantFeatureSchema.safeParse({ ...DEFAULT_ASSISTANT_FEATURE, ...legacy })
+    expect(parsed.success && parsed.data.fabColor).toBe('black')
+  })
+
   it('ligado exige provedor e modelo; o provedor precisa executar as ferramentas do CRM', () => {
     expect(assistantFeatureSchema.safeParse({ ...DEFAULT_ASSISTANT_FEATURE, enabled: true }).success).toBe(false)
     expect(assistantFeatureSchema.safeParse({ ...DEFAULT_ASSISTANT_FEATURE, enabled: true, provider: 'openai', model: 'gpt-x' }).success).toBe(true)

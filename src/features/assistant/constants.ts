@@ -8,6 +8,12 @@ export const ASSISTANT_DEFAULT_NAME = "Agente Titania"
 export const ASSISTANT_NAME_MAX = 40
 export const ASSISTANT_TITLE_INSTRUCTIONS_MAX = 4000
 
+/** Fundo do FAB (e do disco da marca no chat vazio): a cor primária da plataforma ou preto. */
+export const ASSISTANT_FAB_COLORS = ["black", "primary"] as const
+export type AssistantFabColor = (typeof ASSISTANT_FAB_COLORS)[number]
+export const ASSISTANT_DEFAULT_FAB_COLOR: AssistantFabColor = "black"
+export const ASSISTANT_FAB_COLOR_LABELS: Record<AssistantFabColor, string> = { black: "Preto", primary: "Cor primária" }
+
 /** Uso de IA (`ai_feature_settings.feature`) e consumo (`ai_usage_logs.feature`). */
 export const ASSISTANT_FEATURE = "assistant"
 export const ASSISTANT_TITLE_USAGE = "assistant-title"

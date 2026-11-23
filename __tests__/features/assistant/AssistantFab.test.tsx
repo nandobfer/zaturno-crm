@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-const mocks = vi.hoisted(() => ({ status: { available: true, enabled: true, displayName: 'Agente Titania', canConfigure: false }, push: vi.fn(), reduceMotion: true }))
+const mocks = vi.hoisted(() => ({ status: { available: true, enabled: true, displayName: 'Agente Titania', fabColor: 'black' as 'black' | 'primary', canConfigure: false }, push: vi.fn(), reduceMotion: true }))
 
 vi.mock('framer-motion', async () => {
   const { framerMotionMock } = await import('../../helpers/framer-motion')
@@ -53,7 +53,7 @@ function renderFab(brand?: PlatformBrandUrls) {
 
 beforeEach(() => {
   window.localStorage.clear()
-  mocks.status = { available: true, enabled: true, displayName: 'Agente Titania', canConfigure: false }
+  mocks.status = { available: true, enabled: true, displayName: 'Agente Titania', fabColor: 'black', canConfigure: false }
   mocks.reduceMotion = true
 })
 afterEach(cleanup)
@@ -87,6 +87,40 @@ describe('FAB do Agente Assistente', () => {
     expect(screen.getByRole('button', { name: 'Abrir o Agente Titania' })).toBe(fab)
     expect(fab.getAttribute('aria-haspopup')).toBe('dialog')
     expect(fab.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('fundo preto (padrão configurado), sem o gradiente da cor primária', async () => {
+    renderFab()
+    const fab = await screen.findByTestId('assistant-fab')
+    expect(fab.getAttribute('data-color')).toBe('black')
+    expect(fab.classList.contains('bg-black')).toBe(true)
+    expect(fab.className).not.toContain('from-primary')
+    expect(screen.getByTestId('assistant-fab-disc').classList.contains('bg-black')).toBe(true)
+  })
+
+  it('com a cor primária escolhida na integração, volta ao gradiente da marca', async () => {
+    mocks.status = { ...mocks.status, fabColor: 'primary' }
+    renderFab()
+    const fab = await screen.findByTestId('assistant-fab')
+    expect(fab.getAttribute('data-color')).toBe('primary')
+    expect(fab.classList.contains('from-primary')).toBe(true)
+    expect(fab.classList.contains('bg-black')).toBe(false)
+    expect(screen.getByTestId('assistant-fab-disc').classList.contains('from-primary')).toBe(true)
+  })
+
+  it('cabeçalho e chat vazio mostram a marca do Zaturno, não o robô; o disco do chat vazio segue a cor do FAB', async () => {
+    renderFab()
+    fireEvent.click(await screen.findByTestId('assistant-fab'))
+    const panel = await screen.findByTestId('assistant-panel')
+    expect(panel.querySelector('.lucide-bot')).toBeNull()
+    const header = panel.querySelector('header')!
+    expect(header.querySelector('[data-testid="assistant-mark"]')).not.toBeNull()
+    const disc = await screen.findByTestId('assistant-empty-disc')
+    expect(disc.getAttribute('data-color')).toBe('black')
+    expect(disc.querySelector('[data-testid="assistant-mark"] img')!.getAttribute('src')).toBe(DEFAULT_PLATFORM_BRAND_URLS.iconeTransparente)
+    // Decorativa no cabeçalho: os botões mantêm os nomes acessíveis.
+    expect(header.querySelector('[data-testid="assistant-mark"]')!.getAttribute('aria-hidden')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Fechar' })).toBeTruthy()
   })
 
   it('com ícone enviado em Integrações › Tema, usa a URL do Tema', async () => {
@@ -134,7 +168,10 @@ describe('FAB do Agente Assistente', () => {
     for (const label of ['Ver conversas', 'Nova conversa', 'Expandir', 'Fechar']) expect(screen.getByRole('button', { name: label })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Configurar o Agente Titania' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Expandir' }))
-    expect(screen.getByRole('button', { name: 'Recolher' })).toBeTruthy()
+    expect(screen.getByTestId('assistant-panel').getAttribute('data-maximized')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Recolher' }))
+    expect(screen.getByRole('button', { name: 'Expandir' })).toBeTruthy()
+    expect(screen.getByTestId('assistant-panel').hasAttribute('data-maximized')).toBe(false)
     fireEvent.click(screen.getByRole('button', { name: 'Fechar' }))
     await act(async () => {})
     expect(screen.queryByTestId('assistant-panel')).toBeNull()

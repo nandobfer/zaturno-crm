@@ -1,15 +1,22 @@
 "use client"
 
 import { motion } from "framer-motion"
-import { Bot } from "lucide-react"
-import { ASSISTANT_SUGGESTIONS } from "../../constants"
+import { cn } from "@/lib/utils"
+import { ASSISTANT_DEFAULT_FAB_COLOR, ASSISTANT_SUGGESTIONS } from "../../constants"
+import { useAssistantStatus } from "../../hooks/useAssistantSessions"
+import { AssistantMark } from "../AssistantMark"
+import { ASSISTANT_FAB_DISC_CLASS } from "../fab-color"
 
-/** Conversa vazia (cópia do `OpexEmptyChat`): saudação e sugestões que viram a primeira mensagem. */
+/**
+ * Conversa vazia (cópia do `OpexEmptyChat`): saudação e sugestões que viram a primeira mensagem. A marca fica num
+ * disco com a mesma cor do FAB (miniatura do botão).
+ */
 export function AssistantEmptyChat({ displayName, onPick, disabled }: { displayName: string; onPick: (text: string) => void; disabled?: boolean }) {
+    const fabColor = useAssistantStatus().data?.fabColor ?? ASSISTANT_DEFAULT_FAB_COLOR
     return (
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }} className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
-            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/15 text-primary ring-1 ring-primary/30" aria-hidden>
-                <Bot className="h-6 w-6" />
+            <span data-testid="assistant-empty-disc" data-color={fabColor} className={cn("flex h-16 w-16 items-center justify-center rounded-full shadow-lg ring-1 ring-inset", ASSISTANT_FAB_DISC_CLASS[fabColor])} aria-hidden>
+                <AssistantMark />
             </span>
             <div className="space-y-1">
                 <p className="text-base font-semibold">Como posso ajudar?</p>

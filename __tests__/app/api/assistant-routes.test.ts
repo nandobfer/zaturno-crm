@@ -22,7 +22,7 @@ vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/pusher/channels', () => ({ publishToChannels: vi.fn(), integrationChannel: (id: string) => `private-integration-${id}` }))
 vi.mock('@/features/assistant/server/runner', () => ({ startTurn: mocks.startTurn }))
 vi.mock('@/features/ai/server/settings', () => ({
-  loadAiFeature: async () => ({ settings: { enabled: true, displayName: 'Agente Titania', provider: 'openai', model: 'x' } }),
+  loadAiFeature: async () => ({ settings: { enabled: true, displayName: 'Agente Titania', fabColor: 'primary', provider: 'openai', model: 'x' } }),
   availabilityOf: async () => ({ available: true, reason: null }),
 }))
 // Conversas: só a da própria pessoa existe para ela (o filtro sempre leva o userId).
@@ -64,7 +64,7 @@ describe('API do chat do Agente Assistente', () => {
 
   it('todo usuário logado usa; o botão de configuração só com integrations.ai.edit', async () => {
     const seller = await (await status(req('/assistant/status'), params({}))).json()
-    expect(seller.data).toMatchObject({ available: true, displayName: 'Agente Titania', canConfigure: false })
+    expect(seller.data).toMatchObject({ available: true, displayName: 'Agente Titania', fabColor: 'primary', canConfigure: false })
     mocks.getAuthContext.mockResolvedValue(buildAuthContext(makeUser(['admin'])))
     const admin = await (await status(req('/assistant/status'), params({}))).json()
     expect(admin.data.canConfigure).toBe(true)

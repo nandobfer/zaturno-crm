@@ -132,9 +132,11 @@ visual.
   do `<html>` a paleta do tema salvo da plataforma (nunca a do verde de fábrica).
 - **FAB do Agente Assistente usa o Ícone transparente da integração Tema** (`iconeTransparente`, o claro), pelo
   `AssistantMark` (`src/features/assistant/components/AssistantMark.tsx` → `ZaturnoLogo variant="symbol"
-  tone="negative"`, 32 px, o mínimo do símbolo), sobre o gradiente da marca (`--primary`). Nunca ícone genérico do
-  lucide (`Bot`) nem o favicon `icone` (tem fundo quadrado). Sem envio no Tema, vale o arquivo de fábrica. A imagem é
-  decorativa (`aria-hidden`): o nome acessível é o do botão.
+  tone="negative"`, 32 px, o mínimo do símbolo), sobre o fundo escolhido na integração do assistente (preto ou o
+  gradiente da marca, `--primary`). Nunca ícone genérico do lucide (`Bot`) nem o favicon `icone` (tem fundo
+  quadrado). Sem envio no Tema, vale o arquivo de fábrica. A imagem é decorativa (`aria-hidden`): o nome acessível é
+  o do botão. A mesma marca substitui o robô no cabeçalho do chat (`tone="auto"`, sobre a superfície do tema) e no
+  chat vazio (disco na cor do FAB).
 
 ## Tema de cada pessoa
 

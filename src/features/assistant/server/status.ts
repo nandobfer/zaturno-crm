@@ -6,5 +6,5 @@ import type { AssistantStatusDto } from "../types"
 export async function getAssistantStatus(auth: AuthContext): Promise<AssistantStatusDto> {
     const { settings } = await loadAiFeature("assistant")
     const availability = await availabilityOf("assistant", settings)
-    return { available: settings.enabled && availability.available, enabled: settings.enabled, displayName: settings.displayName, canConfigure: auth.can("integrations.ai.edit") }
+    return { available: settings.enabled && availability.available, enabled: settings.enabled, displayName: settings.displayName, fabColor: settings.fabColor, canConfigure: auth.can("integrations.ai.edit") }
 }
