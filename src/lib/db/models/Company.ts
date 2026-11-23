@@ -2,7 +2,7 @@ import mongoose, { Schema, type InferSchemaType, type Model, type Types } from "
 import { auditPlugin } from "../plugins/audit.plugin"
 import { purchaseProfileSchema, purchaseWindowSchema } from "./purchase-window"
 import { HEX_COLOR_REGEX, SLUG_REGEX } from "@/lib/companies/validation"
-import { COMPANY_DESCRIPTION_MAX, COMPANY_ICON_IDS, COMPANY_MENUS, DEFAULT_COMPANY_ICON } from "@/lib/companies/identity"
+import { COMPANY_DESCRIPTION_MAX, COMPANY_MENUS, DEFAULT_COMPANY_ICON, isCompanyIconId } from "@/lib/companies/identity"
 
 /**
  * Empresa (coleção GLOBAL `companies`). Cada empresa é um CRM, resolvido pelo `slug` da URL.
@@ -42,7 +42,8 @@ const companySchema = new Schema(
         },
         /** Identidade do CRM (#189): descrição sob o nome, ícone (sem logo) e fundo do menu no tema Padrão. */
         descricao: { type: String, trim: true, maxlength: [COMPANY_DESCRIPTION_MAX, `Descrição não pode exceder ${COMPANY_DESCRIPTION_MAX} caracteres`], default: "" },
-        icone: { type: String, enum: COMPANY_ICON_IDS, default: DEFAULT_COMPANY_ICON },
+        /** ZC-22: qualquer ícone do lucide ou um apelido antigo (`isCompanyIconId`); sem enum, a lista tem mais de 2 mil nomes. */
+        icone: { type: String, validate: { validator: isCompanyIconId, message: "Ícone inválido" }, default: DEFAULT_COMPANY_ICON },
         menu: { type: String, enum: COMPANY_MENUS, default: "marca" },
         /** Capa do cartão do hub (S3) e o ponto do enquadramento 3:1 (`object-position` em %). */
         capa: {

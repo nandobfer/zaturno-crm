@@ -93,6 +93,18 @@ describe('Cadastros › Empresa: /api/{slug}/company/** (ZC-17)', () => {
     expect(input).toEqual({ corPrimaria: '#112233', menu: 'marca' })
   })
 
+  it('PATCH com ícone do lucide ou apelido antigo grava (ZC-22); ícone inexistente → 400 sem gravar', async () => {
+    mocks.requireCompany.mockResolvedValue(ctxWith(['company.data.view', 'company.data.edit']))
+    expect((await companyPatch(json('PATCH', { icone: 'rocket' }), params())).status).toBe(200)
+    expect((await companyPatch(json('PATCH', { icone: 'trator' }), params())).status).toBe(200)
+    expect(mocks.updateCompany.mock.calls.map(([, input]) => input)).toEqual([{ icone: 'rocket' }, { icone: 'trator' }])
+    mocks.updateCompany.mockClear()
+    const res = await companyPatch(json('PATCH', { icone: 'foguete' }), params())
+    expect(res.status).toBe(400)
+    expect(JSON.stringify(await res.json())).toContain('Ícone inválido')
+    expect(mocks.updateCompany).not.toHaveBeenCalled()
+  })
+
   it('sem company.data.edit: PATCH, logo e capa → 403', async () => {
     mocks.requireCompany.mockResolvedValue(ctxWith(['company.data.view']))
     expect((await companyPatch(json('PATCH', { nome: 'Nova' }), params())).status).toBe(403)

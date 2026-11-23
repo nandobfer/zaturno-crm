@@ -143,10 +143,15 @@ describe('identidade do CRM (#189)', () => {
     expect(mocks.publishIdentity).not.toHaveBeenCalled()
   })
 
-  it('schema do tema: descrição até 80 caracteres e ícone da lista', () => {
+  it('schema do tema: descrição até 80 caracteres e ícone do lucide ou apelido antigo (ZC-22)', () => {
     expect(companyInputSchema.safeParse({ ...input, descricao: 'x'.repeat(81) }).success).toBe(false)
-    expect(companyInputSchema.safeParse({ ...input, icone: 'foguete' }).success).toBe(false)
+    const invalid = companyInputSchema.safeParse({ ...input, icone: 'foguete' })
+    expect(invalid.success).toBe(false)
+    expect(invalid.error?.issues[0]?.message).toBe('Ícone inválido')
+    expect(companyInputSchema.safeParse({ ...input, icone: 'Building2' }).success).toBe(false)
     expect(companyInputSchema.safeParse({ ...input, descricao: 'Pneus', icone: 'caminhao', menu: 'claro' }).success).toBe(true)
+    expect(companyInputSchema.safeParse({ ...input, icone: 'rocket' }).success).toBe(true)
+    expect(companyUpdateSchema.safeParse({ icone: 'building-2' }).success).toBe(true)
   })
 
   it('capa: recusa formato fora de JPG/PNG/WebP com a mensagem da issue', async () => {

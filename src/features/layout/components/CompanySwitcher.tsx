@@ -27,7 +27,7 @@ const itemClass =
  * Seletor de CRM da barra superior (#188). Trocar de CRM é navegar para outro slug: cada item é link (Ctrl+clique
  * abre em nova aba; o aviso de alterações não salvas intercepta o clique comum). Lista "Início do hub" e os CRMs
  * da pessoa, do último acessado para o mais antigo, com busca a partir de 8. Com um CRM só, mostra o nome.
- * Cada CRM com o ícone na cor da empresa (o logo não entra na lista) e a descrição abaixo do nome (#189); o
+ * Cada CRM com o logo da empresa ou, sem logo, o ícone na cor dela (ZC-22) e a descrição abaixo do nome (#189); o
  * atual em destaque.
  */
 export function CompanySwitcher({ currentSlug, currentName }: CompanySwitcherProps) {
@@ -92,7 +92,7 @@ export function CompanySwitcher({ currentSlug, currentName }: CompanySwitcherPro
                                     aria-current={current ? "page" : undefined}
                                     className={cn(itemClass, current && "bg-[var(--sp-background-brand-subtlest)] text-[var(--sp-text-brand)] hover:bg-[var(--sp-background-brand-subtlest)]")}
                                 >
-                                    <CompanySeal logoUrl={null} icone={company.icone} color={company.corPrimaria} size="sm" />
+                                    <CompanySeal logoUrl={company.logoUrl} icone={company.icone} color={company.corPrimaria} size="sm" />
                                     <span className="min-w-0 flex-1">
                                         <span className={cn("block truncate", current && "font-semibold")}>{company.nome}</span>
                                         {company.descricao && <span className="block truncate text-xs text-muted-foreground">{company.descricao}</span>}

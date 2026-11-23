@@ -247,7 +247,9 @@ visual.
 - Crie variações por **composição** ou `class-variance-authority` em vez de reescrever o
   componente base.
 - Use `cn()` (`clsx` + `tailwind-merge`, em `src/lib/utils.ts`) para combinar classes.
-- Ícones: somente `lucide-react`.
+- Ícones: somente `lucide-react`. Exceção ao registro aprovado (pedido do dono, ZC-22): o ícone da empresa pode ser
+  qualquer ícone do lucide, desenhado pelo `CompanyIconGlyph` (`lucide-react/dynamic`, sob demanda). Não use o
+  `DynamicIcon` fora dele.
 - Toasts: somente `sonner` (`<Toaster />` no layout raiz; `toast.success`, `toast.error`,
   `toast.promise`).
   - Posição: à direita, começando **abaixo da barra superior** da casca (empresa, hub e
@@ -450,7 +452,7 @@ template próprios e precisou ser refeita). Componentes que já existem:
 ## Moldura: barra superior e menu lateral
 
 Uma só moldura (`AppShell`) para os CRMs (`CompanyShell`) e, fora do CRM, o menu único `GlobalShell`
-(hub, "Meu perfil" e administração, #12: Início, Meus CRMs e Administração), sobre os tokens do DS. Os componentes de navegação do DS (Shell, SideNavigation, Navbar)
+(hub, "Meu perfil" e administração, #12: Início, Empresas e Administração), sobre os tokens do DS. Os componentes de navegação do DS (Shell, SideNavigation, Navbar)
 não são usados: não têm barra neutra separada do menu, trilho de ícones nem seletor de áreas.
 
 ### Barra superior (`topbar/TopBar.tsx`)
@@ -515,7 +517,7 @@ não são usados: não têm barra neutra separada do menu, trilho de ícones nem
   escuro, com o item ativo na cor da marca. No tema Padrão, dentro de um CRM, vale o
   fundo escolhido no cadastro (`data-menu` no layout): Marca, Escuro (neutro escuro) ou Claro
   (neutro claro, item ativo em tom claro da marca com o texto na cor dela).
-- **Hub**: Início · Meus CRMs (um item por CRM, com o ícone dele) · Grupo › Administração (só com acesso a alguma tela dela).
+- **Hub**: Início · Empresas (ZC-22; um item por CRM, com o logo dele ou, sem logo, o ícone do cadastro) · Grupo › Administração (só com acesso a alguma tela dela).
   **Administração**: Empresas, Usuários, Perfis, Integrações e Auditoria.
 - **Carregando permissões**: 6 linhas de esqueleto com `aria-busy` + "Carregando menu".
 - **Gaveta (< 1024px)**: 240px sobre o conteúdo com fundo escurecido; o menu do computador só existe

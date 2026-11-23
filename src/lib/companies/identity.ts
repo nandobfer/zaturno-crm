@@ -1,30 +1,56 @@
-import { Building2, Car, Factory, ShoppingCart, Sprout, Store, Tractor, Truck, Warehouse, Wheat, type LucideIcon } from "lucide-react"
+import { LUCIDE_ICON_NAMES, type LucideIconName } from "./lucide-icon-names"
 
 /**
  * Identidade do CRM além da cor e do logo (#189): ícone, descrição, fundo do menu e capa do cartão do hub.
- * Módulo puro (cliente e servidor). Ícones só do registro aprovado do Design System.
+ * Módulo puro (cliente e servidor), sem componentes: o desenho do ícone fica em `CompanyIconGlyph`.
  */
 
-export const COMPANY_ICONS = {
-    predio: { label: "Prédio", icon: Building2 },
-    loja: { label: "Loja", icon: Store },
-    carro: { label: "Carro", icon: Car },
-    caminhao: { label: "Caminhão", icon: Truck },
-    trator: { label: "Trator", icon: Tractor },
-    broto: { label: "Broto", icon: Sprout },
-    trigo: { label: "Trigo", icon: Wheat },
-    armazem: { label: "Armazém", icon: Warehouse },
-    fabrica: { label: "Fábrica", icon: Factory },
-    carrinho: { label: "Carrinho de compras", icon: ShoppingCart },
-} as const satisfies Record<string, { label: string; icon: LucideIcon }>
+/**
+ * Ícones do cadastro antes da ZC-22 (ids em português), aceitos como apelidos dos ícones do lucide: cadastros
+ * antigos continuam válidos sem migração e o padrão continua `predio`.
+ */
+export const LEGACY_COMPANY_ICONS = {
+    predio: { name: "building-2", label: "Prédio" },
+    loja: { name: "store", label: "Loja" },
+    carro: { name: "car", label: "Carro" },
+    caminhao: { name: "truck", label: "Caminhão" },
+    trator: { name: "tractor", label: "Trator" },
+    broto: { name: "sprout", label: "Broto" },
+    trigo: { name: "wheat", label: "Trigo" },
+    armazem: { name: "warehouse", label: "Armazém" },
+    fabrica: { name: "factory", label: "Fábrica" },
+    carrinho: { name: "shopping-cart", label: "Carrinho de compras" },
+} as const satisfies Record<string, { name: LucideIconName; label: string }>
 
-export type CompanyIcon = keyof typeof COMPANY_ICONS
-export const COMPANY_ICON_IDS = Object.keys(COMPANY_ICONS) as [CompanyIcon, ...CompanyIcon[]]
+export type LegacyCompanyIcon = keyof typeof LEGACY_COMPANY_ICONS
+export type { LucideIconName }
+/** Ícone do CRM (ZC-22): um apelido antigo ou o nome (kebab-case) de qualquer ícone do lucide. */
+export type CompanyIcon = LegacyCompanyIcon | LucideIconName
+
 export const DEFAULT_COMPANY_ICON: CompanyIcon = "predio"
+/** Ícone desenhado quando o valor gravado é desconhecido (cadastro antigo ou ícone removido do lucide). */
+export const FALLBACK_COMPANY_ICON_NAME: LucideIconName = "building-2"
 
-/** Ícone do CRM; valor desconhecido (cadastro antigo) vira o prédio. */
-export function companyIcon(id: string | null | undefined): LucideIcon {
-    return COMPANY_ICONS[(id ?? "") as CompanyIcon]?.icon ?? Building2
+const LUCIDE_NAMES: ReadonlySet<string> = new Set(LUCIDE_ICON_NAMES)
+
+export function isLegacyCompanyIcon(value: string): value is LegacyCompanyIcon {
+    return Object.hasOwn(LEGACY_COMPANY_ICONS, value)
+}
+
+export function isLucideIconName(value: string): value is LucideIconName {
+    return LUCIDE_NAMES.has(value)
+}
+
+/** Valor aceito no cadastro: apelido antigo ou nome de ícone do lucide. */
+export function isCompanyIconId(value: unknown): value is CompanyIcon {
+    return typeof value === "string" && (isLegacyCompanyIcon(value) || isLucideIconName(value))
+}
+
+/** Nome do lucide a desenhar: apelido vira o ícone dele; valor desconhecido (ou ausente) vira o prédio. */
+export function resolveCompanyIconName(id: string | null | undefined): LucideIconName {
+    if (!id) return FALLBACK_COMPANY_ICON_NAME
+    if (isLegacyCompanyIcon(id)) return LEGACY_COMPANY_ICONS[id].name
+    return isLucideIconName(id) ? id : FALLBACK_COMPANY_ICON_NAME
 }
 
 /** Fundo do menu lateral para quem usa o tema Padrão. */

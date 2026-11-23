@@ -44,7 +44,7 @@ describe('layout da administração (/administracao)', () => {
     const element = (await AdminLayout({ children })) as { type: unknown; props: { children?: unknown } }
     expect(element.type).toBe(GlobalShell)
     expect(element.props.children).toBe(children)
-    // Menu único (#12): a administração também mostra Meus CRMs.
+    // Menu único (#12): a administração também mostra a seção Empresas.
     expect((element.props as { area?: string }).area).toBe('admin')
     expect((element.props as { companies?: unknown[] }).companies).toEqual([{ id: 'a', slug: 'acme', nome: 'Acme' }])
   })

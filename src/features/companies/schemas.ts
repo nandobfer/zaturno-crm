@@ -1,7 +1,7 @@
 import { z } from "zod"
 import { HEX_COLOR_REGEX, SLUG_REGEX } from "@/lib/companies/validation"
 import { isReservedSlug } from "@/lib/companies/reserved-slugs"
-import { COMPANY_DESCRIPTION_MAX, COMPANY_ICON_IDS, COMPANY_MENUS } from "@/lib/companies/identity"
+import { COMPANY_DESCRIPTION_MAX, COMPANY_MENUS, isCompanyIconId } from "@/lib/companies/identity"
 
 /** Schemas de empresa e filial — os MESMOS na API e nos formulários (mensagens pt-BR). */
 
@@ -31,7 +31,12 @@ export const companyThemeSchema = z.object({
     corPrimaria: hexColor,
     corSecundaria: hexColor.nullable(),
     descricao: z.string().trim().max(COMPANY_DESCRIPTION_MAX, `Máximo de ${COMPANY_DESCRIPTION_MAX} caracteres`),
-    icone: z.enum(COMPANY_ICON_IDS, { message: "Ícone inválido" }),
+    // ZC-22: qualquer ícone do lucide ou um apelido antigo (sem enum: a lista tem mais de 2 mil nomes). O `: boolean`
+    // evita o predicado de tipo inferido: entrada e saída ficam `string`, como o react-hook-form espera.
+    icone: z
+        .string()
+        .refine((icone): boolean => isCompanyIconId(icone), { message: "Ícone inválido" })
+        .describe("Nome do ícone do lucide em kebab-case (ex.: building-2, store, tractor) ou um dos apelidos antigos (predio, loja, carro, caminhao, trator, broto, trigo, armazem, fabrica, carrinho)"),
     menu: z.enum(COMPANY_MENUS, { message: "Fundo do menu inválido" }),
 })
 export type CompanyThemeInput = z.infer<typeof companyThemeSchema>

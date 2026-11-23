@@ -127,7 +127,7 @@ export function CompanyThemeForm({ company, target, readOnly, saving, onSubmit }
                             disabled={readOnly || saving}
                             aria-labelledby="icone-label"
                         />
-                        <HelperMessage>Aparece no menu lateral e no seletor de CRM. No selo da barra e no cartão do hub, vale o logo.</HelperMessage>
+                        <HelperMessage>Aparece quando a empresa não tem logo: no menu lateral, no seletor de CRM, no selo da barra e no cartão do hub.</HelperMessage>
                     </div>
 
                     <CompanyCoverField target={target} cover={company.capa} disabled={readOnly} />

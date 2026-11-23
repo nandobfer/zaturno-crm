@@ -1,57 +1,126 @@
 "use client"
 
-import { useRef, type KeyboardEvent } from "react"
+import { useMemo, useRef, useState, type KeyboardEvent } from "react"
+import { CompanyIconGlyph } from "@/components/crm/company-icon-glyph"
+import { VirtualStack } from "@/components/crm/virtual-stack"
+import { TextField } from "@/components/zaturno/text-field"
 import { cn } from "@/lib/utils"
-import { COMPANY_ICON_IDS, COMPANY_ICONS, type CompanyIcon } from "@/lib/companies/identity"
+import { resolveCompanyIconName, type LucideIconName } from "@/lib/companies/identity"
+import { companyIconOption, searchCompanyIcons } from "../../utils/company-icon-search"
+import { useGridColumns } from "./useGridColumns"
 
 interface CompanyIconPickerProps {
-    value: CompanyIcon
-    onChange: (value: CompanyIcon) => void
+    /** Ícone gravado (apelido antigo ou nome do lucide). */
+    value: string
+    onChange: (value: LucideIconName) => void
     disabled?: boolean
     "aria-labelledby": string
 }
 
-/** Ícone do CRM (#189): escolha única entre os 10 do cadastro, com setas como num grupo de rádios. */
+/** Botão de 40px + 8px de espaço. */
+const CELL = 48
+/** Altura da grade: 4 linhas por vez, o resto na rolagem. */
+const VISIBLE_ROWS = 4
+
+/**
+ * Ícone do CRM (ZC-22): todos os ícones do lucide, poucos por vez (grade virtualizada de 4 linhas) com busca pelo
+ * nome em pt-BR ou no lucide. Escolha única como num grupo de rádios: setas trocam a escolha dentro do resultado da
+ * busca; a escolha atual fica sempre visível acima da grade.
+ */
 export function CompanyIconPicker({ value, onChange, disabled, "aria-labelledby": labelledBy }: CompanyIconPickerProps) {
-    const refs = useRef<Array<HTMLButtonElement | null>>([])
+    const [term, setTerm] = useState("")
+    const scrollRef = useRef<HTMLDivElement>(null)
+    const columns = useGridColumns(scrollRef, CELL)
+    // Ícone a focar depois da seta: pode estar fora da área visível, então o foco vai quando o botão dele montar.
+    const pendingFocus = useRef<LucideIconName | null>(null)
+    const selected = resolveCompanyIconName(value)
+    const current = companyIconOption(selected)
+    const options = useMemo(() => searchCompanyIcons(term), [term])
+    const rows = Math.ceil(options.length / columns)
+    const tabbable = options.some((option) => option.name === selected) ? selected : options[0]?.name
+
     const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
         const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]
         if (!step) return
         event.preventDefault()
-        const next = (index + step + COMPANY_ICON_IDS.length) % COMPANY_ICON_IDS.length
-        onChange(COMPANY_ICON_IDS[next]!)
-        refs.current[next]?.focus()
+        const next = (index + step + options.length) % options.length
+        const name = options[next]!.name
+        pendingFocus.current = name
+        onChange(name)
+        const scroller = scrollRef.current
+        if (scroller) {
+            const top = Math.floor(next / columns) * CELL
+            if (top < scroller.scrollTop || top + CELL > scroller.scrollTop + scroller.clientHeight) scroller.scrollTop = top
+        }
     }
 
-    return (
-        <div role="radiogroup" aria-labelledby={labelledBy} className="grid grid-cols-5 gap-2">
-            {COMPANY_ICON_IDS.map((id, index) => {
-                const { label, icon: Icon } = COMPANY_ICONS[id]
-                const checked = id === value
+    const renderRow = (row: number) => (
+        <div className="grid gap-2 pb-2" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+            {options.slice(row * columns, row * columns + columns).map((option, offset) => {
+                const index = row * columns + offset
+                const checked = option.name === selected
                 return (
                     <button
-                        key={id}
-                        ref={(node) => {
-                            refs.current[index] = node
-                        }}
+                        key={option.name}
                         type="button"
                         role="radio"
+                        ref={(node) => {
+                            if (node && pendingFocus.current === option.name) {
+                                pendingFocus.current = null
+                                node.focus()
+                            }
+                        }}
+                        data-icon-option={option.name}
                         aria-checked={checked}
-                        aria-label={label}
-                        title={label}
-                        tabIndex={checked ? 0 : -1}
+                        aria-label={option.label}
+                        title={option.label}
+                        tabIndex={option.name === tabbable ? 0 : -1}
                         disabled={disabled}
-                        onClick={() => onChange(id)}
+                        onClick={() => onChange(option.name)}
                         onKeyDown={(event) => onKeyDown(event, index)}
                         className={cn(
                             "flex h-10 items-center justify-center rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
                             checked ? "border-primary bg-[var(--sp-background-brand-subtlest)] text-[var(--sp-text-brand)]" : "border-input text-muted-foreground hover:bg-muted",
                         )}
                     >
-                        <Icon className="h-5 w-5" aria-hidden />
+                        <CompanyIconGlyph icone={option.name} className="h-5 w-5" />
                     </button>
                 )
             })}
+        </div>
+    )
+
+    return (
+        <div className="flex flex-col gap-2">
+            <div className="flex items-center gap-2 text-sm text-subtle" data-testid="company-icon-current">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-primary bg-[var(--sp-background-brand-subtlest)] text-[var(--sp-text-brand)]">
+                    <CompanyIconGlyph icone={current.name} className="h-5 w-5" />
+                </span>
+                <span className="min-w-0 truncate">
+                    Escolhido: <span className="font-semibold text-default">{current.label}</span>
+                </span>
+            </div>
+            <TextField
+                label="Buscar ícone"
+                isLabelHidden
+                iconBefore="search"
+                placeholder="Buscar ícone"
+                value={term}
+                onChange={(event) => setTerm(event.target.value)}
+                disabled={disabled}
+            />
+            <p className="sr-only" aria-live="polite">
+                {options.length === 1 ? "1 ícone" : `${options.length.toLocaleString("pt-BR")} ícones`}
+            </p>
+            <div ref={scrollRef} className="overflow-y-auto pr-1" style={{ maxHeight: CELL * VISIBLE_ROWS }}>
+                {options.length === 0 ? (
+                    <p className="py-6 text-center text-sm text-muted-foreground">Nenhum ícone encontrado.</p>
+                ) : (
+                    <div role="radiogroup" aria-labelledby={labelledBy}>
+                        <VirtualStack count={rows} scrollRef={scrollRef} getKey={(row) => `${term}:${columns}:${row}`} renderItem={renderRow} estimateSize={CELL} />
+                    </div>
+                )}
+            </div>
         </div>
     )
 }
