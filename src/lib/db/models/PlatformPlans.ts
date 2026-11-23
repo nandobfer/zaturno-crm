@@ -23,12 +23,21 @@ export interface PlatformPlanDoc {
     destaque: boolean
     padrao: boolean
     ativo: boolean
+    /**
+     * Produtos do plano no gateway, por gateway e modo (ZC-23): `{ [gateway]: { [modo]: { mensal, anual, vaga,
+     * historico } } }`. Campo do SERVIDOR (o editor nunca envia): recalculado na gravação e pela sincronização.
+     */
+    pagamentos?: Record<string, unknown> | null
 }
 
 export interface IPlatformPlans {
     _id: string
     planos: PlatformPlanDoc[]
     limiares?: { alerta: number; critico: number } | null
+    /** Texto do botão de assinatura dos cards de plano (ZC-23); ausente = "Assinar". */
+    textoBotaoAssinatura?: string | null
+    /** Contador das gravações da sincronização de produtos (não mexe em `version`, que é do editor). */
+    produtosVersao?: number
     version: number
     updatedBy: string | null
     updatedAt: Date | null
@@ -55,8 +64,9 @@ const planSchema = new Schema<PlatformPlanDoc>(
         destaque: { type: Boolean, default: false },
         padrao: { type: Boolean, default: false },
         ativo: { type: Boolean, default: true },
+        pagamentos: { type: Schema.Types.Mixed, default: null },
     },
-    { _id: false },
+    { _id: false, minimize: false },
 )
 
 const platformPlansSchema = new Schema<IPlatformPlans>(
@@ -67,6 +77,8 @@ const platformPlansSchema = new Schema<IPlatformPlans>(
             type: new Schema({ alerta: { type: Number, required: true }, critico: { type: Number, required: true } }, { _id: false }),
             default: null,
         },
+        textoBotaoAssinatura: { type: String, default: null },
+        produtosVersao: { type: Number, default: 0 },
         version: { type: Number, default: 0 },
         updatedBy: { type: String, default: null },
         updatedAt: { type: Date, default: null },

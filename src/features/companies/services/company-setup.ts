@@ -33,7 +33,7 @@ export async function completeCompanySetup(auth: Pick<AuthContext, "user" | "use
 
     let companyId: string | null = null
     try {
-        const company = await createCompany({ nome: input.nome, slug: input.slug, ativa: true }, actor)
+        const company = await createCompany({ nome: input.nome, slug: input.slug, ativa: true }, actor, { criadaPor: userId })
         companyId = company.id
         const current = await getAssignment(authId)
         const before = companyLinksOf(current)

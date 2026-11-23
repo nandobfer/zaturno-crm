@@ -10,6 +10,7 @@ import { ThemeSettingsCard } from "../tema/ThemeSettingsCard"
 import { LegalTermsCard } from "../termos/LegalTermsCard"
 import { LandingPageCard } from "../landing/LandingPageCard"
 import { PlansSettingsCard } from "../planos/PlansSettingsCard"
+import { PaymentsSettingsCard } from "../pagamentos/PaymentsSettingsCard"
 import { ApiDocsCard } from "./ApiDocsCard"
 import { CronJobsCard } from "./CronJobsCard"
 import { DetailActions } from "./DetailActions"
@@ -59,6 +60,7 @@ export function DefaultIntegrationSections({ def, data, draft, setDraft, dirty, 
             {def.id === "planos" && <PlansSettingsCard />}
             {def.id === "termos" && <LegalTermsCard />}
             {def.id === "landing" && <LandingPageCard />}
+            {def.id === "pagamentos" && <PaymentsSettingsCard />}
 
             {regularFields.length > 0 && (
                 <PublicFieldsCard fields={regularFields} data={data} publicValues={draft.publicValues} setPublic={setPublic} readOnly={readOnly} />

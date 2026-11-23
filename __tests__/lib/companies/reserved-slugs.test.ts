@@ -33,4 +33,8 @@ describe('slugs reservados', () => {
     expect(isReservedSlug('aprender')).toBe(true)
     expect(isReservedSlug(' Aprender ')).toBe(true)
   })
+
+  it('reserva "assinar" (continuação da assinatura depois de entrar, /assinar, ZC-23)', () => {
+    expect(isReservedSlug('assinar')).toBe(true)
+  })
 })

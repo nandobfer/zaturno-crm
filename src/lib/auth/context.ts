@@ -246,6 +246,25 @@ export interface CompanySummary {
     /** Identidade (#189): ícone do selo sem logo e fundo do menu no tema Padrão. */
     icone?: string
     menu?: string
+    /** Quem criou a empresa no autocadastro (ZC-23, D24); `null`/ausente quando criada pela administração. */
+    criadaPor?: string | null
+}
+
+/** Permissões do plano que quem criou a empresa no autocadastro sempre tem nela (D24). */
+export const PLAN_OWNER_KEYS = ["company_plan.view", "company_plan.manage"] as const satisfies readonly PermissionKey[]
+
+/**
+ * D24 (ZC-23): quem criou a empresa no autocadastro sempre vê e gerencia o plano DELA, mesmo que o perfil não
+ * permita. Vale só dentro daquela empresa. Na simulação ("visualizar como"), a concessão nunca amplia o acesso
+ * real: só entra a chave que o contexto real também tem nesta empresa.
+ */
+export function withPlanOwnerGrant(auth: AuthContext, company: Pick<CompanySummary, "criadaPor">, real?: AuthContext | null): AuthContext {
+    if (!company.criadaPor || company.criadaPor !== auth.subjectId) return auth
+    const missing = PLAN_OWNER_KEYS.filter((key) => !auth.can(key) && (!real || real.can(key)))
+    if (missing.length === 0) return auth
+    const effective = new Set(auth.effective)
+    for (const key of missing) effective.add(key)
+    return { ...auth, ...permissionHelpers(effective as EffectivePermissions) }
 }
 
 export interface CompanyContext {
@@ -311,7 +330,7 @@ export function buildCompanyContext(globalAuth: AuthContext, company: CompanySum
     const realCtx = globalAuth.real ? buildCompanyContext(globalAuth.real, company) : null
     if (globalAuth.real && !realCtx) return null
 
-    const auth = companyScopedAuth(globalAuth, vinculo, realCtx?.auth.effective)
+    const auth = withPlanOwnerGrant(companyScopedAuth(globalAuth, vinculo, realCtx?.auth.effective), company, realCtx?.auth)
     const filialIds = filialIdsFor(auth, company.id, vinculo)
     // Cobertura temporária (issue #88): só importa para quem tem a carteira restrita.
     const restrictsPortfolio = restrictedScopes(scopes, auth.roles).includes("carteira")

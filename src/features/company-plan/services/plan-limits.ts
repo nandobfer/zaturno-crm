@@ -15,6 +15,8 @@ import { planLimitMessage } from "../utils/usage-level"
 import { toPublicPlan } from "@/features/plans/services/plans-service"
 import { getCompanyPlanContext, type CompanyPlanContext } from "./company-plan-service"
 import { publishPlanUsageUpdated } from "./plan-events"
+import { activeExtraSeats } from "@/features/billing/services/extra-seats"
+import { getPaymentsAvailability } from "@/lib/payments/resolve"
 
 /**
  * Limites de uso do plano da empresa (ZC-12). O bloqueio é sempre em 100% e vale igual para quem está na empresa e
@@ -72,16 +74,36 @@ function details(ctx: CompanyPlanContext, feature: PlanLimitFeatureId, limite: n
     return { feature, plano: ctx.resolved.plano?.nome ?? "", limite, necessario, saldo: Math.max(0, limite - usado) }
 }
 
+/**
+ * Limite efetivo de uma feature de total (ponto ÚNICO para bloqueio e indicadores): `usuarios` = o que o plano em vigor
+ * inclui + as vagas adicionais ativas (ZC-23). Ilimitado ou não declarado continua sem limite.
+ */
+export async function effectiveLimit(companyId: string, ctx: CompanyPlanContext, feature: PlanTotalFeatureId, now = new Date()): Promise<number | null | undefined> {
+    const limite = planLimitOf(ctx.resolved.plano, feature)
+    if (feature !== "usuarios" || limite === null || limite === undefined) return limite
+    return limite + (await activeExtraSeats(companyId, now))
+}
+
+/** Dá para contratar vagas agora (plano em vigor com preço de vaga, não descontinuado, pagamento disponível)? */
+async function canBuySeats(ctx: CompanyPlanContext): Promise<boolean> {
+    const vaga = planLimitOf(ctx.resolved.plano, "vaga_adicional")
+    if (typeof vaga !== "number" || vaga <= 0 || ctx.resolved.descontinuadoAte) return false
+    return (await getPaymentsAvailability()).disponivel
+}
+
 /** Bloqueia (409 `PLAN_LIMIT_REACHED`) quando acrescentar `n` passaria do limite de uma feature de total. */
 export async function assertCanAdd(companyId: string, feature: PlanTotalFeatureId, n = 1, options: LimitOptions = {}): Promise<void> {
     if (n <= 0) return
-    const ctx = await getCompanyPlanContext(companyId, options.now)
-    const limite = planLimitOf(ctx.resolved.plano, feature)
+    const now = options.now ?? new Date()
+    const ctx = await getCompanyPlanContext(companyId, now)
+    const limite = await effectiveLimit(companyId, ctx, feature, now)
     if (limite === null || limite === undefined) return
     const atual = await countTotalFeature(companyId, feature)
     if (atual + n > limite) {
         log(companyId).info({ feature, limite, atual, n }, "[plano] Limite do plano atingido")
-        throw new PlanLimitError(details(ctx, feature, limite, n, atual), options.batch ?? false)
+        const limit = details(ctx, feature, limite, n, atual)
+        if (feature === "usuarios") limit.vagas = await canBuySeats(ctx)
+        throw new PlanLimitError(limit, options.batch ?? false)
     }
 }
 
@@ -170,7 +192,7 @@ function iso(window: PlanWindow) {
  */
 export async function getTotalFeatureUsage(companyId: string, feature: PlanTotalFeatureId, now = new Date()): Promise<PlanTotalUsageDto> {
     const ctx = await getCompanyPlanContext(companyId, now)
-    const limite = planLimitOf(ctx.resolved.plano, feature)
+    const limite = await effectiveLimit(companyId, ctx, feature, now)
     const item: PlanUsageItemDto = { feature, label: PLAN_FEATURES[feature].label, limite: limite ?? null, usado: await countTotalFeature(companyId, feature), janela: null }
     return { item, limiares: ctx.catalog.limiares }
 }
@@ -179,12 +201,14 @@ export async function getTotalFeatureUsage(companyId: string, feature: PlanTotal
 export async function getCompanyPlanOverview(companyId: string, now = new Date()): Promise<CompanyPlanOverviewDto> {
     const ctx = await getCompanyPlanContext(companyId, now)
     const { plano, desde } = ctx.resolved
+    const vagasAtivas = await activeExtraSeats(companyId, now)
     const uso: PlanUsageItemDto[] = await Promise.all(
         PLAN_LIMIT_FEATURE_IDS.map(async (feature): Promise<PlanUsageItemDto> => {
             const limite = planLimitOf(plano, feature)
             const def = PLAN_FEATURES[feature]
             if (def.kind === "total") {
-                return { feature, label: def.label, limite: limite ?? null, usado: await countTotalFeature(companyId, feature as PlanTotalFeatureId), janela: null }
+                const efetivo = feature === "usuarios" && typeof limite === "number" ? limite + vagasAtivas : limite
+                return { feature, label: def.label, limite: efetivo ?? null, usado: await countTotalFeature(companyId, feature as PlanTotalFeatureId), janela: null }
             }
             const window = featureWindow(feature as PlanPeriodFeatureId, desde, now)
             return { feature, label: def.label, limite: limite ?? null, usado: await periodUsage(companyId, feature as PlanPeriodFeatureId, window.inicio), janela: iso(window) }
@@ -198,6 +222,11 @@ export async function getCompanyPlanOverview(companyId: string, now = new Date()
         ciclo: iso(monthlyWindow(desde, now)),
         descontinuadoAte: ctx.resolved.descontinuadoAte?.toISOString() ?? null,
         vagaAdicional: typeof vaga === "number" ? vaga : null,
+        usuariosIncluidos: (() => {
+            const incluidos = planLimitOf(plano, "usuarios")
+            return typeof incluidos === "number" ? incluidos : null
+        })(),
+        vagasAtivas,
         uso,
         limiares: ctx.catalog.limiares,
     }

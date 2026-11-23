@@ -328,3 +328,40 @@ describe('updateIntegration("pusher") — cluster ou host próprio', () => {
     expect(mocks.updateOne.mock.calls[0][1].$set['publicValues.cluster']).toBe('us2')
   })
 })
+
+describe('updateIntegration("pagamentos") — uma chave por modo (ZC-23)', () => {
+  const paymentsDoc = (publicValues: Record<string, unknown>, secretValues: Record<string, unknown> = {}) => ({
+    integrationId: 'pagamentos',
+    environment: 'interno',
+    debugMode: false,
+    publicValues: { gateway: 'abacatepay', ...publicValues },
+    secretValues,
+  })
+
+  it('trocar para Produção sem a chave de produção é recusado, sem gravar; com a chave, grava e as duas ficam guardadas', async () => {
+    mocks.loadStoredIntegration.mockResolvedValue(paymentsDoc({ modo: 'teste' }, { apiKeyTeste: encryptSecret('abc_dev_1') }))
+    const error = await updateIntegration('pagamentos', { publicValues: { modo: 'producao' } }, actor).catch((e: unknown) => e)
+    expect((error as Error).message).toBe('Chave de API de produção: preenchimento obrigatório')
+    expect(mocks.updateOne).not.toHaveBeenCalled()
+    await updateIntegration('pagamentos', { publicValues: { modo: 'producao' }, secrets: { apiKeyProducao: { action: 'set', value: 'abc_prod_1' } } }, actor)
+    const [, update] = mocks.updateOne.mock.calls[0]
+    expect(update.$set['publicValues.modo']).toBe('producao')
+    expect(isEncryptedSecret(update.$set['secretValues.apiKeyProducao'])).toBe(true)
+    expect(update.$set).not.toHaveProperty('secretValues.apiKeyTeste')
+  })
+
+  it('limpar a chave do modo em uso é recusado; a do outro modo pode ser limpa', async () => {
+    mocks.loadStoredIntegration.mockResolvedValue(paymentsDoc({ modo: 'teste' }, { apiKeyTeste: encryptSecret('abc_dev_1'), apiKeyProducao: encryptSecret('abc_prod_1') }))
+    const error = await updateIntegration('pagamentos', { secrets: { apiKeyTeste: { action: 'clear' } } } as never, actor).catch((e: unknown) => e)
+    expect((error as Error).message).toBe('Chave de API do Modo Teste: preenchimento obrigatório')
+    await updateIntegration('pagamentos', { secrets: { apiKeyProducao: { action: 'clear' } } } as never, actor)
+    expect(mocks.updateOne).toHaveBeenCalled()
+  })
+
+  it('os segredos do webhook só são gravados pelo registro: o PATCH genérico recusa', async () => {
+    mocks.loadStoredIntegration.mockResolvedValue(paymentsDoc({ modo: 'teste' }))
+    const error = await updateIntegration('pagamentos', { secrets: { webhookSecretTeste: { action: 'set', value: 'x'.repeat(64) } } }, actor).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(IntegrationUpdateError)
+    expect(mocks.updateOne).not.toHaveBeenCalled()
+  })
+})

@@ -11,6 +11,9 @@ import { PLANS_UPDATED_EVENT } from "../constants"
 import type { PlanThresholds, PlansUpdateInput } from "../schemas"
 import type { PlanDto, PlansSettingsDto, PublicPlanDto } from "../types"
 import { normalizeStoredPlans, normalizeThresholds } from "../utils/stored-plans"
+import { reconcilePlanPayments, type PlanPayments } from "../utils/product-versions"
+import { DEFAULT_SUBSCRIBE_BUTTON_TEXT } from "@/features/billing/constants"
+import { PAYMENT_GATEWAY_IDS } from "@/lib/payments/types"
 
 /**
  * Planos da plataforma (integração "Planos", ZC-9/ZC-12). Recurso GLOBAL (sem empresa). Toda gravação é auditada
@@ -27,7 +30,27 @@ const CONFLICT_MESSAGE = "Os planos foram alterados por outra pessoa. Recarregue
 export interface PlansCatalog {
     planos: PlanDto[]
     limiares: PlanThresholds
+    textoBotaoAssinatura: string
     version: number
+}
+
+/** Todos os gateways × modos: a conciliação na gravação deixa cada um com a versão pendente certa. */
+const PAYMENT_KEYS = PAYMENT_GATEWAY_IDS.flatMap((gateway) => [
+    { gateway, modo: "teste" },
+    { gateway, modo: "producao" },
+])
+
+function subscribeTextOf(doc: IPlatformPlans | null): string {
+    return doc?.textoBotaoAssinatura?.trim() || DEFAULT_SUBSCRIBE_BUTTON_TEXT
+}
+
+/** Produtos de cada plano no gateway (campo do servidor), por id do plano. */
+export function storedPaymentsOf(doc: Pick<IPlatformPlans, "planos"> | null): Map<string, PlanPayments> {
+    const map = new Map<string, PlanPayments>()
+    for (const raw of (doc?.planos ?? []) as unknown as Record<string, unknown>[]) {
+        if (raw && typeof raw.id === "string" && raw.pagamentos && typeof raw.pagamentos === "object") map.set(raw.id, raw.pagamentos as PlanPayments)
+    }
+    return map
 }
 
 async function loadDoc(): Promise<IPlatformPlans | null> {
@@ -38,7 +61,27 @@ async function loadDoc(): Promise<IPlatformPlans | null> {
 /** Planos e limiares já normalizados (formato antigo convertido na leitura; exatamente um padrão). */
 export async function loadPlansCatalog(): Promise<PlansCatalog> {
     const doc = await loadDoc()
-    return { planos: normalizeStoredPlans(doc?.planos as unknown[] | undefined), limiares: normalizeThresholds(doc?.limiares), version: doc?.version ?? 0 }
+    return {
+        planos: normalizeStoredPlans(doc?.planos as unknown[] | undefined),
+        limiares: normalizeThresholds(doc?.limiares),
+        textoBotaoAssinatura: subscribeTextOf(doc),
+        version: doc?.version ?? 0,
+    }
+}
+
+/** Planos com os produtos do gateway (sincronização e checkout). */
+export async function loadPlansWithProducts(): Promise<{ catalog: PlansCatalog; payments: Map<string, PlanPayments>; produtosVersao: number }> {
+    const doc = await loadDoc()
+    return {
+        catalog: {
+            planos: normalizeStoredPlans(doc?.planos as unknown[] | undefined),
+            limiares: normalizeThresholds(doc?.limiares),
+            textoBotaoAssinatura: subscribeTextOf(doc),
+            version: doc?.version ?? 0,
+        },
+        payments: storedPaymentsOf(doc),
+        produtosVersao: doc?.produtosVersao ?? 0,
+    }
 }
 
 export async function getPlansSettings(): Promise<PlansSettingsDto> {
@@ -69,30 +112,58 @@ export async function getPublicPlans(): Promise<PublicPlanDto[]> {
     }
 }
 
-/** Troca a lista inteira e os limiares. Versão otimista: 409 quando outra pessoa salvou antes. Publica só quando gravou. */
+/**
+ * Troca a lista inteira e os limiares. Versão otimista: 409 quando outra pessoa salvou antes. Publica só quando gravou.
+ *
+ * Os produtos do gateway (`pagamentos`) são do servidor: recalculados aqui a partir do estado GRAVADO (relido na
+ * gravação), nunca do que o editor mandou. Salvar nunca chama o gateway — a versão nova nasce `pendente` e quem cria o
+ * produto é a sincronização (botão "Sincronizar produtos" ou o primeiro checkout). Se a sincronização gravou entre a
+ * leitura e a escrita (`produtosVersao` mudou), a conciliação é refeita sobre o estado novo.
+ */
 export async function updatePlans(input: PlansUpdateInput, actor: Actor): Promise<PlansSettingsDto> {
-    const before = await loadDoc()
-    const currentVersion = before?.version ?? 0
-    if (currentVersion !== input.version) throw new DomainError(409, CONFLICT_MESSAGE, "VERSION_CONFLICT")
-    const beforePlans = normalizeStoredPlans(before?.planos as unknown[] | undefined)
-    const beforeThresholds = normalizeThresholds(before?.limiares)
-    const $set = { planos: input.planos, limiares: input.limiares, updatedBy: actor.userId, updatedAt: new Date() }
-    const result = before
-        ? await PlatformPlans.updateOne({ _id: PLATFORM_PLANS_ID, version: input.version }, { $set, $inc: { version: 1 } })
-        : await PlatformPlans.updateOne({ _id: PLATFORM_PLANS_ID }, { $setOnInsert: { ...$set, version: 1 } }, { upsert: true })
-    const applied = before ? result.modifiedCount > 0 : result.upsertedCount > 0
+    const now = new Date()
+    let before: IPlatformPlans | null = null
+    let applied = false
+    let nextPayments = new Map<string, PlanPayments>()
+    for (let attempt = 0; attempt < 3 && !applied; attempt++) {
+        before = await loadDoc()
+        const currentVersion = before?.version ?? 0
+        if (currentVersion !== input.version) throw new DomainError(409, CONFLICT_MESSAGE, "VERSION_CONFLICT")
+        const storedPayments = storedPaymentsOf(before)
+        nextPayments = new Map(input.planos.map((plan) => [plan.id, reconcilePlanPayments(plan, storedPayments.get(plan.id), PAYMENT_KEYS, now)]))
+        const planos = input.planos.map((plan) => ({ ...plan, pagamentos: nextPayments.get(plan.id) ?? null }))
+        const $set = {
+            planos,
+            limiares: input.limiares,
+            ...(input.textoBotaoAssinatura !== undefined ? { textoBotaoAssinatura: input.textoBotaoAssinatura } : {}),
+            updatedBy: actor.userId,
+            updatedAt: now,
+        }
+        const result = before
+            ? await PlatformPlans.updateOne(
+                  { _id: PLATFORM_PLANS_ID, version: input.version, produtosVersao: before.produtosVersao ?? { $in: [0, null] } },
+                  { $set, $inc: { version: 1 } },
+              )
+            : await PlatformPlans.updateOne({ _id: PLATFORM_PLANS_ID }, { $setOnInsert: { ...$set, version: 1, produtosVersao: 0 } }, { upsert: true })
+        applied = before ? result.modifiedCount > 0 : result.upsertedCount > 0
+        if (!applied && !before) break
+    }
     if (!applied) throw new DomainError(409, CONFLICT_MESSAGE, "VERSION_CONFLICT")
 
-    const version = currentVersion + 1
+    const beforePlans = normalizeStoredPlans(before?.planos as unknown[] | undefined)
+    const beforeThresholds = normalizeThresholds(before?.limiares)
+    const textoBotaoAssinatura = input.textoBotaoAssinatura ?? subscribeTextOf(before)
+    const version = (before?.version ?? 0) + 1
     await recordAudit({
         userId: actor.userId,
         authId: actor.authId,
         entidade: "PlanosPlataforma",
         entidadeId: PLATFORM_PLANS_ID,
         acao: "ATUALIZAR",
-        antes: { planos: beforePlans, limiares: beforeThresholds },
-        depois: { planos: input.planos, limiares: input.limiares },
+        antes: { planos: beforePlans, limiares: beforeThresholds, textoBotaoAssinatura: subscribeTextOf(before) },
+        depois: { planos: input.planos, limiares: input.limiares, textoBotaoAssinatura },
     })
+
     log().info({ by: actor.userId, planos: input.planos.length }, "[plans] Planos atualizados")
     try {
         await applyPlansChange(beforePlans, input.planos, actor)
@@ -104,5 +175,5 @@ export async function updatePlans(input: PlansUpdateInput, actor: Actor): Promis
     } catch (error) {
         log().warn({ err: error }, "[plans] Falha ao avisar a mudança dos planos em tempo real")
     }
-    return { planos: input.planos, limiares: input.limiares, version }
+    return { planos: input.planos, limiares: input.limiares, textoBotaoAssinatura, version }
 }

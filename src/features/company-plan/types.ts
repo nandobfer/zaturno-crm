@@ -44,6 +44,10 @@ export interface CompanyPlanOverviewDto {
     ciclo: { inicio: string; fim: string }
     descontinuadoAte: string | null
     vagaAdicional: number | null
+    /** Usuários que o plano em vigor inclui (`null` = ilimitado ou não declarado). */
+    usuariosIncluidos: number | null
+    /** Vagas adicionais ativas (ZC-23); o limite de `usuarios` em `uso` já as soma. */
+    vagasAtivas: number
     uso: PlanUsageItemDto[]
     limiares: { alerta: number; critico: number }
 }
@@ -51,6 +55,8 @@ export interface CompanyPlanOverviewDto {
 export interface CompanyPlanCatalogDto {
     planos: PublicPlanDto[]
     atualId: string | null
+    /** Texto do botão de assinatura (integração Planos, ZC-23). */
+    textoBotao: string
 }
 
 /** Plano da empresa no detalhe da administração. */
@@ -61,6 +67,10 @@ export interface CompanyPlanAdminDto {
     desde: string
     descontinuadoAte: string | null
     opcoes: Array<{ id: string; nome: string; ativo: boolean }>
+    /** O plano foi definido pela administração e vale sobre a assinatura (ZC-23, D17). */
+    sobreposto: boolean
+    /** Assinatura do plano em vigor no gateway (o que está sendo cobrado). */
+    assinatura: { planoNome: string; ciclo: PlanBilling } | null
 }
 
 export interface PlanLimitDetails {
@@ -69,6 +79,8 @@ export interface PlanLimitDetails {
     limite: number
     necessario: number
     saldo: number
+    /** `usuarios` com vaga adicional contratável agora: o aviso mostra "Contratar vagas" (ZC-23). */
+    vagas?: boolean
 }
 
 /** Uso de uma feature de total, com os limiares do catálogo (indicador de filiais em Cadastros › Empresa). */

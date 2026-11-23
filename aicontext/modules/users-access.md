@@ -129,7 +129,8 @@ Arquivos: `src/auth.ts` (NextAuth com configuração montada por requisição), 
   - Servidor (`registerAccountWithCompany`): perfil padrão e termos vigentes (outra versão → 409
     `LEGAL_VERSION_OUTDATED`; 503 `SIGNUP_UNAVAILABLE`); e-mail livre (409 "Já existe uma conta com este e-mail.")
     e slug livre (409 `SLUG_TAKEN`) conferidos **antes** de gravar; cria a empresa (ativa, sem filiais, auditoria
-    `Empresa`/`CRIAR` já com o autor — os ids da conta são gerados antes) e a conta com o **perfil padrão**, o
+    `Empresa`/`CRIAR` já com o autor — os ids da conta são gerados antes; `companies.criadaPor` = a conta nova, que
+    sempre gerencia o plano da empresa, D24 da ZC-23) e a conta com o **perfil padrão**, o
     **aceite gravado** (`users.aceiteTermos { versao, aceitoEm }`) e `extra.empresas` = **só** a empresa criada
     (`filiais: []`, `regionais: []`). Falha na conta depois da empresa (inclusive a corrida do índice do e-mail) →
     a empresa é removida (`removeCompanyAfterFailedSetup`, auditoria `EXCLUIR` com o motivo): nunca sobra empresa
@@ -152,10 +153,12 @@ Arquivos: `src/auth.ts` (NextAuth com configuração montada por requisição), 
   `authId`; perfil ativo, cargos e empresas são lidos a cada requisição — desativar bloqueia na hora
   (as sessões abertas não são encerradas; ver `docs/todo-auth.md`).
 - **Middleware**: sem sessão, página → `/sign-in?callbackUrl=…` (o início do app, `/inicio`, vai sem destino) e
-  `/api/**` → 401 JSON; com sessão, `/sign-in` e `/sign-up` vão para `/inicio`. Públicas (`PUBLIC_ROUTE_PATTERNS`):
+  `/api/**` → 401 JSON; com sessão, `/sign-in` e `/sign-up` vão para o `callbackUrl` seguro, se houver (ex.:
+  `/assinar`, ZC-23), ou para `/inicio`. "Criar conta" (entrada) e "Entrar" (cadastro) levam o mesmo destino, e o
+  cadastro segue para ele depois de entrar (`src/lib/auth/callback-url.ts`, módulo puro). Públicas (`PUBLIC_ROUTE_PATTERNS`):
   a raiz `/` (página de apresentação, padrão exato — não abre outras rotas por prefixo), `/termos`, `/privacidade`,
   `/sign-in`, `/sign-up`, `/forgot-password`, `/api/auth/*`, `/api/platform-theme/*` (logos e favicon do Tema), `/api/entrada/*`,
-  `/api/routines/*`, `/api/openapi.json`, `/api/docs`. O middleware só
+  `/api/routines/*`, `/api/webhooks/payments/abacatepay` (ZC-23), `/api/openapi.json`, `/api/docs`. O middleware só
   confere o JWT (`getToken`) e não importa banco nem `src/auth.ts`.
 - **Ambiente**: `AUTH_SECRET` (obrigatório) e `AUTH_TRUST_HOST=true` atrás de proxy/Docker. `AUTH_URL` fica
   **vazia**: preenchida, ela fixa todo redirecionamento (pós-login, "Sair", callback do Google) num único
@@ -220,7 +223,7 @@ conta criada pelo administrador sem vínculo nunca tem a marca e continua em "Ne
 - **`POST /api/users/me/company`** (`{ nome, slug }`, `ownCompanySchema`; com sessão e termos aceitos, **sem**
   `companies.edit`): `completeCompanySetup` confere o slug (409 `SLUG_TAKEN`), reserva a pendência de forma atômica
   (`empresaPendente: true → false`; sem a marca, ou já criada em outra aba → 409 `COMPANY_SETUP_DONE`), cria a empresa
-  (ativa, auditoria `Empresa`/`CRIAR`) e acrescenta `{ companyId, filiais: [], regionais: [] }` aos cargos atuais
+  (ativa, auditoria `Empresa`/`CRIAR`, `criadaPor` = quem criou, D24 da ZC-23) e acrescenta `{ companyId, filiais: [], regionais: [] }` aos cargos atuais
   (auditoria `Usuario`/`ATUALIZAR` com as empresas antes/depois). Falha depois da reserva → a empresa é removida e a
   marca volta. 201 `{ companyId, slug }`.
 

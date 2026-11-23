@@ -4,7 +4,8 @@
  * Toda rota fora de `PUBLIC_ROUTE_PATTERNS` exige sessão: página sem sessão vai para
  * `/sign-in?callbackUrl=…` (o início do app, `/inicio`, vai sem destino) e `/api/**` responde 401 em JSON. A raiz
  * (`/`, página de apresentação), `/termos` e `/privacidade` são públicas, com padrão exato (ZC-9). Quem já tem sessão e
- * abre `/sign-in` ou `/sign-up` vai para `/inicio`. Aqui só se confere o JWT (`getToken`, sem banco, roda no edge e não reemite o
+ * abre `/sign-in` ou `/sign-up` vai para o `callbackUrl` seguro, se houver (ex.: `/assinar`, ZC-23), ou para `/inicio`.
+ * Aqui só se confere o JWT (`getToken`, sem banco, roda no edge e não reemite o
  * cookie): perfil ativo, permissões e a resolução da EMPRESA pelo slug (com a 404 genérica) acontecem
  * no servidor, nos layouts e nas rotas de API — nunca aqui.
  *
@@ -14,6 +15,7 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { getToken } from "next-auth/jwt"
 import { APP_HOME_PATH } from "@/lib/auth/paths"
+import { safeCallbackUrl } from "@/lib/auth/callback-url"
 
 export const PUBLIC_ROUTE_PATTERNS = [
     "/",
@@ -29,6 +31,7 @@ export const PUBLIC_ROUTE_PATTERNS = [
     "/api/routines/(.*)",
     "/api/webhooks/meta",
     "/api/engramind/webhook",
+    "/api/webhooks/payments/abacatepay",
     "/api/openapi.json",
     "/api/docs",
 ] as const
@@ -55,7 +58,7 @@ export default async function middleware(req: NextRequest) {
     const { pathname, search } = req.nextUrl
     const signedIn = await hasSession(req)
 
-    if (AUTH_PAGES.test(pathname) && signedIn) return NextResponse.redirect(new URL(APP_HOME_PATH, req.url))
+    if (AUTH_PAGES.test(pathname) && signedIn) return NextResponse.redirect(new URL(safeCallbackUrl(req.nextUrl.searchParams.get("callbackUrl")), req.url))
     if (isPublicRoute(pathname) || signedIn) return NextResponse.next()
 
     if (pathname.startsWith("/api/")) {

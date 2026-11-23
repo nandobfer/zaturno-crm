@@ -20,6 +20,8 @@ const { mocks, profiles, ROLE } = vi.hoisted(() => {
       publish: vi.fn(),
       forget: vi.fn(),
       validateLinks: vi.fn(),
+      assertUsersFit: vi.fn(async () => undefined),
+      notifyTotalChanged: vi.fn(),
     },
   }
 })
@@ -44,6 +46,7 @@ vi.mock('@/features/users/services/account-admin', () => ({
   setAssignment: mocks.setAssignment,
   createProfileWithAccount: mocks.createProfileWithAccount,
 }))
+vi.mock('@/features/company-plan/services/plan-limits', () => ({ assertUsersFit: mocks.assertUsersFit, notifyTotalChanged: mocks.notifyTotalChanged }))
 vi.mock('@/features/users/services/user-admin-service', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/users/services/user-admin-service')>()),
   validateCompanyLinks: mocks.validateLinks,
@@ -78,6 +81,35 @@ beforeEach(() => {
   profiles.clear()
   mocks.assignments.clear()
   mocks.createProfileWithAccount.mockImplementation(async (input: Record<string, unknown>) => ({ _id: OTHER, authId: OTHER, ativo: true, ...input }))
+  mocks.assertUsersFit.mockResolvedValue(undefined)
+})
+
+describe('limite de usuários do plano (ZC-23, R1)', () => {
+  const limitError = () => Object.assign(new Error('Seu plano Lua permite 2 usuários.'), { status: 409, code: 'PLAN_LIMIT_REACHED' })
+
+  it('vincular conta existente acima do limite → 409 PLAN_LIMIT_REACHED, sem gravar o vínculo', async () => {
+    seedAna()
+    mocks.assertUsersFit.mockRejectedValueOnce(limitError())
+    await expect(linkExistingUser(ctx, { email: 'ana@x.com', ...link })).rejects.toMatchObject({ code: 'PLAN_LIMIT_REACHED' })
+    expect(mocks.assertUsersFit).toHaveBeenCalledWith([IDS.companyA])
+    expect(mocks.setAssignment).not.toHaveBeenCalled()
+    expect(mocks.notifyTotalChanged).not.toHaveBeenCalled()
+  })
+
+  it('cadastrar conta nova acima do limite → 409, sem criar a conta', async () => {
+    mocks.assertUsersFit.mockRejectedValueOnce(limitError())
+    await expect(createCompanyUser(ctx, { nome: 'Bia', email: 'bia@x.com', telefone: '', senha: 'Senha@123', ...link })).rejects.toMatchObject({ code: 'PLAN_LIMIT_REACHED' })
+    expect(mocks.createProfileWithAccount).not.toHaveBeenCalled()
+  })
+
+  it('com espaço (plano + vagas): grava e avisa o indicador de usuários', async () => {
+    seedAna()
+    await linkExistingUser(ctx, { email: 'ana@x.com', ...link })
+    expect(mocks.setAssignment).toHaveBeenCalled()
+    expect(mocks.notifyTotalChanged).toHaveBeenCalledWith(IDS.companyA, 'usuarios')
+    await createCompanyUser(ctx, { nome: 'Bia', email: 'bia@x.com', telefone: '', senha: 'Senha@123', ...link })
+    expect(mocks.notifyTotalChanged).toHaveBeenCalledTimes(2)
+  })
 })
 
 describe('convidar por e-mail', () => {

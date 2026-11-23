@@ -18,7 +18,7 @@ import {
     type IntegrationId,
 } from "@/lib/integrations/catalog"
 import { scheduleSignature } from "@/lib/integrations/schedule"
-import { buildResolvedIntegration, getIntegration, isIntegrationConfigured, managedSwaggerUrl } from "@/lib/integrations/config"
+import { buildResolvedIntegration, getIntegration, isIntegrationConfigured, isSecretRequired, managedSwaggerUrl } from "@/lib/integrations/config"
 import { invalidateStoredIntegrations, loadStoredIntegration } from "@/lib/integrations/store"
 import type { IntegrationLogLine } from "@/lib/integrations/log-format"
 import type { IntegrationUpdateInput } from "../schemas/integration.schema"
@@ -261,6 +261,18 @@ export async function updateIntegration(
         $set[`secretValues.${key}`] = box
         previousData[key] = before.secretSources[key] === "none" ? "(vazio)" : "(configurado)"
         newData[key] = "(alterado)"
+    }
+
+    // Segredo exigido só num modo (`requiredWhen`, ex.: chave de produção dos Pagamentos): trocar para o modo
+    // ou limpar a chave dele sem deixar outra no lugar é recusado.
+    const nextValues = { ...beforeValues, ...input.publicValues }
+    for (const field of def.secretFields) {
+        if (!field.requiredWhen || !isSecretRequired(field, def.publicFields, nextValues)) continue
+        const touched = touchedPublic.includes(field.requiredWhen.field) || input.secrets?.[field.key] !== undefined
+        if (!touched) continue
+        const action = input.secrets?.[field.key]
+        const willHave = action ? action.action === "set" : before.secretSources[field.key] !== "none"
+        if (!willHave) throw new IntegrationUpdateError(`${field.label}: preenchimento obrigatório`)
     }
 
     if (Object.keys($set).length > 0) {

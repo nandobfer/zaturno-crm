@@ -10,10 +10,11 @@ import { usePlansSettings } from "@/features/plans/hooks/usePlans"
 import { usePlansRealtime } from "@/features/plans/hooks/usePlansRealtime"
 import { cardMotion } from "../detail/draft"
 import { PlansEditor } from "./PlansEditor"
+import { PlansProductsStatus } from "./PlansProductsStatus"
 
 /**
  * Integração "Planos" (ZC-9): os planos da página inicial, com preço, período e benefícios. Só os ativos aparecem, na
- * ordem da lista; o botão de cada card na página inicial está "Em desenvolvimento".
+ * ordem da lista. O texto do botão de assinatura e os produtos versionados no gateway (ZC-23) ficam aqui também.
  */
 export function PlansSettingsCard() {
     const { can } = usePermissions()
@@ -38,6 +39,9 @@ export function PlansSettingsCard() {
                     ) : (
                         <motion.div key={`ok-${query.data.version}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18 }}>
                             <PlansEditor key={query.data.version} settings={query.data} canEdit={canEdit} />
+                            <div className="mt-300 border-t border-default pt-300">
+                                <PlansProductsStatus canEdit={canEdit} />
+                            </div>
                         </motion.div>
                     )}
                 </AnimatePresence>

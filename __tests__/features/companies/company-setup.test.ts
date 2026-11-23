@@ -51,7 +51,8 @@ describe('"Crie sua empresa" do primeiro login com Google (ZC-11)', () => {
     const auth = pending()
     await expect(completeCompanySetup(auth, input)).resolves.toEqual({ companyId: NOVA, slug: 'acme' })
     expect(mocks.claim).toHaveBeenCalledWith({ _id: String(auth.user._id), empresaPendente: true }, { $set: { empresaPendente: false } }, expect.anything())
-    expect(mocks.createCompany).toHaveBeenCalledWith({ nome: 'Acme', slug: 'acme', ativa: true }, { userId: String(auth.user._id), authId: auth.user.authId })
+    // ZC-23 (D24): também no primeiro login com o Google, quem cria a empresa fica em `criadaPor`.
+    expect(mocks.createCompany).toHaveBeenCalledWith({ nome: 'Acme', slug: 'acme', ativa: true }, { userId: String(auth.user._id), authId: auth.user.authId }, { criadaPor: String(auth.user._id) })
     expect(mocks.setAssignment).toHaveBeenCalledWith(auth.user.authId, { roles: [PADRAO], extra: { empresas: [{ companyId: NOVA, filiais: [], regionais: [] }] } })
     expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'Usuario', acao: 'ATUALIZAR', companyId: NOVA, depois: expect.objectContaining({ empresas: [NOVA], empresaPendente: false }) }))
     expect(mocks.removeCompany).not.toHaveBeenCalled()

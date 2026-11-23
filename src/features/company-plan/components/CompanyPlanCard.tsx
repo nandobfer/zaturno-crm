@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { Button } from "@/components/zaturno/button"
+import { Alert } from "@/components/zaturno/alert"
 import { Card } from "@/components/zaturno/card"
 import { ConfirmDialog } from "@/components/zaturno/confirm-dialog"
 import { Select } from "@/components/zaturno/select"
@@ -10,7 +11,7 @@ import { ErrorState } from "@/components/feedback/ErrorState"
 import { Field } from "@/components/crm/field"
 import { FORM_GRID } from "@/components/crm/form-grid"
 import { OptionTabs } from "@/components/crm/option-tabs"
-import { useCompanyPlanAdmin, useSetCompanyPlan } from "../hooks/useCompanyPlan"
+import { useCompanyPlanAdmin, useFollowSubscription, useSetCompanyPlan } from "../hooks/useCompanyPlan"
 import type { CompanyPlanAdminDto } from "../types"
 import type { PlanBilling } from "../utils/cycle"
 import { formatFullDate } from "../utils/format"
@@ -40,6 +41,41 @@ export function CompanyPlanCard({ companyId, canEdit }: { companyId: string; can
     )
 }
 
+/** Sobreposição da administração (ZC-23, D17): o aviso e "Seguir assinatura". */
+function SubscriptionOverride({ companyId, data, canEdit }: { companyId: string; data: CompanyPlanAdminDto; canEdit: boolean }) {
+    const follow = useFollowSubscription(companyId)
+    const [confirming, setConfirming] = useState(false)
+    return (
+        <Alert
+            appearance="information"
+            actions={
+                canEdit ? (
+                    <Button appearance="link" onClick={() => setConfirming(true)}>
+                        Seguir assinatura
+                    </Button>
+                ) : undefined
+            }
+        >
+            {data.assinatura ? `Plano definido pela administração; cobrança: ${data.assinatura.planoNome}` : "Plano definido pela administração."}
+            <ConfirmDialog
+                open={confirming}
+                onOpenChange={setConfirming}
+                appearance="primary"
+                title="Seguir a assinatura?"
+                description={
+                    data.assinatura
+                        ? `A empresa passa para o plano assinado (${data.assinatura.planoNome}). O ciclo recomeça no período pago da assinatura.`
+                        : "Sem assinatura, a empresa passa a seguir o plano padrão. O ciclo recomeça agora."
+                }
+                confirmLabel="Seguir assinatura"
+                onConfirm={async () => {
+                    await follow.mutateAsync()
+                }}
+            />
+        </Alert>
+    )
+}
+
 function CompanyPlanForm({ companyId, data, canEdit }: { companyId: string; data: CompanyPlanAdminDto; canEdit: boolean }) {
     const save = useSetCompanyPlan(companyId)
     const [planoId, setPlanoId] = useState<string | null>(data.escolhidoId)
@@ -54,6 +90,12 @@ function CompanyPlanForm({ companyId, data, canEdit }: { companyId: string; data
                 Em vigor: <strong className="font-semibold text-default">{data.vigente?.nome ?? "nenhum"}</strong> desde {formatFullDate(data.desde)}
                 {data.descontinuadoAte ? ` · descontinuado, vale até ${formatFullDate(data.descontinuadoAte)}` : ""}
             </p>
+            {data.assinatura && (
+                <p className="text-body-small text-subtle" data-testid="company-plan-subscription">
+                    Cobrança: {data.assinatura.planoNome} ({data.assinatura.ciclo === "anual" ? "anual" : "mensal"})
+                </p>
+            )}
+            {data.sobreposto && <SubscriptionOverride companyId={companyId} data={data} canEdit={canEdit} />}
             <div className={FORM_GRID}>
                 <Select
                     id="company-plan"
@@ -95,7 +137,11 @@ function CompanyPlanForm({ companyId, data, canEdit }: { companyId: string; data
                 onOpenChange={setConfirming}
                 appearance="primary"
                 title="Alterar o plano da empresa?"
-                description="O ciclo da empresa recomeça agora e o consumo do mês e do dia volta a zero."
+                description={
+                    data.assinatura
+                        ? "O ciclo da empresa recomeça agora e o consumo do mês e do dia volta a zero. A cobrança da assinatura não muda: o plano escolhido aqui vale sobre ela até \"Seguir assinatura\"."
+                        : "O ciclo da empresa recomeça agora e o consumo do mês e do dia volta a zero."
+                }
                 confirmLabel="Alterar plano"
                 onConfirm={async () => {
                     await save.mutateAsync({ planoId, cobranca: planoId === null ? "mensal" : cobranca })

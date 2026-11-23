@@ -42,6 +42,7 @@ export const PUBLIC_ROUTES_OUTSIDE_SPEC = [
     "/api/platform-theme/(.*)",
     "/api/routines/(.*)",
     "/api/engramind/webhook",
+    "/api/webhooks/payments/abacatepay",
     "/api/openapi.json",
     "/api/docs",
 ] as const

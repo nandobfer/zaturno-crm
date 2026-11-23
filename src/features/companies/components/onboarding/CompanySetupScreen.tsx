@@ -21,9 +21,9 @@ import { CompanyDataFields } from "../CompanyDataFields"
 /**
  * "Crie sua empresa" (ZC-11): quem entrou pela primeira vez com o Google só pode criar a própria empresa ou sair. Usa a
  * moldura da entrada, como o aceite dos termos (`TermsAcceptanceScreen`). Criada, a conta fica vinculada a ela e entra
- * no CRM novo.
+ * no CRM novo — ou segue para `nextPath` (ex.: `/assinar?…`, ZC-23, que continua a assinatura).
  */
-export function CompanySetupScreen() {
+export function CompanySetupScreen({ nextPath = APP_HOME_PATH }: { nextPath?: string } = {}) {
     const router = useRouter()
     const form = useForm<OwnCompanyInput>({ resolver: zodResolver(ownCompanySchema), defaultValues: { nome: "", slug: "" }, mode: "onChange" })
     const nome = useCompanySlugSuggestion(form, "nome", "slug")
@@ -42,7 +42,7 @@ export function CompanySetupScreen() {
             return
         }
         toast.success("Empresa criada")
-        navigateTo(APP_HOME_PATH)
+        navigateTo(nextPath)
     })
 
     return (

@@ -40,6 +40,8 @@ export const AUDIT_ACTIONS = [
     "CONCLUIR",
     "RECOMECAR",
     "ACEITAR",
+    "AGENDAR_CANCELAMENTO",
+    "DESFAZER_CANCELAMENTO",
 ] as const satisfies readonly AcaoAuditoria[]
 
 /** Entidades registradas na trilha de auditoria do CRM (valor gravado → rótulo e cor do chip). */
@@ -84,6 +86,7 @@ export const AUDIT_ENTITY_CONFIG: Record<string, { label: string; color: TagColo
     TermosPlataforma: { label: "Termos e privacidade", color: "gray" },
     PlanosPlataforma: { label: "Planos", color: "gray" },
     LandingPagePlataforma: { label: "Landing Page", color: "gray" },
+    Assinatura: { label: "Assinatura", color: "purple" },
 }
 
 export function getEntityConfig(entity: string) {
@@ -120,4 +123,6 @@ export const ACTION_TAG_COLOR: Record<string, TagColor> = {
     CONCLUIR: "green",
     RECOMECAR: "orange",
     ACEITAR: "green",
+    AGENDAR_CANCELAMENTO: "orange",
+    DESFAZER_CANCELAMENTO: "blue",
 }

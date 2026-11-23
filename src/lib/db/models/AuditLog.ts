@@ -42,6 +42,8 @@ export const ACOES_AUDITORIA = [
     "CONCLUIR",
     "RECOMECAR",
     "ACEITAR",
+    "AGENDAR_CANCELAMENTO",
+    "DESFAZER_CANCELAMENTO",
 ] as const
 
 export type AcaoAuditoria = (typeof ACOES_AUDITORIA)[number]

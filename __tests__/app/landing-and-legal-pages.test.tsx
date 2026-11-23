@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ getAuthEntry: vi.fn(), signupOpen: vi.fn(), plans: vi.fn(), currentLegal: vi.fn(), landing: vi.fn() }))
+const mocks = vi.hoisted(() => ({ getAuthEntry: vi.fn(), signupOpen: vi.fn(), plans: vi.fn(), currentLegal: vi.fn(), landing: vi.fn(), subscribe: vi.fn() }))
 
 vi.mock('@/lib/auth/server', () => ({ getAuthEntry: mocks.getAuthEntry }))
 vi.mock('@/features/auth/services/signup-settings', () => ({ isSignupAvailable: mocks.signupOpen }))
 vi.mock('@/features/plans/services/plans-service', () => ({ getPublicPlans: mocks.plans }))
 vi.mock('@/features/legal/services/legal-service', () => ({ getCurrentLegal: mocks.currentLegal }))
 vi.mock('@/features/landing/services/landing-service', () => ({ getPublicLandingContent: mocks.landing }))
+vi.mock('@/features/billing/services/public-subscribe-state', () => ({ getPublicSubscribeState: mocks.subscribe }))
 vi.mock('@/features/landing/components/LandingPage', () => ({ LandingPage: () => null }))
 vi.mock('@/features/legal/components/PublicLegalPage', () => ({ PublicLegalPage: () => null }))
 
@@ -25,6 +26,7 @@ beforeEach(() => {
   mocks.signupOpen.mockResolvedValue(true)
   mocks.plans.mockResolvedValue(plans)
   mocks.landing.mockResolvedValue(DEFAULT_LANDING_CONTENT)
+  mocks.subscribe.mockResolvedValue({ disponivel: true, textoBotao: 'Assinar' })
 })
 
 describe('página de apresentação em / (ZC-9)', () => {
@@ -32,7 +34,7 @@ describe('página de apresentação em / (ZC-9)', () => {
     mocks.getAuthEntry.mockResolvedValue({ status: 'signed-out' })
     const element = (await Home()) as Element
     expect(element.type).toBe(LandingPage)
-    expect(element.props).toEqual({ signedIn: false, signupOpen: true, plans, content: DEFAULT_LANDING_CONTENT })
+    expect(element.props).toEqual({ signedIn: false, signupOpen: true, plans, subscribe: { disponivel: true, textoBotao: 'Assinar' }, content: DEFAULT_LANDING_CONTENT })
   })
 
   it('com sessão (inclusive sem perfil ativo): "Acessar meus CRMs"; cadastro fechado chega à página', async () => {

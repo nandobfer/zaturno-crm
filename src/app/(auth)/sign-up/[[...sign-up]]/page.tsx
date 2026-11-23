@@ -14,9 +14,12 @@ export const dynamic = "force-dynamic"
 
 /**
  * Autocadastro: aberto só com perfil padrão válido na integração Autenticação e termos publicados na integração Termos e
- * privacidade (ZC-9). O formulário aceita a versão vigente (o servidor confere de novo ao criar a conta).
+ * privacidade (ZC-9). O formulário aceita a versão vigente (o servidor confere de novo ao criar a conta). O `callbackUrl`
+ * (ex.: `/assinar`, ZC-23) leva a pessoa de volta depois de entrar.
  */
-export default async function SignUpPage() {
+export default async function SignUpPage({ searchParams }: { searchParams: Promise<{ callbackUrl?: string | string[] }> }) {
+    const raw = (await searchParams).callbackUrl
+    const callbackUrl = typeof raw === "string" ? raw : null
     if (!(await isSignupAvailable())) return <AuthLayout><SignUpUnavailable /></AuthLayout>
-    return <AuthLayout><SignUpForm versaoTermos={await currentLegalVersion({ fresh: true })} /></AuthLayout>
+    return <AuthLayout><SignUpForm versaoTermos={await currentLegalVersion({ fresh: true })} callbackUrl={callbackUrl} /></AuthLayout>
 }

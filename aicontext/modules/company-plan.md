@@ -74,13 +74,21 @@ valor (`null` = "Ilimitado"). Valor **0** = recurso indisponível; feature **nã
 
 ## Aplicação dos limites (bloqueio sempre em 100%)
 
-Erro único `PlanLimitError` → **409 `PLAN_LIMIT_REACHED`**, `details: { feature, plano, limite, necessario, saldo, lote }`.
+Erro único `PlanLimitError` → **409 `PLAN_LIMIT_REACHED`**, `details: { feature, plano, limite, necessario, saldo, lote, vagas? }`.
+`vagas` (ZC-23) só em `usuarios`: `true` quando o plano em vigor tem preço de vaga, não está descontinuado e o pagamento
+está disponível — o aviso mostra "Contratar vagas".
+
+**Limite efetivo** (ponto único `effectiveLimit`, ZC-23): `usuarios` = incluídos no plano em vigor + vagas adicionais
+ativas (`activeExtraSeats`: blocos pagos dentro do acesso, inclusive em retentativa ou cancelados até o fim do período).
+Vale para o bloqueio, o indicador do Meu plano e `getTotalFeatureUsage`. Ilimitado continua ilimitado. Detalhes em
+`payments.md`.
 Texto: "Seu plano {Plano} permite {limite} {recurso}. Para continuar, melhore o seu plano." — em lote acrescenta "Esta
 operação precisa de {n}, e restam {saldo}.". Vale igual dentro da empresa e na administração da plataforma.
 
 | Onde | Regra |
 |---|---|
 | `createUser`, `updateUser` (empresa nova no vínculo) | `assertUsersFit` por empresa |
+| `/[slug]/usuarios`: `createCompanyUser` e `linkExistingUser` (ZC-23, R1) | `assertUsersFit` da empresa + `notifyTotalChanged("usuarios")` |
 | Convite em lote (`reviewBatch`, `createBatch`, `retryBatch`) | lote inteiro (D6) |
 | `registerAccountWithCompany`, `completeCompanySetup` | **nunca** bloqueiam (primeiro usuário) |
 | `createBranch` (ativa), `updateBranch` (reativar) | `assertCanAdd("filiais")` |
@@ -100,8 +108,9 @@ Empresa acima do limite não perde nada: só fica impedido criar novos.
 
 - **Aviso de bloqueio** (`PlanLimitDialog`): o axios do projeto dispara `PLAN_LIMIT_EVENT` em todo 409
   `PLAN_LIMIT_REACHED`; o diálogo "Limite do plano atingido" mostra o texto do servidor e **"Melhorar plano"**
-  (`/{slug}/meu-plano/planos`, só com `company_plan.manage` e com empresa aberta). Montado no `CompanyShell` e no
-  `GlobalShell` (administração, sem botão).
+  (`/{slug}/meu-plano/planos`, só com `company_plan.manage` e com empresa aberta) e, com `details.vagas` (ZC-23),
+  **"Contratar vagas"** (`/{slug}/meu-plano#usuarios`). Montado no `CompanyShell` e no `GlobalShell` (administração, sem
+  botão).
 - **Faixa no topo** (`PlanUsageBanner`, dentro do topo medido do `AppShell`): com `company_plan.view`, quando algum
   recurso está no vermelho (≥ segundo limiar): "Você já usou {x}% de {recurso} do seu plano." ou "Você atingiu o limite
   de {recurso} do seu plano." + "Ver meu plano". Fechar guarda no `localStorage` (por slug) o dia e os recursos; volta no
@@ -110,11 +119,18 @@ Empresa acima do limite não perde nada: só fica impedido criar novos.
   serve, preço da cobrança, Mensal/Anual, "Ciclo atual: dd/mm a dd/mm", aviso de descontinuado, **"Alterar plano"** com
   `company_plan.manage`); lista das 8 features com "usado / limite" e barra animada (Framer Motion) verde/amarela/vermelha
   pelos limiares, "Ilimitado" só com o uso, limite 0 "Indisponível no seu plano", janela de 24 h atual nas conversas por
-  dia; bloco **Usuários** com "Vaga adicional: R$ … por usuário/mês" e "Contratar vagas" desabilitado com o selo
-  "Em desenvolvimento". Skeleton, erro com tentar novamente e vazio (sem planos cadastrados).
+  dia; bloco **Usuários** (ZC-23): "N usuários de M incluídos + K vagas adicionais", compra de vagas (preço por vaga,
+  quantidade, total animado, "Contratar vagas") e os blocos contratados; com assinatura, ciclo atual e próxima cobrança
+  vêm dela, avisos da cobrança, "Cancelar assinatura"/"Manter assinatura", "Gerenciar pagamento", retorno do checkout
+  e o card "Dados de cobrança" (ver `payments.md`). Skeleton, erro com tentar novamente e vazio (sem planos cadastrados).
 - **Planos** (`/[slug]/meu-plano/planos`): o mesmo `LandingPlanCard` da LP com os planos ativos, mais o atual mesmo
-  descontinuado (selo "Plano atual" e botão desabilitado); os demais com "Em desenvolvimento". O selo do destaque é o
-  texto publicado da LP.
+  descontinuado (selo "Plano atual"; com vagas compradas, o link "Gerenciar vagas"). Com o pagamento disponível e
+  `company_plan.manage` (ou D24), os planos pagos têm o botão de assinar (texto da integração Planos), que leva ao
+  checkout ou à troca; `?assinar={plano}&ciclo={ciclo}` (vindo de `/assinar`) abre o fluxo sozinho. Grátis ou sem
+  pagamento: sem controle. O selo do destaque é o texto publicado da LP.
+- **Card Plano da administração** (ZC-23): "Cobrança: {plano assinado} ({ciclo})"; toda troca manual grava a
+  sobreposição (`companies.planoSobreposto`, D17) e não chama o gateway; com sobreposição, o aviso e "Seguir
+  assinatura" (`POST /api/companies/{id}/plan/follow-subscription`). O escritor único do plano é `writeCompanyPlan`.
 
 - **Selo do plano no hub** (`CompanyPlanBadge`, `Lozenge` informação/aviso): no canto superior esquerdo da capa do
   `CompanyBrandCard`, "Plano {nome}" do plano que vale agora (`companyPlanBadge`, só leitura: resolve sem gravar a
@@ -137,8 +153,8 @@ Empresa acima do limite não perde nada: só fica impedido criar novos.
   por `getTotalFeatureUsage` — mesma contagem e mesmo limite de `assertCanAdd`; leitura com `company.data.view`,
   `company.branches.edit` ou `company.branches.import`. Chave `companyPlanKeys.branchUsage(slug)`, invalidada junto com o
   Meu plano (salvar/importar filial e tempo real).
-- Eventos `plan-usage-updated` (`{ companyId, feature }`) e `company-plan-changed` (`{ companyId }`) no canal da empresa e
-  no de cada filial (`plan-events.ts`); `company_plan.view` entra em `COMPANY_RESOURCE_VIEW_KEYS`. As chaves de
+- Eventos `plan-usage-updated` (`{ companyId, feature }`), `company-plan-changed` (`{ companyId }`) e, da cobrança (ZC-23),
+  `company-billing-changed` (`{ companyId }`) no canal da empresa e no de cada filial (`plan-events.ts`); `company_plan.view` entra em `COMPANY_RESOURCE_VIEW_KEYS`. As chaves de
   Cadastros da empresa (`company.data.*`, `company.branches.*`) **não** entram: o canal `-all` leva eventos de outros
   módulos. O indicador de filiais é atualizado pelas gravações da própria tela e, em tempo real, só para quem também tem
   uma chave de recurso.
