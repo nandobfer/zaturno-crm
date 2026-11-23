@@ -16,6 +16,7 @@ export function GuideComposer({ agentName, disabledReason, onSend }: { agentName
     }
     return (
         <form
+            noValidate
             className="flex items-center gap-1.5 border-t bg-muted/30 px-3 py-2"
             onSubmit={(event) => {
                 event.preventDefault()
