@@ -130,6 +130,11 @@ visual.
 - Gráficos: `--chart-1..6` continuam gerados da cor da marca (`chart-palette.ts`), já ajustada pelo whitelabel. No
   dashboard, `companyChartStyle` só fixa a paleta da empresa quando ela tem cor válida; sem cor, o contêiner herda
   do `<html>` a paleta do tema salvo da plataforma (nunca a do verde de fábrica).
+- **FAB do Agente Assistente usa o Ícone transparente da integração Tema** (`iconeTransparente`, o claro), pelo
+  `AssistantMark` (`src/features/assistant/components/AssistantMark.tsx` → `ZaturnoLogo variant="symbol"
+  tone="negative"`, 32 px, o mínimo do símbolo), sobre o gradiente da marca (`--primary`). Nunca ícone genérico do
+  lucide (`Bot`) nem o favicon `icone` (tem fundo quadrado). Sem envio no Tema, vale o arquivo de fábrica. A imagem é
+  decorativa (`aria-hidden`): o nome acessível é o do botão.
 
 ## Tema de cada pessoa
 

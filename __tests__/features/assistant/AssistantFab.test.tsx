@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-const mocks = vi.hoisted(() => ({ status: { available: true, enabled: true, displayName: 'Agente Titania', canConfigure: false }, push: vi.fn() }))
+const mocks = vi.hoisted(() => ({ status: { available: true, enabled: true, displayName: 'Agente Titania', canConfigure: false }, push: vi.fn(), reduceMotion: true }))
 
 vi.mock('framer-motion', async () => {
   const { framerMotionMock } = await import('../../helpers/framer-motion')
@@ -19,7 +19,7 @@ vi.mock('framer-motion', async () => {
       const domStyle = style ? Object.fromEntries(Object.entries(style).filter(([, value]) => typeof value !== 'object')) : undefined
       return <Inner {...Object.fromEntries(Object.entries(props).filter(([key]) => !strip.has(key)))} style={domStyle}>{children}</Inner>
     }
-  return { ...base, motion: new Proxy({}, { get: (_, tag: string) => (cache[tag] ??= passthrough(tag)) }) }
+  return { ...base, useReducedMotion: () => mocks.reduceMotion, motion: new Proxy({}, { get: (_, tag: string) => (cache[tag] ??= passthrough(tag)) }) }
 })
 vi.mock('next/navigation', () => ({ usePathname: () => '/inicio', useRouter: () => ({ push: mocks.push }), useSearchParams: () => new URLSearchParams() }))
 vi.mock('@/lib/pusher/useCompanyRealtime', () => ({ useCompanyRealtime: vi.fn() }))
@@ -38,19 +38,23 @@ vi.mock('@/lib/api', () => ({
 
 import { AssistantFab } from '@/features/assistant/components/AssistantFab'
 import { ASSISTANT_FAB_STORAGE_KEY } from '@/features/assistant/constants'
+import { PlatformBrandProvider } from '@/features/platform-theme/components/PlatformBrandProvider'
+import { DEFAULT_PLATFORM_BRAND_URLS, type PlatformBrandUrls } from '@/lib/platform-theme/assets'
 
-function renderFab() {
+function renderFab(brand?: PlatformBrandUrls) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+  const fab = (
     <QueryClientProvider client={client}>
       <AssistantFab />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
+  return render(brand ? <PlatformBrandProvider urls={brand}>{fab}</PlatformBrandProvider> : fab)
 }
 
 beforeEach(() => {
   window.localStorage.clear()
   mocks.status = { available: true, enabled: true, displayName: 'Agente Titania', canConfigure: false }
+  mocks.reduceMotion = true
 })
 afterEach(cleanup)
 
@@ -69,6 +73,39 @@ describe('FAB do Agente Assistente', () => {
     expect(fab.style.right).toBe('24px')
     expect(fab.style.bottom).toBe('24px')
     expect(fab.getAttribute('title')).toContain('Ctrl+Shift+A')
+  })
+
+  it('mostra o Ícone transparente da plataforma (de fábrica, sem envio no Tema), não o robô genérico', async () => {
+    renderFab()
+    const fab = await screen.findByTestId('assistant-fab')
+    const img = fab.querySelector('img')!
+    expect(img.getAttribute('src')).toBe(DEFAULT_PLATFORM_BRAND_URLS.iconeTransparente)
+    expect(img.getAttribute('src')).toContain('/brand/zaturno-icone-transparente.webp')
+    expect(fab.querySelector('.lucide-bot')).toBeNull()
+    // Decorativa: o nome acessível continua o do botão.
+    expect(screen.getByTestId('assistant-mark').getAttribute('aria-hidden')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Abrir o Agente Titania' })).toBe(fab)
+    expect(fab.getAttribute('aria-haspopup')).toBe('dialog')
+    expect(fab.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('com ícone enviado em Integrações › Tema, usa a URL do Tema', async () => {
+    renderFab({ ...DEFAULT_PLATFORM_BRAND_URLS, iconeTransparente: '/api/platform-theme/assets/iconeTransparente?v=7' })
+    const fab = await screen.findByTestId('assistant-fab')
+    expect(fab.querySelector('img')!.getAttribute('src')).toBe('/api/platform-theme/assets/iconeTransparente?v=7')
+  })
+
+  it('animação: halo em repouso com movimento normal; sem halo com movimento reduzido', async () => {
+    mocks.reduceMotion = false
+    renderFab()
+    await screen.findByTestId('assistant-fab')
+    expect(screen.getByTestId('assistant-fab-halo').getAttribute('aria-hidden')).toBe('true')
+    cleanup()
+    mocks.reduceMotion = true
+    renderFab()
+    await screen.findByTestId('assistant-fab')
+    expect(screen.queryByTestId('assistant-fab-halo')).toBeNull()
+    expect(screen.getByTestId('assistant-mark')).toBeTruthy()
   })
 
   it('mover pelo teclado salva a posição neste navegador', async () => {

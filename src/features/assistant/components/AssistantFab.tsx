@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react"
 import { usePathname } from "next/navigation"
 import { motion, useMotionValue, useReducedMotion } from "framer-motion"
-import { Bot } from "lucide-react"
 import { companySlugOfPath } from "@/features/users/hooks/useCurrentUser"
 import { useMediaQuery } from "@/hooks/useMediaQuery"
 import { cn } from "@/lib/utils"
@@ -11,14 +10,20 @@ import { ASSISTANT_FAB_DRAG_THRESHOLD, ASSISTANT_FAB_KEY_STEP, ASSISTANT_FAB_MAR
 import { moveFabByKey, positionFromRect } from "../fab-position"
 import { useAssistantRealtime, useAssistantSessions, useAssistantStatus } from "../hooks/useAssistantSessions"
 import { useFabPosition } from "../hooks/useFabPosition"
+import { AssistantMark } from "./AssistantMark"
 import { AssistantSurface } from "./AssistantSurface"
 
 /**
  * FAB do Agente Assistente (ZC-20), em todas as áreas logadas (montado no `AppShell`). Nasce no canto inferior
  * direito e é ARRASTÁVEL com mola suave (Framer Motion, sem mola com movimento reduzido); a posição fica neste
  * navegador e nunca sai da janela. Setas movem pelo teclado; Enter/Espaço ou Ctrl/⌘+Shift+A abrem o chat.
+ * Mostra o Ícone transparente da integração Tema sobre o gradiente da marca, com halo pulsando e o planeta
+ * "orbitando" em repouso (só transform/opacity; nada disso com movimento reduzido).
  * Camada `sticky`: abaixo do menu lateral, dos diálogos e dos popovers.
  */
+
+const FAB_VARIANTS = { rest: { scale: 1 }, hover: { scale: 1.04 }, tap: { scale: 0.96 }, drag: { scale: 1.08 } }
+const GLOW_VARIANTS = { rest: { opacity: 0 }, hover: { opacity: 0.55 }, tap: { opacity: 0.55 }, drag: { opacity: 0.85 } }
 export function AssistantFab() {
     const status = useAssistantStatus()
     const visible = Boolean(status.data && (status.data.available || status.data.canConfigure))
@@ -100,17 +105,38 @@ function AssistantFabButton({ displayName, canConfigure, available }: { displayN
                 }
                 setOpen((value) => !value)
             }}
-            whileHover={reduceMotion ? undefined : { scale: 1.04 }}
-            whileTap={reduceMotion ? undefined : { scale: 0.96 }}
+            variants={reduceMotion ? undefined : FAB_VARIANTS}
+            initial={reduceMotion ? undefined : "rest"}
+            animate={reduceMotion ? undefined : "rest"}
+            whileHover={reduceMotion ? undefined : "hover"}
+            whileTap={reduceMotion ? undefined : "tap"}
+            whileDrag={reduceMotion ? undefined : "drag"}
             style={{ x, y, position: "fixed", right: position.right, bottom: position.bottom, touchAction: "none" }}
             className={cn(
                 "z-sticky flex h-14 w-14 cursor-grab items-center justify-center rounded-full bg-gradient-to-br from-primary to-primary/70 p-[2px] shadow-2xl shadow-primary/30 outline-none active:cursor-grabbing",
                 "focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
             )}
         >
-            <span className="flex h-full w-full items-center justify-center rounded-full bg-background/20 text-primary-foreground backdrop-blur-sm">
-                <motion.span animate={open && !reduceMotion ? { rotate: [0, -12, 10, 0] } : { rotate: 0 }} transition={{ duration: 0.4 }}>
-                    <Bot className="h-6 w-6" aria-hidden />
+            {/* Halo e brilho: filhos `absolute` animados só por transform/opacity — não mudam o retângulo do botão
+                (medido no `onDragEnd` para salvar a posição). Vem antes do conteúdo: o conteúdo pinta por cima. */}
+            {!reduceMotion && !open && (
+                <motion.span
+                    data-testid="assistant-fab-halo"
+                    aria-hidden
+                    className="pointer-events-none absolute inset-0 rounded-full bg-primary"
+                    initial={{ opacity: 0.35, scale: 1 }}
+                    animate={{ opacity: [0.35, 0], scale: [1, 1.35] }}
+                    transition={{ duration: 3.5, repeat: Infinity, ease: "easeOut" }}
+                />
+            )}
+            {!reduceMotion && <motion.span aria-hidden variants={GLOW_VARIANTS} className="pointer-events-none absolute -inset-1 rounded-full bg-primary blur-md" />}
+            <span className="relative flex h-full w-full items-center justify-center rounded-full bg-gradient-to-br from-primary to-primary/80 ring-1 ring-inset ring-primary-foreground/15">
+                <motion.span
+                    className="flex items-center justify-center"
+                    animate={reduceMotion ? { rotate: 0 } : open ? { rotate: [0, -12, 10, 0] } : { rotate: [-6, 6, -6] }}
+                    transition={reduceMotion ? { duration: 0 } : open ? { duration: 0.4 } : { duration: 6, repeat: Infinity, ease: "easeInOut" }}
+                >
+                    <AssistantMark />
                 </motion.span>
             </span>
             {busy && (

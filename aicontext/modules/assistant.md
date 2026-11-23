@@ -208,8 +208,14 @@ O turno usa a AI SDK `streamText`, como o runner do Opex, mas **roda dentro da r
     volta ao padrão) e é limitada de novo quando a janela muda.
   - Teclado: setas movem 16 px; Enter/Espaço ou **Ctrl/⌘+Shift+A** abrem. Foco visível e `aria-label` "Abrir o
     {nome}".
-  - Camada `sticky`: abaixo do menu lateral, dos diálogos e dos popovers. Com movimento reduzido, sem mola nem
-    pulso.
+  - Camada `sticky`: abaixo do menu lateral, dos diálogos e dos popovers.
+  - **Ícone: a marca do Zaturno**, o Ícone transparente configurado em Integrações › Tema (`AssistantMark`, de
+    fábrica sem envio), sobre o gradiente da cor da marca; decorativo (`aria-hidden`).
+  - **Animação** (Framer Motion, só transform/opacity): em repouso, halo pulsando (3,5 s) e o planeta "orbitando"
+    (±6°, 6 s); passar o mouse aumenta 4% e acende um brilho; arrastar aumenta 8% com brilho mais forte; abrir faz
+    o aceno do ícone e para o halo. O halo e o brilho são filhos `absolute` e não mudam o retângulo do botão; a
+    posição salva ao soltar é medida pelo centro (a escala do arraste não a desloca). Com movimento reduzido: sem
+    mola, halo, órbita, aceno nem escala.
   - Ponto pulsante enquanto alguma conversa responde ou espera confirmação.
 - O **chat** (`AssistantSurface` + `AssistantPanel`, cópia do `AgentChatPanel`/`OpexFab`):
   - no desktop, popover ancorado no FAB (720×680; **Expandir** ocupa a janela); no celular (< 768 px), tela cheia;
