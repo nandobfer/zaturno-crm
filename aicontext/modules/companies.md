@@ -147,6 +147,10 @@ A própria empresa tem as **mesmas abas** da Administração — Dados gerais, T
 `CompanyApiTarget` (`adminCompanyTarget(id)` → `/companies/{id}`; `ownCompanyTarget(slug)` → `/{slug}/company`) em vez
 de montar o endereço. Regras, rotas e permissões em `company-users.md`.
 
+Guia de primeiros passos de fábrica nesta tela (ZC-24, `modules/guides.md`): elementos `empresa.abas` e
+`empresa.aba.{dados,tema,regionais,filiais}` (marcados pela definição de cada aba em `CompanySectionTabs`); o último
+passo realça Produtos e Configurações no menu e leva a Produtos, Configurações › WhatsApp e Configurações › Agente.
+
 ## Cadastro de empresas (global, `/administracao/empresas`)
 
 Serviço `src/features/companies/services/company-service.ts`; schemas compartilhados em

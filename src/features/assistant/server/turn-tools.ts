@@ -137,13 +137,13 @@ export function appToolsFor(auth: AuthContext, settings: Pick<AssistantFeatureSe
 
 const ownMeta = (name: string) => ASSISTANT_OWN_TOOLS.find((tool) => tool.name === name)!
 
-function ownTool(name: string, overrides: Readonly<Record<string, boolean>>, modelInput: z.ZodType, run: TurnTool["run"]): TurnTool {
+export function ownTool(name: string, overrides: Readonly<Record<string, boolean>>, modelInput: z.ZodType, run: TurnTool["run"]): TurnTool {
     const meta = ownMeta(name)
     return { name, title: meta.title, label: stepLabelOf({ name, group: meta.group, risk: meta.risk }), group: meta.group, risk: meta.risk, description: meta.description, confirms: toolConfirms(meta, overrides), modelInput, run }
 }
 
-const json = (value: unknown): ToolRunResult => ({ ok: true, code: null, text: clip(JSON.stringify(value ?? null)) })
-const fail = (code: string, message: string): ToolRunResult => ({ ok: false, code, text: `${code}: ${message}` })
+export const json = (value: unknown): ToolRunResult => ({ ok: true, code: null, text: clip(JSON.stringify(value ?? null)) })
+export const fail = (code: string, message: string): ToolRunResult => ({ ok: false, code, text: `${code}: ${message}` })
 
 /** Memórias do turno: consultar e ler no escopo (global + pessoa + empresa aberta); lembrar só no canal da pessoa. */
 export function memoryToolsFor(settings: Pick<AssistantFeatureSettings, "disabledTools" | "confirmationOverrides">, identity: TurnIdentity): TurnTool[] {

@@ -5,6 +5,7 @@ import { motion } from "framer-motion"
 import { cn } from "@/lib/utils"
 import type { DashboardTab } from "../schemas"
 import { TAB_LABEL } from "../utils/tabs"
+import { dashboardTabGuideId, guideTarget } from "@/features/guides/catalog/targets"
 
 interface DashboardTabsBarProps {
     tabs: readonly DashboardTab[]
@@ -34,7 +35,7 @@ export function DashboardTabsBar({ tabs, active, onSelect }: DashboardTabsBarPro
     }
 
     return (
-        <div role="tablist" aria-label="Abas do dashboard" className="flex gap-1 overflow-x-auto border-b">
+        <div role="tablist" aria-label="Abas do dashboard" {...guideTarget("dashboard.abas")} className="flex gap-1 overflow-x-auto border-b">
             {tabs.map((tab, index) => {
                 const selected = tab === active
                 return (
@@ -46,6 +47,7 @@ export function DashboardTabsBar({ tabs, active, onSelect }: DashboardTabsBarPro
                         type="button"
                         role="tab"
                         id={`dashboard-tab-${tab}`}
+                        {...guideTarget(dashboardTabGuideId(tab))}
                         aria-selected={selected}
                         aria-controls="dashboard-tabpanel"
                         tabIndex={selected ? 0 : -1}

@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import { useAssistantSessions } from "../hooks/useAssistantSessions"
 import { ASSISTANT_DRAFT_TAB, useAssistantTabs } from "../hooks/useAssistantTabs"
@@ -9,6 +9,7 @@ import { AssistantDraftChat } from "./chat/AssistantDraftChat"
 import { AssistantHeader } from "./AssistantHeader"
 import { AssistantSessionTabs } from "./AssistantSessionTabs"
 import { AssistantSessionsPanel } from "./AssistantSessionsPanel"
+import { useAssistantUi } from "./AssistantUiProvider"
 
 export interface AssistantPanelProps {
     displayName: string
@@ -29,6 +30,26 @@ export function AssistantPanel({ displayName, canConfigure, slug, unavailableRea
     const [handoff, setHandoff] = useState<{ sessionId: string; text: string } | null>(null)
     const byId = useMemo(() => new Map((sessions.data ?? []).map((session) => [session.id, session])), [sessions.data])
     const active = tabs.active ?? ASSISTANT_DRAFT_TAB
+    const ui = useAssistantUi()
+    const pending = ui?.pendingSession ?? null
+
+    // Conversa pedida de fora do chat (ex.: "Voltar à conversa" do guia, ZC-24).
+    useEffect(() => {
+        if (!ready || !pending) return
+        const id = ui?.consumePendingSession()
+        if (id) open(id)
+    }, [ready, pending, ui, open])
+
+    const openFromList = (id: string) => {
+        setListOpen(false)
+        const session = byId.get(id)
+        // Sessão de guia: reabre o guia na tela (rota do guia, 1º passo da versão ativa), não o chat.
+        if (session?.tipo === "guia" && session.guia && ui) {
+            ui.requestGuide(session.guia.id, session.guia.rota)
+            return
+        }
+        open(id)
+    }
 
     const newSession = () => {
         startDraft()
@@ -62,10 +83,7 @@ export function AssistantPanel({ displayName, canConfigure, slug, unavailableRea
                         <AssistantSessionsPanel
                             displayName={displayName}
                             activeId={active}
-                            onOpen={(id) => {
-                                open(id)
-                                setListOpen(false)
-                            }}
+                            onOpen={openFromList}
                             onNew={newSession}
                             onClose={() => setListOpen(false)}
                         />

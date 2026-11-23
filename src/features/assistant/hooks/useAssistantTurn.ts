@@ -7,6 +7,10 @@ import { applyLiveLine } from "../live-message"
 import { friendlyError } from "../friendly"
 import type { AssistantLiveMessage, AssistantMessageDto, AssistantSessionDetailDto, AssistantSessionDto, AssistantStreamLine } from "../types"
 import { assistantKeys } from "./useAssistantSessions"
+import { ASSISTANT_MOBILE_MAX } from "../constants"
+import { useAssistantUi } from "../components/AssistantUiProvider"
+import { visibleGuideIds } from "@/features/guides/highlight/resolve-target"
+import type { GuideScreenContext, HighlightAction, ScreenContext } from "@/features/guides/types"
 
 /**
  * Turno do chat do assistente: envia (ou decide uma confirmação) e lê o stream NDJSON da resposta (`fetch` com
@@ -39,8 +43,29 @@ export function optimisticMessage(text: string, clientMessageId: string = newCli
     return { id: `optimistic-${clientMessageId}`, role: "user", kind: "message", text, clientMessageId, parts: [], status: "complete", errorCode: null, createdAt: new Date().toISOString() }
 }
 
-export function useAssistantTurn(sessionId: string | null, slug: string | null) {
+export interface AssistantTurnOptions {
+    /** Guia e passo à vista (mensagem do rodapé do guia, ZC-24). */
+    guide?: GuideScreenContext | null
+    /** Chat dentro do painel do guia: o realce do agente não minimiza nada. */
+    embedded?: boolean
+}
+
+/** Tela aberta no momento do envio: caminho, elementos destacáveis visíveis e o guia/passo (ZC-24). */
+export function currentScreenContext(guide?: GuideScreenContext | null): ScreenContext | null {
+    if (typeof window === "undefined") return null
+    return { caminho: window.location.pathname, alvos: visibleGuideIds(), ...(guide ? { guia: guide } : {}) }
+}
+
+const isMobileViewport = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(`(max-width: ${ASSISTANT_MOBILE_MAX - 1}px)`).matches
+
+export function useAssistantTurn(sessionId: string | null, slug: string | null, options: AssistantTurnOptions = {}) {
     const queryClient = useQueryClient()
+    const ui = useAssistantUi()
+    const guideRef = useRef(options.guide ?? null)
+    useEffect(() => {
+        guideRef.current = options.guide ?? null
+    }, [options.guide])
+    const embedded = Boolean(options.embedded)
     const [live, setLive] = useState<AssistantLiveMessage | null>(null)
     const [pendingUser, setPendingUser] = useState<AssistantMessageDto | null>(null)
     const [running, setRunning] = useState(false)
@@ -57,6 +82,7 @@ export function useAssistantTurn(sessionId: string | null, slug: string | null) 
             let failedCode: string | null = null
             try {
                 const response = await fetch(`/api${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, slug }), signal: controller.signal })
+                const onAction = (action: HighlightAction) => ui?.showAgentHighlight(action, { minimizeChat: !embedded && isMobileViewport() })
                 if (!response.ok || !response.body) {
                     const json = (await response.json().catch(() => null)) as { code?: string } | null
                     failedCode = json?.code ?? (response.status === 403 ? "forbidden" : response.status === 404 ? "notFound" : "generic")
@@ -75,6 +101,10 @@ export function useAssistantTurn(sessionId: string | null, slug: string | null) 
                         if (line.type === "user-message") {
                             setPendingUser(null)
                             queryClient.setQueryData<AssistantSessionDetailDto>(assistantKeys.session(id), (detail) => (detail ? { ...detail, messages: [...detail.messages.filter((item) => item.id !== line.message.id), line.message] } : detail))
+                            continue
+                        }
+                        if (line.type === "client-action") {
+                            onAction(line.action)
                             continue
                         }
                         if (line.type === "session") {
@@ -102,7 +132,7 @@ export function useAssistantTurn(sessionId: string | null, slug: string | null) 
                 if (failedCode) toast.error(friendlyError(failedCode))
             }
         },
-        [queryClient, slug],
+        [queryClient, slug, ui, embedded],
     )
 
     const send = useCallback(
@@ -110,7 +140,7 @@ export function useAssistantTurn(sessionId: string | null, slug: string | null) 
             const id = targetId ?? sessionId
             if (!id || running) return false
             const optimistic = optimisticMessage(text)
-            return run(id, `/assistant/sessions/${id}/messages`, { text, clientMessageId: optimistic.clientMessageId }, optimistic)
+            return run(id, `/assistant/sessions/${id}/messages`, { text, tela: currentScreenContext(guideRef.current), clientMessageId: optimistic.clientMessageId }, optimistic)
         },
         [run, running, sessionId],
     )

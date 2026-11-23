@@ -61,6 +61,8 @@ export const RESERVED_SLUGS = [
     "privacidade",
     // Assinatura de um plano depois de entrar ou se cadastrar (`/assinar?plano=&ciclo=`, ZC-23).
     "assinar",
+    // Guias de primeiros passos na tela de quem está logado (`/api/guides/**`, ZC-24).
+    "guides",
 ] as const
 
 const RESERVED = new Set<string>(RESERVED_SLUGS)

@@ -9,6 +9,7 @@ import { SidebarBadge } from "./SidebarBadge"
 import { SidebarCompanyGlyph } from "./SidebarCompanyGlyph"
 import { SidebarTooltip } from "./SidebarTooltip"
 import { SIDEBAR_FOCUS_RING, sidebarItemVariants } from "./sidebar-styles"
+import { menuItemGuideId } from "@/features/guides/catalog/targets"
 
 interface SidebarNavItemProps {
     item: NavItemDef
@@ -36,6 +37,7 @@ export function SidebarNavItem({ item, href, active, collapsed, badgeCount, redu
                     onClick={onNavigate}
                     aria-label={collapsed ? item.label : undefined}
                     aria-current={active ? "page" : undefined}
+                    data-guide={item.company ? undefined : menuItemGuideId(item.href)}
                     className={cn("block rounded-[4px]", SIDEBAR_FOCUS_RING)}
                 >
                     <motion.div

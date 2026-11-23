@@ -40,7 +40,7 @@ const query = <T>(value: () => T) => {
 /** Documento novo de um upsert: os campos de igualdade do filtro + `$set` + `$setOnInsert`. */
 function upserted(filter: Doc, update: Doc): Doc {
   const doc: Doc = {}
-  for (const [key, value] of Object.entries(filter)) if (!key.startsWith('$') && (value === null || typeof value !== 'object' || value instanceof Date)) setPath(doc, key, value)
+  for (const [key, value] of Object.entries(filter)) if (!key.startsWith('$') && (value === null || typeof value !== 'object' || value instanceof Date || '_bsontype' in value)) setPath(doc, key, value)
   applyUpdate(doc, update, true)
   return doc
 }

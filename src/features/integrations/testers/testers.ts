@@ -236,6 +236,18 @@ const testLanding: IntegrationTester = async ({ emit }) => {
     return vigente ? "Página de apresentação publicada" : "Página de apresentação com os textos de fábrica"
 }
 
+const testGuides: IntegrationTester = async ({ emit }) => {
+    const { ensureFactoryGuides } = await import("@/features/guides/services/guide-factory")
+    const { listGuides } = await import("@/features/guides/services/guide-service")
+    const aviso = await ensureFactoryGuides()
+    if (aviso) emit("warn", aviso)
+    const guides = await listGuides("ativos")
+    const missing = guides.filter((guide) => guide.alvosAusentes > 0).length
+    emit(guides.length ? "success" : "warn", guides.length ? `${guides.length} guia(s) ativo(s)` : "Nenhum guia ativo: nenhuma tela mostra guia")
+    if (missing) emit("warn", `${missing} guia(s) apontam para elemento não encontrado na última verificação`)
+    return guides.length ? "Guias ativos" : "Sem guias ativos"
+}
+
 export const INTEGRATION_TESTERS: Record<IntegrationId, IntegrationTester> = {
     auth: testAuth,
     pusher: testPusher,
@@ -251,6 +263,7 @@ export const INTEGRATION_TESTERS: Record<IntegrationId, IntegrationTester> = {
     planos: testPlanos,
     termos: testTermos,
     landing: testLanding,
+    guides: testGuides,
     pagamentos: testPayments,
     ...AI_TESTERS,
 }

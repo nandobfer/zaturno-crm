@@ -44,6 +44,11 @@ export const ACOES_AUDITORIA = [
     "ACEITAR",
     "AGENDAR_CANCELAMENTO",
     "DESFAZER_CANCELAMENTO",
+    // Guias de primeiros passos (ZC-24).
+    "ATIVAR",
+    "DESATIVAR",
+    "ATIVAR_VERSAO",
+    "DESTACAR",
 ] as const
 
 export type AcaoAuditoria = (typeof ACOES_AUDITORIA)[number]

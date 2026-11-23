@@ -15,6 +15,7 @@ import { SidebarNavSection } from "./sidebar/SidebarNavSection"
 import { SidebarNavItem } from "./sidebar/SidebarNavItem"
 import { SidebarFooter } from "./sidebar/SidebarFooter"
 import { SIDEBAR_FOCUS_RING } from "./sidebar/sidebar-styles"
+import { menuSectionGuideId } from "@/features/guides/catalog/targets"
 
 /** Larguras do menu (#188): expandido e trilho de ícones. */
 export const SIDEBAR_WIDTH = 240
@@ -101,6 +102,7 @@ export function AppSidebar({ scope, sections, areas = [], basePath, navLabel, co
                             collapsed={collapsed}
                             reduceMotion={reduceMotion}
                             onToggle={() => sectionsState.toggle(section.id)}
+                            guide={menuSectionGuideId(section.id)}
                         >
                             {section.items.map((item) => (
                                 <SidebarNavItem

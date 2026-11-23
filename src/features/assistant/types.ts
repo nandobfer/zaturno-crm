@@ -5,6 +5,7 @@
  */
 
 import type { AssistantFabColor } from "./constants"
+import type { HighlightAction } from "@/features/guides/types"
 
 export type AssistantSessionStatus = "idle" | "running" | "awaiting_confirmation" | "error"
 
@@ -18,6 +19,9 @@ export interface AssistantSessionDto {
     messageCount: number
     lastMessageAt: string
     createdAt: string
+    /** `guia`: sessão de um guia de primeiros passos (ZC-24), reaberta pela lista com a versão ativa. */
+    tipo: "conversa" | "guia"
+    guia: { id: string; rota: string } | null
 }
 
 export type AssistantConfirmationStatus = "pending" | "confirmed" | "cancelled" | "failed" | "expired"
@@ -82,6 +86,8 @@ export type AssistantStreamLine =
     | { type: "step-end"; id: string; state: "done" | "error"; errorCode: string | null; confirmation: AssistantConfirmationDto | null }
     | { type: "turn-end"; messageId: string; status: AssistantMessageStatus; errorCode: string | null }
     | { type: "ping" }
+    /** Ação na tela da pessoa pedida pelo agente (realce, ZC-24). Não é gravada: reabrir a conversa não refaz. */
+    | { type: "client-action"; action: HighlightAction }
 
 /** Situação do assistente para a pessoa logada (FAB e cabeçalho do chat). */
 export interface AssistantStatusDto {

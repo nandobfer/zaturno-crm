@@ -16,7 +16,7 @@ import { KEY_RING_INTEGRATION_IDS } from '@/lib/integrations/key-ring'
 
 describe('catálogo de integrações do CRM', () => {
   it('traz exatamente as integrações ativas do CRM (cópia do Smart Desk)', () => {
-    expect([...INTEGRATION_IDS]).toEqual(['auth', 'pusher', 'smtp', 'storage_s3', 'crm_api', 'crons', 'cep', 'ai', 'ai_gemini', 'ai_openai', 'ai_anthropic', 'ai_opencode_go', 'ai_deepseek', 'ai_jev', 'atendimento', 'engramind', 'tema', 'meta', 'planos', 'termos', 'landing', 'pagamentos'])
+    expect([...INTEGRATION_IDS]).toEqual(['auth', 'pusher', 'smtp', 'storage_s3', 'crm_api', 'crons', 'cep', 'ai', 'ai_gemini', 'ai_openai', 'ai_anthropic', 'ai_opencode_go', 'ai_deepseek', 'ai_jev', 'atendimento', 'engramind', 'tema', 'meta', 'planos', 'termos', 'landing', 'guides', 'pagamentos'])
     // "Agentes" saiu de "Em desenvolvimento": virou a integração "Inteligência artificial" (Agente Vendedor).
     expect(IN_DEVELOPMENT_INTEGRATIONS.map((item) => item.id)).toEqual([])
   })
@@ -79,9 +79,9 @@ describe('catálogo de integrações do CRM', () => {
     expect([...AI_TABS]).toEqual(['provedores', 'agente-vendedor', 'agente-garimpeiro', 'assistente', 'resumo', 'transcricao', 'leitura-documentos'])
   })
 
-  it('cada integração tem visualizar, editar e explorar no catálogo, exigindo a visualização (Tema, Planos, Termos, Landing Page e Pagamentos não têm API para explorar)', () => {
+  it('cada integração tem visualizar, editar e explorar no catálogo, exigindo a visualização (Tema, Planos, Termos, Landing Page, Guias e Pagamentos não têm API para explorar)', () => {
     for (const def of INTEGRATIONS) {
-      if (['tema', 'planos', 'termos', 'landing', 'pagamentos'].includes(def.id)) expect(def.exploreKey).toBeUndefined()
+      if (['tema', 'planos', 'termos', 'landing', 'guides', 'pagamentos'].includes(def.id)) expect(def.exploreKey).toBeUndefined()
       else expect(def.exploreKey, def.id).toMatch(/^integrations\.[a-z0-9_]+\.explore$/)
       for (const key of [def.viewKey, def.editKey, def.exploreKey].filter((key) => key !== undefined)) expect(catalog.isKnownKey(key), key).toBe(true)
       expect(catalog.requiredViewFor(def.editKey)).toBe(def.viewKey)

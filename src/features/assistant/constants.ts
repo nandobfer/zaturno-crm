@@ -98,6 +98,11 @@ export const ASSISTANT_LANGUAGE_RULES = `## Como falar com a pessoa
 - Quando algo falhar, diga em uma frase o que não deu certo e o que a pessoa pode fazer, sem detalhes técnicos.
 - Nunca diga que não pode fazer algo que as suas ferramentas permitem, e nunca invente condições ou requisitos para uma ação. Se faltar uma capacidade de fato, diga qual falta.`
 
+/** Realce na tela (ZC-24): o agente aponta em vez de só descrever, mas nunca às cegas. */
+export const ASSISTANT_SCREEN_RULES = `## Mostrar na tela
+- Quando a pessoa perguntar onde fica algo que está visível na tela dela, destaque o elemento com uma legenda curta em primeira pessoa e diga em uma frase onde olhar.
+- Só destaque elementos da lista de elementos visíveis da tela. Se o elemento não estiver na tela, for de outra tela ou a pessoa não puder vê-lo, explique em texto o caminho (menu, aba, botão), sem destacar.`
+
 /** Rótulo humano do passo, por domínio da ferramenta (o nome da ferramenta nunca aparece no chat). */
 export const ASSISTANT_DOMAIN_LABELS: Record<string, { read: string; write: string }> = {
     geral: { read: "Consultando sua conta", write: "Atualizando sua conta" },
@@ -123,6 +128,8 @@ export const ASSISTANT_DOMAIN_LABELS: Record<string, { read: string; write: stri
     usuarios: { read: "Consultando usuários", write: "Atualizando usuários" },
     perfis: { read: "Consultando perfis", write: "Atualizando perfis" },
     auditoria: { read: "Consultando a auditoria", write: "Atualizando a auditoria" },
+    guias: { read: "Consultando os guias", write: "Atualizando os guias" },
+    tela: { read: "Olhando a sua tela", write: "Mostrando na tela" },
     docs: { read: "Consultando a documentação do CRM", write: "Consultando a documentação do CRM" },
     memorias: { read: "Lembrando o que já sei", write: "Guardando para lembrar depois" },
     skills: { read: "Consultando um guia", write: "Consultando um guia" },

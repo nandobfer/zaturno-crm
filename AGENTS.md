@@ -262,6 +262,20 @@ Nada dentro dele é código deste projeto.
   de instanciar clientes novos em cada feature.
 - URLs e tokens de integração vêm do ambiente; nunca são versionados.
 
+### Guias de primeiros passos e ferramentas de IA
+
+- **Ao alterar uma página descrita num guia** (integração Guias, `aicontext/modules/guides.md`), publique uma versão
+  nova do guia daquela rota **só se necessário**: o texto ficou errado, um elemento destacado deixou de existir ou há
+  informação nova relevante. Nunca por refactor ou ajuste de layout. Publique pela integração ou pelas ferramentas
+  `guias_*` (MCP/assistente).
+- **Toda feature nova nasce com as ferramentas equivalentes** no catálogo único `MCP_TOOLS`
+  (`src/features/mcp/tools`), que serve o MCP e o agente assistente: cada ferramenta chama a rota ou o serviço real
+  (nunca reimplementa a regra), com as mesmas permissões e auditoria com origem, e as destrutivas sob confirmação.
+  Operações que criam acesso (credencial, convite, cargo ou permissão) não entram.
+- **Páginas novas marcam com `guideTarget(...)`** os elementos que valem destaque e os registram em
+  `src/features/guides/catalog/targets.ts`; **toda rota autenticada nova entra em `catalog/routes.ts`** (o teste do
+  catálogo compara com os `page.tsx`).
+
 ## 4. Fluxo obrigatório: implementar → documentar → testar
 
 Toda tarefa de desenvolvimento (feature, fix ou refactor) **deve** seguir esta ordem, sem exceção.
@@ -486,6 +500,9 @@ Ao criar um `git worktree` para trabalhar numa branch/issue:
     mínimo e autorização que repete empresa, permissão e escopo.
 13. Não adicionei biblioteca que duplica a função de outra da seção 5; processo em background
     novo tem variante equivalente para a Vercel.
+14. Feature nova tem as ferramentas equivalentes em `MCP_TOOLS`; página nova tem a rota em `catalog/routes.ts` e os
+    elementos destacáveis marcados com `guideTarget(...)`; se alterei uma tela com guia, avaliei se o guia precisa de
+    versão nova (só se necessário).
 
 ## Agent skills
 

@@ -47,6 +47,7 @@ export const INTEGRATION_IDS = [
     "planos",
     "termos",
     "landing",
+    "guides",
     "pagamentos",
 ] as const
 
@@ -897,6 +898,18 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
         defaultEnvironment: "interno",
         viewKey: "integrations.landing.view",
         editKey: "integrations.landing.edit",
+        streamsDebugOverPusher: true,
+        publicFields: [],
+        secretFields: [],
+    },
+    {
+        // Guias de primeiros passos por rota (ZC-24): `guides`/`guide_versions`, rotas `/api/integrations/guides/*`.
+        id: "guides",
+        name: "Guias",
+        description: "Guias de primeiros passos de cada tela, falados pelo agente assistente, com realce dos elementos e versões",
+        defaultEnvironment: "interno",
+        viewKey: "integrations.guides.view",
+        editKey: "integrations.guides.edit",
         streamsDebugOverPusher: true,
         publicFields: [],
         secretFields: [],

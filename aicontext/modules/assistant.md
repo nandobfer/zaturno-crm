@@ -262,6 +262,21 @@ O turno usa a AI SDK `streamText`, como o runner do Opex, mas **roda dentro da r
     não remonta nem repete a animação. Falha no envio continua revertendo o otimista com toast;
   - composer com Enter/Shift+Enter e Parar.
 
+## Guias e realce na tela (ZC-24)
+
+- **Estado de interface compartilhado**: `AssistantUiProvider` (no `AppShell`) guarda o chat aberto, a conversa a abrir,
+  o realce pedido pelo agente e o pedido de reabrir um guia; o `AssistantFabButton` consome o provider (sem ele,
+  estado local como antes).
+- **Sessão de guia**: `assistant_sessions.tipo` (`conversa` | `guia`; sem o campo = conversa) e `guiaId`, uma por
+  pessoa e guia. Na lista: selo "Guia", título do guia, sem renomear; só enquanto o guia está ativo e não arquivado.
+  Abrir reabre o guia na tela (não o chat). O DTO leva `tipo` e `guia: { id, rota }`.
+- **Contexto de tela**: o corpo da mensagem aceita `tela: { caminho, alvos (≤ 100), guia? }`; o runner junta ao fim da
+  mensagem da pessoa a tela aberta, os elementos destacáveis visíveis e o guia/passo à vista.
+- **Ferramentas próprias** `tela_elementos_listar` e `tela_destacar` (só no assistente, sem permissão própria; filtradas
+  pela permissão de cada elemento), passo "Olhando a sua tela"/"Mostrando na tela", regra `ASSISTANT_SCREEN_RULES` nas
+  instruções. O destaque sai como linha NDJSON `client-action` (não gravada) e o navegador mostra o realce com a
+  legenda e "Entendi"; no celular, minimiza o chat. Regras completas em `modules/guides.md`.
+
 ## Documentação do app no assistente
 
 `list_app_docs`, `read_app_doc` e `search_app_docs` (as do MCP) valem para todos. Leem `aicontext/` a partir de

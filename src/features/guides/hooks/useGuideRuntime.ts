@@ -1,0 +1,47 @@
+"use client"
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { api } from "@/lib/api"
+import type { ApiResponse } from "@/lib/types/api"
+import { unwrapApi } from "@/features/clients/hooks/useClients"
+import { matchGuideRoute } from "../utils/route-match"
+import type { GuideCurrentDto, GuideRuntimeDto } from "../types"
+import { guidesKeys } from "./guides-keys"
+
+/** Guia da tela aberta (ZC-24). Só consulta caminhos do catálogo; fora dele (telas públicas) não há requisição. */
+export function useGuideForRoute(pathname: string, slug: string | null, enabled = true) {
+    const match = matchGuideRoute(pathname)
+    return useQuery({
+        queryKey: guidesKeys.current(pathname),
+        enabled: enabled && Boolean(match),
+        staleTime: 60_000,
+        retry: false,
+        queryFn: async () => unwrapApi((await api.get<ApiResponse<GuideCurrentDto>>("/guides/atual", { params: { caminho: pathname, ...(slug ? { slug } : {}) } })).data),
+    })
+}
+
+export const fetchRuntimeGuide = async (id: string) => unwrapApi((await api.get<ApiResponse<GuideRuntimeDto>>(`/guides/${id}`)).data)
+
+export function useFetchRuntimeGuide() {
+    const queryClient = useQueryClient()
+    return (id: string) => queryClient.fetchQuery({ queryKey: guidesKeys.runtime(id), queryFn: () => fetchRuntimeGuide(id), staleTime: 0 })
+}
+
+/** Guia aberto de fato: grava "já viu" e garante a sessão do guia no assistente. */
+export function useMarkGuideOpened() {
+    const queryClient = useQueryClient()
+    return useMutation({
+        mutationFn: async (input: { id: string; versao: number; slug: string | null }) =>
+            unwrapApi((await api.post<ApiResponse<{ sessaoId: string }>>(`/guides/${input.id}/aberto`, { versao: input.versao, slug: input.slug })).data),
+        onSuccess: () => {
+            void queryClient.invalidateQueries({ queryKey: [...guidesKeys.all, "current"] })
+            void queryClient.invalidateQueries({ queryKey: ["assistant", "sessions"] })
+        },
+    })
+}
+
+/** Elementos do guia não encontrados na tela (aviso do editor). Falha silenciosa: é diagnóstico, nunca trava o guia. */
+export async function reportMissingTargets(id: string, versao: number, alvos: string[]): Promise<void> {
+    if (!alvos.length) return
+    await api.post(`/guides/${id}/alvos-ausentes`, { versao, alvos }).catch(() => undefined)
+}

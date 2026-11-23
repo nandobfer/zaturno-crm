@@ -24,6 +24,7 @@ export const POST = withAssistantRoute<{ id: string }>(async ({ req, auth, param
         kind: "message",
         clientMessageId: body.data.clientMessageId ?? null,
         signal: req.signal,
+        tela: body.data.tela ?? null,
     })
     return streamResponse(stream)
 })

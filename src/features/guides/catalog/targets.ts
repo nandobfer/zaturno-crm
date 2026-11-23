@@ -1,0 +1,110 @@
+import type { PermissionKey } from "@/lib/permissions/catalog"
+import { ADMIN_NAV, COMPANY_AREAS, COMPANY_NAV } from "@/features/layout/navigation"
+import { APP_HOME_PATH } from "@/lib/auth/paths"
+import { TAB_LABEL, TAB_PERMISSION } from "@/features/dashboard/utils/tabs"
+import type { DashboardTab } from "@/features/dashboard/schemas"
+import { COMPANY_TABS, OWN_BRANCHES_READ_KEYS } from "@/features/companies/constants"
+import type { NavSectionDef } from "@/features/layout/types"
+
+/**
+ * Catálogo dos elementos destacáveis (ZC-24): fonte única do realce nos guias, do modo de seleção do editor, da
+ * validação na publicação e das ferramentas do agente. No DOM, cada elemento leva `data-guide="<id>"` por
+ * `guideTarget(id)`. `rota` é o padrão da tela (`/{empresa}/dashboard`) ou um shell, quando o elemento está em toda
+ * tela daquela moldura (menu, botão do assistente). `abridor` é o elemento que revela este quando ele está escondido
+ * (aba, seção ou área do menu, gaveta no celular); a resolução segue a cadeia.
+ *
+ * Página nova com elementos que valem destaque: marque-os com `guideTarget(...)` e registre-os aqui (`AGENTS.md`).
+ */
+export type GuideTargetScope = "shell:empresa" | "shell:global" | "shell"
+
+export interface GuideTargetDef {
+    id: string
+    rota: string | GuideTargetScope
+    /** Caminho legível: "Dashboard › aba Resultados". */
+    caminho: string
+    /** Basta uma (OR). Sem a permissão, o passo fica só com o texto e nada é registrado como ausente. */
+    permissoes?: readonly PermissionKey[]
+    abridor?: string
+}
+
+export const GUIDE_ATTRIBUTE = "data-guide"
+
+const DASHBOARD = "/{empresa}/dashboard"
+const COMPANY_DATA = "/{empresa}/empresa"
+
+export function menuItemGuideId(href: string): string {
+    return `menu.item.${href.replace(/^\//, "").replaceAll("/", "-")}`
+}
+export const menuSectionGuideId = (id: string) => `menu.secao.${id}`
+export const menuAreaGuideId = (id: string) => `menu.area.${id}`
+export const dashboardTabGuideId = (tab: string) => `dashboard.aba.${tab}`
+export const companyTabGuideId = (tab: string) => `empresa.aba.${tab}`
+export const MENU_OPEN_GUIDE_ID = "menu.abrir"
+
+function navTargets(sections: readonly NavSectionDef[], scope: GuideTargetScope, root: string): GuideTargetDef[] {
+    const areaLabel = (id?: string) => COMPANY_AREAS.find((area) => area.id === id)?.label
+    return sections.flatMap((section) => {
+        const area = section.area ? menuAreaGuideId(section.area) : undefined
+        const sectionOpener = area ?? MENU_OPEN_GUIDE_ID
+        const prefix = [root, areaLabel(section.area) && `área ${areaLabel(section.area)}`, section.label && `seção ${section.label}`].filter(Boolean).join(" › ")
+        const header: GuideTargetDef[] = section.label
+            ? [{ id: menuSectionGuideId(section.id), rota: scope, caminho: `${prefix}`, abridor: sectionOpener }]
+            : []
+        const items = section.items.map<GuideTargetDef>((item) => ({
+            id: menuItemGuideId(item.href),
+            rota: scope,
+            caminho: `${prefix} › ${item.label}`,
+            permissoes: item.requires,
+            abridor: section.label ? menuSectionGuideId(section.id) : sectionOpener,
+        }))
+        return [...header, ...items]
+    })
+}
+
+const DASHBOARD_TABS = Object.keys(TAB_PERMISSION) as DashboardTab[]
+
+export const GUIDE_TARGETS: readonly GuideTargetDef[] = [
+    // Moldura (toda tela logada).
+    { id: MENU_OPEN_GUIDE_ID, rota: "shell", caminho: "Barra superior › botão Abrir menu (celular)" },
+    { id: "assistente.fab", rota: "shell", caminho: "Botão do agente assistente" },
+    ...COMPANY_AREAS.map<GuideTargetDef>((area) => ({ id: menuAreaGuideId(area.id), rota: "shell:empresa", caminho: `Menu › área ${area.label}`, abridor: MENU_OPEN_GUIDE_ID })),
+    ...navTargets(COMPANY_NAV, "shell:empresa", "Menu"),
+    { id: menuItemGuideId(APP_HOME_PATH), rota: "shell:global", caminho: "Menu › Início", abridor: MENU_OPEN_GUIDE_ID },
+    ...navTargets(ADMIN_NAV, "shell:global", "Menu"),
+    // Dashboard.
+    { id: "dashboard.abas", rota: DASHBOARD, caminho: "Dashboard › barra de abas", permissoes: ["dashboard.view"] },
+    ...DASHBOARD_TABS.map<GuideTargetDef>((tab) => ({ id: dashboardTabGuideId(tab), rota: DASHBOARD, caminho: `Dashboard › aba ${TAB_LABEL[tab]}`, permissoes: [TAB_PERMISSION[tab]] })),
+    { id: "dashboard.filtros", rota: DASHBOARD, caminho: "Dashboard › filtros", permissoes: ["dashboard.view"] },
+    { id: "dashboard.painel", rota: DASHBOARD, caminho: "Dashboard › gráficos e indicadores da aba aberta", permissoes: ["dashboard.view"] },
+    // Cadastro da empresa.
+    { id: "empresa.abas", rota: COMPANY_DATA, caminho: "Cadastro da empresa › abas", permissoes: ["company.data.view", ...OWN_BRANCHES_READ_KEYS] },
+    ...COMPANY_TABS.map<GuideTargetDef>((tab) => ({
+        id: companyTabGuideId(tab.id),
+        rota: COMPANY_DATA,
+        caminho: `Cadastro da empresa › aba ${tab.label}`,
+        permissoes: tab.id === "dados" || tab.id === "tema" ? ["company.data.view"] : OWN_BRANCHES_READ_KEYS,
+    })),
+]
+
+const BY_ID = new Map(GUIDE_TARGETS.map((target) => [target.id, target]))
+
+export function guideTargetById(id: string): GuideTargetDef | undefined {
+    return BY_ID.get(id)
+}
+
+/** O alvo vale na rota: a própria rota, o shell de toda tela ou o shell da moldura (empresa ou global). */
+export function targetAppliesTo(target: GuideTargetDef, padrao: string): boolean {
+    if (target.rota === "shell") return true
+    if (target.rota === "shell:empresa") return padrao.startsWith("/{empresa}")
+    if (target.rota === "shell:global") return !padrao.startsWith("/{empresa}")
+    return target.rota === padrao
+}
+
+export function targetsForRoute(padrao: string): GuideTargetDef[] {
+    return GUIDE_TARGETS.filter((target) => targetAppliesTo(target, padrao))
+}
+
+/** Atributo do elemento destacável (`data-guide`), para espalhar no JSX: `<button {...guideTarget("dashboard.filtros")}>`. */
+export function guideTarget(id: string): { "data-guide": string } {
+    return { [GUIDE_ATTRIBUTE]: id } as { "data-guide": string }
+}

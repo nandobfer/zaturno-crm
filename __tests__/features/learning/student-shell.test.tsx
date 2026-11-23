@@ -24,6 +24,10 @@ vi.mock('@/lib/api', () => {
 })
 vi.mock('@/lib/pusher/client', () => ({ isPusherClientAvailable: () => false, acquireChannel: vi.fn(), releaseChannel: vi.fn() }))
 vi.mock('@/lib/pusher/RealtimeStatusBanner', () => ({ RealtimeStatusBanner: () => null }))
+// Guias de primeiros passos e realce do agente (ZC-24): fora do escopo da moldura.
+vi.mock('@/features/guides/components/host/GuideHost', () => ({ GuideHost: () => null }))
+vi.mock('@/features/guides/components/host/AgentHighlight', () => ({ AgentHighlight: () => null }))
+vi.mock('@/features/guides/components/selection/GuideSelectionMode', () => ({ GuideSelectionMode: () => null }))
 vi.mock('@/features/users/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({ data: { nome: 'Ana Souza', email: 'ana@acme.com', fotoUrl: '', cargos: [{ nome: 'Vendedora' }], empresas: [] }, isLoading: false, refetch: vi.fn() }),
 }))

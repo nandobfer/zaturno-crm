@@ -24,6 +24,7 @@ export function applyLiveLine(live: AssistantLiveMessage | null, line: Assistant
         case "ping":
         case "session":
         case "user-message":
+        case "client-action":
             return live
     }
     if (!live) return live

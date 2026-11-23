@@ -12,7 +12,10 @@ import { toolJsonSchema } from "@/features/mcp/tool-json-schema"
 import { AssistantMessage, AssistantSession, type IAssistantMessage, type IAssistantPart, type IAssistantToolPart } from "@/lib/db/models/Assistant"
 import { availabilityOf, loadAiFeature } from "@/features/ai/server/settings"
 import type { AssistantFeatureSettings } from "@/features/ai/schemas"
-import { ASSISTANT_ABORT_GRACE_MS, ASSISTANT_FEATURE, ASSISTANT_LANGUAGE_RULES, ASSISTANT_TURN_TIMEOUT_MS } from "../constants"
+import { ASSISTANT_ABORT_GRACE_MS, ASSISTANT_FEATURE, ASSISTANT_LANGUAGE_RULES, ASSISTANT_SCREEN_RULES, ASSISTANT_TURN_TIMEOUT_MS } from "../constants"
+import { screenContextBlock } from "@/features/guides/services/screen-highlight"
+import type { ScreenContext } from "@/features/guides/types"
+import { screenToolsFor } from "./screen-tools"
 import { errorCodeOfToolText } from "../friendly"
 import { selectHistory, stripPastReasoning, withTurnContext } from "../history"
 import { partsText } from "../live-message"
@@ -47,6 +50,8 @@ export interface TurnRequest {
     /** Id do balão otimista da tela (só nas mensagens digitadas). */
     clientMessageId?: string | null
     signal: AbortSignal
+    /** Tela aberta no navegador (ZC-24): elementos destacáveis visíveis e o guia/passo à vista. */
+    tela?: ScreenContext | null
 }
 
 export async function loadAssistantSettings(): Promise<AssistantFeatureSettings> {
@@ -70,6 +75,8 @@ export function instructionsFor(settings: Pick<AssistantFeatureSettings, "instru
         settings.instructions,
         "",
         ASSISTANT_LANGUAGE_RULES,
+        "",
+        ASSISTANT_SCREEN_RULES,
         "",
         `Pessoa que conversa com você: ${context.personName}. ${scope}`,
         "Você age como esta pessoa, com as permissões dela: só use as ferramentas disponíveis neste turno.",
@@ -98,10 +105,11 @@ function parseModelMessages(json: string): unknown[] {
     }
 }
 
-async function loadHistory(sessionId: Types.ObjectId, summary: string): Promise<ModelMessage[]> {
+async function loadHistory(sessionId: Types.ObjectId, summary: string, tela?: ScreenContext | null): Promise<ModelMessage[]> {
     const stored = await AssistantMessage.find({ sessionId }).sort({ seq: 1 }).select({ role: 1, modelMessages: 1 }).lean<Pick<IAssistantMessage, "role" | "modelMessages">[]>()
     const turns = stored.map((item) => ({ role: item.role, modelMessages: parseModelMessages(item.modelMessages) }))
-    return withTurnContext(stripPastReasoning(selectHistory(turns, summary).messages), nowContext()) as ModelMessage[]
+    const context = [nowContext(), screenContextBlock(tela)].filter(Boolean).join("\n")
+    return withTurnContext(stripPastReasoning(selectHistory(turns, summary).messages), context) as ModelMessage[]
 }
 
 const numberOrNull = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : null)
@@ -200,7 +208,8 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
             scoped.roles.map((role) => role.id),
             identity,
         )
-        const tools: TurnTool[] = [...appToolsFor(scoped, settings, identity), ...memoryToolsFor(settings, identity), ...skills.tools]
+        const screen = screenToolsFor(settings, identity, request.tela ?? null, (action) => emit({ type: "client-action", action }))
+        const tools: TurnTool[] = [...appToolsFor(scoped, settings, identity), ...memoryToolsFor(settings, identity), ...skills.tools, ...screen]
         const names = new Set(tools.map((tool) => tool.name))
         tools.push(...mcp.tools.filter((tool) => !names.has(tool.name)))
         const byName = new Map(tools.map((tool) => [tool.name, tool]))
@@ -243,7 +252,7 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
             })
         }
         const instructions = instructionsFor(settings, { personName: auth.user.nome ?? "", companyName: company?.nome ?? null, companySlug: identity.companySlug, memories: memory.block, skills: skills.catalog })
-        const history = await loadHistory(state.sessionId, state.summary)
+        const history = await loadHistory(state.sessionId, state.summary, request.tela)
         const choices: AiModelChoice[] = [{ provider: settings.provider!, model: settings.model!, variant: settings.variant }]
         if (settings.fallback?.provider && settings.fallback.model && getAiProvider(settings.fallback.provider).supportsTools) choices.push({ provider: settings.fallback.provider, model: settings.fallback.model, variant: settings.fallback.variant })
 

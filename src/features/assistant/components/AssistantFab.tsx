@@ -13,6 +13,7 @@ import { useFabPosition } from "../hooks/useFabPosition"
 import { AssistantMark } from "./AssistantMark"
 import { AssistantSurface } from "./AssistantSurface"
 import { ASSISTANT_FAB_DISC_CLASS, ASSISTANT_FAB_RING_CLASS } from "./fab-color"
+import { useAssistantUi } from "./AssistantUiProvider"
 
 /**
  * FAB do Agente Assistente (ZC-20), em todas as áreas logadas (montado no `AppShell`). Nasce no canto inferior
@@ -38,7 +39,11 @@ function AssistantFabButton({ displayName, fabColor, canConfigure, available }: 
     const mobile = useMediaQuery(`(max-width: ${ASSISTANT_MOBILE_MAX - 1}px)`)
     const slug = companySlugOfPath(usePathname())
     const [position, setPosition] = useFabPosition()
-    const [open, setOpen] = useState(false)
+    // Estado compartilhado com o guia e o realce (ZC-24); sem o provider (teste isolado), local como antes.
+    const ui = useAssistantUi()
+    const [localOpen, setLocalOpen] = useState(false)
+    const open = ui ? ui.chatOpen : localOpen
+    const setOpen = ui ? ui.setChatOpen : setLocalOpen
     const x = useMotionValue(0)
     const y = useMotionValue(0)
     const buttonRef = useRef<HTMLButtonElement>(null)
@@ -57,7 +62,7 @@ function AssistantFabButton({ displayName, fabColor, canConfigure, available }: 
         }
         window.addEventListener("keydown", onKey)
         return () => window.removeEventListener("keydown", onKey)
-    }, [])
+    }, [setOpen])
 
     const onPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
         pointerStart.current = { x: event.clientX, y: event.clientY }
@@ -87,6 +92,7 @@ function AssistantFabButton({ displayName, fabColor, canConfigure, available }: 
             ref={buttonRef}
             type="button"
             data-testid="assistant-fab"
+            data-guide="assistente.fab"
             data-color={fabColor}
             aria-label={`Abrir o ${displayName}`}
             title={`${displayName} (Ctrl+Shift+A)`}

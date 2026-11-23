@@ -8,6 +8,10 @@ import { framerMotionMock } from "../../helpers/framer-motion"
 
 // O FAB do Agente Assistente (ZC-20) tem testes próprios; aqui a casca é testada sem ele.
 vi.mock("@/features/assistant/components/AssistantFab", () => ({ AssistantFab: () => null }))
+// Guias de primeiros passos e realce do agente (ZC-24): fora do escopo da moldura.
+vi.mock("@/features/guides/components/host/GuideHost", () => ({ GuideHost: () => null }))
+vi.mock("@/features/guides/components/host/AgentHighlight", () => ({ AgentHighlight: () => null }))
+vi.mock("@/features/guides/components/selection/GuideSelectionMode", () => ({ GuideSelectionMode: () => null }))
 vi.mock("framer-motion", () => framerMotionMock())
 vi.mock("next/navigation", () => ({ usePathname: () => "/acme/dashboard", useRouter: () => ({ push: vi.fn() }) }))
 vi.mock("next/link", () => ({

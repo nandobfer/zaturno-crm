@@ -23,6 +23,8 @@ export type TabItem = {
   hasError?: boolean;
   /** Conteúdo do painel. Sem ele, as abas só controlam o valor (o conteúdo vem em `TabsPanel`, como filho). */
   content?: React.ReactNode;
+  /** Identificador do elemento destacável pelos guias (`data-guide`, ZC-24). Adaptação do CRM. */
+  guide?: string;
 };
 
 export type TabsProps = {
@@ -42,6 +44,8 @@ export type TabsProps = {
   listClassName?: string;
   /** Painéis (`TabsPanel`), quando o conteúdo não vem nos itens. */
   children?: React.ReactNode;
+  /** Identificador destacável da lista de abas inteira (`data-guide`, ZC-24). */
+  listGuide?: string;
 };
 
 const fade = { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: { duration: 0.15 } };
@@ -125,6 +129,7 @@ export function Tabs({
   className,
   listClassName,
   children,
+  listGuide,
 }: TabsProps) {
   const baseId = useId();
   const [inner, setInner] = useState(defaultValue ?? items.find((i) => !i.disabled)?.value);
@@ -145,6 +150,7 @@ export function Tabs({
         <TabsPrimitive.List
           ref={ref}
           aria-label={label}
+          data-guide={listGuide}
           className={cn(
             "w-full gap-050 overflow-x-auto overscroll-x-contain rounded-300 bg-neutral p-050",
             fullWidth ? "grid auto-cols-fr grid-flow-col" : "flex justify-start",
@@ -158,6 +164,7 @@ export function Tabs({
                 value={item.value}
                 disabled={item.disabled}
                 title={item.title}
+                data-guide={item.guide}
                 data-invalid-tab={item.hasError ? "true" : undefined}
                 aria-describedby={item.hasError ? errorId : undefined}
                 className={cn(

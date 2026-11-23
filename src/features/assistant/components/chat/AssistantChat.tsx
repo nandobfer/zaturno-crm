@@ -8,6 +8,7 @@ import { useAssistantTurn } from "../../hooks/useAssistantTurn"
 import { AssistantComposer } from "./AssistantComposer"
 import { AssistantEmptyChat } from "./AssistantEmptyChat"
 import { AssistantMessageList, buildChatItems } from "./AssistantMessageList"
+import type { GuideScreenContext } from "@/features/guides/types"
 
 interface AssistantChatProps {
     sessionId: string
@@ -16,12 +17,15 @@ interface AssistantChatProps {
     /** Primeira mensagem digitada na "Nova conversa" (enviada ao abrir). */
     initialText?: string
     unavailableReason?: string | null
+    /** Guia e passo à vista (chat dentro do painel do guia, ZC-24). */
+    guide?: GuideScreenContext | null
+    embedded?: boolean
 }
 
 /** Conversa aberta (cópia do `OpexChat`): mensagens, resposta ao vivo, confirmações e o campo. */
-export function AssistantChat({ sessionId, displayName, slug, initialText, unavailableReason }: AssistantChatProps) {
+export function AssistantChat({ sessionId, displayName, slug, initialText, unavailableReason, guide, embedded }: AssistantChatProps) {
     const detail = useAssistantSession(sessionId)
-    const turn = useAssistantTurn(sessionId, slug)
+    const turn = useAssistantTurn(sessionId, slug, { guide, embedded })
     const sentInitial = useRef(false)
 
     useEffect(() => {

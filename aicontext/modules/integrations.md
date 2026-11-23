@@ -319,6 +319,16 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   conteúdo inválido → fábrica) e o título/descrição nos buscadores vêm dela (`generateMetadata`). Ver
   `modules/landing.md`.
 
+### Guias (ZC-24)
+
+- Integração só de configuração, global, em `/administracao/integracoes/guides`, card próprio
+  `components/guides/GuidesCard` (sem campos, sem `explore`). Permissões `integrations.guides.view` + `.edit`
+  (sensível). Rotas próprias em subcaminho (`/api/integrations/guides/{guias,rotas,elementos,empresas}`), canal
+  `private-integration-guides` (`guides-updated`).
+- Diferenças em relação à Landing Page: vários guias (um por tela), rascunho no servidor com revisão otimista (a IA e
+  o MCP editam e publicam), "Tornar ativa" reativa a própria versão (sem criar outra) e "Mostrar de novo para quem
+  já viu" na publicação. Regras, API e guias de fábrica em `modules/guides.md`.
+
 ### Atendimento (preferências)
 
 - Integração só de configuração (sem serviço externo nem segredo), global, em

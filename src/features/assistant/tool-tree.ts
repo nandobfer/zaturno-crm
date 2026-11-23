@@ -22,6 +22,7 @@ export const ASSISTANT_OWN_GROUP_LABELS: Record<string, string> = {
     geral: "Geral (sempre disponível)",
     memorias: "Memórias do assistente",
     skills: "Skills",
+    tela: "Tela da pessoa (destaques)",
 }
 
 export const groupLabelOf = (group: string) => ASSISTANT_OWN_GROUP_LABELS[group] ?? MCP_DOMAIN_LABELS[group as McpDomain] ?? group

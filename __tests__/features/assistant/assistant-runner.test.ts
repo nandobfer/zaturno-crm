@@ -24,13 +24,16 @@ const mocks = vi.hoisted(() => ({
   extraTools: [] as Array<{ name: string; modelInput: unknown }>,
   brokenSchema: null as unknown,
   logError: vi.fn(),
+  messages: [] as unknown[],
+  screenTool: false,
 }))
 
 vi.mock('ai', async (importOriginal) => {
   const original = await importOriginal<typeof import('ai')>()
   return {
     ...original,
-    streamText: (options: { tools: never; abortSignal: AbortSignal; model: string }) => {
+    streamText: (options: { tools: never; abortSignal: AbortSignal; model: string; messages: unknown[] }) => {
+      mocks.messages = options.messages
       const stream = mocks.script({ tools: options.tools, abortSignal: options.abortSignal, model: options.model })
       return { fullStream: stream, responseMessages: Promise.resolve([{ role: 'assistant', content: 'ok' }]) }
     },
@@ -77,6 +80,13 @@ vi.mock('@/features/assistant/server/turn-tools', () => {
     mcpToolsFor: async () => ({ tools: [], origins: new Map(), close: async () => undefined }),
   }
 })
+// Ferramentas da tela (ZC-24) têm teste próprio (assistant-highlight).
+vi.mock('@/features/assistant/server/screen-tools', () => ({
+  screenToolsFor: (_settings: unknown, _identity: unknown, _tela: unknown, onAction: (action: unknown) => void) =>
+    mocks.screenTool
+      ? [{ name: 'tela_destacar', title: 'Destacar', label: 'Mostrando na tela', group: 'tela', risk: 'read', description: 'd', confirms: false, modelInput: z.object({}), run: async () => { onAction({ kind: 'highlight', alvos: ['dashboard.filtros'], legenda: 'Aqui' }); return { ok: true, code: null, text: '{}' } } }]
+      : [],
+}))
 vi.mock('@/lib/db/models/Assistant', () => ({
   AssistantSession: {
     findOneAndUpdate: () => ({ lean: async () => (mocks.claimed ? { _id: SESSION, summary: '', nextSeq: 0 } : null) }),
@@ -85,7 +95,8 @@ vi.mock('@/lib/db/models/Assistant', () => ({
     findById: () => ({ lean: async () => ({ _id: SESSION }) }),
   },
   AssistantMessage: {
-    find: () => ({ sort: () => ({ select: () => ({ lean: async () => [] }) }) }),
+    // Histórico = o que o turno já gravou (a mensagem da pessoa), como no banco.
+    find: () => ({ sort: () => ({ select: () => ({ lean: async () => mocks.created.map((doc) => ({ role: doc.role, modelMessages: doc.modelMessages })) }) }) }),
     create: async (doc: Record<string, unknown>) => {
       mocks.created.push(doc)
       return { toObject: () => ({ ...doc, _id: doc._id ?? 'user-msg' }) }
@@ -98,8 +109,8 @@ import { startTurn } from '@/features/assistant/server/runner'
 
 const identity = { userId: USER, authId: 'auth-1', sessionId: SESSION, displayName: '', companySlug: null, companyId: null }
 
-async function runTurn(signal: AbortSignal = new AbortController().signal, clientMessageId?: string) {
-  const stream = await startTurn({ identity, text: 'Oi', kind: 'message', clientMessageId, signal })
+async function runTurn(signal: AbortSignal = new AbortController().signal, options: { tela?: Record<string, unknown>; clientMessageId?: string } = {}) {
+  const stream = await startTurn({ identity, text: 'Oi', kind: 'message', signal, ...(options.tela ? { tela: options.tela } : {}), ...(options.clientMessageId ? { clientMessageId: options.clientMessageId } : {}) } as Parameters<typeof startTurn>[0])
   const reader = stream.getReader()
   const lines: Array<Record<string, unknown>> = []
   const decoder = new TextDecoder()
@@ -120,6 +131,8 @@ beforeEach(() => {
   mocks.fallback = null
   mocks.extraTools = []
   mocks.brokenSchema = null
+  mocks.screenTool = false
+  mocks.messages = []
 })
 
 describe('turno do Agente Assistente', () => {
@@ -145,7 +158,7 @@ describe('turno do Agente Assistente', () => {
       yield { type: 'text-delta', text: 'Olá' }
       yield { type: 'finish', totalUsage: {} }
     }
-    const { lines } = await runTurn(undefined, 'client-0001')
+    const { lines } = await runTurn(undefined, { clientMessageId: 'client-0001' })
     expect(mocks.created.find((doc) => doc.role === 'user')).toMatchObject({ text: 'Oi', clientMessageId: 'client-0001' })
     expect(lines[0]).toMatchObject({ type: 'user-message', message: { clientMessageId: 'client-0001' } })
   })
@@ -234,6 +247,21 @@ describe('turno do Agente Assistente', () => {
     expect(names).toEqual(['produtos_excluir', 'produtos_listar'])
     expect(mocks.usage).toHaveBeenCalledTimes(1)
     expect(mocks.logError).toHaveBeenCalledWith(expect.objectContaining({ tool: 'quebrada' }), expect.any(String))
+  })
+
+  it('ZC-24: a tela aberta vai no contexto do turno e o destaque do agente sai como linha client-action', async () => {
+    mocks.screenTool = true
+    mocks.script = async function* ({ tools }) {
+      const output = await tools.tela_destacar!.execute({}, { toolCallId: 'c9' })
+      yield { type: 'tool-call', toolCallId: 'c9', toolName: 'tela_destacar', input: {} }
+      yield { type: 'tool-result', toolCallId: 'c9', output }
+      yield { type: 'finish', totalUsage: {} }
+    }
+    const { lines } = await runTurn(undefined, { tela: { caminho: '/acme/dashboard', alvos: ['dashboard.filtros'] } })
+    expect(lines).toContainEqual({ type: 'client-action', action: { kind: 'highlight', alvos: ['dashboard.filtros'], legenda: 'Aqui' } })
+    expect(JSON.stringify(mocks.messages)).toContain('Tela aberta: Dashboard.')
+    // A linha de realce não é gravada: reabrir a conversa não refaz o destaque.
+    expect(JSON.stringify(mocks.created)).not.toContain('client-action')
   })
 
   it('conversa já respondendo: 409 ASSISTANT_SESSION_BUSY, sem gravar mensagem', async () => {

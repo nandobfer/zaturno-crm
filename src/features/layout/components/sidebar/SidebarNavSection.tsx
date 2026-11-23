@@ -15,6 +15,8 @@ interface SidebarNavSectionProps {
     collapsed: boolean
     reduceMotion: boolean
     onToggle: () => void
+    /** Identificador destacável pelos guias (`data-guide`, ZC-24) do título que abre a seção. */
+    guide?: string
     children: ReactNode
 }
 
@@ -23,7 +25,7 @@ interface SidebarNavSectionProps {
  * (`aria-expanded`), com a lista animada em altura/opacidade. Sem título, os itens ficam soltos.
  * Com o menu recolhido, o título vira um divisor fino e os itens ficam sempre visíveis.
  */
-export function SidebarNavSection({ label, badgeTotal = 0, open, collapsed, reduceMotion, onToggle, children }: SidebarNavSectionProps) {
+export function SidebarNavSection({ label, badgeTotal = 0, open, collapsed, reduceMotion, onToggle, guide, children }: SidebarNavSectionProps) {
     const listId = useId()
     const list = <ul className="space-y-1">{children}</ul>
 
@@ -45,6 +47,7 @@ export function SidebarNavSection({ label, badgeTotal = 0, open, collapsed, redu
                     onClick={onToggle}
                     aria-expanded={open}
                     aria-controls={listId}
+                    data-guide={guide}
                     className={cn(
                         "flex w-full items-center gap-2 rounded-[4px] px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--crm-side-heading)] transition-colors hover:text-[var(--crm-side-text-strong)]",
                         SIDEBAR_FOCUS_RING,

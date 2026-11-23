@@ -529,6 +529,18 @@ não são usados: não têm barra neutra separada do menu, trilho de ícones nem
   conteúdo" é o primeiro link (`#main-content` no `<main>`).
 - Testes: `__tests__/features/layout/{navigation,app-sidebar,app-shell-header,app-shell-drawer,company-switcher}.test.*`.
 
+## Elementos destacáveis (`data-guide`, ZC-24)
+
+- Elemento que vale destaque nos guias de primeiros passos ou pelo agente assistente leva `data-guide="<id>"`, sempre
+  pelo helper `guideTarget(id)` (`src/features/guides/catalog/targets.ts`), e tem entrada no catálogo de elementos
+  (`id`, tela, caminho legível "Dashboard › aba Resultados", permissões e o `abridor` quando ele fica escondido atrás
+  de aba, seção ou menu). Itens do menu, áreas, seções, o botão do menu no celular e o FAB do assistente já vêm
+  marcados pela moldura; abas de barras próprias recebem o `guide` pela definição da aba (`TabItem.guide`).
+- Marque o elemento que a pessoa reconhece (a aba, o botão, o bloco inteiro), nunca um envoltório invisível. O realce
+  é uma camada `pointer-events: none` sem máscara: não crie overlay, `inert` ou trava de rolagem para "apontar" algo.
+- Tela nova logada entra no catálogo de rotas (`catalog/routes.ts`); os testes de catálogo falham sem isso. Regras em
+  `modules/guides.md`.
+
 ## Estados obrigatórios
 
 Toda tela ou bloco que carrega dados trata:

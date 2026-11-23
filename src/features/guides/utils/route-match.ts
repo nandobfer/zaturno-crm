@@ -1,0 +1,43 @@
+import { isReservedSlug } from "@/lib/companies/reserved-slugs"
+import { COMPANY_SEGMENT, DYNAMIC_SEGMENT, GUIDE_ROUTES } from "../catalog/routes"
+
+export interface GuideRouteMatch {
+    padrao: string
+    /** Slug da empresa, quando a rota é de empresa. */
+    slug: string | null
+}
+
+function segmentsOf(path: string): string[] {
+    return path.split("?")[0]!.split("#")[0]!.split("/").filter(Boolean)
+}
+
+/** Pontuação do padrão: cada segmento estático vale mais que um dinâmico, para `/campanhas/nova` vencer `/campanhas/{id}`. */
+function score(pattern: string[]): number {
+    return pattern.reduce((total, segment) => total + (segment === DYNAMIC_SEGMENT || segment === COMPANY_SEGMENT ? 1 : 2), 0)
+}
+
+const PATTERNS = GUIDE_ROUTES.map((route) => ({ padrao: route.padrao, segments: segmentsOf(route.padrao), escopo: route.escopo }))
+
+/**
+ * Padrão de guia de um caminho real (`/acme/dashboard` → `/{empresa}/dashboard`), ou `null` para caminho fora do
+ * catálogo (telas públicas, entrada, `/aprender`). O primeiro segmento só vira empresa quando não é reservado.
+ */
+export function matchGuideRoute(pathname: string): GuideRouteMatch | null {
+    const segments = segmentsOf(pathname)
+    if (segments.length === 0) return null
+    const companySlug = isReservedSlug(segments[0]!) ? null : segments[0]!
+    let best: { padrao: string; score: number; slug: string | null } | null = null
+    for (const pattern of PATTERNS) {
+        if (pattern.segments.length !== segments.length) continue
+        if (pattern.escopo === "empresa" && !companySlug) continue
+        const ok = pattern.segments.every((segment, index) => {
+            if (segment === COMPANY_SEGMENT) return index === 0
+            if (segment === DYNAMIC_SEGMENT) return true
+            return segment === segments[index]
+        })
+        if (!ok) continue
+        const value = score(pattern.segments)
+        if (!best || value > best.score) best = { padrao: pattern.padrao, score: value, slug: pattern.escopo === "empresa" ? companySlug : null }
+    }
+    return best ? { padrao: best.padrao, slug: best.slug } : null
+}

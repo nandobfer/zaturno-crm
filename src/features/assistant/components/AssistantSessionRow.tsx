@@ -4,7 +4,7 @@ import { useState } from "react"
 import { formatDistanceToNow } from "date-fns"
 import { ptBR } from "date-fns/locale"
 import { AnimatePresence, motion } from "framer-motion"
-import { Archive, ArchiveRestore, Check, Pencil, Trash2, type LucideIcon } from "lucide-react"
+import { Archive, ArchiveRestore, Check, Compass, Pencil, Trash2, type LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
@@ -18,6 +18,8 @@ export function AssistantSessionRow({ session, active, onOpen, onDelete }: { ses
     const update = useUpdateAssistantSession()
     const [editing, setEditing] = useState(false)
     const [title, setTitle] = useState(session.title)
+    // Sessão de guia (ZC-24): o título é o do guia; abrir reabre o guia na tela.
+    const isGuide = session.tipo === "guia"
 
     const saveTitle = () => {
         const next = title.trim()
@@ -65,6 +67,12 @@ export function AssistantSessionRow({ session, active, onOpen, onDelete }: { ses
                             <span className="flex items-center gap-2 pr-20">
                                 <AssistantStatusDot status={session.status} />
                                 <span className="truncate text-sm font-medium">{session.title || "Nova conversa"}</span>
+                                {isGuide && (
+                                    <span data-testid="assistant-session-guide-badge" className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+                                        <Compass className="h-3 w-3" aria-hidden />
+                                        Guia
+                                    </span>
+                                )}
                             </span>
                             {session.summary && <span className="mt-0.5 line-clamp-2 block text-xs text-muted-foreground">{session.summary}</span>}
                             <span className="mt-1 block text-[10px] text-muted-foreground/80">
@@ -76,7 +84,7 @@ export function AssistantSessionRow({ session, active, onOpen, onDelete }: { ses
                 </AnimatePresence>
                 {!editing && (
                     <div className="absolute right-2 top-2 flex gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
-                        <RowAction label="Renomear" onClick={() => setEditing(true)} icon={Pencil} />
+                        {!isGuide && <RowAction label="Renomear" onClick={() => setEditing(true)} icon={Pencil} />}
                         <RowAction label={session.archived ? "Desarquivar" : "Arquivar"} onClick={() => update.mutate({ id: session.id, archived: !session.archived })} icon={session.archived ? ArchiveRestore : Archive} />
                         <RowAction label="Excluir" onClick={() => onDelete(session)} icon={Trash2} destructive />
                     </div>
