@@ -51,7 +51,10 @@ import {
   KANBAN_CARD_DRAG_CLASS,
   KANBAN_CARD_DRAG_WIDTH,
   KANBAN_COLUMN_CLASS,
+  KANBAN_COLUMN_DRAG_CLASS,
   KANBAN_COLUMN_WIDTH,
+  kanbanCardDragStyle,
+  kanbanColumnDragStyle,
 } from '@/features/funnel/components/board-layout'
 import { FunnelColumnFormDialog } from '@/features/funnel/components/board/FunnelColumnFormDialog'
 import { FunnelAutomationsPanel } from '@/features/funnel/components/board/FunnelAutomationsPanel'
@@ -190,10 +193,16 @@ describe('altura e largura do quadro (ZC-33)', () => {
     expect(boardClass).not.toContain('items-start')
     expect(boardClass).toContain('items-stretch')
     expect(boardClass).toContain(`min-h-[${KANBAN_BOARD_MIN_HEIGHT}px]`)
-    // As constantes e as classes do módulo não podem se descolar (card arrastado = área interna da coluna).
+    // Constantes e classes não podem se descolar; os overlays tiram a largura das constantes (estilo).
     expect(KANBAN_COLUMN_CLASS).toContain(`w-[${KANBAN_COLUMN_WIDTH}px]`)
-    expect(KANBAN_CARD_DRAG_CLASS).toContain(`w-[${KANBAN_CARD_DRAG_WIDTH}px]`)
-    expect(KANBAN_CARD_DRAG_WIDTH).toBeLessThan(KANBAN_COLUMN_WIDTH)
+    expect(KANBAN_BOARD_CLASS).toContain(`min-h-[${KANBAN_BOARD_MIN_HEIGHT}px]`)
+    expect(kanbanColumnDragStyle().width).toBe(KANBAN_COLUMN_WIDTH)
+    expect(kanbanColumnDragStyle('#2563EB').borderTopColor).toBe('#2563EB')
+    expect(kanbanCardDragStyle().width).toBe(KANBAN_CARD_DRAG_WIDTH)
+    expect(KANBAN_CARD_DRAG_WIDTH).toBe(KANBAN_COLUMN_WIDTH - 22)
+    // Ninguém voltou a duplicar a largura como literal nas classes dos overlays.
+    expect(KANBAN_COLUMN_DRAG_CLASS).not.toMatch(/w-\[/)
+    expect(KANBAN_CARD_DRAG_CLASS).not.toMatch(/w-\[/)
   })
 
   it('os cards rolam dentro da coluna, sem teto de altura próprio', () => {

@@ -41,6 +41,7 @@ import { DeleteFunnelColumnDialog } from "./board/DeleteFunnelColumnDialog"
 import { FunnelAutomationsPanel } from "./board/FunnelAutomationsPanel"
 import { FunnelColumnFormDialog } from "./board/FunnelColumnFormDialog"
 import { FunnelBoardSkeleton } from "./board/FunnelBoardSkeleton"
+import { KANBAN_PAGE_CLASS, KANBAN_ROW_CLASS, KANBAN_VIEW_CLASS } from "./board-layout"
 import { StageVisibilityMenu } from "./board/StageVisibilityMenu"
 import { PAGE_TITLES } from "@/features/layout/page-titles"
 import { guideTarget } from "@/features/guides/catalog/targets"
@@ -146,7 +147,7 @@ export function FunnelView({ campaigns = [] }: { campaigns?: Array<{ id: string;
     const outcomesCount = (board?.desfechos.perdido.length ?? 0) + (board?.desfechos.opt_out.length ?? 0)
 
     return (
-        <div className="flex flex-col gap-6 md:min-h-full">
+        <div className={KANBAN_PAGE_CLASS} data-testid="funnel-page">
             <CadastroHeader title={PAGE_TITLES.funnel} description="As colunas do funil são suas: renomeie, reordene e crie quantas precisar. Arraste os cards para mover; a ordem muda só pela sua ação.">
                 {!isList && can("funnel.round_robin") && (
                     <Button variant="outline" className="h-9 px-4" onClick={() => setRoundRobinOpen(true)}>
@@ -202,7 +203,7 @@ export function FunnelView({ campaigns = [] }: { campaigns?: Array<{ id: string;
                         />
                     </motion.div>
                 ) : (
-                    <motion.div key="kanban" {...VIEW_SWAP} className="flex flex-col md:flex-1 md:basis-0">
+                    <motion.div key="kanban" {...VIEW_SWAP} className={KANBAN_VIEW_CLASS} data-testid="funnel-kanban">
                         {isLoading ? (
                             <FunnelBoardSkeleton />
                         ) : isError || !board ? (
@@ -217,7 +218,7 @@ export function FunnelView({ campaigns = [] }: { campaigns?: Array<{ id: string;
                                         </Button>
                                     )}
                                 </div>
-                                <div className="flex flex-1 items-start gap-3">
+                                <div className={KANBAN_ROW_CLASS} data-testid="funnel-board-row">
                                     <FunnelBoard
                                         config={config}
                                         stages={visible}

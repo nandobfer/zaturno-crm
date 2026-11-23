@@ -172,14 +172,16 @@ código; `prospeccao`, `lead`, `venda_quente`, `convertido`, `perdido` e `opt_ou
   `crm:funil:etapas:{slug}`, reordenação com `mergeVisibleOrder`) e o painel de automações. Mutação com
   resposta otimista e reversão (`useFunnelColumnMutations`). Sem `funnel.columns.edit`, alça, menu, "Nova
   coluna" e "Configurar automações" não aparecem.
-- **Leiaute do kanban (ZC-33)**: as classes ficam em `components/board-layout.ts` e valem para o quadro
-  real e para o carregamento (`FunnelBoardSkeleton`), então o esqueleto nasce com as dimensões do
-  resultado. A coluna tem **340px** (`w-[340px] min-w-[340px]`), não declara altura própria e estica até
+- **Leiaute do kanban (ZC-33)**: as classes ficam em `components/board-layout.ts` — inclusive as da
+  casca da tela (`KANBAN_PAGE_CLASS`, `KANBAN_VIEW_CLASS`, `KANBAN_ROW_CLASS`, cobertas por
+  `funnel-view-shell.test.tsx`) — e valem para o quadro real e para o carregamento
+  (`FunnelBoardSkeleton`), então o esqueleto nasce com as dimensões do resultado. A coluna tem **340px** (`w-[340px] min-w-[340px]`), não declara altura própria e estica até
   a altura do quadro (`items-stretch`); o quadro ocupa a sobra da página (`md:min-h-full` na tela +
   `flex-1` no bloco do kanban) com **piso de 520px** e **teto de 880px**, e a área de cards
   (`min-h-0 flex-1 overflow-y-auto`, sem `max-h` próprio) rola por dentro — a coluna vazia ocupa a área
   (`h-full min-h-40`). O botão "Nova coluna" acompanha a altura do quadro, e os overlays de arraste usam a
-  mesma largura da coluna (card: 320px, a área interna). Nenhum componente mede a altura em JavaScript:
+  mesma largura da coluna (card: 318px, a área interna: 340 − padding − borda, vinda das constantes e não
+  de um literal duplicado). Nenhum componente mede a altura em JavaScript:
   tudo vem do flex da casca mais o piso/teto.
   - **Conferência visual pendente (23/11/2026)**: a implementação foi validada por TypeScript, ESLint e
     Vitest, que provam apenas a aplicação das classes — o ambiente não calcula leiaute e não havia

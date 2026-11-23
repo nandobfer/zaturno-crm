@@ -23,7 +23,7 @@ import { guideTarget } from "@/features/guides/catalog/targets"
 import { mergeVisibleOrder, type FunnelBoardDto, type FunnelColumnDto } from "../board"
 import type { FunnelDto, LeadCardDto } from "../types"
 import { resolveDropTarget } from "../utils/drop-target"
-import { KANBAN_BOARD_CLASS, KANBAN_CARD_DRAG_CLASS, KANBAN_COLUMN_DRAG_CLASS, KANBAN_NEW_COLUMN_CLASS } from "./board-layout"
+import { KANBAN_BOARD_CLASS, KANBAN_CARD_DRAG_CLASS, KANBAN_COLUMN_DRAG_CLASS, KANBAN_NEW_COLUMN_CLASS, kanbanCardDragStyle, kanbanColumnDragStyle } from "./board-layout"
 import { COLUMN_SORT_PREFIX, FunnelColumn } from "./FunnelColumn"
 import { LeadCardView, type LeadCardActions } from "./LeadCard"
 
@@ -162,12 +162,12 @@ export function FunnelBoard({ config, stages, board, canDrag, canConfigure, acti
             </div>
             <DragOverlay>
                 {active ? (
-                    <div className={KANBAN_CARD_DRAG_CLASS}>
+                    <div className={KANBAN_CARD_DRAG_CLASS} style={kanbanCardDragStyle()}>
                         <LeadCardView card={active} dragging />
                     </div>
                 ) : null}
                 {draggingColumn ? (
-                    <div className={KANBAN_COLUMN_DRAG_CLASS} style={{ borderTopColor: config.colunas.find((item) => item.key === draggingColumn)?.cor }}>
+                    <div className={KANBAN_COLUMN_DRAG_CLASS} style={kanbanColumnDragStyle(config.colunas.find((item) => item.key === draggingColumn)?.cor)}>
                         <p className="truncate text-xs font-semibold">{config.colunas.find((item) => item.key === draggingColumn)?.nome}</p>
                     </div>
                 ) : null}
