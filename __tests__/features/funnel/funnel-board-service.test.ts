@@ -214,6 +214,22 @@ describe('cache do quadro validado pela versão (F8/F9)', () => {
     expect(mocks.columnReads).toBe(reads)
   })
 
+  it('em toda mutação, a versão já subiu quando o evento é publicado (o GET que ele dispara vê o quadro novo)', async () => {
+    await getFunnelBoard(company)
+    const seen: number[] = []
+    mocks.publish.mockImplementation(async () => void seen.push(Number(mocks.layout!.versao ?? 0)))
+    const created = await createFunnelColumn(ctx(), fields())
+    const key = created.colunas.find((column) => column.nome === 'Negociação')!.key
+    await updateFunnelColumn(ctx(), key, { nome: 'Em negociação' })
+    await reorderFunnelColumns(ctx(), ['prospeccao', 'lead', 'venda_quente', key, 'convertido'])
+    await updateFunnelAutomations(ctx(), { entrada: 'prospeccao', resposta: 'lead', primeiraCotacao: key })
+    await updateFunnelAutomations(ctx(), { entrada: 'prospeccao', resposta: 'lead', primeiraCotacao: 'venda_quente' })
+    await deleteFunnelColumn(ctx(), key)
+    await restoreFunnelBoard(ctx())
+    expect(seen).toEqual([1, 2, 3, 4, 5, 6, 7])
+    mocks.publish.mockReset()
+  })
+
   it('a corrida da exclusão (coluna recriada) também sobe a versão', async () => {
     await getFunnelBoard(company)
     const created = await createFunnelColumn(ctx(), fields())

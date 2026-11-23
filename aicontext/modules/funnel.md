@@ -142,8 +142,8 @@ código; `prospeccao`, `lead`, `venda_quente`, `convertido`, `perdido` e `opt_ou
   privado da empresa.
 - **Leitura com cache validado pela versão**: `getFunnelBoard` guarda o quadro por empresa em memória e, a
   cada chamada, lê só `funnel_layouts.versao` (consulta barata); colunas e layout são relidos apenas quando a
-  versão mudou. Toda mutação do quadro sobe a versão depois de gravar (inclusive a corrida da exclusão que
-  recria a coluna), então nenhuma instância do servidor devolve o quadro antigo no `GET /board` nem valida
+  versão mudou. Toda mutação do quadro sobe a versão depois de gravar e ANTES de publicar `funnel-columns-updated`
+  (inclusive a corrida da exclusão que recria a coluna), então nenhuma instância do servidor devolve o quadro antigo no `GET /board` nem valida
   etapa contra coluna já excluída — sem janela de atraso.
 - **Recusas**: chave inexistente → 400 `COLUMN_NOT_FOUND` (API, lote e MCP); criar fora de coluna que
   permite criação → 400 `COLUMN_NOT_CREATABLE`; criar com o funil já no teto de `MAX_FUNNEL_COLUMNS` (50

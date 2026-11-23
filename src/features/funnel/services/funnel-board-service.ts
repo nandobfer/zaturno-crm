@@ -127,11 +127,15 @@ async function bumpVersion(companyId: string): Promise<void> {
     await FunnelLayout.updateOne({ companyId }, { $inc: { versao: 1 } })
 }
 
-/** Depois de uma mutação: sobe a versão e devolve o quadro relido do banco. */
-async function freshBoard(companyId: string): Promise<FunnelBoardDto> {
-    await bumpVersion(companyId)
-    clearFunnelBoardCache(companyId)
-    return getFunnelBoard(companyId)
+/**
+ * Fecha uma mutação: sobe a versão (invalida o cache de todas as instâncias) ANTES de publicar o evento —
+ * o GET que o evento dispara, em qualquer instância, já encontra a versão nova — e devolve o quadro relido.
+ */
+async function publishBoardChange(ctx: CompanyContext): Promise<FunnelBoardDto> {
+    await bumpVersion(ctx.companyId)
+    clearFunnelBoardCache(ctx.companyId)
+    await notify(ctx)
+    return getFunnelBoard(ctx.companyId)
 }
 
 /** Ordem das automações no kanban (a automação só avança): 409 `AUTOMATION_ORDER` com a explicação. */
@@ -191,8 +195,7 @@ export async function createFunnelColumn(ctx: CompanyContext, input: CreateColum
     await saveOrder(ctx, placeColumnAfter(board.ordem, key, afterKey ?? null))
     await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: COLUMN_AUDIT_ENTITY, entidadeId: key, acao: "CRIAR", depois: auditView(column) })
     log(ctx).info({ key }, "[funnel] Coluna do funil criada")
-    await notify(ctx)
-    return freshBoard(ctx.companyId)
+    return publishBoardChange(ctx)
 }
 
 /** Edita nome, cor, ícone, descrição e regras. Nas colunas de desfecho e venda, as regras não se aplicam. */
@@ -208,8 +211,7 @@ export async function updateFunnelColumn(ctx: CompanyContext, key: string, input
     const after = { ...current, ...$set } as FunnelColumnDto
     await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: COLUMN_AUDIT_ENTITY, entidadeId: key, acao: "ATUALIZAR", antes: auditView(current), depois: auditView(after) })
     log(ctx).info({ key, campos: Object.keys($set) }, "[funnel] Coluna do funil alterada")
-    await notify(ctx)
-    return freshBoard(ctx.companyId)
+    return publishBoardChange(ctx)
 }
 
 /**
@@ -247,8 +249,7 @@ export async function deleteFunnelColumn(ctx: CompanyContext, key: string): Prom
     }
     await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: COLUMN_AUDIT_ENTITY, entidadeId: key, acao: "EXCLUIR", antes: auditView(column) })
     log(ctx).info({ key }, "[funnel] Coluna do funil excluída")
-    await notify(ctx)
-    return freshBoard(ctx.companyId)
+    return publishBoardChange(ctx)
 }
 
 /** Nova ordem do kanban: precisa ter exatamente as colunas atuais (409 `COLUMNS_CHANGED`, como no Opex). */
@@ -260,8 +261,7 @@ export async function reorderFunnelColumns(ctx: CompanyContext, ordem: string[])
     assertAutomationOrder({ ...board, ordem })
     await saveOrder(ctx, ordem)
     await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: COLUMN_AUDIT_ENTITY, entidadeId: "board", acao: "MOVER", antes: { ordem: board.ordem }, depois: { ordem } })
-    await notify(ctx)
-    return freshBoard(ctx.companyId)
+    return publishBoardChange(ctx)
 }
 
 /** Automações: cada uma aponta para uma coluna de andamento existente (400 com mensagem pt-BR). */
@@ -281,8 +281,7 @@ export async function updateFunnelAutomations(ctx: CompanyContext, input: Automa
     const view = (value: FunnelAutomations) => Object.fromEntries(AUTOMATION_KEYS.map((name) => [name, value[name] ? { key: value[name], nome: labelOf(board, value[name]!) } : null]))
     await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: AUTOMATIONS_AUDIT_ENTITY, entidadeId: "board", acao: "ATUALIZAR", antes: view(board.automacoes), depois: view(automacoes) })
     log(ctx).info({ automacoes }, "[funnel] Automações do funil alteradas")
-    await notify(ctx)
-    return freshBoard(ctx.companyId)
+    return publishBoardChange(ctx)
 }
 
 /**
@@ -316,6 +315,5 @@ export async function restoreFunnelBoard(ctx: CompanyContext): Promise<FunnelBoa
         depois: { ordem, automacoes: DEFAULT_FUNNEL_AUTOMATIONS },
     })
     log(ctx).info("[funnel] Quadro do funil restaurado ao padrão")
-    await notify(ctx)
-    return freshBoard(ctx.companyId)
+    return publishBoardChange(ctx)
 }
