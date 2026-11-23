@@ -10,6 +10,7 @@ import { groupAssistantParts } from "../../activity"
 import { friendlyError } from "../../friendly"
 import type { AssistantMessageDto, AssistantPart } from "../../types"
 import { AssistantActivityLine } from "./AssistantActivityLine"
+import { AssistantFileCard } from "./AssistantFileCard"
 import { AssistantStepCard } from "./AssistantStepCard"
 
 const bubble = { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.2, ease: "easeOut" as const } }
@@ -57,6 +58,7 @@ function AssistantMessageView({ parts, streaming, thinking, message, onDecide, d
                     const last = index === segments.length - 1
                     if (segment.kind === "text") return <StreamingText key={segment.key} text={segment.text} cursor={Boolean(streaming && last && !thinking)} />
                     if (segment.kind === "activity") return <AssistantActivityLine key={segment.key} steps={segment.steps} thinking={Boolean(streaming && thinking && last)} />
+                    if (segment.kind === "file") return <AssistantFileCard key={segment.key} file={segment.file} />
                     return <AssistantStepCard key={segment.key} part={segment.step} onDecide={onDecide} deciding={deciding} />
                 })}
                 <AnimatePresence>{streaming && (empty || (thinking && lastKind !== "activity")) && <ThinkingIndicator key="thinking" />}</AnimatePresence>

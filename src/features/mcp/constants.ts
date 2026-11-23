@@ -61,6 +61,7 @@ export const MCP_DOMAINS = [
     "perfis",
     "auditoria",
     "guias",
+    "relatorios",
 ] as const
 export type McpDomain = (typeof MCP_DOMAINS)[number]
 export type McpToolDomain = McpDomain | "geral"
@@ -89,6 +90,7 @@ export const MCP_DOMAIN_LABELS: Record<McpDomain, string> = {
     perfis: "Perfis",
     auditoria: "Auditoria",
     guias: "Guias de primeiros passos",
+    relatorios: "Relatórios em PDF",
 }
 
 /** Caminho do endpoint MCP (relativo à origem do app). */

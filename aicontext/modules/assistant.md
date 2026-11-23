@@ -259,6 +259,12 @@ O turno usa a AI SDK `streamText`, como o runner do Opex, mas **roda dentro da r
       certo"); o rótulo animado é `aria-live="off"`, para o leitor de tela não anunciar cada ferramenta;
   - passo que **pede confirmação** nunca entra na linha: continua em card (`AssistantStepCard`) com o resumo e
     Confirmar/Cancelar, e quebra o bloco (os passos seguintes abrem outra linha);
+  - **arquivo gerado** (relatório em PDF, ZC-30): o passo continua na linha de atividade e, logo depois dela, aparece
+    o cartão `AssistantFileCard` (ícone, nome, tamanho, páginas e **Baixar**). O cartão vem de
+    `AssistantStepPart.arquivo` (`{ id, nome, tamanho, paginas, empresa }`, gravado na parte e enviado no `step-end`),
+    nunca de link no texto: o modelo recebe o resultado sem a URL e com a instrução de não escrever link. Baixar pede a
+    URL assinada à rota autenticada da empresa na hora do clique (`useReportDownload`), então funciona ao reabrir a
+    conversa; falha vira toast. Ver `reports.md`;
   - a mensagem enviada aparece **uma vez só**: o balão otimista sai quando chega a gravada com o mesmo
     `clientMessageId`, venha ela pelo tempo real (`assistant-session-updated` recarrega a conversa logo depois de
     gravar) ou pela linha `user-message` (`buildChatItems`). A chave do balão é o `clientMessageId`, então a troca

@@ -1,4 +1,4 @@
-import type { AssistantPart, AssistantStepPart } from "./types"
+import type { AssistantFileRef, AssistantPart, AssistantStepPart } from "./types"
 
 /**
  * Agrupamento de renderização das partes da resposta (ZC-25): passos seguidos SEM confirmação viram um bloco de
@@ -6,7 +6,11 @@ import type { AssistantPart, AssistantStepPart } from "./types"
  * (`parts`) não muda, então o histórico aparece igual.
  */
 
-export type AssistantSegment = { kind: "text"; key: string; text: string } | { kind: "activity"; key: string; steps: AssistantStepPart[] } | { kind: "confirmation"; key: string; step: AssistantStepPart }
+export type AssistantSegment =
+    | { kind: "text"; key: string; text: string }
+    | { kind: "activity"; key: string; steps: AssistantStepPart[] }
+    | { kind: "confirmation"; key: string; step: AssistantStepPart }
+    | { kind: "file"; key: string; step: AssistantStepPart; file: AssistantFileRef }
 
 export function groupAssistantParts(parts: readonly AssistantPart[]): AssistantSegment[] {
     const segments: AssistantSegment[] = []
@@ -22,6 +26,8 @@ export function groupAssistantParts(parts: readonly AssistantPart[]): AssistantS
         const last = segments.at(-1)
         if (last?.kind === "activity") last.steps.push(part)
         else segments.push({ kind: "activity", key: part.id, steps: [part] })
+        // Arquivo gerado (relatório em PDF): o passo continua na linha de atividade e o cartão vem logo depois.
+        if (part.arquivo) segments.push({ kind: "file", key: `file-${part.id}`, step: part, file: part.arquivo })
     })
     return segments
 }

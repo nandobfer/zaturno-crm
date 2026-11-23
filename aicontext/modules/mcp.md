@@ -472,11 +472,21 @@ pelo WhatsApp.
 O realce na tela da pessoa (`tela_destacar`) é ferramenta própria do assistente, fora do MCP: cliente MCP não tem
 navegador. Detalhes em `modules/guides.md`.
 
+### Relatórios em PDF (`relatorios`, ZC-30)
+
+| Ferramenta | Risco | Permissão | Rota espelhada |
+|---|---|---|---|
+| `relatorio_pdf_gerar` | leitura (confirmação desligada) | nenhuma na ferramenta; a rota exige a permissão da área de cada tipo (`personalizado`: só o acesso à empresa) | `POST /api/{slug}/reports/pdf` |
+
+Gera o PDF com a identidade da empresa e do Zaturno, guarda na pasta da empresa e devolve resumo, avisos e o arquivo
+com uma URL assinada curta (10 min). No assistente, a URL sai do texto do modelo e o arquivo vira cartão no chat. O
+download posterior (`GET /api/{slug}/reports/{id}/pdf`) não é espelhado. Detalhes em `modules/reports.md`.
+
 ## O que fica fora do MCP, e por quê
 
 | Fora | Motivo |
 |---|---|
-| Importações (planilhas), exportações e PDFs | Arquivo e ação em massa; o fluxo prévia → confirmação é da tela |
+| Importações (planilhas), exportações e PDFs | Arquivo e ação em massa; o fluxo prévia → confirmação é da tela. Única exceção: a **geração** do relatório em PDF (`POST /[slug]/reports/pdf`, ZC-30), que devolve JSON; o `FORBIDDEN_PATHS` do teste do registry guarda o padrão |
 | Lotes (`leads/bulk`, `assign-bulk`, `round-robin`, `alerts/bulk-ignore`, atribuição de conversas em lote, `portfolios/transfer`) | Nada de ação em massa implícita |
 | Uploads e mídia (URLs de upload, imagens, logo, capa, mídia de mensagem, transcrição) | Binário por URL assinada do S3 |
 | Check-in e check-out de visita | Exige presença física (localização e foto) |

@@ -18,6 +18,7 @@ import { estoqueTools, ofertasTools } from "./ofertas-estoque"
 import { configuracoesTools } from "./configuracoes"
 import { auditoriaTools, empresasTools, perfisTools, usuariosTools } from "./admin"
 import { guiasTools } from "./guias"
+import { relatoriosTools } from "./relatorios"
 
 /**
  * Registro das ferramentas do MCP do Zaturno (ZC-19), por domínio. O mapa permissão → ferramenta e o que fica
@@ -50,4 +51,5 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
     ...perfisTools,
     ...auditoriaTools,
     ...guiasTools,
+    ...relatoriosTools,
 ]
