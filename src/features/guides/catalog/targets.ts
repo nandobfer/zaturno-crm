@@ -5,6 +5,7 @@ import { TAB_LABEL, TAB_PERMISSION } from "@/features/dashboard/utils/tabs"
 import type { DashboardTab } from "@/features/dashboard/schemas"
 import { COMPANY_TABS, OWN_BRANCHES_READ_KEYS } from "@/features/companies/constants"
 import type { NavSectionDef } from "@/features/layout/types"
+import { guideRouteChain } from "./tab-routes"
 
 /**
  * Catálogo dos elementos destacáveis (ZC-24): fonte única do realce nos guias, do modo de seleção do editor, da
@@ -92,12 +93,15 @@ export function guideTargetById(id: string): GuideTargetDef | undefined {
     return BY_ID.get(id)
 }
 
-/** O alvo vale na rota: a própria rota, o shell de toda tela ou o shell da moldura (empresa ou global). */
+/**
+ * O alvo vale na rota: a própria rota (ou a tela da aba, ZC-27: os elementos da tela valem em todas as abas dela), o
+ * shell de toda tela ou o shell da moldura (empresa ou global).
+ */
 export function targetAppliesTo(target: GuideTargetDef, padrao: string): boolean {
     if (target.rota === "shell") return true
     if (target.rota === "shell:empresa") return padrao.startsWith("/{empresa}")
     if (target.rota === "shell:global") return !padrao.startsWith("/{empresa}")
-    return target.rota === padrao
+    return guideRouteChain(padrao).includes(target.rota)
 }
 
 export function targetsForRoute(padrao: string): GuideTargetDef[] {

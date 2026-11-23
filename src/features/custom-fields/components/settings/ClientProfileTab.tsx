@@ -8,6 +8,9 @@ import { Tabs, TabsPanel, type TabItem } from "@/components/zaturno/tabs"
 import { ErrorState } from "@/components/feedback/ErrorState"
 import { apiErrorMessage } from "@/lib/api"
 import { usePermissions } from "@/features/users/hooks/usePermissions"
+import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
+import { useTabRoute } from "@/features/layout/tabs/useTabRoute"
+import { settingsPath, type ClientProfileSettingsTab as FichaTab } from "@/features/settings/tabs"
 import { tabMotionProps } from "@/features/cadastros/motion/tab-motion"
 import type { CustomFieldDto } from "../../types"
 import { useCustomFieldSettings, useCustomFieldsRealtime } from "../../hooks/useCustomFields"
@@ -18,22 +21,35 @@ import { SourcePanelToggles } from "./SourcePanelToggles"
 import { PurchaseStatusCard } from "@/features/clients/components/settings/PurchaseStatusCard"
 import { PurchaseProfileCard } from "@/features/clients/components/settings/PurchaseProfileCard"
 
-type FichaTab = "fonte" | "campos" | "situacao"
+type FieldSettings = NonNullable<ReturnType<typeof useCustomFieldSettings>["data"]>
+
+/** Nome da sub-aba da fonte; sem fonte (ou nada dela a configurar), ela não existe. */
+function sourceNameOf(data: FieldSettings): string | undefined {
+    const linked = data.campos.filter((field) => field.preenchidoPor === "fonte" && Boolean(field.colunaFonte))
+    const showPanels = (data.fonteClientes?.paineis.length ?? 0) > 0
+    const showSourceFields = Boolean(data.fonteClientes?.colunas.length)
+    const showPausedFields = Boolean(data.fontePausada) && !showSourceFields && linked.some((field) => !field.arquivado)
+    return showPanels || showSourceFields ? data.fonteClientes?.nome : showPausedFields ? data.fontePausada?.nome : undefined
+}
 
 /**
  * Aba "Ficha do cliente" das Configurações, em sub-abas: a da fonte (painéis e dados da fonte,
  * ligar/ordem; só com fonte), "Campos da empresa" (criar, editar, arquivar/restaurar e ordenar arrastando)
  * e "Situação de compra" (empresa e filiais). Alterar com `settings.clientprofile.manage`; só ver com `.view`.
+ * Cada sub-aba no caminho (`/{empresa}/configuracoes/ficha/fonte|campos|situacao`, ZC-27).
  */
-export function ClientProfileTab() {
+export function ClientProfileTab({ secao }: { secao: string | null }) {
+    const slug = useCompanySlug()
     const { can } = usePermissions()
     const canManage = can("settings.clientprofile.manage")
     const { data, isLoading, isError, error, refetch } = useCustomFieldSettings()
     useCustomFieldsRealtime()
     const [editing, setEditing] = useState<CustomFieldDto | "novo" | null>(null)
-    const [chosenTab, setTab] = useState<FichaTab | null>(null)
+    const sourceName = data ? sourceNameOf(data) : undefined
+    const visible: FichaTab[] | null = isLoading || !data ? null : [...(sourceName ? ["fonte" as const] : []), "campos", "situacao"]
+    const { active: tab, go } = useTabRoute<FichaTab>(settingsPath(slug, "ficha"), visible, secao)
 
-    if (isLoading) {
+    if (isLoading || (data && !tab)) {
         return (
             <div className="space-y-3 rounded-md border bg-card p-4" aria-busy="true">
                 <Skeleton shape="rect" height="1.5rem" width="33%" />
@@ -57,12 +73,9 @@ export function ClientProfileTab() {
     const company = data.campos.filter((field) => !isLinked(field))
     const fonte = data.fonteClientes?.nome ?? null
     const full = data.campos.filter((field) => !field.arquivado).length >= data.limite
-    const showPanels = (data.fonteClientes?.paineis.length ?? 0) > 0
     const showSourceFields = Boolean(data.fonteClientes?.colunas.length)
     const showPausedFields = Boolean(data.fontePausada) && !showSourceFields && linked.some((field) => !field.arquivado)
-    const sourceName = showPanels || showSourceFields ? data.fonteClientes?.nome : showPausedFields ? data.fontePausada?.nome : undefined
-    // Sem fonte (ou nada dela a configurar), a sub-aba some e abre em "Campos da empresa".
-    const tab: FichaTab = chosenTab === "fonte" && !sourceName ? "campos" : (chosenTab ?? (sourceName ? "fonte" : "campos"))
+    if (!tab) return null
 
     const fieldsSection = (
         <CompanyFieldsSection
@@ -91,7 +104,7 @@ export function ClientProfileTab() {
     ]
 
     return (
-        <Tabs label="Ficha do cliente" items={items} value={tab} onValueChange={(value) => setTab(value as FichaTab)} className="gap-4">
+        <Tabs label="Ficha do cliente" items={items} value={tab} onValueChange={(value) => go(value as FichaTab)} className="gap-4">
             <AnimatePresence mode="wait" initial={false}>
                 <TabsPanel value={tab} key={tab} forceMount asChild>
                     <motion.div {...tabMotionProps} className="space-y-4">

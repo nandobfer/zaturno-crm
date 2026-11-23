@@ -8,7 +8,7 @@ import { GUIDE_TARGET_WAIT_MS } from "../constants"
 import { resolveTarget } from "../highlight/resolve-target"
 import type { GuideRuntimeDto } from "../types"
 import { firstShown, isStepShown, nextShown, previousShown, progressOf } from "../utils/guide-steps"
-import { matchGuideRoute } from "../utils/route-match"
+import { isOnGuideRoute } from "../utils/route-match"
 import { reportMissingTargets } from "./useGuideRuntime"
 
 const resolvable = (id: string) => resolveTarget(id).state !== "missing"
@@ -31,7 +31,7 @@ const reported = new Set<string>()
 export function useGuidePlayer(guide: GuideRuntimeDto | null, options: { preview?: boolean } = {}) {
     const { canAny } = usePermissions()
     const pathname = usePathname()
-    const onRoute = Boolean(guide) && matchGuideRoute(pathname)?.padrao === guide?.rota
+    const onRoute = Boolean(guide) && isOnGuideRoute(pathname, guide!.rota)
     // Estado inicial a partir do guia: quem usa remonta o tocador a cada guia aberto (chave da abertura).
     const [chosen, setIndex] = useState(0)
     const [shown, setShown] = useState<boolean[]>(() => computeShown(guide))

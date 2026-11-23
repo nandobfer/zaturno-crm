@@ -5,8 +5,11 @@ import { fireEvent, render, screen } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { CustomFieldDto } from "@/features/custom-fields/types"
 import { framerMotionMock } from "../../helpers/framer-motion"
+import { RoutedTab, tabRouter } from "../../helpers/tab-route"
 
 const mocks = vi.hoisted(() => ({ create: vi.fn(), can: vi.fn(), settings: vi.fn(), active: vi.fn(), archive: vi.fn(), reorder: vi.fn(), panels: vi.fn(), toast: vi.fn() }))
+vi.mock("next/navigation", async () => (await import("../../helpers/tab-route")).nextNavigationMock())
+vi.mock("@/features/companies/hooks/useCompanySlug", () => ({ useCompanySlug: () => "acme" }))
 vi.mock("sonner", () => ({ toast: { success: mocks.toast, error: vi.fn() } }))
 vi.mock("@/features/users/hooks/usePermissions", () => ({ usePermissions: () => ({ can: mocks.can }) }))
 vi.mock("@/features/clients/components/settings/PurchaseStatusCard", () => ({ PurchaseStatusCard: () => <p>Card da situação de compra</p> }))
@@ -75,22 +78,29 @@ beforeEach(() => {
     mocks.active.mockReturnValue({ data: FIELDS.filter((item) => !item.arquivado) })
 })
 
+const BASE = "/acme/configuracoes/ficha"
+const renderTab = () => render(<RoutedTab base={BASE}>{(secao) => <ClientProfileTab secao={secao} />}</RoutedTab>)
+beforeEach(() => tabRouter.reset(BASE))
+
 // Abas do Radix (DS) trocam no mouseDown.
 const openTab = (name: string) => fireEvent.mouseDown(screen.getByRole("tab", { name }))
 
 describe("aba Ficha do cliente", () => {
     it("sub-abas: abre na da fonte (ERP); Campos da empresa e Situação de compra em abas próprias", () => {
-        render(<ClientProfileTab />)
+        renderTab()
         expect(screen.getAllByRole("tab").map((tab) => tab.textContent?.trim())).toEqual(["ERP", "Campos da empresa", "Situação de compra"])
         expect(screen.getByText("Painéis do ERP")).toBeTruthy()
         expect(screen.queryByText("Potencial")).toBeNull()
         openTab("Situação de compra")
         expect(screen.getByText("Card da situação de compra")).toBeTruthy()
         expect(screen.queryByText("Dados do ERP")).toBeNull()
+        // Cada sub-aba no caminho (ZC-27): a base redireciona para a da fonte; trocar navega.
+        expect(tabRouter.replace).toHaveBeenCalledWith(`${BASE}/fonte`, { scroll: false })
+        expect(tabRouter.push).toHaveBeenCalledWith(`${BASE}/situacao`, { scroll: false })
     })
 
     it("Dados do ERP: um interruptor por coluna; ligado = campo ativo, com o aviso da permissão própria", () => {
-        render(<ClientProfileTab />)
+        renderTab()
         expect(screen.getByText("Dados do ERP")).toBeTruthy()
         expect(screen.getByRole("switch", { name: "Mostrar Categoria do cliente" }).getAttribute("aria-checked")).toBe("true")
         expect(screen.getByRole("switch", { name: "Mostrar Veículos na frota" }).getAttribute("aria-checked")).toBe("false")
@@ -98,7 +108,7 @@ describe("aba Ficha do cliente", () => {
     })
 
     it("ligar restaura o campo desligado ou cria com os padrões do conector; desligar arquiva", () => {
-        render(<ClientProfileTab />)
+        renderTab()
         fireEvent.click(screen.getByRole("switch", { name: "Mostrar Veículos na frota" }))
         expect(mocks.archive).toHaveBeenCalledWith({ field: FIELDS[1], arquivado: false })
 
@@ -113,7 +123,7 @@ describe("aba Ficha do cliente", () => {
     })
 
     it("Campos da empresa: só os das pessoas (os do ERP ficam na seção própria); arquivados recolhidos com restaurar", () => {
-        render(<ClientProfileTab />)
+        renderTab()
         openTab("Campos da empresa")
         expect(screen.getByText("Potencial")).toBeTruthy()
         expect(screen.getByText("2 de 50 campos ativos.", { exact: false })).toBeTruthy()
@@ -125,7 +135,7 @@ describe("aba Ficha do cliente", () => {
 
     it("sem settings.clientprofile.manage: só leitura (interruptores bloqueados, sem novo, editar nem arrastar)", () => {
         mocks.can.mockImplementation((key: string) => key === "settings.clientprofile.view")
-        render(<ClientProfileTab />)
+        renderTab()
         expect(screen.getByRole("switch", { name: "Mostrar Categoria do cliente" }).hasAttribute("disabled")).toBe(true)
         openTab("Campos da empresa")
         expect(screen.getByText("Potencial")).toBeTruthy()
@@ -136,7 +146,7 @@ describe("aba Ficha do cliente", () => {
 
     it("empresa sem fonte com colunas: sem a sub-aba do ERP, abre em Campos; sem campos, estado vazio apontando o Novo campo", () => {
         mocks.settings.mockReturnValue({ data: { campos: [], fonteClientes: null, limite: 50 }, isLoading: false, isError: false })
-        render(<ClientProfileTab />)
+        renderTab()
         expect(screen.queryByRole("tab", { name: "ERP" })).toBeNull()
         expect(screen.queryByText(/Dados do/)).toBeNull()
         expect(screen.getByText("Nenhum campo da empresa")).toBeTruthy()
@@ -150,7 +160,7 @@ describe("aba Ficha do cliente: integração desligada pela empresa", () => {
 
     it("sem a seção de painéis (nada a ler); Dados do ERP pausado só com os ligados, que dá para desligar", () => {
         paused()
-        render(<ClientProfileTab />)
+        renderTab()
         expect(screen.queryByText(/Painéis do/)).toBeNull()
         expect(screen.getByText("Pausado")).toBeTruthy()
         expect(screen.queryByRole("switch", { name: "Mostrar Títulos vencidos" })).toBeNull()
@@ -166,7 +176,7 @@ describe("aba Ficha do cliente: integração desligada pela empresa", () => {
             isLoading: false,
             isError: false,
         })
-        render(<ClientProfileTab />)
+        renderTab()
         expect(screen.queryByText(/Painéis do/)).toBeNull()
         expect(screen.getByText(/volte a usá-lo em Fontes de dados/)).toBeTruthy()
         expect(screen.getByRole("switch", { name: "Mostrar Categoria do cliente" })).toBeTruthy()
@@ -175,7 +185,7 @@ describe("aba Ficha do cliente: integração desligada pela empresa", () => {
 
 describe("aba Ficha do cliente: painéis da fonte", () => {
     it("um interruptor por painel, na ordem da empresa; ligar/desligar manda a lista inteira", () => {
-        render(<ClientProfileTab />)
+        renderTab()
         expect(screen.getByText("Painéis do ERP")).toBeTruthy()
         const frota = screen.getByRole("switch", { name: "Mostrar Frota na ficha" })
         expect(frota.getAttribute("aria-checked")).toBe("false")
@@ -191,13 +201,13 @@ describe("aba Ficha do cliente: painéis da fonte", () => {
 
     it("sem gerenciar: interruptores bloqueados e sem arrastar; empresa sem integração com painéis não vê a seção", () => {
         mocks.can.mockImplementation((key: string) => key === "settings.clientprofile.view")
-        const { unmount } = render(<ClientProfileTab />)
+        const { unmount } = renderTab()
         expect(screen.getByRole("switch", { name: "Mostrar Frota na ficha" }).hasAttribute("disabled")).toBe(true)
         expect(screen.queryByRole("button", { name: "Mover Frota" })).toBeNull()
         unmount()
 
         mocks.settings.mockReturnValue({ data: { campos: [], fonteClientes: { nome: "API de entrada", conector: "api", colunas: [], paineis: [] }, limite: 50 }, isLoading: false, isError: false })
-        render(<ClientProfileTab />)
+        renderTab()
         expect(screen.queryByText(/Painéis d/)).toBeNull()
     })
 })

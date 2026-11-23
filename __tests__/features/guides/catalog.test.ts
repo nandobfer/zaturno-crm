@@ -7,6 +7,7 @@ import { FACTORY_GUIDES } from '@/features/guides/factory-content'
 import { guideContentSchema } from '@/features/guides/schemas'
 import { matchGuideRoute } from '@/features/guides/utils/route-match'
 import { RESERVED_SLUGS } from '@/lib/companies/reserved-slugs'
+import { TAB_ROUTE_GROUPS, guideRouteChain } from '@/features/guides/catalog/tab-routes'
 
 const APP = join(process.cwd(), 'src/app')
 
@@ -18,13 +19,24 @@ function pages(dir: string): string[] {
   })
 }
 
-/** Caminho do arquivo → padrão do catálogo: grupos `(x)` somem, `[slug]` no 1º segmento vira `{empresa}` e os demais `[x]` viram `{id}`. */
+/**
+ * Caminho do arquivo → padrão do catálogo: grupos `(x)` somem, `[slug]` no 1º segmento vira `{empresa}`, `[aba]` e
+ * `[secao]` (abas com caminho próprio, ZC-27) viram `{aba}`/`{secao}` e os demais `[x]` viram `{id}`.
+ */
 const patternOf = (dir: string) =>
   `/${dir
     .split('/')
     .filter((segment) => segment && !/^\(.*\)$/.test(segment))
-    .map((segment, index) => (segment === '[slug]' && index === 0 ? '{empresa}' : /^\[.*\]$/.test(segment) ? '{id}' : segment))
+    .map((segment, index) => (segment === '[slug]' && index === 0 ? '{empresa}' : segment === '[aba]' ? '{aba}' : segment === '[secao]' ? '{secao}' : /^\[.*\]$/.test(segment) ? '{id}' : segment))
     .join('/')}`
+
+const TAB_PAGE = /\{(aba|secao)\}/
+
+/** Página de aba → as rotas reais de cada aba, pelos grupos que a declaram. */
+const expand = (pattern: string) =>
+  TAB_PAGE.test(pattern)
+    ? TAB_ROUTE_GROUPS.filter((group) => group.pagina === pattern).flatMap((group) => group.abas.map((tab) => `${group.base}/${tab.id}`))
+    : [pattern]
 
 /** Fora do catálogo, com o motivo: públicas, entrada, sem FAB (`/aprender`), redirecionamentos e catch-alls. */
 const OUTSIDE: Record<string, string> = {
@@ -43,8 +55,32 @@ const OUTSIDE: Record<string, string> = {
 
 describe('catálogo de rotas dos guias (ZC-24)', () => {
   it('toda tela logada com o assistente está no catálogo, e nenhuma pública', () => {
-    const real = pages(APP).map(patternOf).filter((pattern) => !pattern.startsWith('/aprender') && !OUTSIDE[pattern])
+    const real = pages(APP).map(patternOf).filter((pattern) => !pattern.startsWith('/aprender') && !OUTSIDE[pattern]).flatMap(expand)
     expect([...real].sort()).toEqual(GUIDE_ROUTES.map((route) => route.padrao).sort())
+  })
+
+  it('abas com caminho próprio (ZC-27): toda página de aba tem grupo, todo grupo tem página e a tela vale de reserva', () => {
+    const tabPages = pages(APP).map(patternOf).filter((pattern) => TAB_PAGE.test(pattern))
+    for (const page of tabPages) expect(TAB_ROUTE_GROUPS.some((group) => group.pagina === page), page).toBe(true)
+    for (const group of TAB_ROUTE_GROUPS) {
+      expect(tabPages, group.base).toContain(group.pagina)
+      expect(group.abas.length, group.base).toBeGreaterThan(0)
+      expect(GUIDE_ROUTES.map((route) => route.padrao), group.reserva).toContain(group.reserva)
+    }
+    const padroes = GUIDE_ROUTES.map((route) => route.padrao)
+    expect(new Set(padroes).size).toBe(padroes.length)
+  })
+
+  it('Configurações: uma rota por aba e por sub-aba, sem colidir com os templates do WhatsApp', () => {
+    expect(matchGuideRoute('/acme/configuracoes/whatsapp')?.padrao).toBe('/{empresa}/configuracoes/whatsapp')
+    expect(matchGuideRoute('/acme/configuracoes/fontes')?.padrao).toBe('/{empresa}/configuracoes/fontes')
+    expect(matchGuideRoute('/acme/configuracoes/whatsapp/templates')?.padrao).toBe('/{empresa}/configuracoes/whatsapp/templates')
+    expect(matchGuideRoute('/acme/configuracoes/whatsapp/templates/novo')?.padrao).toBe('/{empresa}/configuracoes/whatsapp/templates/novo')
+    expect(matchGuideRoute('/acme/configuracoes/whatsapp/templates/abc123')?.padrao).toBe('/{empresa}/configuracoes/whatsapp/templates/{id}')
+    expect(matchGuideRoute('/acme/configuracoes/nao-existe')).toBeNull()
+    expect(GUIDE_ROUTES.find((route) => route.padrao === '/{empresa}/configuracoes/whatsapp')?.titulo).toBe('Configurações › WhatsApp')
+    expect(guideRouteChain('/{empresa}/configuracoes/whatsapp/templates')).toEqual(['/{empresa}/configuracoes/whatsapp/templates', '/{empresa}/configuracoes/whatsapp', '/{empresa}/configuracoes'])
+    expect(guideRouteChain('/{empresa}/campanhas/{id}/envios')).toEqual(['/{empresa}/campanhas/{id}/envios'])
   })
 
   it('pathname → padrão: slug vira {empresa}, estático vence dinâmico e reservado não é empresa', () => {
@@ -107,7 +143,7 @@ describe('catálogo de elementos destacáveis (ZC-24)', () => {
     }
     const company = FACTORY_GUIDES.find((factory) => factory.chave === 'cadastro-empresa')!
     const last = company.conteudo.passos.at(-1)!
-    expect(last.acoes.map((action) => action.destino + action.complemento)).toEqual(['/{empresa}/produtos', '/{empresa}/configuracoes?secao=whatsapp', '/{empresa}/configuracoes?secao=agente'])
+    expect(last.acoes.map((action) => action.destino + action.complemento)).toEqual(['/{empresa}/produtos', '/{empresa}/configuracoes/whatsapp/numero', '/{empresa}/configuracoes/agente/geral'])
     expect(FACTORY_GUIDES[0]!.conteudo.passos.at(-1)!.acoes[0]).toMatchObject({ rotulo: 'Ir para o cadastro da empresa', destino: '/{empresa}/empresa' })
   })
 })

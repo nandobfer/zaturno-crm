@@ -10,7 +10,7 @@ import { routeHref } from "../catalog/routes"
 import { GUIDE_PREVIEW_PARAM, GUIDE_PREVIEW_STORAGE_PREFIX } from "../constants"
 import { guideContentSchema, type GuideAction } from "../schemas"
 import type { GuideRuntimeDto } from "../types"
-import { matchGuideRoute } from "../utils/route-match"
+import { isOnGuideRoute } from "../utils/route-match"
 import { useFetchRuntimeGuide, useGuideForRoute, useMarkGuideOpened } from "./useGuideRuntime"
 
 export interface ActiveGuide {
@@ -125,7 +125,7 @@ export function useGuideHost(ready: boolean) {
         void fetchRuntime(request.guideId)
             .then((guide) => {
                 if (cancelled) return
-                if (matchGuideRoute(pathname)?.padrao === guide.rota) return open(guide)
+                if (isOnGuideRoute(pathname, guide.rota)) return open(guide)
                 const href = routeHref(guide.rota, slug)
                 if (!href) return void toast.info("Abra uma empresa para ver este guia na tela.")
                 pendingOpen.current = guide
@@ -141,7 +141,7 @@ export function useGuideHost(ready: boolean) {
 
     useEffect(() => {
         const pending = pendingOpen.current
-        if (pending && matchGuideRoute(pathname)?.padrao === pending.rota) {
+        if (pending && isOnGuideRoute(pathname, pending.rota)) {
             pendingOpen.current = null
             open(pending)
         }

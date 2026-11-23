@@ -6,9 +6,9 @@
 export const WHATSAPP_NOT_CONFIGURED = "WHATSAPP_NOT_CONFIGURED"
 export const WHATSAPP_NOT_CONFIGURED_MESSAGE = "O WhatsApp não está configurado para esta empresa."
 
-/** Aba das Configurações com o cadastro do número e os templates. */
+/** Aba das Configurações com o cadastro do número e os templates (caminho próprio, ZC-27). */
 export const WHATSAPP_SETTINGS_SECTION = "whatsapp"
-export const whatsAppSettingsHref = (slug: string) => `/${slug}/configuracoes?secao=${WHATSAPP_SETTINGS_SECTION}`
+export const whatsAppSettingsHref = (slug: string) => `/${slug}/configuracoes/${WHATSAPP_SETTINGS_SECTION}/numero`
 
 /** Eventos Pusher no canal `-all` da empresa (payload mínimo). */
 export const WHATSAPP_NUMBER_EVENT = "whatsapp-number-updated"

@@ -1,5 +1,6 @@
 import { isReservedSlug } from "@/lib/companies/reserved-slugs"
 import { COMPANY_SEGMENT, DYNAMIC_SEGMENT, GUIDE_ROUTES } from "../catalog/routes"
+import { guideRouteChain } from "../catalog/tab-routes"
 
 export interface GuideRouteMatch {
     padrao: string
@@ -40,4 +41,10 @@ export function matchGuideRoute(pathname: string): GuideRouteMatch | null {
         if (!best || value > best.score) best = { padrao: pattern.padrao, score: value, slug: pattern.escopo === "empresa" ? companySlug : null }
     }
     return best ? { padrao: best.padrao, slug: best.slug } : null
+}
+
+/** O caminho real é a tela do guia: a própria rota ou uma aba dela, quando o guia é da tela (reserva, ZC-27). */
+export function isOnGuideRoute(pathname: string, rota: string): boolean {
+    const match = matchGuideRoute(pathname)
+    return Boolean(match) && guideRouteChain(match!.padrao).includes(rota)
 }

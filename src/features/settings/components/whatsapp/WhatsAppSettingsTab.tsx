@@ -7,35 +7,30 @@ import { Tabs, TabsContent, TabsTrigger } from "@/components/ui/tabs"
 import { ErrorState } from "@/components/feedback/ErrorState"
 import { apiErrorMessage } from "@/lib/api"
 import { tabMotionProps } from "@/features/cadastros/motion/tab-motion"
-import { urlFilterCodecs, useUrlFilters, type UrlFilterSchema } from "@/features/cadastros/hooks/useUrlFilters"
 import { usePermissions } from "@/features/users/hooks/usePermissions"
+import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
+import { useTabRoute } from "@/features/layout/tabs/useTabRoute"
+import { settingsPath, type WhatsAppSettingsTab as WhatsAppTab } from "../../tabs"
 import { useWhatsAppNumber, useWhatsAppNumberRealtime } from "../../hooks/useWhatsAppSettings"
 import { CompanyNumberTab } from "./number/CompanyNumberTab"
 import { numberTitle } from "./number/number-format"
 import { NUMBER_TAB_CLASS_NAME } from "./number-tabs"
 import { TemplatesTab } from "./templates/TemplatesTab"
 
-export const WHATSAPP_TABS = ["numero", "templates"] as const
-export type WhatsAppTab = (typeof WHATSAPP_TABS)[number]
-
-interface TabFilters {
-    aba: WhatsAppTab
-}
-const DEFAULTS: TabFilters = { aba: "numero" }
-const SCHEMA: UrlFilterSchema<TabFilters> = { aba: urlFilterCodecs.string<WhatsAppTab>(WHATSAPP_TABS) }
-
 /**
- * Aba WhatsApp: um card com as abas "Número da empresa" (padrão: o número único da empresa na Meta
- * e a confirmação de leitura) e "Templates" (da WABA desse número, só com número cadastrado).
- * A aba fica na URL (`?aba=`, padrão omitido).
+ * Aba WhatsApp: um card com as abas "Número da empresa" (o número único da empresa na Meta e a confirmação de
+ * leitura) e "Templates" (da WABA desse número, só com número cadastrado). Cada uma no caminho
+ * (`/{empresa}/configuracoes/whatsapp/numero|templates`, ZC-27); o endereço antigo `?aba=templates` redireciona.
  */
-export function WhatsAppSettingsTab() {
+export function WhatsAppSettingsTab({ secao }: { secao: string | null }) {
     const { can } = usePermissions()
+    const slug = useCompanySlug()
     const { data: number, isLoading, isError, error, refetch } = useWhatsAppNumber()
     useWhatsAppNumberRealtime()
-    const [filters, setFilters] = useUrlFilters(DEFAULTS, SCHEMA)
+    const visible: WhatsAppTab[] | null = isLoading || number === undefined ? null : number ? ["numero", "templates"] : ["numero"]
+    const { active: tab, go } = useTabRoute<WhatsAppTab>(settingsPath(slug, "whatsapp"), visible, secao, { legacyParam: "aba" })
 
-    if (isLoading) {
+    if (isLoading || (!isError && number !== undefined && !tab)) {
         return (
             <div className="space-y-3 rounded-md border bg-card p-4" aria-busy="true">
                 <Skeleton className="h-8 w-full" />
@@ -56,7 +51,7 @@ export function WhatsAppSettingsTab() {
         )
     }
 
-    const tab: WhatsAppTab = filters.aba === "templates" && !number ? "numero" : filters.aba
+    if (!tab) return null
 
     return (
         <section className="space-y-3 rounded-md border bg-card p-4">
@@ -66,7 +61,7 @@ export function WhatsAppSettingsTab() {
                 </h2>
                 <p className="truncate text-xs text-muted-foreground">{number ? `Em uso: ${numberTitle(number)}` : "Nenhum número cadastrado"}</p>
             </div>
-            <Tabs value={tab} onValueChange={(value) => setFilters((current) => ({ ...current, aba: value as WhatsAppTab }))}>
+            <Tabs value={tab} onValueChange={(value) => go(value as WhatsAppTab)}>
                 <div role="tablist" aria-label="WhatsApp da empresa" className="flex w-full gap-1 rounded-lg bg-muted p-1">
                     <TabsTrigger value="numero" className={NUMBER_TAB_CLASS_NAME}>
                         <Phone className="h-3.5 w-3.5" aria-hidden /> Número da empresa

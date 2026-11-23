@@ -1,5 +1,6 @@
 import { APP_HOME_PATH } from "@/lib/auth/paths"
 import { PAGE_TITLES } from "@/features/layout/page-titles"
+import { TAB_GUIDE_ROUTES } from "./tab-routes"
 
 /**
  * Catálogo das rotas autenticadas que podem ter guia (ZC-24): só as telas onde o shell, e portanto o FAB do agente
@@ -7,7 +8,8 @@ import { PAGE_TITLES } from "@/features/layout/page-titles"
  * entrada, `/aprender` (sem FAB), redirecionamentos e catch-alls ficam de fora.
  *
  * O teste `__tests__/features/guides/catalog.test.ts` compara este catálogo com os `page.tsx` reais: toda rota
- * autenticada nova precisa entrar aqui (regra do `AGENTS.md`).
+ * autenticada nova precisa entrar aqui (regra do `AGENTS.md`). As abas com caminho próprio (`[aba]`, ZC-27) entram
+ * pelos grupos de `tab-routes.ts`, uma rota por aba.
  */
 export interface GuideRouteDef {
     padrao: string
@@ -72,6 +74,7 @@ export const GUIDE_ROUTES: readonly GuideRouteDef[] = [
     global("/administracao/integracoes/ia", "Inteligência artificial"),
     global("/administracao/integracoes/{id}", "Integração"),
     global("/administracao/auditoria", PAGE_TITLES.audit),
+    ...TAB_GUIDE_ROUTES,
 ]
 
 const BY_PATTERN = new Map(GUIDE_ROUTES.map((route) => [route.padrao, route]))
