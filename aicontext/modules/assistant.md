@@ -248,8 +248,9 @@ O turno usa a AI SDK `streamText`, como o runner do Opex, mas **roda dentro da r
     - quando um passo termina e o turno segue, o rótulo vira **"Pensando…"** com os pontos pulsantes no lugar do
       ícone, sem o indicador separado embaixo. O "Pensando…" separado continua antes do primeiro passo e depois de
       um texto ou de uma confirmação;
-    - a frase amigável da **falha mais recente do bloco**, que continua visível depois que outros passos dão certo
-      (também no histórico);
+    - a frase amigável da **falha mais recente do bloco**, na mesma linha do passo (cortada com reticências se não
+      couber, com a frase inteira no `title`), que continua visível depois que outros passos dão certo (também no
+      histórico);
     - concluído: o último passo com ✓ e o contador (ex.: "Consultando sua conta · 9 ações");
     - uma única região `aria-live="polite"` por bloco ("Executando ações…", "Ações concluídas", "Uma ação não deu
       certo"); o rótulo animado é `aria-live="off"`, para o leitor de tela não anunciar cada ferramenta;

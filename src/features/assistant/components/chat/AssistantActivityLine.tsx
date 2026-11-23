@@ -56,8 +56,12 @@ export function AssistantActivityLine({ steps, thinking = false }: AssistantActi
                         · {count} ações
                     </span>
                 )}
+                {failureCode && (
+                    <span className="min-w-0 flex-[2] truncate text-destructive" title={friendlyError(failureCode)} data-testid="assistant-activity-failure">
+                        · {friendlyError(failureCode)}
+                    </span>
+                )}
             </div>
-            {failureCode && <p className="mt-1 break-words text-destructive">{friendlyError(failureCode)}</p>}
         </div>
     )
 }
