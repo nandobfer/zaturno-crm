@@ -60,6 +60,8 @@ export function GuideEditor({ detail }: { detail: GuideDetailDto }) {
         }
     }, [base, baseKey, form])
 
+    // Desfazer descarta também o que está no formulário: ele volta à vigente, sem aviso de conflito.
+    const undoDraft = () => discard.mutateAsync(detail.rev).then(() => detail.vigente && resetTo(detail.vigente.conteudo), () => undefined)
     const saveDraft = () => form.handleSubmit((conteudo) => save.mutateAsync({ rev: detail.rev, conteudo }).then(() => resetTo(conteudo), () => undefined))()
     const openPreview = (slug: string | null) => {
         const nonce = newNonce()
@@ -113,7 +115,7 @@ export function GuideEditor({ detail }: { detail: GuideDetailDto }) {
                 </div>
                 <div className="flex flex-wrap justify-end gap-100 border-t border-default pt-200">
                     {detail.rascunho && detail.vigente && (
-                        <Button type="button" appearance="subtle" iconBefore={Undo2} isLoading={discard.isPending} onClick={() => discard.mutate(detail.rev)}>
+                        <Button type="button" appearance="subtle" iconBefore={Undo2} isLoading={discard.isPending} onClick={() => void undoDraft()}>
                             Desfazer
                         </Button>
                     )}

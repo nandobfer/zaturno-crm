@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   activate: vi.fn(),
   save: vi.fn(),
   status: vi.fn(),
+  discard: vi.fn(),
 }))
 
 vi.mock('framer-motion', async () => (await import('../../helpers/framer-motion')).framerMotionMock())
@@ -24,7 +25,7 @@ vi.mock('@/features/guides/hooks/useGuidesAdmin', () => ({
   useGuideCompanies: () => ({ data: [], isLoading: false }),
   useCreateGuide: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useSaveGuideDraft: () => ({ mutateAsync: mocks.save, isPending: false }),
-  useDiscardGuideDraft: () => ({ mutate: vi.fn(), isPending: false }),
+  useDiscardGuideDraft: () => ({ mutateAsync: mocks.discard, isPending: false }),
   usePublishGuide: () => ({ mutateAsync: mocks.publish, isPending: false }),
   useActivateGuideVersion: () => ({ mutateAsync: mocks.activate, isPending: false }),
   useGuideStatus: () => ({ mutate: mocks.status, mutateAsync: mocks.status, isPending: false }),
@@ -148,6 +149,22 @@ describe('integração Guias — card (ZC-24)', () => {
     expect((screen.getByLabelText(/^Texto/) as HTMLTextAreaElement).value).toBe(typed)
     fireEvent.click(screen.getByRole('button', { name: 'Carregar o que está salvo' }))
     await waitFor(() => expect((screen.getByLabelText(/^Texto/) as HTMLTextAreaElement).value).toBe('Mudado pelo assistente'))
+  })
+
+  it('regressão: Desfazer com edição não salva volta o formulário à vigente, sem aviso de conflito', async () => {
+    mocks.detail.mockReturnValue(detail({ rascunho: content('Rascunho salvo') }))
+    mocks.discard.mockImplementation(async () => {
+      // O servidor apaga o rascunho e a consulta recarrega com a vigente.
+      mocks.detail.mockReturnValue(detail({ rev: 6, rascunho: null }))
+      return { rev: 6 }
+    })
+    const view = render(<GuideDetailView id="g1" canEdit onBack={vi.fn()} />)
+    fireEvent.change(screen.getByLabelText(/^Texto/), { target: { value: 'Edição não salva' } })
+    fireEvent.click(screen.getByRole('button', { name: /Desfazer/ }))
+    await waitFor(() => expect(mocks.discard).toHaveBeenCalledWith(5))
+    view.rerender(<GuideDetailView id="g1" canEdit onBack={vi.fn()} />)
+    await waitFor(() => expect((screen.getByLabelText(/^Texto/) as HTMLTextAreaElement).value).toBe('Escolha o período'))
+    expect(screen.queryByText('Este guia mudou enquanto você editava')).toBeNull()
   })
 
   it('sem edição pendente, o editor acompanha o conteúdo novo do servidor', async () => {
