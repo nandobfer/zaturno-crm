@@ -29,6 +29,11 @@ export const assistantMessageSchema = z.object({
     /** Empresa aberta no navegador (resolvida no servidor). */
     slug: slugField,
     tela: screenContextSchema.nullable().optional(),
+    /** Id do balão otimista, devolvido na mensagem gravada para a tela não duplicar. */
+    clientMessageId: z
+        .string()
+        .regex(/^[A-Za-z0-9_-]{8,64}$/, "Identificador inválido")
+        .optional(),
 })
 
 export const assistantSessionPatchSchema = z

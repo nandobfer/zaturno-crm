@@ -43,12 +43,13 @@ export function toPublicPart(part: IAssistantPart): AssistantPart {
     return { type: "step", id: part.id, label: part.label, state: part.state, errorCode: part.state === "error" ? (part.errorCode ?? "ERRO") : null, confirmation: part.confirmation }
 }
 
-export function toMessageDto(doc: Pick<IAssistantMessage, "_id" | "role" | "kind" | "text" | "parts" | "status" | "errorCode" | "createdAt">): AssistantMessageDto {
+export function toMessageDto(doc: Pick<IAssistantMessage, "_id" | "role" | "kind" | "text" | "clientMessageId" | "parts" | "status" | "errorCode" | "createdAt">): AssistantMessageDto {
     return {
         id: String(doc._id),
         role: doc.role,
         kind: doc.kind,
         text: doc.text,
+        clientMessageId: doc.clientMessageId ?? null,
         parts: (doc.parts ?? []).map(toPublicPart),
         status: doc.status,
         errorCode: doc.errorCode ?? null,

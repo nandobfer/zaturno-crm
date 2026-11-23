@@ -33,7 +33,15 @@ export function splitLines(buffer: string): { lines: AssistantStreamLine[]; rest
     return { lines, rest }
 }
 
-const optimisticMessage = (text: string): AssistantMessageDto => ({ id: `optimistic-${Date.now()}`, role: "user", kind: "message", text, parts: [], status: "complete", errorCode: null, createdAt: new Date().toISOString() })
+/** Id do balão otimista (cumpre o regex do schema: 8-64 de `[A-Za-z0-9_-]`). */
+export function newClientMessageId(): string {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID()
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
+}
+
+export function optimisticMessage(text: string, clientMessageId: string = newClientMessageId()): AssistantMessageDto {
+    return { id: `optimistic-${clientMessageId}`, role: "user", kind: "message", text, clientMessageId, parts: [], status: "complete", errorCode: null, createdAt: new Date().toISOString() }
+}
 
 export interface AssistantTurnOptions {
     /** Guia e passo à vista (mensagem do rodapé do guia, ZC-24). */
@@ -131,7 +139,8 @@ export function useAssistantTurn(sessionId: string | null, slug: string | null, 
         async (text: string, targetId?: string) => {
             const id = targetId ?? sessionId
             if (!id || running) return false
-            return run(id, `/assistant/sessions/${id}/messages`, { text, tela: currentScreenContext(guideRef.current) }, optimisticMessage(text))
+            const optimistic = optimisticMessage(text)
+            return run(id, `/assistant/sessions/${id}/messages`, { text, tela: currentScreenContext(guideRef.current), clientMessageId: optimistic.clientMessageId }, optimistic)
         },
         [run, running, sessionId],
     )

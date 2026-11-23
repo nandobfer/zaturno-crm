@@ -47,6 +47,8 @@ export interface TurnRequest {
     /** Conteúdo enviado ao modelo (padrão: o texto). */
     modelText?: string
     kind: "message" | "confirmation"
+    /** Id do balão otimista da tela (só nas mensagens digitadas). */
+    clientMessageId?: string | null
     signal: AbortSignal
     /** Tela aberta no navegador (ZC-24): elementos destacáveis visíveis e o guia/passo à vista. */
     tela?: ScreenContext | null
@@ -134,6 +136,7 @@ async function claimSession(request: TurnRequest) {
         role: "user",
         kind: request.kind,
         text: request.text,
+        clientMessageId: request.clientMessageId ?? null,
         parts: [],
         modelMessages: JSON.stringify([{ role: "user", content: request.modelText ?? request.text }]),
         status: "complete",

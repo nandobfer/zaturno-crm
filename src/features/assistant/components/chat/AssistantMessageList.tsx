@@ -10,16 +10,21 @@ import { AssistantMessage, UserMessage } from "./AssistantMessageItem"
 
 export type ChatItem = { kind: "message"; message: AssistantMessageDto } | { kind: "live"; live: AssistantLiveMessage }
 
-/** Junta as mensagens gravadas, a da pessoa ainda otimista e a resposta ao vivo. */
+/**
+ * Junta as mensagens gravadas, a da pessoa ainda otimista e a resposta ao vivo. O otimista sai assim que a gravada
+ * com o mesmo `clientMessageId` chega (pelo tempo real ou pela linha `user-message`), em qualquer ordem.
+ */
 export function buildChatItems(messages: readonly AssistantMessageDto[], pendingUser: AssistantMessageDto | null, live: AssistantLiveMessage | null): ChatItem[] {
     const items: ChatItem[] = messages.map((message) => ({ kind: "message", message }))
     const known = new Set(messages.map((message) => message.id))
-    if (pendingUser) items.push({ kind: "message", message: pendingUser })
+    const saved = pendingUser?.clientMessageId ? messages.some((message) => message.clientMessageId === pendingUser.clientMessageId) : false
+    if (pendingUser && !saved) items.push({ kind: "message", message: pendingUser })
     if (live && !known.has(live.id)) items.push({ kind: "live", live })
     return items
 }
 
-const keyOf = (item: ChatItem) => (item.kind === "live" ? item.live.id : item.message.id)
+/** Mensagem da pessoa: chave pelo `clientMessageId`, para a troca do otimista pela gravada não remontar o balão. */
+export const keyOf = (item: ChatItem) => (item.kind === "live" ? item.live.id : item.message.role === "user" && item.message.clientMessageId ? item.message.clientMessageId : item.message.id)
 const NEAR_BOTTOM_PX = 80
 
 interface AssistantMessageListProps {

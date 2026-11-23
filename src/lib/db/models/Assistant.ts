@@ -87,6 +87,8 @@ export interface IAssistantMessage {
     role: "user" | "assistant"
     kind: "message" | "confirmation"
     text: string
+    /** Id gerado no navegador para a mensagem da pessoa: casa o balão otimista com a gravada (sem duplicar). */
+    clientMessageId?: string | null
     parts: IAssistantPart[]
     modelMessages: string
     status: "complete" | "interrupted" | "error"
@@ -106,6 +108,7 @@ const messageSchema = new Schema<IAssistantMessage>(
         role: { type: String, enum: ["user", "assistant"], required: true },
         kind: { type: String, enum: ["message", "confirmation"], default: "message" },
         text: { type: String, default: "" },
+        clientMessageId: { type: String, default: null },
         parts: { type: Schema.Types.Mixed, default: [] },
         modelMessages: { type: String, default: "[]" },
         status: { type: String, enum: ["complete", "interrupted", "error"], default: "complete" },
