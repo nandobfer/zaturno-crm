@@ -29,6 +29,7 @@ import {
   DEFAULT_TRANSCRIPTION_FEATURE,
 } from '@/features/ai/schemas'
 import { buildAuthContext } from '@/lib/auth/context'
+import { DEFAULT_ASSISTANT_AVATAR } from '@/features/assistant/avatar'
 import { makeUser } from '../../helpers/auth'
 
 const DEFAULTS: Record<(typeof AI_FEATURE_IDS)[number], unknown> = {
@@ -83,6 +84,14 @@ describe('API de usos de IA', () => {
     mocks.getAuthContext.mockResolvedValue(buildAuthContext(makeUser([])))
     const res = await put('garimpeiro', { enabled: true })
     expect(res.status).toBe(403)
+    expect(mocks.saveAiFeature).not.toHaveBeenCalled()
+  })
+
+  it('avatar do assistente com campo desconhecido ou fora da faixa responde 400 e não grava', async () => {
+    const unknown = await put('assistant', { ...DEFAULT_ASSISTANT_FEATURE, avatar: { ...DEFAULT_ASSISTANT_AVATAR, extra: 1 } })
+    expect(unknown.status).toBe(400)
+    const range = await put('assistant', { ...DEFAULT_ASSISTANT_FEATURE, avatar: { ...DEFAULT_ASSISTANT_AVATAR, size: 999 } })
+    expect(range.status).toBe(400)
     expect(mocks.saveAiFeature).not.toHaveBeenCalled()
   })
 })

@@ -37,6 +37,14 @@ import {
     TRANSCRIPTION_TIMEOUT_MIN,
 } from "./constants"
 import { ASSISTANT_DEFAULT_FAB_COLOR, ASSISTANT_DEFAULT_NAME, ASSISTANT_FAB_COLORS, ASSISTANT_NAME_MAX, ASSISTANT_TITLE_INSTRUCTIONS_MAX, DEFAULT_ASSISTANT_INSTRUCTIONS, DEFAULT_ASSISTANT_TITLE_INSTRUCTIONS } from "@/features/assistant/constants"
+import {
+    ASSISTANT_AVATAR_BACKGROUNDS,
+    ASSISTANT_AVATAR_FIELD_LABELS,
+    ASSISTANT_AVATAR_LIMITS,
+    ASSISTANT_AVATAR_RINGS,
+    DEFAULT_ASSISTANT_AVATAR,
+    type AssistantAvatarSettings,
+} from "@/features/assistant/avatar"
 
 /**
  * Provedor/modelo de reserva (fallback) de um seletor: tentado uma vez quando o principal falha no
@@ -159,6 +167,53 @@ export const assistantTitleModelSchema = z.object({
     variant: z.string().trim().max(50).nullable(),
 })
 
+const avatarNumber = (limits: { readonly min: number; readonly max: number }) =>
+    z
+        .number({ error: "Informe um número" })
+        .int("Use um número inteiro")
+        .min(limits.min, `Mínimo ${limits.min}`)
+        .max(limits.max, `Máximo ${limits.max}`)
+
+/** Avatar das respostas (ZC-32): o mesmo schema na tela, na API e na importação do JSON. `.strict()`. */
+export const assistantAvatarSchema = z
+    .strictObject({
+        size: avatarNumber(ASSISTANT_AVATAR_LIMITS.size),
+        markWidth: avatarNumber(ASSISTANT_AVATAR_LIMITS.markWidth),
+        gap: avatarNumber(ASSISTANT_AVATAR_LIMITS.gap),
+        offsetY: avatarNumber(ASSISTANT_AVATAR_LIMITS.offsetY),
+        background: z.enum(ASSISTANT_AVATAR_BACKGROUNDS, { error: "Escolha o fundo do círculo" }),
+        ring: z.enum(ASSISTANT_AVATAR_RINGS, { error: "Escolha o contorno do círculo" }),
+        opacity: avatarNumber(ASSISTANT_AVATAR_LIMITS.opacity),
+    })
+    .describe("Avatar das respostas do assistente")
+
+export type AssistantAvatarJsonResult = { ok: true; avatar: AssistantAvatarSettings } | { ok: false; errors: string[] }
+
+/**
+ * Importa o avatar em JSON: objeto obrigatório, chaves ausentes assumem o padrão e chave desconhecida ou
+ * valor fora da faixa geram erro por campo. JSON inválido não altera nada (a tela só aplica o `ok`).
+ */
+export function parseAssistantAvatarJson(text: string): AssistantAvatarJsonResult {
+    let value: unknown
+    try {
+        value = JSON.parse(text)
+    } catch {
+        return { ok: false, errors: ["JSON inválido: confira aspas, vírgulas e chaves."] }
+    }
+    if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, errors: ["Envie um objeto JSON com os campos do avatar."] }
+    const parsed = assistantAvatarSchema.safeParse({ ...DEFAULT_ASSISTANT_AVATAR, ...(value as Record<string, unknown>) })
+    if (!parsed.success)
+        return {
+            ok: false,
+            errors: parsed.error.issues.map((issue) => {
+                const field = issue.path[0]
+                const label = typeof field === "string" ? ASSISTANT_AVATAR_FIELD_LABELS[field as keyof AssistantAvatarSettings] : undefined
+                return label ? `${label}: ${issue.message}` : `Avatar: ${issue.message}`
+            }),
+        }
+    return { ok: true, avatar: parsed.data }
+}
+
 /**
  * Uso "Agente Assistente" (ZC-20) — mesmo schema na tela e na API. Guarda as ferramentas DESLIGADAS (ferramenta
  * nova nasce ligada) e os ajustes de confirmação por ferramenta (ausente = padrão pelo risco).
@@ -168,6 +223,7 @@ export const assistantFeatureSchema = z
         ...modelFields,
         displayName: z.string().trim().min(1, "Informe o nome de exibição").max(ASSISTANT_NAME_MAX, `Até ${ASSISTANT_NAME_MAX} caracteres`),
         fabColor: z.enum(ASSISTANT_FAB_COLORS, { error: "Escolha a cor do botão" }),
+        avatar: assistantAvatarSchema,
         title: assistantTitleModelSchema,
         titleInstructions: z.string().trim().min(1, "Informe as instruções do título").max(ASSISTANT_TITLE_INSTRUCTIONS_MAX, "Até 4.000 caracteres"),
         disabledTools: z.array(z.string().trim().min(1).max(120)).max(500),
@@ -193,6 +249,7 @@ export const DEFAULT_ASSISTANT_FEATURE: AssistantFeatureSettings = {
     fallback: null,
     displayName: ASSISTANT_DEFAULT_NAME,
     fabColor: ASSISTANT_DEFAULT_FAB_COLOR,
+    avatar: DEFAULT_ASSISTANT_AVATAR,
     title: { provider: null, model: null, variant: null },
     titleInstructions: DEFAULT_ASSISTANT_TITLE_INSTRUCTIONS,
     disabledTools: [],

@@ -2,14 +2,16 @@
 
 import { memo } from "react"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
-import { AlertTriangle, Bot, CircleSlash, RotateCw, ShieldCheck } from "lucide-react"
+import { AlertTriangle, CircleSlash, RotateCw, ShieldCheck } from "lucide-react"
 import { Markdown } from "@/components/crm/markdown"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { groupAssistantParts } from "../../activity"
+import { DEFAULT_ASSISTANT_AVATAR, type AssistantAvatarSettings } from "../../avatar"
 import { friendlyError } from "../../friendly"
 import type { AssistantMessageDto, AssistantPart } from "../../types"
 import { AssistantActivityLine } from "./AssistantActivityLine"
+import { AssistantAvatar } from "./AssistantAvatar"
 import { AssistantFileCard } from "./AssistantFileCard"
 import { AssistantStepCard } from "./AssistantStepCard"
 
@@ -39,20 +41,20 @@ interface AssistantMessageProps {
     streaming?: boolean
     thinking?: boolean
     message?: AssistantMessageDto | null
+    /** Avatar configurado na integração; sem ele (teste isolado), o padrão de fábrica. */
+    avatar?: AssistantAvatarSettings
     onDecide?: (actionId: string, decision: "confirm" | "cancel") => void
     deciding?: boolean
     onRetry?: () => void
 }
 
-function AssistantMessageView({ parts, streaming, thinking, message, onDecide, deciding, onRetry }: AssistantMessageProps) {
+function AssistantMessageView({ parts, streaming, thinking, message, avatar = DEFAULT_ASSISTANT_AVATAR, onDecide, deciding, onRetry }: AssistantMessageProps) {
     const segments = groupAssistantParts(parts)
     const empty = segments.length === 0
     const lastKind = segments.at(-1)?.kind
     return (
-        <motion.div {...bubble} className="flex gap-2.5 pb-4">
-            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/20 text-primary ring-1 ring-primary/40" aria-hidden>
-                <Bot className="h-4 w-4" />
-            </span>
+        <motion.div {...bubble} className="flex pb-4" style={{ gap: avatar.gap }}>
+            <AssistantAvatar avatar={avatar} />
             <div className="min-w-0 flex-1 space-y-2">
                 {segments.map((segment, index) => {
                     const last = index === segments.length - 1

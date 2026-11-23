@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils"
 import { ASSISTANT_DEFAULT_FAB_COLOR, ASSISTANT_FAB_DRAG_THRESHOLD, ASSISTANT_FAB_KEY_STEP, ASSISTANT_FAB_MARGIN, ASSISTANT_MOBILE_MAX, isAssistantShortcut, type AssistantFabColor } from "../constants"
 import { moveFabByKey, positionFromRect } from "../fab-position"
 import { useAssistantRealtime, useAssistantSessions, useAssistantStatus } from "../hooks/useAssistantSessions"
+import { useAssistantAppearanceRealtime } from "../hooks/useAssistantAppearanceRealtime"
 import { useFabPosition } from "../hooks/useFabPosition"
 import { AssistantMark } from "./AssistantMark"
 import { AssistantSurface } from "./AssistantSurface"
@@ -29,6 +30,7 @@ const FAB_VARIANTS = { rest: { scale: 1 }, hover: { scale: 1.04 }, tap: { scale:
 const GLOW_VARIANTS = { rest: { opacity: 0 }, hover: { opacity: 0.55 }, tap: { opacity: 0.55 }, drag: { opacity: 0.85 } }
 export function AssistantFab() {
     const status = useAssistantStatus()
+    useAssistantAppearanceRealtime()
     const visible = Boolean(status.data && (status.data.available || status.data.canConfigure))
     if (!visible || !status.data) return null
     return <AssistantFabButton displayName={status.data.displayName} fabColor={status.data.fabColor ?? ASSISTANT_DEFAULT_FAB_COLOR} canConfigure={status.data.canConfigure} available={status.data.available} />
