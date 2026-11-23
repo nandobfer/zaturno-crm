@@ -18,3 +18,5 @@ export const LEARNING_CATALOG_CHANNEL = "private-learning-catalog"
 
 /** Tema da plataforma (integração "Tema"): qualquer usuário autenticado; payload `{ version }`. */
 export const PLATFORM_THEME_CHANNEL = "private-platform-theme"
+/** Aparência do Agente Assistente (avatar das respostas): qualquer usuário autenticado; payload vazio. */
+export const ASSISTANT_APPEARANCE_CHANNEL = "private-assistant"

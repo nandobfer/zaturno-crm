@@ -8,6 +8,7 @@ import { framerMotionMock } from '../../helpers/framer-motion'
 vi.mock('framer-motion', () => framerMotionMock())
 
 import { AssistantMessage, UserMessage } from '@/features/assistant/components/chat/AssistantMessageItem'
+import type { AssistantAvatarSettings } from '@/features/assistant/avatar'
 import type { AssistantMessageDto, AssistantStepPart } from '@/features/assistant/types'
 
 afterEach(cleanup)
@@ -122,5 +123,41 @@ describe('passos numa linha única (ZC-25)', () => {
     const { rerender } = render(<AssistantMessage parts={[step('s1', 'Consultando clientes', { state: 'running' })]} streaming />)
     rerender(<AssistantMessage parts={[step('s1', 'Consultando clientes'), step('s2', 'Consultando a agenda', { state: 'running' })]} streaming />)
     expect(screen.getAllByTestId('assistant-activity-label')).toHaveLength(1)
+  })
+})
+
+describe('avatar das respostas com a marca do Zaturno (ZC-32)', () => {
+  it('toda resposta mostra a marca, nunca o robô, em streaming, concluída, interrompida e com erro', () => {
+    const { container, rerender } = render(<AssistantMessage parts={[step('s1', 'Consultando clientes', { state: 'running' })]} streaming />)
+    expect(screen.getByTestId('assistant-avatar')).toBeTruthy()
+    expect(screen.getByTestId('assistant-mark')).toBeTruthy()
+    expect(container.querySelector('.lucide-bot')).toBeNull()
+
+    rerender(<AssistantMessage parts={[step('s2', 'Consultando clientes')]} />)
+    expect(screen.getByTestId('assistant-avatar')).toBeTruthy()
+
+    rerender(<AssistantMessage parts={[]} message={message({ status: 'interrupted', errorCode: 'interrupted' })} />)
+    expect(screen.getByTestId('assistant-avatar')).toBeTruthy()
+
+    rerender(<AssistantMessage parts={[]} message={message({ status: 'error', errorCode: 'provider' })} />)
+    expect(screen.getByTestId('assistant-avatar')).toBeTruthy()
+    expect(container.querySelector('.lucide-bot')).toBeNull()
+  })
+
+  it('aplica tamanho, espaçamentos, opacidade e fundo configurados; o avatar segue decorativo', () => {
+    const avatar: AssistantAvatarSettings = { size: 40, markWidth: 90, gap: 4, offsetY: -2, background: 'strong', ring: 'none', opacity: 70 }
+    const { container } = render(<AssistantMessage parts={[step('s1', 'Consultando clientes')]} avatar={avatar} />)
+    const row = container.firstElementChild as HTMLElement
+    expect(row.style.gap).toBe('4px')
+    const el = screen.getByTestId('assistant-avatar')
+    expect(el.getAttribute('aria-hidden')).toBe('true')
+    expect(el.style.width).toBe('40px')
+    expect(el.style.height).toBe('40px')
+    expect(el.style.marginTop).toBe('-2px')
+    expect(el.style.opacity).toBe('0.7')
+    expect(el.classList.contains('bg-primary')).toBe(true)
+    expect(el.classList.contains('ring-1')).toBe(false)
+    // Fundo "Primária" (cheio) usa a versão clara da marca, sobre fundo escuro.
+    expect(el.querySelector('[data-testid="zaturno-logo-dark"]')).not.toBeNull()
   })
 })

@@ -18,7 +18,8 @@ vi.mock('@/lib/ai/catalog', () => ({ isAiProviderConfigured: vi.fn(async (id: st
 vi.mock('@/lib/db/models/AiFeatureSettings', () => ({ AiFeatureSettings: { findOne: (query: { feature: string }) => ({ lean: async () => mocks.docs[query.feature] ?? mocks.doc }), updateOne: mocks.updateOne } }))
 
 import { DomainError } from '@/lib/auth/company-route'
-import { DEFAULT_KNOWLEDGE_READING_FEATURE, DEFAULT_SALES_AGENT_FEATURE, DEFAULT_SUMMARY_FEATURE, knowledgeReadingFeatureSchema, salesAgentFeatureSchema, summaryFeatureSchema } from '@/features/ai/schemas'
+import { DEFAULT_ASSISTANT_AVATAR } from '@/features/assistant/avatar'
+import { DEFAULT_ASSISTANT_FEATURE, DEFAULT_KNOWLEDGE_READING_FEATURE, DEFAULT_SALES_AGENT_FEATURE, DEFAULT_SUMMARY_FEATURE, knowledgeReadingFeatureSchema, salesAgentFeatureSchema, summaryFeatureSchema } from '@/features/ai/schemas'
 import { availabilityOf, clearAiFeatureCache, getAiFeature, loadAiFeature, saveAiFeature } from '@/features/ai/server/settings'
 
 const actor = { userId: 'u1' }
@@ -162,5 +163,39 @@ describe('uso "Leitura de documentos"', () => {
   it('disponibilidade recusa provedor sem leitura de arquivo', async () => {
     const blocked = await availabilityOf('knowledge-reading', { enabled: true, provider: 'deepseek', model: 'x' })
     expect(blocked).toEqual({ available: false, reason: 'DeepSeek não lê PDF nem imagem: escolha outro provedor' })
+  })
+})
+
+describe('avatar das respostas do Agente Assistente (ZC-32)', () => {
+  it('documento antigo sem avatar e avatar parcial mantêm o resto da configuração', async () => {
+    const { avatar: _avatar, ...legacy } = DEFAULT_ASSISTANT_FEATURE
+    void _avatar
+    mocks.docs['assistant'] = { settings: { ...legacy, displayName: 'Agente Oberon' }, updatedAt: new Date() }
+    const old = await loadAiFeature('assistant')
+    expect(old.isDefault).toBe(false)
+    expect(old.settings.displayName).toBe('Agente Oberon')
+    expect(old.settings.avatar).toEqual(DEFAULT_ASSISTANT_AVATAR)
+
+    mocks.docs['assistant'] = { settings: { ...DEFAULT_ASSISTANT_FEATURE, displayName: 'Agente Oberon', avatar: { size: 40 } }, updatedAt: new Date() }
+    clearAiFeatureCache()
+    const partial = await loadAiFeature('assistant')
+    expect(partial.isDefault).toBe(false)
+    expect(partial.settings.displayName).toBe('Agente Oberon')
+    expect(partial.settings.avatar).toEqual({ ...DEFAULT_ASSISTANT_AVATAR, size: 40 })
+  })
+
+  it('salvar o avatar publica no canal global de aparência; salvar o mesmo avatar não repete o evento', async () => {
+    mocks.doc = { settings: DEFAULT_ASSISTANT_FEATURE, updatedAt: new Date() }
+    mocks.publish.mockClear()
+    await saveAiFeature('assistant', { ...DEFAULT_ASSISTANT_FEATURE, avatar: { ...DEFAULT_ASSISTANT_AVATAR, size: 36 } }, actor)
+    expect(mocks.publish).toHaveBeenCalledWith(['private-assistant'], 'assistant-appearance-updated', {})
+
+    // A próxima carga já vê o avatar salvo; salvar o mesmo avatar não repete o evento.
+    mocks.doc = { settings: { ...DEFAULT_ASSISTANT_FEATURE, avatar: { ...DEFAULT_ASSISTANT_AVATAR, size: 36 } }, updatedAt: new Date() }
+    clearAiFeatureCache()
+    mocks.publish.mockClear()
+    await saveAiFeature('assistant', { ...DEFAULT_ASSISTANT_FEATURE, avatar: { ...DEFAULT_ASSISTANT_AVATAR, size: 36 } }, actor)
+    expect(mocks.publish).not.toHaveBeenCalledWith(['private-assistant'], 'assistant-appearance-updated', {})
+    expect(mocks.publish).toHaveBeenCalledWith(['private-integration-ai'], 'ai-feature-updated', { feature: 'assistant' })
   })
 })

@@ -12,6 +12,7 @@ import type { AssistantFeatureSettings } from "@/features/ai/schemas"
 import { ProviderModelCard, type ModelErrors, type ModelValue } from "@/features/ai/components/ProviderModelCard"
 import { ProviderModelFields, type ProviderModelChoiceValue } from "@/features/ai/components/ProviderModelFields"
 import { ASSISTANT_FAB_COLOR_LABELS, ASSISTANT_FAB_COLORS, ASSISTANT_NAME_MAX, type AssistantFabColor } from "../../constants"
+import { AssistantAvatarSection } from "./AssistantAvatarSection"
 
 const FAB_COLOR_OPTIONS = ASSISTANT_FAB_COLORS.map((color) => ({ value: color, label: ASSISTANT_FAB_COLOR_LABELS[color] }))
 
@@ -45,6 +46,8 @@ export function AssistantGeneralSection({ form, providers, modelValue, setModel,
                     </Field>
                 </div>
             </Card>
+
+            <AssistantAvatarSection form={form} readOnly={readOnly} />
 
             <ProviderModelCard value={modelValue} onChange={setModel} providers={providers} errors={modelErrors} requireTools readOnly={readOnly} />
 

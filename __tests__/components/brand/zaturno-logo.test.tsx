@@ -33,6 +33,13 @@ describe("logo Zaturno (arquivos da integração Tema)", () => {
         expect(img.getAttribute("height")).toBe("32")
     })
 
+    it("superfície decorativa pequena pode passar o próprio piso (avatar do assistente)", () => {
+        render(<ZaturnoLogo variant="symbol" tone="negative" height={16} minHeight={0} />)
+        const img = screen.getByAltText("Zaturno")
+        expect(img.getAttribute("height")).toBe("16")
+        expect(img.getAttribute("width")).toBe(String(Math.round((16 * 882) / 555)))
+    })
+
     it("logo enviado sem versão para fundo claro: no fundo claro, o enviado escurecido (não some no branco)", () => {
         withBrand(<ZaturnoLogo variant="horizontal" tone="positive" />, { logoNome: "2026-11-20T10:00:00.000Z" })
         const img = screen.getByAltText("Zaturno")

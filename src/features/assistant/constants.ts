@@ -58,6 +58,8 @@ export const ASSISTANT_SESSION_UPDATED_EVENT = "assistant-session-updated"
 export const ASSISTANT_SESSION_DELETED_EVENT = "assistant-session-deleted"
 /** Evento no canal da integração de IA quando MCPs ou skills do assistente mudam. */
 export const ASSISTANT_CATALOG_UPDATED_EVENT = "assistant-catalog-updated"
+/** Evento no canal global `private-assistant` quando a aparência do assistente muda (avatar das respostas). */
+export const ASSISTANT_APPEARANCE_UPDATED_EVENT = "assistant-appearance-updated"
 
 export const ASSISTANT_AUDIT_ENTITY = "AgenteAssistente"
 

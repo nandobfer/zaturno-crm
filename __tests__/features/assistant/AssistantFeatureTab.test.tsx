@@ -69,6 +69,16 @@ describe('aba "Agente Assistente" em Integrações › Inteligência artificial'
     expect(vi.mocked(api.put)).toHaveBeenCalledWith('/ai/features/assistant', expect.objectContaining({ fabColor: 'primary' }))
   })
 
+  it('Geral: avatar das respostas com os padrões, e o salvar leva os campos', async () => {
+    renderTab()
+    expect(await screen.findByRole('heading', { name: 'Avatar das respostas' })).toBeTruthy()
+    const size = (await screen.findByLabelText('Tamanho do avatar (px)')) as HTMLInputElement
+    expect(size.value).toBe('28')
+    fireEvent.change(size, { target: { value: '36' } })
+    fireEvent.click(screen.getByRole('button', { name: /Salvar/ }))
+    await waitFor(() => expect(vi.mocked(api.put)).toHaveBeenCalledWith('/ai/features/assistant', expect.objectContaining({ avatar: expect.objectContaining({ size: 36 }) })))
+  })
+
   it('sem integrations.ai.edit (somente leitura): o nome não é editável', async () => {
     renderTab(true)
     expect(((await screen.findByLabelText('Nome de exibição')) as HTMLInputElement).disabled).toBe(true)

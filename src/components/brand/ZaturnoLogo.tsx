@@ -26,14 +26,19 @@ interface ZaturnoLogoProps {
     tone?: "positive" | "negative" | "auto"
     /** Altura em px. */
     height?: number
+    /**
+     * Piso de altura do símbolo (padrão 32 px, o mínimo legível). Superfícies decorativas pequenas — como o
+     * avatar das respostas do assistente — podem passar o próprio piso (0 = sem piso).
+     */
+    minHeight?: number
     className?: string
     priority?: boolean
 }
 
-export function ZaturnoLogo({ variant = "crm", tone = "positive", height = 40, className, priority }: ZaturnoLogoProps) {
+export function ZaturnoLogo({ variant = "crm", tone = "positive", height = 40, minHeight = MIN_SYMBOL_HEIGHT, className, priority }: ZaturnoLogoProps) {
     const urls = usePlatformBrand()
     const logo = VARIANTS[variant]
-    const h = variant === "symbol" ? Math.max(height, MIN_SYMBOL_HEIGHT) : height
+    const h = variant === "symbol" ? Math.max(height, minHeight) : height
     const width = Math.round(h * logo.ratio)
     const onDark = urls[logo.onDark]
     const onLight = urls[logo.onLight]

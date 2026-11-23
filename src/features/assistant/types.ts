@@ -5,6 +5,7 @@
  */
 
 import type { AssistantFabColor } from "./constants"
+import type { AssistantAvatarSettings } from "./avatar"
 import type { HighlightAction } from "@/features/guides/types"
 
 export type AssistantSessionStatus = "idle" | "running" | "awaiting_confirmation" | "error"
@@ -110,6 +111,8 @@ export interface AssistantStatusDto {
     displayName: string
     /** Fundo do FAB e do disco da marca no chat vazio. */
     fabColor: AssistantFabColor
+    /** Identidade do avatar das respostas (marca, círculo e espaçamentos). */
+    avatar: AssistantAvatarSettings
     /** Mostra o botão de configuração (`integrations.ai.edit`). */
     canConfigure: boolean
 }

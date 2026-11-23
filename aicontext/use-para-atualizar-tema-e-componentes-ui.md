@@ -135,8 +135,11 @@ visual.
   tone="negative"`, 32 px, o mínimo do símbolo), sobre o fundo escolhido na integração do assistente (preto ou o
   gradiente da marca, `--primary`). Nunca ícone genérico do lucide (`Bot`) nem o favicon `icone` (tem fundo
   quadrado). Sem envio no Tema, vale o arquivo de fábrica. A imagem é decorativa (`aria-hidden`): o nome acessível é
-  o do botão. A mesma marca substitui o robô no cabeçalho do chat (`tone="auto"`, sobre a superfície do tema) e no
-  chat vazio (disco na cor do FAB).
+  o do botão. A mesma marca substitui o robô no cabeçalho do chat (`tone="auto"`, sobre a superfície do tema), no
+  chat vazio (disco na cor do FAB) e no **avatar das respostas** (ZC-32, `AssistantAvatar`), que é configurável em
+  Integrações › IA › Agente Assistente › Geral (tamanho, marca, espaçamentos, fundo/contorno e opacidade; padrão
+  28 px, marca de 15 px). Nessa superfície decorativa a marca é dimensionada pela largura e pode ficar abaixo do
+  piso de 32 px: `ZaturnoLogo` aceita `minHeight` (padrão 32, preservado nos demais usos) e o avatar passa 0.
 
 ## Tema de cada pessoa
 

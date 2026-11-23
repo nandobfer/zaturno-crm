@@ -3,9 +3,10 @@
 import { useEffect, useMemo, useRef, type ReactNode } from "react"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ErrorState } from "@/components/feedback/ErrorState"
-import { useAssistantSession } from "../../hooks/useAssistantSessions"
+import { useAssistantSession, useAssistantStatus } from "../../hooks/useAssistantSessions"
 import { useAssistantTurn } from "../../hooks/useAssistantTurn"
 import { ReportDownloadContext } from "../../hooks/useReportDownload"
+import { DEFAULT_ASSISTANT_AVATAR } from "../../avatar"
 import { AssistantComposer } from "./AssistantComposer"
 import { AssistantEmptyChat } from "./AssistantEmptyChat"
 import { AssistantMessageList, buildChatItems } from "./AssistantMessageList"
@@ -28,6 +29,9 @@ interface AssistantChatProps {
 /** Conversa aberta (cópia do `OpexChat`): mensagens, resposta ao vivo, confirmações e o campo. */
 export function AssistantChat({ sessionId, displayName, slug, initialText, unavailableReason, guide, embedded, emptyState }: AssistantChatProps) {
     const detail = useAssistantSession(sessionId)
+    // Mesma query do FAB: o avatar configurado na integração chega sem requisição nova.
+    const status = useAssistantStatus()
+    const avatar = status.data?.avatar ?? DEFAULT_ASSISTANT_AVATAR
     const turn = useAssistantTurn(sessionId, slug, { guide, embedded })
     const sentInitial = useRef(false)
 
@@ -59,7 +63,7 @@ export function AssistantChat({ sessionId, displayName, slug, initialText, unava
                 ) : items.length === 0 ? (
                     <AssistantEmptyChat displayName={displayName} onPick={(text) => void turn.send(text)} disabled={Boolean(unavailableReason) || running} />
                 ) : (
-                    <AssistantMessageList displayName={displayName} items={items} busy={running} onDecide={(actionId, decision) => void turn.decide(actionId, decision)} onRetry={(text) => void turn.send(text)} />
+                    <AssistantMessageList displayName={displayName} avatar={avatar} items={items} busy={running} onDecide={(actionId, decision) => void turn.decide(actionId, decision)} onRetry={(text) => void turn.send(text)} />
                 )}
                 {remoteRunning && !turn.running && <p className="px-4 pb-1 text-[11px] text-muted-foreground" role="status">Respondendo em outra aba…</p>}
                 <AssistantComposer displayName={displayName} running={running} onSend={(text) => void turn.send(text)} onStop={turn.stop} disabledReason={unavailableReason} />

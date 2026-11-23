@@ -6,8 +6,11 @@ import { DomainError } from "@/lib/auth/company-route"
 import { isAiProviderConfigured } from "@/lib/ai/catalog"
 import { getAiProvider, transcriptionModesOf, type AiProviderId, type AiTranscriptionMode } from "@/lib/ai/providers"
 import { loggerFor } from "@/lib/logger"
+import { ASSISTANT_APPEARANCE_CHANNEL } from "@/lib/pusher/channel-names"
 import { integrationChannel, publishToChannels } from "@/lib/pusher/channels"
 import { runAfterResponse } from "@/lib/after-response"
+import { normalizeAssistantAvatar } from "@/features/assistant/avatar"
+import { ASSISTANT_APPEARANCE_UPDATED_EVENT } from "@/features/assistant/constants"
 import { AI_AUDIT_ENTITY, AI_FEATURE_LABELS, AI_FEATURE_UPDATED_EVENT, GARIMPEIRO_AI_FEATURES, GARIMPEIRO_GLOBAL_OFF_REASON, type AiFeatureId } from "../constants"
 import {
     assistantFeatureSchema,
@@ -64,6 +67,16 @@ const FEATURES: { [F in AiFeatureId]: FeatureDef<AiFeatureSettingsOf<F>> } = {
 
 type SettingsOf<F extends AiFeatureId> = AiFeatureSettingsOf<F>
 
+/**
+ * Preenche/completa o avatar do assistente antes de validar: um documento antigo ou parcial não pode derrubar
+ * o resto da configuração do uso (o merge de cima troca o objeto inteiro). Nos demais usos, o valor passa como veio.
+ */
+function withAssistantAvatarDefaults(feature: AiFeatureId, value: unknown): unknown {
+    if (feature !== "assistant" || !value || typeof value !== "object" || Array.isArray(value)) return value
+    const record = value as Record<string, unknown>
+    return { ...record, avatar: normalizeAssistantAvatar(record.avatar) }
+}
+
 const CACHE_MS = 15_000
 const cache = new Map<AiFeatureId, { at: number; value: { settings: unknown; isDefault: boolean; updatedAt: Date | null } }>()
 
@@ -81,7 +94,7 @@ export async function loadAiFeature<F extends AiFeatureId>(feature: F): Promise<
     if (!doc) value = { settings: feature === "knowledge-reading" ? ((await knowledgeReadingDefaults()) as SettingsOf<F>) : def.defaults, isDefault: true, updatedAt: null }
     else {
         // Campos novos entram com o padrão; documento corrompido cai no padrão (com log).
-        const parsed = def.schema.safeParse(withFallbackDefaults({ ...def.defaults, ...doc.settings }))
+        const parsed = def.schema.safeParse(withAssistantAvatarDefaults(feature, withFallbackDefaults({ ...def.defaults, ...doc.settings })))
         if (!parsed.success) loggerFor({ module: "ai", feature }).warn({ issues: parsed.error.issues.length }, "[ai] Configuração salva inválida; usando o padrão")
         value = parsed.success ? { settings: parsed.data, isDefault: false, updatedAt: doc.updatedAt } : { settings: def.defaults, isDefault: true, updatedAt: doc.updatedAt }
     }
@@ -157,7 +170,7 @@ async function assertJevReady(next: SalesAgentFeatureSettings, before: SalesAgen
 
 export async function saveAiFeature<F extends AiFeatureId>(feature: F, input: SettingsOf<F>, actor: { userId: string; authId?: string }): Promise<AiFeatureDto<SettingsOf<F>>> {
     const def = FEATURES[feature] as FeatureDef<SettingsOf<F>>
-    const next = def.schema.parse(withFallbackDefaults(input))
+    const next = def.schema.parse(withAssistantAvatarDefaults(feature, withFallbackDefaults(input)))
     const before = await loadAiFeature(feature)
     if (feature === "sales-agent") await assertJevReady(next as SalesAgentFeatureSettings, before.settings as SalesAgentFeatureSettings)
     if (feature === "assistant") {
@@ -186,10 +199,15 @@ export async function saveAiFeature<F extends AiFeatureId>(feature: F, input: Se
     })
     await publishToChannels([integrationChannel("ai")], AI_FEATURE_UPDATED_EVENT, { feature })
     if (feature === "assistant") {
-        const name = (next as AssistantFeatureSettings).displayName
+        const beforeAssistant = before.settings as AssistantFeatureSettings
+        const nextAssistant = next as AssistantFeatureSettings
+        // Avatar das respostas: qualquer sessão com o chat aberto relê o status (canal global, sem dado de empresa).
+        if (JSON.stringify(normalizeAssistantAvatar(beforeAssistant.avatar)) !== JSON.stringify(normalizeAssistantAvatar(nextAssistant.avatar)))
+            await publishToChannels([ASSISTANT_APPEARANCE_CHANNEL], ASSISTANT_APPEARANCE_UPDATED_EVENT, {})
+        const name = nextAssistant.displayName
         // O nome de exibição acompanha o agente no Engramind (o slug nunca muda); falha só vai para o log e a
         // próxima configuração automática reaplica.
-        if (name !== (before.settings as AssistantFeatureSettings).displayName)
+        if (name !== beforeAssistant.displayName)
             runAfterResponse("assistant-agent-name", async () => {
                 const { syncAssistantAgentName } = await import("@/features/engramind/server/bootstrap")
                 await syncAssistantAgentName(name)

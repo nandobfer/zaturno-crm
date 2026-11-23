@@ -13,6 +13,8 @@
  *   payload mínimo `{ tipo, cursoId? }`, sem progresso).
  * - `private-platform-theme`: qualquer usuário autenticado (Tema da plataforma; canal GLOBAL, payload
  *   `{ version }`: a tela recarrega o layout com a cor e os logos novos).
+ * - `private-assistant`: qualquer usuário autenticado (aparência do Agente Assistente; canal GLOBAL, payload
+ *   vazio: o chat relê o status e o avatar das respostas muda).
  *
  * `companyId` é lido do NOME do canal e conferido contra os vínculos; nada vem do corpo.
  */
@@ -22,7 +24,7 @@ import type { AuthContext, CompanyContext } from "@/lib/auth/context"
 import { getIntegrationDef, isIntegrationId } from "@/lib/integrations/catalog"
 import type { PermissionKey } from "@/lib/permissions/catalog"
 import { scopes } from "@/lib/permissions/scopes"
-import { LEARNING_CATALOG_CHANNEL, LEARNING_CHANNEL, PLATFORM_THEME_CHANNEL } from "./channel-names"
+import { ASSISTANT_APPEARANCE_CHANNEL, LEARNING_CATALOG_CHANNEL, LEARNING_CHANNEL, PLATFORM_THEME_CHANNEL } from "./channel-names"
 
 export const COMPANY_RESOURCE_VIEW_KEYS: readonly PermissionKey[] = [
     "dashboard.view",
@@ -50,6 +52,7 @@ export type ParsedChannel =
     | { kind: "learning" }
     | { kind: "learning-catalog" }
     | { kind: "platform-theme" }
+    | { kind: "assistant-appearance" }
     | { kind: "unknown" }
 
 const OBJECT_ID = "[a-f0-9]{24}"
@@ -61,6 +64,7 @@ export function parseChannel(channel: string): ParsedChannel {
     if (channel === LEARNING_CHANNEL) return { kind: "learning" }
     if (channel === LEARNING_CATALOG_CHANNEL) return { kind: "learning-catalog" }
     if (channel === PLATFORM_THEME_CHANNEL) return { kind: "platform-theme" }
+    if (channel === ASSISTANT_APPEARANCE_CHANNEL) return { kind: "assistant-appearance" }
     let match = COMPANY_ALL.exec(channel)
     if (match) return { kind: "company-all", companyId: match[1]! }
     match = COMPANY_BRANCH.exec(channel)
@@ -101,6 +105,7 @@ export async function isChannelAuthorized(
             return auth.can("learning.manage")
         case "learning-catalog":
         case "platform-theme":
+        case "assistant-appearance":
             return true
         // Permissões e escopos DENTRO da empresa (`ctx.auth`): perfis por empresa (ZC-17) e a concessão do plano a quem
         // criou a empresa no autocadastro (ZC-23, D24).

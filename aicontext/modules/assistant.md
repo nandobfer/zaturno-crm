@@ -31,6 +31,7 @@ tela e na API.
 | `enabled` | Nasce **desligado**. Para ligar, exige provedor e modelo |
 | `displayName` | Obrigatório, até 40 caracteres, padrão "Agente Titania". Mudou: o nome do agente no Engramind acompanha (`syncAssistantAgentName`, depois da resposta); o slug nunca muda |
 | `fabColor` | Fundo do FAB (e do disco da marca no chat vazio): `black` (padrão, "Preto") ou `primary` ("Cor primária", gradiente da cor da marca). Configuração salva antes do campo lê o padrão. Escolhido em Geral › Identidade (`OptionTabs`); vai para a tela por `GET /api/assistant/status` → `fabColor`, e salvar a aba atualiza o FAB na hora |
+| `avatar` | Identidade do avatar das respostas (ZC-32): `size`, `markWidth`, `gap`, `offsetY`, `background`, `ring` e `opacity`. Card **Avatar das respostas** em Geral, com prévia dos valores não salvos, voltar ao padrão e exportar/importar JSON. Vai para o chat por `GET /api/assistant/status` → `avatar`; mudou, o canal global `private-assistant` avisa todas as sessões |
 | `provider`/`model`/`variant`/`temperature`/`maxOutputTokens`/`fallback` | Iguais aos demais usos. Só aceita provedor que executa ferramentas (`supportsTools`), inclusive na reserva |
 | `title` + `titleInstructions` | Subagente de título e resumo (`provider: null` = usa o principal) |
 | `instructions` | Instruções-base, até 8.000 caracteres |
@@ -39,11 +40,31 @@ tela e na API.
 
 Ferramenta desconhecida em `disabledTools` ou em `confirmationOverrides` → 400 `ASSISTANT_TOOL_NOT_FOUND`.
 
+### Avatar das respostas (ZC-32)
+
+O avatar à esquerda de toda resposta do agente é o `AssistantAvatar` (`components/chat/AssistantAvatar.tsx`): o `AssistantMark` dentro de um círculo configurável. A configuração fica no card **Avatar das respostas** (Geral › Identidade) e vale para todas as pessoas e empresas.
+
+| Campo | Regra | Padrão (medida do avatar anterior) |
+|---|---|---|
+| `size` | Diâmetro do círculo, em px (24–64) | **28** (`h-7 w-7`) |
+| `markWidth` | Largura da marca, em % do avatar (40–100) | **85** (marca ≈ 24×15 px) |
+| `gap` | Distância até o balão, em px (0–16) | **10** (`gap-2.5`) |
+| `offsetY` | Deslocamento vertical, em px (−8–8) | **2** (`mt-0.5`) |
+| `background` | Fundo do círculo: `soft` ("Primária suave"), `strong` ("Primária"), `surface` ("Superfície") ou `none` ("Sem fundo") | **`soft`** (`bg-primary/20`) |
+| `ring` | Contorno: `subtle` ("Suave"), `strong` ("Forte") ou `none` ("Sem contorno") | **`subtle`** (`ring-1 ring-primary/40`) |
+| `opacity` | Opacidade do avatar, em % (40–100) | **100** |
+
+- A marca é o Ícone transparente do Tema. `background: strong` usa a versão clara (`tone="negative"`); os demais acompanham o tema (`auto`), como o cabeçalho. A altura da marca vem da largura (`avatarMarkHeight`), nunca é cortada; acima de ~85% as pontas do anel podem passar do disco (a prévia mostra).
+- O símbolo tem mínimo de 32 px por legibilidade, mas o avatar é uma **exceção explícita** desta superfície decorativa: `ZaturnoLogo` aceita `minHeight` (padrão 32, preservado em todos os outros usos) e o avatar passa 0. No padrão a marca fica com 15 px; aumentando `size`/`markWidth` ela chega aos 32 px (≈ 56 px com 85%, ou 64 px com 100%).
+- A prévia usa os valores **ainda não salvos**. **Voltar ao padrão** restaura os sete campos. **Exportar JSON** mostra o que está no formulário; **Importar JSON** valida com o mesmo schema estrito da API e da tela (`assistantAvatarSchema`): chaves ausentes assumem o padrão, chave desconhecida ou valor fora da faixa é listado por campo e nada muda; um JSON válido entra como alteração pendente (salvar para aplicar).
+- O chat lê o avatar pelo `useAssistantStatus` (mesma query do FAB). Salvar com avatar diferente publica `assistant-appearance-updated` no canal privado global `private-assistant` (qualquer usuário autenticado, payload vazio, sem dado de empresa); as sessões com o chat aberto invalidam o status e o avatar muda sem recarregar a página.
+- Em `src/features/assistant` não existe mais o ícone `Bot`: o avatar é decorativo (`aria-hidden`) e o nome acessível continua sendo o da mensagem/chat.
+
 Seções da aba (`?secao=geral|ferramentas|mcps|skills|memorias`, componente `AssistantFeatureTab`):
 
 | Seção | Conteúdo |
 |---|---|
-| **Geral** | Identidade, provedor/modelo/reserva, título e instruções |
+| **Geral** | Identidade, avatar das respostas, provedor/modelo/reserva, título e instruções |
 | **Ferramentas** | Árvore por domínio, com interruptor e "pede confirmação" por ferramenta. Mostra o risco e as permissões exigidas. **Busca** (ZC-28, `Search` do DS, `data-guide="assistente.ferramentas.busca"`): procura no título, na descrição, no nome e no rótulo do grupo, tolerando erro de digitação (fuse.js, `filterAssistantToolTree` em `tool-tree.ts`); com termo, os grupos com resultado abrem sozinhos e mostram "n encontradas"; sem resultado, "Nenhuma ferramenta encontrada" com "Limpar busca". O termo fica na URL (`?ferramenta=`, pelo `useUrlFilters` das listas, vazio omitido) e sai ao trocar de seção. O "ligar todas" do grupo vale para o grupo inteiro, mesmo com busca (o estado e a contagem `n/total` são do grupo inteiro) |
 | **MCPs** | Servidores externos |
 | **Skills** | Criar à mão ou instalar do GitHub; ligar e desligar |
@@ -240,7 +261,8 @@ O turno usa a AI SDK `streamText`, como o runner do Opex, mas **roda dentro da r
     mesmo com o FAB arrastado para o meio da tela. No celular (< 768 px), tela cheia;
   - marca do Zaturno no lugar do robô: no cabeçalho, o Ícone transparente solto (`AssistantMark tone="auto"`, 32 px,
     no tom do tema); no chat vazio, num disco de 64 px com a mesma cor do FAB (miniatura do botão). O avatar das
-    mensagens (28 px, abaixo do mínimo de 32 px do símbolo) continua com o ícone genérico;
+    respostas é o `AssistantAvatar` configurável (ver "Avatar das respostas"), com a marca em **todos** os estados
+    (streaming, concluída, interrompida e com erro), nunca o ícone genérico;
   - cabeçalho com **Ver conversas**, **Nova conversa**, **Configurar** (só com permissão), **Expandir/Recolher**
     e **Fechar**;
   - abas das conversas abertas, lembradas no navegador; fechar a aba não exclui a conversa. `openAssistantTab(id)`

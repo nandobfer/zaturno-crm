@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "framer-motion"
 import { ArrowDown } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { VirtualStack } from "@/components/crm/virtual-stack"
+import type { AssistantAvatarSettings } from "../../avatar"
 import type { AssistantLiveMessage, AssistantMessageDto } from "../../types"
 import { AssistantMessage, UserMessage } from "./AssistantMessageItem"
 
@@ -29,6 +30,7 @@ const NEAR_BOTTOM_PX = 80
 
 interface AssistantMessageListProps {
     displayName: string
+    avatar: AssistantAvatarSettings
     items: ChatItem[]
     onDecide: (actionId: string, decision: "confirm" | "cancel") => void
     busy: boolean
@@ -36,7 +38,7 @@ interface AssistantMessageListProps {
 }
 
 /** Conversa com rolagem que acompanha o fim enquanto a pessoa não sobe; "Ir para o fim" (cópia do `OpexMessageList`). */
-export function AssistantMessageList({ displayName, items, onDecide, busy, onRetry }: AssistantMessageListProps) {
+export function AssistantMessageList({ displayName, avatar, items, onDecide, busy, onRetry }: AssistantMessageListProps) {
     const scrollRef = useRef<HTMLDivElement>(null)
     const stickRef = useRef(true)
     const [showJump, setShowJump] = useState(false)
@@ -72,11 +74,11 @@ export function AssistantMessageList({ displayName, items, onDecide, busy, onRet
 
     const renderItem = (index: number) => {
         const item = items[index]!
-        if (item.kind === "live") return <AssistantMessage parts={item.live.parts} streaming thinking={item.live.thinking} onDecide={onDecide} deciding={busy} />
+        if (item.kind === "live") return <AssistantMessage parts={item.live.parts} streaming thinking={item.live.thinking} avatar={avatar} onDecide={onDecide} deciding={busy} />
         const message = item.message
         if (message.role === "user") return <UserMessage message={message} />
         const text = index === lastAssistant && message.status !== "complete" && !busy ? retryText(index) : null
-        return <AssistantMessage parts={message.parts} message={message} onDecide={onDecide} deciding={busy} onRetry={text ? () => onRetry(text) : undefined} />
+        return <AssistantMessage parts={message.parts} message={message} avatar={avatar} onDecide={onDecide} deciding={busy} onRetry={text ? () => onRetry(text) : undefined} />
     }
 
     return (
