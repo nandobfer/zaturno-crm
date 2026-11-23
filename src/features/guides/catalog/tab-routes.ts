@@ -1,6 +1,10 @@
 import type { ScreenTab } from "@/features/layout/tabs/screen-tabs"
 import { PAGE_TITLES } from "@/features/layout/page-titles"
 import { SETTINGS_SUB_TABS, SETTINGS_TABS } from "@/features/settings/tabs"
+import { PORTFOLIO_SCREEN_TABS } from "@/features/portfolio/constants"
+import { PORTFOLIOS_SCREEN_TABS } from "@/features/portfolios/constants"
+import { DASHBOARD_TABS } from "@/features/dashboard/schemas"
+import { TAB_LABEL, TAB_PERMISSION } from "@/features/dashboard/utils/tabs"
 import type { GuideRouteDef } from "./routes"
 
 /**
@@ -26,6 +30,12 @@ export interface TabRouteGroup {
 
 const SETTINGS = "/{empresa}/configuracoes"
 
+/** Tela de empresa com uma aba no caminho: `/{empresa}<path>/{aba}`. */
+const companyScreen = (path: string, titulo: string, abas: readonly ScreenTab[]): TabRouteGroup => {
+    const base = `/{empresa}${path}`
+    return { pagina: `${base}/{aba}`, base, reserva: base, titulo, escopo: "empresa", abas }
+}
+
 const SETTINGS_SUB_LABEL = (id: string) => SETTINGS_TABS.find((tab) => tab.id === id)?.label ?? id
 
 export const TAB_ROUTE_GROUPS: readonly TabRouteGroup[] = [
@@ -38,6 +48,9 @@ export const TAB_ROUTE_GROUPS: readonly TabRouteGroup[] = [
         escopo: "empresa",
         abas: abas ?? [],
     })),
+    companyScreen("/dashboard", PAGE_TITLES.dashboard, DASHBOARD_TABS.map((id) => ({ id, label: TAB_LABEL[id], permissoes: [TAB_PERMISSION[id]] }))),
+    companyScreen("/carteira", PAGE_TITLES.portfolio, PORTFOLIO_SCREEN_TABS),
+    companyScreen("/carteiras", PAGE_TITLES.portfolios, PORTFOLIOS_SCREEN_TABS),
 ]
 
 /** Rotas do catálogo geradas pelas abas, na ordem dos grupos. */

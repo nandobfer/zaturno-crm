@@ -9,6 +9,8 @@ export interface TabRouteOptions {
     legacyParam?: string
     /** Mantém a query string ao trocar de aba (filtros comuns a todas as abas, como os do Dashboard). */
     keepQuery?: boolean
+    /** Aba preferida no redirecionamento do caminho-base, se visível (ex.: a última aberta, lembrada no navegador). */
+    preferred?: string | null
 }
 
 export interface TabRoute<T extends string> {
@@ -27,13 +29,13 @@ export interface TabRoute<T extends string> {
 export function useTabRoute<T extends string>(basePath: string, visible: readonly T[] | null, requested: string | null, options: TabRouteOptions = {}): TabRoute<T> {
     const router = useRouter()
     const searchParams = useSearchParams()
-    const { legacyParam, keepQuery } = options
+    const { legacyParam, keepQuery, preferred } = options
     const active = visible && requested && visible.includes(requested as T) ? (requested as T) : null
     const legacy = legacyParam ? (searchParams?.get(legacyParam) ?? null) : null
 
     let target: string | null = null
     if (visible && visible.length > 0) {
-        const fallback = legacy && visible.includes(legacy as T) ? (legacy as T) : visible[0]!
+        const fallback = [legacy, preferred].find((value): value is T => Boolean(value) && visible.includes(value as T)) ?? visible[0]!
         const params = new URLSearchParams(searchParams?.toString() ?? "")
         if (legacyParam) params.delete(legacyParam)
         const query = params.toString()

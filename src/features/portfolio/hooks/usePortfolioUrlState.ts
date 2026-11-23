@@ -3,12 +3,15 @@
 import { useMemo } from "react"
 import { urlFilterCodecs, useUrlFilters, type UrlFilterSchema } from "@/features/cadastros/hooks/useUrlFilters"
 import { CLIENT_BOLSAO_MOTIVOS, type ClientBolsaoMotivo } from "@/features/clients/utils/client-bolsao"
-import { PORTFOLIO_ALERTS, PORTFOLIO_ORDERS, PORTFOLIO_TABS, PORTFOLIO_VIEWS, type PortfolioTab } from "../constants"
+import { usePermissions } from "@/features/users/hooks/usePermissions"
+import { visibleScreenTabs } from "@/features/layout/tabs/screen-tabs"
+import { useTabRoute } from "@/features/layout/tabs/useTabRoute"
+import { PORTFOLIO_ALERTS, PORTFOLIO_ORDERS, PORTFOLIO_SCREEN_TABS, PORTFOLIO_VIEWS, type PortfolioTab } from "../constants"
 import type { PortfolioFilters } from "./usePortfolio"
 import { IMPORTANCE_LEVELS } from "@/features/client-importance/constants"
 
 /**
- * Estado da Minha carteira na URL (padrões omitidos): a aba e os filtros de cada aba. Os filtros
+ * Estado da Minha carteira na URL (padrões omitidos): a aba (no caminho) e os filtros de cada aba. Os filtros
  * do Bolsão têm chaves próprias, para cada aba guardar os seus.
  */
 
@@ -49,14 +52,14 @@ const BOLSAO_SCHEMA: UrlFilterSchema<BolsaoTabFilters> = {
     pedido: urlFilterCodecs.string(),
 }
 
-const TAB_DEFAULTS = { aba: "carteira" as PortfolioTab }
-const TAB_SCHEMA: UrlFilterSchema<typeof TAB_DEFAULTS> = { aba: urlFilterCodecs.string(PORTFOLIO_TABS) }
-
-/** Aba ativa; sem "Ver o Bolsão", um link com `aba=bolsao` abre na carteira. */
-export function usePortfolioTab(canBolsao: boolean) {
-    const [values, setValues] = useUrlFilters(TAB_DEFAULTS, TAB_SCHEMA)
-    const tab: PortfolioTab = canBolsao ? values.aba : "carteira"
-    return { tab, setTab: (aba: PortfolioTab) => setValues({ aba }) }
+/**
+ * Aba ativa pelo caminho (`/{empresa}/carteira/<aba>`, ZC-27): a base e o endereço antigo `?aba=` redirecionam; sem
+ * "Ver o Bolsão", o Bolsão cai na carteira.
+ */
+export function usePortfolioTab(slug: string, requested: string | null) {
+    const { canAny, isLoading } = usePermissions()
+    const visible = isLoading ? null : visibleScreenTabs(PORTFOLIO_SCREEN_TABS, canAny)
+    return useTabRoute<PortfolioTab>(`/${slug}/carteira`, visible, requested, { legacyParam: "aba" })
 }
 
 /**

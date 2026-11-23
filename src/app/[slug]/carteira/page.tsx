@@ -5,5 +5,5 @@ import { PortfolioView } from "@/features/portfolio/components/PortfolioView"
 export const metadata: Metadata = { title: PAGE_TITLES.portfolio }
 
 export default function CarteiraPage() {
-    return <PortfolioView />
+    return <PortfolioView aba={null} />
 }

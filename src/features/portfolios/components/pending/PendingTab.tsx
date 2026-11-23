@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import { usePermissions } from "@/features/users/hooks/usePermissions"
 import { usePending } from "../../hooks/usePortfolios"
+import { portfoliosPath } from "../../hooks/usePortfoliosUrlState"
 import { useDecideRequest } from "../../hooks/usePortfolioRequests"
 import type { PortfolioRequestDto } from "../../types"
 import { ReasonDialog } from "../ReasonDialog"
@@ -20,10 +21,10 @@ const fade = { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity
 
 /** Endereço do Bolsão filtrado para atender "Pedir mais clientes": filiais do vendedor e cidades pedidas. */
 export function fulfillHref(slug: string, pedido: Pick<PortfolioRequestDto, "id" | "filialIds" | "cidades">): string {
-    const params = new URLSearchParams({ aba: "bolsao", pedido: pedido.id })
+    const params = new URLSearchParams({ pedido: pedido.id })
     if (pedido.filialIds.length) params.set("filial_bolsao", pedido.filialIds.join(","))
     if (pedido.cidades.length) params.set("cidade", pedido.cidades.join(","))
-    return `/${slug}/carteiras?${params.toString()}`
+    return `${portfoliosPath(slug, "bolsao")}?${params.toString()}`
 }
 
 /** Aba Pendências da tela Carteiras (issue #88): pedidos aguardando e clientes perto de voltar ao Bolsão. */

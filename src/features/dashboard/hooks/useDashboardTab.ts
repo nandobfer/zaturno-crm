@@ -1,9 +1,10 @@
 "use client"
 
-import { useCallback, useEffect, useSyncExternalStore } from "react"
+import { useEffect, useSyncExternalStore } from "react"
+import { useTabRoute, type TabRoute } from "@/features/layout/tabs/useTabRoute"
 import type { DashboardTab } from "../schemas"
-import { DASHBOARD_TAB_PARAM } from "../utils/legacy-agent-url"
-import { DASHBOARD_TAB_STORAGE_KEY, initialTab } from "../utils/tabs"
+import { DASHBOARD_TAB_PARAM, dashboardPath } from "../utils/legacy-agent-url"
+import { DASHBOARD_TAB_STORAGE_KEY } from "../utils/tabs"
 
 const TAB_CHANGE_EVENT = "crm:dashboard-tab-change"
 
@@ -27,30 +28,27 @@ function readRemembered(): string | null {
     }
 }
 
+function remember(tab: DashboardTab) {
+    try {
+        window.localStorage.setItem(DASHBOARD_TAB_STORAGE_KEY, tab)
+    } catch {
+        memoryTab = tab
+    }
+    window.dispatchEvent(new Event(TAB_CHANGE_EVENT))
+}
+
 /**
- * Aba ativa do dashboard, lembrada entre sessões no `localStorage`. Uma aba lembrada que
- * o cargo não permite mais cai na primeira disponível. `?aba=` (ex.: endereço antigo do Agente
- * Vendedor) escolhe a aba uma vez, passa a ser a lembrada e sai da URL.
+ * Aba do dashboard pelo caminho (`/{empresa}/dashboard/<aba>`, ZC-27), com os filtros da URL valendo em todas as
+ * abas. O caminho-base abre a última aba aberta (lembrada no `localStorage`) se o cargo ainda a permite, senão a
+ * primeira; `?aba=` (endereço antigo, ex.: o do Agente Vendedor) redireciona para o caminho da aba.
+ * `tabs` é `null` enquanto as permissões carregam.
  */
-export function useDashboardTab(tabs: readonly DashboardTab[]): [DashboardTab | null, (tab: DashboardTab) => void] {
+export function useDashboardTab(slug: string, tabs: readonly DashboardTab[] | null, requested: string | null): TabRoute<DashboardTab> {
     const remembered = useSyncExternalStore(subscribe, readRemembered, () => null)
-    const active = initialTab(tabs, remembered)
-    const select = useCallback((tab: DashboardTab) => {
-        try {
-            window.localStorage.setItem(DASHBOARD_TAB_STORAGE_KEY, tab)
-        } catch {
-            memoryTab = tab
-        }
-        window.dispatchEvent(new Event(TAB_CHANGE_EVENT))
-    }, [])
+    const route = useTabRoute<DashboardTab>(dashboardPath(slug), tabs, requested, { legacyParam: DASHBOARD_TAB_PARAM, keepQuery: true, preferred: remembered })
+    const { active } = route
     useEffect(() => {
-        if (tabs.length === 0) return
-        const url = new URL(window.location.href)
-        const wanted = url.searchParams.get(DASHBOARD_TAB_PARAM)
-        if (wanted === null) return
-        url.searchParams.delete(DASHBOARD_TAB_PARAM)
-        window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`)
-        if ((tabs as readonly string[]).includes(wanted)) select(wanted as DashboardTab)
-    }, [tabs, select])
-    return [active, select]
+        if (active && active !== readRemembered()) remember(active)
+    }, [active])
+    return route
 }

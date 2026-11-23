@@ -13,6 +13,8 @@ import { DEFAULT_CLIENT_BOLSAO_FILTERS, useClientBolsao } from "@/features/clien
 import { PAGE_TITLES } from "@/features/layout/page-titles"
 import { BolsaoTab } from "@/features/portfolio/components/bolsao/BolsaoTab"
 import { usePermissions } from "@/features/users/hooks/usePermissions"
+import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
+import { Skeleton } from "@/components/zaturno/skeleton"
 import type { PortfoliosTab } from "../constants"
 import { usePending, usePortfoliosRealtime } from "../hooks/usePortfolios"
 import { usePortfoliosTab } from "../hooks/usePortfoliosUrlState"
@@ -40,12 +42,13 @@ function Panel({ value, children }: { value: PortfoliosTab; children: ReactNode 
 /**
  * Tela Carteiras (issue #88), no menu Vendas, para quem gere carteira (`portfolios.view`): clientes das
  * filiais (gerente) ou da empresa toda (Diretoria) com a transferência em lote, as coberturas, as
- * pendências (perto de voltar ao Bolsão e pedidos) e o Bolsão. Aba na URL, troca animada.
+ * pendências (perto de voltar ao Bolsão e pedidos) e o Bolsão. Cada aba no caminho (`/{empresa}/carteiras/<aba>`,
+ * ZC-27); a base e o endereço antigo `?aba=` redirecionam. Troca animada.
  */
-export function PortfoliosView() {
+export function PortfoliosView({ aba }: { aba: string | null }) {
     const { can } = usePermissions()
     const canBolsao = can("conversations.bolsao")
-    const { tab, setTab } = usePortfoliosTab(canBolsao)
+    const { active: tab, go: setTab } = usePortfoliosTab(useCompanySlug(), aba)
     const pending = usePending()
     const bolsao = useClientBolsao(DEFAULT_CLIENT_BOLSAO_FILTERS, canBolsao)
     usePortfoliosRealtime()
@@ -54,6 +57,8 @@ export function PortfoliosView() {
     return (
         <div className="flex flex-col gap-6">
             <CadastroHeader title={PAGE_TITLES.portfolios} description="Redistribua clientes, cubra carteiras e decida os pedidos dos vendedores das suas filiais." />
+            {!tab && <Skeleton shape="rect" height="24rem" />}
+            {tab && (
             <Tabs value={tab} onValueChange={(value) => setTab(value as PortfoliosTab)}>
                 <PageTabList label="Carteiras" active={tab}>
                     <TabsTrigger value="clientes" className={PAGE_TAB_CLASS_NAME}>
@@ -94,6 +99,7 @@ export function PortfoliosView() {
                     )}
                 </AnimatePresence>
             </Tabs>
+            )}
         </div>
     )
 }
