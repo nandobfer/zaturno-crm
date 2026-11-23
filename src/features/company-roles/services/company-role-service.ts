@@ -1,4 +1,4 @@
-import { callerPosition, getUnassignableRoles, getUngrantableKeys, rolePosition, toRoleLike, type RoleLike } from "@nandobfer/perfix"
+import { callerPosition, getUnassignableRoles, getUngrantableKeys, restrictedScopes, rolePosition, toRoleLike, type RoleLike } from "@nandobfer/perfix"
 import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { Company } from "@/lib/db/models/Company"
@@ -12,6 +12,7 @@ import { companyLinksOf } from "@/lib/auth/assignment"
 import { catalog, WILDCARD } from "@/lib/permissions/catalog"
 import { forbiddenCompanyKeys, stripCompanyForbiddenKeys } from "@/lib/permissions/company-role-tree"
 import { withPermissionDependencies } from "@/lib/permissions/dependencies"
+import { scopes } from "@/lib/permissions/scopes"
 import { accentInsensitivePattern } from "@/lib/text/search"
 import { loggerFor } from "@/lib/logger"
 import { ADMIN_ROLE_SLUG } from "@/lib/permissions/bootstrap-roles"
@@ -228,6 +229,21 @@ function assertGrantable(ctx: CompanyContext, keys: readonly string[]) {
     if (ungrantable.length > 0) throw new DomainError(403, "Não é possível conceder permissões que você não possui", "UNGRANTABLE", ungrantable)
 }
 
+/**
+ * Monotonicidade de ESCOPO: ninguém TIRA de um perfil uma restrição de dados (`filial`, `carteira`) que ele mesmo tem
+ * nesta empresa — senão daria a outra pessoa um alcance que não tem. `antes` = escopos atuais do perfil (`null` ao
+ * criar: o perfil precisa restringir tudo o que quem cria restringe). Restrição que o perfil já não tinha pode ficar
+ * como está (não é elevação, como as chaves ocultas de P3).
+ */
+function assertScopesGrantable(ctx: CompanyContext, antes: readonly string[] | null, depois: readonly string[]) {
+    const final = new Set(depois)
+    const tinha = antes ? new Set(antes) : null
+    const retiradas = restrictedScopes(scopes, ctx.auth.roles).filter((scope) => !final.has(scope) && (tinha === null || tinha.has(scope)))
+    if (retiradas.length > 0) {
+        throw new DomainError(403, "Não é possível tirar do perfil uma restrição de dados que você tem", "SCOPE_ESCALATION", retiradas)
+    }
+}
+
 function permissionsOf(body: unknown): string[] | undefined {
     const permissoes = body && typeof body === "object" ? (body as { permissoes?: unknown }).permissoes : undefined
     return Array.isArray(permissoes) ? permissoes.filter((key): key is string => typeof key === "string") : undefined
@@ -267,6 +283,7 @@ export async function createCompanyRole(ctx: CompanyContext, body: unknown): Pro
     if (!slug) throw new DomainError(400, "Nome inválido: não foi possível gerar um identificador", "INVALID_NAME")
     if (slug === ADMIN_ROLE_SLUG) throw new DomainError(409, "O perfil Administrador é reservado", "ADMIN_RESERVED")
     assertGrantable(ctx, data.permissoes)
+    assertScopesGrantable(ctx, null, data.escopos)
 
     await ensureCompanyRoles(ctx.companyId, { userId: ctx.auth.userId, authId: ctx.auth.authId })
     await dbConnect()
@@ -308,6 +325,7 @@ export async function updateCompanyRole(ctx: CompanyContext, id: string, body: u
         const atuais = new Set(role.permissoes ?? [])
         assertGrantable(ctx, data.permissoes.filter((key) => !atuais.has(key)))
     }
+    if (data.escopos) assertScopesGrantable(ctx, role.escopos ?? [], data.escopos)
 
     const antes = contentSnapshot(role.toObject())
     Object.assign(role, data)
@@ -390,8 +408,15 @@ export async function restoreCompanyRole(ctx: CompanyContext, id: string): Promi
     const global = (await Role.findOne({ _id: role.origemRoleId, companyId: null }).lean()) as unknown as GlobalRoleRow | null
     if (!global) throw new DomainError(409, "O perfil global de origem não existe mais", "ORIGIN_MISSING")
 
+    // Restaurar é cópia do sistema, mas quem clica não pode ACRESCENTAR por ela o que não tem (mesma regra do PATCH):
+    // chave nova do global que quem restaura não possui, ou restrição de dados dele que o global não tem.
+    const content = cloneContentOf(global)
+    const atuais = new Set(role.permissoes ?? [])
+    assertGrantable(ctx, content.permissoes.filter((key) => !atuais.has(key)))
+    assertScopesGrantable(ctx, role.escopos ?? [], content.escopos)
+
     const antes = { ...contentSnapshot(role.toObject()), sincronizado: role.sincronizado === true }
-    Object.assign(role, cloneContentOf(global), { sincronizado: true })
+    Object.assign(role, content, { sincronizado: true })
     role.set("_auditContext", createAuditContext(ctx.auth.authId))
     await role.save()
     await audit(ctx, id, "ATUALIZAR", antes, { ...contentSnapshot(role.toObject()), sincronizado: true, origem: "restaurar-do-global" })

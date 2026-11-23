@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import type { FieldErrors, UseFormRegister } from "react-hook-form"
 import { AnimatePresence, motion } from "framer-motion"
 import { toast } from "sonner"
@@ -19,6 +19,7 @@ import type { RoleFormData } from "@/features/roles/schemas/role.schema"
 import { apiErrorMessage } from "@/lib/api"
 import { catalog } from "@/lib/permissions/catalog"
 import { companyRoleTree, hiddenCompanyRoleKeys } from "@/lib/permissions/company-role-tree"
+import { SCOPE_NAMES, type ScopeName } from "@/lib/permissions/scopes"
 import type { CompanyRoleFormData } from "../schemas"
 import type { CompanyRoleDto } from "../types"
 import { useCompanyRoleForm } from "../hooks/useCompanyRoleForm"
@@ -32,7 +33,16 @@ interface CompanyRoleFormProps {
 type Tab = "geral" | "permissoes" | "log"
 
 const GERAL_FIELDS = ["nome", "descricao", "cor", "ativo", "escopos"]
-const LOCKED_SCOPES = ["empresa"] as const
+
+/**
+ * Escopos travados: `empresa` sempre; e as restrições de dados de quem edita (ninguém tira do perfil uma restrição
+ * que tem — o servidor recusa com 403 `SCOPE_ESCALATION`). Ao editar, só trava as que o perfil já tem: a que ele não
+ * tinha pode continuar de fora.
+ */
+function lockedScopesFor(restritos: readonly string[], role: CompanyRoleDto | undefined): ScopeName[] {
+    const proprias = restritos.filter((scope): scope is ScopeName => (SCOPE_NAMES as readonly string[]).includes(scope))
+    return [...new Set<ScopeName>(["empresa", ...(role ? proprias.filter((scope) => (role.escopos ?? []).includes(scope)) : proprias)])]
+}
 
 function errorTabs(errors: FieldErrors<CompanyRoleFormData>): Tab[] {
     const tabs: Tab[] = []
@@ -50,8 +60,9 @@ function errorTabs(errors: FieldErrors<CompanyRoleFormData>): Tab[] {
  */
 export function CompanyRoleForm({ role, onCancel }: CompanyRoleFormProps) {
     const [activeTab, setActiveTab] = useState<Tab>("geral")
-    const { can, effective } = usePermissions()
+    const { can, effective, escoposRestritos } = usePermissions()
     const somenteLeitura = role ? role.somenteLeitura : !can("company.roles.edit")
+    const travados = useMemo(() => lockedScopesFor(escoposRestritos ?? [], role), [escoposRestritos, role])
 
     const { register, setValue, watch, onSubmit, isSubmitting, formState } = useCompanyRoleForm({
         role,
@@ -67,7 +78,13 @@ export function CompanyRoleForm({ role, onCancel }: CompanyRoleFormProps) {
     const cor = watch("cor")
     const ativo = watch("ativo")
     const permissoes = watch("permissoes")
-    const escopos = watch("escopos") ?? []
+    const escoposWatch = watch("escopos")
+    const escopos = useMemo(() => escoposWatch ?? [], [escoposWatch])
+    const faltaTravado = !somenteLeitura && travados.some((scope) => !escopos.includes(scope))
+    useEffect(() => {
+        // Perfil novo já nasce com as restrições de quem cria (o valor enviado precisa tê-las, não só a tela).
+        if (faltaTravado) setValue("escopos", [...new Set([...escopos, ...travados])])
+    }, [faltaTravado, escopos, travados, setValue])
     const selecionadas = useMemo(() => new Set(permissoes ?? []), [permissoes])
 
     const nodes = useMemo(() => (somenteLeitura ? companyRoleTree() : companyRoleTree(effective)), [somenteLeitura, effective])
@@ -122,13 +139,13 @@ export function CompanyRoleForm({ role, onCancel }: CompanyRoleFormProps) {
                                             escopos={escopos}
                                             onCorChange={(token) => setValue("cor", token)}
                                             onAtivoChange={(checked) => setValue("ativo", checked)}
-                                            onEscoposChange={(next) => setValue("escopos", [...new Set(["empresa", ...next])], { shouldValidate: submitCount > 0 })}
+                                            onEscoposChange={(next) => setValue("escopos", [...new Set([...travados, ...next])], { shouldValidate: submitCount > 0 })}
                                             camposBloqueados={somenteLeitura}
                                             salvando={salvando}
                                             isAdminRole={false}
                                             membrosSemFilial={0}
                                             onReviewMembers={() => undefined}
-                                            lockedScopes={LOCKED_SCOPES}
+                                            lockedScopes={travados}
                                         />
                                     </motion.div>
                                 </TabsPanel>

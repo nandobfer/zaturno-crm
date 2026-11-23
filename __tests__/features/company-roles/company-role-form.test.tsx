@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   post: vi.fn(),
   patch: vi.fn(),
   effective: { current: new Set<string>() },
+  restritos: { current: [] as string[] },
 }))
 
 vi.mock('framer-motion', async () => (await import('../../helpers/framer-motion')).framerMotionMock())
@@ -19,7 +20,7 @@ vi.mock('@/lib/api', () => {
   return { default: api, api, apiErrorMessage: (_e: unknown, fallback: string) => fallback }
 })
 vi.mock('@/features/users/hooks/usePermissions', () => ({
-  usePermissions: () => ({ effective: mocks.effective.current, can: (key: string) => mocks.effective.current.has('*') || mocks.effective.current.has(key) }),
+  usePermissions: () => ({ effective: mocks.effective.current, escoposRestritos: mocks.restritos.current, can: (key: string) => mocks.effective.current.has('*') || mocks.effective.current.has(key) }),
 }))
 
 import { CompanyRoleForm } from '@/features/company-roles/components/CompanyRoleForm'
@@ -58,6 +59,7 @@ const tab = (name: string) => fireEvent.mouseDown(screen.getByRole('tab', { name
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.effective.current = new Set(EDITOR)
+  mocks.restritos.current = []
   mocks.post.mockResolvedValue({ data: { success: true, data: { _id: 'novo' } } })
   mocks.patch.mockResolvedValue({ data: { success: true, data: {} } })
 })
@@ -99,6 +101,21 @@ describe('formulário de perfil da empresa (ZC-26)', () => {
     expect(path).toBe('/acme/roles/a00000000000000000000005')
     expect(payload.permissoes).toEqual(expect.arrayContaining(['funnel.view', 'clients.view']))
     expect(payload.escopos).toContain('empresa')
+  })
+
+  it('F7: a restrição de dados de quem cria fica marcada, travada e vai no payload', async () => {
+    mocks.restritos.current = ['empresa', 'filial']
+    renderForm()
+    const filial = screen.getByLabelText('Restringir por filial') as HTMLButtonElement
+    expect(filial.getAttribute('aria-checked')).toBe('true')
+    expect(filial.disabled).toBe(true)
+    expect((screen.getByLabelText('Restringir por carteira') as HTMLButtonElement).disabled).toBe(false)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Nome' }), { target: { value: 'Atendente' } })
+    tab('Permissões')
+    fireEvent.click(screen.getByText('Funil'))
+    fireEvent.submit(document.getElementById('company-role-form')!)
+    await waitFor(() => expect(mocks.post).toHaveBeenCalled())
+    expect(mocks.post.mock.calls[0]![1].escopos).toEqual(expect.arrayContaining(['empresa', 'filial']))
   })
 
   it('perfil do dono: só leitura, sem "Salvar", com o aviso do dono', () => {

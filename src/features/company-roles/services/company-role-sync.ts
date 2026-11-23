@@ -8,8 +8,11 @@ import {
     ceilingOf,
     cloneContentOf,
     COMPANY_ROLES_SYSTEM_USER,
+    companySlugs,
     contentSnapshot,
+    freeCloneSlug,
     isCloneCandidate,
+    isDuplicateKeyError,
     loadGlobalRoleRows,
     notifyCompanyRolesChanged,
     resolveOwnerRoleRow,
@@ -98,9 +101,19 @@ export async function syncGlobalRoleCreated(globalId: string, actor?: Actor): Pr
             const teto = ceilingOf(await resolveOwnerRoleRow(company, globals))
             if (!isCloneCandidate(global, teto, new Set((company.perfisIgnorados ?? []).map(String)))) continue
             if (await Role.exists({ companyId: company._id, origemRoleId: global._id })) continue
-            const [clone] = await Role.insertMany([
-                { ...cloneContentOf(global), companyId: company._id, slug: global.slug, origemRoleId: global._id, sincronizado: true, posicaoHierarquia: global.posicao },
-            ])
+            // Perfil próprio da empresa com o mesmo slug: o clone ganha sufixo em vez de colidir para sempre.
+            const slug = freeCloneSlug(global.slug, await companySlugs(company._id))
+            let clone: { _id: unknown } | undefined
+            try {
+                ;[clone] = await Role.insertMany([
+                    { ...cloneContentOf(global), companyId: company._id, slug, origemRoleId: global._id, sincronizado: true, posicaoHierarquia: global.posicao },
+                ])
+            } catch (err) {
+                // Corrida com outra gravação (o clone já nasceu, ou o slug foi tomado agora): não é falha da sincronização.
+                if (!isDuplicateKeyError(err)) throw err
+                loggerFor({ companyId }).info({ globalId, slug }, "[company-roles] Clone do global novo não criado: chave já existe na empresa")
+                continue
+            }
             empresas += 1
             await recordAudit({
                 companyId,

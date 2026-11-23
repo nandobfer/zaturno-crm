@@ -49,7 +49,7 @@ export function RoleScopeSelector({ value, onChange, disabled, lockedScopes = []
                                 <>
                                     {def.description}
                                     {bloqueado && requisito && <> — exige a restrição por {scopes.defs[requisito].label.toLowerCase()}</>}
-                                    {travado && <> — sempre ligado nos perfis da empresa</>}
+                                    {travado && (name === "empresa" ? <> — sempre ligado nos perfis da empresa</> : <> — você tem essa restrição, então o perfil também precisa ter</>)}
                                 </>
                             }
                             checked={travado || selecionados.has(name)}

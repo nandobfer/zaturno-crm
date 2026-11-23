@@ -16,6 +16,9 @@ vi.mock('@/features/companies/services/company-service', () => ({
   createCompany: mocks.createCompany,
   updateCompany: mocks.updateCompany,
 }))
+// ZC-26: o nascimento dos perfis da empresa tem teste próprio.
+const bootstrapRoles = vi.hoisted(() => vi.fn())
+vi.mock('@/features/company-roles/services/company-role-bootstrap', () => ({ bootstrapCompanyRolesAfterCreate: bootstrapRoles }))
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
 import { POST as createRoute } from '@/app/api/companies/route'
@@ -44,6 +47,8 @@ describe('ícone da empresa nas rotas da administração (ZC-22)', () => {
     const res = await createRoute(request('POST', 'companies', { ...nova, icone: 'rocket' }), { params: Promise.resolve({}) })
     expect(res.status).toBe(201)
     expect(mocks.createCompany.mock.calls[0]![0]).toMatchObject({ icone: 'rocket' })
+    // ZC-26: empresa da Administração já nasce com os perfis (teto = Administrador).
+    expect(bootstrapRoles).toHaveBeenCalledWith(ID, { userId: 'u1', authId: 'c1' })
   })
 
   it('editar com ícone novo ou apelido antigo → 200', async () => {

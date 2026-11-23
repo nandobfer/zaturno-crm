@@ -21,6 +21,11 @@ const mocks = vi.hoisted(() => ({
   updateUser: vi.fn(),
   recordAudit: vi.fn(),
   removeRoleFromCourses: vi.fn().mockResolvedValue(0),
+  sync: {
+    syncGlobalRoleCreated: vi.fn().mockResolvedValue({ empresas: 0, falhas: 0 }),
+    syncGlobalRoleUpdated: vi.fn().mockResolvedValue({ empresas: 0, falhas: 0 }),
+    syncGlobalRoleDeleted: vi.fn().mockResolvedValue({ empresas: 0, falhas: 0 }),
+  },
 }))
 
 vi.mock('@/lib/auth/server', () => ({ getAuthContext: mocks.getAuthContext }))
@@ -31,11 +36,17 @@ vi.mock('@/lib/db/plugins/audit.plugin', () => ({ createAuditContext: (authId: s
 vi.mock('@/lib/db/models/User', () => ({ User: { find: () => ({ lean: async () => [] }) } }))
 vi.mock('@/features/learning/services/course-access-service', () => ({ removeRoleFromCourses: mocks.removeRoleFromCourses }))
 vi.mock('@/features/users/services/user-admin-service', () => ({ listUsers: mocks.listUsers, updateUser: mocks.updateUser }))
+// ZC-26: a sincronização dos perfis das empresas tem teste próprio; aqui só o ENCAIXE no serviço global.
+vi.mock('@/features/company-roles/services/company-role-sync', () => mocks.sync)
 
 vi.mock('@/lib/db/models/Role', () => {
   const matches = (row: Record<string, unknown>, filter: Record<string, unknown>) => {
-    const byId = filter._id as { $in?: string[] } | undefined
-    if (byId?.$in && !byId.$in.includes(String(row._id))) return false
+    const byId = filter._id as string | { $in?: string[] } | undefined
+    if (typeof byId === 'string' && String(row._id) !== byId) return false
+    if (byId && typeof byId === 'object' && byId.$in && !byId.$in.includes(String(row._id))) return false
+    if (filter.slug !== undefined && row.slug !== filter.slug) return false
+    // ZC-26: `companyId: null` = só perfis globais.
+    if ('companyId' in filter && (filter.companyId === null ? Boolean(row.companyId) : String(row.companyId) !== String(filter.companyId))) return false
     if (filter.ativo !== undefined && row.ativo !== filter.ativo) return false
     const or = filter.$or as Array<Record<string, { $regex: string }>> | undefined
     if (or && !or.some((cond) => Object.entries(cond).some(([key, value]) => new RegExp(value.$regex, 'i').test(String(row[key] ?? ''))))) return false
@@ -61,8 +72,13 @@ vi.mock('@/lib/db/models/Role', () => {
     static find(filter: Record<string, unknown> = {}) {
       return { lean: async () => [...db.roles.values()].filter((row) => matches(row, filter)).map((row) => ({ ...row })) }
     }
-    static findOne(filter: { slug: string }) {
-      return { lean: async () => [...db.roles.values()].find((row) => row.slug === filter.slug) ?? null }
+    static findOne(filter: Record<string, unknown>) {
+      const found = () => [...db.roles.values()].find((row) => matches(row, filter)) ?? null
+      return {
+        lean: async () => found(),
+        then: (ok: (value: FakeRole | null) => unknown, fail?: (error: unknown) => unknown) =>
+          Promise.resolve(found()).then((row) => (row ? new FakeRole({ ...row }) : null)).then(ok, fail),
+      }
     }
     static async findById(id: string) {
       const row = db.roles.get(id)
@@ -374,5 +390,49 @@ describe('PUT /api/roles/[id]/members', () => {
     const res = await membersPUT(req('PUT', `/${ID.diretoria}/members`, { membros: [OTHER_USER] }), params(ID.diretoria))
     expect(res.status).toBe(403)
     expect(mocks.updateUser).not.toHaveBeenCalled()
+  })
+})
+
+describe('perfis da empresa x tela global (ZC-26)', () => {
+  const COMPANY_ROLE = 'b00000000000000000000009'
+  const seedCompanyRole = () =>
+    db.roles.set(COMPANY_ROLE, { ...makeRoleRow('vendedor', { _id: COMPANY_ROLE }), companyId: 'aaaaaaaaaaaaaaaaaaaaaaaa', posicaoHierarquia: 4, origemRoleId: ID.vendedor, sincronizado: true })
+
+  it('a lista global nunca traz perfil de empresa; pelo id, a rota global responde 404', async () => {
+    seedCompanyRole()
+    as(adminCaller())
+    const { data } = await (await listGET(req('GET'), noParams)).json()
+    expect(data.roles.map((r: Row) => r._id)).not.toContain(COMPANY_ROLE)
+    expect((await oneGET(req('GET', `/${COMPANY_ROLE}`), params(COMPANY_ROLE))).status).toBe(404)
+    expect((await PUT(req('PUT', `/${COMPANY_ROLE}`, { nome: 'X' }), params(COMPANY_ROLE))).status).toBe(404)
+    expect((await DELETE(req('DELETE', `/${COMPANY_ROLE}`), params(COMPANY_ROLE))).status).toBe(404)
+    expect(db.roles.get(COMPANY_ROLE)).toMatchObject({ nome: 'Vendedor', companyId: 'aaaaaaaaaaaaaaaaaaaaaaaa' })
+  })
+
+  it('criar, editar e excluir global sincronizam os perfis das empresas; sem falha, nada de `sincronizacao`', async () => {
+    as(adminCaller())
+    const created = await (await POST(req('POST', '', validRole), noParams)).json()
+    expect(mocks.sync.syncGlobalRoleCreated).toHaveBeenCalledWith(created.data._id, expect.anything())
+    expect(created.data).not.toHaveProperty('sincronizacao')
+
+    expect((await PUT(req('PUT', `/${ID.vendedor}`, { nome: 'Vendedor Externo' }), params(ID.vendedor))).status).toBe(200)
+    expect(mocks.sync.syncGlobalRoleUpdated).toHaveBeenCalledWith(ID.vendedor, expect.anything())
+
+    expect((await DELETE(req('DELETE', `/${ID.vendedor}`), params(ID.vendedor))).status).toBe(200)
+    expect(mocks.sync.syncGlobalRoleDeleted).toHaveBeenCalledWith(ID.vendedor, expect.anything())
+  })
+
+  it('falha na sincroniza\u00e7\u00e3o n\u00e3o desfaz a grava\u00e7\u00e3o global e volta em `sincronizacao.falhas`', async () => {
+    as(adminCaller())
+    mocks.sync.syncGlobalRoleUpdated.mockResolvedValueOnce({ empresas: 1, falhas: 2 })
+    const res = await PUT(req('PUT', `/${ID.vendedor}`, { nome: 'Vendedor Externo' }), params(ID.vendedor))
+    expect(res.status).toBe(200)
+    expect((await res.json()).data).toMatchObject({ nome: 'Vendedor Externo', sincronizacao: { falhas: 2 } })
+    expect(db.roles.get(ID.vendedor)).toMatchObject({ nome: 'Vendedor Externo' })
+
+    mocks.sync.syncGlobalRoleDeleted.mockRejectedValueOnce(new Error('caiu'))
+    const del = await DELETE(req('DELETE', `/${ID.vendedor}`), params(ID.vendedor))
+    expect(del.status).toBe(200)
+    expect((await del.json()).data).toMatchObject({ id: ID.vendedor, sincronizacao: { falhas: 1 } })
   })
 })

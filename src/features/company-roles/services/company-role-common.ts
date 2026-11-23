@@ -85,6 +85,31 @@ export function cloneContentOf(global: Pick<GlobalRoleRow, "nome" | "descricao" 
 
 export type CloneContent = ReturnType<typeof cloneContentOf>
 
+const SLUG_MAX = 60
+
+/**
+ * Slug do clone na empresa: o do global quando está livre; se a empresa já tem um perfil próprio com esse slug (o
+ * slug é imutável e único por `{ companyId, slug }`), ganha o sufixo `-global` (`-global-2`, ...). Assim o global
+ * criado depois de um perfil homônimo da empresa ainda vira clone, em vez de colidir para sempre.
+ */
+export function freeCloneSlug(slug: string, taken: ReadonlySet<string>): string {
+    if (!taken.has(slug)) return slug
+    for (let n = 1; ; n += 1) {
+        const suffix = n === 1 ? "-global" : `-global-${n}`
+        const candidate = `${slug.slice(0, SLUG_MAX - suffix.length)}${suffix}`
+        if (!taken.has(candidate)) return candidate
+    }
+}
+
+/** Slugs já usados pelos perfis da empresa. */
+export async function companySlugs(companyId: Types.ObjectId | string): Promise<Set<string>> {
+    const rows = (await Role.find({ companyId }).select("slug").lean()) as unknown as Array<{ slug: string }>
+    return new Set(rows.map((row) => row.slug))
+}
+
+/** Erro de chave única do Mongo (E11000). */
+export const isDuplicateKeyError = (error: unknown): boolean => Boolean(error && typeof error === "object" && "code" in error && (error as { code?: unknown }).code === 11000)
+
 interface RoleContentLike {
     nome?: string
     descricao?: string | null

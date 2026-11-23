@@ -128,6 +128,17 @@ moldados nos de `src/features/roles/` (que continuam sendo os perfis globais da 
   garante isso também fora da API).
 - `posicaoHierarquia` é a ordem **e** a hierarquia da empresa: a lista é arrastável e a ordem vale para quem pode
   conceder o quê. `origemRoleId` + `sincronizado` dizem se o perfil é um clone que ainda segue o global.
+- **Limitação conhecida — duas escalas:** a posição de um perfil da empresa é o índice que o global tinha no
+  nascimento (ou o fim da lista, para os criados nela) e **não** acompanha a hierarquia global depois disso (a ordem da
+  empresa é dela, por decisão do plano). Os perfis da empresa entre si sempre comparam certo; mas a comparação de um
+  perfil da empresa com um perfil **global** (ex.: quem tem perfil da empresa gerindo um usuário que só tem global, ou
+  o perfil do dono) usa índices de escalas diferentes. Excluir ou reordenar globais desloca os índices globais e pode
+  deixar um perfil da empresa no mesmo nível (ou acima/abaixo) de um global de que antes estava longe — `canManageUser`
+  usa `<=`, então "mesmo nível" bloqueia. Para reajustar, reordene os perfis na tela da empresa.
+- **Escopo de dados só se concede o que se tem:** ninguém tira de um perfil da empresa uma restrição (`filial`,
+  `carteira`) que ele mesmo tem nesta empresa (403 `SCOPE_ESCALATION`, ao criar, editar e restaurar). Ao criar, o
+  perfil já nasce com as restrições de quem cria (marcadas e travadas na tela); ao editar, a restrição que o perfil
+  não tinha pode continuar de fora (não é elevação).
 - `slug` é único por `{ companyId, slug }` (global no par `null`), por índice composto — o índice antigo `slug_1` sai
   na migração `company-roles-indexes`.
 - Toda leitura/edição/exclusão é por `{ _id, companyId }`: perfil de outra empresa → 404. Pela API **global**, perfil
@@ -145,9 +156,15 @@ moldados nos de `src/features/roles/` (que continuam sendo os perfis globais da 
   O perfil do próprio dono **não** é clonado: ele aparece na lista em **leitura** e é selecionável em Usuários.
 - Depois de criar os clones, os vínculos **desta** empresa que apontavam para um global clonado passam a apontar para
   o clone (P4); cada troca é auditada. Vínculo que falhar fica no global (que continua valendo) e vai para o log.
-- Marcador `companies.perfisIniciadosEm` reservado atomicamente (uma chamada só nasce os perfis) e índice único
-  `{ companyId, origemRoleId }` contra clone duplicado. Se criar os clones falhar, o marcador volta a `null` e nada
-  fica pela metade.
+- `companies.perfisIniciadosEm` ("pronto") só é gravado ao concluir. O trabalho roda sob uma trava com prazo
+  (`companies.perfisIniciandoEm`, 60 s, renovada entre as etapas): se o processo cair no meio (função da Vercel
+  expirada), a trava vence e a próxima chamada assume, reaproveitando os clones já criados (índice único
+  `{ companyId, origemRoleId }` contra duplicata). Quem perde a corrida espera a conclusão por alguns instantes e,
+  sem ela, responde 503 `COMPANY_ROLES_BOOTSTRAP_IN_PROGRESS` ("tente novamente em instantes") — nunca devolve a
+  lista como se estivesse pronta. Se criar os clones falhar, a trava é solta e a próxima chamada tenta de novo.
+- Slug do clone: o do global; se a empresa já tiver um perfil próprio com esse slug (imutável), o clone ganha
+  `-global` (`-global-2`, ...). Vale no nascimento e no global novo sincronizado; uma corrida de chave única no
+  global novo não conta como falha da sincronização (só log).
 - Gatilhos: criação da empresa (autocadastro com senha, primeiro login com Google e Administração) e, como garantia,
   `GET /api/{slug}/roles`, `GET /api/{slug}/users/options` e a validação dos perfis do vínculo. Na criação o
   nascimento não bloqueia o cadastro (falha só no log); na garantia, falha responde 503
@@ -164,7 +181,9 @@ moldados nos de `src/features/roles/` (que continuam sendo os perfis globais da 
   falhar depois da gravação global, a resposta global traz `sincronizacao: { falhas }` e a tela global mostra um
   aviso (`useRoles`) — o detalhe fica no log.
 - A primeira alteração pela empresa **destaca** o clone (`sincronizado: false`, `origemRoleId` como histórico).
-  "Restaurar do global" copia o original de novo e volta a sincronizar (409 `ORIGIN_MISSING` sem original).
+  "Restaurar do global" copia o original de novo e volta a sincronizar (409 `ORIGIN_MISSING` sem original). Como o
+  PATCH, não acrescenta por tabela o que quem restaura não tem: chave nova do global fora das dele → 403
+  `UNGRANTABLE`; restrição de dados dele que o global não tem → 403 `SCOPE_ESCALATION`.
 
 ### Lista, formulário e regras
 

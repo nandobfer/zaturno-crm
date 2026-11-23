@@ -1,7 +1,8 @@
 /**
  * Coleção Mongo FALSA em memória para testes de serviço (sem banco): só o que os serviços de perfis da empresa usam
  * (`find`/`findOne`/`findOneAndUpdate`/`insertMany`/`updateOne`/`updateMany`/`deleteMany`/`exists`/`bulkWrite`,
- * documentos com `save`/`deleteOne`/`validate`). Filtros: igualdade (com `null` = ausente), `$in`, `$ne`, `$type`.
+ * documentos com `save`/`deleteOne`/`validate`). Filtros: igualdade (com `null` = ausente), `$in`, `$ne`, `$type`,
+ * `$lt` e `$or`.
  */
 
 type Row = Record<string, unknown> & { _id: string }
@@ -30,13 +31,15 @@ function matchesValue(actual: unknown, cond: unknown): boolean {
       if (op === '$in') return (value as unknown[]).some((item) => equals(actual, item))
       if (op === '$ne') return !equals(actual, value)
       if (op === '$type') return norm(actual) !== null
+      if (op === '$lt') return actual !== null && actual !== undefined && (actual as number | Date) < (value as number | Date)
       throw new Error(`operador não suportado no fake: ${op}`)
     })
   }
   return equals(actual, cond)
 }
 
-export const matches = (row: Row, filter: Record<string, unknown> = {}) => Object.entries(filter).every(([key, cond]) => matchesValue(row[key], cond))
+export const matches = (row: Row, filter: Record<string, unknown> = {}): boolean =>
+  Object.entries(filter).every(([key, cond]) => (key === '$or' ? (cond as Array<Record<string, unknown>>).some((sub) => matches(row, sub)) : matchesValue(row[key], cond)))
 
 const clone = <T>(value: T): T => structuredClone(value)
 

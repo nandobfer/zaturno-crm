@@ -70,6 +70,26 @@ describe('sincronização dos clones com o global (ZC-26, D2)', () => {
     expect(clone(B, alto!._id)).toBeUndefined()
   })
 
+  it('global novo com o slug de um perfil próprio da empresa: o clone nasce com sufixo, sem contar falha (F4)', async () => {
+    env.Role.seed({ companyId: A, slug: 'estagiario', nome: 'Estagiário', permissoes: [], escopos: ['empresa'], ativo: true, origemRoleId: null, sincronizado: false, posicaoHierarquia: 9 })
+    const [novo] = env.Role.seed({ slug: 'estagiario', nome: 'Estagiário', permissoes: ['funnel.view'], escopos: ['empresa'], ativo: true, companyId: null })
+    env.hierarchy.push(novo!._id)
+    expect(await syncGlobalRoleCreated(novo!._id)).toEqual({ empresas: 2, falhas: 0 })
+    expect(clone(A, novo!._id)).toMatchObject({ slug: 'estagiario-global', sincronizado: true })
+    expect(clone(B, novo!._id)).toMatchObject({ slug: 'estagiario' })
+  })
+
+  it('corrida (chave já existe ao inserir) não conta como falha da sincronização', async () => {
+    const [novo] = env.Role.seed({ slug: 'estagiario', nome: 'Estagiário', permissoes: ['funnel.view'], escopos: ['empresa'], ativo: true, companyId: null })
+    env.hierarchy.push(novo!._id)
+    const insertMany = vi.spyOn(env.Role, 'insertMany').mockRejectedValue(Object.assign(new Error('E11000'), { code: 11000 }))
+    try {
+      expect(await syncGlobalRoleCreated(novo!._id)).toEqual({ empresas: 0, falhas: 0 })
+    } finally {
+      insertMany.mockRestore()
+    }
+  })
+
   it('global excluído: os clones sincronizados se destacam e continuam existindo', async () => {
     expect(await syncGlobalRoleDeleted(ids.vendedor!)).toEqual({ empresas: 2, falhas: 0 })
     expect(clone(A, ids.vendedor!)).toMatchObject({ sincronizado: false })

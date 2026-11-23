@@ -79,11 +79,12 @@ describe('lista e detalhe dos perfis da empresa (ZC-26)', () => {
 })
 
 describe('criar, editar, excluir e reordenar', () => {
-  const novo = { nome: 'Atendente', descricao: '', cor: 'cinza', permissoes: ['funnel.view'], escopos: ['empresa'], ativo: true }
+  // Quem cria (Gerente) restringe empresa + filial: o perfil novo precisa restringir as duas (F7).
+  const novo = { nome: 'Atendente', descricao: '', cor: 'cinza', permissoes: ['funnel.view'], escopos: ['empresa', 'filial'], ativo: true }
 
   it('cria na empresa, no fim da hierarquia; o mesmo nome em outra empresa n\u00e3o conflita', async () => {
     const dto = await createCompanyRole(gerenteCtx(), novo)
-    expect(dto).toMatchObject({ origem: 'empresa', somenteLeitura: false, escopos: ['empresa'] })
+    expect(dto).toMatchObject({ origem: 'empresa', somenteLeitura: false, escopos: ['empresa', 'filial'] })
     expect(dto.posicao).toBeGreaterThan(companyClone(A, 'vendedor').posicaoHierarquia as number)
     await expect(createCompanyRole(gerenteCtx(), novo)).rejects.toMatchObject({ status: 409, code: 'ROLE_EXISTS' })
     await expect(createCompanyRole(gerenteCtx(B), novo)).resolves.toMatchObject({ slug: 'atendente' })
@@ -105,6 +106,18 @@ describe('criar, editar, excluir e reordenar', () => {
     expect(env.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ acao: 'ATUALIZAR', depois: expect.objectContaining({ sincronizado: false }) }))
     // Acrescentar o que n\u00e3o tem continua recusado.
     await expect(updateCompanyRole(gerenteCtx(), vendedor._id, { permissoes: [...(vendedor.permissoes as string[]), 'settings.dashboards.edit'] })).rejects.toMatchObject({ code: 'UNGRANTABLE' })
+  })
+
+  it('escopo de dados: ninguém tira do perfil uma restrição que tem (403 SCOPE_ESCALATION); a que o perfil não tinha pode ficar de fora', async () => {
+    await expect(createCompanyRole(gerenteCtx(), { ...novo, escopos: ['empresa'] })).rejects.toMatchObject({ status: 403, code: 'SCOPE_ESCALATION', details: ['filial'] })
+    const vendedor = companyClone(A, 'vendedor')
+    await expect(updateCompanyRole(gerenteCtx(), vendedor._id, { escopos: ['empresa', 'carteira'] })).rejects.toMatchObject({ status: 403, code: 'SCOPE_ESCALATION' })
+    // Carteira o Gerente não restringe: tirar é permitido.
+    await expect(updateCompanyRole(gerenteCtx(), vendedor._id, { escopos: ['empresa', 'filial'] })).resolves.toMatchObject({ escopos: ['empresa', 'filial'] })
+    // Perfil sem a restrição de filial (ex.: veio assim do global) pode continuar sem ela ao ser editado.
+    const supervisor = companyClone(A, 'supervisor')
+    supervisor.escopos = ['empresa']
+    await expect(updateCompanyRole(gerenteCtx(), supervisor._id, { nome: 'Supervisor Geral', escopos: ['empresa'] })).resolves.toMatchObject({ nome: 'Supervisor Geral' })
   })
 
   it('sem mudan\u00e7a real n\u00e3o grava nem destaca', async () => {
@@ -150,6 +163,21 @@ describe('criar, editar, excluir e reordenar', () => {
     expect(dto).toMatchObject({ nome: 'Vendedor', origem: 'sincronizado' })
     const criado = await createCompanyRole(gerenteCtx(), { ...novo, nome: 'Sem origem' })
     await expect(restoreCompanyRole(gerenteCtx(), criado._id)).rejects.toMatchObject({ status: 409, code: 'ORIGIN_MISSING' })
+  })
+
+  it('"Restaurar do global" não concede por tabela o que quem restaura não tem (403 UNGRANTABLE / SCOPE_ESCALATION)', async () => {
+    const vendedor = companyClone(A, 'vendedor')
+    await updateCompanyRole(gerenteCtx(), vendedor._id, { nome: 'Destacado' })
+    const global = env.Role.rows.find((row) => row._id === ids.vendedor)!
+    global.permissoes = [...(global.permissoes as string[]), 'settings.datasources.manage']
+    await expect(restoreCompanyRole(gerenteCtx(), vendedor._id)).rejects.toMatchObject({ status: 403, code: 'UNGRANTABLE' })
+    expect(companyClone(A, 'vendedor')).toMatchObject({ nome: 'Destacado', sincronizado: false })
+    // Com a chave, restaura normalmente.
+    await expect(restoreCompanyRole(gerenteCtx(A, ['settings.datasources.manage']), vendedor._id)).resolves.toMatchObject({ origem: 'sincronizado' })
+    // Global sem a restrição de filial: restaurar tiraria a restrição que o Gerente tem.
+    await updateCompanyRole(gerenteCtx(A, ['settings.datasources.manage']), vendedor._id, { nome: 'Destacado de novo' })
+    global.escopos = ['empresa']
+    await expect(restoreCompanyRole(gerenteCtx(A, ['settings.datasources.manage']), vendedor._id)).rejects.toMatchObject({ code: 'SCOPE_ESCALATION' })
   })
 })
 

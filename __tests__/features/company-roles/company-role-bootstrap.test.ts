@@ -10,7 +10,7 @@ vi.mock('@/lib/pusher/channels', async () => ({ publishCompanyEvent: (await impo
 vi.mock('@/features/users/services/account-admin', async () => (await import('../../helpers/company-roles-env')).accountAdminMock())
 vi.mock('@/features/users/services/company-members', () => ({ forgetCompanyMembersCache: vi.fn() }))
 
-import { ensureCompanyRoles } from '@/features/company-roles/services/company-role-bootstrap'
+import { BOOTSTRAP_LEASE_MS, ensureCompanyRoles } from '@/features/company-roles/services/company-role-bootstrap'
 import { env, seedGlobalRoles } from '../../helpers/company-roles-env'
 
 const COMPANY = 'cccccccccccccccccccccc01'
@@ -81,14 +81,57 @@ describe('nascimento dos perfis da empresa (ZC-26, D2 + D3)', () => {
     expect(env.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'Usuario', companyId: COMPANY, entidadeId: 'eeeeeeeeeeeeeeeeeeeeee01' }))
   })
 
-  it('falha ao criar os clones desfaz o marcador e não deixa clone: a próxima chamada tenta de novo', async () => {
+  it('falha ao criar os clones solta a trava e não marca "pronto": a próxima chamada tenta de novo', async () => {
     seedGlobalRoles()
     env.Company.seed({ _id: COMPANY, criadaPor: null, perfisIniciadosEm: null, perfisIgnorados: [] })
     const insertMany = vi.spyOn(env.Role, 'insertMany').mockRejectedValueOnce(new Error('falhou'))
     await expect(ensureCompanyRoles(COMPANY)).rejects.toMatchObject({ status: 503, code: 'COMPANY_ROLES_BOOTSTRAP_FAILED' })
-    expect(env.Company.rows[0]!.perfisIniciadosEm).toBeNull()
+    expect(env.Company.rows[0]).toMatchObject({ perfisIniciadosEm: null, perfisIniciandoEm: null })
     expect(clones()).toHaveLength(0)
     insertMany.mockRestore()
     expect(await ensureCompanyRoles(COMPANY)).toMatchObject({ iniciados: true, criados: 4 })
+    expect(env.Company.rows[0]).toMatchObject({ perfisIniciandoEm: null })
+    expect(env.Company.rows[0]!.perfisIniciadosEm).toBeInstanceOf(Date)
+  })
+
+  it('queda no meio (trava vencida, clones parciais): a próxima chamada assume, reaproveita os clones e completa', async () => {
+    const ids = seedGlobalRoles()
+    // Simula o processo que caiu: trava antiga, "pronto" não gravado e só um clone criado.
+    env.Company.seed({ _id: COMPANY, criadaPor: null, perfisIniciadosEm: null, perfisIniciandoEm: new Date(Date.now() - BOOTSTRAP_LEASE_MS - 1000), perfisIgnorados: [] })
+    env.Role.seed({ companyId: COMPANY, slug: 'vendedor', nome: 'Vendedor', permissoes: [], escopos: ['empresa'], ativo: true, origemRoleId: ids.vendedor, sincronizado: true, posicaoHierarquia: 4 })
+
+    expect(await ensureCompanyRoles(COMPANY)).toMatchObject({ iniciados: true, criados: 3 })
+    expect(clones().map((row) => row.slug).sort()).toEqual(['diretoria', 'gerente', 'supervisor', 'vendedor'])
+    expect(clones().filter((row) => row.origemRoleId === ids.vendedor)).toHaveLength(1)
+    expect(env.Company.rows[0]!.perfisIniciadosEm).toBeInstanceOf(Date)
+  })
+
+  it('outra chamada com a trava válida: quem perde a corrida não segue como pronto — espera e, sem conclusão, 503', async () => {
+    vi.useFakeTimers()
+    try {
+      seedGlobalRoles()
+      env.Company.seed({ _id: COMPANY, criadaPor: null, perfisIniciadosEm: null, perfisIniciandoEm: new Date(), perfisIgnorados: [] })
+      const pending = ensureCompanyRoles(COMPANY)
+      const assertion = expect(pending).rejects.toMatchObject({ status: 503, code: 'COMPANY_ROLES_BOOTSTRAP_IN_PROGRESS' })
+      await vi.runAllTimersAsync()
+      await assertion
+      expect(clones()).toHaveLength(0)
+
+      // Se a outra chamada concluir durante a espera, segue normalmente (sem duplicar nada).
+      const waiting = ensureCompanyRoles(COMPANY)
+      env.Company.rows[0]!.perfisIniciadosEm = new Date()
+      await vi.runAllTimersAsync()
+      await expect(waiting).resolves.toMatchObject({ iniciados: false })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('perfil próprio da empresa com o slug de um global: o clone ganha sufixo em vez de falhar', async () => {
+    const ids = seedGlobalRoles()
+    env.Company.seed({ _id: COMPANY, criadaPor: null, perfisIniciadosEm: null, perfisIgnorados: [] })
+    env.Role.seed({ companyId: COMPANY, slug: 'gerente', nome: 'Gerente local', permissoes: [], escopos: ['empresa'], ativo: true, origemRoleId: null, sincronizado: false, posicaoHierarquia: 9 })
+    await ensureCompanyRoles(COMPANY)
+    expect(cloneOf(ids.gerente!)).toMatchObject({ slug: 'gerente-global', sincronizado: true })
   })
 })

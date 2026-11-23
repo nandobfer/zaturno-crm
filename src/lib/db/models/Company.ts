@@ -128,6 +128,8 @@ const companySchema = new Schema(
         criadaPor: { type: String, default: null },
         /** Quando os perfis da empresa nasceram (ZC-26: clones dos globais abaixo do perfil do dono); `null` = ainda não. */
         perfisIniciadosEm: { type: Date, default: null },
+        /** Trava com prazo do nascimento dos perfis (ZC-26): vencida, outra chamada assume. `null` = livre. */
+        perfisIniciandoEm: { type: Date, default: null },
         /** Globais cujo clone a empresa excluiu (ZC-26): a sincronização nunca os recria. */
         perfisIgnorados: { type: [Schema.Types.ObjectId], default: [] },
     },

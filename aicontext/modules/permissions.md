@@ -73,8 +73,14 @@ generalizados** (vários escopos definidos pela aplicação, em vez do escopo fi
 - **Tela Perfis da empresa (ZC-26):** `/[slug]/perfis` (`company.roles.view`/`company.roles.edit`) edita os perfis com
   `companyId` da empresa: ordem própria (= hierarquia, `posicaoHierarquia`), clones sincronizados dos globais e o
   perfil do dono em leitura. Ninguém edita perfil no próprio nível ou acima (P2), a árvore não mostra Administração
-  nem Integrações (`company-role-tree.ts`) e ninguém concede o que não tem. Regras completas em `company-users.md`,
-  "Perfis da empresa".
+  nem Integrações (`company-role-tree.ts`) e ninguém concede o que não tem — nem chave (403 `UNGRANTABLE`) nem
+  alcance de dados: tirar do perfil uma restrição de escopo que quem edita tem dá 403 `SCOPE_ESCALATION`. Regras
+  completas em `company-users.md`, "Perfis da empresa".
+  - **Ordem da empresa x hierarquia global (limitação deliberada):** `posicaoHierarquia` é a posição global do
+    momento do nascimento e não acompanha a `role_hierarchy` depois (a ordem é da empresa). Perfis da empresa entre
+    si comparam certo; perfil da empresa x perfil global (`canManageUser`, `getUnassignableRoles`) compara índices de
+    escalas diferentes, que se desencontram quando globais são excluídos ou reordenados. O ajuste é reordenar na tela
+    da empresa.
 - Consultas a `roles` fora da tela da empresa devem filtrar `companyId: null` (catálogo global, autocadastro,
   Aprender, Visualizar como, `bootstrap-admin`): o índice único é `{ companyId, slug }`, então o mesmo `slug` existe
   num global e em cada empresa.
