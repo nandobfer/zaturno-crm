@@ -11,6 +11,11 @@ export const assistantMessageSchema = z.object({
     text: z.string().trim().min(1, "Escreva uma mensagem").max(ASSISTANT_MESSAGE_MAX, "Mensagem longa demais"),
     /** Empresa aberta no navegador (resolvida no servidor). */
     slug: slugField,
+    /** Id do balão otimista, devolvido na mensagem gravada para a tela não duplicar. */
+    clientMessageId: z
+        .string()
+        .regex(/^[A-Za-z0-9_-]{8,64}$/, "Identificador inválido")
+        .optional(),
 })
 
 export const assistantSessionPatchSchema = z
