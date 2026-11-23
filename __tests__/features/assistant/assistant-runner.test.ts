@@ -264,6 +264,20 @@ describe('turno do Agente Assistente', () => {
     expect(JSON.stringify(mocks.created)).not.toContain('client-action')
   })
 
+  it('ZC-30: ferramenta que entrega arquivo leva o cartão no step-end e na parte gravada (sem URL)', async () => {
+    const arquivo = { id: 'r1', nome: 'time.pdf', tamanho: 1200, paginas: 1, empresa: 'acme' }
+    mocks.run.mockResolvedValueOnce({ ok: true, code: null, text: '{"ok":true}', arquivo } as never)
+    mocks.script = async function* ({ tools }) {
+      const output = await tools.produtos_listar!.execute({}, { toolCallId: 'c9' })
+      yield { type: 'tool-call', toolCallId: 'c9', toolName: 'produtos_listar', input: {} }
+      yield { type: 'tool-result', toolCallId: 'c9', output }
+      yield { type: 'finish', totalUsage: {} }
+    }
+    const { lines, assistant } = await runTurn()
+    expect(lines.find((line) => line.type === 'step-end')).toMatchObject({ id: 'c9', state: 'done', arquivo })
+    expect((assistant.parts as Array<Record<string, unknown>>).find((part) => part.id === 'c9')).toMatchObject({ arquivo })
+  })
+
   it('conversa já respondendo: 409 ASSISTANT_SESSION_BUSY, sem gravar mensagem', async () => {
     mocks.claimed = false
     await expect(startTurn({ identity, text: 'Oi', kind: 'message', signal: new AbortController().signal })).rejects.toMatchObject({ status: 409, code: 'ASSISTANT_SESSION_BUSY' })

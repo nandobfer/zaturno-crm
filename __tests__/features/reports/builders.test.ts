@@ -106,10 +106,13 @@ describe('Relatório da campanha', () => {
 })
 
 describe('Oportunidades do Garimpeiro', () => {
-  it('avisa quando a lista foi cortada pelo limite', () => {
+  it('indicadores vêm dos totais do serviço (filtro inteiro), mesmo com a lista cortada pelo limite', () => {
     const item = { id: '1', razaoSocial: 'Acme', classe: null, nota: 80, recompra: 'atrasado', vendedorNome: null, filialNome: null, ultimaCompraEm: null, frequenciaMediaDias: null, proximaCompraEm: null } as OpportunityDto
-    const built = buildOpportunities([item], 2431)
+    const totais = [{ classeId: 'a', momento: 1000, atrasado: 431 }, { classeId: 'b', momento: 600, atrasado: 400 }]
+    const built = buildOpportunities([item], 2431, totais)
     expect(table(built.secoes, 'Clientes').observacao).toBe('Mostrando 1 de 2.431 clientes.')
+    const kpis = built.secoes[0]!
+    expect(kpis.tipo === 'indicadores' && kpis.itens.map((i) => [i.rotulo, i.valor])).toEqual([['Clientes', 2431], ['No momento de recompra', 1600], ['Atrasados', 831]])
   })
 })
 

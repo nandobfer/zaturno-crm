@@ -32,7 +32,7 @@ Código: `src/features/reports` (constantes, schemas, construtores, serviços e 
 | `campanhas` | `campaigns-dashboard` | `dashboard.campaigns` |
 | `relatorio_campanha` | `campaign-report` (ranking só com `dashboard.ranking`, como no DTO) | `dashboard.campaign_report` |
 | `agente_vendedor` | `sales-agent-dashboard` | `sales_agent.view` |
-| `garimpeiro_oportunidades` | `listOpportunities`, paginado até 2.000 linhas ("Mostrando N de M") | `garimpeiro.opportunities` |
+| `garimpeiro_oportunidades` | `listOpportunities`, paginado até 2.000 linhas ("Mostrando N de M"); os indicadores vêm dos `totais` do serviço (filtro inteiro) | `garimpeiro.opportunities` |
 | `garimpeiro_resultados` | `getIndicationResults` | `garimpeiro.results` |
 | `personalizado` | seções montadas pelo agente com dados já consultados | só o acesso à empresa |
 
@@ -40,7 +40,7 @@ Código: `src/features/reports` (constantes, schemas, construtores, serviços e 
   `salesAgentDashboardQuerySchema`, `opportunitiesQuerySchema`, `resultsQuerySchema`), com os mesmos padrões: o mesmo
   filtro dá o mesmo número da tela. Os construtores (`builders/`) só convertem o DTO, sem recalcular.
 - Filtros no cabeçalho com nomes legíveis (filiais, campanhas, regionais, vendedores), lidos sempre da empresa
-  resolvida.
+  resolvida (vendedores pelos membros da empresa; id de fora vira "não encontrado").
 - `personalizado`: até 12 seções; tabelas com até 12 colunas e 500 linhas; até 24 indicadores; texto até 4.000
   caracteres. Seções `indicadores`, `tabela` e `texto`. **A linha de total é calculada pelo servidor** (colunas
   `totalizar` de número, moeda ou quantidade); o modelo nunca informa total. O rodapé diz "Montado pelo assistente com
@@ -64,7 +64,9 @@ Código: `src/features/reports` (constantes, schemas, construtores, serviços e 
 
 - **Cores do tema da empresa**: `brandFromColor(cores.primaria).light.bold` (contraste AA com texto branco) nos títulos,
   cabeçalho das tabelas, cartões, fios e rodapé; a secundária válida vira o detalhe (fio sob o título e linha de total).
-  Cor inválida → primária da integração Tema (`derivePlatformTheme`). Nenhuma cor de marca fixa no código.
+  Cor inválida → primária da integração Tema (`derivePlatformTheme`). Nenhuma cor de marca fixa no código. Decisão do
+  plano aprovado (v1): o relatório usa a cor ajustada do tema (a mesma que a tela mostra), e não a cor crua de
+  `pdfBrandColor` da proposta e da cotação; alinhar esses dois PDFs à mesma regra fica fora desta entrega.
 - Base visual comum com a proposta: `src/lib/pdf/base-styles.ts` (neutros, Helvetica, margens A4).
 - Primeira página: **capa da empresa** em 3:1, no enquadramento do hub (`focoX`/`focoY`); **logo da empresa** à
   esquerda (sem logo: o nome em destaque na cor do tema) e **logo com nome do Zaturno** para fundo claro à direita

@@ -4,7 +4,7 @@ import { dbConnect } from "@/lib/db"
 import { Branch } from "@/lib/db/models/Branch"
 import { Campaign } from "@/lib/db/models/Campaign"
 import { Region } from "@/lib/db/models/Region"
-import { User } from "@/lib/db/models/User"
+import { memberNames } from "@/features/users/services/company-members"
 import { myDay } from "@/features/dashboard/services/my-day"
 import { myResults } from "@/features/dashboard/services/my-results"
 import { team } from "@/features/dashboard/services/team"
@@ -18,7 +18,7 @@ import type { DashboardQuery } from "@/features/dashboard/schemas"
 import { listOpportunities } from "@/features/garimpeiro/services/opportunities-service"
 import { getIndicationResults } from "@/features/garimpeiro/services/results-service"
 import { INDICATION_LABELS, REPURCHASE_LABELS, type IndicationReason, type RepurchaseStatus } from "@/features/garimpeiro/constants"
-import type { OpportunityDto } from "@/features/garimpeiro/types"
+import type { OpportunitiesResponse, OpportunityDto } from "@/features/garimpeiro/types"
 import { HANDOFF_REASON_LABELS, SEGMENT_LABELS } from "@/features/sales-agent/constants"
 import { REPORT_LIMITS, REPORT_TITLE } from "../constants"
 import type { ReportPdfRequest } from "../schemas"
@@ -44,7 +44,7 @@ async function namesOf(model: "branch" | "campaign" | "region" | "user", company
         if (model === "branch") (await Branch.find({ _id: { $in: ids }, companyId }).select("nome").lean<Array<{ _id: unknown; nome: string }>>()).forEach((row) => labels.set(String(row._id), row.nome))
         if (model === "campaign") (await Campaign.find({ _id: { $in: ids }, companyId }).select("codigo nome").lean<Array<{ _id: unknown; codigo: string; nome: string }>>()).forEach((row) => labels.set(String(row._id), `${row.codigo} · ${row.nome}`))
         if (model === "region") (await Region.find({ _id: { $in: ids }, companyId }).select("nome").lean<Array<{ _id: unknown; nome: string }>>()).forEach((row) => labels.set(String(row._id), row.nome))
-        if (model === "user") (await User.find({ _id: { $in: ids } }).select("nome").lean<Array<{ _id: unknown; nome: string }>>()).forEach((row) => labels.set(String(row._id), row.nome))
+        if (model === "user") (await memberNames(companyId)).forEach((nome, id) => ids.includes(id) && labels.set(id, nome))
     }
     return values.map((value) => (value === "sem" ? none : (labels.get(value) ?? "não encontrado"))).join(", ")
 }
@@ -84,17 +84,19 @@ async function filterLines(ctx: CompanyContext, request: ReportPdfRequest): Prom
 }
 
 /** Lê as oportunidades em páginas até o limite do relatório. */
-async function allOpportunities(ctx: CompanyContext, request: Extract<ReportPdfRequest, { relatorio: "garimpeiro_oportunidades" }>): Promise<{ items: OpportunityDto[]; total: number }> {
+async function allOpportunities(ctx: CompanyContext, request: Extract<ReportPdfRequest, { relatorio: "garimpeiro_oportunidades" }>): Promise<{ items: OpportunityDto[]; total: number; totais: OpportunitiesResponse["totais"] }> {
     const items: OpportunityDto[] = []
     let offset: number | null = 0
     let total = 0
+    let totais: OpportunitiesResponse["totais"] = []
     while (offset !== null && items.length < REPORT_LIMITS.linhasPaginadas) {
         const page = await listOpportunities(ctx, { classe: request.classe, recompra: request.recompra, filial: request.filial, vendedor: request.vendedor, offset, limit: 200 })
         total = page.total
+        totais = page.totais
         items.push(...page.items)
         offset = page.nextOffset
     }
-    return { items: items.slice(0, REPORT_LIMITS.linhasPaginadas), total }
+    return { items: items.slice(0, REPORT_LIMITS.linhasPaginadas), total, totais }
 }
 
 const dashboardQuery = (request: DashboardQuery): DashboardQuery => ({ periodo: request.periodo, de: request.de, ate: request.ate, campanha: request.campanha, filial: request.filial })
@@ -145,8 +147,8 @@ export async function buildReportModel(ctx: CompanyContext, request: ReportPdfRe
             break
         }
         case "garimpeiro_oportunidades": {
-            const { items, total } = await allOpportunities(ctx, request)
-            built = buildOpportunities(items, total)
+            const { items, total, totais } = await allOpportunities(ctx, request)
+            built = buildOpportunities(items, total, totais)
             break
         }
         case "garimpeiro_resultados": {

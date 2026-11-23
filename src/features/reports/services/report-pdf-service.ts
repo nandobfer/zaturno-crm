@@ -86,7 +86,11 @@ export async function generateReportPdf(ctx: CompanyContext, request: ReportPdfR
         })
     } catch (error) {
         // Registro é o que permite baixar: sem ele o arquivo não serve para ninguém.
-        await deleteFile(key).catch(() => undefined)
+        try {
+            await deleteFile(key)
+        } catch (cleanupError) {
+            log.error({ err: cleanupError, key }, "[reports] Falha ao apagar o PDF sem registro")
+        }
         log.error({ err: error, tipo: request.relatorio }, "[reports] Falha ao registrar o relatório")
         throw new DomainError(500, "Não consegui registrar o relatório. Tente novamente.", "REPORT_REGISTER_FAILED")
     }

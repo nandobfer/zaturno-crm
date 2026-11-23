@@ -1,5 +1,5 @@
 import { INDICATION_LABELS, REPURCHASE_LABELS } from "@/features/garimpeiro/constants"
-import type { IndicationResultsDto, OpportunityDto, ResponseRate } from "@/features/garimpeiro/types"
+import type { IndicationResultsDto, OpportunitiesResponse, OpportunityDto, ResponseRate } from "@/features/garimpeiro/types"
 import { tableSection } from "../utils/format"
 import type { BuiltReport } from "./dashboard"
 
@@ -7,8 +7,13 @@ import type { BuiltReport } from "./dashboard"
 
 const rate = (value: ResponseRate) => (value.taxa === null ? null : Math.round(value.taxa * 1000) / 10)
 
-export function buildOpportunities(items: OpportunityDto[], total: number): BuiltReport {
-    const atrasados = items.filter((item) => item.recompra === "atrasado").length
+/**
+ * `totais` é o do serviço (momento/atrasado por classe no filtro INTEIRO): os indicadores batem com a tela mesmo quando
+ * a lista foi cortada pelo limite de linhas.
+ */
+export function buildOpportunities(items: OpportunityDto[], total: number, totais: OpportunitiesResponse["totais"]): BuiltReport {
+    const momento = totais.reduce((sum, row) => sum + row.momento, 0)
+    const atrasados = totais.reduce((sum, row) => sum + row.atrasado, 0)
     return {
         secoes: [
             {
@@ -16,7 +21,7 @@ export function buildOpportunities(items: OpportunityDto[], total: number): Buil
                 titulo: "Oportunidades",
                 itens: [
                     { rotulo: "Clientes", valor: total, formato: "numero" },
-                    { rotulo: "No momento de recompra", valor: items.filter((item) => item.recompra === "momento").length, formato: "numero" },
+                    { rotulo: "No momento de recompra", valor: momento, formato: "numero" },
                     { rotulo: "Atrasados", valor: atrasados, formato: "numero" },
                 ],
             },
@@ -35,7 +40,7 @@ export function buildOpportunities(items: OpportunityDto[], total: number): Buil
                 items.length < total ? `Mostrando ${items.length.toLocaleString("pt-BR")} de ${total.toLocaleString("pt-BR")} clientes.` : null,
             ),
         ],
-        resumo: `${total} clientes no momento de recompra ou atrasados, ${atrasados} atrasados entre os listados.`,
+        resumo: `${total} clientes no momento de recompra ou atrasados, ${atrasados} atrasados.`,
     }
 }
 

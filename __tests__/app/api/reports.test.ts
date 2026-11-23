@@ -14,6 +14,9 @@ const mocks = vi.hoisted(() => ({
   findOne: vi.fn(),
   audit: vi.fn(),
   branches: [] as Array<{ _id: string; nome: string }>,
+  createFails: false,
+  members: new Map<string, string>(),
+  campaignReport: vi.fn(),
 }))
 
 vi.mock('@/lib/auth/server', () => ({ requireCompany: mocks.requireCompany }))
@@ -23,7 +26,11 @@ vi.mock('@/lib/storage/s3', () => ({ uploadFile: mocks.uploadFile, getFileUrl: m
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.audit }))
 vi.mock('@/lib/db/models/ReportFile', () => ({
   ReportFile: {
-    create: async (doc: Record<string, unknown>) => (mocks.created.push(doc), doc),
+    create: async (doc: Record<string, unknown>) => {
+      if (mocks.createFails) throw new Error('banco fora')
+      mocks.created.push(doc)
+      return doc
+    },
     findOne: (filter: Record<string, unknown>) => (mocks.findOne(filter), { lean: async () => mocks.stored }),
   },
 }))
@@ -31,7 +38,8 @@ const chain = (value: unknown) => ({ select: () => ({ lean: async () => value })
 vi.mock('@/lib/db/models/Branch', () => ({ Branch: { find: () => chain(mocks.branches) } }))
 vi.mock('@/lib/db/models/Campaign', () => ({ Campaign: { find: () => chain([]) } }))
 vi.mock('@/lib/db/models/Region', () => ({ Region: { find: () => chain([]) } }))
-vi.mock('@/lib/db/models/User', () => ({ User: { find: () => chain([]) } }))
+vi.mock('@/features/users/services/company-members', () => ({ memberNames: async () => mocks.members }))
+vi.mock('@/features/dashboard/services/campaign-report', () => ({ campaignReport: mocks.campaignReport }))
 vi.mock('@/features/dashboard/services/team', () => ({ team: mocks.team }))
 vi.mock('@/features/dashboard/services/results', () => ({ results: mocks.results }))
 // Identidade real é coberta em report-branding.test; aqui, empresa sem logo (com o aviso que a resposta leva).
@@ -62,6 +70,9 @@ beforeEach(() => {
   mocks.created = []
   mocks.stored = null
   mocks.branches = [{ _id: IDS.branch1, nome: 'Centro' }]
+  mocks.createFails = false
+  mocks.members = new Map()
+  mocks.campaignReport.mockResolvedValue({ campanha: null, relatorio: null, vigencia: null, periodo: null, indicadoresVolume: [], ranking: null, metas: [], agente: null })
   mocks.team.mockResolvedValue(teamDto)
   mocks.requireCompany.mockResolvedValue(companyCtx(['gerente']))
 })
@@ -92,6 +103,34 @@ describe('POST /api/{slug}/reports/pdf', () => {
     await POST(post({ relatorio: 'time', periodo: '7d', filial: [IDS.branch1] }), params)
     const [[, fromDashboard], [, fromReport]] = mocks.team.mock.calls
     expect(fromReport).toEqual(fromDashboard)
+  }, 30_000)
+
+  it('falha ao guardar no storage → 503, sem registro nem auditoria', async () => {
+    mocks.uploadFile.mockRejectedValueOnce(new Error('S3 fora'))
+    const res = await POST(post({ relatorio: 'time' }), params)
+    expect(res.status).toBe(503)
+    expect((await res.json()).code).toBe('REPORT_STORAGE_UNAVAILABLE')
+    expect(mocks.created).toHaveLength(0)
+    expect(mocks.audit).not.toHaveBeenCalled()
+  }, 30_000)
+
+  it('falha ao registrar → 500 e o PDF já enviado é apagado (sem arquivo órfão)', async () => {
+    mocks.createFails = true
+    const res = await POST(post({ relatorio: 'time' }), params)
+    expect(res.status).toBe(500)
+    expect((await res.json()).code).toBe('REPORT_REGISTER_FAILED')
+    const [key] = mocks.uploadFile.mock.calls[0]!
+    expect(mocks.deleteFile).toHaveBeenCalledWith(key)
+    expect(mocks.audit).not.toHaveBeenCalled()
+  }, 30_000)
+
+  it('vendedor de outra empresa não tem o nome revelado no cabeçalho', async () => {
+    const own = 'eeeeeeeeeeeeeeeeeeeeeeee'
+    const other = 'ffffffffffffffffffffffff'
+    mocks.members = new Map([[own, 'Ana Ribeiro']])
+    const res = await POST(post({ relatorio: 'relatorio_campanha', vendedor: [own, other] }), params)
+    expect(res.status).toBe(200)
+    expect(mocks.created[0]!.filtros).toContainEqual({ rotulo: 'Vendedores', valor: 'Ana Ribeiro, não encontrado' })
   }, 30_000)
 
   it('sem a permissão da área do relatório → 403 com mensagem clara', async () => {

@@ -8,7 +8,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 /** Cartão do arquivo gerado na conversa (ZC-30): nome, tamanho e páginas; Baixar pede a URL à rota autenticada. */
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), toastError: vi.fn(), assign: vi.fn() }))
+const mocks = vi.hoisted(() => ({ get: vi.fn(), toastError: vi.fn(), assign: vi.fn(), reduced: false, card: [] as Array<Record<string, unknown>> }))
 
 vi.mock('framer-motion', () => {
   const MOTION_PROPS = new Set(['initial', 'animate', 'exit', 'variants', 'transition', 'layout'])
@@ -17,11 +17,12 @@ vi.mock('framer-motion', () => {
     {
       get: (_target, tag: string) =>
         function Motion({ children, ...props }: Record<string, unknown> & { children?: React.ReactNode }) {
+          if (props['data-testid'] === 'assistant-file-card') mocks.card.push(props)
           return React.createElement(tag, Object.fromEntries(Object.entries(props).filter(([key]) => !MOTION_PROPS.has(key))), children)
         },
     },
   )
-  return { motion, AnimatePresence: ({ children }: { children: React.ReactNode }) => <>{children}</>, useReducedMotion: () => false }
+  return { motion, AnimatePresence: ({ children }: { children: React.ReactNode }) => <>{children}</>, useReducedMotion: () => mocks.reduced }
 })
 vi.mock('@/lib/api', () => ({ api: { get: mocks.get } }))
 vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }))
@@ -44,6 +45,8 @@ function renderCard(value = file) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.reduced = false
+  mocks.card = []
   Object.defineProperty(window, 'location', { configurable: true, value: { ...window.location, assign: mocks.assign } })
 })
 afterEach(cleanup)
@@ -77,6 +80,15 @@ describe('AssistantFileCard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Baixar' }))
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('Não consegui preparar o download agora. Tente novamente em instantes.'))
     expect(mocks.assign).not.toHaveBeenCalled()
+  })
+
+  it('entra com deslocamento curto; com movimento reduzido, sem animação de entrada', () => {
+    renderCard()
+    expect(mocks.card.at(-1)!.initial).toEqual({ opacity: 0, y: 6 })
+    cleanup()
+    mocks.reduced = true
+    renderCard()
+    expect(mocks.card.at(-1)!.initial).toBeUndefined()
   })
 
   it('tamanho legível', () => {
