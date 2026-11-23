@@ -194,6 +194,9 @@ O turno usa a AI SDK `streamText`, como o runner do Opex, mas **roda dentro da r
 - O DTO de mensagem e o stream **não levam** nome de ferramenta, entrada, resultado, duração, modelo, tokens nem o
   texto do erro (`toMessageDto`/`toPublicPart`). O passo chega como **rótulo humano** do domínio ("Consultando
   clientes", "Atualizando a agenda", `friendly.ts`) e estado.
+- A mensagem da pessoa leva `clientMessageId`: identificador opaco gerado no navegador (`crypto.randomUUID`, formato
+  `[A-Za-z0-9_-]{8,64}`), enviado no `POST …/messages`, gravado em `assistant_messages.clientMessageId` e devolvido no
+  DTO e na linha `user-message`. Não aparece na tela e não é termo técnico; serve só para casar o balão otimista.
 - Erros viram frases por código, por exemplo `FORBIDDEN` → "Seu perfil não permite fazer isso por aqui." e falha
   do provedor → "Não consegui responder agora…". O detalhe vai só para o log do servidor.
 - O prompt traz a regra de linguagem da tela (`ASSISTANT_LANGUAGE_RULES`) e **proíbe a recusa inventada**: nunca
@@ -235,6 +238,28 @@ O turno usa a AI SDK `streamText`, como o runner do Opex, mas **roda dentro da r
   - lista com busca (fuse.js), arquivadas, renomear e excluir com confirmação; "Nova conversa" não perde a
     anterior;
   - mensagens com Markdown, "Pensando…", passos amigáveis, Confirmar/Cancelar e "Tentar novamente";
+  - **passos numa linha única** (ZC-25, `AssistantActivityLine` + `groupAssistantParts` em `activity.ts`): passos
+    seguidos sem confirmação viram uma linha só, nunca um card por ferramenta. A consolidação é só de renderização
+    (as `parts` gravadas não mudam), então o histórico aparece igual. A linha mostra:
+    - ícone do passo atual (girando em andamento, ✓ concluído, ✗ em falha) e o **rótulo humano do passo atual**, que
+      troca a cada ferramenta com Framer Motion (`AnimatePresence mode="wait"`, opacidade + 5 px, 160 ms; com
+      movimento reduzido, troca direta);
+    - "· N ações" a partir de 2 passos no bloco (total, inclusive o em andamento);
+    - quando um passo termina e o turno segue, o rótulo vira **"Pensando…"** com os pontos pulsantes no lugar do
+      ícone, sem o indicador separado embaixo. O "Pensando…" separado continua antes do primeiro passo e depois de
+      um texto ou de uma confirmação;
+    - a frase amigável da **falha mais recente do bloco**, na mesma linha do passo (cortada com reticências se não
+      couber, com a frase inteira no `title`), que continua visível depois que outros passos dão certo (também no
+      histórico);
+    - concluído: o último passo com ✓ e o contador (ex.: "Consultando sua conta · 9 ações");
+    - uma única região `aria-live="polite"` por bloco ("Executando ações…", "Ações concluídas", "Uma ação não deu
+      certo"); o rótulo animado é `aria-live="off"`, para o leitor de tela não anunciar cada ferramenta;
+  - passo que **pede confirmação** nunca entra na linha: continua em card (`AssistantStepCard`) com o resumo e
+    Confirmar/Cancelar, e quebra o bloco (os passos seguintes abrem outra linha);
+  - a mensagem enviada aparece **uma vez só**: o balão otimista sai quando chega a gravada com o mesmo
+    `clientMessageId`, venha ela pelo tempo real (`assistant-session-updated` recarrega a conversa logo depois de
+    gravar) ou pela linha `user-message` (`buildChatItems`). A chave do balão é o `clientMessageId`, então a troca
+    não remonta nem repete a animação. Falha no envio continua revertendo o otimista com toast;
   - composer com Enter/Shift+Enter e Parar.
 
 ## Documentação do app no assistente

@@ -6,8 +6,10 @@ import { AlertTriangle, Bot, CircleSlash, RotateCw, ShieldCheck } from "lucide-r
 import { Markdown } from "@/components/crm/markdown"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { groupAssistantParts } from "../../activity"
 import { friendlyError } from "../../friendly"
 import type { AssistantMessageDto, AssistantPart } from "../../types"
+import { AssistantActivityLine } from "./AssistantActivityLine"
 import { AssistantStepCard } from "./AssistantStepCard"
 
 const bubble = { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.2, ease: "easeOut" as const } }
@@ -42,19 +44,22 @@ interface AssistantMessageProps {
 }
 
 function AssistantMessageView({ parts, streaming, thinking, message, onDecide, deciding, onRetry }: AssistantMessageProps) {
-    const empty = parts.length === 0
+    const segments = groupAssistantParts(parts)
+    const empty = segments.length === 0
+    const lastKind = segments.at(-1)?.kind
     return (
         <motion.div {...bubble} className="flex gap-2.5 pb-4">
             <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/20 text-primary ring-1 ring-primary/40" aria-hidden>
                 <Bot className="h-4 w-4" />
             </span>
             <div className="min-w-0 flex-1 space-y-2">
-                {parts.map((part, index) => {
-                    const last = index === parts.length - 1
-                    if (part.type === "text") return <StreamingText key={index} text={part.text} cursor={Boolean(streaming && last && !thinking)} />
-                    return <AssistantStepCard key={part.id} part={part} onDecide={onDecide} deciding={deciding} />
+                {segments.map((segment, index) => {
+                    const last = index === segments.length - 1
+                    if (segment.kind === "text") return <StreamingText key={segment.key} text={segment.text} cursor={Boolean(streaming && last && !thinking)} />
+                    if (segment.kind === "activity") return <AssistantActivityLine key={segment.key} steps={segment.steps} thinking={Boolean(streaming && thinking && last)} />
+                    return <AssistantStepCard key={segment.key} part={segment.step} onDecide={onDecide} deciding={deciding} />
                 })}
-                <AnimatePresence>{streaming && (empty || thinking) && <ThinkingIndicator key="thinking" />}</AnimatePresence>
+                <AnimatePresence>{streaming && (empty || (thinking && lastKind !== "activity")) && <ThinkingIndicator key="thinking" />}</AnimatePresence>
                 {message && message.status !== "complete" && <MessageNotice message={message} onRetry={onRetry} />}
             </div>
         </motion.div>

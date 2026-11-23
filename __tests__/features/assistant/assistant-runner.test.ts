@@ -63,7 +63,7 @@ vi.mock('@/features/assistant/server/memory', () => ({ assistantMemoryContext: a
 vi.mock('@/features/assistant/server/titler', () => ({ refreshSessionTitle: vi.fn(async () => undefined) }))
 vi.mock('@/features/assistant/server/sessions', () => ({
   publishSessionUpdated: vi.fn(),
-  toMessageDto: (doc: { _id: unknown; text: string }) => ({ id: String(doc._id), text: doc.text }),
+  toMessageDto: (doc: { _id: unknown; text: string; clientMessageId?: string | null }) => ({ id: String(doc._id), text: doc.text, clientMessageId: doc.clientMessageId ?? null }),
   toSessionDto: (doc: { _id: unknown }) => ({ id: String(doc._id) }),
 }))
 vi.mock('@/features/assistant/server/turn-tools', () => {
@@ -98,8 +98,8 @@ import { startTurn } from '@/features/assistant/server/runner'
 
 const identity = { userId: USER, authId: 'auth-1', sessionId: SESSION, displayName: '', companySlug: null, companyId: null }
 
-async function runTurn(signal: AbortSignal = new AbortController().signal) {
-  const stream = await startTurn({ identity, text: 'Oi', kind: 'message', signal })
+async function runTurn(signal: AbortSignal = new AbortController().signal, clientMessageId?: string) {
+  const stream = await startTurn({ identity, text: 'Oi', kind: 'message', clientMessageId, signal })
   const reader = stream.getReader()
   const lines: Array<Record<string, unknown>> = []
   const decoder = new TextDecoder()
@@ -138,6 +138,16 @@ describe('turno do Agente Assistente', () => {
     expect(lines.find((line) => line.type === 'step-end')).toMatchObject({ confirmation: { actionId: 'act-1', status: 'pending' } })
     expect(assistant.status).toBe('complete')
     expect(mocks.sessionUpdates.at(-1)).toMatchObject({ $set: { status: 'awaiting_confirmation' } })
+  })
+
+  it('regressão ZC-25: grava o clientMessageId da mensagem da pessoa e o devolve na linha user-message', async () => {
+    mocks.script = async function* () {
+      yield { type: 'text-delta', text: 'Olá' }
+      yield { type: 'finish', totalUsage: {} }
+    }
+    const { lines } = await runTurn(undefined, 'client-0001')
+    expect(mocks.created.find((doc) => doc.role === 'user')).toMatchObject({ text: 'Oi', clientMessageId: 'client-0001' })
+    expect(lines[0]).toMatchObject({ type: 'user-message', message: { clientMessageId: 'client-0001' } })
   })
 
   it('ferramenta sem confirmação executa direto', async () => {

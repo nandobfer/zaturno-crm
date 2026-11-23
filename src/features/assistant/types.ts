@@ -50,6 +50,8 @@ export interface AssistantMessageDto {
     role: "user" | "assistant"
     kind: "message" | "confirmation"
     text: string
+    /** Id opaco gerado no navegador (mensagem da pessoa): casa o balão otimista com o gravado. */
+    clientMessageId: string | null
     parts: AssistantPart[]
     status: AssistantMessageStatus
     errorCode: string | null
