@@ -129,6 +129,7 @@ export const ASSISTANT_DOMAIN_LABELS: Record<string, { read: string; write: stri
     perfis: { read: "Consultando perfis", write: "Atualizando perfis" },
     auditoria: { read: "Consultando a auditoria", write: "Atualizando a auditoria" },
     guias: { read: "Consultando os guias", write: "Atualizando os guias" },
+    relatorios: { read: "Montando o relatório", write: "Montando o relatório" },
     tela: { read: "Olhando a sua tela", write: "Mostrando na tela" },
     docs: { read: "Consultando a documentação do CRM", write: "Consultando a documentação do CRM" },
     memorias: { read: "Lembrando o que já sei", write: "Guardando para lembrar depois" },

@@ -1,7 +1,10 @@
 import { z } from "zod"
 import { routeTool, type McpToolDef } from "./define"
 
-/** Configurações da empresa (somente leitura): espelha os GET de `/api/{slug}/settings/**`. */
+/**
+ * Configurações da empresa — leitura: espelha os GET de `/api/{slug}/settings/**`. A escrita está em
+ * `configuracoes-edicao.ts` e a configuração dos agentes em `agentes.ts`.
+ */
 
 const noInput = z.object({})
 

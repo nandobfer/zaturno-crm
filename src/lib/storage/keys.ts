@@ -37,6 +37,9 @@ export const proposalPdfKey = (companyId: string, proposalId: string, fileName: 
 /** PDF de cada envio direto da cotação (guardado como foi enviado). */
 export const quotePdfKey = (companyId: string, quoteId: string, fileName: string) => `companies/${companyId}/quotes/${quoteId}/${safeFileName(fileName)}`
 
+/** PDF de um relatório gerado pelo Agente Assistente ou pelo MCP (ZC-30). */
+export const reportPdfKey = (companyId: string, reportId: string, fileName: string) => `companies/${companyId}/reports/${reportId}/${safeFileName(fileName)}`
+
 /** Fotos de uma visita (check-in, check-out e campos "Fotos" do formulário; issue #51). */
 export const visitPhotoPrefix = (companyId: string, visitId: string) => `companies/${companyId}/visits/${visitId}/`
 

@@ -1,6 +1,9 @@
 "use client"
 
+import { useEffect } from "react"
+import { useSearchParams } from "next/navigation"
 import { useTabRoute } from "@/features/layout/tabs/useTabRoute"
+import { clearUrlFilters } from "@/features/cadastros/hooks/useUrlFilters"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useQueryClient } from "@tanstack/react-query"
 import { AnimatePresence, motion } from "framer-motion"
@@ -17,7 +20,7 @@ import { ASSISTANT_PATH, ASSISTANT_SECTIONS, type AssistantSection } from "../..
 import { assistantKeys } from "../../hooks/useAssistantSessions"
 import { useAssistantCatalogRealtime } from "../../hooks/useAssistantSettings"
 import { AssistantGeneralSection } from "./AssistantGeneralSection"
-import { AssistantToolsSection } from "./AssistantToolsSection"
+import { AssistantToolsSection, TOOL_SEARCH_PARAM } from "./AssistantToolsSection"
 import { AssistantMcpSection } from "./AssistantMcpSection"
 import { AssistantSkillsSection } from "./AssistantSkillsSection"
 import { AssistantMemoriesSection } from "./AssistantMemoriesSection"
@@ -42,8 +45,13 @@ export function AssistantFeatureTab({ onDirtyChange, readOnly }: { onDirtyChange
     const queryClient = useQueryClient()
     const { providers } = useAiProviderStatuses()
     // Cada seção no caminho (`/administracao/integracoes/ai/assistente/memorias`, ZC-27).
-    const { active, go } = useTabRoute<AssistantSection>(ASSISTANT_PATH, ASSISTANT_SECTIONS, { legacyParam: "secao" })
+    const { active, go } = useTabRoute<AssistantSection>(ASSISTANT_PATH, ASSISTANT_SECTIONS, { legacyParam: "secao", keepQuery: true })
     const section: AssistantSection = active ?? "geral"
+    // A busca da lista de ferramentas só vale na própria seção (ZC-28): sai da URL ao trocar de seção.
+    const searchParams = useSearchParams()
+    useEffect(() => {
+        if (section !== "ferramentas" && searchParams?.has(TOOL_SEARCH_PARAM)) clearUrlFilters([TOOL_SEARCH_PARAM])
+    }, [section, searchParams])
     const { form, dirty, modelValue, setModel, modelErrors, errorOf } = useFeatureForm<AssistantFeatureSettings>(zodResolver(assistantFeatureSchema), DEFAULT_ASSISTANT_FEATURE, query.data?.settings, onDirtyChange)
 
     if (query.isLoading) return <Skeleton shape="rect" height="24rem" />

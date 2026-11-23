@@ -99,3 +99,14 @@ describe('seções do Agente Assistente no caminho (ZC-27)', () => {
     await waitFor(() => expect(tabRouter.replace).toHaveBeenCalledWith('/administracao/integracoes/ai/assistente/geral'))
   })
 })
+
+describe('busca de ferramentas só na seção dela (ZC-28) com as seções no caminho (ZC-27)', () => {
+  it('sair de Ferramentas tira ?ferramenta= da URL e mantém os outros parâmetros', async () => {
+    tabRouter.reset('/administracao/integracoes/ai/assistente/ferramentas?ferramenta=whatsapp&outro=1')
+    renderTab()
+    await screen.findByRole('tab', { name: /Memórias/ })
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /Memórias/ }))
+    await waitFor(() => expect(tabRouter.path).toBe('/administracao/integracoes/ai/assistente/memorias'))
+    await waitFor(() => expect(window.location.search).toBe('?outro=1'))
+  })
+})

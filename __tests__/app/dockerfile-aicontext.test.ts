@@ -19,6 +19,8 @@ describe('aicontext/ na imagem e no build', () => {
   })
 
   it('o next.config rastreia os .md de aicontext/ para a rota do MCP (standalone e Vercel)', () => {
-    expect(read('next.config.ts')).toMatch(/outputFileTracingIncludes:\s*\{\s*"\/api\/mcp":\s*\["\.\/aicontext\/\*\*\/\*\.md"\]/)
+    // A rota pode rastrear outros arquivos além dos `.md` (ex.: as imagens de marca dos relatórios em PDF, ZC-30);
+    // o que o teste exige é que os `.md` estejam no rastreamento da rota do MCP.
+    expect(read('next.config.ts')).toMatch(/outputFileTracingIncludes:\s*\{\s*"\/api\/mcp":\s*\["\.\/aicontext\/\*\*\/\*\.md"/)
   })
 })

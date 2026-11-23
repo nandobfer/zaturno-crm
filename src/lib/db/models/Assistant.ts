@@ -75,6 +75,17 @@ export interface IAssistantToolPart {
     errorCode: string | null
     confirmation: { actionId: string; summary: string; status: "pending" | "confirmed" | "cancelled" | "failed" | "expired" } | null
     durationMs: number | null
+    /** Arquivo gerado pela ferramenta (relatório em PDF, ZC-30): o cartão do chat baixa pela rota autenticada. */
+    arquivo?: IAssistantFileRef | null
+}
+
+/** Arquivo entregue na conversa: o suficiente para o cartão, sem chave do storage nem URL assinada. */
+export interface IAssistantFileRef {
+    id: string
+    nome: string
+    tamanho: number
+    paginas: number | null
+    empresa: string | null
 }
 
 export type IAssistantPart = { type: "text"; text: string } | IAssistantToolPart

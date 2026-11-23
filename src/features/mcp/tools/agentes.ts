@@ -1,0 +1,420 @@
+import { z } from "zod"
+import type { AuthContext } from "@/lib/auth/context"
+import type { PermissionKey } from "@/lib/permissions/catalog"
+import { memoryInputSchema } from "@/features/ai/schemas"
+import { cardInputSchema, salesAgentSectionSchema, toggleSchema as salesAgentToggleSchema } from "@/features/sales-agent/schemas"
+import { affinityInputSchema, affinityPatchSchema, settingsPatchSchema, toggleSchema as garimpeiroToggleSchema } from "@/features/garimpeiro/schemas"
+import { ASSISTANT_FAB_COLORS, ASSISTANT_NAME_MAX } from "@/features/assistant/constants"
+import { customTool, McpToolError, objectIdParam, routeTool, shapeOf, type McpToolDef } from "./define"
+
+/**
+ * Configuração dos agentes (ZC-28): Agente Vendedor e Agente Garimpeiro da empresa (espelham
+ * `/api/{slug}/settings/sales-agent/**` e `/api/{slug}/settings/garimpeiro/**`), as memórias globais do Agente Vendedor e o
+ * nome e a cor do Agente Assistente. Os dois últimos são globais e vivem em rotas `/ai/**` (fora do MCP por guardar
+ * provedor e modelo), então são ferramentas `custom` que chamam o MESMO serviço da tela e expõem só os campos liberados.
+ */
+
+const noInput = z.object({})
+const memoryId = { id: z.string().trim().min(1).max(100).describe("Id da memória (campo id da lista)") }
+const familia = { familia: z.string().trim().min(1).max(120).describe("Família (valor do atributo de família, como na lista de fichas)") }
+const documentId = { id: objectIdParam("Id do documento de conhecimento") }
+const affinityId = { id: objectIdParam("Id do par de produtos afins") }
+
+// ── Agente Vendedor (?secao=agente) ─────────────────────────────────────────
+
+const salesAgentTools: McpToolDef[] = [
+    routeTool({
+        name: "agente_vendedor_config_ler",
+        title: "Configuração do Agente Vendedor",
+        description:
+            "Configuração do Agente Vendedor da empresa por seção (geral, qualificacao, conhecimento, assuntos, oportunidades), se está ligado e o que falta para ligar. Exige acesso a todas as filiais. Tela: /{empresa}/configuracoes?secao=agente.",
+        dominio: "configuracoes",
+        risco: "read",
+        permissoes: ["sales_agent.configure"],
+        input: noInput,
+        method: "GET",
+        path: "/[slug]/settings/sales-agent",
+        load: () => import("@/app/api/[slug]/settings/sales-agent/route"),
+    }),
+    routeTool({
+        name: "agente_vendedor_config_salvar",
+        title: "Salvar configuração do Agente Vendedor",
+        description:
+            "Grava as seções enviadas da configuração do Agente Vendedor (cada seção substitui a atual por inteiro; as não enviadas não mudam). Leia antes com agente_vendedor_config_ler. Com o agente ligado, o nome é obrigatório (AGENT_NAME_REQUIRED).",
+        dominio: "configuracoes",
+        risco: "write",
+        permissoes: ["sales_agent.configure"],
+        input: z.object(shapeOf(salesAgentSectionSchema)),
+        method: "PATCH",
+        path: "/[slug]/settings/sales-agent",
+        load: () => import("@/app/api/[slug]/settings/sales-agent/route"),
+    }),
+    routeTool({
+        name: "agente_vendedor_situacao_alterar",
+        title: "Ligar ou desligar o Agente Vendedor",
+        description:
+            "Liga ou desliga o Agente Vendedor da empresa (muda quem responde aos clientes no WhatsApp). Ligar falha com AGENT_MISSING_REQUIREMENTS se faltar algo. Desligar com conversas em andamento falha com AGENT_HAS_CONVERSATIONS e o total: conte à pessoa quantas conversas vão para o vendedor de cada cliente ou para o Bolsão e, só se ela concordar, repita com confirmarConversas: true.",
+        dominio: "configuracoes",
+        risco: "destructive",
+        permissoes: ["sales_agent.configure"],
+        input: z.object({
+            ativo: salesAgentToggleSchema.shape.ativo,
+            confirmarConversas: z.boolean().optional().describe("Só depois de AGENT_HAS_CONVERSATIONS e do aceite da pessoa: as conversas em andamento vão para o vendedor de cada cliente ou para o Bolsão"),
+        }),
+        method: "POST",
+        path: "/[slug]/settings/sales-agent/toggle",
+        load: () => import("@/app/api/[slug]/settings/sales-agent/toggle/route"),
+        // A confirmação específica da tela (o total de conversas) não é presumida: só vai com `confirmarConversas`.
+        request: ({ ativo, confirmarConversas }) => ({ body: { ativo, ...(confirmarConversas ? { confirmar: true } : {}) } }),
+    }),
+    routeTool({
+        name: "agente_vendedor_fichas_listar",
+        title: "Fichas de conhecimento do Agente Vendedor",
+        description: "Fichas de conhecimento por família de produtos (para que serve, quando indicar, diferenciais, perguntas frequentes e se está ativa).",
+        dominio: "configuracoes",
+        risco: "read",
+        permissoes: ["sales_agent.configure"],
+        input: noInput,
+        method: "GET",
+        path: "/[slug]/settings/sales-agent/cards",
+        load: () => import("@/app/api/[slug]/settings/sales-agent/cards/route"),
+    }),
+    routeTool({
+        name: "agente_vendedor_ficha_salvar",
+        title: "Salvar ficha de conhecimento",
+        description: "Cria ou substitui a ficha de conhecimento de uma família de produtos (envie todos os campos).",
+        dominio: "configuracoes",
+        risco: "write",
+        permissoes: ["sales_agent.configure"],
+        input: z.object({ ...familia, ...shapeOf(cardInputSchema) }),
+        method: "PUT",
+        path: "/[slug]/settings/sales-agent/cards/[familia]",
+        load: () => import("@/app/api/[slug]/settings/sales-agent/cards/[familia]/route"),
+    }),
+    routeTool({
+        name: "agente_vendedor_ficha_excluir",
+        title: "Excluir ficha de conhecimento",
+        description: "Exclui a ficha de conhecimento da família (irreversível).",
+        dominio: "configuracoes",
+        risco: "destructive",
+        permissoes: ["sales_agent.configure"],
+        input: z.object(familia),
+        method: "DELETE",
+        path: "/[slug]/settings/sales-agent/cards/[familia]",
+        load: () => import("@/app/api/[slug]/settings/sales-agent/cards/[familia]/route"),
+    }),
+    routeTool({
+        name: "agente_vendedor_documentos_listar",
+        title: "Documentos de conhecimento do Agente Vendedor",
+        description: "Documentos enviados para o Agente Vendedor ler (nome, situação da leitura e se está ativo). Enviar arquivo só pela tela.",
+        dominio: "configuracoes",
+        risco: "read",
+        permissoes: ["sales_agent.configure"],
+        input: noInput,
+        method: "GET",
+        path: "/[slug]/settings/sales-agent/knowledge",
+        load: () => import("@/app/api/[slug]/settings/sales-agent/knowledge/route"),
+    }),
+    routeTool({
+        name: "agente_vendedor_documento_editar",
+        title: "Ativar ou desativar documento de conhecimento",
+        description: "Ativa ou desativa um documento de conhecimento do Agente Vendedor (trocar o arquivo só pela tela).",
+        dominio: "configuracoes",
+        risco: "write",
+        permissoes: ["sales_agent.configure"],
+        input: z.object({ ...documentId, ativo: z.boolean().describe("Documento ativo para o agente") }),
+        method: "PATCH",
+        path: "/[slug]/settings/sales-agent/knowledge/[id]",
+        load: () => import("@/app/api/[slug]/settings/sales-agent/knowledge/[id]/route"),
+    }),
+    routeTool({
+        name: "agente_vendedor_documento_reprocessar",
+        title: "Ler documento de novo",
+        description: "Refaz a leitura de um documento de conhecimento que falhou.",
+        dominio: "configuracoes",
+        risco: "write",
+        permissoes: ["sales_agent.configure"],
+        input: z.object(documentId),
+        method: "POST",
+        path: "/[slug]/settings/sales-agent/knowledge/[id]/retry",
+        load: () => import("@/app/api/[slug]/settings/sales-agent/knowledge/[id]/retry/route"),
+    }),
+    routeTool({
+        name: "agente_vendedor_documento_excluir",
+        title: "Excluir documento de conhecimento",
+        description: "Exclui o documento de conhecimento e o que o agente aprendeu dele (irreversível).",
+        dominio: "configuracoes",
+        risco: "destructive",
+        permissoes: ["sales_agent.configure"],
+        input: z.object(documentId),
+        method: "DELETE",
+        path: "/[slug]/settings/sales-agent/knowledge/[id]",
+        load: () => import("@/app/api/[slug]/settings/sales-agent/knowledge/[id]/route"),
+    }),
+    routeTool({
+        name: "agente_vendedor_memorias_listar",
+        title: "Memórias do Agente Vendedor (empresa)",
+        description: "Memórias do Agente Vendedor nesta empresa (até 50 ativas).",
+        dominio: "configuracoes",
+        risco: "read",
+        permissoes: ["sales_agent.configure"],
+        input: noInput,
+        method: "GET",
+        path: "/[slug]/settings/sales-agent/memories",
+        load: () => import("@/app/api/[slug]/settings/sales-agent/memories/route"),
+    }),
+    routeTool({
+        name: "agente_vendedor_memorias_criar",
+        title: "Criar memória do Agente Vendedor (empresa)",
+        description: "Guarda uma memória do Agente Vendedor nesta empresa. Com 50 ativas, falha com MEMORY_LIMIT: exclua uma antes.",
+        dominio: "configuracoes",
+        risco: "write",
+        permissoes: ["sales_agent.configure"],
+        input: z.object(shapeOf(memoryInputSchema)),
+        method: "POST",
+        path: "/[slug]/settings/sales-agent/memories",
+        load: () => import("@/app/api/[slug]/settings/sales-agent/memories/route"),
+    }),
+    routeTool({
+        name: "agente_vendedor_memorias_editar",
+        title: "Editar memória do Agente Vendedor (empresa)",
+        description: "Reescreve uma memória do Agente Vendedor nesta empresa.",
+        dominio: "configuracoes",
+        risco: "write",
+        permissoes: ["sales_agent.configure"],
+        input: z.object({ ...memoryId, ...shapeOf(memoryInputSchema) }),
+        method: "PATCH",
+        path: "/[slug]/settings/sales-agent/memories/[id]",
+        load: () => import("@/app/api/[slug]/settings/sales-agent/memories/[id]/route"),
+    }),
+    routeTool({
+        name: "agente_vendedor_memoria_excluir",
+        title: "Excluir memória do Agente Vendedor (empresa)",
+        description: "Exclui uma memória do Agente Vendedor nesta empresa (irreversível).",
+        dominio: "configuracoes",
+        risco: "destructive",
+        permissoes: ["sales_agent.configure"],
+        input: z.object(memoryId),
+        method: "DELETE",
+        path: "/[slug]/settings/sales-agent/memories/[id]",
+        load: () => import("@/app/api/[slug]/settings/sales-agent/memories/[id]/route"),
+    }),
+]
+
+// ── Memórias globais do Agente Vendedor (todas as empresas) ─────────────────
+
+const GLOBAL_MEMORY = { escopo: "global", companyId: null } as const
+
+/**
+ * Memória global vale para todas as empresas: só quem tem perfil sem restrição de empresa (`companyAccess: "all"`) e a
+ * mesma permissão da rota `/api/ai/memories` (decisão do dono, ZC-28).
+ */
+function assertGlobalMemoryAccess(auth: AuthContext, permission: PermissionKey): void {
+    if (auth.companyAccess !== "all" || !auth.can(permission)) {
+        throw new McpToolError("As memórias globais do Agente Vendedor valem para todas as empresas: só um perfil sem restrição de empresa e com a integração de IA pode usá-las. Use as memórias da empresa.", "FORBIDDEN", 403)
+    }
+}
+
+const memoryService = () => import("@/features/ai/server/agent-memory-service")
+
+const globalMemoryTools: McpToolDef[] = [
+    customTool({
+        name: "agente_vendedor_memorias_globais_listar",
+        title: "Memórias globais do Agente Vendedor",
+        description: "Memórias do Agente Vendedor que valem para todas as empresas. Só para perfil sem restrição de empresa.",
+        dominio: "configuracoes",
+        risco: "read",
+        permissoes: ["integrations.ai.view"],
+        input: noInput,
+        execute: async (_input, { auth }) => {
+            assertGlobalMemoryAccess(auth, "integrations.ai.view")
+            return (await memoryService()).listAgentMemories(GLOBAL_MEMORY)
+        },
+    }),
+    customTool({
+        name: "agente_vendedor_memorias_globais_criar",
+        title: "Criar memória global do Agente Vendedor",
+        description: "Guarda uma memória do Agente Vendedor para todas as empresas. Com 50 ativas, falha com MEMORY_LIMIT. Só para perfil sem restrição de empresa.",
+        dominio: "configuracoes",
+        risco: "write",
+        permissoes: ["integrations.ai.edit"],
+        input: z.object(shapeOf(memoryInputSchema)),
+        execute: async (input, { auth }) => {
+            assertGlobalMemoryAccess(auth, "integrations.ai.edit")
+            return (await memoryService()).createAgentMemory(GLOBAL_MEMORY, input.texto as string, auth)
+        },
+    }),
+    customTool({
+        name: "agente_vendedor_memorias_globais_editar",
+        title: "Editar memória global do Agente Vendedor",
+        description: "Reescreve uma memória global do Agente Vendedor. Só para perfil sem restrição de empresa.",
+        dominio: "configuracoes",
+        risco: "write",
+        permissoes: ["integrations.ai.edit"],
+        input: z.object({ ...memoryId, texto: memoryInputSchema.shape.texto }),
+        execute: async (input, { auth }) => {
+            assertGlobalMemoryAccess(auth, "integrations.ai.edit")
+            return (await memoryService()).updateAgentMemory(GLOBAL_MEMORY, input.id as string, input.texto as string, auth)
+        },
+    }),
+    customTool({
+        name: "agente_vendedor_memoria_global_excluir",
+        title: "Excluir memória global do Agente Vendedor",
+        description: "Exclui uma memória global do Agente Vendedor (irreversível; vale para todas as empresas). Só para perfil sem restrição de empresa.",
+        dominio: "configuracoes",
+        risco: "destructive",
+        permissoes: ["integrations.ai.edit"],
+        input: z.object(memoryId),
+        execute: async (input, { auth }) => {
+            assertGlobalMemoryAccess(auth, "integrations.ai.edit")
+            await (await memoryService()).deleteAgentMemory(GLOBAL_MEMORY, input.id as string, auth)
+            return { id: input.id }
+        },
+    }),
+]
+
+// ── Agente Garimpeiro (?secao=garimpeiro) ───────────────────────────────────
+
+const { confirmar: _classInUseConfirm, ...garimpeiroSettingsShape } = shapeOf(settingsPatchSchema)
+void _classInUseConfirm
+
+const garimpeiroSettingsTools: McpToolDef[] = [
+    routeTool({
+        name: "garimpeiro_config_ler",
+        title: "Configuração do Agente Garimpeiro",
+        description: "Configuração do Agente Garimpeiro da empresa (sinais e pesos, classes, recompra) e se está ligado. Exige acesso a todas as filiais. Tela: /{empresa}/configuracoes?secao=garimpeiro.",
+        dominio: "configuracoes",
+        risco: "read",
+        permissoes: ["garimpeiro.configure"],
+        input: noInput,
+        method: "GET",
+        path: "/[slug]/settings/garimpeiro",
+        load: () => import("@/app/api/[slug]/settings/garimpeiro/route"),
+    }),
+    routeTool({
+        name: "garimpeiro_config_salvar",
+        title: "Salvar configuração do Agente Garimpeiro",
+        description:
+            "Grava as seções enviadas (sinais, classes, recompra; cada uma substitui a atual). Com o Garimpeiro ligado, a base é reclassificada. Remover classe usada por campanha em rascunho falha com CLASS_IN_USE: confirme com a pessoa e repita com removerFiltroCampanhas: true.",
+        dominio: "configuracoes",
+        risco: "write",
+        permissoes: ["garimpeiro.configure"],
+        input: z.object({ ...garimpeiroSettingsShape, removerFiltroCampanhas: z.boolean().optional().describe("Tira o filtro das classes removidas das campanhas em rascunho") }),
+        method: "PATCH",
+        path: "/[slug]/settings/garimpeiro",
+        load: () => import("@/app/api/[slug]/settings/garimpeiro/route"),
+        request: ({ removerFiltroCampanhas, ...rest }) => ({ body: { ...rest, ...(removerFiltroCampanhas ? { confirmar: true } : {}) } }),
+    }),
+    routeTool({
+        name: "garimpeiro_situacao_alterar",
+        title: "Ligar ou desligar o Agente Garimpeiro",
+        description: "Liga ou desliga o Agente Garimpeiro da empresa (indicações de recompra para os vendedores).",
+        dominio: "configuracoes",
+        risco: "destructive",
+        permissoes: ["garimpeiro.configure"],
+        input: z.object(shapeOf(garimpeiroToggleSchema)),
+        method: "POST",
+        path: "/[slug]/settings/garimpeiro/toggle",
+        load: () => import("@/app/api/[slug]/settings/garimpeiro/toggle/route"),
+    }),
+    routeTool({
+        name: "garimpeiro_afinidades_listar",
+        title: "Produtos afins do Garimpeiro",
+        description: "Pares de produtos afins cadastrados para o Garimpeiro (com justificativa e situação).",
+        dominio: "configuracoes",
+        risco: "read",
+        permissoes: ["garimpeiro.configure"],
+        input: noInput,
+        method: "GET",
+        path: "/[slug]/settings/garimpeiro/affinities",
+        load: () => import("@/app/api/[slug]/settings/garimpeiro/affinities/route"),
+    }),
+    routeTool({
+        name: "garimpeiro_afinidade_criar",
+        title: "Criar par de produtos afins",
+        description: "Cadastra um par de produtos afins (dois produtos diferentes e uma justificativa curta).",
+        dominio: "configuracoes",
+        risco: "write",
+        permissoes: ["garimpeiro.configure"],
+        input: z.object(shapeOf(affinityInputSchema)),
+        method: "POST",
+        path: "/[slug]/settings/garimpeiro/affinities",
+        load: () => import("@/app/api/[slug]/settings/garimpeiro/affinities/route"),
+    }),
+    routeTool({
+        name: "garimpeiro_afinidade_editar",
+        title: "Ativar ou desativar par de produtos afins",
+        description: "Ativa ou desativa um par de produtos afins.",
+        dominio: "configuracoes",
+        risco: "write",
+        permissoes: ["garimpeiro.configure"],
+        input: z.object({ ...affinityId, ...shapeOf(affinityPatchSchema) }),
+        method: "PATCH",
+        path: "/[slug]/settings/garimpeiro/affinities/[id]",
+        load: () => import("@/app/api/[slug]/settings/garimpeiro/affinities/[id]/route"),
+    }),
+    routeTool({
+        name: "garimpeiro_afinidade_excluir",
+        title: "Excluir par de produtos afins",
+        description: "Exclui o par de produtos afins (irreversível).",
+        dominio: "configuracoes",
+        risco: "destructive",
+        permissoes: ["garimpeiro.configure"],
+        input: z.object(affinityId),
+        method: "DELETE",
+        path: "/[slug]/settings/garimpeiro/affinities/[id]",
+        load: () => import("@/app/api/[slug]/settings/garimpeiro/affinities/[id]/route"),
+    }),
+]
+
+// ── Agente Assistente (global: só nome e cor) ───────────────────────────────
+
+const aiSettings = () => import("@/features/ai/server/settings")
+
+function assertAssistantSettingsAccess(auth: AuthContext, permission: PermissionKey): void {
+    if (!auth.can(permission)) throw new McpToolError("O perfil desta pessoa não permite ver ou alterar a configuração do assistente.", "FORBIDDEN", 403)
+}
+
+/** O que a ferramenta pode gravar. A política de ferramentas, o provedor e o modelo ficam só na tela (decisão do dono). */
+export const assistantConfigInputSchema = z
+    .object({
+        displayName: z.string().trim().min(1, "Informe o nome de exibição").max(ASSISTANT_NAME_MAX, `Até ${ASSISTANT_NAME_MAX} caracteres`).optional().describe("Nome de exibição do assistente"),
+        fabColor: z.enum(ASSISTANT_FAB_COLORS).optional().describe("Cor do botão do assistente: black (preto) ou primary (cor primária da empresa)"),
+    })
+    .strict()
+
+const assistantTools: McpToolDef[] = [
+    customTool({
+        name: "agente_assistente_config_ler",
+        title: "Configuração do Agente Assistente",
+        description: "Nome de exibição, cor do botão, se está ligado e, só para consulta, as ferramentas desligadas e os ajustes de confirmação do assistente (vale para todas as empresas).",
+        dominio: "configuracoes",
+        risco: "read",
+        permissoes: ["integrations.ai.view"],
+        input: noInput,
+        execute: async (_input, { auth }) => {
+            assertAssistantSettingsAccess(auth, "integrations.ai.view")
+            const { settings } = await (await aiSettings()).loadAiFeature("assistant")
+            return { ligado: settings.enabled, displayName: settings.displayName, fabColor: settings.fabColor, disabledTools: settings.disabledTools, confirmationOverrides: settings.confirmationOverrides }
+        },
+    }),
+    customTool({
+        name: "agente_assistente_config_salvar",
+        title: "Alterar nome e cor do Agente Assistente",
+        description: "Altera o nome de exibição e/ou a cor do botão do assistente (vale para todas as empresas). Ferramentas e confirmações só pela tela de Integrações.",
+        dominio: "configuracoes",
+        risco: "write",
+        permissoes: ["integrations.ai.edit"],
+        input: assistantConfigInputSchema,
+        execute: async (input, { auth }) => {
+            assertAssistantSettingsAccess(auth, "integrations.ai.edit")
+            const { loadAiFeature, saveAiFeature } = await aiSettings()
+            const { settings } = await loadAiFeature("assistant")
+            const next = { ...settings, ...(input.displayName !== undefined ? { displayName: input.displayName } : {}), ...(input.fabColor !== undefined ? { fabColor: input.fabColor } : {}) }
+            const saved = await saveAiFeature("assistant", next, { userId: auth.userId, authId: auth.authId })
+            return { displayName: saved.settings.displayName, fabColor: saved.settings.fabColor }
+        },
+    }),
+]
+
+export const agentesTools: McpToolDef[] = [...salesAgentTools, ...globalMemoryTools, ...garimpeiroSettingsTools, ...assistantTools]
