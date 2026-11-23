@@ -32,7 +32,6 @@ export type { ProductTab }
 
 interface ProductFormProps {
     product: ProductDto | null
-    initialTab?: ProductTab
     /** Campos personalizados ativos do produto. */
     defs: CustomFieldDto[]
 }
@@ -44,14 +43,16 @@ interface ProductFormProps {
  * `stock.view`) = o produto em todas as filiais. Preços e Ofertas liberam
  * depois do primeiro salvamento. Sair ou trocar de aba com alterações não salvas abre o aviso.
  */
-export function ProductForm({ product, initialTab = "geral", defs }: ProductFormProps) {
+export function ProductForm({ product, defs }: ProductFormProps) {
     const { ref: rootRef, focusError } = useErrorFocus<HTMLDivElement>()
-    const state = useProductForm({ product, defs, initialTab, focusError })
-    const { form, readOnly, busy, image, pendingImage, setPendingImage, slug, router } = state
     // Aba Estoque (issue #116): só com `stock.view` e a empresa com fonte de estoque.
     const stock = useStockAccess()
     const showStock = Boolean(product) && stock.enabled
-    const tab = state.tab === "estoque" && !showStock && !stock.isLoading ? "geral" : state.tab
+    // Cada aba no caminho do produto (ZC-27); sem a aba Estoque, `/estoque` cai na Geral.
+    const visibleTabs: ProductTab[] | null = stock.isLoading ? null : ["geral", "precos", "ofertas", ...(showStock ? (["estoque"] as const) : [])]
+    const state = useProductForm({ product, defs, visibleTabs, focusError })
+    const { form, readOnly, busy, image, pendingImage, setPendingImage, slug, router } = state
+    const tab = state.tab
     const [deleting, setDeleting] = useState(false)
     const [nome, sku, preco, unidade, ativo] = useWatch({
         control: form.control,

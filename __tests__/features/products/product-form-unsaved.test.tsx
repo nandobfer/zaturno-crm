@@ -4,6 +4,7 @@ import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { framerMotionMock } from '../../helpers/framer-motion'
+import { tabRouter } from '../../helpers/tab-route'
 import type { ProductDto } from '@/features/products/types'
 
 const mocks = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), save: vi.fn(), upload: vi.fn() }))
@@ -11,7 +12,7 @@ const mocks = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), save: vi.fn()
 vi.mock('framer-motion', () => framerMotionMock())
 vi.mock('@/features/stock/hooks/useStock', () => ({ useStockAccess: () => ({ enabled: false, isLoading: false, fonte: null }) }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push, replace: mocks.replace }), useParams: () => ({ slug: 'acme' }) }))
+vi.mock('next/navigation', async () => ({ ...(await import('../../helpers/tab-route')).nextNavigationMock(), useRouter: () => ({ push: mocks.push, replace: mocks.replace }), useParams: () => ({ slug: 'acme' }) }))
 vi.mock('@/features/companies/hooks/useCompanySlug', () => ({ useCompanySlug: () => 'acme' }))
 vi.mock('@/features/users/hooks/usePermissions', () => ({ usePermissions: () => ({ can: () => true }) }))
 vi.mock('@/features/products/hooks/useProducts', () => ({
@@ -45,6 +46,7 @@ const dialogOpen = () => screen.queryByText('Descartar as alterações?') !== nu
 
 beforeEach(() => {
   vi.clearAllMocks()
+  tabRouter.reset('/acme/produtos/p1/geral')
   mocks.upload.mockResolvedValue(null)
 })
 afterEach(() => cleanup())
@@ -133,5 +135,29 @@ describe('produto com alterações não salvas (#59)', () => {
     await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/acme/produtos'))
     expect(mocks.upload).toHaveBeenCalledWith(expect.objectContaining({ id: 'p9' }))
     expect(mocks.replace).not.toHaveBeenCalled()
+  })
+})
+
+describe('abas do produto no caminho (ZC-27)', () => {
+  it('trocar de aba sem alterações muda o caminho; o caminho-base e o link antigo ?aba= redirecionam', () => {
+    render(<ProductForm product={PRODUCT} defs={[]} />)
+    openTab('Preços')
+    expect(tabRouter.push).toHaveBeenCalledWith('/acme/produtos/p1/precos')
+    expect(screen.getByText('Conteúdo de preços')).toBeTruthy()
+    cleanup()
+    tabRouter.reset('/acme/produtos/p1?aba=ofertas')
+    render(<ProductForm product={PRODUCT} defs={[]} />)
+    expect(tabRouter.replace).toHaveBeenCalledWith('/acme/produtos/p1/ofertas')
+    expect(screen.getByText('Conteúdo de ofertas')).toBeTruthy()
+  })
+
+  it('sem fonte de estoque, /estoque cai na Geral; produto novo não mexe no caminho', () => {
+    tabRouter.reset('/acme/produtos/p1/estoque')
+    render(<ProductForm product={PRODUCT} defs={[]} />)
+    expect(tabRouter.replace).toHaveBeenCalledWith('/acme/produtos/p1/geral')
+    cleanup()
+    tabRouter.reset('/acme/produtos/novo')
+    render(<ProductForm product={null} defs={[]} />)
+    expect(tabRouter.replace).not.toHaveBeenCalled()
   })
 })

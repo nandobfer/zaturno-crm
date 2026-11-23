@@ -6,6 +6,8 @@ import { PORTFOLIOS_SCREEN_TABS } from "@/features/portfolios/constants"
 import { DASHBOARD_TABS } from "@/features/dashboard/schemas"
 import { TAB_LABEL, TAB_PERMISSION } from "@/features/dashboard/utils/tabs"
 import { COMPANY_TABS, OWN_BRANCHES_READ_KEYS } from "@/features/companies/constants"
+import { CLIENT_PAGE_SCREEN_TABS } from "@/features/clients/constants"
+import { PRODUCT_SCREEN_TABS } from "@/features/products/constants"
 import type { GuideRouteDef } from "./routes"
 
 /**
@@ -62,6 +64,8 @@ export const TAB_ROUTE_GROUPS: readonly TabRouteGroup[] = [
     companyScreen("/carteira", PAGE_TITLES.portfolio, PORTFOLIO_SCREEN_TABS),
     companyScreen("/carteiras", PAGE_TITLES.portfolios, PORTFOLIOS_SCREEN_TABS),
     companyScreen("/empresa", "Cadastro da empresa", COMPANY_DATA_TABS),
+    companyScreen("/clientes/{id}", "Ficha do cliente", CLIENT_PAGE_SCREEN_TABS),
+    companyScreen("/produtos/{id}", "Produto", PRODUCT_SCREEN_TABS),
     globalScreen("/administracao/empresas/{id}", "Empresa (administração)", COMPANY_TABS.map(({ id, label }) => ({ id, label })))
 ]
 
