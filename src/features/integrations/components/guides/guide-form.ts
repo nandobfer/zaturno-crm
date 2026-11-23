@@ -11,6 +11,13 @@ export function newAction(): GuideAction {
     return { rotulo: "", destino: "", complemento: "" }
 }
 
+/** Chave estável de um conteúdo (chaves ordenadas): compara o formulário com o que veio do servidor. */
+export function contentKey(value: unknown): string {
+    const sort = (item: unknown): unknown =>
+        Array.isArray(item) ? item.map(sort) : item && typeof item === "object" ? Object.fromEntries(Object.keys(item).sort().map((key) => [key, sort((item as Record<string, unknown>)[key])])) : item
+    return JSON.stringify(sort(value ?? null))
+}
+
 /** Mesmo conteúdo da vigente depois do schema (o servidor recusa publicar igual). */
 export function sameGuideContent(a: GuideContent | null | undefined, b: GuideContent | null | undefined): boolean {
     if (!a || !b) return false

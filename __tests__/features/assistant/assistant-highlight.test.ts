@@ -9,6 +9,8 @@ vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.audit }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
 
 import { screenToolsFor } from '@/features/assistant/server/screen-tools'
+import { ASSISTANT_OWN_TOOLS } from '@/features/assistant/server/tool-catalog'
+import { groupLabelOf } from '@/features/assistant/tool-tree'
 import { screenContextBlock } from '@/features/guides/services/screen-highlight'
 import type { HighlightAction, ScreenContext } from '@/features/guides/types'
 
@@ -62,6 +64,21 @@ describe('realce pedido pelo agente assistente (ZC-24)', () => {
 
   it('ferramentas desligadas na configuração do assistente não entram no turno', () => {
     expect(tools(screen([]), ['tela_destacar']).list.map((tool) => tool.name)).toEqual(['tela_elementos_listar'])
+  })
+
+  it('metadados: grupo "tela" com rótulo, leitura e escrita sem confirmação por padrão, ajuste do administrador respeitado', () => {
+    const meta = ASSISTANT_OWN_TOOLS.filter((tool) => tool.name.startsWith('tela_')).map((tool) => [tool.name, tool.group, tool.risk, tool.permissions])
+    expect(meta).toEqual([
+      ['tela_elementos_listar', 'tela', 'read', []],
+      ['tela_destacar', 'tela', 'write', []],
+    ])
+    expect(groupLabelOf('tela')).toBe('Tela da pessoa (destaques)')
+    expect(tools(screen([])).list.map((tool) => [tool.name, tool.confirms])).toEqual([
+      ['tela_elementos_listar', false],
+      ['tela_destacar', false],
+    ])
+    const confirmed = screenToolsFor({ disabledTools: [], confirmationOverrides: { tela_destacar: true } }, identity, screen([]), () => undefined)
+    expect(confirmed.find((tool) => tool.name === 'tela_destacar')?.confirms).toBe(true)
   })
 
   it('contexto do turno: tela aberta, elementos visíveis e o guia/passo à vista', () => {

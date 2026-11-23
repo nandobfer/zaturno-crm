@@ -12,12 +12,15 @@ import { FloatingSurface } from "../../highlight/FloatingSurface"
 import { HighlightLayer } from "../../highlight/HighlightLayer"
 import { useHighlightTargets } from "../../highlight/useHighlightTargets"
 
-const CAPTION_SELECTOR = '[data-testid="agent-highlight-caption"]'
+/** Interagir com a legenda, com o chat do assistente (painel ou botão) não é "interagir com a tela". */
+const KEEP_SELECTOR = '[data-testid="agent-highlight-caption"],[data-assistant-surface],[data-testid="assistant-fab"]'
+/** Teclas que só navegam (chegar ao "Entendi" pelo teclado, modificadores) não desfazem o realce. */
+const NAVIGATION_KEYS = new Set(["Tab", "Shift", "Control", "Alt", "Meta", "CapsLock", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End"])
 
 /**
  * Realce pedido pelo agente assistente durante a conversa (ZC-24): o mesmo realce do guia, com a legenda dele e
- * "Entendi". Não expira; some ao interagir com a tela (clique ou tecla fora da legenda), com "Entendi", ao trocar de
- * rota ou ao fechar o chat (regras no `AssistantUiProvider`).
+ * "Entendi". Não expira; some ao interagir com a tela (clique ou tecla fora da legenda e do chat, sem contar as teclas
+ * de navegação como Tab), com "Entendi", ao trocar de rota ou ao fechar o chat (regras no `AssistantUiProvider`).
  */
 export function AgentHighlight() {
     const ui = useAssistantUi()
@@ -30,8 +33,9 @@ export function AgentHighlight() {
     useEffect(() => {
         if (!action || !clear) return
         const outside = (event: Event) => {
+            if (event instanceof KeyboardEvent && NAVIGATION_KEYS.has(event.key)) return
             const target = event.target
-            if (target instanceof Element && target.closest(CAPTION_SELECTOR)) return
+            if (target instanceof Element && target.closest(KEEP_SELECTOR)) return
             clear()
         }
         // Na fase de captura, sem impedir nada: o clique segue para o elemento normalmente.

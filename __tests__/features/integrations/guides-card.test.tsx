@@ -128,6 +128,35 @@ describe('integração Guias — card (ZC-24)', () => {
     expect((within(dialog).getByRole('button', { name: /Publicar versão 3/ }) as HTMLButtonElement).disabled).toBe(true)
   })
 
+  it('regressão: a revisão sobe no servidor (ex.: ligar o guia) e o texto digitado e não salvo continua no editor', async () => {
+    const view = render(<GuideDetailView id="g1" canEdit onBack={vi.fn()} />)
+    const typed = 'Texto ainda não salvo'
+    fireEvent.change(screen.getByLabelText(/^Texto/), { target: { value: typed } })
+    mocks.detail.mockReturnValue(detail({ rev: 6, ativo: false }))
+    view.rerender(<GuideDetailView id="g1" canEdit onBack={vi.fn()} />)
+    await waitFor(() => expect((screen.getByLabelText(/^Texto/) as HTMLTextAreaElement).value).toBe(typed))
+    expect(screen.queryByText('Este guia mudou enquanto você editava')).toBeNull()
+  })
+
+  it('o conteúdo mudou no servidor durante a edição: avisa, mantém o texto e só carrega o salvo quando a pessoa pede', async () => {
+    const view = render(<GuideDetailView id="g1" canEdit onBack={vi.fn()} />)
+    const typed = 'Minha versão'
+    fireEvent.change(screen.getByLabelText(/^Texto/), { target: { value: typed } })
+    mocks.detail.mockReturnValue(detail({ rev: 7, rascunho: content('Mudado pelo assistente') }))
+    view.rerender(<GuideDetailView id="g1" canEdit onBack={vi.fn()} />)
+    expect(await screen.findByText('Este guia mudou enquanto você editava')).toBeTruthy()
+    expect((screen.getByLabelText(/^Texto/) as HTMLTextAreaElement).value).toBe(typed)
+    fireEvent.click(screen.getByRole('button', { name: 'Carregar o que está salvo' }))
+    await waitFor(() => expect((screen.getByLabelText(/^Texto/) as HTMLTextAreaElement).value).toBe('Mudado pelo assistente'))
+  })
+
+  it('sem edição pendente, o editor acompanha o conteúdo novo do servidor', async () => {
+    const view = render(<GuideDetailView id="g1" canEdit onBack={vi.fn()} />)
+    mocks.detail.mockReturnValue(detail({ rev: 7, rascunho: content('Novo do servidor') }))
+    view.rerender(<GuideDetailView id="g1" canEdit onBack={vi.fn()} />)
+    await waitFor(() => expect((screen.getByLabelText(/^Texto/) as HTMLTextAreaElement).value).toBe('Novo do servidor'))
+  })
+
   it('histórico: Tornar ativa pede confirmação e reativa a versão (não cria outra)', async () => {
     render(<GuideDetailView id="g1" canEdit onBack={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: 'Tornar a versão 1 ativa' }))

@@ -13,6 +13,8 @@ vi.mock('framer-motion', () => framerMotionMock())
 vi.mock('next/navigation', () => ({ usePathname: () => mocks.path, useRouter: () => ({ push: mocks.push }), useSearchParams: () => new URLSearchParams() }))
 vi.mock('@/lib/api', () => ({ get api() { return mocks.api }, apiErrorMessage: (_e: unknown, fallback: string) => fallback }))
 vi.mock('@/features/users/hooks/usePermissions', () => ({ usePermissions: () => ({ can: () => true, canAny: () => true }) }))
+// Espera curta pelo elemento encurtada, para o aviso de elemento ausente sair logo.
+vi.mock('@/features/guides/constants', async (importOriginal) => ({ ...(await importOriginal<object>()), GUIDE_TARGET_WAIT_MS: 30 }))
 vi.mock('@/hooks/useMediaQuery', () => ({ useMediaQuery: () => false }))
 vi.mock('@/features/assistant/components/AssistantMark', () => ({ AssistantMark: () => <span data-testid="assistant-mark" /> }))
 vi.mock('@/features/assistant/components/chat/AssistantChat', () => ({
@@ -38,22 +40,40 @@ const GUIDE = {
   },
 }
 
+/** Guia com um passo cujo elemento da tela não existe (sem "pular"); a versão separa a deduplicação por teste. */
+const withMissingStep = (versao: number) => ({
+  ...GUIDE,
+  versao,
+  conteudo: {
+    ...GUIDE.conteudo,
+    passos: [GUIDE.conteudo.passos[0]!, { id: 'p4', titulo: 'Gráficos', texto: 'Os gráficos.', alvos: ['dashboard.painel'], pularSemAlvo: false, acoes: [] }, GUIDE.conteudo.passos[1]!, GUIDE.conteudo.passos[2]!],
+  },
+})
+
 const ok = (data: unknown) => ({ data: { success: true, data } })
 
 function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const outside = vi.fn()
-  render(
+  const tree = () => (
     <QueryClientProvider client={client}>
       <AssistantUiProvider>
-        <button data-guide="dashboard.filtros">Filtros</button>
+        {mocks.path === '/acme/dashboard' && <button data-guide="dashboard.filtros">Filtros</button>}
         <button onClick={outside}>Botão da tela</button>
         <GuideHost />
       </AssistantUiProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
-  return { outside }
+  const view = render(tree())
+  /** Navega (o `usePathname` simulado lê `mocks.path`) e redesenha a mesma árvore. */
+  const navigate = (path: string) => {
+    mocks.path = path
+    view.rerender(tree())
+  }
+  return { outside, navigate }
 }
+
+const missingReports = () => mocks.api.post.mock.calls.filter(([url]) => String(url).endsWith('/alvos-ausentes'))
 
 beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ top: 10, left: 20, width: 120, height: 32, right: 140, bottom: 42, x: 20, y: 10, toJSON: () => ({}) } as DOMRect)
@@ -64,7 +84,7 @@ beforeEach(() => {
   mocks.api = makeApiMock()
   mocks.api.get.mockImplementation(async (url: string) => {
     if (url === '/assistant/status') return { data: { data: { displayName: 'Agente Titania', available: true } } }
-    if (url === '/guides/atual') return ok(mocks.current)
+    if (url === '/guides/atual') return ok(mocks.path === '/acme/dashboard' ? mocks.current : { guia: null, exibirAgora: false })
     throw new Error(`GET inesperado ${url}`)
   })
   mocks.api.post.mockImplementation(async (url: string) => (url.endsWith('/aberto') ? ok({ sessaoId: 'sess-guia' }) : ok({ registrados: 0 })))
@@ -127,5 +147,40 @@ describe('guia de primeiros passos na tela (ZC-24)', () => {
     await waitFor(() => expect(mocks.api.get).toHaveBeenCalledWith('/guides/atual', expect.anything()))
     expect(screen.queryByTestId('guide-panel')).toBeNull()
     expect(mocks.api.post).not.toHaveBeenCalled()
+  })
+
+  it('regressão: o status do assistente não carrega → o guia não aparece e nada é gravado como visto', async () => {
+    mocks.api.get.mockImplementation(async (url: string) => {
+      if (url === '/assistant/status') throw new Error('fora do ar')
+      if (url === '/guides/atual') return ok(mocks.current)
+      throw new Error(`GET inesperado ${url}`)
+    })
+    mount()
+    await waitFor(() => expect(mocks.api.get).toHaveBeenCalledWith('/guides/atual', expect.anything()))
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    expect(screen.queryByTestId('guide-panel')).toBeNull()
+    expect(mocks.api.post).not.toHaveBeenCalled()
+  })
+
+  it('elemento da tela do guia ausente na própria tela: o editor é avisado', async () => {
+    mocks.current = { guia: withMissingStep(7), exibirAgora: true }
+    mount()
+    const panel = await screen.findByTestId('guide-panel')
+    fireEvent.click(within(panel).getByRole('button', { name: /Avançar/ }))
+    await waitFor(() => expect(missingReports()).toEqual([['/guides/g1/alvos-ausentes', { versao: 7, alvos: ['dashboard.painel'] }]]))
+  })
+
+  it('regressão: guia aberto levado a outra tela não dá elemento como ausente e não encolhe', async () => {
+    mocks.current = { guia: withMissingStep(8), exibirAgora: true }
+    const { navigate } = mount()
+    const panel = await screen.findByTestId('guide-panel')
+    navigate('/acme/funil')
+    await waitFor(() => expect(mocks.api.get).toHaveBeenCalledWith('/guides/atual', { params: { caminho: '/acme/funil', slug: 'acme' } }))
+    fireEvent.click(within(panel).getByRole('button', { name: /Avançar/ }))
+    expect(within(panel).getByTestId('guide-step-title').textContent).toBe('Gráficos')
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    expect(missingReports()).toEqual([])
+    // Os passos da tela do guia continuam contando como lá (o "pular" não é refeito fora dela).
+    expect(within(screen.getByTestId('guide-panel')).getByTestId('guide-progress').textContent).toBe('2 de 3')
   })
 })

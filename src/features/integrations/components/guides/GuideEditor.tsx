@@ -1,10 +1,11 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { FormProvider, useFieldArray, useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { AnimatePresence, motion } from "framer-motion"
 import { Monitor, Plus, Save, Send, Undo2 } from "lucide-react"
+import { Alert } from "@/components/zaturno/alert"
 import { Button } from "@/components/zaturno/button"
 import { TextField } from "@/components/zaturno/text-field"
 import { SortableList } from "@/components/crm/sortable-list"
@@ -18,7 +19,7 @@ import { newNonce, storePreview } from "@/features/guides/utils/selection-bridge
 import { canOpenOnScreen, OpenOnScreenDialog, screenUrl } from "./OpenOnScreenDialog"
 import { GuidePublishDialog } from "./GuidePublishDialog"
 import { GuideStepFields } from "./GuideStepFields"
-import { newStep } from "./guide-form"
+import { contentKey, newStep } from "./guide-form"
 
 /**
  * Editor do guia (ZC-24), com o MESMO schema da API: título e passos (adicionar, remover e reordenar), destaques e
@@ -26,17 +27,40 @@ import { newStep } from "./guide-form"
  * a versão nova (o conteúdo do formulário). Prévia abre a tela real com os realces, sem escurecer nada.
  */
 export function GuideEditor({ detail }: { detail: GuideDetailDto }) {
-    const base: GuideContent = detail.rascunho ?? detail.vigente?.conteudo ?? { titulo: detail.rotaTitulo, passos: [newStep()] }
+    const serverContent = detail.rascunho ?? detail.vigente?.conteudo ?? null
+    const serverKey = contentKey(serverContent)
+    // O conteúdo do servidor (não a revisão): ligar/desligar o guia muda `rev` sem mexer no formulário.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const base: GuideContent = useMemo(() => serverContent ?? { titulo: detail.rotaTitulo, passos: [newStep()] }, [serverKey])
+    const baseKey = contentKey(base)
     const form = useForm<GuideContentInput, unknown, GuideContent>({ resolver: zodResolver(guideContentSchema), mode: "onChange", defaultValues: base })
     const steps = useFieldArray({ control: form.control, name: "passos", keyName: "_key" })
     const save = useSaveGuideDraft(detail.id)
     const discard = useDiscardGuideDraft(detail.id)
     const [publishing, setPublishing] = useState(false)
     const [previewing, setPreviewing] = useState(false)
-    const { isDirty, errors } = form.formState
-    const leave = useUnsavedChangesGuard({ dirty: isDirty, onDiscard: () => form.reset(base) })
+    const { isDirty, errors, defaultValues } = form.formState
+    // Conteúdo em que o formulário foi (re)iniciado; comparado pelos valores, sem depender do `isDirty` assíncrono.
+    const formBaseKey = useRef(baseKey)
+    const resetTo = (content: GuideContent) => {
+        formBaseKey.current = contentKey(content)
+        form.reset(content)
+    }
+    const leave = useUnsavedChangesGuard({ dirty: isDirty, onDiscard: () => resetTo(base) })
+    // O guia mudou no servidor (outra pessoa, o assistente, o MCP) enquanto havia edição não salva: avisa, não apaga.
+    const conflict = isDirty && contentKey(defaultValues) !== baseKey
 
-    const saveDraft = form.handleSubmit((conteudo) => save.mutateAsync({ rev: detail.rev, conteudo }).then(() => undefined, () => undefined))
+    useEffect(() => {
+        if (formBaseKey.current === baseKey) return
+        const values = contentKey(form.getValues())
+        // Sem edição pendente (ou já igual ao servidor): acompanha o servidor.
+        if (values === formBaseKey.current || values === baseKey) {
+            formBaseKey.current = baseKey
+            form.reset(base)
+        }
+    }, [base, baseKey, form])
+
+    const saveDraft = () => form.handleSubmit((conteudo) => save.mutateAsync({ rev: detail.rev, conteudo }).then(() => resetTo(conteudo), () => undefined))()
     const openPreview = (slug: string | null) => {
         const nonce = newNonce()
         storePreview(nonce, detail.rota, form.getValues() as GuideContent)
@@ -53,6 +77,24 @@ export function GuideEditor({ detail }: { detail: GuideDetailDto }) {
     return (
         <FormProvider {...form}>
             <div className="flex flex-col gap-300">
+                <AnimatePresence initial={false}>
+                    {conflict && (
+                        <motion.div key="conflito" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
+                            <Alert
+                                appearance="warning"
+                                title="Este guia mudou enquanto você editava"
+                                actions={
+                                    <Button type="button" size="sm" appearance="link" onClick={() => resetTo(base)}>
+                                        Carregar o que está salvo
+                                    </Button>
+                                }
+                            >
+                                Outra pessoa, o assistente ou o MCP alterou o rascunho ou publicou. Suas alterações continuam aqui; salvar ou publicar
+                                agora substitui a mudança feita.
+                            </Alert>
+                        </motion.div>
+                    )}
+                </AnimatePresence>
                 <TextField label="Título do guia" maxLength={GUIDE_LIMITS.tituloGuia} isRequired {...form.register("titulo")} error={errors.titulo?.message} helperText="Aparece no painel do guia e na lista de conversas do assistente." />
                 <SortableList
                     items={steps.fields}
@@ -88,7 +130,7 @@ export function GuideEditor({ detail }: { detail: GuideDetailDto }) {
                     </Button>
                 </div>
             </div>
-            <GuidePublishDialog open={publishing} onOpenChange={setPublishing} detail={detail} content={() => form.getValues() as GuideContent} onPublished={() => form.reset(form.getValues())} />
+            <GuidePublishDialog open={publishing} onOpenChange={setPublishing} detail={detail} content={() => form.getValues() as GuideContent} onPublished={() => resetTo(form.getValues() as GuideContent)} />
             <OpenOnScreenDialog open={previewing} rota={detail.rota} title="Prévia do guia" confirmLabel="Abrir prévia" onOpenChange={setPreviewing} onConfirm={openPreview} />
             <UnsavedChangesDialog {...leave.dialog} />
         </FormProvider>

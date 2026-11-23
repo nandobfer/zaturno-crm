@@ -38,9 +38,10 @@ export function readPreview(nonce: string): GuideRuntimeDto | null {
  * Orquestra o guia na tela (ZC-24): exibição automática na primeira visita, botão de ação que navega SEM fechar
  * (passa ao guia ativo do destino; sem guia lá, continua no mesmo passo), troca para o guia ainda não visto quando a
  * pessoa navega com o guia aberto, reabertura pela lista de sessões (leva à rota do guia, 1º passo da versão ativa)
- * e a prévia do editor.
+ * e a prévia do editor. `ready`: o painel tem como aparecer (status do assistente carregado); antes disso nada abre
+ * sozinho, para o "já viu" só ser gravado quando o guia aparece de fato.
  */
-export function useGuideHost() {
+export function useGuideHost(ready: boolean) {
     const pathname = usePathname()
     const router = useRouter()
     const searchParams = useSearchParams()
@@ -88,7 +89,7 @@ export function useGuideHost() {
     const data = current.data
     const loaded = current.isSuccess && !current.isFetching
     useEffect(() => {
-        if (!loaded || previewNonce) return
+        if (!ready || !loaded || previewNonce) return
         const guide = data?.guia ?? null
         const followed = follow.current
         follow.current = false
@@ -98,7 +99,7 @@ export function useGuideHost() {
         if (followed || (data?.exibirAgora && !dismissed.current.has(guide.id))) open(guide)
         // `active` lido no momento da chegada dos dados da nova rota.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [loaded, data, previewNonce, open])
+    }, [ready, loaded, data, previewNonce, open])
 
     // Reabrir pela lista de sessões do assistente.
     const request = ui?.guideRequest ?? null

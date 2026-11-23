@@ -60,7 +60,11 @@ export function fakeGuideModels() {
       }
       const push = update.$push as Record<string, { $each: Doc[]; $slice: number }> | undefined
       if (push) {
-        const doc = guides.docs.find((item) => matchesFilter(item, filter))
+        // `alvosAusentes: { $not: { $elemMatch } }`: só empurra se nenhuma entrada casa (push condicional atômico).
+        const absent = (filter.alvosAusentes as { $not?: { $elemMatch: Doc } } | undefined)?.$not?.$elemMatch
+        const { alvosAusentes: _ignored, ...rest } = filter
+        void _ignored
+        const doc = guides.docs.find((item) => matchesFilter(item, absent ? rest : filter) && (!absent || !((item.alvosAusentes as Doc[] | undefined) ?? []).some((entry) => matchesFilter(entry, absent))))
         if (!doc) return { matchedCount: 0, modifiedCount: 0 }
         for (const [field, value] of Object.entries(push)) doc[field] = [...((doc[field] as Doc[]) ?? []), ...value.$each].slice(value.$slice)
         return { matchedCount: 1, modifiedCount: 1 }

@@ -95,14 +95,16 @@ export async function reportMissingTargets(id: string, versao: number, alvos: re
     const valid = [...new Set(alvos)].filter((alvo) => known.has(alvo))
     const guideId = new Types.ObjectId(runtime.id)
     const now = new Date()
+    const bump = (alvo: string) =>
+        Guide.updateOne({ _id: guideId, alvosAusentes: { $elemMatch: { alvo, versao } } }, { $set: { "alvosAusentes.$.ultimaVez": now }, $inc: { "alvosAusentes.$.vezes": 1 } })
     for (const alvo of valid) {
-        const bumped = await Guide.updateOne(
-            { _id: guideId, alvosAusentes: { $elemMatch: { alvo, versao } } },
-            { $set: { "alvosAusentes.$.ultimaVez": now }, $inc: { "alvosAusentes.$.vezes": 1 } },
+        if ((await bump(alvo)).matchedCount > 0) continue
+        // Entrada nova só se ninguém a criou entre as duas operações (relatos concorrentes): senão, soma na existente.
+        const pushed = await Guide.updateOne(
+            { _id: guideId, alvosAusentes: { $not: { $elemMatch: { alvo, versao } } } },
+            { $push: { alvosAusentes: { $each: [{ alvo, versao, ultimaVez: now, vezes: 1 }], $slice: -MISSING_TARGETS_MAX } } },
         )
-        if (bumped.matchedCount === 0) {
-            await Guide.updateOne({ _id: guideId }, { $push: { alvosAusentes: { $each: [{ alvo, versao, ultimaVez: now, vezes: 1 }], $slice: -MISSING_TARGETS_MAX } } })
-        }
+        if (pushed.matchedCount === 0) await bump(alvo)
     }
     if (valid.length) guideLog().warn({ guideId: runtime.id, versao, alvos: valid }, "[guides] Elemento do guia não encontrado na tela")
     return { registrados: valid.length }

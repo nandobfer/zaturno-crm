@@ -25,7 +25,15 @@ elementos da tela sem escurecer nem bloquear nada. Código em `src/features/guid
   exibidos (abas do dashboard que dependem do perfil). Sem a opção, o passo fica só com o texto.
 - **Elemento ausente**: depois da espera curta (~2,5 s, `MutationObserver`), se a pessoa tem a permissão do elemento e
   o passo não pula, o navegador avisa `POST /api/guides/{id}/alvos-ausentes` (uma vez por versão e elemento por aba;
-  só elementos da versão ativa contam). O editor mostra o selo âmbar "Elemento não encontrado" e o aviso com os passos.
+  só elementos da versão ativa contam; relatos simultâneos somam numa entrada só). O editor mostra o selo âmbar
+  "Elemento não encontrado" e o aviso com os passos. A espera vale por tela e o painel só abre (e grava "já viu")
+  com o status do assistente carregado.
+- **Guia aberto fora da sua tela** (a pessoa navegou com ele aberto para uma tela sem guia novo): os passos exibidos
+  ficam como estavam na tela do guia (o "pular" não é refeito) e os passos com elemento daquela tela mostram só o
+  texto; nada é dado como ausente, exceto elementos da moldura (menu, botão do assistente).
+- **Editor e mudanças do servidor**: o formulário só recomeça ao trocar de guia. Mudança só de revisão (ligar o
+  guia) não mexe no que está sendo editado; conteúdo novo no servidor acompanha o formulário sem edição pendente e,
+  com edição pendente, vira o aviso "Este guia mudou enquanto você editava" com "Carregar o que está salvo".
 - **Versões imutáveis** (`guide_versions`, `{ guideId, versao }` único), rascunho **no servidor** com revisão otimista
   (`rev`; divergente → 409 `VERSION_CONFLICT`). Publicar conteúdo igual ao vigente → 400 `GUIDE_UNCHANGED`.
   "Tornar ativa" **reativa a própria versão** (sem criar outra), auditada de/para. Ativar exige versão publicada
@@ -82,8 +90,9 @@ do guia com `tela.guia` (guia, versão, passo, título e texto do passo) e o pai
   auditoria `DestaqueTela`/`DESTACAR` (com a empresa) e a linha NDJSON `client-action`
   `{ kind: "highlight", alvos, legenda }`, **não persistida** (reabrir a conversa não refaz o realce). Seguem a política
   de desligar/confirmar da configuração do assistente.
-- No navegador: realce + legenda com "Entendi"; não expira; some com "Entendi", qualquer clique/tecla fora da legenda,
-  troca de rota ou fechamento do chat. No celular o chat em tela cheia é minimizado e a legenda oferece "Voltar à
+- No navegador: realce + legenda com "Entendi"; não expira; some com "Entendi", clique ou tecla na tela (fora da
+  legenda e do chat do assistente; teclas de navegação como Tab, setas e modificadores não contam), troca de rota ou
+  fechamento do chat. No celular o chat em tela cheia é minimizado e a legenda oferece "Voltar à
   conversa". O MCP não realça (cliente sem navegador).
 
 ## Integração "Guias" (Administração › Integrações › Guias)
@@ -139,6 +148,10 @@ arquivado ou alterado nem semeia tela que já tem guia do dono. Concorrência �
 - **Cadastro da empresa** (`/{empresa}/empresa`): abas, Dados gerais, Tema, Regionais, Filiais e "Próximos passos"
   realçando **Produtos** e **Configurações** no menu (com o abridor da área), com os botões **Cadastrar produtos**,
   **Conectar o WhatsApp** (`?secao=whatsapp`) e **Configurar o agente** (`?secao=agente`).
+  - Decisão do dono (planejamento da ZC-24, 2026-11-23). Pergunta: "O último passo do cadastro realça o quê, se
+    WhatsApp e Agente são seções de Configurações, fora da tela do cadastro?" Resposta: "Menu: Produtos e
+    Configurações". São dois realces no menu (o item Configurações é o caminho de WhatsApp e de Agente) e três
+    botões, um por destino. O critério de aceite "três realçados no mesmo passo" foi ajustado por essa decisão.
 
 ## Testes
 

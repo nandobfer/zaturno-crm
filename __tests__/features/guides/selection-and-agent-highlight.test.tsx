@@ -91,6 +91,9 @@ function mountAgent() {
   return render(
     <AssistantUiProvider>
       <button data-guide="dashboard.filtros">Filtros</button>
+      <div data-testid="assistant-panel" data-assistant-surface="">
+        <textarea aria-label="Mensagem" />
+      </div>
       <Trigger />
       <AgentHighlight />
     </AssistantUiProvider>,
@@ -121,6 +124,29 @@ describe('realce do agente na tela (ZC-24)', () => {
     const close = screen.getByText('fechar chat')
     close.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await waitFor(() => expect(screen.queryByTestId('agent-highlight-caption')).toBeNull())
+  })
+
+  it('regressão: Tab (para chegar ao "Entendi") e outras teclas de navegação não desfazem o realce', async () => {
+    mountAgent()
+    fireEvent.click(screen.getByText('mostrar'))
+    await screen.findByTestId('agent-highlight-caption')
+    fireEvent.keyDown(screen.getByText('Filtros'), { key: 'Tab' })
+    fireEvent.keyDown(screen.getByText('Filtros'), { key: 'Shift' })
+    fireEvent.keyDown(screen.getByText('Filtros'), { key: 'ArrowDown' })
+    expect(screen.getByTestId('agent-highlight-caption')).toBeTruthy()
+    fireEvent.keyDown(screen.getByText('Filtros'), { key: 'a' })
+    await waitFor(() => expect(screen.queryByTestId('agent-highlight-caption')).toBeNull())
+  })
+
+  it('regressão: digitar ou clicar dentro do chat do assistente não desfaz o realce', async () => {
+    mountAgent()
+    fireEvent.click(screen.getByText('mostrar'))
+    await screen.findByTestId('agent-highlight-caption')
+    const composer = screen.getByLabelText('Mensagem')
+    fireEvent.pointerDown(composer)
+    fireEvent.keyDown(composer, { key: 'o' })
+    fireEvent.keyDown(composer, { key: 'Enter' })
+    expect(screen.getByTestId('agent-highlight-caption')).toBeTruthy()
   })
 
   it('some ao trocar de rota', async () => {

@@ -22,7 +22,7 @@ import { GuideStepBody } from "./GuideStepBody"
  */
 export function GuideHost() {
     const status = useAssistantStatus()
-    const host = useGuideHost()
+    const host = useGuideHost(Boolean(status.data))
     if (!status.data || !host.active) return null
     return (
         <AnimatePresence>

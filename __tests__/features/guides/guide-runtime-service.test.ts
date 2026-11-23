@@ -137,4 +137,12 @@ describe('guias na tela — primeira visita e reexibição (ZC-24)', () => {
     const doc = mocks.models.Guide.docs.find((item) => String(item._id) === guia!.id)!
     expect(doc.alvosAusentes).toEqual([expect.objectContaining({ alvo: 'dashboard.filtros', versao: 1, vezes: 2 })])
   })
+
+  it('relatos concorrentes do mesmo elemento viram uma entrada só, com a contagem somada', async () => {
+    await ensureFactoryGuides()
+    const { guia } = await getCurrentGuide('/acme/dashboard', USER)
+    await Promise.all([1, 2, 3].map(() => reportMissingTargets(guia!.id, 1, ['dashboard.filtros'])))
+    const doc = mocks.models.Guide.docs.find((item) => String(item._id) === guia!.id)!
+    expect(doc.alvosAusentes).toEqual([expect.objectContaining({ alvo: 'dashboard.filtros', versao: 1, vezes: 3 })])
+  })
 })

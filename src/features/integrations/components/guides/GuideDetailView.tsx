@@ -59,7 +59,7 @@ export function GuideDetailView({ id, canEdit, onBack }: { id: string; canEdit: 
                                 )}
                             </AnimatePresence>
                             {canEdit && !detail.arquivado ? (
-                                <GuideEditor key={`${detail.id}-${detail.rev}`} detail={detail} />
+                                <GuideEditor key={detail.id} detail={detail} />
                             ) : detail.vigente || detail.rascunho ? (
                                 <GuideContentPreview rota={detail.rota} content={(detail.vigente?.conteudo ?? detail.rascunho)!} />
                             ) : null}
