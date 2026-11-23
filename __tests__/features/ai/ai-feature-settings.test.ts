@@ -16,6 +16,9 @@ vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/lib/pusher/channels', () => ({ integrationChannel: (id: string) => `private-integration-${id}`, publishToChannels: mocks.publish }))
 vi.mock('@/lib/ai/catalog', () => ({ isAiProviderConfigured: vi.fn(async (id: string) => (id === 'jev' ? mocks.jevConfigured : true)) }))
 vi.mock('@/lib/db/models/AiFeatureSettings', () => ({ AiFeatureSettings: { findOne: (query: { feature: string }) => ({ lean: async () => mocks.docs[query.feature] ?? mocks.doc }), updateOne: mocks.updateOne } }))
+// O catálogo do assistente carrega todo o MCP no import dinâmico; aqui o foco é o evento de aparência (o
+// catálogo tem cobertura própria). Sem este mock o teste passa dos 5 s em runner de CI carregado.
+vi.mock('@/features/assistant/server/tool-catalog', () => ({ assertKnownAssistantTools: vi.fn() }))
 
 import { DomainError } from '@/lib/auth/company-route'
 import { DEFAULT_ASSISTANT_AVATAR } from '@/features/assistant/avatar'
