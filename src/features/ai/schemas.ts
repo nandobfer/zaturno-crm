@@ -36,7 +36,7 @@ import {
     TRANSCRIPTION_TIMEOUT_MAX,
     TRANSCRIPTION_TIMEOUT_MIN,
 } from "./constants"
-import { ASSISTANT_DEFAULT_NAME, ASSISTANT_NAME_MAX, ASSISTANT_TITLE_INSTRUCTIONS_MAX, DEFAULT_ASSISTANT_INSTRUCTIONS, DEFAULT_ASSISTANT_TITLE_INSTRUCTIONS } from "@/features/assistant/constants"
+import { ASSISTANT_DEFAULT_FAB_COLOR, ASSISTANT_DEFAULT_NAME, ASSISTANT_FAB_COLORS, ASSISTANT_NAME_MAX, ASSISTANT_TITLE_INSTRUCTIONS_MAX, DEFAULT_ASSISTANT_INSTRUCTIONS, DEFAULT_ASSISTANT_TITLE_INSTRUCTIONS } from "@/features/assistant/constants"
 
 /**
  * Provedor/modelo de reserva (fallback) de um seletor: tentado uma vez quando o principal falha no
@@ -167,6 +167,7 @@ export const assistantFeatureSchema = z
     .object({
         ...modelFields,
         displayName: z.string().trim().min(1, "Informe o nome de exibição").max(ASSISTANT_NAME_MAX, `Até ${ASSISTANT_NAME_MAX} caracteres`),
+        fabColor: z.enum(ASSISTANT_FAB_COLORS, { error: "Escolha a cor do botão" }),
         title: assistantTitleModelSchema,
         titleInstructions: z.string().trim().min(1, "Informe as instruções do título").max(ASSISTANT_TITLE_INSTRUCTIONS_MAX, "Até 4.000 caracteres"),
         disabledTools: z.array(z.string().trim().min(1).max(120)).max(500),
@@ -191,6 +192,7 @@ export const DEFAULT_ASSISTANT_FEATURE: AssistantFeatureSettings = {
     instructions: DEFAULT_ASSISTANT_INSTRUCTIONS,
     fallback: null,
     displayName: ASSISTANT_DEFAULT_NAME,
+    fabColor: ASSISTANT_DEFAULT_FAB_COLOR,
     title: { provider: null, model: null, variant: null },
     titleInstructions: DEFAULT_ASSISTANT_TITLE_INSTRUCTIONS,
     disabledTools: [],

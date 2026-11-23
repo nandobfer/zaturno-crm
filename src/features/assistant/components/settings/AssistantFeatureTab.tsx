@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
+import { useQueryClient } from "@tanstack/react-query"
 import { AnimatePresence, motion } from "framer-motion"
 import { Brain, Plug, Settings2, Sparkles, Wrench } from "lucide-react"
 import { Skeleton } from "@/components/zaturno/skeleton"
@@ -13,6 +14,7 @@ import { useAiFeature, useAiProviderStatuses, useSaveAiFeature } from "@/feature
 import { FeatureFormShell } from "@/features/ai/components/FeatureFormShell"
 import { useFeatureForm } from "@/features/ai/components/useFeatureForm"
 import { ASSISTANT_SECTIONS, type AssistantSection } from "../../constants"
+import { assistantKeys } from "../../hooks/useAssistantSessions"
 import { useAssistantCatalogRealtime } from "../../hooks/useAssistantSettings"
 import { AssistantGeneralSection } from "./AssistantGeneralSection"
 import { AssistantToolsSection } from "./AssistantToolsSection"
@@ -54,6 +56,7 @@ export function AssistantFeatureTab({ onDirtyChange, readOnly }: { onDirtyChange
     useAssistantCatalogRealtime()
     const query = useAiFeature("assistant")
     const save = useSaveAiFeature("assistant")
+    const queryClient = useQueryClient()
     const { providers } = useAiProviderStatuses()
     const [section, setSection] = useSection()
     const { form, dirty, modelValue, setModel, modelErrors, errorOf } = useFeatureForm<AssistantFeatureSettings>(zodResolver(assistantFeatureSchema), DEFAULT_ASSISTANT_FEATURE, query.data?.settings, onDirtyChange)
@@ -78,7 +81,10 @@ export function AssistantFeatureTab({ onDirtyChange, readOnly }: { onDirtyChange
             onSave={() =>
                 void form.handleSubmit(async (values) => {
                     const saved = await save.mutateAsync(values).catch(() => null)
-                    if (saved) form.reset(saved.settings)
+                    if (!saved) return
+                    form.reset(saved.settings)
+                    // Nome e cor do botão: o FAB desta aba reflete na hora.
+                    void queryClient.invalidateQueries({ queryKey: assistantKeys.status() })
                 })()
             }
         >

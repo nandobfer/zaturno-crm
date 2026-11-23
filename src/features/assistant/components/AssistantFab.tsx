@@ -6,18 +6,20 @@ import { motion, useMotionValue, useReducedMotion } from "framer-motion"
 import { companySlugOfPath } from "@/features/users/hooks/useCurrentUser"
 import { useMediaQuery } from "@/hooks/useMediaQuery"
 import { cn } from "@/lib/utils"
-import { ASSISTANT_FAB_DRAG_THRESHOLD, ASSISTANT_FAB_KEY_STEP, ASSISTANT_FAB_MARGIN, ASSISTANT_MOBILE_MAX, isAssistantShortcut } from "../constants"
+import { ASSISTANT_DEFAULT_FAB_COLOR, ASSISTANT_FAB_DRAG_THRESHOLD, ASSISTANT_FAB_KEY_STEP, ASSISTANT_FAB_MARGIN, ASSISTANT_MOBILE_MAX, isAssistantShortcut, type AssistantFabColor } from "../constants"
 import { moveFabByKey, positionFromRect } from "../fab-position"
 import { useAssistantRealtime, useAssistantSessions, useAssistantStatus } from "../hooks/useAssistantSessions"
 import { useFabPosition } from "../hooks/useFabPosition"
 import { AssistantMark } from "./AssistantMark"
 import { AssistantSurface } from "./AssistantSurface"
+import { ASSISTANT_FAB_DISC_CLASS, ASSISTANT_FAB_RING_CLASS } from "./fab-color"
 
 /**
  * FAB do Agente Assistente (ZC-20), em todas as áreas logadas (montado no `AppShell`). Nasce no canto inferior
  * direito e é ARRASTÁVEL com mola suave (Framer Motion, sem mola com movimento reduzido); a posição fica neste
  * navegador e nunca sai da janela. Setas movem pelo teclado; Enter/Espaço ou Ctrl/⌘+Shift+A abrem o chat.
- * Mostra o Ícone transparente da integração Tema sobre o gradiente da marca, com halo pulsando e o planeta
+ * Mostra o Ícone transparente da integração Tema sobre o fundo configurado (preto ou cor primária, em
+ * Integrações › IA › Agente Assistente), com halo pulsando na cor primária e o planeta
  * "orbitando" em repouso (só transform/opacity; nada disso com movimento reduzido).
  * Camada `sticky`: abaixo do menu lateral, dos diálogos e dos popovers.
  */
@@ -28,10 +30,10 @@ export function AssistantFab() {
     const status = useAssistantStatus()
     const visible = Boolean(status.data && (status.data.available || status.data.canConfigure))
     if (!visible || !status.data) return null
-    return <AssistantFabButton displayName={status.data.displayName} canConfigure={status.data.canConfigure} available={status.data.available} />
+    return <AssistantFabButton displayName={status.data.displayName} fabColor={status.data.fabColor ?? ASSISTANT_DEFAULT_FAB_COLOR} canConfigure={status.data.canConfigure} available={status.data.available} />
 }
 
-function AssistantFabButton({ displayName, canConfigure, available }: { displayName: string; canConfigure: boolean; available: boolean }) {
+function AssistantFabButton({ displayName, fabColor, canConfigure, available }: { displayName: string; fabColor: AssistantFabColor; canConfigure: boolean; available: boolean }) {
     const reduceMotion = useReducedMotion() ?? false
     const mobile = useMediaQuery(`(max-width: ${ASSISTANT_MOBILE_MAX - 1}px)`)
     const slug = companySlugOfPath(usePathname())
@@ -85,6 +87,7 @@ function AssistantFabButton({ displayName, canConfigure, available }: { displayN
             ref={buttonRef}
             type="button"
             data-testid="assistant-fab"
+            data-color={fabColor}
             aria-label={`Abrir o ${displayName}`}
             title={`${displayName} (Ctrl+Shift+A)`}
             aria-expanded={open}
@@ -113,7 +116,8 @@ function AssistantFabButton({ displayName, canConfigure, available }: { displayN
             whileDrag={reduceMotion ? undefined : "drag"}
             style={{ x, y, position: "fixed", right: position.right, bottom: position.bottom, touchAction: "none" }}
             className={cn(
-                "z-sticky flex h-14 w-14 cursor-grab items-center justify-center rounded-full bg-gradient-to-br from-primary to-primary/70 p-[2px] shadow-2xl shadow-primary/30 outline-none active:cursor-grabbing",
+                "z-sticky flex h-14 w-14 cursor-grab items-center justify-center rounded-full p-[2px] shadow-2xl outline-none active:cursor-grabbing",
+                ASSISTANT_FAB_RING_CLASS[fabColor],
                 "focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
             )}
         >
@@ -130,7 +134,7 @@ function AssistantFabButton({ displayName, canConfigure, available }: { displayN
                 />
             )}
             {!reduceMotion && <motion.span aria-hidden variants={GLOW_VARIANTS} className="pointer-events-none absolute -inset-1 rounded-full bg-primary blur-md" />}
-            <span className="relative flex h-full w-full items-center justify-center rounded-full bg-gradient-to-br from-primary to-primary/80 ring-1 ring-inset ring-primary-foreground/15">
+            <span data-testid="assistant-fab-disc" className={cn("relative flex h-full w-full items-center justify-center rounded-full ring-1 ring-inset", ASSISTANT_FAB_DISC_CLASS[fabColor])}>
                 <motion.span
                     className="flex items-center justify-center"
                     animate={reduceMotion ? { rotate: 0 } : open ? { rotate: [0, -12, 10, 0] } : { rotate: [-6, 6, -6] }}

@@ -4,6 +4,8 @@
  * tokens nem o texto cru do erro — só um código que a tela traduz (`friendly.ts`).
  */
 
+import type { AssistantFabColor } from "./constants"
+
 export type AssistantSessionStatus = "idle" | "running" | "awaiting_confirmation" | "error"
 
 export interface AssistantSessionDto {
@@ -86,6 +88,8 @@ export interface AssistantStatusDto {
     /** Ligado na configuração (mesmo que o provedor falhe agora). */
     enabled: boolean
     displayName: string
+    /** Fundo do FAB e do disco da marca no chat vazio. */
+    fabColor: AssistantFabColor
     /** Mostra o botão de configuração (`integrations.ai.edit`). */
     canConfigure: boolean
 }

@@ -1,6 +1,8 @@
 "use client"
 
-import { useWatch, type UseFormReturn } from "react-hook-form"
+import { Controller, useWatch, type UseFormReturn } from "react-hook-form"
+import { OptionTabs } from "@/components/crm/option-tabs"
+import { Field } from "@/components/crm/field"
 import { Card } from "@/components/zaturno/card"
 import { TextArea } from "@/components/zaturno/textarea"
 import { TextField } from "@/components/zaturno/text-field"
@@ -9,7 +11,9 @@ import type { AiProviderStatusDto } from "@/lib/ai/providers"
 import type { AssistantFeatureSettings } from "@/features/ai/schemas"
 import { ProviderModelCard, type ModelErrors, type ModelValue } from "@/features/ai/components/ProviderModelCard"
 import { ProviderModelFields, type ProviderModelChoiceValue } from "@/features/ai/components/ProviderModelFields"
-import { ASSISTANT_NAME_MAX } from "../../constants"
+import { ASSISTANT_FAB_COLOR_LABELS, ASSISTANT_FAB_COLORS, ASSISTANT_NAME_MAX, type AssistantFabColor } from "../../constants"
+
+const FAB_COLOR_OPTIONS = ASSISTANT_FAB_COLORS.map((color) => ({ value: color, label: ASSISTANT_FAB_COLOR_LABELS[color] }))
 
 interface AssistantGeneralSectionProps {
     form: UseFormReturn<AssistantFeatureSettings>
@@ -21,7 +25,7 @@ interface AssistantGeneralSectionProps {
     readOnly: boolean
 }
 
-/** Geral: nome de exibição (padrão "Agente Titania"), provedor/modelo/reserva, modelo do título e instruções. */
+/** Geral: nome de exibição (padrão "Agente Titania"), cor do botão, provedor/modelo/reserva, modelo do título e instruções. */
 export function AssistantGeneralSection({ form, providers, modelValue, setModel, modelErrors, errorOf, readOnly }: AssistantGeneralSectionProps) {
     const title = useWatch({ control: form.control, name: "title" })
     const titleErrors = (form.formState.errors.title ?? {}) as { provider?: { message?: string }; model?: { message?: string } }
@@ -30,7 +34,16 @@ export function AssistantGeneralSection({ form, providers, modelValue, setModel,
     return (
         <>
             <Card title="Identidade" description="Nome que as pessoas veem no botão e no chat. O identificador do agente na rede de memórias não muda.">
-                <TextField id="assistant-display-name" label="Nome de exibição" maxLength={ASSISTANT_NAME_MAX} error={errorOf("displayName")} helperText={`Até ${ASSISTANT_NAME_MAX} caracteres.`} disabled={readOnly} {...form.register("displayName")} />
+                <div className="space-y-4">
+                    <TextField id="assistant-display-name" label="Nome de exibição" maxLength={ASSISTANT_NAME_MAX} error={errorOf("displayName")} helperText={`Até ${ASSISTANT_NAME_MAX} caracteres.`} disabled={readOnly} {...form.register("displayName")} />
+                    <Field id="assistant-fab-color" label="Cor do botão" error={errorOf("fabColor")} hint="Fundo do botão flutuante que abre o chat.">
+                        <Controller
+                            control={form.control}
+                            name="fabColor"
+                            render={({ field }) => <OptionTabs<AssistantFabColor> id="assistant-fab-color" aria-label="Cor do botão" options={FAB_COLOR_OPTIONS} value={field.value} onChange={field.onChange} disabled={readOnly} className="w-full" />}
+                        />
+                    </Field>
+                </div>
             </Card>
 
             <ProviderModelCard value={modelValue} onChange={setModel} providers={providers} errors={modelErrors} requireTools readOnly={readOnly} />

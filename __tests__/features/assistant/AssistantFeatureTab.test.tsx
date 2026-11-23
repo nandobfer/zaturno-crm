@@ -45,6 +45,18 @@ describe('aba "Agente Assistente" em Integrações › Inteligência artificial'
     for (const section of ['Geral', 'Ferramentas', 'MCPs', 'Skills', 'Memórias']) expect(screen.getByRole('tab', { name: section })).toBeTruthy()
   })
 
+  it('Geral: cor do botão escolhe entre preto (padrão) e cor primária', async () => {
+    renderTab()
+    const group = await screen.findByRole('radiogroup', { name: 'Cor do botão' })
+    const black = screen.getByRole('radio', { name: 'Preto' })
+    const primary = screen.getByRole('radio', { name: 'Cor primária' })
+    expect(group.contains(black)).toBe(true)
+    expect(black.getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(primary)
+    expect(primary.getAttribute('aria-checked')).toBe('true')
+    expect(black.getAttribute('aria-checked')).toBe('false')
+  })
+
   it('sem integrations.ai.edit (somente leitura): o nome não é editável', async () => {
     renderTab(true)
     expect(((await screen.findByLabelText('Nome de exibição')) as HTMLInputElement).disabled).toBe(true)

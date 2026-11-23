@@ -30,6 +30,7 @@ tela e na API.
 |---|---|
 | `enabled` | Nasce **desligado**. Para ligar, exige provedor e modelo |
 | `displayName` | Obrigatório, até 40 caracteres, padrão "Agente Titania". Mudou: o nome do agente no Engramind acompanha (`syncAssistantAgentName`, depois da resposta); o slug nunca muda |
+| `fabColor` | Fundo do FAB (e do disco da marca no chat vazio): `black` (padrão, "Preto") ou `primary` ("Cor primária", gradiente da cor da marca). Configuração salva antes do campo lê o padrão. Escolhido em Geral › Identidade (`OptionTabs`); vai para a tela por `GET /api/assistant/status` → `fabColor`, e salvar a aba atualiza o FAB na hora |
 | `provider`/`model`/`variant`/`temperature`/`maxOutputTokens`/`fallback` | Iguais aos demais usos. Só aceita provedor que executa ferramentas (`supportsTools`), inclusive na reserva |
 | `title` + `titleInstructions` | Subagente de título e resumo (`provider: null` = usa o principal) |
 | `instructions` | Instruções-base, até 8.000 caracteres |
@@ -210,7 +211,9 @@ O turno usa a AI SDK `streamText`, como o runner do Opex, mas **roda dentro da r
     {nome}".
   - Camada `sticky`: abaixo do menu lateral, dos diálogos e dos popovers.
   - **Ícone: a marca do Zaturno**, o Ícone transparente configurado em Integrações › Tema (`AssistantMark`, de
-    fábrica sem envio), sobre o gradiente da cor da marca; decorativo (`aria-hidden`).
+    fábrica sem envio), na versão clara, sobre o fundo configurado em `fabColor` (preto, com um contorno claro
+    sutil para não sumir no tema Escuro, ou o gradiente da cor primária; classes em `components/fab-color.ts`);
+    decorativo (`aria-hidden`). O halo, o brilho e o anel de foco seguem sempre a cor primária.
   - **Animação** (Framer Motion, só transform/opacity): em repouso, halo pulsando (3,5 s) e o planeta "orbitando"
     (±6°, 6 s); passar o mouse aumenta 4% e acende um brilho; arrastar aumenta 8% com brilho mais forte; abrir faz
     o aceno do ícone e para o halo. O halo e o brilho são filhos `absolute` e não mudam o retângulo do botão; a
@@ -218,7 +221,14 @@ O turno usa a AI SDK `streamText`, como o runner do Opex, mas **roda dentro da r
     mola, halo, órbita, aceno nem escala.
   - Ponto pulsante enquanto alguma conversa responde ou espera confirmação.
 - O **chat** (`AssistantSurface` + `AssistantPanel`, cópia do `AgentChatPanel`/`OpexFab`):
-  - no desktop, popover ancorado no FAB (720×680; **Expandir** ocupa a janela); no celular (< 768 px), tela cheia;
+  - no desktop, popover ancorado no FAB (720×680). **Expandir** ocupa a janela com 24 px de folga e cobre o FAB,
+    esteja o FAB onde estiver: os deslocamentos vêm de `maximizedPanelOffsets` (`fab-position.ts`) e o colisor do
+    Radix fica desligado nesse modo, então o cabeçalho (com **Recolher**) nunca sai pelo topo. Sem expandir, a
+    altura e a largura ficam limitadas ao espaço disponível a partir do FAB (`--radix-popover-content-available-*`),
+    mesmo com o FAB arrastado para o meio da tela. No celular (< 768 px), tela cheia;
+  - marca do Zaturno no lugar do robô: no cabeçalho, o Ícone transparente solto (`AssistantMark tone="auto"`, 32 px,
+    no tom do tema); no chat vazio, num disco de 64 px com a mesma cor do FAB (miniatura do botão). O avatar das
+    mensagens (28 px, abaixo do mínimo de 32 px do símbolo) continua com o ícone genérico;
   - cabeçalho com **Ver conversas**, **Nova conversa**, **Configurar** (só com permissão), **Expandir/Recolher**
     e **Fechar**;
   - abas das conversas abertas, lembradas no navegador; fechar a aba não exclui a conversa;
