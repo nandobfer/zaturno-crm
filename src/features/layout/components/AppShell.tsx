@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useId, useRef, useState, type ReactNode } from "react"
+import { Suspense, useCallback, useId, useRef, useState, type ReactNode } from "react"
 import { usePathname } from "next/navigation"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import { PAGE_GUTTER_X } from "@/components/crm/page-gutter"
@@ -22,6 +22,10 @@ import { ViewAsBanner } from "@/features/view-as/components/ViewAsBanner"
 import { ViewAsSelector } from "@/features/view-as/components/ViewAsSelector"
 import { useViewAsShell } from "@/features/view-as/hooks/useViewAsShell"
 import { AssistantFab } from "@/features/assistant/components/AssistantFab"
+import { AssistantUiProvider } from "@/features/assistant/components/AssistantUiProvider"
+import { AgentHighlight } from "@/features/guides/components/host/AgentHighlight"
+import { GuideHost } from "@/features/guides/components/host/GuideHost"
+import { GuideSelectionMode } from "@/features/guides/components/selection/GuideSelectionMode"
 
 interface AppShellProps {
     area: ShellArea
@@ -105,6 +109,7 @@ export function AppShell({ area, menuScope = area, sections, areas, basePath, na
     const page = current && currentHref ? { title: current.title, href: currentHref, isDetail: pathname !== currentHref } : undefined
 
     return (
+        <AssistantUiProvider>
         <NavigationGuardProvider>
             <div className="flex h-dvh flex-col overflow-hidden bg-background">
                 <a
@@ -197,9 +202,16 @@ export function AppShell({ area, menuScope = area, sections, areas, basePath, na
                     </div>
                 </div>
             </div>
-            {/* Agente Assistente (ZC-20): em todas as áreas logadas (CRMs, início, perfil e administração). */}
+            {/* Agente Assistente (ZC-20): em todas as áreas logadas (CRMs, início, perfil e administração). Guias de
+                primeiros passos, realce do agente e modo de seleção do editor (ZC-24) no mesmo estado de interface. */}
             <AssistantFab />
+            <Suspense fallback={null}>
+                <GuideHost />
+                <GuideSelectionMode />
+            </Suspense>
+            <AgentHighlight />
         </NavigationGuardProvider>
+        </AssistantUiProvider>
     )
 }
 

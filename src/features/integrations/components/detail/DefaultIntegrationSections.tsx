@@ -9,6 +9,7 @@ import { MetaWebhookCard } from "../meta/MetaWebhookCard"
 import { ThemeSettingsCard } from "../tema/ThemeSettingsCard"
 import { LegalTermsCard } from "../termos/LegalTermsCard"
 import { LandingPageCard } from "../landing/LandingPageCard"
+import { GuidesCard } from "../guides/GuidesCard"
 import { PlansSettingsCard } from "../planos/PlansSettingsCard"
 import { PaymentsSettingsCard } from "../pagamentos/PaymentsSettingsCard"
 import { ApiDocsCard } from "./ApiDocsCard"
@@ -60,6 +61,7 @@ export function DefaultIntegrationSections({ def, data, draft, setDraft, dirty, 
             {def.id === "planos" && <PlansSettingsCard />}
             {def.id === "termos" && <LegalTermsCard />}
             {def.id === "landing" && <LandingPageCard />}
+            {def.id === "guides" && <GuidesCard />}
             {def.id === "pagamentos" && <PaymentsSettingsCard />}
 
             {regularFields.length > 0 && (
