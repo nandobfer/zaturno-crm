@@ -31,7 +31,18 @@ const empty: BillingDataInput = { razaoSocial: "", cnpj: "", email: "", celular:
 export function BillingDataDialog({ open, onOpenChange, initial, onSaved, description }: BillingDataDialogProps) {
     const save = useSaveBillingData()
     const form = useForm<BillingDataInput, unknown, BillingData>({ resolver: zodResolver(billingDataSchema), defaultValues: empty, mode: "onChange" })
-    const { register, formState, reset, setValue } = form
+    const { register, formState, reset } = form
+    // Máscara aplicada no próprio evento, antes do react-hook-form ler o valor (o schema guarda só os dígitos).
+    const masked = (name: "cnpj" | "celular", format: (value: string) => string) => {
+        const field = register(name)
+        return {
+            ...field,
+            onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+                event.target.value = format(event.target.value)
+                return field.onChange(event)
+            },
+        }
+    }
 
     useEffect(() => {
         if (open) reset(initial ? { ...initial } : empty)
@@ -66,7 +77,7 @@ export function BillingDataDialog({ open, onOpenChange, initial, onSaved, descri
                     isRequired
                     inputMode="numeric"
                     error={formState.errors.cnpj?.message}
-                    {...register("cnpj", { onChange: (event) => setValue("cnpj", formatCnpj(event.target.value), { shouldValidate: true }) })}
+                    {...masked("cnpj", formatCnpj)}
                 />
                 <TextField
                     id="billing-celular"
@@ -74,7 +85,7 @@ export function BillingDataDialog({ open, onOpenChange, initial, onSaved, descri
                     isRequired
                     inputMode="tel"
                     error={formState.errors.celular?.message}
-                    {...register("celular", { onChange: (event) => setValue("celular", formatCellphone(event.target.value), { shouldValidate: true }) })}
+                    {...masked("celular", formatCellphone)}
                 />
                 <TextField id="billing-email" label="E-mail de cobrança" type="email" isRequired className="sm:col-span-2" error={formState.errors.email?.message} {...register("email")} />
             </form>

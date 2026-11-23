@@ -98,6 +98,10 @@ Serviço `src/features/company-users/services/company-user-service.ts`; schemas 
 - Auditoria `Usuario`, com `companyId`: `CRIAR` (`origem: "empresa"`, `senhaInicial: true`, nunca a senha) e
   `ATUALIZAR` com o vínculo antes/depois (`{ empresa: null }` ao vincular; `depois: { empresa: null }` ao remover).
 - Depois de gravar: `forgetCompanyMembersCache()` (seletores de responsável) e o evento de tempo real.
+- **Limite de usuários do plano (ZC-23, R1):** cadastrar conta nova e vincular conta existente conferem o limite da
+  empresa (`assertUsersFit`: incluídos no plano + vagas adicionais ativas) **antes** de gravar; sem espaço, 409
+  `PLAN_LIMIT_REACHED` (o aviso mostra "Contratar vagas" quando dá para comprar) e nada é gravado. Gravado, avisa o
+  indicador de usuários do Meu plano (`notifyTotalChanged("usuarios")`). Editar e remover vínculo não conferem.
 
 ## Perfis por empresa na Administração
 

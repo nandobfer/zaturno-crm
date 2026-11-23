@@ -1,3 +1,5 @@
+import type { PaymentGatewayId } from "@/lib/payments/types"
+
 /** DTOs da cobrança (ZC-23). Nada aqui conhece o provedor. */
 
 export type BillingCycleDto = "mensal" | "anual"
@@ -72,7 +74,7 @@ export interface CheckoutReturnDto {
 }
 
 export interface PaymentsStatusDto {
-    gateway: "abacatepay" | null
+    gateway: PaymentGatewayId | null
     modo: "teste" | "producao"
     disponivel: boolean
     chaveConfigurada: boolean

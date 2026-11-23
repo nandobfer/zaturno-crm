@@ -143,6 +143,7 @@ export async function handlePaymentsWebhook(gatewayId: PaymentGatewayId, input: 
                 tipo: event.tipo,
                 resultado: "falha",
                 motivo: "Em processamento",
+                tentativas: 1,
                 payload: json,
                 recebidoEm: new Date(),
             })

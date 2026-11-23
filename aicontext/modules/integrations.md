@@ -202,6 +202,9 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 >
 > **ZC-12 (issue #22):** os planos passam a valer para as empresas (`modules/company-plan.md`): plano padrão, benefícios
 > ligados a features reais com limite, preço mensal e anual, limiares de alerta globais.
+>
+> **ZC-23 (issue #49):** o selo "Em desenvolvimento" deu lugar ao botão de assinar (texto configurável aqui) e cada plano
+> ganhou produtos versionados no gateway (`modules/payments.md`).
 
 - Integração só de configuração, global, em `/administracao/integracoes/planos`, card próprio
   `components/planos/PlansSettingsCard` (sem campos públicos nem segredos no catálogo, sem `explore`). `edit` sensível.
@@ -233,6 +236,23 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   gravar. Depois de gravar, `applyPlansChange` repercute nas empresas (padrão trocado, plano descontinuado/reativado).
 - **Página de apresentação**: `getPublicPlans` entrega só os ativos, na ordem, sem `padrao`; sem nenhum (ou banco fora do
   ar), a seção Planos e a âncora do topo somem (`modules/landing.md`).
+- **Texto do botão de assinatura** (ZC-23): `textoBotaoAssinatura` na raiz do documento (1 a 30 caracteres, padrão
+  "Assinar" quando ausente), no mesmo rascunho e rodapé único do card; não versiona produto.
+- **Produtos no gateway** (ZC-23): `planos[].pagamentos` é campo do **servidor** (o PUT recusa), reconciliado em
+  `updatePlans` a partir do estado gravado; bloco "Produtos no gateway" no card com "Sincronizar produtos"
+  (`GET /api/integrations/planos/products`, `POST …/products/sync` com `.edit`). Regras em `modules/payments.md`.
+
+### Pagamentos (assinatura dos planos e vagas, ZC-23)
+
+- Integração global em `/administracao/integracoes/pagamentos`: **Gateway** (`abacatepay` | `nenhum`) e **Modo**
+  (`teste` | `producao`) públicos; segredos `apiKeyTeste` e `apiKeyProducao` (cada um obrigatório só no seu modo, por
+  `SecretFieldDef.requiredWhen`, conferido pelo PATCH genérico) e os segredos `managed` do webhook por modo.
+- Card `components/pagamentos/PaymentsSettingsCard`: registro do webhook (segredo gerado pelo Zaturno), permissões da
+  chave e eventos recebidos com "Reprocessar". Rotas próprias em subcaminho (`/api/integrations/pagamentos/status`,
+  `/webhook-register`, `/events`, `/events/{id}/reprocess`). Teste de conexão pela rota genérica.
+- Permissões `integrations.pagamentos.view` e `.edit` (sensível); sem `explore`. Segredo gravado pelo servidor via
+  `writeManagedSecrets` (`src/lib/integrations/managed-secrets.ts`, o mesmo do Engramind).
+- Tudo o mais (contrato, webhook, rotina, telas): `modules/payments.md`.
 
 ### Termos e privacidade (termos de uso versionados, ZC-9)
 
@@ -473,7 +493,9 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   Hoje: `integrations-health-check`, `precos-virada-vigencia` (diária às 00:00, nasce ligada:
   avisa as telas das empresas com preço de produto começando no dia — `offers.md`) e
   `engramind-entregar-pendencias` (a cada minuto, nasce ligada: entrega as memórias do Agente
-  Vendedor que o Engramind recusou por estar fora do ar — `engramind.md`).
+  Vendedor que o Engramind recusou por estar fora do ar — `engramind.md`) e `pagamentos` (a cada 15 min, nasce
+  ligada: envia ao gateway os cancelamentos agendados 24 h antes da cobrança e encerra os acessos vencidos —
+  `payments.md`).
 - Tick por minuto em cada instância (ou por invocação do Vercel Cron); cada rotina é reivindicada atomicamente em
   `integration_cron_jobs` (lease `lockedUntil` de 15 min) — só uma instância executa. A
   reivindicação já avança `nextRunAt`, então falha não repete no minuto seguinte.

@@ -1,6 +1,6 @@
 import { fail, warnResult, type IntegrationTester } from "@/features/integrations/testers/types"
 import { isGatewayError } from "@/lib/payments/errors"
-import { buildGateway, loadPaymentsSettings } from "@/lib/payments/resolve"
+import { buildGateway, gatewayLabel, loadPaymentsSettings } from "@/lib/payments/resolve"
 
 /**
  * Teste de conexão da integração Pagamentos (ZC-23). Só leituras inofensivas: loja, produtos, assinaturas e
@@ -16,13 +16,13 @@ function describe(error: unknown): string {
 export const testPayments: IntegrationTester = async ({ emit }) => {
     const settings = await loadPaymentsSettings()
     if (!settings.gatewayId) fail("Gateway \"Nenhum\": os botões de assinar e de contratar vagas ficam ocultos")
-    emit("info", `Gateway: AbacatePay · ${MODE_LABEL[settings.modo]}`)
+    emit("info", `Gateway: ${gatewayLabel(settings.gatewayId)} · ${MODE_LABEL[settings.modo]}`)
     if (!settings.apiKey) fail(`A chave de API do ${MODE_LABEL[settings.modo]} não está configurada`)
     if (!settings.keyMatchesMode) {
         fail(
             settings.modo === "producao"
-                ? "A chave de produção precisa começar com abc_prod_: a chave informada é de outro ambiente (Modo Teste usa abc_dev_)"
-                : "A chave do Modo Teste precisa começar com abc_dev_: a chave informada é de outro ambiente (produção usa abc_prod_)",
+                ? "A chave de produção informada é de outro ambiente: use uma chave de produção"
+                : "A chave do Modo Teste informada é de outro ambiente: use uma chave do Modo Teste",
         )
     }
     emit("success", `Chave do ${MODE_LABEL[settings.modo]} no ambiente certo`)

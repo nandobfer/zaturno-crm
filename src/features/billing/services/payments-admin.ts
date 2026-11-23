@@ -5,9 +5,8 @@ import { BillingGatewayState, gatewayStateId, type IBillingGatewayState } from "
 import { Company } from "@/lib/db/models/Company"
 import { appBaseUrl, isPublicHttpsUrl } from "@/lib/http/app-base-url"
 import { loggerFor } from "@/lib/logger"
-import { REQUIRED_KEY_PERMISSIONS } from "@/lib/payments/abacatepay/client"
 import { paymentsWebhookPath } from "@/lib/payments/paths"
-import { buildGateway, isPaymentsReady, loadPaymentsSettings } from "@/lib/payments/resolve"
+import { buildGateway, DEFAULT_PAYMENT_GATEWAY, isPaymentsReady, loadPaymentsSettings, requiredKeyPermissions } from "@/lib/payments/resolve"
 import type { GatewayProduct } from "@/lib/payments/types"
 import { loadPlansWithProducts } from "@/features/plans/services/plans-service"
 import { PRODUCT_SLOTS, productTargetOf } from "@/features/plans/utils/product-versions"
@@ -17,7 +16,7 @@ import type { BillingEventDto, PaymentsStatusDto, PlanProductsDto } from "../typ
 
 export async function getPaymentsStatus(requestOrigin: string): Promise<PaymentsStatusDto> {
     const settings = await loadPaymentsSettings()
-    const gateway = settings.gatewayId ?? "abacatepay"
+    const gateway = settings.gatewayId ?? DEFAULT_PAYMENT_GATEWAY
     const urlEsperada = `${appBaseUrl(requestOrigin)}${paymentsWebhookPath(gateway)}`
     await dbConnect()
     const state = await BillingGatewayState.findById(gatewayStateId(gateway, settings.modo)).lean<IBillingGatewayState>()
@@ -36,7 +35,7 @@ export async function getPaymentsStatus(requestOrigin: string): Promise<Payments
         urlEsperada,
         urlPublica: isPublicHttpsUrl(urlEsperada),
         recusas: { total: state?.recusas?.total ?? 0, ultimaEm: state?.recusas?.ultimaEm ? new Date(state.recusas.ultimaEm).toISOString() : null },
-        permissoes: REQUIRED_KEY_PERMISSIONS,
+        permissoes: requiredKeyPermissions(gateway),
     }
 }
 
@@ -84,7 +83,7 @@ export async function getPlanProductsStatus(now = Date.now()): Promise<PlanProdu
     } else if (ready) {
         leituraGatewayFalhou = true
     }
-    const gatewayId = settings.gatewayId ?? "abacatepay"
+    const gatewayId = settings.gatewayId ?? DEFAULT_PAYMENT_GATEWAY
     return {
         disponivel: ready,
         modo: settings.gatewayId ? settings.modo : null,

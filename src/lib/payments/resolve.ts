@@ -4,6 +4,7 @@ import { BillingGatewayState, gatewayStateId, type IBillingGatewayState } from "
 import { getIntegration } from "@/lib/integrations/config"
 import { logger } from "@/lib/logger"
 import { abacatePayWebhookCodec, abacateModeFromKey, createAbacatePayGateway } from "./abacatepay"
+import { REQUIRED_KEY_PERMISSIONS as ABACATEPAY_KEY_PERMISSIONS } from "./abacatepay/client"
 import type { PaymentGateway, PaymentWebhookCodec } from "./gateway"
 import type { GatewayMode, PaymentGatewayId } from "./types"
 
@@ -63,6 +64,25 @@ export function buildGateway(gatewayId: PaymentGatewayId, apiKey: string, modo: 
     switch (gatewayId) {
         case "abacatepay":
             return createAbacatePayGateway(apiKey, modo)
+    }
+}
+
+/** Gateway usado como referência quando a integração está em "Nenhum" (endereço esperado do webhook, produtos). */
+export const DEFAULT_PAYMENT_GATEWAY: PaymentGatewayId = "abacatepay"
+
+/** Nome do gateway para as telas. */
+export function gatewayLabel(gatewayId: PaymentGatewayId): string {
+    switch (gatewayId) {
+        case "abacatepay":
+            return "AbacatePay"
+    }
+}
+
+/** Permissões que a chave de API do gateway precisa ter (lista exibida na tela da integração). */
+export function requiredKeyPermissions(gatewayId: PaymentGatewayId): readonly string[] {
+    switch (gatewayId) {
+        case "abacatepay":
+            return ABACATEPAY_KEY_PERMISSIONS
     }
 }
 

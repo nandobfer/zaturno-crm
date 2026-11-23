@@ -39,8 +39,11 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
 4. **Como funciona** (`#como-funciona`): passos numerados (1 a 6).
 5. **Planos** (`#planos`): os planos **ativos** da integração "Planos", na ordem cadastrada: nome, para quem serve, preço
    mensal e anual ("R$ 50/mês" e, abaixo, "ou R$ 45/mês no plano anual (R$ 540 por ano)"; tudo em 0 = **"Grátis"**,
-   ZC-12), os rótulos dos benefícios e o selo "Mais escolhido"; no lugar do botão, o selo **"Em desenvolvimento"**
-   (decisão do dono), sem controle. O selo "Plano padrão" nunca aparece aqui. Sem plano ativo, a seção e a âncora não
+   ZC-12), os rótulos dos benefícios e o selo "Mais escolhido". Com o pagamento disponível (ZC-23, integração
+   Pagamentos), cada plano pago tem o **botão de assinar** (texto da integração Planos, padrão "Assinar"): escolhe
+   Mensal/Anual e leva a `/sign-up` (cadastro aberto) ou `/sign-in` com `callbackUrl=/assinar?plano=&ciclo=`; com
+   sessão, direto a `/assinar`. Sem pagamento disponível ou plano grátis: sem controle nem selo. O estado vem do
+   servidor (`getPublicSubscribeState`, nunca lança). O selo "Plano padrão" nunca aparece aqui. Sem plano ativo, a seção e a âncora não
    aparecem. O mesmo `LandingPlanCard` é usado na página de planos do app (`modules/company-plan.md`), com selo e rodapé
    opcionais (`badge`, `footer`).
 6. **Convite final**: faixa com borda no neon, título, texto e botões.
@@ -55,8 +58,8 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
 - `src/app/page.tsx` lê `getPublicLandingContent()` no servidor e entrega `content` pronto ao `LandingPage`; sem
   publicação, com o banco fora do ar ou com conteúdo inválido, vale `DEFAULT_LANDING_CONTENT` (`content.ts`, os textos
   de fábrica), sem erro na tela.
-- Fixos no código (`LANDING_FIXED_TEXT`): "Em desenvolvimento" dos planos (regra) e os nomes "Termos de uso" e "Política
-  de privacidade". Preços e benefícios vêm da integração Planos. Textos em pt-BR de marketing.
+- Fixos no código (`LANDING_FIXED_TEXT`): os nomes "Termos de uso" e "Política de privacidade" (o selo "Em
+  desenvolvimento" dos planos saiu na ZC-23). Preços e benefícios vêm da integração Planos. Textos em pt-BR de marketing.
 - Seções do meio (`utils/landing-sections.ts`): na ordem de `content.secoes`, só as visíveis; Planos some também sem
   plano ativo. O menu do topo segue a mesma ordem, com o nome no menu de cada seção (o convite final não tem âncora).
 

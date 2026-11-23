@@ -19,10 +19,10 @@ import { AxiosError, AxiosHeaders } from 'axios'
 import { SignUpForm } from '@/features/auth/components/SignUpForm'
 import { SignUpUnavailable } from '@/features/auth/components/SignUpUnavailable'
 
-const renderForm = () =>
+const renderForm = (callbackUrl: string | null = null) =>
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}>
-      <SignUpForm versaoTermos={2} />
+      <SignUpForm versaoTermos={2} callbackUrl={callbackUrl} />
     </QueryClientProvider>,
   )
 
@@ -69,6 +69,23 @@ describe('criar conta', () => {
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith('/inicio'))
     expect(mocks.post).toHaveBeenCalledWith('/auth/register', { empresa: { nome: 'Padaria São João', slug: 'padaria-sao-joao' }, nome: 'Ana Souza', email: 'ana@x.com', senha: 'S3nhaForte!', confirmarSenha: 'S3nhaForte!', aceiteTermos: true, versaoTermos: 2 })
     expect(mocks.signIn).toHaveBeenCalledWith('credentials', { email: 'ana@x.com', senha: 'S3nhaForte!', redirect: false, redirectTo: '/inicio' })
+  })
+
+  it('ZC-23: com destino (ex.: /assinar), entra e segue para ele; o link "Entrar" preserva o destino', async () => {
+    const assinar = '/assinar?plano=terra&ciclo=anual'
+    renderForm(assinar)
+    expect(screen.getByRole('link', { name: 'Entrar' }).getAttribute('href')).toBe(`/sign-in?callbackUrl=${encodeURIComponent(assinar)}`)
+    fill()
+    fireEvent.click(screen.getByRole('button', { name: 'Criar conta' }))
+    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith(assinar))
+    expect(mocks.signIn).toHaveBeenCalledWith('credentials', expect.objectContaining({ redirectTo: assinar }))
+  })
+
+  it('ZC-23: destino inseguro (outro site) é ignorado: vai para /inicio', async () => {
+    renderForm('https://evil.test/x')
+    fill()
+    fireEvent.click(screen.getByRole('button', { name: 'Criar conta' }))
+    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith('/inicio'))
   })
 
   it('ZC-9: sem marcar o aceite dos termos, avisa e nada é enviado; os links abrem os termos e a privacidade', async () => {
