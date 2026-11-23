@@ -12,6 +12,8 @@ export interface IFunnelLayout {
     companyId: Types.ObjectId
     ordem: string[]
     automacoes: { entrada: string; resposta: string | null; primeiraCotacao: string | null }
+    /** Sobe a cada mudança do quadro (colunas, ordem ou automações): valida o cache de leitura de cada instância. */
+    versao: number
     createdAt?: Date
     updatedAt?: Date
 }
@@ -25,6 +27,7 @@ const funnelLayoutSchema = new Schema<IFunnelLayout>(
             resposta: { type: String, default: null },
             primeiraCotacao: { type: String, default: null },
         },
+        versao: { type: Number, default: 0 },
     },
     { collection: "funnel_layouts", minimize: false },
 )

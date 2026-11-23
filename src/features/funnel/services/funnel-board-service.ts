@@ -92,29 +92,44 @@ async function readBoard(companyId: string): Promise<{ board: FunnelBoardDto; la
 }
 
 /**
- * Cache curto do quadro por empresa: o quadro é lido em toda mensagem recebida, em cada destinatário do
- * disparo de campanha, nos alertas e no dashboard. As mutações deste serviço limpam a entrada da empresa
- * na hora; outra instância do servidor enxerga a mudança em até `BOARD_CACHE_TTL_MS`.
+ * Cache do quadro por empresa, VALIDADO pela versão gravada em `funnel_layouts.versao`: o quadro é lido em
+ * toda mensagem recebida, em cada destinatário do disparo, nos alertas e no dashboard. Cada leitura faz uma
+ * consulta barata (só a versão) e relê colunas e layout apenas quando a versão mudou. Toda mutação sobe a
+ * versão depois de gravar, então nenhuma instância do servidor (Vercel tem várias) devolve nem valida contra
+ * um quadro antigo — sem janela de atraso.
  */
-const BOARD_CACHE_TTL_MS = 5_000
-const boardCache = new Map<string, { board: FunnelBoardDto; expires: number }>()
+const boardCache = new Map<string, { board: FunnelBoardDto; versao: number }>()
 
 export function clearFunnelBoardCache(companyId?: string): void {
     if (companyId) boardCache.delete(companyId)
     else boardCache.clear()
 }
 
+async function storedVersion(companyId: string): Promise<number | null> {
+    const layout = (await FunnelLayout.findOne({ companyId }).select("versao").lean()) as Pick<IFunnelLayout, "versao"> | null
+    return layout ? (layout.versao ?? 0) : null
+}
+
 /** Quadro da empresa (colunas, ordem do kanban e automações). Fonte única das etapas do funil. */
 export async function getFunnelBoard(companyId: string): Promise<FunnelBoardDto> {
+    await dbConnect()
+    // A versão é lida ANTES do quadro: uma mutação no meio deixa o cache com a versão velha, e a próxima leitura relê.
+    const versao = await storedVersion(companyId)
     const cached = boardCache.get(companyId)
-    if (cached && cached.expires > Date.now()) return cached.board
+    if (cached && versao !== null && cached.versao === versao) return cached.board
     const { board } = await readBoard(companyId)
-    boardCache.set(companyId, { board, expires: Date.now() + BOARD_CACHE_TTL_MS })
+    boardCache.set(companyId, { board, versao: versao ?? 0 })
     return board
 }
 
-/** Depois de uma mutação: limpa o cache da empresa e devolve o quadro relido do banco. */
+/** Sobe a versão do quadro (depois de gravar): invalida o cache de todas as instâncias. */
+async function bumpVersion(companyId: string): Promise<void> {
+    await FunnelLayout.updateOne({ companyId }, { $inc: { versao: 1 } })
+}
+
+/** Depois de uma mutação: sobe a versão e devolve o quadro relido do banco. */
 async function freshBoard(companyId: string): Promise<FunnelBoardDto> {
+    await bumpVersion(companyId)
     clearFunnelBoardCache(companyId)
     return getFunnelBoard(companyId)
 }
@@ -225,6 +240,9 @@ export async function deleteFunnelColumn(ctx: CompanyContext, key: string): Prom
     if (late > 0) {
         if (stored) await FunnelColumn.create(stored).catch(() => undefined)
         await saveOrder(ctx, board.ordem)
+        // Outra instância pode ter lido o quadro sem a coluna no meio do caminho.
+        await bumpVersion(ctx.companyId)
+        clearFunnelBoardCache(ctx.companyId)
         throw new DomainError(409, "Um lead entrou nesta coluna enquanto você excluía. Mova os leads e tente de novo.", "COLUMN_NOT_EMPTY", { leads: late })
     }
     await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: COLUMN_AUDIT_ENTITY, entidadeId: key, acao: "EXCLUIR", antes: auditView(column) })

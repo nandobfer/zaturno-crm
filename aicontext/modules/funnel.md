@@ -140,10 +140,11 @@ código; `prospeccao`, `lead`, `venda_quente`, `convertido`, `perdido` e `opt_ou
   `funnel.columns.edit`, auditoria (`ColunaFunil` `CRIAR`/`ATUALIZAR`/`EXCLUIR`/`MOVER`;
   `AutomacoesFunil` `ATUALIZAR`/`RESTAURAR`) e o evento `funnel-columns-updated` (payload vazio) no canal
   privado da empresa.
-- **Leitura com cache curto**: `getFunnelBoard` guarda o quadro por empresa por 5 s (ele é lido em cada
-  mensagem recebida, em cada destinatário do disparo, nos alertas e no dashboard); as mutações do serviço
-  limpam a entrada da empresa na hora e devolvem o quadro relido. Outra instância do servidor enxerga a
-  mudança em até 5 s.
+- **Leitura com cache validado pela versão**: `getFunnelBoard` guarda o quadro por empresa em memória e, a
+  cada chamada, lê só `funnel_layouts.versao` (consulta barata); colunas e layout são relidos apenas quando a
+  versão mudou. Toda mutação do quadro sobe a versão depois de gravar (inclusive a corrida da exclusão que
+  recria a coluna), então nenhuma instância do servidor devolve o quadro antigo no `GET /board` nem valida
+  etapa contra coluna já excluída — sem janela de atraso.
 - **Recusas**: chave inexistente → 400 `COLUMN_NOT_FOUND` (API, lote e MCP); criar fora de coluna que
   permite criação → 400 `COLUMN_NOT_CREATABLE`; criar com o funil já no teto de `MAX_FUNNEL_COLUMNS` (50
   colunas, inclusive os desfechos; os schemas da ordem e dos filtros por etapa usam o mesmo teto) → 409

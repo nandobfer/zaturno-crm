@@ -85,16 +85,19 @@ vi.mock('@/lib/db/models/FunnelColumn', () => {
 vi.mock('@/lib/db/models/FunnelLayout', () => {
   class FunnelLayout {
     static exists = async (filter: { companyId: string }) => (mocks.layout && same(mocks.layout.companyId) === same(filter.companyId) ? { _id: 'layout' } : null)
-    static findOne = (filter: { companyId: string }) => ({
-      lean: async () => (mocks.layout && same(mocks.layout.companyId) === same(filter.companyId) ? mocks.layout : null),
-    })
-    static updateOne = async (filter: { companyId: string }, update: { $set?: Record<string, unknown>; $setOnInsert?: Record<string, unknown> }, options?: { upsert?: boolean }) => {
+    static findOne = (filter: { companyId: string }) => {
+      const found = () => (mocks.layout && same(mocks.layout.companyId) === same(filter.companyId) ? { ...mocks.layout } : null)
+      const query = { select: () => query, lean: async () => found() }
+      return query
+    }
+    static updateOne = async (filter: { companyId: string }, update: { $set?: Record<string, unknown>; $setOnInsert?: Record<string, unknown>; $inc?: Record<string, number> }, options?: { upsert?: boolean }) => {
       if (!mocks.layout) {
         if (!options?.upsert) return { modifiedCount: 0 }
         mocks.layout = { companyId: filter.companyId, ordem: [], automacoes: {}, ...update.$setOnInsert, ...update.$set }
         return { modifiedCount: 1 }
       }
       Object.assign(mocks.layout, update.$set ?? {})
+      for (const [field, by] of Object.entries(update.$inc ?? {})) mocks.layout[field] = Number(mocks.layout[field] ?? 0) + by
       return { modifiedCount: 1 }
     }
   }
@@ -174,8 +177,8 @@ describe('ordem das automações no kanban (F7)', () => {
   })
 })
 
-describe('cache curto do quadro (F8)', () => {
-  it('leituras seguidas da mesma empresa vão ao banco uma vez; a mutação devolve o quadro relido', async () => {
+describe('cache do quadro validado pela versão (F8/F9)', () => {
+  it('leituras seguidas da mesma empresa relêem só a versão; a mutação devolve o quadro relido', async () => {
     await getFunnelBoard(company)
     const reads = mocks.columnReads
     await getFunnelBoard(company)
@@ -185,17 +188,43 @@ describe('cache curto do quadro (F8)', () => {
     expect((await getFunnelBoard(company)).colunas.find((column) => column.key === 'lead')?.nome).toBe('Interessado')
   })
 
-  it('o cache expira sozinho (outra instância do servidor enxerga a mudança)', async () => {
-    vi.useFakeTimers()
-    try {
-      await getFunnelBoard(company)
-      const reads = mocks.columnReads
-      vi.advanceTimersByTime(6_000)
-      await getFunnelBoard(company)
-      expect(mocks.columnReads).toBe(reads + 1)
-    } finally {
-      vi.useRealTimers()
-    }
+  it('outra instância com cache quente enxerga a mutação na hora: GET e validação de etapa (sem limpar o cache dela)', async () => {
+    // Instância B: uma segunda cópia do módulo, com o próprio Map de cache (como outro processo na Vercel).
+    vi.resetModules()
+    const instanceB = await import('@/features/funnel/services/funnel-board-service')
+    expect(instanceB.getFunnelBoard).not.toBe(getFunnelBoard)
+
+    // A cria a coluna; B aquece o cache já com ela.
+    const created = await createFunnelColumn(ctx(), fields())
+    const key = created.colunas.find((column) => column.nome === 'Negociação')!.key
+    expect(instanceB.assertStage(await instanceB.getFunnelBoard(company), key).key).toBe(key)
+    await instanceB.getFunnelBoard(company)
+
+    // A renomeia e exclui; B (sem clearFunnelBoardCache) devolve o quadro novo e recusa a coluna excluída.
+    await updateFunnelColumn(ctx(), 'lead', { nome: 'Interessado' })
+    expect((await instanceB.getFunnelBoard(company)).colunas.find((column) => column.key === 'lead')?.nome).toBe('Interessado')
+    await deleteFunnelColumn(ctx(), key)
+    const boardB = await instanceB.getFunnelBoard(company)
+    expect(boardB.ordem).not.toContain(key)
+    expect(() => instanceB.assertStage(boardB, key)).toThrowError(expect.objectContaining({ status: 400, code: 'COLUMN_NOT_FOUND' }))
+
+    // Sem nova mutação, B volta a servir do cache (só a versão é consultada).
+    const reads = mocks.columnReads
+    await instanceB.getFunnelBoard(company)
+    expect(mocks.columnReads).toBe(reads)
+  })
+
+  it('a corrida da exclusão (coluna recriada) também sobe a versão', async () => {
+    await getFunnelBoard(company)
+    const created = await createFunnelColumn(ctx(), fields())
+    const key = created.colunas.find((column) => column.nome === 'Negociação')!.key
+    const versao = Number(mocks.layout!.versao)
+    // O lead aparece entre a contagem e a exclusão: a 1ª contagem vê 0, a 2ª vê 1.
+    const { Lead } = await import('@/lib/db/models/Lead')
+    const count = vi.spyOn(Lead, 'countDocuments').mockResolvedValueOnce(0 as never).mockResolvedValueOnce(1 as never)
+    await expect(deleteFunnelColumn(ctx(), key)).rejects.toMatchObject({ code: 'COLUMN_NOT_EMPTY' })
+    count.mockRestore()
+    expect(Number(mocks.layout!.versao)).toBeGreaterThan(versao)
   })
 })
 
