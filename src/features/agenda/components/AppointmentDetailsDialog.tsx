@@ -34,7 +34,16 @@ interface AppointmentDetailsDialogProps {
 export function AppointmentDetailsDialog({ item, onOpenChange, onEdit }: AppointmentDetailsDialogProps) {
     return (
         <Dialog open={item !== null} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-lg">{item && <Details key={item.id} item={item} onClose={() => onOpenChange(false)} onEdit={onEdit} />}</DialogContent>
+            {/* Foco inicial no próprio diálogo, não no lápis (o primeiro focável): senão a dica "Editar compromisso" abre sozinha. */}
+            <DialogContent
+                className="max-w-lg"
+                onOpenAutoFocus={(event) => {
+                    event.preventDefault()
+                    ;(event.currentTarget as HTMLElement | null)?.focus()
+                }}
+            >
+                {item && <Details key={item.id} item={item} onClose={() => onOpenChange(false)} onEdit={onEdit} />}
+            </DialogContent>
         </Dialog>
     )
 }

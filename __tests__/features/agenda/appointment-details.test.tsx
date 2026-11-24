@@ -48,4 +48,24 @@ describe('Agenda: detalhes do compromisso', () => {
     const header = screen.getByRole('heading', { name: /Reunião · Fazenda/ }).parentElement!
     expect(header.classList.contains('pr-20')).toBe(true)
   })
+
+  it('o lápis fica à esquerda do X, na mesma faixa do topo', () => {
+    render(<AppointmentDetailsDialog item={appointment} onOpenChange={() => {}} onEdit={() => {}} />)
+    const edit = screen.getByRole('button', { name: 'Editar compromisso' })
+    const close = screen.getByRole('button', { name: 'Close' })
+    expect(['absolute', 'right-10', 'top-2'].every((name) => edit.classList.contains(name))).toBe(true)
+    expect(['absolute', 'right-4', 'top-4'].every((name) => close.classList.contains(name))).toBe(true)
+    const content = screen.getByRole('dialog')
+    expect(content.contains(edit) && content.contains(close)).toBe(true)
+  })
+
+  it('ao abrir, o foco não vai para o lápis e a dica não abre sozinha', async () => {
+    render(<AppointmentDetailsDialog item={appointment} onOpenChange={() => {}} onEdit={() => {}} />)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const edit = screen.getByRole('button', { name: 'Editar compromisso' })
+    expect(document.activeElement).not.toBe(edit)
+    expect(document.activeElement).toBe(screen.getByRole('dialog'))
+    expect(edit.getAttribute('data-state')).not.toBe('delayed-open')
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
 })

@@ -20,8 +20,9 @@ const DAYS = ['2026-11-24', '2026-11-25']
 
 function renderGrid(items: AppointmentDto[] = [appointment()]) {
   const props = { onOpen: vi.fn(), onCreateAt: vi.fn(), onReschedule: vi.fn() }
-  render(<AgendaTimeGrid days={DAYS} today="2026-11-24" items={items} showResponsible={false} {...props} />)
-  return props
+  const view = render(<AgendaTimeGrid days={DAYS} today="2026-11-24" items={items} showResponsible={false} {...props} />)
+  const rerender = (next: AppointmentDto[]) => view.rerender(<AgendaTimeGrid days={DAYS} today="2026-11-24" items={next} showResponsible={false} {...props} />)
+  return { ...props, rerender }
 }
 
 function mockHover(matches: boolean) {
@@ -80,6 +81,33 @@ describe('Agenda: linha guia do mouse', () => {
     expect(screen.queryByTestId('agenda-pointer-guide')).toBeNull()
   })
 
+  it('não captura o ponteiro (não bloqueia o drop nem o clique)', () => {
+    mockHover(true)
+    renderGrid([])
+    mockRects()
+    pointerMove(400, 196)
+    expect(screen.getByTestId('agenda-pointer-guide').classList.contains('pointer-events-none')).toBe(true)
+  })
+
+  it('continua visível enquanto se arrasta um compromisso (escuta a janela, não a grade)', async () => {
+    mockHover(true)
+    renderGrid()
+    mockRects()
+    const card = screen.getByRole('button', { name: /Reunião com Fazenda/ })
+    fireEvent.pointerDown(card, { button: 0, isPrimary: true, pointerId: 1, clientX: 400, clientY: 196 })
+    // Fora da grade no DOM (como acontece com o ponteiro do arraste), mas sobre ela na tela.
+    act(() => {
+      document.body.dispatchEvent(new window.PointerEvent('pointermove', { bubbles: true, clientX: 400, clientY: 260, pointerType: 'mouse', isPrimary: true, pointerId: 1 }))
+    })
+    expect(card.classList.contains('cursor-grabbing')).toBe(true)
+    expect(screen.getByTestId('agenda-pointer-guide').style.top).toBe('160px')
+    act(() => {
+      document.body.dispatchEvent(new window.PointerEvent('pointerup', { bubbles: true, clientX: 400, clientY: 260, pointerType: 'mouse', isPrimary: true, pointerId: 1 }))
+    })
+    // O dnd-kit segura por alguns ms um bloqueio de clique na janela depois do arraste: espera para não vazar ao próximo caso.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+  })
+
   it('não aparece em telas sem hover', () => {
     mockHover(false)
     renderGrid([])
@@ -110,6 +138,7 @@ describe('Agenda: indicador de agora', () => {
     expect(now.getAttribute('data-time')).toBe('09:34')
     expect(parseFloat(now.style.top)).toBeCloseTo(((9 * 60 + 34 - 6 * 60) / 60) * 48)
     expect(screen.getAllByTestId('agenda-now')).toHaveLength(1)
+    expect(now.classList.contains('pointer-events-none')).toBe(true)
     act(() => {
       vi.advanceTimersByTime(60_000)
     })
@@ -156,6 +185,32 @@ describe('Agenda: ajustar o fim pela borda', () => {
     fireEvent.lostPointerCapture(handle, { pointerId: 1 })
     expect(props.onReschedule).toHaveBeenCalledTimes(1)
     expect(props.onReschedule.mock.calls[0]![1]).toEqual({ data: '2026-11-24', inicio: '14:00', fim: '14:30' })
+  })
+
+  it('depois de soltar mantém a nova altura; se a gravação falhar, volta à duração anterior', () => {
+    const { rerender } = renderGrid()
+    const handle = screen.getByTestId('appointment-resize-a1')
+    drag(handle, 100, 158)
+    fireEvent.pointerUp(handle, { pointerId: 1, clientY: 158 })
+    const block = () => screen.getByTestId('appointment-a1').getAttribute('data-height')
+    expect(block()).toBe('108')
+    rerender([appointment({ fim: '16:15' })]) // resposta otimista
+    expect(block()).toBe('108')
+    rerender([appointment()]) // falhou: rollback
+    expect(block()).toBe('48')
+  })
+
+  it('sem resposta, a altura soltada não fica presa', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    renderGrid()
+    const handle = screen.getByTestId('appointment-resize-a1')
+    drag(handle, 100, 158)
+    fireEvent.pointerUp(handle, { pointerId: 1, clientY: 158 })
+    expect(screen.getByTestId('appointment-a1').getAttribute('data-height')).toBe('108')
+    act(() => {
+      vi.advanceTimersByTime(1000)
+    })
+    expect(screen.getByTestId('appointment-a1').getAttribute('data-height')).toBe('48')
   })
 
   it('clique na alça não abre os detalhes; clique no corpo do card abre', () => {

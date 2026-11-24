@@ -19,7 +19,8 @@ interface AppointmentResizeHandleProps {
 /**
  * Alça na borda inferior do compromisso: arrastar muda só o fim. Fica irmã do botão do card (fora
  * do arraste do dnd-kit), metade para fora do card para não cobrir o rótulo, e o clique nela não
- * abre os detalhes.
+ * abre os detalhes. Só para ponteiro (decisão do dono: sem ajuste pelo teclado, a edição pelo
+ * formulário cobre o teclado e o leitor de tela), por isso fica fora da árvore de acessibilidade.
  */
 export function AppointmentResizeHandle({ itemId, active, handlers }: AppointmentResizeHandleProps) {
     return (
@@ -29,7 +30,7 @@ export function AppointmentResizeHandle({ itemId, active, handlers }: Appointmen
                     <div
                         {...handlers}
                         onClick={(event) => event.stopPropagation()}
-                        aria-label="Ajustar o fim do compromisso"
+                        aria-hidden="true"
                         data-testid={`appointment-resize-${itemId}`}
                         className="absolute inset-x-1 -bottom-1 z-20 flex h-2 cursor-ns-resize touch-none items-center justify-center"
                     >
