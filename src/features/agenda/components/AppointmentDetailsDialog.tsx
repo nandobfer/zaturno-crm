@@ -10,6 +10,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { getColor } from "@/lib/constants/color-palette"
 import { useCompanyMembers } from "@/features/companies/hooks/useCompanyDirectory"
 import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
@@ -26,11 +27,23 @@ interface AppointmentDetailsDialogProps {
     onEdit: (item: AppointmentDto) => void
 }
 
-/** Detalhes do compromisso: quando, cliente, responsável, observações e histórico; Editar, Repassar (equipe), Cancelar e Abrir a ficha. */
+/**
+ * Detalhes do compromisso: quando, cliente, responsável, observações e histórico; Editar (ícone de
+ * lápis no topo, à esquerda do X), Repassar (equipe), Cancelar e Abrir a ficha.
+ */
 export function AppointmentDetailsDialog({ item, onOpenChange, onEdit }: AppointmentDetailsDialogProps) {
     return (
         <Dialog open={item !== null} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-lg">{item && <Details key={item.id} item={item} onClose={() => onOpenChange(false)} onEdit={onEdit} />}</DialogContent>
+            {/* Foco inicial no próprio diálogo, não no lápis (o primeiro focável): senão a dica "Editar compromisso" abre sozinha. */}
+            <DialogContent
+                className="max-w-lg focus:outline-none"
+                onOpenAutoFocus={(event) => {
+                    event.preventDefault()
+                    ;(event.currentTarget as HTMLElement | null)?.focus()
+                }}
+            >
+                {item && <Details key={item.id} item={item} onClose={() => onOpenChange(false)} onEdit={onEdit} />}
+            </DialogContent>
         </Dialog>
     )
 }
@@ -48,7 +61,27 @@ function Details({ item, onClose, onEdit }: { item: AppointmentDto; onClose: () 
 
     return (
         <div className="space-y-4">
-            <DialogHeader>
+            <TooltipProvider delayDuration={150}>
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            aria-label="Editar compromisso"
+                            className="absolute right-10 top-2 h-8 w-8 text-muted-foreground hover:text-foreground"
+                            onClick={() => {
+                                onClose()
+                                onEdit(item)
+                            }}
+                        >
+                            <Pencil className="h-4 w-4" aria-hidden />
+                        </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Editar compromisso</TooltipContent>
+                </Tooltip>
+            </TooltipProvider>
+            <DialogHeader className="pr-20">
                 <DialogTitle className="flex items-center gap-2">
                     <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: getColor(item.cor).hex }} aria-hidden />
                     {item.tipoNome} · {item.clientNome}
@@ -92,16 +125,6 @@ function Details({ item, onClose, onEdit }: { item: AppointmentDto; onClose: () 
                 {item.tipo === "visita" && item.responsavelId === me?._id && <AppointmentVisitAction item={item} />}
                 <Button type="button" variant="outline" size="sm" className="text-destructive" onClick={() => setConfirming(true)}>
                     <XCircle className="mr-1.5 h-4 w-4" aria-hidden /> Cancelar compromisso
-                </Button>
-                <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => {
-                        onClose()
-                        onEdit(item)
-                    }}
-                >
-                    <Pencil className="mr-1.5 h-4 w-4" aria-hidden /> Editar
                 </Button>
             </div>
             <ConfirmDialog
