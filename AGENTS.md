@@ -355,6 +355,8 @@ dupliquem a função de uma já adotada.
 - Arrastar e soltar: dnd-kit (`@dnd-kit/core`, `@dnd-kit/sortable`, `@dnd-kit/utilities`)
 - Virtualização: TanStack Virtual
 - Tempo real: Pusher (`pusher` no servidor, `pusher-js` no cliente)
+- Memórias de agentes: `@engramind/client` (modo app; o universo de memórias usa `@xyflow/react`, dependência peer
+  da lib, só dentro dele)
 - Toasts: sonner
 - Ícones: lucide-react (^1.x; ícones novos do registro aprovado do Design System)
 - Datas: date-fns (locale pt-BR); seletor de datas: react-day-picker

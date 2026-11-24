@@ -92,7 +92,7 @@ modelos, usos (features) e consumo. Nenhuma feature fala com um provedor diretam
 | Usos | `src/features/ai/server/settings.ts` (`ai_feature_settings`, um documento por uso, validado pelo schema Zod do uso; auditoria `UsoIA`; evento `ai-feature-updated` no canal `private-integration-ai`) |
 | Resumo | `src/features/ai/server/summary.ts` + `src/features/ai/summary.ts` (puro) |
 | Memórias globais e da empresa | `src/features/ai/server/agent-memory-service.ts` sobre o Engramind (canais `zaturno/vendedor/global` e `zaturno/empresas/<companyId>`; ver `engramind.md`) |
-| UI | `src/features/ai/components/**` (`AiEditorForm`, `ProviderModelCard`, `ProviderModelFields` — o seletor de provedor/modelo compartilhado —, `FallbackModelSection`, `FeatureFormShell`, abas dos usos, `api-keys/*`, `memories/MemoryList`) |
+| UI | `src/features/ai/components/**` (`AiEditorForm`, `ProviderModelCard`, `ProviderModelFields` — o seletor de provedor/modelo compartilhado —, `FallbackModelSection`, `FeatureFormShell`, abas dos usos, `api-keys/*`); o card das memórias globais é o universo do agente (`AgentMemoryUniverseCard`, ver `engramind.md`) |
 
 ## Usos de IA
 
@@ -232,15 +232,17 @@ configurações das empresas).
 - **Fonte: Engramind** (ZC-2; ver `engramind.md`). Global → canal `zaturno/vendedor/global`; da
   empresa → `zaturno/empresas/<companyId>`; do contato → `zaturno/empresas/<companyId>/contatos/<contactId>`.
   Não há mais `agent_memories`/`contact_memories` no Mongo.
-- Lista compacta (`MemoryList`): cada linha mostra o **resumo**, que é o **título da memória no
-  Engramind** (o do Redator; enquanto ele não fica pronto, o título provisório — a primeira frase);
-  clicar expande o texto completo; editar e excluir (com confirmação). Criar/editar é otimista: a
-  linha entra com o resumo carregando até a gravação voltar. O texto é gravado **como escrito** (o
-  uso "Resumo" não formata memórias).
+- **Universo do agente** (ZC-36; `AgentMemoryUniverseCard`, ver `engramind.md` › "Universo do agente nas telas do
+  CRM"): as memórias aparecem como partículas em anéis em volta do agente (layout fixo aprovado, mais novas por fora,
+  agrupadas por similaridade), com o título da memória no Engramind (o do Redator; enquanto não fica pronto, a
+  primeira frase). Clicar abre o card com o texto completo e as ações: editar, ativar/desativar, fixar, mover (só
+  entre os canais do escopo) e excluir de vez (com confirmação); "Nova memória" grava no canal do escopo. O texto é
+  gravado **como escrito** (o uso "Resumo" não formata memórias). Sem `integrations.ai.edit`, só leitura (ações
+  desabilitadas e 403 no servidor).
 - Autor: a origem da última gravação (`last_origin`): `usuario` (id de quem escreveu → nome) ou
   `agente-vendedor` ("Agente Atendente").
-- Até 50 ativas por escopo (global/empresa; `409 MEMORY_LIMIT`). Excluir global/empresa apaga no
-  Engramind (a auditoria `MemoriaAgente` guarda o texto).
+- Até 50 ativas por escopo (global/empresa; `409 MEMORY_LIMIT` ao criar, reativar ou mover para o canal). Excluir
+  global/empresa apaga no Engramind (a auditoria `MemoriaAgente` guarda o texto).
 - Engramind fora do ar ou integração sem configuração: as telas recebem **503** acionável
   ("Engramind indisponível no momento. Tente novamente em instantes." / "Configure a integração
   Engramind…"), sem fila — a pessoa está na tela.

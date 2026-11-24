@@ -512,7 +512,8 @@ atende, a regra da carteira não roda (sem responsável e fora do Bolsão). Mens
 atendimento do agente; o responsável (ou quem tem `conversations.reply_others`, na conversa de outra
 pessoa) pode **Devolver ao agente**: a conversa fica na hora com "Agente atendendo" (e no filtro
 **Com o agente › Atendendo**), sem prazo e fora do Bolsão até o cliente escrever. O painel lateral
-mostra as **Memórias do agente** (memórias do contato registradas pelo agente).
+mostra as **Memórias do agente** (memórias do contato registradas pelo agente) no universo do agente compacto
+(ZC-36, ver `sales-agent.md`), atualizado em tempo real pelo canal da conversa.
 
 ## Consultar estoque
 

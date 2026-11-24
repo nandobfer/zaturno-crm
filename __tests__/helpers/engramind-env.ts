@@ -18,6 +18,7 @@ export const env = {
     cache: memoryCollection(),
     webhook: memoryCollection(),
     pending: memoryCollection(),
+    related: memoryCollection(),
   },
 }
 
@@ -41,5 +42,6 @@ export function modelsMock() {
     EngramindContextCache: env.collections.cache,
     EngramindWebhookEvent: env.collections.webhook,
     PendingWrite: env.collections.pending,
+    EngramindRelatedMemory: env.collections.related,
   }
 }

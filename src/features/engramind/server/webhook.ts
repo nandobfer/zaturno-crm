@@ -1,6 +1,7 @@
+import { after } from "next/server"
 import { createWebhookHandler, isConsumedEvent, type DedupeStore, type WebhookEvent } from "@engramind/client/server"
 import { dbConnect } from "@/lib/db"
-import { parseMemoryChannel } from "../constants"
+import { parseAssistantChannel, parseMemoryChannel } from "../constants"
 import { engramindConnection } from "./client"
 import { EngramindWebhookEvent } from "./models"
 import { engramindLog, messageOf, publishEngramind } from "./shared"
@@ -9,10 +10,11 @@ import { engramindLog, messageOf, publishEngramind } from "./shared"
  * Webhook do Engramind (`POST /api/engramind/webhook`): público, autenticado só pela assinatura
  * (`Engramind-Signature`, HMAC-SHA256 de `t + "." + corpo`, janela de 300 s; sem assinatura válida → `401`
  * sem corpo). Evento repetido (mesmo `id`, guardado 24 h em `engramind_webhook_events`) é descartado.
- * Um `memory.*` (menos `memory.consumed`) de um canal do Agente Vendedor:
+ * Um `memory.*` (menos `memory.consumed`) de um canal do Agente Vendedor ou do Agente Assistente:
  * - marca o contexto em cache do canal como sujo;
- * - avisa as telas pelo Pusher (só ids): global → canal da integração de IA; empresa → canal da empresa;
- *   contato → as conversas do contato e a ficha do cliente (o contato é conferido na empresa do canal).
+ * - recalcula as similares da memória (universos, ZC-36) ou a tira do cache, depois da resposta e do aviso;
+ * - avisa as telas pelo Pusher (só ids): global e assistente → canal da integração de IA; empresa → canal da
+ *   empresa; contato → as conversas do contato e a ficha do cliente (o contato é conferido na empresa do canal).
  * Cobre as edições feitas fora do CRM (rede de memórias no Opex) e o título do Redator ficando pronto.
  */
 
@@ -34,6 +36,12 @@ const mongoDedupe: DedupeStore = {
 }
 
 async function notifyScreens(channel: string): Promise<void> {
+    const assistant = parseAssistantChannel(channel)
+    if (assistant) {
+        const [{ publishToChannels, integrationChannel }, { AI_MEMORIES_UPDATED_EVENT }] = await Promise.all([import("@/lib/pusher/channels"), import("@/features/ai/constants")])
+        await publishToChannels([integrationChannel("ai")], AI_MEMORIES_UPDATED_EVENT, { escopo: `assistente-${assistant.kind}` })
+        return
+    }
     const ref = parseMemoryChannel(channel)
     if (!ref) return
     if (ref.kind === "global") {
@@ -50,12 +58,32 @@ async function notifyScreens(channel: string): Promise<void> {
     await notifyContactMemories(ref.companyId, ref.contactId)
 }
 
+/**
+ * Trabalho depois da resposta: `after` do Next (na Vercel, mantido vivo até terminar); fora de uma requisição (testes,
+ * scripts), roda solto. Falha vira aviso no log, nunca erro do webhook.
+ */
+function runAfterResponse(task: () => Promise<unknown>): void {
+    const run = () => task().catch((error: unknown) => engramindLog.warn({ err: messageOf(error) }, "[engramind] similares não atualizadas pelo webhook"))
+    try {
+        after(run)
+    } catch {
+        void run()
+    }
+}
+
 export async function onWebhookEvent(event: WebhookEvent): Promise<void> {
     if (isConsumedEvent(event.type)) return
     if (event.type.startsWith("memory.") && event.channel) {
         const { markContextDirty } = await import("./memory-context")
         await markContextDirty(event.channel).catch((error: unknown) => engramindLog.warn({ err: messageOf(error) }, "[engramind] contexto não marcado como sujo"))
-        await notifyScreens(event.channel).catch((error: unknown) => engramindLog.warn({ err: messageOf(error) }, "[engramind] aviso das memórias não publicado"))
+        const channel = event.channel
+        // As telas são avisadas antes: o recálculo das similares (até 50 leituras no Engramind) não atrasa a resposta
+        // do webhook nem o aviso. Ele roda depois da resposta e, quando muda o cache, avisa as telas de novo.
+        await notifyScreens(channel).catch((error: unknown) => engramindLog.warn({ err: messageOf(error) }, "[engramind] aviso das memórias não publicado"))
+        runAfterResponse(async () => {
+            const { onRelatedMemoryEvent } = await import("./related-memories")
+            if (await onRelatedMemoryEvent(event)) await notifyScreens(channel)
+        })
         return
     }
     await publishEngramind({ type: event.type })

@@ -12,12 +12,11 @@ import { useCurrentUser } from "@/features/users/hooks/useCurrentUser"
 import { unwrapApi } from "@/features/clients/hooks/useClients"
 import { conversationKeys } from "@/features/conversations/hooks/useConversations"
 import type { ConversationDetailDto, ConversationListItemDto, ConversationListResponse } from "@/features/conversations/types"
-import { AGENT_SESSION_EVENT, CONTACT_MEMORIES_EVENT } from "../constants"
+import { AGENT_SESSION_EVENT } from "../constants"
 import type { ConversationAgentDto } from "../types"
 
 export const conversationAgentKeys = {
     agent: (slug: string, id: string) => ["conversations", slug, "agent", id] as const,
-    memories: (slug: string, id: string) => ["conversations", slug, "contact-memories", id] as const,
 }
 
 /** Situação do Agente Vendedor na conversa aberta, em tempo real (canal da conversa). */
@@ -34,7 +33,6 @@ export function useConversationAgent(conversationId: string | null) {
                 void queryClient.invalidateQueries({ queryKey: conversationAgentKeys.agent(slug, id) })
                 void queryClient.invalidateQueries({ queryKey: conversationKeys.detail(slug, id) })
             },
-            [CONTACT_MEMORIES_EVENT]: () => void queryClient.invalidateQueries({ queryKey: conversationAgentKeys.memories(slug, id) }),
             "conversation-taken": () => void queryClient.invalidateQueries({ queryKey: conversationAgentKeys.agent(slug, id) }),
             "conversation-released": () => void queryClient.invalidateQueries({ queryKey: conversationAgentKeys.agent(slug, id) }),
         },

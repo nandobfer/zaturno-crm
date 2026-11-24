@@ -3,18 +3,17 @@
 import { useCallback, useState } from "react"
 import { useRouter } from "next/navigation"
 import { BookOpen, Brain, FlaskConical, ListChecks, MessageSquareWarning, Settings2, Sparkles } from "lucide-react"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ErrorState } from "@/components/feedback/ErrorState"
 import { apiErrorMessage } from "@/lib/api"
 import { integrationPath } from "@/lib/integrations/catalog"
 import { IntegrationTabs, type IntegrationTabDef } from "@/features/integrations/components/tabs/IntegrationTabs"
-import { MemoryList } from "@/features/ai/components/memories/MemoryList"
+import { AgentMemoryUniverseCard } from "@/features/engramind/components/AgentMemoryUniverseCard"
 import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import { useCurrentUser } from "@/features/users/hooks/useCurrentUser"
 import { useGuardedTab, useTabRoute } from "@/features/layout/tabs/useTabRoute"
 import { SALES_AGENT_SETTINGS_TABS, settingsPath, type SalesAgentSettingsSubTab as AgentTab } from "@/features/settings/tabs"
-import { salesAgentKeys, useKnowledgeCards, useSalesAgentRealtime, useSalesAgentSettings } from "../../hooks/useSalesAgent"
+import { useKnowledgeCards, useSalesAgentRealtime, useSalesAgentSettings } from "../../hooks/useSalesAgent"
 import type { EnableTab } from "../../utils/rules"
 import { SimulatorTab } from "../simulator/SimulatorTab"
 import { AgentToggleCard } from "./AgentToggleCard"
@@ -23,6 +22,8 @@ import { KnowledgeSection } from "./KnowledgeSection"
 import { OpportunitiesSection } from "./OpportunitiesSection"
 import { QualificationSection } from "./QualificationSection"
 import { TopicsSection } from "./TopicsSection"
+
+const COMPANY_MESSAGES = { "network.agentEmpty": "Nenhuma memória da empresa. Ex.: “Não atendemos frota acima de 50 veículos pelo WhatsApp.”" }
 
 const TAB_IDS = SALES_AGENT_SETTINGS_TABS.map((tab) => tab.id)
 
@@ -85,15 +86,14 @@ export function SalesAgentSettingsTab() {
                     {tab === "assuntos" && <TopicsSection saved={data.config.assuntos} onDirtyChange={onDirtyChange} estoque={data.estoque} />}
                     {tab === "oportunidades" && <OpportunitiesSection saved={data.config.oportunidades} attributes={data.atributos} segments={data.segmentos} hasSuperiorFamily={hasSuperior} onDirtyChange={onDirtyChange} />}
                     {tab === "memorias" && (
-                        <Card>
-                            <CardHeader>
-                                <CardTitle className="text-base">Memórias da empresa</CardTitle>
-                                <CardDescription>Instruções permanentes que o agente desta empresa segue (além das globais da integração). Clique para ver o texto completo.</CardDescription>
-                            </CardHeader>
-                            <CardContent>
-                                <MemoryList source={{ queryKey: salesAgentKeys.memories(slug), basePath: `/${slug}/settings/sales-agent/memories` }} canEdit emptyTitle="Nenhuma memória da empresa" emptyDescription="Ex.: “Não atendemos frota acima de 50 veículos pelo WhatsApp.”" />
-                            </CardContent>
-                        </Card>
+                        <AgentMemoryUniverseCard
+                            scopeRef={{ area: "empresa", slug, scope: { kind: "empresa" } }}
+                            agent="vendedor"
+                            title="Memórias da empresa"
+                            description="Instruções permanentes que o agente desta empresa segue (além das globais da integração). Clique numa memória para ver o texto completo."
+                            allowCreate
+                            messages={COMPANY_MESSAGES}
+                        />
                     )}
                     {tab === "simulador" && <SimulatorTab config={data.config} aiAvailable={data.ia.available} aiReason={data.ia.reason} />}
                 </div>

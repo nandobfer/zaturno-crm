@@ -24,7 +24,8 @@ export interface CompanyRouteOptions {
     anyPermission?: readonly PermissionKey[]
 }
 
-type RouteParams = Record<string, string>
+/** Parâmetros da rota; `string[]` nos segmentos catch-all (`[...path]`). */
+type RouteParams = Record<string, string | string[]>
 
 export interface CompanyRouteArgs<P extends RouteParams> {
     req: NextRequest

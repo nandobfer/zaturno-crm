@@ -36,13 +36,13 @@ export interface AuthRouteOptions {
     allowPendingCompany?: boolean
 }
 
-export interface AuthRouteArgs<P extends Record<string, string>> {
+export interface AuthRouteArgs<P extends Record<string, string | string[]>> {
     req: NextRequest
     auth: AuthContext
     params: P
 }
 
-export function withAuthRoute<P extends Record<string, string> = Record<string, never>>(
+export function withAuthRoute<P extends Record<string, string | string[]> = Record<string, never>>(
     handler: (args: AuthRouteArgs<P>) => Promise<Response>,
     options: AuthRouteOptions = {},
 ) {

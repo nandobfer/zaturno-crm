@@ -18,7 +18,11 @@ function norm(value: unknown): unknown {
 }
 
 function get(doc: Doc, path: string): unknown {
-  return path.split('.').reduce<unknown>((current, key) => (current && typeof current === 'object' ? (current as Doc)[key] : undefined), doc)
+  return path.split('.').reduce<unknown>((current, key) => {
+    // Lista de subdocumentos (`related.id`): os valores do campo em cada item, como o Mongo.
+    if (Array.isArray(current) && !/^\d+$/.test(key)) return current.map((item) => (item && typeof item === 'object' ? (item as Doc)[key] : undefined))
+    return current && typeof current === 'object' ? (current as Doc)[key] : undefined
+  }, doc)
 }
 
 function compare(a: unknown, b: unknown): number {

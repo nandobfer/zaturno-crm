@@ -25,6 +25,7 @@ import {
 } from "../constants"
 import { agentTarget, clientFor, engramindConnection } from "./client"
 import { withChannel, type ChannelLabel } from "./channels"
+import { companyDisplayName, personDisplayName } from "../display/channel-labels"
 import { EngramindUnavailableError, notConfigured } from "./errors"
 
 /**
@@ -65,20 +66,21 @@ export async function channelLabel(slug: string): Promise<ChannelLabel> {
         await dbConnect()
         if (assistant.kind === "empresa") {
             const company = await Company.findById(assistant.companyId).select("nome").lean()
-            return { name: assistantCompanyChannelName(name, company?.nome ?? assistant.companyId), description: `Instruções que o assistente segue na empresa ${company?.nome ?? assistant.companyId}.` }
+            const companyName = companyDisplayName(company?.nome)
+            return { name: assistantCompanyChannelName(name, companyName), description: `Instruções que o assistente segue na empresa ${companyName}.` }
         }
         const names = await userDisplayNames([assistant.userId])
-        return { name: assistantUserChannelName(name, names.get(assistant.userId) ?? ""), description: "O que o assistente lembra sobre uma pessoa (preferências e jeito de trabalhar)." }
+        return { name: assistantUserChannelName(name, personDisplayName(names.get(assistant.userId))), description: "O que o assistente lembra sobre uma pessoa (preferências e jeito de trabalhar)." }
     }
     const ref = parseMemoryChannel(slug)
     if (!ref) throw new Error(`Canal fora da rede do Agente Atendente: ${slug}`)
     if (ref.kind === "global") return { name: GLOBAL_CHANNEL_NAME, description: GLOBAL_CHANNEL_DESCRIPTION }
     await dbConnect()
     const company = await Company.findById(ref.companyId).select("nome").lean()
-    const companyName = company?.nome ?? ref.companyId
+    const companyName = companyDisplayName(company?.nome)
     if (ref.kind === "empresa") return { name: companyChannelName(companyName), description: `Instruções que o Agente Atendente segue na empresa ${companyName}.` }
     const contact = await Contact.findOne({ _id: ref.contactId, companyId: ref.companyId }).select("nome").lean()
-    return { name: contactChannelName(contact?.nome ?? ""), description: `Memórias do Agente Atendente sobre um contato da empresa ${companyName}.` }
+    return { name: contactChannelName(contact?.nome?.trim() ?? ""), description: `Memórias do Agente Atendente sobre um contato da empresa ${companyName}.` }
 }
 
 export async function listChannelMemories(channels: readonly string[], companyId: string | null, options: { client?: EngramindClient; validate?: (channels: readonly string[]) => string[] } = {}): Promise<RemoteMemory[]> {

@@ -2,6 +2,8 @@
 @import "../styles/zaturno/tokens/index.css";
 @import "../styles/zaturno/tokens/tailwind.css";
 @import "../styles/zaturno/crm.css";
+/* Componentes do @engramind/client (universo de memórias dos agentes, ZC-36): o Tailwind gera as classes que ele usa. */
+@source "../../node_modules/@engramind/client/dist";
 
 /*
  * Design System Zaturno: tokens --sp-* em ../styles/zaturno/tokens (vindos do DS, não editar) e as
