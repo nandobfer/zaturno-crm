@@ -21,7 +21,17 @@ type Params = { ids?: string; estoqueFiliais?: string; comEstoque?: string }
 const ok = (data: unknown) => Promise.resolve({ data: { success: true, data } })
 const P230 = '64b000000000000000000230'
 const aviso = { selo: 'sem_estoque', mensagem: 'Pneu 230 está sem estoque em 1 das filiais escolhidas.' }
-const item = (id: string, nome: string, estoqueCampanha?: unknown) => ({ id, sku: nome.toUpperCase(), nome, categoria: '', preco: 100, imagemUrl: null, ...(estoqueCampanha ? { estoqueCampanha } : {}) })
+const item = (id: string, nome: string, estoqueCampanha?: unknown, valor: number | null = 100) => ({
+  id,
+  sku: nome.toUpperCase(),
+  nome,
+  categoria: '',
+  // `preco` é 0 sem preço (basePrice); quem decide é `precoUf.valor` (`null` = sem preço).
+  preco: valor ?? 0,
+  precoUf: { uf: '*', valor, propria: true, proximo: null },
+  imagemUrl: null,
+  ...(estoqueCampanha ? { estoqueCampanha } : {}),
+})
 const list = (items: unknown[], estoqueCampanha: unknown = { erro: false }) => ok({ items, total: items.length, categorias: [], ufs: [], estoque: null, estoqueCampanha })
 
 const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -70,5 +80,24 @@ describe('seletor de produtos da campanha: estoque (issue #153)', () => {
     const calls = mocks.get.mock.calls.length
     fireEvent.click(screen.getByRole('button', { name: /Tentar de novo/ }))
     await waitFor(() => expect(mocks.get.mock.calls.length).toBeGreaterThan(calls))
+  })
+})
+
+describe('seletor de produtos da campanha: produto grátis (ZC-35)', () => {
+  it('grátis aparece para escolha com "Grátis"; sem preço fica de fora da lista e o escolhido sem preço é marcado', async () => {
+    const BRINDE = '64b000000000000000000002'
+    const SEM = '64b000000000000000000003'
+    mocks.get.mockImplementation((_url: string, config?: { params?: Params }) =>
+      config?.params?.ids ? list([item(BRINDE, 'Brinde chosen', undefined, 0), item(SEM, 'Sem chosen', undefined, null)]) : list([item(BRINDE, 'Brinde', undefined, 0), item(SEM, 'Sem preco', undefined, null)]),
+    )
+    render(<Picker value={[BRINDE, SEM]} />)
+    const options = await screen.findByRole('list', { name: 'Produtos ativos' })
+    expect(options.textContent).toContain('Brinde')
+    expect(options.textContent).toContain('Grátis')
+    expect(options.textContent).not.toContain('Sem preco')
+    const chosen = screen.getByRole('list', { name: 'Produtos escolhidos' })
+    await waitFor(() => expect(chosen.textContent).toContain('Brinde chosen'))
+    expect(chosen.textContent).toContain('Grátis')
+    expect(chosen.textContent).toContain('sem preço')
   })
 })

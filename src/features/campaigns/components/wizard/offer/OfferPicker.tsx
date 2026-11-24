@@ -25,7 +25,7 @@ const ALL_OFFERS = { busca: "", situacao: [], produto: "", de: "", ate: "" }
 
 function lockReason(offer: OfferDto): string {
     if (offer.situacao === "inativa") return "Oferta inativa: ative-a em Ofertas para usar na campanha."
-    if (isSelectableOffer(offer)) return "Nenhum produto com preço maior que R$ 0,00: corrija os preços em Ofertas."
+    if (isSelectableOffer(offer)) return "Nenhum produto com preço nas UFs da campanha: corrija os preços em Ofertas."
     return "Oferta fora da vigência."
 }
 
@@ -49,7 +49,7 @@ export function OfferPicker({ value, onChange, readOnly }: OfferPickerProps) {
     const selected = offers.find((offer) => offer.id === value)
     const today = todayBrasilia()
     const priceUfs = (offer: OfferDto) => (branches.data ? campaignPriceUfs(branches.data, segmento, offer.filiais, offer.ufs).ufs : offer.ufs)
-    // Só os produtos com preço final maior que zero entram na campanha (#54); oferta sem nenhum fica travada (#132).
+    // Só os produtos com preço final nas UFs entram na campanha (R$ 0,00 = brinde, ZC-35); oferta sem nenhum fica travada (#132).
     const sellableItems = (offer: OfferDto) => sellableOfferItems(offer.itens, priceUfs(offer), periodFromForm(offer.vigenciaDias), today)
     const isUsable = (offer: OfferDto) => isSelectableOffer(offer) && sellableItems(offer).length > 0
     // Estoque (issue #116): aviso dos produtos da oferta escolhida sem estoque nas filiais do segmento.
@@ -66,7 +66,7 @@ export function OfferPicker({ value, onChange, readOnly }: OfferPickerProps) {
             <AnimatePresence initial={false}>
                 {selected && !isUsable(selected) && (
                     <motion.p key="inactive" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} role="alert" className="overflow-hidden rounded-md border border-[color-mix(in_oklab,var(--sp-text-warning)_35%,transparent)] bg-warning p-2 text-xs text-warning">
-                        {isSelectableOffer(selected) ? "A oferta escolhida não tem produto com preço maior que R$ 0,00." : "A oferta escolhida não está mais ativa."} Escolha outra oferta, produtos avulsos ou siga sem oferta.
+                        {isSelectableOffer(selected) ? "A oferta escolhida não tem produto com preço." : "A oferta escolhida não está mais ativa."} Escolha outra oferta, produtos avulsos ou siga sem oferta.
                     </motion.p>
                 )}
             </AnimatePresence>

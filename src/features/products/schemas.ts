@@ -5,7 +5,7 @@ import { STOCK_FILTER_STATUSES } from "@/features/stock/constants"
 import { ALL_UFS, BASE_CONDITION } from "./pricing"
 import { activeBasePriceIssue } from "./price-rules"
 
-/** Cadastro de produto (mesmo schema na API e no formulário). Produto ativo: preço maior que R$ 0,00 (#54). */
+/** Cadastro de produto (mesmo schema na API e no formulário). Produto ativo precisa de preço; R$ 0,00 = grátis (ZC-35). */
 export const productInputSchema = z
     .object({
     sku: z.string().trim().min(1, "Informe o SKU").max(60, "Máximo de 60 caracteres").regex(/^\S+$/, "O SKU não pode ter espaços"),
@@ -93,7 +93,7 @@ export const productOptionsQuerySchema = z.object({
  * Preço de uma UF a partir de um dia (aba Preços do produto). `uf` = "*" (Todas as UFs) ou
  * a sigla; `vigenteDesde` em `yyyy-MM-dd` (Brasília; o servidor recusa dia passado); `valores` por
  * chave de condição — a base (à vista) é obrigatória; nas demais, vazio (`null`) = sem preço nessa
- * condição. O 0 depende do produto (`priceValuesRule`): ativo recusa, inativo descarta nas demais.
+ * condição. À vista 0 = grátis; o 0 nas demais depende do produto (`priceValuesRule`): ativo recusa, inativo descarta.
  */
 export const productPriceInputSchema = z.object({
     uf: z.string().trim().toUpperCase().refine((uf) => uf === ALL_UFS || UFS.includes(uf), "UF inválida"),

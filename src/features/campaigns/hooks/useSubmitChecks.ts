@@ -38,7 +38,7 @@ export function useSubmitChecks({ control, audience, enabled, issues, change = n
     const modo = oferta?.modo ?? "oferta"
     const offer = useOffer(modo === "oferta" ? offerId : null)
     const priceUfs = useCampaignPriceUfs(segmento ?? "todas", offer.data)
-    // Oferta ativa sem nenhum produto com preço final maior que zero nas UFs da campanha (#132).
+    // Oferta ativa sem nenhum produto com preço final nas UFs da campanha (#132; R$ 0,00 = brinde, ZC-35).
     const offerWithoutPrice = Boolean(offer.data && priceUfs && isSelectableOffer(offer.data) && sellableOfferItems(offer.data.itens, priceUfs.ufs, periodFromForm(offer.data.vigenciaDias), todayBrasilia()).length === 0)
     const channel = useChannelLimit(enabled)
     // Instante fixo da tela: a prévia do término na alteração parte de "agora" sem refazer a cada render.

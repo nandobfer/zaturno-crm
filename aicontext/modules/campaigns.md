@@ -57,10 +57,10 @@ concluida (envios terminados) ── exibida como "Ativa" até a data fim do per
 - Submeter exige **o período da campanha válido** (data início e data fim, início a partir de hoje, fim ≥
   início e o início dos envios dentro do período — 422 `INVALID_PERIOD`), a data de início dos envios, o
   template e público não vazio. **A etapa Oferta não trava**: no modo "Oferta" a oferta escolhida precisa
-  continuar ativa e não encerrada (409 `OFFER_UNAVAILABLE`) e ter ao menos um produto com preço final maior
-  que R$ 0,00 nas UFs da campanha (409 `OFFER_WITHOUT_PRICE`; `offerHasSellableItem` em
+  continuar ativa e não encerrada (409 `OFFER_UNAVAILABLE`) e ter ao menos um produto com preço final (R$ 0,00
+  = brinde, ZC-35) nas UFs da campanha (409 `OFFER_WITHOUT_PRICE`; `offerHasSellableItem` em
   `services/campaign-offer-price.ts`, a mesma conta do assistente); no modo "Produtos avulsos", ao menos um
-  produto ativo com preço maior que R$ 0,00 (409 `NO_PRODUCTS`; o sem preço sai ao salvar); "Sem oferta" não exige nada. Não há limite de destinatários
+  produto ativo com preço — R$ 0,00 = grátis vale (409 `NO_PRODUCTS`; o sem preço sai ao salvar); "Sem oferta" não exige nada. Não há limite de destinatários
   por campanha no CRM (era configuração do canal removido).
 - **Autoaprovação**: quem criou (`createdBy`) **ou** submeteu a campanha também aprova, com
   `campaigns.approve`, informando uma **justificativa obrigatória** (≥ 10 caracteres; `selfApprovalSchema`,

@@ -7,11 +7,11 @@ import { useVirtualizer } from "@tanstack/react-virtual"
 import { BadgePercent } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
-import { brl } from "@/features/offers/components/shared/PriceTag"
 import type { CustomFieldDto } from "@/features/custom-fields/types"
 import { formatCustomFieldValue } from "@/features/custom-fields/utils/format"
 import { PRODUCTS_PATH } from "../../constants"
 import { ALL_UFS } from "../../pricing"
+import { formatUnitPrice } from "../../price-label"
 import type { ProductDto } from "../../types"
 import { ProductOriginTag } from "../ProductOriginTag"
 import { ProductThumb } from "../ProductThumb"
@@ -56,7 +56,8 @@ function StockColumn({ product }: { product: ProductDto }) {
 function Row({ product, fieldColumns, href, stock }: { product: ProductDto; fieldColumns: CustomFieldDto[]; href: string; stock: boolean }) {
     const byUf = product.precoUf.uf !== ALL_UFS
     const vigente = byUf ? null : product.ofertaVigente
-    const preco = byUf ? product.precoUf.valor : (vigente?.preco ?? product.preco)
+    // `precoUf.valor` distingue sem preço (`null`) de grátis (0); `product.preco` é 0 nos dois casos.
+    const preco = vigente?.preco ?? product.precoUf.valor
     return (
         <Link href={href} style={{ gridTemplateColumns: gridColumns(fieldColumns.length, stock) }} className={cn(GRID_BASE, "h-full border-b text-left transition-colors hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:outline-none", !product.ativo && "opacity-70")}>
             <span className="flex min-w-0 items-center gap-2.5">
@@ -74,7 +75,7 @@ function Row({ product, fieldColumns, href, stock }: { product: ProductDto; fiel
             ))}
             <span className="flex min-w-0 flex-col items-start gap-0.5">
                 <span className="flex items-center gap-1 font-mono text-sm tabular-nums">
-                    {preco === null ? <span className="font-sans text-xs text-muted-foreground">Sem preço</span> : brl(preco)}
+                    {preco === null ? <span className="font-sans text-xs text-muted-foreground">Sem preço</span> : formatUnitPrice(preco)}
                     {vigente && <BadgePercent className="h-3.5 w-3.5 text-icon-success" aria-label={`Oferta vigente: ${vigente.nome}`} />}
                 </span>
                 {/* O cabeçalho já diz a UF: na linha, só quando vale o de Todas as UFs. */}

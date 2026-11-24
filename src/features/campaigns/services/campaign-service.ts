@@ -5,7 +5,7 @@ import { Campaign, type ICampaign, type ICampaignGoal } from "@/lib/db/models/Ca
 import { CampaignRecipient } from "@/lib/db/models/CampaignRecipient"
 import { Offer, type IOffer } from "@/lib/db/models/Offer"
 import { Product, type IProduct } from "@/lib/db/models/Product"
-import { basePrice } from "@/features/products/pricing"
+import { resolvePrice } from "@/features/products/pricing"
 import { isSellablePrice } from "@/features/products/price-rules"
 import { endsOnOrAfter, OFFER_WITHOUT_PRICE_MESSAGE } from "@/features/offers/constants"
 import { offerHasSellableItem } from "./campaign-offer-price"
@@ -178,13 +178,13 @@ export async function goalsDocument(ctx: CompanyContext, metas: CampaignData["me
     })
 }
 
-/** Produtos avulsos: só os ativos da empresa com preço maior que zero (os demais são descartados em silêncio, #54). */
+/** Produtos avulsos: só os ativos da empresa com preço (R$ 0,00 = grátis vale, ZC-35; os sem preço são descartados em silêncio, #54). */
 async function activeProductIds(companyId: string, ids: readonly string[]): Promise<Types.ObjectId[]> {
     if (!ids.length) return []
     const found = (await Product.find({ companyId, _id: { $in: ids.map((id) => new Types.ObjectId(id)) }, ativo: true })
         .select("_id precos")
         .lean()) as Array<Pick<IProduct, "_id" | "precos">>
-    const valid = new Set(found.filter((product) => isSellablePrice(basePrice(product.precos))).map((product) => String(product._id)))
+    const valid = new Set(found.filter((product) => isSellablePrice(resolvePrice(product.precos))).map((product) => String(product._id)))
     return ids.filter((id) => valid.has(id)).map((id) => new Types.ObjectId(id))
 }
 

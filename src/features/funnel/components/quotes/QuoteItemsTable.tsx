@@ -2,6 +2,7 @@
 
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/crm/table"
 import { brl } from "@/features/proposals/utils/proposal-text"
+import { formatUnitPrice } from "@/features/products/price-label"
 import type { QuoteDocumentItemDto } from "../../types"
 
 /**
@@ -33,7 +34,7 @@ export function QuoteItemsTable({ itens, total }: { itens: ReadonlyArray<QuoteDo
                             </TableCell>
                             <TableCell className="py-2 text-right text-xs">
                                 {item.precoTabela !== null && item.precoTabela > item.precoUnitario && <span className="block text-[11px] text-muted-foreground line-through">{brl(item.precoTabela)}</span>}
-                                {brl(item.precoUnitario)}
+                                {formatUnitPrice(item.precoUnitario)}
                             </TableCell>
                             <TableCell className="py-2 text-right font-mono text-xs">{brl(item.subtotal)}</TableCell>
                         </TableRow>

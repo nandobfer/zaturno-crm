@@ -37,9 +37,6 @@ export const OFFERS_EVENT = "offers-updated"
 
 const round2 = (value: number) => Math.round(value * 100) / 100
 
-/** Todo produto da oferta precisa de preço final maior que zero (#54). */
-export const FINAL_PRICE_MESSAGE = "O preço final precisa ser maior que R$ 0,00"
-
 /** Preço final do produto na oferta (nunca negativo, 2 casas). */
 export function finalPrice(preco: number, desconto: Discount): number {
     const raw = desconto.tipo === "percentual" ? preco * (1 - desconto.valor / 100) : desconto.tipo === "valor" ? preco - desconto.valor : desconto.valor
@@ -54,8 +51,7 @@ export function discountError(preco: number, desconto: Discount): string | null 
     if (desconto.tipo === "valor" && desconto.valor > preco) return "O desconto é maior que o preço do produto"
     if (desconto.tipo === "preco_fixo" && desconto.valor < 0) return "O preço promocional não pode ser negativo"
     if (desconto.tipo === "preco_fixo" && desconto.valor > preco) return "O preço promocional é maior que o preço do produto"
-    // 100%, desconto em R$ igual ao preço, promocional 0 ou produto com preço 0 (dados antigos).
-    if (finalPrice(preco, desconto) <= 0) return FINAL_PRICE_MESSAGE
+    // 100%, desconto em R$ igual ao preço, promocional 0 e produto grátis valem: preço final R$ 0,00 = brinde (ZC-35).
     return null
 }
 
@@ -78,8 +74,8 @@ export function isSelectableOffer(offer: SituationInput, now = new Date()): bool
     return situation === "vigente" || situation === "agendada"
 }
 
-/** Campanha com oferta sem nenhum produto com preço final maior que zero (#132): a mesma mensagem na tela e na API. */
-export const OFFER_WITHOUT_PRICE_MESSAGE = "A oferta escolhida não tem produto com preço maior que R$ 0,00: corrija os preços, escolha outra oferta, produtos avulsos ou siga sem oferta."
+/** Campanha com oferta sem nenhum produto com preço nas UFs dela (#132): a mesma mensagem na tela e na API. */
+export const OFFER_WITHOUT_PRICE_MESSAGE = "A oferta escolhida não tem produto com preço nas UFs da campanha: corrija os preços, escolha outra oferta, produtos avulsos ou siga sem oferta."
 
 /** Dia (`yyyy-MM-dd`) no horário de Brasília. */
 export function brasiliaDay(value: Date | string): string {

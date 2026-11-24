@@ -71,7 +71,7 @@ export function ProductCard({ product }: { product: ProductDto }) {
                             <span className="text-[11px] text-muted-foreground">{product.ofertas > 0 ? `${product.ofertas} ${product.ofertas === 1 ? "oferta" : "ofertas"}` : "Sem oferta"}</span>
                         )}
                         <span className="flex flex-col items-end">
-                            {byUf && product.precoUf.valor === null ? (
+                            {product.precoUf.valor === null ? (
                                 <span className="text-xs text-muted-foreground">Sem preço</span>
                             ) : (
                                 <PriceTag preco={byUf ? product.precoUf.valor! : (vigente?.preco ?? product.preco)} precoCheio={!byUf && vigente ? product.preco : undefined} unidade={product.unidade} />

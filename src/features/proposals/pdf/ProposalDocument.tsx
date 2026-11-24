@@ -3,6 +3,7 @@ import { inGender, type CategoryArticle } from "../constants"
 import type { ProposalItemDto } from "../types"
 import { brl, documentTitle, proposalBlocks, type ProposalVariables } from "../utils/proposal-text"
 import { fitImage, imageSize } from "./image-size"
+import { formatUnitPrice } from "@/features/products/price-label"
 import { PDF_CONTENT_WIDTH, PDF_INK, PDF_LINE, PDF_MUTED, PDF_ZEBRA } from "@/lib/pdf/base-styles"
 
 /**
@@ -89,7 +90,7 @@ function ItemsTable({ itens, total, economia, brandColor }: Pick<ProposalDocumen
                         <Text style={styles.colQty}>{`${quantity(item.quantidade)} ${item.unidade}`}</Text>
                         <View style={styles.colPrice}>
                             {item.precoTabela !== null && item.precoTabela > item.precoUnitario && <Text style={styles.strike}>{brl(item.precoTabela)}</Text>}
-                            <Text>{brl(item.precoUnitario)}</Text>
+                            <Text>{formatUnitPrice(item.precoUnitario)}</Text>
                         </View>
                         <Text style={styles.colSubtotal}>{brl(item.subtotal)}</Text>
                     </View>

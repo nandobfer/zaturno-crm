@@ -77,11 +77,14 @@ describe('CampaignOfferPrices', () => {
     expect(screen.getByRole('alert').textContent).toContain('A oferta não vale para nenhuma filial do segmento')
   })
 
-  it('produto com preço final R$ 0,00 fica de fora; a oferta continua com os outros (#54)', () => {
+  it('produto sem preço nas UFs fica de fora; produto grátis (R$ 0,00) entra como brinde (ZC-35)', () => {
     mocks.branches = BRANCHES
-    const zerado = { ...offer.itens[0]!, id: 'i2', sku: 'QA-0001', nome: 'Produto QA', precosCondicoes: {}, linhas: [{ uf: '*', desconto: { tipo: 'percentual', valor: 0 }, condicoes: {} }], precosBase: [{ uf: '*', desde: '2026-01-01', valor: 0 }] }
-    render(<CampaignOfferPrices offer={{ ...offer, itens: [...offer.itens, zerado] } as OfferDto} segmento={['chapeco']} />)
+    const linhas = [{ uf: '*', desconto: { tipo: 'percentual', valor: 0 }, condicoes: {} }]
+    const semPreco = { ...offer.itens[0]!, id: 'i2', sku: 'QA-0001', nome: 'Produto QA', precosCondicoes: {}, linhas, precosBase: [{ uf: '*', desde: '2026-01-01', valor: null }] }
+    const brinde = { ...offer.itens[0]!, id: 'i3', sku: 'QA-0002', nome: 'Chaveiro', precosCondicoes: {}, linhas, precosBase: [{ uf: '*', desde: '2026-01-01', valor: 0 }] }
+    render(<CampaignOfferPrices offer={{ ...offer, itens: [...offer.itens, semPreco, brinde] } as OfferDto} segmento={['chapeco']} />)
     expect(screen.getByText(/Pneu/)).toBeTruthy()
     expect(screen.queryByText(/Produto QA/)).toBeNull()
+    expect(screen.getByText(/Chaveiro/)).toBeTruthy()
   })
 })

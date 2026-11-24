@@ -1,6 +1,7 @@
 import { hasToolCall, tool, type ModelMessage, type ToolSet } from "ai"
 import { z } from "zod"
 import { generateAi, type AiModelSettings } from "@/lib/ai/generate"
+import { formatUnitPrice } from "@/features/products/price-label"
 import { HANDOFF_REASONS, INFO_ORIGINS, PLAY_SITUATIONS, PLAYS, PRICE_TOOL, QUOTE_TOOL, STOCK_AVAILABLE_REPLY, STOCK_TOOL, STOCK_UNAVAILABLE_REPLY, SUBSTITUTE_TOOL } from "../constants"
 import { KNOWLEDGE_TOOL } from "../knowledge/constants"
 import { agentSendsQuotes, agentTellsPrices } from "../utils/rules"
@@ -95,7 +96,7 @@ export function commerceToolsFor(request: BrainRequest): ToolSet {
                       request.onTool({
                           ferramenta: PRICE_TOOL,
                           entrada: produtos.join(", ").slice(0, 300),
-                          resultado: precos.length ? precos.map((item) => `${item.nome}: ${item.preco === null ? "sem preço" : money(item.preco)}${item.oferta ? ` (oferta ${item.oferta})` : ""}`).join("; ") : "nenhum produto",
+                          resultado: precos.length ? precos.map((item) => `${item.nome}: ${item.preco === null ? "sem preço" : formatUnitPrice(item.preco)}${item.oferta ? ` (oferta ${item.oferta})` : ""}`).join("; ") : "nenhum produto",
                           em: now(),
                       })
                       return {

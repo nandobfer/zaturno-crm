@@ -71,7 +71,7 @@ export const entitySourceInputSchema = z.object({ fonte: z.enum(["manual", ...CO
  * Preço de uma UF a partir de um dia: `uf` = `"*"` (Todas as UFs, vale onde a UF não tem
  * preço próprio) ou a sigla; `valores` pela chave da condição de pagamento (`a_vista` obrigatória;
  * chaves em `GET /status`; `null`/omitida nas demais = sem preço nessa condição). O 0 segue `priceValuesRule`:
- * produto ativo é ignorado com o motivo; inativo descarta o 0 nas demais (#54).
+ * `a_vista` 0 = grátis (ZC-35); nas demais, produto ativo é ignorado com o motivo e o inativo descarta o 0 (#54).
  */
 export const externalProductPriceSchema = productPriceInputSchema.extend({
     /** `AAAA-MM-DD` (Brasília). Omitido ou passado = hoje (o passado é histórico); futuro fica agendado. */

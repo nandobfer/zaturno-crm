@@ -61,7 +61,7 @@ export const produtosTools: McpToolDef[] = [
     routeTool({
         name: "produtos_criar",
         title: "Criar produto",
-        description: "Cadastra um produto (SKU único na empresa, sem espaços). Produto ativo exige preço maior que zero.",
+        description: "Cadastra um produto (SKU único na empresa, sem espaços). Produto ativo precisa de preço; R$ 0,00 = grátis.",
         dominio: "produtos",
         risco: "write",
         permissoes: ["products.edit"],

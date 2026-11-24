@@ -7,7 +7,7 @@ import { itemLines } from "@/features/offers/lines"
 import { campaignPriceUfs } from "../utils/offer-price-ufs"
 
 /**
- * A oferta tem algum produto com preço final maior que zero nas UFs da campanha (#54, #132)? A mesma
+ * A oferta tem algum produto com preço final nas UFs da campanha (R$ 0,00 = brinde, ZC-35; #132)? A mesma
  * conta do passo Oferta do assistente: UFs das filiais ativas do segmento que estão na oferta.
  */
 export async function offerHasSellableItem(companyId: string, offer: Pick<IOffer, "filiais" | "vigencia" | "itens">, segmento: "todas" | readonly string[]): Promise<boolean> {

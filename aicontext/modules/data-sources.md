@@ -117,11 +117,12 @@ ao lado de WhatsApp; a página abre na primeira aba que a pessoa pode ver.
   gravadas depois do `preco` (`withPriceRow`): dia omitido ou passado = hoje (Brasília), futuro
   fica agendado; linha igual ao preço que já vale na UF naquele dia não muda nada (reenviar a
   tabela não cria histórico); mesma UF e dia substitui. `a_vista` obrigatória em cada linha; nas
-  demais condições, `null`/omitida = sem preço. **Preço maior que zero (`priceValuesRule`/
-  `activeBasePriceIssue` de `products/price-rules.ts`):** produto ativo (o padrão) com 0 em qualquer
-  valor é ignorado com "Informe um preço maior que R$ 0,00 ou deixe vazio (UF, condição)"; com `preco`
-  0, ou cujo à vista de "Todas as UFs" que vale hoje fica 0 depois da gravação, com "Produto ativo
-  precisa de preço maior que R$ 0,00"; produto inativo aceita à vista 0 e o 0 nas demais vira sem
+  demais condições, `null`/omitida = sem preço. **Regra de preço (`priceValuesRule`/
+  `activeBasePriceIssue` de `products/price-rules.ts`):** `preco` 0 e `a_vista` 0 = **produto grátis**
+  (ZC-35, ativo ou inativo). Produto ativo (o padrão) com 0 nas demais condições é ignorado com
+  "Informe um preço maior que R$ 0,00 ou deixe vazio (UF, condição)"; produto ativo que fica sem o à
+  vista de "Todas as UFs" valendo hoje depois da gravação (`resolvePrice` → `null`) é ignorado com
+  "Informe o preço do produto ativo (R$ 0,00 = grátis)"; produto inativo: o 0 nas demais vira sem
   preço. Ignorado com o motivo: condição inexistente ou arquivada, a mesma
   UF duas vezes no mesmo dia, produto **novo** sem "Todas as UFs" valendo hoje. **Campos:**
   `campos` pela chave, contra os campos **ativos de produto** (mesmo validador dos clientes; opção de
@@ -133,8 +134,8 @@ ao lado de WhatsApp; a página abre na primeira aba que a pessoa pode ver.
   ofertas** (`modules/offers.md`). Os itens passam a ser os enviados e o item do mesmo produto mantém
   o `_id` (cotações seguem válidas); filiais = `"todas"` ou os códigos das filiais no CRM; ignorados: dados inválidos (inclui sem itens), vigência invertida, filial
   inexistente/inativa, código repetido no lote, produto inexistente, produto inativo (salvo se já
-  estava na oferta) ou repetido, desconto incoerente com o preço (inclui preço final R$ 0,00: "O preço
-  final precisa ser maior que R$ 0,00"), sobreposição com outra oferta
+  estava na oferta) ou repetido, desconto incoerente com o preço (desconto maior que o preço; preço
+  final R$ 0,00 vale como brinde, ZC-35), sobreposição com outra oferta
   ativa (do banco ou do lote) e oferta divulgada por campanha em andamento. Nada é apagado
   (desativar = `ativa: false`). Publica `products-updated`/`offers-updated`.
 

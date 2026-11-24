@@ -56,15 +56,19 @@ describe('PUT /api/{slug}/products/{id}/prices', () => {
     expect(mocks.publish).toHaveBeenCalledWith(IDS.companyA, 'products-updated', { productId: PRODUCT })
   })
 
-  it('produto ativo: R$ 0,00 em qualquer condição → 422 com a condição; nada é gravado (#54)', async () => {
-    for (const valores of [{ a_vista: 1700, '6x': 0 }, { a_vista: 0 }]) {
-      const res = await putRoute(put({ uf: 'PR', vigenteDesde: FUTURO, valores }), params)
-      expect(res.status).toBe(422)
-      const body = await res.json()
-      expect(body.code).toBe('PRICE_NOT_POSITIVE')
-      expect(body.error ?? body.message).toBe('Informe um preço maior que R$ 0,00 ou deixe vazio')
-    }
+  it('produto ativo: R$ 0,00 numa parcela → 422 com a condição; nada é gravado (#54)', async () => {
+    const res = await putRoute(put({ uf: 'PR', vigenteDesde: FUTURO, valores: { a_vista: 1700, '6x': 0 } }), params)
+    expect(res.status).toBe(422)
+    const body = await res.json()
+    expect(body.code).toBe('PRICE_NOT_POSITIVE')
+    expect(body.error ?? body.message).toBe('Informe um preço maior que R$ 0,00 ou deixe vazio')
     expect(mocks.updateOne).not.toHaveBeenCalled()
+  })
+
+  it('produto ativo: à vista R$ 0,00 = grátis e é gravado (ZC-35)', async () => {
+    const res = await putRoute(put({ uf: 'PR', vigenteDesde: FUTURO, valores: { a_vista: 0 } }), params)
+    expect(res.status).toBe(200)
+    expect(savedPrecos().at(-1)).toMatchObject({ uf: 'PR', valores: { a_vista: 0 } })
   })
 
   it('produto inativo: à vista 0 é aceito e 0 nas demais vira sem preço', async () => {

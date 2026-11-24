@@ -300,7 +300,7 @@ const hasNaN = (linhas: readonly OfferLine[]) => linhas.some((line) => (line.des
 
 /**
  * Erros das linhas de cada item da oferta (as mesmas regras do servidor), pelo índice do item e da
- * linha: a tela não salva enquanto houver algum (preço final R$ 0,00 inclusive, #54). Item sem os
+ * linha: a tela não salva enquanto houver algum (preço final R$ 0,00 vale como brinde, ZC-35). Item sem os
  * dados do produto carregados fica de fora (o servidor confere).
  */
 export function offerItemErrors(
@@ -321,12 +321,12 @@ export function offerItemErrors(
     return errors
 }
 
-/** Item que a campanha pode divulgar: preço final maior que zero em alguma UF (#54). */
+/** Item que a campanha pode divulgar: preço final em alguma UF (R$ 0,00 = brinde, ZC-35). */
 export function hasSellableFinalPrice(rows: readonly BasePriceRow[], ufs: readonly string[], linhas: readonly OfferLine[], periodo: OfferPeriod, today: string): boolean {
-    return offerUfPrices(rows, ufs, linhas, periodo, today).some((price) => price.preco !== null && price.preco > 0)
+    return offerUfPrices(rows, ufs, linhas, periodo, today).some((price) => price.preco !== null)
 }
 
-/** Itens da oferta que a campanha pode divulgar (#54): oferta sem nenhum não inicia campanha (#132). */
+/** Itens da oferta que a campanha pode divulgar: oferta sem nenhum não inicia campanha (#132). */
 export function sellableOfferItems<T extends { precosBase: readonly BasePriceRow[]; linhas: readonly OfferLine[] }>(itens: readonly T[], ufs: readonly string[], periodo: OfferPeriod, today: string): T[] {
     return itens.filter((item) => hasSellableFinalPrice(item.precosBase, ufs, item.linhas, periodo, today))
 }

@@ -11,9 +11,9 @@ import { EmptyState } from "@/components/feedback/EmptyState"
 import { ErrorState } from "@/components/feedback/ErrorState"
 import { listItem } from "@/components/motion/presets"
 import { ProductOptionRow } from "@/features/offers/components/form/ProductPicker"
-import { brl } from "@/features/offers/components/shared/PriceTag"
 import { cn } from "@/lib/utils"
 import { isSellablePrice } from "@/features/products/price-rules"
+import { formatUnitPrice } from "@/features/products/price-label"
 import { ToggleChip, toggleIn } from "../ToggleChip"
 import type { CampaignData, CampaignInput } from "../../../schemas"
 import { StockStatusBadge } from "@/features/stock/components/StockStatusBadge"
@@ -31,7 +31,7 @@ const VISIBLE = 50
 
 /**
  * Produtos avulsos (fora de uma oferta), a preço cheio: busca por nome ou código e filtro por categoria;
- * só produtos ativos com preço maior que zero (#54). Os escolhidos ficam no topo e saem com um
+ * só produtos ativos com preço (R$ 0,00 = grátis, ZC-35; #54). Os escolhidos ficam no topo e saem com um
  * clique; escolhido que ficou sem preço aparece marcado e sai ao salvar. Com estoque (issue #116): selo e
  * aviso dos produtos sem estoque ou com estoque baixo nas filiais do segmento e o filtro "Com estoque",
  * calculados no servidor sobre o catálogo inteiro (issue #153).
@@ -60,7 +60,9 @@ export function ProductsPicker({ value, onChange, readOnly }: ProductsPickerProp
                 ) : (
                     <ul className="flex flex-wrap gap-1.5" aria-label="Produtos escolhidos">
                         <AnimatePresence initial={false}>
-                            {chosenItems.map((product) => (
+                            {chosenItems.map((product) => {
+                                const preco = product.precoUf.valor
+                                return (
                                 <motion.li
                                     key={product.id}
                                     initial={{ opacity: 0, scale: 0.85 }}
@@ -69,12 +71,12 @@ export function ProductsPicker({ value, onChange, readOnly }: ProductsPickerProp
                                     transition={{ duration: 0.15 }}
                                     className={cn(
                                         "inline-flex max-w-full items-center gap-1.5 rounded-full border py-0.5 pl-2.5 pr-1 text-xs font-medium",
-                                        isSellablePrice(product.preco) ? "border-primary/25 bg-primary/10 text-primary" : "border-destructive/30 bg-destructive/10 text-destructive",
+                                        isSellablePrice(preco) ? "border-primary/25 bg-primary/10 text-primary" : "border-destructive/30 bg-destructive/10 text-destructive",
                                     )}
-                                    title={isSellablePrice(product.preco) ? undefined : "Sem preço: sai da campanha ao salvar"}
+                                    title={isSellablePrice(preco) ? undefined : "Sem preço: sai da campanha ao salvar"}
                                 >
                                     <span className="truncate">{product.nome}</span>
-                                    <span className="font-mono tabular-nums">{isSellablePrice(product.preco) ? brl(product.preco) : "sem preço"}</span>
+                                    <span className="font-mono tabular-nums">{isSellablePrice(preco) ? formatUnitPrice(preco) : "sem preço"}</span>
                                     {stock.warning(product.id) && <StockStatusBadge situacao={stock.warning(product.id)!.selo} />}
                                     {!readOnly && (
                                         <button type="button" onClick={() => onChange(value.filter((id) => id !== product.id))} className="rounded-full p-0.5 hover:bg-primary/20" aria-label={`Remover ${product.nome}`}>
@@ -82,7 +84,8 @@ export function ProductsPicker({ value, onChange, readOnly }: ProductsPickerProp
                                         </button>
                                     )}
                                 </motion.li>
-                            ))}
+                                )
+                            })}
                         </AnimatePresence>
                     </ul>
                 )}
@@ -155,7 +158,7 @@ export function ProductsPicker({ value, onChange, readOnly }: ProductsPickerProp
                                                     aside={
                                                         <span className="flex items-center gap-2">
                                                             {stock.warning(product.id) && <StockStatusBadge situacao={stock.warning(product.id)!.selo} />}
-                                                            <span className="font-mono text-xs tabular-nums">{brl(product.preco)}</span>
+                                                            <span className="font-mono text-xs tabular-nums">{formatUnitPrice(product.precoUf.valor ?? 0)}</span>
                                                             {checked ? <CheckCircle2 className="h-4 w-4 text-primary" aria-hidden /> : <span className="h-4 w-4 rounded-full border" aria-hidden />}
                                                         </span>
                                                     }

@@ -63,7 +63,7 @@ const TEMPLATE_NOTES = [
     "Produto novo: SKU, Nome e Preço são obrigatórios; Unidade em branco = un; Ativo em branco = Sim.",
     "Produto que já existe: célula em branco mantém o valor atual (não apaga nem reativa). Para apagar a descrição ou a categoria, use a tela do produto.",
     'Preço = à vista de "Todas as UFs" a partir de hoje. Preço por UF e por condição de pagamento: use a importação "Tabela de preços por UF".',
-    "Ativo: Sim ou Não. Produto ativo precisa de preço maior que R$ 0,00; inativo pode ficar com 0.",
+    "Ativo: Sim ou Não. Produto ativo precisa de preço (R$ 0,00 = grátis).",
 ]
 
 export function productImportTemplate(): Uint8Array {
@@ -121,7 +121,7 @@ function resolveRow(raw: RawImportRow, linha: number, current: CurrentProduct | 
     if (preco === null || (preco !== undefined && preco < 0)) return erro("Preço inválido")
     if (preco === undefined && !current) return erro("Preço obrigatório para produto novo")
     if (unidade.length > 10) return erro("Unidade com mais de 10 caracteres")
-    // Produto ativo precisa de preço > 0 (#54): o da linha ou, em branco, o que já vale.
+    // Produto ativo precisa de preço (0 = grátis, ZC-35): o da linha ou, em branco, o que já vale.
     const issue = activeBasePriceIssue(dados.ativo, dados.preco)
     if (issue) return erro(issue)
 

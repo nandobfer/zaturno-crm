@@ -5,7 +5,7 @@ import { Button } from "@/components/zaturno/button"
 import { SearchPicker } from "@/components/crm/search-picker"
 import { useProductOptions, type ProductOptionDto } from "@/features/products/hooks/useProducts"
 import { ProductThumb } from "@/features/products/components/ProductThumb"
-import { brl } from "../shared/PriceTag"
+import { formatUnitPrice } from "@/features/products/price-label"
 
 interface ProductPickerProps {
     /** Produtos já na oferta (não aparecem como opção). */
@@ -62,7 +62,7 @@ export function ProductPicker({ selected, onPick, disabled, triggerLabel = "Adic
                     nome={product.nome}
                     sku={product.sku}
                     detail={product.ativo ? undefined : "inativo"}
-                    aside={<span className="font-mono text-xs tabular-nums">{brl(product.preco)}</span>}
+                    aside={<span className="font-mono text-xs tabular-nums">{formatUnitPrice(product.preco)}</span>}
                 />
             )}
             loading={options.isLoading}

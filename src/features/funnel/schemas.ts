@@ -189,14 +189,14 @@ export const interestSchema = z.object({ interesse: z.number().int().min(0, "Mí
  * Item da cotação: `id` = item já cotado (mantém o piso e os dados congelados; mudam a quantidade
  * e o preço negociado); `productId` = item novo de qualquer produto ativo — o servidor escolhe a
  * oferta (menor preço entre as cotáveis) ou o preço de tabela, que vira o piso. `precoUnitario`
- * (opcional) é o preço negociado: nunca abaixo do piso.
+ * (opcional) é o preço negociado: nunca abaixo do piso (R$ 0,00 só quando o piso é 0: produto grátis ou brinde, ZC-35).
  */
 export const quoteItemInputSchema = z
     .object({
         id: objectId.optional(),
         productId: objectId.optional(),
         quantidade: z.number({ message: "Informe a quantidade" }).positive("A quantidade deve ser maior que zero").max(1_000_000),
-        precoUnitario: z.number({ message: "Informe o preço" }).positive("O preço deve ser maior que zero").max(1_000_000_000).optional(),
+        precoUnitario: z.number({ message: "Informe o preço" }).min(0, "O preço não pode ser negativo").max(1_000_000_000).optional(),
     })
     .refine((item) => Boolean(item.id || item.productId), { message: "Escolha o produto", path: ["productId"] })
 

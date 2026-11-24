@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { discountError, FINAL_PRICE_MESSAGE, type Discount } from '@/features/offers/constants'
+import { discountError, type Discount } from '@/features/offers/constants'
 import { firstChange, groupUfPrices, hasSellableFinalPrice, offerDiscountError, offerItemErrors, offerUfPrices, priceInUf } from '@/features/offers/pricing'
 import { discountSchema } from '@/features/offers/schemas'
 import { basePriceTimeline } from '@/features/products/pricing'
@@ -82,9 +82,10 @@ describe('preço da oferta por UF na vigência', () => {
       'O preço promocional é maior que o preço do produto em RS (R$ 1.500,00, o menor das UFs da oferta na vigência)',
     )
     expect(offerDiscountError(rows, ufs, { tipo: 'valor', valor: 1499.99 }, outubro, today)).toBeNull()
-    // Desconto igual ao menor preço zera o preço final (#54).
-    expect(text(offerDiscountError(rows, ufs, { tipo: 'valor', valor: 1500 }, outubro, today))).toBe(
-      'O preço final precisa ser maior que R$ 0,00 em RS (R$ 1.500,00, o menor das UFs da oferta na vigência)',
+    // Desconto igual ao menor preço zera o preço final: vale como brinde (ZC-35); acima dele, erro.
+    expect(offerDiscountError(rows, ufs, { tipo: 'valor', valor: 1500 }, outubro, today)).toBeNull()
+    expect(text(offerDiscountError(rows, ufs, { tipo: 'valor', valor: 1500.01 }, outubro, today))).toBe(
+      'O desconto é maior que o preço do produto em RS (R$ 1.500,00, o menor das UFs da oferta na vigência)',
     )
     // Preço que CAI dentro da vigência: o promocional precisa caber também depois da queda.
     const queda = [row('*', '2026-10-15', 1500), row('SC', '2026-11-01', 1380)]
@@ -98,11 +99,13 @@ describe('preço da oferta por UF na vigência', () => {
   })
 })
 
-describe('preço final maior que zero na oferta (#54)', () => {
-  it('critério 5: 100%, desconto em R$ igual ao preço e promocional 0 são recusados', () => {
-    expect(discountError(100, pct(100))).toBe(FINAL_PRICE_MESSAGE)
-    expect(discountError(100, { tipo: 'valor', valor: 100 })).toBe('O preço final precisa ser maior que R$ 0,00')
-    expect(discountError(100, { tipo: 'preco_fixo', valor: 0 })).toBe(FINAL_PRICE_MESSAGE)
+describe('preço final R$ 0,00 na oferta = brinde (ZC-35)', () => {
+  it('100%, desconto em R$ igual ao preço e promocional 0 valem; desconto acima do preço continua erro', () => {
+    expect(discountError(100, pct(100))).toBeNull()
+    expect(discountError(100, { tipo: 'valor', valor: 100 })).toBeNull()
+    expect(discountError(100, { tipo: 'preco_fixo', valor: 0 })).toBeNull()
+    expect(discountError(100, { tipo: 'valor', valor: 100.01 })).toBe('O desconto é maior que o preço do produto')
+    expect(discountError(100, { tipo: 'preco_fixo', valor: 100.01 })).toBe('O preço promocional é maior que o preço do produto')
   })
 
   it('já existia: desconto zero (preço cheio) e descontos que deixam preço continuam valendo', () => {
@@ -113,20 +116,22 @@ describe('preço final maior que zero na oferta (#54)', () => {
     expect(discountError(100, pct(101))).toBe('O desconto em % deve estar entre 0 e 100')
   })
 
-  it('dado antigo: produto com preço R$ 0,00 na oferta aparece com o erro, mesmo sem desconto', () => {
-    expect(discountError(0, pct(0))).toBe(FINAL_PRICE_MESSAGE)
-    expect(offerDiscountError([row('*', '2026-01-01', 0)], [], pct(0), outubro, today)).toBe(FINAL_PRICE_MESSAGE)
+  it('produto grátis (R$ 0,00) entra na oferta sem erro; sem preço nas UFs continua erro', () => {
+    expect(discountError(0, pct(0))).toBeNull()
+    expect(offerDiscountError([row('*', '2026-01-01', 0)], [], pct(0), outubro, today)).toBeNull()
+    expect(offerDiscountError([row('*', '2026-01-01', 0)], [], { tipo: 'valor', valor: 1 }, outubro, today)).toBe('O desconto é maior que o preço do produto')
+    expect(offerDiscountError([row('*', '2026-01-01', null)], [], pct(0), outubro, today)).toBe('O produto não tem preço nas UFs das filiais da oferta')
   })
 
-  it('o schema do desconto já recusa 100% e promocional 0 no campo (não dependem do preço)', () => {
+  it('o schema do desconto aceita 100% e promocional 0; acima de 100% continua erro', () => {
     const message = (input: unknown) => {
       const parsed = discountSchema.safeParse(input)
       return parsed.success ? null : parsed.error.issues[0]!.message
     }
-    expect(message(pct(100))).toBe(FINAL_PRICE_MESSAGE)
-    expect(message({ tipo: 'preco_fixo', valor: 0 })).toBe(FINAL_PRICE_MESSAGE)
+    expect(message(pct(100))).toBeNull()
+    expect(message({ tipo: 'preco_fixo', valor: 0 })).toBeNull()
     expect(message(pct(0))).toBeNull()
-    expect(message({ tipo: 'valor', valor: 0 })).toBeNull()
+    expect(message(pct(100.1))).toBe('O desconto em % deve estar entre 0 e 100')
   })
 
   it('a tela não salva: o erro de cada item vem pelo índice; item sem dados do produto fica para o servidor', () => {
@@ -135,6 +140,7 @@ describe('preço final maior que zero na oferta (#54)', () => {
       [
         { productId: 'a', linhas: L(pct(10)) },
         { productId: 'a', linhas: L({ tipo: 'valor', valor: 100 }) },
+        { productId: 'a', linhas: L({ tipo: 'valor', valor: 101 }) },
         { productId: 'b', linhas: L(pct(0)) },
         { productId: 'x', linhas: L(pct(100)) },
       ],
@@ -143,15 +149,13 @@ describe('preço final maior que zero na oferta (#54)', () => {
       outubro,
       today,
     )
-    expect([...errors]).toEqual([
-      [1, [FINAL_PRICE_MESSAGE]],
-      [2, [FINAL_PRICE_MESSAGE]],
-    ])
+    expect([...errors]).toEqual([[2, ['O desconto é maior que o preço do produto']]])
   })
 
-  it('campanha: só entra o produto com preço final maior que zero em alguma UF', () => {
+  it('campanha: entra o produto com preço final em alguma UF, R$ 0,00 inclusive; sem preço fica de fora', () => {
     expect(hasSellableFinalPrice([row('*', '2026-01-01', 100)], [], L(pct(10)), outubro, today)).toBe(true)
-    expect(hasSellableFinalPrice([row('*', '2026-01-01', 0)], [], L(pct(0)), outubro, today)).toBe(false)
-    expect(hasSellableFinalPrice([row('*', '2026-01-01', 100)], [], L({ tipo: 'valor', valor: 100 }), outubro, today)).toBe(false)
+    expect(hasSellableFinalPrice([row('*', '2026-01-01', 0)], [], L(pct(0)), outubro, today)).toBe(true)
+    expect(hasSellableFinalPrice([row('*', '2026-01-01', 100)], [], L({ tipo: 'valor', valor: 100 }), outubro, today)).toBe(true)
+    expect(hasSellableFinalPrice([row('*', '2026-01-01', null)], [], L(pct(0)), outubro, today)).toBe(false)
   })
 })

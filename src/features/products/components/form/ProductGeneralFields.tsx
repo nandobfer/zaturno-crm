@@ -36,7 +36,7 @@ export function ProductGeneralFields({ disabled }: { disabled?: boolean }) {
                     inputClassName="font-mono uppercase"
                 />
                 <TextField id="product-unidade" label="Unidade" error={errors.unidade?.message} {...register("unidade")} disabled={disabled} placeholder="un, cx, kg, L…" />
-                <Field id="product-preco" label="Preço à vista · todas as UFs" error={errors.preco?.message} hint="Preço por UF e parcelados na aba Preços.">
+                <Field id="product-preco" label="Preço à vista · todas as UFs" error={errors.preco?.message} hint="Preço por UF e parcelados na aba Preços. R$ 0,00 = grátis.">
                     <Controller
                         control={control}
                         name="preco"

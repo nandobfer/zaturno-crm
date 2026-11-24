@@ -2,7 +2,7 @@
 
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { framerMotionMock } from '../../helpers/framer-motion'
 import { tabRouter } from '../../helpers/tab-route'
 import type { ProductDto } from '@/features/products/types'
@@ -87,6 +87,20 @@ describe('produto com alterações não salvas (#59)', () => {
     expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ nome: 'Pneu salvo' }))
   })
 
+  it('critério 2 (ZC-35): editar o produto ativo para R$ 0,00 salva grátis, sem erro de preço', async () => {
+    mocks.save.mockResolvedValue({ ...PRODUCT, preco: 0 })
+    render(<ProductForm product={PRODUCT} defs={[]} />)
+    const preco = screen.getByLabelText(/Preço à vista/) as HTMLInputElement
+    act(() => preco.focus())
+    preco.setSelectionRange(0, preco.value.length)
+    fireEvent.keyDown(preco, { key: 'Backspace' })
+    expect(preco.value).toBe('0,00')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar' }).hasAttribute('disabled')).toBe(false))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ preco: 0, ativo: true })))
+    expect(screen.queryByText(/Informe o preço do produto ativo/)).toBeNull()
+  })
+
   it('salvar e continuar com o nome vazio mantém a pessoa na tela com o erro no campo', async () => {
     render(<ProductForm product={PRODUCT} defs={[]} />)
     typeName('')
@@ -128,11 +142,12 @@ describe('produto com alterações não salvas (#59)', () => {
 
     typeName('Pneu novo')
     fireEvent.change(screen.getByLabelText('SKU'), { target: { value: 'PN-9' } })
-    // Ativo exige preço > 0 (#54): o cadastro sem preço vai inativo.
-    fireEvent.click(screen.getByRole('switch'))
+    // Critério 1 (ZC-35): o preço começa em R$ 0,00 e o produto ativo salva grátis, sem o erro de preço.
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
     fireEvent.click(screen.getByRole('button', { name: 'Salvar e continuar' }))
     await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/acme/produtos'))
+    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ preco: 0, ativo: true }))
+    expect(screen.queryByText(/Informe o preço do produto ativo/)).toBeNull()
     expect(mocks.upload).toHaveBeenCalledWith(expect.objectContaining({ id: 'p9' }))
     expect(mocks.replace).not.toHaveBeenCalled()
   })

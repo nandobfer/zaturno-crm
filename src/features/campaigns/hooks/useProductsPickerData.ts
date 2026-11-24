@@ -37,7 +37,8 @@ export function useProductsPickerData({ value, filialIds, busca, categorias, com
     const selected = new Set(value)
     return {
         list,
-        sellable: (list.data?.items ?? []).filter((product) => isSellablePrice(product.preco)),
+        // `precoUf.valor` (UF `*`) distingue sem preço (`null`) de grátis (0, ZC-35); `product.preco` é 0 nos dois.
+        sellable: (list.data?.items ?? []).filter((product) => isSellablePrice(product.precoUf.valor)),
         chosenItems: (chosen.data?.items ?? []).filter((product) => selected.has(product.id)),
         stock: {
             enabled,

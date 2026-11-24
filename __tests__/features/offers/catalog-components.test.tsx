@@ -219,19 +219,27 @@ describe('OfferCard', () => {
     expect(screen.getByText('Preço muda em 01/11')).toBeTruthy()
   })
 
-  describe('item com preço final R$ 0,00 (#132)', () => {
+  describe('item sem preço nas UFs da oferta (#132) e item grátis (ZC-35)', () => {
     const always = { ...offer, vigencia: { inicio: '2026-01-01T03:00:00Z', fim: null }, vigenciaDias: { inicio: '2026-01-01', fim: '', indeterminada: true } }
-    const zero = { ...item, id: 'i0', nome: 'Pneu zerado', precosBase: [{ uf: '*', desde: '2026-01-01', valor: 0 }] }
+    const zero = { ...item, id: 'i0', nome: 'Pneu sem preço', precosBase: [{ uf: '*', desde: '2026-01-01', valor: null }] }
+    const free = { ...item, id: 'i2', nome: 'Brinde', precosBase: [{ uf: '*', desde: '2026-01-01', valor: 0 }], linhas: [{ uf: '*', desconto: null, condicoes: {} }] }
+
+    it('produto grátis aparece "Grátis" e mantém "Iniciar campanha"', () => {
+      withQuery(<OfferCard offer={{ ...always, itens: [free] }} canEdit={false} canStartCampaign onToggleActive={vi.fn()} onStartCampaign={vi.fn()} />)
+      expect(screen.getByText('Grátis')).toBeTruthy()
+      expect(screen.queryByText('(fora da campanha)')).toBeNull()
+      expect(screen.getByRole('button', { name: /Iniciar campanha/ })).toBeTruthy()
+    })
 
     it('sem nenhum produto vendável: avisa no item, esconde "Iniciar campanha" e aponta a correção', () => {
       withQuery(<OfferCard offer={{ ...always, itens: [zero] }} canEdit={false} canStartCampaign onToggleActive={vi.fn()} onStartCampaign={vi.fn()} />)
       expect(screen.getByText('(fora da campanha)')).toBeTruthy()
       expect(screen.queryByRole('button', { name: /Iniciar campanha/ })).toBeNull()
-      expect(screen.getByRole('status').textContent).toContain('Nenhum produto com preço maior que R$ 0,00')
+      expect(screen.getByRole('status').textContent).toContain('Nenhum produto com preço nas UFs da oferta')
       expect(screen.getByRole('link', { name: 'Corrija os preços' }).getAttribute('href')).toBe('/acme/ofertas/o1')
     })
 
-    it('com outro produto vendável: avisa só no item zerado e mantém "Iniciar campanha"', () => {
+    it('com outro produto vendável: avisa só no item sem preço e mantém "Iniciar campanha"', () => {
       withQuery(<OfferCard offer={{ ...always, itens: [zero, item] }} canEdit={false} canStartCampaign onToggleActive={vi.fn()} onStartCampaign={vi.fn()} />)
       expect(screen.getAllByText('(fora da campanha)')).toHaveLength(1)
       expect(screen.getByRole('button', { name: /Iniciar campanha/ })).toBeTruthy()

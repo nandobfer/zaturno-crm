@@ -4,8 +4,8 @@ import { priceValuesRule } from "../../price-rules"
 import { productPriceInputSchema, type ProductPriceData, type ProductPriceInput } from "../../schemas"
 
 /**
- * Schema da API + a regra de preço maior que zero do produto (#54, a mesma do servidor): produto
- * ativo com 0 em alguma condição marca o erro no campo dela; vazio = sem preço nessa condição.
+ * Schema da API + a regra de preço do produto (`priceValuesRule`, a mesma do servidor): à vista 0 =
+ * grátis; produto ativo com 0 em outra condição marca o erro no campo dela; vazio = sem preço nessa condição.
  */
 export function priceEntryResolver(ativo: boolean): Resolver<ProductPriceInput, unknown, ProductPriceData> {
     const base = zodResolver(productPriceInputSchema) as Resolver<ProductPriceInput, unknown, ProductPriceData>

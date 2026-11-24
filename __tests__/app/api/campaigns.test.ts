@@ -246,23 +246,23 @@ describe('ciclo de vida', () => {
     mocks.findOneAndUpdate.mockClear()
     mocks.campaign = campaign({ offerId: null, oferta: { modo: 'produtos', productIds: ['b1b1b1b1b1b1b1b1b1b1b1b1'] } })
     await expect(runCampaignAction(companyCtx(['gerente']), ID, 'submit')).rejects.toMatchObject({ code: 'NO_PRODUCTS' })
-    // Produto ativo com preço R$ 0,00 (dado antigo) não conta como produto da campanha (#54).
-    mocks.products = [{ _id: 'b1b1b1b1b1b1b1b1b1b1b1b1', precos: [{ uf: '*', vigenteDesde: new Date('2026-01-01T03:00:00Z'), valores: { a_vista: 0 } }] }]
+    // Produto ativo sem preço não conta como produto da campanha (#54).
+    mocks.products = [{ _id: 'b1b1b1b1b1b1b1b1b1b1b1b1', precos: [] }]
     await expect(runCampaignAction(companyCtx(['gerente']), ID, 'submit')).rejects.toMatchObject({ code: 'NO_PRODUCTS' })
-    mocks.products = [{ _id: 'b1b1b1b1b1b1b1b1b1b1b1b1', precos: [{ uf: '*', vigenteDesde: new Date('2026-01-01T03:00:00Z'), valores: { a_vista: 10 } }] }]
+    // Produto grátis (R$ 0,00) entra como brinde (ZC-35).
+    mocks.products = [{ _id: 'b1b1b1b1b1b1b1b1b1b1b1b1', precos: [{ uf: '*', vigenteDesde: new Date('2026-01-01T03:00:00Z'), valores: { a_vista: 0 } }] }]
     expect((await runCampaignAction(companyCtx(['gerente']), ID, 'submit')).status).toBe('aguardando_aprovacao')
     mocks.products = []
   })
 
-  it('oferta sem nenhum produto com preço final maior que R$ 0,00 nas UFs da campanha não submete (#132)', async () => {
-    const zero = 'e0e0e0e0e0e0e0e0e0e0e0e0'
-    mocks.offer = offer([{ productId: zero }])
-    mocks.products = [priced(zero, { '*': { a_vista: 0 } })]
-    await expect(runCampaignAction(companyCtx(['gerente']), ID, 'submit')).rejects.toMatchObject({ status: 409, code: 'OFFER_WITHOUT_PRICE', message: expect.stringContaining('R$ 0,00') })
+  it('oferta sem nenhum produto com preço nas UFs da campanha não submete (#132); produto grátis basta (ZC-35)', async () => {
+    const semPreco = 'e0e0e0e0e0e0e0e0e0e0e0e0'
+    mocks.offer = offer([{ productId: semPreco }])
+    mocks.products = [priced(semPreco, { '*': { '6x': 10 } })]
+    await expect(runCampaignAction(companyCtx(['gerente']), ID, 'submit')).rejects.toMatchObject({ status: 409, code: 'OFFER_WITHOUT_PRICE', message: expect.stringContaining('não tem produto com preço nas UFs da campanha') })
     expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
-    // Um item vendável basta: o item a R$ 0,00 só fica de fora da campanha (#54).
-    mocks.offer = offer([{ productId: zero }, { productId: OFFER_PRODUCT }])
-    mocks.products = [priced(zero, { '*': { a_vista: 0 } }), priced(OFFER_PRODUCT, { '*': { a_vista: 100 } })]
+    // Produto grátis entra como brinde.
+    mocks.products = [priced(semPreco, { '*': { a_vista: 0 } })]
     expect((await runCampaignAction(companyCtx(['gerente']), ID, 'submit')).status).toBe('aguardando_aprovacao')
   })
 
@@ -270,8 +270,8 @@ describe('ciclo de vida', () => {
     const PR = 'a1a1a1a1a1a1a1a1a1a1a1a1'
     const SC = 'a2a2a2a2a2a2a2a2a2a2a2a2'
     mocks.branches = [{ _id: PR, uf: 'PR', ativa: true }, { _id: SC, uf: 'SC', ativa: true }]
-    // R$ 0,00 no PR; em SC vale o de Todas as UFs.
-    mocks.products = [priced(OFFER_PRODUCT, { '*': { a_vista: 100 }, PR: { a_vista: 0 } })]
+    // Sem preço no PR (linha própria sem o à vista); em SC vale o de Todas as UFs.
+    mocks.products = [priced(OFFER_PRODUCT, { '*': { a_vista: 100 }, PR: { '6x': 10 } })]
     mocks.offer = offer([{ productId: OFFER_PRODUCT, valor: 0 }])
     mocks.campaign = campaign({ segmento: { filiais: [PR], filtros: {} } })
     await expect(runCampaignAction(companyCtx(['gerente']), ID, 'submit')).rejects.toMatchObject({ code: 'OFFER_WITHOUT_PRICE' })

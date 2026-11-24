@@ -313,7 +313,7 @@ export function quotableFilter(companyId: string, filialId: string | null, now =
 /**
  * Ofertas cotáveis do cliente na filial da venda (padrão: a do cliente; outra só do escopo de quem
  * cota), só com os produtos ativos e com preço na UF dela; cada item vem com o preço cheio e o final
- * dessa UF. Preço cheio ou final de R$ 0,00 (dados antigos, #54) tira só aquele item.
+ * dessa UF. Preço cheio ou final de R$ 0,00 vale como brinde (ZC-35); sem preço na UF tira só aquele item.
  * Oferta sem item cotável some.
  */
 export async function quotableOffers(ctx: CompanyContext, clientId: string, filialId?: string, quoteId?: string): Promise<QuotableOffersDto> {
