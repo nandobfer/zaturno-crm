@@ -79,7 +79,7 @@ function AppointmentForm({ state, onClose }: { state: NonNullable<AppointmentDia
         <form onSubmit={submit} className="space-y-4" noValidate>
             <DialogHeader>
                 <DialogTitle>{editing ? "Editar compromisso" : "Agendar compromisso"}</DialogTitle>
-                <DialogDescription>{editing ? `${editing.tipoNome} com ${editing.clientNome}` : "O compromisso aparece na Agenda e na ficha do cliente."}</DialogDescription>
+                <DialogDescription className="wrap-anywhere">{editing ? `${editing.tipoNome} com ${editing.clientNome}` : "O compromisso aparece na Agenda e na ficha do cliente."}</DialogDescription>
             </DialogHeader>
             <div className={FORM_GRID}>
                 <Field labelClassName="text-xs font-semibold" id="compromisso-tipo" label="Tipo" error={errors.tipo?.message}>

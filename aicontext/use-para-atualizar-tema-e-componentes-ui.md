@@ -777,11 +777,23 @@ Regra obrigatória em diálogos, abas, cards e passos de assistente:
   integrações). Elas fazem o último campo de uma quantidade ímpar ocupar a linha inteira, o que
   cobre campos condicionais (ex.: Nome fantasia só em pessoa jurídica; Filial só quando a empresa
   tem filiais) e listas com quantidade variável (variáveis de template, parâmetros de API).
+  Todas as grades declaram `grid-cols-1` também no celular: a coluna única é
+  `minmax(0, 1fr)`, e não a coluna implícita `auto`, que nunca fica menor que o `min-content`
+  do conteúdo. Um texto longo não alarga a grade (e o diálogo em volta). Abaixo de `sm`, um campo
+  por linha; a partir de `sm`, o `grid-cols-2`/`grid-cols-3` do Tailwind 4 já usa
+  `minmax(0, 1fr)`.
 - Linha com exatamente 3 campos curtos usa `FORM_GRID_3` (`sm:grid-cols-3`; ex.: SKU | Unidade |
   Preço no produto, abaixo de Nome | Categoria em `FORM_GRID`). Nunca deixe um campo sozinho em
   meia linha para "completar" a grade de 2 colunas.
 - Campo curto fixo é permitido só ao lado de outro que estica, completando a linha
   (ex.: `grid-cols-[1fr_96px]` para Cidade + UF), sem limitar a largura do conjunto.
+- Campo que mostra texto de tamanho livre (nome de cliente, razão social) dentro de formulário ou
+  diálogo não pode impor largura ao modal: use `truncate` com `min-w-0`/`flex-1` no texto e
+  `contain-inline-size` no contêiner do campo, como o `ClientField`
+  (`src/features/agenda/components/ClientField.tsx`). O `truncate` sozinho **não** impede o
+  vazamento: ele corta a pintura, mas o texto sem quebra continua contando inteiro no `min-content`
+  dos ancestrais e alarga o `grid` do `DialogContent`. No modo edição, descrição de diálogo que
+  repete o nome do cliente usa `wrap-anywhere` para quebrar em vez de alargar.
 - Escolha única numa lista pequena (2–4 opções) usa `OptionTabs` (`src/components/crm/option-tabs.tsx`),
   que ocupa a largura toda — nunca chips do tamanho do texto. Em linhas de tabela/lista (ex.: item da
   oferta) use `size="xs"` com rótulos curtos e o texto completo em `title` de cada opção (vira dica
