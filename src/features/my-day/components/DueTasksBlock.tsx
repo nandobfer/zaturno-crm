@@ -54,7 +54,7 @@ export function DueTasksBlock({ today }: { today: string }) {
                     <AnimatePresence initial={false}>
                         {items.map((task) => (
                             <motion.li key={task.id} layout="position" variants={listItem} initial="hidden" animate="visible" exit="exit" className="flex items-center gap-3 px-4 py-2.5" data-testid="my-day-task">
-                                <CompleteTaskButton task={task} onComplete={actions.onComplete} />
+                                <CompleteTaskButton task={task} onComplete={actions.onComplete} onReopen={actions.onReopen} />
                                 <div className="min-w-0 flex-1">
                                     <p className="truncate text-sm font-medium">{task.titulo}</p>
                                     <p className={cn("truncate text-xs text-muted-foreground", task.status === "atrasada" && "font-semibold text-destructive")}>

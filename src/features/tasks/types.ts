@@ -31,8 +31,12 @@ export interface TaskDto {
 }
 
 export interface TaskListResponse {
+    /** Conteúdo da página. */
     items: TaskDto[]
+    /** Agregado do filtro inteiro (não da página). */
     total: number
+    /** Agregado do filtro inteiro: quantas tarefas há em cada grupo (status efetivo), para os divisores da lista. */
+    grupos: Record<TaskStatus, number>
     nextOffset: number | null
     visao: AgendaView
     podeVerEquipe: boolean

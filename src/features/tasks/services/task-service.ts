@@ -12,7 +12,7 @@ import { brasiliaDay } from "@/features/offers/constants"
 import { findScopedClient } from "@/features/clients/services/client-access"
 import { searchRegex } from "@/features/clients/utils/search"
 import { actorName, agendaItemFilter, agendaVisibilityFilter, assertLeadOfClient, canSeeTeamAgenda, resolveResponsible, responsibleNames } from "@/features/agenda/services/agenda-access"
-import { TASKS_EVENT, taskStatus, type TaskHistoryType } from "../constants"
+import { TASK_GROUP_ORDER, TASKS_EVENT, taskStatus, type TaskHistoryType, type TaskStatus, type TaskStoredStatus } from "../constants"
 import type { TaskCancelData, TaskData, TaskPostponeData, TaskQuery, TaskReassignData, TaskUpdateData } from "../schemas"
 import type { TaskDto, TaskListResponse } from "../types"
 import { touchClientContact } from "@/features/clients/services/client-contact"
@@ -27,6 +27,7 @@ type Filter = Record<string, unknown>
 
 const notFound = () => new DomainError(404, "Tarefa não encontrada")
 const notOpen = () => new DomainError(409, "A tarefa já foi concluída ou cancelada.", "TASK_NOT_OPEN")
+const notDone = () => new DomainError(409, "A tarefa não está concluída.", "TASK_NOT_DONE")
 const pastDeadline = () => fieldDomainError(422, "O prazo não pode ser antes de hoje.", "TASK_PAST_DEADLINE", "prazo")
 
 export const todayBrasilia = (now: Date = new Date()) => brasiliaDay(now)
@@ -73,39 +74,81 @@ async function toDtos(ctx: CompanyContext, tasks: readonly ITask[], now: Date): 
     return tasks.map((task) => toDto(task, names, today))
 }
 
-function situationFilter(situacao: TaskQuery["situacao"], today: string): { filter: Filter; sort: Record<string, 1 | -1> } {
-    switch (situacao) {
-        case "pendentes":
-            return { filter: { status: "aberta" }, sort: { prazo: 1, _id: 1 } }
-        case "atrasadas":
-            return { filter: { status: "aberta", prazo: { $lt: today } }, sort: { prazo: 1, _id: 1 } }
-        case "ate_hoje":
-            return { filter: { status: "aberta", prazo: { $lte: today } }, sort: { prazo: 1, _id: 1 } }
-        case "concluidas":
-            return { filter: { status: "concluida" }, sort: { concluidaEm: -1, _id: -1 } }
-        case "canceladas":
-            return { filter: { status: "cancelada" }, sort: { updatedAt: -1, _id: -1 } }
-        default:
-            return { filter: {}, sort: { prazo: -1, _id: -1 } }
+/** Um trecho ordenado da lista: todas as tarefas de um grupo (status efetivo), na ordem do grupo. */
+interface Segment {
+    grupo: TaskStatus
+    filter: Filter
+    sort: Record<string, 1 | -1>
+}
+
+function groupSegment(grupo: TaskStatus, today: string): Segment {
+    switch (grupo) {
+        case "atrasada":
+            return { grupo, filter: { status: "aberta", prazo: { $lt: today } }, sort: { prazo: 1, _id: 1 } }
+        case "aberta":
+            return { grupo, filter: { status: "aberta", prazo: { $gte: today } }, sort: { prazo: 1, _id: 1 } }
+        case "concluida":
+            return { grupo, filter: { status: "concluida" }, sort: { concluidaEm: -1, _id: -1 } }
+        case "cancelada":
+            return { grupo, filter: { status: "cancelada" }, sort: { updatedAt: -1, _id: -1 } }
     }
 }
 
+/** Trechos de cada situação, na ordem dos grupos (`TASK_GROUP_ORDER`): "todas" = Atrasadas › Pendentes › Concluídas › Canceladas. */
+function situationSegments(situacao: TaskQuery["situacao"], today: string): Segment[] {
+    switch (situacao) {
+        case "pendentes":
+            return [groupSegment("atrasada", today), groupSegment("aberta", today)]
+        case "atrasadas":
+            return [groupSegment("atrasada", today)]
+        case "ate_hoje":
+            return [groupSegment("atrasada", today), { grupo: "aberta", filter: { status: "aberta", prazo: today }, sort: { prazo: 1, _id: 1 } }]
+        case "concluidas":
+            return [groupSegment("concluida", today)]
+        case "canceladas":
+            return [groupSegment("cancelada", today)]
+        case "todas":
+            return TASK_GROUP_ORDER.map((grupo) => groupSegment(grupo, today))
+    }
+}
+
+const emptyGroups = (): Record<TaskStatus, number> => ({ atrasada: 0, aberta: 0, concluida: 0, cancelada: 0 })
+
+/**
+ * Lista paginada por trechos: conta cada grupo sobre o filtro inteiro (`grupos`, `total`) e busca só os trechos em que a
+ * página (`offset`/`limit`) cai, para a ordem por grupos valer na rolagem infinita.
+ */
 export async function listTasks(ctx: CompanyContext, query: TaskQuery, now: Date = new Date()): Promise<TaskListResponse> {
     await dbConnect()
     const podeVerEquipe = await canSeeTeamAgenda(ctx)
-    const and: Filter[] = [await agendaVisibilityFilter(ctx, query.visao, query.visao === "equipe" ? (query.vendedor ?? []) : [])]
-    const { filter, sort } = situationFilter(query.situacao, todayBrasilia(now))
-    and.push(filter)
-    if (query.clientId) and.push({ clientId: new Types.ObjectId(query.clientId) })
+    const base: Filter[] = [await agendaVisibilityFilter(ctx, query.visao, query.visao === "equipe" ? (query.vendedor ?? []) : [])]
+    if (query.clientId) base.push({ clientId: new Types.ObjectId(query.clientId) })
     const regex = query.busca ? searchRegex(query.busca) : null
-    if (regex) and.push({ titulo: regex })
-    const where = { $and: and }
-    const [rows, total] = await Promise.all([
-        Task.find(where).sort(sort).skip(query.offset).limit(query.limit).lean() as Promise<ITask[]>,
-        Task.countDocuments(where),
-    ])
+    if (regex) base.push({ titulo: regex })
+    const segments = situationSegments(query.situacao, todayBrasilia(now))
+    const where = (segment: Segment) => ({ $and: [...base, segment.filter] })
+    const counts = await Promise.all(segments.map((segment) => Task.countDocuments(where(segment))))
+
+    const grupos = emptyGroups()
+    segments.forEach((segment, index) => (grupos[segment.grupo] += counts[index]!))
+    const total = counts.reduce((sum, count) => sum + count, 0)
+
+    const rows: ITask[] = []
+    let skip = query.offset
+    for (const [index, segment] of segments.entries()) {
+        const remaining = query.limit - rows.length
+        if (remaining <= 0) break
+        const count = counts[index]!
+        if (skip >= count) {
+            skip -= count
+            continue
+        }
+        const take = Math.min(remaining, count - skip)
+        rows.push(...((await Task.find(where(segment)).sort(segment.sort).skip(skip).limit(take).lean()) as ITask[]))
+        skip = 0
+    }
     const end = query.offset + rows.length
-    return { items: await toDtos(ctx, rows, now), total, nextOffset: end < total ? end : null, visao: query.visao, podeVerEquipe }
+    return { items: await toDtos(ctx, rows, now), total, grupos, nextOffset: end < total ? end : null, visao: query.visao, podeVerEquipe }
 }
 
 async function findTask(ctx: CompanyContext, id: string): Promise<ITask> {
@@ -174,11 +217,11 @@ export async function createTask(ctx: CompanyContext, input: TaskData, now: Date
 }
 
 /** Aplica a mudança (só se a tarefa ainda estiver como `expectedStatus`) e devolve a tarefa atualizada. */
-async function applyChange(ctx: CompanyContext, current: ITask, $set: Record<string, unknown>, entry: ITaskHistoryEntry | null, onlyOpen = true): Promise<ITask> {
+async function applyChange(ctx: CompanyContext, current: ITask, $set: Record<string, unknown>, entry: ITaskHistoryEntry | null, expectedStatus: TaskStoredStatus = "aberta"): Promise<ITask> {
     const update: Record<string, unknown> = { $set, _auditContext: createAuditContext(ctx.auth.authId) }
     if (entry) update.$push = { historico: entry }
-    const updated = (await Task.findOneAndUpdate({ _id: current._id, companyId: ctx.companyId, ...(onlyOpen ? { status: "aberta" } : {}) }, update, { returnDocument: "after" }).lean()) as ITask | null
-    if (!updated) throw onlyOpen ? notOpen() : notFound()
+    const updated = (await Task.findOneAndUpdate({ _id: current._id, companyId: ctx.companyId, status: expectedStatus }, update, { returnDocument: "after" }).lean()) as ITask | null
+    if (!updated) throw expectedStatus === "concluida" ? notDone() : notOpen()
     return updated
 }
 
@@ -216,6 +259,20 @@ export async function completeTask(ctx: CompanyContext, id: string, now: Date = 
     // Tarefa concluída no cliente conta como contato da carteira (issue #88).
     await touchClientContact(ctx.companyId, current.clientId, now)
     log(ctx).info({ taskId: id }, "[tasks] Tarefa concluída")
+    return finish(ctx, updated, now)
+}
+
+/**
+ * Reabrir (ZC-40): desfaz a conclusão. A tarefa volta aberta com o prazo que tinha (atrasada se já venceu) e o evento
+ * fica no histórico. O contato da carteira gravado ao concluir não é desfeito.
+ */
+export async function reopenTask(ctx: CompanyContext, id: string, now: Date = new Date()): Promise<TaskDto> {
+    await dbConnect()
+    const current = await findTask(ctx, id)
+    if (current.status !== "concluida") throw notDone()
+    const updated = await applyChange(ctx, current, { status: "aberta", concluidaEm: null }, historyEntry(ctx, "reaberta", now), "concluida")
+    await audit(ctx, id, "ATUALIZAR", { status: "concluida" }, { status: "aberta" })
+    log(ctx).info({ taskId: id }, "[tasks] Tarefa reaberta")
     return finish(ctx, updated, now)
 }
 

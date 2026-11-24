@@ -14,8 +14,21 @@ export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
     cancelada: "Cancelada",
 }
 
+/**
+ * Ordem dos grupos da lista de tarefas (ZC-40): o grupo é o status efetivo. Fonte única da ordem do servidor (paginação
+ * por segmentos) e da tela (divisores e reagrupamento otimista).
+ */
+export const TASK_GROUP_ORDER = ["atrasada", "aberta", "concluida", "cancelada"] as const satisfies readonly TaskStatus[]
+
+export const TASK_GROUP_LABELS: Record<TaskStatus, string> = {
+    atrasada: "Atrasadas",
+    aberta: "Pendentes",
+    concluida: "Concluídas",
+    cancelada: "Canceladas",
+}
+
 /** Eventos do histórico da tarefa. */
-export const TASK_HISTORY_TYPES = ["criada", "repassada", "adiada", "editada", "concluida", "cancelada"] as const
+export const TASK_HISTORY_TYPES = ["criada", "repassada", "adiada", "editada", "concluida", "reaberta", "cancelada"] as const
 export type TaskHistoryType = (typeof TASK_HISTORY_TYPES)[number]
 
 /** Status efetivo: aberta com prazo vencido vira "Atrasada". `today` = dia de Brasília (`YYYY-MM-DD`). */

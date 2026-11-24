@@ -26,7 +26,7 @@ vi.mock('@/components/ui/select', () => ({
 vi.mock('framer-motion', () => framerMotionMock())
 
 import { RESCHEDULE_FAILED_MESSAGE, useRescheduleAppointment } from '@/features/agenda/hooks/useAppointmentMutations'
-import { useCompleteTask } from '@/features/tasks/hooks/useTaskMutations'
+import { useCompleteTask, useReopenTask } from '@/features/tasks/hooks/useTaskMutations'
 import { AppointmentTypeSelect } from '@/features/agenda/components/AppointmentTypeSelect'
 import { HistoryList } from '@/features/agenda/components/HistoryList'
 import { taskHistoryRows } from '@/features/tasks/utils/history'
@@ -97,6 +97,43 @@ describe('Tarefas: concluir com resposta otimista', () => {
   })
 })
 
+describe('Tarefas: concluir e reabrir em Todas (ZC-40)', () => {
+  const key = ['tasks', 'acme', 'list', { situacao: 'todas' }]
+  const grupos = { atrasada: 0, aberta: 1, concluida: 3, cancelada: 0 }
+  const seed = (task: TaskDto) => {
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+    queryClient.setQueryData<InfiniteData<TaskListResponse>>(key, { pageParams: [0], pages: [{ items: [task], total: 4, grupos, nextOffset: null, visao: 'minha', podeVerEquipe: false }] })
+    return queryClient
+  }
+  const page = (queryClient: QueryClient) => queryClient.getQueryData<InfiniteData<TaskListResponse>>(key)!.pages[0]!
+
+  it('concluir mantém a linha na lista e move o contador para Concluídas na hora', async () => {
+    const queryClient = seed({ id: 't1', titulo: 'Ligar', status: 'aberta', prazo: '2099-01-10' } as TaskDto)
+    let resolve: (value: unknown) => void = () => {}
+    mocks.post.mockReturnValue(new Promise((done) => (resolve = done)))
+    const { result } = renderHook(() => useCompleteTask(), { wrapper: wrapper(queryClient) })
+    act(() => result.current.mutate(page(queryClient).items[0]!))
+    await vi.waitFor(() => expect(page(queryClient).items[0]!.status).toBe('concluida'))
+    expect(page(queryClient).items).toHaveLength(1)
+    expect(page(queryClient).grupos).toEqual({ atrasada: 0, aberta: 0, concluida: 4, cancelada: 0 })
+    await act(async () => resolve({ data: { success: true, data: { id: 't1', status: 'concluida' } } }))
+  })
+
+  it('reabrir volta pendente com o prazo (atrasada se venceu) e reverte com aviso se o servidor recusar', async () => {
+    const queryClient = seed({ id: 't1', titulo: 'Ligar', status: 'concluida', prazo: '2020-01-10', concluidaEm: '2026-10-20T12:00:00.000Z' } as TaskDto)
+    let reject: (error: Error) => void = () => {}
+    mocks.post.mockReturnValue(new Promise((_resolve, fail) => (reject = fail)))
+    const { result } = renderHook(() => useReopenTask(), { wrapper: wrapper(queryClient) })
+    act(() => result.current.mutate(page(queryClient).items[0]!))
+    await vi.waitFor(() => expect(page(queryClient).items[0]).toMatchObject({ status: 'atrasada', prazo: '2020-01-10', concluidaEm: null }))
+    expect(mocks.post).toHaveBeenCalledWith('/acme/tasks/t1/reopen', {})
+    await act(async () => reject(new Error('409')))
+    await vi.waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('Não foi possível reabrir a tarefa.'))
+    expect(page(queryClient).items[0]!.status).toBe('concluida')
+    expect(page(queryClient).grupos).toEqual(grupos)
+  })
+})
+
 describe('componentes', () => {
   it('Visita só aparece com Visitas ligado; tipo desativado some (exceto o já gravado)', () => {
     const types: AppointmentTypeDto[] = [...fixedTypeDtos(false), { id: 'x1', nome: 'Antigo', cor: 'cinza', ativo: false, fixo: false, emDesenvolvimento: false, dependencia: null }]
@@ -120,5 +157,11 @@ describe('componentes', () => {
     render(<HistoryList rows={rows} />)
     expect(screen.getByText('Repassada de Gerente para Ana')).toBeTruthy()
     expect(screen.getByText('Tarefa criada')).toBeTruthy()
+  })
+
+  it('histórico da tarefa mostra a reabertura (ZC-40)', () => {
+    const rows = taskHistoryRows([{ tipo: 'reaberta', em: '2026-10-21T12:00:00.000Z', porNome: 'Ana', deNome: null, paraNome: null, prazoAnterior: null, prazoNovo: null, motivo: null }])
+    render(<HistoryList rows={rows} />)
+    expect(screen.getByText('Tarefa reaberta')).toBeTruthy()
   })
 })

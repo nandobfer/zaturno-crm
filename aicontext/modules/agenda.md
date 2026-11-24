@@ -29,18 +29,40 @@ todos com `companyId` indexado e `filialId` = filial do cliente na criação.
   partir de hoje: 422 `TASK_PAST_DEADLINE` no campo), Responsável e lead opcional.
 - Status gravados `aberta | concluida | cancelada`; **Atrasada** é derivada (`taskStatus`: aberta com
   prazo antes de hoje em Brasília).
-- Ações: **Concluir**, **Adiar** (novo prazo, diferente do atual), **Cancelar** (motivo obrigatório,
-  3–300) e **Repassar** (só equipe). Tarefa fechada não muda (409 `TASK_NOT_OPEN`).
+- Ações: **Concluir**, **Reabrir** (desfaz a conclusão, ZC-40), **Adiar** (novo prazo, diferente do atual),
+  **Cancelar** (motivo obrigatório, 3–300) e **Repassar** (só equipe). Tarefa fechada não é editada, adiada,
+  cancelada nem repassada (409 `TASK_NOT_OPEN`).
+- **Reabrir** (`reopenTask`): só tarefa concluída (senão 409 `TASK_NOT_DONE`; cancelada não reabre). Volta
+  `aberta` com o prazo que tinha (aparece **Atrasada** se já venceu), `concluidaEm` nulo, título, cliente e lead
+  preservados; grava o evento "reaberta" no histórico, auditoria `ATUALIZAR` (concluida → aberta) e o evento
+  `tasks-changed`. O contato da carteira gravado ao concluir não é desfeito.
 - **Histórico** (`historico[]`): criada, repassada (de → para; criar para outra pessoa já registra o
-  repasse), adiada (prazo anterior → novo), editada, concluída, cancelada (motivo).
+  repasse), adiada (prazo anterior → novo), editada, concluída, reaberta, cancelada (motivo).
 - APIs: `GET/POST /api/{slug}/tasks` (`visao`, `situacao` = pendentes | atrasadas | concluidas |
   canceladas | todas | `ate_hoje` (abertas com prazo até hoje, pelo prazo; só na API, usada pelo bloco
   "Tarefas até hoje" do Meu dia — ver `my-day.md`), `busca`, `vendedor[]`, `clientId`, paginação), `GET/PATCH .../tasks/{id}`,
-  `POST .../{id}/complete|postpone|cancel` (`agenda.own`), `POST .../{id}/reassign` (`agenda.team`).
+  `POST .../{id}/complete|reopen|postpone|cancel` (`agenda.own`), `POST .../{id}/reassign` (`agenda.team`).
+- **Ordem por grupos** (ZC-40): a lista vem por grupo de status efetivo, na ordem única `TASK_GROUP_ORDER`
+  (`constants.ts`): **Atrasadas** (prazo asc) › **Pendentes** em dia (prazo asc) › **Concluídas** (`concluidaEm` desc) ›
+  **Canceladas** (mais recentes primeiro). O serviço conta cada grupo sobre o filtro inteiro e pagina por trechos
+  (`offset`/`limit` atravessam os grupos). A resposta traz `total` e `grupos` (`{ atrasada, aberta, concluida,
+  cancelada }`), ambos agregados do filtro, não da página; `items` é só o conteúdo da página.
+- **Decisão do dono (ZC-40, plano aprovado v1):** o "divisor entre cada situação" pedido na issue fica **na
+  tabela**, separando as linhas por situação (Atrasadas › Pendentes › Concluídas › Canceladas), e não entre as opções
+  do filtro. A Situação segue em abas (`OptionTabs`, escolha única numa lista pequena), sem divisor entre elas; por
+  isso "todas" deixou de vir por prazo decrescente e a resposta ganhou `grupos`.
 - Tela (`TasksView`): painel FILTROS na URL (busca, Minha / Da equipe, Vendedor só na equipe,
-  Situação; `?cliente=` vindo da ficha mostra "Só as tarefas de…"), lista `InfiniteRowList` com o
-  botão de concluir animado, prazo ("Hoje", "Venceu ontem"…), responsável (equipe), selo de status e
-  menu "…". Mutações otimistas com reversão e toast (`useTaskMutations`).
+  Situação em abas na ordem Todas › Atrasadas › Pendentes › Concluídas › Canceladas, **abrindo em Todas**;
+  `?cliente=` vindo da ficha mostra "Só as tarefas de…"). A busca é mais estreita (`search.className` do
+  `ListFilters`) e a Situação nunca fica menor que as abas (desce de linha; no celular rola dentro da caixa).
+  Lista `InfiniteRowList` (`TaskList`): em Todas e Pendentes, um divisor (`TaskGroupDivider`: rótulo, total do
+  grupo e linha sutil) abre cada grupo presente (`taskListRows`, `utils/grouping.ts`); bolinha de conclusão que
+  **alterna** concluída ↔ não concluída (só a cancelada fica desabilitada; a mesma na ficha e no Meu dia), prazo
+  ("Hoje", "Venceu ontem"…), responsável (equipe), selo de status e menu "…" (Reabrir nas concluídas). As
+  colunas seguem a largura do contêiner (`@container`): abaixo de `@xl` some Status e, na equipe, abaixo de `@2xl`
+  some Responsável — nada se sobrepõe. Mutações otimistas com reversão e toast (`useTaskMutations`): concluir ou
+  reabrir muda a linha de grupo na hora e ajusta `grupos`; as duas usam a mesma fila (`scope`) para cliques
+  rápidos chegarem em ordem.
 
 ## Compromissos e Agenda
 

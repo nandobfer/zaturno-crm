@@ -84,6 +84,18 @@ export const agendaTools: McpToolDef[] = [
         load: () => import("@/app/api/[slug]/tasks/[id]/complete/route"),
     }),
     routeTool({
+        name: "tarefas_reabrir",
+        title: "Reabrir tarefa",
+        description: "Reabre uma tarefa concluída (desfaz a conclusão): ela volta aberta com o prazo que tinha.",
+        dominio: "agenda",
+        risco: "write",
+        permissoes: ["agenda.own"],
+        input: z.object(taskId),
+        method: "POST",
+        path: "/[slug]/tasks/[id]/reopen",
+        load: () => import("@/app/api/[slug]/tasks/[id]/reopen/route"),
+    }),
+    routeTool({
         name: "tarefas_adiar",
         title: "Adiar tarefa",
         description: "Adia uma tarefa para um novo prazo (a partir de hoje).",

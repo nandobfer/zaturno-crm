@@ -6,8 +6,8 @@ import { AGENDA_VIEWS } from "@/features/agenda/constants"
 import { TASK_SITUATIONS } from "../schemas"
 import type { TaskFilters } from "./useTasks"
 
-/** Filtros da tela Tarefas na URL (padrões omitidos). "Da equipe" só para quem pode; vendedor só na equipe. */
-export const DEFAULT_TASK_FILTERS: TaskFilters = { visao: "minha", situacao: "pendentes", busca: "", vendedor: [], cliente: "" }
+/** Filtros da tela Tarefas na URL (padrões omitidos; a Situação abre em Todas, ZC-40). "Da equipe" só para quem pode; vendedor só na equipe. */
+export const DEFAULT_TASK_FILTERS: TaskFilters = { visao: "minha", situacao: "todas", busca: "", vendedor: [], cliente: "" }
 
 const SCHEMA: UrlFilterSchema<TaskFilters> = {
     visao: urlFilterCodecs.string(AGENDA_VIEWS),

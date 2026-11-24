@@ -46,9 +46,11 @@ vi.mock('@/features/users/services/company-members', () => ({
   ],
 }))
 
-import { cancelTask, completeTask, createTask, listTasks, postponeTask, reassignTask } from '@/features/tasks/services/task-service'
+import { cancelTask, completeTask, createTask, listTasks, postponeTask, reassignTask, reopenTask } from '@/features/tasks/services/task-service'
 import { taskInputSchema, taskQuerySchema } from '@/features/tasks/schemas'
 import { GET as tasksRoute } from '@/app/api/[slug]/tasks/route'
+import { POST as reopenRoute } from '@/app/api/[slug]/tasks/[id]/reopen/route'
+import { agendaTools } from '@/features/mcp/tools/agenda'
 import { AuthorizationError } from '@/lib/auth/errors'
 import { buildAuthContext, buildCompanyContext } from '@/lib/auth/context'
 import { companyCtx, IDS, makeCompany, makeUser, vinculo } from '../../helpers/auth'
@@ -178,6 +180,76 @@ describe('Tarefas (critérios de aceite da issue #89)', () => {
   })
 })
 
+describe('Reabrir tarefa (ZC-40)', () => {
+  it('desfaz a conclusão: volta aberta com prazo, título e lead, sem concluidaEm, e o histórico registra', async () => {
+    const row = seedTask({ leadId: new Types.ObjectId('888888888888888888888888') })
+    await completeTask(sellerCtx(), String(row._id), NOW)
+    vi.clearAllMocks()
+    const reopened = await reopenTask(sellerCtx(), String(row._id), NOW)
+    expect(reopened).toMatchObject({ status: 'aberta', prazo: '2026-10-22', titulo: 'Ligar para o cliente', leadId: '888888888888888888888888', concluidaEm: null })
+    expect(reopened.historico.map((entry) => entry.tipo)).toEqual(['criada', 'concluida', 'reaberta'])
+    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'Tarefa', acao: 'ATUALIZAR', antes: { status: 'concluida' }, depois: { status: 'aberta' } }))
+    expect(mocks.publish).toHaveBeenCalledWith(expect.objectContaining({ event: 'tasks-changed' }))
+  })
+
+  it('com o prazo já vencido volta como Atrasada', async () => {
+    const row = seedTask({ prazo: '2026-10-19', status: 'concluida', concluidaEm: NOW })
+    expect((await reopenTask(sellerCtx(), String(row._id), NOW)).status).toBe('atrasada')
+  })
+
+  it('tarefa aberta ou cancelada não reabre (409) e a de outro vendedor não aparece (404)', async () => {
+    const open = seedTask()
+    const cancelled = seedTask({ status: 'cancelada', motivoCancelamento: 'Desistiu' })
+    const other = seedTask({ status: 'concluida', responsavelId: new Types.ObjectId(OTHER_SELLER) })
+    await expect(reopenTask(sellerCtx(), String(open._id), NOW)).rejects.toMatchObject({ status: 409, code: 'TASK_NOT_DONE' })
+    await expect(reopenTask(sellerCtx(), String(cancelled._id), NOW)).rejects.toMatchObject({ status: 409, code: 'TASK_NOT_DONE' })
+    await expect(reopenTask(sellerCtx(), String(other._id), NOW)).rejects.toMatchObject({ status: 404 })
+  })
+})
+
+describe('Lista agrupada por situação (ZC-40)', () => {
+  function seedMixed() {
+    seedTask({ titulo: 'Cancelada', status: 'cancelada' })
+    seedTask({ titulo: 'Concluída antiga', status: 'concluida', concluidaEm: new Date('2026-10-01T12:00:00Z') })
+    seedTask({ titulo: 'Pendente depois', prazo: '2026-10-25' })
+    seedTask({ titulo: 'Atrasada recente', prazo: '2026-10-20' })
+    seedTask({ titulo: 'Concluída nova', status: 'concluida', concluidaEm: new Date('2026-10-20T12:00:00Z') })
+    seedTask({ titulo: 'Pendente hoje', prazo: '2026-10-21' })
+    seedTask({ titulo: 'Atrasada antiga', prazo: '2026-10-10' })
+  }
+
+  it('"todas" vem em Atrasadas › Pendentes › Concluídas › Canceladas, com o total de cada grupo', async () => {
+    seedMixed()
+    const result = await listTasks(sellerCtx(), query({ situacao: 'todas' }), NOW)
+    expect(result.items.map((task) => task.titulo)).toEqual(['Atrasada antiga', 'Atrasada recente', 'Pendente hoje', 'Pendente depois', 'Concluída nova', 'Concluída antiga', 'Cancelada'])
+    expect(result.grupos).toEqual({ atrasada: 2, aberta: 2, concluida: 2, cancelada: 1 })
+    expect(result.total).toBe(7)
+  })
+
+  it('paginação atravessa os grupos e os totais são do filtro inteiro, não da página', async () => {
+    seedMixed()
+    const first = await listTasks(sellerCtx(), query({ situacao: 'todas', limit: 3 }), NOW)
+    expect(first.items.map((task) => task.titulo)).toEqual(['Atrasada antiga', 'Atrasada recente', 'Pendente hoje'])
+    expect(first).toMatchObject({ total: 7, nextOffset: 3, grupos: { atrasada: 2, aberta: 2, concluida: 2, cancelada: 1 } })
+    const second = await listTasks(sellerCtx(), query({ situacao: 'todas', offset: 3, limit: 3 }), NOW)
+    expect(second.items.map((task) => task.titulo)).toEqual(['Pendente depois', 'Concluída nova', 'Concluída antiga'])
+    expect(second.nextOffset).toBe(6)
+    const last = await listTasks(sellerCtx(), query({ situacao: 'todas', offset: 6, limit: 3 }), NOW)
+    expect(last.items.map((task) => task.titulo)).toEqual(['Cancelada'])
+    expect(last.nextOffset).toBeNull()
+  })
+
+  it('"pendentes" segue com atrasadas e em dia pelo prazo; "concluidas" só conta o próprio grupo', async () => {
+    seedMixed()
+    const pending = await listTasks(sellerCtx(), query({ situacao: 'pendentes' }), NOW)
+    expect(pending.items.map((task) => task.titulo)).toEqual(['Atrasada antiga', 'Atrasada recente', 'Pendente hoje', 'Pendente depois'])
+    expect(pending.grupos).toEqual({ atrasada: 2, aberta: 2, concluida: 0, cancelada: 0 })
+    const done = await listTasks(sellerCtx(), query({ situacao: 'concluidas' }), NOW)
+    expect(done.items.map((task) => task.titulo)).toEqual(['Concluída nova', 'Concluída antiga'])
+    expect(done.grupos).toEqual({ atrasada: 0, aberta: 0, concluida: 2, cancelada: 0 })
+  })
+})
+
 describe('GET /api/{slug}/tasks', () => {
   it('404 para slug inexistente/sem acesso, 403 sem "Tarefas e Agenda" e 200', async () => {
     const params = { params: Promise.resolve({ slug: 'acme' }) }
@@ -188,5 +260,27 @@ describe('GET /api/{slug}/tasks', () => {
     expect((await tasksRoute(req(), params)).status).toBe(403)
     mocks.requireCompany.mockResolvedValueOnce(sellerCtx())
     expect((await tasksRoute(req(), params)).status).toBe(200)
+  })
+})
+
+describe('POST /api/{slug}/tasks/{id}/reopen (ZC-40)', () => {
+  it('404 para slug inexistente/sem acesso, 403 sem "Tarefas e Agenda" e 200 reabrindo a concluída', async () => {
+    const row = seedTask({ status: 'concluida', concluidaEm: NOW, prazo: '2099-01-10' })
+    const params = { params: Promise.resolve({ slug: 'acme', id: String(row._id) }) }
+    const req = () => new NextRequest(`http://x/api/acme/tasks/${String(row._id)}/reopen`, { method: 'POST', body: '{}' })
+    mocks.requireCompany.mockRejectedValueOnce(new AuthorizationError(404, 'Não encontrado'))
+    expect((await reopenRoute(req(), params)).status).toBe(404)
+    mocks.requireCompany.mockResolvedValueOnce(companyCtx(['financeiro']))
+    expect((await reopenRoute(req(), params)).status).toBe(403)
+    expect(mocks.tasks[0]!.status).toBe('concluida')
+    mocks.requireCompany.mockResolvedValueOnce(sellerCtx())
+    const ok = await reopenRoute(req(), params)
+    expect(ok.status).toBe(200)
+    expect((await ok.json()).data).toMatchObject({ id: String(row._id), status: 'aberta' })
+  })
+
+  it('a ferramenta tarefas_reabrir espelha a rota com a mesma permissão', () => {
+    const tool = agendaTools.find((item) => item.name === 'tarefas_reabrir')
+    expect(tool).toMatchObject({ kind: 'route', risco: 'write', permissoes: ['agenda.own'], method: 'POST', path: '/[slug]/tasks/[id]/reopen' })
   })
 })
