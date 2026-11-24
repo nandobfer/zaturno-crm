@@ -63,7 +63,7 @@ async function linkAcceptedRecipient(companyId: Types.ObjectId, event: StatusEve
     return linked.modifiedCount ? { recipientId: recipientId!, sentAt: attempt.updatedAt } : null
 }
 
-async function applyToRecipient(companyId: Types.ObjectId, event: StatusEvent, next: TrackedStatus, failure: ReturnType<typeof classifyMetaFailure> | null): Promise<boolean> {
+async function applyToRecipient(companyId: Types.ObjectId, event: StatusEvent, next: TrackedStatus, failure: ReturnType<typeof classifyMetaFailure> | null): Promise<{ updated: boolean; recovered: boolean }> {
     const $set: Record<string, unknown> = { status: RECIPIENT_TO[next] }
     if (next === "entregue") $set.entregueEm = event.timestamp
     if (next === "lida") $set.lidaEm = event.timestamp
@@ -85,14 +85,19 @@ async function applyToRecipient(companyId: Types.ObjectId, event: StatusEvent, n
     }
     if (recipient) await publishCompanyEvent({ companyId: String(companyId), filialId: null, event: "campaign-updated", payload: { campaignId: String(recipient.campaignId) } })
     // O motor não verá mais este destinatário (deixou de estar pendente): a conversa e o lead são registrados aqui.
+    let recovered = false
     if (linked) {
         const { recipientId, sentAt } = linked
         const { completeAcceptedRecipient } = await import("@/features/campaigns/dispatch/accepted-recipient")
-        await completeAcceptedRecipient(companyId, recipientId, event.id, sentAt).catch((error: unknown) =>
-            loggerFor({ companyId: String(companyId) }).error({ err: error, recipientId }, "[whatsapp] Falha ao registrar o envio recuperado da campanha"),
+        recovered = await completeAcceptedRecipient(companyId, recipientId, event.id, sentAt).then(
+            () => true,
+            (error: unknown) => {
+                loggerFor({ companyId: String(companyId) }).error({ err: error, recipientId }, "[whatsapp] Falha ao registrar o envio recuperado da campanha")
+                return false
+            },
         )
     }
-    return Boolean(recipient)
+    return { updated: Boolean(recipient), recovered }
 }
 
 export async function applyStatusEvent(event: StatusEvent): Promise<StatusOutcome> {
@@ -102,9 +107,17 @@ export async function applyStatusEvent(event: StatusEvent): Promise<StatusOutcom
     const companies = (await WhatsAppNumber.find({ phoneNumberId: event.phoneNumberId }).select({ companyId: 1 }).lean()).map((row) => row.companyId)
     if (companies.length === 0) return "not_found"
     const failure = next === "falha" ? classifyMetaFailure(event.errors[0] ? { ...event.errors[0], httpStatus: 400 } : undefined) : null
-    const message = (await Message.findOne({ companyId: { $in: companies }, canalMessageId: event.id, direcao: "saida" }).lean()) as IMessage | null
+    const findMessage = async () => (await Message.findOne({ companyId: { $in: companies }, canalMessageId: event.id, direcao: "saida" }).lean()) as IMessage | null
+    let message = await findMessage()
     let recipientUpdated = false
-    for (const companyId of companies) recipientUpdated = (await applyToRecipient(companyId, event, next, failure)) || recipientUpdated
+    let recovered = false
+    for (const companyId of companies) {
+        const outcome = await applyToRecipient(companyId, event, next, failure)
+        recipientUpdated = outcome.updated || recipientUpdated
+        recovered = outcome.recovered || recovered
+    }
+    // Envio recuperado: a mensagem acabou de nascer `enviada` na conversa; este mesmo evento a leva ao status do destinatário.
+    if (!message && recovered) message = await findMessage()
     if (!message) {
         if (!recipientUpdated) dbg.info(`Status "${event.status}" de mensagem desconhecida ignorado`)
         return recipientUpdated ? "updated" : "not_found"

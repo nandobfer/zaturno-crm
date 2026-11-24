@@ -12,21 +12,27 @@ const mocks = vi.hoisted(() => ({
   recordConversationEvent: vi.fn(),
   proposal: vi.fn(),
   quote: vi.fn(),
+  attempt: null as Record<string, unknown> | null,
+  attemptFind: vi.fn(),
+  recipientExists: vi.fn(),
+  complete: vi.fn(),
+  logError: vi.fn(),
 }))
 
-vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
+vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: mocks.logError }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/integrations/debug', () => ({ integrationDebug: () => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn() }) }))
 vi.mock('@/lib/pusher/channels', () => ({ publishCompanyEvent: mocks.publishCompany }))
 vi.mock('@/lib/db/models/WhatsAppNumber', () => ({ WhatsAppNumber: { find: () => ({ select: () => ({ lean: async () => mocks.companies }) }) } }))
-vi.mock('@/lib/db/models/WhatsAppSendAttempt', () => ({ WhatsAppSendAttempt: { findOne: () => ({ select: () => ({ lean: async () => null }) }) } }))
+vi.mock('@/lib/db/models/WhatsAppSendAttempt', () => ({ WhatsAppSendAttempt: { findOne: (filter: unknown) => { mocks.attemptFind(filter); return { select: () => ({ lean: async () => mocks.attempt }) } } } }))
+vi.mock('@/features/campaigns/dispatch/accepted-recipient', () => ({ completeAcceptedRecipient: mocks.complete }))
 vi.mock('@/lib/db/models/Message', () => ({
   Message: {
     findOne: () => ({ lean: async () => mocks.message }),
     findOneAndUpdate: (...args: unknown[]) => ({ lean: () => mocks.messageUpdate(...args) }),
   },
 }))
-vi.mock('@/lib/db/models/CampaignRecipient', () => ({ CampaignRecipient: { exists: async () => null, findOneAndUpdate: (...args: unknown[]) => ({ lean: () => mocks.recipientUpdate(...args) }), updateOne: mocks.recipientUpdateOne } }))
+vi.mock('@/lib/db/models/CampaignRecipient', () => ({ CampaignRecipient: { exists: mocks.recipientExists, findOneAndUpdate: (...args: unknown[]) => ({ lean: () => mocks.recipientUpdate(...args) }), updateOne: mocks.recipientUpdateOne } }))
 vi.mock('@/features/conversations/services/conversation-events', () => ({ publishToConversation: mocks.publishToConversation, recordConversationEvent: mocks.recordConversationEvent }))
 vi.mock('@/features/proposals/services/proposal-send-service', () => ({ applyProposalDeliveryStatus: mocks.proposal }))
 vi.mock('@/features/funnel/services/quote-send-service', () => ({ applyQuoteDeliveryStatus: mocks.quote }))
@@ -47,6 +53,10 @@ beforeEach(() => {
   mocks.recipientUpdate.mockResolvedValue(null)
   mocks.proposal.mockResolvedValue(undefined)
   mocks.quote.mockResolvedValue(undefined)
+  mocks.attempt = null
+  mocks.recipientExists.mockResolvedValue(null)
+  mocks.recipientUpdateOne.mockResolvedValue({ modifiedCount: 1 })
+  mocks.complete.mockResolvedValue(undefined)
 })
 
 describe('ADVANCES_FROM', () => {
@@ -117,6 +127,80 @@ describe('applyStatusEvent', () => {
     mocks.companies = []
     expect(await applyStatusEvent(event('delivered'))).toBe('not_found')
     expect(await applyStatusEvent(event('deleted'))).toBe('ignored')
+  })
+
+  describe('ZC-37: aceite persistido antes de o motor vincular o destinatário', () => {
+    const CAMPAIGN = 'c0c0c0c0c0c0c0c0c0c0c0c0'
+    const RECIPIENT = 'a00000000000000000000001'
+    const SENT_AT = new Date('2026-11-21T09:58:00Z')
+    const accepted = (key = `campaign:${CAMPAIGN}:${RECIPIENT}:2`) => ({ idempotencyKey: key, updatedAt: SENT_AT })
+    const linkCall = () => mocks.recipientUpdateOne.mock.calls.find(([filter]) => (filter as Record<string, unknown>)._id === RECIPIENT)
+
+    beforeEach(() => {
+      mocks.message = null
+      mocks.attempt = accepted()
+      mocks.recipientUpdate.mockResolvedValueOnce(null).mockResolvedValueOnce({ campaignId: new Types.ObjectId(CAMPAIGN) })
+    })
+
+    it('vincula pela tentativa da mesma empresa e Phone ID, avança e registra conversa e lead uma vez', async () => {
+      expect(await applyStatusEvent(event('delivered'))).toBe('updated')
+      expect(mocks.attemptFind).toHaveBeenCalledWith(expect.objectContaining({ companyId: COMPANY, phoneNumberId: 'P1', state: 'completed', 'result.status': 'sent', 'result.providerMessageId': 'wamid.OUT' }))
+      expect(linkCall()).toEqual([
+        { companyId: COMPANY, campaignId: CAMPAIGN, _id: RECIPIENT, providerMessageId: null, status: 'pendente', 'envio.seq': 2 },
+        { $set: { providerMessageId: 'wamid.OUT', enviadoEm: SENT_AT, 'envio.chave': `campaign:${CAMPAIGN}:${RECIPIENT}:2`, 'envio.reservadoAte': null } },
+      ])
+      expect(mocks.recipientUpdate).toHaveBeenCalledTimes(2)
+      expect(mocks.complete).toHaveBeenCalledExactlyOnceWith(COMPANY, RECIPIENT, 'wamid.OUT', SENT_AT)
+    })
+
+    it('seq diferente ou destinatário de outra empresa (nada modificado) não vincula nem registra', async () => {
+      mocks.recipientUpdateOne.mockResolvedValue({ modifiedCount: 0 })
+      mocks.recipientUpdate.mockReset().mockResolvedValue(null)
+      expect(await applyStatusEvent(event('delivered'))).toBe('not_found')
+      expect(linkCall()).toBeDefined()
+      expect(mocks.complete).not.toHaveBeenCalled()
+    })
+
+    it('chave que não é de campanha não vincula', async () => {
+      mocks.attempt = accepted('conversation:abc')
+      mocks.recipientUpdate.mockReset().mockResolvedValue(null)
+      await applyStatusEvent(event('delivered'))
+      expect(linkCall()).toBeUndefined()
+      expect(mocks.complete).not.toHaveBeenCalled()
+    })
+
+    it('destinatário que já tem o identificador da Meta não dispara o vínculo', async () => {
+      mocks.recipientExists.mockResolvedValue({ _id: RECIPIENT })
+      mocks.recipientUpdate.mockReset().mockResolvedValue(null)
+      await applyStatusEvent(event('delivered'))
+      expect(mocks.attemptFind).not.toHaveBeenCalled()
+      expect(mocks.complete).not.toHaveBeenCalled()
+    })
+
+    it('falha ao registrar conversa e lead vai para o log e não derruba o webhook', async () => {
+      mocks.complete.mockRejectedValue(new Error('banco indisponível'))
+      expect(await applyStatusEvent(event('delivered'))).toBe('updated')
+      expect(mocks.logError).toHaveBeenCalledWith(expect.objectContaining({ recipientId: RECIPIENT }), expect.stringContaining('envio recuperado'))
+      expect(mocks.messageUpdate).not.toHaveBeenCalled()
+    })
+
+    it('falha da Meta: a mensagem recém-registrada na conversa recebe a falha e o evento falha_envio', async () => {
+      mocks.complete.mockImplementation(async () => { mocks.message = MESSAGE })
+      expect(await applyStatusEvent(event('failed', [{ code: 131047, title: 'Re-engagement message' }]))).toBe('updated')
+      expect(mocks.messageUpdate).toHaveBeenCalledWith(
+        { _id: MESSAGE._id, companyId: COMPANY, status: { $in: ['enviando', 'enviada', 'entregue'] } },
+        { $set: { status: 'falha', erro: expect.objectContaining({ code: 'CUSTOMER_SERVICE_WINDOW_CLOSED', metaCode: 131047 }) } },
+        expect.anything(),
+      )
+      expect(mocks.recordConversationEvent).toHaveBeenCalledWith(expect.objectContaining({ tipo: 'falha_envio', conversationId: CONVERSATION }))
+    })
+
+    it('entrega: a mensagem recuperada sai de enviada para entregue', async () => {
+      mocks.complete.mockImplementation(async () => { mocks.message = MESSAGE })
+      await applyStatusEvent(event('delivered'))
+      expect(mocks.messageUpdate).toHaveBeenCalledWith(expect.objectContaining({ _id: MESSAGE._id }), { $set: { status: 'entregue' } }, expect.anything())
+      expect(mocks.publishToConversation).toHaveBeenCalledWith({ _id: CONVERSATION, companyId: COMPANY }, 'message-status', { messageId: String(MESSAGE._id), status: 'entregue' })
+    })
   })
 
   it('falha ao avisar a proposta não interrompe o status', async () => {
