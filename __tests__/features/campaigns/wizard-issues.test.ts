@@ -9,6 +9,7 @@ const STEPS = [{ id: 'segmento' }, { id: 'oferta' }, { id: 'whatsapp' }, { id: '
 const complete = {
   ...DEFAULT_CAMPAIGN,
   nome: 'Safra 2026',
+  whatsappNumberId: 'd0d0d0d0d0d0d0d0d0d0d0d0', // ZC-37: envio exige o número da campanha
   oferta: { modo: 'nenhuma' as const, productIds: [] },
   template: { templateId: 'tpl-2', nome: 'boas_vindas', idioma: 'pt_BR', categoria: 'MARKETING' as const, variaveis: {}, midiaCabecalho: null },
   periodo: { inicio: '2026-10-22', fim: '2026-10-31' },

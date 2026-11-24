@@ -18,6 +18,10 @@ vi.mock('@/lib/auth/server', () => ({ requireCompany: mocks.requireCompany }))
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), warn: vi.fn() }) }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/features/users/services/user-display-names', () => ({ userDisplayNames: vi.fn(async () => new Map([['888888888888888888888888', 'Carla Lima']])) }))
+// ZC-37: a nova conversa resolve o número de envio; aqui só a regra de cada contato importa.
+vi.mock('@/features/whatsapp/numbers/credentials', () => ({
+  resolveCompanyNumber: vi.fn(async (_companyId: string, numberId?: string | null) => ({ ok: true, number: { id: numberId ?? 'd0d0d0d0d0d0d0d0d0d0d0d0' } })),
+}))
 vi.mock('@/lib/db/models/Client', () => ({ Client: { findOne: () => chain(mocks.client()) } }))
 vi.mock('@/lib/db/models/Contact', () => ({ Contact: { find: () => chain(mocks.contacts) } }))
 vi.mock('@/lib/db/models/Branch', () => ({ Branch: { findOne: () => chain({ nome: 'Matriz' }) } }))
