@@ -57,6 +57,8 @@ export function createFakeEngramind() {
     channels: new Map<string, { slug: string; name: string; description: string | null; archived_at: string | null }>(),
     subscriptions: [] as Array<{ id: string; agent: string; target: string; mode: string }>,
     memories: new Map<string, FakeMemory>(),
+    /** `similar` devolvido por `GET /v1/memories/{id}` (ZC-36). */
+    similar: new Map<string, Array<{ id: string; channel: string; score: number }>>(),
     agents: new Map<string, { slug: string; disabled_at: string | null }>(),
     tokens: [{ id: 'tk_app', secret: APP_TOKEN, kind: 'app', agent: null, scopes: ['read', 'write'], status: 'active', expires_at: null }] as FakeToken[],
     webhook: null as { url: string; secret: { configured: boolean; updated_at: string | null } } | null,
@@ -145,7 +147,18 @@ export function createFakeEngramind() {
       }
       const memory = state.memories.get(parts[2] ?? '')
       if (!memory || !canReach(token, memory.channel)) return error(404, 'MEMORY_NOT_FOUND', 'Memória não encontrada')
-      if (method === 'GET' && parts.length === 3) return json(200, view(memory))
+      if (method === 'GET' && parts.length === 3) return json(200, { ...view(memory), similar: state.similar.get(memory.id) ?? [] })
+      if (method === 'GET' && parts[3] === 'history') return json(200, { revisions: [], next_cursor: null })
+      if (method === 'POST' && (parts[3] === 'pin' || parts[3] === 'unpin' || parts[3] === 'restore')) {
+        Object.assign(memory, { status: parts[3] === 'pin' ? 'permanent' : 'active', archived_at: null, updated_at: now() })
+        return json(200, view(memory))
+      }
+      if (method === 'POST' && parts[3] === 'move') {
+        const to = String(body?.to ?? '')
+        if (!canReach(token, to)) return error(403, 'CHANNEL_NOT_SUBSCRIBED', 'Canal não assinado', { channel: to })
+        Object.assign(memory, { channel: to, channel_id: `ch_${to}`, updated_at: now() })
+        return json(200, view(memory))
+      }
       if (method === 'PATCH' && parts.length === 3) {
         Object.assign(memory, { text: String(body?.text ?? memory.text), title: firstSentence(String(body?.text ?? memory.text)), last_origin: (body?.origin as Origin | undefined) ?? memory.last_origin, version: memory.version + 1, updated_at: now() })
         return json(200, { memory: view(memory), duplicate: false, similar: [] })
@@ -286,6 +299,9 @@ function apply(doc: Record<string, unknown>, update: Record<string, Record<strin
   for (const [key, value] of Object.entries(update.$set ?? {})) setPath(doc, key, value)
   if (inserting) for (const [key, value] of Object.entries(update.$setOnInsert ?? {})) setPath(doc, key, value)
   for (const [key, value] of Object.entries(update.$inc ?? {})) setPath(doc, key, ((doc[key] as number) ?? 0) + (value as number))
+  for (const [key, value] of Object.entries(update.$pull ?? {})) {
+    if (Array.isArray(doc[key])) doc[key] = (doc[key] as Doc[]).filter((item) => !matchesFilter(item, value as Record<string, unknown>))
+  }
   doc.updatedAt = new Date(Date.now() + Math.random())
 }
 

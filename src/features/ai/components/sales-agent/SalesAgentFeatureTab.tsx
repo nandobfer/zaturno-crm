@@ -10,13 +10,16 @@ import { ErrorState } from "@/components/feedback/ErrorState"
 import { FORM_GRID } from "@/components/crm/form-grid"
 import { FIXED_RULES, PRICE_RULE } from "@/features/sales-agent/constants"
 import { DEFAULT_SALES_AGENT_FEATURE, salesAgentFeatureSchema, type SalesAgentFeatureSettings } from "../../schemas"
-import { aiKeys, useAiFeature, useAiProviderStatuses, useSaveAiFeature } from "../../hooks/useAi"
+import { useAiFeature, useAiProviderStatuses, useSaveAiFeature } from "../../hooks/useAi"
 import { FeatureFormShell } from "../FeatureFormShell"
 import { ProviderModelCard } from "../ProviderModelCard"
-import { MemoryList } from "../memories/MemoryList"
+import { AgentMemoryUniverseCard } from "@/features/engramind/components/AgentMemoryUniverseCard"
 import { useFeatureForm } from "../useFeatureForm"
 import { JevDecisionCard } from "./JevDecisionCard"
 import { SALES_AGENT_NAME } from "@/features/sales-agent/constants"
+
+const GLOBAL_SCOPE = { area: "admin", scope: { kind: "vendedor" } } as const
+const GLOBAL_MESSAGES = { "network.agentEmpty": "Nenhuma memória global. Adicione instruções que valem para o agente de todas as empresas." }
 
 /**
  * Aba "Agente Vendedor" da integração de IA: provedor e modelo, instruções-base do fluxo,
@@ -111,14 +114,15 @@ export function SalesAgentFeatureTab({ onDirtyChange, readOnly }: { onDirtyChang
                 </ol>
             </Card>
 
-            <Card title="Memórias globais" description="Instruções permanentes que o agente de todas as empresas segue. Clique para ver o texto completo.">
-                <MemoryList
-                    source={{ queryKey: aiKeys.globalMemories, basePath: "/ai/memories" }}
-                    canEdit={!readOnly}
-                    emptyTitle="Nenhuma memória global"
-                    emptyDescription="Adicione instruções que valem para o agente de todas as empresas."
-                />
-            </Card>
+            <AgentMemoryUniverseCard
+                scopeRef={GLOBAL_SCOPE}
+                agent="vendedor"
+                title="Memórias globais"
+                description="Instruções permanentes que o agente de todas as empresas segue. Clique numa memória para ver o texto completo."
+                allowCreate={!readOnly}
+                readOnly={readOnly}
+                messages={GLOBAL_MESSAGES}
+            />
         </FeatureFormShell>
     )
 }

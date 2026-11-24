@@ -181,9 +181,14 @@ Seções da aba (`?secao=geral|ferramentas|mcps|skills|memorias`, componente `As
 - `assertAssistantChannelSelection` recusa seleção vazia, canal de outra empresa e canal de outra pessoa.
 - **O assistente grava só no canal da pessoa** (`memoria_lembrar`): até 20 ativas (arquiva a mais antiga) e 5 por
   resposta. Com o Engramind fora do ar, a gravação vai para a fila de pendências.
-- A tela do administrador edita os três escopos, até 50 por escopo (pessoa: 20), com o 503 acionável:
-  `GET/POST /api/ai/assistant/memories?escopo=global|empresa&companyId=…|usuario&userId=…` e `PATCH/DELETE
-  …/{id}?escopo=…`. Auditoria `MemoriaAgente`.
+- A tela do administrador (seção **Memórias**: escopo Globais / Por empresa / Por pessoa, com os seletores de empresa e
+  de pessoa pelo nome) mostra o **universo do agente** do escopo escolhido (ZC-36; `AgentMemoryUniverseCard` compacto,
+  ver `engramind.md`): criar, editar, ativar/desativar, fixar e excluir, até 50 ativas por escopo (pessoa: 20), com o
+  503 acionável. Proxy: `/api/ai/agent-memory/assistente/global|empresa/{companyId}|usuario/{userId}/…`
+  (`integrations.ai.view` para ler, `.edit` para gravar, os dois com acesso a todas as empresas). Nenhum id aparece: o
+  canal mostra o nome do assistente e o da empresa ou da pessoa. Auditoria `MemoriaAgente`.
+- As rotas `GET/POST /api/ai/assistant/memories?escopo=…` e `PATCH/DELETE …/{id}?escopo=…` continuam para as
+  ferramentas (MCP e assistente).
 
 ## Conversas e turno
 

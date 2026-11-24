@@ -135,7 +135,9 @@ repetido (mesmo id, 24 h em `engramind_webhook_events`) é descartado. Um `memor
 `memory.consumed`) marca o cache do canal como sujo (o próximo turno pede sem `If-None-Match`) e avisa
 as telas pelo Pusher só com ids: global → `ai-memories-updated` no canal da integração de IA;
 empresa → `sales-agent-memories-updated` no canal da empresa; contato → `contact-memories-updated` nas
-conversas e `client-contact-memories-updated` na ficha (o contato é conferido na empresa do canal).
+conversas e `client-contact-memories-updated` na ficha (o contato é conferido na empresa do canal);
+canais do assistente → `ai-memories-updated` com `{ escopo: "assistente-global|assistente-empresa|assistente-usuario" }`.
+Também recalcula as similares da memória criada ou editada e tira a removida do cache (ZC-36, abaixo).
 
 ## Decisões registradas (ZC-2)
 
@@ -161,7 +163,76 @@ conversas e `client-contact-memories-updated` na ficha (o contato é conferido n
 | `DELETE /api/engramind/pending-writes/{id}` | `integrations.engramind.edit` |
 
 As rotas de memórias continuam as mesmas (`/api/ai/memories/**`, `/api/{slug}/settings/sales-agent/memories/**`,
-`/api/{slug}/conversations/{id}/contact-memories/**`, `/api/{slug}/clients/{id}/contact-memories/**`).
+`/api/{slug}/conversations/{id}/contact-memories/**`, `/api/{slug}/clients/{id}/contact-memories/**`) e servem às
+ferramentas (MCP e assistente); as telas usam os proxies dos universos (`/api/ai/agent-memory/**` e
+`/api/{slug}/agent-memory/**`, abaixo).
+
+## Universo do agente nas telas do CRM (ZC-36)
+
+Todas as telas que mostram memórias de agente usam o **universo do agente** da lib (`AgentUniverse`), pelo card único
+`src/features/engramind/components/AgentMemoryUniverseCard.tsx` (variantes `card` — cartão do DS com
+`fill="viewport"` e `NETWORK_FILL_BLOCK_PROPS` —, `section` — bloco compacto da ficha e do Atendimento, com título,
+contagem de ativas e `hideWhenEmpty` — e `bare` — só o universo, dentro do cartão do assistente):
+
+| Tela | Escopo (proxy) | Canais | Escrita |
+|---|---|---|---|
+| Integrações › IA › Agente Atendente (memórias globais) | `/api/ai/agent-memory/vendedor` | `zaturno/vendedor/global` | `integrations.ai.edit` |
+| Configurações › Agente Atendente › Memórias | `/api/{slug}/agent-memory/empresa` | `zaturno/empresas/<companyId>` | `sales_agent.configure` + todas as filiais (também para ler) |
+| Integrações › IA › Agente Assistente › Memórias | `/api/ai/agent-memory/assistente/global\|empresa/{id}\|usuario/{id}` | o canal do escopo | `integrations.ai.edit` |
+| Ficha do lead/cliente e ficha lateral | `/api/{slug}/agent-memory/cliente/{clientId}` | os de todos os contatos do cliente | `conversations.contact_memories`, sem criação |
+| Painel do Atendimento | `/api/{slug}/agent-memory/conversa/{conversationId}` | o do contato da conversa | `conversations.contact_memories`, sem criação |
+
+- **Provider** (`components/ZaturnoEngramindProvider.tsx`): `EngramindProvider` no modo `app` (`app="zaturno"`), fonte
+  de dados pelo axios do projeto (`hooks/useAgentMemoryUniverse.ts`: o erro vira `EngramindError` com a mensagem
+  pt-BR), `navigation`/`renderLink` do Next, `notify` do sonner, `universeLayout` fixo, `relatedMemories`,
+  `channelLabels` (vindos do servidor) e `hideChannelSlug`. **Sem SSE** (`events={null}`): o tempo real é o Pusher do
+  CRM. Um `QueryClient` **por escopo** (as chaves da lib não levam a fonte de dados; sem ele, trocar de empresa
+  mostraria por um instante o cache da anterior), recriado quando o escopo muda. A fonte de dados da lib é global ao
+  módulo: **uma tela monta um escopo só**.
+- **Proxy por escopo** (`server/scoped-proxy.ts` + `server/agent-memory-scopes.ts`): o navegador nunca escolhe
+  canais. O escopo vem do caminho; o servidor resolve a empresa do slug (404 genérica), a sessão, as permissões e o
+  escopo de dados (cliente/conversa no escopo; administração exige `companyAccess = "all"`) e monta os canais. Lista
+  fechada de operações (`matchProxyRoute` da lib, modo `app`):
+  - estrutura montada pelo servidor: `agents` (só o agente do escopo), `subscriptions` (uma exata por canal do
+    escopo, sem os `reaches` dos prefixos, que listariam outras empresas) e `channels` (os do escopo, lidos com o
+    token de app para saber se estão arquivados; canal que ainda não existe aparece ativo; o nome é o rótulo legível);
+  - `consumer-settings` e `categories` (token de app); `channels/{c}/stats` só com `c` do escopo;
+  - `memories` (GET) com `channels=` forçado e a resposta filtrada de novo; `memories/{id}/…` lê a memória antes
+    (inclusive arquivada) e confere o canal — fora do escopo, 404 "Memória não encontrada";
+  - escrita sem permissão → 403 "Você não tem permissão para alterar estas memórias."; criar só nos canais de criação
+    do escopo (contato: nenhum), com chave `mem-<uuid>`, origem `usuario` e `withChannel`; tetos de ativas por canal
+    (50 global/empresa/assistente, 20 contato e pessoa) ao criar, reativar e mover (409 `MEMORY_LIMIT`); conflito de
+    versão → 409 `MEMORY_VERSION_CONFLICT`; toda mutação grava auditoria (`MemoriaAgente` ou `MemoriaContato`, com a
+    empresa), log e o aviso Pusher do escopo;
+  - `labels` (rótulos dos canais do escopo) e `related-memories` (similares);
+  - qualquer outra operação (tokens, agentes, assinaturas, canais, `hints`, busca, importação, contexto, `whoami`) → 404.
+- **Layout fixo** (`display/universe-layout.ts`, `UNIVERSE_LAYOUT`): o JSON aprovado pelo dono, validado pelo
+  `universeLayoutSchema` (sem `$schema`/`version`, que são do arquivo). Anéis a partir de 150 px (+200 px por anel,
+  120 px entre vagas, mínimo 6 por anel, giro de 34,95°), mais novas por fora, agrupamento por similaridade com uma
+  aresta por memória (sem link do agente ao centro), desvio de 35/32 com semente 0 (posições determinísticas),
+  distância mínima de 42 px, partículas de 10 a 50 px pulsando as criadas pelo agente e 200 memórias por página. Não
+  há tela de configuração.
+- **Similares** (`server/related-memories.ts`, coleção `engramind_related_memories`: `_id` = id da memória, `channel`,
+  `companyId` indexado — `null` no global e nas pessoas —, `related`, `memoryVersion`, `computedAt`, `failedAt`): a
+  fonte é o `similar` de `GET /v1/memories/{id}` com o token do agente (nunca `POST /v1/hints`, que conta uso e
+  dispara `memory.consumed`). Sem processo em segundo plano (Vercel): cada pedido do universo calcula na própria
+  requisição no máximo 25 memórias que faltam (4 ao mesmo tempo) e responde `pending`; a tela pede de novo a cada 4 s
+  até completar. Falha marca `failedAt` (tentada de novo depois de 10 min). O webhook recalcula as criadas/editadas e
+  tira as removidas. A resposta só traz memórias e alvos do escopo.
+- **Canais sem ids** (`display/channel-labels.ts`, `agentChannelLabels`, módulo puro usado no servidor): global do
+  vendedor → "<Agente> · Global"; empresa → "Empresa · <nome>"; contato → "Contato · <nome>" (o `prefix` esconde o
+  id da empresa no meio do slug); assistente → "<assistente> · Global / Empresa · <nome> / Pessoa · <nome>". Sem nome
+  no banco: "Empresa sem nome", "Contato sem nome", "Pessoa sem nome". Com `hideChannelSlug` (lib 0.14.0), o slug
+  não aparece em texto, dica, `title` nem `aria-label`, e os diálogos de memória não citam o id dela. O nome gravado
+  no Engramind também não cai no id (`channelLabel()`, configuração automática) e a configuração automática renomeia
+  o canal antigo que tinha um ObjectId no nome.
+- **Tempo real** (`components/AgentMemoryRealtime.tsx`): escuta o evento Pusher que o servidor já publica para o
+  escopo (`ai-memories-updated` com o `escopo` do universo, `sales-agent-memories-updated`,
+  `client-contact-memories-updated` do próprio cliente, `contact-memories-updated` no canal da conversa) e invalida,
+  no `QueryClient` do escopo, `memories`, `channels` e `related-memories`.
+- **Estilos**: o provider importa `@xyflow/react/dist/style.css` (dependência peer da lib) e o `globals.css` tem
+  `@source` no `dist` da lib para o Tailwind gerar as classes dela. O canvas, as partículas e as transições internas do
+  universo são da lib (React Flow); a entrada e a saída do bloco no CRM são com Framer Motion.
 
 ## Testes
 
@@ -169,7 +240,10 @@ As rotas de memórias continuam as mesmas (`/api/ai/memories/**`, `/api/{slug}/s
 outra → 405) e `__tests__/helpers/engramind-env.ts` (integração e coleções em memória).
 `__tests__/features/engramind/`: `channels` (slugs e seleção), `memory-context` (ao vivo, 304, sujo,
 cache, sem configuração), `memories-isolation` (global/empresa/contato e empresa A × B),
-`pending-writes` (fila, idempotência, canal conferido), `bootstrap-webhook` e `EngramindStatusPanel`.
+`pending-writes` (fila, idempotência, canal conferido), `bootstrap-webhook` e `EngramindStatusPanel`;
+ZC-36: `universe-layout` (constante igual ao JSON aprovado, válida e determinística), `channel-labels` (nenhum
+ObjectId nos rótulos), `scoped-proxy` (isolamento, lista fechada, permissões, tetos, auditoria), `related-memories`,
+`AgentMemoryUniverseCard` e `agent-memory-realtime`; rotas em `__tests__/app/api/agent-memory.test.ts`.
 Também `__tests__/features/sales-agent/{engine,client-contact-memories}.test.ts`.
 
 ## Agente Assistente (ZC-20)

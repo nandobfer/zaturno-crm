@@ -25,6 +25,7 @@ import {
     companyChannelName,
 } from "../constants"
 import type { BootstrapDto, BootstrapStepDto } from "../types"
+import { companyDisplayName } from "../display/channel-labels"
 import { clientFor, engramindConnection, webhookUrlOf, writeEngramindSecrets, type EngramindConnection } from "./client"
 import { ensureChannel, ensureSubscription } from "./channels"
 import { ENGRAMIND_STATE_ID, EngramindState, type BootstrapStepRecord } from "./models"
@@ -157,7 +158,7 @@ async function ensureCompanyChannels(client: EngramindClient, renew: () => Promi
         if (index > 0 && index % 20 === 0) await renew()
         const id = String(company._id)
         try {
-            counts[await ensureChannel(companyChannel(id), { name: companyChannelName(company.nome), description: `Instruções que o Agente Atendente segue na empresa ${company.nome}.` }, { force: true, client })]++
+            counts[await ensureChannel(companyChannel(id), { name: companyChannelName(companyDisplayName(company.nome)), description: `Instruções que o Agente Atendente segue na empresa ${companyDisplayName(company.nome)}.` }, { force: true, client })]++
         } catch (error) {
             failures.push(id)
             engramindLog.warn({ companyId: id, err: messageOf(error) }, "[engramind] canal da empresa não configurado")

@@ -10,7 +10,7 @@ import { integrationChannel } from "@/lib/pusher/channel-names"
 import { getAiProvider, transcriptionModesOf, type AiModelDto, type AiProviderId, type AiProviderStatusDto } from "@/lib/ai/providers"
 import { transcriptionModelOptions, type TranscriptionModelOption } from "../utils/transcription-models"
 import { unwrapApi } from "@/features/clients/hooks/useClients"
-import { AI_FEATURE_LABELS, AI_FEATURE_UPDATED_EVENT, AI_MEMORIES_UPDATED_EVENT, GARIMPEIRO_AI_FEATURES, type AiFeatureId } from "../constants"
+import { AI_FEATURE_LABELS, AI_FEATURE_UPDATED_EVENT, GARIMPEIRO_AI_FEATURES, type AiFeatureId } from "../constants"
 import type { AiFeatureDto, AiFeatureSettingsOf } from "../types"
 
 export const aiKeys = {
@@ -18,7 +18,6 @@ export const aiKeys = {
     models: (provider: AiProviderId) => ["ai", "models", provider] as const,
     usage: (provider: AiProviderId) => ["ai", "usage", provider] as const,
     feature: (feature: AiFeatureId) => ["ai", "feature", feature] as const,
-    globalMemories: ["ai", "memories", "global"] as const,
 }
 
 type SettingsOf<F extends AiFeatureId> = AiFeatureSettingsOf<F>
@@ -90,7 +89,7 @@ export function useSaveAiFeature<F extends AiFeatureId>(feature: F, options: { s
     })
 }
 
-/** Tempo real (canal da integração `ai`): outra pessoa salvou um uso de IA ou as memórias globais. */
+/** Tempo real (canal da integração `ai`): outra pessoa salvou um uso de IA (as memórias têm o tempo real do universo). */
 export function useAiFeatureRealtime() {
     const queryClient = useQueryClient()
     useEffect(() => {
@@ -103,12 +102,9 @@ export function useAiFeatureRealtime() {
             // A disponibilidade dos subagentes depende do interruptor global do Garimpeiro.
             if (payload.feature === "garimpeiro") for (const feature of GARIMPEIRO_AI_FEATURES) void queryClient.invalidateQueries({ queryKey: aiKeys.feature(feature) })
         }
-        const onMemories = () => void queryClient.invalidateQueries({ queryKey: aiKeys.globalMemories })
         channel.bind(AI_FEATURE_UPDATED_EVENT, onFeature)
-        channel.bind(AI_MEMORIES_UPDATED_EVENT, onMemories)
         return () => {
             channel.unbind(AI_FEATURE_UPDATED_EVENT, onFeature)
-            channel.unbind(AI_MEMORIES_UPDATED_EVENT, onMemories)
             releaseChannel(name)
         }
     }, [queryClient])

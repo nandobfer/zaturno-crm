@@ -191,4 +191,29 @@ describe('webhook', () => {
     await handleWebhook(request({ id: 'ev1', type: 'memory.updated', channel: `zaturno/empresas/${A}` }))
     expect(mocks.publishCompanyEvent).not.toHaveBeenCalled()
   })
+
+  it('memory.* dos canais do assistente avisa a integração de IA com o escopo (ZC-36)', async () => {
+    await handleWebhook(request({ id: 'ev4', type: 'memory.created', channel: 'zaturno/assistente/global' }))
+    expect(mocks.publishToChannels).toHaveBeenCalledWith(['private-integration-ai'], 'ai-memories-updated', { escopo: 'assistente-global' })
+    await handleWebhook(request({ id: 'ev5', type: 'memory.updated', channel: `zaturno/assistente/empresas/${A}` }))
+    expect(mocks.publishToChannels).toHaveBeenCalledWith(['private-integration-ai'], 'ai-memories-updated', { escopo: 'assistente-empresa' })
+  })
+
+  it('memory.created recalcula as similares da memória no cache (ZC-36)', async () => {
+    env.values.agentToken = env.fake.provisionAgent()
+    const m1 = env.fake.seedMemory(`zaturno/empresas/${A}`, 'Primeira memória.')
+    const m2 = env.fake.seedMemory(`zaturno/empresas/${A}`, 'Segunda memória.')
+    env.fake.state.similar.set(m1, [{ id: m2, channel: `zaturno/empresas/${A}`, score: 0.8 }])
+    await handleWebhook(request({ id: 'ev6', type: 'memory.created', channel: `zaturno/empresas/${A}`, memory_ids: [m1] }))
+    expect(env.collections.related.rows.find((row) => row._id === m1)).toMatchObject({ companyId: A, related: [{ id: m2, score: 0.8 }] })
+  })
+})
+
+describe('nomes dos canais sem ids (ZC-36)', () => {
+  it('canal antigo com o id no nome é renomeado na configuração automática', async () => {
+    env.fake.state.channels.set(companyChannel(A), { slug: companyChannel(A), name: `Agente Atendente · ${A}`, description: null, archived_at: null })
+    await runBootstrap('system:test')
+    expect(env.fake.state.channels.get(companyChannel(A))!.name).toContain('Acme')
+    expect(env.fake.state.channels.get(companyChannel(A))!.name).not.toContain(A)
+  })
 })

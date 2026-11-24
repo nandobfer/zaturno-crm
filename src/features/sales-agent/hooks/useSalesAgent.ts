@@ -15,7 +15,6 @@ import type { SimulateInput, SimulateResult } from "../services/simulator-servic
 export const salesAgentKeys = {
     settings: (slug: string) => ["sales-agent", slug, "settings"] as const,
     cards: (slug: string) => ["sales-agent", slug, "cards"] as const,
-    memories: (slug: string) => ["sales-agent", slug, "memories"] as const,
 }
 
 export function useSalesAgentSettings() {

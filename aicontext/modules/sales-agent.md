@@ -405,8 +405,9 @@ primeira memória do contato. Só o agente cria, pelas ferramentas; cada uma ger
 "Nova memória · {resumo}" / "Memória atualizada · …" / "Memória removida · …" (o resumo é o título
 da memória no Engramind). Até 20 ativas por contato (ao criar a 21ª, a menos recente é arquivada,
 inclusive quando a criação chega pela fila de pendências).
-Com `conversations.contact_memories` a equipe edita (texto como escrito) e exclui (arquiva); sem
-ela, só lê.
+Com `conversations.contact_memories` a equipe edita (texto como escrito), ativa/desativa, fixa,
+move entre os contatos do cliente e exclui de vez, pelo universo do agente; sem ela, só lê (ações
+desabilitadas e 403 no servidor). A equipe não cria memória do contato (só o agente).
 
 - **No prompt**: o bloco do canal do contato (formato `tagged` do Engramind, linhas `#m_…: texto`)
   entra na seção "Memórias do contato" do prompt do turno; o global + o da empresa entram em
@@ -418,13 +419,16 @@ ela, só lê.
   criação ganha o id `pendente:<chave>`, aceito pelas próprias ferramentas) e são entregues pela
   rotina `engramind-entregar-pendencias` quando ele volta. A equipe recebe 503 acionável.
 
-- **Onde aparecem** (bloco **Memórias do agente**, `AgentMemoriesSection`, que reutiliza o
-  `MemoryList`): no painel lateral do Atendimento (as do contato da conversa, com estado vazio) e
-  nas fichas do lead (`/[slug]/funil/{cliente}`), do cliente (`/[slug]/clientes/{cliente}`) e na
-  ficha lateral (`ClientAgentMemories`: as de todos os contatos do cliente, com o nome do contato
-  quando há mais de um; o bloco só aparece quando há memórias e entra/sai animado), logo abaixo de
-  **Memórias do vendedor**.
-- **API da ficha**: `GET /api/{slug}/clients/{id}/contact-memories` (`clients.view`, cliente no
+- **Onde aparecem** (bloco **Memórias do agente**, o universo do agente `AgentMemoryUniverseCard` na variante
+  compacta — ZC-36, ver `engramind.md`): no painel lateral do Atendimento (`ContactMemoriesSection`: o canal do
+  contato da conversa, com estado vazio) e nas fichas do lead (`/[slug]/funil/{cliente}`), do cliente
+  (`/[slug]/clientes/{cliente}`) e na ficha lateral (`ClientAgentMemories`: os canais de todos os contatos do
+  cliente, cada um com a sua cor e o nome do contato na legenda; o bloco só aparece quando há memórias ativas e
+  entra/sai animado), logo abaixo de **Memórias do vendedor**. Título, contagem de ativas e descrição continuam.
+- **Proxy do universo**: `/api/{slug}/agent-memory/conversa/{id}/…` (`conversations.view` + conversa no escopo) e
+  `/api/{slug}/agent-memory/cliente/{id}/…` (`clients.view` + cliente no escopo); escrita com
+  `conversations.contact_memories`, teto de 20 ativas ao reativar ou mover. Auditoria `MemoriaContato`.
+- **API da ficha** (ferramentas do MCP e do assistente): `GET /api/{slug}/clients/{id}/contact-memories` (`clients.view`, cliente no
   escopo — senão 404); `PATCH`/`DELETE .../contact-memories/{memoryId}`
   (`conversations.contact_memories`; memória de contato de outro cliente → 404). Auditoria
   `MemoriaContato`.

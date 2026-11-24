@@ -136,3 +136,37 @@ const schema = new Schema<IPendingWrite>(
 schema.index({ failed: 1, createdAt: 1 })
 
 export const PendingWrite: Model<IPendingWrite> = (models.EngramindPendingWrite as Model<IPendingWrite>) ?? model<IPendingWrite>("EngramindPendingWrite", schema)
+
+// ── Similares das memórias (ZC-36) ──────────────────────────────────────────
+
+/**
+ * `engramind_related_memories`: as similares de cada memória dos canais do CRM (`_id` = id da memória), lidas do
+ * `similar` de `GET /v1/memories/{id}` (nunca de `/v1/hints`), para as arestas e o agrupamento dos universos.
+ * Guarda só ids, canal e notas (nunca o texto). `companyId` = empresa do canal (`null` no global e nas pessoas).
+ */
+export interface IEngramindRelatedMemory {
+    _id: string
+    channel: string
+    companyId: string | null
+    related: { id: string; score: number }[]
+    memoryVersion: number | null
+    computedAt: Date | null
+    failedAt: Date | null
+}
+
+const relatedSchema = new Schema<IEngramindRelatedMemory>(
+    {
+        _id: { type: String, required: true },
+        channel: { type: String, required: true, index: true },
+        companyId: { type: String, default: null, index: true },
+        related: { type: [{ _id: false, id: String, score: Number }], default: [] },
+        memoryVersion: { type: Number, default: null },
+        computedAt: { type: Date, default: null },
+        failedAt: { type: Date, default: null },
+    },
+    { collection: "engramind_related_memories", versionKey: false },
+)
+relatedSchema.index({ "related.id": 1 })
+
+export const EngramindRelatedMemory: Model<IEngramindRelatedMemory> =
+    (models.EngramindRelatedMemory as Model<IEngramindRelatedMemory>) ?? model<IEngramindRelatedMemory>("EngramindRelatedMemory", relatedSchema)

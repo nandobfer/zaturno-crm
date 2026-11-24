@@ -32,15 +32,23 @@ export async function ensureSubscription(client: EngramindClient, target: string
     }
 }
 
-/** Canal que o app criou ao assinar: nome pt-BR e restaurado se estiver arquivado. */
+/** Nome gravado com um ObjectId (versões antigas caíam no id quando faltava o nome): é renomeado (ZC-36). */
+const HAS_OBJECT_ID = /[a-f0-9]{24}/i
+
+async function rename(client: EngramindClient, slug: string, name: string, description: string | null): Promise<void> {
+    await client.call("PATCH", `/v1/channels/${encodeURIComponent(slug)}`, { body: { name, description } }).catch((error: unknown) => {
+        engramindLog.warn({ channel: slug, err: messageOf(error) }, "[engramind] nome do canal não atualizado")
+    })
+}
+
+/** Canal que o app criou ao assinar: nome pt-BR e restaurado se estiver arquivado; nome com id é corrigido. */
 export async function tidyChannel(client: EngramindClient, slug: string, name: string, description: string | null, channelCreated: boolean): Promise<"created" | "restored" | "exists"> {
     if (channelCreated) {
-        await client.call("PATCH", `/v1/channels/${encodeURIComponent(slug)}`, { body: { name, description } }).catch((error: unknown) => {
-            engramindLog.warn({ channel: slug, err: messageOf(error) }, "[engramind] nome do canal não atualizado")
-        })
+        await rename(client, slug, name, description)
         return "created"
     }
     const channel = await client.channels.get(slug)
+    if (HAS_OBJECT_ID.test(channel.name ?? "") && !HAS_OBJECT_ID.test(name)) await rename(client, slug, name, description)
     if (channel.archived_at) {
         await client.channels.restore(slug)
         return "restored"
