@@ -6,6 +6,7 @@ import { publishCompanyEvent } from "@/lib/pusher/channels"
 import { loggerFor } from "@/lib/logger"
 import { WHATSAPP_NOT_CONFIGURED, WHATSAPP_NUMBER_INACTIVE } from "@/features/whatsapp/constants"
 import { recipientKey } from "./send-state"
+import { completeAcceptedRecipient } from "./accepted-recipient"
 
 /** Status de campanha com envios ainda por fazer. */
 export const DISPATCHING_STATUSES = ["agendada", "em_disparo", "pausada"] as const
@@ -51,10 +52,11 @@ export async function failPendingCampaignsOfNumber(companyId: string, numberId: 
             const attempt = await WhatsAppSendAttempt.findOne({ companyId: companyObjectId, idempotencyKey: key, state: "completed", "result.status": "sent" })
                 .select({ result: 1, updatedAt: 1 }).lean()
             const providerMessageId = attempt?.result?.providerMessageId
-            await CampaignRecipient.updateOne(
+            const reconciled = await CampaignRecipient.updateOne(
                 { ...pending, _id: recipient._id, "envio.reservadoAte": recipient.envio?.reservadoAte, "envio.seq": recipient.envio?.seq ?? null },
                 { $set: providerMessageId ? { status: "enviado", providerMessageId, enviadoEm: attempt.updatedAt, falha: null, "envio.chave": key, "envio.reservadoAte": null, "envio.tentativas": (recipient.envio?.tentativas ?? 0) + 1 } : { ...failed, "envio.reservadoAte": null } },
             )
+            if (providerMessageId && reconciled.modifiedCount) await completeAcceptedRecipient(companyObjectId, recipient._id, providerMessageId, attempt.updatedAt)
         }
         if (await CampaignRecipient.countDocuments(pending)) continue
         const done = await Campaign.updateOne(

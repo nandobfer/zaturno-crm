@@ -48,18 +48,19 @@ export type StatusOutcome = "updated" | "unchanged" | "not_found" | "ignored"
 const dbg = integrationDebug("meta")
 
 /** O aceite pode ter sido persistido antes de o motor vincular o identificador ao destinatário. */
-async function linkAcceptedRecipient(companyId: Types.ObjectId, event: StatusEvent): Promise<void> {
+async function linkAcceptedRecipient(companyId: Types.ObjectId, event: StatusEvent): Promise<{ recipientId: string; sentAt: Date } | null> {
     const attempt = await WhatsAppSendAttempt.findOne({
         companyId, phoneNumberId: event.phoneNumberId, state: "completed", "result.status": "sent", "result.providerMessageId": event.id,
         idempotencyKey: /^campaign:/,
     }).select({ idempotencyKey: 1, updatedAt: 1 }).lean()
     const key = attempt && /^campaign:([0-9a-f]{24}):([0-9a-f]{24}):(\d+)$/.exec(attempt.idempotencyKey)
-    if (!attempt || !key) return
+    if (!attempt || !key) return null
     const [, campaignId, recipientId, seq] = key
-    await CampaignRecipient.updateOne(
+    const linked = await CampaignRecipient.updateOne(
         { companyId, campaignId, _id: recipientId, providerMessageId: null, status: "pendente", "envio.seq": Number(seq) },
-        { $set: { providerMessageId: event.id, enviadoEm: attempt.updatedAt, "envio.chave": attempt.idempotencyKey } },
+        { $set: { providerMessageId: event.id, enviadoEm: attempt.updatedAt, "envio.chave": attempt.idempotencyKey, "envio.reservadoAte": null } },
     )
+    return linked.modifiedCount ? { recipientId: recipientId!, sentAt: attempt.updatedAt } : null
 }
 
 async function applyToRecipient(companyId: Types.ObjectId, event: StatusEvent, next: TrackedStatus, failure: ReturnType<typeof classifyMetaFailure> | null): Promise<boolean> {
@@ -70,8 +71,9 @@ async function applyToRecipient(companyId: Types.ObjectId, event: StatusEvent, n
     const filter: Record<string, unknown> = { companyId, providerMessageId: event.id, status: { $in: RECIPIENT_FROM[next] } }
     const advance = () => CampaignRecipient.findOneAndUpdate(filter, { $set }, { returnDocument: "after" }).lean()
     let recipient = await advance()
+    let linked: { recipientId: string; sentAt: Date } | null = null
     if (!recipient && !(await CampaignRecipient.exists({ companyId, providerMessageId: event.id }))) {
-        await linkAcceptedRecipient(companyId, event)
+        linked = await linkAcceptedRecipient(companyId, event)
         recipient = await advance()
     }
     // Cobrança da Meta (ZC-37, custo real): o primeiro status com `pricing` vale, mesmo fora de ordem (sem filtro de status).
@@ -82,6 +84,14 @@ async function applyToRecipient(companyId: Types.ObjectId, event: StatusEvent, n
         )
     }
     if (recipient) await publishCompanyEvent({ companyId: String(companyId), filialId: null, event: "campaign-updated", payload: { campaignId: String(recipient.campaignId) } })
+    // O motor não verá mais este destinatário (deixou de estar pendente): a conversa e o lead são registrados aqui.
+    if (linked) {
+        const { recipientId, sentAt } = linked
+        const { completeAcceptedRecipient } = await import("@/features/campaigns/dispatch/accepted-recipient")
+        await completeAcceptedRecipient(companyId, recipientId, event.id, sentAt).catch((error: unknown) =>
+            loggerFor({ companyId: String(companyId) }).error({ err: error, recipientId }, "[whatsapp] Falha ao registrar o envio recuperado da campanha"),
+        )
+    }
     return Boolean(recipient)
 }
 

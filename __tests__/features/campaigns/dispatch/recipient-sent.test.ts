@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   evaluate: vi.fn(),
   reserve: vi.fn(),
   publishTo: vi.fn(),
+  storedRecipient: null as Record<string, unknown> | null,
+  storedCampaign: null as Record<string, unknown> | null,
 }))
 
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
@@ -25,13 +27,18 @@ vi.mock('@/lib/db/models/Conversation', () => ({
 }))
 vi.mock('@/lib/db/models/Message', () => ({ Message: { create: mocks.messageCreate } }))
 vi.mock('@/lib/db/models/Client', () => ({ Client: { findOne: () => ({ select: () => ({ lean: async () => mocks.client }) }) } }))
-vi.mock('@/lib/db/models/CampaignRecipient', () => ({ CampaignRecipient: { updateOne: mocks.recipientUpdate } }))
+vi.mock('@/lib/db/models/CampaignRecipient', () => ({ CampaignRecipient: { updateOne: mocks.recipientUpdate, findOne: () => ({ lean: async () => mocks.storedRecipient }) } }))
+vi.mock('@/lib/db/models/Campaign', () => ({ Campaign: { findOne: () => ({ lean: async () => mocks.storedCampaign }) } }))
+vi.mock('@/features/whatsapp/templates/template-service', () => ({ findSentTemplate: vi.fn(async () => ({ templateId: 't1' })) }))
+vi.mock('@/features/campaigns/services/dispatch-data', () => ({ loadRecipientContexts: vi.fn(async () => [{ data: { contato: { nome: 'Ana' } } }]) }))
+vi.mock('@/features/campaigns/dispatch/message-builder', () => ({ buildCampaignBase: vi.fn(async () => ({})), renderFor: () => 'Olá Ana' }))
 vi.mock('@/features/conversations/services/conversation-events', () => ({ publishToConversation: mocks.publishTo, publishConversationUpdated: vi.fn() }))
 vi.mock('@/features/conversations/services/conversation-assignment', () => ({ evaluateConversationOwner: mocks.evaluate }))
 vi.mock('@/features/conversations/services/campaign-reservation', () => ({ reserveForCampaign: mocks.reserve }))
 vi.mock('@/features/funnel/services/lead-creation-service', () => ({ createLead: mocks.createLead }))
 
 import { applyRecipientSent } from '@/features/campaigns/dispatch/recipient-sent'
+import { completeAcceptedRecipient } from '@/features/campaigns/dispatch/accepted-recipient'
 import { getFunnelBoard } from '@/features/funnel/services/funnel-board-service'
 import { DEFAULT_FUNNEL_BOARD } from '@/features/funnel/board'
 
@@ -74,6 +81,16 @@ describe('destinatário enviado pelo motor', () => {
     await applyRecipientSent({ campaign: campaign as never, recipient: recipient() as never, providerMessageId: 'wamid.3', texto: 'Olá', sentAt })
     expect(getFunnelBoard).toHaveBeenCalledWith(String(COMPANY))
     expect(mocks.createLead).toHaveBeenCalledWith(expect.objectContaining({ etapa: 'col-campanha', origem: 'campanha' }))
+  })
+
+  it('envio recuperado pela tentativa aceita (webhook ou retomada): registra a mensagem na conversa e cria o lead, sem reenviar', async () => {
+    const stored = recipient({ campaignId: campaign._id, providerMessageId: 'wamid.aceito', status: 'entregue' })
+    mocks.storedRecipient = stored
+    mocks.storedCampaign = { ...campaign, whatsappNumberId: new Types.ObjectId() }
+    await completeAcceptedRecipient(COMPANY, stored._id, 'wamid.aceito', sentAt)
+    expect(mocks.messageCreate).toHaveBeenCalledWith(expect.objectContaining({ canalMessageId: 'wamid.aceito', campanhaId: campaign._id, enviadaEm: sentAt, conteudo: expect.objectContaining({ texto: 'Olá Ana' }) }))
+    expect(mocks.createLead).toHaveBeenCalledWith(expect.objectContaining({ origem: 'campanha', campanhaOrigemId: campaign._id }))
+    expect(mocks.recipientUpdate).toHaveBeenCalledWith({ _id: stored._id }, { $set: expect.objectContaining({ leadId: expect.anything(), messageId: expect.anything() }) })
   })
 
   it('conversa que já tem responsável não muda de dono; destinatário com lead mantém o lead', async () => {

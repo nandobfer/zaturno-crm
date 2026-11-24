@@ -14,7 +14,7 @@ import { integrationDebug } from "@/lib/integrations/debug"
 import { TEMPLATE_LANGUAGE, type MediaRegisterData, type MediaUploadUrlData, type TemplateFormData } from "@/features/settings/schemas/whatsapp-template.schema"
 import type { TemplateMediaDto, TemplateMediaUploadUrlDto, TemplateRejectionDetails, WhatsAppTemplateDto, WhatsAppTemplateListDto } from "@/features/settings/types"
 import { WHATSAPP_NOT_CONFIGURED_MESSAGE, WHATSAPP_TEMPLATES_EVENT } from "../constants"
-import { requireCompanyNumber, resolveCompanyNumber, setNumberStatus, type NumberCredentials } from "../numbers/credentials"
+import { loadNumber, requireCompanyNumber, resolveCompanyNumber, setNumberStatus, type NumberCredentials } from "../numbers/credentials"
 import { graphRequest, type GraphError, type GraphResult } from "../meta/graph-client"
 import { classifyMetaFailure, failureMessage } from "../meta/failure-classifier"
 import { decodeMetaComponents, formToMetaComponents, toQualityScore, toTemplateCategory, toTemplateDto, toTemplateStatus, type TemplateRecordView } from "./codec"
@@ -405,4 +405,12 @@ export async function findApprovedCompanyTemplate(companyId: string, numberId: s
     const { number } = resolution
     const doc = (await WhatsAppTemplate.findOne({ templateId, wabaId: number.wabaId, status: "APPROVED" }).lean()) as IWhatsAppTemplate | null
     return doc ? { dto: toTemplateDto(recordView(doc), companyId), number } : null
+}
+
+/** Template de um envio já aceito pela Meta: vale mesmo com o número desativado depois do envio (só para registrar o texto). */
+export async function findSentTemplate(companyId: string, numberId: string | null | undefined, templateId: string): Promise<WhatsAppTemplateDto | null> {
+    const number = await loadNumber(companyId, numberId ?? null)
+    if (!number) return null
+    const doc = (await WhatsAppTemplate.findOne({ templateId, wabaId: number.wabaId }).lean()) as IWhatsAppTemplate | null
+    return doc ? toTemplateDto(recordView(doc), companyId) : null
 }

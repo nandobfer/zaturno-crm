@@ -43,7 +43,11 @@ vi.mock('@/lib/db/models/WhatsAppSendAttempt', () => ({
 }))
 vi.mock('@/features/whatsapp/numbers/credentials', async () => (await import('../../../helpers/whatsapp-numbers')).numberCredentialsMock(() => mocks.number as never))
 vi.mock('@/features/whatsapp/idempotency/send-attempts', () => ({ templateRecipientsLast24h: vi.fn(async () => mocks.used24h) }))
-vi.mock('@/features/whatsapp/templates/template-service', () => ({ findApprovedCompanyTemplate: vi.fn(async () => mocks.template) }))
+vi.mock('@/features/whatsapp/templates/template-service', () => ({
+  findApprovedCompanyTemplate: vi.fn(async () => mocks.template),
+  // Template do envio já aceito: disponível mesmo com o número desativado.
+  findSentTemplate: vi.fn(async () => ({ templateId: 't1' })),
+}))
 vi.mock('@/features/whatsapp/outbound', () => ({ sendOutbound: mocks.sendOutbound }))
 vi.mock('@/features/campaigns/services/dispatch-data', () => ({
   channelUserIdOf: (celular: string) => `55${celular}`,
@@ -107,9 +111,15 @@ describe('motor de disparo de campanhas', () => {
     expect(await applyStatusEvent({ ...delivery, phoneNumberId: 'p2' })).toBe('not_found')
     expect(recipientsByStatus('pendente')).toHaveLength(1)
     expect(await applyStatusEvent(delivery)).toBe('updated')
+    // O webhook avançou o destinatário: ele registra a conversa e o lead, porque o motor não o verá mais.
+    expect(mocks.applyRecipientSent).toHaveBeenCalledOnce()
+    expect(mocks.applyRecipientSent).toHaveBeenCalledWith(expect.objectContaining({ providerMessageId: 'wamid.aceito', texto: 'Olá Ana', sentAt: acceptedAt, recipient: expect.objectContaining({ _id: id, status: 'entregue' }) }))
+    // Status seguinte não repete o registro.
+    expect(await applyStatusEvent({ ...delivery, status: 'read', timestamp: NOW, pricing: null })).toBe('updated')
     await tick('nova-instancia')
+    expect(mocks.applyRecipientSent).toHaveBeenCalledOnce()
     expect(mocks.sendOutbound).not.toHaveBeenCalled()
-    expect(recipientsByStatus('entregue')).toEqual([expect.objectContaining({ _id: id, providerMessageId: 'wamid.aceito', enviadoEm: acceptedAt, entregueEm: deliveredAt, cobranca: { categoria: 'MARKETING', cobravel: true } })])
+    expect(recipientsByStatus('lida')).toEqual([expect.objectContaining({ _id: id, providerMessageId: 'wamid.aceito', enviadoEm: acceptedAt, entregueEm: deliveredAt, lidaEm: NOW, cobranca: { categoria: 'MARKETING', cobravel: true } })])
     expect(stored().status).toBe('concluida')
   })
   it('retoma após interrupção entre o aceite persistido e a gravação do destinatário, sem reenviar', async () => {
@@ -129,6 +139,9 @@ describe('motor de disparo de campanhas', () => {
     expect(mocks.sendOutbound).not.toHaveBeenCalled()
     expect(recipientsByStatus('enviado')).toEqual([expect.objectContaining({ _id: first._id, enviadoEm: acceptedAt, providerMessageId: 'wamid.persistido', envio: expect.objectContaining({ chave: key, tentativas: 2 }) })])
     expect(recipientsByStatus('falha')).toEqual([expect.objectContaining({ _id: second._id, falha: expect.objectContaining({ code: 'WHATSAPP_NUMBER_INACTIVE' }) })])
+    // Conversa e lead do envio recuperado.
+    expect(mocks.applyRecipientSent).toHaveBeenCalledOnce()
+    expect(mocks.applyRecipientSent).toHaveBeenCalledWith(expect.objectContaining({ providerMessageId: 'wamid.persistido', texto: 'Olá Ana', sentAt: acceptedAt, recipient: expect.objectContaining({ _id: first._id, status: 'enviado' }), campaign: expect.objectContaining({ _id: CAMPAIGN }) }))
     expect(stored().status).toBe('concluida')
   })
   it('desativação enquanto a Meta processa preserva o aceite e não envia os demais', async () => {
