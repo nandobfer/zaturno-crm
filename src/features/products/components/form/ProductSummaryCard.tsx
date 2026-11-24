@@ -10,7 +10,8 @@ import type { ProductDto } from "../../types"
 interface ProductSummaryCardProps {
     nome: string
     sku: string
-    preco: number
+    /** `null` = sem preço (campo vazio). */
+    preco: number | null
     unidade: string
     product: ProductDto | null
     image: React.ReactNode
@@ -26,7 +27,7 @@ export function ProductSummaryCard({ nome, sku, preco, unidade, product, image }
             <div className="space-y-1">
                 <p className="truncate text-base font-semibold">{nome || "Novo produto"}</p>
                 {sku && <p className="font-mono text-xs text-muted-foreground">{sku}</p>}
-                {Number.isFinite(preco) && <PriceTag preco={preco} unidade={unidade} size="md" className="justify-start" />}
+                {typeof preco === "number" && Number.isFinite(preco) && <PriceTag preco={preco} unidade={unidade} size="md" className="justify-start" />}
             </div>
             <AnimatePresence initial={false}>
                 {vigente && (

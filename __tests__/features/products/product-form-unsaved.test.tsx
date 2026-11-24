@@ -93,12 +93,37 @@ describe('produto com alterações não salvas (#59)', () => {
     const preco = screen.getByLabelText(/Preço à vista/) as HTMLInputElement
     act(() => preco.focus())
     preco.setSelectionRange(0, preco.value.length)
-    fireEvent.keyDown(preco, { key: 'Backspace' })
+    fireEvent.keyDown(preco, { key: '0' })
     expect(preco.value).toBe('0,00')
     await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar' }).hasAttribute('disabled')).toBe(false))
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ preco: 0, ativo: true })))
-    expect(screen.queryByText(/Informe o preço do produto ativo/)).toBeNull()
+    expect(screen.queryByText(/Informe o preço/)).toBeNull()
+  })
+
+  it('critério 3 (ZC-35): apagar o preço deixa o campo vazio, que não é grátis: não salva e pede o preço', async () => {
+    render(<ProductForm product={PRODUCT} defs={[]} />)
+    const preco = screen.getByLabelText(/Preço à vista/) as HTMLInputElement
+    act(() => preco.focus())
+    preco.setSelectionRange(0, preco.value.length)
+    fireEvent.keyDown(preco, { key: 'Backspace' })
+    expect(preco.value).toBe('')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar' }).hasAttribute('disabled')).toBe(false))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(await screen.findByText('Informe o preço')).toBeTruthy()
+    expect(mocks.save).not.toHaveBeenCalled()
+  })
+
+  it('critério 3 (ZC-35): produto salvo sem preço abre com o campo vazio (não R$ 0,00) e só salva com o preço informado', async () => {
+    const semPreco = { ...PRODUCT, preco: 0, precoUf: { uf: '*', valor: null, propria: false, proximo: null } } as unknown as ProductDto
+    render(<ProductForm product={semPreco} defs={[]} />)
+    const preco = screen.getByLabelText(/Preço à vista/) as HTMLInputElement
+    expect(preco.value).toBe('')
+    typeName('Pneu 295 revisado')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar' }).hasAttribute('disabled')).toBe(false))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(await screen.findByText('Informe o preço')).toBeTruthy()
+    expect(mocks.save).not.toHaveBeenCalled()
   })
 
   it('salvar e continuar com o nome vazio mantém a pessoa na tela com o erro no campo', async () => {

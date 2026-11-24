@@ -6,7 +6,8 @@ import { isSelectableOffer, OFFER_SITUATION_LABEL } from "@/features/offers/cons
 import { useOffer } from "@/features/offers/hooks/useOffers"
 import { formatVigencia } from "@/features/offers/utils/vigencia"
 import { useProductOptions } from "@/features/products/hooks/useProducts"
-import { formatUnitPrice } from "@/features/products/price-label"
+import { allUfsPriceOn, formatStoredPrice } from "@/features/products/price-label"
+import { todayBrasilia } from "@/features/offers/pricing"
 import type { CampaignInput } from "../../../schemas"
 import { CampaignOfferPrices } from "../CampaignOfferPrices"
 import { MissingNotice, SummaryRow } from "./SummaryParts"
@@ -48,7 +49,7 @@ function SummaryProducts({ productIds }: { productIds: string[] }) {
                             <li key={product.id} className="flex flex-wrap items-baseline gap-x-2">
                                 <span>{product.nome}</span>
                                 <span className="font-mono text-xs text-muted-foreground">{product.sku}</span>
-                                <span className="font-mono tabular-nums">{formatUnitPrice(product.preco)}</span>
+                                <span className="font-mono tabular-nums">{formatStoredPrice(allUfsPriceOn(product.precosBase, todayBrasilia()))}</span>
                             </li>
                         ))}
                 </ul>

@@ -60,9 +60,12 @@ unidade (padrão `un`), preços (`precos[]`), origem, campos personalizados (`ca
   as mesmas na tela, na API da tela, nas planilhas, na API de entrada, nas ofertas, na cotação e nas
   campanhas). Preço definido = qualquer valor ≥ 0 (`isSellablePrice`); **sem preço** = `null`/ausente.
   - **Produto ativo** precisa de **Preço à vista** (Todas as UFs), que pode ser **R$ 0,00 = grátis**
-    (`activeBasePriceIssue`, `.superRefine` do `productInputSchema`). O campo do formulário começa em
-    R$ 0,00 (decisão do dono: salvar sem digitar cadastra o produto grátis; a dica diz "R$ 0,00 =
-    grátis"). Sem preço (API com `preco` nulo, planilha em branco sem preço atual, API de entrada sem o
+    (`activeBasePriceIssue`, `.superRefine` do `productInputSchema`). O campo do formulário (`MoneyInput
+    allowEmpty`) começa em R$ 0,00 no produto novo (decisão do dono: salvar sem digitar cadastra o
+    produto grátis; a dica diz "R$ 0,00 = grátis"). Apagar todos os dígitos deixa o campo **vazio** =
+    sem preço, recusado com "Informe o preço"; produto salvo sem preço abre com o campo vazio
+    (`toProductForm` lê `precoUf.valor`, não `preco`). Seletores que só têm `ProductOptionDto` mostram o
+    à vista de Todas as UFs pela linha do tempo (`allUfsPriceOn(precosBase)`): "Grátis" ou "sem preço". Sem preço (API com `preco` nulo, planilha em branco sem preço atual, API de entrada sem o
     à vista de Todas as UFs) recusa com "Informe o preço do produto ativo (R$ 0,00 = grátis)" (ou
     "Informe o preço" do schema). Negativo e o teto continuam recusados.
   - **Aba Preços** (`priceValuesRule`): o **à vista 0 = grátis** em qualquer UF (ativo ou inativo).

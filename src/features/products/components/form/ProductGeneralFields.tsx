@@ -7,7 +7,7 @@ import { TextField } from "@/components/zaturno/text-field"
 import { MoneyInput } from "@/components/crm/money-input"
 import { FormToggleCard } from "@/components/crm/toggle-card"
 import { FORM_GRID, FORM_GRID_3 } from "@/components/crm/form-grid"
-import type { ProductData } from "../../schemas"
+import type { ProductFormValues } from "./product-form-resolver"
 
 /** Dados gerais do produto (mesmo schema Zod da API). */
 export function ProductGeneralFields({ disabled }: { disabled?: boolean }) {
@@ -15,7 +15,7 @@ export function ProductGeneralFields({ disabled }: { disabled?: boolean }) {
         register,
         control,
         formState: { errors },
-    } = useFormContext<ProductData>()
+    } = useFormContext<ProductFormValues>()
 
     return (
         <div className="flex flex-col gap-4">
@@ -40,7 +40,7 @@ export function ProductGeneralFields({ disabled }: { disabled?: boolean }) {
                     <Controller
                         control={control}
                         name="preco"
-                        render={({ field }) => <MoneyInput id="product-preco" ref={field.ref} value={field.value} onChange={field.onChange} onBlur={field.onBlur} disabled={disabled} />}
+                        render={({ field }) => <MoneyInput id="product-preco" ref={field.ref} allowEmpty value={field.value} onChange={field.onChange} onBlur={field.onBlur} disabled={disabled} placeholder="Sem preço" />}
                     />
                 </Field>
             </div>

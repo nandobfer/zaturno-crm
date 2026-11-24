@@ -123,7 +123,7 @@ describe('DiscountField', () => {
 })
 
 describe('ProductPicker (busca de produtos da oferta)', () => {
-  const option = (id: string, nome: string, ativo = true) => ({ id, sku: `SKU-${id}`, nome, unidade: 'un', preco: 100, imagemUrl: null, ativo })
+  const option = (id: string, nome: string, ativo = true, valor: number | null = 100) => ({ id, sku: `SKU-${id}`, nome, unidade: 'un', preco: valor ?? 0, precosBase: [{ uf: '*', desde: '2026-01-01', valor }], precosCondicoes: {}, imagemUrl: null, ativo })
 
   it('busca no servidor, esconde os já na oferta, bloqueia inativos e escolhe pelo clique', async () => {
     mocks.get.mockResolvedValue({ data: { success: true, data: [option('p1', 'Pneu'), option('p2', 'Óleo'), option('p3', 'Filtro', false)] } })
@@ -139,6 +139,17 @@ describe('ProductPicker (busca de produtos da oferta)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Adicionar produto/ }))
     fireEvent.change(screen.getByLabelText('Buscar produto'), { target: { value: 'pneu' } })
     await waitFor(() => expect(mocks.get).toHaveBeenCalledWith('/acme/products/options', { params: { busca: 'pneu', ids: undefined } }))
+  })
+
+  it('produto grátis aparece "Grátis"; produto sem preço aparece "sem preço", não "Grátis" (ZC-35)', async () => {
+    mocks.get.mockResolvedValue({ data: { success: true, data: [option('p1', 'Brinde', true, 0), option('p2', 'Sem tabela', false, null)] } })
+    withQuery(<ProductPicker selected={new Set()} onPick={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /Adicionar produto/ }))
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(2))
+    expect(screen.getByRole('option', { name: /Brinde/ }).textContent).toContain('Grátis')
+    const semPreco = screen.getByRole('option', { name: /Sem tabela/ }).textContent
+    expect(semPreco).toContain('sem preço')
+    expect(semPreco).not.toContain('Grátis')
   })
 })
 
