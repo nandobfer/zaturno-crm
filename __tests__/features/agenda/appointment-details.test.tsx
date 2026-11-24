@@ -65,6 +65,8 @@ describe('Agenda: detalhes do compromisso', () => {
     const edit = screen.getByRole('button', { name: 'Editar compromisso' })
     expect(document.activeElement).not.toBe(edit)
     expect(document.activeElement).toBe(screen.getByRole('dialog'))
+    // Foco programático no contêiner sem o anel padrão do navegador em volta do diálogo inteiro.
+    expect(screen.getByRole('dialog').classList.contains('focus:outline-none')).toBe(true)
     expect(edit.getAttribute('data-state')).not.toBe('delayed-open')
     expect(screen.queryByRole('tooltip')).toBeNull()
   })

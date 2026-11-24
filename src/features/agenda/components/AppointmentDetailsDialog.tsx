@@ -36,7 +36,7 @@ export function AppointmentDetailsDialog({ item, onOpenChange, onEdit }: Appoint
         <Dialog open={item !== null} onOpenChange={onOpenChange}>
             {/* Foco inicial no próprio diálogo, não no lápis (o primeiro focável): senão a dica "Editar compromisso" abre sozinha. */}
             <DialogContent
-                className="max-w-lg"
+                className="max-w-lg focus:outline-none"
                 onOpenAutoFocus={(event) => {
                     event.preventDefault()
                     ;(event.currentTarget as HTMLElement | null)?.focus()
