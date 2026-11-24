@@ -30,8 +30,14 @@ vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/pusher/channels', () => ({ publishCompanyEvent: mocks.publish }))
 vi.mock('@/lib/db/models/Campaign', () => ({ get Campaign() { return mocks.campaigns } }))
-vi.mock('@/lib/db/models/CampaignRecipient', () => ({ get CampaignRecipient() { return mocks.recipients } }))
-vi.mock('@/lib/db/models/WhatsAppNumber', () => ({ WhatsAppNumber: { findById: () => ({ select: () => ({ lean: async () => mocks.stored }) }) } }))
+vi.mock('@/lib/db/models/CampaignRecipient', () => ({ get CampaignRecipient() { return { ...mocks.recipients, exists: (filter: Record<string, unknown>) => mocks.recipients.findOne(filter).lean() } } }))
+vi.mock('@/lib/db/models/WhatsAppNumber', () => ({ WhatsAppNumber: {
+  findById: () => ({ select: () => ({ lean: async () => mocks.stored }) }),
+  find: () => ({ select: () => ({ lean: async () => [{ companyId: COMPANY }] }) }),
+} }))
+vi.mock('@/lib/db/models/Message', () => ({ Message: { findOne: () => ({ lean: async () => null }) } }))
+vi.mock('@/features/proposals/services/proposal-send-service', () => ({ applyProposalDeliveryStatus: vi.fn() }))
+vi.mock('@/features/funnel/services/quote-send-service', () => ({ applyQuoteDeliveryStatus: vi.fn() }))
 vi.mock('@/lib/db/models/WhatsAppSendAttempt', () => ({
   WhatsAppSendAttempt: { findOne: (filter: { idempotencyKey: string; state?: string }) => filter.state ? mocks.attempts.findOne(filter) : ({ select: () => ({ lean: async () => (mocks.metaCodes.has(filter.idempotencyKey) ? { result: { metaCode: mocks.metaCodes.get(filter.idempotencyKey) } } : null) }) }) },
 }))
@@ -57,6 +63,7 @@ import { runCampaignDispatchTick } from '@/features/campaigns/dispatch/engine'
 import { failPendingCampaignsOfNumber } from '@/features/campaigns/dispatch/number-removed'
 import { consumeCampaignDispatch } from '@/features/campaigns/dispatch/plan-quota'
 import { PlanLimitError } from '@/features/company-plan/services/plan-limits'
+import { applyStatusEvent } from '@/features/whatsapp/status/message-status-service'
 
 const campaign = (over: Record<string, unknown> = {}) => ({
   _id: CAMPAIGN, companyId: COMPANY, whatsappNumberId: NUMBER, status: 'agendada', template: { templateId: 't1', nome: 'promo', idioma: 'pt_BR' },
@@ -85,6 +92,26 @@ beforeEach(() => {
 })
 
 describe('motor de disparo de campanhas', () => {
+  it('preserva entrega e cobrança notificadas antes do vencimento da reserva após a queda do motor', async () => {
+    const id = 'a00000000000000000000001'
+    const key = `campaign:${CAMPAIGN}:${id}:2`
+    const acceptedAt = new Date(NOW.getTime() - 180_000)
+    const deliveredAt = new Date(NOW.getTime() - 120_000)
+    mocks.campaigns = collection([campaign({ status: 'em_disparo' })])
+    mocks.recipients = collection([recipient(1, { _id: id, envio: { reservadoAte: new Date(NOW.getTime() - 60_000), seq: 2 } })])
+    mocks.attempts = collection([{ companyId: COMPANY, phoneNumberId: 'p1', idempotencyKey: key, state: 'completed', result: { status: 'sent', providerMessageId: 'wamid.aceito' }, updatedAt: acceptedAt }])
+    mocks.number = { ...mocks.number, ativo: false }
+    await failPendingCampaignsOfNumber(COMPANY, NUMBER, 'desativado', acceptedAt)
+    expect(recipientsByStatus('pendente')).toHaveLength(1)
+    const delivery = { wabaId: 'w1', phoneNumberId: 'p1', recipientId: '55', id: 'wamid.aceito', status: 'delivered', timestamp: deliveredAt, errors: [], pricing: { billable: true, category: 'marketing', pricingModel: 'PMP', type: 'regular' } }
+    expect(await applyStatusEvent({ ...delivery, phoneNumberId: 'p2' })).toBe('not_found')
+    expect(recipientsByStatus('pendente')).toHaveLength(1)
+    expect(await applyStatusEvent(delivery)).toBe('updated')
+    await tick('nova-instancia')
+    expect(mocks.sendOutbound).not.toHaveBeenCalled()
+    expect(recipientsByStatus('entregue')).toEqual([expect.objectContaining({ _id: id, providerMessageId: 'wamid.aceito', enviadoEm: acceptedAt, entregueEm: deliveredAt, cobranca: { categoria: 'MARKETING', cobravel: true } })])
+    expect(stored().status).toBe('concluida')
+  })
   it('retoma após interrupção entre o aceite persistido e a gravação do destinatário, sem reenviar', async () => {
     const acceptedAt = new Date(NOW.getTime() - 600_000)
     const expired = { reservadoAte: new Date(NOW.getTime() - 1), seq: 2, tentativas: 1 }

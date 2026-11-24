@@ -199,6 +199,12 @@ restrição) atualizam o cadastro do número de todas as empresas com ele (`acco
 
 Cadastro e reativação serializam a conferência final do limite do plano e a gravação em uma transação MongoDB, usando um documento por empresa em `whatsapp_number_plan_locks`. Uma transação interrompida não consome vaga nem deixa trava permanente. A próxima operação válida pode prosseguir; se a última vaga já foi usada, recebe 409 `PLAN_LIMIT_REACHED`. Essas operações exigem MongoDB em replica set ou cluster fragmentado, inclusive no ambiente local. A migração só remove os índices antigos depois de garantir os novos e impede a inicialização em caso de falha, permitindo nova tentativa.
 
+### Atualizar uma instalação Docker com MongoDB standalone
+
+O MongoDB é externo ao Compose. Antes de subir esta versão, agende uma janela de manutenção, faça backup verificável e pare os clientes que escrevem no banco. Converta o `mongod` existente seguindo o [procedimento oficial de conversão para replica set](https://www.mongodb.com/docs/manual/tutorial/convert-standalone-to-replica-set/): mantenha o volume de dados, configure `replication.replSetName`, preserve a autenticação (configure a autenticação interna do replica set onde aplicável) e reinicie o `mongod`. Inicialize com `rs.initiate(...)`, usando um hostname que o próprio MongoDB e os contêineres do Zaturno consigam resolver. Aguarde o primário e atualize `MONGODB_URI` com o nome do replica set, preservando banco, credenciais e opções de autenticação/TLS. Verifique os dados antes de liberar as escritas.
+
+Antes de substituir o contêiner atual, execute `node scripts/check-mongo-topology.mjs` a partir da rede da aplicação, com a URI operacional no ambiente. O Dockerfile e o Compose de desenvolvimento repetem essa verificação antes de iniciar o servidor. Se ela falhar, não implante a versão: corrija a topologia ou a conexão e repita o check. A verificação não modifica o banco nem imprime a URI.
+
 ## Testes
 
 `__tests__/features/whatsapp/**` (builder, classificador, assinatura, índice de segredos,

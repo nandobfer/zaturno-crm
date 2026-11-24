@@ -3,6 +3,7 @@ import { dbConnect } from "@/lib/db"
 import { Message, type IMessage, type MessageStatus } from "@/lib/db/models/Message"
 import { CampaignRecipient } from "@/lib/db/models/CampaignRecipient"
 import { WhatsAppNumber } from "@/lib/db/models/WhatsAppNumber"
+import { WhatsAppSendAttempt } from "@/lib/db/models/WhatsAppSendAttempt"
 import { integrationDebug } from "@/lib/integrations/debug"
 import { loggerFor } from "@/lib/logger"
 import { publishCompanyEvent } from "@/lib/pusher/channels"
@@ -46,13 +47,33 @@ export type StatusOutcome = "updated" | "unchanged" | "not_found" | "ignored"
 
 const dbg = integrationDebug("meta")
 
+/** O aceite pode ter sido persistido antes de o motor vincular o identificador ao destinatário. */
+async function linkAcceptedRecipient(companyId: Types.ObjectId, event: StatusEvent): Promise<void> {
+    const attempt = await WhatsAppSendAttempt.findOne({
+        companyId, phoneNumberId: event.phoneNumberId, state: "completed", "result.status": "sent", "result.providerMessageId": event.id,
+        idempotencyKey: /^campaign:/,
+    }).select({ idempotencyKey: 1, updatedAt: 1 }).lean()
+    const key = attempt && /^campaign:([0-9a-f]{24}):([0-9a-f]{24}):(\d+)$/.exec(attempt.idempotencyKey)
+    if (!attempt || !key) return
+    const [, campaignId, recipientId, seq] = key
+    await CampaignRecipient.updateOne(
+        { companyId, campaignId, _id: recipientId, providerMessageId: null, status: "pendente", "envio.seq": Number(seq) },
+        { $set: { providerMessageId: event.id, enviadoEm: attempt.updatedAt, "envio.chave": attempt.idempotencyKey } },
+    )
+}
+
 async function applyToRecipient(companyId: Types.ObjectId, event: StatusEvent, next: TrackedStatus, failure: ReturnType<typeof classifyMetaFailure> | null): Promise<boolean> {
     const $set: Record<string, unknown> = { status: RECIPIENT_TO[next] }
     if (next === "entregue") $set.entregueEm = event.timestamp
     if (next === "lida") $set.lidaEm = event.timestamp
     if (failure) $set.falha = { code: failure.code, motivo: failureMessage(failure), metaCode: failure.metaCode ?? null, metaTitle: failure.metaTitle ?? null }
     const filter: Record<string, unknown> = { companyId, providerMessageId: event.id, status: { $in: RECIPIENT_FROM[next] } }
-    const recipient = (await CampaignRecipient.findOneAndUpdate(filter, { $set }, { returnDocument: "after" }).lean()) as { campaignId: Types.ObjectId } | null
+    const advance = () => CampaignRecipient.findOneAndUpdate(filter, { $set }, { returnDocument: "after" }).lean()
+    let recipient = await advance()
+    if (!recipient && !(await CampaignRecipient.exists({ companyId, providerMessageId: event.id }))) {
+        await linkAcceptedRecipient(companyId, event)
+        recipient = await advance()
+    }
     // Cobrança da Meta (ZC-37, custo real): o primeiro status com `pricing` vale, mesmo fora de ordem (sem filtro de status).
     if (event.pricing) {
         await CampaignRecipient.updateOne(

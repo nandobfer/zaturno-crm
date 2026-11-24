@@ -19,13 +19,14 @@ vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/integrations/debug', () => ({ integrationDebug: () => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn() }) }))
 vi.mock('@/lib/pusher/channels', () => ({ publishCompanyEvent: mocks.publishCompany }))
 vi.mock('@/lib/db/models/WhatsAppNumber', () => ({ WhatsAppNumber: { find: () => ({ select: () => ({ lean: async () => mocks.companies }) }) } }))
+vi.mock('@/lib/db/models/WhatsAppSendAttempt', () => ({ WhatsAppSendAttempt: { findOne: () => ({ select: () => ({ lean: async () => null }) }) } }))
 vi.mock('@/lib/db/models/Message', () => ({
   Message: {
     findOne: () => ({ lean: async () => mocks.message }),
     findOneAndUpdate: (...args: unknown[]) => ({ lean: () => mocks.messageUpdate(...args) }),
   },
 }))
-vi.mock('@/lib/db/models/CampaignRecipient', () => ({ CampaignRecipient: { findOneAndUpdate: (...args: unknown[]) => ({ lean: () => mocks.recipientUpdate(...args) }), updateOne: mocks.recipientUpdateOne } }))
+vi.mock('@/lib/db/models/CampaignRecipient', () => ({ CampaignRecipient: { exists: async () => null, findOneAndUpdate: (...args: unknown[]) => ({ lean: () => mocks.recipientUpdate(...args) }), updateOne: mocks.recipientUpdateOne } }))
 vi.mock('@/features/conversations/services/conversation-events', () => ({ publishToConversation: mocks.publishToConversation, recordConversationEvent: mocks.recordConversationEvent }))
 vi.mock('@/features/proposals/services/proposal-send-service', () => ({ applyProposalDeliveryStatus: mocks.proposal }))
 vi.mock('@/features/funnel/services/quote-send-service', () => ({ applyQuoteDeliveryStatus: mocks.quote }))

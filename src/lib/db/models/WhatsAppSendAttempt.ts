@@ -65,6 +65,7 @@ const sendAttemptSchema = new Schema<IWhatsAppSendAttempt>(
 )
 
 sendAttemptSchema.index({ companyId: 1, idempotencyKey: 1 }, { unique: true })
+sendAttemptSchema.index({ companyId: 1, phoneNumberId: 1, "result.providerMessageId": 1 }, { partialFilterExpression: { "result.providerMessageId": { $type: "string" } } })
 sendAttemptSchema.index({ wabaId: 1, template: 1, createdAt: -1 })
 sendAttemptSchema.index({ purgeAt: 1 }, { expireAfterSeconds: 0 })
 

@@ -237,7 +237,9 @@ async function processCampaign(leased: ICampaign, owner: string, deadline: numbe
                 { $set: { status: "enviado", falha: null, providerMessageId: sent.providerMessageId, enviadoEm: sentAt, "envio.reservadoAte": null, "envio.tentativas": tentativas + 1, "envio.chave": key } },
                 { returnDocument: "after" },
             ).lean()) as ICampaignRecipient | null
-            if (updated) await applyRecipientSent({ campaign, recipient: updated, providerMessageId: sent.providerMessageId, texto: renderFor(base, context.data), sentAt })
+            // O webhook pode ter avançado o destinatário antes desta gravação. Não rebaixe o status.
+            const recorded = updated ?? (sent.providerMessageId ? await CampaignRecipient.findOne({ _id: recipient._id, companyId: campaign.companyId, providerMessageId: sent.providerMessageId }).lean() : null)
+            if (recorded) await applyRecipientSent({ campaign, recipient: recorded, providerMessageId: sent.providerMessageId, texto: renderFor(base, context.data), sentAt })
             result.enviados += 1
             quota -= 1
             limitacao = null
