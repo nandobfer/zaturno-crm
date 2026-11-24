@@ -47,6 +47,14 @@ const campaignRecipientSchema = new Schema(
         entregueEm: { type: Date, default: null },
         lidaEm: { type: Date, default: null },
         /**
+         * Cobrança da Meta (ZC-37, custo real): o primeiro status do webhook com `pricing` (categoria e se é cobrável).
+         * `null` em destinatário anterior à mudança: o custo conta entregue/lida na categoria do template.
+         */
+        cobranca: {
+            type: new Schema({ categoria: { type: String, default: null }, cobravel: { type: Boolean, default: false } }, { _id: false }),
+            default: null,
+        },
+        /**
          * Agente Garimpeiro congelado na APROVAÇÃO (issue #45): classe (nome e cor do momento), nota, motivo
          * da indicação (`null` = não indicado) e filial do cliente. Reclassificar a base depois não muda a
          * campanha nem o Resultado das indicações. `null` com o Garimpeiro desligado na aprovação.

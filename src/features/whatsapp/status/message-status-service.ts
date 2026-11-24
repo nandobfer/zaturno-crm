@@ -53,6 +53,13 @@ async function applyToRecipient(companyId: Types.ObjectId, event: StatusEvent, n
     if (failure) $set.falha = { code: failure.code, motivo: failureMessage(failure), metaCode: failure.metaCode ?? null, metaTitle: failure.metaTitle ?? null }
     const filter: Record<string, unknown> = { companyId, providerMessageId: event.id, status: { $in: RECIPIENT_FROM[next] } }
     const recipient = (await CampaignRecipient.findOneAndUpdate(filter, { $set }, { returnDocument: "after" }).lean()) as { campaignId: Types.ObjectId } | null
+    // Cobrança da Meta (ZC-37, custo real): o primeiro status com `pricing` vale, mesmo fora de ordem (sem filtro de status).
+    if (event.pricing) {
+        await CampaignRecipient.updateOne(
+            { companyId, providerMessageId: event.id, cobranca: null },
+            { $set: { cobranca: { categoria: event.pricing.category ? event.pricing.category.toUpperCase() : null, cobravel: event.pricing.billable } } },
+        )
+    }
     if (recipient) await publishCompanyEvent({ companyId: String(companyId), filialId: null, event: "campaign-updated", payload: { campaignId: String(recipient.campaignId) } })
     return Boolean(recipient)
 }

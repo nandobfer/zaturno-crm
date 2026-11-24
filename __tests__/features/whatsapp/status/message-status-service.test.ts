@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   message: null as Record<string, unknown> | null,
   messageUpdate: vi.fn(),
   recipientUpdate: vi.fn(),
+  recipientUpdateOne: vi.fn(),
   publishCompany: vi.fn(),
   publishToConversation: vi.fn(),
   recordConversationEvent: vi.fn(),
@@ -24,7 +25,7 @@ vi.mock('@/lib/db/models/Message', () => ({
     findOneAndUpdate: (...args: unknown[]) => ({ lean: () => mocks.messageUpdate(...args) }),
   },
 }))
-vi.mock('@/lib/db/models/CampaignRecipient', () => ({ CampaignRecipient: { findOneAndUpdate: (...args: unknown[]) => ({ lean: () => mocks.recipientUpdate(...args) }) } }))
+vi.mock('@/lib/db/models/CampaignRecipient', () => ({ CampaignRecipient: { findOneAndUpdate: (...args: unknown[]) => ({ lean: () => mocks.recipientUpdate(...args) }), updateOne: mocks.recipientUpdateOne } }))
 vi.mock('@/features/conversations/services/conversation-events', () => ({ publishToConversation: mocks.publishToConversation, recordConversationEvent: mocks.recordConversationEvent }))
 vi.mock('@/features/proposals/services/proposal-send-service', () => ({ applyProposalDeliveryStatus: mocks.proposal }))
 vi.mock('@/features/funnel/services/quote-send-service', () => ({ applyQuoteDeliveryStatus: mocks.quote }))
@@ -64,6 +65,14 @@ describe('applyStatusEvent', () => {
     expect(mocks.publishToConversation).toHaveBeenCalledWith({ _id: CONVERSATION, companyId: COMPANY }, 'message-status', { messageId: String(MESSAGE._id), status: 'entregue' })
     expect(mocks.proposal).toHaveBeenCalledWith(expect.objectContaining({ _id: MESSAGE._id, status: 'entregue' }))
     expect(mocks.quote).toHaveBeenCalledWith(expect.objectContaining({ _id: MESSAGE._id, status: 'entregue' }))
+  })
+
+  it('ZC-37: o primeiro status com pricing grava a cobrança no destinatário da campanha (categoria em maiúsculas)', async () => {
+    await applyStatusEvent({ ...event('delivered'), pricing: { billable: true, category: 'marketing', pricingModel: 'PMP', type: 'regular' } })
+    expect(mocks.recipientUpdateOne).toHaveBeenCalledWith({ companyId: COMPANY, providerMessageId: 'wamid.OUT', cobranca: null }, { $set: { cobranca: { categoria: 'MARKETING', cobravel: true } } })
+    mocks.recipientUpdateOne.mockClear()
+    await applyStatusEvent({ ...event('read'), pricing: null })
+    expect(mocks.recipientUpdateOne).not.toHaveBeenCalled()
   })
 
   it('evento fora de ordem (já lida) não muda nada', async () => {

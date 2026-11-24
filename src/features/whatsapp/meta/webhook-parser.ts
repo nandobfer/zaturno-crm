@@ -60,6 +60,8 @@ export interface StatusEvent {
     timestamp: Date
     recipientId: string | null
     errors: Array<{ code?: number; title?: string; message?: string; details?: string }>
+    /** Cobrança da mensagem (`pricing` do status, ZC-37): categoria e se é cobrável; `null` quando a Meta não manda. */
+    pricing: { billable: boolean; category: string | null; pricingModel: string | null; type: string | null } | null
 }
 
 export interface AccountEvent {
@@ -116,6 +118,7 @@ export function parseMetaWebhook(body: unknown): ParsedWebhook {
                     const id = str(status.id)
                     const name = str(status.status)
                     if (!id || !name) continue
+                    const pricing = obj(status.pricing)
                     parsed.statuses.push({
                         wabaId,
                         phoneNumberId,
@@ -133,6 +136,10 @@ export function parseMetaWebhook(body: unknown): ParsedWebhook {
                                 ...(details ? { details } : {}),
                             }
                         }),
+                        pricing:
+                            Object.keys(pricing).length > 0
+                                ? { billable: pricing.billable === true, category: str(pricing.category), pricingModel: str(pricing.pricing_model), type: str(pricing.type) }
+                                : null,
                     })
                 }
                 continue

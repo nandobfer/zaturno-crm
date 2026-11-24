@@ -356,7 +356,8 @@ lista e o detalhe usam o mesmo motor com o limite lido no servidor.
 
 ### Limite de 24 h do número (`services/channel-limit-service.ts`)
 
-- `getChannelLimit(ctx)`: lê o limite do número da empresa na Meta a cada consulta
+- `getChannelLimit(ctx, numberId)`: lê o limite do **número de envio da campanha** (ZC-37; sem número informado, o
+  único ativo) na Meta a cada consulta
   (`whatsapp_business_manager_messaging_limit` do número → `messaging_limit_tier` legado → limite da
   WABA) e guarda a leitura no cadastro do número; se a Meta não responder vale a última leitura. Sem
   número → 409 `WHATSAPP_NOT_CONFIGURED`; sem nenhuma leitura → 502 `CHANNEL_LIMIT_UNAVAILABLE`.
@@ -364,8 +365,10 @@ lista e o detalhe usam o mesmo motor com o limite lido no servidor.
   pendência no assistente (leva à Agenda; "Submeter" desabilitado) e **submeter** volta 409 sem mudar
   o status. Salvar rascunho segue funcionando. Na lista/detalhe, sem o limite o término previsto fica
   vazio e `plano: null` (a leitura não quebra).
-- `GET /api/{slug}/campaigns/channel-limit` (`campaigns.view`): `{ registrationId, numero, tier,
-  limite, fonte }` (`registrationId` = id do cadastro do número).
+- `GET /api/{slug}/campaigns/channel-limit[?numero=]` (`campaigns.view`): `{ registrationId, numero, tier,
+  limite, fonte }` (`registrationId` = id do cadastro do número). `schedule-preview` aceita `?numero=` (sem ele, o da
+  campanha gravada). Lista e detalhe leem um limite por número. No cliente, `useChannelLimit(numberId)` só consulta
+  com número escolhido e é refeito por `whatsapp-number-updated`.
 - `utils/messaging-tier.ts` (`readMessagingLimit`, `messagingTierLimit`, `messagingLimitLabel`): `TIER_<n>`/`TIER_<n>K` → número; `TIER_UNLIMITED` →
   `null`. "Canal aceita" no plano mostra o limite com "destinatários por 24 h" (ou "Sem limite").
 
@@ -380,7 +383,31 @@ lista e o detalhe usam o mesmo motor com o limite lido no servidor.
   (`conversations.md`, "Reserva da conversa da campanha"). Fica fixo a partir da aprovação, como o resto.
 - **Sem custo estimado**: a Meta não fornece tabela de preços e o CRM não guarda valor digitado
   (o campo "Custo estimado por mensagem" da empresa foi removido; migração
-  `remove-company-message-cost`). O custo real (relatório da Meta) fica fora desta entrega: no dashboard, a coluna de custo mostra "Custo real das campanhas em desenvolvimento.".
+  `remove-company-message-cost`). O custo **real** vem da Meta: seção "Custo real" abaixo.
+
+## Custo real (Meta, ZC-37 — cópia da origem com a Graph API)
+
+- **Cobrança por destinatário**: o webhook de status grava `CampaignRecipient.cobranca = { categoria, cobravel }`
+  com o primeiro `pricing` recebido. Entram no rateio os destinatários `entregue`/`lida` com `cobravel`; os
+  anteriores à mudança (sem `cobranca`) contam na categoria do template da campanha (aproximação: mensagens gratuitas
+  podem divergir da Meta).
+- **Relatório**: `pricing_analytics` da WABA do número de envio (`whatsapp/meta/pricing-analytics.ts`), diário, do
+  dia do primeiro envio ao fim do dia da conclusão (ou de hoje), dia em Brasília.
+- **Rateio** (`utils/cost-share.ts`, igual à origem): por categoria, `entregues da campanha ÷ volume do número`
+  (máx. 100%) × custo do número.
+- `getCampaignCost` (`services/campaign-cost-service.ts`) → `CampaignCostDto` (`disponivel`, `motivo`, `custo`,
+  `moeda`, `porCategoria`, `parcial` — em andamento ou concluída há menos de 24 h —, `compartilhado` — o mesmo
+  Phone ID em outra empresa —, `periodo`, `avisos`). Sem cache. Motivos: "O custo aparece depois dos primeiros
+  envios.", "O número de envio da campanha foi removido: a Meta não pode ser consultada.", número sem número de
+  exibição lido, e o limite de 12 meses da Meta. Falha da Graph → 502 `COST_REPORT_UNAVAILABLE` "Não foi possível
+  obter o custo real na Meta.".
+- `GET /api/{slug}/campaigns/{id}/cost` (`dashboard.campaigns.costs` + escopo de leitura da campanha; fora dele ou slug
+  sem acesso → 404). Ferramenta MCP `campanhas_custo_real`.
+- Tela: `CampaignCostCard` (cópia literal da origem: "Custo real (Meta)", "Atualizar", `AnimatedNumber`, linhas
+  "{categoria} · {entregues} de {volume} cobradas no número", "Parcial: a Meta consolida os valores em algumas
+  horas.", erro com "Tentar novamente") ao lado da mensagem no painel do disparo, só com `dashboard.campaigns.costs`.
+  Dashboard: `dashboard.md`.
+- Pendência: o valor real só se confirma numa WABA de verdade (não havia conta de teste nesta entrega).
 
 ## Disparo (motor do CRM — `features/campaigns/dispatch`)
 
@@ -392,8 +419,11 @@ Substitui o orquestrador externo. **Relógio**: `setInterval` de 5 s no `instrum
 Cada ciclo pega até 20 campanhas Agendadas/Em envio com início vencido e, por campanha, com **lease**
 no Mongo (`disparo.lease`, 2 min; solto só pelo dono):
 
-1. **Sem número** da empresa → pendentes falham `WHATSAPP_NOT_CONFIGURED`, a campanha conclui com
-   `disparo.motivoConclusao` (o mesmo acontece ao remover o número — `dispatch/number-removed.ts`).
+1. **Número de envio da campanha** (ZC-37) removido → pendentes falham `WHATSAPP_NOT_CONFIGURED` ("O número de
+   envio da campanha foi removido."); desativado → `WHATSAPP_NUMBER_INACTIVE` ("O número de envio da campanha foi
+   desativado."); a campanha conclui com `disparo.motivoConclusao`. Remover ou desativar o número faz o mesmo na hora
+   (`failPendingCampaignsOfNumber`, `dispatch/number-removed.ts`), só nas campanhas daquele número. O motor usa a
+   cota, o tier e a qualidade do número da campanha e a conversa do contato **nesse número**.
 2. Agendada → **Em envio** (`iniciadoEm`). Sem pendentes → **Concluída**. Na primeira entrada em disparo, a campanha
    consome do plano da empresa 1 de "Campanhas por mês" e o público inteiro de "Destinatários de campanhas por mês"
    (`dispatch/plan-quota.ts`, ZC-12, `modules/company-plan.md`); sem saldo → **pausa automática `PLAN_LIMIT`** ("Limite
@@ -616,8 +646,14 @@ envio, Pausada) em que ainda está pendente — o destinatário vira `excluido` 
 
 ## Etapa WhatsApp (template da campanha)
 
+- **Número de envio** (ZC-37): seletor "Número de envio" no topo (`WhatsAppNumberPicker`: abas até 4 números, lista
+  acima; um só = texto), com o primeiro ativo já escolhido em rascunho novo. `Campaign.whatsappNumberId` faz parte do
+  input, é conferido (ativo e da empresa) ao salvar, submeter e aprovar e **fica fixo a partir da aprovação** (a
+  alteração #293 não troca o número). Desativado → 409 `WHATSAPP_NUMBER_INACTIVE` "O número de envio da campanha está
+  desativado."; sem número → pendência "Escolha o número de envio.". Trocar para um número de outra WABA limpa o
+  template, com aviso. Resumo e detalhe mostram o número (`CampaignNumberLabel`).
 - **Templates**: `listApprovedTemplates`/`listCampaignTemplates` devolvem os aprovados de
-  Marketing/Utilidade da WABA do número da empresa (`whatsapp.md`, "Templates"). Sem número: lista
+  Marketing/Utilidade da WABA do número de envio (`?numero=`; `whatsapp.md`, "Templates"). Sem número: lista
   vazia com `syncError: "O WhatsApp não está configurado para esta empresa."` e `numero: "—"` — a
   etapa mostra o aviso e nenhuma campanha passa em "Template" ao submeter (`TEMPLATE_UNAVAILABLE`). A
   etapa não cria, edita nem exclui templates (isso é em Configurações › WhatsApp).

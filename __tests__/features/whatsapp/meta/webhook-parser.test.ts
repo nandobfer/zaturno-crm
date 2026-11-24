@@ -15,8 +15,16 @@ describe('parseMetaWebhook', () => {
     )
     expect(parsed.messages).toEqual([{ wabaId: 'W1', phoneNumberId: 'P1', displayPhoneNumber: '554140000000', profileName: 'Ana', message: expect.objectContaining({ id: 'wamid.IN' }) }])
     expect(parsed.statuses).toEqual([
-      { wabaId: 'W1', phoneNumberId: 'P1', id: 'wamid.OUT', status: 'failed', timestamp: new Date(1749416390 * 1000), recipientId: '5541999', errors: [{ code: 131047, title: 'Re-engagement', details: 'Janela fechada' }] },
+      { wabaId: 'W1', phoneNumberId: 'P1', id: 'wamid.OUT', status: 'failed', timestamp: new Date(1749416390 * 1000), recipientId: '5541999', errors: [{ code: 131047, title: 'Re-engagement', details: 'Janela fechada' }], pricing: null },
     ])
+  })
+
+  it('ZC-37: status com pricing traz a categoria e se é cobrável', () => {
+    const parsed = parseMetaWebhook(change('messages', {
+      metadata: { phone_number_id: 'P1' },
+      statuses: [{ id: 'wamid.X', status: 'delivered', timestamp: '1749416390', pricing: { billable: true, category: 'marketing', pricing_model: 'PMP', type: 'regular' } }],
+    }))
+    expect(parsed.statuses[0]!.pricing).toEqual({ billable: true, category: 'marketing', pricingModel: 'PMP', type: 'regular' })
   })
 
   it('eventos de template (status com motivo legível, qualidade, categoria) e de conta', () => {
