@@ -65,6 +65,20 @@ describe('Agenda: arrastar para outro horário', () => {
     expect(RESCHEDULE_FAILED_MESSAGE).toBe('Não foi possível reagendar. Tente de novo.')
     expect(queryClient.getQueryData<AppointmentListResponse>(key)!.items[0]).toMatchObject({ data: '2026-10-23', inicio: '14:00', fim: '15:00' })
   })
+
+  it('ajustar só o fim pela borda: a nova duração entra na hora e volta à anterior se não gravar', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+    queryClient.setQueryData<AppointmentListResponse>(key, { items: [appointment()], visao: 'minha', podeVerEquipe: false })
+    let reject: (error: Error) => void = () => {}
+    mocks.post.mockReturnValue(new Promise((_resolve, fail) => (reject = fail)))
+    const { result } = renderHook(() => useRescheduleAppointment(), { wrapper: wrapper(queryClient) })
+    act(() => result.current.mutate({ item: appointment(), data: { data: '2026-10-23', inicio: '14:00', fim: '16:15' } }))
+    await vi.waitFor(() => expect(queryClient.getQueryData<AppointmentListResponse>(key)!.items[0]).toMatchObject({ inicio: '14:00', fim: '16:15', fimEm: '2026-10-23T19:15:00.000Z' }))
+    await vi.waitFor(() => expect(mocks.post).toHaveBeenCalledWith('/acme/appointments/a1/reschedule', { data: '2026-10-23', inicio: '14:00', fim: '16:15' }))
+    await act(async () => reject(new Error('falhou')))
+    await vi.waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(RESCHEDULE_FAILED_MESSAGE))
+    expect(queryClient.getQueryData<AppointmentListResponse>(key)!.items[0]).toMatchObject({ inicio: '14:00', fim: '15:00' })
+  })
 })
 
 describe('Tarefas: concluir com resposta otimista', () => {

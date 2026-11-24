@@ -25,6 +25,11 @@ export function timeOf(totalMinutes: number): string {
     return `${String(Math.floor(clamped / 60)).padStart(2, "0")}:${String(clamped % 60).padStart(2, "0")}`
 }
 
+/** Minutos desde a meia-noite de Brasília (UTC-3 fixo) no instante `now`. */
+export function brasiliaMinutes(now: Date): number {
+    return (now.getUTCHours() * 60 + now.getUTCMinutes() - 3 * 60 + 24 * 60) % (24 * 60)
+}
+
 /** Dia (`YYYY-MM-DD`) somado de `days` dias. */
 export function shiftDay(day: string, days: number): string {
     return format(addDays(parseISO(day), days), "yyyy-MM-dd")

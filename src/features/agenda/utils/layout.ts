@@ -56,6 +56,36 @@ export function shiftedSlot(inicio: string, fim: string, deltaMinutes: number): 
     return { inicio: timeOf(next), fim: timeOf(next + duration) }
 }
 
+/** Maior fim permitido ao esticar: 22h, ou o fim já gravado quando ele passa da grade (nunca o encurta sozinho). */
+function maxEndOf(fim: string): number {
+    return Math.max(AGENDA_END_HOUR * 60, minutesOf(fim))
+}
+
+/**
+ * Novo fim depois de esticar/encolher `deltaMinutes` pela borda inferior: passos de 15 minutos a
+ * partir do fim atual, mínimo de 1 slot depois do início e até 22h. Sem passo inteiro, devolve o
+ * próprio fim.
+ */
+export function resizedEnd(inicio: string, fim: string, deltaMinutes: number): string {
+    const snapped = Math.round(deltaMinutes / AGENDA_SLOT_MINUTES) * AGENDA_SLOT_MINUTES
+    if (snapped === 0) return fim
+    const min = minutesOf(inicio) + AGENDA_SLOT_MINUTES
+    const next = Math.max(min, Math.min(maxEndOf(fim), minutesOf(fim) + snapped))
+    return timeOf(next)
+}
+
+/**
+ * Altura contínua (sem degraus) do bloco enquanto a borda é arrastada `deltaPx`: entre a altura de
+ * 1 slot (com o piso de `minPx`) e a altura até 22h.
+ */
+export function resizePreviewHeight(inicio: string, fim: string, deltaPx: number, hourPx: number, minPx = 20): number {
+    const start = minutesOf(inicio)
+    const base = ((minutesOf(fim) - start) / 60) * hourPx
+    const min = Math.max(minPx, (AGENDA_SLOT_MINUTES / 60) * hourPx)
+    const max = Math.max(min, ((maxEndOf(fim) - start) / 60) * hourPx)
+    return Math.max(min, Math.min(max, base + deltaPx))
+}
+
 /** Horário (encaixado) a partir da posição vertical na grade. */
 export function slotAt(offsetPx: number, hourPx: number): string {
     const minutes = AGENDA_START_HOUR * 60 + (offsetPx / hourPx) * 60

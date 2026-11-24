@@ -67,6 +67,25 @@ todos com `companyId` indexado e `filialId` = filial do cliente na criação.
   minutos mantendo a duração, inclusive para outro dia; resposta otimista e, se não gravar, o bloco
   volta ao lugar animado (Framer Motion) com o toast **"Não foi possível reagendar. Tente de novo."**
   (`useRescheduleAppointment`). No celular, a visão vira lista por dia (`AgendaMobileList`).
+- Grade (ZC-38, issue #79):
+  - **Linha guia do mouse** (`AgendaPointerGuide`): linha horizontal na altura exata do ponteiro,
+    atravessando todas as colunas de dias, com o horário encaixado (`slotAt`, o mesmo que o clique
+    agendaria) na coluna de horas. Escuta a `window`, então continua visível ao arrastar ou ajustar
+    um compromisso; `pointer-events-none`, por baixo dos blocos; some fora da área visível das
+    colunas. Só em telas com hover (`(hover: hover) and (pointer: fine)`).
+  - **Agora** (`AgendaNowIndicator` + `useBrasiliaNow`): segmento na cor primária na coluna do dia
+    de hoje (relógio de Brasília, lido só no cliente), na altura da hora atual, atualizado a cada
+    virada de minuto; não aparece fora de 6h–22h nem em período sem hoje.
+  - **Ajustar o fim pela borda inferior** (`AppointmentResizeHandle` + `useResizeGesture`): alça
+    separada do arraste do card (captura do ponteiro). Durante o gesto a altura segue o ponteiro
+    sem degraus; ao soltar (ou se o gesto for interrompido) o fim anda de 15 em 15 minutos **a
+    partir do fim atual** (`resizedEnd`: mínimo de 1 slot depois do início, até 22h, sem encurtar
+    um fim já gravado depois das 22h) e grava pelo mesmo reagendamento (mesmo dia e início), com
+    resposta otimista e o mesmo aviso de falha. Sem passo inteiro, não chama a API. Clique na
+    alça não abre os detalhes. Sem ajuste pelo teclado (edição pelo formulário).
+- Detalhes do compromisso: **Editar** é um botão de ícone (lápis, "Editar compromisso") no topo,
+  à esquerda do X; o rodapé tem "Abrir a ficha", o check-in da visita (quando houver) e
+  "Cancelar compromisso".
 
 ## Ficha do cliente
 
