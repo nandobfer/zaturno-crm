@@ -10,11 +10,18 @@ das campanhas está em `campaigns.md`, "Disparo".
   `OutboundInstruction` / `OutboundSendInput` / `OutboundSendResult`. O adaptador da Meta fica por
   trás (`meta/send.ts`); nenhuma função de negócio escolhe canal. O canal em uso é decidido pela
   integração **Meta** (Administração › Integrações), nunca por variável de ambiente.
-- **Um número por empresa**: cada empresa cadastra o próprio número (Configurações › WhatsApp). A
-  integração global guarda só o que vale para todas (versão da Graph, modo da mídia recebida, token
-  de verificação do webhook, App do Zaturno). O mesmo número pode estar em várias empresas: cada
-  uma tem o próprio cadastro e **todas** recebem as mensagens dele.
-- **Sem número**: todo envio devolve `failed` com `WHATSAPP_NOT_CONFIGURED` ("O WhatsApp não está
+- **Vários números por empresa (ZC-37)**: cada empresa cadastra um ou mais números (Configurações ›
+  WhatsApp › Números da empresa), cada um com o interruptor **Ativo** (vários ativos ao mesmo tempo).
+  **Não existe número padrão**: o número de cada envio é o da conversa, o da campanha (etapa WhatsApp)
+  ou o configurado no envio sem conversa (resumo matinal, lembrete de visita, propostas e cotações).
+  Todos os números ativos recebem. A integração global guarda só o que vale para todas (versão da
+  Graph, modo da mídia recebida, token de verificação do webhook, App do Zaturno). O mesmo número
+  pode estar em várias empresas: cada uma tem o próprio cadastro e **todas** recebem as mensagens dele.
+- **Número desativado** não envia (`WHATSAPP_NUMBER_INACTIVE`, "O número de WhatsApp escolhido está
+  desativado.", não repetível) nem recebe (mensagem descartada com 200); os status de mensagens já
+  enviadas continuam valendo. O teto de números **ativos** é a feature `numeros_whatsapp` do plano
+  (cadastrar ou ativar acima dele → 409 `PLAN_LIMIT_REACHED`).
+- **Sem número ativo**: todo envio devolve `failed` com `WHATSAPP_NOT_CONFIGURED` ("O WhatsApp não está
   configurado para esta empresa.", não repetível); as telas mostram `WhatsAppNotConfiguredNotice`
   (`src/features/whatsapp/components`), com atalho para a aba WhatsApp para quem tem
   `settings.whatsapp.edit`.
@@ -43,9 +50,10 @@ autêntico, último processado e o total aproximado de recusas por assinatura in
 Teste de conexão (`meta/tester.ts`): exige o token de verificação; mostra quantas empresas têm número
 e o último evento; com App do Zaturno preenchido, valida o app na Graph (`GET /{appId}` com app token).
 
-## Número da empresa (`whatsapp_numbers`)
+## Números da empresa (`whatsapp_numbers`)
 
-Modelo `WhatsAppNumber` (único por `companyId`): `wabaId`, `phoneNumberId`, `appId`, `accessToken`,
+Modelo `WhatsAppNumber` (único por `{ companyId, phoneNumberId }`; índice `{ companyId, ativo }`):
+`ativo` (padrão `true`), `rotulo` ("Rótulo (opcional)", até 120), `wabaId`, `phoneNumberId`, `appId`, `accessToken`,
 `appSecret`, `twoStepPin` (cifrados), `displayPhoneNumber`, `verifiedName`, `situacao`
 (`conectada` | `em_analise` | `restrita` | `credenciais_invalidas`) + `situacaoMotivo`, `qualidade`,
 `limiteTier` + `limiteFonte` (`numero` | `numero_legado` | `conta`), `podeEnviar`,
@@ -56,11 +64,26 @@ Rotas (`/api/{slug}/settings/whatsapp/...`, com a resolução da empresa → 404
 
 | Rota | Permissão | Efeito |
 |---|---|---|
-| `GET number` | `settings.whatsapp.view` | `{ number: WhatsAppNumberDto \| null }` (sem segredos) |
-| `PUT number` | `settings.whatsapp.edit` | Cadastra/troca (`whatsAppNumberSchema`, o mesmo do formulário) |
-| `DELETE number` | `settings.whatsapp.edit` | Remove; pendentes das campanhas agendadas/em envio/pausadas falham "não configurado" e a campanha conclui |
-| `POST number/refresh` | `settings.whatsapp.view` | Relê número de exibição, situação, qualidade e limite na Meta |
-| `PUT read-receipt` | `settings.whatsapp.edit` | `confirmacaoLeitura` (`nao_enviar` \| `ao_receber` \| `ao_abrir`) e `digitando` |
+| `GET numbers` | `settings.whatsapp.view` | `{ numbers: WhatsAppNumberDto[] }`: ativos primeiro, sem segredos |
+| `POST numbers` | `settings.whatsapp.edit` | Cadastra (`whatsAppNumberSchema`, o mesmo do formulário); mesmo Phone ID já na empresa → 409 `NUMBER_ALREADY_REGISTERED` "Este número já está cadastrado na empresa." |
+| `PUT numbers/[numberId]` | `settings.whatsapp.edit` | Credenciais, PIN e rótulo; WABA e Phone ID travados (outro número = cadastro novo) |
+| `DELETE numbers/[numberId]` | `settings.whatsapp.edit` | Remove; pendentes das campanhas DESTE número falham "número removido" e elas concluem; conversas dele ficam com o selo "Número removido" e sem resposta |
+| `PUT numbers/[numberId]/active` | `settings.whatsapp.select` | `{ ativo }`; desativar falha os pendentes das campanhas do número ("número desativado"); reativar não ressuscita nada |
+| `POST numbers/[numberId]/refresh` | `settings.whatsapp.view` | Relê número de exibição, situação, qualidade e limite na Meta |
+| `PUT numbers/[numberId]/read-receipt` | `settings.whatsapp.edit` | Por número: `confirmacaoLeitura` (`nao_enviar` \| `ao_receber` \| `ao_abrir`) e `digitando` |
+| `GET /api/{slug}/whatsapp-numbers[?todos=true]` | logado na empresa | Resumo dos números (`WhatsAppNumberOptionDto`, sem credenciais) para os seletores de número e o filtro do Atendimento |
+
+Número de outra empresa → 404 "Número não encontrado". Título do número (`numberTitle`, `numbers/title.ts`):
+rótulo → nome verificado → número de exibição → Phone ID. Cadastrar o PRIMEIRO número liga a ele o que estava sem
+número (`link-number.ts`: conversas, campanhas e configurações de envio).
+
+Tela (`settings/components/whatsapp/**`): card "WhatsApp da empresa" ("N números ativos"), sub-abas `numeros`
+("Números da empresa"; o caminho antigo `/whatsapp/numero` cai nela) e `templates` (seletor "Número" com `?numero=`,
+padrão o primeiro ativo). `CompanyNumbersTab`: lista animada com selo de situação, interruptor **Ativo** (otimista,
+desativar pede "Desativar o número?"), "Ver detalhes" (modal `NumberDetailsDialog` com abas Informações — dados e
+confirmação de leitura — e Templates do número, filtros só no estado do modal), "Alterar" e "Remover". Sem `select`:
+"Você pode ver, mas não ativar ou desativar os números da empresa."; sem `edit`: "...não cadastrar nem alterar os
+números da empresa.".
 
 Salvar (`numbers/number-service.ts`) valida **tudo na Meta antes de gravar**; qualquer recusa → 422
 com o campo e o motivo em pt-BR (503 quando a Meta não responde) e nada é gravado:
@@ -76,20 +99,20 @@ com o campo e o motivo em pt-BR (503 quando a Meta não responde) e nada é grav
    recusado (133005, verificação em duas etapas definida fora) → segue sem PIN com aviso
    (`registered_externally`). PIN aceito é copiado para os outros cadastros do mesmo número.
 
-Regras: segredo vazio = mantém o atual (obrigatório no primeiro cadastro); trocar o App ID exige o App
-Secret novo; trocar número ou WABA exige `confirmarTroca` (409 `NUMBER_SWAP_CONFIRMATION_REQUIRED`);
-sem `INTEGRATIONS_ENCRYPTION_KEY` → 409 `ENCRYPTION_KEY_MISSING`. Auditoria `NumeroWhatsApp`
-(CRIAR/ATUALIZAR/EXCLUIR) sem segredos; tempo real `whatsapp-number-updated` no canal da empresa.
+Regras: segredo vazio = mantém o atual (obrigatório no cadastro); trocar o App ID exige o App
+Secret novo; sem `INTEGRATIONS_ENCRYPTION_KEY` → 409 `ENCRYPTION_KEY_MISSING`. Auditoria `NumeroWhatsApp`
+(CRIAR/ATUALIZAR/EXCLUIR; ativar/desativar = ATUALIZAR com `ativo` antes/depois) sem segredos; tempo real
+`whatsapp-number-updated` (`{ numberId, acao }`) no canal da empresa e das filiais — o Atendimento, os seletores de
+número e o limite do canal se refazem.
 Token recusado no envio (190) marca o número `credenciais_invalidas`.
 
-Pelo assistente e pelo MCP (ZC-28) as mesmas rotas têm ferramentas: `configuracoes_whatsapp_numero` (leitura, segredos só
-como `accessTokenConfigurado`/`appSecretConfigurado`), `configuracoes_whatsapp_numero_salvar` e `_remover` (destrutivas,
-sempre com confirmação), `_atualizar` e `configuracoes_whatsapp_confirmacao_leitura_salvar`. Token, App Secret e PIN são
-`segredos` da ferramenta: gravados, nunca devolvidos e trocados por "definido" no passo do chat e no resumo da confirmação.
-A troca de número mantém a confirmação própria: sem `confirmarTroca` volta o 409 `NUMBER_SWAP_CONFIRMATION_REQUIRED`, e o
-cartão de confirmação do assistente mostra "Trocar o número (os próximos envios sairão do novo número)".
+Pelo assistente e pelo MCP as mesmas rotas têm ferramentas: `configuracoes_whatsapp_numeros` (leitura, segredos só
+como `accessTokenConfigurado`/`appSecretConfigurado`), `configuracoes_whatsapp_numero_cadastrar`, `_alterar`, `_remover`
+e `_ativar` (destrutivas, sempre com confirmação; `_ativar` exige `settings.whatsapp.select`), `_atualizar` e
+`configuracoes_whatsapp_confirmacao_leitura_salvar` (com `numeroId`). Token, App Secret e PIN são `segredos` da
+ferramenta: gravados, nunca devolvidos e trocados por "definido" no passo do chat e no resumo da confirmação.
 Templates: `configuracoes_whatsapp_template_criar`/`_editar` (escrita; vão para análise da Meta, sem mídia de cabeçalho) e
-`_excluir` (destrutiva).
+`_excluir` (destrutiva), todas com `numeroId` opcional (vazio = o único ativo).
 
 ## Templates (`whatsapp_templates`)
 
@@ -105,14 +128,18 @@ Templates que sumiram da Meta ficam `DELETED`. Rotas `/api/{slug}/settings/whats
 registram o exemplo do cabeçalho na Meta e devolvem o `mediaHandle`). Recusa da Meta → 422
 `TEMPLATE_REJECTED` com `fieldErrors`. Tempo real `whatsapp-templates-updated` para todas as empresas
 da WABA. Campanhas, propostas, cotações e o Atendimento usam só os **aprovados** de Marketing/Utilidade
-(`listSendableCompanyTemplates`, `findApprovedCompanyTemplate`).
+(`listSendableCompanyTemplates`, `findApprovedCompanyTemplate`) **da WABA do número do envio** (ZC-37): as rotas de
+templates aceitam `?numero=` (ou `?conversa=` no compositor); sem número informado vale o único ativo e, com mais de um
+ativo, 422 `WHATSAPP_NUMBER_REQUIRED`.
 
 ## Envio (`sendOutbound`)
 
-1. Sem `companyId` ou sem número → `WHATSAPP_NOT_CONFIGURED`.
+1. `OutboundSendInput.whatsappNumberId` é obrigatório (ZC-37). Sem `companyId`, número inexistente ou de
+   outra empresa → `WHATSAPP_NOT_CONFIGURED`; número desativado → `WHATSAPP_NUMBER_INACTIVE`. A cota de
+   24 h dos templates continua por WABA.
 2. Idempotência por `(companyId, idempotencyKey)` em `whatsapp_send_attempts` (lease de 60 s,
-   retenção 7 dias): chave concluída devolve o resultado guardado sem reenviar; outro conteúdo com a
-   mesma chave → `IDEMPOTENCY_CONFLICT`; em andamento → `REQUEST_IN_PROGRESS` (repetível); lease
+   retenção 7 dias): chave concluída devolve o resultado guardado sem reenviar; outro conteúdo **ou outro
+   número** com a mesma chave → `IDEMPOTENCY_CONFLICT`; em andamento → `REQUEST_IN_PROGRESS` (repetível); lease
    vencido é retomado.
 3. `payload-builder.ts` monta o corpo de `POST /{phone_number_id}/messages`: texto, template
    (parâmetros posicionais em ordem, cabeçalho de texto ou mídia, botões url/copy_code/quick_reply),
@@ -147,11 +174,13 @@ Rota pública (`PUBLIC_ROUTE_PATTERNS` + OpenAPI). `GET` = handshake (`hub.mode=
   reciclada antes disso perde o acumulado, por isso o cartão mostra a contagem como aproximada);
 - responde 200 logo e processa depois da resposta (`runAfterResponse`): mensagens recebidas, status
   de entrega, eventos de template e de conta. Número não cadastrado em nenhuma empresa: 200 e
-  descarte (log de debug). Nunca devolve erro à Meta por evento desconhecido.
+  descarte (log de debug). Número **desativado**: a mensagem recebida é descartada (200, log de
+  debug); os status continuam. Nunca devolve erro à Meta por evento desconhecido.
 
 Recebimento (`inbound/**`): o normalizador converte cada mensagem (texto, mídia, botão/lista
 respondida, localização, contatos, reação) e o roteamento entrega a **todas** as empresas com aquele
-`phone_number_id`, criando contato/conversa como o Atendimento faz. Cada empresa é isolada: a falha
+`phone_number_id`, criando contato e a conversa **daquele número** (uma por contato + número, ZC-37) como o
+Atendimento faz; a resposta de opt-out sai pelo número que recebeu. Cada empresa é isolada: a falha
 numa vai ao log e ao debug com a empresa e não impede a entrega às outras (a situação do evento fica
 `erro`); falha em todas lança para o webhook registrar. Mídia recebida: modo `storage`
 baixa (`media-download.ts`, Bearer do número) e grava em `companies/{companyId}/conversations/...`;
@@ -160,8 +189,21 @@ modo `reference` guarda o id e baixa ao abrir; mídia com mais de 30 dias fica `
 Status (`status/message-status-service.ts`): `sent` → `delivered` → `read` só avançam; `failed` vale
 de enviada/entregue e grava o motivo classificado. Atualiza a mensagem, o destinatário da campanha
 (por `providerMessageId`, índice parcial em `campaign_recipients`) e a entrega de propostas e cotações
-(`applyProposalDeliveryStatus`, `applyQuoteDeliveryStatus`). Eventos de conta (qualidade, limite,
+(`applyProposalDeliveryStatus`, `applyQuoteDeliveryStatus`). O primeiro status com `pricing`
+(`billable`, `category`) grava `CampaignRecipient.cobranca = { categoria, cobravel }`, base do custo real
+(`campaigns.md`, "Custo real"). `meta/pricing-analytics.ts` lê o `pricing_analytics` da WABA (diário, por
+ número e categoria; filtro `phone_numbers` pelo número de exibição em dígitos; sem `cost` = custo indisponível e aviso "A Meta não
+informa o custo desta conta (crédito de parceiro)."; mais de 12 meses → "A Meta só informa custos dos últimos
+12 meses."). Eventos de conta (qualidade, limite,
 restrição) atualizam o cadastro do número de todas as empresas com ele (`account-events.ts`).
+
+Cadastro e reativação serializam a conferência final do limite do plano e a gravação em uma transação MongoDB, usando um documento por empresa em `whatsapp_number_plan_locks`. Uma transação interrompida não consome vaga nem deixa trava permanente. A próxima operação válida pode prosseguir; se a última vaga já foi usada, recebe 409 `PLAN_LIMIT_REACHED`. Essas operações exigem MongoDB em replica set ou cluster fragmentado, inclusive no ambiente local. A migração só remove os índices antigos depois de garantir os novos e impede a inicialização em caso de falha, permitindo nova tentativa.
+
+### Atualizar uma instalação Docker com MongoDB standalone
+
+O MongoDB é externo ao Compose. Antes de subir esta versão, agende uma janela de manutenção, faça backup verificável e pare os clientes que escrevem no banco. Converta o `mongod` existente seguindo o [procedimento oficial de conversão para replica set](https://www.mongodb.com/docs/manual/tutorial/convert-standalone-to-replica-set/): mantenha o volume de dados, configure `replication.replSetName`, preserve a autenticação (configure a autenticação interna do replica set onde aplicável) e reinicie o `mongod`. Inicialize com `rs.initiate(...)`, usando um hostname que o próprio MongoDB e os contêineres do Zaturno consigam resolver. Aguarde o primário e atualize `MONGODB_URI` com o nome do replica set, preservando banco, credenciais e opções de autenticação/TLS. Verifique os dados antes de liberar as escritas.
+
+Antes de substituir o contêiner atual, execute `node scripts/check-mongo-topology.mjs` a partir da rede da aplicação, com a URI operacional no ambiente. O Dockerfile e o Compose de desenvolvimento repetem essa verificação antes de iniciar o servidor. Se ela falhar, não implante a versão: corrija a topologia ou a conexão e repita o check. A verificação não modifica o banco nem imprime a URI.
 
 ## Testes
 
@@ -169,7 +211,7 @@ restrição) atualizam o cadastro do número de todas as empresas com ele (`acco
 idempotência, validação da conta, cadastro do número, parser do webhook, eventos de conta, envio e
 resultado incerto, normalizador, roteamento, entrega isolada por empresa, confirmação de leitura ao
 abrir, status, codec e serviço de templates — dono, bloqueios, sincronização completa/incompleta —,
-teste de conexão), `__tests__/app/api/{webhooks-meta,settings-whatsapp-number,settings-whatsapp-templates}.test.ts`,
+teste de conexão, `pricing-analytics`), `__tests__/app/api/{webhooks-meta,settings-whatsapp-numbers,settings-whatsapp-templates}.test.ts`,
 `__tests__/features/integrations/meta-webhook-{status,card}.test.ts(x)` e
 `__tests__/features/whatsapp/outbound.test.ts`. O motor de disparo tem também um teste contra MongoDB
 real (`__tests__/features/campaigns/dispatch/dispatch-mongo.integration.test.ts`), que só roda com

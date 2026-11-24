@@ -22,6 +22,8 @@ import { stripWhatsAppFormatting } from "@/features/whatsapp/utils/whatsapp-mark
 import { unreadForViewerFilter } from "./unread-filter"
 import { conversationScopeFilter, findScopedConversation } from "./conversation-access"
 import { buildMessageDtos } from "./message-dto"
+import { conversationNumbers, numberOfConversation } from "./conversation-number"
+import type { ConversationNumberDto } from "../types"
 
 /**
  * Leitura do atendimento: lista com busca e filtros (Todas, Não lidas, Cotações, 24h
@@ -35,12 +37,14 @@ export interface Enrichment {
     names: Map<string, string>
     openQuoteClients: Set<string>
     leads: Map<string, string>
+    /** Selo do número de WhatsApp de cada conversa (ZC-37). */
+    numbers: Map<string, ConversationNumberDto>
 }
 
 async function enrich(companyId: string, conversations: IConversation[]): Promise<Enrichment> {
     const contactIds = conversations.map((c) => c.contactId)
     const clientIds = [...new Set(conversations.map((c) => c.clientId).filter(Boolean).map(String))].map((id) => new Types.ObjectId(id))
-    const [contacts, clients, names, leads] = await Promise.all([
+    const [contacts, clients, names, leads, numbers] = await Promise.all([
         contactIds.length ? Contact.find({ companyId, _id: { $in: contactIds } }).lean() : [],
         clientIds.length ? Client.find({ companyId, _id: { $in: clientIds } }).select("_id razaoSocial optOut").lean() : [],
         userDisplayNames(conversations.map((c) => c.responsavelId)),
@@ -53,6 +57,7 @@ async function enrich(companyId: string, conversations: IConversation[]): Promis
         })
             .select("_id clientId contactId")
             .lean(),
+        conversationNumbers(companyId, conversations),
     ])
     const openQuotes = leads.length ? await Quote.find({ companyId, leadId: { $in: leads.map((l) => l._id) }, status: "aberta" }).select("leadId").lean() : []
     const leadClient = new Map(leads.filter((lead) => lead.clientId).map((lead) => [String(lead._id), String(lead.clientId)]))
@@ -62,6 +67,7 @@ async function enrich(companyId: string, conversations: IConversation[]): Promis
         names,
         openQuoteClients: new Set(openQuotes.map((quote) => leadClient.get(String(quote.leadId))).filter((id): id is string => Boolean(id))),
         leads: new Map(leads.map((lead) => [lead.clientId ? String(lead.clientId) : `contact:${String(lead.contactId)}`, String(lead._id)])),
+        numbers,
     }
 }
 
@@ -96,6 +102,7 @@ export function toConversationListItem(conversation: IConversation, en: Enrichme
         bolsao: !conversation.responsavelId && Boolean(conversation.bolsaoDesde),
         bolsaoMotivo: !conversation.responsavelId && conversation.bolsaoDesde ? (conversation.bolsaoMotivo ?? null) : null,
         agente: conversation.agente?.status ?? null,
+        numero: numberOfConversation(en.numbers, conversation),
     }
 }
 
@@ -133,6 +140,8 @@ export async function buildConversationListFilter(ctx: CompanyContext, query: Om
     const and: Record<string, unknown>[] = [await conversationScopeFilter(ctx)]
     if (query.filial?.length) and.push({ filialId: { $in: query.filial.map((id) => new Types.ObjectId(id)) } })
     if (query.responsavel?.length) and.push(await responsavelFilter(ctx, query.responsavel))
+    // Número de WhatsApp da conversa (ZC-37); "sem" = conversas antigas sem número.
+    if (query.numero?.length) and.push({ whatsappNumberId: { $in: query.numero.map((id) => (id === "sem" ? null : new Types.ObjectId(id))) } })
     // "Minhas": a pessoa (no "visualizar como", a simulada) é a responsável.
     if (query.minhas) and.push({ responsavelId: new Types.ObjectId(ctx.auth.subjectId) })
     // "Não lidas": só as pendências de quem olha (sem responsável ou com ela como responsável).

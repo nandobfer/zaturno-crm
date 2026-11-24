@@ -11,11 +11,13 @@ import { reserveForCampaign } from "@/features/conversations/services/campaign-r
 import { createLead } from "@/features/funnel/services/lead-creation-service"
 import { getFunnelBoard } from "@/features/funnel/services/funnel-board-service"
 import { campaignReservationHours } from "../utils/reservation"
+import { upsertWithRetry } from "@/features/whatsapp/inbound/routing"
 import type { CampaignTemplateValue } from "../utils/template-variables"
 
 /**
  * Destinatário enviado pelo motor de disparo (cópia do `applyCampaignRecipientEvent` `sent` do CRM
- * antigo): registra a mensagem de template na conversa do contato (criada se faltar), aplica a regra
+ * antigo): registra a mensagem de template na conversa do contato NO NÚMERO da campanha (criada se faltar,
+ * ZC-37), aplica a regra
  * da carteira e a reserva da campanha, e cria o lead em Prospecção (origem `campanha`). Reentrega é
  * segura: `canalMessageId` único e lead em andamento reaproveitado.
  */
@@ -31,11 +33,15 @@ export interface SentRecipientInput {
 async function recordCampaignMessage({ campaign, recipient, providerMessageId, texto, sentAt }: SentRecipientInput): Promise<Types.ObjectId | null> {
     if (!recipient.contactId || !providerMessageId) return null
     const client = await Client.findOne({ _id: recipient.clientId, companyId: campaign.companyId }).select("_id filialId").lean()
-    const conversation = (await Conversation.findOneAndUpdate(
-        { companyId: campaign.companyId, contactId: recipient.contactId },
-        { $setOnInsert: { clientId: recipient.clientId, filialId: client?.filialId ?? null, createdAt: new Date() } },
-        { upsert: true, returnDocument: "after" },
-    ).lean()) as IConversation
+    const whatsappNumberId = campaign.whatsappNumberId ?? null
+    const conversation = await upsertWithRetry(
+        async () =>
+            (await Conversation.findOneAndUpdate(
+                { companyId: campaign.companyId, contactId: recipient.contactId, whatsappNumberId },
+                { $setOnInsert: { clientId: recipient.clientId, filialId: client?.filialId ?? null, createdAt: new Date() } },
+                { upsert: true, returnDocument: "after" },
+            ).lean()) as IConversation,
+    )
     const value = campaign.template as CampaignTemplateValue | null
     let messageId: Types.ObjectId
     try {
@@ -49,6 +55,7 @@ async function recordCampaignMessage({ campaign, recipient, providerMessageId, t
             status: "enviada",
             canalMessageId: providerMessageId,
             campanhaId: campaign._id,
+            whatsappNumberId,
             enviadaEm: sentAt,
         })
         messageId = created._id

@@ -9,23 +9,28 @@ import type { CampaignInput } from "../../../schemas"
 import { sourceLabel, variableKeyLabel, type RecipientData } from "../../../utils/template-variables"
 import { CampaignTemplatePreview } from "../whatsapp/CampaignTemplatePreview"
 import { MissingNotice, SummaryRow } from "./SummaryParts"
+import { CampaignNumberLabel } from "../../CampaignNumberLabel"
 
 interface SummaryMessageProps {
-    values: Pick<CampaignInput, "template" | "nome" | "offerId">
+    values: Pick<CampaignInput, "template" | "nome" | "offerId" | "whatsappNumberId">
     /** Cliente do público para a prévia "Com um cliente do público". */
     sample?: RecipientData | null
 }
 
-/** Mensagem: prévia no WhatsApp (a mesma da etapa WhatsApp), template e origem das variáveis. */
+/** Mensagem: número de envio, prévia no WhatsApp (a mesma da etapa WhatsApp), template e origem das variáveis. */
 export function SummaryMessage({ values, sample = null }: SummaryMessageProps) {
     const value = values.template ?? null
-    const { list, template, missing, fixed, businessName } = useTemplatePreviewData({ template: value, nome: values.nome, offerId: values.offerId }, Boolean(value))
+    const numberId = values.whatsappNumberId ?? null
+    const { list, template, missing, fixed, businessName } = useTemplatePreviewData({ template: value, nome: values.nome, offerId: values.offerId, numberId }, Boolean(value))
     if (!value) return <MissingNotice>Nenhum template escolhido.</MissingNotice>
     const variables = Object.entries(value.variaveis ?? {}).sort(([a], [b]) => a.localeCompare(b, "pt-BR", { numeric: true }))
 
     return (
         <div className="grid items-start gap-6 xl:grid-cols-2">
             <dl className="min-w-0">
+                <SummaryRow label="Número de envio">
+                    <CampaignNumberLabel numberId={numberId} />
+                </SummaryRow>
                 <SummaryRow label="Template">
                     <span className="flex flex-wrap items-center gap-2">
                         <span className="font-mono text-sm">{value.nome}</span>

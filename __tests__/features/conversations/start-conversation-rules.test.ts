@@ -49,6 +49,7 @@ describe('estado da Nova conversa', () => {
   const filled = () => {
     let state = newConversationReducer(initialFlowState(), { type: 'client', client: client('a') })
     state = newConversationReducer(state, { type: 'step', step: 'contato' })
+    state = newConversationReducer(state, { type: 'number', numberId: 'n1' })
     state = newConversationReducer(state, { type: 'contact', contact: { id: 'k1', nome: 'Maria' } })
     state = newConversationReducer(state, { type: 'step', step: 'template' })
     state = newConversationReducer(state, { type: 'template', template })
@@ -70,6 +71,7 @@ describe('estado da Nova conversa', () => {
     expect(maxReachableStep(initialFlowState())).toBe(0)
     expect(maxReachableStep({ client: client('a', true), contact: null })).toBe(0)
     expect(maxReachableStep({ client: client('a'), contact: null })).toBe(1)
+    expect(maxReachableStep({ client: client('a'), contact: { id: 'k1', nome: 'Maria' }, numberId: null })).toBe(1)
     expect(maxReachableStep(filled())).toBe(2)
     const start = initialFlowState()
     expect(newConversationReducer(start, { type: 'step', step: 'template' })).toBe(start)
@@ -80,6 +82,15 @@ describe('estado da Nova conversa', () => {
     expect(otherContact.draft).toMatchObject({ templateId: 't1', variaveis: { 'body.1': { tipo: 'contato', campo: 'nome' } }, midiaCabecalho: null })
     expect(newConversationReducer(filled(), { type: 'client', client: client('a') }).contact?.id).toBe('k1')
     expect(newConversationReducer(filled(), { type: 'client', client: client('b') })).toMatchObject({ contact: null, draft: null })
+  })
+
+  it('ZC-37: trocar o número de WhatsApp recomeça contato e template e volta à etapa Contato; a primeira escolha só grava', () => {
+    const first = newConversationReducer(initialFlowState(client('a')), { type: 'number', numberId: 'n1' })
+    expect(first).toMatchObject({ numberId: 'n1', step: 'contato' })
+    const changed = newConversationReducer(filled(), { type: 'number', numberId: 'n2' })
+    expect(changed).toMatchObject({ numberId: 'n2', contact: null, draft: null, step: 'contato' })
+    const same = filled()
+    expect(newConversationReducer(same, { type: 'number', numberId: 'n1' })).toBe(same)
   })
 
   it('escolher o mesmo template mantém o mapa; desfazer a escolha limpa', () => {

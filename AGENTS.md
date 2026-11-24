@@ -447,9 +447,12 @@ dupliquem a função de uma já adotada.
 - Todo envio passa por `sendOutbound` (`src/features/whatsapp/outbound.ts`), com o adaptador da Meta
   por trás (`src/features/whatsapp/meta`). Não crie outro ponto de envio nem escolha canal em função
   de negócio; o canal é decidido pela integração **Meta**, nunca por variável de ambiente.
-- Cada empresa cadastra o próprio número em Configurações › WhatsApp (segredos cifrados, nunca
-  devolvidos em resposta, tela, log ou auditoria). Sem número, o envio falha com
-  `WHATSAPP_NOT_CONFIGURED` e as telas mostram `WhatsAppNotConfiguredNotice`.
+- Cada empresa cadastra um ou mais números em Configurações › WhatsApp (segredos cifrados, nunca
+  devolvidos em resposta, tela, log ou auditoria), cada um com o interruptor "Ativo". Não existe número
+  padrão: `sendOutbound` recebe `whatsappNumberId` — o da conversa, o da campanha ou o configurado no
+  envio sem conversa (resumo matinal, lembrete de visita, propostas e cotações). Sem número ativo, o envio
+  falha com `WHATSAPP_NOT_CONFIGURED` e as telas mostram `WhatsAppNotConfiguredNotice`; número
+  desativado falha com `WHATSAPP_NUMBER_INACTIVE` e não recebe mensagens.
 - Webhook público `/api/webhooks/meta`: valida `X-Hub-Signature-256` antes de processar, responde 200
   a número não cadastrado e entrega a mensagem a todas as empresas que cadastraram o mesmo número.
 - Disparo de campanhas: motor próprio (`src/features/campaigns/dispatch`), fora do agendador de

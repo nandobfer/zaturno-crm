@@ -13,8 +13,8 @@ import { getFileBuffer, getFileUrl, getUploadUrl } from "@/lib/storage/s3"
 import { integrationDebug } from "@/lib/integrations/debug"
 import { TEMPLATE_LANGUAGE, type MediaRegisterData, type MediaUploadUrlData, type TemplateFormData } from "@/features/settings/schemas/whatsapp-template.schema"
 import type { TemplateMediaDto, TemplateMediaUploadUrlDto, TemplateRejectionDetails, WhatsAppTemplateDto, WhatsAppTemplateListDto } from "@/features/settings/types"
-import { WHATSAPP_NOT_CONFIGURED, WHATSAPP_NOT_CONFIGURED_MESSAGE, WHATSAPP_TEMPLATES_EVENT } from "../constants"
-import { loadCompanyNumber, setNumberStatus, type NumberCredentials } from "../numbers/credentials"
+import { WHATSAPP_NOT_CONFIGURED_MESSAGE, WHATSAPP_TEMPLATES_EVENT } from "../constants"
+import { loadNumber, requireCompanyNumber, resolveCompanyNumber, setNumberStatus, type NumberCredentials } from "../numbers/credentials"
 import { graphRequest, type GraphError, type GraphResult } from "../meta/graph-client"
 import { classifyMetaFailure, failureMessage } from "../meta/failure-classifier"
 import { decodeMetaComponents, formToMetaComponents, toQualityScore, toTemplateCategory, toTemplateDto, toTemplateStatus, type TemplateRecordView } from "./codec"
@@ -22,6 +22,8 @@ import { decodeMetaComponents, formToMetaComponents, toQualityScore, toTemplateC
 /**
  * Templates do WhatsApp da empresa (Configurações › WhatsApp › Templates): a Meta é a fonte; o CRM
  * guarda uma cópia por WABA (`whatsapp_templates`) e QUAL EMPRESA criou cada um (`ownerCompanyId`).
+ * Com vários números (ZC-37), toda operação recebe o número (`numberId`): os templates são os da WABA dele;
+ * sem número informado vale o único ativo da empresa (`requireCompanyNumber`).
  * Sincroniza pelo botão, ao abrir a lista quando a cópia tem mais de 10 min e pelos eventos de
  * template do webhook. Só a empresa dona edita e exclui (`canEdit`/`canDelete`/`lockReason`).
  * Auditoria `TemplateWhatsApp`; tempo real `whatsapp-templates-updated`.
@@ -35,13 +37,7 @@ const dbg = integrationDebug("meta")
 
 export const templateMediaPrefix = (companyId: string) => `companies/${companyId}/whatsapp-templates/`
 
-const notConfigured = () => new DomainError(409, WHATSAPP_NOT_CONFIGURED_MESSAGE, WHATSAPP_NOT_CONFIGURED)
-
-async function requireNumber(ctx: CompanyContext): Promise<NumberCredentials> {
-    const number = await loadCompanyNumber(ctx.companyId)
-    if (!number) throw notConfigured()
-    return number
-}
+const requireNumber = (ctx: CompanyContext, numberId?: string | null): Promise<NumberCredentials> => requireCompanyNumber(ctx.companyId, numberId)
 
 export function recordView(doc: IWhatsAppTemplate): TemplateRecordView {
     return {
@@ -158,6 +154,7 @@ export async function syncWabaTemplates(number: NumberCredentials, now = new Dat
 
 async function companiesOfWaba(wabaId: string): Promise<string[]> {
     const rows = await WhatsAppNumber.find({ wabaId }).select({ companyId: 1 }).lean()
+    // Vários números da mesma empresa na WABA: um aviso só por empresa.
     return [...new Set(rows.map((row) => String(row.companyId)))]
 }
 
@@ -187,16 +184,20 @@ async function listForNumber(ctx: CompanyContext, number: NumberCredentials, ref
     }
 }
 
-export async function listCompanyTemplates(ctx: CompanyContext, refresh = false): Promise<WhatsAppTemplateListDto> {
+export async function listCompanyTemplates(ctx: CompanyContext, refresh = false, numberId?: string | null): Promise<WhatsAppTemplateListDto> {
     if (refresh && !ctx.can("settings.whatsapp.templates")) throw new DomainError(403, "Você não tem permissão para sincronizar templates")
-    return listForNumber(ctx, await requireNumber(ctx), refresh)
+    return listForNumber(ctx, await requireNumber(ctx, numberId), refresh)
 }
 
-/** Aprovados que o CRM envia (Marketing/Utilidade; autenticação tem fluxo próprio da Meta). Sem número: lista vazia com o aviso. */
-export async function listSendableCompanyTemplates(ctx: CompanyContext, refresh = false): Promise<WhatsAppTemplateListDto & { numero: string }> {
-    const number = await loadCompanyNumber(ctx.companyId)
+/**
+ * Aprovados que o CRM envia (Marketing/Utilidade; autenticação tem fluxo próprio da Meta) da WABA do número. Sem
+ * número ativo: lista vazia com o aviso; número informado de outra empresa, desativado ou faltando a escolha: o erro.
+ */
+export async function listSendableCompanyTemplates(ctx: CompanyContext, refresh = false, numberId?: string | null): Promise<WhatsAppTemplateListDto & { numero: string }> {
+    const resolution = await resolveCompanyNumber(ctx.companyId, numberId)
     // Sem número: `registrationId` vazio e o aviso em `syncError` (as telas mostram "não configurado").
-    if (!number) return { registrationId: "", isGlobalWaba: false, numero: "—", templates: [], lastSyncedAt: null, syncError: WHATSAPP_NOT_CONFIGURED_MESSAGE }
+    if (!resolution.ok && resolution.reason === "not_configured") return { registrationId: "", isGlobalWaba: false, numero: "—", templates: [], lastSyncedAt: null, syncError: WHATSAPP_NOT_CONFIGURED_MESSAGE }
+    const number = resolution.ok ? resolution.number : await requireNumber(ctx, numberId)
     const list = await listForNumber(ctx, number, refresh)
     return {
         ...list,
@@ -244,9 +245,9 @@ async function refreshOne(number: NumberCredentials, templateId: string, owner: 
     ).lean()) as IWhatsAppTemplate
 }
 
-export async function createCompanyTemplate(ctx: CompanyContext, form: TemplateFormData): Promise<WhatsAppTemplateDto> {
+export async function createCompanyTemplate(ctx: CompanyContext, form: TemplateFormData, numberId?: string | null): Promise<WhatsAppTemplateDto> {
     if (!ctx.can("settings.whatsapp.templates")) throw new DomainError(403, "Você não tem permissão para criar templates")
-    const number = await requireNumber(ctx)
+    const number = await requireNumber(ctx, numberId)
     const result = await graphRequest<{ id?: string; status?: string; category?: string }>(`${number.wabaId}/message_templates`, {
         method: "POST",
         token: number.accessToken,
@@ -277,9 +278,9 @@ export async function createCompanyTemplate(ctx: CompanyContext, form: TemplateF
     return toTemplateDto({ ...recordView(doc), ownerCompanyId: ctx.companyId }, ctx.companyId)
 }
 
-export async function updateCompanyTemplate(ctx: CompanyContext, templateId: string, form: TemplateFormData): Promise<WhatsAppTemplateDto> {
+export async function updateCompanyTemplate(ctx: CompanyContext, templateId: string, form: TemplateFormData, numberId?: string | null): Promise<WhatsAppTemplateDto> {
     if (!ctx.can("settings.whatsapp.templates")) throw new DomainError(403, "Você não tem permissão para editar templates")
-    const number = await requireNumber(ctx)
+    const number = await requireNumber(ctx, numberId)
     const { dto } = await findOwnTemplate(ctx, number, templateId)
     if (!dto.canEdit) throw new DomainError(409, "A Meta só permite editar templates aprovados, rejeitados ou pausados", "TEMPLATE_NOT_EDITABLE")
     const result = await graphRequest(templateId, { method: "POST", token: number.accessToken, json: { category: form.category, components: formToMetaComponents(form) }, label: "Editar template" })
@@ -294,9 +295,9 @@ export async function updateCompanyTemplate(ctx: CompanyContext, templateId: str
     return toTemplateDto(recordView(doc), ctx.companyId)
 }
 
-export async function deleteCompanyTemplate(ctx: CompanyContext, templateId: string): Promise<{ templateId: string }> {
+export async function deleteCompanyTemplate(ctx: CompanyContext, templateId: string, numberId?: string | null): Promise<{ templateId: string }> {
     if (!ctx.can("settings.whatsapp.templates")) throw new DomainError(403, "Você não tem permissão para excluir templates")
-    const number = await requireNumber(ctx)
+    const number = await requireNumber(ctx, numberId)
     const { dto } = await findOwnTemplate(ctx, number, templateId)
     const result = await graphRequest(`${number.wabaId}/message_templates`, { method: "DELETE", token: number.accessToken, query: { hsm_id: templateId, name: dto.name }, label: "Excluir template" })
     if (!result.ok) {
@@ -312,9 +313,9 @@ export async function deleteCompanyTemplate(ctx: CompanyContext, templateId: str
 /* ---------------------------------------------------------------- Cabeçalho de mídia */
 
 /** URL assinada de PUT para o navegador enviar o exemplo direto ao storage. */
-export async function createTemplateMediaUploadUrl(ctx: CompanyContext, input: MediaUploadUrlData): Promise<TemplateMediaUploadUrlDto> {
+export async function createTemplateMediaUploadUrl(ctx: CompanyContext, input: MediaUploadUrlData, numberId?: string | null): Promise<TemplateMediaUploadUrlDto> {
     if (!ctx.can("settings.whatsapp.templates")) throw new DomainError(403, "Você não tem permissão para criar templates")
-    await requireNumber(ctx)
+    await requireNumber(ctx, numberId)
     const key = `${templateMediaPrefix(ctx.companyId)}${randomUUID()}-${safeFileName(input.fileName)}`
     try {
         return { uploadUrl: await getUploadUrl(key, input.mimeType, undefined, "browser", input.size), key }
@@ -324,11 +325,11 @@ export async function createTemplateMediaUploadUrl(ctx: CompanyContext, input: M
 }
 
 /** Envia o exemplo à Meta pelo upload resumível (`/{app_id}/uploads`, App ID do número) e devolve o `mediaHandle`. */
-export async function registerTemplateMedia(ctx: CompanyContext, input: MediaRegisterData): Promise<TemplateMediaDto> {
+export async function registerTemplateMedia(ctx: CompanyContext, input: MediaRegisterData, numberId?: string | null): Promise<TemplateMediaDto> {
     if (!ctx.can("settings.whatsapp.templates")) throw new DomainError(403, "Você não tem permissão para criar templates")
     // A chave precisa ser da própria empresa: nunca repassa arquivo de outra empresa.
     if (!input.key.startsWith(templateMediaPrefix(ctx.companyId)) || input.key.includes("..")) throw new DomainError(404, "Arquivo não encontrado", "MEDIA_NOT_FOUND")
-    const number = await requireNumber(ctx)
+    const number = await requireNumber(ctx, numberId)
     let bytes: Buffer
     try {
         bytes = await getFileBuffer(input.key)
@@ -397,10 +398,19 @@ export async function applyTemplateWebhookUpdates(updates: readonly TemplateWebh
     return applied
 }
 
-/** Template aprovado da WABA da empresa (envio pelo atendimento, proposta, cotação e campanha). */
-export async function findApprovedCompanyTemplate(companyId: string, templateId: string): Promise<{ dto: WhatsAppTemplateDto; number: NumberCredentials } | null> {
-    const number = await loadCompanyNumber(companyId)
-    if (!number) return null
+/** Template aprovado da WABA de um número ativo da empresa (envio pelo atendimento, proposta, cotação e campanha). */
+export async function findApprovedCompanyTemplate(companyId: string, numberId: string | null | undefined, templateId: string): Promise<{ dto: WhatsAppTemplateDto; number: NumberCredentials } | null> {
+    const resolution = await resolveCompanyNumber(companyId, numberId)
+    if (!resolution.ok) return null
+    const { number } = resolution
     const doc = (await WhatsAppTemplate.findOne({ templateId, wabaId: number.wabaId, status: "APPROVED" }).lean()) as IWhatsAppTemplate | null
     return doc ? { dto: toTemplateDto(recordView(doc), companyId), number } : null
+}
+
+/** Template de um envio já aceito pela Meta: vale mesmo com o número desativado depois do envio (só para registrar o texto). */
+export async function findSentTemplate(companyId: string, numberId: string | null | undefined, templateId: string): Promise<WhatsAppTemplateDto | null> {
+    const number = await loadNumber(companyId, numberId ?? null)
+    if (!number) return null
+    const doc = (await WhatsAppTemplate.findOne({ templateId, wabaId: number.wabaId }).lean()) as IWhatsAppTemplate | null
+    return doc ? toTemplateDto(recordView(doc), companyId) : null
 }

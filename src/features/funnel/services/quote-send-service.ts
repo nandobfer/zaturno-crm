@@ -20,6 +20,7 @@ import { conversationMediaPrefix, quotePdfKey, safeFileName } from "@/lib/storag
 import { getFileBuffer, getFileUrl, uploadFile } from "@/lib/storage/s3"
 import { formatDocument } from "@/features/clients/utils/document"
 import { ensureContactConversation, sendMessage } from "@/features/conversations/services/send-service"
+import { documentNumberFor } from "@/features/sales-settings/services/document-sending-service"
 import type { MessageDto } from "@/features/conversations/types"
 import type { ProposalSendStatus } from "@/features/proposals/constants"
 import { pdfBrandColor } from "@/features/proposals/pdf/render-proposal-pdf"
@@ -257,7 +258,8 @@ export async function sendQuoteFromAgent(ctx: CompanyContext, leadId: string, qu
 async function recipient(ctx: CompanyContext, quote: IQuote, contactId: string): Promise<{ contact: IContact; conversation: IConversation }> {
     const contact = (await Contact.findOne({ _id: contactId, companyId: ctx.companyId, clientId: quote.clientId, arquivadoEm: null }).lean()) as IContact | null
     if (!contact) throw new DomainError(404, "Contato não encontrado")
-    const conversation = await ensureContactConversation(ctx, String(contact._id))
+    // Número de envio pela regra de Configurações › Vendas (ZC-37): conversa mais recente num número ativo ou o configurado.
+    const conversation = await ensureContactConversation(ctx, String(contact._id), await documentNumberFor(ctx.companyId, contact._id))
     assertCanTakeConversation(ctx, conversation, contact.nome)
     return { contact, conversation }
 }

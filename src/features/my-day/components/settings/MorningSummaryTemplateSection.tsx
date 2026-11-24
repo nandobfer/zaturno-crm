@@ -16,6 +16,8 @@ interface MorningSummaryTemplateSectionProps {
     saved: MorningSummarySettingsDto["template"]
     canEdit: boolean
     businessName: string
+    /** Número de envio do resumo (ZC-37): os templates são os da WABA dele. */
+    numberId: string | null
 }
 
 /**
@@ -23,8 +25,8 @@ interface MorningSummaryTemplateSectionProps {
  * link do Meu dia) e a prévia com um exemplo. Sem template, o resumo só chega a quem conversou com o número da
  * empresa nas últimas 24 h.
  */
-export function MorningSummaryTemplateSection({ value, onChange, saved, canEdit, businessName }: MorningSummaryTemplateSectionProps) {
-    const list = useMorningSummaryTemplates(canEdit)
+export function MorningSummaryTemplateSection({ value, onChange, saved, canEdit, businessName, numberId }: MorningSummaryTemplateSectionProps) {
+    const list = useMorningSummaryTemplates(canEdit, numberId)
     return (
         <NotificationTemplateSection<MorningSummarySourceType>
             id="resumo-matinal-template"
@@ -38,8 +40,8 @@ export function MorningSummaryTemplateSection({ value, onChange, saved, canEdit,
             resolve={(source) => resolveMorningSummarySource(source, MORNING_SUMMARY_EXAMPLE)}
             listLabel="Templates aprovados para o resumo matinal"
             hint={{
-                withTemplate: "Quem conversou com o número da empresa nas últimas 24 h recebe o resumo completo; os demais recebem este template.",
-                withoutTemplate: "Sem template, só recebe quem conversou com o número da empresa nas últimas 24 h.",
+                withTemplate: "Quem conversou com o número de envio nas últimas 24 h recebe o resumo completo; os demais recebem este template.",
+                withoutTemplate: "Sem template, só recebe quem conversou com o número de envio nas últimas 24 h.",
             }}
         />
     )

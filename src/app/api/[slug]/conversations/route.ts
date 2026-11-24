@@ -7,7 +7,7 @@ import { listConversations } from "@/features/conversations/services/conversatio
 /** GET /api/{slug}/conversations — lista no escopo com busca e filtros. */
 export const GET = withCompanyRoute(
     async ({ req, ctx }) => {
-        const parsed = conversationListQuerySchema.safeParse(queryToObject(req.nextUrl.searchParams, ["filial", "responsavel", "cidade"]))
+        const parsed = conversationListQuerySchema.safeParse(queryToObject(req.nextUrl.searchParams, ["filial", "responsavel", "cidade", "numero"]))
         if (!parsed.success) return validationError(parsed.error)
         return ok(await listConversations(ctx, parsed.data))
     },

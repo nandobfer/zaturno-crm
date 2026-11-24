@@ -12,7 +12,18 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/lib/auth/server', () => ({ requireCompany: mocks.requireCompany }))
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn(), logAuditAction: vi.fn(), AcaoAuditoria: {} }))
-vi.mock('@/features/whatsapp/numbers/credentials', () => ({ loadCompanyNumber: mocks.loadCompanyNumber }))
+// Número de envio (ZC-37): `requireCompanyNumber` lança o erro de cada motivo, como o real.
+vi.mock('@/features/whatsapp/numbers/credentials', async () => {
+  const { DomainError } = await import('@/lib/auth/company-route')
+  return {
+    requireCompanyNumber: async (companyId: string, numberId?: string | null) => {
+      const number = await mocks.loadCompanyNumber(companyId, numberId)
+      if (number === 'inactive') throw new DomainError(409, 'O número de WhatsApp escolhido está desativado.', 'WHATSAPP_NUMBER_INACTIVE')
+      if (!number) throw new DomainError(409, 'O WhatsApp não está configurado para esta empresa.', 'WHATSAPP_NOT_CONFIGURED')
+      return number
+    },
+  }
+})
 vi.mock('@/features/whatsapp/meta/account-validation', () => ({ readNumberSnapshot: mocks.snapshot }))
 vi.mock('@/lib/db/models/WhatsAppNumber', () => ({
   WhatsAppNumber: {
@@ -26,7 +37,7 @@ import { AuthorizationError } from '@/lib/auth/errors'
 import { companyCtx } from '../../helpers/auth'
 
 const params = { params: Promise.resolve({ slug: 'acme' }) }
-const get = () => GET(new NextRequest('http://x/api/acme/campaigns/channel-limit'), params)
+const get = (query = '') => GET(new NextRequest(`http://x/api/acme/campaigns/channel-limit${query}`), params)
 const NUMBER = { id: 'n1', companyId: 'c1', wabaId: 'w1', phoneNumberId: 'p1', appId: 'a1', accessToken: 'tok', appSecret: 's', situacao: 'conectada', displayPhoneNumber: '+55 11 4000-0000' }
 
 beforeEach(() => {
@@ -68,6 +79,16 @@ describe('GET /api/{slug}/campaigns/channel-limit', () => {
     expect(body.code).toBe('WHATSAPP_NOT_CONFIGURED')
     expect(body.error).toBe('O WhatsApp não está configurado para esta empresa.')
     expect(mocks.snapshot).not.toHaveBeenCalled()
+  })
+
+  it('ZC-37: ?numero= lê o limite daquele número; número desativado → 409', async () => {
+    const res = await get('?numero=abababababababababababab')
+    expect(res.status).toBe(200)
+    expect(mocks.loadCompanyNumber).toHaveBeenCalledWith(expect.any(String), 'abababababababababababab')
+    mocks.loadCompanyNumber.mockResolvedValue('inactive')
+    const inactive = await get('?numero=abababababababababababab')
+    expect(inactive.status).toBe(409)
+    expect((await inactive.json()).code).toBe('WHATSAPP_NUMBER_INACTIVE')
   })
 
   it('sem campaigns.view → 403; sem acesso à empresa → 404', async () => {

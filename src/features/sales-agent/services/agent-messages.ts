@@ -60,6 +60,7 @@ async function deliverAgentMessage(
         status: contact?.celular ? "enviando" : "falha",
         erro: contact?.celular ? null : { code: "NO_PHONE", message: "Contato sem celular válido para WhatsApp", retryable: false },
         enviadaEm: now,
+        whatsappNumberId: conversation.whatsappNumberId ?? null,
     })).toObject() as IMessage
     await Conversation.updateOne({ _id: conversation._id }, { $set: { ultimaMensagemEm: now, ultimaMensagemPrevia: content.previa.slice(0, 140), ultimaMensagemTipo: content.previaTipo, vez: "cliente", ultimoOutboundEm: now, primeiraRespostaPendenteDesde: null, updatedAt: now } })
     await publishToConversation(conversation, "message-created", { conversationId: String(conversation._id), messageId: String(message._id) })
@@ -68,7 +69,7 @@ async function deliverAgentMessage(
     await Message.updateOne({ _id: message._id }, { $set: { idempotencyKey } })
     try {
         const payload = content.tipo === "text" ? { type: "text" as const, text: String(content.conteudo.texto ?? "") } : await payloadFor(message)
-        const result = await sendOutbound({ to: contact.celular, payload, idempotencyKey, messageId: String(message._id), correlationId: String(conversation._id), companyId: String(conversation.companyId) })
+        const result = await sendOutbound({ to: contact.celular, payload, idempotencyKey, messageId: String(message._id), correlationId: String(conversation._id), companyId: String(conversation.companyId), whatsappNumberId: conversation.whatsappNumberId ? String(conversation.whatsappNumberId) : null })
         if (result.status === "sent") {
             await Message.updateOne({ _id: message._id, status: "enviando" }, { $set: { status: "enviada", canalMessageId: result.providerMessageId, outboundMessageId: result.outboundMessageId ?? null } })
         } else {

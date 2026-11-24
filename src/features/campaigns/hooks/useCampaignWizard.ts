@@ -26,7 +26,7 @@ export const WIZARD_STEPS = [
         fields: ["nome", "objetivo", "regras", "metas", "segmento"],
     },
     { id: "oferta", label: "Oferta", icon: Tag, title: "O que a campanha divulga", description: "Escolha uma oferta, produtos avulsos ou siga sem oferta.", fields: ["oferta", "offerId"] },
-    { id: "whatsapp", label: "WhatsApp", icon: MessageCircle, title: "Template e conta do WhatsApp", description: "Template aprovado pela Meta e variáveis da mensagem.", fields: ["template"] },
+    { id: "whatsapp", label: "WhatsApp", icon: MessageCircle, title: "Template e conta do WhatsApp", description: "Número de envio, template aprovado pela Meta e variáveis da mensagem.", fields: ["whatsappNumberId", "template"] },
     {
         id: "agenda",
         label: "Agenda",
@@ -143,7 +143,7 @@ export function useCampaignWizard({ campaign, initialOfferId, readOnly: readOnly
     const next = useCallback(() => goTo(stepIndex + 1), [goTo, stepIndex])
     const back = useCallback(() => goTo(stepIndex - 1), [goTo, stepIndex])
     const values = useWatch({ control: form.control })
-    const templates = useCampaignTemplates()
+    const templates = useCampaignTemplates(values.whatsappNumberId ?? null)
     const issues = useMemo(() => {
         const all = campaignIssues(values, templates.data?.templates)
         // Alteração (#293): só as pendências dos campos liberados, com a data fim a partir de hoje.

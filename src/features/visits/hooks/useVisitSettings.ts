@@ -17,7 +17,7 @@ import { visitKeys } from "./useVisits"
 
 export const visitSettingsKeys = {
     settings: (slug: string) => ["settings", slug, "visits"] as const,
-    templates: (slug: string) => ["settings", slug, "visits", "templates"] as const,
+    templates: (slug: string, numberId: string | null) => ["settings", slug, "visits", "templates", numberId ?? "unico"] as const,
 }
 
 export function useVisitSettings() {
@@ -29,12 +29,13 @@ export function useVisitSettings() {
     })
 }
 
-export function useVisitReminderTemplates(enabled: boolean) {
+/** Templates aprovados do número de envio do lembrete (ZC-37). */
+export function useVisitReminderTemplates(enabled: boolean, numberId: string | null) {
     const slug = useCompanySlug()
     return useQuery({
-        queryKey: visitSettingsKeys.templates(slug),
-        queryFn: async () => unwrapApi((await api.get<ApiResponse<CampaignTemplateListDto>>(`/${slug}/settings/visits/templates`)).data),
-        enabled: enabled && Boolean(slug),
+        queryKey: visitSettingsKeys.templates(slug, numberId),
+        queryFn: async () => unwrapApi((await api.get<ApiResponse<CampaignTemplateListDto>>(`/${slug}/settings/visits/templates`, { params: { numero: numberId } })).data),
+        enabled: enabled && Boolean(slug) && Boolean(numberId),
         retry: false,
         staleTime: 30_000,
     })

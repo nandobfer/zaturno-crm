@@ -48,14 +48,16 @@ import { processInboundEvent } from '@/features/whatsapp/inbound/inbound-service
 
 const A = new Types.ObjectId()
 const B = new Types.ObjectId()
+const NUMBER_A = new Types.ObjectId()
+const NUMBER_B = new Types.ObjectId()
 // Reação sem mensagem-alvo: percorre o roteamento por empresa sem gravar mensagem.
 const event = { wabaId: 'W1', phoneNumberId: 'P1', displayPhoneNumber: null, profileName: 'Ana', message: { id: 'wamid.1', from: '5541999999999', type: 'reaction', reaction: { emoji: '👍' } } }
 
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.numbers = [
-    { companyId: A, phoneNumberId: 'P1', confirmacaoLeitura: 'nao_enviar' },
-    { companyId: B, phoneNumberId: 'P1', confirmacaoLeitura: 'nao_enviar' },
+    { _id: NUMBER_A, companyId: A, phoneNumberId: 'P1', ativo: true, confirmacaoLeitura: 'nao_enviar' },
+    { _id: NUMBER_B, companyId: B, phoneNumberId: 'P1', confirmacaoLeitura: 'nao_enviar' },
   ]
   mocks.companies = [{ _id: A }, { _id: B }]
   mocks.exists.mockResolvedValue(null)
@@ -66,8 +68,9 @@ describe('processInboundEvent', () => {
   it('o mesmo número cadastrado em duas empresas entrega a mensagem às DUAS', async () => {
     expect(await processInboundEvent(event)).toEqual({ outcome: 'processada', companies: 2, failures: 0 })
     expect(mocks.route).toHaveBeenCalledTimes(2)
-    expect(mocks.route).toHaveBeenCalledWith(expect.objectContaining({ companyId: A, celular: '5541999999999', displayName: 'Ana', phoneNumberId: 'P1' }))
-    expect(mocks.route).toHaveBeenCalledWith(expect.objectContaining({ companyId: B }))
+    // ZC-37: cada empresa roteia para a conversa do SEU cadastro do número.
+    expect(mocks.route).toHaveBeenCalledWith(expect.objectContaining({ companyId: A, celular: '5541999999999', displayName: 'Ana', phoneNumberId: 'P1', whatsappNumberId: NUMBER_A }))
+    expect(mocks.route).toHaveBeenCalledWith(expect.objectContaining({ companyId: B, whatsappNumberId: NUMBER_B }))
     expect(mocks.route.mock.calls.every(([input]) => !('filialEntradaId' in (input as object)))).toBe(true)
     expect(mocks.exists).toHaveBeenCalledWith({ companyId: A, canalMessageId: 'wamid.1' })
     expect(mocks.exists).toHaveBeenCalledWith({ companyId: B, canalMessageId: 'wamid.1' })
@@ -79,6 +82,16 @@ describe('processInboundEvent', () => {
     expect(mocks.companyFind).toHaveBeenCalledWith({ _id: { $in: [A, B] }, ativa: true })
     expect(mocks.route).toHaveBeenCalledTimes(1)
     mocks.companies = []
+    expect(await processInboundEvent(event)).toEqual({ outcome: 'descartada', companies: 0, failures: 0 })
+  })
+
+  it('ZC-37: número desativado numa empresa é descartado nela; nas demais segue entregue', async () => {
+    mocks.numbers = [{ ...mocks.numbers[0]!, ativo: false }, mocks.numbers[1]!]
+    mocks.companies = [{ _id: B }]
+    expect(await processInboundEvent(event)).toEqual({ outcome: 'processada', companies: 1, failures: 0 })
+    expect(mocks.route).toHaveBeenCalledTimes(1)
+    expect(mocks.companyFind).toHaveBeenCalledWith({ _id: { $in: [B] }, ativa: true })
+    mocks.numbers = mocks.numbers.map((number) => ({ ...number, ativo: false }))
     expect(await processInboundEvent(event)).toEqual({ outcome: 'descartada', companies: 0, failures: 0 })
   })
 

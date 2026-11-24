@@ -187,10 +187,12 @@ export interface ProposalRecipientDto {
     nome: string
     celular: string
     principal: boolean
-    /** Sem WhatsApp válido ou em opt-out: não recebe. */
+    /** Sem WhatsApp válido, em opt-out ou sem número de envio: não recebe. */
     bloqueio: string | null
     /** `null` = sem conversa ou janela fechada (só template). */
     janelaExpiraEm: string | null
+    /** Número de WhatsApp pelo qual o documento sai (os templates são os da WABA dele, ZC-37). */
+    whatsappNumberId?: string | null
 }
 
 /** Valores das variáveis para a prévia (o servidor recalcula ao emitir). */

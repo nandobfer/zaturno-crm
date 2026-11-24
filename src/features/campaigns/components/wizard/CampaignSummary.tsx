@@ -33,7 +33,7 @@ interface CampaignSummaryProps {
  */
 export function CampaignSummary({ values, audience, onEdit, sample = null }: CampaignSummaryProps) {
     const reduceMotion = useReducedMotion()
-    const schedule = usePlanWithChannelLimit({ inicio: values.agenda.inicio, janela: values.agenda.janela, porMinuto: Number(values.agenda.porMinuto), total: audience.contatos })
+    const schedule = usePlanWithChannelLimit({ inicio: values.agenda.inicio, janela: values.agenda.janela, porMinuto: Number(values.agenda.porMinuto), total: audience.contatos, numberId: values.whatsappNumberId ?? null })
     const plan = schedule.plan
     const edit = (step: WizardStepId, label: string) => <EditStepButton label={label} onClick={onEdit ? () => onEdit(step) : undefined} />
 

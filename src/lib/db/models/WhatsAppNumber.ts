@@ -2,10 +2,11 @@ import mongoose, { Schema, type Model, type Types } from "mongoose"
 import type { EncryptedSecret } from "@/lib/crypto/secretBox"
 
 /**
- * Número de WhatsApp da empresa (`whatsapp_numbers`, um por empresa) — canal próprio na Meta
- * (WhatsApp Cloud API). O mesmo `phoneNumberId` pode estar em várias empresas, cada uma com o
- * próprio cadastro (mensagem recebida entra em todas). Segredos (token, App Secret, PIN de duas
- * etapas) ficam cifrados com a chave das integrações e nunca saem do servidor.
+ * Números de WhatsApp da empresa (`whatsapp_numbers`, vários por empresa, ZC-37) — canal próprio na
+ * Meta (WhatsApp Cloud API). Cada número tem o interruptor `ativo`: desativado não envia nem recebe.
+ * O mesmo `phoneNumberId` pode estar em várias empresas (único por empresa), cada uma com o próprio
+ * cadastro (mensagem recebida entra em todas). Segredos (token, App Secret, PIN de duas etapas) ficam
+ * cifrados com a chave das integrações e nunca saem do servidor.
  */
 
 import {
@@ -33,6 +34,10 @@ export interface IWhatsAppNumber {
     companyId: Types.ObjectId
     wabaId: string
     phoneNumberId: string
+    /** Interruptor "Ativo": desativado não envia nem recebe. */
+    ativo: boolean
+    /** Nome dado pela empresa ("Comercial"); vazio usa o nome verificado. */
+    rotulo: string | null
     appId: string
     accessToken: EncryptedSecret
     appSecret: EncryptedSecret
@@ -65,6 +70,8 @@ const whatsAppNumberSchema = new Schema<IWhatsAppNumber>(
         companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
         wabaId: { type: String, required: true, trim: true },
         phoneNumberId: { type: String, required: true, trim: true },
+        ativo: { type: Boolean, default: true },
+        rotulo: { type: String, default: null, trim: true },
         appId: { type: String, required: true, trim: true },
         accessToken: secret,
         appSecret: secret,
@@ -88,7 +95,8 @@ const whatsAppNumberSchema = new Schema<IWhatsAppNumber>(
     { collection: "whatsapp_numbers", timestamps: true, minimize: false },
 )
 
-whatsAppNumberSchema.index({ companyId: 1 }, { unique: true })
+whatsAppNumberSchema.index({ companyId: 1, phoneNumberId: 1 }, { unique: true })
+whatsAppNumberSchema.index({ companyId: 1, ativo: 1 })
 whatsAppNumberSchema.index({ phoneNumberId: 1 })
 whatsAppNumberSchema.index({ wabaId: 1 })
 

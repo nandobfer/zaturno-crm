@@ -9,7 +9,8 @@ import { getFileUrl, getUploadUrl, uploadFile } from "@/lib/storage/s3"
 import { loggerFor } from "@/lib/logger"
 import { integrationDebug } from "@/lib/integrations/debug"
 import type { MediaStatus } from "@/lib/db/models/Message"
-import { loadCompanyNumber } from "@/features/whatsapp/numbers/credentials"
+import { Conversation } from "@/lib/db/models/Conversation"
+import { loadNumber } from "@/features/whatsapp/numbers/credentials"
 import { downloadMetaMedia } from "@/features/whatsapp/meta/media-download"
 import { publishToConversation } from "./conversation-events"
 import type { MediaUploadUrlInput } from "../schemas"
@@ -30,7 +31,7 @@ const defaultFileName = (mediaType: string, mime?: string) => `${mediaType}.${EX
 
 /**
  * Obtém o arquivo de uma mensagem recebida da Meta (`GET /{media-id}` + download com o token do
- * número da empresa) e o grava no storage do CRM. Pode repetir: a chave é determinística e o arquivo
+ * número da conversa, o que recebeu) e o grava no storage do CRM. Pode repetir: a chave é determinística e o arquivo
  * é regravado. Nunca lança: o status do arquivo (`disponivel` | `expirada` | `falha`) fica na
  * mensagem e a falha vai para o debug da integração Meta.
  */
@@ -42,7 +43,8 @@ export async function downloadInboundMedia(message: IMessage, requestedBy?: stri
     const mimeType = media.mimeType ?? "application/octet-stream"
     const key = `${conversationMediaPrefix(String(message.companyId), String(message.conversationId))}in-${String(message._id)}-${safeFileName(media.fileName ?? defaultFileName(media.mediaType, mimeType))}`
     try {
-        const number = await loadCompanyNumber(String(message.companyId))
+        const conversation = await Conversation.findOne({ _id: message.conversationId, companyId: message.companyId }).select({ whatsappNumberId: 1 }).lean()
+        const number = await loadNumber(String(message.companyId), conversation?.whatsappNumberId ? String(conversation.whatsappNumberId) : null)
         if (!number) return setMediaStatus(message, { "conteudo.midia.status": "falha" satisfies MediaStatus })
         const file = await downloadMetaMedia(number, media.referenceHandle)
         if (!file.ok) {

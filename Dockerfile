@@ -72,9 +72,10 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 # Documentação do app lida pelas ferramentas de documentação do MCP do Zaturno (list_app_docs/read_app_doc/search_app_docs).
 COPY --from=builder --chown=nextjs:nodejs /app/aicontext ./aicontext
+COPY --from=builder /app/scripts/check-mongo-topology.mjs ./scripts/check-mongo-topology.mjs
 
 USER nextjs
 
 ENV HOSTNAME="0.0.0.0"
 
-CMD ["node", "server.js"]
+CMD ["sh", "-c", "node scripts/check-mongo-topology.mjs && exec node server.js"]

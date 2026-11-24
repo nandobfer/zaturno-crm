@@ -58,6 +58,8 @@ vi.mock('@/lib/db/models/Quote', () => ({
   },
 }))
 vi.mock('@/features/conversations/services/send-service', () => ({ ensureContactConversation: mocks.ensureConversation, sendMessage: mocks.sendMessage }))
+// Número do envio (ZC-37): a regra tem teste próprio em document-sending.test.ts.
+vi.mock('@/features/sales-settings/services/document-sending-service', () => ({ documentNumberFor: vi.fn(async () => 'abababababababababababab') }))
 vi.mock('@/features/conversations/services/template-service', () => ({ findSendableTemplate: vi.fn() }))
 vi.mock('@/features/conversations/services/contact-opt-out', () => ({ isOptedOut: vi.fn(async () => false), optedOutContactIds: vi.fn(async () => new Set()) }))
 vi.mock('@/features/products/services/product-image', () => ({ productImageUrl: vi.fn(async () => null) }))

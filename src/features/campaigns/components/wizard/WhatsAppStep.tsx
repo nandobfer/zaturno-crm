@@ -19,6 +19,9 @@ import { CampaignTemplatePreview } from "./whatsapp/CampaignTemplatePreview"
 import { FieldMessage, INVALID_RING } from "@/components/crm/field"
 import { cn } from "@/lib/utils"
 import { issueFor, type WizardIssue } from "../../utils/wizard-issues"
+import { guideTarget } from "@/features/guides/catalog/targets"
+import { WhatsAppNumberPicker } from "@/features/whatsapp/numbers/components/WhatsAppNumberPicker"
+import { useWhatsAppNumberOptions } from "@/features/whatsapp/numbers/hooks/useWhatsAppNumberOptions"
 
 interface WhatsAppStepProps {
     readOnly: boolean
@@ -38,14 +41,16 @@ const toValue = (template: WhatsAppTemplateDto): CampaignTemplateValue => ({
 })
 
 /**
- * Etapa 3: template APROVADO do número de envio da empresa (o de Configurações › WhatsApp,
- * resolvido no servidor; sem escolha de conta/número aqui), origem de cada variável e arquivo do
- * cabeçalho de mídia. Com um template escolhido, a lista mostra só ele.
+ * Etapa 3: o número de envio da campanha (ZC-37; o primeiro ativo vem escolhido, fica fixo a partir da aprovação),
+ * o template APROVADO da WABA dele, a origem de cada variável e o arquivo do cabeçalho de mídia. Trocar para um
+ * número de outra WABA limpa o template (com aviso). Com um template escolhido, a lista mostra só ele.
  */
 export function WhatsAppStep({ readOnly, sample, issues = [] }: WhatsAppStepProps) {
     const { control, setValue } = useFormContext<CampaignInput, unknown, CampaignData>()
-    const [value, nome, offerId] = useWatch({ control, name: ["template", "nome", "offerId"] })
-    const { list, template, missing, fixed, businessName } = useTemplatePreviewData({ template: value, nome, offerId })
+    const [value, nome, offerId, numberId] = useWatch({ control, name: ["template", "nome", "offerId", "whatsappNumberId"] })
+    const { list, template, missing, fixed, businessName } = useTemplatePreviewData({ template: value, nome, offerId, numberId })
+    const numbers = useWhatsAppNumberOptions()
+    const [cleared, setCleared] = useState<string | null>(null)
     const [filters, setFilters] = useState(DEFAULT_TEMPLATE_FILTERS)
     const [mediaPreviewUrl, setMediaPreviewUrl] = useState<string | null>(null)
     const slug = useCompanySlug()
@@ -53,9 +58,47 @@ export function WhatsAppStep({ readOnly, sample, issues = [] }: WhatsAppStepProp
     const set = (next: CampaignTemplateValue | null) => setValue("template", next, { shouldDirty: true, shouldValidate: true })
     // "Template indisponível" já tem o aviso âmbar abaixo; as demais pendências ficam junto da lista.
     const templateError = missing ? undefined : issueFor(issues, "template")
+    const numberError = issueFor(issues, "whatsappNumberId")
+    const wabaOf = (id: string | null | undefined) => numbers.data?.find((item) => item.id === id)?.wabaId ?? null
+    const changeNumber = (next: string) => {
+        if (next === numberId) return
+        // A primeira escolha (automática) não mexe no template; trocar para outra WABA limpa, com aviso.
+        if (numberId && value && wabaOf(numberId) !== wabaOf(next)) {
+            setCleared(value.nome)
+            setMediaPreviewUrl(null)
+            set(null)
+        }
+        setValue("whatsappNumberId", next, { shouldDirty: Boolean(numberId), shouldValidate: true })
+    }
 
     return (
         <div className="space-y-6">
+            <div data-field="whatsappNumberId" data-invalid={numberError ? "true" : undefined} className={cn("rounded-md", numberError && INVALID_RING)} {...guideTarget("campanhas.whatsapp.numero")}>
+                <WhatsAppNumberPicker
+                    label="Número de envio"
+                    numbers={numbers.data}
+                    isLoading={numbers.isLoading}
+                    value={numberId ?? null}
+                    onChange={changeNumber}
+                    disabled={readOnly}
+                    autoSelectFirst={!readOnly}
+                    error={numberError}
+                />
+            </div>
+            <AnimatePresence initial={false}>
+                {cleared && (
+                    <motion.p
+                        key="cleared"
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: "auto" }}
+                        exit={{ opacity: 0, height: 0 }}
+                        role="status"
+                        className="flex items-start gap-2 overflow-hidden rounded-md border border-[color-mix(in_oklab,var(--sp-text-warning)_35%,transparent)] bg-warning p-3 text-sm text-warning"
+                    >
+                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />O template “{cleared}” é de outra conta do WhatsApp: escolha um template do novo número.
+                    </motion.p>
+                )}
+            </AnimatePresence>
             <AnimatePresence initial={false}>
                 {missing && value && (
                     <motion.p
@@ -94,6 +137,7 @@ export function WhatsAppStep({ readOnly, sample, issues = [] }: WhatsAppStepProp
                     disabled: readOnly,
                     // Clicar no escolhido desfaz a escolha (e descarta o mapeamento); a lista completa volta.
                     onSelect: (picked) => {
+                        setCleared(null)
                         setMediaPreviewUrl(null)
                         set(picked.templateId === value?.templateId ? null : toValue(picked))
                     },

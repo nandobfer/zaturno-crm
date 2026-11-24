@@ -57,6 +57,9 @@ describe('requestHashOf', () => {
     expect(a).toBe(b)
     expect(requestHashOf('55', { type: 'text', text: 'Oi' })).not.toBe(requestHashOf('55', { type: 'text', text: 'Olá' }))
     expect(requestHashOf('56', payload)).not.toBe(requestHashOf('55', payload))
+    // ZC-37: retomar a chave por outro número é outro pedido (conflito), nunca um envio silencioso pelo número novo.
+    expect(requestHashOf('55', payload, 'n2')).not.toBe(requestHashOf('55', payload, 'n1'))
+    expect(requestHashOf('55', payload, 'n1')).toBe(requestHashOf('55', payload, 'n1'))
   })
 })
 

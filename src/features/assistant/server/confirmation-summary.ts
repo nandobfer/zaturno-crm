@@ -21,7 +21,6 @@ const CONTENT_FIELDS: Record<string, string> = {
     prazoDias: "Validade (dias)",
     // ZC-28: o que a tela confirmava num diálogo próprio aparece no cartão.
     ativo: "Ligado",
-    confirmarTroca: "Trocar o número (os próximos envios sairão do novo número)",
     confirmarConversas: "Passar as conversas em andamento ao vendedor de cada cliente ou ao Bolsão",
 }
 

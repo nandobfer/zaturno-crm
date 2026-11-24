@@ -3,6 +3,10 @@ import type { CloudApiRegistrationOutcome, ReadReceiptMode, WhatsAppNumberOrigin
 /** Número da empresa como as telas veem (sem nenhum segredo). */
 export interface WhatsAppNumberDto {
     id: string
+    /** Nome do número nas telas: rótulo → nome verificado → número de exibição → Phone number ID. */
+    titulo: string
+    rotulo: string | null
+    ativo: boolean
     wabaId: string
     phoneNumberId: string
     appId: string
@@ -28,8 +32,19 @@ export interface WhatsAppNumberDto {
     updatedAt: string
 }
 
-export interface WhatsAppNumberStateDto {
-    number: WhatsAppNumberDto | null
+export interface WhatsAppNumbersDto {
+    numbers: WhatsAppNumberDto[]
+}
+
+/** Resumo de um número para escolher o número de envio (Nova conversa, campanha, configurações de envio). */
+export interface WhatsAppNumberOptionDto {
+    id: string
+    titulo: string
+    verifiedName: string | null
+    displayPhoneNumber: string | null
+    wabaId: string
+    situacao: WhatsAppNumberStatus
+    ativo: boolean
 }
 
 export const WHATSAPP_STATUS_LABELS: Record<WhatsAppNumberStatus, string> = {

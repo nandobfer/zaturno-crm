@@ -21,14 +21,16 @@ import { brasiliaClock, isSummaryDue } from "../utils/morning-summary-schedule"
 import { isEmptySummary, morningSummaryTemplateParameters, morningSummaryText, morningSummaryValues, type MorningSummaryContent } from "../utils/morning-summary-text"
 import { getMorningSummarySettings } from "./morning-summary-settings-service"
 import { buildMyDayContent } from "./my-day-service"
+import { sendingNumberProblem } from "@/features/whatsapp/numbers/sending-number"
 
 /**
  * Rotina do resumo matinal (`resumo-matinal`, issue #90), a cada 5 minutos no agendador interno (Docker e
  * Vercel, o mesmo motor). Para cada empresa ativa com o resumo ligado, no dia e na janela do horário
- * (`isSummaryDue`), cada membro com o Meu dia recebe, pelo número em uso da empresa, os compromissos de
+ * (`isSummaryDue`), cada membro com o Meu dia recebe, pelo número de envio configurado (ZC-37), os compromissos de
  * hoje, as tarefas até hoje e "Quem atender hoje". Não recebe quem desligou no perfil, quem não tem celular
  * nem quem não tem nada para o dia. Janela de 24 h aberta com o celular → texto completo; fechada → o
  * template configurado (sem template, não envia). A reserva única por vendedor e dia evita envio em dobro.
+ * Número de envio ausente, desativado ou removido: a empresa fica sem resumo e o motivo sai no relatório da rotina.
  */
 
 const TIME_BUDGET_MS = 45_000
@@ -63,11 +65,11 @@ async function memberContext(memberId: string, company: CompanySummary): Promise
     return buildCompanyContext(auth, company)
 }
 
-/** A conversa da empresa com o celular do vendedor está com a janela de 24 h aberta? */
-export async function hasOpenWindow(companyId: Types.ObjectId, celular: string, now: Date): Promise<boolean> {
+/** A conversa da empresa com o celular do vendedor, NO NÚMERO de envio do resumo, está com a janela de 24 h aberta? */
+export async function hasOpenWindow(companyId: Types.ObjectId, celular: string, now: Date, whatsappNumberId: Types.ObjectId): Promise<boolean> {
     const contacts = await Contact.find({ companyId, celular }).select("_id").lean()
     if (!contacts.length) return false
-    return Boolean(await Conversation.exists({ companyId, contactId: { $in: contacts.map((contact) => contact._id) }, janelaExpiraEm: { $gt: now } }))
+    return Boolean(await Conversation.exists({ companyId, contactId: { $in: contacts.map((contact) => contact._id) }, whatsappNumberId, janelaExpiraEm: { $gt: now } }))
 }
 
 export function summaryPayload(content: MorningSummaryContent, windowOpen: boolean, template: MorningSummarySettingsDto["template"], empresaNome: string): { formato: "texto" | "template"; payload: OutboundInstruction } | null {
@@ -90,6 +92,8 @@ export function summaryPayload(content: MorningSummaryContent, windowOpen: boole
 interface CompanyRun {
     company: CompanySummary
     settings: MorningSummarySettingsDto
+    /** Número de envio do resumo (ativo, da empresa). */
+    numberId: string
     now: Date
     day: string
     deadline: number
@@ -153,7 +157,7 @@ async function runMember(run: CompanyRun, memberId: string): Promise<MemberResul
     const content = await buildMyDayContent(ctx, { vendedorNome: user?.nome ?? "", link }, run.now)
     if (isEmptySummary(content)) return skip("nada_para_hoje")
 
-    const message = summaryPayload(content, await hasOpenWindow(companyId, phone.e164, run.now), run.settings.template, run.company.nome)
+    const message = summaryPayload(content, await hasOpenWindow(companyId, phone.e164, run.now, new Types.ObjectId(run.numberId)), run.settings.template, run.company.nome)
     if (!message) return skip("sem_template")
 
     const result = await sendOutbound({
@@ -162,6 +166,7 @@ async function runMember(run: CompanyRun, memberId: string): Promise<MemberResul
         idempotencyKey: `resumo-matinal:${run.company.id}:${memberId}:${run.day}`,
         messageId: randomUUID(),
         companyId: run.company.id,
+        whatsappNumberId: run.numberId,
     })
     if (result.status === "sent") {
         await finishSend(companyId, userId, run.day, { status: "enviado", formato: message.formato, enviadoEm: new Date() })
@@ -179,13 +184,20 @@ export async function runMorningSummaries(now: Date = new Date()): Promise<strin
     const day = brasiliaClock(now).day
     const companies = await Company.find({ ativa: true }).select("_id slug nome cores logo").lean()
     const totals = { enviados: 0, falhas: 0, ignorados: 0 }
+    const avisos: string[] = []
     for (const company of companies) {
         if (Date.now() >= deadline) break
         const companyId = String(company._id)
         try {
             const settings = await getMorningSummarySettings(companyId)
             if (!isSummaryDue(settings, now)) continue
-            const run: CompanyRun = { company: companySummary(company as Parameters<typeof companySummary>[0]), settings, now, day, deadline }
+            const number = await sendingNumberProblem(companyId, settings.whatsappNumberId)
+            if (!number.ok) {
+                avisos.push(`${company.nome}: ${number.problema}`)
+                loggerFor({ companyId }).warn({ problema: number.problema }, "[meu-dia] Resumo matinal sem número de envio")
+                continue
+            }
+            const run: CompanyRun = { company: companySummary(company as Parameters<typeof companySummary>[0]), settings, numberId: number.numberId, now, day, deadline }
             for (const member of await listCompanyMembers(companyId)) {
                 if (Date.now() >= deadline) break
                 try {
@@ -207,5 +219,6 @@ export async function runMorningSummaries(now: Date = new Date()): Promise<strin
             loggerFor({ companyId }).error({ err: error }, "[meu-dia] Falha no resumo matinal da empresa")
         }
     }
-    return `Resumos enviados: ${totals.enviados}; não enviados: ${totals.ignorados}; falhas: ${totals.falhas}`
+    const resumo = `Resumos enviados: ${totals.enviados}; não enviados: ${totals.ignorados}; falhas: ${totals.falhas}`
+    return avisos.length ? `${resumo}. Sem envio: ${avisos.join("; ")}` : resumo
 }

@@ -18,6 +18,7 @@ import { CONVERSATION_FILTER_SCHEMA, ConversationFilters } from "./ConversationF
 import { ConversationList } from "./ConversationList"
 import { ConversationView } from "./ConversationView"
 import { NewConversationButton } from "./new-conversation/NewConversationButton"
+import { useWhatsAppNumberOptions } from "@/features/whatsapp/numbers/hooks/useWhatsAppNumberOptions"
 
 interface Selection {
     conversa: string
@@ -51,6 +52,8 @@ export function InboxView() {
     // Atribuir/transferir em lote: modo "Selecionar" com barra fixa no rodapé.
     const canAssign = can("conversations.assign")
     const bulkSelection = useConversationSelection(filters)
+    // Filtro por número de WhatsApp (ZC-37): todos os números, inclusive os desativados (as conversas deles continuam).
+    const numbers = useWhatsAppNumberOptions({ todos: true })
 
     const items = useMemo(() => list.data?.pages.flatMap((page) => page.items) ?? [], [list.data])
     const names = useMemo(() => new Map(items.map((item) => [item.id, item.nome])), [items])
@@ -69,7 +72,7 @@ export function InboxView() {
     const back = useCallback(() => setSelection(SELECTION_DEFAULTS), [setSelection])
     const { fetchNextPage } = list
     const loadMore = useCallback(() => void fetchNextPage(), [fetchNextPage])
-    const filtered = filters.busca !== "" || filters.filtro !== "todas" || filters.filial.length > 0 || filters.responsavel.length > 0 || filters.agente !== "" || filters.minhas !== ""
+    const filtered = filters.busca !== "" || filters.filtro !== "todas" || filters.filial.length > 0 || filters.responsavel.length > 0 || filters.numero.length > 0 || filters.agente !== "" || filters.minhas !== ""
 
     return (
         <div ref={rootRef} className="flex h-full min-h-0 overflow-hidden border-wa-border bg-wa-in md:rounded-lg md:border">
@@ -92,6 +95,7 @@ export function InboxView() {
                     showScopeFilters={showScopeFilters}
                     bolsao={{ visible: canBolsao, total: bolsaoCount.data?.total ?? null, cidades: bolsaoCount.data?.cidades ?? [] }}
                     showAgentFilter
+                    numbers={numbers.data ?? []}
                     action={
                         <>
                             {canAssign && (

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react"
 import { AnimatePresence, motion } from "framer-motion"
-import { Bot, Building2, MapPin, Search, User, UserCheck } from "lucide-react"
+import { Bot, Building2, MapPin, Search, Smartphone, User, UserCheck } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { CadastroMultiSelect } from "@/features/cadastros/components/CadastroMultiSelect"
 import { urlFilterCodecs, type UrlFilterSchema } from "@/features/cadastros/hooks/useUrlFilters"
@@ -18,6 +18,7 @@ export const CONVERSATION_FILTER_SCHEMA: UrlFilterSchema<ConversationListFilters
     filtro: urlFilterCodecs.string(CONVERSATION_FILTERS),
     filial: urlFilterCodecs.strings(),
     responsavel: urlFilterCodecs.strings(),
+    numero: urlFilterCodecs.strings(),
     agente: urlFilterCodecs.string(["", ...AGENT_FILTERS] as const),
     minhas: urlFilterCodecs.string(["", "1"] as const),
     cidade: urlFilterCodecs.strings(),
@@ -44,13 +45,15 @@ interface ConversationFiltersProps {
     action?: ReactNode
     /** Filtro "Com o agente" (só com o Agente Vendedor em uso na empresa). */
     showAgentFilter?: boolean
+    /** Números de WhatsApp da empresa (ZC-37): o filtro por número aparece com mais de um. */
+    numbers?: ReadonlyArray<{ id: string; titulo: string; ativo: boolean }>
 }
 
 const chipClass = (active: boolean) =>
     cn("inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition-colors", active ? "bg-primary text-primary-foreground" : "bg-wa-panel text-wa-muted hover:text-wa-text")
 
-/** Busca (nome, contato ou telefone), chips e filtros em cascata filial → responsável. */
-export function ConversationFilters({ values, onChange, branches, members, showScopeFilters, bolsao, action, showAgentFilter = false }: ConversationFiltersProps) {
+/** Busca (nome, contato ou telefone), chips, número de WhatsApp (com mais de um) e filtros em cascata filial → responsável. */
+export function ConversationFilters({ values, onChange, branches, members, showScopeFilters, bolsao, action, showAgentFilter = false, numbers = [] }: ConversationFiltersProps) {
     const [term, setTerm] = useState(values.busca)
     const set = (patch: Partial<ConversationListFilters>) => onChange({ ...values, ...patch })
     useEffect(() => {
@@ -143,6 +146,16 @@ export function ConversationFilters({ values, onChange, branches, members, showS
                     </motion.div>
                 )}
             </AnimatePresence>
+            {numbers.length > 1 && (
+                <CadastroMultiSelect
+                    className="h-8 w-full"
+                    options={numbers.map((number) => ({ value: number.id, label: number.ativo ? number.titulo : `${number.titulo} (desativado)` }))}
+                    selected={values.numero}
+                    onSelect={(numero) => set({ numero })}
+                    placeholder="Todos os números"
+                    icon={Smartphone}
+                />
+            )}
             {showScopeFilters && (
                 <div className="flex flex-wrap gap-1.5">
                     {branches.length > 1 && (

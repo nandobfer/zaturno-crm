@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useProposalCategories } from "../../hooks/useProposalCategories"
 import { useProposalTemplateList } from "../../hooks/useProposalTemplates"
 import { ClientHistorySettingsCard } from "./ClientHistorySettingsCard"
+import { DocumentSendingSettingsCard } from "./DocumentSendingSettingsCard"
 import { ProposalCategoriesDialog } from "./ProposalCategoriesDialog"
 import type { ProposalTemplateDto } from "../../types"
 import { ProposalTemplateEditor } from "./ProposalTemplateEditor"
@@ -56,6 +57,7 @@ export function SalesSettingsTab() {
     return (
         <div className="space-y-4">
             <ClientHistorySettingsCard />
+            <DocumentSendingSettingsCard />
             <div className="grid gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
                 <Card className="space-y-3 self-start p-3">
                     <div className="flex items-center justify-between gap-2">

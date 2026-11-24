@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   recordAudit: vi.fn(),
   assertTemplate: vi.fn(),
   channelLimit: vi.fn(),
+  requireNumber: vi.fn(),
   dispatchAction: vi.fn(),
   products: [] as Array<{ _id: string; precos?: Array<{ uf: string; vigenteDesde: Date; valores: Record<string, number> }> }>,
 }))
@@ -41,6 +42,7 @@ vi.mock('@/features/users/services/company-members', () => ({ memberNames: vi.fn
 vi.mock('@/features/campaigns/services/audience-service', () => ({ computeAudience: mocks.audience, audienceScope: mocks.audienceScope }))
 vi.mock('@/features/campaigns/services/campaign-template-service', () => ({ assertCampaignTemplate: mocks.assertTemplate }))
 vi.mock('@/features/campaigns/services/channel-limit-service', () => ({ getChannelLimit: mocks.channelLimit }))
+vi.mock('@/features/whatsapp/numbers/credentials', () => ({ WHATSAPP_NUMBER_REQUIRED: 'WHATSAPP_NUMBER_REQUIRED', requireCompanyNumber: mocks.requireNumber }))
 vi.mock('@/lib/db/models/Lead', () => ({ Lead: { aggregate: vi.fn(async () => []) } }))
 vi.mock('@/lib/db/models/Client', () => ({ Client: { find: () => chain([]) } }))
 vi.mock('@/lib/db/models/Offer', () => ({ Offer: { findOne: () => chain(() => mocks.offer), find: () => chain([]) } }))
@@ -68,6 +70,7 @@ const offer = (itens: Array<{ productId: string; valor?: number }> = [{ productI
   itens: itens.map((item) => ({ productId: item.productId, desconto: { tipo: 'percentual', valor: item.valor ?? 10 } })),
 })
 const OTHER = 'eeeeeeeeeeeeeeeeeeeeeeee'
+const NUMBER = 'abababababababababababab'
 const DAY = 86_400_000
 const day = (offset: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(Date.now() + offset * DAY))
 const campaign = (over: Record<string, unknown> = {}) => ({
@@ -87,6 +90,7 @@ beforeEach(() => {
   mocks.products = [priced(OFFER_PRODUCT, { '*': { a_vista: 100 } })]
   mocks.assertTemplate.mockResolvedValue({ templateId: 't1', name: 'promo', header: null, body: { text: 'Olá, conheça a campanha {{1}}' }, buttons: [] })
   mocks.dispatchAction.mockResolvedValue(undefined)
+  mocks.requireNumber.mockResolvedValue({ id: NUMBER, ativo: true })
   mocks.channelLimit.mockResolvedValue({ registrationId: 'reg', numero: 'Acme', tier: 'TIER_10K', limite: 10000 })
   mocks.audience.mockResolvedValue({ clientes: 5, contatos: 10, exclusoes: { foraFiliais: 0, foraFiltros: 0, semWhatsapp: 0, optOut: 0 }, incluidos: [] })
   mocks.audienceScope.mockResolvedValue({ filiais: null, vendedores: null })
@@ -136,6 +140,9 @@ describe('ciclo de vida', () => {
     expect($set['disparo.templateEnviado']).toBe('promo')
     expect($set['disparo.textoEnviado']).toBe('Olá, conheça a campanha Setembro')
     expect($set['disparo.lease']).toBeNull()
+    // ZC-37: o número de envio conferido fica gravado (fixo a partir da aprovação) e o limite é o dele.
+    expect(String($set.whatsappNumberId)).toBe(NUMBER)
+    expect(mocks.channelLimit).toHaveBeenCalledWith(expect.anything(), NUMBER)
     expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ acao: 'APROVAR', depois: expect.objectContaining({ destinatarios: 1, autoaprovacao: true }) }))
   })
 
@@ -162,6 +169,18 @@ describe('ciclo de vida', () => {
     await expect(runCampaignAction(companyCtx(['gerente']), ID, 'approve')).rejects.toMatchObject({ status: 409, code: 'WHATSAPP_NOT_CONFIGURED' })
     expect(mocks.insertMany).not.toHaveBeenCalled()
     expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
+  })
+
+  it('ZC-37: número de envio desativado não submete nem aprova (409), sem mudar o status', async () => {
+    const { DomainError } = await import('@/lib/auth/company-route')
+    mocks.requireNumber.mockRejectedValue(new DomainError(409, 'O número de WhatsApp escolhido está desativado.', 'WHATSAPP_NUMBER_INACTIVE'))
+    mocks.campaign = campaign({ whatsappNumberId: NUMBER })
+    await expect(runCampaignAction(companyCtx(['gerente']), ID, 'submit')).rejects.toMatchObject({ status: 409, code: 'WHATSAPP_NUMBER_INACTIVE', message: 'O número de envio da campanha está desativado.' })
+    mocks.campaign = campaign({ status: 'aguardando_aprovacao', submetidaPor: OTHER, whatsappNumberId: NUMBER })
+    await expect(runCampaignAction(companyCtx(['gerente']), ID, 'approve')).rejects.toMatchObject({ status: 409, code: 'WHATSAPP_NUMBER_INACTIVE' })
+    expect(mocks.insertMany).not.toHaveBeenCalled()
+    expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
+    expect(mocks.requireNumber).toHaveBeenCalledWith(IDS.companyA, NUMBER)
   })
 
   it('submeter grava o escopo de quem submeteu (#197)', async () => {
@@ -197,7 +216,7 @@ describe('ciclo de vida', () => {
     mocks.campaign = campaign({ template: { nome: 'antigo', categoria: 'marketing', variaveisCampanha: {}, variaveisCadastro: {} } })
     mocks.assertTemplate.mockRejectedValue(new DomainError(409, 'Escolha o template', 'NO_TEMPLATE'))
     await expect(runCampaignAction(companyCtx(['gerente']), ID, 'submit')).rejects.toMatchObject({ code: 'NO_TEMPLATE' })
-    expect(mocks.assertTemplate).toHaveBeenCalledWith(expect.anything(), null)
+    expect(mocks.assertTemplate).toHaveBeenCalledWith(expect.anything(), null, NUMBER)
     expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
   })
 

@@ -15,14 +15,16 @@ import { TemplateList } from "./TemplateList"
 interface TemplatePickerDialogProps {
     open: boolean
     onOpenChange: (open: boolean) => void
+    /** Conversa aberta: os templates são os da WABA do número dela (ZC-37). */
+    conversationId: string
     shortcuts: TemplateShortcut[]
     submitting?: boolean
     onSubmit: (draft: TemplateDraft) => void
 }
 
 /** Enviar template aprovado: escolher (etapa 1) → preencher com prévia (etapa 2). */
-export function TemplatePickerDialog({ open, onOpenChange, shortcuts, submitting = false, onSubmit }: TemplatePickerDialogProps) {
-    const templates = useSendableTemplates(open)
+export function TemplatePickerDialog({ open, onOpenChange, conversationId, shortcuts, submitting = false, onSubmit }: TemplatePickerDialogProps) {
+    const templates = useSendableTemplates(open, conversationId)
     const [selected, setSelected] = useState<SendableTemplateDto | null>(null)
     const close = (next: boolean) => {
         if (!next) setSelected(null)

@@ -158,6 +158,8 @@ const campaignStatus = (status: string) => CAMPAIGN_STATUS_LABEL[status as Campa
 
 export function buildCampaigns(dto: CampaignsDashboardDto): BuiltReport {
     const costs = dto.tabela.some((row) => row.custoReal !== undefined)
+    const priced = dto.tabela.filter((row) => row.custoReal != null)
+    const costsInBrl = priced.length > 0 && priced.every((row) => row.custoMoeda === "BRL")
     const columns = [
         { rotulo: "Campanha", formato: "texto" as const },
         { rotulo: "Situação", formato: "texto" as const },
@@ -167,7 +169,7 @@ export function buildCampaigns(dto: CampaignsDashboardDto): BuiltReport {
         { rotulo: "Opt-outs", formato: "numero" as const, totalizar: true },
         { rotulo: "Convertido", formato: "moeda" as const, totalizar: true },
         { rotulo: "Meta financeira", formato: "percentual" as const },
-        ...(costs ? [{ rotulo: "Custo real", formato: "moeda" as const, totalizar: true }] : []),
+        ...(costs ? [costsInBrl ? { rotulo: "Custo real", formato: "moeda" as const, totalizar: true } : { rotulo: "Custo real", formato: "texto" as const }] : []),
     ]
     const rows = dto.tabela.map((row) => [
         `${row.codigo} · ${row.nome}`,
@@ -178,7 +180,7 @@ export function buildCampaigns(dto: CampaignsDashboardDto): BuiltReport {
         row.optOuts,
         row.convertido,
         row.metaFinanceira ? pct100(row.metaFinanceira.progresso) : null,
-        ...(costs ? [row.custoReal ?? null] : []),
+        ...(costs ? [costsInBrl ? row.custoReal ?? null : row.custoReal != null && row.custoMoeda ? row.custoReal.toLocaleString("pt-BR", { style: "currency", currency: row.custoMoeda, currencyDisplay: "code" }) : null] : []),
     ])
     const secoes: ReportSection[] = [tableSection("Comparativo por campanha", columns, rows, dto.custoIndisponivel ?? (dto.custoParcial ? "Algum custo ainda pode mudar: a Meta consolida em algumas horas." : null))]
     if (dto.ativas.length) {

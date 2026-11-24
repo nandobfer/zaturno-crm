@@ -14,6 +14,9 @@ const mocks = vi.hoisted(() => ({
   campaigns: [] as Array<Record<string, unknown>>,
   campaignFind: vi.fn(),
   goalSummaries: new Map<string, Record<string, unknown>>(),
+  numbers: new Map<string, Record<string, unknown>>(),
+  billable: new Map<string, Record<string, number>>(),
+  pricing: vi.fn(),
 }))
 
 const chain = (value: unknown) => {
@@ -53,12 +56,21 @@ vi.mock('@/features/campaigns/services/campaign-goal-summary', () => ({
   financialGoalSummaries: async (_companyId: string, campaigns: Array<{ _id: string }>) => new Map(campaigns.filter((c) => mocks.goalSummaries.has(c._id)).map((c) => [c._id, mocks.goalSummaries.get(c._id)])),
 }))
 
+// Custo real (ZC-37): números de envio e relatório da Meta simulados; o rateio e o recorte por período são os reais.
+vi.mock('@/features/whatsapp/numbers/credentials', () => ({ loadNumber: async (_companyId: string, id: string) => mocks.numbers.get(id) ?? null }))
+vi.mock('@/features/whatsapp/meta/pricing-analytics', async (original) => ({ ...(await original<object>()), fetchPricingAnalytics: mocks.pricing }))
+vi.mock('@/features/campaigns/services/campaign-cost-service', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  billableByCampaign: async () => mocks.billable,
+}))
+
 import { GET as myDayRoute } from '@/app/api/[slug]/dashboard/my-day/route'
 import { GET as teamRoute } from '@/app/api/[slug]/dashboard/team/route'
 import { GET as resultsRoute } from '@/app/api/[slug]/dashboard/results/route'
 import { myDay } from '@/features/dashboard/services/my-day'
 import { results } from '@/features/dashboard/services/results'
 import { campaignsDashboard } from '@/features/dashboard/services/campaigns-dashboard'
+import { buildCampaigns } from '@/features/reports/builders/dashboard'
 import { AuthorizationError } from '@/lib/auth/errors'
 import { companyCtx, IDS } from '../../helpers/auth'
 
@@ -206,6 +218,78 @@ describe('metas das campanhas (issue #69)', () => {
     const dto = await campaignsDashboard(companyCtx(['gerente']), query, now)
     // 500 (cotação de cA) + 300 (cotação de cC); cB em Opt-out não converte.
     expect(dto.tabela.find((row) => row.id === CMP)?.convertido).toBe(800)
+  })
+})
+
+describe('Campanhas: custo real e retorno (ZC-37)', () => {
+  const N1 = 'n1n1n1n1n1n1n1n1n1n1n1n1'
+  const N2 = 'n2n2n2n2n2n2n2n2n2n2n2n2'
+  const point = (start: string, volume: number, cost: number) => ({ start, phoneNumber: '55', pricingCategory: 'MARKETING', volume, cost })
+  const campaign = (id: string, numberId: string, iniciadoEm: string, concluidoEm: string) => ({
+    _id: id, codigo: `CMP-${id.slice(0, 2)}`, nome: id, status: 'concluida', whatsappNumberId: numberId, template: { categoria: 'MARKETING' }, disparo: { iniciadoEm: new Date(iniciadoEm), concluidoEm: new Date(concluidoEm) }, periodo: null,
+  })
+  beforeEach(() => {
+    mocks.numbers = new Map([
+      [N1, { id: N1, companyId: IDS.companyA, wabaId: 'W1', accessToken: 't1', displayPhoneNumber: '+55 41 4000-0001' }],
+      [N2, { id: N2, companyId: IDS.companyA, wabaId: 'W2', accessToken: 't2', displayPhoneNumber: '+55 41 4000-0002' }],
+    ])
+    mocks.billable = new Map()
+    mocks.pricing.mockReset()
+  })
+
+  it('um relatório por número de envio, recortado pelos dias de cada campanha; retorno = convertido ÷ custo', async () => {
+    const A = 'a1a1a1a1a1a1a1a1a1a1a1a1'
+    const B = 'b1b1b1b1b1b1b1b1b1b1b1b1'
+    const C = 'c1c1c1c1c1c1c1c1c1c1c1c1'
+    mocks.campaigns = [campaign(A, N1, '2026-09-01T13:00:00Z', '2026-09-01T20:00:00Z'), campaign(B, N1, '2026-09-10T13:00:00Z', '2026-09-10T20:00:00Z'), campaign(C, N2, '2026-09-05T13:00:00Z', '2026-09-05T20:00:00Z')]
+    mocks.billable = new Map([[A, { MARKETING: 10 }], [B, { MARKETING: 20 }], [C, { MARKETING: 5 }]])
+    mocks.pricing.mockImplementation(async ({ wabaId }: { wabaId: string }) =>
+      wabaId === 'W1'
+        ? { ok: true, report: { currency: 'BRL', warnings: [], points: [point('2026-09-01T03:00:00.000Z', 10, 4), point('2026-09-10T03:00:00.000Z', 40, 8)] } }
+        : { ok: true, report: { currency: 'USD', warnings: [], points: [point('2026-09-05T03:00:00.000Z', 10, 3)] } },
+    )
+    mocks.leads = [{ _id: 'aaaaaaaaaaaaaaaaaaaaaaa1', campanhaOrigemId: A, clientId: 'cA', etapa: 'convertido' }]
+    mocks.quotes = [{ leadId: 'aaaaaaaaaaaaaaaaaaaaaaa1', total: 100, status: 'aceita' }]
+    const dto = await campaignsDashboard(companyCtx(['admin']), query, now)
+    expect(mocks.pricing).toHaveBeenCalledTimes(2)
+    const row = (id: string) => dto.tabela.find((item) => item.id === id)!
+    // A: 10 de 10 do dia 1 → R$ 4; B: 20 de 40 do dia 10 → R$ 4; C: 5 de 10 → R$ 1,50.
+    expect([row(A).custoReal, row(B).custoReal, row(C).custoReal]).toEqual([4, 4, 1.5])
+    expect(row(A).retorno).toBe(25)
+    expect(row(C)).toMatchObject({ custoMoeda: 'USD', retorno: null })
+    const table = buildCampaigns(dto).secoes.find((section) => section.tipo === 'tabela' && section.titulo === 'Comparativo por campanha')
+    if (table?.tipo !== 'tabela') throw new Error('Comparativo ausente')
+    expect(String(table.linhas[2]?.at(-1)).replace(/\s/g, ' ')).toBe('USD 1,50')
+    expect(table.total?.at(-1)).toBeNull()
+    expect(dto).toMatchObject({ custoIndisponivel: null, custoParcial: false })
+  })
+
+  it('falha da Meta: custo indisponível com o aviso, sem quebrar o painel; número removido fica sem custo', async () => {
+    const A = 'a1a1a1a1a1a1a1a1a1a1a1a1'
+    mocks.campaigns = [campaign(A, N1, '2026-09-01T13:00:00Z', '2026-09-01T20:00:00Z')]
+    mocks.pricing.mockResolvedValue({ ok: false, reason: 'graph', error: { code: 'X', httpStatus: 500 } })
+    const failed = await campaignsDashboard(companyCtx(['admin']), query, now)
+    expect(failed.custoIndisponivel).toBe('Não foi possível obter o custo real na Meta.')
+    expect(failed.tabela[0]!.custoReal).toBeNull()
+    mocks.numbers = new Map()
+    const removed = await campaignsDashboard(companyCtx(['admin']), query, now)
+    expect(removed.custoIndisponivel).toBeNull()
+    expect(removed.tabela[0]!.custoReal).toBeNull()
+  })
+
+  it('campanha antiga não impede consulta da recente; cobrança ausente não é zero', async () => {
+    mocks.campaigns = [campaign('old', N1, '2025-08-01T13:00:00Z', '2025-08-01T20:00:00Z'), campaign('recent', N1, '2026-09-23T13:00:00Z', '2026-09-23T20:00:00Z')]
+    mocks.billable.set('recent', { MARKETING: 4 })
+    mocks.pricing.mockResolvedValue({ ok: true, report: { currency: 'USD', warnings: [], points: [point('2026-09-23T03:00:00Z', 4, 0)] } })
+    const dto = await campaignsDashboard(companyCtx(['admin']), query, now)
+    expect(mocks.pricing).toHaveBeenCalledOnce()
+    expect(mocks.pricing).toHaveBeenCalledWith(expect.objectContaining({ start: new Date('2026-09-23T03:00:00Z') }))
+    expect(dto.tabela.map((row) => row.custoReal)).toEqual([null, 0])
+    mocks.pricing.mockResolvedValue({ ok: true, report: { currency: 'USD', warnings: ['Custo omitido pela Meta.'], points: [] } })
+    const missing = await campaignsDashboard(companyCtx(['admin']), query, now)
+    expect(missing.tabela.map((row) => row.custoReal)).toEqual([null, null])
+    expect(missing.custoIndisponivel).toContain('Custo omitido pela Meta.')
+    expect(buildCampaigns(missing).secoes).toContainEqual(expect.objectContaining({ observacao: expect.stringContaining('Custo omitido pela Meta.') }))
   })
 })
 

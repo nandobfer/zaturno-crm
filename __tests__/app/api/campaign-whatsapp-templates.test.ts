@@ -12,7 +12,7 @@ vi.mock('@/lib/auth/server', () => ({ requireCompany: mocks.requireCompany }))
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn(), logAuditAction: vi.fn(), AcaoAuditoria: {} }))
 vi.mock('@/lib/storage/s3', () => ({ getUploadUrl: mocks.getUploadUrl, getFileUrl: vi.fn(async () => 'https://s3/get') }))
-vi.mock('@/features/whatsapp/numbers/credentials', () => ({ loadCompanyNumber: vi.fn(async () => mocks.number) }))
+vi.mock('@/features/whatsapp/numbers/credentials', async () => (await import('../../helpers/whatsapp-numbers')).numberCredentialsMock(() => mocks.number as never))
 vi.mock('@/lib/db/models/WhatsAppTemplate', () => ({
   WhatsAppTemplate: { find: () => ({ lean: async () => mocks.templates }) },
   WhatsAppTemplateSync: { findOne: () => ({ lean: async () => ({ wabaId: 'w1', lastSyncedAt: new Date(), syncError: null }) }) },
@@ -53,6 +53,18 @@ describe('GET /api/{slug}/campaigns/whatsapp-templates', () => {
     const { data } = await (await GET(new NextRequest('http://x/api/acme/campaigns/whatsapp-templates'), params)).json()
     expect(data.numero).toBe('+55 11 4000-0000')
     expect(data.templates.map((item: { templateId: string }) => item.templateId).sort()).toEqual(['1', '4'])
+  })
+
+  it('ZC-37: ?numero= lista os templates daquele número; número de outra empresa → 404; desativado → 409', async () => {
+    mocks.number = NUMBER
+    mocks.templates = [template('1', 'APPROVED')]
+    const own = await (await GET(new NextRequest('http://x/api/acme/campaigns/whatsapp-templates?numero=n1'), params)).json()
+    expect(own.data.templates).toHaveLength(1)
+    expect((await GET(new NextRequest('http://x/api/acme/campaigns/whatsapp-templates?numero=outro'), params)).status).toBe(404)
+    mocks.number = 'inactive' as never
+    const inactive = await GET(new NextRequest('http://x/api/acme/campaigns/whatsapp-templates?numero=n1'), params)
+    expect(inactive.status).toBe(409)
+    expect((await inactive.json()).code).toBe('WHATSAPP_NUMBER_INACTIVE')
   })
 
   it('leitura com campaigns.view; sem ela → 403; sem acesso → 404', async () => {

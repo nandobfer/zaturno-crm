@@ -3,12 +3,12 @@
 import { AnimatePresence, motion } from "framer-motion"
 import { format } from "date-fns"
 import { ptBR } from "date-fns/locale"
-import { AlertTriangle, KeyRound, Phone, RotateCw, Trash2 } from "lucide-react"
+import { AlertTriangle, Phone, RotateCw } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { useRefreshWhatsAppNumber } from "../../../hooks/useWhatsAppSettings"
 import { WHATSAPP_ORIGIN_LABELS, WHATSAPP_STATUS_LABELS, type WhatsAppNumberDto } from "@/features/whatsapp/numbers/types"
-import { CLOUD_API_OUTCOME_LABEL, numberTitle, QUALITY_LABEL, STATUS_VARIANT, tierLabel } from "./number-format"
+import { CLOUD_API_OUTCOME_LABEL, QUALITY_LABEL, STATUS_VARIANT, tierLabel } from "./number-format"
 
 function Row({ label, value }: { label: string; value: string | null }) {
     return (
@@ -22,15 +22,8 @@ function Row({ label, value }: { label: string; value: string | null }) {
 const dateTime = (value: string | null) => (value ? format(new Date(value), "dd/MM/yyyy HH:mm", { locale: ptBR }) : null)
 const configured = (value: boolean) => (value ? "Configurado" : "Não configurado")
 
-interface NumberDetailsCardProps {
-    number: WhatsAppNumberDto
-    canEdit: boolean
-    onEdit: () => void
-    onRemove: () => void
-}
-
-/** Dados do número da empresa (lidos da Meta no cadastro e em "Atualizar dados"); os segredos nunca aparecem. */
-export function NumberDetailsCard({ number, canEdit, onEdit, onRemove }: NumberDetailsCardProps) {
+/** Dados de um número da empresa (lidos da Meta no cadastro e em "Atualizar dados"); os segredos nunca aparecem. */
+export function NumberDetailsCard({ number }: { number: WhatsAppNumberDto }) {
     const refresh = useRefreshWhatsAppNumber()
     const registration = number.cloudApiRegistration
 
@@ -40,8 +33,9 @@ export function NumberDetailsCard({ number, canEdit, onEdit, onRemove }: NumberD
                 <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                         <Phone className="h-4 w-4 text-primary" aria-hidden />
-                        <span className="text-sm font-semibold">{numberTitle(number)}</span>
+                        <span className="text-sm font-semibold">{number.titulo}</span>
                         <Badge variant={STATUS_VARIANT[number.situacao]}>{WHATSAPP_STATUS_LABELS[number.situacao]}</Badge>
+                        {!number.ativo && <Badge variant="outline">Desativado</Badge>}
                     </div>
                     <p className="mt-0.5 font-mono text-xs text-muted-foreground">
                         {number.displayPhoneNumber ?? number.phoneNumberId} · WABA {number.wabaId} · Phone ID {number.phoneNumberId}
@@ -49,19 +43,9 @@ export function NumberDetailsCard({ number, canEdit, onEdit, onRemove }: NumberD
                     {number.situacaoMotivo && <p className="text-xs text-destructive">{number.situacaoMotivo}</p>}
                 </div>
                 <div className="flex items-center gap-1">
-                    <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Atualizar dados" title="Atualizar dados com a Meta" onClick={() => refresh.mutate()} disabled={refresh.isPending}>
+                    <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Atualizar dados" title="Atualizar dados com a Meta" onClick={() => refresh.mutate(number.id)} disabled={refresh.isPending}>
                         <RotateCw className={refresh.isPending ? "h-4 w-4 animate-spin" : "h-4 w-4"} aria-hidden />
                     </Button>
-                    {canEdit && (
-                        <>
-                            <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Trocar número ou credenciais" title="Trocar número ou credenciais" onClick={onEdit}>
-                                <KeyRound className="h-4 w-4" aria-hidden />
-                            </Button>
-                            <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Remover número" title="Remover número" onClick={onRemove}>
-                                <Trash2 className="h-4 w-4 text-destructive" aria-hidden />
-                            </Button>
-                        </>
-                    )}
                 </div>
             </div>
             <AnimatePresence initial={false}>
@@ -81,6 +65,7 @@ export function NumberDetailsCard({ number, canEdit, onEdit, onRemove }: NumberD
                 )}
             </AnimatePresence>
             <dl>
+                <Row label="Rótulo" value={number.rotulo} />
                 <Row label="Número" value={number.displayPhoneNumber} />
                 <Row label="Nome verificado" value={number.verifiedName} />
                 <Row label="Situação" value={WHATSAPP_STATUS_LABELS[number.situacao]} />

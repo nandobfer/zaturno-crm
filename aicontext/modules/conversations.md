@@ -5,7 +5,27 @@ e tempo real.
 
 ## Canal WhatsApp (Meta)
 
-O canal fala direto com a Meta pelo número de WhatsApp da empresa (`whatsapp.md`):
+O canal fala direto com a Meta pelos números de WhatsApp da empresa (`whatsapp.md`):
+
+- **Número da conversa (ZC-37)**: a empresa pode ter vários números e todos os ativos recebem. Cada conversa
+  pertence a um número (`Conversation.whatsappNumberId`) e as respostas saem **sempre** por ele (o servidor confere em
+  `assertConversationNumberUsable`). Conversa de número desativado → 409 `WHATSAPP_NUMBER_INACTIVE` e o compositor
+  mostra "O número desta conversa está desativado. Ative-o em Configurações › WhatsApp para responder."; de número
+  removido → "O número desta conversa foi removido."; conversa antiga sem número (empresa que não tinha número) →
+  bloqueada até o primeiro número ser cadastrado, quando passa a ser dele. As conversas continuam visíveis.
+- **Selo e dica** (`ConversationNumberBadge`): no item da lista e no cabeçalho, o título do número com o ícone de
+  celular; a dica mostra o nome, "Nome verificado: …", "Número: …" e "Situação: Ativo | Desativado | Removido". O
+  DTO da conversa traz `numero: { id, titulo, nomeVerificado, exibicao, situacao, ativo, removido } | null`.
+  `whatsapp-number-updated` refaz lista e detalhe (selo e bloqueio mudam na hora).
+- **Filtro por número** (com mais de um número): `?numero=` na URL e na API (lista e seleção em lote; `sem` = conversas
+  sem número), opções com os desativados marcados.
+- **Nova conversa**: na etapa Contato, "Enviar pelo número" (`WhatsAppNumberPicker`, o primeiro ativo já escolhido; um
+  só = texto; nenhum = `WhatsAppNotConfiguredNotice`). O estado de cada contato (conversa existente, assumida por outro,
+  opt-out) e os templates são os **desse número**; trocar o número recomeça contato e template. A API recebe
+  `whatsappNumberId` (POST `contacts/{id}/conversation`, `?numero=` no `upload-url` e em `clients/{id}/conversation-contacts`),
+  validado como número ativo da empresa.
+- **Vincular contato** a um cliente que já tem contato com o mesmo celular: a conversa do mesmo número é unida à
+  existente; as de outro número só trocam de contato.
 
 - Todo envio passa por `sendOutbound` (`src/features/whatsapp/outbound.ts`), que nunca lança. Empresa
   sem número → `failed` com `WHATSAPP_NOT_CONFIGURED` ("O WhatsApp não está configurado para esta
@@ -17,10 +37,10 @@ O canal fala direto com a Meta pelo número de WhatsApp da empresa (`whatsapp.md
   (modo `storage`) ou ao abrir (modo `reference`); `downloadInboundMedia` grava em
   `companies/{companyId}/conversations/{id}/in-...`, marca `disponivel`, `expirada` (mais de 30 dias
   na Meta) ou `falha`; abrir mídia não disponível responde 404 `MEDIA_UNAVAILABLE`.
-- Confirmação de leitura e "digitando" seguem a configuração da empresa (Configurações › WhatsApp):
+- Confirmação de leitura e "digitando" seguem a configuração do número da conversa (Configurações › WhatsApp):
   não enviar, ao receber ou ao abrir a conversa.
 - Status de entrega (enviada → entregue → lida; falha com motivo) chega pelo webhook e só avança.
-- Templates: os aprovados de Marketing/Utilidade da WABA do número; sem número a lista mostra o aviso
+- Templates: os aprovados de Marketing/Utilidade da WABA do número da conversa (`?conversa=`); sem número a lista mostra o aviso
   "não configurado" e conferir um template para envio recusa com 409 `WHATSAPP_NOT_CONFIGURED`;
   template inexistente → 404 `TEMPLATE_NOT_FOUND`.
 
@@ -37,7 +57,8 @@ O canal fala direto com a Meta pelo número de WhatsApp da empresa (`whatsapp.md
 
 ## Modelo
 
-- Uma conversa por contato por empresa (`{ companyId, contactId }` único). Campos
+- Uma conversa por contato e número de WhatsApp (`{ companyId, contactId, whatsappNumberId }` único, ZC-37). A
+  mensagem de saída grava `whatsappNumberId` (rastreio). Campos
   desnormalizados para listas e filas: `ultimaInteracaoClienteEm`, `janelaExpiraEm` (+24 h; `null`
   = nunca abriu), `ultimaMensagemEm/Previa`, `vez` (`nos` = devemos a próxima mensagem),
   `primeiraRespostaPendenteDesde`, `naoLidas [{ userId | null, total }]`, `ultimoOutboundEm`,

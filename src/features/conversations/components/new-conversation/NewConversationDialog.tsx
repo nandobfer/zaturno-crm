@@ -40,7 +40,7 @@ const STEPS: ReadonlyArray<WizardStep> = [
 
 const DESCRIPTION = {
     cliente: "Escolha o cliente da sua carteira ou cadastre um novo.",
-    contato: "Escolha o contato com WhatsApp que vai receber a mensagem.",
+    contato: "Escolha o número de WhatsApp da conversa e o contato que vai receber a mensagem.",
     template: "Fora da janela de 24 h, a conversa começa por um template aprovado pela Meta.",
 } as const
 
@@ -79,7 +79,7 @@ function NewConversationPanel({ onOpenChange, initialClient = null, initialConta
         },
         [close, router, slug],
     )
-    const submit = useSubmitNewConversation({ clientId: state.client?.id ?? "", contactId: state.contact?.id ?? "", onSent: openConversation })
+    const submit = useSubmitNewConversation({ clientId: state.client?.id ?? "", contactId: state.contact?.id ?? "", numberId: state.numberId, onSent: openConversation })
     const clearAutoPick = useCallback(() => setAutoPickId(null), [])
     const pickContact = useCallback(
         (contact: StartContactDto) => {
@@ -121,7 +121,16 @@ function NewConversationPanel({ onOpenChange, initialClient = null, initialConta
                                 <motion.div key={step} variants={tabSwap} initial="hidden" animate="visible" exit="exit">
                                     {step === "cliente" && <ClientStep selected={state.client} onSelect={flow.selectClient} onCreate={canCreate ? () => setCreatingClient(true) : null} createBlocked={createBlocked} />}
                                     {step === "contato" && state.client && (
-                                        <ContactStep client={state.client} selectedId={state.contact?.id ?? null} autoPickId={autoPickId} onAutoPicked={clearAutoPick} onPick={pickContact} canCreate={canCreate} />
+                                        <ContactStep
+                                            client={state.client}
+                                            selectedId={state.contact?.id ?? null}
+                                            autoPickId={autoPickId}
+                                            onAutoPicked={clearAutoPick}
+                                            onPick={pickContact}
+                                            canCreate={canCreate}
+                                            numberId={state.numberId}
+                                            onNumberChange={flow.selectNumber}
+                                        />
                                     )}
                                     {step === "template" && state.client && state.contact && <TemplateStep flow={flow} data={templateData} disabled={sending} />}
                                 </motion.div>

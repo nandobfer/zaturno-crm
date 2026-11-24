@@ -62,7 +62,7 @@ async function applyInboundReaction(conversation: IConversation, content: { emoj
     return target
 }
 
-/** Confirmação automática de descadastro/consentimento: gravada no histórico e enviada pelo número da empresa. */
+/** Confirmação automática de descadastro/consentimento: gravada no histórico e enviada pelo número da conversa (o que recebeu). */
 async function sendSystemReply(conversation: IConversation, celular: string, texto: string) {
     const reply = (
         await Message.create({
@@ -76,7 +76,7 @@ async function sendSystemReply(conversation: IConversation, celular: string, tex
             enviadaEm: new Date(),
         })
     ).toObject() as IMessage
-    const result = await sendOutbound({ to: celular, payload: { type: "text", text: texto }, idempotencyKey: randomUUID(), messageId: String(reply._id), correlationId: String(conversation._id), companyId: String(conversation.companyId) })
+    const result = await sendOutbound({ to: celular, payload: { type: "text", text: texto }, idempotencyKey: randomUUID(), messageId: String(reply._id), correlationId: String(conversation._id), companyId: String(conversation.companyId), whatsappNumberId: conversation.whatsappNumberId ? String(conversation.whatsappNumberId) : null })
     await Message.updateOne(
         { _id: reply._id, status: "enviando" },
         result.status === "sent"
@@ -96,7 +96,7 @@ async function processForCompany(target: CompanyTarget, event: InboundEvent, inb
     const log = loggerFor({ companyId })
     if (await Message.exists({ companyId: target.companyId, canalMessageId: inbound.channelMessageId })) return "duplicada"
     const celular = canonicalizeChannelNumber(onlyDigits(event.message.from ?? ""))
-    const route = await routeInboundInCompany({ companyId: target.companyId, celular, displayName: event.profileName, phoneNumberId: event.phoneNumberId })
+    const route = await routeInboundInCompany({ companyId: target.companyId, celular, displayName: event.profileName, phoneNumberId: event.phoneNumberId, whatsappNumberId: target.number._id })
     const { conversation, contact } = route
 
     if (inbound.reaction) {
@@ -198,15 +198,21 @@ async function processForCompany(target: CompanyTarget, event: InboundEvent, inb
 }
 
 /**
- * Uma mensagem do webhook → todas as empresas ativas que cadastraram o número que recebeu. Cada
+ * Uma mensagem do webhook → todas as empresas ativas que cadastraram o número que recebeu, com o
+ * número ATIVO nelas (desativado não recebe: a mensagem é descartada para aquela empresa, ZC-37). Cada
  * empresa é isolada: a falha numa (registrada no log e no debug, com a empresa) não impede a entrega
  * às outras — a Meta já recebeu 200 e não reenvia.
  */
 export async function processInboundEvent(event: InboundEvent): Promise<{ outcome: InboundOutcome; companies: number; failures: number }> {
     await dbConnect()
-    const numbers = (await WhatsAppNumber.find({ phoneNumberId: event.phoneNumberId }).lean()) as IWhatsAppNumber[]
-    if (numbers.length === 0) {
+    const registered = (await WhatsAppNumber.find({ phoneNumberId: event.phoneNumberId }).lean()) as IWhatsAppNumber[]
+    if (registered.length === 0) {
         dbg.warn(`Mensagem descartada: número ${event.phoneNumberId} não cadastrado em nenhuma empresa`)
+        return { outcome: "descartada", companies: 0, failures: 0 }
+    }
+    const numbers = registered.filter((number) => number.ativo !== false)
+    if (numbers.length === 0) {
+        dbg.info(`Mensagem descartada: o número ${event.phoneNumberId} está desativado nas empresas que o cadastraram`)
         return { outcome: "descartada", companies: 0, failures: 0 }
     }
     const companies = (await Company.find({ _id: { $in: numbers.map((number) => number.companyId) }, ativa: true }).select({ _id: 1 }).lean()) as Array<{ _id: Types.ObjectId }>

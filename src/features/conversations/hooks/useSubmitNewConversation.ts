@@ -12,6 +12,8 @@ import { startConversationErrorMessage, useStartConversation } from "./useSendTe
 interface SubmitOptions {
     clientId: string
     contactId: string
+    /** Número de WhatsApp da nova conversa (ZC-37). */
+    numberId: string | null
     /** Conversa iniciada (ou a de outro atendente, pelo "Abrir conversa" do aviso). */
     onSent: (conversationId: string) => void
 }
@@ -21,10 +23,10 @@ interface SubmitOptions {
  * toast com a mensagem da API (com "Abrir conversa" quando outro atendente já responde) e o modal
  * continua com tudo preenchido; opt-out/outro responsável/Bolsão recarregam os contatos.
  */
-export function useSubmitNewConversation({ clientId, contactId, onSent }: SubmitOptions) {
+export function useSubmitNewConversation({ clientId, contactId, numberId, onSent }: SubmitOptions) {
     const slug = useCompanySlug()
     const queryClient = useQueryClient()
-    const start = useStartConversation(contactId)
+    const start = useStartConversation(contactId, numberId)
     const mutate = (body: TemplateFieldsInput) =>
         start.mutate(body, {
             onSuccess: ({ conversationId }) => {

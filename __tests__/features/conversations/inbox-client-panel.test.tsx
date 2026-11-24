@@ -26,11 +26,12 @@ vi.mock('@/features/companies/hooks/useCompanyDirectory', () => ({
   useCompanyMembers: () => ({ data: [] }),
 }))
 vi.mock('@/features/conversations/hooks/useConversations', () => ({
-  DEFAULT_CONVERSATION_FILTERS: { busca: '', filtro: 'todas', filial: [], responsavel: [], agente: '', minhas: '' },
+  DEFAULT_CONVERSATION_FILTERS: { busca: '', filtro: 'todas', filial: [], responsavel: [], numero: [], agente: '', minhas: '' },
   useConversations: () => ({ data: { pages: [{ items: [] }] }, isLoading: false, isError: false, hasNextPage: false, isFetchingNextPage: false, fetchNextPage: vi.fn(), refetch: vi.fn() }),
 }))
 vi.mock('@/features/conversations/hooks/useConversationListRealtime', () => ({ useConversationListRealtime: () => undefined }))
 vi.mock('@/features/conversations/hooks/useBolsaoCount', () => ({ useBolsaoCount: () => ({ data: { total: 0 } }) }))
+vi.mock('@/features/whatsapp/numbers/hooks/useWhatsAppNumberOptions', () => ({ useWhatsAppNumberOptions: () => ({ data: [] }) }))
 vi.mock('@/features/conversations/hooks/useConversationSelection', () => ({
   useConversationSelection: () => ({ active: true, selected: new Set(), ids: ['x'], toggle: vi.fn(), setActive: vi.fn(), exit: vi.fn(), clear: vi.fn(), selectAll: vi.fn(), loadingAll: false }),
 }))

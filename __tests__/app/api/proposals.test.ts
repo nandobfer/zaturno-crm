@@ -115,6 +115,8 @@ vi.mock('@/features/proposals/pdf/render-proposal-pdf', () => ({
 vi.mock('@/features/offers/services/offer-dto', () => ({ branchNames: vi.fn(async () => new Map()) }))
 vi.mock('@/features/products/services/product-image', () => ({ productImageUrl: vi.fn(async () => null) }))
 vi.mock('@/features/conversations/services/send-service', () => ({ ensureContactConversation: mocks.ensureConversation, sendMessage: mocks.sendMessage }))
+// Número do envio (ZC-37): a regra tem teste próprio em document-sending.test.ts.
+vi.mock('@/features/sales-settings/services/document-sending-service', () => ({ documentNumberFor: vi.fn(async () => 'abababababababababababab') }))
 vi.mock('@/features/conversations/services/template-service', () => ({ findSendableTemplate: mocks.findSendableTemplate }))
 vi.mock('@/features/clients/services/client-owner-sale', () => ({ claimClientOnSale: mocks.claimSale }))
 vi.mock('@/features/conversations/services/contact-opt-out', () => ({ isOptedOut: vi.fn(async () => false), optedOutContactIds: vi.fn(async () => new Set()) }))
@@ -281,6 +283,8 @@ describe('enviar proposta pelo WhatsApp', () => {
   it('janela aberta: documento com legenda pela conversa, PDF copiado para a pasta da conversa; proposta vira Enviada', async () => {
     mocks.ensureConversation.mockResolvedValue(conversation(new Date(Date.now() + 3_600_000)))
     await sendProposal(companyCtx(['vendedor']), LEAD, PROPOSAL, { contactId: CONTACT, legenda: 'Segue a proposta' })
+    // ZC-37: a conversa é a do contato no número resolvido pela configuração de envio.
+    expect(mocks.ensureConversation).toHaveBeenCalledWith(expect.anything(), expect.any(String), 'abababababababababababab')
     const [, conversationId, message] = mocks.sendMessage.mock.calls[0]!
     expect(conversationId).toBe('a4000000000000000000000a')
     expect(message).toMatchObject({ tipo: 'media', mediaType: 'document', mimeType: 'application/pdf', fileName: 'Proposta-000124-v1.pdf', legenda: 'Segue a proposta' })

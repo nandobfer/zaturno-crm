@@ -7,30 +7,48 @@ import { Tabs, TabsContent, TabsTrigger } from "@/components/ui/tabs"
 import { ErrorState } from "@/components/feedback/ErrorState"
 import { apiErrorMessage } from "@/lib/api"
 import { tabMotionProps } from "@/features/cadastros/motion/tab-motion"
+import { urlFilterCodecs, useUrlFilters, type UrlFilterSchema } from "@/features/cadastros/hooks/useUrlFilters"
 import { usePermissions } from "@/features/users/hooks/usePermissions"
 import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import { useTabRoute } from "@/features/layout/tabs/useTabRoute"
+import { WhatsAppNumberPicker } from "@/features/whatsapp/numbers/components/WhatsAppNumberPicker"
+import type { WhatsAppNumberDto } from "@/features/whatsapp/numbers/types"
 import { settingsPath, type WhatsAppSettingsTab as WhatsAppTab } from "../../tabs"
-import { useWhatsAppNumber, useWhatsAppNumberRealtime } from "../../hooks/useWhatsAppSettings"
-import { CompanyNumberTab } from "./number/CompanyNumberTab"
-import { numberTitle } from "./number/number-format"
+import { useWhatsAppNumberRealtime, useWhatsAppNumbers } from "../../hooks/useWhatsAppSettings"
+import { CompanyNumbersTab } from "./number/CompanyNumbersTab"
 import { NUMBER_TAB_CLASS_NAME } from "./number-tabs"
 import { TemplatesTab } from "./templates/TemplatesTab"
 
+interface NumberFilter {
+    numero: string
+}
+const NUMBER_DEFAULTS: NumberFilter = { numero: "" }
+const NUMBER_SCHEMA: UrlFilterSchema<NumberFilter> = { numero: urlFilterCodecs.string() }
+
+/** Subtítulo do card: quantos números estão ativos. */
+export function activeNumbersLabel(numbers: readonly Pick<WhatsAppNumberDto, "ativo">[]): string {
+    if (!numbers.length) return "Nenhum número cadastrado"
+    const active = numbers.filter((number) => number.ativo).length
+    return active === 1 ? "1 número ativo" : `${active} números ativos`
+}
+
 /**
- * Aba WhatsApp: um card com as abas "Número da empresa" (o número único da empresa na Meta e a confirmação de
- * leitura) e "Templates" (da WABA desse número, só com número cadastrado). Cada uma no caminho
- * (`/{empresa}/configuracoes/whatsapp/numero|templates`, ZC-27); o endereço antigo `?aba=templates` redireciona.
+ * Aba WhatsApp (ZC-37): um card com as abas "Números da empresa" (todos os números, com o interruptor "Ativo") e
+ * "Templates" (da WABA do número escolhido em `?numero=`, padrão o primeiro ativo, omitido; só com número ativo). Cada
+ * aba no caminho (`/{empresa}/configuracoes/whatsapp/numeros|templates`); o antigo `/numero` cai em "Números da empresa".
  */
 export function WhatsAppSettingsTab() {
     const { can } = usePermissions()
     const slug = useCompanySlug()
-    const { data: number, isLoading, isError, error, refetch } = useWhatsAppNumber()
+    const { data: numbers, isLoading, isError, error, refetch } = useWhatsAppNumbers()
     useWhatsAppNumberRealtime()
-    const visible: WhatsAppTab[] | null = isLoading || number === undefined ? null : number ? ["numero", "templates"] : ["numero"]
+    const active = (numbers ?? []).filter((number) => number.ativo)
+    const visible: WhatsAppTab[] | null = isLoading || numbers === undefined ? null : active.length ? ["numeros", "templates"] : ["numeros"]
     const { active: tab, go } = useTabRoute<WhatsAppTab>(settingsPath(slug, "whatsapp"), visible, { legacyParam: "aba" })
+    const [filter, setFilter] = useUrlFilters(NUMBER_DEFAULTS, NUMBER_SCHEMA)
+    const templatesNumber = active.find((number) => number.id === filter.numero) ?? active[0] ?? null
 
-    if (isLoading || (!isError && number !== undefined && !tab)) {
+    if (isLoading || (!isError && numbers !== undefined && !tab)) {
         return (
             <div className="space-y-3 rounded-md border bg-card p-4" aria-busy="true">
                 <Skeleton className="h-8 w-full" />
@@ -39,7 +57,7 @@ export function WhatsAppSettingsTab() {
             </div>
         )
     }
-    if (isError || number === undefined) {
+    if (isError || numbers === undefined) {
         return (
             <div className="rounded-md border bg-card">
                 <ErrorState
@@ -59,14 +77,14 @@ export function WhatsAppSettingsTab() {
                 <h2 className="flex items-center gap-2 text-sm font-semibold">
                     <MessageCircle className="h-4 w-4 text-primary" aria-hidden /> WhatsApp da empresa
                 </h2>
-                <p className="truncate text-xs text-muted-foreground">{number ? `Em uso: ${numberTitle(number)}` : "Nenhum número cadastrado"}</p>
+                <p className="truncate text-xs text-muted-foreground">{activeNumbersLabel(numbers)}</p>
             </div>
             <Tabs value={tab} onValueChange={(value) => go(value as WhatsAppTab)}>
                 <div role="tablist" aria-label="WhatsApp da empresa" className="flex w-full gap-1 rounded-lg bg-muted p-1">
-                    <TabsTrigger value="numero" className={NUMBER_TAB_CLASS_NAME}>
-                        <Phone className="h-3.5 w-3.5" aria-hidden /> Número da empresa
+                    <TabsTrigger value="numeros" className={NUMBER_TAB_CLASS_NAME}>
+                        <Phone className="h-3.5 w-3.5" aria-hidden /> Números da empresa
                     </TabsTrigger>
-                    {number && (
+                    {active.length > 0 && (
                         <TabsTrigger value="templates" className={NUMBER_TAB_CLASS_NAME}>
                             <FileText className="h-3.5 w-3.5" aria-hidden /> Templates
                         </TabsTrigger>
@@ -74,8 +92,24 @@ export function WhatsAppSettingsTab() {
                 </div>
                 <AnimatePresence mode="wait" initial={false}>
                     <TabsContent value={tab} className="mt-3" key={tab}>
-                        <motion.div {...tabMotionProps}>
-                            {tab === "numero" ? <CompanyNumberTab number={number} canEdit={can("settings.whatsapp.edit")} /> : <TemplatesTab />}
+                        <motion.div {...tabMotionProps} className="space-y-3">
+                            {tab === "numeros" ? (
+                                <CompanyNumbersTab numbers={numbers} canEdit={can("settings.whatsapp.edit")} canSelect={can("settings.whatsapp.select")} />
+                            ) : (
+                                <>
+                                    <WhatsAppNumberPicker
+                                        label="Número"
+                                        numbers={active}
+                                        value={templatesNumber?.id ?? null}
+                                        onChange={(numero) => setFilter((current) => ({ ...current, numero: numero === active[0]?.id ? "" : numero }))}
+                                    />
+                                    <AnimatePresence mode="wait" initial={false}>
+                                        <motion.div key={templatesNumber?.id ?? "nenhum"} {...tabMotionProps}>
+                                            <TemplatesTab numberId={templatesNumber?.id ?? null} />
+                                        </motion.div>
+                                    </AnimatePresence>
+                                </>
+                            )}
                         </motion.div>
                     </TabsContent>
                 </AnimatePresence>

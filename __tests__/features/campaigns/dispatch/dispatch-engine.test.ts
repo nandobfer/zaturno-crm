@@ -7,6 +7,7 @@ type Stored = Record<string, any>
 
 const COMPANY = 'a0a0a0a0a0a0a0a0a0a0a0a0'
 const CAMPAIGN = 'c0c0c0c0c0c0c0c0c0c0c0c0'
+const NUMBER = 'd0d0d0d0d0d0d0d0d0d0d0d0'
 const NOW = new Date('2026-11-18T15:00:00Z') // quarta, 12:00 em Brasília
 
 const mocks = vi.hoisted(() => ({
@@ -18,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   template: { dto: { templateId: 't1' }, number: {} } as unknown,
   sendOutbound: vi.fn(),
   metaCodes: new Map<string, number>(),
+  attempts: null as unknown as ReturnType<typeof import('../../../helpers/mongo-memory').memoryCollection>,
   applyRecipientSent: vi.fn(),
   publish: vi.fn(),
 }))
@@ -28,14 +30,24 @@ vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/pusher/channels', () => ({ publishCompanyEvent: mocks.publish }))
 vi.mock('@/lib/db/models/Campaign', () => ({ get Campaign() { return mocks.campaigns } }))
-vi.mock('@/lib/db/models/CampaignRecipient', () => ({ get CampaignRecipient() { return mocks.recipients } }))
-vi.mock('@/lib/db/models/WhatsAppNumber', () => ({ WhatsAppNumber: { findById: () => ({ select: () => ({ lean: async () => mocks.stored }) }) } }))
+vi.mock('@/lib/db/models/CampaignRecipient', () => ({ get CampaignRecipient() { return { ...mocks.recipients, exists: (filter: Record<string, unknown>) => mocks.recipients.findOne(filter).lean() } } }))
+vi.mock('@/lib/db/models/WhatsAppNumber', () => ({ WhatsAppNumber: {
+  findById: () => ({ select: () => ({ lean: async () => mocks.stored }) }),
+  find: () => ({ select: () => ({ lean: async () => [{ companyId: COMPANY }] }) }),
+} }))
+vi.mock('@/lib/db/models/Message', () => ({ Message: { findOne: () => ({ lean: async () => null }) } }))
+vi.mock('@/features/proposals/services/proposal-send-service', () => ({ applyProposalDeliveryStatus: vi.fn() }))
+vi.mock('@/features/funnel/services/quote-send-service', () => ({ applyQuoteDeliveryStatus: vi.fn() }))
 vi.mock('@/lib/db/models/WhatsAppSendAttempt', () => ({
-  WhatsAppSendAttempt: { findOne: (filter: { idempotencyKey: string }) => ({ select: () => ({ lean: async () => (mocks.metaCodes.has(filter.idempotencyKey) ? { result: { metaCode: mocks.metaCodes.get(filter.idempotencyKey) } } : null) }) }) },
+  WhatsAppSendAttempt: { findOne: (filter: { idempotencyKey: string; state?: string }) => filter.state ? mocks.attempts.findOne(filter) : ({ select: () => ({ lean: async () => (mocks.metaCodes.has(filter.idempotencyKey) ? { result: { metaCode: mocks.metaCodes.get(filter.idempotencyKey) } } : null) }) }) },
 }))
-vi.mock('@/features/whatsapp/numbers/credentials', () => ({ loadCompanyNumber: vi.fn(async () => mocks.number) }))
+vi.mock('@/features/whatsapp/numbers/credentials', async () => (await import('../../../helpers/whatsapp-numbers')).numberCredentialsMock(() => mocks.number as never))
 vi.mock('@/features/whatsapp/idempotency/send-attempts', () => ({ templateRecipientsLast24h: vi.fn(async () => mocks.used24h) }))
-vi.mock('@/features/whatsapp/templates/template-service', () => ({ findApprovedCompanyTemplate: vi.fn(async () => mocks.template) }))
+vi.mock('@/features/whatsapp/templates/template-service', () => ({
+  findApprovedCompanyTemplate: vi.fn(async () => mocks.template),
+  // Template do envio já aceito: disponível mesmo com o número desativado.
+  findSentTemplate: vi.fn(async () => ({ templateId: 't1' })),
+}))
 vi.mock('@/features/whatsapp/outbound', () => ({ sendOutbound: mocks.sendOutbound }))
 vi.mock('@/features/campaigns/services/dispatch-data', () => ({
   channelUserIdOf: (celular: string) => `55${celular}`,
@@ -52,11 +64,13 @@ vi.mock('@/features/campaigns/dispatch/recipient-sent', () => ({ applyRecipientS
 
 import { memoryCollection as collection } from '../../../helpers/mongo-memory'
 import { runCampaignDispatchTick } from '@/features/campaigns/dispatch/engine'
+import { failPendingCampaignsOfNumber } from '@/features/campaigns/dispatch/number-removed'
 import { consumeCampaignDispatch } from '@/features/campaigns/dispatch/plan-quota'
 import { PlanLimitError } from '@/features/company-plan/services/plan-limits'
+import { applyStatusEvent } from '@/features/whatsapp/status/message-status-service'
 
 const campaign = (over: Record<string, unknown> = {}) => ({
-  _id: CAMPAIGN, companyId: COMPANY, status: 'agendada', template: { templateId: 't1', nome: 'promo', idioma: 'pt_BR' },
+  _id: CAMPAIGN, companyId: COMPANY, whatsappNumberId: NUMBER, status: 'agendada', template: { templateId: 't1', nome: 'promo', idioma: 'pt_BR' },
   agenda: { inicio: new Date('2026-11-18T12:00:00Z'), janela: { de: '08:30', ate: '17:30' }, porMinuto: 20 },
   disparo: { iniciadoEm: null, lease: null, cursorEnvio: null, pausa: null, limitacao: null }, ...over,
 })
@@ -71,21 +85,88 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.campaigns = collection([campaign()])
   mocks.recipients = collection([recipient(1), recipient(2), recipient(3)])
-  mocks.number = { id: 'n1', companyId: COMPANY, wabaId: 'w1', phoneNumberId: 'p1' }
+  mocks.number = { id: NUMBER, companyId: COMPANY, wabaId: 'w1', phoneNumberId: 'p1', ativo: true }
   mocks.stored = { limiteTier: 'TIER_1K', qualidade: 'GREEN' }
   mocks.used24h = 0
   mocks.template = { dto: { templateId: 't1' }, number: {} }
   mocks.metaCodes = new Map()
+  mocks.attempts = collection()
   let n = 0
   mocks.sendOutbound.mockImplementation(async () => ({ status: 'sent', providerMessageId: `wamid.${++n}` }))
 })
 
 describe('motor de disparo de campanhas', () => {
+  it('preserva entrega e cobrança notificadas antes do vencimento da reserva após a queda do motor', async () => {
+    const id = 'a00000000000000000000001'
+    const key = `campaign:${CAMPAIGN}:${id}:2`
+    const acceptedAt = new Date(NOW.getTime() - 180_000)
+    const deliveredAt = new Date(NOW.getTime() - 120_000)
+    mocks.campaigns = collection([campaign({ status: 'em_disparo' })])
+    mocks.recipients = collection([recipient(1, { _id: id, envio: { reservadoAte: new Date(NOW.getTime() - 60_000), seq: 2 } })])
+    mocks.attempts = collection([{ companyId: COMPANY, phoneNumberId: 'p1', idempotencyKey: key, state: 'completed', result: { status: 'sent', providerMessageId: 'wamid.aceito' }, updatedAt: acceptedAt }])
+    mocks.number = { ...mocks.number, ativo: false }
+    await failPendingCampaignsOfNumber(COMPANY, NUMBER, 'desativado', acceptedAt)
+    expect(recipientsByStatus('pendente')).toHaveLength(1)
+    const delivery = { wabaId: 'w1', phoneNumberId: 'p1', recipientId: '55', id: 'wamid.aceito', status: 'delivered', timestamp: deliveredAt, errors: [], pricing: { billable: true, category: 'marketing', pricingModel: 'PMP', type: 'regular' } }
+    expect(await applyStatusEvent({ ...delivery, phoneNumberId: 'p2' })).toBe('not_found')
+    expect(recipientsByStatus('pendente')).toHaveLength(1)
+    expect(await applyStatusEvent(delivery)).toBe('updated')
+    // O webhook avançou o destinatário: ele registra a conversa e o lead, porque o motor não o verá mais.
+    expect(mocks.applyRecipientSent).toHaveBeenCalledOnce()
+    expect(mocks.applyRecipientSent).toHaveBeenCalledWith(expect.objectContaining({ providerMessageId: 'wamid.aceito', texto: 'Olá Ana', sentAt: acceptedAt, recipient: expect.objectContaining({ _id: id, status: 'entregue' }) }))
+    // Status seguinte não repete o registro.
+    expect(await applyStatusEvent({ ...delivery, status: 'read', timestamp: NOW, pricing: null })).toBe('updated')
+    await tick('nova-instancia')
+    expect(mocks.applyRecipientSent).toHaveBeenCalledOnce()
+    expect(mocks.sendOutbound).not.toHaveBeenCalled()
+    expect(recipientsByStatus('lida')).toEqual([expect.objectContaining({ _id: id, providerMessageId: 'wamid.aceito', enviadoEm: acceptedAt, entregueEm: deliveredAt, lidaEm: NOW, cobranca: { categoria: 'MARKETING', cobravel: true } })])
+    expect(stored().status).toBe('concluida')
+  })
+  it('retoma após interrupção entre o aceite persistido e a gravação do destinatário, sem reenviar', async () => {
+    const acceptedAt = new Date(NOW.getTime() - 600_000)
+    const expired = { reservadoAte: new Date(NOW.getTime() - 1), seq: 2, tentativas: 1 }
+    const first = recipient(1, { envio: expired })
+    const second = recipient(2, { envio: expired })
+    const key = `campaign:${CAMPAIGN}:${first._id}:2`
+    mocks.campaigns = collection([campaign({ status: 'em_disparo' })])
+    mocks.recipients = collection([first, second])
+    mocks.attempts = collection([
+      { companyId: COMPANY, idempotencyKey: key, state: 'completed', result: { status: 'sent', providerMessageId: 'wamid.persistido' }, updatedAt: acceptedAt },
+      { companyId: 'b0b0b0b0b0b0b0b0b0b0b0b0', idempotencyKey: `campaign:${CAMPAIGN}:${second._id}:2`, state: 'completed', result: { status: 'sent', providerMessageId: 'wamid.outra-empresa' }, updatedAt: acceptedAt },
+    ])
+    mocks.number = { ...mocks.number, ativo: false }
+    await tick('nova-instancia')
+    expect(mocks.sendOutbound).not.toHaveBeenCalled()
+    expect(recipientsByStatus('enviado')).toEqual([expect.objectContaining({ _id: first._id, enviadoEm: acceptedAt, providerMessageId: 'wamid.persistido', envio: expect.objectContaining({ chave: key, tentativas: 2 }) })])
+    expect(recipientsByStatus('falha')).toEqual([expect.objectContaining({ _id: second._id, falha: expect.objectContaining({ code: 'WHATSAPP_NUMBER_INACTIVE' }) })])
+    // Conversa e lead do envio recuperado.
+    expect(mocks.applyRecipientSent).toHaveBeenCalledOnce()
+    expect(mocks.applyRecipientSent).toHaveBeenCalledWith(expect.objectContaining({ providerMessageId: 'wamid.persistido', texto: 'Olá Ana', sentAt: acceptedAt, recipient: expect.objectContaining({ _id: first._id, status: 'enviado' }), campaign: expect.objectContaining({ _id: CAMPAIGN }) }))
+    expect(stored().status).toBe('concluida')
+  })
+  it('desativação enquanto a Meta processa preserva o aceite e não envia os demais', async () => {
+    mocks.recipients = collection([1, 2, 3].map((n) => recipient(n, { envio: { tentativas: 0, reservadoAte: null, proximaTentativaEm: null, chave: null, seq: 0 } })))
+    let during: unknown
+    mocks.sendOutbound.mockImplementationOnce(async () => {
+      mocks.number = { ...mocks.number, ativo: false }
+      await failPendingCampaignsOfNumber(COMPANY, NUMBER, 'desativado', NOW)
+      during = { status: stored().status, lease: stored().disparo.lease, pending: recipientsByStatus('pendente').length }
+      return { status: 'sent', providerMessageId: 'wamid.aceita' }
+    })
+    await tick()
+    expect(during).toMatchObject({ status: 'em_disparo', lease: { owner: 'eu' }, pending: 1 })
+    expect(mocks.sendOutbound).toHaveBeenCalledOnce()
+    expect(recipientsByStatus('enviado')[0]?.providerMessageId).toBe('wamid.aceita')
+    expect(recipientsByStatus('falha')).toHaveLength(2)
+    expect(mocks.applyRecipientSent).toHaveBeenCalledOnce()
+    expect(stored()).toMatchObject({ status: 'concluida', disparo: { motivoConclusao: 'O número de envio da campanha foi desativado.' } })
+  })
   it('agendada com início vencido, na janela: começa, envia todos com chave por destinatário e conclui', async () => {
     const result = await tick()
     expect(result).toEqual({ campanhas: 1, enviados: 3, falhas: 0 })
     expect(mocks.sendOutbound.mock.calls.map(([input]) => input.idempotencyKey)).toEqual([1, 2, 3].map((n) => `campaign:${CAMPAIGN}:${recipient(n)._id}:0`))
-    expect(mocks.sendOutbound.mock.calls[0]![0]).toMatchObject({ companyId: COMPANY, to: '5541999990000', correlationId: CAMPAIGN })
+    // ZC-37: o envio sai pelo número de envio da campanha.
+    expect(mocks.sendOutbound.mock.calls[0]![0]).toMatchObject({ companyId: COMPANY, to: '5541999990000', correlationId: CAMPAIGN, whatsappNumberId: NUMBER })
     expect(recipientsByStatus('enviado').map((doc) => doc.providerMessageId)).toEqual(['wamid.1', 'wamid.2', 'wamid.3'])
     expect(mocks.applyRecipientSent).toHaveBeenCalledTimes(3)
     expect(stored().status).toBe('concluida')
@@ -183,14 +264,33 @@ describe('motor de disparo de campanhas', () => {
     expect(mocks.sendOutbound).not.toHaveBeenCalled()
   })
 
-  it('empresa sem número: pendentes falham com "não configurado" e a campanha conclui', async () => {
+  it('número de envio da campanha removido: pendentes falham com "não configurado" e a campanha conclui', async () => {
     mocks.number = null
     await tick()
     expect(mocks.sendOutbound).not.toHaveBeenCalled()
     expect(recipientsByStatus('falha')).toHaveLength(3)
-    expect(recipientsByStatus('falha')[0]).toMatchObject({ falha: { code: 'WHATSAPP_NOT_CONFIGURED', motivo: 'O WhatsApp não está configurado para esta empresa.' } })
+    expect(recipientsByStatus('falha')[0]).toMatchObject({ falha: { code: 'WHATSAPP_NOT_CONFIGURED', motivo: 'O número de envio da campanha foi removido.' } })
     expect(stored().status).toBe('concluida')
-    expect(stored().disparo.motivoConclusao).toBe('O WhatsApp não está configurado para esta empresa.')
+    expect(stored().disparo.motivoConclusao).toBe('O número de envio da campanha foi removido.')
+  })
+
+  it('ZC-37: número de envio da campanha desativado: pendentes falham com WHATSAPP_NUMBER_INACTIVE e a campanha conclui', async () => {
+    mocks.number = { id: NUMBER, companyId: COMPANY, wabaId: 'w1', phoneNumberId: 'p1', ativo: false }
+    await tick()
+    expect(mocks.sendOutbound).not.toHaveBeenCalled()
+    expect(recipientsByStatus('falha')[0]).toMatchObject({ falha: { code: 'WHATSAPP_NUMBER_INACTIVE', motivo: 'O número de envio da campanha foi desativado.' } })
+    expect(stored()).toMatchObject({ status: 'concluida', disparo: { motivoConclusao: 'O número de envio da campanha foi desativado.' } })
+  })
+
+  it('ZC-37: falhar os pendentes de um número não mexe nas campanhas de outro número', async () => {
+    const { failPendingCampaignsOfNumber } = await import('@/features/campaigns/dispatch/number-removed')
+    const OTHER = 'e0e0e0e0e0e0e0e0e0e0e0e0'
+    mocks.campaigns = collection([campaign({ whatsappNumberId: OTHER })])
+    expect(await failPendingCampaignsOfNumber(COMPANY, NUMBER, 'desativado', NOW)).toBe(0)
+    expect(recipientsByStatus('pendente')).toHaveLength(3)
+    expect(stored().status).toBe('agendada')
+    expect(await failPendingCampaignsOfNumber(COMPANY, OTHER, 'desativado', NOW)).toBe(1)
+    expect(recipientsByStatus('falha')).toHaveLength(3)
   })
 
   it('template deixou de estar aprovado: pausa com TEMPLATE_DISABLED antes de enviar', async () => {

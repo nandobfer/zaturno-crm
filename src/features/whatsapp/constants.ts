@@ -2,13 +2,17 @@
  * Constantes do canal WhatsApp (puras: cliente e servidor).
  */
 
-/** Empresa sem número de WhatsApp cadastrado (ou removido): todo envio falha com este código. */
+/** Empresa sem número de WhatsApp ativo (ou número removido): todo envio falha com este código. */
 export const WHATSAPP_NOT_CONFIGURED = "WHATSAPP_NOT_CONFIGURED"
 export const WHATSAPP_NOT_CONFIGURED_MESSAGE = "O WhatsApp não está configurado para esta empresa."
 
-/** Aba das Configurações com o cadastro do número e os templates (caminho próprio, ZC-27). */
+/** Número escolhido para o envio está desativado (interruptor "Ativo", ZC-37). */
+export const WHATSAPP_NUMBER_INACTIVE = "WHATSAPP_NUMBER_INACTIVE"
+export const WHATSAPP_NUMBER_INACTIVE_MESSAGE = "O número de WhatsApp escolhido está desativado."
+
+/** Aba das Configurações com os números e os templates (caminho próprio, ZC-27). */
 export const WHATSAPP_SETTINGS_SECTION = "whatsapp"
-export const whatsAppSettingsHref = (slug: string) => `/${slug}/configuracoes/${WHATSAPP_SETTINGS_SECTION}/numero`
+export const whatsAppSettingsHref = (slug: string) => `/${slug}/configuracoes/${WHATSAPP_SETTINGS_SECTION}/numeros`
 
 /** Eventos Pusher no canal `-all` da empresa (payload mínimo). */
 export const WHATSAPP_NUMBER_EVENT = "whatsapp-number-updated"

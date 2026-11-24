@@ -1,13 +1,15 @@
 import { loggerFor } from "@/lib/logger"
 import { integrationDebug } from "@/lib/integrations/debug"
-import { WHATSAPP_NOT_CONFIGURED, WHATSAPP_NOT_CONFIGURED_MESSAGE } from "./constants"
+import { WHATSAPP_NOT_CONFIGURED, WHATSAPP_NOT_CONFIGURED_MESSAGE, WHATSAPP_NUMBER_INACTIVE, WHATSAPP_NUMBER_INACTIVE_MESSAGE } from "./constants"
 
 /**
  * Ponto único de envio de mensagens pelo WhatsApp (canal próprio na Meta — WhatsApp Cloud API).
- * Nenhuma função de negócio escolhe canal: `sendOutbound` resolve o número pelo `companyId` do envio
- * (Configurações › WhatsApp da empresa) e chama o adapter Meta. Nunca lança.
+ * Nenhuma função de negócio escolhe canal: o envio informa QUAL número da empresa usa (o da conversa,
+ * o da campanha ou o configurado no envio, ZC-37) e `sendOutbound` resolve as credenciais dele e chama
+ * o adapter Meta. Nunca lança.
  *
- * - Sem empresa ou sem número cadastrado → `failed` `WHATSAPP_NOT_CONFIGURED`.
+ * - Sem empresa, número inexistente ou de outra empresa → `failed` `WHATSAPP_NOT_CONFIGURED`.
+ * - Número desativado → `failed` `WHATSAPP_NUMBER_INACTIVE` (não repetível).
  * - Idempotência por `(companyId, idempotencyKey)`: a mesma chave não chega duas vezes ao
  *   destinatário e devolve o resultado guardado; cada tentativa fica em `whatsapp_send_attempts`.
  * - Erro da Meta → `{ errorCode, errorMessage, retryable }`; credencial inválida (190) marca o
@@ -85,6 +87,8 @@ export interface OutboundSendInput {
     correlationId?: string
     /** Empresa que envia. */
     companyId?: string
+    /** Número da empresa que envia (`whatsapp_numbers._id`). */
+    whatsappNumberId: string | null
 }
 
 export type OutboundSendResult =
@@ -92,17 +96,19 @@ export type OutboundSendResult =
     | { status: "failed"; errorCode: string; errorMessage: string; retryable: boolean }
 
 const notConfigured = (): OutboundSendResult => ({ status: "failed", errorCode: WHATSAPP_NOT_CONFIGURED, errorMessage: WHATSAPP_NOT_CONFIGURED_MESSAGE, retryable: false })
+const inactive = (): OutboundSendResult => ({ status: "failed", errorCode: WHATSAPP_NUMBER_INACTIVE, errorMessage: WHATSAPP_NUMBER_INACTIVE_MESSAGE, retryable: false })
 
 export async function sendOutbound(input: OutboundSendInput): Promise<OutboundSendResult> {
-    if (!input.companyId) return notConfigured()
+    if (!input.companyId || !input.whatsappNumberId) return notConfigured()
     try {
-        const [{ loadCompanyNumber, setNumberStatus }, { beginAttempt, finishAttempt }, { sendViaMeta }] = await Promise.all([
+        const [{ loadNumber, setNumberStatus }, { beginAttempt, finishAttempt }, { sendViaMeta }] = await Promise.all([
             import("./numbers/credentials"),
             import("./idempotency/send-attempts"),
             import("./meta/send"),
         ])
-        const credentials = await loadCompanyNumber(input.companyId)
+        const credentials = await loadNumber(input.companyId, input.whatsappNumberId)
         if (!credentials) return notConfigured()
+        if (!credentials.ativo) return inactive()
         const to = input.to.replace(/\D/g, "")
         const begin = await beginAttempt({
             companyId: input.companyId,
@@ -113,6 +119,7 @@ export async function sendOutbound(input: OutboundSendInput): Promise<OutboundSe
             payload: input.payload,
             phoneNumberId: credentials.phoneNumberId,
             wabaId: credentials.wabaId,
+            numberId: credentials.id,
         })
         if (begin.kind === "done") {
             return begin.result.status === "sent"

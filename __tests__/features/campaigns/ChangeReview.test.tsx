@@ -40,7 +40,7 @@ const change: CampaignPendingChangeDto = {
   enviadaPor: { id: 'u2', nome: 'Bruno' },
   enviadaEm: SENT,
   mudancas: [{ campo: 'Data fim', antes: '30/11/2026', depois: '15/12/2026' }],
-  input: { ...DEFAULT_CAMPAIGN, nome: 'Safra', periodo: { inicio: '2026-11-01', fim: '2026-12-15' } },
+  input: { ...DEFAULT_CAMPAIGN, nome: 'Safra', whatsappNumberId: 'd0d0d0d0d0d0d0d0d0d0d0d0', periodo: { inicio: '2026-11-01', fim: '2026-12-15' } },
 }
 const campaign = { id: 'c1', codigo: 'CMP-0001', nome: 'Safra', status: 'em_disparo', publicoEstimado: { contatos: 10, clientes: 8 }, historico: [], agendaInicio: null, periodo: { inicio: '2026-11-01', fim: '2026-11-30' }, disparo: { iniciadoEm: null, concluidoEm: null } } as unknown as CampaignDetailDto
 

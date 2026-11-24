@@ -5,12 +5,12 @@ import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { Campaign, type ICampaign } from "@/lib/db/models/Campaign"
 import { CampaignRecipient, type ICampaignRecipient } from "@/lib/db/models/CampaignRecipient"
-import { EMPTY_RECIPIENT_SEND } from "./send-state"
+import { EMPTY_RECIPIENT_SEND, recipientKey } from "./send-state"
 import { WhatsAppNumber } from "@/lib/db/models/WhatsAppNumber"
 import { WhatsAppSendAttempt } from "@/lib/db/models/WhatsAppSendAttempt"
 import { loggerFor, logger } from "@/lib/logger"
 import { publishCompanyEvent } from "@/lib/pusher/channels"
-import { loadCompanyNumber, type NumberCredentials } from "@/features/whatsapp/numbers/credentials"
+import { loadNumber, type NumberCredentials } from "@/features/whatsapp/numbers/credentials"
 import { templateRecipientsLast24h } from "@/features/whatsapp/idempotency/send-attempts"
 import { findApprovedCompanyTemplate } from "@/features/whatsapp/templates/template-service"
 import { sendOutbound } from "@/features/whatsapp/outbound"
@@ -20,13 +20,15 @@ import { channelUserIdOf, loadRecipientContexts } from "../services/dispatch-dat
 import { buildCampaignBase, instructionFor, renderFor, type CampaignMessageBase } from "./message-builder"
 import { decideSendFailure } from "./failure-policy"
 import { applyRecipientSent } from "./recipient-sent"
-import { failPendingCampaignsWithoutNumber } from "./number-removed"
+import { CAMPAIGN_NUMBER_INACTIVE_MESSAGE, CAMPAIGN_NUMBER_REMOVED_MESSAGE, DISPATCHING_STATUSES, failPendingCampaignsOfNumber, NUMBER_LOSS_MESSAGES } from "./number-removed"
+import { WHATSAPP_NOT_CONFIGURED, WHATSAPP_NUMBER_INACTIVE } from "@/features/whatsapp/constants"
 
 /**
  * Motor de disparo de campanhas (substitui o orquestrador do Sipal). Um TICK percorre as campanhas
  * agendadas/em envio com início vencido e, para cada uma (com lease no Mongo — no máximo uma
  * instância por campanha):
- * 1. sem número da empresa → os pendentes falham com "não configurado" e a campanha conclui;
+ * 1. pelo número de envio DA CAMPANHA (ZC-37): removido → os pendentes falham com "não configurado";
+ *    desativado → falham com "número desativado"; nos dois casos a campanha conclui;
  * 2. fora da janela (dias úteis, Brasília) → espera; cota de 24 h da WABA esgotada → limitação;
  * 3. envia no ritmo da campanha (`porMinuto`, cursor que só avança), reservando cada destinatário
  *    por 5 min com a chave `campaign:{campanha}:{destinatário}:{seq}` — uma queda no meio reusa a
@@ -62,13 +64,11 @@ export interface DispatchTickResult {
 const publishCampaign = (campaign: Pick<ICampaign, "_id" | "companyId">, status: string) =>
     publishCompanyEvent({ companyId: String(campaign.companyId), filialId: null, event: "campaign-updated", payload: { campaignId: String(campaign._id), status } })
 
-const recipientKey = (campaignId: Types.ObjectId, recipient: Pick<ICampaignRecipient, "_id" | "envio">) => `campaign:${String(campaignId)}:${String(recipient._id)}:${recipient.envio?.seq ?? 0}`
-
 async function acquireLease(campaignId: Types.ObjectId, owner: string, now: Date): Promise<ICampaign | null> {
     return (await Campaign.findOneAndUpdate(
         {
             _id: campaignId,
-            status: { $in: ["agendada", "em_disparo"] },
+            status: { $in: DISPATCHING_STATUSES },
             $or: [{ "disparo.lease": null }, { "disparo.lease.ate": { $lt: now } }, { "disparo.lease.owner": owner }],
         },
         { $set: { "disparo.lease": { owner, ate: new Date(now.getTime() + CAMPAIGN_LEASE_MS) } } },
@@ -142,10 +142,17 @@ async function processCampaign(leased: ICampaign, owner: string, deadline: numbe
     let now = clock()
     const result = { enviados: 0, falhas: 0 }
 
-    const number: NumberCredentials | null = await loadCompanyNumber(companyId)
-    if (!number) {
+    const numberId = campaign.whatsappNumberId ? String(campaign.whatsappNumberId) : null
+    const loss = campaign.disparo?.motivoConclusao
+    if (loss === CAMPAIGN_NUMBER_INACTIVE_MESSAGE || loss === CAMPAIGN_NUMBER_REMOVED_MESSAGE) {
+        await failPendingCampaignsOfNumber(companyId, numberId, loss === CAMPAIGN_NUMBER_INACTIVE_MESSAGE ? "desativado" : "removido", now, campaign._id)
         await releaseLease(campaign._id, owner)
-        await failPendingCampaignsWithoutNumber(companyId, now)
+        return result
+    }
+    const number: NumberCredentials | null = await loadNumber(companyId, numberId)
+    if (!number || !number.ativo) {
+        await releaseLease(campaign._id, owner)
+        await failPendingCampaignsOfNumber(companyId, numberId, number ? "desativado" : "removido", now)
         return result
     }
     // Destinatário antigo com `envio: null`: o Mongo recusa `$set` em `envio.*` dentro de `null`.
@@ -176,7 +183,7 @@ async function processCampaign(leased: ICampaign, owner: string, deadline: numbe
         await releaseLease(campaign._id, owner)
         return result
     }
-    const template = campaign.template ? await findApprovedCompanyTemplate(companyId, (campaign.template as { templateId: string }).templateId) : null
+    const template = campaign.template ? await findApprovedCompanyTemplate(companyId, number.id, (campaign.template as { templateId: string }).templateId) : null
     if (!template) {
         await pauseCampaign(campaign, owner, "TEMPLATE_DISABLED", null, now)
         return result
@@ -197,6 +204,11 @@ async function processCampaign(leased: ICampaign, owner: string, deadline: numbe
     let limitacao: { motivo: string; desde: Date } | null = null
     let stop = false
     while (!stop && cursor <= now.getTime() && quota > 0 && Date.now() < deadline) {
+        const gate = await Campaign.updateOne(
+            { _id: campaign._id, companyId: campaign.companyId, status: "em_disparo", "disparo.lease.owner": owner, "disparo.motivoConclusao": { $nin: NUMBER_LOSS_MESSAGES } },
+            { $set: { "disparo.lease.ate": new Date(now.getTime() + CAMPAIGN_LEASE_MS) } },
+        )
+        if (!gate.matchedCount) break
         const recipient = await reserveNext(campaign, now)
         if (!recipient) break
         base ??= await buildCampaignBase(campaign, template.dto)
@@ -215,16 +227,19 @@ async function processCampaign(leased: ICampaign, owner: string, deadline: numbe
             idempotencyKey: key,
             messageId: String(recipient._id),
             correlationId: String(campaign._id),
+            whatsappNumberId: number.id,
         })
         cursor = Math.max(cursor, now.getTime() - MAX_CATCH_UP_MS) + interval
         if (sent.status === "sent") {
             const sentAt = clock()
             const updated = (await CampaignRecipient.findOneAndUpdate(
-                { _id: recipient._id, status: "pendente" },
-                { $set: { status: "enviado", providerMessageId: sent.providerMessageId, enviadoEm: sentAt, "envio.reservadoAte": null, "envio.tentativas": tentativas + 1, "envio.chave": key } },
+                { _id: recipient._id, companyId: campaign.companyId, $or: [{ status: "pendente" }, { status: "falha", "falha.code": { $in: [WHATSAPP_NUMBER_INACTIVE, WHATSAPP_NOT_CONFIGURED] } }] },
+                { $set: { status: "enviado", falha: null, providerMessageId: sent.providerMessageId, enviadoEm: sentAt, "envio.reservadoAte": null, "envio.tentativas": tentativas + 1, "envio.chave": key } },
                 { returnDocument: "after" },
             ).lean()) as ICampaignRecipient | null
-            if (updated) await applyRecipientSent({ campaign, recipient: updated, providerMessageId: sent.providerMessageId, texto: renderFor(base, context.data), sentAt })
+            // O webhook pode ter avançado o destinatário antes desta gravação. Não rebaixe o status.
+            const recorded = updated ?? (sent.providerMessageId ? await CampaignRecipient.findOne({ _id: recipient._id, companyId: campaign.companyId, providerMessageId: sent.providerMessageId }).lean() : null)
+            if (recorded) await applyRecipientSent({ campaign, recipient: recorded, providerMessageId: sent.providerMessageId, texto: renderFor(base, context.data), sentAt })
             result.enviados += 1
             quota -= 1
             limitacao = null
@@ -274,8 +289,10 @@ export async function runCampaignDispatchTick(options: DispatchTickOptions): Pro
     await dbConnect()
     const now = clock()
     const due = await Campaign.find({
-        status: { $in: ["agendada", "em_disparo"] },
-        "agenda.inicio": { $lte: now },
+        $and: [{ $or: [
+            { status: { $in: ["agendada", "em_disparo"] }, "agenda.inicio": { $lte: now } },
+            { status: { $in: DISPATCHING_STATUSES }, "disparo.motivoConclusao": { $in: NUMBER_LOSS_MESSAGES } },
+        ] }],
         $or: [{ "disparo.lease": null }, { "disparo.lease.ate": { $lt: now } }, { "disparo.lease.owner": owner }],
     })
         .select({ _id: 1 })

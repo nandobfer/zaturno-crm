@@ -10,6 +10,7 @@ import { usePermissions } from "@/features/users/hooks/usePermissions"
 import { useRefreshCampaign } from "../../hooks/useCampaignDispatch"
 import type { CampaignDetailDto } from "../../types"
 import { DispatchMessageCard } from "./DispatchMessageCard"
+import { CampaignCostCard } from "./CampaignCostCard"
 import { DispatchMetrics } from "./DispatchMetrics"
 import { DispatchNotices } from "./DispatchNotices"
 
@@ -27,7 +28,8 @@ function DateItem({ label, iso }: { label: string; iso: string | null }) {
 /**
  * Disparo no detalhe da campanha aprovada: datas, avisos do motor de disparo (pausa com motivo,
  * limitação pela Meta, aviso do número), progresso, mensagem e os atalhos "Ver clientes"
- * (`campaigns.clients`) e "Ver envios". Custo real da Meta fica fora desta entrega.
+ * (`campaigns.clients`) e "Ver envios". Com `dashboard.campaigns.costs`, o custo real da Meta fica ao lado da
+ * mensagem (ZC-37).
  */
 export function CampaignDispatchPanel({ campaign }: { campaign: CampaignDetailDto }) {
     const slug = useCompanySlug()
@@ -84,7 +86,14 @@ export function CampaignDispatchPanel({ campaign }: { campaign: CampaignDetailDt
                 </p>
             )}
 
-            <DispatchMessageCard campaign={campaign} />
+            {can("dashboard.campaigns.costs") ? (
+                <div className="grid items-start gap-4 lg:grid-cols-2">
+                    <DispatchMessageCard campaign={campaign} />
+                    <CampaignCostCard campaignId={campaign.id} />
+                </div>
+            ) : (
+                <DispatchMessageCard campaign={campaign} />
+            )}
             {d.motivoConclusao && <p className="text-sm text-muted-foreground">{d.motivoConclusao}</p>}
         </section>
     )

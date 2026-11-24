@@ -14,15 +14,15 @@ import type { MediaHeaderFormat } from "../utils/template-variables"
 import type { CampaignTemplateListDto } from "../types"
 
 /** Sob o prefixo dos templates do WhatsApp. */
-export const campaignTemplateKey = (slug: string) => [...whatsAppTemplateKeys.all(slug), "campaign"] as const
+export const campaignTemplateKey = (slug: string, numberId: string | null = null) => [...whatsAppTemplateKeys.all(slug), "campaign", numberId ?? "unico"] as const
 
-/** Templates aprovados do número de envio da empresa (etapa WhatsApp). */
-export function useCampaignTemplates(enabled = true) {
+/** Templates aprovados do número de envio da campanha (etapa WhatsApp, ZC-37); sem número, nada é consultado. */
+export function useCampaignTemplates(numberId: string | null, enabled = true) {
     const slug = useCompanySlug()
     return useQuery({
-        queryKey: campaignTemplateKey(slug),
-        queryFn: async () => unwrapApi((await api.get<ApiResponse<CampaignTemplateListDto>>(`/${slug}/campaigns/whatsapp-templates`)).data),
-        enabled: Boolean(slug) && enabled,
+        queryKey: campaignTemplateKey(slug, numberId),
+        queryFn: async () => unwrapApi((await api.get<ApiResponse<CampaignTemplateListDto>>(`/${slug}/campaigns/whatsapp-templates`, { params: { numero: numberId } })).data),
+        enabled: Boolean(slug) && Boolean(numberId) && enabled,
         retry: false,
         staleTime: 30_000,
     })

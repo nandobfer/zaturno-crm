@@ -31,6 +31,22 @@ export interface DispatchProgressDto {
     excluidos: number
 }
 
+/** Custo real da campanha (Meta, ZC-37): o do número de envio no período, rateado pelo volume cobrável dela. */
+export interface CampaignCostDto {
+    disponivel: boolean
+    /** Motivo de não haver custo (ex.: ainda não enviou). */
+    motivo: string | null
+    custo: number | null
+    moeda: string
+    porCategoria: Array<{ categoria: string; entregues: number; volumeNumero: number; custoNumero: number; custo: number }>
+    /** Valores da Meta ainda podem mudar (campanha em andamento ou encerrada há menos de 24 h). */
+    parcial: boolean
+    /** Número cadastrado também em outra empresa: custo médio por mensagem. */
+    compartilhado: boolean
+    periodo: { inicio: string; fim: string } | null
+    avisos: string[]
+}
+
 export interface CampaignDispatchDto {
     /** Aprovada: público congelado e envios a cargo do motor de disparo. */
     publicada: boolean

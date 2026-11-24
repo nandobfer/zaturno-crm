@@ -27,24 +27,28 @@ vi.mock('next/navigation', async () => (await import('../../../helpers/tab-route
 import { WhatsAppSettingsTab } from '@/features/settings/components/whatsapp/WhatsAppSettingsTab'
 
 const NUMBER: WhatsAppNumberDto = {
-  id: 'n1', wabaId: '111', phoneNumberId: '222', appId: '333', displayPhoneNumber: '+55 41 99999-0000', verifiedName: 'Órbita Tintas',
+  id: 'n1', titulo: 'Órbita Tintas', rotulo: null, ativo: true, wabaId: '111', phoneNumberId: '222', appId: '333', displayPhoneNumber: '+55 41 99999-0000', verifiedName: 'Órbita Tintas',
   situacao: 'conectada', situacaoMotivo: null, qualidade: 'GREEN', limiteTier: 'TIER_2K', origem: 'manual',
   accessTokenConfigurado: true, appSecretConfigurado: true,
   cloudApiRegistration: { outcome: 'registered_externally', checkedAt: '2026-11-01T10:00:00.000Z', registeredAt: null, twoStepPinStored: false, warning: 'O número já estava registrado na Cloud API por outro sistema.' },
   confirmacaoLeitura: 'ao_receber', digitando: false, verificadoEm: '2026-11-01T10:00:00.000Z', updatedAt: '2026-11-01T10:00:00.000Z',
 }
+const SECOND: WhatsAppNumberDto = { ...NUMBER, id: 'n2', titulo: 'Pós-venda', rotulo: 'Pós-venda', phoneNumberId: '444', wabaId: '555', displayPhoneNumber: '+55 41 98888-0000' }
 
 const template = (templateId: string, name: string): WhatsAppTemplateDto => ({
   templateId, wabaId: '111', isGlobalWaba: false, name, language: 'pt_BR', category: 'MARKETING', status: 'APPROVED', rejectedReason: null, qualityScore: null,
   header: null, body: { text: `Texto de ${name}` }, footer: null, buttons: [], updatedAt: '2026-11-01', ownedByCompany: true, canEdit: true, canDelete: true, lockReason: null,
 })
 const TEMPLATES: WhatsAppTemplateListDto = { registrationId: 'n1', isGlobalWaba: false, templates: [template('t1', 'oferta_semana'), template('t2', 'aviso_entrega')], lastSyncedAt: null, syncError: null }
+const TEMPLATES_N2: WhatsAppTemplateListDto = { ...TEMPLATES, registrationId: 'n2', templates: [template('t9', 'pos_venda')] }
 
 const ok = <T,>(data: T) => ({ data: { success: true, data } })
 const axiosError = (status: number, body: Record<string, unknown>) =>
   new AxiosError('erro', String(status), undefined, undefined, { status, statusText: '', headers: {}, config: { headers: new AxiosHeaders() }, data: { success: false, ...body } })
 
-function renderTab(secao: string | null = 'numero', query = '') {
+const BASE = '/orbita/settings/whatsapp/numbers'
+
+function renderTab(secao: string | null = 'numeros', query = '') {
   tabRouter.reset(`/orbita/configuracoes/whatsapp${secao ? `/${secao}` : ''}${query}`)
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
@@ -55,10 +59,10 @@ function renderTab(secao: string | null = 'numero', query = '') {
   return queryClient
 }
 
-function mockGet(number: WhatsAppNumberDto | null) {
-  mocks.get.mockImplementation(async (url: string) => {
-    if (url === '/orbita/settings/whatsapp/number') return ok({ number })
-    if (url === '/orbita/settings/whatsapp/templates') return ok(TEMPLATES)
+function mockGet(numbers: WhatsAppNumberDto[]) {
+  mocks.get.mockImplementation(async (url: string, config?: { params?: { numero?: string } }) => {
+    if (url === BASE) return ok({ numbers })
+    if (url === '/orbita/settings/whatsapp/templates') return ok(config?.params?.numero === 'n2' ? TEMPLATES_N2 : TEMPLATES)
     throw new Error(`GET inesperado: ${url}`)
   })
 }
@@ -69,59 +73,116 @@ beforeEach(() => {
 })
 afterEach(() => cleanup())
 
-describe('aba WhatsApp — número da empresa', () => {
-  it('mostra os dados do número, a situação, o limite e o aviso do registro na Cloud API, sem segredos', async () => {
-    mockGet(NUMBER)
+describe('aba WhatsApp — números da empresa', () => {
+  it('lista os números com a situação, o interruptor "Ativo" e as ações; o subtítulo conta os ativos', async () => {
+    mockGet([NUMBER, { ...SECOND, ativo: false }])
     renderTab()
-    expect(await screen.findByText('Em uso: Órbita Tintas')).toBeTruthy()
+    expect(await screen.findByText('1 número ativo')).toBeTruthy()
+    expect(screen.getByText('Órbita Tintas')).toBeTruthy()
+    expect(screen.getByText('+55 41 99999-0000 · WABA 111 · Phone ID 222')).toBeTruthy()
     expect(screen.getAllByText('Conectada').length).toBeGreaterThan(0)
-    expect(screen.getByText('2.000 destinatários por 24 h')).toBeTruthy()
+    const switches = screen.getAllByRole('switch', { name: 'Ativo' })
+    expect(switches.map((item) => item.getAttribute('aria-checked'))).toEqual(['true', 'false'])
+    expect(screen.getByRole('button', { name: 'Ver detalhes de Órbita Tintas' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Alterar Órbita Tintas' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Remover Pós-venda' })).toBeTruthy()
+  })
+
+  it('"Ver detalhes": modal com Informações (dados, registro, sem segredos) e Templates do número', async () => {
+    mockGet([NUMBER])
+    renderTab()
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver detalhes de Órbita Tintas' }))
+    expect(await screen.findByText('2.000 destinatários por 24 h')).toBeTruthy()
     expect(screen.getByText('Alta')).toBeTruthy()
     expect(screen.getByText('O número já estava registrado na Cloud API por outro sistema.')).toBeTruthy()
     expect(screen.getAllByText('Configurado')).toHaveLength(2)
-    expect(screen.getByRole('button', { name: 'Remover número' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: /Templates/ }))
+    expect(await screen.findByText('oferta_semana')).toBeTruthy()
+  })
+
+  it('número desativado: a aba Templates do modal fica desabilitada com o aviso', async () => {
+    mockGet([{ ...NUMBER, ativo: false }])
+    renderTab()
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver detalhes de Órbita Tintas' }))
+    expect(await screen.findByText('Número desativado: os templates só aparecem para números ativos.')).toBeTruthy()
+    expect(screen.getByRole('tab', { name: /Templates/ }).hasAttribute('disabled')).toBe(true)
   })
 
   it('sem número: estado vazio com "Cadastrar número" e sem a aba Templates', async () => {
-    mockGet(null)
+    mockGet([])
     renderTab()
     expect(await screen.findByText('Nenhum número cadastrado', { selector: 'p.text-heading-small' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Cadastrar número' })).toBeTruthy()
     expect(screen.queryByRole('tab', { name: /Templates/ })).toBeNull()
   })
 
-  it('sem permissão de edição: não oferece cadastrar, trocar nem remover', async () => {
+  it('sem permissão de edição: não oferece cadastrar, alterar nem remover', async () => {
     mocks.can.mockImplementation((key: string) => key !== 'settings.whatsapp.edit')
-    mockGet(null)
+    mockGet([NUMBER])
     renderTab()
-    await screen.findByText(/A empresa ainda não tem número de WhatsApp/)
+    await screen.findByText('Órbita Tintas')
     expect(screen.queryByRole('button', { name: 'Cadastrar número' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Alterar Órbita Tintas' })).toBeNull()
+    expect(screen.getByText('Você pode ver, mas não cadastrar nem alterar os números da empresa.')).toBeTruthy()
   })
 
-  it('cadastra o número pelo diálogo e grava o retorno da API', async () => {
-    mockGet(null)
-    mocks.put.mockResolvedValue(ok({ number: NUMBER }))
+  it('sem settings.whatsapp.select: interruptor desabilitado com o aviso', async () => {
+    mocks.can.mockImplementation((key: string) => key !== 'settings.whatsapp.select')
+    mockGet([NUMBER])
+    renderTab()
+    const toggle = await screen.findByRole('switch', { name: 'Ativo' })
+    expect(toggle.hasAttribute('disabled')).toBe(true)
+    expect(screen.getByText('Você pode ver, mas não ativar ou desativar os números da empresa.')).toBeTruthy()
+  })
+
+  it('desativar pede confirmação; confirmado, o interruptor muda na hora e grava pela rota active', async () => {
+    mockGet([NUMBER])
+    mocks.put.mockResolvedValue(ok({ number: { ...NUMBER, ativo: false } }))
+    renderTab()
+    fireEvent.click(await screen.findByRole('switch', { name: 'Ativo' }))
+    expect(await screen.findByText('Desativar o número?')).toBeTruthy()
+    expect(mocks.put).not.toHaveBeenCalled()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Desativar' }))
+    })
+    expect(mocks.put).toHaveBeenCalledWith(`${BASE}/n1/active`, { ativo: false })
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Ativo' }).getAttribute('aria-checked')).toBe('false'))
+    await waitFor(() => expect(mocks.success).toHaveBeenCalledWith('Número desativado.'))
+  })
+
+  it('ativar falhando volta o interruptor e avisa', async () => {
+    mockGet([{ ...NUMBER, ativo: false }])
+    mocks.put.mockRejectedValue(axiosError(500, { error: 'falhou' }))
+    renderTab()
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('switch', { name: 'Ativo' }))
+    })
+    await waitFor(() => expect(mocks.error).toHaveBeenCalled())
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Ativo' }).getAttribute('aria-checked')).toBe('false'))
+  })
+
+  it('cadastra mais um número pelo diálogo (POST com o rótulo)', async () => {
+    mockGet([NUMBER])
+    mocks.post.mockResolvedValue(ok({ number: SECOND }))
     renderTab()
     fireEvent.click(await screen.findByRole('button', { name: 'Cadastrar número' }))
-    fireEvent.change(screen.getByLabelText('WABA ID'), { target: { value: '111' } })
-    fireEvent.change(screen.getByLabelText('Phone number ID'), { target: { value: '222' } })
+    fireEvent.change(screen.getByLabelText('Rótulo (opcional)'), { target: { value: 'Pós-venda' } })
+    fireEvent.change(screen.getByLabelText('WABA ID'), { target: { value: '555' } })
+    fireEvent.change(screen.getByLabelText('Phone number ID'), { target: { value: '444' } })
     fireEvent.change(screen.getByLabelText('App ID'), { target: { value: '333' } })
     fireEvent.change(screen.getByLabelText('App Secret'), { target: { value: 'segredo' } })
     fireEvent.change(screen.getByLabelText('Token de acesso'), { target: { value: 'EAAG' } })
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Validar e cadastrar' }))
     })
-    await waitFor(() => expect(mocks.put).toHaveBeenCalled())
-    expect(mocks.put).toHaveBeenCalledWith('/orbita/settings/whatsapp/number', {
-      wabaId: '111', phoneNumberId: '222', appId: '333', accessToken: 'EAAG', appSecret: 'segredo', twoStepPin: '', confirmarTroca: false,
-    })
-    expect(await screen.findByText('Em uso: Órbita Tintas')).toBeTruthy()
+    await waitFor(() => expect(mocks.post).toHaveBeenCalled())
+    expect(mocks.post).toHaveBeenCalledWith(BASE, { rotulo: 'Pós-venda', wabaId: '555', phoneNumberId: '444', appId: '333', accessToken: 'EAAG', appSecret: 'segredo', twoStepPin: '' })
     expect(mocks.success).toHaveBeenCalledWith('Número cadastrado e validado na Meta.')
   })
 
   it('recusa da Meta (422) marca o campo apontado', async () => {
-    mockGet(null)
-    mocks.put.mockRejectedValue(axiosError(422, { error: 'Token recusado pela Meta', code: 'TOKEN_INVALID', details: { fieldErrors: [{ field: 'accessToken', reason: 'Token recusado pela Meta' }] } }))
+    mockGet([])
+    mocks.post.mockRejectedValue(axiosError(422, { error: 'Token recusado pela Meta', code: 'TOKEN_INVALID', details: { fieldErrors: [{ field: 'accessToken', reason: 'Token recusado pela Meta' }] } }))
     renderTab()
     fireEvent.click(await screen.findByRole('button', { name: 'Cadastrar número' }))
     for (const [label, value] of [['WABA ID', '1'], ['Phone number ID', '2'], ['App ID', '3'], ['App Secret', 's'], ['Token de acesso', 't']] as const) {
@@ -134,51 +195,57 @@ describe('aba WhatsApp — número da empresa', () => {
     expect(mocks.error).toHaveBeenCalledWith('Token recusado pela Meta')
   })
 
-  it('troca de número pede confirmação (409) e reenvia com confirmarTroca', async () => {
-    mockGet(NUMBER)
-    mocks.put
-      .mockRejectedValueOnce(axiosError(409, { error: 'Confirme a troca', code: 'NUMBER_SWAP_CONFIRMATION_REQUIRED' }))
-      .mockResolvedValueOnce(ok({ number: { ...NUMBER, phoneNumberId: '999' } }))
+  it('alterar: WABA e Phone ID somente leitura, segredo vazio mantém o atual (PUT no número)', async () => {
+    mockGet([NUMBER])
+    mocks.put.mockResolvedValue(ok({ number: { ...NUMBER, rotulo: 'Loja' } }))
     renderTab()
-    fireEvent.click(await screen.findByRole('button', { name: 'Trocar número ou credenciais' }))
-    fireEvent.change(screen.getByLabelText('Phone number ID'), { target: { value: '999' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Alterar Órbita Tintas' }))
+    expect(screen.getByLabelText('Phone number ID').hasAttribute('readonly')).toBe(true)
+    expect(screen.getByLabelText('WABA ID').hasAttribute('readonly')).toBe(true)
+    fireEvent.change(screen.getByLabelText('Rótulo (opcional)'), { target: { value: 'Loja' } })
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Validar e salvar' }))
     })
-    expect(await screen.findByText(/Os próximos envios sairão do novo número/)).toBeTruthy()
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Trocar número' }))
-    })
-    await waitFor(() => expect(mocks.put).toHaveBeenCalledTimes(2))
-    expect(mocks.put.mock.calls[1]![1]).toMatchObject({ phoneNumberId: '999', confirmarTroca: true, accessToken: '' })
+    await waitFor(() => expect(mocks.put).toHaveBeenCalled())
+    expect(mocks.put.mock.calls[0]![0]).toBe(`${BASE}/n1`)
+    expect(mocks.put.mock.calls[0]![1]).toMatchObject({ rotulo: 'Loja', phoneNumberId: '222', accessToken: '' })
   })
 
-  it('confirmação de leitura: escolher outro modo salva na hora (resposta otimista)', async () => {
-    mockGet(NUMBER)
+  it('confirmação de leitura no modal: escolher outro modo salva na hora, por número', async () => {
+    mockGet([NUMBER])
     mocks.put.mockResolvedValue(ok({ number: { ...NUMBER, confirmacaoLeitura: 'ao_abrir' } }))
     renderTab()
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver detalhes de Órbita Tintas' }))
     const option = await screen.findByRole('radio', { name: /Ao abrir a conversa/ })
     await act(async () => {
       fireEvent.click(option)
     })
-    expect(mocks.put).toHaveBeenCalledWith('/orbita/settings/whatsapp/read-receipt', { confirmacaoLeitura: 'ao_abrir', digitando: false })
+    expect(mocks.put).toHaveBeenCalledWith(`${BASE}/n1/read-receipt`, { confirmacaoLeitura: 'ao_abrir', digitando: false })
     await waitFor(() => expect(screen.getByRole('radio', { name: /Ao abrir a conversa/ }).getAttribute('aria-checked')).toBe('true'))
   })
 })
 
 describe('aba WhatsApp — templates', () => {
   it('lista os templates do número e abre o formulário de novo template', async () => {
-    mockGet(NUMBER)
+    mockGet([NUMBER])
     renderTab('templates')
     expect(await screen.findByText('oferta_semana')).toBeTruthy()
     expect(screen.getByText('aviso_entrega')).toBeTruthy()
     fireEvent.click(screen.getAllByRole('button', { name: /Novo template/ })[0]!)
-    expect(tabRouter.routerPush).toHaveBeenCalledWith('/orbita/configuracoes/whatsapp/templates/novo')
+    expect(tabRouter.routerPush).toHaveBeenCalledWith(expect.stringMatching(/^\/orbita\/configuracoes\/whatsapp\/templates\/novo/))
+  })
+
+  it('com vários números ativos, o seletor troca a WABA dos templates', async () => {
+    mockGet([NUMBER, SECOND])
+    renderTab('templates')
+    expect(await screen.findByText('oferta_semana')).toBeTruthy()
+    fireEvent.click(screen.getByRole('radio', { name: /^Pós-venda/ }))
+    expect(await screen.findByText('pos_venda')).toBeTruthy()
   })
 
   it('sem permissão de templates: sem "Novo template" e "Sincronizar" desabilitado', async () => {
     mocks.can.mockImplementation((key: string) => key !== 'settings.whatsapp.templates')
-    mockGet(NUMBER)
+    mockGet([NUMBER])
     renderTab('templates')
     await screen.findByText('oferta_semana')
     expect(screen.queryByRole('button', { name: /Novo template/ })).toBeNull()
@@ -186,19 +253,22 @@ describe('aba WhatsApp — templates', () => {
   })
 
   it('trocar de sub-aba navega para o caminho dela (ZC-27)', async () => {
-    mockGet(NUMBER)
-    renderTab('numero')
+    mockGet([NUMBER])
+    renderTab('numeros')
     fireEvent.click(await screen.findByRole('tab', { name: /Templates/ }))
     expect(tabRouter.push).toHaveBeenCalledWith('/orbita/configuracoes/whatsapp/templates')
     expect(await screen.findByText('oferta_semana')).toBeTruthy()
   })
 
-  it('sem sub-aba, ou Templates sem número, redireciona para Número da empresa; ?aba=templates antigo vai para Templates', async () => {
-    mockGet(null)
+  it('Templates sem número ativo, ou o caminho antigo /numero, redirecionam para Números da empresa; ?aba=templates vai para Templates', async () => {
+    mockGet([{ ...NUMBER, ativo: false }])
     renderTab('templates')
-    await waitFor(() => expect(tabRouter.replace).toHaveBeenCalledWith('/orbita/configuracoes/whatsapp/numero'))
+    await waitFor(() => expect(tabRouter.replace).toHaveBeenCalledWith('/orbita/configuracoes/whatsapp/numeros'))
     cleanup()
-    mockGet(NUMBER)
+    mockGet([NUMBER])
+    renderTab('numero')
+    await waitFor(() => expect(tabRouter.replace).toHaveBeenCalledWith('/orbita/configuracoes/whatsapp/numeros'))
+    cleanup()
     renderTab(null, '?aba=templates')
     await waitFor(() => expect(tabRouter.replace).toHaveBeenCalledWith('/orbita/configuracoes/whatsapp/templates'))
   })

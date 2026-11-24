@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-  loadCompanyNumber: vi.fn(),
+  loadNumber: vi.fn(),
   setNumberStatus: vi.fn(),
   beginAttempt: vi.fn(),
   finishAttempt: vi.fn(),
@@ -10,19 +10,19 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/integrations/debug', () => ({ integrationDebug: () => ({ error: vi.fn(), warn: vi.fn(), request: vi.fn(), response: vi.fn() }) }))
-vi.mock('@/features/whatsapp/numbers/credentials', () => ({ loadCompanyNumber: mocks.loadCompanyNumber, setNumberStatus: mocks.setNumberStatus }))
+vi.mock('@/features/whatsapp/numbers/credentials', () => ({ loadNumber: mocks.loadNumber, setNumberStatus: mocks.setNumberStatus }))
 vi.mock('@/features/whatsapp/idempotency/send-attempts', () => ({ beginAttempt: mocks.beginAttempt, finishAttempt: mocks.finishAttempt }))
 vi.mock('@/features/whatsapp/meta/send', () => ({ sendViaMeta: mocks.sendViaMeta }))
 
 import { sendOutbound, WHATSAPP_NOT_CONFIGURED } from '@/features/whatsapp/outbound'
 
-const NUMBER = { id: 'n1', companyId: 'c1', wabaId: 'w1', phoneNumberId: 'p1', appId: 'a1', accessToken: 'tok', appSecret: 's', situacao: 'conectada', displayPhoneNumber: null }
-const input = { to: '+55 (41) 99999-0000', payload: { type: 'text' as const, text: 'Olá' }, idempotencyKey: 'k1', messageId: 'm1', companyId: 'c1' }
+const NUMBER = { id: 'n1', companyId: 'c1', wabaId: 'w1', phoneNumberId: 'p1', appId: 'a1', accessToken: 'tok', appSecret: 's', situacao: 'conectada', displayPhoneNumber: null, ativo: true }
+const input = { to: '+55 (41) 99999-0000', payload: { type: 'text' as const, text: 'Olá' }, idempotencyKey: 'k1', messageId: 'm1', companyId: 'c1', whatsappNumberId: 'n1' }
 const NOT_CONFIGURED = { status: 'failed', errorCode: WHATSAPP_NOT_CONFIGURED, errorMessage: 'O WhatsApp não está configurado para esta empresa.', retryable: false }
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mocks.loadCompanyNumber.mockResolvedValue(NUMBER)
+  mocks.loadNumber.mockResolvedValue(NUMBER)
   mocks.beginAttempt.mockResolvedValue({ kind: 'run', attemptId: 'att1', tentativas: 1 })
   mocks.finishAttempt.mockResolvedValue(undefined)
   mocks.sendViaMeta.mockResolvedValue({ status: 'sent', providerMessageId: 'wamid.1' })
@@ -31,14 +31,25 @@ beforeEach(() => {
 describe('sendOutbound pela Meta (canal da empresa)', () => {
   it('sem empresa ou sem número cadastrado: falha definitiva "não configurado", sem tocar na Meta', async () => {
     expect(await sendOutbound({ ...input, companyId: undefined })).toEqual(NOT_CONFIGURED)
-    mocks.loadCompanyNumber.mockResolvedValue(null)
+    mocks.loadNumber.mockResolvedValue(null)
     expect(await sendOutbound(input)).toEqual(NOT_CONFIGURED)
+    expect(mocks.sendViaMeta).not.toHaveBeenCalled()
+  })
+
+  it('ZC-37: sem número informado → não configurado; número desativado → WHATSAPP_NUMBER_INACTIVE, sem tocar na Meta', async () => {
+    expect(await sendOutbound({ ...input, whatsappNumberId: null })).toEqual(NOT_CONFIGURED)
+    expect(mocks.loadNumber).not.toHaveBeenCalled()
+    mocks.loadNumber.mockResolvedValue({ ...NUMBER, ativo: false })
+    expect(await sendOutbound(input)).toEqual({ status: 'failed', errorCode: 'WHATSAPP_NUMBER_INACTIVE', errorMessage: 'O número de WhatsApp escolhido está desativado.', retryable: false })
+    expect(mocks.beginAttempt).not.toHaveBeenCalled()
     expect(mocks.sendViaMeta).not.toHaveBeenCalled()
   })
 
   it('envia com o número da empresa (destino só com dígitos) e grava o resultado da chave', async () => {
     expect(await sendOutbound(input)).toEqual({ status: 'sent', providerMessageId: 'wamid.1' })
-    expect(mocks.beginAttempt).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'c1', idempotencyKey: 'k1', to: '5541999990000', phoneNumberId: 'p1', wabaId: 'w1' }))
+    // O número é o informado, filtrado pela empresa, e entra na chave de idempotência.
+    expect(mocks.loadNumber).toHaveBeenCalledWith('c1', 'n1')
+    expect(mocks.beginAttempt).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'c1', idempotencyKey: 'k1', to: '5541999990000', phoneNumberId: 'p1', wabaId: 'w1', numberId: 'n1' }))
     expect(mocks.sendViaMeta).toHaveBeenCalledWith(NUMBER, '5541999990000', input.payload)
     expect(mocks.finishAttempt).toHaveBeenCalledWith('att1', { status: 'sent', providerMessageId: 'wamid.1' })
   })

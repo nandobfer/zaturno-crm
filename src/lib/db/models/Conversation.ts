@@ -2,13 +2,16 @@ import mongoose, { Schema, type Model, type Types } from "mongoose"
 import { BOLSAO_MOTIVOS, type BolsaoMotivo } from "@/features/conversations/utils/bolsao"
 
 /**
- * Conversa (`conversations`): UMA por contato por empresa. Janela de 24 h a partir da última
- * interação do cliente (mensagem ou clique em botão); `janelaExpiraEm = null` = nunca abriu.
+ * Conversa (`conversations`): UMA por contato por número de WhatsApp da empresa (ZC-37). As respostas saem
+ * sempre pelo número da conversa (`whatsappNumberId`; `null` = conversa de empresa que ainda não tinha
+ * número). Janela de 24 h a partir da última interação do cliente (mensagem ou clique em botão);
+ * `janelaExpiraEm = null` = nunca abriu.
  */
 export interface IConversation {
     _id: Types.ObjectId
     companyId: Types.ObjectId
     contactId: Types.ObjectId
+    whatsappNumberId: Types.ObjectId | null
     clientId: Types.ObjectId | null
     filialId: Types.ObjectId | null
     responsavelId: Types.ObjectId | null
@@ -50,6 +53,7 @@ const conversationSchema = new Schema<IConversation>(
     {
         companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
         contactId: { type: Schema.Types.ObjectId, ref: "Contact", required: true },
+        whatsappNumberId: { type: Schema.Types.ObjectId, ref: "WhatsAppNumber", default: null },
         clientId: { type: Schema.Types.ObjectId, ref: "Client", default: null },
         filialId: { type: Schema.Types.ObjectId, ref: "Branch", default: null },
         responsavelId: { type: Schema.Types.ObjectId, ref: "User", default: null },
@@ -88,7 +92,8 @@ const conversationSchema = new Schema<IConversation>(
     { collection: "conversations" },
 )
 
-conversationSchema.index({ companyId: 1, contactId: 1 }, { unique: true })
+conversationSchema.index({ companyId: 1, contactId: 1, whatsappNumberId: 1 }, { unique: true })
+conversationSchema.index({ companyId: 1, whatsappNumberId: 1, ultimaMensagemEm: -1 })
 conversationSchema.index({ companyId: 1, filialId: 1, responsavelId: 1, ultimaMensagemEm: -1 })
 conversationSchema.index({ companyId: 1, janelaExpiraEm: 1 })
 conversationSchema.index({ companyId: 1, clientId: 1 })

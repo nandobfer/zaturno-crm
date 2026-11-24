@@ -6,12 +6,12 @@ import { saveReadReceiptSettings } from "@/features/whatsapp/numbers/number-serv
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
-/** PUT /api/{slug}/settings/whatsapp/read-receipt — confirmação de leitura e "digitando" da empresa. */
-export const PUT = withCompanyRoute(
-    async ({ req, ctx }) => {
+/** PUT /api/{slug}/settings/whatsapp/numbers/{numberId}/read-receipt — confirmação de leitura e "digitando" do número. */
+export const PUT = withCompanyRoute<{ numberId: string }>(
+    async ({ req, ctx, params }) => {
         const body = await parseBody(req, readReceiptSchema)
         if (!body.ok) return body.response
-        return ok({ number: await saveReadReceiptSettings(ctx, body.data) })
+        return ok({ number: await saveReadReceiptSettings(ctx, params.numberId, body.data) })
     },
     { permission: "settings.whatsapp.edit" },
 )

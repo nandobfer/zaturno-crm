@@ -125,6 +125,11 @@ export interface ICampaign {
     metas?: ICampaignGoal[]
     /** Período em que a campanha vale (dias `yyyy-MM-dd` de Brasília); o encerramento é pela data fim. */
     periodo?: { inicio: string | null; fim: string | null } | null
+    /**
+     * Número de WhatsApp de envio (ZC-37), escolhido na etapa WhatsApp e fixo a partir da aprovação. `null` =
+     * rascunho sem número ou campanha gravada antes dos vários números sem número na empresa.
+     */
+    whatsappNumberId?: Types.ObjectId | null
     /** Template aprovado do número de envio + origens das variáveis + arquivo do cabeçalho. */
     template: {
         templateId: string
@@ -214,6 +219,7 @@ const campaignSchema = new Schema<ICampaign>(
             inicio: { type: String, default: null },
             fim: { type: String, default: null },
         },
+        whatsappNumberId: { type: Schema.Types.ObjectId, ref: "WhatsAppNumber", default: null },
         template: { type: Schema.Types.Mixed, default: null },
         agenda: {
             inicio: { type: Date, default: null },
@@ -289,6 +295,7 @@ campaignSchema.index({ companyId: 1, codigo: 1 }, { unique: true })
 campaignSchema.index({ companyId: 1, status: 1, createdAt: -1 })
 campaignSchema.index({ companyId: 1, status: 1, "periodo.fim": 1 })
 campaignSchema.index({ companyId: 1, offerId: 1 })
+campaignSchema.index({ companyId: 1, whatsappNumberId: 1, status: 1 })
 campaignSchema.index({ status: 1, "agenda.inicio": 1 })
 
 export const Campaign: Model<ICampaign> =

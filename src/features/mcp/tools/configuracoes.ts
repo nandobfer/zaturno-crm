@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { routeTool, type McpToolDef } from "./define"
+import { objectIdParam, routeTool, type McpToolDef } from "./define"
 
 /**
  * Configurações da empresa — leitura: espelha os GET de `/api/{slug}/settings/**`. A escrita está em
@@ -193,13 +193,25 @@ export const configuracoesTools: McpToolDef[] = [
         name: "configuracoes_templates_whatsapp",
         title: "Templates do WhatsApp",
         description:
-            "Templates do WhatsApp do número da empresa (nome, categoria, situação na Meta e se a empresa é dona), com a data da última sincronização. Falha com WHATSAPP_NOT_CONFIGURED se a empresa não cadastrou número.",
+            "Templates do WhatsApp na WABA de um número da empresa (numero = id de configuracoes_whatsapp_numeros; vazio = o único ativo): nome, categoria, situação na Meta e se a empresa é dona, com a data da última sincronização. Falha com WHATSAPP_NOT_CONFIGURED sem número ativo e WHATSAPP_NUMBER_REQUIRED com mais de um ativo e sem numero.",
         dominio: "configuracoes",
         risco: "read",
         permissoes: ["settings.whatsapp.view"],
-        input: noInput,
+        input: z.object({ numero: objectIdParam("Id do número (vazio = o único ativo)").optional() }),
         method: "GET",
         path: "/[slug]/settings/whatsapp/templates",
         load: () => import("@/app/api/[slug]/settings/whatsapp/templates/route"),
+    }),
+    routeTool({
+        name: "configuracoes_envio_documentos",
+        title: "Envio de propostas e cotações pelo WhatsApp",
+        description: "Número de WhatsApp de envio de propostas e cotações e a regra para cliente que já tem conversa, com o aviso quando o número está desativado ou foi removido.",
+        dominio: "configuracoes",
+        risco: "read",
+        permissoes: ["settings.sales.view"],
+        input: noInput,
+        method: "GET",
+        path: "/[slug]/settings/document-sending",
+        load: () => import("@/app/api/[slug]/settings/document-sending/route"),
     }),
 ]

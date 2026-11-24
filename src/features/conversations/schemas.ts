@@ -15,6 +15,8 @@ export const conversationListQuerySchema = z.object({
     filtro: z.enum(CONVERSATION_FILTERS).default("todas"),
     filial: z.array(objectId).optional(),
     responsavel: z.array(z.union([objectId, z.literal("sem")])).optional(),
+    /** Números de WhatsApp da conversa (ZC-37); `sem` = conversas antigas sem número. */
+    numero: z.array(z.union([objectId, z.literal("sem")])).optional(),
     /** "Com o agente" (Agente Vendedor): atendendo, passadas ou todas. */
     agente: z.enum(["atendendo", "passadas", "todas"]).optional(),
     /** "Minhas": só as conversas em que a pessoa é a responsável (combina com os demais chips, menos o Bolsão). */
@@ -200,7 +202,8 @@ export const timelineQuerySchema = z.object({
     limit: z.coerce.number().int().min(1).max(100).default(50),
 })
 
-export const startConversationSchema = templateFieldsSchema
+/** Nova conversa (ZC-37): o template e o número de WhatsApp da conversa (vazio = o único ativo da empresa). */
+export const startConversationSchema = templateFieldsSchema.extend({ whatsappNumberId: objectId.nullish() })
 
 /** "Vincular e converter em lead": o lead do contato em Prospecção vai para Lead. */
 const converterEmLead = z.boolean().optional()

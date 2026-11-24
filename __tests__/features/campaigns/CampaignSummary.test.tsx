@@ -14,7 +14,7 @@ vi.mock('@/features/stock/hooks/useStock', () => ({ useStockAccess: () => ({ ena
 vi.mock('@/features/stock/hooks/useStockRealtime', () => ({ useStockRealtime: () => undefined }))
 vi.mock('next/navigation', () => ({ useParams: () => ({ slug: 'acme' }) }))
 vi.mock('@/lib/api', () => ({ default: { get: mocks.get }, api: { get: mocks.get }, apiErrorMessage: (_e: unknown, fallback: string) => fallback }))
-vi.mock('@/features/users/hooks/useCurrentUser', () => ({ useCurrentUser: () => ({ data: { empresas: [{ slug: 'acme', nome: 'Acme' }] } }) }))
+vi.mock('@/features/users/hooks/useCurrentUser', () => ({ useCurrentUser: () => ({ data: { empresas: [{ slug: 'acme', nome: 'Acme', filiais: [] }], escoposRestritos: [] } }) }))
 
 import { AllocationField } from '@/features/campaigns/components/wizard/AllocationField'
 import { ReservationField } from '@/features/campaigns/components/wizard/ReservationField'

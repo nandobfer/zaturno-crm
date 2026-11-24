@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   settings: null as unknown,
   content: null as unknown,
   windowOpen: false,
+  number: { id: 'abababababababababababab', ativo: true } as Record<string, unknown> | 'inactive' | null,
+  conversationFilter: vi.fn(),
   sendOutbound: vi.fn(),
   buildMyDayContent: vi.fn(),
 }))
@@ -48,7 +50,8 @@ vi.mock('@/lib/db/models/UserPreference', () => ({
   UserPreference: { findOne: (filter: { userId: unknown }) => ({ select: () => ({ lean: async () => (mocks.preferences.has(String(filter.userId)) ? { resumoMatinal: { receber: mocks.preferences.get(String(filter.userId)) } } : null) }) }) },
 }))
 vi.mock('@/lib/db/models/Contact', () => ({ Contact: { find: () => ({ select: () => ({ lean: async () => [{ _id: 'c1' }] }) }) } }))
-vi.mock('@/lib/db/models/Conversation', () => ({ Conversation: { exists: async () => (mocks.windowOpen ? { _id: 'x' } : null) } }))
+vi.mock('@/lib/db/models/Conversation', () => ({ Conversation: { exists: async (filter: unknown) => (mocks.conversationFilter(filter), mocks.windowOpen ? { _id: 'x' } : null) } }))
+vi.mock('@/features/whatsapp/numbers/credentials', async () => (await import('../../helpers/whatsapp-numbers')).numberCredentialsMock(() => mocks.number as never))
 vi.mock('@/lib/auth/view-as', () => ({
   loadViewAsTarget: async (id: string) => ({ id, nome: mocks.users.get(id)?.nome ?? '', ativo: true, roles: [toRoleLike(makeRoleRow(mocks.roles.get(id) ?? 'vendedor'))], extra: [vinculo(IDS.companyA, [IDS.branch1])] }),
 }))
@@ -71,6 +74,7 @@ const DAY_CONTENT = {
   clientes: [],
   clientesTotal: 0,
 }
+const NUMBER = 'abababababababababababab'
 const TEMPLATE = { templateId: 't1', name: 'resumo_dia', language: 'pt_BR', header: null, body: { text: 'Bom dia, {{1}}! {{2}} compromissos.' }, buttons: [], variaveis: { 'body.1': { tipo: 'vendedor', campo: 'primeiroNome' }, 'body.2': { tipo: 'resumo', campo: 'compromissos' } } }
 const sendOf = (userId: string) => mocks.sends.find((row) => String(row.userId) === userId)
 
@@ -80,17 +84,20 @@ beforeEach(() => {
   mocks.users = new Map([[ANA, { nome: 'Ana Souza', telefone: '5541999990000' }]])
   mocks.preferences = new Map()
   mocks.roles = new Map()
-  mocks.settings = { ativo: true, horario: '07:00', dias: [1, 2, 3, 4, 5], template: TEMPLATE }
+  mocks.settings = { ativo: true, horario: '07:00', dias: [1, 2, 3, 4, 5], template: TEMPLATE, whatsappNumberId: NUMBER }
+  mocks.number = { id: NUMBER, ativo: true }
   mocks.windowOpen = false
   mocks.buildMyDayContent.mockResolvedValue(DAY_CONTENT)
   mocks.sendOutbound.mockResolvedValue({ status: 'sent', providerMessageId: 'wamid' })
 })
 
 describe('Resumo matinal (issue #90)', () => {
-  it('janela fechada: envia o template com os valores do dia, pelo número da empresa, uma vez por dia', async () => {
+  it('janela fechada: envia o template com os valores do dia, pelo número de envio configurado, uma vez por dia', async () => {
     await runMorningSummaries(NOW)
     expect(mocks.sendOutbound).toHaveBeenCalledTimes(1)
-    expect(mocks.sendOutbound).toHaveBeenCalledWith(expect.objectContaining({ to: '5541999990000', companyId: IDS.companyA, payload: expect.objectContaining({ type: 'template', templateName: 'resumo_dia', parameters: { 1: 'Ana', 2: '1' } }) }))
+    // ZC-37: a janela de 24 h é a da conversa NO número de envio.
+    expect(String((mocks.conversationFilter.mock.calls[0]![0] as { whatsappNumberId: unknown }).whatsappNumberId)).toBe(NUMBER)
+    expect(mocks.sendOutbound).toHaveBeenCalledWith(expect.objectContaining({ to: '5541999990000', companyId: IDS.companyA, whatsappNumberId: NUMBER, payload: expect.objectContaining({ type: 'template', templateName: 'resumo_dia', parameters: { 1: 'Ana', 2: '1' } }) }))
     expect(sendOf(ANA)).toMatchObject({ status: 'enviado', formato: 'template', dia: '2026-10-26' })
     await runMorningSummaries(new Date('2026-10-26T10:10:00Z'))
     expect(mocks.sendOutbound).toHaveBeenCalledTimes(1)
@@ -100,6 +107,18 @@ describe('Resumo matinal (issue #90)', () => {
     mocks.windowOpen = true
     await runMorningSummaries(NOW)
     expect(mocks.sendOutbound.mock.calls[0]![0].payload).toMatchObject({ type: 'text', text: expect.stringContaining('Bom dia, Ana!') })
+  })
+
+  it('ZC-37: número de envio ausente, desativado ou removido: ninguém recebe e o motivo sai no relatório da rotina', async () => {
+    mocks.number = 'inactive'
+    const report = await runMorningSummaries(NOW)
+    expect(mocks.sendOutbound).not.toHaveBeenCalled()
+    expect(report).toContain('Sem envio: Acme: O número de envio configurado está desativado.')
+    mocks.number = null
+    expect(await runMorningSummaries(NOW)).toContain('O número de envio configurado foi removido.')
+    mocks.settings = { ...(mocks.settings as object), whatsappNumberId: null }
+    expect(await runMorningSummaries(NOW)).toContain('Escolha o número de envio nas configurações.')
+    expect(mocks.sends).toHaveLength(0)
   })
 
   it('vendedor que desligou o resumo no perfil não recebe (critério 4)', async () => {

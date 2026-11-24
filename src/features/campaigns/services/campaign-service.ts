@@ -37,6 +37,8 @@ import { toStoredPlan } from "./campaign-goal-timing"
 import { audienceScope, computeAudience, type AudienceScope } from "./audience-service"
 import { assertCampaignTemplate } from "./campaign-template-service"
 import { getChannelLimit } from "./channel-limit-service"
+import { requireCompanyNumber, WHATSAPP_NUMBER_REQUIRED } from "@/features/whatsapp/numbers/credentials"
+import { WHATSAPP_NOT_CONFIGURED, WHATSAPP_NUMBER_INACTIVE } from "@/features/whatsapp/constants"
 import { campaignPeople, creatorOf, inputOf, namedSteps, offerMap, offerModeOf, plan, segmentOf, templateOf, toListItem, type ChannelLimit } from "./campaign-dto"
 
 /**
@@ -79,15 +81,29 @@ export async function findCampaign(ctx: CompanyContext, id: string): Promise<ICa
     return campaign
 }
 
-/** Busca o limite só se alguma campanha tem data de início; falha não quebra a leitura. */
-async function channelLimitFor(ctx: CompanyContext, campaigns: ReadonlyArray<Pick<ICampaign, "agenda">>): Promise<ChannelLimit> {
-    if (!campaigns.some((campaign) => campaign.agenda?.inicio)) return undefined
-    try {
-        return (await getChannelLimit(ctx)).limite
-    } catch {
-        return undefined
-    }
+/** Número de envio da campanha (ZC-37); `null` = rascunho sem número (vale o único ativo da empresa). */
+export const campaignNumberId = (campaign: Pick<ICampaign, "whatsappNumberId">): string | null => (campaign.whatsappNumberId ? String(campaign.whatsappNumberId) : null)
+
+/**
+ * Limite de 24 h de cada número de envio das campanhas com data de início (uma leitura por número); falha não
+ * quebra a leitura. Chave `""` = campanhas sem número.
+ */
+async function channelLimitsFor(ctx: CompanyContext, campaigns: ReadonlyArray<Pick<ICampaign, "agenda" | "whatsappNumberId">>): Promise<Map<string, ChannelLimit>> {
+    const numbers = [...new Set(campaigns.filter((campaign) => campaign.agenda?.inicio).map((campaign) => campaignNumberId(campaign) ?? ""))]
+    const limits = new Map<string, ChannelLimit>()
+    await Promise.all(
+        numbers.map(async (numberId) => {
+            try {
+                limits.set(numberId, (await getChannelLimit(ctx, numberId || null)).limite)
+            } catch {
+                limits.set(numberId, undefined)
+            }
+        }),
+    )
+    return limits
 }
+
+const limitOf = (limits: Map<string, ChannelLimit>, campaign: Pick<ICampaign, "whatsappNumberId">): ChannelLimit => limits.get(campaignNumberId(campaign) ?? "")
 
 export async function listCampaigns(ctx: CompanyContext, query: { status?: CampaignStatusFilter[]; de?: Date; ate?: Date; busca?: string }): Promise<CampaignListItemDto[]> {
     await dbConnect()
@@ -103,26 +119,27 @@ export async function listCampaigns(ctx: CompanyContext, query: { status?: Campa
         const reason = discardReasonOf(campaign)
         if (reason && (await discardPendingChange(ctx.companyId, campaign, reason))) campaign.alteracaoPendente = null
     }
-    const [offers, limite, leads, people, progress] = await Promise.all([
+    const [offers, limits, leads, people, progress] = await Promise.all([
         offerMap(ctx.companyId, campaigns.map((c) => c.offerId)),
-        channelLimitFor(ctx, campaigns),
+        channelLimitsFor(ctx, campaigns),
         leadsByCampaign(ctx.companyId, campaigns.map((c) => c._id)),
         campaignPeople(campaigns),
         progressByCampaign(ctx.companyId, campaigns.filter(isDispatched).map((c) => c._id)),
     ])
-    return campaigns.map((campaign) => toListItem(campaign, offers, limite, leads, people, progress))
+    return campaigns.map((campaign) => toListItem(campaign, offers, limitOf(limits, campaign), leads, people, progress))
 }
 
 export async function getCampaign(ctx: CompanyContext, id: string): Promise<CampaignDetailDto> {
     let campaign = await findCampaign(ctx, id)
     if (await discardEndedChanges(ctx.companyId, [campaign])) campaign = await findCampaign(ctx, id)
-    const [offers, people, limite, leads, progress] = await Promise.all([
+    const [offers, people, limits, leads, progress] = await Promise.all([
         offerMap(ctx.companyId, [campaign.offerId]),
         campaignPeople([campaign]),
-        channelLimitFor(ctx, [campaign]),
+        channelLimitsFor(ctx, [campaign]),
         leadsByCampaign(ctx.companyId, [campaign._id]),
         progressByCampaign(ctx.companyId, isDispatched(campaign) ? [campaign._id] : []),
     ])
+    const limite = limitOf(limits, campaign)
     const steps = namedSteps(campaign, people)
     const criadaEm = campaign.createdAt ? new Date(campaign.createdAt).toISOString() : new Date().toISOString()
     const exclusoes = campaign.publicoEstimado?.exclusoes
@@ -211,6 +228,10 @@ export async function toDocument(ctx: CompanyContext, input: Partial<CampaignDat
     }
     if (input.alocacao) doc.alocacao = { modo: input.alocacao.modo, vendedores: input.alocacao.vendedores.map((id) => new Types.ObjectId(id)), reservaHoras: input.alocacao.reservaHoras }
     if (input.metas) doc.metas = await goalsDocument(ctx, input.metas, current?.metas)
+    // Número de envio (ZC-37): só número ativo da empresa (de outra empresa = 404; desativado = 409).
+    if (input.whatsappNumberId !== undefined) {
+        doc.whatsappNumberId = input.whatsappNumberId ? new Types.ObjectId(await assertCampaignNumber(ctx, { whatsappNumberId: new Types.ObjectId(input.whatsappNumberId) })) : null
+    }
     if (input.oferta) {
         const modo = input.oferta.modo
         doc.oferta = { modo, productIds: modo === "produtos" ? await activeProductIds(ctx.companyId, input.oferta.productIds) : [] }
@@ -326,7 +347,7 @@ export async function updateCampaign(ctx: CompanyContext, id: string, input: Par
  */
 async function awaitingApprovalChecks(ctx: CompanyContext, merged: ICampaign): Promise<Record<string, unknown>> {
     await assertSubmittable(ctx, merged)
-    await getChannelLimit(ctx)
+    await getChannelLimit(ctx, await assertCampaignNumber(ctx, merged))
     const escopo = await audienceScope(ctx)
     const publico = await refreshAudience(ctx, segmentOf(merged), productsOf(merged), escopo)
     if (publico.contatos === 0) throw new DomainError(409, "O público está vazio: ajuste o segmento antes de salvar.", "EMPTY_AUDIENCE")
@@ -362,7 +383,25 @@ async function assertSubmittable(ctx: CompanyContext, campaign: ICampaign) {
     if (!campaign.agenda?.inicio) throw new DomainError(409, "Defina a data de início dos envios na etapa Agenda.", "NO_START_DATE")
     const issues = periodIssues({ periodo: campaign.periodo, agendaInicio: campaign.agenda.inicio })
     if (issues.length) throw new DomainError(422, issues[0]!, "INVALID_PERIOD")
-    await assertCampaignTemplate(ctx, templateOf(campaign))
+    await assertCampaignTemplate(ctx, templateOf(campaign), await assertCampaignNumber(ctx, campaign))
+}
+
+export const CAMPAIGN_NUMBER_INACTIVE_ERROR = "O número de envio da campanha está desativado."
+
+/**
+ * Número de envio da campanha (ZC-37) na submissão e na aprovação: ativo e da empresa. Rascunho sem número usa o
+ * único ativo; com mais de um ativo, pede a escolha na etapa WhatsApp.
+ */
+export async function assertCampaignNumber(ctx: CompanyContext, campaign: Pick<ICampaign, "whatsappNumberId">): Promise<string> {
+    try {
+        return (await requireCompanyNumber(ctx.companyId, campaignNumberId(campaign))).id
+    } catch (error) {
+        if (!(error instanceof DomainError)) throw error
+        if (error.code === WHATSAPP_NUMBER_INACTIVE) throw new DomainError(409, CAMPAIGN_NUMBER_INACTIVE_ERROR, WHATSAPP_NUMBER_INACTIVE)
+        if (error.code === "NUMBER_NOT_FOUND") throw new DomainError(409, "O número de envio da campanha foi removido. Escolha outro na etapa WhatsApp.", WHATSAPP_NOT_CONFIGURED)
+        if (error.code === WHATSAPP_NUMBER_REQUIRED) throw new DomainError(422, "Escolha o número de envio na etapa WhatsApp.", WHATSAPP_NUMBER_REQUIRED)
+        throw error
+    }
 }
 
 /** O segmento usa o atalho "Produtos da campanha" no filtro de compra. */
@@ -461,8 +500,11 @@ export async function runCampaignAction(ctx: CompanyContext, id: string, action:
         return getCampaign(ctx, id)
     }
     const $set: Record<string, unknown> = { status: check.to }
+    // Número de envio (ZC-37): conferido e gravado na submissão e na aprovação (fica fixo a partir da aprovação).
+    const numberId = action === "submit" || action === "approve" ? await assertCampaignNumber(ctx, campaign) : null
+    if (numberId) $set.whatsappNumberId = new Types.ObjectId(numberId)
     // Sem o limite de 24 h do número não há previsão de término: submeter e aprovar travam.
-    const limite = action === "submit" || action === "approve" ? (await getChannelLimit(ctx)).limite : undefined
+    const limite = numberId ? (await getChannelLimit(ctx, numberId)).limite : undefined
     if (action === "submit") {
         await assertSubmittable(ctx, campaign)
         const escopo = await audienceScope(ctx)
@@ -475,7 +517,7 @@ export async function runCampaignAction(ctx: CompanyContext, id: string, action:
     let recipients: number | undefined
     if (action === "approve") {
         // Aprovar = congelar o público; o motor de disparo envia a partir do início da agenda.
-        const template = await assertCampaignTemplate(ctx, templateOf(campaign))
+        const template = await assertCampaignTemplate(ctx, templateOf(campaign), numberId)
         recipients = await freezeRecipients(ctx, campaign)
         if (recipients === 0) throw new DomainError(409, "O público está vazio: ajuste o segmento antes de aprovar.", "EMPTY_AUDIENCE")
         // Limites do plano (ZC-12): o público inteiro precisa caber no saldo; o consumo acontece no disparo.

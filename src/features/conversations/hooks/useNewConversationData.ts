@@ -18,14 +18,17 @@ import type { NewConversationState } from "./useNewConversationFlow"
 
 export const newConversationKeys = {
     contacts: (slug: string, clientId: string) => ["clients", slug, "nova-conversa-contatos", clientId] as const,
+    contactsByNumber: (slug: string, clientId: string, numberId: string | null) => ["clients", slug, "nova-conversa-contatos", clientId, numberId ?? "unico"] as const,
 }
 
-export function useStartContacts(clientId: string | null) {
+/** Contatos do cliente com o estado de cada um NO NÚMERO escolhido (conversa existente, assumida, opt-out). */
+export function useStartContacts(clientId: string | null, numberId: string | null) {
     const slug = useCompanySlug()
     return useQuery({
-        queryKey: newConversationKeys.contacts(slug, clientId ?? ""),
-        queryFn: async () => unwrapApi((await api.get<ApiResponse<StartContactListDto>>(`/${slug}/clients/${clientId}/conversation-contacts`)).data),
-        enabled: Boolean(slug) && Boolean(clientId),
+        queryKey: newConversationKeys.contactsByNumber(slug, clientId ?? "", numberId),
+        queryFn: async () =>
+            unwrapApi((await api.get<ApiResponse<StartContactListDto>>(`/${slug}/clients/${clientId}/conversation-contacts`, { params: numberId ? { numero: numberId } : {} })).data),
+        enabled: Boolean(slug) && Boolean(clientId) && Boolean(numberId),
         staleTime: 0,
     })
 }
@@ -44,12 +47,12 @@ export function useAddConversationContact(clientId: string) {
     })
 }
 
-/** Templates aprovados no formato do mapa (o mesmo da campanha); o tempo real dos templates atualiza. */
-export function useMappableTemplates(enabled = true) {
+/** Templates aprovados do número escolhido, no formato do mapa (o mesmo da campanha); o tempo real dos templates atualiza. */
+export function useMappableTemplates(numberId: string | null, enabled = true) {
     const slug = useCompanySlug()
     return useQuery({
-        queryKey: [...whatsAppTemplateKeys.all(slug), "conversation"],
-        queryFn: async () => unwrapApi((await api.get<ApiResponse<CampaignTemplateListDto>>(`/${slug}/conversations/whatsapp-templates`)).data),
+        queryKey: [...whatsAppTemplateKeys.all(slug), "conversation", numberId ?? "unico"],
+        queryFn: async () => unwrapApi((await api.get<ApiResponse<CampaignTemplateListDto>>(`/${slug}/conversations/whatsapp-templates`, { params: numberId ? { numero: numberId } : {} })).data),
         enabled: Boolean(slug) && enabled,
         retry: false,
         staleTime: 30_000,
@@ -60,11 +63,11 @@ export function useMappableTemplates(enabled = true) {
  * Etapa Template: lista, template escolhido, destinat\u00e1rio (cliente, contato, respons\u00e1vel, quem envia
  * e a empresa), pend\u00eancias do mapa e o corpo pronto para enviar (`null` enquanto houver pend\u00eancia).
  */
-export function useNewConversationTemplate(state: Pick<NewConversationState, "client" | "contact" | "draft">) {
+export function useNewConversationTemplate(state: Pick<NewConversationState, "client" | "contact" | "draft" | "numberId">) {
     const slug = useCompanySlug()
     const { data: me } = useCurrentUser()
-    const list = useMappableTemplates(Boolean(state.contact))
-    const contacts = useStartContacts(state.client?.id ?? null)
+    const list = useMappableTemplates(state.numberId, Boolean(state.contact) && Boolean(state.numberId))
+    const contacts = useStartContacts(state.client?.id ?? null, state.numberId)
     const cliente = contacts.data?.cliente
     const template = state.draft ? list.data?.templates.find((item) => item.templateId === state.draft!.templateId) : undefined
     const recipient = useMemo<ConversationRecipient | null>(

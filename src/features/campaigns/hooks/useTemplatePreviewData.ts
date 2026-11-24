@@ -12,6 +12,8 @@ interface TemplatePreviewSource {
     template: CampaignTemplateValue | null | undefined
     nome: string | undefined
     offerId: string | null | undefined
+    /** Número de envio da campanha (ZC-37): os templates são os da WABA dele. */
+    numberId: string | null | undefined
 }
 
 /**
@@ -19,9 +21,9 @@ interface TemplatePreviewSource {
  * templates aprovados do número de envio, o template escolhido, os dados fixos (campanha, oferta,
  * empresa) e o nome do número. `missing` = template escolhido que não está mais aprovado.
  */
-export function useTemplatePreviewData({ template: value, nome, offerId }: TemplatePreviewSource, enabled = true) {
+export function useTemplatePreviewData({ template: value, nome, offerId, numberId }: TemplatePreviewSource, enabled = true) {
     const slug = useCompanySlug()
-    const list = useCampaignTemplates(enabled)
+    const list = useCampaignTemplates(numberId ?? null, enabled)
     const offer = useOffer(offerId ?? null)
     const { data: me } = useCurrentUser()
     const template = value ? list.data?.templates.find((item) => item.templateId === value.templateId) : undefined

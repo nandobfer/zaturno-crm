@@ -24,6 +24,7 @@ import type { VisitSettingsDto } from "../../types"
 import { resolveVisitReminderSource, VISIT_REMINDER_EXAMPLE, type VisitReminderSourceType } from "../../utils/visit-reminder"
 import { VisitFormBuilder } from "./VisitFormBuilder"
 import { VisitReasonsField } from "./VisitReasonsField"
+import { SendingNumberField } from "@/features/whatsapp/numbers/components/SendingNumberField"
 
 const fade = { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: { duration: 0.18 } }
 const LEVEL_LABEL = { alta: "Alta", media: "Média", baixa: "Baixa", sem_compra: "Sem compra" } as const
@@ -36,13 +37,15 @@ const toForm = (settings: VisitSettingsDto): VisitSettingsInput => ({
     motivosSemVenda: settings.motivosSemVenda,
     formulario: settings.formulario,
     lembreteTemplate: settings.lembreteTemplate ? { templateId: settings.lembreteTemplate.templateId, variaveis: settings.lembreteTemplate.variaveis } : null,
+    whatsappNumberId: settings.whatsappNumberId,
 })
 
 const numberValue = (raw: string) => (raw === "" ? (Number.NaN as number) : Number(raw))
 
 /**
  * Configurações › Carteira › Visitas (issue #51): ligar (padrão: desligado), raio do check-in, ciclo de visita por
- * importância, motivos de "Sem venda", formulário da visita e o template do lembrete da visita esquecida.
+ * importância, motivos de "Sem venda", formulário da visita, o número de envio (ZC-37) e o template do lembrete da
+ * visita esquecida.
  * Somente leitura sem `settings.portfolio.visits`; a alteração é auditada. Desligar não apaga as visitas.
  */
 export function VisitSettingsCard() {
@@ -52,9 +55,9 @@ export function VisitSettingsCard() {
     const canEdit = can("settings.portfolio.visits")
     const settings = useVisitSettings()
     const save = useSaveVisitSettings()
-    const templates = useVisitReminderTemplates(canEdit)
     const form = useForm<VisitSettingsInput, unknown, VisitSettingsData>({ resolver: zodResolver(visitSettingsSchema), values: settings.data ? toForm(settings.data) : undefined, mode: "onChange" })
-    const ativo = useWatch({ control: form.control, name: "ativo" })
+    const [ativo, numberId] = useWatch({ control: form.control, name: ["ativo", "whatsappNumberId"] })
+    const templates = useVisitReminderTemplates(canEdit, numberId ?? null)
     const { errors } = form.formState
     const submit = form.handleSubmit((input) => save.mutate(input))
     const state = settings.isLoading ? "loading" : settings.isError || !settings.data ? "error" : "ready"
@@ -113,6 +116,25 @@ export function VisitSettingsCard() {
                                         <Controller control={form.control} name="formulario" render={({ field }) => <VisitFormBuilder value={field.value as never} onChange={field.onChange} canEdit={canEdit} error={errors.formulario?.message ?? errors.formulario?.root?.message} />} />
                                         <Controller
                                             control={form.control}
+                                            name="whatsappNumberId"
+                                            render={({ field }) => (
+                                                <SendingNumberField
+                                                    label="Número de envio do lembrete"
+                                                    value={field.value ?? null}
+                                                    onChange={(next) => {
+                                                        if (next === field.value) return
+                                                        // Cada WABA tem os seus templates: trocar o número limpa o template.
+                                                        if (field.value) form.setValue("lembreteTemplate", null, { shouldDirty: true })
+                                                        field.onChange(next)
+                                                    }}
+                                                    disabled={!canEdit}
+                                                    error={errors.whatsappNumberId?.message}
+                                                    aviso={settings.data!.avisoNumero}
+                                                />
+                                            )}
+                                        />
+                                        <Controller
+                                            control={form.control}
                                             name="lembreteTemplate"
                                             render={({ field }) => (
                                                 <NotificationTemplateSection<VisitReminderSourceType>
@@ -127,8 +149,8 @@ export function VisitSettingsCard() {
                                                     resolve={(source) => resolveVisitReminderSource(source, VISIT_REMINDER_EXAMPLE)}
                                                     listLabel="Templates aprovados para o lembrete da visita"
                                                     hint={{
-                                                        withTemplate: "Visita aberta há 4 horas: quem conversou com o número da empresa nas últimas 24 h recebe o lembrete em texto; os demais recebem este template. O aviso no CRM sai sempre.",
-                                                        withoutTemplate: "Visita aberta há 4 horas: sem template, o lembrete no WhatsApp só chega a quem conversou com o número da empresa nas últimas 24 h. O aviso no CRM sai sempre.",
+                                                        withTemplate: "Visita aberta há 4 horas: quem conversou com o número de envio nas últimas 24 h recebe o lembrete em texto; os demais recebem este template. O aviso no CRM sai sempre.",
+                                                        withoutTemplate: "Visita aberta há 4 horas: sem template, o lembrete no WhatsApp só chega a quem conversou com o número de envio nas últimas 24 h. O aviso no CRM sai sempre.",
                                                     }}
                                                 />
                                             )}

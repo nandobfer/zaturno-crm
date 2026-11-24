@@ -11,6 +11,7 @@ import {
     timelineQuerySchema,
 } from "@/features/conversations/schemas"
 import { objectIdParam, routeTool, shapeOf, type McpToolDef } from "./define"
+import { WHATSAPP_NUMBER_PICKER_PERMISSIONS } from "@/features/whatsapp/numbers/constants"
 
 /** Atendimento (WhatsApp): espelha `/api/{slug}/conversations/**` e o início de conversa em `/api/{slug}/contacts/{contactId}/conversation`. */
 
@@ -20,6 +21,18 @@ const messageParams = { ...conversationId, messageId: objectIdParam("Id da mensa
 const templateShape = shapeOf(startConversationSchema.omit({ midiaCabecalho: true }))
 
 export const atendimentoTools: McpToolDef[] = [
+    routeTool({
+        name: "whatsapp_numeros_envio_listar",
+        title: "Listar números de envio do WhatsApp",
+        description: "Lista os números ativos disponíveis para uma nova conversa ou campanha, com ID, título e número de exibição, sem credenciais.",
+        dominio: "atendimento",
+        risco: "read",
+        permissoes: WHATSAPP_NUMBER_PICKER_PERMISSIONS,
+        input: z.object({}),
+        method: "GET",
+        path: "/[slug]/whatsapp-numbers",
+        load: () => import("@/app/api/[slug]/whatsapp-numbers/route"),
+    }),
     routeTool({
         name: "atendimento_conversas_listar",
         title: "Listar conversas",
@@ -225,11 +238,11 @@ export const atendimentoTools: McpToolDef[] = [
         name: "atendimento_templates_listar",
         title: "Listar templates do WhatsApp (formato campanha)",
         description:
-            "Templates aprovados do número de envio da empresa no formato completo do cadastro (variáveis com exemplos, o mesmo mapa da etapa WhatsApp da campanha). Para enviar na conversa, prefira atendimento_templates_enviaveis_listar, que indica quais são suportados pelo atendimento.",
+            "Templates aprovados de um número de WhatsApp da empresa (numero; vazio = o único ativo) no formato completo do cadastro (variáveis com exemplos, o mesmo mapa da etapa WhatsApp da campanha). Para enviar na conversa, prefira atendimento_templates_enviaveis_listar, que indica quais são suportados pelo atendimento.",
         dominio: "atendimento",
         risco: "read",
         permissoes: ["conversations.send_template"],
-        input: z.object({}),
+        input: z.object({ numero: objectIdParam("Id do número de WhatsApp (vazio = o único ativo)").optional() }),
         method: "GET",
         path: "/[slug]/conversations/whatsapp-templates",
         load: () => import("@/app/api/[slug]/conversations/whatsapp-templates/route"),
@@ -238,11 +251,14 @@ export const atendimentoTools: McpToolDef[] = [
         name: "atendimento_templates_enviaveis_listar",
         title: "Listar templates enviáveis no atendimento",
         description:
-            "Templates aprovados do número de envio no formato do compositor do atendimento: corpo, cabeçalho, botões, exemplos e `suportado`/`motivo` (templates de autenticação não são enviados). Use para escolher o template de atendimento_enviar_template e atendimento_iniciar_conversa. Sem número de WhatsApp configurado, falha com WHATSAPP_NOT_CONFIGURED.",
+            "Templates aprovados no formato do compositor do atendimento: corpo, cabeçalho, botões, exemplos e `suportado`/`motivo` (templates de autenticação não são enviados). Informe `conversa` (os do número da conversa, para atendimento_enviar_template) ou `numero` (para atendimento_iniciar_conversa); vazio = o único número ativo. Sem número de WhatsApp ativo, falha com WHATSAPP_NOT_CONFIGURED.",
         dominio: "atendimento",
         risco: "read",
         permissoes: ["conversations.send_template"],
-        input: z.object({}),
+        input: z.object({
+            conversa: objectIdParam("Id da conversa (templates do número dela)").optional(),
+            numero: objectIdParam("Id do número de WhatsApp").optional(),
+        }),
         method: "GET",
         path: "/[slug]/conversations/templates",
         load: () => import("@/app/api/[slug]/conversations/templates/route"),
@@ -251,11 +267,15 @@ export const atendimentoTools: McpToolDef[] = [
         name: "atendimento_iniciar_conversa",
         title: "Iniciar conversa com template",
         description:
-            "Inicia uma conversa enviando um template aprovado real pelo WhatsApp ao contato (de um cliente, com celular válido e fora de opt-out). Recusa se o contato já está em atendimento com outra pessoa. Templates com arquivo no cabeçalho não são suportados pelo MCP.",
+            "Inicia uma conversa enviando um template aprovado real pelo WhatsApp ao contato (de um cliente, com celular válido e fora de opt-out), pelo número escolhido (whatsappNumberId, id de whatsapp_numeros_envio_listar; vazio = o único ativo; com mais de um ativo, pergunte à pessoa). Recusa se o contato já está em atendimento com outra pessoa nesse número. Templates com arquivo no cabeçalho não são suportados pelo MCP.",
         dominio: "atendimento",
         risco: "destructive",
         permissoes: ["conversations.send_template"],
-        input: z.object({ contactId: objectIdParam("Id do contato do cliente"), ...templateShape }),
+        input: z.object({
+            contactId: objectIdParam("Id do contato do cliente"),
+            whatsappNumberId: objectIdParam("Id do número de WhatsApp da conversa (vazio = o único ativo)").optional(),
+            ...templateShape,
+        }),
         method: "POST",
         path: "/[slug]/contacts/[contactId]/conversation",
         load: () => import("@/app/api/[slug]/contacts/[contactId]/conversation/route"),

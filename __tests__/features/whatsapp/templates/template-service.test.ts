@@ -18,7 +18,10 @@ vi.mock('@/lib/integrations/debug', () => ({ integrationDebug: () => ({ info: vi
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.audit }))
 vi.mock('@/lib/storage/s3', () => ({ getFileBuffer: vi.fn(), getFileUrl: vi.fn(), getUploadUrl: vi.fn() }))
 vi.mock('@/features/whatsapp/realtime', () => ({ publishWhatsAppEvent: mocks.publish }))
-vi.mock('@/features/whatsapp/numbers/credentials', () => ({ loadCompanyNumber: vi.fn(async () => mocks.number), setNumberStatus: mocks.setNumberStatus }))
+vi.mock('@/features/whatsapp/numbers/credentials', async () => ({
+  ...(await (await import('../../../helpers/whatsapp-numbers')).numberCredentialsMock(() => mocks.number as never)),
+  setNumberStatus: mocks.setNumberStatus,
+}))
 vi.mock('@/features/whatsapp/meta/graph-client', () => ({ graphRequest: mocks.graph }))
 vi.mock('@/lib/db/models/WhatsAppNumber', () => ({ WhatsAppNumber: { find: () => ({ select: () => ({ lean: async () => [{ companyId: IDS.companyA }] }) }) } }))
 vi.mock('@/lib/db/models/WhatsAppTemplate', () => ({
@@ -106,6 +109,16 @@ describe('criar, editar e excluir templates da empresa', () => {
     expect(mocks.publish).toHaveBeenCalledWith(IDS.companyA, 'whatsapp-templates-updated', { templateId: '50' })
     mocks.graph.mockResolvedValue({ ok: false, error: { httpStatus: 400, code: 100, message: 'Invalid parameter', details: 'Nome já existe' } })
     await expect(createCompanyTemplate(companyCtx(['admin']), form)).rejects.toMatchObject({ status: 422, code: 'TEMPLATE_REJECTED', details: { fieldErrors: [{ field: 'root', reason: 'Nome já existe' }] } })
+  })
+
+  it('ZC-37: o template é criado na WABA do número escolhido; número desativado → 409 sem tocar na Meta', async () => {
+    mocks.graph.mockResolvedValue({ ok: true, status: 200, data: { id: '51', status: 'PENDING', category: 'MARKETING' } })
+    await createCompanyTemplate(companyCtx(['admin']), form, 'n1').catch(() => undefined)
+    expect(mocks.graph.mock.calls[0]![0]).toContain('W1')
+    mocks.graph.mockClear()
+    mocks.number = { ...NUMBER, ativo: false }
+    await expect(createCompanyTemplate(companyCtx(['admin']), form, 'n1')).rejects.toMatchObject({ status: 409, code: 'WHATSAPP_NUMBER_INACTIVE' })
+    expect(mocks.graph).not.toHaveBeenCalled()
   })
 
   it('só a empresa dona edita ou exclui: de outra empresa e criado fora do CRM → 403', async () => {

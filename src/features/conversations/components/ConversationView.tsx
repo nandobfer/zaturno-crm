@@ -110,6 +110,7 @@ export function ConversationView({ conversationId, onBack, onSelect, panelOpen, 
                 optOut: conversation?.optOut ?? false,
                 hasConversation: true,
                 janelaExpiraEm: conversation?.janelaExpiraEm ?? null,
+                numero: conversation ? conversation.numero : undefined,
             }),
         [conversation, userId, can],
     )

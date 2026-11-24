@@ -118,7 +118,10 @@ Agendador interno a cada 5 min (Docker e Vercel, `VISITS_JOB_ID`):
 1. **Lembrete** da visita aberta há 4 horas, uma vez (`lembreteEm` marcado antes do envio): aviso no CRM
    sempre (`visit-reminder` no canal pessoal → toast "Sua visita em {cliente} ainda está aberta. Faça o
    check-out." com "Abrir o Meu dia") e WhatsApp do vendedor (`User.telefone`) — texto com a janela de 24 h
-   aberta (`hasOpenWindow`), senão o template configurado; idempotência `visita-lembrete:{visitId}`.
+   aberta **no número de envio** (`hasOpenWindow`), senão o template configurado; idempotência `visita-lembrete:{visitId}`.
+   O WhatsApp sai pelo **número de envio do lembrete** (ZC-37, `visitas.whatsappNumberId`, obrigatório com Visitas
+   ligado; templates da WABA dele; trocar o número limpa o template). Número ausente, desativado ou removido: só o
+   aviso no CRM, e o motivo sai no relatório da rotina ("Sem número de envio: …") e no aviso da tela de configuração.
 2. **Fechamento** (dia anterior, Brasília, por empresa — filtrado pelo `companyId`, índice `{companyId, status, data}`): `em_andamento` → `sem_checkout`; `planejada` → `nao_realizada`;
    auditoria `Visita/ENCERRAR` pelo sistema.
 

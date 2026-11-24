@@ -11,6 +11,7 @@ export const PLAN_FEATURE_IDS = [
     "usuarios",
     "clientes",
     "filiais",
+    "numeros_whatsapp",
     "cotacoes_mes",
     "campanhas_mes",
     "destinatarios_mes",
@@ -39,6 +40,7 @@ export const PLAN_FEATURES: Record<PlanFeatureId, PlanFeatureDef> = {
     usuarios: { id: "usuarios", kind: "total", label: "Usuários incluídos", resource: "usuários", min: 1, allowsUnlimited: true },
     clientes: { id: "clientes", kind: "total", label: "Clientes cadastrados", resource: "clientes cadastrados", min: 0, allowsUnlimited: true },
     filiais: { id: "filiais", kind: "total", label: "Filiais", resource: "filiais", min: 0, allowsUnlimited: true },
+    numeros_whatsapp: { id: "numeros_whatsapp", kind: "total", label: "Números de WhatsApp ativos", resource: "números de WhatsApp ativos", min: 0, allowsUnlimited: true },
     cotacoes_mes: { id: "cotacoes_mes", kind: "mensal", label: "Cotações por mês", resource: "cotações por mês", min: 0, allowsUnlimited: true },
     campanhas_mes: { id: "campanhas_mes", kind: "mensal", label: "Campanhas por mês", resource: "campanhas por mês", min: 0, allowsUnlimited: true },
     destinatarios_mes: {
@@ -68,14 +70,14 @@ export const PLAN_FEATURES: Record<PlanFeatureId, PlanFeatureDef> = {
     vaga_adicional: { id: "vaga_adicional", kind: "preco", label: "Vaga adicional de usuário", resource: "vaga adicional", min: 0, allowsUnlimited: false },
 }
 
-/** As 8 features numéricas (limitáveis), na ordem do Meu plano. */
+/** As features numéricas (limitáveis), na ordem do Meu plano. */
 export const PLAN_LIMIT_FEATURE_IDS = PLAN_FEATURE_IDS.filter((id) => PLAN_FEATURES[id].kind !== "preco") as Exclude<PlanFeatureId, "vaga_adicional">[]
 export type PlanLimitFeatureId = Exclude<PlanFeatureId, "vaga_adicional">
 
 /** Features por período (contador em `company_plan_usage`). */
 export type PlanPeriodFeatureId = Extract<PlanLimitFeatureId, "cotacoes_mes" | "campanhas_mes" | "destinatarios_mes" | "agente_conversas_mes" | "agente_conversas_dia">
 /** Features de total (contadas ao vivo). */
-export type PlanTotalFeatureId = Extract<PlanLimitFeatureId, "usuarios" | "clientes" | "filiais">
+export type PlanTotalFeatureId = Extract<PlanLimitFeatureId, "usuarios" | "clientes" | "filiais" | "numeros_whatsapp">
 
 export function isPeriodFeature(id: PlanFeatureId): id is PlanPeriodFeatureId {
     const kind = PLAN_FEATURES[id].kind

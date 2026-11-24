@@ -4,7 +4,8 @@ import { Conversation, type IConversation } from "@/lib/db/models/Conversation"
 
 /**
  * Para onde vai a mensagem recebida DENTRO de uma empresa (cópia do `routeInbound` do CRM antigo,
- * restrito à empresa que cadastrou o número que recebeu):
+ * restrito à empresa que cadastrou o número que recebeu). A conversa é a do contato NO NÚMERO que
+ * recebeu (uma conversa por contato e número, ZC-37):
  *   1. a conversa com envio mais recente para o celular;
  *   2. senão, a conversa com atividade mais recente;
  *   3. senão, o contato conhecido mais recente (cria a conversa);
@@ -33,11 +34,11 @@ export async function upsertWithRetry<T>(run: () => Promise<T>): Promise<T> {
     }
 }
 
-async function ensureConversation(contact: IContact): Promise<IConversation> {
+async function ensureConversation(contact: IContact, whatsappNumberId: Types.ObjectId): Promise<IConversation> {
     return upsertWithRetry(
         async () =>
             (await Conversation.findOneAndUpdate(
-                { companyId: contact.companyId, contactId: contact._id },
+                { companyId: contact.companyId, contactId: contact._id, whatsappNumberId },
                 { $setOnInsert: { clientId: contact.clientId ?? null, filialId: contact.filialId ?? null, createdAt: new Date() } },
                 { upsert: true, returnDocument: "after" },
             ).lean()) as IConversation,
@@ -71,10 +72,16 @@ export async function routeInboundInCompany(input: {
     celular: string
     displayName: string | null
     phoneNumberId: string
+    /** Cadastro do número que recebeu, nesta empresa. */
+    whatsappNumberId: Types.ObjectId
 }): Promise<RoutingResult> {
     const contacts = (await Contact.find({ companyId: input.companyId, celular: input.celular }).lean()) as IContact[]
     if (contacts.length > 0) {
-        const conversations = (await Conversation.find({ companyId: input.companyId, contactId: { $in: contacts.map((contact) => contact._id) } }).lean()) as IConversation[]
+        const conversations = (await Conversation.find({
+            companyId: input.companyId,
+            contactId: { $in: contacts.map((contact) => contact._id) },
+            whatsappNumberId: input.whatsappNumberId,
+        }).lean()) as IConversation[]
         const byOutbound = [...conversations].filter((c) => c.ultimoOutboundEm).sort((a, b) => time(b.ultimoOutboundEm) - time(a.ultimoOutboundEm))[0]
         const byActivity = [...conversations].filter((c) => c.ultimaMensagemEm).sort((a, b) => time(b.ultimaMensagemEm) - time(a.ultimaMensagemEm))[0]
         const chosen = byOutbound ?? byActivity
@@ -83,8 +90,8 @@ export async function routeInboundInCompany(input: {
             return { contact, conversation: chosen, roteamento: { motivo: byOutbound ? "ultimo_outbound" : "ultima_atividade", phoneNumberId: input.phoneNumberId }, novoContato: false }
         }
         const recent = [...contacts].sort((a, b) => time((b as { updatedAt?: Date }).updatedAt) - time((a as { updatedAt?: Date }).updatedAt))[0]!
-        return { contact: recent, conversation: await ensureConversation(recent), roteamento: { motivo: "contato_conhecido", phoneNumberId: input.phoneNumberId }, novoContato: false }
+        return { contact: recent, conversation: await ensureConversation(recent, input.whatsappNumberId), roteamento: { motivo: "contato_conhecido", phoneNumberId: input.phoneNumberId }, novoContato: false }
     }
     const contact = await createUnidentified(input.companyId, input.celular, input.displayName)
-    return { contact, conversation: await ensureConversation(contact), roteamento: { motivo: "numero_da_empresa", phoneNumberId: input.phoneNumberId }, novoContato: true }
+    return { contact, conversation: await ensureConversation(contact, input.whatsappNumberId), roteamento: { motivo: "numero_da_empresa", phoneNumberId: input.phoneNumberId }, novoContato: true }
 }

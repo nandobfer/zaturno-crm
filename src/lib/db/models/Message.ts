@@ -160,6 +160,8 @@ export interface IMessage {
     /** Reações na mensagem (uma por autor: cliente e cada atendente). Reação não vira balão. */
     reacoes?: MessageReaction[]
     roteamento: Record<string, unknown> | null
+    /** Número de WhatsApp que enviou a mensagem de saída (rastreio, ZC-37). */
+    whatsappNumberId?: Types.ObjectId | null
     campanhaId: Types.ObjectId | null
     /** Transcrição pronta normalizada (`normalizeSearch`) para a busca do Atendimento. */
     transcricaoBusca?: string | null
@@ -200,6 +202,7 @@ const messageSchema = new Schema<IMessage>(
             default: [],
         },
         roteamento: { type: Schema.Types.Mixed, default: null },
+        whatsappNumberId: { type: Schema.Types.ObjectId, ref: "WhatsAppNumber", default: null },
         campanhaId: { type: Schema.Types.ObjectId, ref: "Campaign", default: null },
         transcricaoBusca: { type: String },
         enviadaEm: { type: Date, default: Date.now },

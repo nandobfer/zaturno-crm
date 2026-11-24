@@ -70,7 +70,10 @@ complemento de query `?a=b` ≤ 120). Notas da versão ≤ 500.
   no DOM como `data-guide="<id>"` (`guideTarget(id)`). Os do menu e as abas do dashboard e do cadastro da empresa são
   gerados das mesmas constantes da tela (`COMPANY_NAV`, `ADMIN_NAV`, `TAB_PERMISSION`, `COMPANY_TABS`). O `abridor`
   forma a cadeia item → seção → área do menu → botão do menu no celular. Um teste exige que cada id estático esteja
-  marcado no código.
+  marcado no código. ZC-37: `whatsapp.numeros.cadastrar`, `.ativo` e `.detalhes` (Configurações › WhatsApp › Números
+  da empresa, sub-aba `numeros` — antes `numero`), `atendimento.nova-conversa.numero` e `campanhas.whatsapp.numero`.
+  Guia publicado de Configurações › WhatsApp que cite "Número da empresa" ou a troca de número precisa de versão nova
+  (avaliar pela integração Guias; não publicado nesta entrega).
 
 ## Realce (`highlight/`)
 

@@ -28,6 +28,8 @@ export interface IVisitSettings {
     motivosSemVenda: Array<{ id: string; nome: string }>
     formulario: Array<{ id: string; nome: string; tipo: string; obrigatorio: boolean; opcoes: string[] }>
     lembreteTemplate: IMorningSummaryTemplate | null
+    /** Número de WhatsApp que envia o lembrete (ZC-37); `null` = sem número escolhido. */
+    whatsappNumberId?: Types.ObjectId | string | null
 }
 
 export interface IPortfolioSettings {
@@ -35,7 +37,8 @@ export interface IPortfolioSettings {
     companyId: Types.ObjectId
     devolucao: { ativa: boolean; diasSemContato: number; diasAviso: number }
     importancia?: { corteAlta: number; corteMedia: number; atrasadasPrimeiro: boolean } | null
-    resumoMatinal?: { ativo: boolean; horario: string; dias: number[]; template: IMorningSummaryTemplate | null } | null
+    /** `whatsappNumberId` (ZC-37): número que envia o resumo; `null` = sem número escolhido. */
+    resumoMatinal?: { ativo: boolean; horario: string; dias: number[]; template: IMorningSummaryTemplate | null; whatsappNumberId?: Types.ObjectId | null } | null
     visitas?: IVisitSettings | null
     /** Prazo para vender cliente do Bolsão (issue #245); ausente = padrão (`SALE_TRIAL_DEFAULTS`: ligado, 15, 3). */
     testeBolsao?: { ativo: boolean; dias: number; diasAviso: number } | null
@@ -59,7 +62,7 @@ const portfolioSettingsSchema = new Schema<IPortfolioSettings>(
         },
         resumoMatinal: {
             type: new Schema(
-                { ativo: { type: Boolean, default: true }, horario: { type: String, default: "07:00" }, dias: { type: [Number], default: [1, 2, 3, 4, 5] }, template: { type: Schema.Types.Mixed, default: null } },
+                { ativo: { type: Boolean, default: true }, horario: { type: String, default: "07:00" }, dias: { type: [Number], default: [1, 2, 3, 4, 5] }, template: { type: Schema.Types.Mixed, default: null }, whatsappNumberId: { type: Schema.Types.ObjectId, ref: "WhatsAppNumber", default: null } },
                 { _id: false },
             ),
             default: null,

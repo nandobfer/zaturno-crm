@@ -16,7 +16,7 @@ vi.mock('@/features/conversations/components/new-conversation/NewConversationDia
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/features/users/services/user-display-names', () => ({ userDisplayNames: vi.fn() }))
 vi.mock('@/lib/db/models/Conversation', () => ({
-  Conversation: { find: (...args: unknown[]) => ({ select: () => ({ lean: () => Promise.resolve(mocks.find(...args)) }) }) },
+  Conversation: { find: (...args: unknown[]) => ({ sort: (order: unknown) => ({ select: () => ({ lean: () => Promise.resolve(mocks.find(...args, order)) }) }) }) },
 }))
 
 import { ContactWhatsAppAction } from '@/features/clients/components/profile/ContactWhatsAppAction'
@@ -76,9 +76,14 @@ describe('conversa de cada contato na ficha', () => {
     const scoped = ctx(true)
     const map = await contactConversationIds(scoped as never, ids)
     expect(scoped.scopedFilter).toHaveBeenCalledWith('conversations.view', expect.anything())
-    expect(mocks.find).toHaveBeenCalledWith({ companyId: 'co1', responsavelId: { $in: ['u1', null] }, contactId: { $in: ids } })
+    expect(mocks.find).toHaveBeenCalledWith({ companyId: 'co1', responsavelId: { $in: ['u1', null] }, contactId: { $in: ids } }, { ultimaMensagemEm: 1 })
     expect(map.get(String(ids[0]))).toBe('v1')
     expect(map.has(String(ids[1]))).toBe(false)
+  })
+
+  it('ZC-37: contato com conversas em dois números fica com a mais recente (a última da ordem crescente)', async () => {
+    mocks.find.mockReturnValue([{ _id: 'antiga', contactId: ids[0] }, { _id: 'recente', contactId: ids[0] }])
+    expect((await contactConversationIds(ctx(true) as never, ids)).get(String(ids[0]))).toBe('recente')
   })
 
   it('sem conversations.view: nenhuma conversa e nenhuma consulta', async () => {

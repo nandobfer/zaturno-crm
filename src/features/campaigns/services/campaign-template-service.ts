@@ -13,16 +13,16 @@ import { templateMappingIssues, type CampaignTemplateValue } from "../utils/temp
 
 /**
  * Templates da etapa WhatsApp da campanha e da Nova conversa do Atendimento (o mapa de variáveis
- * é o mesmo): os APROVADOS (Marketing/Utilidade) da WABA do número da empresa (Configurações ›
- * WhatsApp). Sem número: lista vazia com "O WhatsApp não está configurado para esta empresa." em
- * `syncError`. A permissão fica em cada rota.
+ * é o mesmo): os APROVADOS (Marketing/Utilidade) da WABA do número escolhido (ZC-37; sem número informado,
+ * o único ativo da empresa). Sem número ativo: lista vazia com "O WhatsApp não está configurado para esta
+ * empresa." em `syncError`. A permissão fica em cada rota.
  */
 
 const storageNotConfigured = () =>
     new DomainError(409, "O storage de arquivos não está configurado. Peça a um administrador para configurá-lo em Administração › Integrações.", "STORAGE_NOT_CONFIGURED")
 
-export async function listApprovedTemplates(ctx: CompanyContext, refresh = false): Promise<CampaignTemplateListDto> {
-    return listSendableCompanyTemplates(ctx, refresh)
+export async function listApprovedTemplates(ctx: CompanyContext, refresh = false, numberId?: string | null): Promise<CampaignTemplateListDto> {
+    return listSendableCompanyTemplates(ctx, refresh, numberId)
 }
 
 export const listCampaignTemplates = listApprovedTemplates
@@ -31,9 +31,9 @@ export const listCampaignTemplates = listApprovedTemplates
  * Confere, ao enviar para aprovação e ao aprovar, que o template continua aprovado no número de
  * envio, visível para a empresa e com o mapeamento completo.
  */
-export async function assertCampaignTemplate(ctx: CompanyContext, value: CampaignTemplateValue | null): Promise<WhatsAppTemplateDto> {
+export async function assertCampaignTemplate(ctx: CompanyContext, value: CampaignTemplateValue | null, numberId?: string | null): Promise<WhatsAppTemplateDto> {
     if (!value) throw new DomainError(409, "Escolha o template do WhatsApp na etapa WhatsApp.", "NO_TEMPLATE")
-    const { templates } = await listCampaignTemplates(ctx)
+    const { templates } = await listCampaignTemplates(ctx, false, numberId)
     const template = templates.find((item) => item.templateId === value.templateId)
     if (!template) {
         loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId }).warn({ templateId: value.templateId, nome: value.nome }, "[campaigns] Template indisponível para a empresa")

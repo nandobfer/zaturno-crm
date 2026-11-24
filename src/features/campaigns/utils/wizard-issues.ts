@@ -34,6 +34,7 @@ const ROOT_STEP: Record<string, IssueStepId> = {
     oferta: "oferta",
     offerId: "oferta",
     template: "whatsapp",
+    whatsappNumberId: "whatsapp",
     periodo: "agenda",
     agenda: "agenda",
     alocacao: "agenda",
@@ -110,6 +111,9 @@ export function campaignIssues(values: unknown, templates?: readonly WhatsAppTem
     const offer = offerPending(input)
     if (offer.includes("Oferta")) issues.push({ step: "oferta", field: "offerId", message: "Escolha uma oferta ativa, produtos avulsos ou siga sem oferta.", line: null })
     if (offer.includes("Produtos")) issues.push({ step: "oferta", field: "oferta.productIds", message: "Escolha ao menos um produto avulso ou siga sem oferta.", line: null })
+
+    // Número de envio (ZC-37): sem ele não há templates, limite de 24 h nem envio.
+    if (!input.whatsappNumberId) issues.push({ step: "whatsapp", field: "whatsappNumberId", message: "Escolha o número de envio.", line: issueLine("Escolha o número de envio", "whatsapp") })
 
     for (const key of templateKeys) {
         const known = TEMPLATE_ISSUE[key]!

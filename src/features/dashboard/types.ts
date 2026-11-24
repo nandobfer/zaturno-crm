@@ -87,6 +87,7 @@ export interface CampaignsDashboardDto {
         /** Meta financeira: % atingida e status; `null` = campanha sem meta financeira. */
         metaFinanceira: { progresso: number | null; status: GoalStatus | null } | null
         custoReal?: number | null
+        custoMoeda?: string | null
         /** Convertido ÷ custo real. */
         retorno?: number | null
         taxaOptOut?: number | null

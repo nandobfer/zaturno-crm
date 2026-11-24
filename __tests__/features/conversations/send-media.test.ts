@@ -29,7 +29,9 @@ vi.mock('@/lib/auth/server', () => ({ requireCompany: mocks.requireCompany }))
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), warn: vi.fn() }) }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/storage/s3', () => ({ getFileUrl: mocks.getFileUrl, getUploadUrl: mocks.getUploadUrl, uploadFile: mocks.uploadFile }))
-vi.mock('@/features/whatsapp/numbers/credentials', () => ({ loadCompanyNumber: mocks.loadCompanyNumber }))
+vi.mock('@/features/whatsapp/numbers/credentials', () => ({ loadNumber: mocks.loadCompanyNumber }))
+// Número da conversa ativo (ZC-37): o bloqueio por número tem teste próprio em conversations.test.ts.
+vi.mock('@/features/conversations/services/conversation-number', () => ({ assertConversationNumberUsable: vi.fn(async () => undefined) }))
 vi.mock('@/features/whatsapp/meta/media-download', () => ({ downloadMetaMedia: mocks.downloadMetaMedia }))
 vi.mock('@/lib/integrations/debug', () => ({ integrationDebug: () => ({ warn: vi.fn(), error: vi.fn(), info: vi.fn() }) }))
 vi.mock('@/features/users/services/user-display-names', () => ({ userDisplayNames: vi.fn(async () => new Map()) }))
@@ -73,7 +75,7 @@ const base = { companyId: IDS.companyA, conversationId: CONV }
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mocks.conversation = { _id: CONV, companyId: IDS.companyA, contactId: 'ct1', clientId: 'cl1', filialId: IDS.branch1, responsavelId: IDS.user, janelaExpiraEm: new Date(Date.now() + 3_600_000), naoLidas: [] }
+  mocks.conversation = { _id: CONV, companyId: IDS.companyA, contactId: 'ct1', clientId: 'cl1', filialId: IDS.branch1, responsavelId: IDS.user, janelaExpiraEm: new Date(Date.now() + 3_600_000), naoLidas: [], whatsappNumberId: 'abababababababababababab' }
   mocks.contact = { _id: 'ct1', companyId: IDS.companyA, clientId: 'cl1', celular: '5541999990000', optOutEm: null }
   mocks.getFileUrl.mockResolvedValue('https://storage/assinada')
   mocks.getUploadUrl.mockResolvedValue('https://storage/put')
@@ -159,6 +161,8 @@ describe('arquivos recebidos pela Meta', () => {
     mocks.messageFindOneAndUpdate.mockImplementation((_f: unknown, update: { $set: Record<string, unknown> }) => ({ ...inbound, conteudo: { midia: { ...inbound.conteudo.midia, status: update.$set['conteudo.midia.status'], storageKey: update.$set['conteudo.midia.storageKey'] } } }))
     const result = await downloadInboundMedia(inbound as never)
     expect(mocks.downloadMetaMedia).toHaveBeenCalledWith(NUMBER, 'h')
+    // ZC-37: o token é o do número DA CONVERSA, filtrado pela empresa da mensagem.
+    expect(mocks.loadCompanyNumber).toHaveBeenCalledWith(String(inbound.companyId), String(mocks.conversation!.whatsappNumberId))
     const [key] = mocks.uploadFile.mock.calls[0]!
     expect(String(key).startsWith(PREFIX)).toBe(true)
     expect(result.conteudo?.midia?.status).toBe('disponivel')

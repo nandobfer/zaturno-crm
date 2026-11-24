@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => ({
   events: vi.fn(),
   recordAudit: vi.fn(),
   attachLead: vi.fn(),
+  number: { ativo: true } as Record<string, unknown> | null,
+  existingConversations: [] as Array<Record<string, unknown>>,
 }))
 
 const chain = (value: unknown) => {
@@ -42,7 +44,13 @@ vi.mock('@/features/conversations/services/conversation-events', () => ({
 vi.mock('@/features/sales-agent/services/session-service', () => ({ onConversationTaken: vi.fn() }))
 vi.mock('@/lib/db/models/Conversation', () => ({
   Conversation: {
-    findOne: (filter: Record<string, unknown>) => chain(() => (mocks.conversation ? { ...mocks.conversation, __filter: filter } : null)),
+    findOne: (filter: Record<string, unknown>) =>
+      chain(() => {
+        // Conversa do contato-alvo num número (vincular contato, ZC-37): procurada pelo contactId do cliente existente.
+        if (filter.contactId && filter.contactId !== mocks.conversation?.contactId) return mocks.existingConversations.find((item) => String(item.whatsappNumberId) === String(filter.whatsappNumberId)) ?? null
+        return mocks.conversation ? { ...mocks.conversation, __filter: filter } : null
+      }),
+    find: () => chain(() => (mocks.conversation ? [mocks.conversation] : [])),
     exists: vi.fn(async () => mocks.conversation),
     findById: () => chain(() => mocks.conversation),
     findOneAndUpdate: (...a: unknown[]) => chain(() => mocks.convFindOneAndUpdate(...a)),
@@ -71,6 +79,7 @@ vi.mock('@/lib/db/models/Message', () => ({
   },
 }))
 vi.mock('@/lib/db/models/ConversationEvent', () => ({ ConversationEvent: { updateMany: vi.fn() } }))
+vi.mock('@/lib/db/models/WhatsAppNumber', () => ({ WhatsAppNumber: { findOne: () => chain(() => mocks.number) } }))
 
 import { POST as sendRoute } from '@/app/api/[slug]/conversations/[id]/messages/route'
 import { retryMessage, sendMessage } from '@/features/conversations/services/send-service'
@@ -82,11 +91,14 @@ import { buildAuthContext, buildCompanyContext } from '@/lib/auth/context'
 import { getBootstrapRolePermissions } from '@/lib/permissions/bootstrap-roles'
 
 const CONV = 'c0000000000000000000000c'
+const NUMBER = 'abababababababababababab'
 const future = new Date(Date.now() + 3_600_000)
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mocks.conversation = { _id: CONV, companyId: IDS.companyA, contactId: 'ct1', clientId: 'cl1', filialId: IDS.branch1, responsavelId: IDS.user, janelaExpiraEm: future, naoLidas: [] }
+  mocks.conversation = { _id: CONV, companyId: IDS.companyA, contactId: 'ct1', clientId: 'cl1', filialId: IDS.branch1, responsavelId: IDS.user, janelaExpiraEm: future, naoLidas: [], whatsappNumberId: NUMBER }
+  mocks.number = { ativo: true }
+  mocks.existingConversations = []
   mocks.contact = { _id: 'ct1', companyId: IDS.companyA, clientId: 'cl1', celular: '5541999990000', whatsappValido: true, optOutEm: null }
   mocks.messageCreate.mockImplementation(async (doc: Record<string, unknown>) => ({ toObject: () => ({ ...doc, _id: 'm0000000000000000000000m' }) }))
   mocks.messageFindOneAndUpdate.mockImplementation((_f: unknown, update: { $set: Record<string, unknown> }) => ({ _id: 'm0000000000000000000000m', direcao: 'saida', autor: 'usuario', tipo: 'text', conteudo: {}, enviadaEm: new Date(), ...update.$set }))
@@ -99,7 +111,24 @@ describe('envio pelo canal WhatsApp', () => {
     expect(mocks.messageCreate).toHaveBeenCalledWith(expect.objectContaining({ status: 'enviando', companyId: IDS.companyA }))
     expect(msg.status).toBe('enviada')
     expect(mocks.messageFindOneAndUpdate.mock.calls[0]![1].$set).toMatchObject({ status: 'enviada', canalMessageId: 'wamid.X' })
-    expect(mocks.sendOutbound.mock.calls[0]![0]).toMatchObject({ to: '5541999990000', payload: { type: 'text', text: 'Olá!' } })
+    // ZC-37: a resposta sai pelo número da conversa, gravado na mensagem.
+    expect(mocks.sendOutbound.mock.calls[0]![0]).toMatchObject({ to: '5541999990000', payload: { type: 'text', text: 'Olá!' }, whatsappNumberId: NUMBER })
+    expect(mocks.messageCreate).toHaveBeenCalledWith(expect.objectContaining({ whatsappNumberId: NUMBER }))
+  })
+
+  it('ZC-37: número da conversa desativado ou removido, ou conversa sem número → 409 sem gravar nem enviar', async () => {
+    mocks.number = { ativo: false }
+    await expect(sendMessage(companyCtx(['vendedor']), CONV, { tipo: 'text', texto: 'x' })).rejects.toMatchObject({
+      status: 409,
+      code: 'WHATSAPP_NUMBER_INACTIVE',
+      message: 'O número desta conversa está desativado. Ative-o em Configurações › WhatsApp para responder.',
+    })
+    mocks.number = null
+    await expect(sendMessage(companyCtx(['vendedor']), CONV, { tipo: 'text', texto: 'x' })).rejects.toMatchObject({ status: 409, code: 'WHATSAPP_NOT_CONFIGURED', message: 'O número desta conversa foi removido.' })
+    mocks.conversation = { ...mocks.conversation!, whatsappNumberId: null }
+    await expect(sendMessage(companyCtx(['vendedor']), CONV, { tipo: 'text', texto: 'x' })).rejects.toMatchObject({ status: 409, code: 'WHATSAPP_NOT_CONFIGURED' })
+    expect(mocks.messageCreate).not.toHaveBeenCalled()
+    expect(mocks.sendOutbound).not.toHaveBeenCalled()
   })
 
   it('entregue/lida que chegou antes da resposta do envio não volta para enviada', async () => {
@@ -203,6 +232,29 @@ describe('vincular contato não identificado', () => {
     const result = await linkContact(companyCtx(['gerente']), 'a0000000000000000000000a', { clientId: 'f0000000000000000000000f', converterEmLead: true })
     expect(mocks.attachLead).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ converter: true }))
     expect(result).toMatchObject({ leadId: 'lead-cliente', leadMesclado: true })
+  })
+
+  it('ZC-37: cliente com contato do mesmo celular: a conversa do MESMO número é unida à existente', async () => {
+    mocks.attachLead.mockResolvedValue({ leadId: null, mesclado: false })
+    mocks.contact = { _id: 'ct1', companyId: IDS.companyA, clientId: null, celular: '5541999990000' }
+    mocks.conversation = { ...mocks.conversation!, clientId: null, filialId: null }
+    mocks.clientFindOne.mockReturnValue({ _id: 'cl9', companyId: IDS.companyA, filialId: IDS.branch1, vendedorId: null, razaoSocial: 'Acme', optOut: null })
+    const { Contact } = await import('@/lib/db/models/Contact')
+    const spy = vi.spyOn(Contact, 'findOne').mockImplementation(((filter: Record<string, unknown>) => chain(() => (filter.celular ? { _id: 'ct-existente', clientId: 'cl9' } : mocks.contact))) as never)
+    mocks.existingConversations = [{ _id: 'conv-mesmo-numero', contactId: 'ct-existente', whatsappNumberId: NUMBER }]
+    const result = await linkContact(companyCtx(['gerente']), 'a0000000000000000000000a', { clientId: 'f0000000000000000000000f' })
+    expect(mocks.convDeleteOne).toHaveBeenCalledWith({ _id: CONV })
+    expect(result.conversationId).toBe('conv-mesmo-numero')
+    // Conversa de outro número: só troca de contato, nada é apagado.
+    vi.clearAllMocks()
+    mocks.existingConversations = [{ _id: 'conv-outro-numero', contactId: 'ct-existente', whatsappNumberId: 'cdcdcdcdcdcdcdcdcdcdcdcd' }]
+    mocks.attachLead.mockResolvedValue({ leadId: null, mesclado: false })
+    mocks.clientFindOne.mockReturnValue({ _id: 'cl9', companyId: IDS.companyA, filialId: IDS.branch1, vendedorId: null, razaoSocial: 'Acme', optOut: null })
+    const other = await linkContact(companyCtx(['gerente']), 'a0000000000000000000000a', { clientId: 'f0000000000000000000000f' })
+    expect(mocks.convDeleteOne).not.toHaveBeenCalled()
+    expect(mocks.convUpdateOne).toHaveBeenCalledWith({ _id: CONV }, { $set: { contactId: 'ct-existente' } })
+    expect(other.conversationId).toBe(CONV)
+    spy.mockRestore()
   })
 
   it('contato já vinculado → 409', async () => {
