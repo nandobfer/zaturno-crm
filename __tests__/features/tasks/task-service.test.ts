@@ -49,6 +49,8 @@ vi.mock('@/features/users/services/company-members', () => ({
 import { cancelTask, completeTask, createTask, listTasks, postponeTask, reassignTask, reopenTask } from '@/features/tasks/services/task-service'
 import { taskInputSchema, taskQuerySchema } from '@/features/tasks/schemas'
 import { GET as tasksRoute } from '@/app/api/[slug]/tasks/route'
+import { POST as reopenRoute } from '@/app/api/[slug]/tasks/[id]/reopen/route'
+import { agendaTools } from '@/features/mcp/tools/agenda'
 import { AuthorizationError } from '@/lib/auth/errors'
 import { buildAuthContext, buildCompanyContext } from '@/lib/auth/context'
 import { companyCtx, IDS, makeCompany, makeUser, vinculo } from '../../helpers/auth'
@@ -258,5 +260,27 @@ describe('GET /api/{slug}/tasks', () => {
     expect((await tasksRoute(req(), params)).status).toBe(403)
     mocks.requireCompany.mockResolvedValueOnce(sellerCtx())
     expect((await tasksRoute(req(), params)).status).toBe(200)
+  })
+})
+
+describe('POST /api/{slug}/tasks/{id}/reopen (ZC-40)', () => {
+  it('404 para slug inexistente/sem acesso, 403 sem "Tarefas e Agenda" e 200 reabrindo a concluída', async () => {
+    const row = seedTask({ status: 'concluida', concluidaEm: NOW, prazo: '2099-01-10' })
+    const params = { params: Promise.resolve({ slug: 'acme', id: String(row._id) }) }
+    const req = () => new NextRequest(`http://x/api/acme/tasks/${String(row._id)}/reopen`, { method: 'POST', body: '{}' })
+    mocks.requireCompany.mockRejectedValueOnce(new AuthorizationError(404, 'Não encontrado'))
+    expect((await reopenRoute(req(), params)).status).toBe(404)
+    mocks.requireCompany.mockResolvedValueOnce(companyCtx(['financeiro']))
+    expect((await reopenRoute(req(), params)).status).toBe(403)
+    expect(mocks.tasks[0]!.status).toBe('concluida')
+    mocks.requireCompany.mockResolvedValueOnce(sellerCtx())
+    const ok = await reopenRoute(req(), params)
+    expect(ok.status).toBe(200)
+    expect((await ok.json()).data).toMatchObject({ id: String(row._id), status: 'aberta' })
+  })
+
+  it('a ferramenta tarefas_reabrir espelha a rota com a mesma permissão', () => {
+    const tool = agendaTools.find((item) => item.name === 'tarefas_reabrir')
+    expect(tool).toMatchObject({ kind: 'route', risco: 'write', permissoes: ['agenda.own'], method: 'POST', path: '/[slug]/tasks/[id]/reopen' })
   })
 })

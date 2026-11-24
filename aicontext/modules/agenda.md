@@ -47,6 +47,10 @@ todos com `companyId` indexado e `filialId` = filial do cliente na criação.
   **Canceladas** (mais recentes primeiro). O serviço conta cada grupo sobre o filtro inteiro e pagina por trechos
   (`offset`/`limit` atravessam os grupos). A resposta traz `total` e `grupos` (`{ atrasada, aberta, concluida,
   cancelada }`), ambos agregados do filtro, não da página; `items` é só o conteúdo da página.
+- **Decisão do dono (ZC-40, plano aprovado v1):** o "divisor entre cada situação" pedido na issue fica **na
+  tabela**, separando as linhas por situação (Atrasadas › Pendentes › Concluídas › Canceladas), e não entre as opções
+  do filtro. A Situação segue em abas (`OptionTabs`, escolha única numa lista pequena), sem divisor entre elas; por
+  isso "todas" deixou de vir por prazo decrescente e a resposta ganhou `grupos`.
 - Tela (`TasksView`): painel FILTROS na URL (busca, Minha / Da equipe, Vendedor só na equipe,
   Situação em abas na ordem Todas › Atrasadas › Pendentes › Concluídas › Canceladas, **abrindo em Todas**;
   `?cliente=` vindo da ficha mostra "Só as tarefas de…"). A busca é mais estreita (`search.className` do
