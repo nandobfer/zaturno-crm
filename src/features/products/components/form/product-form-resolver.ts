@@ -13,8 +13,9 @@ export interface ProductFormContext {
 }
 
 /**
- * Valores do formulário: o preço pode ficar vazio (`null` = sem preço, recusado com "Informe o preço"),
- * diferente de R$ 0,00 (grátis, ZC-35). Produto novo começa em R$ 0,00 (decisão do dono).
+ * Valores do formulário: o preço pode ficar vazio (`null` = sem preço), diferente de R$ 0,00 (grátis,
+ * ZC-35). Vazio só é recusado ("Informe o preço") no produto ativo; no inativo segue como R$ 0,00, como
+ * antes. Produto novo começa em R$ 0,00 (decisão do dono).
  */
 export type ProductFormValues = Omit<ProductData, "preco"> & { preco: number | null }
 
@@ -22,7 +23,7 @@ const base = zodResolver(productInputSchema) as unknown as Resolver<ProductFormV
 
 /** Schema do produto + os campos personalizados da empresa (mesma regra do formulário de cliente). */
 export const productFormResolver: Resolver<ProductFormValues, ProductFormContext, ProductData> = async (values, context, options) => {
-    const result = await base(values, context, options)
+    const result = await base(values.preco === null && !values.ativo ? { ...values, preco: 0 } : values, context, options)
     const defs = context?.campos ?? []
     if (!defs.length) return result
     const parsed = buildCustomFieldValuesSchema(defs, { exigirObrigatorios: true }).safeParse(values.campos ?? {})
