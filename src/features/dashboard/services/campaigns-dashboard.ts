@@ -16,8 +16,8 @@ import { agentCampaignSummaries } from "./sales-agent-dashboard"
 import { progressByCampaign } from "@/features/campaigns/services/dispatch-dto"
 import { pauseReasonLabel, throttleReasonLabel } from "@/features/campaigns/utils/dispatch"
 import { loggerFor } from "@/lib/logger"
-import { shareCampaignCost, type CostPoint } from "@/features/campaigns/utils/cost-share"
-import { billableByCampaign, campaignCostRange, COST_UNAVAILABLE_MESSAGE, isPartial, numberCostReport } from "@/features/campaigns/services/campaign-cost-service"
+import { billableByCampaign, campaignCostRange, confirmedCampaignCost, COST_UNAVAILABLE_MESSAGE, isPartial, numberCostReport } from "@/features/campaigns/services/campaign-cost-service"
+import { isPricingInRange, PRICING_MISSING_MESSAGE, PRICING_RANGE_MESSAGE } from "@/features/whatsapp/meta/pricing-analytics"
 import { loadNumber } from "@/features/whatsapp/numbers/credentials"
 
 /**
@@ -34,16 +34,22 @@ type CampaignRow = Pick<ICampaign, "_id" | "codigo" | "nome" | "status" | "dispa
  * dele, com os pontos filtrados pela faixa de dias de cada campanha. Número removido ou sem número de exibição: sem
  * custo (`null`). Falha da Meta lança (o painel mostra o aviso de indisponível).
  */
-async function realCosts(companyId: string, campaigns: CampaignRow[], now: Date): Promise<{ costs: Map<string, number>; parcial: boolean }> {
-    const costs = new Map<string, number>()
+type RealCost = { value: number; currency: string }
+async function realCosts(companyId: string, campaigns: CampaignRow[], now: Date) {
+    const costs = new Map<string, RealCost>()
+    const warnings = new Set<string>()
     let parcial = false
     const byNumber = new Map<string, CampaignRow[]>()
     for (const campaign of campaigns) {
         const numberId = campaign.whatsappNumberId ? String(campaign.whatsappNumberId) : null
         if (!numberId || !campaign.disparo?.iniciadoEm) continue
+        if (!isPricingInRange(campaignCostRange(campaign.disparo, now).inicio, now)) {
+            warnings.add(PRICING_RANGE_MESSAGE)
+            continue
+        }
         byNumber.set(numberId, [...(byNumber.get(numberId) ?? []), campaign])
     }
-    if (!byNumber.size) return { costs, parcial }
+    if (!byNumber.size) return { costs, parcial, warnings }
     const billable = await billableByCampaign(companyId, [...byNumber.values()].flat())
     for (const [numberId, group] of byNumber) {
         const number = await loadNumber(companyId, numberId)
@@ -55,17 +61,26 @@ async function realCosts(companyId: string, campaigns: CampaignRow[], now: Date)
         })
         const start = Math.min(...ranges.map((range) => range.start))
         const end = Math.max(...ranges.map((range) => range.end))
-        const report = await numberCostReport(number, new Date(start), new Date(end), now)
+        const report = await numberCostReport(number, new Date(start), new Date(end), now).catch((error: unknown) => {
+            loggerFor({ companyId }).warn({ err: error }, "[dashboard] Custo real do número indisponível")
+            warnings.add(COST_UNAVAILABLE_MESSAGE)
+            return null
+        })
+        if (!report) continue
         if ("foraDoLimite" in report) continue
         for (const range of ranges) {
-            const points: CostPoint[] = report.points.filter((point) => {
-                const at = point.start ? new Date(point.start).getTime() : range.start
+            const points = report.points.filter((point) => {
+                const at = point.start ? new Date(point.start).getTime() : Number.NaN
                 return at >= range.start && at < range.end
             })
-            costs.set(String(range.campaign._id), shareCampaignCost(billable.get(String(range.campaign._id)) ?? {}, points).custo)
+            const id = String(range.campaign._id)
+            const confirmed = confirmedCampaignCost(billable.get(id) ?? {}, points, report.warnings)
+            if (confirmed && report.currency) costs.set(id, { value: confirmed.custo, currency: report.currency })
+            else if (!report.warnings.length) warnings.add(PRICING_MISSING_MESSAGE)
         }
+        for (const warning of report.warnings) warnings.add(warning)
     }
-    return { costs, parcial }
+    return { costs, parcial, warnings }
 }
 
 /** Status do card "Acompanhamento dos disparos", na ordem de exibição (em envio primeiro). */
@@ -140,7 +155,7 @@ export async function campaignsDashboard(ctx: CompanyContext, query: DashboardQu
         agentCampaignSummaries(ctx, ids.map(String)),
         progressByCampaign(ctx.companyId, campaigns.filter((campaign) => campaign.status !== "rascunho" && campaign.status !== "aguardando_aprovacao").map((campaign) => campaign._id), now),
     ])
-    let costs: Map<string, number> | null = null
+    let costs: Map<string, RealCost> | null = null
     let custoParcial = false
     let custoIndisponivel: string | null = null
     if (costsVisible) {
@@ -148,6 +163,7 @@ export async function campaignsDashboard(ctx: CompanyContext, query: DashboardQu
             const real = await realCosts(ctx.companyId, campaigns, now)
             costs = real.costs
             custoParcial = real.parcial
+            custoIndisponivel = [...real.warnings].join(" ") || null
         } catch (error) {
             loggerFor({ companyId: ctx.companyId }).warn({ err: error }, "[dashboard] Custo real das campanhas indisponível")
             custoIndisponivel = COST_UNAVAILABLE_MESSAGE
@@ -187,7 +203,7 @@ export async function campaignsDashboard(ctx: CompanyContext, query: DashboardQu
                 convertido: valor,
                 metaFinanceira: goals.has(id) ? { progresso: goals.get(id)!.progresso, status: goals.get(id)!.status } : null,
                 ...(agent ? { agenteAtendimentos: agent.get(id)?.atendimentos ?? null, agenteConversao: agent.get(id)?.taxaConversao ?? null } : {}),
-                ...(costsVisible ? { custoReal: custo, retorno: custo && custo > 0 ? Math.round((valor / custo) * 10) / 10 : null, taxaOptOut: pct(optOuts.get(id) ?? 0, sent) } : {}),
+                ...(costsVisible ? { custoReal: custo?.value ?? null, custoMoeda: custo?.currency ?? null, retorno: custo?.currency === "BRL" && custo.value > 0 ? Math.round((valor / custo.value) * 10) / 10 : null, taxaOptOut: pct(optOuts.get(id) ?? 0, sent) } : {}),
             }
         }),
         ...(costsVisible ? { custoIndisponivel, custoParcial } : {}),

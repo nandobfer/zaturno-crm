@@ -53,7 +53,7 @@ vi.mock('@/lib/db/models/Role', () => ({
   },
 }))
 
-import { migrateWhatsAppMultiNumbers } from '@/lib/db/migrations/whatsapp-multi-numbers'
+import { migrateWhatsAppMultiNumbers, whatsappMultiNumbersMigration } from '@/lib/db/migrations/whatsapp-multi-numbers'
 import { grantWhatsAppSelectPermission } from '@/lib/db/migrations/whatsapp-select-permission'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -77,6 +77,15 @@ beforeEach(() => {
 })
 
 describe('migração whatsapp-multi-numbers (ZC-37)', () => {
+  it('erro ao criar índice propaga sem remover os antigos; nova execução conclui', async () => {
+    mocks.createIndexes.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('índice indisponível'))
+    await expect(whatsappMultiNumbersMigration.run()).rejects.toThrow('índice indisponível')
+    expect(mocks.dropped).toEqual([])
+    expect(mocks.markers.size).toBe(0)
+    await whatsappMultiNumbersMigration.run()
+    expect(mocks.dropped).toEqual(['whatsapp_numbers.companyId_1', 'conversations.companyId_1_contactId_1'])
+    expect(mocks.markers.has('whatsapp-multi-numbers')).toBe(true)
+  })
   it('liga ao número de antes o que estava sem número, uma vez por empresa, e só então troca os índices únicos', async () => {
     const order: string[] = []
     mocks.link.mockImplementation(async () => (order.push('vinculo'), { conversas: 3, campanhas: 1, configuracoes: 2 }))

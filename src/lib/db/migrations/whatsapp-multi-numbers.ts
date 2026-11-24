@@ -15,8 +15,7 @@ import type { Migration } from "./index"
  *    campo ainda está vazio. Empresa sem número fica com `null` (conversas antigas sem número, compositor bloqueado);
  * 3. troca os índices únicos: `whatsapp_numbers` de `{ companyId }` para `{ companyId, phoneNumberId }` e
  *    `conversations` de `{ companyId, contactId }` para `{ companyId, contactId, whatsappNumberId }`. O Mongoose cria
- *    índices, mas nunca remove: os antigos saem aqui, DEPOIS do vínculo (a conversa já tem o número quando o índice
- *    novo nasce).
+ *    índices, mas nunca remove: os antigos só saem depois do vínculo e da criação dos novos.
  */
 
 const MARKER = "whatsapp-multi-numbers"
@@ -34,8 +33,13 @@ async function dropIndexIfPresent(collectionName: string, indexName: string): Pr
     const db = mongoose.connection.db
     if (!db) return
     const collection = db.collection(collectionName)
-    const existing = await collection.indexes().catch(() => [] as Array<{ name?: string }>)
-    if (existing.some((index) => index.name === indexName)) await collection.dropIndex(indexName)
+    try {
+        const existing = await collection.indexes()
+        if (existing.some((index) => index.name === indexName)) await collection.dropIndex(indexName)
+    } catch (error) {
+        // Coleção/índice inexistente (inclusive se outra instância acabou de removê-lo).
+        if (!(error && typeof error === "object" && "code" in error && (error.code === 26 || error.code === 27))) throw error
+    }
 }
 
 export async function migrateWhatsAppMultiNumbers(): Promise<MultiNumbersReport | null> {
@@ -59,11 +63,11 @@ export async function migrateWhatsAppMultiNumbers(): Promise<MultiNumbersReport 
         report.configuracoes += linked.configuracoes
     }
 
-    await dropIndexIfPresent("whatsapp_numbers", LEGACY_NUMBER_INDEX)
-    await dropIndexIfPresent("conversations", LEGACY_CONVERSATION_INDEX)
     await WhatsAppNumber.createIndexes()
     await Conversation.createIndexes()
     await Campaign.createIndexes()
+    await dropIndexIfPresent("whatsapp_numbers", LEGACY_NUMBER_INDEX)
+    await dropIndexIfPresent("conversations", LEGACY_CONVERSATION_INDEX)
 
     await markers.updateOne({ _id: MARKER }, { $setOnInsert: { em: new Date() } }, { upsert: true })
     logger.info(report, "[migration] Vários números de WhatsApp por empresa aplicados")
@@ -77,6 +81,7 @@ export const whatsappMultiNumbersMigration: Migration = {
             await migrateWhatsAppMultiNumbers()
         } catch (err) {
             logger.error({ err }, "[migration] Falha ao aplicar os vários números de WhatsApp por empresa")
+            throw err
         }
     },
 }

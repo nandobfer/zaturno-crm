@@ -407,7 +407,8 @@ lista e o detalhe usam o mesmo motor com o limite lido no servidor.
   "{categoria} · {entregues} de {volume} cobradas no número", "Parcial: a Meta consolida os valores em algumas
   horas.", erro com "Tentar novamente") ao lado da mensagem no painel do disparo, só com `dashboard.campaigns.costs`.
   Dashboard: `dashboard.md`.
-- Pendência: o valor real só se confirma numa WABA de verdade (não havia conta de teste nesta entrega).
+- Sem dados suficientes de cobrança, o custo fica indisponível, não zero. A desativação do número interrompe novas reservas, mas preserva o resultado dos envios já em curso.
+- Pendência: o valor real só se confirma numa WABA de verdade (não havia conta de teste nesta entrega). Conferir também o número indisponível no seletor bloqueado em 360, 390 e ≥1024 px.
 
 ## Disparo (motor do CRM — `features/campaigns/dispatch`)
 

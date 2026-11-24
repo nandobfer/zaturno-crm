@@ -11,6 +11,7 @@ import {
     timelineQuerySchema,
 } from "@/features/conversations/schemas"
 import { objectIdParam, routeTool, shapeOf, type McpToolDef } from "./define"
+import { WHATSAPP_NUMBER_PICKER_PERMISSIONS } from "@/features/whatsapp/numbers/constants"
 
 /** Atendimento (WhatsApp): espelha `/api/{slug}/conversations/**` e o início de conversa em `/api/{slug}/contacts/{contactId}/conversation`. */
 
@@ -20,6 +21,18 @@ const messageParams = { ...conversationId, messageId: objectIdParam("Id da mensa
 const templateShape = shapeOf(startConversationSchema.omit({ midiaCabecalho: true }))
 
 export const atendimentoTools: McpToolDef[] = [
+    routeTool({
+        name: "whatsapp_numeros_envio_listar",
+        title: "Listar números de envio do WhatsApp",
+        description: "Lista os números ativos disponíveis para uma nova conversa ou campanha, com ID, título e número de exibição, sem credenciais.",
+        dominio: "atendimento",
+        risco: "read",
+        permissoes: WHATSAPP_NUMBER_PICKER_PERMISSIONS,
+        input: z.object({}),
+        method: "GET",
+        path: "/[slug]/whatsapp-numbers",
+        load: () => import("@/app/api/[slug]/whatsapp-numbers/route"),
+    }),
     routeTool({
         name: "atendimento_conversas_listar",
         title: "Listar conversas",
@@ -254,7 +267,7 @@ export const atendimentoTools: McpToolDef[] = [
         name: "atendimento_iniciar_conversa",
         title: "Iniciar conversa com template",
         description:
-            "Inicia uma conversa enviando um template aprovado real pelo WhatsApp ao contato (de um cliente, com celular válido e fora de opt-out), pelo número escolhido (whatsappNumberId, id de configuracoes_whatsapp_numeros; vazio = o único ativo; com mais de um ativo, pergunte à pessoa). Recusa se o contato já está em atendimento com outra pessoa nesse número. Templates com arquivo no cabeçalho não são suportados pelo MCP.",
+            "Inicia uma conversa enviando um template aprovado real pelo WhatsApp ao contato (de um cliente, com celular válido e fora de opt-out), pelo número escolhido (whatsappNumberId, id de whatsapp_numeros_envio_listar; vazio = o único ativo; com mais de um ativo, pergunte à pessoa). Recusa se o contato já está em atendimento com outra pessoa nesse número. Templates com arquivo no cabeçalho não são suportados pelo MCP.",
         dominio: "atendimento",
         risco: "destructive",
         permissoes: ["conversations.send_template"],

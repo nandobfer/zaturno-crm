@@ -30,7 +30,10 @@ export async function linkUnassignedToNumber(companyId: Types.ObjectId, numberId
     configuracoes += (await PortfolioSettings.updateMany({ companyId, visitas: { $type: "object" }, ...empty("visitas.whatsappNumberId") }, { $set: { "visitas.whatsappNumberId": numberId } })).modifiedCount
     const vendas = await SalesSettings.updateOne({ companyId, ...empty("envioDocumentos") }, { $set: { envioDocumentos: { whatsappNumberId: numberId, regra: "conversa_recente" } }, $setOnInsert: { companyId } }, { upsert: true }).catch(
         // Já existe documento com `envioDocumentos` escolhido: o upsert colide no índice único e nada muda.
-        () => ({ modifiedCount: 0, upsertedCount: 0 }),
+        (error: unknown) => {
+            if (!(error && typeof error === "object" && "code" in error && error.code === 11000)) throw error
+            return { modifiedCount: 0, upsertedCount: 0 }
+        },
     )
     configuracoes += vendas.modifiedCount + vendas.upsertedCount
     return { conversas: conversas.modifiedCount, campanhas: campanhas.modifiedCount, configuracoes }

@@ -36,21 +36,23 @@ export function WhatsAppNumberPicker({ numbers, isLoading, value, onChange, labe
     const list = numbers ?? []
     const first = list[0]?.id ?? null
     const known = value !== null && list.some((number) => number.id === value)
-    const shouldPick = Boolean(first) && !known && (autoSelectFirst || list.length === 1)
+    const shouldPick = !disabled && !isLoading && value === null && (autoSelectFirst || list.length === 1)
+    const unavailable = value !== null && !known
 
     useEffect(() => {
         if (shouldPick && first) onChange(first)
     }, [shouldPick, first, onChange])
 
     if (isLoading) return <Skeleton className="h-9 w-full" aria-busy="true" />
-    if (!list.length) return <WhatsAppNotConfiguredNotice compact className={className} />
-    if (list.length === 1) {
+    if (!list.length && !unavailable) return <WhatsAppNotConfiguredNotice compact className={className} />
+    if (disabled || !list.length || (list.length === 1 && !unavailable)) {
         const only = list[0]!
+        const selected = list.find((number) => number.id === value) ?? (shouldPick ? only : null)
         return (
             <div className={className}>
                 <p className="text-xs font-semibold text-muted-foreground">{label}</p>
                 <p className="flex items-center gap-1.5 text-sm font-medium">
-                    <Smartphone className="h-3.5 w-3.5 text-primary" aria-hidden /> {optionLabel(only)}
+                    <Smartphone className="h-3.5 w-3.5 text-primary" aria-hidden /> {selected ? optionLabel(selected) : unavailable ? `Número ${value} indisponível` : "Nenhum número selecionado"}
                 </p>
             </div>
         )
@@ -59,6 +61,7 @@ export function WhatsAppNumberPicker({ numbers, isLoading, value, onChange, labe
         return (
             <div className={className}>
                 <p className="mb-1 text-xs font-semibold text-muted-foreground">{label}</p>
+                {unavailable && <p className="text-xs text-muted-foreground">Número {value} indisponível</p>}
                 <OptionTabs<string>
                     options={list.map((number) => ({ value: number.id, label: number.titulo, title: optionLabel(number) }))}
                     value={value ?? ""}
@@ -75,11 +78,11 @@ export function WhatsAppNumberPicker({ numbers, isLoading, value, onChange, labe
         <Select
             label={label}
             options={list.map((number) => ({ value: number.id, label: optionLabel(number) }))}
-            value={value ?? undefined}
+            value={known ? value ?? undefined : undefined}
             onValueChange={onChange}
             disabled={disabled}
             error={error}
-            placeholder="Escolha o número"
+            placeholder={unavailable ? `Número ${value} indisponível` : "Escolha o número"}
             className={className}
         />
     )

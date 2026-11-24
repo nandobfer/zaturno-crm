@@ -7,6 +7,7 @@ import type { ICampaign } from "@/lib/db/models/Campaign"
 import { loggerFor } from "@/lib/logger"
 import { loadNumber, type NumberCredentials } from "@/features/whatsapp/numbers/credentials"
 import { fetchPricingAnalytics, type PricingReport } from "@/features/whatsapp/meta/pricing-analytics"
+import { PRICING_MISSING_MESSAGE, type PricingPoint } from "@/features/whatsapp/meta/pricing-analytics"
 import type { CampaignCostDto } from "../types"
 import { shareCampaignCost } from "../utils/cost-share"
 import { findCampaign } from "./campaign-service"
@@ -23,7 +24,7 @@ export const COST_NUMBER_REMOVED = "O número de envio da campanha foi removido:
 export const COST_NUMBER_WITHOUT_DISPLAY = "O número de envio ainda não tem o número de exibição lido na Meta: atualize os dados do número em Configurações › WhatsApp."
 const DAY_MS = 86_400_000
 
-const empty = (motivo: string): CampaignCostDto => ({ disponivel: false, motivo, custo: 0, moeda: "BRL", porCategoria: [], parcial: false, compartilhado: false, periodo: null, avisos: [] })
+const empty = (motivo: string): CampaignCostDto => ({ disponivel: false, motivo, custo: null, moeda: "BRL", porCategoria: [], parcial: false, compartilhado: false, periodo: null, avisos: [] })
 
 /** Início do dia em Brasília (o relatório DAILY agrupa por dia). */
 export const dayStart = (date: Date) => {
@@ -78,6 +79,16 @@ export async function numberCostReport(number: NumberCredentials, inicio: Date, 
     throw new DomainError(502, COST_UNAVAILABLE_MESSAGE, "COST_REPORT_UNAVAILABLE")
 }
 
+export function confirmedCampaignCost(billable: Record<string, number>, points: PricingPoint[], warnings: string[]) {
+    if (!points.length || warnings.includes(PRICING_MISSING_MESSAGE)) return null
+    const priced = points.flatMap((point) => point.cost === null ? [] : [{ ...point, cost: point.cost }])
+    if (!priced.length || Object.entries(billable).some(([category, count]) => count > 0 && (
+        !priced.some((point) => point.pricingCategory?.toUpperCase() === category && point.volume > 0) ||
+        points.some((point) => point.cost === null && (!point.pricingCategory || point.pricingCategory.toUpperCase() === category))
+    ))) return null
+    return shareCampaignCost(billable, priced)
+}
+
 export async function getCampaignCost(ctx: CompanyContext, id: string, now = new Date()): Promise<CampaignCostDto> {
     const campaign = await findCampaign(ctx, id)
     const d = campaign.disparo
@@ -88,12 +99,14 @@ export async function getCampaignCost(ctx: CompanyContext, id: string, now = new
     const { inicio, fim } = campaignCostRange(d, now)
     const [report, billable, compartilhado] = await Promise.all([numberCostReport(number, inicio, fim, now), billableByCampaign(ctx.companyId, [campaign]), isSharedNumber(number)])
     if ("foraDoLimite" in report) return empty(report.foraDoLimite)
-    const { custo, porCategoria } = shareCampaignCost(billable.get(String(campaign._id)) ?? {}, report.points)
+    const confirmed = confirmedCampaignCost(billable.get(String(campaign._id)) ?? {}, report.points, report.warnings)
+    if (!confirmed || !report.currency) return { ...empty(report.warnings[0] ?? PRICING_MISSING_MESSAGE), avisos: report.warnings }
+    const { custo, porCategoria } = confirmed
     return {
         disponivel: true,
         motivo: null,
         custo,
-        moeda: report.currency ?? "BRL",
+        moeda: report.currency,
         porCategoria,
         parcial: isPartial(d, now),
         compartilhado,

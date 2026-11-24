@@ -38,7 +38,7 @@ export function CampaignCostCard({ campaignId }: { campaignId: string }) {
                                 Tentar novamente
                             </Button>
                         </div>
-                    ) : !data?.disponivel ? (
+                    ) : !data?.disponivel || data.custo === null ? (
                         <p className="text-xs text-muted-foreground">{data?.motivo}</p>
                     ) : (
                         <div className="space-y-2">

@@ -97,7 +97,7 @@ export function CampaignsComparisonTable({ data }: { data: CampaignsDashboardDto
                                 </TableCell>
                                 {withAgent && <TableCell className="text-right tabular-nums" data-coluna="agente-atendimentos">{orDash(row.agenteAtendimentos, "number")}</TableCell>}
                                 {withAgent && <TableCell className="text-right tabular-nums" data-coluna="agente-conversao">{row.agenteAtendimentos ? orDash(row.agenteConversao, "percent") : "—"}</TableCell>}
-                                {withCosts && <TableCell className="text-right tabular-nums">{orDash(row.custoReal, "brl")}</TableCell>}
+                                {withCosts && <TableCell className="text-right tabular-nums">{row.custoReal != null && row.custoMoeda ? row.custoReal.toLocaleString("pt-BR", { style: "currency", currency: row.custoMoeda }) : "—"}</TableCell>}
                                 {withCosts && <TableCell className="text-right tabular-nums">{row.retorno === null || row.retorno === undefined ? "—" : `${row.retorno.toLocaleString("pt-BR")}×`}</TableCell>}
                                 {withCosts && <TableCell className="text-right tabular-nums">{orDash(row.taxaOptOut, "percent")}</TableCell>}
                             </motion.tr>

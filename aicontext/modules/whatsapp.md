@@ -192,10 +192,12 @@ de enviada/entregue e grava o motivo classificado. Atualiza a mensagem, o destin
 (`applyProposalDeliveryStatus`, `applyQuoteDeliveryStatus`). O primeiro status com `pricing`
 (`billable`, `category`) grava `CampaignRecipient.cobranca = { categoria, cobravel }`, base do custo real
 (`campaigns.md`, "Custo real"). `meta/pricing-analytics.ts` lê o `pricing_analytics` da WABA (diário, por
-número e categoria; filtro `phone_numbers` pelo número de exibição em dígitos; sem `cost` = aviso "A Meta não
+ número e categoria; filtro `phone_numbers` pelo número de exibição em dígitos; sem `cost` = custo indisponível e aviso "A Meta não
 informa o custo desta conta (crédito de parceiro)."; mais de 12 meses → "A Meta só informa custos dos últimos
 12 meses."). Eventos de conta (qualidade, limite,
 restrição) atualizam o cadastro do número de todas as empresas com ele (`account-events.ts`).
+
+Cadastro e reativação serializam a conferência final do limite do plano e a gravação pelo `_id` da empresa em `whatsapp_number_plan_locks`. Operações concorrentes recebem 409 e podem tentar novamente. A trava é liberada inclusive se a gravação falhar; se o processo for encerrado abruptamente durante a gravação, a operação fica bloqueada até a equipe confirmar que não há escrita em andamento e remover a trava órfã da empresa. A migração só remove os índices antigos depois de garantir os novos e impede a inicialização em caso de falha, permitindo nova tentativa.
 
 ## Testes
 

@@ -596,3 +596,4 @@ download posterior (`GET /api/{slug}/reports/{id}/pdf`) não é espelhado. Detal
 ## Evolução
 
 OAuth do MCP (cliente sem colar token) pode conviver com o token pessoal: o Bearer continua aceito em `/api/mcp`.
+`whatsapp_numeros_envio_listar` expõe a mesma lista resumida de números ativos da tela e usa as mesmas permissões alternativas, sem credenciais.

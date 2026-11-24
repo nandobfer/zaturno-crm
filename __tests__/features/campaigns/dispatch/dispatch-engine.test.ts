@@ -53,6 +53,7 @@ vi.mock('@/features/campaigns/dispatch/recipient-sent', () => ({ applyRecipientS
 
 import { memoryCollection as collection } from '../../../helpers/mongo-memory'
 import { runCampaignDispatchTick } from '@/features/campaigns/dispatch/engine'
+import { failPendingCampaignsOfNumber } from '@/features/campaigns/dispatch/number-removed'
 import { consumeCampaignDispatch } from '@/features/campaigns/dispatch/plan-quota'
 import { PlanLimitError } from '@/features/company-plan/services/plan-limits'
 
@@ -82,6 +83,23 @@ beforeEach(() => {
 })
 
 describe('motor de disparo de campanhas', () => {
+  it('desativação enquanto a Meta processa preserva o aceite e não envia os demais', async () => {
+    mocks.recipients = collection([1, 2, 3].map((n) => recipient(n, { envio: { tentativas: 0, reservadoAte: null, proximaTentativaEm: null, chave: null, seq: 0 } })))
+    let during: unknown
+    mocks.sendOutbound.mockImplementationOnce(async () => {
+      mocks.number = { ...mocks.number, ativo: false }
+      await failPendingCampaignsOfNumber(COMPANY, NUMBER, 'desativado', NOW)
+      during = { status: stored().status, lease: stored().disparo.lease, pending: recipientsByStatus('pendente').length }
+      return { status: 'sent', providerMessageId: 'wamid.aceita' }
+    })
+    await tick()
+    expect(during).toMatchObject({ status: 'em_disparo', lease: { owner: 'eu' }, pending: 1 })
+    expect(mocks.sendOutbound).toHaveBeenCalledOnce()
+    expect(recipientsByStatus('enviado')[0]?.providerMessageId).toBe('wamid.aceita')
+    expect(recipientsByStatus('falha')).toHaveLength(2)
+    expect(mocks.applyRecipientSent).toHaveBeenCalledOnce()
+    expect(stored()).toMatchObject({ status: 'concluida', disparo: { motivoConclusao: 'O número de envio da campanha foi desativado.' } })
+  })
   it('agendada com início vencido, na janela: começa, envia todos com chave por destinatário e conclui', async () => {
     const result = await tick()
     expect(result).toEqual({ campanhas: 1, enviados: 3, falhas: 0 })

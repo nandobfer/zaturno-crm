@@ -26,6 +26,19 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
+vi.mock('mongoose', async (original) => {
+  const actual = await original<typeof import('mongoose')>()
+  const locks = new Set<string>()
+  const collection = () => ({
+    async insertOne({ _id }: { _id: unknown }) {
+      const id = String(_id)
+      if (locks.has(id)) throw Object.assign(new Error('duplicate'), { code: 11000 })
+      locks.add(id)
+    },
+    async deleteOne({ _id }: { _id: unknown }) { locks.delete(String(_id)) },
+  })
+  return { ...actual, default: { ...actual.default, connection: { db: { collection } } } }
+})
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/features/whatsapp/realtime', () => ({ publishWhatsAppEvent: mocks.publish }))
@@ -270,6 +283,20 @@ describe('updateCompanyNumber (alterar credenciais, PIN e rótulo)', () => {
 })
 
 describe('setCompanyNumberActive (interruptor "Ativo")', () => {
+  it('duas ativações concorrentes não podem gravar na mesma empresa', async () => {
+    mocks.existing = existingDoc({ ativo: false })
+    const ctx = companyCtx(['admin'])
+    const results = await Promise.allSettled([
+      setCompanyNumberActive(ctx, String(mocks.existing._id), { ativo: true }),
+      setCompanyNumberActive(ctx, String(new Types.ObjectId()), { ativo: true }),
+    ])
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
+    expect(results.find((result) => result.status === 'rejected')).toMatchObject({ reason: { code: 'WHATSAPP_NUMBER_CHANGE_IN_PROGRESS' } })
+    expect(mocks.findOneAndUpdate).toHaveBeenCalledOnce()
+    vi.mocked(assertCanAdd).mockRejectedValueOnce(new PlanLimitError({ feature: 'numeros_whatsapp', plano: 'Lua', limite: 1, necessario: 1, saldo: 0 }, false))
+    await expect(setCompanyNumberActive(ctx, String(new Types.ObjectId()), { ativo: true })).rejects.toBeInstanceOf(PlanLimitError)
+  })
+
   it('exige settings.whatsapp.select (edit não basta)', async () => {
     mocks.existing = existingDoc()
     const ctx = companyCtx(['admin'])

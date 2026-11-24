@@ -26,7 +26,7 @@ vi.mock('@/features/campaigns/services/campaign-service', () => ({
   }),
 }))
 vi.mock('@/features/whatsapp/numbers/credentials', () => ({ loadNumber: vi.fn(async () => mocks.number) }))
-vi.mock('@/features/whatsapp/meta/pricing-analytics', () => ({ fetchPricingAnalytics: mocks.pricing }))
+vi.mock('@/features/whatsapp/meta/pricing-analytics', async (original) => ({ ...(await original<object>()), fetchPricingAnalytics: mocks.pricing }))
 vi.mock('@/lib/db/models/CampaignRecipient', () => ({ CampaignRecipient: { aggregate: vi.fn(async () => mocks.rows) } }))
 vi.mock('@/lib/db/models/WhatsAppNumber', () => ({ WhatsAppNumber: { exists: vi.fn(async () => mocks.shared) } }))
 
@@ -87,7 +87,7 @@ describe('custo real da campanha (ZC-37)', () => {
 
   it('antes do primeiro envio, número removido ou sem número de exibição: indisponível com o motivo, sem consultar a Meta', async () => {
     mocks.campaign = { ...mocks.campaign!, disparo: { iniciadoEm: null, concluidoEm: null } }
-    expect(await getCampaignCost(companyCtx(['admin']), CAMPAIGN_ID, NOW)).toMatchObject({ disponivel: false, motivo: 'O custo aparece depois dos primeiros envios.', custo: 0 })
+    expect(await getCampaignCost(companyCtx(['admin']), CAMPAIGN_ID, NOW)).toMatchObject({ disponivel: false, motivo: 'O custo aparece depois dos primeiros envios.', custo: null })
     mocks.campaign = { ...mocks.campaign!, disparo: { iniciadoEm: new Date('2026-11-05T13:00:00Z'), concluidoEm: null } }
     mocks.number = null
     expect(await getCampaignCost(companyCtx(['admin']), CAMPAIGN_ID, NOW)).toMatchObject({ disponivel: false, motivo: 'O número de envio da campanha foi removido: a Meta não pode ser consultada.' })
@@ -96,9 +96,10 @@ describe('custo real da campanha (ZC-37)', () => {
     expect(mocks.pricing).not.toHaveBeenCalled()
   })
 
-  it('crédito de parceiro (sem cost): custo 0 com o aviso; fora dos 12 meses: indisponível', async () => {
-    mocks.pricing.mockResolvedValue({ ok: true, report: { currency: null, warnings: ['A Meta não informa o custo desta conta (crédito de parceiro).'], points: [point('2026-11-05T03:00:00.000Z', 'MARKETING', 100, 0)] } })
-    expect(await getCampaignCost(companyCtx(['admin']), CAMPAIGN_ID, NOW)).toMatchObject({ disponivel: true, custo: 0, avisos: ['A Meta não informa o custo desta conta (crédito de parceiro).'] })
+  it('crédito de parceiro ou fora dos 12 meses: custo indisponível com o motivo', async () => {
+    const aviso = 'A Meta não informa o custo desta conta (crédito de parceiro).'
+    mocks.pricing.mockResolvedValue({ ok: true, report: { currency: 'BRL', warnings: [aviso], points: [{ ...point('2026-11-05T03:00:00.000Z', 'MARKETING', 100, 0), cost: null }] } })
+    expect(await getCampaignCost(companyCtx(['admin']), CAMPAIGN_ID, NOW)).toMatchObject({ disponivel: false, custo: null, motivo: aviso, avisos: [aviso] })
     mocks.pricing.mockResolvedValue({ ok: false, reason: 'out_of_range', message: 'A Meta só informa custos dos últimos 12 meses.' })
     expect(await getCampaignCost(companyCtx(['admin']), CAMPAIGN_ID, NOW)).toMatchObject({ disponivel: false, motivo: 'A Meta só informa custos dos últimos 12 meses.' })
   })

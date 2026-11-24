@@ -1,5 +1,7 @@
 # Módulo: Dashboard
 
+No comparativo de campanhas e no PDF, custos usam a moeda da Meta, sem soma entre moedas. O retorno só é calculado em BRL. Campanhas fora da janela da Meta ou sem dados suficientes não mostram custo zero nem impedem consultar as demais; os avisos acompanham o relatório.
+
 Tela inicial da empresa com abas por papel, filtros na URL,
 indicadores com tendência e estados independentes por aba. Gráficos com recharts (Chart do
 shadcn), todos com tooltip, nas cores da empresa (`--chart-1..6`, sempre geradas da cor da marca por

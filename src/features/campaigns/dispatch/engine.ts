@@ -20,7 +20,8 @@ import { channelUserIdOf, loadRecipientContexts } from "../services/dispatch-dat
 import { buildCampaignBase, instructionFor, renderFor, type CampaignMessageBase } from "./message-builder"
 import { decideSendFailure } from "./failure-policy"
 import { applyRecipientSent } from "./recipient-sent"
-import { failPendingCampaignsOfNumber } from "./number-removed"
+import { CAMPAIGN_NUMBER_INACTIVE_MESSAGE, CAMPAIGN_NUMBER_REMOVED_MESSAGE, DISPATCHING_STATUSES, failPendingCampaignsOfNumber, NUMBER_LOSS_MESSAGES } from "./number-removed"
+import { WHATSAPP_NOT_CONFIGURED, WHATSAPP_NUMBER_INACTIVE } from "@/features/whatsapp/constants"
 
 /**
  * Motor de disparo de campanhas (substitui o orquestrador do Sipal). Um TICK percorre as campanhas
@@ -69,7 +70,7 @@ async function acquireLease(campaignId: Types.ObjectId, owner: string, now: Date
     return (await Campaign.findOneAndUpdate(
         {
             _id: campaignId,
-            status: { $in: ["agendada", "em_disparo"] },
+            status: { $in: DISPATCHING_STATUSES },
             $or: [{ "disparo.lease": null }, { "disparo.lease.ate": { $lt: now } }, { "disparo.lease.owner": owner }],
         },
         { $set: { "disparo.lease": { owner, ate: new Date(now.getTime() + CAMPAIGN_LEASE_MS) } } },
@@ -144,6 +145,12 @@ async function processCampaign(leased: ICampaign, owner: string, deadline: numbe
     const result = { enviados: 0, falhas: 0 }
 
     const numberId = campaign.whatsappNumberId ? String(campaign.whatsappNumberId) : null
+    const loss = campaign.disparo?.motivoConclusao
+    if (loss === CAMPAIGN_NUMBER_INACTIVE_MESSAGE || loss === CAMPAIGN_NUMBER_REMOVED_MESSAGE) {
+        await failPendingCampaignsOfNumber(companyId, numberId, loss === CAMPAIGN_NUMBER_INACTIVE_MESSAGE ? "desativado" : "removido", now, campaign._id)
+        await releaseLease(campaign._id, owner)
+        return result
+    }
     const number: NumberCredentials | null = await loadNumber(companyId, numberId)
     if (!number || !number.ativo) {
         await releaseLease(campaign._id, owner)
@@ -199,6 +206,11 @@ async function processCampaign(leased: ICampaign, owner: string, deadline: numbe
     let limitacao: { motivo: string; desde: Date } | null = null
     let stop = false
     while (!stop && cursor <= now.getTime() && quota > 0 && Date.now() < deadline) {
+        const gate = await Campaign.updateOne(
+            { _id: campaign._id, companyId: campaign.companyId, status: "em_disparo", "disparo.lease.owner": owner, "disparo.motivoConclusao": { $nin: NUMBER_LOSS_MESSAGES } },
+            { $set: { "disparo.lease.ate": new Date(now.getTime() + CAMPAIGN_LEASE_MS) } },
+        )
+        if (!gate.matchedCount) break
         const recipient = await reserveNext(campaign, now)
         if (!recipient) break
         base ??= await buildCampaignBase(campaign, template.dto)
@@ -223,8 +235,8 @@ async function processCampaign(leased: ICampaign, owner: string, deadline: numbe
         if (sent.status === "sent") {
             const sentAt = clock()
             const updated = (await CampaignRecipient.findOneAndUpdate(
-                { _id: recipient._id, status: "pendente" },
-                { $set: { status: "enviado", providerMessageId: sent.providerMessageId, enviadoEm: sentAt, "envio.reservadoAte": null, "envio.tentativas": tentativas + 1, "envio.chave": key } },
+                { _id: recipient._id, companyId: campaign.companyId, $or: [{ status: "pendente" }, { status: "falha", "falha.code": { $in: [WHATSAPP_NUMBER_INACTIVE, WHATSAPP_NOT_CONFIGURED] } }] },
+                { $set: { status: "enviado", falha: null, providerMessageId: sent.providerMessageId, enviadoEm: sentAt, "envio.reservadoAte": null, "envio.tentativas": tentativas + 1, "envio.chave": key } },
                 { returnDocument: "after" },
             ).lean()) as ICampaignRecipient | null
             if (updated) await applyRecipientSent({ campaign, recipient: updated, providerMessageId: sent.providerMessageId, texto: renderFor(base, context.data), sentAt })
@@ -277,8 +289,10 @@ export async function runCampaignDispatchTick(options: DispatchTickOptions): Pro
     await dbConnect()
     const now = clock()
     const due = await Campaign.find({
-        status: { $in: ["agendada", "em_disparo"] },
-        "agenda.inicio": { $lte: now },
+        $and: [{ $or: [
+            { status: { $in: ["agendada", "em_disparo"] }, "agenda.inicio": { $lte: now } },
+            { status: { $in: DISPATCHING_STATUSES }, "disparo.motivoConclusao": { $in: NUMBER_LOSS_MESSAGES } },
+        ] }],
         $or: [{ "disparo.lease": null }, { "disparo.lease.ate": { $lt: now } }, { "disparo.lease.owner": owner }],
     })
         .select({ _id: 1 })

@@ -36,7 +36,7 @@ export interface CampaignCostDto {
     disponivel: boolean
     /** Motivo de não haver custo (ex.: ainda não enviou). */
     motivo: string | null
-    custo: number
+    custo: number | null
     moeda: string
     porCategoria: Array<{ categoria: string; entregues: number; volumeNumero: number; custoNumero: number; custo: number }>
     /** Valores da Meta ainda podem mudar (campanha em andamento ou encerrada há menos de 24 h). */

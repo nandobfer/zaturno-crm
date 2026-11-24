@@ -38,11 +38,11 @@ describe('pricing_analytics da Meta (ZC-37)', () => {
     })
   })
 
-  it('conta em crédito de parceiro (sem cost): custo 0 e o aviso; corpo inesperado não quebra', () => {
+  it('conta em crédito de parceiro (sem cost): custo desconhecido; corpo inesperado avisa', () => {
     const report = parsePricingAnalytics({ pricing_analytics: { data: [{ data_points: [{ start: 1793502000, pricing_category: 'MARKETING', volume: 4 }] }] } })
-    expect(report.points[0]).toMatchObject({ volume: 4, cost: 0 })
+    expect(report.points[0]).toMatchObject({ volume: 4, cost: null })
     expect(report.warnings).toEqual([PRICING_NO_COST_WARNING])
-    expect(parsePricingAnalytics('nada')).toEqual({ currency: null, points: [], warnings: [] })
+    expect(parsePricingAnalytics({ currency: 'BRL' })).toEqual({ currency: null, points: [], warnings: ['A Meta não retornou dados de cobrança suficientes.'] })
   })
 
   it('consulta a WABA com o token do número e os dígitos do número de exibição', async () => {

@@ -23,6 +23,7 @@ import {
 import { assertCanAdd, notifyTotalChanged } from "@/features/company-plan/services/plan-limits"
 import type { NumberActiveFormData, ReadReceiptFormData, WhatsAppNumberFormData } from "./schemas"
 import { numberTitle } from "./title"
+import { withNumberPlanSlot } from "./plan-slot"
 import type { WhatsAppNumberDto, WhatsAppNumberOptionDto } from "./types"
 
 /**
@@ -297,7 +298,7 @@ async function saveNumber(ctx: CompanyContext, input: WhatsAppNumberFormData, ex
         if (!saved) throw NUMBER_NOT_FOUND()
     } else {
         try {
-            const created = await WhatsAppNumber.create({ ...$set, companyId: new Types.ObjectId(ctx.companyId), ativo: true, createdBy: userId, confirmacaoLeitura: "nao_enviar", digitando: false })
+            const created = await withNumberPlanSlot(ctx.companyId, () => WhatsAppNumber.create({ ...$set, companyId: new Types.ObjectId(ctx.companyId), ativo: true, createdBy: userId, confirmacaoLeitura: "nao_enviar", digitando: false }))
             saved = created.toObject() as IWhatsAppNumber
         } catch (error) {
             // Corrida: o mesmo número cadastrado ao mesmo tempo (índice único por empresa + Phone ID).
@@ -342,12 +343,13 @@ export async function setCompanyNumberActive(ctx: CompanyContext, numberId: stri
     const existing = await loadDoc(ctx.companyId, numberId)
     const atual = existing.ativo !== false
     if (atual === input.ativo) return toNumberDto(existing)
-    if (input.ativo) await assertCanAdd(ctx.companyId, "numeros_whatsapp")
-    const updated = (await WhatsAppNumber.findOneAndUpdate(
-        { _id: existing._id, companyId: new Types.ObjectId(ctx.companyId) },
+    const write = async () => (await WhatsAppNumber.findOneAndUpdate(
+        { _id: existing._id, companyId: new Types.ObjectId(ctx.companyId), ativo: input.ativo ? false : { $ne: false } },
         { $set: { ativo: input.ativo, updatedBy: new Types.ObjectId(ctx.auth.userId) } },
         { returnDocument: "after" },
-    ).lean()) as IWhatsAppNumber
+    ).lean()) as IWhatsAppNumber | null
+    const updated = input.ativo ? await withNumberPlanSlot(ctx.companyId, write) : await write()
+    if (!updated) return toNumberDto(await loadDoc(ctx.companyId, numberId))
     invalidateAppSecretIndex()
     await recordAudit({
         companyId: ctx.companyId,

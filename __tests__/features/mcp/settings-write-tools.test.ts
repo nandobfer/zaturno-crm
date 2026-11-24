@@ -58,7 +58,10 @@ vi.mock('@/features/sales-agent/services/settings-service', async (importOrigina
 }))
 vi.mock('@/features/ai/server/agent-memory-service', async (importOriginal) => ({ ...(await importOriginal<object>()), createAgentMemory: mocks.createAgentMemory, listAgentMemories: mocks.listAgentMemories }))
 vi.mock('@/features/companies/services/company-service', async (importOriginal) => ({ ...(await importOriginal<object>()), updateCompany: mocks.updateCompany }))
-vi.mock('@/features/whatsapp/numbers/number-service', async (importOriginal) => ({ ...(await importOriginal<object>()), listCompanyNumbers: mocks.getCompanyNumber, createCompanyNumber: mocks.saveCompanyNumber }))
+vi.mock('@/features/whatsapp/numbers/number-service', async (importOriginal) => ({
+  ...(await importOriginal<object>()), listCompanyNumbers: mocks.getCompanyNumber, createCompanyNumber: mocks.saveCompanyNumber,
+  listNumberOptions: async () => [{ id: 'n1', titulo: 'Comercial', ativo: true }],
+}))
 vi.mock('@/features/goal-types/services/goal-type-service', async (importOriginal) => ({ ...(await importOriginal<object>()), updateGoalType: mocks.updateGoalType }))
 vi.mock('@/features/audience-presets/services/audience-preset-service', async (importOriginal) => ({ ...(await importOriginal<object>()), updateAudiencePreset: mocks.updateAudiencePreset }))
 vi.mock('@/features/custom-fields/services/custom-field-service', async (importOriginal) => ({ ...(await importOriginal<object>()), updateCustomField: mocks.updateCustomField }))
@@ -198,6 +201,15 @@ beforeEach(() => {
 })
 
 describe('ZC-28: catálogo das ferramentas de configuração', () => {
+  it('assistente lista opções de envio com acesso ao Atendimento, sem permissão de configuração', async () => {
+    mocks.auth = linkedOnly(['conversations.view', 'conversations.send_template'])
+    const allowed = await call('whatsapp_numeros_envio_listar', {}, assistant)
+    expect(allowed.ok, allowed.text).toBe(true)
+    expect(allowed.data).toEqual({ numbers: [{ id: 'n1', titulo: 'Comercial', ativo: true }] })
+    expect((await call('configuracoes_whatsapp_numeros', {}, assistant)).ok).toBe(false)
+    mocks.auth = linkedOnly([])
+    expect((await call('whatsapp_numeros_envio_listar', {}, assistant)).ok).toBe(false)
+  })
   it('metadados fixos de cada ferramenta nova (nome, risco, permissões, rota) e todas no domínio configuracoes', () => {
     expect(NEW_TOOLS.map((item) => [item.name, item.risco, item.permissoes.join(','), rotaOf(item)])).toEqual(EXPECTED)
     for (const item of NEW_TOOLS) expect(item.dominio, item.name).toBe('configuracoes')
