@@ -2,7 +2,7 @@
 
 As memórias do Agente Atendente (global, por empresa e por contato) ficam no **Engramind** (ZC-2), a
 rede de memórias usada também pelo Opex e pelo dndicas, consumida pela lib `@engramind/client`
-(0.13.1) no **modo app**. O Engramind é a **fonte de verdade**; o Mongo guarda só a integração, o
+(0.14.0) no **modo app**. O universo de memórias da lib (ZC-36) usa o `@xyflow/react` (dependência peer). O Engramind é a **fonte de verdade**; o Mongo guarda só a integração, o
 cache do contexto, o estado de saúde e a fila de pendências. Nada do Engramind é chamado do
 navegador.
 
@@ -191,7 +191,8 @@ contagem de ativas e `hideWhenEmpty` — e `bare` — só o universo, dentro do 
   módulo: **uma tela monta um escopo só**.
 - **Proxy por escopo** (`server/scoped-proxy.ts` + `server/agent-memory-scopes.ts`): o navegador nunca escolhe
   canais. O escopo vem do caminho; o servidor resolve a empresa do slug (404 genérica), a sessão, as permissões e o
-  escopo de dados (cliente/conversa no escopo; administração exige `companyAccess = "all"`) e monta os canais. Lista
+  escopo de dados (cliente/conversa no escopo; administração exige `companyAccess = "all"` além de
+  `integrations.ai.view`/`.edit` — decisão aprovada no plano da ZC-36, a mesma regra das memórias globais do MCP) e monta os canais. Lista
   fechada de operações (`matchProxyRoute` da lib, modo `app`):
   - estrutura montada pelo servidor: `agents` (só o agente do escopo), `subscriptions` (uma exata por canal do
     escopo, sem os `reaches` dos prefixos, que listariam outras empresas) e `channels` (os do escopo, lidos com o

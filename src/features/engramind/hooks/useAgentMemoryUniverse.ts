@@ -42,6 +42,10 @@ export function agentMemorySource(basePath: string): EngramindDataSource {
     }
 }
 
+/** Similares ainda calculando no servidor: a tela pede de novo a cada 4 s até completar. */
+export const RELATED_POLL_MS = 4_000
+export const relatedRefetchInterval = (data: { pending?: boolean } | undefined): number | false => (data?.pending ? RELATED_POLL_MS : false)
+
 export const agentMemoryKeys = {
     labels: ["engramind", "labels"] as const,
     related: ["engramind", "related-memories"] as const,
@@ -69,7 +73,7 @@ export function useAgentMemoryRelated(source: EngramindDataSource, enabled: bool
         enabled,
         staleTime: 5 * 60_000,
         retry: 1,
-        refetchInterval: (current) => (current.state.data?.pending ? 4_000 : false),
+        refetchInterval: (current) => relatedRefetchInterval(current.state.data),
     })
     const map = useMemo<RelatedMap | undefined>(() => (query.data ? new Map(Object.entries(query.data.related)) : undefined), [query.data])
     return { ...query, map }

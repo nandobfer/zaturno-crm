@@ -205,7 +205,23 @@ describe('webhook', () => {
     const m2 = env.fake.seedMemory(`zaturno/empresas/${A}`, 'Segunda memória.')
     env.fake.state.similar.set(m1, [{ id: m2, channel: `zaturno/empresas/${A}`, score: 0.8 }])
     await handleWebhook(request({ id: 'ev6', type: 'memory.created', channel: `zaturno/empresas/${A}`, memory_ids: [m1] }))
-    expect(env.collections.related.rows.find((row) => row._id === m1)).toMatchObject({ companyId: A, related: [{ id: m2, score: 0.8 }] })
+    await vi.waitFor(() => expect(env.collections.related.rows.find((row) => row._id === m1)).toMatchObject({ companyId: A, related: [{ id: m2, score: 0.8 }] }))
+  })
+
+  it('o aviso às telas e a resposta não esperam o recálculo das similares (ZC-36)', async () => {
+    env.values.agentToken = env.fake.provisionAgent()
+    const ids = Array.from({ length: 8 }, (_, index) => env.fake.seedMemory(`zaturno/empresas/${A}`, `Memória em lote ${index}.`))
+    env.fake.state.delayMs = 400
+    const started = Date.now()
+    const res = await handleWebhook(request({ id: 'ev7', type: 'memory.updated', channel: `zaturno/empresas/${A}`, memory_ids: ids }))
+    expect(res.status).toBeLessThan(300)
+    expect(Date.now() - started).toBeLessThan(400)
+    expect(mocks.publishCompanyEvent).toHaveBeenCalledWith({ companyId: A, filialId: null, event: 'sales-agent-memories-updated', payload: {} })
+    expect(env.collections.related.rows).toHaveLength(0)
+    // Depois, em segundo plano, as similares entram no cache e as telas são avisadas de novo.
+    await vi.waitFor(() => expect(env.collections.related.rows).toHaveLength(8), { timeout: 3000 })
+    await vi.waitFor(() => expect(mocks.publishCompanyEvent).toHaveBeenCalledTimes(2))
+    env.fake.state.delayMs = 0
   })
 })
 
