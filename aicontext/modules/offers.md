@@ -63,8 +63,10 @@ unidade (padrão `un`), preços (`precos[]`), origem, campos personalizados (`ca
     (`activeBasePriceIssue`, `.superRefine` do `productInputSchema`). O campo do formulário (`MoneyInput
     allowEmpty`) começa em R$ 0,00 no produto novo (decisão do dono: salvar sem digitar cadastra o
     produto grátis; a dica diz "R$ 0,00 = grátis"). Apagar todos os dígitos deixa o campo **vazio** =
-    sem preço, recusado com "Informe o preço" no produto **ativo** (no inativo, vazio segue como R$ 0,00,
-    como antes: editar só o nome não pede preço); produto salvo sem preço abre com o campo vazio
+    sem preço, recusado com "Informe o preço do produto ativo (R$ 0,00 = grátis)" no produto **ativo**. No
+    **inativo**, vazio vai como `preco: null` (aceito pelo `productInputSchema` só no inativo) e o servidor
+    não grava preço (`createProduct` sem linha; `updateProduct` mantém `precos`): o produto continua sem
+    preço, nunca vira grátis sem decisão; produto salvo sem preço abre com o campo vazio
     (`toProductForm` lê `precoUf.valor`, não `preco`). Seletores que só têm `ProductOptionDto` mostram o
     à vista de Todas as UFs pela linha do tempo (`allUfsPriceOn(precosBase)`): "Grátis" ou "sem preço". Sem preço (API com `preco` nulo, planilha em branco sem preço atual, API de entrada sem o
     à vista de Todas as UFs) recusa com "Informe o preço do produto ativo (R$ 0,00 = grátis)" (ou

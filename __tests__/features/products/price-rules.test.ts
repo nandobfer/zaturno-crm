@@ -23,7 +23,10 @@ describe('produto grátis: R$ 0,00 é preço (ZC-35)', () => {
     expect(productInputSchema.safeParse(product()).success).toBe(true)
     expect(productInputSchema.safeParse(product({ ativo: false })).success).toBe(true)
     expect(productInputSchema.safeParse(product({ preco: 10 })).success).toBe(true)
-    expect(issues(productInputSchema.safeParse(product({ preco: null })))).toEqual([['preco', 'Informe o preço']])
+    expect(issues(productInputSchema.safeParse(product({ preco: null })))).toEqual([['preco', ACTIVE_PRICE_MESSAGE]])
+    // Inativo sem preço (null) é aceito: o servidor não grava preço (não vira grátis).
+    expect(productInputSchema.safeParse(product({ preco: null, ativo: false })).success).toBe(true)
+    expect(issues(productInputSchema.safeParse(product({ preco: undefined })))).toEqual([['preco', 'Informe o preço']])
     expect(issues(productInputSchema.safeParse(product({ preco: -1, ativo: false })))).toEqual([['preco', 'O preço não pode ser negativo']])
   })
 

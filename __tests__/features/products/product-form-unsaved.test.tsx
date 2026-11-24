@@ -110,11 +110,11 @@ describe('produto com alterações não salvas (#59)', () => {
     expect(preco.value).toBe('')
     await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar' }).hasAttribute('disabled')).toBe(false))
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
-    expect(await screen.findByText('Informe o preço')).toBeTruthy()
+    expect(await screen.findByText('Informe o preço do produto ativo (R$ 0,00 = grátis)')).toBeTruthy()
     expect(mocks.save).not.toHaveBeenCalled()
   })
 
-  it('produto inativo salvo sem preço: editar só o nome salva sem pedir preço (como antes)', async () => {
+  it('produto inativo salvo sem preço: editar só o nome salva sem pedir preço e continua sem preço (null, não grátis)', async () => {
     mocks.save.mockResolvedValue({ ...PRODUCT, ativo: false, nome: 'Pneu inativo revisado' })
     const inativo = { ...PRODUCT, ativo: false, preco: 0, precoUf: { uf: '*', valor: null, propria: false, proximo: null } } as unknown as ProductDto
     render(<ProductForm product={inativo} defs={[]} />)
@@ -122,8 +122,8 @@ describe('produto com alterações não salvas (#59)', () => {
     typeName('Pneu inativo revisado')
     await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar' }).hasAttribute('disabled')).toBe(false))
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
-    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ nome: 'Pneu inativo revisado', ativo: false, preco: 0 })))
-    expect(screen.queryByText('Informe o preço')).toBeNull()
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ nome: 'Pneu inativo revisado', ativo: false, preco: null })))
+    expect(screen.queryByText(/Informe o preço/)).toBeNull()
   })
 
   it('critério 3 (ZC-35): produto salvo sem preço abre com o campo vazio (não R$ 0,00) e só salva com o preço informado', async () => {
@@ -134,7 +134,7 @@ describe('produto com alterações não salvas (#59)', () => {
     typeName('Pneu 295 revisado')
     await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar' }).hasAttribute('disabled')).toBe(false))
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
-    expect(await screen.findByText('Informe o preço')).toBeTruthy()
+    expect(await screen.findByText('Informe o preço do produto ativo (R$ 0,00 = grátis)')).toBeTruthy()
     expect(mocks.save).not.toHaveBeenCalled()
   })
 

@@ -5,7 +5,10 @@ import { STOCK_FILTER_STATUSES } from "@/features/stock/constants"
 import { ALL_UFS, BASE_CONDITION } from "./pricing"
 import { activeBasePriceIssue } from "./price-rules"
 
-/** Cadastro de produto (mesmo schema na API e no formulário). Produto ativo precisa de preço; R$ 0,00 = grátis (ZC-35). */
+/**
+ * Cadastro de produto (mesmo schema na API e no formulário). Produto ativo precisa de preço; R$ 0,00 =
+ * grátis (ZC-35). `preco: null` = sem preço, aceito só no inativo: não grava preço (mantém os atuais).
+ */
 export const productInputSchema = z
     .object({
     sku: z.string().trim().min(1, "Informe o SKU").max(60, "Máximo de 60 caracteres").regex(/^\S+$/, "O SKU não pode ter espaços"),
@@ -13,7 +16,7 @@ export const productInputSchema = z
     descricao: z.string().trim().max(2000, "Máximo de 2.000 caracteres"),
     categoria: z.string().trim().max(60, "Máximo de 60 caracteres"),
     unidade: z.string().trim().min(1, "Informe a unidade").max(10, "Máximo de 10 caracteres"),
-    preco: z.number({ message: "Informe o preço" }).min(0, "O preço não pode ser negativo").max(1_000_000_000, "Preço muito alto"),
+    preco: z.number({ message: "Informe o preço" }).min(0, "O preço não pode ser negativo").max(1_000_000_000, "Preço muito alto").nullable(),
     ativo: z.boolean(),
     /** Campos personalizados do produto (`{ chave: valor }`): validados no servidor contra os campos da empresa. */
     campos: z.record(z.string(), z.unknown()).optional(),
