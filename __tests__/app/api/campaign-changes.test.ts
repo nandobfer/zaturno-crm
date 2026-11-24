@@ -34,6 +34,8 @@ vi.mock('@/features/users/services/user-display-names', () => ({ userDisplayName
 vi.mock('@/features/campaigns/services/audience-service', () => ({ computeAudience: mocks.audience, audienceScope: vi.fn(async () => ({ filiais: null, vendedores: null })) }))
 vi.mock('@/features/campaigns/services/campaign-template-service', () => ({ assertCampaignTemplate: mocks.assertTemplate }))
 vi.mock('@/features/campaigns/services/channel-limit-service', () => ({ getChannelLimit: mocks.channelLimit }))
+// Número de envio da campanha (ZC-37): o único ativo da empresa.
+vi.mock('@/features/whatsapp/numbers/credentials', () => ({ WHATSAPP_NUMBER_REQUIRED: 'WHATSAPP_NUMBER_REQUIRED', requireCompanyNumber: vi.fn(async () => ({ id: 'cccccccccccccccccccccccc', ativo: true })) }))
 vi.mock('@/features/goal-types/services/goal-type-service', () => ({ goalTypesByIds: vi.fn(async () => new Map()) }))
 vi.mock('@/lib/db/models/Lead', () => ({ Lead: { aggregate: vi.fn(async () => []) } }))
 vi.mock('@/lib/db/models/Client', () => ({ Client: { find: () => chain([{ _id: 'b1b1b1b1b1b1b1b1b1b1b1b1', vendedorId: null }]) } }))

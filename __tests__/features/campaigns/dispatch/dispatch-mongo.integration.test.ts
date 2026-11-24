@@ -17,7 +17,7 @@ vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: vi.fn() }))
 vi.mock('@/lib/pusher/channels', () => ({ publishCompanyEvent: vi.fn() }))
-vi.mock('@/features/whatsapp/numbers/credentials', () => ({ loadCompanyNumber: vi.fn(async () => mocks.number) }))
+vi.mock('@/features/whatsapp/numbers/credentials', async () => (await import('../../../helpers/whatsapp-numbers')).numberCredentialsMock(() => mocks.number as never))
 vi.mock('@/features/whatsapp/idempotency/send-attempts', () => ({ templateRecipientsLast24h: vi.fn(async () => 0) }))
 vi.mock('@/features/whatsapp/templates/template-service', () => ({ findApprovedCompanyTemplate: vi.fn(async () => ({ dto: { templateId: 't1' }, number: {} })) }))
 vi.mock('@/features/whatsapp/outbound', () => ({ sendOutbound: mocks.sendOutbound }))
@@ -38,7 +38,7 @@ import { Campaign } from '@/lib/db/models/Campaign'
 import { CampaignRecipient } from '@/lib/db/models/CampaignRecipient'
 import { runCampaignDispatchTick } from '@/features/campaigns/dispatch/engine'
 import { cancelPendingRecipients } from '@/features/campaigns/dispatch/actions'
-import { failPendingCampaignsWithoutNumber } from '@/features/campaigns/dispatch/number-removed'
+import { failPendingCampaignsOfNumber } from '@/features/campaigns/dispatch/number-removed'
 import { backfillRecipientSendState } from '@/lib/db/migrations/campaign-recipient-send-state'
 
 const companyId = new Types.ObjectId()
@@ -93,7 +93,8 @@ describe.skipIf(!URI)('motor de disparo no MongoDB real', () => {
   it('abortar cancela os pendentes e remover o número falha os pendentes, sem erro do Mongo', async () => {
     expect(await cancelPendingRecipients(String(companyId), { _id: campaignId, companyId } as never)).toBe(2)
     await seed()
-    expect(await failPendingCampaignsWithoutNumber(String(companyId), NOW)).toBe(1)
+    // Campanha gravada sem número (antes dos vários números, ZC-37): `null` casa com o campo ausente no Mongo.
+    expect(await failPendingCampaignsOfNumber(String(companyId), null, 'removido', NOW)).toBe(1)
     expect(await CampaignRecipient.countDocuments({ status: 'falha', 'falha.code': 'WHATSAPP_NOT_CONFIGURED' })).toBe(2)
     expect((await Campaign.findById(campaignId).lean())?.status).toBe('concluida')
   })

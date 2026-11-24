@@ -34,16 +34,19 @@ interface SubmitChecksInput {
  * com dados da oferta numa campanha sem oferta e previsão de término dos envios depois da data fim.
  */
 export function useSubmitChecks({ control, audience, enabled, issues, change = null }: SubmitChecksInput) {
-    const [offerId, oferta, template, inicio, periodo, agenda, segmento] = useWatch({ control, name: ["offerId", "oferta", "template", "agenda.inicio", "periodo", "agenda", "segmento.filiais"] })
+    const [offerId, oferta, template, inicio, periodo, agenda, segmento, numberId] = useWatch({
+        control,
+        name: ["offerId", "oferta", "template", "agenda.inicio", "periodo", "agenda", "segmento.filiais", "whatsappNumberId"],
+    })
     const modo = oferta?.modo ?? "oferta"
     const offer = useOffer(modo === "oferta" ? offerId : null)
     const priceUfs = useCampaignPriceUfs(segmento ?? "todas", offer.data)
     // Oferta ativa sem nenhum produto com preço final nas UFs da campanha (#132; R$ 0,00 = brinde, ZC-35).
     const offerWithoutPrice = Boolean(offer.data && priceUfs && isSelectableOffer(offer.data) && sellableOfferItems(offer.data.itens, priceUfs.ufs, periodFromForm(offer.data.vigenciaDias), todayBrasilia()).length === 0)
-    const channel = useChannelLimit(enabled)
+    const channel = useChannelLimit(numberId ?? null, enabled)
     // Instante fixo da tela: a prévia do término na alteração parte de "agora" sem refazer a cada render.
     const [now] = useState(() => new Date())
-    const schedule = usePlanWithChannelLimit({ inicio: change ? now : agenda?.inicio, janela: agenda?.janela ?? { de: "08:30", ate: "17:30" }, porMinuto: Number(agenda?.porMinuto ?? 8), total: change ? change.pendentes : audience.contatos })
+    const schedule = usePlanWithChannelLimit({ inicio: change ? now : agenda?.inicio, janela: agenda?.janela ?? { de: "08:30", ate: "17:30" }, porMinuto: Number(agenda?.porMinuto ?? 8), total: change ? change.pendentes : audience.contatos, numberId: numberId ?? null })
     const endIssue = change ? periodEndIssue(periodo?.fim, periodo?.inicio) : null
     const period = change ? (endIssue ? [endIssue] : []) : periodIssues({ periodo, agendaInicio: toStartDate(inicio) })
     const checkOffer = !change || change.offerChanged
@@ -59,7 +62,7 @@ export function useSubmitChecks({ control, audience, enabled, issues, change = n
         !change && !toStartDate(inicio) ? { message: "Defina a data de início dos envios na etapa Agenda.", step: "agenda" as const, field: "agenda.inicio" } : null,
         !change && audience.contatos === 0 ? { message: "O público está vazio: ajuste o segmento.", step: "segmento" as const } : null,
         !change && channel.isError ? { message: "Não foi possível obter o limite de 24 h do número de envio na Meta.", step: "agenda" as const } : null,
-        !change && channel.isPending && !channel.isError ? { message: "Consultando o limite de 24 h do número de envio na Meta…", step: null } : null,
+        !change && numberId && channel.isPending && !channel.isError ? { message: "Consultando o limite de 24 h do número de envio na Meta…", step: null } : null,
     ].filter((item): item is SubmitBlocker => Boolean(item))
 
     const warnings: SubmitBlocker[] = [

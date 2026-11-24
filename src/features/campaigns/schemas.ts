@@ -223,6 +223,8 @@ const campaignFields = z.object({
     segmento: segmentSchema,
     oferta: campaignOfferSchema,
     offerId: objectId.nullable(),
+    /** Número de WhatsApp de envio (etapa WhatsApp, ZC-37); fixo a partir da aprovação. */
+    whatsappNumberId: objectId.nullable(),
     template: campaignTemplateSchema.nullable(),
     periodo: campaignPeriodSchema,
     agenda: z
@@ -253,6 +255,7 @@ export const campaignInputSchema = campaignFields.extend({
     metas: metasSchema.default([]),
     oferta: campaignOfferSchema.default({ modo: "oferta", productIds: [] }),
     periodo: campaignPeriodSchema.default({ inicio: null, fim: null }),
+    whatsappNumberId: objectId.nullable().default(null),
 })
 export type CampaignInput = z.input<typeof campaignInputSchema>
 export type CampaignData = z.output<typeof campaignInputSchema>
@@ -288,6 +291,7 @@ export const DEFAULT_CAMPAIGN: CampaignInput = {
     segmento: { filiais: "todas", filtros: {} },
     oferta: { modo: "oferta", productIds: [] },
     offerId: null,
+    whatsappNumberId: null,
     template: null,
     periodo: { inicio: null, fim: null },
     agenda: { inicio: null, janela: { ...DEFAULT_WINDOW }, porMinuto: DEFAULT_RATE },

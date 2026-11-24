@@ -42,7 +42,10 @@ const template = (over: Record<string, unknown> = {}) => ({
 const templates = (list = [template(), template({ templateId: 'tpl-2', name: 'boas_vindas', body: { text: 'Bem-vindo!' } })]) =>
   ({ registrationId: 'reg-1', isGlobalWaba: false, numero: 'Acme Vendas', templates: list, lastSyncedAt: null, syncError: null })
 
+/** Números ativos da empresa (ZC-37): com um só, ele vem escolhido na campanha nova. */
+const NUMBER = { id: 'abababababababababababab', wabaId: 'w1', titulo: 'Acme Vendas', verifiedName: 'Acme', displayPhoneNumber: '+55 41 4000-0000', ativo: true, situacao: 'conectada' }
 function routeGet(url: string) {
+  if (url.endsWith('/whatsapp-numbers')) return ok({ numbers: [NUMBER] })
   if (url.endsWith('/offers')) return ok({ items: [], total: 0, tipos: [], ultimaCarga: null })
   if (url.endsWith('/campaigns/whatsapp-templates')) return ok(templates())
   if (url.endsWith('/campaigns/channel-limit')) return ok({ registrationId: 'reg-1', numero: 'Acme Vendas', tier: 'TIER_1K', limite: 1000 })
@@ -57,7 +60,7 @@ const scheduled = (): CampaignDetailDto => ({
   disparo: {
     iniciadoEm: null, concluidoEm: null, leads: 0,
   },
-  submetidaPor: null, criadaEm: '2026-09-01T00:00:00Z', input: { ...DEFAULT_CAMPAIGN, nome: 'Safra' },
+  submetidaPor: null, criadaEm: '2026-09-01T00:00:00Z', input: { ...DEFAULT_CAMPAIGN, nome: 'Safra', whatsappNumberId: 'abababababababababababab' },
   exclusoes: { foraFiliais: 0, foraLista: 0, foraFiltros: 0, semWhatsapp: 1, optOut: 1 }, plano: null, templateEnviado: 'oferta_safra', textoEnviado: 'Olá [Razão social]',
   aprovacao: [], historico: [], regras: '', statusGravado: 'agendada', podeEditar: true, motivoBloqueioEdicao: null,
 })
@@ -121,6 +124,9 @@ describe('CampaignWizard', { timeout: 15_000 }, () => {
   it('sem o limite de 24 h do número na Meta a submissão fica travada e a pendência leva à Agenda', async () => {
     mocks.get.mockImplementation((url: string) => (url.endsWith('/campaigns/channel-limit') ? Promise.reject(new Error('meta')) : routeGet(url)))
     renderWizard(null)
+    // ZC-37: o limite é o do número de envio, escolhido (o único ativo) ao abrir a etapa WhatsApp.
+    fireEvent.click(screen.getByRole('button', { name: 'Etapa 3: WhatsApp' }))
+    await screen.findByRole('button', { name: 'oferta_safra' })
     fireEvent.click(screen.getByRole('button', { name: 'Etapa 5: Confirmar' }))
     const pending = await screen.findByRole('button', { name: /Não foi possível obter o limite de 24 h/ })
     expect((screen.getByRole('button', { name: /Submeter para aprovação/ }) as HTMLButtonElement).disabled).toBe(true)
@@ -263,6 +269,7 @@ describe('CampaignWizard', { timeout: 15_000 }, () => {
       input: {
         ...DEFAULT_CAMPAIGN,
         nome: 'Safra',
+        whatsappNumberId: 'abababababababababababab',
         template: {
           templateId: 'tpl-1', nome: 'oferta_safra', idioma: 'pt_BR', categoria: 'MARKETING' as const, midiaCabecalho: null,
           variaveis: { 'body.1': { tipo: 'contato' as const, campo: 'primeiroNome', seVazio: 'cliente' }, 'body.2': { tipo: 'campanha' as const, campo: 'nome' } },
@@ -328,6 +335,30 @@ describe('CampaignWizard', { timeout: 15_000 }, () => {
     }
   })
 
+  it('ZC-37: número de envio na etapa WhatsApp; trocar para outra WABA limpa o template com aviso, na mesma WABA mantém', async () => {
+    const OTHER = { ...NUMBER, id: 'cdcdcdcdcdcdcdcdcdcdcdcd', titulo: 'Pós-venda', wabaId: 'w2' }
+    const SAME = { ...NUMBER, id: 'efefefefefefefefefefefef', titulo: 'Comercial', wabaId: 'w1' }
+    mocks.get.mockImplementation((url: string) => (url.endsWith('/whatsapp-numbers') ? ok({ numbers: [NUMBER, SAME, OTHER] }) : routeGet(url)))
+    const draft: CampaignDetailDto = {
+      ...scheduled(),
+      status: 'rascunho',
+      statusGravado: 'rascunho',
+      disparo: scheduled().disparo,
+      input: { ...DEFAULT_CAMPAIGN, nome: 'Safra', whatsappNumberId: NUMBER.id, template: { templateId: 'tpl-2', nome: 'boas_vindas', idioma: 'pt_BR', categoria: 'MARKETING', variaveis: {}, midiaCabecalho: null } },
+    }
+    renderWizard(draft)
+    fireEvent.click(screen.getByRole('button', { name: 'Etapa 3: WhatsApp' }))
+    const picker = await screen.findByRole('radiogroup', { name: 'Número de envio' })
+    expect(picker).toBeTruthy()
+    fireEvent.click(screen.getByRole('radio', { name: /^Comercial/ }))
+    expect(screen.queryByText(/é de outra conta do WhatsApp/)).toBeNull()
+    expect(await screen.findByRole('button', { name: 'boas_vindas' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('radio', { name: /^Pós-venda/ }))
+    expect(await screen.findByText(/O template “boas_vindas” é de outra conta do WhatsApp/)).toBeTruthy()
+    // As templates da WABA do novo número são pedidas com o número na consulta.
+    await waitFor(() => expect(mocks.get.mock.calls.some(([url, config]) => String(url).endsWith('/campaigns/whatsapp-templates') && JSON.stringify(config ?? {}).includes(OTHER.id))).toBe(true))
+  })
+
   it('campanha salva completa: etapas concluídas desde a abertura e "Tudo pronto para submeter"', async () => {
     const complete: CampaignDetailDto = {
       ...scheduled(),
@@ -337,6 +368,7 @@ describe('CampaignWizard', { timeout: 15_000 }, () => {
       input: {
         ...DEFAULT_CAMPAIGN,
         nome: 'Safra 2030',
+        whatsappNumberId: 'abababababababababababab',
         oferta: { modo: 'nenhuma', productIds: [] },
         template: { templateId: 'tpl-2', nome: 'boas_vindas', idioma: 'pt_BR', categoria: 'MARKETING', variaveis: {}, midiaCabecalho: null },
         periodo: { inicio: '2030-01-07', fim: '2030-01-31' },

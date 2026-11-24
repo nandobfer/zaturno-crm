@@ -7,6 +7,7 @@ type Stored = Record<string, any>
 
 const COMPANY = 'a0a0a0a0a0a0a0a0a0a0a0a0'
 const CAMPAIGN = 'c0c0c0c0c0c0c0c0c0c0c0c0'
+const NUMBER = 'd0d0d0d0d0d0d0d0d0d0d0d0'
 const NOW = new Date('2026-11-18T15:00:00Z') // quarta, 12:00 em Brasília
 
 const mocks = vi.hoisted(() => ({
@@ -33,7 +34,7 @@ vi.mock('@/lib/db/models/WhatsAppNumber', () => ({ WhatsAppNumber: { findById: (
 vi.mock('@/lib/db/models/WhatsAppSendAttempt', () => ({
   WhatsAppSendAttempt: { findOne: (filter: { idempotencyKey: string }) => ({ select: () => ({ lean: async () => (mocks.metaCodes.has(filter.idempotencyKey) ? { result: { metaCode: mocks.metaCodes.get(filter.idempotencyKey) } } : null) }) }) },
 }))
-vi.mock('@/features/whatsapp/numbers/credentials', () => ({ loadCompanyNumber: vi.fn(async () => mocks.number) }))
+vi.mock('@/features/whatsapp/numbers/credentials', async () => (await import('../../../helpers/whatsapp-numbers')).numberCredentialsMock(() => mocks.number as never))
 vi.mock('@/features/whatsapp/idempotency/send-attempts', () => ({ templateRecipientsLast24h: vi.fn(async () => mocks.used24h) }))
 vi.mock('@/features/whatsapp/templates/template-service', () => ({ findApprovedCompanyTemplate: vi.fn(async () => mocks.template) }))
 vi.mock('@/features/whatsapp/outbound', () => ({ sendOutbound: mocks.sendOutbound }))
@@ -56,7 +57,7 @@ import { consumeCampaignDispatch } from '@/features/campaigns/dispatch/plan-quot
 import { PlanLimitError } from '@/features/company-plan/services/plan-limits'
 
 const campaign = (over: Record<string, unknown> = {}) => ({
-  _id: CAMPAIGN, companyId: COMPANY, status: 'agendada', template: { templateId: 't1', nome: 'promo', idioma: 'pt_BR' },
+  _id: CAMPAIGN, companyId: COMPANY, whatsappNumberId: NUMBER, status: 'agendada', template: { templateId: 't1', nome: 'promo', idioma: 'pt_BR' },
   agenda: { inicio: new Date('2026-11-18T12:00:00Z'), janela: { de: '08:30', ate: '17:30' }, porMinuto: 20 },
   disparo: { iniciadoEm: null, lease: null, cursorEnvio: null, pausa: null, limitacao: null }, ...over,
 })
@@ -71,7 +72,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.campaigns = collection([campaign()])
   mocks.recipients = collection([recipient(1), recipient(2), recipient(3)])
-  mocks.number = { id: 'n1', companyId: COMPANY, wabaId: 'w1', phoneNumberId: 'p1' }
+  mocks.number = { id: NUMBER, companyId: COMPANY, wabaId: 'w1', phoneNumberId: 'p1', ativo: true }
   mocks.stored = { limiteTier: 'TIER_1K', qualidade: 'GREEN' }
   mocks.used24h = 0
   mocks.template = { dto: { templateId: 't1' }, number: {} }
@@ -85,7 +86,8 @@ describe('motor de disparo de campanhas', () => {
     const result = await tick()
     expect(result).toEqual({ campanhas: 1, enviados: 3, falhas: 0 })
     expect(mocks.sendOutbound.mock.calls.map(([input]) => input.idempotencyKey)).toEqual([1, 2, 3].map((n) => `campaign:${CAMPAIGN}:${recipient(n)._id}:0`))
-    expect(mocks.sendOutbound.mock.calls[0]![0]).toMatchObject({ companyId: COMPANY, to: '5541999990000', correlationId: CAMPAIGN })
+    // ZC-37: o envio sai pelo número de envio da campanha.
+    expect(mocks.sendOutbound.mock.calls[0]![0]).toMatchObject({ companyId: COMPANY, to: '5541999990000', correlationId: CAMPAIGN, whatsappNumberId: NUMBER })
     expect(recipientsByStatus('enviado').map((doc) => doc.providerMessageId)).toEqual(['wamid.1', 'wamid.2', 'wamid.3'])
     expect(mocks.applyRecipientSent).toHaveBeenCalledTimes(3)
     expect(stored().status).toBe('concluida')
@@ -183,14 +185,33 @@ describe('motor de disparo de campanhas', () => {
     expect(mocks.sendOutbound).not.toHaveBeenCalled()
   })
 
-  it('empresa sem número: pendentes falham com "não configurado" e a campanha conclui', async () => {
+  it('número de envio da campanha removido: pendentes falham com "não configurado" e a campanha conclui', async () => {
     mocks.number = null
     await tick()
     expect(mocks.sendOutbound).not.toHaveBeenCalled()
     expect(recipientsByStatus('falha')).toHaveLength(3)
-    expect(recipientsByStatus('falha')[0]).toMatchObject({ falha: { code: 'WHATSAPP_NOT_CONFIGURED', motivo: 'O WhatsApp não está configurado para esta empresa.' } })
+    expect(recipientsByStatus('falha')[0]).toMatchObject({ falha: { code: 'WHATSAPP_NOT_CONFIGURED', motivo: 'O número de envio da campanha foi removido.' } })
     expect(stored().status).toBe('concluida')
-    expect(stored().disparo.motivoConclusao).toBe('O WhatsApp não está configurado para esta empresa.')
+    expect(stored().disparo.motivoConclusao).toBe('O número de envio da campanha foi removido.')
+  })
+
+  it('ZC-37: número de envio da campanha desativado: pendentes falham com WHATSAPP_NUMBER_INACTIVE e a campanha conclui', async () => {
+    mocks.number = { id: NUMBER, companyId: COMPANY, wabaId: 'w1', phoneNumberId: 'p1', ativo: false }
+    await tick()
+    expect(mocks.sendOutbound).not.toHaveBeenCalled()
+    expect(recipientsByStatus('falha')[0]).toMatchObject({ falha: { code: 'WHATSAPP_NUMBER_INACTIVE', motivo: 'O número de envio da campanha foi desativado.' } })
+    expect(stored()).toMatchObject({ status: 'concluida', disparo: { motivoConclusao: 'O número de envio da campanha foi desativado.' } })
+  })
+
+  it('ZC-37: falhar os pendentes de um número não mexe nas campanhas de outro número', async () => {
+    const { failPendingCampaignsOfNumber } = await import('@/features/campaigns/dispatch/number-removed')
+    const OTHER = 'e0e0e0e0e0e0e0e0e0e0e0e0'
+    mocks.campaigns = collection([campaign({ whatsappNumberId: OTHER })])
+    expect(await failPendingCampaignsOfNumber(COMPANY, NUMBER, 'desativado', NOW)).toBe(0)
+    expect(recipientsByStatus('pendente')).toHaveLength(3)
+    expect(stored().status).toBe('agendada')
+    expect(await failPendingCampaignsOfNumber(COMPANY, OTHER, 'desativado', NOW)).toBe(1)
+    expect(recipientsByStatus('falha')).toHaveLength(3)
   })
 
   it('template deixou de estar aprovado: pausa com TEMPLATE_DISABLED antes de enviar', async () => {

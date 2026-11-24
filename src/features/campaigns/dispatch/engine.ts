@@ -10,7 +10,7 @@ import { WhatsAppNumber } from "@/lib/db/models/WhatsAppNumber"
 import { WhatsAppSendAttempt } from "@/lib/db/models/WhatsAppSendAttempt"
 import { loggerFor, logger } from "@/lib/logger"
 import { publishCompanyEvent } from "@/lib/pusher/channels"
-import { loadCompanyNumber, type NumberCredentials } from "@/features/whatsapp/numbers/credentials"
+import { loadNumber, type NumberCredentials } from "@/features/whatsapp/numbers/credentials"
 import { templateRecipientsLast24h } from "@/features/whatsapp/idempotency/send-attempts"
 import { findApprovedCompanyTemplate } from "@/features/whatsapp/templates/template-service"
 import { sendOutbound } from "@/features/whatsapp/outbound"
@@ -20,13 +20,14 @@ import { channelUserIdOf, loadRecipientContexts } from "../services/dispatch-dat
 import { buildCampaignBase, instructionFor, renderFor, type CampaignMessageBase } from "./message-builder"
 import { decideSendFailure } from "./failure-policy"
 import { applyRecipientSent } from "./recipient-sent"
-import { failPendingCampaignsWithoutNumber } from "./number-removed"
+import { failPendingCampaignsOfNumber } from "./number-removed"
 
 /**
  * Motor de disparo de campanhas (substitui o orquestrador do Sipal). Um TICK percorre as campanhas
  * agendadas/em envio com início vencido e, para cada uma (com lease no Mongo — no máximo uma
  * instância por campanha):
- * 1. sem número da empresa → os pendentes falham com "não configurado" e a campanha conclui;
+ * 1. pelo número de envio DA CAMPANHA (ZC-37): removido → os pendentes falham com "não configurado";
+ *    desativado → falham com "número desativado"; nos dois casos a campanha conclui;
  * 2. fora da janela (dias úteis, Brasília) → espera; cota de 24 h da WABA esgotada → limitação;
  * 3. envia no ritmo da campanha (`porMinuto`, cursor que só avança), reservando cada destinatário
  *    por 5 min com a chave `campaign:{campanha}:{destinatário}:{seq}` — uma queda no meio reusa a
@@ -142,10 +143,11 @@ async function processCampaign(leased: ICampaign, owner: string, deadline: numbe
     let now = clock()
     const result = { enviados: 0, falhas: 0 }
 
-    const number: NumberCredentials | null = await loadCompanyNumber(companyId)
-    if (!number) {
+    const numberId = campaign.whatsappNumberId ? String(campaign.whatsappNumberId) : null
+    const number: NumberCredentials | null = await loadNumber(companyId, numberId)
+    if (!number || !number.ativo) {
         await releaseLease(campaign._id, owner)
-        await failPendingCampaignsWithoutNumber(companyId, now)
+        await failPendingCampaignsOfNumber(companyId, numberId, number ? "desativado" : "removido", now)
         return result
     }
     // Destinatário antigo com `envio: null`: o Mongo recusa `$set` em `envio.*` dentro de `null`.
@@ -176,7 +178,7 @@ async function processCampaign(leased: ICampaign, owner: string, deadline: numbe
         await releaseLease(campaign._id, owner)
         return result
     }
-    const template = campaign.template ? await findApprovedCompanyTemplate(companyId, (campaign.template as { templateId: string }).templateId) : null
+    const template = campaign.template ? await findApprovedCompanyTemplate(companyId, number.id, (campaign.template as { templateId: string }).templateId) : null
     if (!template) {
         await pauseCampaign(campaign, owner, "TEMPLATE_DISABLED", null, now)
         return result
@@ -215,6 +217,7 @@ async function processCampaign(leased: ICampaign, owner: string, deadline: numbe
             idempotencyKey: key,
             messageId: String(recipient._id),
             correlationId: String(campaign._id),
+            whatsappNumberId: number.id,
         })
         cursor = Math.max(cursor, now.getTime() - MAX_CATCH_UP_MS) + interval
         if (sent.status === "sent") {

@@ -21,6 +21,7 @@ type Reply = NonNullable<CampaignRecipientRowDto["resposta"]>
 /** Primeira resposta de cada contato atribuída à campanha (mensagem de entrada com `campanhaId`). */
 export async function firstReplies(companyId: string, campaignId: Types.ObjectId | string, contactIds: Types.ObjectId[]): Promise<Map<string, Reply>> {
     if (!contactIds.length) return new Map()
+    // Todas as conversas do contato (uma por número): a resposta atribuída à campanha chega na do número dela.
     const conversations = await Conversation.find({ companyId, contactId: { $in: contactIds } }).select("_id contactId").lean()
     if (!conversations.length) return new Map()
     const contactOf = new Map(conversations.map((item) => [String(item._id), String(item.contactId)]))

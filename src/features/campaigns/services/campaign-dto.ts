@@ -92,6 +92,7 @@ export function inputOf(campaign: ICampaign): CampaignInput {
         segmento: segmentOf(campaign),
         oferta: { modo: offerModeOf(campaign), productIds: (campaign.oferta?.productIds ?? []).map(String) },
         offerId: campaign.offerId ? String(campaign.offerId) : null,
+        whatsappNumberId: campaign.whatsappNumberId ? String(campaign.whatsappNumberId) : null,
         template: templateOf(campaign),
         periodo: { inicio: campaign.periodo?.inicio ?? null, fim: campaign.periodo?.fim ?? null },
         agenda: { inicio: campaign.agenda?.inicio ?? null, janela: campaign.agenda.janela, porMinuto: campaign.agenda.porMinuto },

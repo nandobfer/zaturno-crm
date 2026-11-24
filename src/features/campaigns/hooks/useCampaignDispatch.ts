@@ -1,13 +1,13 @@
 "use client"
 
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { api, apiErrorMessage } from "@/lib/api"
 import type { ApiResponse } from "@/lib/types/api"
 import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import { unwrapApi } from "@/features/clients/hooks/useClients"
 import type { CampaignStatus } from "../constants"
-import type { CampaignDetailDto, CampaignListItemDto, CampaignRecipientPageDto } from "../types"
+import type { CampaignCostDto, CampaignDetailDto, CampaignListItemDto, CampaignRecipientPageDto } from "../types"
 import type { DispatchAction } from "../utils/lifecycle"
 import { campaignSituation } from "../utils/campaign-situation"
 import { campaignKeys } from "./useCampaigns"
@@ -92,6 +92,18 @@ export function useCampaignRecipients(id: string, estados: string[], enabled: bo
         initialPageParam: "",
         getNextPageParam: (last) => last.proximo ?? undefined,
         enabled,
+        retry: false,
+    })
+}
+
+/** Custo real da campanha (Meta), sob demanda e sem cache entre telas. */
+export function useCampaignCost(id: string, enabled: boolean) {
+    const slug = useCompanySlug()
+    return useQuery({
+        queryKey: [...campaignKeys.all(slug), "cost", id],
+        queryFn: async () => unwrapApi((await api.get<ApiResponse<CampaignCostDto>>(`/${slug}/campaigns/${id}/cost`)).data),
+        enabled,
+        staleTime: 0,
         retry: false,
     })
 }
