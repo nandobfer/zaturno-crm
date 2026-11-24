@@ -220,6 +220,22 @@ describe('cadastro de produto', () => {
     expect((await updateRoute(json('PUT', input()), params({ id: PRODUCT }))).status).toBe(403)
   })
 
+  it('preço vazio (null) só no inativo: não grava preço (continua sem preço, não vira grátis); no ativo → 400 (ZC-35)', async () => {
+    mocks.productFindOne.mockReturnValue(product({ ativo: false, precos: [] }))
+    const res = await updateRoute(json('PUT', input({ preco: null, ativo: false, nome: 'Pneu revisado' })), params({ id: PRODUCT }))
+    expect(res.status).toBe(200)
+    const { $set } = mocks.productUpdate.mock.calls[0]![1] as { $set: Record<string, unknown> }
+    expect($set.precos).toEqual([])
+    expect((await res.json()).data.precoUf.valor).toBeNull()
+
+    await createRoute(json('POST', input({ preco: null, ativo: false })), params())
+    expect(mocks.saved[0]).toMatchObject({ precos: [] })
+
+    const ativo = await updateRoute(json('PUT', input({ preco: null, ativo: true })), params({ id: PRODUCT }))
+    expect(ativo.status).toBe(400)
+    expect(JSON.stringify(await ativo.json())).toContain('Informe o preço do produto ativo (R$ 0,00 = grátis)')
+  })
+
   it('produto de outra empresa ou inexistente → 404 (filtro pela empresa da URL)', async () => {
     mocks.productFindOne.mockReturnValue(null)
     expect((await getRoute(new NextRequest('http://x'), params({ id: PRODUCT }))).status).toBe(404)

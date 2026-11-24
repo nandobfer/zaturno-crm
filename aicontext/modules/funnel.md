@@ -522,9 +522,11 @@ há…" e a ordem padrão do Bolsão. "Pedir para minha carteira" não existe na
   No editor, `SaleBranchField` (com confirmação) troca a filial e o catálogo refaz os preços.
   Cotação antiga sem filial vale pela filial do cliente.
 - **Preço de entrada** (`quote-pricing.ts`): o **preço cheio da UF** da filial da venda
-  (`resolvePrice`; sem preço na UF — ou preço ≤ 0 salvo antes da regra de preço maior que zero, que vale como sem preço e não
-  aparece no catálogo → 422 `PRODUCT_WITHOUT_PRICE`). Oferta cujo preço final fica R$ 0,00 é ignorada
-  para aquele produto. Produto em **oferta cotável** da
+  (`resolvePrice`; sem preço na UF não aparece no catálogo → 422 `PRODUCT_WITHOUT_PRICE`). **R$ 0,00 =
+  produto grátis**, cotado como brinde (ZC-35); oferta cujo preço final fica R$ 0,00 também vale. O
+  preço negociado aceita R$ 0,00 só quando o piso é 0 (`precoUnitario` ≥ 0 no schema; abaixo do piso,
+  422 `PRICE_BELOW_FLOOR`). Preço unitário 0 aparece "Grátis" no catálogo, nos itens e no PDF; totais
+  em R$. Produto em **oferta cotável** da
   filial (`quotableFilter`: ativa, vigente agora, filial da venda ou "todas") entra pelo **menor**
   preço final (`finalPrice` sobre o preço da UF), com `offerId`/`offerItemId`/`ofertaNome`; sem
   oferta, pelo preço cheio da UF (`offerId: null`).

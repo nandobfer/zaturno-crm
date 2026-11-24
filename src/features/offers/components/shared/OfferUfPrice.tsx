@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils"
 import { ALL_UFS } from "@/features/products/pricing"
 import type { OfferLine } from "../../lines"
 import { firstChange, groupUfPrices, offerUfPrices, todayBrasilia, type BasePriceRow, type OfferPeriod, type UfPriceGroup } from "../../pricing"
+import { formatUnitPrice } from "@/features/products/price-label"
 import { brl, PriceTag } from "./PriceTag"
 
 export interface OfferUfPriceInput {
@@ -20,7 +21,7 @@ export interface OfferUfPriceInput {
 }
 
 const dayMonth = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`
-const money = (value: number | null) => (value === null ? "sem preço" : brl(value))
+const money = (value: number | null) => (value === null ? "sem preço" : formatUnitPrice(value))
 
 function compute({ precosBase, ufs, linhas, periodo }: OfferUfPriceInput) {
     const prices = offerUfPrices(precosBase, ufs, linhas, periodo, todayBrasilia())
@@ -108,7 +109,7 @@ export function OfferUfPrice({ unidade, detail = "tooltip", showChange = true, c
         <PriceTag preco={priced[0]!.preco} precoCheio={groups[0]!.cheioMin === groups[0]!.cheioMax ? priced[0]!.precoCheio : undefined} unidade={unidade} />
     ) : (
         <span className={cn("inline-flex items-baseline gap-1 font-mono text-sm font-semibold tabular-nums", priced.some((price) => price.preco < price.precoCheio) && "text-success")}>
-            <AnimatedNumber value={min} formatter={brl} duration={0.3} />
+            <AnimatedNumber value={min} formatter={formatUnitPrice} duration={0.3} />
             {/* Preço promocional igual em todas as UFs: o final não varia, só o cheio. */}
             {max !== min && (
                 <>

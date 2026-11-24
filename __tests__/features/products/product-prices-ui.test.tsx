@@ -107,6 +107,18 @@ describe('preço de uma UF: maior que zero ou vazio (#54)', () => {
     await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ uf: 'PR', valores: { a_vista: 1595 } })))
   })
 
+  it('produto ativo: à vista R$ 0,00 = grátis e salva (ZC-35)', async () => {
+    mocks.save.mockResolvedValue({})
+    open(true)
+    const avista = document.getElementById('price-a_vista') as HTMLInputElement
+    act(() => avista.focus())
+    avista.setSelectionRange(0, avista.value.length)
+    fireEvent.keyDown(avista, { key: 'Backspace' })
+    expect(avista.value).toBe('0,00')
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar preço' }))
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ uf: 'PR', valores: { a_vista: 0 } })))
+  })
+
   it('produto inativo: R$ 0,00 na condição vira sem preço e salva', async () => {
     mocks.save.mockResolvedValue({})
     const parcela = open(false)

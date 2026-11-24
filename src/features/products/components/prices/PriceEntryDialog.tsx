@@ -27,7 +27,7 @@ interface PriceEntryDialogProps {
     open: boolean
     onOpenChange: (open: boolean) => void
     productId: string
-    /** Produto ativo: todo preço informado precisa ser maior que R$ 0,00 (#54). */
+    /** Produto ativo: à vista 0 = grátis (ZC-35); nas demais condições, 0 é recusado (#54). */
     ativo: boolean
     conditions: PaymentConditionDto[]
     /** UF em edição (travada) e os valores de partida; sem `uf`, escolhe uma UF nova. */
@@ -38,7 +38,7 @@ interface PriceEntryDialogProps {
 
 /**
  * Grava o preço de uma UF a partir de um dia (hoje ou agendado). Mesmo schema e regra da API: nas
- * condições além do à vista, vazio = sem preço; produto ativo não aceita R$ 0,00.
+ * condições além do à vista, vazio = sem preço e o produto ativo não aceita R$ 0,00; à vista 0 = grátis.
  */
 export function PriceEntryDialog({ open, onOpenChange, productId, ativo, conditions, initial, usedUfs }: PriceEntryDialogProps) {
     const save = useSetProductPrice(productId)
@@ -115,7 +115,7 @@ export function PriceEntryDialog({ open, onOpenChange, productId, ativo, conditi
                             const isBase = condition.chave === BASE_CONDITION
                             const valor = Number(valores[condition.chave] ?? 0)
                             const parcelado = condition.parcelas > 1
-                            const hint = isBase ? "Preço cheio: as ofertas dão desconto sobre ele." : valor > 0 && parcelado ? `${condition.valorInformado === "parcela" ? `${condition.parcelas}x de ${brl(valor)} = ${brl(conditionTotal(valor, condition))}` : `${brl(valor)} em ${condition.parcelas}x de ${brl(valor / condition.parcelas)}`}` : "Vazio = sem preço nesta condição."
+                            const hint = isBase ? "Preço cheio: as ofertas dão desconto sobre ele. R$ 0,00 = grátis." : valor > 0 && parcelado ? `${condition.valorInformado === "parcela" ? `${condition.parcelas}x de ${brl(valor)} = ${brl(conditionTotal(valor, condition))}` : `${brl(valor)} em ${condition.parcelas}x de ${brl(valor / condition.parcelas)}`}` : "Vazio = sem preço nesta condição."
                             return (
                                 <Field
                                     key={condition.chave}

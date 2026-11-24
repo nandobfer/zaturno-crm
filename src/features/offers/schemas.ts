@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { DISCOUNT_TYPES, FINAL_PRICE_MESSAGE, OFFER_SITUATIONS } from "./constants"
+import { DISCOUNT_TYPES, OFFER_SITUATIONS } from "./constants"
 
 const objectId = z.string().regex(/^[a-f0-9]{24}$/i, "Identificador inválido")
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Informe a data")
@@ -14,14 +14,14 @@ export const discountSchema = z
         valor: z.number({ message: "Informe o desconto" }).min(0, "O valor não pode ser negativo").max(1_000_000_000, "Valor muito alto"),
     })
     .superRefine((value, ctx) => {
-        // Desconto zero é permitido (0% ou R$ 0): o produto entra na oferta pelo preço cheio.
+        // Desconto zero é permitido (0% ou R$ 0): o produto entra na oferta pelo preço cheio. 100% e
+        // promocional 0 também: o produto vira brinde (ZC-35).
         if (value.tipo === "percentual" && value.valor > 100)
             ctx.addIssue({
                 code: "custom",
                 path: ["valor"],
                 message: "O desconto em % deve estar entre 0 e 100",
             })
-        else if ((value.tipo === "percentual" && value.valor === 100) || (value.tipo === "preco_fixo" && value.valor === 0)) ctx.addIssue({ code: "custom", path: ["valor"], message: FINAL_PRICE_MESSAGE })
     })
 export type DiscountInput = z.infer<typeof discountSchema>
 

@@ -8,7 +8,7 @@ import { brasiliaDay, brasiliaDayStart } from "@/features/offers/constants"
 import { publishCatalogEvent } from "@/features/products/services/catalog-events"
 import { listPaymentConditions } from "@/features/products/services/payment-condition-service"
 import { PRODUCTS_EVENT, type ProductOrigin } from "@/features/products/constants"
-import { ALL_UFS, basePrice, withBasePrice, withPriceRow, type ProductPriceEntry } from "@/features/products/pricing"
+import { ALL_UFS, resolvePrice, withBasePrice, withPriceRow, type ProductPriceEntry } from "@/features/products/pricing"
 import { activeBasePriceIssue, PRICE_POSITIVE_MESSAGE, priceValuesRule } from "@/features/products/price-rules"
 import { buildCustomFieldValuesSchema, customFieldIssues } from "@/features/custom-fields/schemas"
 import { getActiveCustomFields } from "@/features/custom-fields/services/custom-field-service"
@@ -98,8 +98,8 @@ type ExternalProductData = z.output<typeof externalProductSchema>
 /**
  * Linhas de preço de UM produto: dia omitido ou passado = hoje (Brasília); condição precisa existir e
  * estar ativa; a mesma UF duas vezes no mesmo dia e produto novo sem o preço de Todas as UFs valendo
- * hoje são recusados (o produto é ignorado com o motivo). Valores pela regra de preço maior que zero
- * (#54, `priceValuesRule`): `null` = sem preço; 0 em produto ativo recusa, em inativo sai das demais.
+ * hoje são recusados (o produto é ignorado com o motivo). Valores por `priceValuesRule`: `null` = sem
+ * preço; à vista 0 = grátis (ZC-35); 0 nas demais condições recusa no produto ativo e sai no inativo (#54).
  */
 export function productPriceRows(product: ExternalProductData, conditions: ReadonlySet<string>, isNew: boolean, today: string, ativo = product.ativo ?? true): { rows: PriceRow[] } | { motivo: string } {
     const rows: PriceRow[] = []
@@ -182,7 +182,7 @@ export async function applyExternalProducts({
             continue
         }
         // O à vista de Todas as UFs que vale hoje depois desta gravação (o `preco` e as linhas de hoje).
-        const priceIssue = activeBasePriceIssue(ativo, basePrice(nextPrices(stored.get(sku), { preco: data.preco, precos: prices.rows }, now), now))
+        const priceIssue = activeBasePriceIssue(ativo, resolvePrice(nextPrices(stored.get(sku), { preco: data.preco, precos: prices.rows }, now), { data: now }))
         if (priceIssue) {
             tracker.ignore(priceIssue, indice, sku)
             continue

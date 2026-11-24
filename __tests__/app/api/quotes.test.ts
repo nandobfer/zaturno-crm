@@ -67,6 +67,7 @@ import { GET as catalogRoute } from '@/app/api/[slug]/leads/[id]/quotes/catalog/
 import { POST as cancelRoute } from '@/app/api/[slug]/leads/[id]/quotes/[quoteId]/cancel/route'
 import { cancelQuote, createQuote, listQuoteCatalog, updateQuote } from '@/features/funnel/services/quote-service'
 import { quotableFilter } from '@/features/offers/services/offer-service'
+import { quoteItemInputSchema } from '@/features/funnel/schemas'
 import { AuthorizationError } from '@/lib/auth/errors'
 import { companyCtx } from '../../helpers/auth'
 import { consumeQuota, PlanLimitError, releaseQuota } from '@/features/company-plan/services/plan-limits'
@@ -234,6 +235,17 @@ describe('cotação: vários produtos, piso de preço e cancelamento', () => {
     expect(quote.itens[0]).toMatchObject({ pisoPreco: 85, precoUnitario: 95, subtotal: 95 })
     // Preço acima da tabela não gera economia negativa.
     expect((await createQuote(companyCtx(['vendedor']), LEAD, { itens: [{ productId: PNEU, quantidade: 1, precoUnitario: 130 }] })).economia).toBe(0)
+  })
+
+  it('produto grátis entra como brinde a R$ 0,00; R$ 0,00 num produto pago é recusado pelo piso (ZC-35)', async () => {
+    const BRINDE = 'd0000000000000000000000e'
+    mocks.productFind.mockReturnValue([pneu, { _id: BRINDE, sku: 'BRINDE', nome: 'Chaveiro', unidade: 'un', precos: precos(0), ativo: true }])
+    mocks.offerFind.mockReturnValue([])
+    const quote = await createQuote(companyCtx(['vendedor']), LEAD, { itens: [{ productId: BRINDE, quantidade: 2, precoUnitario: 0 }] })
+    expect(quote.itens[0]).toMatchObject({ pisoPreco: 0, precoUnitario: 0, precoTabela: 0, subtotal: 0 })
+    expect(quoteItemInputSchema.safeParse({ productId: BRINDE, quantidade: 1, precoUnitario: 0 }).success).toBe(true)
+    expect(quoteItemInputSchema.safeParse({ productId: BRINDE, quantidade: 1, precoUnitario: -1 }).success).toBe(false)
+    await expect(createQuote(companyCtx(['vendedor']), LEAD, { itens: [{ productId: PNEU, quantidade: 1, precoUnitario: 0 }] })).rejects.toMatchObject({ code: 'PRICE_BELOW_FLOOR' })
   })
 
   it('editar: ajuste acima do piso grava e marca a alteração; abaixo do piso é recusado', async () => {

@@ -16,8 +16,9 @@ import type { PriceImportRowDto, PriceImportSheetDto, PriceImportTotals } from "
  * - A tabela substitui o preço da UF a partir do dia escolhido: célula vazia = sem preço naquela
  *   condição; condição SEM coluna na planilha mantém o preço atual da UF (uma condição nova
  *   da empresa não some com planilhas antigas).
- * - Célula 0 (#54): produto ativo = linha com erro ("Informe um preço maior que R$ 0,00 ou deixe
- *   vazio"); produto inativo = sem preço naquela condição (o à vista continua obrigatório).
+ * - À vista 0 = grátis (ZC-35), em produto ativo ou inativo; o à vista continua obrigatório.
+ * - Célula 0 nas demais condições (#54): produto ativo = linha com erro ("Informe um preço maior que
+ *   R$ 0,00 ou deixe vazio"); produto inativo = sem preço naquela condição.
  * - Não cria produto: SKU fora do catálogo é erro.
  */
 
@@ -85,7 +86,7 @@ function sameValues(a: Record<string, number>, b: Record<string, number>): boole
 
 /**
  * Alerta da prévia: oferta cujo desconto em R$ ou preço promocional passa do novo preço à vista, ou cujo
- * desconto em R$ deixa o preço final em R$ 0,00 (não bloqueia).
+ * desconto em R$ deixa o produto grátis na oferta (não bloqueia).
  */
 function offerWarnings(offers: PriceImportOffer[], productId: string, uf: string, preco: number): string[] {
     const warnings: string[] = []
@@ -97,8 +98,8 @@ function offerWarnings(offers: PriceImportOffer[], productId: string, uf: string
             const lines = uf === ALL_UFS ? item.linhas : [lineFor(item.linhas, uf)].filter((line): line is OfferLine => line !== null)
             const descontos = [...new Map(lines.flatMap((line) => (line.desconto && line.desconto.tipo !== "percentual" ? [[`${line.desconto.tipo}|${line.desconto.valor}`, line.desconto] as const] : []))).values()]
             for (const desconto of descontos) {
-                if (desconto.tipo === "valor" && round2(desconto.valor) === round2(preco)) {
-                    warnings.push(`Oferta ${offer.codigo} (${offer.nome}): o desconto de ${brl(desconto.valor)} deixa o preço final em R$ 0,00 com o novo preço (${brl(preco)})`)
+                if (desconto.tipo === "valor" && preco > 0 && round2(desconto.valor) === round2(preco)) {
+                    warnings.push(`Oferta ${offer.codigo} (${offer.nome}): o desconto de ${brl(desconto.valor)} deixa o produto grátis na oferta com o novo preço (${brl(preco)})`)
                     continue
                 }
                 if (desconto.valor <= preco) continue
@@ -160,10 +161,8 @@ export function classifyPriceImport(abas: PriceImportBody["abas"], ctx: PriceImp
                 if (raw === null || raw === undefined || raw === "") continue
                 const valor = parseSheetNumber(raw)
                 if (valor === null || valor < 0) errors.push(`Valor inválido em "${aba.colunas[key]}"`)
-                else if (valor > 0 || condition.chave === BASE_CONDITION) {
-                    valores[condition.chave] = round2(valor)
-                    if (valor <= 0) zeros.push(aba.colunas[key]!)
-                } else zeros.push(aba.colunas[key]!)
+                else if (valor > 0 || condition.chave === BASE_CONDITION) valores[condition.chave] = round2(valor)
+                else zeros.push(aba.colunas[key]!)
             }
             // Linha em branco, título de grupo ou total: sem SKU e sem preço.
             if (!sku && !errors.length && !Object.keys(valores).length) continue
@@ -173,7 +172,7 @@ export function classifyPriceImport(abas: PriceImportBody["abas"], ctx: PriceImp
             else if (skus.has(sku)) linhas.push(row("erro", { motivo: "SKU repetido nesta aba" }))
             else if (errors.length) linhas.push(row("erro", { motivo: errors.join("; ") }))
             else if (product?.ativo && zeros.length) linhas.push(row("erro", { motivo: `${PRICE_POSITIVE_MESSAGE} (${zeros.map((col) => `"${col}"`).join(", ")})` }))
-            else if (!(valores[BASE_CONDITION]! > 0)) linhas.push(row("erro", { motivo: `Informe o preço "${base?.rotulo ?? "À vista"}"` }))
+            else if (typeof valores[BASE_CONDITION] !== "number") linhas.push(row("erro", { motivo: `Informe o preço "${base?.rotulo ?? "À vista"}"` }))
             else if (!product) linhas.push(row("erro", { motivo: "Produto não cadastrado (a tabela de preços não cria produto)" }))
             else {
                 const atual = entryAt(product.precos, uf, ctx.vigenteDesde)

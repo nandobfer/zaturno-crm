@@ -23,26 +23,23 @@ beforeEach(() => {
   mocks.offers = []
 })
 
-describe('preço de cotação sem R$ 0,00 (#54)', () => {
-  it('critério 7: produto ativo salvo com preço 0 não tem preço para cotar (não aparece para escolha)', () => {
-    expect(fullPriceOf(product(ZERADO, 0))).toBeNull()
-    expect(quotePriceOf(product(ZERADO, 0), new Map())).toBeNull()
+describe('preço de cotação com produto grátis (ZC-35)', () => {
+  it('produto ativo com preço R$ 0,00 é cotável como brinde; sem preço continua fora', () => {
+    expect(fullPriceOf(product(ZERADO, 0))).toBe(0)
+    expect(quotePriceOf(product(ZERADO, 0), new Map())).toEqual({ preco: 0, precoTabela: 0, oferta: null })
+    expect(fullPriceOf({ precos: [] } as unknown as IProduct)).toBeNull()
     expect(fullPriceOf(product(PNEU, 100))).toBe(100)
   })
 
-  it('oferta com preço final 0 fica de fora só para aquele produto; vale a outra oferta ou o preço de tabela', async () => {
+  it('oferta que zera o preço final vale como brinde e é a melhor (menor) oferta', async () => {
     mocks.offers = [
       { _id: 'of-zera', nome: 'Zera', itens: [item(PNEU, { tipo: 'valor', valor: 100 }, 'a')] },
       { _id: 'of-boa', nome: 'Boa', itens: [item(PNEU, { tipo: 'percentual', valor: 10 }, 'b')] },
     ]
     const products = new Map([[PNEU, product(PNEU, 100)]])
     const best = await bestQuotableOffers(COMPANY, null, products)
-    expect(best.get(PNEU)).toMatchObject({ nome: 'Boa', preco: 90 })
-
-    mocks.offers = [{ _id: 'of-zera', nome: 'Zera', itens: [item(PNEU, { tipo: 'preco_fixo', valor: 0 }, 'a')] }]
-    const onlyZero = await bestQuotableOffers(COMPANY, null, products)
-    expect(onlyZero.has(PNEU)).toBe(false)
-    expect(quotePriceOf(product(PNEU, 100), onlyZero)).toEqual({ preco: 100, precoTabela: 100, oferta: null })
+    expect(best.get(PNEU)).toMatchObject({ nome: 'Zera', preco: 0 })
+    expect(quotePriceOf(product(PNEU, 100), best)).toMatchObject({ preco: 0, precoTabela: 100 })
   })
 })
 

@@ -276,7 +276,8 @@ export async function createProduct(ctx: CompanyContext, input: ProductData): Pr
         ...fields,
         campos: campos?.depois ?? {},
         sku: input.sku.toUpperCase(),
-        precos: withBasePrice([], preco, now),
+        // `null` = sem preço (só no inativo): nenhuma linha de preço, diferente de R$ 0,00 = grátis (ZC-35).
+        precos: preco === null ? [] : withBasePrice([], preco, now),
         origem: { tipo: "manual", em: now },
         companyId: ctx.companyId,
     })
@@ -312,7 +313,7 @@ export async function updateProduct(ctx: CompanyContext, productId: string, inpu
             { _id: current._id, companyId: ctx.companyId },
             {
                 // A origem não muda pela tela (produto importado continua "Importado").
-                $set: { ...fields, ...campos?.set, sku: input.sku.toUpperCase(), precos: withBasePrice(current.precos, preco) },
+                $set: { ...fields, ...campos?.set, sku: input.sku.toUpperCase(), precos: preco === null ? (current.precos ?? []) : withBasePrice(current.precos, preco) },
                 _auditContext: createAuditContext(ctx.auth.authId),
             },
             { returnDocument: "after", runValidators: true },

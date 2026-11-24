@@ -56,21 +56,36 @@ unidade (padrão `un`), preços (`precos[]`), origem, campos personalizados (`ca
     situação de hoje (`priceSituation`: `vigente` / `agendado` / `anterior`), "Todas as UFs" primeiro.
   - Ofertas, cotações, campanha e motores ainda usam o preço base (a UF da filial que vende entra na
     fase 7 do plano).
-- **Preço maior que zero** (regras puras em `features/products/price-rules.ts`, as mesmas na
-  tela, na API da tela, nas planilhas e na API de entrada):
-  - **Produto ativo** precisa de **Preço à vista** (Todas as UFs) maior que R$ 0,00
-    (`activeBasePriceIssue`, `.superRefine` do `productInputSchema`): erro no campo "Produto ativo
-    precisa de preço maior que R$ 0,00" ao salvar (também "Salvar e cadastrar ofertas") e ao ligar
-    "Produto ativo" (o formulário revalida o preço na hora). **Inativo** pode ficar com R$ 0,00.
-    Negativo e o teto continuam como antes.
-  - **Aba Preços** (`priceValuesRule`): no produto ativo, todo valor informado em qualquer UF e
-    condição precisa ser > 0 — senão "Informe um preço maior que R$ 0,00 ou deixe vazio" no campo da
-    condição (422 `PRICE_NOT_POSITIVE` com `details.campo`). Vazio = sem preço nessa condição (o
-    `PriceEntryDialog` usa `MoneyInput allowEmpty` nas condições além do à vista); o à vista continua
-    obrigatório. No produto inativo, o 0 nas demais condições sai (sem preço).
-  - **Dados já salvos** não são corrigidos: ao editar, o produto mostra o erro e só salva corrigido.
-    Na cotação e na campanha, preço ≤ 0 vale como **sem preço** (o produto não aparece para escolha;
-    ver "Ofertas cotáveis" e "Campanhas").
+- **Produto grátis — R$ 0,00 é preço** (ZC-35; regras puras em `features/products/price-rules.ts`,
+  as mesmas na tela, na API da tela, nas planilhas, na API de entrada, nas ofertas, na cotação e nas
+  campanhas). Preço definido = qualquer valor ≥ 0 (`isSellablePrice`); **sem preço** = `null`/ausente.
+  - **Produto ativo** precisa de **Preço à vista** (Todas as UFs), que pode ser **R$ 0,00 = grátis**
+    (`activeBasePriceIssue`, `.superRefine` do `productInputSchema`). O campo do formulário (`MoneyInput
+    allowEmpty`) começa em R$ 0,00 no produto novo (decisão do dono: salvar sem digitar cadastra o
+    produto grátis; a dica diz "R$ 0,00 = grátis"). Apagar todos os dígitos deixa o campo **vazio** =
+    sem preço, recusado com "Informe o preço do produto ativo (R$ 0,00 = grátis)" no produto **ativo**. No
+    **inativo**, vazio vai como `preco: null` (aceito pelo `productInputSchema` só no inativo) e o servidor
+    não grava preço (`createProduct` sem linha; `updateProduct` mantém `precos`): o produto continua sem
+    preço, nunca vira grátis sem decisão; produto salvo sem preço abre com o campo vazio
+    (`toProductForm` lê `precoUf.valor`, não `preco`). Seletores que só têm `ProductOptionDto` mostram o
+    à vista de Todas as UFs pela linha do tempo (`allUfsPriceOn(precosBase)`): "Grátis" ou "sem preço". Sem preço (API com `preco` nulo, planilha em branco sem preço atual, API de entrada sem o
+    à vista de Todas as UFs) recusa com "Informe o preço do produto ativo (R$ 0,00 = grátis)" (ou
+    "Informe o preço" do schema). Negativo e o teto continuam recusados.
+  - **Aba Preços** (`priceValuesRule`): o **à vista 0 = grátis** em qualquer UF (ativo ou inativo).
+    Nas demais condições, no produto ativo, todo valor informado precisa ser > 0 — senão "Informe um
+    preço maior que R$ 0,00 ou deixe vazio" no campo da condição (422 `PRICE_NOT_POSITIVE` com
+    `details.campo`). Vazio = sem preço nessa condição (o `PriceEntryDialog` usa `MoneyInput
+    allowEmpty` nas condições além do à vista); o à vista continua obrigatório. No produto inativo, o
+    0 nas demais condições sai (sem preço).
+  - **Grátis entra na venda como brinde**: cotação (`fullPriceOf`, `quotableOffers`), ofertas e
+    campanhas (oferta e produtos avulsos) aceitam o produto de R$ 0,00. Quem decide se há preço lê o
+    valor que distingue sem preço de 0 (`resolvePrice`, `precoUf.valor`, `precosBase`) — nunca
+    `basePrice`/`ProductDto.preco`, que devolvem 0 quando não há preço.
+  - **Exibição**: preço unitário 0 aparece **"Grátis"** (`formatUnitPrice`/`FREE_PRICE_LABEL` de
+    `features/products/price-label.ts`, módulo puro): `PriceTag`, lista e cartão do produto, seletor de
+    produtos das ofertas e da campanha, resumo da campanha, faixa `OfferUfPrice`, catálogo e itens da
+    cotação, PDFs da cotação e da proposta e o resultado de `consultar_precos` do Agente Vendedor.
+    Totais, subtotais, economia e parcelas continuam em R$.
 - **Origem** (`origem { tipo, em }`, `PRODUCT_ORIGINS`): `manual` (cadastro pela tela; editar pela
   tela não muda a origem), `planilha` ou `api` (gravada a cada carga, com a data). Migração
   `product-prices-by-uf`: o `preco` antigo vira a linha "Todas as UFs" vigente desde o cadastro, a
@@ -141,11 +156,11 @@ tem texto próprio de WhatsApp: a mensagem da campanha é sempre a do template a
   - Tipo de desconto (`%`, `R$`, preço promocional) vale **só para o à vista**; as condições recebem o
     valor final.
 
-- **Desconto** (`DISCOUNT_TYPES`): `percentual` (0 ≤ valor < 100), `valor` (R$ abatidos, 0 ≤ valor <
-  preço) ou `preco_fixo` (0 < preço promocional ≤ preço; não acompanha o preço do produto). Desconto
-  zero (preço cheio) vale. **Todo produto precisa de preço final maior que R$ 0,00** (`discountError` → "O preço final precisa ser maior que R$ 0,00"; 100% e promocional 0 já são
-  recusados no `discountSchema`): bloqueia também produto salvo com preço 0, que aparece com o erro na
-  linha da oferta (a tela não salva — `offerItemErrors` no envio — até a correção). **Preço final =
+- **Desconto** (`DISCOUNT_TYPES`): `percentual` (0 ≤ valor ≤ 100), `valor` (R$ abatidos, 0 ≤ valor ≤
+  preço) ou `preco_fixo` (0 ≤ preço promocional ≤ preço; não acompanha o preço do produto). Desconto
+  zero (preço cheio) vale. **Preço final R$ 0,00 vale como brinde** (ZC-35): 100%, desconto em R$
+  igual ao preço, promocional 0 e produto grátis são aceitos (`discountError` só recusa desconto
+  maior que o preço, promocional acima do preço e valores fora da faixa). **Preço final =
   `finalPrice(preço atual do produto, desconto)`**, calculado no servidor (e ao vivo na tela pela
   mesma função), nunca negativo.
 - **Preço por UF** (`features/offers/pricing.ts`, puro): a oferta ainda não tem
@@ -277,11 +292,11 @@ tem texto próprio de WhatsApp: a mensagem da campanha é sempre a do template a
   preço único quando não varia; senão a **faixa** menor → maior com o detalhe por UF na dica — um
   chip por preço final, UFs sem preço próprio juntas em **"Demais UFs"**, preço cheio na dica do chip),
   selo "Preço muda em dd/MM" no rodapé quando algum preço muda na vigência e "Iniciar
-  campanha" (oferta vigente/agendada com ao menos um produto com preço final maior que R$ 0,00 nas UFs
-  da oferta — `sellableOfferItems` —, `campaigns.edit`, abre `/{slug}/campanhas/nova?oferta={id}`).
-  Dado antigo com preço final R$ 0,00: o item mostra "(fora da campanha)" (a situação continua
-  calculada, ex.: Vigente); sem nenhum item vendável, o lugar do botão mostra "Nenhum produto com preço
-  maior que R$ 0,00. Corrija os preços para iniciar uma campanha." com link para a oferta.
+  campanha" (oferta vigente/agendada com ao menos um produto com preço final — R$ 0,00 inclusive — nas
+  UFs da oferta — `sellableOfferItems` —, `campaigns.edit`, abre `/{slug}/campanhas/nova?oferta={id}`).
+  Item sem preço nas UFs da oferta mostra "(fora da campanha)" (a situação continua calculada, ex.:
+  Vigente); sem nenhum item vendável, o lugar do botão mostra "Nenhum produto com preço nas UFs da
+  oferta. Corrija os preços para iniciar uma campanha." com link para a oferta.
 - **Oferta** (`OfferEditor` → `OfferForm`): "Dados da oferta" (`OfferHeaderFields`, reaproveitado
   no diálogo do produto: nome; **Vigência** numa linha só — `OptionTabs` `md` "Período definido |
   Indeterminada" (mesmo tamanho do seletor de filiais) à esquerda e o campo de data (`h-11`) à
@@ -392,13 +407,13 @@ todas as UFs (o passo Oferta mostra o preço de cada UF do segmento pela linha d
 (`isSelectableOffer`); o passo "Oferta" lista as não encerradas (inativas travadas) com os
 produtos e preços, e o resumo mostra os produtos com o preço final. O card da campanha mostra a
 situação quando não é vigente.
-Produto com preço final R$ 0,00 nas UFs da campanha fica de fora da lista e do resumo
-(`hasSellableFinalPrice`), a oferta continua com os demais. Oferta **sem nenhum** produto com
-preço final > R$ 0,00 nessas UFs fica travada no passo "Oferta" ("Nenhum produto com preço
-maior que R$ 0,00: corrija os preços em Ofertas."; o contador mostra "N produtos · M sem preço"); já
+Produto sem preço nas UFs da campanha fica de fora da lista e do resumo (`hasSellableFinalPrice`;
+preço final R$ 0,00 entra como brinde, ZC-35), a oferta continua com os demais. Oferta **sem nenhum**
+produto com preço nessas UFs fica travada no passo "Oferta" ("Nenhum produto com preço nas UFs da
+campanha: corrija os preços em Ofertas."; o contador mostra "N produtos · M sem preço"); já
 escolhida, avisa e a submissão é bloqueada na tela e no servidor (409 `OFFER_WITHOUT_PRICE`,
 `OFFER_WITHOUT_PRICE_MESSAGE`; ver `campaigns.md`). Produtos avulsos: só os ativos com
-preço > 0 aparecem para escolha; o escolhido que ficou sem preço aparece marcado e sai ao salvar
+preço (R$ 0,00 = grátis vale; `precoUf.valor` de Todas as UFs) aparecem para escolha; o escolhido que ficou sem preço aparece marcado e sai ao salvar
 (`activeProductIds`). Oferta travada por campanha em andamento não muda (a regra vale quando ela for
 destravada e para campanhas novas).
 
@@ -419,8 +434,8 @@ opções, não aparece), usado em produtos, ofertas, clientes e no funil (leads)
     `buildTemplateWorkbook(..., notes)`).
   - Erros por linha: SKU ausente, com espaços, com mais de 60 caracteres ou repetido; nome ausente
   (novo) ou com menos de 2 caracteres; preço inválido; preço ausente em produto novo; unidade com
-    mais de 10 caracteres; produto ativo com preço 0 — o da linha ou, em branco, o que já vale
-    ("Produto ativo precisa de preço maior que R$ 0,00"). Só as linhas válidas são gravadas.
+    mais de 10 caracteres; produto ativo sem preço — o da linha ou, em branco, o que já vale
+    ("Informe o preço do produto ativo (R$ 0,00 = grátis)"). Preço 0 = grátis. Só as linhas válidas são gravadas.
   - **Prévia comparada com o cadastro** (mesmo padrão da importação de filiais): o campo que muda
     mostra o valor atual riscado embaixo (`dados.antes`, componente `ImportChangedValue`); linha
     igual ao cadastro é **"Sem alteração"** (`sem_alteracao`, não reenviada nem gravada). Avisos
@@ -446,7 +461,7 @@ opções, não aparece), usado em produtos, ofertas, clientes e no funil (leads)
   - **Erro da linha**: formato, filial, escopo, repetição e também os do produto
     (`prepareOffers` no modo `skip`): "Produto não cadastrado: {SKU}. Cadastre em Produtos e importe
     de novo.", "Produto inativo: {SKU}" (se ainda não estava na oferta) e desconto inválido (texto
-    do `offerDiscountError`, inclusive preço final R$ 0,00). A linha fica de fora e a oferta é
+    do `offerDiscountError`; preço final R$ 0,00 não é erro, ZC-35). A linha fica de fora e a oferta é
     gravada com as demais; a prévia mostra **todos** os erros de uma vez. Oferta sem nenhuma linha
     válida não é gravada.
   - **Erro da oferta inteira** ("Oferta recusada: …" nas linhas válidas dela): sobreposição com
@@ -493,8 +508,10 @@ passo animada).
     ignoradas e **nunca gravadas**.
   - Valores numéricos ou texto brasileiro ("R$ 1.555,00"). A linha da tabela **substitui** o preço
     da UF a partir do dia: célula vazia numa parcelada = sem preço nela; a base é obrigatória.
-    Célula **0**: produto ativo = linha com **erro** "Informe um preço maior que R$ 0,00 ou
-    deixe vazio ("coluna")"; produto inativo = sem preço nela (como antes).
+    Célula **0** no à vista = **grátis** (ativo ou inativo, ZC-35). Célula **0** nas demais condições:
+    produto ativo = linha com **erro** "Informe um preço maior que R$ 0,00 ou deixe vazio ("coluna")";
+    produto inativo = sem preço nela (como antes). O alerta de oferta avisa quando o desconto em R$
+    deixa o produto grátis na oferta com o novo preço (não bloqueia).
     Condição **sem coluna** na planilha (ex.: uma condição nova da empresa) **mantém** o valor da linha
     atual da UF (também as arquivadas); a prévia avisa "Sem coluna na planilha (mantém o preço atual
     da UF)".

@@ -116,7 +116,7 @@ describe('classificação da tabela de preços', () => {
     expect(sheet!.totais.avisos).toBe(1)
   })
 
-  it('critério 4: R$ 0,00 numa UF do produto ativo é erro com o motivo; vazio passa; inativo segue como antes (#54)', () => {
+  it('à vista 0 = grátis (ZC-35); 0 numa parcela do produto ativo é erro com o motivo; inativo segue como antes (#54)', () => {
     const products = new Map([
       ['132621', { id: 'p1', ativo: true, precos: [] }],
       ['230527', { id: 'p2', ativo: true, precos: [] }],
@@ -126,17 +126,28 @@ describe('classificação da tabela de preços', () => {
       [{ nome: 'PR', colunas: COLUNAS, linhas: [linha(5, 132621, 1595, { '6x': 0 }), linha(6, 230527, 0), linha(7, 278029, 1490, { '6x': 0 }), linha(8, 278029, 0)] }],
       ctx({ products }),
     )
-    const [l5, l6, l7] = sheet!.linhas
+    const [l5, l6, l7, l8] = sheet!.linhas
     expect(l5).toMatchObject({ status: 'erro', motivo: 'Informe um preço maior que R$ 0,00 ou deixe vazio ("6X")' })
-    expect(l6).toMatchObject({ status: 'erro', motivo: 'Informe um preço maior que R$ 0,00 ou deixe vazio ("À vista / 28dd")' })
+    expect(l6).toMatchObject({ status: 'nova', valores: { a_vista: 0 } })
     expect(l7).toMatchObject({ status: 'nova', valores: { a_vista: 1490 } })
-    expect(sheet!.totais).toMatchObject({ nova: 1, erro: 3 })
+    expect(l8).toMatchObject({ status: 'erro', motivo: 'SKU repetido nesta aba' })
+    expect(sheet!.totais).toMatchObject({ nova: 2, erro: 2 })
   })
 
-  it('avisa a oferta cujo desconto em R$ fica igual ao novo preço (preço final R$ 0,00)', () => {
+  it('produto inativo com à vista 0 também grava grátis; à vista em branco continua obrigatório', () => {
+    const products = new Map([
+      ['278029', { id: 'p3', ativo: false, precos: [] }],
+      ['230527', { id: 'p2', ativo: true, precos: [] }],
+    ])
+    const [sheet] = classifyPriceImport([{ nome: 'PR', colunas: COLUNAS, linhas: [linha(5, 278029, 0), linha(6, 230527, null, { '6x': 100 })] }], ctx({ products }))
+    expect(sheet!.linhas[0]).toMatchObject({ status: 'nova', valores: { a_vista: 0 } })
+    expect(sheet!.linhas[1]).toMatchObject({ status: 'erro', motivo: expect.stringMatching(/^Informe o preço "/) })
+  })
+
+  it('avisa a oferta cujo desconto em R$ fica igual ao novo preço (produto grátis na oferta)', () => {
     const offers: PriceImportContext['offers'] = [{ codigo: 'OF-0003', nome: 'Zera', ufs: 'todas', itens: [{ productId: 'p2', linhas: [{ uf: '*', desconto: { tipo: 'valor', valor: 1445 }, condicoes: {} }] }] }]
     const [sheet] = classifyPriceImport([{ nome: 'PR', colunas: COLUNAS, linhas: [linha(5, 230527, 1445)] }], ctx({ offers }))
-    expect(sheet!.linhas[0]!.avisos).toEqual([expect.stringMatching(/OF-0003.*deixa o preço final em R\$ 0,00/)])
+    expect(sheet!.linhas[0]!.avisos).toEqual([expect.stringMatching(/OF-0003.*deixa o produto grátis na oferta com o novo preço/)])
   })
 })
 

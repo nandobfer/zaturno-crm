@@ -229,8 +229,11 @@ describe('motor de produtos', () => {
     expect(result).toMatchObject({ criados: 1, atualizados: 0 })
   })
 
-  it('critério 6: produto ativo com preço 0 é recusado com o motivo; inativo com 0 é gravado (#54)', async () => {
-    mocks.products.mockReturnValue([{ sku: 'ZERADO', precos: basePrices(0) }])
+  it('critério 5 (ZC-35): produto ativo com preço 0 é grátis e gravado; sem à vista de Todas as UFs é recusado; 0 na parcela do ativo é recusado (#54)', async () => {
+    mocks.products.mockReturnValue([
+      { sku: 'ZERADO', precos: basePrices(0) },
+      { sku: 'SEM-PRECO', precos: [] },
+    ])
     const result = await applyExternalProducts({
       companyId: COMPANY,
       source: API,
@@ -241,33 +244,35 @@ describe('motor de produtos', () => {
         { sku: 'ZERADO', nome: 'Já salvo com 0', precos: [{ uf: 'PR', valores: { a_vista: 12 } }] },
         { sku: 'RASCUNHO', nome: 'Inativo', preco: 0, precos: [{ uf: '*', valores: { a_vista: 0, '2x': 0 } }], ativo: false },
         { sku: 'VAZIO', nome: 'Sem parcelado', preco: 10, precos: [{ uf: 'PR', valores: { a_vista: 12, '2x': null } }] },
+        { sku: 'SEM-PRECO', nome: 'Só PR', precos: [{ uf: 'PR', valores: { a_vista: 12 } }] },
       ],
     })
     expect(result.detalhes.map((item) => [item.codigo, item.motivo])).toEqual([
-      ['QA-0001', 'Produto ativo precisa de preço maior que R$ 0,00'],
       ['QA-0002', 'Informe um preço maior que R$ 0,00 ou deixe vazio (PR, 2x)'],
-      ['ZERADO', 'Produto ativo precisa de preço maior que R$ 0,00'],
+      ['SEM-PRECO', 'Informe o preço do produto ativo (R$ 0,00 = grátis)'],
     ])
     const ops = (mocks.productBulk.mock.calls[0]![0] as Op[]).map((op) => op.updateOne)
-    expect(ops.map((op) => op.filter.sku)).toEqual(['RASCUNHO', 'VAZIO'])
+    expect(ops.map((op) => op.filter.sku)).toEqual(['QA-0001', 'ZERADO', 'RASCUNHO', 'VAZIO'])
     expect(ops[0]!.update.$set.precos).toEqual([expect.objectContaining({ uf: '*', valores: { a_vista: 0 } })])
-    expect((ops[1]!.update.$set.precos as Array<{ uf: string; valores: unknown }>).find((entry) => entry.uf === 'PR')!.valores).toEqual({ a_vista: 12 })
+    expect(ops[2]!.update.$set.precos).toEqual([expect.objectContaining({ uf: '*', valores: { a_vista: 0 } })])
+    expect((ops[3]!.update.$set.precos as Array<{ uf: string; valores: unknown }>).find((entry) => entry.uf === 'PR')!.valores).toEqual({ a_vista: 12 })
   })
 })
 
-describe('motor de ofertas: preço final maior que zero (#54)', () => {
-  it('100%, desconto em R$ igual ao preço e preço promocional 0 são recusados com o motivo', async () => {
-    const result = await applyExternalOffers({
-      companyId: COMPANY,
-      source: API,
-      now,
-      items: [
-        offer({ codigo: 'OF-1', itens: [{ sku: '443664', desconto: { tipo: 'percentual', valor: 100 } }] }),
-        offer({ codigo: 'OF-2', itens: [{ sku: '443664', desconto: { tipo: 'valor', valor: 2499.9 } }] }),
-        offer({ codigo: 'OF-3', itens: [{ sku: '443664', desconto: { tipo: 'preco_fixo', valor: 0 } }] }),
-      ],
-    })
-    expect(result.detalhes.map((item) => item.motivo)).toEqual(Array(3).fill('443664: O preço final precisa ser maior que R$ 0,00'))
+describe('motor de ofertas: preço final R$ 0,00 = brinde (ZC-35)', () => {
+  it.each([
+    ['100%', { tipo: 'percentual', valor: 100 }],
+    ['desconto em R$ igual ao preço', { tipo: 'valor', valor: 2499.9 }],
+    ['preço promocional 0', { tipo: 'preco_fixo', valor: 0 }],
+  ])('%s é gravado', async (_, desconto) => {
+    const result = await applyExternalOffers({ companyId: COMPANY, source: API, now, items: [offer({ codigo: 'OF-1', itens: [{ sku: '443664', desconto }] })] })
+    expect(result).toMatchObject({ criados: 1, detalhes: [] })
+    expect(mocks.bulk).toHaveBeenCalledTimes(1)
+  })
+
+  it('desconto maior que o preço continua recusado', async () => {
+    const result = await applyExternalOffers({ companyId: COMPANY, source: API, now, items: [offer({ codigo: 'OF-1', itens: [{ sku: '443664', desconto: { tipo: 'valor', valor: 2500 } }] })] })
+    expect(result.detalhes.map((item) => item.motivo)).toEqual(['443664: O desconto é maior que o preço do produto'])
     expect(mocks.bulk).not.toHaveBeenCalled()
   })
 })

@@ -17,7 +17,7 @@ vi.mock('@/features/stock/components/StockWarnings', () => ({ StockWarnings: () 
 
 import { OfferPicker } from '@/features/campaigns/components/wizard/offer/OfferPicker'
 
-const item = (id: string, nome: string, valor: number) => ({
+const item = (id: string, nome: string, valor: number | null) => ({
   id,
   productId: `p-${id}`,
   sku: id.toUpperCase(),
@@ -51,23 +51,25 @@ function Picker({ value = null }: { value?: string | null }) {
   )
 }
 
-describe('OfferPicker: oferta sem produto com preço final maior que R$ 0,00 (#132)', () => {
+describe('OfferPicker: oferta sem produto com preço (#132); produto grátis entra como brinde (ZC-35)', () => {
   afterEach(() => cleanup())
 
-  it('fica travada com o motivo e o contador diz quantos produtos ficam sem preço', () => {
-    mocks.offers = [offer('1', 'Zerada', [item('a', 'Pneu zerado', 0)]), offer('2', 'Boa', [item('b', 'Pneu bom', 100), item('c', 'Pneu zerado', 0)])]
+  it('fica travada com o motivo e o contador diz quantos produtos ficam sem preço; grátis conta como produto', () => {
+    mocks.offers = [offer('1', 'Sem preço', [item('a', 'Pneu sem preço', null)]), offer('2', 'Boa', [item('b', 'Pneu bom', 100), item('c', 'Pneu sem preço', null)]), offer('3', 'Brinde', [item('d', 'Brinde', 0)])]
     render(<Picker />)
-    const [zerada, boa] = screen.getAllByRole('radio') as HTMLButtonElement[]
-    expect(zerada!.disabled).toBe(true)
-    expect(zerada!.textContent).toContain('0 produtos · 1 sem preço')
-    expect(zerada!.textContent).toContain('Nenhum produto com preço maior que R$ 0,00')
+    const [semPreco, boa, brinde] = screen.getAllByRole('radio') as HTMLButtonElement[]
+    expect(semPreco!.disabled).toBe(true)
+    expect(semPreco!.textContent).toContain('0 produtos · 1 sem preço')
+    expect(semPreco!.textContent).toContain('Nenhum produto com preço nas UFs da campanha')
     expect(boa!.disabled).toBe(false)
     expect(boa!.textContent).toContain('1 produto · 1 sem preço')
+    expect(brinde!.disabled).toBe(false)
+    expect(brinde!.textContent).toContain('1 produto')
   })
 
   it('já escolhida (ex.: aberta por "Iniciar campanha"), avisa para escolher outra', () => {
-    mocks.offers = [offer('1', 'Zerada', [item('a', 'Pneu zerado', 0)])]
+    mocks.offers = [offer('1', 'Sem preço', [item('a', 'Pneu sem preço', null)])]
     render(<Picker value="1" />)
-    expect(screen.getByRole('alert').textContent).toContain('A oferta escolhida não tem produto com preço maior que R$ 0,00.')
+    expect(screen.getByRole('alert').textContent).toContain('A oferta escolhida não tem produto com preço.')
   })
 })

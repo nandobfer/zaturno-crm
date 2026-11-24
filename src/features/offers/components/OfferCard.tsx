@@ -83,7 +83,7 @@ export function OfferCard({ offer, canEdit, canStartCampaign, onToggleActive, on
                             </span>
                             {!item.produtoAtivo && <span className="shrink-0 text-warning">(inativo)</span>}
                             {!sellable.has(item.id) && (
-                                <span className="shrink-0 text-warning" title="Sem preço final maior que R$ 0,00 nas UFs da oferta: corrija o preço do produto ou o desconto.">
+                                <span className="shrink-0 text-warning" title="Sem preço nas UFs da oferta: corrija o preço do produto.">
                                     (fora da campanha)
                                 </span>
                             )}
@@ -119,7 +119,7 @@ export function OfferCard({ offer, canEdit, canStartCampaign, onToggleActive, on
                 >
                     <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden />
                     <span>
-                        Nenhum produto com preço maior que R$ 0,00.{" "}
+                        Nenhum produto com preço nas UFs da oferta.{" "}
                         <Link href={`/${slug}/ofertas/${offer.id}`} className="font-medium underline">
                             Corrija os preços
                         </Link>{" "}

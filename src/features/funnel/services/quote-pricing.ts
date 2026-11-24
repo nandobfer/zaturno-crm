@@ -28,13 +28,13 @@ export interface QuotePrice {
 
 type BestOffer = NonNullable<QuotePrice["oferta"]> & { preco: number }
 
-/** Preço cheio do produto na UF (`null` = sem preço nessa UF; R$ 0,00 de dados antigos também, #54). */
+/** Preço cheio do produto na UF (`null` = sem preço nessa UF; R$ 0,00 = grátis, cotável como brinde, ZC-35). */
 export const fullPriceOf = (product: Pick<IProduct, "precos">, uf: string = ALL_UFS): number | null => {
     const preco = resolvePrice(product.precos, { uf })
     return isSellablePrice(preco) ? preco : null
 }
 
-/** Melhor oferta cotável de cada produto (só os que têm alguma e preço na UF; preço final 0 fica de fora). */
+/** Melhor oferta cotável de cada produto (só os que têm alguma e preço na UF; preço final 0 = brinde, ZC-35). */
 export async function bestQuotableOffers(companyId: string, filialId: string | null, products: ReadonlyMap<string, IProduct>, uf: string = ALL_UFS, now = new Date()): Promise<Map<string, BestOffer>> {
     const best = new Map<string, BestOffer>()
     if (products.size === 0) return best

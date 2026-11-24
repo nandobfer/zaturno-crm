@@ -105,7 +105,7 @@ describe('carga de produtos por planilha comparada com o cadastro', () => {
     expect(rows[3].dados).toMatchObject({ unidade: 'un', ativo: true, preco: 10 })
   })
 
-  it('critério 6: produto ativo com preço 0 é erro com o motivo e só as válidas são gravadas; inativo com 0 passa (#54)', async () => {
+  it('critério 5 (ZC-35): produto ativo com preço 0 é grátis e é gravado, novo ou existente', async () => {
     const linhas = [
       { sku: 'QA-0001', nome: 'Produto QA', preco: '0' },
       { sku: 'QA-0002', nome: 'Rascunho', preco: '0', ativo: 'Não' },
@@ -113,17 +113,25 @@ describe('carga de produtos por planilha comparada com o cadastro', () => {
       { sku: 'QA-0003', nome: 'Válido', preco: '15' },
     ]
     const { rows } = await validateProductImport(ctx, linhas)
-    expect(rows.map((row) => row.motivo ?? row.status)).toEqual(['Produto ativo precisa de preço maior que R$ 0,00', 'nova', 'Produto ativo precisa de preço maior que R$ 0,00', 'nova'])
+    expect(rows.map((row) => row.motivo ?? row.status)).toEqual(['nova', 'nova', 'atualizacao', 'nova'])
+    expect(rows[0]!.dados).toMatchObject({ preco: 0, ativo: true })
 
     const result = await importProducts(ctx, linhas)
-    expect(result).toMatchObject({ criadas: 2, recusadas: 2 })
-    const skus = (mocks.productBulk.mock.calls[0]![0] as Array<{ updateOne: { filter: { sku: string } } }>).map((op) => op.updateOne.filter.sku)
-    expect(skus).toEqual(['QA-0002', 'QA-0003'])
+    expect(result).toMatchObject({ criadas: 3, atualizadas: 1, recusadas: 0 })
+    const ops = mocks.productBulk.mock.calls[0]![0] as Array<{ updateOne: { filter: { sku: string }; update: { $set: Record<string, unknown> } } }>
+    expect(ops.map((op) => op.updateOne.filter.sku)).toEqual(['QA-0001', 'QA-0002', 'SKU-2', 'QA-0003'])
+    expect(ops[0]!.updateOne.update.$set.precos).toEqual([expect.objectContaining({ uf: '*', valores: { a_vista: 0 } })])
   })
 
-  it('reativar pela planilha um produto já salvo com preço 0, sem informar preço, é erro (#54)', async () => {
+  it('reativar pela planilha um produto já salvo com preço 0, sem informar preço, reativa grátis', async () => {
     mocks.products = [{ ...PNEU, sku: 'SKU-2', nome: 'Óleo', ativo: false, precos: basePrices(0) }]
     const { rows } = await validateProductImport(ctx, [{ sku: 'SKU-2', ativo: 'Sim' }])
-    expect(rows[0]).toMatchObject({ status: 'erro', motivo: 'Produto ativo precisa de preço maior que R$ 0,00' })
+    expect(rows[0]).toMatchObject({ status: 'atualizacao' })
+  })
+
+  it('reativar sem preço nenhum (nem na linha nem gravado) continua erro: vazio não é grátis', async () => {
+    mocks.products = [{ ...PNEU, sku: 'SKU-2', nome: 'Óleo', ativo: false, precos: [] }]
+    const { rows } = await validateProductImport(ctx, [{ sku: 'SKU-2', ativo: 'Sim' }])
+    expect(rows[0]).toMatchObject({ status: 'erro', motivo: 'Informe o preço do produto ativo (R$ 0,00 = grátis)' })
   })
 })

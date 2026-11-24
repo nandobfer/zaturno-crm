@@ -49,7 +49,7 @@ export async function setProductPrice(ctx: CompanyContext, productId: string, in
     const unknown = Object.keys(input.valores).filter((chave) => !known.has(chave))
     if (unknown.length) throw new DomainError(422, `Condição de pagamento inexistente ou arquivada: ${unknown.join(", ")}`, "UNKNOWN_PAYMENT_CONDITION", { campos: unknown })
     if (typeof input.valores[BASE_CONDITION] !== "number") throw new DomainError(422, "Informe o preço à vista", "VALIDATION_ERROR", { campo: BASE_CONDITION })
-    // Produto ativo: todo preço informado > 0 (vazio = sem preço); inativo: 0 nas demais sai (#54).
+    // À vista 0 = grátis (ZC-35); produto ativo: as demais condições > 0 (vazio = sem preço); inativo: 0 nas demais sai (#54).
     const rule = priceValuesRule(input.valores, product.ativo !== false)
     if ("erro" in rule) throw new DomainError(422, rule.erro, "PRICE_NOT_POSITIVE", { campo: rule.chave })
     const valores = rule.valores

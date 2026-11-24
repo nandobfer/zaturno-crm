@@ -12,6 +12,7 @@ import { EmptyState } from "@/components/feedback/EmptyState"
 import { ErrorState } from "@/components/feedback/ErrorState"
 import { listContainer, listItem } from "@/components/motion/presets"
 import { ProductThumb } from "@/features/products/components/ProductThumb"
+import { formatUnitPrice } from "@/features/products/price-label"
 import type { QuoteCatalogQuery } from "../../schemas"
 import type { QuoteCatalogItemDto } from "../../types"
 import { useDebouncedValue, useQuoteCatalog } from "../../hooks/useQuotes"
@@ -108,7 +109,7 @@ function CatalogRow({ product, added, disabled, onAdd }: { product: QuoteCatalog
             </div>
             <div className="text-right">
                 {product.oferta && <p className="text-[11px] text-muted-foreground line-through">{brl(product.precoTabela)}</p>}
-                <p className="font-mono text-sm font-semibold">{brl(product.preco)}</p>
+                <p className="font-mono text-sm font-semibold">{formatUnitPrice(product.preco)}</p>
             </div>
             <Button type="button" size="sm" variant={added ? "ghost" : "outline"} disabled={added || disabled} onClick={() => onAdd(product)} aria-label={added ? `${name} já está na cotação` : `Adicionar ${name}`}>
                 {added ? <Check className="h-4 w-4" aria-hidden /> : <Plus className="h-4 w-4" aria-hidden />}

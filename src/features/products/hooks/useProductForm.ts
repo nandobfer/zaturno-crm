@@ -13,7 +13,7 @@ import type { CustomFieldDto } from "@/features/custom-fields/types"
 import { PRODUCT_SCREEN_TABS, PRODUCTS_PATH } from "../constants"
 import type { ProductData } from "../schemas"
 import type { ProductDto } from "../types"
-import { productFormResolver, toProductForm, type ProductFormContext } from "../components/form/product-form-resolver"
+import { productFormResolver, toProductForm, type ProductFormContext, type ProductFormValues } from "../components/form/product-form-resolver"
 import { useProductImage, useSaveProduct } from "./useProducts"
 
 export type ProductTab = (typeof PRODUCT_SCREEN_TABS)[number]["id"]
@@ -46,7 +46,7 @@ export function useProductForm({ product, defs, visibleTabs, focusError = () => 
     const route = useTabRoute<ProductTab>(product ? productPath(slug, product.id) : "", product ? visibleTabs : null, { legacyParam: "aba" })
     const tab: ProductTab = (product && route.active) || "geral"
     const [pendingImage, setPendingImage] = useState<File | null>(null)
-    const form = useForm<ProductData, ProductFormContext, ProductData>({
+    const form = useForm<ProductFormValues, ProductFormContext, ProductData>({
         resolver: productFormResolver,
         context: { campos: defs },
         defaultValues: toProductForm(product, defs),
@@ -58,7 +58,7 @@ export function useProductForm({ product, defs, visibleTabs, focusError = () => 
     const busy = save.isPending || form.formState.isSubmitting
     const dirty = form.formState.isDirty || Boolean(pendingImage)
 
-    // Ligar/desligar "Produto ativo" revalida o preço na hora (ativo exige preço > 0, #54).
+    // Ligar/desligar "Produto ativo" revalida o preço na hora (ativo exige preço; R$ 0,00 = grátis).
     const lastAtivo = useRef(ativo)
     useEffect(() => {
         if (lastAtivo.current === ativo) return

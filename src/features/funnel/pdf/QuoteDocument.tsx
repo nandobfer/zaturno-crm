@@ -1,5 +1,6 @@
 import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer"
 import { fitImage, imageSize } from "@/features/proposals/pdf/image-size"
+import { formatUnitPrice } from "@/features/products/price-label"
 import { QUOTE_FOOTER } from "../constants"
 
 /**
@@ -132,7 +133,7 @@ export function QuoteDocument(props: QuoteDocumentProps) {
                             <Text style={styles.colQty}>{`${quantity(item.quantidade)} ${item.unidade}`}</Text>
                             <View style={styles.colPrice}>
                                 {item.ofertaNome && item.precoTabela !== null && item.precoTabela > item.precoUnitario ? <Text style={styles.strike}>{brl(item.precoTabela)}</Text> : null}
-                                <Text>{brl(item.precoUnitario)}</Text>
+                                <Text>{formatUnitPrice(item.precoUnitario)}</Text>
                             </View>
                             <Text style={styles.colSubtotal}>{brl(item.subtotal)}</Text>
                         </View>
