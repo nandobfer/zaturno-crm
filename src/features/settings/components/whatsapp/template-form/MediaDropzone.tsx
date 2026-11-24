@@ -9,6 +9,7 @@ import { apiErrorMessage } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { useUploadTemplateMedia } from "../../../hooks/useWhatsAppTemplates"
 import { MEDIA_RULES, type MediaFormat } from "../../../schemas/whatsapp-template.schema"
+import { useTemplateNumberId } from "./template-number-context"
 
 export interface UploadedMedia {
     mediaHandle: string
@@ -27,7 +28,7 @@ interface MediaDropzoneProps {
 
 /** Exemplo do cabeçalho de mídia: arraste ou escolha o arquivo; valida tipo e tamanho antes de enviar. */
 export function MediaDropzone({ format, value, onChange, invalid, disabled }: MediaDropzoneProps) {
-    const upload = useUploadTemplateMedia()
+    const upload = useUploadTemplateMedia(useTemplateNumberId())
     const rule = MEDIA_RULES[format]
     const busy = upload.isPending
 

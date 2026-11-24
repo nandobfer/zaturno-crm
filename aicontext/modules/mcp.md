@@ -356,7 +356,8 @@ configurável".
 | `campanhas_publicos_prontos` | leitura | `campaigns.edit` | `POST /api/{slug}/campaigns/ready-audiences` |
 | `campanhas_clientes_publico` | leitura | `campaigns.edit`, `campaigns.view` | `POST /api/{slug}/campaigns/audience-clients` |
 | `campanhas_previa_agenda` | leitura | `campaigns.view` | `POST /api/{slug}/campaigns/{id}/schedule-preview` |
-| `campanhas_limite_canal` | leitura | `campaigns.view` | `GET /api/{slug}/campaigns/channel-limit` |
+| `campanhas_limite_canal` | leitura | `campaigns.view` | `GET /api/{slug}/campaigns/channel-limit` (`numero` opcional) |
+| `campanhas_custo_real` | leitura | `dashboard.campaigns.costs` | `GET /api/{slug}/campaigns/{id}/cost` (ZC-37) |
 | `campanhas_templates_whatsapp` | leitura | `campaigns.view` | `GET /api/{slug}/campaigns/whatsapp-templates` |
 | `campanhas_categorias_produto` | leitura | `campaigns.edit`, `campaigns.view`, `settings.audiences.edit` | `GET /api/{slug}/campaigns/product-categories` |
 | `campanhas_sugestoes_cidade` | leitura | `campaigns.edit` | `GET /api/{slug}/campaigns/city-suggestions` |
@@ -453,13 +454,16 @@ modelo a ler antes, propor a mudança e confirmar com a pessoa, citando a aba da
 
 | Ferramenta | Risco | Permissão | Rota espelhada |
 |---|---|---|---|
-| `configuracoes_whatsapp_numero` | leitura | `settings.whatsapp.view` | `GET …/settings/whatsapp/number` (segredos só como `accessTokenConfigurado`/`appSecretConfigurado`) |
-| `configuracoes_whatsapp_numero_salvar` | **destrutiva** | `settings.whatsapp.edit` | `PUT …/settings/whatsapp/number` (segredos: `accessToken`, `appSecret`, `twoStepPin`; trocar número/WABA sem `confirmarTroca` → 409 `NUMBER_SWAP_CONFIRMATION_REQUIRED`, e o modelo só repete com `confirmarTroca: true` depois de avisar a pessoa; o cartão de confirmação mostra a troca) |
-| `configuracoes_whatsapp_numero_remover` | **destrutiva** | `settings.whatsapp.edit` | `DELETE …/settings/whatsapp/number` |
-| `configuracoes_whatsapp_numero_atualizar` | escrita | `settings.whatsapp.view` | `POST …/settings/whatsapp/number/refresh` |
-| `configuracoes_whatsapp_confirmacao_leitura_salvar` | escrita | `settings.whatsapp.edit` | `PUT …/settings/whatsapp/read-receipt` |
-| `configuracoes_whatsapp_template_criar` · `_editar` | escrita | `settings.whatsapp.templates` | `POST …/whatsapp/templates`, `PUT …/whatsapp/templates/{templateId}` (vai para análise da Meta; mídia só pela tela) |
-| `configuracoes_whatsapp_template_excluir` | **destrutiva** | `settings.whatsapp.templates` | `DELETE …/whatsapp/templates/{templateId}` |
+| `configuracoes_whatsapp_numeros` | leitura | `settings.whatsapp.view` | `GET …/settings/whatsapp/numbers` (ZC-37; ativos primeiro; segredos só como `accessTokenConfigurado`/`appSecretConfigurado`) |
+| `configuracoes_whatsapp_numero_cadastrar` | **destrutiva** | `settings.whatsapp.edit` | `POST …/settings/whatsapp/numbers` (segredos: `accessToken`, `appSecret`, `twoStepPin`; mesmo número na empresa → 409 `NUMBER_ALREADY_REGISTERED`; acima do plano → `PLAN_LIMIT_REACHED`) |
+| `configuracoes_whatsapp_numero_alterar` | **destrutiva** | `settings.whatsapp.edit` | `PUT …/settings/whatsapp/numbers/{numeroId}` (mesmos segredos; WABA e Phone ID não mudam) |
+| `configuracoes_whatsapp_numero_remover` | **destrutiva** | `settings.whatsapp.edit` | `DELETE …/settings/whatsapp/numbers/{numeroId}` |
+| `configuracoes_whatsapp_numero_ativar` | **destrutiva** | `settings.whatsapp.select` | `PUT …/settings/whatsapp/numbers/{numeroId}/active` |
+| `configuracoes_whatsapp_numero_atualizar` | escrita | `settings.whatsapp.view` | `POST …/settings/whatsapp/numbers/{numeroId}/refresh` |
+| `configuracoes_whatsapp_confirmacao_leitura_salvar` | escrita | `settings.whatsapp.edit` | `PUT …/settings/whatsapp/numbers/{numeroId}/read-receipt` |
+| `configuracoes_whatsapp_template_criar` · `_editar` | escrita | `settings.whatsapp.templates` | `POST …/whatsapp/templates`, `PUT …/whatsapp/templates/{templateId}` (`numeroId` opcional; vai para análise da Meta; mídia só pela tela) |
+| `configuracoes_whatsapp_template_excluir` | **destrutiva** | `settings.whatsapp.templates` | `DELETE …/whatsapp/templates/{templateId}` (`numeroId` opcional) |
+| `configuracoes_envio_documentos` · `_salvar` | leitura · escrita | `settings.sales.view` · `settings.sales.preferences.edit` | `GET/PUT …/settings/document-sending` (número de envio de propostas e cotações e a regra) |
 | `configuracoes_fontes_dados_trocar` | escrita | `settings.datasources.manage` | `PUT …/settings/data-sources/{entidade}` |
 | `configuracoes_campos_cliente_criar` · `_editar` · `_ordenar` | escrita | `settings.clientprofile.manage` | `POST/PATCH …/settings/custom-fields[/{id}]`, `PUT …/custom-fields/reorder` |
 | `configuracoes_paineis_cliente_salvar` | escrita | `settings.clientprofile.manage` | `PUT …/settings/client-panels` |

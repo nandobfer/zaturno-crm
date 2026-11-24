@@ -65,7 +65,7 @@ export async function applyAccountEvents(events: readonly AccountEvent[]): Promi
         const targets = displayPhoneDigits ? rows.filter((row) => digits(row.displayPhoneNumber) === displayPhoneDigits) : rows
         if (targets.length === 0) continue
         await WhatsAppNumber.updateMany({ _id: { $in: targets.map((row) => row._id) } }, { $set: change.$set })
-        for (const row of targets) await publishWhatsAppEvent(String(row.companyId), WHATSAPP_NUMBER_EVENT, { acao: "atualizado" })
+        for (const row of targets) await publishWhatsAppEvent(String(row.companyId), WHATSAPP_NUMBER_EVENT, { numberId: String(row._id), acao: "atualizado" })
         dbg.info(`Evento de conta ${event.field} aplicado em ${targets.length} cadastro(s)`)
         applied += targets.length
     }

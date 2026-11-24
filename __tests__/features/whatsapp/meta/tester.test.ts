@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ config: vi.fn(), graph: vi.fn(), count: vi.fn(), state: null as Record<string, unknown> | null }))
+const mocks = vi.hoisted(() => ({ config: vi.fn(), graph: vi.fn(), distinct: vi.fn(), state: null as Record<string, unknown> | null }))
 
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/integrations/config', () => ({ getIntegrationConfig: mocks.config }))
-vi.mock('@/lib/db/models/WhatsAppNumber', () => ({ WhatsAppNumber: { countDocuments: mocks.count } }))
+vi.mock('@/lib/db/models/WhatsAppNumber', () => ({ WhatsAppNumber: { distinct: mocks.distinct } }))
 vi.mock('@/lib/db/models/MetaWebhookState', () => ({ MetaWebhookState: { findById: () => ({ lean: async () => mocks.state }) } }))
 vi.mock('@/features/whatsapp/meta/graph-client', () => ({ graphRequest: mocks.graph, graphApiVersion: async () => 'v23.0' }))
 
@@ -14,7 +14,8 @@ const run = () => testMeta({ emit: vi.fn(), signal: new AbortController().signal
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mocks.count.mockResolvedValue(2)
+  // Três números em duas empresas (ZC-37): o texto conta EMPRESAS distintas.
+  mocks.distinct.mockResolvedValue(['co1', 'co2'])
   mocks.config.mockResolvedValue({ inboundMediaMode: 'storage', webhookVerifyToken: 'tok' })
 })
 
@@ -25,7 +26,10 @@ describe('teste de conexão da integração Meta', () => {
   })
 
   it('só com o token: pronta para receber, sem chamar a Meta', async () => {
-    expect(await run()).toBe('Integração Meta pronta para receber o webhook')
+    const emit = vi.fn()
+    expect(await testMeta({ emit, signal: new AbortController().signal } as never)).toBe('Integração Meta pronta para receber o webhook')
+    expect(mocks.distinct).toHaveBeenCalledWith('companyId')
+    expect(emit).toHaveBeenCalledWith('info', '2 empresa(s) com número cadastrado')
     expect(mocks.graph).not.toHaveBeenCalled()
   })
 

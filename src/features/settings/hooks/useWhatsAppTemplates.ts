@@ -16,17 +16,19 @@ import type { TemplateMediaDto, TemplateMediaUploadUrlDto, WhatsAppTemplateDto, 
 /** Chaves do cache dos templates do WhatsApp (as listas das etapas ficam sob o mesmo prefixo). */
 export const whatsAppTemplateKeys = {
     all: (slug: string) => ["settings", slug, "whatsapp", "templates"] as const,
-    list: (slug: string) => ["settings", slug, "whatsapp", "templates", "list"] as const,
+    list: (slug: string, numberId: string | null) => ["settings", slug, "whatsapp", "templates", "list", numberId ?? "unico"] as const,
 }
 
 const base = (slug: string) => `/${slug}/settings/whatsapp/templates`
+/** Número cujos templates são usados (ZC-37); `null` = o único ativo da empresa. */
+const numberParams = (numberId: string | null) => (numberId ? { numero: numberId } : {})
 
-/** Templates da WABA do número da empresa (Configurações › WhatsApp › Templates). */
-export function useWhatsAppTemplates(enabled = true) {
+/** Templates da WABA de um número da empresa (Configurações › WhatsApp › Templates). */
+export function useWhatsAppTemplates(numberId: string | null, enabled = true) {
     const slug = useCompanySlug()
     return useQuery({
-        queryKey: whatsAppTemplateKeys.list(slug),
-        queryFn: async () => unwrapApi((await api.get<ApiResponse<WhatsAppTemplateListDto>>(base(slug))).data),
+        queryKey: whatsAppTemplateKeys.list(slug, numberId),
+        queryFn: async () => unwrapApi((await api.get<ApiResponse<WhatsAppTemplateListDto>>(base(slug), { params: numberParams(numberId) })).data),
         enabled: Boolean(slug) && enabled,
         retry: false,
         staleTime: 30_000,
@@ -34,13 +36,13 @@ export function useWhatsAppTemplates(enabled = true) {
 }
 
 /** "Sincronizar com a Meta": força a sincronização e troca a lista. */
-export function useSyncWhatsAppTemplates() {
+export function useSyncWhatsAppTemplates(numberId: string | null) {
     const slug = useCompanySlug()
     const queryClient = useQueryClient()
     return useMutation({
-        mutationFn: async () => unwrapApi((await api.get<ApiResponse<WhatsAppTemplateListDto>>(base(slug), { params: { refresh: "true" } })).data),
+        mutationFn: async () => unwrapApi((await api.get<ApiResponse<WhatsAppTemplateListDto>>(base(slug), { params: { refresh: "true", ...numberParams(numberId) } })).data),
         onSuccess: (data) => {
-            queryClient.setQueryData(whatsAppTemplateKeys.list(slug), data)
+            queryClient.setQueryData(whatsAppTemplateKeys.list(slug, numberId), data)
             toast.success(data.syncError ? "A Meta não respondeu; a lista mostra a última sincronização." : "Templates sincronizados com a Meta.")
         },
         onError: (error) => toast.error(apiErrorMessage(error, "Não foi possível sincronizar os templates.")),
@@ -48,24 +50,25 @@ export function useSyncWhatsAppTemplates() {
 }
 
 /** Um template da lista (não há rota de leitura de um só): mesma consulta e mesmo cache da lista. */
-export function useWhatsAppTemplate(templateId: string | null) {
-    const list = useWhatsAppTemplates()
+export function useWhatsAppTemplate(templateId: string | null, numberId: string | null) {
+    const list = useWhatsAppTemplates(numberId)
     const template = templateId ? list.data?.templates.find((item) => item.templateId === templateId) : undefined
     return { ...list, template }
 }
 
-export function useSaveWhatsAppTemplate(templateId: string | null) {
+export function useSaveWhatsAppTemplate(templateId: string | null, numberId: string | null) {
     const slug = useCompanySlug()
     const queryClient = useQueryClient()
     return useMutation({
         mutationFn: async (data: TemplateFormData) => {
+            const config = { params: numberParams(numberId) }
             const response = templateId
-                ? await api.put<ApiResponse<WhatsAppTemplateDto>>(`${base(slug)}/${encodeURIComponent(templateId)}`, data)
-                : await api.post<ApiResponse<WhatsAppTemplateDto>>(base(slug), data)
+                ? await api.put<ApiResponse<WhatsAppTemplateDto>>(`${base(slug)}/${encodeURIComponent(templateId)}`, data, config)
+                : await api.post<ApiResponse<WhatsAppTemplateDto>>(base(slug), data, config)
             return unwrapApi(response.data)
         },
         onSuccess: (saved) => {
-            const key = whatsAppTemplateKeys.list(slug)
+            const key = whatsAppTemplateKeys.list(slug, numberId)
             const previous = queryClient.getQueryData<WhatsAppTemplateListDto>(key)
             if (previous) {
                 const exists = previous.templates.some((item) => item.templateId === saved.templateId)
@@ -78,13 +81,13 @@ export function useSaveWhatsAppTemplate(templateId: string | null) {
 }
 
 /** Exclusão com resposta otimista (o item some da lista) e reversão com toast em caso de falha. */
-export function useDeleteWhatsAppTemplate() {
+export function useDeleteWhatsAppTemplate(numberId: string | null) {
     const slug = useCompanySlug()
     const queryClient = useQueryClient()
-    const key = whatsAppTemplateKeys.list(slug)
+    const key = whatsAppTemplateKeys.list(slug, numberId)
     return useMutation({
         mutationFn: async (template: WhatsAppTemplateDto) =>
-            unwrapApi((await api.delete<ApiResponse<{ templateId: string }>>(`${base(slug)}/${encodeURIComponent(template.templateId)}`)).data),
+            unwrapApi((await api.delete<ApiResponse<{ templateId: string }>>(`${base(slug)}/${encodeURIComponent(template.templateId)}`, { params: numberParams(numberId) })).data),
         onMutate: async (template) => {
             await queryClient.cancelQueries({ queryKey: key })
             const previous = queryClient.getQueryData<WhatsAppTemplateListDto>(key)
@@ -111,7 +114,7 @@ export function useWhatsAppTemplatesRealtime() {
  * Envio do exemplo do cabeçalho de mídia: URL assinada → PUT direto ao storage (sem o limite de
  * corpo da Vercel) → registro na Meta, que devolve o `mediaHandle`.
  */
-export function useUploadTemplateMedia() {
+export function useUploadTemplateMedia(numberId: string | null) {
     const slug = useCompanySlug()
     const [progress, setProgress] = useState<number | null>(null)
     const mutation = useMutation({
@@ -119,7 +122,7 @@ export function useUploadTemplateMedia() {
             setProgress(0)
             const url = `${base(slug)}/media`
             const target = unwrapApi(
-                (await api.post<ApiResponse<TemplateMediaUploadUrlDto>>(`${url}/upload-url`, { format, fileName: file.name, mimeType: file.type, size: file.size })).data,
+                (await api.post<ApiResponse<TemplateMediaUploadUrlDto>>(`${url}/upload-url`, { format, fileName: file.name, mimeType: file.type, size: file.size }, { params: numberParams(numberId) })).data,
             )
             try {
                 await axios.put(target.uploadUrl, file, {
@@ -130,7 +133,7 @@ export function useUploadTemplateMedia() {
                 throw new Error("Não foi possível enviar o arquivo ao storage. Verifique a conexão e tente novamente.")
             }
             setProgress(100)
-            const media = unwrapApi((await api.post<ApiResponse<TemplateMediaDto>>(url, { format, key: target.key, fileName: file.name })).data)
+            const media = unwrapApi((await api.post<ApiResponse<TemplateMediaDto>>(url, { format, key: target.key, fileName: file.name }, { params: numberParams(numberId) })).data)
             return { ...media, fileName: file.name, mimeType: file.type }
         },
         onSettled: () => setProgress(null),

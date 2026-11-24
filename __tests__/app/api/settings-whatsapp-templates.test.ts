@@ -45,7 +45,10 @@ describe('/api/{slug}/settings/whatsapp/templates', () => {
   it('ver com settings.whatsapp.view (refresh=true repassado); criar/editar/excluir exigem settings.whatsapp.templates', async () => {
     mocks.requireCompany.mockResolvedValue(companyCtx(['gerente']))
     expect((await GET(new NextRequest('http://x?refresh=true'), params)).status).toBe(200)
-    expect(mocks.list).toHaveBeenCalledWith(expect.anything(), true)
+    expect(mocks.list).toHaveBeenCalledWith(expect.anything(), true, null)
+    // ZC-37: ?numero= escolhe o número cujos templates são listados.
+    await GET(new NextRequest('http://x?numero=abababababababababababab'), params)
+    expect(mocks.list).toHaveBeenLastCalledWith(expect.anything(), false, 'abababababababababababab')
     expect((await POST(json('POST', FORM), params)).status).toBe(403)
     expect((await PUT(json('PUT', FORM), itemParams)).status).toBe(403)
     expect((await DELETE(new NextRequest('http://x', { method: 'DELETE' }), itemParams)).status).toBe(403)
@@ -59,6 +62,6 @@ describe('/api/{slug}/settings/whatsapp/templates', () => {
     const res = await POST(json('POST', FORM), params)
     expect(res.status).toBe(201)
     expect((await PUT(json('PUT', FORM), itemParams)).status).toBe(200)
-    expect(mocks.update).toHaveBeenCalledWith(expect.anything(), '50', expect.objectContaining({ name: 'promo_safra' }))
+    expect(mocks.update).toHaveBeenCalledWith(expect.anything(), '50', expect.objectContaining({ name: 'promo_safra' }), null)
   })
 })

@@ -15,7 +15,8 @@ import { WhatsAppSendAttempt, type ISendAttemptResult, type IWhatsAppSendAttempt
 export const SEND_LEASE_MS = 60_000
 export const SEND_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
 
-export function requestHashOf(to: string, payload: unknown): string {
+/** O número de envio entra no hash: retomar a chave por outro número vira conflito, nunca um envio pelo novo. */
+export function requestHashOf(to: string, payload: unknown, numberId?: string): string {
     const canonical = (value: unknown): unknown => {
         if (Array.isArray(value)) return value.map(canonical)
         if (value && typeof value === "object") {
@@ -27,7 +28,7 @@ export function requestHashOf(to: string, payload: unknown): string {
         }
         return value
     }
-    return createHash("sha256").update(JSON.stringify(canonical({ to, payload }))).digest("hex")
+    return createHash("sha256").update(JSON.stringify(canonical(numberId ? { to, payload, numberId } : { to, payload }))).digest("hex")
 }
 
 export interface BeginAttemptInput {
@@ -39,6 +40,7 @@ export interface BeginAttemptInput {
     payload: { type: string }
     phoneNumberId: string
     wabaId: string
+    numberId?: string
 }
 
 export type BeginAttempt =
@@ -51,7 +53,7 @@ const isDuplicate = (error: unknown) => (error as { code?: number })?.code === 1
 
 export async function beginAttempt(input: BeginAttemptInput, now = new Date()): Promise<BeginAttempt> {
     const companyId = new Types.ObjectId(input.companyId)
-    const requestHash = requestHashOf(input.to, input.payload)
+    const requestHash = requestHashOf(input.to, input.payload, input.numberId)
     const leaseUntil = new Date(now.getTime() + SEND_LEASE_MS)
     try {
         const created = await WhatsAppSendAttempt.create({
@@ -77,7 +79,9 @@ export async function beginAttempt(input: BeginAttemptInput, now = new Date()): 
     }
     const existing = (await WhatsAppSendAttempt.findOne({ companyId, idempotencyKey: input.idempotencyKey }).lean()) as IWhatsAppSendAttempt | null
     if (!existing) return { kind: "in_progress" }
-    if (existing.requestHash !== requestHash) return { kind: "conflict" }
+    // Tentativa gravada antes do número entrar no hash: vale o hash antigo, desde que pelo mesmo número.
+    const legacyMatch = existing.requestHash === requestHashOf(input.to, input.payload) && existing.phoneNumberId === input.phoneNumberId
+    if (existing.requestHash !== requestHash && !legacyMatch) return { kind: "conflict" }
     if (existing.state === "completed" && existing.result) return { kind: "done", result: existing.result }
     if (existing.leaseUntil && existing.leaseUntil.getTime() > now.getTime()) return { kind: "in_progress" }
     const taken = (await WhatsAppSendAttempt.findOneAndUpdate(

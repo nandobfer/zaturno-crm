@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { whatsAppNumberSchema, readReceiptSchema } from "@/features/whatsapp/numbers/schemas"
+import { numberActiveSchema, whatsAppNumberSchema, readReceiptSchema } from "@/features/whatsapp/numbers/schemas"
 import { templateFormSchema } from "@/features/settings/schemas/whatsapp-template.schema"
 import { dataEntitySchema, entitySourceInputSchema } from "@/features/data-sources/schemas"
 import { customFieldInputSchema, customFieldReorderSchema, customFieldUpdateSchema } from "@/features/custom-fields/schemas"
@@ -15,7 +15,7 @@ import { importanceSettingsSchema } from "@/features/client-importance/schemas"
 import { morningSummarySettingsSchema } from "@/features/my-day/schemas"
 import { visitSettingsSchema } from "@/features/visits/schemas"
 import { appointmentTypeInputSchema, appointmentTypeUpdateSchema } from "@/features/agenda/schemas"
-import { salesPreferencesSchema } from "@/features/sales-settings/schemas"
+import { documentSendingSchema, salesPreferencesSchema } from "@/features/sales-settings/schemas"
 import { proposalCategorySchema, proposalTemplateSchema } from "@/features/proposals/schemas"
 import { ownCompanyUpdateSchema } from "@/features/companies/schemas"
 import { objectIdParam, routeTool, shapeOf, type McpToolDef } from "./define"
@@ -29,6 +29,8 @@ import { objectIdParam, routeTool, shapeOf, type McpToolDef } from "./define"
 
 const noInput = z.object({})
 const id = (description: string) => ({ id: objectIdParam(description) })
+const numeroId = { numeroId: objectIdParam("Id do número (campo id de configuracoes_whatsapp_numeros)") }
+const numeroOpcional = { numeroId: objectIdParam("Id do número cujos templates são usados (vazio = o único ativo)").optional() }
 const metaTemplateId = { templateId: z.string().trim().regex(/^\d{1,40}$/, "Id do template inválido").describe("Id do template na Meta (campo templateId da lista)") }
 const proposalTemplateId = { templateId: objectIdParam("Id do modelo de proposta") }
 const proposalCategoryId = { categoryId: objectIdParam("Id da categoria de proposta") }
@@ -38,104 +40,153 @@ const ownCompanyToolInput = z.object({ ...ownCompanyShape, identificador: compan
 export const configuracoesEdicaoTools: McpToolDef[] = [
     // ── WhatsApp (?secao=whatsapp) ──────────────────────────────────────────
     routeTool({
-        name: "configuracoes_whatsapp_numero",
-        title: "Número do WhatsApp",
+        name: "configuracoes_whatsapp_numeros",
+        title: "Números do WhatsApp",
         description:
-            "Número de WhatsApp da empresa e a situação na Meta (null = sem número). Os segredos nunca voltam: só accessTokenConfigurado e appSecretConfigurado. Tela: /{empresa}/configuracoes?secao=whatsapp.",
+            "Números de WhatsApp da empresa (ativos primeiro), cada um com ativo, rótulo e a situação na Meta. Os segredos nunca voltam: só accessTokenConfigurado e appSecretConfigurado. Tela: /{empresa}/configuracoes/whatsapp/numeros.",
         dominio: "configuracoes",
         risco: "read",
         permissoes: ["settings.whatsapp.view"],
         input: noInput,
         method: "GET",
-        path: "/[slug]/settings/whatsapp/number",
-        load: () => import("@/app/api/[slug]/settings/whatsapp/number/route"),
+        path: "/[slug]/settings/whatsapp/numbers",
+        load: () => import("@/app/api/[slug]/settings/whatsapp/numbers/route"),
     }),
     routeTool({
-        name: "configuracoes_whatsapp_numero_salvar",
-        title: "Cadastrar ou trocar o número do WhatsApp",
+        name: "configuracoes_whatsapp_numero_cadastrar",
+        title: "Cadastrar número do WhatsApp",
         description:
-            "Cadastra ou troca o número de WhatsApp da empresa (WABA, número, App ID e credenciais da Meta), validado na Meta antes de gravar. Token, App Secret e PIN vazios mantêm os atuais; nunca são devolvidos. Trocar de número ou de WABA falha com NUMBER_SWAP_CONFIRMATION_REQUIRED: avise a pessoa que os próximos envios sairão do novo número e, só se ela concordar, repita com confirmarTroca: true (nunca na primeira chamada).",
+            "Cadastra mais um número de WhatsApp na empresa (WABA, número, App ID, credenciais da Meta e rótulo opcional), validado na Meta antes de gravar; nasce ativo. Token, App Secret e PIN nunca são devolvidos. O mesmo número já cadastrado na empresa falha com NUMBER_ALREADY_REGISTERED; acima do limite do plano, PLAN_LIMIT_REACHED.",
         dominio: "configuracoes",
         risco: "destructive",
         permissoes: ["settings.whatsapp.edit"],
         segredos: ["accessToken", "appSecret", "twoStepPin"],
         input: z.object(shapeOf(whatsAppNumberSchema)),
-        method: "PUT",
-        path: "/[slug]/settings/whatsapp/number",
-        load: () => import("@/app/api/[slug]/settings/whatsapp/number/route"),
+        method: "POST",
+        path: "/[slug]/settings/whatsapp/numbers",
+        load: () => import("@/app/api/[slug]/settings/whatsapp/numbers/route"),
     }),
     routeTool({
-        name: "configuracoes_whatsapp_numero_remover",
-        title: "Remover o número do WhatsApp",
-        description: "Remove o número de WhatsApp da empresa: os envios passam a falhar com WHATSAPP_NOT_CONFIGURED até um novo cadastro.",
+        name: "configuracoes_whatsapp_numero_alterar",
+        title: "Alterar número do WhatsApp",
+        description:
+            "Altera as credenciais, o PIN e o rótulo de um número (numeroId de configuracoes_whatsapp_numeros). WABA e Phone ID não mudam: para outro número, cadastre-o. Token, App Secret e PIN vazios mantêm os atuais; nunca são devolvidos.",
         dominio: "configuracoes",
         risco: "destructive",
         permissoes: ["settings.whatsapp.edit"],
-        input: noInput,
+        segredos: ["accessToken", "appSecret", "twoStepPin"],
+        input: z.object({ ...numeroId, ...shapeOf(whatsAppNumberSchema) }),
+        method: "PUT",
+        path: "/[slug]/settings/whatsapp/numbers/[numberId]",
+        load: () => import("@/app/api/[slug]/settings/whatsapp/numbers/[numberId]/route"),
+        request: ({ numeroId: numberId, ...body }) => ({ params: { numberId }, body }),
+    }),
+    routeTool({
+        name: "configuracoes_whatsapp_numero_remover",
+        title: "Remover número do WhatsApp",
+        description: "Remove um número de WhatsApp da empresa: os envios pendentes das campanhas dele falham e as conversas dele ficam sem resposta.",
+        dominio: "configuracoes",
+        risco: "destructive",
+        permissoes: ["settings.whatsapp.edit"],
+        input: z.object(numeroId),
         method: "DELETE",
-        path: "/[slug]/settings/whatsapp/number",
-        load: () => import("@/app/api/[slug]/settings/whatsapp/number/route"),
+        path: "/[slug]/settings/whatsapp/numbers/[numberId]",
+        load: () => import("@/app/api/[slug]/settings/whatsapp/numbers/[numberId]/route"),
+        request: ({ numeroId: numberId }) => ({ params: { numberId } }),
+    }),
+    routeTool({
+        name: "configuracoes_whatsapp_numero_ativar",
+        title: "Ativar ou desativar número do WhatsApp",
+        description:
+            "Liga ou desliga o interruptor Ativo de um número. Desativado não envia nem recebe: as conversas dele ficam sem resposta e os envios pendentes das campanhas dele falham. Ativar conta no limite de números do plano.",
+        dominio: "configuracoes",
+        risco: "destructive",
+        permissoes: ["settings.whatsapp.select"],
+        input: z.object({ ...numeroId, ...shapeOf(numberActiveSchema) }),
+        method: "PUT",
+        path: "/[slug]/settings/whatsapp/numbers/[numberId]/active",
+        load: () => import("@/app/api/[slug]/settings/whatsapp/numbers/[numberId]/active/route"),
+        request: ({ numeroId: numberId, ...body }) => ({ params: { numberId }, body }),
     }),
     routeTool({
         name: "configuracoes_whatsapp_numero_atualizar",
         title: "Atualizar a situação do número",
-        description: "Relê na Meta a situação do número da empresa (qualidade, limite, nome exibido).",
+        description: "Relê na Meta a situação de um número da empresa (qualidade, limite, nome exibido).",
         dominio: "configuracoes",
         risco: "write",
         permissoes: ["settings.whatsapp.view"],
-        input: noInput,
+        input: z.object(numeroId),
         method: "POST",
-        path: "/[slug]/settings/whatsapp/number/refresh",
-        load: () => import("@/app/api/[slug]/settings/whatsapp/number/refresh/route"),
+        path: "/[slug]/settings/whatsapp/numbers/[numberId]/refresh",
+        load: () => import("@/app/api/[slug]/settings/whatsapp/numbers/[numberId]/refresh/route"),
+        request: ({ numeroId: numberId }) => ({ params: { numberId } }),
     }),
     routeTool({
         name: "configuracoes_whatsapp_confirmacao_leitura_salvar",
         title: "Confirmação de leitura do WhatsApp",
-        description: "Define quando o CRM confirma a leitura das mensagens recebidas e se mostra \"digitando\" ao cliente.",
+        description: 'Define, para um número, quando o CRM confirma a leitura das mensagens recebidas e se mostra "digitando" ao cliente.',
         dominio: "configuracoes",
         risco: "write",
         permissoes: ["settings.whatsapp.edit"],
-        input: z.object(shapeOf(readReceiptSchema)),
+        input: z.object({ ...numeroId, ...shapeOf(readReceiptSchema) }),
         method: "PUT",
-        path: "/[slug]/settings/whatsapp/read-receipt",
-        load: () => import("@/app/api/[slug]/settings/whatsapp/read-receipt/route"),
+        path: "/[slug]/settings/whatsapp/numbers/[numberId]/read-receipt",
+        load: () => import("@/app/api/[slug]/settings/whatsapp/numbers/[numberId]/read-receipt/route"),
+        request: ({ numeroId: numberId, ...body }) => ({ params: { numberId }, body }),
     }),
     routeTool({
         name: "configuracoes_whatsapp_template_criar",
         title: "Criar template do WhatsApp",
         description:
-            "Cria um template no número da empresa e o envia para análise da Meta (não envia nada a cliente). Mídia de cabeçalho só pela tela (headerMedia: null). Tela: /{empresa}/configuracoes?secao=whatsapp&aba=templates.",
+            "Cria um template na WABA de um número da empresa (numeroId; vazio = o único ativo) e o envia para análise da Meta (não envia nada a cliente). Mídia de cabeçalho só pela tela (headerMedia: null). Tela: /{empresa}/configuracoes/whatsapp/templates.",
         dominio: "configuracoes",
         risco: "write",
         permissoes: ["settings.whatsapp.templates"],
-        input: z.object(shapeOf(templateFormSchema)),
+        input: z.object({ ...numeroOpcional, ...shapeOf(templateFormSchema) }),
         method: "POST",
         path: "/[slug]/settings/whatsapp/templates",
         load: () => import("@/app/api/[slug]/settings/whatsapp/templates/route"),
+        request: ({ numeroId: numero, ...body }) => ({ query: numero ? { numero } : {}, body }),
     }),
     routeTool({
         name: "configuracoes_whatsapp_template_editar",
         title: "Editar template do WhatsApp",
-        description: "Edita um template da empresa (envie todos os campos) e o reenvia para análise da Meta. A Meta só deixa editar aprovados, rejeitados ou pausados (TEMPLATE_NOT_EDITABLE).",
+        description:
+            "Edita um template da empresa na WABA de um número (numeroId; vazio = o único ativo; envie todos os campos) e o reenvia para análise da Meta. A Meta só deixa editar aprovados, rejeitados ou pausados (TEMPLATE_NOT_EDITABLE).",
         dominio: "configuracoes",
         risco: "write",
         permissoes: ["settings.whatsapp.templates"],
-        input: z.object({ ...metaTemplateId, ...shapeOf(templateFormSchema) }),
+        input: z.object({ ...metaTemplateId, ...numeroOpcional, ...shapeOf(templateFormSchema) }),
         method: "PUT",
         path: "/[slug]/settings/whatsapp/templates/[templateId]",
         load: () => import("@/app/api/[slug]/settings/whatsapp/templates/[templateId]/route"),
+        request: ({ templateId, numeroId: numero, ...body }) => ({ params: { templateId }, query: numero ? { numero } : {}, body }),
     }),
     routeTool({
         name: "configuracoes_whatsapp_template_excluir",
         title: "Excluir template do WhatsApp",
-        description: "Exclui o template na Meta (irreversível; o nome fica indisponível por um tempo na Meta).",
+        description: "Exclui o template na Meta, na WABA de um número (numeroId; vazio = o único ativo). Irreversível; o nome fica indisponível por um tempo na Meta.",
         dominio: "configuracoes",
         risco: "destructive",
         permissoes: ["settings.whatsapp.templates"],
-        input: z.object(metaTemplateId),
+        input: z.object({ ...metaTemplateId, ...numeroOpcional }),
         method: "DELETE",
         path: "/[slug]/settings/whatsapp/templates/[templateId]",
         load: () => import("@/app/api/[slug]/settings/whatsapp/templates/[templateId]/route"),
+        request: ({ templateId, numeroId: numero }) => ({ params: { templateId }, query: numero ? { numero } : {} }),
+    }),
+    routeTool({
+        name: "configuracoes_envio_documentos_salvar",
+        title: "Envio de propostas e cotações pelo WhatsApp",
+        description:
+            "Define o número de WhatsApp de envio de propostas e cotações (whatsappNumberId) e a regra para cliente que já tem conversa: conversa_recente (a conversa mais recente num número ativo) ou numero_configurado (sempre o número escolhido).",
+        dominio: "configuracoes",
+        risco: "write",
+        permissoes: ["settings.sales.preferences.edit"],
+        input: z.object(shapeOf(documentSendingSchema)),
+        method: "PUT",
+        path: "/[slug]/settings/document-sending",
+        load: () => import("@/app/api/[slug]/settings/document-sending/route"),
     }),
 
     // ── Fontes de dados (?secao=fontes) ─────────────────────────────────────
@@ -450,11 +501,11 @@ export const configuracoesEdicaoTools: McpToolDef[] = [
     routeTool({
         name: "configuracoes_resumo_matinal_templates",
         title: "Templates para o resumo matinal",
-        description: "Templates aprovados do WhatsApp que podem ser usados no resumo matinal.",
+        description: "Templates aprovados do WhatsApp que podem ser usados no resumo matinal, da WABA do número de envio (numero; vazio = o único ativo).",
         dominio: "configuracoes",
         risco: "read",
         permissoes: ["settings.portfolio.morning_summary"],
-        input: noInput,
+        input: z.object({ numero: objectIdParam("Id do número de envio (vazio = o único ativo)").optional() }),
         method: "GET",
         path: "/[slug]/settings/morning-summary/templates",
         load: () => import("@/app/api/[slug]/settings/morning-summary/templates/route"),
@@ -462,7 +513,7 @@ export const configuracoesEdicaoTools: McpToolDef[] = [
     routeTool({
         name: "configuracoes_resumo_matinal_salvar",
         title: "Salvar resumo matinal",
-        description: "Altera o resumo matinal (ligado, horário, dias e template). Leia antes com configuracoes_resumo_matinal.",
+        description: "Altera o resumo matinal (ligado, horário, dias, número de envio e template da WABA dele). Leia antes com configuracoes_resumo_matinal.",
         dominio: "configuracoes",
         risco: "write",
         permissoes: ["settings.portfolio.morning_summary"],
@@ -474,11 +525,11 @@ export const configuracoesEdicaoTools: McpToolDef[] = [
     routeTool({
         name: "configuracoes_visitas_templates",
         title: "Templates para visitas",
-        description: "Templates aprovados do WhatsApp que podem ser usados no lembrete de visitas.",
+        description: "Templates aprovados do WhatsApp que podem ser usados no lembrete de visitas, da WABA do número de envio (numero; vazio = o único ativo).",
         dominio: "configuracoes",
         risco: "read",
         permissoes: ["settings.portfolio.visits"],
-        input: noInput,
+        input: z.object({ numero: objectIdParam("Id do número de envio (vazio = o único ativo)").optional() }),
         method: "GET",
         path: "/[slug]/settings/visits/templates",
         load: () => import("@/app/api/[slug]/settings/visits/templates/route"),
@@ -486,7 +537,7 @@ export const configuracoesEdicaoTools: McpToolDef[] = [
     routeTool({
         name: "configuracoes_visitas_salvar",
         title: "Salvar configuração de visitas",
-        description: "Altera as visitas (ligar, raio, ciclo, motivos, formulário e lembrete). Leia antes com configuracoes_visitas.",
+        description: "Altera as visitas (ligar, raio, ciclo, motivos, formulário, número de envio e lembrete). Leia antes com configuracoes_visitas.",
         dominio: "configuracoes",
         risco: "write",
         permissoes: ["settings.portfolio.visits"],

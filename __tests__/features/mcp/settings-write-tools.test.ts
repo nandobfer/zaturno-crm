@@ -58,7 +58,7 @@ vi.mock('@/features/sales-agent/services/settings-service', async (importOrigina
 }))
 vi.mock('@/features/ai/server/agent-memory-service', async (importOriginal) => ({ ...(await importOriginal<object>()), createAgentMemory: mocks.createAgentMemory, listAgentMemories: mocks.listAgentMemories }))
 vi.mock('@/features/companies/services/company-service', async (importOriginal) => ({ ...(await importOriginal<object>()), updateCompany: mocks.updateCompany }))
-vi.mock('@/features/whatsapp/numbers/number-service', async (importOriginal) => ({ ...(await importOriginal<object>()), getCompanyNumber: mocks.getCompanyNumber, saveCompanyNumber: mocks.saveCompanyNumber }))
+vi.mock('@/features/whatsapp/numbers/number-service', async (importOriginal) => ({ ...(await importOriginal<object>()), listCompanyNumbers: mocks.getCompanyNumber, createCompanyNumber: mocks.saveCompanyNumber }))
 vi.mock('@/features/goal-types/services/goal-type-service', async (importOriginal) => ({ ...(await importOriginal<object>()), updateGoalType: mocks.updateGoalType }))
 vi.mock('@/features/audience-presets/services/audience-preset-service', async (importOriginal) => ({ ...(await importOriginal<object>()), updateAudiencePreset: mocks.updateAudiencePreset }))
 vi.mock('@/features/custom-fields/services/custom-field-service', async (importOriginal) => ({ ...(await importOriginal<object>()), updateCustomField: mocks.updateCustomField }))
@@ -74,14 +74,17 @@ import { DEFAULT_ASSISTANT_FEATURE } from '@/features/ai/schemas'
 
 /** Metadados fixos: muda um valor (risco, permissão, rota), o teste fica vermelho. */
 const EXPECTED: Array<[name: string, risco: string, permissoes: string, rota: string]> = [
-  ['configuracoes_whatsapp_numero', 'read', 'settings.whatsapp.view', 'GET /[slug]/settings/whatsapp/number'],
-  ['configuracoes_whatsapp_numero_salvar', 'destructive', 'settings.whatsapp.edit', 'PUT /[slug]/settings/whatsapp/number'],
-  ['configuracoes_whatsapp_numero_remover', 'destructive', 'settings.whatsapp.edit', 'DELETE /[slug]/settings/whatsapp/number'],
-  ['configuracoes_whatsapp_numero_atualizar', 'write', 'settings.whatsapp.view', 'POST /[slug]/settings/whatsapp/number/refresh'],
-  ['configuracoes_whatsapp_confirmacao_leitura_salvar', 'write', 'settings.whatsapp.edit', 'PUT /[slug]/settings/whatsapp/read-receipt'],
+  ['configuracoes_whatsapp_numeros', 'read', 'settings.whatsapp.view', 'GET /[slug]/settings/whatsapp/numbers'],
+  ['configuracoes_whatsapp_numero_cadastrar', 'destructive', 'settings.whatsapp.edit', 'POST /[slug]/settings/whatsapp/numbers'],
+  ['configuracoes_whatsapp_numero_alterar', 'destructive', 'settings.whatsapp.edit', 'PUT /[slug]/settings/whatsapp/numbers/[numberId]'],
+  ['configuracoes_whatsapp_numero_remover', 'destructive', 'settings.whatsapp.edit', 'DELETE /[slug]/settings/whatsapp/numbers/[numberId]'],
+  ['configuracoes_whatsapp_numero_ativar', 'destructive', 'settings.whatsapp.select', 'PUT /[slug]/settings/whatsapp/numbers/[numberId]/active'],
+  ['configuracoes_whatsapp_numero_atualizar', 'write', 'settings.whatsapp.view', 'POST /[slug]/settings/whatsapp/numbers/[numberId]/refresh'],
+  ['configuracoes_whatsapp_confirmacao_leitura_salvar', 'write', 'settings.whatsapp.edit', 'PUT /[slug]/settings/whatsapp/numbers/[numberId]/read-receipt'],
   ['configuracoes_whatsapp_template_criar', 'write', 'settings.whatsapp.templates', 'POST /[slug]/settings/whatsapp/templates'],
   ['configuracoes_whatsapp_template_editar', 'write', 'settings.whatsapp.templates', 'PUT /[slug]/settings/whatsapp/templates/[templateId]'],
   ['configuracoes_whatsapp_template_excluir', 'destructive', 'settings.whatsapp.templates', 'DELETE /[slug]/settings/whatsapp/templates/[templateId]'],
+  ['configuracoes_envio_documentos_salvar', 'write', 'settings.sales.preferences.edit', 'PUT /[slug]/settings/document-sending'],
   ['configuracoes_fontes_dados_trocar', 'write', 'settings.datasources.manage', 'PUT /[slug]/settings/data-sources/[entidade]'],
   ['configuracoes_campos_cliente_criar', 'write', 'settings.clientprofile.manage', 'POST /[slug]/settings/custom-fields'],
   ['configuracoes_campos_cliente_editar', 'write', 'settings.clientprofile.manage', 'PATCH /[slug]/settings/custom-fields/[id]'],
@@ -213,7 +216,7 @@ describe('ZC-28: catálogo das ferramentas de configuração', () => {
     const { assistantToolMetas, assertKnownAssistantTools } = await import('@/features/assistant/server/tool-catalog')
     const names = assistantToolMetas().map((item) => item.name)
     for (const item of NEW_TOOLS) expect(names, item.name).toContain(item.name)
-    for (const name of ['agente_vendedor_situacao_alterar', 'configuracoes_whatsapp_numero_salvar', 'configuracoes_empresa_salvar'])
+    for (const name of ['agente_vendedor_situacao_alterar', 'configuracoes_whatsapp_numero_cadastrar', 'configuracoes_whatsapp_numero_ativar', 'configuracoes_empresa_salvar'])
       expect(() => assertKnownAssistantTools({ disabledTools: [], confirmationOverrides: { [name]: false } })).toThrow(expect.objectContaining({ code: 'ASSISTANT_CONFIRMATION_LOCKED' }))
   })
 
@@ -227,7 +230,7 @@ describe('ZC-28: autorização pela rota espelhada', () => {
     mocks.auth = nobody()
     for (const item of NEW_TOOLS) {
       if (item.kind !== 'route' || item.risco === 'read') continue
-      const params = Object.fromEntries(Object.keys(item.input.shape).filter((key) => /^(id|templateId|categoryId|familia|entidade)$/.test(key)).map((key) => [key, key === 'templateId' && item.path.includes('whatsapp') ? '123' : key === 'entidade' ? 'clientes' : key === 'familia' ? 'sementes' : IDS.branch1]))
+      const params = Object.fromEntries(Object.keys(item.input.shape).filter((key) => /^(id|templateId|categoryId|familia|entidade|numeroId)$/.test(key)).map((key) => [key, key === 'templateId' && item.path.includes('whatsapp') ? '123' : key === 'entidade' ? 'clientes' : key === 'familia' ? 'sementes' : IDS.branch1]))
       // Direto na rota espelhada (sem o schema da ferramenta): a rota recusa pela permissão antes de ler o corpo.
       const outcome = await runWithTokenPrincipal({ ...mcp, ferramenta: item.name }, () => invokeRouteTool(item, params, { slug: 'acme' }))
       expect(outcome.status, item.name).toBe(403)
@@ -298,14 +301,14 @@ describe('ZC-28: caminho feliz pelo mesmo serviço da tela', () => {
     expect(mocks.toggleSalesAgent.mock.calls[1]![1]).toEqual({ ativo: false, confirmar: true })
   })
 
-  it('troca de número do WhatsApp: sem confirmarTroca a rota devolve 409 e o serviço recebe confirmarTroca: false', async () => {
-    mocks.saveCompanyNumber.mockImplementation(async (_ctx: unknown, input: { confirmarTroca: boolean }) => {
-      if (!input.confirmarTroca) throw new DomainError(409, 'Confirme a troca do número: os próximos envios sairão do novo número.', 'NUMBER_SWAP_CONFIRMATION_REQUIRED')
-      return { phoneNumberId: '2' }
-    })
-    const base = { wabaId: '1', phoneNumberId: '2', appId: '3', confirmar: true }
-    expect(await call('configuracoes_whatsapp_numero_salvar', base)).toMatchObject({ ok: false, status: 409, code: 'NUMBER_SWAP_CONFIRMATION_REQUIRED' })
-    expect((await call('configuracoes_whatsapp_numero_salvar', { ...base, confirmarTroca: true })).ok).toBe(true)
+  it('ZC-37: cadastrar número é destrutiva (exige confirmar) e chega ao serviço da tela com o rótulo', async () => {
+    mocks.saveCompanyNumber.mockResolvedValue({ id: IDS.branch1, phoneNumberId: '2' })
+    const base = { wabaId: '1', phoneNumberId: '2', appId: '3', accessToken: 'EAAG', appSecret: 's', rotulo: 'Comercial' }
+    expect((await call('configuracoes_whatsapp_numero_cadastrar', base)).ok).toBe(false)
+    expect(mocks.saveCompanyNumber).not.toHaveBeenCalled()
+    const done = await call('configuracoes_whatsapp_numero_cadastrar', { ...base, confirmar: true })
+    expect(done.ok, done.text).toBe(true)
+    expect(mocks.saveCompanyNumber.mock.calls[0]![1]).toMatchObject({ phoneNumberId: '2', rotulo: 'Comercial' })
   })
 
   it('edição parcial não aplica defaults: só o nome chega ao serviço (meta, público pronto e campo personalizado)', async () => {
@@ -400,16 +403,17 @@ describe('ZC-28: Agente Assistente (só nome e cor)', () => {
 
 describe('ZC-28: segredos do WhatsApp', () => {
   it('a leitura do número só informa se o segredo está definido', async () => {
-    mocks.getCompanyNumber.mockResolvedValue({ phoneNumberId: '123', accessTokenConfigurado: true, appSecretConfigurado: true })
-    const outcome = await call('configuracoes_whatsapp_numero', {})
+    mocks.getCompanyNumber.mockResolvedValue([{ id: 'n1', phoneNumberId: '123', ativo: true, accessTokenConfigurado: true, appSecretConfigurado: true }])
+    const outcome = await call('configuracoes_whatsapp_numeros', {})
     expect(outcome.ok, outcome.text).toBe(true)
-    expect(outcome.data.number).toMatchObject({ accessTokenConfigurado: true, appSecretConfigurado: true })
-    expect(Object.keys(outcome.data.number)).not.toContain('accessToken')
+    expect(outcome.data.numbers[0]).toMatchObject({ accessTokenConfigurado: true, appSecretConfigurado: true })
+    expect(Object.keys(outcome.data.numbers[0])).not.toContain('accessToken')
   })
 
   it('maskSecrets troca o valor do segredo por "definido" e mantém o vazio', () => {
-    const salvar = tool('configuracoes_whatsapp_numero_salvar')
+    const salvar = tool('configuracoes_whatsapp_numero_cadastrar')
     expect(salvar.segredos).toEqual(['accessToken', 'appSecret', 'twoStepPin'])
+    expect(tool('configuracoes_whatsapp_numero_alterar').segredos).toEqual(['accessToken', 'appSecret', 'twoStepPin'])
     const masked = maskSecrets(salvar, { wabaId: '1', accessToken: 'EAAG-segredo', appSecret: '', twoStepPin: '123456' })
     expect(masked).toEqual({ wabaId: '1', accessToken: 'definido', appSecret: '', twoStepPin: 'definido' })
     expect(maskSecrets(tool('configuracoes_alertas_salvar'), { a: 1 })).toEqual({ a: 1 })

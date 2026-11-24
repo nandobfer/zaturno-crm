@@ -18,8 +18,8 @@ export const testMeta: IntegrationTester = async ({ emit }) => {
     emit("success", "Token de verificação do webhook definido")
 
     await dbConnect()
-    const [numbers, state] = await Promise.all([WhatsAppNumber.countDocuments({}), MetaWebhookState.findById("global").lean()])
-    emit("info", `${numbers} empresa(s) com número cadastrado`)
+    const [companies, state] = await Promise.all([WhatsAppNumber.distinct("companyId"), MetaWebhookState.findById("global").lean()])
+    emit("info", `${companies.length} empresa(s) com número cadastrado`)
     if (state?.lastEventAt) emit("info", `Último evento do webhook: ${state.lastEventAt.toISOString()} (${state.lastOutcome ?? "—"})`)
     else emit("warn", "Nenhum evento recebido no webhook ainda")
 

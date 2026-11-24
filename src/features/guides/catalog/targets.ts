@@ -34,6 +34,7 @@ const DASHBOARD = "/{empresa}/dashboard"
 const COMPANY_DATA = "/{empresa}/empresa"
 const FUNNEL = "/{empresa}/funil"
 const COMPANY_ROLES = "/{empresa}/perfis"
+const WHATSAPP_NUMBERS = "/{empresa}/configuracoes/whatsapp/numeros"
 
 export function menuItemGuideId(href: string): string {
     return `menu.item.${href.replace(/^\//, "").replaceAll("/", "-")}`
@@ -96,6 +97,12 @@ export const GUIDE_TARGETS: readonly GuideTargetDef[] = [
     { id: "perfis.novo", rota: COMPANY_ROLES, caminho: "Perfis da empresa › botão Novo perfil", permissoes: ["company.roles.edit"] },
     { id: "perfis.lista", rota: COMPANY_ROLES, caminho: "Perfis da empresa › lista (a ordem é a hierarquia)", permissoes: ["company.roles.view"] },
     { id: "perfis.formulario.abas", rota: `${COMPANY_ROLES}/{id}`, caminho: "Perfil da empresa › abas do formulário", permissoes: ["company.roles.view"] },
+    // Números de WhatsApp da empresa (ZC-37).
+    { id: "whatsapp.numeros.cadastrar", rota: WHATSAPP_NUMBERS, caminho: "Configurações › WhatsApp › Números da empresa › botão Cadastrar número", permissoes: ["settings.whatsapp.edit"] },
+    { id: "whatsapp.numeros.ativo", rota: WHATSAPP_NUMBERS, caminho: "Configurações › WhatsApp › Números da empresa › interruptor Ativo do número", permissoes: ["settings.whatsapp.view"] },
+    { id: "whatsapp.numeros.detalhes", rota: WHATSAPP_NUMBERS, caminho: "Configurações › WhatsApp › Números da empresa › botão Ver detalhes do número", permissoes: ["settings.whatsapp.view"] },
+    { id: "atendimento.nova-conversa.numero", rota: "/{empresa}/atendimento", caminho: "Atendimento › Nova conversa › seletor Enviar pelo número", permissoes: ["conversations.send_template"] },
+    { id: "campanhas.whatsapp.numero", rota: "/{empresa}/campanhas/nova", caminho: "Nova campanha › etapa WhatsApp › seletor Número de envio", permissoes: ["campaigns.edit"] },
 ]
 
 const BY_ID = new Map(GUIDE_TARGETS.map((target) => [target.id, target]))

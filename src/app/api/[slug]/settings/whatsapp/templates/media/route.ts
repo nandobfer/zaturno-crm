@@ -12,7 +12,7 @@ export const POST = withCompanyRoute(
     async ({ req, ctx }) => {
         const body = await parseBody(req, mediaRegisterSchema)
         if (!body.ok) return body.response
-        return ok(await registerTemplateMedia(ctx, body.data))
+        return ok(await registerTemplateMedia(ctx, body.data, req.nextUrl.searchParams.get("numero")))
     },
     { permission: "settings.whatsapp.templates" },
 )

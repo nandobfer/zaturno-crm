@@ -2,9 +2,10 @@ import { z } from "zod"
 import { READ_RECEIPT_MODES } from "./constants"
 
 /**
- * Cadastro do número de WhatsApp da empresa — o MESMO schema na tela (react-hook-form) e na API.
+ * Cadastro de um número de WhatsApp da empresa — o MESMO schema na tela (react-hook-form) e na API.
  * Segredos (token, App Secret, PIN) são só de escrita: vazio = mantém o atual (obrigatórios no
- * primeiro cadastro, conferido no servidor). Mensagens pt-BR.
+ * cadastro, conferido no servidor). Na alteração, WABA e Phone ID ficam travados: outro número é
+ * cadastrado à parte (ZC-37). Mensagens pt-BR.
  */
 
 const digits = (label: string) =>
@@ -26,8 +27,7 @@ export const whatsAppNumberSchema = z.object({
         .trim()
         .default("")
         .refine((value) => value === "" || /^\d{6}$/.test(value), "PIN de duas etapas: 6 dígitos"),
-    /** Troca de número (outro identificador ou outra WABA) exige confirmação explícita. */
-    confirmarTroca: z.boolean().default(false),
+    rotulo: z.string().trim().max(120, "Rótulo: até 120 caracteres").default(""),
 })
 
 export type WhatsAppNumberFormInput = z.input<typeof whatsAppNumberSchema>
@@ -39,3 +39,8 @@ export const readReceiptSchema = z.object({
 })
 
 export type ReadReceiptFormData = z.infer<typeof readReceiptSchema>
+
+/** Interruptor "Ativo" (`settings.whatsapp.select`). */
+export const numberActiveSchema = z.object({ ativo: z.boolean({ message: "Informe se o número fica ativo" }) })
+
+export type NumberActiveFormData = z.infer<typeof numberActiveSchema>

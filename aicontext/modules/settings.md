@@ -20,32 +20,46 @@ vale de reserva para elas. Cada aba tem um guia próprio no catálogo.
 ## Aba WhatsApp (`components/whatsapp/WhatsAppSettingsTab.tsx`)
 
 Regras do canal em `modules/whatsapp.md`. Sub-abas no caminho
-(`/[slug]/configuracoes/whatsapp/<numero|templates>`): **Número da empresa** e **Templates** (só
-depois de cadastrar o número; sem número, `/templates` cai em `/numero`).
+(`/[slug]/configuracoes/whatsapp/<numeros|templates>`, ZC-37): **Números da empresa** e **Templates** (só com número
+ativo; sem número, `/templates` cai em `/numeros`; o caminho antigo `/numero` também). Subtítulo do card: "N números
+ativos" ou "Nenhum número cadastrado".
 
-- **Número da empresa** (`number/CompanyNumberTab`): sem número, estado vazio com "Cadastrar número"
-  (`settings.whatsapp.edit`). Com número, `NumberDetailsCard`: número de exibição, nome verificado,
-  situação com motivo, qualidade, limite de 24 h, origem, aviso âmbar do registro na Cloud API e
-  "Configurado/Não configurado" do token e do App Secret (valores nunca aparecem); ações "Atualizar
-  dados" (`POST number/refresh`), trocar e remover. `NumberFormDialog` (mesmo schema da API,
-  `whatsAppNumberSchema`): no cadastro os segredos são obrigatórios; na atualização "vazio mantém o
-  atual"; 422 marca o campo apontado pelo servidor; 409 `NUMBER_SWAP_CONFIRMATION_REQUIRED` abre
-  `SwapNumberDialog` ("Os próximos envios sairão do novo número…") e reenvia com `confirmarTroca`.
-  `RemoveNumberDialog` exige confirmação e avisa que os envios pendentes das campanhas falham como
-  "não configurado".
-- **Confirmação de leitura** (`number/ReadReceiptSection`): `OptionTabs` com Não enviar / Ao receber /
+- **Números da empresa** (`number/CompanyNumbersTab`, cópia da origem sem número padrão): explicação "Cadastre os
+  números da empresa na Meta. Todos os números ativos recebem mensagens; o número de cada envio é escolhido na
+  conversa, na campanha ou na configuração do envio." e "Cadastrar número" (`settings.whatsapp.edit`). Lista animada:
+  título, número em mono e "WABA … · Phone ID …", selo de situação com motivo, interruptor **Ativo**
+  (`settings.whatsapp.select`, resposta otimista com reversão e toast "Número ativado."/"Número desativado."/"Não foi
+  possível alterar o número."; desativar pede "Desativar o número?"), "Ver detalhes", "Alterar" e "Remover".
+- **Ver detalhes** (`number/NumberDetailsDialog`): abas Informações (`NumberDetailsCard` com rótulo, número de
+  exibição, nome verificado, situação, qualidade, limite, origem, Cloud API, "Configurado/Não configurado" dos segredos,
+  "Atualizar dados", e a `ReadReceiptSection` do número) e Templates do número (filtros só no modal; desabilitada em
+  número desativado, com "Número desativado: os templates só aparecem para números ativos.").
+- `NumberFormDialog` (mesmo schema da API, `whatsAppNumberSchema`): "Rótulo (opcional)" (ex.: Comercial); no cadastro
+  os segredos são obrigatórios; na alteração "vazio mantém o atual" e WABA/Phone ID ficam somente leitura (outro número =
+  cadastro novo); 422 marca o campo apontado pelo servidor. `RemoveNumberDialog` cita o número e avisa que os envios
+  pendentes das campanhas dele falham como "número removido".
+- **Confirmação de leitura** (`number/ReadReceiptSection`, por número): `OptionTabs` com Não enviar / Ao receber /
   Ao abrir a conversa e switch "digitando", gravados na hora (resposta otimista com reversão e toast).
-- **Templates** (`templates/TemplatesTab`): lista da WABA com filtros, "Sincronizar com a Meta",
-  "Novo template", editar/excluir só os da empresa (`DeleteTemplateDialog`, exclusão otimista com
-  reversão). Formulário em página: `/[slug]/configuracoes/whatsapp/templates/novo` e
-  `/[slug]/configuracoes/whatsapp/templates/{templateId}` (`template-form/**`, prévia no estilo do
-  WhatsApp, categorias Marketing, Utilidade e Autenticação — esta com recomendação de segurança,
-  validade do código e texto do botão de copiar). O editor acha o template na lista; voltar leva a
-  `/[slug]/configuracoes/whatsapp/templates` (`templatesTabHref`). `error.tsx` no segmento `configuracoes/whatsapp`.
+- **Templates** (`templates/TemplatesTab`): seletor "Número" (`?numero=`, padrão o primeiro ativo, omitido) e a lista da
+  WABA desse número com filtros, "Sincronizar com a Meta", "Novo template", editar/excluir só os da empresa
+  (`DeleteTemplateDialog`, exclusão otimista com reversão). Formulário em página:
+  `/[slug]/configuracoes/whatsapp/templates/novo` e `/{templateId}`, com `?numero=` (e `?voltar=numeros` quando aberto
+  do "Ver detalhes") (`template-form/**`, prévia no estilo do WhatsApp, categorias Marketing, Utilidade e Autenticação).
+  `error.tsx` no segmento `configuracoes/whatsapp`.
 - Tempo real: `whatsapp-number-updated` e `whatsapp-templates-updated` (canal `-all` e canais de
   filial da empresa) invalidam as consultas.
-- Permissões: `settings.whatsapp.view` (aba), `settings.whatsapp.edit` (número e confirmação de
-  leitura), `settings.whatsapp.templates` (criar/editar/excluir/sincronizar templates).
+- Permissões: `settings.whatsapp.view` (aba), `settings.whatsapp.edit` (cadastrar, alterar, remover e confirmação de
+  leitura), `settings.whatsapp.select` (interruptor Ativo), `settings.whatsapp.templates` (templates).
+- Pendência de conferência visual (não houve navegador nesta entrega): lista de números e modal "Ver detalhes" em 360,
+  390 e ≥1024 px; seletor de número com 2–4 números (abas) e mais de 4 (lista).
+
+### Envio de propostas e cotações pelo WhatsApp (aba Vendas, ZC-37)
+
+`DocumentSendingSettingsCard` + `GET/PUT /api/{slug}/settings/document-sending` (`settings.sales.view` /
+`settings.sales.preferences.edit`, auditoria `ConfiguracaoVendas`): "Número de envio" (`SendingNumberField`, com o aviso
+do servidor quando o número está desativado ou foi removido) e "Cliente que já tem conversa": "Conversa mais recente do
+cliente" (`conversa_recente`, padrão: a conversa mais recente do contato num número ativo) ou "Sempre o número de
+envio" (`numero_configurado`). Ferramentas `configuracoes_envio_documentos` e `_salvar`.
 
 ## Onde fica
 

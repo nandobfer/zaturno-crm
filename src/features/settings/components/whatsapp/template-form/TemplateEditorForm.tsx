@@ -21,6 +21,7 @@ import { FooterSection } from "./FooterSection"
 import { HeaderSection } from "./HeaderSection"
 import { IdentitySection } from "./IdentitySection"
 import { WhatsAppPreview } from "./preview/WhatsAppPreview"
+import { TemplateNumberProvider } from "./template-number-context"
 
 type PreviewMode = "examples" | "variables"
 const PREVIEW_OPTIONS = [
@@ -42,10 +43,20 @@ interface TemplateEditorFormProps {
     readOnly: boolean
     readOnlyReason?: string | null
     onDone: () => void
+    /** Número cujos templates são editados (ZC-37); `null` = o único ativo. */
+    numberId: string | null
 }
 
 /** Formulário do template à esquerda e prévia do WhatsApp à direita (fixa ao rolar). */
-export function TemplateEditorForm({ businessName, template, readOnly, readOnlyReason, onDone }: TemplateEditorFormProps) {
+export function TemplateEditorForm(props: TemplateEditorFormProps) {
+    return (
+        <TemplateNumberProvider value={props.numberId}>
+            <TemplateEditorFormBody {...props} />
+        </TemplateNumberProvider>
+    )
+}
+
+function TemplateEditorFormBody({ businessName, template, readOnly, readOnlyReason, onDone, numberId }: TemplateEditorFormProps) {
     const form = useForm<TemplateFormInput, unknown, TemplateFormData>({
         resolver: zodResolver(templateFormSchema),
         defaultValues: template ? templateToForm(template) : EMPTY_TEMPLATE_FORM,
@@ -53,7 +64,7 @@ export function TemplateEditorForm({ businessName, template, readOnly, readOnlyR
     })
     const values = useWatch({ control: form.control }) as TemplateFormInput
     const [preview, setPreview] = useState<PreviewMode>("examples")
-    const save = useSaveWhatsAppTemplate(template?.templateId ?? null)
+    const save = useSaveWhatsAppTemplate(template?.templateId ?? null, numberId)
     const { isDirty, errors } = form.formState
     const editing = Boolean(template)
     const authentication = values.category === "AUTHENTICATION"

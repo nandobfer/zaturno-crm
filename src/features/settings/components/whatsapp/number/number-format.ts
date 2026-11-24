@@ -1,6 +1,6 @@
 import { messagingTierLimit } from "@/features/campaigns/utils/messaging-tier"
 import type { CloudApiRegistrationOutcome, WhatsAppNumberStatus } from "@/features/whatsapp/numbers/constants"
-import type { WhatsAppNumberDto } from "@/features/whatsapp/numbers/types"
+export { numberTitle } from "@/features/whatsapp/numbers/title"
 
 /** Rótulos e leitura do número da empresa para a aba WhatsApp — funções puras. */
 
@@ -23,11 +23,6 @@ export const CLOUD_API_OUTCOME_LABEL: Record<CloudApiRegistrationOutcome, string
     registered: "Registrado pelo CRM",
     already_registered: "Já estava registrado",
     registered_externally: "Registrado fora do CRM",
-}
-
-/** "Nome verificado", número de exibição ou o identificador do número. */
-export function numberTitle(number: Pick<WhatsAppNumberDto, "verifiedName" | "displayPhoneNumber" | "phoneNumberId">): string {
-    return number.verifiedName || number.displayPhoneNumber || number.phoneNumberId
 }
 
 /** "2.000 destinatários por 24 h", "Sem limite", o valor cru se desconhecido ou `null`. */

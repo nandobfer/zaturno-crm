@@ -1,6 +1,6 @@
 "use client"
 
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { AnimatePresence, motion } from "framer-motion"
 import { ArrowLeft, FileText, Phone } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -11,17 +11,16 @@ import { apiErrorMessage } from "@/lib/api"
 import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import { useDocumentTitle } from "@/features/layout/hooks/useDocumentTitle"
 import { usePermissions } from "@/features/users/hooks/usePermissions"
-import { useWhatsAppNumber } from "../../../hooks/useWhatsAppSettings"
+import { useWhatsAppNumbers } from "../../../hooks/useWhatsAppSettings"
 import { useWhatsAppTemplate, useWhatsAppTemplatesRealtime } from "../../../hooks/useWhatsAppTemplates"
 import { LOCK_REASON_TEXT } from "../../../utils/template-format"
-import { numberTitle } from "../number/number-format"
 import { TemplateStatusBadge } from "../templates/TemplateStatusBadge"
-import { templatesTabHref } from "../templates/TemplatesTab"
+import { templatesTabHref, type TemplatesReturnTo } from "../templates/TemplatesTab"
 import { TemplateEditorForm } from "./TemplateEditorForm"
 
 /**
  * Página do formulário de template (`/[slug]/configuracoes/whatsapp/templates/novo` ou
- * `/{templateId}`), sempre do número da empresa. Sem permissão de gerenciar, ou template criado
+ * `/{templateId}`), do número em `?numero=` (ZC-37; sem ele, o único ativo). Sem permissão de gerenciar, ou template criado
  * fora do CRM / em status não editável, abre em modo leitura. O template vem da lista (não há
  * leitura de um só).
  */
@@ -29,12 +28,16 @@ export function TemplateFormPage({ templateId }: { templateId?: string }) {
     const slug = useCompanySlug()
     const router = useRouter()
     const { can } = usePermissions()
-    const numberQuery = useWhatsAppNumber()
-    const templateQuery = useWhatsAppTemplate(templateId ?? null)
+    const searchParams = useSearchParams()
+    const requestedNumber = searchParams?.get("numero") ?? null
+    const returnTo: TemplatesReturnTo = searchParams?.get("voltar") === "numeros" ? "numeros" : "templates"
+    const numberQuery = useWhatsAppNumbers()
+    const active = (numberQuery.data ?? []).filter((item) => item.ativo)
+    const number = (requestedNumber ? active.find((item) => item.id === requestedNumber) : active.length === 1 ? active[0] : undefined) ?? null
+    const templateQuery = useWhatsAppTemplate(templateId ?? null, number?.id ?? null)
     useWhatsAppTemplatesRealtime()
-    const back = () => router.push(templatesTabHref(slug))
+    const back = () => router.push(templatesTabHref(slug, number?.id ?? requestedNumber, returnTo))
 
-    const number = numberQuery.data ?? null
     const canView = can("settings.whatsapp.view")
     const canManage = can("settings.whatsapp.templates")
     const template = templateQuery.template
@@ -48,7 +51,9 @@ export function TemplateFormPage({ templateId }: { templateId?: string }) {
         if (!canView || (!templateId && !canManage)) return <EmptyState icon={FileText} title="Sem acesso" description="Seu perfil não pode criar ou ver templates do WhatsApp." actionLabel="Voltar" onAction={back} />
         if (loading) return <Skeleton className="h-[560px] w-full" aria-busy="true" />
         if (numberQuery.isError) return <ErrorState title="Não foi possível carregar o número" description={apiErrorMessage(numberQuery.error, "Tente novamente.")} onRetry={() => void numberQuery.refetch()} />
-        if (!number) return <EmptyState icon={Phone} title="Número não cadastrado" description="Cadastre o número da empresa em Configurações › WhatsApp e tente de novo." actionLabel="Voltar" onAction={back} />
+        if (!number) {
+            return <EmptyState icon={Phone} title="Número não encontrado" description="Escolha um número ativo em Configurações › WhatsApp e tente de novo." actionLabel="Voltar" onAction={back} />
+        }
         if (templateId && templateQuery.isError) {
             return <ErrorState title="Não foi possível carregar o template" description={apiErrorMessage(templateQuery.error, "Tente novamente.")} onRetry={() => void templateQuery.refetch()} />
         }
@@ -56,7 +61,8 @@ export function TemplateFormPage({ templateId }: { templateId?: string }) {
         return (
             <TemplateEditorForm
                 key={template?.templateId ?? "novo"}
-                businessName={number.verifiedName ?? numberTitle(number)}
+                businessName={number.verifiedName ?? number.titulo}
+                numberId={number.id}
                 template={template}
                 readOnly={readOnly}
                 readOnlyReason={lockReason}
@@ -78,7 +84,7 @@ export function TemplateFormPage({ templateId }: { templateId?: string }) {
                         {template && <TemplateStatusBadge status={template.status} />}
                     </h1>
                     <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                        {number ? `Número: ${numberTitle(number)}` : "Configurações › WhatsApp › Templates"}
+                        {number ? `Número: ${number.titulo}` : "Configurações › WhatsApp › Templates"}
                         {template?.status === "REJECTED" && template.rejectedReason ? ` · Motivo da rejeição: ${template.rejectedReason}` : ""}
                     </p>
                 </div>

@@ -10,9 +10,9 @@ import { useSaveReadReceipt } from "../../../hooks/useWhatsAppSettings"
 
 const OPTIONS = READ_RECEIPT_MODES.map((mode) => ({ value: mode, label: READ_RECEIPT_LABELS[mode].label }))
 
-/** Quando o CRM confirma a leitura (tracinhos azuis) e se mostra "digitando…" ao cliente; vale na hora (resposta otimista). */
+/** Quando o CRM confirma a leitura (tracinhos azuis) e se mostra "digitando…" ao cliente, por número; vale na hora (resposta otimista). */
 export function ReadReceiptSection({ number, canEdit }: { number: WhatsAppNumberDto; canEdit: boolean }) {
-    const save = useSaveReadReceipt()
+    const save = useSaveReadReceipt(number.id)
     const current = { confirmacaoLeitura: number.confirmacaoLeitura, digitando: number.digitando }
     const change = (patch: Partial<typeof current>) => save.mutate({ ...current, ...patch })
 

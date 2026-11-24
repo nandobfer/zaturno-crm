@@ -158,7 +158,7 @@ describe('catálogo de elementos destacáveis (ZC-24)', () => {
     }
     const company = FACTORY_GUIDES.find((factory) => factory.chave === 'cadastro-empresa')!
     const last = company.conteudo.passos.at(-1)!
-    expect(last.acoes.map((action) => action.destino + action.complemento)).toEqual(['/{empresa}/produtos', '/{empresa}/configuracoes/whatsapp/numero', '/{empresa}/configuracoes/agente/geral'])
+    expect(last.acoes.map((action) => action.destino + action.complemento)).toEqual(['/{empresa}/produtos', '/{empresa}/configuracoes/whatsapp/numeros', '/{empresa}/configuracoes/agente/geral'])
     expect(FACTORY_GUIDES[0]!.conteudo.passos.at(-1)!.acoes[0]).toMatchObject({ rotulo: 'Ir para o cadastro da empresa', destino: '/{empresa}/empresa' })
   })
 })

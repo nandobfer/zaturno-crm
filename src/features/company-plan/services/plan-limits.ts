@@ -4,6 +4,7 @@ import { Branch } from "@/lib/db/models/Branch"
 import { Client } from "@/lib/db/models/Client"
 import { CompanyPlanUsage } from "@/lib/db/models/CompanyPlanUsage"
 import { User } from "@/lib/db/models/User"
+import { WhatsAppNumber } from "@/lib/db/models/WhatsAppNumber"
 import { DomainError } from "@/lib/auth/company-route"
 import { loggerFor } from "@/lib/logger"
 import { PLAN_FEATURES, PLAN_LIMIT_FEATURE_IDS, type PlanLimitFeatureId, type PlanPeriodFeatureId, type PlanTotalFeatureId } from "@/features/plans/features"
@@ -21,7 +22,8 @@ import { getPaymentsAvailability } from "@/lib/payments/resolve"
 /**
  * Limites de uso do plano da empresa (ZC-12). O bloqueio é sempre em 100% e vale igual para quem está na empresa e
  * para a administração da plataforma.
- * - Features de total (usuários, clientes, filiais ativas): contadas ao vivo — inativar/excluir libera a vaga.
+ * - Features de total (usuários, clientes, filiais ativas, números de WhatsApp ativos): contadas ao vivo —
+ *   inativar/excluir libera a vaga.
  * - Features por período (por mês / por dia): reserva atômica em `company_plan_usage`, condicionada ao saldo.
  * Feature não declarada no plano ou "Ilimitado" não limita (o consumo por período é contado mesmo assim, para o Meu
  * plano); valor 0 deixa o recurso indisponível.
@@ -58,6 +60,7 @@ export async function countTotalFeature(companyId: string, feature: PlanTotalFea
     if (feature === "usuarios") return User.countDocuments({ "atribuicao.extra.empresas.companyId": companyId })
     const id = new Types.ObjectId(companyId)
     if (feature === "clientes") return Client.countDocuments({ companyId: id })
+    if (feature === "numeros_whatsapp") return WhatsAppNumber.countDocuments({ companyId: id, ativo: { $ne: false } })
     return Branch.countDocuments({ companyId: id, ativa: true })
 }
 
@@ -197,7 +200,7 @@ export async function getTotalFeatureUsage(companyId: string, feature: PlanTotal
     return { item, limiares: ctx.catalog.limiares }
 }
 
-/** Visão do Meu plano: plano, cobrança, ciclo atual e o uso das 8 features numéricas. */
+/** Visão do Meu plano: plano, cobrança, ciclo atual e o uso das features numéricas. */
 export async function getCompanyPlanOverview(companyId: string, now = new Date()): Promise<CompanyPlanOverviewDto> {
     const ctx = await getCompanyPlanContext(companyId, now)
     const { plano, desde } = ctx.resolved

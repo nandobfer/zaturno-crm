@@ -1,25 +1,23 @@
 <!--
 SYNC IMPACT REPORT
 ==================
-Version Change: 3.1.0 → 4.0.0 (MAJOR: Princípio VI redefinido; seção "Processos em background" ampliada)
+Version Change: 4.0.0 → 4.1.0 (MINOR: Princípio VI ampliado — vários números por empresa)
 Modified Principles:
-  - VI. Integrações Externas por Contrato Oficial: o canal WhatsApp deixa de estar "em
-    desenvolvimento" e passa a falar direto com a Meta (WhatsApp Cloud API) por trás do ponto único
-    `sendOutbound`. Cada empresa cadastra o próprio número; empresa sem número recebe
-    `WHATSAPP_NOT_CONFIGURED`. A escolha do canal é da integração Meta, nunca de variável de ambiente
-    nem de função de negócio.
-Modified Sections: "Processos em background" — o disparo de campanhas tem motor próprio (fora do
-  agendador de rotinas), com relógio `setInterval` no Docker e Vercel Cron na Vercel, mesmo motor e
-  lease por campanha.
+  - VI. Integrações Externas por Contrato Oficial: a empresa cadastra um ou mais números de WhatsApp,
+    cada um ativável, sem número padrão; o número de cada envio é o da conversa, o da campanha ou o
+    configurado no envio sem conversa, e `sendOutbound` recebe o número. Sem número ativo →
+    `WHATSAPP_NOT_CONFIGURED`; número desativado → `WHATSAPP_NUMBER_INACTIVE`.
+Modified Sections: nenhuma
 Added Sections: nenhuma
 Removed Sections: nenhuma
-Motivação: ZC-4 — trazer o canal de WhatsApp para dentro do Zaturno (substitui o orquestrador
-  externo) incluindo o motor de disparo de campanhas, decisão aprovada pelo responsável técnico.
-Templates Requiring Updates: `AGENTS.md` (seções 5 e 7) e `aicontext/` (campanhas, conversas,
-  integrações, configurações e permissões), atualizados na mesma mudança.
+Motivação: ZC-37 (#77) — migração do CRM de campanhas de origem: vários números de WhatsApp por
+  empresa e custo real das campanhas, decisões aprovadas pelo dono.
+Templates Requiring Updates: `AGENTS.md` (seção 7) e `aicontext/` (whatsapp, conversas, campanhas,
+  dashboard, configurações, meu dia, visitas, propostas, permissões e MCP), atualizados na mesma mudança.
 Follow-up TODOs: nenhum.
 
-Histórico anterior: 3.0.0 → 3.1.0 (MINOR) — escopos generalizados do `@nandobfer/perfix` no
+Histórico anterior: 3.1.0 → 4.0.0 (MAJOR) — Princípio VI redefinido (canal WhatsApp direto na Meta,
+ZC-4) e seção "Processos em background" ampliada com o motor de disparo de campanhas; 3.0.0 → 3.1.0 (MINOR) — escopos generalizados do `@nandobfer/perfix` no
 Princípio III e produto renomeado; 2.1.0 → 3.0.0 (MAJOR) — Princípio VI redefinido, integração externa de
 WhatsApp removida; 2.0.0 → 2.1.0 (MINOR) — branch `qa` com deploy automático na Vercel;
 1.2.0 → 2.0.0 (MAJOR) — removida a regra de incrementar a versão em `package.json` a cada
@@ -148,10 +146,13 @@ necessária para suporte, disputas e conformidade.
   do produto, falando direto com a Meta (WhatsApp Cloud API, Graph API). Todo envio MUST passar por
   um único ponto (`sendOutbound`), com o adaptador da Meta por trás; nenhuma função de negócio
   escolhe o canal, e o canal em uso é decidido pela integração Meta (nunca por variável de ambiente).
-- Cada empresa MUST cadastrar o próprio número (WABA, identificador do número, token, App ID e App
-  Secret, cifrados); a integração global guarda só o que vale para todas as empresas. Empresa sem
-  número MUST receber falha explícita (`WHATSAPP_NOT_CONFIGURED`), nunca envio simulado. Número
-  compartilhado entre empresas recebe a mensagem em todas elas.
+- Cada empresa MUST cadastrar um ou mais números (WABA, identificador do número, token, App ID e App
+  Secret, cifrados), cada um ativável; a integração global guarda só o que vale para todas as empresas.
+  Não existe número padrão: o número de cada envio MUST ser o da conversa, o da campanha ou o configurado
+  no envio sem conversa, e `sendOutbound` MUST receber o número explicitamente. Empresa sem número ativo
+  MUST receber falha explícita (`WHATSAPP_NOT_CONFIGURED`) e número desativado
+  (`WHATSAPP_NUMBER_INACTIVE`), nunca envio simulado. Número compartilhado entre empresas recebe a
+  mensagem em todas elas.
 - O webhook da Meta MUST validar a assinatura (`X-Hub-Signature-256`) antes de processar e MUST
   responder 200 a evento de número não cadastrado. Segredos (token, App Secret, PIN) MUST NOT voltar
   em resposta, tela, log ou auditoria.
@@ -326,4 +327,4 @@ Emendas exigem:
 - Retrospectivas SHOULD apontar lacunas ou ambiguidades; violações recorrentes MUST ser
   analisadas.
 
-**Version**: 4.0.0 | **Ratified**: 2026-09-25 | **Last Amended**: 2026-11-21
+**Version**: 4.1.0 | **Ratified**: 2026-09-25 | **Last Amended**: 2026-11-24

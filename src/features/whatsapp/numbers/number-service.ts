@@ -20,12 +20,17 @@ import {
     type NumberSnapshot,
     type ValidationFailure,
 } from "../meta/account-validation"
-import type { ReadReceiptFormData, WhatsAppNumberFormData } from "./schemas"
-import type { WhatsAppNumberDto } from "./types"
+import { assertCanAdd, notifyTotalChanged } from "@/features/company-plan/services/plan-limits"
+import type { NumberActiveFormData, ReadReceiptFormData, WhatsAppNumberFormData } from "./schemas"
+import { numberTitle } from "./title"
+import type { WhatsAppNumberDto, WhatsAppNumberOptionDto } from "./types"
 
 /**
- * Cadastro do número de WhatsApp da empresa (Configurações › WhatsApp). Um número por empresa; o
- * mesmo número pode estar em várias empresas, cada uma com o próprio cadastro.
+ * Números de WhatsApp da empresa (Configurações › WhatsApp, ZC-37). A empresa cadastra vários números,
+ * cada um com o interruptor "Ativo" (`settings.whatsapp.select`); todos os ativos recebem, e o número de
+ * cada envio vem da conversa, da campanha ou da configuração do envio. O mesmo número pode estar em
+ * várias empresas (único por empresa), cada uma com o próprio cadastro. Números ativos contam no limite
+ * `numeros_whatsapp` do plano.
  *
  * Salvar valida TUDO na Meta antes de gravar (AS-5/AS-7 do orquestrador antigo): `debug_token` com o
  * app informado, nó do número, número dentro da WABA, assinatura do app na WABA e registro na Cloud
@@ -43,6 +48,9 @@ export function toNumberDto(doc: IWhatsAppNumber): WhatsAppNumberDto {
     const registration = doc.cloudApiRegistration
     return {
         id: String(doc._id),
+        titulo: numberTitle(doc),
+        rotulo: doc.rotulo ?? null,
+        ativo: doc.ativo !== false,
         wabaId: doc.wabaId,
         phoneNumberId: doc.phoneNumberId,
         appId: doc.appId,
@@ -71,10 +79,26 @@ export function toNumberDto(doc: IWhatsAppNumber): WhatsAppNumberDto {
     }
 }
 
+export function toNumberOption(doc: IWhatsAppNumber): WhatsAppNumberOptionDto {
+    return {
+        id: String(doc._id),
+        titulo: numberTitle(doc),
+        verifiedName: doc.verifiedName,
+        displayPhoneNumber: doc.displayPhoneNumber,
+        wabaId: doc.wabaId,
+        situacao: doc.situacao,
+        ativo: doc.ativo !== false,
+    }
+}
+
 /** Campos auditáveis (sem segredo: só se estão configurados). */
-function auditView(doc: (Pick<IWhatsAppNumber, "wabaId" | "phoneNumberId" | "appId" | "displayPhoneNumber" | "situacao" | "origem"> & { accessToken?: unknown; appSecret?: unknown; twoStepPin?: unknown }) | null) {
+function auditView(
+    doc: (Pick<IWhatsAppNumber, "wabaId" | "phoneNumberId" | "appId" | "displayPhoneNumber" | "situacao" | "origem"> & { rotulo?: string | null; ativo?: boolean; accessToken?: unknown; appSecret?: unknown; twoStepPin?: unknown }) | null,
+) {
     if (!doc) return null
     return {
+        rotulo: doc.rotulo ?? null,
+        ativo: doc.ativo !== false,
         wabaId: doc.wabaId,
         phoneNumberId: doc.phoneNumberId,
         appId: doc.appId,
@@ -87,14 +111,40 @@ function auditView(doc: (Pick<IWhatsAppNumber, "wabaId" | "phoneNumberId" | "app
     }
 }
 
-async function loadDoc(companyId: string): Promise<IWhatsAppNumber | null> {
+const NUMBER_NOT_FOUND = () => new DomainError(404, "Número não encontrado", "NUMBER_NOT_FOUND")
+
+/** Número da empresa pelo id (de outra empresa ou inexistente = 404 genérico). */
+async function loadDoc(companyId: string, numberId: string): Promise<IWhatsAppNumber> {
+    if (!Types.ObjectId.isValid(numberId)) throw NUMBER_NOT_FOUND()
     await dbConnect()
-    return (await WhatsAppNumber.findOne({ companyId: new Types.ObjectId(companyId) }).lean()) as IWhatsAppNumber | null
+    const doc = (await WhatsAppNumber.findOne({ _id: new Types.ObjectId(numberId), companyId: new Types.ObjectId(companyId) }).lean()) as IWhatsAppNumber | null
+    if (!doc) throw NUMBER_NOT_FOUND()
+    return doc
 }
 
-export async function getCompanyNumber(ctx: CompanyContext): Promise<WhatsAppNumberDto | null> {
-    const doc = await loadDoc(ctx.companyId)
-    return doc ? toNumberDto(doc) : null
+/** Ativos primeiro; dentro de cada grupo, do mais antigo para o mais novo. */
+export function orderedNumbers<T extends { ativo?: boolean; createdAt?: Date | string | null }>(numbers: readonly T[]): T[] {
+    const time = (value: Date | string | null | undefined) => (value ? new Date(value).getTime() : 0)
+    return [...numbers].sort((a, b) => Number(b.ativo !== false) - Number(a.ativo !== false) || time(a.createdAt) - time(b.createdAt))
+}
+
+async function companyDocs(companyId: string): Promise<IWhatsAppNumber[]> {
+    await dbConnect()
+    return (await WhatsAppNumber.find({ companyId: new Types.ObjectId(companyId) }).lean()) as IWhatsAppNumber[]
+}
+
+export async function listCompanyNumbers(ctx: CompanyContext): Promise<WhatsAppNumberDto[]> {
+    return orderedNumbers(await companyDocs(ctx.companyId)).map(toNumberDto)
+}
+
+export async function getCompanyNumber(ctx: CompanyContext, numberId: string): Promise<WhatsAppNumberDto> {
+    return toNumberDto(await loadDoc(ctx.companyId, numberId))
+}
+
+/** Opções para escolher o número de envio (só ativos, por padrão). Sem permissão própria: quem escolhe já passou pela da tela. */
+export async function listNumberOptions(companyId: string, options: { includeInactive?: boolean } = {}): Promise<WhatsAppNumberOptionDto[]> {
+    const docs = orderedNumbers(await companyDocs(companyId))
+    return docs.filter((doc) => options.includeInactive || doc.ativo !== false).map(toNumberOption)
 }
 
 function rejectWith(failure: ValidationFailure): never {
@@ -175,13 +225,31 @@ async function ensureCloudApiRegistered(input: NumberCredentialsInput, snapshot:
     rejectWith(result)
 }
 
-export async function saveCompanyNumber(ctx: CompanyContext, input: WhatsAppNumberFormData): Promise<WhatsAppNumberDto> {
-    if (!ctx.can("settings.whatsapp.edit")) throw new DomainError(403, "Você não tem permissão para alterar o número do WhatsApp")
-    if (!isSecretBoxConfigured()) throw new DomainError(409, "Configure INTEGRATIONS_ENCRYPTION_KEY para guardar as credenciais do WhatsApp", "ENCRYPTION_KEY_MISSING")
-    const existing = await loadDoc(ctx.companyId)
-    const swap = Boolean(existing && (existing.phoneNumberId !== input.phoneNumberId || existing.wabaId !== input.wabaId))
-    if (swap && !input.confirmarTroca) throw new DomainError(409, "Confirme a troca do número: os próximos envios sairão do novo número.", "NUMBER_SWAP_CONFIRMATION_REQUIRED")
+const sameNumberRegistered = () => fieldDomainError(409, "Este número já está cadastrado na empresa.", "NUMBER_ALREADY_REGISTERED", "phoneNumberId")
 
+/** Cadastra um número novo (ativo): conta no limite `numeros_whatsapp` do plano. */
+export async function createCompanyNumber(ctx: CompanyContext, input: WhatsAppNumberFormData): Promise<WhatsAppNumberDto> {
+    if (!ctx.can("settings.whatsapp.edit")) throw new DomainError(403, "Você não tem permissão para cadastrar números de WhatsApp")
+    await dbConnect()
+    const duplicate = await WhatsAppNumber.exists({ companyId: new Types.ObjectId(ctx.companyId), phoneNumberId: input.phoneNumberId })
+    if (duplicate) throw sameNumberRegistered()
+    await assertCanAdd(ctx.companyId, "numeros_whatsapp")
+    return saveNumber(ctx, input, null)
+}
+
+/** Altera credenciais, PIN e rótulo de um número. WABA e Phone ID ficam travados (outro número = cadastro novo). */
+export async function updateCompanyNumber(ctx: CompanyContext, numberId: string, input: WhatsAppNumberFormData): Promise<WhatsAppNumberDto> {
+    if (!ctx.can("settings.whatsapp.edit")) throw new DomainError(403, "Você não tem permissão para alterar números de WhatsApp")
+    const existing = await loadDoc(ctx.companyId, numberId)
+    if (existing.phoneNumberId !== input.phoneNumberId) {
+        throw fieldDomainError(422, "Identificador do número: não muda na alteração. Para usar outro número, cadastre-o.", "VALIDATION_ERROR", "phoneNumberId")
+    }
+    if (existing.wabaId !== input.wabaId) throw fieldDomainError(422, "Identificador da WABA: não muda na alteração. Para usar outro número, cadastre-o.", "VALIDATION_ERROR", "wabaId")
+    return saveNumber(ctx, input, existing)
+}
+
+async function saveNumber(ctx: CompanyContext, input: WhatsAppNumberFormData, existing: IWhatsAppNumber | null): Promise<WhatsAppNumberDto> {
+    if (!isSecretBoxConfigured()) throw new DomainError(409, "Configure INTEGRATIONS_ENCRYPTION_KEY para guardar as credenciais do WhatsApp", "ENCRYPTION_KEY_MISSING")
     const accessToken = input.accessToken || (existing ? decryptOrNull(existing.accessToken) : null)
     if (!accessToken) throw fieldDomainError(422, "Token de acesso: obrigatório", "VALIDATION_ERROR", "accessToken")
     // D7 (AS-5): outro App ID exige o App Secret dele; sem segredo novo, mantém o atual.
@@ -205,6 +273,7 @@ export async function saveCompanyNumber(ctx: CompanyContext, input: WhatsAppNumb
     const $set: Record<string, unknown> = {
         wabaId: credentials.wabaId,
         phoneNumberId: credentials.phoneNumberId,
+        rotulo: input.rotulo || null,
         appId: credentials.appId,
         accessToken: encryptSecret(accessToken),
         appSecret: encryptSecret(appSecret),
@@ -222,11 +291,20 @@ export async function saveCompanyNumber(ctx: CompanyContext, input: WhatsAppNumb
         verificadoEm: new Date(),
         updatedBy: userId,
     }
-    const saved = (await WhatsAppNumber.findOneAndUpdate(
-        { companyId: new Types.ObjectId(ctx.companyId) },
-        { $set, $setOnInsert: { createdBy: userId, confirmacaoLeitura: "nao_enviar", digitando: false } },
-        { upsert: true, returnDocument: "after" },
-    ).lean()) as IWhatsAppNumber
+    let saved: IWhatsAppNumber
+    if (existing) {
+        saved = (await WhatsAppNumber.findOneAndUpdate({ _id: existing._id, companyId: new Types.ObjectId(ctx.companyId) }, { $set }, { returnDocument: "after" }).lean()) as IWhatsAppNumber
+        if (!saved) throw NUMBER_NOT_FOUND()
+    } else {
+        try {
+            const created = await WhatsAppNumber.create({ ...$set, companyId: new Types.ObjectId(ctx.companyId), ativo: true, createdBy: userId, confirmacaoLeitura: "nao_enviar", digitando: false })
+            saved = created.toObject() as IWhatsAppNumber
+        } catch (error) {
+            // Corrida: o mesmo número cadastrado ao mesmo tempo (índice único por empresa + Phone ID).
+            if ((error as { code?: number })?.code === 11000) throw sameNumberRegistered()
+            throw error
+        }
+    }
     if (decision.propagate && decision.pin) {
         await WhatsAppNumber.updateMany({ phoneNumberId: credentials.phoneNumberId, _id: { $ne: saved._id } }, { $set: { twoStepPin: encryptSecret(decision.pin) } })
     }
@@ -240,18 +318,61 @@ export async function saveCompanyNumber(ctx: CompanyContext, input: WhatsAppNumb
         entidadeId: String(saved._id),
         acao: existing ? "ATUALIZAR" : "CRIAR",
         antes: auditView(existing) ?? undefined,
-        depois: { ...auditView(saved), troca: swap, cloudApiRegistration: decision.registration.outcome, tokenAlterado: Boolean(input.accessToken), appSecretAlterado: Boolean(input.appSecret) },
+        depois: { ...auditView(saved), cloudApiRegistration: decision.registration.outcome, tokenAlterado: Boolean(input.accessToken), appSecretAlterado: Boolean(input.appSecret) },
     })
-    loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId }).info({ troca: swap, novo: !existing, registro: decision.registration.outcome }, "[whatsapp] Número salvo")
-    await publishWhatsAppEvent(ctx.companyId, WHATSAPP_NUMBER_EVENT, { acao: existing ? "atualizado" : "cadastrado" })
+    loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId }).info({ numberId: String(saved._id), novo: !existing, registro: decision.registration.outcome }, "[whatsapp] Número salvo")
+    await publishWhatsAppEvent(ctx.companyId, WHATSAPP_NUMBER_EVENT, { numberId: String(saved._id), acao: existing ? "atualizado" : "cadastrado" })
+    if (!existing) {
+        notifyTotalChanged(ctx.companyId, "numeros_whatsapp")
+        // Primeiro número da empresa: as conversas e configurações antigas sem número passam a usar este.
+        if ((await WhatsAppNumber.countDocuments({ companyId: saved.companyId })) === 1) {
+            const { linkUnassignedToNumber } = await import("./link-number")
+            await linkUnassignedToNumber(saved.companyId, saved._id)
+        }
+    }
     return toNumberDto(saved)
 }
 
-/** Remove o número: o envio volta a "não configurado" e o disparo das campanhas pendentes falha com esse motivo. */
-export async function removeCompanyNumber(ctx: CompanyContext): Promise<void> {
-    if (!ctx.can("settings.whatsapp.edit")) throw new DomainError(403, "Você não tem permissão para remover o número do WhatsApp")
-    const existing = await loadDoc(ctx.companyId)
-    if (!existing) throw new DomainError(404, "Nenhum número cadastrado", "NUMBER_NOT_FOUND")
+/**
+ * Interruptor "Ativo" (`settings.whatsapp.select`). Desativado não envia nem recebe: os pendentes das campanhas
+ * dele falham e as conversas dele ficam sem resposta. Ativar conta no limite do plano; nada do que falhou volta.
+ */
+export async function setCompanyNumberActive(ctx: CompanyContext, numberId: string, input: NumberActiveFormData): Promise<WhatsAppNumberDto> {
+    if (!ctx.can("settings.whatsapp.select")) throw new DomainError(403, "Você não tem permissão para ativar ou desativar números de WhatsApp")
+    const existing = await loadDoc(ctx.companyId, numberId)
+    const atual = existing.ativo !== false
+    if (atual === input.ativo) return toNumberDto(existing)
+    if (input.ativo) await assertCanAdd(ctx.companyId, "numeros_whatsapp")
+    const updated = (await WhatsAppNumber.findOneAndUpdate(
+        { _id: existing._id, companyId: new Types.ObjectId(ctx.companyId) },
+        { $set: { ativo: input.ativo, updatedBy: new Types.ObjectId(ctx.auth.userId) } },
+        { returnDocument: "after" },
+    ).lean()) as IWhatsAppNumber
+    invalidateAppSecretIndex()
+    await recordAudit({
+        companyId: ctx.companyId,
+        userId: ctx.auth.userId,
+        authId: ctx.auth.authId,
+        entidade: WHATSAPP_NUMBER_AUDIT_ENTITY,
+        entidadeId: String(existing._id),
+        acao: "ATUALIZAR",
+        antes: { ativo: atual },
+        depois: { ativo: input.ativo },
+    })
+    if (!input.ativo) {
+        const { failPendingCampaignsOfNumber } = await import("@/features/campaigns/dispatch/number-removed")
+        await failPendingCampaignsOfNumber(ctx.companyId, String(existing._id), "desativado")
+    }
+    loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId }).info({ numberId, ativo: input.ativo }, "[whatsapp] Número ativado/desativado")
+    await publishWhatsAppEvent(ctx.companyId, WHATSAPP_NUMBER_EVENT, { numberId, acao: input.ativo ? "ativado" : "desativado" })
+    notifyTotalChanged(ctx.companyId, "numeros_whatsapp")
+    return toNumberDto(updated)
+}
+
+/** Remove um número: as campanhas pendentes dele falham e as conversas dele ficam com "Número removido". */
+export async function removeCompanyNumber(ctx: CompanyContext, numberId: string): Promise<void> {
+    if (!ctx.can("settings.whatsapp.edit")) throw new DomainError(403, "Você não tem permissão para remover números de WhatsApp")
+    const existing = await loadDoc(ctx.companyId, numberId)
     await WhatsAppNumber.deleteOne({ _id: existing._id, companyId: new Types.ObjectId(ctx.companyId) })
     invalidateAppSecretIndex()
     await recordAudit({
@@ -264,17 +385,17 @@ export async function removeCompanyNumber(ctx: CompanyContext): Promise<void> {
         antes: auditView(existing) ?? undefined,
         depois: undefined,
     })
-    const { failPendingCampaignsWithoutNumber } = await import("@/features/campaigns/dispatch/number-removed")
-    await failPendingCampaignsWithoutNumber(ctx.companyId)
-    loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId }).info("[whatsapp] Número removido")
-    await publishWhatsAppEvent(ctx.companyId, WHATSAPP_NUMBER_EVENT, { acao: "removido" })
+    const { failPendingCampaignsOfNumber } = await import("@/features/campaigns/dispatch/number-removed")
+    await failPendingCampaignsOfNumber(ctx.companyId, String(existing._id), "removido")
+    loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId }).info({ numberId }, "[whatsapp] Número removido")
+    await publishWhatsAppEvent(ctx.companyId, WHATSAPP_NUMBER_EVENT, { numberId, acao: "removido" })
+    notifyTotalChanged(ctx.companyId, "numeros_whatsapp")
 }
 
 /** Relê da Meta o número de exibição, a situação, a qualidade e o limite (sem auditoria: não muda o cadastro). */
-export async function refreshCompanyNumber(ctx: CompanyContext): Promise<WhatsAppNumberDto> {
-    if (!ctx.can("settings.whatsapp.view")) throw new DomainError(403, "Você não tem permissão para ver o número do WhatsApp")
-    const existing = await loadDoc(ctx.companyId)
-    if (!existing) throw new DomainError(404, "Nenhum número cadastrado", "NUMBER_NOT_FOUND")
+export async function refreshCompanyNumber(ctx: CompanyContext, numberId: string): Promise<WhatsAppNumberDto> {
+    if (!ctx.can("settings.whatsapp.view")) throw new DomainError(403, "Você não tem permissão para ver os números de WhatsApp")
+    const existing = await loadDoc(ctx.companyId, numberId)
     const accessToken = decryptOrNull(existing.accessToken)
     if (!accessToken) throw new DomainError(409, "O token do número não pôde ser lido: cadastre um token novo", "SECRET_UNREADABLE")
     const read = await readNumberSnapshot({ wabaId: existing.wabaId, phoneNumberId: existing.phoneNumberId, accessToken })
@@ -300,14 +421,13 @@ export async function refreshCompanyNumber(ctx: CompanyContext): Promise<WhatsAp
         },
         { returnDocument: "after" },
     ).lean()) as IWhatsAppNumber
-    await publishWhatsAppEvent(ctx.companyId, WHATSAPP_NUMBER_EVENT, { acao: "atualizado" })
+    await publishWhatsAppEvent(ctx.companyId, WHATSAPP_NUMBER_EVENT, { numberId, acao: "atualizado" })
     return toNumberDto(updated)
 }
 
-export async function saveReadReceiptSettings(ctx: CompanyContext, input: ReadReceiptFormData): Promise<WhatsAppNumberDto> {
+export async function saveReadReceiptSettings(ctx: CompanyContext, numberId: string, input: ReadReceiptFormData): Promise<WhatsAppNumberDto> {
     if (!ctx.can("settings.whatsapp.edit")) throw new DomainError(403, "Você não tem permissão para alterar a confirmação de leitura")
-    const existing = await loadDoc(ctx.companyId)
-    if (!existing) throw new DomainError(404, "Cadastre o número antes de configurar a confirmação de leitura", "NUMBER_NOT_FOUND")
+    const existing = await loadDoc(ctx.companyId, numberId)
     const updated = (await WhatsAppNumber.findOneAndUpdate(
         { _id: existing._id },
         { $set: { confirmacaoLeitura: input.confirmacaoLeitura, digitando: input.digitando, updatedBy: new Types.ObjectId(ctx.auth.userId) } },
@@ -323,6 +443,6 @@ export async function saveReadReceiptSettings(ctx: CompanyContext, input: ReadRe
         antes: { confirmacaoLeitura: existing.confirmacaoLeitura, digitando: existing.digitando },
         depois: { confirmacaoLeitura: input.confirmacaoLeitura, digitando: input.digitando },
     })
-    await publishWhatsAppEvent(ctx.companyId, WHATSAPP_NUMBER_EVENT, { acao: "atualizado" })
+    await publishWhatsAppEvent(ctx.companyId, WHATSAPP_NUMBER_EVENT, { numberId, acao: "atualizado" })
     return toNumberDto(updated)
 }

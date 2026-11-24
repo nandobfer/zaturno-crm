@@ -13,10 +13,10 @@ export const PUT = withCompanyRoute<Params>(
     async ({ req, ctx, params }) => {
         const body = await parseBody(req, templateFormSchema)
         if (!body.ok) return body.response
-        return ok(await updateCompanyTemplate(ctx, params.templateId, body.data))
+        return ok(await updateCompanyTemplate(ctx, params.templateId, body.data, req.nextUrl.searchParams.get("numero")))
     },
     { permission: "settings.whatsapp.templates" },
 )
 
 /** DELETE /api/{slug}/settings/whatsapp/templates/{templateId} — exclui na Meta (só a empresa dona). */
-export const DELETE = withCompanyRoute<Params>(async ({ ctx, params }) => ok(await deleteCompanyTemplate(ctx, params.templateId)), { permission: "settings.whatsapp.templates" })
+export const DELETE = withCompanyRoute<Params>(async ({ req, ctx, params }) => ok(await deleteCompanyTemplate(ctx, params.templateId, req.nextUrl.searchParams.get("numero"))), { permission: "settings.whatsapp.templates" })

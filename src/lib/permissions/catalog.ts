@@ -403,8 +403,9 @@ export const PERMISSION_TREE = [
                 label: "WhatsApp",
                 viewKey: "settings.whatsapp.view",
                 children: [
-                    { key: "settings.whatsapp.view", label: "Ver o número de WhatsApp da empresa, a situação na Meta e a lista de templates" },
-                    { key: "settings.whatsapp.edit", label: "Cadastrar, trocar ou remover o número e as credenciais da Meta; alterar a confirmação de leitura", sensitive: true },
+                    { key: "settings.whatsapp.view", label: "Ver os números de WhatsApp da empresa, a situação na Meta e os templates" },
+                    { key: "settings.whatsapp.edit", label: "Cadastrar, alterar ou remover números e credenciais da Meta; alterar a confirmação de leitura", sensitive: true },
+                    { key: "settings.whatsapp.select", label: "Ativar e desativar números de WhatsApp da empresa", sensitive: true },
                     { key: "settings.whatsapp.templates", label: "Criar, editar, excluir e sincronizar templates do WhatsApp", sensitive: true },
                 ],
             },

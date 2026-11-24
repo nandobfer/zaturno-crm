@@ -1,8 +1,8 @@
 import axios from "axios"
 import type { WhatsAppNumberFormInput } from "@/features/whatsapp/numbers/schemas"
 
-type NumberField = Exclude<keyof WhatsAppNumberFormInput, "confirmarTroca">
-const NUMBER_FIELDS: readonly NumberField[] = ["wabaId", "phoneNumberId", "appId", "accessToken", "appSecret", "twoStepPin"]
+type NumberField = keyof WhatsAppNumberFormInput
+const NUMBER_FIELDS: readonly NumberField[] = ["rotulo", "wabaId", "phoneNumberId", "appId", "accessToken", "appSecret", "twoStepPin"]
 
 /** Campo apontado pela Meta (ou pelo servidor) ao recusar o cadastro (422 com `details.fieldErrors[].field`). */
 export function rejectedField(error: unknown): NumberField | undefined {
