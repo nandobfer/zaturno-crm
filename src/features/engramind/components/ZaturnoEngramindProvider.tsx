@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react"
 import Link from "next/link"
-import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import * as nextNavigation from "next/navigation"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { toast } from "sonner"
 // A lib não importa CSS: a folha do React Flow (canvas do universo) entra aqui; a do react-day-picker já vem do calendário do CRM.
@@ -15,7 +15,12 @@ import { UNIVERSE_LAYOUT } from "../display/universe-layout"
 import { agentMemorySource, useAgentMemoryLabels, useAgentMemoryRelated } from "../hooks/useAgentMemoryUniverse"
 import { AgentMemoryRealtime } from "./AgentMemoryRealtime"
 
-const navigation: NavigationAdapter = { useRouter, usePathname, useSearchParams }
+// O adaptador da lib é lido na renderização: importar o módulo do Next não pode falhar com mocks parciais nos testes.
+const navigation: NavigationAdapter = {
+    useRouter: () => nextNavigation.useRouter(),
+    usePathname: () => nextNavigation.usePathname(),
+    useSearchParams: () => nextNavigation.useSearchParams(),
+}
 const renderLink = ({ href, children, ...props }: RenderLinkProps) => (
     <Link href={href} {...(props as Record<string, unknown>)}>
         {children}
