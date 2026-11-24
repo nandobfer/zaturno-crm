@@ -38,6 +38,8 @@ vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/features/users/services/user-display-names', () => ({ userDisplayNames: vi.fn(async () => new Map([['999999999999999999999999', 'Fernanda Alves']])) }))
 vi.mock('@/features/whatsapp/outbound', () => ({ sendOutbound: mocks.sendOutbound, WHATSAPP_NOT_CONFIGURED: 'WHATSAPP_NOT_CONFIGURED' }))
 vi.mock('@/features/conversations/services/conversation-service', () => ({ takeConversation: mocks.take }))
+// Número da conversa ativo (ZC-37): o bloqueio por número tem teste próprio em conversations.test.ts.
+vi.mock('@/features/conversations/services/conversation-number', () => ({ assertConversationNumberUsable: vi.fn(async () => undefined) }))
 vi.mock('@/features/conversations/services/service-settings', () => ({ getPerfilNoBalao: vi.fn(async () => 'outros') }))
 vi.mock('@/features/conversations/services/conversation-events', () => ({
   publishConversationUpdated: vi.fn(),

@@ -134,9 +134,12 @@ export async function addContactDetailed(ctx: CompanyContext, clientId: string, 
  * do Atendimento (conversa, histórico, lead e carteira) e grava o nome e o cargo informados.
  */
 async function linkUnidentified(ctx: CompanyContext, clientId: Types.ObjectId, contact: IContact, input: ContactData): Promise<AddContactResult> {
-    const conversation = await Conversation.findOne({ companyId: ctx.companyId, contactId: contact._id }).select("_id").lean()
-    if (conversation && !(await canAccessConversation(ctx, String(conversation._id)))) {
-        throw fieldDomainError(409, "Este número já conversa com a empresa fora do seu escopo (outra filial ou carteira)", "CELULAR_TAKEN_COMPANY", "celular")
+    // Uma conversa por número de WhatsApp da empresa: todas precisam estar no escopo de quem vincula.
+    const conversations = await Conversation.find({ companyId: ctx.companyId, contactId: contact._id }).select("_id").lean()
+    for (const conversation of conversations) {
+        if (!(await canAccessConversation(ctx, String(conversation._id)))) {
+            throw fieldDomainError(409, "Este número já conversa com a empresa fora do seu escopo (outra filial ou carteira)", "CELULAR_TAKEN_COMPANY", "celular")
+        }
     }
     const { linkContact } = await import("@/features/conversations/services/conversation-service")
     await linkContact(ctx, String(contact._id), { clientId: String(clientId) })

@@ -51,6 +51,7 @@ export function useConversationSelection(filters: ConversationListFilters) {
                             filtro: filters.filtro === "todas" ? undefined : filters.filtro,
                             filial: filters.filial.length ? filters.filial.join(",") : undefined,
                             responsavel: filters.responsavel.length ? filters.responsavel.join(",") : undefined,
+                            numero: filters.numero.length ? filters.numero.join(",") : undefined,
                             agente: filters.agente || undefined,
                             minhas: filters.minhas || undefined,
                             cidade: bolsaoCitiesParam(filters),

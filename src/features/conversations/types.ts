@@ -2,8 +2,20 @@ import type { ConversationEventType } from "@/lib/db/models/ConversationEvent"
 import type { MessageContent, MessageStatus, MessageType } from "@/lib/db/models/Message"
 import type { QueueFlag } from "./utils/queues"
 import type { BolsaoMotivo } from "./utils/bolsao"
+import type { WhatsAppNumberStatus } from "@/features/whatsapp/numbers/constants"
 
 /** DTOs do atendimento (tipos apenas — sem Mongoose em runtime no cliente). */
+
+/** Selo do número de WhatsApp da conversa (ZC-37): as respostas saem por ele. */
+export interface ConversationNumberDto {
+    id: string
+    titulo: string
+    nomeVerificado: string | null
+    exibicao: string | null
+    situacao: WhatsAppNumberStatus | null
+    ativo: boolean
+    removido: boolean
+}
 
 export interface ConversationListItemDto {
     id: string
@@ -30,6 +42,8 @@ export interface ConversationListItemDto {
     bolsaoMotivo: BolsaoMotivo | null
     /** Agente Vendedor: `atendendo` (selo "Agente atendendo") ou `passada` ("Passada pelo agente"). */
     agente?: "atendendo" | "passada" | null
+    /** Número de WhatsApp da conversa; `null` = conversa antiga sem número. */
+    numero: ConversationNumberDto | null
 }
 
 export interface BolsaoCountDto {

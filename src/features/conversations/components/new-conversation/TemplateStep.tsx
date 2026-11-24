@@ -25,11 +25,11 @@ interface TemplateStepProps {
  * valor real deste contato, arquivo do cabeçalho e a prévia como chega no WhatsApp.
  */
 export function TemplateStep({ flow, data, disabled }: TemplateStepProps) {
-    const { draft, contact } = flow.state
+    const { draft, contact, numberId } = flow.state
     const { list, template, recipient, missing, businessName } = data
     const [filters, setFilters] = useState(DEFAULT_TEMPLATE_FILTERS)
     const [mediaPreviewUrl, setMediaPreviewUrl] = useState<string | null>(null)
-    const upload = useUploadConversationHeaderMedia(contact?.id ?? "")
+    const upload = useUploadConversationHeaderMedia(contact?.id ?? "", numberId)
 
     return (
         <div className="space-y-6">

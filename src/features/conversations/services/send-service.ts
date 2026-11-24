@@ -29,12 +29,16 @@ import { findSendableTemplate } from "./template-service"
 import { MEDIA_HEADER_TYPE, missingFields, templateContent } from "../utils/template-fill"
 import { touchClientContact } from "@/features/clients/services/client-contact"
 import { fulfillCampaignReservation } from "./campaign-reservation"
+import { assertConversationNumberUsable } from "./conversation-number"
+import { requireCompanyNumber } from "@/features/whatsapp/numbers/credentials"
+import { upsertWithRetry } from "@/features/whatsapp/inbound/routing"
 
 /**
  * Envio pelo canal WhatsApp (`sendOutbound`), sempre server-side. Reaplica os guardas do
  * compositor. A mensagem nasce `enviando`; `sent` → `enviada` (com
- * `providerMessageId`); recusa/erro → `falha` (reenviar usa novo `idempotencyKey`). Empresa sem
- * número de WhatsApp → `falha` `WHATSAPP_NOT_CONFIGURED`; entrega/leitura chegam pelo webhook da Meta.
+ * `providerMessageId`); recusa/erro → `falha` (reenviar usa novo `idempotencyKey`). O envio sai SEMPRE
+ * pelo número da conversa (ZC-37): sem número, removido ou desativado → 409 antes de gravar a mensagem;
+ * entrega/leitura chegam pelo webhook da Meta.
  *
  * O conteúdo é gravado no formato do CRM (`conteudo`) e o `payload` de envio é SEMPRE derivado
  * dele (`payloadFor`) — o reenvio monta o mesmo payload, com URL de arquivo nova.
@@ -76,7 +80,7 @@ async function quoteFor(ctx: CompanyContext, conversation: IConversation, messag
  * preenchidas e arquivo do cabeçalho quando exigido. Grava o texto já renderizado.
  */
 async function templateMessageContent(ctx: CompanyContext, conversation: IConversation, input: Extract<SendMessageInput, { tipo: "template" }>): Promise<MessageContent> {
-    const template = await findSendableTemplate(ctx, input.templateId)
+    const template = await findSendableTemplate(ctx, input.templateId, conversation.whatsappNumberId ? String(conversation.whatsappNumberId) : null)
     const values = { parametros: input.parametros, parametrosCabecalho: input.parametrosCabecalho, parametrosBotoes: input.parametrosBotoes }
     const missing = missingFields(template, values)
     if (missing.length) throw new DomainError(422, `Preencha ${missing.map((field) => field.label).join(", ")}`, "TEMPLATE_VARIABLES_MISSING", { campos: missing.map((field) => field.key).join(",") })
@@ -230,10 +234,12 @@ export async function payloadFor(message: Pick<IMessage, "tipo" | "conteudo" | "
     }
 }
 
+const numberIdOf = (conversation: Pick<IConversation, "whatsappNumberId">) => (conversation.whatsappNumberId ? String(conversation.whatsappNumberId) : null)
+
 async function sendViaChannel(conversation: IConversation, contact: IContact, messageId: string, payload: OutboundInstruction): Promise<OutboundSendResult> {
     const idempotencyKey = randomUUID()
     try {
-        return await sendOutbound({ to: contact.celular!, payload, idempotencyKey, messageId, correlationId: String(conversation._id), companyId: String(conversation.companyId) })
+        return await sendOutbound({ to: contact.celular!, payload, idempotencyKey, messageId, correlationId: String(conversation._id), companyId: String(conversation.companyId), whatsappNumberId: numberIdOf(conversation) })
     } catch (error) {
         return { status: "failed", errorCode: "CHANNEL_UNAVAILABLE", errorMessage: error instanceof Error ? error.message : "Falha no envio", retryable: true }
     }
@@ -245,7 +251,15 @@ async function dispatch(ctx: CompanyContext, conversation: IConversation, contac
     let result: OutboundSendResult
     try {
         const payload = await payloadFor(message)
-        result = await sendOutbound({ to: contact.celular!, payload, idempotencyKey, messageId: String(message._id), correlationId: String(conversation._id), companyId: String(conversation.companyId) })
+        result = await sendOutbound({
+            to: contact.celular!,
+            payload,
+            idempotencyKey,
+            messageId: String(message._id),
+            correlationId: String(conversation._id),
+            companyId: String(conversation.companyId),
+            whatsappNumberId: numberIdOf(conversation),
+        })
     } catch (error) {
         const domain = error instanceof DomainError
         result = {
@@ -290,6 +304,7 @@ async function prepareReply(ctx: CompanyContext, conversationId: string, templat
     let conversation = await findScopedConversation(ctx, conversationId)
     const contact = (await Contact.findOne({ _id: conversation.contactId, companyId: ctx.companyId }).lean()) as IContact | null
     if (!contact?.celular) throw new DomainError(409, "Contato sem celular válido para WhatsApp", "NO_PHONE")
+    await assertConversationNumberUsable(conversation)
 
     const guard = evaluateComposer({
         currentUserId: ctx.auth.userId,
@@ -376,6 +391,7 @@ export async function sendMessage(ctx: CompanyContext, conversationId: string, i
         conteudo,
         status: "enviando",
         enviadaEm: now,
+        whatsappNumberId: conversation.whatsappNumberId ?? null,
     })).toObject() as IMessage
     await Conversation.updateOne(
         { _id: conversation._id },
@@ -405,28 +421,35 @@ export async function sendMessage(ctx: CompanyContext, conversationId: string, i
 }
 
 /**
- * Conversa do contato de um cliente (empresa → escopo do cliente), criada se não existir. Usada
- * para iniciar conversa por template e para subir o arquivo do cabeçalho antes do envio.
+ * Conversa do contato de um cliente NUM NÚMERO da empresa (empresa → escopo do cliente), criada se não
+ * existir. Usada para iniciar conversa por template (Nova conversa escolhe o número), para subir o arquivo do
+ * cabeçalho antes do envio e pelas propostas e cotações. Sem número informado vale o único ativo da empresa;
+ * número desativado, de outra empresa ou faltando a escolha → erro antes de gravar algo.
  */
-export async function ensureContactConversation(ctx: CompanyContext, contactId: string): Promise<IConversation> {
+export async function ensureContactConversation(ctx: CompanyContext, contactId: string, numberId?: string | null): Promise<IConversation> {
     await dbConnect()
     if (!Types.ObjectId.isValid(contactId)) throw new DomainError(404, "Contato não encontrado")
+    const number = await requireCompanyNumber(ctx.companyId, numberId)
+    const whatsappNumberId = new Types.ObjectId(number.id)
     const contact = (await Contact.findOne({ _id: contactId, companyId: ctx.companyId }).lean()) as IContact | null
     if (!contact?.clientId) throw new DomainError(404, "Contato não encontrado")
     const client = await findScopedClient(ctx, String(contact.clientId))
     if (!contact.whatsappValido || !contact.celular) throw new DomainError(409, "Contato sem celular válido para WhatsApp", "NO_PHONE")
     if (await isOptedOut(ctx.companyId, contact)) throw new DomainError(409, "O cliente está em opt-out", "BLOCKED_OPT_OUT")
     // Buscada sem escopo: a de outra pessoa (inclusive de outra carteira) recusa antes de gravar algo.
-    const existing = (await Conversation.findOne({ companyId: ctx.companyId, contactId: contact._id }).lean()) as IConversation | null
+    const existing = (await Conversation.findOne({ companyId: ctx.companyId, contactId: contact._id, whatsappNumberId }).lean()) as IConversation | null
     if (existing?.responsavelId && String(existing.responsavelId) !== ctx.auth.userId) throw await assumedByOtherError(ctx, existing)
     if (existing?.bolsaoDesde && !ctx.can("conversations.bolsao")) {
         throw new DomainError(403, "Conversa no Bolsão: você não tem permissão para assumir conversas do Bolsão", "BOLSAO_FORBIDDEN")
     }
-    return (await Conversation.findOneAndUpdate(
-        { companyId: ctx.companyId, contactId: contact._id },
-        { $setOnInsert: { clientId: client._id, filialId: client.filialId, createdAt: new Date() } },
-        { upsert: true, returnDocument: "after" },
-    ).lean()) as IConversation
+    return upsertWithRetry(
+        async () =>
+            (await Conversation.findOneAndUpdate(
+                { companyId: ctx.companyId, contactId: contact._id, whatsappNumberId },
+                { $setOnInsert: { clientId: client._id, filialId: client.filialId, createdAt: new Date() } },
+                { upsert: true, returnDocument: "after" },
+            ).lean()) as IConversation,
+    )
 }
 
 /**
@@ -451,9 +474,9 @@ async function assumedByOtherError(ctx: CompanyContext, conversation: IConversat
  * `conversations.take`. Com cabeçalho de mídia, o arquivo já subiu por
  * `contacts/{id}/conversation/upload-url` e chega em `midiaCabecalho`.
  */
-export async function startConversation(ctx: CompanyContext, contactId: string, template: TemplateFieldsInput): Promise<{ conversationId: string; message: MessageDto }> {
+export async function startConversation(ctx: CompanyContext, contactId: string, template: TemplateFieldsInput, numberId?: string | null): Promise<{ conversationId: string; message: MessageDto }> {
     if (!ctx.can("conversations.send_template")) throw new DomainError(403, "Você não tem permissão para enviar templates")
-    const conversation = await ensureContactConversation(ctx, contactId)
+    const conversation = await ensureContactConversation(ctx, contactId, numberId)
     const message = await sendMessage(ctx, String(conversation._id), { tipo: "template", ...template }, { inicio: true })
     loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId }).info({ conversationId: String(conversation._id), contactId }, "[conversations] Conversa iniciada por template")
     return { conversationId: String(conversation._id), message }
@@ -473,6 +496,7 @@ export async function retryMessage(ctx: CompanyContext, conversationId: string, 
     const contact = (await Contact.findOne({ _id: conversation.contactId, companyId: ctx.companyId }).lean()) as IContact | null
     if (!contact?.celular) throw new DomainError(409, "Contato sem celular válido para WhatsApp", "NO_PHONE")
     if (await isOptedOut(ctx.companyId, contact)) throw new DomainError(409, "O cliente está em opt-out", "BLOCKED_OPT_OUT")
+    await assertConversationNumberUsable(conversation)
     const sent = await dispatch(ctx, conversation, contact, message)
     return buildMessageDto(ctx.companyId, conversation._id, sent)
 }

@@ -1,14 +1,15 @@
 import { DomainError } from "@/lib/auth/company-route"
 import type { CompanyContext } from "@/lib/auth/context"
 import { WHATSAPP_NOT_CONFIGURED, WHATSAPP_NOT_CONFIGURED_MESSAGE } from "@/features/whatsapp/constants"
+import { requireCompanyNumber } from "@/features/whatsapp/numbers/credentials"
 import { findApprovedCompanyTemplate, listSendableCompanyTemplates } from "@/features/whatsapp/templates/template-service"
 import { examplesArray } from "@/features/settings/utils/template-variables"
 import type { WhatsAppTemplateDto } from "@/features/settings/types"
 import type { SendableTemplateDto, SendableTemplateListDto } from "../types"
 
 /**
- * Templates que o atendimento envia: os APROVADOS da WABA do número da empresa (Configurações ›
- * WhatsApp). Autenticação tem fluxo próprio da Meta e não é enviada pelo atendimento.
+ * Templates que o atendimento envia: os APROVADOS da WABA do número da conversa (ou do escolhido na Nova
+ * conversa, ZC-37). Autenticação tem fluxo próprio da Meta e não é enviada pelo atendimento.
  */
 
 export function toSendableTemplate(template: WhatsAppTemplateDto): SendableTemplateDto {
@@ -46,12 +47,12 @@ export function toSendableTemplate(template: WhatsAppTemplateDto): SendableTempl
     }
 }
 
-/** Template escolhido, conferido na WABA do número da empresa: aprovado e num formato suportado. */
-export async function findSendableTemplate(ctx: CompanyContext, templateId: string): Promise<SendableTemplateDto> {
-    const found = await findApprovedCompanyTemplate(ctx.companyId, templateId)
+/** Template escolhido, conferido na WABA do número (da conversa): aprovado e num formato suportado. */
+export async function findSendableTemplate(ctx: CompanyContext, templateId: string, numberId?: string | null): Promise<SendableTemplateDto> {
+    const found = await findApprovedCompanyTemplate(ctx.companyId, numberId, templateId)
     if (found === null) {
-        const { loadCompanyNumber } = await import("@/features/whatsapp/numbers/credentials")
-        if (!(await loadCompanyNumber(ctx.companyId))) throw new DomainError(409, WHATSAPP_NOT_CONFIGURED_MESSAGE, WHATSAPP_NOT_CONFIGURED)
+        // Sem número, número desativado ou faltando a escolha: o erro do número; com número, o template não existe nele.
+        await requireCompanyNumber(ctx.companyId, numberId)
         throw new DomainError(404, "Template não encontrado", "TEMPLATE_NOT_FOUND")
     }
     if (found.dto.status !== "APPROVED") throw new DomainError(409, "Este template não está aprovado pela Meta e não pode ser enviado", "TEMPLATE_NOT_APPROVED")
@@ -60,10 +61,25 @@ export async function findSendableTemplate(ctx: CompanyContext, templateId: stri
     return dto
 }
 
-/** Aprovados da WABA da empresa para o compositor. Sem número: 409 "não configurado". */
-export async function listSendableTemplates(ctx: CompanyContext): Promise<SendableTemplateListDto> {
+/**
+ * Número cujos templates a tela quer: `numero` (Nova conversa) ou o número da `conversa` (compositor, com o escopo
+ * da conversa). Sem nenhum dos dois, `null` (o único ativo da empresa).
+ */
+export async function templateNumberFor(ctx: CompanyContext, params: URLSearchParams): Promise<string | null> {
+    const numero = params.get("numero")
+    if (numero) return numero
+    const conversa = params.get("conversa")
+    if (!conversa) return null
+    const { findScopedConversation } = await import("./conversation-access")
+    const conversation = await findScopedConversation(ctx, conversa)
+    if (!conversation.whatsappNumberId) throw new DomainError(409, WHATSAPP_NOT_CONFIGURED_MESSAGE, WHATSAPP_NOT_CONFIGURED)
+    return String(conversation.whatsappNumberId)
+}
+
+/** Aprovados da WABA do número para o compositor e a Nova conversa. Sem número: 409 "não configurado". */
+export async function listSendableTemplates(ctx: CompanyContext, numberId?: string | null): Promise<SendableTemplateListDto> {
     if (!ctx.can("conversations.send_template")) throw new DomainError(403, "Você não tem permissão para enviar templates")
-    const list = await listSendableCompanyTemplates(ctx)
+    const list = await listSendableCompanyTemplates(ctx, false, numberId)
     if (!list.registrationId) throw new DomainError(409, WHATSAPP_NOT_CONFIGURED_MESSAGE, WHATSAPP_NOT_CONFIGURED)
     return {
         registrationId: list.registrationId,

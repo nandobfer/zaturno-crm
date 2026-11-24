@@ -172,9 +172,10 @@ export async function manualOptOut(ctx: CompanyContext, clientId: string): Promi
 }
 
 /**
- * Vincula um contato NÃO identificado a um cliente existente ou novo. Preserva conversa e
+ * Vincula um contato NÃO identificado a um cliente existente ou novo. Preserva conversas e
  * histórico; se o cliente já tem contato com o mesmo celular, as conversas são mescladas no
- * contato existente. Aplica a filial do cliente e propaga opt-out pendente. O lead do contato
+ * contato existente: a do MESMO número de WhatsApp vira uma só; as de outro número só mudam de
+ * contato (uma conversa por contato e número, ZC-37). Aplica a filial do cliente e propaga opt-out pendente. O lead do contato
  * passa ao cliente ou é mesclado no lead dele; com `converterEmLead`, vai para Lead.
  */
 export async function linkContact(
@@ -187,8 +188,8 @@ export async function linkContact(
     const contact = (await Contact.findOne({ _id: contactId, companyId: ctx.companyId }).lean()) as IContact | null
     if (!contact) throw new DomainError(404, "Contato não encontrado")
     if (contact.clientId) throw new DomainError(409, "Este contato já está vinculado a um cliente", "ALREADY_LINKED")
-    const conversation = (await Conversation.findOne({ companyId: ctx.companyId, contactId: contact._id }).lean()) as IConversation | null
-    if (conversation) await findScopedConversation(ctx, String(conversation._id))
+    const conversations = (await Conversation.find({ companyId: ctx.companyId, contactId: contact._id }).sort({ ultimaMensagemEm: -1 }).lean()) as IConversation[]
+    for (const item of conversations) await findScopedConversation(ctx, String(item._id))
 
     const client: IClient =
         "clientId" in input ? await findScopedClient(ctx, input.clientId) : await findScopedClient(ctx, (await createClient(ctx, { ...input.novoCliente, contatos: [] })).id)
@@ -196,27 +197,30 @@ export async function linkContact(
     const existing = contact.celular
         ? ((await Contact.findOne({ companyId: ctx.companyId, clientId: client._id, celular: contact.celular }).lean()) as IContact | null)
         : null
-    let targetConversationId = conversation?._id ?? null
+    const targetConversationIds: Types.ObjectId[] = conversations.map((item) => item._id)
 
     if (existing) {
-        const target = (await Conversation.findOne({ companyId: ctx.companyId, contactId: existing._id }).lean()) as IConversation | null
-        if (conversation && target) {
-            await Message.updateMany({ companyId: ctx.companyId, conversationId: conversation._id }, { $set: { conversationId: target._id } })
-            await ConversationEvent.updateMany({ companyId: ctx.companyId, conversationId: conversation._id }, { $set: { conversationId: target._id } })
-            await Conversation.deleteOne({ _id: conversation._id })
-            targetConversationId = target._id
-        } else if (conversation) {
-            await Conversation.updateOne({ _id: conversation._id }, { $set: { contactId: existing._id } })
+        for (const [index, conversation] of conversations.entries()) {
+            const target = (await Conversation.findOne({ companyId: ctx.companyId, contactId: existing._id, whatsappNumberId: conversation.whatsappNumberId ?? null }).lean()) as IConversation | null
+            if (target) {
+                await Message.updateMany({ companyId: ctx.companyId, conversationId: conversation._id }, { $set: { conversationId: target._id } })
+                await ConversationEvent.updateMany({ companyId: ctx.companyId, conversationId: conversation._id }, { $set: { conversationId: target._id } })
+                await Conversation.deleteOne({ _id: conversation._id })
+                targetConversationIds[index] = target._id
+            } else {
+                await Conversation.updateOne({ _id: conversation._id }, { $set: { contactId: existing._id } })
+            }
         }
         await Contact.deleteOne({ _id: contact._id })
     } else {
         const hasPrincipal = await Contact.exists({ companyId: ctx.companyId, clientId: client._id, principal: true })
         await Contact.updateOne({ _id: contact._id }, { $set: { clientId: client._id, filialId: client.filialId, principal: !hasPrincipal, optOutEm: null } })
     }
-    if (targetConversationId) {
-        await Conversation.updateOne({ _id: targetConversationId }, { $set: { clientId: client._id, filialId: client.filialId, updatedAt: new Date() } })
-        await recordConversationEvent({ companyId: ctx.companyId, conversationId: targetConversationId, tipo: "vinculada", dados: { clientId: String(client._id), razaoSocial: client.razaoSocial }, userId: ctx.auth.userId })
+    for (const id of targetConversationIds) {
+        await Conversation.updateOne({ _id: id }, { $set: { clientId: client._id, filialId: client.filialId, updatedAt: new Date() } })
+        await recordConversationEvent({ companyId: ctx.companyId, conversationId: id, tipo: "vinculada", dados: { clientId: String(client._id), razaoSocial: client.razaoSocial }, userId: ctx.auth.userId })
     }
+    const targetConversationId = targetConversationIds[0] ?? null
     const optOutPendente = Boolean(contact.optOutEm && !client.optOut)
     if (optOutPendente) {
         await Client.updateOne({ _id: client._id, companyId: ctx.companyId }, { $set: { optOut: { em: contact.optOutEm, motivo: "descadastro", origemMensagemId: null } } })
@@ -228,7 +232,7 @@ export async function linkContact(
         converter: Boolean(input.converterEmLead),
     })
     if (optOutPendente) await onOptOut(ctx.companyId, client._id)
-    if (targetConversationId) await applyPortfolioOnLink(ctx, targetConversationId, client)
+    for (const id of targetConversationIds) await applyPortfolioOnLink(ctx, id, client)
     await recordAudit({
         companyId: ctx.companyId,
         userId: ctx.auth.userId,
@@ -239,6 +243,6 @@ export async function linkContact(
         antes: { clientId: null },
         depois: { clientId: String(client._id), mesclado: Boolean(existing), leadId: leadResult.leadId, leadMesclado: leadResult.mesclado },
     })
-    if (targetConversationId) await publishConversationUpdated((await Conversation.findById(targetConversationId).lean()) as IConversation)
+    for (const id of targetConversationIds) await publishConversationUpdated((await Conversation.findById(id).lean()) as IConversation)
     return { clientId: String(client._id), conversationId: targetConversationId ? String(targetConversationId) : null, leadId: leadResult.leadId, leadMesclado: leadResult.mesclado }
 }

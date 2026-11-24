@@ -23,16 +23,29 @@ import { failureToast, newTempId, optimisticMessage, postMessage, useTimelineCac
  * cabeçalho: URL pré-assinada → PUT direto ao storage → envio com `midiaCabecalho`.
  */
 
-export const templateKeys = { list: (slug: string) => ["conversations", slug, "templates"] as const }
+export const templateKeys = {
+    all: (slug: string) => ["conversations", slug, "templates"] as const,
+    list: (slug: string, conversationId: string | null, numberId: string | null = null) => ["conversations", slug, "templates", conversationId ?? numberId ?? "unico"] as const,
+}
 
-/** Templates aprovados da WABA da empresa; aprovado, pausado ou excluído na Meta: a lista se atualiza sozinha. */
-export function useSendableTemplates(enabled: boolean) {
+/**
+ * Templates aprovados da WABA do número da conversa ou do número informado (ZC-37; sem nenhum, o único número
+ * ativo); aprovado, pausado ou excluído na Meta: a lista se atualiza sozinha.
+ */
+export function useSendableTemplates(enabled: boolean, conversationId: string | null = null, numberId: string | null = null) {
     const slug = useCompanySlug()
     const queryClient = useQueryClient()
-    useCompanyRealtime({ "whatsapp-templates-updated": () => void queryClient.invalidateQueries({ queryKey: templateKeys.list(slug) }) })
+    useCompanyRealtime({ "whatsapp-templates-updated": () => void queryClient.invalidateQueries({ queryKey: templateKeys.all(slug) }) })
     return useQuery({
-        queryKey: templateKeys.list(slug),
-        queryFn: async () => unwrapApi((await api.get<ApiResponse<SendableTemplateListDto>>(`/${slug}/conversations/templates`)).data),
+        queryKey: templateKeys.list(slug, conversationId, numberId),
+        queryFn: async () =>
+            unwrapApi(
+                (
+                    await api.get<ApiResponse<SendableTemplateListDto>>(`/${slug}/conversations/templates`, {
+                        params: conversationId ? { conversa: conversationId } : numberId ? { numero: numberId } : {},
+                    })
+                ).data,
+            ),
         enabled: Boolean(slug) && enabled,
         staleTime: 60_000,
         retry: false,
@@ -106,13 +119,16 @@ export function useSendTemplate(conversationId: string) {
 
 /**
  * Iniciar conversa (Nova conversa): sempre por `contacts/{id}/conversation`, que assume a conversa
- * para quem inicia. O corpo já vem com os valores resolvidos e o arquivo do cabeçalho já enviado.
+ * para quem inicia. O corpo já vem com os valores resolvidos e o arquivo do cabeçalho já enviado; a conversa é a do
+ * número escolhido (`whatsappNumberId`, ZC-37).
  */
-export function useStartConversation(contactId: string) {
+export function useStartConversation(contactId: string, numberId: string | null) {
     const slug = useCompanySlug()
     return useMutation({
         mutationFn: async (body: TemplateFieldsInput): Promise<{ conversationId: string }> => {
-            const result = unwrapApi((await api.post<ApiResponse<{ conversationId: string; message: MessageDto }>>(`/${slug}/contacts/${contactId}/conversation`, body)).data)
+            const result = unwrapApi(
+                (await api.post<ApiResponse<{ conversationId: string; message: MessageDto }>>(`/${slug}/contacts/${contactId}/conversation`, { ...body, whatsappNumberId: numberId })).data,
+            )
             failureToast(result.message)
             return { conversationId: result.conversationId }
         },
@@ -123,13 +139,14 @@ export function useStartConversation(contactId: string) {
  * Arquivo do cabeçalho da Nova conversa, no formato do mapa de templates (`HeaderMediaUploader`):
  * URL assinada pelo contato (garante a conversa: escopo, opt-out, outro responsável) → PUT.
  */
-export function useUploadConversationHeaderMedia(contactId: string): HeaderMediaUploader {
+export function useUploadConversationHeaderMedia(contactId: string, numberId: string | null): HeaderMediaUploader {
     const slug = useCompanySlug()
     const [progress, setProgress] = useState<number | null>(null)
     const mutation = useMutation({
         mutationFn: async ({ file, format }: { file: File; format: MediaHeaderFormat }): Promise<UploadedHeaderMedia> => {
             setProgress(0)
-            const target = await uploadHeader(`/${slug}/contacts/${contactId}/conversation/upload-url`, file, MEDIA_HEADER_TYPE[format], setProgress)
+            const query = numberId ? `?numero=${encodeURIComponent(numberId)}` : ""
+            const target = await uploadHeader(`/${slug}/contacts/${contactId}/conversation/upload-url${query}`, file, MEDIA_HEADER_TYPE[format], setProgress)
             return { storageKey: target.storageKey, fileName: target.fileName, mimeType: target.mimeType, fileSize: target.fileSize, previewUrl: URL.createObjectURL(file) }
         },
         onError: (error) => toast.error(startConversationErrorMessage(error)),

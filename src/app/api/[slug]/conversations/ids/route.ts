@@ -7,7 +7,7 @@ import { listConversationIds } from "@/features/conversations/services/conversat
 /** GET /api/{slug}/conversations/ids — ids de todas as conversas do filtro ("Selecionar todas"). */
 export const GET = withCompanyRoute(
     async ({ req, ctx }) => {
-        const parsed = conversationIdsQuerySchema.safeParse(queryToObject(req.nextUrl.searchParams, ["filial", "responsavel", "cidade"]))
+        const parsed = conversationIdsQuerySchema.safeParse(queryToObject(req.nextUrl.searchParams, ["filial", "responsavel", "cidade", "numero"]))
         if (!parsed.success) return validationError(parsed.error)
         return ok({ ids: await listConversationIds(ctx, parsed.data) })
     },

@@ -8,7 +8,7 @@ import { listStartContacts } from "@/features/conversations/services/start-conta
  * GET /api/{slug}/clients/{id}/conversation-contacts — contatos do cliente para a nova conversa,
  * cada um com WhatsApp, opt-out, conversa existente e a ação (abrir, template ou bloqueado).
  */
-export const GET = withCompanyRoute<{ id: string }>(async ({ ctx, params }) => ok(await listStartContacts(ctx, params.id)), { permission: "conversations.send_template" })
+export const GET = withCompanyRoute<{ id: string }>(async ({ req, ctx, params }) => ok(await listStartContacts(ctx, params.id, req.nextUrl.searchParams.get("numero"))), { permission: "conversations.send_template" })
 
 /**
  * POST /api/{slug}/clients/{id}/conversation-contacts — "+ Novo número" da nova conversa: nome e

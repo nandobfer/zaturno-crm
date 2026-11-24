@@ -10,20 +10,24 @@ import { userDisplayNames } from "@/features/users/services/user-display-names"
 import type { StartContactDto, StartContactListDto } from "../types"
 import { evaluateStartContact } from "../utils/start-conversation-rules"
 import { conversationMetricsScopeFilter } from "./conversation-access"
+import { resolveCompanyNumber } from "@/features/whatsapp/numbers/credentials"
 
 /**
  * Contatos do cliente para iniciar conversa: empresa → escopo do cliente (404) e,
- * por contato, WhatsApp, opt-out e a conversa existente. A conversa é buscada SEM escopo para
+ * por contato, WhatsApp, opt-out e a conversa existente NO NÚMERO escolhido (uma conversa por contato e
+ * número, ZC-37; sem número informado, o único ativo da empresa). A conversa é buscada SEM escopo para
  * saber se outra pessoa atende; o id e o nome do responsável só saem quando quem pergunta vê a
  * conversa (escopo filial/carteira; Bolsão só com `conversations.bolsao`).
  */
-export async function listStartContacts(ctx: CompanyContext, clientId: string): Promise<StartContactListDto> {
+export async function listStartContacts(ctx: CompanyContext, clientId: string, numberId?: string | null): Promise<StartContactListDto> {
     if (!ctx.can("conversations.send_template") || !ctx.can("clients.view")) throw new DomainError(403, "Você não tem permissão para iniciar conversas")
     await dbConnect()
     const client = await findScopedClient(ctx, clientId)
+    const resolution = await resolveCompanyNumber(ctx.companyId, numberId)
+    const whatsappNumberId = resolution.ok ? new Types.ObjectId(resolution.number.id) : null
     const contacts = (await Contact.find({ companyId: ctx.companyId, clientId: client._id, arquivadoEm: null }).sort({ principal: -1, nome: 1 }).lean()) as IContact[]
     const ids = contacts.map((contact) => contact._id)
-    const conversations = ids.length ? ((await Conversation.find({ companyId: ctx.companyId, contactId: { $in: ids } }).lean()) as IConversation[]) : []
+    const conversations = ids.length && whatsappNumberId ? ((await Conversation.find({ companyId: ctx.companyId, contactId: { $in: ids }, whatsappNumberId }).lean()) as IConversation[]) : []
     const visible = conversations.length
         ? new Set(
               ((await Conversation.find({ ...(await conversationMetricsScopeFilter(ctx)), _id: { $in: conversations.map((item) => item._id) } }).select("_id").lean()) as Array<{ _id: Types.ObjectId }>).map((item) =>

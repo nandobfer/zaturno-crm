@@ -27,12 +27,17 @@ export async function getConversationPreview(ctx: CompanyContext, clientId: stri
 }
 
 /**
- * Conversa de cada contato (uma por contato), só as que a pessoa vê: sem `conversations.view`, nenhuma;
- * com escopo de filial/carteira, a conversa fora dele fica de fora (não revela conversa de outra carteira).
+ * Conversa de cada contato, só as que a pessoa vê: sem `conversations.view`, nenhuma; com escopo de
+ * filial/carteira, a conversa fora dele fica de fora (não revela conversa de outra carteira). Com conversas
+ * em mais de um número de WhatsApp (ZC-37), vale a de mensagem mais recente.
  */
 export async function contactConversationIds(ctx: CompanyContext, contactIds: Types.ObjectId[]): Promise<Map<string, string>> {
     if (!ctx.can("conversations.view") || contactIds.length === 0) return new Map()
     await dbConnect()
-    const rows = (await Conversation.find({ ...(await conversationScopeFilter(ctx)), contactId: { $in: contactIds } }).select("_id contactId").lean()) as Pick<IConversation, "_id" | "contactId">[]
+    const rows = (await Conversation.find({ ...(await conversationScopeFilter(ctx)), contactId: { $in: contactIds } })
+        .sort({ ultimaMensagemEm: 1 })
+        .select("_id contactId")
+        .lean()) as Pick<IConversation, "_id" | "contactId">[]
+    // Ordem crescente: a mais recente de cada contato fica por último no Map.
     return new Map(rows.map((row) => [String(row.contactId), String(row._id)]))
 }

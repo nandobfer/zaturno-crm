@@ -18,6 +18,8 @@ export interface ConversationListFilters {
     filtro: ConversationFilter
     filial: string[]
     responsavel: string[]
+    /** Números de WhatsApp da conversa (ZC-37); `sem` = conversas sem número. */
+    numero: string[]
     /** "Com o agente" (Agente Vendedor); vazio = sem o filtro. */
     agente: "" | "atendendo" | "passadas" | "todas"
     /** "Minhas" (`1`): só as conversas em que a pessoa é a responsável; vazio = sem o filtro. */
@@ -26,7 +28,7 @@ export interface ConversationListFilters {
     cidade: string[]
 }
 
-export const DEFAULT_CONVERSATION_FILTERS: ConversationListFilters = { busca: "", filtro: "todas", filial: [], responsavel: [], agente: "", minhas: "", cidade: [] }
+export const DEFAULT_CONVERSATION_FILTERS: ConversationListFilters = { busca: "", filtro: "todas", filial: [], responsavel: [], numero: [], agente: "", minhas: "", cidade: [] }
 
 /** Cidades enviadas à API: só com o chip Bolsão. */
 export const bolsaoCitiesParam = (filters: Pick<ConversationListFilters, "filtro" | "cidade">) => (filters.filtro === "bolsao" && filters.cidade.length ? filters.cidade.join(",") : undefined)
@@ -59,6 +61,7 @@ export function useConversations(filters: ConversationListFilters) {
                             filtro: filters.filtro === "todas" ? undefined : filters.filtro,
                             filial: filters.filial.length ? filters.filial.join(",") : undefined,
                             responsavel: filters.responsavel.length ? filters.responsavel.join(",") : undefined,
+                            numero: filters.numero.length ? filters.numero.join(",") : undefined,
                             agente: filters.agente || undefined,
                             minhas: filters.minhas || undefined,
                             cidade: bolsaoCitiesParam(filters),

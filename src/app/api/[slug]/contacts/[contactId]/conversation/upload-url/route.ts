@@ -7,13 +7,14 @@ import { ensureContactConversation } from "@/features/conversations/services/sen
 /**
  * POST /api/{slug}/contacts/{contactId}/conversation/upload-url — iniciar conversa com template de
  * cabeçalho de mídia: garante a conversa do contato (escopo do cliente, opt-out) e devolve o PUT
- * pré-assinado do arquivo + `conversationId` (o envio segue por `conversations/{id}/messages`).
+ * pré-assinado do arquivo + `conversationId` (o envio segue por `conversations/{id}/messages`). A conversa é
+ * a do contato no número escolhido (`?numero=`; vazio = o único ativo da empresa).
  */
 export const POST = withCompanyRoute<{ contactId: string }>(
     async ({ req, ctx, params }) => {
         const body = await parseBody(req, mediaUploadUrlSchema)
         if (!body.ok) return body.response
-        const conversation = await ensureContactConversation(ctx, params.contactId)
+        const conversation = await ensureContactConversation(ctx, params.contactId, req.nextUrl.searchParams.get("numero"))
         return ok({ conversationId: String(conversation._id), ...(await createMessageUploadUrl(ctx, String(conversation._id), body.data)) })
     },
     { permission: "conversations.send_template" },

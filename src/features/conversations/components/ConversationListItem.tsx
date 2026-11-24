@@ -10,6 +10,7 @@ import { BOLSAO_MOTIVO_LABELS } from "../utils/bolsao"
 import { ContactAvatar } from "./ContactAvatar"
 import { PreviewIcon } from "./PreviewIcon"
 import { UnreadBadge } from "./UnreadBadge"
+import { ConversationNumberBadge } from "./ConversationNumberBadge"
 import { AgentBadge } from "@/features/sales-agent/components/conversation/AgentBadge"
 
 /** Horário da lista no padrão do WhatsApp: hora (hoje), "Ontem" ou dd/mm/aaaa. */
@@ -29,7 +30,7 @@ interface ConversationListItemProps {
     selection?: { checked: boolean; onToggle: (id: string) => void } | null
 }
 
-/** Item da lista: nome, horário, prévia, não lidas e marcas de responsável/opt-out/não identificado. */
+/** Item da lista: nome, horário, prévia, não lidas e marcas do número de WhatsApp, responsável, opt-out e não identificado. */
 export function ConversationListItem({ conversation, active, onSelect, selection }: ConversationListItemProps) {
     const reduceMotion = useReducedMotion()
     const unread = conversation.naoLidas > 0
@@ -93,6 +94,7 @@ export function ConversationListItem({ conversation, active, onSelect, selection
                     {unread && <UnreadBadge total={conversation.naoLidas} ownerName={conversation.naoLidasDoResponsavel ? (conversation.responsavelNome ?? "responsável") : null} />}
                 </span>
                 <span className="mt-1 flex flex-wrap gap-1">
+                    <ConversationNumberBadge numero={conversation.numero} />
                     {conversation.agente && <AgentBadge status={conversation.agente} />}
                     {conversation.agente === "atendendo" ? null : conversation.bolsao ? (
                         <span data-bolsao="" className="inline-flex items-center gap-0.5 rounded bg-discovery px-1.5 py-0.5 text-[10px] font-semibold text-discovery">

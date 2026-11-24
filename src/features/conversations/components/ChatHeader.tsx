@@ -13,6 +13,7 @@ import type { ConversationDetailDto } from "../types"
 import { BOLSAO_MOTIVO_LABELS } from "../utils/bolsao"
 import { ContactAvatar } from "./ContactAvatar"
 import { WindowBadge } from "./WindowBadge"
+import { ConversationNumberBadge } from "./ConversationNumberBadge"
 import { AgentHeaderControls } from "@/features/sales-agent/components/conversation/AgentHeaderControls"
 
 interface ChatHeaderProps {
@@ -38,7 +39,7 @@ interface ChatHeaderProps {
 }
 
 /**
- * Cabeçalho da conversa: contato/cliente, janela de 24 h, assumir/devolver, painel do
+ * Cabeçalho da conversa: contato/cliente, selo do número de WhatsApp, janela de 24 h, assumir/devolver, painel do
  * cliente e navegação de ida e volta com o funil e a ficha.
  */
 export function ChatHeader({ slug, conversation, currentUserId, canTake, canOptOut, canAssign, pending, onTake, onRelease, onAssign, onOpenPanel, panelOpen = false, onClosePanel, panelButtonRef, onOptOut, onBack }: ChatHeaderProps) {
@@ -61,6 +62,7 @@ export function ChatHeader({ slug, conversation, currentUserId, canTake, canOptO
                     </span>
                 </span>
             </button>
+            <ConversationNumberBadge numero={conversation.numero} focusable className="shrink-0" />
             <div className="hidden flex-col items-end gap-1 lg:flex">
                 <WindowBadge expiresAt={conversation.janelaExpiraEm} />
                 <span className="text-[11px] text-wa-muted">

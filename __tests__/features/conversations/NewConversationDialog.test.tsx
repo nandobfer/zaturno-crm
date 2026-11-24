@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   contacts: [] as StartContactDto[],
   submit: vi.fn(),
   templateData: { issues: [] as string[], body: null as unknown },
+  numbers: [] as Array<Record<string, unknown>>,
+  startContactsNumber: vi.fn(),
 }))
 
 vi.mock('framer-motion', () => framerMotionMock())
@@ -28,10 +30,11 @@ vi.mock('@/features/conversations/hooks/useScopedPlacement', () => ({ useScopedP
 vi.mock('@/features/clients/hooks/useClients', () => ({
   useClients: () => ({ data: { pages: [{ items: mocks.clients }] }, isLoading: false, isError: false, refetch: vi.fn() }),
 }))
+vi.mock('@/features/whatsapp/numbers/hooks/useWhatsAppNumberOptions', () => ({ useWhatsAppNumberOptions: () => ({ data: mocks.numbers, isLoading: false }) }))
 vi.mock('@/features/conversations/hooks/useSubmitNewConversation', () => ({ useSubmitNewConversation: () => ({ mutate: mocks.submit, isPending: false }) }))
 vi.mock('@/features/conversations/hooks/useNewConversationData', () => ({
   useNewConversationTemplate: () => mocks.templateData,
-  useStartContacts: () => ({ data: { clientId: 'c1', clientOptOut: false, contatos: mocks.contacts }, isLoading: false, isError: false, isFetching: false, refetch: vi.fn() }),
+  useStartContacts: (_clientId: string, numberId: string | null) => (mocks.startContactsNumber(numberId), { data: { clientId: 'c1', clientOptOut: false, contatos: mocks.contacts }, isLoading: false, isError: false, isFetching: false, refetch: vi.fn() }),
   useAddConversationContact: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
 vi.mock('@/features/clients/components/ClientFormDialog', () => ({
@@ -70,6 +73,8 @@ const listItem = (id: string, over: Record<string, unknown> = {}) => ({ id, raza
 const startContact = (id: string, over: Partial<StartContactDto> = {}): StartContactDto => ({
   id, nome: `Contato ${id}`, cargo: 'Compras', celular: '5541999990000', whatsappValido: true, telefone: null, optOut: false, conversa: null, habilitado: true, acao: 'template', motivo: null, ...over,
 })
+const NUMBER_A = { id: 'aaaaaaaaaaaaaaaaaaaaaaa1', titulo: 'Comercial', verifiedName: 'Acme', displayPhoneNumber: '+55 41 4000-0001', ativo: true, situacao: 'conectada', wabaId: 'w1' }
+const NUMBER_B = { ...NUMBER_A, id: 'bbbbbbbbbbbbbbbbbbbbbbb2', titulo: 'Pós-venda', displayPhoneNumber: '+55 41 4000-0002' }
 const renderDialog = (props: Partial<React.ComponentProps<typeof NewConversationDialog>> = {}) => render(<NewConversationDialog open onOpenChange={vi.fn()} {...props} />)
 const stepButton = (name: string) => screen.getByRole('button', { name: new RegExp(`^Etapa \\d: ${name}$`) })
 
@@ -79,6 +84,7 @@ beforeEach(() => {
   mocks.clients = [listItem('c1'), listItem('c2', { optOut: { em: '2026-10-01T00:00:00Z', motivo: 'manual' } })]
   mocks.contacts = [startContact('k1'), startContact('k2', { habilitado: false, acao: 'bloqueado', motivo: 'Sem WhatsApp — só telefone fixo' })]
   mocks.templateData = { issues: [], body: null }
+  mocks.numbers = [NUMBER_A]
 })
 afterEach(() => cleanup())
 
@@ -152,6 +158,31 @@ describe('Nova conversa', () => {
     rerender(<NewConversationDialog open onOpenChange={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: /Enviar template/ }))
     expect(mocks.submit).toHaveBeenCalledWith(body)
+  })
+
+  it('ZC-37: com um número ativo, ele vem escolhido; com vários, o estado dos contatos é o do número escolhido e trocar volta ao Contato', () => {
+    renderDialog()
+    fireEvent.click(screen.getByText('Razão c1'))
+    expect(mocks.startContactsNumber).toHaveBeenLastCalledWith(NUMBER_A.id)
+    cleanup()
+    mocks.numbers = [NUMBER_A, NUMBER_B]
+    renderDialog()
+    fireEvent.click(screen.getByText('Razão c1'))
+    expect(screen.getByRole('radiogroup', { name: 'Enviar pelo número' })).toBeTruthy()
+    fireEvent.click(screen.getByText('Contato k1'))
+    expect(stepButton('Template').getAttribute('aria-current')).toBe('step')
+    fireEvent.click(stepButton('Contato'))
+    fireEvent.click(screen.getByRole('radio', { name: /^Pós-venda/ }))
+    expect(mocks.startContactsNumber).toHaveBeenLastCalledWith(NUMBER_B.id)
+    // O contato (e o template) valem para o número anterior: a escolha recomeça.
+    expect(stepButton('Template').hasAttribute('disabled')).toBe(true)
+  })
+
+  it('ZC-37: sem número ativo, o aviso de WhatsApp não configurado e nenhum contato', () => {
+    mocks.numbers = []
+    renderDialog()
+    fireEvent.click(screen.getByText('Razão c1'))
+    expect(screen.queryByText('Contato k1')).toBeNull()
   })
 
   it('pela ficha com o contato: janela aberta leva direto à conversa, sem template', () => {

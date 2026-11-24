@@ -106,6 +106,7 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
             <TemplatePickerDialog
                 open={dialog === "template"}
                 onOpenChange={(open) => setDialog(open ? "template" : null)}
+                conversationId={props.conversationId}
                 shortcuts={shortcuts}
                 submitting={sendTemplate.isPending}
                 onSubmit={(draft) => {

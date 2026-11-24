@@ -10,7 +10,8 @@ import type { ConversationSource, ConversationTemplateDraft } from "../utils/con
  * Estado da Nova conversa: etapa, cliente, contato e o mapa do template. Voltar
  * nunca descarta nada; trocar o cliente limpa contato e template; trocar o contato mantém o
  * template e as origens (o arquivo do cabeçalho foi enviado pela conversa do contato anterior e
- * sai). Só fechar ou concluir zera tudo (o modal é desmontado).
+ * sai). Trocar o número de WhatsApp (ZC-37) limpa o contato (o estado dele é por número) e o template (cada WABA
+ * tem os seus). Só fechar ou concluir zera tudo (o modal é desmontado).
  */
 
 export type NewConversationStep = "cliente" | "contato" | "template"
@@ -37,6 +38,8 @@ export interface NewConversationState {
     step: NewConversationStep
     client: FlowClient | null
     contact: FlowContact | null
+    /** Número de WhatsApp da nova conversa (ZC-37). */
+    numberId: string | null
     /** Template escolhido e o mapa dele (origens e arquivo do cabeçalho). */
     draft: ConversationTemplateDraft | null
 }
@@ -44,6 +47,7 @@ export interface NewConversationState {
 export type NewConversationAction =
     | { type: "client"; client: FlowClient }
     | { type: "contact"; contact: FlowContact }
+    | { type: "number"; numberId: string }
     | { type: "template"; template: Pick<WhatsAppTemplateDto, "templateId" | "name" | "language"> | null }
     | { type: "variable"; key: string; source: ConversationSource }
     | { type: "media"; media: ConversationTemplateDraft["midiaCabecalho"] }
@@ -51,13 +55,13 @@ export type NewConversationAction =
     | { type: "back" }
 
 export function initialFlowState(client?: FlowClient | null, contact?: FlowContact | null): NewConversationState {
-    return { step: client ? "contato" : "cliente", client: client ?? null, contact: client ? (contact ?? null) : null, draft: null }
+    return { step: client ? "contato" : "cliente", client: client ?? null, contact: client ? (contact ?? null) : null, numberId: null, draft: null }
 }
 
-/** Maior etapa navegável no stepper: Contato só com cliente fora de opt-out; Template só com contato. */
-export function maxReachableStep(state: Pick<NewConversationState, "client" | "contact">): number {
+/** Maior etapa navegável no stepper: Contato só com cliente fora de opt-out; Template só com contato e número. */
+export function maxReachableStep(state: Pick<NewConversationState, "client" | "contact"> & Partial<Pick<NewConversationState, "numberId">>): number {
     if (!state.client || state.client.optOut) return 0
-    return state.contact ? 2 : 1
+    return state.contact && state.numberId !== null ? 2 : 1
 }
 
 export function newConversationReducer(state: NewConversationState, action: NewConversationAction): NewConversationState {
@@ -68,6 +72,12 @@ export function newConversationReducer(state: NewConversationState, action: NewC
         case "contact":
             if (state.contact?.id === action.contact.id) return { ...state, contact: action.contact }
             return { ...state, contact: action.contact, draft: state.draft ? { ...state.draft, midiaCabecalho: null } : null }
+        case "number": {
+            if (state.numberId === action.numberId) return state
+            // Primeira escolha (automática ou do contato inicial da ficha): só grava. Troca: contato e template recomeçam.
+            if (state.numberId === null) return { ...state, numberId: action.numberId }
+            return { ...state, numberId: action.numberId, contact: null, draft: null, step: state.step === "template" ? "contato" : state.step }
+        }
         case "template": {
             const template = action.template
             if (!template) return { ...state, draft: null }
@@ -98,13 +108,14 @@ export function useNewConversationFlow(initialClient?: FlowClient | null, initia
         dispatch({ type: "contact", contact })
         dispatch({ type: "step", step: "template" })
     }, [])
+    const selectNumber = useCallback((numberId: string) => dispatch({ type: "number", numberId }), [])
     const selectTemplate = useCallback((template: Pick<WhatsAppTemplateDto, "templateId" | "name" | "language"> | null) => dispatch({ type: "template", template }), [])
     const setVariable = useCallback((key: string, source: ConversationSource) => dispatch({ type: "variable", key, source }), [])
     const setMedia = useCallback((media: ConversationTemplateDraft["midiaCabecalho"]) => dispatch({ type: "media", media }), [])
     const goTo = useCallback((step: NewConversationStep) => dispatch({ type: "step", step }), [])
     const back = useCallback(() => dispatch({ type: "back" }), [])
     return useMemo(
-        () => ({ state, maxReachable: maxReachableStep(state), selectClient, selectContact, selectTemplate, setVariable, setMedia, goTo, back }),
-        [state, selectClient, selectContact, selectTemplate, setVariable, setMedia, goTo, back],
+        () => ({ state, maxReachable: maxReachableStep(state), selectClient, selectContact, selectNumber, selectTemplate, setVariable, setMedia, goTo, back }),
+        [state, selectClient, selectContact, selectNumber, selectTemplate, setVariable, setMedia, goTo, back],
     )
 }

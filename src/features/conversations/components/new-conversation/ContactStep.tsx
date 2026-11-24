@@ -14,6 +14,9 @@ import { useStartContacts } from "../../hooks/useNewConversationData"
 import type { FlowClient } from "../../hooks/useNewConversationFlow"
 import type { StartContactDto } from "../../types"
 import { NewContactForm } from "./NewContactForm"
+import { guideTarget } from "@/features/guides/catalog/targets"
+import { WhatsAppNumberPicker } from "@/features/whatsapp/numbers/components/WhatsAppNumberPicker"
+import { useWhatsAppNumberOptions } from "@/features/whatsapp/numbers/hooks/useWhatsAppNumberOptions"
 
 interface ContactStepProps {
     client: FlowClient
@@ -23,12 +26,19 @@ interface ContactStepProps {
     onAutoPicked: () => void
     onPick: (contact: StartContactDto) => void
     canCreate: boolean
+    /** Número de WhatsApp da nova conversa (ZC-37): o estado de cada contato é o desse número. */
+    numberId: string | null
+    onNumberChange: (numberId: string) => void
 }
 
-/** Etapa 2: contatos com WhatsApp; os bloqueados aparecem desabilitados com o motivo. */
-export function ContactStep({ client, selectedId, autoPickId, onAutoPicked, onPick, canCreate }: ContactStepProps) {
+/**
+ * Etapa 2: o número de WhatsApp pelo qual a conversa sai ("Enviar pelo número", ZC-37) e os contatos com WhatsApp,
+ * com o estado de cada um nesse número; os bloqueados aparecem desabilitados com o motivo.
+ */
+export function ContactStep({ client, selectedId, autoPickId, onAutoPicked, onPick, canCreate, numberId, onNumberChange }: ContactStepProps) {
     const reduceMotion = useReducedMotion()
-    const contacts = useStartContacts(client.id)
+    const numbers = useWhatsAppNumberOptions()
+    const contacts = useStartContacts(client.id, numberId)
     const [creating, setCreating] = useState(false)
     const onPickRef = useRef(onPick)
     useEffect(() => {
@@ -49,21 +59,38 @@ export function ContactStep({ client, selectedId, autoPickId, onAutoPicked, onPi
         if (found?.habilitado) onPick(found)
     }
 
-    if (contacts.isLoading) {
+    const picker = (
+        <div {...guideTarget("atendimento.nova-conversa.numero")}>
+            <WhatsAppNumberPicker numbers={numbers.data} isLoading={numbers.isLoading} value={numberId} onChange={onNumberChange} autoSelectFirst />
+        </div>
+    )
+    if (!numbers.isLoading && !numbers.data?.length) return picker
+    if (numbers.isLoading || !numberId || contacts.isLoading) {
         return (
-            <div className="space-y-2" aria-busy="true">
-                {[0, 1, 2].map((index) => (
-                    <Skeleton key={index} className="h-14 w-full" />
-                ))}
+            <div className="space-y-3">
+                {picker}
+                <div className="space-y-2" aria-busy="true">
+                    {[0, 1, 2].map((index) => (
+                        <Skeleton key={index} className="h-14 w-full" />
+                    ))}
+                </div>
             </div>
         )
     }
-    if (contacts.isError) return <ErrorState title="Não foi possível carregar os contatos" onRetry={() => void contacts.refetch()} />
+    if (contacts.isError) {
+        return (
+            <div className="space-y-3">
+                {picker}
+                <ErrorState title="Não foi possível carregar os contatos" onRetry={() => void contacts.refetch()} />
+            </div>
+        )
+    }
 
     const list = contacts.data?.contatos ?? []
     const hasEligible = list.some((item) => item.habilitado)
     return (
         <div className="space-y-3">
+            {picker}
             <div className="flex items-center justify-between gap-2">
                 <p className="min-w-0 truncate text-sm text-muted-foreground">
                     Contatos de <span className="font-medium text-foreground">{client.nome}</span>
