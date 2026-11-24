@@ -27,7 +27,7 @@ const SITUATION_OPTIONS = TASK_SITUATIONS.map((value) => ({ value, label: TASK_S
 export function TaskFilters({ values, onChange, onClear, total, canSeeTeam, members }: TaskFiltersProps) {
     const team = values.visao === "equipe"
     return (
-        <ListFilters total={total} onClear={onClear} search={{ value: values.busca, onChange: (busca) => onChange({ ...values, busca }), placeholder: "Título da tarefa..." }}>
+        <ListFilters total={total} onClear={onClear} search={{ value: values.busca, onChange: (busca) => onChange({ ...values, busca }), placeholder: "Título da tarefa...", className: "min-w-[180px] flex-1" }}>
             {canSeeTeam && (
                 <FilterGroup label="Tarefas" className="min-w-[180px] flex-1">
                     <OptionTabs<AgendaView>
@@ -56,8 +56,15 @@ export function TaskFilters({ values, onChange, onClear, total, canSeeTeam, memb
                     </motion.div>
                 )}
             </AnimatePresence>
-            <FilterGroup label="Situação" className="min-w-[320px] flex-[2]">
-                <OptionTabs<TaskSituation> aria-label="Situação" options={SITUATION_OPTIONS} value={values.situacao} onChange={(situacao) => onChange({ ...values, situacao })} className="h-10 items-center" />
+            {/* A Situação nunca fica menor que as abas (ZC-40): desce para a linha de baixo; no celular, rola dentro da caixa. */}
+            <FilterGroup label="Situação" className="min-w-0 flex-[2] sm:min-w-fit">
+                <OptionTabs<TaskSituation>
+                    aria-label="Situação"
+                    options={SITUATION_OPTIONS}
+                    value={values.situacao}
+                    onChange={(situacao) => onChange({ ...values, situacao })}
+                    className="h-10 items-center overflow-x-auto whitespace-nowrap"
+                />
             </FilterGroup>
         </ListFilters>
     )

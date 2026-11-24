@@ -258,6 +258,7 @@ configurável".
 | `tarefas_criar` | escrita | `agenda.own` | `POST /api/{slug}/tasks` |
 | `tarefas_editar` | escrita | `agenda.own` | `PATCH /api/{slug}/tasks/{id}` |
 | `tarefas_concluir` | escrita | `agenda.own` | `POST /api/{slug}/tasks/{id}/complete` |
+| `tarefas_reabrir` | escrita | `agenda.own` | `POST /api/{slug}/tasks/{id}/reopen` |
 | `tarefas_adiar` | escrita | `agenda.own` | `POST /api/{slug}/tasks/{id}/postpone` |
 | `tarefas_cancelar` | escrita | `agenda.own` | `POST /api/{slug}/tasks/{id}/cancel` |
 | `tarefas_repassar` | escrita | `agenda.team` | `POST /api/{slug}/tasks/{id}/reassign` |

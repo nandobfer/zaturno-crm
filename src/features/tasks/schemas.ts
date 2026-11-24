@@ -32,8 +32,8 @@ export type TaskCancelData = z.output<typeof taskCancelSchema>
 export const taskReassignSchema = z.object({ responsavelId: objectIdSchema })
 export type TaskReassignData = z.output<typeof taskReassignSchema>
 
-/** Situação da lista: "pendentes" = abertas e atrasadas. */
-export const TASK_SITUATIONS = ["pendentes", "atrasadas", "concluidas", "canceladas", "todas"] as const
+/** Situação da lista, na ordem das abas (ZC-40): "pendentes" = abertas e atrasadas. */
+export const TASK_SITUATIONS = ["todas", "atrasadas", "pendentes", "concluidas", "canceladas"] as const
 export type TaskSituation = (typeof TASK_SITUATIONS)[number]
 export const TASK_SITUATION_LABELS: Record<TaskSituation, string> = {
     pendentes: "Pendentes",

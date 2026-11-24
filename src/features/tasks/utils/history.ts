@@ -15,6 +15,8 @@ export function taskHistoryRows(historico: readonly TaskHistoryDto[]): HistoryRo
                 return { ...base, texto: "Prazo adiado", detalhe: entry.prazoAnterior && entry.prazoNovo ? `De ${fullDay(entry.prazoAnterior)} para ${fullDay(entry.prazoNovo)}` : null }
             case "concluida":
                 return { ...base, texto: "Tarefa concluída" }
+            case "reaberta":
+                return { ...base, texto: "Tarefa reaberta" }
             case "cancelada":
                 return { ...base, texto: "Tarefa cancelada", detalhe: entry.motivo ? `Motivo: ${entry.motivo}` : null }
             default:

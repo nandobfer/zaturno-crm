@@ -18,6 +18,8 @@ interface ListFiltersProps {
         onChange: (value: string) => void
         placeholder: string
         label?: string
+        /** Largura da busca na linha (padrão `min-w-[200px] flex-[2]`), ex.: mais estreita quando um filtro precisa de espaço. */
+        className?: string
     }
     /** Zera a busca e os filtros da página. */
     onClear: () => void
@@ -67,7 +69,7 @@ export function ListFilters({ total, search, onClear, children, secondary, extra
         <CadastroFilterCard total={total}>
             <div className="flex w-full flex-wrap items-end gap-150">
                 {search && (
-                    <FilterGroup label={search.label ?? "Busca"} className="min-w-[200px] flex-[2]">
+                    <FilterGroup label={search.label ?? "Busca"} className={search.className ?? "min-w-[200px] flex-[2]"}>
                         <Search label={search.label ?? "Busca"} placeholder={search.placeholder} value={localSearch} onValueChange={setLocalSearch} />
                     </FilterGroup>
                 )}

@@ -64,7 +64,7 @@ export function ClientTasksSection({ slug, client, leadId }: ClientTasksSectionP
                     <AnimatePresence initial={false}>
                         {items.slice(0, 5).map((task) => (
                             <motion.li key={task.id} layout="position" variants={listItem} initial="hidden" animate="visible" exit="exit" className="flex items-center gap-2 py-2">
-                                <CompleteTaskButton task={task} onComplete={actions.onComplete} />
+                                <CompleteTaskButton task={task} onComplete={actions.onComplete} onReopen={actions.onReopen} />
                                 <div className="min-w-0 flex-1">
                                     <p className={cn("truncate text-sm", task.status === "concluida" && "text-muted-foreground line-through")}>{task.titulo}</p>
                                     <p className={cn("truncate text-xs text-muted-foreground", task.status === "atrasada" && "font-semibold text-destructive")}>

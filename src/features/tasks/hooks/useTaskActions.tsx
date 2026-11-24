@@ -10,7 +10,7 @@ import { TaskHistoryDialog } from "../components/TaskHistoryDialog"
 import { TaskPostponeDialog } from "../components/TaskPostponeDialog"
 import type { TaskRowActions } from "../components/TaskActionsMenu"
 import type { TaskDto } from "../types"
-import { useCancelTask, useCompleteTask, usePostponeTask, useReassignTask } from "./useTaskMutations"
+import { useCancelTask, useCompleteTask, usePostponeTask, useReassignTask, useReopenTask } from "./useTaskMutations"
 
 /**
  * Ações de tarefa compartilhadas pela tela Tarefas e pelo bloco da ficha: as mutações (otimistas,
@@ -22,6 +22,7 @@ export function useTaskActions({ withOpenClient = true }: { withOpenClient?: boo
     const { canSeeTeam } = useAgendaAccess()
     const members = useCompanyMembers(canSeeTeam)
     const complete = useCompleteTask()
+    const reopen = useReopenTask()
     const postpone = usePostponeTask()
     const cancel = useCancelTask()
     const reassign = useReassignTask()
@@ -31,6 +32,7 @@ export function useTaskActions({ withOpenClient = true }: { withOpenClient?: boo
 
     const actions: TaskRowActions = {
         onComplete: (task) => complete.mutate(task),
+        onReopen: (task) => reopen.mutate(task),
         onPostpone: setPostponing,
         onCancel: setCancelling,
         onHistory: setHistory,

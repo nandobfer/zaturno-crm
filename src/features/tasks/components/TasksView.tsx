@@ -14,7 +14,8 @@ import { useCompanyMembers } from "@/features/companies/hooks/useCompanyDirector
 import { PAGE_TITLES } from "@/features/layout/page-titles"
 import { useAgendaAccess } from "@/features/agenda/hooks/useAgendaAccess"
 import { useTaskActions } from "../hooks/useTaskActions"
-import { useTaskFilters } from "../hooks/useTaskFilters"
+import { DEFAULT_TASK_FILTERS, useTaskFilters } from "../hooks/useTaskFilters"
+import { GROUPED_SITUATIONS } from "../utils/grouping"
 import { useTasks, useTasksRealtime } from "../hooks/useTasks"
 import { TaskFilters } from "./TaskFilters"
 import { TaskFormDialog, type TaskPrefill } from "./TaskFormDialog"
@@ -39,7 +40,7 @@ export function TasksView() {
     const items = useMemo(() => query.data?.pages.flatMap((page) => page.items) ?? [], [query.data])
     const first = query.data?.pages[0]
     const total = first?.total ?? 0
-    const hasFilters = filters.busca.trim() !== "" || filters.vendedor.length > 0 || filters.situacao !== "pendentes" || filters.cliente !== ""
+    const hasFilters = filters.busca.trim() !== "" || filters.vendedor.length > 0 || filters.situacao !== DEFAULT_TASK_FILTERS.situacao || filters.cliente !== ""
     const loadMore = useCallback(() => void query.fetchNextPage(), [query])
     const state = query.isLoading ? "loading" : query.isError ? "error" : items.length === 0 ? (hasFilters ? "no-results" : "empty") : "list"
 
@@ -69,13 +70,24 @@ export function TasksView() {
                         {state === "empty" && (
                             <EmptyState
                                 icon={ListChecks}
-                                title={team ? "Nenhuma tarefa pendente na equipe" : "Nenhuma tarefa pendente"}
+                                title={team ? "Nenhuma tarefa na equipe" : "Nenhuma tarefa"}
                                 description="Registre os próximos passos combinados com os clientes."
                                 actionLabel="Nova tarefa"
                                 onAction={() => setCreating({})}
                             />
                         )}
-                        {state === "list" && <TaskList items={items} actions={actions} showResponsible={team} hasMore={Boolean(query.hasNextPage)} isFetchingMore={query.isFetchingNextPage} onLoadMore={loadMore} />}
+                        {state === "list" && (
+                            <TaskList
+                                items={items}
+                                actions={actions}
+                                showResponsible={team}
+                                grouped={GROUPED_SITUATIONS.includes(filters.situacao)}
+                                grupos={first?.grupos}
+                                hasMore={Boolean(query.hasNextPage)}
+                                isFetchingMore={query.isFetchingNextPage}
+                                onLoadMore={loadMore}
+                            />
+                        )}
                     </motion.div>
                 </AnimatePresence>
             </CadastroTableCard>
