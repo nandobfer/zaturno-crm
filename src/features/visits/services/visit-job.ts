@@ -1,5 +1,5 @@
 import { randomUUID } from "crypto"
-import type { Types } from "mongoose"
+import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { Client } from "@/lib/db/models/Client"
 import { Company } from "@/lib/db/models/Company"
@@ -18,6 +18,7 @@ import type { VisitReminderTemplateDto } from "../types"
 import { visitReminderTemplateParameters, type VisitReminderValues } from "../utils/visit-reminder"
 import { publishVisitChanged } from "./events"
 import { visitSettingsFrom } from "./visit-settings-service"
+import { sendingNumberProblem } from "@/features/whatsapp/numbers/sending-number"
 
 /**
  * Rotina `visitas` (issue #51), a cada 5 minutos no agendador interno (mesmo motor no Docker e na Vercel):
@@ -54,7 +55,7 @@ export function reminderPayload(values: VisitReminderValues, windowOpen: boolean
 
 type ReminderResult = "whatsapp" | "so_crm" | "falhou"
 
-async function remind(company: { _id: Types.ObjectId; slug: string; nome: string }, visit: IVisit, template: VisitReminderTemplateDto | null, now: Date): Promise<ReminderResult> {
+async function remind(company: { _id: Types.ObjectId; slug: string; nome: string }, visit: IVisit, template: VisitReminderTemplateDto | null, numberId: string | null, now: Date): Promise<ReminderResult> {
     const companyId = String(company._id)
     const log = loggerFor({ companyId, userId: String(visit.vendedorId) })
     const [user, client] = await Promise.all([User.findById(visit.vendedorId).select("nome telefone").lean(), Client.findOne({ _id: visit.clientId, companyId: company._id }).select("razaoSocial").lean()])
@@ -62,16 +63,17 @@ async function remind(company: { _id: Types.ObjectId; slug: string; nome: string
     // Aviso no CRM: sempre (toast pessoal; a tela busca a visita aberta).
     await publishToChannels([userChannel(String(visit.vendedorId))], VISIT_REMINDER_EVENT, { companyId, visitId: String(visit._id), clientNome: cliente }, companyId)
     const phone = normalizePhone(user?.telefone)
-    if (!phone.whatsappValido || !phone.e164) return "so_crm"
+    // Sem número de envio utilizável (o motivo já saiu no relatório): só o aviso no CRM.
+    if (!numberId || !phone.whatsappValido || !phone.e164) return "so_crm"
     const values: VisitReminderValues = {
         vendedor: { nome: user?.nome ?? "" },
         visita: { cliente, checkin: visit.checkin ? hourLabel(new Date(visit.checkin.em)) : "", link: publicUrl() ? `${publicUrl()}/${company.slug}/meu-dia` : "" },
         empresa: { nome: company.nome },
     }
-    const payload = reminderPayload(values, await hasOpenWindow(company._id, phone.e164, now), template)
+    const payload = reminderPayload(values, await hasOpenWindow(company._id, phone.e164, now, new Types.ObjectId(numberId)), template)
     if (!payload) return "so_crm"
     try {
-        const result = await sendOutbound({ to: phone.e164, payload, idempotencyKey: `visita-lembrete:${String(visit._id)}`, messageId: randomUUID(), companyId })
+        const result = await sendOutbound({ to: phone.e164, payload, idempotencyKey: `visita-lembrete:${String(visit._id)}`, messageId: randomUUID(), companyId, whatsappNumberId: numberId })
         if (result.status === "sent") return "whatsapp"
         log.warn({ visitId: String(visit._id), errorCode: result.errorCode }, "[visitas] Lembrete não enviado")
     } catch (error) {
@@ -80,7 +82,7 @@ async function remind(company: { _id: Types.ObjectId; slug: string; nome: string
     return "falhou"
 }
 
-async function runReminders(now: Date, deadline: number, totals: Record<string, number>) {
+async function runReminders(now: Date, deadline: number, totals: Record<string, number>, avisos: string[]) {
     const enabled = await PortfolioSettings.find({ "visitas.ativo": true }).select("companyId visitas").lean()
     if (!enabled.length) return
     const companies = await Company.find({ _id: { $in: enabled.map((item) => item.companyId) }, ativa: true }).select("_id slug nome").lean()
@@ -88,15 +90,23 @@ async function runReminders(now: Date, deadline: number, totals: Record<string, 
     const limit = new Date(now.getTime() - VISIT_REMINDER_HOURS * 60 * 60 * 1000)
     for (const company of companies) {
         if (Date.now() >= deadline) return
-        const template = settingsOf.get(String(company._id))?.lembreteTemplate ?? null
+        const settings = settingsOf.get(String(company._id))
+        const template = settings?.lembreteTemplate ?? null
         const due = (await Visit.find({ companyId: company._id, status: "em_andamento", lembreteEm: null, "checkin.em": { $lte: limit } }).limit(BATCH).lean()) as IVisit[]
+        if (!due.length) continue
+        const number = await sendingNumberProblem(String(company._id), settings?.whatsappNumberId)
+        if (!number.ok) {
+            avisos.push(`${company.nome}: ${number.problema}`)
+            loggerFor({ companyId: String(company._id) }).warn({ problema: number.problema }, "[visitas] Lembrete sem número de envio: só o aviso no CRM")
+        }
+        const numberId = number.ok ? number.numberId : null
         for (const visit of due) {
             if (Date.now() >= deadline) return
             // Marca antes de enviar: outra instância que chegar junto não manda em dobro.
             const claimed = await Visit.updateOne({ _id: visit._id, status: "em_andamento", lembreteEm: null }, { $set: { lembreteEm: now } })
             if (!claimed.modifiedCount) continue
             try {
-                const result = await remind(company as { _id: Types.ObjectId; slug: string; nome: string }, visit, template, now)
+                const result = await remind(company as { _id: Types.ObjectId; slug: string; nome: string }, visit, template, numberId, now)
                 totals[result] = (totals[result] ?? 0) + 1
             } catch (error) {
                 totals.falhou = (totals.falhou ?? 0) + 1
@@ -128,8 +138,9 @@ export async function runVisitRoutine(now: Date = new Date()): Promise<string> {
     await dbConnect()
     const deadline = Date.now() + TIME_BUDGET_MS
     const totals: Record<string, number> = {}
+    const avisos: string[] = []
     try {
-        await runReminders(now, deadline, totals)
+        await runReminders(now, deadline, totals, avisos)
     } catch (error) {
         logger.error({ err: error }, "[visitas] Falha nos lembretes")
     }
@@ -144,6 +155,7 @@ export async function runVisitRoutine(now: Date = new Date()): Promise<string> {
         semCheckout += await closeBatch(company._id, { status: "em_andamento", "checkin.em": { $lt: todayStart } }, "sem_checkout", now, deadline)
         naoRealizadas += await closeBatch(company._id, { status: "planejada", data: { $lt: today } }, "nao_realizada", now, deadline)
     }
-    return `Lembretes no WhatsApp: ${totals.whatsapp ?? 0}; só no CRM: ${totals.so_crm ?? 0}; falhas: ${totals.falhou ?? 0}; sem check-out: ${semCheckout}; não realizadas: ${naoRealizadas}`
+    const resumo = `Lembretes no WhatsApp: ${totals.whatsapp ?? 0}; só no CRM: ${totals.so_crm ?? 0}; falhas: ${totals.falhou ?? 0}; sem check-out: ${semCheckout}; não realizadas: ${naoRealizadas}`
+    return avisos.length ? `${resumo}. Sem número de envio: ${avisos.join("; ")}` : resumo
 }
 

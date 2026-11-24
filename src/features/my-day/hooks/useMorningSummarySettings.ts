@@ -14,7 +14,7 @@ import type { MorningSummarySettingsDto } from "../types"
 
 export const morningSummaryKeys = {
     settings: (slug: string) => ["settings", slug, "morning-summary"] as const,
-    templates: (slug: string) => ["settings", slug, "morning-summary", "templates"] as const,
+    templates: (slug: string, numberId: string | null) => ["settings", slug, "morning-summary", "templates", numberId ?? "unico"] as const,
 }
 
 export function useMorningSummarySettings() {
@@ -26,13 +26,13 @@ export function useMorningSummarySettings() {
     })
 }
 
-/** Templates aprovados do número em uso (só para quem altera o resumo). */
-export function useMorningSummaryTemplates(enabled: boolean) {
+/** Templates aprovados do número de envio do resumo (só para quem altera o resumo, com número escolhido). */
+export function useMorningSummaryTemplates(enabled: boolean, numberId: string | null) {
     const slug = useCompanySlug()
     return useQuery({
-        queryKey: morningSummaryKeys.templates(slug),
-        queryFn: async () => unwrapApi((await api.get<ApiResponse<CampaignTemplateListDto>>(`/${slug}/settings/morning-summary/templates`)).data),
-        enabled: enabled && Boolean(slug),
+        queryKey: morningSummaryKeys.templates(slug, numberId),
+        queryFn: async () => unwrapApi((await api.get<ApiResponse<CampaignTemplateListDto>>(`/${slug}/settings/morning-summary/templates`, { params: { numero: numberId } })).data),
+        enabled: enabled && Boolean(slug) && Boolean(numberId),
         retry: false,
         staleTime: 30_000,
     })

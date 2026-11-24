@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   preference: null as null | { resumoMatinal: { receber: boolean | null } },
   recordAudit: vi.fn(),
   templates: [] as Array<Record<string, unknown>>,
+  number: { id: 'abababababababababababab', ativo: true } as Record<string, unknown> | 'inactive' | null,
+  templatesNumber: vi.fn(),
 }))
 
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
@@ -31,7 +33,8 @@ vi.mock('@/lib/db/models/UserPreference', () => ({
     updateOne: async (_filter: unknown, { $set }: { $set: { resumoMatinal: { receber: boolean } } }) => void (mocks.preference = { resumoMatinal: $set.resumoMatinal }),
   },
 }))
-vi.mock('@/features/campaigns/services/campaign-template-service', () => ({ listApprovedTemplates: async () => ({ templates: mocks.templates }) }))
+vi.mock('@/features/campaigns/services/campaign-template-service', () => ({ listApprovedTemplates: async (_ctx: unknown, _refresh: unknown, numberId: unknown) => (mocks.templatesNumber(numberId), { templates: mocks.templates }) }))
+vi.mock('@/features/whatsapp/numbers/credentials', async () => (await import('../../helpers/whatsapp-numbers')).numberCredentialsMock(() => mocks.number as never))
 
 import { GET as settingsGet, PUT as settingsPut } from '@/app/api/[slug]/settings/morning-summary/route'
 import { GET as preferencesGet, PUT as preferencesPut } from '@/app/api/[slug]/my-day/preferences/route'
@@ -40,6 +43,7 @@ import { AuthorizationError } from '@/lib/auth/errors'
 const params = { params: Promise.resolve({ slug: 'acme' }) }
 const get = (path: string) => new NextRequest(`http://x/api/acme/${path}`)
 const put = (path: string, body: unknown) => new NextRequest(`http://x/api/acme/${path}`, { method: 'PUT', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } })
+const NUMBER = 'abababababababababababab'
 const TEMPLATE = { templateId: 't1', name: 'resumo_dia', language: 'pt_BR', header: null, body: { text: 'Bom dia, {{1}}!' }, buttons: [], footer: null, category: 'UTILITY' }
 
 beforeEach(() => {
@@ -47,6 +51,7 @@ beforeEach(() => {
   mocks.portfolioSettings = null
   mocks.user = { telefone: '' }
   mocks.preference = null
+  mocks.number = { id: NUMBER, ativo: true }
   mocks.templates = [TEMPLATE, { ...TEMPLATE, templateId: 't2', header: { format: 'IMAGE' } }]
 })
 
@@ -56,26 +61,43 @@ describe('Configurações › Carteira › Resumo matinal (issue #90)', () => {
     expect((await settingsGet(get('settings/morning-summary'), params)).status).toBe(404)
     mocks.requireCompany.mockResolvedValueOnce(companyCtx(['diretoria']))
     const response = await settingsGet(get('settings/morning-summary'), params)
-    expect((await response.json()).data).toEqual({ ativo: true, horario: '07:00', dias: [1, 2, 3, 4, 5], template: null })
+    // ZC-37: sem número de envio escolhido, o resumo ligado avisa na tela.
+    expect((await response.json()).data).toEqual({ ativo: true, horario: '07:00', dias: [1, 2, 3, 4, 5], whatsappNumberId: null, template: null, avisoNumero: 'Escolha o número de envio nas configurações.' })
   })
 
   it('só quem altera as configurações grava; a alteração é auditada com o template', async () => {
-    const body = { ativo: true, horario: '06:30', dias: [1, 3, 5], template: { templateId: 't1', variaveis: { 'body.1': { tipo: 'vendedor', campo: 'primeiroNome' } } } }
+    const body = { ativo: true, horario: '06:30', dias: [1, 3, 5], whatsappNumberId: NUMBER, template: { templateId: 't1', variaveis: { 'body.1': { tipo: 'vendedor', campo: 'primeiroNome' } } } }
     mocks.requireCompany.mockResolvedValueOnce(companyCtx(['gerente']))
     expect((await settingsPut(put('settings/morning-summary', body), params)).status).toBe(403)
     mocks.requireCompany.mockResolvedValueOnce(companyCtx(['diretoria']))
     const response = await settingsPut(put('settings/morning-summary', body), params)
     expect(response.status).toBe(200)
     expect((await response.json()).data).toMatchObject({ horario: '06:30', dias: [1, 3, 5], template: { templateId: 't1', name: 'resumo_dia' } })
-    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'ConfiguracaoCarteira', companyId: IDS.companyA, depois: { resumoMatinal: { ativo: true, horario: '06:30', dias: [1, 3, 5], template: 'resumo_dia' } } }))
+    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'ConfiguracaoCarteira', companyId: IDS.companyA, depois: { resumoMatinal: { ativo: true, horario: '06:30', dias: [1, 3, 5], whatsappNumberId: NUMBER, template: 'resumo_dia' } } }))
+    // O template é conferido na WABA do número de envio.
+    expect(mocks.templatesNumber).toHaveBeenCalledWith(NUMBER)
+  })
+
+  it('ZC-37: ligado sem número de envio → 400 no campo; número desativado → 409 sem gravar; aviso do número gravado desativado', async () => {
+    mocks.requireCompany.mockResolvedValue(companyCtx(['diretoria']))
+    const missing = await settingsPut(put('settings/morning-summary', { ativo: true, horario: '07:00', dias: [1], template: null }), params)
+    expect(missing.status).toBe(400)
+    mocks.number = 'inactive'
+    const inactive = await settingsPut(put('settings/morning-summary', { ativo: true, horario: '07:00', dias: [1], template: null, whatsappNumberId: NUMBER }), params)
+    expect(inactive.status).toBe(409)
+    expect((await inactive.json()).code).toBe('WHATSAPP_NUMBER_INACTIVE')
+    expect(mocks.recordAudit).not.toHaveBeenCalled()
+    mocks.portfolioSettings = { resumoMatinal: { ativo: true, horario: '07:00', dias: [1], template: null, whatsappNumberId: NUMBER } }
+    const read = await (await settingsGet(get('settings/morning-summary'), params)).json()
+    expect(read.data).toMatchObject({ whatsappNumberId: NUMBER, avisoNumero: 'O número de envio configurado está desativado.' })
   })
 
   it('template com mídia no cabeçalho ou com variável sem origem é recusado', async () => {
     mocks.requireCompany.mockResolvedValueOnce(companyCtx(['diretoria']))
-    const media = await settingsPut(put('settings/morning-summary', { ativo: true, horario: '07:00', dias: [1], template: { templateId: 't2', variaveis: {} } }), params)
+    const media = await settingsPut(put('settings/morning-summary', { ativo: true, horario: '07:00', dias: [1], whatsappNumberId: NUMBER, template: { templateId: 't2', variaveis: {} } }), params)
     expect(media.status).toBe(422)
     mocks.requireCompany.mockResolvedValueOnce(companyCtx(['diretoria']))
-    const incomplete = await settingsPut(put('settings/morning-summary', { ativo: true, horario: '07:00', dias: [1], template: { templateId: 't1', variaveis: {} } }), params)
+    const incomplete = await settingsPut(put('settings/morning-summary', { ativo: true, horario: '07:00', dias: [1], whatsappNumberId: NUMBER, template: { templateId: 't1', variaveis: {} } }), params)
     expect(incomplete.status).toBe(422)
   })
 })

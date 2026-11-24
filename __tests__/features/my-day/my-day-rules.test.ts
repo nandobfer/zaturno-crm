@@ -4,6 +4,7 @@ import { isSummaryDue, weekdaysText } from '@/features/my-day/utils/morning-summ
 import { isEmptySummary, morningSummaryMappingIssues, morningSummaryTemplateParameters, morningSummaryText, type MorningSummaryContent } from '@/features/my-day/utils/morning-summary-text'
 import { morningSummarySettingsSchema, myDayPreferencesSchema } from '@/features/my-day/schemas'
 
+const NUMBER = 'a'.repeat(24)
 const facts = (overrides: Partial<ReasonFacts> = {}): ReasonFacts => ({ tarefaAtrasada: false, emRisco: false, voltaAoBolsaoEm: null, momentoRecompra: false, indicadoGarimpeiro: false, ...overrides })
 
 describe('Quem atender hoje — motivos e ordem', () => {
@@ -92,7 +93,14 @@ describe('Schemas', () => {
   it('padrão de 15 em 15 minutos e ao menos um dia', () => {
     expect(morningSummarySettingsSchema.safeParse({ ativo: true, horario: '07:10', dias: [1], template: null }).success).toBe(false)
     expect(morningSummarySettingsSchema.safeParse({ ativo: true, horario: '07:15', dias: [], template: null }).success).toBe(false)
-    expect(morningSummarySettingsSchema.parse({ ativo: true, horario: '07:15', dias: [5, 1, 1], template: null }).dias).toEqual([1, 5])
+    expect(morningSummarySettingsSchema.parse({ ativo: true, horario: '07:15', dias: [5, 1, 1], template: null, whatsappNumberId: NUMBER }).dias).toEqual([1, 5])
+  })
+
+  it('ZC-37: com o resumo ligado o número de envio é obrigatório; desligado, não', () => {
+    const result = morningSummarySettingsSchema.safeParse({ ativo: true, horario: '07:15', dias: [1], template: null })
+    expect(result.success).toBe(false)
+    expect(result.error?.issues[0]).toMatchObject({ path: ['whatsappNumberId'], message: 'Escolha o número de envio' })
+    expect(morningSummarySettingsSchema.safeParse({ ativo: false, horario: '07:15', dias: [1], template: null }).success).toBe(true)
   })
 
   it('o celular saiu das preferências: só no "Meu perfil" (#298); cliente antigo que ainda envia o campo é ignorado', () => {

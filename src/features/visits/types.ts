@@ -26,10 +26,14 @@ export interface VisitSettingsDto {
     motivosSemVenda: VisitReasonDef[]
     formulario: VisitFormField[]
     lembreteTemplate: VisitReminderTemplateDto | null
+    /** Número de WhatsApp que envia o lembrete (ZC-37). */
+    whatsappNumberId: string | null
+    /** Problema do número de envio (desativado, removido, sem número) para o aviso da tela. */
+    avisoNumero?: string | null
 }
 
 /** O que as telas de quem visita precisam (sem o template): `GET /visits/config`. */
-export type VisitConfigDto = Omit<VisitSettingsDto, "lembreteTemplate">
+export type VisitConfigDto = Omit<VisitSettingsDto, "lembreteTemplate" | "whatsappNumberId" | "avisoNumero">
 
 export interface VisitPhotoDto {
     key: string

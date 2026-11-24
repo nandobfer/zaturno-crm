@@ -67,7 +67,10 @@ reversão; auditoria `Usuario` (preferência).
 ## Configuração
 
 Configurações › Carteira › **Resumo matinal** — ver `settings.md`. Padrão: ligado, 07:00, segunda a sexta,
-sem template.
+sem template. **Número de envio** (ZC-37, `resumoMatinal.whatsappNumberId`): obrigatório com o resumo ligado ("Escolha o
+número de envio"), conferido como ativo da empresa ao salvar; os templates são os da WABA dele (`?numero=`) e trocar o
+número limpa o template. O número gravado desativado ou removido aparece como aviso na tela (`avisoNumero`, ex.: "O
+número de envio configurado está desativado."). A migração grava o número único de antes.
 
 ## Rotina `resumo-matinal` (`morning-summary-job.ts`)
 
@@ -84,16 +87,17 @@ A cada 5 min no agendador interno (Docker e Vercel, mesmo motor). Por empresa at
 3. não envia (fica `ignorado` com o motivo): `preferencia_desligada`, `sem_celular`, `nada_para_hoje` (sem
    compromissos, tarefas e clientes), `sem_template` (janela fechada e nenhum template);
 4. conteúdo: `buildMyDayContent` (os mesmos serviços dos blocos, cada um com a permissão dele);
-5. formato: conversa da empresa com o celular do vendedor com `janelaExpiraEm` no futuro → **texto**
+5. formato: conversa da empresa com o celular do vendedor **no número de envio** com `janelaExpiraEm` no futuro → **texto**
    completo (`morningSummaryText`: até 5 itens por bloco, "e mais {n}", link do Meu dia com
    `NEXT_PUBLIC_APP_URL`); senão o **template** com as variáveis (`morningSummaryTemplateParameters`;
    variável vazia vira "-");
-6. `sendOutbound` com `companyId` (número em uso da empresa; ainda não há número dedicado à equipe) e
+6. `sendOutbound` com `companyId` e o `whatsappNumberId` configurado e
    `idempotencyKey` `resumo-matinal:{companyId}:{userId}:{dia}`; resultado `enviado`/`falhou` gravado e
    logado com `companyId`. A mensagem não vira conversa no CRM; uma resposta do vendedor chega como contato
    do Atendimento.
 
-Orçamento de 45 s por execução; o resto continua na próxima.
+Orçamento de 45 s por execução; o resto continua na próxima. Empresa com o número de envio ausente, desativado ou
+removido fica sem resumo e o motivo sai no relatório da rotina ("Sem envio: {empresa}: {motivo}") e no log.
 
 ## Permissões
 

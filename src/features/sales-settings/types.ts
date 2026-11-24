@@ -6,6 +6,15 @@ export interface SalesSettingsDto {
     atualizadoEm: string | null
 }
 
+/** Envio de propostas e cotações pelo WhatsApp (Configurações › Vendas, ZC-37). */
+export interface DocumentSendingDto {
+    whatsappNumberId: string | null
+    regra: "conversa_recente" | "numero_configurado"
+    /** Problema do número de envio (desativado, removido, sem número) para o aviso da tela. */
+    avisoNumero: string | null
+    podeEditar: boolean
+}
+
 /** Configuração efetiva do histórico do cliente para quem vê: preferência própria ?? padrão da empresa. */
 export interface ClientHistoryPreferenceDto {
     empresa: boolean

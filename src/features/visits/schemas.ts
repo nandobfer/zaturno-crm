@@ -144,8 +144,11 @@ export const visitSettingsSchema = z
         formulario: z.array(visitFormFieldSchema).max(VISIT_FORM_MAX_FIELDS, `Até ${VISIT_FORM_MAX_FIELDS} campos`),
         /** Template do lembrete da visita esquecida, para quem está fora da janela de 24 h. */
         lembreteTemplate: templateSchema.nullable(),
+        /** Número de WhatsApp que envia o lembrete (ZC-37); obrigatório com Visitas ligado. */
+        whatsappNumberId: z.string().regex(/^[a-f0-9]{24}$/i, "Escolha o número de envio").nullable().default(null),
     })
     .superRefine((value, ctx) => {
+        if (value.ativo && !value.whatsappNumberId) ctx.addIssue({ code: "custom", message: "Escolha o número de envio", path: ["whatsappNumberId"] })
         const names = value.motivosSemVenda.map((item) => item.nome.toLowerCase())
         if (new Set(names).size !== names.length) ctx.addIssue({ code: "custom", message: "Há motivos repetidos", path: ["motivosSemVenda"] })
         const fields = value.formulario.map((item) => item.nome.toLowerCase())

@@ -14,11 +14,13 @@ import { DEFAULT_NO_SALE_REASONS, VISIT_DEFAULTS, VISIT_FIELD_TYPES, VISIT_SETTI
 import type { VisitSettingsData } from "../schemas"
 import type { VisitConfigDto, VisitReminderTemplateDto, VisitSettingsDto } from "../types"
 import { visitReminderMappingIssues, type VisitReminderSourceType } from "../utils/visit-reminder"
+import { requireCompanyNumber } from "@/features/whatsapp/numbers/credentials"
+import { sendingNumberProblem } from "@/features/whatsapp/numbers/sending-number"
 
 /**
  * Configurações › Carteira › Visitas (issue #51): ligado (padrão: desligado), raio do check-in, ciclo por
- * importância, motivos de "Sem venda", formulário da visita e o template do lembrete da visita esquecida.
- * Desligar não apaga as visitas registradas.
+ * importância, motivos de "Sem venda", formulário da visita, o número de envio (ZC-37) e o template do lembrete
+ * da visita esquecida (da WABA desse número). Desligar não apaga as visitas registradas.
  */
 
 type Variables = Record<string, VariableSource<VisitReminderSourceType>>
@@ -36,6 +38,7 @@ export const defaultVisitSettings = (): VisitSettingsDto => ({
     motivosSemVenda: DEFAULT_NO_SALE_REASONS.map((item) => ({ ...item })),
     formulario: [],
     lembreteTemplate: null,
+    whatsappNumberId: null,
 })
 
 export function visitSettingsFrom(stored: IVisitSettings | null | undefined): VisitSettingsDto {
@@ -51,19 +54,27 @@ export function visitSettingsFrom(stored: IVisitSettings | null | undefined): Vi
             .filter((field) => (VISIT_FIELD_TYPES as readonly string[]).includes(field.tipo))
             .map((field) => ({ id: field.id, nome: field.nome, tipo: field.tipo as VisitFieldType, obrigatorio: field.obrigatorio === true, opcoes: [...(field.opcoes ?? [])] })),
         lembreteTemplate: templateDto(stored.lembreteTemplate),
+        whatsappNumberId: stored.whatsappNumberId ? String(stored.whatsappNumberId) : null,
     }
 }
 
 export async function getVisitSettings(companyId: string): Promise<VisitSettingsDto> {
     await dbConnect()
     const stored = (await PortfolioSettings.findOne({ companyId }).select("visitas").lean())?.visitas
-    return visitSettingsFrom(stored)
+    const settings = visitSettingsFrom(stored)
+    if (!settings.ativo) return { ...settings, avisoNumero: null }
+    const check = await sendingNumberProblem(companyId, settings.whatsappNumberId)
+    return { ...settings, avisoNumero: check.ok ? null : check.problema }
 }
 
 /** Configuração para quem visita (sem o template do lembrete). */
 export async function getVisitConfig(companyId: string): Promise<VisitConfigDto> {
     const settings = await getVisitSettings(companyId)
-    return { ativo: settings.ativo, raioMetros: settings.raioMetros, checkinAtrasado: settings.checkinAtrasado, ciclo: settings.ciclo, motivosSemVenda: settings.motivosSemVenda, formulario: settings.formulario }
+    const { lembreteTemplate, whatsappNumberId, avisoNumero, ...config } = settings
+    void lembreteTemplate
+    void whatsappNumberId
+    void avisoNumero
+    return config
 }
 
 export const visitsDisabled = () => new DomainError(422, "Visitas está desligado nesta empresa. Ligue em Configurações › Carteira › Visitas.", "VISITS_DISABLED")
@@ -75,10 +86,10 @@ export async function assertVisitsEnabled(companyId: string): Promise<VisitSetti
     return settings
 }
 
-async function resolveTemplate(ctx: CompanyContext, input: NonNullable<VisitSettingsData["lembreteTemplate"]>): Promise<IMorningSummaryTemplate> {
-    const { templates } = await listApprovedTemplates(ctx)
+async function resolveTemplate(ctx: CompanyContext, input: NonNullable<VisitSettingsData["lembreteTemplate"]>, numberId: string | null): Promise<IMorningSummaryTemplate> {
+    const { templates } = await listApprovedTemplates(ctx, false, numberId)
     const template = templates.find((item) => item.templateId === input.templateId)
-    if (!template) throw new DomainError(409, "O template escolhido não está mais aprovado no número de envio da empresa. Escolha outro.", "TEMPLATE_UNAVAILABLE")
+    if (!template) throw new DomainError(409, "O template escolhido não está mais aprovado no número de envio. Escolha outro.", "TEMPLATE_UNAVAILABLE")
     if (mediaHeaderFormat(template)) throw new DomainError(422, "Escolha um template sem imagem, vídeo ou documento no cabeçalho.", "TEMPLATE_MEDIA_HEADER")
     const variaveis = input.variaveis as Variables
     const issues = visitReminderMappingIssues(template, variaveis)
@@ -102,13 +113,25 @@ const summary = (value: VisitSettingsDto) => ({
     motivosSemVenda: value.motivosSemVenda.map((item) => item.nome),
     formulario: value.formulario.map((field) => `${field.nome} (${field.tipo}${field.obrigatorio ? ", obrigatório" : ""})`),
     lembreteTemplate: value.lembreteTemplate?.name ?? null,
+    whatsappNumberId: value.whatsappNumberId,
 })
 
 export async function saveVisitSettings(ctx: CompanyContext, input: VisitSettingsData): Promise<VisitSettingsDto> {
     const before = await getVisitSettings(ctx.companyId)
-    // Template igual ao gravado e com o mesmo mapa: não consulta a lista de templates de novo.
-    const sameTemplate = before.lembreteTemplate && input.lembreteTemplate && before.lembreteTemplate.templateId === input.lembreteTemplate.templateId && JSON.stringify(before.lembreteTemplate.variaveis) === JSON.stringify(input.lembreteTemplate.variaveis)
-    const template = input.lembreteTemplate ? (sameTemplate ? (before.lembreteTemplate as unknown as IMorningSummaryTemplate) : await resolveTemplate(ctx, input.lembreteTemplate)) : null
+    // Número escolhido: da empresa e ativo (desativado ou de outra empresa → erro antes de gravar).
+    if (input.whatsappNumberId) await requireCompanyNumber(ctx.companyId, input.whatsappNumberId)
+    // Template igual ao gravado, no mesmo número e com o mesmo mapa: não consulta a lista de templates de novo.
+    const sameTemplate =
+        before.lembreteTemplate &&
+        input.lembreteTemplate &&
+        before.whatsappNumberId === input.whatsappNumberId &&
+        before.lembreteTemplate.templateId === input.lembreteTemplate.templateId &&
+        JSON.stringify(before.lembreteTemplate.variaveis) === JSON.stringify(input.lembreteTemplate.variaveis)
+    const template = input.lembreteTemplate
+        ? sameTemplate
+            ? (before.lembreteTemplate as unknown as IMorningSummaryTemplate)
+            : await resolveTemplate(ctx, input.lembreteTemplate, input.whatsappNumberId)
+        : null
     const next: IVisitSettings = {
         ativo: input.ativo,
         raioMetros: input.raioMetros,
@@ -117,6 +140,7 @@ export async function saveVisitSettings(ctx: CompanyContext, input: VisitSetting
         motivosSemVenda: input.motivosSemVenda,
         formulario: input.formulario,
         lembreteTemplate: template,
+        whatsappNumberId: input.whatsappNumberId ? new Types.ObjectId(input.whatsappNumberId) : null,
     }
     await PortfolioSettings.updateOne({ companyId: new Types.ObjectId(ctx.companyId) }, { $set: { visitas: next, updatedAt: new Date() } }, { upsert: true })
     const saved = visitSettingsFrom(next)

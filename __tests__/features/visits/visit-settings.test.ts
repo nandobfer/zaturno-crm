@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   publish: vi.fn(),
   portfolios: vi.fn(),
   requireCompany: vi.fn(),
+  number: { id: '64b0000000000000000000aa', ativo: true } as Record<string, unknown> | 'inactive' | null,
 }))
 
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
@@ -16,6 +17,7 @@ vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/lib/pusher/channels', () => ({ publishCompanyEvent: mocks.publish }))
 vi.mock('@/features/portfolios/services/events', () => ({ publishPortfoliosChanged: mocks.portfolios }))
 vi.mock('@/features/campaigns/services/campaign-template-service', () => ({ listApprovedTemplates: async () => ({ templates: [] }) }))
+vi.mock('@/features/whatsapp/numbers/credentials', async () => (await import('../../helpers/whatsapp-numbers')).numberCredentialsMock(() => mocks.number as never))
 vi.mock('@/lib/db/models/PortfolioSettings', () => ({
   PortfolioSettings: {
     findOne: () => ({ select: () => ({ lean: async () => (mocks.stored ? { visitas: mocks.stored } : null) }) }),
@@ -31,12 +33,14 @@ import { visitSettingsSchema } from '@/features/visits/schemas'
 import { PUT as settingsPut } from '@/app/api/[slug]/settings/visits/route'
 import { companyCtx } from '../../helpers/auth'
 
+const NUMBER = '64b0000000000000000000aa'
 const input = (overrides: Record<string, unknown> = {}) =>
-  visitSettingsSchema.parse({ ativo: true, raioMetros: 500, checkinAtrasado: true, ciclo: { alta: 10, media: 30, baixa: 60, sem_compra: 90 }, motivosSemVenda: [{ id: 'preco', nome: 'Preço' }, { id: 'outro', nome: 'Outro' }], formulario: [], lembreteTemplate: null, ...overrides })
+  visitSettingsSchema.parse({ ativo: true, raioMetros: 500, checkinAtrasado: true, ciclo: { alta: 10, media: 30, baixa: 60, sem_compra: 90 }, motivosSemVenda: [{ id: 'preco', nome: 'Preço' }, { id: 'outro', nome: 'Outro' }], formulario: [], lembreteTemplate: null, whatsappNumberId: NUMBER, ...overrides })
 
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.stored = null
+  mocks.number = { id: NUMBER, ativo: true }
 })
 
 describe('Configurações › Carteira › Visitas (issue #51)', () => {
@@ -53,6 +57,16 @@ describe('Configurações › Carteira › Visitas (issue #51)', () => {
     expect(mocks.publish).toHaveBeenCalledWith(expect.objectContaining({ event: 'visits-settings-updated' }))
     expect(mocks.portfolios).toHaveBeenCalled()
     expect((await getVisitSettings('64b000000000000000000001')).ativo).toBe(true)
+  })
+
+  it('ZC-37: ligado exige o número de envio; número desativado recusa (409) e o gravado desativado vira aviso na leitura', async () => {
+    expect(visitSettingsSchema.safeParse({ ...input(), whatsappNumberId: null }).success).toBe(false)
+    expect(visitSettingsSchema.safeParse({ ...input(), ativo: false, whatsappNumberId: null }).success).toBe(true)
+    await saveVisitSettings(companyCtx(['admin']), input())
+    expect(String((mocks.stored as { visitas?: { whatsappNumberId?: unknown } } | null)?.visitas?.whatsappNumberId ?? (await getVisitSettings('64b000000000000000000001')).whatsappNumberId)).toBe(NUMBER)
+    mocks.number = 'inactive'
+    await expect(saveVisitSettings(companyCtx(['admin']), input())).rejects.toMatchObject({ status: 409, code: 'WHATSAPP_NUMBER_INACTIVE' })
+    expect((await getVisitSettings('64b000000000000000000001')).avisoNumero).toBe('O número de envio configurado está desativado.')
   })
 
   it('template que não está mais aprovado é recusado', async () => {

@@ -6,7 +6,8 @@ import { documentTemplates, sendDraftProblem, type ProposalSendDraft } from "../
 import { useProposalRecipients } from "./useProposals"
 
 /**
- * Contatos (com a janela de 24 h) e templates com cabeçalho de documento para o envio. Escolher o
+ * Contatos (com a janela de 24 h e o número de envio de cada um) e templates com cabeçalho de documento do número do
+ * contato escolhido. Escolher o
  * contato preenche a mensagem padrão (`captionFor`); sem contato no rascunho, escolhe o primeiro
  * que pode receber: o `preferredContactId` (contato da conversa aberta no Atendimento) quando ele
  * pode receber; senão, o primeiro (o principal vem antes). Enquanto não for editada, a mensagem
@@ -21,10 +22,12 @@ export function useProposalSendOptions(
     preferredContactId?: string | null,
 ) {
     const recipients = useProposalRecipients(leadId, enabled)
-    const templates = useSendableTemplates(enabled)
     const list = recipients.data ?? []
-    const documentList = documentTemplates(templates.data?.templates ?? [])
     const recipient = list.find((item) => item.contactId === draft.contactId)
+    // Templates da WABA do número pelo qual o documento sai para o contato escolhido (ZC-37).
+    const numberId = recipient?.whatsappNumberId ?? null
+    const templates = useSendableTemplates(enabled && Boolean(numberId), null, numberId)
+    const documentList = documentTemplates(templates.data?.templates ?? [])
     const template = documentList.find((item) => item.templateId === draft.templateId)
     const lastCaption = useRef<string | null>(null)
 

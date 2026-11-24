@@ -48,4 +48,6 @@ export type MorningSummaryTemplateDto = Pick<WhatsAppTemplateDto, "templateId" |
 
 export interface MorningSummarySettingsDto extends Omit<MorningSummarySettingsData, "template"> {
     template: (MorningSummaryTemplateDto & { variaveis: NonNullable<MorningSummarySettingsData["template"]>["variaveis"] }) | null
+    /** Problema do número de envio (desativado, removido, sem número) para o aviso da tela; `null` sem problema. */
+    avisoNumero?: string | null
 }

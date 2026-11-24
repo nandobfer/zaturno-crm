@@ -25,11 +25,13 @@ import type { ProposalDto, ProposalRecipientDto } from "../types"
 import { brDate } from "../utils/proposal-text"
 import { sendBlockOf, type SendBlockCode } from "../utils/proposal-state"
 import { categoryOfProposal } from "./proposal-dto"
+import { documentNumberFor } from "@/features/sales-settings/services/document-sending-service"
 import { findLeadForProposals, findScopedProposal, proposalDtoOf, proposalFileUnavailable, proposalStateOf, publishLeadProposals } from "./proposal-service"
 
 /**
  * Envio da proposta pelo WhatsApp, sempre pela CONVERSA do contato (a mensagem aparece no
- * atendimento, com os mesmos guardas e permissões do compositor). O PDF é copiado para a pasta
+ * atendimento, com os mesmos guardas e permissões do compositor), no número de envio da regra de
+ * Configurações › Vendas (ZC-37: conversa mais recente num número ativo, ou o número configurado). O PDF é copiado para a pasta
  * da conversa (o envio de mídia só aceita arquivos da conversa):
  *
  * - janela de 24 h aberta e sem template → documento com legenda;
@@ -46,30 +48,47 @@ const onlyDigits = (value: string) => value.replace(/\D/g, "")
 /** Status que podem avançar para `next` (o da proposta nunca volta). */
 export const belowRank = (next: ProposalStatus) => PROPOSAL_STATUSES.filter((status) => PROPOSAL_STATUS_RANK[status] < PROPOSAL_STATUS_RANK[next])
 
-/** Contatos do cliente para o envio: bloqueio (sem WhatsApp, opt-out) e a janela da conversa. */
+/**
+ * Contatos do cliente para o envio: bloqueio (sem WhatsApp, opt-out, sem número de envio), o número de WhatsApp
+ * pelo qual o documento sai (regra de Configurações › Vendas, ZC-37) e a janela da conversa nesse número.
+ */
 export async function listProposalRecipients(ctx: CompanyContext, leadId: string): Promise<ProposalRecipientDto[]> {
     await dbConnect()
     const lead = await findLeadForProposals(ctx, leadId)
     if (!lead.clientId) return []
-    const contacts = (await Contact.find({ companyId: ctx.companyId, clientId: lead.clientId, arquivadoEm: null }).sort({ principal: -1, nome: 1 }).lean()) as IContact[]
-    const conversations = (await Conversation.find({ companyId: ctx.companyId, contactId: { $in: contacts.map((contact) => contact._id) } })
-        .select("contactId janelaExpiraEm")
-        .lean()) as Array<Pick<IConversation, "contactId" | "janelaExpiraEm">>
-    const windowOf = new Map(conversations.map((row) => [String(row.contactId), row.janelaExpiraEm]))
+    return documentRecipients(ctx, lead.clientId)
+}
+
+/** Contatos de um cliente para propostas e cotações (mesma regra nos dois envios). */
+export async function documentRecipients(ctx: CompanyContext, clientId: Types.ObjectId): Promise<ProposalRecipientDto[]> {
+    const contacts = (await Contact.find({ companyId: ctx.companyId, clientId, arquivadoEm: null }).sort({ principal: -1, nome: 1 }).lean()) as IContact[]
     const optedOut = await optedOutContactIds(ctx.companyId, contacts)
     const now = Date.now()
-    return contacts.map((contact) => {
-            const janela = windowOf.get(String(contact._id))
+    return Promise.all(
+        contacts.map(async (contact): Promise<ProposalRecipientDto> => {
             const optOut = optedOut.has(String(contact._id))
+            let numberId: string | null = null
+            let numberProblem: string | null = null
+            try {
+                numberId = await documentNumberFor(ctx.companyId, contact._id)
+            } catch (error) {
+                numberProblem = error instanceof Error ? error.message : "Sem número de envio"
+            }
+            const conversation = numberId
+                ? ((await Conversation.findOne({ companyId: ctx.companyId, contactId: contact._id, whatsappNumberId: new Types.ObjectId(numberId) }).select("janelaExpiraEm").lean()) as Pick<IConversation, "janelaExpiraEm"> | null)
+                : null
+            const janela = conversation?.janelaExpiraEm
             return {
                 contactId: String(contact._id),
                 nome: contact.nome,
                 celular: contact.celular ?? "",
                 principal: Boolean(contact.principal),
-                bloqueio: !contact.whatsappValido || !contact.celular ? "Sem WhatsApp válido" : optOut ? "Em opt-out" : null,
+                bloqueio: !contact.whatsappValido || !contact.celular ? "Sem WhatsApp válido" : optOut ? "Em opt-out" : numberProblem,
                 janelaExpiraEm: janela && new Date(janela).getTime() > now ? new Date(janela).toISOString() : null,
+                whatsappNumberId: numberId,
             }
-        })
+        }),
+    )
 }
 
 export interface StoredPdf {
@@ -113,7 +132,7 @@ export async function documentMessage(
     const windowOpen = Boolean(conversation.janelaExpiraEm && new Date(conversation.janelaExpiraEm).getTime() > Date.now())
     const file = { mimeType: "application/pdf", fileName: pdf.fileName, fileSize: pdf.size }
     if (input.template) {
-        const template = await findSendableTemplate(ctx, input.template.templateId)
+        const template = await findSendableTemplate(ctx, input.template.templateId, conversation.whatsappNumberId ? String(conversation.whatsappNumberId) : null)
         if (template.header?.format !== "DOCUMENT") throw new DomainError(422, `Escolha um modelo de mensagem com documento no cabeçalho: o PDF ${documento} vai nele.`, "TEMPLATE_NEEDS_DOCUMENT")
         const storageKey = await copyPdfToConversation(ctx, pdf, String(conversation._id))
         return { tipo: "template", message: { tipo: "template", ...input.template, midiaCabecalho: { storageKey, ...file } } }
@@ -135,8 +154,8 @@ export async function sendProposal(ctx: CompanyContext, leadId: string, proposal
     await assertProposalOfferWindow(ctx, proposal)
     const contact = (await Contact.findOne({ _id: input.contactId, companyId: ctx.companyId, clientId: proposal.clientId, arquivadoEm: null }).lean()) as IContact | null
     if (!contact) throw new DomainError(404, "Contato não encontrado")
-    // Garante a conversa (escopo do cliente, WhatsApp válido, opt-out) — mesma regra do atendimento.
-    const conversation = await ensureContactConversation(ctx, String(contact._id))
+    // Garante a conversa no número de envio (regra de Configurações › Vendas) — mesma regra do atendimento.
+    const conversation = await ensureContactConversation(ctx, String(contact._id), await documentNumberFor(ctx.companyId, contact._id))
     assertCanTakeConversation(ctx, conversation, contact.nome)
     const { tipo, message } = await documentMessage(ctx, proposal.pdf, input, conversation, `d${categoryOfProposal(proposal).artigo} ${categoryOfProposal(proposal).titulo.toLowerCase()}`)
     const sent = await sendMessage(ctx, String(conversation._id), message)

@@ -21,6 +21,7 @@ import { morningSummarySettingsSchema, type MorningSummarySettingsData, type Mor
 import type { MorningSummarySettingsDto } from "../../types"
 import { weekdaysText } from "../../utils/morning-summary-schedule"
 import { MorningSummaryTemplateSection } from "./MorningSummaryTemplateSection"
+import { SendingNumberField } from "@/features/whatsapp/numbers/components/SendingNumberField"
 
 const fade = { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: { duration: 0.18 } }
 
@@ -28,6 +29,7 @@ const toForm = (settings: MorningSummarySettingsDto): MorningSummarySettingsInpu
     ativo: settings.ativo,
     horario: settings.horario,
     dias: settings.dias,
+    whatsappNumberId: settings.whatsappNumberId,
     template: settings.template ? { templateId: settings.template.templateId, variaveis: settings.template.variaveis } : null,
 })
 
@@ -56,7 +58,7 @@ function WeekdayToggles({ value, onChange, disabled }: { value: number[]; onChan
 }
 
 /**
- * Configurações › Carteira › Resumo matinal (issue #90): ligado, horário, dias e o template para quem está fora
+ * Configurações › Carteira › Resumo matinal (issue #90): ligado, horário, dias, o número de envio (ZC-37) e o template para quem está fora
  * da janela de 24 h. Padrão: ligado, 07:00, de segunda a sexta. Somente leitura sem
  * `settings.portfolio.morning_summary`; a alteração é auditada.
  */
@@ -68,7 +70,7 @@ export function MorningSummarySettingsCard() {
     const settings = useMorningSummarySettings()
     const save = useSaveMorningSummarySettings()
     const form = useForm<MorningSummarySettingsInput, unknown, MorningSummarySettingsData>({ resolver: zodResolver(morningSummarySettingsSchema), values: settings.data ? toForm(settings.data) : undefined, mode: "onChange" })
-    const [ativo, horario, dias] = useWatch({ control: form.control, name: ["ativo", "horario", "dias"] })
+    const [ativo, horario, dias, numberId] = useWatch({ control: form.control, name: ["ativo", "horario", "dias", "whatsappNumberId"] })
     const { errors } = form.formState
     const submit = form.handleSubmit((input) => save.mutate(input))
     const state = settings.isLoading ? "loading" : settings.isError || !settings.data ? "error" : "ready"
@@ -89,7 +91,7 @@ export function MorningSummarySettingsCard() {
                                     </h2>
                                     <p className="mt-0.5 text-xs text-muted-foreground">
                                         {ativo
-                                            ? `Às ${horario || "--:--"}, ${weekdaysText(dias ?? [])}, cada vendedor recebe no WhatsApp da empresa os compromissos do dia, as tarefas até hoje e quem atender hoje. Sem nada para o dia, não recebe.`
+                                            ? `Às ${horario || "--:--"}, ${weekdaysText(dias ?? [])}, cada vendedor recebe pelo número de envio os compromissos do dia, as tarefas até hoje e quem atender hoje. Sem nada para o dia, não recebe.`
                                             : "Desligado: ninguém recebe o resumo no WhatsApp. O Meu dia continua na tela."}
                                     </p>
                                 </div>
@@ -112,8 +114,35 @@ export function MorningSummarySettingsCard() {
                                         </div>
                                         <Controller
                                             control={form.control}
+                                            name="whatsappNumberId"
+                                            render={({ field }) => (
+                                                <SendingNumberField
+                                                    value={field.value ?? null}
+                                                    onChange={(next) => {
+                                                        if (next === field.value) return
+                                                        // Cada WABA tem os seus templates: trocar o número limpa o template.
+                                                        if (field.value) form.setValue("template", null, { shouldDirty: true })
+                                                        field.onChange(next)
+                                                    }}
+                                                    disabled={!canEdit}
+                                                    error={errors.whatsappNumberId?.message}
+                                                    aviso={settings.data!.avisoNumero}
+                                                />
+                                            )}
+                                        />
+                                        <Controller
+                                            control={form.control}
                                             name="template"
-                                            render={({ field }) => <MorningSummaryTemplateSection value={field.value} onChange={field.onChange} saved={settings.data!.template} canEdit={canEdit} businessName={businessName} />}
+                                            render={({ field }) => (
+                                                <MorningSummaryTemplateSection
+                                                    value={field.value}
+                                                    onChange={field.onChange}
+                                                    saved={settings.data!.template}
+                                                    canEdit={canEdit}
+                                                    businessName={businessName}
+                                                    numberId={numberId ?? null}
+                                                />
+                                            )}
                                         />
                                     </motion.div>
                                 )}

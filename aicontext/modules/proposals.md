@@ -298,6 +298,13 @@ Oportunidades do Garimpeiro (`ListFilters`, `CadastroTableCard`, tabela em grid)
   valem os mesmos guardas (conversa assumida por outro, opt-out, contato sem WhatsApp) e as
   permissões do atendimento (`conversations.reply` para documento, `conversations.send_template`
   para template) além de `proposals.send`. A mensagem aparece na conversa.
+- **Número de envio (ZC-37)**, o mesmo para propostas e cotações (`documentNumberFor`,
+  `sales-settings/services/document-sending-service.ts`, configurado em Configurações › Vendas › Envio pelo
+  WhatsApp): com a regra `conversa_recente` (padrão), a conversa mais recente do contato num número **ativo**; sem
+  nenhuma (ou com `numero_configurado`), o número configurado, criando a conversa nele. Número configurado ausente,
+  desativado ou removido → 409 `DOCUMENT_SENDING_NUMBER_UNAVAILABLE` com o motivo e "Ajuste em Configurações ›
+  Vendas › Envio pelo WhatsApp." (o contato aparece bloqueado com esse texto). Os modelos de mensagem são os da WABA
+  desse número (`whatsappNumberId` em cada destinatário).
 - O PDF é **copiado** para a pasta da conversa (o envio de mídia só aceita arquivos da conversa,
   `isConversationMediaKey`) e vai por URL assinada do storage.
 - **Janela de 24 h aberta**: mensagem `media`/`document` com o nome do arquivo e a mensagem
