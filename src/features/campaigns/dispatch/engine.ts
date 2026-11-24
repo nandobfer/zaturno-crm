@@ -5,7 +5,7 @@ import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { Campaign, type ICampaign } from "@/lib/db/models/Campaign"
 import { CampaignRecipient, type ICampaignRecipient } from "@/lib/db/models/CampaignRecipient"
-import { EMPTY_RECIPIENT_SEND } from "./send-state"
+import { EMPTY_RECIPIENT_SEND, recipientKey } from "./send-state"
 import { WhatsAppNumber } from "@/lib/db/models/WhatsAppNumber"
 import { WhatsAppSendAttempt } from "@/lib/db/models/WhatsAppSendAttempt"
 import { loggerFor, logger } from "@/lib/logger"
@@ -63,8 +63,6 @@ export interface DispatchTickResult {
 
 const publishCampaign = (campaign: Pick<ICampaign, "_id" | "companyId">, status: string) =>
     publishCompanyEvent({ companyId: String(campaign.companyId), filialId: null, event: "campaign-updated", payload: { campaignId: String(campaign._id), status } })
-
-const recipientKey = (campaignId: Types.ObjectId, recipient: Pick<ICampaignRecipient, "_id" | "envio">) => `campaign:${String(campaignId)}:${String(recipient._id)}:${recipient.envio?.seq ?? 0}`
 
 async function acquireLease(campaignId: Types.ObjectId, owner: string, now: Date): Promise<ICampaign | null> {
     return (await Campaign.findOneAndUpdate(

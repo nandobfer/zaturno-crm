@@ -197,7 +197,7 @@ informa o custo desta conta (crédito de parceiro)."; mais de 12 meses → "A Me
 12 meses."). Eventos de conta (qualidade, limite,
 restrição) atualizam o cadastro do número de todas as empresas com ele (`account-events.ts`).
 
-Cadastro e reativação serializam a conferência final do limite do plano e a gravação pelo `_id` da empresa em `whatsapp_number_plan_locks`. Operações concorrentes recebem 409 e podem tentar novamente. A trava é liberada inclusive se a gravação falhar; se o processo for encerrado abruptamente durante a gravação, a operação fica bloqueada até a equipe confirmar que não há escrita em andamento e remover a trava órfã da empresa. A migração só remove os índices antigos depois de garantir os novos e impede a inicialização em caso de falha, permitindo nova tentativa.
+Cadastro e reativação serializam a conferência final do limite do plano e a gravação em uma transação MongoDB, usando um documento por empresa em `whatsapp_number_plan_locks`. Uma transação interrompida não consome vaga nem deixa trava permanente. A próxima operação válida pode prosseguir; se a última vaga já foi usada, recebe 409 `PLAN_LIMIT_REACHED`. Essas operações exigem MongoDB em replica set ou cluster fragmentado, inclusive no ambiente local. A migração só remove os índices antigos depois de garantir os novos e impede a inicialização em caso de falha, permitindo nova tentativa.
 
 ## Testes
 

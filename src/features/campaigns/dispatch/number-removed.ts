@@ -1,9 +1,11 @@
 import { Types } from "mongoose"
 import { Campaign } from "@/lib/db/models/Campaign"
 import { CampaignRecipient } from "@/lib/db/models/CampaignRecipient"
+import { WhatsAppSendAttempt } from "@/lib/db/models/WhatsAppSendAttempt"
 import { publishCompanyEvent } from "@/lib/pusher/channels"
 import { loggerFor } from "@/lib/logger"
 import { WHATSAPP_NOT_CONFIGURED, WHATSAPP_NUMBER_INACTIVE } from "@/features/whatsapp/constants"
+import { recipientKey } from "./send-state"
 
 /** Status de campanha com envios ainda por fazer. */
 export const DISPATCHING_STATUSES = ["agendada", "em_disparo", "pausada"] as const
@@ -39,11 +41,22 @@ export async function failPendingCampaignsOfNumber(companyId: string, numberId: 
             { _id: campaign._id, companyId: companyObjectId, status: { $in: DISPATCHING_STATUSES }, "disparo.motivoConclusao": { $nin: NUMBER_LOSS_MESSAGES } },
             { $set: { "disparo.motivoConclusao": message } },
         )
-        await CampaignRecipient.updateMany(
-            { companyId: companyObjectId, campaignId: campaign._id, status: "pendente", $or: [{ "envio.reservadoAte": null }, { "envio.reservadoAte": { $lte: now } }] },
-            { $set: { status: "falha", falha: { code: failure.code, motivo: failure.message, metaCode: null } } },
-        )
-        if (await CampaignRecipient.countDocuments({ companyId: companyObjectId, campaignId: campaign._id, status: "pendente" })) continue
+        const pending = { companyId: companyObjectId, campaignId: campaign._id, status: "pendente" } as const
+        const failed = { status: "falha", falha: { code: failure.code, motivo: failure.message, metaCode: null } } as const
+        await CampaignRecipient.updateMany({ ...pending, "envio.reservadoAte": null }, { $set: failed })
+        // Antes de falhar uma reserva vencida, procurar o aceite durável pela chave da tentativa.
+        const expired = await CampaignRecipient.find({ ...pending, "envio.reservadoAte": { $ne: null, $lte: now } }).select({ _id: 1, envio: 1 }).lean()
+        for (const recipient of expired) {
+            const key = recipientKey(campaign._id, recipient)
+            const attempt = await WhatsAppSendAttempt.findOne({ companyId: companyObjectId, idempotencyKey: key, state: "completed", "result.status": "sent" })
+                .select({ result: 1, updatedAt: 1 }).lean()
+            const providerMessageId = attempt?.result?.providerMessageId
+            await CampaignRecipient.updateOne(
+                { ...pending, _id: recipient._id, "envio.reservadoAte": recipient.envio?.reservadoAte, "envio.seq": recipient.envio?.seq ?? null },
+                { $set: providerMessageId ? { status: "enviado", providerMessageId, enviadoEm: attempt.updatedAt, falha: null, "envio.chave": key, "envio.reservadoAte": null, "envio.tentativas": (recipient.envio?.tentativas ?? 0) + 1 } : { ...failed, "envio.reservadoAte": null } },
+            )
+        }
+        if (await CampaignRecipient.countDocuments(pending)) continue
         const done = await Campaign.updateOne(
             { _id: campaign._id, companyId: companyObjectId, status: { $in: DISPATCHING_STATUSES } },
             { $set: { status: "concluida", "disparo.concluidoEm": now, "disparo.lease": null, "disparo.pausa": null, "disparo.atualizadoEm": now } },

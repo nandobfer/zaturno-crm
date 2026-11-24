@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   template: { dto: { templateId: 't1' }, number: {} } as unknown,
   sendOutbound: vi.fn(),
   metaCodes: new Map<string, number>(),
+  attempts: null as unknown as ReturnType<typeof import('../../../helpers/mongo-memory').memoryCollection>,
   applyRecipientSent: vi.fn(),
   publish: vi.fn(),
 }))
@@ -32,7 +33,7 @@ vi.mock('@/lib/db/models/Campaign', () => ({ get Campaign() { return mocks.campa
 vi.mock('@/lib/db/models/CampaignRecipient', () => ({ get CampaignRecipient() { return mocks.recipients } }))
 vi.mock('@/lib/db/models/WhatsAppNumber', () => ({ WhatsAppNumber: { findById: () => ({ select: () => ({ lean: async () => mocks.stored }) }) } }))
 vi.mock('@/lib/db/models/WhatsAppSendAttempt', () => ({
-  WhatsAppSendAttempt: { findOne: (filter: { idempotencyKey: string }) => ({ select: () => ({ lean: async () => (mocks.metaCodes.has(filter.idempotencyKey) ? { result: { metaCode: mocks.metaCodes.get(filter.idempotencyKey) } } : null) }) }) },
+  WhatsAppSendAttempt: { findOne: (filter: { idempotencyKey: string; state?: string }) => filter.state ? mocks.attempts.findOne(filter) : ({ select: () => ({ lean: async () => (mocks.metaCodes.has(filter.idempotencyKey) ? { result: { metaCode: mocks.metaCodes.get(filter.idempotencyKey) } } : null) }) }) },
 }))
 vi.mock('@/features/whatsapp/numbers/credentials', async () => (await import('../../../helpers/whatsapp-numbers')).numberCredentialsMock(() => mocks.number as never))
 vi.mock('@/features/whatsapp/idempotency/send-attempts', () => ({ templateRecipientsLast24h: vi.fn(async () => mocks.used24h) }))
@@ -78,11 +79,31 @@ beforeEach(() => {
   mocks.used24h = 0
   mocks.template = { dto: { templateId: 't1' }, number: {} }
   mocks.metaCodes = new Map()
+  mocks.attempts = collection()
   let n = 0
   mocks.sendOutbound.mockImplementation(async () => ({ status: 'sent', providerMessageId: `wamid.${++n}` }))
 })
 
 describe('motor de disparo de campanhas', () => {
+  it('retoma após interrupção entre o aceite persistido e a gravação do destinatário, sem reenviar', async () => {
+    const acceptedAt = new Date(NOW.getTime() - 600_000)
+    const expired = { reservadoAte: new Date(NOW.getTime() - 1), seq: 2, tentativas: 1 }
+    const first = recipient(1, { envio: expired })
+    const second = recipient(2, { envio: expired })
+    const key = `campaign:${CAMPAIGN}:${first._id}:2`
+    mocks.campaigns = collection([campaign({ status: 'em_disparo' })])
+    mocks.recipients = collection([first, second])
+    mocks.attempts = collection([
+      { companyId: COMPANY, idempotencyKey: key, state: 'completed', result: { status: 'sent', providerMessageId: 'wamid.persistido' }, updatedAt: acceptedAt },
+      { companyId: 'b0b0b0b0b0b0b0b0b0b0b0b0', idempotencyKey: `campaign:${CAMPAIGN}:${second._id}:2`, state: 'completed', result: { status: 'sent', providerMessageId: 'wamid.outra-empresa' }, updatedAt: acceptedAt },
+    ])
+    mocks.number = { ...mocks.number, ativo: false }
+    await tick('nova-instancia')
+    expect(mocks.sendOutbound).not.toHaveBeenCalled()
+    expect(recipientsByStatus('enviado')).toEqual([expect.objectContaining({ _id: first._id, enviadoEm: acceptedAt, providerMessageId: 'wamid.persistido', envio: expect.objectContaining({ chave: key, tentativas: 2 }) })])
+    expect(recipientsByStatus('falha')).toEqual([expect.objectContaining({ _id: second._id, falha: expect.objectContaining({ code: 'WHATSAPP_NUMBER_INACTIVE' }) })])
+    expect(stored().status).toBe('concluida')
+  })
   it('desativação enquanto a Meta processa preserva o aceite e não envia os demais', async () => {
     mocks.recipients = collection([1, 2, 3].map((n) => recipient(n, { envio: { tentativas: 0, reservadoAte: null, proximaTentativaEm: null, chave: null, seq: 0 } })))
     let during: unknown

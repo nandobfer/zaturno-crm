@@ -24,6 +24,7 @@ vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(
 vi.mock('@/lib/db/models/User', () => ({ User: { countDocuments: mocks.users } }))
 vi.mock('@/lib/db/models/Client', () => ({ Client: { countDocuments: mocks.clients } }))
 vi.mock('@/lib/db/models/Branch', () => ({ Branch: { countDocuments: mocks.branches } }))
+vi.mock('@/lib/db/models/WhatsAppNumber', () => ({ WhatsAppNumber: { countDocuments: vi.fn(async () => 0) } }))
 vi.mock('@/features/company-plan/services/plan-events', () => ({ publishPlanUsageUpdated: mocks.publish }))
 vi.mock('@/features/company-plan/services/company-plan-service', () => ({
   getCompanyPlanContext: async () => ({
@@ -211,11 +212,11 @@ describe('limites por período (contador atômico)', () => {
 })
 
 describe('Meu plano', () => {
-  it('mostra as 8 features numéricas, com limite, uso e janela (não declarada = sem limite)', async () => {
+  it('mostra as features numéricas, com limite, uso e janela (não declarada = sem limite)', async () => {
     mocks.clients.mockResolvedValue(4)
     await consumeQuota(COMPANY, [{ feature: 'cotacoes_mes', n: 2 }], { now: new Date('2026-11-10T00:00:00Z') })
     const overview = await getCompanyPlanOverview(COMPANY, new Date('2026-11-10T00:00:00Z'))
-    expect(overview.uso.map((item) => item.feature)).toEqual(['usuarios', 'clientes', 'filiais', 'cotacoes_mes', 'campanhas_mes', 'destinatarios_mes', 'agente_conversas_mes', 'agente_conversas_dia'])
+    expect(overview.uso.map((item) => item.feature)).toEqual(['usuarios', 'clientes', 'filiais', 'numeros_whatsapp', 'cotacoes_mes', 'campanhas_mes', 'destinatarios_mes', 'agente_conversas_mes', 'agente_conversas_dia'])
     expect(overview.uso.find((item) => item.feature === 'clientes')).toMatchObject({ limite: 10, usado: 4, janela: null })
     expect(overview.uso.find((item) => item.feature === 'cotacoes_mes')).toMatchObject({ limite: 3, usado: 2 })
     expect(overview.uso.find((item) => item.feature === 'campanhas_mes')).toMatchObject({ limite: null, usado: 0 })

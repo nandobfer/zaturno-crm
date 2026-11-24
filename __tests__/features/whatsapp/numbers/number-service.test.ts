@@ -28,16 +28,16 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('mongoose', async (original) => {
   const actual = await original<typeof import('mongoose')>()
-  const locks = new Set<string>()
-  const collection = () => ({
-    async insertOne({ _id }: { _id: unknown }) {
-      const id = String(_id)
-      if (locks.has(id)) throw Object.assign(new Error('duplicate'), { code: 11000 })
-      locks.add(id)
-    },
-    async deleteOne({ _id }: { _id: unknown }) { locks.delete(String(_id)) },
-  })
-  return { ...actual, default: { ...actual.default, connection: { db: { collection } } } }
+  const collection = () => ({ updateOne: vi.fn(async () => ({ matchedCount: 1 })) })
+  // Simula o retry do driver em conflito de escrita: a segunda transação relê após a primeira.
+  let queue: Promise<unknown> = Promise.resolve()
+  const session = { withTransaction: <T,>(work: () => Promise<T>) => {
+    const result = queue.then(work)
+    queue = result.catch(() => undefined)
+    return result
+  } }
+  const getClient = () => ({ withSession: <T,>(work: (value: typeof session) => Promise<T>) => work(session) })
+  return { ...actual, default: { ...actual.default, connection: { db: { collection }, getClient } } }
 })
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
@@ -74,9 +74,9 @@ vi.mock('@/lib/db/models/WhatsAppNumber', () => {
       find: (filter: { phoneNumberId?: string }) => chain(() => (filter.phoneNumberId ? mocks.others : mocks.list)),
       exists: async () => mocks.duplicate,
       countDocuments: async () => mocks.count,
-      create: async (doc: Record<string, unknown>) => {
+      create: async ([doc]: Array<Record<string, unknown>>) => {
         mocks.create(doc)
-        return { toObject: () => ({ _id: SAVED_ID, ...doc }) }
+        return [{ toObject: () => ({ _id: SAVED_ID, ...doc }) }]
       },
       findOneAndUpdate: (filter: unknown, update: { $set: Record<string, unknown> }, options: unknown) => {
         mocks.findOneAndUpdate(filter, update, options)
@@ -286,15 +286,20 @@ describe('setCompanyNumberActive (interruptor "Ativo")', () => {
   it('duas ativações concorrentes não podem gravar na mesma empresa', async () => {
     mocks.existing = existingDoc({ ativo: false })
     const ctx = companyCtx(['admin'])
+    const full = new PlanLimitError({ feature: 'numeros_whatsapp', plano: 'Lua', limite: 1, necessario: 1, saldo: 0 }, false)
+    vi.mocked(assertCanAdd).mockImplementationOnce(async () => { throw new Error('operação interrompida') })
+    await expect(setCompanyNumberActive(ctx, String(mocks.existing._id), { ativo: true })).rejects.toThrow('operação interrompida')
+    vi.mocked(assertCanAdd).mockImplementation(async () => {
+      if (mocks.findOneAndUpdate.mock.calls.length) throw full
+    })
     const results = await Promise.allSettled([
       setCompanyNumberActive(ctx, String(mocks.existing._id), { ativo: true }),
       setCompanyNumberActive(ctx, String(new Types.ObjectId()), { ativo: true }),
     ])
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
-    expect(results.find((result) => result.status === 'rejected')).toMatchObject({ reason: { code: 'WHATSAPP_NUMBER_CHANGE_IN_PROGRESS' } })
+    expect(results.find((result) => result.status === 'rejected')).toMatchObject({ reason: full })
     expect(mocks.findOneAndUpdate).toHaveBeenCalledOnce()
-    vi.mocked(assertCanAdd).mockRejectedValueOnce(new PlanLimitError({ feature: 'numeros_whatsapp', plano: 'Lua', limite: 1, necessario: 1, saldo: 0 }, false))
-    await expect(setCompanyNumberActive(ctx, String(new Types.ObjectId()), { ativo: true })).rejects.toBeInstanceOf(PlanLimitError)
+    vi.mocked(assertCanAdd).mockResolvedValue(undefined)
   })
 
   it('exige settings.whatsapp.select (edit não basta)', async () => {
@@ -322,7 +327,7 @@ describe('setCompanyNumberActive (interruptor "Ativo")', () => {
     mocks.existing = existingDoc({ ativo: false })
     const id = String(mocks.existing._id)
     await setCompanyNumberActive(companyCtx(['admin']), id, { ativo: true })
-    expect(assertCanAdd).toHaveBeenCalledWith(IDS.companyA, 'numeros_whatsapp')
+    expect(assertCanAdd).toHaveBeenCalledWith(IDS.companyA, 'numeros_whatsapp', 1, { session: expect.anything() })
     expect(mocks.failPending).not.toHaveBeenCalled()
     vi.clearAllMocks()
     mocks.existing = existingDoc({ ativo: true })

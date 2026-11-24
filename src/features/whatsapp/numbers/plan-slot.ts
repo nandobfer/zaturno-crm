@@ -1,22 +1,20 @@
-import mongoose, { Types } from "mongoose"
-import { DomainError } from "@/lib/auth/company-route"
+import mongoose, { Types, type ClientSession } from "mongoose"
 import { assertCanAdd } from "@/features/company-plan/services/plan-limits"
 
-/** O _id único do Mongo serializa o saldo e a gravação, inclusive entre instâncias. */
-export async function withNumberPlanSlot<T>(companyId: string, write: () => Promise<T>): Promise<T> {
-    const locks = mongoose.connection.db!.collection<{ _id: Types.ObjectId; owner: Types.ObjectId; desde: Date }>("whatsapp_number_plan_locks")
+/** O Mongo aborta a transação interrompida; o documento por empresa não é uma trava persistente. */
+export async function withNumberPlanSlot<T>(companyId: string, write: (session: ClientSession) => Promise<T>): Promise<T> {
+    const locks = mongoose.connection.db!.collection<{ _id: Types.ObjectId; revision?: number }>("whatsapp_number_plan_locks")
     const _id = new Types.ObjectId(companyId)
-    const owner = new Types.ObjectId()
     try {
-        await locks.insertOne({ _id, owner, desde: new Date() })
+        await locks.updateOne({ _id }, { $setOnInsert: { revision: 0 } }, { upsert: true })
     } catch (error) {
-        if ((error as { code?: number })?.code === 11000) throw new DomainError(409, "Outro número está sendo ativado ou cadastrado. Tente novamente em instantes.", "WHATSAPP_NUMBER_CHANGE_IN_PROGRESS")
-        throw error
+        // Duas primeiras operações podem tentar inicializar o mesmo documento.
+        if ((error as { code?: number })?.code !== 11000) throw error
     }
-    try {
-        await assertCanAdd(companyId, "numeros_whatsapp")
-        return await write()
-    } finally {
-        await locks.deleteOne({ _id, owner })
-    }
+    return mongoose.connection.getClient().withSession((session) => session.withTransaction(async () => {
+        // Escrever antes de contar força conflito/retry entre transações concorrentes da empresa.
+        await locks.updateOne({ _id }, { $inc: { revision: 1 }, $unset: { owner: "", desde: "" } }, { session })
+        await assertCanAdd(companyId, "numeros_whatsapp", 1, { session })
+        return write(session)
+    }, { readConcern: { level: "snapshot" }, writeConcern: { w: "majority" }, readPreference: "primary" }))
 }

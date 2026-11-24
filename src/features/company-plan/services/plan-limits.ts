@@ -1,4 +1,4 @@
-import { Types } from "mongoose"
+import { Types, type ClientSession } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { Branch } from "@/lib/db/models/Branch"
 import { Client } from "@/lib/db/models/Client"
@@ -50,17 +50,18 @@ interface LimitOptions {
     /** Operação em lote (importação, convite, campanha): o aviso inclui "precisa de {n}, e restam {saldo}". */
     batch?: boolean
     now?: Date
+    session?: ClientSession
 }
 
 const log = (companyId: string) => loggerFor({ companyId, module: "company-plan" })
 
 /** Quantidade atual de uma feature de total. Usuários: vínculos com a empresa (ativos e inativos). */
-export async function countTotalFeature(companyId: string, feature: PlanTotalFeatureId): Promise<number> {
+export async function countTotalFeature(companyId: string, feature: PlanTotalFeatureId, session?: ClientSession): Promise<number> {
     await dbConnect()
     if (feature === "usuarios") return User.countDocuments({ "atribuicao.extra.empresas.companyId": companyId })
     const id = new Types.ObjectId(companyId)
     if (feature === "clientes") return Client.countDocuments({ companyId: id })
-    if (feature === "numeros_whatsapp") return WhatsAppNumber.countDocuments({ companyId: id, ativo: { $ne: false } })
+    if (feature === "numeros_whatsapp") return WhatsAppNumber.countDocuments({ companyId: id, ativo: { $ne: false } }, { session })
     return Branch.countDocuments({ companyId: id, ativa: true })
 }
 
@@ -101,7 +102,7 @@ export async function assertCanAdd(companyId: string, feature: PlanTotalFeatureI
     const ctx = await getCompanyPlanContext(companyId, now)
     const limite = await effectiveLimit(companyId, ctx, feature, now)
     if (limite === null || limite === undefined) return
-    const atual = await countTotalFeature(companyId, feature)
+    const atual = await countTotalFeature(companyId, feature, options.session)
     if (atual + n > limite) {
         log(companyId).info({ feature, limite, atual, n }, "[plano] Limite do plano atingido")
         const limit = details(ctx, feature, limite, n, atual)
