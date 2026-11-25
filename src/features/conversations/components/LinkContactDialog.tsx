@@ -79,7 +79,7 @@ export function LinkContactDialog({ open, onOpenChange, contactId, onLinked }: L
                                 transition={{ duration: 0.18 }}
                                 className="text-sm"
                             >
-                                Cliente escolhido: <span className="font-semibold">{selected.razaoSocial}</span>
+                                Cliente escolhido: <span className="font-semibold wrap-anywhere">{selected.razaoSocial}</span>
                             </motion.p>
                         )}
                     </AnimatePresence>

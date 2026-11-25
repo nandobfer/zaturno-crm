@@ -35,6 +35,12 @@ interface ClientSearchPickerProps {
  * Busca de clientes da empresa no escopo de quem usa (razão social, fantasia, CNPJ/CPF, cidade ou celular),
  * compartilhada pelo Novo lead, pelo Vincular do Atendimento e pela Nova conversa: debounce, skeleton,
  * erro com tentar de novo e a lista animada no padrão (`listItem` + `layout="position"`).
+ *
+ * `contain-inline-size` + `min-w-0`: a razão social é texto livre e, mesmo cortada com `truncate`,
+ * continua contando a largura inteira para o `min-content` dos ancestrais. Sem a contenção, um nome
+ * longo alarga o `grid` do `DialogContent` — o diálogo passa da tela ou o container `overflow-hidden`
+ * rola para o lado até o campo focado e esconde o começo dos campos. O seletor ocupa a largura que
+ * o pai oferece e nunca a define.
  */
 export function ClientSearchPicker({
     onPick,
@@ -60,7 +66,7 @@ export function ClientSearchPicker({
     const results = (clients.data?.pages.flatMap((page) => page.items) ?? []).slice(0, maxResults)
 
     return (
-        <div className={cn("space-y-3", className)}>
+        <div className={cn("min-w-0 space-y-3 contain-inline-size", className)}>
             <Search label="Buscar cliente" value={term} onValueChange={setTerm} placeholder={placeholder} autoFocus />
             <div className="max-h-72 min-h-24 overflow-y-auto rounded-md border">
                 {clients.isLoading ? (
@@ -85,6 +91,7 @@ export function ClientSearchPicker({
                         <AnimatePresence initial={false} mode="popLayout">
                             {results.map((client) => {
                                 const selected = selectedId === client.id
+                                const detalhe = [formatDocument(client.documento), client.nomeFantasia, [client.cidade, client.uf].filter(Boolean).join("/")].filter(Boolean).join(" · ")
                                 return (
                                     <motion.li
                                         key={client.id}
@@ -106,9 +113,11 @@ export function ClientSearchPicker({
                                             )}
                                         >
                                             <span className="min-w-0">
-                                                <span className="block truncate text-sm font-medium">{client.razaoSocial}</span>
-                                                <span className="block truncate text-xs text-muted-foreground">
-                                                    {[formatDocument(client.documento), client.nomeFantasia, [client.cidade, client.uf].filter(Boolean).join("/")].filter(Boolean).join(" · ")}
+                                                <span className="block truncate text-sm font-medium" title={client.razaoSocial}>
+                                                    {client.razaoSocial}
+                                                </span>
+                                                <span className="block truncate text-xs text-muted-foreground" title={detalhe}>
+                                                    {detalhe}
                                                 </span>
                                             </span>
                                             {trailing && <span className="shrink-0 text-xs font-semibold text-primary">{trailing(client, selected)}</span>}

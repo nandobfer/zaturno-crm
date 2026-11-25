@@ -325,7 +325,9 @@ template próprios e precisou ser refeita). Componentes que já existem:
   à próxima etapa; sem botão "Avançar". O bloqueio (ex.: opt-out) mantém o item escolhido com o
   aviso e não avança.
 - **Busca de cliente**: `ClientSearchPicker` (`features/clients/components/picker/`) — Novo lead,
-  Vincular e Nova conversa.
+  Vincular, Nova conversa, campo Cliente da agenda e das tarefas e simulador do Agente Vendedor. O
+  seletor contém a própria largura (`min-w-0` + `contain-inline-size`): razão social longa aparece
+  cortada com reticências e nunca alarga o diálogo que o hospeda.
 - **Template com variáveis**: o mapa de `features/whatsapp/template-mapping/` (lista de
   Configurações em modo seleção + `TemplateVariablesForm`/`SourcePicker` com o catálogo de origens
   de quem usa + `HeaderMediaField` + `TemplateMappingPreview`) — campanha e Nova conversa.
@@ -787,13 +789,17 @@ Regra obrigatória em diálogos, abas, cards e passos de assistente:
   meia linha para "completar" a grade de 2 colunas.
 - Campo curto fixo é permitido só ao lado de outro que estica, completando a linha
   (ex.: `grid-cols-[1fr_96px]` para Cidade + UF), sem limitar a largura do conjunto.
-- Campo que mostra texto de tamanho livre (nome de cliente, razão social) dentro de formulário ou
-  diálogo não pode impor largura ao modal: use `truncate` com `min-w-0`/`flex-1` no texto e
-  `contain-inline-size` no contêiner do campo, como o `ClientField`
-  (`src/features/agenda/components/ClientField.tsx`). O `truncate` sozinho **não** impede o
-  vazamento: ele corta a pintura, mas o texto sem quebra continua contando inteiro no `min-content`
-  dos ancestrais e alarga o `grid` do `DialogContent`. No modo edição, descrição de diálogo que
-  repete o nome do cliente usa `wrap-anywhere` para quebrar em vez de alargar.
+- Campo ou lista que mostra texto de tamanho livre (nome de cliente, razão social) dentro de
+  formulário ou diálogo não pode impor largura ao modal: o contêiner recebe `min-w-0` +
+  `contain-inline-size` e o texto usa `truncate` com `min-w-0`/`flex-1` e o valor completo em
+  `title`. `ClientSearchPicker` (`features/clients/components/picker/`) e `ClientField`
+  (`src/features/agenda/components/ClientField.tsx`) já fazem isso, então quem os usa não precisa
+  repetir a contenção. O `truncate` sozinho **não** impede o vazamento: ele corta a pintura, mas o
+  texto sem quebra continua contando inteiro no `min-content` dos ancestrais e alarga o `grid` do
+  `DialogContent`. Texto que precisa aparecer inteiro (ex.: "Cliente escolhido", título com nome do
+  lead) usa `wrap-anywhere` para quebrar em vez de alargar. Cuidado com `DialogContent` com
+  `overflow-hidden`: conteúdo mais largo que o modal não só é cortado — o `autoFocus` de um campo
+  rola o container para o lado e esconde o começo dos campos.
 - Escolha única numa lista pequena (2–4 opções) usa `OptionTabs` (`src/components/crm/option-tabs.tsx`),
   que ocupa a largura toda — nunca chips do tamanho do texto. Em linhas de tabela/lista (ex.: item da
   oferta) use `size="xs"` com rótulos curtos e o texto completo em `title` de cada opção (vira dica
