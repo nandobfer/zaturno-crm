@@ -21,6 +21,7 @@ import { agentesTools } from "./agentes"
 import { auditoriaTools, empresasTools, perfisTools, usuariosTools } from "./admin"
 import { guiasTools } from "./guias"
 import { relatoriosTools } from "./relatorios"
+import { whatsappCustosTools } from "./whatsapp-custos"
 
 /**
  * Registro das ferramentas do MCP do Zaturno (ZC-19), por domínio. O mapa permissão → ferramenta e o que fica
@@ -49,6 +50,7 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
     ...ofertasTools,
     ...configuracoesTools,
     ...configuracoesEdicaoTools,
+    ...whatsappCustosTools,
     ...agentesTools,
     ...empresasTools,
     ...usuariosTools,

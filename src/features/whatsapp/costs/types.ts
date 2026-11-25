@@ -68,6 +68,8 @@ export interface SpendOverviewDto {
     plano: { nome: string | null; limite: number | null }
     empresa: SpendLimitStateDto
     numeros: SpendLimitStateDto[]
+    /** Consumo do ciclo de cada número (id → R$), com ou sem limite próprio. */
+    consumoPorNumero: Record<string, number>
     limiares: { aviso: number; critico: number }
 }
 

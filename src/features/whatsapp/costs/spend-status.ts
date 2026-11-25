@@ -107,6 +107,7 @@ export async function getSpendOverview(companyId: string, now = new Date()): Pro
         plano: { nome: planoNome, limite: planLimit },
         empresa,
         numeros,
+        consumoPorNumero: Object.fromEntries([...titles.keys()].map((id) => [id, Math.floor((porNumero[id] ?? 0) / 10_000) / 100])),
         limiares,
     }
 }
