@@ -824,6 +824,84 @@ describe('contatos da fonte dona (ERP/API)', () => {
   })
 })
 
+describe('contato principal no card do funil (ZC-46): client-updated', () => {
+  const CLIENT = 'c0000000000000000000000c'
+  const ERP = 'ffffffffffffffffffffff01'
+  const published = () => mocks.publish.mock.calls.map(([event]) => event).filter((event) => event.event === 'client-updated')
+  const contato = (over: Record<string, unknown> = {}) => ({ _id: 'd0000000000000000000000d', companyId: IDS.companyA, clientId: CLIENT, nome: 'Maria', cargo: '', celular: '5545999887766', telefone: null, principal: false, origem: 'cadastro', fonteId: null, arquivadoEm: null, ...over })
+  const deleteOne = vi.fn()
+
+  beforeEach(async () => {
+    mocks.client.findOne.mockReturnValue({ ...input, _id: CLIENT, companyId: IDS.companyA, filialId: IDS.branch1 })
+    mocks.contact.findOne.mockReset().mockReturnValue(null)
+    mocks.contact.exists.mockReset().mockResolvedValue(null)
+    mocks.contact.save.mockReset().mockResolvedValue(undefined)
+    Object.assign(await import('@/lib/db/models/Contact').then((m) => m.Contact), { deleteOne })
+  })
+
+  it('adicionar: o primeiro contato (vira principal) publica; contato comum de quem já tem principal, não', async () => {
+    await addContactDetailed(companyCtx(['gerente']), CLIENT, { nome: 'Maria', cargo: '', celular: '5541999990000', principal: false })
+    expect(published()).toEqual([expect.objectContaining({ companyId: IDS.companyA, filialId: IDS.branch1, payload: { clientId: CLIENT } })])
+
+    mocks.publish.mockClear()
+    mocks.contact.exists.mockResolvedValue({ _id: 'outro' })
+    await addContactDetailed(companyCtx(['gerente']), CLIENT, { nome: 'João', cargo: '', celular: '5541988887777', principal: false })
+    expect(published()).toHaveLength(0)
+  })
+
+  it('vincular número não identificado: publica só quando ele vira o principal', async () => {
+    const unidentified = { _id: 'd2222222222222222222222d', companyId: IDS.companyA, clientId: null, nome: '+55 41 99999-0000', celular: '5541999990000', filialId: IDS.branch1 }
+    mocks.contact.findOne.mockImplementation((filter: { clientId?: unknown }) => (filter.clientId === null ? unidentified : null))
+    await addContactDetailed(companyCtx(['gerente']), CLIENT, { nome: 'Maria', cargo: '', celular: '5541999990000', principal: false })
+    expect(published()).toHaveLength(0)
+    await addContactDetailed(companyCtx(['gerente']), CLIENT, { nome: 'Maria', cargo: '', celular: '5541999990000', principal: true })
+    expect(published()).toEqual([expect.objectContaining({ payload: { clientId: CLIENT } })])
+  })
+
+  it('editar: promover a principal publica; mudar só o cargo do principal, não', async () => {
+    mocks.contact.findOne.mockReturnValue(contato())
+    await updateContact(companyCtx(['gerente']), CLIENT, 'd0000000000000000000000d', { principal: true })
+    expect(published()).toHaveLength(1)
+
+    mocks.publish.mockClear()
+    mocks.contact.findOne.mockReturnValue(contato({ principal: true }))
+    await updateContact(companyCtx(['gerente']), CLIENT, 'd0000000000000000000000d', { cargo: 'Compras' })
+    expect(published()).toHaveLength(0)
+  })
+
+  it('remover o principal publica, ao arquivar (contato da fonte) e ao excluir; remover contato comum, não', async () => {
+    mocks.contact.findOne.mockReturnValue(contato({ principal: true, origem: 'fonte', fonteId: ERP }))
+    await removeContact(companyCtx(['gerente']), CLIENT, 'd0000000000000000000000d')
+    expect(deleteOne).not.toHaveBeenCalled()
+    expect(published()).toEqual([expect.objectContaining({ payload: { clientId: CLIENT } })])
+
+    mocks.publish.mockClear()
+    mocks.contact.findOne.mockReturnValue(contato({ principal: true }))
+    await removeContact(companyCtx(['gerente']), CLIENT, 'd0000000000000000000000d')
+    expect(deleteOne).toHaveBeenCalled()
+    expect(published()).toHaveLength(1)
+
+    mocks.publish.mockClear()
+    mocks.contact.findOne.mockReturnValue(contato({ principal: false }))
+    await removeContact(companyCtx(['gerente']), CLIENT, 'd0000000000000000000000d')
+    expect(published()).toHaveLength(0)
+  })
+
+  it('restaurar o arquivado publica quando ele volta como principal; restaurado comum, não', async () => {
+    const archived = contato({ arquivadoEm: new Date('2026-10-01T10:00:00Z') })
+    mocks.contact.findOne.mockReturnValueOnce(archived).mockReturnValue(null)
+    await addContactDetailed(companyCtx(['gerente']), CLIENT, { nome: 'Maria', cargo: '', celular: '5545999887766', principal: false })
+    expect(mocks.contact.save).not.toHaveBeenCalled()
+    expect(published()).toHaveLength(1)
+
+    mocks.publish.mockClear()
+    mocks.contact.findOne.mockReturnValueOnce(archived).mockReturnValue(null)
+    mocks.contact.exists.mockResolvedValue({ _id: 'outro' })
+    await addContactDetailed(companyCtx(['gerente']), CLIENT, { nome: 'Maria', cargo: '', celular: '5545999887766', principal: false })
+    expect(published()).toHaveLength(0)
+  })
+})
+
 describe('período da última compra', () => {
   const filterOf = (call = 0) => JSON.stringify(mocks.client.countDocuments.mock.calls[call]![0])
 
