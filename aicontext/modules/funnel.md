@@ -215,7 +215,7 @@ código; `prospeccao`, `lead`, `venda_quente`, `convertido`, `perdido` e `opt_ou
   por coleção** (cliente com `campos.{chave}` na projeção; contatos dos leads sem cliente + principais dos
   clientes num `$or`; conversas; nomes das campanhas), sem consulta por card. `cardOptionsFor(ctx)` é usado por
   `listFunnel`, `getLeadCard` (card devolvido depois de mover/atribuir) e `getClientLead`; a Lista passa sem campos
-  do card (tem as próprias colunas). O **telefone** só sai para quem tem `clients.view` (dado de contato do módulo
+  do card (tem as próprias colunas) e sem o contato principal (não mostra telefone). O **telefone** só sai para quem tem `clients.view` (dado de contato do módulo
   de clientes); documento e cidade/UF seguem a regra da Lista (`funnel.view`). A conversa do card é a de
   **mensagem mais recente** do cliente (a empresa pode ter vários números), e o botão abre essa conversa.
   Um relógio único de 1 minuto (`useNow` no `LeadCardDisplayProvider` do `FunnelBoard`) fecha a janela na tela
