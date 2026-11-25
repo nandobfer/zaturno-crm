@@ -38,8 +38,9 @@ export function UnlinkedLeadDialog({ card, onClose, canLink, onOpenChat, onLinke
                     {card && (
                         <motion.div {...dialogPanelMotion} className="space-y-4 p-6">
                             <DialogHeader>
-                                <DialogTitle className="flex items-center gap-2">
-                                    <UserX className="h-5 w-5 text-warning" aria-hidden /> {card.razaoSocial}
+                                <DialogTitle className="flex min-w-0 items-center gap-2">
+                                    <UserX className="h-5 w-5 shrink-0 text-warning" aria-hidden />
+                                    <span className="min-w-0 wrap-anywhere">{card.razaoSocial}</span>
                                 </DialogTitle>
                                 <DialogDescription>Lead sem cliente cadastrado, em {labelOf(card.etapa)}. Vincule ou cadastre o cliente para cotar e ver a ficha completa.</DialogDescription>
                             </DialogHeader>

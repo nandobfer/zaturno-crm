@@ -22,9 +22,10 @@ interface ClientFieldProps {
 /**
  * Campo Cliente dos formulários de tarefa e compromisso: o escolhido ou a busca compartilhada de clientes.
  *
- * `contain-inline-size` + `min-w-0`: o nome do cliente é texto livre e, mesmo cortado com
+ * `contain-inline-size` + `min-w-0`: o nome do cliente escolhido é texto livre e, mesmo cortado com
  * `truncate`, continua contando a largura inteira para o `min-content` dos ancestrais. Sem a
- * contenção, um nome longo alarga o `grid` do `DialogContent` e os campos vazam do modal.
+ * contenção, um nome longo alarga o `grid` do `DialogContent` e os campos vazam do modal. No ramo
+ * de busca a contenção já vem do próprio `ClientSearchPicker`.
  */
 export function ClientField({ value, onChange, locked = false, invalid = false }: ClientFieldProps) {
     return (
