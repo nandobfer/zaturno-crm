@@ -51,4 +51,37 @@ describe('resumo da ação a confirmar', () => {
     const off = await describeAction({ name: 'agente_vendedor_situacao_alterar', title: 'Ligar ou desligar o Agente Vendedor', label: 'x' }, { ativo: false, confirmarConversas: true }, identity, async () => null)
     expect(off).toBe('Ligar ou desligar o Agente Vendedor\nLigado: não\nPassar as conversas em andamento ao vendedor de cada cliente ou ao Bolsão: sim')
   })
+
+  it('ZC-42 v2: reset por número mostra o contato, o número legível e a escolha das memórias, sem ids', async () => {
+    const N1 = 'a1a1a1a1a1a1a1a1a1a1a1a1'
+    const CT = 'c1c1c1c1c1c1c1c1c1c1c1c1'
+    const read = vi.fn(async () => ({
+      contato: { id: CT, nome: 'Fulano' },
+      precisaNumero: true,
+      numeros: [
+        { numero: N1, rotulo: 'Comercial', numeroExibicao: '+55 11 90000-0001', mensagens: 12, apagaMemorias: false },
+        { numero: 'b2b2b2b2b2b2b2b2b2b2b2b2', rotulo: 'Suporte', numeroExibicao: null, mensagens: 0, apagaMemorias: true },
+        { numero: 'todos', rotulo: 'Todos os números', numeroExibicao: null, mensagens: 12, apagaMemorias: true },
+      ],
+      memorias: { quantidade: 4 },
+    }))
+    const reset = { name: 'atendimento_conversa_resetar', title: 'Resetar conversa do contato', label: 'x' }
+    const summary = await describeAction(reset, { contactId: CT, numero: N1, apagarMemorias: false }, identity, async () => null, read)
+    expect(summary).toBe('Resetar conversa do contato: Fulano\nNúmero: Comercial (+55 11 90000-0001)\nMensagens apagadas: 12\nApagar também as memórias do contato: não')
+    expect(await describeAction(reset, { contactId: CT, numero: N1, apagarMemorias: true }, identity, async () => null, read)).toContain('Apagar também as memórias do contato: sim (4 memórias)')
+    // Memórias que saem sozinhas (último número com histórico ou todos) aparecem mesmo sem apagarMemorias.
+    expect(await describeAction(reset, { contactId: CT, numero: 'todos' }, identity, async () => null, read)).toBe(
+      'Resetar conversa do contato: Fulano\nNúmero: Todos os números\nMensagens apagadas: 12\nApagar também as memórias do contato: sim (4 memórias)',
+    )
+    expect(summary).not.toMatch(/[a-f0-9]{24}/i)
+    expect(read).toHaveBeenCalledWith(expect.objectContaining({ name: 'atendimento_conversa_reset_opcoes' }), expect.objectContaining({ contactId: CT }), identity)
+    // Empresa com um número só: reset total, com as mensagens de todas as conversas e as memórias.
+    const single = async () => ({ contato: { nome: 'Fulano' }, precisaNumero: false, numeros: [{ numero: N1, rotulo: 'Comercial', numeroExibicao: null, mensagens: 7, apagaMemorias: true }], memorias: { quantidade: 1 } })
+    expect(await describeAction(reset, { contactId: CT }, identity, async () => null, single)).toBe(
+      'Resetar conversa do contato: Fulano\nMensagens apagadas: 7\nApagar também as memórias do contato: sim (1 memória)',
+    )
+    // Leitura indisponível: só o título e o que não depende dela, nunca o id.
+    expect(await describeAction(reset, { contactId: CT, numero: 'todos' }, identity, async () => null, async () => null)).toBe('Resetar conversa do contato\nNúmero: Todos os números')
+    expect(await describeAction(reset, { contactId: CT, numero: N1 }, identity, async () => null, async () => null)).toBe('Resetar conversa do contato')
+  })
 })

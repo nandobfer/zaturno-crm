@@ -85,7 +85,68 @@ function contentLines(input: Record<string, unknown>, external: boolean): string
     return lines
 }
 
-export async function describeAction(tool: Pick<TurnTool, "name" | "title" | "label">, input: Record<string, unknown>, identity: TurnIdentity, resolve: Resolve = resolveByDetail): Promise<string> {
+type ReadTool = (tool: McpToolDef, input: Record<string, unknown>, identity: TurnIdentity) => Promise<unknown>
+
+/** Lê uma ferramenta de leitura como a pessoa; sem permissão ou com erro, `null`. */
+const readAsPerson: ReadTool = async (tool, input, identity) => {
+    const params = Object.fromEntries(Object.keys(tool.input.shape).filter((key) => key in input).map((key) => [key, input[key]]))
+    const result = await runAppTool(tool, params, identity).catch(() => null)
+    if (!result?.ok) return null
+    try {
+        const parsed = JSON.parse(result.text) as Record<string, unknown>
+        return parsed.data && typeof parsed.data === "object" ? parsed.data : parsed
+    } catch {
+        return null
+    }
+}
+
+interface ResetOptionsRead {
+    contato?: { nome?: string }
+    precisaNumero?: boolean
+    numeros?: Array<{ numero: string; rotulo: string; numeroExibicao: string | null; mensagens?: number; apagaMemorias?: boolean }>
+    memorias?: { quantidade?: number | null }
+}
+
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
+
+/**
+ * Reset da conversa do contato (ZC-42): a rota de ação não tem detalhe pelo caminho, então o contato e o número
+ * vêm da leitura das opções do próprio reset, e o cartão diz o número e se as memórias saem — sem ids.
+ */
+async function describeReset(head: string, input: Record<string, unknown>, identity: TurnIdentity, read: ReadTool): Promise<string> {
+    const optionsTool = MCP_TOOLS.find((item) => item.name === "atendimento_conversa_reset_opcoes")
+    const data = (optionsTool ? ((await read(optionsTool, input, identity)) as ResetOptionsRead | null) : null) ?? {}
+    const nome = data.contato?.nome?.trim()
+    const lines = [`${head}${nome ? `: ${clip(nome)}` : ""}`]
+    // Sem escolha de número (empresa com um número, contato num só) o reset é total e o `numero` não conta.
+    const numero = data.precisaNumero === false ? null : typeof input.numero === "string" ? input.numero : null
+    const option = numero ? data.numeros?.find((item) => item.numero === numero) : undefined
+    if (numero) {
+        const fallback = numero === "todos" ? "Todos os números" : numero === "sem" ? "Conversas antigas sem número" : null
+        const label = option ? (option.numeroExibicao && option.numeroExibicao !== option.rotulo ? `${option.rotulo} (${option.numeroExibicao})` : option.rotulo) : fallback
+        if (label) lines.push(`Número: ${clip(label)}`)
+    }
+    // Consequência do que é irreversível: quantas mensagens e se (e quantas) memórias saem junto.
+    const mensagens = option ? option.mensagens : data.precisaNumero === false ? data.numeros?.reduce((sum, item) => sum + (item.mensagens ?? 0), 0) : undefined
+    if (typeof mensagens === "number") lines.push(`Mensagens apagadas: ${mensagens}`)
+    const automatic = data.precisaNumero === false || option?.apagaMemorias === true
+    const apaga = automatic ? true : typeof input.apagarMemorias === "boolean" ? input.apagarMemorias : null
+    if (apaga !== null) {
+        const quantidade = data.memorias?.quantidade
+        const detail = apaga && typeof quantidade === "number" ? ` (${plural(quantidade, "memória", "memórias")})` : ""
+        lines.push(`Apagar também as memórias do contato: ${apaga ? "sim" : "não"}${detail}`)
+    }
+    return lines.join("\n")
+}
+
+export async function describeAction(
+    tool: Pick<TurnTool, "name" | "title" | "label">,
+    input: Record<string, unknown>,
+    identity: TurnIdentity,
+    resolve: Resolve = resolveByDetail,
+    read: ReadTool = readAsPerson,
+): Promise<string> {
+    if (tool.name === "atendimento_conversa_resetar") return describeReset(tool.title || tool.label, input, identity, read)
     const app = MCP_TOOLS.find((item) => item.name === tool.name)
     // Segredo (token, App Secret) não entra no resumo: só o passo gravado já sai mascarado.
     const visible = maskSecrets(app, input)

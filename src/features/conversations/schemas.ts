@@ -205,6 +205,23 @@ export const timelineQuerySchema = z.object({
 /** Nova conversa (ZC-37): o template e o número de WhatsApp da conversa (vazio = o único ativo da empresa). */
 export const startConversationSchema = templateFieldsSchema.extend({ whatsappNumberId: objectId.nullish() })
 
+/**
+ * Reset do atendimento do contato (ZC-42): `numero` = id do número, `"sem"` (conversas antigas sem número) ou
+ * `"todos"`; ignorado na empresa com um número só. `apagarMemorias` só é exigido quando outro número do contato
+ * continua com histórico (as memórias são do contato e valem em todos os números).
+ */
+export const conversationResetSchema = z.object({
+    numero: z
+        .union([objectId, z.literal("sem"), z.literal("todos")])
+        .optional()
+        .describe("Número de WhatsApp da conversa a resetar: o valor `numero` de uma opção de atendimento_conversa_reset_opcoes, \"sem\" (conversas antigas sem número) ou \"todos\". Vazio quando a leitura das opções diz precisaNumero: false"),
+    apagarMemorias: z
+        .boolean()
+        .optional()
+        .describe("Apagar também as memórias do Agente Atendente sobre o contato (valem em todos os números). Obrigatório só quando outro número do contato continua com histórico; pergunte à pessoa"),
+})
+export type ConversationResetInput = z.infer<typeof conversationResetSchema>
+
 /** "Vincular e converter em lead": o lead do contato em Prospecção vai para Lead. */
 const converterEmLead = z.boolean().optional()
 

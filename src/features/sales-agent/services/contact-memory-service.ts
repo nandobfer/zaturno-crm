@@ -174,6 +174,41 @@ export interface ContactMemoryPurgeResult {
  * do canal e o bloco em cache que o inclua. Integração não configurada: não há memórias no Engramind (só limpa
  * a fila e o cache). Engramind indisponível: lança `DomainError` 503 — quem chama ainda não alterou nada.
  */
+/** Ids de todas as memórias do canal do contato, em todos os status (canal ainda não criado: nenhuma). */
+async function allChannelMemoryIds(client: Awaited<ReturnType<typeof agentClient>>, channel: string): Promise<Set<string>> {
+    const ids = new Set<string>()
+    let cursor: string | null = null
+    for (let page = 0; page < PURGE_MAX_PAGES; page++) {
+        let result: { memories?: RemoteMemory[]; next_cursor?: string | null }
+        try {
+            result = await client.call("GET", "/v1/memories", { query: { channels: channel, status: "active,permanent,archived", limit: PURGE_PAGE, ...(cursor ? { cursor } : {}) } })
+        } catch (error) {
+            // Canal ainda não criado (contato sem memórias): nada a listar.
+            if (engramindCodeOf(error) === "CHANNEL_NOT_FOUND") break
+            throw error
+        }
+        for (const memory of result.memories ?? []) if (memory.channel === channel) ids.add(memory.id)
+        cursor = result.next_cursor ?? null
+        if (!cursor) break
+    }
+    return ids
+}
+
+/**
+ * Quantas memórias o reset apagaria (todos os status), para as opções do reset por número. Integração não
+ * configurada: 0. Engramind indisponível: `null` — a leitura das opções não falha por isso.
+ */
+export async function countContactMemories(companyId: string, contactId: string): Promise<number | null> {
+    const channel = contactChannel(companyId, contactId)
+    assertChannelSelection([channel], companyId)
+    if (!(await engramindConnection())) return 0
+    try {
+        return (await allChannelMemoryIds(await agentClient(), channel)).size
+    } catch {
+        return null
+    }
+}
+
 export async function purgeContactMemories(companyId: string, contactId: string): Promise<ContactMemoryPurgeResult> {
     const channel = contactChannel(companyId, contactId)
     assertChannelSelection([channel], companyId)
@@ -181,21 +216,7 @@ export async function purgeContactMemories(companyId: string, contactId: string)
     if (await engramindConnection()) {
         memorias = await guarded(async () => {
             const client = await agentClient()
-            const ids = new Set<string>()
-            let cursor: string | null = null
-            for (let page = 0; page < PURGE_MAX_PAGES; page++) {
-                let result: { memories?: RemoteMemory[]; next_cursor?: string | null }
-                try {
-                    result = await client.call("GET", "/v1/memories", { query: { channels: channel, status: "active,permanent,archived", limit: PURGE_PAGE, ...(cursor ? { cursor } : {}) } })
-                } catch (error) {
-                    // Canal ainda não criado (contato sem memórias): nada a excluir.
-                    if (engramindCodeOf(error) === "CHANNEL_NOT_FOUND") break
-                    throw error
-                }
-                for (const memory of result.memories ?? []) if (memory.channel === channel) ids.add(memory.id)
-                cursor = result.next_cursor ?? null
-                if (!cursor) break
-            }
+            const ids = await allChannelMemoryIds(client, channel)
             let deleted = 0
             for (const id of ids) {
                 try {

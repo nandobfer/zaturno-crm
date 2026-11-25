@@ -62,7 +62,9 @@ export async function openSession(conversation: IConversation, input: { agentNam
     const segmento = await segmentFor(companyId, conversation.clientId)
     const grupo = drawGroup(input.controlPercent)
     const now = input.now ?? new Date()
-    const previous = (await AgentSession.findOne({ companyId: conversation.companyId, contactId: conversation.contactId }).sort({ iniciadoEm: -1 }).select("apresentado qualificacao considerados ferramentas").lean()) as IAgentSession | null
+    // Reset com as memórias apagadas (ZC-42): nada herdado de antes dele, nem de sessões de outros números.
+    const heranca = conversation.herancaDesde ? { iniciadoEm: { $gte: conversation.herancaDesde } } : {}
+    const previous = (await AgentSession.findOne({ companyId: conversation.companyId, contactId: conversation.contactId, ...heranca }).sort({ iniciadoEm: -1 }).select("apresentado qualificacao considerados ferramentas").lean()) as IAgentSession | null
     const session = (await AgentSession.create({
         companyId: conversation.companyId,
         conversationId: conversation._id,

@@ -159,7 +159,9 @@ e do funil:
   (`carryOverFrom`) a apresentação já feita, a qualificação, os produtos apresentados e as
   ferramentas usadas (`agent_sessions.ferramentas`, últimas 30). Escolhidos, jogadas, contadores e
   passagem são de cada atendimento. Junto com o histórico da conversa (30 mensagens) e as memórias
-  do contato, o modelo sabe o que já foi dito, buscado e encontrado.
+  do contato, o modelo sabe o que já foi dito, buscado e encontrado. O anterior pode ser de outro
+  número de WhatsApp do contato; depois de um reset por número que apagou as memórias (ZC-42), a
+  conversa resetada guarda `herancaDesde` e só herda sessões iniciadas a partir dele.
 
 ## Turno (sem fila nem worker)
 
@@ -421,8 +423,12 @@ desabilitadas e 403 no servidor). A equipe não cria memória do contato (só o 
 - **Reset do atendimento do contato** (ZC-42, `conversations.reset`, ver `conversations.md`): `purgeContactMemories`
   exclui DE VEZ todas as memórias do canal do contato (ativas, fixadas e arquivadas), descarta as pendências do
   canal (`discardChannelPendingWrites`) e apaga o bloco em cache que o inclua (`dropContextCacheForChannel`), para o
-  próximo turno não as ver nem numa queda do Engramind. As sessões do contato também são apagadas, então o
-  próximo atendimento não herda nada (`carryOverFrom`). Integração não configurada: segue com zero memórias;
+  próximo turno não as ver nem numa queda do Engramind. As sessões das conversas resetadas também são apagadas
+  (no reset total, todas as do contato), então o próximo atendimento não herda nada (`carryOverFrom`). No reset
+  de um número só, com o contato ainda com histórico em outro, as memórias só saem quando a pessoa escolhe
+  (`apagarMemorias`); mantidas, o agente continua lembrando do contato em todos os números.
+  `countContactMemories` conta as do canal (todos os status) para as opções do reset (`null` com o Engramind
+  fora). Integração não configurada: segue com zero memórias;
   Engramind fora do ar: 503 antes de qualquer outra exclusão. As ferramentas de memória do turno só gravam enquanto a
   sessão do atendimento existe: com a sessão apagada pelo reset, criar devolve a memória como descartada (sem gravar
   nem enfileirar) e editar/remover respondem "Memória não encontrada"; o reset ainda repete a limpeza depois de apagar

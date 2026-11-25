@@ -332,7 +332,8 @@ configurável".
 | `atendimento_templates_listar` | leitura | `conversations.send_template` | `GET /api/{slug}/conversations/whatsapp-templates` |
 | `atendimento_templates_enviaveis_listar` | leitura | `conversations.send_template` | `GET /api/{slug}/conversations/templates` |
 | `atendimento_iniciar_conversa` | **destrutiva** (`confirmar: true`) | `conversations.send_template` | `POST /api/{slug}/contacts/{contactId}/conversation` |
-| `atendimento_conversa_resetar` | **destrutiva** (`confirmar: true`) | `conversations.reset` | `POST /api/{slug}/contacts/{contactId}/conversation/reset` (ZC-42: apaga mensagens, pílulas, sessões e memórias do Agente Atendente do contato; ver `conversations.md`) |
+| `atendimento_conversa_reset_opcoes` | leitura | `conversations.reset` | `GET /api/{slug}/contacts/{contactId}/conversation/reset` (ZC-42: se é preciso escolher o número, os números em que o contato tem conversa + "todos" e quantas memórias ele tem; lida antes do reset) |
+| `atendimento_conversa_resetar` | **destrutiva** (`confirmar: true`) | `conversations.reset` | `POST /api/{slug}/contacts/{contactId}/conversation/reset` com `{ contactId, numero?, apagarMemorias? }` (ZC-42: apaga mensagens, pílulas, sessões e arquivos das conversas do contato — de todos os números ou do escolhido — e as memórias do Agente Atendente quando é o último número com histórico ou a pessoa escolhe; 422 `WHATSAPP_NUMBER_REQUIRED`/`MEMORY_CHOICE_REQUIRED`; ver `conversations.md`) |
 
 ### Agente Garimpeiro (`garimpeiro`)
 
