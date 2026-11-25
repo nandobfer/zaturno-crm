@@ -192,6 +192,43 @@ código; `prospeccao`, `lead`, `venda_quente`, `convertido`, `perdido` e `opt_ou
     card, inclusive soltar em coluna vazia, com a ordem salva; (e) rolagem horizontal do quadro em tela
     estreita e a visão Lista sem regressão. Em telas baixas (notebook ~800px), o piso de 520px faz a página
     rolar alguns pixels até o fim do quadro — é intencional.
+- **Card do kanban (ZC-46)**: `LeadCardView` (`components/LeadCard.tsx` + `components/card/*`) em faixas
+  empilhadas (`KANBAN_CARD_CLASS`: `flex-col gap-2`, piso de 120px, `p-3`, `rounded-md`, sombra no hover), cada
+  uma some quando não há dado:
+  1. nome (`text-sm`, até 2 linhas), seleção e menu;
+  2. identificação (`LeadCardIdentity`): documento formatado, cidade/UF e telefone do **contato principal** do
+     cliente (celular, senão fixo). Lead sem cliente: só o selo "Sem cliente" e o celular do contato — nunca
+     lê dados nem campos do cliente;
+  3. interesse e até 2 tags de compra;
+  4. campanha de origem (nome, com "Encerrada" na mesma linha — `LeadCardCampaign`);
+  5. campos personalizados com o uso "Card do funil" (`LeadCardCustomFields`, ver `custom-fields.md`): grade de
+     2 colunas, rótulo em cima e valor embaixo (`formatCustomFieldValue`, uma linha com o valor completo no
+     `title`), todos os marcados, na ordem da tela de campos; vazio some (sem "+N": não há limite, decisão do dono);
+  6. cotação (como antes);
+  7. rodapé (`LeadCardFooter`): responsável; última mensagem ("há 2 horas", date-fns pt-BR) com o ponto da
+     **janela de 24 h** (verde aberta, cinza fechada) e o botão da conversa.
+  A seleção é **por empresa**: os dados fixos são iguais para todos e os campos vêm do uso do campo.
+  **Servidor** (`lead-query.ts`): `LeadCardDto` ganhou `documento`, `cidade`, `uf`, `telefone`, `campanhaNome`,
+  `ultimaMensagemEm`, `janelaExpiraEm` e `camposFunil` (só os campos do card visíveis e com valor);
+  `FunnelDto.camposCard` traz as definições (chave, rótulo, tipo, coluna da fonte) na mesma resposta, com a mesma
+  permissão dos valores. `loadCardContext(companyId, leads, { fields, contatos })` continua com **uma consulta
+  por coleção** (cliente com `campos.{chave}` na projeção; contatos dos leads sem cliente + principais dos
+  clientes num `$or`; conversas; nomes das campanhas), sem consulta por card. `cardOptionsFor(ctx)` é usado por
+  `listFunnel`, `getLeadCard` (card devolvido depois de mover/atribuir) e `getClientLead`; a Lista passa sem campos
+  do card (tem as próprias colunas). O **telefone** só sai para quem tem `clients.view` (dado de contato do módulo
+  de clientes); documento e cidade/UF seguem a regra da Lista (`funnel.view`). A conversa do card é a de
+  **mensagem mais recente** do cliente (a empresa pode ter vários números), e o botão abre essa conversa.
+  Um relógio único de 1 minuto (`useNow` no `LeadCardDisplayProvider` do `FunnelBoard`) fecha a janela na tela
+  quando vence, sem um timer por card.
+  **Virtualização**: acima de 50 cards por coluna, estimativa `KANBAN_CARD_ESTIMATE` = 200px (card típico com
+  cliente; a altura real é medida por `measureElement`); o esqueleto usa `KANBAN_CARD_SKELETON_CLASS` (160px,
+  média entre o card sem cliente e o completo). Largura da coluna (340px), card arrastado (318px), piso/teto do
+  quadro e a rolagem por dentro da coluna não mudaram.
+  - **Conferência visual pendente (25/11/2026)**: validado por TypeScript, ESLint e Vitest (que não medem
+    leiaute); sem navegador nesta máquina. Falta conferir na tela, nos temas claro e escuro, em 360, 768, 1440 e
+    1920px: card com e sem cliente, com muitos campos marcados, com cotação e campanha encerrada; texto longo
+    cortado em uma linha; arraste (overlay de 318px) e esqueleto sem salto ao terminar a carga; coluna com mais
+    de 50 cards rolando sem sobreposição.
 
 ## Automações (`funnel_layouts.automacoes`)
 
@@ -672,9 +709,22 @@ publica `funnel-columns-updated` (payload vazio) em todos os canais da empresa, 
 `useFunnelRealtime` e `useFunnelBoardRealtime` assinam conforme
 o escopo (`useCompanyRealtime`) e refazem o quadro. Sem Pusher: polling de 30 s.
 
+Card do kanban (ZC-46): o quadro também se refaz com `client-updated` (edição do cliente que muda nome,
+fantasia, documento, cidade, UF ou campos — `updateClient`, formulário, ficha e MCP; troca de filial; contato
+principal criado, editado no telefone, promovido, arquivado, restaurado ou excluído — `contact-service`;
+importação de planilha que atualizou clientes, um evento só com os canais das filiais deles), `clients-synced`
+(sincronização da fonte) e `custom-fields-updated` (definições e o uso "Card do funil"). Mudar só o
+vendedor ou o e-mail do cliente não publica (`touchesCard`, `clients/services/client-events.ts`). O
+`conversation-updated` (payload com `clientId`, `contactId` e `janelaExpiraEm`, além do que já levava) **não**
+refaz a consulta: `applyConversationToFunnel` (`utils/lead-card.ts`) atualiza no cache do quadro a última
+mensagem, a janela e a conversa do card do cliente (ou do contato, no lead sem cliente), mantendo a mais
+recente — uma mensagem não recarrega milhares de cards.
+
 ## Testes
 
 `__tests__/features/funnel/{transitions,board,move-justification,interest,ordering,FunnelBoard,funnel-columns-ui,funnel-board-service,history-section,lead-entries,lead-table,funnel-list-ui}.test.*`,
+`__tests__/features/funnel/{lead-card,lead-card-query,lead-card-utils,use-funnel-realtime}.test.*` (card do kanban, ZC-46;
+o `client-updated` dos escritores em `__tests__/app/api/{clients,clients-import}.test.ts`),
 `__tests__/app/api/leads-table.test.ts` (lista, lote e exportação), `__tests__/lib/db/funnel-bulk-permissions-migration.test.ts`,
 `__tests__/app/api/{leads,leads-import,quotes,quote-send}.test.ts`, `__tests__/features/funnel/offer-window.test.ts`,
 `__tests__/lib/db/{funnel-lead-entries,funnel-columns,funnel-move-justification}-migration.test.ts` e

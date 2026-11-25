@@ -51,7 +51,7 @@ da fonte (compras, crédito, frota), que são lidos na hora (`modules/data-sourc
 | `obrigatorio` | Só em `usuarios`; exigido **na tela** (cadastro e edição) — planilha e API não exigem. Limpar um obrigatório pela tela → 422 |
 | `interno` | Só em `produtos` (no cliente é sempre `false`): atributo **interno** (ex.: custo) nunca vai ao Agente Atendente nem a outro serviço de IA; o agente também não pode usá-lo no roteiro, na família nem nas jogadas (422 `ATTRIBUTE_INTERNAL`). Selo "Interno" com cadeado na lista. Ver `sales-agent.md` |
 | `ordem` | Novo campo entra no fim; reordenar = `PUT .../reorder` com exatamente os ativos (409 `CUSTOM_FIELDS_CHANGED`) |
-| `usos` | `{ lista, filtro }` — coluna e filtro na lista de clientes ("Onde usar" no formulário; ver "Uso"). Novo campo (inclusive ligado pelo interruptor da fonte) nasce com `DEFAULT_USES`: filtro ligado, coluna desligada |
+| `usos` | `{ lista, filtro, funil }` — coluna e filtro na lista de clientes e card do kanban do funil ("Onde usar" no formulário; ver "Uso"). Novo campo (inclusive ligado pelo interruptor da fonte) nasce com `DEFAULT_USES`: filtro ligado, coluna e card do funil desligados. `funil` só existe em campo de **cliente** (`usoDisponivel`): em contato e produto é gravado e lido `false` (schema, serviço e DTO), mesmo vindo da API ou do MCP; campo gravado antes do uso existir é lido `false` (sem migração) |
 | `apresentacao` | `{ destaque, tom, tempoDecorrido }`: **destacar no topo da ficha** (faixa abaixo do nome, formato pelo tipo: lista = selo, número/moeda = "Rótulo: valor", data com "há N anos" se `tempoDecorrido`, sim/não com o **tom do sim** — `alerta` vermelho, `positivo` verde, `neutro`; o "não" fica apagado). Sem destaque, o campo vai para "Informações adicionais". Coluna de conector traz o padrão (`padrao`); a empresa muda na tela |
 | `permissao` | Permissão para **ver** o valor, vinda da coluna do conector (não editável; ex.: coluna de crédito = `clients.credit.view`) — as mesmas dos cartões da ficha. Sem ela, o servidor tira o campo de `/clients/custom-fields` e o valor do `GET` do cliente; alterar → 403. Campo com permissão não troca quem preenche nem a coluna (422 `SOURCE_COLUMN_LOCKED`: os valores ficariam sem a permissão) |
 | `arquivadoEm` | Arquivar tira das telas; o valor fica gravado. Restaurar volta. Limite: **50 ativos** por entidade (409 `CUSTOM_FIELD_LIMIT`) |
@@ -164,6 +164,13 @@ Na **lista de clientes** e na **lista de produtos** (`offers.md`; mesmo filtro, 
   `campos` só as colunas. A tela manda só os filtros que ainda valem (`validFieldFilters`): filtro antigo na
   URL (campo arquivado, desmarcado ou sem permissão, link compartilhado) é ignorado e sai da URL na próxima
   mudança de filtro. Na URL, `~` dos valores vai codificado (`%7E`); `%` malformado = filtro inválido.
+- **Card do kanban do funil (ZC-46)**: `usos.funil` (só cliente, inclusive campo da fonte) mostra o campo no
+  card do lead, com o valor formatado por `formatCustomFieldValue`. Todos os marcados aparecem, sem limite, na
+  ordem da tela de campos; campo sem valor some do card (e, sem nenhum valor, o bloco inteiro). O servidor
+  (`funnelCardFields` em `lead-query.ts`) usa `getVisibleCustomFields` — campo com `permissao` só para quem a
+  tem, arquivado nunca — e devolve as definições em `FunnelDto.camposCard` e os valores em
+  `LeadCardDto.camposFunil` (ver `funnel.md`, "Card do kanban"). Lead sem cliente não lê campos. Independente
+  do destaque da ficha (`apresentacao.destaque`).
 
 ## Telas
 
@@ -193,8 +200,9 @@ Na **lista de clientes** e na **lista de produtos** (`offers.md`; mesmo filtro, 
   "Casas decimais" — Inteiro ou Decimal (até 2 casas), padrão Inteiro, `DecimalsField` — também no
   atributo do produto), arquivar e
   arrastar para ordenar (dnd-kit, resposta otimista revertida com toast). Aviso de LGPD no formulário.
-  Seção "Onde usar" (`UsageFields`): coluna e filtro da lista de clientes (no campo de produto: da lista de
-  produtos — Configurações › Produtos mostra a seção).
+  Seção "Onde usar" (`UsageFields`): coluna e filtro da lista de clientes e, só em campo de cliente, "Card do
+  funil de vendas" (no campo de produto: coluna e filtro da lista de produtos — Configurações › Produtos mostra a
+  seção; campo de contato não mostra o card do funil).
 - **Ficha** (painel de Clientes e ficha do Funil): **destaques** abaixo do nome (`ClientHighlights`, campos
   com `apresentacao.destaque` e valor; vazio some) e "Informações adicionais" com os **demais**, por
   grupo, valor formatado ou "—", cadeado nos campos da fonte. Destacado não repete em "Informações
@@ -222,7 +230,8 @@ Todas por `withCompanyRoute` (401 → 404 genérica → 403); campo de outra emp
 - Auditoria `CampoPersonalizado`: `CRIAR`, `ATUALIZAR` (antes/depois; arquivar/restaurar aparece em
   `arquivado`) e a ordem (`entidadeId: "ordem"`).
 - `custom-fields-updated` `{ entidade }` em `private-company-{id}-all` (definições mudaram): a aba,
-  a ficha e o formulário refazem (`useCustomFieldsRealtime`).
+  a ficha e o formulário refazem (`useCustomFieldsRealtime`), e o quadro do funil também (`useFunnelRealtime`,
+  campos do card).
 - Log Pino com `companyId` na criação.
 
 ## Testes
@@ -230,6 +239,7 @@ Todas por `withCompanyRoute` (401 → 404 genérica → 403); campo de outra emp
 `__tests__/features/custom-fields/{schemas,custom-field-service,custom-field-values,custom-fields-ui}.test.ts(x)`,
 `__tests__/features/data-sources/source-custom-fields.test.ts` (motor dos campos da fonte), `__tests__/features/data-sources/{engines,inbound-api}.test.ts` (campos pela API de entrada e no status), `__tests__/app/api/clients-import.test.ts` e `__tests__/features/spreadsheet-import/template-download.test.ts` (planilha),
 `__tests__/features/custom-fields/filters.test.ts` (formato da URL e consulta no Mongo),
+`__tests__/features/funnel/{lead-card,lead-card-query}.test.ts(x)` (uso "Card do funil" no card),
 `__tests__/features/data-sources/{data-source-service,panels-service}.test.ts` e `__tests__/features/clients/client-source-panels.test.tsx` (painéis por empresa),
 `__tests__/app/api/clients.test.ts` (campos no cadastro, na edição e filtro/coluna da lista) e
 `__tests__/features/clients/ClientFormDialog.test.tsx` (aba Adicionais e erro ao abrir com valor salvo

@@ -207,7 +207,7 @@ export const configuracoesEdicaoTools: McpToolDef[] = [
     routeTool({
         name: "configuracoes_campos_cliente_criar",
         title: "Criar campo personalizado do cliente",
-        description: "Cria um campo personalizado no cadastro de clientes (rótulo, tipo, opções e quem preenche).",
+        description: "Cria um campo personalizado no cadastro de clientes (rótulo, tipo, opções, quem preenche e onde usar: coluna e filtro da lista, card do funil).",
         dominio: "configuracoes",
         risco: "write",
         permissoes: ["settings.clientprofile.manage"],

@@ -11,6 +11,12 @@ import type { CSSProperties } from "react"
  * tem piso de 520px (abaixo disso a coluna volta a ficar baixa) e teto de 880px para telas grandes —
  * as colunas esticam até a altura do quadro e os cards rolam por dentro.
  *
+ * Card (ZC-46): faixas empilhadas com 8px entre elas e piso de 120px (nome + identificação + rodapé).
+ * Card típico com cliente ≈ 200px: padding 2×12 + nome 18 + documento/cidade/telefone 3×16 + interesse
+ * 20 + campanha 16 + rodapé 37 + 5 vãos de 8 ≈ 203. É a estimativa da virtualização (o `measureElement`
+ * mede a altura real; campos personalizados e cotação fazem o card crescer). O esqueleto usa 160px, a
+ * média entre o card sem cliente e o completo, para o carregamento não saltar.
+ *
  * As medidas aparecem como literal nas classes porque o Tailwind não gera CSS para classe montada
  * com interpolação (`w-[${...}px]` não é encontrado pelo scanner); a largura dos overlays, que não
  * tem classe, sai das constantes em `kanbanColumnDragStyle`/`kanbanCardDragStyle` e os testes
@@ -22,6 +28,15 @@ export const KANBAN_COLUMN_WIDTH = 340
 
 /** Largura do card no overlay de arraste: a área interna da coluna (sem padding nem borda). */
 export const KANBAN_CARD_DRAG_WIDTH = KANBAN_COLUMN_WIDTH - 22
+
+/** Altura estimada de um card (virtualização acima de 50 cards por coluna); a real é medida. */
+export const KANBAN_CARD_ESTIMATE = 200
+
+/** Card: faixas em coluna com 8px entre elas e piso de 120px (cresce com o conteúdo). */
+export const KANBAN_CARD_CLASS = "flex min-h-[120px] flex-col gap-2"
+
+/** Card no esqueleto de carregamento: a altura média do card real. */
+export const KANBAN_CARD_SKELETON_CLASS = "h-[160px] rounded-md"
 
 /** Altura mínima do quadro, em px, mesmo quando a casca não consegue informar a altura restante. */
 export const KANBAN_BOARD_MIN_HEIGHT = 520

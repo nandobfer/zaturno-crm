@@ -13,7 +13,7 @@ import { AnimatedNumber } from "@/components/motion/AnimatedNumber"
 import { cn } from "@/lib/utils"
 import { AUTOMATION_KEYS, AUTOMATION_LABEL, type FunnelBoardDto, type FunnelColumnDto } from "../board"
 import type { FunnelColumnDto as FunnelColumnState, LeadCardDto } from "../types"
-import { KANBAN_CARDS_CLASS, KANBAN_COLUMN_CLASS } from "./board-layout"
+import { KANBAN_CARD_ESTIMATE, KANBAN_CARDS_CLASS, KANBAN_COLUMN_CLASS } from "./board-layout"
 import { FunnelColumnGlyph } from "./board/column-icons"
 import { FunnelColumnMenu } from "./board/FunnelColumnMenu"
 import { SortableLeadCard, type LeadCardActions } from "./LeadCard"
@@ -22,7 +22,6 @@ import { SortableLeadCard, type LeadCardActions } from "./LeadCard"
 export const COLUMN_SORT_PREFIX = "col:"
 
 const VIRTUALIZE_ABOVE = 50
-const CARD_ESTIMATE = 150
 const brl = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 })
 
 interface FunnelColumnProps {
@@ -57,7 +56,7 @@ export function FunnelColumn({ board, column, state, actionsFor, canDrag, onCrea
     })
     const scrollRef = useRef<HTMLDivElement>(null)
     const virtualize = state.cards.length > VIRTUALIZE_ABOVE
-    const virtualizer = useVirtualizer({ count: state.cards.length, getScrollElement: () => scrollRef.current, estimateSize: () => CARD_ESTIMATE, overscan: 6 })
+    const virtualizer = useVirtualizer({ count: state.cards.length, getScrollElement: () => scrollRef.current, estimateSize: () => KANBAN_CARD_ESTIMATE, overscan: 6 })
     const automations = AUTOMATION_KEYS.filter((name) => board.automacoes[name] === column.key)
     const creatable = column.tipo === "andamento" && column.permiteCriacao
     const firstQuote = board.automacoes.primeiraCotacao

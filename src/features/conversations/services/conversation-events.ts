@@ -30,6 +30,10 @@ export async function publishConversationUpdated(conversation: IConversation) {
             bolsao: Boolean(conversation.bolsaoDesde),
             naoLidas: totalUnread(conversation),
             ultimaMensagemEm: conversation.ultimaMensagemEm ? new Date(conversation.ultimaMensagemEm).toISOString() : null,
+            // Card do funil (ZC-46): acha o card pelo cliente/contato e mostra a janela de 24 h.
+            clientId: conversation.clientId ? String(conversation.clientId) : null,
+            contactId: conversation.contactId ? String(conversation.contactId) : null,
+            janelaExpiraEm: conversation.janelaExpiraEm ? new Date(conversation.janelaExpiraEm).toISOString() : null,
         },
     })
 }

@@ -66,7 +66,8 @@ import { PATCH as patchRoute } from '@/app/api/[slug]/settings/custom-fields/[id
 import { GET as activeRoute } from '@/app/api/[slug]/clients/custom-fields/route'
 import { createCustomField, getCustomFieldSettings, reorderCustomFields, updateClientPanels, updateCustomField } from '@/features/custom-fields/services/custom-field-service'
 import { PUT as panelsRoute } from '@/app/api/[slug]/settings/client-panels/route'
-import { customFieldInputSchema } from '@/features/custom-fields/schemas'
+import { customFieldInputSchema, customFieldUpdateSchema } from '@/features/custom-fields/schemas'
+import { DEFAULT_USES } from '@/features/custom-fields/constants'
 import { GET as productSettingsRoute, POST as productCreateRoute } from '@/app/api/[slug]/settings/products/custom-fields/route'
 import { PATCH as productPatchRoute } from '@/app/api/[slug]/settings/products/custom-fields/[id]/route'
 import { PUT as clientReorderRoute } from '@/app/api/[slug]/settings/custom-fields/reorder/route'
@@ -332,5 +333,43 @@ describe('campos do produto (Configurações › Produtos)', () => {
   it('campo de produto não pode ser preenchido pela fonte (serviço)', async () => {
     const input = customFieldInputSchema.parse({ entidade: 'produtos', rotulo: 'Aro', tipo: 'numero', preenchidoPor: 'fonte' })
     await expect(createCustomField(companyCtx(['admin']), input)).rejects.toMatchObject({ status: 422, code: 'SOURCE_REQUIRED' })
+  })
+})
+
+describe('uso "Card do funil" (ZC-46)', () => {
+  it('campo novo nasce com o uso desligado e o padrão da tela também', async () => {
+    const field = await createCustomField(companyCtx(['admin']), customFieldInputSchema.parse({ rotulo: 'Porte', tipo: 'texto' }))
+    expect(field.usos).toEqual({ lista: false, filtro: false, funil: false })
+    expect(DEFAULT_USES.funil).toBe(false)
+  })
+
+  it('cria campo de cliente com o uso ligado e devolve no DTO', async () => {
+    const field = await createCustomField(companyCtx(['admin']), customFieldInputSchema.parse({ rotulo: 'Porte', tipo: 'texto', usos: { funil: true } }))
+    expect(mocks.saved).toMatchObject({ usos: { funil: true } })
+    expect(field.usos.funil).toBe(true)
+  })
+
+  it('fora do cliente (produto e contato) o uso é gravado desligado', () => {
+    expect(customFieldInputSchema.parse({ entidade: 'produtos', rotulo: 'Aro', tipo: 'numero', usos: { funil: true } }).usos.funil).toBe(false)
+    expect(customFieldInputSchema.parse({ entidade: 'contatos', rotulo: 'Hobby', tipo: 'texto', usos: { funil: true } }).usos.funil).toBe(false)
+  })
+
+  it('editar só o uso grava só `usos.funil` (o filtro continua) e campo antigo sem a chave é lido desligado', async () => {
+    mocks.findOne.mockReturnValueOnce({ ...STORED, usos: { lista: false, filtro: true } }).mockReturnValueOnce({ ...STORED, usos: { lista: false, filtro: true, funil: true } })
+    const field = await updateCustomField(companyCtx(['admin']), ID, customFieldUpdateSchema.parse({ usos: { funil: true } }), ['clientes', 'contatos'])
+    const update = mocks.updateOne.mock.calls[0]![1] as { $set: Record<string, unknown> }
+    expect(update.$set).toMatchObject({ 'usos.funil': true })
+    expect(update.$set).not.toHaveProperty('usos.filtro')
+    expect(field.usos).toEqual({ lista: false, filtro: true, funil: true })
+    mocks.find.mockReturnValue([STORED])
+    const res = await activeRoute(new NextRequest('http://x/api/acme/clients/custom-fields'), params())
+    expect((await res.json()).data[0].usos.funil).toBe(false)
+  })
+
+  it('campo de contato não liga o uso nem pela edição', async () => {
+    mocks.findOne.mockReturnValueOnce({ ...STORED, entidade: 'contatos' }).mockReturnValueOnce({ ...STORED, entidade: 'contatos', usos: { funil: true } })
+    const field = await updateCustomField(companyCtx(['admin']), ID, { usos: { funil: true } }, ['clientes', 'contatos'])
+    expect((mocks.updateOne.mock.calls[0]![1] as { $set: Record<string, unknown> }).$set['usos.funil']).toBe(false)
+    expect(field.usos.funil).toBe(false)
   })
 })

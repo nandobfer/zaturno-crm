@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   purchaseRules: vi.fn(),
   purchaseProfile: vi.fn(),
   linkContact: vi.fn(),
+  publish: vi.fn(),
 }))
 
 const chain = (value: unknown) => {
@@ -73,6 +74,7 @@ vi.mock('@/features/data-sources/services/data-source-service', () => ({
   getSyncState: vi.fn(async () => ({ sincronizadoEm: null, falha: null })),
 }))
 
+vi.mock('@/lib/pusher/channels', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/pusher/channels')>()), publishCompanyEvent: mocks.publish }))
 vi.mock('@/features/conversations/services/conversation-preview', () => ({ contactConversationIds: mocks.conversations }))
 vi.mock('@/features/conversations/services/conversation-service', () => ({ linkContact: mocks.linkContact }))
 vi.mock('@/lib/db/models/Conversation', () => ({ Conversation: { findOne: () => chain(null), find: () => chain([]) } }))
@@ -502,6 +504,41 @@ describe('regras de cliente', () => {
     expect(update.$set['campos.potencial']).toBe('Baixo')
     expect(update.$set.campos).toBeUndefined()
     expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ acao: 'ATUALIZAR', antes: { campos: { potencial: null } }, depois: { campos: { potencial: 'Baixo' } } }))
+  })
+
+  it('card do funil (ZC-46): editar campos ou cidade publica client-updated; mudar só o vendedor não publica', async () => {
+    mocks.customFields.mockResolvedValue([{ chave: 'potencial', rotulo: 'Potencial', tipo: 'texto', opcoes: [], obrigatorio: false, preenchidoPor: 'usuarios' }])
+    mocks.members.mockResolvedValue([IDS.user])
+    mocks.client.findOne.mockReturnValue({ ...input, _id: 'c0000000000000000000000c', companyId: IDS.companyA, filialId: IDS.branch1, campos: {} })
+    const updated = () => mocks.publish.mock.calls.map(([event]) => event).filter((event) => event.event === 'client-updated')
+
+    await updateClient(companyCtx(['gerente']), 'c0000000000000000000000c', { campos: { potencial: 'Alto' } }).catch(() => undefined)
+    expect(updated()).toEqual([expect.objectContaining({ companyId: IDS.companyA, filialId: IDS.branch1, payload: { clientId: 'c0000000000000000000000c' } })])
+
+    mocks.publish.mockClear()
+    await updateClient(companyCtx(['gerente']), 'c0000000000000000000000c', { cidade: 'Toledo' }).catch(() => undefined)
+    expect(updated()).toHaveLength(1)
+
+    mocks.publish.mockClear()
+    await updateClient(companyCtx(['gerente']), 'c0000000000000000000000c', { vendedorId: IDS.user }).catch(() => undefined)
+    expect(mocks.client.updateOne).toHaveBeenCalled()
+    expect(updated()).toHaveLength(0)
+  })
+
+  it('card do funil (ZC-46): trocar o telefone do contato principal publica client-updated; o de outro contato, não', async () => {
+    mocks.client.findOne.mockReturnValue({ ...input, _id: 'c0000000000000000000000c', companyId: IDS.companyA, filialId: IDS.branch1 })
+    mocks.contact.find.mockReturnValue([])
+    mocks.contact.exists.mockResolvedValue(null)
+    const updated = () => mocks.publish.mock.calls.map(([event]) => event).filter((event) => event.event === 'client-updated')
+
+    mocks.contact.findOne.mockReturnValue({ _id: 'd0000000000000000000000d', clientId: 'c0000000000000000000000c', nome: 'Maria', celular: '5545999887766', telefone: null, principal: true })
+    await updateContact(companyCtx(['gerente']), 'c0000000000000000000000c', 'd0000000000000000000000d', { telefone: '4532221111' }).catch(() => undefined)
+    expect(updated()).toEqual([expect.objectContaining({ payload: { clientId: 'c0000000000000000000000c' } })])
+
+    mocks.publish.mockClear()
+    mocks.contact.findOne.mockReturnValue({ _id: 'd0000000000000000000000e', clientId: 'c0000000000000000000000c', nome: 'João', celular: '5545988887777', telefone: null, principal: false })
+    await updateContact(companyCtx(['gerente']), 'c0000000000000000000000c', 'd0000000000000000000000e', { telefone: '4532221111' }).catch(() => undefined)
+    expect(updated()).toHaveLength(0)
   })
 
   it('campo com permissão própria (crédito): quem não tem a permissão não recebe o valor na ficha', async () => {

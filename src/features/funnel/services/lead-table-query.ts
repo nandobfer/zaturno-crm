@@ -333,7 +333,8 @@ export async function buildLeadRows(ctx: CompanyContext, leads: LightLead[], fac
     const campaignIds = [...new Set(leads.filter((lead) => lead.campanhaOrigemId).map((lead) => String(lead.campanhaOrigemId)))].map(oid)
     const camposSelect = campos.map((def) => `campos.${def.chave}`).join(" ")
     const [cc, clients, branches, campaigns] = await Promise.all([
-        loadCardContext(companyId, leads),
+        // A Lista tem as próprias colunas de campos (`campos`): o card vem sem os campos do kanban.
+        loadCardContext(companyId, leads, { contatos: ctx.can("clients.view") }),
         clientIds.length ? Client.find({ companyId, _id: { $in: clientIds } }).select(`_id documento cidade uf ${camposSelect}`).lean() : [],
         branchIds.length ? Branch.find({ companyId, _id: { $in: branchIds } }).select("_id nome").lean() : [],
         campaignIds.length ? Campaign.find({ companyId, _id: { $in: campaignIds } }).select("_id nome").lean() : [],

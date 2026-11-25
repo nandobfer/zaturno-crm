@@ -166,13 +166,13 @@ export function CustomFieldFormDialog({ open, onOpenChange, field, source, entid
                     <>
                         <RequiredFieldSwitch form={form} subject="produto" />
                         <InternalFieldSwitch form={form} />
-                        <UsageFields form={form} subject="produtos" />
+                        <UsageFields form={form} subject="produtos" entidade={entidade} />
                     </>
                 ) : (
                     <>
                         <FillerFields form={form} source={source} field={field} />
                         <PresentationFields form={form} />
-                        <UsageFields form={form} />
+                        <UsageFields form={form} entidade={entidade} />
                     </>
                 )}
 

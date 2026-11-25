@@ -1,6 +1,6 @@
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
-import { KANBAN_BOARD_CLASS, KANBAN_COLUMN_CLASS } from "../board-layout"
+import { KANBAN_BOARD_CLASS, KANBAN_CARD_SKELETON_CLASS, KANBAN_COLUMN_CLASS } from "../board-layout"
 
 /** Colunas e cards fantasma do carregamento. */
 const SKELETON_COLUMNS = 4
@@ -25,7 +25,7 @@ export function FunnelBoardSkeleton() {
                     </div>
                     <div className="min-h-0 flex-1 space-y-2 overflow-hidden">
                         {Array.from({ length: SKELETON_CARDS }, (_, card) => (
-                            <Skeleton key={card} className="h-[88px] rounded" />
+                            <Skeleton key={card} className={KANBAN_CARD_SKELETON_CLASS} data-testid="funnel-card-skeleton" />
                         ))}
                     </div>
                 </div>
