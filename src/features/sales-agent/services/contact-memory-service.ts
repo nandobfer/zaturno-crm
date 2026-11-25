@@ -10,14 +10,17 @@ import { findScopedClient } from "@/features/clients/services/client-access"
 import { findScopedConversation } from "@/features/conversations/services/conversation-access"
 import { publishToConversation, recordConversationEvent } from "@/features/conversations/services/conversation-events"
 import type { MemoryDto, MemoryMutationResult } from "@/features/ai/types"
-import { CONTACT_MEMORY_LIMIT, ORIGIN_AGENT, PENDING_ID_PREFIX, contactChannel, parseMemoryChannel } from "@/features/engramind/constants"
+import { CONTACT_MEMORY_LIMIT, ORIGIN_AGENT, PENDING_ID_PREFIX, assertChannelSelection, contactChannel, parseMemoryChannel } from "@/features/engramind/constants"
 import { isEngramindUnavailable, toMemoryDomainError } from "@/features/engramind/server/errors"
+import { engramindConnection } from "@/features/engramind/server/client"
+import { dropContextCacheForChannel } from "@/features/engramind/server/memory-context"
 import {
     agentClient,
     archiveChannelMemory,
     authorNames,
     createBody,
     createChannelMemory,
+    deleteChannelMemory,
     getChannelMemory,
     makeRoomInChannel,
     listChannelMemories,
@@ -28,7 +31,8 @@ import {
     userOrigin,
     type RemoteMemory,
 } from "@/features/engramind/server/memories"
-import { enqueuePendingWrite, findPendingCreation, removePendingCreation, updatePendingCreation } from "@/features/engramind/server/pending-writes"
+import { discardChannelPendingWrites, enqueuePendingWrite, findPendingCreation, removePendingCreation, updatePendingCreation } from "@/features/engramind/server/pending-writes"
+import { engramindCodeOf } from "@engramind/client/server"
 import { SALES_AGENT_ACTOR } from "../constants"
 import type { ContactMemoryPort } from "../engine/types"
 import { notifyContactMemories } from "./contact-memory-notify"
@@ -152,6 +156,60 @@ export async function archiveClientContactMemoryByUser(ctx: CompanyContext, clie
         const { memory, contactId } = await findMemory(ctx.companyId, contacts.map((contact) => String(contact._id)), id)
         await archiveByUser(ctx, memory, contactId)
     })
+}
+
+// ── Reset do atendimento do contato (ZC-42) ──────────────────────────────────────────
+
+const PURGE_PAGE = 100
+const PURGE_MAX_PAGES = 50
+
+export interface ContactMemoryPurgeResult {
+    memorias: number
+    pendencias: number
+}
+
+/**
+ * Exclui DE VEZ todas as memórias do canal do contato (ativas, fixadas e arquivadas), as gravações pendentes
+ * do canal e o bloco em cache que o inclua. Integração não configurada: não há memórias no Engramind (só limpa
+ * a fila e o cache). Engramind indisponível: lança `DomainError` 503 — quem chama ainda não alterou nada.
+ */
+export async function purgeContactMemories(companyId: string, contactId: string): Promise<ContactMemoryPurgeResult> {
+    const channel = contactChannel(companyId, contactId)
+    assertChannelSelection([channel], companyId)
+    let memorias = 0
+    if (await engramindConnection()) {
+        memorias = await guarded(async () => {
+            const client = await agentClient()
+            const ids = new Set<string>()
+            let cursor: string | null = null
+            for (let page = 0; page < PURGE_MAX_PAGES; page++) {
+                let result: { memories?: RemoteMemory[]; next_cursor?: string | null }
+                try {
+                    result = await client.call("GET", "/v1/memories", { query: { channels: channel, status: "active,permanent,archived", limit: PURGE_PAGE, ...(cursor ? { cursor } : {}) } })
+                } catch (error) {
+                    // Canal ainda não criado (contato sem memórias): nada a excluir.
+                    if (engramindCodeOf(error) === "CHANNEL_NOT_FOUND") break
+                    throw error
+                }
+                for (const memory of result.memories ?? []) if (memory.channel === channel) ids.add(memory.id)
+                cursor = result.next_cursor ?? null
+                if (!cursor) break
+            }
+            let deleted = 0
+            for (const id of ids) {
+                try {
+                    await deleteChannelMemory(id, client)
+                    deleted++
+                } catch (error) {
+                    if (engramindCodeOf(error) !== "MEMORY_NOT_FOUND") throw error
+                }
+            }
+            return deleted
+        })
+    }
+    const pendencias = await discardChannelPendingWrites(channel)
+    await dropContextCacheForChannel(channel)
+    return { memorias, pendencias }
 }
 
 // ── Agente (ferramentas) ────────────────────────────────────────────────────

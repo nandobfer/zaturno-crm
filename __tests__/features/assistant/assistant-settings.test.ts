@@ -4,7 +4,7 @@ import { assistantFeatureSchema, DEFAULT_ASSISTANT_FEATURE } from '@/features/ai
 import { ASSISTANT_DEFAULT_NAME, ASSISTANT_NAME_MAX } from '@/features/assistant/constants'
 import { assertKnownAssistantTools, assistantToolMetas } from '@/features/assistant/server/tool-catalog'
 import { MCP_TOOLS } from '@/features/mcp/tools'
-import { nextConfirmationOverrides, toolConfirms } from '@/features/assistant/tool-tree'
+import { confirmationLocked, nextConfirmationOverrides, toolConfirms } from '@/features/assistant/tool-tree'
 
 describe('configuração do Agente Assistente (uso de IA "assistant")', () => {
   it('o uso e a aba existem no mesmo padrão dos demais', () => {
@@ -61,6 +61,13 @@ describe('configuração do Agente Assistente (uso de IA "assistant")', () => {
     expect(nextConfirmationOverrides(destructive, {}, false)).toEqual({})
     for (const name of ['campanhas_iniciar', 'campanhas_abortar', 'atendimento_responder', 'usuarios_excluir'])
       expect(() => assertKnownAssistantTools({ disabledTools: [], confirmationOverrides: { [name]: false } })).toThrow(expect.objectContaining({ status: 400, code: 'ASSISTANT_CONFIRMATION_LOCKED' }))
+  })
+
+  it('ZC-42: o reset da conversa do contato está no catálogo do assistente, só com conversations.reset e sempre sob confirmação', () => {
+    const meta = assistantToolMetas().find((tool) => tool.name === 'atendimento_conversa_resetar')
+    expect(meta).toMatchObject({ risk: 'destructive', permissions: ['conversations.reset'] })
+    expect(confirmationLocked(meta!)).toBe(true)
+    expect(() => assertKnownAssistantTools({ disabledTools: [], confirmationOverrides: { atendimento_conversa_resetar: false } })).toThrow(expect.objectContaining({ status: 400, code: 'ASSISTANT_CONFIRMATION_LOCKED' }))
   })
 
   it('as demais seguem o ajuste: padrão sem confirmação; o ajuste igual ao padrão sai da lista', () => {

@@ -418,6 +418,12 @@ desabilitadas e 403 no servidor). A equipe não cria memória do contato (só o 
   turno nunca quebra; as gravações das ferramentas vão para a fila `engramind_pending_writes` (a
   criação ganha o id `pendente:<chave>`, aceito pelas próprias ferramentas) e são entregues pela
   rotina `engramind-entregar-pendencias` quando ele volta. A equipe recebe 503 acionável.
+- **Reset do atendimento do contato** (ZC-42, `conversations.reset`, ver `conversations.md`): `purgeContactMemories`
+  exclui DE VEZ todas as memórias do canal do contato (ativas, fixadas e arquivadas), descarta as pendências do
+  canal (`discardChannelPendingWrites`) e apaga o bloco em cache que o inclua (`dropContextCacheForChannel`), para o
+  próximo turno não as ver nem numa queda do Engramind. As sessões do contato também são apagadas, então o
+  próximo atendimento não herda nada (`carryOverFrom`). Integração não configurada: segue com zero memórias;
+  Engramind fora do ar: 503 antes de qualquer outra exclusão.
 
 - **Onde aparecem** (bloco **Memórias do agente**, o universo do agente `AgentMemoryUniverseCard` na variante
   compacta — ZC-36, ver `engramind.md`): no painel lateral do Atendimento (`ContactMemoriesSection`: o canal do

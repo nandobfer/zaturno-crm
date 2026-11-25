@@ -170,6 +170,9 @@ export interface BulkAssignResultDto {
 
 export const CONVERSATION_ASSIGNED_EVENT = "conversation-assigned"
 
+/** Reset do atendimento do contato (ZC-42) no canal da conversa: a linha do tempo aberta descarta o cache e recarrega. */
+export const CONVERSATION_RESET_EVENT = "conversation-reset"
+
 /** `conversation-assigned` nos canais `private-user-{id}` de quem recebe e de quem perde. */
 export interface ConversationAssignedPayload {
     companyId: string

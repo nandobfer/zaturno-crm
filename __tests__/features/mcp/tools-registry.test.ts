@@ -6,6 +6,9 @@ import { toolDescriptor } from '@/features/mcp/server/handler'
 import { pathParamNames } from '@/features/mcp/server/route-invoker'
 import { ALL_PERMISSION_KEYS } from '@/lib/permissions/catalog'
 import { COMPANY_ROUTE_MARKER } from '@/lib/auth/company-route'
+import { personCanUse, toolInputSchema } from '@/features/mcp/server/tool-executor'
+import { buildAuthContext } from '@/lib/auth/context'
+import { makeUser } from '../../helpers/auth'
 
 const DOC_TOOLS = ['list_app_docs', 'read_app_doc', 'search_app_docs']
 /** Envio real pelo WhatsApp (cliente ou público da campanha): irreversível, sempre destrutivo e com `confirmar: true`. */
@@ -82,6 +85,24 @@ describe('registro das ferramentas do MCP', () => {
       expect(descriptor.inputSchema.required as string[], tool.name).toContain('confirmar')
       expect(descriptor.annotations?.destructiveHint, tool.name).toBe(true)
     }
+  })
+
+  it('ZC-42: reset da conversa do contato — metadados fixos, confirmar: true obrigatório e só para quem tem conversations.reset', () => {
+    const tool = MCP_TOOLS.find((item) => item.name === 'atendimento_conversa_resetar')
+    expect(tool).toMatchObject({
+      kind: 'route',
+      dominio: 'atendimento',
+      risco: 'destructive',
+      permissoes: ['conversations.reset'],
+      method: 'POST',
+      path: '/[slug]/contacts/[contactId]/conversation/reset',
+    })
+    expect(Object.keys(tool!.input.shape)).toEqual(['contactId'])
+    const schema = toolInputSchema(tool!)
+    expect(schema.safeParse({ contactId: 'aaaaaaaaaaaaaaaaaaaaaaaa' }).success).toBe(false)
+    expect(schema.safeParse({ contactId: 'aaaaaaaaaaaaaaaaaaaaaaaa', confirmar: true }).success).toBe(true)
+    expect(personCanUse(tool!, buildAuthContext(makeUser(['admin'])))).toBe(true)
+    for (const slug of ['diretoria', 'gerente', 'supervisor', 'vendedor']) expect(personCanUse(tool!, buildAuthContext(makeUser([slug]))), slug).toBe(false)
   })
 
   it('cadastro de usuário (senha de login) e edição de perfis ficam fora', () => {

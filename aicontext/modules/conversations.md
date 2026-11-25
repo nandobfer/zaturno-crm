@@ -498,6 +498,41 @@ fora de conversa de preço; consentimento ("onde pegou meu número") → opt-out
 campanha de origem. Opt-out é por cliente na empresa, nunca desfeito por importação. Opt-out
 manual: `POST /clients/{id}/opt-out` (`conversations.opt_out`, confirmação explícita na UI).
 
+## Reset do atendimento do contato (ZC-42)
+
+Ação irreversível que faz o atendimento do contato começar do zero. Não tem botão na tela: vem da
+ferramenta `atendimento_conversa_resetar` (MCP e Agente Assistente, destrutiva, `confirmar: true` e confirmação
+que não pode ser desligada) sobre `POST /api/{slug}/contacts/{contactId}/conversation/reset`
+(`resetContactConversation`, `services/conversation-reset.ts`).
+
+- **Permissão**: `conversations.reset` (sensível), só o Administrador nasce com ela. Ordem: 401 → 404 genérica da
+  empresa → 403 sem a chave → contato da empresa (senão 404 "Contato não encontrado") → **todas** as conversas
+  do contato no escopo `filial`/`carteira` (e no Bolsão) de `conversations.view`, senão 404 (sem reset parcial: a
+  memória é do contato).
+- **O que apaga**, em todas as conversas do contato (uma por número de WhatsApp): as mensagens, as pílulas
+  (`conversation_events`), as sessões do Agente Atendente do contato (`agent_sessions`: o próximo atendimento não
+  herda apresentação, qualificação nem produtos), as memórias do agente sobre o contato no Engramind (excluídas de
+  vez em todos os status, com as pendências do canal e o bloco em cache — ver `sales-agent.md`) e os arquivos de
+  mídia da pasta da conversa (`companies/{id}/conversations/{conversa}/`) que as mensagens usavam.
+- **O que zera** nas conversas (que continuam existindo, porque cotações e propostas apontam para elas):
+  responsável, Bolsão, reserva da campanha, agente, prévia e tipo da última mensagem, vez, não lidas, primeira
+  resposta pendente e último envio. Na próxima mensagem do cliente valem a regra da carteira e a elegibilidade do
+  agente, como numa conversa nova.
+- **O que não muda**: a janela de 24 h (é a da Meta), o cadastro do cliente e do contato, opt-out e consentimento,
+  leads, cotações, propostas (e os PDFs delas, que têm cópia no storage próprio), destinatários de campanha, as
+  Memórias do vendedor, o consumo do plano e as tentativas de envio (`whatsapp_send_attempts`). Relatórios que
+  contam mensagens ou sessões do agente deixam de contar as do contato.
+- **Ordem e falhas**: o Engramind primeiro — fora do ar, 503 acionável e nada é apagado no Mongo; os arquivos por
+  último, por melhor esforço (falha vai ao log e `arquivos: 0`). Tudo é idempotente: repetir devolve zeros.
+- **Resposta**: `{ contatoId, conversas, mensagens, eventos, sessoesAgente, memorias, arquivos }`.
+- **Auditoria**: entidade `Contato`, ação `EXCLUIR`, com as conversas e as quantidades em `antes` e
+  `depois: { operacao: "reset_atendimento" }` (com a origem `mcp`/`assistente`). Log Pino com `companyId`.
+- **Tempo real**: `conversation-updated` na lista de cada conversa, `conversation-reset` no canal da conversa (a
+  linha do tempo aberta descarta o cache — `resetQueries` — em vez de mesclar por id) e o aviso das memórias do
+  contato (`notifyContactMemories`).
+- Um turno do agente em preparo no momento do reset é descartado na conferência antes do envio (a sessão não
+  existe mais); uma memória gravada por ele nesse meio-tempo pode sobrar (repetir o reset resolve).
+
 ## Contato não identificado
 
 Criado pelo recebimento de mensagens em cada empresa que cadastrou o número, **sem filial** e sem responsável
