@@ -8,6 +8,7 @@ import { debugFetch, integrationDebug } from "@/lib/integrations/debug"
 import type { IntegrationId } from "@/lib/integrations/catalog"
 import { requireAiProviderKey } from "./api-keys"
 import { AiProviderError } from "./errors"
+import { isCommandCodeReasoningLevel } from "./command-code-models"
 import { listJevModels } from "./jev"
 import { isOpencodeGoReasoningLevel, type OpencodeGoReasoningLevel } from "./opencode-go-models"
 import { GEMINI_THINKING_LEVELS, OPENAI_REASONING_EFFORTS, type AiModelDto, type AiProviderId, type AiTranscriptionProviderId } from "./providers"
@@ -86,6 +87,10 @@ export async function listProviderModels(providerId: AiProviderId, signal?: Abor
             const body = await getJson<{ data?: { id: string }[] }>("ai_deepseek", "DeepSeek", `${DEEPSEEK_URL}/models`, { Authorization: `Bearer ${apiKey}` }, signal)
             return (body.data ?? []).map((model) => ({ id: model.id, name: model.id, variants: [], group: null, contextWindow: null }))
         }
+        case "command-code": {
+            const { listCommandCodeModels } = await import("./command-code")
+            return listCommandCodeModels(signal)
+        }
         case "jev":
             return listJevModels(signal)
     }
@@ -94,7 +99,7 @@ export async function listProviderModels(providerId: AiProviderId, signal?: Abor
 export interface PreparedModel {
     model: LanguageModel
     providerOptions?: Record<string, Record<string, string | number | boolean | Record<string, string | number | boolean>>>
-    /** Esforço de raciocínio pela opção `reasoning` da AI SDK (OpenCode Go). */
+    /** Esforço de raciocínio pela opção `reasoning` da AI SDK (OpenCode Go e Command Code). */
     reasoning?: OpencodeGoReasoningLevel
     /** Chave do chaveiro usada (`null` = chave do `.env`); o consumo é atribuído a ela. */
     apiKeyId: string | null
@@ -134,6 +139,11 @@ export async function prepareLanguageModel(providerId: AiProviderId, modelId: st
         case "deepseek": {
             const { apiKey, apiKeyId } = await requireAiProviderKey(providerId)
             return { model: createDeepSeek({ apiKey })(modelId), apiKeyId, dispose: noop }
+        }
+        case "command-code": {
+            const { createCommandCodeModel } = await import("./command-code")
+            const { model, apiKeyId } = await createCommandCodeModel(modelId, signal)
+            return { model, reasoning: variant && isCommandCodeReasoningLevel(variant) ? variant : undefined, apiKeyId, dispose: noop }
         }
         case "jev":
             throw new AiProviderError("O JEV decide de forma estruturada e não gera texto")

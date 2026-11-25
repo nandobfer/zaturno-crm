@@ -12,11 +12,16 @@ function providerTester(providerId: AiProviderId): IntegrationTester {
         emit("step", `Listando os modelos do ${name}`)
         clearAiCatalogCache()
         try {
-            // A lista de modelos do Go é pública e não prova a chave: confere a chave antes.
+            // As listas de modelos do Go e do Command Code são públicas e não provam a chave: confere a chave antes.
             if (providerId === "opencode-go") {
                 const { verifyOpencodeGoKey } = await import("@/lib/ai/opencode-go")
                 await verifyOpencodeGoKey(signal)
                 emit("success", "Chave aceita pelo OpenCode Go")
+            }
+            if (providerId === "command-code") {
+                const { verifyCommandCodeKey } = await import("@/lib/ai/command-code")
+                await verifyCommandCodeKey(signal)
+                emit("success", "Chave aceita pelo Command Code")
             }
             const models = await listAiModels(providerId, { fresh: true, signal })
             if (models.length === 0) return warnResult(`${name} respondeu, mas sem modelos disponíveis`)
@@ -57,5 +62,6 @@ export const AI_TESTERS = {
     ai_anthropic: providerTester("anthropic"),
     ai_opencode_go: providerTester("opencode-go"),
     ai_deepseek: providerTester("deepseek"),
+    ai_command_code: providerTester("command-code"),
     ai_jev: providerTester("jev"),
 } satisfies Record<string, IntegrationTester>
