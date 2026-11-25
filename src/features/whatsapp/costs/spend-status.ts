@@ -1,6 +1,5 @@
 import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
-import { loggerFor } from "@/lib/logger"
 import { AlertSettings } from "@/lib/db/models/AlertSettings"
 import { WhatsAppCostSettings, type IWhatsAppCostSettings } from "@/lib/db/models/WhatsAppCostSettings"
 import { WhatsAppNumber } from "@/lib/db/models/WhatsAppNumber"
@@ -146,11 +145,7 @@ export interface SpendDecisionState {
 }
 
 const CACHE_MS = 30_000
-const UNLIMITED_GRACE_MS = CACHE_MS
-const CONFIG_RETRY_MS = 5_000
-type UnlimitedSnapshot = { until: number; state: SpendDecisionState }
-type DecisionCacheEntry = { until: number; state: Promise<SpendDecisionState>; unlimited?: UnlimitedSnapshot }
-const cache = new Map<string, DecisionCacheEntry>()
+const cache = new Map<string, { until: number; state: Promise<SpendDecisionState> }>()
 
 /** Sem nenhum limite (plano ilimitado ou sem a feature, empresa e números sem limite): nada a proteger. */
 function unlimitedState(planoNome: string | null): SpendDecisionState {
@@ -175,39 +170,24 @@ function unlimitedState(planoNome: string | null): SpendDecisionState {
  * Estado do gasto para a guarda, guardado na memória do processo por 30 s (rajadas de envio não refazem a agregação).
  * Lê antes só o plano e os limites (leituras baratas): sem nenhum limite, libera sem agregar o consumo — uma falha da
  * agregação ou dos preços só pode negar envios de quem tem algum limite a proteger.
+ * Após a expiração, falha de qualquer leitura não confirma ausência de limite.
  */
 export function spendDecisionState(companyId: string, now = new Date()): Promise<SpendDecisionState> {
     const at = Date.now()
     const cached = cache.get(companyId)
     if (cached && at < cached.until) return cached.state
-    const previous = cached?.unlimited
-    const state = Promise.resolve().then(async (): Promise<SpendDecisionState> => {
-        const [plan, settings] = await Promise.allSettled([loadSpendPlan(companyId, now), loadSpendSettings(companyId)])
-        if (plan.status === "rejected" || settings.status === "rejected") {
-            const err = plan.status === "rejected" ? plan.reason : (settings as PromiseRejectedResult).reason
-            const oneSourceStillUnlimited = plan.status === "fulfilled" ? plan.value.planLimit === null : settings.status === "fulfilled" && !hasLocalLimit(settings.value)
-            const checkedAt = Date.now()
-            if (!previous || checkedAt >= previous.until || !oneSourceStillUnlimited || cache.get(companyId) !== entry) throw err
-            entry.unlimited = previous
-            entry.until = Math.min(checkedAt + CONFIG_RETRY_MS, previous.until)
-            loggerFor({ companyId }).warn({ err }, "[whatsapp] Usando confirmação recente de ausência de limite após falha parcial de leitura")
-            return previous.state
-        }
-        if (plan.value.planLimit === null && !hasLocalLimit(settings.value)) {
-            const unlimited = unlimitedState(plan.value.planoNome)
-            entry.unlimited = { until: at + CACHE_MS + UNLIMITED_GRACE_MS, state: unlimited }
-            return unlimited
-        }
-        const overview = spendOverviewOf(await completeSpendBasis(companyId, now, { ...plan.value, settings: settings.value }))
+    const state = (async (): Promise<SpendDecisionState> => {
+        const [plan, settings] = await Promise.all([loadSpendPlan(companyId, now), loadSpendSettings(companyId)])
+        if (plan.planLimit === null && !hasLocalLimit(settings)) return unlimitedState(plan.planoNome)
+        const overview = spendOverviewOf(await completeSpendBasis(companyId, now, { ...plan, settings }))
         return {
             empresa: overview.empresa,
             numeros: overview.numeros,
             plano: overview.plano,
             forNumber: (numberId: string | null) => overview.numeros.find((item) => item.numeroId === numberId) ?? overview.empresa,
         }
-    })
-    const entry: DecisionCacheEntry = { until: at + CACHE_MS, state }
-    cache.set(companyId, entry)
+    })()
+    cache.set(companyId, { until: at + CACHE_MS, state })
     state.catch(() => {
         if (cache.get(companyId)?.state === state) cache.delete(companyId)
     })

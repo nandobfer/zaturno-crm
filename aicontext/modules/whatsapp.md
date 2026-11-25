@@ -257,10 +257,10 @@ grátis de 1.000 mensagens por número de telefone por mês; utilidade na janela
   memória por 30 s por empresa (invalidado ao salvar o limite): pequena ultrapassagem em rajadas é risco aceito. Falha
   ao ler o estado **nega** o envio com recusa neutra `WHATSAPP_SPEND_UNAVAILABLE` (repetível; detalhe só no log).
   Quando plano, empresa e números não têm limite, a guarda libera após ler a configuração, sem consultar consumo ou preços.
-  Após os 30 s do cache, se só uma das fontes (plano ou configuração local) falhar e a outra confirmar que não tem
-  limite, a guarda pode reutilizar a confirmação de ausência de limites dessa empresa por até mais 30 s no mesmo
-  processo, com nova tentativa de leitura a cada 5 s. O prazo não se renova com falhas. Sem confirmação recente,
-  após invalidar o cache, se ambas falharem ou se a fonte disponível indicar limite, a guarda não usa essa exceção.
+  **Regra em indisponibilidade:** vencidos os 30 s do cache, é preciso confirmar novamente o plano e a configuração
+  local. Se qualquer uma das leituras falhar, a guarda recusa temporariamente mesmo para empresas antes sem limite:
+  a fonte indisponível pode conter um teto recém-configurado, inclusive R$ 0. Não há tolerância extra nem fonte
+  paralela; o próximo envio tenta ler novamente. Isso não altera a exceção para reações.
 - **APIs**: `GET/PUT /api/integrations/meta/pricing` (`integrations.meta.view`/`edit`);
   `GET /api/{slug}/settings/whatsapp/costs` e `.../costs/real` (`settings.whatsapp.costs.view`, `from`/`to`/`numero`;
   número de outra empresa → 404); `PUT .../costs/limits` (`settings.whatsapp.costs.edit`; auditoria

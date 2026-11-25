@@ -45,21 +45,37 @@ beforeEach(() => {
 })
 afterEach(() => vi.useRealTimers())
 
-describe('guarda sem nenhum limite (ZC-45, revisão F1)', () => {
-  it.each(['readSettings', 'readPlan'] as const)('preserva envios após falha parcial em %s só dentro da tolerância', async (source) => {
+describe('guarda sem nenhum limite (ZC-45)', () => {
+  it('recusa após expirar o cache se a configuração local falhar e libera assim que a leitura voltar', async () => {
     expect(await checkSpendGuard(input(company))).toEqual({ allowed: true })
-    mocks[source].mockImplementation(() => { throw new Error('leitura indisponível') })
+    const error = new Error('falha interna na consulta de configuração')
+    mocks.readSettings.mockImplementation(() => { throw error })
+    at(29)
+    expect(await checkSpendGuard(input(company))).toEqual({ allowed: true })
+    expect(mocks.readSettings).toHaveBeenCalledTimes(1)
+    at(30)
+    expect(await checkSpendGuard(input(company))).toEqual({
+      ...unavailable,
+      retryable: true,
+      message: 'Não foi possível conferir o limite de gasto com WhatsApp agora. Tente novamente em instantes.',
+    })
+    expect(mocks.lastError).toBe(error)
+    mocks.readSettings.mockReturnValue(null)
+    expect(await checkSpendGuard(input(company))).toEqual({ allowed: true })
+    expect(mocks.estimate).not.toHaveBeenCalled()
+  })
+
+  it('não reutiliza o plano ilimitado quando a leitura falha após configurar um teto de R$ 0', async () => {
+    mocks.plan.beneficios = [{ feature: 'gasto_whatsapp_mes', valor: null }]
+    expect(await checkSpendGuard(input(company))).toEqual({ allowed: true })
+    mocks.plan.beneficios = [{ feature: 'gasto_whatsapp_mes', valor: 0 }]
+    mocks.readPlan.mockRejectedValueOnce(new Error('plano indisponível'))
     at(31)
-    expect(await checkSpendGuard(input(company))).toEqual({ allowed: true })
-    expect(mocks[source]).toHaveBeenCalledTimes(2)
-    at(35)
-    expect(await checkSpendGuard(input(company))).toEqual({ allowed: true })
-    expect(mocks[source]).toHaveBeenCalledTimes(2)
-    at(59)
-    expect(await checkSpendGuard(input(company))).toEqual({ allowed: true })
-    at(60)
     expect(await checkSpendGuard(input(company))).toMatchObject(unavailable)
     expect(mocks.estimate).not.toHaveBeenCalled()
+
+    mocks.estimate.mockResolvedValue({ totalMicros: 0, porNumero: {} })
+    expect(await checkSpendGuard(input(company))).toMatchObject({ allowed: false, code: 'PLAN_LIMIT_REACHED', retryable: false })
   })
 
   it.each(['sem confirmação', 'cache invalidado', 'plano com teto zero', 'número com teto', 'ambas as fontes indisponíveis'])('não libera por falha de leitura: %s', async (scenario) => {
