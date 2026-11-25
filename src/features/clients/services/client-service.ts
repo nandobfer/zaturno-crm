@@ -417,8 +417,14 @@ export async function updateClient(ctx: CompanyContext, clientId: string, update
     // Pessoa física não tem nome fantasia.
     if (tipoPessoa === "pf") next.nomeFantasia = null
     // Razão social que é cópia da fantasia (marcada na gravação, `razaoSocialDaFantasia`) acompanha a fantasia enquanto
-    // a própria razão social não vem trocada. Razão social igual à fantasia sem a marca é dado real e nunca é tocada.
-    const followsFantasia = tipoPessoa === "pj" && current.razaoSocialDaFantasia === true && (input.razaoSocial === undefined || input.razaoSocial === current.razaoSocial)
+    // a própria razão social não vem trocada. O formulário reenvia a cópia já resolvida (razão social = fantasia nova),
+    // que também conta como não trocada. Razão social igual à fantasia sem a marca é dado real e nunca é tocada.
+    const fantasiaFinal = ((input.nomeFantasia !== undefined ? input.nomeFantasia : current.nomeFantasia) ?? "").trim()
+    const razaoInformada = input.razaoSocial?.trim()
+    const followsFantasia =
+        tipoPessoa === "pj" &&
+        current.razaoSocialDaFantasia === true &&
+        (razaoInformada === undefined || razaoInformada === current.razaoSocial || (razaoInformada !== "" && razaoInformada === fantasiaFinal))
     if (followsFantasia) next.razaoSocial = ""
     const nameIssues = clientNameIssues(next)
     if (nameIssues.length) {

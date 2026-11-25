@@ -309,6 +309,20 @@ describe('regras de cliente', () => {
       expect(mocks.client.updateOne.mock.calls[0]![1].$set).toMatchObject({ razaoSocial: 'Loja X Comércio Ltda', nomeFantasia: 'Loja Y', razaoSocialDaFantasia: false })
     })
 
+    it('PATCH com o payload do formulário (razão = fantasia nova): a marca de cópia se mantém em renomeações seguidas', async () => {
+      const copia = (nome: string) => stored({ documento: null, tipoPessoa: 'pj', razaoSocial: nome, nomeFantasia: nome, razaoSocialDaFantasia: true })
+      for (const [de, para] of [['Loja X', 'Loja Y'], ['Loja Y', 'Loja Z']] as const) {
+        mocks.client.updateOne.mockClear()
+        mocks.client.findOne.mockReturnValue(copia(de))
+        // O resolver do formulário já resolve a razão social vazia para a fantasia nova.
+        await updateClient(companyCtx(['gerente']), 'c0000000000000000000000c', { razaoSocial: para, nomeFantasia: para }).catch(() => undefined)
+        const $set = mocks.client.updateOne.mock.calls[0]![1].$set
+        expect($set).toMatchObject({ razaoSocial: para, nomeFantasia: para })
+        // Marca não é regravada: continua `true` para a próxima renomeação.
+        expect($set).not.toHaveProperty('razaoSocialDaFantasia')
+      }
+    })
+
     it('PATCH: razão social igual à fantasia sem a marca de cópia (cliente antigo, com CNPJ) não muda ao renomear a fantasia', async () => {
       mocks.client.findOne.mockReturnValue(stored({ razaoSocial: 'ACME', nomeFantasia: 'ACME' }))
       await updateClient(companyCtx(['gerente']), 'c0000000000000000000000c', { razaoSocial: 'ACME', nomeFantasia: 'Acme Store' }).catch(() => undefined)

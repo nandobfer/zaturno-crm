@@ -43,7 +43,8 @@ Tudo é dado de negócio da empresa: toda consulta filtra por `companyId` resolv
     ordenação, funil, conversas, campanhas, propostas). Fantasia como único nome: mínimo de 2 caracteres.
     A cópia é **marcada** no cliente (`razaoSocialDaFantasia: true`, gravado no cadastro, no `PATCH` e na importação
     quando a razão social vem vazia): a edição abre a Razão social vazia e o `PATCH` que renomeia a fantasia sem
-    trocar a razão social renomeia também o cliente; informar uma razão social tira a marca. Razão social igual à
+    trocar a razão social renomeia também o cliente, quantas vezes for (a razão social reenviada igual à fantasia nova,
+    como o formulário faz, conta como não trocada); informar uma razão social diferente tira a marca. Razão social igual à
     fantasia **sem** a marca (clientes antigos, digitada pela pessoa ou da fonte) é dado real e nunca muda com a fantasia.
     Regra pura em `utils/client-name.ts` (`clientNameIssues`), usada pelo schema, pelo `PATCH` e pela
     importação.
