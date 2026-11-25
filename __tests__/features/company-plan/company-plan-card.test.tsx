@@ -22,6 +22,7 @@ const data = (over: Record<string, unknown> = {}) => ({
   desde: '2026-11-22T15:00:00.000Z',
   descontinuadoAte: null,
   opcoes: [{ id: 'lua', nome: 'Lua', ativo: true }, { id: 'terra', nome: 'Terra', ativo: true }],
+  gastoWhatsApp: { limite: null, usado: null },
   ...over,
 })
 
@@ -33,6 +34,18 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
+})
+
+describe('ZC-45: gasto com WhatsApp no card do plano', () => {
+  it('mostra o gasto do ciclo e o limite do plano, ou "ilimitado"', () => {
+    mocks.admin.mockReturnValue({ data: data({ gastoWhatsApp: { limite: 500, usado: 123.45 } }), isLoading: false, isError: false, refetch: vi.fn() })
+    const { unmount } = render(<CompanyPlanCard companyId="c1" canEdit />)
+    expect(screen.getByTestId('company-plan-whatsapp-spend').textContent?.replace(/\s/g, ' ')).toBe('Gasto com WhatsApp no ciclo: R$ 123,45 de R$ 500,00')
+    unmount()
+    mocks.admin.mockReturnValue({ data: data({ gastoWhatsApp: { limite: null, usado: 0 } }), isLoading: false, isError: false, refetch: vi.fn() })
+    render(<CompanyPlanCard companyId="c1" canEdit />)
+    expect(screen.getByTestId('company-plan-whatsapp-spend').textContent).toContain('(ilimitado)')
+  })
 })
 
 describe('plano da empresa na administração (ZC-12)', () => {

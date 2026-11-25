@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   recipientExists: vi.fn(),
   complete: vi.fn(),
   logError: vi.fn(),
+  sentUpdateMany: vi.fn(),
 }))
 
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: mocks.logError }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
@@ -36,6 +37,7 @@ vi.mock('@/lib/db/models/CampaignRecipient', () => ({ CampaignRecipient: { exist
 vi.mock('@/features/conversations/services/conversation-events', () => ({ publishToConversation: mocks.publishToConversation, recordConversationEvent: mocks.recordConversationEvent }))
 vi.mock('@/features/proposals/services/proposal-send-service', () => ({ applyProposalDeliveryStatus: mocks.proposal }))
 vi.mock('@/features/funnel/services/quote-send-service', () => ({ applyQuoteDeliveryStatus: mocks.quote }))
+vi.mock('@/lib/db/models/WhatsAppSentMessage', () => ({ WhatsAppSentMessage: { updateMany: mocks.sentUpdateMany } }))
 
 import { ADVANCES_FROM, applyStatusEvent } from '@/features/whatsapp/status/message-status-service'
 
@@ -57,6 +59,31 @@ beforeEach(() => {
   mocks.recipientExists.mockResolvedValue(null)
   mocks.recipientUpdateOne.mockResolvedValue({ modifiedCount: 1 })
   mocks.complete.mockResolvedValue(undefined)
+  mocks.sentUpdateMany.mockResolvedValue({ modifiedCount: 1 })
+})
+
+describe('ZC-45: registro de custo (whatsapp_sent_messages)', () => {
+  it('status só avança e o primeiro pricing grava a cobrança em todas as empresas do número', async () => {
+    const OTHER = new Types.ObjectId()
+    mocks.companies = [{ companyId: COMPANY }, { companyId: OTHER }]
+    await applyStatusEvent({ ...event('delivered'), pricing: { billable: true, category: 'marketing', type: 'regular' } })
+    const [statusCall, pricingCall] = mocks.sentUpdateMany.mock.calls as Array<[Record<string, unknown>, { $set: Record<string, unknown> }]>
+    expect(statusCall[0]).toMatchObject({ companyId: { $in: [COMPANY, OTHER] }, providerMessageId: 'wamid.OUT', status: { $in: ['enviada'] } })
+    expect(statusCall[1]).toEqual({ $set: { status: 'entregue' } })
+    expect(pricingCall[0]).toMatchObject({ cobranca: null, providerMessageId: 'wamid.OUT' })
+    expect(pricingCall[1]).toEqual({ $set: { cobranca: { categoria: 'MARKETING', cobravel: true, tipo: 'regular' } } })
+  })
+
+  it('lida não volta para entregue: só parte de enviada/entregue', async () => {
+    await applyStatusEvent(event('read'))
+    expect(mocks.sentUpdateMany).toHaveBeenCalledWith(expect.objectContaining({ status: { $in: ['enviada', 'entregue'] } }), { $set: { status: 'lida' } })
+    expect(mocks.sentUpdateMany).toHaveBeenCalledTimes(1)
+  })
+
+  it('falha ao gravar o registro de custo não derruba o webhook', async () => {
+    mocks.sentUpdateMany.mockRejectedValue(new Error('banco indisponível'))
+    expect(await applyStatusEvent(event('delivered'))).toBe('updated')
+  })
 })
 
 describe('ADVANCES_FROM', () => {
@@ -78,9 +105,9 @@ describe('applyStatusEvent', () => {
     expect(mocks.quote).toHaveBeenCalledWith(expect.objectContaining({ _id: MESSAGE._id, status: 'entregue' }))
   })
 
-  it('ZC-37: o primeiro status com pricing grava a cobrança no destinatário da campanha (categoria em maiúsculas)', async () => {
+  it('ZC-37/ZC-45: o primeiro status com pricing grava a cobrança (com o tipo) no destinatário da campanha (categoria em maiúsculas)', async () => {
     await applyStatusEvent({ ...event('delivered'), pricing: { billable: true, category: 'marketing', pricingModel: 'PMP', type: 'regular' } })
-    expect(mocks.recipientUpdateOne).toHaveBeenCalledWith({ companyId: COMPANY, providerMessageId: 'wamid.OUT', cobranca: null }, { $set: { cobranca: { categoria: 'MARKETING', cobravel: true } } })
+    expect(mocks.recipientUpdateOne).toHaveBeenCalledWith({ companyId: COMPANY, providerMessageId: 'wamid.OUT', cobranca: null }, { $set: { cobranca: { categoria: 'MARKETING', cobravel: true, tipo: 'regular' } } })
     mocks.recipientUpdateOne.mockClear()
     await applyStatusEvent({ ...event('read'), pricing: null })
     expect(mocks.recipientUpdateOne).not.toHaveBeenCalled()

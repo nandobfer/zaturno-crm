@@ -13,7 +13,13 @@ const mocks = vi.hoisted(() => ({
   recordAudit: vi.fn(),
   conversationUpdateOne: vi.fn(),
   take: vi.fn(),
+  spendState: vi.fn(),
 }))
+
+const spend = (empresa: Record<string, unknown>, planoLimite: number | null = null) => {
+  const state = { escopo: 'empresa', numeroId: null, consumo: 0, limites: { plano: planoLimite, empresa: null, numero: null }, atingido: false, aoAtingir: 'so_avisar', acaoEfetiva: 'so_avisar', ...empresa }
+  return { empresa: state, numeros: [], plano: { nome: 'Lua', limite: planoLimite }, forNumber: () => state }
+}
 
 const chain = (value: unknown) => {
   const query = { select: () => query, sort: () => query, limit: () => query, lean: () => Promise.resolve(typeof value === 'function' ? (value as () => unknown)() : value) }
@@ -31,6 +37,8 @@ function inScope(filter: unknown, doc: Record<string, unknown>): boolean {
   })
 }
 
+// Guarda real de gasto (ZC-45); só o estado dos limites é dublado.
+vi.mock('@/features/whatsapp/costs/spend-status', () => ({ spendDecisionState: mocks.spendState }))
 vi.mock('@/features/clients/services/client-contact', () => ({ touchClientContact: vi.fn(async () => undefined) }))
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), logger: { warn: vi.fn(), info: vi.fn() }, loggerFor: () => ({ info: vi.fn(), warn: vi.fn() }) }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn(), AcaoAuditoria: {}, logAuditAction: vi.fn() }))
@@ -90,6 +98,28 @@ beforeEach(() => {
   mocks.messageFindOneAndUpdate.mockImplementation((_f: unknown, update: { $set: Record<string, unknown> }) => ({ _id: 'e0000000000000000000000e', direcao: 'saida', autor: 'usuario', tipo: 'text', conteudo: {}, enviadaEm: new Date(), ...(mocks.messageCreate.mock.calls[0]?.[0] ?? {}), ...update.$set }))
   mocks.conversationFindOneAndUpdate.mockImplementation((_f: unknown, update: { $set: Record<string, unknown> }) => ({ ...mocks.conversation, ...update.$set }))
   mocks.sendOutbound.mockResolvedValue({ status: 'sent', providerMessageId: 'wamid.G' })
+  mocks.spendState.mockResolvedValue(spend({}))
+})
+
+describe('ZC-45: limite de gasto com WhatsApp no atendimento manual', () => {
+  it('empresa em "Bloquear todos os envios" com o limite atingido: 409 antes de criar a mensagem e sem tocar na Meta', async () => {
+    mocks.spendState.mockResolvedValue(spend({ consumo: 100, limites: { plano: null, empresa: 100, numero: null }, atingido: true, aoAtingir: 'bloquear_todos', acaoEfetiva: 'bloquear_todos' }))
+    await expect(sendMessage(companyCtx(['gerente']), CONV, text)).rejects.toMatchObject({ status: 409, code: 'WHATSAPP_SPEND_LIMIT', message: 'O limite mensal de gasto com WhatsApp da empresa foi atingido.' })
+    expect(mocks.messageCreate).not.toHaveBeenCalled()
+    expect(mocks.sendOutbound).not.toHaveBeenCalled()
+  })
+
+  it('"Bloquear templates" deixa a resposta de texto na janela sair', async () => {
+    mocks.spendState.mockResolvedValue(spend({ consumo: 100, limites: { plano: null, empresa: 100, numero: null }, atingido: true, aoAtingir: 'bloquear_templates', acaoEfetiva: 'bloquear_templates' }))
+    await sendMessage(companyCtx(['gerente']), CONV, text)
+    expect(mocks.sendOutbound).toHaveBeenCalledWith(expect.objectContaining({ origem: 'manual' }))
+  })
+
+  it('limite do plano atingido com a empresa em "Só avisar": bloqueia com PLAN_LIMIT_REACHED (R3)', async () => {
+    mocks.spendState.mockResolvedValue(spend({ consumo: 50, atingido: true, acaoEfetiva: 'bloquear_todos' }, 50))
+    await expect(sendMessage(companyCtx(['gerente']), CONV, text)).rejects.toMatchObject({ status: 409, code: 'PLAN_LIMIT_REACHED' })
+    expect(mocks.sendOutbound).not.toHaveBeenCalled()
+  })
 })
 
 describe('responder conversa assumida por outra pessoa', () => {

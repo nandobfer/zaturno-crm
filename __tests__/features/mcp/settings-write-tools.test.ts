@@ -267,7 +267,8 @@ describe('ZC-28: caminho feliz pelo mesmo serviço da tela', () => {
       return { ok: true }
     })
     const { ACTIVE_ALERT_TYPES, ALERT_TYPE_DEFS } = await import('@/features/alerts/constants')
-    const tipos = Object.fromEntries(ACTIVE_ALERT_TYPES.map((tipo) => [tipo, { ligado: true, prazo: ALERT_TYPE_DEFS[tipo].min ?? 1 }]))
+    // O custo do WhatsApp (ZC-45) tem configuração própria e é opcional no corpo (ausente = mantém o gravado).
+    const tipos = Object.fromEntries(ACTIVE_ALERT_TYPES.filter((tipo) => tipo !== 'custo_whatsapp').map((tipo) => [tipo, { ligado: true, prazo: ALERT_TYPE_DEFS[tipo].min ?? 1 }]))
     const outcome = await call('configuracoes_alertas_salvar', { tipos })
     expect(outcome.ok, outcome.text).toBe(true)
     expect(mocks.saveAlertSettings).toHaveBeenCalledTimes(1)

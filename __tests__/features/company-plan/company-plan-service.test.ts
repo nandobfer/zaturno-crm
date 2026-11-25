@@ -16,6 +16,7 @@ vi.mock('@/lib/db/models/Company', () => ({ get Company() { return mocks.compani
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn() }) }))
 vi.mock('@/features/company-plan/services/plan-events', () => ({ publishCompanyPlanChanged: mocks.publish }))
+vi.mock('@/features/whatsapp/costs/spend-status', () => ({ spendCycleUsage: vi.fn(async () => 0) }))
 vi.mock('@/lib/db/models/BillingSubscription', () => ({
   BillingSubscription: { findOne: () => ({ select: () => ({ lean: async () => mocks.subscription }) }) },
 }))

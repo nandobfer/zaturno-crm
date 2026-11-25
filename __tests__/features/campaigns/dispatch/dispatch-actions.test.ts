@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   discard: vi.fn(),
 }))
 
+vi.mock('@/features/whatsapp/costs/spend-guard', () => ({ assertSpendAllows: vi.fn(async () => undefined), checkSpendGuard: vi.fn(async () => ({ allowed: true })) }))
 vi.mock('@/features/company-plan/services/plan-limits', () => planLimitsMock())
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))

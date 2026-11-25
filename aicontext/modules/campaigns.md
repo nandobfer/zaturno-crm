@@ -451,6 +451,13 @@ no Mongo (`disparo.lease`, 2 min; solto só pelo dono):
    fora sem nenhum envio bom no ciclo → **limitação**, para no ciclo sem gastar tentativa; falha
    repetível do destinatário → nova tentativa com espera exponencial (1, 2, 4… até 30 min) até 5
    tentativas; o resto (inclusive o resultado incerto `SEND_OUTCOME_UNKNOWN`) → `falha` com o motivo.
+9. **Limite de gasto com WhatsApp (ZC-45)**: envio recusado pela guarda de `sendOutbound` com `WHATSAPP_SPEND_LIMIT`
+   (limite da empresa ou do número em "Pausar campanhas", "Bloquear templates" ou "Bloquear todos os envios") → pausa
+   automática `LIMITE_GASTO`; `PLAN_LIMIT_REACHED` (limite de gasto do plano) → pausa `PLAN_LIMIT_GASTO`. Retomada
+   manual. "Aprovar", "Disparar agora" e "Retomar" conferem antes (`assertSpendAllows`) e respondem 409 (no plano,
+   `PLAN_LIMIT_REACHED` com o diálogo do plano). O registro de custo de cada envio leva `origem: "campanha"` e a
+   categoria do template da campanha (`whatsapp.md`, "Custos do WhatsApp"); `CampaignRecipient.cobranca` passa a guardar
+   também o `tipo` da Meta.
 
 Entrega/leitura/falha depois do envio chegam pelo webhook (`whatsapp.md`, "Status"). Progresso
 (`progressByCampaign`) é contado nos destinatários (total, pendentes, enviando, enviados, entregues,

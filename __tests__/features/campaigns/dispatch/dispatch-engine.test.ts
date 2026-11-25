@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   publish: vi.fn(),
 }))
 
+vi.mock('@/lib/db/models/WhatsAppSentMessage', () => ({ WhatsAppSentMessage: { updateMany: vi.fn(async () => ({ modifiedCount: 0 })) } }))
 vi.mock('@/features/company-plan/services/plan-limits', () => planLimitsMock())
 vi.mock('@/features/campaigns/dispatch/plan-quota', () => campaignPlanQuotaMock())
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
@@ -119,7 +120,7 @@ describe('motor de disparo de campanhas', () => {
     await tick('nova-instancia')
     expect(mocks.applyRecipientSent).toHaveBeenCalledOnce()
     expect(mocks.sendOutbound).not.toHaveBeenCalled()
-    expect(recipientsByStatus('lida')).toEqual([expect.objectContaining({ _id: id, providerMessageId: 'wamid.aceito', enviadoEm: acceptedAt, entregueEm: deliveredAt, lidaEm: NOW, cobranca: { categoria: 'MARKETING', cobravel: true } })])
+    expect(recipientsByStatus('lida')).toEqual([expect.objectContaining({ _id: id, providerMessageId: 'wamid.aceito', enviadoEm: acceptedAt, entregueEm: deliveredAt, lidaEm: NOW, cobranca: { categoria: 'MARKETING', cobravel: true, tipo: 'regular' } })])
     expect(stored().status).toBe('concluida')
   })
   it('retoma após interrupção entre o aceite persistido e a gravação do destinatário, sem reenviar', async () => {
