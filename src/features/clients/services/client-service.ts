@@ -17,7 +17,7 @@ import { documentMatchesTipo, documentTipoMessage, type ClientData, type ClientL
 import type { ClientAddressDto, ClientDetailDto, ClientListItemDto, ClientListResponse, ContactDto } from "../types"
 import { PURCHASE_STATUSES, PURCHASE_TAGS, purchaseTagCondition, purchaseTags, type PurchaseProfile } from "../constants"
 import { clientTipoPessoa } from "../utils/document"
-import { clientNameIssues, resolveClientName } from "../utils/client-name"
+import { clientNameIssues, nameFromFantasia, resolveClientName } from "../utils/client-name"
 import { normalizePhone } from "../utils/phone"
 import { buildClientSearch } from "../utils/search"
 import { BOLSAO_SELLER_FILTER, bolsaoTransition } from "../utils/client-bolsao"
@@ -84,6 +84,7 @@ export function toListItem(client: IClient, maps: NameMaps, columns: readonly st
         campos: Object.fromEntries(columns.filter((chave) => chave in stored).map((chave) => [chave, stored[chave]!])),
         documento: client.documento ?? null,
         razaoSocial: client.razaoSocial,
+        razaoSocialDaFantasia: client.razaoSocialDaFantasia === true,
         nomeFantasia: client.nomeFantasia ?? null,
         cidade: client.cidade ?? "",
         uf: client.uf ?? "",
@@ -331,6 +332,7 @@ export async function createClient(ctx: CompanyContext, input: ClientData): Prom
         documento: input.documento ?? null,
         tipoPessoa: input.tipoPessoa,
         razaoSocial: input.razaoSocial,
+        razaoSocialDaFantasia: input.razaoSocialDaFantasia,
         nomeFantasia: input.nomeFantasia || null,
         cidade: input.cidade,
         uf: input.uf,
@@ -414,14 +416,15 @@ export async function updateClient(ctx: CompanyContext, clientId: string, update
     if (!documentMatchesTipo(next.documento, tipoPessoa)) throw fieldDomainError(400, documentTipoMessage(tipoPessoa), "INVALID_DOCUMENT", "documento")
     // Pessoa física não tem nome fantasia.
     if (tipoPessoa === "pf") next.nomeFantasia = null
+    // Razão social que é cópia da fantasia (marcada na gravação, `razaoSocialDaFantasia`) acompanha a fantasia enquanto
+    // a própria razão social não vem trocada. Razão social igual à fantasia sem a marca é dado real e nunca é tocada.
+    const followsFantasia = tipoPessoa === "pj" && current.razaoSocialDaFantasia === true && (input.razaoSocial === undefined || input.razaoSocial === current.razaoSocial)
+    if (followsFantasia) next.razaoSocial = ""
     const nameIssues = clientNameIssues(next)
     if (nameIssues.length) {
         throw new DomainError(400, nameIssues[0]!.message, "INVALID_CLIENT_NAME", { fieldErrors: nameIssues.map((issue) => ({ field: issue.field, reason: issue.message })) })
     }
-    // Razão social que é cópia da fantasia (PJ cadastrada só com a fantasia) acompanha a fantasia renomeada,
-    // salvo quando a própria razão social vem trocada.
-    const copiedName = tipoPessoa === "pj" && Boolean(current.nomeFantasia) && current.razaoSocial === current.nomeFantasia
-    if (copiedName && input.nomeFantasia !== undefined && (input.razaoSocial === undefined || input.razaoSocial === current.razaoSocial)) next.razaoSocial = ""
+    const razaoSocialDaFantasia = nameFromFantasia(next)
     // Pessoa jurídica sem razão social: a fantasia é o nome gravado.
     next.razaoSocial = resolveClientName(next)
     if (input.filialId !== undefined || input.vendedorId !== undefined) {
@@ -445,6 +448,7 @@ export async function updateClient(ctx: CompanyContext, clientId: string, update
     }
     if (input.nomeFantasia !== undefined || next.nomeFantasia === null) $set.nomeFantasia = next.nomeFantasia || null
     if (input.razaoSocial !== undefined || next.razaoSocial !== current.razaoSocial) $set.razaoSocial = next.razaoSocial
+    if (razaoSocialDaFantasia !== (current.razaoSocialDaFantasia === true)) $set.razaoSocialDaFantasia = razaoSocialDaFantasia
     try {
         await Client.updateOne({ _id: current._id, companyId: ctx.companyId }, { $set, ...historyPush, _auditContext: createAuditContext(ctx.auth.authId) })
     } catch (error) {

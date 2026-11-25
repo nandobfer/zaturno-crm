@@ -8,7 +8,7 @@ import { PORTFOLIO_ALERTS, PORTFOLIO_ORDERS, PORTFOLIO_VIEWS } from "@/features/
 import { REPURCHASE_STATUSES } from "@/features/garimpeiro/constants"
 import { IMPORTANCE_LEVELS } from "@/features/client-importance/constants"
 import { hasEmoji } from "@/lib/text/emoji"
-import { CLIENT_NAME_MIN, clientNameIssues, resolveClientName } from "./utils/client-name"
+import { CLIENT_NAME_MIN, clientNameIssues, nameFromFantasia, resolveClientName } from "./utils/client-name"
 
 /** Schemas de clientes, contatos e memórias — os MESMOS na API e nos formulários (pt-BR). */
 
@@ -225,6 +225,7 @@ function buildClientInputSchema({ exigeFilial }: { exigeFilial: boolean }) {
                 ...value,
                 documento: value.documento ? normalizeDocument(value.documento) : null,
                 razaoSocial: resolveClientName({ tipoPessoa: value.tipoPessoa, razaoSocial: value.razaoSocial, nomeFantasia }),
+                razaoSocialDaFantasia: nameFromFantasia({ tipoPessoa: value.tipoPessoa, razaoSocial: value.razaoSocial, nomeFantasia }),
                 nomeFantasia,
             }
         })

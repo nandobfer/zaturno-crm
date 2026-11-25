@@ -318,7 +318,8 @@ describe('POST /api/{slug}/clients/import', () => {
     const [nova, existente] = ops.map((op) => op.updateOne)
     expect(nova!.filter).toEqual({ companyId: expect.anything(), _id: expect.anything() })
     expect(nova!.filter).not.toHaveProperty('documento')
-    expect(nova!.update.$set).toMatchObject({ razaoSocial: 'Padaria do Bairro', nomeFantasia: 'Padaria do Bairro', tipoPessoa: 'pj' })
+    expect(nova!.update.$set).toMatchObject({ razaoSocial: 'Padaria do Bairro', nomeFantasia: 'Padaria do Bairro', tipoPessoa: 'pj', razaoSocialDaFantasia: true })
+    expect(existente!.update.$set).toMatchObject({ razaoSocialDaFantasia: false })
     expect(nova!.update.$setOnInsert).toMatchObject({ documento: null })
     expect(String(existente!.filter._id)).toBe('64b0000000000000000000aa')
     // Os dois contatos da padaria vão para o mesmo cliente novo.

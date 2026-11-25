@@ -223,14 +223,14 @@ describe('regras de cliente', () => {
       const res = await createRoute(post({ ...input, documento: '' }), params())
       expect(res.status).toBe(201)
       expect(mocks.client.exists).not.toHaveBeenCalledWith(expect.objectContaining({ documento: expect.anything() }))
-      expect(mocks.client.last).toMatchObject({ companyId: IDS.companyA, documento: null, tipoPessoa: 'pj', razaoSocial: 'Transportes Exemplo' })
+      expect(mocks.client.last).toMatchObject({ companyId: IDS.companyA, documento: null, tipoPessoa: 'pj', razaoSocial: 'Transportes Exemplo', razaoSocialDaFantasia: false })
     })
 
     it('POST: PJ só com nome fantasia grava a fantasia como razão social', async () => {
       mocks.requireCompany.mockResolvedValue(companyCtx(['gerente']))
       const res = await createRoute(post({ ...input, documento: null, razaoSocial: '', nomeFantasia: 'Padaria do Bairro' }), params())
       expect(res.status).toBe(201)
-      expect(mocks.client.last).toMatchObject({ documento: null, razaoSocial: 'Padaria do Bairro', nomeFantasia: 'Padaria do Bairro' })
+      expect(mocks.client.last).toMatchObject({ documento: null, razaoSocial: 'Padaria do Bairro', nomeFantasia: 'Padaria do Bairro', razaoSocialDaFantasia: true })
     })
 
     it('POST: PF sem CPF exige só o nome completo', async () => {
@@ -298,14 +298,23 @@ describe('regras de cliente', () => {
     })
 
     it('PATCH: PJ cadastrada só com a fantasia — renomear a fantasia renomeia o cliente; trocar a razão social a desliga da fantasia', async () => {
-      mocks.client.findOne.mockReturnValue(stored({ documento: null, tipoPessoa: 'pj', razaoSocial: 'Loja X', nomeFantasia: 'Loja X' }))
+      mocks.client.findOne.mockReturnValue(stored({ documento: null, tipoPessoa: 'pj', razaoSocial: 'Loja X', nomeFantasia: 'Loja X', razaoSocialDaFantasia: true }))
       // O formulário ou a API reenviam a razão social copiada sem mudança.
       await updateClient(companyCtx(['gerente']), 'c0000000000000000000000c', { razaoSocial: 'Loja X', nomeFantasia: 'Loja Y' }).catch(() => undefined)
       expect(mocks.client.updateOne.mock.calls[0]![1].$set).toMatchObject({ razaoSocial: 'Loja Y', nomeFantasia: 'Loja Y' })
+      expect(mocks.client.updateOne.mock.calls[0]![1].$set).not.toHaveProperty('razaoSocialDaFantasia')
 
       mocks.client.updateOne.mockClear()
       await updateClient(companyCtx(['gerente']), 'c0000000000000000000000c', { razaoSocial: 'Loja X Comércio Ltda', nomeFantasia: 'Loja Y' }).catch(() => undefined)
-      expect(mocks.client.updateOne.mock.calls[0]![1].$set).toMatchObject({ razaoSocial: 'Loja X Comércio Ltda', nomeFantasia: 'Loja Y' })
+      expect(mocks.client.updateOne.mock.calls[0]![1].$set).toMatchObject({ razaoSocial: 'Loja X Comércio Ltda', nomeFantasia: 'Loja Y', razaoSocialDaFantasia: false })
+    })
+
+    it('PATCH: razão social igual à fantasia sem a marca de cópia (cliente antigo, com CNPJ) não muda ao renomear a fantasia', async () => {
+      mocks.client.findOne.mockReturnValue(stored({ razaoSocial: 'ACME', nomeFantasia: 'ACME' }))
+      await updateClient(companyCtx(['gerente']), 'c0000000000000000000000c', { razaoSocial: 'ACME', nomeFantasia: 'Acme Store' }).catch(() => undefined)
+      const $set = mocks.client.updateOne.mock.calls[0]![1].$set
+      expect($set).toMatchObject({ razaoSocial: 'ACME', nomeFantasia: 'Acme Store' })
+      expect($set).not.toHaveProperty('razaoSocialDaFantasia')
     })
 
     it('PATCH: apagar a razão social da PJ usa a fantasia; sem as duas, 400 nos dois campos', async () => {

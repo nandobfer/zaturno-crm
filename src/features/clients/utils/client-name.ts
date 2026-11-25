@@ -39,6 +39,11 @@ export function clientNameIssues(input: ClientNameInput): ClientNameIssue[] {
     return []
 }
 
+/** A `razaoSocial` gravada é a cópia da fantasia (PJ sem razão social informada): marca `razaoSocialDaFantasia`. */
+export function nameFromFantasia(input: ClientNameInput): boolean {
+    return input.tipoPessoa === "pj" && !clean(input.razaoSocial) && Boolean(clean(input.nomeFantasia))
+}
+
 /** `razaoSocial` gravada: a informada ou, na pessoa jurídica sem ela, o nome fantasia. */
 export function resolveClientName(input: ClientNameInput): string {
     const razao = clean(input.razaoSocial)

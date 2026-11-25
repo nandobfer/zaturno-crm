@@ -179,7 +179,7 @@ export function ClientFormDialog({ open, onOpenChange, client, onCreated, initia
                 tipoPessoa: client.tipoPessoa,
                 documento: client.documento ?? "",
                 // PJ cadastrada só com a fantasia: a razão social gravada é cópia dela e abre vazia (renomear a fantasia renomeia o cliente).
-                razaoSocial: client.tipoPessoa === "pj" && !client.externo && client.nomeFantasia && client.razaoSocial === client.nomeFantasia ? "" : client.razaoSocial,
+                razaoSocial: client.razaoSocialDaFantasia && !client.externo ? "" : client.razaoSocial,
                 nomeFantasia: client.nomeFantasia,
                 cidade: client.cidade,
                 uf: (client.uf || "") as ClientInput["uf"],
@@ -225,8 +225,9 @@ export function ClientFormDialog({ open, onOpenChange, client, onCreated, initia
 
     const submit = form.handleSubmit(async (data) => {
         if (client) {
-            const { tipoPessoa, contatos: _contatos, motivoFilial, ...base } = data
+            const { tipoPessoa, contatos: _contatos, razaoSocialDaFantasia: _copia, motivoFilial, ...base } = data
             void _contatos
+            void _copia
             // O tipo só vai quando pode mudar (cliente sem documento); com documento, o servidor recusaria a troca.
             const rest = lockIdentity ? base : { ...base, tipoPessoa }
             // Grava os dados com a filial atual e depois troca a filial (com o motivo): a nova pode ficar

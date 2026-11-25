@@ -22,7 +22,7 @@ import { buildTemplateWorkbook, cellText, type TemplateColumn } from "@/features
 import { documentKind, normalizeDocument } from "../utils/document"
 import { normalizeLandline, normalizePhone } from "../utils/phone"
 import { clientAddressSchema, clientEmailSchema, documentMatchesTipo } from "../schemas"
-import { clientNameIssues, resolveClientName } from "../utils/client-name"
+import { clientNameIssues, nameFromFantasia, resolveClientName } from "../utils/client-name"
 import { getEntitySource } from "@/features/data-sources/services/data-source-service"
 import { buildClientSearch, normalizeSearch } from "../utils/search"
 import { portfolioPush } from "./client-portfolio-store"
@@ -71,6 +71,8 @@ export interface ClientImportRowData {
     tipoPessoa: "pf" | "pj" | null
     /** Nome gravado: a razão social ou, na pessoa jurídica sem ela, o nome fantasia. */
     razaoSocial: string
+    /** `razaoSocial` é a cópia da fantasia (marca `razaoSocialDaFantasia` no cliente). */
+    razaoSocialDaFantasia: boolean
     nomeFantasia: string | null
     cidade: string
     uf: string
@@ -166,6 +168,7 @@ function readRow(row: RawImportRow, fieldColumns: readonly CustomFieldColumn[]):
         documento,
         tipoPessoa,
         razaoSocial: tipoPessoa ? resolveClientName({ tipoPessoa, razaoSocial, nomeFantasia }) : razaoSocial,
+        razaoSocialDaFantasia: tipoPessoa ? nameFromFantasia({ tipoPessoa, razaoSocial, nomeFantasia }) : false,
         nomeFantasia,
         cidade: cellText(row, "cidade"),
         uf: cellText(row, "uf").toUpperCase(),
@@ -377,6 +380,7 @@ export async function importClients(ctx: CompanyContext, rows: RawImportRow[], a
             ? { ...audit }
             : {
                   razaoSocial: first.dados.razaoSocial,
+                  razaoSocialDaFantasia: first.dados.razaoSocialDaFantasia,
                   tipoPessoa: first.dados.tipoPessoa,
                   // Pessoa física não tem nome fantasia.
                   nomeFantasia: first.dados.tipoPessoa === "pf" ? null : first.dados.nomeFantasia,

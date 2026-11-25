@@ -171,6 +171,11 @@ const clientSchema = new Schema(
             maxlength: [200, "Razão social não pode exceder 200 caracteres"],
         },
         nomeFantasia: { type: String, trim: true, default: null, maxlength: 200 },
+        /**
+         * PJ cadastrada sem razão social (ZC-43): `razaoSocial` guarda a cópia do nome fantasia e acompanha a fantasia
+         * renomeada. Marcado só quando a cópia é feita; razão social igual à fantasia digitada pela pessoa não é cópia.
+         */
+        razaoSocialDaFantasia: { type: Boolean, default: false },
         cidade: { type: String, trim: true, default: "" },
         uf: { type: String, trim: true, uppercase: true, default: "" },
         // Opcional: empresas sem filiais têm clientes sem filial (com filiais, o serviço exige uma).

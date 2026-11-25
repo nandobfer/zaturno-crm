@@ -29,6 +29,8 @@ export interface ClientListItemDto {
     /** `null` = cliente cadastrado sem CNPJ/CPF (ZC-43). */
     documento: string | null
     razaoSocial: string
+    /** `razaoSocial` é a cópia do nome fantasia (PJ cadastrada sem razão social, ZC-43): a edição abre a Razão social vazia. */
+    razaoSocialDaFantasia: boolean
     nomeFantasia: string | null
     cidade: string
     uf: string

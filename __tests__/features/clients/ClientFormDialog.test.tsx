@@ -218,7 +218,7 @@ describe('ClientFormDialog', () => {
 
   describe('documento e razão social opcionais (ZC-43)', () => {
     const noDocument = {
-      id: 'c1', documento: null, tipoPessoa: 'pj', razaoSocial: 'Loja Sem CNPJ', nomeFantasia: 'Loja Sem CNPJ', cidade: '', uf: '',
+      id: 'c1', documento: null, tipoPessoa: 'pj', razaoSocial: 'Loja Sem CNPJ', razaoSocialDaFantasia: true, nomeFantasia: 'Loja Sem CNPJ', cidade: '', uf: '',
       filialId: null, filialNome: null, vendedorId: null, vendedorNome: null, optOut: null, contatoPrincipal: null, contatos: [], memorias: [],
       email: null, endereco: null, campos: {},
     }
@@ -268,6 +268,18 @@ describe('ClientFormDialog', () => {
       fireEvent.click(save)
       await waitFor(() => expect(mocks.update).toHaveBeenCalled())
       expect(mocks.update.mock.calls[0]![0]).toMatchObject({ razaoSocial: 'Loja Renomeada', nomeFantasia: 'Loja Renomeada' })
+    })
+
+    it('razão social igual à fantasia sem a marca de cópia (com CNPJ) abre preenchida e não muda ao renomear a fantasia', async () => {
+      mocks.update.mockResolvedValue({ id: 'c1' })
+      await renderDialog({ client: { ...noDocument, documento: '11222333000181', razaoSocial: 'ACME', nomeFantasia: 'ACME', razaoSocialDaFantasia: false } as never })
+      expect((screen.getByLabelText('Razão social') as HTMLInputElement).value).toBe('ACME')
+      fireEvent.change(screen.getByLabelText('Nome fantasia'), { target: { value: 'Acme Store' } })
+      const save = screen.getByRole('button', { name: 'Salvar alterações' }) as HTMLButtonElement
+      await waitFor(() => expect(save.disabled).toBe(false))
+      fireEvent.click(save)
+      await waitFor(() => expect(mocks.update).toHaveBeenCalled())
+      expect(mocks.update.mock.calls[0]![0]).toMatchObject({ razaoSocial: 'ACME', nomeFantasia: 'Acme Store' })
     })
 
     it('edição de cliente sem documento: tipo e documento editáveis e o tipo vai no envio', async () => {
