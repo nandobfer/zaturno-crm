@@ -297,6 +297,17 @@ describe('regras de cliente', () => {
       expect(mocks.client.updateOne).not.toHaveBeenCalled()
     })
 
+    it('PATCH: PJ cadastrada só com a fantasia — renomear a fantasia renomeia o cliente; trocar a razão social a desliga da fantasia', async () => {
+      mocks.client.findOne.mockReturnValue(stored({ documento: null, tipoPessoa: 'pj', razaoSocial: 'Loja X', nomeFantasia: 'Loja X' }))
+      // O formulário ou a API reenviam a razão social copiada sem mudança.
+      await updateClient(companyCtx(['gerente']), 'c0000000000000000000000c', { razaoSocial: 'Loja X', nomeFantasia: 'Loja Y' }).catch(() => undefined)
+      expect(mocks.client.updateOne.mock.calls[0]![1].$set).toMatchObject({ razaoSocial: 'Loja Y', nomeFantasia: 'Loja Y' })
+
+      mocks.client.updateOne.mockClear()
+      await updateClient(companyCtx(['gerente']), 'c0000000000000000000000c', { razaoSocial: 'Loja X Comércio Ltda', nomeFantasia: 'Loja Y' }).catch(() => undefined)
+      expect(mocks.client.updateOne.mock.calls[0]![1].$set).toMatchObject({ razaoSocial: 'Loja X Comércio Ltda', nomeFantasia: 'Loja Y' })
+    })
+
     it('PATCH: apagar a razão social da PJ usa a fantasia; sem as duas, 400 nos dois campos', async () => {
       mocks.client.findOne.mockReturnValue(stored({ documento: null, tipoPessoa: 'pj', nomeFantasia: 'Fantasia' }))
       await updateClient(companyCtx(['gerente']), 'c0000000000000000000000c', { razaoSocial: '' }).catch(() => undefined)

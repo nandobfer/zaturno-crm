@@ -418,6 +418,10 @@ export async function updateClient(ctx: CompanyContext, clientId: string, update
     if (nameIssues.length) {
         throw new DomainError(400, nameIssues[0]!.message, "INVALID_CLIENT_NAME", { fieldErrors: nameIssues.map((issue) => ({ field: issue.field, reason: issue.message })) })
     }
+    // Razão social que é cópia da fantasia (PJ cadastrada só com a fantasia) acompanha a fantasia renomeada,
+    // salvo quando a própria razão social vem trocada.
+    const copiedName = tipoPessoa === "pj" && Boolean(current.nomeFantasia) && current.razaoSocial === current.nomeFantasia
+    if (copiedName && input.nomeFantasia !== undefined && (input.razaoSocial === undefined || input.razaoSocial === current.razaoSocial)) next.razaoSocial = ""
     // Pessoa jurídica sem razão social: a fantasia é o nome gravado.
     next.razaoSocial = resolveClientName(next)
     if (input.filialId !== undefined || input.vendedorId !== undefined) {

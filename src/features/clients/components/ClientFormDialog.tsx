@@ -178,7 +178,8 @@ export function ClientFormDialog({ open, onOpenChange, client, onCreated, initia
             form.reset({
                 tipoPessoa: client.tipoPessoa,
                 documento: client.documento ?? "",
-                razaoSocial: client.razaoSocial,
+                // PJ cadastrada só com a fantasia: a razão social gravada é cópia dela e abre vazia (renomear a fantasia renomeia o cliente).
+                razaoSocial: client.tipoPessoa === "pj" && !client.externo && client.nomeFantasia && client.razaoSocial === client.nomeFantasia ? "" : client.razaoSocial,
                 nomeFantasia: client.nomeFantasia,
                 cidade: client.cidade,
                 uf: (client.uf || "") as ClientInput["uf"],

@@ -258,6 +258,18 @@ describe('ClientFormDialog', () => {
       expect(fantasia.getAttribute('aria-invalid')).not.toBe('true')
     })
 
+    it('PJ cadastrada só com a fantasia: a razão social copiada abre vazia e renomear a fantasia renomeia o cliente', async () => {
+      mocks.update.mockResolvedValue({ id: 'c1' })
+      await renderDialog({ client: noDocument as never })
+      expect((screen.getByLabelText('Razão social') as HTMLInputElement).value).toBe('')
+      fireEvent.change(screen.getByLabelText('Nome fantasia'), { target: { value: 'Loja Renomeada' } })
+      const save = screen.getByRole('button', { name: 'Salvar alterações' }) as HTMLButtonElement
+      await waitFor(() => expect(save.disabled).toBe(false))
+      fireEvent.click(save)
+      await waitFor(() => expect(mocks.update).toHaveBeenCalled())
+      expect(mocks.update.mock.calls[0]![0]).toMatchObject({ razaoSocial: 'Loja Renomeada', nomeFantasia: 'Loja Renomeada' })
+    })
+
     it('edição de cliente sem documento: tipo e documento editáveis e o tipo vai no envio', async () => {
       mocks.update.mockResolvedValue({ id: 'c1' })
       await renderDialog({ client: noDocument as never })

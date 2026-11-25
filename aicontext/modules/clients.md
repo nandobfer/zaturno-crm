@@ -41,6 +41,8 @@ Tudo é dado de negócio da empresa: toda consulta filtra por `companyId` resolv
     nome fantasia é gravado também em `razaoSocial`** (`resolveClientName`, decisão do dono na ZC-43):
     `razaoSocial` continua sempre preenchida e segue sendo o nome do cliente em todas as telas (lista,
     ordenação, funil, conversas, campanhas, propostas). Fantasia como único nome: mínimo de 2 caracteres.
+    Razão social igual à fantasia (PJ) é tratada como cópia: a edição abre a Razão social vazia e o `PATCH` que
+    renomeia a fantasia sem trocar a razão social renomeia também o cliente (cliente da fonte fica de fora).
     Regra pura em `utils/client-name.ts` (`clientNameIssues`), usada pelo schema, pelo `PATCH` e pela
     importação.
   - **Edição** (`PATCH`): cliente **sem documento** pode trocar o tipo e receber o documento (do tipo,
