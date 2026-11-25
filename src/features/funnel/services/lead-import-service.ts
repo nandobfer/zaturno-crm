@@ -156,7 +156,8 @@ async function loadContext(ctx: CompanyContext, raws: ReturnType<typeof readRow>
         branches: new Map(branches.map((branch) => [branch.codigo, String(branch._id)])),
         hasBranches: branches.length > 0,
         members: new Map(members.map((member) => [member.email.toLowerCase(), member.id])),
-        clients: new Map((clients as IClient[]).map((client) => [client.documento, client])),
+        // Buscados pelo documento: todos têm um.
+        clients: new Map((clients as IClient[]).map((client) => [client.documento!, client])),
         clientScope,
         funnelScope,
         ownerOfPhone: new Map((phoneContacts as IContact[]).filter((c) => c.clientId).map((c) => [c.celular!, ownerName.get(String(c.clientId)) ?? "cliente cadastrado"])),

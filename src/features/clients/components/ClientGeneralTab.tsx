@@ -24,7 +24,10 @@ const fieldsMotion = {
 
 interface ClientGeneralTabProps {
     form: ClientFormApi
-    /** Na edição, tipo e documento ficam travados (mudam só com ajuda do administrador). */
+    /**
+     * Tipo e documento travados: cliente que já tem documento (mudam só com ajuda do administrador). Cliente cadastrado
+     * sem documento pode trocar o tipo e receber o documento na edição (ZC-43).
+     */
     lockIdentity?: boolean
     /** Cliente de uma fonte de dados (nome da fonte, ex.: "API de entrada"): nome, fantasia, cidade, UF, e-mail e endereço vêm da sincronização. */
     lockSource?: string
@@ -32,8 +35,8 @@ interface ClientGeneralTabProps {
 
 /**
  * Aba "Geral": tipo de pessoa e identificação.
- * Pessoa física → CPF, Nome completo, Cidade e UF. Pessoa jurídica → CNPJ, Razão social,
- * Nome fantasia, Cidade e UF. Os dois: e-mail e endereço opcionais.
+ * Pessoa física → CPF (opcional), Nome completo, Cidade e UF. Pessoa jurídica → CNPJ (opcional), Razão social
+ * ou Nome fantasia (ao menos um), Cidade e UF. Os dois: e-mail e endereço opcionais.
  */
 export function ClientGeneralTab({ form, lockIdentity = false, lockSource }: ClientGeneralTabProps) {
     const lockErp = Boolean(lockSource)
@@ -75,6 +78,7 @@ export function ClientGeneralTab({ form, lockIdentity = false, lockSource }: Cli
                             <TextField
                                 id="client-documento"
                                 label={isPf ? "CPF" : "CNPJ"}
+                                helperText={lockIdentity ? undefined : "Opcional"}
                                 error={errors.documento?.message}
                                 inputMode="numeric"
                                 autoComplete="off"
@@ -88,7 +92,15 @@ export function ClientGeneralTab({ form, lockIdentity = false, lockSource }: Cli
                             />
                         )}
                     />
-                    <TextField id="client-razao" label={isPf ? "Nome completo" : "Razão social"} error={errors.razaoSocial?.message} autoComplete="off" disabled={lockErp} {...register("razaoSocial")} />
+                    {/* A regra de nome envolve os dois campos (PJ): mudar um revalida o outro. */}
+                    <TextField
+                        id="client-razao"
+                        label={isPf ? "Nome completo" : "Razão social"}
+                        error={errors.razaoSocial?.message}
+                        autoComplete="off"
+                        disabled={lockErp}
+                        {...register("razaoSocial", { deps: isPf ? [] : ["nomeFantasia"] })}
+                    />
                     {!isPf && (
                         <TextField
                             id="client-fantasia"
@@ -96,7 +108,7 @@ export function ClientGeneralTab({ form, lockIdentity = false, lockSource }: Cli
                             error={errors.nomeFantasia?.message}
                             autoComplete="off"
                             disabled={lockErp}
-                            {...register("nomeFantasia", { setValueAs: (value: string | null) => value || null })}
+                            {...register("nomeFantasia", { setValueAs: (value: string | null) => value || null, deps: ["razaoSocial"] })}
                         />
                     )}
                 </motion.div>

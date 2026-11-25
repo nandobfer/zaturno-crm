@@ -61,7 +61,7 @@ export function filterCampaignClients(
     const term = busca.trim()
     if (!term) return bySituation
     const digits = documentDigits(term)
-    if (digits) return bySituation.filter((client) => client.documento.includes(digits))
+    if (digits) return bySituation.filter((client) => Boolean(client.documento?.includes(digits)))
     const fuse = new Fuse(
         bySituation.map((client) => ({ client, razao: normalizeSearch(client.razaoSocial), fantasia: normalizeSearch(client.nomeFantasia ?? ""), vendedor: normalizeSearch(client.vendedor?.nome ?? "") })),
         { keys: ["razao", "fantasia", "vendedor"], threshold: 0.35, ignoreLocation: true },

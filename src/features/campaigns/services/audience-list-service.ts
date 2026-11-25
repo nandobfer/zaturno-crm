@@ -24,7 +24,8 @@ export async function previewAudienceList(ctx: CompanyContext, linhas: ReadonlyA
     ])
     return classifyAudienceList(
         linhas,
-        new Map(company.map((client) => [client.documento, { id: String(client._id), razaoSocial: client.razaoSocial }])),
+        // Buscados pelo documento: todos têm um.
+        new Map(company.map((client) => [client.documento!, { id: String(client._id), razaoSocial: client.razaoSocial }])),
         inScope,
     )
 }

@@ -212,7 +212,66 @@ describe('ClientFormDialog', () => {
       },
     })
     expect(screen.getByRole('radio', { name: 'Pessoa física' }).hasAttribute('disabled')).toBe(true)
+    expect((screen.getByLabelText('CPF') as HTMLInputElement).disabled).toBe(true)
     expect(screen.queryByRole('tab', { name: 'Contatos' })).toBeNull()
+  })
+
+  describe('documento e razão social opcionais (ZC-43)', () => {
+    const noDocument = {
+      id: 'c1', documento: null, tipoPessoa: 'pj', razaoSocial: 'Loja Sem CNPJ', nomeFantasia: 'Loja Sem CNPJ', cidade: '', uf: '',
+      filialId: null, filialNome: null, vendedorId: null, vendedorNome: null, optOut: null, contatoPrincipal: null, contatos: [], memorias: [],
+      email: null, endereco: null, campos: {},
+    }
+
+    it('PJ sem CNPJ e sem razão social cadastra só com o nome fantasia', async () => {
+      await renderDialog()
+      fireEvent.change(screen.getByLabelText('Nome fantasia'), { target: { value: 'Padaria do Bairro' } })
+      goTo('Contatos')
+      fireEvent.click(await screen.findByRole('button', { name: 'Cadastrar cliente' }))
+      await waitFor(() => expect(mocks.create).toHaveBeenCalled())
+      expect(mocks.create.mock.calls[0]![0]).toMatchObject({ tipoPessoa: 'pj', documento: null, razaoSocial: 'Padaria do Bairro', nomeFantasia: 'Padaria do Bairro' })
+    })
+
+    it('PF sem CPF cadastra com o nome completo', async () => {
+      await renderDialog()
+      fireEvent.click(screen.getByRole('radio', { name: 'Pessoa física' }))
+      fireEvent.change(screen.getByLabelText('Nome completo'), { target: { value: 'Maria da Silva' } })
+      goTo('Contatos')
+      fireEvent.click(await screen.findByRole('button', { name: 'Cadastrar cliente' }))
+      await waitFor(() => expect(mocks.create).toHaveBeenCalled())
+      expect(mocks.create.mock.calls[0]![0]).toMatchObject({ tipoPessoa: 'pf', documento: null, razaoSocial: 'Maria da Silva', nomeFantasia: null })
+    })
+
+    it('PJ sem os dois nomes marca os dois campos; preencher a fantasia limpa os dois', async () => {
+      await renderDialog()
+      goTo('Contatos')
+      fireEvent.click(await screen.findByRole('button', { name: 'Cadastrar cliente' }))
+      const razao = await screen.findByLabelText('Razão social')
+      const fantasia = screen.getByLabelText('Nome fantasia')
+      await waitFor(() => expect(fantasia.getAttribute('aria-invalid')).toBe('true'))
+      expect(razao.getAttribute('aria-invalid')).toBe('true')
+      expect(screen.getAllByText('Informe a razão social ou o nome fantasia')).toHaveLength(2)
+      expect(mocks.create).not.toHaveBeenCalled()
+
+      fireEvent.change(fantasia, { target: { value: 'Padaria do Bairro' } })
+      await waitFor(() => expect(razao.getAttribute('aria-invalid')).not.toBe('true'))
+      expect(fantasia.getAttribute('aria-invalid')).not.toBe('true')
+    })
+
+    it('edição de cliente sem documento: tipo e documento editáveis e o tipo vai no envio', async () => {
+      mocks.update.mockResolvedValue({ id: 'c1' })
+      await renderDialog({ client: noDocument as never })
+      expect(screen.getByRole('radio', { name: 'Pessoa física' }).hasAttribute('disabled')).toBe(false)
+      const cnpj = screen.getByLabelText('CNPJ') as HTMLInputElement
+      expect(cnpj.disabled).toBe(false)
+      expect(cnpj.value).toBe('')
+      fireEvent.change(cnpj, { target: { value: '11222333000181' } })
+      const save = screen.getByRole('button', { name: 'Salvar alterações' }) as HTMLButtonElement
+      await waitFor(() => expect(save.disabled).toBe(false))
+      fireEvent.click(save)
+      await waitFor(() => expect(mocks.update).toHaveBeenCalled())
+      expect(mocks.update.mock.calls[0]![0]).toMatchObject({ tipoPessoa: 'pj', documento: '11222333000181' })
+    })
   })
 
   it('campos personalizados: etapa Adicionais, obrigatório exigido e valores enviados; campo da fonte travado no cliente da fonte', async () => {
@@ -320,18 +379,20 @@ describe('ClientFormDialog', () => {
   })
 
   describe('padrão único de erro (#76)', () => {
-    it('"Próximo: Sistema" vazio marca CNPJ e Razão social e leva o foco ao CNPJ (BUG-15)', async () => {
+    it('"Próximo: Sistema" vazio marca Razão social e Nome fantasia (CNPJ opcional, ZC-43) e leva o foco à Razão social (BUG-15)', async () => {
       await renderDialog()
       fireEvent.click(screen.getByRole('button', { name: 'Próximo: Sistema' }))
 
       const documento = screen.getByLabelText('CNPJ')
       const razao = screen.getByLabelText('Razão social')
+      const fantasia = screen.getByLabelText('Nome fantasia')
       await waitFor(() => expect(razao.getAttribute('aria-invalid')).toBe('true'))
-      expect(documento.getAttribute('aria-invalid')).toBe('true')
+      expect(fantasia.getAttribute('aria-invalid')).toBe('true')
+      expect(documento.getAttribute('aria-invalid')).not.toBe('true')
       // O leitor de tela lê o rótulo, o estado inválido e a mensagem ligada ao campo.
       const describedBy = razao.getAttribute('aria-describedby')
-      expect(describedBy && document.getElementById(describedBy)?.textContent).toBe('Informe ao menos 2 caracteres')
-      await waitFor(() => expect(document.activeElement).toBe(documento))
+      expect(describedBy && document.getElementById(describedBy)?.textContent).toContain('Informe a razão social ou o nome fantasia')
+      await waitFor(() => expect(document.activeElement).toBe(razao))
       expect(screen.getByRole('tab', { name: /Geral/ }).getAttribute('aria-selected')).toBe('true')
     })
 
@@ -346,7 +407,7 @@ describe('ClientFormDialog', () => {
       expect(geral.getAttribute('data-invalid-tab')).toBe('true')
       expect(document.getElementById(geral.getAttribute('aria-describedby')!)?.textContent).toBe('Com erro')
       expect(screen.getByRole('tab', { name: 'Contatos' }).hasAttribute('data-invalid-tab')).toBe(false)
-      await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('CNPJ')))
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Razão social')))
       expect(mocks.create).not.toHaveBeenCalled()
     })
 

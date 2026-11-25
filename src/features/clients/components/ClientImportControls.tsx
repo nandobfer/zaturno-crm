@@ -38,7 +38,7 @@ export function ClientImportControls() {
                 isImporting={workflow.isImporting}
                 title="Prévia da importação de clientes"
                 columns={[
-                    { key: "documento", header: "Documento", cellClassName: "font-mono text-xs", render: (item) => formatDocument(item.documento) },
+                    { key: "documento", header: "Documento", cellClassName: "font-mono text-xs", render: (item) => formatDocument(item.documento) || "—" },
                     { key: "razao", header: "Razão social", cellClassName: "max-w-[220px] truncate text-sm", render: (item) => item.razaoSocial },
                     { key: "filial", header: "Filial", className: "w-[80px]", render: (item) => item.filialCodigo },
                     {

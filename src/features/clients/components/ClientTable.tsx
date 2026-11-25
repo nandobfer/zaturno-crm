@@ -103,8 +103,7 @@ function Row({ client, onOpen, showBranch, showPurchases, fieldColumns, showClas
                     {client.optOut && <BellOff className="h-3.5 w-3.5 shrink-0 text-warning" aria-label="Opt-out" />}
                 </span>
                 <span className="block truncate text-xs text-muted-foreground">
-                    {formatDocument(client.documento)}
-                    {client.nomeFantasia ? ` · ${client.nomeFantasia}` : ""}
+                    {[formatDocument(client.documento), client.nomeFantasia].filter(Boolean).join(" · ") || "—"}
                 </span>
             </span>
             <span className="min-w-0 truncate text-xs text-muted-foreground">

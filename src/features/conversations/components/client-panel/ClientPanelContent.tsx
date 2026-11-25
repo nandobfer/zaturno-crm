@@ -75,7 +75,7 @@ export function ClientPanelContent({ slug, clientId, conversationId, contactId, 
 
     const header = {
         title: client?.razaoSocial ?? "Dados do cliente",
-        description: client ? `${formatDocument(client.documento)}${client.nomeFantasia ? ` · ${client.nomeFantasia}` : ""}` : "Ficha do cliente vinculada a esta conversa.",
+        description: client ? [formatDocument(client.documento), client.nomeFantasia].filter(Boolean).join(" · ") : "Ficha do cliente vinculada a esta conversa.",
     }
 
     const body = !clientId ? (

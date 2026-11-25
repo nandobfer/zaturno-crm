@@ -71,6 +71,7 @@ export async function exportClients(ctx: CompanyContext, input: ClientExportInpu
     return { bytes, total: clients.length }
 }
 
+/** Lista no formato da campanha; cliente sem CNPJ/CPF sai com o documento vazio (ZC-43). */
 function campaignSheet(clients: readonly IClient[]): XLSX.WorkSheet {
     const sheet = XLSX.utils.aoa_to_sheet([[AUDIENCE_LIST_HEADERS.documento, AUDIENCE_LIST_HEADERS.cliente], ...clients.map((client) => [formatDocument(client.documento), client.razaoSocial])])
     sheet["!cols"] = [{ wch: 22 }, { wch: 48 }]

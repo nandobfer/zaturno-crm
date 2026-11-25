@@ -190,6 +190,11 @@ arquivado ou alterado nem semeia tela que já tem guia do dono. Concorrência �
     WhatsApp e Agente são seções de Configurações, fora da tela do cadastro?" Resposta: "Menu: Produtos e
     Configurações". São dois realces no menu (o item Configurações é o caminho de WhatsApp e de Agente) e três
     botões, um por destino. O critério de aceite "três realçados no mesmo passo" foi ajustado por essa decisão.
+- **Clientes** (`/{empresa}/clientes`, ZC-43, pedido do dono — a tela não tinha guia): lista (`clientes.lista`), busca e
+  filtros (`clientes.filtros`), **Novo cliente** (`clientes.novo`: PF ou PJ, CNPJ/CPF opcionais, razão social ou
+  nome fantasia na PJ, nome completo na PF) e **Importar** (`clientes.importar`: modelo, uma linha por contato e o
+  cliente sem documento reconhecido pelo nome). Os passos de botão e filtros pulam sem a permissão.
+  Ambiente que já tem guia do dono nessa tela não recebe o de fábrica (regra geral da semeadura).
 
 ## Testes
 

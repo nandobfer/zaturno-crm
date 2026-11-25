@@ -26,12 +26,13 @@ export interface ClientListItemDto {
     id: string
     /** Campos personalizados: na lista, só os marcados como coluna; na ficha, todos os que a pessoa vê. */
     campos: CustomFieldValues
-    documento: string
+    /** `null` = cliente cadastrado sem CNPJ/CPF (ZC-43). */
+    documento: string | null
     razaoSocial: string
     nomeFantasia: string | null
     cidade: string
     uf: string
-    /** Deduzido do documento: CPF → pessoa física, CNPJ → pessoa jurídica. */
+    /** Gravado no cadastro (ZC-43); nos registros antigos, deduzido do documento (CPF → pessoa física, CNPJ → jurídica). */
     tipoPessoa: "pf" | "pj"
     /** `null` quando a empresa não possui filiais. */
     filialId: string | null

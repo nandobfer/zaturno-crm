@@ -215,6 +215,103 @@ describe('regras de cliente', () => {
     })
   })
 
+  describe('documento e razão social opcionais (ZC-43)', () => {
+    const stored = (extra: Record<string, unknown> = {}) => ({ ...input, _id: 'c0000000000000000000000c', companyId: IDS.companyA, ...extra })
+
+    it('POST: PJ sem CNPJ grava documento null e o tipo, sem checar duplicidade', async () => {
+      mocks.requireCompany.mockResolvedValue(companyCtx(['gerente']))
+      const res = await createRoute(post({ ...input, documento: '' }), params())
+      expect(res.status).toBe(201)
+      expect(mocks.client.exists).not.toHaveBeenCalledWith(expect.objectContaining({ documento: expect.anything() }))
+      expect(mocks.client.last).toMatchObject({ companyId: IDS.companyA, documento: null, tipoPessoa: 'pj', razaoSocial: 'Transportes Exemplo' })
+    })
+
+    it('POST: PJ só com nome fantasia grava a fantasia como razão social', async () => {
+      mocks.requireCompany.mockResolvedValue(companyCtx(['gerente']))
+      const res = await createRoute(post({ ...input, documento: null, razaoSocial: '', nomeFantasia: 'Padaria do Bairro' }), params())
+      expect(res.status).toBe(201)
+      expect(mocks.client.last).toMatchObject({ documento: null, razaoSocial: 'Padaria do Bairro', nomeFantasia: 'Padaria do Bairro' })
+    })
+
+    it('POST: PF sem CPF exige só o nome completo', async () => {
+      mocks.requireCompany.mockResolvedValue(companyCtx(['gerente']))
+      const res = await createRoute(post({ ...input, tipoPessoa: 'pf', documento: '', razaoSocial: 'Maria da Silva' }), params())
+      expect(res.status).toBe(201)
+      expect(mocks.client.last).toMatchObject({ documento: null, tipoPessoa: 'pf', razaoSocial: 'Maria da Silva', nomeFantasia: null })
+
+      const semNome = await createRoute(post({ ...input, tipoPessoa: 'pf', documento: '', razaoSocial: '' }), params())
+      expect(semNome.status).toBe(400)
+      expect(JSON.stringify((await semNome.json()).details)).toContain('Informe o nome completo')
+    })
+
+    it('POST: PJ sem razão social e sem fantasia → 400 nos dois campos', async () => {
+      mocks.requireCompany.mockResolvedValue(companyCtx(['gerente']))
+      const res = await createRoute(post({ ...input, documento: '', razaoSocial: '', nomeFantasia: null }), params())
+      expect(res.status).toBe(400)
+      const details = JSON.stringify((await res.json()).details)
+      expect(details).toContain('razaoSocial')
+      expect(details).toContain('nomeFantasia')
+      expect(details).toContain('Informe a razão social ou o nome fantasia')
+      expect(mocks.client.save).not.toHaveBeenCalled()
+    })
+
+    it('leitura: o tipo gravado vale mesmo sem documento; registro antigo deduz do documento', async () => {
+      mocks.client.findOne.mockReturnValue(stored({ documento: null, tipoPessoa: 'pf', razaoSocial: 'Maria da Silva' }))
+      const detail = await getClient(companyCtx(['gerente']), 'c0000000000000000000000c')
+      expect(detail).toMatchObject({ documento: null, tipoPessoa: 'pf' })
+      // Registro antigo, sem o campo: deduzido do documento.
+      mocks.client.findOne.mockReturnValue(stored({ documento: '52998224725', tipoPessoa: undefined }))
+      expect((await getClient(companyCtx(['gerente']), 'c0000000000000000000000c')).tipoPessoa).toBe('pf')
+    })
+
+    it('PATCH: cliente sem documento recebe o documento com checagem de duplicidade', async () => {
+      mocks.client.findOne.mockReturnValue(stored({ documento: null, tipoPessoa: 'pj' }))
+      mocks.client.exists.mockResolvedValue({ _id: 'outro' })
+      await expect(updateClient(companyCtx(['gerente']), 'c0000000000000000000000c', { documento: '11222333000181' })).rejects.toMatchObject({ status: 409, code: 'DOCUMENT_TAKEN' })
+      expect(mocks.client.exists).toHaveBeenCalledWith({ companyId: IDS.companyA, documento: '11222333000181' })
+
+      mocks.client.exists.mockResolvedValue(null)
+      await updateClient(companyCtx(['gerente']), 'c0000000000000000000000c', { documento: '11222333000181' }).catch(() => undefined)
+      expect(mocks.client.updateOne.mock.calls[0]![1].$set).toMatchObject({ documento: '11222333000181' })
+    })
+
+    it('PATCH: documento de outro tipo → 400 no campo', async () => {
+      mocks.client.findOne.mockReturnValue(stored({ documento: null, tipoPessoa: 'pj' }))
+      await expect(updateClient(companyCtx(['gerente']), 'c0000000000000000000000c', { documento: '52998224725' })).rejects.toMatchObject({ status: 400, code: 'INVALID_DOCUMENT', details: { fieldErrors: [{ field: 'documento', reason: 'Informe um CNPJ válido' }] } })
+      expect(mocks.client.updateOne).not.toHaveBeenCalled()
+    })
+
+    it('PATCH: sem documento o tipo troca (PF zera a fantasia); com documento, 409 CLIENT_TYPE_LOCKED', async () => {
+      mocks.client.findOne.mockReturnValue(stored({ documento: null, tipoPessoa: 'pj', nomeFantasia: 'Fantasia' }))
+      await updateClient(companyCtx(['gerente']), 'c0000000000000000000000c', { tipoPessoa: 'pf' }).catch(() => undefined)
+      expect(mocks.client.updateOne.mock.calls[0]![1].$set).toMatchObject({ tipoPessoa: 'pf', nomeFantasia: null })
+
+      mocks.client.updateOne.mockClear()
+      mocks.client.findOne.mockReturnValue(stored())
+      await expect(updateClient(companyCtx(['gerente']), 'c0000000000000000000000c', { tipoPessoa: 'pf' })).rejects.toMatchObject({ status: 409, code: 'CLIENT_TYPE_LOCKED' })
+      expect(mocks.client.updateOne).not.toHaveBeenCalled()
+    })
+
+    it('PATCH: documento gravado não pode ser removido (409 DOCUMENT_LOCKED)', async () => {
+      await expect(updateClient(companyCtx(['gerente']), 'c0000000000000000000000c', { documento: null })).rejects.toMatchObject({ status: 409, code: 'DOCUMENT_LOCKED' })
+      expect(mocks.client.updateOne).not.toHaveBeenCalled()
+    })
+
+    it('PATCH: apagar a razão social da PJ usa a fantasia; sem as duas, 400 nos dois campos', async () => {
+      mocks.client.findOne.mockReturnValue(stored({ documento: null, tipoPessoa: 'pj', nomeFantasia: 'Fantasia' }))
+      await updateClient(companyCtx(['gerente']), 'c0000000000000000000000c', { razaoSocial: '' }).catch(() => undefined)
+      expect(mocks.client.updateOne.mock.calls[0]![1].$set).toMatchObject({ razaoSocial: 'Fantasia' })
+
+      mocks.client.updateOne.mockClear()
+      await expect(updateClient(companyCtx(['gerente']), 'c0000000000000000000000c', { razaoSocial: '', nomeFantasia: null })).rejects.toMatchObject({
+        status: 400,
+        code: 'INVALID_CLIENT_NAME',
+        details: { fieldErrors: [{ field: 'razaoSocial' }, { field: 'nomeFantasia' }] },
+      })
+      expect(mocks.client.updateOne).not.toHaveBeenCalled()
+    })
+  })
+
   it('filial precisa ser da própria empresa', async () => {
     mocks.branch.exists.mockResolvedValue(null)
     await expect(createClient(companyCtx(['gerente']), input)).rejects.toMatchObject({ status: 400, code: 'INVALID_BRANCH' })
@@ -712,6 +809,16 @@ describe('exportar clientes', () => {
     // O filtro da tela é refeito no servidor (período incluso).
     expect(JSON.stringify(mocks.client.countDocuments.mock.calls[0]![0])).toContain('"$lt":"2025-04-01T00:00:00.000Z"')
     expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ companyId: IDS.companyA, entidade: 'Cliente', acao: 'EXPORTAR', depois: { formato: 'campanha', total: 2, selecao: 'filtro' } }))
+  })
+
+  it('cliente sem documento (ZC-43): sai na lista para campanha com o documento vazio e na planilha completa com a célula vazia', async () => {
+    mocks.client.find.mockReturnValue([client('c0000000000000000000000a', '11222333000181', 'Alfa Transportes'), client('c0000000000000000000000b', null as never, 'Padaria Sem CNPJ', { tipoPessoa: 'pj' })])
+    const campanha = XLSX.utils.sheet_to_json<string[]>((await readSheet(await exportReq({ formato: 'campanha', selecao: filtro }))).Sheets.Lista!, { header: 1, defval: '' })
+    expect(campanha.slice(1)).toEqual([['11.222.333/0001-81', 'Alfa Transportes'], ['', 'Padaria Sem CNPJ']])
+
+    mocks.requireCompany.mockResolvedValue(companyCtx(['diretoria']))
+    const completa = XLSX.utils.sheet_to_json<string[]>((await readSheet(await exportReq({ formato: 'completa', selecao: filtro }))).Sheets.Clientes!, { header: 1, defval: '' })
+    expect(completa[2]!.slice(0, 3)).toEqual(['', 'PJ', 'Padaria Sem CNPJ'])
   })
 
   it('planilha completa (Diretoria): cadastro e só os campos personalizados que a pessoa vê', async () => {

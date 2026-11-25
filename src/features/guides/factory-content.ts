@@ -4,7 +4,8 @@ import type { GuideContent } from "./schemas"
 /**
  * Guias de fábrica (ZC-24), semeados uma vez em cada ambiente (`guide-factory.ts`) e depois mantidos pelo dono na
  * integração "Guias". Textos curtos, em primeira pessoa, na voz do agente assistente (o nome entra por `{{agente}}`).
- * Conferidos contra as telas reais: Dashboard (`DashboardView`) e Cadastros › Empresa (`CompanyDataPage`).
+ * Conferidos contra as telas reais: Dashboard (`DashboardView`), Cadastros › Empresa (`CompanyDataPage`) e Clientes
+ * (`ClientList` + `ClientFormDialog`, ZC-43).
  */
 export interface FactoryGuide {
     chave: string
@@ -93,6 +94,47 @@ export const FACTORY_GUIDES: readonly FactoryGuide[] = [
                         { rotulo: "Conectar o WhatsApp", destino: "/{empresa}/configuracoes/whatsapp/numeros", complemento: "" },
                         { rotulo: "Configurar o agente", destino: "/{empresa}/configuracoes/agente/geral", complemento: "" },
                     ],
+                },
+            ],
+        },
+    },
+    {
+        chave: "clientes",
+        rota: "/{empresa}/clientes",
+        conteudo: {
+            titulo: "Seus clientes",
+            passos: [
+                {
+                    id: "clientes-lista",
+                    titulo: "A sua base de clientes",
+                    texto: "Aqui ficam os clientes da empresa e os contatos de cada um. Clique em um cliente para abrir a ficha dele.",
+                    alvos: ["clientes.lista"],
+                    pularSemAlvo: false,
+                    acoes: [],
+                },
+                {
+                    id: "clientes-filtros",
+                    titulo: "Busca e filtros",
+                    texto: "Busque pelo nome, pelo documento ou pela cidade e filtre por filial, vendedor e situação de compra.",
+                    alvos: ["clientes.filtros"],
+                    pularSemAlvo: true,
+                    acoes: [],
+                },
+                {
+                    id: "clientes-novo",
+                    titulo: "Cadastrar um cliente",
+                    texto: "Escolha pessoa física ou jurídica. CNPJ e CPF são opcionais. Na empresa, basta a razão social ou o nome fantasia; na pessoa física, o nome completo.",
+                    alvos: ["clientes.novo"],
+                    pularSemAlvo: true,
+                    acoes: [],
+                },
+                {
+                    id: "clientes-importar",
+                    titulo: "Importar uma planilha",
+                    texto: "Tem muitos clientes? Baixe o modelo, preencha uma linha por contato e importe. Sem documento, reconheço o cliente pelo nome.",
+                    alvos: ["clientes.importar"],
+                    pularSemAlvo: true,
+                    acoes: [],
                 },
             ],
         },

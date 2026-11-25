@@ -35,6 +35,7 @@ const COMPANY_DATA = "/{empresa}/empresa"
 const FUNNEL = "/{empresa}/funil"
 const COMPANY_ROLES = "/{empresa}/perfis"
 const WHATSAPP_NUMBERS = "/{empresa}/configuracoes/whatsapp/numeros"
+const CLIENTS = "/{empresa}/clientes"
 
 export function menuItemGuideId(href: string): string {
     return `menu.item.${href.replace(/^\//, "").replaceAll("/", "-")}`
@@ -93,6 +94,11 @@ export const GUIDE_TARGETS: readonly GuideTargetDef[] = [
         caminho: `Cadastro da empresa › aba ${tab.label}`,
         permissoes: tab.id === "dados" || tab.id === "tema" ? ["company.data.view"] : OWN_BRANCHES_READ_KEYS,
     })),
+    // Clientes (ZC-43).
+    { id: "clientes.novo", rota: CLIENTS, caminho: "Clientes › botão Novo cliente", permissoes: ["clients.edit"] },
+    { id: "clientes.importar", rota: CLIENTS, caminho: "Clientes › botão Importar (planilha de clientes e contatos)", permissoes: ["clients.import"] },
+    { id: "clientes.filtros", rota: CLIENTS, caminho: "Clientes › busca e filtros", permissoes: ["clients.view"] },
+    { id: "clientes.lista", rota: CLIENTS, caminho: "Clientes › lista de clientes", permissoes: ["clients.view"] },
     // Perfis da empresa (ZC-26).
     { id: "perfis.novo", rota: COMPANY_ROLES, caminho: "Perfis da empresa › botão Novo perfil", permissoes: ["company.roles.edit"] },
     { id: "perfis.lista", rota: COMPANY_ROLES, caminho: "Perfis da empresa › lista (a ordem é a hierarquia)", permissoes: ["company.roles.view"] },

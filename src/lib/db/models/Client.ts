@@ -157,7 +157,13 @@ const clientLocationSchema = new Schema(
 const clientSchema = new Schema(
     {
         companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
-        documento: { type: String, required: [true, "Documento é obrigatório"], match: [/^(\d{11}|\d{14})$/, "Documento inválido"] },
+        /** Opcional no cadastro manual (ZC-43): `null` = cliente sem CNPJ/CPF. Único na empresa só quando existe. */
+        documento: { type: String, default: null, match: [/^(\d{11}|\d{14})$/, "Documento inválido"] },
+        /**
+         * Tipo de pessoa escolhido no cadastro (ZC-43). Registros antigos não têm o campo: o tipo deles é deduzido do
+         * documento na leitura (`clientTipoPessoa`). Sem default: `null` reprovaria no `enum`.
+         */
+        tipoPessoa: { type: String, enum: ["pf", "pj"] },
         razaoSocial: {
             type: String,
             required: [true, "Razão social é obrigatória"],
@@ -220,7 +226,9 @@ const clientSchema = new Schema(
 )
 
 clientSchema.plugin(auditPlugin)
-clientSchema.index({ companyId: 1, documento: 1 }, { unique: true })
+// Documento único na empresa só quando existe: vários clientes sem documento convivem (ZC-43, migração
+// `client-optional-document` troca o índice antigo, que contava os nulos).
+clientSchema.index({ companyId: 1, documento: 1 }, { unique: true, partialFilterExpression: { documento: { $type: "string" } } })
 clientSchema.index({ companyId: 1, filialId: 1, vendedorId: 1 })
 clientSchema.index({ companyId: 1, busca: 1 })
 clientSchema.index({ companyId: 1, ultimaCompraEm: 1 })

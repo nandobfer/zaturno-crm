@@ -58,7 +58,18 @@ export function normalizeDocument(value: string | number | null | undefined): st
     return null
 }
 
-export function formatDocument(value: string): string {
+/**
+ * Tipo de pessoa do cliente: o gravado (ZC-43) prevalece; registro antigo, sem o campo, é deduzido do documento
+ * (CPF → pessoa física; CNPJ ou sem documento → pessoa jurídica).
+ */
+export function clientTipoPessoa(client: { tipoPessoa?: string | null; documento?: string | null }): "pf" | "pj" {
+    if (client.tipoPessoa === "pf" || client.tipoPessoa === "pj") return client.tipoPessoa
+    return client.documento && documentKind(client.documento) === "cpf" ? "pf" : "pj"
+}
+
+/** Documento com máscara; sem documento (cliente cadastrado sem CNPJ/CPF) devolve `""`. */
+export function formatDocument(value: string | null | undefined): string {
+    if (!value) return ""
     const digits = onlyDigits(value)
     if (digits.length === 14) return digits.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5")
     if (digits.length === 11) return digits.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4")

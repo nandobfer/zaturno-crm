@@ -43,7 +43,7 @@ export const clientesTools: McpToolDef[] = [
         name: "clientes_criar",
         title: "Criar cliente",
         description:
-            "Cadastra um cliente: tipo de pessoa (pf com CPF e nome completo; pj com CNPJ, razão social e nome fantasia opcional), cidade, UF, filial (obrigatória quando a empresa tem filiais), vendedor, e-mail, endereço, campos personalizados e contatos.",
+            "Cadastra um cliente: tipo de pessoa (pf com nome completo obrigatório e CPF opcional; pj com CNPJ opcional e razão social ou nome fantasia — ao menos um; sem razão social, o nome fantasia vira o nome do cliente), cidade, UF, filial (obrigatória quando a empresa tem filiais), vendedor, e-mail, endereço, campos personalizados e contatos. Documento vazio = cliente sem documento.",
         dominio: "clientes",
         risco: "write",
         permissoes: ["clients.edit"],
@@ -55,7 +55,8 @@ export const clientesTools: McpToolDef[] = [
     routeTool({
         name: "clientes_editar",
         title: "Editar cliente",
-        description: "Altera os campos informados do cadastro do cliente (documento, razão social, nome fantasia, cidade, UF, vendedor, e-mail, endereço, campos personalizados).",
+        description:
+            "Altera os campos informados do cadastro do cliente (documento, tipo de pessoa, razão social, nome fantasia, cidade, UF, vendedor, e-mail, endereço, campos personalizados). Cliente sem documento pode receber um (do tipo de pessoa dele) e trocar o tipo de pessoa; com documento, tipo e documento não podem ser removidos nem trocados de tipo.",
         dominio: "clientes",
         risco: "write",
         permissoes: ["clients.edit"],
