@@ -1,4 +1,4 @@
-import { CalendarClock, FileText, Hourglass, ListChecks, MapPinned, UserX, type LucideIcon } from "lucide-react"
+import { CalendarClock, FileText, Hourglass, ListChecks, MapPinned, UserX, Wallet, type LucideIcon } from "lucide-react"
 import { differenceInCalendarDays, differenceInHours, differenceInMinutes, parseISO } from "date-fns"
 import { brasiliaDay } from "@/features/offers/constants"
 import { ALERT_BANDS, type ActiveAlertType, type AlertBand, type AlertTab, type AlertView } from "../constants"
@@ -11,6 +11,7 @@ export const ALERT_TYPE_ICONS: Record<ActiveAlertType, LucideIcon> = {
     lead_parado: Hourglass,
     visita_atrasada: MapPinned,
     sem_proxima_acao: CalendarClock,
+    custo_whatsapp: Wallet,
 }
 
 /** "há 2 dias", "há 3 horas", "há 5 minutos", "agora". */

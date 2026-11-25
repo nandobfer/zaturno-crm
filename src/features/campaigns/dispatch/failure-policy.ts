@@ -45,6 +45,9 @@ export function decideSendFailure(input: SendFailureInput, now = Date.now()): Fa
     if (errorCode === "ACCOUNT_RESTRICTED") return { kind: "pause", motivo: "ACCOUNT_RESTRICTED", mensagem: input.errorMessage }
     if (errorCode === "PAYMENT_REQUIRED") return { kind: "pause", motivo: "PAYMENT_REQUIRED", mensagem: input.errorMessage }
     if (errorCode === "CREDENTIALS_INVALID") return { kind: "pause", motivo: "SENDER_UNAVAILABLE", mensagem: input.errorMessage }
+    // Limites de gasto com WhatsApp (ZC-45): pausa automática, retomada manual.
+    if (errorCode === "WHATSAPP_SPEND_LIMIT") return { kind: "pause", motivo: "LIMITE_GASTO", mensagem: input.errorMessage }
+    if (errorCode === "PLAN_LIMIT_REACHED") return { kind: "pause", motivo: "PLAN_LIMIT_GASTO", mensagem: input.errorMessage }
     const templatePause = metaCode === null ? undefined : TEMPLATE_PAUSE.get(metaCode)
     if (templatePause) return { kind: "pause", motivo: templatePause, mensagem: input.errorMessage }
     if (metaCode !== null && NUMBER_THROTTLE_META_CODES.has(metaCode)) return { kind: "throttle", motivo: "RATE_LIMITED" }

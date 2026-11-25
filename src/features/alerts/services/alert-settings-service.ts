@@ -8,6 +8,8 @@ import { getVisitSettings } from "@/features/visits/services/visit-settings-serv
 import type { VisitCycle } from "@/features/visits/constants"
 import { ACTIVE_ALERT_TYPES, ALERT_TYPE_DEFS, ALERT_TYPES, ALERT_UNIT_LABELS, NO_OWN_DEADLINE, VISITS_OFF_NOTICE, isActiveAlertType, type ActiveAlertType } from "../constants"
 import type { AlertSettingsInput } from "../schemas"
+import { parseCostAlertConfig } from "@/features/whatsapp/costs/alert-config"
+import { WHATSAPP_COST_ALERT_TYPE } from "@/features/whatsapp/costs/keys"
 import type { AlertSettingsDto, AlertTypeSettingDto } from "../types"
 
 /**
@@ -15,13 +17,16 @@ import type { AlertSettingsDto, AlertTypeSettingDto } from "../types"
  * com o prazo padrão. "Visita atrasada" só funciona com as Visitas ligadas na empresa.
  */
 
-export type ResolvedAlertSettings = Record<ActiveAlertType, { ligado: boolean; prazo: number }>
+/** `config`: configuração própria do tipo (só o custo do WhatsApp, ZC-45). */
+export type ResolvedAlertSettings = Record<ActiveAlertType, { ligado: boolean; prazo: number; config?: unknown }>
 
 function resolve(stored: IAlertSettings | null): ResolvedAlertSettings {
     return Object.fromEntries(
         ACTIVE_ALERT_TYPES.map((tipo) => {
-            const saved = stored?.tipos?.[tipo]
-            return [tipo, { ligado: saved?.ligado ?? true, prazo: typeof saved?.prazo === "number" ? saved.prazo : (ALERT_TYPE_DEFS[tipo].prazoPadrao ?? 0) }]
+            const saved = stored?.tipos?.[tipo] as (IAlertSettings["tipos"][string] & { config?: unknown }) | undefined
+            const def = ALERT_TYPE_DEFS[tipo]
+            const base = { ligado: saved?.ligado ?? def.padraoLigado ?? true, prazo: typeof saved?.prazo === "number" ? saved.prazo : (def.prazoPadrao ?? 0) }
+            return [tipo, tipo === WHATSAPP_COST_ALERT_TYPE ? { ...base, config: parseCostAlertConfig(saved?.config) } : base]
         }),
     ) as ResolvedAlertSettings
 }
@@ -63,6 +68,7 @@ export async function getAlertSettings(companyId: string): Promise<AlertSettings
             disponivel: active && !visitsOff,
             aviso: !active ? (def.dependencia ?? null) : visitsOff ? VISITS_OFF_NOTICE : null,
             semPrazoProprio: def.unidade === null ? (def.semPrazo ?? NO_OWN_DEADLINE) : null,
+            ...(tipo === WHATSAPP_COST_ALERT_TYPE ? { config: parseCostAlertConfig(settings.custo_whatsapp.config) } : {}),
         }
     })
     return { tipos, atualizadoEm: stored?.updatedAt ? new Date(stored.updatedAt).toISOString() : null }
@@ -71,7 +77,14 @@ export async function getAlertSettings(companyId: string): Promise<AlertSettings
 /** Grava a configuração (auditada) e reavalia os alertas da empresa na hora. */
 export async function saveAlertSettings(ctx: CompanyContext, input: AlertSettingsInput): Promise<AlertSettingsDto> {
     const before = await loadAlertSettings(ctx.companyId)
-    const tipos = Object.fromEntries(ACTIVE_ALERT_TYPES.map((tipo) => [tipo, { ligado: input.tipos[tipo].ligado, prazo: input.tipos[tipo].prazo }]))
+    const tipos = Object.fromEntries(
+        ACTIVE_ALERT_TYPES.map((tipo) => {
+            if (tipo !== WHATSAPP_COST_ALERT_TYPE) return [tipo, { ligado: input.tipos[tipo].ligado, prazo: input.tipos[tipo].prazo }]
+            // Custo do WhatsApp (ZC-45): ausente no corpo, mantém o gravado.
+            const cost = input.tipos.custo_whatsapp ?? { ligado: before.custo_whatsapp.ligado, config: parseCostAlertConfig(before.custo_whatsapp.config) }
+            return [tipo, { ligado: cost.ligado, prazo: 0, config: cost.config }]
+        }),
+    )
     const saved = (await AlertSettings.findOneAndUpdate(
         { companyId: ctx.companyId },
         { $set: { tipos, updatedBy: ctx.auth.userId, updatedAt: new Date() }, $setOnInsert: { companyId: new Types.ObjectId(ctx.companyId) } },

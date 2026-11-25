@@ -1,3 +1,4 @@
+import type { WhatsAppCostAlertConfig } from "@/features/whatsapp/costs/alert-config"
 import type { ActiveAlertType, AlertBand, AlertDeadlineUnit, AlertGroup, AlertHistoryType, AlertRefKind, AlertStatus, AlertTab, AlertType, IgnoreReason } from "./constants"
 
 export interface AlertTypeSettingDto {
@@ -19,6 +20,8 @@ export interface AlertTypeSettingDto {
     aviso: string | null
     /** "O prazo é o da tela de origem." para os tipos sem prazo próprio. */
     semPrazoProprio: string | null
+    /** Configuração própria do custo do WhatsApp (ZC-45). */
+    config?: WhatsAppCostAlertConfig
 }
 
 export interface AlertSettingsDto {

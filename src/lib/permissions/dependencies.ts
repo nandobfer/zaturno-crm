@@ -16,6 +16,9 @@ export const PERMISSION_DEPENDENCIES: Partial<Record<PermissionKey, readonly Per
     "clients.portfolio.request": ["conversations.bolsao"],
     // Trocar o plano de uma empresa pela administração exige ver a empresa (ZC-12).
     "companies.plan": ["companies.view"],
+    // Custos do WhatsApp (ZC-45): só quem vê o WhatsApp vê os custos; só quem vê os custos define limites.
+    "settings.whatsapp.costs.view": ["settings.whatsapp.view"],
+    "settings.whatsapp.costs.edit": ["settings.whatsapp.costs.view"],
 }
 
 /** Requisitos de `key`, transitivos. */

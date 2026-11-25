@@ -51,7 +51,7 @@ const campaignRecipientSchema = new Schema(
          * `null` em destinatário anterior à mudança: o custo conta entregue/lida na categoria do template.
          */
         cobranca: {
-            type: new Schema({ categoria: { type: String, default: null }, cobravel: { type: Boolean, default: false } }, { _id: false }),
+            type: new Schema({ categoria: { type: String, default: null }, cobravel: { type: Boolean, default: false }, tipo: { type: String, default: null } }, { _id: false }),
             default: null,
         },
         /**

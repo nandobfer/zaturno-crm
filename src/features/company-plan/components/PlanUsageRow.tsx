@@ -3,8 +3,8 @@
 import { motion, useReducedMotion } from "framer-motion"
 import { cn } from "@/lib/utils"
 import type { PlanUsageItemDto } from "../types"
-import { formatCount, formatDayTime } from "../utils/format"
-import { usageLevel, usagePercent, type UsageLevel } from "../utils/usage-level"
+import { formatDayTime } from "../utils/format"
+import { featureUsagePercent, formatFeatureValue, usageLevel, type UsageLevel } from "../utils/usage-level"
 
 const BAR: Record<UsageLevel, string> = { ok: "bg-success-bold", alerta: "bg-warning-bold", critico: "bg-danger-bold" }
 
@@ -16,10 +16,11 @@ interface PlanUsageRowProps {
 /** Um recurso do plano: "usado / limite" e a barra nas cores dos limiares; sem limite, só o uso (sem barra). */
 export function PlanUsageRow({ item, limiares }: PlanUsageRowProps) {
     const reduceMotion = useReducedMotion()
-    const percent = usagePercent(item.usado, item.limite)
+    const percent = featureUsagePercent(item.feature, item.usado, item.limite)
     const level = usageLevel(percent, limiares)
     const unavailable = item.limite === 0
-    const text = item.limite === null ? `${formatCount(item.usado)} · Ilimitado` : unavailable ? "Indisponível no seu plano" : `${formatCount(item.usado)} / ${formatCount(item.limite)}`
+    const format = (value: number) => formatFeatureValue(item.feature, value)
+    const text = item.limite === null ? `${format(item.usado)} · Ilimitado` : unavailable ? "Indisponível no seu plano" : `${format(item.usado)} / ${format(item.limite)}`
     const daily = item.feature === "agente_conversas_dia" && item.janela
     return (
         <li className="flex flex-col gap-075" data-testid={`plan-usage-${item.feature}`} data-level={item.limite === null ? "ilimitado" : level}>

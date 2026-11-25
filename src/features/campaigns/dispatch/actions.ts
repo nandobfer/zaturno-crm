@@ -9,6 +9,7 @@ import { replanFromNow } from "../services/campaign-goal-timing"
 import { discardPendingChange } from "../services/campaign-change-discard"
 import { releaseQuota } from "@/features/company-plan/services/plan-limits"
 import { assertCampaignFitsPlan, campaignRecipientsCount, consumeCampaignDispatch } from "./plan-quota"
+import { assertSpendAllows } from "@/features/whatsapp/costs/spend-guard"
 
 /**
  * Iniciar agora, pausar, retomar, concluir e abortar o disparo — executados no CRM (o motor de
@@ -51,6 +52,10 @@ function updateFor(campaign: ICampaign, action: DispatchAction, now: Date): { st
 
 export async function runDispatchAction(ctx: CompanyContext, campaign: ICampaign, action: DispatchAction, now = new Date()): Promise<void> {
     const { status, $set } = updateFor(campaign, action, now)
+    // Limites de gasto com WhatsApp (ZC-45): disparar e retomar conferem antes (409; no plano, `PLAN_LIMIT_REACHED`).
+    if (action === "start" || action === "resume") {
+        await assertSpendAllows({ companyId: String(ctx.companyId), whatsappNumberId: campaign.whatsappNumberId ? String(campaign.whatsappNumberId) : null, origem: "campanha", payload: "template", now })
+    }
     // Limites do plano (ZC-12): disparar agora consome; retomar o que ainda não disparou só confere (o motor consome).
     const reservation = action === "start" ? await consumeCampaignDispatch(campaign, now) : null
     if (action === "resume" && !campaign.disparo?.iniciadoEm) await assertCampaignFitsPlan(String(ctx.companyId), await campaignRecipientsCount(campaign))

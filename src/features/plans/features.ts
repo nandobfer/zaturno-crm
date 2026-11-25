@@ -5,6 +5,7 @@
  * - `mensal`: consumo dentro do ciclo mensal contado desde a entrada no plano.
  * - `diario`: consumo na janela de 24 h contada desde a entrada no plano.
  * - `preco`: só exibido (R$/mês), sem limitar nada.
+ * - `gasto`: valor em R$ consumido no ciclo mensal (ZC-45, gasto com WhatsApp estimado pelos preços da integração Meta).
  */
 
 export const PLAN_FEATURE_IDS = [
@@ -17,11 +18,12 @@ export const PLAN_FEATURE_IDS = [
     "destinatarios_mes",
     "agente_conversas_mes",
     "agente_conversas_dia",
+    "gasto_whatsapp_mes",
     "vaga_adicional",
 ] as const
 export type PlanFeatureId = (typeof PLAN_FEATURE_IDS)[number]
 
-export type PlanFeatureKind = "total" | "mensal" | "diario" | "preco"
+export type PlanFeatureKind = "total" | "mensal" | "diario" | "preco" | "gasto"
 
 export interface PlanFeatureDef {
     id: PlanFeatureId
@@ -67,6 +69,14 @@ export const PLAN_FEATURES: Record<PlanFeatureId, PlanFeatureDef> = {
         min: 0,
         allowsUnlimited: true,
     },
+    gasto_whatsapp_mes: {
+        id: "gasto_whatsapp_mes",
+        kind: "gasto",
+        label: "Gasto mensal com WhatsApp (R$)",
+        resource: "de gasto mensal com WhatsApp",
+        min: 0,
+        allowsUnlimited: true,
+    },
     vaga_adicional: { id: "vaga_adicional", kind: "preco", label: "Vaga adicional de usuário", resource: "vaga adicional", min: 0, allowsUnlimited: false },
 }
 
@@ -78,6 +88,10 @@ export type PlanLimitFeatureId = Exclude<PlanFeatureId, "vaga_adicional">
 export type PlanPeriodFeatureId = Extract<PlanLimitFeatureId, "cotacoes_mes" | "campanhas_mes" | "destinatarios_mes" | "agente_conversas_mes" | "agente_conversas_dia">
 /** Features de total (contadas ao vivo). */
 export type PlanTotalFeatureId = Extract<PlanLimitFeatureId, "usuarios" | "clientes" | "filiais" | "numeros_whatsapp">
+/** Features de gasto em R$ (consumo calculado no ciclo, fora de `company_plan_usage`). */
+export type PlanSpendFeatureId = Extract<PlanLimitFeatureId, "gasto_whatsapp_mes">
+
+export const isSpendFeature = (id: PlanFeatureId): id is PlanSpendFeatureId => PLAN_FEATURES[id].kind === "gasto"
 
 export function isPeriodFeature(id: PlanFeatureId): id is PlanPeriodFeatureId {
     const kind = PLAN_FEATURES[id].kind

@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils"
 import { isActiveAlertType } from "../../constants"
 import type { AlertSettingsInput } from "../../schemas"
 import type { AlertTypeSettingDto } from "../../types"
+import { WhatsAppCostAlertFields } from "./WhatsAppCostAlertFields"
 
 interface AlertTypeSettingRowProps {
     item: AlertTypeSettingDto
@@ -24,7 +25,8 @@ export function AlertTypeSettingRow({ item, control, register, errors, ligado, c
     const active = isActiveAlertType(item.tipo) ? item.tipo : null
     const editable = canEdit && item.disponivel && active !== null
     const fieldId = `alerta-prazo-${item.tipo}`
-    const error = active ? errors.tipos?.[active]?.prazo?.message : undefined
+    const prazoType = active && active !== "custo_whatsapp" ? active : null
+    const error = prazoType ? errors.tipos?.[prazoType]?.prazo?.message : undefined
 
     return (
         <li className={cn("flex flex-col gap-3 py-3 sm:flex-row sm:items-start", !item.disponivel && "opacity-80")} data-testid={`alert-setting-${item.tipo}`}>
@@ -52,6 +54,11 @@ export function AlertTypeSettingRow({ item, control, register, errors, ligado, c
                     </p>
                     <p className="text-xs text-muted-foreground">{item.descricao}</p>
                     {item.aviso && <p className="text-xs text-amber-700 dark:text-amber-400">{item.aviso}</p>}
+                    {active === "custo_whatsapp" && (
+                        <div className="pt-2">
+                            <WhatsAppCostAlertFields control={control} register={register} errors={errors} editable={editable && ligado} />
+                        </div>
+                    )}
                 </div>
             </div>
             <div className="w-full sm:w-48">
@@ -59,7 +66,7 @@ export function AlertTypeSettingRow({ item, control, register, errors, ligado, c
                     <p className="text-xs text-muted-foreground sm:pt-2">{item.semPrazoProprio}</p>
                 ) : (
                     <Field labelClassName="text-xs font-semibold" id={fieldId} label={item.unidadeLabel ?? "Prazo"} error={error} className="w-full space-y-1.5">
-                        {active ? (
+                        {prazoType ? (
                             <Input
                                 id={fieldId}
                                 type="number"
@@ -71,7 +78,7 @@ export function AlertTypeSettingRow({ item, control, register, errors, ligado, c
                                 readOnly={!editable || !ligado}
                                 aria-disabled={!editable || !ligado}
                                 className={cn((!editable || !ligado) && "cursor-not-allowed opacity-50")}
-                                {...register(`tipos.${active}.prazo`, { valueAsNumber: true })}
+                                {...register(`tipos.${prazoType}.prazo`, { valueAsNumber: true })}
                             />
                         ) : (
                             <Input id={fieldId} type="number" value={item.prazo ?? ""} disabled readOnly />

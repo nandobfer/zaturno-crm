@@ -1,6 +1,7 @@
 import { loggerFor } from "@/lib/logger"
 import { integrationDebug } from "@/lib/integrations/debug"
 import { WHATSAPP_NOT_CONFIGURED, WHATSAPP_NOT_CONFIGURED_MESSAGE, WHATSAPP_NUMBER_INACTIVE, WHATSAPP_NUMBER_INACTIVE_MESSAGE } from "./constants"
+import type { SendOrigin } from "./costs/constants"
 
 /**
  * Ponto único de envio de mensagens pelo WhatsApp (canal próprio na Meta — WhatsApp Cloud API).
@@ -14,6 +15,9 @@ import { WHATSAPP_NOT_CONFIGURED, WHATSAPP_NOT_CONFIGURED_MESSAGE, WHATSAPP_NUMB
  *   destinatário e devolve o resultado guardado; cada tentativa fica em `whatsapp_send_attempts`.
  * - Erro da Meta → `{ errorCode, errorMessage, retryable }`; credencial inválida (190) marca o
  *   número como "Credenciais inválidas" (não repetível); limite de taxa é repetível.
+ * - Limites de gasto (ZC-45): a guarda confere a origem e o tipo do envio contra a ação efetiva do número/empresa;
+ *   recusado → `failed` `WHATSAPP_SPEND_LIMIT` ou `PLAN_LIMIT_REACHED` (não repetível). Reação nunca é bloqueada.
+ * - Cada envio aceito pela Meta entra no registro de custos (`whatsapp_sent_messages`) com a origem.
  */
 
 export { WHATSAPP_NOT_CONFIGURED } from "./constants"
@@ -89,6 +93,10 @@ export interface OutboundSendInput {
     companyId?: string
     /** Número da empresa que envia (`whatsapp_numbers._id`). */
     whatsappNumberId: string | null
+    /** Origem do envio (ZC-45): base do consumo por origem e da guarda dos limites de gasto. Obrigatória. */
+    origem: SendOrigin
+    /** Categoria do template já conhecida (campanha); sem ela, vem da cópia local dos templates. */
+    templateCategoria?: string | null
 }
 
 export type OutboundSendResult =
@@ -101,10 +109,12 @@ const inactive = (): OutboundSendResult => ({ status: "failed", errorCode: WHATS
 export async function sendOutbound(input: OutboundSendInput): Promise<OutboundSendResult> {
     if (!input.companyId || !input.whatsappNumberId) return notConfigured()
     try {
-        const [{ loadNumber, setNumberStatus }, { beginAttempt, finishAttempt }, { sendViaMeta }] = await Promise.all([
+        const [{ loadNumber, setNumberStatus }, { beginAttempt, finishAttempt }, { sendViaMeta }, { checkSpendGuard }, { recordSentMessage }] = await Promise.all([
             import("./numbers/credentials"),
             import("./idempotency/send-attempts"),
             import("./meta/send"),
+            import("./costs/spend-guard"),
+            import("./sent/record-sent"),
         ])
         const credentials = await loadNumber(input.companyId, input.whatsappNumberId)
         if (!credentials) return notConfigured()
@@ -129,8 +139,29 @@ export async function sendOutbound(input: OutboundSendInput): Promise<OutboundSe
         if (begin.kind === "in_progress") return { status: "failed", errorCode: "REQUEST_IN_PROGRESS", errorMessage: "Este envio já está em andamento", retryable: true }
         if (begin.kind === "conflict") return { status: "failed", errorCode: "IDEMPOTENCY_CONFLICT", errorMessage: "Chave de envio já usada com outro conteúdo", retryable: false }
 
+        const payloadKind = input.payload.type === "template" ? "template" : input.payload.type === "reaction" ? "reaction" : "other"
+        const guard = await checkSpendGuard({ companyId: input.companyId, whatsappNumberId: credentials.id, origem: input.origem, payload: payloadKind })
+        if (!guard.allowed) {
+            await finishAttempt(begin.attemptId, { status: "failed", errorCode: guard.code, errorMessage: guard.message, retryable: guard.retryable })
+            loggerFor({ companyId: input.companyId }).warn({ messageId: input.messageId, code: guard.code, origem: input.origem }, "[whatsapp] Envio recusado pelo limite de gasto")
+            return { status: "failed", errorCode: guard.code, errorMessage: guard.message, retryable: guard.retryable }
+        }
+
         const result = await sendViaMeta(credentials, to, input.payload)
         if (result.status === "sent") {
+            if (result.providerMessageId) {
+                const payload = input.payload
+                await recordSentMessage({
+                    companyId: input.companyId,
+                    whatsappNumberId: credentials.id,
+                    phoneNumberId: credentials.phoneNumberId,
+                    wabaId: credentials.wabaId,
+                    providerMessageId: result.providerMessageId,
+                    origem: input.origem,
+                    payload: payload.type === "template" ? { type: payload.type, templateName: payload.templateName, language: payload.language } : { type: payload.type },
+                    templateCategoria: input.templateCategoria ?? null,
+                })
+            }
             // A Meta aceitou: o resultado é "enviado" mesmo se a gravação da chave falhar (devolver
             // falha repetível aqui faria o chamador reenviar e duplicar a mensagem).
             await finishAttempt(begin.attemptId, { status: "sent", providerMessageId: result.providerMessageId }).catch((error: unknown) =>

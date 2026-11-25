@@ -69,7 +69,7 @@ async function deliverAgentMessage(
     await Message.updateOne({ _id: message._id }, { $set: { idempotencyKey } })
     try {
         const payload = content.tipo === "text" ? { type: "text" as const, text: String(content.conteudo.texto ?? "") } : await payloadFor(message)
-        const result = await sendOutbound({ to: contact.celular, payload, idempotencyKey, messageId: String(message._id), correlationId: String(conversation._id), companyId: String(conversation.companyId), whatsappNumberId: conversation.whatsappNumberId ? String(conversation.whatsappNumberId) : null })
+        const result = await sendOutbound({ to: contact.celular, payload, idempotencyKey, messageId: String(message._id), correlationId: String(conversation._id), companyId: String(conversation.companyId), whatsappNumberId: conversation.whatsappNumberId ? String(conversation.whatsappNumberId) : null, origem: "agente" })
         if (result.status === "sent") {
             await Message.updateOne({ _id: message._id, status: "enviando" }, { $set: { status: "enviada", canalMessageId: result.providerMessageId, outboundMessageId: result.outboundMessageId ?? null } })
         } else {

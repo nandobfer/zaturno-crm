@@ -8,6 +8,7 @@ import { ALERTS_CHANGED_EVENT, ALERT_BAND_ORDER, ALERT_TYPE_DEFS, ROUTINE_ACTOR,
 import { overdueTasks, unansweredProposals } from "../rules/task-proposal-rules"
 import { leadsWithoutNextAction, stalledLeads, unassignedLeads } from "../rules/lead-rules"
 import { overdueVisits } from "../rules/visit-rule"
+import { whatsappCostAlerts } from "../rules/whatsapp-cost-rule"
 import { RULE_LIMIT, type AlertOccurrence, type AlertRule } from "../rules/types"
 import { effectiveAlertSettings, loadAlertSettings } from "./alert-settings-service"
 
@@ -30,6 +31,7 @@ export const ALERT_RULES: Record<ActiveAlertType, AlertRule> = {
     lead_parado: stalledLeads,
     visita_atrasada: overdueVisits,
     sem_proxima_acao: leadsWithoutNextAction,
+    custo_whatsapp: whatsappCostAlerts,
 }
 
 export interface ReconcileResult {
@@ -106,8 +108,8 @@ export async function reconcileAlerts(companyId: string, tipo: ActiveAlertType, 
                             tipo,
                             chave: occurrence.chave,
                             status: "aberto",
-                            faixa: def.faixa,
-                            faixaOrdem: ALERT_BAND_ORDER[def.faixa],
+                            faixa: occurrence.faixa ?? def.faixa,
+                            faixaOrdem: ALERT_BAND_ORDER[occurrence.faixa ?? def.faixa],
                             ref: { tipo: occurrence.ref.tipo, id: new Types.ObjectId(occurrence.ref.id), clientId: oid(occurrence.ref.clientId), leadId: oid(occurrence.ref.leadId) },
                             ...liveFields(occurrence),
                             abertoEm: now,
@@ -180,6 +182,23 @@ export async function publishAlertsChanged(companyId: string, filiais: Iterable<
     })
 }
 
+/**
+ * Avalia só um tipo na hora (ex.: custo do WhatsApp ao salvar um limite, ZC-45). Nunca lança: a rotina de 15 min
+ * termina a avaliação se falhar.
+ */
+export async function evaluateAlertType(companyId: string, tipo: ActiveAlertType, now: Date = new Date()): Promise<void> {
+    try {
+        await dbConnect()
+        const { settings, ciclo } = await effectiveAlertSettings(companyId)
+        const setting = settings[tipo]
+        const occurrences = setting.ligado ? await ALERT_RULES[tipo]({ companyId, prazo: setting.prazo, now, ciclo, config: setting.config }) : null
+        const result = await reconcileAlerts(companyId, tipo, occurrences, now)
+        if (result.criados + result.reabertos + result.atualizados + result.fechados > 0) await publishAlertsChanged(companyId, result.filiais, result.usuarios)
+    } catch (err) {
+        logger.error({ err, companyId, tipo }, "[alerts] Falha ao avaliar o tipo de alerta na hora")
+    }
+}
+
 /** Avalia todos os tipos de uma empresa (rotina e "Salvar alertas"). */
 export async function evaluateCompanyAlerts(companyId: string, now: Date = new Date()): Promise<ReconcileResult> {
     await dbConnect()
@@ -188,7 +207,7 @@ export async function evaluateCompanyAlerts(companyId: string, now: Date = new D
     for (const tipo of ACTIVE_ALERT_TYPES) {
         const setting = settings[tipo]
         try {
-            let occurrences = setting.ligado ? await ALERT_RULES[tipo]({ companyId, prazo: setting.prazo, now, ciclo }) : null
+            let occurrences = setting.ligado ? await ALERT_RULES[tipo]({ companyId, prazo: setting.prazo, now, ciclo, config: setting.config }) : null
             // Desligado enquanto a regra rodava ("Salvar alertas" ao mesmo tempo): não reabre o que a outra avaliação fechou.
             if (occurrences && !(await loadAlertSettings(companyId))[tipo].ligado) occurrences = null
             const result = await reconcileAlerts(companyId, tipo, occurrences, now)

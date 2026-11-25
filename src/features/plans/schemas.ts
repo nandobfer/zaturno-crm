@@ -26,7 +26,7 @@ export const planBenefitSchema = z
             if (!def.allowsUnlimited) ctx.addIssue({ code: "custom", path: ["valor"], message: "Informe o preço da vaga adicional" })
             return
         }
-        if (def.kind === "preco") {
+        if (def.kind === "preco" || def.kind === "gasto") {
             if (!twoDecimals(benefit.valor)) ctx.addIssue({ code: "custom", path: ["valor"], message: "Use no máximo dois decimais" })
             return
         }

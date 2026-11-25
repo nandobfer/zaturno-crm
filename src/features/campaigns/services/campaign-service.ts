@@ -1,4 +1,5 @@
 import { assertCampaignFitsPlan } from "../dispatch/plan-quota"
+import { assertSpendAllows } from "@/features/whatsapp/costs/spend-guard"
 import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { Campaign, type ICampaign, type ICampaignGoal } from "@/lib/db/models/Campaign"
@@ -518,6 +519,8 @@ export async function runCampaignAction(ctx: CompanyContext, id: string, action:
     if (action === "approve") {
         // Aprovar = congelar o público; o motor de disparo envia a partir do início da agenda.
         const template = await assertCampaignTemplate(ctx, templateOf(campaign), numberId)
+        // Limites de gasto com WhatsApp (ZC-45): com o limite atingido e campanhas bloqueadas, não aprova (409).
+        await assertSpendAllows({ companyId: String(ctx.companyId), whatsappNumberId: numberId ? String(numberId) : null, origem: "campanha", payload: "template" })
         recipients = await freezeRecipients(ctx, campaign)
         if (recipients === 0) throw new DomainError(409, "O público está vazio: ajuste o segmento antes de aprovar.", "EMPTY_AUDIENCE")
         // Limites do plano (ZC-12): o público inteiro precisa caber no saldo; o consumo acontece no disparo.
