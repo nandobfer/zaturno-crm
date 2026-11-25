@@ -71,7 +71,7 @@ export async function resetContactConversation(ctx: CompanyContext, contactId: s
         if (visible !== ids.length) throw contactNotFound()
     }
 
-    const { memorias } = await purgeContactMemories(companyId, contactId)
+    const first = await purgeContactMemories(companyId, contactId)
 
     const media = (await Message.find({ companyId, conversationId: { $in: ids }, "conteudo.midia.storageKey": { $type: "string" } })
         .select("conversationId conteudo.midia.storageKey")
@@ -89,6 +89,14 @@ export async function resetContactConversation(ctx: CompanyContext, contactId: s
     if (ids.length) await Conversation.updateMany({ companyId, _id: { $in: ids } }, { $set: { ...RESET_CONVERSATION_FIELDS, updatedAt: new Date() } })
 
     const log = loggerFor({ companyId, userId: ctx.auth.userId })
+    // Um turno do agente em preparo pode ter gravado memória entre a 1ª limpeza e a exclusão das sessões; depois
+    // dela a porta de memória não grava mais (`contactMemoryPort`), então esta 2ª limpeza fecha a janela.
+    let memorias = first.memorias
+    try {
+        memorias += (await purgeContactMemories(companyId, contactId)).memorias
+    } catch (error) {
+        log.warn({ contactId, err: error instanceof Error ? error.message : String(error) }, "[conversations] Reset: a 2ª limpeza das memórias do contato falhou")
+    }
     let arquivos = 0
     if (keys.size) {
         try {

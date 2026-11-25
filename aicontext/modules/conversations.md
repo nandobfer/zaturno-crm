@@ -531,7 +531,9 @@ que não pode ser desligada) sobre `POST /api/{slug}/contacts/{contactId}/conver
   linha do tempo aberta descarta o cache — `resetQueries` — em vez de mesclar por id) e o aviso das memórias do
   contato (`notifyContactMemories`).
 - Um turno do agente em preparo no momento do reset é descartado na conferência antes do envio (a sessão não
-  existe mais); uma memória gravada por ele nesse meio-tempo pode sobrar (repetir o reset resolve).
+  existe mais). Depois da exclusão das sessões a porta de memória do turno (`contactMemoryPort`) não grava, edita
+  nem remove mais nada, e uma **2ª limpeza** das memórias do contato roda em seguida, levando o que o turno gravou
+  entre a 1ª limpeza e a exclusão das sessões (falha nessa 2ª limpeza vai ao log e não desfaz o reset).
 
 ## Contato não identificado
 

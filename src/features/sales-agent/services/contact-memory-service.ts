@@ -1,5 +1,6 @@
 import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
+import { AgentSession } from "@/lib/db/models/AgentSession"
 import { Contact } from "@/lib/db/models/Contact"
 import type { IConversation } from "@/lib/db/models/Conversation"
 import { DomainError } from "@/lib/auth/company-route"
@@ -258,9 +259,20 @@ export function contactMemoryPort(conversation: Pick<IConversation, "_id" | "com
         }
     }
 
+    /**
+     * O atendimento ainda existe? O reset do atendimento do contato (ZC-42) apaga as sessões: um turno em preparo
+     * naquele momento não grava, edita nem remove memória depois disso (senão o próximo atendimento a usaria).
+     */
+    async function sessionGone(): Promise<boolean> {
+        if (await AgentSession.exists({ _id: sessionId, companyId })) return false
+        log.info({ conversationId: String(conversation._id), sessionId: String(sessionId) }, "[sales-agent] Memória do contato descartada: o atendimento não existe mais (reset)")
+        return true
+    }
+
     return {
         async create(texto) {
             const text = texto.trim()
+            if (await sessionGone()) return { id: "descartada", resumo: provisionalTitle(text) }
             const key = agentMemoryKey()
             let saved: { id: string; resumo: string }
             try {
@@ -279,6 +291,7 @@ export function contactMemoryPort(conversation: Pick<IConversation, "_id" | "com
             return saved
         },
         async update(rawId, texto) {
+            if (await sessionGone()) return null
             const id = cleanId(rawId)
             const text = texto.trim()
             const key = pendingKey(id)
@@ -312,6 +325,7 @@ export function contactMemoryPort(conversation: Pick<IConversation, "_id" | "com
             }
         },
         async remove(rawId) {
+            if (await sessionGone()) return null
             const id = cleanId(rawId)
             const key = pendingKey(id)
             let target = id

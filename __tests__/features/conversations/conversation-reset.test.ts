@@ -65,7 +65,10 @@ const conversation = (id: string, contactId: string, over: Record<string, unknow
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mocks.purge.mockResolvedValue({ memorias: 4, pendencias: 1 })
+  // 1ª limpeza encontra 4 memórias; a 2ª (depois de apagar as sessões), nenhuma.
+  mocks.purge.mockReset()
+  mocks.purge.mockResolvedValue({ memorias: 0, pendencias: 0 })
+  mocks.purge.mockResolvedValueOnce({ memorias: 4, pendencias: 1 })
   mocks.deleteFiles.mockResolvedValue(undefined)
   mocks.db = {
     contacts: memoryCollection([
@@ -101,6 +104,7 @@ describe('resetContactConversation (ZC-42)', () => {
     const result = await resetContactConversation(companyCtx(['admin']), CT)
 
     expect(result).toEqual({ contatoId: CT, conversas: 2, mensagens: 3, eventos: 2, sessoesAgente: 1, memorias: 4, arquivos: 1 })
+    expect(mocks.purge).toHaveBeenCalledTimes(2)
     expect(mocks.purge).toHaveBeenCalledWith(IDS.companyA, CT)
     expect(mocks.db.messages.docs.map((doc) => doc._id)).toEqual(['m4'])
     expect(mocks.db.events.docs.map((doc) => doc._id)).toEqual(['ev3'])
@@ -153,11 +157,11 @@ describe('resetContactConversation (ZC-42)', () => {
 
   it('repetir o reset devolve zeros', async () => {
     await resetContactConversation(companyCtx(['admin']), CT)
-    mocks.purge.mockResolvedValue({ memorias: 0, pendencias: 0 })
     expect(await resetContactConversation(companyCtx(['admin']), CT)).toEqual({ contatoId: CT, conversas: 2, mensagens: 0, eventos: 0, sessoesAgente: 0, memorias: 0, arquivos: 0 })
   })
 
   it('Engramind fora do ar → o erro sobe e nada é apagado no Mongo', async () => {
+    mocks.purge.mockReset()
     mocks.purge.mockRejectedValue(new DomainError(503, 'Engramind indisponível no momento. Tente novamente em instantes.', 'ENGRAMIND_UNAVAILABLE'))
     await expect(resetContactConversation(companyCtx(['admin']), CT)).rejects.toMatchObject({ status: 503 })
     expect(mocks.db.messages.docs).toHaveLength(4)
@@ -165,6 +169,28 @@ describe('resetContactConversation (ZC-42)', () => {
     expect(mocks.db.sessions.docs).toHaveLength(2)
     expect(mocks.db.conversations.docs.find((item) => item._id === CONV1)).toMatchObject({ responsavelId: IDS.user })
     expect(mocks.recordAudit).not.toHaveBeenCalled()
+  })
+
+  it('memória gravada por um turno em preparo entre a 1ª limpeza e a exclusão das sessões sai na 2ª limpeza', async () => {
+    let sessionsAtSecondPurge: number | null = null
+    mocks.purge.mockReset()
+    mocks.purge
+      .mockResolvedValueOnce({ memorias: 4, pendencias: 0 })
+      .mockImplementationOnce(async () => {
+        sessionsAtSecondPurge = mocks.db.sessions.docs.filter((doc) => doc.contactId === CT).length
+        return { memorias: 1, pendencias: 0 }
+      })
+    const result = await resetContactConversation(companyCtx(['admin']), CT)
+    // A 2ª limpeza roda com as sessões já apagadas (a porta de memória do turno não grava mais).
+    expect(sessionsAtSecondPurge).toBe(0)
+    expect(result.memorias).toBe(5)
+  })
+
+  it('falha na 2ª limpeza das memórias não desfaz o reset (vai ao log)', async () => {
+    mocks.purge.mockReset()
+    mocks.purge.mockResolvedValueOnce({ memorias: 4, pendencias: 0 }).mockRejectedValueOnce(new DomainError(503, 'Engramind indisponível'))
+    expect(await resetContactConversation(companyCtx(['admin']), CT)).toMatchObject({ mensagens: 3, memorias: 4 })
+    expect(mocks.recordAudit).toHaveBeenCalledTimes(1)
   })
 
   it('falha no storage não desfaz o reset (arquivos: 0)', async () => {

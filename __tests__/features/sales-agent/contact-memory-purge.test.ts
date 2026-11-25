@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { Types } from 'mongoose'
+
+const mocks = vi.hoisted(() => ({ sessionExists: true }))
 
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }) }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
@@ -11,8 +14,12 @@ vi.mock('@/features/clients/services/client-access', () => ({ findScopedClient: 
 vi.mock('@/features/conversations/services/conversation-access', () => ({ findScopedConversation: vi.fn() }))
 vi.mock('@/features/conversations/services/conversation-events', () => ({ publishToConversation: vi.fn(), recordConversationEvent: vi.fn() }))
 vi.mock('@/features/users/services/user-display-names', () => ({ userDisplayNames: vi.fn(async () => new Map()) }))
+vi.mock('@/features/sales-agent/services/contact-memory-notify', () => ({ notifyContactMemories: vi.fn() }))
+vi.mock('@/lib/db/models/AgentSession', () => ({ AgentSession: { exists: async () => (mocks.sessionExists ? { _id: 'sessao' } : null) } }))
+vi.mock('@/lib/db/models/Company', () => ({ Company: { findById: () => ({ select: () => ({ lean: async () => ({ nome: 'Acme' }) }) }) } }))
+vi.mock('@/lib/db/models/Contact', () => ({ Contact: { findOne: () => ({ select: () => ({ lean: async () => ({ nome: 'Helena' }) }) }) } }))
 
-import { purgeContactMemories } from '@/features/sales-agent/services/contact-memory-service'
+import { contactMemoryPort, purgeContactMemories } from '@/features/sales-agent/services/contact-memory-service'
 import { contactChannel } from '@/features/engramind/constants'
 import { IDS } from '../../helpers/auth'
 import { env, resetEngramindEnv } from '../../helpers/engramind-env'
@@ -29,6 +36,7 @@ const channel = contactChannel(IDS.companyA, CT)
 beforeEach(() => {
   vi.clearAllMocks()
   resetEngramindEnv()
+  mocks.sessionExists = true
 })
 
 describe('purgeContactMemories', () => {
@@ -65,6 +73,25 @@ describe('purgeContactMemories', () => {
     env.fake.state.down = true
     await expect(purgeContactMemories(IDS.companyA, CT)).rejects.toMatchObject({ status: 503 })
     expect(env.collections.pending.rows).toHaveLength(1)
+  })
+
+  it('turno em preparo depois do reset (sessão apagada): a porta do agente não grava, edita nem remove memória', async () => {
+    const conversation = { _id: new Types.ObjectId(), companyId: new Types.ObjectId(IDS.companyA), contactId: new Types.ObjectId(CT) }
+    const existing = env.fake.seedMemory(channel, 'Prefere falar pela manhã.')
+    const port = contactMemoryPort(conversation, new Types.ObjectId())
+    mocks.sessionExists = false
+
+    const created = await port.create('Frota de 12 caminhões.')
+    expect(created.id).toBe('descartada')
+    expect(await port.update(existing, 'Texto novo.')).toBeNull()
+    expect(await port.remove(existing)).toBeNull()
+    expect([...env.fake.state.memories.values()].map((memory) => memory.text)).toEqual(['Prefere falar pela manhã.'])
+    expect(env.collections.pending.rows).toHaveLength(0)
+
+    // Com o atendimento existindo, grava normalmente.
+    mocks.sessionExists = true
+    env.fake.addChannel(channel)
+    expect((await port.create('Frota de 12 caminhões.')).id).toMatch(/^m_/)
   })
 
   it('integração não configurada: nada no Engramind, segue com zero memórias', async () => {

@@ -15,6 +15,8 @@ vi.mock('@/features/sales-agent/services/contact-memory-notify', () => ({ notify
 vi.mock('@/features/conversations/services/conversation-access', () => ({ findScopedConversation: mocks.findScopedConversation }))
 vi.mock('@/features/conversations/services/conversation-events', () => ({ publishToConversation: vi.fn(), recordConversationEvent: vi.fn() }))
 vi.mock('@/features/clients/services/client-access', () => ({ findScopedClient: vi.fn() }))
+// O atendimento do turno existe (o reset do contato, ZC-42, apaga a sessão e a porta deixa de gravar).
+vi.mock('@/lib/db/models/AgentSession', () => ({ AgentSession: { exists: async () => ({ _id: 'sessao' }) } }))
 vi.mock('@/lib/db/models/Company', () => ({ Company: { findById: () => ({ select: () => ({ lean: async () => ({ nome: 'Acme' }) }) }) } }))
 vi.mock('@/lib/db/models/Contact', () => ({ Contact: { findOne: () => ({ select: () => ({ lean: async () => ({ nome: 'Helena' }) }) }) } }))
 
