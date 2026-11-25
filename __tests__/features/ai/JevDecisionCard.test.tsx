@@ -89,7 +89,7 @@ describe('JevDecisionCard', () => {
   })
 })
 
-const STANDARD = [status('gemini', 'Google'), status('openai', 'OpenAI'), status('anthropic', 'Anthropic'), status('opencode-go', 'OpenCode Go'), status('deepseek', 'DeepSeek'), status('jev', 'JEV')]
+const STANDARD = [status('gemini', 'Google'), status('openai', 'OpenAI'), status('anthropic', 'Anthropic'), status('opencode-go', 'OpenCode Go'), status('deepseek', 'DeepSeek'), status('command-code', 'Command Code'), status('jev', 'JEV')]
 const empty = { provider: null, model: null, variant: null, temperature: null, maxOutputTokens: null }
 
 describe('ProviderModelCard', () => {
@@ -101,7 +101,7 @@ describe('ProviderModelCard', () => {
 
   it('as abas de provedor seguem a lista padrão', () => {
     render(withClient(<ProviderModelCard value={empty} onChange={vi.fn()} providers={STANDARD} />))
-    expect(screen.getAllByRole('radio').map((option) => option.textContent)).toEqual(['Google', 'OpenAI', 'Anthropic', 'OpenCode Go', 'DeepSeek'])
+    expect(screen.getAllByRole('radio').map((option) => option.textContent)).toEqual(['Google', 'OpenAI', 'Anthropic', 'OpenCode Go', 'DeepSeek', 'Command Code'])
   })
 
   it('ligar o fallback revela o mesmo seletor e nasce vazio', () => {

@@ -8,13 +8,13 @@ import type { IntegrationId } from "@/lib/integrations/catalog"
 
 /**
  * Lista PADRÃO de provedores, na ordem exibida em todo o app (Google, OpenAI, Anthropic, OpenCode Go,
- * DeepSeek, JEV). Telas e seletores derivam desta lista; não há lista paralela por tela.
+ * DeepSeek, Command Code, JEV). Telas e seletores derivam desta lista; não há lista paralela por tela.
  */
-export const AI_PROVIDER_IDS = ["gemini", "openai", "anthropic", "opencode-go", "deepseek", "jev"] as const
+export const AI_PROVIDER_IDS = ["gemini", "openai", "anthropic", "opencode-go", "deepseek", "command-code", "jev"] as const
 export type AiProviderId = (typeof AI_PROVIDER_IDS)[number]
 
 /** Provedores que geram texto — os únicos aceitos como provedor principal dos usos de IA (o JEV fica de fora). */
-export const AI_TEXT_PROVIDER_IDS = ["gemini", "openai", "anthropic", "opencode-go", "deepseek"] as const
+export const AI_TEXT_PROVIDER_IDS = ["gemini", "openai", "anthropic", "opencode-go", "deepseek", "command-code"] as const
 export type AiTextProviderId = (typeof AI_TEXT_PROVIDER_IDS)[number]
 
 export interface AiProviderDef {
@@ -45,6 +45,8 @@ export const AI_PROVIDERS: readonly AiProviderDef[] = [
     // Só inferência pela API do gateway do Go (assinatura OpenCode Go). Imagem depende do modelo: o turno trata como texto.
     { id: "opencode-go", integrationId: "ai_opencode_go", name: "OpenCode Go", supportsTextGeneration: true, supportsSampling: true, supportsTools: true, supportsImage: false, supportsAudio: false, supportsTranscription: false, supportsFiles: false, variantLabel: "Esforço de raciocínio" },
     { id: "deepseek", integrationId: "ai_deepseek", name: "DeepSeek", supportsTextGeneration: true, supportsSampling: true, supportsTools: true, supportsImage: false, supportsAudio: false, supportsTranscription: false, supportsFiles: false, variantLabel: "" },
+    // Provider API do Command Code. Imagem depende do modelo (o turno trata como texto); áudio e arquivo são recusados pela API.
+    { id: "command-code", integrationId: "ai_command_code", name: "Command Code", supportsTextGeneration: true, supportsSampling: true, supportsTools: true, supportsImage: false, supportsAudio: false, supportsTranscription: false, supportsFiles: false, variantLabel: "Esforço de raciocínio" },
     // JEV (TypeSafe): decisão estruturada, usada como ferramenta de decisão pelos agentes (`jev-tool.ts`).
     { id: "jev", integrationId: "ai_jev", name: "JEV", supportsTextGeneration: false, supportsSampling: false, supportsTools: false, supportsImage: false, supportsAudio: false, supportsTranscription: false, supportsFiles: false, variantLabel: "" },
 ]

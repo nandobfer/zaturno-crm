@@ -11,11 +11,12 @@ modelos, usos (features) e consumo. Nenhuma feature fala com um provedor diretam
   **Transcrição de áudio** e **Leitura de documentos**.
 - Provedores são **integrações-filhas** da `ai` no catálogo (`IntegrationDef.parent = "ai"`). A
   **lista padrão** é a mesma em todo o app, nesta ordem: **Google** (`gemini`/`ai_gemini`), **OpenAI**,
-  **Anthropic**, **OpenCode Go** (`opencode-go`/`ai_opencode_go`), **DeepSeek** e **JEV**. A fonte é
+  **Anthropic**, **OpenCode Go** (`opencode-go`/`ai_opencode_go`), **DeepSeek**, **Command Code**
+  (`command-code`/`ai_command_code`) e **JEV**. A fonte é
   `AI_PROVIDER_IDS`/`AI_PROVIDERS` (`providers.ts`); seletores, catálogo e testes derivam dela, sem
   lista paralela por tela. Só aparecem na aba Provedores (a lista principal de integrações esconde as
-  filhas). Cada um tem o **chaveiro** (abaixo), teste de conexão (lista os modelos; o OpenCode Go antes
-  confere a chave com um modelo inexistente, sem gastar cota) e debug como as demais integrações.
+  filhas). Cada um tem o **chaveiro** (abaixo), teste de conexão (lista os modelos; o OpenCode Go e o
+  Command Code, cujas listas são públicas, antes conferem a chave com um modelo inexistente, sem gastar cota) e debug como as demais integrações.
 - O antigo **OpenCode servidor** (`opencode serve`, `ai_opencode`) saiu. A migração
   `ai-opencode-to-go` deixa os usos salvos com ele **sem provedor e desligados** (e limpa o fallback
   que apontasse para ele), preservando instruções e limites; auditado como `UsoIA`. Também apaga o
@@ -28,6 +29,23 @@ modelos, usos (features) e consumo. Nenhuma feature fala com um provedor diretam
   e prazo de 5 s no caminho da geração (sem catálogo: Chat Completions, com aviso no log). O debug
   registra método, URL e cabeçalhos mascarados, nunca o corpo. Executa as ferramentas do CRM; imagem
   e áudio não são enviados (o turno trata como texto). Custo do Go não é medido (só tokens).
+- **Command Code** (`src/lib/ai/command-code.ts` + `command-code-models.ts`, ZC-41): inferência pela
+  Provider API `https://api.commandcode.ai/provider/v1` com a chave do Command Code (`Authorization: Bearer`;
+  todo plano exceto o Go, que responde 403 `upgrade_required`). Chaveiro com `.env` legado
+  `COMMAND_CODE_API_KEY`/`CMD_API_KEY`. Catálogo público `GET /models`; cada modelo é chamado pela rota que
+  declara em `supported_endpoints`, na preferência Chat Completions (`@ai-sdk/openai` `.chat`) → Responses →
+  Messages (`@ai-sdk/anthropic`, só Claude), sempre na mesma base (a SDK da Anthropic monta
+  `${baseURL}/messages`). Catálogo com cache de 2 min e prazo de 5 s na geração (sem catálogo: Chat
+  Completions, com aviso no log). O catálogo não informa raciocínio, então a **variante** (esforço
+  `low`/`medium`/`high` pela opção `reasoning` da AI SDK) só aparece nos modelos que comprovadamente aceitam:
+  Claude (rota Messages) e os de raciocínio da OpenAI (`^(o\d|gpt-[5-9])`); os demais ficam sem variante.
+  Executa as ferramentas do CRM; imagem não é enviada (depende do modelo; o turno trata como texto), áudio e
+  arquivo são recusados pela API. Mensagens pt-BR para 401, 403 (`upgrade_required`,
+  `model_region_unavailable`, demais) e 429. O debug registra método, URL e cabeçalhos mascarados, nunca o
+  corpo. **Consumo**: a aba Consumo é a mesma dos demais provedores (só tokens de `ai_usage_logs`; custo não
+  informado). O Command Code não tem API de consumo documentada; as rotas `/alpha/billing/*` (não
+  documentadas) não são usadas e o gráfico de uso acumulado ficou fora, por decisão do dono (24/11/2026).
+  Permissões: as mesmas `integrations.ai.*` dos demais provedores, sem nó próprio.
 
 ### Chaveiro de chaves de API
 
@@ -82,7 +100,7 @@ modelos, usos (features) e consumo. Nenhuma feature fala com um provedor diretam
 | Camada | Arquivos |
 |---|---|
 | Provedores (puro) | `src/lib/ai/providers.ts` — capacidades `supportsTools`, `supportsImage`, `supportsAudio`, `supportsTranscription`, `supportsFiles` (lê PDF e imagem como arquivo: Google, OpenAI e Anthropic), `supportsSampling` e o rótulo da variante; `AI_TRANSCRIPTION_PROVIDER_IDS` e o catálogo fixo `AI_TRANSCRIPTION_MODELS` |
-| Clientes (servidor) | `src/lib/ai/provider-clients.ts` — catálogo de modelos pela REST de cada provedor e o `LanguageModel` da **Vercel AI SDK** (`@ai-sdk/google`, `@ai-sdk/openai`, `@ai-sdk/anthropic`, `@ai-sdk/deepseek`; OpenCode Go em `opencode-go.ts`), com a chave em uso do chaveiro (`api-keys.ts`) |
+| Clientes (servidor) | `src/lib/ai/provider-clients.ts` — catálogo de modelos pela REST de cada provedor e o `LanguageModel` da **Vercel AI SDK** (`@ai-sdk/google`, `@ai-sdk/openai`, `@ai-sdk/anthropic`, `@ai-sdk/deepseek`; OpenCode Go em `opencode-go.ts`; Command Code em `command-code.ts`), com a chave em uso do chaveiro (`api-keys.ts`) |
 | Geração | `src/lib/ai/generate.ts` — `generateAi()` (com ou sem ferramentas; laço de ferramentas com `stopWhen` e `prepareStep`), tempo-limite, `maxRetries`, **fallback** (`fallback`, `canFallback`, `onFallback`) e o registro de consumo; nunca lança (`{ ok: false, error, failure }` com mensagem pt-BR) |
 | Fallback (puro) | `src/lib/ai/fallback.ts` — `classifyAiFailure` (provedor / cancelado / resposta inválida) e `runWithAiFallback` (uma troca, mensagem combinada quando os dois falham) |
 | Transcrição | `src/lib/ai/transcribe.ts` — `transcribeAi()` em dois modos: **`dedicado`** (`experimental_transcribe` da AI SDK com `prepareTranscriptionModel`: `openai.transcription` com `language: "pt"`, `google.transcription` com `languageCodes: ["pt-BR"]`) e **`arquivo`** (`generateAi` com o áudio como parte `file`, temperatura 0, instruções fixas `TRANSCRIPTION_FILE_INSTRUCTIONS` — transcrever literalmente em pt-BR, sem resumir/traduzir/comentar, vazio sem fala — e limpeza `cleanTranscript`: espaços, prefixo "Transcrição:" e aspas em volta do texto inteiro). Tempo-limite, sem novas tentativas da SDK, consumo com `feature: "transcription"` (no modo arquivo, registrado pelo `generateAi`); nunca lança |
