@@ -45,6 +45,11 @@ export interface IConversation {
     primeiraRespostaPendenteDesde: Date | null
     naoLidas: Array<{ userId: Types.ObjectId | null; total: number }>
     ultimoOutboundEm: Date | null
+    /**
+     * Reset do atendimento com as memórias do contato apagadas (ZC-42): o próximo atendimento do Agente Vendedor
+     * nesta conversa só herda (`carryOverFrom`) sessões do contato iniciadas a partir desta data.
+     */
+    herancaDesde?: Date | null
     createdAt?: Date
     updatedAt?: Date
 }
@@ -86,6 +91,7 @@ const conversationSchema = new Schema<IConversation>(
             default: [],
         },
         ultimoOutboundEm: { type: Date, default: null },
+        herancaDesde: { type: Date, default: null },
         createdAt: { type: Date, default: Date.now, immutable: true },
         updatedAt: { type: Date, default: Date.now },
     },

@@ -500,40 +500,67 @@ manual: `POST /clients/{id}/opt-out` (`conversations.opt_out`, confirmação exp
 
 ## Reset do atendimento do contato (ZC-42)
 
-Ação irreversível que faz o atendimento do contato começar do zero. Não tem botão na tela: vem da
-ferramenta `atendimento_conversa_resetar` (MCP e Agente Assistente, destrutiva, `confirmar: true` e confirmação
-que não pode ser desligada) sobre `POST /api/{slug}/contacts/{contactId}/conversation/reset`
-(`resetContactConversation`, `services/conversation-reset.ts`).
+Ação irreversível que faz o atendimento do contato começar do zero, em todos os números de WhatsApp ou em um só.
+Não tem botão na tela: vem das ferramentas `atendimento_conversa_reset_opcoes` (leitura) e
+`atendimento_conversa_resetar` (MCP e Agente Assistente, destrutiva, `confirmar: true` e confirmação que não pode
+ser desligada) sobre `GET`/`POST /api/{slug}/contacts/{contactId}/conversation/reset`
+(`getContactResetOptions`/`resetContactConversation`, `services/conversation-reset.ts`).
 
-- **Permissão**: `conversations.reset` (sensível), só o Administrador nasce com ela. Ordem: 401 → 404 genérica da
-  empresa → 403 sem a chave → contato da empresa (senão 404 "Contato não encontrado") → **todas** as conversas
-  do contato no escopo `filial`/`carteira` (e no Bolsão) de `conversations.view`, senão 404 (sem reset parcial: a
-  memória é do contato).
-- **O que apaga**, em todas as conversas do contato (uma por número de WhatsApp): as mensagens, as pílulas
-  (`conversation_events`), as sessões do Agente Atendente do contato (`agent_sessions`: o próximo atendimento não
-  herda apresentação, qualificação nem produtos), as memórias do agente sobre o contato no Engramind (excluídas de
-  vez em todos os status, com as pendências do canal e o bloco em cache — ver `sales-agent.md`) e os arquivos de
-  mídia da pasta da conversa (`companies/{id}/conversations/{conversa}/`) que as mensagens usavam.
-- **O que zera** nas conversas (que continuam existindo, porque cotações e propostas apontam para elas):
+- **Permissão**: `conversations.reset` (sensível), só o Administrador nasce com ela, nas duas rotas. Ordem: 401 →
+  404 genérica da empresa → 403 sem a chave → contato da empresa (senão 404 "Contato não encontrado") → escopo
+  `filial`/`carteira` (e Bolsão) de `conversations.view`: quando as memórias saem, **todas** as conversas do
+  contato precisam estar no escopo (a memória é do contato); quando ficam, só as resetadas. Fora disso, 404, sem
+  reset parcial.
+- **Por número** (regra pura em `utils/conversation-reset-scope.ts`, a mesma da leitura das opções e do reset).
+  Corpo `{ numero?, apagarMemorias? }` (`conversationResetSchema`): `numero` = id do número, `"sem"` (conversas
+  antigas sem número) ou `"todos"`.
+  - Empresa com **um número cadastrado ou nenhum** (ativo ou desativado): o número nunca é pedido e, se vier, é
+    ignorado; o reset alcança todas as conversas do contato. O mesmo vale quando o contato tem conversa em um
+    número só (ou em nenhum), ou com `numero: "todos"`.
+  - Empresa com mais de um número e o contato em dois ou mais, sem `numero`: 422 `WHATSAPP_NUMBER_REQUIRED` com os
+    rótulos ("Escolha o número da conversa: Comercial (+55 …), Suporte ou todos os números."). As opções são só
+    os números em que o contato tem conversa — inclusive desativado ("desativado"), removido ("Número removido") e
+    "Conversas antigas sem número" — mais "Todos os números". Número sem conversa do contato: 404 "Conversa do
+    contato nesse número não encontrada".
+  - **Memórias** do Agente Atendente (do contato, valem em todos os números): saem sozinhas quando o reset deixa o
+    contato sem histórico (≥ 1 mensagem) em outro número; se outro número continua com histórico, apagá-las é
+    escolha da pessoa (`apagarMemorias`; ausente → 422 `MEMORY_CHOICE_REQUIRED`, nada apagado). Memórias apagadas
+    num reset por número gravam `herancaDesde` nas conversas resetadas: o próximo atendimento ali não herda
+    qualificação das sessões dos outros números (ver `sales-agent.md`). Mantidas, a herança segue como antes.
+  - **Opções** (`GET`): `{ contato: { id, nome }, precisaNumero, numeros: [{ numero, rotulo, numeroExibicao,
+    situacao, mensagens }], memorias: { quantidade } }` — "todos" só quando `precisaNumero`; `quantidade: null`
+    com o Engramind indisponível (a leitura não falha). Sem credencial do número. O assistente lê as opções antes
+    de pedir a confirmação, pergunta o número e a escolha das memórias quando preciso, e o cartão de confirmação
+    mostra o contato, o número legível e "Apagar também as memórias do contato: sim/não", sem ids.
+- **O que apaga**, nas conversas resetadas: as mensagens, as pílulas (`conversation_events`), as sessões do Agente
+  Atendente (`agent_sessions` dessas conversas; no reset total, todas as do contato — o próximo atendimento não
+  herda apresentação, qualificação nem produtos), os arquivos de mídia da pasta da conversa
+  (`companies/{id}/conversations/{conversa}/`) que as mensagens usavam e, quando saem, as memórias do agente
+  sobre o contato no Engramind (excluídas de vez em todos os status, com as pendências do canal e o bloco em cache —
+  ver `sales-agent.md`).
+- **O que zera** nas conversas resetadas (que continuam existindo, porque cotações e propostas apontam para elas):
   responsável, Bolsão, reserva da campanha, agente, prévia e tipo da última mensagem, vez, não lidas, primeira
   resposta pendente e último envio. Na próxima mensagem do cliente valem a regra da carteira e a elegibilidade do
-  agente, como numa conversa nova.
+  agente, como numa conversa nova. As conversas dos outros números não mudam.
 - **O que não muda**: a janela de 24 h (é a da Meta), o cadastro do cliente e do contato, opt-out e consentimento,
   leads, cotações, propostas (e os PDFs delas, que têm cópia no storage próprio), destinatários de campanha, as
   Memórias do vendedor, o consumo do plano e as tentativas de envio (`whatsapp_send_attempts`). Relatórios que
-  contam mensagens ou sessões do agente deixam de contar as do contato.
-- **Ordem e falhas**: o Engramind primeiro — fora do ar, 503 acionável e nada é apagado no Mongo; os arquivos por
-  último, por melhor esforço (falha vai ao log e `arquivos: 0`). Tudo é idempotente: repetir devolve zeros.
-- **Resposta**: `{ contatoId, conversas, mensagens, eventos, sessoesAgente, memorias, arquivos }`.
-- **Auditoria**: entidade `Contato`, ação `EXCLUIR`, com as conversas e as quantidades em `antes` e
-  `depois: { operacao: "reset_atendimento" }` (com a origem `mcp`/`assistente`). Log Pino com `companyId`.
-- **Tempo real**: `conversation-updated` na lista de cada conversa, `conversation-reset` no canal da conversa (a
-  linha do tempo aberta descarta o cache — `resetQueries` — em vez de mesclar por id) e o aviso das memórias do
-  contato (`notifyContactMemories`).
+  contam mensagens ou sessões do agente deixam de contar as resetadas.
+- **Ordem e falhas**: a regra do número e das memórias antes de qualquer escrita; o Engramind primeiro (quando as
+  memórias saem) — fora do ar, 503 acionável e nada é apagado no Mongo; os arquivos por último, por melhor
+  esforço (falha vai ao log e `arquivos: 0`). Tudo é idempotente: repetir devolve zeros.
+- **Resposta**: `{ contatoId, numero, conversas, mensagens, eventos, sessoesAgente, memoriasApagadas, memorias,
+  arquivos }` (`numero` = id, `"sem"` ou `"todos"`).
+- **Auditoria**: entidade `Contato`, ação `EXCLUIR`, com as conversas, o `numero`, `memoriasApagadas` e as
+  quantidades em `antes` e `depois: { operacao: "reset_atendimento" }` (com a origem `mcp`/`assistente`). Log Pino
+  com `companyId`.
+- **Tempo real**: `conversation-updated` na lista de cada conversa resetada, `conversation-reset` no canal dela (a
+  linha do tempo aberta descarta o cache — `resetQueries` — em vez de mesclar por id) e, quando as memórias saem,
+  o aviso das memórias do contato (`notifyContactMemories`).
 - Um turno do agente em preparo no momento do reset é descartado na conferência antes do envio (a sessão não
   existe mais). Depois da exclusão das sessões a porta de memória do turno (`contactMemoryPort`) não grava, edita
-  nem remove mais nada, e uma **2ª limpeza** das memórias do contato roda em seguida, levando o que o turno gravou
-  entre a 1ª limpeza e a exclusão das sessões (falha nessa 2ª limpeza vai ao log e não desfaz o reset).
+  nem remove mais nada, e, quando as memórias saem, uma **2ª limpeza** delas roda em seguida, levando o que o
+  turno gravou entre a 1ª limpeza e a exclusão das sessões (falha nessa 2ª limpeza vai ao log e não desfaz o reset).
 
 ## Contato não identificado
 

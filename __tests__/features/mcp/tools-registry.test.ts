@@ -97,10 +97,32 @@ describe('registro das ferramentas do MCP', () => {
       method: 'POST',
       path: '/[slug]/contacts/[contactId]/conversation/reset',
     })
-    expect(Object.keys(tool!.input.shape)).toEqual(['contactId'])
+    expect(Object.keys(tool!.input.shape)).toEqual(['contactId', 'numero', 'apagarMemorias'])
     const schema = toolInputSchema(tool!)
     expect(schema.safeParse({ contactId: 'aaaaaaaaaaaaaaaaaaaaaaaa' }).success).toBe(false)
     expect(schema.safeParse({ contactId: 'aaaaaaaaaaaaaaaaaaaaaaaa', confirmar: true }).success).toBe(true)
+    // Por número (v2): id do número, "sem" ou "todos", e a escolha das memórias.
+    for (const numero of ['bbbbbbbbbbbbbbbbbbbbbbbb', 'sem', 'todos']) {
+      expect(schema.safeParse({ contactId: 'aaaaaaaaaaaaaaaaaaaaaaaa', numero, apagarMemorias: false, confirmar: true }).success, numero).toBe(true)
+    }
+    expect(schema.safeParse({ contactId: 'aaaaaaaaaaaaaaaaaaaaaaaa', numero: 'Comercial', confirmar: true }).success).toBe(false)
+    expect(schema.safeParse({ contactId: 'aaaaaaaaaaaaaaaaaaaaaaaa', apagarMemorias: 'sim', confirmar: true }).success).toBe(false)
+    expect(personCanUse(tool!, buildAuthContext(makeUser(['admin'])))).toBe(true)
+    for (const slug of ['diretoria', 'gerente', 'supervisor', 'vendedor']) expect(personCanUse(tool!, buildAuthContext(makeUser([slug]))), slug).toBe(false)
+  })
+
+  it('ZC-42 v2: opções do reset por número — leitura com metadados fixos, sem confirmação', () => {
+    const tool = MCP_TOOLS.find((item) => item.name === 'atendimento_conversa_reset_opcoes')
+    expect(tool).toMatchObject({
+      kind: 'route',
+      dominio: 'atendimento',
+      risco: 'read',
+      permissoes: ['conversations.reset'],
+      method: 'GET',
+      path: '/[slug]/contacts/[contactId]/conversation/reset',
+    })
+    expect(Object.keys(tool!.input.shape)).toEqual(['contactId'])
+    expect(toolInputSchema(tool!).safeParse({ contactId: 'aaaaaaaaaaaaaaaaaaaaaaaa' }).success).toBe(true)
     expect(personCanUse(tool!, buildAuthContext(makeUser(['admin'])))).toBe(true)
     for (const slug of ['diretoria', 'gerente', 'supervisor', 'vendedor']) expect(personCanUse(tool!, buildAuthContext(makeUser([slug]))), slug).toBe(false)
   })

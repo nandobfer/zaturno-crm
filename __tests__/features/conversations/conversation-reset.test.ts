@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   purge: vi.fn(),
+  count: vi.fn(),
   deleteFiles: vi.fn(),
   recordAudit: vi.fn(),
   publishConversationUpdated: vi.fn(),
@@ -19,14 +20,15 @@ vi.mock('@/lib/db/models/Conversation', () => ({ get Conversation() { return moc
 vi.mock('@/lib/db/models/Message', () => ({ get Message() { return mocks.db.messages } }))
 vi.mock('@/lib/db/models/ConversationEvent', () => ({ get ConversationEvent() { return mocks.db.events } }))
 vi.mock('@/lib/db/models/AgentSession', () => ({ get AgentSession() { return mocks.db.sessions } }))
-vi.mock('@/features/sales-agent/services/contact-memory-service', () => ({ purgeContactMemories: mocks.purge }))
+vi.mock('@/lib/db/models/WhatsAppNumber', () => ({ get WhatsAppNumber() { return mocks.db.numbers } }))
+vi.mock('@/features/sales-agent/services/contact-memory-service', () => ({ purgeContactMemories: mocks.purge, countContactMemories: mocks.count }))
 vi.mock('@/features/sales-agent/services/contact-memory-notify', () => ({ notifyContactMemories: mocks.notifyContactMemories }))
 vi.mock('@/features/conversations/services/conversation-events', () => ({
   publishConversationUpdated: mocks.publishConversationUpdated,
   publishToConversation: mocks.publishToConversation,
 }))
 
-import { resetContactConversation } from '@/features/conversations/services/conversation-reset'
+import { getContactResetOptions, resetContactConversation } from '@/features/conversations/services/conversation-reset'
 import { DomainError } from '@/lib/auth/company-route'
 import { companyCtx, IDS } from '../../helpers/auth'
 import { memoryCollection } from '../../helpers/mongo-memory'
@@ -37,6 +39,9 @@ const CONV1 = 'e1e1e1e1e1e1e1e1e1e1e1e1'
 const CONV2 = 'e2e2e2e2e2e2e2e2e2e2e2e2'
 const CONV_OTHER = 'e3e3e3e3e3e3e3e3e3e3e3e3'
 const JANELA = new Date('2026-11-25T12:00:00Z')
+const N1 = 'a1a1a1a1a1a1a1a1a1a1a1a1'
+const N2 = 'a2a2a2a2a2a2a2a2a2a2a2a2'
+const number = (id: string, over: Record<string, unknown> = {}) => ({ _id: id, companyId: IDS.companyA, phoneNumberId: `pn-${id}`, rotulo: null, verifiedName: null, displayPhoneNumber: null, ativo: true, ...over })
 const media = (conversationId: string, name: string) => `companies/${IDS.companyA}/conversations/${conversationId}/${name}`
 
 const conversation = (id: string, contactId: string, over: Record<string, unknown> = {}) => ({
@@ -70,14 +75,17 @@ beforeEach(() => {
   mocks.purge.mockResolvedValue({ memorias: 0, pendencias: 0 })
   mocks.purge.mockResolvedValueOnce({ memorias: 4, pendencias: 1 })
   mocks.deleteFiles.mockResolvedValue(undefined)
+  mocks.count.mockResolvedValue(4)
   mocks.db = {
+    // Empresa com um número só (comportamento da v1: tudo do contato).
+    numbers: memoryCollection([number(N1)]),
     contacts: memoryCollection([
       { _id: CT, companyId: IDS.companyA, nome: 'Helena' },
       { _id: CT_OTHER, companyId: IDS.companyA, nome: 'Outro' },
     ]),
     conversations: memoryCollection([
       conversation(CONV1, CT),
-      conversation(CONV2, CT, { whatsappNumberId: 'n2', bolsaoDesde: new Date(), bolsaoMotivo: 'sem_vendedor', responsavelId: null }),
+      conversation(CONV2, CT, { whatsappNumberId: N2, bolsaoDesde: new Date(), bolsaoMotivo: 'sem_vendedor', responsavelId: null }),
       conversation(CONV_OTHER, CT_OTHER),
     ]),
     messages: memoryCollection([
@@ -103,7 +111,7 @@ describe('resetContactConversation (ZC-42)', () => {
   it('apaga mensagens, pílulas, sessões, memórias e arquivos das conversas do contato e zera o estado (a janela fica)', async () => {
     const result = await resetContactConversation(companyCtx(['admin']), CT)
 
-    expect(result).toEqual({ contatoId: CT, conversas: 2, mensagens: 3, eventos: 2, sessoesAgente: 1, memorias: 4, arquivos: 1 })
+    expect(result).toEqual({ contatoId: CT, numero: 'todos', conversas: 2, mensagens: 3, eventos: 2, sessoesAgente: 1, memoriasApagadas: true, memorias: 4, arquivos: 1 })
     expect(mocks.purge).toHaveBeenCalledTimes(2)
     expect(mocks.purge).toHaveBeenCalledWith(IDS.companyA, CT)
     expect(mocks.db.messages.docs.map((doc) => doc._id)).toEqual(['m4'])
@@ -143,7 +151,7 @@ describe('resetContactConversation (ZC-42)', () => {
         entidade: 'Contato',
         entidadeId: CT,
         acao: 'EXCLUIR',
-        antes: { conversas: [CONV1, CONV2], mensagens: 3, eventos: 2, sessoesAgente: 1, memorias: 4, arquivos: 1 },
+        antes: { conversas: [CONV1, CONV2], numero: 'todos', memoriasApagadas: true, mensagens: 3, eventos: 2, sessoesAgente: 1, memorias: 4, arquivos: 1 },
         depois: { operacao: 'reset_atendimento' },
       }),
     )
@@ -157,7 +165,7 @@ describe('resetContactConversation (ZC-42)', () => {
 
   it('repetir o reset devolve zeros', async () => {
     await resetContactConversation(companyCtx(['admin']), CT)
-    expect(await resetContactConversation(companyCtx(['admin']), CT)).toEqual({ contatoId: CT, conversas: 2, mensagens: 0, eventos: 0, sessoesAgente: 0, memorias: 0, arquivos: 0 })
+    expect(await resetContactConversation(companyCtx(['admin']), CT)).toEqual({ contatoId: CT, numero: 'todos', conversas: 2, mensagens: 0, eventos: 0, sessoesAgente: 0, memoriasApagadas: true, memorias: 0, arquivos: 0 })
   })
 
   it('Engramind fora do ar → o erro sobe e nada é apagado no Mongo', async () => {
@@ -221,7 +229,116 @@ describe('resetContactConversation (ZC-42)', () => {
   it('contato sem conversa: limpa só as memórias e as sessões', async () => {
     mocks.db.conversations.docs.splice(0, 2)
     const result = await resetContactConversation(companyCtx(['admin']), CT)
-    expect(result).toEqual({ contatoId: CT, conversas: 0, mensagens: 0, eventos: 0, sessoesAgente: 1, memorias: 4, arquivos: 0 })
+    expect(result).toEqual({ contatoId: CT, numero: 'todos', conversas: 0, mensagens: 0, eventos: 0, sessoesAgente: 1, memoriasApagadas: true, memorias: 4, arquivos: 0 })
     expect(mocks.publishToConversation).not.toHaveBeenCalled()
+  })
+})
+
+describe('resetContactConversation por número (ZC-42 v2)', () => {
+  // CONV1 sem número ("sem") e CONV2 no N2, numa empresa com dois números cadastrados.
+  beforeEach(() => {
+    mocks.db.numbers.docs.push(number(N2, { rotulo: 'Suporte', displayPhoneNumber: '+55 11 90000-0002', ativo: false }))
+    mocks.db.conversations.docs.find((item) => item._id === CONV1)!.whatsappNumberId = N1
+    mocks.db.messages.docs.push({ _id: 'm5', companyId: IDS.companyA, conversationId: CONV2, conteudo: { midia: { storageKey: media(CONV2, 'audio.ogg') } } })
+    mocks.db.sessions.docs.push({ _id: 's3', companyId: IDS.companyA, contactId: CT, conversationId: CONV2 })
+  })
+
+  it('sem numero → 422 WHATSAPP_NUMBER_REQUIRED com os rótulos, sem nenhuma escrita (nem no Engramind)', async () => {
+    await expect(resetContactConversation(companyCtx(['admin']), CT)).rejects.toMatchObject({
+      status: 422,
+      code: 'WHATSAPP_NUMBER_REQUIRED',
+      message: `Escolha o número da conversa: pn-${N1}, Suporte (+55 11 90000-0002) ou todos os números.`,
+    })
+    expect(mocks.purge).not.toHaveBeenCalled()
+    expect(mocks.db.messages.docs).toHaveLength(5)
+    expect(mocks.recordAudit).not.toHaveBeenCalled()
+  })
+
+  it('número escolhido com outro número com histórico e sem apagarMemorias → 422 MEMORY_CHOICE_REQUIRED, nada apagado', async () => {
+    await expect(resetContactConversation(companyCtx(['admin']), CT, { numero: N1 })).rejects.toMatchObject({ status: 422, code: 'MEMORY_CHOICE_REQUIRED' })
+    expect(mocks.purge).not.toHaveBeenCalled()
+    expect(mocks.db.messages.docs).toHaveLength(5)
+  })
+
+  it('número sem conversa do contato → 404', async () => {
+    await expect(resetContactConversation(companyCtx(['admin']), CT, { numero: 'c7c7c7c7c7c7c7c7c7c7c7c7', apagarMemorias: true })).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('reset só do N1 mantendo as memórias: o N2 fica intacto e o Engramind não é tocado', async () => {
+    const result = await resetContactConversation(companyCtx(['admin']), CT, { numero: N1, apagarMemorias: false })
+    expect(result).toEqual({ contatoId: CT, numero: N1, conversas: 1, mensagens: 2, eventos: 1, sessoesAgente: 1, memoriasApagadas: false, memorias: 0, arquivos: 1 })
+    expect(mocks.purge).not.toHaveBeenCalled()
+    expect(mocks.notifyContactMemories).not.toHaveBeenCalled()
+    expect(mocks.db.messages.docs.map((doc) => doc._id)).toEqual(['m3', 'm4', 'm5'])
+    expect(mocks.db.events.docs.map((doc) => doc._id)).toEqual(['ev2', 'ev3'])
+    expect(mocks.db.sessions.docs.map((doc) => doc._id)).toEqual(['s2', 's3'])
+    expect(mocks.deleteFiles).toHaveBeenCalledWith([media(CONV1, 'foto.jpg')])
+    const conv1 = mocks.db.conversations.docs.find((item) => item._id === CONV1)!
+    expect(conv1).toMatchObject({ responsavelId: null, ultimaMensagemPrevia: '', janelaExpiraEm: JANELA })
+    expect(conv1.herancaDesde ?? null).toBeNull()
+    expect(mocks.db.conversations.docs.find((item) => item._id === CONV2)).toMatchObject({ bolsaoMotivo: 'sem_vendedor', ultimaMensagemPrevia: 'Oi' })
+    expect(mocks.publishToConversation.mock.calls.map((call) => String(call[0]._id))).toEqual([CONV1])
+    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ antes: expect.objectContaining({ conversas: [CONV1], numero: N1, memoriasApagadas: false }) }))
+  })
+
+  it('reset só do N1 apagando as memórias: purga e grava herancaDesde na conversa resetada', async () => {
+    const result = await resetContactConversation(companyCtx(['admin']), CT, { numero: N1, apagarMemorias: true })
+    expect(result).toMatchObject({ numero: N1, conversas: 1, memoriasApagadas: true, memorias: 4 })
+    expect(mocks.purge).toHaveBeenCalledTimes(2)
+    expect(mocks.notifyContactMemories).toHaveBeenCalledWith(IDS.companyA, CT)
+    expect(mocks.db.conversations.docs.find((item) => item._id === CONV1)!.herancaDesde).toBeInstanceOf(Date)
+    expect(mocks.db.conversations.docs.find((item) => item._id === CONV2)!.herancaDesde ?? null).toBeNull()
+  })
+
+  it('o outro número já sem mensagens: é o último e as memórias saem sem perguntar', async () => {
+    mocks.db.messages.docs.splice(0, mocks.db.messages.docs.length, ...mocks.db.messages.docs.filter((doc) => doc.conversationId !== CONV2))
+    const result = await resetContactConversation(companyCtx(['admin']), CT, { numero: N1 })
+    expect(result).toMatchObject({ numero: N1, conversas: 1, memoriasApagadas: true })
+    expect(mocks.purge).toHaveBeenCalled()
+  })
+
+  it('numero "todos": reset total, como na v1', async () => {
+    const result = await resetContactConversation(companyCtx(['admin']), CT, { numero: 'todos' })
+    expect(result).toMatchObject({ numero: 'todos', conversas: 2, sessoesAgente: 2, memoriasApagadas: true })
+  })
+
+  it('escopo: sem apagar memórias basta o N1 no escopo; apagando, a conversa do N2 fora do escopo dá 404', async () => {
+    mocks.db.conversations.docs.find((item) => item._id === CONV2)!.filialId = IDS.branch2
+    const ctx = companyCtx(['gerente'], [IDS.branch1])
+    const scoped = { ...ctx, can: (key: string) => key === 'conversations.reset' || ctx.can(key as never) } as typeof ctx
+    await expect(resetContactConversation(scoped, CT, { numero: N1, apagarMemorias: true })).rejects.toMatchObject({ status: 404 })
+    expect(mocks.purge).not.toHaveBeenCalled()
+    expect(await resetContactConversation(scoped, CT, { numero: N1, apagarMemorias: false })).toMatchObject({ conversas: 1, mensagens: 2 })
+  })
+
+  it('opções: precisaNumero, os números do contato (desativado incluído) e "todos", sem credencial', async () => {
+    const options = await getContactResetOptions(companyCtx(['admin']), CT)
+    expect(options).toEqual({
+      contato: { id: CT, nome: 'Helena' },
+      precisaNumero: true,
+      numeros: [
+        { numero: N1, rotulo: `pn-${N1}`, numeroExibicao: null, situacao: 'ativo', mensagens: 2 },
+        { numero: N2, rotulo: 'Suporte', numeroExibicao: '+55 11 90000-0002', situacao: 'desativado', mensagens: 2 },
+        { numero: 'todos', rotulo: 'Todos os números', numeroExibicao: null, situacao: null, mensagens: 4 },
+      ],
+      memorias: { quantidade: 4 },
+    })
+  })
+
+  it('opções: empresa com um número só → precisaNumero false e sem "todos"; número removido e conversa sem número têm rótulo', async () => {
+    mocks.db.numbers.docs.splice(1)
+    mocks.db.conversations.docs.find((item) => item._id === CONV1)!.whatsappNumberId = null
+    mocks.count.mockResolvedValueOnce(null)
+    const options = await getContactResetOptions(companyCtx(['admin']), CT)
+    expect(options.precisaNumero).toBe(false)
+    expect(options.numeros.map((item) => [item.numero, item.rotulo, item.situacao])).toEqual([
+      ['sem', 'Conversas antigas sem número', 'sem_numero'],
+      [N2, 'Número removido', 'removido'],
+    ])
+    expect(options.memorias.quantidade).toBeNull()
+  })
+
+  it('opções: contato de outra empresa → 404', async () => {
+    await expect(getContactResetOptions(companyCtx(['admin']), 'c8c8c8c8c8c8c8c8c8c8c8c8')).rejects.toMatchObject({ status: 404 })
   })
 })
