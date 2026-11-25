@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   attachLead: vi.fn(),
   number: { ativo: true } as Record<string, unknown> | null,
   existingConversations: [] as Array<Record<string, unknown>>,
+  spendState: vi.fn(),
 }))
 
 const chain = (value: unknown) => {
@@ -30,7 +31,7 @@ const chain = (value: unknown) => {
 }
 
 vi.mock('@/lib/auth/server', () => ({ requireCompany: mocks.requireCompany }))
-vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), warn: vi.fn() }) }))
+vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/features/funnel/services/lead-link-service', () => ({ attachContactLeadToClient: mocks.attachLead }))
@@ -80,6 +81,8 @@ vi.mock('@/lib/db/models/Message', () => ({
 }))
 vi.mock('@/lib/db/models/ConversationEvent', () => ({ ConversationEvent: { updateMany: vi.fn() } }))
 vi.mock('@/lib/db/models/WhatsAppNumber', () => ({ WhatsAppNumber: { findOne: () => chain(() => mocks.number) } }))
+// Guarda real de gasto (ZC-45); só o estado dos limites é dublado (o limite tem teste próprio em spend-guard).
+vi.mock('@/features/whatsapp/costs/spend-status', () => ({ spendDecisionState: mocks.spendState }))
 
 import { POST as sendRoute } from '@/app/api/[slug]/conversations/[id]/messages/route'
 import { retryMessage, sendMessage } from '@/features/conversations/services/send-service'
@@ -102,6 +105,8 @@ beforeEach(() => {
   mocks.contact = { _id: 'ct1', companyId: IDS.companyA, clientId: 'cl1', celular: '5541999990000', whatsappValido: true, optOutEm: null }
   mocks.messageCreate.mockImplementation(async (doc: Record<string, unknown>) => ({ toObject: () => ({ ...doc, _id: 'm0000000000000000000000m' }) }))
   mocks.messageFindOneAndUpdate.mockImplementation((_f: unknown, update: { $set: Record<string, unknown> }) => ({ _id: 'm0000000000000000000000m', direcao: 'saida', autor: 'usuario', tipo: 'text', conteudo: {}, enviadaEm: new Date(), ...update.$set }))
+  const allowed = { escopo: 'empresa', numeroId: null, consumo: 0, limites: { plano: null, empresa: null, numero: null }, atingido: false, aoAtingir: 'so_avisar', acaoEfetiva: 'so_avisar' }
+  mocks.spendState.mockResolvedValue({ empresa: allowed, numeros: [], plano: { nome: 'Lua', limite: null }, forNumber: () => allowed })
 })
 
 describe('envio pelo canal WhatsApp', () => {

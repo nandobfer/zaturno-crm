@@ -48,8 +48,11 @@ describe('índices dos modelos de negócio', () => {
    *
    * As conversas do Agente Assistente (ZC-20) também são pessoais (a pessoa troca de empresa pela URL e a lista é
    * dela); `companyId` é só a empresa aberta quando a conversa começou. MCPs externos e skills são catálogo global.
+   *
+   * O histórico de preços da Meta (ZC-45, `whatsapp_pricing_entries`) é global da integração: vale para todas as
+   * empresas e é indexado por `item + vigenteDesde`, sem recorte por empresa.
    */
-  const GLOBAL = new Set(['AuditLog.ts', 'Company.ts', 'User.ts', 'Role.ts', 'RoleHierarchy.ts', 'Integration.ts', 'IntegrationLog.ts', 'IntegrationStatus.ts', 'CronJobState.ts', 'LearningCategory.ts', 'LearningCourse.ts', 'LearningLesson.ts', 'LearningProgress.ts', 'PersonalApiToken.ts', 'Assistant.ts'])
+  const GLOBAL = new Set(['AuditLog.ts', 'Company.ts', 'User.ts', 'Role.ts', 'RoleHierarchy.ts', 'Integration.ts', 'IntegrationLog.ts', 'IntegrationStatus.ts', 'CronJobState.ts', 'LearningCategory.ts', 'LearningCourse.ts', 'LearningLesson.ts', 'LearningProgress.ts', 'PersonalApiToken.ts', 'Assistant.ts', 'WhatsAppPricingEntry.ts'])
   /**
    * Exceções justificadas: o inbound procura o número ANTES de saber a empresa (research R9); o
    * evento `template.status` procura o dono do template (o id da Meta é único) antes de saber a empresa;
@@ -70,8 +73,10 @@ describe('índices dos modelos de negócio', () => {
    * (`gateway + paymentId`, único), o evento (`gateway + eventId`, único) e a intenção/assinatura pelo `checkoutId` ANTES
    * de saber a empresa; a rotina `pagamentos` varre os cancelamentos agendados (`cancelamentoAgendadoPara`) e os acessos
    * vencidos (`acessoAte`) de todas as empresas; o registro de eventos é global da integração (`recebidoEm`, com TTL).
+   * No custo do WhatsApp (ZC-45), a franquia grátis de serviço é da Meta por número de telefone, em todas as empresas
+   * que usam o número, então esse índice começa por `phoneNumberId` (documentado em `aicontext/modules/whatsapp.md`).
    */
-  const ALLOWED = new Set(['Campaign.ts: índice começa por status', 'WhatsAppNumber.ts: índice começa por phoneNumberId', 'WhatsAppNumber.ts: índice começa por wabaId', 'WhatsAppSendAttempt.ts: índice começa por wabaId', 'WhatsAppSendAttempt.ts: índice começa por purgeAt', 'CompanyAccess.ts: índice começa por userId', 'Contact.ts: índice começa por celular', 'CompanyApiToken.ts: índice começa por hash', 'CompanyApiToken.ts: índice começa por companyIds', 'AiUsageLog.ts: índice começa por feature', 'AiUsageLog.ts: índice começa por createdAt', 'AiUsageLog.ts: índice começa por provider', 'StorageUsageLog.ts: índice começa por resource', 'StorageUsageLog.ts: índice começa por createdAt', 'GarimpeiroExplanation.ts: índice começa por criadaEm', 'GarimpeiroSettings.ts: índice começa por ativo', 'McpCallLog.ts: índice começa por em', 'McpCallLog.ts: índice começa por tokenId', 'BillingSubscription.ts: índice começa por gateway', 'BillingSubscription.ts: índice começa por checkoutId', 'BillingSubscription.ts: índice começa por cancelamentoAgendadoPara', 'BillingSubscription.ts: índice começa por acessoAte', 'BillingCheckoutIntent.ts: índice começa por checkoutId', 'BillingPayment.ts: índice começa por gateway', 'BillingEvent.ts: índice começa por gateway', 'BillingEvent.ts: índice começa por recebidoEm'])
+  const ALLOWED = new Set(['Campaign.ts: índice começa por status', 'WhatsAppNumber.ts: índice começa por phoneNumberId', 'WhatsAppNumber.ts: índice começa por wabaId', 'WhatsAppSendAttempt.ts: índice começa por wabaId', 'WhatsAppSendAttempt.ts: índice começa por purgeAt', 'WhatsAppSentMessage.ts: índice começa por phoneNumberId', 'CompanyAccess.ts: índice começa por userId', 'Contact.ts: índice começa por celular', 'CompanyApiToken.ts: índice começa por hash', 'CompanyApiToken.ts: índice começa por companyIds', 'AiUsageLog.ts: índice começa por feature', 'AiUsageLog.ts: índice começa por createdAt', 'AiUsageLog.ts: índice começa por provider', 'StorageUsageLog.ts: índice começa por resource', 'StorageUsageLog.ts: índice começa por createdAt', 'GarimpeiroExplanation.ts: índice começa por criadaEm', 'GarimpeiroSettings.ts: índice começa por ativo', 'McpCallLog.ts: índice começa por em', 'McpCallLog.ts: índice começa por tokenId', 'BillingSubscription.ts: índice começa por gateway', 'BillingSubscription.ts: índice começa por checkoutId', 'BillingSubscription.ts: índice começa por cancelamentoAgendadoPara', 'BillingSubscription.ts: índice começa por acessoAte', 'BillingCheckoutIntent.ts: índice começa por checkoutId', 'BillingPayment.ts: índice começa por gateway', 'BillingEvent.ts: índice começa por gateway', 'BillingEvent.ts: índice começa por recebidoEm'])
 
   it('todo índice composto de coleção de empresa começa por companyId', () => {
     const offenders: string[] = []
