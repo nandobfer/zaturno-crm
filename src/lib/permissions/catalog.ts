@@ -178,6 +178,8 @@ export const PERMISSION_TREE = [
             { key: "conversations.send_template", label: "Enviar template" },
             { key: "conversations.opt_out", label: "Registrar opt-out manual" },
             { key: "conversations.contact_memories", label: "Editar e excluir as memórias do contato registradas pelo Agente Atendente" },
+            // ZC-42: só o Administrador nasce com ela (coringa); nenhum perfil de fábrica a recebe.
+            { key: "conversations.reset", label: "Resetar a conversa do contato (apaga mensagens e memórias do Agente Atendente)", sensitive: true },
         ],
     },
     {

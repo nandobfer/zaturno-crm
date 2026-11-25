@@ -280,4 +280,17 @@ export const atendimentoTools: McpToolDef[] = [
         path: "/[slug]/contacts/[contactId]/conversation",
         load: () => import("@/app/api/[slug]/contacts/[contactId]/conversation/route"),
     }),
+    routeTool({
+        name: "atendimento_conversa_resetar",
+        title: "Resetar conversa do contato",
+        description:
+            "IRREVERSÍVEL. Reseta o atendimento do contato: apaga todas as mensagens e pílulas das conversas dele (em todos os números), as sessões e as memórias do Agente Atendente sobre ele e os arquivos de mídia das conversas; as conversas ficam sem responsável e fora do Bolsão, e o próximo atendimento começa do zero. Não apaga o cadastro do cliente/contato, leads, cotações, propostas nem o opt-out. Use o contactId de atendimento_conversa_detalhar. Devolve as quantidades apagadas.",
+        dominio: "atendimento",
+        risco: "destructive",
+        permissoes: ["conversations.reset"],
+        input: z.object({ contactId: objectIdParam("Id do contato") }),
+        method: "POST",
+        path: "/[slug]/contacts/[contactId]/conversation/reset",
+        load: () => import("@/app/api/[slug]/contacts/[contactId]/conversation/reset/route"),
+    }),
 ]

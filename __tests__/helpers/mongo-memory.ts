@@ -81,5 +81,14 @@ export function memoryCollection(initial: Doc[] = []) {
       return { modifiedCount: found.length, matchedCount: found.length }
     },
     countDocuments: async (filter: Doc = {}) => docs.filter((doc) => matchesFilter(doc, filter)).length,
+    deleteMany: async (filter: Doc = {}) => {
+      let deletedCount = 0
+      for (let index = docs.length - 1; index >= 0; index--) {
+        if (!matchesFilter(docs[index]!, filter)) continue
+        docs.splice(index, 1)
+        deletedCount++
+      }
+      return { deletedCount }
+    },
   }
 }

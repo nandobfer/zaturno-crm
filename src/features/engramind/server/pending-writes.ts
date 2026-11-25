@@ -63,6 +63,14 @@ export async function removePendingCreation(channel: string, key: string): Promi
     return (await PendingWrite.deleteOne({ _id: pendingWriteId(channel, key), op: "upsert" })).deletedCount === 1
 }
 
+/** Reset do atendimento do contato (ZC-42): descarta todas as pendências do canal, para a fila não recriar memória. */
+export async function discardChannelPendingWrites(channel: string): Promise<number> {
+    await dbConnect()
+    const removed = (await PendingWrite.deleteMany({ channel })).deletedCount ?? 0
+    if (removed) await publishEngramind({ type: "pending.updated" })
+    return removed
+}
+
 /** Erros de rede seguidos antes de interromper o lote (o Engramind continua fora). */
 const UNAVAILABLE_BEFORE_STOP = 3
 const BATCH = 200

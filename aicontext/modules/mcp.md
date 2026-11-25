@@ -71,7 +71,7 @@ Servidor **MCP** (Model Context Protocol) do app para agentes de IA (Claude, Ope
 - **Auditoria**: `recordAudit` grava `origem: { canal: "mcp", tokenId, tokenPrefixo, ferramenta }` em toda ação
   feita pelo MCP, e `loggerFor` inclui o mesmo marcador. Na tela de auditoria aparece o selo "via MCP · ztn_…" e a
   API aceita `origem=mcp` (ver `audit.md`).
-- **Ações destrutivas** (`risco: "destructive"`, anotação `destructiveHint`): exclusões, abortar e descartar, e todo
+- **Ações destrutivas** (`risco: "destructive"`, anotação `destructiveHint`): exclusões, abortar e descartar, o reset da conversa do contato, e todo
   **envio real pelo WhatsApp** — responder, reagir, reenviar e template no atendimento, iniciar conversa, enviar e
   reenviar cotação, enviar proposta, e aprovar, aprovar alteração, iniciar e retomar campanha (que disparam para o
   público). Elas exigem o argumento **`confirmar: true`** (o papel do diálogo de confirmação da tela): sem ele,
@@ -332,6 +332,7 @@ configurável".
 | `atendimento_templates_listar` | leitura | `conversations.send_template` | `GET /api/{slug}/conversations/whatsapp-templates` |
 | `atendimento_templates_enviaveis_listar` | leitura | `conversations.send_template` | `GET /api/{slug}/conversations/templates` |
 | `atendimento_iniciar_conversa` | **destrutiva** (`confirmar: true`) | `conversations.send_template` | `POST /api/{slug}/contacts/{contactId}/conversation` |
+| `atendimento_conversa_resetar` | **destrutiva** (`confirmar: true`) | `conversations.reset` | `POST /api/{slug}/contacts/{contactId}/conversation/reset` (ZC-42: apaga mensagens, pílulas, sessões e memórias do Agente Atendente do contato; ver `conversations.md`) |
 
 ### Agente Garimpeiro (`garimpeiro`)
 

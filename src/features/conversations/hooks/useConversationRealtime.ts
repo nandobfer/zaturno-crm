@@ -8,6 +8,7 @@ import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import { useCurrentUser } from "@/features/users/hooks/useCurrentUser"
 import type { MessageStatus } from "@/lib/db/models/Message"
 import { patchMessage, type TimelineCache } from "../utils/timeline"
+import { CONVERSATION_RESET_EVENT } from "../types"
 import { conversationKeys } from "./useConversations"
 
 /**
@@ -41,6 +42,11 @@ export function useConversationRealtime(conversationId: string | null) {
                     patchMessage(current, payload.messageId as string, { status: payload.status as MessageStatus }),
                 )
                 if (payload.status === "falha") refetchTimeline()
+            },
+            // Reset do atendimento (ZC-42): a mescla por id manteria os balões apagados, então o cache sai inteiro.
+            [CONVERSATION_RESET_EVENT]: () => {
+                void queryClient.resetQueries({ queryKey: conversationKeys.timeline(slug, id) })
+                void queryClient.invalidateQueries({ queryKey: conversationKeys.detail(slug, id) })
             },
             "conversation-taken": refetchDetail,
             "conversation-released": refetchDetail,

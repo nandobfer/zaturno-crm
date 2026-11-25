@@ -37,6 +37,17 @@ describe('catálogo de permissões do CRM', () => {
     expect(getBootstrapRolePermissions('supervisor')).not.toContain('campaigns.edit')
   })
 
+  it('resetar a conversa do contato (ZC-42): chave sensível, só o Administrador (pelo *); o Gerente mantém as demais do Atendimento', () => {
+    expect(catalog.isKnownKey('conversations.reset')).toBe(true)
+    expect(catalog.getSensitiveKeys(['conversations.reset'])).toEqual(['conversations.reset'])
+    for (const role of BOOTSTRAP_ROLES.filter((item) => item.slug !== 'admin')) {
+      expect(getBootstrapRolePermissions(role.slug), role.slug).not.toContain('conversations.reset')
+    }
+    expect(getBootstrapRolePermissions('gerente')).toEqual(
+      expect.arrayContaining(['conversations.view', 'conversations.reply', 'conversations.reply_others', 'conversations.take', 'conversations.bolsao', 'conversations.assign', 'conversations.send_template', 'conversations.opt_out', 'conversations.contact_memories']),
+    )
+  })
+
   it('"Ver o Bolsão" (issue #50): Gerente, Supervisor e Diretoria de fábrica; Vendedor de fábrica sem (liberável por perfil)', () => {
     expect(catalog.isKnownKey('conversations.bolsao')).toBe(true)
     for (const slug of ['gerente', 'supervisor', 'diretoria']) expect(getBootstrapRolePermissions(slug), slug).toContain('conversations.bolsao')

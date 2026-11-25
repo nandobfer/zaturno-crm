@@ -106,6 +106,12 @@ export async function markContextDirty(channel: string | null | undefined): Prom
     await EngramindContextCache.updateMany({ channels: channel }, { $set: { dirty: true } })
 }
 
+/** Reset do atendimento do contato (ZC-42): o bloco em cache não pode devolver as memórias apagadas numa queda. */
+export async function dropContextCacheForChannel(channel: string): Promise<number> {
+    await dbConnect()
+    return (await EngramindContextCache.deleteMany({ channels: channel })).deletedCount ?? 0
+}
+
 export interface MemoryContextHealth {
     unavailable: boolean
     since: string | null

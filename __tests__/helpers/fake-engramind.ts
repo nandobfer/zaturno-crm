@@ -305,7 +305,7 @@ function apply(doc: Record<string, unknown>, update: Record<string, Record<strin
   doc.updatedAt = new Date(Date.now() + Math.random())
 }
 
-/** Modelo Mongoose mínimo em memória: `findById`, `findOne`, `find`, `updateOne`, `updateMany`, `deleteOne`, `countDocuments`, `create`. */
+/** Modelo Mongoose mínimo em memória: `findById`, `findOne`, `find`, `updateOne`, `updateMany`, `deleteOne`, `deleteMany`, `countDocuments`, `create`. */
 export function memoryCollection() {
   const rows: Doc[] = []
   const chain = (value: () => unknown) => {
@@ -349,6 +349,11 @@ export function memoryCollection() {
       const index = rows.findIndex((row) => matchesFilter(row, filter))
       if (index >= 0) rows.splice(index, 1)
       return { deletedCount: index >= 0 ? 1 : 0 }
+    },
+    async deleteMany(filter: Record<string, unknown> = {}) {
+      const before = rows.length
+      for (let index = rows.length - 1; index >= 0; index--) if (matchesFilter(rows[index]!, filter)) rows.splice(index, 1)
+      return { deletedCount: before - rows.length }
     },
     async countDocuments(filter: Record<string, unknown> = {}) {
       return rows.filter((row) => matchesFilter(row, filter)).length
