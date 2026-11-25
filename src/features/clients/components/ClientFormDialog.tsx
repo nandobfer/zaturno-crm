@@ -88,7 +88,7 @@ export function clientErrorTabs(errors: FieldErrors<ClientFormValues>): Tab[] {
 }
 
 /** Campos que o servidor pode apontar ao salvar (ex.: filial inexistente, vendedor sem acesso, celular de outro cliente em `contatos.<n>.celular`). */
-const SERVER_FIELDS = ["documento", "razaoSocial", "filialId", "vendedorId", "email", "contatos"] as const
+const SERVER_FIELDS = ["tipoPessoa", "documento", "razaoSocial", "nomeFantasia", "filialId", "vendedorId", "email", "contatos"] as const
 
 interface ClientFormDialogProps {
     open: boolean
@@ -139,6 +139,8 @@ export function ClientFormDialog({ open, onOpenChange, client, onCreated, initia
     const customFields = useActiveCustomFields("clientes", open)
     // Cliente que veio da fonte dona: os campos "da fonte" ficam só para leitura (o servidor confere).
     const lockedSource = client?.externo?.fonte ?? null
+    // Tipo de pessoa e documento travam só quando o cliente já tem documento; sem ele, os dois podem ser preenchidos (ZC-43).
+    const lockIdentity = Boolean(client?.documento)
     const allDefs = customFields.data ?? []
     const editableDefs = allDefs.filter((def) => !(lockedSource && def.preenchidoPor === "fonte"))
     const hasCustomFields = allDefs.length > 0
@@ -175,8 +177,9 @@ export function ClientFormDialog({ open, onOpenChange, client, onCreated, initia
         if (client) {
             form.reset({
                 tipoPessoa: client.tipoPessoa,
-                documento: client.documento,
-                razaoSocial: client.razaoSocial,
+                documento: client.documento ?? "",
+                // PJ cadastrada só com a fantasia: a razão social gravada é cópia dela e abre vazia (renomear a fantasia renomeia o cliente).
+                razaoSocial: client.razaoSocialDaFantasia && !client.externo ? "" : client.razaoSocial,
                 nomeFantasia: client.nomeFantasia,
                 cidade: client.cidade,
                 uf: (client.uf || "") as ClientInput["uf"],
@@ -222,9 +225,11 @@ export function ClientFormDialog({ open, onOpenChange, client, onCreated, initia
 
     const submit = form.handleSubmit(async (data) => {
         if (client) {
-            const { tipoPessoa: _tipo, contatos: _contatos, motivoFilial, ...rest } = data
-            void _tipo
+            const { tipoPessoa, contatos: _contatos, razaoSocialDaFantasia: _copia, motivoFilial, ...base } = data
             void _contatos
+            void _copia
+            // O tipo só vai quando pode mudar (cliente sem documento); com documento, o servidor recusaria a troca.
+            const rest = lockIdentity ? base : { ...base, tipoPessoa }
             // Grava os dados com a filial atual e depois troca a filial (com o motivo): a nova pode ficar
             // fora do escopo de quem edita, e aí o cliente não seria mais encontrado para gravar o resto.
             const moving = branchChanged(rest, filialAtual)
@@ -273,7 +278,7 @@ export function ClientFormDialog({ open, onOpenChange, client, onCreated, initia
                             {activeTab === "geral" && (
                                 <TabsPanel value="geral" key="geral" forceMount>
                                     <motion.div {...tabMotionProps}>
-                                        <ClientGeneralTab form={form} lockIdentity={isEditMode} lockSource={client?.externo?.fonte} />
+                                        <ClientGeneralTab form={form} lockIdentity={lockIdentity} lockSource={client?.externo?.fonte} />
                                     </motion.div>
                                 </TabsPanel>
                             )}

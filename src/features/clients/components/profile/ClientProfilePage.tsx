@@ -70,10 +70,9 @@ export function ClientProfilePage({ clientId, backSearch }: { clientId: string; 
                 <motion.div variants={fadeUp} initial="hidden" animate="visible" className="space-y-4">
                     <header className="space-y-1">
                         <h1 className="text-lg font-semibold md:text-2xl">{client.razaoSocial}</h1>
-                        <p className="text-sm text-muted-foreground">
-                            {formatDocument(client.documento)}
-                            {client.nomeFantasia ? ` · ${client.nomeFantasia}` : ""}
-                        </p>
+                        {(client.documento || client.nomeFantasia) && (
+                            <p className="text-sm text-muted-foreground">{[formatDocument(client.documento), client.nomeFantasia].filter(Boolean).join(" · ")}</p>
+                        )}
                         <ClientBranchField client={client} className="pt-1 text-sm" />
                         <div className="flex flex-wrap gap-4 pt-1 text-xs text-muted-foreground">
                             <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" aria-hidden /> {[client.cidade, client.uf].filter(Boolean).join(" / ") || "—"}</span>

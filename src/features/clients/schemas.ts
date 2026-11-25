@@ -8,17 +8,23 @@ import { PORTFOLIO_ALERTS, PORTFOLIO_ORDERS, PORTFOLIO_VIEWS } from "@/features/
 import { REPURCHASE_STATUSES } from "@/features/garimpeiro/constants"
 import { IMPORTANCE_LEVELS } from "@/features/client-importance/constants"
 import { hasEmoji } from "@/lib/text/emoji"
+import { CLIENT_NAME_MIN, clientNameIssues, nameFromFantasia, resolveClientName } from "./utils/client-name"
 
 /** Schemas de clientes, contatos e memórias — os MESMOS na API e nos formulários (pt-BR). */
 
 export const objectIdSchema = z.string().regex(/^[a-f0-9]{24}$/i, "Identificador inválido")
 
+/**
+ * Documento opcional (ZC-43): vazio ou `null` vira `null` (cliente sem CNPJ/CPF); preenchido é validado e sai só com
+ * dígitos. Ausente (`undefined`) continua ausente: na edição parcial, não mexe no documento.
+ */
 export const documentoSchema = z
     .string()
     .trim()
-    .min(1, "Informe o CNPJ ou CPF")
-    .refine((value) => normalizeDocument(value) !== null, "CNPJ ou CPF inválido")
-    .transform((value) => normalizeDocument(value)!)
+    .nullable()
+    .optional()
+    .refine((value) => !value || normalizeDocument(value) !== null, "CNPJ ou CPF inválido")
+    .transform((value) => (value === undefined ? undefined : value ? normalizeDocument(value)! : null))
 
 export const celularSchema = z
     .string()
@@ -156,7 +162,13 @@ const NO_EMOJI = "Não use emojis neste campo"
 
 const clientBaseSchema = z.object({
     documento: documentoSchema,
-    razaoSocial: z.string().trim().min(2, "Informe ao menos 2 caracteres").max(200, "Máximo de 200 caracteres").refine((value) => !hasEmoji(value), NO_EMOJI),
+    /** Vazio passa aqui: a obrigatoriedade depende do tipo de pessoa (`clientNameIssues`). */
+    razaoSocial: z
+        .string()
+        .trim()
+        .max(200, "Máximo de 200 caracteres")
+        .refine((value) => value === "" || value.length >= CLIENT_NAME_MIN, `Informe ao menos ${CLIENT_NAME_MIN} caracteres`)
+        .refine((value) => !hasEmoji(value), NO_EMOJI),
     nomeFantasia: z.string().trim().max(200, "Máximo de 200 caracteres").refine((value) => !hasEmoji(value), NO_EMOJI).nullable(),
     cidade: z.string().trim().max(120, "Máximo de 120 caracteres"),
     uf: ufSchema,
@@ -172,34 +184,51 @@ const clientBaseSchema = z.object({
 
 const always = () => true
 
+/** O documento informado bate com o tipo de pessoa (vazio = sem documento, sempre aceito). */
+export function documentMatchesTipo(documento: string | null | undefined, tipoPessoa: TipoPessoa): boolean {
+    if (!documento) return true
+    return tipoPessoa === "pf" ? isValidCpf(documento) : isValidCnpj(documento)
+}
+
+export const documentTipoMessage = (tipoPessoa: TipoPessoa) => (tipoPessoa === "pf" ? "Informe um CPF válido" : "Informe um CNPJ válido")
+
+type NameValue = { tipoPessoa: TipoPessoa; razaoSocial: string; nomeFantasia: string | null }
+const nameIssue = (field: "razaoSocial" | "nomeFantasia", value: NameValue) => clientNameIssues(value).find((issue) => issue.field === field)
+/** Regra de nome por campo, com a mensagem de `clientNameIssues` (junto dos outros erros: validação em tempo real). */
+const nameRule = (field: "razaoSocial" | "nomeFantasia") => ({
+    path: [field],
+    when: always,
+    error: (issue: { input?: unknown }) => nameIssue(field, issue.input as NameValue)?.message,
+})
+
 /**
- * Cadastro (manual ou rápido). Pessoa física: CPF + nome completo (guardado em `razaoSocial`),
- * sem nome fantasia. Pessoa jurídica: CNPJ + razão social + nome fantasia opcional. O tipo não é
- * gravado: é deduzido do documento (11 ou 14 dígitos).
+ * Cadastro (manual ou rápido). O tipo de pessoa é gravado (ZC-43) e o documento é opcional nos dois tipos.
+ * Pessoa física: CPF (se informado) + nome completo obrigatório (guardado em `razaoSocial`), sem nome fantasia.
+ * Pessoa jurídica: CNPJ (se informado) + razão social OU nome fantasia; sem razão social, a fantasia vai também
+ * para `razaoSocial` (`resolveClientName`).
  */
 function buildClientInputSchema({ exigeFilial }: { exigeFilial: boolean }) {
     return clientBaseSchema
         .extend({
             tipoPessoa: z.enum(TIPO_PESSOA, { message: "Selecione o tipo de pessoa" }),
-            documento: z.string().trim(),
+            documento: z.string().trim().nullable().optional(),
             contatos: clientContactsSchema.default([]),
         })
-        .refine((value) => value.tipoPessoa !== "pf" || isValidCpf(String(value.documento ?? "")), {
-            path: ["documento"],
-            message: "Informe um CPF válido",
-            when: always,
-        })
-        .refine((value) => value.tipoPessoa !== "pj" || isValidCnpj(String(value.documento ?? "")), {
-            path: ["documento"],
-            message: "Informe um CNPJ válido",
-            when: always,
-        })
+        .refine((value) => value.tipoPessoa !== "pf" || documentMatchesTipo(value.documento, "pf"), { path: ["documento"], message: documentTipoMessage("pf"), when: always })
+        .refine((value) => value.tipoPessoa !== "pj" || documentMatchesTipo(value.documento, "pj"), { path: ["documento"], message: documentTipoMessage("pj"), when: always })
+        .refine((value) => !nameIssue("razaoSocial", value), nameRule("razaoSocial"))
+        .refine((value) => !nameIssue("nomeFantasia", value), nameRule("nomeFantasia"))
         .refine((value) => !exigeFilial || Boolean(value.filialId), { path: ["filialId"], message: "Selecione a filial", when: always })
-        .transform((value) => ({
-            ...value,
-            documento: normalizeDocument(value.documento)!,
-            nomeFantasia: value.tipoPessoa === "pf" ? null : value.nomeFantasia || null,
-        }))
+        .transform((value) => {
+            const nomeFantasia = value.tipoPessoa === "pf" ? null : value.nomeFantasia || null
+            return {
+                ...value,
+                documento: value.documento ? normalizeDocument(value.documento) : null,
+                razaoSocial: resolveClientName({ tipoPessoa: value.tipoPessoa, razaoSocial: value.razaoSocial, nomeFantasia }),
+                razaoSocialDaFantasia: nameFromFantasia({ tipoPessoa: value.tipoPessoa, razaoSocial: value.razaoSocial, nomeFantasia }),
+                nomeFantasia,
+            }
+        })
 }
 
 export const clientInputSchema = buildClientInputSchema({ exigeFilial: false })
@@ -212,7 +241,11 @@ export type ClientData = z.output<typeof clientInputSchema>
  */
 export const clientInputWithBranchSchema = buildClientInputSchema({ exigeFilial: true })
 
-export const clientUpdateSchema = clientBaseSchema.partial()
+/**
+ * Edição parcial. `tipoPessoa` só troca em cliente sem documento; documento × tipo, nome por tipo e a cópia da
+ * fantasia são conferidos no servidor (`updateClient`), que conhece o cadastro atual.
+ */
+export const clientUpdateSchema = clientBaseSchema.partial().extend({ tipoPessoa: z.enum(TIPO_PESSOA, { message: "Selecione o tipo de pessoa" }).optional() })
 export type ClientUpdate = z.output<typeof clientUpdateSchema>
 
 export const BRANCH_CHANGE_REASON_MIN = 10

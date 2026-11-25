@@ -10,6 +10,7 @@ import { funnelLeadEntriesMigration } from "./funnel-lead-entries"
 import { funnelColumnsMigration } from "./funnel-columns"
 import { roleScopeEmpresaMigration } from "./role-scope-empresa"
 import { branchErpIndexMigration } from "./branch-erp-index"
+import { clientOptionalDocumentMigration } from "./client-optional-document"
 import { removeCampaignTemplatePermissionMigration } from "./remove-campaign-template-permission"
 import { removeCompanyMessageCostMigration } from "./remove-company-message-cost"
 import { removeCompanyEntryMigration } from "./remove-company-entry"
@@ -75,6 +76,8 @@ registerMigrations(
     funnelColumnsMigration,
     funnelLeadEntriesMigration,
     roleScopeEmpresaMigration,
+    // Antes de `branch-erp-index`: troca o índice do documento do cliente pelo parcial antes do `Client.createIndexes()`.
+    clientOptionalDocumentMigration,
     branchErpIndexMigration,
     removeCampaignTemplatePermissionMigration,
     removeCompanyMessageCostMigration,

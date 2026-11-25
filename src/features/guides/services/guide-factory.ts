@@ -18,7 +18,7 @@ let seeded: Promise<void> | null = null
 let lastFailure: string | null = null
 
 export const FACTORY_SEED_FAILURE =
-    "Não consegui publicar os guias de fábrica (Dashboard e Cadastro da empresa) neste ambiente. Confira a conexão com o banco; nova tentativa na próxima abertura desta tela."
+    "Não consegui publicar os guias de fábrica (Dashboard, Cadastro da empresa e Clientes) neste ambiente. Confira a conexão com o banco; nova tentativa na próxima abertura desta tela."
 
 const isDuplicateKey = (error: unknown) => (error as { code?: unknown } | null)?.code === 11000
 

@@ -28,6 +28,7 @@ import { ClientTable } from "./ClientTable"
 import { QuickClientDialog } from "./QuickClientDialog"
 import { PAGE_TITLES } from "@/features/layout/page-titles"
 import { useGarimpeiroStatus } from "@/features/garimpeiro/hooks/useGarimpeiro"
+import { guideTarget } from "@/features/guides/catalog/targets"
 
 /**
  * Tela de clientes da empresa: filtros na URL, lista virtualizada, cadastro e importação. Abrir ou
@@ -89,63 +90,71 @@ export function ClientList() {
                 title={PAGE_TITLES.clients}
                 description="Clientes e contatos da empresa. O cadastro cria o cliente; leads entram no funil pelo disparo de campanha."
             >
-                {can("clients.import") && <ClientImportControls />}
+                {can("clients.import") && (
+                    <div {...guideTarget("clientes.importar")}>
+                        <ClientImportControls />
+                    </div>
+                )}
                 {exporter && <ClientExportMenu count={exporter.count} selected={exporter.hasSelection} pending={exporter.pending} onExport={exporter.run} />}
                 {can("clients.edit") && (
-                    <Button appearance="primary" iconBefore="plus" onClick={() => setCreating(true)}>
+                    <Button appearance="primary" iconBefore="plus" onClick={() => setCreating(true)} {...guideTarget("clientes.novo")}>
                         Novo cliente
                     </Button>
                 )}
             </CadastroHeader>
             <SourceStatusNotice />
-            <ClientFilters
-                values={filters}
-                onChange={setFilters}
-                onClear={resetFilters}
-                total={total}
-                branches={branches.data ?? []}
-                members={members.data ?? []}
-                showBranch={showBranch}
-                showBolsao={canBolsao}
-                showPurchases={showPurchases}
-                purchasesSource={clientSource?.nome}
-                riskBand={query.data?.pages[0]?.faixaEmRisco !== false}
-                tagsAtivas={query.data?.pages[0]?.tagsAtivas}
-                fieldFilters={fieldFilters}
-                garimpeiroClasses={garimpeiroClasses}
-            />
-            <CadastroTableCard>
-                {query.isLoading ? (
-                    <CadastroTableSkeleton columns={showPurchases ? 5 : 4} rows={8} />
-                ) : query.isError ? (
-                    <ErrorState onRetry={() => void query.refetch()} />
-                ) : items.length === 0 ? (
-                    <EmptyState
-                        icon={Contact}
-                        title={hasFilters ? "Nenhum cliente encontrado" : "Nenhum cliente cadastrado"}
-                        description={
-                            hasFilters
-                                ? "Ajuste os filtros para encontrar o que procura."
-                                : "Cadastre um cliente ou importe uma planilha com clientes e contatos."
-                        }
-                        actionLabel={can("clients.edit") && !hasFilters ? "Novo cliente" : undefined}
-                        onAction={() => setCreating(true)}
-                    />
-                ) : (
-                    <ClientTable
-                        items={items}
-                        hasMore={Boolean(query.hasNextPage)}
-                        isFetchingMore={query.isFetchingNextPage}
-                        onLoadMore={loadMore}
-                        onOpen={(client) => openClient(client.id)}
-                        showBranch={showBranch}
-                        showPurchases={showPurchases}
-                        fieldColumns={fieldColumns}
-                        showClass={Boolean(garimpeiroClasses)}
-                        selection={exporter?.selection ?? null}
-                    />
-                )}
-            </CadastroTableCard>
+            <div {...guideTarget("clientes.filtros")}>
+                <ClientFilters
+                    values={filters}
+                    onChange={setFilters}
+                    onClear={resetFilters}
+                    total={total}
+                    branches={branches.data ?? []}
+                    members={members.data ?? []}
+                    showBranch={showBranch}
+                    showBolsao={canBolsao}
+                    showPurchases={showPurchases}
+                    purchasesSource={clientSource?.nome}
+                    riskBand={query.data?.pages[0]?.faixaEmRisco !== false}
+                    tagsAtivas={query.data?.pages[0]?.tagsAtivas}
+                    fieldFilters={fieldFilters}
+                    garimpeiroClasses={garimpeiroClasses}
+                />
+            </div>
+            <div {...guideTarget("clientes.lista")}>
+                <CadastroTableCard>
+                    {query.isLoading ? (
+                        <CadastroTableSkeleton columns={showPurchases ? 5 : 4} rows={8} />
+                    ) : query.isError ? (
+                        <ErrorState onRetry={() => void query.refetch()} />
+                    ) : items.length === 0 ? (
+                        <EmptyState
+                            icon={Contact}
+                            title={hasFilters ? "Nenhum cliente encontrado" : "Nenhum cliente cadastrado"}
+                            description={
+                                hasFilters
+                                    ? "Ajuste os filtros para encontrar o que procura."
+                                    : "Cadastre um cliente ou importe uma planilha com clientes e contatos."
+                            }
+                            actionLabel={can("clients.edit") && !hasFilters ? "Novo cliente" : undefined}
+                            onAction={() => setCreating(true)}
+                        />
+                    ) : (
+                        <ClientTable
+                            items={items}
+                            hasMore={Boolean(query.hasNextPage)}
+                            isFetchingMore={query.isFetchingNextPage}
+                            onLoadMore={loadMore}
+                            onOpen={(client) => openClient(client.id)}
+                            showBranch={showBranch}
+                            showPurchases={showPurchases}
+                            fieldColumns={fieldColumns}
+                            showClass={Boolean(garimpeiroClasses)}
+                            selection={exporter?.selection ?? null}
+                        />
+                    )}
+                </CadastroTableCard>
+            </div>
             {exporter && <ClientSelectionBar selection={exporter.selection} total={total} loadedIds={items.map((client) => client.id)} pending={exporter.pending} onExport={exporter.run} />}
             <QuickClientDialog open={creating} onOpenChange={setCreating} onCreated={(client) => openClient(client.id)} />
         </div>

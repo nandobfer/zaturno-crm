@@ -299,10 +299,12 @@ async function upsertContacts(
     const inLead = new Set(fixoOnlyRows.length ? (await Lead.distinct("contactId", { companyId, contactId: { $in: fixoOnlyRows.map((row) => row._id) } })).map(String) : [])
     const ops: AnyBulkWriteOperation[] = []
     for (const client of clients) {
-        const branchId = filialByDoc.get(client.documento)
+        // Clientes da fonte são buscados pelo documento: todos têm um.
+        const documento = client.documento!
+        const branchId = filialByDoc.get(documento)
         const filialId = branchId ? new Types.ObjectId(branchId) : null
-        if (movedDocs.has(client.documento)) ops.push({ updateMany: { filter: { companyId, clientId: client._id }, update: { $set: { filialId } } } })
-        const contact = contacts.get(client.documento)
+        if (movedDocs.has(documento)) ops.push({ updateMany: { filter: { companyId, clientId: client._id }, update: { $set: { filialId } } } })
+        const contact = contacts.get(documento)
         if (!contact) continue
         // Fixo só entra quando a fonte tem um: não apaga o que alguém cadastrou no contato.
         const phones = { whatsappValido: contact.celular !== null, ...(contact.telefone ? { telefone: contact.telefone } : {}) }

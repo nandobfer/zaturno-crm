@@ -21,7 +21,8 @@ export interface FlowClient {
     id: string
     nome: string
     razaoSocial: string
-    documento: string
+    /** `null` = cliente sem CNPJ/CPF. */
+    documento: string | null
     cidade: string
     uf: string
     optOut: boolean

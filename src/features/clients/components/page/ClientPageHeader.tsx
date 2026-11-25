@@ -35,7 +35,7 @@ export function ClientPageHeader({ client, slug }: { client: ClientProfileDto; s
                 title={client.razaoSocial}
                 trail={{ label: "Clientes", href: `/${slug}/clientes` }}
                 titleAdornment={client.optOut && <StatusBadge tone="warning">Opt-out</StatusBadge>}
-                description={`${formatDocument(client.documento)}${client.nomeFantasia ? ` · ${client.nomeFantasia}` : ""}`}
+                description={[formatDocument(client.documento), client.nomeFantasia].filter(Boolean).join(" · ") || undefined}
                 actions={
                     <>
                         <ClientCheckInButton client={{ id: client.id, nome: client.razaoSocial }} nivel={client.importancia?.nivel ?? null} />

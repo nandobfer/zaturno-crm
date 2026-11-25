@@ -69,8 +69,7 @@ function Row({ client, indicators, onOpen, showGarimpeiro }: { client: CampaignC
             <span className="min-w-0">
                 <span className="block truncate font-medium">{client.razaoSocial}</span>
                 <span className="block truncate font-mono text-[11px] text-muted-foreground">
-                    {formatDocument(client.documento)}
-                    {client.nomeFantasia ? ` · ${client.nomeFantasia}` : ""}
+                    {[formatDocument(client.documento), client.nomeFantasia].filter(Boolean).join(" · ") || "—"}
                 </span>
             </span>
             <span className="truncate text-xs">{client.filial?.nome ?? <span className="text-muted-foreground">—</span>}</span>

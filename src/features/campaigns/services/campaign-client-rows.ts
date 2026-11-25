@@ -43,7 +43,7 @@ export interface CampaignClientRow extends ClientContact {
 
 export interface CampaignRowsData {
     rows: CampaignClientRow[]
-    clients: Map<string, { razaoSocial: string; nomeFantasia: string | null; documento: string }>
+    clients: Map<string, { razaoSocial: string; nomeFantasia: string | null; documento: string | null }>
     branches: Map<string, { nome: string; cidade: string; uf: string; regionalId: string | null }>
     regions: Map<string, string>
 }
@@ -167,7 +167,7 @@ export async function loadCampaignClientRows(companyId: string, campaignId: Type
     }
     return {
         rows,
-        clients: new Map(clients.map((client) => [String(client._id), { razaoSocial: client.razaoSocial, nomeFantasia: client.nomeFantasia ?? null, documento: client.documento }])),
+        clients: new Map(clients.map((client) => [String(client._id), { razaoSocial: client.razaoSocial, nomeFantasia: client.nomeFantasia ?? null, documento: client.documento ?? null }])),
         branches,
         regions: new Map(regionDocs.map((region) => [String(region._id), region.nome])),
     }

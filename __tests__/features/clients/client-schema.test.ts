@@ -20,8 +20,10 @@ describe('clientInputSchema — pessoa física e jurídica', () => {
     expect(messages(clientInputSchema.safeParse({ ...pj, documento: pf.documento }))).toContainEqual(['documento', 'Informe um CNPJ válido'])
   })
 
-  it('pessoa jurídica exige razão social e mantém o nome fantasia', () => {
-    expect(messages(clientInputSchema.safeParse({ ...pj, razaoSocial: '' }))).toContainEqual(['razaoSocial', 'Informe ao menos 2 caracteres'])
+  it('pessoa jurídica exige razão social ou nome fantasia e mantém o nome fantasia', () => {
+    const both = 'Informe a razão social ou o nome fantasia'
+    expect(messages(clientInputSchema.safeParse({ ...pj, razaoSocial: '', nomeFantasia: null }))).toEqual(expect.arrayContaining([['razaoSocial', both], ['nomeFantasia', both]]))
+    expect(messages(clientInputSchema.safeParse({ ...pj, razaoSocial: 'A' }))).toContainEqual(['razaoSocial', 'Informe ao menos 2 caracteres'])
     expect(clientInputSchema.parse(pj)).toMatchObject({ documento: '11222333000181', nomeFantasia: 'Exemplo' })
   })
 
@@ -33,6 +35,38 @@ describe('clientInputSchema — pessoa física e jurídica', () => {
     expect(messages(clientInputSchema.safeParse({ ...pj, nomeFantasia: 'Exemplo ✨' }))).toContainEqual(['nomeFantasia', NO_EMOJI])
     expect(messages(clientUpdateSchema.safeParse({ razaoSocial: 'Editado 😀' }))).toContainEqual(['razaoSocial', NO_EMOJI])
     expect(clientInputSchema.parse({ ...pj, razaoSocial: "QA TESTE LTDA Ação & Cia - Nº 1/2 (Matriz) D'Ávila ª" }).razaoSocial).toBe("QA TESTE LTDA Ação & Cia - Nº 1/2 (Matriz) D'Ávila ª")
+  })
+
+  describe('documento e razão social opcionais (ZC-43)', () => {
+    it('PJ sem CNPJ com razão social é válida e sai com documento null', () => {
+      for (const documento of ['', null, undefined]) {
+        expect(clientInputSchema.parse({ ...pj, documento })).toMatchObject({ documento: null, razaoSocial: 'Transportes Exemplo', nomeFantasia: 'Exemplo' })
+      }
+    })
+
+    it('PJ só com nome fantasia: a fantasia vira a razão social gravada', () => {
+      expect(clientInputSchema.parse({ ...pj, documento: '', razaoSocial: '', nomeFantasia: '  Padaria do Bairro ' })).toMatchObject({ razaoSocial: 'Padaria do Bairro', nomeFantasia: 'Padaria do Bairro' })
+      expect(messages(clientInputSchema.safeParse({ ...pj, razaoSocial: '', nomeFantasia: 'P' }))).toContainEqual(['nomeFantasia', 'Informe ao menos 2 caracteres'])
+    })
+
+    it('PF sem CPF exige o nome completo', () => {
+      expect(clientInputSchema.parse({ ...pf, documento: '' })).toMatchObject({ documento: null, razaoSocial: 'João da Silva' })
+      expect(messages(clientInputSchema.safeParse({ ...pf, documento: '', razaoSocial: '' }))).toEqual([['razaoSocial', 'Informe o nome completo']])
+    })
+
+    it('documento preenchido continua validado (dígito e tipo)', () => {
+      expect(messages(clientInputSchema.safeParse({ ...pj, documento: '11.222.333/0001-80' }))).toContainEqual(['documento', 'Informe um CNPJ válido'])
+      expect(messages(clientInputSchema.safeParse({ ...pf, documento: '123' }))).toContainEqual(['documento', 'Informe um CPF válido'])
+    })
+
+    it('edição: vazio vira null, ausente fica ausente e inválido é recusado', () => {
+      expect(clientUpdateSchema.parse({ documento: '' }).documento).toBeNull()
+      expect(clientUpdateSchema.parse({ documento: null }).documento).toBeNull()
+      expect(clientUpdateSchema.parse({ cidade: 'X' }).documento).toBeUndefined()
+      expect(clientUpdateSchema.parse({ documento: '529.982.247-25', tipoPessoa: 'pf' })).toMatchObject({ documento: '52998224725', tipoPessoa: 'pf' })
+      expect(messages(clientUpdateSchema.safeParse({ documento: '123' }))).toContainEqual(['documento', 'CNPJ ou CPF inválido'])
+      expect(clientUpdateSchema.parse({ razaoSocial: '' }).razaoSocial).toBe('')
+    })
   })
 
   it('erro de documento aparece junto com os demais erros (validação em tempo real)', () => {

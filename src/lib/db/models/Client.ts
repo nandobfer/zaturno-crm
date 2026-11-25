@@ -157,7 +157,13 @@ const clientLocationSchema = new Schema(
 const clientSchema = new Schema(
     {
         companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
-        documento: { type: String, required: [true, "Documento é obrigatório"], match: [/^(\d{11}|\d{14})$/, "Documento inválido"] },
+        /** Opcional no cadastro manual (ZC-43): `null` = cliente sem CNPJ/CPF. Único na empresa só quando existe. */
+        documento: { type: String, default: null, match: [/^(\d{11}|\d{14})$/, "Documento inválido"] },
+        /**
+         * Tipo de pessoa escolhido no cadastro (ZC-43). Registros antigos não têm o campo: o tipo deles é deduzido do
+         * documento na leitura (`clientTipoPessoa`). Sem default: `null` reprovaria no `enum`.
+         */
+        tipoPessoa: { type: String, enum: ["pf", "pj"] },
         razaoSocial: {
             type: String,
             required: [true, "Razão social é obrigatória"],
@@ -165,6 +171,11 @@ const clientSchema = new Schema(
             maxlength: [200, "Razão social não pode exceder 200 caracteres"],
         },
         nomeFantasia: { type: String, trim: true, default: null, maxlength: 200 },
+        /**
+         * PJ cadastrada sem razão social (ZC-43): `razaoSocial` guarda a cópia do nome fantasia e acompanha a fantasia
+         * renomeada. Marcado só quando a cópia é feita; razão social igual à fantasia digitada pela pessoa não é cópia.
+         */
+        razaoSocialDaFantasia: { type: Boolean, default: false },
         cidade: { type: String, trim: true, default: "" },
         uf: { type: String, trim: true, uppercase: true, default: "" },
         // Opcional: empresas sem filiais têm clientes sem filial (com filiais, o serviço exige uma).
@@ -220,7 +231,9 @@ const clientSchema = new Schema(
 )
 
 clientSchema.plugin(auditPlugin)
-clientSchema.index({ companyId: 1, documento: 1 }, { unique: true })
+// Documento único na empresa só quando existe: vários clientes sem documento convivem (ZC-43, migração
+// `client-optional-document` troca o índice antigo, que contava os nulos).
+clientSchema.index({ companyId: 1, documento: 1 }, { unique: true, partialFilterExpression: { documento: { $type: "string" } } })
 clientSchema.index({ companyId: 1, filialId: 1, vendedorId: 1 })
 clientSchema.index({ companyId: 1, busca: 1 })
 clientSchema.index({ companyId: 1, ultimaCompraEm: 1 })

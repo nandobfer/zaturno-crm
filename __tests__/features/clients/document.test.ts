@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDocument, isValidCnpj, isValidCpf, normalizeDocument } from '@/features/clients/utils/document'
+import { clientTipoPessoa, formatDocument, isValidCnpj, isValidCpf, normalizeDocument } from '@/features/clients/utils/document'
 import { canonicalizeChannelNumber, contactPhoneKind, formatContactPhone, normalizePhone } from '@/features/clients/utils/phone'
 import { buildClientSearch, searchRegex } from '@/features/clients/utils/search'
 
@@ -28,6 +28,20 @@ describe('documento (CNPJ/CPF)', () => {
   it('formata para exibição', () => {
     expect(formatDocument('11222333000181')).toBe('11.222.333/0001-81')
     expect(formatDocument('52998224725')).toBe('529.982.247-25')
+  })
+
+  it('cliente sem documento (ZC-43): exibição vazia, nunca null/undefined', () => {
+    expect(formatDocument(null)).toBe('')
+    expect(formatDocument(undefined)).toBe('')
+    expect(formatDocument('')).toBe('')
+  })
+
+  it('tipo de pessoa: o gravado prevalece; sem ele, deduzido do documento (ZC-43)', () => {
+    expect(clientTipoPessoa({ tipoPessoa: 'pf', documento: null })).toBe('pf')
+    expect(clientTipoPessoa({ tipoPessoa: 'pj', documento: null })).toBe('pj')
+    expect(clientTipoPessoa({ documento: '52998224725' })).toBe('pf')
+    expect(clientTipoPessoa({ documento: '11222333000181' })).toBe('pj')
+    expect(clientTipoPessoa({ documento: null })).toBe('pj')
   })
 })
 

@@ -265,7 +265,8 @@ export interface CampaignClientDto {
     clientId: string
     razaoSocial: string
     nomeFantasia: string | null
-    documento: string
+    /** `null` = cliente sem CNPJ/CPF. */
+    documento: string | null
     filial: { id: string; nome: string } | null
     vendedor: { id: string; nome: string } | null
     contatado: boolean

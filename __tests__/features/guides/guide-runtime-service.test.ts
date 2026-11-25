@@ -46,12 +46,13 @@ beforeEach(() => {
 })
 
 describe('guias na tela — primeira visita e reexibição (ZC-24)', () => {
-  it('semeia os dois guias de fábrica uma vez, publicados e ativos', async () => {
+  it('semeia os guias de fábrica uma vez, publicados e ativos', async () => {
     expect(await ensureFactoryGuides()).toBeNull()
     expect(await ensureFactoryGuides()).toBeNull()
     expect(mocks.models.Guide.docs.map((doc) => [doc.rota, doc.fabrica, doc.ativo, doc.versaoAtiva])).toEqual([
       ['/{empresa}/dashboard', 'dashboard', true, 1],
       ['/{empresa}/empresa', 'cadastro-empresa', true, 1],
+      ['/{empresa}/clientes', 'clientes', true, 1],
     ])
     expect(mocks.models.GuideVersion.docs).toHaveLength(FACTORY_GUIDES.length)
   })

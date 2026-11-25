@@ -13,10 +13,11 @@ import type { CompanyContext } from "@/lib/auth/context"
 import { loggerFor } from "@/lib/logger"
 import { userDisplayNames } from "@/features/users/services/user-display-names"
 import { getEntitySource, getSyncState } from "@/features/data-sources/services/data-source-service"
-import type { ClientData, ClientListFiltersQuery, ClientListQuery, ClientUpdate } from "../schemas"
+import { documentMatchesTipo, documentTipoMessage, type ClientData, type ClientListFiltersQuery, type ClientListQuery, type ClientUpdate } from "../schemas"
 import type { ClientAddressDto, ClientDetailDto, ClientListItemDto, ClientListResponse, ContactDto } from "../types"
 import { PURCHASE_STATUSES, PURCHASE_TAGS, purchaseTagCondition, purchaseTags, type PurchaseProfile } from "../constants"
-import { documentKind } from "../utils/document"
+import { clientTipoPessoa } from "../utils/document"
+import { clientNameIssues, nameFromFantasia, resolveClientName } from "../utils/client-name"
 import { normalizePhone } from "../utils/phone"
 import { buildClientSearch } from "../utils/search"
 import { BOLSAO_SELLER_FILTER, bolsaoTransition } from "../utils/client-bolsao"
@@ -40,7 +41,7 @@ import type { GarimpeiroClassDto } from "@/features/garimpeiro/types"
 import { importanceFilter, importanceOf } from "@/features/client-importance/utils/importance"
 
 /**
- * Clientes da empresa: documento único por empresa, filial da empresa,
+ * Clientes da empresa: documento opcional e único por empresa quando existe, filial da empresa,
  * escopo `filial`/`carteira`. Cadastrar cliente NÃO cria lead.
  */
 
@@ -81,12 +82,13 @@ export function toListItem(client: IClient, maps: NameMaps, columns: readonly st
     return {
         id: String(client._id),
         campos: Object.fromEntries(columns.filter((chave) => chave in stored).map((chave) => [chave, stored[chave]!])),
-        documento: client.documento,
+        documento: client.documento ?? null,
         razaoSocial: client.razaoSocial,
+        razaoSocialDaFantasia: client.razaoSocialDaFantasia === true,
         nomeFantasia: client.nomeFantasia ?? null,
         cidade: client.cidade ?? "",
         uf: client.uf ?? "",
-        tipoPessoa: documentKind(client.documento) === "cpf" ? "pf" : "pj",
+        tipoPessoa: clientTipoPessoa(client),
         filialId: client.filialId ? String(client.filialId) : null,
         filialNome: client.filialId ? (maps.branches.get(String(client.filialId)) ?? null) : null,
         vendedorId: client.vendedorId ? String(client.vendedorId) : null,
@@ -295,8 +297,9 @@ const toPortfolioChange = (change: StoredPortfolioChange): PortfolioChange => ({
     dias: change.dias ?? null,
 })
 
-const snapshot = (client: Pick<IClient, "documento" | "razaoSocial" | "nomeFantasia" | "cidade" | "uf" | "email" | "endereco" | "filialId" | "vendedorId">) => ({
-    documento: client.documento,
+const snapshot = (client: Pick<IClient, "documento" | "tipoPessoa" | "razaoSocial" | "nomeFantasia" | "cidade" | "uf" | "email" | "endereco" | "filialId" | "vendedorId">) => ({
+    documento: client.documento ?? null,
+    tipoPessoa: clientTipoPessoa(client),
     razaoSocial: client.razaoSocial,
     nomeFantasia: client.nomeFantasia ?? null,
     cidade: client.cidade ?? "",
@@ -314,7 +317,8 @@ const duplicateDocument = () => fieldDomainError(409, "Já existe um cliente com
 export async function createClient(ctx: CompanyContext, input: ClientData): Promise<ClientDetailDto> {
     await dbConnect()
     await assertClientPlacement(ctx, { filialId: input.filialId, vendedorId: input.vendedorId })
-    if (await Client.exists({ companyId: ctx.companyId, documento: input.documento })) throw duplicateDocument()
+    // Sem documento não há o que colidir: vários clientes sem CNPJ/CPF convivem na empresa (ZC-43).
+    if (input.documento && (await Client.exists({ companyId: ctx.companyId, documento: input.documento }))) throw duplicateDocument()
     // Limite de clientes do plano da empresa (ZC-12).
     await assertCanAdd(String(ctx.companyId), "clientes")
     // Celular único na empresa: nenhum contato do cadastro pode ser de outro cliente (erro no celular do contato, #157).
@@ -325,8 +329,10 @@ export async function createClient(ctx: CompanyContext, input: ClientData): Prom
     const audit = createAuditContext(ctx.auth.authId)
     const client = new Client({
         companyId: ctx.companyId,
-        documento: input.documento,
+        documento: input.documento ?? null,
+        tipoPessoa: input.tipoPessoa,
         razaoSocial: input.razaoSocial,
+        razaoSocialDaFantasia: input.razaoSocialDaFantasia,
         nomeFantasia: input.nomeFantasia || null,
         cidade: input.cidade,
         uf: input.uf,
@@ -397,15 +403,42 @@ export async function updateClient(ctx: CompanyContext, clientId: string, update
     if (current.filialId && input.filialId !== undefined && input.filialId !== String(current.filialId)) {
         throw new DomainError(409, "Para trocar a filial, use \"Trocar filial\" na ficha do cliente e informe o motivo", "BRANCH_CHANGE_REQUIRES_REASON")
     }
-    const next = { ...snapshot(current), ...Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined)) } as ReturnType<typeof snapshot>
+    // Tipo de pessoa e documento já gravados ficam travados; sem documento, o tipo troca e o documento pode ser preenchido (ZC-43).
+    const tipoAtual = clientTipoPessoa(current)
+    const tipoPessoa = input.tipoPessoa ?? tipoAtual
+    if (current.documento && tipoPessoa !== tipoAtual) {
+        throw fieldDomainError(409, "O tipo de pessoa só pode ser trocado em cliente sem documento", "CLIENT_TYPE_LOCKED", "tipoPessoa")
+    }
+    if (current.documento && input.documento === null) {
+        throw fieldDomainError(409, "O documento já cadastrado não pode ser removido", "DOCUMENT_LOCKED", "documento")
+    }
+    const next = { ...snapshot(current), ...Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined)), tipoPessoa } as ReturnType<typeof snapshot>
+    if (!documentMatchesTipo(next.documento, tipoPessoa)) throw fieldDomainError(400, documentTipoMessage(tipoPessoa), "INVALID_DOCUMENT", "documento")
+    // Pessoa física não tem nome fantasia.
+    if (tipoPessoa === "pf") next.nomeFantasia = null
+    // Razão social que é cópia da fantasia (marcada na gravação, `razaoSocialDaFantasia`) acompanha a fantasia enquanto
+    // a própria razão social não vem trocada. O formulário reenvia a cópia já resolvida (razão social = fantasia nova),
+    // que também conta como não trocada. Razão social igual à fantasia sem a marca é dado real e nunca é tocada.
+    const fantasiaFinal = ((input.nomeFantasia !== undefined ? input.nomeFantasia : current.nomeFantasia) ?? "").trim()
+    const razaoInformada = input.razaoSocial?.trim()
+    const followsFantasia =
+        tipoPessoa === "pj" &&
+        current.razaoSocialDaFantasia === true &&
+        (razaoInformada === undefined || razaoInformada === current.razaoSocial || (razaoInformada !== "" && razaoInformada === fantasiaFinal))
+    if (followsFantasia) next.razaoSocial = ""
+    const nameIssues = clientNameIssues(next)
+    if (nameIssues.length) {
+        throw new DomainError(400, nameIssues[0]!.message, "INVALID_CLIENT_NAME", { fieldErrors: nameIssues.map((issue) => ({ field: issue.field, reason: issue.message })) })
+    }
+    const razaoSocialDaFantasia = nameFromFantasia(next)
+    // Pessoa jurídica sem razão social: a fantasia é o nome gravado.
+    next.razaoSocial = resolveClientName(next)
     if (input.filialId !== undefined || input.vendedorId !== undefined) {
         await assertClientPlacement(ctx, { filialId: next.filialId, vendedorId: next.vendedorId })
     }
     if (input.documento && input.documento !== current.documento && (await Client.exists({ companyId: ctx.companyId, documento: input.documento }))) {
         throw duplicateDocument()
     }
-    // Pessoa física (CPF) não tem nome fantasia.
-    if (documentKind(next.documento) === "cpf") next.nomeFantasia = null
     const campos = camposInput
         ? await prepareCustomFieldValues({ companyId: ctx.companyId, entidade: "clientes", current: current.campos as CustomFieldValues, input: camposInput, lockedSource: fromOwner ? owner!.nome : null, can: (key) => ctx.can(key) })
         : null
@@ -420,6 +453,8 @@ export async function updateClient(ctx: CompanyContext, clientId: string, update
         if (before !== (next.vendedorId ?? null)) $set.carteiraTeste = null
     }
     if (input.nomeFantasia !== undefined || next.nomeFantasia === null) $set.nomeFantasia = next.nomeFantasia || null
+    if (input.razaoSocial !== undefined || next.razaoSocial !== current.razaoSocial) $set.razaoSocial = next.razaoSocial
+    if (razaoSocialDaFantasia !== (current.razaoSocialDaFantasia === true)) $set.razaoSocialDaFantasia = razaoSocialDaFantasia
     try {
         await Client.updateOne({ _id: current._id, companyId: ctx.companyId }, { $set, ...historyPush, _auditContext: createAuditContext(ctx.auth.authId) })
     } catch (error) {

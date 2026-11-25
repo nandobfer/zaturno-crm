@@ -20,16 +20,42 @@ Tudo é dado de negócio da empresa: toda consulta filtra por `companyId` resolv
 
 ## Cliente
 
-- Documento CNPJ **ou** CPF, guardado só com dígitos, com dígito verificador válido
-  (`normalizeDocument`), **único por empresa** (índice `{ companyId, documento }`; duplicado → 409
-  `DOCUMENT_TAKEN` com `fieldErrors` no `documento`: a mensagem aparece no campo CNPJ/CPF, com a aba
-  Geral aberta e marcada e o foco no campo, sem toast).
-- **Tipo de pessoa** (`tipoPessoa: "pf" | "pj"`, só no cadastro): não é gravado — é deduzido do
-  documento (`tipoPessoa` no DTO: CPF → `pf`, CNPJ → `pj`).
-  - Pessoa física: CPF válido ("Informe um CPF válido"), **nome completo** (guardado em
-    `razaoSocial`), cidade e UF; nome fantasia sempre `null` (também na edição e na importação).
-  - Pessoa jurídica: CNPJ válido ("Informe um CNPJ válido"), razão social, nome fantasia
-    (opcional), cidade e UF.
+- **Documento opcional** (ZC-43): CNPJ **ou** CPF, guardado só com dígitos, com dígito verificador
+  válido (`normalizeDocument`). Vazio ou `null` no `POST`/`PATCH` = cliente **sem documento**
+  (`documento: null`). **Único por empresa só quando existe**: índice único **parcial**
+  `{ companyId, documento }` (`documento` do tipo string), então vários clientes sem documento convivem;
+  a checagem de duplicidade só roda com documento (duplicado → 409 `DOCUMENT_TAKEN` com `fieldErrors`
+  no `documento`: a mensagem aparece no campo CNPJ/CPF, com a aba Geral aberta e marcada e o foco no
+  campo, sem toast). A migração de boot `client-optional-document` troca o índice antigo (que contava os
+  nulos) e roda **antes** de `branch-erp-index` (o `Client.createIndexes()` dela falharia com o índice
+  antigo e derrubaria o boot).
+- **Tipo de pessoa** (`tipoPessoa: "pf" | "pj"`) é **gravado** no cliente (ZC-43). Registros antigos,
+  sem o campo, têm o tipo deduzido do documento na leitura (`clientTipoPessoa`: CPF → `pf`; CNPJ ou sem
+  documento → `pj`), sem backfill. A lista, a ficha (rótulo CPF/CNPJ), a exportação e a edição respeitam o
+  gravado, mesmo sem documento. Documento informado precisa ser do tipo ("Informe um CPF válido" /
+  "Informe um CNPJ válido").
+  - Pessoa física: CPF **opcional**, **nome completo obrigatório** ("Informe o nome completo", guardado
+    em `razaoSocial`), cidade e UF; nome fantasia sempre `null` (também na edição e na importação).
+  - Pessoa jurídica: CNPJ **opcional** e **razão social ou nome fantasia** (ao menos um; os dois vazios
+    → "Informe a razão social ou o nome fantasia" nos dois campos), cidade e UF. **Sem razão social, o
+    nome fantasia é gravado também em `razaoSocial`** (`resolveClientName`, decisão do dono na ZC-43):
+    `razaoSocial` continua sempre preenchida e segue sendo o nome do cliente em todas as telas (lista,
+    ordenação, funil, conversas, campanhas, propostas). Fantasia como único nome: mínimo de 2 caracteres.
+    A cópia é **marcada** no cliente (`razaoSocialDaFantasia: true`, gravado no cadastro, no `PATCH` e na importação
+    quando a razão social vem vazia): a edição abre a Razão social vazia e o `PATCH` que renomeia a fantasia sem
+    trocar a razão social renomeia também o cliente, quantas vezes for (a razão social reenviada igual à fantasia nova,
+    como o formulário faz, conta como não trocada); informar uma razão social diferente tira a marca. Razão social igual à
+    fantasia **sem** a marca (clientes antigos, digitada pela pessoa ou da fonte) é dado real e nunca muda com a fantasia.
+    Regra pura em `utils/client-name.ts` (`clientNameIssues`), usada pelo schema, pelo `PATCH` e pela
+    importação.
+  - **Edição** (`PATCH`): cliente **sem documento** pode trocar o tipo e receber o documento (do tipo,
+    com a checagem de duplicidade). Com documento gravado: trocar o tipo → 409 `CLIENT_TYPE_LOCKED`
+    (campo `tipoPessoa`), remover o documento → 409 `DOCUMENT_LOCKED`; documento de outro tipo → 400
+    `INVALID_DOCUMENT`; nome fora da regra → 400 `INVALID_CLIENT_NAME` com `fieldErrors` nos campos.
+  - **Exibição sem documento**: `formatDocument(null)` devolve `""`; lista, ficha, cabeçalho, painel
+    da conversa, seletores e clientes da campanha juntam só as partes preenchidas (documento · fantasia) e
+    as tabelas mostram "—". Exportação: célula vazia na planilha completa e **linha com o documento
+    vazio** na lista no formato da campanha.
   - **Razão social (ou nome completo) e nome fantasia sem emoji** (`hasEmoji` de
     `src/lib/text/emoji.ts`: pictogramas — inclusive `©`, `®` e `™` —, bandeiras, seletor de emoji e
     keycap): cadastro, edição e cadastro rápido da conversa recusam com "Não use emojis neste campo".
@@ -93,7 +119,9 @@ cliente"), validando os campos da etapa ao avançar.
 
 - **Geral**: seletor Pessoa física | Pessoa jurídica (`OptionTabs`, padrão PJ) e os campos do tipo,
   trocados com animação; documento com máscara progressiva (`maskDocument`). Trocar o tipo limpa o
-  documento. Na edição, tipo e documento ficam travados.
+  documento. CNPJ/CPF com a dica "Opcional"; razão social e nome fantasia se revalidam juntos (`deps`). Na
+  edição, tipo e documento ficam travados **só quando o cliente já tem documento**; sem ele, os dois ficam
+  editáveis e o tipo vai no `PATCH`.
 - **Sistema**: Filial (só quando `possuiFiliais`; então obrigatória via
   `clientInputWithBranchSchema`) e Vendedor da carteira. Na edição, quem tem `clients.branch.edit` troca
   a filial ali: escolher outra faz surgir "Motivo da alteração da filial" (obrigatório, a mesma regra de
@@ -344,11 +372,20 @@ no navegador e no schema). Cabeçalhos normalizados sem acento (`"Razão social"
 - Permissão própria `clients.import` (403 mesmo com `clients.edit`).
 - **Campos personalizados das pessoas** viram colunas extras do modelo (rótulo no cabeçalho), validados
   como na tela; célula vazia não apaga (`modules/custom-fields.md`, "Entrada pela planilha").
-- Uma linha por contato; as colunas do cliente se repetem. Colunas do modelo: Documento, Razão
-  social, Nome fantasia, Cidade, UF, E-mail, Logradouro e número, Complemento, Bairro, CEP, Filial
-  código, Vendedor e-mail, Contato nome, Contato cargo, Contato celular, **Contato telefone fixo**,
+- Uma linha por contato; as colunas do cliente se repetem. Colunas do modelo: Documento, **Tipo de
+  pessoa**, Razão social, Nome fantasia, Cidade, UF, E-mail, Logradouro e número, Complemento, Bairro, CEP,
+  Filial código, Vendedor e-mail, Contato nome, Contato cargo, Contato celular, **Contato telefone fixo**,
   Contato principal (Sim/Não). E-mail e endereço são opcionais e seguem os schemas do cadastro
   (`clientEmailSchema`, `clientAddressSchema`); vazios não apagam o que o cliente já tem.
+- **Documento opcional** (ZC-43, pedido do dono): linha sem documento passa, com a mesma regra de nome
+  do cadastro (`clientNameIssues`: PF exige o nome completo na coluna Razão social; PJ, razão social ou
+  nome fantasia, e sem razão social a fantasia vira o nome). **Tipo de pessoa** (opcional: PF/PJ,
+  "Física"/"Jurídica"): vazio = deduzido do documento, ou PJ sem documento; ilegível ou em conflito com o
+  documento → erro. O tipo é gravado no cliente.
+- **Cliente sem documento é identificado pelo nome** (`razaoSocial` gravada, escrita igual) entre os
+  clientes da empresa **sem documento**: um encontrado → atualização; nenhum → cliente novo; mais de um
+  → erro "Mais de um cliente sem documento com este nome na empresa: informe o documento". Na planilha,
+  linhas sem documento com o mesmo nome são o mesmo cliente (chave `nome:{nome}`).
 - **Fixo**: a coluna "Contato telefone fixo" grava o fixo (sem o 9); fixo posto na coluna de celular
   (comum em planilhas de outros sistemas) vai sozinho para o fixo. Contato só com fixo vale
   (contato por `{ clientId, celular: null, telefone }`, `whatsappValido: false`); o principal pode
@@ -362,13 +399,16 @@ no navegador e no schema). Cabeçalhos normalizados sem acento (`"Razão social"
   "Esta empresa não possui filiais"). Cliente que **já tem filial não muda de filial** pela planilha
   (troca só pela ficha, com motivo): a linha passa com o aviso "Filial não alterada: para trocar, use
   "Trocar filial" na ficha do cliente"; a planilha só preenche filial vazia.
-- Erros por linha: documento inválido, razão social ausente, razão social ou nome fantasia com emoji
+- Erros por linha: documento preenchido e inválido, tipo de pessoa inválido ou em conflito com o
+  documento, nome ausente ("Nome completo obrigatório (coluna Razão social)" / "Razão social ou nome
+  fantasia obrigatório"), razão social ou nome fantasia com emoji
   ("Razão social com emoji: remova os emojis"), UF inválida, filial inexistente/inativa
   na empresa, vendedor sem acesso à empresa, e-mail/endereço/fixo inválido, celular inválido para
   WhatsApp, contato sem celular nem fixo,
-  documento repetido com dados diferentes do cliente ou com o mesmo contato, cliente existente ou
-  destino fora do escopo de quem importa.
-- Gravação por `bulkWrite` com upsert: cliente por `{ companyId, documento }`, contato por
+  documento (ou cliente sem documento) repetido com dados diferentes do cliente ou com o mesmo contato,
+  cliente existente ou destino fora do escopo de quem importa.
+- Gravação por `bulkWrite` com upsert: cliente por `{ companyId, documento }` ou, sem documento, por
+  `{ companyId, _id }` (o do cliente encontrado pelo nome ou um id novo, gravando `documento: null`), contato por
   `{ companyId, clientId, celular }` (ou, só com fixo, `{ clientId, celular: null, telefone }`). Reimportar atualiza, nunca duplica; vendedor vazio não apaga
   a carteira; opt-out nunca é tocado. Principal da planilha é respeitado e todo cliente com
   contatos termina com exatamente um principal.
@@ -378,7 +418,7 @@ no navegador e no schema). Cabeçalhos normalizados sem acento (`"Razão social"
 
 Cadastrar cliente (tela ou cliente novo criado pelo Atendimento ao vincular contato) e importar planilha passam pelo
 limite "Clientes cadastrados" do plano da empresa (`modules/company-plan.md`). Na importação, a prévia e a gravação
-contam os clientes novos (um por documento); passando do saldo, a importação inteira é bloqueada (409
+contam os clientes novos (um por documento ou, sem documento, por nome); passando do saldo, a importação inteira é bloqueada (409
 `PLAN_LIMIT_REACHED`, "Esta operação precisa de {n}, e restam {saldo}.") e nada é gravado nem auditado.
 
 ## Período da última compra e exportação

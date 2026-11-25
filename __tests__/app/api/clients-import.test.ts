@@ -34,8 +34,15 @@ vi.mock('@/lib/db/models/Branch', () => ({
 }))
 vi.mock('@/lib/db/models/Client', () => ({
   Client: {
-    find: (filter: { documento?: { $in: string[] } }) =>
-      chain(mocks.existing.filter((c) => !filter.documento || filter.documento.$in.includes(c.documento as string))),
+    find: (filter: { documento?: { $in: string[] } | null; razaoSocial?: { $in: string[] } }) =>
+      chain(
+        mocks.existing.filter((c) =>
+          // Cliente sem documento, buscado pelo nome (ZC-43).
+          filter.documento === null
+            ? !c.documento && Boolean(filter.razaoSocial?.$in.includes(c.razaoSocial as string))
+            : !filter.documento || filter.documento.$in.includes(c.documento as string),
+        ),
+      ),
     bulkWrite: mocks.clientBulk,
   },
 }))
@@ -78,8 +85,13 @@ beforeEach(() => {
   mocks.existing = []
   mocks.branches = [{ _id: '111111111111111111111111', codigo: 'CWB' }, { _id: '222222222222222222222222', codigo: 'SP' }]
   // Simula o upsert: clientes novos passam a existir para a etapa dos contatos.
-  mocks.clientBulk.mockImplementation(async (ops: Array<{ updateOne: { filter: { documento: string }; update: { $set: { filialId: unknown } } } }>) => {
+  mocks.clientBulk.mockImplementation(async (ops: Array<{ updateOne: { filter: { documento?: string; _id?: unknown }; update: { $set: { filialId: unknown } } } }>) => {
     for (const op of ops) {
+      const { _id } = op.updateOne.filter
+      if (_id) {
+        if (!mocks.existing.some((c) => String(c._id) === String(_id))) mocks.existing.push({ _id, documento: null, filialId: op.updateOne.update.$set.filialId })
+        continue
+      }
       if (!mocks.existing.some((c) => c.documento === op.updateOne.filter.documento)) {
         mocks.existing.push({ _id: `new-${op.updateOne.filter.documento}`, documento: op.updateOne.filter.documento, filialId: op.updateOne.update.$set.filialId })
       }
@@ -242,9 +254,82 @@ describe('POST /api/{slug}/clients/import/validate', () => {
     const res = await validateRoute(request('http://x', [row()]), params)
     expect(res.status).toBe(403)
   })
+
+  it('documento opcional (ZC-43): linha sem documento passa com a regra de nome do cadastro; tipo de pessoa opcional', async () => {
+    const res = await validateRoute(
+      request('http://x', [
+        row({ documento: '', razao_social: 'Sem CNPJ Ltda' }),
+        row({ documento: '', razao_social: '', nome_fantasia: 'Padaria do Bairro', contato_celular: '41988887777' }),
+        row({ documento: '', tipo_de_pessoa: 'Pessoa física', razao_social: 'Maria da Silva', nome_fantasia: 'Ignorado', contato_celular: '41977776666' }),
+        row({ documento: '', razao_social: '', nome_fantasia: '', contato_celular: '41966665555' }),
+        row({ documento: '', tipo_de_pessoa: 'PF', razao_social: '', contato_celular: '41955554444' }),
+        row({ documento: '11.444.777/0001-61', tipo_de_pessoa: 'PF', razao_social: 'Conflito', contato_celular: '41944443333' }),
+        row({ documento: '', tipo_de_pessoa: 'Talvez', razao_social: 'Tipo Ruim', contato_celular: '41933332222' }),
+        row({ documento: '123', razao_social: 'Documento Ruim', contato_celular: '41922221111' }),
+      ]),
+      params,
+    )
+    const { data } = await res.json()
+    expect(data.rows.map((r: { status: string; motivo?: string }) => [r.status, r.motivo ?? null])).toEqual([
+      ['nova', null],
+      ['nova', null],
+      ['nova', null],
+      ['erro', 'Razão social ou nome fantasia obrigatório'],
+      ['erro', 'Nome completo obrigatório (coluna Razão social)'],
+      ['erro', 'Pessoa física com CNPJ: informe um CPF'],
+      ['erro', 'Tipo de pessoa inválido: use PF ou PJ'],
+      ['erro', 'Documento (CNPJ/CPF) inválido'],
+    ])
+    expect(data.rows[1].dados).toMatchObject({ documento: '', tipoPessoa: 'pj', razaoSocial: 'Padaria do Bairro', nomeFantasia: 'Padaria do Bairro' })
+    expect(data.rows[2].dados).toMatchObject({ tipoPessoa: 'pf', razaoSocial: 'Maria da Silva', nomeFantasia: null })
+  })
+
+  it('cliente sem documento é reconhecido pelo nome entre os sem documento: um → atualização; dois → erro', async () => {
+    mocks.existing = [
+      { _id: 'c1', documento: null, razaoSocial: 'Único Sem CNPJ', filialId: IDS.branch1, vendedorId: null },
+      { _id: 'c2', documento: null, razaoSocial: 'Homônimo', filialId: IDS.branch1, vendedorId: null },
+      { _id: 'c3', documento: null, razaoSocial: 'Homônimo', filialId: IDS.branch1, vendedorId: null },
+    ]
+    const res = await validateRoute(
+      request('http://x', [row({ documento: '', razao_social: 'Único Sem CNPJ' }), row({ documento: '', razao_social: 'Homônimo', contato_celular: '41988887777' })]),
+      params,
+    )
+    const { data } = await res.json()
+    expect(data.rows.map((r: { status: string; motivo?: string }) => [r.status, r.motivo ?? null])).toEqual([
+      ['atualizacao', null],
+      ['erro', 'Mais de um cliente sem documento com este nome na empresa: informe o documento'],
+    ])
+  })
 })
 
 describe('POST /api/{slug}/clients/import', () => {
+  it('cliente sem documento (ZC-43): várias linhas com o mesmo nome são um cliente, gravado por id com documento null; o existente é atualizado pelo id', async () => {
+    mocks.existing = [{ _id: '64b0000000000000000000aa', documento: null, razaoSocial: 'Já Sem CNPJ', filialId: '111111111111111111111111', vendedorId: null }]
+    await importRoute(
+      request('http://x', [
+        row({ documento: '', razao_social: '', nome_fantasia: 'Padaria do Bairro' }),
+        row({ documento: '', razao_social: '', nome_fantasia: 'Padaria do Bairro', contato_nome: 'João', contato_celular: '41977776666' }),
+        row({ documento: '', razao_social: 'Já Sem CNPJ', contato_celular: '41966665555' }),
+      ]),
+      params,
+    )
+    const ops = mocks.clientBulk.mock.calls[0]![0] as Array<{ updateOne: { filter: Record<string, unknown>; update: { $set: Record<string, unknown>; $setOnInsert: Record<string, unknown> } } }>
+    expect(ops).toHaveLength(2)
+    const [nova, existente] = ops.map((op) => op.updateOne)
+    expect(nova!.filter).toEqual({ companyId: expect.anything(), _id: expect.anything() })
+    expect(nova!.filter).not.toHaveProperty('documento')
+    expect(nova!.update.$set).toMatchObject({ razaoSocial: 'Padaria do Bairro', nomeFantasia: 'Padaria do Bairro', tipoPessoa: 'pj', razaoSocialDaFantasia: true })
+    expect(existente!.update.$set).toMatchObject({ razaoSocialDaFantasia: false })
+    expect(nova!.update.$setOnInsert).toMatchObject({ documento: null })
+    expect(String(existente!.filter._id)).toBe('64b0000000000000000000aa')
+    // Os dois contatos da padaria vão para o mesmo cliente novo.
+    const contacts = mocks.contactBulk.mock.calls[0]![0] as Array<{ updateOne: { filter: { clientId: unknown } } }>
+    expect(contacts).toHaveLength(3)
+    expect(String(contacts[0]!.updateOne.filter.clientId)).toBe(String(nova!.filter._id))
+    expect(String(contacts[1]!.updateOne.filter.clientId)).toBe(String(nova!.filter._id))
+    expect(String(contacts[2]!.updateOne.filter.clientId)).toBe('64b0000000000000000000aa')
+  })
+
   it('limite de clientes do plano (ZC-12): planilha com clientes novos acima do saldo é bloqueada inteira (prévia e gravação), sem gravar nada', async () => {
     const limit = () => new PlanLimitError({ feature: 'clientes', plano: 'Lua', limite: 10, necessario: 1, saldo: 0 }, true)
     vi.mocked(assertCanAdd).mockRejectedValueOnce(limit())

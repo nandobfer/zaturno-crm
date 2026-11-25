@@ -12,10 +12,10 @@ export function normalizeSearch(value: string): string {
 export function buildClientSearch(input: {
     razaoSocial: string
     nomeFantasia?: string | null
-    documento: string
+    documento?: string | null
     cidade?: string | null
 }): string {
-    return normalizeSearch([input.razaoSocial, input.nomeFantasia ?? "", input.documento, input.cidade ?? ""].join(" "))
+    return normalizeSearch([input.razaoSocial, input.nomeFantasia ?? "", input.documento ?? "", input.cidade ?? ""].join(" "))
 }
 
 /** Regex segura (escapada) para buscar por prefixo/trecho no campo `busca`. */

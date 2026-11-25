@@ -42,7 +42,7 @@ export function ClientSheet({ clientId, onOpenChange }: ClientSheetProps) {
     const [historyOpen, setHistoryOpen] = useState(false)
 
     const title = client ? client.razaoSocial : isError ? "Cliente indisponível" : "Carregando cliente"
-    const description = client ? `${formatDocument(client.documento)}${client.nomeFantasia ? ` · ${client.nomeFantasia}` : ""}` : undefined
+    const description = client ? [formatDocument(client.documento), client.nomeFantasia].filter(Boolean).join(" · ") || undefined : undefined
 
     return (
         <Drawer open={Boolean(clientId)} onOpenChange={onOpenChange} title={title} description={description} size="lg" className="sm:max-w-xl">
