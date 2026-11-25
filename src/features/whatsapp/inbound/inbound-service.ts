@@ -76,7 +76,7 @@ async function sendSystemReply(conversation: IConversation, celular: string, tex
             enviadaEm: new Date(),
         })
     ).toObject() as IMessage
-    const result = await sendOutbound({ to: celular, payload: { type: "text", text: texto }, idempotencyKey: randomUUID(), messageId: String(reply._id), correlationId: String(conversation._id), companyId: String(conversation.companyId), whatsappNumberId: conversation.whatsappNumberId ? String(conversation.whatsappNumberId) : null })
+    const result = await sendOutbound({ to: celular, payload: { type: "text", text: texto }, idempotencyKey: randomUUID(), messageId: String(reply._id), correlationId: String(conversation._id), companyId: String(conversation.companyId), whatsappNumberId: conversation.whatsappNumberId ? String(conversation.whatsappNumberId) : null, origem: "automatico" })
     await Message.updateOne(
         { _id: reply._id, status: "enviando" },
         result.status === "sent"

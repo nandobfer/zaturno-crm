@@ -15,6 +15,7 @@ import { useCompanyPlanAdmin, useFollowSubscription, useSetCompanyPlan } from ".
 import type { CompanyPlanAdminDto } from "../types"
 import type { PlanBilling } from "../utils/cycle"
 import { formatFullDate } from "../utils/format"
+import { formatBrl } from "@/features/whatsapp/costs/constants"
 
 const DEFAULT_OPTION = "__padrao__"
 const BILLING_OPTIONS = [
@@ -93,6 +94,12 @@ function CompanyPlanForm({ companyId, data, canEdit }: { companyId: string; data
             {data.assinatura && (
                 <p className="text-body-small text-subtle" data-testid="company-plan-subscription">
                     Cobrança: {data.assinatura.planoNome} ({data.assinatura.ciclo === "anual" ? "anual" : "mensal"})
+                </p>
+            )}
+            {data.gastoWhatsApp.usado !== null && (
+                <p className="text-body-small text-subtle" data-testid="company-plan-whatsapp-spend">
+                    Gasto com WhatsApp no ciclo: {formatBrl(data.gastoWhatsApp.usado)}
+                    {data.gastoWhatsApp.limite !== null ? ` de ${formatBrl(data.gastoWhatsApp.limite)}` : " (ilimitado)"}
                 </p>
             )}
             {data.sobreposto && <SubscriptionOverride companyId={companyId} data={data} canEdit={canEdit} />}

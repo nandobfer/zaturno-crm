@@ -24,11 +24,23 @@ export function usageLevel(percent: number | null, limiares: { alerta: number; c
 }
 
 const NUMBER = new Intl.NumberFormat("pt-BR")
+const BRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" })
+
+/** Valor de uma feature: em R$ nas de gasto (ZC-45), contagem nas demais. */
+export function formatFeatureValue(feature: PlanLimitFeatureId, value: number): string {
+    return PLAN_FEATURES[feature].kind === "gasto" ? BRL.format(value) : NUMBER.format(value)
+}
+
+/** Percentual de uma feature: as de gasto (R$) em centavos inteiros, para o mesmo ponto do bloqueio. */
+export function featureUsagePercent(feature: PlanLimitFeatureId, usado: number, limite: number | null): number | null {
+    if (PLAN_FEATURES[feature].kind !== "gasto" || limite === null) return usagePercent(usado, limite)
+    return usagePercent(Math.round(usado * 100), Math.round(limite * 100))
+}
 
 /** "Seu plano Lua permite 5 clientes cadastrados. Para continuar, melhore o seu plano." (+ saldo em lote). */
 export function planLimitMessage(details: PlanLimitDetails, batch = false): string {
     const resource = PLAN_FEATURES[details.feature].resource
-    const base = `Seu plano ${details.plano} permite ${NUMBER.format(details.limite)} ${resource}. Para continuar, melhore o seu plano.`
+    const base = `Seu plano ${details.plano} permite ${formatFeatureValue(details.feature, details.limite)} ${resource}. Para continuar, melhore o seu plano.`
     if (!batch) return base
     return `${base} Esta operação precisa de ${NUMBER.format(details.necessario)}, e restam ${NUMBER.format(details.saldo)}.`
 }

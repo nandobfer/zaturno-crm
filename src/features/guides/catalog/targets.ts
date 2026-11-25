@@ -35,6 +35,7 @@ const COMPANY_DATA = "/{empresa}/empresa"
 const FUNNEL = "/{empresa}/funil"
 const COMPANY_ROLES = "/{empresa}/perfis"
 const WHATSAPP_NUMBERS = "/{empresa}/configuracoes/whatsapp/numeros"
+const WHATSAPP_COSTS = "/{empresa}/configuracoes/whatsapp/custos"
 const CLIENTS = "/{empresa}/clientes"
 
 export function menuItemGuideId(href: string): string {
@@ -109,6 +110,13 @@ export const GUIDE_TARGETS: readonly GuideTargetDef[] = [
     { id: "whatsapp.numeros.detalhes", rota: WHATSAPP_NUMBERS, caminho: "Configurações › WhatsApp › Números da empresa › botão Ver detalhes do número", permissoes: ["settings.whatsapp.view"] },
     { id: "atendimento.nova-conversa.numero", rota: "/{empresa}/atendimento", caminho: "Atendimento › Nova conversa › seletor Enviar pelo número", permissoes: ["conversations.send_template"] },
     { id: "campanhas.whatsapp.numero", rota: "/{empresa}/campanhas/nova", caminho: "Nova campanha › etapa WhatsApp › seletor Número de envio", permissoes: ["campaigns.edit"] },
+    // Custos do WhatsApp (ZC-45).
+    { id: "whatsapp.custos.filtros", rota: WHATSAPP_COSTS, caminho: "Configurações › WhatsApp › Custos › período e número", permissoes: ["settings.whatsapp.costs.view"] },
+    { id: "whatsapp.custos.totais", rota: WHATSAPP_COSTS, caminho: "Configurações › WhatsApp › Custos › custo estimado e custo real na Meta", permissoes: ["settings.whatsapp.costs.view"] },
+    { id: "whatsapp.custos.origens", rota: WHATSAPP_COSTS, caminho: "Configurações › WhatsApp › Custos › consumo por origem", permissoes: ["settings.whatsapp.costs.view"] },
+    { id: "whatsapp.custos.limites", rota: WHATSAPP_COSTS, caminho: "Configurações › WhatsApp › Custos › limites mensais", permissoes: ["settings.whatsapp.costs.view"] },
+    { id: "whatsapp.custos.definir-limite", rota: WHATSAPP_COSTS, caminho: "Configurações › WhatsApp › Custos › botão Definir limite mensal", permissoes: ["settings.whatsapp.costs.edit"] },
+    { id: "meta.custos.precos", rota: "/administracao/integracoes/meta/custos", caminho: "Integrações › Meta › Custos › preços por mensagem", permissoes: ["integrations.meta.view"] },
 ]
 
 const BY_ID = new Map(GUIDE_TARGETS.map((target) => [target.id, target]))

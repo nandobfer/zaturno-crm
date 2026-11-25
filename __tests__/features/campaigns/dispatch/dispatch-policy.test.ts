@@ -14,6 +14,11 @@ describe('recusa da Meta no disparo', () => {
     expect(decideSendFailure({ ...base, errorCode: 'CREDENTIALS_INVALID', metaCode: 190 }, NOW)).toMatchObject({ kind: 'pause', motivo: 'SENDER_UNAVAILABLE' })
   })
 
+  it('ZC-45: limite de gasto da empresa/número ou do plano pausa a campanha (retomada manual), sem gastar tentativa', () => {
+    expect(decideSendFailure({ ...base, errorCode: 'WHATSAPP_SPEND_LIMIT' }, NOW)).toEqual({ kind: 'pause', motivo: 'LIMITE_GASTO', mensagem: 'motivo' })
+    expect(decideSendFailure({ ...base, errorCode: 'PLAN_LIMIT_REACHED' }, NOW)).toEqual({ kind: 'pause', motivo: 'PLAN_LIMIT_GASTO', mensagem: 'motivo' })
+  })
+
   it('template pausado, desativado ou inexistente pausa a campanha', () => {
     expect(decideSendFailure({ ...base, errorCode: 'TEMPLATE_ERROR', metaCode: 132015 }, NOW)).toMatchObject({ kind: 'pause', motivo: 'TEMPLATE_PAUSED' })
     expect(decideSendFailure({ ...base, errorCode: 'TEMPLATE_ERROR', metaCode: 132016 }, NOW)).toMatchObject({ kind: 'pause', motivo: 'TEMPLATE_DISABLED' })

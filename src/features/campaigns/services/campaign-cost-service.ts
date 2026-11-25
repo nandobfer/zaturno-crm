@@ -1,13 +1,10 @@
 import { Types } from "mongoose"
 import type { CompanyContext } from "@/lib/auth/context"
-import { DomainError } from "@/lib/auth/company-route"
 import { CampaignRecipient } from "@/lib/db/models/CampaignRecipient"
-import { WhatsAppNumber } from "@/lib/db/models/WhatsAppNumber"
 import type { ICampaign } from "@/lib/db/models/Campaign"
-import { loggerFor } from "@/lib/logger"
-import { loadNumber, type NumberCredentials } from "@/features/whatsapp/numbers/credentials"
-import { fetchPricingAnalytics, type PricingReport } from "@/features/whatsapp/meta/pricing-analytics"
+import { loadNumber } from "@/features/whatsapp/numbers/credentials"
 import { PRICING_MISSING_MESSAGE, type PricingPoint } from "@/features/whatsapp/meta/pricing-analytics"
+import { dayStart, isSharedNumber, numberCostReport } from "@/features/whatsapp/costs/meta-real-cost"
 import type { CampaignCostDto } from "../types"
 import { shareCampaignCost } from "../utils/cost-share"
 import { findCampaign } from "./campaign-service"
@@ -18,19 +15,13 @@ import { findCampaign } from "./campaign-service"
  * demanda (sem cache); não existe custo estimado. Cópia da origem, com a Graph API no lugar do orquestrador.
  */
 
-export const COST_UNAVAILABLE_MESSAGE = "Não foi possível obter o custo real na Meta."
+export { COST_UNAVAILABLE_MESSAGE, dayStart, isSharedNumber, numberCostReport } from "@/features/whatsapp/costs/meta-real-cost"
 export const COST_BEFORE_SENDING = "O custo aparece depois dos primeiros envios."
 export const COST_NUMBER_REMOVED = "O número de envio da campanha foi removido: a Meta não pode ser consultada."
 export const COST_NUMBER_WITHOUT_DISPLAY = "O número de envio ainda não tem o número de exibição lido na Meta: atualize os dados do número em Configurações › WhatsApp."
 const DAY_MS = 86_400_000
 
 const empty = (motivo: string): CampaignCostDto => ({ disponivel: false, motivo, custo: null, moeda: "BRL", porCategoria: [], parcial: false, compartilhado: false, periodo: null, avisos: [] })
-
-/** Início do dia em Brasília (o relatório DAILY agrupa por dia). */
-export const dayStart = (date: Date) => {
-    const local = new Date(date.getTime() - 3 * 3_600_000)
-    return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) + 3 * 3_600_000)
-}
 
 /** Período do relatório da campanha: do dia do primeiro envio ao fim do dia da conclusão (ou de hoje). */
 export function campaignCostRange(disparo: Pick<ICampaign["disparo"], "iniciadoEm" | "concluidoEm">, now: Date): { inicio: Date; fim: Date } {
@@ -63,20 +54,6 @@ export async function billableByCampaign(companyId: string, campaigns: ReadonlyA
         result.set(id, current)
     }
     return result
-}
-
-/** O mesmo Phone ID cadastrado em outra empresa: custo médio por mensagem (o número é compartilhado). */
-export async function isSharedNumber(number: Pick<NumberCredentials, "companyId" | "phoneNumberId">): Promise<boolean> {
-    return Boolean(await WhatsAppNumber.exists({ phoneNumberId: number.phoneNumberId, companyId: { $ne: new Types.ObjectId(number.companyId) } }))
-}
-
-/** Relatório da Meta do número no período; falha da Graph → 502 `COST_REPORT_UNAVAILABLE`. */
-export async function numberCostReport(number: NumberCredentials, inicio: Date, fim: Date, now: Date): Promise<PricingReport | { foraDoLimite: string }> {
-    const result = await fetchPricingAnalytics({ wabaId: number.wabaId, token: number.accessToken, displayPhoneNumber: number.displayPhoneNumber ?? "", start: inicio, end: fim, now })
-    if (result.ok) return result.report
-    if (result.reason === "out_of_range") return { foraDoLimite: result.message }
-    loggerFor({ companyId: number.companyId }).warn({ numberId: number.id, code: result.error.code, httpStatus: result.error.httpStatus }, "[campaigns] Custo real indisponível na Meta")
-    throw new DomainError(502, COST_UNAVAILABLE_MESSAGE, "COST_REPORT_UNAVAILABLE")
 }
 
 export function confirmedCampaignCost(billable: Record<string, number>, points: PricingPoint[], warnings: string[]) {

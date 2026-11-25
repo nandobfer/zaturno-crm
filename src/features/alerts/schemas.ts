@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { whatsappCostAlertConfigSchema } from "@/features/whatsapp/costs/alert-config"
 import { ACTIVE_ALERT_TYPES, ALERT_SELECTION_MAX, ALERT_TABS, ALERT_TYPE_DEFS, ALERT_VIEWS, IGNORE_DETAIL_MAX, IGNORE_REASONS, type ActiveAlertType } from "./constants"
 
 /** Ligado + prazo de um tipo, com os limites da issue ("Mínimo de N" / "Máximo de N"). */
@@ -14,9 +15,21 @@ function typeSettingSchema(tipo: ActiveAlertType) {
     })
 }
 
-/** Configurações › Alertas (#166): mesmo schema no formulário e na API (`PUT /settings/alerts`). */
+type PrazoAlertType = Exclude<ActiveAlertType, "custo_whatsapp">
+const PRAZO_ALERT_TYPES = ACTIVE_ALERT_TYPES.filter((tipo): tipo is PrazoAlertType => tipo !== "custo_whatsapp")
+
+/** Custo do WhatsApp (ZC-45): liga/desliga e a configuração própria (percentuais, limite, escopo, faixa). */
+export const whatsappCostAlertSettingSchema = z.object({ ligado: z.boolean(), config: whatsappCostAlertConfigSchema })
+
+/**
+ * Configurações › Alertas (#166): mesmo schema no formulário e na API (`PUT /settings/alerts`). O custo do WhatsApp
+ * (ZC-45) é opcional: ausente, mantém o que está gravado.
+ */
 export const alertSettingsInputSchema = z.object({
-    tipos: z.object(Object.fromEntries(ACTIVE_ALERT_TYPES.map((tipo) => [tipo, typeSettingSchema(tipo)])) as { [K in ActiveAlertType]: ReturnType<typeof typeSettingSchema> }),
+    tipos: z.object({
+        ...(Object.fromEntries(PRAZO_ALERT_TYPES.map((tipo) => [tipo, typeSettingSchema(tipo)])) as { [K in PrazoAlertType]: ReturnType<typeof typeSettingSchema> }),
+        custo_whatsapp: whatsappCostAlertSettingSchema.optional(),
+    }),
 })
 export type AlertSettingsInput = z.infer<typeof alertSettingsInputSchema>
 

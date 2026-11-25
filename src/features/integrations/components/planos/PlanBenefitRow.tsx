@@ -69,10 +69,16 @@ export function PlanBenefitRow({ index, value, usedFeatures, errors, canRemove, 
                         onChange({ ...value, feature, valor: initialValue(feature) })
                     }}
                 />
-                <Field id={`plan-beneficio-${index}-valor`} label={def.kind === "preco" ? "Preço por usuário/mês" : "Valor"} error={errors?.valor?.message}>
+                <Field id={`plan-beneficio-${index}-valor`} label={def.kind === "preco" ? "Preço por usuário/mês" : def.kind === "gasto" ? "Valor por mês (R$)" : "Valor"} error={errors?.valor?.message}>
                     <div className="flex flex-col gap-075">
                         {def.kind === "preco" ? (
                             <MoneyInput id={`plan-beneficio-${index}-valor`} value={value.valor ?? 0} onChange={(valor) => onChange({ ...value, valor })} />
+                        ) : def.kind === "gasto" ? (
+                            unlimited ? (
+                                <NumberInput id={`plan-beneficio-${index}-valor`} decimais={0} disabled value="" placeholder="Ilimitado" onChange={() => undefined} />
+                            ) : (
+                                <MoneyInput id={`plan-beneficio-${index}-valor`} value={value.valor ?? 0} onChange={(valor) => onChange({ ...value, valor })} />
+                            )
                         ) : (
                             <NumberInput
                                 id={`plan-beneficio-${index}-valor`}

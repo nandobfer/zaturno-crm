@@ -73,7 +73,7 @@ async function remind(company: { _id: Types.ObjectId; slug: string; nome: string
     const payload = reminderPayload(values, await hasOpenWindow(company._id, phone.e164, now, new Types.ObjectId(numberId)), template)
     if (!payload) return "so_crm"
     try {
-        const result = await sendOutbound({ to: phone.e164, payload, idempotencyKey: `visita-lembrete:${String(visit._id)}`, messageId: randomUUID(), companyId, whatsappNumberId: numberId })
+        const result = await sendOutbound({ to: phone.e164, payload, idempotencyKey: `visita-lembrete:${String(visit._id)}`, messageId: randomUUID(), companyId, whatsappNumberId: numberId, origem: "automatico" })
         if (result.status === "sent") return "whatsapp"
         log.warn({ visitId: String(visit._id), errorCode: result.errorCode }, "[visitas] Lembrete não enviado")
     } catch (error) {

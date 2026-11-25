@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   publish: vi.fn(),
 }))
 
+vi.mock('@/lib/db/models/WhatsAppSentMessage', () => ({ WhatsAppSentMessage: { updateMany: vi.fn(async () => ({ modifiedCount: 0 })) } }))
 vi.mock('@/features/company-plan/services/plan-limits', () => planLimitsMock())
 vi.mock('@/features/campaigns/dispatch/plan-quota', () => campaignPlanQuotaMock())
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
@@ -119,7 +120,7 @@ describe('motor de disparo de campanhas', () => {
     await tick('nova-instancia')
     expect(mocks.applyRecipientSent).toHaveBeenCalledOnce()
     expect(mocks.sendOutbound).not.toHaveBeenCalled()
-    expect(recipientsByStatus('lida')).toEqual([expect.objectContaining({ _id: id, providerMessageId: 'wamid.aceito', enviadoEm: acceptedAt, entregueEm: deliveredAt, lidaEm: NOW, cobranca: { categoria: 'MARKETING', cobravel: true } })])
+    expect(recipientsByStatus('lida')).toEqual([expect.objectContaining({ _id: id, providerMessageId: 'wamid.aceito', enviadoEm: acceptedAt, entregueEm: deliveredAt, lidaEm: NOW, cobranca: { categoria: 'MARKETING', cobravel: true, tipo: 'regular' } })])
     expect(stored().status).toBe('concluida')
   })
   it('retoma após interrupção entre o aceite persistido e a gravação do destinatário, sem reenviar', async () => {
@@ -172,6 +173,12 @@ describe('motor de disparo de campanhas', () => {
     expect(stored().status).toBe('concluida')
     expect(stored().disparo.iniciadoEm).toEqual(NOW)
     expect(stored().disparo.lease).toBeNull()
+  })
+
+  it('ZC-45: o envio da campanha leva a origem "campanha" e a categoria do template (registro de custo)', async () => {
+    mocks.campaigns = collection([campaign({ template: { ...campaign().template, categoria: 'MARKETING' } })])
+    await tick()
+    expect(mocks.sendOutbound.mock.calls[0]![0]).toMatchObject({ origem: 'campanha', templateCategoria: 'MARKETING' })
   })
 
   it('respeita o ritmo: 2 msg/min recupera no máximo 1 minuto de atraso e guarda o cursor', async () => {

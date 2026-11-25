@@ -1,6 +1,6 @@
 import type { Types } from "mongoose"
 import type { VisitCycle } from "@/features/visits/constants"
-import type { AlertRefKind } from "../constants"
+import type { AlertBand, AlertRefKind } from "../constants"
 
 /** Uma ocorrência do problema encontrada pela regra (vira, no máximo, um alerta). */
 export interface AlertOccurrence {
@@ -12,6 +12,8 @@ export interface AlertOccurrence {
     titulo: string
     porque: string
     problemaDesde: Date
+    /** Faixa da ocorrência quando o tipo tem mais de uma (custo do WhatsApp: aviso → Atenção, crítico → Agir agora). */
+    faixa?: AlertBand
 }
 
 export interface RuleContext {
@@ -21,6 +23,8 @@ export interface RuleContext {
     now: Date
     /** Ciclo de visita da empresa (só Visita atrasada). */
     ciclo: VisitCycle
+    /** Configuração própria do tipo (custo do WhatsApp). */
+    config?: unknown
 }
 
 export type AlertRule = (ctx: RuleContext) => Promise<AlertOccurrence[]>

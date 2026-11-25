@@ -16,6 +16,7 @@ import { useAlertSummary, useAlertsRealtime } from "@/features/alerts/hooks/useA
 import { AlertsBell } from "@/features/alerts/components/bell/AlertsBell"
 import { usePermissions } from "@/features/users/hooks/usePermissions"
 import { PlanUsageBanner } from "@/features/company-plan/components/PlanUsageBanner"
+import { WhatsAppCostBanner } from "@/features/company-plan/components/WhatsAppCostBanner"
 import { PlanLimitDialog } from "@/features/company-plan/components/PlanLimitDialog"
 
 interface CompanyShellProps {
@@ -72,7 +73,12 @@ export function CompanyShell({ slug, companyName, logoUrl, icone, children }: Co
             immersiveHrefs={IMMERSIVE_HREFS}
             badges={badges}
             notifications={canSeeAlerts ? <AlertsBell /> : undefined}
-            banner={<PlanUsageBanner />}
+            banner={
+                <>
+                    <PlanUsageBanner />
+                    <WhatsAppCostBanner />
+                </>
+            }
         >
             {children}
             <PlanLimitDialog slug={slug} />

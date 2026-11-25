@@ -71,6 +71,8 @@ export interface CompanyPlanAdminDto {
     sobreposto: boolean
     /** Assinatura do plano em vigor no gateway (o que está sendo cobrado). */
     assinatura: { planoNome: string; ciclo: PlanBilling } | null
+    /** Gasto com WhatsApp no ciclo do plano (ZC-45): `limite` do plano (`null` = ilimitado); `usado` `null` = indisponível. */
+    gastoWhatsApp: { limite: number | null; usado: number | null }
 }
 
 export interface PlanLimitDetails {

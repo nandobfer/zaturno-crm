@@ -11,6 +11,7 @@ import { publishToConversation, recordConversationEvent } from "@/features/conve
 import { applyProposalDeliveryStatus } from "@/features/proposals/services/proposal-send-service"
 import { applyQuoteDeliveryStatus } from "@/features/funnel/services/quote-send-service"
 import { classifyMetaFailure, failureMessage } from "../meta/failure-classifier"
+import { applySentStatus } from "../sent/record-sent"
 import type { StatusEvent } from "../meta/webhook-parser"
 
 /**
@@ -80,7 +81,7 @@ async function applyToRecipient(companyId: Types.ObjectId, event: StatusEvent, n
     if (event.pricing) {
         await CampaignRecipient.updateOne(
             { companyId, providerMessageId: event.id, cobranca: null },
-            { $set: { cobranca: { categoria: event.pricing.category ? event.pricing.category.toUpperCase() : null, cobravel: event.pricing.billable } } },
+            { $set: { cobranca: { categoria: event.pricing.category ? event.pricing.category.toUpperCase() : null, cobravel: event.pricing.billable, tipo: event.pricing.type } } },
         )
     }
     if (recipient) await publishCompanyEvent({ companyId: String(companyId), filialId: null, event: "campaign-updated", payload: { campaignId: String(recipient.campaignId) } })
@@ -107,6 +108,8 @@ export async function applyStatusEvent(event: StatusEvent): Promise<StatusOutcom
     const companies = (await WhatsAppNumber.find({ phoneNumberId: event.phoneNumberId }).select({ companyId: 1 }).lean()).map((row) => row.companyId)
     if (companies.length === 0) return "not_found"
     const failure = next === "falha" ? classifyMetaFailure(event.errors[0] ? { ...event.errors[0], httpStatus: 400 } : undefined) : null
+    // Registro de custo (ZC-45): status e cobrança da mensagem em todas as empresas do número.
+    await applySentStatus(companies, event, next).catch((error: unknown) => dbg.error("Status do registro de custo não aplicado", error, { id: event.id }))
     const findMessage = async () => (await Message.findOne({ companyId: { $in: companies }, canalMessageId: event.id, direcao: "saida" }).lean()) as IMessage | null
     let message = await findMessage()
     let recipientUpdated = false

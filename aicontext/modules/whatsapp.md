@@ -190,7 +190,7 @@ Status (`status/message-status-service.ts`): `sent` → `delivered` → `read` s
 de enviada/entregue e grava o motivo classificado. Atualiza a mensagem, o destinatário da campanha
 (por `providerMessageId`, índice parcial em `campaign_recipients`) e a entrega de propostas e cotações
 (`applyProposalDeliveryStatus`, `applyQuoteDeliveryStatus`). O primeiro status com `pricing`
-(`billable`, `category`) grava `CampaignRecipient.cobranca = { categoria, cobravel }`, base do custo real
+(`billable`, `category`, `type`) grava `CampaignRecipient.cobranca = { categoria, cobravel, tipo }`, base do custo real
 (`campaigns.md`, "Custo real"). `meta/pricing-analytics.ts` lê o `pricing_analytics` da WABA (diário, por
  número e categoria; filtro `phone_numbers` pelo número de exibição em dígitos; sem `cost` = custo indisponível e aviso "A Meta não
 informa o custo desta conta (crédito de parceiro)."; mais de 12 meses → "A Meta só informa custos dos últimos
@@ -205,8 +205,74 @@ O MongoDB é externo ao Compose. Antes de subir esta versão, agende uma janela 
 
 Antes de substituir o contêiner atual, execute `node scripts/check-mongo-topology.mjs` a partir da rede da aplicação, com a URI operacional no ambiente. O Dockerfile e o Compose de desenvolvimento repetem essa verificação antes de iniciar o servidor. Se ela falhar, não implante a versão: corrija a topologia ou a conexão e repita o check. A verificação não modifica o banco nem imprime a URI.
 
+## Custos do WhatsApp (ZC-45, issue #94)
+
+Decisões do dono (planejamento):
+
+| # | Requisito |
+|---|---|
+| R1 | Ao atingir um limite: **Só avisar** (padrão), **Pausar campanhas**, **Bloquear templates** (campanhas, envios automáticos e início de conversa por template; respostas de texto na janela continuam) ou **Bloquear todos os envios** (tudo, exceto reações). |
+| R2 | A escolha é **por limite** (empresa e cada número), no diálogo "Definir limite mensal". |
+| R3 | O limite do **plano** (`gasto_whatsapp_mes`) sempre aplica "Bloquear todos os envios" (`PLAN_LIMIT_REACHED`). |
+| R4 | Preços: uma linha por categoria da Meta (Marketing, Marketing Lite, Utilidade, Autenticação, Autenticação internacional, "Atendimento (janela de 24 h) / Serviço" e Conversão de indicação); categoria desconhecida aparece como "Sem preço definido". |
+| R5 | Mensagens grátis entram no cálculo com R$ 0 (franquia mensal de serviço por número e as que a Meta marca como não cobráveis). |
+| R6 | O alerta de custo aparece na visão Equipe para quem tem `alerts.view` com carteira sem restrição **e** `settings.whatsapp.costs.view`, mesmo com restrição de filial. A faixa do topo segue a mesma regra. |
+| R7 | A feature de plano aparece no Meu plano (R$ usado / R$ limite); a faixa genérica do plano não a inclui. |
+
+Regra da Meta considerada (desde 01/10/2026): serviço (texto livre na janela) é cobrado depois de uma franquia
+grátis de 1.000 mensagens por número de telefone por mês; utilidade na janela também é cobrada; só reação é sempre grátis.
+
+- **Registro de envios** (`whatsapp_sent_messages`, `sent/record-sent.ts`): `sendOutbound` grava cada mensagem aceita
+  pela Meta com `origem` (`campanha`, `agente`, `manual`, `automatico`, `outros`; **obrigatória** em
+  `OutboundSendInput`), número, template e `templateCategoria` (da campanha ou da cópia local), reação e data.
+  Falha ao gravar só vai ao log (nunca duplica o envio). O webhook de status avança o registro só para frente e o
+  primeiro `pricing` grava `cobranca = { categoria, cobravel, tipo }` em todas as empresas do número. Origem dos
+  chamadores: motor de campanhas → `campanha`; Agente Atendente (inclusive documento e cotação) → `agente`;
+  atendimento (enviar, reenviar, iniciar conversa, reação, propostas e cotações enviadas por pessoas) → `manual`;
+  resumo matinal, lembrete de visita e confirmação automática de descadastro → `automatico`. **Sem migração
+  retroativa**: o consumo estimado conta a partir da entrada no ar, com a nota "O consumo estimado considera os envios
+  a partir de dd/mm/aaaa" quando o período começa antes.
+- **Preços** (`whatsapp_pricing_entries`, global, `costs/pricing-service.ts`): cada alteração é uma entrada nova com
+  `vigenteDesde` (dia de Brasília), nunca sobrescreve; vale a entrada mais recente com vigência ≤ data (empate: a
+  criada por último). `valor: null` = sem preço; `0` é válido; até 4 casas; BRL fixo. Item `franquia_servico`
+  (inteiro, padrão 1.000). Auditoria `PrecoWhatsApp`/`ATUALIZAR` com o valor anterior por linha.
+- **Estimado** (`costs/estimate.ts`, puro, micro-reais inteiros): sem falhas e reações. Cobrança informada →
+  "Gratuitas" (não cobrável), preço da categoria no dia ou "Sem preço" (totais parciais). Sem cobrança informada (só
+  entregues/lidas) → "Categoria não informada": template usa a categoria do template; texto livre é serviço e usa a
+  franquia do número no **mês do calendário** de Brasília, contada por `phoneNumberId` em todas as empresas (só
+  contagens). Uma agregação por empresa (e número) e período, preços aplicados em memória.
+- **Custo real** (`costs/meta-real-cost.ts`, extraído do custo de campanha sem mudança): soma do `pricing_analytics`
+  dos números do filtro; número compartilhado com outra empresa é rateado pela parte da empresa nas mensagens
+  cobráveis (aviso próprio). Rota própria: falha da Graph (502 `COST_REPORT_UNAVAILABLE`) não derruba o estimado.
+- **Limites** (`whatsapp_cost_settings`, um por empresa): `empresa` e `numeros[]`, cada um `{ limite, aoAtingir }`.
+  `costs/spend-level.ts` (puro) e `costs/spend-status.ts` são o ponto único de percentual (`usagePercent`, para
+  baixo), faixa, atingido (consumo ≥ limite, em centavos), menor limite (empresa: plano/empresa; número:
+  plano/empresa/número) e ação efetiva (a mais rígida entre os atingidos; plano = `bloquear_todos`). Ciclo = mês do
+  plano (`monthlyWindow(plano.desde)`). Usado pela guarda, barras, Meu plano, card do plano, alerta, faixa e
+  ferramentas.
+- **Guarda** (`costs/spend-guard.ts`): dentro de `sendOutbound` (devolve `failed` `WHATSAPP_SPEND_LIMIT` ou
+  `PLAN_LIMIT_REACHED`, não repetível; reação nunca bloqueia) e antes, com 409, no atendimento (enviar/reenviar/iniciar)
+  e em aprovar/disparar/retomar campanha. O motor pausa a campanha (`LIMITE_GASTO` ou `PLAN_LIMIT_GASTO`, retomada
+  manual); Agente Atendente falha a mensagem com log `warn`; rotinas automáticas pulam o envio com log. Estado em
+  memória por 30 s por empresa (invalidado ao salvar o limite): pequena ultrapassagem em rajadas é risco aceito. Falha
+  ao ler o estado **nega** o envio com recusa neutra `WHATSAPP_SPEND_UNAVAILABLE` (repetível; detalhe só no log).
+  Quando plano, empresa e números não têm limite, a guarda libera após ler a configuração, sem consultar consumo ou preços.
+  **Regra em indisponibilidade:** vencidos os 30 s do cache, é preciso confirmar novamente o plano e a configuração
+  local. Se qualquer uma das leituras falhar, a guarda recusa temporariamente mesmo para empresas antes sem limite:
+  a fonte indisponível pode conter um teto recém-configurado, inclusive R$ 0. Não há tolerância extra nem fonte
+  paralela; o próximo envio tenta ler novamente. Isso não altera a exceção para reações.
+- **APIs**: `GET/PUT /api/integrations/meta/pricing` (`integrations.meta.view`/`edit`);
+  `GET /api/{slug}/settings/whatsapp/costs` e `.../costs/real` (`settings.whatsapp.costs.view`, `from`/`to`/`numero`;
+  número de outra empresa → 404); `PUT .../costs/limits` (`settings.whatsapp.costs.edit`; auditoria
+  `LimiteGastoWhatsApp`, evento `whatsapp-costs-changed` com payload vazio, reavalia o alerta e devolve
+  `acimaDoConsumo`); `GET /api/{slug}/whatsapp/cost-banner` (faixa do topo).
+- Telas: integração Meta › Custos (`integrations.md`), Configurações › WhatsApp › Custos (`settings.md`), alerta
+  `custo_whatsapp` (`alerts.md`), Meu plano e card do plano (`company-plan.md`).
+
 ## Testes
 
+`__tests__/features/whatsapp/costs/**` (estimado, preços com histórico, limites e bordas do percentual, guarda,
+alerta e faixa, limites salvos, telas), `__tests__/app/api/settings-whatsapp-costs.test.ts`,
 `__tests__/features/whatsapp/**` (builder, classificador, assinatura, índice de segredos,
 idempotência, validação da conta, cadastro do número, parser do webhook, eventos de conta, envio e
 resultado incerto, normalizador, roteamento, entrega isolada por empresa, confirmação de leitura ao

@@ -210,6 +210,11 @@ export async function getCompanyPlanOverview(companyId: string, now = new Date()
         PLAN_LIMIT_FEATURE_IDS.map(async (feature): Promise<PlanUsageItemDto> => {
             const limite = planLimitOf(plano, feature)
             const def = PLAN_FEATURES[feature]
+            if (def.kind === "gasto") {
+                // Gasto com WhatsApp (ZC-45): o consumo estimado no ciclo, pelo mesmo ponto dos limites de gasto.
+                const { spendCycleUsage } = await import("@/features/whatsapp/costs/spend-status")
+                return { feature, label: def.label, limite: limite ?? null, usado: await spendCycleUsage(companyId, desde, now), janela: iso(monthlyWindow(desde, now)) }
+            }
             if (def.kind === "total") {
                 const efetivo = feature === "usuarios" && typeof limite === "number" ? limite + vagasAtivas : limite
                 return { feature, label: def.label, limite: efetivo ?? null, usado: await countTotalFeature(companyId, feature as PlanTotalFeatureId), janela: null }

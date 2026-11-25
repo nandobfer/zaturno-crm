@@ -58,6 +58,7 @@ vi.mock('@/lib/db/models/CompanyPlanUsage', () => ({
 vi.mock('@/features/plans/services/plans-service', () => ({ toPublicPlan: (plan: PlanDto) => plan }))
 vi.mock('@/features/billing/services/extra-seats', () => ({ activeExtraSeats: mocks.seats }))
 vi.mock('@/lib/payments/resolve', () => ({ getPaymentsAvailability: mocks.payments }))
+vi.mock('@/features/whatsapp/costs/spend-status', () => ({ spendCycleUsage: vi.fn(async () => 12.5) }))
 
 import { assertCanAdd, assertQuotaAvailable, consumeQuota, getCompanyPlanOverview, getTotalFeatureUsage, PlanLimitError } from '@/features/company-plan/services/plan-limits'
 
@@ -216,7 +217,9 @@ describe('Meu plano', () => {
     mocks.clients.mockResolvedValue(4)
     await consumeQuota(COMPANY, [{ feature: 'cotacoes_mes', n: 2 }], { now: new Date('2026-11-10T00:00:00Z') })
     const overview = await getCompanyPlanOverview(COMPANY, new Date('2026-11-10T00:00:00Z'))
-    expect(overview.uso.map((item) => item.feature)).toEqual(['usuarios', 'clientes', 'filiais', 'numeros_whatsapp', 'cotacoes_mes', 'campanhas_mes', 'destinatarios_mes', 'agente_conversas_mes', 'agente_conversas_dia'])
+    expect(overview.uso.map((item) => item.feature)).toEqual(['usuarios', 'clientes', 'filiais', 'numeros_whatsapp', 'cotacoes_mes', 'campanhas_mes', 'destinatarios_mes', 'agente_conversas_mes', 'agente_conversas_dia', 'gasto_whatsapp_mes'])
+    // ZC-45: o gasto com WhatsApp entra no Meu plano com o consumo do ciclo em R$ (sem limite declarado = ilimitado).
+    expect(overview.uso.find((item) => item.feature === 'gasto_whatsapp_mes')).toMatchObject({ limite: null, usado: 12.5, janela: { inicio: '2026-11-01T12:00:00.000Z' } })
     expect(overview.uso.find((item) => item.feature === 'clientes')).toMatchObject({ limite: 10, usado: 4, janela: null })
     expect(overview.uso.find((item) => item.feature === 'cotacoes_mes')).toMatchObject({ limite: 3, usado: 2 })
     expect(overview.uso.find((item) => item.feature === 'campanhas_mes')).toMatchObject({ limite: null, usado: 0 })

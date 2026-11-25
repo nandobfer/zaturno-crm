@@ -15,18 +15,24 @@ import { alertSettingsInputSchema, type AlertSettingsInput } from "../../schemas
 import type { AlertSettingsDto } from "../../types"
 import { useAlertSettings, useSaveAlertSettings } from "../../hooks/useAlerts"
 import { AlertTypeSettingRow } from "./AlertTypeSettingRow"
+import { DEFAULT_COST_ALERT_CONFIG } from "@/features/whatsapp/costs/alert-config"
 
 const fade = { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: { duration: 0.18 } }
 
 function formValues(settings: AlertSettingsDto): AlertSettingsInput {
     const byType = new Map(settings.tipos.map((item) => [item.tipo, item]))
+    const cost = byType.get("custo_whatsapp")
     return {
-        tipos: Object.fromEntries(
-            ACTIVE_ALERT_TYPES.map((tipo) => {
-                const item = byType.get(tipo)
-                return [tipo, { ligado: item?.ligado ?? true, prazo: item?.prazo ?? ALERT_TYPE_DEFS[tipo].prazoPadrao ?? 0 }]
-            }),
-        ) as AlertSettingsInput["tipos"],
+        tipos: {
+            ...(Object.fromEntries(
+                ACTIVE_ALERT_TYPES.filter((tipo) => tipo !== "custo_whatsapp").map((tipo) => {
+                    const item = byType.get(tipo)
+                    return [tipo, { ligado: item?.ligado ?? true, prazo: item?.prazo ?? ALERT_TYPE_DEFS[tipo].prazoPadrao ?? 0 }]
+                }),
+            ) as Omit<AlertSettingsInput["tipos"], "custo_whatsapp">),
+            // Custo do WhatsApp (ZC-45): liga/desliga e a configuração própria.
+            custo_whatsapp: { ligado: cost?.ligado ?? false, config: cost?.config ?? DEFAULT_COST_ALERT_CONFIG },
+        },
     }
 }
 

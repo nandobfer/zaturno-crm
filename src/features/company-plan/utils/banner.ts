@@ -1,4 +1,4 @@
-import type { PlanLimitFeatureId } from "@/features/plans/features"
+import { PLAN_FEATURES, type PlanLimitFeatureId } from "@/features/plans/features"
 import type { PlanUsageItemDto } from "../types"
 import { usageLevel, usagePercent } from "./usage-level"
 
@@ -16,9 +16,13 @@ export interface BannerDismissal {
     features: string[]
 }
 
-/** Recursos no vermelho (≥ segundo ponto), do mais usado para o menos usado. */
+/**
+ * Recursos no vermelho (≥ segundo ponto), do mais usado para o menos usado. O gasto com WhatsApp (ZC-45) fica fora: a
+ * faixa dele vem só do alerta de custo (R7).
+ */
 export function redUsages(uso: readonly PlanUsageItemDto[], limiares: { alerta: number; critico: number }): RedUsage[] {
     return uso
+        .filter((item) => PLAN_FEATURES[item.feature].kind !== "gasto")
         .map((item) => ({ feature: item.feature, percent: usagePercent(item.usado, item.limite) }))
         .filter((item): item is RedUsage => item.percent !== null && usageLevel(item.percent, limiares) === "critico")
         .sort((a, b) => b.percent - a.percent)

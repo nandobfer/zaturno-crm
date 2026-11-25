@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   companyFind: vi.fn(),
   exists: vi.fn(),
   route: vi.fn(),
+  optOut: vi.fn((): string | null => null),
+  send: vi.fn(),
 }))
 
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
@@ -23,7 +25,7 @@ vi.mock('@/lib/db/models/Company', () => ({
     },
   },
 }))
-vi.mock('@/lib/db/models/Message', () => ({ Message: { exists: mocks.exists, findOne: () => ({ lean: async () => null }), create: vi.fn(), updateOne: vi.fn() } }))
+vi.mock('@/lib/db/models/Message', () => ({ Message: { exists: mocks.exists, findOne: () => ({ lean: async () => null }), create: vi.fn(async (doc: Record<string, unknown>) => ({ toObject: () => ({ ...doc, _id: new Types.ObjectId() }) })), updateOne: vi.fn() } }))
 vi.mock('@/lib/db/models/Conversation', () => ({ Conversation: { updateOne: vi.fn(), findById: () => ({ lean: async () => ({}) }) } }))
 vi.mock('@/features/whatsapp/inbound/routing', () => ({ routeInboundInCompany: mocks.route }))
 vi.mock('@/features/clients/utils/phone', () => ({ canonicalizeChannelNumber: (value: string) => value }))
@@ -32,17 +34,17 @@ vi.mock('@/features/conversations/services/message-media-service', () => ({ down
 vi.mock('@/features/conversations/services/transcription-service', () => ({ initialTranscription: vi.fn(), transcribeInboundAudio: vi.fn() }))
 vi.mock('@/features/conversations/utils/transcription', () => ({ isTranscribableAudio: () => false }))
 vi.mock('@/features/conversations/utils/window', () => ({ WINDOW_MS: 86_400_000 }))
-vi.mock('@/features/conversations/utils/opt-out', () => ({ consentReply: vi.fn(), detectOptOut: () => null, OPT_OUT_CONFIRMATION: '' }))
+vi.mock('@/features/conversations/utils/opt-out', () => ({ consentReply: vi.fn(), detectOptOut: () => mocks.optOut(), OPT_OUT_CONFIRMATION: 'Pronto, você não recebe mais mensagens.' }))
 vi.mock('@/features/conversations/services/conversation-events', () => ({ incrementUnread: vi.fn(), publishConversationUpdated: vi.fn(), publishToConversation: vi.fn(), recordConversationEvent: vi.fn() }))
 vi.mock('@/features/funnel/services/lead-automation', () => ({ onInboundMessage: vi.fn() }))
-vi.mock('@/features/conversations/services/conversation-assignment', () => ({ evaluateConversationOwner: vi.fn() }))
+vi.mock('@/features/conversations/services/conversation-assignment', () => ({ evaluateConversationOwner: vi.fn(async () => undefined) }))
 vi.mock('@/features/conversations/services/campaign-reservation', () => ({ startCampaignReservation: vi.fn() }))
 vi.mock('@/features/sales-agent/services/turn-service', () => ({ handleInboundForAgent: vi.fn() }))
-vi.mock('@/features/campaigns/dispatch/reply-attribution', () => ({ recordCampaignReply: vi.fn() }))
+vi.mock('@/features/campaigns/dispatch/reply-attribution', () => ({ recordCampaignReply: vi.fn(async () => undefined) }))
 vi.mock('@/features/whatsapp/services/opt-out-service', () => ({ applyOptOut: vi.fn(), optOutOrigin: vi.fn(), priceContextFor: vi.fn() }))
 vi.mock('@/features/whatsapp/numbers/credentials', () => ({ credentialsOf: () => null }))
 vi.mock('@/features/whatsapp/meta/read-receipt', () => ({ markMessageRead: vi.fn() }))
-vi.mock('@/features/whatsapp/outbound', () => ({ sendOutbound: vi.fn() }))
+vi.mock('@/features/whatsapp/outbound', () => ({ sendOutbound: mocks.send }))
 
 import { processInboundEvent } from '@/features/whatsapp/inbound/inbound-service'
 
@@ -55,6 +57,7 @@ const event = { wabaId: 'W1', phoneNumberId: 'P1', displayPhoneNumber: null, pro
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.optOut.mockReturnValue(null)
   mocks.numbers = [
     { _id: NUMBER_A, companyId: A, phoneNumberId: 'P1', ativo: true, confirmacaoLeitura: 'nao_enviar' },
     { _id: NUMBER_B, companyId: B, phoneNumberId: 'P1', confirmacaoLeitura: 'nao_enviar' },
@@ -112,6 +115,16 @@ describe('processInboundEvent', () => {
   it('falha em todas as empresas: lança para o webhook registrar o erro', async () => {
     mocks.route.mockRejectedValue(new Error('fora'))
     await expect(processInboundEvent(event)).rejects.toThrow(/não entregue a nenhuma das 2/)
+  })
+
+  it('ZC-45: a confirmação automática de descadastro sai pelo número da conversa com a origem "automatico"', async () => {
+    mocks.numbers = [mocks.numbers[0]!]
+    mocks.companies = [{ _id: A }]
+    mocks.optOut.mockReturnValue('descadastro')
+    mocks.send.mockResolvedValue({ status: 'sent', providerMessageId: 'wamid.R' })
+    mocks.route.mockImplementation(async (input: { companyId: Types.ObjectId }) => ({ contact: { _id: new Types.ObjectId(), clientId: null }, conversation: { _id: new Types.ObjectId(), companyId: input.companyId, whatsappNumberId: NUMBER_A }, roteamento: { motivo: 'numero_da_empresa', phoneNumberId: 'P1' }, novoContato: false }))
+    await processInboundEvent({ ...event, message: { id: 'wamid.2', from: '5541999999999', type: 'text', text: { body: 'SAIR' } } })
+    expect(mocks.send).toHaveBeenCalledWith(expect.objectContaining({ origem: 'automatico', whatsappNumberId: String(NUMBER_A), payload: { type: 'text', text: 'Pronto, você não recebe mais mensagens.' } }))
   })
 
   it('mensagem já recebida nas duas empresas → duplicada', async () => {

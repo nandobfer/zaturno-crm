@@ -228,6 +228,8 @@ async function processCampaign(leased: ICampaign, owner: string, deadline: numbe
             messageId: String(recipient._id),
             correlationId: String(campaign._id),
             whatsappNumberId: number.id,
+            origem: "campanha",
+            templateCategoria: (campaign.template as { categoria?: string } | null)?.categoria ?? null,
         })
         cursor = Math.max(cursor, now.getTime() - MAX_CATCH_UP_MS) + interval
         if (sent.status === "sent") {

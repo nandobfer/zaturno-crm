@@ -167,6 +167,7 @@ async function runMember(run: CompanyRun, memberId: string): Promise<MemberResul
         messageId: randomUUID(),
         companyId: run.company.id,
         whatsappNumberId: run.numberId,
+        origem: "automatico",
     })
     if (result.status === "sent") {
         await finishSend(companyId, userId, run.day, { status: "enviado", formato: message.formato, enviadoEm: new Date() })

@@ -52,6 +52,29 @@ ativos" ou "Nenhum número cadastrado".
   leitura), `settings.whatsapp.select` (interruptor Ativo), `settings.whatsapp.templates` (templates).
 - Pendência de conferência visual (não houve navegador nesta entrega): lista de números e modal "Ver detalhes" em 360,
   390 e ≥1024 px; seletor de número com 2–4 números (abas) e mais de 4 (lista).
+- **Custos** (ZC-45, `whatsapp/costs/WhatsAppCostsTab`, caminho `/whatsapp/custos`, servido pela página dinâmica
+  `[aba]/[secao]`): visível com **ao menos um número cadastrado** (ativo ou não) e `settings.whatsapp.costs.view`;
+  sem isso o caminho cai em "Números da empresa". Molde das abas Consumo (`UsagePanel`): "Período" (`useUsageRange`,
+  padrão "Último mês", inválido mostra "Período inválido"), "Número" (`CostNumberFilter`, `SearchPicker` com todos os
+  números, inativos com selo; vazio = "Todos os números"; `?custoNumero=` na URL, padrão omitido) e "Atualizar".
+  `CostTotals`: "Custo estimado" (valor, cobráveis, gratuitas) e "Custo real na Meta" (`RealCostBlock`: valor ou motivo,
+  data da consulta, avisos, "Tentar novamente" com erro próprio) **sempre lado a lado** (2 colunas também no celular),
+  e "Totais parciais: N mensagens sem preço definido". Tabelas "Consumo por origem" (5 linhas + Total) e "Consumo por
+  categoria"; vazio "Nenhuma mensagem cobrável no período" com "Último mês". `CostLimitsCard`: "Ciclo atual" (mês do
+  plano), barras animadas (`SpendLimitBar`: consumido / limite, percentual para baixo, Atenção/Crítico/Limite atingido,
+  excedido, "Limite do plano · da empresa · do número — vale o menor", "Ao atingir") e "Definir limite mensal"/"Alterar
+  limite" (`settings.whatsapp.costs.edit`) → `SpendLimitDialog` (escopo Empresa e, com número escolhido no filtro,
+  Número; valor em R$, vazio = sem limite; "Ao atingir o limite" em `OptionTabs` com as 4 opções; aviso "Este valor já
+  foi ultrapassado neste mês."). Tempo real: `whatsapp-costs-changed`. Regras em `whatsapp.md`, "Custos do WhatsApp".
+- Com um número escolhido, o card de limites mantém o total da empresa como contexto e mostra só o número escolhido,
+  com o gasto dele mesmo sem limite próprio. Nesse caso, a barra usa o total da empresa, pois os tetos são compartilhados.
+  Atualizações dos dados não apagam o rascunho do diálogo. Se o limite já estiver atingido e a ação restringir envios,
+  o diálogo informa quais envios serão afetados. Em "Pausar campanhas", novos disparos são recusados e campanhas em
+  andamento só são pausadas na próxima tentativa de envio.
+- Pendência de conferência visual da aba Custos (ZC-45, sem navegador nesta entrega): blocos estimado/real lado a lado
+  em 360 e 390 px (valores longos quebram linha), barras dos limites, diálogo com as 4 opções em `OptionTabs` (quebra em
+  linhas no celular), incluindo o aviso de bloqueio e a barra do número sem limite próprio, e a faixa de custo no topo
+  junto da faixa do plano, nos temas claro e escuro, em 360, 390 e ≥1024 px.
 
 ### Envio de propostas e cotações pelo WhatsApp (aba Vendas, ZC-37)
 

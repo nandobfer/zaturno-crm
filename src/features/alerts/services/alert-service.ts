@@ -11,6 +11,7 @@ import { ACTIVE_ALERT_TYPES, ALERT_BULK_LIMIT, ALERT_PAGE_SIZE, ALERT_PANEL_LIMI
 import type { AlertListQuery, BulkIgnoreAlertsData, IgnoreAlertData } from "../schemas"
 import type { AlertDto, AlertListDto, AlertSummaryDto, BulkIgnoreResultDto } from "../types"
 import { toAlertDto } from "../utils/alert-dto"
+import { WHATSAPP_COST_ALERT_TYPE } from "@/features/whatsapp/costs/keys"
 import { publishAlertsChanged } from "./alert-engine"
 
 /**
@@ -47,6 +48,8 @@ export async function canSeeTeamAlerts(ctx: CompanyContext): Promise<boolean> {
 
 /** Só os tipos ativos: documento de tipo desconhecido (removido, ou gravado por outro sistema) nunca chega à tela. */
 const KNOWN_TYPES: Filter = { tipo: { $in: [...ACTIVE_ALERT_TYPES] } }
+/** Tipos com filial e responsável (o custo do WhatsApp, ZC-45, é da empresa e tem regra própria de visibilidade). */
+const SCOPED_TYPES: Filter = { tipo: { $in: ACTIVE_ALERT_TYPES.filter((tipo) => tipo !== WHATSAPP_COST_ALERT_TYPE) } }
 
 export async function alertVisibilityFilter(ctx: CompanyContext, visao: AlertView): Promise<Filter> {
     if (visao === "meus") {
@@ -54,7 +57,10 @@ export async function alertVisibilityFilter(ctx: CompanyContext, visao: AlertVie
         return { companyId: new Types.ObjectId(ctx.companyId), responsavelId: me, ...KNOWN_TYPES }
     }
     if (!(await canSeeTeamAlerts(ctx))) throw alertTeamForbidden()
-    return { $and: [await ctx.scopedFilter("alerts.view", ALERT_SCOPE_FIELDS), KNOWN_TYPES] }
+    const scoped: Filter = { $and: [await ctx.scopedFilter("alerts.view", ALERT_SCOPE_FIELDS), SCOPED_TYPES] }
+    // Custo do WhatsApp (R6): na Equipe, para quem vê os custos, mesmo com restrição de filial (o alerta não tem filial).
+    if (!ctx.can("settings.whatsapp.costs.view")) return scoped
+    return { $or: [scoped, { companyId: new Types.ObjectId(ctx.companyId), tipo: WHATSAPP_COST_ALERT_TYPE }] }
 }
 
 /** Alertas que a pessoa pode ver e tratar: os próprios e, com a equipe, os do escopo. */

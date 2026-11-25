@@ -16,6 +16,7 @@ const chain = (value: unknown) => {
   return query
 }
 
+vi.mock('@/features/whatsapp/costs/spend-guard', () => ({ assertSpendAllows: vi.fn(async () => undefined), checkSpendGuard: vi.fn(async () => ({ allowed: true })) }))
 vi.mock('@/features/clients/services/client-contact', () => ({ touchClientContact: vi.fn(async () => undefined) }))
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), warn: vi.fn() }) }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn(), AcaoAuditoria: {}, logAuditAction: vi.fn() }))
@@ -84,6 +85,7 @@ describe('envio de template pelo atendimento', () => {
     // ZC-37: o template é conferido na WABA do número da conversa e o envio sai por ele.
     expect(mocks.findSendable).toHaveBeenCalledWith(expect.anything(), 't1', 'abababababababababababab')
     expect(mocks.sendOutbound.mock.calls[0]![0].whatsappNumberId).toBe('abababababababababababab')
+    expect(mocks.sendOutbound.mock.calls[0]![0].origem).toBe('manual')
   })
 
   it('recusa template com variável faltando ou sem o arquivo do cabeçalho', async () => {

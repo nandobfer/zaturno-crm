@@ -4,7 +4,7 @@
  */
 
 /** Tipos que funcionam (ligáveis em Configurações › Alertas). */
-export const ACTIVE_ALERT_TYPES = ["atividade_vencida", "lead_sem_responsavel", "proposta_sem_resposta", "lead_parado", "visita_atrasada", "sem_proxima_acao"] as const
+export const ACTIVE_ALERT_TYPES = ["atividade_vencida", "lead_sem_responsavel", "proposta_sem_resposta", "lead_parado", "visita_atrasada", "sem_proxima_acao", "custo_whatsapp"] as const
 export type ActiveAlertType = (typeof ACTIVE_ALERT_TYPES)[number]
 
 /** Tipos mostrados como "Em desenvolvimento" (sempre desligados). */
@@ -36,23 +36,25 @@ export type AlertDeadlineUnit = "dias" | "dias_uteis" | "horas"
 
 export const ALERT_UNIT_LABELS: Record<AlertDeadlineUnit, string> = { dias: "Prazo (dias)", dias_uteis: "Prazo (dias úteis)", horas: "Prazo (horas)" }
 
-export const ALERT_GROUPS = ["vendas", "campo", "carteira"] as const
+export const ALERT_GROUPS = ["vendas", "campo", "carteira", "custos"] as const
 export type AlertGroup = (typeof ALERT_GROUPS)[number]
 
 export const ALERT_GROUP_LABELS: Record<AlertGroup, { titulo: string; descricao: string }> = {
     vendas: { titulo: "Vendas", descricao: "Atividades, leads e propostas do funil." },
     campo: { titulo: "Campo", descricao: "Visitas e a equipe na rua." },
     carteira: { titulo: "Carteira e financeiro", descricao: "Distribuição das carteiras e títulos dos clientes." },
+    custos: { titulo: "Custos", descricao: "Gasto com WhatsApp e limites." },
 }
 
 /** Registro de origem do alerta (botão do detalhe). */
-export type AlertRefKind = "task" | "lead" | "proposal" | "client"
+export type AlertRefKind = "task" | "lead" | "proposal" | "client" | "whatsapp_costs"
 
 export const ALERT_REF_ACTIONS: Record<AlertRefKind, string> = {
     task: "Abrir atividade",
     lead: "Abrir no funil",
     proposal: "Abrir proposta",
     client: "Abrir cliente",
+    whatsapp_costs: "Abrir custos",
 }
 
 export interface AlertTypeDef {
@@ -73,6 +75,8 @@ export interface AlertTypeDef {
     semPrazo?: string
     /** `false` = só fecha com "Marcar como resolvido" (sem "Ignorar", nem em lote). */
     ignoravel?: boolean
+    /** Ligado sem configuração gravada (padrão `true`; o custo do WhatsApp nasce desligado). */
+    padraoLigado?: boolean
 }
 
 export const ALERT_TYPE_DEFS: Record<AlertType, AlertTypeDef> = {
@@ -147,6 +151,20 @@ export const ALERT_TYPE_DEFS: Record<AlertType, AlertTypeDef> = {
         max: 180,
         fechaQuando: "O vendedor fizer o check-out de uma visita a este cliente.",
         ref: "client",
+    },
+    custo_whatsapp: {
+        label: "Custo do WhatsApp perto do limite",
+        descricao: "Gasto com WhatsApp no mês do plano chegando ao limite mensal (plano, empresa ou número).",
+        grupo: "custos",
+        faixa: "atencao",
+        unidade: null,
+        prazoPadrao: null,
+        min: null,
+        max: null,
+        fechaQuando: "O gasto voltar a ficar abaixo do percentual de aviso (por exemplo, quando o mês do plano virar) ou o tipo for desligado.",
+        ref: "whatsapp_costs",
+        semPrazo: "O ciclo é o mês do plano da empresa.",
+        padraoLigado: false,
     },
     equipe_em_campo: {
         label: "Equipe em campo",

@@ -32,6 +32,7 @@ import { fulfillCampaignReservation } from "./campaign-reservation"
 import { assertConversationNumberUsable } from "./conversation-number"
 import { requireCompanyNumber } from "@/features/whatsapp/numbers/credentials"
 import { upsertWithRetry } from "@/features/whatsapp/inbound/routing"
+import { assertSpendAllows } from "@/features/whatsapp/costs/spend-guard"
 
 /**
  * Envio pelo canal WhatsApp (`sendOutbound`), sempre server-side. Reaplica os guardas do
@@ -239,7 +240,7 @@ const numberIdOf = (conversation: Pick<IConversation, "whatsappNumberId">) => (c
 async function sendViaChannel(conversation: IConversation, contact: IContact, messageId: string, payload: OutboundInstruction): Promise<OutboundSendResult> {
     const idempotencyKey = randomUUID()
     try {
-        return await sendOutbound({ to: contact.celular!, payload, idempotencyKey, messageId, correlationId: String(conversation._id), companyId: String(conversation.companyId), whatsappNumberId: numberIdOf(conversation) })
+        return await sendOutbound({ to: contact.celular!, payload, idempotencyKey, messageId, correlationId: String(conversation._id), companyId: String(conversation.companyId), whatsappNumberId: numberIdOf(conversation), origem: "manual" })
     } catch (error) {
         return { status: "failed", errorCode: "CHANNEL_UNAVAILABLE", errorMessage: error instanceof Error ? error.message : "Falha no envio", retryable: true }
     }
@@ -259,6 +260,7 @@ async function dispatch(ctx: CompanyContext, conversation: IConversation, contac
             correlationId: String(conversation._id),
             companyId: String(conversation.companyId),
             whatsappNumberId: numberIdOf(conversation),
+            origem: "manual",
         })
     } catch (error) {
         const domain = error instanceof DomainError
@@ -377,6 +379,8 @@ interface SendOptions {
 
 export async function sendMessage(ctx: CompanyContext, conversationId: string, input: SendMessageInput, options: SendOptions = {}): Promise<MessageDto> {
     const { conversation, contact, porOutro } = await prepareReply(ctx, conversationId, input.tipo === "template", options)
+    // Limite de gasto (ZC-45): recusa antes de gravar a mensagem (409; no plano, `PLAN_LIMIT_REACHED`).
+    await assertSpendAllows({ companyId: ctx.companyId, whatsappNumberId: numberIdOf(conversation), origem: "manual", payload: input.tipo === "template" ? "template" : "other" })
     const { tipo, conteudo } = await contentFor(ctx, conversation, input)
     const now = new Date()
     const created = (await Message.create({
@@ -497,6 +501,7 @@ export async function retryMessage(ctx: CompanyContext, conversationId: string, 
     if (!contact?.celular) throw new DomainError(409, "Contato sem celular válido para WhatsApp", "NO_PHONE")
     if (await isOptedOut(ctx.companyId, contact)) throw new DomainError(409, "O cliente está em opt-out", "BLOCKED_OPT_OUT")
     await assertConversationNumberUsable(conversation)
+    await assertSpendAllows({ companyId: ctx.companyId, whatsappNumberId: numberIdOf(conversation), origem: "manual", payload: message.tipo === "template" ? "template" : "other" })
     const sent = await dispatch(ctx, conversation, contact, message)
     return buildMessageDto(ctx.companyId, conversation._id, sent)
 }

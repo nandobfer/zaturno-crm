@@ -409,6 +409,9 @@ export const PERMISSION_TREE = [
                     { key: "settings.whatsapp.edit", label: "Cadastrar, alterar ou remover números e credenciais da Meta; alterar a confirmação de leitura", sensitive: true },
                     { key: "settings.whatsapp.select", label: "Ativar e desativar números de WhatsApp da empresa", sensitive: true },
                     { key: "settings.whatsapp.templates", label: "Criar, editar, excluir e sincronizar templates do WhatsApp", sensitive: true },
+                    // Custos do WhatsApp (ZC-45): sub-aba Custos, limites mensais de gasto e o que acontece ao atingir.
+                    { key: "settings.whatsapp.costs.view", label: "Ver os custos do WhatsApp da empresa e os limites de gasto", sensitive: true },
+                    { key: "settings.whatsapp.costs.edit", label: "Definir os limites mensais de gasto com WhatsApp e o que acontece ao atingir", sensitive: true },
                 ],
             },
         ],

@@ -678,6 +678,22 @@ automática; o PATCH genérico recusa e a tela não os mostra). Permissões
 `integrations.engramind.view`/`.edit`/`.explore`. Rotina interna `engramind-entregar-pendencias`
 (a cada minuto, nasce ligada). Detalhes em `engramind.md`.
 
+### Meta — abas Geral e Custos (ZC-45)
+
+A página `/administracao/integracoes/meta` usa abas (`MetaEditorForm` em
+`src/features/integrations/components/meta/`, `IntegrationTabs` + `useUrlTab`, abas em `meta-tabs.ts`; caminho
+`/meta/custos`; trocar de aba com alteração não salva no Geral pede descarte).
+
+- **Geral**: as seções da página padrão (`DefaultIntegrationSections`, com o `MetaWebhookCard`).
+- **Custos** (`MetaPricingCard` + `MetaPricingRow`): "Preços por mensagem", "Brasil · R$ (Real)" e o aviso "Os preços
+  são os praticados pela Meta no Brasil. O consumo do Zaturno é uma estimativa; o valor cobrado é o que aparece em
+  'Custo real na Meta'.". Uma linha por categoria da Meta (as desconhecidas vistas nos envios entram depois) com o valor
+  que vale hoje ou o selo "Sem preço definido", novo valor (R$, até 4 casas; vazio = sem preço) e "Vigência a partir
+  de" (padrão hoje; datas passadas aceitas), histórico recolhível (com as próximas vigências), e a linha "Franquia
+  grátis de serviço (mensagens por número/mês)". "Salvar preços" abre a confirmação com as mudanças ("Mensagens
+  enviadas a partir de dd/mm/aaaa passam a usar este valor."); sem `integrations.meta.edit`, somente leitura. Regras e
+  API em `whatsapp.md`, "Custos do WhatsApp".
+
 ### Storage S3 — abas Geral e Consumo
 
 A página `/administracao/integracoes/storage_s3` usa abas (`StorageEditorForm` em

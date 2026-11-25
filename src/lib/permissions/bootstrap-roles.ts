@@ -139,6 +139,7 @@ export const BOOTSTRAP_ROLES = [
             "settings.goals.view",
             "settings.audiences.edit",
             "settings.whatsapp.view",
+            "settings.whatsapp.costs.view",
             "configuracoes-alertas",
             "sales_agent.view",
             "garimpeiro.opportunities",

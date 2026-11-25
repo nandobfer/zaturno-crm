@@ -31,6 +31,7 @@ prazo de cada um. Os alertas aparecem **só no CRM**: nada vai por WhatsApp, e-m
 | Lead parado na etapa (`lead_parado`) | Lead aberto (`emAndamento: true`), com responsável, `ultimaMovimentacaoEm` há mais de N dias | Responsável do lead | 7 dias (1–180) | Atenção |
 | Visita atrasada (`visita_atrasada`) | Empresa com **Visitas ligadas**; cliente com vendedor cuja última visita (`ultimaVisitaEm`; nunca visitado = desde a entrada na base) passou do ciclo pela Importância (`visit-cycle.ts`) há pelo menos N dias (N = 0: assim que vence). Entregue funcionando, pois Visitas trouxe o ciclo | Vendedor do cliente | 7 dias além do ciclo (0–180) | Atenção |
 | Sem próxima ação (`sem_proxima_acao`) | Lead aberto (`emAndamento: true`), com responsável **e com cliente** (tarefa e compromisso exigem cliente), sem tarefa aberta nem compromisso agendado que ainda não terminou **para o cliente**, há N dias contados da entrada do lead ou da última atividade concluída (`concluidaEm`), cancelada (último `historico.em`) ou já realizada (`fimEm`) | Responsável do lead | 1 dia (1–60) | Acompanhar |
+| Custo do WhatsApp perto do limite (`custo_whatsapp`, ZC-45, grupo **Custos** "Gasto com WhatsApp e limites") | Gasto estimado do ciclo (mês do plano) ≥ percentual de aviso do limite considerado, por escopo (total da empresa e/ou cada número). **Nasce desligado** (`padraoLigado: false`). Configuração própria (`config`, `whatsappCostAlertConfigSchema` em `features/whatsapp/costs/alert-config.ts`): aviso 50–99 (padrão 80), crítico > aviso até 100 (padrão 100), limite `menor`/`plano`/`empresa`/`numero`, escopo `{ empresa, numeros: "todos" \| ids }`, `faixaTopo` (padrão ligado). Percentual pelo mesmo `spendPercent` das barras e do bloqueio | Ninguém, sem filial (aparece na Equipe para quem tem `settings.whatsapp.costs.view`) | Sem prazo (ciclo = mês do plano) | Aviso → Atenção; crítico → Agir agora (`AlertOccurrence.faixa`) |
 | Título vencido, Equipe em campo, Carteira desbalanceada | "Em desenvolvimento" (sem motor): dependem da consulta de títulos dos clientes e do painel por vendedor | — | — | — |
 
 Cada alerta guarda **"Por que apareceu"** (`porque`, com as datas do caso, atualizado a cada avaliação) e
@@ -44,7 +45,11 @@ mostra **"Fecha sozinho quando"** (fixo por tipo, `ALERT_TYPE_DEFS[tipo].fechaQu
   - proposta + último envio (reenviar abre uma nova);
   - lead + última mudança de etapa;
   - cliente + última visita;
-  - lead + data de base da próxima ação.
+  - lead + data de base da próxima ação;
+  - custo do WhatsApp: `{início do ciclo}:{empresa | numeroId}:{aviso | critico}` — subir de faixa fecha a de aviso e
+    abre a crítica; virar o ciclo ou voltar abaixo do aviso fecha sozinho. Botão "Abrir custos" (`whatsapp_costs` →
+    `/{slug}/configuracoes/whatsapp/custos`). Avaliado pela rotina, no "Salvar alertas" e na hora em que um limite é
+    salvo (`evaluateAlertType`).
 - Ocorrência sem alerta → **Aberto** com o histórico "Alerta criado" ("Rotina de alertas").
 - Alerta aberto → acompanha o registro: responsável, filial e textos. A troca de responsável passa o alerta
   ao novo responsável.
@@ -88,6 +93,9 @@ mostra **"Fecha sozinho quando"** (fixo por tipo, `ALERT_TYPE_DEFS[tipo].fechaQu
 - **Meus**: `responsavelId = subjectId` (respeita o "visualizar como"). O tempo real avisa o responsável.
 - **Equipe**: `alerts.view` com a carteira **sem restrição** (`canSeeTeamAlerts`, mesmo critério de
   `agenda.team`). Mostra os alertas das filiais do escopo, inclusive os sem responsável.
+- **Custo do WhatsApp (R6, ZC-45)**: na Equipe, `alertVisibilityFilter` inclui `custo_whatsapp` da empresa **sem** o
+  filtro de filial para quem tem `settings.whatsapp.costs.view`, e o exclui para quem não tem (vale para lista, resumo e
+  sino). A exceção é restrita a esse tipo. A mesma regra decide a faixa de custo no topo (`company-plan.md`).
 - O Vendedor (carteira restrita) não tem a aba Equipe: `visao=equipe` dá 403 `ALERTS_TEAM_FORBIDDEN`.
 - Alerta fora do que a pessoa vê → 404. Ação sobre alerta fechado → 409 `ALERT_ALREADY_CLOSED`
   ("Este alerta já foi fechado").

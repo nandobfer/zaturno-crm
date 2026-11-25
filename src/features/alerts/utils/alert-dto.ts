@@ -7,6 +7,7 @@ export function alertRefHref(slug: string, ref: { tipo: AlertRefKind; clientId: 
     // Tarefa de outra pessoa só aparece na visão Equipe das Tarefas.
     if (ref.tipo === "task") return ref.clientId ? `/${slug}/tarefas?cliente=${ref.clientId}&situacao=todas${team ? "&visao=equipe" : ""}` : `/${slug}/tarefas${team ? "?visao=equipe" : ""}`
     if (ref.tipo === "client") return ref.clientId ? `/${slug}/clientes/${ref.clientId}` : `/${slug}/clientes`
+    if (ref.tipo === "whatsapp_costs") return `/${slug}/configuracoes/whatsapp/custos`
     // Lead e proposta: a ficha do cliente no funil (onde ficam as propostas).
     return ref.clientId ? `/${slug}/funil/${ref.clientId}` : `/${slug}/funil`
 }

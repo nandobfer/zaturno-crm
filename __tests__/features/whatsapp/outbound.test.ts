@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   beginAttempt: vi.fn(),
   finishAttempt: vi.fn(),
   sendViaMeta: vi.fn(),
+  guard: vi.fn(),
+  recordSent: vi.fn(),
 }))
 
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
@@ -13,11 +15,13 @@ vi.mock('@/lib/integrations/debug', () => ({ integrationDebug: () => ({ error: v
 vi.mock('@/features/whatsapp/numbers/credentials', () => ({ loadNumber: mocks.loadNumber, setNumberStatus: mocks.setNumberStatus }))
 vi.mock('@/features/whatsapp/idempotency/send-attempts', () => ({ beginAttempt: mocks.beginAttempt, finishAttempt: mocks.finishAttempt }))
 vi.mock('@/features/whatsapp/meta/send', () => ({ sendViaMeta: mocks.sendViaMeta }))
+vi.mock('@/features/whatsapp/costs/spend-guard', () => ({ checkSpendGuard: mocks.guard }))
+vi.mock('@/features/whatsapp/sent/record-sent', () => ({ recordSentMessage: mocks.recordSent }))
 
 import { sendOutbound, WHATSAPP_NOT_CONFIGURED } from '@/features/whatsapp/outbound'
 
 const NUMBER = { id: 'n1', companyId: 'c1', wabaId: 'w1', phoneNumberId: 'p1', appId: 'a1', accessToken: 'tok', appSecret: 's', situacao: 'conectada', displayPhoneNumber: null, ativo: true }
-const input = { to: '+55 (41) 99999-0000', payload: { type: 'text' as const, text: 'Olá' }, idempotencyKey: 'k1', messageId: 'm1', companyId: 'c1', whatsappNumberId: 'n1' }
+const input = { to: '+55 (41) 99999-0000', payload: { type: 'text' as const, text: 'Olá' }, idempotencyKey: 'k1', messageId: 'm1', companyId: 'c1', whatsappNumberId: 'n1', origem: 'manual' as const }
 const NOT_CONFIGURED = { status: 'failed', errorCode: WHATSAPP_NOT_CONFIGURED, errorMessage: 'O WhatsApp não está configurado para esta empresa.', retryable: false }
 
 beforeEach(() => {
@@ -26,6 +30,31 @@ beforeEach(() => {
   mocks.beginAttempt.mockResolvedValue({ kind: 'run', attemptId: 'att1', tentativas: 1 })
   mocks.finishAttempt.mockResolvedValue(undefined)
   mocks.sendViaMeta.mockResolvedValue({ status: 'sent', providerMessageId: 'wamid.1' })
+  mocks.guard.mockResolvedValue({ allowed: true })
+  mocks.recordSent.mockResolvedValue(undefined)
+})
+
+describe('ZC-45: registro de custo e limite de gasto no ponto único de envio', () => {
+  it('envio aceito grava o registro com a origem, o número e o template', async () => {
+    const template = { ...input, origem: 'campanha' as const, templateCategoria: 'MARKETING', payload: { type: 'template' as const, templateName: 'promo', language: 'pt_BR', components: [] } }
+    await sendOutbound(template as never)
+    expect(mocks.guard).toHaveBeenCalledWith({ companyId: 'c1', whatsappNumberId: 'n1', origem: 'campanha', payload: 'template' })
+    expect(mocks.recordSent).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'c1', whatsappNumberId: 'n1', phoneNumberId: 'p1', providerMessageId: 'wamid.1', origem: 'campanha', templateCategoria: 'MARKETING', payload: { type: 'template', templateName: 'promo', language: 'pt_BR' } }))
+  })
+
+  it('limite atingido: não toca na Meta, não grava registro e devolve o código do limite (não repetível)', async () => {
+    mocks.guard.mockResolvedValue({ allowed: false, code: 'WHATSAPP_SPEND_LIMIT', message: 'O limite mensal de gasto com WhatsApp da empresa foi atingido.', retryable: false })
+    expect(await sendOutbound(input)).toEqual({ status: 'failed', errorCode: 'WHATSAPP_SPEND_LIMIT', errorMessage: 'O limite mensal de gasto com WhatsApp da empresa foi atingido.', retryable: false })
+    expect(mocks.sendViaMeta).not.toHaveBeenCalled()
+    expect(mocks.recordSent).not.toHaveBeenCalled()
+    expect(mocks.finishAttempt).toHaveBeenCalledWith('att1', expect.objectContaining({ status: 'failed', errorCode: 'WHATSAPP_SPEND_LIMIT' }))
+  })
+
+  it('recusa da Meta não grava registro de custo', async () => {
+    mocks.sendViaMeta.mockResolvedValue({ status: 'failed', errorCode: 'X', errorMessage: 'x', retryable: false, failure: { code: 'X' } })
+    await sendOutbound(input)
+    expect(mocks.recordSent).not.toHaveBeenCalled()
+  })
 })
 
 describe('sendOutbound pela Meta (canal da empresa)', () => {

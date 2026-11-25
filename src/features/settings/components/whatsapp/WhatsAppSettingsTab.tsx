@@ -1,7 +1,7 @@
 "use client"
 
 import { AnimatePresence, motion } from "framer-motion"
-import { FileText, MessageCircle, Phone } from "lucide-react"
+import { FileText, MessageCircle, Phone, Wallet } from "lucide-react"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsTrigger } from "@/components/ui/tabs"
 import { ErrorState } from "@/components/feedback/ErrorState"
@@ -18,6 +18,7 @@ import { useWhatsAppNumberRealtime, useWhatsAppNumbers } from "../../hooks/useWh
 import { CompanyNumbersTab } from "./number/CompanyNumbersTab"
 import { NUMBER_TAB_CLASS_NAME } from "./number-tabs"
 import { TemplatesTab } from "./templates/TemplatesTab"
+import { WhatsAppCostsTab } from "./costs/WhatsAppCostsTab"
 
 interface NumberFilter {
     numero: string
@@ -43,7 +44,10 @@ export function WhatsAppSettingsTab() {
     const { data: numbers, isLoading, isError, error, refetch } = useWhatsAppNumbers()
     useWhatsAppNumberRealtime()
     const active = (numbers ?? []).filter((number) => number.ativo)
-    const visible: WhatsAppTab[] | null = isLoading || numbers === undefined ? null : active.length ? ["numeros", "templates"] : ["numeros"]
+    // Custos (ZC-45): com número cadastrado (ativo ou não) e a chave de custos.
+    const showCosts = Boolean(numbers?.length) && can("settings.whatsapp.costs.view")
+    const visible: WhatsAppTab[] | null =
+        isLoading || numbers === undefined ? null : (["numeros", ...(active.length ? ["templates"] : []), ...(showCosts ? ["custos"] : [])] as WhatsAppTab[])
     const { active: tab, go } = useTabRoute<WhatsAppTab>(settingsPath(slug, "whatsapp"), visible, { legacyParam: "aba" })
     const [filter, setFilter] = useUrlFilters(NUMBER_DEFAULTS, NUMBER_SCHEMA)
     const templatesNumber = active.find((number) => number.id === filter.numero) ?? active[0] ?? null
@@ -89,12 +93,19 @@ export function WhatsAppSettingsTab() {
                             <FileText className="h-3.5 w-3.5" aria-hidden /> Templates
                         </TabsTrigger>
                     )}
+                    {showCosts && (
+                        <TabsTrigger value="custos" className={NUMBER_TAB_CLASS_NAME}>
+                            <Wallet className="h-3.5 w-3.5" aria-hidden /> Custos
+                        </TabsTrigger>
+                    )}
                 </div>
                 <AnimatePresence mode="wait" initial={false}>
                     <TabsContent value={tab} className="mt-3" key={tab}>
                         <motion.div {...tabMotionProps} className="space-y-3">
                             {tab === "numeros" ? (
                                 <CompanyNumbersTab numbers={numbers} canEdit={can("settings.whatsapp.edit")} canSelect={can("settings.whatsapp.select")} />
+                            ) : tab === "custos" ? (
+                                <WhatsAppCostsTab numbers={numbers} />
                             ) : (
                                 <>
                                     <WhatsAppNumberPicker

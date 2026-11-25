@@ -8,6 +8,29 @@ import { MCP_TOOLS } from '@/features/mcp/tools'
 const identity = { userId: '999999999999999999999999', authId: 'a', sessionId: 's', displayName: 'Agente Titania', companySlug: 'acme', companyId: null }
 const tool = (name: string) => MCP_TOOLS.find((item) => item.name === name)!
 
+describe('limite mensal de gasto com WhatsApp (ZC-45)', () => {
+  const limit = { name: 'configuracoes_whatsapp_limite_definir', title: 'Definir limite mensal de gasto com WhatsApp', label: 'x' }
+  const read = vi.fn(async () => ({ limites: { empresa: { consumo: 150 }, consumoPorNumero: { ['a'.repeat(24)]: 20 } } }))
+
+  it('valor já ultrapassado com ação que bloqueia: o cartão diz a consequência imediata', async () => {
+    const summary = await describeAction(limit, { escopo: 'empresa', limite: 100, aoAtingir: 'bloquear_todos' }, identity, async () => null, read)
+    expect(summary).toBe(
+      'Definir limite mensal de gasto com WhatsApp\nEscopo: Empresa (total)\nLimite mensal: R$\u00a0100,00\nAo atingir: Bloquear todos os envios\nEste valor já foi ultrapassado neste mês. Todos os envios de WhatsApp da empresa, exceto reações, serão bloqueados assim que você salvar.',
+    )
+  })
+
+  it('abaixo do consumo ou "Só avisar": sem consequência', async () => {
+    expect(await describeAction(limit, { escopo: 'numero', numeroId: 'a'.repeat(24), limite: 50, aoAtingir: 'bloquear_todos' }, identity, async () => null, read)).not.toContain('bloqueados')
+    expect(await describeAction(limit, { escopo: 'empresa', limite: 100, aoAtingir: 'so_avisar' }, identity, async () => null, read)).not.toContain('assim que você salvar')
+  })
+
+  it('não promete pausar campanhas antes da próxima tentativa de envio', async () => {
+    const summary = await describeAction(limit, { escopo: 'empresa', limite: 100, aoAtingir: 'pausar_campanhas' }, identity, async () => null, read)
+    expect(summary).toContain('Novos disparos de campanhas da empresa serão recusados. As campanhas em andamento serão pausadas na próxima tentativa de envio.')
+    expect(summary).not.toContain('assim que você salvar')
+  })
+})
+
 describe('resumo da ação a confirmar', () => {
   it('acha a ferramenta de detalhe do recurso do caminho', () => {
     expect(detailToolFor(tool('produtos_excluir'))?.name).toBe('produtos_detalhar')

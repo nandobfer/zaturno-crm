@@ -67,6 +67,7 @@ import { companyRolesIndexesMigration } from "./company-roles-indexes"
 import { companyRolesPermissionsMigration } from "./company-roles-permissions"
 import { whatsappMultiNumbersMigration } from "./whatsapp-multi-numbers"
 import { whatsappSelectPermissionMigration } from "./whatsapp-select-permission"
+import { whatsappCostsPermissionsMigration } from "./whatsapp-costs-permissions"
 
 registerMigrations(
     bootstrapRolesMigration,
@@ -136,4 +137,5 @@ registerMigrations(
     companyRolesPermissionsMigration,
     whatsappMultiNumbersMigration,
     whatsappSelectPermissionMigration,
+    whatsappCostsPermissionsMigration,
 )

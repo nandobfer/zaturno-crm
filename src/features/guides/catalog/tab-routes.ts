@@ -11,6 +11,7 @@ import { PRODUCT_SCREEN_TABS } from "@/features/products/constants"
 import { PROFILE_SCREEN_TABS } from "@/features/users/profile-tabs"
 import { AI_PROVIDER_TAB_LABELS, AI_PROVIDER_TABS, AI_TAB_LABELS, AI_TABS } from "@/features/ai/constants"
 import { STORAGE_TABS } from "@/features/storage/constants"
+import { META_TABS } from "@/features/integrations/components/meta/meta-tabs"
 import { ENGRAMIND_TABS } from "@/features/engramind/constants"
 import { COURSE_LIST_SCREEN_TABS } from "@/features/learning/utils/course-filters"
 import { COURSE_SCREEN_TABS } from "@/features/learning/constants"
@@ -81,6 +82,7 @@ const INTEGRATION_TAB_ROUTES: readonly TabRouteGroup[] = [
     ...AI_PROVIDERS.map((provider) => integrationScreen(provider.integrationId, provider.name, AI_PROVIDER_TABS.map((id) => ({ id, label: AI_PROVIDER_TAB_LABELS[id] })))),
     integrationScreen("storage_s3", "Storage S3", STORAGE_TABS),
     integrationScreen("engramind", "Engramind", ENGRAMIND_TABS),
+    integrationScreen("meta", "Meta", META_TABS),
     // Landing Page: a integração não tem abas, e as partes da página ficam no caminho dela (`/integracoes/landing/rodape`).
     { pagina: `${INTEGRATIONS_BASE_PATH}/{id}/{aba}`, base: LANDING_PATH, reserva: `${INTEGRATIONS_BASE_PATH}/{id}`, titulo: "Landing Page", escopo: "global", abas: LANDING_TABS.map(({ value, label }) => ({ id: value, label })) },
 ]

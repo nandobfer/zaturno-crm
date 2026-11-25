@@ -444,6 +444,16 @@ dono). Quem quiser só leitura emite o token em modo leitura.
 | `configuracoes_categorias_proposta` | leitura | `settings.sales.view` | `GET /api/{slug}/settings/proposal-categories` |
 | `configuracoes_fontes_dados` | leitura | `settings.datasources.view` | `GET /api/{slug}/settings/data-sources` |
 | `configuracoes_templates_whatsapp` | leitura | `settings.whatsapp.view` | `GET /api/{slug}/settings/whatsapp/templates` |
+| `configuracoes_whatsapp_custos` (ZC-45) | leitura | `settings.whatsapp.costs.view` | `GET /api/{slug}/settings/whatsapp/costs` (estimado por origem/categoria e limites) |
+| `configuracoes_whatsapp_custo_real` (ZC-45) | leitura | `settings.whatsapp.costs.view` | `GET /api/{slug}/settings/whatsapp/costs/real` |
+| `configuracoes_whatsapp_limite_definir` (ZC-45) | **destrutiva** (confirmação; pode bloquear envios) | `settings.whatsapp.costs.edit` | `PUT /api/{slug}/settings/whatsapp/costs/limits` |
+| `whatsapp_precos_ler` (ZC-45) | leitura | `integrations.meta.view` | `custom` → `getPricingTable` (rotas `/integrations/*` seguem proibidas para ferramenta de rota) |
+| `whatsapp_precos_salvar` (ZC-45) | **destrutiva** (muda o custo de todas as empresas) | `integrations.meta.edit` | `custom` → `savePricing`, o mesmo serviço da tela, auditado com a origem |
+
+A configuração do alerta de custo entra por `configuracoes_alertas` / `configuracoes_alertas_salvar` (tipo
+`custo_whatsapp` com `config`; ausente no corpo, mantém o gravado).
+No assistente, o cartão de confirmação de `configuracoes_whatsapp_limite_definir` informa quais envios serão afetados
+ao salvar se o limite já estiver atingido, ou avisa que não foi possível conferir o consumo atual.
 
 #### Escrita das configurações (ZC-28)
 

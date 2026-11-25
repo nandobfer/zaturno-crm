@@ -191,6 +191,21 @@ describe('registro das ferramentas do MCP', () => {
     }
   })
 
+  it('ZC-45: custos do WhatsApp — nomes, riscos e permissões; preços são custom (sem espelhar /integrations/*)', () => {
+    const expected: Array<[string, string, string, string]> = [
+      ['whatsapp_precos_ler', 'custom', 'read', 'integrations.meta.view'],
+      ['whatsapp_precos_salvar', 'custom', 'destructive', 'integrations.meta.edit'],
+      ['configuracoes_whatsapp_custos', 'route', 'read', 'settings.whatsapp.costs.view'],
+      ['configuracoes_whatsapp_custo_real', 'route', 'read', 'settings.whatsapp.costs.view'],
+      ['configuracoes_whatsapp_limite_definir', 'route', 'destructive', 'settings.whatsapp.costs.edit'],
+    ]
+    for (const [name, kind, risco, permissao] of expected) {
+      const tool = MCP_TOOLS.find((item) => item.name === name)
+      expect(tool, name).toBeDefined()
+      expect({ kind: tool!.kind, risco: tool!.risco, permissoes: tool!.permissoes, dominio: tool!.dominio }).toEqual({ kind, risco, permissoes: [permissao], dominio: 'configuracoes' })
+    }
+  })
+
   it('o JSON Schema de cada ferramenta é gerado e as de empresa expõem "empresa"', () => {
     for (const tool of MCP_TOOLS) {
       const descriptor = toolDescriptor(tool)

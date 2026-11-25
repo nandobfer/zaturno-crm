@@ -1,7 +1,9 @@
 import { MCP_TOOLS } from "@/features/mcp/tools"
 import type { McpToolDef } from "@/features/mcp/tools/define"
-import { maskSecrets } from "@/features/mcp/tools/define"
+import { isCompanyPath, maskSecrets } from "@/features/mcp/tools/define"
 import { runAppTool, type TurnIdentity, type TurnTool } from "./turn-tools"
+import { ABOVE_CONSUMPTION_NOTICE, SPEND_ACTIONS, SPEND_ACTION_LABELS, formatBrl, type SpendAction } from "@/features/whatsapp/costs/constants"
+import { spendLimitConsequence } from "@/features/whatsapp/costs/limit-consequence"
 
 /**
  * Resumo humano da ação a confirmar, montado NO SERVIDOR a partir da entrada que será executada (não do texto do
@@ -90,6 +92,7 @@ type ReadTool = (tool: McpToolDef, input: Record<string, unknown>, identity: Tur
 /** Lê uma ferramenta de leitura como a pessoa; sem permissão ou com erro, `null`. */
 const readAsPerson: ReadTool = async (tool, input, identity) => {
     const params = Object.fromEntries(Object.keys(tool.input.shape).filter((key) => key in input).map((key) => [key, input[key]]))
+    if (tool.kind === "route" && isCompanyPath(tool.path) && typeof input.empresa === "string") params.empresa = input.empresa
     const result = await runAppTool(tool, params, identity).catch(() => null)
     if (!result?.ok) return null
     try {
@@ -139,6 +142,33 @@ async function describeReset(head: string, input: Record<string, unknown>, ident
     return lines.join("\n")
 }
 
+interface SpendCostsRead {
+    limites?: { empresa?: { consumo?: number }; consumoPorNumero?: Record<string, number> }
+}
+
+/**
+ * Limite mensal de gasto com WhatsApp (ZC-45): o cartão diz o escopo, o valor, o que acontece ao atingir e, se o valor
+ * já foi ultrapassado no ciclo com uma ação que bloqueia, a consequência imediata (`spendLimitConsequence`).
+ */
+async function describeSpendLimit(head: string, input: Record<string, unknown>, identity: TurnIdentity, read: ReadTool): Promise<string> {
+    const escopo = input.escopo === "numero" ? "numero" : "empresa"
+    const numeroId = typeof input.numeroId === "string" ? input.numeroId : null
+    const limite = typeof input.limite === "number" ? input.limite : null
+    const aoAtingir = (SPEND_ACTIONS as readonly string[]).includes(String(input.aoAtingir)) ? (input.aoAtingir as SpendAction) : "so_avisar"
+    const costsTool = MCP_TOOLS.find((item) => item.name === "configuracoes_whatsapp_custos")
+    const consult = limite !== null && aoAtingir !== "so_avisar" && costsTool
+    const data = (consult ? ((await read(costsTool, { empresa: input.empresa, numero: escopo === "numero" ? numeroId ?? undefined : undefined }, identity)) as SpendCostsRead | null) : null) ?? {}
+    const consumo = escopo === "numero" ? (numeroId ? data.limites?.consumoPorNumero?.[numeroId] : undefined) : data.limites?.empresa?.consumo
+    const lines = [head, `Escopo: ${escopo === "numero" ? "Número" : "Empresa (total)"}`, `Limite mensal: ${limite === null ? "sem limite" : formatBrl(limite)}`, `Ao atingir: ${SPEND_ACTION_LABELS[aoAtingir]}`]
+    const consequence = typeof consumo === "number" ? spendLimitConsequence(escopo, limite, aoAtingir, consumo) : null
+    if (consequence) lines.push(`${ABOVE_CONSUMPTION_NOTICE} ${consequence}`)
+    else if (consult && typeof consumo !== "number") {
+        const possible = spendLimitConsequence(escopo, limite, aoAtingir, limite ?? 0)
+        lines.push(`Não foi possível conferir o consumo atual. Se o limite já tiver sido atingido: ${possible}`)
+    }
+    return lines.join("\n")
+}
+
 export async function describeAction(
     tool: Pick<TurnTool, "name" | "title" | "label">,
     input: Record<string, unknown>,
@@ -147,6 +177,7 @@ export async function describeAction(
     read: ReadTool = readAsPerson,
 ): Promise<string> {
     if (tool.name === "atendimento_conversa_resetar") return describeReset(tool.title || tool.label, input, identity, read)
+    if (tool.name === "configuracoes_whatsapp_limite_definir") return describeSpendLimit(tool.title || tool.label, input, identity, read)
     const app = MCP_TOOLS.find((item) => item.name === tool.name)
     // Segredo (token, App Secret) não entra no resumo: só o passo gravado já sai mascarado.
     const visible = maskSecrets(app, input)

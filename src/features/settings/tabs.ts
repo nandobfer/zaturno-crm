@@ -24,12 +24,14 @@ export const SETTINGS_TABS = [
 export type SettingsTab = (typeof SETTINGS_TABS)[number]["id"]
 
 /**
- * Sub-abas do WhatsApp; Templates só com número ativo. ZC-37: `numero` virou `numeros` — o caminho antigo
- * (`/whatsapp/numero`) é sub-aba desconhecida e o `useTabRoute` redireciona para a primeira, "Números da empresa".
+ * Sub-abas do WhatsApp; Templates só com número ativo e Custos (ZC-45) com número cadastrado e a chave de custos. ZC-37:
+ * `numero` virou `numeros` — o caminho antigo (`/whatsapp/numero`) é sub-aba desconhecida e o `useTabRoute`
+ * redireciona para a primeira, "Números da empresa".
  */
 export const WHATSAPP_SETTINGS_TABS = [
     { id: "numeros", label: "Números da empresa" },
     { id: "templates", label: "Templates" },
+    { id: "custos", label: "Custos", permissoes: ["settings.whatsapp.costs.view"] },
 ] as const satisfies readonly ScreenTab[]
 export type WhatsAppSettingsTab = (typeof WHATSAPP_SETTINGS_TABS)[number]["id"]
 

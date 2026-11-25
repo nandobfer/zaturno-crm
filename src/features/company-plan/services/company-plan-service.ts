@@ -10,7 +10,7 @@ import { loadPlansCatalog, toPublicPlan, type PlansCatalog } from "@/features/pl
 import type { PlanDto } from "@/features/plans/types"
 import type { CompanyPlanAdminDto, CompanyPlanCatalogDto, CompanyPlanState, ResolvedCompanyPlan } from "../types"
 import type { CompanyPlanUpdateInput } from "../schemas"
-import { followDefault, resolveCompanyPlan } from "../utils/resolve"
+import { followDefault, planLimitOf, resolveCompanyPlan } from "../utils/resolve"
 import { toCompanyPlanState } from "../utils/state"
 import { publishCompanyPlanChanged } from "./plan-events"
 
@@ -88,6 +88,9 @@ export async function getCompanyPlanAdmin(companyId: string): Promise<CompanyPla
             .select("planoNome ciclo")
             .lean<{ planoNome: string; ciclo: "mensal" | "anual" }>(),
     ])
+    // Gasto com WhatsApp no ciclo (ZC-45): o limite do plano e o consumo corrente, pela mesma regra dos limites.
+    const { spendCycleUsage } = await import("@/features/whatsapp/costs/spend-status")
+    const gastoUsado = await spendCycleUsage(companyId, resolved.desde).catch(() => null)
     const opcoes = catalog.planos.filter((plan) => plan.ativo || plan.id === resolved.plano?.id).map((plan) => ({ id: plan.id, nome: plan.nome, ativo: plan.ativo }))
     if (resolved.plano && !opcoes.some((plan) => plan.id === resolved.plano?.id)) opcoes.push({ id: resolved.plano.id, nome: resolved.plano.nome, ativo: false })
     return {
@@ -99,6 +102,7 @@ export async function getCompanyPlanAdmin(companyId: string): Promise<CompanyPla
         opcoes,
         sobreposto: company?.planoSobreposto === true,
         assinatura: assinatura ? { planoNome: assinatura.planoNome, ciclo: assinatura.ciclo } : null,
+        gastoWhatsApp: { limite: planLimitOf(resolved.plano, "gasto_whatsapp_mes") ?? null, usado: gastoUsado },
     }
 }
 
