@@ -25,6 +25,7 @@ import { MetaPricingCard } from '@/features/integrations/components/meta/MetaPri
 import { SpendLimitDialog } from '@/features/settings/components/whatsapp/costs/SpendLimitDialog'
 import { CostTotals } from '@/features/settings/components/whatsapp/costs/CostTotals'
 import { WhatsAppCostBanner } from '@/features/company-plan/components/WhatsAppCostBanner'
+import { CostLimitsCard } from '@/features/settings/components/whatsapp/costs/CostLimitsCard'
 
 const row = (item: string, rotulo: string, valor: number | null) => ({ item, rotulo, conhecida: true, valor, vigenteDesde: valor === null ? null : '2026-01-01T03:00:00.000Z', proximas: [], historico: [] })
 const TABLE: PricingTableDto = { pais: 'BR', moeda: 'BRL', linhas: [row('MARKETING', 'Marketing', 0.35), row('UTILITY', 'Utilidade', null)], franquia: row('franquia_servico', 'Franquia', 1000) }
@@ -82,6 +83,53 @@ describe('custos da empresa (ZC-45)', () => {
     unmount()
     render(<SpendLimitDialog open onOpenChange={vi.fn()} overview={OVERVIEW} numero={{ id: 'n1', titulo: 'Loja' }} numeroConsumo={30} />)
     expect(screen.getByRole('radio', { name: 'Número Loja' }).hasAttribute('disabled')).toBe(false)
+  })
+})
+
+describe('revisão ZC-45: limites com o filtro, diálogo estável e consequência (F2–F4)', () => {
+  const withNumbers: SpendOverviewDto = {
+    ...OVERVIEW,
+    empresa: limitState({ consumo: 120, limites: { plano: null, empresa: 500, numero: null }, vigente: { valor: 500, origem: 'empresa' }, percent: 24 }),
+    numeros: [limitState({ escopo: 'numero', numeroId: 'n2', numeroTitulo: 'Filial B', consumo: 10, limites: { plano: null, empresa: 500, numero: 20 } })],
+    consumoPorNumero: { n1: 30, n2: 10 },
+  }
+
+  it('com número no filtro, o card mostra o total da empresa e só o número escolhido, mesmo sem limite próprio', () => {
+    render(<CostLimitsCard overview={withNumbers} canEdit={false} numero={{ id: 'n1', titulo: 'Loja' }} />)
+    expect(screen.getByTestId('spend-limit-empresa')).toBeTruthy()
+    const bar = screen.getByTestId('spend-limit-n1')
+    expect(bar.textContent).toContain('R$\u00a030,00 neste número')
+    expect(screen.getByRole('progressbar', { name: 'Número Loja' }).getAttribute('aria-valuenow')).toBe('24')
+    expect(bar.textContent).toContain('Limite da empresa: R$\u00a0500,00')
+    expect(bar.textContent).toContain('Sem limite próprio: valem os limites do plano e da empresa')
+    expect(screen.queryByTestId('spend-limit-n2')).toBeNull()
+  })
+
+  it('sem filtro, mostra os números com limite', () => {
+    render(<CostLimitsCard overview={withNumbers} canEdit={false} numero={null} />)
+    expect(screen.getByTestId('spend-limit-n2')).toBeTruthy()
+    expect(screen.queryByTestId('spend-limit-n1')).toBeNull()
+  })
+
+  it('o diálogo não perde o que foi digitado quando o consumo é refeito', () => {
+    const numero = { id: 'a'.repeat(24), titulo: 'Loja' }
+    const { rerender } = render(<SpendLimitDialog open onOpenChange={vi.fn()} overview={OVERVIEW} numero={numero} numeroConsumo={0} />)
+    fireEvent.click(screen.getByRole('radio', { name: 'Número Loja' }))
+    fireEvent.change(screen.getByLabelText('Limite mensal (R$)'), { target: { value: '77' } })
+    fireEvent.click(screen.getByRole('radio', { name: 'Bloquear templates' }))
+    rerender(<SpendLimitDialog open onOpenChange={vi.fn()} overview={{ ...OVERVIEW, empresa: limitState({ consumo: 121 }) }} numero={numero} numeroConsumo={1} />)
+    expect(screen.getByRole('radio', { name: 'Número Loja' }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('radio', { name: 'Bloquear templates' }).getAttribute('aria-checked')).toBe('true')
+    expect((screen.getByLabelText('Limite mensal (R$)') as HTMLInputElement).value).toContain('77')
+  })
+
+  it('valor já ultrapassado com ação que bloqueia: mostra a consequência; em "Só avisar" não', async () => {
+    render(<SpendLimitDialog open onOpenChange={vi.fn()} overview={OVERVIEW} numero={null} numeroConsumo={0} />)
+    fireEvent.change(screen.getByLabelText('Limite mensal (R$)'), { target: { value: '100' } })
+    expect(await screen.findByText('Este valor já foi ultrapassado neste mês.')).toBeTruthy()
+    expect(screen.queryByTestId('spend-limit-consequence')).toBeNull()
+    fireEvent.click(screen.getByRole('radio', { name: 'Bloquear todos os envios' }))
+    expect((await screen.findByTestId('spend-limit-consequence')).textContent).toBe('Todos os envios de WhatsApp da empresa, exceto reações, serão bloqueados assim que você salvar.')
   })
 })
 

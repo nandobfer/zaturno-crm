@@ -26,11 +26,13 @@ export function limitsSummary(state: Pick<SpendLimitStateDto, "escopo" | "limite
  * Barra de um limite mensal (ZC-45): consumido / limite, percentual (para baixo; 100% só junto do bloqueio) e a faixa
  * Atenção / Crítico / Limite atingido. Estouro mostra o valor excedido, nunca só a barra cheia.
  */
-export function SpendLimitBar({ title, state }: { title: string; state: SpendLimitStateDto }) {
+export function SpendLimitBar({ title, state, sharedConsumption }: { title: string; state: SpendLimitStateDto; sharedConsumption?: number }) {
     const reduceMotion = useReducedMotion()
-    const base = state.escopo === "numero" ? state.limites.numero : (state.vigente?.valor ?? null)
+    const inherited = state.escopo === "numero" && state.limites.numero === null
+    const base = state.escopo === "numero" && !inherited ? state.limites.numero : (state.vigente?.valor ?? null)
     const level = LEVEL_LABEL[state.nivel]
-    const text = base === null ? `${formatBrl(state.consumo)} · sem limite` : `${formatBrl(state.consumo)} / ${formatBrl(base)}${state.percent !== null ? ` (${state.percent}%)` : ""}`
+    const usage = inherited ? (sharedConsumption ?? state.consumo) : state.consumo
+    const text = base === null ? `${formatBrl(state.consumo)} · sem limite` : `${inherited ? "Total da empresa: " : ""}${formatBrl(usage)} / ${formatBrl(base)}${state.percent !== null ? ` (${state.percent}%)` : ""}`
     return (
         <li className="flex flex-col gap-1" data-testid={`spend-limit-${state.numeroId ?? "empresa"}`} data-level={state.nivel}>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -38,7 +40,7 @@ export function SpendLimitBar({ title, state }: { title: string; state: SpendLim
                     {title}
                     {level && <Lozenge appearance={level.appearance}>{level.text}</Lozenge>}
                 </span>
-                <span className="text-xs tabular-nums text-muted-foreground">{text}</span>
+                <span className="text-xs tabular-nums text-muted-foreground">{inherited && base !== null ? `${formatBrl(state.consumo)} neste número · ` : ""}{text}</span>
             </div>
             {base !== null && (
                 <div role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(state.percent ?? 0, 100)} aria-valuetext={text} className="relative h-2 w-full overflow-hidden rounded-full bg-muted">
@@ -48,7 +50,7 @@ export function SpendLimitBar({ title, state }: { title: string; state: SpendLim
             {state.excedido > 0 && <span className="text-xs font-medium text-danger">Excedido em {formatBrl(state.excedido)}</span>}
             <span className="text-xs text-muted-foreground">{limitsSummary(state)}</span>
             <span className="text-xs text-muted-foreground">
-                Ao atingir: {SPEND_ACTION_LABELS[state.aoAtingir]}
+                {inherited ? "Sem limite próprio: valem os limites do plano e da empresa" : `Ao atingir: ${SPEND_ACTION_LABELS[state.aoAtingir]}`}
                 {state.acaoEfetiva !== "so_avisar" && state.atingido ? ` · valendo agora: ${SPEND_ACTION_LABELS[state.acaoEfetiva]}` : ""}
             </span>
         </li>

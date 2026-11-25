@@ -175,6 +175,12 @@ describe('motor de disparo de campanhas', () => {
     expect(stored().disparo.lease).toBeNull()
   })
 
+  it('ZC-45: o envio da campanha leva a origem "campanha" e a categoria do template (registro de custo)', async () => {
+    mocks.campaigns = collection([campaign({ template: { ...campaign().template, categoria: 'MARKETING' } })])
+    await tick()
+    expect(mocks.sendOutbound.mock.calls[0]![0]).toMatchObject({ origem: 'campanha', templateCategoria: 'MARKETING' })
+  })
+
   it('respeita o ritmo: 2 msg/min recupera no máximo 1 minuto de atraso e guarda o cursor', async () => {
     mocks.campaigns = collection([campaign({ status: 'em_disparo', agenda: { ...campaign().agenda, porMinuto: 2 } })])
     mocks.recipients = collection([1, 2, 3, 4, 5].map((n) => recipient(n)))

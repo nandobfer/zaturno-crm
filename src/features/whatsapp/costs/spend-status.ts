@@ -55,22 +55,32 @@ export interface SpendBasis {
     titles: Map<string, string>
 }
 
-export async function loadSpendBasis(companyId: string, now = new Date()): Promise<SpendBasis> {
+async function loadSpendLimits(companyId: string, now: Date) {
     await dbConnect()
-    const [planCtx, settings, limiares, numbers] = await Promise.all([
-        getCompanyPlanContext(companyId, now),
-        loadSpendSettings(companyId),
-        loadSpendThresholds(companyId),
-        WhatsAppNumber.find({ companyId: new Types.ObjectId(companyId) }).select({ rotulo: 1, verifiedName: 1, displayPhoneNumber: 1, phoneNumberId: 1 }).sort({ createdAt: 1 }).lean(),
-    ])
-    const ciclo = monthlyWindow(planCtx.resolved.desde, now)
-    const { estimateCompanyCost } = await import("./cost-service")
-    const estimate = await estimateCompanyCost(companyId, { inicio: ciclo.inicio, fim: now })
+    const [planCtx, settings] = await Promise.all([getCompanyPlanContext(companyId, now), loadSpendSettings(companyId)])
     return {
-        ciclo,
+        ciclo: monthlyWindow(planCtx.resolved.desde, now),
         planoNome: planCtx.resolved.plano?.nome ?? null,
         planLimit: planLimitOf(planCtx.resolved.plano, WHATSAPP_SPEND_FEATURE) ?? null,
         settings,
+    }
+}
+
+type SpendLimits = Awaited<ReturnType<typeof loadSpendLimits>>
+
+export async function loadSpendBasis(companyId: string, now = new Date()): Promise<SpendBasis> {
+    return completeSpendBasis(companyId, now, await loadSpendLimits(companyId, now))
+}
+
+async function completeSpendBasis(companyId: string, now: Date, limits: SpendLimits): Promise<SpendBasis> {
+    const { estimateCompanyCost } = await import("./cost-service")
+    const [limiares, numbers, estimate] = await Promise.all([
+        loadSpendThresholds(companyId),
+        WhatsAppNumber.find({ companyId: new Types.ObjectId(companyId) }).select({ rotulo: 1, verifiedName: 1, displayPhoneNumber: 1, phoneNumberId: 1 }).sort({ createdAt: 1 }).lean(),
+        estimateCompanyCost(companyId, { inicio: limits.ciclo.inicio, fim: now }),
+    ])
+    return {
+        ...limits,
         limiares,
         totalMicros: estimate.totalMicros,
         porNumero: estimate.porNumero,
@@ -79,7 +89,10 @@ export async function loadSpendBasis(companyId: string, now = new Date()): Promi
 }
 
 export async function getSpendOverview(companyId: string, now = new Date()): Promise<SpendOverviewDto> {
-    const { ciclo, planoNome, planLimit, settings, limiares, totalMicros: total, porNumero, titles } = await loadSpendBasis(companyId, now)
+    return spendOverviewOf(await loadSpendBasis(companyId, now))
+}
+
+function spendOverviewOf({ ciclo, planoNome, planLimit, settings, limiares, totalMicros: total, porNumero, titles }: SpendBasis): SpendOverviewDto {
     const empresa: SpendLimitStateDto = {
         ...computeLimitState({ escopo: "empresa", consumoMicros: total, companyTotalMicros: total, plano: planLimit, empresa: settings.empresa.limite, numero: null, aoAtingirEmpresa: settings.empresa.aoAtingir, aoAtingirNumero: "so_avisar", limiares }),
         numeroId: null,
@@ -132,18 +145,50 @@ export interface SpendDecisionState {
 const CACHE_MS = 30_000
 const cache = new Map<string, { at: number; state: Promise<SpendDecisionState> }>()
 
-/** Estado do gasto guardado na memória do processo por 30 s (rajadas de envio não refazem a agregação). */
+/** Sem nenhum limite (plano ilimitado ou sem a feature, empresa e números sem limite): nada a proteger. */
+function unlimitedState(planoNome: string | null): SpendDecisionState {
+    const empresa: SpendLimitStateDto = {
+        escopo: "empresa",
+        numeroId: null,
+        numeroTitulo: null,
+        consumo: 0,
+        limites: { plano: null, empresa: null, numero: null },
+        vigente: null,
+        percent: null,
+        nivel: "ok",
+        atingido: false,
+        excedido: 0,
+        aoAtingir: "so_avisar",
+        acaoEfetiva: "so_avisar",
+    }
+    return { empresa, numeros: [], plano: { nome: planoNome, limite: null }, forNumber: () => empresa }
+}
+
+/**
+ * Estado do gasto para a guarda, guardado na memória do processo por 30 s (rajadas de envio não refazem a agregação).
+ * Lê antes só o plano e os limites (leituras baratas): sem nenhum limite, libera sem agregar o consumo — uma falha da
+ * agregação ou dos preços só pode negar envios de quem tem algum limite a proteger.
+ */
 export function spendDecisionState(companyId: string, now = new Date()): Promise<SpendDecisionState> {
     const cached = cache.get(companyId)
     if (cached && now.getTime() - cached.at < CACHE_MS) return cached.state
-    const state = getSpendOverview(companyId, now).then((overview) => ({
-        empresa: overview.empresa,
-        numeros: overview.numeros,
-        plano: overview.plano,
-        forNumber: (numberId: string | null) => overview.numeros.find((item) => item.numeroId === numberId) ?? overview.empresa,
-    }))
+    const state = (async (): Promise<SpendDecisionState> => {
+        const limits = await loadSpendLimits(companyId, now)
+        const { planLimit, settings } = limits
+        const anyLimit = planLimit !== null || settings.empresa.limite !== null || settings.numeros.some((item) => item.limite !== null)
+        if (!anyLimit) return unlimitedState(limits.planoNome)
+        const overview = spendOverviewOf(await completeSpendBasis(companyId, now, limits))
+        return {
+            empresa: overview.empresa,
+            numeros: overview.numeros,
+            plano: overview.plano,
+            forNumber: (numberId: string | null) => overview.numeros.find((item) => item.numeroId === numberId) ?? overview.empresa,
+        }
+    })()
     cache.set(companyId, { at: now.getTime(), state })
-    state.catch(() => cache.delete(companyId))
+    state.catch(() => {
+        if (cache.get(companyId)?.state === state) cache.delete(companyId)
+    })
     return state
 }
 

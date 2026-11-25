@@ -97,7 +97,7 @@ describe('Resumo matinal (issue #90)', () => {
     expect(mocks.sendOutbound).toHaveBeenCalledTimes(1)
     // ZC-37: a janela de 24 h é a da conversa NO número de envio.
     expect(String((mocks.conversationFilter.mock.calls[0]![0] as { whatsappNumberId: unknown }).whatsappNumberId)).toBe(NUMBER)
-    expect(mocks.sendOutbound).toHaveBeenCalledWith(expect.objectContaining({ to: '5541999990000', companyId: IDS.companyA, whatsappNumberId: NUMBER, payload: expect.objectContaining({ type: 'template', templateName: 'resumo_dia', parameters: { 1: 'Ana', 2: '1' } }) }))
+    expect(mocks.sendOutbound).toHaveBeenCalledWith(expect.objectContaining({ to: '5541999990000', companyId: IDS.companyA, whatsappNumberId: NUMBER, origem: 'automatico', payload: expect.objectContaining({ type: 'template', templateName: 'resumo_dia', parameters: { 1: 'Ana', 2: '1' } }) }))
     expect(sendOf(ANA)).toMatchObject({ status: 'enviado', formato: 'template', dia: '2026-10-26' })
     await runMorningSummaries(new Date('2026-10-26T10:10:00Z'))
     expect(mocks.sendOutbound).toHaveBeenCalledTimes(1)

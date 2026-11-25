@@ -256,6 +256,7 @@ grátis de 1.000 mensagens por número de telefone por mês; utilidade na janela
   manual); Agente Atendente falha a mensagem com log `warn`; rotinas automáticas pulam o envio com log. Estado em
   memória por 30 s por empresa (invalidado ao salvar o limite): pequena ultrapassagem em rajadas é risco aceito. Falha
   ao ler o estado **nega** o envio com recusa neutra `WHATSAPP_SPEND_UNAVAILABLE` (repetível; detalhe só no log).
+  Quando plano, empresa e números não têm limite, a guarda libera após ler a configuração, sem consultar consumo ou preços.
 - **APIs**: `GET/PUT /api/integrations/meta/pricing` (`integrations.meta.view`/`edit`);
   `GET /api/{slug}/settings/whatsapp/costs` e `.../costs/real` (`settings.whatsapp.costs.view`, `from`/`to`/`numero`;
   número de outra empresa → 404); `PUT .../costs/limits` (`settings.whatsapp.costs.edit`; auditoria

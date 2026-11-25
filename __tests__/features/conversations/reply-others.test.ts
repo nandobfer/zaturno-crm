@@ -194,6 +194,16 @@ describe('responder conversa assumida por outra pessoa', () => {
     mocks.messageFindOneAndUpdate.mockImplementation((_f: unknown, update: { $set: Record<string, unknown> }) => ({ _id: 'e0000000000000000000000e', direcao: 'saida', autor: 'usuario', tipo: 'text', conteudo: { texto: 'x' }, enviadaEm: new Date(), ...update.$set }))
     mocks.lastOwner = { _id: 'e0000000000000000000000e', status: 'falha', autor: 'usuario', tipo: 'text', conteudo: { texto: 'x' }, enviadaEm: new Date() } as never
     await expect(retryMessage(companyCtx(['gerente']), CONV, 'e0000000000000000000000e')).resolves.toBeTruthy()
+    expect(mocks.sendOutbound).toHaveBeenCalledWith(expect.objectContaining({ origem: 'manual' }))
+  })
+
+  it('limite de gasto atingido recusa o reenvio com 409 antes de alterar a mensagem', async () => {
+    const id = 'e0000000000000000000000e'
+    mocks.lastOwner = { _id: id, status: 'falha', autor: 'usuario', tipo: 'text', conteudo: { texto: 'x' }, enviadaEm: new Date() } as never
+    mocks.spendState.mockResolvedValue(spend({ acaoEfetiva: 'bloquear_todos' }))
+    await expect(retryMessage(companyCtx(['gerente']), CONV, id)).rejects.toMatchObject({ status: 409, code: 'WHATSAPP_SPEND_LIMIT' })
+    expect(mocks.messageFindOneAndUpdate).not.toHaveBeenCalled()
+    expect(mocks.sendOutbound).not.toHaveBeenCalled()
   })
 })
 

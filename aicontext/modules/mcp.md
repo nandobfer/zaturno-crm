@@ -452,6 +452,8 @@ dono). Quem quiser só leitura emite o token em modo leitura.
 
 A configuração do alerta de custo entra por `configuracoes_alertas` / `configuracoes_alertas_salvar` (tipo
 `custo_whatsapp` com `config`; ausente no corpo, mantém o gravado).
+No assistente, o cartão de confirmação de `configuracoes_whatsapp_limite_definir` informa quais envios serão afetados
+ao salvar se o limite já estiver atingido, ou avisa que não foi possível conferir o consumo atual.
 
 #### Escrita das configurações (ZC-28)
 

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import { Controller, useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { AnimatePresence, motion } from "framer-motion"
@@ -14,6 +14,7 @@ import { OptionTabs } from "@/components/crm/option-tabs"
 import { apiErrorMessage } from "@/lib/api"
 import { ABOVE_CONSUMPTION_NOTICE, SPEND_ACTIONS, SPEND_ACTION_DESCRIPTIONS, SPEND_ACTION_LABELS, type SpendAction } from "@/features/whatsapp/costs/constants"
 import { useSaveSpendLimit } from "@/features/whatsapp/costs/hooks/useWhatsAppCosts"
+import { spendLimitConsequence } from "@/features/whatsapp/costs/limit-consequence"
 import { spendLimitInputSchema, type SpendLimitInput } from "@/features/whatsapp/costs/schemas"
 import type { SpendOverviewDto } from "@/features/whatsapp/costs/types"
 
@@ -47,10 +48,16 @@ export function SpendLimitDialog({ open, onOpenChange, overview, numero, numeroC
     const aoAtingir = useWatch({ control: form.control, name: "aoAtingir" })
     const consumo = escopo === "numero" ? numeroConsumo : overview.empresa.consumo
     const above = limite !== null && limite !== undefined && Math.round(consumo * 100) >= Math.round(limite * 100)
+    const consequence = spendLimitConsequence(escopo, limite, aoAtingir ?? "so_avisar", consumo)
 
+    // Reinicia só ao abrir: o `overview` é refeito (tempo real, foco, consumo novo) e não pode apagar o que se digita.
+    const overviewRef = useRef(overview)
     useEffect(() => {
-        if (open) form.reset(defaultsFor(overview, "empresa", null))
-    }, [open, overview, form])
+        overviewRef.current = overview
+    }, [overview])
+    useEffect(() => {
+        if (open) form.reset(defaultsFor(overviewRef.current, "empresa", null))
+    }, [open, form])
 
     const submit = form.handleSubmit(async (input) => {
         try {
@@ -105,6 +112,11 @@ export function SpendLimitDialog({ open, onOpenChange, overview, numero, numeroC
                     {above && (
                         <motion.p key="acima" role="alert" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="text-sm font-medium text-warning">
                             {ABOVE_CONSUMPTION_NOTICE}
+                        </motion.p>
+                    )}
+                    {consequence && (
+                        <motion.p key="consequencia" role="alert" data-testid="spend-limit-consequence" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="text-sm font-medium text-danger">
+                            {consequence}
                         </motion.p>
                     )}
                 </AnimatePresence>

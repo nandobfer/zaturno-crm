@@ -65,7 +65,7 @@ describe('Rotina visitas (issue #51)', () => {
     mocks.visits = [visit({ status: 'em_andamento', data: '2026-10-28', checkin: { em: new Date('2026-10-28T14:30:00Z') } }), visit({ status: 'em_andamento', data: '2026-10-28', checkin: { em: new Date('2026-10-28T17:30:00Z') } })]
     const summary = await runVisitRoutine(NOW)
     expect(mocks.send).toHaveBeenCalledTimes(1)
-    expect(mocks.send).toHaveBeenCalledWith(expect.objectContaining({ whatsappNumberId: '64b0000000000000000000aa', payload: { type: 'text', text: 'Sua visita em Fazenda Boa Vista ainda está aberta. Faça o check-out.' }, idempotencyKey: `visita-lembrete:${String(mocks.visits[0]!._id)}` }))
+    expect(mocks.send).toHaveBeenCalledWith(expect.objectContaining({ whatsappNumberId: '64b0000000000000000000aa', origem: 'automatico', payload: { type: 'text', text: 'Sua visita em Fazenda Boa Vista ainda está aberta. Faça o check-out.' }, idempotencyKey: `visita-lembrete:${String(mocks.visits[0]!._id)}` }))
     expect(mocks.personal).toHaveBeenCalledWith(['private-user-444444444444444444444444'], 'visit-reminder', expect.objectContaining({ clientNome: 'Fazenda Boa Vista' }), String(COMPANY))
     expect(summary).toContain('Lembretes no WhatsApp: 1')
     await runVisitRoutine(NOW)

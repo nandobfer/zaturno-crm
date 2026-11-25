@@ -66,9 +66,14 @@ ativos" ou "Nenhum número cadastrado".
   limite" (`settings.whatsapp.costs.edit`) → `SpendLimitDialog` (escopo Empresa e, com número escolhido no filtro,
   Número; valor em R$, vazio = sem limite; "Ao atingir o limite" em `OptionTabs` com as 4 opções; aviso "Este valor já
   foi ultrapassado neste mês."). Tempo real: `whatsapp-costs-changed`. Regras em `whatsapp.md`, "Custos do WhatsApp".
+- Com um número escolhido, o card de limites mantém o total da empresa como contexto e mostra só o número escolhido,
+  com o gasto dele mesmo sem limite próprio. Nesse caso, a barra usa o total da empresa, pois os tetos são compartilhados.
+  Atualizações dos dados não apagam o rascunho do diálogo. Se o limite já estiver atingido e a ação restringir envios,
+  o diálogo informa quais envios serão afetados ao salvar.
 - Pendência de conferência visual da aba Custos (ZC-45, sem navegador nesta entrega): blocos estimado/real lado a lado
   em 360 e 390 px (valores longos quebram linha), barras dos limites, diálogo com as 4 opções em `OptionTabs` (quebra em
-  linhas no celular) e a faixa de custo no topo junto da faixa do plano, nos temas claro e escuro, em 360, 390 e ≥1024 px.
+  linhas no celular), incluindo o aviso de bloqueio e a barra do número sem limite próprio, e a faixa de custo no topo
+  junto da faixa do plano, nos temas claro e escuro, em 360, 390 e ≥1024 px.
 
 ### Envio de propostas e cotações pelo WhatsApp (aba Vendas, ZC-37)
 

@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   channelLimit: vi.fn(),
   requireNumber: vi.fn(),
   dispatchAction: vi.fn(),
+  spendState: vi.fn(),
   products: [] as Array<{ _id: string; precos?: Array<{ uf: string; vigenteDesde: Date; valores: Record<string, number> }> }>,
 }))
 
@@ -28,6 +29,7 @@ const chain = (value: unknown) => {
 }
 
 vi.mock('@/features/company-plan/services/plan-limits', () => planLimitsMock())
+vi.mock('@/features/whatsapp/costs/spend-status', () => ({ spendDecisionState: mocks.spendState }))
 vi.mock('@/features/campaigns/dispatch/plan-quota', () => campaignPlanQuotaMock())
 vi.mock('@/lib/auth/server', () => ({ requireCompany: mocks.requireCompany }))
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
@@ -84,6 +86,7 @@ const post = (body?: unknown) => new NextRequest('http://x', { method: 'POST', .
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.spendState.mockResolvedValue({ forNumber: () => ({ acaoEfetiva: 'so_avisar' }) })
   mocks.campaign = campaign()
   mocks.offer = offer()
   mocks.branches = []
@@ -101,6 +104,14 @@ beforeEach(() => {
 })
 
 describe('ciclo de vida', () => {
+  it('aprovação com limite de gasto atingido recusa com 409 sem congelar público nem gravar', async () => {
+    mocks.campaign = campaign({ status: 'aguardando_aprovacao', submetidaPor: OTHER, template: { templateId: 't1', nome: 'promo', idioma: 'pt_BR', categoria: 'MARKETING' } })
+    mocks.spendState.mockResolvedValue({ plano: { limite: null }, forNumber: () => ({ escopo: 'empresa', acaoEfetiva: 'pausar_campanhas' }) })
+    await expect(runCampaignAction(companyCtx(['gerente']), ID, 'approve')).rejects.toMatchObject({ status: 409, code: 'WHATSAPP_SPEND_LIMIT' })
+    expect(mocks.audience).not.toHaveBeenCalled()
+    expect(mocks.insertMany).not.toHaveBeenCalled()
+    expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
+  })
   it('sem o limite de 24 h do número, submeter trava (409) sem mudar o status', async () => {
     const { DomainError } = await import('@/lib/auth/company-route')
     mocks.channelLimit.mockRejectedValue(new DomainError(409, 'Limite de 24 h do número em desenvolvimento', 'CHANNEL_LIMIT_UNAVAILABLE'))

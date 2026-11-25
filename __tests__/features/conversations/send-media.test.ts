@@ -142,6 +142,7 @@ describe('envio de anexo e reação', () => {
     mocks.sendOutbound.mockResolvedValue({ status: 'sent', providerMessageId: null })
     const dto = await reactToMessage(companyCtx(['vendedor']), CONV, MSG, '👍')
     expect(mocks.sendOutbound.mock.calls[0]![0].payload).toEqual({ type: 'reaction', targetMessageId: 'wamid.T', emoji: '👍' })
+    expect(mocks.sendOutbound.mock.calls[0]![0].origem).toBe('manual')
     expect(mocks.messageUpdateOne.mock.calls[0]![1]).toMatchObject({ $pull: { reacoes: { autor: 'usuario' } } })
     expect(dto.reacoes).toEqual([{ autor: 'usuario', userId: IDS.user, autorNome: null, emoji: '👍' }])
 
