@@ -18,7 +18,7 @@ import { WHATSAPP_NUMBER_REQUIRED } from "@/features/whatsapp/numbers/credential
 import { numberTitle } from "@/features/whatsapp/numbers/title"
 import type { ConversationResetInput } from "../schemas"
 import { CONVERSATION_RESET_EVENT } from "../types"
-import { RESET_ALL_NUMBERS, RESET_NO_NUMBER, groupByNumber, needsNumberChoice, resolveResetScope, type ResetNumberGroup, type ResetScopeConversation } from "../utils/conversation-reset-scope"
+import { RESET_ALL_NUMBERS, RESET_NO_NUMBER, groupByNumber, isLastWithHistory, needsNumberChoice, resolveResetScope, type ResetNumberGroup, type ResetScopeConversation } from "../utils/conversation-reset-scope"
 import { conversationScopeFilter } from "./conversation-access"
 import { publishConversationUpdated, publishToConversation } from "./conversation-events"
 
@@ -58,6 +58,8 @@ export interface ResetNumberOption {
     numeroExibicao: string | null
     situacao: ResetNumberSituation | null
     mensagens: number
+    /** Resetar esta opção deixa o contato sem histórico em outro número: as memórias saem junto, sem perguntar. */
+    apagaMemorias: boolean
 }
 
 export interface ConversationResetOptions {
@@ -117,22 +119,36 @@ async function loadContactState(ctx: CompanyContext, contactId: string): Promise
     return { contact, conversas, numbers }
 }
 
-function optionOf(group: ResetNumberGroup, numbers: NumberDoc[]): ResetNumberOption {
-    if (group.numero === RESET_NO_NUMBER) return { numero: RESET_NO_NUMBER, rotulo: "Conversas antigas sem número", numeroExibicao: null, situacao: "sem_numero", mensagens: group.mensagens }
+function optionOf(group: ResetNumberGroup, numbers: NumberDoc[], apagaMemorias: boolean): ResetNumberOption {
+    const base = { numero: group.numero, mensagens: group.mensagens, apagaMemorias }
+    if (group.numero === RESET_NO_NUMBER) return { ...base, rotulo: "Conversas antigas sem número", numeroExibicao: null, situacao: "sem_numero" }
     const doc = numbers.find((item) => String(item._id) === group.numero)
-    if (!doc) return { numero: group.numero, rotulo: "Número removido", numeroExibicao: null, situacao: "removido", mensagens: group.mensagens }
-    return { numero: group.numero, rotulo: numberTitle(doc), numeroExibicao: doc.displayPhoneNumber ?? null, situacao: doc.ativo === false ? "desativado" : "ativo", mensagens: group.mensagens }
+    if (!doc) return { ...base, rotulo: "Número removido", numeroExibicao: null, situacao: "removido" }
+    return { ...base, rotulo: numberTitle(doc), numeroExibicao: doc.displayPhoneNumber ?? null, situacao: doc.ativo === false ? "desativado" : "ativo" }
 }
 
-const ALL_OPTION = (mensagens: number): ResetNumberOption => ({ numero: RESET_ALL_NUMBERS, rotulo: "Todos os números", numeroExibicao: null, situacao: null, mensagens })
+const ALL_OPTION = (mensagens: number): ResetNumberOption => ({ numero: RESET_ALL_NUMBERS, rotulo: "Todos os números", numeroExibicao: null, situacao: null, mensagens, apagaMemorias: true })
+
+/**
+ * Escopo `filial`/`carteira` de quem reseta: as opções e os avisos de escolha (que revelam os números e o
+ * histórico do contato) exigem TODAS as conversas do contato visíveis; senão, o mesmo 404 do contato.
+ */
+async function assertConversationsVisible(ctx: CompanyContext, conversationIds: string[]): Promise<void> {
+    if (!conversationIds.length) return
+    const ids = conversationIds.map((id) => new Types.ObjectId(id))
+    const visible = await Conversation.countDocuments({ ...(await conversationScopeFilter(ctx)), _id: { $in: ids } })
+    if (visible !== ids.length) throw contactNotFound()
+}
 
 const describeOption = (option: ResetNumberOption) => (option.numeroExibicao && option.numeroExibicao !== option.rotulo ? `${option.rotulo} (${option.numeroExibicao})` : option.rotulo)
 
 /** Opções do reset (leitura): os números em que o contato tem conversa, mais "todos", quando a escolha é necessária. */
 export async function getContactResetOptions(ctx: CompanyContext, contactId: string): Promise<ConversationResetOptions> {
     const { contact, conversas, numbers } = await loadContactState(ctx, contactId)
+    await assertConversationsVisible(ctx, conversas.map((conversation) => conversation.id))
     const precisaNumero = needsNumberChoice(numbers.length, conversas)
-    const groups = groupByNumber(conversas).map((group) => optionOf(group, numbers))
+    // Sem escolha de número o reset é total: as memórias saem em qualquer caso.
+    const groups = groupByNumber(conversas).map((group) => optionOf(group, numbers, !precisaNumero || isLastWithHistory(conversas, group.numero)))
     const total = conversas.reduce((sum, conversation) => sum + conversation.mensagens, 0)
     return {
         contato: { id: String(contact._id), nome: contact.nome ?? "" },
@@ -147,9 +163,11 @@ export async function resetContactConversation(ctx: CompanyContext, contactId: s
     const companyId = ctx.companyId
 
     const scope = resolveResetScope({ numerosDaEmpresa: numbers.length, conversas, numero: input.numero, apagarMemorias: input.apagarMemorias })
+    // Os avisos de escolha e o "não encontrado" falam das outras conversas do contato: só para quem vê todas.
+    if (scope.kind !== "ok") await assertConversationsVisible(ctx, conversas.map((conversation) => conversation.id))
     if (scope.kind === "number_required") {
         const total = conversas.reduce((sum, conversation) => sum + conversation.mensagens, 0)
-        const labels = [...scope.opcoes.map((group) => describeOption(optionOf(group, numbers))), describeOption(ALL_OPTION(total)).toLowerCase()]
+        const labels = [...scope.opcoes.map((group) => describeOption(optionOf(group, numbers, false))), describeOption(ALL_OPTION(total)).toLowerCase()]
         throw new DomainError(422, `Escolha o número da conversa: ${labels.slice(0, -1).join(", ")} ou ${labels[labels.length - 1]}.`, WHATSAPP_NUMBER_REQUIRED)
     }
     if (scope.kind === "memory_choice_required") {
@@ -159,11 +177,7 @@ export async function resetContactConversation(ctx: CompanyContext, contactId: s
 
     const ids = scope.conversationIds.map((id) => new Types.ObjectId(id))
     // Memória é do contato: apagá-la exige todas as conversas dele no escopo; sem ela, só as resetadas.
-    const mustSee = scope.purgeMemories ? conversas.map((conversation) => new Types.ObjectId(conversation.id)) : ids
-    if (mustSee.length) {
-        const visible = await Conversation.countDocuments({ ...(await conversationScopeFilter(ctx)), _id: { $in: mustSee } })
-        if (visible !== mustSee.length) throw contactNotFound()
-    }
+    await assertConversationsVisible(ctx, scope.purgeMemories ? conversas.map((conversation) => conversation.id) : scope.conversationIds)
 
     const first = scope.purgeMemories ? await purgeContactMemories(companyId, contactId) : { memorias: 0 }
 

@@ -11,6 +11,12 @@ describe('resolveResetScope (ZC-42, reset por número)', () => {
     expect(resolveResetScope({ numerosDaEmpresa: 1, conversas: TWO, numero: A })).toEqual({ kind: 'ok', conversationIds: ['c-a', 'c-b'], total: true, purgeMemories: true, numero: 'todos' })
   })
 
+  it('numero que não é de nenhuma conversa do contato nunca vira reset total, nem com um número só', () => {
+    expect(resolveResetScope({ numerosDaEmpresa: 1, conversas: [conv('c-b', B, 2)], numero: A })).toEqual({ kind: 'number_not_found' })
+    expect(resolveResetScope({ numerosDaEmpresa: 1, conversas: [], numero: 'sem' })).toEqual({ kind: 'number_not_found' })
+    expect(resolveResetScope({ numerosDaEmpresa: 1, conversas: [conv('c-b', B, 2)], numero: 'todos' })).toMatchObject({ kind: 'ok', total: true })
+  })
+
   it('empresa sem número: total', () => {
     expect(resolveResetScope({ numerosDaEmpresa: 0, conversas: [conv('c', null, 2)] })).toMatchObject({ kind: 'ok', total: true, purgeMemories: true })
   })

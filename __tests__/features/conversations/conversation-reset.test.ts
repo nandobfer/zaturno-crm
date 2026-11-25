@@ -317,9 +317,9 @@ describe('resetContactConversation por número (ZC-42 v2)', () => {
       contato: { id: CT, nome: 'Helena' },
       precisaNumero: true,
       numeros: [
-        { numero: N1, rotulo: `pn-${N1}`, numeroExibicao: null, situacao: 'ativo', mensagens: 2 },
-        { numero: N2, rotulo: 'Suporte', numeroExibicao: '+55 11 90000-0002', situacao: 'desativado', mensagens: 2 },
-        { numero: 'todos', rotulo: 'Todos os números', numeroExibicao: null, situacao: null, mensagens: 4 },
+        { numero: N1, rotulo: `pn-${N1}`, numeroExibicao: null, situacao: 'ativo', mensagens: 2, apagaMemorias: false },
+        { numero: N2, rotulo: 'Suporte', numeroExibicao: '+55 11 90000-0002', situacao: 'desativado', mensagens: 2, apagaMemorias: false },
+        { numero: 'todos', rotulo: 'Todos os números', numeroExibicao: null, situacao: null, mensagens: 4, apagaMemorias: true },
       ],
       memorias: { quantidade: 4 },
     })
@@ -331,11 +331,37 @@ describe('resetContactConversation por número (ZC-42 v2)', () => {
     mocks.count.mockResolvedValueOnce(null)
     const options = await getContactResetOptions(companyCtx(['admin']), CT)
     expect(options.precisaNumero).toBe(false)
-    expect(options.numeros.map((item) => [item.numero, item.rotulo, item.situacao])).toEqual([
-      ['sem', 'Conversas antigas sem número', 'sem_numero'],
-      [N2, 'Número removido', 'removido'],
+    expect(options.numeros.map((item) => [item.numero, item.rotulo, item.situacao, item.apagaMemorias])).toEqual([
+      ['sem', 'Conversas antigas sem número', 'sem_numero', true],
+      [N2, 'Número removido', 'removido', true],
     ])
     expect(options.memorias.quantidade).toBeNull()
+  })
+
+  it('opções: número cujo reset deixa o contato sem histórico em outro → apagaMemorias', async () => {
+    mocks.db.messages.docs.splice(0, mocks.db.messages.docs.length, ...mocks.db.messages.docs.filter((doc) => doc.conversationId !== CONV2))
+    const options = await getContactResetOptions(companyCtx(['admin']), CT)
+    expect(options.numeros.map((item) => [item.numero, item.apagaMemorias])).toEqual([[N1, true], [N2, false], ['todos', true]])
+  })
+
+  it('escopo: conversa do contato fora do escopo → opções e avisos de escolha dão 404, sem revelar os números', async () => {
+    mocks.db.conversations.docs.find((item) => item._id === CONV2)!.filialId = IDS.branch2
+    const ctx = companyCtx(['gerente'], [IDS.branch1])
+    const scoped = { ...ctx, can: (key: string) => key === 'conversations.reset' || ctx.can(key as never) } as typeof ctx
+    await expect(getContactResetOptions(scoped, CT)).rejects.toMatchObject({ status: 404, message: 'Contato não encontrado' })
+    await expect(resetContactConversation(scoped, CT)).rejects.toMatchObject({ status: 404, message: 'Contato não encontrado' })
+    await expect(resetContactConversation(scoped, CT, { numero: N1 })).rejects.toMatchObject({ status: 404, message: 'Contato não encontrado' })
+    await expect(resetContactConversation(scoped, CT, { numero: 'c7c7c7c7c7c7c7c7c7c7c7c7' })).rejects.toMatchObject({ status: 404, message: 'Contato não encontrado' })
+    expect(mocks.count).not.toHaveBeenCalled()
+    expect(mocks.purge).not.toHaveBeenCalled()
+    expect(mocks.db.messages.docs).toHaveLength(5)
+  })
+
+  it('empresa com um número só: numero que não é do contato → 404, sem reset total', async () => {
+    mocks.db.numbers.docs.splice(1)
+    await expect(resetContactConversation(companyCtx(['admin']), CT, { numero: 'c7c7c7c7c7c7c7c7c7c7c7c7' })).rejects.toMatchObject({ status: 404 })
+    expect(mocks.purge).not.toHaveBeenCalled()
+    expect(mocks.db.messages.docs).toHaveLength(5)
   })
 
   it('opções: contato de outra empresa → 404', async () => {

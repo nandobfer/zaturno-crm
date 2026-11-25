@@ -509,8 +509,9 @@ ser desligada) sobre `GET`/`POST /api/{slug}/contacts/{contactId}/conversation/r
 - **Permissão**: `conversations.reset` (sensível), só o Administrador nasce com ela, nas duas rotas. Ordem: 401 →
   404 genérica da empresa → 403 sem a chave → contato da empresa (senão 404 "Contato não encontrado") → escopo
   `filial`/`carteira` (e Bolsão) de `conversations.view`: quando as memórias saem, **todas** as conversas do
-  contato precisam estar no escopo (a memória é do contato); quando ficam, só as resetadas. Fora disso, 404, sem
-  reset parcial.
+  contato precisam estar no escopo (a memória é do contato); quando ficam, só as resetadas. A leitura das opções,
+  os 422 de escolha e o 404 de número (que revelam os números e o histórico do contato) também exigem todas as
+  conversas do contato no escopo. Fora disso, o mesmo 404 "Contato não encontrado", sem reset parcial.
 - **Por número** (regra pura em `utils/conversation-reset-scope.ts`, a mesma da leitura das opções e do reset).
   Corpo `{ numero?, apagarMemorias? }` (`conversationResetSchema`): `numero` = id do número, `"sem"` (conversas
   antigas sem número) ou `"todos"`.
@@ -520,18 +521,21 @@ ser desligada) sobre `GET`/`POST /api/{slug}/contacts/{contactId}/conversation/r
   - Empresa com mais de um número e o contato em dois ou mais, sem `numero`: 422 `WHATSAPP_NUMBER_REQUIRED` com os
     rótulos ("Escolha o número da conversa: Comercial (+55 …), Suporte ou todos os números."). As opções são só
     os números em que o contato tem conversa — inclusive desativado ("desativado"), removido ("Número removido") e
-    "Conversas antigas sem número" — mais "Todos os números". Número sem conversa do contato: 404 "Conversa do
-    contato nesse número não encontrada".
+    "Conversas antigas sem número" — mais "Todos os números". `numero` (fora `"todos"`) sem conversa do contato:
+    404 "Conversa do contato nesse número não encontrada", também na empresa com um número só (nunca vira reset
+    total).
   - **Memórias** do Agente Atendente (do contato, valem em todos os números): saem sozinhas quando o reset deixa o
     contato sem histórico (≥ 1 mensagem) em outro número; se outro número continua com histórico, apagá-las é
     escolha da pessoa (`apagarMemorias`; ausente → 422 `MEMORY_CHOICE_REQUIRED`, nada apagado). Memórias apagadas
     num reset por número gravam `herancaDesde` nas conversas resetadas: o próximo atendimento ali não herda
     qualificação das sessões dos outros números (ver `sales-agent.md`). Mantidas, a herança segue como antes.
   - **Opções** (`GET`): `{ contato: { id, nome }, precisaNumero, numeros: [{ numero, rotulo, numeroExibicao,
-    situacao, mensagens }], memorias: { quantidade } }` — "todos" só quando `precisaNumero`; `quantidade: null`
-    com o Engramind indisponível (a leitura não falha). Sem credencial do número. O assistente lê as opções antes
-    de pedir a confirmação, pergunta o número e a escolha das memórias quando preciso, e o cartão de confirmação
-    mostra o contato, o número legível e "Apagar também as memórias do contato: sim/não", sem ids.
+    situacao, mensagens, apagaMemorias }], memorias: { quantidade } }` — "todos" só quando `precisaNumero`;
+    `apagaMemorias` = resetar aquela opção leva as memórias junto sem perguntar (sempre, sem escolha de número);
+    `quantidade: null` com o Engramind indisponível (a leitura não falha). Sem credencial do número. O assistente
+    lê as opções antes de pedir a confirmação, pergunta o número e a escolha das memórias quando preciso, e o
+    cartão de confirmação mostra o contato, o número legível, "Mensagens apagadas: N" e "Apagar também as
+    memórias do contato: sim (M memórias)/não" — inclusive quando elas saem sozinhas —, sem ids.
 - **O que apaga**, nas conversas resetadas: as mensagens, as pílulas (`conversation_events`), as sessões do Agente
   Atendente (`agent_sessions` dessas conversas; no reset total, todas as do contato — o próximo atendimento não
   herda apresentação, qualificação nem produtos), os arquivos de mídia da pasta da conversa
