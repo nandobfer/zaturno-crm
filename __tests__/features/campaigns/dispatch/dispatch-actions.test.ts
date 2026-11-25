@@ -45,12 +45,21 @@ beforeEach(() => {
 
 describe('ações de disparo no CRM', () => {
   it.each([['start', 'agendada'], ['resume', 'pausada']] as const)('recusa %s com 409 se o limite de gasto foi atingido', async (action, status) => {
-    mocks.campaigns = memoryCollection([campaign({ status })])
-    mocks.spendState.mockResolvedValue({ plano: { limite: null }, forNumber: () => ({ escopo: 'empresa', acaoEfetiva: 'pausar_campanhas' }) })
+    const blocked = 'a'.repeat(24)
+    const available = 'b'.repeat(24)
+    const forNumber = vi.fn((id: string | null) => id === blocked
+      ? { escopo: 'numero', consumo: 100, limites: { numero: 100 }, aoAtingir: 'pausar_campanhas', acaoEfetiva: 'pausar_campanhas' }
+      : { acaoEfetiva: 'so_avisar' })
+    mocks.campaigns = memoryCollection([campaign({ status, whatsappNumberId: blocked })])
+    mocks.spendState.mockResolvedValue({ plano: { limite: null }, forNumber })
     await expect(runDispatchAction(companyCtx(['admin']), stored() as never, action, NOW)).rejects.toMatchObject({ status: 409, code: 'WHATSAPP_SPEND_LIMIT' })
     expect(stored().status).toBe(status)
     expect(consumeQuota).not.toHaveBeenCalled()
     expect(mocks.recordAudit).not.toHaveBeenCalled()
+    mocks.campaigns = memoryCollection([campaign({ status, whatsappNumberId: available })])
+    await runDispatchAction(companyCtx(['admin']), stored() as never, action, NOW)
+    expect(stored().status).toBe(action === 'start' ? 'em_disparo' : 'agendada')
+    expect(forNumber.mock.calls).toEqual([[blocked], [available]])
   })
   it('pausar grava a pausa pedida no CRM (não automática) e audita', async () => {
     mocks.campaigns = memoryCollection([campaign()])

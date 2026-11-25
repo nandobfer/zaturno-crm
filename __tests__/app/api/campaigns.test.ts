@@ -105,12 +105,21 @@ beforeEach(() => {
 
 describe('ciclo de vida', () => {
   it('aprovação com limite de gasto atingido recusa com 409 sem congelar público nem gravar', async () => {
-    mocks.campaign = campaign({ status: 'aguardando_aprovacao', submetidaPor: OTHER, template: { templateId: 't1', nome: 'promo', idioma: 'pt_BR', categoria: 'MARKETING' } })
-    mocks.spendState.mockResolvedValue({ plano: { limite: null }, forNumber: () => ({ escopo: 'empresa', acaoEfetiva: 'pausar_campanhas' }) })
+    const available = 'b'.repeat(24)
+    const forNumber = vi.fn((id: string | null) => id === NUMBER
+      ? { escopo: 'numero', consumo: 100, limites: { numero: 100 }, aoAtingir: 'pausar_campanhas', acaoEfetiva: 'pausar_campanhas' }
+      : { acaoEfetiva: 'so_avisar' })
+    mocks.campaign = campaign({ whatsappNumberId: NUMBER, status: 'aguardando_aprovacao', submetidaPor: OTHER, template: { templateId: 't1', nome: 'promo', idioma: 'pt_BR', categoria: 'MARKETING', variaveis: { 'body.1': { tipo: 'campanha', campo: 'nome' } } } })
+    mocks.spendState.mockResolvedValue({ plano: { limite: null }, forNumber })
     await expect(runCampaignAction(companyCtx(['gerente']), ID, 'approve')).rejects.toMatchObject({ status: 409, code: 'WHATSAPP_SPEND_LIMIT' })
     expect(mocks.audience).not.toHaveBeenCalled()
     expect(mocks.insertMany).not.toHaveBeenCalled()
     expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
+    mocks.campaign.whatsappNumberId = available
+    mocks.requireNumber.mockResolvedValue({ id: available, ativo: true })
+    mocks.audience.mockResolvedValue({ clientes: 1, contatos: 1, exclusoes: {}, incluidos: [{ id: 'a1'.repeat(12), contatos: [{ id: 'b1'.repeat(12), whatsappValido: true }] }] })
+    await expect(runCampaignAction(companyCtx(['gerente']), ID, 'approve')).resolves.toMatchObject({ status: 'agendada' })
+    expect(forNumber.mock.calls).toEqual([[NUMBER], [available]])
   })
   it('sem o limite de 24 h do número, submeter trava (409) sem mudar o status', async () => {
     const { DomainError } = await import('@/lib/auth/company-route')

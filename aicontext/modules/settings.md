@@ -69,7 +69,8 @@ ativos" ou "Nenhum número cadastrado".
 - Com um número escolhido, o card de limites mantém o total da empresa como contexto e mostra só o número escolhido,
   com o gasto dele mesmo sem limite próprio. Nesse caso, a barra usa o total da empresa, pois os tetos são compartilhados.
   Atualizações dos dados não apagam o rascunho do diálogo. Se o limite já estiver atingido e a ação restringir envios,
-  o diálogo informa quais envios serão afetados ao salvar.
+  o diálogo informa quais envios serão afetados. Em "Pausar campanhas", novos disparos são recusados e campanhas em
+  andamento só são pausadas na próxima tentativa de envio.
 - Pendência de conferência visual da aba Custos (ZC-45, sem navegador nesta entrega): blocos estimado/real lado a lado
   em 360 e 390 px (valores longos quebram linha), barras dos limites, diálogo com as 4 opções em `OptionTabs` (quebra em
   linhas no celular), incluindo o aviso de bloqueio e a barra do número sem limite próprio, e a faixa de custo no topo

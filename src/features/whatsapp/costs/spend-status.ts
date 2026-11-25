@@ -1,5 +1,6 @@
 import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
+import { loggerFor } from "@/lib/logger"
 import { AlertSettings } from "@/lib/db/models/AlertSettings"
 import { WhatsAppCostSettings, type IWhatsAppCostSettings } from "@/lib/db/models/WhatsAppCostSettings"
 import { WhatsAppNumber } from "@/lib/db/models/WhatsAppNumber"
@@ -55,21 +56,23 @@ export interface SpendBasis {
     titles: Map<string, string>
 }
 
-async function loadSpendLimits(companyId: string, now: Date) {
-    await dbConnect()
-    const [planCtx, settings] = await Promise.all([getCompanyPlanContext(companyId, now), loadSpendSettings(companyId)])
+async function loadSpendPlan(companyId: string, now: Date) {
+    const planCtx = await getCompanyPlanContext(companyId, now)
     return {
         ciclo: monthlyWindow(planCtx.resolved.desde, now),
         planoNome: planCtx.resolved.plano?.nome ?? null,
         planLimit: planLimitOf(planCtx.resolved.plano, WHATSAPP_SPEND_FEATURE) ?? null,
-        settings,
     }
 }
 
-type SpendLimits = Awaited<ReturnType<typeof loadSpendLimits>>
+type SpendLimits = Awaited<ReturnType<typeof loadSpendPlan>> & { settings: SpendSettings }
+
+const hasLocalLimit = (settings: SpendSettings) => settings.empresa.limite !== null || settings.numeros.some((item) => item.limite !== null)
 
 export async function loadSpendBasis(companyId: string, now = new Date()): Promise<SpendBasis> {
-    return completeSpendBasis(companyId, now, await loadSpendLimits(companyId, now))
+    await dbConnect()
+    const [plan, settings] = await Promise.all([loadSpendPlan(companyId, now), loadSpendSettings(companyId)])
+    return completeSpendBasis(companyId, now, { ...plan, settings })
 }
 
 async function completeSpendBasis(companyId: string, now: Date, limits: SpendLimits): Promise<SpendBasis> {
@@ -143,7 +146,11 @@ export interface SpendDecisionState {
 }
 
 const CACHE_MS = 30_000
-const cache = new Map<string, { at: number; state: Promise<SpendDecisionState> }>()
+const UNLIMITED_GRACE_MS = CACHE_MS
+const CONFIG_RETRY_MS = 5_000
+type UnlimitedSnapshot = { until: number; state: SpendDecisionState }
+type DecisionCacheEntry = { until: number; state: Promise<SpendDecisionState>; unlimited?: UnlimitedSnapshot }
+const cache = new Map<string, DecisionCacheEntry>()
 
 /** Sem nenhum limite (plano ilimitado ou sem a feature, empresa e números sem limite): nada a proteger. */
 function unlimitedState(planoNome: string | null): SpendDecisionState {
@@ -170,22 +177,37 @@ function unlimitedState(planoNome: string | null): SpendDecisionState {
  * agregação ou dos preços só pode negar envios de quem tem algum limite a proteger.
  */
 export function spendDecisionState(companyId: string, now = new Date()): Promise<SpendDecisionState> {
+    const at = Date.now()
     const cached = cache.get(companyId)
-    if (cached && now.getTime() - cached.at < CACHE_MS) return cached.state
-    const state = (async (): Promise<SpendDecisionState> => {
-        const limits = await loadSpendLimits(companyId, now)
-        const { planLimit, settings } = limits
-        const anyLimit = planLimit !== null || settings.empresa.limite !== null || settings.numeros.some((item) => item.limite !== null)
-        if (!anyLimit) return unlimitedState(limits.planoNome)
-        const overview = spendOverviewOf(await completeSpendBasis(companyId, now, limits))
+    if (cached && at < cached.until) return cached.state
+    const previous = cached?.unlimited
+    const state = Promise.resolve().then(async (): Promise<SpendDecisionState> => {
+        const [plan, settings] = await Promise.allSettled([loadSpendPlan(companyId, now), loadSpendSettings(companyId)])
+        if (plan.status === "rejected" || settings.status === "rejected") {
+            const err = plan.status === "rejected" ? plan.reason : (settings as PromiseRejectedResult).reason
+            const oneSourceStillUnlimited = plan.status === "fulfilled" ? plan.value.planLimit === null : settings.status === "fulfilled" && !hasLocalLimit(settings.value)
+            const checkedAt = Date.now()
+            if (!previous || checkedAt >= previous.until || !oneSourceStillUnlimited || cache.get(companyId) !== entry) throw err
+            entry.unlimited = previous
+            entry.until = Math.min(checkedAt + CONFIG_RETRY_MS, previous.until)
+            loggerFor({ companyId }).warn({ err }, "[whatsapp] Usando confirmação recente de ausência de limite após falha parcial de leitura")
+            return previous.state
+        }
+        if (plan.value.planLimit === null && !hasLocalLimit(settings.value)) {
+            const unlimited = unlimitedState(plan.value.planoNome)
+            entry.unlimited = { until: at + CACHE_MS + UNLIMITED_GRACE_MS, state: unlimited }
+            return unlimited
+        }
+        const overview = spendOverviewOf(await completeSpendBasis(companyId, now, { ...plan.value, settings: settings.value }))
         return {
             empresa: overview.empresa,
             numeros: overview.numeros,
             plano: overview.plano,
             forNumber: (numberId: string | null) => overview.numeros.find((item) => item.numeroId === numberId) ?? overview.empresa,
         }
-    })()
-    cache.set(companyId, { at: now.getTime(), state })
+    })
+    const entry: DecisionCacheEntry = { until: at + CACHE_MS, state }
+    cache.set(companyId, entry)
     state.catch(() => {
         if (cache.get(companyId)?.state === state) cache.delete(companyId)
     })

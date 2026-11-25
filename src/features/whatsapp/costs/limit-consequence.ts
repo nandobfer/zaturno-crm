@@ -10,7 +10,7 @@ export function spendLimitConsequence(escopo: "empresa" | "numero", limite: numb
     const de = escopo === "numero" ? "deste número" : "da empresa"
     switch (aoAtingir) {
         case "pausar_campanhas":
-            return `As campanhas em disparo ${de} serão pausadas assim que você salvar.`
+            return `Novos disparos de campanhas ${de} serão recusados. As campanhas em andamento serão pausadas na próxima tentativa de envio.`
         case "bloquear_templates":
             return `Os envios de campanhas, os envios automáticos e os envios por template ${de} serão bloqueados assim que você salvar.`
         case "bloquear_todos":

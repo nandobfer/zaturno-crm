@@ -23,6 +23,12 @@ describe('limite mensal de gasto com WhatsApp (ZC-45)', () => {
     expect(await describeAction(limit, { escopo: 'numero', numeroId: 'a'.repeat(24), limite: 50, aoAtingir: 'bloquear_todos' }, identity, async () => null, read)).not.toContain('bloqueados')
     expect(await describeAction(limit, { escopo: 'empresa', limite: 100, aoAtingir: 'so_avisar' }, identity, async () => null, read)).not.toContain('assim que você salvar')
   })
+
+  it('não promete pausar campanhas antes da próxima tentativa de envio', async () => {
+    const summary = await describeAction(limit, { escopo: 'empresa', limite: 100, aoAtingir: 'pausar_campanhas' }, identity, async () => null, read)
+    expect(summary).toContain('Novos disparos de campanhas da empresa serão recusados. As campanhas em andamento serão pausadas na próxima tentativa de envio.')
+    expect(summary).not.toContain('assim que você salvar')
+  })
 })
 
 describe('resumo da ação a confirmar', () => {

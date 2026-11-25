@@ -199,11 +199,21 @@ describe('responder conversa assumida por outra pessoa', () => {
 
   it('limite de gasto atingido recusa o reenvio com 409 antes de alterar a mensagem', async () => {
     const id = 'e0000000000000000000000e'
+    const blocked = 'a'.repeat(24)
+    const available = 'b'.repeat(24)
+    const forNumber = vi.fn((id: string | null) => id === blocked
+      ? { escopo: 'numero', consumo: 100, limites: { numero: 100 }, aoAtingir: 'bloquear_todos', acaoEfetiva: 'bloquear_todos' }
+      : { acaoEfetiva: 'so_avisar' })
+    mocks.conversation!.whatsappNumberId = blocked
     mocks.lastOwner = { _id: id, status: 'falha', autor: 'usuario', tipo: 'text', conteudo: { texto: 'x' }, enviadaEm: new Date() } as never
-    mocks.spendState.mockResolvedValue(spend({ acaoEfetiva: 'bloquear_todos' }))
+    mocks.spendState.mockResolvedValue({ ...spend({}), forNumber })
     await expect(retryMessage(companyCtx(['gerente']), CONV, id)).rejects.toMatchObject({ status: 409, code: 'WHATSAPP_SPEND_LIMIT' })
     expect(mocks.messageFindOneAndUpdate).not.toHaveBeenCalled()
     expect(mocks.sendOutbound).not.toHaveBeenCalled()
+    mocks.conversation!.whatsappNumberId = available
+    mocks.messageFindOneAndUpdate.mockImplementation((_f: unknown, update: { $set: Record<string, unknown> }) => ({ ...mocks.lastOwner!, ...update.$set }))
+    await expect(retryMessage(companyCtx(['gerente']), CONV, id)).resolves.toBeTruthy()
+    expect(forNumber.mock.calls).toEqual([[blocked], [available]])
   })
 })
 
