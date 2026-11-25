@@ -13,7 +13,7 @@ import { getEntitySource } from "@/features/data-sources/services/data-source-se
 import { CONNECTORS, type ConnectorId, type SourceFieldColumn } from "@/features/data-sources/constants"
 import { resolvePanels, type PanelSetting } from "@/features/data-sources/panels/config"
 import { DataSource } from "@/lib/db/models/DataSource"
-import { CUSTOM_FIELDS_EVENT, CUSTOM_FIELD_LIMITS, LEGACY_DECIMALS, type CustomFieldDecimals, type CustomFieldEntity, type CustomFieldFiller, type CustomFieldTone, type CustomFieldType, type CustomFieldUse } from "../constants"
+import { CUSTOM_FIELDS_EVENT, CUSTOM_FIELD_LIMITS, LEGACY_DECIMALS, usoDisponivel, type CustomFieldDecimals, type CustomFieldEntity, type CustomFieldFiller, type CustomFieldTone, type CustomFieldType, type CustomFieldUse } from "../constants"
 import { customFieldKeyFromLabel, type CustomFieldData, type CustomFieldUpdate } from "../schemas"
 import type { CustomFieldDto, CustomFieldSettingsDto, PausedReason } from "../types"
 
@@ -48,6 +48,8 @@ export function toCustomFieldDto(field: ICustomField): CustomFieldDto {
         usos: {
             lista: Boolean(field.usos?.lista),
             filtro: Boolean(field.usos?.filtro),
+            // Campo gravado antes do uso existir é lido como desligado; fora do cliente, sempre desligado.
+            funil: usoDisponivel("funil", field.entidade as CustomFieldEntity) && Boolean(field.usos?.funil),
         } satisfies Record<CustomFieldUse, boolean>,
         arquivado: Boolean(field.arquivadoEm),
     }
@@ -232,7 +234,11 @@ export async function updateCustomField(ctx: CompanyContext, id: string, input: 
     for (const key of ["rotulo", "descricao", "grupo"] as const) if (input[key] !== undefined) $set[key] = input[key]
     if (input.opcoes !== undefined && before.opcoes.length > 0) $set.opcoes = input.opcoes
     if (input.casasDecimais !== undefined && before.tipo === "numero") $set.casasDecimais = input.casasDecimais
-    if (input.usos) for (const [use, value] of Object.entries(input.usos)) if (value !== undefined) $set[`usos.${use}`] = value
+    if (input.usos) {
+        for (const [use, value] of Object.entries(input.usos)) {
+            if (value !== undefined) $set[`usos.${use}`] = value && usoDisponivel(use as CustomFieldUse, entidade)
+        }
+    }
     if (input.preenchidoPor !== undefined) $set.preenchidoPor = input.preenchidoPor
     if (nextColumn !== before.colunaFonte) {
         $set.colunaFonte = nextColumn

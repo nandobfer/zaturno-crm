@@ -248,6 +248,11 @@ ficha do Funil, `ClientBranchButton` → `ClientBranchDialog`; a filial e a últ
 - **Contatos, leads (inclusive fechados) e conversas** do cliente vão para a nova filial. Auditoria
   `Cliente`/`MOVER` com a filial antiga, a nova, o motivo e quantos leads e conversas foram juntos; tempo
   real (`client-updated`, `lead-updated`, `conversation-updated`) nas filiais antiga e nova.
+- **`client-updated` `{ clientId }`** (`clients/services/client-events.ts`) também sai, depois da gravação e
+  da auditoria, da edição que muda nome, fantasia, documento, cidade, UF ou campos personalizados (`touchesCard`:
+  vendedor, e-mail ou endereço sozinhos não publicam), dos contatos quando mexem no contato principal (criar,
+  telefone, promover, arquivar, restaurar, excluir) e da importação que atualizou clientes (um evento só, `{}`,
+  com os canais das filiais deles). Quem ouve: o funil, porque o card do kanban mostra esses dados (ZC-46).
 - **Histórico permanente** em `filialHistorico [{ de, para, em, porId, motivo }]` no próprio cliente (a
   `audit_logs` é capped e perde eventos antigos). A ficha mostra a última troca embaixo da filial
   ("Alterada por X em dd/mm/aaaa: motivo", `filialAlteracao` no DTO).

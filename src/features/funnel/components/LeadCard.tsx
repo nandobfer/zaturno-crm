@@ -8,11 +8,13 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { cn } from "@/lib/utils"
 import type { CompanyMemberOption } from "@/features/companies/hooks/useCompanyDirectory"
 import type { LeadCardDto } from "../types"
-import { AssigneeSelect } from "./AssigneeSelect"
 import { InterestFlames } from "@/components/crm/interest-flames"
-import { formatPhone } from "@/features/clients/utils/phone"
 import { PurchaseTags } from "@/features/clients/components/PurchaseTags"
-import { AgentQuoteBadge, ClosedCampaignBadge, LeadChatButton, LeadMoreActions, NoClientBadge } from "./LeadBadges"
+import { KANBAN_CARD_CLASS } from "./board-layout"
+import { AgentQuoteBadge, LeadMoreActions } from "./LeadBadges"
+import { LeadCardCustomFields } from "./card/LeadCardCustomFields"
+import { LeadCardFooter } from "./card/LeadCardFooter"
+import { LeadCardCampaign, LeadCardIdentity } from "./card/LeadCardIdentity"
 
 const brl = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
 
@@ -37,9 +39,11 @@ interface LeadCardViewProps {
 }
 
 /**
- * Card do funil: SÓ razão social, interesse, cotação (a partir de Venda quente), responsável e
- * acesso à conversa. Sem responsável → destaque próprio; campanha encerrada → marca
- * discreta.
+ * Card do funil (ZC-46), em faixas que somem quando não há dado: nome; documento, cidade/UF e telefone
+ * do contato principal (sem cliente: selo e celular do contato); interesse e tags de compra; campanha de
+ * origem (com a marca de encerrada); campos personalizados com o uso "Card do funil"; cotação (a partir
+ * de Venda quente); responsável, última mensagem com a janela de 24 h e acesso à conversa. Sem
+ * responsável → destaque próprio na borda.
  */
 export function LeadCardView({ card, actions, dragging, handleProps }: LeadCardViewProps) {
     const semResponsavel = !card.responsavelId
@@ -56,35 +60,32 @@ export function LeadCardView({ card, actions, dragging, handleProps }: LeadCardV
                 handleProps?.onKeyDown?.(event)
             }}
             className={cn(
-                "group cursor-grab select-none rounded border bg-card p-2 shadow-xs transition-colors hover:border-primary focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary active:cursor-grabbing",
+                KANBAN_CARD_CLASS,
+                "group cursor-grab select-none rounded-md border bg-card p-3 shadow-xs transition-[border-color,box-shadow] hover:border-primary hover:shadow-md focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary active:cursor-grabbing",
                 semResponsavel && "border-l-[3px] border-l-amber-500",
                 dragging && "cursor-grabbing shadow-lg ring-1 ring-primary/40",
             )}
         >
-            <div className="mb-2 flex items-start gap-1.5">
+            <div className="flex items-start gap-1.5">
                 {actions?.canSelect && (
                     <span onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()} className="pt-0.5">
                         <Checkbox checked={actions.selected} onCheckedChange={actions.onToggleSelect} aria-label={`Selecionar ${card.razaoSocial}`} />
                     </span>
                 )}
-                <h4 className="line-clamp-2 min-w-0 flex-1 text-xs font-semibold leading-[1.3] transition-colors group-hover:text-primary" title={card.razaoSocial}>
+                <h4 className="line-clamp-2 min-w-0 flex-1 text-sm font-semibold leading-[1.3] transition-colors group-hover:text-primary" title={card.razaoSocial}>
                     {card.razaoSocial}
                 </h4>
                 {actions && <LeadMoreActions etapa={card.etapa} canMarkLost={actions.canMarkLost} onMarkLost={actions.onMarkLost} />}
             </div>
-            {card.semCliente && (
-                <div className="mb-2 flex flex-wrap items-center gap-1.5">
-                    <NoClientBadge />
-                    {card.celular && <span className="font-mono text-[10px] text-muted-foreground">{formatPhone(card.celular)}</span>}
-                </div>
-            )}
-            <div className="mb-2 flex flex-wrap items-center gap-1.5">
+            <LeadCardIdentity card={card} />
+            <div className="flex flex-wrap items-center gap-1.5">
                 <InterestFlames value={card.interesse} />
                 <PurchaseTags tags={card.tags ?? []} max={2} />
             </div>
-            {card.campanhaEncerrada && <ClosedCampaignBadge className="mb-2" />}
+            <LeadCardCampaign card={card} />
+            <LeadCardCustomFields card={card} />
             {card.valorCotacao !== null && (
-                <div className="mb-2 flex items-center justify-between gap-1 rounded border border-emerald-200 bg-emerald-50/50 px-2 py-1 font-mono tabular-nums dark:border-emerald-900 dark:bg-emerald-950/30">
+                <div className="flex items-center justify-between gap-1 rounded border border-emerald-200 bg-emerald-50/50 px-2 py-1 font-mono tabular-nums dark:border-emerald-900 dark:bg-emerald-950/30">
                     <span className="flex items-center gap-1 font-sans text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
                         Cotação
                         {card.cotacaoDoAgente && <AgentQuoteBadge />}
@@ -92,17 +93,7 @@ export function LeadCardView({ card, actions, dragging, handleProps }: LeadCardV
                     <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">{brl(card.valorCotacao)}</span>
                 </div>
             )}
-            <div className="flex items-center justify-between gap-1.5 border-t pt-2">
-                <AssigneeSelect
-                    value={card.responsavelId}
-                    valueLabel={card.responsavelNome}
-                    members={actions?.members ?? []}
-                    disabled={!actions?.canAssign}
-                    onChange={(id, nome) => actions?.onAssign(id, nome)}
-                    compact
-                />
-                <LeadChatButton conversationId={card.conversationId} onOpenChat={actions?.onOpenChat} />
-            </div>
+            <LeadCardFooter card={card} actions={actions} />
         </div>
     )
 }

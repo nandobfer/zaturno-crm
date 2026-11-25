@@ -36,6 +36,8 @@ const customFieldSchema = new Schema(
         usos: {
             lista: { type: Boolean, default: false },
             filtro: { type: Boolean, default: false },
+            /** Card do kanban do funil (só campo de cliente). */
+            funil: { type: Boolean, default: false },
         },
         arquivadoEm: { type: Date, default: null },
     },

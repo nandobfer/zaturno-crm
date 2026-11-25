@@ -26,6 +26,7 @@ import { clientNameIssues, nameFromFantasia, resolveClientName } from "../utils/
 import { getEntitySource } from "@/features/data-sources/services/data-source-service"
 import { buildClientSearch, normalizeSearch } from "../utils/search"
 import { portfolioPush } from "./client-portfolio-store"
+import { publishClientUpdated } from "./client-events"
 import { hasEmoji } from "@/lib/text/emoji"
 import { getActiveCustomFields } from "@/features/custom-fields/services/custom-field-service"
 import { buildCustomFieldValuesSchema, customFieldIssues } from "@/features/custom-fields/schemas"
@@ -480,6 +481,12 @@ export async function importClients(ctx: CompanyContext, rows: RawImportRow[], a
     })
     loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId }).info({ ...result, erros: undefined }, "[clients] Importação concluída")
     if (result.criadas > 0) notifyTotalChanged(String(ctx.companyId), "clientes")
+    // Clientes já no funil podem ter mudado nome, cidade, campos e contato principal (card do funil, ZC-46).
+    if (result.atualizadas > 0) {
+        // Um evento só, também nos canais das filiais dos clientes (quem só vê a própria filial ouve no canal dela).
+        const filiais = [...new Set(clients.flatMap((client) => (client.filialId ? [String(client.filialId)] : [])))]
+        await publishClientUpdated(ctx, { clientId: null, filialId: null }, filiais)
+    }
     return result
 }
 

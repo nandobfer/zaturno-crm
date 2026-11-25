@@ -11,6 +11,7 @@ import {
     DEFAULT_DECIMALS,
     LEGACY_DECIMALS,
     LIST_TYPES,
+    usoDisponivel,
     type CustomFieldType,
 } from "./constants"
 import type { CustomFieldDto, CustomFieldValue } from "./types"
@@ -52,6 +53,8 @@ const optionsSchema = z
 const usesSchema = z.object({
     lista: z.boolean().default(false),
     filtro: z.boolean().default(false),
+    /** Card do kanban do funil (só cliente; nas demais entidades vira `false`). */
+    funil: z.boolean().default(false),
 })
 
 const presentationSchema = z.object({
@@ -80,7 +83,7 @@ export const customFieldInputSchema = z
         /** Só produto: atributo interno nunca vai ao Agente Vendedor. */
         interno: z.boolean().default(false),
         grupo: z.string().trim().max(L.grupo, `Máximo de ${L.grupo} caracteres`).default(""),
-        usos: usesSchema.default({ lista: false, filtro: false }),
+        usos: usesSchema.default({ lista: false, filtro: false, funil: false }),
         apresentacao: presentationSchema.default({ destaque: false, tom: "neutro", tempoDecorrido: false }),
     })
     // Lista da fonte pode começar sem opções: elas chegam (e crescem) pela sincronização.
@@ -93,6 +96,7 @@ export const customFieldInputSchema = z
         obrigatorio: value.preenchidoPor === "usuarios" && value.obrigatorio,
         colunaFonte: value.preenchidoPor === "fonte" ? value.colunaFonte || null : null,
         interno: value.entidade === "produtos" && value.interno,
+        usos: { ...value.usos, funil: usoDisponivel("funil", value.entidade) && value.usos.funil },
     }))
 export type CustomFieldInput = z.input<typeof customFieldInputSchema>
 export type CustomFieldData = z.output<typeof customFieldInputSchema>
@@ -110,7 +114,7 @@ export const customFieldUpdateSchema = z.object({
     interno: z.boolean().optional(),
     grupo: z.string().trim().max(L.grupo, `Máximo de ${L.grupo} caracteres`).optional(),
     // Sem `.default()` dentro: `usos: { lista: true }` não pode desligar o filtro (nem a apresentação voltar ao padrão).
-    usos: z.object({ lista: usesSchema.shape.lista.unwrap(), filtro: usesSchema.shape.filtro.unwrap() }).partial().optional(),
+    usos: z.object({ lista: usesSchema.shape.lista.unwrap(), filtro: usesSchema.shape.filtro.unwrap(), funil: usesSchema.shape.funil.unwrap() }).partial().optional(),
     apresentacao: z
         .object({ destaque: presentationSchema.shape.destaque.unwrap(), tom: presentationSchema.shape.tom.unwrap(), tempoDecorrido: presentationSchema.shape.tempoDecorrido.unwrap() })
         .partial()

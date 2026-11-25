@@ -37,6 +37,9 @@ vi.mock('@/lib/db/models/Client', () => ({ Client: { find: empty } }))
 vi.mock('@/lib/db/models/Conversation', () => ({ Conversation: { find: empty } }))
 vi.mock('@/lib/db/models/Quote', () => ({ Quote: { find: () => ({ select: () => ({ lean: () => Promise.resolve(mocks.quotes) }) }) } }))
 vi.mock('@/lib/db/models/Campaign', () => ({ Campaign: { find: empty } }))
+// Card do funil (ZC-46): contato principal e campos do card sem banco.
+vi.mock('@/lib/db/models/Contact', () => ({ Contact: { find: empty } }))
+vi.mock('@/features/custom-fields/services/custom-field-service', () => ({ getVisibleCustomFields: vi.fn(async () => []) }))
 // Quadro do funil (ZC-29): o de fábrica, sem banco.
 vi.mock('@/features/funnel/services/funnel-board-service', async () => {
   const { DEFAULT_FUNNEL_BOARD, columnOf, creatableColumns } = await import('@/features/funnel/board')

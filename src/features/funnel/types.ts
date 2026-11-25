@@ -35,13 +35,28 @@ export interface LeadCardDto {
     campanhaEncerrada: boolean
     motivoPerda: string | null
     ultimaMovimentacaoEm: string
+    /** Documento (CPF/CNPJ, só dígitos) do cliente; `null` sem cliente ou sem documento. */
+    documento: string | null
+    cidade: string | null
+    uf: string | null
+    /**
+     * Telefone do contato principal do cliente (celular, senão fixo). `null` sem cliente (o lead sem
+     * cliente usa `celular`) ou sem `clients.view` (dado de contato do módulo de clientes).
+     */
+    telefone: string | null
+    campanhaNome: string | null
+    /** Conversa mais recente do cliente (ou do contato sem cliente): última mensagem e fim da janela de 24 h. */
+    ultimaMensagemEm: string | null
+    janelaExpiraEm: string | null
+    /**
+     * Campos personalizados do cliente com o uso "Card do funil" que a pessoa pode ver, só os que têm
+     * valor (ZC-46). Sem cliente, vazio.
+     */
+    camposFunil: import("@/features/custom-fields/types").CustomFieldValues
 }
 
 /** Linha da visão Lista: o card + o que a lista compara e ordena. */
 export interface LeadRowDto extends LeadCardDto {
-    documento: string | null
-    cidade: string | null
-    uf: string | null
     filialNome: string | null
     /** Cotações abertas: soma, validade mais próxima e selo do agente; `null` = sem cotação aberta. */
     cotacao: {
@@ -55,8 +70,6 @@ export interface LeadRowDto extends LeadCardDto {
     ultimaAlteracaoEm: string
     /** Dias na etapa atual sem movimentação. */
     diasParado: number
-    campanhaNome: string | null
-    ultimaMensagemEm: string | null
     janelaAberta: boolean
     /** Cotação não fechada mais recente; `extras` = as outras ("+N"). `null` = nenhuma ou coluna não pedida. */
     cotacaoNaoFechada: {
@@ -101,7 +114,14 @@ export interface FunnelDto {
     /** Colunas do kanban da empresa, pela chave (a ordem vem do quadro, `useFunnelBoard`). */
     colunas: Record<LeadStage, FunnelColumnDto>
     desfechos: { perdido: LeadCardDto[]; opt_out: LeadCardDto[] }
+    /**
+     * Definições dos campos do card (`usos.funil`) que a pessoa pode ver, na ordem da tela de campos (ZC-46):
+     * rótulo e tipo para formatar `camposFunil`. Vêm com o quadro (mesma permissão dos valores).
+     */
+    camposCard?: FunnelCardFieldDto[]
 }
+
+export type FunnelCardFieldDto = Pick<import("@/features/custom-fields/types").CustomFieldDto, "chave" | "rotulo" | "tipo" | "colunaFonte">
 
 export interface LeadEventDto {
     id: string

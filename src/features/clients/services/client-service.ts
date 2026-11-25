@@ -26,6 +26,7 @@ import { bolsaoSet, readBolsaoMark } from "./client-bolsao-mark"
 import { portfolioPush } from "./client-portfolio-store"
 import { buildPortfolioPeriods, type PortfolioChange, type PortfolioEvent } from "../utils/client-portfolio-history"
 import { toMemoryDto } from "./memory-service"
+import { publishClientUpdated, touchesCard } from "./client-events"
 import { assertCelularAvailable } from "./contact-phone-owner"
 import { clientSearchFilter } from "./client-search"
 import { clientPurchaseStatus, getPurchaseRules, purchaseStatusFilter, usesRiskBand, type PurchaseRules } from "./purchase-status-service"
@@ -473,5 +474,7 @@ export async function updateClient(ctx: CompanyContext, clientId: string, update
     if (Object.keys(depois).length > 0) {
         await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: "Cliente", entidadeId: clientId, acao: "ATUALIZAR", antes, depois })
     }
+    // O card do funil mostra nome, documento, cidade/UF e campos do cliente (ZC-46).
+    if (touchesCard(depois)) await publishClientUpdated(ctx, { clientId, filialId: next.filialId })
     return getClient(ctx, clientId)
 }

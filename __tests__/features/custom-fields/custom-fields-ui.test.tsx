@@ -47,7 +47,7 @@ const field = (overrides: Partial<CustomFieldDto>): CustomFieldDto => ({
     obrigatorio: false,
     grupo: "",
     ordem: 1,
-    usos: { lista: false, filtro: false },
+    usos: { lista: false, filtro: false, funil: false },
     arquivado: false,
     ...overrides,
 })
@@ -343,5 +343,27 @@ describe("Casas decimais na configuração do campo", () => {
         unmount()
         render(<CustomFieldFormDialog open onOpenChange={vi.fn()} source={null} field={field({ tipo: "texto", opcoes: [], preenchidoPor: "usuarios", colunaFonte: null })} />)
         expect(screen.queryByRole("radiogroup", { name: "Casas decimais" })).toBeNull()
+    })
+})
+
+describe('"Onde usar": card do funil (ZC-46)', () => {
+    it("campo de cliente mostra o uso desligado no campo novo; editar mostra o valor gravado", () => {
+        const { unmount } = render(<CustomFieldFormDialog open onOpenChange={vi.fn()} source={null} />)
+        const novo = screen.getByRole("checkbox", { name: "Card do funil de vendas" })
+        expect(novo.getAttribute("aria-checked") ?? String((novo as HTMLInputElement).checked)).toBe("false")
+        expect(screen.getByRole("checkbox", { name: "Coluna na lista de clientes" })).toBeTruthy()
+        unmount()
+        render(<CustomFieldFormDialog open onOpenChange={vi.fn()} source={null} field={field({ tipo: "texto", opcoes: [], preenchidoPor: "usuarios", colunaFonte: null, usos: { lista: false, filtro: false, funil: true } })} />)
+        const ligado = screen.getByRole("checkbox", { name: "Card do funil de vendas" })
+        expect(ligado.getAttribute("aria-checked") ?? String((ligado as HTMLInputElement).checked)).toBe("true")
+    })
+
+    it("produto e contato não oferecem o uso", () => {
+        const { unmount } = render(<CustomFieldFormDialog open onOpenChange={vi.fn()} source={null} entidade="produtos" />)
+        expect(screen.queryByRole("checkbox", { name: "Card do funil de vendas" })).toBeNull()
+        expect(screen.getByRole("checkbox", { name: "Coluna na lista de produtos" })).toBeTruthy()
+        unmount()
+        render(<CustomFieldFormDialog open onOpenChange={vi.fn()} source={null} entidade="contatos" />)
+        expect(screen.queryByRole("checkbox", { name: "Card do funil de vendas" })).toBeNull()
     })
 })

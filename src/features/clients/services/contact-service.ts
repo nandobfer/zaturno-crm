@@ -14,6 +14,7 @@ import type { ContactDto } from "../types"
 import { normalizePhone } from "../utils/phone"
 import { loggerFor } from "@/lib/logger"
 import { findScopedClient } from "./client-access"
+import { publishClientUpdated } from "./client-events"
 import { toContactDto } from "./client-service"
 import { assertCelularAvailable } from "./contact-phone-owner"
 
@@ -126,6 +127,7 @@ export async function addContactDetailed(ctx: CompanyContext, clientId: string, 
         acao: "CRIAR",
         depois: { clientId, ...snapshot(contact) },
     })
+    if (contact.principal) await publishClientUpdated(ctx, { clientId, filialId: client.filialId })
     return { contatos: await listContacts(ctx.companyId, client._id), contactId: String(contact._id), vinculado: false }
 }
 
@@ -145,6 +147,7 @@ async function linkUnidentified(ctx: CompanyContext, clientId: Types.ObjectId, c
     await linkContact(ctx, String(contact._id), { clientId: String(clientId) })
     await Contact.updateOne({ _id: contact._id, companyId: ctx.companyId }, { $set: { nome: input.nome, cargo: input.cargo }, _auditContext: createAuditContext(ctx.auth.authId) })
     if (input.principal) await ensureSinglePrincipal(ctx.companyId, clientId, contact._id)
+    if (input.principal) await publishClientUpdated(ctx, { clientId: String(clientId), filialId: contact.filialId })
     loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId }).info({ clientId: String(clientId), contactId: String(contact._id) }, "[clients] Contato não identificado vinculado ao cadastrar o número")
     return { contatos: await listContacts(ctx.companyId, clientId), contactId: String(contact._id), vinculado: true }
 }
@@ -155,6 +158,7 @@ async function restoreContact(ctx: CompanyContext, clientId: Types.ObjectId, con
     await Contact.updateOne({ _id: contact._id }, { $set: { arquivadoEm: null, nome: input.nome, cargo: input.cargo, principal }, _auditContext: createAuditContext(ctx.auth.authId) })
     if (principal) await ensureSinglePrincipal(ctx.companyId, clientId, contact._id)
     await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: "Contato", entidadeId: String(contact._id), acao: "ATUALIZAR", antes: { arquivadoEm: contact.arquivadoEm }, depois: { arquivadoEm: null, nome: input.nome, cargo: input.cargo } })
+    if (principal) await publishClientUpdated(ctx, { clientId: String(clientId), filialId: contact.filialId })
     return listContacts(ctx.companyId, clientId)
 }
 
@@ -190,6 +194,8 @@ export async function updateContact(ctx: CompanyContext, clientId: string, conta
     if (Object.keys(depois).length > 0) {
         await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: "Contato", entidadeId: contactId, acao: "ATUALIZAR", antes, depois })
     }
+    // O card do funil mostra o telefone do contato principal (ZC-46).
+    if ((current.principal && phoneChanged) || (input.principal && !current.principal)) await publishClientUpdated(ctx, { clientId, filialId: client.filialId })
     return listContacts(ctx.companyId, client._id)
 }
 
@@ -202,10 +208,12 @@ export async function removeContact(ctx: CompanyContext, clientId: string, conta
         await Contact.updateOne({ _id: current._id }, { $set: { arquivadoEm, principal: false }, _auditContext: createAuditContext(ctx.auth.authId) })
         if (current.principal) await ensureSinglePrincipal(ctx.companyId, client._id)
         await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: "Contato", entidadeId: contactId, acao: "ATUALIZAR", antes: { arquivadoEm: null }, depois: { arquivadoEm } })
+        if (current.principal) await publishClientUpdated(ctx, { clientId, filialId: client.filialId })
         return listContacts(ctx.companyId, client._id)
     }
     await Contact.deleteOne({ _id: current._id })
     if (current.principal) await ensureSinglePrincipal(ctx.companyId, client._id)
     await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: "Contato", entidadeId: contactId, acao: "EXCLUIR", antes: { clientId, ...snapshot(current) } })
+    if (current.principal) await publishClientUpdated(ctx, { clientId, filialId: client.filialId })
     return listContacts(ctx.companyId, client._id)
 }

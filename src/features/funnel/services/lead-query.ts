@@ -20,6 +20,8 @@ import { OUTCOME_KEYS, SALE_STAGE, isOpenStage, kanbanColumns } from "../board"
 import { getFunnelBoard } from "./funnel-board-service"
 import type { LeadListQuery } from "../schemas"
 import type { FunnelDto, LeadCardDto, LeadEventDto } from "../types"
+import { getVisibleCustomFields } from "@/features/custom-fields/services/custom-field-service"
+import type { CustomFieldDto, CustomFieldValue, CustomFieldValues } from "@/features/custom-fields/types"
 import { effectiveInterest } from "../utils/interest"
 import { findScopedLead, leadScopeFilter } from "./lead-access"
 
@@ -67,14 +69,33 @@ export async function buildLeadFilter(ctx: CompanyContext, query: LeadListQuery)
     return { $and: and }
 }
 
+/** Dados do cliente que o card mostra (ZC-46). */
+interface CardClient {
+    razaoSocial: string
+    documento: string | null
+    cidade: string | null
+    uf: string | null
+    /** Só as chaves dos campos do card, com valor. */
+    campos: CustomFieldValues
+}
+
+interface CardConversation {
+    id: string
+    ultimaMensagemEm: Date | null
+    janelaExpiraEm: Date | null
+}
+
 export interface CardContext {
-    clients: Map<string, string>
+    clients: Map<string, CardClient>
+    /** Telefone do contato principal de cada cliente (só com `clients.view`). */
+    phones: Map<string, string>
     /** Tags de perfil de compra de cada cliente (issue #4). */
     tags: Map<string, PurchaseTag[]>
     contacts: Map<string, { nome: string; celular: string | null }>
     /** Conversa por cliente (`client:{id}`) e por contato (`contact:{id}`). */
     names: Map<string, string>
-    conversations: Map<string, string>
+    conversations: Map<string, CardConversation>
+    campaignNames: Map<string, string>
     /** Soma das cotações abertas (valor do card nas colunas em andamento). */
     openTotals: Map<string, number>
     /** Total da cotação aceita mais recente: a conversão atual (lead reaberto e convertido de novo não soma a anterior). */
@@ -91,11 +112,13 @@ export function toCard(lead: ILead, cc: CardContext): LeadCardDto {
     const clientId = lead.clientId ? String(lead.clientId) : null
     const contactId = lead.contactId ? String(lead.contactId) : null
     const contact = contactId ? cc.contacts.get(contactId) : undefined
+    const client = clientId ? cc.clients.get(clientId) : undefined
+    const conversation = (clientId ? cc.conversations.get(`client:${clientId}`) : undefined) ?? (contactId ? cc.conversations.get(`contact:${contactId}`) : undefined)
     return {
         id,
         clientId,
         contactId,
-        razaoSocial: clientId ? (cc.clients.get(clientId) ?? "Cliente removido") : (contact?.nome ?? "Contato removido"),
+        razaoSocial: clientId ? (client?.razaoSocial ?? "Cliente removido") : (contact?.nome ?? "Contato removido"),
         tags: clientId ? (cc.tags.get(clientId) ?? []) : [],
         celular: clientId ? null : (contact?.celular ?? null),
         semCliente: !clientId,
@@ -116,16 +139,47 @@ export function toCard(lead: ILead, cc: CardContext): LeadCardDto {
         respondeu: Boolean(lead.respondeuEm),
         responsavelId: lead.responsavelId ? String(lead.responsavelId) : null,
         responsavelNome: lead.responsavelId ? (cc.names.get(String(lead.responsavelId)) ?? null) : null,
-        conversationId: (clientId ? cc.conversations.get(`client:${clientId}`) : undefined) ?? (contactId ? cc.conversations.get(`contact:${contactId}`) : undefined) ?? null,
+        conversationId: conversation?.id ?? null,
         filialId: lead.filialId ? String(lead.filialId) : null,
         campanhaOrigemId: lead.campanhaOrigemId ? String(lead.campanhaOrigemId) : null,
         campanhaEncerrada: lead.campanhaOrigemId ? cc.closedCampaigns.has(String(lead.campanhaOrigemId)) : false,
         motivoPerda: lead.motivoPerda ?? null,
         ultimaMovimentacaoEm: new Date(lead.ultimaMovimentacaoEm).toISOString(),
+        documento: client?.documento ?? null,
+        cidade: client?.cidade ?? null,
+        uf: client?.uf ?? null,
+        telefone: clientId ? (cc.phones.get(clientId) ?? null) : null,
+        campanhaNome: lead.campanhaOrigemId ? (cc.campaignNames.get(String(lead.campanhaOrigemId)) ?? null) : null,
+        ultimaMensagemEm: conversation?.ultimaMensagemEm?.toISOString() ?? null,
+        janelaExpiraEm: conversation?.janelaExpiraEm?.toISOString() ?? null,
+        camposFunil: client?.campos ?? {},
     }
 }
 
-export async function loadCardContext(companyId: string, leads: ILead[]): Promise<CardContext> {
+export interface CardContextOptions {
+    /** Campos personalizados do card (`usos.funil`) que a pessoa pode ver; vazio na Lista. */
+    fields?: readonly CustomFieldDto[]
+    /** Traz o telefone do contato principal do cliente (`clients.view`). */
+    contatos?: boolean
+}
+
+/** Campos do card do funil: os visíveis à pessoa (permissão do campo) com o uso "Card do funil" ligado. */
+export async function funnelCardFields(ctx: Pick<CompanyContext, "companyId" | "can">): Promise<CustomFieldDto[]> {
+    return (await getVisibleCustomFields(ctx, "clientes")).filter((def) => def.usos.funil)
+}
+
+/** Opções do card para quem lê: campos do card e telefone conforme as permissões. */
+export async function cardOptionsFor(ctx: CompanyContext): Promise<CardContextOptions> {
+    return { fields: await funnelCardFields(ctx), contatos: ctx.can("clients.view") }
+}
+
+const hasValue = (value: CustomFieldValue | undefined) => value !== undefined && value !== null && value !== "" && !(Array.isArray(value) && value.length === 0)
+
+const newer = (a: Date | null | undefined, b: Date | null | undefined) => (a ? new Date(a).getTime() : 0) > (b ? new Date(b).getTime() : -1)
+
+export async function loadCardContext(companyId: string, leads: ILead[], options: CardContextOptions = {}): Promise<CardContext> {
+    const fields = options.fields ?? []
+    const camposSelect = fields.map((def) => ` campos.${def.chave}`).join("")
     const clientIds = [...new Set(leads.filter((lead) => lead.clientId).map((lead) => String(lead.clientId)))].map((id) => new Types.ObjectId(id))
     const contactIds = [...new Set(leads.filter((lead) => !lead.clientId && lead.contactId).map((lead) => String(lead.contactId)))].map((id) => new Types.ObjectId(id))
     const leadIds = leads.map((lead) => lead._id)
@@ -134,14 +188,22 @@ export async function loadCardContext(companyId: string, leads: ILead[]): Promis
         ...(clientIds.length ? [{ clientId: { $in: clientIds } }] : []),
         ...(contactIds.length ? [{ contactId: { $in: contactIds } }] : []),
     ]
-    const [clients, contacts, names, conversations, quotes, campaigns] = await Promise.all([
+    // Uma consulta de contatos: os dos leads sem cliente e o principal de cada cliente (telefone do card).
+    const contactOr = [
+        ...(contactIds.length ? [{ _id: { $in: contactIds } }] : []),
+        ...(options.contatos && clientIds.length ? [{ clientId: { $in: clientIds }, principal: true, arquivadoEm: null }] : []),
+    ]
+    const [clients, contacts, names, conversations, quotes, campaigns, closedCampaigns] = await Promise.all([
         clientIds.length
-            ? Client.find({ companyId, _id: { $in: clientIds } }).select("_id razaoSocial filialId ultimaCompraEm primeiraCompraEm frequenciaCompra12mDias frequenciaCompra24mDias").lean()
+            ? Client.find({ companyId, _id: { $in: clientIds } })
+                  .select(`_id razaoSocial documento cidade uf filialId ultimaCompraEm primeiraCompraEm frequenciaCompra12mDias frequenciaCompra24mDias${camposSelect}`)
+                  .lean()
             : [],
-        contactIds.length ? Contact.find({ companyId, _id: { $in: contactIds } }).select("_id nome celular").lean() : [],
+        contactOr.length ? Contact.find({ companyId, $or: contactOr }).select("_id clientId nome celular telefone principal").lean() : [],
         userDisplayNames(leads.map((lead) => lead.responsavelId)),
-        conversationOr.length ? Conversation.find({ companyId, $or: conversationOr }).select("_id clientId contactId").lean() : [],
+        conversationOr.length ? Conversation.find({ companyId, $or: conversationOr }).select("_id clientId contactId ultimaMensagemEm janelaExpiraEm").lean() : [],
         leadIds.length ? Quote.find({ companyId, leadId: { $in: leadIds }, status: { $in: ["aberta", "aceita"] } }).select("leadId total status origem aceitaEm").lean() : [],
+        campaignIds.length ? Campaign.find({ companyId, _id: { $in: campaignIds } }).select("_id nome").lean() : [],
         campaignIds.length ? Campaign.find({ companyId, _id: { $in: campaignIds }, ...closedCampaignFilter() }).select("_id").lean() : [],
     ])
     // Tags de perfil: a situação de compra pela regra da filial do cliente e a configuração da empresa.
@@ -179,22 +241,53 @@ export async function loadCardContext(companyId: string, leads: ILead[]): Promis
         }
         if (quote.status === "aberta" && quote.origem === "agente") agentQuotes.add(key)
     }
+    // Conversa por cliente e por contato: a de mensagem mais recente (a empresa pode ter vários números).
+    const conversationMap = new Map<string, CardConversation>()
+    for (const conversation of conversations) {
+        const fact: CardConversation = {
+            id: String(conversation._id),
+            ultimaMensagemEm: conversation.ultimaMensagemEm ? new Date(conversation.ultimaMensagemEm) : null,
+            janelaExpiraEm: conversation.janelaExpiraEm ? new Date(conversation.janelaExpiraEm) : null,
+        }
+        const keys = [...(conversation.clientId ? [`client:${String(conversation.clientId)}`] : []), `contact:${String(conversation.contactId)}`]
+        for (const key of keys) {
+            const current = conversationMap.get(key)
+            if (!current || newer(fact.ultimaMensagemEm, current.ultimaMensagemEm)) conversationMap.set(key, fact)
+        }
+    }
+    const leadContactIds = new Set(contactIds.map(String))
+    const phones = new Map<string, string>()
+    for (const contact of contacts) {
+        const phone = contact.celular || contact.telefone
+        if (options.contatos && contact.clientId && contact.principal && phone) phones.set(String(contact.clientId), phone)
+    }
     return {
-        clients: new Map(clients.map((client) => [String(client._id), client.razaoSocial])),
-        tags,
-        contacts: new Map(contacts.map((contact) => [String(contact._id), { nome: contact.nome, celular: contact.celular ?? null }])),
-        names,
-        conversations: new Map(
-            conversations.flatMap((conversation) => [
-                ...(conversation.clientId ? [[`client:${String(conversation.clientId)}`, String(conversation._id)] as const] : []),
-                [`contact:${String(conversation.contactId)}`, String(conversation._id)] as const,
-            ]),
+        clients: new Map(
+            clients.map((client) => {
+                const valores = (client.campos ?? {}) as Record<string, CustomFieldValue>
+                return [
+                    String(client._id),
+                    {
+                        razaoSocial: client.razaoSocial,
+                        documento: client.documento ?? null,
+                        cidade: client.cidade || null,
+                        uf: client.uf || null,
+                        campos: Object.fromEntries(fields.filter((def) => hasValue(valores[def.chave])).map((def) => [def.chave, valores[def.chave]!])),
+                    },
+                ]
+            }),
         ),
+        phones,
+        tags,
+        contacts: new Map(contacts.filter((contact) => leadContactIds.has(String(contact._id))).map((contact) => [String(contact._id), { nome: contact.nome, celular: contact.celular ?? null }])),
+        names,
+        conversations: conversationMap,
+        campaignNames: new Map(campaigns.map((campaign) => [String(campaign._id), campaign.nome])),
         openTotals,
         acceptedTotals,
         openQuotes,
         agentQuotes,
-        closedCampaigns: new Set(campaigns.map((campaign) => String(campaign._id))),
+        closedCampaigns: new Set(closedCampaigns.map((campaign) => String(campaign._id))),
         now: new Date(),
     }
 }
@@ -235,7 +328,8 @@ export async function listFunnel(ctx: CompanyContext, query: LeadListQuery): Pro
     )
     const leads = stages.flatMap((stage) => stage.leads)
     const counts = new Map(stages.map((stage) => [stage.etapa, stage.count]))
-    const cc = await loadCardContext(ctx.companyId, leads)
+    const options = await cardOptionsFor(ctx)
+    const cc = await loadCardContext(ctx.companyId, leads, options)
     const cards = leads.map((lead) => toCard(lead, cc)).filter((card) => query.interesseMin === undefined || card.interesse >= query.interesseMin)
 
     const colunas: FunnelDto["colunas"] = Object.fromEntries(
@@ -249,12 +343,13 @@ export async function listFunnel(ctx: CompanyContext, query: LeadListQuery): Pro
         }),
     )
     const outcomes = (stage: string) => cards.filter((card) => card.etapa === stage).sort((a, b) => b.ultimaMovimentacaoEm.localeCompare(a.ultimaMovimentacaoEm))
-    return { colunas, desfechos: { perdido: outcomes("perdido"), opt_out: outcomes("opt_out") } }
+    const camposCard = (options.fields ?? []).map((def) => ({ chave: def.chave, rotulo: def.rotulo, tipo: def.tipo, colunaFonte: def.colunaFonte }))
+    return { colunas, desfechos: { perdido: outcomes("perdido"), opt_out: outcomes("opt_out") }, camposCard }
 }
 
 export async function getLeadCard(ctx: CompanyContext, leadId: string): Promise<LeadCardDto> {
     const lead = await findScopedLead(ctx, leadId)
-    return toCard(lead, await loadCardContext(ctx.companyId, [lead]))
+    return toCard(lead, await loadCardContext(ctx.companyId, [lead], await cardOptionsFor(ctx)))
 }
 
 /** Lead do cliente para a ficha: o ativo, senão o mais recente; `null` sem lead ou sem acesso. */
@@ -265,7 +360,7 @@ export async function getClientLead(ctx: CompanyContext, clientId: string): Prom
     const lead = ((await Lead.findOne({ ...filter, ...OPEN_LEAD_FILTER }).lean()) ??
         (await Lead.findOne(filter).sort({ ultimaMovimentacaoEm: -1 }).lean())) as ILead | null
     if (!lead) return null
-    return toCard(lead, await loadCardContext(ctx.companyId, [lead]))
+    return toCard(lead, await loadCardContext(ctx.companyId, [lead], await cardOptionsFor(ctx)))
 }
 
 export async function listLeadEvents(ctx: CompanyContext, leadId: string): Promise<LeadEventDto[]> {

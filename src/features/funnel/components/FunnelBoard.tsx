@@ -26,6 +26,7 @@ import { resolveDropTarget } from "../utils/drop-target"
 import { KANBAN_BOARD_CLASS, KANBAN_CARD_DRAG_CLASS, KANBAN_COLUMN_DRAG_CLASS, KANBAN_NEW_COLUMN_CLASS, kanbanCardDragStyle, kanbanColumnDragStyle } from "./board-layout"
 import { COLUMN_SORT_PREFIX, FunnelColumn } from "./FunnelColumn"
 import { LeadCardView, type LeadCardActions } from "./LeadCard"
+import { LeadCardDisplayProvider } from "./card/lead-card-display"
 
 interface FunnelBoardProps {
     /** Configuração do quadro da empresa (nomes, ordem, automações). */
@@ -44,6 +45,8 @@ interface FunnelBoardProps {
     onDeleteColumn: (column: FunnelColumnDto) => void
     onCreateAfter: (afterKey: string | null) => void
 }
+
+const NO_FIELDS: NonNullable<FunnelDto["camposCard"]> = []
 
 /** Detecção de colisão do Opex: colunas por centro, cards pela área do ponteiro. */
 const collisionDetection: CollisionDetection = (args) => {
@@ -119,59 +122,61 @@ export function FunnelBoard({ config, stages, board, canDrag, canConfigure, acti
     }
 
     return (
-        <DndContext sensors={sensors} collisionDetection={collisionDetection} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => (setActive(null), setDraggingColumn(null))}>
-            <div className={KANBAN_BOARD_CLASS} data-testid="funnel-columns">
-                <SortableContext items={stages.map((stage) => `${COLUMN_SORT_PREFIX}${stage.key}`)} strategy={horizontalListSortingStrategy}>
-                    {stages.map((stage, index) => (
-                        <FunnelColumn
-                            key={stage.key}
-                            board={config}
-                            column={stage}
-                            state={board.colunas[stage.key] ?? { cards: [], total: 0, emCotacao: 0 }}
-                            actionsFor={actionsFor}
-                            canDrag={canDrag}
-                            onCreate={onCreate}
-                            canConfigure={canConfigure}
-                            position={index}
-                            total={stages.length}
-                            onEdit={() => onEditColumn(stage)}
-                            onMove={(direction) => {
-                                const visible = stages.map((item) => item.key)
-                                const from = visible.indexOf(stage.key)
-                                const to = from + direction
-                                if (from === -1 || to < 0 || to >= visible.length) return
-                                onReorder(mergeVisibleOrder(config.ordem, arrayMove(visible, from, to)))
-                            }}
-                            onDelete={() => onDeleteColumn(stage)}
-                            onInsertAfter={() => onCreateAfter(stage.key)}
-                        />
-                    ))}
-                </SortableContext>
-                {canConfigure && (
-                    <motion.button
-                        type="button"
-                        whileHover={{ scale: 1.02 }}
-                        whileTap={{ scale: 0.98 }}
-                        onClick={() => onCreateAfter(null)}
-                        {...guideTarget("funil.nova-coluna")}
-                        className={KANBAN_NEW_COLUMN_CLASS}
-                    >
-                        <Plus className="h-4 w-4" aria-hidden /> Nova coluna
-                    </motion.button>
-                )}
-            </div>
-            <DragOverlay>
-                {active ? (
-                    <div className={KANBAN_CARD_DRAG_CLASS} style={kanbanCardDragStyle()}>
-                        <LeadCardView card={active} dragging />
-                    </div>
-                ) : null}
-                {draggingColumn ? (
-                    <div className={KANBAN_COLUMN_DRAG_CLASS} style={kanbanColumnDragStyle(config.colunas.find((item) => item.key === draggingColumn)?.cor)}>
-                        <p className="truncate text-xs font-semibold">{config.colunas.find((item) => item.key === draggingColumn)?.nome}</p>
-                    </div>
-                ) : null}
-            </DragOverlay>
-        </DndContext>
+        <LeadCardDisplayProvider fields={board.camposCard ?? NO_FIELDS}>
+            <DndContext sensors={sensors} collisionDetection={collisionDetection} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => (setActive(null), setDraggingColumn(null))}>
+                <div className={KANBAN_BOARD_CLASS} data-testid="funnel-columns">
+                    <SortableContext items={stages.map((stage) => `${COLUMN_SORT_PREFIX}${stage.key}`)} strategy={horizontalListSortingStrategy}>
+                        {stages.map((stage, index) => (
+                            <FunnelColumn
+                                key={stage.key}
+                                board={config}
+                                column={stage}
+                                state={board.colunas[stage.key] ?? { cards: [], total: 0, emCotacao: 0 }}
+                                actionsFor={actionsFor}
+                                canDrag={canDrag}
+                                onCreate={onCreate}
+                                canConfigure={canConfigure}
+                                position={index}
+                                total={stages.length}
+                                onEdit={() => onEditColumn(stage)}
+                                onMove={(direction) => {
+                                    const visible = stages.map((item) => item.key)
+                                    const from = visible.indexOf(stage.key)
+                                    const to = from + direction
+                                    if (from === -1 || to < 0 || to >= visible.length) return
+                                    onReorder(mergeVisibleOrder(config.ordem, arrayMove(visible, from, to)))
+                                }}
+                                onDelete={() => onDeleteColumn(stage)}
+                                onInsertAfter={() => onCreateAfter(stage.key)}
+                            />
+                        ))}
+                    </SortableContext>
+                    {canConfigure && (
+                        <motion.button
+                            type="button"
+                            whileHover={{ scale: 1.02 }}
+                            whileTap={{ scale: 0.98 }}
+                            onClick={() => onCreateAfter(null)}
+                            {...guideTarget("funil.nova-coluna")}
+                            className={KANBAN_NEW_COLUMN_CLASS}
+                        >
+                            <Plus className="h-4 w-4" aria-hidden /> Nova coluna
+                        </motion.button>
+                    )}
+                </div>
+                <DragOverlay>
+                    {active ? (
+                        <div className={KANBAN_CARD_DRAG_CLASS} style={kanbanCardDragStyle()}>
+                            <LeadCardView card={active} dragging />
+                        </div>
+                    ) : null}
+                    {draggingColumn ? (
+                        <div className={KANBAN_COLUMN_DRAG_CLASS} style={kanbanColumnDragStyle(config.colunas.find((item) => item.key === draggingColumn)?.cor)}>
+                            <p className="truncate text-xs font-semibold">{config.colunas.find((item) => item.key === draggingColumn)?.nome}</p>
+                        </div>
+                    ) : null}
+                </DragOverlay>
+            </DndContext>
+        </LeadCardDisplayProvider>
     )
 }

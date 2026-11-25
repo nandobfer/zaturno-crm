@@ -53,6 +53,15 @@ function previewCard(body: CreateLeadBody, display: { nome: string; celular: str
         campanhaEncerrada: false,
         motivoPerda: null,
         ultimaMovimentacaoEm: new Date().toISOString(),
+        // Dados do cliente e campos do card chegam com o card do servidor.
+        documento: null,
+        cidade: null,
+        uf: null,
+        telefone: null,
+        campanhaNome: null,
+        ultimaMensagemEm: null,
+        janelaExpiraEm: null,
+        camposFunil: {},
     }
 }
 

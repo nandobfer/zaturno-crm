@@ -54,17 +54,31 @@ export interface CustomFieldPresentation {
 
 export const DEFAULT_PRESENTATION: CustomFieldPresentation = { destaque: false, tom: "neutro", tempoDecorrido: false }
 
-/** Onde o campo aparece além da ficha: lista de clientes (coluna e filtro). Campanha e template não usam. */
-export const CUSTOM_FIELD_USES = ["lista", "filtro"] as const
+/**
+ * Onde o campo aparece além da ficha: lista de clientes (coluna e filtro) e card do kanban do funil
+ * (`funil`, só campo de cliente — ZC-46). Campanha e template não usam.
+ */
+export const CUSTOM_FIELD_USES = ["lista", "filtro", "funil"] as const
 export type CustomFieldUse = (typeof CUSTOM_FIELD_USES)[number]
 
-/** Usos de um campo novo: filtro ligado; coluna na lista, não (a lista ficaria larga). */
-export const DEFAULT_USES: Record<CustomFieldUse, boolean> = { lista: false, filtro: true }
+/** Usos de um campo novo: filtro ligado; coluna na lista e card do funil, não (a lista ficaria larga, o card alto). */
+export const DEFAULT_USES: Record<CustomFieldUse, boolean> = { lista: false, filtro: true, funil: false }
 
 export const CUSTOM_FIELD_USE_LABEL: Record<CustomFieldUse, string> = {
     lista: "Coluna na lista de clientes",
     filtro: "Filtro na lista de clientes",
+    funil: "Card do funil de vendas",
 }
+
+/** Entidades em que cada uso existe: o card do funil mostra só campos do cliente. */
+const USE_ENTITIES: Record<CustomFieldUse, readonly CustomFieldEntity[]> = {
+    lista: CUSTOM_FIELD_ENTITIES,
+    filtro: CUSTOM_FIELD_ENTITIES,
+    funil: ["clientes"],
+}
+
+/** O uso vale para a entidade? Fora dela, o valor é sempre gravado/lido como `false`. */
+export const usoDisponivel = (use: CustomFieldUse, entidade: CustomFieldEntity) => USE_ENTITIES[use].includes(entidade)
 
 export const CUSTOM_FIELD_LIMITS = {
     /** Campos ativos por entidade na empresa. */

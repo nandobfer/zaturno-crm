@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   branches: [] as Array<Record<string, unknown>>,
   source: vi.fn(),
   fields: vi.fn(),
+  publish: vi.fn(),
 }))
 
 const chain = (value: unknown) => {
@@ -29,6 +30,10 @@ vi.mock('@/features/users/services/company-members', () => ({
 }))
 vi.mock('@/features/data-sources/services/data-source-service', () => ({ getEntitySource: mocks.source }))
 vi.mock('@/features/custom-fields/services/custom-field-service', () => ({ getActiveCustomFields: mocks.fields }))
+vi.mock('@/lib/pusher/channels', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  return { ...actual, publishCompanyEvent: mocks.publish }
+})
 vi.mock('@/lib/db/models/Branch', () => ({
   Branch: { find: () => chain(mocks.branches) },
 }))
@@ -368,6 +373,18 @@ describe('POST /api/{slug}/clients/import', () => {
     expect(update.$set).not.toHaveProperty('optOut')
     expect(update.$set).not.toHaveProperty('vendedorId')
     expect(update.$setOnInsert.optOut).toBeNull()
+  })
+
+  it('card do funil (ZC-46): atualizar clientes existentes publica um client-updated, também na filial deles; só clientes novos, não', async () => {
+    const clientEvents = () => mocks.publish.mock.calls.map((call) => call[0] as Record<string, unknown>).filter((event) => event.event === 'client-updated')
+    await importRoute(request('http://x', [row()]), params)
+    expect(clientEvents()).toHaveLength(0)
+
+    mocks.publish.mockClear()
+    mocks.existing = [{ _id: 'c1', documento: '11222333000181', filialId: IDS.branch1 }]
+    await importRoute(request('http://x', [row()]), params)
+    expect(clientEvents()).toHaveLength(1)
+    expect(clientEvents()[0]).toMatchObject({ companyId: IDS.companyA, payload: {}, extraChannels: [expect.stringContaining(IDS.branch1)] })
   })
 
   it('importar nunca cria lead', async () => {
