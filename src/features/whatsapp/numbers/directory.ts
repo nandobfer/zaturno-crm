@@ -8,7 +8,7 @@ import { connectionStateOf, instanceTitle, WHATSAPP_WEB_DISCONNECTED, WHATSAPP_W
 import type { WhatsAppChannel, WhatsAppWebConnectionLabel } from "./channel"
 import { numberTitle } from "./title"
 import type { WhatsAppNumberOptionDto } from "./types"
-import { WHATSAPP_NUMBER_REQUIRED } from "./credentials"
+import { findCompanyNumberDoc, listActiveNumbers, resolveCompanyNumber, WHATSAPP_NUMBER_REQUIRED } from "./credentials"
 
 /**
  * Diretório dos números de envio da empresa (ZC-47): o ponto ÚNICO por onde passa um `whatsappNumberId`. O id é de um
@@ -17,7 +17,7 @@ import { WHATSAPP_NUMBER_REQUIRED } from "./credentials"
  */
 
 export type SendingNumber =
-    | { canal: "meta"; id: string; companyId: string; ativo: boolean; removido: false; titulo: string; number: IWhatsAppNumber }
+    | { canal: "meta"; id: string; companyId: string; ativo: boolean; removido: false; titulo: string; number: IWhatsAppNumber | null }
     | { canal: "web"; id: string; companyId: string; ativo: boolean; removido: boolean; conectada: boolean; titulo: string; instance: IWhatsAppWebInstance }
 
 const valid = (...ids: Array<string | null | undefined>) => ids.every((id) => Boolean(id) && Types.ObjectId.isValid(id!))
@@ -51,12 +51,24 @@ export async function findWebInstanceDoc(companyId: string, instanceId: string |
     }).lean()) as IWhatsAppWebInstance | null
 }
 
-/** Número de envio da empresa (Meta ou WhatsApp Web) pelo id; `null` se não existe ou é de outra empresa. */
+const metaSendingNumber = (companyId: string, doc: IWhatsAppNumber): SendingNumber => ({
+    canal: "meta",
+    id: String(doc._id),
+    companyId,
+    ativo: doc.ativo !== false,
+    removido: false,
+    titulo: numberTitle(doc),
+    number: doc,
+})
+
+/**
+ * Número de envio da empresa (Meta ou WhatsApp Web) pelo id; `null` se não existe ou é de outra empresa. A Meta é
+ * consultada pelo módulo de credenciais (o mesmo de antes da ZC-47); só sem número da Meta procura a instância.
+ */
 export async function findSendingNumber(companyId: string, numberId: string | null | undefined, options: { includeRemoved?: boolean } = {}): Promise<SendingNumber | null> {
     if (!valid(companyId, numberId)) return null
-    await dbConnect()
-    const meta = (await WhatsAppNumber.findOne({ _id: new Types.ObjectId(numberId!), companyId: new Types.ObjectId(companyId) }).lean()) as IWhatsAppNumber | null
-    if (meta) return { canal: "meta", id: String(meta._id), companyId, ativo: meta.ativo !== false, removido: false, titulo: numberTitle(meta), number: meta }
+    const meta = await findCompanyNumberDoc(companyId, numberId)
+    if (meta) return metaSendingNumber(companyId, meta)
     const instance = await findWebInstanceDoc(companyId, numberId, options)
     return instance ? webSendingNumber(instance) : null
 }
@@ -77,17 +89,43 @@ export type SendingResolution =
 export async function resolveSendingNumber(companyId: string, numberId: string | null | undefined, options: { canais?: readonly WhatsAppChannel[] } = {}): Promise<SendingResolution> {
     const canais = options.canais ?? ["meta", "web"]
     if (numberId) {
-        const number = await findSendingNumber(companyId, numberId)
-        if (!number) return { ok: false, reason: "not_found" }
-        if (!canais.includes(number.canal)) return { ok: false, reason: "channel" }
+        // Meta: a mesma resolução de sempre (`resolveCompanyNumber`); id que não é da Meta pode ser de uma instância.
+        if (canais.includes("meta")) {
+            const meta = await resolveCompanyNumber(companyId, numberId)
+            if (meta.ok) return { ok: true, number: { canal: "meta", id: meta.number.id, companyId, ativo: true, removido: false, titulo: meta.number.displayPhoneNumber ?? meta.number.id, number: null } }
+            if (meta.reason !== "not_found") return { ok: false, reason: meta.reason === "inactive" ? "inactive" : "not_configured" }
+        } else if (await findCompanyNumberDoc(companyId, numberId)) {
+            return { ok: false, reason: "channel" }
+        }
+        const instance = await findWebInstanceDoc(companyId, numberId)
+        if (!instance) return { ok: false, reason: "not_found" }
+        if (!canais.includes("web")) return { ok: false, reason: "channel" }
+        const number = webSendingNumber(instance)
         if (!number.ativo) return { ok: false, reason: "inactive" }
         if (number.canal === "web" && !number.conectada) return { ok: false, reason: "disconnected" }
         return { ok: true, number }
     }
-    const usable = (await listSendingNumbers(companyId, { canais })).filter((item) => item.ativo && (item.canal !== "web" || item.conectada))
+    const [metas, instances] = await Promise.all([
+        canais.includes("meta") ? listActiveNumbers(companyId) : Promise.resolve([] as IWhatsAppNumber[]),
+        canais.includes("web") ? listWebInstances(companyId) : Promise.resolve([] as IWhatsAppWebInstance[]),
+    ])
+    const usable = [...metas.map((doc) => metaSendingNumber(companyId, doc)), ...instances.map(webSendingNumber)].filter((item) => item.ativo && (item.canal !== "web" || item.conectada))
     if (usable.length === 0) return { ok: false, reason: "not_configured" }
     if (usable.length > 1) return { ok: false, reason: "required" }
-    return { ok: true, number: usable[0]! }
+    const only = usable[0]!
+    if (only.canal === "meta") {
+        // O único número (da Meta) passa pela mesma resolução de antes da ZC-47 (o único ativo, com credenciais legíveis).
+        const meta = await resolveCompanyNumber(companyId)
+        return meta.ok ? { ok: true, number: { ...only, id: meta.number.id } } : { ok: false, reason: "not_configured" }
+    }
+    return { ok: true, number: only }
+}
+
+/** Instâncias de WhatsApp Web da empresa (fora as removidas), da mais antiga à mais nova. */
+async function listWebInstances(companyId: string): Promise<IWhatsAppWebInstance[]> {
+    if (!Types.ObjectId.isValid(companyId)) return []
+    await dbConnect()
+    return (await WhatsAppWebInstance.find({ companyId: new Types.ObjectId(companyId), removidaEm: null }).sort({ createdAt: 1 }).lean()) as IWhatsAppWebInstance[]
 }
 
 /** `resolveSendingNumber` que lança o erro de domínio de cada motivo (telas e rotas). */
@@ -115,17 +153,15 @@ export async function listSendingNumbers(companyId: string, options: { canais?: 
     const id = new Types.ObjectId(companyId)
     const [metas, instances] = await Promise.all([
         canais.includes("meta") ? (WhatsAppNumber.find({ companyId: id }).sort({ createdAt: 1 }).lean() as Promise<IWhatsAppNumber[]>) : Promise.resolve([] as IWhatsAppNumber[]),
-        canais.includes("web") ? (WhatsAppWebInstance.find({ companyId: id, removidaEm: null }).sort({ createdAt: 1 }).lean() as Promise<IWhatsAppWebInstance[]>) : Promise.resolve([] as IWhatsAppWebInstance[]),
+        canais.includes("web") ? listWebInstances(companyId) : Promise.resolve([] as IWhatsAppWebInstance[]),
     ])
-    return [
-        ...metas.map((number): SendingNumber => ({ canal: "meta", id: String(number._id), companyId, ativo: number.ativo !== false, removido: false, titulo: numberTitle(number), number })),
-        ...instances.map(webSendingNumber),
-    ]
+    return [...metas.map((number) => metaSendingNumber(companyId, number)), ...instances.map(webSendingNumber)]
 }
 
 export function toSendingOption(item: SendingNumber): WhatsAppNumberOptionDto {
     if (item.canal === "meta") {
         const doc = item.number
+        if (!doc) return { id: item.id, titulo: item.titulo, verifiedName: null, displayPhoneNumber: null, wabaId: null, situacao: "conectada", ativo: item.ativo, canal: "meta", conexao: null, selecionavel: item.ativo }
         return {
             id: item.id,
             titulo: item.titulo,

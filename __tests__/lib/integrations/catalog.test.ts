@@ -16,7 +16,7 @@ import { KEY_RING_INTEGRATION_IDS } from '@/lib/integrations/key-ring'
 
 describe('catálogo de integrações do CRM', () => {
   it('traz exatamente as integrações ativas do CRM (cópia do Smart Desk)', () => {
-    expect([...INTEGRATION_IDS]).toEqual(['auth', 'pusher', 'smtp', 'storage_s3', 'crm_api', 'crons', 'cep', 'ai', 'ai_gemini', 'ai_openai', 'ai_anthropic', 'ai_opencode_go', 'ai_deepseek', 'ai_command_code', 'ai_vercel_gateway', 'ai_jev', 'atendimento', 'engramind', 'tema', 'meta', 'planos', 'termos', 'landing', 'guides', 'pagamentos'])
+    expect([...INTEGRATION_IDS]).toEqual(['auth', 'pusher', 'smtp', 'storage_s3', 'crm_api', 'crons', 'cep', 'ai', 'ai_gemini', 'ai_openai', 'ai_anthropic', 'ai_opencode_go', 'ai_deepseek', 'ai_command_code', 'ai_vercel_gateway', 'ai_jev', 'atendimento', 'engramind', 'tema', 'meta', 'evolution', 'planos', 'termos', 'landing', 'guides', 'pagamentos'])
     // "Agentes" saiu de "Em desenvolvimento": virou a integração "Inteligência artificial" (Agente Vendedor).
     expect(IN_DEVELOPMENT_INTEGRATIONS.map((item) => item.id)).toEqual([])
   })
@@ -63,6 +63,16 @@ describe('catálogo de integrações do CRM', () => {
     expect([def.viewKey, def.editKey, def.exploreKey]).toEqual(['integrations.meta.view', 'integrations.meta.edit', 'integrations.meta.explore'])
   })
 
+  it('Evolution API (ZC-47): endereço do servidor, endereço do Zaturno para os eventos e a chave global, sem API para explorar', () => {
+    const def = getIntegrationDef('evolution')
+    expect(def.publicFields.map((field) => [field.key, field.kind, field.required ?? false])).toEqual([
+      ['serverUrl', 'url', true],
+      ['webhookBaseUrl', 'url', false],
+    ])
+    expect(def.secretFields.map((field) => [field.key, field.required ?? false])).toEqual([['apiKey', true]])
+    expect([def.viewKey, def.editKey, def.exploreKey]).toEqual(['integrations.evolution.view', 'integrations.evolution.edit', undefined])
+  })
+
   it('os provedores de IA são integrações-filhas de "Inteligência artificial"', () => {
     for (const id of ['ai_gemini', 'ai_openai', 'ai_anthropic', 'ai_opencode_go', 'ai_deepseek', 'ai_command_code', 'ai_vercel_gateway', 'ai_jev'] as const) expect(getIntegrationDef(id)?.parent).toBe('ai')
     expect(getIntegrationDef('ai')?.parent).toBeUndefined()
@@ -81,9 +91,9 @@ describe('catálogo de integrações do CRM', () => {
     expect([...AI_TABS]).toEqual(['provedores', 'agente-vendedor', 'agente-classificador', 'assistente', 'resumo', 'transcricao', 'leitura-documentos'])
   })
 
-  it('cada integração tem visualizar, editar e explorar no catálogo, exigindo a visualização (Tema, Planos, Termos, Landing Page, Guias e Pagamentos não têm API para explorar)', () => {
+  it('cada integração tem visualizar, editar e explorar no catálogo, exigindo a visualização (Tema, Evolution API, Planos, Termos, Landing Page, Guias e Pagamentos não têm API para explorar)', () => {
     for (const def of INTEGRATIONS) {
-      if (['tema', 'planos', 'termos', 'landing', 'guides', 'pagamentos'].includes(def.id)) expect(def.exploreKey).toBeUndefined()
+      if (['tema', 'evolution', 'planos', 'termos', 'landing', 'guides', 'pagamentos'].includes(def.id)) expect(def.exploreKey).toBeUndefined()
       else expect(def.exploreKey, def.id).toMatch(/^integrations\.[a-z0-9_]+\.explore$/)
       for (const key of [def.viewKey, def.editKey, def.exploreKey].filter((key) => key !== undefined)) expect(catalog.isKnownKey(key), key).toBe(true)
       expect(catalog.requiredViewFor(def.editKey)).toBe(def.viewKey)

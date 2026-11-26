@@ -48,7 +48,7 @@ const axiosError = (status: number, body: Record<string, unknown>) =>
 
 const BASE = '/orbita/settings/whatsapp/numbers'
 
-function renderTab(secao: string | null = 'numeros', query = '') {
+function renderTab(secao: string | null = 'meta', query = '') {
   tabRouter.reset(`/orbita/configuracoes/whatsapp${secao ? `/${secao}` : ''}${query}`)
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
@@ -63,6 +63,7 @@ function mockGet(numbers: WhatsAppNumberDto[]) {
   mocks.get.mockImplementation(async (url: string, config?: { params?: { numero?: string } }) => {
     if (url === BASE) return ok({ numbers })
     if (url === '/orbita/settings/whatsapp/templates') return ok(config?.params?.numero === 'n2' ? TEMPLATES_N2 : TEMPLATES)
+    if (url === '/orbita/settings/whatsapp/web/instances') return ok({ instances: [], disponivel: true, uso: { item: { feature: 'instancias_whatsapp_web', label: 'Instâncias de WhatsApp Web', limite: null, usado: 0, janela: null }, limiares: { alerta: 80, critico: 100 } } })
     throw new Error(`GET inesperado: ${url}`)
   })
 }
@@ -254,22 +255,48 @@ describe('aba WhatsApp — templates', () => {
 
   it('trocar de sub-aba navega para o caminho dela (ZC-27)', async () => {
     mockGet([NUMBER])
-    renderTab('numeros')
+    renderTab('meta')
     fireEvent.click(await screen.findByRole('tab', { name: /Templates/ }))
     expect(tabRouter.push).toHaveBeenCalledWith('/orbita/configuracoes/whatsapp/templates')
     expect(await screen.findByText('oferta_semana')).toBeTruthy()
   })
 
-  it('Templates sem número ativo, ou o caminho antigo /numero, redirecionam para Números da empresa; ?aba=templates vai para Templates', async () => {
+  it('Templates sem número ativo, ou o caminho antigo /numero, redirecionam para Números da empresa (/meta); ?aba=templates vai para Templates', async () => {
     mockGet([{ ...NUMBER, ativo: false }])
     renderTab('templates')
-    await waitFor(() => expect(tabRouter.replace).toHaveBeenCalledWith('/orbita/configuracoes/whatsapp/numeros'))
+    await waitFor(() => expect(tabRouter.replace).toHaveBeenCalledWith('/orbita/configuracoes/whatsapp/meta'))
     cleanup()
     mockGet([NUMBER])
     renderTab('numero')
-    await waitFor(() => expect(tabRouter.replace).toHaveBeenCalledWith('/orbita/configuracoes/whatsapp/numeros'))
+    await waitFor(() => expect(tabRouter.replace).toHaveBeenCalledWith('/orbita/configuracoes/whatsapp/meta'))
     cleanup()
     renderTab(null, '?aba=templates')
     await waitFor(() => expect(tabRouter.replace).toHaveBeenCalledWith('/orbita/configuracoes/whatsapp/templates'))
+  })
+
+  it('R1 (ZC-47): /whatsapp e /numeros levam a /meta; Templates e Custos ficam dentro da aba Meta API; WhatsApp Web em /web', async () => {
+    mockGet([NUMBER])
+    renderTab(null)
+    await waitFor(() => expect(tabRouter.replace).toHaveBeenCalledWith('/orbita/configuracoes/whatsapp/meta'))
+    cleanup()
+    renderTab('numeros')
+    await waitFor(() => expect(tabRouter.replace).toHaveBeenCalledWith('/orbita/configuracoes/whatsapp/meta'))
+    cleanup()
+    for (const sub of ['templates', 'custos']) {
+      renderTab(sub)
+      const channel = await screen.findByRole('tab', { name: /Meta API/ })
+      expect(channel.getAttribute('aria-selected')).toBe('true')
+      expect(screen.getByRole('tab', { name: /WhatsApp Web/ }).getAttribute('aria-selected')).toBe('false')
+      expect(screen.getByRole('tab', { name: /Números da empresa/ })).toBeTruthy()
+      cleanup()
+    }
+    renderTab('meta')
+    fireEvent.click(await screen.findByRole('tab', { name: /WhatsApp Web/ }))
+    expect(tabRouter.push).toHaveBeenCalledWith('/orbita/configuracoes/whatsapp/web')
+    cleanup()
+    renderTab('web')
+    expect((await screen.findByRole('tab', { name: /WhatsApp Web/ })).getAttribute('aria-selected')).toBe('true')
+    expect(await screen.findByText('Nenhuma instância de WhatsApp Web')).toBeTruthy()
+    expect(screen.queryByRole('tab', { name: /Números da empresa/ })).toBeNull()
   })
 })

@@ -24,13 +24,14 @@ const chain = (value: unknown) => {
   return query
 }
 
+vi.mock('@/lib/db/models/WhatsAppWebInstance', async () => (await import('../../helpers/whatsapp-web')).noWebInstancesMock())
 vi.mock('@/features/whatsapp/costs/spend-guard', () => ({ assertSpendAllows: vi.fn(async () => undefined), checkSpendGuard: vi.fn(async () => ({ allowed: true })) }))
 vi.mock('@/features/clients/services/client-contact', () => ({ touchClientContact: vi.fn(async () => undefined) }))
 vi.mock('@/lib/auth/server', () => ({ requireCompany: mocks.requireCompany }))
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), warn: vi.fn() }) }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/storage/s3', () => ({ getFileUrl: mocks.getFileUrl, getUploadUrl: mocks.getUploadUrl, uploadFile: mocks.uploadFile }))
-vi.mock('@/features/whatsapp/numbers/credentials', () => ({ loadNumber: mocks.loadCompanyNumber }))
+vi.mock('@/features/whatsapp/numbers/credentials', () => ({ loadNumber: mocks.loadCompanyNumber, findCompanyNumberDoc: async () => null }))
 // Número da conversa ativo (ZC-37): o bloqueio por número tem teste próprio em conversations.test.ts.
 vi.mock('@/features/conversations/services/conversation-number', () => ({ assertConversationNumberUsable: vi.fn(async () => undefined) }))
 vi.mock('@/features/whatsapp/meta/media-download', () => ({ downloadMetaMedia: mocks.downloadMetaMedia }))

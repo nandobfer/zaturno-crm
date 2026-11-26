@@ -1,6 +1,6 @@
 import { ok } from "@/lib/api/responses"
 import { withCompanyRoute } from "@/lib/auth/company-route"
-import { listSendingOptions } from "@/features/whatsapp/numbers/directory"
+import { listNumberOptions } from "@/features/whatsapp/numbers/number-service"
 import { WHATSAPP_NUMBER_PICKER_PERMISSIONS } from "@/features/whatsapp/numbers/constants"
 import type { WhatsAppChannel } from "@/features/whatsapp/numbers/channel"
 
@@ -18,7 +18,7 @@ export const GET = withCompanyRoute(
         const params = new URL(req.url).searchParams
         const canal = params.get("canal")
         const canais: WhatsAppChannel[] | undefined = canal === "meta" || canal === "web" ? [canal] : undefined
-        return ok({ numbers: await listSendingOptions(ctx.companyId, { canais, includeInactive: params.get("todos") === "true" }) })
+        return ok({ numbers: await listNumberOptions(ctx.companyId, { includeInactive: params.get("todos") === "true", ...(canais ? { canais } : {}) }) })
     },
     { anyPermission: WHATSAPP_NUMBER_PICKER_PERMISSIONS },
 )

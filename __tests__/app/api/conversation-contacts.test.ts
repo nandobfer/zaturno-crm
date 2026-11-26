@@ -14,6 +14,7 @@ const chain = (value: unknown) => {
   return query
 }
 
+vi.mock('@/lib/db/models/WhatsAppWebInstance', async () => (await import('../../helpers/whatsapp-web')).noWebInstancesMock())
 vi.mock('@/lib/auth/server', () => ({ requireCompany: mocks.requireCompany }))
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), warn: vi.fn() }) }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
@@ -21,6 +22,8 @@ vi.mock('@/features/users/services/user-display-names', () => ({ userDisplayName
 // ZC-37: a nova conversa resolve o número de envio; aqui só a regra de cada contato importa.
 vi.mock('@/features/whatsapp/numbers/credentials', () => ({
   resolveCompanyNumber: vi.fn(async (_companyId: string, numberId?: string | null) => ({ ok: true, number: { id: numberId ?? 'd0d0d0d0d0d0d0d0d0d0d0d0' } })),
+  listActiveNumbers: vi.fn(async () => [{ _id: 'd0d0d0d0d0d0d0d0d0d0d0d0', ativo: true }]),
+  findCompanyNumberDoc: vi.fn(async () => null),
 }))
 vi.mock('@/lib/db/models/Client', () => ({ Client: { findOne: () => chain(mocks.client()) } }))
 vi.mock('@/lib/db/models/Contact', () => ({ Contact: { find: () => chain(mocks.contacts) } }))

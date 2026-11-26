@@ -25,6 +25,8 @@ import type { NumberActiveFormData, ReadReceiptFormData, WhatsAppNumberFormData 
 import { numberTitle } from "./title"
 import { withNumberPlanSlot } from "./plan-slot"
 import type { WhatsAppNumberDto, WhatsAppNumberOptionDto } from "./types"
+import type { WhatsAppChannel } from "./channel"
+import { listSendingOptions } from "./directory"
 
 /**
  * Números de WhatsApp da empresa (Configurações › WhatsApp, ZC-37). A empresa cadastra vários números,
@@ -145,10 +147,12 @@ export async function getCompanyNumber(ctx: CompanyContext, numberId: string): P
     return toNumberDto(await loadDoc(ctx.companyId, numberId))
 }
 
-/** Opções para escolher o número de envio (só ativos, por padrão). Sem permissão própria: quem escolhe já passou pela da tela. */
-export async function listNumberOptions(companyId: string, options: { includeInactive?: boolean } = {}): Promise<WhatsAppNumberOptionDto[]> {
-    const docs = orderedNumbers(await companyDocs(companyId))
-    return docs.filter((doc) => options.includeInactive || doc.ativo !== false).map(toNumberOption)
+/**
+ * Opções para escolher o número de envio (só ativos, por padrão). Sem permissão própria: quem escolhe já passou pela da
+ * tela. ZC-47: números da Meta e instâncias de WhatsApp Web, pelo diretório; `canais` filtra (campanhas: só a Meta).
+ */
+export async function listNumberOptions(companyId: string, options: { includeInactive?: boolean; canais?: readonly WhatsAppChannel[] } = {}): Promise<WhatsAppNumberOptionDto[]> {
+    return listSendingOptions(companyId, options)
 }
 
 function rejectWith(failure: ValidationFailure): never {

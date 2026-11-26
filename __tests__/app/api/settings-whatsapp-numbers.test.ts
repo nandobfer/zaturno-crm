@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   listNumberOptions: vi.fn(),
 }))
 
+vi.mock('@/lib/db/models/WhatsAppWebInstance', async () => (await import('../../helpers/whatsapp-web')).noWebInstancesMock())
 vi.mock('@/lib/auth/server', () => ({ requireCompany: mocks.requireCompany }))
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn(), logAuditAction: vi.fn(), AcaoAuditoria: {} }))
@@ -138,5 +139,8 @@ describe('GET /api/{slug}/whatsapp-numbers (seletores de número)', () => {
     expect(mocks.listNumberOptions).toHaveBeenLastCalledWith(expect.any(String), { includeInactive: false })
     await OPTIONS(new NextRequest('http://x/api/acme/whatsapp-numbers?todos=true'), params)
     expect(mocks.listNumberOptions).toHaveBeenLastCalledWith(expect.any(String), { includeInactive: true })
+    // ZC-47: campanhas pedem só os números da Meta API.
+    await OPTIONS(new NextRequest('http://x/api/acme/whatsapp-numbers?canal=meta'), params)
+    expect(mocks.listNumberOptions).toHaveBeenLastCalledWith(expect.any(String), { includeInactive: false, canais: ['meta'] })
   })
 })

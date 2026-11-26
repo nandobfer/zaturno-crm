@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   clients: [] as Array<Record<string, unknown>>,
   contacts: [] as StartContactDto[],
   submit: vi.fn(),
+  openWeb: vi.fn(),
   templateData: { issues: [] as string[], body: null as unknown },
   numbers: [] as Array<Record<string, unknown>>,
   startContactsNumber: vi.fn(),
@@ -32,6 +33,8 @@ vi.mock('@/features/clients/hooks/useClients', () => ({
 }))
 vi.mock('@/features/whatsapp/numbers/hooks/useWhatsAppNumberOptions', () => ({ useWhatsAppNumberOptions: () => ({ data: mocks.numbers, isLoading: false }) }))
 vi.mock('@/features/conversations/hooks/useSubmitNewConversation', () => ({ useSubmitNewConversation: () => ({ mutate: mocks.submit, isPending: false }) }))
+// ZC-47: pelo WhatsApp Web a conversa abre direto (sem template).
+vi.mock('@/features/conversations/hooks/useOpenWebConversation', () => ({ useOpenWebConversation: () => ({ mutate: mocks.openWeb, isPending: false }) }))
 vi.mock('@/features/conversations/hooks/useNewConversationData', () => ({
   useNewConversationTemplate: () => mocks.templateData,
   useStartContacts: (_clientId: string, numberId: string | null) => (mocks.startContactsNumber(numberId), { data: { clientId: 'c1', clientOptOut: false, contatos: mocks.contacts }, isLoading: false, isError: false, isFetching: false, refetch: vi.fn() }),
