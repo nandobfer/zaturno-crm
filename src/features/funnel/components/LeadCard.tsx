@@ -11,7 +11,7 @@ import type { LeadCardDto } from "../types"
 import { InterestFlames } from "@/components/crm/interest-flames"
 import { PurchaseTags } from "@/features/clients/components/PurchaseTags"
 import { KANBAN_CARD_CLASS } from "./board-layout"
-import { AgentQuoteBadge, LeadMoreActions } from "./LeadBadges"
+import { AgentQuoteBadge, canBeDisqualified, DisqualifiedBadge, LeadMoreActions } from "./LeadBadges"
 import { LeadCardCustomFields } from "./card/LeadCardCustomFields"
 import { LeadCardFooter } from "./card/LeadCardFooter"
 import { LeadCardCampaign, LeadCardIdentity } from "./card/LeadCardIdentity"
@@ -29,6 +29,8 @@ export interface LeadCardActions {
     onOpen: () => void
     onOpenChat: () => void
     onMarkLost: () => void
+    /** Desqualificar lead do Agente Garimpeiro (ZC-50); ausente sem permissão. */
+    onDisqualify?: () => void
 }
 
 interface LeadCardViewProps {
@@ -75,9 +77,10 @@ export function LeadCardView({ card, actions, dragging, handleProps }: LeadCardV
                 <h4 className="line-clamp-2 min-w-0 flex-1 text-sm font-semibold leading-[1.3] transition-colors group-hover:text-primary" title={card.razaoSocial}>
                     {card.razaoSocial}
                 </h4>
-                {actions && <LeadMoreActions etapa={card.etapa} canMarkLost={actions.canMarkLost} onMarkLost={actions.onMarkLost} />}
+                {actions && <LeadMoreActions etapa={card.etapa} canMarkLost={actions.canMarkLost} onMarkLost={actions.onMarkLost} onDisqualify={canBeDisqualified(card) ? actions.onDisqualify : undefined} />}
             </div>
             <LeadCardIdentity card={card} />
+            {card.garimpagem?.desqualificacao && <DisqualifiedBadge texto={card.garimpagem.desqualificacao.texto} />}
             <div className="flex flex-wrap items-center gap-1.5">
                 <InterestFlames value={card.interesse} />
                 <PurchaseTags tags={card.tags ?? []} max={2} />

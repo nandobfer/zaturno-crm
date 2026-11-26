@@ -15,6 +15,8 @@ import { useAssignLeads, useMoveLead, useSetInterest } from "@/features/funnel/h
 import { useJustifiedMove } from "@/features/funnel/hooks/useJustifiedMove"
 import { useQuoteMoveGuard, type QuoteMoveExtra } from "@/features/funnel/hooks/useQuoteMoveGuard"
 import { QuoteMoveDialogs } from "@/features/funnel/components/quotes/QuoteMoveDialogs"
+import { canBeDisqualified, DisqualifiedBadge } from "@/features/funnel/components/LeadBadges"
+import { DisqualifyDialog } from "@/features/garimpeiro/components/DisqualifyDialog"
 
 /** Etapa do lead na ficha: regra da etapa, interesse, responsável e próximas ações. */
 export function StageSection({ lead, onChanged }: { lead: LeadCardDto | null; onChanged: () => void }) {
@@ -33,6 +35,7 @@ export function StageSection({ lead, onChanged }: { lead: LeadCardDto | null; on
     const assign = useAssignLeads()
     const interest = useSetInterest()
     const [losing, setLosing] = useState(false)
+    const [disqualifying, setDisqualifying] = useState(false)
 
     if (!lead) {
         return (
@@ -66,6 +69,7 @@ export function StageSection({ lead, onChanged }: { lead: LeadCardDto | null; on
             </div>
             <p className="text-xs text-muted-foreground">{column?.descricao ?? "Esta coluna não existe mais no funil da empresa."}</p>
             {lead.motivoPerda && <p className="text-xs">Motivo da perda: {lead.motivoPerda}</p>}
+            {lead.garimpagem?.desqualificacao && <DisqualifiedBadge texto={lead.garimpagem.desqualificacao.texto} />}
             <div className="flex flex-wrap items-center gap-4 text-sm">
                 <span className="flex items-center gap-2">
                     Interesse
@@ -93,6 +97,11 @@ export function StageSection({ lead, onChanged }: { lead: LeadCardDto | null; on
                         Marcar como perdido
                     </Button>
                 )}
+                {canBeDisqualified(lead) && (can("funnel.move") || can("funnel.mark_lost")) && (
+                    <Button size="sm" iconBefore="ban" onClick={() => setDisqualifying(true)}>
+                        Desqualificar
+                    </Button>
+                )}
                 {reopen && can("funnel.reopen") && (
                     <Button size="sm" iconBefore="rotate-ccw" onClick={() => advance(reopen)}>
                         Reabrir em {stageLabel(reopen)}
@@ -101,6 +110,13 @@ export function StageSection({ lead, onChanged }: { lead: LeadCardDto | null; on
             </div>
             <MoveJustificationDialog pending={justification.pending} onCancel={justification.cancel} onConfirm={justification.confirm} />
             <QuoteMoveDialogs guard={quoteGuard} />
+            <DisqualifyDialog
+                lead={disqualifying ? { id: lead.id, nome: "Este cliente" } : null}
+                onClose={() => {
+                    setDisqualifying(false)
+                    onChanged()
+                }}
+            />
             <LostReasonDialog
                 leadName={losing ? "Este cliente" : null}
                 onOpenChange={(open) => !open && setLosing(false)}

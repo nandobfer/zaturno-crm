@@ -112,6 +112,15 @@ export interface GarimpeiroRunsPageDto {
     pageSize: number
 }
 
+/** Opções do diálogo "Desqualificar" no funil. */
+export interface GarimpeiroDisqualifyOptionsDto {
+    acao: DisqualifyAction
+    /** Coluna de "Mover" (o arrastar para ela abre o diálogo); `null` nas outras ações. */
+    coluna: string | null
+    aviso: string | null
+    motivos: Array<{ id: string; texto: string; barradas: number }>
+}
+
 /** Lead garimpado no DTO do funil (card e ficha). */
 export interface LeadGarimpagemDto {
     runId: string

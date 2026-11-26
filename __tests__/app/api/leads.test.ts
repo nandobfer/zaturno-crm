@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   recordAudit: vi.fn(),
   publish: vi.fn(),
   isMember: vi.fn(),
+  garimpeiroSettings: vi.fn(),
 }))
 
 const chain = (value: unknown) => {
@@ -39,6 +40,7 @@ vi.mock('@/lib/pusher/channels', () => ({ publishCompanyEvent: mocks.publish, us
 vi.mock('@/features/users/services/company-members', () => ({ isCompanyMember: mocks.isMember, memberNames: vi.fn(async () => new Map()) }))
 vi.mock('@/features/funnel/services/lead-query', () => ({ getLeadCard: vi.fn(async (_ctx: unknown, id: string) => ({ id })) }))
 vi.mock('@/lib/db/models/LeadEvent', () => ({ LeadEvent: { create: mocks.leadEventCreate } }))
+vi.mock('@/features/garimpeiro/services/settings-store', () => ({ loadGarimpeiroSettings: mocks.garimpeiroSettings }))
 vi.mock('@/lib/db/models/Quote', () => ({
   Quote: {
     updateMany: mocks.quoteUpdateMany,
@@ -127,6 +129,24 @@ describe('PATCH /api/{slug}/leads/{id}/move', () => {
     expect(mocks.leadEventCreate).toHaveBeenCalledWith(expect.objectContaining({ tipo: 'etapa', de: 'lead', para: 'venda_quente', caminho: 'arrastar', companyId: IDS.companyA }))
     expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ acao: 'MOVER', entidade: 'Lead', companyId: IDS.companyA }))
     expect(mocks.publish).toHaveBeenCalledWith(expect.objectContaining({ event: 'lead-moved', filialId: IDS.branch1 }))
+  })
+
+  it('lead garimpado na coluna de "Mover" da desqualificação pela rota comum → 422 pedindo o motivo (ZC-50)', async () => {
+    mocks.requireCompany.mockResolvedValue(companyCtx(['gerente']))
+    mocks.garimpeiroSettings.mockResolvedValue({ desqualificacao: { acao: 'mover', coluna: 'venda_quente' } })
+    mocks.lead.findOne.mockReturnValue(lead({ garimpagem: { runId: 'r1', em: new Date(), desqualificacao: null } }))
+    const res = await moveRoute(patch({ etapa: 'venda_quente', caminho: 'arrastar' }), params)
+    expect(res.status).toBe(422)
+    expect((await res.json()).code).toBe('DISQUALIFY_REASON_REQUIRED')
+    expect(mocks.lead.findOneAndUpdate).not.toHaveBeenCalled()
+  })
+
+  it('lead não garimpado continua movendo para essa coluna normalmente', async () => {
+    mocks.requireCompany.mockResolvedValue(companyCtx(['gerente']))
+    mocks.garimpeiroSettings.mockResolvedValue({ desqualificacao: { acao: 'mover', coluna: 'venda_quente' } })
+    const res = await moveRoute(patch({ etapa: 'venda_quente', caminho: 'arrastar' }), params)
+    expect(res.status).toBe(200)
+    expect(mocks.garimpeiroSettings).not.toHaveBeenCalled()
   })
 
   it('transição inválida → 422 com mensagem pt-BR, sem gravar', async () => {
