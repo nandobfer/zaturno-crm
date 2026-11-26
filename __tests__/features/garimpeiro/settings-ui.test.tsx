@@ -2,22 +2,33 @@
 
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { framerMotionMock } from '../../helpers/framer-motion'
 import type { GarimpeiroSettingsDto } from '@/features/garimpeiro/types'
 
-const mocks = vi.hoisted(() => ({ toggle: vi.fn(), remove: vi.fn(), update: vi.fn(), create: vi.fn(), push: vi.fn(), can: vi.fn() }))
+const mocks = vi.hoisted(() => ({ toggle: vi.fn(), remove: vi.fn(), update: vi.fn(), create: vi.fn(), push: vi.fn(), can: vi.fn(), updateInstance: vi.fn(), instances: 0 }))
 
-vi.mock('framer-motion', () => framerMotionMock())
+vi.mock('framer-motion', () => framerMotionMock({ keepLayoutId: true }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }))
 vi.mock('@/features/users/hooks/usePermissions', () => ({ usePermissions: () => ({ can: mocks.can }) }))
 vi.mock('@/components/motion/AnimatedNumber', () => ({ AnimatedNumber: ({ value }: { value: number }) => <span>{value}</span> }))
-vi.mock('@/features/garimpeiro/hooks/useGarimpeiro', () => {
+vi.mock('@/features/garimpeiro/hooks/useGarimpeiro', async () => {
+  const { useRef } = await import('react')
   const mutation = (fn: (...args: unknown[]) => void) => () => ({ mutate: fn, isPending: false })
   return {
     useToggleGarimpeiro: mutation(mocks.toggle),
     useCreateCriterion: mutation(mocks.create),
-    useUpdateCriterion: mutation(mocks.update),
+    // Cada chamada do hook é uma instância (como no TanStack): o teste sabe qual instância recebeu cada mutate.
+    useUpdateCriterion: () => {
+      const instance = useRef(++mocks.instances).current
+      return {
+        mutate: (...args: unknown[]) => {
+          mocks.updateInstance(instance)
+          mocks.update(...args)
+        },
+        isPending: false,
+      }
+    },
     useDeleteCriterion: mutation(mocks.remove),
     useReorderCriteria: mutation(vi.fn()),
   }
@@ -120,6 +131,45 @@ describe('Empresa alvo ideal: formulário inline (ZC-52)', () => {
     expect(screen.getByTestId('garimpeiro-total-projected').textContent).toContain('90')
     fireEvent.click(saveButton('Salvar critério'))
     await waitFor(() => expect(mocks.update).toHaveBeenCalledWith({ id: 'c2', patch: { nome: 'Usa WhatsApp para vender', descricao: '', peso: 50 } }, expect.anything()))
+  })
+
+  it('salvar consolida o formulário no critério real, ligado pelo layoutId do rascunho', async () => {
+    const data = settings()
+    const { rerender } = render(<CriteriaList data={data} canEdit />)
+    fireEvent.click(screen.getByRole('button', { name: /Novo critério/ }))
+    expect(screen.getByTestId('inline-row-form').getAttribute('data-layout-id')).toBe('garimpeiro-criterion-draft')
+    fireEvent.change(screen.getByLabelText(/^Critério/), { target: { value: 'Tem loja física' } })
+    await waitFor(() => expect(saveButton('Adicionar critério').disabled).toBe(false))
+    fireEvent.click(saveButton('Adicionar critério'))
+    await waitFor(() => expect(mocks.create).toHaveBeenCalled())
+    const { onSuccess } = mocks.create.mock.calls[0]![1] as { onSuccess: () => void }
+    const saved = settings({ criterios: [...data.criterios, { id: 'c3', nome: 'Tem loja física', descricao: '', peso: 10, arquivado: false, usado: false }], totalPossivel: 80, ativos: 3 })
+    act(() => {
+      rerender(<CriteriaList data={saved} canEdit />)
+      onSuccess()
+    })
+    expect(screen.queryByTestId('inline-row-form')).toBeNull()
+    const rows = screen.getAllByTestId('garimpeiro-criterion')
+    expect(rows).toHaveLength(3)
+    expect(rows[2]!.textContent).toContain('3.')
+    expect(rows[2]!.closest('li')!.getAttribute('data-layout-id')).toBe('garimpeiro-criterion-draft')
+    expect(rows[0]!.closest('li')!.getAttribute('data-layout-id')).toBeNull()
+  })
+
+  it('arquivar outra linha antes da resposta não descarta o fechamento da edição (instância própria do formulário)', async () => {
+    render(<CriteriaList data={settings()} canEdit />)
+    fireEvent.click(screen.getByLabelText('Editar Usa WhatsApp para vender'))
+    fireEvent.change(screen.getByLabelText(/^Pontuação/), { target: { value: '50' } })
+    await waitFor(() => expect(saveButton('Salvar critério').disabled).toBe(false))
+    fireEvent.click(saveButton('Salvar critério'))
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1))
+    const saveInstance = mocks.updateInstance.mock.calls[0]![0]
+    const { onSuccess } = mocks.update.mock.calls[0]![1] as { onSuccess: () => void }
+    fireEvent.click(screen.getByLabelText('Arquivar Atacadista de alimentos'))
+    expect(mocks.update).toHaveBeenLastCalledWith({ id: 'c1', patch: { arquivado: true } })
+    expect(mocks.updateInstance.mock.calls[1]![0]).not.toBe(saveInstance)
+    act(() => onSuccess())
+    expect(screen.queryByTestId('inline-row-form')).toBeNull()
   })
 
   it('com formulário aberto ninguém arrasta', () => {

@@ -3,13 +3,13 @@
 import React from 'react'
 import { AxiosError } from 'axios'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { framerMotionMock } from '../../helpers/framer-motion'
 import type { GarimpeiroReasonDto } from '@/features/garimpeiro/types'
 
 const mocks = vi.hoisted(() => ({ reasons: [] as GarimpeiroReasonDto[], create: vi.fn(), update: vi.fn(), archive: vi.fn(), toastError: vi.fn() }))
 
-vi.mock('framer-motion', () => framerMotionMock())
+vi.mock('framer-motion', () => framerMotionMock({ keepLayoutId: true }))
 vi.mock('@/features/garimpeiro/hooks/useGarimpeiro', () => {
   const mutation = (fn: (...args: unknown[]) => void) => () => ({ mutate: fn, isPending: false })
   return {
@@ -43,7 +43,10 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.reasons = [reason()]
 })
-afterEach(() => cleanup())
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 describe('Motivos de desqualificação', () => {
   it('estado vazio oferece o cadastro manual e abre o formulário inline (sem modal) com foco no motivo', async () => {
@@ -92,6 +95,47 @@ describe('Motivos de desqualificação', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Salvar motivo' }))
     await waitFor(() => expect(mocks.update).toHaveBeenCalledWith({ id: 'r1', texto: 'Redes de franquias' }, expect.anything()))
     expect(mocks.create).not.toHaveBeenCalled()
+  })
+
+  it('cadastrar consolida o formulário no motivo novo do topo, ligado pelo layoutId do rascunho', async () => {
+    const { rerender } = render(<ReasonsList canEdit />)
+    fireEvent.click(screen.getByRole('button', { name: /Novo motivo/ }))
+    expect(screen.getByTestId('inline-row-form').getAttribute('data-layout-id')).toBe('garimpeiro-reason-draft')
+    fireEvent.change(screen.getByRole('textbox', { name: /^Motivo(?!s)/ }), { target: { value: 'Revenda só pela internet' } })
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Cadastrar motivo' }) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(screen.getByRole('button', { name: 'Cadastrar motivo' }))
+    await waitFor(() => expect(mocks.create).toHaveBeenCalled())
+    const { onSuccess } = mocks.create.mock.calls[0]![1] as { onSuccess: () => void }
+    mocks.reasons = [reason({ id: 'r2', texto: 'Revenda só pela internet', origem: 'pessoa', textoOriginal: null, barradas: 0 }), reason()]
+    act(() => {
+      rerender(<ReasonsList canEdit />)
+      onSuccess()
+    })
+    expect(screen.queryByTestId('inline-row-form')).toBeNull()
+    const rows = screen.getAllByTestId('garimpeiro-reason')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]!.textContent).toContain('Revenda só pela internet')
+    expect(rows[0]!.getAttribute('data-layout-id')).toBe('garimpeiro-reason-draft')
+    expect(rows[1]!.getAttribute('data-layout-id')).toBeNull()
+  })
+
+  it('lista virtualizada (mais de 50): o motivo em edição continua montado com o rascunho mesmo fora da janela visível', async () => {
+    // O happy-dom não tem layout: a caixa de rolagem ganha 600px e cada linha 96px para o TanStack Virtual recortar.
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600)
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(600)
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ x: 0, y: 0, top: 0, left: 0, right: 600, bottom: 96, width: 600, height: 96, toJSON: () => ({}) })
+    const many = Array.from({ length: 60 }, (_, index) => reason({ id: `m${index}`, texto: `Motivo número ${index}`, textoOriginal: null }))
+    mocks.reasons = many
+    const { rerender } = render(<ReasonsList canEdit />)
+    expect(screen.getAllByTestId('garimpeiro-reason').length).toBeLessThan(60)
+    fireEvent.click(screen.getAllByLabelText('Editar motivo')[0]!)
+    fireEvent.change(screen.getByRole('textbox', { name: /^Motivo(?!s)/ }), { target: { value: 'Rascunho que não pode sumir' } })
+    // Outro motivo chega por tempo real e o editado vai para o fim, bem longe da janela visível.
+    mocks.reasons = [...many.slice(1), many[0]!]
+    rerender(<ReasonsList canEdit />)
+    const field = screen.getByRole('textbox', { name: /^Motivo(?!s)/ }) as HTMLTextAreaElement
+    expect(field.value).toBe('Rascunho que não pode sumir')
+    expect(screen.queryByText('Motivo número 30')).toBeNull()
   })
 
   it('sem permissão de configurar: nenhuma ação de cadastro, edição ou arquivamento', () => {

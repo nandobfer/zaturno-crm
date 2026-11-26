@@ -1,7 +1,7 @@
 "use client"
 
 import type { ReactNode, RefObject } from "react"
-import { useVirtualizer } from "@tanstack/react-virtual"
+import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual"
 
 /** Acima disso a lista é virtualizada (TanStack Virtual). */
 export const VIRTUALIZE_AFTER = 50
@@ -13,6 +13,15 @@ interface VirtualStackProps {
     renderItem: (index: number) => ReactNode
     estimateSize: number
     className?: string
+    /** Índice sempre montado, mesmo fora da janela visível (ex.: o item em edição não perde o rascunho ao rolar). */
+    pinnedIndex?: number | null
+}
+
+/** Faixa padrão do TanStack Virtual mais o índice fixado, em ordem. */
+export function rangeWithPinned(range: Range, pinnedIndex: number | null | undefined): number[] {
+    const indexes = defaultRangeExtractor(range)
+    if (pinnedIndex === null || pinnedIndex === undefined || pinnedIndex < 0 || pinnedIndex >= range.count || indexes.includes(pinnedIndex)) return indexes
+    return [...indexes, pinnedIndex].sort((a, b) => a - b)
 }
 
 /** Lista vertical com alturas variáveis (cópia do `VirtualStack` do Opex): inteira até 50 itens, virtualizada acima. */
@@ -29,9 +38,17 @@ export function VirtualStack(props: VirtualStackProps) {
     return <VirtualizedStack {...props} />
 }
 
-function VirtualizedStack({ count, scrollRef, getKey, renderItem, estimateSize, className }: VirtualStackProps) {
+function VirtualizedStack({ count, scrollRef, getKey, renderItem, estimateSize, className, pinnedIndex }: VirtualStackProps) {
     // eslint-disable-next-line react-hooks/incompatible-library -- padrão do TanStack Virtual
-    const virtualizer = useVirtualizer({ count, getScrollElement: () => scrollRef.current, estimateSize: () => estimateSize, getItemKey: getKey, overscan: 8, initialRect: { width: 0, height: 600 } })
+    const virtualizer = useVirtualizer({
+        count,
+        getScrollElement: () => scrollRef.current,
+        estimateSize: () => estimateSize,
+        getItemKey: getKey,
+        overscan: 8,
+        initialRect: { width: 0, height: 600 },
+        rangeExtractor: (range) => rangeWithPinned(range, pinnedIndex),
+    })
     return (
         <div className={className} style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
             {virtualizer.getVirtualItems().map((item) => (

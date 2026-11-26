@@ -32,6 +32,9 @@ type Editing = { kind: "novo" } | { kind: "editar"; id: string } | null
 export function CriteriaList({ data, canEdit }: { data: GarimpeiroSettingsDto; canEdit: boolean }) {
     const create = useCreateCriterion()
     const update = useUpdateCriterion()
+    // Instância própria do formulário: arquivar outra linha antes da resposta não descarta o `onSuccess` que fecha o
+    // formulário nem deixa o Salvar em carregamento por causa do arquivamento.
+    const save = useUpdateCriterion()
     const remove = useDeleteCriterion()
     const reorder = useReorderCriteria()
     const [editing, setEditing] = useState<Editing>(null)
@@ -62,9 +65,9 @@ export function CriteriaList({ data, canEdit }: { data: GarimpeiroSettingsDto; c
     }, [])
     const submit = (input: CriterionInput) => {
         if (editing?.kind === "novo") create.mutate(input, { onSuccess: close })
-        else if (editing) update.mutate({ id: editing.id, patch: input }, { onSuccess: close })
+        else if (editing) save.mutate({ id: editing.id, patch: input }, { onSuccess: close })
     }
-    const formProps = { total: data.totalPossivel, pending: create.isPending || update.isPending, onSubmit: submit, onCancel: close, onProjection: setProjection }
+    const formProps = { total: data.totalPossivel, pending: create.isPending || save.isPending, onSubmit: submit, onCancel: close, onProjection: setProjection }
     const projected = editing && projection !== null && projection !== data.totalPossivel ? projection : null
 
     return (

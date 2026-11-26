@@ -49,6 +49,8 @@ export function ReasonsList({ canEdit }: { canEdit: boolean }) {
     }
     const close = () => setEditing(null)
     const creating = editing?.kind === "novo"
+    // O motivo em edição fica sempre montado na lista virtualizada: rolar para longe não perde o rascunho nem rouba o foco.
+    const editingIndex = editing?.kind === "editar" ? reasons.findIndex((item) => item.id === editing.id) : -1
 
     return (
         <Card
@@ -92,6 +94,7 @@ export function ReasonsList({ canEdit }: { canEdit: boolean }) {
                                     count={reasons.length}
                                     scrollRef={scrollRef}
                                     estimateSize={96}
+                                    pinnedIndex={editingIndex >= 0 ? editingIndex : null}
                                     getKey={(index) => reasons[index]!.id}
                                     renderItem={(index) => {
                                         const reason = reasons[index]!
