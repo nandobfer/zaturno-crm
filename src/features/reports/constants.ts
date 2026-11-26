@@ -14,8 +14,8 @@ export const REPORT_TYPES = [
     "campanhas",
     "relatorio_campanha",
     "agente_vendedor",
-    "garimpeiro_oportunidades",
-    "garimpeiro_resultados",
+    "classificador_oportunidades",
+    "classificador_resultados",
     "personalizado",
 ] as const
 export type ReportType = (typeof REPORT_TYPES)[number]
@@ -30,8 +30,8 @@ export const REPORT_TITLE: Record<ReportType, string> = {
     campanhas: "Desempenho das campanhas",
     relatorio_campanha: "Relatório da campanha",
     agente_vendedor: "Agente Vendedor",
-    garimpeiro_oportunidades: "Oportunidades de recompra",
-    garimpeiro_resultados: "Resultado das indicações do Garimpeiro",
+    classificador_oportunidades: "Oportunidades de recompra",
+    classificador_resultados: "Resultado das indicações do Classificador",
     personalizado: "Relatório",
 }
 
@@ -48,8 +48,8 @@ export const REPORT_PERMISSION: Record<ReportType, PermissionKey | null> = {
     campanhas: "dashboard.campaigns",
     relatorio_campanha: "dashboard.campaign_report",
     agente_vendedor: "sales_agent.view",
-    garimpeiro_oportunidades: "garimpeiro.opportunities",
-    garimpeiro_resultados: "garimpeiro.results",
+    classificador_oportunidades: "classificador.opportunities",
+    classificador_resultados: "classificador.results",
     personalizado: null,
 }
 
@@ -67,7 +67,7 @@ export const REPORT_LIMITS = {
     linhasPorTabela: 500,
     indicadores: 24,
     texto: 4000,
-    /** Tipos paginados (oportunidades do Garimpeiro): linhas lidas no máximo. */
+    /** Tipos paginados (oportunidades do Classificador): linhas lidas no máximo. */
     linhasPaginadas: 2000,
     titulo: 120,
     pedido: 500,

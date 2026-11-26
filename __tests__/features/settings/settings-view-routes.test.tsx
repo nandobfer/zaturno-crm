@@ -26,7 +26,7 @@ vi.mock('@/features/audience-presets/components/AudiencePresetsTab', () => ({ Au
 vi.mock('@/features/alerts/components/settings/AlertSettingsTab', () => ({ AlertSettingsTab: () => <p>Aba Alertas</p> }))
 vi.mock('@/features/proposals/components/settings/SalesSettingsTab', () => ({ SalesSettingsTab: () => null }))
 vi.mock('@/features/sales-agent/components/settings/SalesAgentSettingsTab', () => ({ SalesAgentSettingsTab: () => null }))
-vi.mock('@/features/garimpeiro/components/settings/GarimpeiroSettingsTab', () => ({ GarimpeiroSettingsTab: () => null }))
+vi.mock('@/features/classificador/components/settings/ClassificadorSettingsTab', () => ({ ClassificadorSettingsTab: () => null }))
 vi.mock('@/features/agenda/components/settings/PortfolioSettingsTab', () => ({ PortfolioSettingsTab: () => null }))
 
 import { SettingsView } from '@/features/settings/components/SettingsView'

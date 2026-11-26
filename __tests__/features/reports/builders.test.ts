@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { buildCampaignReport, buildMyDay, buildResults, buildTeam } from '@/features/reports/builders/dashboard'
-import { buildOpportunities } from '@/features/reports/builders/garimpeiro'
+import { buildOpportunities } from '@/features/reports/builders/classificador'
 import { buildCustom } from '@/features/reports/builders/custom'
 import { reportPdfRequestSchema } from '@/features/reports/schemas'
 import { REPORT_LIMITS } from '@/features/reports/constants'
 import type { CampaignReportDto, MyDayDto, ResultsDto, TeamDto } from '@/features/dashboard/types'
 import type { ReportSection } from '@/features/reports/types'
-import type { OpportunityDto } from '@/features/garimpeiro/types'
+import type { OpportunityDto } from '@/features/classificador/types'
 
 /** Construtores dos tipos prontos: os números do PDF são os do DTO do serviço (sem recálculo). */
 
@@ -105,7 +105,7 @@ describe('Relatório da campanha', () => {
   })
 })
 
-describe('Oportunidades do Garimpeiro', () => {
+describe('Oportunidades do Classificador', () => {
   it('indicadores vêm dos totais do serviço (filtro inteiro), mesmo com a lista cortada pelo limite', () => {
     const item = { id: '1', razaoSocial: 'Acme', classe: null, nota: 80, recompra: 'atrasado', vendedorNome: null, filialNome: null, ultimaCompraEm: null, frequenciaMediaDias: null, proximaCompraEm: null } as OpportunityDto
     const totais = [{ classeId: 'a', momento: 1000, atrasado: 431 }, { classeId: 'b', momento: 600, atrasado: 400 }]

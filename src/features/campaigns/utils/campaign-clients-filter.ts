@@ -1,7 +1,7 @@
 import Fuse from "fuse.js"
 import { normalizeSearch } from "@/features/clients/utils/search"
 import type { CampaignClientDto } from "../types"
-import { NO_CLASS } from "@/features/garimpeiro/constants"
+import { NO_CLASS } from "@/features/classificador/constants"
 
 /** Filtro de situação e busca da tela "Clientes" da campanha (no cliente: a lista já vem no escopo). */
 
@@ -29,17 +29,17 @@ export function situationCounts(clients: readonly CampaignClientDto[]): Record<C
 /** Valor do filtro "Motivo" para quem não foi indicado. */
 export const NOT_INDICATED = "nao_indicado"
 
-/** Classe (pelo nome congelado; `sem_classe`) e motivo do Garimpeiro (`nao_indicado`), congelados na aprovação. */
-function matchesGarimpeiro(client: CampaignClientDto, classe: readonly string[], motivo: readonly string[]): boolean {
-    if (classe.length && !classe.includes(client.garimpeiro?.classe?.nome ?? NO_CLASS)) return false
-    if (motivo.length && !motivo.includes(client.garimpeiro?.motivo ?? NOT_INDICATED)) return false
+/** Classe (pelo nome congelado; `sem_classe`) e motivo do Classificador (`nao_indicado`), congelados na aprovação. */
+function matchesClassificador(client: CampaignClientDto, classe: readonly string[], motivo: readonly string[]): boolean {
+    if (classe.length && !classe.includes(client.classificador?.classe?.nome ?? NO_CLASS)) return false
+    if (motivo.length && !motivo.includes(client.classificador?.motivo ?? NOT_INDICATED)) return false
     return true
 }
 
 /** Classes congeladas presentes na lista (opções do filtro), na ordem em que aparecem. */
 export function frozenClasses(clients: readonly CampaignClientDto[]): Array<{ nome: string; cor: string }> {
     const seen = new Map<string, string>()
-    for (const client of clients) if (client.garimpeiro?.classe && !seen.has(client.garimpeiro.classe.nome)) seen.set(client.garimpeiro.classe.nome, client.garimpeiro.classe.cor)
+    for (const client of clients) if (client.classificador?.classe && !seen.has(client.classificador.classe.nome)) seen.set(client.classificador.classe.nome, client.classificador.classe.cor)
     return [...seen].map(([nome, cor]) => ({ nome, cor }))
 }
 
@@ -57,7 +57,7 @@ export function filterCampaignClients(
     clients: readonly CampaignClientDto[],
     { busca, situacao, classe = [], motivo = [] }: { busca: string; situacao: ClientSituation; classe?: readonly string[]; motivo?: readonly string[] },
 ): CampaignClientDto[] {
-    const bySituation = clients.filter(MATCH[situacao]).filter((client) => matchesGarimpeiro(client, classe, motivo))
+    const bySituation = clients.filter(MATCH[situacao]).filter((client) => matchesClassificador(client, classe, motivo))
     const term = busca.trim()
     if (!term) return bySituation
     const digits = documentDigits(term)

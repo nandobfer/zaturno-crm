@@ -1,14 +1,14 @@
 import { ok } from "@/lib/api/responses"
 import { parseBody, withCompanyRoute } from "@/lib/auth/company-route"
 import { audiencePreviewSchema } from "@/features/campaigns/schemas"
-import { audienceGarimpeiroSummary, audienceSample, computeAudience, revenueStatus } from "@/features/campaigns/services/audience-service"
+import { audienceClassificadorSummary, audienceSample, computeAudience, revenueStatus } from "@/features/campaigns/services/audience-service"
 import { purchaseHistoryStatus } from "@/features/purchase-history/services/purchase-history-service"
 import { getPurchaseRules, usesRiskBand } from "@/features/clients/services/purchase-status-service"
 import { purchaseWindowText } from "@/features/clients/constants"
 
 /**
  * POST /api/{slug}/campaigns/audience-preview — público estimado e régua de exclusão em tempo real.
- * Com a oferta/produtos (`campanha`), traz também os indicados do Agente Garimpeiro (se ligado). Traz
+ * Com a oferta/produtos (`campanha`), traz também os indicados do Agente Classificador (se ligado). Traz
  * ainda (#197) quantos clientes cada filtro tira, o público por situação, as contagens por opção da
  * situação e por vendedor, a carteira restrita e a disponibilidade do faturamento.
  */
@@ -23,7 +23,7 @@ export const POST = withCompanyRoute(
             contatos: result.contatos,
             exclusoes: result.exclusoes,
             amostra: await audienceSample(ctx, result),
-            garimpeiro: await audienceGarimpeiroSummary(ctx, result),
+            classificador: await audienceClassificadorSummary(ctx, result),
             // A opção "Em risco" do filtro de situação de compra só aparece quando alguma regra tem a faixa.
             faixaEmRisco: usesRiskBand(rules),
             // Ajuda da situação de compra (#197): os prazos em uso (filial com regra própria usa a dela).

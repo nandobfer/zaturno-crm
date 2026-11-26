@@ -1,5 +1,5 @@
 import type { PermissionKey } from "@/lib/permissions/catalog"
-import { COMPANY_NAV, GARIMPEIRO_NAV_SECTION } from "../navigation"
+import { COMPANY_NAV, CLASSIFICADOR_NAV_SECTION } from "../navigation"
 import type { NavItemDef } from "../types"
 import { APP_HOME_PATH } from "@/lib/auth/paths"
 
@@ -7,8 +7,8 @@ type CanAny = (keys: readonly PermissionKey[]) => boolean
 
 const DASHBOARD_PATH = "/dashboard"
 
-/** Depende de recurso ligado na empresa (Estoque, Visitas, Agente Garimpeiro). */
-const dependsOnFeature = (item: NavItemDef, sectionId: string) => Boolean(item.feature) || sectionId === GARIMPEIRO_NAV_SECTION
+/** Depende de recurso ligado na empresa (Estoque, Visitas, Agente Classificador). */
+const dependsOnFeature = (item: NavItemDef, sectionId: string) => Boolean(item.feature) || sectionId === CLASSIFICADOR_NAV_SECTION
 
 /**
  * Telas candidatas a "início" da empresa: o Dashboard primeiro, depois o menu na ordem e, por

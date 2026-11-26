@@ -19,10 +19,10 @@ import { GET, PUT } from '@/app/api/ai/features/[feature]/route'
 import { AI_FEATURE_IDS } from '@/features/ai/constants'
 import {
   DEFAULT_ASSISTANT_FEATURE,
-  DEFAULT_GARIMPEIRO_AFFINITIES_FEATURE,
-  DEFAULT_GARIMPEIRO_EXPLANATION_FEATURE,
-  DEFAULT_GARIMPEIRO_FEATURE,
-  DEFAULT_GARIMPEIRO_WEIGHTS_FEATURE,
+  DEFAULT_CLASSIFICADOR_AFFINITIES_FEATURE,
+  DEFAULT_CLASSIFICADOR_EXPLANATION_FEATURE,
+  DEFAULT_CLASSIFICADOR_FEATURE,
+  DEFAULT_CLASSIFICADOR_WEIGHTS_FEATURE,
   DEFAULT_KNOWLEDGE_READING_FEATURE,
   DEFAULT_SALES_AGENT_FEATURE,
   DEFAULT_SUMMARY_FEATURE,
@@ -37,10 +37,10 @@ const DEFAULTS: Record<(typeof AI_FEATURE_IDS)[number], unknown> = {
   summary: DEFAULT_SUMMARY_FEATURE,
   transcription: DEFAULT_TRANSCRIPTION_FEATURE,
   'knowledge-reading': DEFAULT_KNOWLEDGE_READING_FEATURE,
-  garimpeiro: DEFAULT_GARIMPEIRO_FEATURE,
-  'garimpeiro-explanation': DEFAULT_GARIMPEIRO_EXPLANATION_FEATURE,
-  'garimpeiro-weights': DEFAULT_GARIMPEIRO_WEIGHTS_FEATURE,
-  'garimpeiro-affinities': DEFAULT_GARIMPEIRO_AFFINITIES_FEATURE,
+  classificador: DEFAULT_CLASSIFICADOR_FEATURE,
+  'classificador-explanation': DEFAULT_CLASSIFICADOR_EXPLANATION_FEATURE,
+  'classificador-weights': DEFAULT_CLASSIFICADOR_WEIGHTS_FEATURE,
+  'classificador-affinities': DEFAULT_CLASSIFICADOR_AFFINITIES_FEATURE,
   assistant: DEFAULT_ASSISTANT_FEATURE,
 }
 
@@ -53,14 +53,14 @@ beforeEach(() => {
 })
 
 describe('API de usos de IA', () => {
-  it('liga o interruptor global do Agente Garimpeiro (regressão: respondia 404 "Uso de IA não encontrado")', async () => {
-    const res = await put('garimpeiro', { enabled: true })
+  it('liga o interruptor global do Agente Classificador (regressão: respondia 404 "Uso de IA não encontrado")', async () => {
+    const res = await put('classificador', { enabled: true })
     expect(res.status).toBe(200)
-    expect(mocks.saveAiFeature).toHaveBeenCalledWith('garimpeiro', { enabled: true }, expect.anything())
+    expect(mocks.saveAiFeature).toHaveBeenCalledWith('classificador', { enabled: true }, expect.anything())
   })
 
   it('corpo inválido responde 400 e não grava', async () => {
-    const res = await put('garimpeiro', { enabled: 'sim' })
+    const res = await put('classificador', { enabled: 'sim' })
     expect(res.status).toBe(400)
     expect(mocks.saveAiFeature).not.toHaveBeenCalled()
   })
@@ -82,7 +82,7 @@ describe('API de usos de IA', () => {
 
   it('sem integrations.ai.edit, não grava (403)', async () => {
     mocks.getAuthContext.mockResolvedValue(buildAuthContext(makeUser([])))
-    const res = await put('garimpeiro', { enabled: true })
+    const res = await put('classificador', { enabled: true })
     expect(res.status).toBe(403)
     expect(mocks.saveAiFeature).not.toHaveBeenCalled()
   })

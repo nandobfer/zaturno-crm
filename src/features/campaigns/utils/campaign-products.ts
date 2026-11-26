@@ -1,6 +1,6 @@
 import type { CampaignInput, CampaignProductsInput } from "../schemas"
 
-/** O que a campanha divulga no formulário → base dos indicados do Agente Garimpeiro. */
+/** O que a campanha divulga no formulário → base dos indicados do Agente Classificador. */
 
 export function campaignProducts(oferta: CampaignInput["oferta"] | undefined, offerId: string | null | undefined): CampaignProductsInput | null {
     if (!oferta) return null

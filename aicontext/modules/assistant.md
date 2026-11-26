@@ -114,7 +114,7 @@ Seções da aba (`?secao=geral|ferramentas|mcps|skills|memorias`, componente `As
   de fora integrações, `ai/**`, tokens e criação de acesso.
 - **Configurar a empresa e os agentes pela conversa (ZC-28):** as ferramentas de escrita das Configurações, do
   cadastro da empresa, do Agente Vendedor (seções, liga/desliga, fichas, documentos, memórias da empresa e, para perfil
-  sem restrição de empresa, as globais) e do Garimpeiro chegam de graça pelo `MCP_TOOLS` (lista em `mcp.md`). Do próprio
+  sem restrição de empresa, as globais) e do Classificador chegam de graça pelo `MCP_TOOLS` (lista em `mcp.md`). Do próprio
   assistente, só `agente_assistente_config_ler` e `agente_assistente_config_salvar` (nome de exibição e cor do botão,
   `integrations.ai.edit`); ferramentas desligadas e confirmações são só consulta. As destrutivas (trocar ou remover o
   número do WhatsApp, ligar/desligar agentes, alterar o cadastro da empresa, excluir) sempre pedem confirmação.

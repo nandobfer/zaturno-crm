@@ -15,7 +15,7 @@ import type { CustomFieldDto } from "@/features/custom-fields/types"
 import { formatCustomFieldValue } from "@/features/custom-fields/utils/format"
 import { PurchaseTags } from "./PurchaseTags"
 import { clientSellerLabel } from "../utils/client-bolsao"
-import { GarimpeiroClassBadge } from "@/features/garimpeiro/components/GarimpeiroBadges"
+import { ClassificadorClassBadge } from "@/features/classificador/components/ClassificadorBadges"
 import { ImportanceBadge } from "@/features/client-importance/components/ImportanceBadge"
 
 interface ClientTableProps {
@@ -30,7 +30,7 @@ interface ClientTableProps {
     showPurchases?: boolean
     /** Campos personalizados marcados como coluna na lista. */
     fieldColumns?: CustomFieldDto[]
-    /** Agente Garimpeiro ligado: coluna "Classe" (selo com a nota). */
+    /** Agente Classificador ligado: coluna "Classe" (selo com a nota). */
     showClass?: boolean
     /** Seleção de linhas para exportar; `null` = sem caixas de seleção. */
     selection?: LeadSelectionState | null
@@ -135,7 +135,7 @@ function Row({ client, onOpen, showBranch, showPurchases, fieldColumns, showClas
             </span>
             {showClass && (
                 <span className="min-w-0 truncate text-xs">
-                    <GarimpeiroClassBadge classe={client.garimpeiro?.classe ?? null} nota={client.garimpeiro?.nota} size="sm" />
+                    <ClassificadorClassBadge classe={client.classificador?.classe ?? null} nota={client.classificador?.nota} size="sm" />
                 </span>
             )}
             {fieldColumns.map((def) => (

@@ -78,7 +78,7 @@ describe('catálogo de integrações do CRM', () => {
   })
 
   it('na página de IA, "Provedores" é a primeira aba (e a padrão)', () => {
-    expect([...AI_TABS]).toEqual(['provedores', 'agente-vendedor', 'agente-garimpeiro', 'assistente', 'resumo', 'transcricao', 'leitura-documentos'])
+    expect([...AI_TABS]).toEqual(['provedores', 'agente-vendedor', 'agente-classificador', 'assistente', 'resumo', 'transcricao', 'leitura-documentos'])
   })
 
   it('cada integração tem visualizar, editar e explorar no catálogo, exigindo a visualização (Tema, Planos, Termos, Landing Page, Guias e Pagamentos não têm API para explorar)', () => {

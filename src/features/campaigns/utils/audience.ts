@@ -2,7 +2,7 @@ import { normalizeText } from "@/lib/constants/ufs"
 import { PURCHASE_STATUSES, type PurchaseStatus } from "@/features/clients/constants"
 import { matchesPurchaseRule, type ClientPurchases, type ResolvedPurchaseRule } from "@/features/purchase-history/utils/purchase-rules"
 import { frequencyBand, type FrequencyBand } from "../constants"
-import { NO_CLASS, type IndicationReason, type RepurchaseStatus } from "@/features/garimpeiro/constants"
+import { NO_CLASS, type IndicationReason, type RepurchaseStatus } from "@/features/classificador/constants"
 import { matchesLastPurchase, type PurchasePeriod } from "./purchase-period"
 import type { UnclosedQuoteFilter } from "@/features/unclosed-quotes/schemas"
 
@@ -28,8 +28,8 @@ export interface AudienceSegment {
         campanhasAnteriores?: string[]
         situacaoCompra?: PurchaseStatus[]
         frequencia?: { periodoMeses: 12 | 24; faixas: FrequencyBand[] } | null
-        /** Agente Garimpeiro (o serviço tira estes filtros quando ele está desligado). */
-        garimpeiro?: { classes?: string[]; recompra?: RepurchaseStatus[]; indicados?: { motivos: IndicationReason[] } | null } | null
+        /** Agente Classificador (o serviço tira estes filtros quando ele está desligado). */
+        classificador?: { classes?: string[]; recompra?: RepurchaseStatus[]; indicados?: { motivos: IndicationReason[] } | null } | null
         /** Comprou o produto nos últimos N meses: o serviço resolve em `AudienceClient.comprouProduto`. */
         produtosComprados?: { productIds: string[]; meses: number } | null
         /** Período de compra; "Comprou entre" é resolvido pelo serviço em `AudienceClient.comprouNoPeriodo`. */
@@ -76,8 +76,8 @@ export interface AudienceClient {
     compras?: ClientPurchases
     /** "Comprou entre": comprou nos meses do período, nas filiais do segmento (`undefined` sem o filtro). */
     comprouNoPeriodo?: boolean
-    /** Classe, nota, recompra e motivo de indicação do Garimpeiro (`undefined` com ele desligado). */
-    garimpeiro?: { classeId: string | null; nota: number | null; recompra: RepurchaseStatus; motivo: IndicationReason | null }
+    /** Classe, nota, recompra e motivo de indicação do Classificador (`undefined` com ele desligado). */
+    classificador?: { classeId: string | null; nota: number | null; recompra: RepurchaseStatus; motivo: IndicationReason | null }
     /** Resultado do filtro "Comprou o produto" (`undefined` sem o filtro). */
     comprouProduto?: boolean
     /** Cliente com cotação não fechada que atende aos recortes (`undefined` sem o filtro). */
@@ -144,7 +144,7 @@ export function failingFilters(client: AudienceClient, filtros: AudienceSegment[
     if (hasPurchasePeriod(filtros.periodoCompra) && !matchesPeriod(client, filtros.periodoCompra)) failing.push("periodoCompra")
     if (filtros.faturamento12m && !matchesRevenue(client.faturamento12m, filtros.faturamento12m)) failing.push("faturamento12m")
     if (hasSellerFilter(filtros.carteira) && !matchesSeller(client.vendedorId ?? null, filtros.carteira)) failing.push("carteira")
-    if (!matchesGarimpeiro(client, filtros.garimpeiro)) failing.push("garimpeiro")
+    if (!matchesClassificador(client, filtros.classificador)) failing.push("classificador")
     if (filtros.cotacaoNaoFechada && client.cotacaoNaoFechada !== true) failing.push("cotacaoNaoFechada")
     return failing
 }
@@ -169,9 +169,9 @@ function matchesSeller(vendedorId: string | null, carteira: { vendedores: string
 }
 
 /** Classe (com "Sem classe"), recompra e indicados pelos motivos escolhidos. */
-function matchesGarimpeiro(client: AudienceClient, filtros: AudienceSegment["filtros"]["garimpeiro"]): boolean {
+function matchesClassificador(client: AudienceClient, filtros: AudienceSegment["filtros"]["classificador"]): boolean {
     if (!filtros) return true
-    const info = client.garimpeiro
+    const info = client.classificador
     if (filtros.classes?.length && !filtros.classes.includes(info?.classeId ?? NO_CLASS)) return false
     if (filtros.recompra?.length && !filtros.recompra.includes(info?.recompra ?? "sem_ciclo")) return false
     if (filtros.indicados?.motivos.length && (!info?.motivo || !filtros.indicados.motivos.includes(info.motivo))) return false

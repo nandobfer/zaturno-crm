@@ -78,10 +78,10 @@ describe('migração ai-opencode-to-go', () => {
   it('uso com o OpenCode servidor fica sem provedor e desligado, preservando o resto; auditado', async () => {
     state.features = [
       { feature: 'summary', settings: { enabled: true, provider: 'opencode', model: 'anthropic/claude', variant: 'high', instructions: 'minhas', maxLength: 90, fallback: null } },
-      { feature: 'garimpeiro-weights', settings: { enabled: true, provider: 'openai', model: 'gpt-5', fallback: { provider: 'opencode', model: 'x', variant: null } } },
+      { feature: 'classificador-weights', settings: { enabled: true, provider: 'openai', model: 'gpt-5', fallback: { provider: 'opencode', model: 'x', variant: null } } },
       { feature: 'sales-agent', settings: { enabled: true, provider: 'gemini', model: 'g' } },
     ]
-    expect(await moveAiFeaturesOffOpencode()).toEqual(['summary', 'garimpeiro-weights'])
+    expect(await moveAiFeaturesOffOpencode()).toEqual(['summary', 'classificador-weights'])
     expect(state.features[0]!.settings).toEqual({ enabled: false, provider: null, model: null, variant: null, instructions: 'minhas', maxLength: 90, fallback: null })
     expect(state.features[1]!.settings).toMatchObject({ enabled: true, provider: 'openai', fallback: null })
     expect(state.features[2]!.settings.provider).toBe('gemini')

@@ -207,8 +207,8 @@ saldo), `markSyncFailure` (aparece na aba Fontes de dados) e log `warn`. O bloqu
 
 ## Histórico de compras guardado (`client_purchases`)
 
-Base do Agente Garimpeiro e do filtro "Comprou o produto": os itens das cotações aceitas na conversão
-do lead. Guarda só os últimos 24 meses. Ver `garimpeiro.md`.
+Base do Agente Classificador e do filtro "Comprou o produto": os itens das cotações aceitas na conversão
+do lead. Guarda só os últimos 24 meses. Ver `classificador.md`.
 
 ## Índices (na subida)
 

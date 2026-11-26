@@ -24,7 +24,7 @@ export interface PortfolioFilters {
     compras: string[]
     vendedor: string[]
     ordem: PortfolioOrder
-    /** Agente Garimpeiro (só com ele ligado). */
+    /** Agente Classificador (só com ele ligado). */
     classe: string[]
     recompra: string[]
     /** Alertas (issue #89): "Com tarefa atrasada". */

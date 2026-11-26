@@ -89,12 +89,12 @@ const url = 'http://x/api/acme/settings/audience-presets'
 const get = () => new NextRequest(url)
 const body = (method: string, payload: unknown, target = url) => new NextRequest(target, { method, body: JSON.stringify(payload) })
 
-const AVAILABLE = { faixaEmRisco: true, historicoDisponivel: true, faturamentoDisponivel: true, garimpeiroAtivo: false, carteiraRestrita: false, cotacaoEnviada: true }
+const AVAILABLE = { faixaEmRisco: true, historicoDisponivel: true, faturamentoDisponivel: true, classificadorAtivo: false, carteiraRestrita: false, cotacaoEnviada: true }
 
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.rows = []
-  mocks.prepare.mockResolvedValue({ historico: { disponivel: false }, garimpeiro: null, carteiraRestrita: false })
+  mocks.prepare.mockResolvedValue({ historico: { disponivel: false }, classificador: null, carteiraRestrita: false })
   mocks.evaluate.mockResolvedValue({ clientes: 42 })
   mocks.revenue.mockResolvedValue({ disponivel: true, motivo: null })
   mocks.rules.mockResolvedValue({ risco: false })

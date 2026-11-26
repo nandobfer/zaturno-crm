@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils"
 
 /**
  * Selo de conteúdo sugerido pela IA que ainda precisa de revisão (fichas do Agente Vendedor, pesos e
- * produtos afins do Garimpeiro). Sai quando alguém salva ou ativa.
+ * produtos afins do Classificador). Sai quando alguém salva ou ativa.
  */
 export function AiSuggestedBadge({ children = "Sugerida pela IA", className }: { children?: React.ReactNode; className?: string }) {
     return (

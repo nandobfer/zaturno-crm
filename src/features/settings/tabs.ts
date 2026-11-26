@@ -1,6 +1,6 @@
 import type { ScreenTab } from "@/features/layout/tabs/screen-tabs"
 import { SALES_AGENT_NAME } from "@/features/sales-agent/constants"
-import { GARIMPEIRO_TAB_LABELS, GARIMPEIRO_TABS, type GarimpeiroTab } from "@/features/garimpeiro/constants"
+import { CLASSIFICADOR_TAB_LABELS, CLASSIFICADOR_TABS, type ClassificadorTab } from "@/features/classificador/constants"
 
 /**
  * Abas de Configurações da empresa (ZC-27): cada uma no caminho `/{empresa}/configuracoes/<aba>`, visível pela
@@ -18,7 +18,7 @@ export const SETTINGS_TABS = [
     { id: "carteira", label: "Carteira", permissoes: ["settings.portfolio.view"] },
     { id: "vendas", label: "Vendas", permissoes: ["settings.sales.view"] },
     { id: "agente", label: SALES_AGENT_NAME, permissoes: ["sales_agent.configure"] },
-    { id: "garimpeiro", label: "Agente Garimpeiro", permissoes: ["garimpeiro.configure"] },
+    { id: "classificador", label: "Agente Classificador", permissoes: ["classificador.configure"] },
 ] as const satisfies readonly ScreenTab[]
 
 export type SettingsTab = (typeof SETTINGS_TABS)[number]["id"]
@@ -60,7 +60,7 @@ export const SALES_AGENT_SETTINGS_TABS = [
 ] as const satisfies readonly ScreenTab[]
 export type SalesAgentSettingsSubTab = (typeof SALES_AGENT_SETTINGS_TABS)[number]["id"]
 
-export const GARIMPEIRO_SETTINGS_TABS: readonly ScreenTab<GarimpeiroTab>[] = GARIMPEIRO_TABS.map((id) => ({ id, label: GARIMPEIRO_TAB_LABELS[id] }))
+export const CLASSIFICADOR_SETTINGS_TABS: readonly ScreenTab<ClassificadorTab>[] = CLASSIFICADOR_TABS.map((id) => ({ id, label: CLASSIFICADOR_TAB_LABELS[id] }))
 
 /** Abas de Configurações que têm sub-abas no caminho. */
 export const SETTINGS_SUB_TABS: Partial<Record<SettingsTab, readonly ScreenTab[]>> = {
@@ -68,7 +68,7 @@ export const SETTINGS_SUB_TABS: Partial<Record<SettingsTab, readonly ScreenTab[]
     ficha: CLIENT_PROFILE_TABS,
     produtos: PRODUCT_SETTINGS_TABS,
     agente: SALES_AGENT_SETTINGS_TABS,
-    garimpeiro: GARIMPEIRO_SETTINGS_TABS,
+    classificador: CLASSIFICADOR_SETTINGS_TABS,
 }
 
 export const settingsPath = (slug: string, tab?: SettingsTab, sub?: string) => `/${slug}/configuracoes${tab ? `/${tab}` : ""}${tab && sub ? `/${sub}` : ""}`

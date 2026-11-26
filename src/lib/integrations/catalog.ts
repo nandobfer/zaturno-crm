@@ -209,7 +209,7 @@ export interface CronJobConfig {
 
 export const HEALTH_CHECK_JOB_ID = "integrations-health-check"
 export const PRICE_VIGENCIA_JOB_ID = "precos-virada-vigencia"
-export const GARIMPEIRO_JOB_ID = "garimpeiro-classificar"
+export const CLASSIFICADOR_JOB_ID = "classificador-classificar"
 export const PORTFOLIO_COVERAGE_JOB_ID = "carteira-coberturas"
 export const PORTFOLIO_RETURN_JOB_ID = "carteira-devolucao-bolsao"
 export const PORTFOLIO_IMPORTANCE_JOB_ID = "carteira-importancia"
@@ -247,9 +247,9 @@ export const DEFAULT_CRON_JOBS: CronJobConfig[] = [
         enabled: true,
     },
     {
-        // Agente Garimpeiro (issue #45): classifica a base de clientes uma vez por dia.
-        id: GARIMPEIRO_JOB_ID,
-        label: "Classificar a base de clientes (Agente Garimpeiro)",
+        // Agente Classificador (issue #45): classifica a base de clientes uma vez por dia.
+        id: CLASSIFICADOR_JOB_ID,
+        label: "Classificar a base de clientes (Agente Classificador)",
         kind: "internal",
         schedule: { type: "daily", time: "07:00" },
         enabled: true,
@@ -271,7 +271,7 @@ export const DEFAULT_CRON_JOBS: CronJobConfig[] = [
         enabled: true,
     },
     {
-        // Importância do cliente (issue #87): faturamento de 12 meses e curva de Pareto, depois do Garimpeiro.
+        // Importância do cliente (issue #87): faturamento de 12 meses e curva de Pareto, depois do Classificador.
         id: PORTFOLIO_IMPORTANCE_JOB_ID,
         label: "Calcular a Importância dos clientes (faturamento de 12 meses)",
         kind: "internal",

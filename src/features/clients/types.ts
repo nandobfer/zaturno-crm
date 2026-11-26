@@ -50,8 +50,8 @@ export interface ClientListItemDto {
     tags: PurchaseTag[]
     /** Cliente da fonte de dados (ex.: API de entrada): os campos da fonte ficam somente leitura ("vem do {fonte}"). */
     externo: { fonte: string; sincronizadoEm: string } | null
-    /** Selo do Agente Garimpeiro (classe, nota e recompra); `null` com ele desligado. */
-    garimpeiro?: import("@/features/garimpeiro/types").ClientGarimpeiroBadgeDto | null
+    /** Selo do Agente Classificador (classe, nota e recompra); `null` com ele desligado. */
+    classificador?: import("@/features/classificador/types").ClientClassificadorBadgeDto | null
     /** Importância do cliente e o faturamento de 12 meses (issue #87). */
     importancia: import("@/features/client-importance/types").ClientImportanceDto
 }
@@ -216,8 +216,8 @@ export interface PortfolioItemDto {
     importancia: import("@/features/client-importance/types").ClientImportanceDto
     /** Lead em andamento do cliente no Funil ("Abrir lead" no lugar de "Criar lead"). */
     lead: { id: string; etapa: import("@/features/funnel/constants").LeadStage } | null
-    /** Selo do Agente Garimpeiro; `null` com ele desligado. */
-    garimpeiro?: import("@/features/garimpeiro/types").ClientGarimpeiroBadgeDto | null
+    /** Selo do Agente Classificador; `null` com ele desligado. */
+    classificador?: import("@/features/classificador/types").ClientClassificadorBadgeDto | null
     /** Próximo compromisso e tarefas abertas (issue #89); `null` sem "Tarefas e Agenda". */
     proximoPasso: import("@/features/agenda/types").ClientNextStepDto | null
     /** "Provisório: {nome} até dd/mm" (cobertura temporária ativa do dono, issue #88). */

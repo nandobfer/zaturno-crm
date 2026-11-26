@@ -112,7 +112,7 @@ async function fullSheet(ctx: CompanyContext, clients: IClient[], listFilter: Aw
     const body: string[][] = []
     for (let start = 0; start < clients.length; start += CHUNK) {
         const chunk = clients.slice(start, start + CHUNK)
-        const maps = await nameMaps(ctx.companyId, chunk, listFilter?.purchase, listFilter?.profile, listFilter?.garimpeiro)
+        const maps = await nameMaps(ctx.companyId, chunk, listFilter?.purchase, listFilter?.profile, listFilter?.classificador)
         for (const client of chunk) {
             const item = toListItem(client, maps)
             const contato = item.contatoPrincipal

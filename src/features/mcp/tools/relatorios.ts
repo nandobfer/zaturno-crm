@@ -16,8 +16,8 @@ const TIPOS = [
     "campanhas",
     "relatorio_campanha (precisa de campanhaId)",
     "agente_vendedor",
-    "garimpeiro_oportunidades (clientes no momento de recompra ou atrasados)",
-    "garimpeiro_resultados",
+    "classificador_oportunidades (clientes no momento de recompra ou atrasados)",
+    "classificador_resultados",
     "personalizado (você envia as seções, com dados que já consultou)",
 ].join(", ")
 
@@ -25,7 +25,7 @@ export const relatoriosTools: McpToolDef[] = [
     routeTool({
         name: "relatorio_pdf_gerar",
         title: "Gerar relatório em PDF",
-        description: `Gera um relatório em PDF no padrão visual da empresa e devolve o link do arquivo. Tipos: ${TIPOS}. Use o tipo pronto sempre que existir: os números vêm dos mesmos painéis da tela. Fora do catálogo, use "personalizado" com tabelas, indicadores ou texto montados a partir de dados que você consultou (nunca invente números; totais de colunas marcadas com totalizar são calculados pelo servidor). Filtros por tipo: dashboard aceita periodo/de/ate/campanha/filial; relatorio_campanha aceita campanhaId, de/ate, regional/filial/vendedor; agente_vendedor aceita os filtros da aba; Garimpeiro aceita seus próprios filtros.`,
+        description: `Gera um relatório em PDF no padrão visual da empresa e devolve o link do arquivo. Tipos: ${TIPOS}. Use o tipo pronto sempre que existir: os números vêm dos mesmos painéis da tela. Fora do catálogo, use "personalizado" com tabelas, indicadores ou texto montados a partir de dados que você consultou (nunca invente números; totais de colunas marcadas com totalizar são calculados pelo servidor). Filtros por tipo: dashboard aceita periodo/de/ate/campanha/filial; relatorio_campanha aceita campanhaId, de/ate, regional/filial/vendedor; agente_vendedor aceita os filtros da aba; Classificador aceita seus próprios filtros.`,
         dominio: "relatorios",
         risco: "read",
         permissoes: [],

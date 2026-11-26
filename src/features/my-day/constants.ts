@@ -3,7 +3,7 @@
  */
 
 /** Motivos, na ordem de prioridade (o primeiro pesa mais na ordem da lista). */
-export const WHO_TO_SERVE_REASONS = ["tarefa_atrasada", "visita_vencida", "em_risco", "volta_ao_bolsao", "momento_recompra", "indicado_garimpeiro"] as const
+export const WHO_TO_SERVE_REASONS = ["tarefa_atrasada", "visita_vencida", "em_risco", "volta_ao_bolsao", "momento_recompra", "indicado_classificador"] as const
 export type WhoToServeReasonType = (typeof WHO_TO_SERVE_REASONS)[number]
 
 /** Clientes mostrados no bloco (o total completo aparece com o link para a Minha carteira). */

@@ -16,13 +16,13 @@ import { toDispatchDto } from "./dispatch-dto"
 
 /** Leitura da campanha gravada → formatos do schema e dos DTOs (campanhas antigas têm campos ausentes). */
 
-/** Filtros do Garimpeiro gravados → schema (vazios somem). */
-function garimpeiroFiltersOf(stored: ICampaign["segmento"]["filtros"]["garimpeiro"]): SegmentInput["filtros"]["garimpeiro"] {
+/** Filtros do Classificador gravados → schema (vazios somem). */
+function classificadorFiltersOf(stored: ICampaign["segmento"]["filtros"]["classificador"]): SegmentInput["filtros"]["classificador"] {
     if (!stored) return undefined
     const value = {
         ...(stored.classes?.length ? { classes: stored.classes.map(String) } : {}),
-        ...(stored.recompra?.length ? { recompra: stored.recompra as NonNullable<NonNullable<SegmentInput["filtros"]["garimpeiro"]>["recompra"]> } : {}),
-        ...(stored.indicados?.motivos?.length ? { indicados: { motivos: stored.indicados.motivos as NonNullable<NonNullable<NonNullable<SegmentInput["filtros"]["garimpeiro"]>["indicados"]>["motivos"]> } } : {}),
+        ...(stored.recompra?.length ? { recompra: stored.recompra as NonNullable<NonNullable<SegmentInput["filtros"]["classificador"]>["recompra"]> } : {}),
+        ...(stored.indicados?.motivos?.length ? { indicados: { motivos: stored.indicados.motivos as NonNullable<NonNullable<NonNullable<SegmentInput["filtros"]["classificador"]>["indicados"]>["motivos"]> } } : {}),
     }
     return Object.keys(value).length ? value : undefined
 }
@@ -42,7 +42,7 @@ export function segmentOf(campaign: Pick<ICampaign, "segmento">): SegmentInput {
             situacaoCompra: filtros.situacaoCompra?.length ? (filtros.situacaoCompra as SegmentInput["filtros"]["situacaoCompra"]) : undefined,
             frequencia: filtros.frequencia?.faixas?.length ? (filtros.frequencia as SegmentInput["filtros"]["frequencia"]) : undefined,
             compraProdutos: purchaseRulesOf(filtros.compraProdutos),
-            garimpeiro: garimpeiroFiltersOf(filtros.garimpeiro),
+            classificador: classificadorFiltersOf(filtros.classificador),
             produtosComprados: filtros.produtosComprados?.productIds?.length ? { productIds: filtros.produtosComprados.productIds.map(String), meses: filtros.produtosComprados.meses } : undefined,
             periodoCompra: filtros.periodoCompra?.de ? (filtros.periodoCompra as SegmentInput["filtros"]["periodoCompra"]) : undefined,
             faturamento12m: filtros.faturamento12m ? { de: filtros.faturamento12m.de ?? null, ate: filtros.faturamento12m.ate ?? null } : undefined,

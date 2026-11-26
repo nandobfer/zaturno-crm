@@ -3,7 +3,7 @@ import { PURCHASE_STATUS_LABELS } from "@/features/clients/constants"
 import { PURCHASE_RULE_TYPE_LABEL } from "@/features/purchase-history/utils/purchase-rules"
 import { FREQUENCY_BAND_LABEL } from "../constants"
 import type { PurchaseRuleInput, SegmentInput } from "../schemas"
-import { garimpeiroSegmentParts } from "@/features/garimpeiro/utils/segment-text"
+import { classificadorSegmentParts } from "@/features/classificador/utils/segment-text"
 import { unclosedQuoteSentence } from "@/features/unclosed-quotes/utils/unclosed-quotes-text"
 
 const plural = (count: number, singular: string, pluralForm: string) => `${count.toLocaleString("pt-BR")} ${count === 1 ? singular : pluralForm}`
@@ -35,13 +35,13 @@ export function purchaseRuleSummary(rule: PurchaseRuleInput, productName?: (id: 
 export interface SegmentSummaryOptions {
     /** Nome do produto pelo id (regras do filtro "Compra de produtos"). */
     productName?: (id: string) => string | undefined
-    /** Classes do Agente Garimpeiro (id → nome); sem elas, os filtros do Garimpeiro não aparecem. */
-    garimpeiroClasses?: ReadonlyMap<string, string>
+    /** Classes do Agente Classificador (id → nome); sem elas, os filtros do Classificador não aparecem. */
+    classificadorClasses?: ReadonlyMap<string, string>
     /** Nome da coluna do funil da empresa pela chave; sem ele, os nomes de fábrica. */
     stageLabel?: (key: string) => string
 }
 
-export function segmentSummary(segment: SegmentInput | undefined, { productName, garimpeiroClasses, stageLabel = (stage) => labelOf(undefined, stage) }: SegmentSummaryOptions = {}): string {
+export function segmentSummary(segment: SegmentInput | undefined, { productName, classificadorClasses, stageLabel = (stage) => labelOf(undefined, stage) }: SegmentSummaryOptions = {}): string {
     if (!segment) return ""
     const { filiais, filtros } = segment
     const parts = [filiais === "todas" ? "Todas as filiais" : plural(filiais.length, "filial", "filiais")]
@@ -55,7 +55,7 @@ export function segmentSummary(segment: SegmentInput | undefined, { productName,
     for (const rule of filtros.compraProdutos ?? []) parts.push(purchaseRuleSummary(rule, productName))
     if (filtros.produtosComprados?.productIds.length) parts.push(`Comprou ${plural(filtros.produtosComprados.productIds.length, "produto", "produtos")} (${filtros.produtosComprados.meses} meses)`)
     if (filtros.cotacaoNaoFechada) parts.push(unclosedQuoteSentence(filtros.cotacaoNaoFechada, productName))
-    if (garimpeiroClasses) parts.push(...garimpeiroSegmentParts(filtros.garimpeiro, garimpeiroClasses))
+    if (classificadorClasses) parts.push(...classificadorSegmentParts(filtros.classificador, classificadorClasses))
     if (segment.lista?.clientIds.length) parts.push(`Lista importada: ${plural(segment.lista.clientIds.length, "cliente", "clientes")}`)
     return parts.join(" · ")
 }

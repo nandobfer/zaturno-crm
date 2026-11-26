@@ -1,12 +1,12 @@
 "use client"
 
 import { useState, type ReactNode } from "react"
-import { FileText, Filter, MapPin, Pickaxe, ShoppingCart, Wallet, X, type LucideIcon } from "lucide-react"
+import { FileText, Filter, MapPin, Award, ShoppingCart, Wallet, X, type LucideIcon } from "lucide-react"
 import type { SegmentInput } from "../../schemas"
 import type { AudiencePreviewDto, CampaignListItemDto } from "../../types"
 import { PurchaseFilters } from "./PurchaseFilters"
-import { GarimpeiroSegmentFilters } from "@/features/garimpeiro/components/campaign/GarimpeiroSegmentFilters"
-import type { GarimpeiroStatusDto } from "@/features/garimpeiro/types"
+import { ClassificadorSegmentFilters } from "@/features/classificador/components/campaign/ClassificadorSegmentFilters"
+import type { ClassificadorStatusDto } from "@/features/classificador/types"
 import { FILTER_GROUP_LABEL, groupSummary, hasActiveFilters, type FilterGroup as Group, type FilterTextOptions } from "../../utils/segment-filters"
 import { FilterGroup } from "./segment/FilterGroup"
 import { FunnelFilters } from "./segment/FunnelFilters"
@@ -16,7 +16,7 @@ import { UnclosedQuoteFilter } from "./segment/UnclosedQuoteFilter"
 
 type Filters = SegmentInput["filtros"]
 
-const GROUP_ICON: Record<Group, LucideIcon> = { compra: ShoppingCart, cotacao: FileText, carteira: Wallet, localizacao: MapPin, funil: Filter, garimpeiro: Pickaxe }
+const GROUP_ICON: Record<Group, LucideIcon> = { compra: ShoppingCart, cotacao: FileText, carteira: Wallet, localizacao: MapPin, funil: Filter, classificador: Award }
 
 interface SegmentFiltersProps {
     value: Filters
@@ -24,8 +24,8 @@ interface SegmentFiltersProps {
     previousCampaigns: CampaignListItemDto[]
     /** Prévia do público: "Em risco", histórico, contagens por opção e vendedor, carteira e faturamento (#197). */
     preview?: AudiencePreviewDto
-    /** Estado do Agente Garimpeiro (ligado: filtros Classe, Recompra e Indicados). */
-    garimpeiro?: GarimpeiroStatusDto | null
+    /** Estado do Agente Classificador (ligado: filtros Classe, Recompra e Indicados). */
+    classificador?: ClassificadorStatusDto | null
     /** A campanha já tem oferta ou produtos (filtro "Indicados"). */
     hasProducts?: boolean
     /** Filiais dentro de "Localização" (só na campanha) e o texto do resumo ("Todas as filiais"). */
@@ -39,11 +39,11 @@ interface SegmentFiltersProps {
 
 /**
  * Filtros do segmento em grupos que abrem e fecham (#197): Compra (aberto), Carteira e vendedor,
- * Localização, Funil e interesse e Agente Garimpeiro. Nenhum filtro muda de comportamento por mudar de
+ * Localização, Funil e interesse e Agente Classificador. Nenhum filtro muda de comportamento por mudar de
  * lugar; os grupos se somam (E) e, dentro de um filtro, as opções valem qualquer uma (OU).
  */
-export function SegmentFilters({ value, onChange, previousCampaigns, preview, garimpeiro = null, hasProducts = false, branches, preset = false, names, disabled }: SegmentFiltersProps) {
-    const [open, setOpen] = useState<Record<Group, boolean>>({ compra: true, cotacao: false, carteira: false, localizacao: false, funil: false, garimpeiro: false })
+export function SegmentFilters({ value, onChange, previousCampaigns, preview, classificador = null, hasProducts = false, branches, preset = false, names, disabled }: SegmentFiltersProps) {
+    const [open, setOpen] = useState<Record<Group, boolean>>({ compra: true, cotacao: false, carteira: false, localizacao: false, funil: false, classificador: false })
     const set = (patch: Partial<Filters>) => onChange({ ...value, ...patch })
     const groupProps = (group: Group) => {
         const summary = groupSummary(value, group, { ...names, filiais: group === "localizacao" ? branches?.summary : undefined })
@@ -81,9 +81,9 @@ export function SegmentFilters({ value, onChange, previousCampaigns, preview, ga
             <FilterGroup {...groupProps("funil")}>
                 <FunnelFilters value={value} onChange={set} previousCampaigns={previousCampaigns} disabled={disabled} />
             </FilterGroup>
-            {garimpeiro?.ativo && (
-                <FilterGroup {...groupProps("garimpeiro")}>
-                    <GarimpeiroSegmentFilters value={value.garimpeiro} onChange={(next) => set({ garimpeiro: next })} status={garimpeiro} hasProducts={hasProducts} disabled={disabled} />
+            {classificador?.ativo && (
+                <FilterGroup {...groupProps("classificador")}>
+                    <ClassificadorSegmentFilters value={value.classificador} onChange={(next) => set({ classificador: next })} status={classificador} hasProducts={hasProducts} disabled={disabled} />
                 </FilterGroup>
             )}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-muted-foreground">

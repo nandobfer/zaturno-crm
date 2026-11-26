@@ -8,7 +8,7 @@ import { PortfolioSettings } from "@/lib/db/models/PortfolioSettings"
 import { runAfterResponse } from "@/lib/after-response"
 import { loggerFor } from "@/lib/logger"
 import { companyAllChannel, companyBranchChannel, publishToChannels } from "@/lib/pusher/channels"
-import { windowStart } from "@/features/garimpeiro/engine/scoring"
+import { windowStart } from "@/features/classificador/engine/scoring"
 import { CLIENTS_IMPORTANCE_EVENT, IMPORTANCE_DEFAULTS, IMPORTANCE_LEVELS, IMPORTANCE_RANK, IMPORTANCE_WINDOW_MONTHS, type ImportanceLevel } from "../constants"
 import { classifyImportance, roundMoney, type ImportanceCuts } from "../engine/importance"
 

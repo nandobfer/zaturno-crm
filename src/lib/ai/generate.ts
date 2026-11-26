@@ -7,7 +7,7 @@ import { recordAiUsage as recordUsage } from "./usage"
 
 /**
  * Geração pela Vercel AI SDK — SOMENTE servidor. Ponto único dos usos de IA do CRM (Agente
- * Vendedor, Resumo, Garimpeiro): prepara o modelo do provedor escolhido (com a chave em uso do
+ * Vendedor, Resumo, Classificador): prepara o modelo do provedor escolhido (com a chave em uso do
  * chaveiro), aplica o tempo-limite, registra o consumo (sem conteúdo), troca para o fallback
  * configurado quando o principal falha no provedor e nunca deixa vazar a mensagem crua do provedor.
  */

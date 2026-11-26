@@ -3,7 +3,7 @@ import type { SegmentInput } from "../schemas"
 /**
  * Qual filtro de compra o segmento mostra (aicontext/modules/campaigns.md, "Filtros de compra"):
  * - histórico de compras configurado em Fontes de dados → "Compra de produtos" (issue #125);
- * - sem histórico → "Comprou o produto" do Agente Garimpeiro (compras guardadas pela conversão).
+ * - sem histórico → "Comprou o produto" do Agente Classificador (compras guardadas pela conversão).
  * Filtro já gravado continua visível para editar ou remover, mesmo que a empresa mude depois.
  */
 

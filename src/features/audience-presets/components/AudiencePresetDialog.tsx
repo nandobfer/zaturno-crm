@@ -10,7 +10,7 @@ import { Field } from "@/components/crm/field"
 import { cn } from "@/lib/zaturno/utils"
 import { SegmentFilters } from "@/features/campaigns/components/wizard/SegmentFilters"
 import { DEFAULT_CAMPAIGN_FILTERS, useCampaigns } from "@/features/campaigns/hooks/useCampaigns"
-import { useGarimpeiroStatus } from "@/features/garimpeiro/hooks/useGarimpeiro"
+import { useClassificadorStatus } from "@/features/classificador/hooks/useClassificador"
 import type { SegmentInput } from "@/features/campaigns/schemas"
 import { AUDIENCE_PRESET_DESCRIPTION_MAX, AUDIENCE_PRESET_ICONS } from "../constants"
 import { audiencePresetInputSchema, type AudiencePresetData, type AudiencePresetInput } from "../schemas"
@@ -50,7 +50,7 @@ function AudiencePresetForm({ preset, saving, onSubmit, onClose }: Omit<Audience
         mode: "onChange",
     })
     const campaigns = useCampaigns(DEFAULT_CAMPAIGN_FILTERS)
-    const garimpeiro = useGarimpeiroStatus().data ?? null
+    const classificador = useClassificadorStatus().data ?? null
     const errors = form.formState.errors
     const submit = form.handleSubmit(async (data) => {
         if (await onSubmit(data)) onClose()
@@ -96,7 +96,7 @@ function AudiencePresetForm({ preset, saving, onSubmit, onClose }: Omit<Audience
                             value={(field.value ?? {}) as SegmentInput["filtros"]}
                             onChange={field.onChange}
                             previousCampaigns={(campaigns.data ?? []).filter((item) => item.status !== "rascunho")}
-                            garimpeiro={garimpeiro}
+                            classificador={classificador}
                             preset
                         />
                     )}

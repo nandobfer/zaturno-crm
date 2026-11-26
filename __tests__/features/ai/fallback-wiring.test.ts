@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-/** O fallback salvo em cada uso chega às chamadas de IA (Resumo, Garimpeiro e Agente Vendedor). */
+/** O fallback salvo em cada uso chega às chamadas de IA (Resumo, Classificador e Agente Vendedor). */
 
 const mocks = vi.hoisted(() => ({
   generateAi: vi.fn(),
@@ -19,9 +19,9 @@ vi.mock('@/features/sales-agent/services/jev-decision-service', async (importOri
 }))
 
 import { summarizeLine } from '@/features/ai/server/summary'
-import { generateText, readyFeature } from '@/features/garimpeiro/services/ai-call'
+import { generateText, readyFeature } from '@/features/classificador/services/ai-call'
 import { agentBrainSettings, agentJevPort } from '@/features/sales-agent/services/agent-ai-settings'
-import { DEFAULT_SALES_AGENT_FEATURE, DEFAULT_SUMMARY_FEATURE, DEFAULT_GARIMPEIRO_WEIGHTS_FEATURE } from '@/features/ai/schemas'
+import { DEFAULT_SALES_AGENT_FEATURE, DEFAULT_SUMMARY_FEATURE, DEFAULT_CLASSIFICADOR_WEIGHTS_FEATURE } from '@/features/ai/schemas'
 
 const reserva = { provider: 'anthropic' as const, model: 'claude-sonnet', variant: null }
 const segunda = { provider: 'vercel-gateway' as const, model: 'openai/gpt-5', variant: 'high' }
@@ -45,12 +45,12 @@ describe('Resumo', () => {
   })
 })
 
-describe('subagentes de texto do Garimpeiro', () => {
+describe('subagentes de texto do Classificador', () => {
   it('readyFeature leva o fallback e generateText o repassa ao generateAi', async () => {
-    mocks.settings = { ...DEFAULT_GARIMPEIRO_WEIGHTS_FEATURE, enabled: true, provider: 'openai', model: 'gpt-5', fallbacks: [reserva] }
-    const ready = await readyFeature('garimpeiro-weights')
+    mocks.settings = { ...DEFAULT_CLASSIFICADOR_WEIGHTS_FEATURE, enabled: true, provider: 'openai', model: 'gpt-5', fallbacks: [reserva] }
+    const ready = await readyFeature('classificador-weights')
     expect(ready?.fallbacks).toEqual([reserva])
-    await generateText('garimpeiro-weights', ready!, 'prompt', 'c1')
+    await generateText('classificador-weights', ready!, 'prompt', 'c1')
     expect(mocks.generateAi).toHaveBeenCalledWith(expect.objectContaining({ provider: 'openai', fallbacks: [reserva] }))
   })
 })

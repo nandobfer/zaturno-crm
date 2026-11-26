@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { Building2, Gem, Lock, Map as MapIcon, Megaphone, Pickaxe, UserRound, Users } from "lucide-react"
+import { Building2, Gem, Lock, Map as MapIcon, Megaphone, Award, UserRound, Users } from "lucide-react"
 import { OptionTabs } from "@/components/crm/option-tabs"
 import { EmptyState } from "@/components/feedback/EmptyState"
 import { ErrorState } from "@/components/feedback/ErrorState"
@@ -16,7 +16,7 @@ import { useCampaignReportRealtime } from "@/features/dashboard/hooks/useCampaig
 import { usePermissions } from "@/features/users/hooks/usePermissions"
 import { useCampaignClients, useCampaignClientsFilters } from "../../hooks/useCampaignClients"
 import { CLIENT_SITUATION_LABEL, CLIENT_SITUATIONS, filterCampaignClients, frozenClasses, NOT_INDICATED, situationCounts } from "../../utils/campaign-clients-filter"
-import { INDICATION_LABELS, INDICATION_REASONS, NO_CLASS, NO_CLASS_LABEL } from "@/features/garimpeiro/constants"
+import { INDICATION_LABELS, INDICATION_REASONS, NO_CLASS, NO_CLASS_LABEL } from "@/features/classificador/constants"
 import { CampaignPageHeader } from "../CampaignPageHeader"
 import { CampaignClientsTable } from "./CampaignClientsTable"
 
@@ -37,8 +37,8 @@ export function CampaignClientsView({ id }: { id: string }) {
     const all = useMemo(() => query.data?.clientes ?? [], [query.data])
     const counts = useMemo(() => situationCounts(all), [all])
     const rows = useMemo(() => filterCampaignClients(all, filters), [all, filters])
-    // Agente Garimpeiro: só quando a classe e o motivo foram congelados na aprovação.
-    const showGarimpeiro = all.some((client) => client.garimpeiro)
+    // Agente Classificador: só quando a classe e o motivo foram congelados na aprovação.
+    const showClassificador = all.some((client) => client.classificador)
     const classes = useMemo(() => frozenClasses(all), [all])
     const set = (patch: Partial<typeof filters>) => setFilters({ ...filters, ...patch })
 
@@ -93,7 +93,7 @@ export function CampaignClientsView({ id }: { id: string }) {
                         options={CLIENT_SITUATIONS.map((situacao) => ({ value: situacao, label: `${CLIENT_SITUATION_LABEL[situacao]} (${counts[situacao]})` }))}
                     />
                 </FilterGroup>
-                {showGarimpeiro && (
+                {showClassificador && (
                     <>
                         <FilterGroup label="Classe" className="min-w-[160px] flex-1">
                             <CadastroMultiSelect className="h-10" options={[...classes.map((item) => ({ value: item.nome, label: item.nome })), { value: NO_CLASS, label: NO_CLASS_LABEL }]} selected={filters.classe} onSelect={(classe) => set({ classe })} placeholder="Todas" icon={Gem} />
@@ -105,7 +105,7 @@ export function CampaignClientsView({ id }: { id: string }) {
                                 selected={filters.motivo}
                                 onSelect={(motivo) => set({ motivo })}
                                 placeholder="Todos"
-                                icon={Pickaxe}
+                                icon={Award}
                             />
                         </FilterGroup>
                     </>
@@ -125,7 +125,7 @@ export function CampaignClientsView({ id }: { id: string }) {
                         onAction={all.length ? resetFilters : undefined}
                     />
                 ) : (
-                    <CampaignClientsTable clients={rows} indicators={data.indicadoresVolume} onOpen={setOpenClient} showGarimpeiro={showGarimpeiro} />
+                    <CampaignClientsTable clients={rows} indicators={data.indicadoresVolume} onOpen={setOpenClient} showClassificador={showClassificador} />
                 )}
             </CadastroTableCard>
             <ClientSheet clientId={openClient} onOpenChange={(open) => !open && setOpenClient(null)} />

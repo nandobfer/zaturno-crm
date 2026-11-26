@@ -382,16 +382,16 @@ describe('CampaignWizard', { timeout: 15_000 }, () => {
     expect(await screen.findByText('Tudo pronto para submeter.')).toBeTruthy()
   })
 
-  it('regressão #153: o painel lateral mostra o nome do produto da regra de compra e os filtros do Agente Garimpeiro', async () => {
+  it('regressão #153: o painel lateral mostra o nome do produto da regra de compra e os filtros do Agente Classificador', async () => {
     const P1 = '64b000000000000000000001'
     mocks.get.mockImplementation((url: string) => {
       if (url.endsWith('/products/options')) return ok([{ id: P1, nome: 'Pneu 295' }])
-      if (url.endsWith('/garimpeiro/status')) return ok({ ativo: true, classes: [{ id: 'k1', nome: 'Ouro' }] })
+      if (url.endsWith('/classificador/status')) return ok({ ativo: true, classes: [{ id: 'k1', nome: 'Ouro' }] })
       return routeGet(url)
     })
     const segmento = {
       filiais: 'todas',
-      filtros: { compraProdutos: [{ tipo: 'comprou', produtos: { productIds: [P1] }, periodoMeses: 6 }], garimpeiro: { classes: ['k1'] } },
+      filtros: { compraProdutos: [{ tipo: 'comprou', produtos: { productIds: [P1] }, periodoMeses: 6 }], classificador: { classes: ['k1'] } },
     } as unknown as CampaignDetailDto['input']['segmento']
     renderWizard({ ...scheduled(), input: { ...DEFAULT_CAMPAIGN, nome: 'Safra', segmento } })
     // Bloco "Filtros aplicados" do painel (#197), com os nomes resolvidos.

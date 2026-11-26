@@ -285,19 +285,19 @@ salvo quando o próprio pedido já determinou o mapeamento.
   `SwitchViewContext` do `AppShell`) e, simulando, **Sair da simulação**; os demais veem **Retornar
   para a Home**: a primeira tela permitida da área (`companyHomeHref` na empresa — Dashboard primeiro,
   depois o menu na ordem e, por último, as telas que dependem de recurso ligado (Estoque, Visitas,
-  Garimpeiro) —; `adminHomeHref` na
+  Classificador) —; `adminHomeHref` na
   administração), nunca a tela atual (`safeHomeHref`, cai em `/`). A raiz `/{slug}` redireciona para
   `companyHomeHref` ou, sem nenhuma tela, mostra o mesmo aviso.
 - **Hierarquia na distribuição de cargos**: `evaluateRoleAssignment`/`canManageUser` do pacote;
   ninguém altera os próprios cargos nem se desativa.
 
-## Agente Garimpeiro
+## Agente Classificador
 
 | Chave | Escopos | Observação |
 |---|---|---|
-| `garimpeiro.opportunities` | `filial`, `carteira` | Oportunidades (vendedor: a própria carteira) |
-| `garimpeiro.results` | `filial` | Resultado das indicações, pela filial congelada do destinatário |
-| `garimpeiro.configure` | `filial` | Sensível; exige todas as filiais (403 `GARIMPEIRO_SCOPE`) |
+| `classificador.opportunities` | `filial`, `carteira` | Oportunidades (vendedor: a própria carteira) |
+| `classificador.results` | `filial` | Resultado das indicações, pela filial congelada do destinatário |
+| `classificador.configure` | `filial` | Sensível; exige todas as filiais (403 `CLASSIFICADOR_SCOPE`) |
 
 Ver a classe na ficha segue `clients.view`; os filtros da campanha seguem `campaigns.edit`.
 
@@ -306,7 +306,7 @@ Ver a classe na ficha segue `clients.view`; os filtros da campanha seguem `campa
 - Gerente: `opportunities` e `results`;
 - Diretoria: `opportunities` e `results`.
 
-A migração `garimpeiro` concede essas chaves uma vez aos perfis já gravados.
+A migração `classificador` concede essas chaves uma vez aos perfis já gravados.
 
 ## Visualizar como (simular perfil ou usuário)
 
@@ -507,8 +507,8 @@ de negócio em `src/features/roles/services/role-service.ts`.
 | `campanhas` | `dashboard.campaigns` |
 | `relatorio_campanha` | `dashboard.campaign_report` (ranking só com `dashboard.ranking`) |
 | `agente_vendedor` | `sales_agent.view` |
-| `garimpeiro_oportunidades` | `garimpeiro.opportunities` |
-| `garimpeiro_resultados` | `garimpeiro.results` |
+| `classificador_oportunidades` | `classificador.opportunities` |
+| `classificador_resultados` | `classificador.results` |
 | `personalizado` | só o acesso à empresa (os dados vieram de ferramentas que já exigiram as suas permissões) |
 
 - **Download só por quem gerou**: `GET /api/{slug}/reports/{id}/pdf` busca por empresa e dono (de outra pessoa ou de

@@ -107,11 +107,11 @@ const portfolioSaleTrialSchema = new Schema(
 )
 
 /**
- * Classificação do Agente Garimpeiro (issue #45), gravada pela classificação (só o que mudou). `null` =
+ * Classificação do Agente Classificador (issue #45), gravada pela classificação (só o que mudou). `null` =
  * nunca classificado ("Sem classe" até a próxima). `classeNotaMin` ordena as listas (-1 = sem classe).
  * `mudanca` é a última troca de classe ("Era {classe} até {data}.").
  */
-const clientGarimpeiroSchema = new Schema(
+const clientClassificadorSchema = new Schema(
     {
         nota: { type: Number, default: null },
         sinais: { type: Schema.Types.Mixed, default: null },
@@ -217,7 +217,7 @@ const clientSchema = new Schema(
         carteiraContatoEm: { type: Date, default: null },
         carteiraAviso: { type: portfolioWarningSchema, default: null },
         carteiraTeste: { type: portfolioSaleTrialSchema, default: null },
-        garimpeiro: { type: clientGarimpeiroSchema, default: null },
+        classificador: { type: clientClassificadorSchema, default: null },
         importancia: { type: clientImportanceSchema, default: null },
         /**
          * Localização do cliente (Visitas, issue #51): o primeiro check-in com localização de um cliente sem ela
@@ -244,15 +244,15 @@ clientSchema.index({ companyId: 1, vendedorId: 1, ultimaCompraEm: 1 })
 clientSchema.index({ companyId: 1, vendedorId: 1, carteiraContatoEm: 1 })
 // Prazo para vender cliente do Bolsão (issue #245): rotina de aviso e volta.
 clientSchema.index({ companyId: 1, "carteiraTeste.ate": 1 }, { partialFilterExpression: { carteiraTeste: { $type: "object" } } })
-// Garimpeiro: filtros de classe/recompra e a ordem de Oportunidades (classe e nota).
-clientSchema.index({ companyId: 1, "garimpeiro.classeId": 1 })
+// Classificador: filtros de classe/recompra e a ordem de Oportunidades (classe e nota).
+clientSchema.index({ companyId: 1, "classificador.classeId": 1 })
 // Importância (issue #87): Prioridade da Minha carteira, filtro e ordem "Faturamento em 12 meses".
 clientSchema.index({ companyId: 1, vendedorId: 1, "importancia.ordem": 1, ultimaCompraEm: 1 })
 clientSchema.index({ companyId: 1, "importancia.nivel": 1 })
 // Visitas (issue #51): "Visita vencida" na Minha carteira e no Meu dia.
 clientSchema.index({ companyId: 1, vendedorId: 1, ultimaVisitaEm: 1 })
 clientSchema.index({ companyId: 1, vendedorId: 1, "importancia.faturamento12m": -1 })
-clientSchema.index({ companyId: 1, "garimpeiro.recompra": 1, "garimpeiro.classeNotaMin": -1, "garimpeiro.nota": -1 })
+clientSchema.index({ companyId: 1, "classificador.recompra": 1, "classificador.classeNotaMin": -1, "classificador.nota": -1 })
 clientSchema.index(
     { companyId: 1, "externo.fonteId": 1, "externo.codigo": 1 },
     { partialFilterExpression: { "externo.codigo": { $type: "string" } }, name: "client_externo_codigo" },

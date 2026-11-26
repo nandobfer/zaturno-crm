@@ -27,7 +27,7 @@ import { ClientSelectionBar } from "./ClientSelectionBar"
 import { ClientTable } from "./ClientTable"
 import { QuickClientDialog } from "./QuickClientDialog"
 import { PAGE_TITLES } from "@/features/layout/page-titles"
-import { useGarimpeiroStatus } from "@/features/garimpeiro/hooks/useGarimpeiro"
+import { useClassificadorStatus } from "@/features/classificador/hooks/useClassificador"
 import { guideTarget } from "@/features/guides/catalog/targets"
 
 /**
@@ -59,12 +59,12 @@ export function ClientList() {
     // Sem "Ver o Bolsão", a opção "Bolsão" (`vendedor=sem`) some e um link antigo com ela é ignorado.
     const canBolsao = can("conversations.bolsao")
     const vendedor = useMemo(() => (canBolsao ? urlFilters.vendedor : urlFilters.vendedor.filter((id) => id !== BOLSAO_SELLER_FILTER)), [urlFilters.vendedor, canBolsao])
-    // Agente Garimpeiro: coluna Classe e filtros só com ele ligado (desligado, os filtros da URL são ignorados).
-    const garimpeiro = useGarimpeiroStatus().data
-    const garimpeiroClasses = garimpeiro?.ativo ? garimpeiro.classes : null
+    // Agente Classificador: coluna Classe e filtros só com ele ligado (desligado, os filtros da URL são ignorados).
+    const classificador = useClassificadorStatus().data
+    const classificadorClasses = classificador?.ativo ? classificador.classes : null
     const filters = useMemo(
-        () => ({ ...urlFilters, campos, vendedor, classe: garimpeiroClasses ? urlFilters.classe : [], recompra: garimpeiroClasses ? urlFilters.recompra : [] }),
-        [urlFilters, campos, vendedor, garimpeiroClasses],
+        () => ({ ...urlFilters, campos, vendedor, classe: classificadorClasses ? urlFilters.classe : [], recompra: classificadorClasses ? urlFilters.recompra : [] }),
+        [urlFilters, campos, vendedor, classificadorClasses],
     )
     const fieldsReady = urlFilters.campos.length === 0 || !customFieldsQuery.isPending
     const query = useClients(filters, fieldsReady)
@@ -118,7 +118,7 @@ export function ClientList() {
                     riskBand={query.data?.pages[0]?.faixaEmRisco !== false}
                     tagsAtivas={query.data?.pages[0]?.tagsAtivas}
                     fieldFilters={fieldFilters}
-                    garimpeiroClasses={garimpeiroClasses}
+                    classificadorClasses={classificadorClasses}
                 />
             </div>
             <div {...guideTarget("clientes.lista")}>
@@ -149,7 +149,7 @@ export function ClientList() {
                             showBranch={showBranch}
                             showPurchases={showPurchases}
                             fieldColumns={fieldColumns}
-                            showClass={Boolean(garimpeiroClasses)}
+                            showClass={Boolean(classificadorClasses)}
                             selection={exporter?.selection ?? null}
                         />
                     )}

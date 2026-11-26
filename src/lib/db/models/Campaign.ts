@@ -24,8 +24,8 @@ export interface ICampaignSegment {
         frequencia?: { periodoMeses: number; faixas: string[] } | null
         /** Filtro "Compra de produtos" (issue #125): regras E; ids de produto como texto. */
         compraProdutos?: Array<{ tipo: string; produtos: { atalho: "campanha" } | { productIds: string[] }; periodoMeses: number; quantidadeMinima?: number | null }>
-        /** Agente Garimpeiro: classes, situações de recompra e indicados (motivos); só valem com ele ligado. */
-        garimpeiro?: { classes?: string[]; recompra?: string[]; indicados?: { motivos: string[] } | null } | null
+        /** Agente Classificador: classes, situações de recompra e indicados (motivos); só valem com ele ligado. */
+        classificador?: { classes?: string[]; recompra?: string[]; indicados?: { motivos: string[] } | null } | null
         /** Comprou o produto nos últimos N meses (compras guardadas pela conversão). */
         produtosComprados?: { productIds: Types.ObjectId[] | string[]; meses: number } | null
         /** Período de compra (#197): datas `yyyy-MM-dd` e o atalho só como rótulo. */
@@ -180,7 +180,7 @@ const campaignSchema = new Schema<ICampaign>(
                 situacaoCompra: { type: [String], default: undefined },
                 frequencia: { type: Schema.Types.Mixed, default: null },
                 compraProdutos: { type: Schema.Types.Mixed, default: undefined },
-                garimpeiro: { type: Schema.Types.Mixed, default: null },
+                classificador: { type: Schema.Types.Mixed, default: null },
                 produtosComprados: { type: Schema.Types.Mixed, default: null },
                 periodoCompra: { type: Schema.Types.Mixed, default: null },
                 faturamento12m: { type: Schema.Types.Mixed, default: null },
