@@ -33,7 +33,7 @@ vi.mock('@/features/company-plan/services/plan-limits', () => ({ PlanLimitError:
 import { Types } from 'mongoose'
 import { PlanLimitError } from '@/features/company-plan/services/plan-limits'
 import { DEFAULT_GARIMPEIRO_FEATURE } from '@/features/ai/schemas'
-import { deliverCompany, freeDataNotes, type DeliverInput } from '@/features/garimpeiro/engine/deliver'
+import { deliverCompany, deliverInputSchema, freeDataNotes, type DeliverInput } from '@/features/garimpeiro/engine/deliver'
 import type { GarimpeiroTurnState } from '@/features/garimpeiro/engine/types'
 import type { CustomFieldDto } from '@/features/custom-fields/types'
 import { prospectKey } from '@/features/garimpeiro/utils/scoring'
@@ -247,6 +247,23 @@ describe('campos da ficha do cliente (ZC-54)', () => {
     const result = await deliverCompany(state({ camposFicha: [field()] }), input({ dadosLivres: [{ id: 'categoria', valor: 'Agências e potenciais revendedores' }] }))
     expect(result).toMatchObject({ ok: false, erro: expect.stringContaining('campo da ficha') })
     nothingWritten()
+  })
+
+  it('dado livre obrigatório "Categoria" na aba global vale como o próprio campo da ficha', async () => {
+    const feature = { ...DEFAULT_GARIMPEIRO_FEATURE, dadosObrigatorios: [...DEFAULT_GARIMPEIRO_FEATURE.dadosObrigatorios, { id: 'dado-cat', rotulo: 'Categoria', campo: null }] }
+    const missing = await deliverCompany(state({ feature, camposFicha: [field()] }), input())
+    expect(missing).toMatchObject({ ok: false, faltando: ['Categoria'] })
+    nothingWritten()
+    const result = await deliverCompany(state({ feature, camposFicha: [field()] }), input({ campos: [{ chave: 'categoria', valores: ['Pequenas e médias empresas'] }] }))
+    expect(result).toMatchObject({ ok: true })
+    expect(mocks.createClient.mock.calls[0]![1].campos).toEqual({ categoria: ['Pequenas e médias empresas'] })
+  })
+
+  it('sem a chave campos na chamada, o schema aceita como lista vazia', () => {
+    const raw: Record<string, unknown> = { ...input() }
+    delete raw.campos
+    const parsed = deliverInputSchema.safeParse(raw)
+    expect(parsed.success && parsed.data.campos).toEqual([])
   })
 
   it('empresa sem campos personalizados cadastra como antes, sem a chave campos', async () => {

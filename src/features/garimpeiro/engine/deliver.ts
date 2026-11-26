@@ -39,6 +39,7 @@ export const deliverInputSchema = z.object({
     campos: z
         .array(z.object({ chave: z.string().trim().min(1).max(40), valores: z.array(z.string().trim().max(500)).max(100) }))
         .max(50)
+        .default([])
         .describe("Campos da ficha do cliente (chave e valores; lista múltipla aceita vários, os demais um só). Vazio quando a empresa não tem campos ou não há evidência"),
     memoriasFicha: z.array(z.string().trim().min(3).max(CLIENT_MEMORY_MAX)).min(1).max(5).describe(`Memórias curtas para a ficha do cliente (até ${CLIENT_MEMORY_MAX} caracteres cada)`),
 })
@@ -49,11 +50,21 @@ type DeliverResult = { ok: true; cliente: string; clientId: string; leadId: stri
 const value = (input: DeliverInput, campo: ClientDataField) => input.dados[campo]?.trim() || null
 
 export function missingRequired(state: Pick<GarimpeiroTurnState, "feature" | "camposFicha">, input: DeliverInput): string[] {
-    const fixed = state.feature.dadosObrigatorios
-        .filter((item) => (item.campo ? !value(input, item.campo) : !input.dadosLivres.some((free) => free.id === item.id && free.valor.trim())))
-        .map((item) => item.rotulo)
     const filled = new Set(input.campos.filter((item) => item.valores.some((valor) => valor.trim())).map((item) => item.chave))
-    const fields = state.camposFicha.filter((def) => def.obrigatorio && !filled.has(def.chave)).map((def) => def.rotulo)
+    // Dado livre configurado que é um campo da ficha (mesma chave ou rótulo) vale como o próprio campo: exige `campos`.
+    const asField = new Set<string>()
+    const fixed = state.feature.dadosObrigatorios
+        .filter((item) => {
+            if (item.campo) return !value(input, item.campo)
+            const field = fieldForFreeData(state.camposFicha, item)
+            if (field) {
+                asField.add(field.chave)
+                return !filled.has(field.chave)
+            }
+            return !input.dadosLivres.some((free) => free.id === item.id && free.valor.trim())
+        })
+        .map((item) => item.rotulo)
+    const fields = state.camposFicha.filter((def) => def.obrigatorio && !asField.has(def.chave) && !filled.has(def.chave)).map((def) => def.rotulo)
     return [...fixed, ...fields]
 }
 

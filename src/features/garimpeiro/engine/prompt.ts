@@ -1,7 +1,7 @@
 import type { GarimpeiroFeatureSettings } from "@/features/ai/schemas"
 import type { CustomFieldDto } from "@/features/custom-fields/types"
 import { CLIENT_MEMORY_MAX } from "../constants"
-import { CUSTOM_FIELD_TYPE_TEXT } from "../utils/fillable-fields"
+import { CUSTOM_FIELD_TYPE_TEXT, fieldForFreeData } from "../utils/fillable-fields"
 
 /**
  * Prompt do turno do Agente Garimpeiro (ZC-50). Módulo PURO. As instruções globais vêm da aba de IA; o roteiro, os
@@ -22,7 +22,12 @@ export interface GarimpeiroPromptInput {
     jev: boolean
 }
 
-const dataLine = (item: GarimpeiroPromptInput["dadosObrigatorios"][number]) => `- ${item.rotulo}${item.campo ? ` (campo \`${item.campo}\`)` : ` (dado livre, id \`${item.id}\`)`}`
+const dataLine = (campos: NonNullable<GarimpeiroPromptInput["camposFicha"]>) => (item: GarimpeiroPromptInput["dadosObrigatorios"][number]) => {
+    if (item.campo) return `- ${item.rotulo} (campo \`${item.campo}\`)`
+    // Dado livre que é um campo da ficha: vai em `campos`, nunca em dados livres.
+    const field = fieldForFreeData(campos, item)
+    return field ? `- ${item.rotulo} (campo da ficha \`${field.chave}\`: envie em \`campos\`)` : `- ${item.rotulo} (dado livre, id \`${item.id}\`)`
+}
 
 const fieldLine = (field: NonNullable<GarimpeiroPromptInput["camposFicha"]>[number]) => {
     const opcoes = field.tipo === "lista" || field.tipo === "lista_multipla" ? `: ${field.opcoes.join(" | ")}` : ""
@@ -70,10 +75,10 @@ export function buildGarimpeiroInstructions(input: GarimpeiroPromptInput): strin
         input.jev ? "A pontuação de cada critério também é conferida por um avaliador independente: seja objetivo e baseie-se só no que leu." : "",
         "",
         "## Dados obrigatórios",
-        ...input.dadosObrigatorios.map(dataLine),
+        ...input.dadosObrigatorios.map(dataLine(campos)),
         "",
         "## Dados opcionais (colete quando encontrar)",
-        ...(input.dadosOpcionais.length ? input.dadosOpcionais.map(dataLine) : ["- (nenhum)"]),
+        ...(input.dadosOpcionais.length ? input.dadosOpcionais.map(dataLine(campos)) : ["- (nenhum)"]),
         ...fieldSection(campos),
         "",
         "## Motivos de desqualificação (empresas parecidas com estas não servem)",

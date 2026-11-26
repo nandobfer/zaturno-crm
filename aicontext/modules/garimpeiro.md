@@ -119,7 +119,9 @@ ativo, mínima ≤ total possível, coluna de destino existente e de andamento, 
    mesmo validador do cadastro (`buildCustomFieldValuesSchema`): chave fora dos campos preenchíveis, valor repetido
    em campo de um valor, opção fora da lista (a mensagem lista as válidas) ou valor inválido → recusa. Dado livre
    cuja chave ou rótulo é de um campo da ficha → recusa ("… é um campo da ficha: envie em `campos`"): campo da ficha
-   nunca vira memória "rótulo: valor". Tudo isso antes da reserva — recusa não grava cliente, lead nem reserva.
+   nunca vira memória "rótulo: valor". Dado livre da aba global com a chave ou o rótulo de um campo da ficha vale
+   como o próprio campo: o prompt o aponta para `campos` e, se estiver nos obrigatórios, exige o campo preenchido em
+   `campos` (nunca o dado livre). `campos` omitido na chamada vale como lista vazia. Tudo isso antes da reserva — recusa não grava cliente, lead nem reserva.
 3. Confere a duplicidade de novo.
 4. Reserva `garimpeiro_empresas_*` (três janelas, tudo ou nada); limite atingido encerra o turno.
 5. `createClient` PJ, contato principal = nome fantasia + celular, filial por `pickBranchByAddress` (ativa da mesma

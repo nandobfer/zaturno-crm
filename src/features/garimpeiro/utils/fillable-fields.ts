@@ -50,7 +50,7 @@ export function toCustomFieldInput(defs: readonly CustomFieldDto[], campos: read
 }
 
 /** Dado livre que é, na verdade, um campo da ficha (mesma chave ou rótulo, sem acento/caixa). */
-export function fieldForFreeData(defs: readonly CustomFieldDto[], free: { id: string; rotulo?: string | null }): CustomFieldDto | null {
+export function fieldForFreeData<T extends Pick<CustomFieldDto, "chave" | "rotulo">>(defs: readonly T[], free: { id: string; rotulo?: string | null }): T | null {
     const names = [free.id, free.rotulo ?? ""].map(normalizeText).filter(Boolean)
     return defs.find((def) => names.includes(normalizeText(def.chave)) || names.includes(normalizeText(def.rotulo))) ?? null
 }

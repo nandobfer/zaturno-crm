@@ -47,6 +47,12 @@ describe('prompt do Agente Garimpeiro com os campos da ficha (ZC-54)', () => {
     expect(text).toContain('Campo da ficha nunca vai em `dadosLivres`')
   })
 
+  it('dado livre da aba global que é campo da ficha aponta para `campos`, não para dados livres', () => {
+    const text = buildGarimpeiroInstructions({ ...base, dadosObrigatorios: [...base.dadosObrigatorios, { id: 'dado-cat', rotulo: 'Categoria', campo: null }], camposFicha: [field()] })
+    expect(text).toContain('- Categoria (campo da ficha `categoria`: envie em `campos`)')
+    expect(text).not.toContain('dado livre, id `dado-cat`')
+  })
+
   it('sem campos da ficha, a seção não aparece', () => {
     const text = buildGarimpeiroInstructions(base)
     expect(text).not.toContain('Campos da ficha do cliente')
