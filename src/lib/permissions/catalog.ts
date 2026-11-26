@@ -203,6 +203,20 @@ export const PERMISSION_TREE = [
         ],
     },
     {
+        id: "agente-garimpeiro",
+        label: "Agente Garimpeiro",
+        viewKey: "garimpeiro.view",
+        scopes: ["filial"],
+        children: [
+            { key: "garimpeiro.view", label: "Ver a configuração, os motivos de desqualificação, as memórias e as execuções do Agente Garimpeiro" },
+            {
+                key: "garimpeiro.configure",
+                label: "Configurar o Garimpeiro: ligar e desligar, critérios, coluna de destino, desqualificação e memórias (exige acesso a todas as filiais)",
+                sensitive: true,
+            },
+        ],
+    },
+    {
         id: "campanhas",
         label: "Campanhas",
         viewKey: "campaigns.view",
