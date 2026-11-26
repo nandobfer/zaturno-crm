@@ -45,6 +45,7 @@ describe('catálogo de integrações do CRM', () => {
       ['webhookSecret', true],
       ['agentToken', true],
       ['assistantAgentToken', true],
+      ['garimpeiroAgentToken', true],
     ])
     expect(def.secretFields.find((field) => field.key === 'appToken')?.env).toEqual(['ENGRAMIND_APP_TOKEN'])
     expect([def.viewKey, def.editKey, def.exploreKey]).toEqual(['integrations.engramind.view', 'integrations.engramind.edit', 'integrations.engramind.explore'])
@@ -88,7 +89,7 @@ describe('catálogo de integrações do CRM', () => {
   })
 
   it('na página de IA, "Provedores" é a primeira aba (e a padrão)', () => {
-    expect([...AI_TABS]).toEqual(['provedores', 'agente-vendedor', 'agente-classificador', 'assistente', 'resumo', 'transcricao', 'leitura-documentos'])
+    expect([...AI_TABS]).toEqual(['provedores', 'agente-vendedor', 'agente-classificador', 'agente-garimpeiro', 'assistente', 'resumo', 'transcricao', 'leitura-documentos'])
   })
 
   it('cada integração tem visualizar, editar e explorar no catálogo, exigindo a visualização (Tema, Evolution API, Planos, Termos, Landing Page, Guias, Pagamentos e Exa.ai não têm API para explorar)', () => {
