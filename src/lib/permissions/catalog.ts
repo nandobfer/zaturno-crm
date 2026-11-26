@@ -562,6 +562,15 @@ export const PERMISSION_TREE = [
                 ],
             },
             {
+                id: "integracao-exa",
+                label: "Exa.ai (busca na web do Agente Garimpeiro)",
+                viewKey: "integrations.exa.view",
+                children: [
+                    { key: "integrations.exa.view", label: "Visualizar" },
+                    { key: "integrations.exa.edit", label: "Editar a chave de API", sensitive: true },
+                ],
+            },
+            {
                 id: "integracao-ai",
                 label: "Inteligência artificial",
                 viewKey: "integrations.ai.view",

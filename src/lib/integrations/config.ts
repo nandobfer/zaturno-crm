@@ -55,6 +55,7 @@ export interface IntegrationConfigMap {
     crm_api: Record<string, never>
     crons: { schedulerEnabled: boolean; internalBaseUrl?: string; jobs: CronJobConfig[]; cronSecret?: string }
     cep: { url?: string }
+    exa: { apiKey?: string }
     ai: Record<string, never>
     ai_gemini: { apiKey?: string }
     ai_openai: { baseUrl?: string; apiKey?: string }

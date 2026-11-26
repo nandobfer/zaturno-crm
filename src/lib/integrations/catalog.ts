@@ -58,6 +58,7 @@ export const INTEGRATION_IDS = [
     "landing",
     "guides",
     "pagamentos",
+    "exa",
 ] as const
 
 export type IntegrationId = (typeof INTEGRATION_IDS)[number]
@@ -685,6 +686,17 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
             },
         ],
         secretFields: [],
+    },
+    {
+        id: "exa",
+        name: "Exa.ai",
+        description: "Motor de busca na web do Agente Garimpeiro (prospecção de empresas)",
+        defaultEnvironment: "externo",
+        viewKey: "integrations.exa.view",
+        editKey: "integrations.exa.edit",
+        streamsDebugOverPusher: true,
+        publicFields: [],
+        secretFields: [{ key: "apiKey", label: "API key", description: "Chave do Exa.ai (dashboard.exa.ai › API Keys)", env: ["EXA_API_KEY"], required: true }],
     },
     {
         id: "ai",
