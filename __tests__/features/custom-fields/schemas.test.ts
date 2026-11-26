@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildCustomFieldValuesSchema, customFieldInputSchema, customFieldIssues, customFieldKeyFromLabel } from '@/features/custom-fields/schemas'
-import { customFieldHighlight, customFieldOptions, formatCustomFieldValue } from '@/features/custom-fields/utils/format'
+import { customFieldFullRow, customFieldHighlight, customFieldOptions, formatCustomFieldValue } from '@/features/custom-fields/utils/format'
 import type { CustomFieldDto } from '@/features/custom-fields/types'
 import { DEFAULT_PRESENTATION, DEFAULT_USES } from '@/features/custom-fields/constants'
 import { CONNECTORS } from '@/features/data-sources/constants'
@@ -135,6 +135,11 @@ describe('exibição', () => {
     expect(customFieldOptions({ tipo: 'lista_multipla' }, [])).toBeNull()
     expect(customFieldOptions({ tipo: 'lista' }, null)).toBeNull()
     expect(customFieldOptions({ tipo: 'texto' }, 'Pneus')).toBeNull()
+  })
+
+  it('linha inteira no card do funil: texto, lista e lista múltipla; tipos curtos na grade (ZC-56)', () => {
+    expect((['texto', 'lista', 'lista_multipla'] as const).map(customFieldFullRow)).toEqual([true, true, true])
+    expect((['numero', 'moeda', 'data', 'sim_nao'] as const).map(customFieldFullRow)).toEqual([false, false, false, false])
   })
 
 })

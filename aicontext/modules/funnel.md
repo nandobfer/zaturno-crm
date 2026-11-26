@@ -204,8 +204,13 @@ código; `prospeccao`, `lead`, `venda_quente`, `convertido`, `perdido` e `opt_ou
   3. interesse e até 2 tags de compra;
   4. campanha de origem (nome, com "Encerrada" na mesma linha — `LeadCardCampaign`);
   5. campos personalizados com o uso "Card do funil" (`LeadCardCustomFields`, ver `custom-fields.md`): grade de
-     2 colunas, rótulo em cima e valor embaixo (`formatCustomFieldValue`, uma linha com o valor completo no
-     `title`), todos os marcados, na ordem da tela de campos; vazio some (sem "+N": não há limite, decisão do dono).
+     2 colunas, rótulo em cima (uma linha, `title`) e valor embaixo (`formatCustomFieldValue`), todos os marcados,
+     na ordem da tela de campos; vazio some (sem "+N": não há limite, decisão do dono). Quem ocupa a linha inteira
+     é decidido por tipo em `customFieldFullRow`: **número, moeda, data e sim/não** ficam na grade, em uma linha,
+     com o valor completo no `title`; **texto** (URL, e-mail, observação, inclusive campo da fonte) ocupa a linha
+     inteira e quebra as linhas que precisar (`whitespace-normal break-words`, sem `...`, `title` mantido, sem
+     limite de linhas — ZC-56). Campo curto antes de um de linha inteira fica na sua célula (meia linha vazia ao
+     lado): a ordem da tela de campos manda.
      **Lista e lista múltipla** (reabertura da ZC-46) ocupam a linha inteira e mostram cada opção num badge
      (`ChipBadges` + `customFieldOptions`), o mesmo chip da ficha do cliente sem o "X": o texto nunca é cortado,
      a opção maior que o card quebra dentro do badge; lista múltipla vazia some;
@@ -231,12 +236,17 @@ código; `prospeccao`, `lead`, `venda_quente`, `convertido`, `perdido` e `opt_ou
   quadro e a rolagem por dentro da coluna não mudaram.
   - **Conferência visual pendente (25/11/2026)**: validado por TypeScript, ESLint e Vitest (que não medem
     leiaute); sem navegador nesta máquina. Falta conferir na tela, nos temas claro e escuro, em 360, 768, 1440 e
-    1920px: card com e sem cliente, com muitos campos marcados, com cotação e campanha encerrada; texto longo
-    cortado em uma linha (exceto lista e lista múltipla, em badges que quebram a linha); arraste (overlay de 318px) e esqueleto sem salto ao terminar a carga; coluna com mais
+    1920px: card com e sem cliente, com muitos campos marcados, com cotação e campanha encerrada; valor longo de
+    tipo curto cortado em uma linha (texto, lista e lista múltipla quebram a linha); arraste (overlay de 318px) e esqueleto sem salto ao terminar a carga; coluna com mais
     de 50 cards rolando sem sobreposição.
   - **Conferência visual pendente (badges de lista, 25/11/2026)**: conferir, nos dois temas, o campo de lista
     com opção de 60 caracteres (quebra dentro do badge), lista múltipla com várias opções e um campo curto
     sozinho antes de um de lista (meia linha vazia, pela ordem da tela de campos).
+  - **Conferência visual pendente (campo de texto, ZC-56, 26/11/2026)**: validado por TypeScript, ESLint e Vitest;
+    sem navegador nesta máquina. Conferir nos temas claro e escuro, em 360, 768, 1440 e 1920px: card com URL longa
+    sem espaços (quebra dentro da largura, sem estourar o card), texto curto, lista e texto no mesmo card, campo
+    curto seguido de texto (meia linha vazia esperada), arraste (overlay de 318px) e coluna com mais de 50 cards
+    mais altos rolando sem sobreposição (`KANBAN_CARD_ESTIMATE` segue 200px; a altura real vem do `measureElement`).
 
 ## Automações (`funnel_layouts.automacoes`)
 
