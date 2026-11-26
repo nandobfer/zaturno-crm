@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo } from "react"
+import { useCallback, useEffect, useMemo, useRef } from "react"
 import { z } from "zod"
 import { readStoredPreference, useStoredPreference, writeStoredPreference } from "@/hooks/useStoredPreference"
 import { ASSISTANT_TABS_STORAGE_KEY } from "../constants"
@@ -43,29 +43,57 @@ export function openAssistantTab(id: string): void {
     writeStoredPreference(ASSISTANT_TABS_STORAGE_KEY, JSON.stringify(withTabOpened(readTabs(), id)))
 }
 
+/** Busca a lista de conversas de novo (iniciada agora); `undefined` = sem resposta. */
+export type VerifyAssistantSessions = () => Promise<readonly AssistantSessionDto[] | undefined>
+
 /**
- * `fresh`: a lista de sessões já foi buscada de novo (sem busca em andamento). A limpeza das abas só roda com a
- * lista atualizada: com a lista em cache, ela apagaria a aba de uma conversa recém-criada (rascunho ou guia).
+ * Limpeza: conversa excluída (aqui ou em outra aba) ou guia desativado/arquivado sai das abas — mas só depois que uma
+ * busca da lista feita DEPOIS de a conversa aparecer como desconhecida confirma que ela não existe. A lista em cache
+ * pode estar desatualizada: as abas são compartilhadas entre as abas do navegador (evento `storage`), e outra aba com
+ * o chat aberto não conhece a conversa recém-criada aqui. Apagar pela lista em cache fechava a aba nova e voltava
+ * para a anterior. Se a busca falhar, nada sai.
  */
-export function useAssistantTabs(sessions: readonly AssistantSessionDto[] | undefined, fresh = true) {
+export function useAssistantTabs(sessions: readonly AssistantSessionDto[] | undefined, verify?: VerifyAssistantSessions) {
     const [tabs, setTabs] = useStoredPreference<AssistantTabs>(ASSISTANT_TABS_STORAGE_KEY, EMPTY, parse, JSON.stringify)
     const known = useMemo(() => (sessions ? new Set(sessions.map((session) => session.id)) : null), [sessions])
-
-    // Conversa excluída (aqui ou em outra aba) ou guia desativado/arquivado sai das abas.
+    const checking = useRef(new Set<string>())
+    const verifyRef = useRef(verify)
     useEffect(() => {
-        if (!known || !fresh) return
-        const open = tabs.open.filter((id) => known.has(id))
-        if (open.length === tabs.open.length) return
-        setTabs({ open, active: tabs.active && (tabs.active === ASSISTANT_DRAFT_TAB || known.has(tabs.active)) ? tabs.active : (open.at(-1) ?? null) })
-    }, [known, fresh, tabs, setTabs])
+        verifyRef.current = verify
+    }, [verify])
+
+    useEffect(() => {
+        const check = verifyRef.current
+        if (!known || !check) return
+        const missing = tabs.open.filter((id) => !known.has(id) && !checking.current.has(id))
+        if (!missing.length) return
+        missing.forEach((id) => checking.current.add(id))
+        void check()
+            .then((list) => {
+                if (!list) return
+                const confirmed = new Set(list.map((session) => session.id))
+                const gone = new Set(missing.filter((id) => !confirmed.has(id)))
+                if (!gone.size) return
+                const current = readTabs()
+                const open = current.open.filter((id) => !gone.has(id))
+                if (open.length === current.open.length) return
+                const keepActive = current.active !== null && !gone.has(current.active)
+                setTabs({ open, active: keepActive ? current.active : (open.at(-1) ?? null) })
+            })
+            .catch(() => undefined)
+            .finally(() => missing.forEach((id) => checking.current.delete(id)))
+    }, [known, tabs, setTabs])
 
     const open = useCallback((id: string) => setTabs(withTabOpened(tabs, id)), [tabs, setTabs])
+    // Lê as abas atuais (não as da closure): também é chamada no fim de uma exclusão, depois de outras mudanças.
     const close = useCallback(
         (id: string) => {
-            const rest = tabs.open.filter((item) => item !== id)
-            setTabs({ open: rest, active: tabs.active === id ? (rest.at(-1) ?? null) : tabs.active })
+            const current = readTabs()
+            if (!current.open.includes(id) && current.active !== id) return
+            const rest = current.open.filter((item) => item !== id)
+            setTabs({ open: rest, active: current.active === id ? (rest.at(-1) ?? null) : current.active })
         },
-        [tabs, setTabs],
+        [setTabs],
     )
     const activate = useCallback((id: string) => setTabs({ ...tabs, active: id }), [tabs, setTabs])
     const startDraft = useCallback(() => setTabs({ ...tabs, active: ASSISTANT_DRAFT_TAB }), [tabs, setTabs])

@@ -79,7 +79,9 @@ visual.
     `Modal` com `isDanger` deixa o ícone do título vermelho (abortar campanha). Componentes
     do DS dentro do menu lateral ficam num elemento com `crm-side-tokens`, para acompanharem as cores do menu.
   - **Camadas**: listas, menus e dicas de `src/components/ui` usam `z-popover`/`z-tooltip`, para abrirem acima do
-    `Modal` do DS (`z-modal`).
+    `Modal` do DS (`z-modal`). Diálogos, alertas e gavetas (`dialog`, `alert-dialog`/`ConfirmDialog`, `sheet`) usam
+    fundo em `z-blanket` e conteúdo em `z-modal`, como o `Modal`/`Drawer` do DS; nunca `z-50` ou outro número solto
+    (com `z-50` a confirmação abria atrás do chat do assistente). Guarda: `__tests__/components/ui/dialog-layers.test.tsx`.
 - **Utilitários do DS**: `src/lib/zaturno/` (`whitelabel.ts`, `theme-mode.ts`, `nav-appearance.ts`). Única
   adaptação até aqui: variável sem uso removida do `whitelabel.ts` (o `tsc` do projeto não aceita).
 - **Stack do CRM prevalece**: gráficos no recharts, animação só com Framer Motion (sem `tw-animate-css`),
