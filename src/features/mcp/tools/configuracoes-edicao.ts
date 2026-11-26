@@ -43,7 +43,7 @@ export const configuracoesEdicaoTools: McpToolDef[] = [
         name: "configuracoes_whatsapp_numeros",
         title: "Números do WhatsApp",
         description:
-            "Números de WhatsApp da empresa (ativos primeiro), cada um com ativo, rótulo e a situação na Meta. Os segredos nunca voltam: só accessTokenConfigurado e appSecretConfigurado. Tela: /{empresa}/configuracoes/whatsapp/numeros.",
+            "Números de WhatsApp da empresa (ativos primeiro), cada um com ativo, rótulo e a situação na Meta. Os segredos nunca voltam: só accessTokenConfigurado e appSecretConfigurado. Tela: /{empresa}/configuracoes/whatsapp/meta (aba Meta API). As instâncias de WhatsApp Web ficam em configuracoes_whatsapp_web_instancias.",
         dominio: "configuracoes",
         risco: "read",
         permissoes: ["settings.whatsapp.view"],

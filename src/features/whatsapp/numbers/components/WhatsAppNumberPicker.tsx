@@ -42,6 +42,8 @@ interface WhatsAppNumberPickerProps {
     /** Escolhe sozinho o primeiro ativo quando nada está escolhido (com um só número, sempre). */
     autoSelectFirst?: boolean
     className?: string
+    /** Aviso da lista vazia (padrão: WhatsApp não configurado; campanhas: "precisa de um número da Meta API"). */
+    emptyVariant?: "default" | "campaign"
 }
 
 /**
@@ -49,7 +51,7 @@ interface WhatsAppNumberPickerProps {
  * envios sem conversa. Até 4 números em abas; acima disso, lista. Um número só: vem escolhido e aparece como texto.
  * Sem nenhum ativo: o aviso de WhatsApp não configurado.
  */
-export function WhatsAppNumberPicker({ numbers, isLoading, value, onChange, label = "Enviar pelo número", disabled, error, autoSelectFirst = false, className }: WhatsAppNumberPickerProps) {
+export function WhatsAppNumberPicker({ numbers, isLoading, value, onChange, label = "Enviar pelo número", disabled, error, autoSelectFirst = false, className, emptyVariant = "default" }: WhatsAppNumberPickerProps) {
     const list = numbers ?? []
     const first = list.find(selectable)?.id ?? null
     const known = value !== null && list.some((number) => number.id === value)
@@ -61,7 +63,7 @@ export function WhatsAppNumberPicker({ numbers, isLoading, value, onChange, labe
     }, [shouldPick, first, onChange])
 
     if (isLoading) return <Skeleton className="h-9 w-full" aria-busy="true" />
-    if (!list.length && !unavailable) return <WhatsAppNotConfiguredNotice compact className={className} />
+    if (!list.length && !unavailable) return <WhatsAppNotConfiguredNotice compact className={className} variant={emptyVariant} />
     if (disabled || !list.length || (list.length === 1 && !unavailable)) {
         const only = list[0]!
         const selected = list.find((number) => number.id === value) ?? (shouldPick && selectable(only) ? only : null)

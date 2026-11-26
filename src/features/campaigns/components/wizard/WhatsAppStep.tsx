@@ -49,7 +49,10 @@ export function WhatsAppStep({ readOnly, sample, issues = [] }: WhatsAppStepProp
     const { control, setValue } = useFormContext<CampaignInput, unknown, CampaignData>()
     const [value, nome, offerId, numberId] = useWatch({ control, name: ["template", "nome", "offerId", "whatsappNumberId"] })
     const { list, template, missing, fixed, businessName } = useTemplatePreviewData({ template: value, nome, offerId, numberId })
-    const numbers = useWhatsAppNumberOptions()
+    // ZC-47: campanhas só pela Meta API — o seletor não lista instâncias de WhatsApp Web.
+    const numbers = useWhatsAppNumberOptions({ canal: "meta" })
+    const webNumbers = useWhatsAppNumberOptions({ canal: "web", enabled: !numbers.isLoading && numbers.data?.length === 0 })
+    const onlyWeb = numbers.data?.length === 0 && (webNumbers.data?.length ?? 0) > 0
     const [cleared, setCleared] = useState<string | null>(null)
     const [filters, setFilters] = useState(DEFAULT_TEMPLATE_FILTERS)
     const [mediaPreviewUrl, setMediaPreviewUrl] = useState<string | null>(null)
@@ -83,6 +86,7 @@ export function WhatsAppStep({ readOnly, sample, issues = [] }: WhatsAppStepProp
                     disabled={readOnly}
                     autoSelectFirst={!readOnly}
                     error={numberError}
+                    emptyVariant={onlyWeb ? "campaign" : "default"}
                 />
             </div>
             <AnimatePresence initial={false}>
