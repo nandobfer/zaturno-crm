@@ -55,6 +55,22 @@ describe("runNowBlockReason", () => {
     })
 })
 
+describe("CronJobsEditor — celular (ZC-57)", () => {
+    it("o nome da rotina ocupa a primeira linha inteira, sem corte, e as ações descem para a segunda", () => {
+        const internal: CronJobConfig = { id: "status", label: "Verificação de status das integrações", kind: "internal", schedule: { type: "daily", time: "03:00" }, enabled: true }
+        render(<CronJobsEditor value={[internal]} onChange={vi.fn()} savedJobs={[internal]} canRun />)
+        const name = screen.getByTestId("cron-job-name")
+        expect(name.classList.contains("max-sm:basis-full")).toBe(true)
+        const label = screen.getByText("Verificação de status das integrações")
+        expect(label.classList.contains("truncate")).toBe(false)
+        expect(label.classList.contains("sm:truncate")).toBe(true)
+        const actions = screen.getByTestId("cron-job-actions")
+        expect(actions.classList.contains("max-sm:w-full")).toBe(true)
+        expect(actions.contains(screen.getByRole("button", { name: /Executar agora/ }))).toBe(true)
+        expect(name.parentElement!.classList.contains("max-sm:flex-wrap")).toBe(true)
+    })
+})
+
 describe("CronJobsEditor — Executar agora (issue #604)", () => {
     it("pede confirmação e executa a rotina salva, com toast de sucesso", async () => {
         mocks.mutateAsync.mockResolvedValue({ ok: true, message: "HTTP 200", durationMs: 12 })

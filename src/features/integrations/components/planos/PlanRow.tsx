@@ -23,15 +23,18 @@ function priceSummary(plan: PlanDto): string {
     return `${formatMonthlyPrice(plan)} · ${formatPlanPriceShort(plan.precoAnualTotal)}/ano`
 }
 
-/** Linha de um plano: nome, preços, selos e, com edição, ativo/inativo, editar e excluir. O padrão não sai nem desativa. */
+/**
+ * Linha de um plano: nome, preços, selos e, com edição, ativo/inativo, editar e excluir. O padrão não sai nem desativa.
+ * No celular (ZC-57), interruptor, editar e excluir descem para uma linha própria e o nome não é cortado.
+ */
 export function PlanRow({ plan, drag, canEdit, canRemove, onToggle, onEdit, onRemove }: PlanRowProps) {
     const locked = plan.padrao
     return (
-        <div className="flex items-center gap-150 rounded-100 border border-default bg-surface p-150">
+        <div className="flex items-center gap-150 rounded-100 border border-default bg-surface p-150 max-sm:flex-wrap" data-testid="plan-row">
             {drag?.handle}
             <div className="flex min-w-0 flex-1 flex-col gap-025">
                 <span className="flex flex-wrap items-center gap-100 text-body font-medium text-default">
-                    <span className="truncate">{plan.nome}</span>
+                    <span className="break-words sm:truncate">{plan.nome}</span>
                     {plan.padrao && <Lozenge appearance="information">Plano padrão</Lozenge>}
                     {plan.destaque && <Lozenge appearance="discovery">Mais escolhido</Lozenge>}
                     {!plan.ativo && <Lozenge>Inativo</Lozenge>}
@@ -41,7 +44,7 @@ export function PlanRow({ plan, drag, canEdit, canRemove, onToggle, onEdit, onRe
                 </span>
             </div>
             {canEdit && (
-                <div className="flex shrink-0 items-center gap-100">
+                <div className="flex shrink-0 items-center gap-100 max-sm:w-full max-sm:justify-end" data-testid="plan-row-actions">
                     <Switch
                         label={locked ? PLAN_DEFAULT_LOCKED_MESSAGE : `Plano ${plan.nome} ativo`}
                         isLabelHidden

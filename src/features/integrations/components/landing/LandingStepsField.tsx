@@ -16,7 +16,7 @@ export function LandingStepsField({ form, disabled, name = "conteudo.passos.iten
     const list = useLandingList(form, name)
     const { min, max } = LANDING_LIMITS.steps
     return (
-        <fieldset className="flex flex-col gap-150">
+        <fieldset className="flex min-w-0 flex-col gap-150">
             <legend className="pb-100 text-body font-medium text-default">Passos</legend>
             <LandingItemsShell
                 items={list.fields}

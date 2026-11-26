@@ -16,7 +16,7 @@ interface PlanAnnualPriceFieldsProps {
 /** Plano anual: "por mês no anual" e "total do ano" ligados — digitar um calcula o outro (×12 ou ÷12, 2 casas). */
 export function PlanAnnualPriceFields({ monthly, total, onChange, monthlyError, totalError }: PlanAnnualPriceFieldsProps) {
     return (
-        <fieldset className="flex flex-col gap-100">
+        <fieldset className="flex min-w-0 flex-col gap-100">
             <legend className="mb-075 text-body-small font-semibold text-default">Plano anual</legend>
             <div className={FORM_GRID}>
                 <Field id="plan-preco-anual-mensal" label="Por mês no anual" required error={monthlyError}>

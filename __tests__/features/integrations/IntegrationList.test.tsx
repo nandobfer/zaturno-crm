@@ -56,6 +56,15 @@ beforeEach(() => {
 })
 
 describe("IntegrationList", () => {
+    it("no celular a descrição aparece inteira, quebrando a linha; a partir de 640 px continua cortada (ZC-57)", () => {
+        mocks.useIntegrations.mockReturnValue({ data: [item({ description: "Envio de e-mails transacionais pelo servidor SMTP da empresa" })], isLoading: false, isError: false, refetch: vi.fn() })
+        render(<IntegrationList />)
+        const description = screen.getByText("Envio de e-mails transacionais pelo servidor SMTP da empresa")
+        expect(description.classList.contains("truncate")).toBe(false)
+        expect(description.classList.contains("sm:truncate")).toBe(true)
+        expect(description.classList.contains("break-words")).toBe(true)
+    })
+
     it("mostra nome, descrição e ambiente de cada integração", () => {
         mocks.useIntegrations.mockReturnValue({
             data: [item({}), item({ id: "smtp", name: "Clima", description: "Previsão", environment: "externo" })],

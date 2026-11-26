@@ -150,6 +150,10 @@ ativo, mínima ≤ total possível, coluna de destino existente e de andamento, 
   no cabeçalho ("120 → 130", `projectTotal` em `utils/criteria-projection.ts`; critério arquivado não soma).
   Com formulário aberto, ninguém arrasta. O casco `components/settings/inline/InlineRowForm` (moldura, rodapé,
   atalhos, foco e animação) é o mesmo nos critérios e nos motivos.
+- Celular (ZC-57): abaixo de 640 px a linha do critério quebra em duas — alça, número e nome/descrição na largura
+  toda; pontos (alinhados sob o texto) e Editar/Arquivar/Excluir na linha de baixo. A alça tem `touch-none` (arrastar
+  no toque não rola a página). O cabeçalho "Empresa alvo ideal" desce o "Total possível" para baixo do título (regra
+  do `Card`). O formulário inline não muda (aprovado pelo dono).
 
 ## Desqualificação nativa
 
@@ -172,7 +176,9 @@ ativo, mínima ≤ total possível, coluna de destino existente e de andamento, 
   redigia prevalece.
 - Tela: "Novo motivo" abre o formulário inline no topo (consolida no item novo ao salvar); o lápis edita no lugar,
   inclusive na lista virtualizada. O item mostra a origem ("Redigido pelo agente"/"Texto da pessoa"), as empresas
-  barradas, o autor e o texto original. O estado vazio oferece o cadastro manual.
+  barradas, o autor e o texto original. O estado vazio oferece o cadastro manual. No celular (ZC-57) o item vira
+  coluna: texto, selos e original na largura toda e Editar/Arquivar numa linha própria, à direita. Nas Execuções, o
+  resumo da execução ganha linha inteira e quebra em vez de ser cortado.
 - `POST /api/{slug}/leads/{id}/disqualify` com `{ motivoId }` ou `{ texto ≤ 200 }`: só lead garimpado (422
   `LEAD_NOT_GARIMPADO`), uma vez (409). Permissão pela ação: Perdido → `funnel.mark_lost`; Mover/Manter →
   `funnel.move`.

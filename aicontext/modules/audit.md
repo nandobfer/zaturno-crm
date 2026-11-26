@@ -10,6 +10,10 @@ Consulta da coleção capped `audit_logs` (`src/lib/db/models/AuditLog.ts`), gra
 - Cabeçalho + cartão de filtros (`ListFilters`) + tabela (`CadastroTableCard`) com colunas Ação,
   Entidade, ID do documento (copiável), Usuário, Empresa (nome ou "Global"), Data/Hora (date-fns
   pt-BR) e Visualizar.
+- Celular (ZC-57): abaixo de 768 px (`WIDE_LIST_QUERY` + `useMediaQuery`) a tabela vira cards (`AuditLogCards`): ação,
+  origem e entidade no topo com Visualizar, o ID com o copiar **sempre visível** (no toque não há hover) e
+  Usuário/Empresa/Data-hora em lista. Durante a hidratação (largura desconhecida) fica o esqueleto. O rodapé da
+  paginação quebra de linha.
 - Estados: skeleton (`CadastroTableSkeleton`), erro com "Tentar novamente", vazio (mensagem distinta
   quando há filtros). Linhas entram com `listContainer`/`listItem` (Framer Motion).
 - Paginação no servidor, 10 por página (`AUDIT_PAGE_SIZE`); trocar filtro volta para a página 1.

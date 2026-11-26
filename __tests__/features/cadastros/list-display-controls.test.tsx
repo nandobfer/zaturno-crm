@@ -41,8 +41,9 @@ describe("ListDisplayControls (Ordenar e Exibir)", () => {
         render(<ListDisplayControls sort={{ value: "nome", options: SORTS, onChange: onSort }} view={{ value: "cards", options: VIEWS, onChange: onView }} />)
         const sort = screen.getByRole("radiogroup", { name: "Ordenar" })
         expect(within(sort).getAllByRole("radio").map((radio) => radio.textContent)).toEqual(["Nome", "Menor preço", "Maior preço", "Recentes"])
-        expect(sort.classList.contains("md:flex")).toBe(true)
-        expect(sort.classList.contains("hidden")).toBe(true)
+        // A exibição vale na raiz do seletor (o item do grupo), para nada sobrar no celular (ZC-57).
+        expect(sort.parentElement!.classList.contains("md:flex")).toBe(true)
+        expect(sort.parentElement!.classList.contains("hidden")).toBe(true)
         const view = screen.getByRole("radiogroup", { name: "Exibir" })
         expect(within(view).getAllByRole("radio").map((radio) => radio.textContent)).toEqual(["Cards", "Lista"])
 

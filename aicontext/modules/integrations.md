@@ -359,7 +359,8 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   responsável" (`outros`, padrão) ou "Em todas as mensagens de pessoas" (`todos`). Lida por
   `getPerfilNoBalao` (`features/conversations/services/service-settings.ts`, com o cache das
   integrações; falha cai no padrão) em `buildMessageDtos`. Ver `conversations.md`, "Responder
-  conversa de outra pessoa".
+  conversa de outra pessoa". No celular (ZC-57) as duas opções ficam numa linha só, com os rótulos inteiros e
+  rolagem horizontal dentro do campo (degradê nas bordas), em vez de quebrar e estourar a caixa (`SegmentedField`).
 - **Teste de conexão**: só confirma que a preferência é lida.
 
 ### Tela de listagem (`/administracao/integracoes`)
@@ -369,7 +370,8 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   Ambiente e, quando faltam campos obrigatórios, o selo **Não configurado** (`configured` do
   `GET /api/integrations`, calculado por `isIntegrationConfigured` em `src/lib/integrations/config.ts`:
   públicos obrigatórios visíveis preenchidos e segredos obrigatórios legíveis — não diz se a conexão
-  funciona; selo pedido pelo dono no planejamento da ZC-5, como no Opex), descrição truncada em uma linha e chevron. A mesma lista mostra os provedores dentro de
+  funciona; selo pedido pelo dono no planejamento da ZC-5, como no Opex), descrição truncada em uma linha (no celular,
+  abaixo de 640 px, inteira e quebrando a linha — ZC-57) e chevron. A mesma lista mostra os provedores dentro de
   "Inteligência artificial" (`parentId`).
 - **O item inteiro abre a integração**: um `<button>` nativo cobre a linha (`absolute inset-0`, nome
   "Abrir {integração}", foco visível; Enter e Espaço ativam) e navega com `router.push(integrationPath(id))`.
@@ -664,6 +666,10 @@ ligado (`enqueueGarimpeiroCycle`); a fila anda no fim de cada tick do agendador 
 global da IA pelo MESMO `CronJobRow`, gravando por `updateCronJob(jobId, { schedule, enabled })` (troca só o job, valida,
 audita e reagenda; rota `GET/PUT /api/ai/garimpeiro/schedule`). Global desligado: o resultado da rotina mostra o motivo.
 Decisão do dono: roda em VPS, sem variante Vercel. Ver `garimpeiro.md`.
+
+No celular (ZC-57), o cabeçalho de cada rotina (`CronJobRow`, na tela de Crons e nessa aba) quebra em duas linhas: o
+nome inteiro na primeira e Executar agora, interruptor e remover na segunda. Na lista de planos (`PlanRow`) o nome não é
+cortado e interruptor/editar/excluir descem para uma linha própria.
 
 ### Exa.ai (motor de busca do Agente Garimpeiro, ZC-50)
 

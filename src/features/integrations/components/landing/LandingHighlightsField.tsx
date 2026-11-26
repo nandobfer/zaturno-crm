@@ -12,7 +12,7 @@ export function LandingHighlightsField({ form, disabled, name = "conteudo.inicio
     const list = useLandingList(form, name)
     const { min, max } = LANDING_LIMITS.highlights
     return (
-        <fieldset className="flex flex-col gap-150">
+        <fieldset className="flex min-w-0 flex-col gap-150">
             <legend className="pb-100 text-body font-medium text-default">Destaques</legend>
             <LandingItemsShell
                 items={list.fields}

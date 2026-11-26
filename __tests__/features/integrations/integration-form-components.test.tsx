@@ -13,6 +13,7 @@ vi.mock("framer-motion", () => {
         }
     return {
         AnimatePresence: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+        useReducedMotion: () => false,
         motion: { div: passthrough("div"), p: passthrough("p"), button: passthrough("button"), span: passthrough("span") },
     }
 })

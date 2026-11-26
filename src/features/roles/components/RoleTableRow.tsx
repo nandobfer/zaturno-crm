@@ -96,28 +96,7 @@ export function RoleCells({ role, mostrarOrdem, arrastavel, larguras, alcaProps,
                 </div>
             </td>
             <td className="p-3" style={largura(desloca + 5)}>
-                {!arrastando && onEdit && somenteLeitura && (
-                    <div className="flex items-center justify-center">
-                        <TableAction type="visualize" onClick={onEdit} />
-                    </div>
-                )}
-                {!arrastando && onEdit && onDelete && !somenteLeitura && (
-                    <div className="flex items-center justify-center">
-                        <TableAction type="edit" onClick={onEdit} />
-                        <TableAction
-                            type="delete"
-                            onClick={onDelete}
-                            disabled={role.slug === ADMIN_ROLE_SLUG || membros > 0}
-                            disabledReason={
-                                role.slug === ADMIN_ROLE_SLUG
-                                    ? "O perfil Administrador não pode ser excluído"
-                                    : membros > 0
-                                      ? "Este perfil possui membros associados"
-                                      : undefined
-                            }
-                        />
-                    </div>
-                )}
+                {!arrastando && <RoleActions role={role} onEdit={onEdit} onDelete={onDelete} somenteLeitura={somenteLeitura} className="justify-center" />}
             </td>
         </>
     )
@@ -162,8 +141,33 @@ export function RoleSortableRow({ role, mostrarOrdem, arrastavel, onEdit, onDele
     )
 }
 
+/** Editar e Excluir (ou só Visualizar), com os bloqueios do Administrador e de perfil com membros. Tabela e cards. */
+export function RoleActions({ role, onEdit, onDelete, somenteLeitura = false, className }: { role: IRole; onEdit?: () => void; onDelete?: () => void; somenteLeitura?: boolean; className?: string }) {
+    const membros = role.usuariosCount ?? 0
+    if (!onEdit) return null
+    if (somenteLeitura) {
+        return (
+            <div className={cn("flex items-center", className)}>
+                <TableAction type="visualize" onClick={onEdit} />
+            </div>
+        )
+    }
+    if (!onDelete) return null
+    return (
+        <div className={cn("flex items-center", className)}>
+            <TableAction type="edit" onClick={onEdit} />
+            <TableAction
+                type="delete"
+                onClick={onDelete}
+                disabled={role.slug === ADMIN_ROLE_SLUG || membros > 0}
+                disabledReason={role.slug === ADMIN_ROLE_SLUG ? "O perfil Administrador não pode ser excluído" : membros > 0 ? "Este perfil possui membros associados" : undefined}
+            />
+        </div>
+    )
+}
+
 /** Contagem com o resumo por módulo no tooltip. O coringa não tem número — tem "todas". */
-function PermissionCount({ role }: { role: IRole }) {
+export function PermissionCount({ role }: { role: IRole }) {
     const selected = new Set(role.permissoes ?? [])
 
     if (selected.has(WILDCARD)) {

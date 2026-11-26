@@ -104,8 +104,9 @@ export interface CronJobRowProps {
 export function CronJobRow({ job, index = 0, onChange, state, disabled, runBlockReason, running, onRun, onRemove, onLabelChange, className, footer }: CronJobRowProps) {
     return (
         <div className={cn("space-y-4 rounded-lg border border-default p-4 transition-opacity", !job.enabled && "opacity-70", className)}>
-            <div className="flex items-start justify-between gap-3">
-                <div className="flex min-w-0 flex-1 items-center gap-2">
+            {/* No celular, o nome ocupa a primeira linha inteira e as ações descem para a segunda (ZC-57). */}
+            <div className="flex items-start justify-between gap-3 max-sm:flex-wrap">
+                <div className="flex min-w-0 flex-1 items-center gap-2 max-sm:basis-full" data-testid="cron-job-name">
                     {job.kind === "http" ? <Globe className="h-4 w-4 shrink-0 text-icon-information" aria-hidden /> : <Cog className="h-4 w-4 shrink-0 text-icon-discovery" aria-hidden />}
                     {job.kind === "http" && onLabelChange ? (
                         <TextField
@@ -119,10 +120,10 @@ export function CronJobRow({ job, index = 0, onChange, state, disabled, runBlock
                             disabled={disabled}
                         />
                     ) : (
-                        <span className="truncate font-medium">{job.label}</span>
+                        <span className="break-words font-medium sm:truncate">{job.label}</span>
                     )}
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="flex shrink-0 items-center gap-2 max-sm:w-full max-sm:justify-end" data-testid="cron-job-actions">
                     <RunNowButton label={job.label} pending={running} blockReason={runBlockReason} onClick={onRun} />
                     <Switch label={`Ativar ${job.label}`} isLabelHidden checked={job.enabled} onCheckedChange={(enabled) => onChange({ enabled })} disabled={disabled} />
                     {job.kind === "http" && onRemove && <IconButton icon="trash-2" label={`Remover ${job.label}`} appearance="danger-subtle" size="sm" onClick={onRemove} disabled={disabled} />}
