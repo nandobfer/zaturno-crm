@@ -6,12 +6,11 @@ import { startTurn } from "@/features/assistant/server/runner"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
-export const maxDuration = 300
 
 /**
  * POST /api/assistant/actions/{id} — Confirmar ou Cancelar uma ação pendente do chat. Uma decisão só (a segunda →
  * 409); a confirmação executa com o perfil revalidado e a política atual do administrador, e a conversa continua
- * com o resultado (stream NDJSON do turno seguinte).
+ * com o resultado (stream NDJSON do turno seguinte, que roda solto no servidor como o do envio).
  */
 export const POST = withAssistantRoute<{ id: string }>(async ({ req, auth, params }) => {
     const body = await parseBody(req, assistantDecisionSchema)
@@ -31,7 +30,6 @@ export const POST = withAssistantRoute<{ id: string }>(async ({ req, auth, param
         text,
         modelText,
         kind: "confirmation",
-        signal: req.signal,
     })
     return streamResponse(stream)
 })

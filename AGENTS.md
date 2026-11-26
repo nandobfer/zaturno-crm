@@ -55,10 +55,10 @@ Antes de implementar, leia nesta ordem:
   equivalentes) sem solicitação explícita do usuário. Durante o desenvolvimento, rode apenas os
   testes relacionados ao código alterado (seção 6, "Execução local"). A suíte completa roda no CI
   (`.github/workflows/ci.yml`) em todo pull request e em todo push na `main`.
-- Não use filas (BullMQ), Valkey/Redis nem workers dedicados. Processo em background próprio só
-  é permitido fora da Vercel (Docker/VPS) **com variante equivalente para a Vercel** entregue
-  junto e o mesmo motor nos dois modos (ex.: agendador interno das integrações: `setInterval` no
-  `instrumentation.ts` no Docker; Vercel Cron a cada minuto chamando o tick na Vercel).
+- Não use filas (BullMQ), Valkey/Redis nem workers dedicados. Trabalho em background roda no próprio
+  processo Node do app (produção em VPS com Docker): `setInterval` no `instrumentation.ts` (ex.:
+  agendador interno das integrações) ou tarefa solta do processo disparada por um helper único com
+  tratamento de erro (ex.: turno do agente assistente), com o estado persistido no MongoDB.
 - O projeto é um app Next.js único com pnpm. Não transforme o repositório em monorepo.
 - Antes de implementar ou alterar recurso, tela, módulo ou API, avalie sua cobertura de autorização
   conforme `aicontext/modules/permissions.md`. Se a cobertura existente for suficiente, reutilize-a.
@@ -374,12 +374,9 @@ dupliquem a função de uma já adotada.
 - Build e execução: scripts de `package.json`
 - CI: GitHub Actions (`.github/workflows/ci.yml`) com a suíte Vitest completa em todo pull
   request e em todo push na `main`, dividida em 4 shards paralelos (`--shard=i/4`)
-- Deploy: Vercel em produção (`main`) e na branch `qa` (deploy automático pelo
-  `git.deploymentEnabled` do `vercel.json`); demais prévias e ambientes em Docker
-- Agendador interno (integrações/Crons, como no Smart Desk): `instrumentation.ts` no Docker;
-  `vercel.json` com cron `* * * * *` → `GET /api/routines/scheduler-tick` na Vercel
+- Deploy: VPS com Docker Compose (`docker-compose.yml`) em produção, prévias e demais ambientes
+- Agendador interno (integrações/Crons, como no Smart Desk): `instrumentation.ts`
 - Motor de disparo de campanhas (fora do agendador): `setInterval` de 5 s no `instrumentation.ts`
-  no Docker; `vercel.json` com cron `* * * * *` → `GET /api/routines/campaign-dispatch-tick` na Vercel
 - WhatsApp: WhatsApp Cloud API da Meta (Graph API por `fetch`, sem SDK) por trás de `sendOutbound`
 - Integrações (cópia do Smart Desk): terminal de logs com `@xterm/xterm` (+ `@xterm/addon-fit`,
   `@xterm/addon-search`), e-mail com `nodemailer`, Swagger UI via CDN (unpkg), sem dependência
@@ -456,8 +453,7 @@ dupliquem a função de uma já adotada.
 - Webhook público `/api/webhooks/meta`: valida `X-Hub-Signature-256` antes de processar, responde 200
   a número não cadastrado e entrega a mensagem a todas as empresas que cadastraram o mesmo número.
 - Disparo de campanhas: motor próprio (`src/features/campaigns/dispatch`), fora do agendador de
-  rotinas — `setInterval` de 5 s no `instrumentation.ts` (Docker) e Vercel Cron
-  `/api/routines/campaign-dispatch-tick` a cada minuto (mesmo motor, lease por campanha).
+  rotinas — `setInterval` de 5 s no `instrumentation.ts` (lease por campanha).
 - Botões de resposta usam `interactive_buttons` com `buttons: Array<{id, title}>`; a apresentação
   (botões ou lista) é decisão do canal de envio. Não force "list message" no lugar de botões.
 
@@ -503,8 +499,8 @@ Ao criar um `git worktree` para trabalhar numa branch/issue:
     resposta otimista com reversão nas mutações de efeito imediato.
 12. Eventos de tempo real são disparados pelo servidor, em canais privados da empresa, com payload
     mínimo e autorização que repete empresa, permissão e escopo.
-13. Não adicionei biblioteca que duplica a função de outra da seção 5; processo em background
-    novo tem variante equivalente para a Vercel.
+13. Não adicionei biblioteca que duplica a função de outra da seção 5; trabalho em background
+    novo roda no próprio processo Node, sem fila nem worker externo, com estado persistido.
 14. Feature nova tem as ferramentas equivalentes em `MCP_TOOLS`; página nova tem a rota em `catalog/routes.ts` e os
     elementos destacáveis marcados com `guideTarget(...)`; se alterei uma tela com guia, avaliei se o guia precisa de
     versão nova (só se necessário).

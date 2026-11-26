@@ -6,11 +6,10 @@ import { loadOwnSession } from "@/features/assistant/server/sessions"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
-/** O turno roda dentro da requisição (Vercel e Docker); o teto técnico do turno é 240 s. */
-export const maxDuration = 300
 
 /**
- * POST /api/assistant/sessions/{id}/messages — envia a mensagem e responde com o stream NDJSON do turno. A empresa
+ * POST /api/assistant/sessions/{id}/messages — envia a mensagem e responde com o stream NDJSON do turno (que roda solto
+ * no servidor: a conexão só acompanha; cair ou fechar o chat não interrompe a resposta). A empresa
  * aberta (`slug`) é resolvida no servidor (sem acesso → 404 genérica). Ocupada → 409 `ASSISTANT_SESSION_BUSY`.
  */
 export const POST = withAssistantRoute<{ id: string }>(async ({ req, auth, params }) => {
@@ -23,7 +22,6 @@ export const POST = withAssistantRoute<{ id: string }>(async ({ req, auth, param
         text: body.data.text,
         kind: "message",
         clientMessageId: body.data.clientMessageId ?? null,
-        signal: req.signal,
         tela: body.data.tela ?? null,
     })
     return streamResponse(stream)

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
+import { api } from "@/lib/api"
 import { applyLiveLine } from "../live-message"
 import { friendlyError } from "../friendly"
 import type { AssistantLiveMessage, AssistantMessageDto, AssistantSessionDetailDto, AssistantSessionDto, AssistantStreamLine } from "../types"
@@ -15,7 +16,8 @@ import type { GuideScreenContext, HighlightAction, ScreenContext } from "@/featu
 /**
  * Turno do chat do assistente: envia (ou decide uma confirmação) e lê o stream NDJSON da resposta (`fetch` com
  * leitor, como o `useOpexStream` do Agente Opex — o axios não lê stream no navegador). Mensagem da pessoa
- * otimista, com reversão e toast se o envio falhar; "Parar" corta a conexão e o servidor grava o parcial.
+ * otimista, com reversão e toast se o envio falhar. O turno roda solto no servidor (ZC-55): desmontar o chat só
+ * solta a leitura, `attach` reconecta à resposta em andamento e só o "Parar" (`POST …/stop`) interrompe.
  */
 
 export function splitLines(buffer: string): { lines: AssistantStreamLine[]; rest: string } {
@@ -56,6 +58,13 @@ export function currentScreenContext(guide?: GuideScreenContext | null): ScreenC
     return { caminho: window.location.pathname, alvos: visibleGuideIds(), ...(guide ? { guia: guide } : {}) }
 }
 
+/**
+ * Resultado da leitura do turno: `ok` = o stream terminou (com `turn-end`/`session` ou fechado por quem leu); `failed`
+ * = o envio não foi aceito; `dropped` = a conexão caiu no meio, mas o turno segue no servidor (sem toast de erro:
+ * o chat reconecta).
+ */
+export type TurnReadOutcome = "ok" | "failed" | "dropped"
+
 const isMobileViewport = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(`(max-width: ${ASSISTANT_MOBILE_MAX - 1}px)`).matches
 
 export function useAssistantTurn(sessionId: string | null, slug: string | null, options: AssistantTurnOptions = {}) {
@@ -70,24 +79,30 @@ export function useAssistantTurn(sessionId: string | null, slug: string | null, 
     const [pendingUser, setPendingUser] = useState<AssistantMessageDto | null>(null)
     const [running, setRunning] = useState(false)
     const controllerRef = useRef<AbortController | null>(null)
+    const turnSessionRef = useRef<string | null>(null)
 
+    // Desmontar (fechar o chat, trocar de página) só solta a leitura: o turno continua no servidor.
     useEffect(() => () => controllerRef.current?.abort(), [])
 
     const run = useCallback(
-        async (id: string, path: string, body: Record<string, unknown>, optimistic: AssistantMessageDto | null) => {
+        async (id: string, request: (signal: AbortSignal) => Promise<Response>, optimistic: AssistantMessageDto | null, options: { quiet?: boolean } = {}): Promise<TurnReadOutcome> => {
             const controller = new AbortController()
             controllerRef.current = controller
+            turnSessionRef.current = id
             setRunning(true)
             setPendingUser(optimistic)
             let failedCode: string | null = null
+            let streaming = false
+            let finished = false
             try {
-                const response = await fetch(`/api${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, slug }), signal: controller.signal })
+                const response = await request(controller.signal)
                 const onAction = (action: HighlightAction) => ui?.showAgentHighlight(action, { minimizeChat: !embedded && isMobileViewport() })
                 if (!response.ok || !response.body) {
                     const json = (await response.json().catch(() => null)) as { code?: string } | null
-                    failedCode = json?.code ?? (response.status === 403 ? "forbidden" : response.status === 404 ? "notFound" : "generic")
-                    return false
+                    if (!options.quiet) failedCode = json?.code ?? (response.status === 403 ? "forbidden" : response.status === 404 ? "notFound" : "generic")
+                    return "failed" satisfies TurnReadOutcome
                 }
+                streaming = true
                 const reader = response.body.getReader()
                 const decoder = new TextDecoder()
                 let buffer = ""
@@ -98,6 +113,7 @@ export function useAssistantTurn(sessionId: string | null, slug: string | null, 
                     const { lines, rest } = splitLines(buffer + decoder.decode(value, { stream: true }))
                     buffer = rest
                     for (const line of lines) {
+                        if (line.type === "turn-end" || line.type === "session") finished = true
                         if (line.type === "user-message") {
                             setPendingUser(null)
                             queryClient.setQueryData<AssistantSessionDetailDto>(assistantKeys.session(id), (detail) => (detail ? { ...detail, messages: [...detail.messages.filter((item) => item.id !== line.message.id), line.message] } : detail))
@@ -115,15 +131,25 @@ export function useAssistantTurn(sessionId: string | null, slug: string | null, 
                         current = applyLiveLine(current, line)
                         if (line.type !== "turn-end") setLive(current)
                     }
+                    // A resposta acabou (`turn-end`/`session`): solta a leitura na hora, sem esperar o servidor fechar o stream
+                    // (ele ainda gera o título). O turno roda solto, então cancelar o leitor não afeta o servidor.
+                    if (finished) {
+                        await reader.cancel().catch(() => undefined)
+                        break
+                    }
                 }
-                return true
+                // Fechado sem `turn-end`/`session` (proxy, rede): o turno pode seguir no servidor.
+                return (finished || controller.signal.aborted ? "ok" : "dropped") satisfies TurnReadOutcome
             } catch (error) {
-                if (controller.signal.aborted) return true
-                failedCode = "network"
                 void error
-                return false
+                if (controller.signal.aborted) return "ok" satisfies TurnReadOutcome
+                // A conexão caiu depois de o turno começar: não é falha (a resposta segue no servidor e o chat reconecta).
+                if (streaming) return "dropped" satisfies TurnReadOutcome
+                if (!options.quiet) failedCode = "network"
+                return "failed" satisfies TurnReadOutcome
             } finally {
-                controllerRef.current = null
+                if (controllerRef.current === controller) controllerRef.current = null
+                turnSessionRef.current = null
                 await queryClient.invalidateQueries({ queryKey: assistantKeys.session(id) })
                 void queryClient.invalidateQueries({ queryKey: assistantKeys.sessions() })
                 setLive(null)
@@ -132,7 +158,13 @@ export function useAssistantTurn(sessionId: string | null, slug: string | null, 
                 if (failedCode) toast.error(friendlyError(failedCode))
             }
         },
-        [queryClient, slug, ui, embedded],
+        [queryClient, ui, embedded],
+    )
+
+    const post = useCallback(
+        (path: string, body: Record<string, unknown>) => (signal: AbortSignal) =>
+            fetch(`/api${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, slug }), signal }),
+        [slug],
     )
 
     const send = useCallback(
@@ -140,20 +172,34 @@ export function useAssistantTurn(sessionId: string | null, slug: string | null, 
             const id = targetId ?? sessionId
             if (!id || running) return false
             const optimistic = optimisticMessage(text)
-            return run(id, `/assistant/sessions/${id}/messages`, { text, tela: currentScreenContext(guideRef.current), clientMessageId: optimistic.clientMessageId }, optimistic)
+            return (await run(id, post(`/assistant/sessions/${id}/messages`, { text, tela: currentScreenContext(guideRef.current), clientMessageId: optimistic.clientMessageId }), optimistic)) !== "failed"
         },
-        [run, running, sessionId],
+        [post, run, running, sessionId],
     )
 
     const decide = useCallback(
         async (actionId: string, decision: "confirm" | "cancel") => {
             if (!sessionId || running) return false
-            return run(sessionId, `/assistant/actions/${actionId}`, { decision }, null)
+            return (await run(sessionId, post(`/assistant/actions/${actionId}`, { decision }), null)) !== "failed"
         },
-        [run, running, sessionId],
+        [post, run, running, sessionId],
     )
 
-    const stop = useCallback(() => controllerRef.current?.abort(), [])
+    /** Reconecta à resposta em andamento (estado acumulado + ao vivo). Sem turno, o stream fecha na hora. */
+    const attach = useCallback(
+        async (id: string): Promise<TurnReadOutcome> => {
+            if (controllerRef.current) return "ok"
+            return run(id, (signal) => fetch(`/api/assistant/sessions/${id}/stream`, { signal }), null, { quiet: true })
+        },
+        [run],
+    )
 
-    return { live, pendingUser, running, send, decide, stop }
+    /** "Parar": único jeito de interromper. A leitura segue até o `turn-end` com o parcial gravado. */
+    const stop = useCallback(() => {
+        const id = turnSessionRef.current ?? sessionId
+        if (!id) return
+        api.post(`/assistant/sessions/${id}/stop`).catch(() => toast.error(friendlyError("generic")))
+    }, [sessionId])
+
+    return { live, pendingUser, running, send, decide, attach, stop }
 }

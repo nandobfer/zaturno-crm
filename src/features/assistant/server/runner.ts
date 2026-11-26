@@ -13,7 +13,8 @@ import { maskSecrets } from "@/features/mcp/tools/define"
 import { AssistantMessage, AssistantSession, type IAssistantMessage, type IAssistantPart, type IAssistantToolPart } from "@/lib/db/models/Assistant"
 import { availabilityOf, loadAiFeature } from "@/features/ai/server/settings"
 import { fallbackChoices, type AssistantFeatureSettings } from "@/features/ai/schemas"
-import { ASSISTANT_ABORT_GRACE_MS, ASSISTANT_FEATURE, ASSISTANT_LANGUAGE_RULES, ASSISTANT_SCREEN_RULES, ASSISTANT_TURN_TIMEOUT_MS } from "../constants"
+import { ASSISTANT_ABORT_GRACE_MS, ASSISTANT_FEATURE, ASSISTANT_LANGUAGE_RULES, ASSISTANT_SCREEN_RULES, ASSISTANT_TURN_HEARTBEAT_MS, ASSISTANT_TURN_TIMEOUT_MS } from "../constants"
+import type { AuthContext } from "@/lib/auth/context"
 import { screenContextBlock } from "@/features/guides/services/screen-highlight"
 import type { ScreenContext } from "@/features/guides/types"
 import { screenToolsFor } from "./screen-tools"
@@ -21,18 +22,20 @@ import { errorCodeOfToolText } from "../friendly"
 import { selectHistory, stripPastReasoning, withTurnContext } from "../history"
 import { partsText } from "../live-message"
 import { skillsCatalogBlock } from "../skills"
-import type { AssistantConfirmationDto, AssistantFileRef, AssistantMessageStatus, AssistantStreamLine } from "../types"
+import type { AssistantConfirmationDto, AssistantFileRef, AssistantMessageStatus } from "../types"
 import { requestConfirmation } from "./confirmations"
 import { assistantMemoryContext } from "./memory"
 import { publishSessionUpdated, toMessageDto, toSessionDto } from "./sessions"
 import { refreshSessionTitle } from "./titler"
 import { appToolsFor, mcpToolsFor, memoryToolsFor, principalOf, scopedAuthFor, skillToolsFor, type McpTurn, type TurnIdentity, type TurnTool } from "./turn-tools"
+import { launchDetachedTurn, registerTurn, subscribeTurn, type TurnHandle } from "./turn-hub"
 
 /**
- * Turno do Agente Assistente (ZC-20; AI SDK `streamText`, como o runner do Agente Opex). Diferente do Opex, o turno
- * roda DENTRO da requisição e a resposta É o stream NDJSON (sem hub em memória nem processo em segundo plano), o
- * que funciona igual na Vercel e no Docker. Teto técnico de 240 s; parar fecha o turno depois de uma folga curta,
- * mesmo que o provedor ignore o abort. Reserva (fallback) só antes de qualquer texto ou ferramenta.
+ * Turno do Agente Assistente (ZC-20; AI SDK `streamText`, como o runner do Agente Opex). O turno roda SOLTO no
+ * processo (ZC-55), independente da conexão: a requisição de envio só assina o stream NDJSON do hub
+ * (`turn-hub.ts`), e fechar o chat, recarregar ou perder a conexão não interrompe a resposta. Só o "Parar"
+ * (`POST …/stop`) e o teto técnico de 240 s abortam; parar fecha o turno depois de uma folga curta, mesmo que o
+ * provedor ignore o abort. Reserva (fallback) só antes de qualquer texto ou ferramenta.
  */
 
 const log = loggerFor({ module: "assistant" })
@@ -50,7 +53,6 @@ export interface TurnRequest {
     kind: "message" | "confirmation"
     /** Id do balão otimista da tela (só nas mensagens digitadas). */
     clientMessageId?: string | null
-    signal: AbortSignal
     /** Tela aberta no navegador (ZC-24): elementos destacáveis visíveis e o guia/passo à vista. */
     tela?: ScreenContext | null
 }
@@ -88,9 +90,6 @@ export function instructionsFor(settings: Pick<AssistantFeatureSettings, "instru
         .join("\n")
 }
 
-const encoder = new TextEncoder()
-const lineOf = (line: AssistantStreamLine) => encoder.encode(`${JSON.stringify(line)}\n`)
-
 function nowContext(): string {
     const now = new Date()
     const local = now.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "full", timeStyle: "short" })
@@ -122,7 +121,7 @@ async function claimSession(request: TurnRequest) {
     const now = new Date()
     const claimed = await AssistantSession.findOneAndUpdate(
         { _id: new Types.ObjectId(identity.sessionId), userId: new Types.ObjectId(identity.userId), status: { $ne: "running" } },
-        { $set: { status: "running", turnStartedAt: now, lastError: null, lastMessageAt: now }, $inc: { nextSeq: 2, messageCount: 2 } },
+        { $set: { status: "running", turnStartedAt: now, turnHeartbeatAt: now, stopRequestedAt: null, lastError: null, lastMessageAt: now }, $inc: { nextSeq: 2, messageCount: 2 } },
         { new: false },
     ).lean()
     if (!claimed) {
@@ -146,37 +145,59 @@ async function claimSession(request: TurnRequest) {
 }
 
 /**
- * Começa o turno e devolve o stream NDJSON. Erros de antes do turno (indisponível, ocupado, conversa alheia) sobem
- * como `DomainError` (a rota responde o status); os de dentro do turno viram `turn-end` com o código.
+ * Começa o turno e devolve o stream NDJSON (assinatura do hub). Erros de antes do turno (indisponível, ocupado,
+ * conversa alheia) sobem como `DomainError` (a rota responde o status); os de dentro do turno viram `turn-end` com o
+ * código. O perfil de quem conversa é lido AQUI, ainda na requisição; o turno em si roda solto do processo.
  */
 export async function startTurn(input: TurnRequest): Promise<ReadableStream<Uint8Array>> {
     const settings = await loadAssistantSettings()
     const request: TurnRequest = { ...input, identity: { ...input.identity, displayName: input.identity.displayName || settings.displayName } }
     await assertAssistantAvailable(settings)
+    const auth = await getAuthContext()
     const { claimed, userDoc } = await claimSession(request)
-    await publishSessionUpdated(request.identity.userId, request.identity.sessionId)
+    const { identity } = request
     const assistantId = new Types.ObjectId()
-    return new ReadableStream<Uint8Array>({
-        start: async (controller) => {
-            const emit = (line: AssistantStreamLine) => {
-                try {
-                    controller.enqueue(lineOf(line))
-                } catch {
-                    // A pessoa fechou a conexão: o turno continua até gravar.
-                }
-            }
-            emit({ type: "user-message", message: toMessageDto(userDoc) })
-            emit({ type: "turn-start", messageId: String(assistantId), startedAt: new Date().toISOString() })
-            await runWithAgentPrincipal(principalOf(request.identity), () => executeTurn(request, settings, { sessionId: claimed._id, summary: claimed.summary, seq: claimed.nextSeq + 1, assistantId }, emit))
-            const session = await AssistantSession.findById(claimed._id).lean()
-            if (session) emit({ type: "session", session: toSessionDto(session) })
+    const turn = registerTurn(identity.sessionId)
+    const stream = subscribeTurn(identity.sessionId)!
+    turn.publish({ type: "user-message", message: toMessageDto(userDoc) })
+    turn.publish({ type: "turn-start", messageId: String(assistantId), startedAt: new Date().toISOString() })
+    await publishSessionUpdated(identity.userId, identity.sessionId)
+    launchDetachedTurn(
+        async () => {
+            const stopHeartbeat = startHeartbeat(claimed._id, turn)
             try {
-                controller.close()
-            } catch {
-                // já fechado
+                await runWithAgentPrincipal(principalOf(identity), () => executeTurn(request, settings, auth, { sessionId: claimed._id, summary: claimed.summary, seq: claimed.nextSeq + 1, assistantId }, turn))
+                const session = await AssistantSession.findById(claimed._id).lean()
+                if (session) turn.publish({ type: "session", session: toSessionDto(session) })
+            } finally {
+                stopHeartbeat()
+                turn.finish()
             }
         },
-    })
+        async (error) => {
+            log.error({ err: error, sessionId: identity.sessionId }, "[assistant] falha no turno solto")
+            await AssistantSession.updateOne({ _id: claimed._id, status: "running" }, { $set: { status: "error", lastError: "generic", turnStartedAt: null, turnHeartbeatAt: null, stopRequestedAt: null } })
+            await publishSessionUpdated(identity.userId, identity.sessionId)
+        },
+    )
+    return stream
+}
+
+/**
+ * Batimento do turno (`turnHeartbeatAt`): prova que há processo vivo e, na mesma escrita, lê o "Parar" pedido por
+ * outra instância (`stopRequestedAt`).
+ */
+export function startHeartbeat(sessionId: Types.ObjectId, turn: Pick<TurnHandle, "abort">): () => void {
+    const beat = setInterval(() => {
+        void AssistantSession.findOneAndUpdate({ _id: sessionId, status: "running" }, { $set: { turnHeartbeatAt: new Date() } }, { projection: { stopRequestedAt: 1 } })
+            .lean<{ stopRequestedAt?: Date | null } | null>()
+            .then((doc) => {
+                if (doc?.stopRequestedAt) turn.abort()
+            })
+            .catch((error: unknown) => log.warn({ err: error, sessionId: String(sessionId) }, "[assistant] falha no batimento do turno"))
+    }, ASSISTANT_TURN_HEARTBEAT_MS)
+    beat.unref?.()
+    return () => clearInterval(beat)
 }
 
 interface TurnState {
@@ -186,11 +207,14 @@ interface TurnState {
     assistantId: Types.ObjectId
 }
 
-async function executeTurn(request: TurnRequest, settings: AssistantFeatureSettings, state: TurnState, emit: (line: AssistantStreamLine) => void): Promise<void> {
+async function executeTurn(request: TurnRequest, settings: AssistantFeatureSettings, auth: AuthContext, state: TurnState, turn: TurnHandle): Promise<void> {
     const { identity } = request
+    const emit = turn.publish
+    const stop = turn.signal
     const startedAt = Date.now()
     const timeout = AbortSignal.timeout(ASSISTANT_TURN_TIMEOUT_MS)
-    const signal = AbortSignal.any([request.signal, timeout])
+    // Só o "Parar" e o teto técnico abortam: a conexão de quem pediu não entra aqui (ZC-55).
+    const signal = AbortSignal.any([stop, timeout])
     const parts: IAssistantPart[] = []
     let errorCode: string | null = null
     let aborted = false
@@ -201,7 +225,6 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
     const textOfParts = () => partsText(parts as { type: string; text?: string }[])
 
     try {
-        const auth = await getAuthContext()
         const scoped = await scopedAuthFor(auth, identity.companySlug)
         const company = identity.companySlug ? await findActiveCompanyBySlug(identity.companySlug) : null
         const [memory, skills] = await Promise.all([assistantMemoryContext(identity.userId, identity.companyId), skillToolsFor(settings)])
@@ -341,7 +364,7 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
                 await prepared?.dispose().catch(() => undefined)
             }
             const durationMs = Date.now() - attemptStart
-            const failureKind = failed ? classifyAiFailure(failed, request.signal) : null
+            const failureKind = failed ? classifyAiFailure(failed, stop) : null
             await recordAiUsage({
                 feature: ASSISTANT_FEATURE,
                 companyId: identity.companyId,
@@ -361,11 +384,11 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
             if (failed) errorCode = "provider"
             break
         }
-        if (aborted) errorCode = timeout.aborted && !request.signal.aborted ? "timeout" : "interrupted"
+        if (aborted) errorCode = timeout.aborted && !stop.aborted ? "timeout" : "interrupted"
     } catch (error) {
         if (signal.aborted) {
             aborted = true
-            errorCode = timeout.aborted && !request.signal.aborted ? "timeout" : "interrupted"
+            errorCode = timeout.aborted && !stop.aborted ? "timeout" : "interrupted"
         } else {
             errorCode = error instanceof DomainError && error.status === 404 ? "notFound" : "generic"
             log.error({ err: error, sessionId: identity.sessionId }, "[assistant] falha ao preparar o turno")
@@ -398,11 +421,11 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
         const pending = parts.some((part) => part.type === "tool" && part.confirmation?.status === "pending")
         await AssistantSession.updateOne(
             { _id: state.sessionId },
-            { $set: { status: status === "error" ? "error" : pending ? "awaiting_confirmation" : "idle", lastError: status === "error" ? errorCode : null, turnStartedAt: null, lastMessageAt: new Date() } },
+            { $set: { status: status === "error" ? "error" : pending ? "awaiting_confirmation" : "idle", lastError: status === "error" ? errorCode : null, turnStartedAt: null, turnHeartbeatAt: null, stopRequestedAt: null, lastMessageAt: new Date() } },
         )
     } catch (error) {
         log.error({ err: error, sessionId: identity.sessionId }, "[assistant] falha ao gravar o turno")
-        await AssistantSession.updateOne({ _id: state.sessionId }, { $set: { status: "error", lastError: "generic", turnStartedAt: null } }).catch(() => undefined)
+        await AssistantSession.updateOne({ _id: state.sessionId }, { $set: { status: "error", lastError: "generic", turnStartedAt: null, turnHeartbeatAt: null, stopRequestedAt: null } }).catch(() => undefined)
     }
     emit({ type: "turn-end", messageId: String(state.assistantId), status, errorCode: status === "complete" ? null : errorCode })
     await publishSessionUpdated(identity.userId, identity.sessionId)

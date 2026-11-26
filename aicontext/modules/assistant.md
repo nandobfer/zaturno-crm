@@ -196,24 +196,46 @@ Coleções em `src/lib/db/models/Assistant.ts`. São pessoais e globais: toda le
 conversa de outra pessoa → 404.
 
 - **`assistant_sessions`**: título, resumo, `titleSource`, `status` (`idle | running | awaiting_confirmation |
-  error`), `turnStartedAt`, arquivada, contadores. A empresa aberta no início fica gravada só como informação.
+  error`), `turnStartedAt`, `turnHeartbeatAt` (batimento do turno), `stopRequestedAt` ("Parar" pedido), arquivada,
+  contadores. A empresa aberta no início fica gravada só como informação.
 - **`assistant_messages`**: partes (texto e passos) e `modelMessages`. O `seq` é único por conversa.
 
-O turno usa a AI SDK `streamText`, como o runner do Opex, mas **roda dentro da requisição**:
+O turno usa a AI SDK `streamText`, como o runner do Opex, e **roda solto no processo** (ZC-55), independente da
+conexão de quem pediu:
 
-- `POST /api/assistant/sessions/{id}/messages` responde com o stream **NDJSON** do turno. Linhas: `user-message`,
-  `turn-start`, `text-delta`, `step-start`, `step-end`, `turn-end`, `session`.
-- Não há hub em memória nem processo em segundo plano, e funciona igual na Vercel (`maxDuration` 300 s) e no
-  Docker.
-- **Teto técnico** de 240 s. **Parar** corta a conexão: o servidor grava o parcial como `interrupted` e fecha o
-  turno depois de uma folga de 3 s, mesmo que o provedor ignore o abort.
+- `POST /api/assistant/sessions/{id}/messages` (e `POST /api/assistant/actions/{id}`, a continuação depois de
+  Confirmar/Cancelar) reserva a conversa, lê o perfil de quem conversa ainda na requisição e dispara o turno pelo
+  helper único `launchDetachedTurn` (`server/turn-hub.ts`). A resposta é só uma **assinatura** do stream **NDJSON**
+  do turno. Linhas: `user-message`, `turn-start`, `text-delta`, `step-start`, `step-end`, `turn-end`, `session`,
+  `client-action` e `ping`.
+- **Fechar o chat, trocar de página, recarregar, fechar a aba ou perder a conexão não interrompe a resposta**: o turno
+  termina no servidor e o resultado fica gravado na conversa. Desmontar o chat só solta a leitura.
+- Exige processo contínuo (VPS com Docker, constituição 5.0.0). Num deploy na Vercel (não suportado; o `vercel.json`
+  é legado) a função pode ser encerrada com a conexão, e o turno solto junto com ela.
+- **Hub em memória** (`turn-hub.ts`), um registro por conversa: guarda o "Parar", as linhas já emitidas (textos
+  seguidos viram uma linha só) e quem está assinando. O realce na tela (`client-action`) vai só para quem está
+  conectado no momento e não é reenviado. No fim, o turno grava no banco, emite `turn-end` e `session`, fecha as
+  assinaturas e sai do hub.
+- **Reconexão**: `GET /api/assistant/sessions/{id}/stream` reenvia o estado acumulado a partir do `turn-start` e segue
+  ao vivo. Turno rodando em outra instância: a conexão fica viva com `ping`, consulta o banco a cada 2 s e fecha com a
+  `session` quando a conversa sai de "respondendo". Sem turno, fecha na hora, vazio. O chat (`AssistantChat`) reconecta
+  sozinho, uma vez por turno, sempre que a conversa aberta está `running` — vale para toda forma de abrir o chat
+  (FAB, aba, guia, recarga) e para o turno iniciado em outra aba. A resposta volta a aparecer do ponto em que estava,
+  sem duplicar texto; se já terminou, aparece pronta.
+- **Parar** é o **único** jeito de interromper: `POST /api/assistant/sessions/{id}/stop` grava `stopRequestedAt`
+  (lido pelo batimento em qualquer instância) e aborta o turno deste processo. O parcial é gravado como `interrupted`
+  e o turno fecha depois de uma folga de 3 s, mesmo que o provedor ignore o abort. Sem turno em andamento, não faz
+  nada.
+- **Teto técnico** de 240 s: grava `timeout`, como antes.
+- **Ping** a cada 15 s em todo stream do turno: evita o corte de proxies por inatividade (60 s).
 - As reservas (`fallbacks`) são tentadas na ordem da lista, só as que executam ferramentas e sem repetir o
   principal nem outro item; cada uma só assume antes de qualquer texto ou ferramenta emitidos.
 - **Custo**: com o Vercel AI Gateway, o custo real informado pelo provedor (somado das etapas do stream) vai para
   `costUsd` do registro de consumo; sem custo informado (ou com falha), fica `null`.
 - Um turno por conversa (reivindicação atômica). Ocupada → 409 `ASSISTANT_SESSION_BUSY`.
-- Uma conversa `running` mais velha que teto + 60 s é **reconciliada** como erro ("A resposta anterior não
-  terminou").
+- **Batimento e turno órfão**: o turno grava `turnHeartbeatAt` a cada 5 s. Uma conversa `running` sem batimento há
+  30 s (reinício do processo no meio do turno) — ou, em registro sem batimento, mais velha que teto + 60 s — é
+  **reconciliada** como erro ("A resposta anterior não terminou") e a pessoa pode reenviar.
 - **Histórico**: turnos inteiros num orçamento de 400 mil caracteres, com resumo no lugar dos omitidos, sem o
   raciocínio antigo e com a data e a hora no fim da mensagem da pessoa (cópia de `history.ts`).
 - **Título** automático a cada turno (`titler.ts`), com reserva "Conversa de dd/MM". A saída do modelo não é cortada:
@@ -221,10 +243,11 @@ O turno usa a AI SDK `streamText`, como o runner do Opex, mas **roda dentro da r
   (vale o de reserva) e o resumo é descartado.
 - Consumo em `ai_usage_logs`: `assistant` e `assistant-title`.
 - Tempo real: `assistant-session-updated` e `assistant-session-deleted` `{ id }` no canal da pessoa
-  (`private-user-{id}`). A outra aba mostra "Respondendo em outra aba…" e recarrega.
+  (`private-user-{id}`). A outra aba recarrega a conversa e, se ela estiver respondendo, reconecta ao stream.
 - APIs:
   - `GET/POST /api/assistant/sessions`;
   - `GET/PATCH/DELETE /api/assistant/sessions/{id}`;
+  - `GET /api/assistant/sessions/{id}/stream` (reconexão) e `POST /api/assistant/sessions/{id}/stop` (Parar);
   - `GET /api/assistant/status`.
 
 ## Sem termos técnicos

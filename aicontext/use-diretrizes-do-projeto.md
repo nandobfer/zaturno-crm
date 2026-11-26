@@ -146,25 +146,26 @@ usa o próprio número.
   adaptador da Meta por trás; sem número → `failed` com `WHATSAPP_NOT_CONFIGURED`;
 - webhook público `/api/webhooks/meta` com assinatura `X-Hub-Signature-256` por App Secret do número;
 - motor de disparo `runCampaignDispatchTick` (lease por campanha, reserva por destinatário, ritmo,
-  janela, cota de 24 h, pausa automática), com relógio `setInterval` no Docker e Vercel Cron.
+  janela, cota de 24 h, pausa automática), com relógio `setInterval` no `instrumentation.ts`.
 
-### 6. Background próprio só com variante Vercel; sem filas nem workers dedicados
+### 6. Background no próprio processo Node; sem filas nem workers dedicados
 
-**Decisão**: o CRM não usa BullMQ, Valkey/Redis nem workers dedicados. Processos em background
-próprios são permitidos em Docker/VPS **somente** com uma variante equivalente para a Vercel,
-entregue junto e executando o mesmo motor (constituição 1.2.0).
+**Decisão**: o CRM não usa BullMQ, Valkey/Redis nem workers dedicados. Trabalho em background roda
+no próprio processo Node do app (produção em VPS), com o estado persistido no MongoDB e
+reconciliação quando não há processo vivo (constituição 5.0.0).
 
-**Exemplo adotado**: agendador interno das integrações (Crons), copiado do Smart Desk:
-- Docker: `src/instrumentation.ts` inicia o tick por `setInterval`;
-- Vercel: `vercel.json` com cron `* * * * *` → `GET /api/routines/scheduler-tick`, que executa o
-  mesmo `runSchedulerTick()`; nada fica agendado dentro da função;
-- cada rotina é reivindicada por lease: só uma instância executa.
+**Exemplos adotados**:
+- agendador interno das integrações (Crons), copiado do Smart Desk: `src/instrumentation.ts` inicia o
+  tick por `setInterval`; cada rotina é reivindicada por lease (só uma instância executa);
+- turno do Agente Assistente (ZC-55): tarefa solta do processo, disparada pelo helper único
+  `launchDetachedTurn`, com batimento na sessão e reconciliação do turno órfão
+  (`modules/assistant.md`).
 
-**Razão**: produção e a branch `qa` são serverless (Vercel) e as demais prévias/ambientes são
-Docker; o comportamento precisa ser igual nos dois sem infraestrutura extra.
+**Razão**: produção, prévias e demais ambientes são processos contínuos em Docker; trabalho longo
+não pode depender da conexão de quem pediu.
 
-**Implicação**: disparo e agendamento de campanhas **nunca** usam este agendador; quando o disparo
-for reconstruído no produto, terá o seu próprio desenho (com variante Vercel).
+**Implicação**: disparo e agendamento de campanhas **nunca** usam o agendador de rotinas; têm motor
+próprio (`features/campaigns/dispatch`).
 
 ### 7. App único com pnpm
 
@@ -220,17 +221,17 @@ processo long-running).
 
 **Razão**: mesmo padrão do Smart Desk e independente do provedor.
 
-### 9. Deploy: Vercel em produção e na branch `qa`, Docker nos demais ambientes
+### 9. Deploy: VPS com Docker em todos os ambientes
 
-**Decisão**: produção (`main`) e a branch `qa` com deploy automático na Vercel
-(`git.deploymentEnabled` do `vercel.json`: `"**": false`, `main` e `qa` ligadas); as demais
-prévias e ambientes em container Docker.
+**Decisão**: produção, prévias e demais ambientes em container Docker (`docker-compose.yml`) numa
+VPS (constituição 5.0.0). Ambiente na Vercel não é suportado: o `vercel.json` (deploy e crons)
+continua no repositório só como legado, sem garantia — lá, por exemplo, o turno solto do assistente
+pode ser encerrado junto com a função e fechar o chat voltaria a cortar a resposta.
 
 **Implicações**:
-- o deploy da `qa` é uma prévia da Vercel: usa as variáveis do ambiente *Preview* e não roda o
-  Vercel Cron (ver "Crons e agendador interno" em `modules/integrations.md`);
-- código compatível com execução serverless (conexão de banco cacheada, nada de estado em memória
-  entre requisições, nada de processos longos);
+- o processo do app é contínuo: estado em memória do processo (ex.: hub dos turnos do assistente) é
+  permitido, desde que o estado de negócio fique no banco e haja reconciliação depois de reinício;
+- conexão de banco cacheada;
 - configuração exclusivamente por variáveis de ambiente.
 
 ### Versão do Next fixada: 16.4.5

@@ -1,12 +1,13 @@
 "use client"
 
-import { useEffect, useMemo, useRef, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ErrorState } from "@/components/feedback/ErrorState"
 import { useAssistantSession, useAssistantStatus } from "../../hooks/useAssistantSessions"
 import { useAssistantTurn } from "../../hooks/useAssistantTurn"
 import { ReportDownloadContext } from "../../hooks/useReportDownload"
 import { DEFAULT_ASSISTANT_AVATAR } from "../../avatar"
+import { ASSISTANT_ATTACH_RETRY_MS } from "../../constants"
 import { AssistantComposer } from "./AssistantComposer"
 import { AssistantEmptyChat } from "./AssistantEmptyChat"
 import { AssistantMessageList, buildChatItems } from "./AssistantMessageList"
@@ -44,6 +45,26 @@ export function AssistantChat({ sessionId, displayName, slug, initialText, unava
     const items = useMemo(() => buildChatItems(detail.data?.messages ?? [], turn.pendingUser, turn.live), [detail.data?.messages, turn.pendingUser, turn.live])
     const remoteRunning = detail.data?.session.status === "running"
     const running = turn.running || remoteRunning
+    const turnKey = remoteRunning ? `${sessionId}:${detail.data?.session.lastMessageAt ?? ""}` : null
+    const attachedKey = useRef<string | null>(null)
+    const [retry, setRetry] = useState(0)
+    const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+    useEffect(() => () => clearTimeout(retryTimer.current ?? undefined), [])
+
+    // Resposta em andamento (chat reaberto, página recarregada, turno de outra aba): reconecta ao vivo uma vez por turno.
+    // Reage ao estado da conversa, então vale para toda forma de abrir o chat (ZC-55). Se a conexão cair no meio, tenta
+    // de novo depois de um recuo curto enquanto a conversa seguir "respondendo".
+    useEffect(() => {
+        if (!turnKey || turn.running || attachedKey.current === turnKey) return
+        attachedKey.current = turnKey
+        void turn.attach(sessionId).then((outcome) => {
+            if (outcome !== "dropped") return
+            retryTimer.current = setTimeout(() => {
+                attachedKey.current = null
+                setRetry((value) => value + 1)
+            }, ASSISTANT_ATTACH_RETRY_MS)
+        })
+    }, [turnKey, turn, sessionId, retry])
     const providerValue = useMemo(() => ({ companySlug: slug }), [slug])
 
     return (

@@ -27,7 +27,23 @@ const mocks = vi.hoisted(() => ({
   logError: vi.fn(),
   messages: [] as unknown[],
   screenTool: false,
+  stopRequestedAt: null as Date | null,
+  timeoutMs: 240_000,
+  graceMs: 3_000,
 }))
+
+vi.mock('@/features/assistant/constants', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/features/assistant/constants')>()
+  return {
+    ...original,
+    get ASSISTANT_TURN_TIMEOUT_MS() {
+      return mocks.timeoutMs
+    },
+    get ASSISTANT_ABORT_GRACE_MS() {
+      return mocks.graceMs
+    },
+  }
+})
 
 vi.mock('ai', async (importOriginal) => {
   const original = await importOriginal<typeof import('ai')>()
@@ -90,7 +106,8 @@ vi.mock('@/features/assistant/server/screen-tools', () => ({
 }))
 vi.mock('@/lib/db/models/Assistant', () => ({
   AssistantSession: {
-    findOneAndUpdate: () => ({ lean: async () => (mocks.claimed ? { _id: SESSION, summary: '', nextSeq: 0 } : null) }),
+    // Reserva da conversa e batimento do turno (que lê o "Parar" pedido em outra instância).
+    findOneAndUpdate: () => ({ lean: async () => (mocks.claimed ? { _id: SESSION, summary: '', nextSeq: 0, stopRequestedAt: mocks.stopRequestedAt } : null) }),
     exists: async () => ({ _id: SESSION }),
     updateOne: async (_filter: unknown, update: Record<string, unknown>) => void mocks.sessionUpdates.push(update),
     findById: () => ({ lean: async () => ({ _id: SESSION }) }),
@@ -107,11 +124,12 @@ vi.mock('@/lib/db/models/Assistant', () => ({
 
 import { asSchema } from 'ai'
 import { startTurn } from '@/features/assistant/server/runner'
+import { abortTurn, hasLiveTurn } from '@/features/assistant/server/turn-hub'
 
 const identity = { userId: USER, authId: 'auth-1', sessionId: SESSION, displayName: '', companySlug: null, companyId: null }
 
-async function runTurn(signal: AbortSignal = new AbortController().signal, options: { tela?: Record<string, unknown>; clientMessageId?: string } = {}) {
-  const stream = await startTurn({ identity, text: 'Oi', kind: 'message', signal, ...(options.tela ? { tela: options.tela } : {}), ...(options.clientMessageId ? { clientMessageId: options.clientMessageId } : {}) } as Parameters<typeof startTurn>[0])
+async function runTurn(options: { tela?: Record<string, unknown>; clientMessageId?: string } = {}) {
+  const stream = await startTurn({ identity, text: 'Oi', kind: 'message', ...(options.tela ? { tela: options.tela } : {}), ...(options.clientMessageId ? { clientMessageId: options.clientMessageId } : {}) } as Parameters<typeof startTurn>[0])
   const reader = stream.getReader()
   const lines: Array<Record<string, unknown>> = []
   const decoder = new TextDecoder()
@@ -135,6 +153,9 @@ beforeEach(() => {
   mocks.brokenSchema = null
   mocks.screenTool = false
   mocks.messages = []
+  mocks.stopRequestedAt = null
+  mocks.timeoutMs = 240_000
+  mocks.graceMs = 3_000
 })
 
 describe('turno do Agente Assistente', () => {
@@ -160,7 +181,7 @@ describe('turno do Agente Assistente', () => {
       yield { type: 'text-delta', text: 'Olá' }
       yield { type: 'finish', totalUsage: {} }
     }
-    const { lines } = await runTurn(undefined, { clientMessageId: 'client-0001' })
+    const { lines } = await runTurn({ clientMessageId: 'client-0001' })
     expect(mocks.created.find((doc) => doc.role === 'user')).toMatchObject({ text: 'Oi', clientMessageId: 'client-0001' })
     expect(lines[0]).toMatchObject({ type: 'user-message', message: { clientMessageId: 'client-0001' } })
   })
@@ -233,18 +254,68 @@ describe('turno do Agente Assistente', () => {
   })
 
   it('parar: grava o parcial como interrompido mesmo que o provedor ignore o abort', async () => {
-    const controller = new AbortController()
     mocks.script = async function* () {
       yield { type: 'text-delta', text: 'Parcial' }
-      controller.abort()
+      expect(abortTurn(SESSION)).toBe(true) // o "Parar" explícito (`POST …/stop`)
       await new Promise(() => {}) // provedor travado, ignorando o sinal
     }
     vi.useFakeTimers({ toFake: ['setTimeout'] })
-    const pending = runTurn(controller.signal)
+    const pending = runTurn()
     await vi.advanceTimersByTimeAsync(5_000)
+    vi.useRealTimers()
+    const { assistant, lines } = await pending
+    expect(assistant).toMatchObject({ status: 'interrupted', errorCode: 'interrupted', text: 'Parcial' })
+    expect(lines.find((line) => line.type === 'turn-end')).toMatchObject({ status: 'interrupted' })
+    expect(hasLiveTurn(SESSION)).toBe(false)
+  })
+
+  it.each(['message', 'confirmation'] as const)('ZC-55: a pessoa sair (stream cancelado) NÃO interrompe o turno (%s): termina como complete', async (kind) => {
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    mocks.script = async function* ({ abortSignal }) {
+      yield { type: 'text-delta', text: 'Começo ' }
+      await gate
+      expect(abortSignal.aborted).toBe(false)
+      yield { type: 'text-delta', text: 'e fim.' }
+      yield { type: 'finish', totalUsage: {} }
+    }
+    const stream = await startTurn({ identity, text: 'Oi', kind })
+    const reader = stream.getReader()
+    await reader.read()
+    await reader.cancel() // fechou o chat / recarregou / a conexão caiu
+    release()
+    await vi.waitFor(() => expect(mocks.created.find((doc) => doc.role === 'assistant')).toBeTruthy())
+    expect(mocks.created.find((doc) => doc.role === 'assistant')).toMatchObject({ status: 'complete', errorCode: null, text: 'Começo e fim.' })
+    await vi.waitFor(() => expect(hasLiveTurn(SESSION)).toBe(false))
+  })
+
+  it('ZC-55: "Parar" pedido em outra instância chega pelo batimento e interrompe', async () => {
+    mocks.script = async function* () {
+      yield { type: 'text-delta', text: 'Parcial' }
+      mocks.stopRequestedAt = new Date()
+      await new Promise(() => {})
+    }
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] })
+    const pending = runTurn()
+    await vi.advanceTimersByTimeAsync(10_000)
     vi.useRealTimers()
     const { assistant } = await pending
     expect(assistant).toMatchObject({ status: 'interrupted', errorCode: 'interrupted', text: 'Parcial' })
+    // O fim do turno limpa o batimento e o pedido de parar.
+    expect(mocks.sessionUpdates.at(-1)).toMatchObject({ $set: { turnHeartbeatAt: null, stopRequestedAt: null } })
+  })
+
+  it('tempo-limite continua gravando timeout (e não interrompido)', async () => {
+    mocks.timeoutMs = 20
+    mocks.graceMs = 10
+    mocks.script = async function* () {
+      yield { type: 'text-delta', text: 'Lento' }
+      await new Promise(() => {})
+    }
+    const { assistant } = await runTurn()
+    expect(assistant).toMatchObject({ status: 'interrupted', errorCode: 'timeout', text: 'Lento' })
   })
 
   it('regressão: ferramenta com data (z.coerce.date) vai ao modelo como JSON Schema, não como Zod cru, e o turno conclui', async () => {
@@ -287,7 +358,7 @@ describe('turno do Agente Assistente', () => {
       yield { type: 'tool-result', toolCallId: 'c9', output }
       yield { type: 'finish', totalUsage: {} }
     }
-    const { lines } = await runTurn(undefined, { tela: { caminho: '/acme/dashboard', alvos: ['dashboard.filtros'] } })
+    const { lines } = await runTurn({ tela: { caminho: '/acme/dashboard', alvos: ['dashboard.filtros'] } })
     expect(lines).toContainEqual({ type: 'client-action', action: { kind: 'highlight', alvos: ['dashboard.filtros'], legenda: 'Aqui' } })
     expect(JSON.stringify(mocks.messages)).toContain('Tela aberta: Dashboard.')
     // A linha de realce não é gravada: reabrir a conversa não refaz o destaque.
@@ -310,7 +381,7 @@ describe('turno do Agente Assistente', () => {
 
   it('conversa já respondendo: 409 ASSISTANT_SESSION_BUSY, sem gravar mensagem', async () => {
     mocks.claimed = false
-    await expect(startTurn({ identity, text: 'Oi', kind: 'message', signal: new AbortController().signal })).rejects.toMatchObject({ status: 409, code: 'ASSISTANT_SESSION_BUSY' })
+    await expect(startTurn({ identity, text: 'Oi', kind: 'message' })).rejects.toMatchObject({ status: 409, code: 'ASSISTANT_SESSION_BUSY' })
     expect(mocks.created).toHaveLength(0)
   })
 })
