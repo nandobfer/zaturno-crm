@@ -100,6 +100,12 @@ O executor das ferramentas (`executeTool`, `toolInputSchema`, `personCanUse`, `e
 
 Nunca entregue o Zod cru a quem converte com a regra padrão (ela lança em datas).
 
+**Lista fechada visível no schema** (ZC-60): campo que só aceita alguns valores mostra a lista ao modelo. Prefira
+`z.enum`/união de literais; quando o campo precisa de `z.coerce` ou `refine` (que o JSON Schema não mostra), declare
+os valores com `.meta({ enum, description })` e repita-os na mensagem de erro. Exemplos: `porPagina` da tabela de
+leads (25/50/100, ajustado ao mais próximo), `meses` das carteiras (3/6/12/24) e `uf` dos produtos (sigla ou `*`).
+Depois de um `transform`, o Zod não leva o `default` ao JSON Schema de entrada: escreva o padrão na descrição.
+
 ## Conectar um cliente MCP
 
 OpenCode (`opencode.json`):

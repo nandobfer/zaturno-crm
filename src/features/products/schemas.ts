@@ -5,6 +5,9 @@ import { STOCK_FILTER_STATUSES } from "@/features/stock/constants"
 import { ALL_UFS, BASE_CONDITION } from "./pricing"
 import { activeBasePriceIssue } from "./price-rules"
 
+/** Mostra ao assistente/MCP o valor aceito em `uf`, inclusive o coringa de todas as UFs. */
+const UF_DESCRIPTION = `Sigla da UF (ex.: SP) ou "${ALL_UFS}" para todas as UFs`
+
 /**
  * Cadastro de produto (mesmo schema na API e no formulário). Produto ativo precisa de preço; R$ 0,00 =
  * grátis (ZC-35). `preco: null` = sem preço, aceito só no inativo: não grava preço (mantém os atuais).
@@ -55,7 +58,8 @@ export const productListQuerySchema = z.object({
         .trim()
         .toUpperCase()
         .refine((uf) => uf === ALL_UFS || UFS.includes(uf), "UF inválida")
-        .optional(),
+        .optional()
+        .describe(UF_DESCRIPTION),
     ordem: z.enum(PRODUCT_SORTS).optional(),
     campos: z.array(z.string().max(500)).max(50).optional(),
     /** Filial da coluna Disponível (issue #116); ausente = a primeira filial da pessoa. */
@@ -99,7 +103,12 @@ export const productOptionsQuerySchema = z.object({
  * condição. À vista 0 = grátis; o 0 nas demais depende do produto (`priceValuesRule`): ativo recusa, inativo descarta.
  */
 export const productPriceInputSchema = z.object({
-    uf: z.string().trim().toUpperCase().refine((uf) => uf === ALL_UFS || UFS.includes(uf), "UF inválida"),
+    uf: z
+        .string()
+        .trim()
+        .toUpperCase()
+        .refine((uf) => uf === ALL_UFS || UFS.includes(uf), "UF inválida")
+        .describe(UF_DESCRIPTION),
     vigenteDesde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Informe a data de início"),
     valores: z
         .record(z.string(), z.number().min(0, "O preço não pode ser negativo").max(1_000_000_000, "Preço muito alto").nullable())

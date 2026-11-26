@@ -9,6 +9,7 @@ import {
     temporaryLeadSchema,
 } from "@/features/funnel/schemas"
 import { automationsSchema, columnInputSchema, createColumnSchema, reorderColumnsSchema } from "@/features/funnel/board-schemas"
+import { TABLE_PAGE_SIZES, TABLE_SORT_HELP } from "@/features/funnel/utils/lead-table"
 import { objectIdParam, routeTool, shapeOf, type McpToolDef } from "./define"
 
 /** Funil de vendas (`funnel.*`): espelha `/api/{slug}/leads/**` e `/api/{slug}/funnel/**` (quadro da ZC-29). */
@@ -45,7 +46,7 @@ export const funilTools: McpToolDef[] = [
         name: "funil_tabela_leads",
         title: "Tabela de leads",
         description:
-            "Visão Lista do funil, paginada (pagina/porPagina): filtros do kanban mais etapa, tempo parado, cotação (com recortes nc* para 'não fechada'), janela, ordenação por coluna (ordem=coluna:asc|desc) e campos personalizados pedidos.",
+            `Visão Lista do funil, paginada: pagina (a partir de 1) e porPagina (${TABLE_PAGE_SIZES.join(", ")}; outro valor é ajustado ao mais próximo). Filtros do kanban mais etapa, tempo parado, cotação (com recortes nc* para 'não fechada'), janela e campos personalizados pedidos. Ordenação (ordem): ${TABLE_SORT_HELP} A resposta traz o total de leads do filtro: para só contar, use porPagina ${TABLE_PAGE_SIZES[0]} e leia o total.`,
         dominio: "funil",
         risco: "read",
         permissoes: ["funnel.view"],

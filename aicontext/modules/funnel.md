@@ -467,6 +467,9 @@ visão anima (`AnimatePresence mode="wait"`).
 **Dados**: `GET /api/{slug}/leads/table` (`funnel.view`, escopo `filial`/`carteira`), schema
 `leadTableQuerySchema` (filtros do kanban + `etapa[]`, `parado`, `cotacao`, `janela`, `ordem`
 `coluna:asc|desc`, `pagina`, `porPagina` 25/50/100, `campos[]`) → `PaginatedResponse<LeadRowDto>`.
+`porPagina` fora da lista é ajustado ao tamanho válido mais próximo (`snapTablePageSize`, empate fica com o
+menor), sem erro; `ordem` inválida responde 400 com o formato e as colunas aceitas (`TABLE_SORT_HELP`, gerado de
+`SORTABLE_COLUMNS`). Os dois aparecem no JSON Schema de `funil_tabela_leads` (ZC-60).
 `lead-table-query.ts`: o que vive no lead vai ao Mongo (escopo e filtros do kanban via
 `buildLeadFilter`; etapa — sem escolha, as 4 ativas; dias parado como faixa de
 `ultimaMovimentacaoEm`); cotação, janela e interesse efetivo são aplicados sobre uma projeção leve

@@ -73,7 +73,9 @@ export const portfoliosClientsQuerySchema = z.object({
     produtos: z.array(objectIdSchema).max(PURCHASE_RULE_PRODUCTS_MAX).optional(),
     meses: z.coerce
         .number()
-        .refine((value) => (PURCHASE_RULE_PERIODS as readonly number[]).includes(value), "Período inválido")
+        .refine((value) => (PURCHASE_RULE_PERIODS as readonly number[]).includes(value), `Período inválido: use ${PURCHASE_RULE_PERIODS.join(", ")} meses`)
+        // A lista aparece no JSON Schema das ferramentas (assistente/MCP).
+        .meta({ enum: [...PURCHASE_RULE_PERIODS], description: `Período de "Comprou o produto", em meses: ${PURCHASE_RULE_PERIODS.join(", ")}` })
         .default(12),
     offset: z.coerce.number().int().min(0).max(100_000).default(0),
     limit: z.coerce.number().int().min(1).max(200).default(50),
