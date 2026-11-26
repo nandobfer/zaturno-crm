@@ -32,15 +32,18 @@ const EXTENSIONS: Record<string, string> = { "image/jpeg": "jpg", "image/png": "
 const defaultFileName = (mediaType: string, mime?: string) => `${mediaType}.${EXTENSIONS[mime?.split(";")[0] ?? ""] ?? "bin"}`
 
 /**
- * Obtém o arquivo de uma mensagem recebida da Meta (`GET /{media-id}` + download com o token do
+ * Obtém o arquivo de uma mensagem recebida (ou enviada pelo celular, ZC-51) da Meta (`GET /{media-id}` + download com o token do
  * número da conversa, o que recebeu) e o grava no storage do CRM. Pode repetir: a chave é determinística e o arquivo
  * é regravado. Nunca lança: o status do arquivo (`disponivel` | `expirada` | `falha`) fica na
  * mensagem e a falha vai para o debug da integração Meta.
  */
+/** Arquivo que vem do canal (Meta ou Evolution) e não do CRM: recebido ou enviado pelo celular (ZC-51). */
+const mediaFromChannel = (message: Pick<IMessage, "direcao" | "enviadaPeloCelular">) => message.direcao === "entrada" || message.enviadaPeloCelular === true
+
 export async function downloadInboundMedia(message: IMessage, requestedBy?: string): Promise<IMessage> {
     void requestedBy
     const media = message.conteudo?.midia
-    if (message.direcao !== "entrada" || !media || !media.referenceHandle) return message
+    if (!mediaFromChannel(message) || !media || !media.referenceHandle) return message
     const log = loggerFor({ companyId: String(message.companyId) })
     const mimeType = media.mimeType ?? "application/octet-stream"
     const key = `${conversationMediaPrefix(String(message.companyId), String(message.conversationId))}in-${String(message._id)}-${safeFileName(media.fileName ?? defaultFileName(media.mediaType, mimeType))}`
@@ -97,11 +100,11 @@ export async function resolveMessageMediaUrl(ctx: CompanyContext, conversationId
     let { message } = await findScopedMessage(ctx, conversationId, messageId)
     const media = message.conteudo?.midia
     if (!media) throw new DomainError(404, "Mensagem sem arquivo", "MEDIA_UNAVAILABLE")
-    if (message.direcao === "entrada" && media.status !== "disponivel" && media.status !== "expirada") {
+    if (mediaFromChannel(message) && media.status !== "disponivel" && media.status !== "expirada") {
         message = await downloadInboundMedia(message, ctx.auth.user.nome ?? ctx.auth.userId)
     }
     const current = message.conteudo?.midia
-    if (!current?.storageKey || current.status === "expirada" || (message.direcao === "entrada" && current.status !== "disponivel")) {
+    if (!current?.storageKey || current.status === "expirada" || (mediaFromChannel(message) && current.status !== "disponivel")) {
         throw new DomainError(404, current?.status === "expirada" ? "Esta mídia não está mais disponível no WhatsApp." : "Não foi possível obter a mídia. Tente novamente.", "MEDIA_UNAVAILABLE", { status: current?.status ?? null })
     }
     try {

@@ -171,9 +171,15 @@ export async function onPhoneReply(companyId: string, conversationId: Types.Obje
     const conversation = (await Conversation.findOne({ _id: conversationId, companyId }).lean()) as IConversation | null
     if (!conversation || conversation.responsavelId) return
     const settings = await loadSalesAgentSettings(companyId)
-    if (settings.config.assuntos.pararAoResponder) return handOffOnHumanReply(companyId, conversation, now)
-    if (!rule) return
     const session = await findActiveSession(companyId, conversation._id)
+    if (settings.config.assuntos.pararAoResponder) {
+        // Só há o que parar com o agente ligado e envolvido na conversa (atendendo, ou devolvida esperando o cliente);
+        // fora disso a resposta só fica registrada — sem selo, regra da carteira nem auditoria em nome do agente.
+        const withAgent = Boolean(session) || conversation.agente?.status === "atendendo"
+        if (settings.ativo && withAgent) await handOffOnHumanReply(companyId, conversation, session, now)
+        return
+    }
+    if (!rule) return
     const motivoTexto = PHONE_REPLY_REASON
     if (rule.modo === "passar_vendedor") {
         if (session) await endSession(session, { status: "passado", encerramento: "passagem", motivoTexto, keepAsHandoff: true })
@@ -197,31 +203,34 @@ const PHONE_REPLY_REASON = "Respondida pelo celular"
  * devolvida ao agente ficaria fora dela) e segue como na passagem do agente ("Passada pelo agente" com o vendedor ou no
  * Bolsão) — nunca "aguardando vendedor" sem destino.
  */
-async function handOffOnHumanReply(companyId: string, conversation: IConversation, now: Date): Promise<void> {
+async function handOffOnHumanReply(companyId: string, conversation: IConversation, session: IAgentSession | null, now: Date): Promise<void> {
     const log = loggerFor({ companyId })
-    const session = await findActiveSession(companyId, conversation._id)
     if (session) {
         await recordTakeoverSummary(companyId, session, PHONE_REPLY_REASON)
         await endSession(session, { status: "passado", encerramento: "passagem", motivoTexto: PHONE_REPLY_REASON, keepAsHandoff: true })
     } else if (conversation.agente?.status !== "passada") {
         await Conversation.updateOne({ _id: conversation._id, responsavelId: null }, { $set: { agente: { status: "passada", sessionId: null, motivo: PHONE_REPLY_REASON, desde: now } } })
     }
+    let falhaRegra = false
     const outcome = await evaluateConversationOwner(conversation._id, { origem: "agente" }).catch((error: unknown) => {
+        falhaRegra = true
         log.error({ err: error, conversationId: String(conversation._id) }, "[sales-agent] Falha ao aplicar a regra da carteira na resposta humana")
         return "inalterada" as const
     })
     const fresh = (await Conversation.findById(conversation._id).lean()) as IConversation | null
-    const destino = fresh?.responsavelId ? "vendedor" : "bolsao"
+    // Sem responsável nem Bolsão (falha da regra): `sem_destino` — a próxima mensagem do cliente aplica a regra de novo.
+    const destino = fresh?.responsavelId ? "vendedor" : fresh?.bolsaoDesde ? "bolsao" : "sem_destino"
     await recordAudit({
         companyId,
         userId: SALES_AGENT_ACTOR,
         entidade: SALES_AGENT_AUDIT_ENTITY,
         entidadeId: String(session?._id ?? conversation._id),
         acao: "ATRIBUIR",
-        depois: { conversationId: String(conversation._id), motivo: PHONE_REPLY_REASON, destino, vendedorId: fresh?.responsavelId ? String(fresh.responsavelId) : null, bolsaoMotivo: fresh?.bolsaoMotivo ?? null },
+        depois: { conversationId: String(conversation._id), motivo: PHONE_REPLY_REASON, destino, vendedorId: fresh?.responsavelId ? String(fresh.responsavelId) : null, bolsaoMotivo: fresh?.bolsaoMotivo ?? null, ...(falhaRegra ? { falhaRegra: true } : {}) },
     })
     if (!session) await publishSession({ _id: conversation._id, companyId: conversation.companyId })
-    log.info({ conversationId: String(conversation._id), destino, outcome }, "[sales-agent] Resposta humana fora do CRM: agente parou")
+    if (destino === "sem_destino") log.warn({ conversationId: String(conversation._id), outcome, falhaRegra }, "[sales-agent] Resposta humana fora do CRM: conversa ficou sem destino")
+    else log.info({ conversationId: String(conversation._id), destino, outcome }, "[sales-agent] Resposta humana fora do CRM: agente parou")
 }
 
 /**

@@ -181,6 +181,20 @@ describe('arquivos recebidos pela Meta', () => {
     expect(mocks.uploadFile).not.toHaveBeenCalled()
   })
 
+  it('ZC-51: mídia enviada pelo celular (eco da Meta) é baixada ao abrir; mídia enviada pelo CRM nunca vai à Meta', async () => {
+    const echo = { ...inbound, direcao: 'saida', autor: 'usuario', enviadaPeloCelular: true, canalMessageId: 'wamid.ECHO' }
+    mocks.loadCompanyNumber.mockResolvedValue(NUMBER)
+    mocks.downloadMetaMedia.mockResolvedValue({ ok: true, data: Buffer.from('pdf'), mimeType: 'application/pdf', fileSize: 3 })
+    mocks.messageFindOne.mockReturnValue(echo)
+    mocks.messageFindOneAndUpdate.mockImplementation((_f: unknown, update: { $set: Record<string, unknown> }) => ({ ...echo, conteudo: { midia: { ...echo.conteudo.midia, status: update.$set['conteudo.midia.status'], storageKey: update.$set['conteudo.midia.storageKey'] } } }))
+    expect(await resolveMessageMediaUrl(companyCtx(['vendedor']), CONV, MSG)).toBe('https://storage/assinada')
+    expect(mocks.downloadMetaMedia).toHaveBeenCalledWith(NUMBER, 'h')
+    vi.clearAllMocks()
+    const fromCrm = { ...echo, enviadaPeloCelular: false }
+    expect(await downloadInboundMedia(fromCrm as never)).toBe(fromCrm)
+    expect(mocks.downloadMetaMedia).not.toHaveBeenCalled()
+  })
+
   it('abrir mídia recebida que não pôde ser baixada responde 404 MEDIA_UNAVAILABLE; disponível vira URL assinada', async () => {
     mocks.loadCompanyNumber.mockResolvedValue(null)
     mocks.messageFindOne.mockReturnValue(inbound)

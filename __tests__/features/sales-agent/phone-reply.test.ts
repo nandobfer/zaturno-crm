@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   sessionUpdates: [] as Array<[unknown, unknown]>,
   ended: [] as Array<Record<string, unknown>>,
   pararAoResponder: false,
+  agentOn: true,
+  ownerFails: false,
   evaluated: [] as unknown[],
   /** Efeito da regra da carteira na conversa (vendedor ou Bolsão). */
   ownerEffect: null as Record<string, unknown> | null,
@@ -43,13 +45,14 @@ vi.mock('@/features/conversations/services/conversation-events', () => ({
   recordConversationEvent: async (event: Record<string, unknown>) => { mocks.events.push(event) },
 }))
 vi.mock('@/features/sales-agent/services/settings-service', () => ({
-  loadSalesAgentSettings: async () => ({ ativo: true, config: { assuntos: { pararAoResponder: mocks.pararAoResponder } }, updatedAt: null }),
+  loadSalesAgentSettings: async () => ({ ativo: mocks.agentOn, config: { assuntos: { pararAoResponder: mocks.pararAoResponder } }, updatedAt: null }),
   salesAgentAiAvailability: async () => ({ available: true }),
 }))
 vi.mock('@/features/conversations/services/conversation-assignment', () => ({
   evaluateConversationOwner: async (id: unknown, options: unknown) => {
     mocks.evaluated.push([id, options])
     mocks.updatesAtEvaluate = mocks.convUpdates.length
+    if (mocks.ownerFails) throw new Error('banco fora')
     if (mocks.ownerEffect) mocks.conversation = { ...mocks.conversation!, ...mocks.ownerEffect }
     return mocks.ownerEffect?.responsavelId ? 'atribuida' : 'bolsao'
   },
@@ -71,6 +74,8 @@ beforeEach(() => {
   mocks.sessionUpdates = []
   mocks.ended = []
   mocks.pararAoResponder = false
+  mocks.agentOn = true
+  mocks.ownerFails = false
   mocks.evaluated = []
   mocks.ownerEffect = null
   mocks.events = []
@@ -170,9 +175,9 @@ describe('resposta pelo celular com o switch da empresa ligado', () => {
     expect(mocks.evaluated).toHaveLength(1)
   })
 
-  it('sem atendimento aberto: marca a conversa como passada ANTES de aplicar a regra da carteira', async () => {
+  it('devolvida ao agente (sem atendimento aberto): marca a conversa como passada ANTES de aplicar a regra da carteira', async () => {
     mocks.session = null
-    mocks.conversation = { ...mocks.conversation!, agente: { status: 'devolvida', sessionId: null } }
+    mocks.conversation = { ...mocks.conversation!, agente: { status: 'atendendo', sessionId: null } }
     await onPhoneReply(COMPANY, CONVERSATION, null, NOW)
     expect(mocks.convUpdates[0]![1]).toEqual({ $set: { agente: { status: 'passada', sessionId: null, motivo: 'Respondida pelo celular', desde: NOW } } })
     expect(mocks.evaluated).toHaveLength(1)
@@ -183,5 +188,34 @@ describe('resposta pelo celular com o switch da empresa ligado', () => {
     mocks.conversation = { ...mocks.conversation!, responsavelId: new Types.ObjectId() }
     await onPhoneReply(COMPANY, CONVERSATION, null, NOW)
     expect([mocks.ended, mocks.convUpdates, mocks.evaluated, mocks.audits]).toEqual([[], [], [], []])
+  })
+
+  it('agente desligado (switch salvo ligado): só registra — sem selo, regra da carteira nem auditoria do agente', async () => {
+    mocks.agentOn = false
+    mocks.session = null
+    mocks.conversation = { ...mocks.conversation!, agente: null }
+    await onPhoneReply(COMPANY, CONVERSATION, { modo: 'passar_vendedor', minutos: 30 }, NOW)
+    expect([mocks.ended, mocks.convUpdates, mocks.evaluated, mocks.audits]).toEqual([[], [], [], []])
+  })
+
+  it('conversa sem o agente (na fila ou no Bolsão): só registra, e a regra da instância também não age', async () => {
+    mocks.session = null
+    mocks.conversation = { ...mocks.conversation!, agente: null, bolsaoDesde: NOW, bolsaoMotivo: 'sem_vendedor' }
+    await onPhoneReply(COMPANY, CONVERSATION, { modo: 'passar_vendedor', minutos: 30 }, NOW)
+    expect([mocks.ended, mocks.convUpdates, mocks.evaluated, mocks.audits]).toEqual([[], [], [], []])
+  })
+
+  it('conversa já passada pelo agente: não repete a passagem', async () => {
+    mocks.session = null
+    mocks.conversation = { ...mocks.conversation!, agente: { status: 'passada', sessionId: null } }
+    await onPhoneReply(COMPANY, CONVERSATION, null, NOW)
+    expect([mocks.convUpdates, mocks.evaluated, mocks.audits]).toEqual([[], [], []])
+  })
+
+  it('falha da regra da carteira: auditoria e log dizem "sem destino", nunca Bolsão', async () => {
+    mocks.ownerFails = true
+    await onPhoneReply(COMPANY, CONVERSATION, null, NOW)
+    expect(mocks.ended).toHaveLength(1)
+    expect(mocks.audits[0]!.depois).toEqual(expect.objectContaining({ destino: 'sem_destino', bolsaoMotivo: null, falhaRegra: true }))
   })
 })

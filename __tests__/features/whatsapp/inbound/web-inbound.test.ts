@@ -118,8 +118,9 @@ describe('webhook do WhatsApp Web — mensagens', () => {
     expect(mocks.onPhoneReply).toHaveBeenCalledWith(String(COMPANY), 'conv1', { modo: 'pausar_tempo', minutos: 15 })
   })
 
-  it('ZC-51: o webhook sempre entrega a regra da instância; quem decide se o switch da empresa a substitui é o serviço do agente', async () => {
-    await processWhatsAppWebEvent({ ...(INSTANCE as object), respostaCelular: { modo: 'passar_vendedor', minutos: 30 } } as never, upsert('Z1', { key: { id: 'Z1', remoteJid: '5531999990000@s.whatsapp.net', fromMe: true }, message: { conversation: 'Pode deixar' } }) as never)
+  it('ZC-51: instância sem regra salva entrega o padrão ao serviço do agente (que decide se o switch da empresa a substitui), depois de gravar a mensagem', async () => {
+    mocks.onPhoneReply.mockImplementationOnce(async () => expect(mocks.created).toHaveLength(1))
+    await processWhatsAppWebEvent({ ...(INSTANCE as object), respostaCelular: undefined } as never, upsert('Z1', { key: { id: 'Z1', remoteJid: '5531999990000@s.whatsapp.net', fromMe: true }, message: { conversation: 'Pode deixar' } }) as never)
     expect(mocks.onPhoneReply).toHaveBeenCalledTimes(1)
     expect(mocks.onPhoneReply).toHaveBeenCalledWith(String(COMPANY), 'conv1', { modo: 'passar_vendedor', minutos: 30 })
   })

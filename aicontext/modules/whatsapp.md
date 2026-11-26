@@ -191,7 +191,9 @@ Eco de coexistência (ZC-51, `inbound/phone-echo-service.ts`): o campo `smb_mess
 app WhatsApp Business num número em coexistência; o cliente vem em `to`) entra na conversa de **cada** empresa ativa
 com o número ativo como `saida`, `autor: "usuario"`, `userId: null`, `enviadaPeloCelular: true` ("Enviada pelo
 celular", como no WhatsApp Web), idempotente por `canalMessageId`. Não abre a janela de 24 h, não cria lead, não
-aciona o agente e não baixa mídia na chegada; conta como resposta humana (`onPhoneReply` sem regra de instância: o
+aciona o agente. A mídia não é baixada na chegada: ao abrir, `resolveMessageMediaUrl` a obtém do canal com o token do
+número, como a recebida (vale para toda mensagem `enviadaPeloCelular`, Meta ou WhatsApp Web; mídia enviada pelo CRM
+nunca é buscada no canal). Conta como resposta humana (`onPhoneReply` sem regra de instância: o
 agente só para com "Parar de responder quando uma pessoa responder" ligado — `sales-agent.md`). Reação ecoada é
 ignorada; o campo `history` também. O campo precisa estar assinado no webhook do app da Meta (assinatura do app, não
 da WABA). **Limitação:** sem coexistência (ou sem o campo assinado) a resposta pelo celular num número da Meta não é

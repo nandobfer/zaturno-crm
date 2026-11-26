@@ -372,13 +372,17 @@ agente: o atendimento encerra (`etapa`) e a regra da carteira entrega a conversa
   `smb_message_echoes` de coexistência na Meta) — `onPhoneReply` em `services/session-service.ts`, só em conversa
   sem responsável:
   - **"Parar de responder quando uma pessoa responder" ligado** (empresa, ZC-51): vale para os dois canais e
-    substitui a regra R4 da instância. O atendimento encerra com "Respondida pelo celular" — Resumo do agente
+    substitui a regra R4 da instância. Só age com o agente **ligado** e **envolvido** na conversa (atendimento
+    aberto, ou devolvida esperando o cliente); agente desligado, conversa na fila/no Bolsão sem o agente ou já
+    passada: a resposta só fica registrada — sem selo, regra da carteira nem auditoria em nome do agente. O atendimento encerra com "Respondida pelo celular" — Resumo do agente
     (`agente_resumo`), resposta em preparo descartada, marca `passada` ("Passada pelo agente") gravada ANTES da regra
     da carteira (também sem atendimento aberto ou numa conversa devolvida) — e a conversa segue
     `evaluateConversationOwner` (`origem: "agente"`): cliente identificado com vendedor elegível → o vendedor;
     sem vendedor, inativo ou vendedor indisponível → Bolsão com o motivo; sem cliente vinculado → Bolsão
-    "Não identificado". Auditoria do agente `ATRIBUIR` com o destino (vendedor ou Bolsão, motivo do Bolsão). Nunca
-    fica "aguardando vendedor" sem destino; falha da regra da carteira vai ao log sem derrubar o webhook.
+    "Não identificado". Auditoria do agente `ATRIBUIR` com o destino (`vendedor`, `bolsao` com o motivo, ou
+    `sem_destino` + `falhaRegra` quando a regra da carteira falha). A falha vai ao log (aviso "conversa ficou sem
+    destino") sem derrubar o webhook, e a próxima mensagem do cliente aplica a regra de novo (agente fora por
+    `aguardando_vendedor`).
   - **Desligado**: WhatsApp Web segue a regra R4 da instância (`whatsapp.md`); na Meta não há regra por instância e
     o eco só entra na conversa.
   - Sincronização de histórico (Evolution) e o campo `history` da Meta nunca acionam o agente nem a passagem; reação
