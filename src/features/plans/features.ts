@@ -4,6 +4,7 @@
  * - `total`: quantidade atual da empresa (excluir/inativar libera a vaga).
  * - `mensal`: consumo dentro do ciclo mensal contado desde a entrada no plano.
  * - `diario`: consumo na janela de 24 h contada desde a entrada no plano.
+ * - `semanal`: consumo na janela de 7 dias contada desde a entrada no plano (ZC-50, Agente Garimpeiro).
  * - `preco`: só exibido (R$/mês), sem limitar nada.
  * - `gasto`: valor em R$ consumido no ciclo mensal (ZC-45, gasto com WhatsApp estimado pelos preços da integração Meta).
  */
@@ -20,11 +21,17 @@ export const PLAN_FEATURE_IDS = [
     "agente_conversas_mes",
     "agente_conversas_dia",
     "gasto_whatsapp_mes",
+    "garimpeiro_empresas_dia",
+    "garimpeiro_empresas_semana",
+    "garimpeiro_empresas_mes",
+    "garimpeiro_execucoes_dia",
+    "garimpeiro_execucoes_semana",
+    "garimpeiro_execucoes_mes",
     "vaga_adicional",
 ] as const
 export type PlanFeatureId = (typeof PLAN_FEATURE_IDS)[number]
 
-export type PlanFeatureKind = "total" | "mensal" | "diario" | "preco" | "gasto"
+export type PlanFeatureKind = "total" | "mensal" | "semanal" | "diario" | "preco" | "gasto"
 
 export interface PlanFeatureDef {
     id: PlanFeatureId
@@ -37,6 +44,10 @@ export interface PlanFeatureDef {
     min: number
     /** Aceita "Ilimitado" (`valor: null`). */
     allowsUnlimited: boolean
+}
+
+function periodFeature(id: PlanFeatureId, kind: "mensal" | "semanal" | "diario", label: string, resource: string): PlanFeatureDef {
+    return { id, kind, label, resource, min: 0, allowsUnlimited: true }
 }
 
 export const PLAN_FEATURES: Record<PlanFeatureId, PlanFeatureDef> = {
@@ -87,6 +98,19 @@ export const PLAN_FEATURES: Record<PlanFeatureId, PlanFeatureDef> = {
         min: 0,
         allowsUnlimited: true,
     },
+    // ZC-50: Agente Garimpeiro. Empresas contam uma por lead criado; execuções contam todo turno iniciado. Qualquer
+    // um dos seis em 0 deixa o recurso indisponível (`garimpeiroPlanAvailability`).
+    garimpeiro_empresas_dia: periodFeature("garimpeiro_empresas_dia", "diario", "Agente Garimpeiro: empresas por dia", "empresas garimpadas por dia"),
+    garimpeiro_empresas_semana: periodFeature("garimpeiro_empresas_semana", "semanal", "Agente Garimpeiro: empresas por semana", "empresas garimpadas por semana"),
+    garimpeiro_empresas_mes: periodFeature("garimpeiro_empresas_mes", "mensal", "Agente Garimpeiro: empresas por mês", "empresas garimpadas por mês"),
+    garimpeiro_execucoes_dia: periodFeature("garimpeiro_execucoes_dia", "diario", "Agente Garimpeiro: execuções por dia", "execuções do Agente Garimpeiro por dia"),
+    garimpeiro_execucoes_semana: periodFeature(
+        "garimpeiro_execucoes_semana",
+        "semanal",
+        "Agente Garimpeiro: execuções por semana",
+        "execuções do Agente Garimpeiro por semana",
+    ),
+    garimpeiro_execucoes_mes: periodFeature("garimpeiro_execucoes_mes", "mensal", "Agente Garimpeiro: execuções por mês", "execuções do Agente Garimpeiro por mês"),
     vaga_adicional: { id: "vaga_adicional", kind: "preco", label: "Vaga adicional de usuário", resource: "vaga adicional", min: 0, allowsUnlimited: false },
 }
 
@@ -95,7 +119,28 @@ export const PLAN_LIMIT_FEATURE_IDS = PLAN_FEATURE_IDS.filter((id) => PLAN_FEATU
 export type PlanLimitFeatureId = Exclude<PlanFeatureId, "vaga_adicional">
 
 /** Features por período (contador em `company_plan_usage`). */
-export type PlanPeriodFeatureId = Extract<PlanLimitFeatureId, "cotacoes_mes" | "campanhas_mes" | "destinatarios_mes" | "agente_conversas_mes" | "agente_conversas_dia">
+export type PlanPeriodFeatureId = Extract<
+    PlanLimitFeatureId,
+    | "cotacoes_mes"
+    | "campanhas_mes"
+    | "destinatarios_mes"
+    | "agente_conversas_mes"
+    | "agente_conversas_dia"
+    | GarimpeiroPlanFeatureId
+>
+
+/** Os seis limites do Agente Garimpeiro (ZC-50). */
+export const GARIMPEIRO_PLAN_FEATURE_IDS = [
+    "garimpeiro_empresas_dia",
+    "garimpeiro_empresas_semana",
+    "garimpeiro_empresas_mes",
+    "garimpeiro_execucoes_dia",
+    "garimpeiro_execucoes_semana",
+    "garimpeiro_execucoes_mes",
+] as const satisfies readonly PlanFeatureId[]
+export type GarimpeiroPlanFeatureId = (typeof GARIMPEIRO_PLAN_FEATURE_IDS)[number]
+export const GARIMPEIRO_COMPANY_FEATURES = ["garimpeiro_empresas_dia", "garimpeiro_empresas_semana", "garimpeiro_empresas_mes"] as const satisfies readonly GarimpeiroPlanFeatureId[]
+export const GARIMPEIRO_RUN_FEATURES = ["garimpeiro_execucoes_dia", "garimpeiro_execucoes_semana", "garimpeiro_execucoes_mes"] as const satisfies readonly GarimpeiroPlanFeatureId[]
 /** Features de total (contadas ao vivo). */
 export type PlanTotalFeatureId = Extract<PlanLimitFeatureId, "usuarios" | "clientes" | "filiais" | "numeros_whatsapp" | "instancias_whatsapp_web">
 /** Features de gasto em R$ (consumo calculado no ciclo, fora de `company_plan_usage`). */
@@ -105,7 +150,7 @@ export const isSpendFeature = (id: PlanFeatureId): id is PlanSpendFeatureId => P
 
 export function isPeriodFeature(id: PlanFeatureId): id is PlanPeriodFeatureId {
     const kind = PLAN_FEATURES[id].kind
-    return kind === "mensal" || kind === "diario"
+    return kind === "mensal" || kind === "semanal" || kind === "diario"
 }
 
 export const PLAN_FEATURE_OPTIONS = PLAN_FEATURE_IDS.map((id) => ({ value: id, label: PLAN_FEATURES[id].label }))
