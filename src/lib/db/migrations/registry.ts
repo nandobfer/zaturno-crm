@@ -71,6 +71,7 @@ import { whatsappSelectPermissionMigration } from "./whatsapp-select-permission"
 import { whatsappCostsPermissionsMigration } from "./whatsapp-costs-permissions"
 import { whatsappWebIndexesMigration } from "./whatsapp-web-indexes"
 import { garimpeiroPermissionsMigration } from "./garimpeiro-permissions"
+import { garimpeiroIndexesMigration } from "./garimpeiro-indexes"
 
 registerMigrations(
     bootstrapRolesMigration,
@@ -145,4 +146,5 @@ registerMigrations(
     aiFallbackListMigration,
     whatsappWebIndexesMigration,
     garimpeiroPermissionsMigration,
+    garimpeiroIndexesMigration,
 )

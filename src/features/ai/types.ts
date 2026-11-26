@@ -1,9 +1,11 @@
 import type { AiFeatureId } from "./constants"
-import type { AssistantFeatureSettings, ClassificadorAffinitiesFeatureSettings, ClassificadorFeatureSettings, ClassificadorTextFeatureSettings, KnowledgeReadingFeatureSettings, SalesAgentFeatureSettings, SummaryFeatureSettings, TranscriptionFeatureSettings } from "./schemas"
+import type { AssistantFeatureSettings, GarimpeiroFeatureSettings, ClassificadorAffinitiesFeatureSettings, ClassificadorFeatureSettings, ClassificadorTextFeatureSettings, KnowledgeReadingFeatureSettings, SalesAgentFeatureSettings, SummaryFeatureSettings, TranscriptionFeatureSettings } from "./schemas"
 
 /** Configuração salva de cada uso de IA. */
 export type AiFeatureSettingsOf<F extends AiFeatureId> = F extends "assistant"
     ? AssistantFeatureSettings
+    : F extends "garimpeiro"
+    ? GarimpeiroFeatureSettings
     : F extends "sales-agent"
     ? SalesAgentFeatureSettings
     : F extends "summary"

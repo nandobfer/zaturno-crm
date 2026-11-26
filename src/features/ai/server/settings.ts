@@ -31,9 +31,12 @@ import {
     summaryFeatureSchema,
     transcriptionFeatureSchema,
     withFallbackList,
+    DEFAULT_GARIMPEIRO_FEATURE,
+    garimpeiroFeatureSchema,
 } from "../schemas"
+import { GARIMPEIRO_GLOBAL_OFF_REASON } from "@/features/garimpeiro/constants"
 import type { AiFeatureAvailability, AiFeatureDto, AiFeatureSettingsOf } from "../types"
-import type { AssistantFeatureSettings, SalesAgentFeatureSettings } from "../schemas"
+import type { AssistantFeatureSettings, GarimpeiroFeatureSettings, SalesAgentFeatureSettings } from "../schemas"
 
 /**
  * Configuração dos usos de IA (SOMENTE servidor): leitura com o padrão quando não há documento
@@ -63,6 +66,7 @@ const FEATURES: { [F in AiFeatureId]: FeatureDef<AiFeatureSettingsOf<F>> } = {
     "classificador-weights": { schema: classificadorTextFeatureSchema, defaults: DEFAULT_CLASSIFICADOR_WEIGHTS_FEATURE, needsTools: false },
     "classificador-affinities": { schema: classificadorAffinitiesFeatureSchema, defaults: DEFAULT_CLASSIFICADOR_AFFINITIES_FEATURE, needsTools: false },
     assistant: { schema: assistantFeatureSchema, defaults: DEFAULT_ASSISTANT_FEATURE, needsTools: true },
+    garimpeiro: { schema: garimpeiroFeatureSchema, defaults: DEFAULT_GARIMPEIRO_FEATURE, needsTools: true },
 }
 
 type SettingsOf<F extends AiFeatureId> = AiFeatureSettingsOf<F>
@@ -126,7 +130,7 @@ export async function availabilityOf(feature: AiFeatureId, settings: FeatureChoi
     if (FEATURES[feature].switchOnly) return settings.enabled ? { available: true, reason: null } : { available: false, reason: CLASSIFICADOR_GLOBAL_OFF_REASON }
     // Subagentes do Classificador: o interruptor global vem antes do próprio uso.
     if ((CLASSIFICADOR_AI_FEATURES as readonly AiFeatureId[]).includes(feature) && !(await isClassificadorGlobalOn())) return { available: false, reason: CLASSIFICADOR_GLOBAL_OFF_REASON }
-    if (!settings.enabled) return { available: false, reason: `O uso "${label}" está desligado em Integrações › Inteligência artificial` }
+    if (!settings.enabled) return { available: false, reason: feature === "garimpeiro" ? GARIMPEIRO_GLOBAL_OFF_REASON : `O uso "${label}" está desligado em Integrações › Inteligência artificial` }
     const primary = await choiceAvailability(feature, settings)
     if (primary.available) return primary
     for (const item of settings.fallbacks ?? []) {
@@ -161,15 +165,29 @@ export async function isClassificadorGlobalOn(): Promise<boolean> {
     return (await loadAiFeature("classificador")).settings.enabled === true
 }
 
+/** Interruptor global do Agente Garimpeiro (uso `garimpeiro`, ZC-50). */
+export async function isGarimpeiroGlobalOn(): Promise<boolean> {
+    return (await loadAiFeature("garimpeiro")).settings.enabled === true
+}
+
 export async function getAiFeature<F extends AiFeatureId>(feature: F): Promise<AiFeatureDto<SettingsOf<F>>> {
     const { settings, isDefault, updatedAt } = await loadAiFeature(feature)
     return { settings, isDefault, availability: await availabilityOf(feature, settings), updatedAt: updatedAt ? updatedAt.toISOString() : null }
 }
 
 /** Ligar as decisões com o JEV exige o provedor JEV configurado (409 com a ação em pt-BR). */
-async function assertJevReady(next: SalesAgentFeatureSettings, before: SalesAgentFeatureSettings): Promise<void> {
+async function assertJevReady(next: { jev: { enabled: boolean } }, before: { jev?: { enabled: boolean } }, what = "as decisões com o JEV"): Promise<void> {
     if (!next.jev.enabled || before.jev?.enabled) return
-    if (!(await isAiProviderConfigured("jev"))) throw new DomainError(409, "Configure o JEV em Integrações › Inteligência artificial › Provedores antes de ligar as decisões com o JEV", "JEV_NOT_CONFIGURED")
+    if (!(await isAiProviderConfigured("jev"))) throw new DomainError(409, `Configure o JEV em Integrações › Inteligência artificial › Provedores antes de ligar ${what}`, "JEV_NOT_CONFIGURED")
+}
+
+/** Ligar o Agente Garimpeiro exige o motor de busca escolhido com a integração configurada (409 com a ação). */
+async function assertSearchEngineReady(next: GarimpeiroFeatureSettings): Promise<void> {
+    if (!next.enabled) return
+    const { isSearchEngineConfigured, searchEngineDef } = await import("@/lib/web-search")
+    if (!(await isSearchEngineConfigured(next.motorBusca))) {
+        throw new DomainError(409, `Configure a chave do ${searchEngineDef(next.motorBusca).label} em Integrações antes de ligar o Agente Garimpeiro`, "SEARCH_ENGINE_NOT_CONFIGURED")
+    }
 }
 
 export async function saveAiFeature<F extends AiFeatureId>(feature: F, input: SettingsOf<F>, actor: { userId: string; authId?: string }): Promise<AiFeatureDto<SettingsOf<F>>> {
@@ -177,6 +195,10 @@ export async function saveAiFeature<F extends AiFeatureId>(feature: F, input: Se
     const next = def.schema.parse(withAssistantAvatarDefaults(feature, withFallbackList(input)))
     const before = await loadAiFeature(feature)
     if (feature === "sales-agent") await assertJevReady(next as SalesAgentFeatureSettings, before.settings as SalesAgentFeatureSettings)
+    if (feature === "garimpeiro") {
+        await assertJevReady(next as GarimpeiroFeatureSettings, before.settings as GarimpeiroFeatureSettings, "a pontuação com o JEV")
+        await assertSearchEngineReady(next as GarimpeiroFeatureSettings)
+    }
     if (feature === "assistant") {
         // Import dinâmico: o catálogo do assistente alcança o registro de ferramentas do MCP (evita ciclo de módulos).
         const { assertKnownAssistantTools } = await import("@/features/assistant/server/tool-catalog")
@@ -226,6 +248,13 @@ export async function saveAiFeature<F extends AiFeatureId>(feature: F, input: Se
                 const { onClassificadorGlobalChanged } = await import("@/features/classificador/services/global-switch")
                 await onClassificadorGlobalChanged(now)
             })
+    }
+    if (feature === "garimpeiro" && (before.settings as { enabled: boolean }).enabled !== (next as { enabled: boolean }).enabled) {
+        // Import dinâmico: o Garimpeiro lê esta configuração (evita ciclo de módulos).
+        runAfterResponse("garimpeiro-global", async () => {
+            const { onGarimpeiroGlobalChanged } = await import("@/features/garimpeiro/services/global-switch")
+            await onGarimpeiroGlobalChanged()
+        })
     }
     return getAiFeature(feature)
 }
