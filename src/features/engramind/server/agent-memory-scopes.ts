@@ -26,7 +26,12 @@ import {
     companyChannel,
     contactChannel,
     parseMemoryChannel,
+    GARIMPEIRO_AGENT_NAME,
+    GARIMPEIRO_AGENT_SLUG,
+    GARIMPEIRO_GLOBAL_CHANNEL,
+    garimpeiroCompanyChannel,
 } from "../constants"
+import { GARIMPEIRO_MEMORIES_EVENT } from "@/features/garimpeiro/constants"
 import type { AdminMemoryScope, CompanyMemoryScope } from "../display/agent-memory-scope"
 import { agentChannelLabels } from "../display/channel-labels"
 import type { AgentMemoryScope } from "./scoped-proxy"
@@ -74,6 +79,35 @@ const actorOf = (auth: Pick<AuthContext, "userId" | "authId">) => ({ userId: aut
 
 export async function resolveCompanyMemoryScope(ctx: CompanyContext, scope: CompanyMemoryScope): Promise<AgentMemoryScope> {
     const companyId = ctx.companyId
+    if (scope.kind === "garimpeiro") {
+        // Agente Garimpeiro (ZC-50): o canal da empresa (ler com `garimpeiro.view`, editar com `garimpeiro.configure` e
+        // todas as filiais) e o global só como referência, em leitura.
+        if (!ctx.can("garimpeiro.view")) throw new AuthorizationError(403)
+        const { assertCanConfigure: assertCanConfigureGarimpeiro } = await import("@/features/garimpeiro/services/settings-service")
+        const canWrite = ctx.can("garimpeiro.configure") && (await assertCanConfigureGarimpeiro(ctx).then(() => true, () => false))
+        await dbConnect()
+        const company = await Company.findById(companyId).select("nome").lean<{ nome?: string } | null>()
+        const channel = garimpeiroCompanyChannel(companyId)
+        return {
+            agent: "garimpeiro",
+            agentSlug: GARIMPEIRO_AGENT_SLUG,
+            agentName: GARIMPEIRO_AGENT_NAME,
+            channels: [channel, GARIMPEIRO_GLOBAL_CHANNEL],
+            createChannels: canWrite ? [channel] : [],
+            writableChannels: [channel],
+            canWrite,
+            companyId,
+            limitOf: () => AGENT_SCOPE_MEMORY_LIMIT,
+            auditEntity: AI_MEMORY_AUDIT_ENTITY,
+            auditScope: "garimpeiro-empresa",
+            labels: agentChannelLabels({ garimpeiroGlobal: true, garimpeiroCompanies: [{ id: companyId, nome: company?.nome }] }),
+            notify: async () => {
+                const { publishGarimpeiroEvent } = await import("@/features/garimpeiro/services/events")
+                await publishGarimpeiroEvent(companyId, GARIMPEIRO_MEMORIES_EVENT, {})
+            },
+            actor: actorOf(ctx.auth),
+        }
+    }
     if (scope.kind === "empresa") {
         await assertCanConfigure(ctx)
         await dbConnect()
@@ -131,6 +165,23 @@ export async function resolveAdminMemoryScope(auth: AuthContext, scope: AdminMem
     const canWrite = auth.can("integrations.ai.edit")
     if (intent === "write" && !canWrite) throw new AuthorizationError(403)
     const actor = actorOf(auth)
+    if (scope.kind === "garimpeiro-global") {
+        return {
+            agent: "garimpeiro",
+            agentSlug: GARIMPEIRO_AGENT_SLUG,
+            agentName: GARIMPEIRO_AGENT_NAME,
+            channels: [GARIMPEIRO_GLOBAL_CHANNEL],
+            createChannels: [GARIMPEIRO_GLOBAL_CHANNEL],
+            canWrite,
+            companyId: null,
+            limitOf: () => AGENT_SCOPE_MEMORY_LIMIT,
+            auditEntity: AI_MEMORY_AUDIT_ENTITY,
+            auditScope: "garimpeiro-global",
+            labels: agentChannelLabels({ garimpeiroGlobal: true }),
+            notify: aiNotify("garimpeiro-global"),
+            actor,
+        }
+    }
     if (scope.kind === "vendedor") {
         return {
             agent: "vendedor",

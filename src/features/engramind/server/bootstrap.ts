@@ -17,6 +17,14 @@ import {
     ASSISTANT_USERS_SUBSCRIPTION_TARGET,
     COMPANIES_SUBSCRIPTION_TARGET,
     ENGRAMIND_APP,
+    GARIMPEIRO_AGENT_DESCRIPTION,
+    GARIMPEIRO_AGENT_IDENTITY,
+    GARIMPEIRO_AGENT_NAME,
+    GARIMPEIRO_AGENT_SLUG,
+    GARIMPEIRO_COMPANIES_SUBSCRIPTION_TARGET,
+    GARIMPEIRO_GLOBAL_CHANNEL,
+    GARIMPEIRO_GLOBAL_CHANNEL_DESCRIPTION,
+    GARIMPEIRO_GLOBAL_CHANNEL_NAME,
     GLOBAL_CHANNEL,
     GLOBAL_CHANNEL_DESCRIPTION,
     GLOBAL_CHANNEL_NAME,
@@ -58,6 +66,9 @@ export const BOOTSTRAP_STEPS = [
     { id: "assistant-agent", label: "Agente Assistente" },
     { id: "assistant-subscriptions", label: "Canais e assinaturas do Agente Assistente" },
     { id: "assistant-token", label: "Token do Agente Assistente" },
+    { id: "garimpeiro-agent", label: "Agente Garimpeiro" },
+    { id: "garimpeiro-subscriptions", label: "Canais e assinaturas do Agente Garimpeiro" },
+    { id: "garimpeiro-token", label: "Token do Agente Garimpeiro" },
     { id: "webhook", label: "Webhook" },
 ] as const
 
@@ -79,8 +90,8 @@ interface AgentDescriptor {
     name: () => Promise<string>
     description: string
     /** Campo do segredo na integração e do id em `engramind_state`. */
-    secretKey: "agentToken" | "assistantAgentToken"
-    stateKey: "agentTokenId" | "assistantAgentTokenId"
+    secretKey: "agentToken" | "assistantAgentToken" | "garimpeiroAgentToken"
+    stateKey: "agentTokenId" | "assistantAgentTokenId" | "garimpeiroAgentTokenId"
     secretOf: (connection: EngramindConnection) => string | null
 }
 
@@ -108,6 +119,26 @@ const ASSISTANT_AGENT: AgentDescriptor = {
     secretKey: "assistantAgentToken",
     stateKey: "assistantAgentTokenId",
     secretOf: (connection) => connection.assistantAgentToken,
+}
+
+/** Agente Garimpeiro (ZC-50): rede própria `zaturno/garimpeiro/*`, slug fixo. */
+const GARIMPEIRO_AGENT: AgentDescriptor = {
+    identity: GARIMPEIRO_AGENT_IDENTITY,
+    slug: GARIMPEIRO_AGENT_SLUG,
+    name: async () => GARIMPEIRO_AGENT_NAME,
+    description: GARIMPEIRO_AGENT_DESCRIPTION,
+    secretKey: "garimpeiroAgentToken",
+    stateKey: "garimpeiroAgentTokenId",
+    secretOf: (connection) => connection.garimpeiroAgentToken,
+}
+
+async function ensureGarimpeiroSubscriptions(client: EngramindClient): Promise<StepResult> {
+    const global = await ensureChannel(GARIMPEIRO_GLOBAL_CHANNEL, { name: GARIMPEIRO_GLOBAL_CHANNEL_NAME, description: GARIMPEIRO_GLOBAL_CHANNEL_DESCRIPTION }, { force: true, client })
+    const companies = await ensureSubscription(client, GARIMPEIRO_COMPANIES_SUBSCRIPTION_TARGET, "inject", GARIMPEIRO_AGENT_SLUG)
+    return {
+        status: "ok",
+        message: `Canal global ${global === "created" ? "criado" : global === "restored" ? "restaurado" : "existente"}; prefixo ${GARIMPEIRO_COMPANIES_SUBSCRIPTION_TARGET} ${companies.created ? "assinado" : "já assinado"}`,
+    }
 }
 
 async function ensureAgent(client: EngramindClient, agent: AgentDescriptor = SALES_AGENT): Promise<StepResult> {
@@ -307,6 +338,9 @@ async function executeLocked(actorId: string, renew: () => Promise<void>): Promi
         "assistant-agent": () => ensureAgent(client, ASSISTANT_AGENT),
         "assistant-subscriptions": () => ensureAssistantSubscriptions(client),
         "assistant-token": () => ensureAgentToken(client, connection, actorId, ASSISTANT_AGENT),
+        "garimpeiro-agent": () => ensureAgent(client, GARIMPEIRO_AGENT),
+        "garimpeiro-subscriptions": () => ensureGarimpeiroSubscriptions(client),
+        "garimpeiro-token": () => ensureAgentToken(client, connection, actorId, GARIMPEIRO_AGENT),
         webhook: () => ensureWebhook(client, connection, actorId),
     }
     let ok = true

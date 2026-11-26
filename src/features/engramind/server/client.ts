@@ -23,6 +23,8 @@ export interface EngramindConnection {
     agentToken: string | null
     /** Token do Agente Assistente (ZC-20), gravado só pela configuração automática. */
     assistantAgentToken: string | null
+    /** Token do Agente Garimpeiro (ZC-50), gravado só pela configuração automática. */
+    garimpeiroAgentToken: string | null
 }
 
 function publicOrigin(value: string | undefined): string | null {
@@ -48,6 +50,7 @@ export async function engramindConnection(): Promise<EngramindConnection | null>
         webhookSecret: values.webhookSecret?.trim() || null,
         agentToken: values.agentToken?.trim() || null,
         assistantAgentToken: values.assistantAgentToken?.trim() || null,
+        garimpeiroAgentToken: values.garimpeiroAgentToken?.trim() || null,
     }
 }
 
@@ -91,7 +94,8 @@ const lazyState = () => (lazy.__engramindLazy ??= { lastAt: 0, inflight: null, w
  * Token do agente. Sem token gravado, dispara a configuração automática em segundo plano (no máximo uma
  * vez a cada 5 min) e espera até 3 s: com o Engramind lento, o turno segue sem o token.
  */
-const tokenOf = (connection: EngramindConnection, agent: EngramindAgentKind) => (agent === "assistente" ? connection.assistantAgentToken : connection.agentToken)
+const tokenOf = (connection: EngramindConnection, agent: EngramindAgentKind) =>
+    agent === "assistente" ? connection.assistantAgentToken : agent === "garimpeiro" ? connection.garimpeiroAgentToken : connection.agentToken
 
 export async function agentTarget(agent: EngramindAgentKind = "vendedor"): Promise<{ baseUrl: string; token: string } | null> {
     const connection = await engramindConnection()

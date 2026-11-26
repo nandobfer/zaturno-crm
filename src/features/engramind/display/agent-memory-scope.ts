@@ -6,12 +6,19 @@
  * - Administração (`/api/ai/agent-memory/<escopo>/...`): `vendedor` (global do Agente Vendedor),
  *   `assistente/global`, `assistente/empresa/<companyId>` e `assistente/usuario/<userId>`.
  * - Empresa (`/api/<slug>/agent-memory/<escopo>/...`): `empresa`, `cliente/<clientId>` (todos os contatos do
- *   cliente) e `conversa/<conversationId>` (o contato da conversa).
+ *   cliente), `conversa/<conversationId>` (o contato da conversa) e `garimpeiro` (Agente Garimpeiro da empresa, com o
+ *   global em leitura).
+ * - Administração também: `garimpeiro/global` (memórias globais do Agente Garimpeiro, ZC-50).
  */
 
-export type AdminMemoryScope = { kind: "vendedor" } | { kind: "assistente-global" } | { kind: "assistente-empresa"; companyId: string } | { kind: "assistente-usuario"; userId: string }
+export type AdminMemoryScope =
+    | { kind: "vendedor" }
+    | { kind: "assistente-global" }
+    | { kind: "assistente-empresa"; companyId: string }
+    | { kind: "assistente-usuario"; userId: string }
+    | { kind: "garimpeiro-global" }
 
-export type CompanyMemoryScope = { kind: "empresa" } | { kind: "cliente"; clientId: string } | { kind: "conversa"; conversationId: string }
+export type CompanyMemoryScope = { kind: "empresa" } | { kind: "cliente"; clientId: string } | { kind: "conversa"; conversationId: string } | { kind: "garimpeiro" }
 
 export type AgentMemoryScopeRef = { area: "admin"; scope: AdminMemoryScope } | { area: "empresa"; slug: string; scope: CompanyMemoryScope }
 
@@ -26,7 +33,9 @@ export function agentMemoryBasePath(ref: AgentMemoryScopeRef): string {
         const tail =
             scope.kind === "vendedor"
                 ? "vendedor"
-                : scope.kind === "assistente-global"
+                : scope.kind === "garimpeiro-global"
+                  ? "garimpeiro/global"
+                  : scope.kind === "assistente-global"
                   ? "assistente/global"
                   : scope.kind === "assistente-empresa"
                     ? `assistente/empresa/${scope.companyId}`
@@ -34,7 +43,7 @@ export function agentMemoryBasePath(ref: AgentMemoryScopeRef): string {
         return `/ai/${AGENT_MEMORY_SEGMENT}/${tail}`
     }
     const scope = ref.scope
-    const tail = scope.kind === "empresa" ? "empresa" : scope.kind === "cliente" ? `cliente/${scope.clientId}` : `conversa/${scope.conversationId}`
+    const tail = scope.kind === "empresa" ? "empresa" : scope.kind === "garimpeiro" ? "garimpeiro" : scope.kind === "cliente" ? `cliente/${scope.clientId}` : `conversa/${scope.conversationId}`
     return `/${encodeURIComponent(ref.slug)}/${AGENT_MEMORY_SEGMENT}/${tail}`
 }
 
@@ -45,6 +54,7 @@ export const agentMemoryScopeKey = (ref: AgentMemoryScopeRef): string => agentMe
 export function parseAdminScope(segments: readonly string[]): { scope: AdminMemoryScope; rest: string[] } | null {
     const [first, second, third] = segments
     if (first === "vendedor") return { scope: { kind: "vendedor" }, rest: segments.slice(1) }
+    if (first === "garimpeiro") return second === "global" ? { scope: { kind: "garimpeiro-global" }, rest: segments.slice(2) } : null
     if (first !== "assistente") return null
     if (second === "global") return { scope: { kind: "assistente-global" }, rest: segments.slice(2) }
     if ((second === "empresa" || second === "usuario") && third && OBJECT_ID.test(third)) {
@@ -58,6 +68,7 @@ export function parseAdminScope(segments: readonly string[]): { scope: AdminMemo
 export function parseCompanyScope(segments: readonly string[]): { scope: CompanyMemoryScope; rest: string[] } | null {
     const [first, second] = segments
     if (first === "empresa") return { scope: { kind: "empresa" }, rest: segments.slice(1) }
+    if (first === "garimpeiro") return { scope: { kind: "garimpeiro" }, rest: segments.slice(1) }
     if ((first === "cliente" || first === "conversa") && second && OBJECT_ID.test(second)) {
         const id = second.toLowerCase()
         return { scope: first === "cliente" ? { kind: "cliente", clientId: id } : { kind: "conversa", conversationId: id }, rest: segments.slice(2) }

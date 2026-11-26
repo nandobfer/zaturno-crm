@@ -1,5 +1,16 @@
 import type { ChannelLabel } from "@engramind/client/react"
-import { AGENT_NAME, ASSISTANT_GLOBAL_CHANNEL, GLOBAL_CHANNEL, assistantCompanyChannel, assistantUserChannel, companyChannel, contactChannel } from "../constants"
+import {
+    AGENT_NAME,
+    ASSISTANT_GLOBAL_CHANNEL,
+    GARIMPEIRO_AGENT_NAME,
+    GARIMPEIRO_GLOBAL_CHANNEL,
+    GLOBAL_CHANNEL,
+    assistantCompanyChannel,
+    assistantUserChannel,
+    companyChannel,
+    contactChannel,
+    garimpeiroCompanyChannel,
+} from "../constants"
 
 /**
  * Rótulos legíveis dos canais de memória do CRM (ZC-36; módulo PURO: tela e servidor). Os slugs carregam ids
@@ -32,6 +43,10 @@ export interface ChannelLabelsInput {
     assistantCompanies?: readonly NamedRef[]
     /** Canais das pessoas (assistente). */
     assistantUsers?: readonly NamedRef[]
+    /** Canal global do Agente Garimpeiro (ZC-50). */
+    garimpeiroGlobal?: boolean
+    /** Canais das empresas (Agente Garimpeiro). */
+    garimpeiroCompanies?: readonly NamedRef[]
 }
 
 const nameOr = (value: string | null | undefined, fallback: string) => value?.trim() || fallback
@@ -61,6 +76,11 @@ export function agentChannelLabels(input: ChannelLabelsInput): Map<string, Chann
     for (const user of input.assistantUsers ?? []) {
         const name = personDisplayName(user.nome)
         labels.set(assistantUserChannel(user.id), { prefix: `${assistant} · Pessoa · `, title: name, hint: `O que o ${assistant} lembra sobre ${name}` })
+    }
+    if (input.garimpeiroGlobal) labels.set(GARIMPEIRO_GLOBAL_CHANNEL, { prefix: `${GARIMPEIRO_AGENT_NAME} · `, title: "Global", hint: `Memórias globais do ${GARIMPEIRO_AGENT_NAME}: valem em todas as empresas` })
+    for (const company of input.garimpeiroCompanies ?? []) {
+        const name = companyDisplayName(company.nome)
+        labels.set(garimpeiroCompanyChannel(company.id), { prefix: `${GARIMPEIRO_AGENT_NAME} · Empresa · `, title: name, hint: `O que o ${GARIMPEIRO_AGENT_NAME} aprendeu sobre o mercado da empresa ${name}` })
     }
     return labels
 }

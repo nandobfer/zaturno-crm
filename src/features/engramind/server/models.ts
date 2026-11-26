@@ -28,6 +28,8 @@ export interface IEngramindState {
     agentTokenId: string | null
     /** Id (não o segredo) do token do Agente Assistente em uso (ZC-20). */
     assistantAgentTokenId?: string | null
+    /** Id (não o segredo) do token do Agente Garimpeiro em uso (ZC-50). */
+    garimpeiroAgentTokenId?: string | null
     /** Registro do webhook começado e não concluído (segredo local e remoto podem divergir). */
     webhookPending: boolean
     /**
@@ -61,6 +63,7 @@ const stateSchema = new Schema<IEngramindState>(
         bootstrap: { type: Schema.Types.Mixed, default: null },
         agentTokenId: { type: String, default: null },
         assistantAgentTokenId: { type: String, default: null },
+        garimpeiroAgentTokenId: { type: String, default: null },
         webhookPending: { type: Boolean, default: false },
         bootstrapLease: { type: Schema.Types.Mixed, default: null },
         memoryContext: { type: Schema.Types.Mixed, default: null },

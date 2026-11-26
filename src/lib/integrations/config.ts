@@ -68,7 +68,7 @@ export interface IntegrationConfigMap {
     atendimento: { perfilNoBalao: ServicePerfilNoBalao }
     meta: { graphApiVersion: string; inboundMediaMode: MetaInboundMediaMode; zaturnoAppId?: string; webhookVerifyToken?: string; zaturnoAppSecret?: string }
     evolution: { serverUrl?: string; webhookBaseUrl?: string; apiKey?: string }
-    engramind: { baseUrl?: string; publicAppUrl?: string; appToken?: string; webhookSecret?: string; agentToken?: string; assistantAgentToken?: string }
+    engramind: { baseUrl?: string; publicAppUrl?: string; appToken?: string; webhookSecret?: string; agentToken?: string; assistantAgentToken?: string; garimpeiroAgentToken?: string }
     tema: Record<string, never>
     planos: Record<string, never>
     termos: Record<string, never>

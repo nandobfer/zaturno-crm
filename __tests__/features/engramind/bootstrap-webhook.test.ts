@@ -52,8 +52,12 @@ describe('configuração automática', () => {
     expect(result.ok).toBe(true)
     const { state } = env.fake
     expect(state.agents.has('zaturno/agente-vendedor')).toBe(true)
-    expect([...state.channels.keys()].sort()).toEqual(['zaturno/assistente/global', 'zaturno/empresas/aaaaaaaaaaaaaaaaaaaaaaaa', 'zaturno/empresas/bbbbbbbbbbbbbbbbbbbbbbbb', 'zaturno/vendedor/global'])
+    expect([...state.channels.keys()].sort()).toEqual(['zaturno/assistente/global', 'zaturno/empresas/aaaaaaaaaaaaaaaaaaaaaaaa', 'zaturno/empresas/bbbbbbbbbbbbbbbbbbbbbbbb', 'zaturno/garimpeiro/global', 'zaturno/vendedor/global'])
     expect(state.channels.get('zaturno/vendedor/global')!.name).toBe('Agente Atendente · global')
+    // ZC-50: rede própria do Agente Garimpeiro (agente, global, prefixo das empresas e token).
+    expect(state.agents.has('zaturno/agente-garimpeiro')).toBe(true)
+    expect(state.subscriptions.map((sub) => sub.target)).toContain('zaturno/garimpeiro/empresas/*')
+    expect(env.values.garimpeiroAgentToken).toMatch(/^eng\.tk_agent/)
     expect(state.subscriptions.map((sub) => sub.target)).toContain('zaturno/empresas/*')
     expect(env.values.agentToken).toMatch(/^eng\.tk_agent/)
     expect(state.webhook?.url).toBe('https://crm.exemplo.com/api/engramind/webhook')

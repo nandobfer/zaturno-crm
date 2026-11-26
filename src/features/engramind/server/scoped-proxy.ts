@@ -43,6 +43,11 @@ export interface AgentMemoryScope {
     /** Canais aceitos em "Nova memória" (vazio = sem criação). */
     createChannels: string[]
     canWrite: boolean
+    /**
+     * Canais que aceitam edição (ausente = todos os do universo). Ex.: no universo da empresa do Agente Garimpeiro, o
+     * global aparece só como referência, em leitura (ZC-50).
+     */
+    writableChannels?: string[]
     /** Empresa do escopo (auditoria e log); `null` nos escopos globais e de pessoa. */
     companyId: string | null
     /** Teto de memórias ativas por canal. */
@@ -207,6 +212,7 @@ async function memoryOperation(scope: AgentMemoryScope, client: EngramindClient,
     if (operation === "get_memory") return current
     if (operation === "memory_history") return client.call("GET", `${path}/history`)
     if (!scope.canWrite) throw forbidden()
+    if (scope.writableChannels && !scope.writableChannels.includes(current.channel)) throw forbidden()
     if (operation === "update_memory") {
         const body = parse(updateSchema, rawBody)
         const result = await client.call<{ memory?: RemoteMemory }>("PATCH", path, { body: { ...body, origin: userOrigin(scope.actor.userId) } })
@@ -222,7 +228,7 @@ async function memoryOperation(scope: AgentMemoryScope, client: EngramindClient,
     }
     if (operation === "move_memory") {
         const { to } = parse(moveSchema, rawBody)
-        if (!scope.channels.includes(to) || to === current.channel) throw forbidden()
+        if (!scope.channels.includes(to) || to === current.channel || (scope.writableChannels && !scope.writableChannels.includes(to))) throw forbidden()
         if (current.status !== "archived") await assertRoom(scope, to, client)
         const result = await client.call("POST", `${path}/move`, { body: { to } })
         await audit(scope, "MOVER", current.id, { antes: { canal: current.channel }, depois: { canal: to } })

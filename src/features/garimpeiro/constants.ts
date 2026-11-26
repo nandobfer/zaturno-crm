@@ -19,6 +19,7 @@ export const GARIMPEIRO_JOB_ID = "garimpeiro-prospectar"
 export const GARIMPEIRO_SETTINGS_EVENT = "garimpeiro-settings-updated"
 export const GARIMPEIRO_RUN_EVENT = "garimpeiro-run-updated"
 export const GARIMPEIRO_REASONS_EVENT = "garimpeiro-reasons-updated"
+export const GARIMPEIRO_MEMORIES_EVENT = "garimpeiro-memories-updated"
 
 // ── Dados obrigatórios e opcionais (aba global) ───────────────────────────────────────────
 
