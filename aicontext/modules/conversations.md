@@ -13,9 +13,19 @@ O canal fala direto com a Meta pelos números de WhatsApp da empresa (`whatsapp.
   mostra "O número desta conversa está desativado. Ative-o em Configurações › WhatsApp para responder."; de número
   removido → "O número desta conversa foi removido."; conversa antiga sem número (empresa que não tinha número) →
   bloqueada até o primeiro número ser cadastrado, quando passa a ser dele. As conversas continuam visíveis.
-- **Selo e dica** (`ConversationNumberBadge`): no item da lista e no cabeçalho, o título do número com o ícone de
-  celular; a dica mostra o nome, "Nome verificado: …", "Número: …" e "Situação: Ativo | Desativado | Removido". O
-  DTO da conversa traz `numero: { id, titulo, nomeVerificado, exibicao, situacao, ativo, removido } | null`.
+- **Selo e dica** (`ConversationNumberBadge`): no item da lista e no cabeçalho, o título do número. ZC-47: número da
+  Meta com o ícone de oficial (`BadgeCheck`) em destaque; instância de WhatsApp Web com o ícone de celular, sem selo;
+  hover e foco com destaque suave animado. A dica mostra cabeçalho com nome e ícone, a origem ("WhatsApp oficial
+  (Meta)" ou "WhatsApp Web"), "Número: …", "Nome verificado: …" (Meta) ou "Perfil: …" (WhatsApp Web) e "Situação:
+  Ativo | Desativado | Removido | Conectada | Desconectada" em cor. O DTO da conversa traz
+  `numero: { id, titulo, nomeVerificado, exibicao, situacao, ativo, removido, canal, conectada } | null`.
+- **WhatsApp Web (ZC-47)**: sem janela de 24 h nem template — texto livre a qualquer momento, `WindowBadge` escondido;
+  instância desconectada bloqueia o compositor (`numero_desconectado`, "Esta instância de WhatsApp Web está
+  desconectada.", com o atalho "Reconectar" para `/whatsapp/web?instancia={id}` só com `settings.whatsapp.edit`);
+  o servidor reaplica (`prepareReply`). Mensagem enviada direto pelo celular aparece com a marca "Enviada pelo celular"
+  (`enviadaPeloCelular`). Na Nova conversa por uma instância, contato sem conversa mostra "Iniciar conversa" (`acao:
+  "iniciar"`): a conversa abre direto, sem template (`POST contacts/{id}/conversation/open`, `conversations.reply`),
+  com quem inicia como responsável; conversa existente abre direto.
   `whatsapp-number-updated` refaz lista e detalhe (selo e bloqueio mudam na hora).
 - **Filtro por número** (com mais de um número): `?numero=` na URL e na API (lista e seleção em lote; `sem` = conversas
   sem número), opções com os desativados marcados.

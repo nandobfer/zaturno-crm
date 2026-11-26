@@ -1,7 +1,8 @@
-# WhatsApp (canal próprio na Meta — WhatsApp Cloud API)
+# WhatsApp (canal próprio na Meta — WhatsApp Cloud API — e WhatsApp Web pela Evolution API)
 
 O Zaturno fala direto com a Meta (WhatsApp Cloud API, Graph API por `fetch`, sem SDK). Substitui o
-orquestrador externo (assistente Sipal). Código em `src/features/whatsapp/**`; o motor de disparo
+orquestrador externo (assistente Sipal). Desde a ZC-47, a empresa também conecta celulares pelo **WhatsApp Web**
+(instâncias da Evolution API), por trás do mesmo `sendOutbound` — seção "WhatsApp Web". Código em `src/features/whatsapp/**`; o motor de disparo
 das campanhas está em `campaigns.md`, "Disparo".
 
 ## Princípios
@@ -269,7 +270,93 @@ grátis de 1.000 mensagens por número de telefone por mês; utilidade na janela
 - Telas: integração Meta › Custos (`integrations.md`), Configurações › WhatsApp › Custos (`settings.md`), alerta
   `custo_whatsapp` (`alerts.md`), Meu plano e card do plano (`company-plan.md`).
 
+## WhatsApp Web — instâncias da Evolution API (ZC-47, issue #98)
+
+Segundo canal da empresa, ao lado da Meta. Cada empresa cria várias **instâncias** e conecta cada uma por QR code ou
+código de pareamento; cada instância vira um **número de envio** como os da Meta (Atendimento, Agente Atendente,
+resumo matinal, lembrete de visita, propostas e cotações). **Campanhas ficam só na Meta.** "Evolution API" aparece só
+na tela da integração; em todo o resto o canal se chama **WhatsApp Web**. Código em `src/features/whatsapp/evolution/**`
+(copiado e adaptado da integração Evolution do Opex).
+
+Decisões do dono (25/11/2026):
+
+| # | Requisito |
+|---|---|
+| R1 | `/whatsapp/meta` abre a aba **Meta API** (Números da empresa). Templates e Custos continuam em `/whatsapp/templates` e `/whatsapp/custos`, dentro da aba Meta API (destacada). `/whatsapp`, `/whatsapp/numeros` e o antigo `/numero` levam a `/whatsapp/meta`. WhatsApp Web em `/whatsapp/web`. |
+| R2 | Envios pelo WhatsApp Web **não** entram em `whatsapp_sent_messages` nem no consumo estimado, e **nenhum** limite de gasto os bloqueia (empresa, número ou `gasto_whatsapp_mes`). A aba Custos continua só na Meta. |
+| R3 | Permissões iguais às da Meta: `settings.whatsapp.view` vê; `settings.whatsapp.select` ativa/desativa; `settings.whatsapp.edit` cria, conecta, renomeia, reinicia, desconecta, sincroniza, exclui e altera as opções. Sem chave nova. |
+| R4 | "Quando alguém responder pelo celular": opção **por instância**, padrão **Passar ao vendedor**. Escolhas: Passar ao vendedor (encerra o atendimento do agente com "Respondida pelo celular", `agente.status = passada`), Pausar só o turno (descarta a resposta em preparo) e Pausar por um tempo (minutos, padrão 30; `conversations.agentePausadoAte`, motivo `pausado` em `agentEligibility`). |
+| R5 | Mensagem recebida ao vivo cria e avança leads como na Meta — **configurável por instância** ("Criar leads com as mensagens recebidas", padrão ligado; `criaLeads`). A sincronização do histórico nunca cria lead. |
+
+- **Integração `evolution`** (global, `integrations.evolution.view`/`edit`, sem explorar API): `serverUrl` (obrigatório),
+  `webhookBaseUrl` (opcional; vazio usa a URL base do app) e o segredo `apiKey` (chave global). Testador: `GET /`
+  (versão) e `GET /instance/fetchInstances` (chave). Debug sem chave, sem corpo e sem texto das mensagens.
+- **Instâncias** (`whatsapp_web_instances`, `src/lib/db/models/WhatsAppWebInstance.ts`): `rotulo`, `evolutionName`
+  (`zt_{_id}`, único no servidor), `ativo`, `removidaEm` (exclusão lógica), `webhookSecret` (cifrado), `state`,
+  `numero`/perfil, `qr`, `qrLimitReached`, `conflito`, `confirmacaoLeitura`, `digitando`, `respostaCelular` (R4) e
+  `criaLeads` (R5). O `_id` é usado como `whatsappNumberId` em conversas, mensagens, configurações de envio e
+  tentativas. A Meta fica sem mudanças e `numeros_whatsapp` continua contando só a Meta.
+- **Diretório de números** (`numbers/directory.ts`): ponto único por onde passa todo id de número —
+  `findSendingNumber`, `resolveSendingNumber`/`requireSendingNumber` (opção `canais`), `listSendingOptions`,
+  `channelOfNumber`. A Meta é resolvida pelo módulo `credentials` de sempre; só sem número da Meta procura a instância.
+  Instância desconectada aparece nos seletores com "Desconectada", sem poder ser escolhida; desativada ou removida
+  fica fora. `GET /api/{slug}/whatsapp-numbers?canal=meta|web` filtra (as opções trazem `canal`, `conexao`, `selecionavel`).
+- **Configuração fixa** (criação e `settings/set`): `rejectCall: true` (TODO: pode virar opção), `groupsIgnore: true`,
+  `alwaysOnline: false`, `readStatus: false`, `syncFullHistory: true`, `readMessages: false`.
+- **Webhook automático**: registrado na criação e de novo a cada conexão em
+  `{webhookBaseUrl || URL base}/api/webhooks/whatsapp-web/{instanceId}`, eventos `CONNECTION_UPDATE`, `QRCODE_UPDATED`,
+  `MESSAGES_UPSERT`, `MESSAGES_UPDATE`, com o segredo da instância no header `x-zaturno-webhook-secret`. Falha no
+  registro mantém a instância (`webhookError`, "Tentar novamente" na tela).
+- **Webhook público** `POST /api/webhooks/whatsapp-web/[instanceId]` (padrão exato em `PUBLIC_ROUTE_PATTERNS` e em
+  `PUBLIC_ROUTES_OUTSIDE_SPEC`): segredo ausente/errado → 401; instância inexistente ou excluída → 200 e descarte;
+  responde 200 e processa em `runAfterResponse`. Idempotência em `whatsapp_web_seen_events` (TTL 7 dias). Instância
+  desativada atualiza estado e QR, mas descarta mensagens. Grupos, status, canais e `@lid` sem número nunca entram.
+- **Recebimento**: `inbound/web-normalizer.ts` gera o mesmo `NormalizedInbound` da Meta e `deliverInbound` recebe um
+  alvo genérico (`canal: "web"`, sem `janelaExpiraEm`). `fromMe` desconhecida (nem `Message.canalMessageId` nem
+  tentativa do CRM, conferido de novo após 3 s) vira mensagem `saida` com `enviadaPeloCelular: true` ("Enviada pelo
+  celular" na bolha) e aplica R4. `MESSAGES_UPDATE` (`SERVER_ACK`/`DELIVERY_ACK`/`READ`/`PLAYED`) passa por
+  `applyMessageStatus`, o mesmo núcleo da Meta.
+- **Número repetido**: ao conectar, o celular é comparado com as outras instâncias e com os números da Meta da empresa
+  (tolerando o 9º dígito); repetido → logout e `conflito` ("Este celular já está conectado na instância «{rótulo}» da
+  empresa." / "Este número já está cadastrado na Meta API desta empresa.").
+- **Envio** (`sendOutbound`, ramo web, `evolution/send.ts`): instância removida → `WHATSAPP_NOT_CONFIGURED`;
+  desativada → `WHATSAPP_NUMBER_INACTIVE`; desconectada → `WHATSAPP_WEB_DISCONNECTED` ("A instância de WhatsApp Web está
+  desconectada.", não repetível). Mesma idempotência (`whatsapp_send_attempts` com `phoneNumberId: web:{id}`), sem
+  guarda de gasto nem registro de custo (R2). Texto, mídia (base64 lida do storage), áudio, figurinha, reação,
+  localização e contato; botões/lista viram texto numerado; template falha `TEMPLATE_NOT_SUPPORTED`.
+- **Servidor indisponível** (não configurado ou fora do ar): 503 `WHATSAPP_WEB_UNAVAILABLE`, "O WhatsApp Web não está
+  disponível no momento. Fale com o suporte."; o detalhe só no log. A lista de instâncias nunca falha por isso.
+- **Janela de 24 h só na Meta**: o compositor do WhatsApp Web não tem `janela_expirada` nem template; resumo matinal,
+  lembrete de visita, propostas e cotações mandam texto. O encerramento do atendimento do agente após 24 h de
+  inatividade continua igual (gestão de sessão).
+- **Sincronizar histórico** (`evolution/server/history-sync.ts`, `whatsapp_web_history_syncs`): `findChats` +
+  `findMessages` por fatias de ~40 s com trava renovada; a continuação vem do tick do agendador (`resumeHistorySyncs`,
+  `instrumentation.ts` no Docker e Vercel Cron na Vercel). Não duplica, não cria lead, não aciona o agente, não soma
+  não lidas nem notifica. Ao conectar, nada do histórico entra.
+- **Limite do plano**: feature `instancias_whatsapp_web` (total), contada ao vivo `{ companyId, ativo: true,
+  removidaEm: null }`; plano sem a feature não limita. Criar e reativar passam por `withTotalPlanSlot` (trava em
+  `whatsapp_web_instance_plan_locks`); recusa 409 `PLAN_LIMIT_REACHED`. Detalhes em `company-plan.md`.
+- **Tempo real**: `whatsapp-web-instance-updated` `{ instanceId, tipo }` no canal da empresa (o QR nunca vai no
+  payload); mudanças que afetam seletores também publicam `whatsapp-number-updated`. Como `settings.whatsapp.view`
+  não está em `COMPANY_RESOURCE_VIEW_KEYS` (mesma situação da Meta), a tela também consulta a cada 8 s enquanto aguarda
+  a leitura.
+- **APIs por empresa** (`/api/{slug}/settings/whatsapp/web/instances/**`): `GET`/`POST` (view/edit); `[id]` GET ao vivo,
+  PUT rótulo, DELETE; `active` (select); `connect` (`{mode:"qr"}` ou `{mode:"pairing", numero}`); `restart`, `logout`,
+  `webhook`; `read-receipt`, `phone-reply` (R4), `leads` (R5); `history-sync` POST/GET. Auditoria
+  `InstanciaWhatsAppWeb`, sem segredo. Nova conversa pelo WhatsApp Web: `POST /api/{slug}/contacts/{id}/conversation/open`
+  (`conversations.reply`), sem template.
+- **Pendência pós-deploy**: conferir se o guia publicado da rota antiga `/whatsapp/numeros` precisa de versão nova em
+  `/whatsapp/meta` (os elementos destacáveis mudaram de rota) e publicar pela integração Guias, se necessário.
+
 ## Testes
+
+WhatsApp Web (ZC-47): `__tests__/features/whatsapp/evolution/{evolution-pure,instances,history-sync}.test.ts`,
+`__tests__/features/whatsapp/inbound/web-inbound.test.ts`, `__tests__/features/sales-agent/phone-reply.test.ts`,
+`__tests__/app/api/{webhooks-whatsapp-web,settings-whatsapp-web-instances}.test.ts`,
+`__tests__/features/settings/whatsapp/{create-instance-wizard,whatsapp-web-tab}.test.tsx`,
+`__tests__/features/campaigns/campaign-number.test.ts`, `__tests__/features/mcp/whatsapp-web-tools.test.ts` e o ramo web
+de `outbound.test.ts`. Testes que não tratam do WhatsApp Web simulam a coleção vazia com
+`__tests__/helpers/whatsapp-web.ts` (`noWebInstancesMock`).
 
 `__tests__/features/whatsapp/costs/**` (estimado, preços com histórico, limites e bordas do percentual, guarda,
 alerta e faixa, limites salvos, telas), `__tests__/app/api/settings-whatsapp-costs.test.ts`,

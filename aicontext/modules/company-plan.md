@@ -37,6 +37,7 @@ valor (`null` = "Ilimitado"). Valor **0** = recurso indisponível; feature **nã
 | Usuários incluídos (`usuarios`, mínimo 1) | total | usuários com vínculo à empresa (`atribuicao.extra.empresas.companyId`), ativos e inativos. Quem alcança todas as empresas pelo cargo sem vínculo não conta |
 | Clientes cadastrados (`clientes`) | total | clientes da empresa (não há exclusão) |
 | Filiais (`filiais`) | total | filiais **ativas** (D3) |
+| Instâncias de WhatsApp Web (`instancias_whatsapp_web`, ZC-47, aceita "Ilimitado", mínimo 0) | total | instâncias da empresa com `ativo: true` e `removidaEm: null` (desativar ou excluir libera a vaga). Criar e reativar passam por `withTotalPlanSlot` (`company-plan/services/plan-slot.ts`, trava `whatsapp_web_instance_plan_locks`; `withNumberPlanSlot` da Meta é o mesmo helper). Não aplicada a nenhum plano existente: sem a feature, não limita. O contador da aba WhatsApp Web usa `getTotalFeatureUsage` |
 | Cotações por mês (`cotacoes_mes`) | mensal | ao criar (inclusive pelo agente); cancelar não devolve |
 | Campanhas por mês (`campanhas_mes`) | mensal | na primeira entrada em disparo (`disparo.iniciadoEm`), uma vez por campanha; abortada depois do disparo conta; rascunho/devolvida não |
 | Destinatários por mês (`destinatarios_mes`) | mensal | público congelado da campanha, no disparo |

@@ -694,6 +694,16 @@ A página `/administracao/integracoes/meta` usa abas (`MetaEditorForm` em
   enviadas a partir de dd/mm/aaaa passam a usar este valor."); sem `integrations.meta.edit`, somente leitura. Regras e
   API em `whatsapp.md`, "Custos do WhatsApp".
 
+### Evolution API (WhatsApp Web, ZC-47)
+
+Integração global `evolution` (`integrations.evolution.view`/`edit`, edição sensível, sem explorar API), pela página
+padrão (`DefaultIntegrationSections`, com teste, debug e logs). Campos: "Endereço do servidor" (`serverUrl`,
+obrigatório), "Endereço do Zaturno para a Evolution" (`webhookBaseUrl`, só a origem; vazio usa o endereço público do
+Zaturno) e o segredo "Chave global" (`apiKey`). Sem variável de ambiente. O teste confere `GET /` ("Evolution API
+{versão} no ar") e `GET /instance/fetchInstances` (chave válida) e mostra quantas instâncias há por empresa. A
+instância de cada empresa fica em Configurações › WhatsApp › WhatsApp Web; regras em `whatsapp.md`. O agendador
+retoma a sincronização do histórico a cada tick (`resumeHistorySyncs`).
+
 ### Storage S3 — abas Geral e Consumo
 
 A página `/administracao/integracoes/storage_s3` usa abas (`StorageEditorForm` em

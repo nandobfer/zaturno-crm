@@ -332,10 +332,34 @@ configurável".
 | `atendimento_templates_listar` | leitura | `conversations.send_template` | `GET /api/{slug}/conversations/whatsapp-templates` |
 | `atendimento_templates_enviaveis_listar` | leitura | `conversations.send_template` | `GET /api/{slug}/conversations/templates` |
 | `atendimento_iniciar_conversa` | **destrutiva** (`confirmar: true`) | `conversations.send_template` | `POST /api/{slug}/contacts/{contactId}/conversation` |
+| `atendimento_abrir_conversa_whatsapp_web` | escrita | `conversations.reply` | `POST /api/{slug}/contacts/{contactId}/conversation/open` (ZC-47: abre a conversa numa instância de WhatsApp Web, sem template; a primeira mensagem vai por `atendimento_responder`) |
 | `atendimento_conversa_reset_opcoes` | leitura | `conversations.reset` | `GET /api/{slug}/contacts/{contactId}/conversation/reset` (ZC-42: se é preciso escolher o número, os números em que o contato tem conversa + "todos" e quantas memórias ele tem; lida antes do reset) |
 | `atendimento_conversa_resetar` | **destrutiva** (`confirmar: true`) | `conversations.reset` | `POST /api/{slug}/contacts/{contactId}/conversation/reset` com `{ contactId, numero?, apagarMemorias? }` (ZC-42: apaga mensagens, pílulas, sessões e arquivos das conversas do contato — de todos os números ou do escolhido — e as memórias do Agente Atendente quando é o último número com histórico ou a pessoa escolhe; 422 `WHATSAPP_NUMBER_REQUIRED`/`MEMORY_CHOICE_REQUIRED`; ver `conversations.md`) |
 
-### Agente Classificador (`classificador`)
+`whatsapp_numeros_envio_listar` aceita `canal` (`meta` | `web`) e cada número traz `canal`, `conexao` e `selecionavel`;
+`atendimento_conversa_detalhar` mostra `numero.canal` (ZC-47).
+
+#### WhatsApp Web (`configuracoes`, ZC-47)
+
+Espelham `/api/{slug}/settings/whatsapp/web/instances/**` (`src/features/mcp/tools/whatsapp-web.ts`), sem segredo e
+com o vocabulário "WhatsApp Web". R3: as mesmas chaves dos números da Meta.
+
+| Ferramenta | Risco | Permissão | Rota espelhada |
+|---|---|---|---|
+| `configuracoes_whatsapp_web_instancias` | leitura | `settings.whatsapp.view` | `GET …/instances` (instâncias, disponibilidade e uso do plano) |
+| `configuracoes_whatsapp_web_instancia_criar` | escrita | `settings.whatsapp.edit` | `POST …/instances` |
+| `configuracoes_whatsapp_web_instancia_conectar` | escrita | `settings.whatsapp.edit` | `POST …/{id}/connect` (pareamento devolve o código; QR só na tela, a ferramenta orienta abrir `/whatsapp/web?instancia={id}`) |
+| `configuracoes_whatsapp_web_instancia_renomear` | escrita | `settings.whatsapp.edit` | `PUT …/{id}` |
+| `configuracoes_whatsapp_web_instancia_reiniciar` | escrita | `settings.whatsapp.edit` | `POST …/{id}/restart` |
+| `configuracoes_whatsapp_web_instancia_ativar` | **destrutiva** | `settings.whatsapp.select` | `PUT …/{id}/active` |
+| `configuracoes_whatsapp_web_instancia_desconectar` | **destrutiva** | `settings.whatsapp.edit` | `POST …/{id}/logout` |
+| `configuracoes_whatsapp_web_instancia_excluir` | **destrutiva** | `settings.whatsapp.edit` | `DELETE …/{id}` |
+| `configuracoes_whatsapp_web_instancia_sincronizar_historico` | escrita | `settings.whatsapp.edit` | `POST …/{id}/history-sync` |
+| `configuracoes_whatsapp_web_instancia_confirmacao_leitura_salvar` | escrita | `settings.whatsapp.edit` | `PUT …/{id}/read-receipt` |
+| `configuracoes_whatsapp_web_instancia_resposta_celular_salvar` | escrita | `settings.whatsapp.edit` | `PUT …/{id}/phone-reply` (R4) |
+| `configuracoes_whatsapp_web_instancia_leads_salvar` | escrita | `settings.whatsapp.edit` | `PUT …/{id}/leads` (R5) |
+
+### Agente Garimpeiro (`garimpeiro`)
 
 | Ferramenta | Risco | Permissão (qualquer uma) | Rota espelhada |
 |---|---|---|---|

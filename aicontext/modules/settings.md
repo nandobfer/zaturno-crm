@@ -19,10 +19,32 @@ vale de reserva para elas. Cada aba tem um guia próprio no catálogo.
 
 ## Aba WhatsApp (`components/whatsapp/WhatsAppSettingsTab.tsx`)
 
-Regras do canal em `modules/whatsapp.md`. Sub-abas no caminho
-(`/[slug]/configuracoes/whatsapp/<numeros|templates>`, ZC-37): **Números da empresa** e **Templates** (só com número
-ativo; sem número, `/templates` cai em `/numeros`; o caminho antigo `/numero` também). Subtítulo do card: "N números
+Regras do canal em `modules/whatsapp.md`. **R1 (dono, 25/11/2026, ZC-47)**: duas abas de canal no topo do card
+(`WhatsAppChannelTabs`, destaque deslizante animado): **Meta API** e **WhatsApp Web**. Sub-abas no caminho
+(`/[slug]/configuracoes/whatsapp/<meta|templates|custos|web>`): `meta` = **Números da empresa**; **Templates** (só com
+número ativo) e **Custos** continuam em `/templates` e `/custos`, dentro da aba Meta API (que fica destacada); `web` =
+WhatsApp Web. `/whatsapp`, `/whatsapp/numeros`, o antigo `/numero` e `/templates` sem número ativo caem em `/meta`.
+O conteúdo da Meta foi movido sem mudança de comportamento para `meta/MetaApiPanel`. Subtítulo do card: "N números
 ativos" ou "Nenhum número cadastrado".
+
+- **WhatsApp Web** (`web/WhatsAppWebTab`, ZC-47): explicação, contador do plano (`InstanceUsage`: "N de M instâncias"
+  com barra nas cores dos limiares; sem limite, "N instâncias ativas") e "Nova instância" (`settings.whatsapp.edit`,
+  desabilitado com o servidor indisponível). Estados: esqueleto, erro com "Tentar novamente", vazio ("Nenhuma instância
+  de WhatsApp Web") e faixa "O WhatsApp Web não está disponível no momento. Fale com o suporte.". Cada instância
+  (`InstanceCard`): rótulo, número e perfil, estado (Conectada / Aguardando leitura / Desconectada, animado), conflito,
+  aviso de webhook não configurado, "Conectar"/"Ver QR code", interruptor **Ativo** (`settings.whatsapp.select`,
+  otimista; desativar pede confirmação) e menu (Detalhes e opções, Conectar/Reconectar, Renomear, Reiniciar,
+  Sincronizar histórico, Desconectar, Excluir — críticas com `ConfirmInstanceActionDialog`). `?instancia={id}` (atalho
+  "Reconectar" do Atendimento) abre o assistente na instância desconectada, ou os detalhes.
+- **Assistente de criação** (`web/wizard/CreateInstanceWizard`, `WizardStepper` + `AnimatePresence mode="wait"`):
+  Rótulo (mesmo schema da rota, 1 a 60) → Forma de conexão (QR code ou código de pareamento) → Conectar (QR com
+  "Renova em N s · QR x de y" e "Gerar novo QR" no limite; ou telefone com DDI e DDD validado enquanto digita e o código
+  em fonte grande monoespaçada) → Conectada (perfil, recebimento de mensagens e "Concluir"). A etapa mostrada deriva do
+  estado ao vivo (tempo real + consulta a cada 8 s). Reconectar começa em "Forma de conexão".
+- **Detalhes e opções** (`web/InstanceDetailsDialog`): perfil, recebimento de mensagens com "Tentar novamente",
+  confirmação de leitura e "digitando…" (mesmos modos da Meta), "Criar leads com as mensagens recebidas" (R5),
+  "Quando alguém responder pelo celular" (R4, `OptionTabs` + minutos para "Pausar por um tempo") e "Sincronizar
+  histórico" com o progresso ("N conversas e M mensagens importadas").
 
 - **Números da empresa** (`number/CompanyNumbersTab`, cópia da origem sem número padrão): explicação "Cadastre os
   números da empresa na Meta. Todos os números ativos recebem mensagens; o número de cada envio é escolhido na

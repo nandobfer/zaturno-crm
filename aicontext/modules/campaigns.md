@@ -660,6 +660,11 @@ envio, Pausada) em que ainda está pendente — o destinatário vira `excluido` 
   alteração #293 não troca o número). Desativado → 409 `WHATSAPP_NUMBER_INACTIVE` "O número de envio da campanha está
   desativado."; sem número → pendência "Escolha o número de envio.". Trocar para um número de outra WABA limpa o
   template, com aviso. Resumo e detalhe mostram o número (`CampaignNumberLabel`).
+- **Só Meta API (ZC-47)**: o seletor lista só os números da Meta (`useWhatsAppNumberOptions({ canal: "meta" })`,
+  `?canal=meta`). Empresa só com instâncias de WhatsApp Web vê o aviso "Campanhas só podem ser enviadas por um número
+  da Meta API." com o atalho para `/whatsapp/meta`. No servidor, `assertCampaignNumber` recusa id de instância com 422
+  `CAMPAIGN_REQUIRES_META_NUMBER` (tela, API, MCP ou payload manipulado); o motor de disparo também só carrega números
+  da Meta.
 - **Templates**: `listApprovedTemplates`/`listCampaignTemplates` devolvem os aprovados de
   Marketing/Utilidade da WABA do número de envio (`?numero=`; `whatsapp.md`, "Templates"). Sem número: lista
   vazia com `syncError: "O WhatsApp não está configurado para esta empresa."` e `numero: "—"` — a
