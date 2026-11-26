@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   updateOne: vi.fn(async () => ({})),
   recordAudit: vi.fn(async () => undefined),
   publish: vi.fn(async () => undefined),
+  exaConfigured: false,
 }))
 
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
@@ -19,10 +20,11 @@ vi.mock('@/lib/db/models/AiFeatureSettings', () => ({ AiFeatureSettings: { findO
 // O catálogo do assistente carrega todo o MCP no import dinâmico; aqui o foco é o evento de aparência (o
 // catálogo tem cobertura própria). Sem este mock o teste passa dos 5 s em runner de CI carregado.
 vi.mock('@/features/assistant/server/tool-catalog', () => ({ assertKnownAssistantTools: vi.fn() }))
+vi.mock('@/lib/web-search', async () => ({ ...(await vi.importActual<object>('@/lib/web-search/registry')), isSearchEngineConfigured: vi.fn(async () => mocks.exaConfigured) }))
 
 import { DomainError } from '@/lib/auth/company-route'
 import { DEFAULT_ASSISTANT_AVATAR } from '@/features/assistant/avatar'
-import { DEFAULT_ASSISTANT_FEATURE, DEFAULT_KNOWLEDGE_READING_FEATURE, DEFAULT_SALES_AGENT_FEATURE, DEFAULT_SUMMARY_FEATURE, knowledgeReadingFeatureSchema, salesAgentFeatureSchema, summaryFeatureSchema, transcriptionFeatureSchema } from '@/features/ai/schemas'
+import { DEFAULT_GARIMPEIRO_FEATURE, DEFAULT_ASSISTANT_FEATURE, DEFAULT_KNOWLEDGE_READING_FEATURE, DEFAULT_SALES_AGENT_FEATURE, DEFAULT_SUMMARY_FEATURE, knowledgeReadingFeatureSchema, salesAgentFeatureSchema, summaryFeatureSchema, transcriptionFeatureSchema } from '@/features/ai/schemas'
 import { availabilityOf, clearAiFeatureCache, getAiFeature, loadAiFeature, saveAiFeature } from '@/features/ai/server/settings'
 
 const actor = { userId: 'u1' }
@@ -33,7 +35,31 @@ beforeEach(() => {
   mocks.doc = null
   mocks.docs = {}
   mocks.jevConfigured = false
+  mocks.exaConfigured = false
   mocks.updateOne.mockClear()
+})
+
+describe('uso "Agente Garimpeiro" (ZC-50)', () => {
+  const on = { ...DEFAULT_GARIMPEIRO_FEATURE, enabled: true, provider: 'openai' as const, model: 'gpt-5' }
+
+  it('sem configuração salva, nasce desligado com os dados de fábrica e o Exa.ai', async () => {
+    const dto = await getAiFeature('garimpeiro')
+    expect(dto.isDefault).toBe(true)
+    expect(dto.settings).toMatchObject({ enabled: false, motorBusca: 'exa' })
+    expect(dto.settings.dadosObrigatorios.map((item) => item.campo)).toEqual(['nomeFantasia', 'whatsapp'])
+  })
+
+  it('ligar com o motor de busca sem integração → 409 SEARCH_ENGINE_NOT_CONFIGURED, sem gravar', async () => {
+    await expect(saveAiFeature('garimpeiro', on, actor)).rejects.toMatchObject({ status: 409, code: 'SEARCH_ENGINE_NOT_CONFIGURED' })
+    expect(mocks.updateOne).not.toHaveBeenCalled()
+  })
+
+  it('pontuação com o JEV sem o JEV configurado → 409 JEV_NOT_CONFIGURED; com tudo configurado, grava', async () => {
+    mocks.exaConfigured = true
+    await expect(saveAiFeature('garimpeiro', { ...on, jev: { enabled: true, model: 'jev-latest', fallbacks: [] } }, actor)).rejects.toMatchObject({ status: 409, code: 'JEV_NOT_CONFIGURED' })
+    await saveAiFeature('garimpeiro', on, actor)
+    expect(mocks.updateOne).toHaveBeenCalledWith({ feature: 'garimpeiro' }, expect.anything(), { upsert: true })
+  })
 })
 
 describe('decisões com o JEV na configuração do Agente Vendedor', () => {

@@ -255,6 +255,16 @@ instruções-base:
 
 Regras de uso e dados enviados: `classificador.md`.
 
+### Agente Garimpeiro (ZC-50)
+
+Aba `agente-garimpeiro` (depois do Agente Classificador), uso `garimpeiro` (`garimpeiroFeatureSchema`, `needsTools`):
+interruptor global no topo (`GarimpeiroGlobalCard`, grava na hora com resposta otimista; desligar pede confirmação) e
+as sub-abas no caminho `configuracao` (modelo com reservas, tempo-limite, instruções, dados obrigatórios e opcionais
+arrastáveis, motor de busca, pontuação com o JEV e a rotina espelhada dos Crons), `memorias` (universo global do
+agente) e `execucoes` (todas as empresas, filtro por empresa na URL). Ligar com o JEV sem chave → 409
+`JEV_NOT_CONFIGURED`; com o motor sem integração → 409 `SEARCH_ENGINE_NOT_CONFIGURED`. Desligado, nenhuma empresa
+garimpa (`isGarimpeiroGlobalOn`). `generateAi` aceita `onUsage` para somar os tokens na execução. Regras: `garimpeiro.md`.
+
 ### Nome do agente nos dados gravados (ZC-21)
 
 As instruções-base padrão dizem "Você é o **Agente Atendente**…"; as da Leitura de documentos, do

@@ -367,6 +367,15 @@ com o vocabulário "WhatsApp Web". R3: as mesmas chaves dos números da Meta.
 | `classificador_resultados` | leitura | `classificador.results` | `GET /api/{slug}/classificador/results` |
 | `classificador_status` | leitura | só o token | `GET /api/{slug}/classificador/status` |
 
+### Agente Garimpeiro (`garimpeiro`, ZC-50)
+
+Espelha `/api/{slug}/settings/garimpeiro/**` (a aba global `/ai/garimpeiro/**` fica fora). Leitura (`garimpeiro.view`):
+`garimpeiro_config_ler`, `garimpeiro_motivos_listar`, `garimpeiro_desqualificados_listar`, `garimpeiro_execucoes_listar`,
+`garimpeiro_execucao_detalhar`. Escrita (`garimpeiro.configure`): `garimpeiro_config_alterar`, `garimpeiro_criterio_criar`,
+`garimpeiro_criterio_alterar`, `garimpeiro_criterios_ordenar`, `garimpeiro_motivo_alterar`. Destrutivas (confirmação):
+`garimpeiro_situacao_alterar` e `garimpeiro_criterio_excluir`. No domínio funil, `funil_desqualificar_lead` (escrita,
+`funnel.move`/`funnel.mark_lost`, `POST /api/{slug}/leads/{id}/disqualify`). Nenhuma cria acesso.
+
 ### Campanhas (`campanhas`)
 
 | Ferramenta | Risco | Permissão (qualquer uma) | Rota espelhada |

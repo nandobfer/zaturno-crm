@@ -426,6 +426,13 @@ limite "Clientes cadastrados" do plano da empresa (`modules/company-plan.md`). N
 contam os clientes novos (um por documento ou, sem documento, por nome); passando do saldo, a importação inteira é bloqueada (409
 `PLAN_LIMIT_REACHED`, "Esta operação precisa de {n}, e restam {saldo}.") e nada é gravado nem auditado.
 
+### Cliente garimpado (Agente Garimpeiro, ZC-50)
+
+O Agente Garimpeiro cadastra o cliente PJ pelo mesmo `createClient` (mesmo limite do plano, auditoria e eventos), com
+`garimpagem: { runId, em, barrada }`. A filial vem do endereço (ativa da mesma cidade e UF; sem ela, a única ativa da
+UF); sem decisão, o cliente fica **sem filial** (`allowNoBranch`, só nesse caminho). Desqualificar o lead grava
+`garimpagem.barrada` com o motivo. Ver `garimpeiro.md`.
+
 ## Período da última compra e exportação
 
 - **Filtro "Período da última compra"** na lista de Clientes, ao lado de "Situação de compra" (que continua
