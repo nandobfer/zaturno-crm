@@ -17,7 +17,7 @@ import type { Migration } from "./index"
  * ÚNICO arquivo de código com o nome antigo (para achar o dado). Ficam como histórico: `audit_logs` (capped), os logs
  * (`integration_logs`, `mcp_call_logs`, `agent_sessions`), as conversas do assistente (`assistant_messages`) e textos escritos por pessoas.
  * Idempotente: cada passo aceita os dois nomes convivendo (instância antiga gravando durante o deploy) e roda de novo
- * a cada processo. Roda ANTES de `classificador` (o marcador da concessão única precisa estar renomeado).
+ * a cada processo até 24 h depois da primeira conclusão sem falha (marcador `classificador:renomeado`). Roda ANTES de `classificador` (o marcador da concessão única precisa estar renomeado).
  */
 
 export const OLD = "garimpeiro"
@@ -29,6 +29,9 @@ export const OLD_MARKERS: ReadonlyArray<readonly [string, string]> = [
     [`${OLD}:compras-crm`, PURCHASES_MARKER],
 ]
 export const RECLASSIFY_MARKER = `${NEW}:reclassificar`
+/** Conclusão sem falha; depois de `DONE_WINDOW_MS` (janela do deploy com instância antiga) a migração deixa de rodar. */
+export const DONE_MARKER = `${NEW}:renomeado`
+export const DONE_WINDOW_MS = 24 * 60 * 60 * 1000
 const COLLECTIONS = ["settings", "affinities", "class_changes", "explanations"] as const
 export const RENAMED_FIELDS: ReadonlyArray<readonly [string, string]> = [
     ["clients", OLD],
@@ -210,13 +213,11 @@ export async function renameFields(db: Db): Promise<Record<string, number>> {
     return counts
 }
 
-/** Tipos dos relatórios gerados e o uso nos logs de consumo de IA. */
+/** Tipo dos relatórios gerados (os filtros gravados são rótulo/valor da tela, sem o nome) e o uso nos logs de consumo de IA. */
 export async function renameReportsAndUsage(db: Db): Promise<{ reports: number; usage: number }> {
     let reports = 0
     for (const from of REPORT_TYPES) {
-        const to = renameId(from)
-        reports += (await db.collection("report_files").updateMany({ tipo: from }, { $set: { tipo: to } })).modifiedCount
-        reports += (await db.collection("report_files").updateMany({ "filtros.relatorio": from }, { $set: { "filtros.relatorio": to } })).modifiedCount
+        reports += (await db.collection("report_files").updateMany({ tipo: from }, { $set: { tipo: renameId(from) } })).modifiedCount
     }
     let usage = 0
     for (const from of AI_FEATURES) usage += (await db.collection("ai_usage_logs").updateMany({ feature: from }, { $set: { feature: renameId(from) } })).modifiedCount
@@ -278,11 +279,17 @@ async function step<T>(name: string, run: () => Promise<T>): Promise<T | null> {
     }
 }
 
+/** Concluída sem falha (marcador) e passada a janela do deploy: o boot não varre mais `clients` e `campaign_recipients`. */
+export async function renameFinished(db: Db, now: Date = new Date()): Promise<boolean> {
+    const marker = await db.collection<{ _id: string; em?: Date }>("schema_migrations").findOne({ _id: DONE_MARKER })
+    return Boolean(marker?.em && now.getTime() - new Date(marker.em).getTime() >= DONE_WINDOW_MS)
+}
+
 export const agentRenameClassificadorMigration: Migration = {
     name: "agent-rename-classificador",
     async run() {
         const db = database()
-        if (!db) return
+        if (!db || (await renameFinished(db))) return
         const result = {
             markers: await step("markers", () => renameMarkers(db)),
             roles: await step("roles", () => renameRolePermissions(db)),
@@ -298,5 +305,9 @@ export const agentRenameClassificadorMigration: Migration = {
         await step("reclassify", () => scheduleReclassification(db))
         const changed = Object.values(result).some((value) => (typeof value === "number" ? value > 0 : Array.isArray(value) ? value.length > 0 : value === true || (value !== null && typeof value === "object" && Object.values(value).some((n) => Number(n) > 0))))
         if (changed) logger.info(result, "[migration] Agente Garimpeiro renomeado para Agente Classificador nos dados gravados")
+        // Só com todos os passos sem falha; a janela começa na primeira conclusão e cobre instâncias antigas do deploy.
+        if (Object.values(result).every((value) => value !== null)) {
+            await step("done-marker", () => db.collection<{ _id: string; em: Date }>("schema_migrations").updateOne({ _id: DONE_MARKER }, { $setOnInsert: { em: new Date() } }, { upsert: true }))
+        }
     },
 }

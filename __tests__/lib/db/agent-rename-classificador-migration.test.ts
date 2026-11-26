@@ -5,7 +5,7 @@ import { Types } from 'mongoose'
 
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
-import { NEW, OLD, OLD_MARKERS, RENAMED_FIELDS, renameAgentText, renameId } from '@/lib/db/migrations/agent-rename-classificador'
+import { DONE_MARKER, DONE_WINDOW_MS, NEW, OLD, OLD_MARKERS, RENAMED_FIELDS, renameAgentText, renameFinished, renameId } from '@/lib/db/migrations/agent-rename-classificador'
 import { GRANTS_MARKER, PURCHASES_MARKER } from '@/lib/db/migrations/classificador'
 
 /** Partes puras da renomeação do agente (ZC-48); os passos contra o banco estão no teste de integração ao lado. */
@@ -47,6 +47,18 @@ describe('renomeação do Agente Classificador (ZC-48)', () => {
       ['campaigns', 'segmento.filtros.classificador'],
       ['audience_presets', 'filtros.classificador'],
     ])
+  })
+
+  it('só deixa de rodar com o marcador de conclusão e depois da janela do deploy', async () => {
+    const now = new Date('2026-11-26T12:00:00Z')
+    const dbWith = (marker: { em: Date } | null) => {
+      const findOne = vi.fn(async (filter: { _id: string }) => (filter._id === DONE_MARKER ? marker : null))
+      return { collection: () => ({ findOne }) } as unknown as Parameters<typeof renameFinished>[0]
+    }
+    expect(DONE_MARKER).toBe('classificador:renomeado')
+    expect(await renameFinished(dbWith(null), now)).toBe(false)
+    expect(await renameFinished(dbWith({ em: new Date(now.getTime() - DONE_WINDOW_MS + 60_000) }), now)).toBe(false)
+    expect(await renameFinished(dbWith({ em: new Date(now.getTime() - DONE_WINDOW_MS) }), now)).toBe(true)
   })
 
   it('roda antes da migração do agente (a concessão única lê o marcador já renomeado)', () => {

@@ -15,6 +15,8 @@ vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/lib/after-response', () => ({ runAfterResponse: mocks.runAfterResponse }))
 
 import {
+  DONE_MARKER,
+  DONE_WINDOW_MS,
   OLD,
   RECLASSIFY_MARKER,
   agentRenameClassificadorMigration,
@@ -158,10 +160,11 @@ describe.skipIf(!URI)('renomeação do Agente Classificador no MongoDB real (ZC-
   })
 
   it('relatórios gerados e logs de consumo de IA passam aos ids novos', async () => {
-    await col('report_files').insertOne({ tipo: `${OLD}_oportunidades`, filtros: { relatorio: `${OLD}_oportunidades` } })
+    const filtros = [{ rotulo: 'Recompra', valor: 'No momento' }]
+    await col('report_files').insertMany([{ tipo: `${OLD}_oportunidades`, titulo: 'Oportunidades de recompra', filtros }, { tipo: 'dashboard', filtros: [] }])
     await col('ai_usage_logs').insertMany([{ feature: `${OLD}-affinities` }, { feature: 'summary' }])
-    expect(await renameReportsAndUsage(db())).toEqual({ reports: 2, usage: 1 })
-    expect(await col('report_files').findOne({})).toMatchObject({ tipo: 'classificador_oportunidades', filtros: { relatorio: 'classificador_oportunidades' } })
+    expect(await renameReportsAndUsage(db())).toEqual({ reports: 1, usage: 1 })
+    expect(await col('report_files').findOne({ titulo: 'Oportunidades de recompra' })).toMatchObject({ tipo: 'classificador_oportunidades', filtros })
     expect((await col('ai_usage_logs').find({}).toArray()).map((doc) => doc.feature).sort()).toEqual(['classificador-affinities', 'summary'])
   })
 
@@ -197,6 +200,23 @@ describe.skipIf(!URI)('renomeação do Agente Classificador no MongoDB real (ZC-
     expect(await scheduleReclassification(db())).toBe(false)
     expect(mocks.runAfterResponse).toHaveBeenCalledTimes(1)
     expect(mocks.runAfterResponse).toHaveBeenCalledWith('classificador-reclassificar', expect.any(Function))
+  })
+
+  it('grava o marcador de conclusão e, passada a janela do deploy, o boot não varre mais as coleções', async () => {
+    await col('schema_migrations').insertOne({ _id: RECLASSIFY_MARKER as never, em: new Date() })
+    await agentRenameClassificadorMigration.run()
+    expect(await col('schema_migrations').findOne({ _id: DONE_MARKER as never })).toBeTruthy()
+
+    // Dentro da janela, uma instância antiga que gravou o nome antigo ainda é corrigida.
+    await col('clients').insertOne({ companyId, razaoSocial: 'Na janela', [OLD]: { nota: 5 } })
+    await agentRenameClassificadorMigration.run()
+    expect((await col('clients').findOne({ razaoSocial: 'Na janela' }))!.classificador).toEqual({ nota: 5 })
+
+    // Depois da janela, a migração sai cedo.
+    await col('schema_migrations').updateOne({ _id: DONE_MARKER as never }, { $set: { em: new Date(Date.now() - DONE_WINDOW_MS - 1000) } })
+    await col('clients').insertOne({ companyId, razaoSocial: 'Depois', [OLD]: { nota: 7 } })
+    await agentRenameClassificadorMigration.run()
+    expect((await col('clients').findOne({ razaoSocial: 'Depois' }))![OLD]).toEqual({ nota: 7 })
   })
 
   it('a migração inteira é idempotente: a segunda execução não muda nada', async () => {

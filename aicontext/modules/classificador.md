@@ -316,7 +316,9 @@ As URLs antigas não redirecionam.
 
 A migração `agent-rename-classificador` (roda antes de `classificador`, para a concessão única de permissões
 encontrar o marcador já renomeado) leva os dados gravados para os nomes novos, de forma idempotente e aceitando os
-dois nomes convivendo durante o deploy:
+dois nomes convivendo durante o deploy. Ela roda em cada processo novo até 24 h depois da primeira execução em que
+todos os passos terminam sem falha (marcador `classificador:renomeado` em `schema_migrations`); passada essa janela,
+o boot não varre mais `clients` e `campaign_recipients`. O que ela migra:
 - marcadores `classificador:grants` e `classificador:compras-crm` em `schema_migrations`;
 - chaves dos perfis globais e da empresa (auditoria `Perfil`);
 - documentos de `ai_feature_settings` (auditoria `UsoIA`), as ferramentas desligadas e as confirmações do Agente
