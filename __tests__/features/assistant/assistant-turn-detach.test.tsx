@@ -34,7 +34,7 @@ const encoder = new TextEncoder()
  * Resposta NDJSON que entrega as linhas e fica aberta (turno em andamento) até o sinal abortar. Com `dropCalls`, as
  * primeiras N conexões caem no meio (erro de rede) depois de entregar as linhas.
  */
-function openStream(lines: unknown[], seen: { signal?: AbortSignal }, dropCalls = 0) {
+function openStream(lines: unknown[], seen: { signal?: AbortSignal; cancelled?: boolean }, dropCalls = 0) {
   let calls = 0
   return vi.fn(async (_url: string, init?: { signal?: AbortSignal }) => {
     seen.signal = init?.signal
@@ -51,6 +51,9 @@ function openStream(lines: unknown[], seen: { signal?: AbortSignal }, dropCalls 
             }
             if (drop) return Promise.reject(new TypeError('network error'))
             return new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('abortado', 'AbortError'))))
+          },
+          cancel: async () => {
+            seen.cancelled = true
           },
         }),
       },
@@ -114,6 +117,25 @@ describe('useAssistantTurn: o turno não depende do chat montado', () => {
     await vi.waitFor(() => expect(result.current.live?.parts).toEqual([{ type: 'text', text: 'Resposta parcial ao vivo' }]))
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/assistant/sessions/sessao-1/stream')
     expect(result.current.running).toBe(true)
+    unmount()
+  })
+
+  it('depois do turn-end (ex.: após "Parar"), a tela sai de "respondendo" mesmo com o stream ainda aberto (título sendo gerado)', async () => {
+    const seen: { signal?: AbortSignal; cancelled?: boolean } = {}
+    const fetchMock = openStream([...turnLines, { type: 'turn-end', messageId: 'm1', status: 'interrupted', errorCode: 'interrupted' }], seen)
+    vi.stubGlobal('fetch', fetchMock)
+    const { result, unmount } = renderHook(() => useAssistantTurn('sessao-1', 'acme'), { wrapper: wrapperFor(new QueryClient()) })
+    let sent: Promise<boolean> = Promise.resolve(false)
+    act(() => {
+      sent = result.current.send('Oi')
+    })
+    await act(async () => {
+      expect(await sent).toBe(true)
+    })
+    expect(result.current.running).toBe(false)
+    expect(result.current.live).toBeNull()
+    expect(seen.cancelled).toBe(true)
+    expect(toast.error).not.toHaveBeenCalled()
     unmount()
   })
 

@@ -131,6 +131,12 @@ export function useAssistantTurn(sessionId: string | null, slug: string | null, 
                         current = applyLiveLine(current, line)
                         if (line.type !== "turn-end") setLive(current)
                     }
+                    // A resposta acabou (`turn-end`/`session`): solta a leitura na hora, sem esperar o servidor fechar o stream
+                    // (ele ainda gera o título). O turno roda solto, então cancelar o leitor não afeta o servidor.
+                    if (finished) {
+                        await reader.cancel().catch(() => undefined)
+                        break
+                    }
                 }
                 // Fechado sem `turn-end`/`session` (proxy, rede): o turno pode seguir no servidor.
                 return (finished || controller.signal.aborted ? "ok" : "dropped") satisfies TurnReadOutcome
