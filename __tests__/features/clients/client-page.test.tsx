@@ -17,8 +17,8 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/features/visits/components/client/ClientCheckInButton', () => ({ ClientCheckInButton: () => null }))
-vi.mock('@/features/garimpeiro/hooks/useGarimpeiro', () => ({ useGarimpeiroStatus: () => ({ data: undefined }), useGarimpeiroRealtime: () => undefined }))
-vi.mock('@/features/garimpeiro/hooks/useClientGarimpeiro', () => ({ useClientGarimpeiro: () => ({ data: undefined }), useClassHistory: () => ({ data: [] }), useClassExplanation: () => ({ data: null }) }))
+vi.mock('@/features/classificador/hooks/useClassificador', () => ({ useClassificadorStatus: () => ({ data: undefined }), useClassificadorRealtime: () => undefined }))
+vi.mock('@/features/classificador/hooks/useClientClassificador', () => ({ useClientClassificador: () => ({ data: undefined }), useClassHistory: () => ({ data: [] }), useClassExplanation: () => ({ data: null }) }))
 vi.mock('framer-motion', () => framerMotionMock())
 vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }))
 vi.mock('next/navigation', async () => (await import('../../helpers/tab-route')).nextNavigationMock())

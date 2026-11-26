@@ -141,11 +141,11 @@ describe('filtros preenchidos, grupos e remoção', () => {
     expect(revenueSummary({ de: 100_000, ate: null })).toBe('Acima de R$ 100 mil')
   })
 
-  it('contador do Garimpeiro soma classe, recompra e indicados', () => {
-    expect(groupSummary({ garimpeiro: { classes: ['Ouro'] } }, 'garimpeiro').count).toBe(1)
-    expect(groupSummary({ garimpeiro: { classes: ['Ouro', 'Prata'], recompra: ['atrasado'] } }, 'garimpeiro').count).toBe(2)
-    expect(groupSummary({ garimpeiro: { classes: ['Ouro'], recompra: ['momento'], indicados: { motivos: ['afinidade'] } } }, 'garimpeiro').count).toBe(3)
-    expect(groupSummary({ garimpeiro: { classes: [], recompra: [] } }, 'garimpeiro').count).toBe(0)
+  it('contador do Classificador soma classe, recompra e indicados', () => {
+    expect(groupSummary({ classificador: { classes: ['Ouro'] } }, 'classificador').count).toBe(1)
+    expect(groupSummary({ classificador: { classes: ['Ouro', 'Prata'], recompra: ['atrasado'] } }, 'classificador').count).toBe(2)
+    expect(groupSummary({ classificador: { classes: ['Ouro'], recompra: ['momento'], indicados: { motivos: ['afinidade'] } } }, 'classificador').count).toBe(3)
+    expect(groupSummary({ classificador: { classes: [], recompra: [] } }, 'classificador').count).toBe(0)
   })
 
   it('aviso: "Sem compra registrada" com período, faturamento ou "Comprou"', () => {

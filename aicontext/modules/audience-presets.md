@@ -51,7 +51,7 @@ cada público é avaliado sobre ela (`evaluatePrepared`).
 
 Público **indisponível** não aparece (`presetAvailable`): "Em risco" sem a faixa nas regras da situação;
 "Comprou entre" ou regras de compra sem histórico de compras disponível; faturamento sem faturamento
-calculado; filtros do Garimpeiro com ele desligado; vendedor para quem tem a carteira restrita; **cotação não
+calculado; filtros do Classificador com ele desligado; vendedor para quem tem a carteira restrita; **cotação não
 fechada quando a empresa inteira não tem nenhuma cotação enviada** (`companyHasSentQuote`; o filtro do
 Segmento continua disponível). Sem nenhum
 público, a seção não aparece. Tela: `campaigns/components/wizard/segment/ReadyAudiences.tsx` (ver

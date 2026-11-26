@@ -1,6 +1,6 @@
 "use client"
 
-import { AlarmClock, MapPinOff, Pickaxe, RefreshCw, TriangleAlert, type LucideIcon } from "lucide-react"
+import { AlarmClock, MapPinOff, Award, RefreshCw, TriangleAlert, type LucideIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { PORTFOLIO_BADGE, ReturnBadge } from "@/features/portfolios/components/badges/PortfolioBadges"
 import type { WhoToServeReasonType } from "../constants"
@@ -12,7 +12,7 @@ const STYLE: Record<Exclude<WhoToServeReasonType, "volta_ao_bolsao">, { icon: Lu
     visita_vencida: { icon: MapPinOff, className: "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300" },
     em_risco: { icon: TriangleAlert, className: "border-orange-200 bg-orange-50 text-orange-700 dark:border-orange-900/50 dark:bg-orange-950/30 dark:text-orange-400" },
     momento_recompra: { icon: RefreshCw, className: "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-400" },
-    indicado_garimpeiro: { icon: Pickaxe, className: "border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-900/50 dark:bg-violet-950/30 dark:text-violet-400" },
+    indicado_classificador: { icon: Award, className: "border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-900/50 dark:bg-violet-950/30 dark:text-violet-400" },
 }
 
 /** Motivos do "Quem atender hoje" (issue #90), no estilo dos selos da carteira. */

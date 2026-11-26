@@ -5,12 +5,12 @@ import { isEmptySummary, morningSummaryMappingIssues, morningSummaryTemplatePara
 import { morningSummarySettingsSchema, myDayPreferencesSchema } from '@/features/my-day/schemas'
 
 const NUMBER = 'a'.repeat(24)
-const facts = (overrides: Partial<ReasonFacts> = {}): ReasonFacts => ({ tarefaAtrasada: false, emRisco: false, voltaAoBolsaoEm: null, momentoRecompra: false, indicadoGarimpeiro: false, ...overrides })
+const facts = (overrides: Partial<ReasonFacts> = {}): ReasonFacts => ({ tarefaAtrasada: false, emRisco: false, voltaAoBolsaoEm: null, momentoRecompra: false, indicadoClassificador: false, ...overrides })
 
 describe('Quem atender hoje — motivos e ordem', () => {
   it('cada fato vira o seu motivo, com os rótulos da issue', () => {
-    const reasons = whoToServeReasons(facts({ tarefaAtrasada: true, emRisco: true, voltaAoBolsaoEm: 7, momentoRecompra: true, indicadoGarimpeiro: true }))
-    expect(reasons.map(reasonLabel)).toEqual(['Tarefa atrasada', 'Em risco', 'Volta ao Bolsão em 7 dias', 'Momento de recompra', 'Indicado pelo Garimpeiro'])
+    const reasons = whoToServeReasons(facts({ tarefaAtrasada: true, emRisco: true, voltaAoBolsaoEm: 7, momentoRecompra: true, indicadoClassificador: true }))
+    expect(reasons.map(reasonLabel)).toEqual(['Tarefa atrasada', 'Em risco', 'Volta ao Bolsão em 7 dias', 'Momento de recompra', 'Indicado pelo Classificador'])
     expect(whoToServeReasons(facts())).toEqual([])
   })
 
@@ -113,10 +113,10 @@ describe('Schemas', () => {
 describe('"Quem atender hoje" com Visitas (issue #51)', () => {
   it('visita vencida entra como motivo logo depois da tarefa atrasada, com os dias ou "Nunca visitado"', async () => {
     const { whoToServeReasons, reasonLabel } = await import('@/features/my-day/utils/who-to-serve-reasons')
-    const reasons = whoToServeReasons({ tarefaAtrasada: true, visitaVencida: { dias: 4 }, emRisco: true, voltaAoBolsaoEm: null, momentoRecompra: false, indicadoGarimpeiro: false })
+    const reasons = whoToServeReasons({ tarefaAtrasada: true, visitaVencida: { dias: 4 }, emRisco: true, voltaAoBolsaoEm: null, momentoRecompra: false, indicadoClassificador: false })
     expect(reasons.map((reason) => reason.tipo)).toEqual(['tarefa_atrasada', 'visita_vencida', 'em_risco'])
     expect(reasonLabel(reasons[1]!)).toBe('Visita vencida há 4 dias')
-    const never = whoToServeReasons({ tarefaAtrasada: false, visitaVencida: { dias: null }, emRisco: false, voltaAoBolsaoEm: null, momentoRecompra: false, indicadoGarimpeiro: false })
+    const never = whoToServeReasons({ tarefaAtrasada: false, visitaVencida: { dias: null }, emRisco: false, voltaAoBolsaoEm: null, momentoRecompra: false, indicadoClassificador: false })
     expect(reasonLabel(never[0]!)).toBe('Nunca visitado')
   })
 })

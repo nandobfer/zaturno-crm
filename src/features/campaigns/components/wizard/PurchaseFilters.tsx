@@ -39,7 +39,7 @@ interface PurchaseFiltersProps {
  * Grupo "Compra" do segmento (#197): situação de compra (com a contagem de cada opção e os prazos do
  * cadastro), período de compra (e o aviso de combinação sem efeito), frequência média, faturamento de 12
  * meses e a compra de produtos — "Compra de produtos" pelo histórico da fonte de dados (issue #125) ou
- * "Comprou o produto" do Agente Garimpeiro, conforme `purchaseFilterKinds`.
+ * "Comprou o produto" do Agente Classificador, conforme `purchaseFilterKinds`.
  */
 export function PurchaseFilters({ value, onChange, riskBand, historicoCompras, situacaoOpcoes, prazosSituacao, faturamento, relativePeriod = false, disabled }: PurchaseFiltersProps) {
     const reduceMotion = useReducedMotion()

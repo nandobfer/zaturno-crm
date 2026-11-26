@@ -41,7 +41,7 @@ vi.mock('@/lib/db/models/Campaign', () => ({ Campaign: { find: () => chain([]) }
 vi.mock('@/lib/db/models/Region', () => ({ Region: { find: () => chain([]) } }))
 vi.mock('@/features/users/services/company-members', () => ({ memberNames: async () => mocks.members }))
 vi.mock('@/features/dashboard/services/campaign-report', () => ({ campaignReport: mocks.campaignReport }))
-vi.mock('@/features/garimpeiro/services/opportunities-service', () => ({ listOpportunities: mocks.listOpportunities }))
+vi.mock('@/features/classificador/services/opportunities-service', () => ({ listOpportunities: mocks.listOpportunities }))
 vi.mock('@/features/dashboard/services/team', () => ({ team: mocks.team }))
 vi.mock('@/features/dashboard/services/results', () => ({ results: mocks.results }))
 // Rótulos das etapas nos relatórios (ZC-29): o quadro de fábrica, sem banco.
@@ -167,7 +167,7 @@ describe('POST /api/{slug}/reports/pdf', () => {
   })
 })
 
-describe('relatório de oportunidades do Garimpeiro', () => {
+describe('relatório de oportunidades do Classificador', () => {
   it('lê todas as páginas e os indicadores vêm dos totais do serviço, não das linhas carregadas', async () => {
     const row = (id: string, recompra: 'momento' | 'atrasado') => ({ id, razaoSocial: `Cliente ${id}`, classe: null, nota: 50, recompra, vendedorNome: null, filialNome: null, ultimaCompraEm: null, frequenciaMediaDias: null, proximaCompraEm: null })
     // As linhas carregadas são todas "momento"; os totais do filtro inteiro dizem outra coisa.
@@ -175,7 +175,7 @@ describe('relatório de oportunidades do Garimpeiro', () => {
     mocks.listOpportunities
       .mockResolvedValueOnce({ items: [row('1', 'momento'), row('2', 'momento')], total: 100, nextOffset: 200, totais, classes: [] })
       .mockResolvedValueOnce({ items: [row('3', 'momento')], total: 100, nextOffset: null, totais, classes: [] })
-    const model = await buildReportModel(companyCtx(['admin']), { relatorio: 'garimpeiro_oportunidades' })
+    const model = await buildReportModel(companyCtx(['admin']), { relatorio: 'classificador_oportunidades' })
     expect(mocks.listOpportunities).toHaveBeenCalledTimes(2)
     expect(mocks.listOpportunities.mock.calls[1]![1]).toMatchObject({ offset: 200, limit: 200 })
     const kpis = model.secoes[0]!

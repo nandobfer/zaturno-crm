@@ -125,7 +125,7 @@ export const campanhasTools: McpToolDef[] = [
     routeTool({
         name: "campanhas_previa_publico",
         title: "Prévia do público",
-        description: "Calcula o público estimado de um segmento (filiais, filtros, lista; com a oferta em campanha): clientes, contatos, régua de exclusões, amostra, contagens por filtro, situação e vendedor e indicados do Agente Garimpeiro. Não grava nada.",
+        description: "Calcula o público estimado de um segmento (filiais, filtros, lista; com a oferta em campanha): clientes, contatos, régua de exclusões, amostra, contagens por filtro, situação e vendedor e indicados do Agente Classificador. Não grava nada.",
         dominio: "campanhas",
         risco: "read",
         permissoes: ["campaigns.edit"],

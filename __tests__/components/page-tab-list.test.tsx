@@ -11,7 +11,7 @@ import { PageTabList } from '@/components/ui/page-tab-list'
 import { SectionShell } from '@/features/sales-agent/components/settings/SectionShell'
 
 const tabs = (active: string) =>
-  ['whatsapp', 'fontes', 'garimpeiro'].map((id) => (
+  ['whatsapp', 'fontes', 'classificador'].map((id) => (
     <button key={id} type="button" role="tab" aria-selected={active === id}>
       {id}
     </button>
@@ -26,7 +26,7 @@ describe('PageTabList (abas de página com rolagem)', () => {
     expect(list.classList.contains('overflow-x-auto')).toBe(true)
     expect(list.classList.contains('flex-wrap')).toBe(false)
     scrollIntoView.mockClear()
-    rerender(<PageTabList label="Configurações" active="garimpeiro">{tabs('garimpeiro')}</PageTabList>)
+    rerender(<PageTabList label="Configurações" active="classificador">{tabs('classificador')}</PageTabList>)
     expect(scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ inline: 'nearest' }))
   })
 })

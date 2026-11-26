@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   clients: [] as Array<Record<string, unknown>>,
   availability: vi.fn(),
-  garimpeiro: vi.fn(),
+  classificador: vi.fn(),
   loadUnclosed: vi.fn(),
 }))
 const chain = (value: () => unknown) => {
@@ -28,7 +28,7 @@ vi.mock('@/features/purchase-history/services/purchase-history-service', () => (
   purchaseTotals: vi.fn(),
   clientsWhoPurchasedBetween: vi.fn(),
 }))
-vi.mock('@/features/garimpeiro/services/audience-garimpeiro', () => ({ loadGarimpeiroAudience: mocks.garimpeiro, clientsWhoBought: vi.fn() }))
+vi.mock('@/features/classificador/services/audience-classificador', () => ({ loadClassificadorAudience: mocks.classificador, clientsWhoBought: vi.fn() }))
 vi.mock('@/features/unclosed-quotes/services/unclosed-quotes-service', () => ({ loadUnclosedQuotes: mocks.loadUnclosed }))
 
 import { computeAudience, evaluatePrepared, prepareAudience } from '@/features/campaigns/services/audience-service'
@@ -84,7 +84,7 @@ beforeEach(() => {
     { _id: 'c', filialId: IDS.branch1, cidade: 'Cascavel', uf: 'PR' },
   ]
   mocks.availability.mockResolvedValue({ disponivel: true, context: { source: { id: 'f1' } } })
-  mocks.garimpeiro.mockResolvedValue(null)
+  mocks.classificador.mockResolvedValue(null)
   mocks.loadUnclosed.mockResolvedValue(unclosedOf(quoteOf('a'), quoteOf('b'), quoteOf('semzap'), quoteOf('optout')))
 })
 

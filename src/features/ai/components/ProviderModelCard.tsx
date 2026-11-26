@@ -42,7 +42,7 @@ interface ProviderModelCardProps {
      * em dois grupos (o modelo escolhido define o `modo`), sem variante nem amostragem.
      */
     transcription?: boolean
-    /** O uso aceita o JEV (decisão estruturada, sem texto): ex.: sugestão de produtos afins do Garimpeiro. */
+    /** O uso aceita o JEV (decisão estruturada, sem texto): ex.: sugestão de produtos afins do Classificador. */
     allowJev?: boolean
     readOnly?: boolean
 }

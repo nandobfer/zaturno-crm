@@ -70,7 +70,7 @@ prevista e cobertura indisponíveis: {motivo}". **Nunca bloqueia o envio.**
 ## Filtro "Compra de produtos"
 
 Ver `modules/campaigns.md`, "Público e régua de exclusão" e "Filtros de compra" (convivência com o
-"Comprou o produto" do Agente Garimpeiro, que usa `client_purchases` e não lê este histórico).
+"Comprou o produto" do Agente Classificador, que usa `client_purchases` e não lê este histórico).
 
 O histórico também atende:
 - **regras por categoria**: as categorias viram os produtos da empresa nelas (`categoryProductIds`), lidos

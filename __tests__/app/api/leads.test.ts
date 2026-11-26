@@ -32,7 +32,7 @@ vi.mock('@/features/clients/services/client-contact', () => ({ touchClientContac
 vi.mock('@/lib/auth/server', () => ({ requireCompany: mocks.requireCompany }))
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn() }), logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } }))
 // Compras pela conversão rodam depois da resposta: sem o dublê, iam ao banco real e falhavam fora do teste.
-vi.mock('@/features/garimpeiro/services/purchase-store-service', () => ({ recordConversionPurchases: vi.fn(async () => undefined), removeConversionPurchases: vi.fn(async () => undefined) }))
+vi.mock('@/features/classificador/services/purchase-store-service', () => ({ recordConversionPurchases: vi.fn(async () => undefined), removeConversionPurchases: vi.fn(async () => undefined) }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/lib/pusher/channels', () => ({ publishCompanyEvent: mocks.publish, userChannel: (id: string) => `private-user-${id}` }))

@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { campaignReportQuerySchema, dashboardQuerySchema, salesAgentDashboardQuerySchema } from "@/features/dashboard/schemas"
-import { opportunitiesQuerySchema, resultsQuerySchema } from "@/features/garimpeiro/schemas"
+import { opportunitiesQuerySchema, resultsQuerySchema } from "@/features/classificador/schemas"
 import { REPORT_FORMATS, REPORT_LIMITS, REPORT_TYPES, SUMMABLE_FORMATS } from "./constants"
 
 /**
@@ -62,8 +62,8 @@ export const reportPdfRequestSchema = z.discriminatedUnion("relatorio", [
     z.object({ relatorio: z.literal("campanhas"), ...common, ...dashboardQuerySchema.shape }),
     z.object({ relatorio: z.literal("relatorio_campanha"), ...common, ...campaignReportQuerySchema.shape }),
     z.object({ relatorio: z.literal("agente_vendedor"), ...common, ...salesAgentDashboardQuerySchema.shape }),
-    z.object({ relatorio: z.literal("garimpeiro_oportunidades"), ...common, ...opportunitiesFilters.shape }),
-    z.object({ relatorio: z.literal("garimpeiro_resultados"), ...common, ...resultsQuerySchema.shape }),
+    z.object({ relatorio: z.literal("classificador_oportunidades"), ...common, ...opportunitiesFilters.shape }),
+    z.object({ relatorio: z.literal("classificador_resultados"), ...common, ...resultsQuerySchema.shape }),
     z.object({
         relatorio: z.literal("personalizado"),
         ...common,
@@ -93,20 +93,20 @@ export const reportPdfToolInput = z.object({
     titulo: z.string().max(REPORT_LIMITS.titulo).optional().describe("Título do relatório. Obrigatório no personalizado; nos outros, o padrão do tipo."),
     pedido: z.string().max(REPORT_LIMITS.pedido).optional().describe("O pedido da pessoa, como ela escreveu (vai para o cabeçalho)."),
     periodo: dashboardQuerySchema.shape.periodo.optional().describe("Dashboard: todo, hoje, 7d, 30d (padrão), mes ou personalizado (com de/ate)."),
-    de: day("Início (AAAA-MM-DD): período personalizado do dashboard, recorte da campanha ou do Garimpeiro."),
+    de: day("Início (AAAA-MM-DD): período personalizado do dashboard, recorte da campanha ou do Classificador."),
     ate: day("Fim (AAAA-MM-DD)."),
-    campanha: ids("Ids de campanhas (filtro do dashboard e do Garimpeiro)."),
+    campanha: ids("Ids de campanhas (filtro do dashboard e do Classificador)."),
     filial: ids('Ids de filiais (no relatorio_campanha aceita também "sem").'),
     regional: ids('relatorio_campanha: ids de regionais ou "sem".'),
-    vendedor: ids('relatorio_campanha e garimpeiro_oportunidades: ids de vendedores (no relatório da campanha aceita "sem").'),
+    vendedor: ids('relatorio_campanha e classificador_oportunidades: ids de vendedores (no relatório da campanha aceita "sem").'),
     campanhaId: z.string().optional().describe("relatorio_campanha: id da campanha já disparada."),
-    motivo: z.union([z.string(), z.array(z.string())]).optional().describe("agente_vendedor: motivo de repasse; garimpeiro_resultados: lista de motivos da indicação."),
+    motivo: z.union([z.string(), z.array(z.string())]).optional().describe("agente_vendedor: motivo de repasse; classificador_resultados: lista de motivos da indicação."),
     destino: salesAgentDashboardQuerySchema.shape.destino.describe("agente_vendedor: vendedor ou bolsao."),
     cotacao: salesAgentDashboardQuerySchema.shape.cotacao.describe("agente_vendedor: com ou sem cotação."),
     segmento: salesAgentDashboardQuerySchema.shape.segmento.describe("agente_vendedor: segmento do cliente."),
     grupo: salesAgentDashboardQuerySchema.shape.grupo.describe("agente_vendedor: jogadas ou controle."),
-    classe: ids("Garimpeiro: nomes das classes."),
-    recompra: opportunitiesQuerySchema.shape.recompra.describe("garimpeiro_oportunidades: momento e/ou atrasado."),
+    classe: ids("Classificador: nomes das classes."),
+    recompra: opportunitiesQuerySchema.shape.recompra.describe("classificador_oportunidades: momento e/ou atrasado."),
     periodoDescricao: z.string().max(80).optional().describe("personalizado: período que os dados cobrem, em texto."),
     secoes: z.array(customSectionSchema).max(REPORT_LIMITS.secoes).optional().describe("personalizado: seções (indicadores, tabela ou texto) com os dados já consultados."),
 })

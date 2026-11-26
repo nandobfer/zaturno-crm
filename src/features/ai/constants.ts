@@ -3,33 +3,33 @@ import { SALES_AGENT_NAME } from "@/features/sales-agent/constants"
 /** Constantes dos usos de IA do CRM (módulo PURO). Cópia adaptada do my-tasks. */
 
 /** Usos de IA (uma configuração salva por uso, em Integrações › Inteligência artificial). */
-export const AI_FEATURE_IDS = ["sales-agent", "summary", "transcription", "knowledge-reading", "garimpeiro", "garimpeiro-explanation", "garimpeiro-weights", "garimpeiro-affinities", "assistant"] as const
+export const AI_FEATURE_IDS = ["sales-agent", "summary", "transcription", "knowledge-reading", "classificador", "classificador-explanation", "classificador-weights", "classificador-affinities", "assistant"] as const
 export type AiFeatureId = (typeof AI_FEATURE_IDS)[number]
 
-/** Subagentes do Agente Garimpeiro (sub-abas da aba "Agente Garimpeiro"). */
-export const GARIMPEIRO_AI_FEATURES = ["garimpeiro-explanation", "garimpeiro-weights", "garimpeiro-affinities"] as const
-export type GarimpeiroAiFeatureId = (typeof GARIMPEIRO_AI_FEATURES)[number]
+/** Subagentes do Agente Classificador (sub-abas da aba "Agente Classificador"). */
+export const CLASSIFICADOR_AI_FEATURES = ["classificador-explanation", "classificador-weights", "classificador-affinities"] as const
+export type ClassificadorAiFeatureId = (typeof CLASSIFICADOR_AI_FEATURES)[number]
 
-/** Motivo quando o interruptor global do Agente Garimpeiro (uso `garimpeiro`) está desligado. */
-export const GARIMPEIRO_GLOBAL_OFF_REASON = "O Agente Garimpeiro está desligado em Integrações › Inteligência artificial"
+/** Motivo quando o interruptor global do Agente Classificador (uso `classificador`) está desligado. */
+export const CLASSIFICADOR_GLOBAL_OFF_REASON = "O Agente Classificador está desligado em Integrações › Inteligência artificial"
 
 export const AI_FEATURE_LABELS: Record<AiFeatureId, string> = {
     "sales-agent": SALES_AGENT_NAME,
     summary: "Resumo",
     transcription: "Transcrição de áudio",
     "knowledge-reading": "Leitura de documentos",
-    garimpeiro: "Agente Garimpeiro",
-    "garimpeiro-explanation": "Garimpeiro · Explicação da classe",
-    "garimpeiro-weights": "Garimpeiro · Sugestão de pesos e cortes",
-    "garimpeiro-affinities": "Garimpeiro · Sugestão de produtos afins",
+    classificador: "Agente Classificador",
+    "classificador-explanation": "Classificador · Explicação da classe",
+    "classificador-weights": "Classificador · Sugestão de pesos e cortes",
+    "classificador-affinities": "Classificador · Sugestão de produtos afins",
     assistant: "Agente Assistente",
 }
 
-/** Caminho da aba "Agente Garimpeiro" da IA, onde ficam os subagentes dela (ZC-27). */
+/** Caminho da aba "Agente Classificador" da IA, onde ficam os subagentes dela (ZC-27). */
 export const AI_PATH = "/administracao/integracoes/ai"
 
 /** Abas da página "Inteligência artificial". `provedores` (a primeira) é a padrão (omitida da URL). */
-export const AI_TABS = ["provedores", "agente-vendedor", "agente-garimpeiro", "assistente", "resumo", "transcricao", "leitura-documentos"] as const
+export const AI_TABS = ["provedores", "agente-vendedor", "agente-classificador", "assistente", "resumo", "transcricao", "leitura-documentos"] as const
 export type AiTab = (typeof AI_TABS)[number]
 
 /**
@@ -66,19 +66,19 @@ export const DEFAULT_SALES_AGENT_INSTRUCTIONS = `Você é o Agente Atendente de 
 6. Registre na memória do contato o que for útil para os próximos atendimentos (preferências, aplicação, frota informada pelo próprio cliente), sem dados sensíveis.
 Escreva em português do Brasil, em mensagens curtas, sem markdown.`
 
-// ── Agente Garimpeiro ──────────────────────────────────────────────────────────────────
+// ── Agente Classificador ──────────────────────────────────────────────────────────────────
 
-export const DEFAULT_GARIMPEIRO_EXPLANATION_INSTRUCTIONS = `Você explica, em uma ou duas frases curtas e em português do Brasil, por que um cliente está na classe que recebeu numa régua de clientes da empresa.
+export const DEFAULT_CLASSIFICADOR_EXPLANATION_INSTRUCTIONS = `Você explica, em uma ou duas frases curtas e em português do Brasil, por que um cliente está na classe que recebeu numa régua de clientes da empresa.
 - Use só os dados recebidos: notas e pesos dos sinais, frequência média de compra, datas de compra e famílias compradas.
 - Nunca cite valores em dinheiro nem números de valor; o sinal Valor aparece só como nota de 0 a 100.
 - Escreva de forma direta, sem markdown e sem cumprimentos. Ex.: "Compra em média a cada 3 meses, comprou há 20 dias e leva 4 famílias diferentes."`
 
-export const DEFAULT_GARIMPEIRO_WEIGHTS_INSTRUCTIONS = `Você propõe os pesos dos sinais e as notas mínimas das classes de uma régua de clientes, a partir de números AGREGADOS da base (nenhum cliente é identificado).
+export const DEFAULT_CLASSIFICADOR_WEIGHTS_INSTRUCTIONS = `Você propõe os pesos dos sinais e as notas mínimas das classes de uma régua de clientes, a partir de números AGREGADOS da base (nenhum cliente é identificado).
 - Os pesos são inteiros de 0 a 100 e somam exatamente 100.
 - As notas mínimas são inteiras de 0 a 100, distintas, da maior para a menor, e a última é 0.
 - Justifique em uma ou duas frases curtas, em português do Brasil.`
 
-export const DEFAULT_GARIMPEIRO_AFFINITIES_INSTRUCTIONS = `Você avalia pares de produtos do catálogo de uma empresa que costumam ser comprados pelos mesmos clientes e escolhe os que fazem sentido como "produtos afins" (um leva ao outro).
+export const DEFAULT_CLASSIFICADOR_AFFINITIES_INSTRUCTIONS = `Você avalia pares de produtos do catálogo de uma empresa que costumam ser comprados pelos mesmos clientes e escolhe os que fazem sentido como "produtos afins" (um leva ao outro).
 - Use só os nomes, as categorias e quantos clientes compraram cada combinação; nenhum cliente é identificado.
 - Para cada par escolhido, escreva uma justificativa curta (até 120 caracteres), em português do Brasil.`
 
@@ -138,7 +138,7 @@ export const JEV_FIXED_DECISIONS = [
 export const AI_TAB_LABELS: Record<AiTab, string> = {
     provedores: "Provedores",
     "agente-vendedor": SALES_AGENT_NAME,
-    "agente-garimpeiro": "Agente Garimpeiro",
+    "agente-classificador": "Agente Classificador",
     assistente: "Agente Assistente",
     resumo: "Resumo",
     transcricao: "Transcrição de áudio",
@@ -148,22 +148,22 @@ export const AI_TAB_LABELS: Record<AiTab, string> = {
 /** Rótulo de cada aba de um provedor de IA (o mesmo do menu da tela). */
 export const AI_PROVIDER_TAB_LABELS: Record<AiProviderTab, string> = { configuracao: "Configuração", modelos: "Modelos", consumo: "Consumo" }
 /**
- * Rótulo, descrição e dados de cada subagente do Garimpeiro (aba "Agente Garimpeiro").
+ * Rótulo, descrição e dados de cada subagente do Classificador (aba "Agente Classificador").
  * Módulo PURO: o catálogo de rotas dos guias (servidor) lê os rótulos — um export de módulo `"use client"` vira
  * referência de cliente no build.
  */
-export const GARIMPEIRO_FEATURE_COPY: Record<GarimpeiroAiFeatureId, { label: string; description: string; data: string }> = {
-    "garimpeiro-explanation": {
+export const CLASSIFICADOR_FEATURE_COPY: Record<ClassificadorAiFeatureId, { label: string; description: string; data: string }> = {
+    "classificador-explanation": {
         label: "Explicação da classe",
         description: "Escreve, em linguagem natural, o \"Por que {classe}?\" da ficha do cliente. Desligado (ou indisponível), o detalhe mostra só as notas",
         data: "Recebe a classe, as notas e os pesos dos sinais, a frequência média, as datas de compra e os nomes das famílias compradas. Nunca valores em dinheiro.",
     },
-    "garimpeiro-weights": {
+    "classificador-weights": {
         label: "Sugestão de pesos e cortes",
         description: "Propõe os pesos dos sinais e as notas mínimas das classes. A proposta chega com o selo e só vale depois de salva",
         data: "Recebe só números agregados da base (distribuição de recência, frequência, valor relativo e variedade), sem identificar nenhum cliente.",
     },
-    "garimpeiro-affinities": {
+    "classificador-affinities": {
         label: "Sugestão de produtos afins",
         description: "Sugere pares de produtos comprados juntos. Os pares chegam inativos, com o selo, e só valem depois de ativados",
         data: "Recebe só os produtos do catálogo e quantos clientes compraram cada combinação. Com o JEV, ele responde sim/não por par e a justificativa sai do CRM.",

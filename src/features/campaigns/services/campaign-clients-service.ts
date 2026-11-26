@@ -6,7 +6,7 @@ import { loadDashboardSettings } from "@/features/dashboard-settings/services/da
 import { branchLabel, matchesFilters, sanitizeFilters } from "@/features/dashboard/utils/campaign-report-filters"
 import type { ReportFilters } from "@/features/dashboard/types"
 import { userDisplayNames } from "@/features/users/services/user-display-names"
-import type { CampaignClientGarimpeiroDto, CampaignClientsDto } from "../types"
+import type { CampaignClientClassificadorDto, CampaignClientsDto } from "../types"
 import { loadCampaignClientRows, type CampaignClientRow } from "./campaign-client-rows"
 import { findCampaign } from "./campaign-service"
 
@@ -19,19 +19,19 @@ import { findCampaign } from "./campaign-service"
 
 const CLIENT_SCOPE_FIELDS = { filial: "clienteFilialId", carteira: "clienteVendedorId" } as const
 
-/** Classe e motivo do Agente Garimpeiro CONGELADOS na aprovação (um por cliente). */
-async function frozenGarimpeiro(companyId: string, campaignId: Types.ObjectId): Promise<Map<string, CampaignClientGarimpeiroDto>> {
-    const rows = (await CampaignRecipient.find({ companyId: new Types.ObjectId(companyId), campaignId, garimpeiro: { $ne: null } }).select("clientId garimpeiro").lean()) as Array<{
+/** Classe e motivo do Agente Classificador CONGELADOS na aprovação (um por cliente). */
+async function frozenClassificador(companyId: string, campaignId: Types.ObjectId): Promise<Map<string, CampaignClientClassificadorDto>> {
+    const rows = (await CampaignRecipient.find({ companyId: new Types.ObjectId(companyId), campaignId, classificador: { $ne: null } }).select("clientId classificador").lean()) as Array<{
         clientId: Types.ObjectId
-        garimpeiro?: { classeNome?: string | null; classeCor?: string | null; motivo?: string | null; nota?: number | null } | null
+        classificador?: { classeNome?: string | null; classeCor?: string | null; motivo?: string | null; nota?: number | null } | null
     }>
     return new Map(
         rows.map((row) => [
             String(row.clientId),
             {
-                classe: row.garimpeiro?.classeNome ? { nome: row.garimpeiro.classeNome, cor: row.garimpeiro.classeCor ?? "cinza" } : null,
-                motivo: (row.garimpeiro?.motivo ?? null) as CampaignClientGarimpeiroDto["motivo"],
-                nota: row.garimpeiro?.nota ?? null,
+                classe: row.classificador?.classeNome ? { nome: row.classificador.classeNome, cor: row.classificador.classeCor ?? "cinza" } : null,
+                motivo: (row.classificador?.motivo ?? null) as CampaignClientClassificadorDto["motivo"],
+                nota: row.classificador?.nota ?? null,
             },
         ]),
     )
@@ -45,7 +45,7 @@ export async function listCampaignClients(ctx: CompanyContext, campaignId: strin
     // Carteira restrita sem "Ver o Bolsão": só os próprios clientes (os sem vendedor ficam de fora).
     const semBolsao = restrictedValues(scope, "carteira") !== null && !ctx.can("conversations.bolsao")
     const scoped = data.rows.filter(scopeMatcher<CampaignClientRow>(scope, CLIENT_SCOPE_FIELDS)).filter((row) => !semBolsao || row.clienteVendedorId !== null)
-    const [sellers, frozen] = await Promise.all([userDisplayNames(new Set(scoped.map((row) => row.vendedorId).filter((id): id is string => Boolean(id)))), frozenGarimpeiro(ctx.companyId, campaign._id)])
+    const [sellers, frozen] = await Promise.all([userDisplayNames(new Set(scoped.map((row) => row.vendedorId).filter((id): id is string => Boolean(id)))), frozenClassificador(ctx.companyId, campaign._id)])
     const { filtros, opcoes } = sanitizeFilters(
         { regional: query.regional ?? [], filial: query.filial ?? [], vendedor: query.vendedor ?? [] },
         scoped,
@@ -72,7 +72,7 @@ export async function listCampaignClients(ctx: CompanyContext, campaignId: strin
                 convertido: row.convertido,
                 valor: row.valor,
                 volumes: row.volumes,
-                garimpeiro: frozen.get(row.clientId) ?? null,
+                classificador: frozen.get(row.clientId) ?? null,
             }
         })
         .sort((a, b) => a.razaoSocial.localeCompare(b.razaoSocial, "pt-BR"))

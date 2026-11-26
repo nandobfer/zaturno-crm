@@ -29,7 +29,7 @@ export interface LegacyConversion {
     repetidos: string[]
 }
 
-const MODULE_PATTERNS = [/\bcrm\b/, /tarefas/, /agenda/, /atendimento/, /catalogo/, /carteira/, /publicos?\b/, /dashboard/, /garimpeiro/]
+const MODULE_PATTERNS = [/\bcrm\b/, /tarefas/, /agenda/, /atendimento/, /catalogo/, /carteira/, /publicos?\b/, /dashboard/, /classificador/]
 
 function normalize(text: string): string {
     return text

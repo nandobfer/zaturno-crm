@@ -120,7 +120,7 @@ export const ASSISTANT_DOMAIN_LABELS: Record<string, { read: string; write: stri
     cotacoes: { read: "Consultando cotações", write: "Atualizando cotações" },
     propostas: { read: "Consultando propostas", write: "Atualizando propostas" },
     atendimento: { read: "Consultando o atendimento", write: "Atualizando o atendimento" },
-    garimpeiro: { read: "Consultando o Garimpeiro", write: "Atualizando o Garimpeiro" },
+    classificador: { read: "Consultando o Classificador", write: "Atualizando o Classificador" },
     campanhas: { read: "Consultando campanhas", write: "Atualizando campanhas" },
     produtos: { read: "Consultando produtos", write: "Atualizando produtos" },
     estoque: { read: "Consultando o estoque", write: "Atualizando o estoque" },

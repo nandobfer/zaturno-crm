@@ -18,8 +18,8 @@ import { overdueVisitFilter, visitCycleBadge } from "@/features/visits/utils/vis
 import { CLIENT_SCOPE_FIELDS, clientScopeFilter } from "./client-access"
 import { clientSearchFilter } from "./client-search"
 import { clientPurchaseStatus, getPurchaseRules, purchaseStatusFilter, usesRiskBand, type PurchaseRules } from "./purchase-status-service"
-import { activeGarimpeiro } from "@/features/garimpeiro/services/settings-store"
-import { badgeOf, classFilter, repurchaseFilter } from "@/features/garimpeiro/utils/client-garimpeiro"
+import { activeClassificador } from "@/features/classificador/services/settings-store"
+import { badgeOf, classFilter, repurchaseFilter } from "@/features/classificador/utils/client-classificador"
 import { coveredTitularIds } from "@/lib/auth/coverage-scope"
 import { getReturnSettings } from "@/features/portfolios/services/settings-service"
 import { portfolioBadges } from "@/features/portfolios/services/portfolio-badges"
@@ -162,10 +162,10 @@ export async function listPortfolio(ctx: CompanyContext, query: PortfolioQuery, 
     const and: Filter[] = [scope]
     const search = await clientSearchFilter(ctx.companyId, query.busca)
     if (search) and.push(search)
-    // Agente Garimpeiro: selo e filtros de classe e recompra só com ele ligado.
-    const garimpeiro = await activeGarimpeiro(ctx.companyId)
-    if (garimpeiro) {
-        const byClass = query.classe?.length ? classFilter(query.classe, new Set(garimpeiro.classes.map((item) => item.id))) : null
+    // Agente Classificador: selo e filtros de classe e recompra só com ele ligado.
+    const classificador = await activeClassificador(ctx.companyId)
+    if (classificador) {
+        const byClass = query.classe?.length ? classFilter(query.classe, new Set(classificador.classes.map((item) => item.id))) : null
         const byRepurchase = repurchaseFilter(query.recompra ?? [])
         if (byClass) and.push(byClass)
         if (byRepurchase) and.push(byRepurchase)
@@ -222,7 +222,7 @@ export async function listPortfolio(ctx: CompanyContext, query: PortfolioQuery, 
             ultimaCompraEm: client.ultimaCompraEm ? new Date(client.ultimaCompraEm).toISOString() : null,
             importancia: importanceOf(client.importancia),
             lead: leads.get(String(client._id)) ?? null,
-            garimpeiro: garimpeiro ? badgeOf(client.garimpeiro, garimpeiro.classes) : null,
+            classificador: classificador ? badgeOf(client.classificador, classificador.classes) : null,
             proximoPasso: nextSteps?.get(String(client._id)) ?? null,
             cobertura: badges.get(String(client._id))?.cobertura ?? null,
             voltaAoBolsaoEm: badges.get(String(client._id))?.voltaAoBolsaoEm ?? null,

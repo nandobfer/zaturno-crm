@@ -17,9 +17,9 @@ import { COURSE_LIST_SCREEN_TABS } from "@/features/learning/utils/course-filter
 import { COURSE_SCREEN_TABS } from "@/features/learning/constants"
 import { ROLE_FORM_SCREEN_TABS } from "@/features/roles/utils/role-tabs"
 import { ASSISTANT_PATH, ASSISTANT_SECTIONS } from "@/features/assistant/constants"
-import { AI_PATH, GARIMPEIRO_AI_FEATURES } from "@/features/ai/constants"
+import { AI_PATH, CLASSIFICADOR_AI_FEATURES } from "@/features/ai/constants"
 import { LANDING_PATH, LANDING_TABS } from "@/features/integrations/components/landing/landing-form"
-import { GARIMPEIRO_FEATURE_COPY } from "@/features/ai/constants"
+import { CLASSIFICADOR_FEATURE_COPY } from "@/features/ai/constants"
 import { AI_PROVIDERS } from "@/lib/ai/providers"
 import { INTEGRATIONS_BASE_PATH } from "@/lib/integrations/catalog"
 import type { GuideRouteDef } from "./routes"
@@ -99,10 +99,10 @@ const nestedIntegrationScreen = (base: string, titulo: string, abas: readonly Sc
 
 const NESTED_INTEGRATION_TAB_ROUTES: readonly TabRouteGroup[] = [
     nestedIntegrationScreen(ASSISTANT_PATH, "Inteligência artificial › Agente Assistente", ASSISTANT_SECTIONS.map((id) => ({ id, label: ASSISTANT_SECTION_LABELS[id] }))),
-    nestedIntegrationScreen(`${AI_PATH}/agente-garimpeiro`, "Inteligência artificial › Agente Garimpeiro", GARIMPEIRO_AI_FEATURES.map((id) => ({ id, label: GARIMPEIRO_FEATURE_COPY[id].label }))),
+    nestedIntegrationScreen(`${AI_PATH}/agente-classificador`, "Inteligência artificial › Agente Classificador", CLASSIFICADOR_AI_FEATURES.map((id) => ({ id, label: CLASSIFICADOR_FEATURE_COPY[id].label }))),
 ]
 
-/** Grupos das seções dentro de uma aba de integração (assistente e garimpeiro), somados aos das integrações. */
+/** Grupos das seções dentro de uma aba de integração (assistente e classificador), somados aos das integrações. */
 const ALL_INTEGRATION_TAB_ROUTES: readonly TabRouteGroup[] = [...INTEGRATION_TAB_ROUTES, ...NESTED_INTEGRATION_TAB_ROUTES]
 
 const SETTINGS_SUB_LABEL = (id: string) => SETTINGS_TABS.find((tab) => tab.id === id)?.label ?? id

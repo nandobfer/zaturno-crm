@@ -18,7 +18,7 @@ export interface ClientListFilters {
     perfil?: string[]
     /** Filtros por campo personalizado (codificados, `encodeFieldFilter`). */
     campos?: string[]
-    /** Agente Garimpeiro (só com ele ligado): classe e situação de recompra. */
+    /** Agente Classificador (só com ele ligado): classe e situação de recompra. */
     classe?: string[]
     recompra?: string[]
     /** Importância do cliente (issue #87). */

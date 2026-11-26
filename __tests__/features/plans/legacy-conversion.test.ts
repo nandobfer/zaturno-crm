@@ -32,8 +32,8 @@ describe('conversão dos planos antigos (ZC-12)', () => {
   })
 
   it('módulos (sempre ativos para todos) saem; texto sem feature sai e fica registrado; "ilimitado" vira null', () => {
-    const result = convertLegacyPlan(legacy('Sol', 500, ['CRM completo', 'Tarefas e Agenda', 'Garimpeiro', 'Suporte prioritário', 'Clientes ilimitados']))
-    expect(result.modulosRemovidos).toEqual(['CRM completo', 'Tarefas e Agenda', 'Garimpeiro'])
+    const result = convertLegacyPlan(legacy('Sol', 500, ['CRM completo', 'Tarefas e Agenda', 'Classificador', 'Suporte prioritário', 'Clientes ilimitados']))
+    expect(result.modulosRemovidos).toEqual(['CRM completo', 'Tarefas e Agenda', 'Classificador'])
     expect(result.naoReconhecidos).toEqual(['Suporte prioritário'])
     expect(result.plan.beneficios).toEqual([{ rotulo: 'Clientes ilimitados', feature: 'clientes', valor: null }])
   })

@@ -11,7 +11,7 @@ import type { MessagingLimitSource } from "./utils/messaging-tier"
 import type { RecipientData } from "./utils/template-variables"
 import type { NotContactedReason } from "./utils/recipient-contact"
 import type { LeadStage } from "@/features/funnel/constants"
-import type { AudienceGarimpeiroDto } from "@/features/garimpeiro/types"
+import type { AudienceClassificadorDto } from "@/features/classificador/types"
 import type { ReportFilterOptions, ReportFilters, VolumeIndicatorRef } from "@/features/dashboard/types"
 
 /** DTOs das campanhas. O disparo sai pelo canal WhatsApp do CRM (motor de disparo, `dispatch/engine.ts`). */
@@ -191,7 +191,7 @@ export interface AudiencePreviewDto {
     periodoCompraIgnorado?: boolean
     /** "Cotação não fechada" sem histórico de compras: a saída por compra não foi aplicada. */
     cotacaoCompraIgnorada?: boolean
-    garimpeiro?: AudienceGarimpeiroDto | null
+    classificador?: AudienceClassificadorDto | null
     /** Clientes que cada filtro preenchido tira do público (#197). */
     porFiltro?: Partial<Record<AppliedFilterKey, number>>
     /** Público por situação de compra (#197). */
@@ -278,13 +278,13 @@ export interface CampaignClientDto {
     convertido: boolean
     valor: number
     volumes: Record<string, number>
-    /** Agente Garimpeiro congelado na aprovação; `null` sem ele (desligado na aprovação). */
-    garimpeiro?: CampaignClientGarimpeiroDto | null
+    /** Agente Classificador congelado na aprovação; `null` sem ele (desligado na aprovação). */
+    classificador?: CampaignClientClassificadorDto | null
 }
 
-export interface CampaignClientGarimpeiroDto {
+export interface CampaignClientClassificadorDto {
     classe: { nome: string; cor: string } | null
-    motivo: import("@/features/garimpeiro/constants").IndicationReason | null
+    motivo: import("@/features/classificador/constants").IndicationReason | null
     nota: number | null
 }
 

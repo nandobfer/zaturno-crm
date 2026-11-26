@@ -12,8 +12,8 @@ import type { CustomFieldDto } from "@/features/custom-fields/types"
 import { BOLSAO_SELLER_FILTER, CLIENT_BOLSAO_LABEL } from "../utils/client-bolsao"
 import { PurchaseStatusFilter } from "./PurchaseStatusFilter"
 import { LastPurchasePeriodFilter } from "./LastPurchasePeriodFilter"
-import { GarimpeiroListFilters } from "@/features/garimpeiro/components/GarimpeiroListFilters"
-import type { GarimpeiroClassDto } from "@/features/garimpeiro/types"
+import { ClassificadorListFilters } from "@/features/classificador/components/ClassificadorListFilters"
+import type { ClassificadorClassDto } from "@/features/classificador/types"
 import { IMPORTANCE_LEVELS } from "@/features/client-importance/constants"
 import { ImportanceFilter } from "@/features/client-importance/components/ImportanceFilter"
 
@@ -28,7 +28,7 @@ export interface ClientFiltersValues {
     perfil: string[]
     /** Filtros por campo personalizado, codificados (`encodeFieldFilter`). */
     campos: string[]
-    /** Agente Garimpeiro (só aparecem com ele ligado). */
+    /** Agente Classificador (só aparecem com ele ligado). */
     classe: string[]
     recompra: string[]
     /** Importância do cliente (issue #87). */
@@ -75,12 +75,12 @@ interface ClientFiltersProps {
     tagsAtivas?: readonly PurchaseTag[]
     /** Campos personalizados marcados como filtro: uma segunda linha de filtros. */
     fieldFilters?: CustomFieldDto[]
-    /** Classes do Agente Garimpeiro quando ligado (sem elas, os filtros Classe e Recompra somem). */
-    garimpeiroClasses?: GarimpeiroClassDto[] | null
+    /** Classes do Agente Classificador quando ligado (sem elas, os filtros Classe e Recompra somem). */
+    classificadorClasses?: ClassificadorClassDto[] | null
 }
 
 /** Filtros da lista de clientes (na URL): busca, filial, vendedor ("Bolsão" incluso, com a permissão), compras (situação e período da última compra), importância e campos personalizados. */
-export function ClientFilters({ values, onChange, onClear, total, branches, members, showBranch = true, showBolsao = true, showPurchases = false, purchasesSource, riskBand = true, tagsAtivas = [], fieldFilters = [], garimpeiroClasses = null }: ClientFiltersProps) {
+export function ClientFilters({ values, onChange, onClear, total, branches, members, showBranch = true, showBolsao = true, showPurchases = false, purchasesSource, riskBand = true, tagsAtivas = [], fieldFilters = [], classificadorClasses = null }: ClientFiltersProps) {
     return (
         <ListFilters
             total={total}
@@ -124,7 +124,7 @@ export function ClientFilters({ values, onChange, onClear, total, branches, memb
                     />
                 </FilterGroup>
             )}
-            {garimpeiroClasses && <GarimpeiroListFilters classes={garimpeiroClasses} classe={values.classe} recompra={values.recompra} onChange={(patch) => onChange({ ...values, ...patch })} />}
+            {classificadorClasses && <ClassificadorListFilters classes={classificadorClasses} classe={values.classe} recompra={values.recompra} onChange={(patch) => onChange({ ...values, ...patch })} />}
         </ListFilters>
     )
 }

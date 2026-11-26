@@ -5,7 +5,7 @@ import type { ClientProfileDto } from "../../types"
 import { PurchaseStatusBadge } from "../PurchaseStatusBadge"
 import { PurchaseTags } from "../PurchaseTags"
 import { clientSellerLabel } from "../../utils/client-bolsao"
-import { ClientGarimpeiroFacts } from "@/features/garimpeiro/components/client/ClientGarimpeiroFacts"
+import { ClientClassificadorFacts } from "@/features/classificador/components/client/ClientClassificadorFacts"
 import { ClientImportanceFacts } from "@/features/client-importance/components/ClientImportanceFacts"
 
 /**
@@ -45,7 +45,7 @@ export function ClientKeyFacts({ client }: { client: ClientProfileDto }) {
                 <ClientHighlights campos={client.campos} />
             </div>
             <ClientImportanceFacts importancia={client.importancia} ultimaCompraEm={client.ultimaCompraEm} />
-            <ClientGarimpeiroFacts clientId={client.id} clientName={client.razaoSocial} />
+            <ClientClassificadorFacts clientId={client.id} clientName={client.razaoSocial} />
         </div>
     )
 }

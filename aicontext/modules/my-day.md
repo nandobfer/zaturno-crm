@@ -41,8 +41,8 @@ Candidatos: `myPortfolioFilter` (o mesmo da Minha carteira "Minha") com ao menos
 | Tarefa atrasada | tarefa aberta da pessoa com prazo antes de hoje (`clientsWithOverdueTasks`, visão Minha) |
 | Em risco | situação de compra Em risco pela regra da filial ou da empresa; ignorado sem a faixa |
 | Volta ao Bolsão em {n} dias | dentro da janela de aviso da Devolução ao Bolsão (`returnBadgeDays`) |
-| Momento de recompra | pelo ritmo do cliente, sem depender do Garimpeiro (`isRepurchaseMoment`): a última compra está no prazo da frequência média (`frequenciaCompra12mDias`, ou a de 24 meses sem ela) ± a tolerância padrão da recompra (20%), sem compra desde então. Com o Garimpeiro ligado, `clients.garimpeiro.recompra = "momento"` também vale |
-| Indicado pelo Garimpeiro | só com o Garimpeiro ligado: destinatário com `garimpeiro.motivo` numa campanha em andamento (`em_disparo`, `pausada`, `ativa`), sem falha/cancelamento/exclusão |
+| Momento de recompra | pelo ritmo do cliente, sem depender do Classificador (`isRepurchaseMoment`): a última compra está no prazo da frequência média (`frequenciaCompra12mDias`, ou a de 24 meses sem ela) ± a tolerância padrão da recompra (20%), sem compra desde então. Com o Classificador ligado, `clients.classificador.recompra = "momento"` também vale |
+| Indicado pelo Classificador | só com o Classificador ligado: destinatário com `classificador.motivo` numa campanha em andamento (`em_disparo`, `pausada`, `ativa`), sem falha/cancelamento/exclusão |
 
 Ordem (`compareWhoToServe`): mais motivos; o motivo mais forte (tarefa atrasada → Em risco → Bolsão →
 Recompra → Indicado); importância (Alta → Sem compra); compra mais antiga (sem compra no fim); nome.
@@ -108,7 +108,7 @@ Detalhe na matriz de `permissions.md`.
 
 - `__tests__/features/my-day/my-day-rules.test.ts`: motivos, ordem, horário, texto, variáveis, schemas.
 - `__tests__/features/my-day/who-to-serve-service.test.ts`: Em risco (critério 3), Bolsão, tarefa atrasada,
-  Garimpeiro, 403/404.
+  Classificador, 403/404.
 - `__tests__/features/my-day/morning-summary-job.test.ts`: template/texto, desligado no perfil (critério 4),
   sem celular, nada para hoje, sem template, horário, uma vez por dia, falha.
 - `__tests__/features/my-day/my-day-settings.test.ts`: padrão, gravação auditada, template recusado,

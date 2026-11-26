@@ -10,7 +10,7 @@ import { integrationChannel } from "@/lib/pusher/channel-names"
 import { getAiProvider, transcriptionModesOf, type AiModelDto, type AiProviderId, type AiProviderStatusDto } from "@/lib/ai/providers"
 import { transcriptionModelOptions, type TranscriptionModelOption } from "../utils/transcription-models"
 import { unwrapApi } from "@/features/clients/hooks/useClients"
-import { AI_FEATURE_LABELS, AI_FEATURE_UPDATED_EVENT, GARIMPEIRO_AI_FEATURES, type AiFeatureId } from "../constants"
+import { AI_FEATURE_LABELS, AI_FEATURE_UPDATED_EVENT, CLASSIFICADOR_AI_FEATURES, type AiFeatureId } from "../constants"
 import type { AiFeatureDto, AiFeatureSettingsOf } from "../types"
 
 export const aiKeys = {
@@ -82,7 +82,7 @@ export function useSaveAiFeature<F extends AiFeatureId>(feature: F, options: { s
         mutationFn: async (input: SettingsOf<F>) => unwrapApi((await api.put<ApiResponse<AiFeatureDto<SettingsOf<F>>>>(`/ai/features/${feature}`, input)).data),
         onSuccess: (saved) => {
             queryClient.setQueryData(aiKeys.feature(feature), saved)
-            if (feature === "garimpeiro") for (const sub of GARIMPEIRO_AI_FEATURES) void queryClient.invalidateQueries({ queryKey: aiKeys.feature(sub) })
+            if (feature === "classificador") for (const sub of CLASSIFICADOR_AI_FEATURES) void queryClient.invalidateQueries({ queryKey: aiKeys.feature(sub) })
             toast.success(options.successMessage?.(saved) ?? `${AI_FEATURE_LABELS[feature]} salvo`)
         },
         onError: (error) => toast.error(apiErrorMessage(error, "Não foi possível salvar o uso de IA")),
@@ -99,8 +99,8 @@ export function useAiFeatureRealtime() {
         const onFeature = (payload: { feature?: AiFeatureId }) => {
             if (!payload?.feature) return
             void queryClient.invalidateQueries({ queryKey: aiKeys.feature(payload.feature) })
-            // A disponibilidade dos subagentes depende do interruptor global do Garimpeiro.
-            if (payload.feature === "garimpeiro") for (const feature of GARIMPEIRO_AI_FEATURES) void queryClient.invalidateQueries({ queryKey: aiKeys.feature(feature) })
+            // A disponibilidade dos subagentes depende do interruptor global do Classificador.
+            if (payload.feature === "classificador") for (const feature of CLASSIFICADOR_AI_FEATURES) void queryClient.invalidateQueries({ queryKey: aiKeys.feature(feature) })
         }
         channel.bind(AI_FEATURE_UPDATED_EVENT, onFeature)
         return () => {

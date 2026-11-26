@@ -11,9 +11,9 @@ import type { CompanyMemberOption } from "@/features/companies/hooks/useCompanyD
 import { PurchaseStatusFilter } from "@/features/clients/components/PurchaseStatusFilter"
 import { PORTFOLIO_ALERT_LABELS, PORTFOLIO_ALERTS, PORTFOLIO_ORDER_LABELS, PORTFOLIO_ORDERS, PORTFOLIO_VIEW_LABELS, PORTFOLIO_VIEWS, type PortfolioOrder, type PortfolioView } from "../constants"
 import type { PortfolioFilters as PortfolioFiltersValues } from "../hooks/usePortfolio"
-import { GarimpeiroListFilters } from "@/features/garimpeiro/components/GarimpeiroListFilters"
+import { ClassificadorListFilters } from "@/features/classificador/components/ClassificadorListFilters"
 import { ImportanceFilter } from "@/features/client-importance/components/ImportanceFilter"
-import type { GarimpeiroClassDto } from "@/features/garimpeiro/types"
+import type { ClassificadorClassDto } from "@/features/classificador/types"
 
 interface PortfolioFiltersProps {
     values: PortfolioFiltersValues
@@ -24,8 +24,8 @@ interface PortfolioFiltersProps {
     canSeeTeam: boolean
     members: CompanyMemberOption[]
     riskBand: boolean
-    /** Classes do Agente Garimpeiro quando ligado (filtros Classe e Recompra). */
-    garimpeiroClasses?: GarimpeiroClassDto[] | null
+    /** Classes do Agente Classificador quando ligado (filtros Classe e Recompra). */
+    classificadorClasses?: ClassificadorClassDto[] | null
     /** Opção "Com tarefa atrasada": só com "Tarefas e Agenda". */
     showAlerts: boolean
     /** Opção "Perto de voltar ao Bolsão": só com a Devolução ao Bolsão ligada (issue #88). */
@@ -36,7 +36,7 @@ interface PortfolioFiltersProps {
 const VIEW_OPTIONS = PORTFOLIO_VIEWS.map((value) => ({ value, label: PORTFOLIO_VIEW_LABELS[value] }))
 
 /** Painel FILTROS da Minha carteira (na URL): busca, carteira, vendedor (só na equipe), situação de compra, importância, alerta e ordem. */
-export function PortfolioFilters({ values, onChange, onClear, total, canSeeTeam, members, riskBand, garimpeiroClasses = null, showAlerts, showReturnAlert = false, showVisitAlert = false }: PortfolioFiltersProps) {
+export function PortfolioFilters({ values, onChange, onClear, total, canSeeTeam, members, riskBand, classificadorClasses = null, showAlerts, showReturnAlert = false, showVisitAlert = false }: PortfolioFiltersProps) {
     const team = values.visao === "equipe"
     const alertOptions = PORTFOLIO_ALERTS.filter((value) => (value === "tarefa_atrasada" ? showAlerts : value === "visita_vencida" ? showVisitAlert : showReturnAlert)).map((value) => ({ value, label: PORTFOLIO_ALERT_LABELS[value] }))
     return (
@@ -83,7 +83,7 @@ export function PortfolioFilters({ values, onChange, onClear, total, canSeeTeam,
             </AnimatePresence>
             <PurchaseStatusFilter selected={values.compras} onSelect={(compras) => onChange({ ...values, compras })} riskBand={riskBand} />
             <ImportanceFilter selected={values.importancia} onSelect={(importancia) => onChange({ ...values, importancia })} />
-            {garimpeiroClasses && <GarimpeiroListFilters classes={garimpeiroClasses} classe={values.classe} recompra={values.recompra} onChange={(patch) => onChange({ ...values, ...patch })} />}
+            {classificadorClasses && <ClassificadorListFilters classes={classificadorClasses} classe={values.classe} recompra={values.recompra} onChange={(patch) => onChange({ ...values, ...patch })} />}
             {alertOptions.length > 0 && (
                 <FilterGroup label="Alerta" className="min-w-[200px] flex-1">
                     <CadastroMultiSelect options={alertOptions} selected={values.alerta} onSelect={(alerta) => onChange({ ...values, alerta })} placeholder="Todos" icon={BellRing} />

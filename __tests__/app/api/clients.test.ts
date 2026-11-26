@@ -36,7 +36,7 @@ function modelCtor(bucket: { save: ReturnType<typeof vi.fn>; last?: Record<strin
 }
 
 vi.mock('@/features/company-plan/services/plan-limits', () => planLimitsMock())
-vi.mock('@/features/garimpeiro/services/settings-store', () => ({ activeGarimpeiro: async () => null }))
+vi.mock('@/features/classificador/services/settings-store', () => ({ activeClassificador: async () => null }))
 vi.mock('@/lib/auth/server', () => ({ requireCompany: mocks.requireCompany }))
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), error: vi.fn() }) }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
