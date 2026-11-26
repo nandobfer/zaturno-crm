@@ -84,7 +84,7 @@ function DisqualifyFields({
     })
 
     return (
-        <form onSubmit={(event) => void submit(event)} className="space-y-4" data-testid="disqualify-dialog">
+        <form onSubmit={(event) => void submit(event)} noValidate className="space-y-4" data-testid="disqualify-dialog">
             <DialogHeader>
                 <DialogTitle className="flex items-center gap-2">
                     <Ban className="h-4 w-4 text-danger" aria-hidden /> Desqualificar

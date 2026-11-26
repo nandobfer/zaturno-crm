@@ -136,7 +136,6 @@ const runSchema = new Schema<IGarimpeiroRun>(
 
 runSchema.index({ companyId: 1, queuedAt: -1 })
 runSchema.index({ status: 1, queuedAt: 1 })
-runSchema.index({ queuedAt: -1 })
 export const GARIMPEIRO_PENDING_INDEX = "garimpeiro_pending_per_company"
 runSchema.index({ companyId: 1 }, { unique: true, partialFilterExpression: { pendente: true }, name: GARIMPEIRO_PENDING_INDEX })
 

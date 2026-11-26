@@ -121,7 +121,7 @@ describe('middleware de autenticação', () => {
     // Nenhum padrão público novo.
     expect(PUBLIC_ROUTE_PATTERNS).toEqual([
       '/', '/termos', '/privacidade', '/sign-in(.*)', '/sign-up(.*)', '/forgot-password', '/api/auth/(.*)', '/api/platform-theme/(.*)', '/api/entrada/(.*)',
-      '/api/mcp', '/api/routines/(.*)', '/api/webhooks/meta', '/api/engramind/webhook', '/api/webhooks/payments/abacatepay', '/api/openapi.json', '/api/docs',
+      '/api/mcp', '/api/routines/(.*)', '/api/webhooks/meta', '/api/webhooks/whatsapp-web/[a-f0-9]{24}', '/api/engramind/webhook', '/api/webhooks/payments/abacatepay', '/api/openapi.json', '/api/docs',
     ])
   })
 
