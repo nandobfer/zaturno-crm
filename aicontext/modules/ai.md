@@ -180,7 +180,7 @@ modelos, usos (features) e consumo. Nenhuma feature fala com um provedor diretam
 - Cada seletor tem uma **lista ordenada e sem limite** de provedores/modelos de reserva (`fallbacks:
   [{ provider, model, variant }]`, nasce vazia; na transcrição cada item tem o próprio `modo`; nas
   Decisões com o JEV, outros modelos do JEV). Vale para todos os usos com provedor/modelo (Agente
-  Atendente, Agente Assistente, Resumo, subagentes do Garimpeiro, Transcrição de áudio, Leitura de documentos e
+  Atendente, Agente Assistente, Resumo, subagentes do Classificador, Agente Garimpeiro, Transcrição de áudio, Leitura de documentos e
   Decisões com o JEV). Migrado do CRM de origem na ZC-44.
 - **Tela** (`FallbackListSection`): título "Provedores de reserva (fallback)" ("Modelos de reserva" no
   JEV) com a explicação; cada item é um cartão tracejado "1º fallback", "2º fallback"… com o MESMO

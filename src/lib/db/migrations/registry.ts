@@ -43,7 +43,6 @@ import { portfolioPermissionMigration } from "./portfolio-permission"
 import { stockPermissionsMigration } from "./stock-permissions"
 import { agendaPermissionMigration } from "./agenda-permission"
 import { classificadorMigration } from "./classificador"
-import { agentRenameClassificadorMigration } from "./agent-rename-classificador"
 import { purchaseHistoryPermissionsMigration } from "./purchase-history-permissions"
 import { portfolioMovementMigration } from "./portfolio-movement"
 import { clientImportanceMigration } from "./client-importance"
@@ -115,8 +114,7 @@ registerMigrations(
     portfolioPermissionMigration,
     stockPermissionsMigration,
     agendaPermissionMigration,
-    // ZC-48: antes de `classificador` — o marcador da concessão única de permissões precisa estar renomeado.
-    agentRenameClassificadorMigration,
+    // ZC-48 (`agent-rename-classificador`) saiu do boot na ZC-50: produção e QA já migraram e o nome "garimpeiro" é do novo agente.
     classificadorMigration,
     purchaseHistoryPermissionsMigration,
     portfolioMovementMigration,

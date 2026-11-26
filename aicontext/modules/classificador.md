@@ -331,6 +331,12 @@ o boot não varre mais `clients` e `campaign_recipients`. O que ela migra:
   novo) e o antigo é arquivado; se a rota nova já tem guia, o antigo só é arquivado;
 - uma reclassificação de conferência, uma vez (marcador `classificador:reclassificar`), depois da resposta.
 
+**Retirada do boot (ZC-50):** a migração saiu do `registry.ts` quando o nome "garimpeiro" passou a ser do novo
+**Agente Garimpeiro** (`aicontext/modules/garimpeiro.md`): produção e QA já tinham migrado, e ela renomearia
+permissões `garimpeiro.*`, o domínio MCP `garimpeiro`, ferramentas e rotas de guia do agente novo. O arquivo e os
+testes ficam como histórico; um banco com dados antigos do Classificador sob o nome "garimpeiro" não é mais
+migrado.
+
 **O que não foi reescrito** (histórico, continua com o nome antigo): `audit_logs` (coleção capped, inclusive as
 entradas `AgenteGarimpeiro`), `integration_logs`, `mcp_call_logs`, `agent_sessions`, as conversas já gravadas do
 assistente (`assistant_messages`), as memórias no Engramind, os guias arquivados e textos escritos por pessoas
