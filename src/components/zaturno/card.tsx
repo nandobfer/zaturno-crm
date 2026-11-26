@@ -50,8 +50,8 @@ export function Card({
       {...props}
     >
       {hasHeader && (
-        <header className="flex items-start justify-between gap-200">
-          <div className="flex min-w-0 flex-col gap-025">
+        <header className="flex items-start justify-between gap-200 max-sm:flex-wrap">
+          <div className="flex min-w-0 flex-col gap-025 max-sm:flex-[1_1_12rem]">
             {title && (
               <Heading id={titleId} className="flex items-center gap-100 text-heading-small">
                 {icon && (

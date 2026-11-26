@@ -143,6 +143,7 @@ describe('QuoteEditor: todo o catálogo, vários produtos e piso de preço', () 
     expect(search.parentElement!.className).toContain('h-9')
     const tabs = screen.getByRole('radiogroup', { name: 'Filtrar por oferta' })
     expect(tabs.className).toContain('h-9')
-    expect(tabs.parentElement!.className).toContain('items-center')
+    // O seletor fica num contêiner próprio (rolagem horizontal com degradê, ZC-57); a linha alinhada é a de fora.
+    expect(tabs.parentElement!.parentElement!.className).toContain('items-center')
   })
 })
