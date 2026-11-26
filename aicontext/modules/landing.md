@@ -32,7 +32,9 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
    logo (`ZaturnoLogoLink`, `crm`, negativo, leva a `/`), âncoras Recursos / Como funciona / Planos (esta só com planos),
    o menu **"Agentes"** (ZC-58: botão que abre a lista das 4 páginas dos agentes, painel dentro do topo, sem portal,
    para manter o clima escuro; Esc e clique fora fecham) e os botões. No
-   celular, botão "Abrir menu"/"Fechar menu" com o menu animado, que fecha ao escolher um destino.
+   celular, botão "Abrir menu"/"Fechar menu" com o menu animado (âncoras, grupo "Agentes" e botões), que fecha ao escolher
+   um destino; ele cabe na altura útil da janela (abaixo da barra do topo) e rola, para os botões ficarem alcançáveis em
+   tela baixa.
 2. **Início** (`LandingHero`): sobretítulo, título com destaque no neon, subtítulo, botões e os destaques com ✓ (sem
    destaques, a lista não aparece); com a rede de partículas do início ligada, a `constellation` atrás da seção; a
    partir de `lg`, a arte da entrada (`HeroGlobe`, `HeroDashboard`, `HeroFloatingCards`) num quadro quadrado. Abaixo de
@@ -171,7 +173,7 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
     cartão do resultado (cliente + lead).
 - **Conteúdo**: bloco `agentes` da integração "Landing Page" (`agent-schemas.ts` + `agent-pages-schema.ts`, fábrica em
   `agent-pages-content.ts`, que descreve o que cada agente faz hoje e usa `SALES_AGENT_NAME`). Versão antiga sem o bloco
-  → páginas de fábrica, sem derrubar a landing. Detalhes do editor em `modules/integrations.md`.
+  → páginas de fábrica na leitura, sem derrubar a landing; na publicação o bloco é obrigatório e completo. Detalhes do editor em `modules/integrations.md`.
 - **SEO**: `publicPageMetadata` (`services/landing-metadata.ts`, também na `/`): título e descrição publicados,
   `alternates.canonical`, Open Graph (`siteName` "Zaturno CRM", `pt_BR`, `website`), `twitter: summary`, indexável e
   `metadataBase` de `publicSiteOrigin()` (`NEXT_PUBLIC_APP_URL` → domínio de produção → origem da requisição). JSON-LD

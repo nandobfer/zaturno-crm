@@ -1,17 +1,19 @@
 import { z } from "zod"
-import { agentPagesSchema } from "./agent-pages-schema"
+import { agentPagesSchema, storedAgentPagesSchema } from "./agent-pages-schema"
 import { LANDING_LIMITS, LANDING_SECTION_IDS } from "./constants"
 import { highlightsField, iconField, itemId, range, text } from "./schema-helpers"
 
 /**
- * Conteúdo da página de apresentação (integração "Landing Page", ZC-14): o mesmo schema no editor e na API. Cada
- * publicação grava um conteúdo inteiro, validado aqui.
+ * Conteúdo da página de apresentação (integração "Landing Page", ZC-14): o mesmo schema no editor, na API e no MCP.
+ * Cada publicação grava um conteúdo inteiro, validado aqui, com as páginas dos agentes OBRIGATÓRIAS (ZC-58): publicar
+ * sem elas nunca as troca pelas de fábrica. Só a leitura do que está gravado (`storedLandingContentSchema`) completa
+ * uma versão anterior à ZC-58 com as páginas de fábrica.
  */
 
 const features = range("recurso(s)", LANDING_LIMITS.features)
 const steps = range("passo(s)", LANDING_LIMITS.steps)
 
-export const landingContentSchema = z.strictObject({
+const contentShape = {
     seo: z.strictObject({
         titulo: text("o título nos buscadores", LANDING_LIMITS.seoTitle),
         descricao: text("a descrição nos buscadores", LANDING_LIMITS.seoDescription),
@@ -76,8 +78,18 @@ export const landingContentSchema = z.strictObject({
         /** Rede de linhas do início, sobre o fundo de partículas da página. */
         redeNoInicio: z.boolean({ error: "Informe se a rede aparece no início" }),
     }),
-    /** Páginas dos agentes (ZC-58), com o menu "Agentes". Ausente numa versão antiga: vale o de fábrica. */
+}
+
+export const landingContentSchema = z.strictObject({
+    ...contentShape,
+    /** Páginas dos agentes (ZC-58), com o menu "Agentes": obrigatórias na publicação. */
     agentes: agentPagesSchema,
+})
+
+/** Leitura de uma versão gravada: sem `agentes` (ou sem uma página), vale o de fábrica. Nunca na entrada. */
+export const storedLandingContentSchema = z.strictObject({
+    ...contentShape,
+    agentes: storedAgentPagesSchema,
 })
 
 export type LandingContent = z.output<typeof landingContentSchema>

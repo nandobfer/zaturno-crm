@@ -38,6 +38,7 @@ vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(
 
 import { executeTool } from '@/features/mcp/server/tool-executor'
 import { MCP_TOOLS } from '@/features/mcp/tools'
+import { toolJsonSchema } from '@/features/mcp/tool-json-schema'
 import { DEFAULT_LANDING_CONTENT as content } from '@/features/landing/content'
 
 const tool = (name: string) => MCP_TOOLS.find((item) => item.name === name)!
@@ -68,6 +69,21 @@ describe('ferramentas landing_* (ZC-58)', () => {
       { name: 'landing_conteudo_ler', dominio: 'landing', risco: 'read', permissoes: ['integrations.landing.view'], kind: 'route', path: '/integrations/landing/versions' },
       { name: 'landing_publicar', dominio: 'landing', risco: 'destructive', permissoes: ['integrations.landing.edit'], kind: 'route', path: '/integrations/landing/versions' },
     ])
+  })
+
+  it('publicar exige o bloco agentes inteiro: obrigatório no JSON Schema, sem o texto de fábrica como default, e recusado se faltar', async () => {
+    const schema = toolJsonSchema(tool('landing_publicar').input) as { properties: { conteudo: { required: string[]; properties: { agentes: { required: string[] } } } } }
+    expect(schema.properties.conteudo.required).toContain('agentes')
+    expect(schema.properties.conteudo.properties.agentes.required).toEqual(['menu', 'atendente', 'classificador', 'assistente', 'garimpeiro'])
+    const text = JSON.stringify(schema)
+    expect(text).not.toContain(content.agentes.atendente.inicio.subtitulo)
+    expect(JSON.stringify(schema.properties.conteudo)).not.toContain('"default"')
+    const { agentes: _agentes, ...legacy } = changed()
+    const missing = await call('landing_publicar', { conteudo: legacy, notas: '', confirmar: true })
+    expect(missing.ok).toBe(false)
+    const { garimpeiro: _garimpeiro, ...partial } = content.agentes
+    expect((await call('landing_publicar', { conteudo: { ...content, agentes: partial }, notas: '', confirmar: true })).ok).toBe(false)
+    expect(mocks.versions).toHaveLength(0)
   })
 
   it('publicar sem confirmar não grava; confirmado, publica pela rota real com a origem mcp e a leitura devolve a vigente', async () => {

@@ -332,9 +332,11 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   2–12 mensagens com autor (Cliente, Agente ou Aviso de passagem); **Classificador** = 2–8 clientes com classe, nota
   0–100 (inteira), sinal e "indicado"; **Assistente** = 1–3 cenas com pedido, 1–5 ações e resposta; **Garimpeiro** =
   busca, 2–6 candidatas com cidade, nota e "aprovada" (ao menos uma) e o resultado (título e texto). O nome do menu
-  "Agentes" fica na aba Seções. Erro numa página de agente marca a aba do agente; o do menu, a aba Seções. Versão
-  publicada antes da ZC-58 (sem `agentes`) continua válida e recebe as páginas de fábrica (`.default` no schema,
-  `src/features/landing/agent-pages-schema.ts`). Ferramentas `landing_conteudo_ler` e `landing_publicar` no MCP e no
+  "Agentes" fica na aba Seções. Erro numa página de agente marca a aba do agente; o do menu, a aba Seções. Na
+  publicação (editor, API e MCP) o bloco `agentes` é obrigatório e completo (`agentPagesSchema`): publicar sem ele ou
+  sem uma página é recusado (400), nunca troca as páginas publicadas pelas de fábrica. Só a leitura do gravado
+  (`storedLandingContentSchema`, em `normalize`) completa uma versão anterior à ZC-58 com as páginas de fábrica
+  (`storedAgentPagesSchema`, `src/features/landing/agent-pages-schema.ts`). Ferramentas `landing_conteudo_ler` e `landing_publicar` no MCP e no
   assistente (`modules/mcp.md`).
 
 ### Guias (ZC-24)

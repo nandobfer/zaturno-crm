@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_LANDING_CONTENT as content } from '@/features/landing/content'
-import { landingContentSchema, landingPublishSchema, type LandingContent } from '@/features/landing/schemas'
+import { landingContentSchema, landingPublishSchema, storedLandingContentSchema, type LandingContent } from '@/features/landing/schemas'
 import { sameLandingContent } from '@/features/landing/utils/landing-content'
 import { landingNavItems, visibleLandingSections } from '@/features/landing/utils/landing-sections'
 import { agentPageNavItems, landingAgentsNav } from '@/features/landing/utils/agent-nav'
@@ -90,11 +90,22 @@ describe('páginas dos agentes (ZC-58)', () => {
   const demo = <K extends 'atendente' | 'classificador' | 'assistente' | 'garimpeiro'>(key: K, roteiro: unknown) =>
     withAgent(key, { ...agentes[key], demonstracao: { ...agentes[key].demonstracao, roteiro } })
 
-  it('versão sem o bloco agentes (publicada antes) é válida e recebe as páginas de fábrica; idem por página', () => {
+  it('leitura do gravado: versão sem o bloco agentes (publicada antes) é válida e recebe as páginas de fábrica; idem por página', () => {
     const { agentes: _agentes, ...legacy } = content
-    expect(landingContentSchema.parse(legacy).agentes).toEqual(agentes)
+    expect(storedLandingContentSchema.parse(legacy).agentes).toEqual(agentes)
     const { garimpeiro: _garimpeiro, ...partial } = agentes
-    expect(landingContentSchema.parse({ ...content, agentes: partial }).agentes.garimpeiro).toEqual(agentes.garimpeiro)
+    expect(storedLandingContentSchema.parse({ ...content, agentes: partial }).agentes.garimpeiro).toEqual(agentes.garimpeiro)
+  })
+
+  it('publicação: sem o bloco agentes, sem uma página ou sem o menu é recusada (nunca vira o de fábrica em silêncio)', () => {
+    const { agentes: _agentes, ...legacy } = content
+    expect(landingPublishSchema.safeParse({ conteudo: legacy }).success).toBe(false)
+    expect(landingContentSchema.safeParse(legacy).success).toBe(false)
+    const { garimpeiro: _garimpeiro, ...partial } = agentes
+    expect(landingPublishSchema.safeParse({ conteudo: { ...content, agentes: partial } }).success).toBe(false)
+    const { menu: _menu, ...noMenu } = agentes
+    expect(landingPublishSchema.safeParse({ conteudo: { ...content, agentes: noMenu } }).success).toBe(false)
+    expect(landingPublishSchema.parse({ conteudo: content }).conteudo.agentes).toEqual(agentes)
   })
 
   it('limites dos roteiros: mensagens 2–12, clientes 2–8, cenas 1–3, ações 1–5, candidatas 2–6', () => {

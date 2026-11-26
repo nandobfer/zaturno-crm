@@ -9,7 +9,7 @@ import { integrationChannel } from "@/lib/pusher/channel-names"
 import { publishToChannels } from "@/lib/pusher/channels"
 import { LANDING_CONFLICT_MESSAGE, LANDING_PUBLISHED_EVENT, LANDING_UNCHANGED_MESSAGE } from "../constants"
 import { DEFAULT_LANDING_CONTENT } from "../content"
-import { landingContentSchema, type LandingContent } from "../schemas"
+import { storedLandingContentSchema, type LandingContent } from "../schemas"
 import { sameLandingContent } from "../utils/landing-content"
 import type { LandingOverviewDto, LandingVersionDto, LandingVersionSummary } from "../types"
 
@@ -25,7 +25,7 @@ const log = () => loggerFor({ module: "landing" })
 
 /** Conteúdo gravado passa pelo schema; inválido (ex.: schema mudou depois) vira o de fábrica, com aviso no log. */
 function normalize(record: Pick<ILandingVersion, "versao" | "conteudo">): LandingContent {
-    const parsed = landingContentSchema.safeParse(record.conteudo)
+    const parsed = storedLandingContentSchema.safeParse(record.conteudo)
     if (parsed.success) return parsed.data
     log().warn({ versao: record.versao, issues: parsed.error.issues.length }, "[landing] Conteúdo da versão inválido; usando o de fábrica")
     return DEFAULT_LANDING_CONTENT

@@ -155,6 +155,12 @@ describe('página de apresentação (ZC-9)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Abrir menu' }))
     const menu = document.getElementById('landing-mobile-menu')!
     expect(menu).toBeTruthy()
+    // ZC-58: com o grupo Agentes o menu cresceu; ele cabe na altura útil da janela e rola (botões sempre alcançáveis).
+    const body = within(menu).getByTestId('landing-mobile-menu-body')
+    expect(body.classList.contains('overflow-y-auto')).toBe(true)
+    expect(body.getAttribute('style')).toContain('max-height')
+    expect(within(body).getByRole('navigation', { name: 'Agentes' })).toBeTruthy()
+    expect(within(body).getAllByRole('link', { name: 'Testar agora' })).toHaveLength(1)
     fireEvent.click(within(menu).getByRole('link', { name: 'Recursos' }))
     await waitFor(() => expect(document.getElementById('landing-mobile-menu')).toBeNull())
     expect(screen.getByRole('button', { name: 'Abrir menu' }).getAttribute('aria-expanded')).toBe('false')

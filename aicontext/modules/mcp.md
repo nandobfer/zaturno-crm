@@ -639,7 +639,8 @@ navegador. Detalhes em `modules/guides.md`.
 | `landing_publicar` | destrutiva (confirmação sempre) | `integrations.landing.edit` | `POST /api/integrations/landing/versions` |
 
 O conteúdo é o inteiro da integração "Landing Page": a página `/` e as páginas dos agentes (bloco `agentes`). Publicar
-manda o conteúdo completo (a descrição orienta ler a vigente antes e mudar só o pedido); é destrutiva porque o site
+manda o conteúdo completo, com `agentes` obrigatório e inteiro no JSON Schema (sem o texto de fábrica como `default`;
+faltando o bloco ou uma página, a rota recusa) — a descrição orienta ler a vigente antes e mudar só o pedido; é destrutiva porque o site
 público muda na hora. Igual à vigente → 400 `LANDING_UNCHANGED`; corrida → 409 `VERSION_CONFLICT`. Auditoria
 (`LandingPagePlataforma`/`PUBLICAR`, com a origem MCP ou assistente) e o evento `landing-published` são os da rota. Ver
 `modules/landing.md`.
