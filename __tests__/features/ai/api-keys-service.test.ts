@@ -232,6 +232,23 @@ describe('chaveiro dos provedores de IA', () => {
     expect(state.doc!.apiKeys).toHaveLength(3)
   })
 
+  it('remover a única chave enquanto outra pessoa cadastra uma segunda responde 409 de conflito, sem auditar, com as duas intactas', async () => {
+    const { keys } = await createAiApiKey('openai', { name: 'A', secret: 'sk-a' }, actor)
+    const only = keys[0]!.id
+    const original = vi.mocked(Integration.updateOne).getMockImplementation()!
+    vi.mocked(Integration.updateOne).mockImplementationOnce(async (filter, update) => {
+      // A segunda chave entra fora de uso (já havia uma em uso) entre a leitura e a gravação da remoção.
+      state.doc!.apiKeys = [...state.doc!.apiKeys!, { id: 'key_bbbbbbbbbbbbbbbbbb', name: 'B', secret: {}, createdAt: new Date(), updatedAt: new Date() }]
+      return original(filter as never, update as never) as never
+    })
+    mocks.recordAudit.mockClear()
+    const error = await removeAiApiKey('openai', only, actor).catch((caught: unknown) => caught)
+    expect((error as DomainError).code).toBe('AI_API_KEY_CONFLICT')
+    expect(state.doc!.apiKeys!.map((key) => key.id)).toEqual([only, 'key_bbbbbbbbbbbbbbbbbb'])
+    expect(state.doc!.selectedApiKeyIds).toEqual([only])
+    expect(mocks.recordAudit).not.toHaveBeenCalled()
+  })
+
   it('a última em uso só é removida quando é a única chave (409 com outras cadastradas); outra em uso sai do rodízio', async () => {
     const { keys } = await createAiApiKey('openai', { name: 'Principal', secret: 'sk-1' }, actor)
     await createAiApiKey('openai', { name: 'Reserva', secret: 'sk-2' }, actor)
