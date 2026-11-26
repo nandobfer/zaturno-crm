@@ -289,8 +289,12 @@ Decisões do dono (25/11/2026):
 | R5 | Mensagem recebida ao vivo cria e avança leads como na Meta — **configurável por instância** ("Criar leads com as mensagens recebidas", padrão ligado; `criaLeads`). A sincronização do histórico nunca cria lead. |
 
 - **Integração `evolution`** (global, `integrations.evolution.view`/`edit`, sem explorar API): `serverUrl` (obrigatório),
-  `webhookBaseUrl` (opcional; vazio usa a URL base do app) e o segredo `apiKey` (chave global). Testador: `GET /`
-  (versão) e `GET /instance/fetchInstances` (chave). Debug sem chave, sem corpo e sem texto das mensagens.
+  `webhookBaseUrl` (opcional; vazio usa a URL base do app) e o segredo `apiKey` (chave global). Testador:
+  `GET /instance/fetchInstances` (alcance e chave) e, à parte, `GET /` só para a versão (timeout de 5 s; a falha vira
+  "Versão indisponível agora" sem mudar o resultado). A disponibilidade do servidor (`isWhatsAppWebAvailable`, cache de
+  30 s) também usa o `fetchInstances` (5 s). O `GET /` da Evolution 2.3.8 consulta `web.whatsapp.com` a cada chamada (sem
+  timeout) e trava quando essa consulta externa demora, mesmo com o servidor no ar: nunca use como teste de alcance.
+  Debug sem chave, sem corpo e sem texto das mensagens.
 - **Instâncias** (`whatsapp_web_instances`, `src/lib/db/models/WhatsAppWebInstance.ts`): `rotulo`, `evolutionName`
   (`zt_{_id}`, único no servidor), `ativo`, `removidaEm` (exclusão lógica), `webhookSecret` (cifrado), `state`,
   `numero`/perfil, `qr`, `qrLimitReached`, `conflito`, `confirmacaoLeitura`, `digitando`, `respostaCelular` (R4) e

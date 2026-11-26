@@ -2,8 +2,10 @@ import { loggerFor } from "@/lib/logger"
 import { evolution, EvolutionError, evolutionTarget } from "./client"
 
 /**
- * O servidor do WhatsApp Web está configurado e no ar? Consulta barata (`GET /`, 5 s) com cache de 30 s por processo,
- * usada pela lista de instâncias (que nunca falha por causa do servidor) e pelas ações que precisam dele.
+ * O servidor do WhatsApp Web está configurado e no ar? Consulta barata e local da Evolution (`GET /instance/fetchInstances`,
+ * 5 s) com cache de 30 s por processo, usada pela lista de instâncias (que nunca falha por causa do servidor) e pelas ações
+ * que precisam dele. Não usa o `GET /`: na 2.3.8 ele consulta `web.whatsapp.com` a cada chamada e trava quando essa
+ * consulta externa demora, mesmo com a Evolution no ar.
  */
 
 const TTL_MS = 30_000
@@ -14,7 +16,7 @@ export async function isWhatsAppWebAvailable(now = Date.now()): Promise<boolean>
     let ok = false
     try {
         const target = await evolutionTarget()
-        await evolution.info({ target, timeoutMs: 5_000 })
+        await evolution.fetchInstances({ target, timeoutMs: 5_000 })
         ok = true
     } catch (error) {
         loggerFor({}).warn({ code: error instanceof EvolutionError ? error.code : "UNKNOWN" }, "[whatsapp-web] Servidor indisponível")

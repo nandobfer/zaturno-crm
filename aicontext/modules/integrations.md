@@ -703,8 +703,9 @@ A página `/administracao/integracoes/meta` usa abas (`MetaEditorForm` em
 Integração global `evolution` (`integrations.evolution.view`/`edit`, edição sensível, sem explorar API), pela página
 padrão (`DefaultIntegrationSections`, com teste, debug e logs). Campos: "Endereço do servidor" (`serverUrl`,
 obrigatório), "Endereço do Zaturno para a Evolution" (`webhookBaseUrl`, só a origem; vazio usa o endereço público do
-Zaturno) e o segredo "Chave global" (`apiKey`). Sem variável de ambiente. O teste confere `GET /` ("Evolution API
-{versão} no ar") e `GET /instance/fetchInstances` (chave válida) e mostra quantas instâncias há por empresa. A
+Zaturno) e o segredo "Chave global" (`apiKey`). Sem variável de ambiente. O teste confere `GET /instance/fetchInstances` (alcance e
+chave válida), lê a versão no `GET /` com timeout de 5 s (sem reprovar o teste: esse `GET /` consulta o WhatsApp Web e
+pode travar com o servidor no ar; ver `whatsapp.md`) e mostra quantas instâncias há por empresa. A
 instância de cada empresa fica em Configurações › WhatsApp › WhatsApp Web; regras em `whatsapp.md`. O agendador
 retoma a sincronização do histórico a cada tick (`resumeHistorySyncs`).
 
