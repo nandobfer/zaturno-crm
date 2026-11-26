@@ -28,10 +28,12 @@ interface AssistantSessionsPanelProps {
     onOpen: (id: string) => void
     onNew: () => void
     onClose: () => void
+    /** Conversa excluída: a aba dela sai na hora (sem esperar a limpeza, que disputaria com o DELETE). */
+    onDeleted?: (id: string) => void
 }
 
 /** Todas as conversas (cópia de `OpexSessionsPanel`): busca, arquivadas, renomear, arquivar e excluir. */
-export function AssistantSessionsPanel({ displayName, activeId, onOpen, onNew, onClose }: AssistantSessionsPanelProps) {
+export function AssistantSessionsPanel({ displayName, activeId, onOpen, onNew, onClose, onDeleted }: AssistantSessionsPanelProps) {
     const query = useAssistantSessions()
     const [search, setSearch] = useState("")
     const [showArchived, setShowArchived] = useState(false)
@@ -100,7 +102,7 @@ export function AssistantSessionsPanel({ displayName, activeId, onOpen, onNew, o
                 confirmLabel="Excluir"
                 variant="destructive"
                 onConfirm={() => {
-                    if (deleting) remove.mutate(deleting.id)
+                    if (deleting) remove.mutate(deleting.id, { onSuccess: (_result, id) => onDeleted?.(id) })
                     setDeleting(null)
                 }}
             />

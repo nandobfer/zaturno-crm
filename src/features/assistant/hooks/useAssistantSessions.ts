@@ -25,8 +25,13 @@ export function useAssistantStatus(enabled = true) {
     return useQuery({ queryKey: assistantKeys.status(), queryFn: async () => (await api.get<{ data: AssistantStatusDto }>("/assistant/status")).data.data, staleTime: 60_000, enabled })
 }
 
+/** Busca da lista no servidor (usada pela query e pela verificação das abas, que não pode ser cancelada pelo cache). */
+export async function fetchAssistantSessions(): Promise<AssistantSessionDto[]> {
+    return (await api.get<{ data: AssistantSessionDto[] }>("/assistant/sessions")).data.data
+}
+
 export function useAssistantSessions(enabled = true) {
-    return useQuery({ queryKey: assistantKeys.sessions(), queryFn: async () => (await api.get<{ data: AssistantSessionDto[] }>("/assistant/sessions")).data.data, staleTime: 30_000, enabled })
+    return useQuery({ queryKey: assistantKeys.sessions(), queryFn: fetchAssistantSessions, staleTime: 30_000, enabled })
 }
 
 export function useAssistantSession(id: string | null) {
@@ -86,6 +91,8 @@ export function useDeleteAssistantSession() {
             toast.error(friendlyError(apiErrorCode(error)))
         },
         onSuccess: () => toast.success("Conversa excluída"),
+        // Uma busca da lista que correu junto com o DELETE pode ter reposto a conversa: o estado final vem do servidor.
+        onSettled: () => void queryClient.invalidateQueries({ queryKey: assistantKeys.sessions() }),
     })
 }
 

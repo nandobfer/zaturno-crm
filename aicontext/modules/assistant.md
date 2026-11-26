@@ -300,8 +300,12 @@ conexão de quem pediu:
     com o chat aberto); fechar a aba não exclui a conversa. `openAssistantTab(id)` (`useAssistantTabs.ts`) abre uma
     aba de fora do painel (ex.: a sessão do guia, com o chat fechado) e as instâncias montadas recebem na hora;
   - **limpeza das abas** (conversa excluída aqui ou em outra aba, guia desativado/arquivado): uma aba cuja conversa
-    não está na lista em cache **só sai depois de uma busca nova da lista** (`verify` = `refetch` da `AssistantPanel`,
-    uma vez por id) confirmar que ela não existe; se a busca falhar, nenhuma aba sai. A lista em cache nunca fecha aba
+    não está na lista em cache **só sai depois de uma busca nova da lista** (`verify` da `AssistantPanel`: busca direta
+    no servidor por `fetchAssistantSessions`, fora da query, para um cancelamento do cache por renomear/arquivar/excluir
+    não devolver a lista velha como resposta; uma vez por id) confirmar que ela não existe; se a busca falhar, nenhuma
+    aba sai. Excluir pela lista fecha a aba da conversa no sucesso do DELETE (`onDeleted`), sem depender da limpeza, e
+    a exclusão rebusca a lista ao terminar (`onSettled`), para uma busca que correu junto com o DELETE não repor a
+    conversa excluída. A lista em cache nunca fecha aba
     sozinha: com o chat aberto em outra aba do navegador, a outra aba não conhece a conversa recém-criada aqui e, antes
     da correção (ZC-55 reaberta), fechava a aba nova e voltava para a anterior;
   - lista com busca (fuse.js), arquivadas, renomear e excluir com confirmação; "Nova conversa" não perde a

@@ -18,13 +18,14 @@ const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   post: vi.fn(),
   fetch: vi.fn(),
+  del: vi.fn(),
 }))
 
 vi.mock('framer-motion', async () => (await import('../../helpers/framer-motion')).framerMotionMock())
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/inicio', useSearchParams: () => new URLSearchParams() }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 vi.mock('@/features/assistant/components/AssistantMark', () => ({ AssistantMark: () => null }))
-vi.mock('@/lib/api', () => ({ api: { get: mocks.get, post: mocks.post, patch: vi.fn(), delete: vi.fn() }, apiErrorCode: () => null }))
+vi.mock('@/lib/api', () => ({ api: { get: mocks.get, post: mocks.post, patch: vi.fn(), delete: mocks.del }, apiErrorCode: () => null }))
 
 import { ASSISTANT_TABS_STORAGE_KEY } from '@/features/assistant/constants'
 import { AssistantPanel } from '@/features/assistant/components/AssistantPanel'
@@ -54,8 +55,7 @@ function streamOf(lines: unknown[]) {
 }
 
 /** Uma "aba do navegador": painel com o próprio cache, já carregado com a lista que ela conhecia. */
-function browserTab(cached: AssistantSessionDto[], testId: string) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+function browserTab(cached: AssistantSessionDto[], testId: string, client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })) {
   client.setQueryData(['assistant', 'sessions'], cached)
   return (
     <div data-testid={testId}>
@@ -83,6 +83,7 @@ beforeEach(() => {
     return { data: { data: created } }
   })
   mocks.fetch.mockReset().mockImplementation(async () => streamOf([{ type: 'turn-end', status: 'complete', errorCode: null }]))
+  mocks.del.mockReset()
   vi.stubGlobal('fetch', mocks.fetch)
 })
 
@@ -130,6 +131,51 @@ describe('abas do chat com o chat aberto em duas abas do navegador', () => {
     fireEvent.click(await a.findByText('Nova conversa', { selector: 'span' }))
     await act(async () => undefined)
     await waitFor(() => expect(stored()).toEqual({ open: ['c1', 'x'], active: 'x' }))
+    await act(async () => undefined)
+    expect(stored()).toEqual({ open: ['c1', 'x'], active: 'x' })
+  })
+
+  it('excluir pela lista a conversa aberta em aba: a aba sai e a conversa não volta, mesmo com a lista buscada durante o DELETE', async () => {
+    mocks.server = [session('x', 'Nova conversa'), session('c1', 'Investigação de leads')]
+    window.localStorage.setItem(ASSISTANT_TABS_STORAGE_KEY, JSON.stringify({ open: ['c1', 'x'], active: 'x' }))
+    let finishDelete: () => void = () => undefined
+    mocks.del.mockImplementation(() => new Promise((done) => (finishDelete = () => {
+      mocks.server = mocks.server.filter((item) => item.id !== 'x')
+      done({ data: { data: { id: 'x' } } })
+    })))
+    render(browserTab([...mocks.server], 'aba-a'))
+    const a = within(screen.getByTestId('aba-a'))
+    fireEvent.click(a.getByRole('button', { name: 'Ver conversas' }))
+    fireEvent.click((await a.findAllByRole('button', { name: 'Excluir' }))[0])
+    const confirm = await screen.findByRole('alertdialog')
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Excluir' }))
+    // DELETE em andamento: a lista buscada agora ainda traz a conversa.
+    await act(async () => undefined)
+    expect(mocks.del).toHaveBeenCalledWith('/assistant/sessions/x')
+    await waitFor(() => expect(mocks.get.mock.calls.some(([url]) => url === '/assistant/sessions')).toBe(true))
+    await act(async () => finishDelete())
+    await act(async () => undefined)
+    await waitFor(() => expect(stored()).toEqual({ open: ['c1'], active: 'c1' }))
+    await waitFor(() => expect(a.queryByText('Nova conversa', { selector: 'span' })).toBeNull())
+  })
+
+  it('cancelar a lista em cache (renomear/arquivar/excluir) durante a verificação não fecha a aba nova com a lista velha', async () => {
+    mocks.server = [session('x', 'Nova conversa'), session('c1', 'Investigação de leads')]
+    window.localStorage.setItem(ASSISTANT_TABS_STORAGE_KEY, JSON.stringify({ open: ['c1', 'x'], active: 'x' }))
+    const pending: Array<() => void> = []
+    mocks.get.mockImplementation((url: string) => {
+      if (url === '/assistant/sessions') return new Promise((done) => pending.push(() => done({ data: { data: [...mocks.server] } })))
+      if (url === '/assistant/status') return Promise.resolve({ data: { data: {} } })
+      return Promise.resolve({ data: { data: { session: mocks.server.find((item) => url.endsWith(item.id)), messages: [] } } })
+    })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    render(browserTab([session('c1', 'Investigação de leads')], 'aba-b', client))
+    await waitFor(() => expect(pending.length).toBeGreaterThan(0))
+    // Uma mutação otimista cancela as buscas da lista no meio da verificação.
+    await act(async () => client.cancelQueries({ queryKey: ['assistant', 'sessions'] }))
+    await act(async () => undefined)
+    expect(stored()).toEqual({ open: ['c1', 'x'], active: 'x' })
+    await act(async () => pending.splice(0).forEach((resolve) => resolve()))
     await act(async () => undefined)
     expect(stored()).toEqual({ open: ['c1', 'x'], active: 'x' })
   })

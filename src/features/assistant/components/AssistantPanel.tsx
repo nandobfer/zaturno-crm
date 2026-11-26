@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
-import { useAssistantSessions } from "../hooks/useAssistantSessions"
+import { useQueryClient } from "@tanstack/react-query"
+import { assistantKeys, fetchAssistantSessions, useAssistantSessions } from "../hooks/useAssistantSessions"
 import { ASSISTANT_DRAFT_TAB, useAssistantTabs } from "../hooks/useAssistantTabs"
 import { AssistantChat } from "./chat/AssistantChat"
 import { AssistantDraftChat } from "./chat/AssistantDraftChat"
@@ -26,9 +27,15 @@ export interface AssistantPanelProps {
 /** Conteúdo do chat (cópia do `AgentChatPanel` do Agente Opex): cabeçalho, abas, lista de conversas e o chat ativo. */
 export function AssistantPanel({ displayName, canConfigure, slug, unavailableReason, maximized, onToggleMaximize, onClose }: AssistantPanelProps) {
     const sessions = useAssistantSessions()
-    const { refetch } = sessions
-    // A lista em cache pode estar velha (aba aberta em outra aba do navegador): a limpeza das abas confirma com uma busca nova.
-    const verify = useCallback(() => refetch().then((result) => (result.isError ? undefined : result.data)), [refetch])
+    const queryClient = useQueryClient()
+    // A lista em cache pode estar velha (aba aberta em outra aba do navegador): a limpeza das abas confirma com uma busca
+    // direta no servidor — fora da query, para um cancelamento do cache (renomear, arquivar, excluir) não devolver a lista
+    // velha como se fosse a resposta. Depois, a query se atualiza sozinha.
+    const verify = useCallback(async () => {
+        const list = await fetchAssistantSessions()
+        void queryClient.invalidateQueries({ queryKey: assistantKeys.sessions() })
+        return list
+    }, [queryClient])
     const { tabs, ready, open, close, activate, startDraft } = useAssistantTabs(sessions.data, verify)
     const [listOpen, setListOpen] = useState(false)
     const [handoff, setHandoff] = useState<{ sessionId: string; text: string } | null>(null)
@@ -99,6 +106,7 @@ export function AssistantPanel({ displayName, canConfigure, slug, unavailableRea
                             displayName={displayName}
                             activeId={active}
                             onOpen={openFromList}
+                            onDeleted={close}
                             onNew={newSession}
                             onClose={() => setListOpen(false)}
                         />

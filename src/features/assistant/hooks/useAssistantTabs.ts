@@ -85,12 +85,15 @@ export function useAssistantTabs(sessions: readonly AssistantSessionDto[] | unde
     }, [known, tabs, setTabs])
 
     const open = useCallback((id: string) => setTabs(withTabOpened(tabs, id)), [tabs, setTabs])
+    // Lê as abas atuais (não as da closure): também é chamada no fim de uma exclusão, depois de outras mudanças.
     const close = useCallback(
         (id: string) => {
-            const rest = tabs.open.filter((item) => item !== id)
-            setTabs({ open: rest, active: tabs.active === id ? (rest.at(-1) ?? null) : tabs.active })
+            const current = readTabs()
+            if (!current.open.includes(id) && current.active !== id) return
+            const rest = current.open.filter((item) => item !== id)
+            setTabs({ open: rest, active: current.active === id ? (rest.at(-1) ?? null) : current.active })
         },
-        [tabs, setTabs],
+        [setTabs],
     )
     const activate = useCallback((id: string) => setTabs({ ...tabs, active: id }), [tabs, setTabs])
     const startDraft = useCallback(() => setTabs({ ...tabs, active: ASSISTANT_DRAFT_TAB }), [tabs, setTabs])
