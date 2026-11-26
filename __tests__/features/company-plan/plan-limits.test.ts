@@ -238,7 +238,9 @@ describe('Meu plano', () => {
     mocks.clients.mockResolvedValue(4)
     await consumeQuota(COMPANY, [{ feature: 'cotacoes_mes', n: 2 }], { now: new Date('2026-11-10T00:00:00Z') })
     const overview = await getCompanyPlanOverview(COMPANY, new Date('2026-11-10T00:00:00Z'))
-    expect(overview.uso.map((item) => item.feature)).toEqual(['usuarios', 'clientes', 'filiais', 'numeros_whatsapp', 'instancias_whatsapp_web', 'cotacoes_mes', 'campanhas_mes', 'destinatarios_mes', 'agente_conversas_mes', 'agente_conversas_dia', 'gasto_whatsapp_mes'])
+    expect(overview.uso.map((item) => item.feature)).toEqual(['usuarios', 'clientes', 'filiais', 'numeros_whatsapp', 'instancias_whatsapp_web', 'cotacoes_mes', 'campanhas_mes', 'destinatarios_mes', 'agente_conversas_mes', 'agente_conversas_dia', 'gasto_whatsapp_mes', 'garimpeiro_empresas_dia', 'garimpeiro_empresas_semana', 'garimpeiro_empresas_mes', 'garimpeiro_execucoes_dia', 'garimpeiro_execucoes_semana', 'garimpeiro_execucoes_mes'])
+    // ZC-50: a janela semanal é de 7 dias desde a entrada no plano.
+    expect(overview.uso.find((item) => item.feature === 'garimpeiro_execucoes_semana')).toMatchObject({ janela: { inicio: '2026-11-08T12:00:00.000Z', fim: '2026-11-15T12:00:00.000Z' } })
     // ZC-45: o gasto com WhatsApp entra no Meu plano com o consumo do ciclo em R$ (sem limite declarado = ilimitado).
     expect(overview.uso.find((item) => item.feature === 'gasto_whatsapp_mes')).toMatchObject({ limite: null, usado: 12.5, janela: { inicio: '2026-11-01T12:00:00.000Z' } })
     expect(overview.uso.find((item) => item.feature === 'clientes')).toMatchObject({ limite: 10, usado: 4, janela: null })
@@ -247,5 +249,29 @@ describe('Meu plano', () => {
     // ZC-47: plano sem a feature de instâncias de WhatsApp Web = sem limite (não bloqueia), contadas ao vivo.
     expect(overview.uso.find((item) => item.feature === 'instancias_whatsapp_web')).toMatchObject({ limite: null, usado: 0, janela: null })
     expect(overview.ciclo).toEqual({ inicio: '2026-11-01T12:00:00.000Z', fim: '2026-12-01T12:00:00.000Z' })
+  })
+})
+
+describe('limites do Agente Garimpeiro (ZC-50)', () => {
+  it('execuções por dia, semana e mês consomem juntas; a primeira em 100% bloqueia e devolve as já reservadas', async () => {
+    mocks.plan = lua([
+      { rotulo: '5/dia', feature: 'garimpeiro_execucoes_dia', valor: 5 },
+      { rotulo: '2/semana', feature: 'garimpeiro_execucoes_semana', valor: 2 },
+      { rotulo: 'Ilimitado/mês', feature: 'garimpeiro_execucoes_mes', valor: null },
+    ])
+    const items = [
+      { feature: 'garimpeiro_execucoes_dia' as const, n: 1 },
+      { feature: 'garimpeiro_execucoes_semana' as const, n: 1 },
+      { feature: 'garimpeiro_execucoes_mes' as const, n: 1 },
+    ]
+    // Dois dias diferentes na mesma semana.
+    await consumeQuota(COMPANY, items, { now: new Date('2026-11-02T13:00:00Z') })
+    await consumeQuota(COMPANY, items, { now: new Date('2026-11-04T13:00:00Z') })
+    await expect(consumeQuota(COMPANY, items, { now: new Date('2026-11-06T13:00:00Z') })).rejects.toMatchObject({ code: 'PLAN_LIMIT_REACHED', details: expect.objectContaining({ feature: 'garimpeiro_execucoes_semana' }) })
+    // O diário reservado no turno recusado foi devolvido.
+    const diaRecusado = mocks.usage.find((doc) => doc.feature === 'garimpeiro_execucoes_dia' && doc.inicio.toISOString() === '2026-11-06T12:00:00.000Z')
+    expect(diaRecusado?.total ?? 0).toBe(0)
+    // A semana vira 7 dias depois da entrada: volta a ter saldo.
+    await expect(consumeQuota(COMPANY, items, { now: new Date('2026-11-08T12:00:00Z') })).resolves.toMatchObject({ items: expect.any(Array) })
   })
 })

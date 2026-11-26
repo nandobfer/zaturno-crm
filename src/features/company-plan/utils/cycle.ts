@@ -4,7 +4,7 @@
  *
  * - Janelas mensais sempre contadas a partir da entrada (`desde`), nunca encadeadas: quem entrou no dia 31 vira no
  *   último dia dos meses curtos e volta ao dia 31 nos meses longos.
- * - Janela diária: blocos de 24 h a partir do horário de entrada.
+ * - Janela diária: blocos de 24 h a partir do horário de entrada; semanal: blocos de 7 dias, do mesmo jeito.
  * - Vigência: 1 mês (mensal) ou 1 ano (anual) desde a entrada, renovando em sequência.
  */
 
@@ -51,11 +51,20 @@ export function monthlyWindow(desde: Date, now: Date): PlanWindow {
     return monthsWindow(desde, now, 1)
 }
 
+function fixedWindow(desde: Date, now: Date, size: number): PlanWindow {
+    const start = desde.getTime()
+    const k = Math.max(0, Math.floor((now.getTime() - start) / size))
+    return { inicio: new Date(start + k * size), fim: new Date(start + (k + 1) * size) }
+}
+
 /** Janela de 24 h atual (limite "por dia"). */
 export function dailyWindow(desde: Date, now: Date): PlanWindow {
-    const start = desde.getTime()
-    const k = Math.max(0, Math.floor((now.getTime() - start) / DAY_MS))
-    return { inicio: new Date(start + k * DAY_MS), fim: new Date(start + (k + 1) * DAY_MS) }
+    return fixedWindow(desde, now, DAY_MS)
+}
+
+/** Janela de 7 dias atual (limite "por semana", ZC-50), em blocos de 7 × 24 h desde a entrada no plano. */
+export function weeklyWindow(desde: Date, now: Date): PlanWindow {
+    return fixedWindow(desde, now, 7 * DAY_MS)
 }
 
 /** Vigência atual: o mês (mensal) ou o ano (anual) contado desde a entrada que contém `now`. */

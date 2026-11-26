@@ -1,5 +1,5 @@
 import { engramindCodeOf, type EngramindClient } from "@engramind/client/server"
-import { AGENT_SLUG, ASSISTANT_AGENT_SLUG, agentOfChannel } from "../constants"
+import { AGENT_SLUG, ASSISTANT_AGENT_SLUG, GARIMPEIRO_AGENT_SLUG, agentOfChannel } from "../constants"
 import { engramindAppClient } from "./client"
 import { notConfigured } from "./errors"
 import { engramindLog, messageOf } from "./shared"
@@ -71,7 +71,7 @@ export async function ensureChannel(slug: string, label: ChannelLabel, options: 
     if (!options.force && done().has(slug)) return "exists"
     const client = options.client ?? (await engramindAppClient())
     if (!client) throw notConfigured()
-    const { channelCreated } = await ensureSubscription(client, slug, "inject", owner === "assistente" ? ASSISTANT_AGENT_SLUG : AGENT_SLUG)
+    const { channelCreated } = await ensureSubscription(client, slug, "inject", owner === "assistente" ? ASSISTANT_AGENT_SLUG : owner === "garimpeiro" ? GARIMPEIRO_AGENT_SLUG : AGENT_SLUG)
     const result = await tidyChannel(client, slug, label.name, label.description, channelCreated)
     done().add(slug)
     return result

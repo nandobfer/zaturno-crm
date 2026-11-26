@@ -24,6 +24,9 @@
 import type { PermissionKey } from "@/lib/permissions/catalog"
 import { PUBLIC_API_SPEC_PATH } from "@/lib/public-api/paths"
 import type { Schedule } from "./schedule"
+import { GARIMPEIRO_JOB_ID } from "@/features/garimpeiro/constants"
+
+export { GARIMPEIRO_JOB_ID }
 
 /** Tamanho do painel dos guias de primeiros passos (ZC-24), configurável na integração Guias. */
 export const GUIDE_WINDOW = {
@@ -58,6 +61,7 @@ export const INTEGRATION_IDS = [
     "landing",
     "guides",
     "pagamentos",
+    "exa",
 ] as const
 
 export type IntegrationId = (typeof INTEGRATION_IDS)[number]
@@ -361,6 +365,15 @@ export const DEFAULT_CRON_JOBS: CronJobConfig[] = [
         label: "Continuar a sincronização do histórico do WhatsApp Web",
         kind: "internal",
         schedule: { type: "interval", minutes: 1 },
+        enabled: true,
+    },
+    {
+        // Agente Garimpeiro (ZC-50): enfileira um turno por empresa ligada. Espelhada na aba global (Integrações ›
+        // Inteligência artificial › Agente Garimpeiro), que edita ESTA rotina. Com o global desligado, responde o motivo.
+        id: GARIMPEIRO_JOB_ID,
+        label: "Prospectar empresas (Agente Garimpeiro)",
+        kind: "internal",
+        schedule: { type: "interval", minutes: 30 },
         enabled: true,
     },
 ]
@@ -687,6 +700,17 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
         secretFields: [],
     },
     {
+        id: "exa",
+        name: "Exa.ai",
+        description: "Motor de busca na web do Agente Garimpeiro (prospecção de empresas)",
+        defaultEnvironment: "externo",
+        viewKey: "integrations.exa.view",
+        editKey: "integrations.exa.edit",
+        streamsDebugOverPusher: true,
+        publicFields: [],
+        secretFields: [{ key: "apiKey", label: "API key", description: "Chave do Exa.ai (dashboard.exa.ai › API Keys)", env: ["EXA_API_KEY"], required: true }],
+    },
+    {
         id: "ai",
         name: "Inteligência artificial",
         description: "Provedores de IA e os usos do CRM: Agente Atendente e Resumo",
@@ -849,6 +873,7 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
             { key: "webhookSecret", label: "Segredo do webhook", description: "Gravado pela configuração automática", managed: true },
             { key: "agentToken", label: "Token do Agente Atendente", description: "Gravado pela configuração automática", managed: true },
             { key: "assistantAgentToken", label: "Token do Agente Assistente", description: "Gravado pela configuração automática", managed: true },
+            { key: "garimpeiroAgentToken", label: "Token do Agente Garimpeiro", description: "Gravado pela configuração automática", managed: true },
         ],
     },
     {

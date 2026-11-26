@@ -16,7 +16,7 @@ import { KEY_RING_INTEGRATION_IDS } from '@/lib/integrations/key-ring'
 
 describe('catálogo de integrações do CRM', () => {
   it('traz exatamente as integrações ativas do CRM (cópia do Smart Desk)', () => {
-    expect([...INTEGRATION_IDS]).toEqual(['auth', 'pusher', 'smtp', 'storage_s3', 'crm_api', 'crons', 'cep', 'ai', 'ai_gemini', 'ai_openai', 'ai_anthropic', 'ai_opencode_go', 'ai_deepseek', 'ai_command_code', 'ai_vercel_gateway', 'ai_jev', 'atendimento', 'engramind', 'tema', 'meta', 'evolution', 'planos', 'termos', 'landing', 'guides', 'pagamentos'])
+    expect([...INTEGRATION_IDS]).toEqual(['auth', 'pusher', 'smtp', 'storage_s3', 'crm_api', 'crons', 'cep', 'ai', 'ai_gemini', 'ai_openai', 'ai_anthropic', 'ai_opencode_go', 'ai_deepseek', 'ai_command_code', 'ai_vercel_gateway', 'ai_jev', 'atendimento', 'engramind', 'tema', 'meta', 'evolution', 'planos', 'termos', 'landing', 'guides', 'pagamentos', 'exa'])
     // "Agentes" saiu de "Em desenvolvimento": virou a integração "Inteligência artificial" (Agente Vendedor).
     expect(IN_DEVELOPMENT_INTEGRATIONS.map((item) => item.id)).toEqual([])
   })
@@ -45,6 +45,7 @@ describe('catálogo de integrações do CRM', () => {
       ['webhookSecret', true],
       ['agentToken', true],
       ['assistantAgentToken', true],
+      ['garimpeiroAgentToken', true],
     ])
     expect(def.secretFields.find((field) => field.key === 'appToken')?.env).toEqual(['ENGRAMIND_APP_TOKEN'])
     expect([def.viewKey, def.editKey, def.exploreKey]).toEqual(['integrations.engramind.view', 'integrations.engramind.edit', 'integrations.engramind.explore'])
@@ -88,12 +89,12 @@ describe('catálogo de integrações do CRM', () => {
   })
 
   it('na página de IA, "Provedores" é a primeira aba (e a padrão)', () => {
-    expect([...AI_TABS]).toEqual(['provedores', 'agente-vendedor', 'agente-classificador', 'assistente', 'resumo', 'transcricao', 'leitura-documentos'])
+    expect([...AI_TABS]).toEqual(['provedores', 'agente-vendedor', 'agente-classificador', 'agente-garimpeiro', 'assistente', 'resumo', 'transcricao', 'leitura-documentos'])
   })
 
-  it('cada integração tem visualizar, editar e explorar no catálogo, exigindo a visualização (Tema, Evolution API, Planos, Termos, Landing Page, Guias e Pagamentos não têm API para explorar)', () => {
+  it('cada integração tem visualizar, editar e explorar no catálogo, exigindo a visualização (Tema, Evolution API, Planos, Termos, Landing Page, Guias, Pagamentos e Exa.ai não têm API para explorar)', () => {
     for (const def of INTEGRATIONS) {
-      if (['tema', 'evolution', 'planos', 'termos', 'landing', 'guides', 'pagamentos'].includes(def.id)) expect(def.exploreKey).toBeUndefined()
+      if (['tema', 'evolution', 'planos', 'termos', 'landing', 'guides', 'pagamentos', 'exa'].includes(def.id)) expect(def.exploreKey).toBeUndefined()
       else expect(def.exploreKey, def.id).toMatch(/^integrations\.[a-z0-9_]+\.explore$/)
       for (const key of [def.viewKey, def.editKey, def.exploreKey].filter((key) => key !== undefined)) expect(catalog.isKnownKey(key), key).toBe(true)
       expect(catalog.requiredViewFor(def.editKey)).toBe(def.viewKey)

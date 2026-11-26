@@ -1,6 +1,6 @@
 "use client"
 
-import { Bot, CalendarOff, MessageSquare, MoreHorizontal, UserX } from "lucide-react"
+import { Ban, Bot, CalendarOff, MessageSquare, MoreHorizontal, UserX } from "lucide-react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
 import { isOpenStage } from "../board"
@@ -63,9 +63,33 @@ export function LeadChatButton({ conversationId, onOpenChat }: { conversationId:
     )
 }
 
-/** Menu "Mais ações" (hoje: Marcar como perdido, só para leads em andamento). */
-export function LeadMoreActions({ etapa, canMarkLost, onMarkLost }: { etapa: LeadStage; canMarkLost: boolean; onMarkLost: () => void }) {
-    if (!canMarkLost || !isOpenStage(etapa)) return null
+/** Motivo da desqualificação de um lead do Agente Garimpeiro (card, linha e ficha). */
+export function DisqualifiedBadge({ texto, className }: { texto: string; className?: string }) {
+    return (
+        <span className={cn("inline-flex max-w-full items-center gap-1 rounded border border-danger/40 bg-danger/5 px-1.5 py-0.5 text-[10px] text-danger", className)} title={`Desqualificado: ${texto}`} data-testid="disqualified-badge">
+            <Ban className="h-3 w-3 shrink-0" aria-hidden /> <span className="truncate">{texto}</span>
+        </span>
+    )
+}
+
+/** Lead do Agente Garimpeiro (ZC-50) que ainda pode ser desqualificado. */
+export const canBeDisqualified = (lead: { garimpagem?: { desqualificacao: unknown } | null }) => Boolean(lead.garimpagem && !lead.garimpagem.desqualificacao)
+
+/** Menu "Mais ações": Marcar como perdido (leads em andamento) e Desqualificar (leads do Agente Garimpeiro). */
+export function LeadMoreActions({
+    etapa,
+    canMarkLost,
+    onMarkLost,
+    onDisqualify,
+}: {
+    etapa: LeadStage
+    canMarkLost: boolean
+    onMarkLost: () => void
+    /** Presente só quando o lead é garimpado, não desqualificado e a pessoa pode desqualificar. */
+    onDisqualify?: () => void
+}) {
+    const lost = canMarkLost && isOpenStage(etapa)
+    if (!lost && !onDisqualify) return null
     return (
         <span {...stop}>
             <DropdownMenu>
@@ -73,7 +97,8 @@ export function LeadMoreActions({ etapa, canMarkLost, onMarkLost }: { etapa: Lea
                     <MoreHorizontal className="h-3.5 w-3.5" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                    <DropdownMenuItem onSelect={onMarkLost}>Marcar como perdido</DropdownMenuItem>
+                    {lost && <DropdownMenuItem onSelect={onMarkLost}>Marcar como perdido</DropdownMenuItem>}
+                    {onDisqualify && <DropdownMenuItem onSelect={onDisqualify}>Desqualificar</DropdownMenuItem>}
                 </DropdownMenuContent>
             </DropdownMenu>
         </span>

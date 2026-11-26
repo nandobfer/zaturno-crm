@@ -53,6 +53,8 @@ export interface LeadCardDto {
      * valor (ZC-46). Sem cliente, vazio.
      */
     camposFunil: import("@/features/custom-fields/types").CustomFieldValues
+    /** Lead trazido pelo Agente Garimpeiro (ZC-50): só esses mostram "Desqualificar"; ausente nos demais. */
+    garimpagem?: import("@/features/garimpeiro/types").LeadGarimpagemDto | null
 }
 
 /** Linha da visão Lista: o card + o que a lista compara e ordena. */

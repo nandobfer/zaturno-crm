@@ -114,7 +114,7 @@ export const PENDING_ID_PREFIX = "pendente:"
 // O agente `zaturno/agente-assistente` assina o global (exata) e os dois prefixos. O slug nunca muda; o nome de
 // exibição acompanha a configuração do uso de IA `assistant`.
 
-export type EngramindAgentKind = "vendedor" | "assistente"
+export type EngramindAgentKind = "vendedor" | "assistente" | "garimpeiro"
 
 export const ASSISTANT_AGENT_IDENTITY = "agente-assistente"
 export const ASSISTANT_AGENT_SLUG = `${ENGRAMIND_APP}/${ASSISTANT_AGENT_IDENTITY}`
@@ -147,10 +147,57 @@ export function parseAssistantChannel(slug: string | null | undefined): Assistan
     return null
 }
 
+// ── Agente Garimpeiro (ZC-50) ────────────────────────────────────────────────────────────────
+//
+// Rede própria, fora de `zaturno/empresas/*` e de `zaturno/assistente/*` (nenhum outro agente alcança o Garimpeiro):
+// - global: `zaturno/garimpeiro/global` (aprendizados que valem para todas as empresas);
+// - empresa: `zaturno/garimpeiro/empresas/<companyId>` (mercado da empresa, fontes, descartes).
+// O agente `zaturno/agente-garimpeiro` assina o global (exata) e o prefixo das empresas. O slug nunca muda.
+
+export const GARIMPEIRO_AGENT_IDENTITY = "agente-garimpeiro"
+export const GARIMPEIRO_AGENT_SLUG = `${ENGRAMIND_APP}/${GARIMPEIRO_AGENT_IDENTITY}`
+export const GARIMPEIRO_AGENT_NAME = "Agente Garimpeiro"
+export const GARIMPEIRO_AGENT_DESCRIPTION = "Prospecção do Zaturno CRM: busca empresas na web para cada empresa cliente e grava os aprendizados da busca."
+
+export const GARIMPEIRO_GLOBAL_CHANNEL = "zaturno/garimpeiro/global"
+export const GARIMPEIRO_COMPANY_CHANNEL_PREFIX = "zaturno/garimpeiro/empresas/"
+export const GARIMPEIRO_COMPANIES_SUBSCRIPTION_TARGET = `${GARIMPEIRO_COMPANY_CHANNEL_PREFIX}*`
+
+export const garimpeiroCompanyChannel = (companyId: string) => `${GARIMPEIRO_COMPANY_CHANNEL_PREFIX}${assertObjectId(companyId, "companyId")}`
+
+export type GarimpeiroChannelRef = { kind: "global" } | { kind: "empresa"; companyId: string }
+
+/** Slug → global ou empresa do Garimpeiro (outro slug → `null`). */
+export function parseGarimpeiroChannel(slug: string | null | undefined): GarimpeiroChannelRef | null {
+    if (!slug) return null
+    if (slug === GARIMPEIRO_GLOBAL_CHANNEL) return { kind: "global" }
+    if (!slug.startsWith(GARIMPEIRO_COMPANY_CHANNEL_PREFIX)) return null
+    const id = slug.slice(GARIMPEIRO_COMPANY_CHANNEL_PREFIX.length)
+    return OBJECT_ID.test(id) ? { kind: "empresa", companyId: id } : null
+}
+
+/** Seleção de canais de uma leitura do Garimpeiro: nunca vazia e só com o global e o canal da empresa do escopo. */
+export function assertGarimpeiroChannelSelection(channels: readonly string[], companyId: string | null): string[] {
+    if (channels.length === 0) throw new Error("Seleção de canais vazia: informe os canais da leitura")
+    for (const channel of channels) {
+        const ref = parseGarimpeiroChannel(channel)
+        if (!ref) throw new Error(`Canal fora da rede do Agente Garimpeiro: ${channel}`)
+        if (ref.kind === "empresa" && ref.companyId !== companyId) throw new Error("Canal de outra empresa na seleção")
+    }
+    return [...channels]
+}
+
+export const garimpeiroTurnChannels = (companyId: string): string[] => [GARIMPEIRO_GLOBAL_CHANNEL, garimpeiroCompanyChannel(companyId)]
+export const GARIMPEIRO_GLOBAL_CHANNEL_NAME = `${GARIMPEIRO_AGENT_NAME} · global`
+export const GARIMPEIRO_GLOBAL_CHANNEL_DESCRIPTION = "Aprendizados de prospecção que o Agente Garimpeiro usa em todas as empresas do Zaturno CRM."
+export const garimpeiroCompanyChannelName = (companyName: string) => `${GARIMPEIRO_AGENT_NAME} · ${companyName}`.slice(0, 120)
+export const ORIGIN_GARIMPEIRO = { source: "agente-garimpeiro", label: GARIMPEIRO_AGENT_NAME } as const
+
 /** Agente dono do canal (`null` = fora das redes do CRM). */
 export function agentOfChannel(slug: string): EngramindAgentKind | null {
     if (parseMemoryChannel(slug)) return "vendedor"
     if (parseAssistantChannel(slug)) return "assistente"
+    if (parseGarimpeiroChannel(slug)) return "garimpeiro"
     return null
 }
 

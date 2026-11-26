@@ -153,6 +153,19 @@ export function toCard(lead: ILead, cc: CardContext): LeadCardDto {
         ultimaMensagemEm: conversation?.ultimaMensagemEm?.toISOString() ?? null,
         janelaExpiraEm: conversation?.janelaExpiraEm?.toISOString() ?? null,
         camposFunil: client?.campos ?? {},
+        garimpagem: lead.garimpagem
+            ? {
+                  runId: String(lead.garimpagem.runId),
+                  desqualificacao: lead.garimpagem.desqualificacao
+                      ? {
+                            motivoId: String(lead.garimpagem.desqualificacao.motivoId),
+                            texto: lead.garimpagem.desqualificacao.texto,
+                            acao: lead.garimpagem.desqualificacao.acao,
+                            em: new Date(lead.garimpagem.desqualificacao.em).toISOString(),
+                        }
+                      : null,
+              }
+            : null,
     }
 }
 

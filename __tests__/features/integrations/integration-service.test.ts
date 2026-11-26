@@ -35,7 +35,7 @@ vi.mock('@/lib/db/models/Integration', () => {
 vi.mock('@/lib/db/models/IntegrationStatus', () => ({
   IntegrationStatus: { findOne: () => ({ lean: mocks.statusFindOne }), find: () => ({ lean: async () => [] }) },
 }))
-vi.mock('@/lib/db/models/CronJobState', () => ({ CronJobState: { find: () => ({ lean: async () => [] }) } }))
+vi.mock('@/lib/db/models/CronJobState', () => ({ CronJobState: { find: () => ({ lean: async () => [] }), findOne: () => ({ lean: async () => null }) } }))
 vi.mock('@/lib/db/models/IntegrationLog', () => ({ IntegrationLog: {} }))
 vi.mock('@/features/integrations/scheduler/cron-scheduler', () => ({ rescheduleJobs: mocks.rescheduleJobs }))
 
@@ -46,6 +46,7 @@ import {
   IntegrationUpdateError,
   jobsToReschedule,
   listIntegrations,
+  updateCronJob,
   updateIntegration,
 } from '@/features/integrations/services/integration-service'
 
@@ -226,6 +227,36 @@ describe('updateIntegration("crons")', () => {
     })
     await updateIntegration('crons', { publicValues: { schedulerEnabled: false } } as never, actor)
     expect(mocks.rescheduleJobs).not.toHaveBeenCalled()
+  })
+})
+
+describe('updateCronJob (rotina espelhada na aba do Agente Garimpeiro, ZC-50)', () => {
+  const garimpeiro = job({ id: 'garimpeiro-prospectar', label: 'Agente Garimpeiro', kind: 'internal', path: undefined, schedule: { type: 'interval', minutes: 30 } })
+  const savedJobs = (update: { $set: Record<string, unknown> }) => (update.$set['publicValues.jobs'] ?? (update.$set.publicValues as { jobs?: unknown } | undefined)?.jobs) as CronJobConfig[]
+  const stored = () => ({ integrationId: 'crons', environment: 'interno', debugMode: false, publicValues: { schedulerEnabled: true, jobs: [job(), garimpeiro] }, secretValues: {} })
+
+  it('troca só a rotina pedida, grava pela integração Crons e reagenda', async () => {
+    mocks.loadStoredIntegration.mockResolvedValue(stored())
+    await updateCronJob('garimpeiro-prospectar', { schedule: { type: 'interval', minutes: 60 }, enabled: true }, actor)
+    const [, update] = mocks.updateOne.mock.calls[0]
+    const jobs = savedJobs(update)
+    expect(jobs.find((item) => item.id === 'cancel')).toEqual(job())
+    expect(jobs.find((item) => item.id === 'garimpeiro-prospectar')?.schedule).toEqual({ type: 'interval', minutes: 60 })
+    expect(mocks.rescheduleJobs).toHaveBeenCalledWith([expect.objectContaining({ id: 'garimpeiro-prospectar' })])
+  })
+
+  it('desligar numa tela grava enabled: false na única rotina (vale nas duas)', async () => {
+    mocks.loadStoredIntegration.mockResolvedValue(stored())
+    await updateCronJob('garimpeiro-prospectar', { schedule: garimpeiro.schedule, enabled: false }, actor)
+    const [, update] = mocks.updateOne.mock.calls[0]
+    expect(savedJobs(update).find((item) => item.id === 'garimpeiro-prospectar')?.enabled).toBe(false)
+  })
+
+  it('rotina inexistente ou agendamento inválido é recusado sem gravar', async () => {
+    mocks.loadStoredIntegration.mockResolvedValue(stored())
+    await expect(updateCronJob('nao-existe', { schedule: garimpeiro.schedule, enabled: true }, actor)).rejects.toBeInstanceOf(IntegrationUpdateError)
+    await expect(updateCronJob('garimpeiro-prospectar', { schedule: { type: 'interval', minutes: 0 }, enabled: true }, actor)).rejects.toBeInstanceOf(IntegrationUpdateError)
+    expect(mocks.updateOne).not.toHaveBeenCalled()
   })
 })
 

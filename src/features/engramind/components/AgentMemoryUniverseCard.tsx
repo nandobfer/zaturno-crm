@@ -8,7 +8,7 @@ import { Card } from "@/components/zaturno/card"
 import { AnimatedNumber } from "@/components/motion/AnimatedNumber"
 import { fadeUp } from "@/components/motion/presets"
 import { cn } from "@/lib/utils"
-import { AGENT_SLUG, ASSISTANT_AGENT_SLUG, type EngramindAgentKind } from "../constants"
+import { AGENT_SLUG, ASSISTANT_AGENT_SLUG, GARIMPEIRO_AGENT_SLUG, type EngramindAgentKind } from "../constants"
 import type { AgentMemoryScopeRef } from "../display/agent-memory-scope"
 import { useScopeLabels, ZaturnoEngramindProvider } from "./ZaturnoEngramindProvider"
 
@@ -34,7 +34,7 @@ export interface AgentMemoryUniverseCardProps {
     className?: string
 }
 
-const agentSlugOf = (agent: EngramindAgentKind) => (agent === "assistente" ? ASSISTANT_AGENT_SLUG : AGENT_SLUG)
+const agentSlugOf = (agent: EngramindAgentKind) => (agent === "assistente" ? ASSISTANT_AGENT_SLUG : agent === "garimpeiro" ? GARIMPEIRO_AGENT_SLUG : AGENT_SLUG)
 
 /** Memórias ativas (e fixadas) dos canais do escopo, pelo mesmo cache do universo. */
 function useActiveCount(labels: ReadonlyMap<string, unknown>) {

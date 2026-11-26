@@ -1,0 +1,138 @@
+import { Types } from "mongoose"
+import { z } from "zod"
+import { dbConnect } from "@/lib/db"
+import { Client } from "@/lib/db/models/Client"
+import { GarimpeiroReason, type IGarimpeiroReason } from "@/lib/db/models/GarimpeiroReason"
+import { Lead } from "@/lib/db/models/Lead"
+import { DomainError } from "@/lib/auth/company-route"
+import type { CompanyContext } from "@/lib/auth/context"
+import { recordAudit } from "@/lib/audit/record"
+import { generateAi } from "@/lib/ai/generate"
+import { loggerFor } from "@/lib/logger"
+import { fallbackChoices } from "@/features/ai/schemas"
+import { loadAiFeature } from "@/features/ai/server/settings"
+import { userDisplayNames } from "@/features/users/services/user-display-names"
+import { GARIMPEIRO_ACTOR, GARIMPEIRO_REASON_AUDIT_ENTITY, GARIMPEIRO_REASONS_EVENT, REASONS_LIST_MAX, REASON_TEXT_MAX } from "../constants"
+import type { GarimpeiroReasonDto } from "../types"
+import { publishGarimpeiroEvent } from "./events"
+import { assertCanConfigure, assertCanView } from "./settings-service"
+
+/**
+ * Motivos de desqualificação do Agente Garimpeiro (ZC-50): a fonte única que o agente consulta para não trazer empresas
+ * parecidas. Arquivar tira o motivo do prompt mas não devolve as empresas já barradas. A redação e a deduplicação
+ * dos motivos novos rodam depois da resposta (uso "Resumo"); se a IA falhar, fica o texto da pessoa.
+ */
+
+const reasonDto = (reason: IGarimpeiroReason, names: Map<string, string>): GarimpeiroReasonDto => ({
+    id: String(reason._id),
+    texto: reason.texto,
+    textoOriginal: reason.textoOriginal ?? null,
+    origem: reason.origem,
+    autor: reason.autorId === GARIMPEIRO_ACTOR ? "Agente Garimpeiro" : (names.get(reason.autorId) ?? null),
+    criadoEm: new Date(reason.criadoEm).toISOString(),
+    arquivado: reason.arquivado,
+    barradas: reason.barradas ?? 0,
+})
+
+export async function listReasons(ctx: CompanyContext, options: { incluirArquivados?: boolean } = {}): Promise<GarimpeiroReasonDto[]> {
+    assertCanView(ctx)
+    return readReasons(ctx.companyId, options)
+}
+
+/** Motivos ativos para o diálogo "Desqualificar" do funil (a rota exige `funnel.move` ou `funnel.mark_lost`). */
+export const listActiveReasonsForFunnel = (ctx: CompanyContext) => readReasons(ctx.companyId, {})
+
+async function readReasons(companyId: string, options: { incluirArquivados?: boolean }): Promise<GarimpeiroReasonDto[]> {
+    await dbConnect()
+    const ctx = { companyId }
+    const rows = (await GarimpeiroReason.find({ companyId: new Types.ObjectId(ctx.companyId), mescladoEm: null, ...(options.incluirArquivados ? {} : { arquivado: false }) })
+        .sort({ arquivado: 1, criadoEm: -1 })
+        .limit(REASONS_LIST_MAX)
+        .lean()) as IGarimpeiroReason[]
+    const names = await userDisplayNames([...new Set(rows.map((row) => row.autorId).filter((id) => Types.ObjectId.isValid(id)))])
+    return rows.map((row) => reasonDto(row, names))
+}
+
+export async function setReasonArchived(ctx: CompanyContext, reasonId: string, arquivado: boolean): Promise<GarimpeiroReasonDto[]> {
+    await assertCanConfigure(ctx)
+    await dbConnect()
+    if (!Types.ObjectId.isValid(reasonId)) throw new DomainError(404, "Motivo não encontrado", "NOT_FOUND")
+    const reason = (await GarimpeiroReason.findOne({ _id: reasonId, companyId: new Types.ObjectId(ctx.companyId), mescladoEm: null }).lean()) as IGarimpeiroReason | null
+    if (!reason) throw new DomainError(404, "Motivo não encontrado", "NOT_FOUND")
+    if (reason.arquivado !== arquivado) {
+        await GarimpeiroReason.updateOne({ _id: reason._id }, { $set: { arquivado, arquivadoEm: arquivado ? new Date() : null } })
+        await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: GARIMPEIRO_REASON_AUDIT_ENTITY, entidadeId: reasonId, acao: "ATUALIZAR", antes: { arquivado: reason.arquivado }, depois: { arquivado, texto: reason.texto } })
+        await publishGarimpeiroEvent(ctx.companyId, GARIMPEIRO_REASONS_EVENT, {})
+    }
+    return listReasons(ctx, { incluirArquivados: true })
+}
+
+// ── Redação e deduplicação (depois da resposta) ────────────────────────────────────
+
+const refineSchema = z.object({ texto: z.string().trim().min(3).max(REASON_TEXT_MAX), igualA: z.string().nullable() })
+
+export const REFINE_INSTRUCTIONS = `Você organiza os motivos pelos quais uma empresa garimpada foi desqualificada (não serve como cliente).
+Receba o motivo novo escrito por uma pessoa e a lista dos motivos existentes (id e texto).
+- Se o motivo novo tem o MESMO sentido de um existente, responda com o id dele em "igualA".
+- Senão, reescreva o motivo novo como regra curta e geral (até ${REASON_TEXT_MAX} caracteres), em português do Brasil, que sirva para reconhecer empresas parecidas, e responda "igualA": null.
+Responda SOMENTE um JSON: {"texto": "...", "igualA": "<id ou null>"}.`
+
+export function parseRefinement(text: string, existingIds: ReadonlySet<string>): { texto: string; igualA: string | null } | null {
+    const raw = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/```$/, "").trim()
+    try {
+        const parsed = refineSchema.safeParse(JSON.parse(raw))
+        if (!parsed.success) return null
+        return { texto: parsed.data.texto, igualA: parsed.data.igualA && existingIds.has(parsed.data.igualA) ? parsed.data.igualA : null }
+    } catch {
+        return null
+    }
+}
+
+/** Mescla o rascunho num motivo existente: os vínculos (leads e clientes barrados) passam para o existente. */
+async function mergeInto(companyId: string, draft: IGarimpeiroReason, target: IGarimpeiroReason): Promise<void> {
+    const company = new Types.ObjectId(companyId)
+    await Lead.updateMany({ companyId: company, "garimpagem.desqualificacao.motivoId": draft._id }, { $set: { "garimpagem.desqualificacao.motivoId": target._id, "garimpagem.desqualificacao.texto": target.texto } })
+    await Client.updateMany({ companyId: company, "garimpagem.barrada.motivoId": draft._id }, { $set: { "garimpagem.barrada.motivoId": target._id } })
+    await GarimpeiroReason.updateOne({ _id: target._id }, { $inc: { barradas: draft.barradas ?? 0 } })
+    await GarimpeiroReason.updateOne({ _id: draft._id }, { $set: { mescladoEm: new Date(), mescladoNo: target._id } })
+    await recordAudit({ companyId, userId: GARIMPEIRO_ACTOR, authId: GARIMPEIRO_ACTOR, entidade: GARIMPEIRO_REASON_AUDIT_ENTITY, entidadeId: String(draft._id), acao: "ATUALIZAR", antes: { texto: draft.texto }, depois: { mescladoNo: String(target._id), texto: target.texto } })
+}
+
+export async function refineReason(companyId: string, reasonId: string): Promise<"merged" | "rewritten" | "kept"> {
+    const log = loggerFor({ companyId, module: "garimpeiro" })
+    await dbConnect()
+    const draft = (await GarimpeiroReason.findOne({ _id: reasonId, companyId: new Types.ObjectId(companyId), origem: "pessoa", mescladoEm: null }).lean()) as IGarimpeiroReason | null
+    if (!draft) return "kept"
+    const { settings } = await loadAiFeature("summary")
+    if (!settings.enabled || !settings.provider || !settings.model) return "kept"
+    const others = (await GarimpeiroReason.find({ companyId: new Types.ObjectId(companyId), _id: { $ne: draft._id }, arquivado: false, mescladoEm: null }).sort({ criadoEm: -1 }).limit(150).lean()) as IGarimpeiroReason[]
+    const result = await generateAi({
+        provider: settings.provider,
+        model: settings.model,
+        variant: settings.variant,
+        temperature: settings.temperature,
+        maxOutputTokens: settings.maxOutputTokens,
+        fallbacks: fallbackChoices(settings.fallbacks),
+        instructions: REFINE_INSTRUCTIONS,
+        prompt: JSON.stringify({ novo: draft.texto, existentes: others.map((item) => ({ id: String(item._id), texto: item.texto })) }),
+        timeoutMs: 30_000,
+        usage: { feature: "garimpeiro", companyId },
+    })
+    if (!result.ok) {
+        log.warn({ reasonId, err: result.error }, "[garimpeiro] Redação do motivo falhou: fica o texto da pessoa")
+        return "kept"
+    }
+    const refined = parseRefinement(result.text, new Set(others.map((item) => String(item._id))))
+    if (!refined) return "kept"
+    if (refined.igualA) {
+        await mergeInto(companyId, draft, others.find((item) => String(item._id) === refined.igualA)!)
+        await publishGarimpeiroEvent(companyId, GARIMPEIRO_REASONS_EVENT, {})
+        return "merged"
+    }
+    const updated = await GarimpeiroReason.updateOne({ _id: draft._id, origem: "pessoa", mescladoEm: null }, { $set: { texto: refined.texto, textoOriginal: draft.texto, origem: "agente" } })
+    if (!updated.modifiedCount) return "kept"
+    await Lead.updateMany({ companyId: new Types.ObjectId(companyId), "garimpagem.desqualificacao.motivoId": draft._id }, { $set: { "garimpagem.desqualificacao.texto": refined.texto } })
+    await recordAudit({ companyId, userId: GARIMPEIRO_ACTOR, authId: GARIMPEIRO_ACTOR, entidade: GARIMPEIRO_REASON_AUDIT_ENTITY, entidadeId: String(draft._id), acao: "ATUALIZAR", antes: { texto: draft.texto }, depois: { texto: refined.texto, origem: "agente" } })
+    await publishGarimpeiroEvent(companyId, GARIMPEIRO_REASONS_EVENT, {})
+    return "rewritten"
+}

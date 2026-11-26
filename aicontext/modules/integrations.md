@@ -641,6 +641,19 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 Agente Classificador ligado (`classifyAllCompanies`). Usa o mesmo motor no Docker (`instrumentation.ts`)
 e na Vercel (tick do Vercel Cron). O Classificador lê só as compras guardadas (`client_purchases`).
 
+### Rotina do Agente Garimpeiro (ZC-50)
+
+`garimpeiro-prospectar` (interna, a cada 30 min, ligada): enfileira uma execução por empresa com o Agente Garimpeiro
+ligado (`enqueueGarimpeiroCycle`); a fila anda no fim de cada tick do agendador (`pumpGarimpeiroQueue`). Espelhada na aba
+global da IA pelo MESMO `CronJobRow`, gravando por `updateCronJob(jobId, { schedule, enabled })` (troca só o job, valida,
+audita e reagenda; rota `GET/PUT /api/ai/garimpeiro/schedule`). Global desligado: o resultado da rotina mostra o motivo.
+Decisão do dono: roda em VPS, sem variante Vercel. Ver `garimpeiro.md`.
+
+### Exa.ai (motor de busca do Agente Garimpeiro, ZC-50)
+
+Integração `exa` com o segredo `apiKey` (cifrado), teste de conexão (busca mínima) e logs. Consumida só por
+`src/lib/web-search/exa/`, atrás do contrato neutro `src/lib/web-search`.
+
 ### Rotinas da carteira
 
 - `carteira-coberturas` (interna, diária às 00:05, ligada): aplica as coberturas temporárias que começam

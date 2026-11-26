@@ -41,8 +41,24 @@ export interface ILead {
     /** Última troca de responsável; ausente em leads antigos. */
     ultimaAtribuicaoEm?: Date | null
     respondeuEm: Date | null
+    /** Lead trazido pelo Agente Garimpeiro (ZC-50): só esses mostram "Desqualificar". Ausente nos demais. */
+    garimpagem?: ILeadGarimpagem | null
     createdAt?: Date
     updatedAt?: Date
+}
+
+export interface ILeadDisqualification {
+    motivoId: Types.ObjectId
+    texto: string
+    acao: "perdido" | "mover" | "manter"
+    por: string
+    em: Date
+}
+
+export interface ILeadGarimpagem {
+    runId: Types.ObjectId
+    em: Date
+    desqualificacao: ILeadDisqualification | null
 }
 
 const leadSchema = new Schema<ILead>(
@@ -63,6 +79,29 @@ const leadSchema = new Schema<ILead>(
         ultimaMovimentacaoEm: { type: Date, default: Date.now },
         ultimaAtribuicaoEm: { type: Date, default: null },
         respondeuEm: { type: Date, default: null },
+        garimpagem: {
+            type: new Schema<ILeadGarimpagem>(
+                {
+                    runId: { type: Schema.Types.ObjectId, required: true },
+                    em: { type: Date, required: true },
+                    desqualificacao: {
+                        type: new Schema<ILeadDisqualification>(
+                            {
+                                motivoId: { type: Schema.Types.ObjectId, required: true },
+                                texto: { type: String, required: true },
+                                acao: { type: String, enum: ["perdido", "mover", "manter"], required: true },
+                                por: { type: String, required: true },
+                                em: { type: Date, required: true },
+                            },
+                            { _id: false },
+                        ),
+                        default: null,
+                    },
+                },
+                { _id: false },
+            ),
+            default: undefined,
+        },
     },
     { collection: "leads" },
 )
@@ -95,6 +134,8 @@ leadSchema.index({ companyId: 1, filialId: 1, etapa: 1 })
 leadSchema.index({ companyId: 1, responsavelId: 1, etapa: 1 })
 // Relatório por campanha e clientes da campanha: leads criados pelo disparo.
 leadSchema.index({ companyId: 1, campanhaOrigemId: 1 }, { partialFilterExpression: { campanhaOrigemId: { $type: "objectId" } } })
+// Leads desqualificados do Agente Garimpeiro (Configurações › Agente Garimpeiro › Desqualificação).
+leadSchema.index({ companyId: 1, "garimpagem.desqualificacao.em": -1 }, { partialFilterExpression: { "garimpagem.desqualificacao.em": { $type: "date" } } })
 leadSchema.index(
     { companyId: 1, clientId: 1 },
     {

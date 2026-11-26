@@ -19,10 +19,10 @@ export const FUNNEL_COLUMNS_EVENT = "funnel-columns-updated"
  */
 export const OPEN_LEAD_FILTER = { emAndamento: true } as const
 
-export const LEAD_EVENT_TYPES = ["criacao", "etapa", "responsavel", "interesse", "cotacao", "reabertura", "vinculo", "mescla"] as const
+export const LEAD_EVENT_TYPES = ["criacao", "etapa", "responsavel", "interesse", "cotacao", "reabertura", "vinculo", "mescla", "desqualificacao"] as const
 export type LeadEventType = (typeof LEAD_EVENT_TYPES)[number]
 
-export const LEAD_EVENT_PATHS = ["arrastar", "card", "lote", "rodizio", "automatico", "importacao", "inbound", "manual", "vinculo", "campanha", "atendimento"] as const
+export const LEAD_EVENT_PATHS = ["arrastar", "card", "lote", "rodizio", "automatico", "importacao", "inbound", "manual", "vinculo", "campanha", "atendimento", "garimpeiro"] as const
 export type LeadEventPath = (typeof LEAD_EVENT_PATHS)[number]
 
 /** Tamanho máximo da justificativa de movimento manual fora da automação. */

@@ -77,10 +77,17 @@ export async function moveLead(ctx: CompanyContext, leadId: string, input: MoveL
  * ordem, LeadEvent e AuditLog. Usado pela rota de um lead e pelas ações em lote (`caminho: "lote"`,
  * `publish: false` — o lote publica um único evento no fim).
  */
-export async function moveScopedLead(ctx: CompanyContext, lead: ILead, input: LeadMoveInput, options: { publish?: boolean; board?: FunnelBoardDto } = {}): Promise<ILead> {
+export async function moveScopedLead(
+    ctx: CompanyContext,
+    lead: ILead,
+    input: LeadMoveInput,
+    /** `disqualify`: movimento feito pela desqualificação do Agente Garimpeiro (já com o motivo). */
+    options: { publish?: boolean; board?: FunnelBoardDto; disqualify?: boolean } = {},
+): Promise<ILead> {
     const leadId = String(lead._id)
     const board = options.board ?? (await getFunnelBoard(ctx.companyId))
     assertStage(board, input.etapa)
+    if (!options.disqualify) await assertDisqualifyGuard(ctx, lead, input.etapa)
     const result = checkTransition({ from: lead.etapa, to: input.etapa, path: input.caminho, motivoPerda: input.motivoPerda }, board)
     if (!result.ok) throw new DomainError(422, result.message, result.code)
     const required = lead.etapa === input.etapa ? "funnel.move" : result.requires
@@ -120,6 +127,20 @@ export async function moveScopedLead(ctx: CompanyContext, lead: ILead, input: Le
     }
     if (options.publish !== false) await publishLeadMoved(updated)
     return updated
+}
+
+/**
+ * Lead do Agente Garimpeiro ainda não desqualificado entrando na coluna configurada em "Mover para a coluna…" pela
+ * rota comum: exige o motivo (ZC-50). A tela intercepta antes e abre "Desqualificar"; leads não garimpados seguem
+ * como sempre.
+ */
+async function assertDisqualifyGuard(ctx: CompanyContext, lead: ILead, etapa: string): Promise<void> {
+    if (!lead.garimpagem || lead.garimpagem.desqualificacao || lead.etapa === etapa) return
+    const { loadGarimpeiroSettings } = await import("@/features/garimpeiro/services/settings-store")
+    const { desqualificacao } = await loadGarimpeiroSettings(ctx.companyId)
+    if (desqualificacao.acao === "mover" && desqualificacao.coluna === etapa) {
+        throw new DomainError(422, "Esta coluna é a de desqualificação do Agente Garimpeiro: use \"Desqualificar\" e informe o motivo.", "DISQUALIFY_REASON_REQUIRED")
+    }
 }
 
 /**

@@ -61,10 +61,10 @@ describe('renomeação do Agente Classificador (ZC-48)', () => {
     expect(await renameFinished(dbWith({ em: new Date(now.getTime() - DONE_WINDOW_MS) }), now)).toBe(true)
   })
 
-  it('roda antes da migração do agente (a concessão única lê o marcador já renomeado)', () => {
+  it('saiu do boot na ZC-50: o nome "garimpeiro" passou a ser do novo agente e não pode ser renomeado', () => {
     const registry = readFileSync(join(process.cwd(), 'src/lib/db/migrations/registry.ts'), 'utf8')
     const order = registry.slice(registry.indexOf('registerMigrations('))
-    expect(order.indexOf('agentRenameClassificadorMigration')).toBeGreaterThan(-1)
-    expect(order.indexOf('agentRenameClassificadorMigration')).toBeLessThan(order.indexOf('    classificadorMigration'))
+    expect(registry).not.toContain('import { agentRenameClassificadorMigration }')
+    expect(order).not.toMatch(/^\s+agentRenameClassificadorMigration,/m)
   })
 })

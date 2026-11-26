@@ -26,10 +26,12 @@ quadro do Opex) com arrastar e soltar animado, desfechos, atribuição, cotaçõ
 
 ## Criação de lead
 
-Lead nasce por quatro origens: mensagem recebida, criação manual, importação e **envio de campanha** (ver `campaigns.md`). Mensagem recebida e envio de campanha vêm do canal WhatsApp (webhook da Meta e motor de disparo). Toda criação passa por `createLead`
+Lead nasce por cinco origens: mensagem recebida, criação manual, importação, **envio de campanha** (ver `campaigns.md`) e
+**Agente Garimpeiro** (origem `garimpeiro`, ZC-50: na coluna de destino configurada, com `garimpagem: { runId }` e o
+responsável padrão ou nenhum; ver `garimpeiro.md`). Mensagem recebida e envio de campanha vêm do canal WhatsApp (webhook da Meta e motor de disparo). Toda criação passa por `createLead`
 (`lead-creation-service.ts`), o **único** ponto que cria lead — um teste varre `src/` e falha se
 surgir `new Lead(`/`Lead.create(`/`Lead.insertMany(` fora dele e do modelo. `createLead` põe o card
-no topo da coluna, grava `LeadEvent { tipo: "criacao", caminho: inbound|manual|importacao|campanha }`,
+no topo da coluna, grava `LeadEvent { tipo: "criacao", caminho: inbound|manual|importacao|campanha|garimpeiro }`,
 audita `CRIAR` e publica `lead-created`. É idempotente: com lead em andamento para o cliente (ou
 para o contato sem cliente) devolve o existente, inclusive na corrida do índice único. Nunca cria
 lead para cliente ou contato em opt-out.
@@ -398,11 +400,20 @@ movimentação e teto 2 com mais de 14 (não gravado).
 
 ## Histórico
 
-`LeadEvent { tipo: criacao|etapa|responsavel|interesse|cotacao|reabertura|vinculo|mescla, de, para,
-caminho: arrastar|card|lote|rodizio|automatico|importacao|inbound|manual|vinculo|campanha|atendimento, userId,
+`LeadEvent { tipo: criacao|etapa|responsavel|interesse|cotacao|reabertura|vinculo|mescla|desqualificacao, de, para,
+caminho: arrastar|card|lote|rodizio|automatico|importacao|inbound|manual|vinculo|campanha|atendimento|garimpeiro, userId,
 justificativa, em }` + AuditLog (`CRIAR`/`MOVER`/`ATRIBUIR`) com `companyId`. A ficha mostra o
 histórico com quem, quando e caminho; mudanças de etapa ganham o selo "Automático", "Manual" ou
 "Manual com justificativa", e a justificativa aparece abaixo.
+
+### Desqualificar (leads do Agente Garimpeiro, ZC-50)
+
+Lead com `garimpagem` ainda não desqualificado mostra **Desqualificar** no menu do card e na ficha. O diálogo exige um
+motivo existente (busca) ou novo (até 200 caracteres) e chama `POST /api/{slug}/leads/{id}/disqualify`, que aplica a
+ação da empresa (Perdido, Mover ou Manter), grava o evento `desqualificacao` com o motivo e mostra o selo do motivo no
+card. Arrastar o lead garimpado para a coluna de "Mover" abre o diálogo; cancelar devolve o card. Pela rota comum
+(`/move`), esse movimento é recusado com 422 `DISQUALIFY_REASON_REQUIRED`; leads não garimpados seguem como sempre.
+Regras: `garimpeiro.md`.
 
 ## Permissões de entrada
 

@@ -16,6 +16,9 @@ import { useQuoteMoveGuard, type QuoteMoveExtra } from "./useQuoteMoveGuard"
 interface GuardedMoveOptions {
     canQuote: boolean
     canLink: boolean
+    /** Coluna de "Mover" da desqualificação do Agente Garimpeiro (ZC-50): o lead garimpado não entra nela sem motivo. */
+    disqualifyColumn?: string | null
+    onDisqualifyRequired?: (card: LeadCardDto) => void
 }
 
 /**
@@ -26,7 +29,7 @@ interface GuardedMoveOptions {
  * Converter pede a cotação aceita e voltar para Prospecção/Lead confirma o cancelamento das
  * cotações abertas (`quoteGuard`).
  */
-export function useGuardedMove(board: FunnelDto | undefined, { canQuote, canLink }: GuardedMoveOptions) {
+export function useGuardedMove(board: FunnelDto | undefined, { canQuote, canLink, disqualifyColumn = null, onDisqualifyRequired }: GuardedMoveOptions) {
     const move = useMoveLead()
     const funnelBoard = useFunnelBoard().board ?? DEFAULT_FUNNEL_BOARD
     const quoteGuard = useQuoteMoveGuard(funnelBoard)
@@ -75,13 +78,14 @@ export function useGuardedMove(board: FunnelDto | undefined, { canQuote, canLink
     const requestMove = useCallback(
         (leadId: string, target: DropTarget) => {
             const card = board ? Object.values(board.colunas).flatMap((column) => column.cards).find((item) => item.id === leadId) : undefined
+            if (card && onDisqualifyRequired && disqualifyColumn === target.etapa && card.etapa !== target.etapa && card.garimpagem && !card.garimpagem.desqualificacao) return onDisqualifyRequired(card)
             if (card && moveRequirement(card, target.etapa)) return openRequirement({ card, target })
             if (card && target.etapa === "convertido") return convert(card, target)
             // Voltar para uma coluna que cancela cotações, com cotações abertas, confirma o cancelamento antes da justificativa.
             if (card) return quoteGuard.guard(card, target, (extra) => justification.request(card, { ...target, ...extra }, "arrastar"))
             move.mutate({ leadId, ...target, caminho: "arrastar" })
         },
-        [board, convert, justification, move, openRequirement, quoteGuard],
+        [board, convert, disqualifyColumn, justification, move, onDisqualifyRequired, openRequirement, quoteGuard],
     )
 
     /** Requisito cumprido (cotação criada): segue para a escolha da cotação aceita. */

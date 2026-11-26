@@ -37,6 +37,17 @@ import {
     TRANSCRIPTION_TIMEOUT_MIN,
 } from "./constants"
 import { ASSISTANT_DEFAULT_FAB_COLOR, ASSISTANT_DEFAULT_NAME, ASSISTANT_FAB_COLORS, ASSISTANT_NAME_MAX, ASSISTANT_TITLE_INSTRUCTIONS_MAX, DEFAULT_ASSISTANT_INSTRUCTIONS, DEFAULT_ASSISTANT_TITLE_INSTRUCTIONS } from "@/features/assistant/constants"
+import { DEFAULT_SEARCH_ENGINE, SEARCH_ENGINE_IDS } from "@/lib/web-search/registry"
+import {
+    CLIENT_DATA_FIELDS,
+    DATA_ITEM_LABEL_MAX,
+    DEFAULT_GARIMPEIRO_INSTRUCTIONS,
+    DEFAULT_OPTIONAL_DATA,
+    DEFAULT_REQUIRED_DATA,
+    GARIMPEIRO_TIMEOUT_DEFAULT,
+    GARIMPEIRO_TIMEOUT_MAX,
+    GARIMPEIRO_TIMEOUT_MIN,
+} from "@/features/garimpeiro/constants"
 import {
     ASSISTANT_AVATAR_BACKGROUNDS,
     ASSISTANT_AVATAR_FIELD_LABELS,
@@ -351,6 +362,60 @@ export const classificadorAffinitiesFeatureSchema = z
     })
 export type ClassificadorAffinitiesFeatureSettings = z.infer<typeof classificadorAffinitiesFeatureSchema>
 export const DEFAULT_CLASSIFICADOR_AFFINITIES_FEATURE: ClassificadorAffinitiesFeatureSettings = { ...classificadorTextDefaults(DEFAULT_CLASSIFICADOR_AFFINITIES_INSTRUCTIONS) }
+
+/** Item das listas de dados obrigatórios e opcionais do Agente Garimpeiro (ZC-50). */
+export const garimpeiroDataItemSchema = z.object({
+    id: z.string().trim().min(1).max(60),
+    rotulo: z.string().trim().min(1, "Informe o dado").max(DATA_ITEM_LABEL_MAX, `Até ${DATA_ITEM_LABEL_MAX} caracteres`),
+    campo: z.enum(CLIENT_DATA_FIELDS).nullable(),
+})
+
+/**
+ * Agente Garimpeiro (ZC-50): `enabled` é o interruptor GLOBAL (desligado, nenhuma empresa garimpa). Provedor que executa
+ * ferramentas, modelo, instruções, dados exigidos/opcionais, motor de busca e a pontuação com o JEV.
+ */
+export const garimpeiroFeatureSchema = z
+    .object({
+        ...modelFields,
+        timeoutMinutes: z
+            .number({ error: "Informe um número" })
+            .int("Use um número inteiro")
+            .min(GARIMPEIRO_TIMEOUT_MIN, `Mínimo ${GARIMPEIRO_TIMEOUT_MIN} min`)
+            .max(GARIMPEIRO_TIMEOUT_MAX, `Máximo ${GARIMPEIRO_TIMEOUT_MAX} min`),
+        dadosObrigatorios: z.array(garimpeiroDataItemSchema).min(1, "Informe ao menos um dado obrigatório"),
+        dadosOpcionais: z.array(garimpeiroDataItemSchema),
+        motorBusca: z.enum(SEARCH_ENGINE_IDS, { error: "Escolha o motor de busca" }),
+        jev: jevDecisionSchema,
+    })
+    .superRefine((value, ctx) => {
+        requireModelWhenEnabled(value, ctx)
+        checkFallbacks(value, ctx, { needsTools: true })
+        const all = [...value.dadosObrigatorios, ...value.dadosOpcionais]
+        const seen = new Set<string>()
+        all.forEach((item, index) => {
+            const key = item.campo ?? `livre:${item.rotulo.toLowerCase()}`
+            const list = index < value.dadosObrigatorios.length ? "dadosObrigatorios" : "dadosOpcionais"
+            const at = index < value.dadosObrigatorios.length ? index : index - value.dadosObrigatorios.length
+            if (seen.has(key)) ctx.addIssue({ code: "custom", path: [list, at, "rotulo"], message: "Dado repetido nas listas" })
+            seen.add(key)
+        })
+    })
+export type GarimpeiroFeatureSettings = z.infer<typeof garimpeiroFeatureSchema>
+export const DEFAULT_GARIMPEIRO_FEATURE: GarimpeiroFeatureSettings = {
+    enabled: false,
+    provider: null,
+    model: null,
+    variant: null,
+    temperature: null,
+    maxOutputTokens: null,
+    instructions: DEFAULT_GARIMPEIRO_INSTRUCTIONS,
+    fallbacks: [],
+    timeoutMinutes: GARIMPEIRO_TIMEOUT_DEFAULT,
+    dadosObrigatorios: DEFAULT_REQUIRED_DATA,
+    dadosOpcionais: DEFAULT_OPTIONAL_DATA,
+    motorBusca: DEFAULT_SEARCH_ENGINE,
+    jev: DEFAULT_JEV_DECISION,
+}
 
 /** Fallback da transcrição: provedor que transcreve, modelo e o modo do próprio modelo escolhido. */
 export const transcriptionFallbackSchema = z.object({

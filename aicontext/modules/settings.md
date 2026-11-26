@@ -272,6 +272,13 @@ produto (com `settings.products.manage`), criar famílias e escrever ou excluir 
 Aba "Agente Classificador" (`classificador.configure`), com o interruptor e as abas Sinais e pesos,
 Classes, Recompra e Indicação, mais a prévia antes de salvar. Ver `classificador.md`.
 
+## Aba Agente Garimpeiro
+
+Aba "Agente Garimpeiro" (`garimpeiro.view`; editar com `garimpeiro.configure` e todas as filiais), com o interruptor e
+as pendências para ligar no topo e as sub-abas Empresa alvo ideal, Desqualificação, Memória e Execuções
+(`/{empresa}/configuracoes/garimpeiro/<aba>`). Com o agente desligado nas Integrações de IA, a aba some para quem não
+tem `integrations.ai.view`. Ver `garimpeiro.md`.
+
 ## APIs (todas via `withCompanyRoute`: 401 → 404 genérica → 403)
 
 As rotas de cada aba estão no módulo da aba (ver os links de cada seção).

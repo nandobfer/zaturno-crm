@@ -139,4 +139,62 @@ export const FACTORY_GUIDES: readonly FactoryGuide[] = [
             ],
         },
     },
+    {
+        // ZC-50: Configurações › Agente Garimpeiro (`GarimpeiroSettingsTab`).
+        chave: "garimpeiro",
+        rota: "/{empresa}/configuracoes/garimpeiro",
+        conteudo: {
+            titulo: "Conhecendo o Agente Garimpeiro",
+            passos: [
+                {
+                    id: "garimpeiro-ativo",
+                    titulo: "O Agente Garimpeiro",
+                    texto: "Ele procura na web empresas com o perfil que você definir e entrega, a cada execução, no máximo uma empresa nova como cliente e lead no funil. Para ligar, resolva as pendências listadas aqui.",
+                    alvos: ["garimpeiro.ativo"],
+                    pularSemAlvo: false,
+                    acoes: [],
+                },
+                {
+                    id: "garimpeiro-criterios",
+                    titulo: "Empresa alvo ideal",
+                    texto: "Cadastre o que faz uma empresa ser boa cliente e quantos pontos cada critério vale. Arraste para reordenar; critério que já pontuou é arquivado, não excluído.",
+                    alvos: ["garimpeiro.criterios"],
+                    pularSemAlvo: true,
+                    acoes: [],
+                },
+                {
+                    id: "garimpeiro-minima",
+                    titulo: "Pontuação mínima",
+                    texto: "Só entram as empresas que somam pelo menos esta pontuação. Ela não pode passar do total possível dos critérios ativos.",
+                    alvos: ["garimpeiro.minima"],
+                    pularSemAlvo: true,
+                    acoes: [],
+                },
+                {
+                    id: "garimpeiro-coluna",
+                    titulo: "Onde o lead entra",
+                    texto: "Escolha a coluna do funil em que o lead garimpado nasce e, se quiser, quem fica responsável por ele.",
+                    alvos: ["garimpeiro.coluna"],
+                    pularSemAlvo: true,
+                    acoes: [],
+                },
+                {
+                    id: "garimpeiro-desqualificacao",
+                    titulo: "Desqualificação",
+                    texto: "No funil, o botão Desqualificar pede o motivo. Aqui você escolhe o que acontece com o lead e vê os motivos que o agente passa a evitar.",
+                    alvos: ["garimpeiro.desqualificacao.acao", "garimpeiro.motivos"],
+                    pularSemAlvo: true,
+                    acoes: [],
+                },
+                {
+                    id: "garimpeiro-execucoes",
+                    titulo: "Execuções",
+                    texto: "Cada execução mostra as empresas avaliadas, a pontuação de cada critério e o que foi entregue. As recusadas não contam no plano.",
+                    alvos: ["garimpeiro.execucoes"],
+                    pularSemAlvo: true,
+                    acoes: [],
+                },
+            ],
+        },
+    },
 ]

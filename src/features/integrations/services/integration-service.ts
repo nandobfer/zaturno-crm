@@ -91,7 +91,7 @@ export async function listIntegrations(can: Can): Promise<IntegrationListItemDto
     )
 }
 
-function toCronStateDto(state: ICronJobState, now = Date.now()): CronJobStateDto {
+export function toCronStateDto(state: ICronJobState, now = Date.now()): CronJobStateDto {
     const iso = (d?: Date | null) => (d ? new Date(d).toISOString() : undefined)
     return {
         jobId: state.jobId,
@@ -312,6 +312,37 @@ export async function updateIntegration(
     }
 
     return getIntegrationDetail(id, true, options.canExplore === true)
+}
+
+/**
+ * Troca o agendamento e o interruptor de UMA rotina salva (ZC-50, aba do Agente Garimpeiro): grava a lista inteira de
+ * `crons` pelo mesmo caminho da tela de Crons (`updateIntegration`: auditoria e recálculo do `nextRunAt`), então as duas
+ * telas mostram e editam a mesma rotina. A rotina precisa existir (interna do código).
+ */
+export async function updateCronJob(
+    jobId: string,
+    patch: Pick<CronJobConfig, "schedule" | "enabled">,
+    actor: { userId: string; authId: string },
+): Promise<{ job: CronJobConfig; state: CronJobStateDto | null; schedulerEnabled: boolean }> {
+    const config = (await getIntegration("crons")).values
+    const job = config.jobs.find((candidate) => candidate.id === jobId)
+    if (!job) throw new IntegrationUpdateError("Rotina não encontrada")
+    const { validateSchedule } = await import("@/lib/integrations/schedule")
+    const invalid = validateSchedule(patch.schedule)
+    if (invalid) throw new IntegrationUpdateError(invalid)
+    const jobs = config.jobs.map((candidate) => (candidate.id === jobId ? { ...candidate, schedule: patch.schedule, enabled: patch.enabled } : candidate))
+    await updateIntegration("crons", { publicValues: { jobs } }, actor)
+    return getCronJob(jobId)
+}
+
+/** Uma rotina salva com o estado de execução (próxima e última). */
+export async function getCronJob(jobId: string): Promise<{ job: CronJobConfig; state: CronJobStateDto | null; schedulerEnabled: boolean }> {
+    await dbConnect()
+    const config = (await getIntegration("crons")).values
+    const job = config.jobs.find((candidate) => candidate.id === jobId)
+    if (!job) throw new IntegrationUpdateError("Rotina não encontrada")
+    const state = (await CronJobState.findOne({ jobId }).lean()) as ICronJobState | null
+    return { job, state: state ? toCronStateDto(state) : null, schedulerEnabled: config.schedulerEnabled }
 }
 
 export async function listIntegrationLogs(

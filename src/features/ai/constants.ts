@@ -3,7 +3,7 @@ import { SALES_AGENT_NAME } from "@/features/sales-agent/constants"
 /** Constantes dos usos de IA do CRM (módulo PURO). Cópia adaptada do my-tasks. */
 
 /** Usos de IA (uma configuração salva por uso, em Integrações › Inteligência artificial). */
-export const AI_FEATURE_IDS = ["sales-agent", "summary", "transcription", "knowledge-reading", "classificador", "classificador-explanation", "classificador-weights", "classificador-affinities", "assistant"] as const
+export const AI_FEATURE_IDS = ["sales-agent", "summary", "transcription", "knowledge-reading", "classificador", "classificador-explanation", "classificador-weights", "classificador-affinities", "assistant", "garimpeiro"] as const
 export type AiFeatureId = (typeof AI_FEATURE_IDS)[number]
 
 /** Subagentes do Agente Classificador (sub-abas da aba "Agente Classificador"). */
@@ -23,13 +23,14 @@ export const AI_FEATURE_LABELS: Record<AiFeatureId, string> = {
     "classificador-weights": "Classificador · Sugestão de pesos e cortes",
     "classificador-affinities": "Classificador · Sugestão de produtos afins",
     assistant: "Agente Assistente",
+    garimpeiro: "Agente Garimpeiro",
 }
 
 /** Caminho da aba "Agente Classificador" da IA, onde ficam os subagentes dela (ZC-27). */
 export const AI_PATH = "/administracao/integracoes/ai"
 
 /** Abas da página "Inteligência artificial". `provedores` (a primeira) é a padrão (omitida da URL). */
-export const AI_TABS = ["provedores", "agente-vendedor", "agente-classificador", "assistente", "resumo", "transcricao", "leitura-documentos"] as const
+export const AI_TABS = ["provedores", "agente-vendedor", "agente-classificador", "agente-garimpeiro", "assistente", "resumo", "transcricao", "leitura-documentos"] as const
 export type AiTab = (typeof AI_TABS)[number]
 
 /**
@@ -139,6 +140,7 @@ export const AI_TAB_LABELS: Record<AiTab, string> = {
     provedores: "Provedores",
     "agente-vendedor": SALES_AGENT_NAME,
     "agente-classificador": "Agente Classificador",
+    "agente-garimpeiro": "Agente Garimpeiro",
     assistente: "Agente Assistente",
     resumo: "Resumo",
     transcricao: "Transcrição de áudio",

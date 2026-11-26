@@ -203,6 +203,20 @@ export const PERMISSION_TREE = [
         ],
     },
     {
+        id: "agente-garimpeiro",
+        label: "Agente Garimpeiro",
+        viewKey: "garimpeiro.view",
+        scopes: ["filial"],
+        children: [
+            { key: "garimpeiro.view", label: "Ver a configuração, os motivos de desqualificação, as memórias e as execuções do Agente Garimpeiro" },
+            {
+                key: "garimpeiro.configure",
+                label: "Configurar o Garimpeiro: ligar e desligar, critérios, coluna de destino, desqualificação e memórias (exige acesso a todas as filiais)",
+                sensitive: true,
+            },
+        ],
+    },
+    {
         id: "campanhas",
         label: "Campanhas",
         viewKey: "campaigns.view",
@@ -559,6 +573,15 @@ export const PERMISSION_TREE = [
                     { key: "integrations.cep.view", label: "Visualizar" },
                     { key: "integrations.cep.edit", label: "Editar" },
                     { key: "integrations.cep.explore", label: "Explorar a API" },
+                ],
+            },
+            {
+                id: "integracao-exa",
+                label: "Exa.ai (busca na web do Agente Garimpeiro)",
+                viewKey: "integrations.exa.view",
+                children: [
+                    { key: "integrations.exa.view", label: "Visualizar" },
+                    { key: "integrations.exa.edit", label: "Editar a chave de API", sensitive: true },
                 ],
             },
             {

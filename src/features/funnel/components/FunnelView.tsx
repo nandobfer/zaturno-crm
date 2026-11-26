@@ -45,6 +45,8 @@ import { KANBAN_PAGE_CLASS, KANBAN_ROW_CLASS, KANBAN_VIEW_CLASS } from "./board-
 import { StageVisibilityMenu } from "./board/StageVisibilityMenu"
 import { PAGE_TITLES } from "@/features/layout/page-titles"
 import { guideTarget } from "@/features/guides/catalog/targets"
+import { DisqualifyDialog } from "@/features/garimpeiro/components/DisqualifyDialog"
+import { useDisqualifyOptions } from "@/features/garimpeiro/hooks/useDisqualify"
 
 /** Troca Kanban ↔ Lista (`AnimatePresence mode="wait"`). */
 const VIEW_SWAP = { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -6 }, transition: { duration: 0.2 } } as const
@@ -78,7 +80,16 @@ export function FunnelView({ campaigns = [] }: { campaigns?: Array<{ id: string;
     const visible = useMemo(() => kanban.filter((column) => !hidden.includes(column.key)), [kanban, hidden])
     const canConfigure = can("funnel.columns.edit")
 
-    const { move, justification, quoteGuard, requestMove, converting, cancel: cancelConversion, complete: completeConversion } = useGuardedMove(board, { canQuote: can("quotes.edit"), canLink: can("clients.edit") })
+    const canDisqualify = can("funnel.move") || can("funnel.mark_lost")
+    const [disqualifying, setDisqualifying] = useState<LeadCardDto | null>(null)
+    const disqualifyOptions = useDisqualifyOptions(canDisqualify)
+    const { move, justification, quoteGuard, requestMove, converting, cancel: cancelConversion, complete: completeConversion } = useGuardedMove(board, {
+        canQuote: can("quotes.edit"),
+        canLink: can("clients.edit"),
+        // Arrastar um lead do Agente Garimpeiro para a coluna de "Mover" da desqualificação abre "Desqualificar" (ZC-50).
+        disqualifyColumn: disqualifyOptions.data?.coluna ?? null,
+        onDisqualifyRequired: setDisqualifying,
+    })
     const assign = useAssignLeads()
     const updateColumn = useUpdateFunnelColumn()
     const createColumn = useCreateFunnelColumn()
@@ -139,8 +150,9 @@ export function FunnelView({ campaigns = [] }: { campaigns?: Array<{ id: string;
             onOpen: () => openProfile(card),
             onOpenChat: () => router.push(`/${slug}/atendimento?conversa=${card.conversationId}`),
             onMarkLost: () => setLosing(card),
+            onDisqualify: canDisqualify ? () => setDisqualifying(card) : undefined,
         }),
-        [assign, can, members.data, openProfile, router, selected, slug],
+        [assign, can, canDisqualify, members.data, openProfile, router, selected, slug],
     )
 
     const totalActive = useMemo(() => (board ? kanban.reduce((sum, column) => sum + (board.colunas[column.key]?.total ?? 0), 0) : 0), [board, kanban])
@@ -271,6 +283,7 @@ export function FunnelView({ campaigns = [] }: { campaigns?: Array<{ id: string;
                     setLosing(null)
                 }}
             />
+            <DisqualifyDialog lead={disqualifying ? { id: disqualifying.id, nome: disqualifying.razaoSocial } : null} onClose={() => setDisqualifying(null)} />
             <MoveJustificationDialog pending={justification.pending} onCancel={justification.cancel} onConfirm={justification.confirm} />
             <ConvertRequirementFlow pending={converting} onCancel={cancelConversion} onReady={completeConversion} />
             <QuoteMoveDialogs guard={quoteGuard} />

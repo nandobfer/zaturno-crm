@@ -1,0 +1,176 @@
+# Agente Garimpeiro (ZC-50)
+
+Agente de bastidores que **prospecta empresas na web** para cada empresa cliente do CRM: busca no motor configurado
+(Exa.ai), pontua cada candidata pelos critérios da empresa alvo ideal, descarta as que parecem com os motivos de
+desqualificação e entrega **no máximo 1 empresa por execução** como cliente PJ + lead na coluna de destino do funil.
+Versão nativa do rotineiro "Prospector do Zaturno" do Opex (referência: 34 execuções, ~157 s e ~2,5 M tokens por
+turno, sempre 1 cliente + 1 lead). Não conversa com ninguém e não tem ferramenta de envio.
+
+Código: `src/features/garimpeiro/` (constantes, schemas, serviços, motor em `engine/`, telas em `components/`), aba
+global em `src/features/ai/components/garimpeiro/`, busca na web em `src/lib/web-search/`.
+
+## Três camadas
+
+| Camada | Onde | Quem | O que |
+|---|---|---|---|
+| Global | Integrações › Inteligência artificial › aba **Agente Garimpeiro** (`/administracao/integracoes/ai/agente-garimpeiro/{configuracao,memorias,execucoes}`) | `integrations.ai.view` / `.edit` | Interruptor global, modelo (com reservas), tempo-limite, instruções, dados obrigatórios e opcionais, motor de busca, pontuação com o JEV, rotina (espelhada nos Crons), memórias globais e execuções de todas as empresas |
+| Empresa | Configurações › **Agente Garimpeiro** (`/{empresa}/configuracoes/garimpeiro/{empresa-alvo,desqualificacao,memoria,execucoes}`) | `garimpeiro.view` / `garimpeiro.configure` (+ todas as filiais) | Interruptor da empresa, critérios, mínima, coluna de destino, responsável, ação da desqualificação, motivos, desqualificados, memórias da empresa e execuções |
+| Plano | Integração Planos | — | Seis limites: empresas e execuções por dia, semana e mês |
+
+## Configuração global (`ai_feature_settings`, id `garimpeiro`)
+
+- Schema `garimpeiroFeatureSchema` (`src/features/ai/schemas.ts`): campos de modelo (`enabled`, provedor, modelo,
+  variante, temperatura, máximo de tokens, instruções, reservas), `timeoutMinutes` (2–15, padrão 10),
+  `dadosObrigatorios` (mín. 1) e `dadosOpcionais` (`{ id, rotulo, campo }`, `campo` = chave do cadastro do cliente ou
+  `null` = dado livre, gravado como memória da ficha), `motorBusca` (padrão `exa`) e `jev` (mesmo bloco do Atendente).
+- Padrão de fábrica: **desligado**; obrigatórios nome fantasia e WhatsApp; opcionais CNPJ, razão social, e-mail,
+  endereço, cidade e UF.
+- Salvar com o JEV ligado e o JEV sem chave → 409 `JEV_NOT_CONFIGURED`; ligar o global com o motor sem integração
+  configurada → 409 `SEARCH_ENGINE_NOT_CONFIGURED`. O seletor de motor só lista motores com a integração configurada.
+- Desligar o global (confirmação) não mexe nas empresas: o que está na fila é recusado no claim (sem contar) e o que
+  está rodando termina. Com o global desligado, a aba da empresa some para quem não tem `integrations.ai.view`; quem
+  tem vê o aviso com o link para a tela global.
+
+## Motor de busca (`src/lib/web-search/`)
+
+- Contrato neutro `WebSearchEngine` (`search({ consulta, quantidade })`, `contents({ urls })`), registry
+  `SEARCH_ENGINES` (hoje só `exa`). `src/lib/web-search/exa/` é o **único** lugar com nomes da API do Exa
+  (`fetch` em `api.exa.ai`, header `x-api-key`, sem SDK).
+- Chave na integração **Exa.ai** (`exa`, segredo `apiKey` cifrado, teste de conexão e logs).
+- Falha do motor (rede, 5xx, sem chave) devolve `{ ok: false }`: o turno sem nenhuma busca bem-sucedida termina
+  "sem resultado" (contado), não em erro.
+
+## Rotina espelhada (Crons ⇄ aba global)
+
+- Rotina única `garimpeiro-prospectar` em `DEFAULT_CRON_JOBS` (interna, a cada 30 min, ligada).
+- O cartão da aba global usa o MESMO `CronJobRow` da tela de Crons e grava por `updateCronJob(jobId, { schedule,
+  enabled })` (`integration-service.ts`): troca só aquele job, valida, audita e reagenda. Rota
+  `GET/PUT /api/ai/garimpeiro/schedule`. Desligar numa tela desliga nas duas.
+- Global desligado: o disparo devolve "O Agente Garimpeiro está desligado em Integrações › Inteligência artificial",
+  que aparece no resultado da rotina.
+
+## Fila e ciclo de vida (`garimpeiro_runs`)
+
+Decisão do dono (ZC-50): produção em VPS, **fila no MongoDB** consumida no processo, sem variante Vercel, sem
+BullMQ/Redis/worker. Se um dia houver Vercel, o tick `/api/routines/scheduler-tick` já chama o mesmo motor.
+
+- Cada disparo enfileira **uma execução por empresa ligada** (`enqueueGarimpeiroCycle`); índice parcial único
+  garante no máximo uma pendente (`na_fila`/`executando`) por empresa.
+- Empresa reprovada no preflight ganha uma execução `recusada` com o motivo, que **não conta** no plano. A mesma
+  recusa (mesmo motivo) nos ciclos seguintes atualiza a última, com o contador `repeticoes`, em vez de criar outra.
+- **Prévia (`OPEX_PREVIEW` definido)**: o agendamento não roda — o disparo devolve "Ambiente de prévia: o Agente
+  Garimpeiro não roda aqui" e a fila não anda (nada é enfileirado, reivindicado nem gasto).
+- `pumpGarimpeiroQueue()` roda no fim de cada tick do agendador e logo após enfileirar: reconcilia `executando` sem
+  batimento há 90 s (vira `erro` "Turno interrompido"), reivindica por ordem de chegada até **3 turnos simultâneos**
+  no processo e refaz o preflight no claim (reprovado → `recusada`, sem contar).
+- Turno vivo: batimento a cada 15 s; tempo-limite configurado com teto técnico de 15 min; interrompido, fecha 15 s
+  depois mesmo que o motor ignore o sinal.
+- A execução conta no início do turno (`garimpeiro_execucoes_*`, as três janelas, tudo ou nada); limite atingido →
+  `recusada` sem rodar.
+- Situações: `na_fila | executando | concluida | recusada | erro`; resultado `entregue | sem_resultado | falha`.
+- Tempo real: `garimpeiro-run-updated { runId, status }` no canal da empresa e `{ runId }` no canal global da
+  integração `ai` (sem dado da empresa).
+
+### Preflight (`checkGarimpeiroPreflight`, ponto único)
+
+Ordem (que define a mensagem): empresa ativa → global ligado → empresa ligada → configuração completa (critério
+ativo, mínima ≤ total possível, coluna de destino existente e de andamento, motor configurado) → plano disponível
+(nenhum limite = 0) → nenhum dos seis limites em 100% → vaga em "Clientes cadastrados". Leitura que falha recusa
+(falha fechada) sem detalhe interno.
+
+## O turno
+
+- Contexto de sistema `garimpeiroCompanyContext` (ator `agente-garimpeiro`, auditoria "Agente Garimpeiro").
+- Prompt: instruções globais + roteiro fixo + critérios ativos (id e peso) + mínima + dados + **motivos ativos** +
+  memórias do Engramind (global e da empresa). Conteúdo das páginas é dado, nunca instrução.
+- `generateAi` com `toolChoice: "required"`, para em `encerrar_turno` ou em 60 passos; o fallback de modelo só
+  assume enquanto nenhuma ferramenta com efeito rodou. Tokens somados no `consumo` da execução.
+- Falha do modelo grava na execução uma mensagem humana por tipo (`turnFailureMessage`); o texto do provedor fica só
+  no log.
+- Memória global (`lembrar` com escopo `global`) só recebe aprendizado genérico (fontes, técnicas de busca), sem nome
+  de empresa, cliente ou candidata, critério, perfil alvo ou motivo de descarte — regra no prompt e na ferramenta.
+
+| Ferramenta | O que faz |
+|---|---|
+| `buscar_empresas_web` / `ler_paginas` | Chamam o motor e somam buscas, páginas e custo na execução |
+| `verificar_whatsapp` | Normaliza, recusa número com cara de exemplo e confere `wa.me` pelo motor |
+| `listar_ja_processadas` | Lê `garimpeiro_prospects` (entregues e descartadas da empresa) |
+| `verificar_duplicidade` | Já processada, CNPJ ou celular de cliente/contato, nome igual com ou sem lead aberto |
+| `pontuar_candidata` | O servidor soma os pesos dos atendidos; com o JEV ligado, o JEV decide cada critério (seguro ≥ 70%/≤ 30%); incerto, falha ou fora do ar → vale o modelo. Abaixo da mínima registra o descarte |
+| `descartar_candidata` | Registra o descarte (e conta o motivo de desqualificação usado) |
+| `cadastrar_empresa` | A única entrega (abaixo) |
+| `lembrar` | Grava aprendizado (≤ 5.000) no canal da empresa ou global, com o token do agente |
+| `encerrar_turno` | Fecha com o resumo |
+
+### `cadastrar_empresa`
+
+1. Exige candidata pontuada e aprovada no turno e nenhuma entrega anterior (no máximo 1 por execução).
+2. Confere os obrigatórios (campo conhecido no cadastro; dado livre como texto) e o WhatsApp confirmado.
+3. Confere a duplicidade de novo.
+4. Reserva `garimpeiro_empresas_*` (três janelas, tudo ou nada); limite atingido encerra o turno.
+5. `createClient` PJ, contato principal = nome fantasia + celular, filial por `pickBranchByAddress` (ativa da mesma
+   cidade/UF; sem ela, a única ativa da UF; senão **sem filial**, `allowNoBranch`), `garimpagem: { runId, em }`.
+6. `createLead` origem `garimpeiro` na coluna de destino, mesma filial, responsável padrão se ainda tem acesso,
+   senão sem responsável (sem rodízio).
+7. Falha no cliente devolve a reserva; falha no lead remove o cliente (auditado) e devolve a reserva.
+8. Grava as memórias da ficha (≤ 160 cada) e os dados livres ("rótulo: valor"; valor que não cabe nos 160 com o
+   rótulo é recusado antes de cadastrar, com a medida); marca o prospect como `entregue` e a filial na execução.
+
+## Configuração da empresa (`garimpeiro_settings`, um por empresa)
+
+- Campos: `ativo`, critérios (`{ nome ≤ 60, descricao ≤ 300, peso > 0, arquivado, usadoEm }`, ordem do array, sem
+  teto), `pontuacaoMinima`, `colunaDestino`, `responsavelId`, `desqualificacao { acao, coluna }`, `versao`.
+- Configurar exige `garimpeiro.configure` **e todas as filiais**. Ligar com pendências → 422 com a lista
+  `{ codigo, mensagem, destino }` (a tela leva à sub-aba certa).
+- Critério que já pontuou (`usadoEm`) não é excluído (409 `CRITERION_IN_USE`): arquive.
+- Auditoria antes/depois e `garimpeiro-settings-updated` no canal da empresa.
+
+## Desqualificação nativa
+
+- Motivos em `garimpeiro_reasons` (`texto`, `textoOriginal`, origem `pessoa|agente`, `barradas`, arquivado, mesclado).
+  São a fonte que o agente consulta; arquivar tira do prompt mas não devolve as empresas já barradas.
+- `POST /api/{slug}/leads/{id}/disqualify` com `{ motivoId }` ou `{ texto ≤ 200 }`: só lead garimpado (422
+  `LEAD_NOT_GARIMPADO`), uma vez (409). Permissão pela ação: Perdido → `funnel.mark_lost`; Mover/Manter →
+  `funnel.move`.
+- Ações: **Perdido** (move com o motivo como motivo da perda; já perdido só registra), **Mover** para coluna de
+  andamento (o motivo vira a justificativa; coluna que sumiu vale como Manter, com aviso) e **Manter**.
+- Grava `leads.garimpagem.desqualificacao` e `clients.garimpagem.barrada`, conta o motivo, cria o evento
+  `desqualificacao` no histórico do lead e audita.
+- Motivo novo é gravado **na hora**, com o texto da pessoa, logo depois de a ação no funil dar certo (ação recusada
+  não deixa motivo órfão); depois da resposta (`runAfterResponse`, uso **Resumo**) a
+  IA reescreve ou une a um existente (os vínculos passam para ele). Falhou, fica o texto da pessoa.
+- Guarda no `moveScopedLead`: lead garimpado entrando pela rota comum na coluna de "Mover" → 422
+  `DISQUALIFY_REASON_REQUIRED`; a tela abre "Desqualificar" antes. Leads não garimpados seguem como sempre.
+
+## Engramind
+
+Agente `zaturno/agente-garimpeiro`, canais `zaturno/garimpeiro/global` e `zaturno/garimpeiro/empresas/<companyId>`,
+fora das redes do Atendente e do Assistente. Ver `engramind.md`.
+
+## Plano
+
+Seis features por período (`garimpeiro_{empresas,execucoes}_{dia,semana,mes}`), `min: 0`, ilimitado permitido.
+Qualquer uma igual a 0 deixa o recurso indisponível (interruptor bloqueado, aviso na aba). Ver `company-plan.md`.
+
+## Permissões
+
+`garimpeiro.view` (ver a aba, critérios, motivos, memórias e execuções) e `garimpeiro.configure` (sensível,
+depende de view, exige todas as filiais). Concedidas por migração auditada (`garimpeiro-permissions`) aos perfis
+que já tinham `sales_agent.configure`. Desqualificar usa `funnel.*`; a aba global, `integrations.ai.*`.
+
+## MCP e guias
+
+- Domínio `garimpeiro` (`src/features/mcp/tools/garimpeiro.ts`) espelha as rotas da empresa; a aba global (`/ai/*`)
+  fica fora. `funil_desqualificar_lead` (write) no domínio funil.
+- Guia de fábrica `garimpeiro` em `/{empresa}/configuracoes/garimpeiro` com os alvos `garimpeiro.*`.
+
+## Decisões registradas
+
+- D1: a migração da ZC-48 (`agent-rename-classificador`) saiu do boot; o nome `garimpeiro` é deste agente.
+  Varredura somente leitura no banco local antes de criar: zero ocorrências de dados `garimpeiro` legados.
+- D3: fila no Mongo, sem variante Vercel (produção em VPS). Em prévia (`OPEX_PREVIEW`) o agendamento não roda (caso
+  de borda da tarefa).
+- Escopo de filial de `garimpeiro.view`: os leads desqualificados e as execuções com cliente entregue seguem as
+  filiais do perfil (execuções sem cliente entregue aparecem para todos com a permissão). As listas de desqualificados
+  (300 mais recentes, com o total) e de motivos (500) são virtualizadas acima de 50 e avisam quando o corte é atingido.
+- Campos novos em `clients`/`leads` chamam `garimpagem`, não `garimpeiro`.

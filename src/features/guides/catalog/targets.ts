@@ -39,6 +39,7 @@ const WHATSAPP_NUMBERS = "/{empresa}/configuracoes/whatsapp/meta"
 const WHATSAPP_COSTS = "/{empresa}/configuracoes/whatsapp/custos"
 const WHATSAPP_WEB = "/{empresa}/configuracoes/whatsapp/web"
 const CLIENTS = "/{empresa}/clientes"
+const GARIMPEIRO = "/{empresa}/configuracoes/garimpeiro"
 
 export function menuItemGuideId(href: string): string {
     return `menu.item.${href.replace(/^\//, "").replaceAll("/", "-")}`
@@ -124,6 +125,14 @@ export const GUIDE_TARGETS: readonly GuideTargetDef[] = [
     { id: "whatsapp.custos.origens", rota: WHATSAPP_COSTS, caminho: "Configurações › WhatsApp › Custos › consumo por origem", permissoes: ["settings.whatsapp.costs.view"] },
     { id: "whatsapp.custos.limites", rota: WHATSAPP_COSTS, caminho: "Configurações › WhatsApp › Custos › limites mensais", permissoes: ["settings.whatsapp.costs.view"] },
     { id: "whatsapp.custos.definir-limite", rota: WHATSAPP_COSTS, caminho: "Configurações › WhatsApp › Custos › botão Definir limite mensal", permissoes: ["settings.whatsapp.costs.edit"] },
+    // Agente Garimpeiro (ZC-50): Configurações › Agente Garimpeiro.
+    { id: "garimpeiro.ativo", rota: GARIMPEIRO, caminho: "Configurações › Agente Garimpeiro › interruptor e pendências para ligar", permissoes: ["garimpeiro.view"] },
+    { id: "garimpeiro.criterios", rota: GARIMPEIRO, caminho: "Configurações › Agente Garimpeiro › Empresa alvo ideal › critérios e pesos", permissoes: ["garimpeiro.view"] },
+    { id: "garimpeiro.minima", rota: GARIMPEIRO, caminho: "Configurações › Agente Garimpeiro › Empresa alvo ideal › pontuação mínima", permissoes: ["garimpeiro.view"] },
+    { id: "garimpeiro.coluna", rota: GARIMPEIRO, caminho: "Configurações › Agente Garimpeiro › Empresa alvo ideal › coluna de destino e responsável", permissoes: ["garimpeiro.view"] },
+    { id: "garimpeiro.desqualificacao.acao", rota: GARIMPEIRO, caminho: "Configurações › Agente Garimpeiro › Desqualificação › o que fazer com o lead", permissoes: ["garimpeiro.view"] },
+    { id: "garimpeiro.motivos", rota: GARIMPEIRO, caminho: "Configurações › Agente Garimpeiro › Desqualificação › motivos", permissoes: ["garimpeiro.view"] },
+    { id: "garimpeiro.execucoes", rota: GARIMPEIRO, caminho: "Configurações › Agente Garimpeiro › Execuções", permissoes: ["garimpeiro.view"] },
     { id: "meta.custos.precos", rota: "/administracao/integracoes/meta/custos", caminho: "Integrações › Meta › Custos › preços por mensagem", permissoes: ["integrations.meta.view"] },
 ]
 

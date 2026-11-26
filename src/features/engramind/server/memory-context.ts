@@ -26,7 +26,7 @@ export interface MemoryContextResult {
 
 export const contextCacheKey = (channels: readonly string[], agent: EngramindAgentKind = "vendedor") =>
     createHash("sha256")
-        .update(`${agent === "assistente" ? "agente-assistente" : "agente-vendedor"}|${CONTEXT_FORMAT}|${[...channels].sort().join(",")}`)
+        .update(`${agent === "assistente" ? "agente-assistente" : agent === "garimpeiro" ? "agente-garimpeiro" : "agente-vendedor"}|${CONTEXT_FORMAT}|${[...channels].sort().join(",")}`)
         .digest("hex")
 
 export interface MemoryContextOptions {

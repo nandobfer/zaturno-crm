@@ -26,6 +26,7 @@ const PATH: Record<LeadEventPath, string> = {
     vinculo: "ao vincular o cliente",
     campanha: "pelo envio de campanha",
     atendimento: "pelo atendimento (assumir ou devolver conversa)",
+    garimpeiro: "pelo Agente Garimpeiro",
 }
 
 function describe(event: LeadEventDto, names: Map<string, string>, board?: FunnelBoardDto): string {
@@ -48,12 +49,14 @@ function describe(event: LeadEventDto, names: Map<string, string>, board?: Funne
             return "Contato vinculado ao cliente"
         case "mescla":
             return "Unido ao lead do contato vinculado"
+        case "desqualificacao":
+            return event.justificativa ? `Desqualificado: ${event.justificativa}` : "Desqualificado"
         default:
             return event.tipo
     }
 }
 
-const AUTOMATIC_PATHS: ReadonlySet<LeadEventPath> = new Set(["automatico", "inbound", "vinculo", "campanha"])
+const AUTOMATIC_PATHS: ReadonlySet<LeadEventPath> = new Set(["automatico", "inbound", "vinculo", "campanha", "garimpeiro"])
 
 const isStageMove = (event: LeadEventDto) => event.tipo === "etapa" || event.tipo === "reabertura"
 

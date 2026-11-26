@@ -154,6 +154,22 @@ const clientLocationSchema = new Schema(
     { _id: false },
 )
 
+/**
+ * Cliente trazido pelo Agente Garimpeiro (ZC-50): a execução que o cadastrou e, depois de desqualificado, o motivo que
+ * o barra para garimpagens futuras (arquivar o motivo não devolve o cliente).
+ */
+const clientGarimpagemSchema = new Schema(
+    {
+        runId: { type: Schema.Types.ObjectId, required: true },
+        em: { type: Date, required: true },
+        barrada: {
+            type: new Schema({ motivoId: { type: Schema.Types.ObjectId, required: true }, em: { type: Date, required: true }, por: { type: String, required: true } }, { _id: false }),
+            default: null,
+        },
+    },
+    { _id: false },
+)
+
 const clientSchema = new Schema(
     {
         companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
@@ -226,6 +242,7 @@ const clientSchema = new Schema(
         localizacao: { type: clientLocationSchema, default: null },
         /** Último check-out de visita realizada: ciclo de visita ("Visita vencida"). `null` = nunca visitado. */
         ultimaVisitaEm: { type: Date, default: null },
+        garimpagem: { type: clientGarimpagemSchema, default: undefined },
     },
     { collection: "clients" },
 )

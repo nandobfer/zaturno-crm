@@ -22,6 +22,10 @@ import {
     companyChannelName,
     contactChannelName,
     parseMemoryChannel,
+    GARIMPEIRO_GLOBAL_CHANNEL_DESCRIPTION,
+    GARIMPEIRO_GLOBAL_CHANNEL_NAME,
+    garimpeiroCompanyChannelName,
+    parseGarimpeiroChannel,
 } from "../constants"
 import { agentTarget, clientFor, engramindConnection } from "./client"
 import { withChannel, type ChannelLabel } from "./channels"
@@ -52,12 +56,21 @@ export const userOrigin = (userId: string): MemoryOrigin => ({ source: ORIGIN_US
 export async function agentClient(agent: EngramindAgentKind = "vendedor"): Promise<EngramindClient> {
     if (!(await engramindConnection())) throw notConfigured()
     const target = await agentTarget(agent)
-    if (!target) throw new EngramindUnavailableError(`Token do ${agent === "assistente" ? "Agente Assistente" : "Agente Atendente"} indisponível: execute a configuração automática em Integrações › Engramind.`)
+    const label = agent === "assistente" ? "Agente Assistente" : agent === "garimpeiro" ? "Agente Garimpeiro" : "Agente Atendente"
+    if (!target) throw new EngramindUnavailableError(`Token do ${label} indisponível: execute a configuração automática em Integrações › Engramind.`)
     return clientFor(target.baseUrl, target.token)
 }
 
 /** Nome e descrição do canal (para criá-lo na primeira gravação). */
 export async function channelLabel(slug: string): Promise<ChannelLabel> {
+    const garimpeiro = parseGarimpeiroChannel(slug)
+    if (garimpeiro) {
+        if (garimpeiro.kind === "global") return { name: GARIMPEIRO_GLOBAL_CHANNEL_NAME, description: GARIMPEIRO_GLOBAL_CHANNEL_DESCRIPTION }
+        await dbConnect()
+        const company = await Company.findById(garimpeiro.companyId).select("nome").lean()
+        const companyName = companyDisplayName(company?.nome)
+        return { name: garimpeiroCompanyChannelName(companyName), description: `Aprendizados de prospecção do Agente Garimpeiro para a empresa ${companyName}.` }
+    }
     const assistant = parseAssistantChannel(slug)
     if (assistant) {
         const { assistantDisplayName } = await import("./bootstrap")

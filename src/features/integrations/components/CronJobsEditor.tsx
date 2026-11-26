@@ -2,19 +2,15 @@
 
 import { useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
-import { AlertCircle, CheckCircle2, Clock, Cog, Globe, Loader2, Play } from "lucide-react"
 import { toast } from "sonner"
-import { Button, IconButton } from "@/components/zaturno/button"
+import { Button } from "@/components/zaturno/button"
 import { ConfirmDialog } from "@/components/zaturno/confirm-dialog"
-import { Switch } from "@/components/zaturno/switch"
-import { TextField } from "@/components/zaturno/text-field"
-import { Tooltip } from "@/components/zaturno/tooltip"
-import { cn } from "@/lib/zaturno/utils"
 import type { CronJobConfig } from "@/lib/integrations/catalog"
-import { formatLogTimestamp } from "@/lib/integrations/log-format"
 import { integrationErrorMessage, useRunCronJob } from "../hooks/useIntegrations"
 import type { CronJobStateDto } from "../types"
-import { ScheduleEditor } from "./ScheduleEditor"
+import { CronJobRow, runNowBlockReason } from "./CronJobRow"
+
+export { runNowBlockReason }
 
 interface CronJobsEditorProps {
     value: CronJobConfig[]
@@ -27,45 +23,6 @@ interface CronJobsEditorProps {
     canRun?: boolean
 }
 
-/** Motivo para "Executar agora" estar indisponível, ou `null` quando pode executar. */
-export function runNowBlockReason(
-    job: CronJobConfig,
-    savedJobs: CronJobConfig[],
-    canRun: boolean,
-    running: boolean,
-): string | null {
-    if (!canRun) return "Sem permissão para executar rotinas"
-    if (running) return "A rotina já está em execução"
-    const saved = savedJobs.find((candidate) => candidate.id === job.id)
-    if (!saved || JSON.stringify(saved) !== JSON.stringify(job)) return "Salve as alterações antes de executar"
-    return null
-}
-
-function RunNowButton({ label, blockReason, pending, onClick }: { label: string; blockReason: string | null; pending: boolean; onClick: () => void }) {
-    const button = (
-        <Button
-            type="button"
-            size="sm"
-            onClick={onClick}
-            disabled={blockReason !== null}
-            isLoading={pending}
-            aria-label={`Executar agora: ${label}`}
-        >
-            <Play className="size-3.5" aria-hidden />
-            Executar agora
-        </Button>
-    )
-    if (!blockReason || pending) return button
-    // Botão desabilitado não dispara eventos de ponteiro: o tooltip fica no wrapper.
-    return (
-        <Tooltip content={blockReason}>
-            <span tabIndex={0} className="inline-flex" data-testid="run-now-blocked">
-                {button}
-            </span>
-        </Tooltip>
-    )
-}
-
 function slugify(text: string): string {
     return text
         .normalize("NFD")
@@ -75,50 +32,6 @@ function slugify(text: string): string {
         .replace(/^-+|-+$/g, "")
         .slice(0, 60)
 }
-
-function formatDate(iso?: string): string {
-    return iso ? formatLogTimestamp(iso).slice(0, 16) : "—"
-}
-
-function JobStatus({ state, enabled, manualRunning }: { state?: CronJobStateDto; enabled: boolean; manualRunning?: boolean }) {
-    if (state?.running || manualRunning) {
-        return (
-            <span className="flex items-center gap-1 text-xs text-information">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Executando
-            </span>
-        )
-    }
-    if (!enabled) {
-        return (
-            <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-subtle">
-                Desativada
-                {state?.lastRunAt && <LastRun state={state} />}
-            </span>
-        )
-    }
-    return (
-        <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-subtle">
-            <span className="flex items-center gap-1">
-                <Clock className="h-3.5 w-3.5" /> Próxima: {formatDate(state?.nextRunAt)}
-            </span>
-            {state?.lastRunAt && <LastRun state={state} />}
-        </span>
-    )
-}
-
-function LastRun({ state }: { state: CronJobStateDto }) {
-    return (
-        <span
-            className={cn("flex items-center gap-1", state.lastStatus === "error" ? "text-danger" : "text-success")}
-            title={state.lastError ?? undefined}
-        >
-            {state.lastStatus === "error" ? <AlertCircle className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-            Última: {formatDate(state.lastRunAt)}
-            {state.lastDurationMs != null && ` · ${state.lastDurationMs} ms`}
-        </span>
-    )
-}
-
 /**
  * Lista das rotinas do agendador. Rotinas HTTP chamam uma rota da própria aplicação; rotinas
  * internas (ex.: verificação de status) só têm agendamento e podem ser desativadas.
@@ -165,75 +78,22 @@ export function CronJobsEditor({ value, onChange, states = [], disabled, savedJo
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, height: 0, marginTop: 0, scale: 0.98 }}
                         transition={{ duration: 0.22 }}
-                        className={cn("space-y-4 rounded-lg border border-default p-4 transition-opacity", !job.enabled && "opacity-70")}
                     >
-                        <div className="flex items-start justify-between gap-3">
-                            <div className="flex min-w-0 flex-1 items-center gap-2">
-                                {job.kind === "http" ? (
-                                    <Globe className="h-4 w-4 shrink-0 text-icon-information" aria-hidden />
-                                ) : (
-                                    <Cog className="h-4 w-4 shrink-0 text-icon-discovery" aria-hidden />
-                                )}
-                                {job.kind === "http" ? (
-                                    <TextField
-                                        label="Nome da rotina"
-                                        isLabelHidden
-                                        size="sm"
-                                        className="flex-1"
-                                        inputClassName="font-medium"
-                                        value={job.label}
-                                        onChange={(event) => {
-                                            const label = event.target.value
-                                            const isNew = !stateById.has(job.id) && job.id.startsWith("nova-rotina")
-                                            update(index, isNew ? { label, id: slugify(label) || job.id } : { label })
-                                        }}
-                                        disabled={disabled}
-                                    />
-                                ) : (
-                                    <span className="truncate font-medium">{job.label}</span>
-                                )}
-                            </div>
-                            <div className="flex shrink-0 items-center gap-2">
-                                <RunNowButton
-                                    label={job.label}
-                                    pending={runningJobId === job.id}
-                                    blockReason={runNowBlockReason(job, savedJobs, canRun, Boolean(stateById.get(job.id)?.running))}
-                                    onClick={() => setConfirmJob(job)}
-                                />
-                                <Switch
-                                    label={`Ativar ${job.label}`}
-                                    isLabelHidden
-                                    checked={job.enabled}
-                                    onCheckedChange={(enabled) => update(index, { enabled })}
-                                    disabled={disabled}
-                                />
-                                {job.kind === "http" && (
-                                    <IconButton
-                                        icon="trash-2"
-                                        label={`Remover ${job.label}`}
-                                        appearance="danger-subtle"
-                                        size="sm"
-                                        onClick={() => onChange(value.filter((_, i) => i !== index))}
-                                        disabled={disabled}
-                                    />
-                                )}
-                            </div>
-                        </div>
-
-                        {job.kind === "http" && (
-                            <TextField
-                                id={`cron-path-${index}`}
-                                label="Caminho"
-                                value={job.path ?? ""}
-                                onChange={(event) => update(index, { path: event.target.value })}
-                                placeholder="/api/routines/..."
-                                inputClassName="font-mono text-xs"
-                                disabled={disabled}
-                            />
-                        )}
-
-                        <ScheduleEditor value={job.schedule} onChange={(schedule) => update(index, { schedule })} disabled={disabled} />
-                        <JobStatus state={stateById.get(job.id)} enabled={job.enabled} manualRunning={runningJobId === job.id} />
+                        <CronJobRow
+                            job={job}
+                            index={index}
+                            onChange={(patch) => update(index, patch)}
+                            state={stateById.get(job.id)}
+                            disabled={disabled}
+                            running={runningJobId === job.id}
+                            runBlockReason={runNowBlockReason(job, savedJobs, canRun, Boolean(stateById.get(job.id)?.running))}
+                            onRun={() => setConfirmJob(job)}
+                            onRemove={() => onChange(value.filter((_, i) => i !== index))}
+                            onLabelChange={(label) => {
+                                const isNew = !stateById.has(job.id) && job.id.startsWith("nova-rotina")
+                                update(index, isNew ? { label, id: slugify(label) || job.id } : { label })
+                            }}
+                        />
                     </motion.div>
                 ))}
             </AnimatePresence>

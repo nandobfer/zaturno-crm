@@ -261,3 +261,16 @@ Também `__tests__/features/sales-agent/{engine,client-contact-memories}.test.ts
   seleção (`assertAssistantChannelSelection`). A fila de pendências entrega com o token do agente dono do canal (canal
   da pessoa: limite de 20 ativas). Detalhes em `assistant.md`.
 
+
+## Agente Garimpeiro (ZC-50)
+
+- Terceiro agente do app: `zaturno/agente-garimpeiro` ("Agente Garimpeiro", slug fixo), token pr\u00f3prio
+  `garimpeiroAgentToken` (segredo gerenciado, id em `engramind_state.garimpeiroAgentTokenId`).
+- Canais `zaturno/garimpeiro/global` e `zaturno/garimpeiro/empresas/<companyId>`; assinaturas: o global (exata) e o
+  prefixo `zaturno/garimpeiro/empresas/*` (`inject`). Fora de `zaturno/empresas/*` e de `zaturno/assistente/*`
+  (`parseGarimpeiroChannel`, `assertGarimpeiroChannelSelection`, `agentOfChannel` \u2192 `garimpeiro`).
+- Configura\u00e7\u00e3o autom\u00e1tica: passos **Agente Garimpeiro**, **Canais e assinaturas do Agente Garimpeiro** e **Token do
+  Agente Garimpeiro** (idempotentes).
+- Universo nas telas: escopo `garimpeiro/global` na administra\u00e7\u00e3o (`integrations.ai.view`/`.edit`) e `garimpeiro` na
+  empresa (`garimpeiro.view`; editar com `garimpeiro.configure` e todas as filiais), que mostra o global s\u00f3 em leitura
+  (`writableChannels` no proxy). O turno l\u00ea os dois canais e grava pela ferramenta `lembrar`.

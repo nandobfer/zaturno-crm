@@ -308,6 +308,17 @@ Ver a classe na ficha segue `clients.view`; os filtros da campanha seguem `campa
 
 A migração `classificador` concede essas chaves uma vez aos perfis já gravados.
 
+## Agente Garimpeiro (ZC-50)
+
+| Chave | Escopos | Observação |
+|---|---|---|
+| `garimpeiro.view` | — | Ver a aba, critérios, motivos, desqualificados, memórias e execuções; também assina o canal da empresa |
+| `garimpeiro.configure` | `filial` | Sensível, depende de `garimpeiro.view`; exige todas as filiais |
+
+Desqualificar um lead garimpado segue a ação configurada: Perdido → `funnel.mark_lost`; Mover/Manter → `funnel.move`.
+A aba global usa `integrations.ai.view`/`.edit`. A migração auditada `garimpeiro-permissions` concede as duas chaves,
+uma vez (marcador), aos perfis globais e da empresa que já têm `sales_agent.configure`; o Administrador as tem pelo `*`.
+
 ## Visualizar como (simular perfil ou usuário)
 
 Mecanismo genérico na biblioteca (`@nandobfer/perfix` ≥ 0.4.0: `resolveViewAs`, interseções,

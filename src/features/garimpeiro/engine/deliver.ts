@@ -1,0 +1,163 @@
+import { Types } from "mongoose"
+import { z } from "zod"
+import { Branch } from "@/lib/db/models/Branch"
+import { Client } from "@/lib/db/models/Client"
+import { Contact } from "@/lib/db/models/Contact"
+import { GarimpeiroProspect } from "@/lib/db/models/GarimpeiroProspect"
+import { GarimpeiroRun } from "@/lib/db/models/GarimpeiroRun"
+import { recordAudit } from "@/lib/audit/record"
+import { loggerFor } from "@/lib/logger"
+import { clientInputSchema } from "@/features/clients/schemas"
+import { createClient } from "@/features/clients/services/client-service"
+import { addMemory } from "@/features/clients/services/memory-service"
+import { createLead } from "@/features/funnel/services/lead-creation-service"
+import { isCompanyMember } from "@/features/users/services/company-members"
+import { PlanLimitError } from "@/features/company-plan/services/plan-limits"
+import { CLIENT_DATA_FIELDS, CLIENT_MEMORY_MAX, GARIMPEIRO_ACTOR, type ClientDataField } from "../constants"
+import { findDuplicate } from "../services/duplicates"
+import { releaseQuota, reserveCompanyQuota } from "../services/plan"
+import { pickBranchByAddress } from "../utils/branch-by-address"
+import { normalizeWhatsapp, prospectKey } from "../utils/scoring"
+import type { GarimpeiroTurnState } from "./types"
+
+/**
+ * `cadastrar_empresa` do Agente Garimpeiro (ZC-50): a ÚNICA entrega do turno. O servidor confere tudo de novo —
+ * candidata aprovada no turno, dados obrigatórios, WhatsApp confirmado, duplicidade — reserva a empresa no plano
+ * (três janelas, tudo ou nada), cadastra o cliente PJ (filial pelo endereço) e o lead na coluna de destino (responsável
+ * padrão se ainda tiver acesso, senão sem responsável). Falha no meio desfaz o que foi feito e devolve a reserva.
+ */
+
+export const deliverInputSchema = z.object({
+    nome: z.string().trim().min(2).max(200).describe("Nome da candidata como foi pontuada"),
+    site: z.string().trim().max(300).nullable().describe("Site como foi pontuado (ou null)"),
+    dados: z.object(Object.fromEntries(CLIENT_DATA_FIELDS.map((campo) => [campo, z.string().trim().max(200).nullable()])) as Record<ClientDataField, z.ZodNullable<z.ZodString>>).describe("Dados do cadastro por campo (null quando não encontrou)"),
+    dadosLivres: z.array(z.object({ id: z.string().max(60), valor: z.string().trim().min(1).max(CLIENT_MEMORY_MAX) })).max(20).describe("Dados livres (id do dado e valor)"),
+    memoriasFicha: z.array(z.string().trim().min(3).max(CLIENT_MEMORY_MAX)).min(1).max(5).describe(`Memórias curtas para a ficha do cliente (até ${CLIENT_MEMORY_MAX} caracteres cada)`),
+})
+export type DeliverInput = z.infer<typeof deliverInputSchema>
+
+type DeliverResult = { ok: true; cliente: string; clientId: string; leadId: string | null; filial: string | null } | { ok: false; erro: string; faltando?: string[]; encerrar?: boolean }
+
+const value = (input: DeliverInput, campo: ClientDataField) => input.dados[campo]?.trim() || null
+
+export function missingRequired(state: Pick<GarimpeiroTurnState, "feature">, input: DeliverInput): string[] {
+    return state.feature.dadosObrigatorios
+        .filter((item) => (item.campo ? !value(input, item.campo) : !input.dadosLivres.some((free) => free.id === item.id && free.valor.trim())))
+        .map((item) => item.rotulo)
+}
+
+/**
+ * Dados livres viram memórias da ficha no formato "rótulo: valor" (até 160 caracteres). Valor que não cabe com o
+ * rótulo é recusado com a medida certa, antes de qualquer gravação — nunca cortado em silêncio.
+ */
+export function freeDataNotes(state: Pick<GarimpeiroTurnState, "feature">, input: DeliverInput): { ok: true; notas: string[] } | { ok: false; erro: string } {
+    const items = [...state.feature.dadosObrigatorios, ...state.feature.dadosOpcionais]
+    const notas: string[] = []
+    for (const free of input.dadosLivres) {
+        const rotulo = items.find((item) => item.id === free.id)?.rotulo ?? "Dado"
+        const nota = `${rotulo}: ${free.valor}`
+        if (nota.length > CLIENT_MEMORY_MAX) return { ok: false, erro: `O dado "${rotulo}" passa do limite da ficha: resuma o valor em até ${CLIENT_MEMORY_MAX - rotulo.length - 2} caracteres e cadastre de novo` }
+        notas.push(nota)
+    }
+    return { ok: true, notas }
+}
+
+async function removeClient(state: GarimpeiroTurnState, clientId: string): Promise<void> {
+    await Contact.deleteMany({ companyId: state.companyId, clientId })
+    await Client.deleteOne({ _id: clientId, companyId: state.companyId })
+    await recordAudit({ companyId: state.companyId, userId: GARIMPEIRO_ACTOR, authId: GARIMPEIRO_ACTOR, entidade: "Cliente", entidadeId: clientId, acao: "EXCLUIR", antes: { motivo: "O lead do cliente garimpado não foi criado: o cadastro foi desfeito" } })
+}
+
+export async function deliverCompany(state: GarimpeiroTurnState, input: DeliverInput): Promise<DeliverResult> {
+    const log = loggerFor({ companyId: state.companyId, module: "garimpeiro", runId: String(state.runId) })
+    if (state.delivered) return { ok: false, erro: "Esta execução já entregou uma empresa: grave os aprendizados e encerre o turno", encerrar: true }
+    if (state.signal.aborted) return { ok: false, erro: "O tempo do turno acabou", encerrar: true }
+    const key = prospectKey(input.nome, input.site)
+    const candidate = state.approved.get(key)
+    if (!candidate) return { ok: false, erro: "Pontue a candidata com pontuar_candidata (e atinja a mínima) antes de cadastrar, com o mesmo nome e site" }
+    const faltando = missingRequired(state, input)
+    if (faltando.length) return { ok: false, erro: "Faltam dados obrigatórios", faltando }
+    const livres = freeDataNotes(state, input)
+    if (!livres.ok) return { ok: false, erro: livres.erro }
+    const whatsappRaw = value(input, "whatsapp")
+    const whatsapp = whatsappRaw ? normalizeWhatsapp(whatsappRaw) : null
+    if (whatsappRaw && (!whatsapp || !state.validWhatsapp.has(whatsapp))) return { ok: false, erro: "Confirme o WhatsApp com verificar_whatsapp antes de cadastrar (número não confirmado)" }
+    const duplicate = await findDuplicate(state.companyId, { nome: input.nome, site: input.site, cnpj: value(input, "cnpj"), whatsapp })
+    if (duplicate) return { ok: false, erro: duplicate }
+
+    const nomeFantasia = value(input, "nomeFantasia") ?? input.nome
+    const parsed = clientInputSchema.safeParse({
+        tipoPessoa: "pj",
+        documento: value(input, "cnpj"),
+        razaoSocial: value(input, "razaoSocial") ?? "",
+        nomeFantasia,
+        cidade: value(input, "cidade") ?? "",
+        uf: (value(input, "uf") ?? "").toUpperCase(),
+        filialId: null,
+        vendedorId: null,
+        email: value(input, "email"),
+        endereco: value(input, "logradouro") ? { logradouro: value(input, "logradouro") ?? "", complemento: value(input, "complemento") ?? "", bairro: value(input, "bairro") ?? "", cep: value(input, "cep") ?? "" } : null,
+        contatos: whatsapp ? [{ nome: nomeFantasia.slice(0, 120), cargo: "", celular: whatsapp, principal: true }] : [],
+    })
+    if (!parsed.success) return { ok: false, erro: `Dados inválidos para o cadastro: ${parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; ")}` }
+
+    let reservation
+    try {
+        reservation = await reserveCompanyQuota(state.companyId)
+    } catch (error) {
+        if (error instanceof PlanLimitError) return { ok: false, erro: error.message, encerrar: true }
+        throw error
+    }
+    const branches = (await Branch.find({ companyId: state.companyId, ativa: true }).select("_id cidade uf ativa").lean()) as Array<{ _id: Types.ObjectId; cidade?: string; uf?: string; ativa: boolean }>
+    const filialId = pickBranchByAddress(
+        branches.map((branch) => ({ id: String(branch._id), cidade: branch.cidade, uf: branch.uf, ativa: branch.ativa })),
+        { cidade: parsed.data.cidade, uf: parsed.data.uf },
+    )
+    let clientId: string
+    try {
+        const client = await createClient(state.ctx, { ...parsed.data, filialId }, { allowNoBranch: true, garimpagem: { runId: String(state.runId), em: new Date() } })
+        clientId = client.id
+        state.sideEffects = true
+    } catch (error) {
+        await releaseQuota(reservation)
+        log.warn({ err: error }, "[garimpeiro] Cadastro do cliente garimpado recusado")
+        return { ok: false, erro: error instanceof Error ? error.message : "O cadastro do cliente foi recusado" }
+    }
+
+    const responsavelId = state.settings.responsavelId && (await isCompanyMember(state.companyId, String(state.settings.responsavelId))) ? String(state.settings.responsavelId) : null
+    let leadId: string | null = null
+    try {
+        const { lead } = await createLead({
+            companyId: state.companyId,
+            etapa: state.settings.colunaDestino!,
+            clientId,
+            filialId,
+            responsavelId,
+            origem: "garimpeiro",
+            garimpagemRunId: state.runId,
+            userId: null,
+            authId: GARIMPEIRO_ACTOR,
+        })
+        leadId = String(lead._id)
+    } catch (error) {
+        log.error({ err: error, clientId }, "[garimpeiro] Lead do cliente garimpado não criado: desfazendo o cadastro")
+        await removeClient(state, clientId).catch((undo: unknown) => log.error({ err: undo, clientId }, "[garimpeiro] Falha ao desfazer o cadastro"))
+        await releaseQuota(reservation)
+        return { ok: false, erro: "O lead não pôde ser criado no funil: o cadastro foi desfeito" }
+    }
+
+    const notas = [...input.memoriasFicha, ...livres.notas]
+    for (const texto of notas) {
+        await addMemory(state.ctx, clientId, texto).catch((error: unknown) => log.warn({ err: error, clientId }, "[garimpeiro] Memória da ficha não gravada"))
+    }
+    await GarimpeiroProspect.updateOne(
+        { companyId: new Types.ObjectId(state.companyId), chave: key },
+        { $set: { nome: input.nome, site: input.site, resultado: "entregue", motivo: null, detalhe: null, runId: state.runId, em: new Date() } },
+        { upsert: true },
+    )
+    await GarimpeiroRun.updateOne({ _id: state.runId, "candidatas.nome": candidate.nome }, { $set: { "candidatas.$.entregue": true } })
+    await GarimpeiroRun.updateOne({ _id: state.runId }, { $set: { filialId: filialId ? new Types.ObjectId(filialId) : null } })
+    state.delivered = { clientId, leadId, nome: nomeFantasia }
+    log.info({ clientId, leadId, filialId }, "[garimpeiro] Empresa entregue")
+    return { ok: true, cliente: nomeFantasia, clientId, leadId, filial: filialId }
+}

@@ -55,6 +55,7 @@ export interface IntegrationConfigMap {
     crm_api: Record<string, never>
     crons: { schedulerEnabled: boolean; internalBaseUrl?: string; jobs: CronJobConfig[]; cronSecret?: string }
     cep: { url?: string }
+    exa: { apiKey?: string }
     ai: Record<string, never>
     ai_gemini: { apiKey?: string }
     ai_openai: { baseUrl?: string; apiKey?: string }
@@ -67,7 +68,7 @@ export interface IntegrationConfigMap {
     atendimento: { perfilNoBalao: ServicePerfilNoBalao }
     meta: { graphApiVersion: string; inboundMediaMode: MetaInboundMediaMode; zaturnoAppId?: string; webhookVerifyToken?: string; zaturnoAppSecret?: string }
     evolution: { serverUrl?: string; webhookBaseUrl?: string; apiKey?: string }
-    engramind: { baseUrl?: string; publicAppUrl?: string; appToken?: string; webhookSecret?: string; agentToken?: string; assistantAgentToken?: string }
+    engramind: { baseUrl?: string; publicAppUrl?: string; appToken?: string; webhookSecret?: string; agentToken?: string; assistantAgentToken?: string; garimpeiroAgentToken?: string }
     tema: Record<string, never>
     planos: Record<string, never>
     termos: Record<string, never>

@@ -1,6 +1,7 @@
 import type { ScreenTab } from "@/features/layout/tabs/screen-tabs"
 import { SALES_AGENT_NAME } from "@/features/sales-agent/constants"
 import { CLASSIFICADOR_TAB_LABELS, CLASSIFICADOR_TABS, type ClassificadorTab } from "@/features/classificador/constants"
+import { GARIMPEIRO_SETTINGS_TAB_LABELS, GARIMPEIRO_SETTINGS_TABS, type GarimpeiroSettingsTab } from "@/features/garimpeiro/constants"
 
 /**
  * Abas de Configurações da empresa (ZC-27): cada uma no caminho `/{empresa}/configuracoes/<aba>`, visível pela
@@ -19,6 +20,7 @@ export const SETTINGS_TABS = [
     { id: "vendas", label: "Vendas", permissoes: ["settings.sales.view"] },
     { id: "agente", label: SALES_AGENT_NAME, permissoes: ["sales_agent.configure"] },
     { id: "classificador", label: "Agente Classificador", permissoes: ["classificador.configure"] },
+    { id: "garimpeiro", label: "Agente Garimpeiro", permissoes: ["garimpeiro.view"] },
 ] as const satisfies readonly ScreenTab[]
 
 export type SettingsTab = (typeof SETTINGS_TABS)[number]["id"]
@@ -69,6 +71,9 @@ export type SalesAgentSettingsSubTab = (typeof SALES_AGENT_SETTINGS_TABS)[number
 
 export const CLASSIFICADOR_SETTINGS_TABS: readonly ScreenTab<ClassificadorTab>[] = CLASSIFICADOR_TABS.map((id) => ({ id, label: CLASSIFICADOR_TAB_LABELS[id] }))
 
+/** Sub-abas do Agente Garimpeiro (ZC-50). */
+export const GARIMPEIRO_SETTINGS_SCREEN_TABS: readonly ScreenTab<GarimpeiroSettingsTab>[] = GARIMPEIRO_SETTINGS_TABS.map((id) => ({ id, label: GARIMPEIRO_SETTINGS_TAB_LABELS[id] }))
+
 /** Abas de Configurações que têm sub-abas no caminho. */
 export const SETTINGS_SUB_TABS: Partial<Record<SettingsTab, readonly ScreenTab[]>> = {
     whatsapp: WHATSAPP_SETTINGS_TABS,
@@ -76,6 +81,7 @@ export const SETTINGS_SUB_TABS: Partial<Record<SettingsTab, readonly ScreenTab[]
     produtos: PRODUCT_SETTINGS_TABS,
     agente: SALES_AGENT_SETTINGS_TABS,
     classificador: CLASSIFICADOR_SETTINGS_TABS,
+    garimpeiro: GARIMPEIRO_SETTINGS_SCREEN_TABS,
 }
 
 export const settingsPath = (slug: string, tab?: SettingsTab, sub?: string) => `/${slug}/configuracoes${tab ? `/${tab}` : ""}${tab && sub ? `/${sub}` : ""}`

@@ -43,6 +43,8 @@ valor (`null` = "Ilimitado"). Valor **0** = recurso indisponível; feature **nã
 | Destinatários por mês (`destinatarios_mes`) | mensal | público congelado da campanha, no disparo |
 | Agente Vendedor: conversas por mês (`agente_conversas_mes`) | mensal | ao abrir atendimento novo (`openSession`); retomada nas 24 h não conta |
 | Agente Vendedor: conversas por dia (`agente_conversas_dia`) | janela de 24 h | mesma regra; vale o limite que bater primeiro |
+| Agente Garimpeiro: empresas por dia / semana / mês (`garimpeiro_empresas_{dia,semana,mes}`, ZC-50, mínimo 0, aceita "Ilimitado") | janela de 24 h / semanal / mensal | reservadas juntas (tudo ou nada) antes de cadastrar o cliente garimpado; devolvidas se o cadastro falhar |
+| Agente Garimpeiro: execuções por dia / semana / mês (`garimpeiro_execucoes_{dia,semana,mes}`, ZC-50, mínimo 0, aceita "Ilimitado") | janela de 24 h / semanal / mensal | no início do turno, as três juntas; execução recusada no preflight não conta |
 | Vaga adicional de usuário (`vaga_adicional`) | preço R$/mês | só exibido (sem "Ilimitado") |
 | Gasto mensal com WhatsApp (R$) (`gasto_whatsapp_mes`, ZC-45) | gasto (R$, 2 decimais, aceita "Ilimitado") | custo **estimado** do WhatsApp no ciclo do plano (`spendCycleUsage`, `features/whatsapp/costs/spend-status.ts`), fora de `company_plan_usage`. Atingido, bloqueia **todos** os envios (exceto reações) com `PLAN_LIMIT_REACHED`, mesmo com a empresa em "Só avisar" (`whatsapp.md`, "Custos do WhatsApp") |
 
@@ -52,6 +54,9 @@ valor (`null` = "Ilimitado"). Valor **0** = recurso indisponível; feature **nã
   custo ("Mostrar a faixa vermelha no topo") para quem vê o alerta na Equipe com `settings.whatsapp.costs.view`. Textos:
   "O gasto com WhatsApp chegou a {p}% do limite mensal" / "O limite mensal de gasto com WhatsApp foi atingido" e "Ver
   custos". Fechada (localStorage por slug), volta no dia seguinte ou quando sobe de faixa.
+- **Semanal** (ZC-50): janela de 7 dias contada desde a entrada no plano, no relógio de Brasília (`weeklyWindow`), como
+  as demais; a "Janela atual" do Meu plano vale para os tipos diário e semanal. Qualquer limite do Agente Garimpeiro
+  igual a 0 deixa o recurso indisponível (`garimpeiroPlanAvailability`).
 - **Total**: contado ao vivo (`countTotalFeature`). Dois cadastros simultâneos podem passar o limite em 1 (risco aceito).
 - **Por período**: reserva atômica em `company_plan_usage` (um documento por empresa, feature e início da janela,
   índice único), `$inc` condicionado ao saldo; várias features juntas são tudo-ou-nada (devolve o que já reservou).

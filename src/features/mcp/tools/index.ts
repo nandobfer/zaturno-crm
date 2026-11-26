@@ -18,6 +18,7 @@ import { estoqueTools, ofertasTools } from "./ofertas-estoque"
 import { configuracoesTools } from "./configuracoes"
 import { configuracoesEdicaoTools } from "./configuracoes-edicao"
 import { agentesTools } from "./agentes"
+import { garimpeiroTools } from "./garimpeiro"
 import { auditoriaTools, empresasTools, perfisTools, usuariosTools } from "./admin"
 import { guiasTools } from "./guias"
 import { relatoriosTools } from "./relatorios"
@@ -54,6 +55,7 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
     ...whatsappCustosTools,
     ...whatsappWebTools,
     ...agentesTools,
+    ...garimpeiroTools,
     ...empresasTools,
     ...usuariosTools,
     ...perfisTools,

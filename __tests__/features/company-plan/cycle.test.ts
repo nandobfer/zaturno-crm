@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addMonthsBr, billingWindow, dailyWindow, monthlyWindow } from '@/features/company-plan/utils/cycle'
+import { addMonthsBr, billingWindow, dailyWindow, monthlyWindow, weeklyWindow } from '@/features/company-plan/utils/cycle'
 
 // Horários em Brasília (UTC−3).
 const br = (text: string) => new Date(`${text}-03:00`)
@@ -38,6 +38,18 @@ describe('ciclo do plano da empresa (ZC-12)', () => {
     const window = dailyWindow(desde, br('2026-11-03T09:00:00'))
     expect(window.inicio.toISOString()).toBe(br('2026-11-02T14:30:00').toISOString())
     expect(window.fim.toISOString()).toBe(br('2026-11-03T14:30:00').toISOString())
+  })
+
+  it('janela de 7 dias contada desde a entrada (ZC-50): o limite vira exatamente 7 × 24 h depois', () => {
+    const desde = br('2026-11-01T14:30:00')
+    const first = weeklyWindow(desde, br('2026-11-08T14:29:59'))
+    expect(first.inicio.toISOString()).toBe(desde.toISOString())
+    expect(first.fim.toISOString()).toBe(br('2026-11-08T14:30:00').toISOString())
+    const second = weeklyWindow(desde, br('2026-11-08T14:30:00'))
+    expect(second.inicio.toISOString()).toBe(br('2026-11-08T14:30:00').toISOString())
+    expect(second.fim.toISOString()).toBe(br('2026-11-15T14:30:00').toISOString())
+    // Antes da entrada (troca de plano no futuro do relógio): a primeira janela.
+    expect(weeklyWindow(desde, br('2026-10-30T00:00:00')).inicio.toISOString()).toBe(desde.toISOString())
   })
 
   it('vigência: um mês no mensal e um ano no anual, renovando em sequência', () => {

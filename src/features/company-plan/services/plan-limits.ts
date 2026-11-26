@@ -11,7 +11,7 @@ import { loggerFor } from "@/lib/logger"
 import { PLAN_FEATURES, PLAN_LIMIT_FEATURE_IDS, type PlanLimitFeatureId, type PlanPeriodFeatureId, type PlanTotalFeatureId } from "@/features/plans/features"
 import { PLAN_LIMIT_REACHED } from "../constants"
 import type { CompanyPlanOverviewDto, PlanLimitDetails, PlanTotalUsageDto, PlanUsageItemDto } from "../types"
-import { dailyWindow, monthlyWindow, type PlanWindow } from "../utils/cycle"
+import { dailyWindow, monthlyWindow, weeklyWindow, type PlanWindow } from "../utils/cycle"
 import { planLimitOf } from "../utils/resolve"
 import { planLimitMessage } from "../utils/usage-level"
 import { toPublicPlan } from "@/features/plans/services/plans-service"
@@ -25,7 +25,7 @@ import { getPaymentsAvailability } from "@/lib/payments/resolve"
  * para a administração da plataforma.
  * - Features de total (usuários, clientes, filiais ativas, números de WhatsApp ativos): contadas ao vivo —
  *   inativar/excluir libera a vaga.
- * - Features por período (por mês / por dia): reserva atômica em `company_plan_usage`, condicionada ao saldo.
+ * - Features por período (por mês / por semana / por dia): reserva atômica em `company_plan_usage`, condicionada ao saldo.
  * Feature não declarada no plano ou "Ilimitado" não limita (o consumo por período é contado mesmo assim, para o Meu
  * plano); valor 0 deixa o recurso indisponível.
  */
@@ -69,7 +69,10 @@ export async function countTotalFeature(companyId: string, feature: PlanTotalFea
 }
 
 function featureWindow(feature: PlanPeriodFeatureId, desde: Date, now: Date): PlanWindow {
-    return PLAN_FEATURES[feature].kind === "diario" ? dailyWindow(desde, now) : monthlyWindow(desde, now)
+    const kind = PLAN_FEATURES[feature].kind
+    if (kind === "diario") return dailyWindow(desde, now)
+    if (kind === "semanal") return weeklyWindow(desde, now)
+    return monthlyWindow(desde, now)
 }
 
 async function periodUsage(companyId: string, feature: PlanPeriodFeatureId, inicio: Date): Promise<number> {

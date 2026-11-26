@@ -39,6 +39,8 @@ export const COMPANY_RESOURCE_VIEW_KEYS: readonly PermissionKey[] = [
     "settings.products.view",
     "sales_agent.view",
     "sales_agent.configure",
+    // Agente Garimpeiro (ZC-50): configuração e execuções da empresa.
+    "garimpeiro.view",
     // Meu plano (ZC-12): consumo e troca do plano da empresa.
     "company_plan.view",
 ]

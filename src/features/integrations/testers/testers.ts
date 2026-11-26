@@ -194,6 +194,17 @@ const testCep: IntegrationTester = async ({ emit }) => {
     return "Consulta de CEP respondendo"
 }
 
+const testExa: IntegrationTester = async ({ emit, signal }) => {
+    const { getIntegrationConfig: read } = await import("@/lib/integrations/config")
+    if (!(await read("exa")).apiKey) fail("API key do Exa.ai não configurada: o Agente Garimpeiro não consegue buscar empresas")
+    const { exaEngine, EXA_BASE_URL } = await import("@/lib/web-search/exa/client")
+    emit("step", `POST ${EXA_BASE_URL}/search (1 resultado de teste)`)
+    const out = await exaEngine.search({ consulta: "empresas de software no Brasil", quantidade: 1, maxCaracteres: 200, signal: stepSignal(signal, 30_000) })
+    if (!out.ok) fail(out.error)
+    emit("success", `Busca respondeu em ${out.durationMs} ms com ${out.data.length} resultado(s)`)
+    return "Exa.ai respondendo"
+}
+
 // ---------------------------------------------------------------------------
 // Atendimento: só preferências (sem serviço externo)
 // ---------------------------------------------------------------------------
@@ -257,6 +268,7 @@ export const INTEGRATION_TESTERS: Record<IntegrationId, IntegrationTester> = {
     crm_api: testCrmApi,
     crons: testCrons,
     cep: testCep,
+    exa: testExa,
     atendimento: testAtendimento,
     meta: testMeta,
     evolution: testEvolution,

@@ -17,6 +17,7 @@ import {
     VISITS_JOB_ID,
     ALERTS_JOB_ID,
     WHATSAPP_WEB_HISTORY_JOB_ID,
+    GARIMPEIRO_JOB_ID,
     type CronJobConfig,
 } from "@/lib/integrations/catalog"
 import { getIntegrationConfig, getInternalBaseUrl } from "@/lib/integrations/config"
@@ -278,6 +279,15 @@ export async function runSchedulerTick(now: Date = new Date()): Promise<TickResu
         }
     }
 
+    // Fila do Agente Garimpeiro (ZC-50): a cada tick, reconcilia turnos interrompidos e inicia os da fila (até o limite
+    // de simultâneos no processo). Só reivindica e dispara: os turnos rodam em segundo plano no processo.
+    try {
+        const { pumpGarimpeiroQueue } = await import("@/features/garimpeiro/services/queue")
+        await pumpGarimpeiroQueue(now)
+    } catch (error) {
+        logger.error({ err: error }, "[scheduler] Falha ao andar a fila do Agente Garimpeiro")
+    }
+
     return { executed }
 }
 
@@ -346,6 +356,10 @@ export function registerBuiltInJobs(): void {
         const { flushPendingWrites } = await import("@/features/engramind/server/pending-writes")
         const result = await flushPendingWrites()
         return `${result.delivered} entregue(s), ${result.failed} recusada(s), ${result.remaining} na fila`
+    })
+    registerInternalJob(GARIMPEIRO_JOB_ID, async () => {
+        const { enqueueGarimpeiroCycle } = await import("@/features/garimpeiro/services/queue")
+        return enqueueGarimpeiroCycle()
     })
     registerInternalJob(PAYMENTS_JOB_ID, async () => {
         const { describeRoutineSummary, runBillingRoutine } = await import("@/features/billing/services/billing-routine")
