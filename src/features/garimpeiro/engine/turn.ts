@@ -9,11 +9,13 @@ import { getSearchEngine } from "@/lib/web-search"
 import { fallbackChoices, type GarimpeiroFeatureSettings } from "@/features/ai/schemas"
 import { assertGarimpeiroChannelSelection, garimpeiroTurnChannels } from "@/features/engramind/constants"
 import { getMemoryContext } from "@/features/engramind/server/memory-context"
+import { getActiveCustomFields } from "@/features/custom-fields/services/custom-field-service"
 import type { GarimpeiroRunResult } from "../constants"
 import { GARIMPEIRO_MAX_STEPS } from "../constants"
 import { bumpConsumption } from "../services/run-service"
 import { activeCriteria, loadGarimpeiroSettings } from "../services/settings-store"
 import { garimpeiroCompanyContext } from "../services/system-context"
+import { garimpeiroFillableFields } from "../utils/fillable-fields"
 import { buildGarimpeiroInstructions } from "./prompt"
 import { buildGarimpeiroTools } from "./tools"
 import type { GarimpeiroTurnState } from "./types"
@@ -51,6 +53,7 @@ export async function executeGarimpeiroTurn({ run, feature, signal }: TurnInput)
     if (!feature.provider || !feature.model) return { resultado: "falha", resumo: null, clientId: null, leadId: null, erro: "Modelo do Agente Garimpeiro não configurado" }
     const settings = await loadGarimpeiroSettings(companyId)
     const motivos = (await GarimpeiroReason.find({ companyId: new Types.ObjectId(companyId), arquivado: false, mescladoEm: null }).sort({ criadoEm: -1 }).limit(200).select("texto").lean()) as Array<{ _id: Types.ObjectId; texto: string }>
+    const camposFicha = garimpeiroFillableFields(await getActiveCustomFields(companyId, "clientes"))
     const memorias = await getMemoryContext(companyId, garimpeiroTurnChannels(companyId), { agent: "garimpeiro", validate: (channels) => assertGarimpeiroChannelSelection(channels, companyId) })
     const state: GarimpeiroTurnState = {
         runId: run._id,
@@ -58,6 +61,7 @@ export async function executeGarimpeiroTurn({ run, feature, signal }: TurnInput)
         ctx,
         feature,
         settings,
+        camposFicha,
         engine: getSearchEngine(feature.motorBusca),
         signal,
         approved: new Map(),
@@ -74,6 +78,7 @@ export async function executeGarimpeiroTurn({ run, feature, signal }: TurnInput)
         pontuacaoMinima: settings.pontuacaoMinima ?? 0,
         dadosObrigatorios: feature.dadosObrigatorios,
         dadosOpcionais: feature.dadosOpcionais,
+        camposFicha,
         motivos: motivos.map((item) => ({ id: String(item._id), texto: item.texto })),
         memorias: memorias.block,
         jev: feature.jev.enabled,

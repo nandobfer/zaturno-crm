@@ -8,6 +8,7 @@ import { GarimpeiroRun } from "@/lib/db/models/GarimpeiroRun"
 import { recordAudit } from "@/lib/audit/record"
 import { loggerFor } from "@/lib/logger"
 import { clientInputSchema } from "@/features/clients/schemas"
+import { buildCustomFieldValuesSchema, customFieldIssues } from "@/features/custom-fields/schemas"
 import { createClient } from "@/features/clients/services/client-service"
 import { addMemory } from "@/features/clients/services/memory-service"
 import { createLead } from "@/features/funnel/services/lead-creation-service"
@@ -17,6 +18,7 @@ import { CLIENT_DATA_FIELDS, CLIENT_MEMORY_MAX, GARIMPEIRO_ACTOR, type ClientDat
 import { findDuplicate } from "../services/duplicates"
 import { releaseQuota, reserveCompanyQuota } from "../services/plan"
 import { pickBranchByAddress } from "../utils/branch-by-address"
+import { fieldForFreeData, toCustomFieldInput } from "../utils/fillable-fields"
 import { normalizeWhatsapp, prospectKey } from "../utils/scoring"
 import type { GarimpeiroTurnState } from "./types"
 
@@ -25,6 +27,8 @@ import type { GarimpeiroTurnState } from "./types"
  * candidata aprovada no turno, dados obrigatórios, WhatsApp confirmado, duplicidade — reserva a empresa no plano
  * (três janelas, tudo ou nada), cadastra o cliente PJ (filial pelo endereço) e o lead na coluna de destino (responsável
  * padrão se ainda tiver acesso, senão sem responsável). Falha no meio desfaz o que foi feito e devolve a reserva.
+ * Campos personalizados do cliente (ZC-54) entram em `campos`, validados pelo mesmo validador do cadastro ANTES da
+ * reserva; o obrigatório da ficha é exigido como os demais obrigatórios.
  */
 
 export const deliverInputSchema = z.object({
@@ -32,6 +36,10 @@ export const deliverInputSchema = z.object({
     site: z.string().trim().max(300).nullable().describe("Site como foi pontuado (ou null)"),
     dados: z.object(Object.fromEntries(CLIENT_DATA_FIELDS.map((campo) => [campo, z.string().trim().max(200).nullable()])) as Record<ClientDataField, z.ZodNullable<z.ZodString>>).describe("Dados do cadastro por campo (null quando não encontrou)"),
     dadosLivres: z.array(z.object({ id: z.string().max(60), valor: z.string().trim().min(1).max(CLIENT_MEMORY_MAX) })).max(20).describe("Dados livres (id do dado e valor)"),
+    campos: z
+        .array(z.object({ chave: z.string().trim().min(1).max(40), valores: z.array(z.string().trim().max(500)).max(100) }))
+        .max(50)
+        .describe("Campos da ficha do cliente (chave e valores; lista múltipla aceita vários, os demais um só). Vazio quando a empresa não tem campos ou não há evidência"),
     memoriasFicha: z.array(z.string().trim().min(3).max(CLIENT_MEMORY_MAX)).min(1).max(5).describe(`Memórias curtas para a ficha do cliente (até ${CLIENT_MEMORY_MAX} caracteres cada)`),
 })
 export type DeliverInput = z.infer<typeof deliverInputSchema>
@@ -40,10 +48,32 @@ type DeliverResult = { ok: true; cliente: string; clientId: string; leadId: stri
 
 const value = (input: DeliverInput, campo: ClientDataField) => input.dados[campo]?.trim() || null
 
-export function missingRequired(state: Pick<GarimpeiroTurnState, "feature">, input: DeliverInput): string[] {
-    return state.feature.dadosObrigatorios
+export function missingRequired(state: Pick<GarimpeiroTurnState, "feature" | "camposFicha">, input: DeliverInput): string[] {
+    const fixed = state.feature.dadosObrigatorios
         .filter((item) => (item.campo ? !value(input, item.campo) : !input.dadosLivres.some((free) => free.id === item.id && free.valor.trim())))
         .map((item) => item.rotulo)
+    const filled = new Set(input.campos.filter((item) => item.valores.some((valor) => valor.trim())).map((item) => item.chave))
+    const fields = state.camposFicha.filter((def) => def.obrigatorio && !filled.has(def.chave)).map((def) => def.rotulo)
+    return [...fixed, ...fields]
+}
+
+/**
+ * Campos personalizados do cliente (ZC-54): convertidos e validados contra os campos preenchíveis do turno pelo mesmo
+ * validador do cadastro. Recusa (antes de qualquer gravação) chave desconhecida, valor fora das opções ou inválido e
+ * dado livre que é campo da ficha. Sem nada enviado, devolve `null` (o cadastro segue sem `campos`).
+ */
+export function customFieldValues(state: Pick<GarimpeiroTurnState, "feature" | "camposFicha">, input: DeliverInput): { ok: true; campos: Record<string, unknown> | null } | { ok: false; erro: string } {
+    const items = [...state.feature.dadosObrigatorios, ...state.feature.dadosOpcionais]
+    for (const free of input.dadosLivres) {
+        const field = fieldForFreeData(state.camposFicha, { id: free.id, rotulo: items.find((item) => item.id === free.id)?.rotulo })
+        if (field) return { ok: false, erro: `${field.rotulo} é um campo da ficha: envie em \`campos\` (chave \`${field.chave}\`), não em dados livres` }
+    }
+    const converted = toCustomFieldInput(state.camposFicha, input.campos)
+    if (!converted.ok) return converted
+    const parsed = buildCustomFieldValuesSchema(state.camposFicha).safeParse(converted.campos)
+    if (!parsed.success) return { ok: false, erro: Object.values(customFieldIssues(parsed.error))[0] ?? "Campos da ficha inválidos" }
+    const campos = Object.fromEntries(Object.entries(parsed.data).filter(([, valor]) => valor !== null))
+    return { ok: true, campos: Object.keys(campos).length ? campos : null }
 }
 
 /**
@@ -79,6 +109,8 @@ export async function deliverCompany(state: GarimpeiroTurnState, input: DeliverI
     if (faltando.length) return { ok: false, erro: "Faltam dados obrigatórios", faltando }
     const livres = freeDataNotes(state, input)
     if (!livres.ok) return { ok: false, erro: livres.erro }
+    const campos = customFieldValues(state, input)
+    if (!campos.ok) return { ok: false, erro: campos.erro }
     const whatsappRaw = value(input, "whatsapp")
     const whatsapp = whatsappRaw ? normalizeWhatsapp(whatsappRaw) : null
     if (whatsappRaw && (!whatsapp || !state.validWhatsapp.has(whatsapp))) return { ok: false, erro: "Confirme o WhatsApp com verificar_whatsapp antes de cadastrar (número não confirmado)" }
@@ -98,6 +130,7 @@ export async function deliverCompany(state: GarimpeiroTurnState, input: DeliverI
         email: value(input, "email"),
         endereco: value(input, "logradouro") ? { logradouro: value(input, "logradouro") ?? "", complemento: value(input, "complemento") ?? "", bairro: value(input, "bairro") ?? "", cep: value(input, "cep") ?? "" } : null,
         contatos: whatsapp ? [{ nome: nomeFantasia.slice(0, 120), cargo: "", celular: whatsapp, principal: true }] : [],
+        ...(campos.campos ? { campos: campos.campos } : {}),
     })
     if (!parsed.success) return { ok: false, erro: `Dados inválidos para o cadastro: ${parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; ")}` }
 

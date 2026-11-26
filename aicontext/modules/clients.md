@@ -430,7 +430,10 @@ contam os clientes novos (um por documento ou, sem documento, por nome); passand
 
 O Agente Garimpeiro cadastra o cliente PJ pelo mesmo `createClient` (mesmo limite do plano, auditoria e eventos), com
 `garimpagem: { runId, em, barrada }`. A filial vem do endereço (ativa da mesma cidade e UF; sem ela, a única ativa da
-UF); sem decisão, o cliente fica **sem filial** (`allowNoBranch`, só nesse caminho). Desqualificar o lead grava
+UF); sem decisão, o cliente fica **sem filial** (`allowNoBranch`, só nesse caminho). Os **campos personalizados** do
+cliente (ex.: Categoria) são preenchidos na entrega (`clients.campos`, ZC-54) com o mesmo validador do cadastro: o
+agente preenche os ativos das pessoas sem permissão própria quando tem evidência, e o **obrigatório da ficha é
+exigido** (sem ele, não cadastra); campos da fonte e com permissão ficam fora. Desqualificar o lead grava
 `garimpagem.barrada` com o motivo. Ver `garimpeiro.md`.
 
 ## Período da última compra e exportação
