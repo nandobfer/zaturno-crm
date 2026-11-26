@@ -423,6 +423,10 @@ gravada nos perfis de cada banco.
      O botão "×" tira a linha do texto e da tabela **na hora** (as de baixo sobem um número; a
      chave de cada linha é o e-mail, então só a removida sai animada) e revisa de novo por baixo,
      **sem fechar o cartão**. Qualquer outra mudança nos acessos ou na lista **descarta a revisão**.
+
+     No celular (ZC-57), cada linha da revisão empilha nome/e-mail e "×", o selo e o **motivo inteiro** (sem
+     corte); a lista mede a altura de cada linha (`variableHeight`). No computador continua a linha de 56 px em 4
+     colunas. Os botões "Baixar modelo"/"Importar planilha" descem para baixo do título do cartão (regra do `Card`).
 - **Validação dos acessos antes das linhas**: `validateCompanyLinks` + `resolveRoles` (hierarquia
   e piso de chaves sensíveis) rodam **uma vez**, antes de ler qualquer e-mail. Um perfil acima do
   de quem cadastra recusa o lote inteiro (403 `ROLE_ESCALATION`).
