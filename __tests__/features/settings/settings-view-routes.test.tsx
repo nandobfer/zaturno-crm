@@ -28,6 +28,8 @@ vi.mock('@/features/proposals/components/settings/SalesSettingsTab', () => ({ Sa
 vi.mock('@/features/sales-agent/components/settings/SalesAgentSettingsTab', () => ({ SalesAgentSettingsTab: () => null }))
 vi.mock('@/features/classificador/components/settings/ClassificadorSettingsTab', () => ({ ClassificadorSettingsTab: () => null }))
 vi.mock('@/features/agenda/components/settings/PortfolioSettingsTab', () => ({ PortfolioSettingsTab: () => null }))
+vi.mock('@/features/garimpeiro/components/settings/GarimpeiroSettingsTab', () => ({ GarimpeiroSettingsTab: () => null }))
+vi.mock('@/features/garimpeiro/hooks/useGarimpeiro', () => ({ useGarimpeiroSettings: () => ({ data: undefined }) }))
 
 import { SettingsView } from '@/features/settings/components/SettingsView'
 

@@ -83,6 +83,8 @@ export function useSaveAiFeature<F extends AiFeatureId>(feature: F, options: { s
         onSuccess: (saved) => {
             queryClient.setQueryData(aiKeys.feature(feature), saved)
             if (feature === "classificador") for (const sub of CLASSIFICADOR_AI_FEATURES) void queryClient.invalidateQueries({ queryKey: aiKeys.feature(sub) })
+            // Agente Garimpeiro (ZC-50): a rotina espelhada e a disponibilidade nas telas das empresas acompanham o global.
+            if (feature === "garimpeiro") void queryClient.invalidateQueries({ queryKey: ["garimpeiro-global"] })
             toast.success(options.successMessage?.(saved) ?? `${AI_FEATURE_LABELS[feature]} salvo`)
         },
         onError: (error) => toast.error(apiErrorMessage(error, "Não foi possível salvar o uso de IA")),
@@ -101,6 +103,7 @@ export function useAiFeatureRealtime() {
             void queryClient.invalidateQueries({ queryKey: aiKeys.feature(payload.feature) })
             // A disponibilidade dos subagentes depende do interruptor global do Classificador.
             if (payload.feature === "classificador") for (const feature of CLASSIFICADOR_AI_FEATURES) void queryClient.invalidateQueries({ queryKey: aiKeys.feature(feature) })
+            if (payload.feature === "garimpeiro") void queryClient.invalidateQueries({ queryKey: ["garimpeiro-global"] })
         }
         channel.bind(AI_FEATURE_UPDATED_EVENT, onFeature)
         return () => {

@@ -116,7 +116,7 @@ export const COMPANY_NAV: readonly NavSectionDef[] = [
         label: "Empresa",
         area: "empresa",
         items: [
-            { href: "/configuracoes", label: "Configurações", title: PAGE_TITLES.settings, icon: Settings, requires: ["settings.datasources.view", "settings.clientprofile.view", "settings.products.view", "settings.dashboards.view", "settings.goals.view", "settings.audiences.edit", "settings.alerts.view", "settings.portfolio.view", "settings.sales.view", "sales_agent.configure", "classificador.configure"] },
+            { href: "/configuracoes", label: "Configurações", title: PAGE_TITLES.settings, icon: Settings, requires: ["settings.datasources.view", "settings.clientprofile.view", "settings.products.view", "settings.dashboards.view", "settings.goals.view", "settings.audiences.edit", "settings.alerts.view", "settings.portfolio.view", "settings.sales.view", "sales_agent.configure", "classificador.configure", "garimpeiro.view"] },
             // Plano da empresa e consumo (ZC-12), logo abaixo de Configurações.
             { href: "/meu-plano", label: "Meu plano", title: PAGE_TITLES.myPlan, icon: Gauge, requires: ["company_plan.view"] },
         ],

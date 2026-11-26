@@ -2,7 +2,7 @@
 
 import { useEffect, type ComponentType } from "react"
 import { AnimatePresence, motion } from "framer-motion"
-import { BarChart3, Bell, Bot, Briefcase, ClipboardList, Database, FileSignature, MessageCircle, Package, Award, Sparkles, Target, type LucideIcon } from "lucide-react"
+import { BarChart3, Bell, Bot, Briefcase, ClipboardList, Database, FileSignature, MessageCircle, Package, Award, Pickaxe, Sparkles, Target, type LucideIcon } from "lucide-react"
 import { Tabs, TabsContent, TabsTrigger } from "@/components/ui/tabs"
 import { Skeleton } from "@/components/zaturno/skeleton"
 import { EmptyState } from "@/components/zaturno/empty-state"
@@ -22,6 +22,8 @@ import { WhatsAppSettingsTab } from "./whatsapp/WhatsAppSettingsTab"
 import { SalesSettingsTab } from "@/features/proposals/components/settings/SalesSettingsTab"
 import { SalesAgentSettingsTab } from "@/features/sales-agent/components/settings/SalesAgentSettingsTab"
 import { ClassificadorSettingsTab } from "@/features/classificador/components/settings/ClassificadorSettingsTab"
+import { GarimpeiroSettingsTab } from "@/features/garimpeiro/components/settings/GarimpeiroSettingsTab"
+import { useGarimpeiroSettings } from "@/features/garimpeiro/hooks/useGarimpeiro"
 import { PortfolioSettingsTab } from "@/features/agenda/components/settings/PortfolioSettingsTab"
 import { PAGE_TAB_CLASS_NAME } from "@/features/cadastros/components/page-tabs"
 import { PageTabList } from "@/components/ui/page-tab-list"
@@ -42,6 +44,7 @@ const ICONS: Record<SettingsTab, LucideIcon> = {
     vendas: FileSignature,
     agente: Bot,
     classificador: Award,
+    garimpeiro: Pickaxe,
 }
 
 /** Conteúdo de cada aba; as de sub-abas recebem a sub-aba do caminho. */
@@ -58,6 +61,7 @@ const PANELS: Record<SettingsTab, ComponentType> = {
     vendas: SalesSettingsTab,
     agente: SalesAgentSettingsTab,
     classificador: ClassificadorSettingsTab,
+    garimpeiro: GarimpeiroSettingsTab,
 }
 
 /**
@@ -67,9 +71,12 @@ const PANELS: Record<SettingsTab, ComponentType> = {
  * (`/{empresa}/configuracoes/whatsapp/templates`) são lidas do caminho pela própria aba.
  */
 export function SettingsView() {
-    const { canAny, isLoading } = usePermissions()
+    const { can, canAny, isLoading } = usePermissions()
     const slug = useCompanySlug()
-    const visible = isLoading ? null : visibleScreenTabs(SETTINGS_TABS, canAny)
+    // Agente Garimpeiro (ZC-50): com o global desligado, a aba some para quem não administra a IA.
+    const garimpeiro = useGarimpeiroSettings(!isLoading && can("garimpeiro.view") && !can("integrations.ai.view"))
+    const hideGarimpeiro = garimpeiro.data ? !garimpeiro.data.global : false
+    const visible = isLoading ? null : visibleScreenTabs(SETTINGS_TABS, canAny).filter((id) => !(id === "garimpeiro" && hideGarimpeiro))
     const { active: tab, rest, go } = useTabRoute<SettingsTab>(settingsPath(slug), visible, { legacyParam: "secao" })
     // Sub-aba em aba que não tem sub-abas: volta para a própria aba.
     const stray = tab && rest.length > 0 && !SETTINGS_SUB_TABS[tab] ? settingsPath(slug, tab) : null

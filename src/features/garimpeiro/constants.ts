@@ -119,6 +119,11 @@ export const GARIMPEIRO_SETTINGS_TAB_LABELS: Record<GarimpeiroSettingsTab, strin
     execucoes: "Execuções",
 }
 
+/** Sub-abas da aba global (Integrações › Inteligência artificial › Agente Garimpeiro), cada uma no caminho. */
+export const GARIMPEIRO_GLOBAL_TABS = ["configuracao", "memorias", "execucoes"] as const
+export type GarimpeiroGlobalTab = (typeof GARIMPEIRO_GLOBAL_TABS)[number]
+export const GARIMPEIRO_GLOBAL_TAB_LABELS: Record<GarimpeiroGlobalTab, string> = { configuracao: "Configuração", memorias: "Memórias", execucoes: "Execuções" }
+
 /** Pendências para ligar na empresa; `destino` leva à sub-aba (e ao campo) certo. */
 export const ENABLE_REQUIREMENTS = ["global", "plano", "criterio", "minima", "coluna", "motor"] as const
 export type EnableRequirement = (typeof ENABLE_REQUIREMENTS)[number]
