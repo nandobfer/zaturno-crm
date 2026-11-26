@@ -90,6 +90,17 @@ describe('abas do chat do assistente (ZC-24)', () => {
     expect(verifyA).not.toHaveBeenCalled()
   })
 
+  it('close: fecha a aba pelas abas atuais e ignora id que não está aberto', () => {
+    window.localStorage.setItem(ASSISTANT_TABS_STORAGE_KEY, JSON.stringify({ open: ['c1', 'c2'], active: 'c2' }))
+    const { result } = renderHook(() => useAssistantTabs([session('c1'), session('c2')]))
+    const writes = vi.spyOn(window.localStorage, 'setItem')
+    act(() => result.current.close('outra'))
+    expect(writes).not.toHaveBeenCalled()
+    expect(stored()).toEqual({ open: ['c1', 'c2'], active: 'c2' })
+    act(() => result.current.close('c2'))
+    expect(stored()).toEqual({ open: ['c1'], active: 'c1' })
+  })
+
   it('aba aberta enquanto a verificação anterior está pendente não se perde', async () => {
     window.localStorage.setItem(ASSISTANT_TABS_STORAGE_KEY, JSON.stringify({ open: ['c1', 'gone'], active: 'gone' }))
     let resolve: (list: AssistantSessionDto[]) => void = () => undefined

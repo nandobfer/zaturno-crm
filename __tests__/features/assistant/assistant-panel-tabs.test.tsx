@@ -153,9 +153,17 @@ describe('abas do chat com o chat aberto em duas abas do navegador', () => {
     await act(async () => undefined)
     expect(mocks.del).toHaveBeenCalledWith('/assistant/sessions/x')
     await waitFor(() => expect(mocks.get.mock.calls.some(([url]) => url === '/assistant/sessions')).toBe(true))
+    await act(async () => undefined)
+    // Daqui em diante a lista não responde: a aba só pode sair pelo fechamento imediato no sucesso do DELETE,
+    // nunca pela limpeza (que depende de uma busca nova).
+    const pendingLists: Array<() => void> = []
+    const answered = mocks.get.getMockImplementation()!
+    mocks.get.mockImplementation((url: string) => (url === '/assistant/sessions' ? new Promise((done) => pendingLists.push(() => done(answered(url)))) : answered(url)))
     await act(async () => finishDelete())
     await act(async () => undefined)
-    await waitFor(() => expect(stored()).toEqual({ open: ['c1'], active: 'c1' }))
+    expect(stored()).toEqual({ open: ['c1'], active: 'c1' })
+    // A lista volta do servidor (onSettled) sem a conversa excluída.
+    await act(async () => pendingLists.splice(0).forEach((resolve) => resolve()))
     await waitFor(() => expect(a.queryByText('Nova conversa', { selector: 'span' })).toBeNull())
   })
 
