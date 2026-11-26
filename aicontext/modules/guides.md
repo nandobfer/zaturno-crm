@@ -143,7 +143,8 @@ o clique é capturado sem disparar o elemento e a lista volta por `BroadcastChan
 `storage` como reserva — ou **Escolher da lista**), botões, Salvar rascunho, Desfazer, **Prévia** (`?guia-previa=<nonce>`:
 realces reais, sem marcar "já viu" nem criar sessão), Publicar (nota + "Mostrar de novo para quem já viu"), histórico
 com Vigente, "Ver" (modal com "Ver na tela") e **Tornar ativa**, ativo, arquivar (confirmação) e desarquivar. Sem `edit`,
-somente leitura. Tempo real `guides-updated { guideId }` em `private-integration-guides`.
+somente leitura. Tempo real `guides-updated { guideId }` em `private-integration-guides`. No celular (ZC-57), cada passo
+(`GuideStepFields`, um `<fieldset>` com `min-w-0`) encolhe com a tela, sem cortar a página na lateral.
 
 ## API
 

@@ -25,7 +25,7 @@ export function GuideStepFields({ index, rota, handle, canRemove, onRemove }: Gu
     const form = useFormContext<GuideContentInput>()
     const errors = form.formState.errors.passos?.[index]
     return (
-        <fieldset className="flex flex-col gap-150 rounded-100 border border-default bg-surface p-200" aria-label={`Passo ${index + 1}`}>
+        <fieldset className="flex min-w-0 flex-col gap-150 rounded-100 border border-default bg-surface p-200" aria-label={`Passo ${index + 1}`}>
             <div className="flex items-center gap-100">
                 {handle}
                 <legend className="flex-1 text-body font-semibold text-default">Passo {index + 1}</legend>
