@@ -187,9 +187,10 @@ Nada dentro dele é código deste projeto.
 - **Exceção — partículas da página de apresentação (`/`, ZC-9, pedido do dono):** a página pública usa tsParticles
   num fundo único da página inteira, fixo na janela, e na rede do início e do convite final
   (`src/features/landing/components/particles`, ZC-13), cada canvas montado só perto da tela, pausado fora dela e
-  ausente com movimento reduzido. Os plugins são registrados pela função
+  ausente com movimento reduzido. As páginas públicas dos agentes (`/agente-<nome>`, ZC-58, pedido do dono) usam a
+  mesma casca: o fundo único e a rede do convite final (sem rede no início). Os plugins são registrados pela função
   única `registerParticlesPlugins` (`src/components/particles/register-particles.ts`), a mesma da entrada. Não use
-  tsParticles fora dessas duas telas.
+  tsParticles fora da entrada e dessas páginas públicas de marketing.
 - Animações são curtas (≈150–300 ms), não bloqueiam a interação nem atrasam dados e respeitam
   `prefers-reduced-motion` (`useReducedMotion`/`MotionConfig reducedMotion="user"`).
 - Mutações com efeito visual imediato (mover card, enviar mensagem, atribuir responsável) usam
@@ -348,7 +349,7 @@ dupliquem a função de uma já adotada.
 - Validação: Zod
 - Formulários: react-hook-form + `@hookform/resolvers` (Zod)
 - Animações: Framer Motion (única biblioteca de animação; exceção: partículas da arte da entrada e da página de
-  apresentação, com tsParticles — `@tsparticles/engine`, `@tsparticles/react`, `@tsparticles/slim` e
+  apresentação e das páginas dos agentes, com tsParticles — `@tsparticles/engine`, `@tsparticles/react`, `@tsparticles/slim` e
   `@tsparticles/plugin-manual-particles`, versões exatas e iguais)
 - Markdown (termos de uso e política de privacidade): `react-markdown` + `remark-gfm`, pelo `Markdown` de
   `src/components/crm/markdown.tsx` (HTML cru ignorado)

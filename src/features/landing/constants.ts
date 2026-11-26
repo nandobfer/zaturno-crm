@@ -11,8 +11,30 @@ export const LANDING_SECTION_LABELS: Record<LandingSectionId, string> = {
     convite: "Convite final",
 }
 
-/** Ícones que um recurso pode usar (lista fixa). */
-export const LANDING_FEATURE_ICONS = ["message", "kanban", "megaphone", "bot", "calendar", "chart"] as const
+/**
+ * Ícones que um recurso ou um passo pode usar (lista fixa, do registro aprovado do DS). Só acréscimos: o conteúdo já
+ * publicado continua válido (ZC-58 acrescentou os do fim, para as páginas dos agentes).
+ */
+export const LANDING_FEATURE_ICONS = [
+    "message",
+    "kanban",
+    "megaphone",
+    "bot",
+    "calendar",
+    "chart",
+    "search",
+    "filter",
+    "users",
+    "sparkles",
+    "settings",
+    "building",
+    "trending",
+    "handshake",
+    "globe",
+    "checklist",
+    "clock",
+    "shield",
+] as const
 export type LandingFeatureIcon = (typeof LANDING_FEATURE_ICONS)[number]
 
 export const LANDING_FEATURE_ICON_LABELS: Record<LandingFeatureIcon, string> = {
@@ -22,6 +44,18 @@ export const LANDING_FEATURE_ICON_LABELS: Record<LandingFeatureIcon, string> = {
     bot: "Assistente",
     calendar: "Agenda",
     chart: "Gráfico",
+    search: "Busca",
+    filter: "Filtro",
+    users: "Pessoas",
+    sparkles: "Inteligência artificial",
+    settings: "Configuração",
+    building: "Empresa",
+    trending: "Crescimento",
+    handshake: "Negócio fechado",
+    globe: "Internet",
+    checklist: "Etapas",
+    clock: "Tempo",
+    shield: "Segurança",
 }
 
 /** Limites das listas e dos textos. */
@@ -29,6 +63,12 @@ export const LANDING_LIMITS = {
     features: { min: 1, max: 9 },
     steps: { min: 1, max: 6 },
     highlights: { min: 0, max: 5 },
+    /** Páginas dos agentes (ZC-58): roteiros das demonstrações. */
+    demoMessages: { min: 2, max: 12 },
+    demoClients: { min: 2, max: 8 },
+    demoScenes: { min: 1, max: 3 },
+    demoActions: { min: 1, max: 5 },
+    demoCandidates: { min: 2, max: 6 },
     seoTitle: 70,
     seoDescription: 160,
     label: 40,

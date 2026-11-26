@@ -76,7 +76,7 @@ recebe `basePath`, as abas visíveis e a padrão (que é a primeira na ordem qua
 | Integrações | `/administracao/integracoes/{id}/<aba>` | IA (Provedores, Agente Atendente, Agente Classificador, Agente Assistente, Resumo, Transcrição, Leitura de documentos), cada provedor (Configuração, Modelos, Consumo), Storage S3 (Geral, Consumo), Engramind (Geral, Rede de memórias) |
 | Agente Assistente | `/administracao/integracoes/ai/assistente/<secao>` | Geral, Ferramentas, MCPs, Skills, Memórias |
 | Agente Classificador (IA) | `/administracao/integracoes/ai/agente-classificador/<subagente>` | Explicação, Pesos e cortes, Produtos afins |
-| Landing Page | `/administracao/integracoes/landing/<parte>` | Seções, Início, Recursos, Como funciona, Planos, Convite final, Rodapé, Botões, Buscadores |
+| Landing Page | `/administracao/integracoes/landing/<parte>` | Seções, Início, Recursos, Como funciona, Planos, Convite final, Agente Atendente, Agente Classificador, Agente Assistente, Agente Garimpeiro (ZC-58: `agente-<nome>`), Rodapé, Botões, Buscadores |
 | Cursos (administração) | `/administracao/cursos/<cursos\|categorias>` | Cursos, Categorias (segmentos estáticos, porque `[slug]` é a tela do curso) |
 | Curso | `/administracao/cursos/{endereco}/<dados\|aulas\|acesso>` | Dados, Aulas, Acesso |
 | Perfil (administração) | `/administracao/perfis/{id}/<geral\|permissoes\|membros\|log>` | Geral, Permissões, Membros, Log (as duas últimas só na edição; perfil novo só em `geral`/`permissoes`) |

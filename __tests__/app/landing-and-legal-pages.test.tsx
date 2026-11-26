@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ getAuthEntry: vi.fn(), signupOpen: vi.fn(), plans: vi.fn(), currentLegal: vi.fn(), landing: vi.fn(), subscribe: vi.fn() }))
 
+vi.mock('next/headers', () => ({ headers: async () => new Headers({ host: 'crm.test', 'x-forwarded-proto': 'https' }) }))
 vi.mock('@/lib/auth/server', () => ({ getAuthEntry: mocks.getAuthEntry }))
 vi.mock('@/features/auth/services/signup-settings', () => ({ isSignupAvailable: mocks.signupOpen }))
 vi.mock('@/features/plans/services/plans-service', () => ({ getPublicPlans: mocks.plans }))
@@ -56,7 +57,15 @@ describe('página de apresentação em / (ZC-9)', () => {
     const content = { ...DEFAULT_LANDING_CONTENT, seo: { titulo: 'Título publicado', descricao: 'Descrição publicada' } }
     mocks.landing.mockResolvedValue(content)
     mocks.getAuthEntry.mockResolvedValue({ status: 'signed-out' })
-    expect(await generateMetadata()).toMatchObject({ title: { absolute: 'Título publicado' }, description: 'Descrição publicada', robots: { index: true, follow: true } })
+    expect(await generateMetadata()).toMatchObject({
+      title: { absolute: 'Título publicado' },
+      description: 'Descrição publicada',
+      robots: { index: true, follow: true },
+      // ZC-58: canônico e Open Graph na origem pública da requisição.
+      alternates: { canonical: '/' },
+      openGraph: { title: 'Título publicado', url: '/', locale: 'pt_BR' },
+    })
+    expect(String((await generateMetadata()).metadataBase)).toBe('https://crm.test/')
     expect(((await Home()) as Element).props.content).toBe(content)
   })
 })

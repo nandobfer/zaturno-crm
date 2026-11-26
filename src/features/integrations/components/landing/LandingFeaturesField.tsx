@@ -1,19 +1,16 @@
 "use client"
 
-import { Controller } from "react-hook-form"
 import { IconButton } from "@/components/zaturno/button"
-import { OptionTabs } from "@/components/crm/option-tabs"
-import { LANDING_FEATURE_ICON_LABELS, LANDING_FEATURE_ICONS, LANDING_LIMITS } from "@/features/landing/constants"
+import { LANDING_LIMITS } from "@/features/landing/constants"
+import { LandingIconSelect } from "./LandingIconSelect"
 import { LandingItemsShell } from "./LandingItemsShell"
 import { LandingTextField } from "./LandingTextField"
-import { newLandingItemId, type LandingFormApi } from "./landing-form"
+import { landingPath, newLandingItemId, type LandingFeaturesPath, type LandingFormApi } from "./landing-form"
 import { useLandingList } from "./useLandingList"
 
-const ICON_OPTIONS = LANDING_FEATURE_ICONS.map((value) => ({ value, label: LANDING_FEATURE_ICON_LABELS[value] }))
-
-/** Cartões de Recursos: ícone (lista fixa), título e texto; de 1 a 9. */
-export function LandingFeaturesField({ form, disabled }: { form: LandingFormApi; disabled?: boolean }) {
-    const list = useLandingList(form, "conteudo.recursos.itens")
+/** Cartões de Recursos: ícone (lista fixa), título e texto; de 1 a 9. Na landing e nas páginas dos agentes (ZC-58). */
+export function LandingFeaturesField({ form, disabled, name = "conteudo.recursos.itens" }: { form: LandingFormApi; disabled?: boolean; name?: LandingFeaturesPath }) {
+    const list = useLandingList(form, name)
     const { min, max } = LANDING_LIMITS.features
     return (
         <fieldset className="flex flex-col gap-150">
@@ -35,15 +32,9 @@ export function LandingFeaturesField({ form, disabled }: { form: LandingFormApi;
                     <div className="flex items-start gap-150 rounded-100 border border-default bg-surface p-150">
                         <span className="pt-100">{drag.handle}</span>
                         <div className="flex min-w-0 flex-1 flex-col gap-200">
-                            <Controller
-                                control={form.control}
-                                name={`conteudo.recursos.itens.${index}.icone`}
-                                render={({ field }) => (
-                                    <OptionTabs aria-label={`Ícone do recurso ${index + 1}`} size="sm" options={ICON_OPTIONS} value={field.value} onChange={field.onChange} disabled={disabled} className="w-full" />
-                                )}
-                            />
-                            <LandingTextField form={form} name={`conteudo.recursos.itens.${index}.titulo`} label={`Título do recurso ${index + 1}`} maxLength={LANDING_LIMITS.title} disabled={disabled} />
-                            <LandingTextField form={form} name={`conteudo.recursos.itens.${index}.texto`} label={`Texto do recurso ${index + 1}`} maxLength={LANDING_LIMITS.text} disabled={disabled} multiline />
+                            <LandingIconSelect form={form} name={landingPath(name, index, "icone")} label={`Ícone do recurso ${index + 1}`} disabled={disabled} />
+                            <LandingTextField form={form} name={landingPath(name, index, "titulo")} label={`Título do recurso ${index + 1}`} maxLength={LANDING_LIMITS.title} disabled={disabled} />
+                            <LandingTextField form={form} name={landingPath(name, index, "texto")} label={`Texto do recurso ${index + 1}`} maxLength={LANDING_LIMITS.text} disabled={disabled} multiline />
                         </div>
                         <IconButton
                             icon="trash-2"

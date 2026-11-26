@@ -3,19 +3,16 @@ import { getAuthEntry } from "@/lib/auth/server"
 import { isSignupAvailable } from "@/features/auth/services/signup-settings"
 import { LandingPage } from "@/features/landing/components/LandingPage"
 import { getPublicLandingContent } from "@/features/landing/services/landing-service"
+import { publicPageMetadata } from "@/features/landing/services/landing-metadata"
 import { getPublicPlans } from "@/features/plans/services/plans-service"
 import { getPublicSubscribeState } from "@/features/billing/services/public-subscribe-state"
 
 export const dynamic = "force-dynamic"
 
-/** Título e descrição nos buscadores vêm da versão vigente da integração "Landing Page" (ZC-14). */
+/** Título e descrição nos buscadores vêm da versão vigente da integração "Landing Page" (ZC-14); canônico e Open Graph (ZC-58). */
 export async function generateMetadata(): Promise<Metadata> {
     const { seo } = await getPublicLandingContent()
-    return {
-        title: { absolute: seo.titulo },
-        description: seo.descricao,
-        robots: { index: true, follow: true },
-    }
+    return publicPageMetadata({ title: seo.titulo, description: seo.descricao, path: "/" })
 }
 
 /**

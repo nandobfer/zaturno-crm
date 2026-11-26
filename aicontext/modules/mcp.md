@@ -631,6 +631,19 @@ integrações da plataforma (termos, planos, Landing Page), que não são da emp
 O realce na tela da pessoa (`tela_destacar`) é ferramenta própria do assistente, fora do MCP: cliente MCP não tem
 navegador. Detalhes em `modules/guides.md`.
 
+### Página de apresentação (`landing`, ZC-58)
+
+| Ferramenta | Risco | Permissão | Rota espelhada |
+|---|---|---|---|
+| `landing_conteudo_ler` | leitura | `integrations.landing.view` | `GET /api/integrations/landing/versions` (`versao` opcional: o conteúdo de uma versão do histórico) |
+| `landing_publicar` | destrutiva (confirmação sempre) | `integrations.landing.edit` | `POST /api/integrations/landing/versions` |
+
+O conteúdo é o inteiro da integração "Landing Page": a página `/` e as páginas dos agentes (bloco `agentes`). Publicar
+manda o conteúdo completo (a descrição orienta ler a vigente antes e mudar só o pedido); é destrutiva porque o site
+público muda na hora. Igual à vigente → 400 `LANDING_UNCHANGED`; corrida → 409 `VERSION_CONFLICT`. Auditoria
+(`LandingPagePlataforma`/`PUBLICAR`, com a origem MCP ou assistente) e o evento `landing-published` são os da rota. Ver
+`modules/landing.md`.
+
 ### Relatórios em PDF (`relatorios`, ZC-30)
 
 | Ferramenta | Risco | Permissão | Rota espelhada |
@@ -652,7 +665,7 @@ download posterior (`GET /api/{slug}/reports/{id}/pdf`) não é espelhado. Detal
 | Tokens da API de entrada (`settings/data-sources/tokens`), simular e sugestões de IA dos agentes | Criam acesso ou têm custo de IA; as demais gravações de configuração entram pela ZC-28 |
 | Edição de perfis (`roles` POST/PUT/DELETE, membros, ordem) | Escalada de privilégio |
 | Cadastro de usuário (`POST /api/users`) | Definiria e-mail e senha de login de uma conta nova: acesso que sobrevive à revogação do token. Editar e excluir usuários existentes continuam (sem senha nem e-mail) |
-| Integrações (`integrations/**`, `ai/**`, `engramind/**`) | Segredos de servidor. Única exceção: `integrations/guides/**` (Guias, ZC-24), que não guarda segredo; o `FORBIDDEN_PATHS` do teste do registry guarda o padrão |
+| Integrações (`integrations/**`, `ai/**`, `engramind/**`) | Segredos de servidor. Exceções, que não guardam segredo: `integrations/guides/**` (Guias, ZC-24) e `integrations/landing/versions` (Landing Page, ZC-58); o `FORBIDDEN_PATHS` do teste do registry guarda o padrão |
 | Tokens (`users/me/api-tokens`, tokens da API de entrada) | Token não cria nem perpetua token |
 | Conta própria (`users/me/*`), `view-as/**`, Aprender, Pusher, rotinas, webhooks, API de entrada, storage, CEP | Da pessoa na tela, ou não é operação de CRM |
 

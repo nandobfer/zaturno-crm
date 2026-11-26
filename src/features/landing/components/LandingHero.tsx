@@ -8,11 +8,10 @@ import type { LandingContent } from "../schemas"
 import type { LandingCtas } from "../utils/landing-cta"
 import { LandingCtaButtons } from "./LandingCtaButtons"
 import { LandingHeroArt } from "./LandingHeroArt"
-import { LANDING_CONTAINER } from "./landing-layout"
+import { LANDING_CONTAINER, LANDING_HERO_ART_MEDIA_QUERY } from "./landing-layout"
 import { LandingParticles } from "./particles/LandingParticles"
 
-/** A arte só aparece a partir de `lg`; abaixo disso nem monta (o globo e os cartões animados não rodam no celular). */
-export const LANDING_HERO_ART_MEDIA_QUERY = "(min-width: 1024px)"
+export { LANDING_HERO_ART_MEDIA_QUERY }
 
 const enter = (delay: number) => ({ initial: { opacity: 0, y: 18 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.5, delay, ease: [0.22, 1, 0.36, 1] as const } })
 

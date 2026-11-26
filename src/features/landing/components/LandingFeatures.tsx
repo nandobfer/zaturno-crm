@@ -1,19 +1,23 @@
-import { Bot, CalendarDays, ChartColumn, Megaphone, MessageCircle, SquareKanban, type LucideIcon } from "lucide-react"
 import { Card } from "@/components/zaturno/card"
 import type { LandingFeatureIcon } from "../constants"
-import type { LandingContent } from "../schemas"
+import { LANDING_ICONS } from "./landing-icons"
 import { LandingSection } from "./LandingSection"
 import { RevealItem, RevealList } from "./Reveal"
 
-const ICONS: Record<LandingFeatureIcon, LucideIcon> = { message: MessageCircle, kanban: SquareKanban, megaphone: Megaphone, bot: Bot, calendar: CalendarDays, chart: ChartColumn }
+export interface LandingFeaturesContent {
+    chamada: string
+    titulo: string
+    descricao: string
+    itens: { id: string; icone: LandingFeatureIcon; titulo: string; texto: string }[]
+}
 
-/** Recursos: um bloco por benefício, com ícone, título e uma frase. */
-export function LandingFeatures({ content }: { content: LandingContent["recursos"] }) {
+/** Recursos: um bloco por benefício, com ícone, título e uma frase. Também serve aos recursos das páginas dos agentes. */
+export function LandingFeatures({ content, id = "recursos", label = "Recursos" }: { content: LandingFeaturesContent; id?: string; label?: string }) {
     return (
-        <LandingSection id="recursos" eyebrow={content.chamada} title={content.titulo} description={content.descricao}>
-            <RevealList className="grid gap-300 sm:grid-cols-2 lg:grid-cols-3" label="Recursos">
+        <LandingSection id={id} eyebrow={content.chamada} title={content.titulo} description={content.descricao}>
+            <RevealList className="grid gap-300 sm:grid-cols-2 lg:grid-cols-3" label={label}>
                 {content.itens.map((item) => {
-                    const Icon = ICONS[item.icone]
+                    const Icon = LANDING_ICONS[item.icone]
                     return (
                         <RevealItem key={item.id} className="h-full">
                             <Card className="h-full bg-surface-raised/70 backdrop-blur-sm">

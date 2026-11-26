@@ -1,3 +1,4 @@
+import { DEFAULT_AGENT_PAGES } from "./agent-pages-content"
 import type { LandingContent } from "./schemas"
 
 /**
@@ -66,6 +67,7 @@ export const DEFAULT_LANDING_CONTENT: LandingContent = {
         { id: "convite", visivel: true },
     ],
     particulas: { redeNoInicio: true },
+    agentes: DEFAULT_AGENT_PAGES,
 }
 
 /** Textos fixos (rótulos de regra, fora da integração). */

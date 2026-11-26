@@ -1,4 +1,5 @@
 import { Lozenge } from "@/components/zaturno/lozenge"
+import { LANDING_AGENT_IDS, LANDING_AGENT_LABELS, agentPagePath } from "@/features/landing/agents"
 import { LANDING_SECTION_LABELS } from "@/features/landing/constants"
 import type { LandingContent } from "@/features/landing/schemas"
 
@@ -25,6 +26,7 @@ export function LandingVersionPreview({ content }: { content: LandingContent }) 
                     ))}
                 </ol>
                 <p>Rede de partículas no início: {content.particulas.redeNoInicio ? "ligada" : "desligada"}</p>
+                <p>Menu das páginas dos agentes: {content.agentes.menu.rotulo}</p>
             </Block>
             <Block title="Início">
                 <p>{content.inicio.chamada}</p>
@@ -64,6 +66,24 @@ export function LandingVersionPreview({ content }: { content: LandingContent }) 
                 <p className="text-default">{content.convite.titulo}</p>
                 <p>{content.convite.texto}</p>
             </Block>
+            {LANDING_AGENT_IDS.map((agent) => {
+                const page = content.agentes[agent]
+                return (
+                    <Block key={agent} title={`${LANDING_AGENT_LABELS[agent]} (${agentPagePath(agent)}; menu: ${page.rotuloMenu})`}>
+                        <p className="text-default">
+                            {page.inicio.titulo} <span className="text-brand">{page.inicio.destaque}</span>
+                        </p>
+                        <p>{page.inicio.subtitulo}</p>
+                        <p>Demonstração: {page.demonstracao.titulo}</p>
+                        <p>Como funciona: {page.passos.itens.map((item) => item.titulo).join(" · ")}</p>
+                        <p>Recursos: {page.recursos.itens.map((item) => item.titulo).join(" · ")}</p>
+                        <p>Convite: {page.convite.titulo}</p>
+                        <p>
+                            {page.seo.titulo} — {page.seo.descricao}
+                        </p>
+                    </Block>
+                )
+            })}
             <Block title="Rodapé, botões e buscadores">
                 <p>{content.rodape.frase}</p>
                 <p>

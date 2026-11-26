@@ -1,9 +1,10 @@
 "use client"
 
-import { useFieldArray, type FieldArray } from "react-hook-form"
+import { useFieldArray, type FieldArray, type FieldArrayPath } from "react-hook-form"
 import type { LandingForm, LandingFormApi } from "./landing-form"
 
-export type LandingListName = "conteudo.inicio.destaques" | "conteudo.recursos.itens" | "conteudo.passos.itens"
+/** Qualquer lista do rascunho (landing e páginas dos agentes, ZC-58). */
+export type LandingListName = FieldArrayPath<LandingForm>
 
 /** Lista do rascunho: adicionar no fim, remover, reordenar pela ordem de ids do arraste e o erro da lista. */
 export function useLandingList<N extends LandingListName>(form: LandingFormApi, name: N) {

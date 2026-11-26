@@ -59,6 +59,10 @@ describe("layout padrão do Smart Desk", () => {
         for (const file of [
             "src/features/companies/components/CompanyDetailPage.tsx",
             "src/features/users/components/UserList.tsx",
+            // Páginas públicas dos agentes (ZC-58): casca, página e início sem largura máxima centralizada.
+            "src/features/landing/components/LandingShell.tsx",
+            "src/features/landing/components/agents/AgentPage.tsx",
+            "src/features/landing/components/agents/AgentHero.tsx",
         ]) {
             expect(readFileSync(file, "utf8")).not.toMatch(/mx-auto|max-w-(?:[3-7]xl|screen)/)
         }

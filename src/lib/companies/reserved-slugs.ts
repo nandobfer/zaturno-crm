@@ -67,6 +67,11 @@ export const RESERVED_SLUGS = [
     // válido; ficam aqui porque a guarda exige todo segmento estático de `src/app`.
     "sw.js",
     "offline.html",
+    // Páginas públicas dos agentes (`/agente-atendente` etc., ZC-58).
+    "agente-atendente",
+    "agente-classificador",
+    "agente-assistente",
+    "agente-garimpeiro",
 ] as const
 
 const RESERVED = new Set<string>(RESERVED_SLUGS)
