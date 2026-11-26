@@ -15,22 +15,22 @@ import { campaignReport } from "@/features/dashboard/services/campaign-report"
 import { salesAgentDashboard } from "@/features/dashboard/services/sales-agent-dashboard"
 import { PERIOD_LABEL, resolvePeriod } from "@/features/dashboard/utils/period"
 import type { DashboardQuery } from "@/features/dashboard/schemas"
-import { listOpportunities } from "@/features/garimpeiro/services/opportunities-service"
-import { getIndicationResults } from "@/features/garimpeiro/services/results-service"
-import { INDICATION_LABELS, REPURCHASE_LABELS, type IndicationReason, type RepurchaseStatus } from "@/features/garimpeiro/constants"
-import type { OpportunitiesResponse, OpportunityDto } from "@/features/garimpeiro/types"
+import { listOpportunities } from "@/features/classificador/services/opportunities-service"
+import { getIndicationResults } from "@/features/classificador/services/results-service"
+import { INDICATION_LABELS, REPURCHASE_LABELS, type IndicationReason, type RepurchaseStatus } from "@/features/classificador/constants"
+import type { OpportunitiesResponse, OpportunityDto } from "@/features/classificador/types"
 import { HANDOFF_REASON_LABELS, SEGMENT_LABELS } from "@/features/sales-agent/constants"
 import { REPORT_LIMITS, REPORT_TITLE } from "../constants"
 import type { ReportPdfRequest } from "../schemas"
 import type { ReportFilterLine, ReportModel } from "../types"
 import { buildBase, buildCampaignReport, buildCampaigns, buildMyDay, buildMyResults, buildResults, buildSalesAgent, buildTeam, type BuiltReport, type StageLabelMap } from "../builders/dashboard"
 import { getFunnelBoard } from "@/features/funnel/services/funnel-board-service"
-import { buildIndicationResults, buildOpportunities } from "../builders/garimpeiro"
+import { buildIndicationResults, buildOpportunities } from "../builders/classificador"
 import { buildCustom } from "../builders/custom"
 import { formatDayBr } from "../utils/format"
 
 /**
- * Dados do relatório (ZC-30): cada tipo pronto chama o MESMO serviço da rota do dashboard (ou do Garimpeiro), com a
+ * Dados do relatório (ZC-30): cada tipo pronto chama o MESMO serviço da rota do dashboard (ou do Classificador), com a
  * mesma query já validada pelo schema da rota — por isso o número do PDF é o da tela. Os filtros viram texto
  * legível (nomes de filiais, campanhas, regionais e vendedores, sempre da empresa resolvida).
  */
@@ -76,16 +76,16 @@ async function filterLines(ctx: CompanyContext, request: ReportPdfRequest): Prom
         if (request.segmento) lines.push(["Segmento", SEGMENT_LABELS[request.segmento]])
         if (request.grupo) lines.push(["Grupo", request.grupo === "controle" ? "Controle" : "Jogadas"])
     }
-    if (request.relatorio === "garimpeiro_oportunidades" || request.relatorio === "garimpeiro_resultados") {
+    if (request.relatorio === "classificador_oportunidades" || request.relatorio === "classificador_resultados") {
         if (request.classe?.length) lines.push(["Classes", request.classe.join(", ")])
     }
-    if (request.relatorio === "garimpeiro_oportunidades" && request.recompra?.length) lines.push(["Recompra", request.recompra.map((item) => REPURCHASE_LABELS[item as RepurchaseStatus]).join(", ")])
-    if (request.relatorio === "garimpeiro_resultados" && request.motivo?.length) lines.push(["Motivos", request.motivo.map((item) => INDICATION_LABELS[item as IndicationReason]).join(", ")])
+    if (request.relatorio === "classificador_oportunidades" && request.recompra?.length) lines.push(["Recompra", request.recompra.map((item) => REPURCHASE_LABELS[item as RepurchaseStatus]).join(", ")])
+    if (request.relatorio === "classificador_resultados" && request.motivo?.length) lines.push(["Motivos", request.motivo.map((item) => INDICATION_LABELS[item as IndicationReason]).join(", ")])
     return lines.filter((line): line is [string, string] => Boolean(line[1])).map(([rotulo, valor]) => ({ rotulo, valor }))
 }
 
 /** Lê as oportunidades em páginas até o limite do relatório. */
-async function allOpportunities(ctx: CompanyContext, request: Extract<ReportPdfRequest, { relatorio: "garimpeiro_oportunidades" }>): Promise<{ items: OpportunityDto[]; total: number; totais: OpportunitiesResponse["totais"] }> {
+async function allOpportunities(ctx: CompanyContext, request: Extract<ReportPdfRequest, { relatorio: "classificador_oportunidades" }>): Promise<{ items: OpportunityDto[]; total: number; totais: OpportunitiesResponse["totais"] }> {
     const items: OpportunityDto[] = []
     let offset: number | null = 0
     let total = 0
@@ -150,12 +150,12 @@ export async function buildReportModel(ctx: CompanyContext, request: ReportPdfRe
             periodo = dashboardPeriodText(request, now)
             break
         }
-        case "garimpeiro_oportunidades": {
+        case "classificador_oportunidades": {
             const { items, total, totais } = await allOpportunities(ctx, request)
             built = buildOpportunities(items, total, totais)
             break
         }
-        case "garimpeiro_resultados": {
+        case "classificador_resultados": {
             const dto = await getIndicationResults(ctx, { de: request.de, ate: request.ate, campanha: request.campanha, motivo: request.motivo, classe: request.classe }, now)
             built = buildIndicationResults(dto)
             periodo = dayRange(dto.periodo)

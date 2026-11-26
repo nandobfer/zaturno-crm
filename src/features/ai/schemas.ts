@@ -17,9 +17,9 @@ import {
     AI_MAX_OUTPUT_TOKENS_MAX,
     AI_MAX_OUTPUT_TOKENS_MIN,
     AI_TEMPERATURE_MAX,
-    DEFAULT_GARIMPEIRO_AFFINITIES_INSTRUCTIONS,
-    DEFAULT_GARIMPEIRO_EXPLANATION_INSTRUCTIONS,
-    DEFAULT_GARIMPEIRO_WEIGHTS_INSTRUCTIONS,
+    DEFAULT_CLASSIFICADOR_AFFINITIES_INSTRUCTIONS,
+    DEFAULT_CLASSIFICADOR_EXPLANATION_INSTRUCTIONS,
+    DEFAULT_CLASSIFICADOR_WEIGHTS_INSTRUCTIONS,
     DEFAULT_KNOWLEDGE_READING_INSTRUCTIONS,
     DEFAULT_SALES_AGENT_INSTRUCTIONS,
     DEFAULT_SUMMARY_INSTRUCTIONS,
@@ -286,33 +286,33 @@ export const DEFAULT_SUMMARY_FEATURE: SummaryFeatureSettings = {
 }
 
 /**
- * Interruptor GLOBAL do Agente Garimpeiro (todas as empresas): desligado, nenhuma empresa classifica,
+ * Interruptor GLOBAL do Agente Classificador (todas as empresas): desligado, nenhuma empresa classifica,
  * vê classes ou indicados. Sem provedor: a classificação é por regras fixas.
  */
-export const garimpeiroFeatureSchema = z.object({ enabled: z.boolean() })
-export type GarimpeiroFeatureSettings = z.infer<typeof garimpeiroFeatureSchema>
-export const DEFAULT_GARIMPEIRO_FEATURE: GarimpeiroFeatureSettings = { enabled: false }
+export const classificadorFeatureSchema = z.object({ enabled: z.boolean() })
+export type ClassificadorFeatureSettings = z.infer<typeof classificadorFeatureSchema>
+export const DEFAULT_CLASSIFICADOR_FEATURE: ClassificadorFeatureSettings = { enabled: false }
 
 /**
- * Subagentes de texto do Agente Garimpeiro (explicação do "Por que" e sugestão de pesos e cortes):
+ * Subagentes de texto do Agente Classificador (explicação do "Por que" e sugestão de pesos e cortes):
  * provedor que gera texto, modelo, amostragem e instruções-base. Nada do que sugerem vale sem revisão.
  */
-export const garimpeiroTextFeatureSchema = z.object({ ...modelFields }).superRefine((value, ctx) => {
+export const classificadorTextFeatureSchema = z.object({ ...modelFields }).superRefine((value, ctx) => {
     requireModelWhenEnabled(value, ctx)
     checkFallback(value, ctx)
 })
-export type GarimpeiroTextFeatureSettings = z.infer<typeof garimpeiroTextFeatureSchema>
+export type ClassificadorTextFeatureSettings = z.infer<typeof classificadorTextFeatureSchema>
 
-const garimpeiroTextDefaults = (instructions: string): GarimpeiroTextFeatureSettings => ({ enabled: false, provider: null, model: null, variant: null, temperature: null, maxOutputTokens: null, instructions, fallback: null })
-export const DEFAULT_GARIMPEIRO_EXPLANATION_FEATURE = garimpeiroTextDefaults(DEFAULT_GARIMPEIRO_EXPLANATION_INSTRUCTIONS)
-export const DEFAULT_GARIMPEIRO_WEIGHTS_FEATURE = garimpeiroTextDefaults(DEFAULT_GARIMPEIRO_WEIGHTS_INSTRUCTIONS)
+const classificadorTextDefaults = (instructions: string): ClassificadorTextFeatureSettings => ({ enabled: false, provider: null, model: null, variant: null, temperature: null, maxOutputTokens: null, instructions, fallback: null })
+export const DEFAULT_CLASSIFICADOR_EXPLANATION_FEATURE = classificadorTextDefaults(DEFAULT_CLASSIFICADOR_EXPLANATION_INSTRUCTIONS)
+export const DEFAULT_CLASSIFICADOR_WEIGHTS_FEATURE = classificadorTextDefaults(DEFAULT_CLASSIFICADOR_WEIGHTS_INSTRUCTIONS)
 
 /**
  * Sugestão de produtos afins: provedor de texto OU o JEV (decisão estruturada). Com o JEV, o CRM monta
  * os pares candidatos pela compra conjunta e o JEV responde sim/não para cada par. O fallback pode
  * ser do outro tipo (texto ↔ JEV).
  */
-export const garimpeiroAffinitiesFeatureSchema = z
+export const classificadorAffinitiesFeatureSchema = z
     .object({
         ...modelFields,
         provider: z.enum(AI_PROVIDER_IDS, { error: "Escolha um provedor" }).nullable(),
@@ -322,8 +322,8 @@ export const garimpeiroAffinitiesFeatureSchema = z
         requireModelWhenEnabled(value, ctx)
         checkFallback(value, ctx)
     })
-export type GarimpeiroAffinitiesFeatureSettings = z.infer<typeof garimpeiroAffinitiesFeatureSchema>
-export const DEFAULT_GARIMPEIRO_AFFINITIES_FEATURE: GarimpeiroAffinitiesFeatureSettings = { ...garimpeiroTextDefaults(DEFAULT_GARIMPEIRO_AFFINITIES_INSTRUCTIONS) }
+export type ClassificadorAffinitiesFeatureSettings = z.infer<typeof classificadorAffinitiesFeatureSchema>
+export const DEFAULT_CLASSIFICADOR_AFFINITIES_FEATURE: ClassificadorAffinitiesFeatureSettings = { ...classificadorTextDefaults(DEFAULT_CLASSIFICADOR_AFFINITIES_INSTRUCTIONS) }
 
 /** Fallback da transcrição: provedor que transcreve, modelo e o modo do próprio modelo escolhido. */
 export const transcriptionFallbackSchema = z

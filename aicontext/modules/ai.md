@@ -7,7 +7,7 @@ modelos, usos (features) e consumo. Nenhuma feature fala com um provedor diretam
 
 - Tela: **Administração › Integrações › Inteligência artificial** (`/administracao/integracoes/ai`;
   o atalho `/administracao/integracoes/ia` redireciona). Abas na URL (`?aba=`, padrão omitido), nesta
-  ordem: **Provedores** (primeira e padrão), **Agente Atendente**, **Agente Garimpeiro**, **Resumo**,
+  ordem: **Provedores** (primeira e padrão), **Agente Atendente**, **Agente Classificador**, **Resumo**,
   **Transcrição de áudio** e **Leitura de documentos**.
 - Provedores são **integrações-filhas** da `ai` no catálogo (`IntegrationDef.parent = "ai"`). A
   **lista padrão** é a mesma em todo o app, nesta ordem: **Google** (`gemini`/`ai_gemini`), **OpenAI**,
@@ -172,7 +172,7 @@ modelos, usos (features) e consumo. Nenhuma feature fala com um provedor diretam
   (criar/atualizar/remover memória do contato, pedido de cotação); leituras (busca, preço, estoque)
   não impedem. A decisão da primeira tentativa é descartada. Anexos que o provedor de reserva não lê
   (imagem/áudio) viram o texto "(anexo não lido pelo modelo de reserva)".
-- **Produtos afins do Garimpeiro**: o fallback pode ser do outro tipo (texto ↔ JEV)
+- **Produtos afins do Classificador**: o fallback pode ser do outro tipo (texto ↔ JEV)
   (`chooseAffinities`).
 - **Disponibilidade**: com o principal indisponível e o fallback utilizável, o uso fica disponível e o
   motivo do principal aparece com "(usando o provedor de reserva)".
@@ -184,17 +184,17 @@ modelos, usos (features) e consumo. Nenhuma feature fala com um provedor diretam
   provedor). O JEV decide só quando está seguro (três faixas; ver `sales-agent.md`). Desligado,
   incerto ou com falha, vale o modelo de texto; o JEV nunca afeta a disponibilidade do uso.
 
-### Agente Garimpeiro (interruptor global e três subagentes)
+### Agente Classificador (interruptor global e três subagentes)
 
-No topo da aba fica o **interruptor global** (uso `garimpeiro`, `GarimpeiroGlobalCard`):
+No topo da aba fica o **interruptor global** (uso `classificador`, `ClassificadorGlobalCard`):
 - schema `{ enabled }`, sem provedor nem modelo; nasce desligado;
 - grava na hora, com resposta otimista; desligar pede confirmação;
-- desligado, o Agente Garimpeiro para em todas as empresas e os três subagentes ficam
-  indisponíveis com o motivo `GARIMPEIRO_GLOBAL_OFF_REASON` (`availabilityOf`), mesmo ligados;
-- mudar o interruptor avisa, depois da resposta, as empresas com o Garimpeiro ligado e, ao religar,
-  reclassifica cada uma (`onGarimpeiroGlobalChanged`).
+- desligado, o Agente Classificador para em todas as empresas e os três subagentes ficam
+  indisponíveis com o motivo `CLASSIFICADOR_GLOBAL_OFF_REASON` (`availabilityOf`), mesmo ligados;
+- mudar o interruptor avisa, depois da resposta, as empresas com o Classificador ligado e, ao religar,
+  reclassifica cada uma (`onClassificadorGlobalChanged`).
 
-Efeitos nas empresas: `garimpeiro.md`. O toast diz "Agente Garimpeiro ligado/desligado em todas as
+Efeitos nas empresas: `classificador.md`. O toast diz "Agente Classificador ligado/desligado em todas as
 empresas" (`useSaveAiFeature` aceita `successMessage`).
 
 **API dos usos:** `GET`/`PUT /api/ai/features/{uso}` aceitam qualquer uso de `AI_FEATURE_IDS`
@@ -203,14 +203,14 @@ empresas" (`useSaveAiFeature` aceita `successMessage`).
 em `AI_FEATURE_IDS` e em `FEATURES` (o tipo obriga o schema).
 
 Abaixo dele, uma sub-aba por subagente
-(`GarimpeiroFeatureTab`, mesmo desenho das abas de Configurações), cada uma com provedor, modelo e
+(`ClassificadorFeatureTab`, mesmo desenho das abas de Configurações), cada uma com provedor, modelo e
 instruções-base:
-- `garimpeiro-explanation` (Explicação da classe): só texto;
-- `garimpeiro-weights` (Sugestão de pesos e cortes): só texto;
-- `garimpeiro-affinities` (Sugestão de produtos afins): texto **ou JEV**. `ProviderModelCard` aceita
+- `classificador-explanation` (Explicação da classe): só texto;
+- `classificador-weights` (Sugestão de pesos e cortes): só texto;
+- `classificador-affinities` (Sugestão de produtos afins): texto **ou JEV**. `ProviderModelCard` aceita
   o JEV com `allowJev`, e ligar com o JEV exige o provedor configurado (409 `JEV_NOT_CONFIGURED`).
 
-Regras de uso e dados enviados: `garimpeiro.md`.
+Regras de uso e dados enviados: `classificador.md`.
 
 ### Nome do agente nos dados gravados (ZC-21)
 
@@ -320,4 +320,4 @@ mesma linha).
 
 ## Abas com caminho próprio (ZC-27)
 
-A página Inteligência artificial tem sete abas no caminho (`/administracao/integracoes/ai/<aba>`, ZC-27); o Agente Garimpeiro tem os subagentes em `/administracao/integracoes/ai/agente-garimpeiro/<subagente>` e o Agente Assistente tem as seções em `/administracao/integracoes/ai/assistente/<secao>`. Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).
+A página Inteligência artificial tem sete abas no caminho (`/administracao/integracoes/ai/<aba>`, ZC-27); o Agente Classificador tem os subagentes em `/administracao/integracoes/ai/agente-classificador/<subagente>` e o Agente Assistente tem as seções em `/administracao/integracoes/ai/assistente/<secao>`. Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).

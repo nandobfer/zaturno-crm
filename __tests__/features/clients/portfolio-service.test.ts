@@ -23,7 +23,7 @@ vi.mock('@/lib/db/models/PortfolioCoverage', () => ({ PortfolioCoverage: { find:
 vi.mock('@/features/portfolios/services/settings-service', () => ({ getReturnSettings: vi.fn(async () => mocks.returnSettings) }))
 vi.mock('@/lib/auth/coverage-scope', () => ({ coveredTitularIds: vi.fn(async () => []) }))
 
-vi.mock('@/features/garimpeiro/services/settings-store', () => ({ activeGarimpeiro: async () => null }))
+vi.mock('@/features/classificador/services/settings-store', () => ({ activeClassificador: async () => null }))
 vi.mock('@/lib/auth/server', () => ({ requireCompany: mocks.requireCompany }))
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))

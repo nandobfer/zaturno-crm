@@ -11,33 +11,33 @@ import { formatValue } from "@/features/dashboard/utils/format"
 import type { VolumeIndicatorRef } from "@/features/dashboard/types"
 import type { CampaignClientDto } from "../../types"
 import { NOT_CONTACTED_REASON_LABEL } from "../../utils/recipient-contact"
-import { INDICATION_LABELS } from "@/features/garimpeiro/constants"
-import { GarimpeiroClassBadge } from "@/features/garimpeiro/components/GarimpeiroBadges"
+import { INDICATION_LABELS } from "@/features/classificador/constants"
+import { ClassificadorClassBadge } from "@/features/classificador/components/ClassificadorBadges"
 
 const ROW_HEIGHT = 60
 const VIRTUALIZE_ABOVE = 50
 const TH = "text-xs font-bold uppercase tracking-wider text-muted-foreground"
 const PENDING_REASONS = new Set(["fila", "aguardando_entrega"])
 
-const columns = (indicators: number, garimpeiro = false) =>
+const columns = (indicators: number, classificador = false) =>
     [
         "minmax(0,1.6fr)",
         "minmax(0,0.9fr)",
         "minmax(0,1fr)",
         "minmax(0,1.3fr)",
-        ...(garimpeiro ? ["minmax(0,1.2fr)"] : []),
+        ...(classificador ? ["minmax(0,1.2fr)"] : []),
         "minmax(0,0.9fr)",
         "minmax(0,0.8fr)",
         ...Array.from({ length: indicators }, () => "minmax(0,0.7fr)"),
         "32px",
     ].join(" ")
 
-/** Classe e motivo do Garimpeiro congelados na aprovação. */
-function Garimpeiro({ client }: { client: CampaignClientDto }) {
-    const info = client.garimpeiro
+/** Classe e motivo do Classificador congelados na aprovação. */
+function Classificador({ client }: { client: CampaignClientDto }) {
+    const info = client.classificador
     return (
         <span className="flex min-w-0 flex-col items-start gap-0.5">
-            <GarimpeiroClassBadge classe={info?.classe ?? null} nota={info?.nota} size="sm" />
+            <ClassificadorClassBadge classe={info?.classe ?? null} nota={info?.nota} size="sm" />
             <span className="truncate text-[11px] text-muted-foreground">{info?.motivo ? INDICATION_LABELS[info.motivo] : "Não indicado"}</span>
         </span>
     )
@@ -62,10 +62,10 @@ function Contact({ client }: { client: CampaignClientDto }) {
     return <span className={cn("text-xs", PENDING_REASONS.has(motivo) ? "text-muted-foreground" : "text-danger")}>{NOT_CONTACTED_REASON_LABEL[motivo]}</span>
 }
 
-function Row({ client, indicators, onOpen, showGarimpeiro }: { client: CampaignClientDto; indicators: VolumeIndicatorRef[]; onOpen: () => void; showGarimpeiro: boolean }) {
+function Row({ client, indicators, onOpen, showClassificador }: { client: CampaignClientDto; indicators: VolumeIndicatorRef[]; onOpen: () => void; showClassificador: boolean }) {
     const { labelOf, colorOf } = useFunnelBoard()
     return (
-        <div className="grid h-full items-center gap-3 border-b px-3 text-sm transition-colors hover:bg-muted/50" style={{ gridTemplateColumns: columns(indicators.length, showGarimpeiro) }}>
+        <div className="grid h-full items-center gap-3 border-b px-3 text-sm transition-colors hover:bg-muted/50" style={{ gridTemplateColumns: columns(indicators.length, showClassificador) }}>
             <span className="min-w-0">
                 <span className="block truncate font-medium">{client.razaoSocial}</span>
                 <span className="block truncate font-mono text-[11px] text-muted-foreground">
@@ -75,7 +75,7 @@ function Row({ client, indicators, onOpen, showGarimpeiro }: { client: CampaignC
             <span className="truncate text-xs">{client.filial?.nome ?? <span className="text-muted-foreground">—</span>}</span>
             <span className={cn("truncate text-xs", !client.vendedor && "italic text-muted-foreground")}>{client.vendedor?.nome ?? "Sem responsável"}</span>
             <Contact client={client} />
-            {showGarimpeiro && <Garimpeiro client={client} />}
+            {showClassificador && <Classificador client={client} />}
             <span className="text-xs">
                 {client.etapa ? (
                     <span className="inline-flex items-center gap-1.5">
@@ -100,7 +100,7 @@ function Row({ client, indicators, onOpen, showGarimpeiro }: { client: CampaignC
 }
 
 /** Um cliente por linha; acima de 50 linhas usa virtualização (TanStack Virtual). */
-export function CampaignClientsTable({ clients, indicators, onOpen, showGarimpeiro = false }: { clients: CampaignClientDto[]; indicators: VolumeIndicatorRef[]; onOpen: (clientId: string) => void; showGarimpeiro?: boolean }) {
+export function CampaignClientsTable({ clients, indicators, onOpen, showClassificador = false }: { clients: CampaignClientDto[]; indicators: VolumeIndicatorRef[]; onOpen: (clientId: string) => void; showClassificador?: boolean }) {
     const scrollRef = useRef<HTMLDivElement>(null)
     const reduceMotion = useReducedMotion()
     const virtualize = clients.length > VIRTUALIZE_ABOVE
@@ -108,13 +108,13 @@ export function CampaignClientsTable({ clients, indicators, onOpen, showGarimpei
 
     return (
         <div className="overflow-x-auto">
-            <div style={{ minWidth: 860 + (showGarimpeiro ? 140 : 0) + indicators.length * 90 }}>
-                <div className="grid items-center gap-3 border-b px-3 py-3" style={{ gridTemplateColumns: columns(indicators.length, showGarimpeiro) }}>
+            <div style={{ minWidth: 860 + (showClassificador ? 140 : 0) + indicators.length * 90 }}>
+                <div className="grid items-center gap-3 border-b px-3 py-3" style={{ gridTemplateColumns: columns(indicators.length, showClassificador) }}>
                     <span className={TH}>Cliente</span>
                     <span className={TH}>Filial</span>
                     <span className={TH}>Vendedor</span>
                     <span className={TH}>Contato</span>
-                    {showGarimpeiro && <span className={TH}>Classe e motivo</span>}
+                    {showClassificador && <span className={TH}>Classe e motivo</span>}
                     <span className={TH}>Etapa</span>
                     <span className={cn(TH, "text-right")}>Convertido</span>
                     {indicators.map((indicator) => (
@@ -131,7 +131,7 @@ export function CampaignClientsTable({ clients, indicators, onOpen, showGarimpei
                                 const client = clients[item.index]!
                                 return (
                                     <div key={client.clientId} style={{ position: "absolute", top: 0, left: 0, right: 0, height: ROW_HEIGHT, transform: `translateY(${item.start}px)` }}>
-                                        <Row client={client} indicators={indicators} onOpen={() => onOpen(client.clientId)} showGarimpeiro={showGarimpeiro} />
+                                        <Row client={client} indicators={indicators} onOpen={() => onOpen(client.clientId)} showClassificador={showClassificador} />
                                     </div>
                                 )
                             })}
@@ -145,7 +145,7 @@ export function CampaignClientsTable({ clients, indicators, onOpen, showGarimpei
                                 transition={{ duration: 0.2, delay: Math.min(index, 10) * 0.02 }}
                                 style={{ height: ROW_HEIGHT }}
                             >
-                                <Row client={client} indicators={indicators} onOpen={() => onOpen(client.clientId)} showGarimpeiro={showGarimpeiro} />
+                                <Row client={client} indicators={indicators} onOpen={() => onOpen(client.clientId)} showClassificador={showClassificador} />
                             </motion.div>
                         ))
                     )}

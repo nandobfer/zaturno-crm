@@ -2,7 +2,7 @@ import mongoose, { Schema, type InferSchemaType, type Model, type Types } from "
 
 /**
  * Histórico de compras por item guardado no CRM (`client_purchases`, issue #45): base do Agente
- * Garimpeiro e do filtro "Comprou o produto". Origem `crm`: itens da cotação aceita na conversão do
+ * Classificador e do filtro "Comprou o produto". Origem `crm`: itens da cotação aceita na conversão do
  * lead (`chave` = cotação:item). Reabrir o lead convertido apaga os itens dela.
  * Guarda só os últimos 24 meses. `productId` liga ao catálogo pelo SKU; `null` = fora do catálogo.
  */

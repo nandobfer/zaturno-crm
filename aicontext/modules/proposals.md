@@ -199,7 +199,7 @@ Aba **Cotações e propostas** da página do cliente (`/[slug]/clientes/{cliente
 ver `clients.md`). Arquivos: `services/client-document-history.ts`, `utils/client-history.ts`,
 `hooks/{useClientProposals,useClientHistoryView,useDocumentPdf}.ts`, `components/client-history/*` e,
 para a configuração das canceladas, `src/features/sales-settings/*`. Referência visual: a lista de
-Oportunidades do Garimpeiro (`ListFilters`, `CadastroTableCard`, tabela em grid).
+Oportunidades do Classificador (`ListFilters`, `CadastroTableCard`, tabela em grid).
 
 - **API** `GET /api/{slug}/clients/{id}/documents` (`clients.view` + `proposals.view` **ou**
   `quotes.view`; sem as duas, 403): `findScopedClient` (fora da carteira/filial ou de outra empresa →

@@ -20,7 +20,7 @@ import { usePortfolio } from "../hooks/usePortfolio"
 import { usePortfolioFilters } from "../hooks/usePortfolioUrlState"
 import { PortfolioFilters } from "./PortfolioFilters"
 import { PortfolioList } from "./PortfolioList"
-import { useGarimpeiroStatus } from "@/features/garimpeiro/hooks/useGarimpeiro"
+import { useClassificadorStatus } from "@/features/classificador/hooks/useClassificador"
 import { ReturnWarningBanner } from "./ReturnWarningBanner"
 import { useVisitLauncher } from "@/features/visits/components/useVisitLauncher"
 
@@ -40,9 +40,9 @@ export function PortfolioTab({ onOpenBolsao, onRequestMore }: PortfolioTabProps)
     const { can, escoposRestritos } = usePermissions()
     // A tela decide pelo escopo do usuário; o servidor confirma (`podeVerEquipe`) e recusa a equipe com carteira restrita.
     const canSeeTeam = !escoposRestritos.includes("carteira")
-    const garimpeiro = useGarimpeiroStatus().data
-    const garimpeiroClasses = garimpeiro?.ativo ? garimpeiro.classes : null
-    const { filters, setFilters, reset } = usePortfolioFilters(canSeeTeam, Boolean(garimpeiroClasses))
+    const classificador = useClassificadorStatus().data
+    const classificadorClasses = classificador?.ativo ? classificador.classes : null
+    const { filters, setFilters, reset } = usePortfolioFilters(canSeeTeam, Boolean(classificadorClasses))
     const query = usePortfolio(filters)
     const team = filters.visao === "equipe"
     const members = useCompanyMembers(team)
@@ -79,7 +79,7 @@ export function PortfolioTab({ onOpenBolsao, onRequestMore }: PortfolioTabProps)
                 canSeeTeam={first?.podeVerEquipe ?? canSeeTeam}
                 members={members.data ?? []}
                 riskBand={first?.faixaEmRisco !== false}
-                garimpeiroClasses={garimpeiroClasses}
+                classificadorClasses={classificadorClasses}
                 showAlerts={canAgenda}
                 showReturnAlert={first?.devolucaoAtiva === true}
                 showVisitAlert={first?.visitasAtivo === true}

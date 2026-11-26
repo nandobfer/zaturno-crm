@@ -8,8 +8,8 @@ import { FREQUENCY_BAND_LABEL } from "../../../constants"
 import { DEFAULT_CAMPAIGN_FILTERS, useCampaigns } from "../../../hooks/useCampaigns"
 import type { CampaignInput } from "../../../schemas"
 import { ReadOnlyChips, SummaryRow } from "./SummaryParts"
-import { useGarimpeiroStatus } from "@/features/garimpeiro/hooks/useGarimpeiro"
-import { garimpeiroSegmentParts } from "@/features/garimpeiro/utils/segment-text"
+import { useClassificadorStatus } from "@/features/classificador/hooks/useClassificador"
+import { classificadorSegmentParts } from "@/features/classificador/utils/segment-text"
 import { useSegmentProductNames } from "../../../hooks/useSegmentProductNames"
 import { purchaseRuleSummary } from "../../../utils/segment-summary"
 import { purchasePeriodSummary } from "../../../utils/purchase-period"
@@ -31,8 +31,8 @@ export function SummarySegment({ segmento }: { segmento: CampaignInput["segmento
                   .sort((a, b) => a.uf.localeCompare(b.uf) || a.nome.localeCompare(b.nome, "pt-BR"))
                   .map((branch) => `${branch.nome} · ${branch.uf || "Sem UF"}`)
     const previous = (campaigns.data ?? []).filter((item) => previousIds.includes(item.id)).map((item) => `${item.codigo} · ${item.nome}`)
-    const garimpeiro = useGarimpeiroStatus().data
-    const garimpeiroParts = garimpeiro?.ativo ? garimpeiroSegmentParts(filtros.garimpeiro, new Map(garimpeiro.classes.map((item) => [item.id, item.nome]))) : []
+    const classificador = useClassificadorStatus().data
+    const classificadorParts = classificador?.ativo ? classificadorSegmentParts(filtros.classificador, new Map(classificador.classes.map((item) => [item.id, item.nome]))) : []
     const bought = filtros.produtosComprados?.productIds ?? []
     const rules = filtros.compraProdutos ?? []
     const { productName } = useSegmentProductNames(segmento)
@@ -106,9 +106,9 @@ export function SummarySegment({ segmento }: { segmento: CampaignInput["segmento
                     </span>
                 </SummaryRow>
             )}
-            {garimpeiroParts.length > 0 && (
-                <SummaryRow label="Agente Garimpeiro">
-                    <span data-testid="summary-garimpeiro">{garimpeiroParts.join(" · ")}</span>
+            {classificadorParts.length > 0 && (
+                <SummaryRow label="Agente Classificador">
+                    <span data-testid="summary-classificador">{classificadorParts.join(" · ")}</span>
                 </SummaryRow>
             )}
             <SummaryRow label="UF">

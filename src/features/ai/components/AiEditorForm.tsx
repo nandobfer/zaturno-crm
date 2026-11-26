@@ -2,7 +2,7 @@
 
 import { useState, type Dispatch, type SetStateAction } from "react"
 import { motion } from "framer-motion"
-import { AlignLeft, AudioLines, BrainCircuit, Bot, FileSearch, MessagesSquare, Pickaxe } from "lucide-react"
+import { AlignLeft, AudioLines, BrainCircuit, Bot, FileSearch, MessagesSquare, Award } from "lucide-react"
 import type { IntegrationDef } from "@/lib/integrations/catalog"
 import type { IntegrationDetailDto } from "@/features/integrations/types"
 import { DetailActions } from "@/features/integrations/components/detail/DetailActions"
@@ -16,7 +16,7 @@ import { AI_TABS, type AiTab } from "../constants"
 import { useAiFeatureRealtime } from "../hooks/useAi"
 import { SalesAgentFeatureTab } from "./sales-agent/SalesAgentFeatureTab"
 import { SummaryFeatureTab } from "./summary/SummaryFeatureTab"
-import { GarimpeiroFeatureTab } from "./garimpeiro/GarimpeiroFeatureTab"
+import { ClassificadorFeatureTab } from "./classificador/ClassificadorFeatureTab"
 import { TranscriptionFeatureTab } from "./transcription/TranscriptionFeatureTab"
 import { KnowledgeReadingFeatureTab } from "./knowledge-reading/KnowledgeReadingFeatureTab"
 import { SALES_AGENT_NAME } from "@/features/sales-agent/constants"
@@ -37,7 +37,7 @@ interface AiEditorFormProps {
 const TABS: IntegrationTabDef<AiTab>[] = [
     { id: "provedores", label: "Provedores", icon: BrainCircuit },
     { id: "agente-vendedor", label: SALES_AGENT_NAME, icon: Bot },
-    { id: "agente-garimpeiro", label: "Agente Garimpeiro", icon: Pickaxe },
+    { id: "agente-classificador", label: "Agente Classificador", icon: Award },
     { id: "assistente", label: "Agente Assistente", icon: MessagesSquare },
     { id: "resumo", label: "Resumo", icon: AlignLeft },
     { id: "transcricao", label: "Transcrição de áudio", icon: AudioLines },
@@ -74,7 +74,7 @@ export function AiEditorForm({ def, data, draft, setDraft, dirty, readOnly, pend
             <DetailHeader def={def} data={data} hasAnySecret={false} />
             <IntegrationTabs tabs={TABS} active={tab} onSelect={requestTab} pendingTab={pendingTab} onConfirmDiscard={confirmDiscard} onCancelDiscard={cancelDiscard} label="Seções da inteligência artificial" idPrefix="ai">
                 {tab === "agente-vendedor" && <SalesAgentFeatureTab key={resetKey} onDirtyChange={setTabDirty} readOnly={readOnly} />}
-                {tab === "agente-garimpeiro" && <GarimpeiroFeatureTab key={resetKey} onDirtyChange={setTabDirty} readOnly={readOnly} />}
+                {tab === "agente-classificador" && <ClassificadorFeatureTab key={resetKey} onDirtyChange={setTabDirty} readOnly={readOnly} />}
                 {tab === "assistente" && <AssistantFeatureTab key={resetKey} onDirtyChange={setTabDirty} readOnly={readOnly} />}
                 {tab === "resumo" && <SummaryFeatureTab key={resetKey} onDirtyChange={setTabDirty} readOnly={readOnly} />}
                 {tab === "transcricao" && <TranscriptionFeatureTab key={resetKey} onDirtyChange={setTabDirty} readOnly={readOnly} />}

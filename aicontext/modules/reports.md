@@ -32,8 +32,8 @@ Código: `src/features/reports` (constantes, schemas, construtores, serviços e 
 | `campanhas` | `campaigns-dashboard` | `dashboard.campaigns` |
 | `relatorio_campanha` | `campaign-report` (ranking só com `dashboard.ranking`, como no DTO) | `dashboard.campaign_report` |
 | `agente_vendedor` | `sales-agent-dashboard` | `sales_agent.view` |
-| `garimpeiro_oportunidades` | `listOpportunities`, paginado até 2.000 linhas ("Mostrando N de M"); os indicadores vêm dos `totais` do serviço (filtro inteiro) | `garimpeiro.opportunities` |
-| `garimpeiro_resultados` | `getIndicationResults` | `garimpeiro.results` |
+| `classificador_oportunidades` | `listOpportunities`, paginado até 2.000 linhas ("Mostrando N de M"); os indicadores vêm dos `totais` do serviço (filtro inteiro) | `classificador.opportunities` |
+| `classificador_resultados` | `getIndicationResults` | `classificador.results` |
 | `personalizado` | seções montadas pelo agente com dados já consultados | só o acesso à empresa |
 
 - As seções que citam etapa (`time`, `resultados`, `relatorio_campanha`) recebem do quadro da empresa o nome de

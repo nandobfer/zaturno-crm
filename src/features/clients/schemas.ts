@@ -5,7 +5,7 @@ import { isValidCnpj, isValidCpf, normalizeDocument } from "./utils/document"
 import { normalizeLandline, normalizePhone } from "./utils/phone"
 import { CLIENT_BOLSAO_MOTIVOS } from "./utils/client-bolsao"
 import { PORTFOLIO_ALERTS, PORTFOLIO_ORDERS, PORTFOLIO_VIEWS } from "@/features/portfolio/constants"
-import { REPURCHASE_STATUSES } from "@/features/garimpeiro/constants"
+import { REPURCHASE_STATUSES } from "@/features/classificador/constants"
 import { IMPORTANCE_LEVELS } from "@/features/client-importance/constants"
 import { hasEmoji } from "@/lib/text/emoji"
 import { CLIENT_NAME_MIN, clientNameIssues, nameFromFantasia, resolveClientName } from "./utils/client-name"
@@ -290,7 +290,7 @@ const clientListFilterFields = z.object({
     perfil: z.array(z.enum(PURCHASE_TAGS)).optional(),
     /** Filtros por campo personalizado (`encodeFieldFilter`: `chave~in~A|B`, `chave~fx~10~20`…). */
     campos: z.array(z.string().max(2000)).max(30).optional(),
-    /** Agente Garimpeiro (só valem com ele ligado): classe (`sem_classe` incluso) e situação de recompra. */
+    /** Agente Classificador (só valem com ele ligado): classe (`sem_classe` incluso) e situação de recompra. */
     classe: z.array(z.string().trim().min(1).max(40)).max(10).optional(),
     recompra: z.array(z.enum(REPURCHASE_STATUSES)).optional(),
     /** Importância do cliente (issue #87): Alta, Média, Baixa e Sem compra. */

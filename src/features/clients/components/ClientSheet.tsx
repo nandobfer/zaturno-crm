@@ -25,7 +25,7 @@ import { ClientHighlights } from "@/features/custom-fields/components/client/Cli
 import { ClientCustomFieldsSection } from "@/features/custom-fields/components/client/ClientCustomFieldsSection"
 import { OptOutNotice } from "./page/OptOutNotice"
 import { clientSellerLabel } from "../utils/client-bolsao"
-import { ClientGarimpeiroFacts } from "@/features/garimpeiro/components/client/ClientGarimpeiroFacts"
+import { ClientClassificadorFacts } from "@/features/classificador/components/client/ClientClassificadorFacts"
 
 interface ClientSheetProps {
     clientId: string | null
@@ -70,7 +70,7 @@ export function ClientSheet({ clientId, onOpenChange }: ClientSheetProps) {
                             <ClientHighlights campos={client.campos} />
                         </div>
                         <ClientImportanceFacts importancia={client.importancia} ultimaCompraEm={client.ultimaCompraEm} className="pt-1" />
-                        <ClientGarimpeiroFacts clientId={client.id} clientName={client.razaoSocial} className="pt-1" />
+                        <ClientClassificadorFacts clientId={client.id} clientName={client.razaoSocial} className="pt-1" />
                     </div>
                     {client.optOut && <OptOutNotice motivo={client.optOut.motivo} />}
                     <section className="grid gap-2 rounded-xl border p-3 text-sm sm:grid-cols-2">

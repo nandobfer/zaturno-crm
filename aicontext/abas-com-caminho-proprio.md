@@ -59,12 +59,12 @@ recebe `basePath`, as abas visíveis e a padrão (que é a primeira na ordem qua
 
 | Tela | Caminho | Abas |
 |---|---|---|
-| Configurações | `/{empresa}/configuracoes/<aba>` | WhatsApp, Fontes de dados, Ficha do cliente, Produtos, Dashboards, Metas, Públicos prontos, Alertas, Carteira, Vendas, Agente Atendente, Agente Garimpeiro |
+| Configurações | `/{empresa}/configuracoes/<aba>` | WhatsApp, Fontes de dados, Ficha do cliente, Produtos, Dashboards, Metas, Públicos prontos, Alertas, Carteira, Vendas, Agente Atendente, Agente Classificador |
 | Configurações › WhatsApp | `.../whatsapp/<numero\|templates>` | Número da empresa, Templates (só com número) |
 | Configurações › Ficha do cliente | `.../ficha/<fonte\|campos\|situacao>` | Campos da fonte (só com fonte), Campos da empresa, Situação de compra |
 | Configurações › Produtos | `.../produtos/<condicoes\|campos>` | Condições de pagamento, Atributos do produto |
 | Configurações › Agente Atendente | `.../agente/<secao>` | Geral, Qualificação, Conhecimento, Assuntos e passagem, Oportunidades, Memórias, Simulador |
-| Configurações › Agente Garimpeiro | `.../garimpeiro/<secao>` | Sinais e pesos, Classes, Recompra, Indicação |
+| Configurações › Agente Classificador | `.../classificador/<secao>` | Sinais e pesos, Classes, Recompra, Indicação |
 | Dashboard | `/{empresa}/dashboard/<aba>` | Minhas filas, Meus resultados, Time, Resultados, Base, Campanhas, Por campanha, Agente Atendente |
 | Minha carteira | `/{empresa}/carteira/<carteira\|bolsao>` | Carteira, Bolsão |
 | Carteiras | `/{empresa}/carteiras/<clientes\|coberturas\|pendencias\|bolsao>` | Clientes, Coberturas, Pendências, Bolsão |
@@ -73,9 +73,9 @@ recebe `basePath`, as abas visíveis e a padrão (que é a primeira na ordem qua
 | Ficha do cliente | `/{empresa}/clientes/{id}/<visao-geral\|historico>` | Visão geral, Cotações e propostas |
 | Produto | `/{empresa}/produtos/{id}/<geral\|precos\|ofertas\|estoque>` | Geral, Preços, Ofertas, Estoque (só com fonte de estoque) |
 | Meu perfil | `/perfil/<dados\|seguranca\|mcp>` | Dados gerais, Segurança, Acesso por agentes (MCP; `profile.api_token.view`) |
-| Integrações | `/administracao/integracoes/{id}/<aba>` | IA (Provedores, Agente Atendente, Agente Garimpeiro, Agente Assistente, Resumo, Transcrição, Leitura de documentos), cada provedor (Configuração, Modelos, Consumo), Storage S3 (Geral, Consumo), Engramind (Geral, Rede de memórias) |
+| Integrações | `/administracao/integracoes/{id}/<aba>` | IA (Provedores, Agente Atendente, Agente Classificador, Agente Assistente, Resumo, Transcrição, Leitura de documentos), cada provedor (Configuração, Modelos, Consumo), Storage S3 (Geral, Consumo), Engramind (Geral, Rede de memórias) |
 | Agente Assistente | `/administracao/integracoes/ai/assistente/<secao>` | Geral, Ferramentas, MCPs, Skills, Memórias |
-| Agente Garimpeiro (IA) | `/administracao/integracoes/ai/agente-garimpeiro/<subagente>` | Explicação, Pesos e cortes, Produtos afins |
+| Agente Classificador (IA) | `/administracao/integracoes/ai/agente-classificador/<subagente>` | Explicação, Pesos e cortes, Produtos afins |
 | Landing Page | `/administracao/integracoes/landing/<parte>` | Seções, Início, Recursos, Como funciona, Planos, Convite final, Rodapé, Botões, Buscadores |
 | Cursos (administração) | `/administracao/cursos/<cursos\|categorias>` | Cursos, Categorias (segmentos estáticos, porque `[slug]` é a tela do curso) |
 | Curso | `/administracao/cursos/{endereco}/<dados\|aulas\|acesso>` | Dados, Aulas, Acesso |

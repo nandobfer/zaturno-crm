@@ -1,6 +1,6 @@
 import { labelOf } from "@/features/funnel/board"
 import { PURCHASE_STATUS_LABELS } from "@/features/clients/constants"
-import { garimpeiroSegmentParts } from "@/features/garimpeiro/utils/segment-text"
+import { classificadorSegmentParts } from "@/features/classificador/utils/segment-text"
 import { FREQUENCY_BAND_LABEL } from "../constants"
 import type { SegmentInput } from "../schemas"
 import { hasSellerFilter, type AppliedFilterKey } from "./audience"
@@ -16,7 +16,7 @@ import { UNCLOSED_FILTER_LABEL, unclosedQuoteText } from "@/features/unclosed-qu
 
 type Filters = SegmentInput["filtros"]
 
-export const FILTER_GROUPS = ["compra", "cotacao", "carteira", "localizacao", "funil", "garimpeiro"] as const
+export const FILTER_GROUPS = ["compra", "cotacao", "carteira", "localizacao", "funil", "classificador"] as const
 export type FilterGroup = (typeof FILTER_GROUPS)[number]
 
 export const FILTER_GROUP_LABEL: Record<FilterGroup, string> = {
@@ -25,7 +25,7 @@ export const FILTER_GROUP_LABEL: Record<FilterGroup, string> = {
     carteira: "Carteira e vendedor",
     localizacao: "Localização",
     funil: "Funil e interesse",
-    garimpeiro: "Agente Garimpeiro",
+    classificador: "Agente Classificador",
 }
 
 const plural = (count: number, singular: string, pluralForm: string) => `${count.toLocaleString("pt-BR")} ${count === 1 ? singular : pluralForm}`
@@ -64,7 +64,7 @@ export function activeFilterKeys(filtros: Filters | undefined): AppliedFilterKey
     if (filtros.etapas?.length) keys.push("etapas")
     if (filtros.interesseMin) keys.push("interesseMin")
     if (filtros.campanhasAnteriores?.length) keys.push("campanhasAnteriores")
-    if (filtros.garimpeiro?.classes?.length || filtros.garimpeiro?.recompra?.length || filtros.garimpeiro?.indicados?.motivos.length) keys.push("garimpeiro")
+    if (filtros.classificador?.classes?.length || filtros.classificador?.recompra?.length || filtros.classificador?.indicados?.motivos.length) keys.push("classificador")
     return keys
 }
 
@@ -75,7 +75,7 @@ export function filterGroupOf(key: AppliedFilterKey): FilterGroup {
     if (key === "cotacaoNaoFechada") return "cotacao"
     if (key === "ufs" || key === "cidades") return "localizacao"
     if (key === "etapas" || key === "interesseMin" || key === "campanhasAnteriores") return "funil"
-    if (key === "garimpeiro") return "garimpeiro"
+    if (key === "classificador") return "classificador"
     return "compra"
 }
 
@@ -94,13 +94,13 @@ export function removeFilter(filtros: Filters, key: AppliedFilterKey): Filters {
 export interface FilterTextOptions {
     productName?: (id: string) => string | undefined
     sellerName?: (id: string) => string | undefined
-    garimpeiroClasses?: ReadonlyMap<string, string>
+    classificadorClasses?: ReadonlyMap<string, string>
     /** Nome da coluna do funil da empresa pela chave (`useFunnelBoard().labelOf`); sem ele, os nomes de fábrica. */
     stageLabel?: (key: string) => string
 }
 
 /** Nome e valor do filtro preenchido (linha do painel "Filtros aplicados"). */
-export function filterText(filtros: Filters, key: AppliedFilterKey, { productName, sellerName, garimpeiroClasses, stageLabel = (stage) => labelOf(undefined, stage) }: FilterTextOptions = {}): { label: string; value: string } {
+export function filterText(filtros: Filters, key: AppliedFilterKey, { productName, sellerName, classificadorClasses, stageLabel = (stage) => labelOf(undefined, stage) }: FilterTextOptions = {}): { label: string; value: string } {
     if (key.startsWith("compraProdutos:")) {
         const rule = filtros.compraProdutos?.[Number(key.split(":")[1])]
         if (!rule) return { label: "Compra de produtos", value: "" }
@@ -140,8 +140,8 @@ export function filterText(filtros: Filters, key: AppliedFilterKey, { productNam
             return { label: "Interesse mínimo", value: `A partir de ${filtros.interesseMin}` }
         case "campanhasAnteriores":
             return { label: "Participou da campanha", value: plural(filtros.campanhasAnteriores?.length ?? 0, "campanha", "campanhas") }
-        case "garimpeiro":
-            return { label: "Agente Garimpeiro", value: garimpeiroClasses ? garimpeiroSegmentParts(filtros.garimpeiro, garimpeiroClasses).join(" · ") : "Filtros do Garimpeiro" }
+        case "classificador":
+            return { label: "Agente Classificador", value: classificadorClasses ? classificadorSegmentParts(filtros.classificador, classificadorClasses).join(" · ") : "Filtros do Classificador" }
         default:
             return { label: key, value: "" }
     }
@@ -153,7 +153,7 @@ const GROUP_DEFAULT: Record<FilterGroup, string> = {
     carteira: "Todos os vendedores",
     localizacao: "Qualquer UF e cidade",
     funil: "Qualquer etapa e interesse",
-    garimpeiro: "Classe, recompra e indicados",
+    classificador: "Classe, recompra e indicados",
 }
 
 /**
@@ -172,8 +172,8 @@ export function groupSummary(filtros: Filters, group: FilterGroup, options: Filt
         const filialCount = options.filiais === "Todas as filiais" ? 0 : 1
         return { text: [options.filiais, values.length ? values.join(" · ") : "qualquer UF e cidade"].join(" · "), count: keys.length + filialCount }
     }
-    // O Garimpeiro é uma chave só, mas classe, recompra e indicados contam um cada no contador.
-    const count = group === "garimpeiro" ? [filtros.garimpeiro?.classes?.length, filtros.garimpeiro?.recompra?.length, filtros.garimpeiro?.indicados?.motivos.length].filter(Boolean).length : keys.length
+    // O Classificador é uma chave só, mas classe, recompra e indicados contam um cada no contador.
+    const count = group === "classificador" ? [filtros.classificador?.classes?.length, filtros.classificador?.recompra?.length, filtros.classificador?.indicados?.motivos.length].filter(Boolean).length : keys.length
     return { text: values.length ? values.join(" · ") : GROUP_DEFAULT[group], count }
 }
 

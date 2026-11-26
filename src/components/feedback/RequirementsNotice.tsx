@@ -9,7 +9,7 @@ export interface RequirementLink {
 }
 
 /**
- * Aviso do que falta para ligar um agente (Vendedor, Garimpeiro): a mensagem e um link para cada
+ * Aviso do que falta para ligar um agente (Vendedor, Classificador): a mensagem e um link para cada
  * pendência levar à aba ou tela certa. A animação de entrada/saída fica com quem usa.
  */
 export function RequirementsNotice({ message, links }: { message: string; links: readonly RequirementLink[] }) {

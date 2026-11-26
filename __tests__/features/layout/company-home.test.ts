@@ -16,13 +16,13 @@ describe("tela inicial da empresa (#225)", () => {
 
     it("telas que dependem de recurso ligado ficam por último", () => {
         expect(companyHomePath(allows("stock.view", "clients.view"))).toBe("/clientes")
-        expect(companyHomePath(allows("garimpeiro.opportunities", "offers.view"))).toBe("/ofertas")
+        expect(companyHomePath(allows("classificador.opportunities", "offers.view"))).toBe("/ofertas")
     })
 
     it("perfil que só acessa telas dependentes de recurso ainda tem tela inicial", () => {
         expect(companyHomeHref("acme", allows("stock.view"))).toBe("/acme/estoque")
         expect(companyHomePath(allows("visits.view"))).toBe("/visitas")
-        expect(companyHomePath(allows("garimpeiro.results"))).toBe("/garimpeiro/resultado")
+        expect(companyHomePath(allows("classificador.results"))).toBe("/classificador/resultado")
     })
 
     it("sem nenhuma tela permitida devolve null", () => {

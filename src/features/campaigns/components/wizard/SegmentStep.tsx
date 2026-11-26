@@ -15,7 +15,7 @@ import { GoalsField } from "./GoalsField"
 import { SegmentFilters } from "./SegmentFilters"
 import { issueFor, type WizardIssue } from "../../utils/wizard-issues"
 import { StepSection } from "./StepSection"
-import { useGarimpeiroStatus } from "@/features/garimpeiro/hooks/useGarimpeiro"
+import { useClassificadorStatus } from "@/features/classificador/hooks/useClassificador"
 import { campaignHasProducts, campaignProducts } from "../../utils/campaign-products"
 import { useReadyAudiences } from "../../hooks/useAudienceExtras"
 import { ReadyAudiences } from "./segment/ReadyAudiences"
@@ -58,7 +58,7 @@ export function SegmentStep({ readOnly, locked, campaignId, preview, names, issu
     const branches = useCompanyBranches("campaigns")
     const campaigns = useCampaigns(DEFAULT_CAMPAIGN_FILTERS)
     const previous: CampaignListItemDto[] = (campaigns.data ?? []).filter((item) => item.id !== campaignId && item.status !== "rascunho")
-    const garimpeiro = useGarimpeiroStatus().data ?? null
+    const classificador = useClassificadorStatus().data ?? null
     const oferta = useWatch({ control, name: "oferta" })
     const offerId = useWatch({ control, name: "offerId" })
     const hasProducts = campaignHasProducts(oferta, offerId)
@@ -128,7 +128,7 @@ export function SegmentStep({ readOnly, locked, campaignId, preview, names, issu
                             }}
                             previousCampaigns={previous}
                             preview={preview}
-                            garimpeiro={garimpeiro}
+                            classificador={classificador}
                             hasProducts={hasProducts}
                             names={names}
                             branches={{

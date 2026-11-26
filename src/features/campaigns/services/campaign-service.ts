@@ -253,7 +253,7 @@ async function refreshAudience(ctx: CompanyContext, segment: CampaignData["segme
     return { contatos: result.contatos, clientes: result.clientes, exclusoes: result.exclusoes }
 }
 
-/** Oferta/produtos da campanha gravada (base dos indicados do Garimpeiro). */
+/** Oferta/produtos da campanha gravada (base dos indicados do Classificador). */
 function productsOf(campaign: Pick<ICampaign, "oferta" | "offerId">): CampaignProductsInput {
     return { modo: offerModeOf(campaign), offerId: campaign.offerId ? String(campaign.offerId) : null, productIds: (campaign.oferta?.productIds ?? []).map(String) }
 }
@@ -423,7 +423,7 @@ async function assertDispatchInForce(ctx: CompanyContext, campaign: ICampaign) {
 }
 
 /**
- * Aprovar congela o público. Com o Garimpeiro ligado, a classe (nome e cor do momento), a nota, o
+ * Aprovar congela o público. Com o Classificador ligado, a classe (nome e cor do momento), a nota, o
  * motivo da indicação e a filial de cada destinatário ficam congelados junto (Resultado das indicações).
  */
 async function freezeRecipients(ctx: CompanyContext, campaign: ICampaign): Promise<number> {
@@ -437,16 +437,16 @@ async function freezeRecipients(ctx: CompanyContext, campaign: ICampaign): Promi
     }>
     const sellers = new Map(clientRows.map((c) => [String(c._id), c.vendedorId ? String(c.vendedorId) : null]))
     const branches = new Map(clientRows.map((c) => [String(c._id), c.filialId ?? null]))
-    const classes = new Map((audience.garimpeiro?.classes ?? []).map((item) => [item.id, item]))
+    const classes = new Map((audience.classificador?.classes ?? []).map((item) => [item.id, item]))
     const frozen = (client: (typeof audience.incluidos)[number]) => {
-        if (!audience.garimpeiro || !client.garimpeiro) return null
-        const klass = client.garimpeiro.classeId ? classes.get(client.garimpeiro.classeId) : undefined
+        if (!audience.classificador || !client.classificador) return null
+        const klass = client.classificador.classeId ? classes.get(client.classificador.classeId) : undefined
         return {
             classeId: klass ? new Types.ObjectId(klass.id) : null,
             classeNome: klass?.nome ?? null,
             classeCor: klass?.cor ?? null,
-            nota: client.garimpeiro.nota,
-            motivo: client.garimpeiro.motivo,
+            nota: client.classificador.nota,
+            motivo: client.classificador.motivo,
             filialId: branches.get(client.id) ?? null,
         }
     }
@@ -462,7 +462,7 @@ async function freezeRecipients(ctx: CompanyContext, campaign: ICampaign): Promi
                 contactId: new Types.ObjectId(contact.id),
                 responsavelId: manual.length ? new Types.ObjectId(manual[index % manual.length]) : sellers.get(client.id) ? new Types.ObjectId(sellers.get(client.id)!) : null,
                 status: "pendente",
-                garimpeiro: frozen(client),
+                classificador: frozen(client),
             })),
     )
     await CampaignRecipient.deleteMany({ companyId: ctx.companyId, campaignId: campaign._id })

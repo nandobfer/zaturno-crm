@@ -42,7 +42,8 @@ import { clientBolsaoMigration } from "./client-bolsao"
 import { portfolioPermissionMigration } from "./portfolio-permission"
 import { stockPermissionsMigration } from "./stock-permissions"
 import { agendaPermissionMigration } from "./agenda-permission"
-import { garimpeiroMigration } from "./garimpeiro"
+import { classificadorMigration } from "./classificador"
+import { agentRenameClassificadorMigration } from "./agent-rename-classificador"
 import { purchaseHistoryPermissionsMigration } from "./purchase-history-permissions"
 import { portfolioMovementMigration } from "./portfolio-movement"
 import { clientImportanceMigration } from "./client-importance"
@@ -112,7 +113,9 @@ registerMigrations(
     portfolioPermissionMigration,
     stockPermissionsMigration,
     agendaPermissionMigration,
-    garimpeiroMigration,
+    // ZC-48: antes de `classificador` — o marcador da concessão única de permissões precisa estar renomeado.
+    agentRenameClassificadorMigration,
+    classificadorMigration,
     purchaseHistoryPermissionsMigration,
     portfolioMovementMigration,
     clientImportanceMigration,

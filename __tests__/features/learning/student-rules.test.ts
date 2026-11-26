@@ -233,7 +233,7 @@ describe('origem da ajuda', () => {
   it('a tela é o prefixo mais longo do menu e o detalhe conta como a tela principal', () => {
     expect(screenForCompanyPath('/acme/funil', 'acme')).toEqual({ href: '/funil', label: 'Funil' })
     expect(screenForCompanyPath('/acme/funil/6720a1b2c3d4e5f607182930?aba=x', 'acme')).toEqual({ href: '/funil', label: 'Funil' })
-    expect(screenForCompanyPath('/acme/garimpeiro/oportunidades', 'acme')?.href).toBe('/garimpeiro/oportunidades')
+    expect(screenForCompanyPath('/acme/classificador/oportunidades', 'acme')?.href).toBe('/classificador/oportunidades')
   })
   it('rota desconhecida, home da empresa ou outra empresa não têm tela', () => {
     expect(screenForCompanyPath('/acme/nao-existe', 'acme')).toBeNull()
