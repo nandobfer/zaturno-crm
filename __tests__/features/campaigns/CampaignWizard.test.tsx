@@ -29,6 +29,7 @@ vi.mock('@/features/users/hooks/useCurrentUser', () => ({
 vi.mock('@/lib/pusher/useCompanyRealtime', () => ({ useCompanyRealtime: vi.fn() }))
 
 import { CampaignWizard } from '@/features/campaigns/components/wizard/CampaignWizard'
+import { NavigationGuardProvider } from '@/features/layout/components/NavigationGuardProvider'
 import { DEFAULT_CAMPAIGN } from '@/features/campaigns/schemas'
 import type { CampaignDetailDto } from '@/features/campaigns/types'
 
@@ -569,5 +570,64 @@ describe('CampaignWizard — alterações não salvas (#59)', () => {
     await waitFor(() => expect(dialogOpen()).toBe(false))
     expect(mocks.patch).not.toHaveBeenCalled()
     expect(mocks.push).not.toHaveBeenCalled()
+  })
+
+  describe('voltar depois de salvar (ZC-59): a sentinela sai antes do router.replace', () => {
+    /** Como no app (proteção no `NavigationGuardProvider` da moldura), com `history.back()` falso que entrega o `popstate`. */
+    const renderGuarded = (campaign: CampaignDetailDto | null) => {
+      const log: string[] = []
+      mocks.replace.mockImplementation((href: string) => log.push(`replace ${href}`))
+      vi.spyOn(window.history, 'back').mockImplementation(() => {
+        log.push('back')
+        window.dispatchEvent(new PopStateEvent('popstate'))
+      })
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      render(
+        <QueryClientProvider client={client}>
+          <NavigationGuardProvider>
+            <CampaignWizard campaign={campaign} />
+          </NavigationGuardProvider>
+        </QueryClientProvider>,
+      )
+      return log
+    }
+    const sentinelBefore = (log: string[], replace: string) => {
+      expect(log.filter((entry) => entry === 'back')).toHaveLength(1)
+      expect(log.indexOf('back')).toBeLessThan(log.indexOf(replace))
+    }
+    afterEach(() => vi.restoreAllMocks())
+
+    it('campanha nova: salvar o rascunho troca "nova" pela campanha sem deixar a sentinela', async () => {
+      const log = renderGuarded(null)
+      await typeIn(/^Nome da campanha/, 'Safra 2026')
+      fireEvent.click(screen.getByRole('button', { name: /Salvar rascunho/ }))
+      await waitFor(() => expect(log).toContain('replace /acme/campanhas/c9'))
+      sentinelBefore(log, 'replace /acme/campanhas/c9')
+    })
+
+    it('submeter para aprovação volta para a lista sem deixar a sentinela', async () => {
+      const complete: CampaignDetailDto = {
+        ...scheduled(),
+        status: 'rascunho',
+        statusGravado: 'rascunho',
+        input: {
+          ...DEFAULT_CAMPAIGN,
+          nome: 'Safra 2030',
+          whatsappNumberId: 'abababababababababababab',
+          oferta: { modo: 'nenhuma', productIds: [] },
+          template: { templateId: 'tpl-2', nome: 'boas_vindas', idioma: 'pt_BR', categoria: 'MARKETING', variaveis: {}, midiaCabecalho: null },
+          periodo: { inicio: '2030-01-07', fim: '2030-01-31' },
+          agenda: { ...DEFAULT_CAMPAIGN.agenda, inicio: new Date('2030-01-08T12:00:00-03:00') },
+        },
+      }
+      mocks.patch.mockImplementation(() => ok(complete))
+      const log = renderGuarded(complete)
+      await typeIn('Objetivo', 'Novo objetivo')
+      fireEvent.click(screen.getByRole('button', { name: 'Etapa 5: Confirmar' }))
+      expect(await screen.findByText('Tudo pronto para submeter.')).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: /Submeter para aprovação/ }))
+      await waitFor(() => expect(log).toContain('replace /acme/campanhas'))
+      sentinelBefore(log, 'replace /acme/campanhas')
+    })
   })
 })

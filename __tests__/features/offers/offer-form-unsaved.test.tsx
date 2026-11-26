@@ -79,6 +79,27 @@ describe('oferta com alterações não salvas (#59)', () => {
     expect(mocks.replace).not.toHaveBeenCalled()
   })
 
+  it('nova oferta salva: a sentinela sai antes de trocar "nova" pela oferta, e o voltar não reabre o formulário vazio (ZC-59)', async () => {
+    mocks.save.mockResolvedValue({ ...OFFER, id: 'o9', nome: 'Inverno' })
+    const log: string[] = []
+    mocks.replace.mockImplementation((href: string) => log.push(`replace ${href}`))
+    const pushState = vi.spyOn(window.history, 'pushState')
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => {
+      log.push('back')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    render(<OfferForm offer={null} />)
+    fireEvent.change(nome(), { target: { value: 'Inverno' } })
+    // Com alteração, a sentinela (mesma URL) entra no histórico.
+    await waitFor(() => expect(pushState).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('button', { name: 'Criar oferta' }))
+    await waitFor(() => expect(log).toContain('replace /acme/ofertas/o9'))
+    expect(log.filter((entry) => entry === 'back')).toHaveLength(1)
+    expect(log.indexOf('back')).toBeLessThan(log.indexOf('replace /acme/ofertas/o9'))
+    back.mockRestore()
+    pushState.mockRestore()
+  })
+
   it('sem permissão para editar, sair não pede aviso', () => {
     mocks.can.mockReturnValue(false)
     render(<OfferForm offer={OFFER} />)

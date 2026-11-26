@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { framerMotionMock } from '../../helpers/framer-motion'
 
 type ViewProps = { conversationId: string; onBack: () => void; onSelect: (id: string) => void }
-const mocks = vi.hoisted(() => ({ split: false as boolean | null, view: null as ViewProps | null }))
+const mocks = vi.hoisted(() => ({ split: false as boolean | null, view: null as ViewProps | null, push: vi.fn() }))
 
 vi.mock('framer-motion', () => framerMotionMock())
 // Só a media query do ponto de quebra da tela muda por caso; o layout do painel do cliente fica "coluna".
@@ -27,7 +27,7 @@ vi.mock('@/features/conversations/hooks/useConversationSelection', () => ({
 vi.mock('@/features/conversations/components/ConversationBulkBar', () => ({ ConversationBulkBar: () => null }))
 vi.mock('@/features/conversations/components/ConversationFilters', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/conversations/components/ConversationFilters')>()),
-  ConversationFilters: () => null,
+  ConversationFilters: ({ action }: { action?: React.ReactNode }) => <div>{action}</div>,
 }))
 vi.mock('@/features/conversations/components/ConversationList', () => ({
   ConversationList: ({ onSelect }: { onSelect: (id: string) => void }) => (
@@ -36,7 +36,17 @@ vi.mock('@/features/conversations/components/ConversationList', () => ({
     </button>
   ),
 }))
-vi.mock('@/features/conversations/components/new-conversation/NewConversationButton', () => ({ NewConversationButton: () => null }))
+// A "Nova conversa" abre a conversa iniciada como o diálogo real: `openConversation(router, slug, id)`.
+vi.mock('@/features/conversations/components/new-conversation/NewConversationButton', async () => {
+  const { openConversation } = await import('@/features/conversations/hooks/useInboxHistory')
+  return {
+    NewConversationButton: () => (
+      <button type="button" onClick={() => openConversation({ push: mocks.push }, 'acme', 'c5')}>
+        Nova conversa c5
+      </button>
+    ),
+  }
+})
 vi.mock('@/features/conversations/components/ConversationView', () => ({
   ConversationView: (props: ViewProps) => {
     mocks.view = props
@@ -45,7 +55,7 @@ vi.mock('@/features/conversations/components/ConversationView', () => ({
 }))
 
 import { InboxView } from '@/features/conversations/components/InboxView'
-import { INBOX_CONVERSATION_ENTRY } from '@/features/conversations/hooks/useInboxHistory'
+import { INBOX_CONVERSATION_ENTRY, openConversation } from '@/features/conversations/hooks/useInboxHistory'
 
 const conversa = () => new URLSearchParams(window.location.search).get('conversa')
 const openFromList = () => fireEvent.click(screen.getByRole('button', { name: 'Abrir c1' }))
@@ -64,6 +74,7 @@ function renderAt(query: string) {
 beforeEach(() => {
   mocks.split = false
   mocks.view = null
+  mocks.push.mockReset()
 })
 afterEach(() => {
   cleanup()
@@ -111,6 +122,29 @@ describe('voltar do Atendimento no celular (ZC-59)', () => {
     act(() => mocks.view!.onSelect('c2'))
     expect(push).not.toHaveBeenCalled()
     expect(conversa()).toBe('c2')
+  })
+
+  it('"Nova conversa" (ou o "Abrir" de um aviso) de dentro do Atendimento abre pela entrada marcada: Voltar e o voltar do aparelho desfazem um passo só', () => {
+    renderAt('?filtro=nao_lidas')
+    const push = vi.spyOn(window.history, 'pushState')
+    fireEvent.click(screen.getByRole('button', { name: 'Nova conversa c5' }))
+    expect(mocks.push).not.toHaveBeenCalled()
+    expect(push).toHaveBeenCalledTimes(1)
+    expect(window.history.state).toMatchObject({ [INBOX_CONVERSATION_ENTRY]: true })
+    expect(conversa()).toBe('c5')
+
+    // "Voltar" da tela desfaz a mesma entrada (não reescreve a atual, que deixaria [lista, lista]).
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => deviceBack('?filtro=nao_lidas'))
+    act(() => mocks.view!.onBack())
+    expect(back).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('conversation')).toBeNull()
+    expect(conversa()).toBeNull()
+  })
+
+  it('fora do Atendimento, abrir a conversa navega para a tela normalmente', () => {
+    window.history.replaceState(null, '', '/acme/funil')
+    openConversation({ push: mocks.push }, 'acme', 'c5')
+    expect(mocks.push).toHaveBeenCalledWith('/acme/atendimento?conversa=c5')
   })
 
   it('no computador (lista e conversa lado a lado) abrir continua sem entrada no histórico', () => {

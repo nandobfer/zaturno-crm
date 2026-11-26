@@ -10,6 +10,7 @@ import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import { useCurrentUser } from "@/features/users/hooks/useCurrentUser"
 import { CONVERSATION_ASSIGNED_EVENT, type ConversationAssignedPayload } from "../types"
 import { conversationKeys } from "./useConversations"
+import { openConversation } from "./useInboxHistory"
 
 const str = (value: unknown) => (typeof value === "string" && value ? value : null)
 
@@ -73,7 +74,7 @@ export function useConversationAssignmentNotifications() {
                 const message = assignmentToastText(event, myId)
                 if (!message) return
                 if (message.kind === "recebida") {
-                    toast.info(message.text, { action: { label: "Abrir", onClick: () => router.push(`/${slug}/atendimento?conversa=${event.conversationId}`) } })
+                    toast.info(message.text, { action: { label: "Abrir", onClick: () => openConversation(router, slug, event.conversationId) } })
                 } else {
                     toast(message.text)
                 }

@@ -14,6 +14,7 @@ import { ClientFormDialog } from "@/features/clients/components/ClientFormDialog
 import { useCompanyBranches, useCompanyHasBranches } from "@/features/companies/hooks/useCompanyDirectory"
 import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import { usePermissions } from "@/features/users/hooks/usePermissions"
+import { openConversation as openInInbox } from "../../hooks/useInboxHistory"
 import { useNewConversationTemplate } from "../../hooks/useNewConversationData"
 import { NEW_CONVERSATION_STEPS, toFlowClient, useNewConversationFlow, type FlowClient, type FlowContact } from "../../hooks/useNewConversationFlow"
 import { useScopedPlacement } from "../../hooks/useScopedPlacement"
@@ -76,7 +77,7 @@ function NewConversationPanel({ onOpenChange, initialClient = null, initialConta
     const openConversation = useCallback(
         (conversationId: string) => {
             close()
-            router.push(`/${slug}/atendimento?conversa=${conversationId}`)
+            openInInbox(router, slug, conversationId)
         },
         [close, router, slug],
     )
