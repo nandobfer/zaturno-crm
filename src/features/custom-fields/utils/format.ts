@@ -50,6 +50,15 @@ export function customFieldOptions(def: Pick<CustomFieldDto, "tipo">, value: Cus
     return items.length ? items : null
 }
 
+/**
+ * Tipos que ocupam a linha inteira no card do funil e nunca são cortados (ZC-56): texto (URL, e-mail,
+ * observação) quebra as linhas que precisar; lista e lista múltipla viram badges. Os demais (número,
+ * moeda, data, sim/não) são curtos por natureza e ficam na grade de 2 colunas, em uma linha.
+ */
+export function customFieldFullRow(tipo: CustomFieldDto["tipo"]): boolean {
+    return tipo === "texto" || tipo === "lista" || tipo === "lista_multipla"
+}
+
 export interface CustomFieldHighlight {
     texto: string
     /** Destaque visual: tom do campo sim/não ("sim" alerta/positivo), selo da lista ou neutro. */

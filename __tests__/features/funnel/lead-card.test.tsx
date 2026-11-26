@@ -89,6 +89,43 @@ describe('card do kanban (ZC-46)', () => {
     expect(screen.queryByRole('button', { name: /^Remover/ })).toBeNull()
   })
 
+  it('texto (URL longa) ocupa a linha inteira e quebra, sem corte, com o valor no title (ZC-56)', () => {
+    const URL = 'https://octanesales.com.br/solucoes/inteligencia-comercial?utm_source=zaturno&utm_campaign=funil'
+    renderCard(card({ camposFunil: { website: URL } }), [{ chave: 'website', rotulo: 'Website', tipo: 'texto', colunaFonte: null }])
+    const block = screen.getByTestId('lead-card-fields')
+    const value = within(block).getByText(URL)
+    expect(value.tagName).toBe('DD')
+    expect(value.getAttribute('title')).toBe(URL)
+    expect(value.classList.contains('truncate')).toBe(false)
+    expect(value.classList.contains('whitespace-normal')).toBe(true)
+    expect(value.classList.contains('break-words')).toBe(true)
+    expect(value.closest('dl > div')!.classList.contains('col-span-2')).toBe(true)
+    // O rótulo continua em uma linha.
+    expect(within(block).getByText('Website').classList.contains('truncate')).toBe(true)
+  })
+
+  it('número, moeda, data e sim/não seguem na grade de 2 colunas em uma linha; o texto desce para a linha inteira', () => {
+    const MIXED: FunnelCardFieldDto[] = [
+      ...FIELDS,
+      { chave: 'desde', rotulo: 'Cliente desde', tipo: 'data', colunaFonte: null },
+      { chave: 'obs', rotulo: 'Observação', tipo: 'texto', colunaFonte: null },
+    ]
+    renderCard(card({ camposFunil: { frota: 12, limite: 5000, vip: true, desde: '2020-03-01', obs: 'Prefere contato pela manhã' } }), MIXED)
+    const rows = [...screen.getByTestId('lead-card-fields').querySelectorAll('dl > div')]
+    expect(rows.map((row) => row.querySelector('dt')!.textContent)).toEqual(['Veículos na frota', 'Limite de crédito', 'Cliente VIP', 'Cliente desde', 'Observação'])
+    for (const row of rows.slice(0, 4)) {
+      expect(row.classList.contains('col-span-2')).toBe(false)
+      expect(row.querySelector('dd')!.classList.contains('truncate')).toBe(true)
+    }
+    expect(rows[4]!.classList.contains('col-span-2')).toBe(true)
+    expect(rows[4]!.querySelector('dd')!.classList.contains('truncate')).toBe(false)
+  })
+
+  it('texto vazio some e, sozinho, leva o bloco junto', () => {
+    renderCard(card({ camposFunil: { website: '' } }), [{ chave: 'website', rotulo: 'Website', tipo: 'texto', colunaFonte: null }])
+    expect(screen.queryByTestId('lead-card-fields')).toBeNull()
+  })
+
   it('lista múltipla vazia some e, sozinha, leva o bloco junto', () => {
     renderCard(card({ camposFunil: { segmentos: [] } }), [{ chave: 'segmentos', rotulo: 'Segmentos', tipo: 'lista_multipla', colunaFonte: null }])
     expect(screen.queryByTestId('lead-card-fields')).toBeNull()

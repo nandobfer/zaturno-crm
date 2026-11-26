@@ -173,8 +173,9 @@ Na **lista de clientes** e na **lista de produtos** (`offers.md`; mesmo filtro, 
   mudança de filtro. Na URL, `~` dos valores vai codificado (`%7E`); `%` malformado = filtro inválido.
 - **Card do kanban do funil (ZC-46)**: `usos.funil` (só cliente, inclusive campo da fonte) mostra o campo no
   card do lead: lista e lista múltipla ocupam a linha inteira, com cada opção num badge (`customFieldOptions` +
-  `ChipBadges`, o chip da ficha sem o "X", texto nunca cortado); os demais tipos, com o valor formatado por
-  `formatCustomFieldValue` em uma linha. Todos os marcados aparecem, sem limite, na
+  `ChipBadges`, o chip da ficha sem o "X", texto nunca cortado); texto também ocupa a linha inteira e quebra as
+  linhas que precisar, sem corte (ZC-56); número, moeda, data e sim/não ficam na grade de 2 colunas, com o valor
+  formatado por `formatCustomFieldValue` em uma linha. A regra por tipo fica em `customFieldFullRow` (`utils/format.ts`). Todos os marcados aparecem, sem limite, na
   ordem da tela de campos; campo sem valor some do card (e, sem nenhum valor, o bloco inteiro). O servidor
   (`funnelCardFields` em `lead-query.ts`) usa `getVisibleCustomFields` — campo com `permissao` só para quem a
   tem, arquivado nunca — e devolve as definições em `FunnelDto.camposCard` e os valores em
