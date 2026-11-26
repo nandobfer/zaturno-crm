@@ -230,7 +230,7 @@ código; `prospeccao`, `lead`, `venda_quente`, `convertido`, `perdido` e `opt_ou
   - **Conferência visual pendente (25/11/2026)**: validado por TypeScript, ESLint e Vitest (que não medem
     leiaute); sem navegador nesta máquina. Falta conferir na tela, nos temas claro e escuro, em 360, 768, 1440 e
     1920px: card com e sem cliente, com muitos campos marcados, com cotação e campanha encerrada; texto longo
-    cortado em uma linha; arraste (overlay de 318px) e esqueleto sem salto ao terminar a carga; coluna com mais
+    cortado em uma linha (exceto lista e lista múltipla, em badges que quebram a linha); arraste (overlay de 318px) e esqueleto sem salto ao terminar a carga; coluna com mais
     de 50 cards rolando sem sobreposição.
   - **Conferência visual pendente (badges de lista, 25/11/2026)**: conferir, nos dois temas, o campo de lista
     com opção de 60 caracteres (quebra dentro do badge), lista múltipla com várias opções e um campo curto
