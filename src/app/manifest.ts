@@ -11,8 +11,8 @@ export const dynamic = "force-dynamic"
  * app (`/inicio`): com sessão, o hub; sem sessão, o middleware leva ao login.
  */
 export default async function manifest(): Promise<MetadataRoute.Manifest> {
-    const { primaria, versions } = await getPlatformThemeState()
-    const color = pwaManifestColor(primaria)
+    const theme = await getPlatformThemeState()
+    const color = pwaManifestColor(theme.primaria)
     return {
         id: PWA_APP_ID,
         name: PWA_NAME,
@@ -27,9 +27,9 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
         theme_color: color,
         background_color: color,
         icons: [
-            { src: pwaIconRoute("192", versions), sizes: "192x192", type: "image/png", purpose: "any" },
-            { src: pwaIconRoute("512", versions), sizes: "512x512", type: "image/png", purpose: "any" },
-            { src: pwaIconRoute("maskable-512", versions), sizes: "512x512", type: "image/png", purpose: "maskable" },
+            { src: pwaIconRoute("192", theme), sizes: "192x192", type: "image/png", purpose: "any" },
+            { src: pwaIconRoute("512", theme), sizes: "512x512", type: "image/png", purpose: "any" },
+            { src: pwaIconRoute("maskable-512", theme), sizes: "512x512", type: "image/png", purpose: "maskable" },
         ],
     }
 }

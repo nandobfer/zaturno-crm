@@ -37,12 +37,20 @@ export const MASKABLE_SAFE_ZONE = 0.8
 /** Versão do build (fixada no `next.config.ts`); fora do build, "dev". */
 export const appBuildId = (): string => process.env.APP_BUILD_ID || "dev"
 
+/** O que o ícone PWA usa do Tema: o ícone com fundo (versão do envio) e a primária (fundo da transparência e do maskable). */
+export interface PwaIconTheme {
+    primaria: string | null
+    versions: PlatformAssetVersions
+}
+
 /**
  * URL do ícone PWA: com ícone enviado no Tema, a versão do envio; sem envio, a do build (o de fábrica só muda com
- * deploy). A URL muda a cada troca, então o arquivo pode ficar em cache por um ano.
+ * deploy); e sempre um carimbo da primária, que pinta o fundo do ícone. Trocar o ícone ou a cor muda a URL, então o
+ * arquivo pode ficar em cache por um ano.
  */
-export function pwaIconRoute(variant: PwaIconVariantName, versions: PlatformAssetVersions, buildId = appBuildId()): string {
-    const version = versions.icone ? versions.icone : `fabrica-${buildId}`
+export function pwaIconRoute(variant: PwaIconVariantName, theme: PwaIconTheme, buildId = appBuildId()): string {
+    const icon = theme.versions.icone ? theme.versions.icone : `fabrica-${buildId}`
+    const version = `${icon}.${shortHash(theme.primaria ?? "")}`
     return `/api/platform-theme/pwa-icon/${variant}?v=${encodeURIComponent(version)}`
 }
 

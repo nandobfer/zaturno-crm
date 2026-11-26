@@ -22,11 +22,13 @@ vi.mock('@/lib/logger', () => {
 })
 
 import { GET } from '@/app/offline.html/route'
+import { clearPlatformLogoMemo } from '@/features/platform-theme/services/platform-logo-image'
 
 beforeEach(() => {
   mocks.state = { primaria: null, versions: {} }
   mocks.stored = null
   mocks.getFileBuffer.mockReset()
+  clearPlatformLogoMemo()
 })
 
 describe('GET /offline.html', () => {
@@ -68,7 +70,21 @@ describe('GET /offline.html', () => {
     expect(html).toContain(`--brand: ${custom.brand.dark.bold};`)
   })
 
-  it('logo enviado ilegível: o nome em texto, sem quebrar a página', async () => {
+  it('logos gerados uma vez por versão dos arquivos: pedidos repetidos não leem o storage de novo', async () => {
+    const sharp = (await import('sharp')).default
+    mocks.state = { primaria: null, versions: { logoNome: 'v1' } }
+    mocks.stored = { key: 'platform/brand/logoNome-1.png', contentType: 'image/png' }
+    mocks.getFileBuffer.mockResolvedValue(await sharp({ create: { width: 40, height: 10, channels: 3, background: '#ffffff' } }).png().toBuffer())
+    const first = await (await GET()).text()
+    expect(await (await GET()).text()).toBe(first)
+    expect(mocks.getFileBuffer).toHaveBeenCalledTimes(1)
+    // Logo novo enviado: gera de novo.
+    mocks.state = { primaria: null, versions: { logoNome: 'v2' } }
+    await GET()
+    expect(mocks.getFileBuffer).toHaveBeenCalledTimes(2)
+  })
+
+  it('logo enviado ilegível: o nome em texto, sem quebrar a página (e sem guardar a falha)', async () => {
     mocks.state = { primaria: null, versions: { logoNome: 'v1' } }
     mocks.stored = { key: 'platform/brand/logoNome-1.png', contentType: 'image/png' }
     mocks.getFileBuffer.mockRejectedValue(new Error('NoSuchKey'))
@@ -77,5 +93,7 @@ describe('GET /offline.html', () => {
     const html = await res.text()
     expect(html).toContain('<p class="wordmark">Zaturno</p>')
     expect(html).not.toContain('<img')
+    await GET()
+    expect(mocks.getFileBuffer).toHaveBeenCalledTimes(2)
   })
 })

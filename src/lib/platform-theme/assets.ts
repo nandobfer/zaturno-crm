@@ -95,9 +95,9 @@ export function platformBrandUrls(versions: PlatformAssetVersions): PlatformBran
  * Favicon e ícone do iOS: o enviado vale para os dois (no iOS, convertido para PNG 180 × 180 pela rota dos ícones
  * do app instalado, porque o iOS não aceita SVG nem WEBP); sem envio, os PNGs de fábrica.
  */
-export function platformIcons(versions: PlatformAssetVersions): { icon: string; apple: string } {
+export function platformIcons(versions: PlatformAssetVersions, primaria: string | null = null): { icon: string; apple: string } {
     const version = versions.icone
-    if (version) return { icon: platformAssetRoute("icone", version), apple: pwaIconRoute("apple-180", versions) }
+    if (version) return { icon: platformAssetRoute("icone", version), apple: pwaIconRoute("apple-180", { primaria, versions }) }
     return { icon: PLATFORM_ASSET_INFO.icone.fallback, apple: DEFAULT_APPLE_ICON }
 }
 

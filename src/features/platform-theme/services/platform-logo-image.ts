@@ -5,6 +5,7 @@ import { getFileBuffer } from "@/lib/storage/s3"
 import { loggerFor } from "@/lib/logger"
 import { PLATFORM_ASSET_INFO, type PlatformAsset, type PlatformAssetVersions } from "@/lib/platform-theme/assets"
 import { getPlatformAssetFile } from "./platform-theme-service"
+import { createRenderMemo, themeMemoKey } from "./render-memo"
 
 /** Largura máxima do logo embutido (2× a exibida): nítido sem inchar a página. */
 const LOGO_WIDTH = 480
@@ -31,22 +32,31 @@ async function toDataUri(data: Buffer, contentType: string): Promise<string> {
     return `data:image/png;base64,${png.toString("base64")}`
 }
 
-async function load(asset: PlatformAsset, versions: PlatformAssetVersions): Promise<string | null> {
+/** `failed`: o logo não pôde ser lido (diferente de `null` por regra, quando a interface escurece o principal). */
+async function load(asset: PlatformAsset, versions: PlatformAssetVersions): Promise<{ uri: string | null; failed: boolean }> {
     try {
         if (versions[asset]) {
             const stored = await getPlatformAssetFile(asset)
-            if (stored) return await toDataUri(await getFileBuffer(stored.key), stored.contentType)
+            if (stored) return { uri: await toDataUri(await getFileBuffer(stored.key), stored.contentType), failed: false }
         }
         const lightOf = PLATFORM_ASSET_INFO[asset].lightOf
-        if (lightOf && versions[lightOf]) return null
-        return await toDataUri(await readFile(path.join(process.cwd(), "public", PLATFORM_ASSET_INFO[asset].fallback)), "image/webp")
+        if (lightOf && versions[lightOf]) return { uri: null, failed: false }
+        return { uri: await toDataUri(await readFile(path.join(process.cwd(), "public", PLATFORM_ASSET_INFO[asset].fallback)), "image/webp"), failed: false }
     } catch (error) {
         log().warn({ err: error instanceof Error ? error.message : error, asset }, "[platform-theme] Logo indisponível para a página offline")
-        return null
+        return { uri: null, failed: true }
     }
 }
 
+const logoMemo = createRenderMemo<PlatformLogoImages>(4)
+
+/** Esvazia a memória dos logos (testes). */
+export const clearPlatformLogoMemo = () => logoMemo.clear()
+
+/** Gerados uma vez por versão dos arquivos no processo; com falha de leitura, devolvidos sem guardar. */
 export async function loadPlatformLogoImages(versions: PlatformAssetVersions): Promise<PlatformLogoImages> {
-    const [logoNome, logoNomeClaro] = await Promise.all([load("logoNome", versions), load("logoNomeClaro", versions)])
-    return { logoNome, logoNomeClaro }
+    return logoMemo.get(themeMemoKey({ primaria: null, versions }, "logos"), async () => {
+        const [logoNome, logoNomeClaro] = await Promise.all([load("logoNome", versions), load("logoNomeClaro", versions)])
+        return { value: { logoNome: logoNome.uri, logoNomeClaro: logoNomeClaro.uri }, cacheable: !logoNome.failed && !logoNomeClaro.failed }
+    })
 }

@@ -30,8 +30,8 @@ const mono = JetBrains_Mono({ variable: "--font-jetbrains-mono", subsets: ["lati
 
 export async function generateMetadata(): Promise<Metadata> {
     // Favicon da integração Tema (ou o de fábrica): por metadata, e não por src/app/icon.png, que teria prioridade.
-    const { versions } = await getPlatformThemeState()
-    const icons = platformIcons(versions)
+    const { primaria, versions } = await getPlatformThemeState()
+    const icons = platformIcons(versions, primaria)
     return {
         // Cada tela declara só o título; a aba mostra "{Título} · Zaturno".
         title: { default: APP_TITLE_SUFFIX, template: TITLE_TEMPLATE },

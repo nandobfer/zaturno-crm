@@ -5,6 +5,7 @@ import { getFileBuffer } from "@/lib/storage/s3"
 import { loggerFor } from "@/lib/logger"
 import { MASKABLE_SAFE_ZONE, pwaManifestColor, PWA_ICON_VARIANTS, type PwaIconVariantName } from "@/lib/platform-theme/pwa"
 import { getPlatformAssetFile, type PlatformThemeState } from "./platform-theme-service"
+import { createRenderMemo, themeMemoKey } from "./render-memo"
 
 /**
  * Ícones do app instalado (ZC-49): PNG no tamanho pedido, a partir do ícone com fundo enviado na integração Tema ou
@@ -50,16 +51,27 @@ async function factorySource(variant: PwaIconVariantName): Promise<IconSource> {
     return maskable ? { data: await readFile(FACTORY_MASKABLE_ICON), contentType: "image/webp" } : { data: await readFile(FACTORY_PWA_ICON), contentType: "image/png" }
 }
 
-/** PNG da variante. Arquivo enviado ilegível ou fora do storage → o de fábrica, com aviso no log. */
+const iconMemo = createRenderMemo<Buffer>()
+
+/** Esvazia a memória dos ícones (testes). */
+export const clearPwaIconMemo = () => iconMemo.clear()
+
+/**
+ * PNG da variante, gerado uma vez por (tema, variante) no processo. Arquivo enviado ilegível ou fora do storage → o
+ * de fábrica, com aviso no log (e sem guardar, para tentar o enviado de novo no próximo pedido).
+ */
 export async function renderPwaIcon(variant: PwaIconVariantName, state: PlatformThemeState): Promise<Buffer> {
-    const background = pwaManifestColor(state.primaria)
-    if (state.versions.icone) {
-        try {
-            const stored = await getPlatformAssetFile("icone")
-            if (stored) return await render({ data: await getFileBuffer(stored.key), contentType: stored.contentType }, variant, background)
-        } catch (error) {
-            log().warn({ err: error instanceof Error ? error.message : error, variant }, "[platform-theme] Ícone enviado ilegível; usando o de fábrica no app instalado")
+    return iconMemo.get(themeMemoKey(state, variant), async () => {
+        const background = pwaManifestColor(state.primaria)
+        if (state.versions.icone) {
+            try {
+                const stored = await getPlatformAssetFile("icone")
+                if (stored) return { value: await render({ data: await getFileBuffer(stored.key), contentType: stored.contentType }, variant, background), cacheable: true }
+            } catch (error) {
+                log().warn({ err: error instanceof Error ? error.message : error, variant }, "[platform-theme] Ícone enviado ilegível; usando o de fábrica no app instalado")
+            }
+            return { value: await render(await factorySource(variant), variant, background), cacheable: false }
         }
-    }
-    return render(await factorySource(variant), variant, background)
+        return { value: await render(await factorySource(variant), variant, background), cacheable: true }
+    })
 }

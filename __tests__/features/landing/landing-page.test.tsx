@@ -179,6 +179,14 @@ describe('página de apresentação (ZC-9)', () => {
     expect(classes).not.toMatch(/max-w-6xl|sm:px-600/)
   })
 
+  it('ZC-49: no app instalado, a página e o topo fixo ficam fora do notch e da barra de gestos', () => {
+    render(<LandingPage signedIn={false} signupOpen plans={plans} subscribe={SUBSCRIBE_OFF} content={content} />)
+    expect(screen.getByTestId('landing-page').classList.contains('safe-area')).toBe(true)
+    // O topo é fixo (não herda o recuo da página): o fundo cobre o notch e o conteúdo fica abaixo dele.
+    const header = screen.getByTestId('landing-header')
+    for (const name of ['safe-area-t', 'safe-area-x']) expect(header.classList.contains(name)).toBe(true)
+  })
+
   it('o logo do topo e o do rodapé levam à página de apresentação', () => {
     render(<LandingPage signedIn signupOpen plans={plans} subscribe={SUBSCRIBE_OFF} content={content} />)
     const logos = screen.getAllByRole('link', { name: 'Zaturno CRM: página inicial' })

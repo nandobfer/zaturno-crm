@@ -26,7 +26,8 @@ export function LandingHeader({ ctas, nav }: { ctas: LandingCtas; nav: LandingNa
     return (
         <header
             className={cn(
-                "fixed inset-x-0 top-0 z-sticky border-b transition-colors duration-200",
+                // App instalado (ZC-49): o fundo do topo cobre o notch e o conteúdo fica abaixo dele.
+                "fixed inset-x-0 top-0 z-sticky border-b transition-colors duration-200 safe-area-t safe-area-x",
                 scrolled || open ? "border-default bg-surface/90 backdrop-blur-md" : "border-transparent bg-transparent",
             )}
             data-testid="landing-header"

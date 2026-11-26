@@ -44,7 +44,8 @@ export function BulkActionBar({ count, label, ariaLabel, onClear, extra, footer,
                     exit={{ y: reduceMotion ? 0 : 80, opacity: 0 }}
                     transition={{ duration: 0.25, ease: "easeOut", layout: { duration: 0.2, ease: "easeOut" } }}
                     style={{ borderRadius: 12 }}
-                    className="fixed inset-x-0 bottom-4 z-40 mx-auto w-fit max-w-[calc(100vw-2rem)] border bg-foreground px-4 py-2.5 text-background shadow-2xl"
+                    // App instalado (ZC-49): os 16px contam a partir da barra de gestos, não da borda da tela.
+                    className="fixed inset-x-0 bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] z-40 mx-auto w-fit max-w-[calc(100vw-2rem)] border bg-foreground px-4 py-2.5 text-background shadow-2xl"
                 >
                     <motion.div layout={reduceMotion ? false : "position"} className="flex flex-wrap items-center gap-x-3 gap-y-2">
                         <span className="flex shrink-0 items-center gap-2 whitespace-nowrap text-sm font-semibold">

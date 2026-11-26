@@ -65,6 +65,8 @@ describe("moldura de entrada (ZC-3)", () => {
         expect(main.getAttribute("data-brand")).toBe("zaturno")
         expect(main.getAttribute("data-theme")).toBe("dark")
         expect(main.style.colorScheme).toBe("dark")
+        // App instalado (ZC-49): a moldura de entrada fica fora do notch e da barra de gestos.
+        expect(main.classList.contains("safe-area")).toBe(true)
         const classes = [...container.querySelectorAll("[class]")].map((el) => el.getAttribute("class") ?? "").join(" ")
         expect(classes).not.toMatch(/#[0-9a-fA-F]{3,6}\b/)
     })

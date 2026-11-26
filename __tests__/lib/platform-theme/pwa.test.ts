@@ -33,12 +33,24 @@ describe('cores do app instalado', () => {
 })
 
 describe('ícones do app instalado', () => {
-  it('sem envio no Tema: versão do build (o de fábrica só muda com deploy)', () => {
-    expect(pwaIconRoute('512', {}, 'abc123')).toBe('/api/platform-theme/pwa-icon/512?v=fabrica-abc123')
+  it('sem envio no Tema: versão do build (o de fábrica só muda com deploy) + carimbo da primária', () => {
+    expect(pwaIconRoute('512', { primaria: null, versions: {} }, 'abc123')).toMatch(/^\/api\/platform-theme\/pwa-icon\/512\?v=fabrica-abc123\.[a-z0-9]+$/)
   })
 
-  it('com ícone enviado: a versão do envio', () => {
-    expect(pwaIconRoute('maskable-512', { icone: '2026-11-20T10:00:00.000Z' }, 'abc123')).toBe('/api/platform-theme/pwa-icon/maskable-512?v=2026-11-20T10%3A00%3A00.000Z')
+  it('com ícone enviado: a versão do envio + carimbo da primária', () => {
+    expect(pwaIconRoute('maskable-512', { primaria: null, versions: { icone: '2026-11-20T10:00:00.000Z' } }, 'abc123')).toMatch(
+      /^\/api\/platform-theme\/pwa-icon\/maskable-512\?v=2026-11-20T10%3A00%3A00\.000Z\.[a-z0-9]+$/,
+    )
+  })
+
+  it('trocar só a primária muda a URL (ela pinta o fundo do ícone; o cache é imutável por um ano)', () => {
+    for (const versions of [{}, { icone: 'v1' }]) {
+      const factory = pwaIconRoute('maskable-512', { primaria: null, versions }, 'abc123')
+      const blue = pwaIconRoute('maskable-512', { primaria: '#2196F3', versions }, 'abc123')
+      const red = pwaIconRoute('maskable-512', { primaria: '#E53935', versions }, 'abc123')
+      expect(new Set([factory, blue, red]).size).toBe(3)
+      expect(pwaIconRoute('maskable-512', { primaria: '#2196F3', versions }, 'abc123')).toBe(blue)
+    }
   })
 
   it('só as variantes conhecidas', () => {

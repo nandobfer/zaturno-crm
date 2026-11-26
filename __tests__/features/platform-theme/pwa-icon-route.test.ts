@@ -24,6 +24,7 @@ vi.mock('@/lib/logger', () => {
 })
 
 import { GET } from '@/app/api/platform-theme/pwa-icon/[variant]/route'
+import { clearPwaIconMemo } from '@/features/platform-theme/services/pwa-icon'
 
 const call = (variant: string, query = '?v=x') => GET(new NextRequest(`http://crm.test/api/platform-theme/pwa-icon/${variant}${query}`), { params: Promise.resolve({ variant }) })
 
@@ -43,6 +44,7 @@ beforeEach(() => {
   mocks.stored = null
   mocks.getFileBuffer.mockReset()
   mocks.warn.mockClear()
+  clearPwaIconMemo()
 })
 
 describe('GET /api/platform-theme/pwa-icon/{variante}', () => {
@@ -92,6 +94,31 @@ describe('GET /api/platform-theme/pwa-icon/{variante}', () => {
     expect(res.status).toBe(200)
     expect((await png(res)).meta.width).toBe(512)
     expect(mocks.warn).toHaveBeenCalled()
+  })
+
+  it('gera uma vez por (tema, variante): pedidos repetidos, até com query nova, não leem o storage de novo', async () => {
+    mocks.state = { primaria: null, versions: { icone: 'v1' } }
+    mocks.stored = { key: 'platform/brand/icone-1.png', contentType: 'image/png' }
+    mocks.getFileBuffer.mockResolvedValue(await solid(64, { r: 255, g: 0, b: 0 }))
+    const first = Buffer.from(await (await call('512', '?v=a')).arrayBuffer())
+    const again = Buffer.from(await (await call('512', '?x=1')).arrayBuffer())
+    expect(again.equals(first)).toBe(true)
+    expect(mocks.getFileBuffer).toHaveBeenCalledTimes(1)
+    // Outra variante ou outra cor: gera de novo.
+    await call('192')
+    mocks.state = { primaria: '#2196F3', versions: { icone: 'v1' } }
+    await call('512')
+    expect(mocks.getFileBuffer).toHaveBeenCalledTimes(3)
+  })
+
+  it('enviado ilegível não fica guardado: o próximo pedido tenta o enviado de novo', async () => {
+    mocks.state = { primaria: null, versions: { icone: 'v1' } }
+    mocks.stored = { key: 'platform/brand/icone-1.png', contentType: 'image/png' }
+    mocks.getFileBuffer.mockRejectedValueOnce(new Error('timeout')).mockResolvedValue(await solid(64, { r: 255, g: 0, b: 0 }))
+    await call('maskable-512')
+    const { pixel } = await png(await call('maskable-512'))
+    expect(pixel(0, 0)).toEqual([255, 0, 0])
+    expect(mocks.getFileBuffer).toHaveBeenCalledTimes(2)
   })
 
   it('variante desconhecida: 404', async () => {

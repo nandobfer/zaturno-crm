@@ -35,10 +35,15 @@ describe('manifest do app instalável', () => {
       background_color: derivePlatformTheme(null).panel.bg,
     })
     expect(result.description).toMatch(/CRM/)
-    expect(result.icons).toEqual([
-      { src: '/api/platform-theme/pwa-icon/192?v=fabrica-build1', sizes: '192x192', type: 'image/png', purpose: 'any' },
-      { src: '/api/platform-theme/pwa-icon/512?v=fabrica-build1', sizes: '512x512', type: 'image/png', purpose: 'any' },
-      { src: '/api/platform-theme/pwa-icon/maskable-512?v=fabrica-build1', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    expect(result.icons?.map(({ sizes, type, purpose }) => ({ sizes, type, purpose }))).toEqual([
+      { sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ])
+    expect(result.icons?.map((icon) => icon.src)).toEqual([
+      expect.stringMatching(/^\/api\/platform-theme\/pwa-icon\/192\?v=fabrica-build1\.[a-z0-9]+$/),
+      expect.stringMatching(/^\/api\/platform-theme\/pwa-icon\/512\?v=fabrica-build1\.[a-z0-9]+$/),
+      expect.stringMatching(/^\/api\/platform-theme\/pwa-icon\/maskable-512\?v=fabrica-build1\.[a-z0-9]+$/),
     ])
   })
 
@@ -48,10 +53,14 @@ describe('manifest do app instalável', () => {
     expect(result.theme_color).toBe(derivePlatformTheme('#2196F3').panel.bg)
     expect(result.background_color).toBe(derivePlatformTheme('#2196F3').panel.bg)
     expect(result.icons?.map((icon) => icon.src)).toEqual([
-      '/api/platform-theme/pwa-icon/192?v=v7',
-      '/api/platform-theme/pwa-icon/512?v=v7',
-      '/api/platform-theme/pwa-icon/maskable-512?v=v7',
+      expect.stringMatching(/^\/api\/platform-theme\/pwa-icon\/192\?v=v7\.[a-z0-9]+$/),
+      expect.stringMatching(/^\/api\/platform-theme\/pwa-icon\/512\?v=v7\.[a-z0-9]+$/),
+      expect.stringMatching(/^\/api\/platform-theme\/pwa-icon\/maskable-512\?v=v7\.[a-z0-9]+$/),
     ])
+    // Trocar só a cor (o ícone continua o mesmo) muda as URLs: o fundo do ícone sai da primária.
+    theme.state = { primaria: '#E53935', versions: { icone: 'v7' } }
+    const recolored = await manifest()
+    recolored.icons?.forEach((icon, index) => expect(icon.src).not.toBe(result.icons?.[index].src))
     // A identidade e o início não mudam com o tema.
     expect(result).toMatchObject({ id: '/zaturno-crm', start_url: '/inicio' })
   })

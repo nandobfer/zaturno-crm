@@ -235,8 +235,10 @@ visual.
   vizinho). Valem 0 fora do app instalado. Aplique em quem encosta na borda e não tem padding próprio naquele lado
   (a regra substitui o padding); com padding próprio, some o recuo com `calc(... + env(...))`. Já aplicados: moldura
   (`AppShell`), gaveta do menu (`AppSidebar` com `onClose`), `Drawer` do DS, `Sheet`, altura máxima do `Modal`,
-  painel e FAB do assistente, página de apresentação e moldura de entrada. Tela nova que encoste na borda fora da
-  moldura precisa do mesmo cuidado.
+  painel e FAB do assistente, visualizador de mídia do atendimento (`MediaViewer`), barra de ações em lote
+  (`BulkActionBar`), página de apresentação com o topo fixo (`LandingHeader`) e moldura de entrada. Elemento `fixed`
+  não herda o recuo do pai: tela nova que encoste na borda fora da moldura precisa do mesmo cuidado. O contrato de
+  classe fica em `__tests__/components/safe-area-contract.test.tsx` (e nos testes da moldura, da entrada e da landing).
 - O login só aponta para `/sign-up` quando o cadastro está aberto (perfil padrão válido na integração
   Autenticação); `src/app/(auth)/error.tsx` é a fronteira de erro das telas de entrada.
 
