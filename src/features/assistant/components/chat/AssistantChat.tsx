@@ -44,6 +44,16 @@ export function AssistantChat({ sessionId, displayName, slug, initialText, unava
     const items = useMemo(() => buildChatItems(detail.data?.messages ?? [], turn.pendingUser, turn.live), [detail.data?.messages, turn.pendingUser, turn.live])
     const remoteRunning = detail.data?.session.status === "running"
     const running = turn.running || remoteRunning
+    const turnKey = remoteRunning ? `${sessionId}:${detail.data?.session.lastMessageAt ?? ""}` : null
+    const attachedKey = useRef<string | null>(null)
+
+    // Resposta em andamento (chat reaberto, página recarregada, turno de outra aba): reconecta ao vivo uma vez por turno.
+    // Reage ao estado da conversa, então vale para toda forma de abrir o chat (ZC-55).
+    useEffect(() => {
+        if (!turnKey || turn.running || attachedKey.current === turnKey) return
+        attachedKey.current = turnKey
+        void turn.attach(sessionId)
+    }, [turnKey, turn, sessionId])
     const providerValue = useMemo(() => ({ companySlug: slug }), [slug])
 
     return (

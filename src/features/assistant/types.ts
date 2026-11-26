@@ -88,7 +88,10 @@ export interface AssistantLiveMessage {
     thinking: boolean
 }
 
-/** Linha do stream NDJSON do turno (`POST …/messages` e `POST /api/assistant/actions/[id]`). */
+/**
+ * Linha do stream NDJSON do turno (`POST …/messages`, `POST /api/assistant/actions/[id]` e a reconexão
+ * `GET …/stream`, que reenvia o estado acumulado a partir do `turn-start`).
+ */
 export type AssistantStreamLine =
     | { type: "session"; session: AssistantSessionDto }
     | { type: "user-message"; message: AssistantMessageDto }

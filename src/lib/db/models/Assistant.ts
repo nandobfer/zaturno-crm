@@ -26,6 +26,10 @@ export interface IAssistantSession {
     status: AssistantSessionStatus
     lastError: string | null
     turnStartedAt: Date | null
+    /** Batimento do turno em andamento (a cada 5 s): sem batimento recente, o turno não tem processo vivo. */
+    turnHeartbeatAt?: Date | null
+    /** "Parar" pedido para o turno em andamento (lido pelo batimento, em qualquer instância). */
+    stopRequestedAt?: Date | null
     archived: boolean
     messageCount: number
     nextSeq: number
@@ -47,6 +51,8 @@ const sessionSchema = new Schema<IAssistantSession>(
         status: { type: String, enum: ["idle", "running", "awaiting_confirmation", "error"], default: "idle" },
         lastError: { type: String, default: null },
         turnStartedAt: { type: Date, default: null },
+        turnHeartbeatAt: { type: Date, default: null },
+        stopRequestedAt: { type: Date, default: null },
         archived: { type: Boolean, default: false },
         messageCount: { type: Number, default: 0 },
         nextSeq: { type: Number, default: 0 },

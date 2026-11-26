@@ -4,7 +4,7 @@ import { DomainError } from "@/lib/auth/company-route"
 import { publishToChannels } from "@/lib/pusher/channels"
 import { userChannel } from "@/lib/pusher/channel-names"
 import { AssistantMessage, AssistantPendingAction, AssistantSession, type IAssistantMessage, type IAssistantPart, type IAssistantSession } from "@/lib/db/models/Assistant"
-import { ASSISTANT_SESSION_DELETED_EVENT, ASSISTANT_SESSION_UPDATED_EVENT, ASSISTANT_SESSIONS_LIST_LIMIT, ASSISTANT_STALE_TURN_MS } from "../constants"
+import { ASSISTANT_SESSION_DELETED_EVENT, ASSISTANT_SESSION_UPDATED_EVENT, ASSISTANT_SESSIONS_LIST_LIMIT, ASSISTANT_HEARTBEAT_STALE_MS, ASSISTANT_STALE_TURN_MS } from "../constants"
 import type { AssistantMessageDto, AssistantPart, AssistantSessionDto } from "../types"
 import { Guide, type IGuide } from "@/lib/db/models/Guide"
 
@@ -62,14 +62,20 @@ export async function publishSessionUpdated(userId: string, sessionId: string): 
 }
 
 /**
- * "Respondendo" sem processo vivo (reinício ou queda da função): depois do teto do turno + folga, vira erro
- * acionável e a pessoa pode reenviar.
+ * "Respondendo" sem processo vivo (reinício no meio do turno): sem batimento há 30 s — ou, em registro sem batimento,
+ * depois do teto do turno + folga — vira erro acionável e a pessoa pode reenviar.
  */
 export async function reconcileStaleSessions(userId: string, sessionId?: string): Promise<void> {
-    const cutoff = new Date(Date.now() - ASSISTANT_STALE_TURN_MS)
-    const filter: Record<string, unknown> = { userId: new Types.ObjectId(userId), status: "running", $or: [{ turnStartedAt: null }, { turnStartedAt: { $lt: cutoff } }] }
+    const now = Date.now()
+    const cutoff = new Date(now - ASSISTANT_STALE_TURN_MS)
+    const heartbeatCutoff = new Date(now - ASSISTANT_HEARTBEAT_STALE_MS)
+    const filter: Record<string, unknown> = {
+        userId: new Types.ObjectId(userId),
+        status: "running",
+        $or: [{ turnHeartbeatAt: { $lt: heartbeatCutoff } }, { turnHeartbeatAt: null, turnStartedAt: null }, { turnHeartbeatAt: null, turnStartedAt: { $lt: cutoff } }],
+    }
     if (sessionId) filter._id = new Types.ObjectId(sessionId)
-    await AssistantSession.updateMany(filter, { $set: { status: "error", lastError: "stale", turnStartedAt: null } })
+    await AssistantSession.updateMany(filter, { $set: { status: "error", lastError: "stale", turnStartedAt: null, turnHeartbeatAt: null, stopRequestedAt: null } })
 }
 
 export async function listSessions(userId: string, options: { archived?: boolean } = {}): Promise<AssistantSessionDto[]> {

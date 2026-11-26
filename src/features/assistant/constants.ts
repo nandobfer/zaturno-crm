@@ -40,12 +40,20 @@ export const ASSISTANT_MESSAGE_MAX = 8000
 /** Sessões listadas por pessoa. */
 export const ASSISTANT_SESSIONS_LIST_LIMIT = 200
 
-/** Teto técnico de um turno (a rota tem `maxDuration` de 300 s na Vercel). */
+/** Teto técnico de um turno (o turno roda solto no processo, independente da conexão de quem pediu). */
 export const ASSISTANT_TURN_TIMEOUT_MS = 240_000
 /** Folga depois do abort para fechar o turno mesmo que o provedor ignore o sinal. */
 export const ASSISTANT_ABORT_GRACE_MS = 3_000
 /** Sessão "respondendo" mais velha que isso não tem processo vivo: é reconciliada como erro. */
 export const ASSISTANT_STALE_TURN_MS = ASSISTANT_TURN_TIMEOUT_MS + 60_000
+/** Batimento do turno em andamento na sessão (`turnHeartbeatAt`); a mesma escrita lê o pedido de "Parar". */
+export const ASSISTANT_TURN_HEARTBEAT_MS = 5_000
+/** Sessão "respondendo" com batimento mais velho que isso não tem processo vivo (reinício no meio do turno). */
+export const ASSISTANT_HEARTBEAT_STALE_MS = 30_000
+/** Linha `ping` nos streams do turno: evita o corte por inatividade de proxies (60 s). */
+export const ASSISTANT_STREAM_PING_MS = 15_000
+/** Consulta ao banco do stream de reconexão quando o turno roda em outra instância. */
+export const ASSISTANT_REMOTE_TURN_POLL_MS = 2_000
 /** Validade de uma ação pendente de confirmação. */
 export const ASSISTANT_PENDING_ACTION_TTL_MS = 24 * 60 * 60_000
 /** Gravações de memória por turno. */
