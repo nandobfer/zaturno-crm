@@ -89,6 +89,9 @@ export function toNumberOption(doc: IWhatsAppNumber): WhatsAppNumberOptionDto {
         wabaId: doc.wabaId,
         situacao: doc.situacao,
         ativo: doc.ativo !== false,
+        canal: "meta",
+        conexao: null,
+        selecionavel: doc.ativo !== false,
     }
 }
 

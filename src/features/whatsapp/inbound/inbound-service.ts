@@ -28,6 +28,8 @@ import { markMessageRead } from "../meta/read-receipt"
 import { sendOutbound } from "../outbound"
 import type { InboundEvent } from "../meta/webhook-parser"
 import { normalizeInbound, type NormalizedInbound } from "./normalizer"
+import { channelHasWindow, type WhatsAppChannel } from "../numbers/channel"
+import type { ReadReceiptMode } from "../numbers/constants"
 import { routeInboundInCompany } from "./routing"
 
 /**
@@ -86,17 +88,38 @@ async function sendSystemReply(conversation: IConversation, celular: string, tex
     await Conversation.updateOne({ _id: conversation._id }, { $set: { ultimaMensagemEm: reply.enviadaEm, ultimaMensagemPrevia: texto.slice(0, 140), ultimaMensagemTipo: "text", vez: "cliente", ultimoOutboundEm: reply.enviadaEm } })
 }
 
-interface CompanyTarget {
+/**
+ * Empresa + número que recebeu (ZC-47: número da Meta ou instância de WhatsApp Web). O fluxo de recebimento é o
+ * mesmo nos dois canais; o que muda vem daqui: a janela de 24 h (só Meta), a confirmação de leitura, o download da
+ * mídia e se a mensagem cria/avança lead (configurável por instância no WhatsApp Web, decisão do dono).
+ */
+export interface InboundTarget {
     companyId: Types.ObjectId
-    number: IWhatsAppNumber
+    numberId: Types.ObjectId
+    canal: WhatsAppChannel
+    /** Referência do canal gravada no roteamento (Phone number ID da Meta; `web:{id}` no WhatsApp Web). */
+    channelRef: string
+    confirmacaoLeitura: ReadReceiptMode
+    /** Confirma a leitura (com "Digitando", quando ligado) pelo canal do número. */
+    markRead: (channelMessageId: string) => Promise<void>
+    criaLeads: boolean
+    /** Baixar a mídia recebida para o storage na chegada (`false` = só referência, baixada ao abrir). */
+    downloadMedia: boolean
 }
 
-async function processForCompany(target: CompanyTarget, event: InboundEvent, inbound: NormalizedInbound, mediaMode: string): Promise<InboundOutcome> {
+export interface InboundSender {
+    /** Número do cliente (só dígitos). */
+    from: string
+    displayName: string | null
+}
+
+/** Entrega uma mensagem recebida a UMA empresa (Meta e WhatsApp Web). Idempotente por `(companyId, canalMessageId)`. */
+export async function deliverInbound(target: InboundTarget, sender: InboundSender, inbound: NormalizedInbound): Promise<InboundOutcome> {
     const companyId = String(target.companyId)
     const log = loggerFor({ companyId })
     if (await Message.exists({ companyId: target.companyId, canalMessageId: inbound.channelMessageId })) return "duplicada"
-    const celular = canonicalizeChannelNumber(onlyDigits(event.message.from ?? ""))
-    const route = await routeInboundInCompany({ companyId: target.companyId, celular, displayName: event.profileName, phoneNumberId: event.phoneNumberId, whatsappNumberId: target.number._id })
+    const celular = canonicalizeChannelNumber(onlyDigits(sender.from))
+    const route = await routeInboundInCompany({ companyId: target.companyId, celular, displayName: sender.displayName, phoneNumberId: target.channelRef, whatsappNumberId: target.numberId })
     const { conversation, contact } = route
 
     if (inbound.reaction) {
@@ -138,7 +161,8 @@ async function processForCompany(target: CompanyTarget, event: InboundEvent, inb
         {
             $set: {
                 ultimaInteracaoClienteEm: inbound.receivedAt,
-                janelaExpiraEm: new Date(inbound.receivedAt.getTime() + WINDOW_MS),
+                // A janela de 24 h só existe na Meta (ZC-47): no WhatsApp Web a conversa fica sem prazo.
+                ...(channelHasWindow(target.canal) ? { janelaExpiraEm: new Date(inbound.receivedAt.getTime() + WINDOW_MS) } : {}),
                 ultimaMensagemEm: inbound.receivedAt,
                 ultimaMensagemPrevia: messagePreviewText(inbound.tipo, conteudo).slice(0, 140),
                 ultimaMensagemTipo: previewKind(inbound.tipo, conteudo),
@@ -162,7 +186,7 @@ async function processForCompany(target: CompanyTarget, event: InboundEvent, inb
         await applyOptOut({ companyId, contact, conversation, kind, messageId: message._id })
         const reply = kind === "consentimento" ? consentReply(await optOutOrigin(companyId, contact.clientId ?? null)) : OPT_OUT_CONFIRMATION
         await sendSystemReply(conversation, celular, reply)
-    } else {
+    } else if (target.criaLeads) {
         await onInboundMessage(companyId, contact, inbound.receivedAt)
     }
 
@@ -180,11 +204,11 @@ async function processForCompany(target: CompanyTarget, event: InboundEvent, inb
         await evaluateConversationOwner(conversation._id, { origem: "inbound" }).catch((error: unknown) => log.warn({ err: error, conversationId: String(conversation._id) }, "[whatsapp] Falha ao aplicar a regra da carteira"))
     }
 
-    const credentials = credentialsOf(target.number)
-    const download = conteudo.midia?.status === "pendente" && mediaMode !== "reference"
-    if (download || conteudo.midia?.transcricao || (credentials && target.number.confirmacaoLeitura === "ao_receber")) {
-        runAfterResponse("meta-inbound", async () => {
-            if (credentials && target.number.confirmacaoLeitura === "ao_receber") await markMessageRead(credentials, inbound.channelMessageId, target.number.digitando)
+    const download = conteudo.midia?.status === "pendente" && target.downloadMedia
+    const readNow = target.confirmacaoLeitura === "ao_receber"
+    if (download || conteudo.midia?.transcricao || readNow) {
+        runAfterResponse(`${target.canal}-inbound`, async () => {
+            if (readNow) await target.markRead(inbound.channelMessageId).catch((error: unknown) => log.warn({ err: error }, "[whatsapp] Confirmação de leitura não enviada"))
             const stored = download || conteudo.midia?.transcricao ? await downloadInboundMedia(message) : message
             if (conteudo.midia?.transcricao) await transcribeInboundAudio(stored)
         })
@@ -195,6 +219,22 @@ async function processForCompany(target: CompanyTarget, event: InboundEvent, inb
     await publishConversationUpdated(updated)
     log.info({ conversationId: String(updated._id), motivo: route.roteamento.motivo, optOut: kind }, "[whatsapp] Mensagem recebida")
     return "processada"
+}
+
+function metaTarget(companyId: Types.ObjectId, number: IWhatsAppNumber, mediaMode: string): InboundTarget {
+    const credentials = credentialsOf(number)
+    return {
+        companyId,
+        numberId: number._id,
+        canal: "meta",
+        channelRef: number.phoneNumberId,
+        confirmacaoLeitura: credentials ? (number.confirmacaoLeitura ?? "nao_enviar") : "nao_enviar",
+        markRead: async (channelMessageId) => {
+            if (credentials) await markMessageRead(credentials, channelMessageId, number.digitando)
+        },
+        criaLeads: true,
+        downloadMedia: mediaMode !== "reference",
+    }
 }
 
 /**
@@ -232,7 +272,7 @@ export async function processInboundEvent(event: InboundEvent): Promise<{ outcom
     for (const company of companies) {
         const number = numbers.find((item) => String(item.companyId) === String(company._id))!
         try {
-            const outcome = await processForCompany({ companyId: company._id, number }, event, inbound, mediaMode)
+            const outcome = await deliverInbound(metaTarget(company._id, number, mediaMode), { from: event.message.from ?? "", displayName: event.profileName }, inbound)
             if (outcome === "processada") processed += 1
         } catch (error) {
             failures += 1

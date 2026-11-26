@@ -16,6 +16,7 @@ import {
     PAYMENTS_JOB_ID,
     VISITS_JOB_ID,
     ALERTS_JOB_ID,
+    WHATSAPP_WEB_HISTORY_JOB_ID,
     type CronJobConfig,
 } from "@/lib/integrations/catalog"
 import { getIntegrationConfig, getInternalBaseUrl } from "@/lib/integrations/config"
@@ -336,6 +337,10 @@ export function registerBuiltInJobs(): void {
     registerInternalJob(SALES_AGENT_KNOWLEDGE_CLEANUP_JOB_ID, async () => {
         const { runKnowledgeCleanup } = await import("@/features/sales-agent/knowledge/cleanup-service")
         return runKnowledgeCleanup()
+    })
+    registerInternalJob(WHATSAPP_WEB_HISTORY_JOB_ID, async () => {
+        const { resumeHistorySyncs } = await import("@/features/whatsapp/evolution/server/history-sync")
+        return resumeHistorySyncs()
     })
     registerInternalJob(ENGRAMIND_PENDING_WRITES_JOB_ID, async () => {
         const { flushPendingWrites } = await import("@/features/engramind/server/pending-writes")

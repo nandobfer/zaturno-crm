@@ -143,6 +143,38 @@ export async function onConversationTaken(companyId: string, conversationId: Typ
     await endSession(session, { status: "assumido", encerramento: "assumida", motivoTexto, userId })
 }
 
+export type PhoneReplyRule = { modo: "passar_vendedor" | "pausar_turno" | "pausar_tempo"; minutos: number }
+
+/**
+ * WhatsApp Web (ZC-47, R4 — dono, 25/11/2026): alguém respondeu pelo celular, fora do CRM. Conta como resposta humana
+ * e segue a regra da instância:
+ * - `passar_vendedor` (padrão): encerra o atendimento do agente com "Respondida pelo celular" e a conversa fica
+ *   "Aguardando vendedor" (`agente.status = passada`) até alguém assumir ou devolver ao agente;
+ * - `pausar_turno`: descarta a resposta em preparo; o agente volta na próxima mensagem do cliente;
+ * - `pausar_tempo`: descarta a resposta em preparo e o agente fica sem responder até `agentePausadoAte`.
+ * Conversa com responsável não muda (o agente já não responde).
+ */
+export async function onPhoneReply(companyId: string, conversationId: Types.ObjectId | string, rule: PhoneReplyRule, now = new Date()): Promise<void> {
+    await dbConnect()
+    const conversation = (await Conversation.findOne({ _id: conversationId, companyId }).lean()) as IConversation | null
+    if (!conversation || conversation.responsavelId) return
+    const session = await findActiveSession(companyId, conversation._id)
+    const motivoTexto = "Respondida pelo celular"
+    if (rule.modo === "passar_vendedor") {
+        if (session) await endSession(session, { status: "passado", encerramento: "passagem", motivoTexto, keepAsHandoff: true })
+        else if (conversation.agente?.status !== "passada") {
+            await Conversation.updateOne({ _id: conversation._id, responsavelId: null }, { $set: { agente: { status: "passada", sessionId: null, motivo: motivoTexto, desde: now } } })
+            await publishSession({ _id: conversation._id, companyId: conversation.companyId })
+        }
+    } else {
+        if (session) await AgentSession.updateOne({ _id: session._id }, { $set: { "turno.token": null } })
+        if (rule.modo === "pausar_tempo") {
+            await Conversation.updateOne({ _id: conversation._id }, { $set: { agentePausadoAte: new Date(now.getTime() + Math.max(1, rule.minutos) * 60_000) } })
+        }
+    }
+    loggerFor({ companyId }).info({ conversationId: String(conversation._id), modo: rule.modo }, "[sales-agent] Resposta pelo celular")
+}
+
 /**
  * Conversa devolvida ao agente que deixou de ser dele antes de o cliente escrever (opt-out, etapa
  * do lead, agente desligado): a marca sai com a pílula de encerramento. Quem chama aplica a regra

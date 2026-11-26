@@ -10,7 +10,7 @@ import { userDisplayNames } from "@/features/users/services/user-display-names"
 import type { StartContactDto, StartContactListDto } from "../types"
 import { evaluateStartContact } from "../utils/start-conversation-rules"
 import { conversationMetricsScopeFilter } from "./conversation-access"
-import { resolveCompanyNumber } from "@/features/whatsapp/numbers/credentials"
+import { resolveSendingNumber } from "@/features/whatsapp/numbers/directory"
 
 /**
  * Contatos do cliente para iniciar conversa: empresa → escopo do cliente (404) e,
@@ -23,8 +23,10 @@ export async function listStartContacts(ctx: CompanyContext, clientId: string, n
     if (!ctx.can("conversations.send_template") || !ctx.can("clients.view")) throw new DomainError(403, "Você não tem permissão para iniciar conversas")
     await dbConnect()
     const client = await findScopedClient(ctx, clientId)
-    const resolution = await resolveCompanyNumber(ctx.companyId, numberId)
+    // ZC-47: o número pode ser uma instância de WhatsApp Web (sem janela nem template).
+    const resolution = await resolveSendingNumber(ctx.companyId, numberId)
     const whatsappNumberId = resolution.ok ? new Types.ObjectId(resolution.number.id) : null
+    const canal = resolution.ok ? resolution.number.canal : "meta"
     const contacts = (await Contact.find({ companyId: ctx.companyId, clientId: client._id, arquivadoEm: null }).sort({ principal: -1, nome: 1 }).lean()) as IContact[]
     const ids = contacts.map((contact) => contact._id)
     const conversations = ids.length && whatsappNumberId ? ((await Conversation.find({ companyId: ctx.companyId, contactId: { $in: ids }, whatsappNumberId }).lean()) as IConversation[]) : []
@@ -58,7 +60,7 @@ export async function listStartContacts(ctx: CompanyContext, clientId: string, n
               }
             : null
         const optOut = clientOptOut || Boolean(contact.optOutEm)
-        const rule = evaluateStartContact({ celular: contact.celular ?? null, whatsappValido: contact.whatsappValido === true, optOut, conversa, podeBolsao })
+        const rule = evaluateStartContact({ celular: contact.celular ?? null, whatsappValido: contact.whatsappValido === true, optOut, conversa, podeBolsao, canal })
         return {
             id: String(contact._id),
             nome: contact.nome,

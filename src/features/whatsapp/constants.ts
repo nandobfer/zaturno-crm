@@ -12,7 +12,11 @@ export const WHATSAPP_NUMBER_INACTIVE_MESSAGE = "O número de WhatsApp escolhido
 
 /** Aba das Configurações com os números e os templates (caminho próprio, ZC-27). */
 export const WHATSAPP_SETTINGS_SECTION = "whatsapp"
-export const whatsAppSettingsHref = (slug: string) => `/${slug}/configuracoes/${WHATSAPP_SETTINGS_SECTION}/numeros`
+/** R1 (ZC-47): os números da Meta ficam na aba "Meta API" (`/whatsapp/meta`); o antigo `/numeros` cai nela. */
+export const whatsAppSettingsHref = (slug: string) => `/${slug}/configuracoes/${WHATSAPP_SETTINGS_SECTION}/meta`
+/** Aba "WhatsApp Web" (ZC-47); com `instancia`, abre a instância (atalho "Reconectar" do Atendimento). */
+export const whatsAppWebSettingsHref = (slug: string) => `/${slug}/configuracoes/${WHATSAPP_SETTINGS_SECTION}/web`
+export const whatsAppWebInstanceHref = (slug: string, instanceId: string) => `${whatsAppWebSettingsHref(slug)}?instancia=${instanceId}`
 
 /** Eventos Pusher no canal `-all` da empresa (payload mínimo). */
 export const WHATSAPP_NUMBER_EVENT = "whatsapp-number-updated"

@@ -30,7 +30,7 @@ import { MEDIA_HEADER_TYPE, missingFields, templateContent } from "../utils/temp
 import { touchClientContact } from "@/features/clients/services/client-contact"
 import { fulfillCampaignReservation } from "./campaign-reservation"
 import { assertConversationNumberUsable } from "./conversation-number"
-import { requireCompanyNumber } from "@/features/whatsapp/numbers/credentials"
+import { channelOfNumber, requireSendingNumber } from "@/features/whatsapp/numbers/directory"
 import { upsertWithRetry } from "@/features/whatsapp/inbound/routing"
 import { assertSpendAllows } from "@/features/whatsapp/costs/spend-guard"
 
@@ -307,6 +307,8 @@ async function prepareReply(ctx: CompanyContext, conversationId: string, templat
     const contact = (await Contact.findOne({ _id: conversation.contactId, companyId: ctx.companyId }).lean()) as IContact | null
     if (!contact?.celular) throw new DomainError(409, "Contato sem celular válido para WhatsApp", "NO_PHONE")
     await assertConversationNumberUsable(conversation)
+    // ZC-47: no WhatsApp Web não há janela de 24 h nem template (o guarda usa o canal do número da conversa).
+    const canal = await channelOfNumber(ctx.companyId, numberIdOf(conversation))
 
     const guard = evaluateComposer({
         currentUserId: ctx.auth.userId,
@@ -315,6 +317,7 @@ async function prepareReply(ctx: CompanyContext, conversationId: string, templat
         optOut: await isOptedOut(ctx.companyId, contact),
         hasConversation: true,
         janelaExpiraEm: conversation.janelaExpiraEm,
+        ...(canal === "web" ? { numero: { ativo: true, removido: false, canal, conectada: true } } : {}),
     })
     const allowed = template ? guard.canSendTemplate : guard.canSendText
     if (!allowed) throw new DomainError(409, guard.message ?? "Envio bloqueado", `BLOCKED_${guard.block?.toUpperCase()}`)
@@ -433,7 +436,8 @@ export async function sendMessage(ctx: CompanyContext, conversationId: string, i
 export async function ensureContactConversation(ctx: CompanyContext, contactId: string, numberId?: string | null): Promise<IConversation> {
     await dbConnect()
     if (!Types.ObjectId.isValid(contactId)) throw new DomainError(404, "Contato não encontrado")
-    const number = await requireCompanyNumber(ctx.companyId, numberId)
+    // ZC-47: aceita número da Meta ou instância de WhatsApp Web (ativa e conectada).
+    const number = await requireSendingNumber(ctx.companyId, numberId)
     const whatsappNumberId = new Types.ObjectId(number.id)
     const contact = (await Contact.findOne({ _id: contactId, companyId: ctx.companyId }).lean()) as IContact | null
     if (!contact?.clientId) throw new DomainError(404, "Contato não encontrado")
@@ -484,6 +488,19 @@ export async function startConversation(ctx: CompanyContext, contactId: string, 
     const message = await sendMessage(ctx, String(conversation._id), { tipo: "template", ...template }, { inicio: true })
     loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId }).info({ conversationId: String(conversation._id), contactId }, "[conversations] Conversa iniciada por template")
     return { conversationId: String(conversation._id), message }
+}
+
+/**
+ * Nova conversa pelo WhatsApp Web (ZC-47): sem template — cria (ou reaproveita) a conversa do contato na instância
+ * escolhida e quem inicia fica responsável; a primeira mensagem é escrita no compositor, em texto livre.
+ */
+export async function openWebConversation(ctx: CompanyContext, contactId: string, numberId: string): Promise<{ conversationId: string }> {
+    if (!ctx.can("conversations.reply")) throw new DomainError(403, "Você não tem permissão para iniciar conversas")
+    await requireSendingNumber(ctx.companyId, numberId, { canais: ["web"] })
+    const conversation = await ensureContactConversation(ctx, contactId, numberId)
+    if (!conversation.responsavelId) await takeConversation(ctx, String(conversation._id))
+    loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId }).info({ conversationId: String(conversation._id), contactId }, "[conversations] Conversa aberta pelo WhatsApp Web")
+    return { conversationId: String(conversation._id) }
 }
 
 /** Reenvia uma mensagem que falhou (mesma mensagem, NOVO `idempotencyKey`, sem duplicar). */

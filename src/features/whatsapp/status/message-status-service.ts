@@ -125,18 +125,35 @@ export async function applyStatusEvent(event: StatusEvent): Promise<StatusOutcom
         if (!recipientUpdated) dbg.info(`Status "${event.status}" de mensagem desconhecida ignorado`)
         return recipientUpdated ? "updated" : "not_found"
     }
+    const outcome = await advanceMessage(message, next, failure ? { code: failure.code, message: failureMessage(failure), retryable: failure.retryable, metaCode: failure.metaCode ?? null } : null)
+    return outcome === "unchanged" && recipientUpdated ? "updated" : outcome
+}
+
+/**
+ * Avança o status de uma mensagem enviada pelo CRM (só para frente) e acompanha proposta e cotação. Núcleo comum ao
+ * webhook da Meta e ao do WhatsApp Web (ZC-47).
+ */
+async function advanceMessage(message: IMessage, next: TrackedStatus, erro: { code: string; message: string; retryable: boolean; metaCode: number | null } | null): Promise<StatusOutcome> {
     const $set: Record<string, unknown> = { status: next }
-    if (failure) $set.erro = { code: failure.code, message: failureMessage(failure), retryable: failure.retryable, metaCode: failure.metaCode ?? null }
+    if (erro) $set.erro = erro
     const updated = (await Message.findOneAndUpdate({ _id: message._id, companyId: message.companyId, status: { $in: ADVANCES_FROM[next] } }, { $set }, { returnDocument: "after" }).lean()) as IMessage | null
-    if (!updated) return recipientUpdated ? "updated" : "unchanged"
+    if (!updated) return "unchanged"
 
     const log = loggerFor({ companyId: String(updated.companyId) })
     await publishToConversation({ _id: updated.conversationId, companyId: updated.companyId }, "message-status", { messageId: String(updated._id), status: updated.status })
     await applyProposalDeliveryStatus(updated).catch((error: unknown) => log.warn({ err: error }, "[whatsapp] Status da proposta não aplicado"))
     await applyQuoteDeliveryStatus(updated).catch((error: unknown) => log.warn({ err: error }, "[whatsapp] Status da cotação não aplicado"))
-    if (failure) {
-        await recordConversationEvent({ companyId: updated.companyId, conversationId: updated.conversationId, tipo: "falha_envio", dados: { messageId: String(updated._id), motivo: failureMessage(failure) } })
-        log.warn({ messageId: String(updated._id), code: failure.code, metaCode: failure.metaCode }, "[whatsapp] Falha de entrega informada pela Meta")
+    if (erro) {
+        await recordConversationEvent({ companyId: updated.companyId, conversationId: updated.conversationId, tipo: "falha_envio", dados: { messageId: String(updated._id), motivo: erro.message } })
+        log.warn({ messageId: String(updated._id), code: erro.code, metaCode: erro.metaCode }, "[whatsapp] Falha de entrega informada pelo canal")
     }
     return "updated"
+}
+
+/** Status de uma mensagem enviada por uma instância de WhatsApp Web (`MESSAGES_UPDATE`), só na empresa da instância. */
+export async function applyMessageStatus(companyId: Types.ObjectId | string, canalMessageId: string, next: "enviada" | "entregue" | "lida"): Promise<StatusOutcome> {
+    await dbConnect()
+    const message = (await Message.findOne({ companyId: new Types.ObjectId(String(companyId)), canalMessageId, direcao: "saida" }).lean()) as IMessage | null
+    if (!message) return "not_found"
+    return advanceMessage(message, next, null)
 }

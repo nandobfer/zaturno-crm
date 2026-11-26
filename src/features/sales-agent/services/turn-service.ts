@@ -92,7 +92,13 @@ export async function handleInboundForAgent(conversationInput: IConversation, me
         leadStage: lead?.etapa ?? null,
         agentStages: agentStages(board),
         agentStatus: session ? "atendendo" : (conversation.agente?.status ?? null),
+        pausedUntil: conversation.agentePausadoAte ?? null,
     })
+    // R4 (ZC-47): pausado porque alguém respondeu pelo celular — o atendimento continua aberto, sem resposta do agente.
+    if (!eligibility.eligible && eligibility.reason === "pausado") {
+        loggerFor({ companyId }).info({ conversationId: String(conversation._id) }, "[sales-agent] Agente pausado: respondida pelo celular")
+        return session ? "agente" : "fora"
+    }
     if (!eligibility.eligible) {
         loggerFor({ companyId }).info({ conversationId: String(conversation._id), motivo: eligibility.reason, etapa: lead?.etapa ?? null }, "[sales-agent] Agente não atende esta mensagem")
         // Atendimento aberto que deixou de valer: encerra sem mensagem (opt-out, etapa, agente desligado).

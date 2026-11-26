@@ -155,9 +155,9 @@ function ContactItem({ contact, active, onPick }: { contact: StartContactDto; ac
                 </span>
                 {contact.motivo && <span className={cn("mt-0.5 block text-xs", contact.habilitado ? "text-primary" : "text-destructive")}>{contact.motivo}</span>}
             </span>
-            {contact.acao === "abrir_conversa" ? (
+            {contact.acao === "abrir_conversa" || contact.acao === "iniciar" ? (
                 <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary">
-                    <MessageCircle className="h-3.5 w-3.5" aria-hidden /> Abrir conversa
+                    <MessageCircle className="h-3.5 w-3.5" aria-hidden /> {contact.acao === "iniciar" ? "Iniciar conversa" : "Abrir conversa"}
                 </span>
             ) : contact.habilitado ? (
                 <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />

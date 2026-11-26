@@ -64,7 +64,8 @@ export function ChatHeader({ slug, conversation, currentUserId, canTake, canOptO
             </button>
             <ConversationNumberBadge numero={conversation.numero} focusable className="shrink-0" />
             <div className="hidden flex-col items-end gap-1 lg:flex">
-                <WindowBadge expiresAt={conversation.janelaExpiraEm} />
+                {/* ZC-47: no WhatsApp Web não há janela de 24 h. */}
+                {conversation.numero?.canal !== "web" && <WindowBadge expiresAt={conversation.janelaExpiraEm} />}
                 <span className="text-[11px] text-wa-muted">
                     {conversation.responsavelNome
                         ? `Responsável: ${mine ? "você" : conversation.responsavelNome}`

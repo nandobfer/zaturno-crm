@@ -43,6 +43,8 @@ export const PUBLIC_ROUTES_OUTSIDE_SPEC = [
     "/api/routines/(.*)",
     "/api/engramind/webhook",
     "/api/webhooks/payments/abacatepay",
+    // Webhook do WhatsApp Web (ZC-47): chamado só pela Evolution API, com o segredo da instância.
+    "/api/webhooks/whatsapp-web/[a-f0-9]{24}",
     "/api/openapi.json",
     "/api/docs",
 ] as const

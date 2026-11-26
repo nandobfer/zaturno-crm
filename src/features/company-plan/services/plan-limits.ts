@@ -5,6 +5,7 @@ import { Client } from "@/lib/db/models/Client"
 import { CompanyPlanUsage } from "@/lib/db/models/CompanyPlanUsage"
 import { User } from "@/lib/db/models/User"
 import { WhatsAppNumber } from "@/lib/db/models/WhatsAppNumber"
+import { WhatsAppWebInstance } from "@/lib/db/models/WhatsAppWebInstance"
 import { DomainError } from "@/lib/auth/company-route"
 import { loggerFor } from "@/lib/logger"
 import { PLAN_FEATURES, PLAN_LIMIT_FEATURE_IDS, type PlanLimitFeatureId, type PlanPeriodFeatureId, type PlanTotalFeatureId } from "@/features/plans/features"
@@ -62,6 +63,8 @@ export async function countTotalFeature(companyId: string, feature: PlanTotalFea
     const id = new Types.ObjectId(companyId)
     if (feature === "clientes") return Client.countDocuments({ companyId: id })
     if (feature === "numeros_whatsapp") return WhatsAppNumber.countDocuments({ companyId: id, ativo: { $ne: false } }, { session })
+    // ZC-47: só as instâncias ativas e não removidas ocupam vaga (desativar libera).
+    if (feature === "instancias_whatsapp_web") return WhatsAppWebInstance.countDocuments({ companyId: id, ativo: true, removidaEm: null }, { session })
     return Branch.countDocuments({ companyId: id, ativa: true })
 }
 

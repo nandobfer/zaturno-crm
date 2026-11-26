@@ -6,6 +6,11 @@ import { SPEND_LIMIT_MESSAGES, WHATSAPP_SPEND_LIMIT, type SendOrigin } from "./c
 import { WHATSAPP_SPEND_FEATURE } from "./keys"
 import { blocksSend, type PayloadKind } from "./spend-level"
 import { spendDecisionState } from "./spend-status"
+import { findWebInstanceDoc } from "../numbers/directory"
+
+async function isWhatsAppWebNumber(companyId: string, numberId: string | null): Promise<boolean> {
+    return Boolean(numberId) && (await findWebInstanceDoc(companyId, numberId, { includeRemoved: true })) !== null
+}
 
 /**
  * Guarda de envio pelos limites de gasto (ZC-45). Decisão ÚNICA para `sendOutbound` e para as conferências prévias
@@ -33,6 +38,9 @@ const cents = (reais: number) => Math.round(reais * 100)
 export async function checkSpendGuard(input: SpendGuardInput): Promise<SpendGuardResult> {
     if (input.payload === "reaction") return { allowed: true }
     try {
+        // R2 (dono, 25/11/2026): envio pelo WhatsApp Web não tem custo da Meta — nenhum limite de gasto (empresa, número
+        // ou o `gasto_whatsapp_mes` do plano) o bloqueia.
+        if (await isWhatsAppWebNumber(input.companyId, input.whatsappNumberId)) return { allowed: true }
         const state = await spendDecisionState(input.companyId, input.now)
         const scoped = state.forNumber(input.whatsappNumberId)
         if (!blocksSend(scoped.acaoEfetiva, input.origem, input.payload)) return { allowed: true }

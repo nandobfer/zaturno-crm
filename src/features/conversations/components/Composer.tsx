@@ -1,6 +1,7 @@
 "use client"
 
 import { useRef, type ReactNode } from "react"
+import Link from "next/link"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import type { z } from "zod"
@@ -33,6 +34,8 @@ interface ComposerProps {
     onVoiceSend?: () => void
     /** Barra "respondendo a..." (acima do campo). */
     replyBar?: ReactNode
+    /** WhatsApp Web desconectado (ZC-47): atalho "Reconectar" (só para quem gerencia as instâncias). */
+    reconnectHref?: string | null
 }
 
 const ICON_BUTTON = "flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-wa-icon transition-colors hover:bg-black/5 hover:text-wa-text disabled:cursor-not-allowed disabled:opacity-50"
@@ -86,7 +89,12 @@ export function Composer(props: ComposerProps) {
                         data-block={guard.block ?? "sem_permissao"}
                     >
                         <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-                        {guard.message ?? "Você não tem permissão para responder conversas."}
+                        <span className="min-w-0 flex-1">{guard.message ?? "Você não tem permissão para responder conversas."}</span>
+                        {guard.block === "numero_desconectado" && props.reconnectHref && (
+                            <Link href={props.reconnectHref} className="shrink-0 font-medium text-primary underline-offset-2 hover:underline">
+                                Reconectar
+                            </Link>
+                        )}
                     </motion.p>
                 )}
             </AnimatePresence>

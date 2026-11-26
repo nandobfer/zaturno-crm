@@ -66,6 +66,7 @@ export interface IntegrationConfigMap {
     ai_jev: { apiKey?: string }
     atendimento: { perfilNoBalao: ServicePerfilNoBalao }
     meta: { graphApiVersion: string; inboundMediaMode: MetaInboundMediaMode; zaturnoAppId?: string; webhookVerifyToken?: string; zaturnoAppSecret?: string }
+    evolution: { serverUrl?: string; webhookBaseUrl?: string; apiKey?: string }
     engramind: { baseUrl?: string; publicAppUrl?: string; appToken?: string; webhookSecret?: string; agentToken?: string; assistantAgentToken?: string }
     tema: Record<string, never>
     planos: Record<string, never>

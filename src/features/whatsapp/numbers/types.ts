@@ -1,3 +1,4 @@
+import type { WhatsAppChannel, WhatsAppWebConnectionLabel } from "./channel"
 import type { CloudApiRegistrationOutcome, ReadReceiptMode, WhatsAppNumberOrigin, WhatsAppNumberStatus } from "./constants"
 
 /** Número da empresa como as telas veem (sem nenhum segredo). */
@@ -36,15 +37,24 @@ export interface WhatsAppNumbersDto {
     numbers: WhatsAppNumberDto[]
 }
 
-/** Resumo de um número para escolher o número de envio (Nova conversa, campanha, configurações de envio). */
+/**
+ * Resumo de um número para escolher o número de envio (Nova conversa, campanha, configurações de envio). ZC-47: pode
+ * ser um número da Meta ou uma instância de WhatsApp Web (`canal`); instância desconectada aparece com
+ * `selecionavel: false`. `wabaId` só existe na Meta.
+ */
 export interface WhatsAppNumberOptionDto {
     id: string
     titulo: string
     verifiedName: string | null
     displayPhoneNumber: string | null
-    wabaId: string
+    wabaId: string | null
     situacao: WhatsAppNumberStatus
     ativo: boolean
+    canal: WhatsAppChannel
+    /** Só WhatsApp Web: conexão do celular. */
+    conexao: WhatsAppWebConnectionLabel | null
+    /** Pode ser escolhido agora (ativo e, no WhatsApp Web, conectado). */
+    selecionavel: boolean
 }
 
 export const WHATSAPP_STATUS_LABELS: Record<WhatsAppNumberStatus, string> = {

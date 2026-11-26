@@ -11,6 +11,7 @@ import { PUBLIC_API_SPEC_PATH } from "@/lib/public-api/paths"
 import { lookupCep } from "@/lib/cep"
 import { AI_TESTERS } from "@/features/ai/server/testers"
 import { testMeta } from "@/features/whatsapp/meta/tester"
+import { testEvolution } from "@/features/whatsapp/evolution/server/tester"
 import { testEngramind } from "@/features/engramind/server/tester"
 import { testPayments } from "@/features/billing/services/payments-tester"
 import { describeFetchError, fail, stepSignal, warnResult, type IntegrationTester } from "./types"
@@ -258,6 +259,7 @@ export const INTEGRATION_TESTERS: Record<IntegrationId, IntegrationTester> = {
     cep: testCep,
     atendimento: testAtendimento,
     meta: testMeta,
+    evolution: testEvolution,
     engramind: testEngramind,
     tema: testTema,
     planos: testPlanos,
