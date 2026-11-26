@@ -359,7 +359,7 @@ com o vocabulário "WhatsApp Web". R3: as mesmas chaves dos números da Meta.
 | `configuracoes_whatsapp_web_instancia_resposta_celular_salvar` | escrita | `settings.whatsapp.edit` | `PUT …/{id}/phone-reply` (R4) |
 | `configuracoes_whatsapp_web_instancia_leads_salvar` | escrita | `settings.whatsapp.edit` | `PUT …/{id}/leads` (R5) |
 
-### Agente Garimpeiro (`garimpeiro`)
+### Agente Classificador (`classificador`)
 
 | Ferramenta | Risco | Permissão (qualquer uma) | Rota espelhada |
 |---|---|---|---|
