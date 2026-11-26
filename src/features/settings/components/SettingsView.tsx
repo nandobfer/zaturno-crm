@@ -2,7 +2,7 @@
 
 import { useEffect, type ComponentType } from "react"
 import { AnimatePresence, motion } from "framer-motion"
-import { BarChart3, Bell, Bot, Briefcase, ClipboardList, Database, FileSignature, MessageCircle, Package, Pickaxe, Sparkles, Target, type LucideIcon } from "lucide-react"
+import { BarChart3, Bell, Bot, Briefcase, ClipboardList, Database, FileSignature, MessageCircle, Package, Award, Sparkles, Target, type LucideIcon } from "lucide-react"
 import { Tabs, TabsContent, TabsTrigger } from "@/components/ui/tabs"
 import { Skeleton } from "@/components/zaturno/skeleton"
 import { EmptyState } from "@/components/zaturno/empty-state"
@@ -21,7 +21,7 @@ import { AlertSettingsTab } from "@/features/alerts/components/settings/AlertSet
 import { WhatsAppSettingsTab } from "./whatsapp/WhatsAppSettingsTab"
 import { SalesSettingsTab } from "@/features/proposals/components/settings/SalesSettingsTab"
 import { SalesAgentSettingsTab } from "@/features/sales-agent/components/settings/SalesAgentSettingsTab"
-import { GarimpeiroSettingsTab } from "@/features/garimpeiro/components/settings/GarimpeiroSettingsTab"
+import { ClassificadorSettingsTab } from "@/features/classificador/components/settings/ClassificadorSettingsTab"
 import { PortfolioSettingsTab } from "@/features/agenda/components/settings/PortfolioSettingsTab"
 import { PAGE_TAB_CLASS_NAME } from "@/features/cadastros/components/page-tabs"
 import { PageTabList } from "@/components/ui/page-tab-list"
@@ -41,7 +41,7 @@ const ICONS: Record<SettingsTab, LucideIcon> = {
     carteira: Briefcase,
     vendas: FileSignature,
     agente: Bot,
-    garimpeiro: Pickaxe,
+    classificador: Award,
 }
 
 /** Conteúdo de cada aba; as de sub-abas recebem a sub-aba do caminho. */
@@ -57,7 +57,7 @@ const PANELS: Record<SettingsTab, ComponentType> = {
     carteira: PortfolioSettingsTab,
     vendas: SalesSettingsTab,
     agente: SalesAgentSettingsTab,
-    garimpeiro: GarimpeiroSettingsTab,
+    classificador: ClassificadorSettingsTab,
 }
 
 /**

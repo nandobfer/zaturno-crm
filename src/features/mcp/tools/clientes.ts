@@ -18,7 +18,7 @@ export const clientesTools: McpToolDef[] = [
         name: "clientes_listar",
         title: "Listar clientes",
         description:
-            "Lista os clientes no escopo, paginada por cursor (cursor/limit). Filtros: busca, filial, vendedor ('sem' = sem vendedor), situação e perfil de compra, campos personalizados, classe e recompra do Garimpeiro, importância e período da última compra (compraDe/compraAte em AAAA-MM-DD).",
+            "Lista os clientes no escopo, paginada por cursor (cursor/limit). Filtros: busca, filial, vendedor ('sem' = sem vendedor), situação e perfil de compra, campos personalizados, classe e recompra do Classificador, importância e período da última compra (compraDe/compraAte em AAAA-MM-DD).",
         dominio: "clientes",
         risco: "read",
         permissoes: ["clients.view"],

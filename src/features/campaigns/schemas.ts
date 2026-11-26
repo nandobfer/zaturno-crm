@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { PURCHASE_STATUSES } from "@/features/clients/constants"
-import { garimpeiroSegmentSchema } from "@/features/garimpeiro/schemas"
+import { classificadorSegmentSchema } from "@/features/classificador/schemas"
 import { AUDIENCE_LIST_MAX, CAMPAIGN_OFFER_MODES, CAMPAIGN_STATUS_FILTERS, DEFAULT_RATE, DEFAULT_WINDOW, FREQUENCY_BANDS, MAX_RATE, MIN_RATE, REGRAS_MAX, RESERVATION_HOURS_DEFAULT, RESERVATION_HOURS_MAX, RESERVATION_HOURS_MESSAGE, RESERVATION_HOURS_MIN, SELF_APPROVAL_MIN } from "./constants"
 import { VARIABLE_SOURCE_TYPES } from "./utils/template-variables"
 import { PURCHASE_RULE_CATEGORIES_MAX, PURCHASE_RULE_PERIODS, PURCHASE_RULE_PRODUCTS_MAX, PURCHASE_RULE_TYPES, PURCHASE_RULES_MAX } from "@/features/purchase-history/utils/purchase-rules"
@@ -104,8 +104,8 @@ const segmentFiltersShape = {
         .nullable()
         .optional(),
     compraProdutos: z.array(purchaseRuleSchema).max(PURCHASE_RULES_MAX, `Máximo de ${PURCHASE_RULES_MAX} regras`).optional(),
-    /** Agente Garimpeiro: classe, recompra e indicados (só valem com ele ligado). */
-    garimpeiro: garimpeiroSegmentSchema.nullable().optional(),
+    /** Agente Classificador: classe, recompra e indicados (só valem com ele ligado). */
+    classificador: classificadorSegmentSchema.nullable().optional(),
     /** Comprou o produto nos últimos N meses (compras guardadas pela conversão). */
     produtosComprados: z
         .object({
@@ -144,7 +144,7 @@ export const segmentSchema = z.object({
 })
 export type SegmentInput = z.infer<typeof segmentSchema>
 
-/** O que a campanha divulga, para o público calcular os indicados do Garimpeiro. */
+/** O que a campanha divulga, para o público calcular os indicados do Classificador. */
 export const campaignProductsSchema = z.object({
     modo: z.enum(CAMPAIGN_OFFER_MODES),
     offerId: objectId.nullable(),

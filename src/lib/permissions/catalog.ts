@@ -192,14 +192,14 @@ export const PERMISSION_TREE = [
         ],
     },
     {
-        id: "agente-garimpeiro",
-        label: "Agente Garimpeiro",
-        viewKey: "garimpeiro.opportunities",
+        id: "agente-classificador",
+        label: "Agente Classificador",
+        viewKey: "classificador.opportunities",
         scopes: ["filial", "carteira"],
         children: [
-            { key: "garimpeiro.opportunities", label: "Ver oportunidades (clientes no momento de recompra ou atrasados do seu escopo)" },
-            { key: "garimpeiro.results", label: "Ver o resultado das indicações (taxa de resposta dos indicados × não indicados)" },
-            { key: "garimpeiro.configure", label: "Configurar o Garimpeiro: abas, sugestões da IA, produtos afins, ligar e desligar (exige acesso a todas as filiais)", sensitive: true },
+            { key: "classificador.opportunities", label: "Ver oportunidades (clientes no momento de recompra ou atrasados do seu escopo)" },
+            { key: "classificador.results", label: "Ver o resultado das indicações (taxa de resposta dos indicados × não indicados)" },
+            { key: "classificador.configure", label: "Configurar o Classificador: abas, sugestões da IA, produtos afins, ligar e desligar (exige acesso a todas as filiais)", sensitive: true },
         ],
     },
     {

@@ -20,7 +20,8 @@ const mocks = vi.hoisted(() => ({
   requestConfirmation: vi.fn(async () => ({ actionId: 'act-1', summary: 'Excluir produto: Caneta', status: 'pending' })),
   run: vi.fn(async () => ({ ok: true, code: null, text: '{"ok":true}' })),
   usage: vi.fn(),
-  fallback: null as null | { provider: string; model: string; variant: null },
+  fallbacks: [] as Array<{ provider: string; model: string; variant: null }>,
+  readCost: null as null | ((result: { steps?: readonly unknown[] }) => number | null),
   extraTools: [] as Array<{ name: string; modelInput: unknown }>,
   brokenSchema: null as unknown,
   logError: vi.fn(),
@@ -35,7 +36,7 @@ vi.mock('ai', async (importOriginal) => {
     streamText: (options: { tools: never; abortSignal: AbortSignal; model: string; messages: unknown[] }) => {
       mocks.messages = options.messages
       const stream = mocks.script({ tools: options.tools, abortSignal: options.abortSignal, model: options.model })
-      return { fullStream: stream, responseMessages: Promise.resolve([{ role: 'assistant', content: 'ok' }]) }
+      return { fullStream: stream, responseMessages: Promise.resolve([{ role: 'assistant', content: 'ok' }]), steps: Promise.resolve([{ providerMetadata: { gateway: { cost: '0.0123' } } }]) }
     },
   }
 })
@@ -56,9 +57,9 @@ vi.mock('@/lib/auth/server', async () => {
   return { getAuthContext: async () => buildAuthContext(makeUser(['admin'])), findActiveCompanyBySlug: async () => null }
 })
 vi.mock('@/lib/ai/usage', () => ({ recordAiUsage: mocks.usage }))
-vi.mock('@/lib/ai/provider-clients', () => ({ prepareLanguageModel: async (_provider: string, model: string) => ({ model, providerOptions: {}, reasoning: null, apiKeyId: null, dispose: async () => undefined }) }))
+vi.mock('@/lib/ai/provider-clients', () => ({ prepareLanguageModel: async (_provider: string, model: string) => ({ model, providerOptions: {}, reasoning: null, apiKeyId: null, ...(mocks.readCost ? { readCost: mocks.readCost } : {}), dispose: async () => undefined }) }))
 vi.mock('@/features/ai/server/settings', () => ({
-  loadAiFeature: async () => ({ settings: { enabled: true, provider: 'openai', model: 'principal', variant: null, temperature: null, maxOutputTokens: null, instructions: 'x', displayName: 'Agente Titania', fallback: mocks.fallback, disabledTools: [], confirmationOverrides: {}, title: { provider: null, model: null, variant: null }, titleInstructions: 'x' } }),
+  loadAiFeature: async () => ({ settings: { enabled: true, provider: 'openai', model: 'principal', variant: null, temperature: null, maxOutputTokens: null, instructions: 'x', displayName: 'Agente Titania', fallbacks: mocks.fallbacks, disabledTools: [], confirmationOverrides: {}, title: { provider: null, model: null, variant: null }, titleInstructions: 'x' } }),
   availabilityOf: async () => ({ available: true, reason: null }),
 }))
 vi.mock('@/features/assistant/server/confirmations', () => ({ requestConfirmation: mocks.requestConfirmation }))
@@ -128,7 +129,8 @@ beforeEach(() => {
   mocks.claimed = true
   mocks.created = []
   mocks.sessionUpdates = []
-  mocks.fallback = null
+  mocks.fallbacks = []
+  mocks.readCost = null
   mocks.extraTools = []
   mocks.brokenSchema = null
   mocks.screenTool = false
@@ -176,7 +178,7 @@ describe('turno do Agente Assistente', () => {
   })
 
   it('falha do provedor antes de emitir: a reserva assume', async () => {
-    mocks.fallback = { provider: 'anthropic', model: 'reserva', variant: null }
+    mocks.fallbacks = [{ provider: 'anthropic', model: 'reserva', variant: null }]
     mocks.script = async function* ({ model }) {
       if (model === 'principal') {
         yield { type: 'error', error: Object.assign(new Error('fora do ar'), { statusCode: 503 }) }
@@ -190,8 +192,36 @@ describe('turno do Agente Assistente', () => {
     expect(mocks.usage).toHaveBeenCalledTimes(2)
   })
 
+  it('lista de reservas: o 1º item falha antes de emitir e o 2º assume; item sem ferramentas fica de fora', async () => {
+    mocks.fallbacks = [{ provider: 'anthropic', model: 'reserva-1', variant: null }, { provider: 'jev', model: 'sem-ferramentas', variant: null }, { provider: 'gemini', model: 'reserva-2', variant: null }]
+    const models: string[] = []
+    mocks.script = async function* ({ model }) {
+      models.push(model)
+      if (model !== 'reserva-2') {
+        yield { type: 'error', error: Object.assign(new Error('fora do ar'), { statusCode: 503 }) }
+        return
+      }
+      yield { type: 'text-delta', text: 'Resposta da 2ª reserva' }
+      yield { type: 'finish', totalUsage: {} }
+    }
+    const { assistant } = await runTurn()
+    expect(models).toEqual(['principal', 'reserva-1', 'reserva-2'])
+    expect(assistant).toMatchObject({ status: 'complete', text: 'Resposta da 2ª reserva', model: 'gemini/reserva-2' })
+    expect(mocks.usage.mock.calls.map((call) => (call[0] as { fallback: boolean }).fallback)).toEqual([false, true, true])
+  })
+
+  it('custo real informado pelo provedor (Vercel AI Gateway) vai para o registro de consumo', async () => {
+    mocks.readCost = (result) => (result.steps?.length ? 0.0123 : null)
+    mocks.script = async function* () {
+      yield { type: 'text-delta', text: 'Ok' }
+      yield { type: 'finish', totalUsage: {} }
+    }
+    await runTurn()
+    expect(mocks.usage).toHaveBeenCalledWith(expect.objectContaining({ ok: true, costUsd: 0.0123 }))
+  })
+
   it('falha depois de já ter emitido texto: NÃO troca de modelo; grava o erro', async () => {
-    mocks.fallback = { provider: 'anthropic', model: 'reserva', variant: null }
+    mocks.fallbacks = [{ provider: 'anthropic', model: 'reserva', variant: null }]
     mocks.script = async function* () {
       yield { type: 'text-delta', text: 'Começando…' }
       yield { type: 'error', error: Object.assign(new Error('caiu'), { statusCode: 503 }) }
@@ -233,7 +263,7 @@ describe('turno do Agente Assistente', () => {
   })
 
   it('ferramenta cujo schema não converte sai do catálogo; o turno segue sem gastar a reserva', async () => {
-    mocks.fallback = { provider: 'anthropic', model: 'reserva', variant: null }
+    mocks.fallbacks = [{ provider: 'anthropic', model: 'reserva', variant: null }]
     mocks.brokenSchema = z.object({ x: z.string() })
     mocks.extraTools = [{ name: 'quebrada', modelInput: mocks.brokenSchema }]
     let names: string[] = []

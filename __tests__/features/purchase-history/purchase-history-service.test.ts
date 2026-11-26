@@ -16,7 +16,7 @@ vi.mock('@/features/data-sources/services/data-source-service', () => ({ getEnti
 vi.mock('@/lib/db/models/Product', () => ({ Product: { find: () => chain(() => mocks.products) } }))
 vi.mock('@/lib/db/models/PurchaseHistory', () => ({ PurchaseHistory: { exists: mocks.exists, aggregate: mocks.aggregate } }))
 
-import { PURCHASE_HISTORY_REASONS, purchaseHistoryAvailability, purchaseTotals, type PurchaseHistoryContext } from '@/features/purchase-history/services/purchase-history-service'
+import { lastProductPurchases, PURCHASE_HISTORY_REASONS, purchaseHistoryAvailability, purchaseTotals, type PurchaseHistoryContext } from '@/features/purchase-history/services/purchase-history-service'
 
 const COMPANY = '64b0000000000000000000c1'
 const API = { id: '64b0000000000000000000f1', nome: 'API de entrada', conector: 'api' }
@@ -78,6 +78,35 @@ describe('purchaseTotals', () => {
   it('sem produtos (campanha sem produtos ou ids inexistentes) não consulta', async () => {
     mocks.products = []
     expect((await purchaseTotals({ companyId: COMPANY, context, productIds: [P1], filialIds: null, meses: 12, now: NOW })).porCliente.size).toBe(0)
+    expect(mocks.aggregate).not.toHaveBeenCalled()
+  })
+})
+
+describe('lastProductPurchases (filtro "Comprou o produto" da tela Carteiras)', () => {
+  const context: PurchaseHistoryContext = { source: API as PurchaseHistoryContext['source'] }
+
+  it('a compra mais recente por cliente entre os produtos escolhidos: ordena pelo mês e depois pela data (opcional)', async () => {
+    mocks.aggregate.mockResolvedValue([
+      { _id: 'a1', key: '000456', mes: '2026-10', ultimaCompraEm: new Date('2026-10-23T00:00:00Z') },
+      { _id: 'a2', key: '000123', mes: '2026-08', ultimaCompraEm: null },
+      { _id: 'a3', key: 'SEM-SKU', mes: '2026-09', ultimaCompraEm: null },
+    ])
+    const result = await lastProductPurchases({ companyId: COMPANY, context, productIds: [P1, P2], meses: 12, now: NOW })
+    const [[pipeline]] = mocks.aggregate.mock.calls as unknown as [[Array<{ $match?: Record<string, unknown>; $sort?: Record<string, number>; $group?: Record<string, unknown> }>]]
+    expect(pipeline[0]!.$match).toMatchObject({ mes: { $gte: '2025-11' }, 'chaves.sku': { $in: ['000123', '000456'] } })
+    expect(pipeline[0]!.$match).not.toHaveProperty('filialId')
+    expect(Object.keys(pipeline[1]!.$sort!)).toEqual(['mes', 'ultimaCompraEm'])
+    expect(pipeline[1]!.$sort).toEqual({ mes: -1, ultimaCompraEm: -1 })
+    expect(pipeline[2]!.$group).toMatchObject({ _id: '$clientId', mes: { $first: '$mes' }, ultimaCompraEm: { $first: '$ultimaCompraEm' } })
+    expect([...result.entries()]).toEqual([
+      ['a1', { productId: P2, mes: '2026-10', ultimaCompraEm: new Date('2026-10-23T00:00:00Z') }],
+      ['a2', { productId: P1, mes: '2026-08', ultimaCompraEm: null }],
+    ])
+  })
+
+  it('produto inexistente no catálogo: não consulta', async () => {
+    mocks.products = []
+    expect((await lastProductPurchases({ companyId: COMPANY, context, productIds: [P1], meses: 3, now: NOW })).size).toBe(0)
     expect(mocks.aggregate).not.toHaveBeenCalled()
   })
 })

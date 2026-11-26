@@ -1,5 +1,5 @@
 import type { AiFeatureId } from "./constants"
-import type { AssistantFeatureSettings, GarimpeiroAffinitiesFeatureSettings, GarimpeiroFeatureSettings, GarimpeiroTextFeatureSettings, KnowledgeReadingFeatureSettings, SalesAgentFeatureSettings, SummaryFeatureSettings, TranscriptionFeatureSettings } from "./schemas"
+import type { AssistantFeatureSettings, ClassificadorAffinitiesFeatureSettings, ClassificadorFeatureSettings, ClassificadorTextFeatureSettings, KnowledgeReadingFeatureSettings, SalesAgentFeatureSettings, SummaryFeatureSettings, TranscriptionFeatureSettings } from "./schemas"
 
 /** Configuração salva de cada uso de IA. */
 export type AiFeatureSettingsOf<F extends AiFeatureId> = F extends "assistant"
@@ -12,11 +12,11 @@ export type AiFeatureSettingsOf<F extends AiFeatureId> = F extends "assistant"
         ? TranscriptionFeatureSettings
         : F extends "knowledge-reading"
           ? KnowledgeReadingFeatureSettings
-          : F extends "garimpeiro"
-            ? GarimpeiroFeatureSettings
-            : F extends "garimpeiro-affinities"
-              ? GarimpeiroAffinitiesFeatureSettings
-              : GarimpeiroTextFeatureSettings
+          : F extends "classificador"
+            ? ClassificadorFeatureSettings
+            : F extends "classificador-affinities"
+              ? ClassificadorAffinitiesFeatureSettings
+              : ClassificadorTextFeatureSettings
 
 export interface AiFeatureAvailability {
     available: boolean

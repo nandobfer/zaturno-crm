@@ -88,8 +88,8 @@ export const BOOTSTRAP_ROLES = [
             "configuracoes-whatsapp",
             "configuracoes-carteira",
             "sales_agent.view",
-            "garimpeiro.opportunities",
-            "garimpeiro.results",
+            "classificador.opportunities",
+            "classificador.results",
         ],
     },
     {
@@ -142,8 +142,8 @@ export const BOOTSTRAP_ROLES = [
             "settings.whatsapp.costs.view",
             "configuracoes-alertas",
             "sales_agent.view",
-            "garimpeiro.opportunities",
-            "garimpeiro.results",
+            "classificador.opportunities",
+            "classificador.results",
         ],
     },
     {
@@ -223,7 +223,7 @@ export const BOOTSTRAP_ROLES = [
             "products.view",
             "stock.view",
             "offers.view",
-            "garimpeiro.opportunities",
+            "classificador.opportunities",
         ],
     },
 ] as const satisfies readonly BootstrapRoleDef[]

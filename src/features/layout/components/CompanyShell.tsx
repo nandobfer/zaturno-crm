@@ -2,8 +2,8 @@
 
 import { useMemo, type ReactNode } from "react"
 import { AppShell } from "./AppShell"
-import { COMPANY_AREAS, COMPANY_NAV, GARIMPEIRO_NAV_SECTION, withFeatures } from "../navigation"
-import { useGarimpeiroRealtime, useGarimpeiroStatus } from "@/features/garimpeiro/hooks/useGarimpeiro"
+import { COMPANY_AREAS, COMPANY_NAV, CLASSIFICADOR_NAV_SECTION, withFeatures } from "../navigation"
+import { useClassificadorRealtime, useClassificadorStatus } from "@/features/classificador/hooks/useClassificador"
 import { useStockAccess } from "@/features/stock/hooks/useStock"
 import { useStockRealtime } from "@/features/stock/hooks/useStockRealtime"
 import { useClientsRealtime } from "@/features/clients/hooks/useClientsRealtime"
@@ -39,9 +39,9 @@ export function CompanyShell({ slug, companyName, logoUrl, icone, children }: Co
     useAgentHandoffNotifications()
     // Pedidos de carteira e avisos de devolução ao Bolsão (issue #88).
     usePortfolioNotifications()
-    // Agente Garimpeiro: tempo real em toda a área e a seção do menu só com ele ligado.
-    useGarimpeiroRealtime()
-    const garimpeiroOn = useGarimpeiroStatus().data?.ativo === true
+    // Agente Classificador: tempo real em toda a área e a seção do menu só com ele ligado.
+    useClassificadorRealtime()
+    const classificadorOn = useClassificadorStatus().data?.ativo === true
     // Estoque só no menu quando a empresa tem fonte de estoque (issue #116). A troca da fonte
     // (`data-sources-updated`) chega em qualquer tela e atualiza o menu na hora (issue #153).
     useStockRealtime()
@@ -58,8 +58,8 @@ export function CompanyShell({ slug, companyName, logoUrl, icone, children }: Co
     useAlertsRealtime(canSeeAlerts)
     const badges = useMemo(() => (canSeeAlerts ? { alerts: alerts.data?.meus ?? 0 } : undefined), [canSeeAlerts, alerts.data?.meus])
     const sections = useMemo(
-        () => withFeatures(garimpeiroOn ? COMPANY_NAV : COMPANY_NAV.filter((section) => section.id !== GARIMPEIRO_NAV_SECTION), { stock: stock.enabled, visits: visitsOn }),
-        [garimpeiroOn, stock.enabled, visitsOn],
+        () => withFeatures(classificadorOn ? COMPANY_NAV : COMPANY_NAV.filter((section) => section.id !== CLASSIFICADOR_NAV_SECTION), { stock: stock.enabled, visits: visitsOn }),
+        [classificadorOn, stock.enabled, visitsOn],
     )
     return (
         <AppShell

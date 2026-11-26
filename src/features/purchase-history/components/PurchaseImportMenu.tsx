@@ -39,6 +39,7 @@ export function PurchaseImportMenu({ fonte }: { fonte: string | null }) {
                     { key: "produto", header: "Produto", cellClassName: "font-mono text-xs", render: (item) => item.produto },
                     { key: "filial", header: "Filial", cellClassName: "font-mono text-xs", render: (item) => item.filial },
                     { key: "mes", header: "Mês", cellClassName: "text-xs", render: (item) => item.mes },
+                    { key: "ultimaCompra", header: "Última compra", cellClassName: "text-xs", render: (item) => <ImportChangedValue item={item} field="ultimaCompra" /> },
                     { key: "quantidade", header: "Quantidade", cellClassName: "text-right text-xs", className: "text-right", render: (item) => <ImportChangedValue item={item} field="quantidade" format={quantity} mono /> },
                 ]}
             />

@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   activeProducts: [] as Array<{ _id: string }>,
   availability: vi.fn(),
   totals: vi.fn(),
-  garimpeiro: vi.fn(),
+  classificador: vi.fn(),
   bought: vi.fn(),
   between: vi.fn(),
   clientFilter: null as Record<string, unknown> | null,
@@ -34,7 +34,7 @@ vi.mock('@/lib/db/models/Product', () => ({ Product: { find: () => chain(() => m
 vi.mock('@/features/users/services/user-display-names', () => ({ userDisplayNames: async () => new Map() }))
 vi.mock('@/features/clients/services/purchase-status-service', () => ({ getPurchaseRules: async () => ({}), clientPurchaseStatus: () => ({ status: 'ativo' }) }))
 vi.mock('@/features/purchase-history/services/purchase-history-service', () => ({ purchaseHistoryAvailability: mocks.availability, purchaseTotals: mocks.totals, clientsWhoPurchasedBetween: mocks.between }))
-vi.mock('@/features/garimpeiro/services/audience-garimpeiro', () => ({ loadGarimpeiroAudience: mocks.garimpeiro, clientsWhoBought: mocks.bought }))
+vi.mock('@/features/classificador/services/audience-classificador', () => ({ loadClassificadorAudience: mocks.classificador, clientsWhoBought: mocks.bought }))
 
 import { campaignProductIds, computeAudience } from '@/features/campaigns/services/audience-service'
 import { companyCtx, IDS } from '../../helpers/auth'
@@ -54,7 +54,7 @@ beforeEach(() => {
   mocks.activeProducts = [{ _id: P1 }]
   mocks.availability.mockResolvedValue({ disponivel: true, context: CONTEXT })
   mocks.totals.mockResolvedValue({ porCliente: new Map([['a', new Map([[P1, 3]])]]) })
-  mocks.garimpeiro.mockResolvedValue(null)
+  mocks.classificador.mockResolvedValue(null)
   mocks.bought.mockResolvedValue(new Set(['b']))
   mocks.between.mockResolvedValue(new Set(['b']))
 })
@@ -96,14 +96,14 @@ describe('público com o filtro "Compra de produtos" (issue #125)', () => {
     expect(await campaignProductIds(ctx, null)).toEqual([])
   })
 
-  it('"Compra de produtos" e "Comprou o produto" (Garimpeiro) gravados juntos: os dois valem (E)', async () => {
+  it('"Compra de produtos" e "Comprou o produto" (Classificador) gravados juntos: os dois valem (E)', async () => {
     mocks.totals.mockResolvedValue({ porCliente: new Map([['b', new Map([[P1, 2]])]]) })
     mocks.bought.mockResolvedValue(new Set(['a', 'b']))
     const both = { filiais: 'todas', filtros: { compraProdutos: [{ tipo: 'comprou', produtos: { productIds: [P1] }, periodoMeses: 12 }], produtosComprados: { productIds: [P2], meses: 6 } } } as never
     const result = await computeAudience(companyCtx(['admin']), both)
     expect(mocks.bought).toHaveBeenCalledTimes(1)
     expect(result.incluidos.map((client) => client.id)).toEqual(['b'])
-    expect(result.garimpeiro).toBeNull()
+    expect(result.classificador).toBeNull()
   })
 
 

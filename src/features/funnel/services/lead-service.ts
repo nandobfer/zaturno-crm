@@ -123,19 +123,19 @@ export async function moveScopedLead(ctx: CompanyContext, lead: ILead, input: Le
 }
 
 /**
- * Compras pela conversão (Agente Garimpeiro): converter grava os itens da cotação
+ * Compras pela conversão (Agente Classificador): converter grava os itens da cotação
  * aceita; reabrir o convertido apaga. Depois da resposta: nunca atrasa nem derruba o movimento.
  */
 function syncConversionPurchases(companyId: string, lead: ILead, plan: QuoteRulesPlan, to: string, now: Date) {
     if (plan.kind === "convert") {
         const quoteId = plan.acceptedId
-        runAfterResponse("garimpeiro-compra-conversao", async () => {
-            const { recordConversionPurchases } = await import("@/features/garimpeiro/services/purchase-store-service")
+        runAfterResponse("classificador-compra-conversao", async () => {
+            const { recordConversionPurchases } = await import("@/features/classificador/services/purchase-store-service")
             await recordConversionPurchases(companyId, { leadId: lead._id, clientId: lead.clientId, quoteId, at: now })
         })
     } else if (lead.etapa === SALE_STAGE && to !== SALE_STAGE) {
-        runAfterResponse("garimpeiro-reabertura", async () => {
-            const { removeConversionPurchases } = await import("@/features/garimpeiro/services/purchase-store-service")
+        runAfterResponse("classificador-reabertura", async () => {
+            const { removeConversionPurchases } = await import("@/features/classificador/services/purchase-store-service")
             await removeConversionPurchases(companyId, { leadId: lead._id, clientId: lead.clientId })
         })
     }

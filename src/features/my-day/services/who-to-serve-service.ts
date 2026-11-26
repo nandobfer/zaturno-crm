@@ -11,10 +11,10 @@ import { clientsWithOverdueTasks } from "@/features/agenda/services/client-next-
 import { myPortfolioFilter, openLeads } from "@/features/clients/services/portfolio-service"
 import { clientPurchaseStatus, getPurchaseRules, purchaseStatusFilter, usesRiskBand } from "@/features/clients/services/purchase-status-service"
 import { importanceOf } from "@/features/client-importance/utils/importance"
-import { activeGarimpeiro } from "@/features/garimpeiro/services/settings-store"
+import { activeClassificador } from "@/features/classificador/services/settings-store"
 import { getReturnSettings } from "@/features/portfolios/services/settings-service"
-import { DEFAULT_REPURCHASE } from "@/features/garimpeiro/constants"
-import { repurchaseFor } from "@/features/garimpeiro/engine/scoring"
+import { DEFAULT_REPURCHASE } from "@/features/classificador/constants"
+import { repurchaseFor } from "@/features/classificador/engine/scoring"
 import { contactReference, returnBadgeDays, warningFilter } from "@/features/portfolios/utils/return-rule"
 import { getVisitSettings } from "@/features/visits/services/visit-settings-service"
 import { overdueVisitFilter, visitCycleState } from "@/features/visits/utils/visit-cycle"
@@ -26,8 +26,8 @@ import { compareWhoToServe, whoToServeReasons } from "../utils/who-to-serve-reas
  * "Quem atender hoje" do Meu dia (issue #90): clientes da carteira da pessoa (`subjectId`, com as coberturas
  * de hoje, nas filiais do escopo) com ao menos um motivo — tarefa atrasada (dela), visita vencida (com Visitas
  * ligado, issue #51), Em risco, perto de voltar
- * ao Bolsão, momento de recompra (pelo ritmo de compra do cliente; com o Garimpeiro ligado, também o rótulo
- * dele) e indicado pelo Agente Garimpeiro (só com ele ligado).
+ * ao Bolsão, momento de recompra (pelo ritmo de compra do cliente; com o Classificador ligado, também o rótulo
+ * dele) e indicado pelo Agente Classificador (só com ele ligado).
  * A ordem sai de `compareWhoToServe`; a tela mostra os primeiros e o total.
  */
 
@@ -39,7 +39,7 @@ export const whoToServeForbidden = () => new DomainError(403, "Você não tem pe
 const RUNNING_CAMPAIGN_STATUSES: CampaignStatus[] = ["em_disparo", "pausada", "ativa"]
 const DROPPED_RECIPIENT_STATUSES: RecipientStatus[] = ["falha", "cancelado", "excluido"]
 
-/** Clientes indicados pelo Garimpeiro (motivo congelado na aprovação) em campanhas em andamento da empresa. */
+/** Clientes indicados pelo Classificador (motivo congelado na aprovação) em campanhas em andamento da empresa. */
 export async function indicatedClientIds(companyId: string): Promise<Types.ObjectId[]> {
     const company = new Types.ObjectId(companyId)
     const campaigns = await Campaign.find({ companyId: company, status: { $in: RUNNING_CAMPAIGN_STATUSES } }).select("_id").lean()
@@ -47,15 +47,15 @@ export async function indicatedClientIds(companyId: string): Promise<Types.Objec
     return (await CampaignRecipient.distinct("clientId", {
         companyId: company,
         campaignId: { $in: campaigns.map((campaign) => campaign._id) },
-        "garimpeiro.motivo": { $ne: null },
+        "classificador.motivo": { $ne: null },
         status: { $nin: DROPPED_RECIPIENT_STATUSES },
     })) as Types.ObjectId[]
 }
 
-type Row = Pick<IClient, "_id" | "razaoSocial" | "nomeFantasia" | "cidade" | "uf" | "filialId" | "vendedorId" | "ultimaCompraEm" | "carteiraContatoEm" | "ultimaVisitaEm" | "localizacao" | "importancia" | "garimpeiro" | "frequenciaCompra12mDias" | "frequenciaCompra24mDias">
+type Row = Pick<IClient, "_id" | "razaoSocial" | "nomeFantasia" | "cidade" | "uf" | "filialId" | "vendedorId" | "ultimaCompraEm" | "carteiraContatoEm" | "ultimaVisitaEm" | "localizacao" | "importancia" | "classificador" | "frequenciaCompra12mDias" | "frequenciaCompra24mDias">
 
 const DAY_MS = 86_400_000
-const ROW_FIELDS = "_id razaoSocial nomeFantasia cidade uf filialId vendedorId ultimaCompraEm carteiraContatoEm ultimaVisitaEm localizacao importancia garimpeiro frequenciaCompra12mDias frequenciaCompra24mDias"
+const ROW_FIELDS = "_id razaoSocial nomeFantasia cidade uf filialId vendedorId ultimaCompraEm carteiraContatoEm ultimaVisitaEm localizacao importancia classificador frequenciaCompra12mDias frequenciaCompra24mDias"
 /** Prioridade dentro de um motivo: importância (Alta → Sem compra) e a compra mais antiga (índice da carteira). */
 const BY_IMPORTANCE: Record<string, 1 | -1> = { "importancia.ordem": 1, ultimaCompraEm: 1, _id: 1 }
 
@@ -63,7 +63,7 @@ const BY_IMPORTANCE: Record<string, 1 | -1> = { "importancia.ordem": 1, ultimaCo
 const rhythmOf = (client: Pick<IClient, "frequenciaCompra12mDias" | "frequenciaCompra24mDias">) => (client.frequenciaCompra12mDias && client.frequenciaCompra12mDias > 0 ? client.frequenciaCompra12mDias : (client.frequenciaCompra24mDias ?? null))
 
 /**
- * "Momento de recompra" (issue #90), sem depender do Agente Garimpeiro: a compra mais recente está no prazo da
+ * "Momento de recompra" (issue #90), sem depender do Agente Classificador: a compra mais recente está no prazo da
  * frequência média do cliente (± a tolerância padrão da recompra, 20%) e não houve compra desde então.
  */
 export function isRepurchaseMoment(client: Pick<IClient, "ultimaCompraEm" | "frequenciaCompra12mDias" | "frequenciaCompra24mDias">, now: Date): boolean {
@@ -85,15 +85,15 @@ export async function listWhoToServe(ctx: CompanyContext, now: Date = new Date()
     await dbConnect()
     if (!ctx.can("clients.portfolio")) throw whoToServeForbidden()
     const today = brasiliaDay(now)
-    const [base, rules, returnSettings, garimpeiro, overdue, visits] = await Promise.all([
+    const [base, rules, returnSettings, classificador, overdue, visits] = await Promise.all([
         myPortfolioFilter(ctx),
         getPurchaseRules(ctx.companyId),
         getReturnSettings(ctx.companyId),
-        activeGarimpeiro(ctx.companyId),
+        activeClassificador(ctx.companyId),
         clientsWithOverdueTasks(ctx, "minha", today),
         getVisitSettings(ctx.companyId),
     ])
-    const indicated = garimpeiro ? await indicatedClientIds(ctx.companyId) : []
+    const indicated = classificador ? await indicatedClientIds(ctx.companyId) : []
     const riskBand = usesRiskBand(rules)
     const warning = warningFilter(returnSettings, now)
 
@@ -107,7 +107,7 @@ export async function listWhoToServe(ctx: CompanyContext, now: Date = new Date()
     if (riskBand) segments.push({ filter: purchaseStatusFilter(rules, ["em_risco"], now), capped: true })
     if (warning) segments.push({ filter: { vendedorId: { $ne: null }, ...warning }, capped: true })
     segments.push({ filter: repurchaseMomentFilter(now), capped: true })
-    if (garimpeiro) segments.push({ filter: { "garimpeiro.recompra": "momento" }, capped: true })
+    if (classificador) segments.push({ filter: { "classificador.recompra": "momento" }, capped: true })
 
     const found = await Promise.all(
         segments.map(({ filter, capped }) => {
@@ -132,8 +132,8 @@ export async function listWhoToServe(ctx: CompanyContext, now: Date = new Date()
                 visitaVencida: cycle?.vencida ? { dias: cycle.vencidaHaDias } : null,
                 emRisco: riskBand && clientPurchaseStatus(rules, client.filialId, client.ultimaCompraEm, now).status === "em_risco",
                 voltaAoBolsaoEm: client.vendedorId && client.carteiraContatoEm ? returnBadgeDays(contactReference(client.carteiraContatoEm, client.ultimaCompraEm), returnSettings, now) : null,
-                momentoRecompra: isRepurchaseMoment(client, now) || (Boolean(garimpeiro) && client.garimpeiro?.recompra === "momento"),
-                indicadoGarimpeiro: indicatedSet.has(id),
+                momentoRecompra: isRepurchaseMoment(client, now) || (Boolean(classificador) && client.classificador?.recompra === "momento"),
+                indicadoClassificador: indicatedSet.has(id),
             })
             return { client, motivos, importancia: importanceOf(client.importancia), ultimaCompraEm: client.ultimaCompraEm ? new Date(client.ultimaCompraEm).toISOString() : null, razaoSocial: client.razaoSocial }
         })

@@ -157,7 +157,7 @@ export interface PresetAvailability {
     faixaEmRisco: boolean
     historicoDisponivel: boolean
     faturamentoDisponivel: boolean
-    garimpeiroAtivo: boolean
+    classificadorAtivo: boolean
     carteiraRestrita: boolean
     /** A empresa já enviou alguma cotação: sem isso "Cotação não fechada" não tem o que trazer. */
     cotacaoEnviada: boolean
@@ -168,7 +168,7 @@ export function presetAvailable(filtros: PresetFiltersInput, availability: Prese
     if (filtros.situacaoCompra?.includes("em_risco") && !availability.faixaEmRisco) return false
     if ((filtros.periodoCompra?.modo === "comprou_entre" || filtros.compraProdutos?.length) && !availability.historicoDisponivel) return false
     if (filtros.faturamento12m && !availability.faturamentoDisponivel) return false
-    if (filtros.garimpeiro && !availability.garimpeiroAtivo) return false
+    if (filtros.classificador && !availability.classificadorAtivo) return false
     if (filtros.carteira && availability.carteiraRestrita) return false
     if (filtros.cotacaoNaoFechada && !availability.cotacaoEnviada) return false
     return true
@@ -192,7 +192,7 @@ export async function readyAudiences(ctx: CompanyContext, input: ReadyAudiencesI
         faixaEmRisco: usesRiskBand(rules),
         historicoDisponivel: prepared.historico.disponivel,
         faturamentoDisponivel: faturamento.disponivel,
-        garimpeiroAtivo: Boolean(prepared.garimpeiro),
+        classificadorAtivo: Boolean(prepared.classificador),
         carteiraRestrita: prepared.carteiraRestrita,
         cotacaoEnviada,
     }

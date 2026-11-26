@@ -185,6 +185,12 @@ export const externalPurchaseSchema = z.object({
     mes: z.string().regex(MONTH_PATTERN, "Use AAAA-MM"),
     /** Quantidade comprada no mês, na unidade do produto (decimal aceito). */
     quantidade: z.number().positive("Informe uma quantidade maior que zero").max(999_999_999, "Quantidade acima do limite"),
+    /** Dia da compra mais recente do cliente naquele produto e mês (opcional), `AAAA-MM-DD`: dentro de `mes` e não futuro. */
+    ultimaCompra: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/, "Use AAAA-MM-DD")
+        .describe("Dia da compra mais recente do cliente naquele produto e mês (opcional), AAAA-MM-DD.")
+        .optional(),
 })
 export type ExternalPurchase = z.input<typeof externalPurchaseSchema>
 export type ExternalPurchaseData = z.output<typeof externalPurchaseSchema>

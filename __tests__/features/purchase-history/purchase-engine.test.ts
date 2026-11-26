@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
   clients: [] as Array<{ _id: string; documento: string }>,
   products: [] as Array<{ sku: string }>,
   branches: [] as Array<{ _id: string; codigo: string }>,
-  stored: [] as Array<{ clientId: string; filialId: string; itemRef: string; mes: string; quantidade: number }>,
+  stored: [] as Array<{ clientId: string; filialId: string; itemRef: string; mes: string; quantidade: number; ultimaCompraEm?: Date | null }>,
   find: vi.fn(),
   deleteMany: vi.fn(async () => ({ deletedCount: 0 })),
   insertMany: vi.fn(async () => []),
@@ -90,6 +90,28 @@ describe('API de entrada do histórico de compras', () => {
     })
     expect(result.criados).toBe(1)
   })
+
+  it('data da última compra (opcional): grava o dia à meia-noite UTC; sem a data, null; fora do mês ou futura é ignorada com o motivo', async () => {
+    const result = await applyExternalPurchases({
+      companyId: ctx.companyId,
+      source: API,
+      items: [
+        item({ ultimaCompra: '2026-09-23' }),
+        item({ mes: '2026-08' }),
+        item({ mes: '2026-07', ultimaCompra: '2026-08-02' }),
+        item({ mes: '2026-10', ultimaCompra: '2026-10-27' }),
+        item({ mes: '2026-06', ultimaCompra: '2026-06-31' }),
+        item({ mes: '2026-05', ultimaCompra: '23/05/2026' }),
+      ],
+      now: new Date('2026-10-26T12:00:00Z'),
+    })
+    expect(result.ignorados).toEqual({ [PURCHASE_REASONS.date]: 3, [PURCHASE_REASONS.invalid]: 1 })
+    expect(PURCHASE_REASONS.date).toBe('data da última compra fora do mês ou futura')
+    const [[docs]] = mocks.insertMany.mock.calls as unknown as [[Array<Record<string, unknown>>]]
+    expect(docs).toHaveLength(2)
+    expect(docs[0]).toMatchObject({ mes: '2026-09', ultimaCompraEm: new Date('2026-09-23T00:00:00Z') })
+    expect(docs[1]).toMatchObject({ mes: '2026-08', ultimaCompraEm: null })
+  })
 })
 
 describe('planilha do histórico de compras', () => {
@@ -113,6 +135,31 @@ describe('planilha do histórico de compras', () => {
     // A planilha substitui o mês inteiro da filial: compara pelo mês e filial, sem o cliente.
     const [[filter]] = mocks.find.mock.calls as unknown as [[{ $or: Array<Record<string, unknown>> }]]
     for (const group of filter.$or) expect(Object.keys(group).sort()).toEqual(['filialId', 'mes'])
+  })
+
+  it('data da última compra: opcional em dd/mm/aaaa, dentro do mês da linha; mudar só a data é atualização com a data anterior', async () => {
+    mocks.stored = [
+      { clientId: CLIENT, filialId: CASCAVEL, itemRef: '443664', mes: '2026-08', quantidade: 3, ultimaCompraEm: new Date('2026-08-10T00:00:00Z') },
+      { clientId: CLIENT, filialId: CASCAVEL, itemRef: '443664', mes: '2026-07', quantidade: 2, ultimaCompraEm: null },
+    ]
+    const preview = await validatePurchaseImport(ctx, [
+      sheet({ data_da_ultima_compra: '23/09/2026' }),
+      sheet({ mes: '08/2026', quantidade: '3', data_da_ultima_compra: '20/08/2026' }),
+      sheet({ mes: '07/2026', quantidade: '2' }),
+      sheet({ mes: '06/2026', data_da_ultima_compra: '31/06/2026' }),
+      sheet({ mes: '05/2026', data_da_ultima_compra: '02/06/2026' }),
+    ])
+    expect(preview.rows.map((row) => row.status)).toEqual(['nova', 'atualizacao', 'atualizacao', 'erro', 'erro'])
+    expect(preview.rows[0]!.dados).toMatchObject({ ultimaCompra: '23/09/2026' })
+    expect(preview.rows[1]!.dados.antes).toEqual({ ultimaCompra: '10/08/2026' })
+    expect(preview.rows[2]!.aviso).toBe('Mesma quantidade já gravada')
+    expect(preview.rows[3]!.motivo).toBe('Data da última compra inválida: use dd/mm/aaaa')
+    expect(preview.rows[4]!.motivo).toBe('Data da última compra fora do mês 05/2026')
+
+    await importPurchases(ctx, [sheet({ data_da_ultima_compra: '23/09/2026' }), sheet({ mes: '08/2026' })])
+    const [[docs]] = mocks.insertMany.mock.calls as unknown as [[Array<Record<string, unknown>>]]
+    expect(docs[0]).toMatchObject({ ultimaCompraEm: new Date('2026-09-23T00:00:00Z') })
+    expect(docs[1]).toMatchObject({ ultimaCompraEm: null })
   })
 
   it('confirmar grava só as válidas, substitui o mês de cada filial, audita e avisa em tempo real', async () => {

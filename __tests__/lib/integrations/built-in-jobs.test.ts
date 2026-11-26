@@ -18,12 +18,12 @@ describe('rotinas internas nos Crons salvos', () => {
     const byId = new Map(jobs.map((job) => [job.id, job]))
     // A virada de preço só avisa as telas: nasce ligada, à meia-noite.
     expect(byId.get('precos-virada-vigencia')).toMatchObject({ kind: 'internal', enabled: true, schedule: { type: 'daily', time: '00:00' } })
-    // Agente Garimpeiro: todo dia às 07:00; só classifica empresas com ele ligado.
-    expect(byId.get('garimpeiro-classificar')).toMatchObject({ kind: 'internal', enabled: true, schedule: { type: 'daily', time: '07:00' } })
+    // Agente Classificador: todo dia às 07:00; só classifica empresas com ele ligado.
+    expect(byId.get('classificador-classificar')).toMatchObject({ kind: 'internal', enabled: true, schedule: { type: 'daily', time: '07:00' } })
     // Carteira (issue #88): coberturas logo depois da meia-noite e Devolução ao Bolsão de madrugada, ligadas.
     expect(byId.get('carteira-coberturas')).toMatchObject({ kind: 'internal', enabled: true, schedule: { type: 'daily', time: '00:05' } })
     expect(byId.get('carteira-devolucao-bolsao')).toMatchObject({ kind: 'internal', enabled: true, schedule: { type: 'daily', time: '03:00' } })
-    // Importância do cliente (issue #87): todo dia depois do Garimpeiro, ligada.
+    // Importância do cliente (issue #87): todo dia depois do Classificador, ligada.
     expect(byId.get('carteira-importancia')).toMatchObject({ kind: 'internal', enabled: true, schedule: { type: 'daily', time: '06:30' } })
     // Resumo matinal (issue #90): a cada 5 min confere quem está no horário da empresa, ligada.
     expect(byId.get('resumo-matinal')).toMatchObject({ kind: 'internal', enabled: true, schedule: { type: 'interval', minutes: 5 } })

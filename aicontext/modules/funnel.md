@@ -669,7 +669,7 @@ há…" e a ordem padrão do Bolsão. "Pedir para minha carteira" não existe na
   filiais: {filial} ({n}), …" (`useQuoteStock`, `QuoteItemStockInfo`). Só aviso: salvar e enviar
   continuam liberados; PDF, prévia e mensagem não mostram estoque. Ver `stock.md`.
 
-## Compras pela conversão (Agente Garimpeiro)
+## Compras pela conversão (Agente Classificador)
 
 - converter grava os itens da cotação aceita como compras do cliente (`client_purchases`, origem
   `crm`);

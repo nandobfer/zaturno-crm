@@ -11,13 +11,15 @@ import { useMemo } from "react"
 import { useAiUsage } from "../../hooks/useAiUsage"
 import { useUsageKeyFilter } from "../../hooks/useUsageKeyFilter"
 import { formatUsageCost, formatUsageTokens, type AiUsageQuery } from "../../usage"
+import { AiCreditsSummary } from "./AiCreditsSummary"
 import { AiUsageTable } from "./AiUsageTable"
 import { UsageKeySelect } from "./UsageKeySelect"
 
-function costNote(provider: AiProviderId): string {
-    return provider === "jev"
-        ? "Entrada: US$ 0,042 por milhão de tokens; saída gratuita."
-        : "O provedor não informa custo: só os tokens são medidos."
+export function costNote(provider: AiProviderId): string {
+    const source = getAiProvider(provider).usageCost
+    if (source === "tariff") return "Entrada: US$ 0,042 por milhão de tokens; saída gratuita."
+    if (source === "reported") return `Custo informado pelo ${getAiProvider(provider).name} em cada chamada (preço real do modelo usado).`
+    return "O provedor não informa custo: só os tokens são medidos."
 }
 
 /**
@@ -31,9 +33,12 @@ export function AiUsageCard({ provider }: { provider: AiProviderId }) {
     const query = useMemo<AiUsageQuery | null>(() => (rangeQuery ? { ...rangeQuery, ...(keyFilter.queryKey ? { key: keyFilter.queryKey } : {}) } : null), [rangeQuery, keyFilter.queryKey])
     const usage = useAiUsage(provider, query)
     const data = usage.data
-    const name = getAiProvider(provider).name
+    const { name, usageCost } = getAiProvider(provider)
+    const missingCost = usageCost !== null && (data?.total.missingCostRequests ?? 0) > 0
 
     return (
+        <div className="space-y-4">
+        {provider === "vercel-gateway" && <AiCreditsSummary provider={provider} />}
         <UsagePanel
             title={`Consumo do ${name}`}
             description={`Registros retidos por ${AI_USAGE_RETENTION_DAYS} dias. ${costNote(provider)}`}
@@ -62,15 +67,16 @@ export function AiUsageCard({ provider }: { provider: AiProviderId }) {
                     <AiUsageTable title="Consumo por uso de IA" dimension="Uso de IA" rows={data.features} total={data.total} />
                     <AiUsageTable title="Consumo por empresa" dimension="Empresa" rows={data.companies} total={data.total} />
                     <AnimatePresence initial={false}>
-                        {(data.total.missingTokenRequests > 0 || (provider === "jev" && data.total.missingCostRequests > 0)) && (
+                        {(data.total.missingTokenRequests > 0 || missingCost) && (
                             <motion.p key="partial" role="note" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="text-xs text-muted-foreground">
                                 Totais parciais: {data.total.missingTokenRequests} registro(s) sem tokens totais
-                                {provider === "jev" ? ` e ${data.total.missingCostRequests} sem custo` : ""}. Métricas desconhecidas não são consideradas zero.
+                                {usageCost !== null ? ` e ${data.total.missingCostRequests} sem custo` : ""}. Métricas desconhecidas não são consideradas zero.
                             </motion.p>
                         )}
                     </AnimatePresence>
                 </div>
             )}
         </UsagePanel>
+        </div>
     )
 }

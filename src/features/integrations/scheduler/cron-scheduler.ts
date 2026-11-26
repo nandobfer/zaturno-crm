@@ -3,7 +3,7 @@ import { dbConnect } from "@/lib/db"
 import { CronJobState } from "@/lib/db/models/CronJobState"
 import {
     CONVERSATION_RESERVATION_JOB_ID,
-    GARIMPEIRO_JOB_ID,
+    CLASSIFICADOR_JOB_ID,
     HEALTH_CHECK_JOB_ID,
     MORNING_SUMMARY_JOB_ID,
     PORTFOLIO_COVERAGE_JOB_ID,
@@ -297,8 +297,8 @@ export function registerBuiltInJobs(): void {
         const { notifyPriceVigencia } = await import("@/features/products/services/price-vigencia-job")
         return notifyPriceVigencia()
     })
-    registerInternalJob(GARIMPEIRO_JOB_ID, async () => {
-        const { classifyAllCompanies } = await import("@/features/garimpeiro/services/classification-service")
+    registerInternalJob(CLASSIFICADOR_JOB_ID, async () => {
+        const { classifyAllCompanies } = await import("@/features/classificador/services/classification-service")
         return classifyAllCompanies()
     })
     registerInternalJob(PORTFOLIO_COVERAGE_JOB_ID, async () => {

@@ -11,7 +11,8 @@ import { AiProviderError } from "./errors"
 import { isCommandCodeReasoningLevel } from "./command-code-models"
 import { listJevModels } from "./jev"
 import { isOpencodeGoReasoningLevel, type OpencodeGoReasoningLevel } from "./opencode-go-models"
-import { GEMINI_THINKING_LEVELS, OPENAI_REASONING_EFFORTS, type AiModelDto, type AiProviderId, type AiTranscriptionProviderId } from "./providers"
+import { GEMINI_THINKING_LEVELS, OPENAI_REASONING_EFFORTS, type AiDedicatedTranscriptionProviderId, type AiModelDto, type AiProviderId } from "./providers"
+import { gatewayCostOf, isVercelGatewayReasoningLevel } from "./vercel-gateway-models"
 
 /**
  * Clientes dos provedores de IA — SOMENTE servidor. Catálogo de modelos pela REST de cada
@@ -91,6 +92,10 @@ export async function listProviderModels(providerId: AiProviderId, signal?: Abor
             const { listCommandCodeModels } = await import("./command-code")
             return listCommandCodeModels(signal)
         }
+        case "vercel-gateway": {
+            const { listVercelGatewayModels } = await import("./vercel-gateway")
+            return listVercelGatewayModels(signal)
+        }
         case "jev":
             return listJevModels(signal)
     }
@@ -99,8 +104,10 @@ export async function listProviderModels(providerId: AiProviderId, signal?: Abor
 export interface PreparedModel {
     model: LanguageModel
     providerOptions?: Record<string, Record<string, string | number | boolean | Record<string, string | number | boolean>>>
-    /** Esforço de raciocínio pela opção `reasoning` da AI SDK (OpenCode Go e Command Code). */
+    /** Esforço de raciocínio pela opção `reasoning` da AI SDK (OpenCode Go, Command Code e Vercel AI Gateway). */
     reasoning?: OpencodeGoReasoningLevel
+    /** Custo cobrado (USD) informado pelo provedor no resultado da geração (Vercel AI Gateway); `null` = sem custo informado. */
+    readCost?: (result: { steps?: readonly { providerMetadata?: Record<string, unknown> | undefined }[] }) => number | null
     /** Chave do chaveiro usada (`null` = chave do `.env`); o consumo é atribuído a ela. */
     apiKeyId: string | null
     dispose: () => Promise<void>
@@ -145,6 +152,11 @@ export async function prepareLanguageModel(providerId: AiProviderId, modelId: st
             const { model, apiKeyId } = await createCommandCodeModel(modelId, signal)
             return { model, reasoning: variant && isCommandCodeReasoningLevel(variant) ? variant : undefined, apiKeyId, dispose: noop }
         }
+        case "vercel-gateway": {
+            const { createVercelGatewayModel } = await import("./vercel-gateway")
+            const { model, apiKeyId } = await createVercelGatewayModel(modelId)
+            return { model, reasoning: variant && isVercelGatewayReasoningLevel(variant) ? variant : undefined, readCost: (result) => gatewayCostOf(result.steps), apiKeyId, dispose: noop }
+        }
         case "jev":
             throw new AiProviderError("O JEV decide de forma estruturada e não gera texto")
     }
@@ -152,7 +164,7 @@ export async function prepareLanguageModel(providerId: AiProviderId, modelId: st
 
 /** Modelo de transcrição (speech-to-text) da AI SDK, com as opções do idioma por provedor. */
 export async function prepareTranscriptionModel(
-    providerId: AiTranscriptionProviderId,
+    providerId: AiDedicatedTranscriptionProviderId,
     modelId: string,
     language: string,
 ): Promise<{ model: TranscriptionModel; providerOptions: Record<string, Record<string, string | string[]>>; apiKeyId: string | null }> {

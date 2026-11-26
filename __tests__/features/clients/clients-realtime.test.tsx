@@ -10,8 +10,8 @@ const mocks = vi.hoisted(() => ({ handlers: {} as Record<string, () => void> }))
 /** Cada hook assina o canal por conta própria: o evento chama todos os que o assinam. */
 const fire = (event: string) => mocks.handlers[event]!()
 vi.mock("@/features/company-plan/services/plan-limits", () => planLimitsMock())
-vi.mock('@/features/garimpeiro/hooks/useGarimpeiro', () => ({ useGarimpeiroStatus: () => ({ data: undefined }), useGarimpeiroRealtime: () => undefined }))
-vi.mock('@/features/garimpeiro/hooks/useClientGarimpeiro', () => ({ useClientGarimpeiro: () => ({ data: undefined }), useClassHistory: () => ({ data: [] }), useClassExplanation: () => ({ data: null }) }))
+vi.mock('@/features/classificador/hooks/useClassificador', () => ({ useClassificadorStatus: () => ({ data: undefined }), useClassificadorRealtime: () => undefined }))
+vi.mock('@/features/classificador/hooks/useClientClassificador', () => ({ useClientClassificador: () => ({ data: undefined }), useClassHistory: () => ({ data: [] }), useClassExplanation: () => ({ data: null }) }))
 vi.mock("@/lib/pusher/useCompanyRealtime", () => ({
     useCompanyRealtime: (handlers: Record<string, () => void>) => {
         for (const [event, handler] of Object.entries(handlers)) {

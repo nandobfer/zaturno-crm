@@ -122,10 +122,10 @@ Sobre `GET /api/{slug}/clients/bolsao` (`clients.md`, "Bolsão de clientes"):
 - Quando um cliente sai do Bolsão (assumido, atribuído), `client-bolsao-changed` refaz a lista.
 - "Pedir para minha carteira" e "Pedido por {nome} em análise": ver "Movimentação da carteira".
 
-## Agente Garimpeiro
+## Agente Classificador
 
-Com o Garimpeiro ligado, cada cliente mostra o selo da classe e a carteira ganha os filtros Classe e
-Recompra na URL (`classe`, `recompra`). Ver `garimpeiro.md`.
+Com o Classificador ligado, cada cliente mostra o selo da classe e a carteira ganha os filtros Classe e
+Recompra na URL (`classe`, `recompra`). Ver `classificador.md`.
 
 ## Permissões
 

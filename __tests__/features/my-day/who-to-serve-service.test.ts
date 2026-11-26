@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   requireCompany: vi.fn(),
   clients: [] as Array<Record<string, unknown>>,
   overdue: [] as Array<import('mongoose').Types.ObjectId>,
-  garimpeiro: null as null | { classes: unknown[] },
+  classificador: null as null | { classes: unknown[] },
   campaigns: [] as Array<Record<string, unknown>>,
   recipients: [] as Array<Record<string, unknown>>,
 }))
@@ -44,7 +44,7 @@ vi.mock('@/features/clients/services/purchase-status-service', async (importOrig
   ...(await importOriginal<typeof import('@/features/clients/services/purchase-status-service')>()),
   getPurchaseRules: async () => ({ empresa: { ativoMeses: 6, inativoMeses: 12 }, filiais: new Map() }),
 }))
-vi.mock('@/features/garimpeiro/services/settings-store', () => ({ activeGarimpeiro: async () => mocks.garimpeiro }))
+vi.mock('@/features/classificador/services/settings-store', () => ({ activeClassificador: async () => mocks.classificador }))
 vi.mock('@/features/portfolios/services/settings-service', () => ({ getReturnSettings: async () => ({ ativa: true, diasSemContato: 90, diasAviso: 15 }) }))
 vi.mock('@/features/agenda/services/client-next-step', () => ({ clientsWithOverdueTasks: async () => mocks.overdue }))
 
@@ -70,7 +70,7 @@ function client(razaoSocial: string, overrides: Record<string, unknown> = {}) {
     importancia: { nivel: 'media', ordem: 1, faturamento12m: 1000 },
     frequenciaCompra12mDias: null,
     frequenciaCompra24mDias: null,
-    garimpeiro: null,
+    classificador: null,
     ...overrides,
   }
   mocks.clients.push(row)
@@ -81,7 +81,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.clients = []
   mocks.overdue = []
-  mocks.garimpeiro = null
+  mocks.classificador = null
   mocks.campaigns = []
   mocks.recipients = []
 })
@@ -105,7 +105,7 @@ describe('Quem atender hoje (issue #90)', () => {
     expect(result.itens[2]!.motivos).toEqual([{ tipo: 'volta_ao_bolsao', dias: 10 }])
   })
 
-  it('Momento de recompra pelo ritmo de compra, mesmo com o Garimpeiro desligado', async () => {
+  it('Momento de recompra pelo ritmo de compra, mesmo com o Classificador desligado', async () => {
     client('No prazo', { ultimaCompraEm: daysAgo(30), frequenciaCompra12mDias: 30 })
     client('Pelo ritmo de 24 meses', { ultimaCompraEm: daysAgo(55), frequenciaCompra24mDias: 60 })
     client('Cedo demais', { ultimaCompraEm: daysAgo(10), frequenciaCompra12mDias: 30 })
@@ -117,15 +117,15 @@ describe('Quem atender hoje (issue #90)', () => {
     ])
   })
 
-  it('com o Garimpeiro ligado: o rótulo dele também vale como recompra e entra "Indicado pelo Garimpeiro"', async () => {
-    client('Recompra', { garimpeiro: { recompra: 'momento' } })
+  it('com o Classificador ligado: o rótulo dele também vale como recompra e entra "Indicado pelo Classificador"', async () => {
+    client('Recompra', { classificador: { recompra: 'momento' } })
     const indicado = client('Indicado')
     mocks.campaigns = [{ _id: new Types.ObjectId(), companyId: new Types.ObjectId(IDS.companyA), status: 'em_disparo' }]
-    mocks.recipients = [{ companyId: new Types.ObjectId(IDS.companyA), campaignId: mocks.campaigns[0]!._id, clientId: indicado._id, status: 'enviado', garimpeiro: { motivo: 'familia' } }]
+    mocks.recipients = [{ companyId: new Types.ObjectId(IDS.companyA), campaignId: mocks.campaigns[0]!._id, clientId: indicado._id, status: 'enviado', classificador: { motivo: 'familia' } }]
     expect((await listWhoToServe(companyCtx(['vendedor']), NOW)).total).toBe(0)
-    mocks.garimpeiro = { classes: [] }
+    mocks.classificador = { classes: [] }
     const result = await listWhoToServe(companyCtx(['vendedor']), NOW)
-    expect(Object.fromEntries(result.itens.map((item) => [item.razaoSocial, item.motivos.map((reason) => reason.tipo)]))).toEqual({ Recompra: ['momento_recompra'], Indicado: ['indicado_garimpeiro'] })
+    expect(Object.fromEntries(result.itens.map((item) => [item.razaoSocial, item.motivos.map((reason) => reason.tipo)]))).toEqual({ Recompra: ['momento_recompra'], Indicado: ['indicado_classificador'] })
   })
 
   it('carteira grande: os mais prioritários entram mesmo além do limite de leitura', async () => {

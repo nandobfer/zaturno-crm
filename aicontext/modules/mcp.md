@@ -228,13 +228,13 @@ configurável".
 | `clientes_painel_credito` | leitura | `clients.credit.view` | `GET /api/{slug}/clients/{id}/paineis/credito` |
 | `clientes_painel_frota` | leitura | `clients.view` | `GET /api/{slug}/clients/{id}/paineis/frota` |
 | `clientes_documentos` | leitura | `proposals.view`, `quotes.view` | `GET /api/{slug}/clients/{id}/documents` |
-| `clientes_garimpeiro` | leitura | `clients.view` | `GET /api/{slug}/clients/{id}/garimpeiro` |
+| `clientes_classificador` | leitura | `clients.view` | `GET /api/{slug}/clients/{id}/classificador` |
 
 ### Carteiras (`carteiras`)
 
 | Ferramenta | Risco | Permissão (qualquer uma) | Rota espelhada |
 |---|---|---|---|
-| `carteiras_clientes_listar` | leitura | `portfolios.view` | `GET /api/{slug}/portfolios/clients` |
+| `carteiras_clientes_listar` | leitura | `portfolios.view` | `GET /api/{slug}/portfolios/clients` (filtros da tela, inclusive "Comprou o produto": `produtos` + `meses` 3/6/12/24, devolvendo `compraProduto` e `historicoCompras`) |
 | `carteiras_vendedores` | leitura | `portfolios.view` | `GET /api/{slug}/portfolios/sellers` |
 | `carteiras_pendencias` | leitura | `portfolios.view` | `GET /api/{slug}/portfolios/pending` |
 | `carteiras_coberturas_listar` | leitura | `portfolios.view` | `GET /api/{slug}/portfolios/coverages` |
@@ -335,13 +335,13 @@ configurável".
 | `atendimento_conversa_reset_opcoes` | leitura | `conversations.reset` | `GET /api/{slug}/contacts/{contactId}/conversation/reset` (ZC-42: se é preciso escolher o número, os números em que o contato tem conversa + "todos" e quantas memórias ele tem; lida antes do reset) |
 | `atendimento_conversa_resetar` | **destrutiva** (`confirmar: true`) | `conversations.reset` | `POST /api/{slug}/contacts/{contactId}/conversation/reset` com `{ contactId, numero?, apagarMemorias? }` (ZC-42: apaga mensagens, pílulas, sessões e arquivos das conversas do contato — de todos os números ou do escolhido — e as memórias do Agente Atendente quando é o último número com histórico ou a pessoa escolhe; 422 `WHATSAPP_NUMBER_REQUIRED`/`MEMORY_CHOICE_REQUIRED`; ver `conversations.md`) |
 
-### Agente Garimpeiro (`garimpeiro`)
+### Agente Classificador (`classificador`)
 
 | Ferramenta | Risco | Permissão (qualquer uma) | Rota espelhada |
 |---|---|---|---|
-| `garimpeiro_oportunidades` | leitura | `garimpeiro.opportunities` | `GET /api/{slug}/garimpeiro/opportunities` |
-| `garimpeiro_resultados` | leitura | `garimpeiro.results` | `GET /api/{slug}/garimpeiro/results` |
-| `garimpeiro_status` | leitura | só o token | `GET /api/{slug}/garimpeiro/status` |
+| `classificador_oportunidades` | leitura | `classificador.opportunities` | `GET /api/{slug}/classificador/opportunities` |
+| `classificador_resultados` | leitura | `classificador.results` | `GET /api/{slug}/classificador/results` |
+| `classificador_status` | leitura | só o token | `GET /api/{slug}/classificador/status` |
 
 ### Campanhas (`campanhas`)
 
@@ -385,7 +385,7 @@ configurável".
 |---|---|---|---|
 | `produtos_listar` | leitura | `products.view` | `GET /api/{slug}/products` |
 | `produtos_detalhar` | leitura | `products.view` | `GET /api/{slug}/products/{id}` |
-| `produtos_opcoes` | leitura | `products.view`, `offers.view` | `GET /api/{slug}/products/options` |
+| `produtos_opcoes` | leitura | `products.view`, `offers.view`, `portfolios.view` (filtro "Comprou o produto" das carteiras) | `GET /api/{slug}/products/options` |
 | `produtos_campos_personalizados` | leitura | `products.view` | `GET /api/{slug}/products/custom-fields` |
 | `produtos_criar` | escrita | `products.edit` | `POST /api/{slug}/products` |
 | `produtos_editar` | escrita | `products.edit` | `PUT /api/{slug}/products/{id}` |
@@ -513,9 +513,9 @@ modelo a ler antes, propor a mudança e confirmar com a pessoa, citando a aba da
 | `agente_vendedor_documentos_listar` · `_documento_editar` · `_documento_reprocessar` · `_documento_excluir` | leitura · escrita · escrita · **destrutiva** | `sales_agent.configure` | `…/sales-agent/knowledge/**` (upload só pela tela) |
 | `agente_vendedor_memorias_listar` · `_criar` · `_editar` · `agente_vendedor_memoria_excluir` | leitura · escrita · escrita · **destrutiva** | `sales_agent.configure` | `…/sales-agent/memories/**` (50 por escopo, 409 `MEMORY_LIMIT`) |
 | `agente_vendedor_memorias_globais_listar` · `_criar` · `_editar` · `agente_vendedor_memoria_global_excluir` | leitura · escrita · escrita · **destrutiva** | `integrations.ai.view`/`.edit` **e** perfil sem restrição de empresa (`companyAccess: "all"`) | `custom` → `agent-memory-service` no escopo global (o mesmo de `/api/ai/memories`) |
-| `garimpeiro_config_ler` · `garimpeiro_config_salvar` | leitura · escrita | `garimpeiro.configure` | `GET/PATCH …/settings/garimpeiro` (`CLASS_IN_USE` → repetir com `removerFiltroCampanhas: true`) |
-| `garimpeiro_situacao_alterar` | **destrutiva** | `garimpeiro.configure` | `POST …/garimpeiro/toggle` |
-| `garimpeiro_afinidades_listar` · `_afinidade_criar` · `_afinidade_editar` · `_afinidade_excluir` | leitura · escrita · escrita · **destrutiva** | `garimpeiro.configure` | `…/garimpeiro/affinities/**` |
+| `classificador_config_ler` · `classificador_config_salvar` | leitura · escrita | `classificador.configure` | `GET/PATCH …/settings/classificador` (`CLASS_IN_USE` → repetir com `removerFiltroCampanhas: true`) |
+| `classificador_situacao_alterar` | **destrutiva** | `classificador.configure` | `POST …/classificador/toggle` |
+| `classificador_afinidades_listar` · `_afinidade_criar` · `_afinidade_editar` · `_afinidade_excluir` | leitura · escrita · escrita · **destrutiva** | `classificador.configure` | `…/classificador/affinities/**` |
 | `agente_assistente_config_ler` | leitura | `integrations.ai.view` | `custom` → `loadAiFeature("assistant")`: nome, cor, ligado e, só para consulta, ferramentas desligadas e ajustes de confirmação (nunca provedor, modelo nem instruções) |
 | `agente_assistente_config_salvar` | escrita | `integrations.ai.edit` | `custom` → `saveAiFeature("assistant")` com entrada estrita `{ displayName?, fabColor? }` |
 
@@ -528,7 +528,7 @@ modelo, instruções e skills continuam só na tela: o agente não afrouxa a pr�
 guarda argumentos. A mensagem em que a pessoa cola o segredo continua no histórico da conversa (risco aceito pelo dono).
 
 Fora das escritas, de propósito: tokens da API de entrada (criam acesso), uploads (logo, capa, mídia de template, imagem
-de proposta, documento do agente), simular e sugestões de IA do Agente Vendedor e do Garimpeiro (custo de IA), e as
+de proposta, documento do agente), simular e sugestões de IA do Agente Vendedor e do Classificador (custo de IA), e as
 integrações da plataforma (termos, planos, Landing Page), que não são da empresa.
 
 ### Empresas e filiais (`empresas`)

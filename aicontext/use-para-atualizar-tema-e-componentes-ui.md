@@ -512,7 +512,7 @@ não são usados: não têm barra neutra separada do menu, trilho de ícones nem
 
 - **Áreas** (`COMPANY_AREAS` + `area` de cada seção em `navigation.ts`): Vendas (Meu dia, Dashboard,
   Minha carteira, Tarefas, Agenda, Funil, Visitas, Atendimento) · Marketing (Campanhas, Ofertas e a seção Agente
-  Garimpeiro) · Gestão (Carteiras) · Cadastros (Produtos, Estoque, Clientes) · Empresa (Configurações).
+  Classificador) · Gestão (Carteiras) · Cadastros (Produtos, Estoque, Clientes) · Empresa (Configurações).
   Seletor no topo (`SidebarAreaSwitcher`: barra de botões com `aria-pressed`, setas/Home/End): mostra só as seções da área; some
   com menos de duas áreas visíveis (`visibleAreas`); a área da página aberta fica selecionada; escolher
   outra só troca o menu (lembrada em `crm-sidebar-area-{parte}`). Expandido: "ÁREA", os ícones de

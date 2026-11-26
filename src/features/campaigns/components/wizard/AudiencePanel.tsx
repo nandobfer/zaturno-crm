@@ -11,7 +11,7 @@ import { EXCLUSION_ORDER, type AppliedFilterKey, type ExclusionReason } from "..
 import type { FilterTextOptions } from "../../utils/segment-filters"
 import type { SegmentInput } from "../../schemas"
 import type { AudiencePreviewDto } from "../../types"
-import { IndicatedPanel } from "@/features/garimpeiro/components/campaign/IndicatedPanel"
+import { IndicatedPanel } from "@/features/classificador/components/campaign/IndicatedPanel"
 import { AppliedFilters } from "./audience/AppliedFilters"
 import { SituationBreakdown } from "./audience/SituationBreakdown"
 
@@ -45,7 +45,7 @@ interface AudiencePanelProps {
     onWarmClients?: () => void
     /** Público restrito a uma lista importada: mostra o degrau "Fora da lista importada". */
     hasList?: boolean
-    /** A campanha tem oferta ou produtos (indicados do Agente Garimpeiro). */
+    /** A campanha tem oferta ou produtos (indicados do Agente Classificador). */
     hasProducts?: boolean
 }
 
@@ -114,7 +114,7 @@ export function AudiencePanel({ data, loading, fetching, error, onRetry, badge, 
             ) : (
                 <>
                     <AudienceBody data={data} filtros={filtros} onRemoveFilter={onRemoveFilter} names={names} onOpenClients={onOpenClients} onWarmClients={onWarmClients} hasList={hasList} />
-                    {data.garimpeiro && <IndicatedPanel data={data.garimpeiro} hasProducts={hasProducts} />}
+                    {data.classificador && <IndicatedPanel data={data.classificador} hasProducts={hasProducts} />}
                 </>
             )}
         </section>

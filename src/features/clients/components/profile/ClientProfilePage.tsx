@@ -11,7 +11,7 @@ import { ClientSourcePanels } from "../source-panels/ClientSourcePanels"
 import { PurchaseStatusBadge } from "../PurchaseStatusBadge"
 import { ClientImportanceFacts } from "@/features/client-importance/components/ClientImportanceFacts"
 import { PurchaseTags } from "../PurchaseTags"
-import { ClientGarimpeiroFacts } from "@/features/garimpeiro/components/client/ClientGarimpeiroFacts"
+import { ClientClassificadorFacts } from "@/features/classificador/components/client/ClientClassificadorFacts"
 import { Button } from "@/components/zaturno/button"
 import { ClientBranchButton, ClientBranchField } from "../ClientBranchField"
 import { ClientHistoryDialog } from "../ClientHistoryDialog"
@@ -91,7 +91,7 @@ export function ClientProfilePage({ clientId, backSearch }: { clientId: string; 
                             </Button>
                         </div>
                         <ClientImportanceFacts importancia={client.importancia} ultimaCompraEm={client.ultimaCompraEm} className="pt-1" />
-                        <ClientGarimpeiroFacts clientId={client.id} clientName={client.razaoSocial} className="pt-1" />
+                        <ClientClassificadorFacts clientId={client.id} clientName={client.razaoSocial} className="pt-1" />
                         <ClientHistoryDialog clientId={client.id} clientName={client.razaoSocial} open={historyOpen} onOpenChange={setHistoryOpen} />
                     </header>
                     <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">

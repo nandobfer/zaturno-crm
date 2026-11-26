@@ -16,7 +16,7 @@ vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
 vi.mock('@/lib/ai/generate', () => ({ generateAi: mocks.generateAi }))
 vi.mock('@/features/ai/server/settings', () => ({
-  loadAiFeature: vi.fn(async () => ({ settings: { enabled: true, provider: 'gemini', model: 'm', variant: null, temperature: null, maxOutputTokens: null, fallback: null, instructions: 'x', timeoutSeconds: 60 } })),
+  loadAiFeature: vi.fn(async () => ({ settings: { enabled: true, provider: 'gemini', model: 'm', variant: null, temperature: null, maxOutputTokens: null, fallbacks: [], instructions: 'x', timeoutSeconds: 60 } })),
   availabilityOf: vi.fn(async () => ({ available: true, reason: null })),
 }))
 vi.mock('@/features/sales-agent/services/settings-service', () => ({ loadSalesAgentSettings: vi.fn(async () => ({ config: { conhecimento: { familiaAtributo: null } } })) }))

@@ -4,14 +4,14 @@ Página `/[slug]/configuracoes` (menu **Configurações**, último item da empre
 abas copiado das abas de Fretes do Smart Desk (`FreightList`), usando a cor primária da empresa.
 Cada aba aparece por permissão: **WhatsApp** (primeira, quando visível), **Fontes de dados**,
 **Ficha do cliente**, **Produtos**, **Dashboards**, **Metas**, **Públicos prontos**, **Alertas**,
-**Carteira**, **Vendas**, **Agente Atendente** e **Agente Garimpeiro**. Troca de aba com
+**Carteira**, **Vendas**, **Agente Atendente** e **Agente Classificador**. Troca de aba com
 `AnimatePresence mode="wait"` + `tabMotionProps`.
 
 **Cada aba — e cada sub-aba — é um segmento do caminho** (ZC-27, ver
 [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md)): `/[slug]/configuracoes/<aba>` e
 `/[slug]/configuracoes/<aba>/<secao>`. As abas vivem em `tabs.ts` (`SETTINGS_TABS`,
 `WHATSAPP_SETTINGS_TABS`, `CLIENT_PROFILE_TABS`, `PRODUCT_SETTINGS_TABS`,
-`SALES_AGENT_SETTINGS_TABS`, `GARIMPEIRO_SETTINGS_TABS`, `SETTINGS_SUB_TABS`, `settingsPath`), lidas
+`SALES_AGENT_SETTINGS_TABS`, `CLASSIFICADOR_SETTINGS_TABS`, `SETTINGS_SUB_TABS`, `settingsPath`), lidas
 pela tela e pelo catálogo de guias. O caminho-base, a aba desconhecida, a aba sem permissão e o
 endereço antigo `?secao=<aba>` redirecionam para a primeira aba visível (ou a aba pedida). Trocar de
 aba muda a URL e o histórico sem remontar a tela; as sub-abas também têm endereço e o guia da aba
@@ -245,10 +245,10 @@ pede "Descartar as alterações?" (Descartar | Continuar editando). Na aba Conhe
 produto (com `settings.products.manage`), criar famílias e escrever ou excluir fichas. Regras em
 `modules/sales-agent.md`.
 
-## Aba Agente Garimpeiro
+## Aba Agente Classificador
 
-Aba "Agente Garimpeiro" (`garimpeiro.configure`), com o interruptor e as abas Sinais e pesos,
-Classes, Recompra e Indicação, mais a prévia antes de salvar. Ver `garimpeiro.md`.
+Aba "Agente Classificador" (`classificador.configure`), com o interruptor e as abas Sinais e pesos,
+Classes, Recompra e Indicação, mais a prévia antes de salvar. Ver `classificador.md`.
 
 ## APIs (todas via `withCompanyRoute`: 401 → 404 genérica → 403)
 

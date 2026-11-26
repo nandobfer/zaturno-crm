@@ -1,10 +1,10 @@
 import { z } from "zod"
 import { alertListQuerySchema, ignoreAlertSchema } from "@/features/alerts/schemas"
 import { visitQuerySchema } from "@/features/visits/schemas"
-import { opportunitiesQuerySchema, resultsQuerySchema } from "@/features/garimpeiro/schemas"
+import { opportunitiesQuerySchema, resultsQuerySchema } from "@/features/classificador/schemas"
 import { objectIdParam, routeTool, shapeOf, type McpToolDef } from "./define"
 
-/** Alertas (`alerts.*`), Visitas (`visits.*`, só leitura) e Agente Garimpeiro (`garimpeiro.*`). */
+/** Alertas (`alerts.*`), Visitas (`visits.*`, só leitura) e Agente Classificador (`classificador.*`). */
 
 const alertId = { id: objectIdParam("Id do alerta") }
 
@@ -123,41 +123,41 @@ export const visitasTools: McpToolDef[] = [
     }),
 ]
 
-export const garimpeiroTools: McpToolDef[] = [
+export const classificadorTools: McpToolDef[] = [
     routeTool({
-        name: "garimpeiro_oportunidades",
-        title: "Oportunidades do Garimpeiro",
+        name: "classificador_oportunidades",
+        title: "Oportunidades do Classificador",
         description: "Clientes no momento de recompra ou atrasados (filiais do escopo), por classe[], recompra[] (momento, atrasado), filial[] e vendedor[], com paginação offset/limit.",
-        dominio: "garimpeiro",
+        dominio: "classificador",
         risco: "read",
-        permissoes: ["garimpeiro.opportunities"],
+        permissoes: ["classificador.opportunities"],
         input: z.object(shapeOf(opportunitiesQuerySchema)),
         method: "GET",
-        path: "/[slug]/garimpeiro/opportunities",
-        load: () => import("@/app/api/[slug]/garimpeiro/opportunities/route"),
+        path: "/[slug]/classificador/opportunities",
+        load: () => import("@/app/api/[slug]/classificador/opportunities/route"),
     }),
     routeTool({
-        name: "garimpeiro_resultados",
+        name: "classificador_resultados",
         title: "Resultado das indicações",
-        description: "Taxa de resposta dos clientes indicados pelo Garimpeiro × não indicados (filiais do escopo), por período (de/ate AAAA-MM-DD; sem período, últimos 90 dias), campanha[], motivo[] e classe[].",
-        dominio: "garimpeiro",
+        description: "Taxa de resposta dos clientes indicados pelo Classificador × não indicados (filiais do escopo), por período (de/ate AAAA-MM-DD; sem período, últimos 90 dias), campanha[], motivo[] e classe[].",
+        dominio: "classificador",
         risco: "read",
-        permissoes: ["garimpeiro.results"],
+        permissoes: ["classificador.results"],
         input: z.object(shapeOf(resultsQuerySchema)),
         method: "GET",
-        path: "/[slug]/garimpeiro/results",
-        load: () => import("@/app/api/[slug]/garimpeiro/results/route"),
+        path: "/[slug]/classificador/results",
+        load: () => import("@/app/api/[slug]/classificador/results/route"),
     }),
     routeTool({
-        name: "garimpeiro_status",
-        title: "Status do Garimpeiro",
-        description: "Se o Agente Garimpeiro está ligado na empresa, as classes e os pares ativos (só exige acesso à empresa).",
-        dominio: "garimpeiro",
+        name: "classificador_status",
+        title: "Status do Classificador",
+        description: "Se o Agente Classificador está ligado na empresa, as classes e os pares ativos (só exige acesso à empresa).",
+        dominio: "classificador",
         risco: "read",
         permissoes: [],
         input: z.object({}),
         method: "GET",
-        path: "/[slug]/garimpeiro/status",
-        load: () => import("@/app/api/[slug]/garimpeiro/status/route"),
+        path: "/[slug]/classificador/status",
+        load: () => import("@/app/api/[slug]/classificador/status/route"),
     }),
 ]

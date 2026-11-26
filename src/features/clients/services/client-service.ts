@@ -36,9 +36,9 @@ import { getVisibleCustomFields } from "@/features/custom-fields/services/custom
 import { decodeFieldFilter, fieldFilterQuery, isActiveFilter } from "@/features/custom-fields/filters"
 import type { CustomFieldValues } from "@/features/custom-fields/types"
 import { contactConversationIds } from "@/features/conversations/services/conversation-preview"
-import { activeGarimpeiro, type LoadedGarimpeiro } from "@/features/garimpeiro/services/settings-store"
-import { badgeOf, classFilter, repurchaseFilter } from "@/features/garimpeiro/utils/client-garimpeiro"
-import type { GarimpeiroClassDto } from "@/features/garimpeiro/types"
+import { activeClassificador, type LoadedClassificador } from "@/features/classificador/services/settings-store"
+import { badgeOf, classFilter, repurchaseFilter } from "@/features/classificador/utils/client-classificador"
+import type { ClassificadorClassDto } from "@/features/classificador/types"
 import { importanceFilter, importanceOf } from "@/features/client-importance/utils/importance"
 
 /**
@@ -72,8 +72,8 @@ export interface NameMaps {
     principals: Map<string, IContact>
     purchase: PurchaseRules
     profile: PurchaseProfile
-    /** Classes do Agente Garimpeiro quando ligado (`null` = desligado: sem selo nem filtros). */
-    garimpeiro: GarimpeiroClassDto[] | null
+    /** Classes do Agente Classificador quando ligado (`null` = desligado: sem selo nem filtros). */
+    classificador: ClassificadorClassDto[] | null
 }
 
 export function toListItem(client: IClient, maps: NameMaps, columns: readonly string[] = []): ClientListItemDto {
@@ -108,7 +108,7 @@ export function toListItem(client: IClient, maps: NameMaps, columns: readonly st
             client.externo && maps.owner && String(client.externo.fonteId) === maps.owner.id
                 ? { fonte: maps.owner.nome, sincronizadoEm: new Date(client.externo.sincronizadoEm).toISOString() }
                 : null,
-        garimpeiro: maps.garimpeiro ? badgeOf(client.garimpeiro, maps.garimpeiro) : null,
+        classificador: maps.classificador ? badgeOf(client.classificador, maps.classificador) : null,
         importancia: importanceOf(client.importancia),
     }
 }
@@ -122,7 +122,7 @@ function toAddress(endereco: IClient["endereco"]): ClientAddressDto | null {
     return { logradouro: endereco.logradouro, complemento: endereco.complemento ?? "", bairro: endereco.bairro ?? "", cep: endereco.cep ?? "" }
 }
 
-export async function nameMaps(companyId: string, clients: IClient[], purchaseRules?: PurchaseRules, purchaseProfile?: PurchaseProfile, garimpeiro?: LoadedGarimpeiro | null): Promise<NameMaps> {
+export async function nameMaps(companyId: string, clients: IClient[], purchaseRules?: PurchaseRules, purchaseProfile?: PurchaseProfile, classificador?: LoadedClassificador | null): Promise<NameMaps> {
     const ids = clients.map((client) => client._id)
     const [branches, sellers, principals, owner, purchase, profile, active] = await Promise.all([
         Branch.find({ companyId }).select("_id nome").lean(),
@@ -131,10 +131,10 @@ export async function nameMaps(companyId: string, clients: IClient[], purchaseRu
         clients.some((client) => client.externo) ? getEntitySource(companyId, "clientes") : null,
         purchaseRules ?? getPurchaseRules(companyId),
         purchaseProfile ?? getPurchaseProfile(companyId),
-        garimpeiro !== undefined ? garimpeiro : activeGarimpeiro(companyId),
+        classificador !== undefined ? classificador : activeClassificador(companyId),
     ])
     return {
-        garimpeiro: active?.classes ?? null,
+        classificador: active?.classes ?? null,
         branches: new Map(branches.map((branch) => [String(branch._id), branch.nome])),
         owner: owner ? { id: owner.id, nome: owner.nome } : null,
         sellers,
@@ -165,7 +165,7 @@ export interface ClientListFilter {
     purchase: PurchaseRules
     profile: PurchaseProfile
     fields: Awaited<ReturnType<typeof getVisibleCustomFields>>
-    garimpeiro: LoadedGarimpeiro | null
+    classificador: LoadedClassificador | null
     faixaEmRisco: boolean
     tagsAtivas: (typeof PURCHASE_TAGS)[number][]
 }
@@ -212,20 +212,20 @@ export async function buildClientListFilter(ctx: CompanyContext, query: ClientLi
     // Importância do cliente (issue #87): várias juntas trazem quem tem qualquer uma.
     const byImportance = importanceFilter(query.importancia)
     if (byImportance) and.push(byImportance)
-    // Agente Garimpeiro: classe e recompra só filtram com ele ligado (link antigo com ele desligado é ignorado).
-    const garimpeiro = await activeGarimpeiro(ctx.companyId)
-    if (garimpeiro) {
-        const byClass = query.classe?.length ? classFilter(query.classe, new Set(garimpeiro.classes.map((item) => item.id))) : null
+    // Agente Classificador: classe e recompra só filtram com ele ligado (link antigo com ele desligado é ignorado).
+    const classificador = await activeClassificador(ctx.companyId)
+    if (classificador) {
+        const byClass = query.classe?.length ? classFilter(query.classe, new Set(classificador.classes.map((item) => item.id))) : null
         const byRepurchase = repurchaseFilter(query.recompra ?? [])
         if (byClass) and.push(byClass)
         if (byRepurchase) and.push(byRepurchase)
     }
-    return { filter: and.length === 1 ? base : { $and: and }, purchase, profile, fields, garimpeiro, faixaEmRisco, tagsAtivas }
+    return { filter: and.length === 1 ? base : { $and: and }, purchase, profile, fields, classificador, faixaEmRisco, tagsAtivas }
 }
 
 export async function listClients(ctx: CompanyContext, query: ClientListQuery): Promise<ClientListResponse> {
     await dbConnect()
-    const { filter, purchase, profile, fields, garimpeiro, faixaEmRisco, tagsAtivas } = await buildClientListFilter(ctx, query)
+    const { filter, purchase, profile, fields, classificador, faixaEmRisco, tagsAtivas } = await buildClientListFilter(ctx, query)
     const columns = fields.filter((def) => def.usos.lista).map((def) => def.chave)
     const cursor = decodeCursor(query.cursor)
     const page = cursor
@@ -240,7 +240,7 @@ export async function listClients(ctx: CompanyContext, query: ClientListQuery): 
     const sync = source ? await getSyncState(source.id, "clientes") : null
     const hasMore = rows.length > query.limit
     const items = (hasMore ? rows.slice(0, query.limit) : rows) as IClient[]
-    const maps = await nameMaps(ctx.companyId, items, purchase, profile, garimpeiro)
+    const maps = await nameMaps(ctx.companyId, items, purchase, profile, classificador)
     return {
         items: items.map((client) => toListItem(client, maps, columns)),
         nextCursor: hasMore ? encodeCursor(items[items.length - 1]!) : null,

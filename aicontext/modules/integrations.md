@@ -635,11 +635,11 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   `/api/entrada/v1/{slug}/…`, na mesma OpenAPI da API do CRM. Os tokens são da EMPRESA (gerados em
   Configurações › Fontes de dados), não da integração. Ver `modules/data-sources.md`, "API de entrada".
 
-### Rotina do Agente Garimpeiro
+### Rotina do Agente Classificador
 
-`garimpeiro-classificar` (interna, diária às 07:00, ligada): classifica a base das empresas com o
-Agente Garimpeiro ligado (`classifyAllCompanies`). Usa o mesmo motor no Docker (`instrumentation.ts`)
-e na Vercel (tick do Vercel Cron). O Garimpeiro lê só as compras guardadas (`client_purchases`).
+`classificador-classificar` (interna, diária às 07:00, ligada): classifica a base das empresas com o
+Agente Classificador ligado (`classifyAllCompanies`). Usa o mesmo motor no Docker (`instrumentation.ts`)
+e na Vercel (tick do Vercel Cron). O Classificador lê só as compras guardadas (`client_purchases`).
 
 ### Rotinas da carteira
 
@@ -651,7 +651,7 @@ e na Vercel (tick do Vercel Cron). O Garimpeiro lê só as compras guardadas (`c
   (`runReturnToBolsao`, em lotes com orçamento de tempo; o que sobra continua na próxima execução).
 - `carteira-importancia` (interna, diária às 06:30, ligada): faturamento de 12 meses e
   Importância dos clientes de todas as empresas ativas (`recalculateAllCompanies`), depois do
-  Garimpeiro.
+  Classificador.
 - `resumo-matinal` (interna, a cada 5 min, ligada): envia o resumo matinal das empresas que
   estão no horário configurado (até 2 h depois), uma vez por vendedor e dia (`runMorningSummaries`).
 - `conversa-reserva-vencida` (interna, a cada 5 min, ligada): manda ao Bolsão as conversas de

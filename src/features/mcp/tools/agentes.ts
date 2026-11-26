@@ -3,13 +3,13 @@ import type { AuthContext } from "@/lib/auth/context"
 import type { PermissionKey } from "@/lib/permissions/catalog"
 import { memoryInputSchema } from "@/features/ai/schemas"
 import { cardInputSchema, salesAgentSectionSchema, toggleSchema as salesAgentToggleSchema } from "@/features/sales-agent/schemas"
-import { affinityInputSchema, affinityPatchSchema, settingsPatchSchema, toggleSchema as garimpeiroToggleSchema } from "@/features/garimpeiro/schemas"
+import { affinityInputSchema, affinityPatchSchema, settingsPatchSchema, toggleSchema as classificadorToggleSchema } from "@/features/classificador/schemas"
 import { ASSISTANT_FAB_COLORS, ASSISTANT_NAME_MAX } from "@/features/assistant/constants"
 import { customTool, McpToolError, objectIdParam, routeTool, shapeOf, type McpToolDef } from "./define"
 
 /**
- * Configuração dos agentes (ZC-28): Agente Vendedor e Agente Garimpeiro da empresa (espelham
- * `/api/{slug}/settings/sales-agent/**` e `/api/{slug}/settings/garimpeiro/**`), as memórias globais do Agente Vendedor e o
+ * Configuração dos agentes (ZC-28): Agente Vendedor e Agente Classificador da empresa (espelham
+ * `/api/{slug}/settings/sales-agent/**` e `/api/{slug}/settings/classificador/**`), as memórias globais do Agente Vendedor e o
  * nome e a cor do Agente Assistente. Os dois últimos são globais e vivem em rotas `/ai/**` (fora do MCP por guardar
  * provedor e modelo), então são ferramentas `custom` que chamam o MESMO serviço da tela e expõem só os campos liberados.
  */
@@ -273,97 +273,97 @@ const globalMemoryTools: McpToolDef[] = [
     }),
 ]
 
-// ── Agente Garimpeiro (?secao=garimpeiro) ───────────────────────────────────
+// ── Agente Classificador (?secao=classificador) ───────────────────────────────────
 
-const { confirmar: _classInUseConfirm, ...garimpeiroSettingsShape } = shapeOf(settingsPatchSchema)
+const { confirmar: _classInUseConfirm, ...classificadorSettingsShape } = shapeOf(settingsPatchSchema)
 void _classInUseConfirm
 
-const garimpeiroSettingsTools: McpToolDef[] = [
+const classificadorSettingsTools: McpToolDef[] = [
     routeTool({
-        name: "garimpeiro_config_ler",
-        title: "Configuração do Agente Garimpeiro",
-        description: "Configuração do Agente Garimpeiro da empresa (sinais e pesos, classes, recompra) e se está ligado. Exige acesso a todas as filiais. Tela: /{empresa}/configuracoes?secao=garimpeiro.",
+        name: "classificador_config_ler",
+        title: "Configuração do Agente Classificador",
+        description: "Configuração do Agente Classificador da empresa (sinais e pesos, classes, recompra) e se está ligado. Exige acesso a todas as filiais. Tela: /{empresa}/configuracoes?secao=classificador.",
         dominio: "configuracoes",
         risco: "read",
-        permissoes: ["garimpeiro.configure"],
+        permissoes: ["classificador.configure"],
         input: noInput,
         method: "GET",
-        path: "/[slug]/settings/garimpeiro",
-        load: () => import("@/app/api/[slug]/settings/garimpeiro/route"),
+        path: "/[slug]/settings/classificador",
+        load: () => import("@/app/api/[slug]/settings/classificador/route"),
     }),
     routeTool({
-        name: "garimpeiro_config_salvar",
-        title: "Salvar configuração do Agente Garimpeiro",
+        name: "classificador_config_salvar",
+        title: "Salvar configuração do Agente Classificador",
         description:
-            "Grava as seções enviadas (sinais, classes, recompra; cada uma substitui a atual). Com o Garimpeiro ligado, a base é reclassificada. Remover classe usada por campanha em rascunho falha com CLASS_IN_USE: confirme com a pessoa e repita com removerFiltroCampanhas: true.",
+            "Grava as seções enviadas (sinais, classes, recompra; cada uma substitui a atual). Com o Classificador ligado, a base é reclassificada. Remover classe usada por campanha em rascunho falha com CLASS_IN_USE: confirme com a pessoa e repita com removerFiltroCampanhas: true.",
         dominio: "configuracoes",
         risco: "write",
-        permissoes: ["garimpeiro.configure"],
-        input: z.object({ ...garimpeiroSettingsShape, removerFiltroCampanhas: z.boolean().optional().describe("Tira o filtro das classes removidas das campanhas em rascunho") }),
+        permissoes: ["classificador.configure"],
+        input: z.object({ ...classificadorSettingsShape, removerFiltroCampanhas: z.boolean().optional().describe("Tira o filtro das classes removidas das campanhas em rascunho") }),
         method: "PATCH",
-        path: "/[slug]/settings/garimpeiro",
-        load: () => import("@/app/api/[slug]/settings/garimpeiro/route"),
+        path: "/[slug]/settings/classificador",
+        load: () => import("@/app/api/[slug]/settings/classificador/route"),
         request: ({ removerFiltroCampanhas, ...rest }) => ({ body: { ...rest, ...(removerFiltroCampanhas ? { confirmar: true } : {}) } }),
     }),
     routeTool({
-        name: "garimpeiro_situacao_alterar",
-        title: "Ligar ou desligar o Agente Garimpeiro",
-        description: "Liga ou desliga o Agente Garimpeiro da empresa (indicações de recompra para os vendedores).",
+        name: "classificador_situacao_alterar",
+        title: "Ligar ou desligar o Agente Classificador",
+        description: "Liga ou desliga o Agente Classificador da empresa (indicações de recompra para os vendedores).",
         dominio: "configuracoes",
         risco: "destructive",
-        permissoes: ["garimpeiro.configure"],
-        input: z.object(shapeOf(garimpeiroToggleSchema)),
+        permissoes: ["classificador.configure"],
+        input: z.object(shapeOf(classificadorToggleSchema)),
         method: "POST",
-        path: "/[slug]/settings/garimpeiro/toggle",
-        load: () => import("@/app/api/[slug]/settings/garimpeiro/toggle/route"),
+        path: "/[slug]/settings/classificador/toggle",
+        load: () => import("@/app/api/[slug]/settings/classificador/toggle/route"),
     }),
     routeTool({
-        name: "garimpeiro_afinidades_listar",
-        title: "Produtos afins do Garimpeiro",
-        description: "Pares de produtos afins cadastrados para o Garimpeiro (com justificativa e situação).",
+        name: "classificador_afinidades_listar",
+        title: "Produtos afins do Classificador",
+        description: "Pares de produtos afins cadastrados para o Classificador (com justificativa e situação).",
         dominio: "configuracoes",
         risco: "read",
-        permissoes: ["garimpeiro.configure"],
+        permissoes: ["classificador.configure"],
         input: noInput,
         method: "GET",
-        path: "/[slug]/settings/garimpeiro/affinities",
-        load: () => import("@/app/api/[slug]/settings/garimpeiro/affinities/route"),
+        path: "/[slug]/settings/classificador/affinities",
+        load: () => import("@/app/api/[slug]/settings/classificador/affinities/route"),
     }),
     routeTool({
-        name: "garimpeiro_afinidade_criar",
+        name: "classificador_afinidade_criar",
         title: "Criar par de produtos afins",
         description: "Cadastra um par de produtos afins (dois produtos diferentes e uma justificativa curta).",
         dominio: "configuracoes",
         risco: "write",
-        permissoes: ["garimpeiro.configure"],
+        permissoes: ["classificador.configure"],
         input: z.object(shapeOf(affinityInputSchema)),
         method: "POST",
-        path: "/[slug]/settings/garimpeiro/affinities",
-        load: () => import("@/app/api/[slug]/settings/garimpeiro/affinities/route"),
+        path: "/[slug]/settings/classificador/affinities",
+        load: () => import("@/app/api/[slug]/settings/classificador/affinities/route"),
     }),
     routeTool({
-        name: "garimpeiro_afinidade_editar",
+        name: "classificador_afinidade_editar",
         title: "Ativar ou desativar par de produtos afins",
         description: "Ativa ou desativa um par de produtos afins.",
         dominio: "configuracoes",
         risco: "write",
-        permissoes: ["garimpeiro.configure"],
+        permissoes: ["classificador.configure"],
         input: z.object({ ...affinityId, ...shapeOf(affinityPatchSchema) }),
         method: "PATCH",
-        path: "/[slug]/settings/garimpeiro/affinities/[id]",
-        load: () => import("@/app/api/[slug]/settings/garimpeiro/affinities/[id]/route"),
+        path: "/[slug]/settings/classificador/affinities/[id]",
+        load: () => import("@/app/api/[slug]/settings/classificador/affinities/[id]/route"),
     }),
     routeTool({
-        name: "garimpeiro_afinidade_excluir",
+        name: "classificador_afinidade_excluir",
         title: "Excluir par de produtos afins",
         description: "Exclui o par de produtos afins (irreversível).",
         dominio: "configuracoes",
         risco: "destructive",
-        permissoes: ["garimpeiro.configure"],
+        permissoes: ["classificador.configure"],
         input: z.object(affinityId),
         method: "DELETE",
-        path: "/[slug]/settings/garimpeiro/affinities/[id]",
-        load: () => import("@/app/api/[slug]/settings/garimpeiro/affinities/[id]/route"),
+        path: "/[slug]/settings/classificador/affinities/[id]",
+        load: () => import("@/app/api/[slug]/settings/classificador/affinities/[id]/route"),
     }),
 ]
 
@@ -417,4 +417,4 @@ const assistantTools: McpToolDef[] = [
     }),
 ]
 
-export const agentesTools: McpToolDef[] = [...salesAgentTools, ...globalMemoryTools, ...garimpeiroSettingsTools, ...assistantTools]
+export const agentesTools: McpToolDef[] = [...salesAgentTools, ...globalMemoryTools, ...classificadorSettingsTools, ...assistantTools]

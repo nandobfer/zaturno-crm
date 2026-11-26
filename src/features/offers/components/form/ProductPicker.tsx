@@ -13,7 +13,7 @@ interface ProductPickerProps {
     selected: ReadonlySet<string>
     onPick: (product: ProductOptionDto) => void
     disabled?: boolean
-    /** Texto do botão (padrão "Adicionar produto"); reutilizado nos produtos afins do Garimpeiro. */
+    /** Texto do botão (padrão "Adicionar produto"); reutilizado nos produtos afins do Classificador. */
     triggerLabel?: string
     /** Motivo do bloqueio do produto inativo (padrão: o das ofertas). */
     inactiveReason?: string

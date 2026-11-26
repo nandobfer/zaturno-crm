@@ -213,7 +213,7 @@ Contatos = contatos com WhatsApp válido dos clientes incluídos.
     submetida antes disso (sem `escopoPublico`) usa o escopo de quem aprova.
 - **Motor em duas fases** (`services/audience-service.ts`): `prepareAudience` carrega a base uma vez
   (clientes com `vendedorId`, `importancia.faturamento12m` e `ultimaCompraEm`, contatos, leads, campanhas,
-  Garimpeiro, histórico) e `evaluatePrepared` avalia um segmento sobre ela (regras de compra, "Comprou
+  Classificador, histórico) e `evaluatePrepared` avalia um segmento sobre ela (regras de compra, "Comprou
   entre", "Comprou o produto"); `computeAudience` = as duas. Os públicos prontos usam a mesma base para todos.
 
 - **Situação de compra** (`filtros.situacaoCompra`, várias): Ativos, Em risco (só quando alguma regra tem a
@@ -249,7 +249,7 @@ Contatos = contatos com WhatsApp válido dos clientes incluídos.
 `POST /{slug}/campaigns/audience-preview` calcula o público em tempo real (a UI chama com debounce
 de 400 ms enquanto o segmento é editado). O corpo é o segmento com `campanha` opcional
 (`audiencePreviewSchema`; `CampaignProductsInput` = `{ modo, offerId, productIds }`, sempre enviado pela
-UI: base dos indicados do Garimpeiro e do atalho "Produtos da campanha") e a resposta traz `garimpeiro`,
+UI: base dos indicados do Classificador e do atalho "Produtos da campanha") e a resposta traz `classificador`,
 `historicoCompras { disponivel, configurada, motivo }` e `regrasCompraIgnoradas`. A Demanda prevista
 (`POST .../stock-demand`) usa o mesmo corpo. Gravar a campanha
 recalcula o público também quando muda a oferta ou os produtos e o segmento usa o atalho. Histórico
@@ -324,13 +324,13 @@ Módulos puros: `utils/audience.ts` (`failingFilters`, `evaluateAudience`), `uti
 
 ### Filtros de compra: "Compra de produtos" × "Comprou o produto"
 
-Dois filtros de compra por produto convivem no segmento (decisão do merge do Agente Garimpeiro com o
+Dois filtros de compra por produto convivem no segmento (decisão do merge do Agente Classificador com o
 histórico de compras):
 
 | Filtro | Campo | Base | Vale para |
 |---|---|---|---|
 | **Compra de produtos** | `filtros.compraProdutos` | `purchase_history` (planilha ou API, `purchase-history.md`) | empresas com o histórico configurado |
-| **Comprou o produto** (Garimpeiro) | `filtros.produtosComprados` | `client_purchases` origem CRM | empresas sem histórico configurado (ou com o filtro já gravado) |
+| **Comprou o produto** (Classificador) | `filtros.produtosComprados` | `client_purchases` origem CRM | empresas sem histórico configurado (ou com o filtro já gravado) |
 
 - **Tela — um por vez** (`utils/purchase-filter-mode.ts`, `purchaseFilterKinds`): com o histórico
   **configurado** (fonte ≠ "Não usar", mesmo ainda sem dados — `historicoCompras.configurada`) aparece só
@@ -561,7 +561,7 @@ envio, Pausada) em que ainda está pendente — o destinatário vira `excluido` 
     Faturamento 12 meses, Compra de produtos) · **Carteira e vendedor** (`segment/SellerFilter`: vendedores em chips com a quantidade; some com a
     carteira restrita) · **Localização** (Filiais — `BranchSelector`: "Todas as filiais" | "Escolher filiais"
     —, UF, Cidades só da base) · **Funil e interesse** (Etapa do funil, Interesse mínimo, Participou da
-    campanha) · **Agente Garimpeiro** (só ligado); abaixo, "Os grupos se somam (E). Dentro de um filtro, as
+    campanha) · **Agente Classificador** (só ligado); abaixo, "Os grupos se somam (E). Dentro de um filtro, as
     opções marcadas valem qualquer uma (OU)." e "Limpar filtros". Nenhum filtro mudou de comportamento por
     mudar de lugar. · **Clientes específicos** (lista importada, como antes).
   - Etapa Agenda (`ScheduleStep`), em seções `StepSection` (as mesmas da etapa Segmento):
@@ -750,25 +750,25 @@ convertido e uma coluna por indicador de volume ativo; a seta abre a ficha (`Cli
 "Ver clientes da campanha" no relatório (que leva os
 filtros). Tempo real pelo mesmo hook do relatório.
 
-## Agente Garimpeiro no segmento, no público e na aprovação
+## Agente Classificador no segmento, no público e na aprovação
 
-Com o Agente Garimpeiro ligado, o segmento ganha os filtros Classe, Recompra e Indicados pelo
-Garimpeiro (`segmento.filtros.garimpeiro`).
+Com o Agente Classificador ligado, o segmento ganha os filtros Classe, Recompra e Indicados pelo
+Classificador (`segmento.filtros.classificador`).
 
 **Prévia do público**
-- Recebe a oferta ou os produtos (`campanha`) e devolve `garimpeiro`: indicados por motivo e por
+- Recebe a oferta ou os produtos (`campanha`) e devolve `classificador`: indicados por motivo e por
   classe e a amostra (`IndicatedPanel`).
 - Desligado, o servidor ignora esses filtros.
 
 **Aprovação:** congela a classe, a nota, o motivo e a filial de cada destinatário
-(`CampaignRecipient.garimpeiro`).
+(`CampaignRecipient.classificador`).
 
 **Clientes da campanha:** mostram a classe e o motivo, com os filtros Classe e Motivo.
 
 **"Comprou o produto nos últimos N meses"** (`filtros.produtosComprados`)
 - Funciona pelo histórico guardado (itens das cotações aceitas na conversão).
 
-Regras completas: `garimpeiro.md`.
+Regras completas: `classificador.md`.
 
 ## Permissões
 

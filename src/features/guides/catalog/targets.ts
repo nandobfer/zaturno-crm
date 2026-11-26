@@ -100,6 +100,8 @@ export const GUIDE_TARGETS: readonly GuideTargetDef[] = [
     { id: "clientes.importar", rota: CLIENTS, caminho: "Clientes › botão Importar (planilha de clientes e contatos)", permissoes: ["clients.import"] },
     { id: "clientes.filtros", rota: CLIENTS, caminho: "Clientes › busca e filtros", permissoes: ["clients.view"] },
     { id: "clientes.lista", rota: CLIENTS, caminho: "Clientes › lista de clientes", permissoes: ["clients.view"] },
+    // Carteiras (ZC-44).
+    { id: "carteiras.clientes.comprou-produto", rota: "/{empresa}/carteiras/clientes", caminho: "Carteiras › aba Clientes › filtro Comprou o produto", permissoes: ["portfolios.view"] },
     // Perfis da empresa (ZC-26).
     { id: "perfis.novo", rota: COMPANY_ROLES, caminho: "Perfis da empresa › botão Novo perfil", permissoes: ["company.roles.edit"] },
     { id: "perfis.lista", rota: COMPANY_ROLES, caminho: "Perfis da empresa › lista (a ordem é a hierarquia)", permissoes: ["company.roles.view"] },

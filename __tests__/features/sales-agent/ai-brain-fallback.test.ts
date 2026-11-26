@@ -9,10 +9,13 @@ import { createAiBrain } from '@/features/sales-agent/engine/ai-brain'
 import type { BrainRequest } from '@/features/sales-agent/engine/types'
 
 type Tools = Record<string, { execute: (input: unknown, options: unknown) => Promise<unknown> }>
-type Captured = { tools: Tools; fallback: unknown; canFallback: () => boolean; onFallback: () => void }
+type Captured = { tools: Tools; fallbacks: unknown; canFallback: () => boolean; onFallback: () => void }
 
-const fallback = { provider: 'anthropic' as const, model: 'claude-sonnet', variant: null }
-const brain = () => createAiBrain({ provider: 'openai', model: 'gpt-5', fallback, timeoutSeconds: 30, companyId: 'c1' })
+const fallbacks = [
+  { provider: 'anthropic' as const, model: 'claude-sonnet', variant: null },
+  { provider: 'vercel-gateway' as const, model: 'google/gemini-2.5-pro', variant: null },
+]
+const brain = () => createAiBrain({ provider: 'openai', model: 'gpt-5', fallbacks, timeoutSeconds: 30, companyId: 'c1' })
 
 function request(): BrainRequest {
   return {
@@ -32,7 +35,7 @@ function request(): BrainRequest {
 beforeEach(() => vi.clearAllMocks())
 
 describe('Agente Vendedor com provedor de reserva', () => {
-  it('repassa o fallback; sem ferramenta com efeito executada, o fallback pode refazer o turno', async () => {
+  it('repassa a lista de fallbacks; sem ferramenta com efeito executada, o fallback pode refazer o turno', async () => {
     let captured: Captured | null = null
     mocks.generateAi.mockImplementation(async (req: Captured) => {
       captured = req
@@ -40,7 +43,7 @@ describe('Agente Vendedor com provedor de reserva', () => {
       return { ok: false, error: 'falhou', failure: 'provider', usedFallback: false, durationMs: 1 }
     })
     await brain().decide(request())
-    expect(captured!.fallback).toEqual(fallback)
+    expect(captured!.fallbacks).toEqual(fallbacks)
     // Busca no catálogo é leitura: não impede a troca.
     expect(captured!.canFallback()).toBe(true)
   })

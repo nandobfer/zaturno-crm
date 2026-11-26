@@ -17,10 +17,10 @@ export interface ReasonFacts {
     emRisco: boolean
     /** "Volta ao Bolsão em {n} dias" (só dentro da janela de aviso da Devolução ao Bolsão). */
     voltaAoBolsaoEm: number | null
-    /** Recompra do Agente Garimpeiro = "Momento de recompra" (só com ele ligado). */
+    /** Recompra do Agente Classificador = "Momento de recompra" (só com ele ligado). */
     momentoRecompra: boolean
-    /** Indicado pelo Agente Garimpeiro numa campanha em andamento (só com ele ligado). */
-    indicadoGarimpeiro: boolean
+    /** Indicado pelo Agente Classificador numa campanha em andamento (só com ele ligado). */
+    indicadoClassificador: boolean
 }
 
 export function whoToServeReasons(facts: ReasonFacts): WhoToServeReason[] {
@@ -30,7 +30,7 @@ export function whoToServeReasons(facts: ReasonFacts): WhoToServeReason[] {
     if (facts.emRisco) reasons.push({ tipo: "em_risco" })
     if (facts.voltaAoBolsaoEm !== null) reasons.push({ tipo: "volta_ao_bolsao", dias: facts.voltaAoBolsaoEm })
     if (facts.momentoRecompra) reasons.push({ tipo: "momento_recompra" })
-    if (facts.indicadoGarimpeiro) reasons.push({ tipo: "indicado_garimpeiro" })
+    if (facts.indicadoClassificador) reasons.push({ tipo: "indicado_classificador" })
     return reasons
 }
 
@@ -40,7 +40,7 @@ const REASON_LABEL: Record<WhoToServeReasonType, string> = {
     em_risco: "Em risco",
     volta_ao_bolsao: "Volta ao Bolsão",
     momento_recompra: "Momento de recompra",
-    indicado_garimpeiro: "Indicado pelo Garimpeiro",
+    indicado_classificador: "Indicado pelo Classificador",
 }
 
 export function reasonLabel(reason: WhoToServeReason): string {

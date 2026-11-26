@@ -46,7 +46,7 @@ describe("navegação em seções (padrão SideNavigation do DS Zaturno)", () =>
     })
 
     it("só um item ativo: o de caminho mais próximo da página aberta", () => {
-        expect(activeItem(COMPANY_NAV, "/acme", "/acme/garimpeiro/resultado/x")?.label).toBe("Resultado")
+        expect(activeItem(COMPANY_NAV, "/acme", "/acme/classificador/resultado/x")?.label).toBe("Resultado")
         expect(activeItem(COMPANY_NAV, "/acme", "/acme/carteiras")?.label).toBe("Carteiras")
         expect(activeItem(COMPANY_NAV, "/acme", "/acme/inexistente")).toBeUndefined()
     })

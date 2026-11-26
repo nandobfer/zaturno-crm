@@ -2,7 +2,7 @@ import type { McpToolDef } from "./define"
 import { geralTools } from "./geral"
 import { docTools } from "./docs"
 import { dashboardTools, meuDiaTools } from "./paineis"
-import { alertasTools, garimpeiroTools, visitasTools } from "./paineis-2"
+import { alertasTools, classificadorTools, visitasTools } from "./paineis-2"
 import { funilTools } from "./funil"
 import { clientesTools } from "./clientes"
 import { clientes2Tools } from "./clientes-2"
@@ -42,7 +42,7 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
     ...cotacoesTools,
     ...propostasTools,
     ...atendimentoTools,
-    ...garimpeiroTools,
+    ...classificadorTools,
     ...campanhasTools,
     ...campanhas2Tools,
     ...produtosTools,

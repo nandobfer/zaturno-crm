@@ -20,7 +20,7 @@ import {
     LayoutDashboard,
     MessageSquare,
     Package,
-    Pickaxe,
+    Award,
     Plug,
     ScrollText,
     Send,
@@ -37,8 +37,8 @@ import { PAGE_TITLES } from "./page-titles"
 import type { NavAreaDef, NavBadgeKey, NavFeatures, NavItemDef, NavSectionDef } from "./types"
 import { APP_HOME_PATH } from "@/lib/auth/paths"
 
-/** Seção do menu que só aparece com o Agente Garimpeiro ligado. */
-export const GARIMPEIRO_NAV_SECTION = "garimpeiro"
+/** Seção do menu que só aparece com o Agente Classificador ligado. */
+export const CLASSIFICADOR_NAV_SECTION = "classificador"
 
 /** Áreas do menu da empresa (#188), na ordem do seletor. Área sem item liberado não aparece. */
 export const COMPANY_AREAS: readonly NavAreaDef[] = [
@@ -83,13 +83,13 @@ export const COMPANY_NAV: readonly NavSectionDef[] = [
         ],
     },
     {
-        // Só com o Agente Garimpeiro ligado na empresa (o `CompanyShell` tira a seção quando desligado).
-        id: GARIMPEIRO_NAV_SECTION,
-        label: "Agente Garimpeiro",
+        // Só com o Agente Classificador ligado na empresa (o `CompanyShell` tira a seção quando desligado).
+        id: CLASSIFICADOR_NAV_SECTION,
+        label: "Agente Classificador",
         area: "marketing",
         items: [
-            { href: "/garimpeiro/oportunidades", label: "Oportunidades", title: PAGE_TITLES.opportunities, icon: Pickaxe, requires: ["garimpeiro.opportunities"] },
-            { href: "/garimpeiro/resultado", label: "Resultado", title: PAGE_TITLES.indicationResults, icon: TrendingUp, requires: ["garimpeiro.results"] },
+            { href: "/classificador/oportunidades", label: "Oportunidades", title: PAGE_TITLES.opportunities, icon: Award, requires: ["classificador.opportunities"] },
+            { href: "/classificador/resultado", label: "Resultado", title: PAGE_TITLES.indicationResults, icon: TrendingUp, requires: ["classificador.results"] },
         ],
     },
     {
@@ -116,7 +116,7 @@ export const COMPANY_NAV: readonly NavSectionDef[] = [
         label: "Empresa",
         area: "empresa",
         items: [
-            { href: "/configuracoes", label: "Configurações", title: PAGE_TITLES.settings, icon: Settings, requires: ["settings.datasources.view", "settings.clientprofile.view", "settings.products.view", "settings.dashboards.view", "settings.goals.view", "settings.audiences.edit", "settings.alerts.view", "settings.portfolio.view", "settings.sales.view", "sales_agent.configure", "garimpeiro.configure"] },
+            { href: "/configuracoes", label: "Configurações", title: PAGE_TITLES.settings, icon: Settings, requires: ["settings.datasources.view", "settings.clientprofile.view", "settings.products.view", "settings.dashboards.view", "settings.goals.view", "settings.audiences.edit", "settings.alerts.view", "settings.portfolio.view", "settings.sales.view", "sales_agent.configure", "classificador.configure"] },
             // Plano da empresa e consumo (ZC-12), logo abaixo de Configurações.
             { href: "/meu-plano", label: "Meu plano", title: PAGE_TITLES.myPlan, icon: Gauge, requires: ["company_plan.view"] },
         ],

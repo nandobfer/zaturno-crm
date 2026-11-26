@@ -29,11 +29,14 @@ const isMissing = (field: string) => ({ $eq: [{ $ifNull: [`$${field}`, null] }, 
 const countMissing = (field: string) => ({ $sum: { $cond: [isMissing(field), 1, 0] } })
 
 /**
- * Custo por registro. Só o JEV tem tarifa conhecida: tokens de entrada × US$ 0,042/MTok (saída
- * gratuita). Os demais provedores não gravam custo, então o custo fica "não informado".
+ * Custo por registro, conforme `usageCost` do provedor: `tariff` (JEV) = tokens de entrada ×
+ * US$ 0,042/MTok (saída gratuita); `reported` (Vercel AI Gateway) = o custo gravado em cada registro,
+ * informado pelo próprio provedor; os demais não têm custo ("não informado").
  */
-function costExpression(provider: AiProviderId) {
-    if (provider !== "jev") return { $literal: null }
+export function costExpression(provider: AiProviderId) {
+    const source = getAiProvider(provider).usageCost
+    if (source === "reported") return { $ifNull: ["$costUsd", null] }
+    if (source !== "tariff") return { $literal: null }
     return { $cond: [isMissing("inputTokens"), null, { $divide: [{ $multiply: ["$inputTokens", JEV_INPUT_PRICE_PER_MILLION_USD] }, 1_000_000] }] }
 }
 

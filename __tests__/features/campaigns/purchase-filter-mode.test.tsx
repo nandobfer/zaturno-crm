@@ -19,7 +19,7 @@ const RULE = { tipo: 'comprou' as const, produtos: { atalho: 'campanha' as const
 const BOUGHT = { productIds: ['64b00000000000000000e001'], meses: 6 }
 
 describe('qual filtro de compra o segmento mostra', () => {
-  it('histórico configurado → "Compra de produtos"; sem histórico → "Comprou o produto" do Garimpeiro', () => {
+  it('histórico configurado → "Compra de produtos"; sem histórico → "Comprou o produto" do Classificador', () => {
     expect(purchaseFilterKinds(true, {})).toEqual(['compraProdutos'])
     expect(purchaseFilterKinds(false, {})).toEqual(['produtosComprados'])
   })
@@ -40,7 +40,7 @@ describe('filtros de compra do segmento na tela', () => {
     expect(screen.queryByText(/Comprou o produto/)).toBeNull()
   })
 
-  it('sem histórico: "Comprou o produto" do Garimpeiro', () => {
+  it('sem histórico: "Comprou o produto" do Classificador', () => {
     renderFilters(false)
     expect(screen.getByText('Comprou o produto')).toBeTruthy()
     expect(screen.queryByText('Compra de produtos')).toBeNull()

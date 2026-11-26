@@ -46,6 +46,7 @@ export const INTEGRATION_IDS = [
     "ai_opencode_go",
     "ai_deepseek",
     "ai_command_code",
+    "ai_vercel_gateway",
     "ai_jev",
     "atendimento",
     "engramind",
@@ -208,7 +209,7 @@ export interface CronJobConfig {
 
 export const HEALTH_CHECK_JOB_ID = "integrations-health-check"
 export const PRICE_VIGENCIA_JOB_ID = "precos-virada-vigencia"
-export const GARIMPEIRO_JOB_ID = "garimpeiro-classificar"
+export const CLASSIFICADOR_JOB_ID = "classificador-classificar"
 export const PORTFOLIO_COVERAGE_JOB_ID = "carteira-coberturas"
 export const PORTFOLIO_RETURN_JOB_ID = "carteira-devolucao-bolsao"
 export const PORTFOLIO_IMPORTANCE_JOB_ID = "carteira-importancia"
@@ -246,9 +247,9 @@ export const DEFAULT_CRON_JOBS: CronJobConfig[] = [
         enabled: true,
     },
     {
-        // Agente Garimpeiro (issue #45): classifica a base de clientes uma vez por dia.
-        id: GARIMPEIRO_JOB_ID,
-        label: "Classificar a base de clientes (Agente Garimpeiro)",
+        // Agente Classificador (issue #45): classifica a base de clientes uma vez por dia.
+        id: CLASSIFICADOR_JOB_ID,
+        label: "Classificar a base de clientes (Agente Classificador)",
         kind: "internal",
         schedule: { type: "daily", time: "07:00" },
         enabled: true,
@@ -270,7 +271,7 @@ export const DEFAULT_CRON_JOBS: CronJobConfig[] = [
         enabled: true,
     },
     {
-        // Importância do cliente (issue #87): faturamento de 12 meses e curva de Pareto, depois do Garimpeiro.
+        // Importância do cliente (issue #87): faturamento de 12 meses e curva de Pareto, depois do Classificador.
         id: PORTFOLIO_IMPORTANCE_JOB_ID,
         label: "Calcular a Importância dos clientes (faturamento de 12 meses)",
         kind: "internal",
@@ -762,6 +763,19 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
         streamsDebugOverPusher: true,
         publicFields: [],
         secretFields: [{ key: "apiKey", label: "Chave do Command Code", description: "Chave da API do Command Code (commandcode.ai › Studio › API keys; todo plano exceto o Go); gerenciada na lista Chaves de API (uma em uso)", env: ["COMMAND_CODE_API_KEY", "CMD_API_KEY"], required: true, keyRing: true }],
+    },
+    {
+        id: "ai_vercel_gateway",
+        parent: "ai",
+        name: "Vercel AI Gateway",
+        description: "Modelos de vários provedores (provedor/modelo) por uma única chave, pela Vercel AI SDK, com o custo real de cada chamada",
+        defaultEnvironment: "externo",
+        viewKey: "integrations.ai.view",
+        editKey: "integrations.ai.edit",
+        exploreKey: "integrations.ai.explore",
+        streamsDebugOverPusher: true,
+        publicFields: [],
+        secretFields: [{ key: "apiKey", label: "API key", description: "Chave do AI Gateway (Vercel › AI Gateway › API Keys); gerenciada na lista Chaves de API (uma em uso)", env: ["AI_GATEWAY_API_KEY"], required: true, keyRing: true }],
     },
     {
         id: "ai_jev",

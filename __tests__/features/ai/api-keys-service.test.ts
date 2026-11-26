@@ -153,6 +153,7 @@ describe('chaveiro dos provedores de IA', () => {
     expect(() => keyRingProvider('opencode')).toThrow(DomainError)
     expect(keyRingProvider('opencode-go')).toBe('opencode-go')
     expect(keyRingProvider('command-code')).toBe('command-code')
+    expect(keyRingProvider('vercel-gateway')).toBe('vercel-gateway')
   })
 
   it('chaveiro vazio informa quando o provedor usa a chave do .env', async () => {

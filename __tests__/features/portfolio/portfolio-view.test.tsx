@@ -20,8 +20,8 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/features/visits/components/useVisitLauncher', () => ({ useVisitLauncher: () => ({ launch: undefined, isHere: () => false, dialogs: null }) }))
-vi.mock('@/features/garimpeiro/hooks/useGarimpeiro', () => ({ useGarimpeiroStatus: () => ({ data: undefined }), useGarimpeiroRealtime: () => undefined }))
-vi.mock('@/features/garimpeiro/hooks/useClientGarimpeiro', () => ({ useClientGarimpeiro: () => ({ data: undefined }), useClassHistory: () => ({ data: [] }), useClassExplanation: () => ({ data: null }) }))
+vi.mock('@/features/classificador/hooks/useClassificador', () => ({ useClassificadorStatus: () => ({ data: undefined }), useClassificadorRealtime: () => undefined }))
+vi.mock('@/features/classificador/hooks/useClientClassificador', () => ({ useClientClassificador: () => ({ data: undefined }), useClassHistory: () => ({ data: [] }), useClassExplanation: () => ({ data: null }) }))
 vi.mock('framer-motion', () => framerMotionMock())
 vi.mock('next/navigation', async () => (await import('../../helpers/tab-route')).nextNavigationMock())
 vi.mock('@/features/companies/hooks/useCompanySlug', () => ({ useCompanySlug: () => 'acme' }))

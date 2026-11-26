@@ -1,4 +1,4 @@
-import { fallbackChoice } from "@/features/ai/schemas"
+import { fallbackChoices } from "@/features/ai/schemas"
 import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { Product } from "@/lib/db/models/Product"
@@ -146,7 +146,7 @@ export async function suggestKnowledgeCards(ctx: CompanyContext): Promise<{ suge
             provider: settings.provider,
             model: settings.model,
             variant: settings.variant,
-            fallback: fallbackChoice(settings.fallback),
+            fallbacks: fallbackChoices(settings.fallbacks),
             instructions: `Você escreve fichas de conhecimento de famílias de produtos para um agente de atendimento, em português do Brasil. Use SOMENTE o que está nos produtos: não invente números, garantias, prazos nem comparações. Responda só com JSON no formato ${suggestionSchemaText}.`,
             prompt: `Família: ${familia}\nProdutos:\n${lines.join("\n")}`,
             timeoutMs: 30_000,

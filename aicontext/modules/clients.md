@@ -559,14 +559,14 @@ abertura pela lista), `__tests__/features/client-importance/*.test.ts(x)` (Impor
 cálculo, rota da configuração, selo e card), `__tests__/app/api/clients.test.ts` (período da última compra
 e exportação) e `__tests__/features/clients/client-export-ui.test.tsx` (barra da seleção e filtro de período).
 
-## Agente Garimpeiro na ficha e na lista
+## Agente Classificador na ficha e na lista
 
-Com o Garimpeiro ligado:
+Com o Classificador ligado:
 - a lista ganha a coluna Classe e os filtros `classe`/`recompra` na URL;
 - a ficha mostra o selo da classe com a nota, a recompra, a próxima compra prevista, "Por que
-  {classe}?" e "Era {classe} até {data}." (`ClientGarimpeiroFacts`).
+  {classe}?" e "Era {classe} até {data}." (`ClientClassificadorFacts`).
 
-A última compra e a frequência média vêm das conversões (compras guardadas em `client_purchases`). Ver `garimpeiro.md`.
+A última compra e a frequência média vêm das conversões (compras guardadas em `client_purchases`). Ver `classificador.md`.
 
 ## Localização e visitas do cliente
 

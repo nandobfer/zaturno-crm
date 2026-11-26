@@ -1,6 +1,7 @@
 import { z } from "zod"
 import { objectIdSchema } from "@/features/clients/schemas"
 import { PURCHASE_STATUSES } from "@/features/clients/constants"
+import { PURCHASE_RULE_PERIODS, PURCHASE_RULE_PRODUCTS_MAX } from "@/features/purchase-history/utils/purchase-rules"
 import { MOTIVO_MAX, MOTIVO_MIN, PORTFOLIO_BATCH_MAX, PORTFOLIO_SELECTION_MAX, RETURN_DAYS_MAX, SALE_TRIAL_DAYS_MAX } from "./constants"
 
 /** Schemas da tela Carteiras (issue #88): os MESMOS na API e nos formulários. */
@@ -68,6 +69,12 @@ export const portfoliosClientsQuerySchema = z.object({
     cidade: z.array(z.string().trim().min(1).max(120)).max(50).optional(),
     compras: z.array(z.enum(PURCHASE_STATUSES)).optional(),
     alerta: z.array(z.enum(["perto_bolsao"])).optional(),
+    /** "Comprou o produto": os produtos (qualquer um vale) e o período em meses. */
+    produtos: z.array(objectIdSchema).max(PURCHASE_RULE_PRODUCTS_MAX).optional(),
+    meses: z.coerce
+        .number()
+        .refine((value) => (PURCHASE_RULE_PERIODS as readonly number[]).includes(value), "Período inválido")
+        .default(12),
     offset: z.coerce.number().int().min(0).max(100_000).default(0),
     limit: z.coerce.number().int().min(1).max(200).default(50),
 })

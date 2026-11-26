@@ -16,7 +16,7 @@ export interface CampaignClientsFilters {
     regional: string[]
     filiais: string[]
     vendedores: string[]
-    /** Agente Garimpeiro congelado na aprovação: classe (pelo nome) e motivo (`nao_indicado` incluso). */
+    /** Agente Classificador congelado na aprovação: classe (pelo nome) e motivo (`nao_indicado` incluso). */
     classe: string[]
     motivo: string[]
 }

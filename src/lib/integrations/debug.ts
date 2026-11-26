@@ -184,3 +184,25 @@ export async function debugFetch(
         throw error
     }
 }
+
+/**
+ * `fetch` para as SDKs de IA: registra método, URL e cabeçalhos mascarados (com os ajustes de
+ * `setHeaders`), NUNCA o corpo (prompts e respostas das conversas), e o status/duração da resposta.
+ */
+export function sdkDebugFetch(dbg: IntegrationDebugger, label: string, setHeaders?: (headers: Headers) => void): typeof fetch {
+    return async (input, init) => {
+        const headers = new Headers(init?.headers)
+        setHeaders?.(headers)
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url
+        const startedAt = Date.now()
+        dbg.request(`${label}: ${init?.method ?? "GET"} ${url}`, { headers: Object.fromEntries(headers.entries()), body: "(corpo omitido)" })
+        try {
+            const response = await fetch(url, { ...init, headers })
+            dbg.response(`${label}: HTTP ${response.status} em ${Date.now() - startedAt} ms`, { status: response.status })
+            return response
+        } catch (error) {
+            dbg.error(`${label}: falha de rede após ${Date.now() - startedAt} ms`, error, { url })
+            throw error
+        }
+    }
+}

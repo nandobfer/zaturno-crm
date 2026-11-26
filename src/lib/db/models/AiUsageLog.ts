@@ -20,6 +20,8 @@ const aiUsageLogSchema = new Schema(
         inputTokens: { type: Number, default: null },
         outputTokens: { type: Number, default: null },
         totalTokens: { type: Number, default: null },
+        /** Custo cobrado (USD) informado pelo provedor na chamada (Vercel AI Gateway); `null` = não informado. */
+        costUsd: { type: Number, default: null },
         durationMs: { type: Number, default: null },
         createdAt: { type: Date, default: Date.now },
     },

@@ -62,6 +62,7 @@ export interface IntegrationConfigMap {
     ai_opencode_go: { apiKey?: string }
     ai_deepseek: { apiKey?: string }
     ai_command_code: { apiKey?: string }
+    ai_vercel_gateway: { apiKey?: string }
     ai_jev: { apiKey?: string }
     atendimento: { perfilNoBalao: ServicePerfilNoBalao }
     meta: { graphApiVersion: string; inboundMediaMode: MetaInboundMediaMode; zaturnoAppId?: string; webhookVerifyToken?: string; zaturnoAppSecret?: string }

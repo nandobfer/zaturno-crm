@@ -9,13 +9,15 @@ vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ warn: vi.fn(), info: vi.fn(
 
 import { adaptMessagesFor, generateAi, UNSUPPORTED_ATTACHMENT_TEXT } from '@/lib/ai/generate'
 import { AiInvalidResponseError, AiProviderError } from '@/lib/ai/errors'
-import { classifyAiFailure, runWithAiFallback } from '@/lib/ai/fallback'
+import { allFailedMessage, classifyAiFailure, runWithAiFallback } from '@/lib/ai/fallback'
 import { transcribeAi } from '@/lib/ai/transcribe'
 import { getAiProvider } from '@/lib/ai/providers'
 
 const apiError = (status: number) => Object.assign(new Error(`HTTP ${status}`), { name: 'AI_APICallError', statusCode: status })
 const base = { provider: 'openai' as const, model: 'gpt-5', instructions: 'x', prompt: 'y', usage: { feature: 'summary', companyId: 'c1' } }
 const fallback = { provider: 'anthropic' as const, model: 'claude-sonnet', variant: null }
+const fallbacks = [fallback]
+const providerFail = (error: string) => ({ ok: false as const, error, failure: 'provider' as const })
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -40,24 +42,103 @@ describe('classifyAiFailure', () => {
 })
 
 describe('runWithAiFallback', () => {
+  const primary = { provider: 'openai' as const, model: 'gpt-5' }
+  const chain = [
+    { provider: 'anthropic' as const, model: 'claude-sonnet' },
+    { provider: 'gemini' as const, model: 'gemini-3-flash' },
+    { provider: 'vercel-gateway' as const, model: 'openai/gpt-5' },
+  ]
+
   it('canFallback falso mantém a falha do principal', async () => {
-    const attempt = vi.fn(async () => ({ ok: false as const, error: 'cota', failure: 'provider' as const }))
-    const result = await runWithAiFallback({ provider: 'openai', model: 'a' }, fallback, attempt, { canFallback: () => false })
+    const attempt = vi.fn(async () => providerFail('cota'))
+    const result = await runWithAiFallback({ provider: 'openai', model: 'a' }, fallbacks, attempt, { canFallback: () => false })
     expect(result).toMatchObject({ ok: false, error: 'cota', usedFallback: false })
     expect(attempt).toHaveBeenCalledTimes(1)
   })
 
   it('fallback igual ao principal não é tentado', async () => {
-    const attempt = vi.fn(async () => ({ ok: false as const, error: 'cota', failure: 'provider' as const }))
-    await runWithAiFallback({ provider: 'anthropic', model: 'claude-sonnet' }, fallback, attempt)
+    const attempt = vi.fn(async () => providerFail('cota'))
+    const result = await runWithAiFallback({ provider: 'anthropic', model: 'claude-sonnet' }, fallbacks, attempt)
     expect(attempt).toHaveBeenCalledTimes(1)
+    expect(result).toMatchObject({ ok: false, error: 'cota', usedFallback: false })
+  })
+
+  it('sem fallback: a falha original volta sem alteração', async () => {
+    const result = await runWithAiFallback(primary, [], async () => providerFail('cota'))
+    expect(result).toMatchObject({ ok: false, error: 'cota', usedFallback: false })
+  })
+
+  it('o 1º fallback responde', async () => {
+    const attempt = vi.fn().mockResolvedValueOnce(providerFail('cota')).mockResolvedValueOnce({ ok: true, value: 'ok 1' })
+    const result = await runWithAiFallback(primary, chain, attempt)
+    expect(result).toMatchObject({ ok: true, value: 'ok 1', usedFallback: true })
+    expect(attempt.mock.calls.map((call) => [call[0].provider, call[1]])).toEqual([['openai', 0], ['anthropic', 1]])
+  })
+
+  it('o 1º também falha: o 2º responde', async () => {
+    const attempt = vi.fn().mockResolvedValueOnce(providerFail('cota')).mockResolvedValueOnce(providerFail('fora do ar')).mockResolvedValueOnce({ ok: true, value: 'ok 2' })
+    const result = await runWithAiFallback(primary, chain, attempt)
+    expect(result).toMatchObject({ ok: true, value: 'ok 2', usedFallback: true })
+    expect(attempt).toHaveBeenCalledTimes(3)
+  })
+
+  it('o 3º responde depois de três falhas, avisando cada troca na ordem', async () => {
+    const onSwitch = vi.fn()
+    const attempt = vi.fn().mockResolvedValueOnce(providerFail('a')).mockResolvedValueOnce(providerFail('b')).mockResolvedValueOnce(providerFail('c')).mockResolvedValueOnce({ ok: true, value: 'ok 3' })
+    const result = await runWithAiFallback(primary, chain, attempt, { onSwitch })
+    expect(result).toMatchObject({ ok: true, value: 'ok 3', usedFallback: true })
+    expect(onSwitch.mock.calls.map((call) => [call[0].from.provider, call[0].to.provider, call[0].index, call[0].reason])).toEqual([
+      ['openai', 'anthropic', 1, 'a'],
+      ['anthropic', 'gemini', 2, 'b'],
+      ['gemini', 'vercel-gateway', 3, 'c'],
+    ])
+  })
+
+  it('todos falham: a mensagem cita cada provedor tentado e o motivo, na ordem', async () => {
+    const attempt = vi.fn().mockResolvedValueOnce(providerFail('Cota esgotada')).mockResolvedValueOnce(providerFail('Fora do ar')).mockResolvedValueOnce(providerFail('Chave recusada')).mockResolvedValueOnce(providerFail('Sem créditos'))
+    const result = await runWithAiFallback(primary, chain, attempt)
+    expect(result.ok).toBe(false)
+    expect(!result.ok && result.error).toBe(
+      'Todos os provedores falharam. OpenAI (principal): Cota esgotada; Anthropic (1º fallback): Fora do ar; Google (2º fallback): Chave recusada; Vercel AI Gateway (3º fallback): Sem créditos',
+    )
+    expect(result.attempts.map((item) => item.index)).toEqual([0, 1, 2, 3])
+  })
+
+  it('resposta inválida ou cancelamento no meio da cadeia param as tentativas', async () => {
+    const invalid = vi.fn().mockResolvedValueOnce(providerFail('cota')).mockResolvedValueOnce({ ok: false, error: 'JSON inválido', failure: 'invalid' })
+    expect(await runWithAiFallback(primary, chain, invalid)).toMatchObject({ ok: false, error: 'JSON inválido', failure: 'invalid', usedFallback: true })
+    expect(invalid).toHaveBeenCalledTimes(2)
+    const aborted = vi.fn().mockResolvedValueOnce(providerFail('cota')).mockResolvedValueOnce({ ok: false, error: 'cancelado', failure: 'aborted' })
+    expect(await runWithAiFallback(primary, chain, aborted)).toMatchObject({ ok: false, failure: 'aborted' })
+    expect(aborted).toHaveBeenCalledTimes(2)
+  })
+
+  it('canFallback é conferido antes de cada troca', async () => {
+    let allowed = true
+    const attempt = vi.fn(async () => {
+      allowed = false
+      return providerFail('cota')
+    })
+    const result = await runWithAiFallback(primary, chain, attempt, { canFallback: () => allowed })
+    expect(attempt).toHaveBeenCalledTimes(1)
+    expect(result).toMatchObject({ ok: false, error: 'cota', usedFallback: false })
+  })
+
+  it('item repetido na lista é pulado', async () => {
+    const attempt = vi.fn(async () => providerFail('x'))
+    await runWithAiFallback(primary, [chain[0]!, chain[0]!, primary], attempt)
+    expect(attempt).toHaveBeenCalledTimes(2)
+  })
+
+  it('allFailedMessage numera os fallbacks', () => {
+    expect(allFailedMessage([{ choice: primary, index: 0, error: 'a' }, { choice: chain[0]!, index: 1, error: 'b' }])).toBe('Todos os provedores falharam. OpenAI (principal): a; Anthropic (1º fallback): b')
   })
 })
 
 describe('generateAi com fallback', () => {
   it.each([[401], [429], [500]])('HTTP %i no principal: o fallback responde e o consumo registra as duas tentativas', async (status) => {
     mocks.generateText.mockRejectedValueOnce(apiError(status)).mockResolvedValueOnce({ text: 'ok do fallback', totalUsage: {} })
-    const result = await generateAi({ ...base, fallback })
+    const result = await generateAi({ ...base, fallbacks })
     expect(result).toMatchObject({ ok: true, text: 'ok do fallback', usedFallback: true })
     expect(mocks.prepare.mock.calls.map((call) => call[0])).toEqual(['openai', 'anthropic'])
     expect(mocks.usage.mock.calls.map((call) => call[0])).toEqual([
@@ -69,7 +150,7 @@ describe('generateAi com fallback', () => {
   it('provedor não configurado (sem chave em uso) também aciona o fallback', async () => {
     mocks.prepare.mockRejectedValueOnce(new AiProviderError('OpenAI sem chave de API em uso'))
     mocks.generateText.mockResolvedValueOnce({ text: 'ok', totalUsage: {} })
-    expect(await generateAi({ ...base, fallback })).toMatchObject({ ok: true, usedFallback: true })
+    expect(await generateAi({ ...base, fallbacks })).toMatchObject({ ok: true, usedFallback: true })
   })
 
   it('sem fallback configurado: a mensagem original é mantida', async () => {
@@ -79,11 +160,29 @@ describe('generateAi com fallback', () => {
     expect(!result.ok && result.error).toBe('Limite de uso do provedor de IA atingido')
   })
 
-  it('o fallback também falha: erro do fallback com o do principal como contexto', async () => {
+  it('o fallback também falha: a mensagem cita os dois provedores com o motivo de cada um', async () => {
     mocks.generateText.mockRejectedValueOnce(new AiProviderError('Cota esgotada')).mockRejectedValueOnce(new AiProviderError('Fora do ar'))
-    const result = await generateAi({ ...base, fallback })
+    const result = await generateAi({ ...base, fallbacks })
     expect(result.ok).toBe(false)
-    expect(!result.ok && result.error).toBe('Anthropic (reserva) falhou: Fora do ar. O principal (OpenAI) também falhou: Cota esgotada')
+    expect(!result.ok && result.error).toBe('Todos os provedores falharam. OpenAI (principal): Cota esgotada; Anthropic (1º fallback): Fora do ar')
+  })
+
+  it('2º fallback responde depois do principal e do 1º; o consumo marca as reservas', async () => {
+    mocks.generateText.mockRejectedValueOnce(apiError(500)).mockRejectedValueOnce(apiError(429)).mockResolvedValueOnce({ text: 'ok do 2º', totalUsage: {} })
+    const result = await generateAi({ ...base, fallbacks: [fallback, { provider: 'gemini', model: 'gemini-3-flash', variant: null }] })
+    expect(result).toMatchObject({ ok: true, text: 'ok do 2º', usedFallback: true })
+    expect(mocks.usage.mock.calls.map((call) => [call[0].provider, call[0].fallback, call[0].ok])).toEqual([
+      ['openai', false, false],
+      ['anthropic', true, false],
+      ['gemini', true, true],
+    ])
+  })
+
+  it('custo informado pelo provedor vai ao registro de consumo (readCost)', async () => {
+    mocks.prepare.mockResolvedValueOnce({ model: {}, apiKeyId: null, readCost: () => 0.0042, dispose: async () => undefined })
+    mocks.generateText.mockResolvedValueOnce({ text: 'ok', totalUsage: {}, steps: [] })
+    await generateAi({ ...base, provider: 'vercel-gateway', model: 'openai/gpt-5' })
+    expect(mocks.usage.mock.calls[0]![0]).toMatchObject({ provider: 'vercel-gateway', ok: true, costUsd: 0.0042 })
   })
 
   it('cancelado por quem chamou: não troca de provedor', async () => {
@@ -92,14 +191,14 @@ describe('generateAi com fallback', () => {
       controller.abort()
       throw Object.assign(new Error('aborted'), { name: 'AbortError' })
     })
-    const result = await generateAi({ ...base, fallback, signal: controller.signal })
+    const result = await generateAi({ ...base, fallbacks, signal: controller.signal })
     expect(result).toMatchObject({ ok: false, failure: 'aborted', usedFallback: false })
     expect(mocks.generateText).toHaveBeenCalledTimes(1)
   })
 
   it('resposta inválida da AI SDK não aciona o fallback', async () => {
     mocks.generateText.mockRejectedValueOnce(Object.assign(new Error('bad tool'), { name: 'AI_InvalidToolInputError' }))
-    const result = await generateAi({ ...base, fallback })
+    const result = await generateAi({ ...base, fallbacks })
     expect(result).toMatchObject({ ok: false, failure: 'invalid' })
     expect(mocks.generateText).toHaveBeenCalledTimes(1)
   })
@@ -107,18 +206,18 @@ describe('generateAi com fallback', () => {
   it('canFallback falso (efeito já executado) mantém a falha; onFallback avisa antes da troca', async () => {
     mocks.generateText.mockRejectedValue(apiError(500))
     const onFallback = vi.fn()
-    expect(await generateAi({ ...base, fallback, canFallback: () => false, onFallback })).toMatchObject({ ok: false, usedFallback: false })
+    expect(await generateAi({ ...base, fallbacks, canFallback: () => false, onFallback })).toMatchObject({ ok: false, usedFallback: false })
     expect(onFallback).not.toHaveBeenCalled()
     mocks.generateText.mockReset()
     mocks.generateText.mockRejectedValueOnce(apiError(500)).mockResolvedValueOnce({ text: 'ok', totalUsage: {} })
-    await generateAi({ ...base, fallback, onFallback })
+    await generateAi({ ...base, fallbacks, onFallback })
     expect(onFallback).toHaveBeenCalledTimes(1)
   })
 
   it('anexo de imagem vira texto para o fallback que não lê imagem', async () => {
     mocks.generateText.mockRejectedValueOnce(apiError(500)).mockResolvedValueOnce({ text: 'ok', totalUsage: {} })
     const messages = [{ role: 'user' as const, content: [{ type: 'text' as const, text: 'veja' }, { type: 'image' as const, image: new Uint8Array([1]), mediaType: 'image/png' }] }]
-    await generateAi({ ...base, prompt: undefined, messages, fallback: { provider: 'deepseek', model: 'deepseek-chat', variant: null } })
+    await generateAi({ ...base, prompt: undefined, messages, fallbacks: [{ provider: 'deepseek', model: 'deepseek-chat', variant: null }] })
     expect(mocks.generateText.mock.calls[0]![0].messages[0].content[1].type).toBe('image')
     expect(mocks.generateText.mock.calls[1]![0].messages[0].content[1]).toEqual({ type: 'text', text: UNSUPPORTED_ATTACHMENT_TEXT })
   })
@@ -136,9 +235,25 @@ describe('transcribeAi com fallback', () => {
   it('principal falha: o fallback transcreve com o próprio modo', async () => {
     mocks.prepareTranscription.mockResolvedValue({ model: {}, providerOptions: {}, apiKeyId: null })
     mocks.transcribe.mockRejectedValueOnce(apiError(503)).mockResolvedValueOnce({ text: ' olá ' })
-    const result = await transcribeAi({ ...request, fallback: { provider: 'gemini', model: 'gemini-3.5-transcribe', mode: 'dedicado' } })
+    const result = await transcribeAi({ ...request, fallbacks: [{ provider: 'gemini', model: 'gemini-3.5-transcribe', mode: 'dedicado' }] })
     expect(result).toMatchObject({ ok: true, text: 'olá' })
     expect(mocks.prepareTranscription.mock.calls.map((call) => call[0])).toEqual(['openai', 'gemini'])
     expect(mocks.usage.mock.calls[1]![0]).toMatchObject({ provider: 'gemini', fallback: true, ok: true })
+  })
+
+  it('principal e 1º fallback falham: o 2º (Vercel AI Gateway) transcreve pelo arquivo de áudio', async () => {
+    mocks.prepareTranscription.mockResolvedValue({ model: {}, providerOptions: {}, apiKeyId: null })
+    mocks.transcribe.mockRejectedValueOnce(apiError(503)).mockRejectedValueOnce(apiError(500))
+    mocks.generateText.mockResolvedValueOnce({ text: 'oi', totalUsage: {} })
+    const result = await transcribeAi({
+      ...request,
+      fallbacks: [
+        { provider: 'gemini', model: 'gemini-3.5-transcribe', mode: 'dedicado' },
+        { provider: 'vercel-gateway', model: 'google/gemini-3-flash', mode: 'arquivo' },
+      ],
+    })
+    expect(result).toMatchObject({ ok: true, text: 'oi' })
+    expect(mocks.prepare).toHaveBeenCalledWith('vercel-gateway', 'google/gemini-3-flash', null, expect.anything())
+    expect(mocks.generateText.mock.calls[0]![0].messages[0].content[1]).toMatchObject({ type: 'file' })
   })
 })

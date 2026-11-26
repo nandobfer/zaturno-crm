@@ -7,7 +7,7 @@ import type { PortfolioItemDto } from "@/features/clients/types"
 import type { LeadStage } from "@/features/funnel/constants"
 import { lastPurchaseText, placeText } from "../utils/format"
 import { ClientActionsMenu } from "./ClientActionsMenu"
-import { GarimpeiroClassBadge } from "@/features/garimpeiro/components/GarimpeiroBadges"
+import { ClassificadorClassBadge } from "@/features/classificador/components/ClassificadorBadges"
 import { NextStepCell } from "./NextStepCell"
 import { ImportanceBadge, RevenueLine } from "@/features/client-importance/components/ImportanceBadge"
 import { PortfolioMovementBadges } from "@/features/portfolios/components/badges/PortfolioBadges"
@@ -61,7 +61,7 @@ function Row({ item, showSeller, showNextStep, actions }: { item: PortfolioItemD
             <span className="flex min-w-0 flex-wrap items-center gap-1">
                 <PurchaseStatusBadge situacao={item.situacaoCompra} ultimaCompraEm={item.ultimaCompraEm} />
                 <ImportanceBadge importancia={item.importancia} />
-                {item.garimpeiro && <GarimpeiroClassBadge classe={item.garimpeiro.classe} nota={item.garimpeiro.nota} size="sm" />}
+                {item.classificador && <ClassificadorClassBadge classe={item.classificador.classe} nota={item.classificador.nota} size="sm" />}
                 <PortfolioMovementBadges cobertura={item.cobertura} voltaAoBolsaoEm={item.voltaAoBolsaoEm} semVendaVoltaEm={item.semVendaVoltaEm} />
                 <VisitCycleBadge ciclo={item.visita} />
             </span>

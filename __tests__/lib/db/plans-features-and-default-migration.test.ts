@@ -42,7 +42,7 @@ beforeEach(() => {
     planos: [
       legacy('lua', 'Lua', 0, ['1 usuário incluído', 'Até 100 clientes cadastrados', 'CRM', 'Suporte por e-mail']),
       legacy('terra', 'Terra', 50, ['4 usuários incluídos e perfis de acesso', 'Agente Vendedor: até 5 conversas atendidas por mês', 'Vaga adicional: R$ 30 por usuário/mês']),
-      legacy('saturno', 'Saturno', 100, ['Garimpeiro'], { destaque: true }),
+      legacy('saturno', 'Saturno', 100, ['Classificador'], { destaque: true }),
     ],
   }
   mocks.companies = memoryCollection([{ _id: 'c1' }, { _id: 'c2', plano: { escolhidoId: 'terra', cobranca: 'mensal', vigenteId: 'terra', desde: new Date('2026-01-01'), descontinuado: null } }])

@@ -7,7 +7,7 @@ import { recordAiUsage as recordUsage } from "./usage"
 
 /**
  * Geração pela Vercel AI SDK — SOMENTE servidor. Ponto único dos usos de IA do CRM (Agente
- * Vendedor, Resumo, Garimpeiro): prepara o modelo do provedor escolhido (com a chave em uso do
+ * Vendedor, Resumo, Classificador): prepara o modelo do provedor escolhido (com a chave em uso do
  * chaveiro), aplica o tempo-limite, registra o consumo (sem conteúdo), troca para o fallback
  * configurado quando o principal falha no provedor e nunca deixa vazar a mensagem crua do provedor.
  */
@@ -18,8 +18,8 @@ export interface AiModelSettings {
     variant?: string | null
     temperature?: number | null
     maxOutputTokens?: number | null
-    /** Provedor/modelo de reserva, tentado uma vez quando o principal falha no provedor. */
-    fallback?: AiModelChoice | null
+    /** Provedores/modelos de reserva, tentados em ordem quando o anterior falha no provedor. */
+    fallbacks?: readonly AiModelChoice[] | null
 }
 
 export interface AiGenerateRequest<TOOLS extends ToolSet = ToolSet> extends AiModelSettings {
@@ -31,14 +31,14 @@ export interface AiGenerateRequest<TOOLS extends ToolSet = ToolSet> extends AiMo
     stopWhen?: StopCondition<TOOLS> | StopCondition<TOOLS>[]
     /** Ajuste por passo do laço de ferramentas (ex.: forçar a primeira ferramenta). */
     prepareStep?: PrepareStepFunction<TOOLS>
-    /** Tempo-limite de CADA tentativa (padrão 30 s): o fallback tem o próprio prazo. */
+    /** Tempo-limite de CADA tentativa (padrão 30 s): cada fallback tem o próprio prazo. */
     timeoutMs?: number
     /** Novas tentativas da AI SDK em falhas transitórias (padrão 0: quem chama decide). */
     maxRetries?: number
     signal?: AbortSignal
     /** O fallback só assume se esta condição valer no momento da troca (ex.: sem ferramenta com efeito executada). */
     canFallback?: () => boolean
-    /** Avisado antes da tentativa do fallback (ex.: limpar o estado da primeira tentativa). */
+    /** Avisado antes de cada tentativa de fallback (ex.: limpar o estado da tentativa anterior). */
     onFallback?: () => void
     /** Chamada feita em nome de um fallback de outra camada (ex.: transcrição): o consumo sai marcado. */
     markFallback?: boolean
@@ -106,7 +106,8 @@ async function attemptGenerate<TOOLS extends ToolSet>(request: AiGenerateRequest
         }
         const result = request.messages ? await generateText({ ...common, messages: isFallback ? adaptMessagesFor(def, request.messages) : request.messages }) : await generateText({ ...common, prompt: request.prompt ?? "" })
         const durationMs = Date.now() - startedAt
-        await recordUsage({ feature: request.usage.feature, companyId: request.usage.companyId, provider: choice.provider, model: choice.model, apiKeyId, fallback: markFallback, ok: true, error: null, durationMs, usage: result.totalUsage })
+        const costUsd = prepared.readCost ? prepared.readCost(result) : null
+        await recordUsage({ feature: request.usage.feature, companyId: request.usage.companyId, provider: choice.provider, model: choice.model, apiKeyId, fallback: markFallback, ok: true, error: null, durationMs, usage: result.totalUsage, costUsd })
         return { ok: true, value: result.text, durationMs }
     } catch (error) {
         const durationMs = Date.now() - startedAt
@@ -126,17 +127,17 @@ export async function generateAi<TOOLS extends ToolSet = ToolSet>(request: AiGen
     const log = loggerFor({ module: "ai", feature: request.usage.feature, ...(request.usage.companyId ? { companyId: request.usage.companyId } : {}) })
     const result = await runWithAiFallback<string>(
         { provider: request.provider, model: request.model, variant: request.variant },
-        request.fallback,
-        async (choice, isFallback) => {
-            const attempt = await attemptGenerate(request, choice, isFallback)
+        request.fallbacks,
+        async (choice, index) => {
+            const attempt = await attemptGenerate(request, choice, index > 0)
             durationMs += attempt.durationMs
             return attempt
         },
         {
             canFallback: request.canFallback,
-            onSwitch: ({ from, to, reason }) => {
+            onSwitch: ({ from, to, reason, index }) => {
                 request.onFallback?.()
-                log.warn({ from: `${from.provider}/${from.model}`, to: `${to.provider}/${to.model}`, reason }, "[ai] Principal falhou: usando o provedor de reserva")
+                log.warn({ from: `${from.provider}/${from.model}`, to: `${to.provider}/${to.model}`, index, reason }, "[ai] Tentativa falhou: usando o próximo provedor de reserva")
             },
         },
     )

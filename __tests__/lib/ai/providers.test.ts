@@ -7,15 +7,15 @@ import { AI_PROVIDER_IDS, AI_PROVIDERS, AI_TEXT_PROVIDER_IDS, getAiProvider, isA
 import { DEFAULT_SALES_AGENT_FEATURE, salesAgentFeatureSchema, summaryFeatureSchema, DEFAULT_SUMMARY_FEATURE } from '@/features/ai/schemas'
 
 describe('lista padrão de provedores', () => {
-  it('é a mesma em todo o app: Google, OpenAI, Anthropic, OpenCode Go, DeepSeek, Command Code e JEV, nesta ordem', () => {
-    expect([...AI_PROVIDER_IDS]).toEqual(['gemini', 'openai', 'anthropic', 'opencode-go', 'deepseek', 'command-code', 'jev'])
+  it('é a mesma em todo o app: Google, OpenAI, Anthropic, OpenCode Go, DeepSeek, Command Code, Vercel AI Gateway e JEV, nesta ordem', () => {
+    expect([...AI_PROVIDER_IDS]).toEqual(['gemini', 'openai', 'anthropic', 'opencode-go', 'deepseek', 'command-code', 'vercel-gateway', 'jev'])
     expect(AI_PROVIDERS.map((provider) => provider.id)).toEqual([...AI_PROVIDER_IDS])
-    expect(AI_PROVIDERS.map((provider) => provider.name)).toEqual(['Google', 'OpenAI', 'Anthropic', 'OpenCode Go', 'DeepSeek', 'Command Code', 'JEV'])
+    expect(AI_PROVIDERS.map((provider) => provider.name)).toEqual(['Google', 'OpenAI', 'Anthropic', 'OpenCode Go', 'DeepSeek', 'Command Code', 'Vercel AI Gateway', 'JEV'])
   })
 
   it('o OpenCode servidor saiu e o OpenCode Go gera texto com as ferramentas do CRM', () => {
     expect(isAiProviderId('opencode')).toBe(false)
-    expect([...AI_TEXT_PROVIDER_IDS]).toEqual(['gemini', 'openai', 'anthropic', 'opencode-go', 'deepseek', 'command-code'])
+    expect([...AI_TEXT_PROVIDER_IDS]).toEqual(['gemini', 'openai', 'anthropic', 'opencode-go', 'deepseek', 'command-code', 'vercel-gateway'])
     expect(getAiProvider('opencode-go')).toMatchObject({ integrationId: 'ai_opencode_go', supportsTextGeneration: true, supportsTools: true, supportsSampling: true })
   })
 
@@ -33,6 +33,7 @@ describe('lista padrão de provedores', () => {
       supportsTranscription: false,
       supportsFiles: false,
       variantLabel: 'Esforço de raciocínio',
+      usageCost: null,
     })
   })
 })
@@ -60,13 +61,13 @@ describe('provedor JEV', () => {
 
 describe('decisões com o JEV no uso Agente Vendedor', () => {
   it('nascem desligadas', () => {
-    expect(DEFAULT_SALES_AGENT_FEATURE.jev).toEqual({ enabled: false, model: null, fallback: null })
+    expect(DEFAULT_SALES_AGENT_FEATURE.jev).toEqual({ enabled: false, model: null, fallbacks: [] })
   })
 
   it('ligadas exigem o modelo do JEV', () => {
-    const parsed = salesAgentFeatureSchema.safeParse({ ...DEFAULT_SALES_AGENT_FEATURE, jev: { enabled: true, model: null, fallback: null } })
+    const parsed = salesAgentFeatureSchema.safeParse({ ...DEFAULT_SALES_AGENT_FEATURE, jev: { enabled: true, model: null, fallbacks: [] } })
     expect(parsed.success).toBe(false)
     expect(!parsed.success && parsed.error.issues[0]?.path).toEqual(['jev', 'model'])
-    expect(salesAgentFeatureSchema.safeParse({ ...DEFAULT_SALES_AGENT_FEATURE, jev: { enabled: true, model: 'jev-latest', fallback: null } }).success).toBe(true)
+    expect(salesAgentFeatureSchema.safeParse({ ...DEFAULT_SALES_AGENT_FEATURE, jev: { enabled: true, model: 'jev-latest', fallbacks: [] } }).success).toBe(true)
   })
 })

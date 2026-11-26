@@ -22,7 +22,7 @@ interface ClientHistoryTableProps {
 }
 
 /**
- * Tabela do histórico do cliente (mesmo visual da lista de Oportunidades do Garimpeiro): uma linha por
+ * Tabela do histórico do cliente (mesmo visual da lista de Oportunidades do Classificador): uma linha por
  * cotação e por documento de proposta; as versões anteriores abrem e fecham abaixo da mais recente.
  */
 export function ClientHistoryTable({ groups, actionsOf, isExpanded, onToggle, expandAll }: ClientHistoryTableProps) {

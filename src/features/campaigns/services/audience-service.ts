@@ -20,10 +20,10 @@ import { evaluateAudience, type AudienceClient, type AudienceResult } from "../u
 import { purchaseDay, purchaseMonths, todayBrasilia } from "../utils/purchase-period"
 import { loadUnclosedQuotes, type UnclosedQuotesData } from "@/features/unclosed-quotes/services/unclosed-quotes-service"
 import { clientsMatching, resolveUnclosedFilter } from "@/features/unclosed-quotes/utils/unclosed-quotes"
-import { clientsWhoBought, loadGarimpeiroAudience, type GarimpeiroAudienceContext } from "@/features/garimpeiro/services/audience-garimpeiro"
-import { compareIndicated } from "@/features/garimpeiro/engine/indication"
-import { INDICATION_REASONS, NO_CLASS, NO_CLASS_LABEL } from "@/features/garimpeiro/constants"
-import type { AudienceGarimpeiroDto } from "@/features/garimpeiro/types"
+import { clientsWhoBought, loadClassificadorAudience, type ClassificadorAudienceContext } from "@/features/classificador/services/audience-classificador"
+import { compareIndicated } from "@/features/classificador/engine/indication"
+import { INDICATION_REASONS, NO_CLASS, NO_CLASS_LABEL } from "@/features/classificador/constants"
+import type { AudienceClassificadorDto } from "@/features/classificador/types"
 
 const SAMPLE_SIZE = 5
 
@@ -47,23 +47,23 @@ export function effectiveSegment(segment: SegmentInput, allowed: string[] | null
 }
 
 /**
- * Filtros que dependem de estado da empresa: os do Garimpeiro só valem com ele ligado; "Indicados" só
+ * Filtros que dependem de estado da empresa: os do Classificador só valem com ele ligado; "Indicados" só
  * com oferta/produtos.
  */
-export function applicableFilters(segment: SegmentInput, garimpeiro: GarimpeiroAudienceContext | null): SegmentInput {
+export function applicableFilters(segment: SegmentInput, classificador: ClassificadorAudienceContext | null): SegmentInput {
     const filtros = { ...segment.filtros }
-    if (!garimpeiro) delete filtros.garimpeiro
-    else if (filtros.garimpeiro?.indicados && !garimpeiro.temProdutos) filtros.garimpeiro = { ...filtros.garimpeiro, indicados: null }
+    if (!classificador) delete filtros.classificador
+    else if (filtros.classificador?.indicados && !classificador.temProdutos) filtros.classificador = { ...filtros.classificador, indicados: null }
     return { ...segment, filtros }
 }
 
 /**
  * Base do público já carregada (#197): a mesma base serve a vários segmentos (o público da campanha e as
- * contagens dos públicos prontos) sem reler clientes, contatos, leads e o Garimpeiro.
+ * contagens dos públicos prontos) sem reler clientes, contatos, leads e o Classificador.
  */
 export interface PreparedAudience {
     clients: AudienceClient[]
-    garimpeiro: GarimpeiroAudienceContext | null
+    classificador: ClassificadorAudienceContext | null
     historico: PurchaseHistoryAvailability
     escopo: AudienceScope
     /** A carteira de quem consulta restringe os clientes (#197): o grupo "Carteira e vendedor" some. */
@@ -119,7 +119,7 @@ export async function prepareAudience(ctx: CompanyContext, products?: CampaignPr
     const [escopo, historico] = await Promise.all([escopoGravado ?? audienceScope(ctx), purchaseHistoryAvailability(ctx.companyId)])
     const filter = audienceBaseFilter(ctx.companyId, escopo)
     const [clients, rules] = await Promise.all([
-        Client.find(filter).select("_id filialId cidade uf optOut ultimaCompraEm frequenciaCompra12mDias frequenciaCompra24mDias garimpeiro vendedorId importancia.faturamento12m").lean(),
+        Client.find(filter).select("_id filialId cidade uf optOut ultimaCompraEm frequenciaCompra12mDias frequenciaCompra24mDias classificador vendedorId importancia.faturamento12m").lean(),
         getPurchaseRules(ctx.companyId),
     ])
     const now = new Date()
@@ -140,7 +140,7 @@ export async function prepareAudience(ctx: CompanyContext, products?: CampaignPr
         const key = String(recipient.clientId)
         campaignsBy.set(key, [...(campaignsBy.get(key) ?? []), String(recipient.campaignId)])
     }
-    const garimpeiro = await loadGarimpeiroAudience(ctx.companyId, clients, products)
+    const classificador = await loadClassificadorAudience(ctx.companyId, clients, products)
     const result = clients.map((client): AudienceClient => {
         const key = String(client._id)
         const lead = leadBy.get(key)
@@ -161,12 +161,12 @@ export async function prepareAudience(ctx: CompanyContext, products?: CampaignPr
             vendedorId: stored.vendedorId ? String(stored.vendedorId) : null,
             faturamento12m: stored.importancia?.faturamento12m ?? null,
             ultimaCompra: purchaseDay(client.ultimaCompraEm),
-            ...(garimpeiro ? { garimpeiro: garimpeiro.byClient.get(key) } : {}),
+            ...(classificador ? { classificador: classificador.byClient.get(key) } : {}),
         }
     })
     let unclosed: Promise<UnclosedQuotesData> | null = null
     const unclosedQuotes = () => (unclosed ??= loadUnclosedQuotes(ctx.companyId, { now, historico }))
-    return { clients: result, garimpeiro, historico, escopo, carteiraRestrita: escopo.vendedores !== null, now, unclosedQuotes }
+    return { clients: result, classificador, historico, escopo, carteiraRestrita: escopo.vendedores !== null, now, unclosedQuotes }
 }
 
 /**
@@ -230,11 +230,11 @@ async function purchaseFilter(
 }
 
 /**
- * Público calculado: a régua de exclusão, o contexto do Agente Garimpeiro (indicados) e o histórico de
+ * Público calculado: a régua de exclusão, o contexto do Agente Classificador (indicados) e o histórico de
  * compras (filtro "Compra de produtos" e Demanda prevista, issue #125).
  */
 export interface AudienceComputation extends AudienceResult {
-    garimpeiro: GarimpeiroAudienceContext | null
+    classificador: ClassificadorAudienceContext | null
     /** Segmento efetivo (com o escopo de filial do usuário e só os filtros que valem na empresa). */
     segmento: SegmentInput
     /** Histórico de compras disponível para o filtro e a demanda. */
@@ -263,8 +263,8 @@ async function purchasedInPeriod(ctx: CompanyContext, segment: SegmentInput, ava
 
 /** Avalia um segmento sobre a base já carregada (`prepareAudience`). */
 export async function evaluatePrepared(ctx: CompanyContext, prepared: PreparedAudience, segment: SegmentInput, products?: CampaignProductsInput | null): Promise<AudienceComputation> {
-    const { historico, garimpeiro } = prepared
-    const effective = applicableFilters(effectiveSegment(segment, prepared.escopo.filiais), garimpeiro)
+    const { historico, classificador } = prepared
+    const effective = applicableFilters(effectiveSegment(segment, prepared.escopo.filiais), classificador)
     const periodoCompraIgnorado = effective.filtros.periodoCompra?.modo === "comprou_entre" && !historico.disponivel
     if (periodoCompraIgnorado) effective.filtros = { ...effective.filtros, periodoCompra: null }
     const [{ regras, compras }, periodo, bought] = await Promise.all([
@@ -289,7 +289,7 @@ export async function evaluatePrepared(ctx: CompanyContext, prepared: PreparedAu
             : prepared.clients
     return {
         ...evaluateAudience(clients, { ...effective, regrasCompra: regras }),
-        garimpeiro,
+        classificador,
         segmento: effective,
         historico,
         regrasCompraIgnoradas: Boolean(segment.filtros.compraProdutos?.length) && !historico.disponivel,
@@ -301,7 +301,7 @@ export async function evaluatePrepared(ctx: CompanyContext, prepared: PreparedAu
 
 /**
  * Os dois filtros de compra convivem (aicontext/modules/campaigns.md, "Filtros de compra"):
- * "Comprou o produto" (Garimpeiro: `client_purchases`) e "Compra de produtos" (histórico de compras da fonte de dados). Os dois valem
+ * "Comprou o produto" (Classificador: `client_purchases`) e "Compra de produtos" (histórico de compras da fonte de dados). Os dois valem
  * quando gravados.
  */
 export async function computeAudience(ctx: CompanyContext, segment: SegmentInput, products?: CampaignProductsInput | null, escopo?: AudienceScope | null): Promise<AudienceComputation> {
@@ -309,20 +309,20 @@ export async function computeAudience(ctx: CompanyContext, segment: SegmentInput
 }
 
 /**
- * Indicados do Garimpeiro no público (painel "Indicados: {n}"): total por motivo e por classe e uma
- * amostra (motivo na ordem da tabela e, dentro dele, a maior nota). `null` com o Garimpeiro desligado.
+ * Indicados do Classificador no público (painel "Indicados: {n}"): total por motivo e por classe e uma
+ * amostra (motivo na ordem da tabela e, dentro dele, a maior nota). `null` com o Classificador desligado.
  */
-export async function audienceGarimpeiroSummary(ctx: CompanyContext, result: AudienceComputation): Promise<AudienceGarimpeiroDto | null> {
-    const context = result.garimpeiro
+export async function audienceClassificadorSummary(ctx: CompanyContext, result: AudienceComputation): Promise<AudienceClassificadorDto | null> {
+    const context = result.classificador
     if (!context) return null
-    const indicated = result.incluidos.filter((client) => client.garimpeiro?.motivo)
+    const indicated = result.incluidos.filter((client) => client.classificador?.motivo)
     const classes = new Map(context.classes.map((item) => [item.id, item]))
     const porClasse = new Map<string, number>()
     for (const client of indicated) {
-        const key = client.garimpeiro!.classeId ?? NO_CLASS
+        const key = client.classificador!.classeId ?? NO_CLASS
         porClasse.set(key, (porClasse.get(key) ?? 0) + 1)
     }
-    const top = [...indicated].sort((a, b) => compareIndicated({ motivo: a.garimpeiro!.motivo!, nota: a.garimpeiro!.nota }, { motivo: b.garimpeiro!.motivo!, nota: b.garimpeiro!.nota })).slice(0, SAMPLE_SIZE)
+    const top = [...indicated].sort((a, b) => compareIndicated({ motivo: a.classificador!.motivo!, nota: a.classificador!.nota }, { motivo: b.classificador!.motivo!, nota: b.classificador!.nota })).slice(0, SAMPLE_SIZE)
     const names = new Map(
         ((await Client.find({ companyId: ctx.companyId, _id: { $in: top.map((client) => new Types.ObjectId(client.id)) } }).select("razaoSocial").lean()) as Array<{ _id: Types.ObjectId; razaoSocial: string }>).map((client) => [
             String(client._id),
@@ -331,15 +331,15 @@ export async function audienceGarimpeiroSummary(ctx: CompanyContext, result: Aud
     )
     return {
         indicados: indicated.length,
-        porMotivo: INDICATION_REASONS.map((motivo) => ({ motivo, total: indicated.filter((client) => client.garimpeiro!.motivo === motivo).length })).filter((row) => row.motivo !== "afinidade" || context.afinsAtivos),
+        porMotivo: INDICATION_REASONS.map((motivo) => ({ motivo, total: indicated.filter((client) => client.classificador!.motivo === motivo).length })).filter((row) => row.motivo !== "afinidade" || context.afinsAtivos),
         porClasse: [...context.classes.map((item) => item.id), NO_CLASS]
             .filter((id) => porClasse.has(id))
             .map((id) => ({ id, nome: classes.get(id)?.nome ?? NO_CLASS_LABEL, cor: classes.get(id)?.cor ?? "cinza", total: porClasse.get(id)! })),
         semHistoricoProdutos: context.temProdutos && context.semHistoricoProdutos,
         afinsAtivos: context.afinsAtivos,
         amostra: top.map((client) => {
-            const klass = client.garimpeiro!.classeId ? classes.get(client.garimpeiro!.classeId) : undefined
-            return { id: client.id, razaoSocial: names.get(client.id) ?? "", classe: klass ? { nome: klass.nome, cor: klass.cor } : null, motivo: client.garimpeiro!.motivo!, nota: client.garimpeiro!.nota }
+            const klass = client.classificador!.classeId ? classes.get(client.classificador!.classeId) : undefined
+            return { id: client.id, razaoSocial: names.get(client.id) ?? "", classe: klass ? { nome: klass.nome, cor: klass.cor } : null, motivo: client.classificador!.motivo!, nota: client.classificador!.nota }
         }),
     }
 }

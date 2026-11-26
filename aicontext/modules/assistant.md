@@ -32,7 +32,7 @@ tela e na API.
 | `displayName` | Obrigatório, até 40 caracteres, padrão "Agente Titania". Mudou: o nome do agente no Engramind acompanha (`syncAssistantAgentName`, depois da resposta); o slug nunca muda |
 | `fabColor` | Fundo do FAB (e do disco da marca no chat vazio): `black` (padrão, "Preto") ou `primary` ("Cor primária", gradiente da cor da marca). Configuração salva antes do campo lê o padrão. Escolhido em Geral › Identidade (`OptionTabs`); vai para a tela por `GET /api/assistant/status` → `fabColor`, e salvar a aba atualiza o FAB na hora |
 | `avatar` | Identidade do avatar das respostas (ZC-32): `size`, `markWidth`, `gap`, `offsetY`, `background`, `ring` e `opacity`. Card **Avatar das respostas** em Geral, com prévia dos valores não salvos, voltar ao padrão e exportar/importar JSON. Vai para o chat por `GET /api/assistant/status` → `avatar`; mudou, o canal global `private-assistant` avisa todas as sessões |
-| `provider`/`model`/`variant`/`temperature`/`maxOutputTokens`/`fallback` | Iguais aos demais usos. Só aceita provedor que executa ferramentas (`supportsTools`), inclusive na reserva |
+| `provider`/`model`/`variant`/`temperature`/`maxOutputTokens`/`fallbacks` | Iguais aos demais usos (`fallbacks` = lista ordenada de reservas, ZC-44). Só aceita provedor que executa ferramentas (`supportsTools`), inclusive em cada reserva |
 | `title` + `titleInstructions` | Subagente de título e resumo (`provider: null` = usa o principal) |
 | `instructions` | Instruções-base, até 8.000 caracteres |
 | `disabledTools` | Guarda as ferramentas **desligadas**, então ferramenta nova nasce ligada |
@@ -64,7 +64,7 @@ Seções da aba (`?secao=geral|ferramentas|mcps|skills|memorias`, componente `As
 
 | Seção | Conteúdo |
 |---|---|
-| **Geral** | Identidade, avatar das respostas, provedor/modelo/reserva, título e instruções |
+| **Geral** | Identidade, avatar das respostas, provedor/modelo/lista de reservas, título e instruções |
 | **Ferramentas** | Árvore por domínio, com interruptor e "pede confirmação" por ferramenta. Mostra o risco e as permissões exigidas. **Busca** (ZC-28, `Search` do DS, `data-guide="assistente.ferramentas.busca"`): procura no título, na descrição, no nome e no rótulo do grupo, tolerando erro de digitação (fuse.js, `filterAssistantToolTree` em `tool-tree.ts`); com termo, os grupos com resultado abrem sozinhos e mostram "n encontradas"; sem resultado, "Nenhuma ferramenta encontrada" com "Limpar busca". O termo fica na URL (`?ferramenta=`, pelo `useUrlFilters` das listas, vazio omitido) e sai ao trocar de seção. O "ligar todas" do grupo vale para o grupo inteiro, mesmo com busca (o estado e a contagem `n/total` são do grupo inteiro) |
 | **MCPs** | Servidores externos |
 | **Skills** | Criar à mão ou instalar do GitHub; ligar e desligar |
@@ -114,7 +114,7 @@ Seções da aba (`?secao=geral|ferramentas|mcps|skills|memorias`, componente `As
   de fora integrações, `ai/**`, tokens e criação de acesso.
 - **Configurar a empresa e os agentes pela conversa (ZC-28):** as ferramentas de escrita das Configurações, do
   cadastro da empresa, do Agente Vendedor (seções, liga/desliga, fichas, documentos, memórias da empresa e, para perfil
-  sem restrição de empresa, as globais) e do Garimpeiro chegam de graça pelo `MCP_TOOLS` (lista em `mcp.md`). Do próprio
+  sem restrição de empresa, as globais) e do Classificador chegam de graça pelo `MCP_TOOLS` (lista em `mcp.md`). Do próprio
   assistente, só `agente_assistente_config_ler` e `agente_assistente_config_salvar` (nome de exibição e cor do botão,
   `integrations.ai.edit`); ferramentas desligadas e confirmações são só consulta. As destrutivas (trocar ou remover o
   número do WhatsApp, ligar/desligar agentes, alterar o cadastro da empresa, excluir) sempre pedem confirmação.
@@ -207,7 +207,10 @@ O turno usa a AI SDK `streamText`, como o runner do Opex, mas **roda dentro da r
   Docker.
 - **Teto técnico** de 240 s. **Parar** corta a conexão: o servidor grava o parcial como `interrupted` e fecha o
   turno depois de uma folga de 3 s, mesmo que o provedor ignore o abort.
-- A reserva só assume antes de qualquer texto ou ferramenta.
+- As reservas (`fallbacks`) são tentadas na ordem da lista, só as que executam ferramentas e sem repetir o
+  principal nem outro item; cada uma só assume antes de qualquer texto ou ferramenta emitidos.
+- **Custo**: com o Vercel AI Gateway, o custo real informado pelo provedor (somado das etapas do stream) vai para
+  `costUsd` do registro de consumo; sem custo informado (ou com falha), fica `null`.
 - Um turno por conversa (reivindicação atômica). Ocupada → 409 `ASSISTANT_SESSION_BUSY`.
 - Uma conversa `running` mais velha que teto + 60 s é **reconciliada** como erro ("A resposta anterior não
   terminou").

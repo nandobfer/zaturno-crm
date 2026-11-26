@@ -27,7 +27,7 @@ vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(
 vi.mock('@/lib/pusher/channels', () => ({ publishCompanyEvent: mocks.publish }))
 vi.mock('@/lib/storage/s3', () => ({ getFileBuffer: vi.fn(async () => mocks.file) }))
 vi.mock('@/features/ai/server/settings', () => ({
-  loadAiFeature: vi.fn(async () => ({ settings: { enabled: true, provider: 'gemini', model: 'm', variant: null, temperature: null, maxOutputTokens: null, fallback: null, instructions: 'x', timeoutSeconds: 60 } })),
+  loadAiFeature: vi.fn(async () => ({ settings: { enabled: true, provider: 'gemini', model: 'm', variant: null, temperature: null, maxOutputTokens: null, fallbacks: [], instructions: 'x', timeoutSeconds: 60 } })),
   availabilityOf: vi.fn(async () => (mocks.available ? { available: true, reason: null } : { available: false, reason: 'off' })),
 }))
 vi.mock('@/features/sales-agent/knowledge/suggestion-service', () => ({ analyzeKnowledgeDocument: mocks.analyze }))

@@ -15,12 +15,12 @@ const DEBOUNCE_MS = 400
 /**
  * Público estimado e régua de exclusão em tempo real, com debounce enquanto o
  * segmento é editado. Cada cliente conta só no primeiro motivo de exclusão (regra do servidor).
- * O que a campanha divulga (`campanha`) vai sempre junto: base dos indicados do Garimpeiro e do
+ * O que a campanha divulga (`campanha`) vai sempre junto: base dos indicados do Classificador e do
  * atalho "Produtos da campanha" do filtro de compra (issue #125).
  */
 export function useAudiencePreview(segment: SegmentInput | undefined, enabled = true, products: CampaignProductsInput | null = null) {
     const slug = useCompanySlug()
-    // Com a oferta/produtos, o servidor calcula também os indicados do Agente Garimpeiro (trocar recalcula).
+    // Com a oferta/produtos, o servidor calcula também os indicados do Agente Classificador (trocar recalcula).
     const serialized = JSON.stringify(segment ? { ...segment, campanha: products } : null)
     const [debounced, setDebounced] = useState(serialized)
 

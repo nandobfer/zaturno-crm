@@ -20,7 +20,7 @@ export const carteirasTools: McpToolDef[] = [
         name: "carteiras_clientes_listar",
         title: "Listar clientes das carteiras",
         description:
-            "Clientes das filiais de quem gere as carteiras, com filtros de vendedor (\"sem\" = sem vendedor), filial, cidade, situação de compra e alerta (perto_bolsao), busca e paginação offset/limit.",
+            "Clientes das filiais de quem gere as carteiras, com filtros de vendedor (\"sem\" = sem vendedor), filial, cidade, situação de compra, alerta (perto_bolsao) e \"Comprou o produto\" (produtos = ids do catálogo, qualquer um vale; meses = 3, 6, 12 ou 24, padrão 12: só quem comprou algum deles no período, com compraProduto = a compra mais recente), busca e paginação offset/limit. historicoCompras diz se o histórico de compras está disponível.",
         dominio: "carteiras",
         risco: "read",
         permissoes: ["portfolios.view"],

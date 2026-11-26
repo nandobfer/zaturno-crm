@@ -11,26 +11,26 @@ import { integrationChannel, publishToChannels } from "@/lib/pusher/channels"
 import { runAfterResponse } from "@/lib/after-response"
 import { normalizeAssistantAvatar } from "@/features/assistant/avatar"
 import { ASSISTANT_APPEARANCE_UPDATED_EVENT } from "@/features/assistant/constants"
-import { AI_AUDIT_ENTITY, AI_FEATURE_LABELS, AI_FEATURE_UPDATED_EVENT, GARIMPEIRO_AI_FEATURES, GARIMPEIRO_GLOBAL_OFF_REASON, type AiFeatureId } from "../constants"
+import { AI_AUDIT_ENTITY, AI_FEATURE_LABELS, AI_FEATURE_UPDATED_EVENT, CLASSIFICADOR_AI_FEATURES, CLASSIFICADOR_GLOBAL_OFF_REASON, type AiFeatureId } from "../constants"
 import {
     assistantFeatureSchema,
     DEFAULT_ASSISTANT_FEATURE,
-    DEFAULT_GARIMPEIRO_AFFINITIES_FEATURE,
-    DEFAULT_GARIMPEIRO_FEATURE,
-    DEFAULT_GARIMPEIRO_EXPLANATION_FEATURE,
-    DEFAULT_GARIMPEIRO_WEIGHTS_FEATURE,
+    DEFAULT_CLASSIFICADOR_AFFINITIES_FEATURE,
+    DEFAULT_CLASSIFICADOR_FEATURE,
+    DEFAULT_CLASSIFICADOR_EXPLANATION_FEATURE,
+    DEFAULT_CLASSIFICADOR_WEIGHTS_FEATURE,
     DEFAULT_KNOWLEDGE_READING_FEATURE,
     DEFAULT_SALES_AGENT_FEATURE,
     DEFAULT_SUMMARY_FEATURE,
     DEFAULT_TRANSCRIPTION_FEATURE,
-    garimpeiroAffinitiesFeatureSchema,
-    garimpeiroFeatureSchema,
-    garimpeiroTextFeatureSchema,
+    classificadorAffinitiesFeatureSchema,
+    classificadorFeatureSchema,
+    classificadorTextFeatureSchema,
     knowledgeReadingFeatureSchema,
     salesAgentFeatureSchema,
     summaryFeatureSchema,
     transcriptionFeatureSchema,
-    withFallbackDefaults,
+    withFallbackList,
 } from "../schemas"
 import type { AiFeatureAvailability, AiFeatureDto, AiFeatureSettingsOf } from "../types"
 import type { AssistantFeatureSettings, SalesAgentFeatureSettings } from "../schemas"
@@ -49,7 +49,7 @@ interface FeatureDef<T> {
     needsTranscription?: boolean
     /** O uso exige provedor que leia PDF e imagem. */
     needsFiles?: boolean
-    /** Interruptor sem provedor nem modelo (ex.: Agente Garimpeiro global). */
+    /** Interruptor sem provedor nem modelo (ex.: Agente Classificador global). */
     switchOnly?: boolean
 }
 
@@ -58,10 +58,10 @@ const FEATURES: { [F in AiFeatureId]: FeatureDef<AiFeatureSettingsOf<F>> } = {
     summary: { schema: summaryFeatureSchema, defaults: DEFAULT_SUMMARY_FEATURE, needsTools: false },
     transcription: { schema: transcriptionFeatureSchema, defaults: DEFAULT_TRANSCRIPTION_FEATURE, needsTools: false, needsTranscription: true },
     "knowledge-reading": { schema: knowledgeReadingFeatureSchema, defaults: DEFAULT_KNOWLEDGE_READING_FEATURE, needsTools: false, needsFiles: true },
-    garimpeiro: { schema: garimpeiroFeatureSchema, defaults: DEFAULT_GARIMPEIRO_FEATURE, needsTools: false, switchOnly: true },
-    "garimpeiro-explanation": { schema: garimpeiroTextFeatureSchema, defaults: DEFAULT_GARIMPEIRO_EXPLANATION_FEATURE, needsTools: false },
-    "garimpeiro-weights": { schema: garimpeiroTextFeatureSchema, defaults: DEFAULT_GARIMPEIRO_WEIGHTS_FEATURE, needsTools: false },
-    "garimpeiro-affinities": { schema: garimpeiroAffinitiesFeatureSchema, defaults: DEFAULT_GARIMPEIRO_AFFINITIES_FEATURE, needsTools: false },
+    classificador: { schema: classificadorFeatureSchema, defaults: DEFAULT_CLASSIFICADOR_FEATURE, needsTools: false, switchOnly: true },
+    "classificador-explanation": { schema: classificadorTextFeatureSchema, defaults: DEFAULT_CLASSIFICADOR_EXPLANATION_FEATURE, needsTools: false },
+    "classificador-weights": { schema: classificadorTextFeatureSchema, defaults: DEFAULT_CLASSIFICADOR_WEIGHTS_FEATURE, needsTools: false },
+    "classificador-affinities": { schema: classificadorAffinitiesFeatureSchema, defaults: DEFAULT_CLASSIFICADOR_AFFINITIES_FEATURE, needsTools: false },
     assistant: { schema: assistantFeatureSchema, defaults: DEFAULT_ASSISTANT_FEATURE, needsTools: true },
 }
 
@@ -94,7 +94,8 @@ export async function loadAiFeature<F extends AiFeatureId>(feature: F): Promise<
     if (!doc) value = { settings: feature === "knowledge-reading" ? ((await knowledgeReadingDefaults()) as SettingsOf<F>) : def.defaults, isDefault: true, updatedAt: null }
     else {
         // Campos novos entram com o padrão; documento corrompido cai no padrão (com log).
-        const parsed = def.schema.safeParse(withAssistantAvatarDefaults(feature, withFallbackDefaults({ ...def.defaults, ...doc.settings })))
+        // O salvo é convertido ANTES de juntar com o padrão: o `fallbacks: []` do padrão não apaga o antigo `fallback`.
+        const parsed = def.schema.safeParse(withAssistantAvatarDefaults(feature, { ...def.defaults, ...withFallbackList(doc.settings as Record<string, unknown>) }))
         if (!parsed.success) loggerFor({ module: "ai", feature }).warn({ issues: parsed.error.issues.length }, "[ai] Configuração salva inválida; usando o padrão")
         value = parsed.success ? { settings: parsed.data, isDefault: false, updatedAt: doc.updatedAt } : { settings: def.defaults, isDefault: true, updatedAt: doc.updatedAt }
     }
@@ -117,19 +118,22 @@ type FeatureChoice = { provider?: AiProviderId | null; model?: string | null; mo
 
 /**
  * O uso pode rodar agora? (ligado, provedor configurado, modelo escolhido, ferramentas quando exigidas).
- * Com o principal indisponível, o fallback utilizável mantém o uso disponível (o motivo do principal
+ * Com o principal indisponível, um fallback utilizável da lista mantém o uso disponível (o motivo do principal
  * continua informado).
  */
-export async function availabilityOf(feature: AiFeatureId, settings: FeatureChoice & { enabled: boolean; fallback?: FeatureChoice | null }): Promise<AiFeatureAvailability> {
+export async function availabilityOf(feature: AiFeatureId, settings: FeatureChoice & { enabled: boolean; fallbacks?: readonly FeatureChoice[] | null }): Promise<AiFeatureAvailability> {
     const label = AI_FEATURE_LABELS[feature]
-    if (FEATURES[feature].switchOnly) return settings.enabled ? { available: true, reason: null } : { available: false, reason: GARIMPEIRO_GLOBAL_OFF_REASON }
-    // Subagentes do Garimpeiro: o interruptor global vem antes do próprio uso.
-    if ((GARIMPEIRO_AI_FEATURES as readonly AiFeatureId[]).includes(feature) && !(await isGarimpeiroGlobalOn())) return { available: false, reason: GARIMPEIRO_GLOBAL_OFF_REASON }
+    if (FEATURES[feature].switchOnly) return settings.enabled ? { available: true, reason: null } : { available: false, reason: CLASSIFICADOR_GLOBAL_OFF_REASON }
+    // Subagentes do Classificador: o interruptor global vem antes do próprio uso.
+    if ((CLASSIFICADOR_AI_FEATURES as readonly AiFeatureId[]).includes(feature) && !(await isClassificadorGlobalOn())) return { available: false, reason: CLASSIFICADOR_GLOBAL_OFF_REASON }
     if (!settings.enabled) return { available: false, reason: `O uso "${label}" está desligado em Integrações › Inteligência artificial` }
     const primary = await choiceAvailability(feature, settings)
-    if (primary.available || !settings.fallback?.provider || !settings.fallback.model) return primary
-    const fallback = await choiceAvailability(feature, settings.fallback)
-    return fallback.available ? { available: true, reason: `${primary.reason} (usando o provedor de reserva)` } : primary
+    if (primary.available) return primary
+    for (const item of settings.fallbacks ?? []) {
+        if (!item.provider || !item.model) continue
+        if ((await choiceAvailability(feature, item)).available) return { available: true, reason: `${primary.reason} (usando o provedor de reserva)` }
+    }
+    return primary
 }
 
 async function choiceAvailability(feature: AiFeatureId, settings: FeatureChoice): Promise<AiFeatureAvailability> {
@@ -152,9 +156,9 @@ export function aiFeatureSchema<F extends AiFeatureId>(feature: F): z.ZodType<Se
     return (FEATURES[feature] as FeatureDef<SettingsOf<F>>).schema
 }
 
-/** Interruptor global do Agente Garimpeiro (uso `garimpeiro`). */
-export async function isGarimpeiroGlobalOn(): Promise<boolean> {
-    return (await loadAiFeature("garimpeiro")).settings.enabled === true
+/** Interruptor global do Agente Classificador (uso `classificador`). */
+export async function isClassificadorGlobalOn(): Promise<boolean> {
+    return (await loadAiFeature("classificador")).settings.enabled === true
 }
 
 export async function getAiFeature<F extends AiFeatureId>(feature: F): Promise<AiFeatureDto<SettingsOf<F>>> {
@@ -170,7 +174,7 @@ async function assertJevReady(next: SalesAgentFeatureSettings, before: SalesAgen
 
 export async function saveAiFeature<F extends AiFeatureId>(feature: F, input: SettingsOf<F>, actor: { userId: string; authId?: string }): Promise<AiFeatureDto<SettingsOf<F>>> {
     const def = FEATURES[feature] as FeatureDef<SettingsOf<F>>
-    const next = def.schema.parse(withAssistantAvatarDefaults(feature, withFallbackDefaults(input)))
+    const next = def.schema.parse(withAssistantAvatarDefaults(feature, withFallbackList(input)))
     const before = await loadAiFeature(feature)
     if (feature === "sales-agent") await assertJevReady(next as SalesAgentFeatureSettings, before.settings as SalesAgentFeatureSettings)
     if (feature === "assistant") {
@@ -178,7 +182,7 @@ export async function saveAiFeature<F extends AiFeatureId>(feature: F, input: Se
         const { assertKnownAssistantTools } = await import("@/features/assistant/server/tool-catalog")
         assertKnownAssistantTools(next as AssistantFeatureSettings)
     }
-    if (feature === "garimpeiro-affinities") {
+    if (feature === "classificador-affinities") {
         const provider = (next as { enabled: boolean; provider: AiProviderId | null }).provider
         if ((next as { enabled: boolean }).enabled && provider === "jev" && !(await isAiProviderConfigured("jev"))) {
             throw new DomainError(409, "Configure o JEV em Integrações › Inteligência artificial › Provedores antes de usá-lo nos produtos afins", "JEV_NOT_CONFIGURED")
@@ -213,14 +217,14 @@ export async function saveAiFeature<F extends AiFeatureId>(feature: F, input: Se
                 await syncAssistantAgentName(name)
             })
     }
-    if (feature === "garimpeiro") {
+    if (feature === "classificador") {
         const was = (before.settings as { enabled: boolean }).enabled
         const now = (next as { enabled: boolean }).enabled
-        // Import dinâmico: o Garimpeiro lê esta configuração (evita ciclo de módulos).
+        // Import dinâmico: o Classificador lê esta configuração (evita ciclo de módulos).
         if (was !== now)
-            runAfterResponse("garimpeiro-global", async () => {
-                const { onGarimpeiroGlobalChanged } = await import("@/features/garimpeiro/services/global-switch")
-                await onGarimpeiroGlobalChanged(now)
+            runAfterResponse("classificador-global", async () => {
+                const { onClassificadorGlobalChanged } = await import("@/features/classificador/services/global-switch")
+                await onClassificadorGlobalChanged(now)
             })
     }
     return getAiFeature(feature)

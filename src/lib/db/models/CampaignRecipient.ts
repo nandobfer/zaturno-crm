@@ -55,11 +55,11 @@ const campaignRecipientSchema = new Schema(
             default: null,
         },
         /**
-         * Agente Garimpeiro congelado na APROVAÇÃO (issue #45): classe (nome e cor do momento), nota, motivo
+         * Agente Classificador congelado na APROVAÇÃO (issue #45): classe (nome e cor do momento), nota, motivo
          * da indicação (`null` = não indicado) e filial do cliente. Reclassificar a base depois não muda a
-         * campanha nem o Resultado das indicações. `null` com o Garimpeiro desligado na aprovação.
+         * campanha nem o Resultado das indicações. `null` com o Classificador desligado na aprovação.
          */
-        garimpeiro: {
+        classificador: {
             type: new Schema(
                 {
                     classeId: { type: Schema.Types.ObjectId, default: null },
@@ -79,7 +79,7 @@ const campaignRecipientSchema = new Schema(
 
 campaignRecipientSchema.index({ companyId: 1, campaignId: 1, status: 1 })
 campaignRecipientSchema.index({ companyId: 1, clientId: 1 })
-campaignRecipientSchema.index({ companyId: 1, "garimpeiro.motivo": 1, campaignId: 1 })
+campaignRecipientSchema.index({ companyId: 1, "classificador.motivo": 1, campaignId: 1 })
 campaignRecipientSchema.index({ companyId: 1, providerMessageId: 1 }, { partialFilterExpression: { providerMessageId: { $type: "string" } } })
 
 export type ICampaignRecipient = InferSchemaType<typeof campaignRecipientSchema> & { _id: Types.ObjectId }

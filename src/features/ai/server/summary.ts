@@ -1,5 +1,5 @@
 import { generateAi } from "@/lib/ai/generate"
-import { fallbackChoice } from "../schemas"
+import { fallbackChoices } from "../schemas"
 import { truncateAtWord } from "../summary"
 import { availabilityOf, loadAiFeature } from "./settings"
 
@@ -18,7 +18,7 @@ export async function summarizeLine(texto: string, maxLength: number, companyId?
         provider: settings.provider,
         model: settings.model,
         variant: settings.variant,
-        fallback: fallbackChoice(settings.fallback),
+        fallbacks: fallbackChoices(settings.fallbacks),
         instructions: `${settings.instructions.trim()}\n\nResponda com UMA única linha, no máximo ${maxLength} caracteres, sem markdown.`,
         prompt: texto,
         timeoutMs: 20_000,

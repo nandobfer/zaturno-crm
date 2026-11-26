@@ -22,7 +22,7 @@ vi.mock('@/features/assistant/server/tool-catalog', () => ({ assertKnownAssistan
 
 import { DomainError } from '@/lib/auth/company-route'
 import { DEFAULT_ASSISTANT_AVATAR } from '@/features/assistant/avatar'
-import { DEFAULT_ASSISTANT_FEATURE, DEFAULT_KNOWLEDGE_READING_FEATURE, DEFAULT_SALES_AGENT_FEATURE, DEFAULT_SUMMARY_FEATURE, knowledgeReadingFeatureSchema, salesAgentFeatureSchema, summaryFeatureSchema } from '@/features/ai/schemas'
+import { DEFAULT_ASSISTANT_FEATURE, DEFAULT_KNOWLEDGE_READING_FEATURE, DEFAULT_SALES_AGENT_FEATURE, DEFAULT_SUMMARY_FEATURE, knowledgeReadingFeatureSchema, salesAgentFeatureSchema, summaryFeatureSchema, transcriptionFeatureSchema } from '@/features/ai/schemas'
 import { availabilityOf, clearAiFeatureCache, getAiFeature, loadAiFeature, saveAiFeature } from '@/features/ai/server/settings'
 
 const actor = { userId: 'u1' }
@@ -42,7 +42,7 @@ describe('decisões com o JEV na configuração do Agente Vendedor', () => {
     mocks.doc = { settings: legacy, updatedAt: new Date() }
     const { settings, isDefault } = await loadAiFeature('sales-agent')
     expect(isDefault).toBe(false)
-    expect(settings.jev).toEqual({ enabled: false, model: null, fallback: null })
+    expect(settings.jev).toEqual({ enabled: false, model: null, fallbacks: [] })
   })
 
   it('ligar sem o JEV configurado responde 409 e não grava', async () => {
@@ -56,48 +56,71 @@ describe('decisões com o JEV na configuração do Agente Vendedor', () => {
   it('com o JEV configurado, liga e grava', async () => {
     mocks.jevConfigured = true
     await saveAiFeature('sales-agent', withJev, actor)
-        expect(mocks.updateOne).toHaveBeenCalledWith({ feature: 'sales-agent' }, expect.objectContaining({ $set: expect.objectContaining({ settings: expect.objectContaining({ jev: { enabled: true, model: 'jev-latest', fallback: null } }) }) }), { upsert: true })
+        expect(mocks.updateOne).toHaveBeenCalledWith({ feature: 'sales-agent' }, expect.objectContaining({ $set: expect.objectContaining({ settings: expect.objectContaining({ jev: { enabled: true, model: 'jev-latest', fallbacks: [] } }) }) }), { upsert: true })
   })
 })
 
-describe('fallback de provedor/modelo dos usos de IA', () => {
+describe('lista de fallbacks dos usos de IA', () => {
   const legacySummary = { enabled: true, provider: 'openai', model: 'gpt-5', variant: null, temperature: 0.4, maxOutputTokens: null, instructions: 'Instruções próprias', maxLength: 120 }
+  const reserva = { provider: 'anthropic' as const, model: 'claude-sonnet', variant: null }
 
-  it('configuração salva antes do fallback carrega como está, sem fallback (não volta ao padrão)', async () => {
+  it('configuração salva antes do fallback carrega como está, com a lista vazia (não volta ao padrão)', async () => {
     mocks.doc = { settings: legacySummary, updatedAt: new Date() }
     const { settings, isDefault } = await loadAiFeature('summary')
     expect(isDefault).toBe(false)
-    expect(settings).toMatchObject({ instructions: 'Instruções próprias', temperature: 0.4, fallback: null })
+    expect(settings).toMatchObject({ instructions: 'Instruções próprias', temperature: 0.4, fallbacks: [] })
   })
 
-  it('Decisões com o JEV salvas antes do fallback mantêm o modelo escolhido', async () => {
-    mocks.doc = { settings: { ...DEFAULT_SALES_AGENT_FEATURE, fallback: undefined, jev: { enabled: true, model: 'jev-latest' } }, updatedAt: new Date() }
+  it('configuração salva com UM fallback vira lista de um item; com `fallback: null`, lista vazia', async () => {
+    mocks.doc = { settings: { ...legacySummary, fallback: reserva }, updatedAt: new Date() }
+    const one = await loadAiFeature('summary')
+    expect(one.isDefault).toBe(false)
+    expect(one.settings.fallbacks).toEqual([reserva])
+    expect('fallback' in one.settings).toBe(false)
+    clearAiFeatureCache()
+    mocks.doc = { settings: { ...legacySummary, fallback: null }, updatedAt: new Date() }
+    expect((await loadAiFeature('summary')).settings.fallbacks).toEqual([])
+  })
+
+  it('Decisões com o JEV: modelo de reserva salvo vira lista de um item; salvo antes do fallback mantém o modelo', async () => {
+    mocks.doc = { settings: { ...DEFAULT_SALES_AGENT_FEATURE, fallbacks: undefined, jev: { enabled: true, model: 'jev-latest' } }, updatedAt: new Date() }
     const { settings, isDefault } = await loadAiFeature('sales-agent')
     expect(isDefault).toBe(false)
-    expect(settings.jev).toEqual({ enabled: true, model: 'jev-latest', fallback: null })
+    expect(settings.jev).toEqual({ enabled: true, model: 'jev-latest', fallbacks: [] })
+    clearAiFeatureCache()
+    mocks.doc = { settings: { ...DEFAULT_SALES_AGENT_FEATURE, fallbacks: undefined, fallback: null, jev: { enabled: true, model: 'jev-latest', fallback: { provider: 'jev', model: 'jev-preview', variant: null } } }, updatedAt: new Date() }
+    expect((await loadAiFeature('sales-agent')).settings.jev.fallbacks).toEqual([{ provider: 'jev', model: 'jev-preview', variant: null }])
   })
 
-  it('fallback ligado exige provedor e modelo e não pode repetir o principal', () => {
+  it('gravar no formato antigo (`fallback`) também vira lista', async () => {
+    await saveAiFeature('summary', { ...DEFAULT_SUMMARY_FEATURE, fallbacks: undefined, fallback: reserva } as never, actor)
+    expect(mocks.updateOne).toHaveBeenCalledWith({ feature: 'summary' }, expect.objectContaining({ $set: expect.objectContaining({ settings: expect.objectContaining({ fallbacks: [reserva] }) }) }), { upsert: true })
+  })
+
+  it('cada item exige provedor e modelo (erro no índice), não repete o principal nem outro item', () => {
     const base = { ...DEFAULT_SUMMARY_FEATURE, enabled: true, provider: 'openai' as const, model: 'gpt-5' }
-    const empty = summaryFeatureSchema.safeParse({ ...base, fallback: { provider: null, model: null, variant: null } })
-    expect(!empty.success && empty.error.issues.map((issue) => issue.path.join('.'))).toEqual(['fallback.provider', 'fallback.model'])
-    const same = summaryFeatureSchema.safeParse({ ...base, fallback: { provider: 'openai', model: 'gpt-5', variant: null } })
+    const empty = summaryFeatureSchema.safeParse({ ...base, fallbacks: [reserva, { provider: null, model: null, variant: null }] })
+    expect(!empty.success && empty.error.issues.map((issue) => issue.path.join('.'))).toEqual(['fallbacks.1.provider', 'fallbacks.1.model'])
+    const same = summaryFeatureSchema.safeParse({ ...base, fallbacks: [{ provider: 'openai', model: 'gpt-5', variant: null }] })
     expect(!same.success && same.error.issues[0]?.message).toBe('Igual ao provedor e modelo principais')
-    expect(summaryFeatureSchema.safeParse({ ...base, fallback: { provider: 'anthropic', model: 'claude-sonnet', variant: null } }).success).toBe(true)
+    const repeated = summaryFeatureSchema.safeParse({ ...base, fallbacks: [reserva, reserva] })
+    expect(!repeated.success && repeated.error.issues.map((issue) => [issue.path.join('.'), issue.message])).toEqual([['fallbacks.1.model', 'Repetido na lista de fallbacks']])
+    expect(summaryFeatureSchema.safeParse({ ...base, fallbacks: [reserva, { provider: 'vercel-gateway', model: 'openai/gpt-5', variant: 'high' }] }).success).toBe(true)
+    expect(summaryFeatureSchema.safeParse({ ...base, fallbacks: [] }).success).toBe(true)
   })
 
-  it('o fallback do Agente Vendedor precisa executar as ferramentas do CRM e não aceita o JEV', () => {
+  it('os fallbacks do Agente Vendedor precisam executar as ferramentas do CRM e não aceitam o JEV', () => {
     const base = { ...DEFAULT_SALES_AGENT_FEATURE, enabled: true, provider: 'openai' as const, model: 'gpt-5' }
-    expect(salesAgentFeatureSchema.safeParse({ ...base, fallback: { provider: 'jev', model: 'jev-latest', variant: null } }).success).toBe(false)
-    expect(salesAgentFeatureSchema.safeParse({ ...base, fallback: { provider: 'opencode-go', model: 'kimi-k2', variant: null } }).success).toBe(true)
+    expect(salesAgentFeatureSchema.safeParse({ ...base, fallbacks: [{ provider: 'jev', model: 'jev-latest', variant: null }] }).success).toBe(false)
+    expect(salesAgentFeatureSchema.safeParse({ ...base, fallbacks: [{ provider: 'opencode-go', model: 'kimi-k2', variant: null }, { provider: 'vercel-gateway', model: 'anthropic/claude-sonnet-4.5', variant: null }] }).success).toBe(true)
   })
 
-  it('principal indisponível com fallback utilizável: o uso fica disponível e o motivo do principal continua informado', async () => {
-    const result = await availabilityOf('transcription', { enabled: true, provider: 'anthropic', model: 'x', fallback: { provider: 'openai', model: 'whisper-1', modo: 'dedicado' } })
+  it('principal indisponível: um item utilizável da lista (mesmo o 2º) mantém o uso disponível', async () => {
+    const result = await availabilityOf('transcription', { enabled: true, provider: 'anthropic', model: 'x', fallbacks: [{ provider: 'anthropic', model: 'y' }, { provider: 'openai', model: 'whisper-1', modo: 'dedicado' }] })
     expect(result.available).toBe(true)
     expect(result.reason).toContain('usando o provedor de reserva')
-    const both = await availabilityOf('transcription', { enabled: true, provider: 'anthropic', model: 'x', fallback: { provider: 'anthropic', model: 'y' } })
-    expect(both.available).toBe(false)
+    const none = await availabilityOf('transcription', { enabled: true, provider: 'anthropic', model: 'x', fallbacks: [{ provider: 'anthropic', model: 'y' }] })
+    expect(none.available).toBe(false)
   })
 })
 
@@ -130,8 +153,16 @@ describe('uso "Transcrição de áudio"', () => {
     expect(blocked.reason).toContain('não transcreve áudio')
   })
 
+  it('Vercel AI Gateway transcreve só pelo arquivo de áudio (sem modelo dedicado)', () => {
+    const base = { enabled: true, provider: 'vercel-gateway' as const, model: 'google/gemini-3-flash', fallbacks: [], timeoutSeconds: 60 }
+    expect(transcriptionFeatureSchema.safeParse({ ...base, modo: 'arquivo' }).success).toBe(true)
+    expect(transcriptionFeatureSchema.safeParse({ ...base, modo: 'dedicado' }).success).toBe(false)
+    const fallback = transcriptionFeatureSchema.safeParse({ ...base, provider: 'openai', model: 'whisper-1', modo: 'dedicado', fallbacks: [{ provider: 'vercel-gateway', model: 'xiaomi/mimo', modo: 'dedicado' }] })
+    expect(!fallback.success && fallback.error.issues[0]?.path.join('.')).toBe('fallbacks.0.model')
+  })
+
   it('grava auditado e avisa a tela em tempo real', async () => {
-    await saveAiFeature('transcription', { enabled: true, provider: 'gemini', model: 'gemini-3.5-transcribe', modo: 'dedicado', timeoutSeconds: 60 }, actor)
+    await saveAiFeature('transcription', { enabled: true, provider: 'gemini', model: 'gemini-3.5-transcribe', modo: 'dedicado', fallbacks: [], timeoutSeconds: 60 }, actor)
     expect(mocks.updateOne).toHaveBeenCalledWith({ feature: 'transcription' }, expect.anything(), { upsert: true })
     expect(mocks.publish).toHaveBeenCalledWith(['private-integration-ai'], 'ai-feature-updated', { feature: 'transcription' })
   })
@@ -159,7 +190,7 @@ describe('uso "Leitura de documentos"', () => {
     const result = knowledgeReadingFeatureSchema.safeParse(base)
     expect(result.success).toBe(false)
     expect(result.error?.issues[0]?.message).toContain('não lê PDF nem imagem')
-    const fallback = knowledgeReadingFeatureSchema.safeParse({ ...base, provider: 'openai', model: 'gpt-5', fallback: { provider: 'opencode-go', model: 'm', variant: null } })
+    const fallback = knowledgeReadingFeatureSchema.safeParse({ ...base, provider: 'openai', model: 'gpt-5', fallbacks: [{ provider: 'opencode-go', model: 'm', variant: null }] })
     expect(fallback.success).toBe(false)
   })
 

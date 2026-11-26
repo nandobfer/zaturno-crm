@@ -142,6 +142,13 @@ describe('catálogo de elementos destacáveis (ZC-24)', () => {
     expect(source).toContain('guide: companyTabGuideId(id)')
   })
 
+  it('carteiras: o filtro "Comprou o produto" é destacável na aba Clientes, para quem vê as carteiras', () => {
+    const target = guideTargetById('carteiras.clientes.comprou-produto')
+    expect(target).toMatchObject({ rota: '/{empresa}/carteiras/clientes', permissoes: ['portfolios.view'] })
+    expect(targetsForRoute('/{empresa}/carteiras/clientes').map((item) => item.id)).toContain('carteiras.clientes.comprou-produto')
+    expect(targetsForRoute('/{empresa}/carteiras/bolsao').map((item) => item.id)).not.toContain('carteiras.clientes.comprou-produto')
+  })
+
   it('dashboard: uma aba destacável por aba do painel; menu alcança Produtos e Configurações pela área', () => {
     expect(targetsForRoute('/{empresa}/dashboard').map((target) => target.id)).toEqual(expect.arrayContaining([dashboardTabGuideId('resultados'), dashboardTabGuideId('meu-dia'), 'dashboard.filtros', 'dashboard.painel', menuItemGuideId('/produtos')]))
     expect(guideTargetById(menuItemGuideId('/configuracoes'))?.abridor).toBe('menu.secao.empresa')

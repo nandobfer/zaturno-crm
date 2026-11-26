@@ -66,13 +66,13 @@ export function usePortfolioTab(slug: string) {
  * Filtros da aba Minha carteira. "Da equipe" só para quem pode (senão volta para "Minha") e o
  * vendedor só vale na equipe.
  */
-export function usePortfolioFilters(canSeeTeam: boolean, garimpeiro = false) {
+export function usePortfolioFilters(canSeeTeam: boolean, classificador = false) {
     const [values, setValues, reset] = useUrlFilters(DEFAULT_PORTFOLIO_FILTERS, PORTFOLIO_SCHEMA)
     const filters = useMemo<PortfolioFilters>(() => {
         const visao = canSeeTeam ? values.visao : "minha"
-        // Classe e recompra só valem com o Agente Garimpeiro ligado.
-        return { ...values, visao, vendedor: visao === "equipe" ? values.vendedor : [], classe: garimpeiro ? values.classe : [], recompra: garimpeiro ? values.recompra : [] }
-    }, [canSeeTeam, values, garimpeiro])
+        // Classe e recompra só valem com o Agente Classificador ligado.
+        return { ...values, visao, vendedor: visao === "equipe" ? values.vendedor : [], classe: classificador ? values.classe : [], recompra: classificador ? values.recompra : [] }
+    }, [canSeeTeam, values, classificador])
     return { filters, setFilters: setValues, reset }
 }
 

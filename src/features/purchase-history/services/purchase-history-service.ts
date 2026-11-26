@@ -138,3 +138,44 @@ export async function lastPurchaseMonths({ companyId, context, clientIds }: { co
     for (const row of rows) months.set(String(row._id), row.mes)
     return months
 }
+
+export interface LastProductPurchase {
+    productId: string
+    /** Mês (`AAAA-MM`) da compra mais recente. */
+    mes: string
+    /** Dia da compra mais recente, quando a fonte informa; `null` sem o dado. */
+    ultimaCompraEm: Date | null
+}
+
+/**
+ * Filtro "Comprou o produto" da tela Carteiras: por cliente que comprou algum dos produtos nos últimos `meses`
+ * (todas as filiais da empresa), a compra MAIS RECENTE entre eles. Ordena pelo mês primeiro (a data é opcional).
+ * Uma agregação.
+ */
+export async function lastProductPurchases({ companyId, context, productIds, meses, now = new Date() }: { companyId: string; context: PurchaseHistoryContext; productIds: readonly string[]; meses: number; now?: Date }): Promise<Map<string, LastProductPurchase>> {
+    const result = new Map<string, LastProductPurchase>()
+    const products = await productKeys(companyId, productIds)
+    if (!products.length) return result
+    const byKey = new Map<string, string>()
+    for (const product of products) if (!byKey.has(product.key)) byKey.set(product.key, product.id)
+    const rows = (await PurchaseHistory.aggregate(
+        [
+            {
+                $match: {
+                    companyId: new Types.ObjectId(companyId),
+                    fonteId: new Types.ObjectId(context.source.id),
+                    mes: { $gte: windowStart(meses, now) },
+                    "chaves.sku": { $in: [...byKey.keys()] },
+                },
+            },
+            { $sort: { mes: -1, ultimaCompraEm: -1 } },
+            { $group: { _id: "$clientId", key: { $first: "$chaves.sku" }, mes: { $first: "$mes" }, ultimaCompraEm: { $first: "$ultimaCompraEm" } } },
+        ],
+        { allowDiskUse: true },
+    )) as Array<{ _id: Types.ObjectId; key: string; mes: string; ultimaCompraEm: Date | null }>
+    for (const row of rows) {
+        const productId = byKey.get(row.key)
+        if (productId) result.set(String(row._id), { productId, mes: row.mes, ultimaCompraEm: row.ultimaCompraEm ? new Date(row.ultimaCompraEm) : null })
+    }
+    return result
+}

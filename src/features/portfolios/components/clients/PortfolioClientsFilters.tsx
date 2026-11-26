@@ -7,6 +7,7 @@ import { ListFilters } from "@/features/cadastros/components/ListFilters"
 import { PurchaseStatusFilter } from "@/features/clients/components/PurchaseStatusFilter"
 import { PORTFOLIO_ALERT_LABELS } from "@/features/portfolio/constants"
 import type { PortfoliosClientsFilters } from "../../hooks/usePortfolios"
+import { ProductPurchaseFilter } from "./ProductPurchaseFilter"
 
 interface PortfolioClientsFiltersProps {
     values: PortfoliosClientsFilters
@@ -21,10 +22,12 @@ interface PortfolioClientsFiltersProps {
     riskBand: boolean
     /** "Perto de voltar ao Bolsão": só com a Devolução ao Bolsão ligada. */
     showReturnAlert: boolean
+    /** "Comprou o produto": motivo quando o histórico de compras está fora do ar (`null` = disponível). */
+    purchaseHistoryReason: string | null
 }
 
-/** Painel FILTROS da aba Clientes da tela Carteiras (na URL): busca, vendedor, filial, cidade, situação de compra e alerta. */
-export function PortfolioClientsFilters({ values, onChange, onClear, total, sellers, branches, cities, canSeeUnassigned, riskBand, showReturnAlert }: PortfolioClientsFiltersProps) {
+/** Painel FILTROS da aba Clientes da tela Carteiras (na URL): busca, vendedor, filial, cidade, situação de compra, alerta e "Comprou o produto". */
+export function PortfolioClientsFilters({ values, onChange, onClear, total, sellers, branches, cities, canSeeUnassigned, riskBand, showReturnAlert, purchaseHistoryReason }: PortfolioClientsFiltersProps) {
     const sellerOptions = [...(canSeeUnassigned ? [{ value: "sem", label: "Sem vendedor" }] : []), ...sellers.map((seller) => ({ value: seller.id, label: seller.nome }))]
     return (
         <ListFilters total={total} onClear={onClear} search={{ value: values.busca, onChange: (busca) => onChange({ ...values, busca }), placeholder: "Nome, CNPJ/CPF, cidade ou celular..." }}>
@@ -53,6 +56,7 @@ export function PortfolioClientsFilters({ values, onChange, onClear, total, sell
                     <CadastroMultiSelect options={[{ value: "perto_bolsao", label: PORTFOLIO_ALERT_LABELS.perto_bolsao }]} selected={values.alerta} onSelect={(alerta) => onChange({ ...values, alerta })} placeholder="Todos" icon={BellRing} />
                 </FilterGroup>
             )}
+            <ProductPurchaseFilter produtos={values.produtos} meses={values.meses} onChange={(next) => onChange({ ...values, ...next })} disabledReason={purchaseHistoryReason} />
         </ListFilters>
     )
 }

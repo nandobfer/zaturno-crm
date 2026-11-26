@@ -71,6 +71,8 @@ describe('buildPublicApiSpec', () => {
     expect(Object.keys(raw.components.schemas.Estoque!.properties!)).toEqual(expect.arrayContaining(['reservado', 'emTransito', 'previsaoChegada', 'estoqueMinimo']))
     // Histórico de compras (issue #125): agregado mensal, todos os campos obrigatórios.
     expect(raw.components.schemas.HistoricoCompras!.required).toEqual(['cliente', 'produto', 'filial', 'mes', 'quantidade'])
+    // Data da última compra: opcional, AAAA-MM-DD.
+    expect(Object.keys(raw.components.schemas.HistoricoCompras!.properties!)).toContain('ultimaCompra')
   })
 
   it('documenta o MCP do Zaturno (token pessoal, ZC-19) e não documenta link público de mídia', () => {

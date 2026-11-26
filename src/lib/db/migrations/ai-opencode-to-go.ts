@@ -8,16 +8,17 @@ import type { Migration } from "./index"
  * O provedor "OpenCode" (servidor `opencode serve`) saiu da lista padrão, substituído pelo OpenCode Go.
  * Usos de IA salvos com ele ficam sem provedor/modelo e desligados — sem isso o schema recusaria o
  * documento e a configuração inteira (instruções, limites) voltaria ao padrão. O mesmo vale para um
- * fallback que apontasse para ele. Idempotente; só operações diretas no modelo; auditado.
+ * fallback que apontasse para ele (o antigo `fallback` único ou um item da lista `fallbacks`). Idempotente; só operações diretas no modelo; auditado.
  */
 export async function moveAiFeaturesOffOpencode(): Promise<string[]> {
-    const docs = (await AiFeatureSettings.find({ $or: [{ "settings.provider": "opencode" }, { "settings.fallback.provider": "opencode" }] }).lean()) as Array<{ feature: string; settings: Record<string, unknown> }>
+    const docs = (await AiFeatureSettings.find({ $or: [{ "settings.provider": "opencode" }, { "settings.fallback.provider": "opencode" }, { "settings.fallbacks.provider": "opencode" }] }).lean()) as Array<{ feature: string; settings: Record<string, unknown> }>
     const changed: string[] = []
     for (const doc of docs) {
         const before = doc.settings
         const primaryGone = before.provider === "opencode"
         const next: Record<string, unknown> = { ...before, ...(primaryGone ? { provider: null, model: null, variant: null, enabled: false } : {}) }
         if ((before.fallback as { provider?: string } | null | undefined)?.provider === "opencode") next.fallback = null
+        if (Array.isArray(before.fallbacks)) next.fallbacks = (before.fallbacks as Array<{ provider?: string } | null>).filter((item) => item?.provider !== "opencode")
         await AiFeatureSettings.updateOne({ feature: doc.feature }, { $set: { settings: next, updatedBy: "system", updatedAt: new Date() } })
         await AuditLog.create({ companyId: null, userId: "system", entidade: "UsoIA", entidadeId: doc.feature, acao: "ATUALIZAR", timestamp: new Date(), dadosAnteriores: before, dadosNovos: next })
         changed.push(doc.feature)
