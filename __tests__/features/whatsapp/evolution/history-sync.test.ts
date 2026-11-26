@@ -16,6 +16,9 @@ const mocks = vi.hoisted(() => ({
   findMessages: vi.fn(),
   route: vi.fn(),
   deliver: vi.fn(),
+  running: null as Record<string, unknown> | null,
+  createJob: vi.fn(),
+  loadInstance: vi.fn(),
 }))
 
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
@@ -34,7 +37,10 @@ vi.mock('@/lib/db/models/Message', () => ({
 vi.mock('@/lib/db/models/Conversation', () => ({ Conversation: { updateOne: async (...args: unknown[]) => (mocks.convUpdates.push(args), { modifiedCount: 1 }) } }))
 vi.mock('@/lib/db/models/WhatsAppWebInstance', () => ({
   WhatsAppWebInstance: { findOne: () => ({ lean: async () => mocks.instance }) },
+  HISTORY_SYNC_ACTIVE_STATUSES: ['pendente', 'executando'],
   WhatsAppWebHistorySync: {
+    findOne: () => ({ lean: async () => mocks.running }),
+    create: mocks.createJob,
     findOneAndUpdate: () => ({ lean: async () => mocks.job }),
     updateOne: async (filter: unknown, update: { $set?: Record<string, unknown>; $inc?: Record<string, number> }) => {
       mocks.jobUpdates.push(update)
@@ -47,11 +53,11 @@ vi.mock('@/features/whatsapp/evolution/server/client', async (importOriginal) =>
   ...(await importOriginal<object>()),
   evolution: { findChats: mocks.findChats, findMessages: mocks.findMessages },
 }))
-vi.mock('@/features/whatsapp/evolution/server/instances', () => ({ loadInstance: vi.fn(), publishInstance: vi.fn() }))
+vi.mock('@/features/whatsapp/evolution/server/instances', () => ({ loadInstance: mocks.loadInstance, publishInstance: vi.fn() }))
 vi.mock('@/features/whatsapp/inbound/routing', () => ({ routeInboundInCompany: mocks.route }))
 vi.mock('@/features/whatsapp/inbound/inbound-service', () => ({ deliverInbound: mocks.deliver }))
 
-import { importHistoryMessage, runHistorySlice } from '@/features/whatsapp/evolution/server/history-sync'
+import { importHistoryMessage, runHistorySlice, startHistorySync } from '@/features/whatsapp/evolution/server/history-sync'
 
 const COMPANY = new Types.ObjectId()
 const INSTANCE_ID = new Types.ObjectId()
@@ -96,6 +102,20 @@ describe('sincronizar histórico', () => {
     expect(await runHistorySlice(mocks.job._id as Types.ObjectId)).toBe('concluida')
     expect(mocks.findMessages.mock.calls.map((call) => call[1].remoteJid)).toEqual(['5531988887777@s.whatsapp.net'])
     expect(mocks.findChats).toHaveBeenCalledTimes(1)
+  })
+
+  it('dois pedidos simultâneos: o índice único barra a segunda tarefa e ela devolve a que já está em andamento', async () => {
+    mocks.loadInstance.mockResolvedValue(mocks.instance)
+    const winner = { ...mocks.job!, status: 'pendente', createdAt: new Date(), finishedAt: null, erro: null }
+    // A primeira leitura não vê nada (corrida); a criação bate no índice; a releitura acha a vencedora.
+    mocks.running = null
+    mocks.createJob.mockImplementation(async () => {
+      mocks.running = winner
+      throw Object.assign(new Error('E11000 duplicate key'), { code: 11000 })
+    })
+    const ctx = { companyId: String(COMPANY), can: () => true, auth: { userId: 'u1', authId: 'a1' } } as never
+    const dto = await startHistorySync(ctx, String(INSTANCE_ID))
+    expect(dto).toMatchObject({ id: String(winner._id), status: 'pendente' })
   })
 
   it('instância desconectada durante a sincronização: tarefa falha com o motivo', async () => {

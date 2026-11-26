@@ -31,6 +31,9 @@ vi.mock('@/lib/db/models/WhatsAppWebInstance', () => ({
       if (mocks.seen.has(_id)) throw Object.assign(new Error('dup'), { code: 11000 })
       mocks.seen.add(_id)
     },
+    deleteOne: async ({ _id }: { _id: string }) => {
+      mocks.seen.delete(_id)
+    },
   },
 }))
 vi.mock('@/lib/db/models/Message', () => ({
@@ -123,6 +126,15 @@ describe('webhook do WhatsApp Web — mensagens', () => {
     await processWhatsAppWebEvent(INSTANCE, upsert('E2', { key: { id: 'E2', remoteJid: '5531999990000@s.whatsapp.net', fromMe: true } }) as never)
     expect(mocks.created).toEqual([])
     expect(mocks.onPhoneReply).not.toHaveBeenCalled()
+  })
+
+  it('falha ao entregar libera a marca de vista: o reenvio da mesma mensagem é processado', async () => {
+    mocks.deliver.mockRejectedValueOnce(new Error('banco fora'))
+    await processWhatsAppWebEvent(INSTANCE, upsert('F1') as never)
+    expect(mocks.patch).toHaveBeenLastCalledWith((INSTANCE as { _id: unknown })._id, { lastEvent: expect.objectContaining({ ok: false }) })
+    expect(mocks.seen.size).toBe(0)
+    await processWhatsAppWebEvent(INSTANCE, upsert('F1') as never)
+    expect(mocks.deliver).toHaveBeenCalledTimes(2)
   })
 
   it('MESSAGES_UPDATE: entregue e lida avançam pelo mesmo núcleo da Meta', async () => {

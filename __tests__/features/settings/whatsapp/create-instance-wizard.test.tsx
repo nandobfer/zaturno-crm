@@ -55,6 +55,19 @@ describe('assistente de nova instância de WhatsApp Web', () => {
     expect(screen.getByText('Código de pareamento')).toBeTruthy()
   })
 
+  it('logo após criar: sucesso do webhook aparece; falha mostra o motivo com "Tentar novamente"', () => {
+    mocks.live = instance()
+    const { rerender } = render(<CreateInstanceWizard open onOpenChange={vi.fn()} instance={instance()} />)
+    expect(stepOf()).toBe('modo')
+    expect(document.querySelector('[data-webhook="ok"]')).toBeTruthy()
+    const erro = 'Não foi possível registrar o recebimento de mensagens desta instância.'
+    mocks.live = instance({ webhook: { registrado: false, erro } })
+    rerender(<CreateInstanceWizard open onOpenChange={vi.fn()} instance={instance()} />)
+    expect(screen.getByRole('alert').textContent).toContain(erro)
+    fireEvent.click(screen.getByRole('button', { name: /Tentar novamente/ }))
+    expect(mocks.action).toHaveBeenCalledWith({ instance: expect.objectContaining({ id: 'i1' }), action: 'webhook' })
+  })
+
   it('QR: pede o primeiro código, mostra a contagem e "QR x de y"; no limite, "Gerar novo QR"', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     vi.setSystemTime(new Date('2026-11-25T12:00:05.000Z'))

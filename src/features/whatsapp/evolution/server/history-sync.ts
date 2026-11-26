@@ -7,7 +7,7 @@ import { runAfterResponse } from "@/lib/after-response"
 import { loggerFor } from "@/lib/logger"
 import { Conversation } from "@/lib/db/models/Conversation"
 import { Message, type IMessage } from "@/lib/db/models/Message"
-import { WhatsAppWebHistorySync, WhatsAppWebInstance, type IWhatsAppWebHistorySync, type IWhatsAppWebInstance } from "@/lib/db/models/WhatsAppWebInstance"
+import { HISTORY_SYNC_ACTIVE_STATUSES, WhatsAppWebHistorySync, WhatsAppWebInstance, type IWhatsAppWebHistorySync, type IWhatsAppWebInstance } from "@/lib/db/models/WhatsAppWebInstance"
 import { canonicalizeChannelNumber } from "@/features/clients/utils/phone"
 import { messagePreviewText, previewKind } from "@/features/conversations/utils/message-text"
 import { routeInboundInCompany } from "../../inbound/routing"
@@ -36,7 +36,7 @@ const PAGE_SIZE = 50
 /** Teto de páginas por conversa (segurança contra conversas gigantes): 50 × 40 = 2.000 mensagens. */
 const MAX_PAGES_PER_CHAT = 40
 
-const ACTIVE = ["pendente", "executando"] as const
+const ACTIVE = HISTORY_SYNC_ACTIVE_STATUSES
 
 export function toHistorySyncDto(job: IWhatsAppWebHistorySync): WhatsAppWebHistorySyncDto {
     return {
@@ -70,9 +70,19 @@ export async function startHistorySync(ctx: CompanyContext, instanceId: string):
     if (instance.ativo === false) throw new DomainError(409, "Ative a instância para sincronizar o histórico.", "WHATSAPP_NUMBER_INACTIVE")
     if (connectionStateOf(instance.state) !== "connected") throw new DomainError(409, WHATSAPP_WEB_DISCONNECTED_MESSAGE, WHATSAPP_WEB_DISCONNECTED)
     await dbConnect()
-    const running = (await WhatsAppWebHistorySync.findOne({ companyId: instance.companyId, instanceId: instance._id, status: { $in: ACTIVE } }).lean()) as IWhatsAppWebHistorySync | null
+    const findRunning = async () => (await WhatsAppWebHistorySync.findOne({ companyId: instance.companyId, instanceId: instance._id, status: { $in: ACTIVE } }).lean()) as IWhatsAppWebHistorySync | null
+    const running = await findRunning()
     if (running) return toHistorySyncDto(running)
-    const job = (await WhatsAppWebHistorySync.create({ companyId: instance.companyId, instanceId: instance._id, status: "pendente", startedBy: Types.ObjectId.isValid(ctx.auth.userId) ? new Types.ObjectId(ctx.auth.userId) : null })).toObject() as IWhatsAppWebHistorySync
+    let job: IWhatsAppWebHistorySync
+    try {
+        job = (await WhatsAppWebHistorySync.create({ companyId: instance.companyId, instanceId: instance._id, status: "pendente", startedBy: Types.ObjectId.isValid(ctx.auth.userId) ? new Types.ObjectId(ctx.auth.userId) : null })).toObject() as IWhatsAppWebHistorySync
+    } catch (error) {
+        // Índice único parcial (uma ativa por instância): outro pedido simultâneo criou a tarefa primeiro — devolve a dele.
+        if ((error as { code?: number }).code !== 11000) throw error
+        const other = await findRunning()
+        if (!other) throw error
+        return toHistorySyncDto(other)
+    }
     await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: WHATSAPP_WEB_AUDIT_ENTITY, entidadeId: instanceId, acao: "EXECUTAR", depois: { acao: "sincronizar historico" } })
     loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId }).info({ instanceId, jobId: String(job._id) }, "[whatsapp-web] Sincronização do histórico iniciada")
     await publishInstance(ctx.companyId, instanceId, "sincronizacao")

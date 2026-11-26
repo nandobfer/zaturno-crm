@@ -309,7 +309,8 @@ Decisões do dono (25/11/2026):
   registro mantém a instância (`webhookError`, "Tentar novamente" na tela).
 - **Webhook público** `POST /api/webhooks/whatsapp-web/[instanceId]` (padrão exato em `PUBLIC_ROUTE_PATTERNS` e em
   `PUBLIC_ROUTES_OUTSIDE_SPEC`): segredo ausente/errado → 401; instância inexistente ou excluída → 200 e descarte;
-  responde 200 e processa em `runAfterResponse`. Idempotência em `whatsapp_web_seen_events` (TTL 7 dias). Instância
+  responde 200 e processa em `runAfterResponse`. Idempotência em `whatsapp_web_seen_events` (TTL 7 dias); se o
+  processamento da mensagem falhar, a marca é desfeita para que o reenvio seja processado. Instância
   desativada atualiza estado e QR, mas descarta mensagens. Grupos, status, canais e `@lid` sem número nunca entram.
 - **Recebimento**: `inbound/web-normalizer.ts` gera o mesmo `NormalizedInbound` da Meta e `deliverInbound` recebe um
   alvo genérico (`canal: "web"`, sem `janelaExpiraEm`). `fromMe` desconhecida (nem `Message.canalMessageId` nem
@@ -330,7 +331,9 @@ Decisões do dono (25/11/2026):
   lembrete de visita, propostas e cotações mandam texto. O encerramento do atendimento do agente após 24 h de
   inatividade continua igual (gestão de sessão).
 - **Sincronizar histórico** (`evolution/server/history-sync.ts`, `whatsapp_web_history_syncs`): `findChats` +
-  `findMessages` por fatias de ~40 s com trava renovada; a continuação vem do tick do agendador (`resumeHistorySyncs`,
+  `findMessages` por fatias de ~40 s com trava renovada; uma tarefa ativa por instância, garantida pelo índice único
+  parcial `one_active_per_instance` (pedido simultâneo devolve a tarefa em andamento; índices do WhatsApp Web criados
+  pela migração `whatsapp-web-indexes`); a continuação vem do tick do agendador (`resumeHistorySyncs`,
   `instrumentation.ts` no Docker e Vercel Cron na Vercel). Não duplica, não cria lead, não aciona o agente, não soma
   não lidas nem notifica. Ao conectar, nada do histórico entra.
 - **Limite do plano**: feature `instancias_whatsapp_web` (total), contada ao vivo `{ companyId, ativo: true,
@@ -351,6 +354,8 @@ Decisões do dono (25/11/2026):
 ## Testes
 
 WhatsApp Web (ZC-47): `__tests__/features/whatsapp/evolution/{evolution-pure,instances,history-sync}.test.ts`,
+`__tests__/features/whatsapp/evolution/plan-slot.integration.test.ts` (trava e contagem reais e a tarefa única de
+sincronização; só roda com `WHATSAPP_PLAN_SLOT_TEST_URI`, replica set), `__tests__/features/alerts/whatsapp-cost-alert-numbers.test.tsx`,
 `__tests__/features/whatsapp/inbound/web-inbound.test.ts`, `__tests__/features/sales-agent/phone-reply.test.ts`,
 `__tests__/app/api/{webhooks-whatsapp-web,settings-whatsapp-web-instances}.test.ts`,
 `__tests__/features/settings/whatsapp/{create-instance-wizard,whatsapp-web-tab}.test.tsx`,

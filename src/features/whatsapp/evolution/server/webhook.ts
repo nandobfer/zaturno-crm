@@ -76,6 +76,11 @@ export async function markSeen(id: string): Promise<boolean> {
     }
 }
 
+/** Desfaz a marca de "visto" para que um reenvio da mesma mensagem seja processado de novo. */
+export async function unmarkSeen(id: string): Promise<void> {
+    await WhatsAppWebSeenEvent.deleteOne({ _id: id })
+}
+
 /** Alvo de recebimento da instância (mesmo fluxo da Meta, sem janela de 24 h). */
 export function webInboundTarget(instance: IWhatsAppWebInstance, celular: string): InboundTarget {
     return {
@@ -171,13 +176,21 @@ async function handleMessages(instance: IWhatsAppWebInstance, data: unknown): Pr
         const parsed = parseEvolutionMessage(raw)
         const inbound = normalizeWebInbound(parsed)
         if (!inbound) continue
-        if (!(await markSeen(`${String(instance._id)}:${parsed.id}`))) continue
-        if (parsed.fromMe) {
-            if ((await recordPhoneMessage(instance, parsed, inbound)) === "registrada") entregues += 1
-            continue
+        const seenId = `${String(instance._id)}:${parsed.id}`
+        if (!(await markSeen(seenId))) continue
+        try {
+            if (parsed.fromMe) {
+                if ((await recordPhoneMessage(instance, parsed, inbound)) === "registrada") entregues += 1
+                continue
+            }
+            const outcome = await deliverInbound(webInboundTarget(instance, jidNumber(parsed.chatJid)), { from: jidNumber(parsed.chatJid), displayName: parsed.pushName }, inbound)
+            if (outcome === "processada") entregues += 1
+        } catch (error) {
+            // Falha no processamento: a mensagem não pode ficar marcada como vista (perderíamos o reenvio por 7 dias). O
+            // índice único `{ companyId, canalMessageId }` da mensagem segue impedindo duplicata se parte já tiver sido gravada.
+            await unmarkSeen(seenId).catch(() => undefined)
+            throw error
         }
-        const outcome = await deliverInbound(webInboundTarget(instance, jidNumber(parsed.chatJid)), { from: jidNumber(parsed.chatJid), displayName: parsed.pushName }, inbound)
-        if (outcome === "processada") entregues += 1
     }
     return `${entregues} mensagem(ns) nova(s)`
 }

@@ -152,6 +152,12 @@ const historySyncSchema = new Schema<IWhatsAppWebHistorySync>(
 )
 historySyncSchema.index({ companyId: 1, instanceId: 1, createdAt: -1 })
 historySyncSchema.index({ status: 1, leaseUntil: 1 })
+/** Uma sincronização ativa por instância, garantida pelo banco (cliques simultâneos, duas abas, MCP + tela). */
+export const HISTORY_SYNC_ACTIVE_STATUSES = ["pendente", "executando"] as const
+historySyncSchema.index(
+    { companyId: 1, instanceId: 1 },
+    { unique: true, name: "one_active_per_instance", partialFilterExpression: { status: { $in: [...HISTORY_SYNC_ACTIVE_STATUSES] } } },
+)
 export const WhatsAppWebHistorySync: Model<IWhatsAppWebHistorySync> =
     (mongoose.models.WhatsAppWebHistorySync as Model<IWhatsAppWebHistorySync>) ||
     mongoose.model<IWhatsAppWebHistorySync>("WhatsAppWebHistorySync", historySyncSchema)

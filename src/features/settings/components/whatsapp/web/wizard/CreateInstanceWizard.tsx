@@ -12,7 +12,7 @@ import { WizardStepper, type WizardStep } from "@/components/wizard/WizardSteppe
 import { apiErrorCode, apiErrorMessage } from "@/lib/api"
 import { useDialogPresence } from "@/features/cadastros/hooks/useDialogPresence"
 import type { WhatsAppWebInstanceDto } from "@/features/whatsapp/evolution/types"
-import { useCreateWhatsAppWebInstance, useWhatsAppWebInstance } from "../../../../hooks/useWhatsAppWebInstances"
+import { useCreateWhatsAppWebInstance, useWhatsAppWebInstance, useWhatsAppWebInstanceAction } from "../../../../hooks/useWhatsAppWebInstances"
 import { ConnectStep } from "./ConnectStep"
 import { ConnectedStep } from "./ConnectedStep"
 import { LabelStep } from "./LabelStep"
@@ -45,6 +45,7 @@ function WizardPanel({ onOpenChange, instance: initial = null, panelProps }: Cre
     const [instanceId, setInstanceId] = useState<string | null>(initial?.id ?? null)
     const [mode, setMode] = useState<ConnectMode>("qr")
     const create = useCreateWhatsAppWebInstance()
+    const webhookAction = useWhatsAppWebInstanceAction()
     const live = useWhatsAppWebInstance(instanceId, { poll: chosenStep === "conectar" })
     const instance = live.data ?? initial
     // A conexão pode chegar a qualquer momento (webhook → tempo real ou consulta): a etapa mostrada deriva do estado.
@@ -89,7 +90,8 @@ function WizardPanel({ onOpenChange, instance: initial = null, panelProps }: Cre
                                 {step === "rotulo" && <LabelStep pending={create.isPending} onSubmit={createInstance} />}
                                 {step === "modo" && (
                                     <div className="space-y-4">
-                                        {instance && !instance.webhook.registrado && <WebhookStatusRow webhook={instance.webhook} canRetry={false} onRetry={() => undefined} />}
+                                        {/* Logo após criar: sucesso do registro do webhook, ou a falha com "Tentar novamente". */}
+                                        {instance && <WebhookStatusRow webhook={instance.webhook} canRetry retrying={webhookAction.isPending} onRetry={() => webhookAction.mutate({ instance, action: "webhook" })} />}
                                         <ModeStep
                                             onPick={(picked) => {
                                                 setMode(picked)
