@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 /**
- * Reconex\u00e3o (`GET \u2026/stream`) e \"Parar\" (`POST \u2026/stop`) do turno em andamento (ZC-55): sempre da pr\u00f3pria pessoa
- * (conversa alheia ou inexistente \u2192 404).
+ * Reconexão (`GET …/stream`) e \"Parar\" (`POST …/stop`) do turno em andamento (ZC-55): sempre da própria pessoa
+ * (conversa alheia ou inexistente → 404).
  */
 
 const USER = '999999999999999999999999'
@@ -19,7 +19,7 @@ vi.mock('@/features/assistant/server/sessions', async () => {
   const { DomainError } = await import('@/lib/auth/company-route')
   return {
     loadOwnSession: async (id: string, userId: string) => {
-      if (!mocks.session || id !== SESSION || userId !== USER) throw new DomainError(404, 'Conversa n\u00e3o encontrada', 'NOT_FOUND')
+      if (!mocks.session || id !== SESSION || userId !== USER) throw new DomainError(404, 'Conversa não encontrada', 'NOT_FOUND')
       return mocks.session
     },
     toSessionDto: (doc: { _id: string; status: string }) => ({ id: doc._id, status: doc.status }),
@@ -47,7 +47,7 @@ beforeEach(() => {
   mocks.session = { _id: SESSION, status: 'running' }
 })
 
-describe('GET \u2026/stream (reconex\u00e3o)', () => {
+describe('GET …/stream (reconexão)', () => {
   it('conversa de outra pessoa ou inexistente: 404', async () => {
     await expect(turnStreamFor(SESSION, 'outra-pessoa')).rejects.toMatchObject({ status: 404 })
     mocks.session = null
@@ -64,12 +64,12 @@ describe('GET \u2026/stream (reconex\u00e3o)', () => {
     expect((await lines).map((line) => line.type)).toEqual(['turn-start', 'text-delta', 'text-delta'])
   })
 
-  it('sem turno em andamento: fecha na hora, vazio', async () => {
+  it('sem turno em andamento: manda a sessão e fecha na hora', async () => {
     mocks.session = { _id: SESSION, status: 'idle' }
-    expect(await readAll(await turnStreamFor(SESSION, USER))).toEqual([])
+    expect(await readAll(await turnStreamFor(SESSION, USER))).toEqual([{ type: 'session', session: { id: SESSION, status: 'idle' } }])
   })
 
-  it('turno em outra inst\u00e2ncia: espera no banco e fecha com a sess\u00e3o quando ela sai de \"respondendo\"', async () => {
+  it('turno em outra instância: espera no banco e fecha com a sessão quando ela sai de \"respondendo\"', async () => {
     const pending = readAll(await turnStreamFor(SESSION, USER))
     await new Promise((resolve) => setTimeout(resolve, 20))
     mocks.session = { _id: SESSION, status: 'idle' }
@@ -77,8 +77,8 @@ describe('GET \u2026/stream (reconex\u00e3o)', () => {
   })
 })
 
-describe('POST \u2026/stop (Parar)', () => {
-  it('marca o pedido na sess\u00e3o (para outra inst\u00e2ncia) e aborta o turno deste processo', async () => {
+describe('POST …/stop (Parar)', () => {
+  it('marca o pedido na sessão (para outra instância) e aborta o turno deste processo', async () => {
     const turn = registerTurn(SESSION)
     expect(await requestTurnStop(SESSION, USER)).toEqual({ stopped: true })
     expect(turn.signal.aborted).toBe(true)
@@ -86,7 +86,7 @@ describe('POST \u2026/stop (Parar)', () => {
     turn.finish()
   })
 
-  it('sem turno em andamento: n\u00e3o faz nada', async () => {
+  it('sem turno em andamento: não faz nada', async () => {
     mocks.session = { _id: SESSION, status: 'idle' }
     expect(await requestTurnStop(SESSION, USER)).toEqual({ stopped: false })
     expect(mocks.updateOne).not.toHaveBeenCalled()

@@ -58,6 +58,13 @@ export function currentScreenContext(guide?: GuideScreenContext | null): ScreenC
     return { caminho: window.location.pathname, alvos: visibleGuideIds(), ...(guide ? { guia: guide } : {}) }
 }
 
+/**
+ * Resultado da leitura do turno: `ok` = o stream terminou (com `turn-end`/`session` ou fechado por quem leu); `failed`
+ * = o envio não foi aceito; `dropped` = a conexão caiu no meio, mas o turno segue no servidor (sem toast de erro:
+ * o chat reconecta).
+ */
+export type TurnReadOutcome = "ok" | "failed" | "dropped"
+
 const isMobileViewport = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(`(max-width: ${ASSISTANT_MOBILE_MAX - 1}px)`).matches
 
 export function useAssistantTurn(sessionId: string | null, slug: string | null, options: AssistantTurnOptions = {}) {
@@ -78,21 +85,24 @@ export function useAssistantTurn(sessionId: string | null, slug: string | null, 
     useEffect(() => () => controllerRef.current?.abort(), [])
 
     const run = useCallback(
-        async (id: string, request: (signal: AbortSignal) => Promise<Response>, optimistic: AssistantMessageDto | null, options: { quiet?: boolean } = {}) => {
+        async (id: string, request: (signal: AbortSignal) => Promise<Response>, optimistic: AssistantMessageDto | null, options: { quiet?: boolean } = {}): Promise<TurnReadOutcome> => {
             const controller = new AbortController()
             controllerRef.current = controller
             turnSessionRef.current = id
             setRunning(true)
             setPendingUser(optimistic)
             let failedCode: string | null = null
+            let streaming = false
+            let finished = false
             try {
                 const response = await request(controller.signal)
                 const onAction = (action: HighlightAction) => ui?.showAgentHighlight(action, { minimizeChat: !embedded && isMobileViewport() })
                 if (!response.ok || !response.body) {
                     const json = (await response.json().catch(() => null)) as { code?: string } | null
                     if (!options.quiet) failedCode = json?.code ?? (response.status === 403 ? "forbidden" : response.status === 404 ? "notFound" : "generic")
-                    return false
+                    return "failed" satisfies TurnReadOutcome
                 }
+                streaming = true
                 const reader = response.body.getReader()
                 const decoder = new TextDecoder()
                 let buffer = ""
@@ -103,6 +113,7 @@ export function useAssistantTurn(sessionId: string | null, slug: string | null, 
                     const { lines, rest } = splitLines(buffer + decoder.decode(value, { stream: true }))
                     buffer = rest
                     for (const line of lines) {
+                        if (line.type === "turn-end" || line.type === "session") finished = true
                         if (line.type === "user-message") {
                             setPendingUser(null)
                             queryClient.setQueryData<AssistantSessionDetailDto>(assistantKeys.session(id), (detail) => (detail ? { ...detail, messages: [...detail.messages.filter((item) => item.id !== line.message.id), line.message] } : detail))
@@ -121,12 +132,15 @@ export function useAssistantTurn(sessionId: string | null, slug: string | null, 
                         if (line.type !== "turn-end") setLive(current)
                     }
                 }
-                return true
+                // Fechado sem `turn-end`/`session` (proxy, rede): o turno pode seguir no servidor.
+                return (finished || controller.signal.aborted ? "ok" : "dropped") satisfies TurnReadOutcome
             } catch (error) {
-                if (controller.signal.aborted) return true
-                if (!options.quiet) failedCode = "network"
                 void error
-                return false
+                if (controller.signal.aborted) return "ok" satisfies TurnReadOutcome
+                // A conexão caiu depois de o turno começar: não é falha (a resposta segue no servidor e o chat reconecta).
+                if (streaming) return "dropped" satisfies TurnReadOutcome
+                if (!options.quiet) failedCode = "network"
+                return "failed" satisfies TurnReadOutcome
             } finally {
                 if (controllerRef.current === controller) controllerRef.current = null
                 turnSessionRef.current = null
@@ -152,7 +166,7 @@ export function useAssistantTurn(sessionId: string | null, slug: string | null, 
             const id = targetId ?? sessionId
             if (!id || running) return false
             const optimistic = optimisticMessage(text)
-            return run(id, post(`/assistant/sessions/${id}/messages`, { text, tela: currentScreenContext(guideRef.current), clientMessageId: optimistic.clientMessageId }), optimistic)
+            return (await run(id, post(`/assistant/sessions/${id}/messages`, { text, tela: currentScreenContext(guideRef.current), clientMessageId: optimistic.clientMessageId }), optimistic)) !== "failed"
         },
         [post, run, running, sessionId],
     )
@@ -160,15 +174,15 @@ export function useAssistantTurn(sessionId: string | null, slug: string | null, 
     const decide = useCallback(
         async (actionId: string, decision: "confirm" | "cancel") => {
             if (!sessionId || running) return false
-            return run(sessionId, post(`/assistant/actions/${actionId}`, { decision }), null)
+            return (await run(sessionId, post(`/assistant/actions/${actionId}`, { decision }), null)) !== "failed"
         },
         [post, run, running, sessionId],
     )
 
     /** Reconecta à resposta em andamento (estado acumulado + ao vivo). Sem turno, o stream fecha na hora. */
     const attach = useCallback(
-        async (id: string) => {
-            if (controllerRef.current) return false
+        async (id: string): Promise<TurnReadOutcome> => {
+            if (controllerRef.current) return "ok"
             return run(id, (signal) => fetch(`/api/assistant/sessions/${id}/stream`, { signal }), null, { quiet: true })
         },
         [run],

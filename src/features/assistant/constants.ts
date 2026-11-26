@@ -54,6 +54,8 @@ export const ASSISTANT_HEARTBEAT_STALE_MS = 30_000
 export const ASSISTANT_STREAM_PING_MS = 15_000
 /** Consulta ao banco do stream de reconexão quando o turno roda em outra instância. */
 export const ASSISTANT_REMOTE_TURN_POLL_MS = 2_000
+/** Recuo antes de reconectar quando a conexão com a resposta em andamento cai no meio. */
+export const ASSISTANT_ATTACH_RETRY_MS = 1_500
 /** Validade de uma ação pendente de confirmação. */
 export const ASSISTANT_PENDING_ACTION_TTL_MS = 24 * 60 * 60_000
 /** Gravações de memória por turno. */

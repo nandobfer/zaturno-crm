@@ -26,10 +26,10 @@ async function readAll(stream: ReadableStream<Uint8Array>): Promise<AssistantStr
 afterEach(() => vi.useRealTimers())
 
 describe('hub de turnos do assistente', () => {
-  it('assinar no meio: turn-start + texto acumulado numa linha s\u00f3 e depois as linhas novas, sem duplicar', async () => {
+  it('assinar no meio: turn-start + texto acumulado numa linha só e depois as linhas novas, sem duplicar', async () => {
     const turn = registerTurn('s1')
     turn.publish({ type: 'turn-start', messageId: 'm1', startedAt: '2026-11-26T12:00:00.000Z' })
-    turn.publish({ type: 'text-delta', text: 'Ol\u00e1, ' })
+    turn.publish({ type: 'text-delta', text: 'Olá, ' })
     turn.publish({ type: 'text-delta', text: 'tudo ' })
     turn.publish({ type: 'client-action', action: { kind: 'highlight', alvos: ['x'], legenda: 'Aqui' } } as AssistantStreamLine)
     const late = readAll(subscribeTurn('s1')!)
@@ -39,20 +39,20 @@ describe('hub de turnos do assistente', () => {
     const lines = await late
     expect(lines).toEqual([
       { type: 'turn-start', messageId: 'm1', startedAt: '2026-11-26T12:00:00.000Z' },
-      { type: 'text-delta', text: 'Ol\u00e1, tudo ' },
+      { type: 'text-delta', text: 'Olá, tudo ' },
       { type: 'text-delta', text: 'bem?' },
       { type: 'turn-end', messageId: 'm1', status: 'complete', errorCode: null },
     ])
-    // O realce na tela n\u00e3o \u00e9 reenviado a quem reconecta.
+    // O realce na tela não é reenviado a quem reconecta.
     expect(lines.some((line) => line.type === 'client-action')).toBe(false)
     let live: AssistantLiveMessage | null = null
     for (const line of lines.slice(0, 3)) live = applyLiveLine(live, line)
-    expect(live?.parts).toEqual([{ type: 'text', text: 'Ol\u00e1, tudo bem?' }])
+    expect(live?.parts).toEqual([{ type: 'text', text: 'Olá, tudo bem?' }])
     expect(hasLiveTurn('s1')).toBe(false)
     expect(subscribeTurn('s1')).toBeNull()
   })
 
-  it('cancelar a assinatura n\u00e3o aborta o turno; s\u00f3 abortTurn (o \"Parar\") aborta', async () => {
+  it('cancelar a assinatura não aborta o turno; só abortTurn (o \"Parar\") aborta', async () => {
     const turn = registerTurn('s2')
     const reader = subscribeTurn('s2')!.getReader()
     await reader.cancel()
@@ -64,7 +64,7 @@ describe('hub de turnos do assistente', () => {
     expect(abortTurn('s2')).toBe(false)
   })
 
-  it('manda ping no intervalo para a conex\u00e3o n\u00e3o cair por inatividade', async () => {
+  it('manda ping no intervalo para a conexão não cair por inatividade', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     const turn = registerTurn('s3')
     const reader = subscribeTurn('s3')!.getReader()

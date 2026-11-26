@@ -1,22 +1,27 @@
 <!--
 SYNC IMPACT REPORT
 ==================
-Version Change: 4.0.0 → 4.1.0 (MINOR: Princípio VI ampliado — vários números por empresa)
-Modified Principles:
-  - VI. Integrações Externas por Contrato Oficial: a empresa cadastra um ou mais números de WhatsApp,
-    cada um ativável, sem número padrão; o número de cada envio é o da conversa, o da campanha ou o
-    configurado no envio sem conversa, e `sendOutbound` recebe o número. Sem número ativo →
-    `WHATSAPP_NOT_CONFIGURED`; número desativado → `WHATSAPP_NUMBER_INACTIVE`.
-Modified Sections: nenhuma
+Version Change: 4.1.0 → 5.0.0 (MAJOR: deploy e processos em background redefinidos — produção em VPS)
+Modified Principles: nenhum
+Modified Sections:
+  - Stack adotada › Deploy: VPS com Docker Compose em produção, prévias e demais ambientes (antes: Vercel em
+    produção e na `qa`).
+  - Processos em background: rodam no próprio processo Node do app (`setInterval` no `instrumentation.ts` ou
+    tarefa solta do processo por helper único), com estado persistido no MongoDB; a variante Vercel deixa de ser
+    exigida.
+  - Práticas proibidas: sai "processo em background sem variante equivalente para a Vercel"; entra "trabalho em
+    background sem estado persistido ou sem reconciliação depois de reinício".
 Added Sections: nenhuma
 Removed Sections: nenhuma
-Motivação: ZC-37 (#77) — migração do CRM de campanhas de origem: vários números de WhatsApp por
-  empresa e custo real das campanhas, decisões aprovadas pelo dono.
-Templates Requiring Updates: `AGENTS.md` (seção 7) e `aicontext/` (whatsapp, conversas, campanhas,
-  dashboard, configurações, meu dia, visitas, propostas, permissões e MCP), atualizados na mesma mudança.
-Follow-up TODOs: nenhum.
+Motivação: ZC-55 (#116) — o turno do Agente Assistente passa a rodar solto no processo, independente da conexão;
+  decisão do dono: a produção é a VPS e as referências à Vercel saem dos guias.
+Templates Requiring Updates: `AGENTS.md` (seções 2, 5, 7 e checklist 13), `aicontext/use-diretrizes-do-projeto.md`
+  (decisões 6 e 9) e `aicontext/modules/assistant.md`, atualizados na mesma mudança.
+Follow-up TODOs: o `vercel.json` (deploy e crons) e as rotas de tick continuam no repositório como legado, sem
+  garantia de comportamento; removê-los é decisão à parte do dono.
 
-Histórico anterior: 3.1.0 → 4.0.0 (MAJOR) — Princípio VI redefinido (canal WhatsApp direto na Meta,
+Histórico anterior: 4.0.0 → 4.1.0 (MINOR) — Princípio VI ampliado, vários números de WhatsApp por empresa (ZC-37);
+3.1.0 → 4.0.0 (MAJOR) — Princípio VI redefinido (canal WhatsApp direto na Meta,
 ZC-4) e seção "Processos em background" ampliada com o motor de disparo de campanhas; 3.0.0 → 3.1.0 (MINOR) — escopos generalizados do `@nandobfer/perfix` no
 Princípio III e produto renomeado; 2.1.0 → 3.0.0 (MAJOR) — Princípio VI redefinido, integração externa de
 WhatsApp removida; 2.0.0 → 2.1.0 (MINOR) — branch `qa` com deploy automático na Vercel;
@@ -214,8 +219,8 @@ formulários ou tempo real).
 - **Storage de arquivos** (ex.: logos): S3 compatível
 - **Planilhas** (importação/exportação): xlsx + react-dropzone
 - **Testes**: Vitest + React Testing Library
-- **Deploy**: Vercel em produção (`main`) e na branch `qa` (deploy automático); demais prévias e
-  ambientes em Docker
+- **Deploy**: VPS com Docker Compose (`docker-compose.yml`) em produção, prévias e demais ambientes.
+  Ambiente na Vercel não é suportado (o `vercel.json` fica como legado, sem garantia).
 
 ### APIs
 
@@ -226,23 +231,21 @@ formulários ou tempo real).
 
 ### Processos em background
 
-- Processos em background próprios (ex.: agendador por `setInterval` iniciado no
-  `instrumentation.ts`) MAY existir em ambientes de processo contínuo (Docker/VPS), **desde que**
-  haja uma variante equivalente para a Vercel planejada e entregue junto (ex.: Vercel Cron chamando
-  um endpoint protegido que executa o mesmo motor). Na Vercel, nenhum processo MUST ficar agendado
-  dentro da função.
-- A mesma lógica MUST servir aos dois modos (motor único, com execução exclusiva por lease), de
-  forma que Docker e Vercel se comportem igual.
+- Trabalho em background MAY rodar no próprio processo Node do app (produção em VPS): relógio por
+  `setInterval` iniciado no `instrumentation.ts` (ex.: agendador interno das integrações) ou tarefa
+  solta do processo disparada por um helper único com tratamento de erro (ex.: turno do Agente
+  Assistente, ZC-55).
+- O estado "em andamento" MUST ficar persistido no MongoDB, com execução exclusiva por lease ou
+  reivindicação atômica, e MUST ser reconciliado como erro acionável quando não houver processo vivo
+  (reinício no meio da execução).
 - Disparo de campanhas MUST NOT ser rotina do agendador de rotinas (Administração › Integrações ›
   Crons): tem motor próprio (`features/campaigns/dispatch`), com relógio `setInterval` no
-  `instrumentation.ts` (Docker) e Vercel Cron a cada minuto chamando o mesmo motor
-  (`/api/routines/campaign-dispatch-tick`), lease por campanha e reserva por destinatário com chave
-  de idempotência.
+  `instrumentation.ts`, lease por campanha e reserva por destinatário com chave de idempotência.
 
 ### Práticas proibidas
 
 - Filas (BullMQ), Valkey/Redis e workers dedicados.
-- Processo em background sem variante equivalente para a Vercel.
+- Trabalho em background sem estado persistido ou sem reconciliação depois de reinício.
 - Monorepo ou múltiplos apps/domínios por empresa.
 - Animações com CSS/JS manual quando o Framer Motion atende; biblioteca que duplique a função de
   uma já adotada.
@@ -327,4 +330,4 @@ Emendas exigem:
 - Retrospectivas SHOULD apontar lacunas ou ambiguidades; violações recorrentes MUST ser
   analisadas.
 
-**Version**: 4.1.0 | **Ratified**: 2026-09-25 | **Last Amended**: 2026-11-24
+**Version**: 5.0.0 | **Ratified**: 2026-09-25 | **Last Amended**: 2026-11-26

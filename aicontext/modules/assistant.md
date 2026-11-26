@@ -210,6 +210,8 @@ conexão de quem pediu:
   `client-action` e `ping`.
 - **Fechar o chat, trocar de página, recarregar, fechar a aba ou perder a conexão não interrompe a resposta**: o turno
   termina no servidor e o resultado fica gravado na conversa. Desmontar o chat só solta a leitura.
+- Exige processo contínuo (VPS com Docker, constituição 5.0.0). Num deploy na Vercel (não suportado; o `vercel.json`
+  é legado) a função pode ser encerrada com a conexão, e o turno solto junto com ela.
 - **Hub em memória** (`turn-hub.ts`), um registro por conversa: guarda o "Parar", as linhas já emitidas (textos
   seguidos viram uma linha só) e quem está assinando. O realce na tela (`client-action`) vai só para quem está
   conectado no momento e não é reenviado. No fim, o turno grava no banco, emite `turn-end` e `session`, fecha as

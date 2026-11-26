@@ -14,13 +14,18 @@ const log = loggerFor({ module: "assistant" })
 
 /**
  * Stream de reconexão: o turno deste processo manda o estado acumulado e segue ao vivo; turno em outra instância
- * mantém a conexão com `ping` e fecha (com a sessão) quando ela sai de "respondendo"; sem turno, fecha na hora.
+ * mantém a conexão com `ping` e fecha (com a sessão) quando ela sai de "respondendo"; sem turno, manda a sessão e
+ * fecha na hora. Toda reconexão que termina normalmente traz `turn-end` ou `session`: sem eles, a conexão caiu.
  */
 export async function turnStreamFor(sessionId: string, userId: string): Promise<ReadableStream<Uint8Array>> {
     const session = await loadOwnSession(sessionId, userId)
     const local = subscribeTurn(sessionId)
     if (local) return local
-    if (session.status !== "running") return pingingStream((_send, close) => close())
+    if (session.status !== "running")
+        return pingingStream((send, close) => {
+            send({ type: "session", session: toSessionDto(session) })
+            close()
+        })
     return pingingStream((send, close) => {
         let active = true
         const poll = async () => {
