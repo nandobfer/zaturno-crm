@@ -276,6 +276,18 @@ describe('imagem e busca leve', () => {
     expect(data).toEqual([expect.objectContaining({ sku: 'SKU-1', preco: 100, ativo: true })])
   })
 
+  it('opções também para quem vê as carteiras (filtro "Comprou o produto"); sem nenhuma das permissões → 403', async () => {
+    mocks.productFind.mockReturnValue([product()])
+    const ctx = companyCtx(['vendedor'])
+    ctx.can = (key: string) => key === 'portfolios.view'
+    mocks.requireCompany.mockResolvedValue(ctx)
+    expect((await optionsRoute(new NextRequest('http://x/api/acme/products/options?busca=sku-1'), params())).status).toBe(200)
+    const none = companyCtx(['vendedor'])
+    none.can = () => false
+    mocks.requireCompany.mockResolvedValue(none)
+    expect((await optionsRoute(new NextRequest('http://x/api/acme/products/options?busca=sku-1'), params())).status).toBe(403)
+  })
+
   it('opções seguem a regra única de busca: sem acento, e com 1 caractere só no nome (#74)', async () => {
     mocks.productFind.mockReturnValue([product(), product({ _id: 'd2', sku: 'OLEO-1', nome: 'Óleo' })])
     mocks.requireCompany.mockResolvedValue(companyCtx(['gerente']))

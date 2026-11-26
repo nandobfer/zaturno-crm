@@ -56,10 +56,10 @@ export interface JevSystemOneInput {
     /** Uso (feature) e empresa, para o consumo. */
     usage: { feature: string; companyId?: string | null }
     signal?: AbortSignal
-    /** Tempo-limite de cada modelo, nova tentativa incluída (padrão 3 s): o fallback tem o próprio prazo. */
+    /** Tempo-limite de cada modelo, nova tentativa incluída (padrão 3 s): cada fallback tem o próprio prazo. */
     timeoutMs?: number
-    /** Modelo do JEV de reserva, tentado uma vez quando o principal falha no provedor. */
-    fallbackModel?: string | null
+    /** Modelos do JEV de reserva, tentados em ordem quando o anterior falha no provedor. */
+    fallbackModels?: readonly string[] | null
 }
 
 /** A maioria das consultas leva ~100 ms: 3 s cobrem a latência e uma nova tentativa curta. */
@@ -86,28 +86,27 @@ export function setJevWait(fn: ((ms: number) => Promise<void>) | null) {
 
 /**
  * Envia `state` + `questions` e devolve as respostas. No 429/529 faz UMA nova tentativa, se a espera
- * (`retry-after`) couber no prazo. Falha no provedor com `fallbackModel` configurado: tenta uma vez o
- * modelo de reserva. Lança `AiProviderError` (mensagem pt-BR) se nada der certo; quem chama decide o
+ * (`retry-after`) couber no prazo. Falha no provedor com `fallbackModels` configurados: tenta os
+ * modelos de reserva em ordem. Lança `AiProviderError` (mensagem pt-BR) se nada der certo; quem chama decide o
  * que fazer sem o JEV. Um registro de consumo por modelo tentado (resultado final de cada um).
  */
 export async function askJevSystemOne(input: JevSystemOneInput): Promise<JevResponse> {
-    const errors = new Map<boolean, unknown>()
+    let firstError: unknown = null
     const result = await runWithAiFallback<JevResponse>(
         { provider: "jev", model: input.model },
-        input.fallbackModel ? { provider: "jev", model: input.fallbackModel } : null,
-        async (choice, isFallback) => {
+        (input.fallbackModels ?? []).map((model) => ({ provider: "jev" as const, model })),
+        async (choice, index) => {
             try {
-                return { ok: true, value: await askJevOnce(input, choice.model, isFallback) }
+                return { ok: true, value: await askJevOnce(input, choice.model, index > 0) }
             } catch (error) {
-                errors.set(isFallback, error)
+                if (index === 0) firstError = error
                 return { ok: false, error: error instanceof Error ? error.message : String(error), failure: classifyAiFailure(error, input.signal) }
             }
         },
-        { onSwitch: ({ from, to, reason }) => loggerFor({ module: "ai", feature: input.usage.feature, ...(input.usage.companyId ? { companyId: input.usage.companyId } : {}) }).warn({ from: from.model, to: to.model, reason }, "[ai] JEV principal falhou: usando o modelo de reserva") },
+        { onSwitch: ({ from, to, reason, index }) => loggerFor({ module: "ai", feature: input.usage.feature, ...(input.usage.companyId ? { companyId: input.usage.companyId } : {}) }).warn({ from: from.model, to: to.model, index, reason }, "[ai] JEV falhou: usando o próximo modelo de reserva") },
     )
     if (result.ok) return result.value
-    const last = errors.get(result.usedFallback)
-    if (!result.usedFallback && last instanceof AiProviderError) throw last
+    if (!result.usedFallback && firstError instanceof AiProviderError) throw firstError
     throw new AiProviderError(result.error)
 }
 

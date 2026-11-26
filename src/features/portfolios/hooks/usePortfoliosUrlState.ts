@@ -2,6 +2,7 @@
 
 import { urlFilterCodecs, useUrlFilters, type UrlFilterSchema } from "@/features/cadastros/hooks/useUrlFilters"
 import { usePermissions } from "@/features/users/hooks/usePermissions"
+import { PURCHASE_RULE_PERIODS } from "@/features/purchase-history/utils/purchase-rules"
 import { visibleScreenTabs } from "@/features/layout/tabs/screen-tabs"
 import { useTabRoute } from "@/features/layout/tabs/useTabRoute"
 import { PORTFOLIOS_SCREEN_TABS, type PortfoliosTab } from "../constants"
@@ -12,7 +13,7 @@ import type { PortfoliosClientsFilters } from "./usePortfolios"
  * usa as chaves próprias do Bolsão (`busca_bolsao`, `cidade`, `filial_bolsao`, `pedido`…).
  */
 
-export const DEFAULT_PORTFOLIOS_FILTERS: PortfoliosClientsFilters = { busca: "", vendedor: [], filial: [], cidade: [], compras: [], alerta: [] }
+export const DEFAULT_PORTFOLIOS_FILTERS: PortfoliosClientsFilters = { busca: "", vendedor: [], filial: [], cidade: [], compras: [], alerta: [], produtos: [], meses: "12" }
 
 const FILTERS_SCHEMA: UrlFilterSchema<PortfoliosClientsFilters> = {
     busca: urlFilterCodecs.string(),
@@ -21,6 +22,8 @@ const FILTERS_SCHEMA: UrlFilterSchema<PortfoliosClientsFilters> = {
     cidade: urlFilterCodecs.strings(),
     compras: urlFilterCodecs.strings(),
     alerta: urlFilterCodecs.strings<string>(["perto_bolsao"] as const),
+    produtos: urlFilterCodecs.strings(),
+    meses: urlFilterCodecs.string(PURCHASE_RULE_PERIODS.map(String)),
 }
 
 /**

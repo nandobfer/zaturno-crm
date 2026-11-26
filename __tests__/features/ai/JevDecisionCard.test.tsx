@@ -72,20 +72,24 @@ describe('JevDecisionCard', () => {
     expect(screen.getByRole('switch').hasAttribute('disabled')).toBe(true)
   })
 
-  it('somente leitura: controles desabilitados', () => {
-    render(withClient(<Harness readOnly providers={[status('jev', 'JEV')]} initial={{ ...DEFAULT_SALES_AGENT_FEATURE, jev: { enabled: true, model: 'jev-latest', fallback: null } }} />))
+  it('somente leitura: controles desabilitados e sem adicionar/remover fallback', () => {
+    const jev = { enabled: true, model: 'jev-latest', fallbacks: [{ provider: 'jev' as const, model: 'jev-preview', variant: null }] }
+    render(withClient(<Harness readOnly providers={[status('jev', 'JEV')]} initial={{ ...DEFAULT_SALES_AGENT_FEATURE, jev }} />))
     expect(screen.getByRole('switch', { name: 'Decidir com o JEV' }).hasAttribute('disabled')).toBe(true)
-    expect(screen.getByRole('switch', { name: 'Usar um modelo de reserva (fallback)' }).hasAttribute('disabled')).toBe(true)
+    expect(screen.queryByRole('button', { name: 'Adicionar fallback' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Remover 1º fallback' })).toBeNull()
     expect((document.getElementById('sales-agent-jev-model') as HTMLButtonElement).disabled).toBe(true)
   })
 
-  it('usa o mesmo seletor compartilhado, sem abas de provedor, e o fallback é outro modelo do JEV', () => {
-    render(withClient(<Harness providers={[status('jev', 'JEV')]} initial={{ ...DEFAULT_SALES_AGENT_FEATURE, jev: { enabled: true, model: 'jev-latest', fallback: null } }} />))
+  it('usa o mesmo seletor compartilhado, sem abas de provedor, e cada fallback é outro modelo do JEV', () => {
+    render(withClient(<Harness providers={[status('jev', 'JEV')]} initial={{ ...DEFAULT_SALES_AGENT_FEATURE, jev: { enabled: true, model: 'jev-latest', fallbacks: [] } }} />))
     expect(screen.queryByRole('radiogroup')).toBeNull()
-    expect(screen.queryByText('Modelo de reserva')).toBeNull()
-    fireEvent.click(screen.getByRole('switch', { name: 'Usar um modelo de reserva (fallback)' }))
-    expect(screen.getByText('Modelo de reserva')).toBeTruthy()
-    expect(document.getElementById('sales-agent-jev-fallback-model')).toBeTruthy()
+    expect(screen.getByText('Modelos de reserva (fallback)')).toBeTruthy()
+    expect(screen.getByText('Sem fallback: se o principal falhar, o uso falha.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar fallback' }))
+    expect(screen.getByRole('group', { name: '1º fallback' })).toBeTruthy()
+    expect(document.getElementById('sales-agent-jev-fallback-1-model')).toBeTruthy()
+    expect(screen.queryByRole('radiogroup')).toBeNull()
   })
 })
 
@@ -104,26 +108,51 @@ describe('ProviderModelCard', () => {
     expect(screen.getAllByRole('radio').map((option) => option.textContent)).toEqual(['Google', 'OpenAI', 'Anthropic', 'OpenCode Go', 'DeepSeek', 'Command Code'])
   })
 
-  it('ligar o fallback revela o mesmo seletor e nasce vazio', () => {
+  it('a lista nasce vazia e "Adicionar fallback" inclui um item vazio no fim', () => {
     const onChange = vi.fn()
-    render(withClient(<ProviderModelCard value={{ ...empty, fallback: null }} onChange={onChange} providers={STANDARD} />))
-    expect(screen.queryByText('Provedor de reserva')).toBeNull()
-    fireEvent.click(screen.getByRole('switch', { name: 'Usar um provedor de reserva (fallback)' }))
-    expect(onChange).toHaveBeenCalledWith({ fallback: { provider: null, model: null, variant: null } })
+    const first = { provider: 'anthropic' as const, model: 'claude-sonnet', variant: null }
+    const { rerender } = render(withClient(<ProviderModelCard value={{ ...empty, fallbacks: [] }} onChange={onChange} providers={STANDARD} />))
+    expect(screen.queryByRole('group', { name: '1º fallback' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar fallback' }))
+    expect(onChange).toHaveBeenLastCalledWith({ fallbacks: [{ provider: null, model: null, variant: null }] })
+    rerender(withClient(<ProviderModelCard value={{ ...empty, fallbacks: [first] }} onChange={onChange} providers={STANDARD} />))
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar fallback' }))
+    expect(onChange).toHaveBeenLastCalledWith({ fallbacks: [first, { provider: null, model: null, variant: null }] })
   })
 
-  it('fallback ligado: abas próprias, provedor sem ferramentas travado no Agente Vendedor e erro visível', () => {
+  it('itens numerados na ordem das tentativas; remover tira só aquele item', () => {
+    const onChange = vi.fn()
+    const a = { provider: 'anthropic' as const, model: 'claude-sonnet', variant: null }
+    const b = { provider: 'gemini' as const, model: 'gemini-3-flash', variant: null }
+    const c = { provider: 'vercel-gateway' as const, model: 'openai/gpt-5', variant: null }
+    render(withClient(<ProviderModelCard value={{ ...empty, fallbacks: [a, b, c] }} onChange={onChange} providers={[...STANDARD, status('vercel-gateway', 'Vercel AI Gateway')]} />))
+    expect(screen.getAllByRole('group').map((group) => group.getAttribute('aria-label'))).toEqual(['1º fallback', '2º fallback', '3º fallback'])
+    fireEvent.click(screen.getByRole('button', { name: 'Remover 2º fallback' }))
+    expect(onChange).toHaveBeenLastCalledWith({ fallbacks: [a, c] })
+  })
+
+  it('cada item tem as próprias abas (mesmo filtro do principal) e mostra o próprio erro', () => {
     const providers = STANDARD.map((provider) => (provider.id === 'deepseek' ? { ...provider, supportsTools: false } : provider))
-    render(withClient(<ProviderModelCard requireTools value={{ ...empty, provider: 'openai', model: 'gpt-5', fallback: { provider: null, model: null, variant: null } }} onChange={vi.fn()} providers={providers} errors={{ fallbackModel: 'Selecione o modelo de reserva' }} />))
-    expect(screen.getAllByRole('radiogroup').map((group) => group.getAttribute('aria-label'))).toEqual(['Provedor de IA', 'Provedor de reserva de IA'])
-    const fallbackDeepseek = screen.getAllByRole('radio', { name: /DeepSeek/ })[1]!
-    expect(fallbackDeepseek.hasAttribute('disabled')).toBe(true)
-    expect(fallbackDeepseek.getAttribute('title')).toBe('DeepSeek: não executa as ferramentas do CRM')
-    expect(screen.getByText('Selecione o modelo de reserva')).toBeTruthy()
+    const fallbacks = [
+      { provider: 'anthropic' as const, model: 'claude-sonnet', variant: null },
+      { provider: null, model: null, variant: null },
+    ]
+    render(withClient(<ProviderModelCard requireTools value={{ ...empty, provider: 'openai', model: 'gpt-5', fallbacks }} onChange={vi.fn()} providers={providers} errors={{ fallbacks: [undefined, { model: 'Selecione o modelo de reserva' }] }} />))
+    expect(screen.getAllByRole('radiogroup').map((group) => group.getAttribute('aria-label'))).toEqual(['Provedor de IA', 'Provedor do 1º fallback de IA', 'Provedor do 2º fallback de IA'])
+    const deepseek = screen.getAllByRole('radio', { name: /DeepSeek/ })
+    expect(deepseek.slice(1).every((option) => option.hasAttribute('disabled'))).toBe(true)
+    expect(deepseek[2]!.getAttribute('title')).toBe('DeepSeek: não executa as ferramentas do CRM')
+    expect(screen.getAllByText('Selecione o modelo de reserva')).toHaveLength(1)
   })
 
-  it('sem a prop de fallback (uso que não oferece) não mostra o interruptor', () => {
+  it('somente leitura: sem adicionar nem remover', () => {
+    render(withClient(<ProviderModelCard readOnly value={{ ...empty, fallbacks: [{ provider: 'anthropic', model: 'claude-sonnet', variant: null }] }} onChange={vi.fn()} providers={STANDARD} />))
+    expect(screen.queryByRole('button', { name: 'Adicionar fallback' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Remover 1º fallback' })).toBeNull()
+  })
+
+  it('sem a prop de fallbacks (uso que não oferece) não mostra a lista', () => {
     render(withClient(<ProviderModelCard value={empty} onChange={vi.fn()} providers={STANDARD} />))
-    expect(screen.queryByRole('switch')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Adicionar fallback' })).toBeNull()
   })
 })

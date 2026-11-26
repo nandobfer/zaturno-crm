@@ -23,6 +23,12 @@ function providerTester(providerId: AiProviderId): IntegrationTester {
                 await verifyCommandCodeKey(signal)
                 emit("success", "Chave aceita pelo Command Code")
             }
+            // A lista do Gateway também é pública: a chave é conferida pelos créditos da conta (sem gastar).
+            if (providerId === "vercel-gateway") {
+                const { verifyVercelGatewayKey } = await import("@/lib/ai/vercel-gateway")
+                await verifyVercelGatewayKey(signal)
+                emit("success", "Chave aceita pelo Vercel AI Gateway")
+            }
             const models = await listAiModels(providerId, { fresh: true, signal })
             if (models.length === 0) return warnResult(`${name} respondeu, mas sem modelos disponíveis`)
             emit("success", `${models.length} modelo(s) disponíveis`)
@@ -63,5 +69,6 @@ export const AI_TESTERS = {
     ai_opencode_go: providerTester("opencode-go"),
     ai_deepseek: providerTester("deepseek"),
     ai_command_code: providerTester("command-code"),
+    ai_vercel_gateway: providerTester("vercel-gateway"),
     ai_jev: providerTester("jev"),
 } satisfies Record<string, IntegrationTester>

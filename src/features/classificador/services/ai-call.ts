@@ -3,7 +3,7 @@ import { loadAiFeature, availabilityOf } from "@/features/ai/server/settings"
 import type { ClassificadorAiFeatureId } from "@/features/ai/constants"
 import type { AiProviderId } from "@/lib/ai/providers"
 import type { AiModelChoice } from "@/lib/ai/fallback"
-import { fallbackChoice } from "@/features/ai/schemas"
+import { fallbackChoices } from "@/features/ai/schemas"
 
 /**
  * Chamada aos subagentes de texto do Classificador (SOMENTE servidor): usa o provedor e o modelo do uso
@@ -17,15 +17,15 @@ export interface AiFeatureReady {
     temperature: number | null
     maxOutputTokens: number | null
     instructions: string
-    /** Provedor/modelo de reserva do uso (`null` sem fallback). */
-    fallback: AiModelChoice | null
+    /** Provedores/modelos de reserva do uso, na ordem das tentativas (vazia = sem fallback). */
+    fallbacks: AiModelChoice[]
 }
 
 export async function readyFeature(feature: ClassificadorAiFeatureId): Promise<AiFeatureReady | null> {
     const { settings } = await loadAiFeature(feature)
     const availability = await availabilityOf(feature, settings)
     if (!availability.available || !settings.provider || !settings.model) return null
-    return { provider: settings.provider, model: settings.model, variant: settings.variant, temperature: settings.temperature, maxOutputTokens: settings.maxOutputTokens, instructions: settings.instructions, fallback: fallbackChoice(settings.fallback) }
+    return { provider: settings.provider, model: settings.model, variant: settings.variant, temperature: settings.temperature, maxOutputTokens: settings.maxOutputTokens, instructions: settings.instructions, fallbacks: fallbackChoices(settings.fallbacks) }
 }
 
 export async function generateText(feature: ClassificadorAiFeatureId, ready: AiFeatureReady, prompt: string, companyId: string, timeoutMs = 30_000): Promise<string | null> {

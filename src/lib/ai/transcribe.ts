@@ -2,7 +2,7 @@ import { loggerFor } from "@/lib/logger"
 import { AiProviderError, describeAiError } from "./errors"
 import { classifyAiFailure, runWithAiFallback, type AiAttempt, type AiFailureKind } from "./fallback"
 import { generateAi } from "./generate"
-import { getAiProvider, isAiTranscriptionProviderId, supportsTranscriptionMode, type AiProviderId, type AiTranscriptionMode } from "./providers"
+import { getAiProvider, isAiDedicatedTranscriptionProviderId, supportsTranscriptionMode, type AiProviderId, type AiTranscriptionMode } from "./providers"
 import { recordAiUsage } from "./usage"
 
 /**
@@ -26,8 +26,8 @@ export interface AiTranscribeRequest extends AiTranscriptionChoice {
     language?: string
     /** Tempo-limite de cada tentativa (padrão 60 s): o fallback tem o próprio prazo. */
     timeoutMs?: number
-    /** Provedor/modelo de reserva (com o próprio modo), tentado uma vez quando o principal falha no provedor. */
-    fallback?: AiTranscriptionChoice | null
+    /** Provedores/modelos de reserva (cada um com o próprio modo), tentados em ordem quando o anterior falha no provedor. */
+    fallbacks?: readonly AiTranscriptionChoice[] | null
     usage: { feature: string; companyId?: string | null }
 }
 
@@ -53,19 +53,19 @@ export function cleanTranscript(text: string): string {
 /** Transcreve um áudio. Nunca lança: falhas viram `{ ok: false }`. */
 export async function transcribeAi(request: AiTranscribeRequest): Promise<AiTranscribeResult> {
     let durationMs = 0
-    const primary = { provider: request.provider, model: request.model, mode: request.mode }
-    const result = await runWithAiFallback<string>(
+    const primary: AiTranscriptionChoice = { provider: request.provider, model: request.model, mode: request.mode }
+    const result = await runWithAiFallback<string, AiTranscriptionChoice>(
         primary,
-        request.fallback ? { provider: request.fallback.provider, model: request.fallback.model } : null,
-        async (choice, isFallback) => {
-            const attempt = await transcribeOnce(request, { provider: choice.provider, model: choice.model, mode: isFallback ? request.fallback?.mode : primary.mode }, isFallback)
+        request.fallbacks,
+        async (choice, index) => {
+            const attempt = await transcribeOnce(request, choice, index > 0)
             durationMs += attempt.durationMs
             return attempt
         },
         {
-            onSwitch: ({ from, to, reason }) =>
+            onSwitch: ({ from, to, reason, index }) =>
                 loggerFor({ module: "ai", feature: request.usage.feature, ...(request.usage.companyId ? { companyId: request.usage.companyId } : {}) }).warn(
-                    { from: `${from.provider}/${from.model}`, to: `${to.provider}/${to.model}`, reason },
+                    { from: `${from.provider}/${from.model}`, to: `${to.provider}/${to.model}`, index, reason },
                     "[ai] Transcrição principal falhou: usando o provedor de reserva",
                 ),
         },
@@ -77,7 +77,7 @@ async function transcribeOnce(request: AiTranscribeRequest, choice: AiTranscript
     if ((choice.mode ?? "dedicado") === "arquivo") return transcribeWithFile(request, choice, isFallback)
     const startedAt = Date.now()
     const log = loggerFor({ module: "ai", feature: request.usage.feature, ...(request.usage.companyId ? { companyId: request.usage.companyId } : {}) })
-    if (!isAiTranscriptionProviderId(choice.provider)) return { ok: false, error: `${getAiProvider(choice.provider).name} não transcreve áudio: escolha outro provedor`, failure: "provider", durationMs: 0 }
+    if (!isAiDedicatedTranscriptionProviderId(choice.provider)) return { ok: false, error: `${getAiProvider(choice.provider).name} não transcreve áudio: escolha outro provedor`, failure: "provider", durationMs: 0 }
     let apiKeyId: string | null = null
     try {
         // Mesmo motivo do `generateAi`: SDK e clientes dos provedores só entram quando transcreve.

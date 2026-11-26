@@ -11,8 +11,9 @@ import { integrationPath } from "@/lib/integrations/catalog"
 import { JEV_FIXED_DECISIONS } from "../../constants"
 import type { SalesAgentFeatureSettings } from "../../schemas"
 import { JEV_THRESHOLDS } from "@/features/sales-agent/utils/jev-turn"
-import { FallbackModelSection } from "../FallbackModelSection"
+import { FallbackListSection } from "../FallbackListSection"
 import { ProviderModelFields, type ProviderModelChoiceValue } from "../ProviderModelFields"
+import { fallbackListErrors } from "../useFeatureForm"
 
 const reveal = { initial: { opacity: 0, height: 0 }, animate: { opacity: 1, height: "auto" }, exit: { opacity: 0, height: 0 }, transition: { duration: 0.2 } }
 
@@ -38,13 +39,17 @@ const { sim: YES, nao: NO } = JEV_THRESHOLDS.passagem
 export function JevDecisionCard({ form, providers, readOnly }: JevDecisionCardProps) {
     const enabled = useWatch({ control: form.control, name: "jev.enabled" })
     const model = useWatch({ control: form.control, name: "jev.model" })
-    const fallback = useWatch({ control: form.control, name: "jev.fallback" }) ?? null
+    const fallbacks = useWatch({ control: form.control, name: "jev.fallbacks" }) ?? []
     const jev = providers.find((provider) => provider.id === "jev")
     const notice = jevNotice(jev)
     const errors = form.formState.errors.jev
     const modelError = errors?.model?.message
-    const setFallback = (next: ProviderModelChoiceValue | null) =>
-        form.setValue("jev.fallback", next ? { provider: "jev", model: next.model, variant: null } : null, { shouldDirty: true, shouldValidate: true })
+    const setFallbacks = (next: ProviderModelChoiceValue[]) =>
+        form.setValue(
+            "jev.fallbacks",
+            next.map((item) => ({ provider: "jev" as const, model: item.model, variant: null })),
+            { shouldDirty: true, shouldValidate: true },
+        )
 
     return (
         <Card
@@ -91,13 +96,13 @@ export function JevDecisionCard({ form, providers, readOnly }: JevDecisionCardPr
                                 errors={{ model: modelError }}
                                 readOnly={readOnly}
                             />
-                            <FallbackModelSection
+                            <FallbackListSection
                                 idPrefix="sales-agent-jev-fallback"
                                 onlyJev
-                                value={fallback}
-                                onChange={setFallback}
+                                value={fallbacks}
+                                onChange={setFallbacks}
                                 providers={providers}
-                                errors={{ model: errors?.fallback?.model?.message }}
+                                errors={fallbackListErrors(errors?.fallbacks)}
                                 readOnly={readOnly}
                             />
                             <div className="space-y-1.5">

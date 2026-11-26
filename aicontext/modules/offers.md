@@ -109,7 +109,8 @@ unidade (padrão `un`), preços (`precos[]`), origem, campos personalizados (`ca
   inativos) e "Com oferta vigente", todos na URL. Cada produto traz `ofertas` (quantas ofertas
   visíveis ao usuário o contêm) e `ofertaVigente` (a de **menor preço final** agora).
 - `GET /api/{slug}/products/options?busca|ids`: busca leve (até 50) para incluir produtos em
-  ofertas (`products.view` **ou** `offers.view`).
+  ofertas e no filtro "Comprou o produto" da tela Carteiras (`products.view`, `offers.view` **ou**
+  `portfolios.view`).
 
 ## Condições de pagamento
 

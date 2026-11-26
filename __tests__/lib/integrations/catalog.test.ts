@@ -16,7 +16,7 @@ import { KEY_RING_INTEGRATION_IDS } from '@/lib/integrations/key-ring'
 
 describe('catálogo de integrações do CRM', () => {
   it('traz exatamente as integrações ativas do CRM (cópia do Smart Desk)', () => {
-    expect([...INTEGRATION_IDS]).toEqual(['auth', 'pusher', 'smtp', 'storage_s3', 'crm_api', 'crons', 'cep', 'ai', 'ai_gemini', 'ai_openai', 'ai_anthropic', 'ai_opencode_go', 'ai_deepseek', 'ai_command_code', 'ai_jev', 'atendimento', 'engramind', 'tema', 'meta', 'planos', 'termos', 'landing', 'guides', 'pagamentos'])
+    expect([...INTEGRATION_IDS]).toEqual(['auth', 'pusher', 'smtp', 'storage_s3', 'crm_api', 'crons', 'cep', 'ai', 'ai_gemini', 'ai_openai', 'ai_anthropic', 'ai_opencode_go', 'ai_deepseek', 'ai_command_code', 'ai_vercel_gateway', 'ai_jev', 'atendimento', 'engramind', 'tema', 'meta', 'planos', 'termos', 'landing', 'guides', 'pagamentos'])
     // "Agentes" saiu de "Em desenvolvimento": virou a integração "Inteligência artificial" (Agente Vendedor).
     expect(IN_DEVELOPMENT_INTEGRATIONS.map((item) => item.id)).toEqual([])
   })
@@ -64,15 +64,15 @@ describe('catálogo de integrações do CRM', () => {
   })
 
   it('os provedores de IA são integrações-filhas de "Inteligência artificial"', () => {
-    for (const id of ['ai_gemini', 'ai_openai', 'ai_anthropic', 'ai_opencode_go', 'ai_deepseek', 'ai_command_code', 'ai_jev'] as const) expect(getIntegrationDef(id)?.parent).toBe('ai')
+    for (const id of ['ai_gemini', 'ai_openai', 'ai_anthropic', 'ai_opencode_go', 'ai_deepseek', 'ai_command_code', 'ai_vercel_gateway', 'ai_jev'] as const) expect(getIntegrationDef(id)?.parent).toBe('ai')
     expect(getIntegrationDef('ai')?.parent).toBeUndefined()
   })
 
   it('as filhas de "Inteligência artificial" seguem a lista padrão e a API key de cada uma é do chaveiro', () => {
     const children = INTEGRATIONS.filter((def) => def.parent === 'ai')
-    expect(children.map((def) => def.name)).toEqual(['Google', 'OpenAI', 'Anthropic', 'OpenCode Go', 'DeepSeek', 'Command Code', 'JEV'])
+    expect(children.map((def) => def.name)).toEqual(['Google', 'OpenAI', 'Anthropic', 'OpenCode Go', 'DeepSeek', 'Command Code', 'Vercel AI Gateway', 'JEV'])
     for (const def of children) expect(def.secretFields.find((field) => field.key === 'apiKey')?.keyRing).toBe(true)
-    expect(KEY_RING_INTEGRATION_IDS).toEqual(['ai_gemini', 'ai_openai', 'ai_anthropic', 'ai_opencode_go', 'ai_deepseek', 'ai_command_code', 'ai_jev'])
+    expect(KEY_RING_INTEGRATION_IDS).toEqual(['ai_gemini', 'ai_openai', 'ai_anthropic', 'ai_opencode_go', 'ai_deepseek', 'ai_command_code', 'ai_vercel_gateway', 'ai_jev'])
     expect(getIntegrationDef('ai_command_code').secretFields).toEqual([expect.objectContaining({ key: 'apiKey', env: ['COMMAND_CODE_API_KEY', 'CMD_API_KEY'], required: true, keyRing: true })])
     expect([getIntegrationDef('ai_command_code').viewKey, getIntegrationDef('ai_command_code').editKey]).toEqual(['integrations.ai.view', 'integrations.ai.edit'])
   })

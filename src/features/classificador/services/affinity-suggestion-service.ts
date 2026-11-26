@@ -75,18 +75,18 @@ async function chooseWithText(ready: AiFeatureReady, candidates: PairCandidate[]
         formatoResposta: [{ par: 0, justificativa: "texto curto" }],
     })
     // Sem fallback aqui: a troca (que pode ser para o JEV) é feita por `chooseAffinities`.
-    const result = await generateAi({ ...ready, fallback: null, prompt, timeoutMs: 45_000, usage: { feature: "classificador-affinities", companyId } })
+    const result = await generateAi({ ...ready, fallbacks: [], prompt, timeoutMs: 45_000, usage: { feature: "classificador-affinities", companyId } })
     if (!result.ok) return { ok: false, error: result.error, failure: result.failure }
     const parsed = textAnswerSchema.safeParse(extractJson(result.text))
     if (!parsed.success) return { ok: false, error: "A IA não devolveu uma sugestão válida", failure: "invalid" }
     return { ok: true, value: parsed.data.filter((item) => candidates[item.par]).map((item) => ({ ...candidates[item.par]!, justificativa: item.justificativa })) }
 }
 
-/** Escolhe os pares com o provedor do uso e, se ele falhar no provedor, com o de reserva (texto ↔ JEV). */
+/** Escolhe os pares com o provedor do uso e, se ele falhar no provedor, com os de reserva em ordem (texto ↔ JEV). */
 export async function chooseAffinities(ready: AiFeatureReady, candidates: PairCandidate[], describe: (id: string) => { nome: string; categoria: string | null }, companyId: string): Promise<ChosenPairs | null> {
     const result = await runWithAiFallback<ChosenPairs>(
         { provider: ready.provider, model: ready.model, variant: ready.variant },
-        ready.fallback,
+        ready.fallbacks,
         async (choice) => {
             const current: AiFeatureReady = { ...ready, provider: choice.provider, model: choice.model, variant: choice.variant ?? null }
             if (choice.provider !== "jev") return chooseWithText(current, candidates, describe, companyId)
@@ -96,7 +96,7 @@ export async function chooseAffinities(ready: AiFeatureReady, candidates: PairCa
                 return { ok: false, error: error instanceof Error ? error.message : String(error), failure: classifyAiFailure(error) }
             }
         },
-        { onSwitch: ({ from, to, reason }) => loggerFor({ companyId }).warn({ from: `${from.provider}/${from.model}`, to: `${to.provider}/${to.model}`, reason }, "[classificador] Produtos afins: principal falhou, usando o provedor de reserva") },
+        { onSwitch: ({ from, to, reason, index }) => loggerFor({ companyId }).warn({ from: `${from.provider}/${from.model}`, to: `${to.provider}/${to.model}`, index, reason }, "[classificador] Produtos afins: tentativa falhou, usando o próximo provedor de reserva") },
     )
     if (!result.ok) loggerFor({ companyId }).warn({ err: result.error, failure: result.failure }, "[classificador] Falha na sugestão de produtos afins")
     return result.ok ? result.value : null

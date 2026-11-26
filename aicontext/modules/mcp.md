@@ -234,7 +234,7 @@ configurável".
 
 | Ferramenta | Risco | Permissão (qualquer uma) | Rota espelhada |
 |---|---|---|---|
-| `carteiras_clientes_listar` | leitura | `portfolios.view` | `GET /api/{slug}/portfolios/clients` |
+| `carteiras_clientes_listar` | leitura | `portfolios.view` | `GET /api/{slug}/portfolios/clients` (filtros da tela, inclusive "Comprou o produto": `produtos` + `meses` 3/6/12/24, devolvendo `compraProduto` e `historicoCompras`) |
 | `carteiras_vendedores` | leitura | `portfolios.view` | `GET /api/{slug}/portfolios/sellers` |
 | `carteiras_pendencias` | leitura | `portfolios.view` | `GET /api/{slug}/portfolios/pending` |
 | `carteiras_coberturas_listar` | leitura | `portfolios.view` | `GET /api/{slug}/portfolios/coverages` |
@@ -385,7 +385,7 @@ configurável".
 |---|---|---|---|
 | `produtos_listar` | leitura | `products.view` | `GET /api/{slug}/products` |
 | `produtos_detalhar` | leitura | `products.view` | `GET /api/{slug}/products/{id}` |
-| `produtos_opcoes` | leitura | `products.view`, `offers.view` | `GET /api/{slug}/products/options` |
+| `produtos_opcoes` | leitura | `products.view`, `offers.view`, `portfolios.view` (filtro "Comprou o produto" das carteiras) | `GET /api/{slug}/products/options` |
 | `produtos_campos_personalizados` | leitura | `products.view` | `GET /api/{slug}/products/custom-fields` |
 | `produtos_criar` | escrita | `products.edit` | `POST /api/{slug}/products` |
 | `produtos_editar` | escrita | `products.edit` | `PUT /api/{slug}/products/{id}` |

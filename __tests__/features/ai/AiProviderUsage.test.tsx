@@ -147,6 +147,44 @@ describe('AiUsageCard', () => {
     expect(screen.queryByRole('note')).toBeNull()
   })
 
+  it('Vercel AI Gateway: custo real informado pelo Gateway, aviso de registros sem custo e créditos da conta', async () => {
+    mocks.get.mockImplementation(async (url: string) =>
+      url.endsWith('/credits')
+        ? reply({ balance: 95.5, totalUsed: 4.5 })
+        : reply({ total: metrics({ costUsd: 0.0321, missingCostRequests: 2 }), features: [{ key: 'sales-agent', label: 'Agente Vendedor', ...metrics({ costUsd: 0.0321, missingCostRequests: 2 }) }], companies: [] }),
+    )
+    render(withClient(<AiUsageCard provider="vercel-gateway" />))
+    expect(await screen.findByText(/Custo informado pelo Vercel AI Gateway em cada chamada/)).toBeTruthy()
+    expect(screen.queryByText(/não informa custo/)).toBeNull()
+    expect((await screen.findByRole('note')).textContent).toContain('e 2 sem custo')
+    expect(await screen.findByText('Saldo de créditos (USD)')).toBeTruthy()
+    expect(screen.getByText('Total já usado na conta (USD)')).toBeTruthy()
+    expect(mocks.get.mock.calls.map((call) => call[0])).toContain('/ai/providers/vercel-gateway/credits')
+  })
+
+  it('créditos indisponíveis: aviso próprio com "Tentar novamente", sem derrubar o consumo', async () => {
+    let creditsCalls = 0
+    mocks.get.mockImplementation(async (url: string) => {
+      if (!url.endsWith('/credits')) return reply({ total: metrics(), features: [], companies: [] })
+      creditsCalls += 1
+      if (creditsCalls === 1) throw new Error('fora')
+      return reply({ balance: 10, totalUsed: 1 })
+    })
+    render(withClient(<AiUsageCard provider="vercel-gateway" />))
+    expect(await screen.findByText('Não foi possível consultar os créditos')).toBeTruthy()
+    expect(await screen.findByRole('table', { name: 'Consumo por uso de IA' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }))
+    expect(await screen.findByText('Saldo de créditos (USD)')).toBeTruthy()
+  })
+
+  it('outros provedores não consultam créditos', async () => {
+    mocks.get.mockResolvedValue(reply({ total: metrics(), features: [], companies: [] }))
+    render(withClient(<AiUsageCard provider="jev" />))
+    await screen.findByRole('table', { name: 'Consumo por uso de IA' })
+    expect(mocks.get.mock.calls.some((call) => String(call[0]).endsWith('/credits'))).toBe(false)
+    expect(screen.queryByText('Saldo de créditos (USD)')).toBeNull()
+  })
+
   it('erro mostra "Tentar novamente" e refaz a consulta', async () => {
     mocks.get.mockRejectedValueOnce(new Error('falhou')).mockResolvedValue(reply({ total: metrics({ requests: 0 }), features: [], companies: [] }))
     render(withClient(<AiUsageCard provider="jev" />))

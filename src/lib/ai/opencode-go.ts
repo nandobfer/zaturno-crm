@@ -1,6 +1,6 @@
 import type { LanguageModel } from "ai"
 import { randomUUID } from "node:crypto"
-import { debugFetch, integrationDebug } from "@/lib/integrations/debug"
+import { debugFetch, integrationDebug, sdkDebugFetch } from "@/lib/integrations/debug"
 import { loggerFor } from "@/lib/logger"
 import { requireAiProviderKey } from "./api-keys"
 import { AiProviderError } from "./errors"
@@ -103,25 +103,11 @@ export async function verifyOpencodeGoKey(signal?: AbortSignal): Promise<void> {
 
 /** `fetch` das SDKs: cabeçalhos exigidos pelo Go e debug sem o corpo (prompts). */
 function opencodeGoFetch(apiKey: string, session: string): typeof fetch {
-    const debug = integrationDebug("ai_opencode_go")
-    return async (input, init) => {
-        const headers = new Headers(init?.headers)
+    return sdkDebugFetch(integrationDebug("ai_opencode_go"), LABEL, (headers) => {
         headers.set("Authorization", `Bearer ${apiKey}`)
         headers.set("User-Agent", OPENCODE_GO_USER_AGENT)
         headers.set("x-opencode-session", session)
-        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url
-        const startedAt = Date.now()
-        // O debug registra método, URL e cabeçalhos mascarados, nunca o corpo (prompts da conversa).
-        debug.request(`${LABEL}: ${init?.method ?? "GET"} ${url}`, { headers: Object.fromEntries(headers.entries()), body: "(corpo omitido)" })
-        try {
-            const response = await fetch(url, { ...init, headers })
-            debug.response(`${LABEL}: HTTP ${response.status} em ${Date.now() - startedAt} ms`, { status: response.status })
-            return response
-        } catch (error) {
-            debug.error(`${LABEL}: falha de rede após ${Date.now() - startedAt} ms`, error, { url })
-            throw error
-        }
-    }
+    })
 }
 
 /** Modelo pronto para a AI SDK, pela API declarada no catálogo do Go (sem catálogo: Chat Completions). */

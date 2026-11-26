@@ -22,7 +22,15 @@ vi.mock('@/lib/db/models/Integration', () => ({
 }))
 vi.mock('@/lib/db/models/AiFeatureSettings', () => ({
   AiFeatureSettings: {
-    find: () => ({ lean: async () => state.features.filter((doc) => doc.settings.provider === 'opencode' || (doc.settings.fallback as { provider?: string } | null)?.provider === 'opencode') }),
+    find: () => ({
+      lean: async () =>
+        state.features.filter(
+          (doc) =>
+            doc.settings.provider === 'opencode' ||
+            (doc.settings.fallback as { provider?: string } | null)?.provider === 'opencode' ||
+            ((doc.settings.fallbacks as Array<{ provider?: string }> | undefined) ?? []).some((item) => item.provider === 'opencode'),
+        ),
+    }),
     updateOne: vi.fn(async ({ feature }: { feature: string }, update: { $set: { settings: Record<string, unknown> } }) => {
       state.features.find((doc) => doc.feature === feature)!.settings = update.$set.settings
       return {}
@@ -78,6 +86,14 @@ describe('migração ai-opencode-to-go', () => {
     expect(state.features[1]!.settings).toMatchObject({ enabled: true, provider: 'openai', fallback: null })
     expect(state.features[2]!.settings.provider).toBe('gemini')
     expect(state.audits).toHaveLength(2)
+    expect(await moveAiFeaturesOffOpencode()).toEqual([])
+  })
+
+  it('lista de fallbacks: só os itens com o OpenCode servidor saem, na mesma ordem', async () => {
+    const keep = [{ provider: 'anthropic', model: 'a', variant: null }, { provider: 'vercel-gateway', model: 'openai/gpt-5', variant: null }]
+    state.features = [{ feature: 'summary', settings: { enabled: true, provider: 'openai', model: 'gpt-5', fallbacks: [keep[0], { provider: 'opencode', model: 'x', variant: null }, keep[1]] } }]
+    expect(await moveAiFeaturesOffOpencode()).toEqual(['summary'])
+    expect(state.features[0]!.settings).toMatchObject({ enabled: true, provider: 'openai', fallbacks: keep })
     expect(await moveAiFeaturesOffOpencode()).toEqual([])
   })
 

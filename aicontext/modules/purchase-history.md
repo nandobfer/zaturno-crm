@@ -21,7 +21,9 @@ máximo um produto. Planilha e API mandam a quantidade já na unidade do produto
 ## Gravação (`purchase_history`, `PurchaseHistory`)
 
 `companyId`, `fonteId`, `origem` (`planilha` | `api`), `clientId`, `filialId`, `itemRef` (SKU),
-`chaves { sku }`, `mes` (`AAAA-MM`, Brasília), `quantidade` (decimal), `ultimaCompraEm`, `gravadoEm`.
+`chaves { sku }`, `mes` (`AAAA-MM`, Brasília), `quantidade` (decimal), `ultimaCompraEm` (opcional: o dia da
+compra mais recente no mês, à meia-noite UTC — `PurchaseWrite.ultimaCompraEm`; `null` quando a fonte não informa),
+`gravadoEm`.
 Índice único `{companyId, fonteId, clientId, filialId, itemRef, mes}` e de leitura por filial/mês e
 pelo SKU. **Vale só a fonte dona atual**.
 
@@ -29,17 +31,22 @@ pelo SKU. **Vale só a fonte dona atual**.
 
 `/api/{slug}/purchase-history/import{,/validate,/template}` (`purchase_history.import`; fonte ≠ Planilha →
 409 `SOURCE_NOT_SPREADSHEET`). Modelo `modelo-historico-compras.xlsx`: Documento do cliente, Código do
-produto, Código da filial, Mês (mm/aaaa; a data que o Excel cria de "09/2026" também vale) e Quantidade
-(> 0, decimal). Prévia: **nova**, **atualização** (quantidade anterior riscada) ou **erro com o motivo**
-(cliente, produto ou filial inexistentes, documento inválido, mês inválido ou futuro, quantidade
-inválida, linha repetida). **A planilha substitui o mês inteiro de cada filial que aparece nela** (o que
+produto, Código da filial, Mês (mm/aaaa; a data que o Excel cria de "09/2026" também vale), **Data da última
+compra** (opcional, dd/mm/aaaa, ex.: 23/09/2026; dentro do mês da linha e não futura) e Quantidade (> 0, decimal).
+Prévia (com a coluna "Última compra"): **nova**, **atualização** (quantidade e/ou data anteriores riscadas: mudar só
+a data também é atualização; "Mesma quantidade já gravada" só quando quantidade e data são iguais) ou **erro com o
+motivo** (cliente, produto ou filial inexistentes, documento inválido, mês inválido ou futuro, quantidade
+inválida, "Data da última compra inválida: use dd/mm/aaaa", "Data da última compra fora do mês mm/aaaa", "Data da
+última compra no futuro", linha repetida). **A planilha substitui o mês inteiro de cada filial que aparece nela** (o que
 não veio é apagado). Auditoria `ImportacaoHistoricoCompras` (com `mesesSubstituidos` e `removidas`).
 
 ### API de entrada
 
 `POST /api/entrada/v1/{slug}/historico-compras` (`externalPurchaseSchema`; OpenAPI em `/api/docs`), token
 com **Histórico de compras** em "Pode enviar" e fonte = API (409 `SOURCE_NOT_API`). Item: `cliente`
-(CPF/CNPJ), `produto` (SKU), `filial` (código no CRM), `mes` (`AAAA-MM`), `quantidade`. **Reenviar
+(CPF/CNPJ), `produto` (SKU), `filial` (código no CRM), `mes` (`AAAA-MM`), `quantidade` e `ultimaCompra` (opcional,
+`AAAA-MM-DD`: dentro de `mes` e não futura no dia de Brasília; senão o item é ignorado com
+`PURCHASE_REASONS.date` = "data da última compra fora do mês ou futura"). **Reenviar
 substitui o mês do CLIENTE naquela filial** (decisão de 26/10/2026: o lote tem até 1.000 itens, então um
 mês grande vai em várias chamadas; clientes diferentes não se apagam). Ignorados com o motivo (inclusive
 mês futuro e repetido no lote). Auditoria `SincronizacaoFonte` com o prefixo do token.
@@ -54,6 +61,10 @@ mês futuro e repetido no lote). Auditoria `SincronizacaoFonte` com o prefixo do
   `[]` = nenhuma, sem consulta) e os SKUs dos produtos; devolve cliente → produto → quantidade.
 - `clientsWhoPurchasedBetween` e `lastPurchaseMonths`: clientes com compra num período e o mês da
   compra mais recente de cada cliente (filtros do segmento e cotação não fechada).
+- `lastProductPurchases({ companyId, context, productIds, meses, now })`: filtro "Comprou o produto" da tela
+  Carteiras (`modules/portfolios.md`). Uma agregação pela fonte, janela e SKUs (todas as filiais), ordenada por
+  `{ mes: -1, ultimaCompraEm: -1 }` (o mês primeiro, porque a data é opcional) e agrupada por cliente; devolve
+  cliente → `{ productId, mes, ultimaCompraEm }` da compra mais recente. Produto inexistente: sem consulta.
 
 ## Demanda prevista (Cobertura do estoque)
 
@@ -93,7 +104,8 @@ segue `settings.datasources.*` e as permissões de campanhas (ver `permissions.m
 
 ## Testes
 
-`__tests__/features/purchase-history/{purchase-utils,purchase-history-service,purchase-engine}.test.ts`,
+`__tests__/features/purchase-history/{purchase-utils,purchase-history-service,purchase-engine}.test.ts` (inclui
+`lastProductPurchases` e a data da última compra na API e na planilha),
 `__tests__/features/campaigns/{audience-purchases,stock-demand}.test.ts`,
 `__tests__/features/campaigns/product-purchase-rules.test.tsx`, `__tests__/features/campaigns/purchase-filter-mode.test.tsx` (qual filtro de compra aparece), `__tests__/features/stock/stock-ui.test.tsx`
 (cobertura) e os de fontes de dados, API de entrada e OpenAPI.

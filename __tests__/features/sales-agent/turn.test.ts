@@ -132,15 +132,15 @@ describe('turno do agente (atendimento real)', () => {
     expect(mocks.send).toHaveBeenCalledWith(mocks.conversation, expect.objectContaining({ textos: ['Qual a medida?'], agenteNome: 'Ana' }))
   })
 
-  it('o cérebro do turno recebe o provedor de reserva salvo no uso', async () => {
+  it('o cérebro do turno recebe a lista de provedores de reserva salva no uso', async () => {
     const { loadAiFeature } = await import('@/features/ai/server/settings')
     const reserva = { provider: 'anthropic', model: 'claude-sonnet', variant: null }
-    vi.mocked(loadAiFeature).mockResolvedValueOnce({ settings: { provider: 'gemini', model: 'm', variant: null, temperature: null, maxOutputTokens: null, timeoutSeconds: 30, groupingSeconds: 8, fallback: reserva } } as never)
+    vi.mocked(loadAiFeature).mockResolvedValueOnce({ settings: { provider: 'gemini', model: 'm', variant: null, temperature: null, maxOutputTokens: null, timeoutSeconds: 30, groupingSeconds: 8, fallbacks: [reserva] } } as never)
     const factory = vi.fn(() => ({ decide: mocks.decide }))
     setAgentBrainFactory(factory)
     mocks.sessions = [SESSION, SESSION]
     expect(await runScheduledTurn('aaaaaaaaaaaaaaaaaaaaaaaa', 'conv1' as never, 's1' as never, 't1')).toBe('respondido')
-    expect(factory).toHaveBeenCalledWith(expect.objectContaining({ provider: 'gemini', fallback: reserva, companyId: 'aaaaaaaaaaaaaaaaaaaaaaaa' }))
+    expect(factory).toHaveBeenCalledWith(expect.objectContaining({ provider: 'gemini', fallbacks: [reserva], companyId: 'aaaaaaaaaaaaaaaaaaaaaaaa' }))
   })
 
   it('mensagem nova trocou o token: este turno desiste (uma resposta só)', async () => {

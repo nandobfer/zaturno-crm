@@ -121,7 +121,7 @@ const INBOUND_EXAMPLES = {
         { produto: "443664", filial: "TOLEDO", disponivel: 0 },
     ],
     historicoCompras: [
-        { cliente: "11.222.333/0001-81", produto: "443664", filial: "CASCAVEL", mes: "2026-09", quantidade: 12 },
+        { cliente: "11.222.333/0001-81", produto: "443664", filial: "CASCAVEL", mes: "2026-09", quantidade: 12, ultimaCompra: "2026-09-23" },
         { cliente: "11.222.333/0001-81", produto: "443664", filial: "CASCAVEL", mes: "2026-10", quantidade: 4.5 },
     ],
 } as const
@@ -276,11 +276,12 @@ export function buildPublicApiSpec(options: PublicApiSpecOptions = {}): JsonObje
             "/api/entrada/v1/{slug}/historico-compras": inboundOperation("historicoCompras", "HistoricoCompras", "Envia o histórico de compras mensal por cliente, produto e filial", [
                 "Um item por cliente, produto, filial e mês: `cliente` = CPF ou CNPJ de um cliente já cadastrado no CRM, `produto` = SKU já cadastrado,",
                 "`filial` = código da filial no CRM, `mes` = `AAAA-MM` e `quantidade` = total comprado no mês, na unidade do produto (decimal aceito, maior que 0).",
+                "`ultimaCompra` (opcional) = dia da compra mais recente do cliente naquele produto e mês, `AAAA-MM-DD`: precisa estar dentro de `mes` e não pode ser futuro.",
                 "**Reenviar substitui o mês do cliente naquela filial**: o que estava gravado para o cliente, a filial e o mês (todos os produtos)",
                 "é apagado e fica só o que veio no lote. Envie todos os produtos do cliente no mês na mesma chamada; clientes diferentes do mesmo",
                 "mês podem ir em chamadas separadas. `atualizados` = linhas que já existiam no que foi substituído.",
                 "O histórico alimenta a Demanda prevista da campanha e o filtro \"Compra de produtos\".",
-                "Ignorados com o motivo: cliente, produto ou filial inexistentes no CRM, mês futuro, a mesma combinação repetida no lote e dados inválidos.",
+                "Ignorados com o motivo: cliente, produto ou filial inexistentes no CRM, mês futuro, data da última compra fora do mês ou futura, a mesma combinação repetida no lote e dados inválidos.",
                 "A fonte do histórico de compras na empresa precisa ser \"API de entrada\" (409).",
             ]),
             "/api/webhooks/meta": {

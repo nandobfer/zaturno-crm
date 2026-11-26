@@ -24,6 +24,8 @@ export interface AiUsageRecord {
     error: string | null
     durationMs: number
     usage?: { inputTokens?: number | null; outputTokens?: number | null; totalTokens?: number | null }
+    /** Custo cobrado (USD) informado pelo provedor (Vercel AI Gateway); `null`/ausente = sem custo informado. */
+    costUsd?: number | null
 }
 
 export async function recordAiUsage(input: AiUsageRecord): Promise<void> {
@@ -44,6 +46,7 @@ export async function recordAiUsage(input: AiUsageRecord): Promise<void> {
             inputTokens,
             outputTokens,
             totalTokens,
+            costUsd: typeof input.costUsd === "number" && Number.isFinite(input.costUsd) ? input.costUsd : null,
             durationMs: input.durationMs,
         })
         // Aba Consumo do provedor: canal privado GLOBAL da integração, só com o provedor (sem empresa).

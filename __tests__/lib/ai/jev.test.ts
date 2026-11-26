@@ -78,17 +78,29 @@ describe('cliente JEV', () => {
     await expect(askJevSystemOne({ model: 'jev-latest', state: 's', questions: question, usage })).rejects.toBeInstanceOf(AiProviderError)
   })
 
-  it('falha do provedor com modelo de reserva: tenta o fallback uma vez e marca o consumo', async () => {
+  it('falha do provedor com modelo de reserva: tenta o fallback e marca o consumo', async () => {
     fetchMock.mockResolvedValueOnce(json(500, {})).mockResolvedValueOnce(json(200, { model: 'jev-preview', answers: { decisao: { type: 'noul', noul: 0.9 } } }))
-    const response = await askJevSystemOne({ model: 'jev-latest', fallbackModel: 'jev-preview', state: 's', questions: question, usage })
+    const response = await askJevSystemOne({ model: 'jev-latest', fallbackModels: ['jev-preview'], state: 's', questions: question, usage })
     expect(response.answers.decisao).toEqual({ type: 'noul', noul: 0.9 })
     expect(JSON.parse(new TextDecoder().decode((fetchMock.mock.calls[1]![1] as RequestInit).body as Uint8Array)).model).toBe('jev-preview')
     expect(recordAiUsage.mock.calls.map((call) => (call as unknown as [{ fallback: boolean; ok: boolean }])[0])).toEqual([expect.objectContaining({ fallback: false, ok: false }), expect.objectContaining({ fallback: true, ok: true })])
   })
 
+  it('principal e 1º modelo de reserva falham: o 2º responde; todos falhando, a mensagem cita cada um', async () => {
+    fetchMock.mockResolvedValueOnce(json(500, {})).mockResolvedValueOnce(json(503, {})).mockResolvedValueOnce(json(200, { model: 'jev-old', answers: { decisao: { type: 'noul', noul: 0.2 } } }))
+    const response = await askJevSystemOne({ model: 'jev-latest', fallbackModels: ['jev-preview', 'jev-old'], state: 's', questions: question, usage })
+    expect(response.model).toBe('jev-old')
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    fetchMock.mockReset()
+    fetchMock.mockResolvedValue(json(500, {}))
+    await expect(askJevSystemOne({ model: 'jev-latest', fallbackModels: ['jev-preview'], state: 's', questions: question, usage })).rejects.toThrow(
+      'Todos os provedores falharam. JEV (principal): O JEV respondeu HTTP 500; JEV (1º fallback): O JEV respondeu HTTP 500',
+    )
+  })
+
   it('resposta inválida não aciona o modelo de reserva', async () => {
     fetchMock.mockResolvedValue(json(200, {}))
-    await expect(askJevSystemOne({ model: 'jev-latest', fallbackModel: 'jev-preview', state: 's', questions: question, usage })).rejects.toThrow('O JEV não devolveu respostas')
+    await expect(askJevSystemOne({ model: 'jev-latest', fallbackModels: ['jev-preview'], state: 's', questions: question, usage })).rejects.toThrow('O JEV não devolveu respostas')
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
