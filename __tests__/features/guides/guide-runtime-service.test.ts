@@ -53,6 +53,7 @@ describe('guias na tela — primeira visita e reexibição (ZC-24)', () => {
       ['/{empresa}/dashboard', 'dashboard', true, 1],
       ['/{empresa}/empresa', 'cadastro-empresa', true, 1],
       ['/{empresa}/clientes', 'clientes', true, 1],
+      ['/{empresa}/configuracoes/garimpeiro', 'garimpeiro', true, 1],
     ])
     expect(mocks.models.GuideVersion.docs).toHaveLength(FACTORY_GUIDES.length)
   })

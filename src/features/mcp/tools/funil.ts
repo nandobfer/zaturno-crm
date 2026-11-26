@@ -93,6 +93,24 @@ export const funilTools: McpToolDef[] = [
         load: () => import("@/app/api/[slug]/leads/[id]/move/route"),
     }),
     routeTool({
+        name: "funil_desqualificar_lead",
+        title: "Desqualificar lead do Agente Garimpeiro",
+        description:
+            "Desqualifica um lead trazido pelo Agente Garimpeiro com um motivo existente (motivoId, ver garimpeiro_motivos_listar) ou novo (texto, até 200 caracteres). Aplica a ação configurada na empresa (Perdido, Mover para a coluna ou Manter) e barra empresas parecidas nas próximas execuções. Lead que não veio do agente → 422 LEAD_NOT_GARIMPADO.",
+        dominio: "funil",
+        risco: "write",
+        permissoes: ["funnel.move", "funnel.mark_lost"],
+        input: z.object({
+            ...leadId,
+            motivoId: objectIdParam("Id do motivo de desqualificação existente").optional(),
+            texto: z.string().trim().min(3).max(200).optional().describe("Motivo novo (quando não há motivoId)"),
+        }),
+        method: "POST",
+        path: "/[slug]/leads/[id]/disqualify",
+        load: () => import("@/app/api/[slug]/leads/[id]/disqualify/route"),
+        request: ({ id, motivoId, texto }) => ({ params: { id }, body: motivoId ? { motivoId } : { texto } }),
+    }),
+    routeTool({
         name: "funil_atribuir_lead",
         title: "Atribuir lead",
         description: "Define o responsável do lead (null remove o responsável).",
