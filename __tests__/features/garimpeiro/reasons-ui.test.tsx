@@ -49,6 +49,16 @@ afterEach(() => {
 })
 
 describe('Motivos de desqualificação', () => {
+  it('no celular, o motivo vira coluna: texto na largura toda e as ações numa linha própria (ZC-57)', () => {
+    render(<ReasonsList canEdit />)
+    const row = screen.getByTestId('garimpeiro-reason')
+    expect(row.classList.contains('max-sm:flex-col')).toBe(true)
+    const actions = screen.getByTestId('garimpeiro-reason-actions')
+    expect(actions.classList.contains('max-sm:self-end')).toBe(true)
+    expect(actions.contains(screen.getByLabelText('Editar motivo'))).toBe(true)
+    expect(actions.contains(screen.getByLabelText('Arquivar motivo'))).toBe(true)
+  })
+
   it('estado vazio oferece o cadastro manual e abre o formulário inline (sem modal) com foco no motivo', async () => {
     mocks.reasons = []
     render(<ReasonsList canEdit />)

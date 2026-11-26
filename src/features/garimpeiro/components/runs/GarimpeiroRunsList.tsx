@@ -40,7 +40,7 @@ function RunRow({ run, global, onOpen }: { run: GarimpeiroRunDto; global: boolea
                 {global && <span className="min-w-0 flex-1 truncate font-medium">{run.empresa?.nome ?? "Empresa removida"}</span>}
                 <RunStatusBadge status={run.status} />
                 {run.resultado && <RunResultBadge resultado={run.resultado} />}
-                <span className="min-w-0 flex-1 truncate text-subtle">{run.entregue ? run.entregue.nome : (run.motivoRecusa ?? run.erro ?? run.resumo ?? "")}
+                <span className="min-w-0 flex-1 truncate text-subtle max-sm:basis-full max-sm:whitespace-normal max-sm:break-words" data-testid="garimpeiro-run-summary">{run.entregue ? run.entregue.nome : (run.motivoRecusa ?? run.erro ?? run.resumo ?? "")}
                     {run.repeticoes > 0 && ` (repetida ${run.repeticoes}× nos ciclos seguintes)`}
                 </span>
                 <span className="tabular-nums text-subtle">{formatDuration(run.durationMs)}</span>

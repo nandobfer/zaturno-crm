@@ -2,7 +2,7 @@
 
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { framerMotionMock } from '../../helpers/framer-motion'
 import type { GarimpeiroSettingsDto } from '@/features/garimpeiro/types'
 
@@ -81,6 +81,19 @@ describe('Empresa alvo ideal', () => {
     fireEvent.click(screen.getByLabelText('Excluir Usa WhatsApp para vender'))
     fireEvent.click(screen.getByRole('button', { name: 'Excluir' }))
     expect(mocks.remove).toHaveBeenCalledWith('c2')
+  })
+
+  it('no celular, pontos e ações descem para uma linha própria e o texto ocupa a largura (ZC-57)', () => {
+    render(<CriteriaList data={settings()} canEdit />)
+    const row = screen.getAllByTestId('garimpeiro-criterion')[0]!
+    expect(row.classList.contains('max-sm:flex-wrap')).toBe(true)
+    const meta = within(row).getByTestId('garimpeiro-criterion-meta')
+    expect(meta.classList.contains('max-sm:w-full')).toBe(true)
+    expect(meta.textContent).toContain('40 pts')
+    expect(within(meta).getByLabelText('Editar Atacadista de alimentos')).toBeTruthy()
+    expect(within(meta).getByLabelText('Arquivar Atacadista de alimentos')).toBeTruthy()
+    // Arrastar pela alça no toque não rola a página.
+    expect(within(row).getByLabelText('Mover Atacadista de alimentos').classList.contains('touch-none')).toBe(true)
   })
 
   it('sem critérios mostra o estado vazio', () => {
