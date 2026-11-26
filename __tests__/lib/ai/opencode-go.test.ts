@@ -25,14 +25,14 @@ vi.mock('@ai-sdk/google', () => ({ createGoogleGenerativeAI: mocks.createGoogle 
 import { OPENCODE_GO_API_BASES, OPENCODE_GO_BASE_URL, opencodeGoRoute, opencodeGoStatusMessage, toOpencodeGoModels } from '@/lib/ai/opencode-go-models'
 import { clearOpencodeGoCatalogCache, createOpencodeGoModel, listOpencodeGoModels, OPENCODE_GO_PROBE_MODEL, verifyOpencodeGoKey } from '@/lib/ai/opencode-go'
 import { AiProviderError } from '@/lib/ai/errors'
-import { useAiKeyRing } from '../../helpers/ai-key-ring'
+import { mockAiKeyRing } from '../../helpers/ai-key-ring'
 
 const status = (code: number, body: unknown = {}) => new Response(JSON.stringify(body), { status: code, headers: { 'Content-Type': 'application/json' } })
 
 beforeEach(() => {
   vi.clearAllMocks()
   clearOpencodeGoCatalogCache()
-  useAiKeyRing('ai_opencode_go', [{ id: 'key_aaaaaaaaaaaaaaaaaa', name: 'Principal', secret: 'oc_sk_teste' }])
+  mockAiKeyRing('ai_opencode_go', [{ id: 'key_aaaaaaaaaaaaaaaaaa', name: 'Principal', secret: 'oc_sk_teste' }])
   const chat = vi.fn((id: string) => ({ api: 'chat', id }))
   const responses = vi.fn((id: string) => ({ api: 'responses', id }))
   mocks.createOpenAI.mockImplementation((options: unknown) => Object.assign(vi.fn(), { chat, responses, options }))
@@ -111,7 +111,7 @@ describe('createOpencodeGoModel', () => {
   })
 
   it('duas chaves em uso: a recusada passa para a próxima com o Bearer dela, e o consumo vai para a que respondeu', async () => {
-    useAiKeyRing('ai_opencode_go', [
+    mockAiKeyRing('ai_opencode_go', [
       { id: 'key_aaaaaaaaaaaaaaaaaa', name: 'Principal', secret: 'oc_sk_a' },
       { id: 'key_bbbbbbbbbbbbbbbbbb', name: 'Reserva', secret: 'oc_sk_b' },
     ])

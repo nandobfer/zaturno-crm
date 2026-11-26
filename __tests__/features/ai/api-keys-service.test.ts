@@ -3,10 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 type Key = { id: string; name: string; secret: unknown; createdAt: Date; updatedAt: Date }
 type Doc = { integrationId: string; apiKeys?: Key[]; selectedApiKeyIds?: string[]; secretValues?: Record<string, unknown> } | null
-type Filter = { 'apiKeys.id'?: string; selectedApiKeyIds?: { $all: string[]; $not: { $size: number } } }
+type Filter = { 'apiKeys.id'?: string; apiKeys?: { $size: number }; selectedApiKeyIds?: { $all: string[]; $not: { $size: number } } | { $ne: string } }
 
-/** Documento da integração em memória: aplica o subconjunto de `$push`/`$set`/`$pull`/`$addToSet` usado pelo serviço. */
-const state = vi.hoisted(() => ({ doc: null as Doc, envKey: false }))
+/**
+ * Documento da integração em memória: aplica o subconjunto de `$push`/`$set`/`$pull`/`$addToSet` usado pelo serviço.
+ * `readGate`: quando definido, as leituras esperam por ele (simula duas requisições que leem antes de qualquer gravação).
+ */
+const state = vi.hoisted(() => ({ doc: null as Doc, envKey: false, readGate: null as Promise<void> | null, reads: 0 }))
 const mocks = vi.hoisted(() => ({
   recordAudit: vi.fn(async () => undefined),
   publish: vi.fn(async () => undefined),
@@ -34,15 +37,28 @@ vi.mock('@/lib/db/models/Integration', () => {
     }
   }
   Object.assign(Integration, {
-    findOne: () => ({ select: () => ({ lean: async () => (state.doc ? structuredClone(state.doc) : null) }) }),
+    findOne: () => ({
+      select: () => ({
+        lean: async () => {
+          const snapshot = state.doc ? structuredClone(state.doc) : null
+          state.reads += 1
+          if (state.readGate) await state.readGate
+          return snapshot
+        },
+      }),
+    }),
     exists: async () => state.doc !== null,
     updateOne: vi.fn(async (filter: Filter, update: Record<string, Record<string, unknown>>) => {
       const doc = state.doc!
       if (filter['apiKeys.id'] && !doc.apiKeys?.some((key) => key.id === filter['apiKeys.id'])) return { matchedCount: 0 }
-      if (filter.selectedApiKeyIds) {
-        const ids = doc.selectedApiKeyIds ?? []
+      if (filter.apiKeys && (doc.apiKeys ?? []).length !== filter.apiKeys.$size) return { matchedCount: 0 }
+      const ids = doc.selectedApiKeyIds ?? []
+      if (filter.selectedApiKeyIds && '$ne' in filter.selectedApiKeyIds && ids.includes(filter.selectedApiKeyIds.$ne)) return { matchedCount: 0 }
+      if (filter.selectedApiKeyIds && '$all' in filter.selectedApiKeyIds) {
         if (!filter.selectedApiKeyIds.$all.every((id) => ids.includes(id)) || ids.length === filter.selectedApiKeyIds.$not.$size) return { matchedCount: 0 }
       }
+      // Recalcular a lista em memória e sobrescrever perde seleções simultâneas: só a criação (com `$push`) pode usar `$set`.
+      if (update.$set && 'selectedApiKeyIds' in update.$set && !update.$push) throw new Error('selectedApiKeyIds só pode ser gravado por $addToSet/$pull fora da criação')
       if (update.$push?.apiKeys) doc.apiKeys = [...(doc.apiKeys ?? []), update.$push.apiKeys as Key]
       if (update.$pull?.apiKeys) doc.apiKeys = (doc.apiKeys ?? []).filter((key) => key.id !== (update.$pull!.apiKeys as { id: string }).id)
       const pulled = update.$pull?.selectedApiKeyIds as string | { $in: string[] } | undefined
@@ -73,8 +89,22 @@ beforeEach(() => {
   vi.clearAllMocks()
   state.doc = null
   state.envKey = false
+  state.readGate = null
+  state.reads = 0
   process.env.INTEGRATIONS_ENCRYPTION_KEY = randomBytes(32).toString('base64')
 })
+
+/** Roda as operações com as leituras do chaveiro feitas antes de qualquer gravação (requisições simultâneas). */
+async function concurrently<T>(...ops: Array<() => Promise<T>>): Promise<PromiseSettledResult<T>[]> {
+  let release: () => void = () => undefined
+  state.readGate = new Promise<void>((resolve) => (release = resolve))
+  const before = state.reads
+  const running = Promise.allSettled(ops.map((op) => op()))
+  await vi.waitFor(() => expect(state.reads - before).toBe(ops.length))
+  state.readGate = null
+  release()
+  return running
+}
 
 describe('chaveiro dos provedores de IA', () => {
   it('a primeira chave já entra em uso; a segunda não troca a em uso', async () => {
@@ -142,6 +172,64 @@ describe('chaveiro dos provedores de IA', () => {
     expect((error as DomainError).code).toBe('AI_API_KEY_CONFLICT')
     expect(state.doc!.selectedApiKeyIds).toEqual([keys[0]!.id])
     expect(mocks.recordAudit).not.toHaveBeenCalled()
+  })
+
+  /** Três chaves; `inUse` = as em uso. Devolve os ids na ordem de cadastro (A, B, C). */
+  async function threeKeys(inUse: Array<0 | 1 | 2>): Promise<string[]> {
+    await createAiApiKey('openai', { name: 'A', secret: 'sk-a' }, actor)
+    await createAiApiKey('openai', { name: 'B', secret: 'sk-b' }, actor)
+    await createAiApiKey('openai', { name: 'C', secret: 'sk-c' }, actor)
+    const ids = state.doc!.apiKeys!.map((key) => key.id)
+    state.doc!.selectedApiKeyIds = inUse.map((index) => ids[index]!)
+    vi.clearAllMocks()
+    return ids
+  }
+
+  it('pôr duas chaves diferentes em uso ao mesmo tempo: nenhuma seleção se perde', async () => {
+    const [a, b, c] = await threeKeys([0])
+    const results = await concurrently(
+      () => setAiApiKeySelected('openai', b!, { selected: true }, actor),
+      () => setAiApiKeySelected('openai', c!, { selected: true }, actor),
+    )
+    expect(results.map((result) => result.status)).toEqual(['fulfilled', 'fulfilled'])
+    expect([...state.doc!.selectedApiKeyIds!].sort()).toEqual([a, b, c].sort())
+    expect((await listAiApiKeys('openai')).keys.every((key) => key.active)).toBe(true)
+  })
+
+  it('remover ao mesmo tempo as duas chaves em uso: uma sai, a outra responde 409 de conflito sem auditar e o provedor continua com chave em uso', async () => {
+    const [a, b] = await threeKeys([0, 1])
+    const results = await concurrently(
+      () => removeAiApiKey('openai', a!, actor),
+      () => removeAiApiKey('openai', b!, actor),
+    )
+    const rejected = results.filter((result): result is PromiseRejectedResult => result.status === 'rejected')
+    expect(rejected).toHaveLength(1)
+    expect((rejected[0]!.reason as DomainError).code).toBe('AI_API_KEY_CONFLICT')
+    expect(state.doc!.selectedApiKeyIds).toHaveLength(1)
+    expect(state.doc!.apiKeys).toHaveLength(2)
+    expect(mocks.recordAudit).toHaveBeenCalledTimes(1)
+  })
+
+  it('remover uma em uso enquanto outra pessoa tira a outra de uso: só uma das duas grava', async () => {
+    const [a, b] = await threeKeys([0, 1])
+    const results = await concurrently(
+      () => removeAiApiKey('openai', a!, actor),
+      () => setAiApiKeySelected('openai', b!, { selected: false }, actor),
+    )
+    expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1)
+    expect(state.doc!.selectedApiKeyIds).toHaveLength(1)
+  })
+
+  it('remover uma fora de uso que outra pessoa pôs em uso no meio responde 409 de conflito', async () => {
+    const [, , c] = await threeKeys([0])
+    const original = vi.mocked(Integration.updateOne).getMockImplementation()!
+    vi.mocked(Integration.updateOne).mockImplementationOnce(async (filter, update) => {
+      state.doc!.selectedApiKeyIds = [...state.doc!.selectedApiKeyIds!, c!]
+      return original(filter as never, update as never) as never
+    })
+    const error = await removeAiApiKey('openai', c!, actor).catch((caught: unknown) => caught)
+    expect((error as DomainError).code).toBe('AI_API_KEY_CONFLICT')
+    expect(state.doc!.apiKeys).toHaveLength(3)
   })
 
   it('a última em uso só é removida quando é a única chave (409 com outras cadastradas); outra em uso sai do rodízio', async () => {

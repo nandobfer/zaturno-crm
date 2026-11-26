@@ -240,14 +240,17 @@ export async function removeAiApiKey(provider: AiApiKeyProviderId, keyId: string
     const isActive = current.includes(keyId)
     if (isActive && current.length === 1 && (doc?.apiKeys?.length ?? 0) > 1) throw new DomainError(409, `${LAST_ACTIVE_MESSAGE} removê-la`, "AI_API_KEY_LAST_ACTIVE")
     const clearLegacy = holdsLegacySecret(doc, item)
-    await Integration.updateOne(
-        { integrationId: integrationOf(provider) },
-        {
-            $pull: { apiKeys: { id: keyId }, selectedApiKeyIds: keyId },
-            ...(clearLegacy ? { $unset: { [LEGACY_SECRET_PATH]: "" } } : {}),
-            _auditContext: { userId: actor.authId ?? actor.userId },
-        },
-    )
+    // Só grava se o estado lido ainda vale: remoções (ou desmarcações) simultâneas não deixam chaves cadastradas sem nenhuma em uso.
+    const stillValid = !isActive
+        ? { selectedApiKeyIds: { $ne: keyId } }
+        : (doc?.apiKeys?.length ?? 0) > 1
+          ? { selectedApiKeyIds: { $all: [keyId], $not: { $size: 1 } } }
+          : { apiKeys: { $size: 1 } }
+    await updateKey(provider, keyId, stillValid, {
+        $pull: { apiKeys: { id: keyId }, selectedApiKeyIds: keyId },
+        ...(clearLegacy ? { $unset: { [LEGACY_SECRET_PATH]: "" } } : {}),
+        _auditContext: { userId: actor.authId ?? actor.userId },
+    })
     const remaining = current.filter((id) => id !== keyId)
     return finish(provider, actor, keyId, AcaoAuditoria.EXCLUIR, { provider, name: item.name, emUso: isActive }, undefined, { changed: isActive, hasActive: remaining.length > 0 })
 }

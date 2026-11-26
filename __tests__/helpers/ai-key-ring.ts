@@ -16,7 +16,7 @@ export interface TestKey {
  * Chaveiro de um provedor de IA nos testes: grava as chaves (cifradas) no mock global do store
  * (`__tests__/setup.ts`) e zera o rodízio. Sem chaves, o store volta vazio (vale o `.env`).
  */
-export function useAiKeyRing(integrationId: string, keys: readonly TestKey[]): void {
+export function mockAiKeyRing(integrationId: string, keys: readonly TestKey[]): void {
   process.env.INTEGRATIONS_ENCRYPTION_KEY ??= randomBytes(32).toString('base64')
   resetAiKeyRotation()
   if (keys.length === 0) {

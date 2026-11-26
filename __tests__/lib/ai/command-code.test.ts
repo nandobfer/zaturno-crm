@@ -24,7 +24,7 @@ import { COMMAND_CODE_BASE_URL, commandCodeRoute, commandCodeStatusMessage, comm
 import { clearCommandCodeCatalogCache, COMMAND_CODE_PROBE_MODEL, createCommandCodeModel, listCommandCodeModels, verifyCommandCodeKey } from '@/lib/ai/command-code'
 import { AiProviderError } from '@/lib/ai/errors'
 import { listProviderModels, prepareLanguageModel } from '@/lib/ai/provider-clients'
-import { useAiKeyRing } from '../../helpers/ai-key-ring'
+import { mockAiKeyRing } from '../../helpers/ai-key-ring'
 
 const status = (code: number, body: unknown = {}) => new Response(JSON.stringify(body), { status: code, headers: { 'Content-Type': 'application/json' } })
 const CATALOG = [
@@ -37,7 +37,7 @@ const CATALOG = [
 beforeEach(() => {
   vi.clearAllMocks()
   clearCommandCodeCatalogCache()
-  useAiKeyRing('ai_command_code', [{ id: 'key_bbbbbbbbbbbbbbbbbb', name: 'Principal', secret: 'cmd_teste' }])
+  mockAiKeyRing('ai_command_code', [{ id: 'key_bbbbbbbbbbbbbbbbbb', name: 'Principal', secret: 'cmd_teste' }])
   const chat = vi.fn((id: string) => ({ api: 'chat', id }))
   const responses = vi.fn((id: string) => ({ api: 'responses', id }))
   mocks.createOpenAI.mockImplementation((options: unknown) => Object.assign(vi.fn(), { chat, responses, options }))
@@ -161,7 +161,7 @@ describe('createCommandCodeModel', () => {
   })
 
   it('duas chaves em uso: sem saldo (402) na primeira, a geração segue na segunda com o Bearer dela', async () => {
-    useAiKeyRing('ai_command_code', [
+    mockAiKeyRing('ai_command_code', [
       { id: 'key_aaaaaaaaaaaaaaaaaa', name: 'Sem saldo', secret: 'cmd_a' },
       { id: 'key_bbbbbbbbbbbbbbbbbb', name: 'Reserva', secret: 'cmd_b' },
     ])

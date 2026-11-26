@@ -140,7 +140,8 @@ principal** por decisão do dono: cada chave só tem o estado "Em uso".
   → 400 "Informe se a chave fica em uso"). A antiga `POST …/activate` foi removida. Leitura com
   `integrations.ai.view`; o resto com `integrations.ai.edit`. Erros: 404 provedor ou chave desconhecidos, 409
   `AI_API_KEY_NAME_TAKEN`, 409 `AI_API_KEY_LAST_ACTIVE`, 409 `AI_API_KEY_CONFLICT` (o chaveiro mudou entre a
-  leitura e a gravação; pôr/tirar de uso é atômico com `$addToSet`/`$pull`), 409 `SECRET_BOX_KEY_MISSING`.
+  leitura e a gravação; pôr/tirar de uso é atômico com `$addToSet`/`$pull`, e a remoção só grava se o estado lido
+  ainda vale — remoções ou desmarcações simultâneas não deixam chaves cadastradas sem nenhuma em uso), 409 `SECRET_BOX_KEY_MISSING`.
   O PATCH genérico de integrações recusa gravar o `apiKey` desses provedores.
 - Efeitos: auditoria `ChaveApiIA` (`{provedor}:{keyId}`; marcar/desmarcar grava `antes`/`depois` com
   `{ name, emUso }`; o segredo só aparece como "(definido)"/"(substituído)"), evento `ai-provider-keys-updated`
