@@ -28,6 +28,7 @@ export function TopicsSection({ saved, onDirtyChange, estoque = false }: { saved
     const { fields, append, remove } = useFieldArray({ control: form.control, name: "proibidos", keyName: "key" })
     const errors = form.formState.errors
     const noProgress = form.watch("semAvanco.ativo")
+    const stopOnHuman = form.watch("pararAoResponder")
     return (
         <SectionShell title="Assuntos e passagem" description="Assuntos permitidos, assuntos que passam a conversa ao vendedor e os gatilhos de passagem." dirty={dirty} pending={pending} onUndo={undo} onSave={() => void submit()}>
             <Field id="agent-allowed" label="Assuntos permitidos" error={errors.permitidos?.message}>
@@ -78,6 +79,19 @@ export function TopicsSection({ saved, onDirtyChange, estoque = false }: { saved
                         <Input aria-invalid={Boolean(errors.semAvanco?.mensagens?.message)} id="agent-no-progress-n" type="number" {...form.register("semAvanco.mensagens", { valueAsNumber: true })} />
                         <FieldMessage message={errors.semAvanco?.mensagens?.message} />
                     </motion.div>
+                )}
+            </AnimatePresence>
+            <SwitchRow
+                id="agent-stop-on-human"
+                label="Parar de responder quando uma pessoa responder"
+                description="O agente para assim que alguém responde pelo Atendimento ou pelo celular, e a conversa vai ao vendedor do cliente ou, se o contato não for identificado, ao Bolsão. Vale para a Meta e para o WhatsApp Web. Na Meta, a resposta pelo celular só é percebida em números em coexistência."
+                control={<Controller control={form.control} name="pararAoResponder" render={({ field }) => <Switch id="agent-stop-on-human" checked={field.value} onCheckedChange={field.onChange} />} />}
+            />
+            <AnimatePresence initial={false}>
+                {stopOnHuman && (
+                    <motion.p key="stop-on-human" {...reveal} className="overflow-hidden text-xs text-muted-foreground">
+                        Quando ligado, substitui a opção &quot;Quando alguém responder pelo celular&quot; das instâncias de WhatsApp Web.
+                    </motion.p>
                 )}
             </AnimatePresence>
         </SectionShell>

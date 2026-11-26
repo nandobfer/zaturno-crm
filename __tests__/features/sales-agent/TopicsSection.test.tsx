@@ -70,3 +70,25 @@ describe('aba Assuntos e passagem — gatilhos de passagem', () => {
     expect((screen.getByLabelText(/Validade da cotação enviada pelo agente/) as HTMLInputElement).value).toBe('7')
   })
 })
+
+describe('aba Assuntos e passagem — parar quando uma pessoa responder (ZC-51)', () => {
+  const STOP = 'Parar de responder quando uma pessoa responder'
+  const NOTICE = /substitui a opção "Quando alguém responder pelo celular"/
+
+  it('vem desligado por padrão; ligar mostra que substitui a regra das instâncias e desligar esconde', () => {
+    render(<TopicsSection saved={DEFAULT_SALES_AGENT_CONFIG.assuntos} onDirtyChange={vi.fn()} />)
+    expect(triggerSwitch(STOP).checked).toBe(false)
+    expect(screen.getByText(/Na Meta, a resposta pelo celular só é percebida em números em coexistência/)).toBeTruthy()
+    expect(screen.queryByText(NOTICE)).toBeNull()
+    fireEvent.click(triggerSwitch(STOP))
+    expect(triggerSwitch(STOP).checked).toBe(true)
+    expect(screen.getByText(NOTICE)).toBeTruthy()
+    fireEvent.click(triggerSwitch(STOP))
+    expect(screen.queryByText(NOTICE)).toBeNull()
+  })
+
+  it('salvo ligado abre ligado', () => {
+    render(<TopicsSection saved={{ ...DEFAULT_SALES_AGENT_CONFIG.assuntos, pararAoResponder: true }} onDirtyChange={vi.fn()} />)
+    expect(triggerSwitch(STOP).checked).toBe(true)
+  })
+})

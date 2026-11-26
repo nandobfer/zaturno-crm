@@ -85,6 +85,17 @@ describe('Configurações › Agente Vendedor (API)', () => {
     expect(body.data.config.assuntos.gatilhos).toEqual({ pedido_cotacao: true, pedido_preco: true, quer_comprar: true, pediu_pessoa: true, nao_entendeu: true, consulta_estoque: true, pergunta_tecnica_sem_resposta: true })
   })
 
+  it('ZC-51: configuração antiga sem "Parar de responder quando uma pessoa responder" vale desligado; ligado, grava e audita', async () => {
+    mocks.settings = { ativo: false, ...ready, assuntos: { permitidos: '', proibidos: [], insatisfeito: true, semAvanco: { ativo: true, mensagens: 10 } } }
+    const body = await (await GET(new NextRequest('http://x/api/acme/settings/sales-agent'), params)).json()
+    expect(body.data.config.assuntos.pararAoResponder).toBe(false)
+    const assuntos = { ...body.data.config.assuntos, pararAoResponder: true }
+    expect((await PATCH(json('http://x/api/acme/settings/sales-agent', { assuntos }), params)).status).toBe(200)
+    expect(mocks.updateOne).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ $set: expect.objectContaining({ assuntos: expect.objectContaining({ pararAoResponder: true }) }) }), { upsert: true })
+    const audit = mocks.recordAudit.mock.calls[0]![0] as { antes: { assuntos: { pararAoResponder: boolean } }; depois: { assuntos: { pararAoResponder: boolean } } }
+    expect([audit.antes.assuntos.pararAoResponder, audit.depois.assuntos.pararAoResponder]).toEqual([false, true])
+  })
+
   it('grava o gatilho desligado e audita antes/depois', async () => {
     const assuntos = { permitidos: '', proibidos: [], gatilhos: { pedido_cotacao: true, pedido_preco: false, quer_comprar: true, pediu_pessoa: true, nao_entendeu: true }, insatisfeito: true, semAvanco: { ativo: true, mensagens: 10 } }
     const res = await PATCH(json('http://x/api/acme/settings/sales-agent', { assuntos }), params)

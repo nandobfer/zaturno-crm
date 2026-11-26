@@ -35,7 +35,7 @@ export function PhoneReplySection({ instance, canEdit }: { instance: WhatsAppWeb
                 <h3 className="flex items-center gap-2 text-sm font-semibold">
                     <Smartphone className="h-4 w-4 text-primary" aria-hidden /> Quando alguém responder pelo celular
                 </h3>
-                <p className="text-xs text-muted-foreground">O que o Agente Atendente faz quando uma mensagem sai direto do celular conectado.</p>
+                <p className="text-xs text-muted-foreground">O que o Agente Atendente faz quando uma mensagem sai direto do celular conectado. Com &quot;Parar de responder quando uma pessoa responder&quot; ligado no Agente Atendente, aquela opção decide.</p>
             </div>
             <form onSubmit={(event) => void submit(event)} className="space-y-3" noValidate>
                 <OptionTabs<PhoneReplyMode>

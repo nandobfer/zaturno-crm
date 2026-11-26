@@ -2,7 +2,7 @@ import type { TemplateWebhookUpdate } from "../templates/template-service"
 
 /**
  * Leitura do corpo do webhook da Meta (já autenticado pela assinatura) — campo `messages` (mensagens
- * e status), eventos de template e de conta/número. Tolerante: item malformado é ignorado, nunca lança.
+ * e status), eco de coexistência (`smb_message_echoes`), eventos de template e de conta/número. `history` é ignorado. Tolerante: item malformado é ignorado, nunca lança.
  */
 
 export interface MetaWebhookMessage {
@@ -52,6 +52,17 @@ export interface InboundEvent {
     message: MetaWebhookMessage
 }
 
+/**
+ * Eco de mensagem enviada pelo app WhatsApp Business num número em coexistência (campo `smb_message_echoes`, ZC-51).
+ * `from` é o número da empresa; o cliente vem em `to`.
+ */
+export interface EchoEvent {
+    wabaId: string | null
+    phoneNumberId: string
+    to: string
+    message: MetaWebhookMessage
+}
+
 export interface StatusEvent {
     wabaId: string | null
     phoneNumberId: string
@@ -73,6 +84,7 @@ export interface AccountEvent {
 export interface ParsedWebhook {
     messages: InboundEvent[]
     statuses: StatusEvent[]
+    echoes: EchoEvent[]
     templates: TemplateWebhookUpdate[]
     accounts: AccountEvent[]
 }
@@ -95,7 +107,7 @@ const secondsToDate = (raw: unknown) => {
 }
 
 export function parseMetaWebhook(body: unknown): ParsedWebhook {
-    const parsed: ParsedWebhook = { messages: [], statuses: [], templates: [], accounts: [] }
+    const parsed: ParsedWebhook = { messages: [], statuses: [], echoes: [], templates: [], accounts: [] }
     for (const rawEntry of arr(obj(body).entry)) {
         const entry = obj(rawEntry)
         const wabaId = str(entry.id)
@@ -141,6 +153,17 @@ export function parseMetaWebhook(body: unknown): ParsedWebhook {
                                 ? { billable: pricing.billable === true, category: str(pricing.category), pricingModel: str(pricing.pricing_model), type: str(pricing.type) }
                                 : null,
                     })
+                }
+                continue
+            }
+            if (field === "smb_message_echoes") {
+                const phoneNumberId = str(obj(value.metadata).phone_number_id)
+                if (!phoneNumberId) continue
+                for (const rawEcho of arr(value.message_echoes)) {
+                    const echo = obj(rawEcho) as MetaWebhookMessage & { to?: unknown }
+                    const to = str(echo.to)
+                    if (!echo.id || !to) continue
+                    parsed.echoes.push({ wabaId, phoneNumberId, to, message: echo })
                 }
                 continue
             }

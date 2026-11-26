@@ -36,6 +36,21 @@ describe('parseMetaWebhook', () => {
     expect(parseMetaWebhook(change('phone_number_quality_update', { event: 'FLAGGED' })).accounts).toEqual([{ wabaId: 'W1', field: 'phone_number_quality_update', value: { event: 'FLAGGED' } }])
   })
 
+  it('ZC-51: eco de coexistência (smb_message_echoes) traz o cliente em `to`; eco malformado e `history` são ignorados', () => {
+    const parsed = parseMetaWebhook(change('smb_message_echoes', {
+      metadata: { display_phone_number: '554140000000', phone_number_id: 'P1' },
+      message_echoes: [
+        { id: 'wamid.ECHO', from: '554140000000', to: '5541999', timestamp: '1749416390', type: 'text', text: { body: 'Oi, aqui é a Ana' } },
+        { from: '554140000000', to: '5541999', type: 'text' },
+        { id: 'wamid.SEM_TO', from: '554140000000', type: 'text' },
+      ],
+    }))
+    expect(parsed.echoes).toEqual([{ wabaId: 'W1', phoneNumberId: 'P1', to: '5541999', message: expect.objectContaining({ id: 'wamid.ECHO', text: { body: 'Oi, aqui é a Ana' } }) }])
+    expect(parsed.messages).toEqual([])
+    expect(parseMetaWebhook(change('smb_message_echoes', { metadata: {}, message_echoes: [{ id: 'x', to: '1' }] })).echoes).toEqual([])
+    expect(parseMetaWebhook(change('history', { metadata: { phone_number_id: 'P1' }, history: [{ threads: [] }] }))).toEqual({ messages: [], statuses: [], echoes: [], templates: [], accounts: [] })
+  })
+
   it('itens malformados são ignorados sem lançar (sem id/from, sem phone_number_id, sem template, corpo estranho)', () => {
     const parsed = parseMetaWebhook({
       entry: [
@@ -44,7 +59,7 @@ describe('parseMetaWebhook', () => {
         { id: 'W1', changes: [{ field: 'message_template_status_update', value: {} }, { field: 'desconhecido', value: {} }] },
       ],
     })
-    expect(parsed).toEqual({ messages: [], statuses: [], templates: [], accounts: [] })
-    expect(parseMetaWebhook('texto')).toEqual({ messages: [], statuses: [], templates: [], accounts: [] })
+    expect(parsed).toEqual({ messages: [], statuses: [], echoes: [], templates: [], accounts: [] })
+    expect(parseMetaWebhook('texto')).toEqual({ messages: [], statuses: [], echoes: [], templates: [], accounts: [] })
   })
 })

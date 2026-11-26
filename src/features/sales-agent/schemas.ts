@@ -84,6 +84,12 @@ export const topicsSchema = z.object({
             mensagens: z.number({ error: "Informe um número" }).int("Use um número inteiro").min(NO_PROGRESS_MIN, `Mínimo ${NO_PROGRESS_MIN}`).max(NO_PROGRESS_MAX, `Máximo ${NO_PROGRESS_MAX}`).default(NO_PROGRESS_DEFAULT),
         })
         .default({ ativo: true, mensagens: NO_PROGRESS_DEFAULT }),
+    /**
+     * ZC-51: com uma pessoa respondendo (Atendimento ou celular, Meta ou WhatsApp Web), o agente para e a conversa segue a
+     * regra da carteira (vendedor do cliente ou Bolsão). Ligado, substitui a regra R4 da instância. Configuração antiga
+     * sem o campo vale desligado.
+     */
+    pararAoResponder: z.boolean().default(false),
 })
 export type TopicsSettings = z.infer<typeof topicsSchema>
 
@@ -114,7 +120,7 @@ export const DEFAULT_SALES_AGENT_CONFIG: SalesAgentConfig = {
     geral: { nome: "", apresentarComoAssistente: true, tom: "cordial", emojis: false, saudacao: "", instrucoesEstilo: "", espelharFormalidade: true },
     qualificacao: [],
     conhecimento: { familiaAtributo: null, substitutoAtributos: [] },
-    assuntos: { permitidos: "", proibidos: [], gatilhos: { ...ALL_TRIGGERS_ON }, cotacaoPrazoDias: null, insatisfeito: true, semAvanco: { ativo: true, mensagens: NO_PROGRESS_DEFAULT } },
+    assuntos: { permitidos: "", proibidos: [], gatilhos: { ...ALL_TRIGGERS_ON }, cotacaoPrazoDias: null, insatisfeito: true, semAvanco: { ativo: true, mensagens: NO_PROGRESS_DEFAULT }, pararAoResponder: false },
     oportunidades: opportunitiesSchema.parse({}),
 }
 

@@ -18,6 +18,7 @@ import { getFunnelBoard } from "@/features/funnel/services/funnel-board-service"
 import {
     AGENT_SESSION_EVENT,
     RETURN_DISABLED_REASON,
+    SALES_AGENT_ACTOR,
     SALES_AGENT_AUDIT_ENTITY,
     handoffReasonLabel,
     type SessionEndReason,
@@ -123,7 +124,13 @@ export async function onConversationTaken(companyId: string, conversationId: Typ
     }
     const nome = (await userDisplayNames([userId])).get(userId) ?? "uma pessoa"
     const motivoTexto = `Assumida por ${nome}`
-    const products = session.escolhidos.map((item) => ({ nome: item.nome, quantidade: item.quantidade, ofertaExtra: item.ofertaExtra }))
+    await recordTakeoverSummary(companyId, session, motivoTexto)
+    await endSession(session, { status: "assumido", encerramento: "assumida", motivoTexto, userId })
+}
+
+/** Resumo do agente quando uma pessoa interrompe o atendimento (assumir ou responder fora do CRM), sem mensagem ao cliente. */
+async function recordTakeoverSummary(companyId: string, session: IAgentSession, motivoTexto: string): Promise<void> {
+    const products = (session.escolhidos ?? []).map((item) => ({ nome: item.nome, quantidade: item.quantidade, ofertaExtra: item.ofertaExtra }))
     const summary = buildHandoffSummary({
         motivo: motivoTexto,
         segmento: session.segmento,
@@ -139,27 +146,35 @@ export async function onConversationTaken(companyId: string, conversationId: Typ
         cotacao: null,
     })
     await AgentSession.updateOne({ _id: session._id }, { $set: { resumo: summary } })
-    await recordConversationEvent({ companyId, conversationId, tipo: "agente_resumo", dados: { sessionId: String(session._id), motivo: motivoTexto, texto: summary.texto, semCliente: !session.clientId, produtos: products } })
-    await endSession(session, { status: "assumido", encerramento: "assumida", motivoTexto, userId })
+    await recordConversationEvent({ companyId, conversationId: session.conversationId, tipo: "agente_resumo", dados: { sessionId: String(session._id), motivo: motivoTexto, texto: summary.texto, semCliente: !session.clientId, produtos: products } })
 }
 
 export type PhoneReplyRule = { modo: "passar_vendedor" | "pausar_turno" | "pausar_tempo"; minutos: number }
 
 /**
- * WhatsApp Web (ZC-47, R4 — dono, 25/11/2026): alguém respondeu pelo celular, fora do CRM. Conta como resposta humana
- * e segue a regra da instância:
+ * Alguém respondeu pelo celular, fora do CRM (WhatsApp Web; Meta só pelo eco de coexistência). Conta como resposta humana.
+ *
+ * Com "Parar de responder quando uma pessoa responder" ligado (ZC-51, `assuntos.pararAoResponder`), a regra da empresa
+ * vale para os dois canais e substitui a R4: o atendimento encerra com "Respondida pelo celular" (Resumo, pilúla e
+ * auditoria) e a conversa segue a regra da carteira — vendedor do cliente quando elegível, senão Bolsão (sem cliente:
+ * "Não identificado").
+ *
+ * Desligado, WhatsApp Web (ZC-47, R4 — dono, 25/11/2026) segue a regra da instância; sem regra (`null`, Meta) nada muda:
  * - `passar_vendedor` (padrão): encerra o atendimento do agente com "Respondida pelo celular" e a conversa fica
  *   "Aguardando vendedor" (`agente.status = passada`) até alguém assumir ou devolver ao agente;
  * - `pausar_turno`: descarta a resposta em preparo; o agente volta na próxima mensagem do cliente;
  * - `pausar_tempo`: descarta a resposta em preparo e o agente fica sem responder até `agentePausadoAte`.
  * Conversa com responsável não muda (o agente já não responde).
  */
-export async function onPhoneReply(companyId: string, conversationId: Types.ObjectId | string, rule: PhoneReplyRule, now = new Date()): Promise<void> {
+export async function onPhoneReply(companyId: string, conversationId: Types.ObjectId | string, rule: PhoneReplyRule | null, now = new Date()): Promise<void> {
     await dbConnect()
     const conversation = (await Conversation.findOne({ _id: conversationId, companyId }).lean()) as IConversation | null
     if (!conversation || conversation.responsavelId) return
+    const settings = await loadSalesAgentSettings(companyId)
+    if (settings.config.assuntos.pararAoResponder) return handOffOnHumanReply(companyId, conversation, now)
+    if (!rule) return
     const session = await findActiveSession(companyId, conversation._id)
-    const motivoTexto = "Respondida pelo celular"
+    const motivoTexto = PHONE_REPLY_REASON
     if (rule.modo === "passar_vendedor") {
         if (session) await endSession(session, { status: "passado", encerramento: "passagem", motivoTexto, keepAsHandoff: true })
         else if (conversation.agente?.status !== "passada") {
@@ -173,6 +188,40 @@ export async function onPhoneReply(companyId: string, conversationId: Types.Obje
         }
     }
     loggerFor({ companyId }).info({ conversationId: String(conversation._id), modo: rule.modo }, "[sales-agent] Resposta pelo celular")
+}
+
+const PHONE_REPLY_REASON = "Respondida pelo celular"
+
+/**
+ * ZC-51: o agente para e a conversa vai ao destino da regra da carteira. A marca `passada` entra ANTES da regra (conversa
+ * devolvida ao agente ficaria fora dela) e segue como na passagem do agente ("Passada pelo agente" com o vendedor ou no
+ * Bolsão) — nunca "aguardando vendedor" sem destino.
+ */
+async function handOffOnHumanReply(companyId: string, conversation: IConversation, now: Date): Promise<void> {
+    const log = loggerFor({ companyId })
+    const session = await findActiveSession(companyId, conversation._id)
+    if (session) {
+        await recordTakeoverSummary(companyId, session, PHONE_REPLY_REASON)
+        await endSession(session, { status: "passado", encerramento: "passagem", motivoTexto: PHONE_REPLY_REASON, keepAsHandoff: true })
+    } else if (conversation.agente?.status !== "passada") {
+        await Conversation.updateOne({ _id: conversation._id, responsavelId: null }, { $set: { agente: { status: "passada", sessionId: null, motivo: PHONE_REPLY_REASON, desde: now } } })
+    }
+    const outcome = await evaluateConversationOwner(conversation._id, { origem: "agente" }).catch((error: unknown) => {
+        log.error({ err: error, conversationId: String(conversation._id) }, "[sales-agent] Falha ao aplicar a regra da carteira na resposta humana")
+        return "inalterada" as const
+    })
+    const fresh = (await Conversation.findById(conversation._id).lean()) as IConversation | null
+    const destino = fresh?.responsavelId ? "vendedor" : "bolsao"
+    await recordAudit({
+        companyId,
+        userId: SALES_AGENT_ACTOR,
+        entidade: SALES_AGENT_AUDIT_ENTITY,
+        entidadeId: String(session?._id ?? conversation._id),
+        acao: "ATRIBUIR",
+        depois: { conversationId: String(conversation._id), motivo: PHONE_REPLY_REASON, destino, vendedorId: fresh?.responsavelId ? String(fresh.responsavelId) : null, bolsaoMotivo: fresh?.bolsaoMotivo ?? null },
+    })
+    if (!session) await publishSession({ _id: conversation._id, companyId: conversation.companyId })
+    log.info({ conversationId: String(conversation._id), destino, outcome }, "[sales-agent] Resposta humana fora do CRM: agente parou")
 }
 
 /**

@@ -118,6 +118,17 @@ describe('webhook do WhatsApp Web — mensagens', () => {
     expect(mocks.onPhoneReply).toHaveBeenCalledWith(String(COMPANY), 'conv1', { modo: 'pausar_tempo', minutos: 15 })
   })
 
+  it('ZC-51: o webhook sempre entrega a regra da instância; quem decide se o switch da empresa a substitui é o serviço do agente', async () => {
+    await processWhatsAppWebEvent({ ...(INSTANCE as object), respostaCelular: { modo: 'passar_vendedor', minutos: 30 } } as never, upsert('Z1', { key: { id: 'Z1', remoteJid: '5531999990000@s.whatsapp.net', fromMe: true }, message: { conversation: 'Pode deixar' } }) as never)
+    expect(mocks.onPhoneReply).toHaveBeenCalledTimes(1)
+    expect(mocks.onPhoneReply).toHaveBeenCalledWith(String(COMPANY), 'conv1', { modo: 'passar_vendedor', minutos: 30 })
+  })
+
+  it('reação enviada pelo celular não conta como resposta humana', async () => {
+    await processWhatsAppWebEvent(INSTANCE, upsert('R1', { key: { id: 'R1', remoteJid: '5531999990000@s.whatsapp.net', fromMe: true }, message: { reactionMessage: { key: { id: 'X' }, text: '👍' } } }) as never)
+    expect(mocks.onPhoneReply).not.toHaveBeenCalled()
+  })
+
   it('eco de envio do CRM (id já conhecido na mensagem ou na tentativa) é ignorado, sem regra R4', async () => {
     mocks.messageExists = true
     await processWhatsAppWebEvent(INSTANCE, upsert('E1', { key: { id: 'E1', remoteJid: '5531999990000@s.whatsapp.net', fromMe: true } }) as never)
