@@ -63,6 +63,10 @@ export const RESERVED_SLUGS = [
     "assinar",
     // Guias de primeiros passos na tela de quem está logado (`/api/guides/**`, ZC-24).
     "guides",
+    // App instalável (ZC-49): service worker e página offline (`/sw.js`, `/offline.html`). Com o ponto, nunca são slug
+    // válido; ficam aqui porque a guarda exige todo segmento estático de `src/app`.
+    "sw.js",
+    "offline.html",
 ] as const
 
 const RESERVED = new Set<string>(RESERVED_SLUGS)

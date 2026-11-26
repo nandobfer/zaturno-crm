@@ -93,8 +93,11 @@ describe('FAB do Agente Assistente', () => {
     renderFab()
     const fab = await screen.findByTestId('assistant-fab')
     expect(fab.getAttribute('aria-label')).toBe('Abrir o Agente Titania')
-    expect(fab.style.right).toBe('24px')
-    expect(fab.style.bottom).toBe('24px')
+    expect(fab.style.getPropertyValue('--fab-right')).toBe('24px')
+    expect(fab.style.getPropertyValue('--fab-bottom')).toBe('24px')
+    // App instalado (ZC-49): o CSS nunca deixa o botão sob o notch ou a barra de gestos.
+    expect(fab.className).toContain('right-[max(var(--fab-right),calc(env(safe-area-inset-right,0px)+16px))]')
+    expect(fab.className).toContain('bottom-[max(var(--fab-bottom),calc(env(safe-area-inset-bottom,0px)+16px))]')
     expect(fab.getAttribute('title')).toContain('Ctrl+Shift+A')
   })
 
@@ -171,17 +174,17 @@ describe('FAB do Agente Assistente', () => {
     fireEvent.keyDown(fab, { key: 'ArrowLeft' })
     fireEvent.keyDown(fab, { key: 'ArrowUp' })
     expect(JSON.parse(window.localStorage.getItem(ASSISTANT_FAB_STORAGE_KEY) ?? 'null')).toEqual({ right: 40, bottom: 40 })
-    expect(fab.style.right).toBe('40px')
+    expect(fab.style.getPropertyValue('--fab-right')).toBe('40px')
   })
 
   it('posição guardada é reaproveitada; inválida volta ao padrão', async () => {
     window.localStorage.setItem(ASSISTANT_FAB_STORAGE_KEY, JSON.stringify({ right: 200, bottom: 120 }))
     renderFab()
-    expect((await screen.findByTestId('assistant-fab')).style.right).toBe('200px')
+    expect((await screen.findByTestId('assistant-fab')).style.getPropertyValue('--fab-right')).toBe('200px')
     cleanup()
     window.localStorage.setItem(ASSISTANT_FAB_STORAGE_KEY, 'lixo')
     renderFab()
-    expect((await screen.findByTestId('assistant-fab')).style.right).toBe('24px')
+    expect((await screen.findByTestId('assistant-fab')).style.getPropertyValue('--fab-right')).toBe('24px')
   })
 
   it('clicar abre o chat com ver conversas, nova conversa, expandir e fechar; sem permissão, sem configuração', async () => {

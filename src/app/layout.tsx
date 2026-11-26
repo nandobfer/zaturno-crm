@@ -1,4 +1,4 @@
-import type { Metadata } from "next"
+import type { Metadata, Viewport } from "next"
 import { cookies } from "next/headers"
 import { Inter, JetBrains_Mono } from "next/font/google"
 import "./globals.css"
@@ -21,6 +21,9 @@ import { platformBrandUrls, platformIcons } from "@/lib/platform-theme/assets"
 import { getPlatformThemeState } from "@/features/platform-theme/services/platform-theme-service"
 import { PlatformBrandProvider } from "@/features/platform-theme/components/PlatformBrandProvider"
 import { PlatformThemeRealtime } from "@/features/platform-theme/components/PlatformThemeRealtime"
+import { PWA_DESCRIPTION, PWA_NAME, pwaThemeColors, pwaVersionStamp, themeColorFor } from "@/lib/platform-theme/pwa"
+import { ServiceWorkerRegistrar } from "@/features/pwa/components/ServiceWorkerRegistrar"
+import { ThemeColorSync } from "@/features/pwa/components/ThemeColorSync"
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] })
 const mono = JetBrains_Mono({ variable: "--font-jetbrains-mono", subsets: ["latin"] })
@@ -32,9 +35,22 @@ export async function generateMetadata(): Promise<Metadata> {
     return {
         // Cada tela declara só o título; a aba mostra "{Título} · Zaturno".
         title: { default: APP_TITLE_SUFFIX, template: TITLE_TEMPLATE },
-        description: "CRM multiempresa: funil, atendimento WhatsApp, campanhas e ofertas",
+        description: PWA_DESCRIPTION,
+        applicationName: PWA_NAME,
         icons: { icon: icons.icon, apple: icons.apple },
+        // App instalável no iOS (ZC-49): tela cheia, barra de status preta e o conteúdo começando abaixo dela.
+        appleWebApp: { capable: true, title: PWA_NAME, statusBarStyle: "black" },
     }
+}
+
+/**
+ * Viewport (ZC-49): `viewport-fit=cover` para o app instalado usar a tela toda (as margens do notch e da barra de gestos
+ * ficam com os utilitários `*-safe`) e a cor da barra do sistema igual à barra superior no tema da pessoa.
+ */
+export async function generateViewport(): Promise<Viewport> {
+    const [cookieStore, { primaria }] = await Promise.all([cookies(), getPlatformThemeState()])
+    const mode = resolveThemeMode(cookieStore.get(themeModeStorageKey)?.value)
+    return { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: themeColorFor(mode, primaria) }
 }
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -58,6 +74,8 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             <body className="min-h-screen bg-background font-sans antialiased">
                 {themeCss && <style data-platform-theme="">{themeCss}</style>}
                 <PusherConfigBridge config={pusherConfig} />
+                <ServiceWorkerRegistrar version={pwaVersionStamp(platformTheme)} />
+                <ThemeColorSync colors={pwaThemeColors(platformTheme.primaria)} />
                 <AuthSessionProvider session={session}>
                     <QueryProvider>
                         <PlatformThemeRealtime enabled={Boolean(session)} />

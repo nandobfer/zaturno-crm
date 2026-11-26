@@ -3,7 +3,8 @@ import { join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { NextRequest } from 'next/server'
 import { encode } from 'next-auth/jwt'
-import middleware, { isPublicRoute } from '@/middleware'
+import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server'
+import middleware, { config, isPublicRoute, PUBLIC_ROUTE_PATTERNS } from '@/middleware'
 
 const SECRET = 'segredo-de-teste-com-32-caracteres!!'
 const COOKIE = 'authjs.session-token'
@@ -98,6 +99,30 @@ describe('middleware de autenticação', () => {
     expect(isPublicRoute('/api/webhooks/payments/abacatepay/x')).toBe(false)
     expect(isPublicRoute('/api/webhooks/payments/outro')).toBe(false)
     expect(isPublicRoute('/assinar')).toBe(false)
+  })
+
+  it('ZC-49: manifest, service worker e página offline ficam fora do middleware (abrem sem sessão) sem abrir rota protegida', async () => {
+    for (const url of ['http://crm.test/manifest.webmanifest', 'http://crm.test/sw.js', 'http://crm.test/sw.js?v=b1.abc', 'http://crm.test/offline.html', 'http://crm.test/offline.html?v=b1.abc']) {
+      expect(unstable_doesMiddlewareMatch({ config, url })).toBe(false)
+    }
+    // Ícones do app instalado e arquivos de marca: públicos pelo padrão já existente do Tema.
+    for (const path of ['/api/platform-theme/pwa-icon/512', '/api/platform-theme/pwa-icon/maskable-512', '/api/platform-theme/assets/icone']) {
+      expect(unstable_doesMiddlewareMatch({ config, url: `http://crm.test${path}` })).toBe(true)
+      expect(isPublicRoute(path)).toBe(true)
+      expect((await middleware(request(`${path}?v=x`))).headers.get('x-middleware-next')).toBe('1')
+    }
+    // O início do app (start_url) e as demais rotas continuam protegidos.
+    for (const path of ['/inicio', '/acme/funil', '/offline', '/manifest', '/api/users/me']) {
+      expect(unstable_doesMiddlewareMatch({ config, url: `http://crm.test${path}` })).toBe(true)
+      expect(isPublicRoute(path)).toBe(false)
+    }
+    expect((await middleware(request('/inicio'))).headers.get('location')).toBe('http://crm.test/sign-in')
+    expect((await middleware(request('/api/users/me'))).status).toBe(401)
+    // Nenhum padrão público novo.
+    expect(PUBLIC_ROUTE_PATTERNS).toEqual([
+      '/', '/termos', '/privacidade', '/sign-in(.*)', '/sign-up(.*)', '/forgot-password', '/api/auth/(.*)', '/api/platform-theme/(.*)', '/api/entrada/(.*)',
+      '/api/mcp', '/api/routines/(.*)', '/api/webhooks/meta', '/api/engramind/webhook', '/api/webhooks/payments/abacatepay', '/api/openapi.json', '/api/docs',
+    ])
   })
 
   it('guarda: o middleware (edge) não importa banco, bcrypt nem a configuração completa do Auth.js (só módulos puros)', () => {

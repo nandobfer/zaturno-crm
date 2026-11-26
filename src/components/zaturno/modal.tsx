@@ -27,7 +27,7 @@ const sizeClasses: Record<ModalSize, string> = {
 export const blanketClasses = "fixed inset-0 z-blanket bg-blanket";
 
 export const surfaceClasses = cn(
-  "fixed top-1/2 left-1/2 z-modal flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col",
+  "fixed top-1/2 left-1/2 z-modal flex max-h-[calc(100dvh-2rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col",
   "rounded-lg border border-default bg-surface text-default shadow-overlay outline-none",
 );
 

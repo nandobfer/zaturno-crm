@@ -3,6 +3,8 @@
  * cada um (em `public/brand/`) e a URL que a interface usa. Módulo puro (cliente e servidor).
  */
 
+import { pwaIconRoute } from "./pwa"
+
 export const PLATFORM_ASSETS = ["logoNome", "logoNomeClaro", "icone", "iconeTransparente", "iconeTransparenteClaro"] as const
 export type PlatformAsset = (typeof PLATFORM_ASSETS)[number]
 
@@ -89,13 +91,13 @@ export function platformBrandUrls(versions: PlatformAssetVersions): PlatformBran
     }
 }
 
-/** Favicon e ícone do iOS: o enviado vale para os dois; sem envio, os PNGs de fábrica. */
+/**
+ * Favicon e ícone do iOS: o enviado vale para os dois (no iOS, convertido para PNG 180 × 180 pela rota dos ícones
+ * do app instalado, porque o iOS não aceita SVG nem WEBP); sem envio, os PNGs de fábrica.
+ */
 export function platformIcons(versions: PlatformAssetVersions): { icon: string; apple: string } {
     const version = versions.icone
-    if (version) {
-        const url = platformAssetRoute("icone", version)
-        return { icon: url, apple: url }
-    }
+    if (version) return { icon: platformAssetRoute("icone", version), apple: pwaIconRoute("apple-180", versions) }
     return { icon: PLATFORM_ASSET_INFO.icone.fallback, apple: DEFAULT_APPLE_ICON }
 }
 

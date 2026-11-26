@@ -225,7 +225,18 @@ visual.
 - Favicon (desvio de `src/app/icon.png`/`apple-icon.png` pedido na issue #3, aceito junto da decisão da integração
   Tema): por `generateMetadata` no layout raiz (`icons`), não por `src/app/icon.*` (a convenção de arquivo do
   Next venceria o enviado): o ícone com fundo enviado na integração Tema ou, de fábrica,
-  `public/brand/zaturno-favicon-512.png` e `zaturno-apple-icon-180.png`.
+  `public/brand/zaturno-favicon-512.png` e `zaturno-apple-icon-180.png`. Com ícone enviado, o do iOS é o PNG 180 × 180
+  gerado pela rota dos ícones do app instalável (`apple-180`).
+- **App instalável (PWA, ZC-49)**: manifest, ícones, service worker e página offline em `modules/pwa.md`. O
+  `generateViewport` do layout raiz sai com `viewport-fit=cover` e `theme-color` igual à barra superior no tema da
+  pessoa (Padrão = painel; Claro/Escuro = superfície elevada); o `ThemeColorSync` atualiza a cor na troca de tema.
+- **Margens do notch e da barra de gestos** (`env(safe-area-inset-*)`): utilitários `safe-area`, `safe-area-x`,
+  `safe-area-y`, `safe-area-t/-b/-l/-r` (`globals.css`; o nome foge de `p*-*` para o `cn()` não descartar um `pt-*`
+  vizinho). Valem 0 fora do app instalado. Aplique em quem encosta na borda e não tem padding próprio naquele lado
+  (a regra substitui o padding); com padding próprio, some o recuo com `calc(... + env(...))`. Já aplicados: moldura
+  (`AppShell`), gaveta do menu (`AppSidebar` com `onClose`), `Drawer` do DS, `Sheet`, altura máxima do `Modal`,
+  painel e FAB do assistente, página de apresentação e moldura de entrada. Tela nova que encoste na borda fora da
+  moldura precisa do mesmo cuidado.
 - O login só aponta para `/sign-up` quando o cadastro está aberto (perfil padrão válido na integração
   Autenticação); `src/app/(auth)/error.tsx` é a fronteira de erro das telas de entrada.
 

@@ -16,7 +16,7 @@ import { HeroBackdrop } from "./hero/HeroBackdrop"
  */
 export function AuthLayout({ children }: { children: ReactNode }) {
     return (
-        <main data-theme="dark" data-brand="zaturno" style={{ colorScheme: "dark" }} className="relative flex min-h-screen w-full overflow-hidden bg-surface text-default">
+        <main data-theme="dark" data-brand="zaturno" style={{ colorScheme: "dark" }} className="relative flex min-h-screen w-full overflow-hidden bg-surface text-default safe-area">
             <HeroBackdrop />
 
             <div className={cn("relative z-10 flex w-full flex-col justify-center py-10 xl:w-[44%] xl:shrink-0", PAGE_GUTTER_X)} data-testid="auth-content-column">

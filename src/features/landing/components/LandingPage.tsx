@@ -68,7 +68,7 @@ export function LandingPage({ signedIn, signupOpen, plans, subscribe, content }:
     }, [reduced])
 
     return (
-        <div data-theme="dark" data-brand="zaturno" style={{ colorScheme: "dark" }} className="relative min-h-screen w-full overflow-x-hidden bg-surface text-default" data-testid="landing-page">
+        <div data-theme="dark" data-brand="zaturno" style={{ colorScheme: "dark" }} className="relative min-h-screen w-full overflow-x-hidden bg-surface text-default safe-area" data-testid="landing-page">
             <HeroBackdrop />
             {/* Fundo único da página inteira (ZC-13): fixo na janela, atrás do topo, do conteúdo e do rodapé. */}
             <LandingParticles id="landing-background-particles" variant="dust" layer="page" />
