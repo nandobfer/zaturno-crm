@@ -143,6 +143,11 @@ describe('QuoteEditor: todo o catálogo, vários produtos e piso de preço', () 
     expect(search.parentElement!.className).toContain('h-9')
     const tabs = screen.getByRole('radiogroup', { name: 'Filtrar por oferta' })
     expect(tabs.className).toContain('h-9')
-    expect(tabs.parentElement!.className).toContain('items-center')
+    // O seletor tem uma raiz própria (rolagem com degradê, ZC-57): ela é o item da linha e leva a largura total do
+    // celular e o `shrink-0`; a linha continua alinhada ao centro.
+    const item = tabs.parentElement!
+    expect(item.classList.contains('w-full')).toBe(true)
+    expect(item.classList.contains('shrink-0')).toBe(true)
+    expect(item.parentElement!.className).toContain('items-center')
   })
 })

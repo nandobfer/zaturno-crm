@@ -14,7 +14,8 @@ import { ActionChip, EntityChip, OriginChip } from "./AuditLogChips"
 
 const TH = "text-left p-3 font-medium text-xs uppercase tracking-wider text-muted-foreground"
 
-function DocumentIdCell({ id }: { id: string }) {
+/** ID do documento encurtado, com o completo na dica e o botão de copiar (sempre visível nos cards: no toque não há hover). */
+export function DocumentIdCell({ id, alwaysShowCopy = false }: { id: string; alwaysShowCopy?: boolean }) {
     const [copied, setCopied] = useState(false)
     if (!id) return <span className="italic text-muted-foreground">N/A</span>
     const shortId = id.length > 20 ? `${id.substring(0, 8)}...${id.substring(id.length - 4)}` : id
@@ -35,7 +36,7 @@ function DocumentIdCell({ id }: { id: string }) {
                 icon={copied ? "check" : "copy"}
                 label="Copiar ID"
                 size="sm"
-                className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+                className={alwaysShowCopy ? undefined : "opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"}
                 onClick={handleCopy}
             />
         </div>

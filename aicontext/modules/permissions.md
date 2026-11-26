@@ -394,6 +394,10 @@ de negócio em `src/features/roles/services/role-service.ts`.
 - **Lista** (`RoleList`): ordem da lista = hierarquia (sem paginação). Quem pode definir perfis
   arrasta para reordenar (`PUT /api/roles/reorder`, resposta otimista revertida em erro); o
   Administrador fica sempre no topo. Sem autoridade a lista é só leitura.
+  - Celular (ZC-57): abaixo de 768 px a tabela (`RoleSortableTable`) vira cards (`RoleSortableCards`) com as mesmas
+    informações e ações; **continua reordenável**, arrastando o card pela alça (`touch-none`; no toque, segurar
+    120 ms), com o cadeado nos protegidos. A regra de soltar é única (`nextRoleOrder`, `utils/role-reorder.ts`) e os
+    sensores ficam em `useRoleReorder`, usados pelos dois formatos. Vale também na tela de perfis da empresa (ZC-26).
   - Colunas: [Ordem], Status, Perfil, Permissões, **Escopos** e Membros. Escopos
     (`RoleScopeBadges`) mostra um selo por escopo restrito, na ordem de `scopes.ts`, com rótulo e
     explicação (tooltip) vindos da definição; perfil sem escopo mostra "Sem restrição".

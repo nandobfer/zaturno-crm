@@ -37,6 +37,20 @@ describe('revisão do cadastro em lote', () => {
     expect(onCreate).toHaveBeenCalled()
   })
 
+  it('no celular, o motivo aparece inteiro numa linha própria, sem corte (ZC-57)', () => {
+    render(<BatchReviewTable review={review} toSave={1} busy={false} onRemove={vi.fn()} onCreate={vi.fn()} />)
+    const [valida, invalida] = screen.getAllByTestId('lote-linha')
+    expect(invalida!.classList.contains('sm:h-14')).toBe(true)
+    expect(invalida!.classList.contains('h-14')).toBe(false)
+    const motivo = invalida!.querySelector('[data-testid="lote-motivo"]')!
+    expect(motivo.textContent).toBe('Linha sem e-mail')
+    expect(motivo.classList.contains('truncate')).toBe(false)
+    expect(motivo.classList.contains('sm:truncate')).toBe(true)
+    expect(motivo.classList.contains('max-sm:col-span-2')).toBe(true)
+    // Sem motivo, a linha extra não ocupa espaço no celular.
+    expect(valida!.querySelector('[data-testid="lote-motivo"]')!.classList.contains('max-sm:hidden')).toBe(true)
+  })
+
   it('sem ninguém para gravar, o botão de cadastrar fica desabilitado', () => {
     render(<BatchReviewTable review={review} toSave={0} busy={false} onRemove={vi.fn()} onCreate={vi.fn()} />)
     expect((screen.getByRole('button', { name: 'Ninguém para cadastrar' }) as HTMLButtonElement).disabled).toBe(true)

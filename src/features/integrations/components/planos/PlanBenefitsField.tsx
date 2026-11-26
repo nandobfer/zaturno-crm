@@ -19,7 +19,7 @@ export function PlanBenefitsField({ value, onChange, errors, error }: PlanBenefi
     const used = new Set(value.map((item) => item.feature))
     const nextFeature = PLAN_FEATURE_IDS.find((id) => !used.has(id))
     return (
-        <fieldset className="flex flex-col gap-100">
+        <fieldset className="flex min-w-0 flex-col gap-100">
             <legend className="mb-075 text-body-small font-semibold text-default">Benefícios</legend>
             <p className="text-body-small text-subtle">O rótulo aparece na página inicial; a feature e o valor limitam o uso de quem está no plano. Feature fora da lista fica sem limite.</p>
             <AnimatePresence initial={false}>

@@ -328,6 +328,9 @@ npx tsx scripts/cadastrar-usuario.ts --email ana@empresa.com --perfil vendedor -
   `gerenciavel` (hierarquia calculada para quem lista); fora do alcance ou a própria conta, a ação
   fica desabilitada com o motivo no tooltip. A exclusão é otimista (`useDeleteUser`: a linha sai
   com animação e volta com toast se o servidor recusar), confirmada no `UserDeleteDialog`.
+- **Celular (ZC-57)**: abaixo de 768 px (`WIDE_LIST_QUERY` + `useMediaQuery`) a lista vira cards (`list/UserCards`):
+  foto, nome, e-mail e situação no topo, perfis, "Empresas: …" e Editar/Excluir com os mesmos bloqueios da tabela
+  (peças comuns em `list/user-row-parts.tsx`; a tabela é `list/UserTable`). Na hidratação fica o esqueleto.
 - **Formulário (`UserFormDialog`, padrão do Smart Desk)**: abas **Geral | Perfis | Empresas e
   filiais** com troca animada (`AnimatePresence mode="wait"` + `tabMotionProps`) e painel animado
   na entrada e na saída (`dialogPanelMotion`; o diálogo fica montado 250 ms ao fechar). Ao
@@ -423,6 +426,10 @@ gravada nos perfis de cada banco.
      O botão "×" tira a linha do texto e da tabela **na hora** (as de baixo sobem um número; a
      chave de cada linha é o e-mail, então só a removida sai animada) e revisa de novo por baixo,
      **sem fechar o cartão**. Qualquer outra mudança nos acessos ou na lista **descarta a revisão**.
+
+     No celular (ZC-57), cada linha da revisão empilha nome/e-mail e "×", o selo e o **motivo inteiro** (sem
+     corte); a lista mede a altura de cada linha (`variableHeight`). No computador continua a linha de 56 px em 4
+     colunas. Os botões "Baixar modelo"/"Importar planilha" descem para baixo do título do cartão (regra do `Card`).
 - **Validação dos acessos antes das linhas**: `validateCompanyLinks` + `resolveRoles` (hierarquia
   e piso de chaves sensíveis) rodam **uma vez**, antes de ler qualquer e-mail. Um perfil acima do
   de quem cadastra recusa o lote inteiro (403 `ROLE_ESCALATION`).

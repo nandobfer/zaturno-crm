@@ -50,7 +50,7 @@ export function IntegrationListItem({ integration, onOpen, onTest, onDebug }: In
                         <EnvironmentBadge environment={integration.environment} />
                         {!integration.configured && <Tag>Não configurado</Tag>}
                     </span>
-                    <span id={descriptionId} className="block truncate text-xs text-muted-foreground">
+                    <span id={descriptionId} className="block break-words text-xs text-muted-foreground sm:truncate">
                         {integration.description}
                     </span>
                 </span>

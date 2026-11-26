@@ -16,7 +16,7 @@ export function LandingFeaturesField({ form, disabled }: { form: LandingFormApi;
     const list = useLandingList(form, "conteudo.recursos.itens")
     const { min, max } = LANDING_LIMITS.features
     return (
-        <fieldset className="flex flex-col gap-150">
+        <fieldset className="flex min-w-0 flex-col gap-150">
             <legend className="pb-100 text-body font-medium text-default">Cartões</legend>
             <LandingItemsShell
                 items={list.fields}

@@ -1,11 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { useId, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import type { LucideIcon } from "lucide-react";
 import { Tabs as TabsPrimitive } from "radix-ui";
 import { AnyIcon } from "@/components/zaturno/icons/icon";
 import type { IconName } from "@/components/zaturno/icons/registry";
+import { ScrollEdgeFades } from "@/components/crm/scroll-edge-fades";
+import { useScrollEdges } from "@/hooks/useScrollEdges";
 import { cn } from "@/lib/zaturno/utils";
 import { Badge } from "./badge";
 
@@ -47,43 +49,6 @@ export type TabsProps = {
   /** Identificador destacável da lista de abas inteira (`data-guide`, ZC-24). */
   listGuide?: string;
 };
-
-const fade = { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: { duration: 0.15 } };
-
-/** Degradê nas bordas quando as abas não cabem, e a aba ativa rolando até ficar visível. */
-function useScrollEdges(active: string | undefined) {
-  const ref = useRef<HTMLDivElement>(null);
-  const reduceMotion = useReducedMotion();
-  const [edges, setEdges] = useState({ start: false, end: false });
-
-  const measure = useCallback(() => {
-    const node = ref.current;
-    if (!node) return;
-    const start = node.scrollLeft > 1;
-    const end = node.scrollLeft + node.clientWidth < node.scrollWidth - 1;
-    setEdges((current) => (current.start === start && current.end === end ? current : { start, end }));
-  }, []);
-
-  useEffect(() => {
-    const node = ref.current;
-    if (!node) return;
-    measure();
-    node.addEventListener("scroll", measure, { passive: true });
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
-    observer?.observe(node);
-    return () => {
-      node.removeEventListener("scroll", measure);
-      observer?.disconnect();
-    };
-  }, [measure]);
-
-  useEffect(() => {
-    const selected = ref.current?.querySelector<HTMLElement>('[aria-selected="true"]');
-    selected?.scrollIntoView?.({ inline: "nearest", block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
-  }, [active, reduceMotion]);
-
-  return { ref, edges };
-}
 
 function ErrorDot({ hasError, describedById }: { hasError?: boolean; describedById: string }) {
   return (
@@ -185,14 +150,7 @@ export function Tabs({
             );
           })}
         </TabsPrimitive.List>
-        <AnimatePresence initial={false}>
-          {edges.start && (
-            <motion.span key="start" {...fade} aria-hidden data-edge="start" className="pointer-events-none absolute inset-y-0 left-0 w-8 rounded-l-300 bg-gradient-to-r from-[var(--sp-background-neutral)] to-transparent" />
-          )}
-          {edges.end && (
-            <motion.span key="end" {...fade} aria-hidden data-edge="end" className="pointer-events-none absolute inset-y-0 right-0 w-8 rounded-r-300 bg-gradient-to-l from-[var(--sp-background-neutral)] to-transparent" />
-          )}
-        </AnimatePresence>
+        <ScrollEdgeFades edges={edges} className="data-[edge=start]:rounded-l-300 data-[edge=end]:rounded-r-300" />
       </div>
       {items.map(
         (item) =>

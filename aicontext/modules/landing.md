@@ -62,6 +62,9 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
   desenvolvimento" dos planos saiu na ZC-23). Preços e benefícios vêm da integração Planos. Textos em pt-BR de marketing.
 - Seções do meio (`utils/landing-sections.ts`): na ordem de `content.secoes`, só as visíveis; Planos some também sem
   plano ativo. O menu do topo segue a mesma ordem, com o nome no menu de cada seção (o convite final não tem âncora).
+- Editor da integração no celular (ZC-57): as listas Destaques, Cartões do recurso e Passos ficam em `<fieldset>` com
+  `min-w-0` (sem ele o fieldset não encolhe abaixo do conteúdo e cortava a página na lateral); o seletor de ícone do
+  cartão rola na horizontal (`OptionTabs`).
 
 ## Visual
 

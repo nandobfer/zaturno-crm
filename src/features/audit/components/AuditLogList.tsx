@@ -18,6 +18,9 @@ import { AUDIT_LOG_FILTER_SCHEMA, DEFAULT_AUDIT_LOG_FILTERS, hasAuditFilters, ty
 import { AuditLogDetailModal } from "./AuditLogDetailModal"
 import { AuditLogFilters } from "./AuditLogFilters"
 import { AuditLogTable } from "./AuditLogTable"
+import { AuditLogCards } from "./AuditLogCards"
+import { WIDE_LIST_QUERY } from "@/components/crm/wide-list"
+import { useMediaQuery } from "@/hooks/useMediaQuery"
 import { PAGE_TITLES } from "@/features/layout/page-titles"
 
 /** Trilha de auditoria global: filtros na URL, paginação no servidor e detalhe com diff. */
@@ -40,6 +43,13 @@ export function AuditLogList() {
     const totalPages = Math.max(1, Math.ceil(total / AUDIT_PAGE_SIZE))
     const logs = data?.items ?? []
 
+    // Tabela a partir de 768 px; abaixo, cards (ZC-57). `null` (hidratação): esqueleto.
+    const isWide = useMediaQuery(WIDE_LIST_QUERY)
+    const view = (log: AuditLogDto) => {
+        setSelected(log)
+        setOpen(true)
+    }
+
     const changeFilters = (next: AuditLogFiltersValues) => {
         setFilters(next)
         setPage(1)
@@ -54,7 +64,7 @@ export function AuditLogList() {
             <CadastroHeader title={PAGE_TITLES.audit} description="Ações registradas em todas as empresas e na administração global" />
             <AuditLogFilters values={filters} onChange={changeFilters} onClear={clearFilters} total={total} users={userOptions} companies={companyOptions} />
             <CadastroTableCard>
-                {isLoading ? (
+                {isLoading || isWide === null ? (
                     <CadastroTableSkeleton columns={7} rows={8} />
                 ) : isError ? (
                     <ErrorState onRetry={() => void refetch()} />
@@ -66,14 +76,8 @@ export function AuditLogList() {
                     />
                 ) : (
                     <>
-                        <AuditLogTable
-                            logs={logs}
-                            onView={(log) => {
-                                setSelected(log)
-                                setOpen(true)
-                            }}
-                        />
-                        <div className="mt-4 flex items-center justify-between border-t pt-4">
+                        {isWide ? <AuditLogTable logs={logs} onView={view} /> : <AuditLogCards logs={logs} onView={view} />}
+                        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-4">
                             <p className="text-sm text-muted-foreground">
                                 Página {page} de {totalPages} - Total: {total} registro{total !== 1 ? "s" : ""}
                             </p>
