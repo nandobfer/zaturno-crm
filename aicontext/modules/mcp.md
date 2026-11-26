@@ -369,12 +369,29 @@ com o vocabulário "WhatsApp Web". R3: as mesmas chaves dos números da Meta.
 
 ### Agente Garimpeiro (`garimpeiro`, ZC-50)
 
-Espelha `/api/{slug}/settings/garimpeiro/**` (a aba global `/ai/garimpeiro/**` fica fora). Leitura (`garimpeiro.view`):
-`garimpeiro_config_ler`, `garimpeiro_motivos_listar`, `garimpeiro_desqualificados_listar`, `garimpeiro_execucoes_listar`,
-`garimpeiro_execucao_detalhar`. Escrita (`garimpeiro.configure`): `garimpeiro_config_alterar`, `garimpeiro_criterio_criar`,
-`garimpeiro_criterio_alterar`, `garimpeiro_criterios_ordenar`, `garimpeiro_motivo_alterar`. Destrutivas (confirmação):
-`garimpeiro_situacao_alterar` e `garimpeiro_criterio_excluir`. No domínio funil, `funil_desqualificar_lead` (escrita,
-`funnel.move`/`funnel.mark_lost`, `POST /api/{slug}/leads/{id}/disqualify`). Nenhuma cria acesso.
+Espelha `/api/{slug}/settings/garimpeiro/**` (a aba global `/ai/garimpeiro/**` fica fora). Nenhuma cria acesso.
+
+| Ferramenta | Risco | Permissão | Rota espelhada |
+|---|---|---|---|
+| `garimpeiro_config_ler` | leitura | `garimpeiro.view` | `GET /api/{slug}/settings/garimpeiro` |
+| `garimpeiro_config_alterar` | escrita | `garimpeiro.configure` | `PATCH /api/{slug}/settings/garimpeiro` |
+| `garimpeiro_situacao_alterar` | destrutiva | `garimpeiro.configure` | `POST …/garimpeiro/toggle` |
+| `garimpeiro_criterio_criar` | escrita | `garimpeiro.configure` | `POST …/garimpeiro/criteria` |
+| `garimpeiro_criterio_alterar` | escrita | `garimpeiro.configure` | `PATCH …/garimpeiro/criteria/{criterionId}` |
+| `garimpeiro_criterio_excluir` | destrutiva | `garimpeiro.configure` | `DELETE …/garimpeiro/criteria/{criterionId}` |
+| `garimpeiro_criterios_ordenar` | escrita | `garimpeiro.configure` | `PUT …/garimpeiro/criteria/order` |
+| `garimpeiro_motivos_listar` | leitura | `garimpeiro.view` | `GET …/garimpeiro/reasons?arquivados=1` |
+| `garimpeiro_motivo_criar` (ZC-52) | escrita | `garimpeiro.configure` | `POST …/garimpeiro/reasons` (`{ texto }`; repetido → 409 `REASON_ALREADY_EXISTS`) |
+| `garimpeiro_motivo_alterar` | escrita | `garimpeiro.configure` | `PATCH …/garimpeiro/reasons/{reasonId}` (`{ texto?, arquivado? }`) |
+| `garimpeiro_desqualificados_listar` | leitura | `garimpeiro.view` | `GET …/garimpeiro/disqualified` |
+| `garimpeiro_execucoes_listar` | leitura | `garimpeiro.view` | `GET …/garimpeiro/runs` |
+| `garimpeiro_execucao_detalhar` | leitura | `garimpeiro.view` | `GET …/garimpeiro/runs/{runId}` |
+
+- `garimpeiro_motivo_criar` grava o texto como veio (sem a redação da IA). Mudança de contrato da ZC-52 em
+  `garimpeiro_motivo_alterar`: `arquivado` passou a ser opcional e entrou `texto` (ao menos um dos dois; quem só
+  arquiva continua funcionando). Editar o texto atualiza os leads já barrados.
+- No domínio funil, `funil_desqualificar_lead` (escrita, `funnel.move`/`funnel.mark_lost`,
+  `POST /api/{slug}/leads/{id}/disqualify`).
 
 ### Campanhas (`campanhas`)
 

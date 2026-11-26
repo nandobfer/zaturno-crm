@@ -38,7 +38,19 @@ export type GarimpeiroSettingsPatch = z.infer<typeof garimpeiroSettingsPatchSche
 
 export const garimpeiroToggleSchema = z.object({ ativo: z.boolean() })
 
-export const reasonPatchSchema = z.object({ arquivado: z.boolean() })
+/** Motivo cadastrado à mão (ZC-52): o texto da pessoa é gravado como veio, sem a redação da IA. */
+export const reasonInputSchema = z.object({
+    texto: z.string().trim().min(3, "Descreva o motivo (ao menos 3 caracteres)").max(REASON_TEXT_MAX, `Até ${REASON_TEXT_MAX} caracteres`),
+})
+export type ReasonInput = z.infer<typeof reasonInputSchema>
+
+/** Editar o texto e/ou arquivar/reativar; o patch vazio é recusado. */
+export const reasonPatchSchema = z
+    .object({ texto: reasonInputSchema.shape.texto.optional(), arquivado: z.boolean().optional() })
+    .superRefine((value, ctx) => {
+        if (value.texto === undefined && value.arquivado === undefined) ctx.addIssue({ code: "custom", path: ["texto"], message: "Informe o texto ou se o motivo fica arquivado" })
+    })
+export type ReasonPatch = z.infer<typeof reasonPatchSchema>
 
 /** Desqualificar: um motivo ativo existente OU um texto novo (obrigatório um dos dois). */
 export const disqualifyLeadSchema = z

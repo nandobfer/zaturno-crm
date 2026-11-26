@@ -124,11 +124,37 @@ ativo, mínima ≤ total possível, coluna de destino existente e de andamento, 
   `{ codigo, mensagem, destino }` (a tela leva à sub-aba certa).
 - Critério que já pontuou (`usadoEm`) não é excluído (409 `CRITERION_IN_USE`): arquive.
 - Auditoria antes/depois e `garimpeiro-settings-updated` no canal da empresa.
+- Tela (ZC-52): criar e editar critério acontecem **na própria lista**, sem modal. "Novo critério" abre o formulário
+  inline no fim (com o próximo número); o lápis troca a linha pelo formulário no mesmo lugar. Ao salvar, o
+  formulário consolida no item real (animação de layout); em erro, fica aberto. Ctrl/Cmd+Enter salva, Esc cancela,
+  foco no primeiro campo, Salvar desligado se inválido ou igual ao original. Pontuação com sufixo "pts" e sugestões
+  rápidas (5/10/20/50, só preenchem), fatia do critério no total ("≈ 12% do total") e o total possível projetado
+  no cabeçalho ("120 → 130", `projectTotal` em `utils/criteria-projection.ts`; critério arquivado não soma).
+  Com formulário aberto, ninguém arrasta. O casco `components/settings/inline/InlineRowForm` (moldura, rodapé,
+  atalhos, foco e animação) é o mesmo nos critérios e nos motivos.
 
 ## Desqualificação nativa
 
 - Motivos em `garimpeiro_reasons` (`texto`, `textoOriginal`, origem `pessoa|agente`, `barradas`, arquivado, mesclado).
   São a fonte que o agente consulta; arquivar tira do prompt mas não devolve as empresas já barradas.
+- Nascem do **cadastro manual** ou de uma desqualificação no funil.
+- Cadastro manual (ZC-52): `POST /api/{slug}/settings/garimpeiro/reasons` com `{ texto 3..200 }`
+  (`reasonInputSchema`), `garimpeiro.configure` + todas as filiais. Grava `origem: "pessoa"`, autor, `barradas: 0`,
+  audita `MotivoDesqualificacao`/`CRIAR`, publica `garimpeiro-reasons-updated` e devolve a lista completa. O texto da
+  pessoa é final: **não** passa pela redação da IA. Entra no prompt como qualquer motivo ativo e aparece no
+  "Desqualificar" do funil.
+- Texto repetido de um motivo ativo (mesmo texto, sem diferenciar maiúsculas; `utils/reason-text.ts`, a mesma regra
+  do funil) → 409 `REASON_ALREADY_EXISTS`, com o erro no campo `texto` e o `motivoId` existente em `details`. Sem
+  índice único: dois cadastros simultâneos iguais podem passar (como no funil).
+- Edição: `PATCH …/reasons/{id}` com `{ texto?, arquivado? }` (ao menos um; os dois juntos aplicam o texto e depois o
+  arquivamento). Editar o texto vale para motivo arquivado; mesclado é 404. Texto igual não grava; repetido de
+  outro ativo → 409. A origem não muda (no redigido pelo agente, o texto anterior vai para `textoOriginal` se vazio);
+  os leads barrados (`garimpagem.desqualificacao.texto`) recebem o texto novo; audita `ATUALIZAR` antes/depois.
+- A redação da IA só troca o texto se ele ainda for o da desqualificação: a edição manual feita enquanto a IA
+  redigia prevalece.
+- Tela: "Novo motivo" abre o formulário inline no topo (consolida no item novo ao salvar); o lápis edita no lugar,
+  inclusive na lista virtualizada. O item mostra a origem ("Redigido pelo agente"/"Texto da pessoa"), as empresas
+  barradas, o autor e o texto original. O estado vazio oferece o cadastro manual.
 - `POST /api/{slug}/leads/{id}/disqualify` com `{ motivoId }` ou `{ texto ≤ 200 }`: só lead garimpado (422
   `LEAD_NOT_GARIMPADO`), uma vez (409). Permissão pela ação: Perdido → `funnel.mark_lost`; Mover/Manter →
   `funnel.move`.

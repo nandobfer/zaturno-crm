@@ -17,6 +17,7 @@ import type { LeadCardDto } from "@/features/funnel/types"
 import { userDisplayNames } from "@/features/users/services/user-display-names"
 import { GARIMPEIRO_REASON_AUDIT_ENTITY, GARIMPEIRO_REASONS_EVENT, REASON_TEXT_MAX, type DisqualifyAction } from "../constants"
 import type { GarimpeiroDisqualifiedDto, GarimpeiroDisqualifyOptionsDto } from "../types"
+import { reasonTextRegex } from "../utils/reason-text"
 import { publishGarimpeiroEvent } from "./events"
 import { listActiveReasonsForFunnel, refineReason } from "./reason-service"
 import { assertCanView, isTargetColumnValid } from "./settings-service"
@@ -53,7 +54,7 @@ async function resolveReason(ctx: CompanyContext, input: DisqualifyInput): Promi
         if (!reason) throw new DomainError(404, "Motivo não encontrado ou arquivado", "REASON_NOT_FOUND")
         return { reason, created: false }
     }
-    const existing = (await GarimpeiroReason.findOne({ companyId, arquivado: false, mescladoEm: null, texto: new RegExp(`^${input.texto.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") }).lean()) as IGarimpeiroReason | null
+    const existing = (await GarimpeiroReason.findOne({ companyId, arquivado: false, mescladoEm: null, texto: reasonTextRegex(input.texto) }).lean()) as IGarimpeiroReason | null
     if (existing) return { reason: existing, created: false }
     return { reason: null, texto: input.texto, created: true }
 }

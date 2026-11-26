@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { criteriaOrderSchema, criterionInputSchema, criterionPatchSchema, garimpeiroSettingsPatchSchema, garimpeiroToggleSchema, reasonPatchSchema } from "@/features/garimpeiro/schemas"
+import { criteriaOrderSchema, criterionInputSchema, criterionPatchSchema, garimpeiroSettingsPatchSchema, garimpeiroToggleSchema, reasonInputSchema, reasonPatchSchema } from "@/features/garimpeiro/schemas"
 import { RUN_STATUSES } from "@/features/garimpeiro/constants"
 import { objectIdParam, routeTool, shapeOf, type McpToolDef } from "./define"
 
@@ -115,9 +115,23 @@ export const garimpeiroTools: McpToolDef[] = [
         request: () => ({ query: { arquivados: "1" } }),
     }),
     routeTool({
+        name: "garimpeiro_motivo_criar",
+        title: "Cadastrar motivo de desqualificação",
+        description:
+            "Cria um motivo de desqualificação para o Agente Garimpeiro evitar empresas parecidas. Use ao configurar o agente, antes de existir empresa desqualificada. O texto é gravado como a pessoa escreveu (não passa pela redação da IA). Texto repetido de um motivo ativo → 409 REASON_ALREADY_EXISTS.",
+        dominio: "garimpeiro",
+        risco: "write",
+        permissoes: ["garimpeiro.configure"],
+        input: z.object(shapeOf(reasonInputSchema)),
+        method: "POST",
+        path: `${SETTINGS}/reasons`,
+        load: () => import("@/app/api/[slug]/settings/garimpeiro/reasons/route"),
+    }),
+    routeTool({
         name: "garimpeiro_motivo_alterar",
-        title: "Arquivar ou reativar motivo",
-        description: "Arquiva (o agente deixa de usar) ou reativa um motivo de desqualificação. Arquivar não devolve as empresas já barradas.",
+        title: "Alterar, arquivar ou reativar motivo",
+        description:
+            "Altera o texto e/ou arquiva/reativa um motivo de desqualificação. Editar o texto atualiza também os leads já barrados por ele. Arquivar (o agente deixa de usar) não devolve as empresas já barradas. Texto repetido de outro motivo ativo → 409 REASON_ALREADY_EXISTS.",
         dominio: "garimpeiro",
         risco: "write",
         permissoes: ["garimpeiro.configure"],
