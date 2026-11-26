@@ -1,19 +1,12 @@
 "use client"
 
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react"
-import {
-    DndContext,
-    DragOverlay,
-    MouseSensor,
-    TouchSensor,
-    closestCenter,
-    useSensor,
-    useSensors,
-    type DragEndEvent,
-    type DragStartEvent,
-    type Modifier,
-} from "@dnd-kit/core"
-import { SortableContext, arrayMove, verticalListSortingStrategy } from "@dnd-kit/sortable"
+import { useMemo, useRef, useState, type ReactNode } from "react"
+import { DndContext, DragOverlay, closestCenter, type DragStartEvent, type Modifier } from "@dnd-kit/core"
+import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable"
+import { WIDE_LIST_QUERY } from "@/components/crm/wide-list"
+import { useMediaQuery } from "@/hooks/useMediaQuery"
+import { useRoleReorder } from "../hooks/useRoleReorder"
+import { RoleSortableCards } from "./RoleSortableCards"
 import { RoleCells, RoleSortableRow } from "./RoleTableRow"
 import type { IRole } from "../types"
 
@@ -33,7 +26,7 @@ const MODIFICADORES = [restringirAoCorpoDaTabela]
 
 const TH = "p-3 text-left text-xs font-medium uppercase tracking-wider text-muted-foreground"
 
-interface RoleSortableTableProps {
+export interface RoleSortableTableProps {
     roles: IRole[]
     mostrarOrdem: boolean
     podeReordenar: (role: IRole) => boolean
@@ -49,19 +42,24 @@ interface RoleSortableTableProps {
 
 /**
  * A ORDEM DA LISTA É A HIERARQUIA (como no Discord), e arrastar é a única forma de defini-la.
+ * A partir de 768 px, tabela; abaixo, cards com a mesma alça de arrastar (`RoleSortableCards`, ZC-57). Enquanto a
+ * largura não é conhecida (hidratação), nada é desenhado para não piscar o formato errado.
+ */
+export function RoleSortableTable(props: RoleSortableTableProps) {
+    const isWide = useMediaQuery(WIDE_LIST_QUERY)
+    if (isWide === null) return null
+    return isWide ? <RoleTableView {...props} /> : <RoleSortableCards {...props} />
+}
+
+/**
  * Quem segue o ponteiro é a cópia no `DragOverlay` (portal `position: fixed`), com as larguras
  * lidas do `<thead>` no início do gesto.
  */
-export function RoleSortableTable({ roles, mostrarOrdem, podeReordenar, onReorder, onEdit, onDelete, renderBadge, isReadOnly }: RoleSortableTableProps) {
-    const [cargoArrastado, setCargoArrastado] = useState<IRole | null>(null)
+function RoleTableView({ roles, mostrarOrdem, podeReordenar, onReorder, onEdit, onDelete, renderBadge, isReadOnly }: RoleSortableTableProps) {
+    const reorder = useRoleReorder(roles, podeReordenar, onReorder)
+    const cargoArrastado = reorder.arrastado
     const [larguras, setLarguras] = useState<number[]>([])
     const tabelaRef = useRef<HTMLTableElement>(null)
-
-    const sensors = useSensors(
-        // `distance: 6` evita que um clique vire um arraste de 1px.
-        useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
-        useSensor(TouchSensor, { activationConstraint: { delay: 120, tolerance: 8 } }),
-    )
 
     /**
      * A div da tabela não rola sozinha durante o arraste: o `overflow-x-auto` a torna candidata a
@@ -70,30 +68,10 @@ export function RoleSortableTable({ roles, mostrarOrdem, podeReordenar, onReorde
     const wrapperRolagemRef = useRef<HTMLDivElement>(null)
     const autoScroll = useMemo(() => ({ canScroll: (element: Element) => element !== wrapperRolagemRef.current }), [])
 
-    const handleDragStart = useCallback(
-        (event: DragStartEvent) => {
-            const id = String(event.active.id)
-            setCargoArrastado(roles.find((r) => r._id === id) ?? null)
-            const cabecalho = tabelaRef.current?.tHead?.rows[0]
-            if (cabecalho) setLarguras(Array.from(cabecalho.cells).map((celula) => celula.getBoundingClientRect().width))
-        },
-        [roles],
-    )
-
-    const handleDragEnd = (event: DragEndEvent) => {
-        setCargoArrastado(null)
-        const { active, over } = event
-        if (!over || active.id === over.id) return
-
-        const cargoAtivo = roles.find((role) => role._id === String(active.id))
-        const cargoDestino = roles.find((role) => role._id === String(over.id))
-        if (!cargoAtivo || !cargoDestino || !podeReordenar(cargoAtivo) || !podeReordenar(cargoDestino)) return
-
-        const atual = roles.map((r) => r._id)
-        const de = atual.indexOf(String(active.id))
-        const para = atual.indexOf(String(over.id))
-        if (de === -1 || para === -1) return
-        onReorder(arrayMove(atual, de, para))
+    const handleDragStart = (event: DragStartEvent) => {
+        reorder.onDragStart(event)
+        const cabecalho = tabelaRef.current?.tHead?.rows[0]
+        if (cabecalho) setLarguras(Array.from(cabecalho.cells).map((celula) => celula.getBoundingClientRect().width))
     }
 
     return (
@@ -111,11 +89,11 @@ export function RoleSortableTable({ roles, mostrarOrdem, podeReordenar, onReorde
                     </tr>
                 </thead>
                 <DndContext
-                    sensors={sensors}
+                    sensors={reorder.sensors}
                     collisionDetection={closestCenter}
                     onDragStart={handleDragStart}
-                    onDragEnd={handleDragEnd}
-                    onDragCancel={() => setCargoArrastado(null)}
+                    onDragEnd={reorder.onDragEnd}
+                    onDragCancel={reorder.onDragCancel}
                     autoScroll={autoScroll}
                     modifiers={MODIFICADORES}
                 >

@@ -6,7 +6,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import { toRoleLike } from '@nandobfer/perfix'
 import { makeRoleRow } from '../../helpers/auth'
 
-const mocks = vi.hoisted(() => ({ roles: { current: [] as unknown[] } }))
+const mocks = vi.hoisted(() => ({ roles: { current: [] as unknown[] }, wide: { current: true as boolean | null } }))
 
 vi.mock('framer-motion', async () => (await import('../../helpers/framer-motion')).framerMotionMock())
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
@@ -19,6 +19,7 @@ vi.mock('@/features/roles/hooks/useRoles', () => ({
   useRoles: () => ({ roles: mocks.roles.current, isLoading: false, error: null, refetch: vi.fn(), reorderRoles: { mutate: vi.fn() } }),
 }))
 vi.mock('@/features/roles/components/RoleDeleteDialog', () => ({ RoleDeleteDialog: () => null }))
+vi.mock('@/hooks/useMediaQuery', () => ({ useMediaQuery: () => mocks.wide.current }))
 
 import { RoleList } from '@/features/roles/components/RoleList'
 import { filterRolesByScope, NO_SCOPE_FILTER } from '@/features/roles/utils/role-filters'
@@ -31,6 +32,7 @@ function rowOf(nome: string) {
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/administracao/perfis')
+  mocks.wide.current = true
   mocks.roles.current = [
     row('admin', 'a00000000000000000000001'),
     row('diretoria', 'a00000000000000000000002'),
@@ -57,6 +59,27 @@ describe('RoleList — coluna Escopos', () => {
     expect(screen.queryByText('Vendedor')).toBeTruthy()
     expect(screen.queryByText('Diretoria')).toBeNull()
     expect(screen.queryByText('Administrador')).toBeNull()
+  })
+})
+
+describe('RoleList — celular (ZC-57)', () => {
+  it('abaixo de 768 px vira cards na ordem da hierarquia, com a alça de reordenar e as ações', () => {
+    mocks.wide.current = false
+    render(<RoleList />)
+    expect(screen.queryByRole('table')).toBeNull()
+    const cards = screen.getAllByTestId('role-card')
+    expect(cards.map((card) => (card.textContent?.includes('Administrador') ? 'admin' : card.textContent?.includes('Diretoria') ? 'diretoria' : 'vendedor'))).toEqual(['admin', 'diretoria', 'vendedor'])
+    const vendedor = cards[2]!
+    expect(within(vendedor).getByRole('button', { name: 'Reordenar Vendedor' }).classList.contains('touch-none')).toBe(true)
+    expect(within(vendedor).getByText('Carteira')).toBeTruthy()
+    expect(within(vendedor).getByRole('button', { name: /Editar/ })).toBeTruthy()
+  })
+
+  it('enquanto a largura não é conhecida (hidratação), não desenha tabela nem cards', () => {
+    mocks.wide.current = null
+    render(<RoleList />)
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.queryAllByTestId('role-card')).toHaveLength(0)
   })
 })
 

@@ -328,6 +328,9 @@ npx tsx scripts/cadastrar-usuario.ts --email ana@empresa.com --perfil vendedor -
   `gerenciavel` (hierarquia calculada para quem lista); fora do alcance ou a própria conta, a ação
   fica desabilitada com o motivo no tooltip. A exclusão é otimista (`useDeleteUser`: a linha sai
   com animação e volta com toast se o servidor recusar), confirmada no `UserDeleteDialog`.
+- **Celular (ZC-57)**: abaixo de 768 px (`WIDE_LIST_QUERY` + `useMediaQuery`) a lista vira cards (`list/UserCards`):
+  foto, nome, e-mail e situação no topo, perfis, "Empresas: …" e Editar/Excluir com os mesmos bloqueios da tabela
+  (peças comuns em `list/user-row-parts.tsx`; a tabela é `list/UserTable`). Na hidratação fica o esqueleto.
 - **Formulário (`UserFormDialog`, padrão do Smart Desk)**: abas **Geral | Perfis | Empresas e
   filiais** com troca animada (`AnimatePresence mode="wait"` + `tabMotionProps`) e painel animado
   na entrada e na saída (`dialogPanelMotion`; o diálogo fica montado 250 ms ao fechar). Ao
