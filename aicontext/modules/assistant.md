@@ -296,12 +296,17 @@ conexão de quem pediu:
     (streaming, concluída, interrompida e com erro), nunca o ícone genérico;
   - cabeçalho com **Ver conversas**, **Nova conversa**, **Configurar** (só com permissão), **Expandir/Recolher**
     e **Fechar**;
-  - abas das conversas abertas, lembradas no navegador; fechar a aba não exclui a conversa. `openAssistantTab(id)`
-    (`useAssistantTabs.ts`) abre uma aba de fora do painel (ex.: a sessão do guia, com o chat fechado) e as instâncias
-    montadas recebem na hora. A limpeza das abas de conversas que saíram da lista só roda com a lista atualizada
-    (sem busca em andamento), para não apagar a aba de uma conversa recém-criada;
+  - abas das conversas abertas, lembradas no navegador (`localStorage`, compartilhado por todas as abas do navegador
+    com o chat aberto); fechar a aba não exclui a conversa. `openAssistantTab(id)` (`useAssistantTabs.ts`) abre uma
+    aba de fora do painel (ex.: a sessão do guia, com o chat fechado) e as instâncias montadas recebem na hora;
+  - **limpeza das abas** (conversa excluída aqui ou em outra aba, guia desativado/arquivado): uma aba cuja conversa
+    não está na lista em cache **só sai depois de uma busca nova da lista** (`verify` = `refetch` da `AssistantPanel`,
+    uma vez por id) confirmar que ela não existe; se a busca falhar, nenhuma aba sai. A lista em cache nunca fecha aba
+    sozinha: com o chat aberto em outra aba do navegador, a outra aba não conhece a conversa recém-criada aqui e, antes
+    da correção (ZC-55 reaberta), fechava a aba nova e voltava para a anterior;
   - lista com busca (fuse.js), arquivadas, renomear e excluir com confirmação; "Nova conversa" não perde a
-    anterior;
+    anterior. A confirmação (e qualquer diálogo de `src/components/ui`) abre por cima do chat: fundo em `z-blanket`,
+    conteúdo em `z-modal` (mesma camada do chat, portal montado depois);
   - mensagens com Markdown, "Pensando…", passos amigáveis, Confirmar/Cancelar e "Tentar novamente";
   - **passos numa linha única** (ZC-25, `AssistantActivityLine` + `groupAssistantParts` em `activity.ts`): passos
     seguidos sem confirmação viram uma linha só, nunca um card por ferramenta. A consolidação é só de renderização
