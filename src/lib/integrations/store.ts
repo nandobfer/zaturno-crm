@@ -26,9 +26,10 @@ export interface StoredIntegration {
     swaggerUrl?: string | null
     publicValues: Record<string, PublicFieldValue>
     secretValues: Record<string, EncryptedSecret | null>
-    /** Chaveiro (campos `keyRing` do catálogo): várias chaves, uma em uso. */
+    /** Chaveiro (campos `keyRing` do catálogo): várias chaves, várias em uso (rodízio). */
     apiKeys?: StoredApiKey[]
-    activeApiKeyId?: string | null
+    /** Ids das chaves em uso (rodízio); única fonte de "em uso" (a migração `ai-provider-selected-api-keys` converte o `activeApiKeyId` antigo). */
+    selectedApiKeyIds?: string[]
     updatedAt?: Date
     updatedBy?: string
 }

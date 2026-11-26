@@ -136,18 +136,34 @@ describe('chaveiro dos provedores de IA (campos keyRing)', () => {
     secretValues: {},
     ...overrides,
   })
-  const key = (id: string, secret: string) => ({ id, name: id, secret: encryptSecret(secret), createdAt: new Date(), updatedAt: new Date() })
+  const key = (id: string, secret: string, at = new Date()) => ({ id, name: id, secret: encryptSecret(secret), createdAt: at, updatedAt: at })
 
-  it('usa a chave EM USO do chaveiro e informa o id para o consumo', async () => {
-    mocks.loadStoredIntegration.mockResolvedValue(keyRing({ apiKeys: [key('key_aaaaaaaaaaaaaaaaaa', 'sk-a'), key('key_bbbbbbbbbbbbbbbbbb', 'sk-b')], activeApiKeyId: 'key_bbbbbbbbbbbbbbbbbb' }))
+  it('usa a chave EM USO do chaveiro e informa os ids em uso', async () => {
+    mocks.loadStoredIntegration.mockResolvedValue(keyRing({ apiKeys: [key('key_aaaaaaaaaaaaaaaaaa', 'sk-a'), key('key_bbbbbbbbbbbbbbbbbb', 'sk-b')], selectedApiKeyIds: ['key_bbbbbbbbbbbbbbbbbb'] }))
     const resolved = await getIntegration('ai_openai')
     expect(resolved.values.apiKey).toBe('sk-b')
     expect(resolved.secretSources.apiKey).toBe('db')
-    expect(resolved.activeApiKeyId).toBe('key_bbbbbbbbbbbbbbbbbb')
+    expect(resolved.selectedApiKeyIds).toEqual(['key_bbbbbbbbbbbbbbbbbb'])
+  })
+
+  it('várias em uso: o valor é o da primeira cadastrada que decifra; ids removidos ficam de fora', async () => {
+    const old = key('key_bbbbbbbbbbbbbbbbbb', 'sk-b', new Date('2026-01-01'))
+    const recent = key('key_aaaaaaaaaaaaaaaaaa', 'sk-a', new Date('2026-02-01'))
+    mocks.loadStoredIntegration.mockResolvedValue(keyRing({ apiKeys: [recent, old], selectedApiKeyIds: ['key_aaaaaaaaaaaaaaaaaa', 'key_bbbbbbbbbbbbbbbbbb', 'key_cccccccccccccccccc'] }))
+    const resolved = await getIntegration('ai_openai')
+    expect(resolved.values.apiKey).toBe('sk-b')
+    expect(resolved.selectedApiKeyIds).toEqual(['key_bbbbbbbbbbbbbbbbbb', 'key_aaaaaaaaaaaaaaaaaa'])
+  })
+
+  it('o activeApiKeyId antigo não é reserva: sem selectedApiKeyIds, nenhuma chave está em uso', async () => {
+    mocks.loadStoredIntegration.mockResolvedValue(keyRing({ apiKeys: [key('key_aaaaaaaaaaaaaaaaaa', 'sk-a')], activeApiKeyId: 'key_aaaaaaaaaaaaaaaaaa' }))
+    const resolved = await getIntegration('ai_openai')
+    expect(resolved.values.apiKey).toBeUndefined()
+    expect(resolved.selectedApiKeyIds).toEqual([])
   })
 
   it('o segredo legado (secretValues.apiKey) é ignorado quando há chaveiro', async () => {
-    mocks.loadStoredIntegration.mockResolvedValue(keyRing({ secretValues: { apiKey: encryptSecret('sk-legado') }, apiKeys: [key('key_aaaaaaaaaaaaaaaaaa', 'sk-a')], activeApiKeyId: 'key_aaaaaaaaaaaaaaaaaa' }))
+    mocks.loadStoredIntegration.mockResolvedValue(keyRing({ secretValues: { apiKey: encryptSecret('sk-legado') }, apiKeys: [key('key_aaaaaaaaaaaaaaaaaa', 'sk-a')], selectedApiKeyIds: ['key_aaaaaaaaaaaaaaaaaa'] }))
     expect((await getIntegration('ai_openai')).values.apiKey).toBe('sk-a')
   })
 
@@ -157,29 +173,29 @@ describe('chaveiro dos provedores de IA (campos keyRing)', () => {
     const resolved = await getIntegration('ai_openai')
     expect(resolved.values.apiKey).toBe('sk-env')
     expect(resolved.secretSources.apiKey).toBe('env')
-    expect(resolved.activeApiKeyId).toBeNull()
+    expect(resolved.selectedApiKeyIds).toEqual([])
   })
 
   it('com chaves cadastradas mas nenhuma em uso, o provedor fica sem chave (o .env não substitui)', async () => {
     process.env.OPENAI_API_KEY = 'sk-env'
-    mocks.loadStoredIntegration.mockResolvedValue(keyRing({ apiKeys: [key('key_aaaaaaaaaaaaaaaaaa', 'sk-a')], activeApiKeyId: null }))
+    mocks.loadStoredIntegration.mockResolvedValue(keyRing({ apiKeys: [key('key_aaaaaaaaaaaaaaaaaa', 'sk-a')], selectedApiKeyIds: [] }))
     const resolved = await getIntegration('ai_openai')
     expect(resolved.values.apiKey).toBeUndefined()
     expect(resolved.secretSources.apiKey).toBe('none')
   })
 
   it('chave em uso ilegível fica como erro de segredo, sem valor', async () => {
-    mocks.loadStoredIntegration.mockResolvedValue(keyRing({ apiKeys: [{ ...key('key_aaaaaaaaaaaaaaaaaa', 'x'), secret: { iv: 'a', tag: 'b', data: 'c', v: 1 } }], activeApiKeyId: 'key_aaaaaaaaaaaaaaaaaa' }))
+    mocks.loadStoredIntegration.mockResolvedValue(keyRing({ apiKeys: [{ ...key('key_aaaaaaaaaaaaaaaaaa', 'x'), secret: { iv: 'a', tag: 'b', data: 'c', v: 1 } }], selectedApiKeyIds: ['key_aaaaaaaaaaaaaaaaaa'] }))
     const resolved = await getIntegration('ai_openai')
     expect(resolved.values.apiKey).toBeUndefined()
     expect(resolved.secretErrors).toContain('apiKey')
   })
 
-  it('trocar a chave em uso muda a versão (caches por versão se refazem)', async () => {
-    const keys = [key('key_aaaaaaaaaaaaaaaaaa', 'sk-a'), key('key_bbbbbbbbbbbbbbbbbb', 'sk-b')]
-    mocks.loadStoredIntegration.mockResolvedValue(keyRing({ apiKeys: keys, activeApiKeyId: 'key_aaaaaaaaaaaaaaaaaa' }))
+  it('mudar as chaves em uso muda a versão (caches por versão se refazem), mesmo com o mesmo primeiro segredo', async () => {
+    const keys = [key('key_aaaaaaaaaaaaaaaaaa', 'sk-a', new Date('2026-01-01')), key('key_bbbbbbbbbbbbbbbbbb', 'sk-b', new Date('2026-02-01'))]
+    mocks.loadStoredIntegration.mockResolvedValue(keyRing({ apiKeys: keys, selectedApiKeyIds: ['key_aaaaaaaaaaaaaaaaaa'] }))
     const first = (await getIntegration('ai_openai')).version
-    mocks.loadStoredIntegration.mockResolvedValue(keyRing({ apiKeys: keys, activeApiKeyId: 'key_bbbbbbbbbbbbbbbbbb' }))
+    mocks.loadStoredIntegration.mockResolvedValue(keyRing({ apiKeys: keys, selectedApiKeyIds: ['key_aaaaaaaaaaaaaaaaaa', 'key_bbbbbbbbbbbbbbbbbb'] }))
     expect((await getIntegration('ai_openai')).version).not.toBe(first)
   })
 })

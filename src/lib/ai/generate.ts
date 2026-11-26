@@ -2,13 +2,14 @@ import type { ModelMessage, PrepareStepFunction, StopCondition, ToolChoice, Tool
 import { loggerFor } from "@/lib/logger"
 import { AiProviderError, describeAiError } from "./errors"
 import { classifyAiFailure, runWithAiFallback, type AiAttempt, type AiFailureKind, type AiModelChoice } from "./fallback"
+import { keysExhaustedFrom } from "./key-rotation"
 import { getAiProvider, type AiProviderDef, type AiProviderId } from "./providers"
 import { recordAiUsage as recordUsage } from "./usage"
 
 /**
  * Geração pela Vercel AI SDK — SOMENTE servidor. Ponto único dos usos de IA do CRM (Agente
- * Vendedor, Resumo, Classificador): prepara o modelo do provedor escolhido (com a chave em uso do
- * chaveiro), aplica o tempo-limite, registra o consumo (sem conteúdo), troca para o fallback
+ * Vendedor, Resumo, Classificador): prepara o modelo do provedor escolhido (com o rodízio das chaves
+ * em uso do chaveiro), aplica o tempo-limite, registra o consumo (sem conteúdo), troca para o fallback
  * configurado quando o principal falha no provedor e nunca deixa vazar a mensagem crua do provedor.
  */
 
@@ -80,16 +81,17 @@ async function attemptGenerate<TOOLS extends ToolSet>(request: AiGenerateRequest
     if (!def.supportsTextGeneration) return { ok: false, error: `${def.name} decide de forma estruturada e não gera texto: escolha outro provedor`, failure: "provider", durationMs: 0 }
     if (request.tools && !def.supportsTools) return { ok: false, error: `${def.name} não executa as ferramentas do CRM: escolha outro provedor`, failure: "provider", durationMs: 0 }
     let dispose: (() => Promise<void>) | null = null
-    let apiKeyId: string | null = null
+    // O rodízio troca de chave durante a geração: o `apiKeyId` é lido na hora de registrar o consumo.
+    let prepared: { readonly apiKeyId: string | null } | null = null
     try {
         // A SDK e os clientes dos provedores entram sob demanda: importá-los no topo custa ~400 ms
         // em TODO módulo que alcança a geração (inclusive testes que nunca chamam a IA).
         const [{ generateText }, { prepareLanguageModel }] = await Promise.all([import("ai"), import("./provider-clients")])
         const timeout = AbortSignal.timeout(request.timeoutMs ?? DEFAULT_TIMEOUT_MS)
         const abortSignal = request.signal ? AbortSignal.any([timeout, request.signal]) : timeout
-        const prepared = await prepareLanguageModel(choice.provider, choice.model, choice.variant, abortSignal)
-        dispose = prepared.dispose
-        apiKeyId = prepared.apiKeyId
+        const model = await prepareLanguageModel(choice.provider, choice.model, choice.variant, abortSignal)
+        prepared = model
+        dispose = model.dispose
         const sampling = def.supportsSampling
             ? {
                   ...(request.temperature != null ? { temperature: request.temperature } : {}),
@@ -97,19 +99,19 @@ async function attemptGenerate<TOOLS extends ToolSet>(request: AiGenerateRequest
               }
             : {}
         const common = {
-            model: prepared.model,
+            model: model.model,
             instructions: request.instructions,
             abortSignal,
             maxRetries: request.maxRetries ?? 0,
-            providerOptions: prepared.providerOptions,
-            ...(prepared.reasoning ? { reasoning: prepared.reasoning } : {}),
+            providerOptions: model.providerOptions,
+            ...(model.reasoning ? { reasoning: model.reasoning } : {}),
             ...sampling,
             ...(request.tools ? { tools: request.tools, toolChoice: request.toolChoice, stopWhen: request.stopWhen, ...(request.prepareStep ? { prepareStep: request.prepareStep } : {}) } : {}),
         }
         const result = request.messages ? await generateText({ ...common, messages: isFallback ? adaptMessagesFor(def, request.messages) : request.messages }) : await generateText({ ...common, prompt: request.prompt ?? "" })
         const durationMs = Date.now() - startedAt
-        const costUsd = prepared.readCost ? prepared.readCost(result) : null
-        await recordUsage({ feature: request.usage.feature, companyId: request.usage.companyId, provider: choice.provider, model: choice.model, apiKeyId, fallback: markFallback, ok: true, error: null, durationMs, usage: result.totalUsage, costUsd })
+        const costUsd = model.readCost ? model.readCost(result) : null
+        await recordUsage({ feature: request.usage.feature, companyId: request.usage.companyId, provider: choice.provider, model: choice.model, apiKeyId: model.apiKeyId, fallback: markFallback, ok: true, error: null, durationMs, usage: result.totalUsage, costUsd })
         request.onUsage?.({ inputTokens: result.totalUsage?.inputTokens ?? 0, outputTokens: result.totalUsage?.outputTokens ?? 0 })
         return { ok: true, value: result.text, durationMs }
     } catch (error) {
@@ -117,6 +119,8 @@ async function attemptGenerate<TOOLS extends ToolSet>(request: AiGenerateRequest
         const message = error instanceof AiProviderError ? error.message : describeAiError(error)
         // O detalhe do provedor vai só para o log (sem o conteúdo da conversa).
         log.warn({ provider: choice.provider, model: choice.model, fallback: isFallback, err: error instanceof Error ? error.message : String(error) }, "[ai] Falha na geração")
+        const exhausted = keysExhaustedFrom(error)
+        const apiKeyId = exhausted ? exhausted.lastKeyId : (prepared?.apiKeyId ?? null)
         await recordUsage({ feature: request.usage.feature, companyId: request.usage.companyId, provider: choice.provider, model: choice.model, apiKeyId, fallback: markFallback, ok: false, error: message, durationMs })
         return { ok: false, error: message, failure: classifyAiFailure(error, request.signal), durationMs }
     } finally {

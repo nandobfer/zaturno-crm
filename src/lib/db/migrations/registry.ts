@@ -55,6 +55,7 @@ import { audiencePresetsPermissionMigration } from "./audience-presets-permissio
 import { learningCategoriesSeedMigration } from "./learning-categories-seed"
 import { unclosedQuotesIndexMigration } from "./unclosed-quotes-index"
 import { aiProviderApiKeysMigration } from "./ai-provider-api-keys"
+import { aiProviderSelectedApiKeysMigration } from "./ai-provider-selected-api-keys"
 import { aiOpencodeToGoMigration } from "./ai-opencode-to-go"
 import { aiFallbackListMigration } from "./ai-fallback-list"
 import { aiUsageKeyIndexMigration } from "./ai-usage-key-index"
@@ -130,6 +131,8 @@ registerMigrations(
     learningCategoriesSeedMigration,
     unclosedQuotesIndexMigration,
     aiProviderApiKeysMigration,
+    // Depois de `ai-provider-api-keys`: a chave copiada do legado já nasce em `selectedApiKeyIds`.
+    aiProviderSelectedApiKeysMigration,
     aiOpencodeToGoMigration,
     aiUsageKeyIndexMigration,
     alertsPermissionsMigration,

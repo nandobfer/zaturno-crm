@@ -150,7 +150,7 @@ describe('AiUsageCard', () => {
   it('Vercel AI Gateway: custo real informado pelo Gateway, aviso de registros sem custo e créditos da conta', async () => {
     mocks.get.mockImplementation(async (url: string) =>
       url.endsWith('/credits')
-        ? reply({ balance: 95.5, totalUsed: 4.5 })
+        ? reply({ balance: 95.5, totalUsed: 4.5, keys: { total: 1, ok: 1, failures: [] } })
         : reply({ total: metrics({ costUsd: 0.0321, missingCostRequests: 2 }), features: [{ key: 'sales-agent', label: 'Agente Vendedor', ...metrics({ costUsd: 0.0321, missingCostRequests: 2 }) }], companies: [] }),
     )
     render(withClient(<AiUsageCard provider="vercel-gateway" />))
@@ -158,7 +158,7 @@ describe('AiUsageCard', () => {
     expect(screen.queryByText(/não informa custo/)).toBeNull()
     expect((await screen.findByRole('note')).textContent).toContain('e 2 sem custo')
     expect(await screen.findByText('Saldo de créditos (USD)')).toBeTruthy()
-    expect(screen.getByText('Total já usado na conta (USD)')).toBeTruthy()
+    expect(screen.getByText('Total já usado (USD)')).toBeTruthy()
     expect(mocks.get.mock.calls.map((call) => call[0])).toContain('/ai/providers/vercel-gateway/credits')
   })
 
@@ -168,7 +168,7 @@ describe('AiUsageCard', () => {
       if (!url.endsWith('/credits')) return reply({ total: metrics(), features: [], companies: [] })
       creditsCalls += 1
       if (creditsCalls === 1) throw new Error('fora')
-      return reply({ balance: 10, totalUsed: 1 })
+      return reply({ balance: 10, totalUsed: 1, keys: { total: 1, ok: 1, failures: [] } })
     })
     render(withClient(<AiUsageCard provider="vercel-gateway" />))
     expect(await screen.findByText('Não foi possível consultar os créditos')).toBeTruthy()

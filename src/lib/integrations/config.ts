@@ -102,8 +102,8 @@ export interface ResolvedIntegration<Id extends IntegrationId = IntegrationId> {
     /** Segredos que existem no banco mas não puderam ser descriptografados. */
     secretErrors: string[]
     stored: boolean
-    /** Chave em uso do chaveiro (integrações com campo `keyRing`); `null` sem chaveiro ou sem chave em uso. */
-    activeApiKeyId: string | null
+    /** Chaves em uso do chaveiro (integrações com campo `keyRing`), na ordem do rodízio; vazio sem chaveiro ou sem chave em uso. */
+    selectedApiKeyIds: string[]
 }
 
 function readEnv(names: readonly string[] | undefined): string | undefined {
@@ -189,30 +189,38 @@ function resolveSecret(
     return fromEnv ? { value: fromEnv, source: "env" } : { source: "none" }
 }
 
-/** Chave em uso do chaveiro (`null` sem chaveiro, sem chave em uso ou com o id em uso inexistente). */
-export function activeApiKeyOf(stored: Pick<StoredIntegration, "apiKeys" | "activeApiKeyId"> | null): StoredApiKey | null {
-    if (!stored?.activeApiKeyId) return null
-    return stored.apiKeys?.find((item) => item.id === stored.activeApiKeyId) ?? null
+/**
+ * Chaves em uso do chaveiro (rodízio), na ordem de cadastro (`createdAt`, depois `id`). Ids que não
+ * existem mais ficam de fora; sem `selectedApiKeyIds`, nenhuma chave está em uso (o `activeApiKeyId`
+ * antigo não é reserva: a migração `ai-provider-selected-api-keys` o converte no boot).
+ */
+export function selectedApiKeysOf(stored: Pick<StoredIntegration, "apiKeys" | "selectedApiKeyIds"> | null): StoredApiKey[] {
+    const ids = new Set(stored?.selectedApiKeyIds ?? [])
+    if (ids.size === 0) return []
+    return (stored?.apiKeys ?? []).filter((item) => ids.has(item.id)).sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime() || a.id.localeCompare(b.id))
 }
 
 /**
- * Segredo do chaveiro: o valor é o da chave **em uso**. Chaveiro vazio (nenhuma chave cadastrada) cai
- * no `.env` legado; com chaves cadastradas mas nenhuma em uso (ou ilegível), o provedor fica sem
- * chave — o `.env` não substitui uma escolha feita no chaveiro. O `secretValues[key]` antigo é
- * ignorado (fica como cópia da migração `ai-provider-api-keys`).
+ * Segredo do chaveiro: o valor é o da primeira chave **em uso** que decifra (as demais entram no
+ * rodízio de `src/lib/ai/api-keys.ts`). Chaveiro vazio (nenhuma chave cadastrada) cai no `.env`
+ * legado; com chaves cadastradas mas nenhuma em uso (ou ilegível), o provedor fica sem chave — o
+ * `.env` não substitui uma escolha feita no chaveiro. O `secretValues[key]` antigo é ignorado (fica
+ * como cópia da migração `ai-provider-api-keys`).
  */
 function resolveKeyRingSecret(key: string, env: readonly string[] | undefined, stored: StoredIntegration | null, integrationId: string, errors: string[]): { value?: string; source: SecretSource } {
     if (!stored?.apiKeys?.length) {
         const fromEnv = readEnv(env)
         return fromEnv ? { value: fromEnv, source: "env" } : { source: "none" }
     }
-    const active = activeApiKeyOf(stored)
-    if (!active) return { source: "none" }
-    if (isEncryptedSecret(active.secret)) {
+    const selected = selectedApiKeysOf(stored)
+    if (selected.length === 0) return { source: "none" }
+    for (const item of selected) {
+        if (!isEncryptedSecret(item.secret)) continue
         try {
-            return { value: decryptSecret(active.secret), source: "db" }
+            const value = decryptSecret(item.secret)
+            if (value.trim()) return { value, source: "db" }
         } catch (error) {
-            logger.error({ integrationId, key, err: error instanceof Error ? error.message : error }, "[integrations] Falha ao descriptografar a chave em uso do chaveiro")
+            logger.error({ integrationId, key, keyId: item.id, err: error instanceof Error ? error.message : error }, "[integrations] Falha ao descriptografar uma chave em uso do chaveiro")
         }
     }
     errors.push(key)
@@ -239,9 +247,9 @@ export function buildResolvedIntegration<Id extends IntegrationId>(
     const environment = stored?.environment ?? def.defaultEnvironment
     const debugMode = stored ? stored.debugMode === true : envFlag(def.debugEnv)
     const hasKeyRing = def.secretFields.some((field) => field.keyRing)
-    const activeApiKeyId = hasKeyRing && secretSources[def.secretFields.find((field) => field.keyRing)!.key] === "db" ? (activeApiKeyOf(stored)?.id ?? null) : null
+    const selectedApiKeyIds = hasKeyRing && secretSources[def.secretFields.find((field) => field.keyRing)!.key] === "db" ? selectedApiKeysOf(stored).map((item) => item.id) : []
     const version = createHash("sha1")
-        .update(JSON.stringify([environment, debugMode, values, activeApiKeyId]))
+        .update(JSON.stringify([environment, debugMode, values, selectedApiKeyIds]))
         .digest("hex")
         .slice(0, 12)
 
@@ -255,7 +263,7 @@ export function buildResolvedIntegration<Id extends IntegrationId>(
         secretSources,
         secretErrors,
         stored: stored !== null,
-        activeApiKeyId,
+        selectedApiKeyIds,
     }
 }
 

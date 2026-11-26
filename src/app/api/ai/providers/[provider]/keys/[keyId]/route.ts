@@ -15,5 +15,5 @@ export const PATCH = withAuthRoute<{ provider: string; keyId: string }>(
     { permission: "integrations.ai.edit" },
 )
 
-/** DELETE /api/ai/providers/{provider}/keys/{keyId} — remove a chave (a em uso só quando é a única). Auditado. */
+/** DELETE /api/ai/providers/{provider}/keys/{keyId} — remove a chave (a última em uso só quando é a única cadastrada). Auditado. */
 export const DELETE = withAuthRoute<{ provider: string; keyId: string }>(async ({ auth, params }) => ok(await removeAiApiKey(keyRingProvider(params.provider), params.keyId, auth)), { permission: "integrations.ai.edit" })

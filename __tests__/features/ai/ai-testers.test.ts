@@ -5,16 +5,19 @@ const mocks = vi.hoisted(() => ({
   clearAiCatalogCache: vi.fn(),
   verifyCommandCodeKey: vi.fn(),
   verifyVercelGatewayKey: vi.fn(),
+  listProviderModels: vi.fn(),
 }))
 
 vi.mock('@/lib/ai/catalog', () => ({ listAiModels: mocks.listAiModels, clearAiCatalogCache: mocks.clearAiCatalogCache }))
 vi.mock('@/lib/ai/command-code', () => ({ verifyCommandCodeKey: mocks.verifyCommandCodeKey }))
 vi.mock('@/lib/ai/vercel-gateway', () => ({ verifyVercelGatewayKey: mocks.verifyVercelGatewayKey }))
 vi.mock('@/features/ai/server/settings', () => ({ getAiFeature: vi.fn() }))
+vi.mock('@/lib/ai/provider-clients', () => ({ listProviderModels: mocks.listProviderModels }))
 
 import { AI_TESTERS } from '@/features/ai/server/testers'
 import { AiProviderError } from '@/lib/ai/errors'
 import { IntegrationTestError } from '@/features/integrations/testers/types'
+import { useAiKeyRing } from '../../helpers/ai-key-ring'
 
 function run(tester: (typeof AI_TESTERS)['ai_command_code']) {
   const events: Array<[string, string]> = []
@@ -24,7 +27,45 @@ function run(tester: (typeof AI_TESTERS)['ai_command_code']) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  useAiKeyRing('ai_deepseek', [])
   mocks.listAiModels.mockResolvedValue([{ id: 'claude-sonnet-4-6' }, { id: 'gpt-5.5' }])
+})
+
+describe('conferência por chave (várias em uso)', () => {
+  const two = [
+    { id: 'key_aaaaaaaaaaaaaaaaaa', name: 'Pessoal', secret: 'sk-a' },
+    { id: 'key_bbbbbbbbbbbbbbbbbb', name: 'Trabalho', secret: 'sk-b' },
+  ]
+
+  it('com duas em uso, confere cada uma; uma recusada vira aviso no status mesmo com o rodízio cobrindo', async () => {
+    useAiKeyRing('ai_deepseek', two)
+    mocks.listProviderModels.mockImplementation(async (_provider: string, _signal: unknown, key: { name: string }) => {
+      if (key.name === 'Trabalho') throw new AiProviderError('O DeepSeek recusou a credencial (HTTP 401)')
+      return []
+    })
+    const { events, result } = run(AI_TESTERS.ai_deepseek)
+    expect(await result).toEqual({ status: 'warn', message: '1 de 2 chaves aceitas; falhou: “Trabalho” (O DeepSeek recusou a credencial (HTTP 401))' })
+    expect(events).toContainEqual(['success', 'Chave “Pessoal” aceita'])
+    expect(events).toContainEqual(['error', 'Chave “Trabalho”: O DeepSeek recusou a credencial (HTTP 401)'])
+  })
+
+  it('todas aceitas: resultado normal; com uma chave só, não confere de novo', async () => {
+    useAiKeyRing('ai_deepseek', two)
+    mocks.listProviderModels.mockResolvedValue([])
+    await expect(run(AI_TESTERS.ai_deepseek).result).resolves.toBe('DeepSeek respondendo (2 modelos)')
+    expect(mocks.listProviderModels).toHaveBeenCalledTimes(2)
+    mocks.listProviderModels.mockClear()
+    useAiKeyRing('ai_deepseek', [two[0]!])
+    await run(AI_TESTERS.ai_deepseek).result
+    expect(mocks.listProviderModels).not.toHaveBeenCalled()
+  })
+
+  it('Gateway: a conferência por chave é pelos créditos de cada chave', async () => {
+    useAiKeyRing('ai_vercel_gateway', two)
+    mocks.verifyVercelGatewayKey.mockResolvedValue(undefined)
+    await run(AI_TESTERS.ai_vercel_gateway).result
+    expect(mocks.verifyVercelGatewayKey.mock.calls.map((call) => (call[1] as { name: string } | undefined)?.name)).toEqual([undefined, 'Pessoal', 'Trabalho'])
+  })
 })
 
 describe('testador do Command Code (ai_command_code)', () => {

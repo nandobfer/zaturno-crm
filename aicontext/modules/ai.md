@@ -48,8 +48,8 @@ modelos, usos (features) e consumo. Nenhuma feature fala com um provedor diretam
   documentadas) não são usadas e o gráfico de uso acumulado ficou fora, por decisão do dono (24/11/2026).
   Permissões: as mesmas `integrations.ai.*` dos demais provedores, sem nó próprio.
 - **Vercel AI Gateway** (`src/lib/ai/vercel-gateway.ts` + `vercel-gateway-models.ts`, ZC-44, migrado do CRM de
-  origem): modelos de vários provedores no formato `provedor/modelo` (ex.: `anthropic/claude-sonnet-4.5`) por uma
-  única chave (chaveiro; `.env` legado `AI_GATEWAY_API_KEY`), pelo `@ai-sdk/gateway` (`createGateway({ apiKey })`,
+  origem): modelos de vários provedores no formato `provedor/modelo` (ex.: `anthropic/claude-sonnet-4.5`) pelas
+  chaves em uso do chaveiro, em rodízio (`.env` legado `AI_GATEWAY_API_KEY`), pelo `@ai-sdk/gateway` (`createGateway({ apiKey })`,
   com o `fetch` de debug `sdkDebugFetch`: método, URL e cabeçalhos mascarados, nunca o corpo). Para os tipos do
   `@ai-sdk/provider` baterem, a AI SDK (`ai` e `@ai-sdk/*`) subiu junto para as versões da origem.
   - **Modelos**: `GET https://ai-gateway.vercel.sh/v1/models`, só os `type: "language"`; grupo = provedor
@@ -70,39 +70,87 @@ modelos, usos (features) e consumo. Nenhuma feature fala com um provedor diretam
   - Sem ferramenta MCP nova: provedor, modelo, reservas e créditos ficam só na tela, por decisão do dono
     (ZC-44), como os demais provedores.
 
-### Chaveiro de chaves de API
+### Chaveiro de chaves de API (várias em uso, rodízio — ZC-53)
 
-- Todos os provedores da lista padrão têm um **chaveiro**: várias chaves nomeadas e **uma em uso**
-  por provedor (campo `keyRing` do `apiKey` no catálogo). Ficam em `integration_configs.apiKeys`
-  (`{ id: key_…, name, secret cifrado AES-256-GCM, createdAt, updatedAt, createdBy }`) +
-  `activeApiKeyId`. Só a chave em uso é usada pela geração, pela lista de modelos, pelo teste e pelo
-  JEV (`requireAiProviderKey` em `src/lib/ai/api-keys.ts`, que devolve também o `apiKeyId` para o
-  consumo).
-- Resolução (`resolveKeyRingSecret` em `config.ts`): chave em uso → se o chaveiro está **vazio**,
-  a variável do `.env` legado → nada. Com chaves cadastradas e nenhuma em uso (ou ilegível), o
-  provedor fica sem chave: o `.env` não substitui uma escolha do chaveiro. O `secretValues.apiKey`
-  antigo é ignorado. A `version` da integração inclui a chave em uso (caches por versão se refazem).
-- Migração `ai-provider-api-keys`: a API key única já salva vira a "Chave principal", em uso (copia a
-  caixa cifrada, sem decifrar; o legado fica como cópia). Idempotente. Remover essa chave ou
-  substituir o segredo dela apaga também o `secretValues.apiKey` legado (mesma caixa cifrada): o
-  segredo removido ou trocado não sobrevive no documento.
-- **Tela**: card **Chaves de API** na aba Configuração do provedor (`ApiKeysCard`, `ApiKeyItem`,
-  `ApiKeyFormDialog`), no lugar do campo privado da API key. Adicionar (nome + segredo; a primeira
-  já entra em uso), **Usar esta chave** (otimista: a marca "Em uso" troca na hora; falha avisa e a
-  relê), editar (renomear e/ou colar novo segredo; em branco mantém) e remover (com confirmação).
-  A em uso só sai quando é a única. Chaveiro vazio com chave no `.env` mostra "usando a chave do
-  arquivo .env". O segredo nunca volta à tela. Mutações simultâneas releem o chaveiro uma única vez,
-  quando a última termina (`mutationKey` comum). Somente leitura sem `integrations.ai.edit`.
-- **API** (sessão; rotas internas, fora do OpenAPI): `GET`/`POST
-  /api/ai/providers/{provider}/keys`, `PATCH`/`DELETE …/keys/{keyId}` e `POST …/keys/{keyId}/activate`.
-  Leitura com `integrations.ai.view`; o resto com `integrations.ai.edit`. Erros: 404 provedor ou
-  chave desconhecidos, 409 `AI_API_KEY_NAME_TAKEN` (nome repetido no provedor), 409
-  `AI_API_KEY_ACTIVE` (remover a em uso com outras cadastradas), 409 `SECRET_BOX_KEY_MISSING`. O
-  PATCH genérico de integrações recusa gravar o `apiKey` desses provedores.
-- Efeitos: auditoria `ChaveApiIA` (`{provedor}:{keyId}`; o segredo só aparece como
-  "(definido)"/"(substituído)"), evento `ai-provider-keys-updated` (`{ provider }`) no canal privado
-  global da integração do provedor e, quando a chave efetiva muda, limpeza do catálogo de modelos e
-  novo teste do provedor depois da resposta.
+Modelo portado do Opex (`src/lib/ai/key-rotation.ts`, `src/lib/ai/api-keys.ts`, `ActiveItemRow`), **sem a chave
+principal** por decisão do dono: cada chave só tem o estado "Em uso".
+
+- Todos os provedores da lista padrão têm um **chaveiro**: várias chaves nomeadas e **várias em uso** por
+  provedor (campo `keyRing` do `apiKey` no catálogo). Ficam em `integration_configs.apiKeys`
+  (`{ id: key_…, name, secret cifrado AES-256-GCM, createdAt, updatedAt, createdBy }`) e as **em uso** em
+  `integration_configs.selectedApiKeyIds` (única fonte de "em uso"; lida sempre por `selectedApiKeysOf` em
+  `config.ts`, na ordem de cadastro, sem ids removidos). O antigo `activeApiKeyId` não é lido nem serve de
+  reserva.
+- **Regra**: com chaves cadastradas, sempre fica ao menos uma em uso. Tirar de uso a última em uso → 409
+  `AI_API_KEY_LAST_ACTIVE`; remover a última em uso com outras cadastradas → 409 `AI_API_KEY_LAST_ACTIVE`;
+  remover a **única** chave é permitido (o provedor volta ao `.env`, se houver, ou fica "Não configurado").
+  A primeira chave (ou uma nova quando nenhuma está em uso) já entra em uso; as demais entram fora de uso.
+- **Rodízio** (`src/lib/ai/api-keys.ts`, só servidor): `getAiProviderKeyPool` = chaves em uso que decifram (a
+  que não decifra fica de fora, com log sem o segredo); chaveiro **vazio** → o rodízio é a chave do `.env`
+  (`id: null`, consumo em "Sem chave identificada"). `requireAiProviderKeyOrder` gira a lista a cada uso
+  (cursor por provedor, em memória do processo: A, B, A…) ou lança "X sem chave de API em uso: …".
+  - **Troca em falha**: 401/403 (recusada), 402 (sem saldo) e 429 (limite ou cota) passam para a próxima
+    chave; 5xx, rede e cancelamento não trocam. Com uma chave só, a resposta volta sem alteração. Todas
+    falhando → `AiKeysExhaustedError` (um `AiProviderError`) com "Todas as chaves em uso do X falharam:
+    “A” (HTTP 401, chave recusada), …" e `lastKeyId`; ela aciona a reserva entre provedores/modelos
+    (`runWithAiFallback`) como qualquer falha do provedor.
+  - Chamadas diretas (listas de modelos, JEV, catálogos e conferências do Go/Command Code, créditos do
+    Gateway) usam `fetchWithKeyFailover` (`keys` fixa uma chave só, usado na conferência por chave).
+  - SDKs da AI SDK (Google, OpenAI, Anthropic, DeepSeek, Go, Command Code, Gateway; geração e transcrição)
+    recebem `createKeyFailoverFetch`: a SDK nasce com a primeira chave e o `fetch` troca o segredo em todos
+    os cabeçalhos (`Authorization`, `x-api-key`, `x-goog-api-key`) pelo da chave da vez; `applyKey` põe o
+    Bearer do Go/Command Code e `baseFetch` mantém o debug sem corpo. A chave que respondeu segue nos
+    próximos passos da geração. Só corpos reenviáveis trocam de chave (string, bytes, `URLSearchParams` e,
+    diferente do Opex, `FormData`/`Blob`, para a transcrição da OpenAI).
+  - **Consumo**: `PreparedModel.apiKeyId` é um getter lido na hora de gravar o consumo (`generate.ts`,
+    `transcribe.ts`); na falha, `lastKeyId` do `AiKeysExhaustedError` (`keysExhaustedFrom`, também dentro de
+    `cause`). O JEV atribui à chave que respondeu; a espera de `retry-after` (429/529) só acontece quando a
+    resposta volta (uma chave só ou 529); com várias, o 429 passa para a próxima.
+- Resolução do valor (`resolveKeyRingSecret` em `config.ts`, usado para "configurado"): primeira chave em
+  uso que decifra → se o chaveiro está **vazio**, a variável do `.env` legado → nada. Com chaves cadastradas
+  e nenhuma em uso (ou ilegível), o provedor fica sem chave: o `.env` não substitui uma escolha do
+  chaveiro. O `secretValues.apiKey` antigo é ignorado. A `version` da integração inclui os ids em uso
+  (`ResolvedIntegration.selectedApiKeyIds`), então caches por versão se refazem quando a seleção muda.
+- Migrações: `ai-provider-api-keys` — a API key única já salva vira a "Chave principal", em uso
+  (`selectedApiKeyIds: [id]`; copia a caixa cifrada, sem decifrar; o legado fica como cópia). Remover essa
+  chave ou substituir o segredo dela apaga também o `secretValues.apiKey` legado. `ai-provider-selected-api-keys`
+  (logo depois, no boot) — documento com chaveiro e sem `selectedApiKeyIds` ganha `[activeApiKeyId]` (ou `[]`
+  se o id não existe mais) e perde o `activeApiKeyId` (`$unset`, `strict: false`). Ambas idempotentes.
+  Reverter o deploy depois dela exige regravar `activeApiKeyId` a partir de `selectedApiKeyIds[0]`.
+- **Teste do provedor** (`AI_TESTERS`): o fluxo de antes (conferência do Go/Command Code/Gateway e lista de
+  modelos) roda com o rodízio; depois, com duas ou mais em uso, `checkEachKey` confere cada chave (lista de
+  modelos com ela ou a conferência sem custo) e devolve aviso "N de M chaves aceitas; falhou: “X” (motivo)".
+- **Tela**: card **Chaves de API** na aba Configuração do provedor (`ApiKeysCard`, `ApiKeyItem` sobre o
+  `ActiveItemRow` de `src/components/crm/active-item-row.tsx`, `InlineRenameField`, `ApiKeyFormDialog`,
+  `RemoveApiKeyDialog`), no lugar do campo privado da API key, com o item do Opex no design system:
+  - o card inteiro é um botão (`aria-pressed`) que **põe ou tira a chave de uso** ("Usar a chave X" /
+    "Tirar a chave X de uso"); a em uso tem borda e fundo da marca, barra lateral e o selo "Em uso" animado;
+    sublabel "Segredo definido · criada em dd/MM/yyyy"; contador animado "N de M em uso";
+  - ações no hover/foco (sempre visíveis em toque): **Substituir segredo** (diálogo só com o segredo;
+    mantém nome, id e consumo), **Renomear em linha** (Enter salva, Esc cancela, mesmo schema da API) e
+    **Remover** (confirmação com o texto conforme o caso: única chave, em uso com outras, fora de uso);
+  - tirar de uso ou remover a última em uso (havendo outras) avisa por toast sem chamar a API;
+  - pôr/tirar de uso é otimista; a falha avisa e o chaveiro é relido (sem restaurar cópia antiga). Pôr e
+    tirar compartilham o `scope` do provedor (rodam em série) e todas as mutações releem o chaveiro uma
+    única vez, quando a última termina (`mutationKey` comum);
+  - chaveiro vazio com chave no `.env` mostra "usando a chave do arquivo .env"; carregamento em skeleton,
+    erro com "Tentar novamente"; somente leitura sem `integrations.ai.edit` (card não clicável, sem ações).
+- **API** (sessão; rotas internas, fora do OpenAPI): `GET`/`POST /api/ai/providers/{provider}/keys`,
+  `PATCH`/`DELETE …/keys/{keyId}` e `PATCH …/keys/{keyId}/selection` (`{ selected: boolean }`; corpo inválido
+  → 400 "Informe se a chave fica em uso"). A antiga `POST …/activate` foi removida. Leitura com
+  `integrations.ai.view`; o resto com `integrations.ai.edit`. Erros: 404 provedor ou chave desconhecidos, 409
+  `AI_API_KEY_NAME_TAKEN`, 409 `AI_API_KEY_LAST_ACTIVE`, 409 `AI_API_KEY_CONFLICT` (o chaveiro mudou entre a
+  leitura e a gravação; pôr/tirar de uso é atômico com `$addToSet`/`$pull`), 409 `SECRET_BOX_KEY_MISSING`.
+  O PATCH genérico de integrações recusa gravar o `apiKey` desses provedores.
+- Efeitos: auditoria `ChaveApiIA` (`{provedor}:{keyId}`; marcar/desmarcar grava `antes`/`depois` com
+  `{ name, emUso }`; o segredo só aparece como "(definido)"/"(substituído)"), evento `ai-provider-keys-updated`
+  (`{ provider }`) no canal privado global da integração do provedor e, quando o rodízio muda, limpeza do
+  catálogo de modelos e novo teste do provedor depois da resposta.
+- Sem ferramenta MCP: chaves são credenciais (operações que criam acesso ficam fora do `MCP_TOOLS`) e o dono
+  decidiu na ZC-44 que provedores ficam só na tela. Nenhum guia cita o chaveiro (sem versão nova de guia).
+- Diferenças do Opex: sem chave principal (sem estrela, "Tornar principal" nem rota `…/primary`); chave do
+  `.env` como rodízio de uma chave; `FormData`/`Blob` reenviáveis (transcrição); Vercel AI Gateway no
+  rodízio e com os créditos somados; mutações da tela com releitura única em vez do snapshot com reversão.
 - **Página do provedor** (`/administracao/integracoes/ai_jev`, `/ai_gemini`…; `AiProviderEditorForm`,
   escolhido pelo `EditorForm` via `aiProviderOfIntegration`): abas na URL (`?aba=`, padrão omitido)
   **Configuração** (padrão: campos, chave e ações), **Modelos** (lista só de leitura com busca
@@ -123,7 +171,7 @@ modelos, usos (features) e consumo. Nenhuma feature fala com um provedor diretam
 | Camada | Arquivos |
 |---|---|
 | Provedores (puro) | `src/lib/ai/providers.ts` — capacidades `supportsTools`, `supportsImage`, `supportsAudio`, `supportsTranscription`, `supportsFiles` (lê PDF e imagem como arquivo: Google, OpenAI, Anthropic e Vercel AI Gateway), `supportsSampling`, o rótulo da variante e a origem do custo (`usageCost`: `tariff`/`reported`/`null`); `AI_TRANSCRIPTION_PROVIDER_IDS`, `AI_DEDICATED_TRANSCRIPTION_PROVIDER_IDS` e o catálogo fixo `AI_TRANSCRIPTION_MODELS` |
-| Clientes (servidor) | `src/lib/ai/provider-clients.ts` — catálogo de modelos pela REST de cada provedor e o `LanguageModel` da **Vercel AI SDK** (`@ai-sdk/google`, `@ai-sdk/openai`, `@ai-sdk/anthropic`, `@ai-sdk/deepseek`; OpenCode Go em `opencode-go.ts`; Command Code em `command-code.ts`; Vercel AI Gateway em `vercel-gateway.ts`, pelo `@ai-sdk/gateway`), com a chave em uso do chaveiro (`api-keys.ts`) |
+| Clientes (servidor) | `src/lib/ai/provider-clients.ts` — catálogo de modelos pela REST de cada provedor e o `LanguageModel` da **Vercel AI SDK** (`@ai-sdk/google`, `@ai-sdk/openai`, `@ai-sdk/anthropic`, `@ai-sdk/deepseek`; OpenCode Go em `opencode-go.ts`; Command Code em `command-code.ts`; Vercel AI Gateway em `vercel-gateway.ts`, pelo `@ai-sdk/gateway`), com o rodízio das chaves em uso do chaveiro e troca em falha (`api-keys.ts`) |
 | Geração | `src/lib/ai/generate.ts` — `generateAi()` (com ou sem ferramentas; laço de ferramentas com `stopWhen` e `prepareStep`), tempo-limite, `maxRetries`, **fallbacks** (`fallbacks`, `canFallback`, `onFallback`) e o registro de consumo (com o custo informado pelo provedor, `PreparedModel.readCost`); nunca lança (`{ ok: false, error, failure }` com mensagem pt-BR) |
 | Fallback (puro) | `src/lib/ai/fallback.ts` — `classifyAiFailure` (provedor / cancelado / resposta inválida) e `runWithAiFallback` (percorre a lista em ordem; `allFailedMessage` quando todos falham) |
 | Transcrição | `src/lib/ai/transcribe.ts` — `transcribeAi()` em dois modos: **`dedicado`** (`experimental_transcribe` da AI SDK com `prepareTranscriptionModel`: `openai.transcription` com `language: "pt"`, `google.transcription` com `languageCodes: ["pt-BR"]`) e **`arquivo`** (`generateAi` com o áudio como parte `file`, temperatura 0, instruções fixas `TRANSCRIPTION_FILE_INSTRUCTIONS` — transcrever literalmente em pt-BR, sem resumir/traduzir/comentar, vazio sem fala — e limpeza `cleanTranscript`: espaços, prefixo "Transcrição:" e aspas em volta do texto inteiro). Tempo-limite, sem novas tentativas da SDK, consumo com `feature: "transcription"` (no modo arquivo, registrado pelo `generateAi`); nunca lança |
@@ -351,7 +399,7 @@ mesma linha).
   novamente") e período inválido.
 - **Filtro por chave de API** (ao lado do período, `UsageKeySelect` no `FilterGroup` "Chave de API";
   `filters` do `UsagePanel`): `usageKey` na URL (padrão "Todas" omitido) com `all`, o id de uma chave
-  do chaveiro (a em uso marcada), `none` ("Sem chave identificada (histórico)": registros anteriores
+  do chaveiro (as em uso marcadas com "(em uso)"; várias podem estar), `none` ("Sem chave identificada (histórico)": registros anteriores
   ao chaveiro e chamadas com a chave do `.env`) e `removed` ("Chaves removidas"). Recorta o total e as
   duas tabelas pelo mesmo `$match` (`usageKeyMatch` em `src/features/ai/usage-key-filter.ts`). Id que
   não é do chaveiro do provedor volta para "Todas" na tela (`resolveUsageKey`); a rota recusa valor
@@ -375,11 +423,15 @@ mesma linha).
     (preço real do modelo usado)."
   - demais provedores (inclusive Command Code e OpenCode Go): custo não informado ("O provedor não informa
     custo: só os tokens são medidos.").
-- **Créditos da conta** (só o Vercel AI Gateway, `AiCreditsSummary` no topo da aba): "Saldo de créditos
-  (USD)" e "Total já usado na conta (USD)", lidos na hora pela chave em uso (`GET /v1/credits`, com o
-  `signal` da requisição), por `GET /api/ai/providers/{provider}/credits` (sessão + `integrations.ai.view`,
-  rota interna, fora do OpenAPI; 404 para os outros provedores, 502 `AI_PROVIDER_ERROR` com a mensagem do
-  provedor). Carregamento em skeleton e falha num aviso próprio com "Tentar novamente", sem derrubar o resto
+- **Créditos** (só o Vercel AI Gateway, `AiCreditsSummary` no topo da aba): "Saldo de créditos (USD)" e
+  "Total já usado (USD)", **somados entre todas as chaves cadastradas** (em uso ou não; chaveiro vazio → a
+  do `.env`), cada uma lida na hora (`GET /v1/credits`, com o `signal` da requisição) por
+  `getVercelGatewayCreditsTotal`, via `GET /api/ai/providers/{provider}/credits` (sessão +
+  `integrations.ai.view`, rota interna, fora do OpenAPI; resposta `{ balance, totalUsed, keys: { total, ok,
+  failures: [{ name, message }] } }`; 404 para os outros provedores, 502 `AI_PROVIDER_ERROR` só quando nenhuma
+  chave responde). Chave que falha fica fora da soma e o card mostra o aviso "Soma parcial — N de M chaves
+  responderam; falhou: “Nome” (motivo)". Duas chaves do mesmo time da Vercel devolvem o mesmo saldo e são
+  somadas em dobro (a resposta não permite distinguir; o card avisa). Carregamento em skeleton e falha num aviso próprio com "Tentar novamente", sem derrubar o resto
   da aba; a chave da consulta (`useAiProviderCredits`) fica sob a do consumo, então cada uso registrado (tempo
   real) também relê o saldo.
 - **Tempo real**: depois de gravar, `recordAiUsage` publica `ai-usage-recorded` (`{ provider }`) no

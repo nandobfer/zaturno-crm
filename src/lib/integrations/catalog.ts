@@ -133,7 +133,7 @@ export interface SecretFieldDef {
     readonly env?: readonly string[]
     readonly required?: boolean
     /**
-     * Chaveiro (provedores de IA por API key): várias chaves nomeadas, uma em uso. Gravado SOMENTE
+     * Chaveiro (provedores de IA por API key): várias chaves nomeadas, várias em uso (rodízio). Gravado SOMENTE
      * pelas rotas do chaveiro (`/api/ai/providers/{provider}/keys`): fica fora do PATCH genérico.
      */
     readonly keyRing?: boolean
@@ -733,7 +733,7 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
         exploreKey: "integrations.ai.explore",
         streamsDebugOverPusher: true,
         publicFields: [],
-        secretFields: [{ key: "apiKey", label: "API key", description: "Chave do Google AI Studio; gerenciada na lista Chaves de API (uma em uso)", env: ["GEMINI_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY"], required: true, keyRing: true }],
+        secretFields: [{ key: "apiKey", label: "API key", description: "Chave do Google AI Studio; gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["GEMINI_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY"], required: true, keyRing: true }],
     },
     {
         id: "ai_openai",
@@ -746,7 +746,7 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
         exploreKey: "integrations.ai.explore",
         streamsDebugOverPusher: true,
         publicFields: [{ key: "baseUrl", label: "URL da API", description: "Vazio usa https://api.openai.com/v1", kind: "url", placeholder: "https://api.openai.com/v1" }],
-        secretFields: [{ key: "apiKey", label: "API key", description: "Gerenciada na lista Chaves de API (uma em uso)", env: ["OPENAI_API_KEY"], required: true, keyRing: true }],
+        secretFields: [{ key: "apiKey", label: "API key", description: "Gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["OPENAI_API_KEY"], required: true, keyRing: true }],
     },
     {
         id: "ai_anthropic",
@@ -759,7 +759,7 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
         exploreKey: "integrations.ai.explore",
         streamsDebugOverPusher: true,
         publicFields: [],
-        secretFields: [{ key: "apiKey", label: "API key", description: "Gerenciada na lista Chaves de API (uma em uso)", env: ["ANTHROPIC_API_KEY"], required: true, keyRing: true }],
+        secretFields: [{ key: "apiKey", label: "API key", description: "Gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["ANTHROPIC_API_KEY"], required: true, keyRing: true }],
     },
     {
         id: "ai_opencode_go",
@@ -772,7 +772,7 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
         exploreKey: "integrations.ai.explore",
         streamsDebugOverPusher: true,
         publicFields: [],
-        secretFields: [{ key: "apiKey", label: "Chave do OpenCode Go", description: "Chave oc_sk_… da assinatura Go (opencode.ai › Go); gerenciada na lista Chaves de API (uma em uso)", env: ["OPENCODE_GO_API_KEY"], required: true, keyRing: true }],
+        secretFields: [{ key: "apiKey", label: "Chave do OpenCode Go", description: "Chave oc_sk_… da assinatura Go (opencode.ai › Go); gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["OPENCODE_GO_API_KEY"], required: true, keyRing: true }],
     },
     {
         id: "ai_deepseek",
@@ -785,7 +785,7 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
         exploreKey: "integrations.ai.explore",
         streamsDebugOverPusher: true,
         publicFields: [],
-        secretFields: [{ key: "apiKey", label: "API key", description: "Gerenciada na lista Chaves de API (uma em uso)", env: ["DEEPSEEK_API_KEY"], required: true, keyRing: true }],
+        secretFields: [{ key: "apiKey", label: "API key", description: "Gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["DEEPSEEK_API_KEY"], required: true, keyRing: true }],
     },
     {
         id: "ai_command_code",
@@ -798,7 +798,7 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
         exploreKey: "integrations.ai.explore",
         streamsDebugOverPusher: true,
         publicFields: [],
-        secretFields: [{ key: "apiKey", label: "Chave do Command Code", description: "Chave da API do Command Code (commandcode.ai › Studio › API keys; todo plano exceto o Go); gerenciada na lista Chaves de API (uma em uso)", env: ["COMMAND_CODE_API_KEY", "CMD_API_KEY"], required: true, keyRing: true }],
+        secretFields: [{ key: "apiKey", label: "Chave do Command Code", description: "Chave da API do Command Code (commandcode.ai › Studio › API keys; todo plano exceto o Go); gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["COMMAND_CODE_API_KEY", "CMD_API_KEY"], required: true, keyRing: true }],
     },
     {
         id: "ai_vercel_gateway",
@@ -811,7 +811,7 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
         exploreKey: "integrations.ai.explore",
         streamsDebugOverPusher: true,
         publicFields: [],
-        secretFields: [{ key: "apiKey", label: "API key", description: "Chave do AI Gateway (Vercel › AI Gateway › API Keys); gerenciada na lista Chaves de API (uma em uso)", env: ["AI_GATEWAY_API_KEY"], required: true, keyRing: true }],
+        secretFields: [{ key: "apiKey", label: "API key", description: "Chave do AI Gateway (Vercel › AI Gateway › API Keys); gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["AI_GATEWAY_API_KEY"], required: true, keyRing: true }],
     },
     {
         id: "ai_jev",
@@ -824,7 +824,7 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
         exploreKey: "integrations.ai.explore",
         streamsDebugOverPusher: true,
         publicFields: [],
-        secretFields: [{ key: "apiKey", label: "API key", description: "Chave da TypeSafe (console.typesafe.ai/keys); gerenciada na lista Chaves de API (uma em uso)", env: ["JEV_API_KEY", "TYPESAFE_API_KEY"], required: true, keyRing: true }],
+        secretFields: [{ key: "apiKey", label: "API key", description: "Chave da TypeSafe (console.typesafe.ai/keys); gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["JEV_API_KEY", "TYPESAFE_API_KEY"], required: true, keyRing: true }],
     },
     {
         id: "atendimento",

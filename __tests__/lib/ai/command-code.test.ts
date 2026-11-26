@@ -2,19 +2,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
-  requireKey: vi.fn(async () => ({ apiKey: 'cmd_teste', apiKeyId: 'key_bbbbbbbbbbbbbbbbbb' })),
   createOpenAI: vi.fn(),
   createAnthropic: vi.fn(),
   debug: { request: vi.fn(), response: vi.fn(), error: vi.fn() },
 }))
 
-vi.mock('@/lib/ai/api-keys', () => ({ requireAiProviderKey: mocks.requireKey }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
 vi.mock('@/lib/integrations/debug', () => ({
   integrationDebug: () => mocks.debug,
   debugFetch: (_debug: unknown, _label: string, url: string, init: RequestInit) => mocks.fetch(url, init),
 }))
-vi.mock('@/lib/integrations/config', () => ({ getIntegrationConfig: vi.fn(async () => ({})) }))
+vi.mock('@/lib/integrations/config', async () => ({
+  ...((await vi.importActual('@/lib/integrations/config')) as object),
+  getIntegrationConfig: vi.fn(async () => ({})),
+}))
 vi.mock('@/lib/ai/jev', () => ({ listJevModels: vi.fn() }))
 vi.mock('@ai-sdk/openai', () => ({ createOpenAI: mocks.createOpenAI }))
 vi.mock('@ai-sdk/anthropic', () => ({ createAnthropic: mocks.createAnthropic }))
@@ -23,6 +24,7 @@ import { COMMAND_CODE_BASE_URL, commandCodeRoute, commandCodeStatusMessage, comm
 import { clearCommandCodeCatalogCache, COMMAND_CODE_PROBE_MODEL, createCommandCodeModel, listCommandCodeModels, verifyCommandCodeKey } from '@/lib/ai/command-code'
 import { AiProviderError } from '@/lib/ai/errors'
 import { listProviderModels, prepareLanguageModel } from '@/lib/ai/provider-clients'
+import { useAiKeyRing } from '../../helpers/ai-key-ring'
 
 const status = (code: number, body: unknown = {}) => new Response(JSON.stringify(body), { status: code, headers: { 'Content-Type': 'application/json' } })
 const CATALOG = [
@@ -35,6 +37,7 @@ const CATALOG = [
 beforeEach(() => {
   vi.clearAllMocks()
   clearCommandCodeCatalogCache()
+  useAiKeyRing('ai_command_code', [{ id: 'key_bbbbbbbbbbbbbbbbbb', name: 'Principal', secret: 'cmd_teste' }])
   const chat = vi.fn((id: string) => ({ api: 'chat', id }))
   const responses = vi.fn((id: string) => ({ api: 'responses', id }))
   mocks.createOpenAI.mockImplementation((options: unknown) => Object.assign(vi.fn(), { chat, responses, options }))
@@ -116,7 +119,7 @@ describe('createCommandCodeModel', () => {
     mocks.fetch.mockResolvedValue(status(200, { data: CATALOG }))
     const claude = await createCommandCodeModel('claude-sonnet-4-6')
     expect(claude.model).toMatchObject({ api: 'messages', id: 'claude-sonnet-4-6', options: { apiKey: 'cmd_teste', baseURL: 'https://api.commandcode.ai/provider/v1' } })
-    expect(claude.apiKeyId).toBe('key_bbbbbbbbbbbbbbbbbb')
+    expect(claude.currentKeyId()).toBe('key_bbbbbbbbbbbbbbbbbb')
     expect((await createCommandCodeModel('gpt-5.5')).model).toEqual({ api: 'chat', id: 'gpt-5.5' })
     expect(mocks.createOpenAI).toHaveBeenLastCalledWith(expect.objectContaining({ baseURL: COMMAND_CODE_BASE_URL, name: 'commandCode' }))
     expect((await createCommandCodeModel('so-responses')).model).toEqual({ api: 'responses', id: 'so-responses' })
@@ -155,6 +158,23 @@ describe('createCommandCodeModel', () => {
   it('listar com HTTP 401 devolve a mensagem acionável', async () => {
     mocks.fetch.mockResolvedValue(status(401, { error: { code: 'UNAUTHORIZED' } }))
     await expect(listCommandCodeModels()).rejects.toThrow('recusou a chave')
+  })
+
+  it('duas chaves em uso: sem saldo (402) na primeira, a geração segue na segunda com o Bearer dela', async () => {
+    useAiKeyRing('ai_command_code', [
+      { id: 'key_aaaaaaaaaaaaaaaaaa', name: 'Sem saldo', secret: 'cmd_a' },
+      { id: 'key_bbbbbbbbbbbbbbbbbb', name: 'Reserva', secret: 'cmd_b' },
+    ])
+    mocks.fetch.mockResolvedValue(status(200, { data: CATALOG }))
+    const network = vi.fn(async (_url: string, init: RequestInit) => new Response('{}', { status: new Headers(init.headers).get('Authorization') === 'Bearer cmd_a' ? 402 : 200 }))
+    vi.stubGlobal('fetch', network)
+    const { currentKeyId } = await createCommandCodeModel('gpt-5.5')
+    const options = mocks.createOpenAI.mock.calls.at(-1)![0] as { fetch: typeof fetch; apiKey: string }
+    expect(options.apiKey).toBe('cmd_a')
+    const response = await options.fetch(`${COMMAND_CODE_BASE_URL}/chat/completions`, { method: 'POST', headers: { Authorization: 'Bearer cmd_a' }, body: '{}' })
+    expect(response.status).toBe(200)
+    expect(network.mock.calls.map((call) => new Headers((call as unknown as [string, RequestInit])[1].headers).get('Authorization'))).toEqual(['Bearer cmd_a', 'Bearer cmd_b'])
+    expect(currentKeyId()).toBe('key_bbbbbbbbbbbbbbbbbb')
   })
 })
 

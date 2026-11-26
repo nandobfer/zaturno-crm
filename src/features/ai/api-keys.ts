@@ -3,7 +3,8 @@ import { AI_PROVIDER_IDS, isAiProviderId, type AiProviderId } from "@/lib/ai/pro
 
 /**
  * Chaves de API nomeadas dos provedores de IA (chaveiro) — módulo PURO (tela e API). Cada provedor
- * tem várias chaves e **uma em uso**; o segredo nunca volta ao navegador (o DTO não o carrega).
+ * tem várias chaves e **várias em uso** (rodízio com troca em falha, ZC-53); o segredo nunca volta ao
+ * navegador (o DTO não o carrega).
  */
 
 /** Provedores com chaveiro: a própria lista padrão (todos usam API key), sem lista paralela. */
@@ -24,19 +25,28 @@ const secret = z.string().trim().min(1, "Cole o segredo da chave de API").max(AI
 export const createAiApiKeySchema = z.object({ name, secret })
 export type CreateAiApiKeyInput = z.infer<typeof createAiApiKeySchema>
 
+/** Renomear em linha (mesmo nome do PATCH). */
+export const renameAiApiKeySchema = z.object({ name })
+export type RenameAiApiKeyInput = z.infer<typeof renameAiApiKeySchema>
+
+/** "Substituir segredo" (só o segredo; mantém nome, id e o consumo agrupado). */
+export const replaceAiApiKeySecretSchema = z.object({ secret })
+export type ReplaceAiApiKeySecretInput = z.infer<typeof replaceAiApiKeySecretSchema>
+
 /** PATCH de uma chave: renomear e/ou substituir o segredo (ao menos um). */
 export const updateAiApiKeySchema = z
     .object({ name: name.optional(), secret: secret.optional() })
     .refine((input) => input.name !== undefined || input.secret !== undefined, { message: "Informe o nome ou o novo segredo" })
 export type UpdateAiApiKeyInput = z.infer<typeof updateAiApiKeySchema>
 
-/** Formulário da tela (o segredo é opcional ao renomear; obrigatório ao criar). */
-export const aiApiKeyFormSchema = z.object({ name, secret: z.string().trim().max(AI_API_KEY_SECRET_MAX, "Segredo longo demais") })
-export type AiApiKeyFormValues = z.infer<typeof aiApiKeyFormSchema>
+/** Pôr ou tirar uma chave do rodízio (`PATCH .../keys/[keyId]/selection`). */
+export const aiApiKeySelectionSchema = z.object({ selected: z.boolean({ error: "Informe se a chave fica em uso" }) })
+export type AiApiKeySelectionInput = z.infer<typeof aiApiKeySelectionSchema>
 
 export interface AiApiKeyDto {
     id: string
     name: string
+    /** Em uso: entra no rodízio dos usos de IA. Várias podem estar em uso. */
     active: boolean
     createdAt: string
     updatedAt: string

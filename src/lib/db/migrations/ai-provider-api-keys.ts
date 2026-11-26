@@ -27,7 +27,7 @@ export async function migrateAiProviderApiKeys(): Promise<number> {
         const at = doc.updatedAt ? new Date(doc.updatedAt) : new Date()
         const result = await Integration.updateOne(
             { integrationId, apiKeys: { $exists: false } },
-            { $set: { apiKeys: [{ id, name: MIGRATED_API_KEY_NAME, secret: legacy, createdAt: at, updatedAt: at, createdBy: doc.updatedBy ?? "system" }], activeApiKeyId: id } },
+            { $set: { apiKeys: [{ id, name: MIGRATED_API_KEY_NAME, secret: legacy, createdAt: at, updatedAt: at, createdBy: doc.updatedBy ?? "system" }], selectedApiKeyIds: [id] } },
         )
         if (result.modifiedCount > 0) migrated++
     }

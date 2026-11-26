@@ -18,9 +18,10 @@ export interface IIntegration extends Document {
     swaggerUrl?: string | null
     publicValues: Record<string, PublicFieldValue>
     secretValues: Record<string, EncryptedSecret | null>
-    /** Chaveiro dos provedores de IA por API key (campos `keyRing`): chaves nomeadas, uma em uso. */
+    /** Chaveiro dos provedores de IA por API key (campos `keyRing`): chaves nomeadas, várias em uso. */
     apiKeys?: { id: string; name: string; secret: EncryptedSecret; createdAt: Date; updatedAt: Date; createdBy?: string }[]
-    activeApiKeyId?: string | null
+    /** Ids das chaves em uso (rodízio). */
+    selectedApiKeyIds?: string[]
     createdBy: string
     createdAt: Date
     updatedBy: string
@@ -36,7 +37,7 @@ const IntegrationSchema = new Schema(
         publicValues: { type: Schema.Types.Mixed, default: {} },
         secretValues: { type: Schema.Types.Mixed, default: {} },
         apiKeys: { type: [Schema.Types.Mixed], default: undefined },
-        activeApiKeyId: { type: String, default: undefined },
+        selectedApiKeyIds: { type: [String], default: undefined },
     },
     { collection: "integration_configs", minimize: false },
 )

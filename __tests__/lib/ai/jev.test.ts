@@ -1,13 +1,27 @@
+import { randomBytes } from 'crypto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const config = vi.hoisted(() => ({ apiKey: 'tsk-123' as string | undefined }))
+/** Chaveiro do JEV: `keys` = chaves em uso (segredo em claro; cifradas no mock); vazio + `apiKey` = `.env`. */
+const config = vi.hoisted(() => ({ apiKey: undefined as string | undefined, keys: [] as Array<{ id: string; name: string; secret: string }> }))
 const recordAiUsage = vi.hoisted(() => vi.fn(async () => undefined))
 const fetchMock = vi.hoisted(() => vi.fn())
 
-vi.mock('@/lib/integrations/config', () => ({
+vi.mock('@/lib/integrations/config', async () => ({
   getIntegrationConfig: vi.fn(async () => ({ apiKey: config.apiKey })),
-  getIntegration: vi.fn(async () => ({ values: { apiKey: config.apiKey }, activeApiKeyId: config.apiKey ? 'key_aaaaaaaaaaaaaaaaaa' : null })),
+  getIntegration: vi.fn(async () => ({ values: { apiKey: config.apiKey }, secretSources: { apiKey: config.apiKey ? 'env' : 'none' } })),
+  selectedApiKeysOf: ((await vi.importActual('@/lib/integrations/config')) as typeof import('@/lib/integrations/config')).selectedApiKeysOf,
 }))
+vi.mock('@/lib/integrations/store', async () => {
+  const { encryptSecret } = await import('@/lib/crypto/secretBox')
+  return {
+    invalidateStoredIntegrations: vi.fn(),
+    loadStoredIntegration: vi.fn(async () =>
+      config.keys.length
+        ? { integrationId: 'ai_jev', apiKeys: config.keys.map((key, index) => ({ id: key.id, name: key.name, secret: encryptSecret(key.secret), createdAt: new Date(2026, 0, index + 1), updatedAt: new Date(2026, 0, index + 1) })), selectedApiKeyIds: config.keys.map((key) => key.id) }
+        : null,
+    ),
+  }
+})
 vi.mock('@/lib/integrations/debug', () => ({
   integrationDebug: () => ({}),
   debugFetch: (_dbg: unknown, _label: string, url: string, init: RequestInit) => fetchMock(url, init),
@@ -15,6 +29,7 @@ vi.mock('@/lib/integrations/debug', () => ({
 vi.mock('@/lib/ai/usage', () => ({ recordAiUsage }))
 
 import { askJevSystemOne, JEV_DEFAULT_TIMEOUT_MS, listJevModels, retryAfterMs, setJevWait } from '@/lib/ai/jev'
+import { resetAiKeyRotation } from '@/lib/ai/api-keys'
 import { AiProviderError } from '@/lib/ai/errors'
 import { runJevDecision } from '@/lib/ai/jev-tool'
 import { classifyNoul, describeJevAnswer, jevToolResult, toJevQuestion } from '@/lib/ai/jev-decisions'
@@ -24,8 +39,15 @@ const question = { decisao: { type: 'noul' as const, instructions: 'O cliente qu
 const usage = { feature: 'sales-agent', companyId: 'c1' }
 const waits: number[] = []
 
+const KEY_A = 'key_aaaaaaaaaaaaaaaaaa'
+const KEY_B = 'key_bbbbbbbbbbbbbbbbbb'
+const bearer = (call: unknown[]) => ((call[1] as RequestInit).headers as Record<string, string>).Authorization
+
 beforeEach(() => {
-  config.apiKey = 'tsk-123'
+  process.env.INTEGRATIONS_ENCRYPTION_KEY = randomBytes(32).toString('base64')
+  resetAiKeyRotation()
+  config.apiKey = undefined
+  config.keys = [{ id: KEY_A, name: 'Principal', secret: 'tsk-123' }]
   recordAiUsage.mockClear()
   fetchMock.mockReset()
   waits.length = 0
@@ -42,8 +64,52 @@ describe('cliente JEV', () => {
   })
 
   it('sem API key falha com mensagem acionável', async () => {
-    config.apiKey = undefined
+    config.keys = []
     await expect(listJevModels()).rejects.toThrow('JEV sem chave de API em uso')
+  })
+
+  it('chaveiro vazio usa a chave do .env e o consumo fica sem chave identificada', async () => {
+    config.keys = []
+    config.apiKey = 'tsk-env'
+    fetchMock.mockResolvedValue(json(200, { answers: { decisao: { type: 'noul', noul: 0.8 } } }))
+    await askJevSystemOne({ model: 'jev-latest', state: 's', questions: question, usage })
+    expect(bearer(fetchMock.mock.calls[0]!)).toBe('Bearer tsk-env')
+    expect(recordAiUsage).toHaveBeenCalledWith(expect.objectContaining({ apiKeyId: null, ok: true }))
+  })
+
+  it('duas chaves em uso: chamadas seguidas alternam a chave e cada consumo vai para a que respondeu', async () => {
+    config.keys = [
+      { id: KEY_A, name: 'Principal', secret: 'tsk-a' },
+      { id: KEY_B, name: 'Reserva', secret: 'tsk-b' },
+    ]
+    fetchMock.mockResolvedValue(json(200, { answers: { decisao: { type: 'noul', noul: 0.8 } } }))
+    await askJevSystemOne({ model: 'jev-latest', state: 's', questions: question, usage })
+    await askJevSystemOne({ model: 'jev-latest', state: 's', questions: question, usage })
+    expect(fetchMock.mock.calls.map(bearer)).toEqual(['Bearer tsk-a', 'Bearer tsk-b'])
+    expect(recordAiUsage.mock.calls.map((call) => (call as unknown as [{ apiKeyId: string }])[0].apiKeyId)).toEqual([KEY_A, KEY_B])
+  })
+
+  it('429 numa chave passa para a outra sem esperar: a chamada conclui e o consumo vai para a que respondeu', async () => {
+    config.keys = [
+      { id: KEY_A, name: 'Principal', secret: 'tsk-a' },
+      { id: KEY_B, name: 'Reserva', secret: 'tsk-b' },
+    ]
+    fetchMock.mockImplementation(async (_url: string, init: RequestInit) => ((init.headers as Record<string, string>).Authorization === 'Bearer tsk-a' ? json(429, {}) : json(200, { answers: { decisao: { type: 'noul', noul: 0.8 } } })))
+    const response = await askJevSystemOne({ model: 'jev-latest', state: 's', questions: question, usage })
+    expect(response.answers.decisao).toEqual({ type: 'noul', noul: 0.8 })
+    expect(waits).toEqual([])
+    expect(recordAiUsage).toHaveBeenCalledTimes(1)
+    expect(recordAiUsage).toHaveBeenCalledWith(expect.objectContaining({ apiKeyId: KEY_B, ok: true }))
+  })
+
+  it('todas as chaves recusadas: erro em pt-BR citando cada uma, consumo na última tentada', async () => {
+    config.keys = [
+      { id: KEY_A, name: 'Principal', secret: 'tsk-a' },
+      { id: KEY_B, name: 'Reserva', secret: 'tsk-b' },
+    ]
+    fetchMock.mockResolvedValue(json(401, {}))
+    await expect(askJevSystemOne({ model: 'jev-latest', state: 's', questions: question, usage })).rejects.toThrow('Todas as chaves em uso do JEV falharam: “Principal” (HTTP 401, chave recusada), “Reserva” (HTTP 401, chave recusada).')
+    expect(recordAiUsage).toHaveBeenCalledWith(expect.objectContaining({ apiKeyId: KEY_B, ok: false }))
   })
 
   it('systemone devolve as respostas e registra o consumo sem conteúdo', async () => {

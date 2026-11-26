@@ -9,7 +9,7 @@ import { acquireChannel, isPusherClientAvailable, releaseChannel } from "@/lib/p
 import { integrationChannel } from "@/lib/pusher/channel-names"
 import { getAiProvider } from "@/lib/ai/providers"
 import { unwrapApi } from "@/features/clients/hooks/useClients"
-import { AI_PROVIDER_KEYS_UPDATED_EVENT, type AiApiKeyProviderId, type AiApiKeyRingDto, type CreateAiApiKeyInput, type UpdateAiApiKeyInput } from "../api-keys"
+import { AI_PROVIDER_KEYS_UPDATED_EVENT, type AiApiKeyProviderId, type AiApiKeyRingDto, type AiApiKeySelectionInput, type CreateAiApiKeyInput, type UpdateAiApiKeyInput } from "../api-keys"
 import { aiKeys } from "./useAi"
 
 /** Chave do cache do chaveiro de um provedor. */
@@ -28,7 +28,7 @@ export function useAiApiKeys(provider: AiApiKeyProviderId | null) {
     })
 }
 
-/** O que depende da chave em uso: o chaveiro, a situação dos provedores e a lista de modelos. */
+/** O que depende das chaves em uso: o chaveiro, a situação dos provedores e a lista de modelos. */
 function invalidateKeyRing(queryClient: QueryClient, provider: AiApiKeyProviderId) {
     void queryClient.invalidateQueries({ queryKey: aiApiKeysKey(provider) })
     void queryClient.invalidateQueries({ queryKey: aiKeys.providers })
@@ -37,8 +37,9 @@ function invalidateKeyRing(queryClient: QueryClient, provider: AiApiKeyProviderI
 
 /**
  * Mutações do chaveiro. O estado final vem SEMPRE do servidor: quando a última mutação em voo termina,
- * o chaveiro é relido uma única vez. Usar outra chave é otimista (a marca "Em uso" troca na hora); se
- * falhar, o toast avisa e a releitura devolve o estado real, sem restaurar uma cópia antiga.
+ * o chaveiro é relido uma única vez. Pôr ou tirar uma chave de uso é otimista (a marca "Em uso" muda na
+ * hora); se falhar, o toast avisa e a releitura devolve o estado real, sem restaurar uma cópia antiga.
+ * Pôr e tirar de uso compartilham o `scope` do provedor: cliques opostos rodam em série.
  */
 export function useAiApiKeyMutations(provider: AiApiKeyProviderId) {
     const queryClient = useQueryClient()
@@ -60,19 +61,20 @@ export function useAiApiKeyMutations(provider: AiApiKeyProviderId) {
     const update = useMutation({
         mutationKey: key,
         mutationFn: async ({ id, input }: { id: string; input: UpdateAiApiKeyInput }) => unwrapApi((await api.patch<ApiResponse<AiApiKeyRingDto>>(`${base(provider)}/${id}`, input)).data),
-        onSuccess: () => toast.success("Chave atualizada"),
+        onSuccess: (_data, { input }) => toast.success(input.secret !== undefined ? "Segredo da chave substituído" : "Chave renomeada"),
         onError: onError("Não foi possível atualizar a chave"),
         onSettled: settle,
     })
-    const activate = useMutation({
+    const toggle = useMutation({
         mutationKey: key,
-        mutationFn: async (id: string) => unwrapApi((await api.post<ApiResponse<AiApiKeyRingDto>>(`${base(provider)}/${id}/activate`)).data),
-        onMutate: async (id: string) => {
+        scope: { id: `ai-api-keys-selection-${provider}` },
+        mutationFn: async ({ id, selected }: { id: string } & AiApiKeySelectionInput) => unwrapApi((await api.patch<ApiResponse<AiApiKeyRingDto>>(`${base(provider)}/${id}/selection`, { selected })).data),
+        onMutate: async ({ id, selected }) => {
             await queryClient.cancelQueries({ queryKey: aiApiKeysKey(provider) })
-            queryClient.setQueryData<AiApiKeyRingDto>(aiApiKeysKey(provider), (current) => (current ? { ...current, keys: current.keys.map((item) => ({ ...item, active: item.id === id })) } : current))
+            queryClient.setQueryData<AiApiKeyRingDto>(aiApiKeysKey(provider), (current) => (current ? { ...current, keys: current.keys.map((item) => (item.id === id ? { ...item, active: selected } : item)) } : current))
         },
-        onSuccess: () => toast.success(`${name} passou a usar a chave escolhida`),
-        onError: onError("Não foi possível trocar a chave em uso"),
+        onSuccess: (_data, { selected }) => toast.success(selected ? "Chave posta em uso" : "Chave tirada de uso"),
+        onError: onError("Não foi possível alterar a chave em uso"),
         onSettled: settle,
     })
     const remove = useMutation({
@@ -82,7 +84,7 @@ export function useAiApiKeyMutations(provider: AiApiKeyProviderId) {
         onError: onError("Não foi possível remover a chave"),
         onSettled: settle,
     })
-    return { create, update, activate, remove }
+    return { create, update, toggle, remove }
 }
 
 /** Tempo real (canal privado da integração do provedor): outra pessoa mudou o chaveiro. */

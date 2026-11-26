@@ -6,21 +6,32 @@ import { DomainError } from "@/lib/auth/company-route"
 import { runAfterResponse } from "@/lib/after-response"
 import { encryptSecret, isEncryptedSecret, SecretBoxKeyError, type EncryptedSecret } from "@/lib/crypto/secretBox"
 import { getIntegrationDef } from "@/lib/integrations/catalog"
-import { getIntegration } from "@/lib/integrations/config"
+import { getIntegration, selectedApiKeysOf } from "@/lib/integrations/config"
 import { newApiKeyId } from "@/lib/integrations/key-ring"
 import { invalidateStoredIntegrations, type StoredApiKey } from "@/lib/integrations/store"
 import { getAiProvider } from "@/lib/ai/providers"
 import { loggerFor } from "@/lib/logger"
 import { integrationChannel, publishToChannels } from "@/lib/pusher/channels"
-import { AI_PROVIDER_KEYS_UPDATED_EVENT, createAiApiKeySchema, isAiApiKeyProviderId, updateAiApiKeySchema, type AiApiKeyDto, type AiApiKeyProviderId, type AiApiKeyRingDto } from "../api-keys"
+import {
+    AI_PROVIDER_KEYS_UPDATED_EVENT,
+    aiApiKeySelectionSchema,
+    createAiApiKeySchema,
+    isAiApiKeyProviderId,
+    updateAiApiKeySchema,
+    type AiApiKeyDto,
+    type AiApiKeyProviderId,
+    type AiApiKeyRingDto,
+} from "../api-keys"
 
 /**
- * Chaveiro dos provedores de IA — SOMENTE servidor. As chaves ficam no documento da integração
- * (`integration_configs.apiKeys` + `activeApiKeyId`): uma em uso por construção. É o ÚNICO caminho de
- * gravação da API key desses provedores (o PATCH genérico de integrações a recusa).
+ * Chaveiro dos provedores de IA (ZC-53, portado do Opex sem a chave principal) — SOMENTE servidor. As
+ * chaves ficam no documento da integração: `integration_configs.apiKeys` e as **em uso** (rodízio) em
+ * `selectedApiKeyIds`, lidas sempre por `selectedApiKeysOf`. Com chaves cadastradas, o provedor nunca
+ * fica sem chave em uso (409 `AI_API_KEY_LAST_ACTIVE`). É o ÚNICO caminho de gravação da API key
+ * desses provedores (o PATCH genérico de integrações a recusa).
  *
- * Quando a chave **efetiva** muda (usar outra, substituir o segredo da em uso, primeira chave, remover
- * a em uso), limpa os caches e testa o provedor de novo depois da resposta.
+ * Quando o rodízio muda (pôr/tirar de uso, substituir o segredo de uma em uso, primeira chave, remover
+ * uma em uso), limpa os caches e testa o provedor de novo depois da resposta.
  */
 
 const log = loggerFor({ module: "ai", feature: "api-keys" })
@@ -28,9 +39,11 @@ export const AI_API_KEY_AUDIT_ENTITY = "ChaveApiIA"
 
 interface KeyRingDoc {
     apiKeys?: StoredApiKey[]
-    activeApiKeyId?: string | null
+    selectedApiKeyIds?: string[]
     secretValues?: Record<string, unknown>
 }
+
+const LAST_ACTIVE_MESSAGE = "Esta é a única chave em uso: ponha outra chave em uso antes de"
 
 type Actor = { userId: string; authId?: string }
 
@@ -44,7 +57,7 @@ const integrationOf = (provider: AiApiKeyProviderId) => getAiProvider(provider).
 
 async function loadKeyRing(provider: AiApiKeyProviderId): Promise<KeyRingDoc | null> {
     await dbConnect()
-    return (await Integration.findOne({ integrationId: integrationOf(provider) }).select({ apiKeys: 1, activeApiKeyId: 1, "secretValues.apiKey": 1 }).lean()) as KeyRingDoc | null
+    return (await Integration.findOne({ integrationId: integrationOf(provider) }).select({ apiKeys: 1, selectedApiKeyIds: 1, "secretValues.apiKey": 1 }).lean()) as KeyRingDoc | null
 }
 
 /**
@@ -59,15 +72,18 @@ function holdsLegacySecret(doc: KeyRingDoc | null, item: StoredApiKey): boolean 
 
 const LEGACY_SECRET_PATH = "secretValues.apiKey"
 
-function toDto(item: StoredApiKey, activeId: string | null | undefined): AiApiKeyDto {
-    return { id: item.id, name: item.name, active: item.id === activeId, createdAt: new Date(item.createdAt).toISOString(), updatedAt: new Date(item.updatedAt).toISOString() }
+/** Ids em uso, normalizados (sem ids removidos). */
+const selectedIdsOf = (doc: KeyRingDoc | null): string[] => selectedApiKeysOf(doc).map((item) => item.id)
+
+function toDto(item: StoredApiKey, selected: ReadonlySet<string>): AiApiKeyDto {
+    return { id: item.id, name: item.name, active: selected.has(item.id), createdAt: new Date(item.createdAt).toISOString(), updatedAt: new Date(item.updatedAt).toISOString() }
 }
 
-/** Chaves do provedor (a em uso primeiro; as demais da mais nova para a mais antiga). Nunca devolve o segredo. */
+/** Chaves do provedor (as em uso primeiro; depois da mais nova para a mais antiga). Nunca devolve o segredo. */
 export async function listAiApiKeys(provider: AiApiKeyProviderId): Promise<AiApiKeyRingDto> {
     const doc = await loadKeyRing(provider)
-    const active = doc?.activeApiKeyId ?? null
-    const keys = (doc?.apiKeys ?? []).map((item) => toDto(item, active)).sort((a, b) => Number(b.active) - Number(a.active) || b.createdAt.localeCompare(a.createdAt))
+    const selected = new Set(selectedIdsOf(doc))
+    const keys = (doc?.apiKeys ?? []).map((item) => toDto(item, selected)).sort((a, b) => Number(b.active) - Number(a.active) || b.createdAt.localeCompare(a.createdAt))
     const resolved = keys.length === 0 ? await getIntegration(integrationOf(provider)) : null
     return { keys, usingEnvKey: resolved?.secretSources.apiKey === "env" }
 }
@@ -102,7 +118,7 @@ async function ensureIntegrationDoc(provider: AiApiKeyProviderId, actor: Actor):
     await doc.save()
 }
 
-/** Efeitos da troca da chave efetiva: caches e novo teste do provedor depois da resposta. */
+/** Efeitos da troca do rodízio: caches e novo teste do provedor depois da resposta. */
 async function afterEffectiveKeyChange(provider: AiApiKeyProviderId, hasActive: boolean): Promise<void> {
     const integrationId = integrationOf(provider)
     const { clearAiCatalogCache } = await import("@/lib/ai/catalog")
@@ -131,7 +147,7 @@ async function finish(
     return listAiApiKeys(provider)
 }
 
-/** Nova chave. A primeira do provedor (ou sem nenhuma em uso) já entra em uso. */
+/** Nova chave. A primeira do provedor (ou sem nenhuma em uso) já entra em uso; as demais, fora de uso. */
 export async function createAiApiKey(provider: AiApiKeyProviderId, raw: unknown, actor: Actor): Promise<AiApiKeyRingDto> {
     const input = createAiApiKeySchema.parse(raw)
     const doc = await loadKeyRing(provider)
@@ -140,8 +156,11 @@ export async function createAiApiKey(provider: AiApiKeyProviderId, raw: unknown,
     await ensureIntegrationDoc(provider, actor)
     const now = new Date()
     const item: StoredApiKey = { id: newApiKeyId(), name: input.name, secret, createdAt: now, updatedAt: now, createdBy: actor.userId }
-    const activate = !doc?.activeApiKeyId || !doc.apiKeys?.some((candidate) => candidate.id === doc.activeApiKeyId)
-    await Integration.updateOne({ integrationId: integrationOf(provider) }, { $push: { apiKeys: item }, ...(activate ? { $set: { activeApiKeyId: item.id } } : {}), _auditContext: { userId: actor.authId ?? actor.userId } })
+    const activate = selectedIdsOf(doc).length === 0
+    await Integration.updateOne(
+        { integrationId: integrationOf(provider) },
+        { $push: { apiKeys: item }, ...(activate ? { $set: { selectedApiKeyIds: [item.id] } } : {}), _auditContext: { userId: actor.authId ?? actor.userId } },
+    )
     return finish(provider, actor, item.id, AcaoAuditoria.CRIAR, undefined, { provider, name: item.name, emUso: activate, segredo: "(definido)" }, { changed: activate, hasActive: true })
 }
 
@@ -170,38 +189,65 @@ export async function updateAiApiKey(provider: AiApiKeyProviderId, keyId: string
         { integrationId: integrationOf(provider), "apiKeys.id": keyId },
         { $set, ...(clearLegacy ? { $unset: { [LEGACY_SECRET_PATH]: "" } } : {}), _auditContext: { userId: actor.authId ?? actor.userId } },
     )
-    const isActive = doc?.activeApiKeyId === keyId
+    const isActive = selectedIdsOf(doc).includes(keyId)
     return finish(provider, actor, keyId, AcaoAuditoria.ATUALIZAR, { provider, ...antes }, { provider, ...depois }, { changed: isActive && input.secret !== undefined, hasActive: true })
 }
 
-/** Marca a chave como a em uso do provedor (só uma por vez). */
-export async function activateAiApiKey(provider: AiApiKeyProviderId, keyId: string, actor: Actor): Promise<AiApiKeyRingDto> {
-    const doc = await loadKeyRing(provider)
-    const item = findKey(doc, keyId)
-    if (doc?.activeApiKeyId === keyId) return listAiApiKeys(provider)
-    const previous = doc?.apiKeys?.find((candidate) => candidate.id === doc.activeApiKeyId)
-    await Integration.updateOne({ integrationId: integrationOf(provider), "apiKeys.id": keyId }, { $set: { activeApiKeyId: keyId }, _auditContext: { userId: actor.authId ?? actor.userId } })
-    return finish(provider, actor, keyId, AcaoAuditoria.ATUALIZAR, { provider, emUso: previous?.name ?? null }, { provider, emUso: item.name }, { changed: true, hasActive: true })
+/**
+ * Gravação atômica sobre a chave: `matchedCount` 0 = a chave sumiu entre a leitura e a gravação (404)
+ * ou a condição lida mudou (409), sem auditoria nem evento de um sucesso que não houve.
+ */
+async function updateKey(provider: AiApiKeyProviderId, keyId: string, filter: Record<string, unknown>, update: Record<string, unknown>): Promise<void> {
+    const result = await Integration.updateOne({ integrationId: integrationOf(provider), "apiKeys.id": keyId, ...filter }, update)
+    if (result.matchedCount > 0) return
+    findKey(await loadKeyRing(provider), keyId)
+    throw new DomainError(409, "O chaveiro mudou ao mesmo tempo: confira a lista e tente de novo", "AI_API_KEY_CONFLICT")
 }
 
 /**
- * Remove a chave. A em uso só sai quando é a ÚNICA do provedor (o provedor volta ao `.env`, se
- * houver, ou fica "Não configurado"); com outras chaves, é preciso usar outra antes.
+ * Põe ou tira a chave do rodízio. A última em uso não sai (409 `AI_API_KEY_LAST_ACTIVE`): o provedor com
+ * chaves cadastradas nunca fica sem chave em uso. A gravação é atômica (`$addToSet`/`$pull`): cliques
+ * seguidos em chaves diferentes não se sobrescrevem, e tirar de uso só grava se ainda houver outra em uso.
+ */
+export async function setAiApiKeySelected(provider: AiApiKeyProviderId, keyId: string, raw: unknown, actor: Actor): Promise<AiApiKeyRingDto> {
+    const { selected } = aiApiKeySelectionSchema.parse(raw)
+    const doc = await loadKeyRing(provider)
+    const item = findKey(doc, keyId)
+    const current = selectedIdsOf(doc)
+    if (selected === current.includes(keyId)) return listAiApiKeys(provider)
+    if (!selected && current.length <= 1) throw new DomainError(409, `${LAST_ACTIVE_MESSAGE} tirá-la de uso`, "AI_API_KEY_LAST_ACTIVE")
+    const audit = { _auditContext: { userId: actor.authId ?? actor.userId } }
+    if (selected) {
+        // Ids removidos que sobraram na lista saem junto (a lista guarda só chaves existentes).
+        const stale = (doc?.selectedApiKeyIds ?? []).filter((id) => !current.includes(id))
+        if (stale.length) await Integration.updateOne({ integrationId: integrationOf(provider) }, { $pull: { selectedApiKeyIds: { $in: stale } } })
+        await updateKey(provider, keyId, {}, { $addToSet: { selectedApiKeyIds: keyId }, ...audit })
+    } else {
+        // Só grava se a chave ainda estiver em uso junto com outra (cliques simultâneos não zeram o rodízio).
+        await updateKey(provider, keyId, { selectedApiKeyIds: { $all: [keyId], $not: { $size: 1 } } }, { $pull: { selectedApiKeyIds: keyId }, ...audit })
+    }
+    return finish(provider, actor, keyId, AcaoAuditoria.ATUALIZAR, { provider, name: item.name, emUso: !selected }, { provider, name: item.name, emUso: selected }, { changed: true, hasActive: true })
+}
+
+/**
+ * Remove a chave (e a tira do rodízio). A última em uso só sai quando é a ÚNICA chave do provedor (ele
+ * volta ao `.env`, se houver, ou fica "Não configurado"); com outras chaves, é preciso pôr outra em uso antes.
  */
 export async function removeAiApiKey(provider: AiApiKeyProviderId, keyId: string, actor: Actor): Promise<AiApiKeyRingDto> {
     const doc = await loadKeyRing(provider)
     const item = findKey(doc, keyId)
-    const isActive = doc?.activeApiKeyId === keyId
-    if (isActive && (doc?.apiKeys?.length ?? 0) > 1) throw new DomainError(409, "Esta é a chave em uso: escolha outra chave antes de removê-la", "AI_API_KEY_ACTIVE")
+    const current = selectedIdsOf(doc)
+    const isActive = current.includes(keyId)
+    if (isActive && current.length === 1 && (doc?.apiKeys?.length ?? 0) > 1) throw new DomainError(409, `${LAST_ACTIVE_MESSAGE} removê-la`, "AI_API_KEY_LAST_ACTIVE")
     const clearLegacy = holdsLegacySecret(doc, item)
     await Integration.updateOne(
         { integrationId: integrationOf(provider) },
         {
-            $pull: { apiKeys: { id: keyId } },
-            ...(isActive ? { $set: { activeApiKeyId: null } } : {}),
+            $pull: { apiKeys: { id: keyId }, selectedApiKeyIds: keyId },
             ...(clearLegacy ? { $unset: { [LEGACY_SECRET_PATH]: "" } } : {}),
             _auditContext: { userId: actor.authId ?? actor.userId },
         },
     )
-    return finish(provider, actor, keyId, AcaoAuditoria.EXCLUIR, { provider, name: item.name, emUso: isActive }, undefined, { changed: isActive, hasActive: false })
+    const remaining = current.filter((id) => id !== keyId)
+    return finish(provider, actor, keyId, AcaoAuditoria.EXCLUIR, { provider, name: item.name, emUso: isActive }, undefined, { changed: isActive, hasActive: remaining.length > 0 })
 }
