@@ -52,6 +52,7 @@ export const INTEGRATION_IDS = [
     "engramind",
     "tema",
     "meta",
+    "evolution",
     "planos",
     "termos",
     "landing",
@@ -225,6 +226,8 @@ export const SALES_AGENT_KNOWLEDGE_CLEANUP_JOB_ID = "agente-vendedor-limpeza-bas
 export const ENGRAMIND_PENDING_WRITES_JOB_ID = "engramind-entregar-pendencias"
 /** Cancelamentos agendados das assinaturas (24 h antes da cobrança) e fim do acesso pago (ZC-23). */
 export const PAYMENTS_JOB_ID = "pagamentos"
+/** Continua a "Sincronizar histórico" das instâncias de WhatsApp Web (ZC-47) que pararam no meio de uma fatia. */
+export const WHATSAPP_WEB_HISTORY_JOB_ID = "whatsapp-web-historico"
 
 /**
  * Rotinas padrão. Disparo e agendamento de campanhas NUNCA são rotinas deste agendador
@@ -349,6 +352,15 @@ export const DEFAULT_CRON_JOBS: CronJobConfig[] = [
         label: "Cancelar as assinaturas agendadas e encerrar acessos vencidos (Pagamentos)",
         kind: "internal",
         schedule: { type: "interval", minutes: 15 },
+        enabled: true,
+    },
+    {
+        // WhatsApp Web (ZC-47): a sincronização do histórico começa na hora e segue por fatias; esta rotina retoma as
+        // que pararam (fim da função na Vercel, reinício do servidor). Sem sincronização pendente, não faz nada.
+        id: WHATSAPP_WEB_HISTORY_JOB_ID,
+        label: "Continuar a sincronização do histórico do WhatsApp Web",
+        kind: "internal",
+        schedule: { type: "interval", minutes: 1 },
         enabled: true,
     },
 ]
@@ -897,6 +909,42 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
                 key: "zaturnoAppSecret",
                 label: "App Secret do Zaturno (embedded signup)",
                 description: "Opcional. Também usado para validar a assinatura de eventos que não citam nenhum número cadastrado.",
+            },
+        ],
+    },
+    {
+        // WhatsApp Web (ZC-47): servidor global da Evolution API; as instâncias ficam em cada empresa.
+        id: "evolution",
+        name: "Evolution API",
+        description: "WhatsApp Web: servidor da Evolution API (as instâncias ficam em cada empresa)",
+        defaultEnvironment: "externo",
+        viewKey: "integrations.evolution.view",
+        editKey: "integrations.evolution.edit",
+        streamsDebugOverPusher: true,
+        publicFields: [
+            {
+                key: "serverUrl",
+                label: "Endereço do servidor",
+                description: "URL da Evolution API que o Zaturno chama (ex.: https://evolution.exemplo.com.br)",
+                kind: "url",
+                placeholder: "https://evolution.exemplo.com.br",
+                required: true,
+            },
+            {
+                key: "webhookBaseUrl",
+                label: "Endereço do Zaturno para a Evolution",
+                description: "Opcional. Origem que a Evolution usa para entregar os eventos; vazio usa o endereço público do Zaturno.",
+                kind: "url",
+                urlOriginOnly: true,
+                placeholder: "https://crm.exemplo.com.br",
+            },
+        ],
+        secretFields: [
+            {
+                key: "apiKey",
+                label: "Chave global",
+                description: "AUTHENTICATION_API_KEY do servidor da Evolution API",
+                required: true,
             },
         ],
     },

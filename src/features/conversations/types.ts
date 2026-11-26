@@ -3,18 +3,27 @@ import type { MessageContent, MessageStatus, MessageType } from "@/lib/db/models
 import type { QueueFlag } from "./utils/queues"
 import type { BolsaoMotivo } from "./utils/bolsao"
 import type { WhatsAppNumberStatus } from "@/features/whatsapp/numbers/constants"
+import type { WhatsAppChannel } from "@/features/whatsapp/numbers/channel"
 
 /** DTOs do atendimento (tipos apenas — sem Mongoose em runtime no cliente). */
 
-/** Selo do número de WhatsApp da conversa (ZC-37): as respostas saem por ele. */
+/**
+ * Selo do número de WhatsApp da conversa (ZC-37): as respostas saem por ele. ZC-47: número da Meta (`canal: meta`) ou
+ * instância de WhatsApp Web (`canal: web`, com a conexão do celular; sem janela de 24 h nem templates).
+ */
 export interface ConversationNumberDto {
     id: string
     titulo: string
+    /** Meta: nome verificado; WhatsApp Web: nome do perfil conectado. */
     nomeVerificado: string | null
     exibicao: string | null
     situacao: WhatsAppNumberStatus | null
     ativo: boolean
     removido: boolean
+    /** `null` só quando o número foi removido e a origem não é mais conhecida. */
+    canal: WhatsAppChannel | null
+    /** Só WhatsApp Web: o celular está conectado agora. */
+    conectada: boolean | null
 }
 
 export interface ConversationListItemDto {
@@ -102,6 +111,8 @@ export interface MessageDto {
     autorNome: string | null
     /** Perfil de quem enviou, quando o balão deve mostrá-lo ("Nome · Perfil"). */
     autorPerfil?: string | null
+    /** WhatsApp Web (ZC-47): enviada direto pelo celular, fora do CRM (marca "Enviada pelo celular"). */
+    enviadaPeloCelular?: boolean
     tipo: MessageType
     conteudo: MessageContent
     status: MessageStatus
@@ -210,7 +221,8 @@ export interface StartContactDto {
         janelaExpiraEm: string | null
     } | null
     habilitado: boolean
-    acao: "abrir_conversa" | "template" | "bloqueado"
+    /** `iniciar` (ZC-47): WhatsApp Web sem conversa — abre direto, sem template. */
+    acao: "abrir_conversa" | "template" | "iniciar" | "bloqueado"
     motivo: string | null
 }
 

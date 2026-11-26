@@ -17,6 +17,7 @@ const chain = (value: unknown) => {
   return query
 }
 
+vi.mock('@/lib/db/models/WhatsAppWebInstance', async () => (await import('../../helpers/whatsapp-web')).noWebInstancesMock())
 vi.mock('@/features/whatsapp/costs/spend-guard', () => ({ assertSpendAllows: vi.fn(async () => undefined), checkSpendGuard: vi.fn(async () => ({ allowed: true })) }))
 vi.mock('@/features/clients/services/client-contact', () => ({ touchClientContact: vi.fn(async () => undefined) }))
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), warn: vi.fn() }) }))

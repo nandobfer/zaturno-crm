@@ -34,6 +34,8 @@ interface ConversationWorkspaceProps {
     /** A linha do tempo (recebe a área de soltar arquivos). */
     children: ReactNode
     attachments: ReturnType<typeof useSendAttachments>
+    /** WhatsApp Web desconectado: atalho para reconectar (só para quem gerencia as instâncias). */
+    reconnectHref?: string | null
 }
 
 /**
@@ -99,6 +101,7 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
                 recorder={recorder}
                 onVoiceSend={() => void sendVoice()}
                 replyBar={<ReplyBar replyTo={replyTo} contactName={contactName} onCancel={onCancelReply} />}
+                reconnectHref={props.reconnectHref}
             />
             <AttachmentPreviewDialog drafts={drafts} onChange={setDrafts} onAddFiles={(files) => addFiles(files)} onSend={sendDrafts} onCancel={() => setDrafts([])} />
             <ContactShareDialog open={dialog === "contact"} onOpenChange={(open) => setDialog(open ? "contact" : null)} clientId={clientId} onSend={send} />

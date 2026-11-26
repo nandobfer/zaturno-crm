@@ -12,6 +12,8 @@ import type { MediaStatus } from "@/lib/db/models/Message"
 import { Conversation } from "@/lib/db/models/Conversation"
 import { loadNumber } from "@/features/whatsapp/numbers/credentials"
 import { downloadMetaMedia } from "@/features/whatsapp/meta/media-download"
+import { findWebInstanceDoc } from "@/features/whatsapp/numbers/directory"
+import { downloadWebMedia } from "@/features/whatsapp/evolution/media-download"
 import { publishToConversation } from "./conversation-events"
 import type { MediaUploadUrlInput } from "../schemas"
 import { validateMediaFile } from "../utils/media-rules"
@@ -44,9 +46,12 @@ export async function downloadInboundMedia(message: IMessage, requestedBy?: stri
     const key = `${conversationMediaPrefix(String(message.companyId), String(message.conversationId))}in-${String(message._id)}-${safeFileName(media.fileName ?? defaultFileName(media.mediaType, mimeType))}`
     try {
         const conversation = await Conversation.findOne({ _id: message.conversationId, companyId: message.companyId }).select({ whatsappNumberId: 1 }).lean()
-        const number = await loadNumber(String(message.companyId), conversation?.whatsappNumberId ? String(conversation.whatsappNumberId) : null)
-        if (!number) return setMediaStatus(message, { "conteudo.midia.status": "falha" satisfies MediaStatus })
-        const file = await downloadMetaMedia(number, media.referenceHandle)
+        const numberId = conversation?.whatsappNumberId ? String(conversation.whatsappNumberId) : null
+        const number = await loadNumber(String(message.companyId), numberId)
+        // ZC-47: conversa de uma instância de WhatsApp Web — o arquivo vem da Evolution.
+        const instance = number ? null : await findWebInstanceDoc(String(message.companyId), numberId, { includeRemoved: true })
+        if (!number && !instance) return setMediaStatus(message, { "conteudo.midia.status": "falha" satisfies MediaStatus })
+        const file = number ? await downloadMetaMedia(number, media.referenceHandle) : await downloadWebMedia(instance!, media.referenceHandle)
         if (!file.ok) {
             log.warn({ messageId: String(message._id), gone: file.gone }, "[conversations] Falha ao obter mídia recebida")
             integrationDebug("meta").warn(`Mídia recebida indisponível (mensagem ${String(message._id)}): ${file.reason}`)

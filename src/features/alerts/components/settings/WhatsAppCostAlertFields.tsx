@@ -27,7 +27,8 @@ interface WhatsAppCostAlertFieldsProps {
  * o escopo (empresa e/ou números) e a faixa vermelha no topo. O ciclo é o mês do plano (fixo).
  */
 export function WhatsAppCostAlertFields({ control, register, errors, editable }: WhatsAppCostAlertFieldsProps) {
-    const numbers = useWhatsAppNumberOptions({ todos: true })
+    // ZC-47 (R2): instâncias de WhatsApp Web não têm custo nem limite de gasto — o escopo lista só os números da Meta.
+    const numbers = useWhatsAppNumberOptions({ todos: true, canal: "meta" })
     const configErrors = errors.tipos?.custo_whatsapp?.config
     const lockedClass = cn(!editable && "cursor-not-allowed opacity-50")
     return (

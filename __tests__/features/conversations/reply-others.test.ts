@@ -38,6 +38,7 @@ function inScope(filter: unknown, doc: Record<string, unknown>): boolean {
 }
 
 // Guarda real de gasto (ZC-45); só o estado dos limites é dublado.
+vi.mock('@/lib/db/models/WhatsAppWebInstance', async () => (await import('../../helpers/whatsapp-web')).noWebInstancesMock())
 vi.mock('@/features/whatsapp/costs/spend-status', () => ({ spendDecisionState: mocks.spendState }))
 vi.mock('@/features/clients/services/client-contact', () => ({ touchClientContact: vi.fn(async () => undefined) }))
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), logger: { warn: vi.fn(), info: vi.fn() }, loggerFor: () => ({ info: vi.fn(), warn: vi.fn() }) }))

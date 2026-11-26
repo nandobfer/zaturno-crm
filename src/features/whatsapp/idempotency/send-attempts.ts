@@ -38,8 +38,10 @@ export interface BeginAttemptInput {
     correlationId?: string
     to: string
     payload: { type: string }
+    /** Meta: o Phone number ID; WhatsApp Web (ZC-47): `web:{instanceId}`. */
     phoneNumberId: string
-    wabaId: string
+    /** Só na Meta (cota de templates por WABA). */
+    wabaId: string | null
     numberId?: string
 }
 

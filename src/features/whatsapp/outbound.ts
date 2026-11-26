@@ -2,6 +2,8 @@ import { loggerFor } from "@/lib/logger"
 import { integrationDebug } from "@/lib/integrations/debug"
 import { WHATSAPP_NOT_CONFIGURED, WHATSAPP_NOT_CONFIGURED_MESSAGE, WHATSAPP_NUMBER_INACTIVE, WHATSAPP_NUMBER_INACTIVE_MESSAGE } from "./constants"
 import type { SendOrigin } from "./costs/constants"
+import type { IWhatsAppWebInstance } from "@/lib/db/models/WhatsAppWebInstance"
+import { WHATSAPP_WEB_DISCONNECTED, WHATSAPP_WEB_DISCONNECTED_MESSAGE } from "./evolution/constants"
 
 /**
  * Ponto único de envio de mensagens pelo WhatsApp (canal próprio na Meta — WhatsApp Cloud API).
@@ -18,6 +20,10 @@ import type { SendOrigin } from "./costs/constants"
  * - Limites de gasto (ZC-45): a guarda confere a origem e o tipo do envio contra a ação efetiva do número/empresa;
  *   recusado → `failed` `WHATSAPP_SPEND_LIMIT` ou `PLAN_LIMIT_REACHED` (não repetível). Reação nunca é bloqueada.
  * - Cada envio aceito pela Meta entra no registro de custos (`whatsapp_sent_messages`) com a origem.
+ * - WhatsApp Web (ZC-47): o `whatsappNumberId` pode ser uma instância (`whatsapp_web_instances`); o envio vai ao
+ *   adaptador da Evolution (`evolution/send.ts`). Instância removida → `WHATSAPP_NOT_CONFIGURED`; desativada →
+ *   `WHATSAPP_NUMBER_INACTIVE`; desconectada → `WHATSAPP_WEB_DISCONNECTED` (não repetível). R2 (dono, 25/11/2026): sem
+ *   guarda de gasto e sem registro de custos (não há custo da Meta).
  */
 
 export { WHATSAPP_NOT_CONFIGURED } from "./constants"
@@ -106,9 +112,51 @@ export type OutboundSendResult =
 const notConfigured = (): OutboundSendResult => ({ status: "failed", errorCode: WHATSAPP_NOT_CONFIGURED, errorMessage: WHATSAPP_NOT_CONFIGURED_MESSAGE, retryable: false })
 const inactive = (): OutboundSendResult => ({ status: "failed", errorCode: WHATSAPP_NUMBER_INACTIVE, errorMessage: WHATSAPP_NUMBER_INACTIVE_MESSAGE, retryable: false })
 
+const disconnected = (): OutboundSendResult => ({ status: "failed", errorCode: WHATSAPP_WEB_DISCONNECTED, errorMessage: WHATSAPP_WEB_DISCONNECTED_MESSAGE, retryable: false })
+
+/** Envio por uma instância de WhatsApp Web (mesma idempotência da Meta; sem guarda de gasto nem registro de custos, R2). */
+async function sendOutboundWeb(input: OutboundSendInput & { companyId: string; whatsappNumberId: string }, instance: IWhatsAppWebInstance): Promise<OutboundSendResult> {
+    const [{ beginAttempt, finishAttempt }, { sendViaEvolution }, { connectionStateOf }] = await Promise.all([import("./idempotency/send-attempts"), import("./evolution/send"), import("./evolution/constants")])
+    if (instance.removidaEm) return notConfigured()
+    if (instance.ativo === false) return inactive()
+    if (connectionStateOf(instance.state) !== "connected") return disconnected()
+    const to = input.to.replace(/\D/g, "")
+    const begin = await beginAttempt({
+        companyId: input.companyId,
+        idempotencyKey: input.idempotencyKey,
+        messageId: input.messageId,
+        correlationId: input.correlationId,
+        to,
+        payload: input.payload,
+        phoneNumberId: `web:${String(instance._id)}`,
+        wabaId: null,
+        numberId: String(instance._id),
+    })
+    if (begin.kind === "done") {
+        return begin.result.status === "sent"
+            ? { status: "sent", providerMessageId: begin.result.providerMessageId ?? null }
+            : { status: "failed", errorCode: begin.result.errorCode ?? "UNKNOWN", errorMessage: begin.result.errorMessage ?? "Falha no envio", retryable: begin.result.retryable ?? false }
+    }
+    if (begin.kind === "in_progress") return { status: "failed", errorCode: "REQUEST_IN_PROGRESS", errorMessage: "Este envio já está em andamento", retryable: true }
+    if (begin.kind === "conflict") return { status: "failed", errorCode: "IDEMPOTENCY_CONFLICT", errorMessage: "Chave de envio já usada com outro conteúdo", retryable: false }
+    const result = await sendViaEvolution(instance, to, input.payload)
+    if (result.status === "sent") {
+        await finishAttempt(begin.attemptId, { status: "sent", providerMessageId: result.providerMessageId }).catch((error: unknown) =>
+            loggerFor({ companyId: input.companyId }).error({ err: error, messageId: input.messageId }, "[whatsapp-web] Enviado, mas o resultado da chave não foi gravado"),
+        )
+        return { status: "sent", providerMessageId: result.providerMessageId }
+    }
+    await finishAttempt(begin.attemptId, { status: "failed", errorCode: result.errorCode, errorMessage: result.errorMessage, retryable: result.retryable })
+    loggerFor({ companyId: input.companyId }).warn({ messageId: input.messageId, code: result.errorCode, retryable: result.retryable }, "[whatsapp-web] Envio recusado")
+    return { status: "failed", errorCode: result.errorCode, errorMessage: result.errorMessage, retryable: result.retryable }
+}
+
 export async function sendOutbound(input: OutboundSendInput): Promise<OutboundSendResult> {
     if (!input.companyId || !input.whatsappNumberId) return notConfigured()
     try {
+        const { findWebInstanceDoc } = await import("./numbers/directory")
+        const instance = await findWebInstanceDoc(input.companyId, input.whatsappNumberId, { includeRemoved: true })
+        if (instance) return await sendOutboundWeb({ ...input, companyId: input.companyId, whatsappNumberId: input.whatsappNumberId }, instance)
         const [{ loadNumber, setNumberStatus }, { beginAttempt, finishAttempt }, { sendViaMeta }, { checkSpendGuard }, { recordSentMessage }] = await Promise.all([
             import("./numbers/credentials"),
             import("./idempotency/send-attempts"),

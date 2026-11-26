@@ -3,6 +3,8 @@ import { Types } from 'mongoose'
 
 const mocks = vi.hoisted(() => ({ conversation: null as Record<string, unknown> | null, numberFilter: vi.fn(), number: null as Record<string, unknown> | null, last: null as Record<string, unknown> | null, mark: vi.fn(), filter: vi.fn() }))
 
+vi.mock('@/lib/db/models/WhatsAppWebInstance', async () => (await import('../../../helpers/whatsapp-web')).noWebInstancesMock())
+vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/db/models/WhatsAppNumber', () => ({ WhatsAppNumber: { findOne: (filter: unknown) => (mocks.numberFilter(filter), { lean: async () => mocks.number }) } }))
 vi.mock('@/lib/db/models/Conversation', () => ({ Conversation: { findOne: () => ({ select: () => ({ lean: async () => mocks.conversation }) }) } }))
 vi.mock('@/lib/db/models/Message', () => ({

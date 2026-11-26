@@ -24,16 +24,23 @@ export const SETTINGS_TABS = [
 export type SettingsTab = (typeof SETTINGS_TABS)[number]["id"]
 
 /**
- * Sub-abas do WhatsApp; Templates só com número ativo e Custos (ZC-45) com número cadastrado e a chave de custos. ZC-37:
- * `numero` virou `numeros` — o caminho antigo (`/whatsapp/numero`) é sub-aba desconhecida e o `useTabRoute`
- * redireciona para a primeira, "Números da empresa".
+ * Sub-abas do WhatsApp; Templates só com número ativo e Custos (ZC-45) com número cadastrado e a chave de custos.
+ * R1 (dono, 25/11/2026, ZC-47): duas abas de canal — "Meta API" (`meta` = Números da empresa, mais `templates` e `custos`,
+ * que continuam no mesmo caminho e destacam a aba Meta API) e "WhatsApp Web" (`web`). `/whatsapp`, `/numeros` e o antigo
+ * `/numero` são sub-aba desconhecida e o `useTabRoute` redireciona para a primeira, `meta`.
  */
 export const WHATSAPP_SETTINGS_TABS = [
-    { id: "numeros", label: "Números da empresa" },
-    { id: "templates", label: "Templates" },
-    { id: "custos", label: "Custos", permissoes: ["settings.whatsapp.costs.view"] },
+    { id: "meta", label: "Meta API › Números da empresa" },
+    { id: "templates", label: "Meta API › Templates" },
+    { id: "custos", label: "Meta API › Custos", permissoes: ["settings.whatsapp.costs.view"] },
+    { id: "web", label: "WhatsApp Web" },
 ] as const satisfies readonly ScreenTab[]
 export type WhatsAppSettingsTab = (typeof WHATSAPP_SETTINGS_TABS)[number]["id"]
+
+/** Abas de canal do WhatsApp (ZC-47): a aba Meta API fica destacada em Números da empresa, Templates e Custos. */
+export type WhatsAppChannelTab = "meta" | "web"
+export const META_API_SUB_TABS = ["meta", "templates", "custos"] as const satisfies readonly WhatsAppSettingsTab[]
+export const channelTabOf = (tab: WhatsAppSettingsTab): WhatsAppChannelTab => (tab === "web" ? "web" : "meta")
 
 /** Sub-abas da Ficha do cliente; a da fonte só com fonte configurada (o rótulo na tela é o nome da fonte). */
 export const CLIENT_PROFILE_TABS = [

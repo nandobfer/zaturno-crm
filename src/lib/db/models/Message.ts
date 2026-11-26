@@ -149,6 +149,8 @@ export interface IMessage {
     autorPerfil?: string | null
     /** Enviada por quem não era o responsável da conversa naquele momento. */
     porOutro?: boolean
+    /** WhatsApp Web (ZC-47): enviada direto pelo celular (ou pelo WhatsApp Web oficial), fora do CRM. */
+    enviadaPeloCelular?: boolean
     tipo: MessageType
     conteudo: MessageContent
     status: MessageStatus
@@ -179,6 +181,7 @@ const messageSchema = new Schema<IMessage>(
         userId: { type: Schema.Types.ObjectId, ref: "User", default: null },
         autorPerfil: { type: String, default: null },
         porOutro: { type: Boolean, default: false },
+        enviadaPeloCelular: { type: Boolean, default: false },
         tipo: { type: String, enum: MESSAGE_TYPES, default: "text" },
         conteudo: { type: Schema.Types.Mixed, default: {} },
         status: { type: String, enum: MESSAGE_STATUSES, required: true },

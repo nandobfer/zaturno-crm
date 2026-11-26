@@ -13,6 +13,7 @@ export const PLAN_FEATURE_IDS = [
     "clientes",
     "filiais",
     "numeros_whatsapp",
+    "instancias_whatsapp_web",
     "cotacoes_mes",
     "campanhas_mes",
     "destinatarios_mes",
@@ -43,6 +44,15 @@ export const PLAN_FEATURES: Record<PlanFeatureId, PlanFeatureDef> = {
     clientes: { id: "clientes", kind: "total", label: "Clientes cadastrados", resource: "clientes cadastrados", min: 0, allowsUnlimited: true },
     filiais: { id: "filiais", kind: "total", label: "Filiais", resource: "filiais", min: 0, allowsUnlimited: true },
     numeros_whatsapp: { id: "numeros_whatsapp", kind: "total", label: "Números de WhatsApp ativos", resource: "números de WhatsApp ativos", min: 0, allowsUnlimited: true },
+    // ZC-47: instâncias do WhatsApp Web (Evolution API), separadas dos números da Meta; só as ativas contam.
+    instancias_whatsapp_web: {
+        id: "instancias_whatsapp_web",
+        kind: "total",
+        label: "Instâncias de WhatsApp Web",
+        resource: "instâncias de WhatsApp Web",
+        min: 0,
+        allowsUnlimited: true,
+    },
     cotacoes_mes: { id: "cotacoes_mes", kind: "mensal", label: "Cotações por mês", resource: "cotações por mês", min: 0, allowsUnlimited: true },
     campanhas_mes: { id: "campanhas_mes", kind: "mensal", label: "Campanhas por mês", resource: "campanhas por mês", min: 0, allowsUnlimited: true },
     destinatarios_mes: {
@@ -87,7 +97,7 @@ export type PlanLimitFeatureId = Exclude<PlanFeatureId, "vaga_adicional">
 /** Features por período (contador em `company_plan_usage`). */
 export type PlanPeriodFeatureId = Extract<PlanLimitFeatureId, "cotacoes_mes" | "campanhas_mes" | "destinatarios_mes" | "agente_conversas_mes" | "agente_conversas_dia">
 /** Features de total (contadas ao vivo). */
-export type PlanTotalFeatureId = Extract<PlanLimitFeatureId, "usuarios" | "clientes" | "filiais" | "numeros_whatsapp">
+export type PlanTotalFeatureId = Extract<PlanLimitFeatureId, "usuarios" | "clientes" | "filiais" | "numeros_whatsapp" | "instancias_whatsapp_web">
 /** Features de gasto em R$ (consumo calculado no ciclo, fora de `company_plan_usage`). */
 export type PlanSpendFeatureId = Extract<PlanLimitFeatureId, "gasto_whatsapp_mes">
 

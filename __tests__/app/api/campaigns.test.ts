@@ -28,6 +28,7 @@ const chain = (value: unknown) => {
   return query
 }
 
+vi.mock('@/lib/db/models/WhatsAppWebInstance', async () => (await import('../../helpers/whatsapp-web')).noWebInstancesMock())
 vi.mock('@/features/company-plan/services/plan-limits', () => planLimitsMock())
 vi.mock('@/features/whatsapp/costs/spend-status', () => ({ spendDecisionState: mocks.spendState }))
 vi.mock('@/features/campaigns/dispatch/plan-quota', () => campaignPlanQuotaMock())
@@ -44,7 +45,7 @@ vi.mock('@/features/users/services/company-members', () => ({ memberNames: vi.fn
 vi.mock('@/features/campaigns/services/audience-service', () => ({ computeAudience: mocks.audience, audienceScope: mocks.audienceScope }))
 vi.mock('@/features/campaigns/services/campaign-template-service', () => ({ assertCampaignTemplate: mocks.assertTemplate }))
 vi.mock('@/features/campaigns/services/channel-limit-service', () => ({ getChannelLimit: mocks.channelLimit }))
-vi.mock('@/features/whatsapp/numbers/credentials', () => ({ WHATSAPP_NUMBER_REQUIRED: 'WHATSAPP_NUMBER_REQUIRED', requireCompanyNumber: mocks.requireNumber }))
+vi.mock('@/features/whatsapp/numbers/credentials', () => ({ WHATSAPP_NUMBER_REQUIRED: 'WHATSAPP_NUMBER_REQUIRED', requireCompanyNumber: mocks.requireNumber, findCompanyNumberDoc: async () => null }))
 vi.mock('@/lib/db/models/Lead', () => ({ Lead: { aggregate: vi.fn(async () => []) } }))
 vi.mock('@/lib/db/models/Client', () => ({ Client: { find: () => chain([]) } }))
 vi.mock('@/lib/db/models/Offer', () => ({ Offer: { findOne: () => chain(() => mocks.offer), find: () => chain([]) } }))

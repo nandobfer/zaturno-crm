@@ -28,7 +28,29 @@ describe('selo do número da conversa (ZC-37)', () => {
     const badge = screen.getByLabelText('Número Comercial (Ativo)')
     expect(badge.textContent).toBe('Comercial')
     expect(badge.getAttribute('tabindex')).toBe('0')
-    expect(screen.getByTestId('dica').textContent).toBe('ComercialNome verificado: Acme PneusNúmero: +55 41 4000-0000Situação: Ativo')
+    // ZC-47: cabeçalho, número, nome verificado e situação (sem canal no DTO antigo, sem a linha da origem).
+    expect(screen.getByTestId('dica').textContent).toBe('ComercialNúmero: +55 41 4000-0000Nome verificado: Acme PneusSituação: Ativo')
+  })
+
+  it('ZC-47: número da Meta com o ícone de oficial e "WhatsApp oficial (Meta)"; instância com o ícone de celular, perfil e conexão', () => {
+    render(<ConversationNumberBadge numero={{ ...NUMERO, canal: 'meta', conectada: null }} />)
+    expect(document.querySelector('[data-icone]')?.getAttribute('data-icone')).toBe('oficial')
+    expect(screen.getByTestId('dica').textContent).toContain('WhatsApp oficial (Meta)')
+    expect(screen.getByTestId('dica').textContent).toContain('Situação: Ativo')
+    cleanup()
+    render(<ConversationNumberBadge numero={{ ...NUMERO, titulo: 'Loja', canal: 'web', conectada: true, nomeVerificado: 'Ana' }} />)
+    expect(document.querySelector('[data-icone]')?.getAttribute('data-icone')).toBe('celular')
+    const dica = screen.getByTestId('dica').textContent
+    expect(dica).toContain('WhatsApp Web')
+    expect(dica).toContain('Perfil: Ana')
+    expect(dica).toContain('Situação: Conectada')
+    expect(screen.getByLabelText('Número Loja (WhatsApp Web, Conectada)')).toBeTruthy()
+    cleanup()
+    render(<ConversationNumberBadge numero={{ ...NUMERO, titulo: 'Loja', canal: 'web', conectada: false }} />)
+    expect(screen.getByTestId('dica').textContent).toContain('Situação: Desconectada')
+    cleanup()
+    render(<ConversationNumberBadge numero={{ ...NUMERO, titulo: 'Loja', canal: 'web', conectada: false, removido: true }} />)
+    expect(screen.getByTestId('dica').textContent).toContain('Situação: Removido')
   })
 
   it('número desativado ou removido aparece riscado com a situação; conversa sem número diz "Sem número"', () => {

@@ -2,7 +2,7 @@
 
 import { format } from "date-fns"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
-import { Bot, Check, CheckCheck, Clock, RotateCcw } from "lucide-react"
+import { Bot, Check, CheckCheck, Clock, RotateCcw, Smartphone } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import type { MessageDto } from "../types"
@@ -123,6 +123,11 @@ export function MessageBubble(props: MessageBubbleProps) {
                                 · {message.autorPerfil}
                             </span>
                         )}
+                    </p>
+                )}
+                {out && firstOfSequence && message.enviadaPeloCelular && !sticker && (
+                    <p className="mb-0.5 flex items-center gap-1 text-[11px] font-semibold text-wa-muted" data-enviada-pelo-celular>
+                        <Smartphone className="h-3 w-3" aria-hidden /> Enviada pelo celular
                     </p>
                 )}
                 <MessageBody {...props} slug={slug} />

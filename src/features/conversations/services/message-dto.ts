@@ -45,6 +45,7 @@ export function toMessageDto(message: IMessage, names: Names = new Map(), quoted
         autor: message.autor,
         autorNome: message.userId ? (names.get(String(message.userId)) ?? null) : null,
         autorPerfil: showSenderProfile(perfilNoBalao, message) ? (message.autorPerfil ?? null) : null,
+        ...(message.enviadaPeloCelular ? { enviadaPeloCelular: true } : {}),
         tipo: message.tipo,
         conteudo: contentDto(message),
         status: message.status,

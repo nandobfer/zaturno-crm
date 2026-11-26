@@ -22,6 +22,7 @@ import { ClientStep } from "./ClientStep"
 import { ContactStep } from "./ContactStep"
 import { TemplateStep } from "./TemplateStep"
 import { useSubmitNewConversation } from "../../hooks/useSubmitNewConversation"
+import { useOpenWebConversation } from "../../hooks/useOpenWebConversation"
 
 interface NewConversationDialogProps {
     open: boolean
@@ -80,18 +81,22 @@ function NewConversationPanel({ onOpenChange, initialClient = null, initialConta
         [close, router, slug],
     )
     const submit = useSubmitNewConversation({ clientId: state.client?.id ?? "", contactId: state.contact?.id ?? "", numberId: state.numberId, onSent: openConversation })
+    // ZC-47: pelo WhatsApp Web a conversa abre direto (sem template), para o texto livre.
+    const openWeb = useOpenWebConversation(openConversation)
     const clearAutoPick = useCallback(() => setAutoPickId(null), [])
+    const { mutate: openWebMutate } = openWeb
     const pickContact = useCallback(
         (contact: StartContactDto) => {
             if (contact.acao === "abrir_conversa" && contact.conversa?.id) return openConversation(contact.conversa.id)
+            if (contact.acao === "iniciar" && state.numberId) return openWebMutate({ contactId: contact.id, numberId: state.numberId })
             if (contact.acao === "template") flow.selectContact({ id: contact.id, nome: contact.nome })
         },
-        [flow, openConversation],
+        [flow, openConversation, openWebMutate, state.numberId],
     )
 
     const step = state.step
     const stepIndex = NEW_CONVERSATION_STEPS.indexOf(step)
-    const sending = submit.isPending
+    const sending = submit.isPending || openWeb.isPending
     return (
         <>
             <Dialog open onOpenChange={onOpenChange}>

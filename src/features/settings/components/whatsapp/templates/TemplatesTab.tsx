@@ -27,7 +27,7 @@ export function templateFormHref(slug: string, templateId?: string, numberId?: s
 
 /** Volta do formulário: Configurações › WhatsApp › Templates (com o número escolhido) ou › Números da empresa. */
 export const templatesTabHref = (slug: string, numberId?: string | null, returnTo: TemplatesReturnTo = "templates") =>
-    returnTo === "numeros" ? `/${slug}/configuracoes/whatsapp/numeros` : `/${slug}/configuracoes/whatsapp/templates${numberId ? `?numero=${encodeURIComponent(numberId)}` : ""}`
+    returnTo === "numeros" ? `/${slug}/configuracoes/whatsapp/meta` : `/${slug}/configuracoes/whatsapp/templates${numberId ? `?numero=${encodeURIComponent(numberId)}` : ""}`
 
 /** Filtros na URL (sub-aba Templates) ou só no estado (modal "Ver detalhes" de um número). */
 function useTemplateFilters(local: boolean): [TemplateListFilters, (values: TemplateListFilters) => void, () => void] {

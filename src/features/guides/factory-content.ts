@@ -91,7 +91,7 @@ export const FACTORY_GUIDES: readonly FactoryGuide[] = [
                     pularSemAlvo: false,
                     acoes: [
                         { rotulo: "Cadastrar produtos", destino: "/{empresa}/produtos", complemento: "" },
-                        { rotulo: "Conectar o WhatsApp", destino: "/{empresa}/configuracoes/whatsapp/numeros", complemento: "" },
+                        { rotulo: "Conectar o WhatsApp", destino: "/{empresa}/configuracoes/whatsapp/meta", complemento: "" },
                         { rotulo: "Configurar o agente", destino: "/{empresa}/configuracoes/agente/geral", complemento: "" },
                     ],
                 },

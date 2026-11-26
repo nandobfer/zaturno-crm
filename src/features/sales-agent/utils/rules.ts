@@ -36,9 +36,15 @@ export interface EligibilityInput {
     agentStages?: readonly string[]
     /** Situação do agente na conversa: `passada` = aguardando o vendedor. */
     agentStatus: "atendendo" | "passada" | null
+    /**
+     * WhatsApp Web (ZC-47, R4 "Pausar por um tempo"): alguém respondeu pelo celular e o agente fica sem responder
+     * nesta conversa até esta data.
+     */
+    pausedUntil?: Date | null
+    now?: Date
 }
 
-export type EligibilityResult = { eligible: true } | { eligible: false; reason: "desligado" | "ia_indisponivel" | "responsavel" | "opt_out" | "etapa" | "aguardando_vendedor" }
+export type EligibilityResult = { eligible: true } | { eligible: false; reason: "desligado" | "ia_indisponivel" | "responsavel" | "opt_out" | "etapa" | "aguardando_vendedor" | "pausado" }
 
 /**
  * O agente responde só quando TODAS valem: ligado, IA disponível, conversa sem responsável, sem
@@ -51,6 +57,7 @@ export function agentEligibility(input: EligibilityInput): EligibilityResult {
     if (input.optOut) return { eligible: false, reason: "opt_out" }
     if (input.responsavelId) return { eligible: false, reason: "responsavel" }
     if (input.agentStatus === "passada") return { eligible: false, reason: "aguardando_vendedor" }
+    if (input.pausedUntil && new Date(input.pausedUntil).getTime() > (input.now ?? new Date()).getTime()) return { eligible: false, reason: "pausado" }
     if (!inAgentStage(input.leadStage, input.agentStages)) return { eligible: false, reason: "etapa" }
     return { eligible: true }
 }

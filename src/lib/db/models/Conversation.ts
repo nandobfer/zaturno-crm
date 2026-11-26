@@ -35,6 +35,8 @@ export interface IConversation {
      * `atendendo` sem `sessionId` = devolvida ao agente, esperando a mensagem do cliente.
      */
     agente?: { status: "atendendo" | "passada"; sessionId: Types.ObjectId | null; motivo: string | null; desde: Date } | null
+    /** WhatsApp Web (ZC-47, R4 "Pausar por um tempo"): o agente não responde nesta conversa até esta data. */
+    agentePausadoAte?: Date | null
     ultimaInteracaoClienteEm: Date | null
     janelaExpiraEm: Date | null
     ultimaMensagemEm: Date | null
@@ -79,6 +81,7 @@ const conversationSchema = new Schema<IConversation>(
             ),
             default: null,
         },
+        agentePausadoAte: { type: Date, default: null },
         ultimaInteracaoClienteEm: { type: Date, default: null },
         janelaExpiraEm: { type: Date, default: null },
         ultimaMensagemEm: { type: Date, default: null },

@@ -19,6 +19,9 @@ const mocks = vi.hoisted(() => ({
   spendState: vi.fn(),
 }))
 
+vi.mock('@/lib/db/models/WhatsAppWebInstance', async () => (await import('../../../helpers/whatsapp-web')).noWebInstancesMock())
+// ZC-47: a guarda de gasto confere se o número é de WhatsApp Web (sem conexão real ao banco).
+vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/features/whatsapp/costs/spend-status', () => ({ spendDecisionState: mocks.spendState }))
 vi.mock('@/features/company-plan/services/plan-limits', () => planLimitsMock())
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))

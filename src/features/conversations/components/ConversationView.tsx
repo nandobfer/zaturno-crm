@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ErrorState } from "@/components/feedback/ErrorState"
 import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
+import { whatsAppWebInstanceHref } from "@/features/whatsapp/constants"
 import { usePermissions } from "@/features/users/hooks/usePermissions"
 import { useConversation, useMarkConversationRead } from "../hooks/useConversations"
 import { useConversationRealtime } from "../hooks/useConversationRealtime"
@@ -172,6 +173,7 @@ export function ConversationView({ conversationId, onBack, onSelect, panelOpen, 
                 onCancelReply={() => setReplyTo(null)}
                 onSend={(input, citada) => send.mutate({ input, citada })}
                 attachments={attachments}
+                reconnectHref={conversation.numero?.canal === "web" && can("settings.whatsapp.edit") ? whatsAppWebInstanceHref(slug, conversation.numero.id) : null}
             >
             <MessageTimeline
                 items={timeline.items}

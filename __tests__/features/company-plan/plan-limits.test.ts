@@ -13,12 +13,14 @@ const mocks = vi.hoisted(() => ({
   usage: [] as Array<{ companyId: unknown; feature: string; inicio: Date; fim: Date; total: number }>,
   publish: vi.fn(async () => undefined),
   seats: vi.fn(async () => 0),
+  instances: vi.fn(async (_filter?: unknown, _options?: unknown) => 0),
   payments: vi.fn(async () => ({ disponivel: true, gateway: 'abacatepay', modo: 'teste' })),
 }))
 
 const sameKey = (doc: UsageDoc, filter: { companyId: Types.ObjectId; feature: string; inicio: Date }) =>
   String(doc.companyId) === String(filter.companyId) && doc.feature === filter.feature && doc.inicio.getTime() === filter.inicio.getTime()
 
+vi.mock('@/lib/db/models/WhatsAppWebInstance', () => ({ WhatsAppWebInstance: { countDocuments: mocks.instances } }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn() }) }))
 vi.mock('@/lib/db/models/User', () => ({ User: { countDocuments: mocks.users } }))
@@ -72,6 +74,7 @@ beforeEach(() => {
   mocks.clients.mockResolvedValue(0)
   mocks.branches.mockResolvedValue(0)
   mocks.seats.mockResolvedValue(0)
+  mocks.instances.mockResolvedValue(0)
   mocks.payments.mockResolvedValue({ disponivel: true, gateway: 'abacatepay', modo: 'teste' })
   mocks.plan = lua([
     { rotulo: '2 usuários', feature: 'usuarios', valor: 2 },
@@ -116,6 +119,24 @@ describe('limites de total (usuários, clientes, filiais)', () => {
     mocks.plan = lua([{ rotulo: '3 filiais', feature: 'filiais', valor: 3 }])
     await assertCanAdd(COMPANY, 'filiais')
     expect(mocks.branches).toHaveBeenCalledWith(expect.objectContaining({ ativa: true }))
+  })
+})
+
+describe('instâncias de WhatsApp Web (ZC-47)', () => {
+  it('contadas ao vivo (ativas e não removidas): o teto bloqueia criar/reativar; indicador e guarda usam a mesma contagem', async () => {
+    mocks.plan = lua([{ rotulo: '1 instância', feature: 'instancias_whatsapp_web', valor: 1 }])
+    mocks.instances.mockResolvedValue(0)
+    await expect(assertCanAdd(COMPANY, 'instancias_whatsapp_web')).resolves.toBeUndefined()
+    expect(mocks.instances.mock.calls[0]![0]).toEqual({ companyId: new Types.ObjectId(COMPANY), ativo: true, removidaEm: null })
+    mocks.instances.mockResolvedValue(1)
+    await expect(assertCanAdd(COMPANY, 'instancias_whatsapp_web')).rejects.toMatchObject({ status: 409, code: 'PLAN_LIMIT_REACHED' })
+    expect((await getTotalFeatureUsage(COMPANY, 'instancias_whatsapp_web')).item).toMatchObject({ limite: 1, usado: 1 })
+  })
+
+  it('plano sem a feature não limita', async () => {
+    mocks.instances.mockResolvedValue(40)
+    await expect(assertCanAdd(COMPANY, 'instancias_whatsapp_web')).resolves.toBeUndefined()
+    expect((await getTotalFeatureUsage(COMPANY, 'instancias_whatsapp_web')).item).toMatchObject({ limite: null, usado: 40 })
   })
 })
 
@@ -217,12 +238,14 @@ describe('Meu plano', () => {
     mocks.clients.mockResolvedValue(4)
     await consumeQuota(COMPANY, [{ feature: 'cotacoes_mes', n: 2 }], { now: new Date('2026-11-10T00:00:00Z') })
     const overview = await getCompanyPlanOverview(COMPANY, new Date('2026-11-10T00:00:00Z'))
-    expect(overview.uso.map((item) => item.feature)).toEqual(['usuarios', 'clientes', 'filiais', 'numeros_whatsapp', 'cotacoes_mes', 'campanhas_mes', 'destinatarios_mes', 'agente_conversas_mes', 'agente_conversas_dia', 'gasto_whatsapp_mes'])
+    expect(overview.uso.map((item) => item.feature)).toEqual(['usuarios', 'clientes', 'filiais', 'numeros_whatsapp', 'instancias_whatsapp_web', 'cotacoes_mes', 'campanhas_mes', 'destinatarios_mes', 'agente_conversas_mes', 'agente_conversas_dia', 'gasto_whatsapp_mes'])
     // ZC-45: o gasto com WhatsApp entra no Meu plano com o consumo do ciclo em R$ (sem limite declarado = ilimitado).
     expect(overview.uso.find((item) => item.feature === 'gasto_whatsapp_mes')).toMatchObject({ limite: null, usado: 12.5, janela: { inicio: '2026-11-01T12:00:00.000Z' } })
     expect(overview.uso.find((item) => item.feature === 'clientes')).toMatchObject({ limite: 10, usado: 4, janela: null })
     expect(overview.uso.find((item) => item.feature === 'cotacoes_mes')).toMatchObject({ limite: 3, usado: 2 })
     expect(overview.uso.find((item) => item.feature === 'campanhas_mes')).toMatchObject({ limite: null, usado: 0 })
+    // ZC-47: plano sem a feature de instâncias de WhatsApp Web = sem limite (não bloqueia), contadas ao vivo.
+    expect(overview.uso.find((item) => item.feature === 'instancias_whatsapp_web')).toMatchObject({ limite: null, usado: 0, janela: null })
     expect(overview.ciclo).toEqual({ inicio: '2026-11-01T12:00:00.000Z', fim: '2026-12-01T12:00:00.000Z' })
   })
 })

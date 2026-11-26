@@ -30,6 +30,8 @@ export const PUBLIC_ROUTE_PATTERNS = [
     "/api/mcp",
     "/api/routines/(.*)",
     "/api/webhooks/meta",
+    // WhatsApp Web (ZC-47): um webhook por instância, autenticado pelo segredo da instância (id = ObjectId).
+    "/api/webhooks/whatsapp-web/[a-f0-9]{24}",
     "/api/engramind/webhook",
     "/api/webhooks/payments/abacatepay",
     "/api/openapi.json",

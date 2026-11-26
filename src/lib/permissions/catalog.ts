@@ -602,6 +602,15 @@ export const PERMISSION_TREE = [
                 ],
             },
             {
+                id: "integracao-evolution",
+                label: "Evolution API (WhatsApp Web)",
+                viewKey: "integrations.evolution.view",
+                children: [
+                    { key: "integrations.evolution.view", label: "Visualizar" },
+                    { key: "integrations.evolution.edit", label: "Editar o endereço do servidor e a chave global", sensitive: true },
+                ],
+            },
+            {
                 id: "integracao-tema",
                 label: "Tema",
                 viewKey: "integrations.tema.view",

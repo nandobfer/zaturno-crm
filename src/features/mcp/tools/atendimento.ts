@@ -25,11 +25,12 @@ export const atendimentoTools: McpToolDef[] = [
     routeTool({
         name: "whatsapp_numeros_envio_listar",
         title: "Listar números de envio do WhatsApp",
-        description: "Lista os números ativos disponíveis para uma nova conversa ou campanha, com ID, título e número de exibição, sem credenciais.",
+        description:
+            'Lista os números ativos disponíveis para uma nova conversa ou campanha, com ID, título e número de exibição, sem credenciais. Cada um traz o canal ("meta" = Meta API, "web" = WhatsApp Web), a conexão e se pode ser escolhido agora (instância de WhatsApp Web desconectada não pode). Campanhas só aceitam canal "meta": use canal=meta para elas.',
         dominio: "atendimento",
         risco: "read",
         permissoes: WHATSAPP_NUMBER_PICKER_PERMISSIONS,
-        input: z.object({}),
+        input: z.object({ canal: z.enum(["meta", "web"]).optional().describe('"meta" (campanhas) ou "web"; vazio = todos') }),
         method: "GET",
         path: "/[slug]/whatsapp-numbers",
         load: () => import("@/app/api/[slug]/whatsapp-numbers/route"),
@@ -50,7 +51,8 @@ export const atendimentoTools: McpToolDef[] = [
     routeTool({
         name: "atendimento_conversa_detalhar",
         title: "Detalhar conversa",
-        description: "Cabeçalho de uma conversa: contato, cliente vinculado, janela de 24 h do WhatsApp e responsável.",
+        description:
+            'Cabeçalho de uma conversa: contato, cliente vinculado, janela de 24 h do WhatsApp, responsável e o número da conversa (numero.canal: "meta" = Meta API, "web" = WhatsApp Web, sem janela de 24 h nem template; numero.conectada no WhatsApp Web).',
         dominio: "atendimento",
         risco: "read",
         permissoes: ["conversations.view"],
@@ -115,7 +117,7 @@ export const atendimentoTools: McpToolDef[] = [
         name: "atendimento_responder",
         title: "Responder com texto",
         description:
-            "Envia uma mensagem de TEXTO real pelo WhatsApp ao cliente na conversa (até 4096 caracteres; `responderA` cita uma mensagem). Só texto: sem anexos, mídia ou áudio. Exige a janela de 24 h aberta, que a conversa não esteja com outra pessoa (responder sem responsável assume a conversa, quando permitido) e respeita opt-out.",
+            "Envia uma mensagem de TEXTO real pelo WhatsApp ao cliente na conversa (até 4096 caracteres; `responderA` cita uma mensagem). Só texto: sem anexos, mídia ou áudio. Exige a janela de 24 h aberta (só na Meta API; no WhatsApp Web não há janela, mas a instância precisa estar conectada), que a conversa não esteja com outra pessoa (responder sem responsável assume a conversa, quando permitido) e respeita opt-out.",
         dominio: "atendimento",
         risco: "destructive",
         permissoes: ["conversations.reply"],
@@ -280,6 +282,19 @@ export const atendimentoTools: McpToolDef[] = [
         method: "POST",
         path: "/[slug]/contacts/[contactId]/conversation",
         load: () => import("@/app/api/[slug]/contacts/[contactId]/conversation/route"),
+    }),
+    routeTool({
+        name: "atendimento_abrir_conversa_whatsapp_web",
+        title: "Abrir conversa pelo WhatsApp Web",
+        description:
+            'Abre (ou cria) a conversa de um contato numa instância de WhatsApp Web (whatsappNumberId com canal "web" de whatsapp_numeros_envio_listar), sem template, e deixa a pessoa como responsável; a primeira mensagem vai por atendimento_responder. Recusa se o contato já está em atendimento com outra pessoa nessa instância, está em opt-out ou o número não é de WhatsApp Web.',
+        dominio: "atendimento",
+        risco: "write",
+        permissoes: ["conversations.reply"],
+        input: z.object({ contactId: objectIdParam("Id do contato do cliente"), whatsappNumberId: objectIdParam("Id da instância de WhatsApp Web") }),
+        method: "POST",
+        path: "/[slug]/contacts/[contactId]/conversation/open",
+        load: () => import("@/app/api/[slug]/contacts/[contactId]/conversation/open/route"),
     }),
     routeTool({
         name: "atendimento_conversa_reset_opcoes",

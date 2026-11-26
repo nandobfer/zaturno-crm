@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   sendViaMeta: vi.fn(),
   guard: vi.fn(),
   recordSent: vi.fn(),
+  webInstance: null as Record<string, unknown> | null,
+  sendViaEvolution: vi.fn(),
 }))
 
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
@@ -17,6 +19,8 @@ vi.mock('@/features/whatsapp/idempotency/send-attempts', () => ({ beginAttempt: 
 vi.mock('@/features/whatsapp/meta/send', () => ({ sendViaMeta: mocks.sendViaMeta }))
 vi.mock('@/features/whatsapp/costs/spend-guard', () => ({ checkSpendGuard: mocks.guard }))
 vi.mock('@/features/whatsapp/sent/record-sent', () => ({ recordSentMessage: mocks.recordSent }))
+vi.mock('@/features/whatsapp/numbers/directory', () => ({ findWebInstanceDoc: async () => mocks.webInstance }))
+vi.mock('@/features/whatsapp/evolution/send', () => ({ sendViaEvolution: mocks.sendViaEvolution }))
 
 import { sendOutbound, WHATSAPP_NOT_CONFIGURED } from '@/features/whatsapp/outbound'
 
@@ -32,6 +36,34 @@ beforeEach(() => {
   mocks.sendViaMeta.mockResolvedValue({ status: 'sent', providerMessageId: 'wamid.1' })
   mocks.guard.mockResolvedValue({ allowed: true })
   mocks.recordSent.mockResolvedValue(undefined)
+  mocks.webInstance = null
+  mocks.sendViaEvolution.mockResolvedValue({ status: 'sent', providerMessageId: 'WEB1' })
+})
+
+describe('ZC-47: envio por instância de WhatsApp Web', () => {
+  const WEB = { _id: 'i1', companyId: 'c1', evolutionName: 'zt_i1', ativo: true, removidaEm: null, state: 'open' }
+
+  it('R2: sem guarda de gasto e sem registro de custo; grava a chave com o id da Evolution', async () => {
+    mocks.webInstance = WEB
+    expect(await sendOutbound({ ...input, whatsappNumberId: 'i1', origem: 'campanha' as const })).toEqual({ status: 'sent', providerMessageId: 'WEB1' })
+    expect(mocks.sendViaEvolution).toHaveBeenCalledWith(WEB, '5541999990000', input.payload)
+    expect(mocks.guard).not.toHaveBeenCalled()
+    expect(mocks.recordSent).not.toHaveBeenCalled()
+    expect(mocks.sendViaMeta).not.toHaveBeenCalled()
+    expect(mocks.loadNumber).not.toHaveBeenCalled()
+    expect(mocks.finishAttempt).toHaveBeenCalledWith('att1', { status: 'sent', providerMessageId: 'WEB1' })
+  })
+
+  it('desconectada → WHATSAPP_WEB_DISCONNECTED; desativada → inativo; removida → não configurado, sem chamar a Evolution', async () => {
+    mocks.webInstance = { ...WEB, state: 'close' }
+    expect(await sendOutbound({ ...input, whatsappNumberId: 'i1' })).toEqual({ status: 'failed', errorCode: 'WHATSAPP_WEB_DISCONNECTED', errorMessage: 'A instância de WhatsApp Web está desconectada.', retryable: false })
+    mocks.webInstance = { ...WEB, ativo: false }
+    expect(await sendOutbound({ ...input, whatsappNumberId: 'i1' })).toMatchObject({ status: 'failed', errorCode: 'WHATSAPP_NUMBER_INACTIVE' })
+    mocks.webInstance = { ...WEB, removidaEm: new Date() }
+    expect(await sendOutbound({ ...input, whatsappNumberId: 'i1' })).toEqual(NOT_CONFIGURED)
+    expect(mocks.sendViaEvolution).not.toHaveBeenCalled()
+    expect(mocks.beginAttempt).not.toHaveBeenCalled()
+  })
 })
 
 describe('ZC-45: registro de custo e limite de gasto no ponto único de envio', () => {

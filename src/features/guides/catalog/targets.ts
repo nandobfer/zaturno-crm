@@ -34,8 +34,10 @@ const DASHBOARD = "/{empresa}/dashboard"
 const COMPANY_DATA = "/{empresa}/empresa"
 const FUNNEL = "/{empresa}/funil"
 const COMPANY_ROLES = "/{empresa}/perfis"
-const WHATSAPP_NUMBERS = "/{empresa}/configuracoes/whatsapp/numeros"
+// R1 (ZC-47): os números da Meta ficam na aba Meta API (`/whatsapp/meta`); WhatsApp Web em `/whatsapp/web`.
+const WHATSAPP_NUMBERS = "/{empresa}/configuracoes/whatsapp/meta"
 const WHATSAPP_COSTS = "/{empresa}/configuracoes/whatsapp/custos"
+const WHATSAPP_WEB = "/{empresa}/configuracoes/whatsapp/web"
 const CLIENTS = "/{empresa}/clientes"
 
 export function menuItemGuideId(href: string): string {
@@ -110,6 +112,10 @@ export const GUIDE_TARGETS: readonly GuideTargetDef[] = [
     { id: "whatsapp.numeros.cadastrar", rota: WHATSAPP_NUMBERS, caminho: "Configurações › WhatsApp › Números da empresa › botão Cadastrar número", permissoes: ["settings.whatsapp.edit"] },
     { id: "whatsapp.numeros.ativo", rota: WHATSAPP_NUMBERS, caminho: "Configurações › WhatsApp › Números da empresa › interruptor Ativo do número", permissoes: ["settings.whatsapp.view"] },
     { id: "whatsapp.numeros.detalhes", rota: WHATSAPP_NUMBERS, caminho: "Configurações › WhatsApp › Números da empresa › botão Ver detalhes do número", permissoes: ["settings.whatsapp.view"] },
+    { id: "whatsapp.canais", rota: WHATSAPP_NUMBERS, caminho: "Configurações › WhatsApp › abas Meta API e WhatsApp Web", permissoes: ["settings.whatsapp.view"] },
+    { id: "whatsapp.web.criar", rota: WHATSAPP_WEB, caminho: "Configurações › WhatsApp › WhatsApp Web › botão Nova instância", permissoes: ["settings.whatsapp.edit"] },
+    { id: "whatsapp.web.uso", rota: WHATSAPP_WEB, caminho: "Configurações › WhatsApp › WhatsApp Web › instâncias usadas do plano", permissoes: ["settings.whatsapp.view"] },
+    { id: "whatsapp.web.instancia", rota: WHATSAPP_WEB, caminho: "Configurações › WhatsApp › WhatsApp Web › card da instância (estado, Ativo e ações)", permissoes: ["settings.whatsapp.view"] },
     { id: "atendimento.nova-conversa.numero", rota: "/{empresa}/atendimento", caminho: "Atendimento › Nova conversa › seletor Enviar pelo número", permissoes: ["conversations.send_template"] },
     { id: "campanhas.whatsapp.numero", rota: "/{empresa}/campanhas/nova", caminho: "Nova campanha › etapa WhatsApp › seletor Número de envio", permissoes: ["campaigns.edit"] },
     // Custos do WhatsApp (ZC-45).

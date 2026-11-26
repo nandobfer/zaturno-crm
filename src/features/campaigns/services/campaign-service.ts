@@ -39,7 +39,8 @@ import { audienceScope, computeAudience, type AudienceScope } from "./audience-s
 import { assertCampaignTemplate } from "./campaign-template-service"
 import { getChannelLimit } from "./channel-limit-service"
 import { requireCompanyNumber, WHATSAPP_NUMBER_REQUIRED } from "@/features/whatsapp/numbers/credentials"
-import { WHATSAPP_NOT_CONFIGURED, WHATSAPP_NUMBER_INACTIVE } from "@/features/whatsapp/constants"
+import { CAMPAIGN_REQUIRES_META_MESSAGE, CAMPAIGN_REQUIRES_META_NUMBER, WHATSAPP_NOT_CONFIGURED, WHATSAPP_NUMBER_INACTIVE } from "@/features/whatsapp/constants"
+import { channelOfNumber } from "@/features/whatsapp/numbers/directory"
 import { campaignPeople, creatorOf, inputOf, namedSteps, offerMap, offerModeOf, plan, segmentOf, templateOf, toListItem, type ChannelLimit } from "./campaign-dto"
 
 /**
@@ -394,6 +395,10 @@ export const CAMPAIGN_NUMBER_INACTIVE_ERROR = "O número de envio da campanha es
  * único ativo; com mais de um ativo, pede a escolha na etapa WhatsApp.
  */
 export async function assertCampaignNumber(ctx: CompanyContext, campaign: Pick<ICampaign, "whatsappNumberId">): Promise<string> {
+    // ZC-47: campanhas só pela Meta API — id de instância de WhatsApp Web (tela, API, MCP ou payload manipulado) → 422.
+    if ((await channelOfNumber(String(ctx.companyId), campaignNumberId(campaign))) === "web") {
+        throw new DomainError(422, CAMPAIGN_REQUIRES_META_MESSAGE, CAMPAIGN_REQUIRES_META_NUMBER)
+    }
     try {
         return (await requireCompanyNumber(ctx.companyId, campaignNumberId(campaign))).id
     } catch (error) {
