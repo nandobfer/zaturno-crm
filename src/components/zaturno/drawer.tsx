@@ -71,7 +71,9 @@ export function Drawer({
                 exit={{ x: offscreen, transition: { duration: 0.2, ease: [0.4, 0, 1, 1] } }}
                 className={cn(
                   "fixed inset-y-0 z-modal flex w-full flex-col border-default bg-surface text-default shadow-overlay outline-none",
-                  side === "right" ? "right-0 border-l" : "left-0 border-r",
+                  // App instalado (ZC-49): cabeçalho e rodapé fora do notch e da barra de gestos.
+                  side === "right" ? "right-0 border-l safe-area-r" : "left-0 border-r safe-area-l",
+                  "safe-area-y",
                   sizeClasses[size],
                   className,
                 )}

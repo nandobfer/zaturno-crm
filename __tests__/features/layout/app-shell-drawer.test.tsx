@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 
 import React from "react"
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { framerMotionMock } from "../../helpers/framer-motion"
 
@@ -80,6 +80,15 @@ describe("AppShell — gaveta do menu e atalho (padrão Shell do DS Zaturno)", (
         expect(screen.queryByRole("dialog")).toBeNull()
         await flushFrames()
         expect(document.activeElement).toBe(screen.getByRole("button", { name: "Abrir menu" }))
+    })
+
+    it("ZC-49: no app instalado, a moldura e a gaveta do menu ficam fora do notch e da barra de gestos", () => {
+        renderShell()
+        const frame = document.getElementById("main-content")!.closest(".h-dvh")!
+        expect(frame.classList.contains("safe-area")).toBe(true)
+        fireEvent.click(screen.getByRole("button", { name: "Abrir menu" }))
+        const drawer = within(screen.getByRole("dialog", { name: "Menu principal" })).getByTestId("app-sidebar")
+        for (const name of ["safe-area-y", "safe-area-l"]) expect(drawer.classList.contains(name)).toBe(true)
     })
 
     it("fecha pelo botão \"Fechar menu\" e pelo fundo escurecido", () => {

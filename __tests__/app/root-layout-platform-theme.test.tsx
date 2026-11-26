@@ -48,7 +48,8 @@ vi.mock('@/lib/logger', () => {
 const { passthrough } = vi.hoisted(() => ({ passthrough: ({ children }: { children?: React.ReactNode }) => children }))
 vi.mock('@/app/globals.css', () => ({}))
 vi.mock('next/font/google', () => ({ Inter: () => ({ variable: 'font-inter' }), JetBrains_Mono: () => ({ variable: 'font-mono' }) }))
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }))
+const cookieJar = vi.hoisted(() => ({ themeMode: undefined as string | undefined }))
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: (name: string) => (name === 'sp-theme-mode' && cookieJar.themeMode ? { value: cookieJar.themeMode } : undefined) }) }))
 vi.mock('@/auth', () => ({ auth: async () => null }))
 vi.mock('@/lib/pusher/public-config', () => ({ getPusherPublicConfig: async () => null }))
 vi.mock('@/lib/pusher/PusherConfigBridge', () => ({ PusherConfigBridge: () => null }))
@@ -61,7 +62,7 @@ vi.mock('@/features/auth/components/AuthSessionProvider', () => ({ AuthSessionPr
 vi.mock('@/features/platform-theme/components/PlatformBrandProvider', () => ({ PlatformBrandProvider: passthrough }))
 vi.mock('@/features/platform-theme/components/PlatformThemeRealtime', () => ({ PlatformThemeRealtime: () => null }))
 
-import RootLayout from '@/app/layout'
+import RootLayout, { generateMetadata, generateViewport } from '@/app/layout'
 import { getPlatformThemeSettings, updatePlatformThemeColor } from '@/features/platform-theme/services/platform-theme-service'
 import { derivePlatformTheme, platformThemeCss } from '@/lib/platform-theme/derive'
 
@@ -72,6 +73,7 @@ async function layoutHtml() {
 }
 
 beforeEach(() => {
+  cookieJar.themeMode = undefined
   store.doc = null
   store.recordAudit.mockClear()
 })
@@ -100,6 +102,22 @@ describe('tema da plataforma: gravar → ler → layout raiz', () => {
     expect(html).toContain(`--zt-brand-bold-light: ${theme.brand.light.bold};`)
     expect(html).toContain(`--zt-brand-bold-dark: ${theme.brand.dark.bold};`)
     expect(html).toContain(platformThemeCss(theme))
+  })
+
+  it('ZC-49: a cor da barra do sistema segue o tema da pessoa (Escuro por padrão) e a primária salva, com viewport-fit=cover', async () => {
+    const factory = derivePlatformTheme(null)
+    await expect(generateViewport()).resolves.toEqual({ width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: factory.neutrals['elevation-surface-raised'].dark })
+    cookieJar.themeMode = 'light'
+    expect((await generateViewport()).themeColor).toBe(factory.neutrals['elevation-surface-raised'].light)
+    cookieJar.themeMode = 'default'
+    expect((await generateViewport()).themeColor).toBe(factory.panel.bg)
+
+    await updatePlatformThemeColor({ primaria: '#2196F3', version: 0 }, actor)
+    expect((await generateViewport()).themeColor).toBe(derivePlatformTheme('#2196F3').panel.bg)
+  })
+
+  it('ZC-49: o iOS abre em tela cheia com o nome Zaturno', async () => {
+    await expect(generateMetadata()).resolves.toMatchObject({ applicationName: 'Zaturno', appleWebApp: { capable: true, title: 'Zaturno', statusBarStyle: 'black' } })
   })
 
   it('"Voltar ao padrão" (null) tira o tema do layout raiz', async () => {

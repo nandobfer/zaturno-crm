@@ -65,7 +65,8 @@ export function AppSidebar({ scope, sections, areas = [], basePath, navLabel, co
             initial={false}
             animate={{ width: collapsed ? SIDEBAR_RAIL_WIDTH : SIDEBAR_WIDTH }}
             transition={{ duration: reduceMotion ? 0 : 0.22, ease: "easeOut" }}
-            className="crm-sidebar flex h-full shrink-0 flex-col overflow-hidden border-r border-[var(--crm-side-border)]"
+            // Gaveta do celular (fixa na borda): o fundo vai até a borda e o conteúdo fica fora do notch e da barra de gestos.
+            className={cn("crm-sidebar flex h-full shrink-0 flex-col overflow-hidden border-r border-[var(--crm-side-border)]", onClose && "safe-area-y safe-area-l")}
         >
             {onClose && (
                 <div className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--crm-side-border)] px-3">

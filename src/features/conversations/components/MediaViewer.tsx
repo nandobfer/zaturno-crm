@@ -47,7 +47,8 @@ export function MediaViewer({ conversationId, items, openId, onOpenChange, conta
         <DialogPrimitive.Root open={Boolean(current)} onOpenChange={(open) => !open && onOpenChange(null)}>
             <DialogPrimitive.Portal>
                 <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/90" />
-                <DialogPrimitive.Content className="fixed inset-0 z-50 flex flex-col outline-none" aria-describedby={undefined}>
+                {/* `safe-area` (app instalado, ZC-49): fechar, baixar e as setas ficam fora do notch e da barra de gestos. */}
+                <DialogPrimitive.Content className="fixed inset-0 z-50 flex flex-col outline-none safe-area" aria-describedby={undefined}>
                     <div className="flex items-center justify-between gap-3 px-4 py-3 text-white">
                         <div className="min-w-0">
                             <DialogPrimitive.Title className="truncate text-sm font-semibold">{current?.direcao === "entrada" ? contactName : (current?.autorNome ?? "Você")}</DialogPrimitive.Title>

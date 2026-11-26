@@ -187,6 +187,10 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   fábrica (também quando o storage falha). Não é API por token: fica em `PUBLIC_ROUTES_OUTSIDE_SPEC`.
 - **Leitura**: `getPlatformThemeState` (um `findOne` por requisição, sem o cache de 30 s; banco fora do ar → tema
   de fábrica). O layout raiz injeta o CSS do tema, entrega as URLs ao `PlatformBrandProvider` e monta o favicon.
+- **App instalável (ZC-49, `modules/pwa.md`)**: o ícone com fundo e a cor primária também alimentam o manifest
+  (`/manifest.webmanifest`), os ícones do app (`GET /api/platform-theme/pwa-icon/{192|512|maskable-512|apple-180}`,
+  pública, PNG gerado pelo sharp), a cor da barra do sistema e a página offline. Trocar o ícone ou a cor no Tema muda
+  o app instalado sem deploy. Com ícone enviado, o `apple-touch-icon` é a variante `apple-180` (PNG), não o arquivo cru.
 - **Auditoria** `TemaPlataforma` (cor antes/depois; chave do arquivo antes/depois) e log estruturado.
 - **Tempo real**: depois de gravar e auditar, `platform-theme-updated` (`{ version }`) no canal global
   `private-platform-theme` (qualquer usuário autenticado); `usePlatformThemeRealtime` (montado no layout raiz,

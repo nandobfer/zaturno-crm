@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react"
 import { usePathname } from "next/navigation"
-import { motion, useMotionValue, useReducedMotion } from "framer-motion"
+import { motion, useMotionValue, useReducedMotion, type MotionStyle } from "framer-motion"
 import { companySlugOfPath } from "@/features/users/hooks/useCurrentUser"
 import { useMediaQuery } from "@/hooks/useMediaQuery"
 import { cn } from "@/lib/utils"
-import { ASSISTANT_DEFAULT_FAB_COLOR, ASSISTANT_FAB_DRAG_THRESHOLD, ASSISTANT_FAB_KEY_STEP, ASSISTANT_FAB_MARGIN, ASSISTANT_MOBILE_MAX, isAssistantShortcut, type AssistantFabColor } from "../constants"
+import { ASSISTANT_DEFAULT_FAB_COLOR, ASSISTANT_FAB_DRAG_THRESHOLD, ASSISTANT_FAB_KEY_STEP, ASSISTANT_MOBILE_MAX, isAssistantShortcut, type AssistantFabColor } from "../constants"
 import { moveFabByKey, positionFromRect } from "../fab-position"
 import { useAssistantRealtime, useAssistantSessions, useAssistantStatus } from "../hooks/useAssistantSessions"
 import { useAssistantAppearanceRealtime } from "../hooks/useAssistantAppearanceRealtime"
@@ -28,6 +28,16 @@ import { useAssistantUi } from "./AssistantUiProvider"
 
 const FAB_VARIANTS = { rest: { scale: 1 }, hover: { scale: 1.04 }, tap: { scale: 0.96 }, drag: { scale: 1.08 } }
 const GLOW_VARIANTS = { rest: { opacity: 0 }, hover: { opacity: 0.55 }, tap: { opacity: 0.55 }, drag: { opacity: 0.85 } }
+/**
+ * App instalado (ZC-49): a posição salva (`--fab-right`/`--fab-bottom`) nunca fica a menos de `ASSISTANT_FAB_MARGIN`
+ * (16px) do notch ou da barra de gestos, e a área de arrasto respeita o mesmo limite. Fora do app instalado, os
+ * recuos valem 0 e vale a posição salva. O `max()` não soma o recuo: medir o botão depois do arrasto devolve a
+ * mesma posição, sem deslocar a cada arrasto.
+ */
+export const FAB_SAFE_POSITION_CLASS =
+    "right-[max(var(--fab-right),calc(env(safe-area-inset-right,0px)+16px))] bottom-[max(var(--fab-bottom),calc(env(safe-area-inset-bottom,0px)+16px))]"
+export const FAB_SAFE_BOUNDS_CLASS =
+    "top-[calc(env(safe-area-inset-top,0px)+16px)] right-[calc(env(safe-area-inset-right,0px)+16px)] bottom-[calc(env(safe-area-inset-bottom,0px)+16px)] left-[calc(env(safe-area-inset-left,0px)+16px)]"
 export function AssistantFab() {
     const status = useAssistantStatus()
     useAssistantAppearanceRealtime()
@@ -122,8 +132,10 @@ function AssistantFabButton({ displayName, fabColor, canConfigure, available }: 
             whileHover={reduceMotion ? undefined : "hover"}
             whileTap={reduceMotion ? undefined : "tap"}
             whileDrag={reduceMotion ? undefined : "drag"}
-            style={{ x, y, position: "fixed", right: position.right, bottom: position.bottom, touchAction: "none" }}
+            // Posição salva em variáveis; o CSS nunca deixa o botão sob o notch ou a barra de gestos do app instalado (ZC-49).
+            style={{ x, y, position: "fixed", "--fab-right": `${position.right}px`, "--fab-bottom": `${position.bottom}px`, touchAction: "none" } as MotionStyle}
             className={cn(
+                FAB_SAFE_POSITION_CLASS,
                 "z-sticky flex h-14 w-14 cursor-grab items-center justify-center rounded-full p-[2px] shadow-2xl outline-none active:cursor-grabbing",
                 ASSISTANT_FAB_RING_CLASS[fabColor],
                 "focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
@@ -163,7 +175,7 @@ function AssistantFabButton({ displayName, fabColor, canConfigure, available }: 
 
     return (
         <>
-            <div ref={boundsRef} aria-hidden className="pointer-events-none fixed" style={{ inset: ASSISTANT_FAB_MARGIN }} />
+            <div ref={boundsRef} aria-hidden className={cn("pointer-events-none fixed", FAB_SAFE_BOUNDS_CLASS)} />
             <AssistantSurface
                 open={open}
                 onOpenChange={setOpen}

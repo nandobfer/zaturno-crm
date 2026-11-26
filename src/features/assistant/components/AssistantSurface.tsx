@@ -55,7 +55,7 @@ export function AssistantSurface({ open, onOpenChange, mobile, trigger, fabPosit
                         {open && (
                             <DialogPrimitive.Portal forceMount>
                                 <DialogPrimitive.Content forceMount asChild onOpenAutoFocus={(event) => event.preventDefault()} aria-describedby={undefined}>
-                                    <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 24 }} transition={reduceMotion ? { duration: 0 } : { duration: 0.22 }} className="fixed inset-0 z-modal flex flex-col bg-popover" data-testid="assistant-panel" data-assistant-surface="">
+                                    <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 24 }} transition={reduceMotion ? { duration: 0 } : { duration: 0.22 }} className="fixed inset-0 z-modal flex flex-col bg-popover safe-area" data-testid="assistant-panel" data-assistant-surface="">
                                         <VisuallyHidden>
                                             <DialogPrimitive.Title>{displayName}</DialogPrimitive.Title>
                                         </VisuallyHidden>

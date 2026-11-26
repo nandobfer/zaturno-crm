@@ -158,7 +158,9 @@ Arquivos: `src/auth.ts` (NextAuth com configuração montada por requisição), 
   cadastro segue para ele depois de entrar (`src/lib/auth/callback-url.ts`, módulo puro). Públicas (`PUBLIC_ROUTE_PATTERNS`):
   a raiz `/` (página de apresentação, padrão exato — não abre outras rotas por prefixo), `/termos`, `/privacidade`,
   `/sign-in`, `/sign-up`, `/forgot-password`, `/api/auth/*`, `/api/platform-theme/*` (logos e favicon do Tema), `/api/entrada/*`,
-  `/api/routines/*`, `/api/webhooks/payments/abacatepay` (ZC-23), `/api/openapi.json`, `/api/docs`. O middleware só
+  `/api/routines/*`, `/api/webhooks/payments/abacatepay` (ZC-23), `/api/openapi.json`, `/api/docs`. O manifest, o
+  service worker e a página offline do app instalável (`/manifest.webmanifest`, `/sw.js`, `/offline.html`, ZC-49) abrem
+  sem sessão por ficarem fora do `matcher` (extensão), sem padrão público novo. O middleware só
   confere o JWT (`getToken`) e não importa banco nem `src/auth.ts`.
 - **Ambiente**: `AUTH_SECRET` (obrigatório) e `AUTH_TRUST_HOST=true` atrás de proxy/Docker. `AUTH_URL` fica
   **vazia**: preenchida, ela fixa todo redirecionamento (pós-login, "Sair", callback do Google) num único
