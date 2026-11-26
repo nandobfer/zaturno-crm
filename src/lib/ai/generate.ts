@@ -44,6 +44,8 @@ export interface AiGenerateRequest<TOOLS extends ToolSet = ToolSet> extends AiMo
     markFallback?: boolean
     /** Uso (feature) e empresa, para o painel de consumo. */
     usage: { feature: string; companyId?: string | null }
+    /** Tokens de cada tentativa concluída (ex.: consumo por execução do Agente Garimpeiro). */
+    onUsage?: (usage: { inputTokens: number; outputTokens: number }) => void
 }
 
 export type AiGenerateResult = { ok: true; text: string; durationMs: number; usedFallback: boolean } | { ok: false; error: string; failure: AiFailureKind; durationMs: number; usedFallback: boolean }
@@ -108,6 +110,7 @@ async function attemptGenerate<TOOLS extends ToolSet>(request: AiGenerateRequest
         const durationMs = Date.now() - startedAt
         const costUsd = prepared.readCost ? prepared.readCost(result) : null
         await recordUsage({ feature: request.usage.feature, companyId: request.usage.companyId, provider: choice.provider, model: choice.model, apiKeyId, fallback: markFallback, ok: true, error: null, durationMs, usage: result.totalUsage, costUsd })
+        request.onUsage?.({ inputTokens: result.totalUsage?.inputTokens ?? 0, outputTokens: result.totalUsage?.outputTokens ?? 0 })
         return { ok: true, value: result.text, durationMs }
     } catch (error) {
         const durationMs = Date.now() - startedAt

@@ -59,11 +59,13 @@ export async function companyHasBranches(companyId: string): Promise<boolean> {
 export async function assertClientPlacement(
     ctx: CompanyContext,
     placement: { filialId: string | null; vendedorId: string | null },
+    /** Agente Garimpeiro (ZC-50): sem filial pelo endereço (empate ou nenhuma), o cliente fica sem filial. */
+    options: { allowNoBranch?: boolean } = {},
 ): Promise<void> {
     if (placement.filialId) {
         const branch = await Branch.exists({ _id: placement.filialId, companyId: ctx.companyId, ativa: true })
         if (!branch) throw fieldDomainError(400, "Filial inexistente ou inativa nesta empresa", "INVALID_BRANCH", "filialId")
-    } else if (await companyHasBranches(ctx.companyId)) {
+    } else if (!options.allowNoBranch && (await companyHasBranches(ctx.companyId))) {
         throw new DomainError(400, "Selecione a filial do cliente", "BRANCH_REQUIRED")
     }
     if (placement.vendedorId && !(await isCompanyMember(ctx.companyId, placement.vendedorId))) {

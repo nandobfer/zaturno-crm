@@ -16,7 +16,8 @@ import { recordLeadEvent } from "./lead-access"
  * sem cliente), devolve o existente em vez de duplicar — inclusive na corrida (índice único).
  */
 
-export type LeadOrigin = "inbound" | "manual" | "importacao" | "campanha"
+/** `garimpeiro`: empresa trazida pelo Agente Garimpeiro (ZC-50), na coluna de destino configurada. */
+export type LeadOrigin = "inbound" | "manual" | "importacao" | "campanha" | "garimpeiro"
 
 export interface CreateLeadInput {
     companyId: string
@@ -31,6 +32,8 @@ export interface CreateLeadInput {
     respondeuEm?: Date | null
     /** Campanha cujo envio criou o lead (origem `campanha`). */
     campanhaOrigemId?: Types.ObjectId | string | null
+    /** Execução do Agente Garimpeiro que trouxe o lead (origem `garimpeiro`). */
+    garimpagemRunId?: Types.ObjectId | string | null
     origem: LeadOrigin
     /** Usuário que criou; `null` = sistema (entrada de mensagem). */
     userId: string | null
@@ -76,6 +79,7 @@ export async function createLead(input: CreateLeadInput): Promise<CreateLeadResu
             interesse: input.interesse ?? 0,
             respondeuEm: input.respondeuEm ?? null,
             campanhaOrigemId: oid(input.campanhaOrigemId),
+            ...(input.garimpagemRunId ? { garimpagem: { runId: oid(input.garimpagemRunId), em: now, desqualificacao: null } } : {}),
             ultimaMovimentacaoEm: now,
         })
         doc.set("_auditContext", createAuditContext(input.authId ?? input.userId))

@@ -315,9 +315,14 @@ const isDuplicateKey = (error: unknown) => typeof error === "object" && error !=
 // Erro no campo do documento (aba Geral), não só no toast (#137).
 const duplicateDocument = () => fieldDomainError(409, "Já existe um cliente com este documento nesta empresa", "DOCUMENT_TAKEN", "documento")
 
-export async function createClient(ctx: CompanyContext, input: ClientData): Promise<ClientDetailDto> {
+export async function createClient(
+    ctx: CompanyContext,
+    input: ClientData,
+    /** Agente Garimpeiro (ZC-50): cliente sem filial quando o endereço não decide; marca de cliente garimpado. */
+    options: { allowNoBranch?: boolean; garimpagem?: { runId: string; em: Date } } = {},
+): Promise<ClientDetailDto> {
     await dbConnect()
-    await assertClientPlacement(ctx, { filialId: input.filialId, vendedorId: input.vendedorId })
+    await assertClientPlacement(ctx, { filialId: input.filialId, vendedorId: input.vendedorId }, { allowNoBranch: options.allowNoBranch })
     // Sem documento não há o que colidir: vários clientes sem CNPJ/CPF convivem na empresa (ZC-43).
     if (input.documento && (await Client.exists({ companyId: ctx.companyId, documento: input.documento }))) throw duplicateDocument()
     // Limite de clientes do plano da empresa (ZC-12).
@@ -345,6 +350,7 @@ export async function createClient(ctx: CompanyContext, input: ClientData): Prom
         carteiraHistorico: [portfolioPush({ before: null, after: input.vendedorId, evento: "cadastro", porId: ctx.auth.userId, now: new Date() }).$push?.carteiraHistorico].filter(Boolean),
         busca: buildClientSearch(input),
         campos: campos ? Object.fromEntries(Object.entries(campos.set).map(([path, value]) => [path.slice("campos.".length), value])) : {},
+        ...(options.garimpagem ? { garimpagem: { runId: new Types.ObjectId(options.garimpagem.runId), em: options.garimpagem.em, barrada: null } } : {}),
     })
     client.set("_auditContext", audit)
     try {
