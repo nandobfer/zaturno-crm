@@ -7,7 +7,7 @@ import { SalesAgentKnowledgeDocument, type ISalesAgentKnowledgeDocument } from "
 import { SalesAgentKnowledgeSuggestion, type ISalesAgentKnowledgeSuggestion } from "@/lib/db/models/SalesAgentKnowledgeSuggestion"
 import { loggerFor } from "@/lib/logger"
 import { generateAi } from "@/lib/ai/generate"
-import { fallbackChoice } from "@/features/ai/schemas"
+import { fallbackChoices } from "@/features/ai/schemas"
 import { availabilityOf, loadAiFeature } from "@/features/ai/server/settings"
 import { publicProductAttributes } from "../services/catalog-service"
 import { loadSalesAgentSettings } from "../services/settings-service"
@@ -128,7 +128,7 @@ export async function analyzeKnowledgeDocument(doc: Doc, deadline: number, now: 
                 variant: settings.variant,
                 temperature: settings.temperature ?? 0,
                 maxOutputTokens: settings.maxOutputTokens,
-                fallback: fallbackChoice(settings.fallback),
+                fallbacks: fallbackChoices(settings.fallbacks),
                 instructions: settings.instructions,
                 prompt: extractionPrompt(ctx, window),
                 timeoutMs: settings.timeoutSeconds * 1000,

@@ -24,6 +24,7 @@ import { agentBrainSettings, agentJevPort } from '@/features/sales-agent/service
 import { DEFAULT_SALES_AGENT_FEATURE, DEFAULT_SUMMARY_FEATURE, DEFAULT_GARIMPEIRO_WEIGHTS_FEATURE } from '@/features/ai/schemas'
 
 const reserva = { provider: 'anthropic' as const, model: 'claude-sonnet', variant: null }
+const segunda = { provider: 'vercel-gateway' as const, model: 'openai/gpt-5', variant: 'high' }
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -31,40 +32,40 @@ beforeEach(() => {
 })
 
 describe('Resumo', () => {
-  it('summarizeLine repassa o fallback salvo', async () => {
-    mocks.settings = { ...DEFAULT_SUMMARY_FEATURE, enabled: true, provider: 'openai', model: 'gpt-5', fallback: reserva }
+  it('summarizeLine repassa a lista de fallbacks salva, na ordem', async () => {
+    mocks.settings = { ...DEFAULT_SUMMARY_FEATURE, enabled: true, provider: 'openai', model: 'gpt-5', fallbacks: [reserva, segunda] }
     await summarizeLine('texto longo', 80, 'c1')
-    expect(mocks.generateAi.mock.calls.map((call) => call[0].fallback)).toEqual([reserva])
+    expect(mocks.generateAi.mock.calls.map((call) => call[0].fallbacks)).toEqual([[reserva, segunda]])
   })
 
-  it('fallback incompleto não é repassado', async () => {
-    mocks.settings = { ...DEFAULT_SUMMARY_FEATURE, enabled: true, provider: 'openai', model: 'gpt-5', fallback: { provider: 'anthropic', model: null, variant: null } }
+  it('item incompleto não é repassado', async () => {
+    mocks.settings = { ...DEFAULT_SUMMARY_FEATURE, enabled: true, provider: 'openai', model: 'gpt-5', fallbacks: [{ provider: 'anthropic', model: null, variant: null }, segunda] }
     await summarizeLine('texto', 80, 'c1')
-    expect(mocks.generateAi.mock.calls[0]![0].fallback).toBeNull()
+    expect(mocks.generateAi.mock.calls[0]![0].fallbacks).toEqual([segunda])
   })
 })
 
 describe('subagentes de texto do Garimpeiro', () => {
   it('readyFeature leva o fallback e generateText o repassa ao generateAi', async () => {
-    mocks.settings = { ...DEFAULT_GARIMPEIRO_WEIGHTS_FEATURE, enabled: true, provider: 'openai', model: 'gpt-5', fallback: reserva }
+    mocks.settings = { ...DEFAULT_GARIMPEIRO_WEIGHTS_FEATURE, enabled: true, provider: 'openai', model: 'gpt-5', fallbacks: [reserva] }
     const ready = await readyFeature('garimpeiro-weights')
-    expect(ready?.fallback).toEqual(reserva)
+    expect(ready?.fallbacks).toEqual([reserva])
     await generateText('garimpeiro-weights', ready!, 'prompt', 'c1')
-    expect(mocks.generateAi).toHaveBeenCalledWith(expect.objectContaining({ provider: 'openai', fallback: reserva }))
+    expect(mocks.generateAi).toHaveBeenCalledWith(expect.objectContaining({ provider: 'openai', fallbacks: [reserva] }))
   })
 })
 
 describe('Agente Vendedor (turno real e simulador)', () => {
-  const settings = { ...DEFAULT_SALES_AGENT_FEATURE, enabled: true, provider: 'openai' as const, model: 'gpt-5', fallback: reserva, jev: { enabled: true, model: 'jev-latest', fallback: { provider: 'jev' as const, model: 'jev-preview', variant: null } } }
+  const settings = { ...DEFAULT_SALES_AGENT_FEATURE, enabled: true, provider: 'openai' as const, model: 'gpt-5', fallbacks: [reserva, segunda], jev: { enabled: true, model: 'jev-latest', fallbacks: [{ provider: 'jev' as const, model: 'jev-preview', variant: null }, { provider: 'jev' as const, model: 'jev-old', variant: null }] } }
 
-  it('o cérebro recebe o provedor de reserva', () => {
-    expect(agentBrainSettings(settings, 'c1')).toMatchObject({ provider: 'openai', model: 'gpt-5', fallback: reserva, companyId: 'c1' })
-    expect(agentBrainSettings({ ...settings, fallback: null }, 'c1').fallback).toBeNull()
+  it('o cérebro recebe a lista de provedores de reserva', () => {
+    expect(agentBrainSettings(settings, 'c1')).toMatchObject({ provider: 'openai', model: 'gpt-5', fallbacks: [reserva, segunda], companyId: 'c1' })
+    expect(agentBrainSettings({ ...settings, fallbacks: [] }, 'c1').fallbacks).toEqual([])
   })
 
-  it('a porta do JEV recebe o modelo de reserva; desligado, sem porta', () => {
+  it('a porta do JEV recebe os modelos de reserva em ordem; desligado, sem porta', () => {
     expect(agentJevPort(settings, 'c1')).not.toBeNull()
-    expect(mocks.createJevPort).toHaveBeenCalledWith({ model: 'jev-latest', fallbackModel: 'jev-preview', companyId: 'c1' })
+    expect(mocks.createJevPort).toHaveBeenCalledWith({ model: 'jev-latest', fallbackModels: ['jev-preview', 'jev-old'], companyId: 'c1' })
     expect(agentJevPort({ ...settings, jev: { ...settings.jev, enabled: false } }, 'c1')).toBeNull()
   })
 })

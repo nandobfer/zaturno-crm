@@ -26,6 +26,16 @@ describe('recordAiUsage', () => {
     expect(mocks.publish).toHaveBeenCalledWith(['private-integration-ai_jev'], 'ai-usage-recorded', { provider: 'jev' })
   })
 
+  it('grava o custo informado pelo provedor; sem custo (ou inválido) fica null, nunca zero', async () => {
+    await recordAiUsage({ ...base, provider: 'vercel-gateway', costUsd: 0.0042 })
+    expect(mocks.create).toHaveBeenLastCalledWith(expect.objectContaining({ provider: 'vercel-gateway', costUsd: 0.0042 }))
+    expect(mocks.publish).toHaveBeenLastCalledWith(['private-integration-ai_vercel_gateway'], 'ai-usage-recorded', { provider: 'vercel-gateway' })
+    await recordAiUsage({ ...base, provider: 'vercel-gateway' })
+    expect(mocks.create).toHaveBeenLastCalledWith(expect.objectContaining({ costUsd: null }))
+    await recordAiUsage({ ...base, provider: 'vercel-gateway', costUsd: Number.NaN })
+    expect(mocks.create).toHaveBeenLastCalledWith(expect.objectContaining({ costUsd: null }))
+  })
+
   it('não publica quando a gravação falha e nunca lança', async () => {
     mocks.create.mockRejectedValueOnce(new Error('mongo fora'))
     await expect(recordAiUsage({ ...base, provider: 'gemini' })).resolves.toBeUndefined()

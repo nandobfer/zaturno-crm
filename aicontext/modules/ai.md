@@ -12,14 +12,15 @@ modelos, usos (features) e consumo. Nenhuma feature fala com um provedor diretam
 - Provedores são **integrações-filhas** da `ai` no catálogo (`IntegrationDef.parent = "ai"`). A
   **lista padrão** é a mesma em todo o app, nesta ordem: **Google** (`gemini`/`ai_gemini`), **OpenAI**,
   **Anthropic**, **OpenCode Go** (`opencode-go`/`ai_opencode_go`), **DeepSeek**, **Command Code**
-  (`command-code`/`ai_command_code`) e **JEV**. A fonte é
+  (`command-code`/`ai_command_code`), **Vercel AI Gateway** (`vercel-gateway`/`ai_vercel_gateway`) e **JEV**. A fonte é
   `AI_PROVIDER_IDS`/`AI_PROVIDERS` (`providers.ts`); seletores, catálogo e testes derivam dela, sem
   lista paralela por tela. Só aparecem na aba Provedores (a lista principal de integrações esconde as
   filhas). Cada um tem o **chaveiro** (abaixo), teste de conexão (lista os modelos; o OpenCode Go e o
-  Command Code, cujas listas são públicas, antes conferem a chave com um modelo inexistente, sem gastar cota) e debug como as demais integrações.
+  Command Code, cujas listas são públicas, antes conferem a chave com um modelo inexistente, sem gastar cota; o
+  Vercel AI Gateway, pelos créditos da conta) e debug como as demais integrações.
 - O antigo **OpenCode servidor** (`opencode serve`, `ai_opencode`) saiu. A migração
   `ai-opencode-to-go` deixa os usos salvos com ele **sem provedor e desligados** (e limpa o fallback
-  que apontasse para ele), preservando instruções e limites; auditado como `UsoIA`. Também apaga o
+  que apontasse para ele: o antigo `fallback` único ou o item da lista `fallbacks`), preservando instruções e limites; auditado como `UsoIA`. Também apaga o
   documento da integração `ai_opencode` (com a senha do servidor), auditado sem os valores.
 - **OpenCode Go** (`src/lib/ai/opencode-go.ts` + `opencode-go-models.ts`, adaptados do My Tasks):
   inferência pelo gateway `https://opencode.ai/inference/go` com a chave `oc_sk_…` da assinatura.
@@ -46,6 +47,28 @@ modelos, usos (features) e consumo. Nenhuma feature fala com um provedor diretam
   informado). O Command Code não tem API de consumo documentada; as rotas `/alpha/billing/*` (não
   documentadas) não são usadas e o gráfico de uso acumulado ficou fora, por decisão do dono (24/11/2026).
   Permissões: as mesmas `integrations.ai.*` dos demais provedores, sem nó próprio.
+- **Vercel AI Gateway** (`src/lib/ai/vercel-gateway.ts` + `vercel-gateway-models.ts`, ZC-44, migrado do CRM de
+  origem): modelos de vários provedores no formato `provedor/modelo` (ex.: `anthropic/claude-sonnet-4.5`) por uma
+  única chave (chaveiro; `.env` legado `AI_GATEWAY_API_KEY`), pelo `@ai-sdk/gateway` (`createGateway({ apiKey })`,
+  com o `fetch` de debug `sdkDebugFetch`: método, URL e cabeçalhos mascarados, nunca o corpo). Para os tipos do
+  `@ai-sdk/provider` baterem, a AI SDK (`ai` e `@ai-sdk/*`) subiu junto para as versões da origem.
+  - **Modelos**: `GET https://ai-gateway.vercel.sh/v1/models`, só os `type: "language"`; grupo = provedor
+    dono (`owned_by`); variantes = valores de `reasoning_options[type=effort]` que a AI SDK aceita
+    (`none`…`xhigh`; `max` fica de fora). A lista é pública, então o **teste de conexão confere a chave
+    por `GET /v1/credits`** antes de listar (401/403 → "recusou a chave", 402 → "sem créditos", 429 → limite;
+    REST com o `signal` do teste, porque o `getCredits()` do SDK não aceita sinal). Cache genérico de 2 min.
+  - **Raciocínio**: a variante vai pela opção `reasoning` da AI SDK (como no OpenCode Go); o
+    `@ai-sdk/gateway` repassa todas as opções da chamada ao Gateway. *Pendência* (herdada da origem): conferir
+    com uma chave real que o Gateway aplica o esforço em todos os modelos; se não aplicar, tirar a variante
+    (`variantLabel: ""`) e registrar na tarefa.
+  - **Capacidades**: ferramentas, foto, áudio e arquivos ligados — quem decide se entende é o modelo
+    escolhido (modelo que não entende responde com erro do provedor e aciona o fallback). Sem modelo de
+    transcrição dedicada: na Transcrição de áudio só o modo `arquivo` (o modelo lê o arquivo de áudio).
+  - **Custo real** de cada chamada: `providerMetadata.gateway.cost` de cada etapa da geração (texto em
+    USD), somado e gravado em `costUsd` do registro de consumo (`gatewayCostOf`; ver "Consumo"), também no
+    turno do Agente Assistente (lido das etapas do stream).
+  - Sem ferramenta MCP nova: provedor, modelo, reservas e créditos ficam só na tela, por decisão do dono
+    (ZC-44), como os demais provedores.
 
 ### Chaveiro de chaves de API
 
@@ -99,10 +122,10 @@ modelos, usos (features) e consumo. Nenhuma feature fala com um provedor diretam
 
 | Camada | Arquivos |
 |---|---|
-| Provedores (puro) | `src/lib/ai/providers.ts` — capacidades `supportsTools`, `supportsImage`, `supportsAudio`, `supportsTranscription`, `supportsFiles` (lê PDF e imagem como arquivo: Google, OpenAI e Anthropic), `supportsSampling` e o rótulo da variante; `AI_TRANSCRIPTION_PROVIDER_IDS` e o catálogo fixo `AI_TRANSCRIPTION_MODELS` |
-| Clientes (servidor) | `src/lib/ai/provider-clients.ts` — catálogo de modelos pela REST de cada provedor e o `LanguageModel` da **Vercel AI SDK** (`@ai-sdk/google`, `@ai-sdk/openai`, `@ai-sdk/anthropic`, `@ai-sdk/deepseek`; OpenCode Go em `opencode-go.ts`; Command Code em `command-code.ts`), com a chave em uso do chaveiro (`api-keys.ts`) |
-| Geração | `src/lib/ai/generate.ts` — `generateAi()` (com ou sem ferramentas; laço de ferramentas com `stopWhen` e `prepareStep`), tempo-limite, `maxRetries`, **fallback** (`fallback`, `canFallback`, `onFallback`) e o registro de consumo; nunca lança (`{ ok: false, error, failure }` com mensagem pt-BR) |
-| Fallback (puro) | `src/lib/ai/fallback.ts` — `classifyAiFailure` (provedor / cancelado / resposta inválida) e `runWithAiFallback` (uma troca, mensagem combinada quando os dois falham) |
+| Provedores (puro) | `src/lib/ai/providers.ts` — capacidades `supportsTools`, `supportsImage`, `supportsAudio`, `supportsTranscription`, `supportsFiles` (lê PDF e imagem como arquivo: Google, OpenAI, Anthropic e Vercel AI Gateway), `supportsSampling`, o rótulo da variante e a origem do custo (`usageCost`: `tariff`/`reported`/`null`); `AI_TRANSCRIPTION_PROVIDER_IDS`, `AI_DEDICATED_TRANSCRIPTION_PROVIDER_IDS` e o catálogo fixo `AI_TRANSCRIPTION_MODELS` |
+| Clientes (servidor) | `src/lib/ai/provider-clients.ts` — catálogo de modelos pela REST de cada provedor e o `LanguageModel` da **Vercel AI SDK** (`@ai-sdk/google`, `@ai-sdk/openai`, `@ai-sdk/anthropic`, `@ai-sdk/deepseek`; OpenCode Go em `opencode-go.ts`; Command Code em `command-code.ts`; Vercel AI Gateway em `vercel-gateway.ts`, pelo `@ai-sdk/gateway`), com a chave em uso do chaveiro (`api-keys.ts`) |
+| Geração | `src/lib/ai/generate.ts` — `generateAi()` (com ou sem ferramentas; laço de ferramentas com `stopWhen` e `prepareStep`), tempo-limite, `maxRetries`, **fallbacks** (`fallbacks`, `canFallback`, `onFallback`) e o registro de consumo (com o custo informado pelo provedor, `PreparedModel.readCost`); nunca lança (`{ ok: false, error, failure }` com mensagem pt-BR) |
+| Fallback (puro) | `src/lib/ai/fallback.ts` — `classifyAiFailure` (provedor / cancelado / resposta inválida) e `runWithAiFallback` (percorre a lista em ordem; `allFailedMessage` quando todos falham) |
 | Transcrição | `src/lib/ai/transcribe.ts` — `transcribeAi()` em dois modos: **`dedicado`** (`experimental_transcribe` da AI SDK com `prepareTranscriptionModel`: `openai.transcription` com `language: "pt"`, `google.transcription` com `languageCodes: ["pt-BR"]`) e **`arquivo`** (`generateAi` com o áudio como parte `file`, temperatura 0, instruções fixas `TRANSCRIPTION_FILE_INSTRUCTIONS` — transcrever literalmente em pt-BR, sem resumir/traduzir/comentar, vazio sem fala — e limpeza `cleanTranscript`: espaços, prefixo "Transcrição:" e aspas em volta do texto inteiro). Tempo-limite, sem novas tentativas da SDK, consumo com `feature: "transcription"` (no modo arquivo, registrado pelo `generateAi`); nunca lança |
 | Consumo | `src/lib/ai/usage.ts` — `recordAiUsage()`, usado pela geração e pelo JEV (publica `ai-usage-recorded`); `src/lib/ai/usage-events.ts` (puro: evento, tarifa do JEV, retenção); leitura em `src/features/ai/server/usage.ts` |
 | JEV | `src/lib/ai/jev.ts` (servidor: `listJevModels`, `askJevSystemOne` → `POST /v1/systemone`, prazo padrão de **3 s** para a chamada inteira, no **429/529 uma nova tentativa** respeitando `retry-after` se couber no prazo — senão "O JEV está no limite de requisições"/"sobrecarregado" —, corpo em bytes para o debug da integração não registrar o estado da conversa), `src/lib/ai/jev-decisions.ts` (puro: tipos com instruções e critérios estruturados, entrada da ferramenta, **três faixas** `classifyNoul`) e `src/lib/ai/jev-tool.ts` (ferramenta genérica `consultar_jev`) |
@@ -110,17 +133,17 @@ modelos, usos (features) e consumo. Nenhuma feature fala com um provedor diretam
 | Usos | `src/features/ai/server/settings.ts` (`ai_feature_settings`, um documento por uso, validado pelo schema Zod do uso; auditoria `UsoIA`; evento `ai-feature-updated` no canal `private-integration-ai`) |
 | Resumo | `src/features/ai/server/summary.ts` + `src/features/ai/summary.ts` (puro) |
 | Memórias globais e da empresa | `src/features/ai/server/agent-memory-service.ts` sobre o Engramind (canais `zaturno/vendedor/global` e `zaturno/empresas/<companyId>`; ver `engramind.md`) |
-| UI | `src/features/ai/components/**` (`AiEditorForm`, `ProviderModelCard`, `ProviderModelFields` — o seletor de provedor/modelo compartilhado —, `FallbackModelSection`, `FeatureFormShell`, abas dos usos, `api-keys/*`); o card das memórias globais é o universo do agente (`AgentMemoryUniverseCard`, ver `engramind.md`) |
+| UI | `src/features/ai/components/**` (`AiEditorForm`, `ProviderModelCard`, `ProviderModelFields` — o seletor de provedor/modelo compartilhado —, `FallbackListSection`, `FeatureFormShell`, abas dos usos, `api-keys/*`); o card das memórias globais é o universo do agente (`AgentMemoryUniverseCard`, ver `engramind.md`) |
 
 ## Usos de IA
 
 | Uso | Para quê | Configuração |
 |---|---|---|
-| **Agente Atendente** (`sales-agent`) | Atende no WhatsApp (ver `sales-agent.md`) | Ligado, provedor/modelo/variante, temperatura, máximo de tokens, instruções-base do fluxo, tempo-limite (padrão 30 s), janela de agrupamento (8 s), tamanho máximo da mensagem (700), regras fixas (somente leitura), **memórias globais** |
-| **Resumo** (`summary`) | Dá acabamento à necessidade da nota de passagem (as memórias não passam mais por ele: o título vem do Redator do Engramind, ZC-2) | Ligado, provedor/modelo, instruções e tamanho máximo do resumo |
-| **Leitura de documentos** (`knowledge-reading`) | Lê os documentos da Base de conhecimento do Agente Atendente (lotes de 10 páginas do PDF e imagens, transcritos em Markdown) e extrai as sugestões de famílias, fichas e atributos (ver `sales-agent.md`, "Base de conhecimento") | Ligado, provedor (só os que leem arquivo, `supportsFiles`; os demais aparecem desabilitados com "não lê PDF nem imagem", também no fallback), modelo, variante, amostragem, instruções-base e **tempo-limite por lote** (30–300 s, padrão 120). **Sem configuração salva, segue o provedor, o modelo e o liga/desliga do Agente Atendente** quando ele lê arquivos (mesmo chaveiro); salvar a aba passa a valer a escolha própria. Indisponível: o envio de documento é recusado (409 `AI_UNAVAILABLE`) |
-| **Agente Assistente** (`assistant`, aba `assistente`) | Assistente conversacional do FAB (ver `assistant.md`) | Ligado (nasce desligado), **nome de exibição** (padrão "Agente Titania"), **avatar das respostas** (`avatar`: tamanho, marca, espaçamentos, fundo/contorno e opacidade — regras em `assistant.md`, "Avatar das respostas"), provedor/modelo/variante/amostragem/reserva (só com ferramentas), modelo do título, instruções, ferramentas desligadas e ajustes de confirmação; seções Ferramentas, MCPs, Skills e Memórias |
-| **Transcrição de áudio** (`transcription`) | Transcreve, em português, os áudios recebidos no Atendimento (ver `conversations.md`); é o texto que o Agente Atendente lê | Ligado, provedor (**OpenAI** e **Gemini**; os demais aparecem desabilitados com "não transcreve áudio"), modelo, `modo` (definido pelo grupo do modelo), tempo-limite por tentativa (10–120 s, padrão 60) e idioma fixo pt-BR (só leitura). Sem amostragem nem variante |
+| **Agente Atendente** (`sales-agent`) | Atende no WhatsApp (ver `sales-agent.md`) | Ligado, provedor/modelo/variante, temperatura, máximo de tokens, lista de reservas (`fallbacks`, só com ferramentas), instruções-base do fluxo, tempo-limite (padrão 30 s), janela de agrupamento (8 s), tamanho máximo da mensagem (700), regras fixas (somente leitura), **memórias globais** |
+| **Resumo** (`summary`) | Dá acabamento à necessidade da nota de passagem (as memórias não passam mais por ele: o título vem do Redator do Engramind, ZC-2) | Ligado, provedor/modelo, lista de reservas (`fallbacks`), instruções e tamanho máximo do resumo |
+| **Leitura de documentos** (`knowledge-reading`) | Lê os documentos da Base de conhecimento do Agente Atendente (lotes de 10 páginas do PDF e imagens, transcritos em Markdown) e extrai as sugestões de famílias, fichas e atributos (ver `sales-agent.md`, "Base de conhecimento") | Ligado, provedor (só os que leem arquivo, `supportsFiles`; os demais aparecem desabilitados com "não lê PDF nem imagem", também nos fallbacks), modelo, variante, amostragem, lista de reservas (`fallbacks`), instruções-base e **tempo-limite por lote** (30–300 s, padrão 120). **Sem configuração salva, segue o provedor, o modelo e o liga/desliga do Agente Atendente** quando ele lê arquivos (mesmo chaveiro); salvar a aba passa a valer a escolha própria. Indisponível: o envio de documento é recusado (409 `AI_UNAVAILABLE`) |
+| **Agente Assistente** (`assistant`, aba `assistente`) | Assistente conversacional do FAB (ver `assistant.md`) | Ligado (nasce desligado), **nome de exibição** (padrão "Agente Titania"), **avatar das respostas** (`avatar`: tamanho, marca, espaçamentos, fundo/contorno e opacidade — regras em `assistant.md`, "Avatar das respostas"), provedor/modelo/variante/amostragem/lista de reservas (`fallbacks`, só com ferramentas), modelo do título, instruções, ferramentas desligadas e ajustes de confirmação; seções Ferramentas, MCPs, Skills e Memórias |
+| **Transcrição de áudio** (`transcription`) | Transcreve, em português, os áudios recebidos no Atendimento (ver `conversations.md`); é o texto que o Agente Atendente lê | Ligado, provedor (**OpenAI**, **Gemini** e **Vercel AI Gateway**; os demais aparecem desabilitados com "não transcreve áudio"), modelo, `modo` (definido pelo grupo do modelo), lista de reservas (`fallbacks`, cada item com o próprio `modo`), tempo-limite por tentativa (10–120 s, padrão 60) e idioma fixo pt-BR (só leitura). Sem amostragem nem variante |
 
 - O Agente Atendente só aceita provedor que execute as ferramentas do CRM (`supportsTools`);
   provedor sem a capacidade aparece desabilitado com o motivo. Áudio com transcrição vai ao agente como texto, com
@@ -130,7 +153,8 @@ modelos, usos (features) e consumo. Nenhuma feature fala com um provedor diretam
 - **Modos** (`transcriptionModesOf` em `providers.ts`): `dedicado` = modelo de transcrição do
   catálogo fixo `AI_TRANSCRIPTION_MODELS` (`gpt-4o-mini-transcribe`, `gpt-4o-transcribe`,
   `whisper-1`, `gemini-3.5-transcribe`), para provedores com `supportsTranscription`; `arquivo` =
-  modelo comum que ouve áudio (`supportsAudio`), recebendo o arquivo. Hoje o **Gemini** tem os dois
+  modelo comum que ouve áudio (`supportsAudio`), recebendo o arquivo. Hoje o **Gemini** tem os dois,
+  o **Vercel AI Gateway** só o `arquivo` (`AI_DEDICATED_TRANSCRIPTION_PROVIDER_IDS` = Gemini e OpenAI)
   e a **OpenAI** só o dedicado (`gpt-4o-audio-preview` fica de fora: ligar `supportsAudio` na OpenAI
   também mandaria áudio do Agente Atendente a ela). O schema valida: `dedicado` exige modelo do
   catálogo do provedor; `arquivo` exige provedor que ouve áudio ("… não ouve áudio: escolha um modelo
@@ -151,34 +175,53 @@ modelos, usos (features) e consumo. Nenhuma feature fala com um provedor diretam
   servem ao uso ficam desabilitados com o motivo), busca de modelo (`ModelPicker`) e variante. É o
   mesmo no principal, no fallback, na transcrição e nas Decisões com o JEV (só JEV, sem abas).
 
-### Fallback de provedor/modelo
+### Fallbacks de provedor/modelo (lista)
 
-- Cada seletor tem **um** provedor/modelo de reserva opcional (`fallback: { provider, model, variant }
-  | null`; na transcrição com o próprio `modo`; nas Decisões com o JEV, outro modelo do JEV). Na tela,
-  o interruptor "Usar um provedor de reserva (fallback)" revela, com animação, o mesmo seletor e o
-  mesmo filtro do principal (`FallbackModelSection`). O schema exige provedor e modelo com ele ligado,
-  recusa repetir o principal ("Igual ao provedor e modelo principais") e, no Agente Atendente, exige
-  provedor que execute as ferramentas. Configuração salva antes do fallback carrega sem fallback
-  (`withFallbackDefaults`), sem voltar ao padrão.
-- **Quando troca**: toda falha do provedor no principal — credencial recusada, provedor não
+- Cada seletor tem uma **lista ordenada e sem limite** de provedores/modelos de reserva (`fallbacks:
+  [{ provider, model, variant }]`, nasce vazia; na transcrição cada item tem o próprio `modo`; nas
+  Decisões com o JEV, outros modelos do JEV). Vale para todos os usos com provedor/modelo (Agente
+  Atendente, Agente Assistente, Resumo, subagentes do Garimpeiro, Transcrição de áudio, Leitura de documentos e
+  Decisões com o JEV). Migrado do CRM de origem na ZC-44.
+- **Tela** (`FallbackListSection`): título "Provedores de reserva (fallback)" ("Modelos de reserva" no
+  JEV) com a explicação; cada item é um cartão tracejado "1º fallback", "2º fallback"… com o MESMO
+  seletor e o mesmo filtro do principal (`ProviderModelFields`) e o botão de remover ("Remover 2º
+  fallback"); "Adicionar fallback" inclui um item vazio no fim e leva o foco a ele; remover devolve o
+  foco ao botão. Lista vazia mostra "Sem fallback: se o principal falhar, o uso falha.". Itens entram e
+  saem com Framer Motion (altura e opacidade; só opacidade com movimento reduzido), com chaves estáveis
+  (`useStableKeys`) para animar a saída do item removido. Somente leitura: sem adicionar nem remover. A
+  ordem da lista é a ordem das tentativas (sem reordenar por arrastar, como na origem).
+- **Validação** (`checkFallbacks`, erros no índice do item, `fallbacks.{i}.provider`/`.model`): cada
+  item exige provedor e modelo, não repete o principal ("Igual ao provedor e modelo principais") nem
+  outro item ("Repetido na lista de fallbacks"), e o provedor atende o que o uso exige (ferramentas no
+  Agente Atendente e no Agente Assistente, arquivos na Leitura de documentos, modo de transcrição).
+- **Configurações antigas**: o antigo `fallback` (objeto) vira lista de um item; `null` ou ausente, lista
+  vazia (`withFallbackList` na leitura e na gravação, também em `jev`). Nada se perde. A migração
+  `ai-fallback-list` regrava os documentos de `ai_feature_settings` no formato novo (idempotente).
+- **Quando troca**: toda falha do provedor na tentativa anterior — credencial recusada, provedor não
   configurado (sem chave em uso), limite/cota (429), erro do servidor, rede e tempo-limite
-  (`classifyAiFailure`, pela classe/nome do erro e pelo sinal de cancelamento). **Não troca** no
-  cancelamento por quem chamou nem em resposta inválida (o provedor respondeu, mas sem resultado
-  utilizável: JSON inválido, ferramenta inexistente, "O JEV não devolveu respostas"). Uma única
-  tentativa com o fallback, com o **próprio tempo-limite** do uso (no pior caso o Agente Atendente leva
-  até 2× o tempo-limite). Sem fallback, a mensagem original é mantida; se o fallback também falhar:
-  "{Fallback} (reserva) falhou: … O principal ({Principal}) também falhou: …".
-- **Agente Atendente**: o fallback refaz o turno do zero **só se nenhuma ferramenta com efeito rodou**
-  (criar/atualizar/remover memória do contato, pedido de cotação); leituras (busca, preço, estoque)
-  não impedem. A decisão da primeira tentativa é descartada. Anexos que o provedor de reserva não lê
-  (imagem/áudio) viram o texto "(anexo não lido pelo modelo de reserva)".
-- **Produtos afins do Garimpeiro**: o fallback pode ser do outro tipo (texto ↔ JEV)
+  (`classifyAiFailure`, pela classe/nome do erro e pelo sinal de cancelamento). O 1º item é tentado; se
+  falhar, o 2º, e assim até a lista acabar. **Não troca** no cancelamento por quem chamou nem em
+  resposta inválida (o provedor respondeu, mas sem resultado utilizável: JSON inválido, ferramenta
+  inexistente, "O JEV não devolveu respostas") — em qualquer tentativa, isso encerra a cadeia. Itens
+  iguais a uma tentativa anterior são pulados. Cada tentativa tem o **próprio tempo-limite** do uso:
+  no pior caso o uso leva (1 + N) × o tempo-limite (o texto de ajuda avisa).
+- **Mensagens**: sem fallback, a mensagem original é mantida; se todos falharem, `allFailedMessage`:
+  "Todos os provedores falharam. OpenAI (principal): …; Anthropic (1º fallback): …; Google (2º
+  fallback): …".
+- **Agente Atendente**: cada fallback refaz o turno do zero **só se nenhuma ferramenta com efeito rodou**
+  (criar/atualizar/remover memória do contato, pedido de cotação; conferido antes de cada troca);
+  leituras (busca, preço, estoque) não impedem. A decisão da tentativa anterior é descartada. Anexos
+  que o provedor de reserva não lê (imagem/áudio) viram o texto "(anexo não lido pelo modelo de reserva)".
+- **Agente Assistente**: as reservas que executam ferramentas entram na ordem da lista (as demais e as
+  repetidas ficam de fora) e só assumem antes de qualquer texto ou ferramenta emitidos (ver `assistant.md`).
+- **Produtos afins do Garimpeiro**: cada fallback pode ser do outro tipo (texto ↔ JEV)
   (`chooseAffinities`).
-- **Disponibilidade**: com o principal indisponível e o fallback utilizável, o uso fica disponível e o
-  motivo do principal aparece com "(usando o provedor de reserva)".
-- A troca vai ao log (aviso) e ao consumo (`fallback: true`); não há aviso no Atendimento.
+- **Disponibilidade**: com o principal indisponível e algum item da lista utilizável, o uso fica
+  disponível e o motivo do principal aparece com "(usando o provedor de reserva)".
+- Cada troca vai ao log (aviso, com a posição) e ao consumo (`fallback: true`); não há aviso no
+  Atendimento.
 
-- O Agente Atendente tem ainda o card **Decisões com o JEV** (`jev: { enabled, model, fallback }`, padrão
+- O Agente Atendente tem ainda o card **Decisões com o JEV** (`jev: { enabled, model, fallbacks }`, padrão
   desligado; ligado exige o modelo). Ligar sem o provedor JEV configurado responde **409
   `JEV_NOT_CONFIGURED`** (o interruptor também fica desabilitado, com aviso e link para o
   provedor). O JEV decide só quando está seguro (três faixas; ver `sales-agent.md`). Desligado,
@@ -277,8 +320,8 @@ configurações das empresas).
 ## Consumo
 
 `ai_usage_logs`: uso, empresa (quando houver), provedor, modelo, **chave usada** (`apiKeyId`; `null`
-= chave do `.env` ou registro anterior ao chaveiro), **tentativa do fallback** (`fallback`), tokens,
-duração e erro (índice `provider + apiKeyId + createdAt`, migração `ai-usage-key-index`). **Nunca**
+= chave do `.env` ou registro anterior ao chaveiro), **tentativa de fallback** (`fallback`), tokens,
+**custo informado pelo provedor** (`costUsd`, só o Vercel AI Gateway; `null` = não informado), duração e erro (índice `provider + apiKeyId + createdAt`, migração `ai-usage-key-index`). **Nunca**
 guarda o conteúdo enviado ao modelo nem a resposta. Expira em 180 dias. Cada chamada ao JEV gera
 uma linha com `provider: "jev"` e a versão que respondeu (nova tentativa no 429/529 incluída na
 mesma linha).
@@ -309,10 +352,26 @@ mesma linha).
   `summarizeAiUsage`), módulo puro em `src/features/ai/usage.ts`. É dado GLOBAL da integração
   (soma de todas as empresas), como as demais telas de integração.
 - **Métrica desconhecida não vira zero**: se nenhum registro do grupo informou a métrica, ela é
-  `null` ("Não informado"/"—"); registros sem tokens geram a nota "Totais parciais".
-- **Custo**: não é gravado. Só o JEV tem tarifa conhecida (`JEV_INPUT_PRICE_PER_MILLION_USD` =
-  US$ 0,042 por milhão de tokens de entrada; saída gratuita), aplicada na leitura; nos demais
-  provedores o custo aparece como não informado.
+  `null` ("Não informado"/"—"); registros sem tokens geram a nota "Totais parciais" (e, nos provedores
+  com custo, "e N sem custo").
+- **Custo** (`AiProviderDef.usageCost`, `costExpression`):
+  - `tariff` (**JEV**): tarifa conhecida (`JEV_INPUT_PRICE_PER_MILLION_USD` = US$ 0,042 por milhão de
+    tokens de entrada; saída gratuita), aplicada na leitura. Texto: "Entrada: US$ 0,042…".
+  - `reported` (**Vercel AI Gateway**): o valor cobrado que o próprio Gateway informa em cada chamada
+    (preço real do modelo usado, sem tabela no código), gravado em `costUsd`. Várias etapas na mesma
+    chamada (laço de ferramentas) são somadas; **uma etapa sem custo deixa o registro inteiro sem
+    custo** (nunca zero, nunca subestimado), contado nos totais parciais. BYOK informa `"0"` (custo
+    conhecido). Falha não grava custo. Texto: "Custo informado pelo Vercel AI Gateway em cada chamada
+    (preço real do modelo usado)."
+  - demais provedores (inclusive Command Code e OpenCode Go): custo não informado ("O provedor não informa
+    custo: só os tokens são medidos.").
+- **Créditos da conta** (só o Vercel AI Gateway, `AiCreditsSummary` no topo da aba): "Saldo de créditos
+  (USD)" e "Total já usado na conta (USD)", lidos na hora pela chave em uso (`GET /v1/credits`, com o
+  `signal` da requisição), por `GET /api/ai/providers/{provider}/credits` (sessão + `integrations.ai.view`,
+  rota interna, fora do OpenAPI; 404 para os outros provedores, 502 `AI_PROVIDER_ERROR` com a mensagem do
+  provedor). Carregamento em skeleton e falha num aviso próprio com "Tentar novamente", sem derrubar o resto
+  da aba; a chave da consulta (`useAiProviderCredits`) fica sob a do consumo, então cada uso registrado (tempo
+  real) também relê o saldo.
 - **Tempo real**: depois de gravar, `recordAiUsage` publica `ai-usage-recorded` (`{ provider }`) no
   canal privado global da integração do provedor (`private-integration-ai_jev`…, autorizado por
   `integrations.ai.view`). O `useAiUsage` invalida a consulta no evento e ao (re)assinar o canal.

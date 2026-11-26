@@ -13,6 +13,12 @@ vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(
 vi.mock('@/lib/integrations/debug', () => ({
   integrationDebug: () => ({ request: vi.fn(), response: vi.fn(), error: vi.fn() }),
   debugFetch: (_debug: unknown, _label: string, url: string, init: RequestInit) => mocks.fetch(url, init),
+  sdkDebugFetch: (_debug: unknown, _label: string, setHeaders?: (headers: Headers) => void) => async (input: string | URL | Request, init?: RequestInit) => {
+    const headers = new Headers(init?.headers)
+    setHeaders?.(headers)
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+    return mocks.fetch(url, { ...init, headers })
+  },
 }))
 vi.mock('@ai-sdk/openai', () => ({ createOpenAI: mocks.createOpenAI }))
 vi.mock('@ai-sdk/anthropic', () => ({ createAnthropic: mocks.createAnthropic }))

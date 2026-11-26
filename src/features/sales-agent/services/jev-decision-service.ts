@@ -7,8 +7,9 @@ import { buildJevTurnQuestions, buildJevTurnState, hasJudgeableText, parseJevTur
 /**
  * Decisões com o JEV do uso "Agente Vendedor": `null` quando desligadas (ou sem modelo).
  */
-export function jevSettingsOf(settings: { jev?: JevDecisionSettings }): { model: string; fallbackModel: string | null } | null {
-    return settings.jev?.enabled && settings.jev.model ? { model: settings.jev.model, fallbackModel: settings.jev.fallback?.model ?? null } : null
+export function jevSettingsOf(settings: { jev?: JevDecisionSettings }): { model: string; fallbackModels: string[] } | null {
+    if (!settings.jev?.enabled || !settings.jev.model) return null
+    return { model: settings.jev.model, fallbackModels: (settings.jev.fallbacks ?? []).flatMap((item) => (item.model ? [item.model] : [])) }
 }
 
 /**
@@ -16,14 +17,14 @@ export function jevSettingsOf(settings: { jev?: JevDecisionSettings }): { model:
  * com todas as perguntas (prazo padrão de 3 s). Nunca lança — falha vira `{ ok: false }` e vale a
  * decisão do modelo. A versão que respondeu (`model`) vai ao veredito.
  */
-export function createJevDecisionPort(settings: { model: string; fallbackModel?: string | null; companyId: string | null; feature?: string }): DecisionPort {
+export function createJevDecisionPort(settings: { model: string; fallbackModels?: readonly string[] | null; companyId: string | null; feature?: string }): DecisionPort {
     return {
         async decideTurn(request) {
             if (!hasJudgeableText(request)) return { ok: "skipped" }
             try {
                 const response = await askJevSystemOne({
                     model: settings.model,
-                    fallbackModel: settings.fallbackModel ?? null,
+                    fallbackModels: settings.fallbackModels ?? [],
                     state: buildJevTurnState(request),
                     questions: buildJevTurnQuestions(request.context),
                     usage: { feature: settings.feature ?? "sales-agent", companyId: settings.companyId },

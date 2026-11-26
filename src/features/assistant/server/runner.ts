@@ -6,13 +6,13 @@ import { getAuthContext, findActiveCompanyBySlug } from "@/lib/auth/server"
 import { runWithAgentPrincipal } from "@/lib/auth/token-principal-store"
 import { recordAiUsage } from "@/lib/ai/usage"
 import { getAiProvider } from "@/lib/ai/providers"
-import { classifyAiFailure, type AiModelChoice } from "@/lib/ai/fallback"
+import { classifyAiFailure, sameModelChoice, type AiModelChoice } from "@/lib/ai/fallback"
 import { loggerFor } from "@/lib/logger"
 import { toolJsonSchema } from "@/features/mcp/tool-json-schema"
 import { maskSecrets } from "@/features/mcp/tools/define"
 import { AssistantMessage, AssistantSession, type IAssistantMessage, type IAssistantPart, type IAssistantToolPart } from "@/lib/db/models/Assistant"
 import { availabilityOf, loadAiFeature } from "@/features/ai/server/settings"
-import type { AssistantFeatureSettings } from "@/features/ai/schemas"
+import { fallbackChoices, type AssistantFeatureSettings } from "@/features/ai/schemas"
 import { ASSISTANT_ABORT_GRACE_MS, ASSISTANT_FEATURE, ASSISTANT_LANGUAGE_RULES, ASSISTANT_SCREEN_RULES, ASSISTANT_TURN_TIMEOUT_MS } from "../constants"
 import { screenContextBlock } from "@/features/guides/services/screen-highlight"
 import type { ScreenContext } from "@/features/guides/types"
@@ -257,11 +257,15 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
         const instructions = instructionsFor(settings, { personName: auth.user.nome ?? "", companyName: company?.nome ?? null, companySlug: identity.companySlug, memories: memory.block, skills: skills.catalog })
         const history = await loadHistory(state.sessionId, state.summary, request.tela)
         const choices: AiModelChoice[] = [{ provider: settings.provider!, model: settings.model!, variant: settings.variant }]
-        if (settings.fallback?.provider && settings.fallback.model && getAiProvider(settings.fallback.provider).supportsTools) choices.push({ provider: settings.fallback.provider, model: settings.fallback.model, variant: settings.fallback.variant })
+        // Reservas na ordem da lista: só as que executam ferramentas, sem repetir o principal nem outro item.
+        for (const candidate of fallbackChoices(settings.fallbacks)) {
+            if (getAiProvider(candidate.provider).supportsTools && !choices.some((choice) => sameModelChoice(choice, candidate))) choices.push(candidate)
+        }
 
         for (const [index, choice] of choices.entries()) {
             let emitted = false
             let failed: unknown = null
+            let costUsd: number | null = null
             usedModel = choice
             const attemptStart = Date.now()
             const { prepareLanguageModel } = await import("@/lib/ai/provider-clients")
@@ -321,7 +325,11 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
                                 break
                         }
                     }
-                    if (!failed && !aborted) responseMessages = (await result.responseMessages) as unknown[]
+                    if (!failed && !aborted) {
+                        responseMessages = (await result.responseMessages) as unknown[]
+                        // Custo real informado pelo provedor (Vercel AI Gateway), somado das etapas; sem custo, fica `null`.
+                        if (prepared?.readCost) costUsd = prepared.readCost({ steps: await Promise.resolve(result.steps).catch(() => undefined) })
+                    }
                 })()
                 // Parar/tempo-limite: fecha o turno depois de uma folga, mesmo que o provedor ignore o abort.
                 await Promise.race([loop, abortedAfterGrace(signal)])
@@ -344,6 +352,7 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
                 ok: !failed && !aborted,
                 error: failed ? "Falha do provedor de IA" : null,
                 durationMs,
+                costUsd,
                 ...(usage ? { usage } : {}),
             })
             if (failed) log.warn({ sessionId: identity.sessionId, provider: choice.provider, model: choice.model, err: failed instanceof Error ? failed.message : String(failed) }, "[assistant] falha no turno")

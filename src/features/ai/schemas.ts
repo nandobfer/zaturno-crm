@@ -47,32 +47,48 @@ import {
 } from "@/features/assistant/avatar"
 
 /**
- * Provedor/modelo de reserva (fallback) de um seletor: tentado uma vez quando o principal falha no
- * provedor. `null` = sem fallback. Ligado na tela, nasce vazio e exige provedor e modelo.
+ * Lista ORDENADA (sem limite) de provedores/modelos de reserva (fallbacks) de um seletor: quando o
+ * principal falha no provedor, o 1º item é tentado; se falhar, o 2º, e assim até a lista acabar.
+ * Nasce vazia. Cada item adicionado na tela nasce vazio e exige provedor e modelo.
  */
-export function fallbackSchema<const P extends readonly [string, ...string[]]>(providers: P) {
-    return z
-        .object({
-            provider: z.enum(providers, { error: "Escolha o provedor de reserva" }).nullable(),
-            model: z.string().trim().max(200).nullable(),
-            variant: z.string().trim().max(50).nullable(),
-        })
-        .nullable()
+export function fallbackItemSchema<const P extends readonly [string, ...string[]]>(providers: P) {
+    return z.object({
+        provider: z.enum(providers, { error: "Escolha o provedor de reserva" }).nullable(),
+        model: z.string().trim().max(200).nullable(),
+        variant: z.string().trim().max(50).nullable(),
+    })
+}
+
+export function fallbackListSchema<const P extends readonly [string, ...string[]]>(providers: P) {
+    return z.array(fallbackItemSchema(providers))
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value)
+
+/** Lista de fallbacks a partir do salvo: `fallbacks` (lista) vale; senão o antigo `fallback` (objeto → um item; `null`/ausente → vazia). */
+export function legacyFallbackList(record: Record<string, unknown>): unknown {
+    if (record.fallbacks !== undefined && record.fallbacks !== null) return record.fallbacks
+    return isRecord(record.fallback) ? [record.fallback] : []
+}
+
+function toFallbackList(record: Record<string, unknown>): Record<string, unknown> {
+    const rest = { ...record }
+    delete rest.fallback
+    return { ...rest, fallbacks: legacyFallbackList(record) }
 }
 
 /**
- * Configuração salva (ou enviada) antes do fallback não traz o campo: vale "sem fallback" (`null`),
- * no uso e nas Decisões com o JEV. Só preenche o que falta; o resto passa pelo schema como veio.
+ * Configuração salva (ou enviada) antes da lista de fallbacks: o antigo `fallback` vira a lista
+ * (`{...}` → `[{...}]`; `null` ou ausente → `[]`), no uso e nas Decisões com o JEV. Nada se perde; o
+ * resto passa pelo schema como veio.
  */
-export function withFallbackDefaults<T>(value: T): T {
-    if (!value || typeof value !== "object" || Array.isArray(value)) return value
-    const record = value as Record<string, unknown>
-    const nested = record.jev && typeof record.jev === "object" && !Array.isArray(record.jev) ? (record.jev as Record<string, unknown>) : null
-    const jev = nested ? { jev: { ...nested, fallback: nested.fallback ?? null } } : {}
-    return { ...record, fallback: record.fallback ?? null, ...jev } as T
+export function withFallbackList<T>(value: T): T {
+    if (!isRecord(value)) return value
+    const jev = isRecord(value.jev) ? { jev: toFallbackList(value.jev) } : {}
+    return { ...toFallbackList(value), ...jev } as T
 }
 
-export type AiFallbackSettings = { provider: AiProviderId | null; model: string | null; variant: string | null } | null
+export type AiFallbackItem = { provider: AiProviderId | null; model: string | null; variant: string | null }
 
 /** Campos comuns de um uso de IA: provedor (só os que geram texto), modelo, amostragem e fallback. */
 const modelFields = {
@@ -88,7 +104,7 @@ const modelFields = {
         .max(AI_MAX_OUTPUT_TOKENS_MAX, "Máximo 65.536")
         .nullable(),
     instructions: z.string().trim().min(1, "Informe as instruções").max(AI_INSTRUCTIONS_MAX, "Até 8.000 caracteres"),
-    fallback: fallbackSchema(AI_TEXT_PROVIDER_IDS),
+    fallbacks: fallbackListSchema(AI_TEXT_PROVIDER_IDS),
 }
 
 function requireModelWhenEnabled(value: { enabled: boolean; provider: string | null; model: string | null }, ctx: z.RefinementCtx) {
@@ -97,19 +113,30 @@ function requireModelWhenEnabled(value: { enabled: boolean; provider: string | n
     if (!value.model) ctx.addIssue({ code: "custom", path: ["model"], message: "Selecione o modelo" })
 }
 
+const sameChoice = (a: { provider: string | null; model: string | null; variant?: string | null }, b: { provider: string | null; model: string | null; variant?: string | null }) =>
+    a.provider === b.provider && a.model === b.model && (a.variant ?? null) === (b.variant ?? null)
+
 /**
- * Regras do fallback: ligado, exige provedor e modelo; não pode repetir o principal; e o provedor
- * precisa atender o que o uso exige (ferramentas do CRM no Agente Vendedor).
+ * Regras de cada fallback da lista: exige provedor e modelo; não repete o principal nem outro item;
+ * e o provedor precisa atender o que o uso exige (ferramentas do CRM no Agente Vendedor, arquivos na
+ * Leitura de documentos). Os erros saem no índice do item (`fallbacks.{i}.provider`/`.model`).
  */
-function checkFallback(value: { provider: string | null; model: string | null; variant?: string | null; fallback: AiFallbackSettings }, ctx: z.RefinementCtx, options: { needsTools?: boolean; needsFiles?: boolean } = {}) {
-    const fallback = value.fallback
-    if (!fallback) return
-    if (!fallback.provider) ctx.addIssue({ code: "custom", path: ["fallback", "provider"], message: "Selecione o provedor de reserva" })
-    if (!fallback.model) ctx.addIssue({ code: "custom", path: ["fallback", "model"], message: "Selecione o modelo de reserva" })
-    if (!fallback.provider || !fallback.model) return
-    if (options.needsTools && !getAiProvider(fallback.provider).supportsTools) ctx.addIssue({ code: "custom", path: ["fallback", "provider"], message: `${getAiProvider(fallback.provider).name} não executa as ferramentas do CRM` })
-    if (options.needsFiles && !getAiProvider(fallback.provider).supportsFiles) ctx.addIssue({ code: "custom", path: ["fallback", "provider"], message: `${getAiProvider(fallback.provider).name} não lê PDF nem imagem` })
-    if (fallback.provider === value.provider && fallback.model === value.model && (fallback.variant ?? null) === (value.variant ?? null)) ctx.addIssue({ code: "custom", path: ["fallback", "model"], message: "Igual ao provedor e modelo principais" })
+function checkFallbacks(
+    value: { provider: string | null; model: string | null; variant?: string | null; fallbacks: readonly { provider: AiProviderId | null; model: string | null; variant?: string | null }[] },
+    ctx: z.RefinementCtx,
+    options: { needsTools?: boolean; needsFiles?: boolean } = {},
+) {
+    value.fallbacks.forEach((item, index) => {
+        const path = (field: string) => ["fallbacks", index, field]
+        if (!item.provider) ctx.addIssue({ code: "custom", path: path("provider"), message: "Selecione o provedor de reserva" })
+        if (!item.model) ctx.addIssue({ code: "custom", path: path("model"), message: "Selecione o modelo de reserva" })
+        if (!item.provider || !item.model) return
+        const provider = getAiProvider(item.provider)
+        if (options.needsTools && !provider.supportsTools) ctx.addIssue({ code: "custom", path: path("provider"), message: `${provider.name} não executa as ferramentas do CRM` })
+        if (options.needsFiles && !provider.supportsFiles) ctx.addIssue({ code: "custom", path: path("provider"), message: `${provider.name} não lê PDF nem imagem` })
+        if (sameChoice(item, value)) ctx.addIssue({ code: "custom", path: path("model"), message: "Igual ao provedor e modelo principais" })
+        else if (value.fallbacks.slice(0, index).some((other) => sameChoice(other, item))) ctx.addIssue({ code: "custom", path: path("model"), message: "Repetido na lista de fallbacks" })
+    })
 }
 
 /** Decisões com o JEV: o agente consulta o JEV (ferramenta livre + pontos fixos) e segue a resposta. */
@@ -117,17 +144,17 @@ export const jevDecisionSchema = z
     .object({
         enabled: z.boolean(),
         model: z.string().trim().max(200).nullable(),
-        /** Outro modelo do JEV, tentado quando o principal falha. */
-        fallback: fallbackSchema(["jev"] as const),
+        /** Outros modelos do JEV, tentados em ordem quando o anterior falha. */
+        fallbacks: fallbackListSchema(["jev"] as const),
     })
     .superRefine((value, ctx) => {
         if (value.enabled && !value.model) ctx.addIssue({ code: "custom", path: ["model"], message: "Selecione o modelo do JEV" })
-        checkFallback({ provider: "jev", model: value.model, variant: null, fallback: value.fallback }, ctx)
+        checkFallbacks({ provider: "jev", model: value.model, variant: null, fallbacks: value.fallbacks }, ctx)
     })
 
 export type JevDecisionSettings = z.infer<typeof jevDecisionSchema>
 
-export const DEFAULT_JEV_DECISION: JevDecisionSettings = { enabled: false, model: null, fallback: null }
+export const DEFAULT_JEV_DECISION: JevDecisionSettings = { enabled: false, model: null, fallbacks: [] }
 
 /** Uso "Agente Vendedor" — mesmo schema na tela e na API. */
 export const salesAgentFeatureSchema = z
@@ -140,7 +167,7 @@ export const salesAgentFeatureSchema = z
     })
     .superRefine((value, ctx) => {
         requireModelWhenEnabled(value, ctx)
-        checkFallback(value, ctx, { needsTools: true })
+        checkFallbacks(value, ctx, { needsTools: true })
     })
 
 export type SalesAgentFeatureSettings = z.infer<typeof salesAgentFeatureSchema>
@@ -153,7 +180,7 @@ export const DEFAULT_SALES_AGENT_FEATURE: SalesAgentFeatureSettings = {
     temperature: null,
     maxOutputTokens: null,
     instructions: DEFAULT_SALES_AGENT_INSTRUCTIONS,
-    fallback: null,
+    fallbacks: [],
     timeoutSeconds: SALES_AGENT_TIMEOUT_DEFAULT,
     groupingSeconds: SALES_AGENT_GROUPING_DEFAULT,
     maxMessageLength: SALES_AGENT_MESSAGE_MAX_DEFAULT,
@@ -231,7 +258,7 @@ export const assistantFeatureSchema = z
     })
     .superRefine((value, ctx) => {
         requireModelWhenEnabled(value, ctx)
-        checkFallback(value, ctx, { needsTools: true })
+        checkFallbacks(value, ctx, { needsTools: true })
         if (value.title.provider && !value.title.model) ctx.addIssue({ code: "custom", path: ["title", "model"], message: "Selecione o modelo do título" })
         if (value.provider && !getAiProvider(value.provider).supportsTools) ctx.addIssue({ code: "custom", path: ["provider"], message: `${getAiProvider(value.provider).name} não executa as ferramentas do CRM` })
     })
@@ -246,7 +273,7 @@ export const DEFAULT_ASSISTANT_FEATURE: AssistantFeatureSettings = {
     temperature: null,
     maxOutputTokens: null,
     instructions: DEFAULT_ASSISTANT_INSTRUCTIONS,
-    fallback: null,
+    fallbacks: [],
     displayName: ASSISTANT_DEFAULT_NAME,
     fabColor: ASSISTANT_DEFAULT_FAB_COLOR,
     avatar: DEFAULT_ASSISTANT_AVATAR,
@@ -268,7 +295,7 @@ export const summaryFeatureSchema = z
     })
     .superRefine((value, ctx) => {
         requireModelWhenEnabled(value, ctx)
-        checkFallback(value, ctx)
+        checkFallbacks(value, ctx)
     })
 
 export type SummaryFeatureSettings = z.infer<typeof summaryFeatureSchema>
@@ -281,7 +308,7 @@ export const DEFAULT_SUMMARY_FEATURE: SummaryFeatureSettings = {
     temperature: null,
     maxOutputTokens: null,
     instructions: DEFAULT_SUMMARY_INSTRUCTIONS,
-    fallback: null,
+    fallbacks: [],
     maxLength: SUMMARY_MAX_LENGTH_DEFAULT,
 }
 
@@ -299,40 +326,40 @@ export const DEFAULT_GARIMPEIRO_FEATURE: GarimpeiroFeatureSettings = { enabled: 
  */
 export const garimpeiroTextFeatureSchema = z.object({ ...modelFields }).superRefine((value, ctx) => {
     requireModelWhenEnabled(value, ctx)
-    checkFallback(value, ctx)
+    checkFallbacks(value, ctx)
 })
 export type GarimpeiroTextFeatureSettings = z.infer<typeof garimpeiroTextFeatureSchema>
 
-const garimpeiroTextDefaults = (instructions: string): GarimpeiroTextFeatureSettings => ({ enabled: false, provider: null, model: null, variant: null, temperature: null, maxOutputTokens: null, instructions, fallback: null })
+const garimpeiroTextDefaults = (instructions: string): GarimpeiroTextFeatureSettings => ({ enabled: false, provider: null, model: null, variant: null, temperature: null, maxOutputTokens: null, instructions, fallbacks: [] })
 export const DEFAULT_GARIMPEIRO_EXPLANATION_FEATURE = garimpeiroTextDefaults(DEFAULT_GARIMPEIRO_EXPLANATION_INSTRUCTIONS)
 export const DEFAULT_GARIMPEIRO_WEIGHTS_FEATURE = garimpeiroTextDefaults(DEFAULT_GARIMPEIRO_WEIGHTS_INSTRUCTIONS)
 
 /**
  * Sugestão de produtos afins: provedor de texto OU o JEV (decisão estruturada). Com o JEV, o CRM monta
- * os pares candidatos pela compra conjunta e o JEV responde sim/não para cada par. O fallback pode
+ * os pares candidatos pela compra conjunta e o JEV responde sim/não para cada par. Cada fallback pode
  * ser do outro tipo (texto ↔ JEV).
  */
 export const garimpeiroAffinitiesFeatureSchema = z
     .object({
         ...modelFields,
         provider: z.enum(AI_PROVIDER_IDS, { error: "Escolha um provedor" }).nullable(),
-        fallback: fallbackSchema(AI_PROVIDER_IDS),
+        fallbacks: fallbackListSchema(AI_PROVIDER_IDS),
     })
     .superRefine((value, ctx) => {
         requireModelWhenEnabled(value, ctx)
-        checkFallback(value, ctx)
+        checkFallbacks(value, ctx)
     })
 export type GarimpeiroAffinitiesFeatureSettings = z.infer<typeof garimpeiroAffinitiesFeatureSchema>
 export const DEFAULT_GARIMPEIRO_AFFINITIES_FEATURE: GarimpeiroAffinitiesFeatureSettings = { ...garimpeiroTextDefaults(DEFAULT_GARIMPEIRO_AFFINITIES_INSTRUCTIONS) }
 
 /** Fallback da transcrição: provedor que transcreve, modelo e o modo do próprio modelo escolhido. */
-export const transcriptionFallbackSchema = z
-    .object({
-        provider: z.enum(AI_TRANSCRIPTION_PROVIDER_IDS, { error: "Escolha um provedor que transcreva áudio" }).nullable(),
-        model: z.string().trim().max(200).nullable(),
-        modo: z.enum(AI_TRANSCRIPTION_MODES, { error: "Escolha o modelo" }),
-    })
-    .nullable()
+export const transcriptionFallbackSchema = z.object({
+    provider: z.enum(AI_TRANSCRIPTION_PROVIDER_IDS, { error: "Escolha um provedor que transcreva áudio" }).nullable(),
+    model: z.string().trim().max(200).nullable(),
+    modo: z.enum(AI_TRANSCRIPTION_MODES, { error: "Escolha o modelo" }),
+})
+
+export const transcriptionFallbackListSchema = z.array(transcriptionFallbackSchema)
 
 function checkTranscriptionModel(choice: { provider: AiTranscriptionProviderId | null; model: string | null; modo: AiTranscriptionMode }, ctx: z.RefinementCtx, path: (string | number)[]) {
     if (!choice.provider || !choice.model) return
@@ -349,7 +376,7 @@ export const transcriptionFeatureSchema = z
         model: z.string().trim().max(200).nullable(),
         /** Vem do grupo do modelo escolhido (sem padrão aqui: configuração antiga recebe `dedicado` ao carregar). */
         modo: z.enum(AI_TRANSCRIPTION_MODES, { error: "Escolha o modelo" }),
-        fallback: transcriptionFallbackSchema,
+        fallbacks: transcriptionFallbackListSchema,
         timeoutSeconds: z
             .number({ error: "Informe um número" })
             .int("Use um número inteiro")
@@ -358,8 +385,8 @@ export const transcriptionFeatureSchema = z
     })
     .superRefine((value, ctx) => {
         requireModelWhenEnabled(value, ctx)
-        checkFallback({ ...value, variant: null, fallback: value.fallback ? { ...value.fallback, variant: null } : null }, ctx)
-        if (value.fallback) checkTranscriptionModel(value.fallback, ctx, ["fallback", "model"])
+        checkFallbacks({ ...value, variant: null, fallbacks: value.fallbacks.map((item) => ({ ...item, variant: null })) }, ctx)
+        value.fallbacks.forEach((item, index) => checkTranscriptionModel(item, ctx, ["fallbacks", index, "model"]))
         if (!value.enabled) return
         checkTranscriptionModel(value, ctx, ["model"])
     })
@@ -371,7 +398,7 @@ export const DEFAULT_TRANSCRIPTION_FEATURE: TranscriptionFeatureSettings = {
     provider: null,
     model: null,
     modo: "dedicado",
-    fallback: null,
+    fallbacks: [],
     timeoutSeconds: TRANSCRIPTION_TIMEOUT_DEFAULT,
 }
 
@@ -392,7 +419,7 @@ export const knowledgeReadingFeatureSchema = z
     .superRefine((value, ctx) => {
         requireModelWhenEnabled(value, ctx)
         if (value.provider && !getAiProvider(value.provider).supportsFiles) ctx.addIssue({ code: "custom", path: ["provider"], message: `${getAiProvider(value.provider).name} não lê PDF nem imagem` })
-        checkFallback(value, ctx, { needsFiles: true })
+        checkFallbacks(value, ctx, { needsFiles: true })
     })
 
 export type KnowledgeReadingFeatureSettings = z.infer<typeof knowledgeReadingFeatureSchema>
@@ -405,14 +432,13 @@ export const DEFAULT_KNOWLEDGE_READING_FEATURE: KnowledgeReadingFeatureSettings 
     temperature: null,
     maxOutputTokens: null,
     instructions: DEFAULT_KNOWLEDGE_READING_INSTRUCTIONS,
-    fallback: null,
+    fallbacks: [],
     timeoutSeconds: KNOWLEDGE_READING_TIMEOUT_DEFAULT,
 }
 
-/** Fallback salvo → escolha executável (`null` sem fallback ou incompleto). */
-export function fallbackChoice(fallback: { provider: AiProviderId | null; model: string | null; variant?: string | null } | null | undefined): AiModelChoice | null {
-    if (!fallback?.provider || !fallback.model) return null
-    return { provider: fallback.provider, model: fallback.model, variant: fallback.variant ?? null }
+/** Lista salva → escolhas executáveis, na ordem (itens incompletos ficam de fora). */
+export function fallbackChoices(fallbacks: readonly { provider: AiProviderId | null; model: string | null; variant?: string | null }[] | null | undefined): AiModelChoice[] {
+    return (fallbacks ?? []).flatMap((item) => (item.provider && item.model ? [{ provider: item.provider, model: item.model, variant: item.variant ?? null }] : []))
 }
 
 /** Memória (global, da empresa ou do contato), gravada no Engramind como escrita (o título vem do Redator). */

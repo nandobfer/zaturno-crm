@@ -114,9 +114,9 @@ export async function transcribeInboundAudio(input: IMessage, options: { origem?
         }
 
         let erro = ""
+        const fallbacks = (settings.fallbacks ?? []).flatMap((item) => (item.provider && item.model ? [{ provider: item.provider, model: item.model, mode: item.modo }] : []))
         for (let tentativa = 1; tentativa <= ATTEMPTS; tentativa += 1) {
-            const fallback = settings.fallback?.provider && settings.fallback.model ? { provider: settings.fallback.provider, model: settings.fallback.model, mode: settings.fallback.modo } : null
-            const result = await transcribeAi({ provider: settings.provider, model: settings.model, mode: settings.modo, fallback, mimeType: message.conteudo?.midia?.mimeType ?? null, audio, language: TRANSCRIPTION_LANGUAGE, timeoutMs: settings.timeoutSeconds * 1000, usage: { feature: "transcription", companyId } })
+            const result = await transcribeAi({ provider: settings.provider, model: settings.model, mode: settings.modo, fallbacks, mimeType: message.conteudo?.midia?.mimeType ?? null, audio, language: TRANSCRIPTION_LANGUAGE, timeoutMs: settings.timeoutSeconds * 1000, usage: { feature: "transcription", companyId } })
             if (result.ok && result.text) {
                 const transcricao: MessageTranscription = { status: "pronta", texto: result.text, tentativas: tentativa, origem, em: new Date() }
                 const saved = await save(message, transcricao, { transcricaoBusca: normalizeSearch(result.text) })

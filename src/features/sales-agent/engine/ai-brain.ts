@@ -331,9 +331,9 @@ export function createAiBrain(settings: AiBrainSettings): AgentBrain {
                 variant: settings.variant,
                 temperature: settings.temperature,
                 maxOutputTokens: settings.maxOutputTokens,
-                fallback: settings.fallback,
+                fallbacks: settings.fallbacks,
                 canFallback: () => !sideEffects,
-                // A segunda tentativa recomeça o turno: nada da primeira vale como decisão.
+                // Cada fallback recomeça o turno: nada da tentativa anterior vale como decisão.
                 onFallback: () => {
                     decision = null
                 },

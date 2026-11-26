@@ -30,7 +30,7 @@ import {
     salesAgentFeatureSchema,
     summaryFeatureSchema,
     transcriptionFeatureSchema,
-    withFallbackDefaults,
+    withFallbackList,
 } from "../schemas"
 import type { AiFeatureAvailability, AiFeatureDto, AiFeatureSettingsOf } from "../types"
 import type { AssistantFeatureSettings, SalesAgentFeatureSettings } from "../schemas"
@@ -94,7 +94,8 @@ export async function loadAiFeature<F extends AiFeatureId>(feature: F): Promise<
     if (!doc) value = { settings: feature === "knowledge-reading" ? ((await knowledgeReadingDefaults()) as SettingsOf<F>) : def.defaults, isDefault: true, updatedAt: null }
     else {
         // Campos novos entram com o padrão; documento corrompido cai no padrão (com log).
-        const parsed = def.schema.safeParse(withAssistantAvatarDefaults(feature, withFallbackDefaults({ ...def.defaults, ...doc.settings })))
+        // O salvo é convertido ANTES de juntar com o padrão: o `fallbacks: []` do padrão não apaga o antigo `fallback`.
+        const parsed = def.schema.safeParse(withAssistantAvatarDefaults(feature, { ...def.defaults, ...withFallbackList(doc.settings as Record<string, unknown>) }))
         if (!parsed.success) loggerFor({ module: "ai", feature }).warn({ issues: parsed.error.issues.length }, "[ai] Configuração salva inválida; usando o padrão")
         value = parsed.success ? { settings: parsed.data, isDefault: false, updatedAt: doc.updatedAt } : { settings: def.defaults, isDefault: true, updatedAt: doc.updatedAt }
     }
@@ -117,19 +118,22 @@ type FeatureChoice = { provider?: AiProviderId | null; model?: string | null; mo
 
 /**
  * O uso pode rodar agora? (ligado, provedor configurado, modelo escolhido, ferramentas quando exigidas).
- * Com o principal indisponível, o fallback utilizável mantém o uso disponível (o motivo do principal
+ * Com o principal indisponível, um fallback utilizável da lista mantém o uso disponível (o motivo do principal
  * continua informado).
  */
-export async function availabilityOf(feature: AiFeatureId, settings: FeatureChoice & { enabled: boolean; fallback?: FeatureChoice | null }): Promise<AiFeatureAvailability> {
+export async function availabilityOf(feature: AiFeatureId, settings: FeatureChoice & { enabled: boolean; fallbacks?: readonly FeatureChoice[] | null }): Promise<AiFeatureAvailability> {
     const label = AI_FEATURE_LABELS[feature]
     if (FEATURES[feature].switchOnly) return settings.enabled ? { available: true, reason: null } : { available: false, reason: GARIMPEIRO_GLOBAL_OFF_REASON }
     // Subagentes do Garimpeiro: o interruptor global vem antes do próprio uso.
     if ((GARIMPEIRO_AI_FEATURES as readonly AiFeatureId[]).includes(feature) && !(await isGarimpeiroGlobalOn())) return { available: false, reason: GARIMPEIRO_GLOBAL_OFF_REASON }
     if (!settings.enabled) return { available: false, reason: `O uso "${label}" está desligado em Integrações › Inteligência artificial` }
     const primary = await choiceAvailability(feature, settings)
-    if (primary.available || !settings.fallback?.provider || !settings.fallback.model) return primary
-    const fallback = await choiceAvailability(feature, settings.fallback)
-    return fallback.available ? { available: true, reason: `${primary.reason} (usando o provedor de reserva)` } : primary
+    if (primary.available) return primary
+    for (const item of settings.fallbacks ?? []) {
+        if (!item.provider || !item.model) continue
+        if ((await choiceAvailability(feature, item)).available) return { available: true, reason: `${primary.reason} (usando o provedor de reserva)` }
+    }
+    return primary
 }
 
 async function choiceAvailability(feature: AiFeatureId, settings: FeatureChoice): Promise<AiFeatureAvailability> {
@@ -170,7 +174,7 @@ async function assertJevReady(next: SalesAgentFeatureSettings, before: SalesAgen
 
 export async function saveAiFeature<F extends AiFeatureId>(feature: F, input: SettingsOf<F>, actor: { userId: string; authId?: string }): Promise<AiFeatureDto<SettingsOf<F>>> {
     const def = FEATURES[feature] as FeatureDef<SettingsOf<F>>
-    const next = def.schema.parse(withAssistantAvatarDefaults(feature, withFallbackDefaults(input)))
+    const next = def.schema.parse(withAssistantAvatarDefaults(feature, withFallbackList(input)))
     const before = await loadAiFeature(feature)
     if (feature === "sales-agent") await assertJevReady(next as SalesAgentFeatureSettings, before.settings as SalesAgentFeatureSettings)
     if (feature === "assistant") {

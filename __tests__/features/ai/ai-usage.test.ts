@@ -69,6 +69,12 @@ describe('summarizeAiUsage', () => {
     expect(summary.total.missingCostRequests).toBe(2)
     expect(summary.features[0]!.label).toBe('custom-x')
   })
+
+  it('custo informado em parte dos registros: soma o conhecido e conta os sem custo (totais parciais)', () => {
+    const summary = summarizeAiUsage([group('summary', { requests: 3, costUsd: 0.0125, missingCostRequests: 1 }), group('sales-agent', { requests: 2, costUsd: 0.5, missingCostRequests: 0 })], [], new Map())
+    expect(summary.total.costUsd).toBeCloseTo(0.5125, 10)
+    expect(summary.total.missingCostRequests).toBe(1)
+  })
 })
 
 describe('aiUsageRangeQuery', () => {
@@ -107,6 +113,17 @@ describe('GET /api/ai/providers/{provider}/usage', () => {
     const pipeline = mocks.aggregate.mock.calls[0]![0] as Pipeline
     expect(pipeline[1]!.$project.costUsd).toEqual({ $literal: null })
     expect((await res.json()).data.total.requests).toBe(0)
+  })
+
+  it('Vercel AI Gateway: o custo é o gravado em cada registro (informado pelo Gateway), sem tarifa no código', async () => {
+    mocks.getAuthContext.mockResolvedValue(caller(['integrations.ai.view']))
+    mocks.aggregate.mockResolvedValue([{ features: [group('sales-agent', { costUsd: 0.0321 })], companies: [] }])
+    const res = await GET(request('vercel-gateway'), params('vercel-gateway'))
+    expect(res.status).toBe(200)
+    const pipeline = mocks.aggregate.mock.calls[0]![0] as Pipeline
+    expect(pipeline[0]!.$match.provider).toBe('vercel-gateway')
+    expect(pipeline[1]!.$project.costUsd).toEqual({ $ifNull: ['$costUsd', null] })
+    expect((await res.json()).data.total.costUsd).toBe(0.0321)
   })
 
   it('sem integrations.ai.view responde 403', async () => {

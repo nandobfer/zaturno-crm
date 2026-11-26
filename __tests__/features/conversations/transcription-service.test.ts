@@ -84,14 +84,31 @@ describe('transcrição automática do áudio recebido', () => {
     expect(mocks.publishConversation).toHaveBeenCalled()
   })
 
-  it('o provedor de reserva salvo chega à transcrição com o próprio modo; sem ele, nenhum', async () => {
+  it('a lista de reservas salva chega à transcrição, cada item com o próprio modo; sem ela, lista vazia', async () => {
     mocks.transcribe.mockResolvedValue({ ok: true, text: 'Oi', durationMs: 10 })
-    setTranscriptionLoader(async () => ({ available: true, settings: { ...SETTINGS, fallback: { provider: 'gemini' as const, model: 'gemini-3-flash', modo: 'arquivo' as const } } }))
+    setTranscriptionLoader(async () => ({
+      available: true,
+      settings: {
+        ...SETTINGS,
+        fallbacks: [
+          { provider: 'gemini' as const, model: 'gemini-3-flash', modo: 'arquivo' as const },
+          { provider: 'vercel-gateway' as const, model: 'google/gemini-3-flash', modo: 'arquivo' as const },
+        ],
+      },
+    }))
     await transcribeInboundAudio(audio() as never)
-    expect(mocks.transcribe).toHaveBeenLastCalledWith(expect.objectContaining({ provider: 'openai', fallback: { provider: 'gemini', model: 'gemini-3-flash', mode: 'arquivo' } }))
-    setTranscriptionLoader(async () => ({ available: true, settings: { ...SETTINGS, fallback: null } }))
+    expect(mocks.transcribe).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        provider: 'openai',
+        fallbacks: [
+          { provider: 'gemini', model: 'gemini-3-flash', mode: 'arquivo' },
+          { provider: 'vercel-gateway', model: 'google/gemini-3-flash', mode: 'arquivo' },
+        ],
+      }),
+    )
+    setTranscriptionLoader(async () => ({ available: true, settings: { ...SETTINGS, fallbacks: [] } }))
     await transcribeInboundAudio(audio() as never)
-    expect(mocks.transcribe).toHaveBeenLastCalledWith(expect.objectContaining({ fallback: null }))
+    expect(mocks.transcribe).toHaveBeenLastCalledWith(expect.objectContaining({ fallbacks: [] }))
   })
 
   it('modo e tipo do arquivo chegam à transcrição (modelo comum que ouve áudio)', async () => {

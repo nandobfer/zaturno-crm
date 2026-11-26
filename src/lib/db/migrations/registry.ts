@@ -56,6 +56,7 @@ import { learningCategoriesSeedMigration } from "./learning-categories-seed"
 import { unclosedQuotesIndexMigration } from "./unclosed-quotes-index"
 import { aiProviderApiKeysMigration } from "./ai-provider-api-keys"
 import { aiOpencodeToGoMigration } from "./ai-opencode-to-go"
+import { aiFallbackListMigration } from "./ai-fallback-list"
 import { aiUsageKeyIndexMigration } from "./ai-usage-key-index"
 import { alertsPermissionsMigration } from "./alerts-permissions"
 import { alertsBulkIgnorePermissionMigration } from "./alerts-bulk-ignore-permission"
@@ -138,4 +139,5 @@ registerMigrations(
     whatsappMultiNumbersMigration,
     whatsappSelectPermissionMigration,
     whatsappCostsPermissionsMigration,
+    aiFallbackListMigration,
 )

@@ -6,7 +6,7 @@ import { loggerFor } from "@/lib/logger"
 import { publishCompanyEvent } from "@/lib/pusher/channels"
 import { getFileBuffer } from "@/lib/storage/s3"
 import { generateAi } from "@/lib/ai/generate"
-import { fallbackChoice, type KnowledgeReadingFeatureSettings } from "@/features/ai/schemas"
+import { fallbackChoices, type KnowledgeReadingFeatureSettings } from "@/features/ai/schemas"
 import { availabilityOf, loadAiFeature } from "@/features/ai/server/settings"
 import { KNOWLEDGE_EVENT, KNOWLEDGE_LEASE_MS, KNOWLEDGE_MAX_ATTEMPTS, KNOWLEDGE_MESSAGES, KNOWLEDGE_PDF_BATCH_PAGES, KNOWLEDGE_RUN_BUDGET_MS } from "./constants"
 import { extractDocx, extractSheet, extractTxt, KnowledgeReadError, pdfBatch, pdfPageCount } from "./extract"
@@ -61,7 +61,7 @@ const defaultDeps: ReadingDeps = {
             variant: settings.variant,
             temperature: settings.temperature ?? 0,
             maxOutputTokens: settings.maxOutputTokens,
-            fallback: fallbackChoice(settings.fallback),
+            fallbacks: fallbackChoices(settings.fallbacks),
             instructions: settings.instructions,
             messages: [{ role: "user", content: [{ type: "text", text: input.prompt }, { type: "file", data: input.data, mediaType: input.mediaType }] }],
             timeoutMs: settings.timeoutSeconds * 1000,
