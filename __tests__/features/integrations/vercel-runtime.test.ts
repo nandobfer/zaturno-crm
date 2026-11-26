@@ -82,6 +82,14 @@ describe('instrumentation.register', () => {
     expect(mocks.startCronScheduler).toHaveBeenCalledTimes(1)
     expect(mocks.startCampaignDispatchClock).toHaveBeenCalledTimes(1)
   })
+
+  it('no runtime edge não inicia o agendador nem o relógio de disparo', async () => {
+    vi.stubEnv('NEXT_RUNTIME', 'edge')
+    const { register } = await import('@/instrumentation')
+    await register()
+    expect(mocks.startCronScheduler).not.toHaveBeenCalled()
+    expect(mocks.startCampaignDispatchClock).not.toHaveBeenCalled()
+  })
 })
 
 describe('registerBuiltInJobs', () => {

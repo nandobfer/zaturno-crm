@@ -255,6 +255,22 @@ atualizando para a `16.4.5`.
   Turbopack (Rust), então uma build que estoure a memória do host aparece como travamento, não
   como erro.
 
+### Build de produção com Webpack
+
+**Decisão**: o script `build` é `next build --webpack`. O `dev` continua com Turbopack.
+
+**Motivo**: medido em 26/11/2026 no mesmo commit e no mesmo builder do deploy. O Turbopack levou
+783 s no passo de build (compilação 6,8 min, TypeScript 4,1 min) com pico de ~25 GB de memória
+nativa, que estourava o limite do builder e fazia swap (ou OOM kill). O Webpack levou 334 s
+(compilação 2,7 min, TypeScript 54 s) com pico de ~6,8 GB, sem swap.
+
+**Implicações**:
+- o Webpack também compila o `src/instrumentation.ts` para o runtime edge: os `import()` de módulos
+  Node ficam **dentro** de `if (process.env.NEXT_RUNTIME === "nodejs") { ... }`. Um `return`
+  antecipado faz o build falhar com `Can't resolve 'child_process'`/`'fs'`/`'stream'`;
+- os avisos do `jose` (via next-auth) sobre `CompressionStream` no Edge Runtime são esperados;
+- configuração de bundler vai na chave `webpack` do `next.config.ts`, não em `turbopack`.
+
 ## Segurança
 
 ### Proteção de Rotas

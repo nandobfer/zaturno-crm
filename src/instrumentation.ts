@@ -9,20 +9,24 @@
  *
  * Disparo de campanhas: motor próprio (`features/campaigns/dispatch`), fora do agendador de rotinas —
  * `setInterval` de 5 s aqui no Docker; na Vercel, Vercel Cron em `/api/routines/campaign-dispatch-tick`.
+ *
+ * Os `import()` ficam DENTRO do `if` de `NEXT_RUNTIME`: o build com Webpack também compila este arquivo para o
+ * runtime edge e só descarta o bloco morto. Com `return` antecipado, ele segue os imports de módulos Node
+ * (sharp, nodemailer) e falha com "Can't resolve 'child_process'".
  */
 export async function register() {
-    if (process.env.NEXT_RUNTIME !== "nodejs") return
+    if (process.env.NEXT_RUNTIME === "nodejs") {
+        const { isVercelRuntime } = await import("@/lib/integrations/runtime")
+        if (isVercelRuntime()) {
+            const { logger } = await import("@/lib/logger")
+            logger.info("[scheduler] Vercel detectada: agendamento externo via Vercel Cron (/api/routines/scheduler-tick e /api/routines/campaign-dispatch-tick)")
+            return
+        }
 
-    const { isVercelRuntime } = await import("@/lib/integrations/runtime")
-    if (isVercelRuntime()) {
-        const { logger } = await import("@/lib/logger")
-        logger.info("[scheduler] Vercel detectada: agendamento externo via Vercel Cron (/api/routines/scheduler-tick e /api/routines/campaign-dispatch-tick)")
-        return
+        const { startCronScheduler } = await import("@/features/integrations/scheduler/cron-scheduler")
+        startCronScheduler()
+
+        const { startCampaignDispatchClock } = await import("@/features/campaigns/dispatch/clock")
+        startCampaignDispatchClock()
     }
-
-    const { startCronScheduler } = await import("@/features/integrations/scheduler/cron-scheduler")
-    startCronScheduler()
-
-    const { startCampaignDispatchClock } = await import("@/features/campaigns/dispatch/clock")
-    startCampaignDispatchClock()
 }
