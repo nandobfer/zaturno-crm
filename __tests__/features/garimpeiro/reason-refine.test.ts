@@ -62,6 +62,14 @@ describe('redação e deduplicação dos motivos', () => {
     expect(mocks.reasonUpdate).toHaveBeenCalledWith(expect.objectContaining({ _id: DRAFT._id }), { $set: { texto: 'Empresas que só vendem por franquia', textoOriginal: DRAFT.texto, origem: 'agente' } })
   })
 
+  it('edição manual feita enquanto a IA redigia prevalece: a reescrita só vale se o texto ainda for o do rascunho (ZC-52)', async () => {
+    mocks.generate.mockResolvedValue({ ok: true, text: JSON.stringify({ texto: 'Empresas que só vendem por franquia', igualA: null }) })
+    mocks.reasonUpdate.mockResolvedValue({ modifiedCount: 0 })
+    expect(await refineReason(COMPANY, DRAFT._id)).toBe('kept')
+    expect(mocks.reasonUpdate).toHaveBeenCalledWith({ _id: DRAFT._id, origem: 'pessoa', mescladoEm: null, texto: DRAFT.texto }, expect.anything())
+    expect(mocks.leadUpdateMany).not.toHaveBeenCalled()
+  })
+
   it('falha da IA mantém o texto da pessoa', async () => {
     mocks.generate.mockResolvedValue({ ok: false, error: 'indisponível' })
     expect(await refineReason(COMPANY, DRAFT._id)).toBe('kept')

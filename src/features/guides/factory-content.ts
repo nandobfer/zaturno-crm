@@ -181,7 +181,7 @@ export const FACTORY_GUIDES: readonly FactoryGuide[] = [
                 {
                     id: "garimpeiro-desqualificacao",
                     titulo: "Desqualificação",
-                    texto: "No funil, o botão Desqualificar pede o motivo. Aqui você escolhe o que acontece com o lead e vê os motivos que o agente passa a evitar.",
+                    texto: "Cadastre aqui o que não serve como cliente para o agente já começar evitando essas empresas. No funil, o botão Desqualificar também pede o motivo. Aqui você escolhe o que acontece com o lead e edita os motivos que o agente evita.",
                     alvos: ["garimpeiro.desqualificacao.acao", "garimpeiro.motivos"],
                     pularSemAlvo: true,
                     acoes: [],

@@ -13,14 +13,17 @@ import { fallbackChoices } from "@/features/ai/schemas"
 import { loadAiFeature } from "@/features/ai/server/settings"
 import { userDisplayNames } from "@/features/users/services/user-display-names"
 import { GARIMPEIRO_ACTOR, GARIMPEIRO_REASON_AUDIT_ENTITY, GARIMPEIRO_REASONS_EVENT, REASONS_LIST_MAX, REASON_TEXT_MAX } from "../constants"
+import type { ReasonInput } from "../schemas"
 import type { GarimpeiroReasonDto } from "../types"
+import { reasonTextRegex } from "../utils/reason-text"
 import { publishGarimpeiroEvent } from "./events"
 import { assertCanConfigure, assertCanView } from "./settings-service"
 
 /**
  * Motivos de desqualificação do Agente Garimpeiro (ZC-50): a fonte única que o agente consulta para não trazer empresas
- * parecidas. Arquivar tira o motivo do prompt mas não devolve as empresas já barradas. A redação e a deduplicação
- * dos motivos novos rodam depois da resposta (uso "Resumo"); se a IA falhar, fica o texto da pessoa.
+ * parecidas. Nascem do cadastro manual (ZC-52) ou de uma desqualificação no funil. Arquivar tira o motivo do prompt mas
+ * não devolve as empresas já barradas. A redação e a deduplicação dos motivos nascidos no funil rodam depois da
+ * resposta (uso "Resumo"); se a IA falhar, fica o texto da pessoa.
  */
 
 const reasonDto = (reason: IGarimpeiroReason, names: Map<string, string>): GarimpeiroReasonDto => ({
@@ -64,6 +67,53 @@ export async function setReasonArchived(ctx: CompanyContext, reasonId: string, a
         await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: GARIMPEIRO_REASON_AUDIT_ENTITY, entidadeId: reasonId, acao: "ATUALIZAR", antes: { arquivado: reason.arquivado }, depois: { arquivado, texto: reason.texto } })
         await publishGarimpeiroEvent(ctx.companyId, GARIMPEIRO_REASONS_EVENT, {})
     }
+    return listReasons(ctx, { incluirArquivados: true })
+}
+
+// ── Cadastro e edição manual (ZC-52) ───────────────────────────────────────────
+
+const DUPLICATE_MESSAGE = "Esse motivo já está cadastrado"
+
+/** Texto repetido de um motivo ativo (não arquivado nem mesclado) → 409 com o erro no campo e o id do existente. */
+async function assertTextAvailable(companyId: string, texto: string, exceptId?: Types.ObjectId): Promise<void> {
+    const existing = (await GarimpeiroReason.findOne({ companyId: new Types.ObjectId(companyId), arquivado: false, mescladoEm: null, texto: reasonTextRegex(texto), ...(exceptId ? { _id: { $ne: exceptId } } : {}) }).lean()) as IGarimpeiroReason | null
+    if (existing) throw new DomainError(409, DUPLICATE_MESSAGE, "REASON_ALREADY_EXISTS", { fieldErrors: [{ field: "texto", reason: DUPLICATE_MESSAGE }], motivoId: String(existing._id) })
+}
+
+/**
+ * Cadastra um motivo à mão (tela, MCP e Agente Assistente), sem esperar uma desqualificação. O texto da pessoa é
+ * intencional e final: NÃO passa pela redação da IA (`refineReason` é só dos motivos nascidos no funil).
+ */
+export async function createReasonManually(ctx: CompanyContext, input: ReasonInput): Promise<GarimpeiroReasonDto[]> {
+    await assertCanConfigure(ctx)
+    await dbConnect()
+    const texto = input.texto.trim()
+    await assertTextAvailable(ctx.companyId, texto)
+    const created = await GarimpeiroReason.create({ companyId: new Types.ObjectId(ctx.companyId), texto, textoOriginal: null, origem: "pessoa", autorId: ctx.auth.userId, criadoEm: new Date(), barradas: 0 })
+    await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: GARIMPEIRO_REASON_AUDIT_ENTITY, entidadeId: String(created._id), acao: "CRIAR", depois: { texto, origem: "pessoa" } })
+    await publishGarimpeiroEvent(ctx.companyId, GARIMPEIRO_REASONS_EVENT, {})
+    return listReasons(ctx, { incluirArquivados: true })
+}
+
+/**
+ * Edita o texto de um motivo (arquivado ou não; mesclado nunca). A origem não muda; no motivo redigido pelo agente,
+ * o texto anterior vai para `textoOriginal` se ele estiver vazio. Os leads já barrados passam a mostrar o texto novo.
+ */
+export async function updateReasonText(ctx: CompanyContext, reasonId: string, input: string): Promise<GarimpeiroReasonDto[]> {
+    await assertCanConfigure(ctx)
+    await dbConnect()
+    if (!Types.ObjectId.isValid(reasonId)) throw new DomainError(404, "Motivo não encontrado", "NOT_FOUND")
+    const company = new Types.ObjectId(ctx.companyId)
+    const reason = (await GarimpeiroReason.findOne({ _id: reasonId, companyId: company, mescladoEm: null }).lean()) as IGarimpeiroReason | null
+    if (!reason) throw new DomainError(404, "Motivo não encontrado", "NOT_FOUND")
+    const texto = input.trim()
+    if (texto === reason.texto) return listReasons(ctx, { incluirArquivados: true })
+    await assertTextAvailable(ctx.companyId, texto, reason._id)
+    const keepOriginal = reason.origem === "agente" && !reason.textoOriginal
+    await GarimpeiroReason.updateOne({ _id: reason._id }, { $set: { texto, ...(keepOriginal ? { textoOriginal: reason.texto } : {}) } })
+    await Lead.updateMany({ companyId: company, "garimpagem.desqualificacao.motivoId": reason._id }, { $set: { "garimpagem.desqualificacao.texto": texto } })
+    await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: GARIMPEIRO_REASON_AUDIT_ENTITY, entidadeId: reasonId, acao: "ATUALIZAR", antes: { texto: reason.texto }, depois: { texto } })
+    await publishGarimpeiroEvent(ctx.companyId, GARIMPEIRO_REASONS_EVENT, {})
     return listReasons(ctx, { incluirArquivados: true })
 }
 
@@ -129,7 +179,8 @@ export async function refineReason(companyId: string, reasonId: string): Promise
         await publishGarimpeiroEvent(companyId, GARIMPEIRO_REASONS_EVENT, {})
         return "merged"
     }
-    const updated = await GarimpeiroReason.updateOne({ _id: draft._id, origem: "pessoa", mescladoEm: null }, { $set: { texto: refined.texto, textoOriginal: draft.texto, origem: "agente" } })
+    // `texto: draft.texto`: se a pessoa editou o motivo enquanto a IA redigia, a edição manual vale (ZC-52).
+    const updated = await GarimpeiroReason.updateOne({ _id: draft._id, origem: "pessoa", mescladoEm: null, texto: draft.texto }, { $set: { texto: refined.texto, textoOriginal: draft.texto, origem: "agente" } })
     if (!updated.modifiedCount) return "kept"
     await Lead.updateMany({ companyId: new Types.ObjectId(companyId), "garimpagem.desqualificacao.motivoId": draft._id }, { $set: { "garimpagem.desqualificacao.texto": refined.texto } })
     await recordAudit({ companyId, userId: GARIMPEIRO_ACTOR, authId: GARIMPEIRO_ACTOR, entidade: GARIMPEIRO_REASON_AUDIT_ENTITY, entidadeId: String(draft._id), acao: "ATUALIZAR", antes: { texto: draft.texto }, depois: { texto: refined.texto, origem: "agente" } })

@@ -8,7 +8,7 @@ import { useCompanyRealtime } from "@/lib/pusher/useCompanyRealtime"
 import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import { unwrapApi } from "@/features/clients/hooks/useClients"
 import { GARIMPEIRO_MEMORIES_EVENT, GARIMPEIRO_REASONS_EVENT, GARIMPEIRO_SETTINGS_EVENT } from "../constants"
-import type { CriterionInput, CriterionPatch, GarimpeiroSettingsPatch } from "../schemas"
+import type { CriterionInput, CriterionPatch, GarimpeiroSettingsPatch, ReasonInput } from "../schemas"
 import type { GarimpeiroDisqualifiedDto, GarimpeiroReasonDto, GarimpeiroSettingsDto } from "../types"
 import { garimpeiroKeys } from "./keys"
 
@@ -114,6 +114,33 @@ export function useArchiveReason() {
         },
     })
 }
+
+/**
+ * Cadastrar e editar o texto do motivo (ZC-52): sem otimismo (o formulário inline é o feedback imediato). O erro fica
+ * com o formulário: o texto repetido aparece sob o campo e os demais viram toast (`toastFormError`).
+ */
+function useReasonMutation<TInput>(request: (slug: string, input: TInput) => Promise<GarimpeiroReasonDto[]>, success: string) {
+    const slug = useCompanySlug()
+    const queryClient = useQueryClient()
+    return useMutation({
+        mutationFn: (input: TInput) => request(slug, input),
+        onSuccess: (reasons) => {
+            queryClient.setQueryData(garimpeiroKeys.reasons(slug), reasons)
+            void queryClient.invalidateQueries({ queryKey: garimpeiroKeys.disqualifyOptions(slug) })
+            void queryClient.invalidateQueries({ queryKey: garimpeiroKeys.disqualified(slug) })
+            toast.success(success)
+        },
+    })
+}
+
+const reasonsRequest = async (url: string, method: "post" | "patch", body: unknown) => unwrapApi((await api.request<ApiResponse<GarimpeiroReasonDto[]>>({ url, method, data: body })).data)
+
+export const useCreateReason = () => useReasonMutation<ReasonInput>((slug, input) => reasonsRequest(`/${slug}/settings/garimpeiro/reasons`, "post", input), "Motivo cadastrado: o agente passa a evitar empresas assim")
+
+export const useUpdateReason = () => useReasonMutation<{ id: string; texto: string }>((slug, { id, texto }) => reasonsRequest(`/${slug}/settings/garimpeiro/reasons/${id}`, "patch", { texto }), "Motivo salvo")
+
+/** Toast de erro do cadastro/edição de motivo quando o formulário não mostrou o erro no campo. */
+export const toastFormError = (error: unknown, fallback: string) => toast.error(apiErrorMessage(error, fallback))
 
 export function useGarimpeiroDisqualified(enabled = true) {
     const slug = useCompanySlug()

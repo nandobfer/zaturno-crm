@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { inlineShortcut } from '@/features/garimpeiro/components/settings/inline/useInlineShortcuts'
 import { pickBranchByAddress } from '@/features/garimpeiro/utils/branch-by-address'
+import { projectTotal } from '@/features/garimpeiro/utils/criteria-projection'
 import { missingToEnable, totalScore, type GarimpeiroRequirementState } from '@/features/garimpeiro/utils/requirements'
 import { looksLikePlaceholder, normalizeWhatsapp, prospectKey, scoreCandidate } from '@/features/garimpeiro/utils/scoring'
 
@@ -116,5 +118,30 @@ describe('pontuação da candidata', () => {
     expect(looksLikePlaceholder('5511999999999')).toBe(true)
     expect(looksLikePlaceholder('5551998765432')).toBe(true)
     expect(looksLikePlaceholder('5551996321478')).toBe(false)
+  })
+})
+
+describe('total possível projetado no formulário de critério (ZC-52)', () => {
+  it('criar soma o peso digitado; editar troca o peso atual pelo digitado; mostra a fatia do total', () => {
+    expect(projectTotal({ total: 120, original: null, peso: 30 })).toEqual({ projetado: 150, percentual: 20 })
+    expect(projectTotal({ total: 120, original: { peso: 40, arquivado: false }, peso: 10 })).toEqual({ projetado: 90, percentual: 11 })
+  })
+
+  it('critério arquivado não soma; peso inválido conta 0; total 0 não tem fatia', () => {
+    expect(projectTotal({ total: 120, original: { peso: 40, arquivado: true }, peso: 99 })).toEqual({ projetado: 120, percentual: null })
+    expect(projectTotal({ total: 120, original: null, peso: Number.NaN })).toEqual({ projetado: 120, percentual: null })
+    expect(projectTotal({ total: 120, original: null, peso: 2.5 })).toEqual({ projetado: 120, percentual: null })
+    expect(projectTotal({ total: 40, original: { peso: 40, arquivado: false }, peso: 0 })).toEqual({ projetado: 0, percentual: null })
+  })
+})
+
+describe('atalhos do formulário inline (ZC-52)', () => {
+  const key = (over: Partial<{ key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }>) => ({ key: '', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...over })
+  it('Ctrl/Cmd+Enter salva, Esc cancela, Enter sozinho não faz nada', () => {
+    expect(inlineShortcut(key({ key: 'Enter', ctrlKey: true }))).toBe('submit')
+    expect(inlineShortcut(key({ key: 'Enter', metaKey: true }))).toBe('submit')
+    expect(inlineShortcut(key({ key: 'Escape' }))).toBe('cancel')
+    expect(inlineShortcut(key({ key: 'Enter' }))).toBeNull()
+    expect(inlineShortcut(key({ key: 'a', ctrlKey: true }))).toBeNull()
   })
 })

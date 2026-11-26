@@ -2,11 +2,11 @@
 
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { framerMotionMock } from '../../helpers/framer-motion'
 import type { GarimpeiroSettingsDto } from '@/features/garimpeiro/types'
 
-const mocks = vi.hoisted(() => ({ toggle: vi.fn(), remove: vi.fn(), update: vi.fn(), push: vi.fn(), can: vi.fn() }))
+const mocks = vi.hoisted(() => ({ toggle: vi.fn(), remove: vi.fn(), update: vi.fn(), create: vi.fn(), push: vi.fn(), can: vi.fn() }))
 
 vi.mock('framer-motion', () => framerMotionMock())
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }))
@@ -16,7 +16,7 @@ vi.mock('@/features/garimpeiro/hooks/useGarimpeiro', () => {
   const mutation = (fn: (...args: unknown[]) => void) => () => ({ mutate: fn, isPending: false })
   return {
     useToggleGarimpeiro: mutation(mocks.toggle),
-    useCreateCriterion: mutation(vi.fn()),
+    useCreateCriterion: mutation(mocks.create),
     useUpdateCriterion: mutation(mocks.update),
     useDeleteCriterion: mutation(mocks.remove),
     useReorderCriteria: mutation(vi.fn()),
@@ -75,6 +75,57 @@ describe('Empresa alvo ideal', () => {
   it('sem critérios mostra o estado vazio', () => {
     render(<CriteriaList data={settings({ criterios: [], totalPossivel: 0, ativos: 0 })} canEdit />)
     expect(screen.getByText('Nenhum critério ainda')).toBeTruthy()
+  })
+})
+
+describe('Empresa alvo ideal: formulário inline (ZC-52)', () => {
+  const saveButton = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement
+
+  it('Novo critério abre o formulário na lista (sem modal), no fim e com foco no nome; Ctrl+Enter salva', async () => {
+    render(<CriteriaList data={settings()} canEdit />)
+    fireEvent.click(screen.getByRole('button', { name: /Novo critério/ }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    const form = screen.getByTestId('inline-row-form')
+    expect(form.textContent).toContain('3.')
+    const nome = screen.getByLabelText(/^Critério/) as HTMLInputElement
+    expect(document.activeElement).toBe(nome)
+    fireEvent.change(nome, { target: { value: 'Tem loja física' } })
+    fireEvent.click(screen.getByRole('button', { name: '20 pts' }))
+    await waitFor(() => expect(saveButton('Adicionar critério').disabled).toBe(false))
+    expect(screen.getByTestId('garimpeiro-total-projected').textContent).toContain('90')
+    expect(screen.getByTestId('criterion-share').textContent).toContain('22% do total')
+    fireEvent.keyDown(nome, { key: 'Enter', ctrlKey: true })
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledWith({ nome: 'Tem loja física', descricao: '', peso: 20 }, expect.objectContaining({ onSuccess: expect.any(Function) })))
+  })
+
+  it('Esc cancela sem gravar e devolve o botão de novo critério', () => {
+    render(<CriteriaList data={settings()} canEdit />)
+    fireEvent.click(screen.getByRole('button', { name: /Novo critério/ }))
+    fireEvent.keyDown(screen.getByLabelText(/^Critério/), { key: 'Escape' })
+    expect(screen.queryByTestId('inline-row-form')).toBeNull()
+    expect(mocks.create).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: /Novo critério/ })).toBeTruthy()
+  })
+
+  it('lápis troca a linha pelo formulário no mesmo lugar, com os valores; salvar só depois de mudar', async () => {
+    render(<CriteriaList data={settings()} canEdit />)
+    fireEvent.click(screen.getByLabelText('Editar Usa WhatsApp para vender'))
+    expect(screen.getAllByTestId('garimpeiro-criterion')).toHaveLength(1)
+    const form = screen.getByTestId('inline-row-form')
+    expect(form.textContent).toContain('2.')
+    expect((screen.getByLabelText(/^Critério/) as HTMLInputElement).value).toBe('Usa WhatsApp para vender')
+    expect(saveButton('Salvar critério').disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText(/^Pontuação/), { target: { value: '50' } })
+    await waitFor(() => expect(saveButton('Salvar critério').disabled).toBe(false))
+    expect(screen.getByTestId('garimpeiro-total-projected').textContent).toContain('90')
+    fireEvent.click(saveButton('Salvar critério'))
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith({ id: 'c2', patch: { nome: 'Usa WhatsApp para vender', descricao: '', peso: 50 } }, expect.anything()))
+  })
+
+  it('com formulário aberto ninguém arrasta', () => {
+    render(<CriteriaList data={settings()} canEdit />)
+    fireEvent.click(screen.getByLabelText('Editar Usa WhatsApp para vender'))
+    expect((screen.getByLabelText('Mover Atacadista de alimentos') as HTMLButtonElement).disabled).toBe(true)
   })
 })
 
