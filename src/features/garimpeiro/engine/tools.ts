@@ -205,7 +205,7 @@ export function buildGarimpeiroTools(state: GarimpeiroTurnState) {
                 }),
         }),
         cadastrar_empresa: tool({
-            description: "Cadastra a candidata aprovada como cliente PJ e cria o lead no funil. Só UMA por execução. O servidor confere obrigatórios, WhatsApp confirmado e duplicidade.",
+            description: "Cadastra a candidata aprovada como cliente PJ e cria o lead no funil. Só UMA por execução. Os campos da ficha do cliente (campos personalizados) vão em `campos`. O servidor confere obrigatórios, campos da ficha, WhatsApp confirmado e duplicidade.",
             inputSchema: deliverInputSchema,
             execute: (input) => step(state, "Cadastro da empresa", input.nome, () => deliverCompany(state, input)),
         }),

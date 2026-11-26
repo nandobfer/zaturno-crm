@@ -33,8 +33,9 @@ vi.mock('@/features/company-plan/services/plan-limits', () => ({ PlanLimitError:
 import { Types } from 'mongoose'
 import { PlanLimitError } from '@/features/company-plan/services/plan-limits'
 import { DEFAULT_GARIMPEIRO_FEATURE } from '@/features/ai/schemas'
-import { deliverCompany, freeDataNotes, type DeliverInput } from '@/features/garimpeiro/engine/deliver'
+import { deliverCompany, deliverInputSchema, freeDataNotes, type DeliverInput } from '@/features/garimpeiro/engine/deliver'
 import type { GarimpeiroTurnState } from '@/features/garimpeiro/engine/types'
+import type { CustomFieldDto } from '@/features/custom-fields/types'
 import { prospectKey } from '@/features/garimpeiro/utils/scoring'
 
 const COMPANY = 'aaaaaaaaaaaaaaaaaaaaaaaa'
@@ -47,6 +48,7 @@ function state(over: Partial<GarimpeiroTurnState> = {}): GarimpeiroTurnState {
     ctx: { companyId: COMPANY } as never,
     feature: DEFAULT_GARIMPEIRO_FEATURE,
     settings: { colunaDestino: 'col-ia-garimpou', responsavelId: new Types.ObjectId(), pontuacaoMinima: 50 } as never,
+    camposFicha: [],
     engine: {} as never,
     signal: new AbortController().signal,
     approved: new Map([[prospectKey('Padaria Sol', 'padariasol.com.br'), { nome: 'Padaria Sol', site: 'padariasol.com.br', total: 80, pontuacao: [] }]]),
@@ -65,6 +67,7 @@ const input = (over: Partial<DeliverInput> = {}): DeliverInput => ({
   site: 'padariasol.com.br',
   dados: { ...empty, nomeFantasia: 'Padaria Sol', whatsapp: '(31) 99876-5432', cidade: 'Belo Horizonte', uf: 'MG' },
   dadosLivres: [],
+  campos: [],
   memoriasFicha: ['Site padariasol.com.br, 3 lojas em BH'],
   ...over,
 })
@@ -177,5 +180,94 @@ describe('dados livres na ficha', () => {
     const turn = state({ feature })
     await deliverCompany(turn, input({ dadosLivres: [{ id: 'produtos', valor: 'Pães e bolos' }] }))
     expect(mocks.addMemory).toHaveBeenCalledWith(turn.ctx, 'c0c0c0c0c0c0c0c0c0c0c0c0', 'Principais produtos: Pães e bolos')
+  })
+})
+
+describe('campos da ficha do cliente (ZC-54)', () => {
+  const field = (over: Partial<CustomFieldDto> = {}): CustomFieldDto => ({
+    id: 'f1',
+    entidade: 'clientes',
+    chave: 'categoria',
+    rotulo: 'Categoria',
+    descricao: '',
+    tipo: 'lista_multipla',
+    opcoes: ['Agências e potenciais revendedores', 'Empresas com grandes equipes comerciais', 'Pequenas e médias empresas', 'Empresa com potencial de recompra'],
+    casasDecimais: null,
+    preenchidoPor: 'usuarios',
+    colunaFonte: null,
+    permissao: null,
+    apresentacao: { destaque: false, tom: 'neutro', tempoDecorrido: false },
+    obrigatorio: false,
+    interno: false,
+    grupo: 'Prospecção',
+    ordem: 0,
+    usos: { lista: true, filtro: true, funil: true },
+    arquivado: false,
+    ...over,
+  })
+  const nothingWritten = () => {
+    expect(mocks.reserve).not.toHaveBeenCalled()
+    expect(mocks.createClient).not.toHaveBeenCalled()
+    expect(mocks.createLead).not.toHaveBeenCalled()
+    expect(mocks.addMemory).not.toHaveBeenCalled()
+  }
+
+  it('grava a Categoria em campos com a opção como está na definição', async () => {
+    const result = await deliverCompany(state({ camposFicha: [field()] }), input({ campos: [{ chave: 'categoria', valores: ['agencias e potenciais revendedores'] }] }))
+    expect(result).toMatchObject({ ok: true })
+    expect(mocks.createClient.mock.calls[0]![1].campos).toEqual({ categoria: ['Agências e potenciais revendedores'] })
+  })
+
+  it('opção fora da lista é recusada com as opções válidas, sem cadastrar nem reservar', async () => {
+    const result = await deliverCompany(state({ camposFicha: [field()] }), input({ campos: [{ chave: 'categoria', valores: ['Indústria'] }] }))
+    expect(result).toMatchObject({ ok: false, erro: expect.stringContaining('Pequenas e médias empresas') })
+    nothingWritten()
+  })
+
+  it('chave inexistente (ou campo que o agente não preenche) é recusada sem cadastrar', async () => {
+    const result = await deliverCompany(state({ camposFicha: [field()] }), input({ campos: [{ chave: 'segmento', valores: ['Varejo'] }] }))
+    expect(result).toMatchObject({ ok: false, erro: expect.stringContaining('segmento') })
+    nothingWritten()
+  })
+
+  it('dois valores num campo de lista simples são recusados', async () => {
+    const lista = field({ chave: 'porte', rotulo: 'Porte', tipo: 'lista', opcoes: ['Pequeno', 'Grande'] })
+    const result = await deliverCompany(state({ camposFicha: [lista] }), input({ campos: [{ chave: 'porte', valores: ['Pequeno', 'Grande'] }] }))
+    expect(result).toEqual({ ok: false, erro: 'Porte aceita um só valor' })
+    nothingWritten()
+  })
+
+  it('campo obrigatório da ficha ausente entra em faltando, sem reservar', async () => {
+    const result = await deliverCompany(state({ camposFicha: [field({ obrigatorio: true })] }), input())
+    expect(result).toMatchObject({ ok: false, faltando: ['Categoria'] })
+    nothingWritten()
+  })
+
+  it('Categoria em dado livre é recusada: nunca vira memória da ficha', async () => {
+    const result = await deliverCompany(state({ camposFicha: [field()] }), input({ dadosLivres: [{ id: 'categoria', valor: 'Agências e potenciais revendedores' }] }))
+    expect(result).toMatchObject({ ok: false, erro: expect.stringContaining('campo da ficha') })
+    nothingWritten()
+  })
+
+  it('dado livre obrigatório "Categoria" na aba global vale como o próprio campo da ficha', async () => {
+    const feature = { ...DEFAULT_GARIMPEIRO_FEATURE, dadosObrigatorios: [...DEFAULT_GARIMPEIRO_FEATURE.dadosObrigatorios, { id: 'dado-cat', rotulo: 'Categoria', campo: null }] }
+    const missing = await deliverCompany(state({ feature, camposFicha: [field()] }), input())
+    expect(missing).toMatchObject({ ok: false, faltando: ['Categoria'] })
+    nothingWritten()
+    const result = await deliverCompany(state({ feature, camposFicha: [field()] }), input({ campos: [{ chave: 'categoria', valores: ['Pequenas e médias empresas'] }] }))
+    expect(result).toMatchObject({ ok: true })
+    expect(mocks.createClient.mock.calls[0]![1].campos).toEqual({ categoria: ['Pequenas e médias empresas'] })
+  })
+
+  it('sem a chave campos na chamada, o schema aceita como lista vazia', () => {
+    const raw: Record<string, unknown> = { ...input() }
+    delete raw.campos
+    const parsed = deliverInputSchema.safeParse(raw)
+    expect(parsed.success && parsed.data.campos).toEqual([])
+  })
+
+  it('empresa sem campos personalizados cadastra como antes, sem a chave campos', async () => {
+    await deliverCompany(state(), input())
+    expect(mocks.createClient.mock.calls[0]![1]).not.toHaveProperty('campos')
   })
 })

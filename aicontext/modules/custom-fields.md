@@ -130,6 +130,13 @@ da fonte (compras, crédito, frota), que são lidos na hora (`modules/data-sourc
   para o sistema da empresa descobrir as chaves. OpenAPI atualizada (exemplo e regras no `Cliente`).
 - Sem `campos` em nenhum item, o motor nem consulta os campos.
 
+## Entrada pelo Agente Garimpeiro (ZC-54)
+
+- O cliente garimpado chega com os campos ativos **das pessoas e sem `permissao`** que o agente identificou
+  (`cadastrar_empresa`, `campos: [{ chave, valores }]`), pelo mesmo `buildCustomFieldValuesSchema` e depois pelo
+  `createClient`. Diferente da planilha e da API, o **obrigatório vale**: sem ele o cadastro é recusado. Chave
+  desconhecida, opção fora da lista ou valor inválido → recusa sem gravar nada. Ver `garimpeiro.md`.
+
 ## Entrada pela fonte com colunas (fase 3a)
 
 - Mecanismo genérico mantido inerte: um conector pode declarar `colunasCampos` (coluna, rótulo, tipo,

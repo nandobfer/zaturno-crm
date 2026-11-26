@@ -81,8 +81,16 @@ ativo, mínima ≤ total possível, coluna de destino existente e de andamento, 
 ## O turno
 
 - Contexto de sistema `garimpeiroCompanyContext` (ator `agente-garimpeiro`, auditoria "Agente Garimpeiro").
-- Prompt: instruções globais + roteiro fixo + critérios ativos (id e peso) + mínima + dados + **motivos ativos** +
-  memórias do Engramind (global e da empresa). Conteúdo das páginas é dado, nunca instrução.
+- Prompt: instruções globais + roteiro fixo + critérios ativos (id e peso) + mínima + dados + **campos da ficha do
+  cliente** + **motivos ativos** + memórias do Engramind (global e da empresa). Conteúdo das páginas é dado, nunca
+  instrução.
+- Campos da ficha (ZC-54): os campos personalizados **ativos** de cliente da empresa preenchidos pelas pessoas e sem
+  permissão própria (`garimpeiroFillableFields`, `utils/fillable-fields.ts`), lidos uma vez no início do turno
+  (`state.camposFicha`). Cada um aparece com rótulo, chave, tipo, opções (listas), dica e **obrigatório/opcional
+  conforme a própria definição** em Configurações › Ficha do cliente › Campos da empresa — não há configuração no
+  Garimpeiro (nem na aba global, nem na da empresa). O roteiro manda preencher com o que leu (sem evidência, fora;
+  nunca inventar), refletir a classificação dos critérios no campo correspondente (ex.: Categoria) e nunca mandar
+  campo da ficha em dado livre. Sem campos, a seção não aparece. Campos da fonte e com permissão ficam fora.
 - `generateAi` com `toolChoice: "required"`, para em `encerrar_turno` ou em 60 passos; o fallback de modelo só
   assume enquanto nenhuma ferramenta com efeito rodou. Tokens somados no `consumo` da execução.
 - Falha do modelo grava na execução uma mensagem humana por tipo (`turnFailureMessage`); o texto do provedor fica só
@@ -105,11 +113,21 @@ ativo, mínima ≤ total possível, coluna de destino existente e de andamento, 
 ### `cadastrar_empresa`
 
 1. Exige candidata pontuada e aprovada no turno e nenhuma entrega anterior (no máximo 1 por execução).
-2. Confere os obrigatórios (campo conhecido no cadastro; dado livre como texto) e o WhatsApp confirmado.
+2. Confere os obrigatórios (campo conhecido no cadastro; dado livre como texto; **campo da ficha obrigatório** na
+   definição — ausente entra em `faltando`), os **campos da ficha** e o WhatsApp confirmado. Campos da ficha chegam em
+   `campos: [{ chave, valores }]` (lista múltipla com um ou mais valores; os demais tipos com um só) e passam pelo
+   mesmo validador do cadastro (`buildCustomFieldValuesSchema`): chave fora dos campos preenchíveis, valor repetido
+   em campo de um valor, opção fora da lista (a mensagem lista as válidas) ou valor inválido → recusa. Dado livre
+   cuja chave ou rótulo é de um campo da ficha → recusa ("… é um campo da ficha: envie em `campos`"): campo da ficha
+   nunca vira memória "rótulo: valor". Dado livre da aba global com a chave ou o rótulo de um campo da ficha vale
+   como o próprio campo: o prompt o aponta para `campos` e, se estiver nos obrigatórios, exige o campo preenchido em
+   `campos` (nunca o dado livre). `campos` omitido na chamada vale como lista vazia. Tudo isso antes da reserva — recusa não grava cliente, lead nem reserva.
 3. Confere a duplicidade de novo.
 4. Reserva `garimpeiro_empresas_*` (três janelas, tudo ou nada); limite atingido encerra o turno.
 5. `createClient` PJ, contato principal = nome fantasia + celular, filial por `pickBranchByAddress` (ativa da mesma
-   cidade/UF; sem ela, a única ativa da UF; senão **sem filial**, `allowNoBranch`), `garimpagem: { runId, em }`.
+   cidade/UF; sem ela, a única ativa da UF; senão **sem filial**, `allowNoBranch`), `garimpagem: { runId, em }` e os
+   `campos` validados (só quando há algum; o `createClient` revalida contra os campos vivos — campo arquivado no
+   meio do turno recusa e devolve a reserva).
 6. `createLead` origem `garimpeiro` na coluna de destino, mesma filial, responsável padrão se ainda tem acesso,
    senão sem responsável (sem rodízio).
 7. Falha no cliente devolve a reserva; falha no lead remove o cliente (auditado) e devolve a reserva.

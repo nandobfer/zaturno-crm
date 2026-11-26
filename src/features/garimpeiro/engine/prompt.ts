@@ -1,5 +1,7 @@
 import type { GarimpeiroFeatureSettings } from "@/features/ai/schemas"
+import type { CustomFieldDto } from "@/features/custom-fields/types"
 import { CLIENT_MEMORY_MAX } from "../constants"
+import { CUSTOM_FIELD_TYPE_TEXT, fieldForFreeData } from "../utils/fillable-fields"
 
 /**
  * Prompt do turno do Agente Garimpeiro (ZC-50). Módulo PURO. As instruções globais vêm da aba de IA; o roteiro, os
@@ -13,15 +15,42 @@ export interface GarimpeiroPromptInput {
     pontuacaoMinima: number
     dadosObrigatorios: GarimpeiroFeatureSettings["dadosObrigatorios"]
     dadosOpcionais: GarimpeiroFeatureSettings["dadosOpcionais"]
+    /** Campos personalizados do cliente que o agente preenche (ZC-54); vazio = a seção não aparece. */
+    camposFicha?: Array<Pick<CustomFieldDto, "chave" | "rotulo" | "descricao" | "tipo" | "opcoes" | "obrigatorio">>
     motivos: Array<{ id: string; texto: string }>
     memorias: string
     jev: boolean
 }
 
-const dataLine = (item: GarimpeiroPromptInput["dadosObrigatorios"][number]) => `- ${item.rotulo}${item.campo ? ` (campo \`${item.campo}\`)` : ` (dado livre, id \`${item.id}\`)`}`
+const dataLine = (campos: NonNullable<GarimpeiroPromptInput["camposFicha"]>) => (item: GarimpeiroPromptInput["dadosObrigatorios"][number]) => {
+    if (item.campo) return `- ${item.rotulo} (campo \`${item.campo}\`)`
+    // Dado livre que é um campo da ficha: vai em `campos`, nunca em dados livres.
+    const field = fieldForFreeData(campos, item)
+    return field ? `- ${item.rotulo} (campo da ficha \`${field.chave}\`: envie em \`campos\`)` : `- ${item.rotulo} (dado livre, id \`${item.id}\`)`
+}
+
+const fieldLine = (field: NonNullable<GarimpeiroPromptInput["camposFicha"]>[number]) => {
+    const opcoes = field.tipo === "lista" || field.tipo === "lista_multipla" ? `: ${field.opcoes.join(" | ")}` : ""
+    const dica = field.descricao.trim() ? ` Dica: ${field.descricao.trim()}` : ""
+    return `- ${field.rotulo} (campo \`${field.chave}\`, ${CUSTOM_FIELD_TYPE_TEXT[field.tipo]}${opcoes}) — ${field.obrigatorio ? "obrigatório" : "opcional"}.${dica}`
+}
+
+function fieldSection(campos: NonNullable<GarimpeiroPromptInput["camposFicha"]>): string[] {
+    if (!campos.length) return []
+    return [
+        "",
+        "## Campos da ficha do cliente (campos personalizados da empresa, enviados em `campos` no `cadastrar_empresa`)",
+        ...campos.map(fieldLine),
+        "- Envie cada campo como `{ chave, valores }`: lista múltipla com uma ou mais opções; os demais tipos com um valor só. Nas listas, use as opções exatamente como estão acima.",
+        "- Preencha com base no que leu no site e nas fontes públicas. Sem evidência, deixe o campo fora (nunca invente). Obrigatório sem evidência: busque o dado ou descarte com `sem_dado_obrigatorio`.",
+        "- A classificação da candidata nos critérios deve se refletir no campo correspondente quando ele existir (ex.: o perfil que atendeu nos critérios vira a opção da Categoria).",
+        "- Campo da ficha nunca vai em `dadosLivres`.",
+    ]
+}
 
 export function buildGarimpeiroInstructions(input: GarimpeiroPromptInput): string {
     const total = input.criterios.reduce((sum, item) => sum + item.peso, 0)
+    const campos = input.camposFicha ?? []
     return [
         input.instrucoes.trim(),
         "",
@@ -34,7 +63,9 @@ export function buildGarimpeiroInstructions(input: GarimpeiroPromptInput): strin
         "4. Confira a duplicidade com `verificar_duplicidade` (nome, CNPJ e WhatsApp, quando houver).",
         "5. Pontue a candidata em TODOS os critérios com `pontuar_candidata`: diga, por critério, se atende e por quê, com base no que leu.",
         "6. Abaixo da mínima: siga para a próxima candidata (o descarte já fica registrado).",
-        "7. Colete os dados obrigatórios no site e nas fontes públicas. Sem algum obrigatório, descarte com `sem_dado_obrigatorio`.",
+        campos.length
+            ? "7. Colete os dados obrigatórios e os campos da ficha (os obrigatórios e, quando encontrar, os opcionais) no site e nas fontes públicas. Sem algum obrigatório, descarte com `sem_dado_obrigatorio`."
+            : "7. Colete os dados obrigatórios no site e nas fontes públicas. Sem algum obrigatório, descarte com `sem_dado_obrigatorio`.",
         "8. Confirme o WhatsApp com `verificar_whatsapp` antes de cadastrar. Nunca invente nem complete números.",
         `9. Cadastre com \`cadastrar_empresa\`, com 3 a 5 memórias curtas para a ficha (até ${CLIENT_MEMORY_MAX} caracteres cada: site e porte, por que é uma boa empresa, como abordar). Depois grave com \`lembrar\` o que aprendeu sobre o mercado desta empresa (fontes boas, segmentos, descartes) no escopo "empresa" e termine com \`encerrar_turno\`.`,
         "Sem candidata aprovada depois de uma busca razoável, grave os aprendizados com `lembrar` e termine com `encerrar_turno` explicando o que tentou.",
@@ -44,10 +75,11 @@ export function buildGarimpeiroInstructions(input: GarimpeiroPromptInput): strin
         input.jev ? "A pontuação de cada critério também é conferida por um avaliador independente: seja objetivo e baseie-se só no que leu." : "",
         "",
         "## Dados obrigatórios",
-        ...input.dadosObrigatorios.map(dataLine),
+        ...input.dadosObrigatorios.map(dataLine(campos)),
         "",
         "## Dados opcionais (colete quando encontrar)",
-        ...(input.dadosOpcionais.length ? input.dadosOpcionais.map(dataLine) : ["- (nenhum)"]),
+        ...(input.dadosOpcionais.length ? input.dadosOpcionais.map(dataLine(campos)) : ["- (nenhum)"]),
+        ...fieldSection(campos),
         "",
         "## Motivos de desqualificação (empresas parecidas com estas não servem)",
         ...(input.motivos.length ? input.motivos.map((item) => `- [${item.id}] ${item.texto}`) : ["- (nenhum motivo cadastrado ainda)"]),

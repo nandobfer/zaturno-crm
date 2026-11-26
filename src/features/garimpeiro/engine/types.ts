@@ -3,6 +3,7 @@ import type { CompanyContext } from "@/lib/auth/context"
 import type { WebSearchEngine } from "@/lib/web-search"
 import type { GarimpeiroFeatureSettings } from "@/features/ai/schemas"
 import type { IGarimpeiroSettings } from "@/lib/db/models/GarimpeiroSettings"
+import type { CustomFieldDto } from "@/features/custom-fields/types"
 import type { ScoredCriterion } from "../utils/scoring"
 
 /** Estado de UM turno do Agente Garimpeiro (ZC-50), compartilhado pelas ferramentas. */
@@ -19,6 +20,8 @@ export interface GarimpeiroTurnState {
     ctx: CompanyContext
     feature: GarimpeiroFeatureSettings
     settings: IGarimpeiroSettings
+    /** Campos personalizados do cliente que o agente preenche (`garimpeiroFillableFields`), lidos no início do turno. */
+    camposFicha: CustomFieldDto[]
     engine: WebSearchEngine
     signal: AbortSignal
     /** Candidatas aprovadas na pontuação (chave de `prospectKey`). */
