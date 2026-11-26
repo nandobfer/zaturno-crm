@@ -9,6 +9,8 @@ import { ClientActionsMenu } from "@/features/portfolio/components/ClientActions
 import { lastPurchaseText, placeText } from "@/features/portfolio/utils/format"
 import type { PortfoliosClientItemDto } from "../../types"
 import { PortfolioMovementBadges } from "../badges/PortfolioBadges"
+import { formatDay } from "@/features/clients/components/source-panels/panel-format"
+import { formatMonth } from "@/features/purchase-history/utils/months"
 
 interface PortfolioClientsListProps {
     items: PortfoliosClientItemDto[]
@@ -16,6 +18,8 @@ interface PortfolioClientsListProps {
     isFetchingMore: boolean
     onLoadMore: () => void
     onOpenProfile: (item: PortfoliosClientItemDto) => void
+    /** Filtro "Comprou o produto" ativo: a última coluna mostra a compra do produto. */
+    productPurchase?: boolean
     /** Seleção (sem `portfolios.transfer`, a lista fica só de leitura). */
     selection?: {
         selected: ReadonlySet<string>
@@ -31,7 +35,7 @@ const columns = (selectable: boolean) => [...(selectable ? ["1.25rem"] : []), "m
 const TH = "text-left text-xs font-medium uppercase tracking-wider text-muted-foreground"
 
 /** Clientes da tela Carteiras: nome e local, vendedor (ou Bolsão), situação com os selos, última compra. */
-export function PortfolioClientsList({ items, hasMore, isFetchingMore, onLoadMore, onOpenProfile, selection }: PortfolioClientsListProps) {
+export function PortfolioClientsList({ items, hasMore, isFetchingMore, onLoadMore, onOpenProfile, productPurchase = false, selection }: PortfolioClientsListProps) {
     const grid = columns(Boolean(selection))
     return (
         <div className="overflow-x-auto">
@@ -41,7 +45,7 @@ export function PortfolioClientsList({ items, hasMore, isFetchingMore, onLoadMor
                     <span className={TH}>Cliente</span>
                     <span className={TH}>Vendedor</span>
                     <span className={TH}>Situação de compra</span>
-                    <span className={TH}>Última compra</span>
+                    <span className={TH}>{productPurchase ? "Compra do produto" : "Última compra"}</span>
                     <span className="sr-only">Ações</span>
                 </div>
                 <InfiniteRowList
@@ -69,7 +73,7 @@ export function PortfolioClientsList({ items, hasMore, isFetchingMore, onLoadMor
                                 <PurchaseStatusBadge situacao={item.situacaoCompra} ultimaCompraEm={item.ultimaCompraEm} />
                                 <PortfolioMovementBadges cobertura={item.cobertura} voltaAoBolsaoEm={item.voltaAoBolsaoEm} semVendaVoltaEm={item.semVendaVoltaEm} />
                             </span>
-                            <span className={cn("min-w-0 truncate text-xs", !item.ultimaCompraEm && "text-muted-foreground")}>{lastPurchaseText(item.ultimaCompraEm)}</span>
+                            {productPurchase ? <ProductPurchaseCell compra={item.compraProduto ?? null} /> : <span className={cn("min-w-0 truncate text-xs", !item.ultimaCompraEm && "text-muted-foreground")}>{lastPurchaseText(item.ultimaCompraEm)}</span>}
                             <span className="flex justify-end">
                                 <ClientActionsMenu clientName={item.razaoSocial} onOpenProfile={() => onOpenProfile(item)} />
                             </span>
@@ -78,5 +82,18 @@ export function PortfolioClientsList({ items, hasMore, isFetchingMore, onLoadMor
                 />
             </div>
         </div>
+    )
+}
+
+/** "Comprou o produto": o produto e o dia da compra (ou o mês, quando a fonte não informa o dia). */
+function ProductPurchaseCell({ compra }: { compra: PortfoliosClientItemDto["compraProduto"] }) {
+    if (!compra) return <span className="min-w-0 truncate text-xs text-muted-foreground">—</span>
+    return (
+        <span className="min-w-0 text-xs">
+            <span className="block truncate font-medium" title={compra.produto}>
+                {compra.produto}
+            </span>
+            <span className="block truncate text-muted-foreground">{compra.em ? formatDay(compra.em) : formatMonth(compra.mes)}</span>
+        </span>
     )
 }

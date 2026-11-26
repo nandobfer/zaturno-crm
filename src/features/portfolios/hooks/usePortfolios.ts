@@ -23,6 +23,9 @@ export interface PortfoliosClientsFilters {
     cidade: string[]
     compras: string[]
     alerta: string[]
+    /** "Comprou o produto": os produtos e o período em meses ("3", "6", "12" ou "24"). */
+    produtos: string[]
+    meses: string
 }
 
 export const portfoliosKeys = {
@@ -48,6 +51,9 @@ export function portfoliosClientsParams(filters: PortfoliosClientsFilters) {
         cidade: csv(filters.cidade),
         compras: csv(filters.compras),
         alerta: csv(filters.alerta),
+        produtos: csv(filters.produtos),
+        // O período só vale com produto escolhido.
+        meses: filters.produtos.length ? filters.meses : undefined,
     }
 }
 

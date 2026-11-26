@@ -12,7 +12,7 @@ import { PURCHASE_HISTORY_EVENT } from "@/features/data-sources/constants"
 import { externalPurchaseSchema } from "@/features/data-sources/schemas"
 import { ignoreTracker, itemCode, type EntityApplyResult } from "@/features/data-sources/engine/result"
 import { markSyncSuccess, type SourceRef } from "@/features/data-sources/services/data-source-service"
-import { currentMonth } from "../utils/months"
+import { currentMonth, purchaseDayDate, purchaseDayInMonth } from "../utils/months"
 
 /**
  * Motor do histórico de compras (issue #125) para a planilha e a API de entrada: cliente pelo
@@ -28,6 +28,7 @@ export const PURCHASE_REASONS = {
     product: "produto inexistente no CRM",
     branch: "filial inexistente ou inativa no CRM",
     future: "mês futuro",
+    date: "data da última compra fora do mês ou futura",
     repeated: "cliente, produto, filial e mês repetidos no lote",
 } as const
 
@@ -39,6 +40,14 @@ export interface PurchaseWrite {
     sku: string
     mes: string
     quantidade: number
+    /** Dia da compra mais recente no mês (meia-noite UTC), quando a fonte informa; ausente = `null`. */
+    ultimaCompraEm?: Date | null
+}
+
+/** O que já está gravado numa chave (cliente, filial, SKU, mês). */
+export interface StoredPurchase {
+    quantidade: number
+    ultimaCompraEm: Date | null
 }
 
 export const purchaseKey = (write: Pick<PurchaseWrite, "clientId" | "filialId" | "sku" | "mes">) => `${write.clientId}|${write.filialId}|${write.sku}|${write.mes}`
@@ -66,12 +75,24 @@ export async function resolvePurchaseRefs(
 /** O que reenviar substitui: o mês da filial (planilha) ou o mês do cliente na filial (API). */
 export type PurchaseReplaceScope = "filial" | "cliente"
 
-/** Quantidades já gravadas no que o lote substitui, por chave (cliente, filial, SKU, mês): "nova" × "atualização". */
-export async function storedPurchases(companyId: string, fonteId: string, writes: readonly PurchaseWrite[], escopo: PurchaseReplaceScope): Promise<Map<string, number>> {
+/** Quantidade e data já gravadas no que o lote substitui, por chave (cliente, filial, SKU, mês): "nova" × "atualização". */
+export async function storedPurchases(companyId: string, fonteId: string, writes: readonly PurchaseWrite[], escopo: PurchaseReplaceScope): Promise<Map<string, StoredPurchase>> {
     const pairs = replaceGroups(writes, escopo)
     if (pairs.length === 0) return new Map()
-    const stored = (await PurchaseHistory.find({ companyId, fonteId, $or: pairs }).select("clientId filialId itemRef mes quantidade").lean()) as Array<{ clientId: Types.ObjectId; filialId: Types.ObjectId; itemRef: string; mes: string; quantidade: number }>
-    return new Map(stored.map((row) => [purchaseKey({ clientId: String(row.clientId), filialId: String(row.filialId), sku: row.itemRef, mes: row.mes }), row.quantidade]))
+    const stored = (await PurchaseHistory.find({ companyId, fonteId, $or: pairs }).select("clientId filialId itemRef mes quantidade ultimaCompraEm").lean()) as Array<{
+        clientId: Types.ObjectId
+        filialId: Types.ObjectId
+        itemRef: string
+        mes: string
+        quantidade: number
+        ultimaCompraEm?: Date | null
+    }>
+    return new Map(
+        stored.map((row) => [
+            purchaseKey({ clientId: String(row.clientId), filialId: String(row.filialId), sku: row.itemRef, mes: row.mes }),
+            { quantidade: row.quantidade, ultimaCompraEm: row.ultimaCompraEm ? new Date(row.ultimaCompraEm) : null },
+        ]),
+    )
 }
 
 function replaceGroups(writes: readonly PurchaseWrite[], escopo: PurchaseReplaceScope): Array<{ filialId: Types.ObjectId; mes: string; clientId?: Types.ObjectId }> {
@@ -122,7 +143,7 @@ export async function replacePurchaseMonths(
             chaves: { sku: write.sku },
             mes: write.mes,
             quantidade: write.quantidade,
-            ultimaCompraEm: null,
+            ultimaCompraEm: write.ultimaCompraEm ?? null,
             gravadoEm: now,
         })),
     )
@@ -154,7 +175,7 @@ export async function applyExternalPurchases({ companyId, source, items, now, to
             tracker.ignore(PURCHASE_REASONS.invalid, indice, itemCode(raw, "produto"))
             return null
         }
-        return { indice, documento: normalizeDocument(item.data.cliente), produto: item.data.produto.toUpperCase(), filial: item.data.filial.toUpperCase(), mes: item.data.mes, quantidade: item.data.quantidade }
+        return { indice, documento: normalizeDocument(item.data.cliente), produto: item.data.produto.toUpperCase(), filial: item.data.filial.toUpperCase(), mes: item.data.mes, quantidade: item.data.quantidade, ultimaCompra: item.data.ultimaCompra }
     })
     const valid = parsed.filter((item): item is NonNullable<typeof item> => item !== null)
     const refs = await resolvePurchaseRefs(
@@ -185,7 +206,11 @@ export async function applyExternalPurchases({ companyId, source, items, now, to
             tracker.ignore(PURCHASE_REASONS.future, item.indice, item.produto)
             continue
         }
-        const write: PurchaseWrite = { clientId, filialId, sku: item.produto, mes: item.mes, quantidade: item.quantidade }
+        if (item.ultimaCompra && !purchaseDayInMonth(item.ultimaCompra, item.mes, now)) {
+            tracker.ignore(PURCHASE_REASONS.date, item.indice, item.produto)
+            continue
+        }
+        const write: PurchaseWrite = { clientId, filialId, sku: item.produto, mes: item.mes, quantidade: item.quantidade, ultimaCompraEm: item.ultimaCompra ? purchaseDayDate(item.ultimaCompra) : null }
         if (seen.has(purchaseKey(write))) {
             tracker.ignore(PURCHASE_REASONS.repeated, item.indice, item.produto)
             continue

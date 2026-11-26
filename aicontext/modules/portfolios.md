@@ -22,7 +22,7 @@ e `/api/{slug}/settings/portfolio-return`.
   filial no escopo do Atendimento) cujo escopo cruza as filiais de quem gere.
 - Filiais dos filtros: `GET /branches?para=portfolios`.
 
-## Abas (na URL `?aba=`, troca com `AnimatePresence mode="wait"`)
+## Abas (no caminho `/{empresa}/carteiras/<aba>`, troca com `AnimatePresence mode="wait"`)
 
 - **Clientes** (padrão): `GET /portfolios/clients` — busca, **Vendedor** (vários; "Sem vendedor" = `sem`, só
   com "Ver o Bolsão"), **Filial**, **Cidade**, **Situação de compra** e **Alerta** "Perto de voltar ao Bolsão"
@@ -30,6 +30,21 @@ e `/api/{slug}/settings/portfolio-return`.
   (`InfiniteRowList`). Itens com os selos "Provisório: {nome} até dd/mm" e "Volta ao Bolsão em {n} dias".
   Com `portfolios.transfer`: seleção (`useSelection`, "Selecionar todos os {n}" via `/portfolios/clients/ids`)
   e a barra de lote (`BulkAssignBar`, generalizada para clientes) **Transferir para…**.
+  - **Comprou o produto** (último grupo dos filtros, `ProductPurchaseFilter`, marcado com
+    `guideTarget("carteiras.clientes.comprou-produto")`): produtos do catálogo pelo `RuleProductsField` (até 50,
+    busca por nome ou SKU em `GET /products/options`, que aceita `portfolios.view`) e, depois do primeiro produto
+    (entrada animada), o período 3/6/12/24 meses (`OptionTabs` `size="xs"`, padrão 12). Na URL: `produtos` (csv) e
+    `meses` (padrão omitido; só vai à API com produto). No servidor (`portfolio-clients-service`), o histórico de
+    compras (`lastProductPurchases`, compras em **qualquer filial**, últimos N meses) vira `_id $in` no filtro
+    — "Selecionar todos" (`/clients/ids`) segue o mesmo — e o escopo de filiais de quem vê continua valendo.
+    Histórico fora do ar (sem fonte ou sem dados) com produto escolhido = ninguém (`_id $in []`); a resposta traz
+    `historicoCompras: { disponivel, motivo }` e o seletor fica desligado com o motivo como dica
+    (`PURCHASE_HISTORY_REASONS`). Com o filtro, cada item traz `compraProduto: { produto, em, mes } | null` (a compra
+    mais recente entre os produtos) e a coluna "Última compra" vira **Compra do produto**: o nome do produto e
+    `dd/mm/aaaa` (quando a fonte informa o dia) ou `mm/aaaa`; sem compra, "—". Sem resultado: "Nenhum cliente
+    comprou esses produtos no período." com "Limpar filtros". Schema: `produtos` (ObjectIds, máx.
+    `PURCHASE_RULE_PRODUCTS_MAX`) e `meses` (`PURCHASE_RULE_PERIODS`, padrão 12, "Período inválido"). Testes:
+    `portfolio-product-filter.test.ts` e `portfolio-product-filter-ui.test.tsx`.
 - **Coberturas**: ativas e agendadas (`GET /portfolios/coverages`), **Nova cobertura** e
   **Encerrar cobertura**/"Cancelar" (agendada), com `portfolios.coverage`.
 - **Pendências {n}**: pedidos aguardando (com `portfolios.requests.decide`) — Aprovar / Recusar (motivo) /

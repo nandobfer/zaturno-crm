@@ -156,7 +156,7 @@ com `z.toJSONSchema`; Swagger em `/api/docs`). `entrada` é slug reservado.
 | `POST /api/entrada/v1/{slug}/produtos` | Lote de produtos (`externalProductSchema`) |
 | `POST /api/entrada/v1/{slug}/ofertas` | Lote de ofertas com produtos (SKU) e descontos (`externalOfferSchema`) |
 | `POST /api/entrada/v1/{slug}/estoque` | Saldos por produto e filial (`externalStockSchema`, `stock.md`) |
-| `POST /api/entrada/v1/{slug}/historico-compras` | Compras mensais por cliente, produto e filial (`externalPurchaseSchema`); reenviar substitui o mês do cliente naquela filial (`purchase-history.md`) |
+| `POST /api/entrada/v1/{slug}/historico-compras` | Compras mensais por cliente, produto e filial (`externalPurchaseSchema`); reenviar substitui o mês do cliente naquela filial (`purchase-history.md`). `ultimaCompra` opcional (`AAAA-MM-DD`): dia da compra mais recente do cliente naquele produto e mês, dentro de `mes` e não futuro (senão ignorado com "data da última compra fora do mês ou futura") |
 | `GET  /api/entrada/v1/{slug}/status` | O que o token pode enviar e se a API é a fonte de cada entidade |
 
 - **Ordem** (`inbound-route.ts`): token (`Authorization: Bearer crm_…`; ausente/inválido/revogado →

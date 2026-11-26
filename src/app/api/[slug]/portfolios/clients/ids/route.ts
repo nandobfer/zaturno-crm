@@ -7,7 +7,7 @@ import { listPortfoliosClientIds } from "@/features/portfolios/services/portfoli
 /** GET /api/{slug}/portfolios/clients/ids — "Selecionar todos do filtro" da tela Carteiras (issue #88). */
 export const GET = withCompanyRoute(
     async ({ req, ctx }) => {
-        const parsed = portfoliosClientsQuerySchema.safeParse(queryToObject(req.nextUrl.searchParams, ["vendedor", "filial", "cidade", "compras", "alerta"]))
+        const parsed = portfoliosClientsQuerySchema.safeParse(queryToObject(req.nextUrl.searchParams, ["vendedor", "filial", "cidade", "compras", "alerta", "produtos"]))
         if (!parsed.success) return validationError(parsed.error)
         return ok(await listPortfoliosClientIds(ctx, parsed.data))
     },

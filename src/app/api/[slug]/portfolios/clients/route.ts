@@ -10,7 +10,7 @@ import { listPortfoliosClients } from "@/features/portfolios/services/portfolio-
  */
 export const GET = withCompanyRoute(
     async ({ req, ctx }) => {
-        const parsed = portfoliosClientsQuerySchema.safeParse(queryToObject(req.nextUrl.searchParams, ["vendedor", "filial", "cidade", "compras", "alerta"]))
+        const parsed = portfoliosClientsQuerySchema.safeParse(queryToObject(req.nextUrl.searchParams, ["vendedor", "filial", "cidade", "compras", "alerta", "produtos"]))
         if (!parsed.success) return validationError(parsed.error)
         return ok(await listPortfoliosClients(ctx, parsed.data))
     },

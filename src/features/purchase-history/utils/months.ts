@@ -34,6 +34,23 @@ export function parseMonth(value: unknown): string | null {
     return MONTH_PATTERN.test(candidate) ? candidate : null
 }
 
+const dayFormatter = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" })
+
+/** Dia corrente em Brasília (`AAAA-MM-DD`). */
+export function currentDay(now: Date = new Date()): string {
+    return dayFormatter.format(now)
+}
+
+/** `AAAA-MM-DD` → meia-noite UTC (data sem hora; as telas leem o dia em UTC). */
+export const purchaseDayDate = (dia: string) => new Date(`${dia}T00:00:00Z`)
+
+/** Data da última compra (`AAAA-MM-DD`) vale só se existe, cai dentro do mês do agregado e não passa de hoje (Brasília). */
+export function purchaseDayInMonth(dia: string, mes: string, now: Date = new Date()): boolean {
+    const date = purchaseDayDate(dia)
+    if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== dia) return false
+    return dia.slice(0, 7) === mes && dia <= currentDay(now)
+}
+
 /** `AAAA-MM` → `mm/aaaa` (telas e mensagens). */
 export function formatMonth(mes: string): string {
     const [year, month] = mes.split("-")

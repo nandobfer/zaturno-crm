@@ -30,6 +30,8 @@ export interface PortfoliosClientItemDto {
     voltaAoBolsaoEm: number | null
     /** "Sem venda: volta ao Bolsão em {n} dias" durante o Prazo para vender cliente do Bolsão (issue #245). */
     semVendaVoltaEm: number | null
+    /** Com o filtro "Comprou o produto": a compra mais recente dos produtos escolhidos (dia, quando a fonte informa, e mês). */
+    compraProduto?: { produto: string; em: string | null; mes: string } | null
 }
 
 export interface PortfoliosClientsResponse {
@@ -40,6 +42,8 @@ export interface PortfoliosClientsResponse {
     faixaEmRisco: boolean
     devolucaoAtiva: boolean
     podeVerBolsao: boolean
+    /** Histórico de compras para o filtro "Comprou o produto": fora do ar (sem fonte ou sem dados) desliga o filtro com o motivo. */
+    historicoCompras: { disponivel: boolean; motivo: string | null }
 }
 
 export interface TransferPreviewDto {

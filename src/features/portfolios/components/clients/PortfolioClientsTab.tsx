@@ -51,7 +51,8 @@ export function PortfolioClientsTab() {
     const selection = useSelection(ids)
     const first = query.data?.pages[0]
     const total = first?.total ?? 0
-    const hasFilters = filters.busca.trim() !== "" || filters.vendedor.length + filters.filial.length + filters.cidade.length + filters.compras.length + filters.alerta.length > 0
+    const hasFilters = filters.busca.trim() !== "" || filters.vendedor.length + filters.filial.length + filters.cidade.length + filters.compras.length + filters.alerta.length + filters.produtos.length > 0
+    const productFilter = filters.produtos.length > 0
     const loadMore = useCallback(() => void query.fetchNextPage(), [query])
     const openProfile = (item: PortfoliosClientItemDto) => router.push(`/${slug}/clientes/${item.id}`)
 
@@ -93,13 +94,14 @@ export function PortfolioClientsTab() {
                 canSeeUnassigned={first?.podeVerBolsao ?? can("conversations.bolsao")}
                 riskBand={first?.faixaEmRisco !== false}
                 showReturnAlert={first?.devolucaoAtiva === true}
+                purchaseHistoryReason={first?.historicoCompras.disponivel === false ? first.historicoCompras.motivo : null}
             />
             <CadastroTableCard>
                 <AnimatePresence mode="wait" initial={false}>
                     <motion.div key={state} {...stateMotion}>
                         {state === "loading" && <CadastroTableSkeleton columns={5} rows={8} />}
                         {state === "error" && <ErrorState title="Não foi possível carregar os clientes" onRetry={() => void query.refetch()} />}
-                        {state === "no-results" && <EmptyState icon={SearchX} title="Nenhum cliente com esses filtros" actionLabel="Limpar filtros" onAction={reset} />}
+                        {state === "no-results" && <EmptyState icon={SearchX} title={productFilter ? "Nenhum cliente comprou esses produtos no período." : "Nenhum cliente com esses filtros"} actionLabel="Limpar filtros" onAction={reset} />}
                         {state === "empty" && <EmptyState icon={Users} title="Nenhum cliente nas suas filiais" description="Os clientes das filiais que você gere aparecem aqui." />}
                         {state === "list" && (
                             <PortfolioClientsList
@@ -108,6 +110,7 @@ export function PortfolioClientsTab() {
                                 isFetchingMore={query.isFetchingNextPage}
                                 onLoadMore={loadMore}
                                 onOpenProfile={openProfile}
+                                productPurchase={productFilter}
                                 selection={canTransfer ? { selected: selection.selected, onToggle: selection.toggle, onToggleAll: selection.toggleAll, allState: selection.allState } : undefined}
                             />
                         )}

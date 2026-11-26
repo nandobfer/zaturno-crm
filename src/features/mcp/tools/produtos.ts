@@ -37,10 +37,10 @@ export const produtosTools: McpToolDef[] = [
     routeTool({
         name: "produtos_opcoes",
         title: "Buscar produtos (opções)",
-        description: "Busca leve de produtos (por texto ou ids) para escolher produtos ao montar ofertas ou cotações.",
+        description: "Busca leve de produtos (por texto ou ids) para escolher produtos ao montar ofertas ou cotações e no filtro \"Comprou o produto\" das carteiras.",
         dominio: "produtos",
         risco: "read",
-        permissoes: ["products.view", "offers.view"],
+        permissoes: ["products.view", "offers.view", "portfolios.view"],
         input: z.object(shapeOf(productOptionsQuerySchema)),
         method: "GET",
         path: "/[slug]/products/options",
