@@ -71,6 +71,13 @@ vi.mock('@/features/conversations/components/new-conversation/TemplateStep', () 
 }))
 
 import { NewConversationDialog } from '@/features/conversations/components/new-conversation/NewConversationDialog'
+import { INBOX_CONVERSATION_ENTRY, useInboxHistory } from '@/features/conversations/hooks/useInboxHistory'
+
+/** O Atendimento montado (lista no celular), com o hook real do voltar. */
+function InboxList() {
+  useInboxHistory({ activeId: null, select: vi.fn(), close: vi.fn() })
+  return null
+}
 
 const listItem = (id: string, over: Record<string, unknown> = {}) => ({ id, razaoSocial: `Razão ${id}`, nomeFantasia: `Fantasia ${id}`, documento: '11222333000181', cidade: 'Curitiba', uf: 'PR', optOut: null, ...over })
 const startContact = (id: string, over: Partial<StartContactDto> = {}): StartContactDto => ({
@@ -194,5 +201,24 @@ describe('Nova conversa', () => {
     renderDialog({ onOpenChange, initialClient: { id: 'c1', nome: 'Fantasia c1', razaoSocial: 'Razão c1', documento: '', cidade: '', uf: '', optOut: false }, initialContact: { id: 'k1', nome: 'Contato k1' } })
     expect(mocks.push).toHaveBeenCalledWith('/acme/atendimento?conversa=v1')
     expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('ZC-59: de dentro do Atendimento no celular, abre pela entrada marcada (que o voltar desfaz), sem router.push', () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query: string) => ({ matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }) as unknown as MediaQueryList,
+    )
+    window.history.replaceState(null, '', '/acme/atendimento?filtro=nao_lidas')
+    const pushState = vi.spyOn(window.history, 'pushState')
+    const onOpenChange = vi.fn()
+    mocks.contacts = [startContact('k1', { acao: 'abrir_conversa', motivo: 'Janela de 24 h aberta', conversa: { id: 'v1', responsavel: null, responsavelNome: null, bolsao: false, janelaExpiraEm: null } })]
+    render(<InboxList />)
+    renderDialog({ onOpenChange, initialClient: { id: 'c1', nome: 'Fantasia c1', razaoSocial: 'Razão c1', documento: '', cidade: '', uf: '', optOut: false }, initialContact: { id: 'k1', nome: 'Contato k1' } })
+    expect(mocks.push).not.toHaveBeenCalled()
+    expect(pushState).toHaveBeenCalledTimes(1)
+    expect(window.history.state).toMatchObject({ [INBOX_CONVERSATION_ENTRY]: true })
+    expect(new URLSearchParams(window.location.search).get('conversa')).toBe('v1')
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+    vi.restoreAllMocks()
+    window.history.replaceState(null, '', '/')
   })
 })
