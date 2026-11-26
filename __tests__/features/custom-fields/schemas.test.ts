@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildCustomFieldValuesSchema, customFieldInputSchema, customFieldIssues, customFieldKeyFromLabel } from '@/features/custom-fields/schemas'
-import { customFieldHighlight, formatCustomFieldValue } from '@/features/custom-fields/utils/format'
+import { customFieldHighlight, customFieldOptions, formatCustomFieldValue } from '@/features/custom-fields/utils/format'
 import type { CustomFieldDto } from '@/features/custom-fields/types'
 import { DEFAULT_PRESENTATION, DEFAULT_USES } from '@/features/custom-fields/constants'
 import { CONNECTORS } from '@/features/data-sources/constants'
@@ -127,6 +127,14 @@ describe('exibição', () => {
     expect(formatCustomFieldValue({ tipo: 'sim_nao' }, false)).toBe('Não')
     expect(formatCustomFieldValue({ tipo: 'lista_multipla' }, ['Pneus', 'Recapagem', 'Serviços'])).toBe('Pneus, Recapagem e Serviços')
     expect(formatCustomFieldValue({ tipo: 'texto' }, null)).toBeNull()
+  })
+
+  it('opções de lista uma a uma (badges do card do funil); vazio e outros tipos → null', () => {
+    expect(customFieldOptions({ tipo: 'lista' }, 'Empresas com grandes equipes comerciais')).toEqual(['Empresas com grandes equipes comerciais'])
+    expect(customFieldOptions({ tipo: 'lista_multipla' }, ['Pneus', '', 'Recapagem'])).toEqual(['Pneus', 'Recapagem'])
+    expect(customFieldOptions({ tipo: 'lista_multipla' }, [])).toBeNull()
+    expect(customFieldOptions({ tipo: 'lista' }, null)).toBeNull()
+    expect(customFieldOptions({ tipo: 'texto' }, 'Pneus')).toBeNull()
   })
 
 })

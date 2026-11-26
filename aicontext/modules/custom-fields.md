@@ -165,7 +165,9 @@ Na **lista de clientes** e na **lista de produtos** (`offers.md`; mesmo filtro, 
   URL (campo arquivado, desmarcado ou sem permissão, link compartilhado) é ignorado e sai da URL na próxima
   mudança de filtro. Na URL, `~` dos valores vai codificado (`%7E`); `%` malformado = filtro inválido.
 - **Card do kanban do funil (ZC-46)**: `usos.funil` (só cliente, inclusive campo da fonte) mostra o campo no
-  card do lead, com o valor formatado por `formatCustomFieldValue`. Todos os marcados aparecem, sem limite, na
+  card do lead: lista e lista múltipla ocupam a linha inteira, com cada opção num badge (`customFieldOptions` +
+  `ChipBadges`, o chip da ficha sem o "X", texto nunca cortado); os demais tipos, com o valor formatado por
+  `formatCustomFieldValue` em uma linha. Todos os marcados aparecem, sem limite, na
   ordem da tela de campos; campo sem valor some do card (e, sem nenhum valor, o bloco inteiro). O servidor
   (`funnelCardFields` em `lead-query.ts`) usa `getVisibleCustomFields` — campo com `permissao` só para quem a
   tem, arquivado nunca — e devolve as definições em `FunnelDto.camposCard` e os valores em

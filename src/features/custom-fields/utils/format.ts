@@ -39,6 +39,17 @@ export function formatCustomFieldValue(def: Pick<CustomFieldDto, "tipo"> & Parti
     }
 }
 
+/**
+ * Opções escolhidas de um campo de lista (única ou múltipla), para mostrar uma a uma (badges do card do
+ * funil). Vazio ou outro tipo → `null` (quem chama decide o que mostrar).
+ */
+export function customFieldOptions(def: Pick<CustomFieldDto, "tipo">, value: CustomFieldValue | undefined): string[] | null {
+    if (def.tipo !== "lista" && def.tipo !== "lista_multipla") return null
+    if (value === null || value === undefined) return null
+    const items = (Array.isArray(value) ? value : [value]).map((item) => String(item).trim()).filter(Boolean)
+    return items.length ? items : null
+}
+
 export interface CustomFieldHighlight {
     texto: string
     /** Destaque visual: tom do campo sim/não ("sim" alerta/positivo), selo da lista ou neutro. */

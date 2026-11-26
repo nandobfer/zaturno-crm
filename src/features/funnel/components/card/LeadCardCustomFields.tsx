@@ -1,34 +1,55 @@
 "use client"
 
-import { formatCustomFieldValue } from "@/features/custom-fields/utils/format"
+import { ChipBadges } from "@/components/crm/removable-chip"
+import { customFieldOptions, formatCustomFieldValue } from "@/features/custom-fields/utils/format"
 import type { LeadCardDto } from "../../types"
 import { useLeadCardDisplay } from "./lead-card-display"
+
+type CardFieldItem = { chave: string; rotulo: string; opcoes: string[]; text?: undefined } | { chave: string; rotulo: string; text: string; opcoes?: undefined }
 
 /**
  * Campos personalizados do cliente com o uso "Card do funil" (ZC-46), na ordem da tela de campos:
  * todos os marcados, sem limite; campo sem valor some e, sem nenhum valor, o bloco inteiro some.
- * O valor longo fica em uma linha, com o texto completo no `title`.
+ * Lista e lista múltipla ocupam a linha inteira, com cada opção num badge (o mesmo chip da ficha, sem o
+ * "X"), sem cortar o texto. Os demais tipos ficam na grade de 2 colunas, em uma linha, com o valor
+ * completo no `title`.
  */
 export function LeadCardCustomFields({ card }: { card: LeadCardDto }) {
     const { fields } = useLeadCardDisplay()
     if (card.semCliente) return null
-    const items = fields.flatMap((def) => {
-        const text = formatCustomFieldValue(def, card.camposFunil?.[def.chave] ?? undefined)
+    const items = fields.flatMap((def): CardFieldItem[] => {
+        const value = card.camposFunil?.[def.chave] ?? undefined
+        if (def.tipo === "lista" || def.tipo === "lista_multipla") {
+            const opcoes = customFieldOptions(def, value)
+            return opcoes ? [{ chave: def.chave, rotulo: def.rotulo, opcoes }] : []
+        }
+        const text = formatCustomFieldValue(def, value)
         return text ? [{ chave: def.chave, rotulo: def.rotulo, text }] : []
     })
     if (!items.length) return null
     return (
         <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 rounded-md bg-muted/40 px-2 py-1.5" data-testid="lead-card-fields">
-            {items.map((item) => (
-                <div key={item.chave} className="min-w-0">
-                    <dt className="truncate text-[10px] uppercase tracking-wide text-muted-foreground" title={item.rotulo}>
-                        {item.rotulo}
-                    </dt>
-                    <dd className="truncate text-[11px] font-medium" title={item.text}>
-                        {item.text}
-                    </dd>
-                </div>
-            ))}
+            {items.map((item) =>
+                item.opcoes ? (
+                    <div key={item.chave} className="col-span-2 min-w-0 space-y-1">
+                        <dt className="truncate text-[10px] uppercase tracking-wide text-muted-foreground" title={item.rotulo}>
+                            {item.rotulo}
+                        </dt>
+                        <dd>
+                            <ChipBadges items={item.opcoes} aria-label={item.rotulo} />
+                        </dd>
+                    </div>
+                ) : (
+                    <div key={item.chave} className="min-w-0">
+                        <dt className="truncate text-[10px] uppercase tracking-wide text-muted-foreground" title={item.rotulo}>
+                            {item.rotulo}
+                        </dt>
+                        <dd className="truncate text-[11px] font-medium" title={item.text}>
+                            {item.text}
+                        </dd>
+                    </div>
+                ),
+            )}
         </dl>
     )
 }
