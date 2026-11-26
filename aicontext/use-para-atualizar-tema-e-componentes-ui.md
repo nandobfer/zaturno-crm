@@ -427,6 +427,30 @@ template próprios e precisou ser refeita). Componentes que já existem:
   - a aba ativa (`active`) rola até ficar visível;
   - um degradê animado nas bordas indica que há mais abas para os lados.
   O `IntegrationTabs` já usa o `PageTabList`.
+- **Celular (ZC-57)** — regras para nada cortar nem rolar a página na lateral entre 360 e 430 px, sem mudar o
+  computador (variantes `max-sm:`/`sm:` ou o ponto de corte de 768 px):
+  - **Cabeçalho do `Card`**: abaixo de 640 px o `<header>` tem `max-sm:flex-wrap` e a coluna do título reserva 12rem
+    (`max-sm:flex-[1_1_12rem]`): ação larga ("Total possível …", dois botões, "Repetir configuração automática")
+    desce para baixo do título em vez de espremer; botão pequeno continua na linha. Contrato em
+    `__tests__/components/zaturno/card.test.tsx`.
+  - **Seletores segmentados** (`OptionTabs`, `SegmentedField` das integrações): opções que não cabem **rolam na
+    horizontal dentro do próprio seletor** (escolha do dono), com degradê nas bordas (`ScrollEdgeFades`) e a opção
+    marcada rolando até ficar visível; o rótulo nunca quebra (`min-w-max whitespace-nowrap`) e, onde cabe, as opções
+    seguem dividindo a largura (`flex-1`). O `OptionTabs` ganhou um contêiner (`relative min-w-0`) em volta do
+    `radiogroup`; o `className` continua no `radiogroup`. A lógica de bordas é o hook único `useScrollEdges`
+    (`src/hooks/`), o mesmo das abas do DS; nos seletores ele rola só a faixa (`stripOnly`), nunca a página.
+  - **Todo `<fieldset>` leva `min-w-0`**: por padrão o navegador não o deixa encolher abaixo do conteúdo e ele corta
+    a página (editores da Landing e dos Guias).
+  - **Linhas com ações à direita** (critério e motivo do Garimpeiro, plano, rotina dos Crons, revisão do lote):
+    abaixo de 640 px o texto fica na largura toda (sem `truncate`, que vira `sm:truncate`) e as ações descem para uma
+    linha própria (`max-sm:flex-wrap` + `max-sm:w-full`). Alça de arrastar leva `touch-none`.
+  - **Tabelas densas viram cards abaixo de 768 px** (usuários, perfis, auditoria): `useMediaQuery(WIDE_LIST_QUERY)`
+    (`src/components/crm/wide-list.ts`) escolhe um dos dois — nunca os dois no DOM escondidos por CSS. Com `null`
+    (hidratação), fica o esqueleto. Os cards repetem as informações essenciais e as **mesmas** ações e bloqueios
+    (peças comuns entre tabela e card), entram com `listItem` e não têm rolagem lateral. Nos testes, mocke
+    `@/hooks/useMediaQuery` (o happy-dom simula 1024 px e mostra a tabela).
+  - Verificação: o happy-dom não calcula layout; ao mexer nessas telas, meça no navegador (390 e 360 px, menu aberto e
+    fechado) `document.documentElement.scrollWidth <= innerWidth`.
 - Seção de configuração em card usa o `SectionShell`
   (`src/features/sales-agent/components/settings/SectionShell.tsx`):
   - ações da seção ("Sugerir…", selo "Sugerido pela IA") vão em `action`, **à direita na linha do
