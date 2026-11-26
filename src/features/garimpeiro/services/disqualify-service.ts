@@ -44,7 +44,9 @@ export interface DisqualifyResult {
     aviso: string | null
 }
 
-async function resolveReason(ctx: CompanyContext, input: DisqualifyInput): Promise<{ reason: IGarimpeiroReason; created: boolean }> {
+type ResolvedReason = { reason: IGarimpeiroReason; created: false } | { reason: null; texto: string; created: true }
+
+async function resolveReason(ctx: CompanyContext, input: DisqualifyInput): Promise<ResolvedReason> {
     const companyId = new Types.ObjectId(ctx.companyId)
     if ("motivoId" in input) {
         const reason = (await GarimpeiroReason.findOne({ _id: input.motivoId, companyId, arquivado: false, mescladoEm: null }).lean()) as IGarimpeiroReason | null
@@ -53,9 +55,13 @@ async function resolveReason(ctx: CompanyContext, input: DisqualifyInput): Promi
     }
     const existing = (await GarimpeiroReason.findOne({ companyId, arquivado: false, mescladoEm: null, texto: new RegExp(`^${input.texto.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") }).lean()) as IGarimpeiroReason | null
     if (existing) return { reason: existing, created: false }
-    const created = await GarimpeiroReason.create({ companyId, texto: input.texto, origem: "pessoa", autorId: ctx.auth.userId, criadoEm: new Date() })
-    await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: GARIMPEIRO_REASON_AUDIT_ENTITY, entidadeId: String(created._id), acao: "CRIAR", depois: { texto: input.texto, origem: "pessoa" } })
-    return { reason: created.toObject() as IGarimpeiroReason, created: true }
+    return { reason: null, texto: input.texto, created: true }
+}
+
+/** Grava o motivo novo (texto da pessoa) — só depois de a ação no funil ter dado certo. */
+async function createReason(ctx: CompanyContext, texto: string): Promise<IGarimpeiroReason> {
+    const created = await GarimpeiroReason.create({ companyId: new Types.ObjectId(ctx.companyId), texto, origem: "pessoa", autorId: ctx.auth.userId, criadoEm: new Date() })
+    return created.toObject() as IGarimpeiroReason
 }
 
 /** Ação efetiva: "Mover" com a coluna que sumiu (ou deixou de ser de andamento) vale como "Manter". */
@@ -75,12 +81,16 @@ export async function disqualifyLead(ctx: CompanyContext, leadId: string, input:
     if (lead.garimpagem.desqualificacao) throw new DomainError(409, "Este lead já foi desqualificado", "LEAD_ALREADY_DISQUALIFIED")
     const { acao, coluna, aviso } = await effectiveAction(ctx.companyId)
     if (!ctx.can(PERMISSION[acao])) throw new DomainError(403, "Você não tem permissão para esta desqualificação", "FORBIDDEN_TRANSITION")
-    const { reason, created } = await resolveReason(ctx, input)
+    const resolved = await resolveReason(ctx, input)
+    const texto = resolved.reason ? resolved.reason.texto : resolved.texto
+    const created = resolved.created
     const { moveScopedLead } = await import("@/features/funnel/services/lead-service")
     let current: ILead = lead
-    if (acao === "perdido" && lead.etapa !== LOST_STAGE) current = await moveScopedLead(ctx, lead, { etapa: LOST_STAGE, caminho: "card", motivoPerda: reason.texto.slice(0, 300) }, { publish: false, disqualify: true })
-    else if (acao === "mover" && coluna && lead.etapa !== coluna) current = await moveScopedLead(ctx, lead, { etapa: coluna, caminho: "card", justificativa: reason.texto }, { publish: false, disqualify: true })
+    // A ação vem antes do motivo novo: transição recusada não deixa motivo órfão barrando empresas.
+    if (acao === "perdido" && lead.etapa !== LOST_STAGE) current = await moveScopedLead(ctx, lead, { etapa: LOST_STAGE, caminho: "card", motivoPerda: texto.slice(0, 300) }, { publish: false, disqualify: true })
+    else if (acao === "mover" && coluna && lead.etapa !== coluna) current = await moveScopedLead(ctx, lead, { etapa: coluna, caminho: "card", justificativa: texto }, { publish: false, disqualify: true })
 
+    const reason = resolved.reason ?? (await createReason(ctx, texto))
     const now = new Date()
     const desqualificacao = { motivoId: reason._id, texto: reason.texto, acao, por: ctx.auth.userId, em: now }
     const updated = (await Lead.findOneAndUpdate(
@@ -88,7 +98,11 @@ export async function disqualifyLead(ctx: CompanyContext, leadId: string, input:
         { $set: { "garimpagem.desqualificacao": desqualificacao } },
         { returnDocument: "after" },
     ).lean()) as ILead | null
-    if (!updated) throw new DomainError(409, "Este lead já foi desqualificado", "LEAD_ALREADY_DISQUALIFIED")
+    if (!updated) {
+        if (created) await GarimpeiroReason.deleteOne({ _id: reason._id, barradas: 0 })
+        throw new DomainError(409, "Este lead já foi desqualificado", "LEAD_ALREADY_DISQUALIFIED")
+    }
+    if (created) await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: GARIMPEIRO_REASON_AUDIT_ENTITY, entidadeId: String(reason._id), acao: "CRIAR", depois: { texto, origem: "pessoa" } })
     if (lead.clientId) await Client.updateOne({ _id: lead.clientId, companyId: ctx.companyId, garimpagem: { $ne: null } }, { $set: { "garimpagem.barrada": { motivoId: reason._id, em: now, por: ctx.auth.userId } } })
     await GarimpeiroReason.updateOne({ _id: reason._id }, { $inc: { barradas: 1 } })
     await recordLeadEvent({ companyId: ctx.companyId, leadId: lead._id, tipo: "desqualificacao", de: lead.etapa, para: current.etapa, caminho: "card", userId: ctx.auth.userId, justificativa: reason.texto })
@@ -111,20 +125,23 @@ export async function getDisqualifyOptions(ctx: CompanyContext): Promise<Garimpe
     return { acao, coluna, aviso, motivos: motivos.map((item) => ({ id: item.id, texto: item.texto, barradas: item.barradas })) }
 }
 
-/** Leads desqualificados da empresa (sub-aba Desqualificação), do mais recente. */
-export async function listDisqualified(ctx: CompanyContext): Promise<GarimpeiroDisqualifiedDto[]> {
+/** Teto da lista de desqualificados na tela (os mais recentes); o total vem junto para a tela avisar o corte. */
+export const DISQUALIFIED_LIST_MAX = 300
+
+/** Leads desqualificados da empresa (sub-aba Desqualificação), do mais recente, no escopo de filial de `garimpeiro.view`. */
+export async function listDisqualified(ctx: CompanyContext): Promise<{ items: GarimpeiroDisqualifiedDto[]; total: number }> {
     assertCanView(ctx)
     await dbConnect()
-    const rows = (await Lead.find({ companyId: ctx.companyId, "garimpagem.desqualificacao.em": { $type: "date" } })
-        .sort({ "garimpagem.desqualificacao.em": -1 })
-        .limit(300)
-        .select("_id clientId garimpagem")
-        .lean()) as Array<Pick<ILead, "_id" | "clientId" | "garimpagem">>
+    const where = { ...(await ctx.scopedFilter("garimpeiro.view", { filial: "filialId" })), "garimpagem.desqualificacao.em": { $type: "date" } }
+    const [rows, total] = await Promise.all([
+        Lead.find(where).sort({ "garimpagem.desqualificacao.em": -1 }).limit(DISQUALIFIED_LIST_MAX).select("_id clientId garimpagem").lean() as Promise<Array<Pick<ILead, "_id" | "clientId" | "garimpagem">>>,
+        Lead.countDocuments(where),
+    ])
     const clientIds = rows.map((row) => row.clientId).filter((id): id is Types.ObjectId => Boolean(id))
     const clients = (await Client.find({ companyId: ctx.companyId, _id: { $in: clientIds } }).select("razaoSocial nomeFantasia").lean()) as Array<{ _id: Types.ObjectId; razaoSocial: string; nomeFantasia?: string | null }>
     const names = new Map(clients.map((row) => [String(row._id), row.nomeFantasia || row.razaoSocial]))
     const people = await userDisplayNames(rows.map((row) => row.garimpagem?.desqualificacao?.por).filter((id): id is string => Boolean(id) && Types.ObjectId.isValid(id!)))
-    return rows.map((row) => {
+    const items = rows.map((row) => {
         const item = row.garimpagem!.desqualificacao!
         return {
             leadId: String(row._id),
@@ -137,4 +154,5 @@ export async function listDisqualified(ctx: CompanyContext): Promise<GarimpeiroD
             em: new Date(item.em).toISOString(),
         }
     })
+    return { items, total }
 }

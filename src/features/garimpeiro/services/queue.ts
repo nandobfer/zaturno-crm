@@ -25,8 +25,21 @@ const instanceId = () => (store.__garimpeiroInstance ??= randomUUID())
 
 const isDuplicate = (error: unknown) => (error as { code?: number })?.code === 11000
 
+/** Prévia do Opex (`OPEX_PREVIEW`, caso de borda da tarefa): o agendamento não roda, nem enfileira nem anda a fila. */
+export const GARIMPEIRO_PREVIEW_REASON = "Ambiente de prévia: o Agente Garimpeiro não roda aqui"
+export const isPreviewEnvironment = () => Boolean(process.env.OPEX_PREVIEW?.trim()) && process.env.OPEX_PREVIEW !== "0" && process.env.OPEX_PREVIEW !== "false"
+
+/**
+ * Recusa no ciclo: a mesma empresa com o mesmo motivo da última recusa não ganha registro novo a cada disparo — a
+ * última é atualizada (data e contador `repeticoes`), para não enterrar as execuções reais no histórico.
+ */
 async function refuse(companyId: Types.ObjectId, motivo: string, origem: IGarimpeiroRun["origem"]): Promise<void> {
     const now = new Date()
+    const last = (await GarimpeiroRun.findOne({ companyId }).sort({ queuedAt: -1 }).select("_id status motivoRecusa").lean()) as Pick<IGarimpeiroRun, "_id" | "status" | "motivoRecusa"> | null
+    if (last && last.status === "recusada" && last.motivoRecusa === motivo) {
+        await GarimpeiroRun.updateOne({ _id: last._id }, { $set: { finishedAt: now }, $inc: { repeticoes: 1 } })
+        return
+    }
     const run = await GarimpeiroRun.create({ companyId, status: "recusada", pendente: false, origem, motivoRecusa: motivo, queuedAt: now, finishedAt: now, durationMs: 0 })
     await publishRunUpdated(String(companyId), String(run._id), "recusada").catch(() => undefined)
 }
@@ -36,6 +49,7 @@ async function refuse(companyId: Types.ObjectId, motivo: string, origem: IGarimp
  * histórico com o motivo e não contam no plano. Devolve o resumo exibido no resultado da rotina.
  */
 export async function enqueueGarimpeiroCycle(origem: IGarimpeiroRun["origem"] = "agendada"): Promise<string> {
+    if (isPreviewEnvironment()) return GARIMPEIRO_PREVIEW_REASON
     await dbConnect()
     if (!(await isGarimpeiroGlobalOn())) return GARIMPEIRO_GLOBAL_OFF_REASON
     const rows = (await GarimpeiroSettings.find({ ativo: true }).select("companyId").lean()) as Array<{ companyId: Types.ObjectId }>
@@ -107,6 +121,7 @@ const pumping = globalThis as typeof globalThis & { __garimpeiroPump?: Promise<v
 
 /** Anda a fila (tick do agendador e logo após enfileirar). Um bombeamento por vez no processo. */
 export function pumpGarimpeiroQueue(now = new Date()): Promise<void> {
+    if (isPreviewEnvironment()) return Promise.resolve()
     if (pumping.__garimpeiroPump) return pumping.__garimpeiroPump
     const job = pump(now).finally(() => {
         pumping.__garimpeiroPump = null

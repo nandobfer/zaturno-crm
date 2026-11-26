@@ -7,7 +7,7 @@ import { parseRunsQuery } from "@/features/garimpeiro/utils/runs-query"
 export const GET = withCompanyRoute(
     async ({ req, ctx }) => {
         const query = parseRunsQuery(req.nextUrl.searchParams)
-        const result = await listCompanyRuns(ctx.companyId, query)
+        const result = await listCompanyRuns(ctx, query)
         return paginated(result.items, { page: result.page, limit: result.pageSize, total: result.total })
     },
     { permission: "garimpeiro.view" },

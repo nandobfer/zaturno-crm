@@ -41,6 +41,8 @@ export interface IGarimpeiroRun {
     pendente: boolean
     origem: "agendada" | "manual"
     motivoRecusa: string | null
+    /** Recusa repetida com o mesmo motivo nos ciclos seguintes (a última é atualizada em vez de criar outra). */
+    repeticoes?: number
     queuedAt: Date
     startedAt: Date | null
     finishedAt: Date | null
@@ -51,6 +53,8 @@ export interface IGarimpeiroRun {
     resumo: string | null
     clientId: Types.ObjectId | null
     leadId: Types.ObjectId | null
+    /** Filial do cliente entregue (escopo de filial de `garimpeiro.view` nas listas da empresa). */
+    filialId?: Types.ObjectId | null
     candidatas: IGarimpeiroCandidate[]
     consumo: { tokensEntrada: number; tokensSaida: number; buscas: number; paginas: number; custoBuscaUsd: number; jev: number }
     passos: IGarimpeiroStep[]
@@ -103,6 +107,7 @@ const runSchema = new Schema<IGarimpeiroRun>(
         pendente: { type: Boolean, default: false },
         origem: { type: String, enum: ["agendada", "manual"], default: "agendada" },
         motivoRecusa: { type: String, default: null },
+        repeticoes: { type: Number, default: 0 },
         queuedAt: { type: Date, default: Date.now },
         startedAt: { type: Date, default: null },
         finishedAt: { type: Date, default: null },
@@ -113,6 +118,7 @@ const runSchema = new Schema<IGarimpeiroRun>(
         resumo: { type: String, default: null },
         clientId: { type: Schema.Types.ObjectId, ref: "Client", default: null },
         leadId: { type: Schema.Types.ObjectId, ref: "Lead", default: null },
+        filialId: { type: Schema.Types.ObjectId, ref: "Branch", default: null },
         candidatas: { type: [candidateSchema], default: [] },
         consumo: {
             tokensEntrada: { type: Number, default: 0 },

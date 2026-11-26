@@ -3,6 +3,8 @@ import { Types } from "mongoose"
 import { GarimpeiroReason } from "@/lib/db/models/GarimpeiroReason"
 import type { IGarimpeiroRun } from "@/lib/db/models/GarimpeiroRun"
 import { generateAi } from "@/lib/ai/generate"
+import type { AiFailureKind } from "@/lib/ai/fallback"
+import { loggerFor } from "@/lib/logger"
 import { getSearchEngine } from "@/lib/web-search"
 import { fallbackChoices, type GarimpeiroFeatureSettings } from "@/features/ai/schemas"
 import { assertGarimpeiroChannelSelection, garimpeiroTurnChannels } from "@/features/engramind/constants"
@@ -27,6 +29,13 @@ export interface TurnOutcome {
     clientId: string | null
     leadId: string | null
     erro?: string | null
+}
+
+/** Mensagem acionável por tipo de falha do modelo, sem nome de provedor nem texto cru da API. */
+export function turnFailureMessage(failure: AiFailureKind): string {
+    if (failure === "aborted") return "A execução foi interrompida antes de terminar"
+    if (failure === "invalid") return "O modelo devolveu uma resposta inválida; a empresa volta a ser garimpada no próximo ciclo"
+    return "O provedor de IA do Agente Garimpeiro não respondeu (chave, limite ou indisponibilidade). Confira o modelo em Integrações › Inteligência artificial; a empresa volta a ser garimpada no próximo ciclo"
 }
 
 export interface TurnInput {
@@ -98,7 +107,9 @@ export async function executeGarimpeiroTurn({ run, feature, signal }: TurnInput)
     if (!result.ok) {
         // Busca indisponível o turno inteiro: "sem resultado" (contada), não erro do agente.
         if (state.buscas.ok === 0 && state.buscas.falhas > 0) return { resultado: "sem_resultado", resumo: "O motor de busca ficou indisponível durante a execução", clientId: null, leadId: null }
-        return { resultado: "falha", resumo: state.resumo, clientId: null, leadId: null, erro: signal.aborted ? "Tempo-limite do turno atingido: a execução foi encerrada" : result.error }
+        // O detalhe do provedor fica só no log: a execução (tela e MCP) recebe a mensagem humana do tipo de falha.
+        loggerFor({ companyId, module: "garimpeiro", runId: String(run._id) }).warn({ failure: result.failure, err: result.error }, "[garimpeiro] O modelo falhou no turno")
+        return { resultado: "falha", resumo: state.resumo, clientId: null, leadId: null, erro: signal.aborted ? "Tempo-limite do turno atingido: a execução foi encerrada" : turnFailureMessage(result.failure) }
     }
     return { resultado: "sem_resultado", resumo: state.resumo ?? (state.buscas.ok === 0 && state.buscas.falhas > 0 ? "O motor de busca ficou indisponível durante a execução" : null), clientId: null, leadId: null }
 }

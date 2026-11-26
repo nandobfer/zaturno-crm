@@ -33,7 +33,7 @@ vi.mock('@/features/company-plan/services/plan-limits', () => ({ PlanLimitError:
 import { Types } from 'mongoose'
 import { PlanLimitError } from '@/features/company-plan/services/plan-limits'
 import { DEFAULT_GARIMPEIRO_FEATURE } from '@/features/ai/schemas'
-import { deliverCompany, type DeliverInput } from '@/features/garimpeiro/engine/deliver'
+import { deliverCompany, freeDataNotes, type DeliverInput } from '@/features/garimpeiro/engine/deliver'
 import type { GarimpeiroTurnState } from '@/features/garimpeiro/engine/types'
 import { prospectKey } from '@/features/garimpeiro/utils/scoring'
 
@@ -158,5 +158,24 @@ describe('cadastrar_empresa do Agente Garimpeiro', () => {
     ]
     await deliverCompany(state(), input())
     expect(mocks.createClient.mock.calls[0]![1].filialId).toBeNull()
+  })
+})
+
+describe('dados livres na ficha', () => {
+  const feature = { ...DEFAULT_GARIMPEIRO_FEATURE, dadosObrigatorios: [...DEFAULT_GARIMPEIRO_FEATURE.dadosObrigatorios, { id: 'produtos', rotulo: 'Principais produtos', campo: null }] }
+
+  it('valor que não cabe com o rótulo é recusado com a medida, sem cadastrar nem reservar', async () => {
+    const longo = 'x'.repeat(150)
+    expect(freeDataNotes({ feature }, input({ dadosLivres: [{ id: 'produtos', valor: longo }] }))).toEqual({ ok: false, erro: expect.stringContaining('até 139 caracteres') })
+    const result = await deliverCompany(state({ feature }), input({ dadosLivres: [{ id: 'produtos', valor: longo }] }))
+    expect(result).toMatchObject({ ok: false })
+    expect(mocks.reserve).not.toHaveBeenCalled()
+    expect(mocks.createClient).not.toHaveBeenCalled()
+  })
+
+  it('valor que cabe vira a memória "rótulo: valor" inteira', async () => {
+    const turn = state({ feature })
+    await deliverCompany(turn, input({ dadosLivres: [{ id: 'produtos', valor: 'Pães e bolos' }] }))
+    expect(mocks.addMemory).toHaveBeenCalledWith(turn.ctx, 'c0c0c0c0c0c0c0c0c0c0c0c0', 'Principais produtos: Pães e bolos')
   })
 })

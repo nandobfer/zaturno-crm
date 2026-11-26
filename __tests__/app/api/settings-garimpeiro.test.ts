@@ -49,7 +49,7 @@ describe('/api/{slug}/settings/garimpeiro (ZC-50)', () => {
     expect(mocks.toggle).toHaveBeenCalledWith(expect.objectContaining({ companyId: expect.any(String) }), { ativo: true })
     const res = await RUNS(new NextRequest(`${url}/runs?page=2&status=recusada`), params)
     expect(res.status).toBe(200)
-    expect(mocks.runs).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ page: 2, status: 'recusada' }))
+    expect(mocks.runs).toHaveBeenCalledWith(expect.objectContaining({ companyId: expect.any(String) }), expect.objectContaining({ page: 2, status: 'recusada' }))
   })
 
   it('sem sessão → 401; slug inexistente ou sem acesso → 404 genérica; sem a permissão → 403', async () => {

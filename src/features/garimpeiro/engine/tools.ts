@@ -210,7 +210,7 @@ export function buildGarimpeiroTools(state: GarimpeiroTurnState) {
             execute: (input) => step(state, "Cadastro da empresa", input.nome, () => deliverCompany(state, input)),
         }),
         lembrar: tool({
-            description: `Grava um aprendizado para as próximas execuções (até ${AGENT_MEMORY_MAX} caracteres): escopo "empresa" = mercado desta empresa; "global" = vale para todas. Use a mesma chave para atualizar.`,
+            description: `Grava um aprendizado para as próximas execuções (até ${AGENT_MEMORY_MAX} caracteres). Escopo "empresa" = mercado desta empresa (candidatas, descartes, segmentos, critérios). Escopo "global" = só aprendizado genérico que vale para todas as empresas do CRM (fontes, técnicas de busca), SEM nome de empresa, cliente ou candidata, critério, perfil alvo ou motivo de descarte. Use a mesma chave para atualizar.`,
             inputSchema: z.object({
                 texto: z.string().trim().min(10).max(AGENT_MEMORY_MAX),
                 escopo: z.enum(["empresa", "global"]),

@@ -119,7 +119,7 @@ export function useGarimpeiroDisqualified(enabled = true) {
     const slug = useCompanySlug()
     return useQuery({
         queryKey: garimpeiroKeys.disqualified(slug),
-        queryFn: async () => unwrapApi((await api.get<ApiResponse<GarimpeiroDisqualifiedDto[]>>(`/${slug}/settings/garimpeiro/disqualified`)).data),
+        queryFn: async () => unwrapApi((await api.get<ApiResponse<{ items: GarimpeiroDisqualifiedDto[]; total: number }>>(`/${slug}/settings/garimpeiro/disqualified`)).data),
         enabled: Boolean(slug) && enabled,
     })
 }

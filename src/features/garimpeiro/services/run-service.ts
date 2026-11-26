@@ -4,6 +4,7 @@ import { Client } from "@/lib/db/models/Client"
 import { Company } from "@/lib/db/models/Company"
 import { GarimpeiroRun, type IGarimpeiroCandidate, type IGarimpeiroRun, type IGarimpeiroStep } from "@/lib/db/models/GarimpeiroRun"
 import { DomainError } from "@/lib/auth/company-route"
+import type { CompanyContext } from "@/lib/auth/context"
 import { RUN_STATUSES, type GarimpeiroRunStatus } from "../constants"
 import type { GarimpeiroRunDto, GarimpeiroRunsPageDto } from "../types"
 
@@ -39,6 +40,7 @@ export function toRunDto(run: IGarimpeiroRun, extra: { empresa?: GarimpeiroRunDt
         origem: run.origem,
         resultado: run.resultado ?? null,
         motivoRecusa: run.motivoRecusa ?? null,
+        repeticoes: run.repeticoes ?? 0,
         resumo: run.resumo ?? null,
         queuedAt: new Date(run.queuedAt).toISOString(),
         startedAt: iso(run.startedAt),
@@ -108,18 +110,29 @@ async function companyRefs(ids: Types.ObjectId[]): Promise<Map<string, NonNullab
     return new Map(rows.map((row) => [String(row._id), { id: String(row._id), nome: row.nome, slug: row.slug }]))
 }
 
-/** Execuções de UMA empresa (Configurações › Agente Garimpeiro › Execuções). */
-export const listCompanyRuns = (companyId: string, query: RunsQuery) => page({ companyId: new Types.ObjectId(companyId) }, query, false)
+/**
+ * Escopo de filial de `garimpeiro.view` nas execuções da empresa: perfil restrito vê as execuções sem cliente
+ * entregue (recusadas, sem resultado, falhas) e as que entregaram cliente de uma filial sua.
+ */
+export async function companyRunsFilter(ctx: CompanyContext): Promise<Record<string, unknown>> {
+    const { companyId, filialId, _id, ...rest } = await ctx.scopedFilter("garimpeiro.view", { filial: "filialId" })
+    if (filialId === undefined && _id === undefined) return { companyId, ...rest }
+    return { companyId, ...rest, $or: [{ clientId: null }, ...(_id === undefined ? [{ filialId }] : [])] }
+}
+
+/** Execuções de UMA empresa (Configurações › Agente Garimpeiro › Execuções), no escopo de filial. */
+export const listCompanyRuns = async (ctx: CompanyContext, query: RunsQuery) => page(await companyRunsFilter(ctx), query, false)
 
 /** Execuções de todas as empresas ou de uma (Integrações › IA › Agente Garimpeiro › Execuções). */
 export const listGlobalRuns = (query: RunsQuery & { companyId?: string | null }) =>
     page(query.companyId && Types.ObjectId.isValid(query.companyId) ? { companyId: new Types.ObjectId(query.companyId) } : {}, query, true)
 
-/** Detalhe com o rastro; `companyId` presente = só da empresa (outra empresa → 404, como se não existisse). */
-export async function getRunDetail(runId: string, companyId: string | null): Promise<GarimpeiroRunDto & { passos: Array<{ em: string; tipo: IGarimpeiroStep["tipo"]; rotulo: string; detalhe: string; durationMs: number | null }> }> {
+/** Detalhe com o rastro; `ctx` presente = só da empresa e no escopo de filial (fora dele → 404, como se não existisse). */
+export async function getRunDetail(runId: string, ctx: CompanyContext | null): Promise<GarimpeiroRunDto & { passos: Array<{ em: string; tipo: IGarimpeiroStep["tipo"]; rotulo: string; detalhe: string; durationMs: number | null }> }> {
     await dbConnect()
     if (!Types.ObjectId.isValid(runId)) throw new DomainError(404, "Execução não encontrada", "NOT_FOUND")
-    const run = (await GarimpeiroRun.findOne({ _id: runId, ...(companyId ? { companyId: new Types.ObjectId(companyId) } : {}) }).lean()) as IGarimpeiroRun | null
+    const companyId = ctx?.companyId ?? null
+    const run = (await GarimpeiroRun.findOne({ ...(ctx ? await companyRunsFilter(ctx) : {}), _id: runId }).lean()) as IGarimpeiroRun | null
     if (!run) throw new DomainError(404, "Execução não encontrada", "NOT_FOUND")
     const names = await clientNames([run])
     const empresa = companyId ? null : ((await companyRefs([run.companyId])).get(String(run.companyId)) ?? null)

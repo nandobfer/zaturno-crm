@@ -101,6 +101,8 @@ export const CRITERION_NAME_MAX = 60
 export const CRITERION_DESCRIPTION_MAX = 300
 export const CRITERION_WEIGHT_MAX = 1000
 export const REASON_TEXT_MAX = 200
+/** Teto da lista de motivos (ativos primeiro, depois os mais recentes); a tela avisa quando ele é atingido. */
+export const REASONS_LIST_MAX = 500
 
 export const DISQUALIFY_ACTIONS = ["perdido", "mover", "manter"] as const
 export type DisqualifyAction = (typeof DISQUALIFY_ACTIONS)[number]

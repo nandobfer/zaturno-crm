@@ -12,7 +12,7 @@ import { loggerFor } from "@/lib/logger"
 import { fallbackChoices } from "@/features/ai/schemas"
 import { loadAiFeature } from "@/features/ai/server/settings"
 import { userDisplayNames } from "@/features/users/services/user-display-names"
-import { GARIMPEIRO_ACTOR, GARIMPEIRO_REASON_AUDIT_ENTITY, GARIMPEIRO_REASONS_EVENT, REASON_TEXT_MAX } from "../constants"
+import { GARIMPEIRO_ACTOR, GARIMPEIRO_REASON_AUDIT_ENTITY, GARIMPEIRO_REASONS_EVENT, REASONS_LIST_MAX, REASON_TEXT_MAX } from "../constants"
 import type { GarimpeiroReasonDto } from "../types"
 import { publishGarimpeiroEvent } from "./events"
 import { assertCanConfigure, assertCanView } from "./settings-service"
@@ -47,7 +47,7 @@ async function readReasons(companyId: string, options: { incluirArquivados?: boo
     const ctx = { companyId }
     const rows = (await GarimpeiroReason.find({ companyId: new Types.ObjectId(ctx.companyId), mescladoEm: null, ...(options.incluirArquivados ? {} : { arquivado: false }) })
         .sort({ arquivado: 1, criadoEm: -1 })
-        .limit(500)
+        .limit(REASONS_LIST_MAX)
         .lean()) as IGarimpeiroReason[]
     const names = await userDisplayNames([...new Set(rows.map((row) => row.autorId).filter((id) => Types.ObjectId.isValid(id)))])
     return rows.map((row) => reasonDto(row, names))

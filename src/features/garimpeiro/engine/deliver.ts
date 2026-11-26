@@ -46,6 +46,22 @@ export function missingRequired(state: Pick<GarimpeiroTurnState, "feature">, inp
         .map((item) => item.rotulo)
 }
 
+/**
+ * Dados livres viram memórias da ficha no formato "rótulo: valor" (até 160 caracteres). Valor que não cabe com o
+ * rótulo é recusado com a medida certa, antes de qualquer gravação — nunca cortado em silêncio.
+ */
+export function freeDataNotes(state: Pick<GarimpeiroTurnState, "feature">, input: DeliverInput): { ok: true; notas: string[] } | { ok: false; erro: string } {
+    const items = [...state.feature.dadosObrigatorios, ...state.feature.dadosOpcionais]
+    const notas: string[] = []
+    for (const free of input.dadosLivres) {
+        const rotulo = items.find((item) => item.id === free.id)?.rotulo ?? "Dado"
+        const nota = `${rotulo}: ${free.valor}`
+        if (nota.length > CLIENT_MEMORY_MAX) return { ok: false, erro: `O dado "${rotulo}" passa do limite da ficha: resuma o valor em até ${CLIENT_MEMORY_MAX - rotulo.length - 2} caracteres e cadastre de novo` }
+        notas.push(nota)
+    }
+    return { ok: true, notas }
+}
+
 async function removeClient(state: GarimpeiroTurnState, clientId: string): Promise<void> {
     await Contact.deleteMany({ companyId: state.companyId, clientId })
     await Client.deleteOne({ _id: clientId, companyId: state.companyId })
@@ -61,6 +77,8 @@ export async function deliverCompany(state: GarimpeiroTurnState, input: DeliverI
     if (!candidate) return { ok: false, erro: "Pontue a candidata com pontuar_candidata (e atinja a mínima) antes de cadastrar, com o mesmo nome e site" }
     const faltando = missingRequired(state, input)
     if (faltando.length) return { ok: false, erro: "Faltam dados obrigatórios", faltando }
+    const livres = freeDataNotes(state, input)
+    if (!livres.ok) return { ok: false, erro: livres.erro }
     const whatsappRaw = value(input, "whatsapp")
     const whatsapp = whatsappRaw ? normalizeWhatsapp(whatsappRaw) : null
     if (whatsappRaw && (!whatsapp || !state.validWhatsapp.has(whatsapp))) return { ok: false, erro: "Confirme o WhatsApp com verificar_whatsapp antes de cadastrar (número não confirmado)" }
@@ -128,7 +146,7 @@ export async function deliverCompany(state: GarimpeiroTurnState, input: DeliverI
         return { ok: false, erro: "O lead não pôde ser criado no funil: o cadastro foi desfeito" }
     }
 
-    const notas = [...input.memoriasFicha, ...input.dadosLivres.map((free) => `${state.feature.dadosObrigatorios.concat(state.feature.dadosOpcionais).find((item) => item.id === free.id)?.rotulo ?? "Dado"}: ${free.valor}`.slice(0, CLIENT_MEMORY_MAX))]
+    const notas = [...input.memoriasFicha, ...livres.notas]
     for (const texto of notas) {
         await addMemory(state.ctx, clientId, texto).catch((error: unknown) => log.warn({ err: error, clientId }, "[garimpeiro] Memória da ficha não gravada"))
     }
@@ -138,6 +156,7 @@ export async function deliverCompany(state: GarimpeiroTurnState, input: DeliverI
         { upsert: true },
     )
     await GarimpeiroRun.updateOne({ _id: state.runId, "candidatas.nome": candidate.nome }, { $set: { "candidatas.$.entregue": true } })
+    await GarimpeiroRun.updateOne({ _id: state.runId }, { $set: { filialId: filialId ? new Types.ObjectId(filialId) : null } })
     state.delivered = { clientId, leadId, nome: nomeFantasia }
     log.info({ clientId, leadId, filialId }, "[garimpeiro] Empresa entregue")
     return { ok: true, cliente: nomeFantasia, clientId, leadId, filial: filialId }

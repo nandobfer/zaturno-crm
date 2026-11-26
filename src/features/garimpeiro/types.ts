@@ -94,6 +94,8 @@ export interface GarimpeiroRunDto {
     origem: "agendada" | "manual"
     resultado: GarimpeiroRunResult | null
     motivoRecusa: string | null
+    /** Vezes que a mesma recusa se repetiu nos ciclos seguintes (0 = só esta). */
+    repeticoes: number
     resumo: string | null
     queuedAt: string
     startedAt: string | null

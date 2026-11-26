@@ -29,9 +29,13 @@ vi.mock('@/lib/db/models/GarimpeiroRun', () => ({
       return created
     },
     find: (filter: Record<string, unknown>) => ({ select: () => ({ lean: async () => mocks.runs.filter((run) => matches(run, filter)) }) }),
-    updateOne: async (filter: Record<string, unknown>, update: { $set: Record<string, unknown> }) => {
+    findOne: (filter: Record<string, unknown>) => ({
+      sort: () => ({ select: () => ({ lean: async () => [...mocks.runs].filter((run) => matches(run, filter)).sort((a, b) => Number(b.queuedAt) - Number(a.queuedAt))[0] ?? null }) }),
+    }),
+    updateOne: async (filter: Record<string, unknown>, update: { $set: Record<string, unknown>; $inc?: Record<string, number> }) => {
       const doc = mocks.runs.find((run) => matches(run, filter))
       if (doc) Object.assign(doc, update.$set)
+      if (doc && update.$inc) for (const [key, n] of Object.entries(update.$inc)) doc[key] = Number(doc[key] ?? 0) + n
       return { matchedCount: doc ? 1 : 0, modifiedCount: doc ? 1 : 0 }
     },
     findOneAndUpdate: (filter: Record<string, unknown>, update: { $set: Record<string, unknown> }) => ({
@@ -78,6 +82,34 @@ describe('fila do Agente Garimpeiro', () => {
     expect(refused).toMatchObject({ status: 'recusada', pendente: false, motivoRecusa: 'Configuração incompleta: defina a pontuação mínima' })
     expect(mocks.runs.find((run) => run.companyId === company(1))?.status).toBe('executando')
     expect(mocks.runTurn).toHaveBeenCalledTimes(1)
+  })
+
+  it('mesma recusa nos ciclos seguintes atualiza a última (contador) em vez de criar outra', async () => {
+    mocks.settings = [{ companyId: company(2) }]
+    mocks.preflight.mockResolvedValue('Limite de execuções por mês atingido')
+    await enqueueGarimpeiroCycle()
+    await enqueueGarimpeiroCycle()
+    expect(mocks.runs).toHaveLength(1)
+    expect(mocks.runs[0]).toMatchObject({ status: 'recusada', repeticoes: 1 })
+    mocks.preflight.mockResolvedValue('Configuração incompleta: defina a pontuação mínima')
+    await enqueueGarimpeiroCycle()
+    expect(mocks.runs).toHaveLength(2)
+  })
+
+  it('prévia (OPEX_PREVIEW): o agendamento não roda — não enfileira nem anda a fila', async () => {
+    vi.stubEnv('OPEX_PREVIEW', '1')
+    try {
+      mocks.settings = [{ companyId: company(1) }]
+      mocks.runs.push({ _id: 'run-y', companyId: company(3), status: 'na_fila', pendente: true, queuedAt: new Date() })
+      expect(await enqueueGarimpeiroCycle()).toMatch(/prévia/)
+      await pumpGarimpeiroQueue()
+      expect(mocks.runs).toHaveLength(1)
+      expect(mocks.runs[0]!.status).toBe('na_fila')
+      expect(mocks.preflight).not.toHaveBeenCalled()
+      expect(mocks.runTurn).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it('global desligado: o ciclo devolve o motivo e não enfileira nada', async () => {

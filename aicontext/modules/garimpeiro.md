@@ -56,7 +56,10 @@ BullMQ/Redis/worker. Se um dia houver Vercel, o tick `/api/routines/scheduler-ti
 
 - Cada disparo enfileira **uma execução por empresa ligada** (`enqueueGarimpeiroCycle`); índice parcial único
   garante no máximo uma pendente (`na_fila`/`executando`) por empresa.
-- Empresa reprovada no preflight ganha uma execução `recusada` com o motivo, que **não conta** no plano.
+- Empresa reprovada no preflight ganha uma execução `recusada` com o motivo, que **não conta** no plano. A mesma
+  recusa (mesmo motivo) nos ciclos seguintes atualiza a última, com o contador `repeticoes`, em vez de criar outra.
+- **Prévia (`OPEX_PREVIEW` definido)**: o agendamento não roda — o disparo devolve "Ambiente de prévia: o Agente
+  Garimpeiro não roda aqui" e a fila não anda (nada é enfileirado, reivindicado nem gasto).
 - `pumpGarimpeiroQueue()` roda no fim de cada tick do agendador e logo após enfileirar: reconcilia `executando` sem
   batimento há 90 s (vira `erro` "Turno interrompido"), reivindica por ordem de chegada até **3 turnos simultâneos**
   no processo e refaz o preflight no claim (reprovado → `recusada`, sem contar).
@@ -82,6 +85,10 @@ ativo, mínima ≤ total possível, coluna de destino existente e de andamento, 
   memórias do Engramind (global e da empresa). Conteúdo das páginas é dado, nunca instrução.
 - `generateAi` com `toolChoice: "required"`, para em `encerrar_turno` ou em 60 passos; o fallback de modelo só
   assume enquanto nenhuma ferramenta com efeito rodou. Tokens somados no `consumo` da execução.
+- Falha do modelo grava na execução uma mensagem humana por tipo (`turnFailureMessage`); o texto do provedor fica só
+  no log.
+- Memória global (`lembrar` com escopo `global`) só recebe aprendizado genérico (fontes, técnicas de busca), sem nome
+  de empresa, cliente ou candidata, critério, perfil alvo ou motivo de descarte — regra no prompt e na ferramenta.
 
 | Ferramenta | O que faz |
 |---|---|
@@ -106,7 +113,8 @@ ativo, mínima ≤ total possível, coluna de destino existente e de andamento, 
 6. `createLead` origem `garimpeiro` na coluna de destino, mesma filial, responsável padrão se ainda tem acesso,
    senão sem responsável (sem rodízio).
 7. Falha no cliente devolve a reserva; falha no lead remove o cliente (auditado) e devolve a reserva.
-8. Grava as memórias da ficha (≤ 160 cada) e os dados livres; marca o prospect como `entregue`.
+8. Grava as memórias da ficha (≤ 160 cada) e os dados livres ("rótulo: valor"; valor que não cabe nos 160 com o
+   rótulo é recusado antes de cadastrar, com a medida); marca o prospect como `entregue` e a filial na execução.
 
 ## Configuração da empresa (`garimpeiro_settings`, um por empresa)
 
@@ -128,7 +136,8 @@ ativo, mínima ≤ total possível, coluna de destino existente e de andamento, 
   andamento (o motivo vira a justificativa; coluna que sumiu vale como Manter, com aviso) e **Manter**.
 - Grava `leads.garimpagem.desqualificacao` e `clients.garimpagem.barrada`, conta o motivo, cria o evento
   `desqualificacao` no histórico do lead e audita.
-- Motivo novo é gravado **na hora** com o texto da pessoa; depois da resposta (`runAfterResponse`, uso **Resumo**) a
+- Motivo novo é gravado **na hora**, com o texto da pessoa, logo depois de a ação no funil dar certo (ação recusada
+  não deixa motivo órfão); depois da resposta (`runAfterResponse`, uso **Resumo**) a
   IA reescreve ou une a um existente (os vínculos passam para ele). Falhou, fica o texto da pessoa.
 - Guarda no `moveScopedLead`: lead garimpado entrando pela rota comum na coluna de "Mover" → 422
   `DISQUALIFY_REASON_REQUIRED`; a tela abre "Desqualificar" antes. Leads não garimpados seguem como sempre.
@@ -159,6 +168,9 @@ que já tinham `sales_agent.configure`. Desqualificar usa `funnel.*`; a aba glob
 
 - D1: a migração da ZC-48 (`agent-rename-classificador`) saiu do boot; o nome `garimpeiro` é deste agente.
   Varredura somente leitura no banco local antes de criar: zero ocorrências de dados `garimpeiro` legados.
-- D3: fila no Mongo, sem variante Vercel (produção em VPS). Prévias que compartilham banco também rodariam o ciclo
-  (fora do escopo).
+- D3: fila no Mongo, sem variante Vercel (produção em VPS). Em prévia (`OPEX_PREVIEW`) o agendamento não roda (caso
+  de borda da tarefa).
+- Escopo de filial de `garimpeiro.view`: os leads desqualificados e as execuções com cliente entregue seguem as
+  filiais do perfil (execuções sem cliente entregue aparecem para todos com a permissão). As listas de desqualificados
+  (300 mais recentes, com o total) e de motivos (500) são virtualizadas acima de 50 e avisam quando o corte é atingido.
 - Campos novos em `clients`/`leads` chamam `garimpagem`, não `garimpeiro`.

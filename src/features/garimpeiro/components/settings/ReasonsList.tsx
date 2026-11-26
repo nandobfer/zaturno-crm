@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import { Archive, ArchiveRestore, MessageSquareWarning } from "lucide-react"
 import { Card } from "@/components/zaturno/card"
@@ -10,6 +10,8 @@ import { Lozenge } from "@/components/zaturno/lozenge"
 import { Skeleton } from "@/components/zaturno/skeleton"
 import { ErrorState } from "@/components/feedback/ErrorState"
 import { IconAction } from "@/components/crm/icon-action"
+import { VirtualStack } from "@/components/crm/virtual-stack"
+import { REASONS_LIST_MAX } from "../../constants"
 import { cn } from "@/lib/utils"
 import { guideTarget } from "@/features/guides/catalog/targets"
 import { useArchiveReason, useGarimpeiroReasons } from "../../hooks/useGarimpeiro"
@@ -24,6 +26,7 @@ export function ReasonsList({ canEdit }: { canEdit: boolean }) {
     const archive = useArchiveReason()
     const [confirm, setConfirm] = useState<GarimpeiroReasonDto | null>(null)
     const reasons = query.data ?? []
+    const scrollRef = useRef<HTMLDivElement>(null)
 
     return (
         <Card icon={<MessageSquareWarning />} title="Motivos de desqualificação" description="Nascem quando alguém desqualifica um lead. O agente reescreve e une os parecidos; o texto original fica guardado." {...guideTarget("garimpeiro.motivos")}>
@@ -34,10 +37,16 @@ export function ReasonsList({ canEdit }: { canEdit: boolean }) {
             ) : reasons.length === 0 ? (
                 <EmptyState icon="ban" title="Nenhum motivo ainda" description="Desqualifique no funil um lead trazido pelo Agente Garimpeiro para ensinar o que não serve." />
             ) : (
-                <ul className="space-y-2">
+                <div className="space-y-2">
+                    {reasons.length >= REASONS_LIST_MAX && (
+                        <p className="text-xs text-subtle" data-testid="garimpeiro-reasons-cut">
+                            Mostrando {REASONS_LIST_MAX} motivos (os ativos primeiro e os mais recentes). Arquive os que não servem mais para ver os demais.
+                        </p>
+                    )}
+                    <div ref={scrollRef} className="max-h-[28rem] overflow-y-auto">
                     <AnimatePresence initial={false}>
-                        {reasons.map((reason) => (
-                            <motion.li key={reason.id} layout="position" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} className={cn("flex items-start gap-3 rounded-md border p-3", reason.arquivado && "opacity-60")} data-testid="garimpeiro-reason">
+                        <VirtualStack count={reasons.length} scrollRef={scrollRef} estimateSize={88} getKey={(index) => reasons[index]!.id} renderItem={(index) => { const reason = reasons[index]!; return (
+                            <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} className={cn("mb-2 flex items-start gap-3 rounded-md border p-3", reason.arquivado && "opacity-60")} data-testid="garimpeiro-reason">
                                 <div className="min-w-0 flex-1 space-y-1">
                                     <p className="text-sm">{reason.texto}</p>
                                     <p className="flex flex-wrap items-center gap-2 text-xs text-subtle">
@@ -51,10 +60,11 @@ export function ReasonsList({ canEdit }: { canEdit: boolean }) {
                                     {reason.textoOriginal && <p className="text-xs text-subtle">Original: {reason.textoOriginal}</p>}
                                 </div>
                                 {canEdit && <IconAction icon={reason.arquivado ? ArchiveRestore : Archive} label={reason.arquivado ? "Reativar motivo" : "Arquivar motivo"} onClick={() => setConfirm(reason)} />}
-                            </motion.li>
-                        ))}
+                            </motion.div>
+                        ) }} />
                     </AnimatePresence>
-                </ul>
+                    </div>
+                </div>
             )}
             <ConfirmDialog
                 open={confirm !== null}
