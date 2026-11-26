@@ -7,6 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { toast } from "sonner"
 import { CalendarClock, ClipboardCheck, MessageCircle, Tag, Users, type LucideIcon } from "lucide-react"
 import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
+import { useNavigationGuardRegistry } from "@/features/layout/components/NavigationGuardProvider"
 import { campaignInputSchema, DEFAULT_CAMPAIGN, type CampaignData, type CampaignInput } from "../schemas"
 import { campaignIssues, stepStatuses, type StepStatus, type WizardIssue } from "../utils/wizard-issues"
 import type { CampaignDetailDto } from "../types"
@@ -99,6 +100,8 @@ export function useCampaignWizard({ campaign, initialOfferId, readOnly: readOnly
     const readOnly = mode === "leitura"
     const slug = useCompanySlug()
     const router = useRouter()
+    // `router.replace` depois de salvar tira antes a sentinela da proteção de alterações (ZC-59).
+    const { settle } = useNavigationGuardRegistry()
     const form = useForm<CampaignInput, unknown, CampaignData>({
         resolver: zodResolver(campaignInputSchema),
         defaultValues: wizardDefaults(campaign, initialOfferId),
@@ -197,9 +200,9 @@ export function useCampaignWizard({ campaign, initialOfferId, readOnly: readOnly
     const afterSave = useCallback(
         (saved: CampaignDetailDto, leaving = false) => {
             form.reset(saved.input)
-            if (!campaignId && !leaving) router.replace(`/${slug}/campanhas/${saved.id}`)
+            if (!campaignId && !leaving) settle(() => router.replace(`/${slug}/campanhas/${saved.id}`))
         },
-        [campaignId, form, router, slug],
+        [campaignId, form, router, settle, slug],
     )
 
     const doSave = useCallback(
@@ -213,12 +216,12 @@ export function useCampaignWizard({ campaign, initialOfferId, readOnly: readOnly
                 )
                 afterSave(saved, leaving)
                 // Em aprovação (#293): salvar volta para a revisão da campanha.
-                if (isAwaiting && !leaving) router.replace(`/${slug}/campanhas/${saved.id}`)
+                if (isAwaiting && !leaving) settle(() => router.replace(`/${slug}/campanhas/${saved.id}`))
                 ok = true
             }, onInvalid)()
             return ok
         },
-        [afterSave, form, isAwaiting, isScheduled, onInvalid, persist, router, slug],
+        [afterSave, form, isAwaiting, isScheduled, onInvalid, persist, router, settle, slug],
     )
 
     /** Envia a alteração da campanha em andamento para aprovação (#293); `leaving` = "Enviar e sair" do aviso. */
@@ -234,11 +237,11 @@ export function useCampaignWizard({ campaign, initialOfferId, readOnly: readOnly
                 }
                 form.reset(data as CampaignInput)
                 ok = true
-                if (!leaving) router.replace(`/${slug}/campanhas/${campaignId}`)
+                if (!leaving) settle(() => router.replace(`/${slug}/campanhas/${campaignId}`))
             }, onInvalid)()
             return ok
         },
-        [campaignId, changeAction, form, onInvalid, router, slug],
+        [campaignId, changeAction, form, onInvalid, router, settle, slug],
     )
 
     /** Campanha agendada: pergunta antes, porque salvar a devolve para Rascunho. */
@@ -282,7 +285,7 @@ export function useCampaignWizard({ campaign, initialOfferId, readOnly: readOnly
             afterSave(saved)
             return
         }
-        router.replace(`/${slug}/campanhas`)
+        settle(() => router.replace(`/${slug}/campanhas`))
     }, onInvalid)
 
     return {

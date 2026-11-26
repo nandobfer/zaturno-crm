@@ -30,7 +30,7 @@ selecionada pela URL através do seu identificador (`slug`), por exemplo `/<slug
 **[abas-com-caminho-proprio.md](./abas-com-caminho-proprio.md)**
 - Toda aba de tela é um segmento do caminho (`/{empresa}/configuracoes/whatsapp`), nunca só estado ou query
 - `ScreenTab`, `useTabRoute`, `useGuardedTab`; caminho-base sempre redireciona para a primeira aba visível
-- Troca de aba pelo histórico do navegador, sem remontar a tela (rolagem e formulários preservados)
+- Troca de aba reescreve a entrada do histórico (`replaceState`, ZC-59): o voltar sai da tela; sem remontar a tela (rolagem e formulários preservados)
 - Guia por aba no catálogo, com o guia da tela como reserva (`guideRouteChain`)
 - Endereços antigos (`?aba=`, `?secao=`) redirecionam; lista de telas convertidas e o que fica fora
 

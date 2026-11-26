@@ -65,6 +65,16 @@ O canal fala direto com a Meta pelos números de WhatsApp da empresa (`whatsapp.
 | Rotas | `src/app/api/[slug]/conversations/**` (inclui `messages/upload-url`, `messages/[messageId]/{media,reaction,retry}`), `.../contacts/[contactId]/{conversation,link}`, `.../clients/[id]/opt-out`, `.../whatsapp-templates` |
 | Tela | `src/app/[slug]/atendimento/page.tsx` (`?conversa={id}` abre direto; componentes em `src/features/conversations/components/`) |
 
+**Voltar no celular (ZC-59).** Abaixo de 768 px (`md`) a tela mostra a lista **ou** a conversa. Abrir uma conversa
+**pela lista** empilha uma entrada no histórico, marcada no estado (`crmInboxConversation`, `pushUrlParams` de
+`useUrlFilters`): o voltar do aparelho fecha a conversa e mostra a lista com os mesmos filtros, e o toque seguinte
+sai do Atendimento. O "Voltar" do cabeçalho faz o mesmo `history.back()` nessa entrada. Por link direto
+(`?conversa=` do funil, da ficha, de um aviso) não há entrada para desfazer: o voltar do aparelho sai do Atendimento
+e o "Voltar" da tela fecha pela URL (`replaceState`). No computador, trocar de conversa e abrir ou fechar o painel do
+cliente continuam com `replaceState`, sem entrada no histórico. É a única divergência da estratégia do Opex (lá a
+conversa aberta nunca entra no histórico), por decisão do dono. Código: `hooks/useInboxHistory.ts`; testes:
+`__tests__/features/conversations/inbox-history.test.tsx`.
+
 ## Modelo
 
 - Uma conversa por contato e número de WhatsApp (`{ companyId, contactId, whatsappNumberId }` único, ZC-37). A

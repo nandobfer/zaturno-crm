@@ -22,6 +22,28 @@ export function clearUrlFilters(keys: readonly string[]): void {
     window.dispatchEvent(new Event(URL_FILTERS_CHANGE_EVENT))
 }
 
+/**
+ * Exceção à regra do `replaceState`: empilha uma entrada com os parâmetros trocados (vazio/`null` sai da URL) e a
+ * marca `mark` no estado do histórico, avisando os `useUrlFilters` da tela. Uso único hoje: abrir a conversa pela
+ * lista no celular (ZC-59), para o voltar do aparelho fechar a conversa. O estado atual (do App Router) é mantido.
+ */
+export function pushUrlParams(changes: Readonly<Record<string, string | null>>, mark: string): void {
+    const url = new URL(window.location.href)
+    for (const [key, value] of Object.entries(changes)) {
+        if (value) url.searchParams.set(key, value)
+        else url.searchParams.delete(key)
+    }
+    const state: unknown = window.history.state
+    window.history.pushState({ ...(state && typeof state === "object" ? state : {}), [mark]: true }, "", `${url.pathname}${url.search}${url.hash}`)
+    window.dispatchEvent(new Event(URL_FILTERS_CHANGE_EVENT))
+}
+
+/** A entrada atual do histórico foi empilhada por `pushUrlParams` com esta marca. */
+export function isMarkedHistoryEntry(mark: string): boolean {
+    const state: unknown = window.history.state
+    return Boolean(state && typeof state === "object" && (state as Record<string, unknown>)[mark] === true)
+}
+
 function subscribe(onStoreChange: () => void): () => void {
     window.addEventListener("popstate", onStoreChange)
     window.addEventListener(URL_FILTERS_CHANGE_EVENT, onStoreChange)

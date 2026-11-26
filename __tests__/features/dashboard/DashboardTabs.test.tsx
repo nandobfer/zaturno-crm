@@ -393,7 +393,7 @@ describe('última aba lembrada', () => {
     expect(selectedTab()).toBe('Resultados')
     expect(tabRouter.path).toBe('/acme/dashboard/resultados')
     fireEvent.click(screen.getByRole('tab', { name: 'Campanhas' }))
-    expect(tabRouter.push).toHaveBeenCalledWith('/acme/dashboard/campanhas')
+    expect(tabRouter.replace).toHaveBeenCalledWith('/acme/dashboard/campanhas')
     expect(window.localStorage.getItem(DASHBOARD_TAB_STORAGE_KEY)).toBe('campanhas')
     expect(selectedTab()).toBe('Campanhas')
   })

@@ -14,7 +14,7 @@ vi.mock('@/features/users/hooks/useCurrentUser', () => ({ useCurrentUser: mocks.
 
 import { UnsavedChangesDialog } from '@/components/feedback/UnsavedChangesDialog'
 import { CompanySwitcher } from '@/features/layout/components/CompanySwitcher'
-import { NavigationGuardProvider } from '@/features/layout/components/NavigationGuardProvider'
+import { NavigationGuardProvider, useNavigationGuardRegistry } from '@/features/layout/components/NavigationGuardProvider'
 import { useUnsavedChangesGuard } from '@/features/layout/hooks/useUnsavedChangesGuard'
 
 function Screen({ dirty = true, onSave }: { dirty?: boolean; onSave?: () => Promise<boolean> }) {
@@ -26,6 +26,20 @@ function Screen({ dirty = true, onSave }: { dirty?: boolean; onSave?: () => Prom
       <UnsavedChangesDialog {...leave.dialog} />
     </>
   )
+}
+
+/** Reescrita da entrada atual pelo registro (como a troca de aba do `useTabRoute`). */
+function SettleButton({ onRun }: { onRun: () => void }) {
+  const { settle } = useNavigationGuardRegistry()
+  return <button type="button" onClick={() => settle(onRun)}>Trocar aba</button>
+}
+
+/** `history.back()` falso: registra a chamada e entrega o `popstate` na hora. */
+function spyBack(log: string[] = []) {
+  return vi.spyOn(window.history, 'back').mockImplementation(() => {
+    log.push('back')
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  })
 }
 
 const dialogOpen = () => screen.queryByText('Descartar as alterações?') !== null
@@ -93,6 +107,52 @@ describe('aviso de alterações não salvas ao sair da tela', () => {
       window.dispatchEvent(new PopStateEvent('popstate'))
     })
     expect(dialogOpen()).toBe(true)
+  })
+
+  it('a tela que fica limpa sem sair tira a sentinela: o próximo voltar sai de verdade (ZC-59)', () => {
+    const back = spyBack()
+    const { rerender } = render(<Screen />)
+    expect(back).not.toHaveBeenCalled()
+    // Salvou e ficou (ou desfez a edição): a sentinela sai do histórico uma vez, sem aviso.
+    rerender(<Screen dirty={false} />)
+    expect(back).toHaveBeenCalledTimes(1)
+    expect(dialogOpen()).toBe(false)
+    // O voltar seguinte da pessoa não é engolido nem repetido pela proteção.
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    expect(back).toHaveBeenCalledTimes(1)
+    expect(dialogOpen()).toBe(false)
+    back.mockRestore()
+  })
+
+  it('reescrever a entrada (trocar de aba) tira a sentinela antes, sem aviso (ZC-59)', async () => {
+    const log: string[] = []
+    const back = spyBack(log)
+    render(
+      <NavigationGuardProvider>
+        <Screen />
+        <SettleButton onRun={() => log.push('replace')} />
+      </NavigationGuardProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Trocar aba' }))
+    await waitFor(() => expect(log).toEqual(['back', 'replace']))
+    expect(dialogOpen()).toBe(false)
+    back.mockRestore()
+  })
+
+  it('sem proteção registrada, reescrever a entrada roda direto, sem mexer no histórico', () => {
+    const back = spyBack()
+    const run = vi.fn()
+    render(
+      <NavigationGuardProvider>
+        <SettleButton onRun={run} />
+      </NavigationGuardProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Trocar aba' }))
+    expect(run).toHaveBeenCalledTimes(1)
+    expect(back).not.toHaveBeenCalled()
+    back.mockRestore()
   })
 
   it('fechar ou recarregar a aba pede o aviso do navegador só com alterações', () => {

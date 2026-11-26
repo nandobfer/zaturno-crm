@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { usePathname, useSearchParams } from "next/navigation"
+import { useNavigationGuardRegistry } from "../components/NavigationGuardProvider"
 import { screenTabPath } from "./screen-tabs"
 
 export interface TabRouteOptions {
@@ -18,7 +19,7 @@ export interface TabRoute<T extends string> {
     active: T | null
     /** Segmentos do caminho depois da aba (a sub-aba, quando houver). */
     rest: string[]
-    /** Vai para a aba (entrada nova no histórico: voltar e avançar trocam de aba). */
+    /** Vai para a aba (reescreve a entrada atual: a aba não entra no histórico). */
     go: (tab: T) => void
     href: (tab: T) => string
 }
@@ -41,13 +42,16 @@ export function segmentsAfter(pathname: string | null, basePath: string): string
  * as abas que a pessoa pode ver (`null` enquanto carrega). Caminho-base, aba desconhecida ou sem permissão →
  * redireciona (sem entrada no histórico) para a aba do parâmetro antigo, a preferida ou a primeira visível.
  *
- * Trocar de aba usa o histórico do navegador (`pushState`, sincronizado pelo App Router): a URL e o voltar/avançar
- * mudam, mas a tela não remonta (formulários das outras abas e a rolagem ficam). Recarregar ou abrir o link cai na
- * página da aba (`[aba]/page.tsx`), que monta a mesma tela.
+ * Trocar de aba reescreve a entrada atual (`replaceState`, como no Opex — ZC-59): a URL muda, mas a aba não entra no
+ * histórico; o voltar sai da tela. O estado vai `null` para o App Router sincronizar `usePathname` (com `__NA` ele
+ * não sincroniza). A tela não remonta (formulários das outras abas e a rolagem ficam). A troca passa por `settle`
+ * da proteção de alterações: a sentinela sai antes, para a aba antiga não ficar embaixo dela. Recarregar ou abrir
+ * o link cai na página da aba (`[aba]/page.tsx`), que monta a mesma tela.
  */
 export function useTabRoute<T extends string>(basePath: string, visible: readonly T[] | null, options: TabRouteOptions = {}): TabRoute<T> {
     const pathname = usePathname()
     const searchParams = useSearchParams()
+    const { settle } = useNavigationGuardRegistry()
     const { legacyParam, keepQuery, preferred } = options
     const [requested, ...rest] = segmentsAfter(pathname, basePath)
     const active = visible && requested && visible.includes(requested as T) ? (requested as T) : null
@@ -78,9 +82,11 @@ export function useTabRoute<T extends string>(basePath: string, visible: readonl
     )
     const go = useCallback(
         (tab: T) => {
-            if (tab !== active) window.history.pushState(null, "", href(tab))
+            if (tab === active) return
+            const target = href(tab)
+            settle(() => window.history.replaceState(null, "", target))
         },
-        [active, href],
+        [active, href, settle],
     )
 
     return { active, rest: active ? rest : [], go, href }

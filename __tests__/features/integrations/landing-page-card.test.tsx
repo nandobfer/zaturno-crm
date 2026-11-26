@@ -193,7 +193,7 @@ describe('partes da página no caminho (ZC-27)', () => {
     render(<LandingPageCard />)
     const rodape = await screen.findByRole('tab', { name: 'Rodapé' })
     fireEvent.mouseDown(rodape)
-    expect(tabRouter.push).toHaveBeenCalledWith('/administracao/integracoes/landing/rodape')
+    expect(tabRouter.replace).toHaveBeenCalledWith('/administracao/integracoes/landing/rodape')
     cleanup()
     tabRouter.reset('/administracao/integracoes/landing?aba=convite')
     render(<LandingPageCard />)

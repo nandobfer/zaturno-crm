@@ -162,7 +162,7 @@ describe('Minha carteira', () => {
     expect(tabRouter.replace).toHaveBeenCalledWith('/acme/carteira/bolsao?cidade=Toledo')
     expect(screen.getByRole('tab', { name: /Bolsão/ }).getAttribute('aria-selected')).toBe('true')
     fireEvent.click(screen.getByRole('tab', { name: /Minha carteira/ }))
-    expect(tabRouter.push).toHaveBeenCalledWith('/acme/carteira/carteira')
+    expect(tabRouter.replace).toHaveBeenCalledWith('/acme/carteira/carteira')
   })
 
   it('nenhum resultado com filtros: "Limpar filtros" tira os filtros da URL', () => {

@@ -124,7 +124,7 @@ export function useOfferForm(offer: OfferDto | null, focusError: () => void = ()
             form.reset(toOfferForm(saved))
             setProducts(productInfo(saved))
             ok = true
-            if (!offer && !stay) router.replace(`/${slug}${OFFERS_PATH}/${saved.id}`)
+            if (!offer && !stay) leave.settle(() => router.replace(`/${slug}${OFFERS_PATH}/${saved.id}`))
         }, focusError)()
         return ok
     }

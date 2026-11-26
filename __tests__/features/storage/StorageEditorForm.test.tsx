@@ -113,7 +113,7 @@ describe('página do Storage S3', () => {
     route()
     renderForm()
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Consumo' }))
-    expect(tabRouter.push).toHaveBeenCalledWith(`${URL_OF}/consumo`)
+    expect(tabRouter.replace).toHaveBeenCalledWith(`${URL_OF}/consumo`)
     expect(await screen.findByRole('table', { name: 'Consumo por recurso' })).toBeTruthy()
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Geral' }))
     expect(tabRouter.path).toBe(`${URL_OF}/geral`)

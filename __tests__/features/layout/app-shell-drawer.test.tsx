@@ -12,7 +12,8 @@ vi.mock("@/features/guides/components/host/GuideHost", () => ({ GuideHost: () =>
 vi.mock("@/features/guides/components/host/AgentHighlight", () => ({ AgentHighlight: () => null }))
 vi.mock("@/features/guides/components/selection/GuideSelectionMode", () => ({ GuideSelectionMode: () => null }))
 vi.mock("framer-motion", () => framerMotionMock())
-vi.mock("next/navigation", () => ({ usePathname: () => "/acme/dashboard", useRouter: () => ({ push: vi.fn() }) }))
+const nav = vi.hoisted(() => ({ pathname: "/acme/dashboard" }))
+vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname, useRouter: () => ({ push: vi.fn() }) }))
 vi.mock("next/link", () => ({
     default: ({ children, href, ...props }: { children: React.ReactNode; href: string } & Record<string, unknown>) => (
         <a href={href} {...props}>
@@ -53,6 +54,7 @@ const flushFrames = () => act(() => new Promise<void>((resolve) => requestAnimat
 
 beforeEach(() => {
     window.innerWidth = 500
+    nav.pathname = "/acme/dashboard"
 })
 afterEach(cleanup)
 
@@ -99,6 +101,19 @@ describe("AppShell — gaveta do menu e atalho (padrão Shell do DS Zaturno)", (
 
         fireEvent.click(screen.getByRole("button", { name: "Abrir menu" }))
         fireEvent.click(screen.getByTestId("sidebar-drawer-backdrop"))
+        expect(screen.queryByRole("dialog")).toBeNull()
+    })
+
+    it("ZC-59: fecha a cada troca de rota (voltar do aparelho com a gaveta aberta), como no Opex", () => {
+        const view = renderShell()
+        fireEvent.click(screen.getByRole("button", { name: "Abrir menu" }))
+        expect(screen.getByRole("dialog", { name: "Menu principal" })).toBeTruthy()
+        nav.pathname = "/acme/funil"
+        view.rerender(
+            <AppShell area="company" sections={COMPANY_NAV} areas={COMPANY_AREAS} basePath="/acme" navLabel="Menu principal" company={{ slug: "acme", name: "Acme", logoUrl: null }} homeHref="/acme/dashboard">
+                <p>conteúdo</p>
+            </AppShell>,
+        )
         expect(screen.queryByRole("dialog")).toBeNull()
     })
 })
