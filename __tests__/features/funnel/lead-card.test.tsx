@@ -69,6 +69,27 @@ describe('card do kanban (ZC-46)', () => {
     expect(screen.queryByText('R$ 5.000,00')).toBeNull()
   })
 
+  it('lista e lista múltipla: cada opção num badge com o texto completo, sem "X" nem corte', () => {
+    const LISTS: FunnelCardFieldDto[] = [
+      { chave: 'categoria', rotulo: 'Categoria', tipo: 'lista', colunaFonte: null },
+      { chave: 'segmentos', rotulo: 'Segmentos', tipo: 'lista_multipla', colunaFonte: null },
+    ]
+    renderCard(card({ camposFunil: { categoria: 'Empresas com grandes equipes comerciais', segmentos: ['Pneus', 'Recapagem'] } }), LISTS)
+    const categoria = screen.getByRole('list', { name: 'Categoria' })
+    const badge = within(categoria).getByRole('listitem')
+    expect(badge.textContent).toBe('Empresas com grandes equipes comerciais')
+    expect(badge.classList.contains('truncate')).toBe(false)
+    const segmentos = within(screen.getByRole('list', { name: 'Segmentos' })).getAllByRole('listitem').map((node) => node.textContent)
+    expect(segmentos).toEqual(['Pneus', 'Recapagem'])
+    expect(screen.queryByText('Pneus e Recapagem')).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Remover/ })).toBeNull()
+  })
+
+  it('lista múltipla vazia some e, sozinha, leva o bloco junto', () => {
+    renderCard(card({ camposFunil: { segmentos: [] } }), [{ chave: 'segmentos', rotulo: 'Segmentos', tipo: 'lista_multipla', colunaFonte: null }])
+    expect(screen.queryByTestId('lead-card-fields')).toBeNull()
+  })
+
   it('lead sem cliente: selo e celular do contato, sem dados nem campos do cliente', () => {
     renderCard(card({ clientId: null, semCliente: true, celular: '5545988776655', documento: null, cidade: null, uf: null, telefone: null, camposFunil: { frota: 3 } }))
     expect(screen.getByText('Sem cliente')).toBeTruthy()

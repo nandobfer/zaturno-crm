@@ -20,6 +20,9 @@ interface ChipListProps {
     "aria-label"?: string
 }
 
+/** Visual do chip (borda, fundo e texto da marca), o mesmo no `ChipList` e no `ChipBadges`; o padding fica em cada um. */
+export const CHIP_CLASS = "inline-flex max-w-full items-center gap-1 rounded-full border border-brand/25 bg-brand-bold/10 text-xs font-medium text-brand"
+
 /**
  * Chips dos valores escolhidos, cada um com "X" para remover (usado por `MultiAutocomplete` e
  * `ChipInput`). Entrada e saída animadas.
@@ -36,7 +39,7 @@ export function ChipList({ items, onRemove, disabled, className, "aria-label": a
                         animate={{ opacity: 1, scale: 1 }}
                         exit={{ opacity: 0, scale: 0.85 }}
                         transition={{ duration: 0.15 }}
-                        className="inline-flex max-w-full items-center gap-1 rounded-full border border-brand/25 bg-brand-bold/10 py-0.5 pl-2.5 pr-1 text-xs font-medium text-brand"
+                        className={cn(CHIP_CLASS, "py-0.5 pl-2.5 pr-1")}
                     >
                         <span className="truncate">{item.label}</span>
                         {!disabled && (
@@ -52,6 +55,29 @@ export function ChipList({ items, onRemove, disabled, className, "aria-label": a
                     </motion.li>
                 ))}
             </AnimatePresence>
+        </ul>
+    )
+}
+
+interface ChipBadgesProps {
+    items: readonly string[]
+    className?: string
+    "aria-label"?: string
+}
+
+/**
+ * Variante só de leitura do `ChipList`: o mesmo visual, sem o "X" e sem animação (aparece em listas
+ * longas, como os cards do funil). O texto nunca é cortado: o que passa da largura quebra dentro do chip.
+ */
+export function ChipBadges({ items, className, "aria-label": ariaLabel }: ChipBadgesProps) {
+    if (items.length === 0) return null
+    return (
+        <ul aria-label={ariaLabel} className={cn("flex flex-wrap gap-1.5", className)}>
+            {items.map((item, index) => (
+                <li key={`${item}-${index}`} className={cn(CHIP_CLASS, "whitespace-normal break-words px-2.5 py-0.5")}>
+                    {item}
+                </li>
+            ))}
         </ul>
     )
 }

@@ -203,7 +203,10 @@ código; `prospeccao`, `lead`, `venda_quente`, `convertido`, `perdido` e `opt_ou
   4. campanha de origem (nome, com "Encerrada" na mesma linha — `LeadCardCampaign`);
   5. campos personalizados com o uso "Card do funil" (`LeadCardCustomFields`, ver `custom-fields.md`): grade de
      2 colunas, rótulo em cima e valor embaixo (`formatCustomFieldValue`, uma linha com o valor completo no
-     `title`), todos os marcados, na ordem da tela de campos; vazio some (sem "+N": não há limite, decisão do dono);
+     `title`), todos os marcados, na ordem da tela de campos; vazio some (sem "+N": não há limite, decisão do dono).
+     **Lista e lista múltipla** (reabertura da ZC-46) ocupam a linha inteira e mostram cada opção num badge
+     (`ChipBadges` + `customFieldOptions`), o mesmo chip da ficha do cliente sem o "X": o texto nunca é cortado,
+     a opção maior que o card quebra dentro do badge; lista múltipla vazia some;
   6. cotação (como antes);
   7. rodapé (`LeadCardFooter`): responsável; última mensagem ("há 2 horas", date-fns pt-BR) com o ponto da
      **janela de 24 h** (verde aberta, cinza fechada) e o botão da conversa.
@@ -229,6 +232,9 @@ código; `prospeccao`, `lead`, `venda_quente`, `convertido`, `perdido` e `opt_ou
     1920px: card com e sem cliente, com muitos campos marcados, com cotação e campanha encerrada; texto longo
     cortado em uma linha; arraste (overlay de 318px) e esqueleto sem salto ao terminar a carga; coluna com mais
     de 50 cards rolando sem sobreposição.
+  - **Conferência visual pendente (badges de lista, 25/11/2026)**: conferir, nos dois temas, o campo de lista
+    com opção de 60 caracteres (quebra dentro do badge), lista múltipla com várias opções e um campo curto
+    sozinho antes de um de lista (meia linha vazia, pela ordem da tela de campos).
 
 ## Automações (`funnel_layouts.automacoes`)
 

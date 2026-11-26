@@ -45,7 +45,8 @@ visual.
   (`OptionTabs`, `ToggleCard`, `Combobox`, `SearchPicker`, `MultiAutocomplete`, `PresetDateRangeFilter`,
   `IconAction`, `CoordinatesInput`, `ColorTokenSelect`, `FORM_GRID`, `useFormTabErrors`, e a base dos campos
   do M5: `Field`/`FieldMessage`/`useFieldControl`/`INVALID_CONTROL`/`INVALID_RING`, `DateRangeCalendar`,
-  `AutocompleteList`, `ChipList`; e os da etapa 3 do M5: `BoxInput` — a caixa de campo do DS sem rótulo, base de
+  `AutocompleteList`, `ChipList` (e `ChipBadges`, a variante só de leitura, sem "X" nem animação, com o mesmo
+  `CHIP_CLASS`); e os da etapa 3 do M5: `BoxInput` — a caixa de campo do DS sem rótulo, base de
   `PhoneInput`, `MoneyInput` e `NumberInput` —, `DatePicker` e `Calendar`, `TimePicker` e `TimeSlotList` (M6), `Slider` e `RangeSlider`, `ChipInput`,
   `StatusBadge`, `StatusPill`, `InterestFlames`, `ExpandableList`, `InfiniteRowList`, `SelectionCheckbox`,
   `FormFooter` e a `Table` do CRM), montados sobre as peças de `src/components/zaturno` e os tokens do DS (erro em
