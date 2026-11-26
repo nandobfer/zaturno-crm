@@ -12,12 +12,18 @@ vi.mock('@/lib/db/models/Integration', () => ({
   Integration: {
     findOne: ({ integrationId }: { integrationId: string }) => ({ lean: async () => state.integrations.get(integrationId) ?? null }),
     deleteOne: vi.fn(async ({ integrationId }: { integrationId: string }) => ({ deletedCount: state.integrations.delete(integrationId) ? 1 : 0 })),
-    updateOne: vi.fn(async ({ integrationId }: { integrationId: string }, update: { $set: Record<string, unknown> }) => {
-      const doc = state.integrations.get(integrationId)
-      if (!doc || doc.apiKeys !== undefined) return { modifiedCount: 0 }
-      Object.assign(doc, update.$set)
-      return { modifiedCount: 1 }
-    }),
+    updateOne: vi.fn(
+      async (
+        filter: { integrationId: string; apiKeys?: { $exists: false }; selectedApiKeyIds?: { $exists: false } },
+        update: { $set: Record<string, unknown>; $unset?: Record<string, ''> },
+      ) => {
+        const doc = state.integrations.get(filter.integrationId)
+        if (!doc || (filter.apiKeys && doc.apiKeys !== undefined) || (filter.selectedApiKeyIds && doc.selectedApiKeyIds !== undefined)) return { modifiedCount: 0 }
+        Object.assign(doc, update.$set)
+        for (const path of Object.keys(update.$unset ?? {})) delete doc[path]
+        return { modifiedCount: 1 }
+      },
+    ),
   },
 }))
 vi.mock('@/lib/db/models/AiFeatureSettings', () => ({
@@ -40,6 +46,9 @@ vi.mock('@/lib/db/models/AiFeatureSettings', () => ({
 vi.mock('@/lib/db/models/AuditLog', () => ({ AuditLog: { create: vi.fn(async (doc: unknown) => state.audits.push(doc)) } }))
 
 import { migrateAiProviderApiKeys, MIGRATED_API_KEY_NAME } from '@/lib/db/migrations/ai-provider-api-keys'
+import { migrateAiProviderSelectedApiKeys } from '@/lib/db/migrations/ai-provider-selected-api-keys'
+import { selectedApiKeysOf } from '@/lib/integrations/config'
+import type { StoredIntegration } from '@/lib/integrations/store'
 import { moveAiFeaturesOffOpencode, removeOpencodeServerIntegration } from '@/lib/db/migrations/ai-opencode-to-go'
 
 import { SECRET_BOX_VERSION } from '@/lib/crypto/secretBox'
@@ -56,10 +65,11 @@ describe('migração ai-provider-api-keys', () => {
   it('a API key única vira a "Chave principal" em uso, sem decifrar e mantendo o legado como cópia', async () => {
     state.integrations.set('ai_openai', { integrationId: 'ai_openai', secretValues: { apiKey: box }, updatedBy: 'user_1' })
     expect(await migrateAiProviderApiKeys()).toBe(1)
-    const doc = state.integrations.get('ai_openai') as { apiKeys: Array<{ id: string; name: string; secret: unknown }>; activeApiKeyId: string; secretValues: { apiKey: unknown } }
+    const doc = state.integrations.get('ai_openai') as { apiKeys: Array<{ id: string; name: string; secret: unknown }>; selectedApiKeyIds: string[]; activeApiKeyId?: string; secretValues: { apiKey: unknown } }
     expect(doc.apiKeys).toHaveLength(1)
     expect(doc.apiKeys[0]).toMatchObject({ name: MIGRATED_API_KEY_NAME, secret: box })
-    expect(doc.activeApiKeyId).toBe(doc.apiKeys[0]!.id)
+    expect(doc.selectedApiKeyIds).toEqual([doc.apiKeys[0]!.id])
+    expect(doc.activeApiKeyId).toBeUndefined()
     expect(doc.secretValues.apiKey).toEqual(box)
   })
 
@@ -71,6 +81,39 @@ describe('migração ai-provider-api-keys', () => {
     expect(await migrateAiProviderApiKeys()).toBe(0)
     expect(state.integrations.get('ai_gemini')!.apiKeys).toBeUndefined()
     expect(state.integrations.get('ai_jev')!.apiKeys).toEqual([])
+  })
+})
+
+describe('migração ai-provider-selected-api-keys', () => {
+  const at = new Date('2026-01-01')
+  const stored = (id: string) => ({ id, name: id, secret: box, createdAt: at, updatedAt: at })
+
+  it('a chave em uso única vira a lista em uso e o campo antigo sai; a primeira leitura já vê a chave em uso', async () => {
+    state.integrations.set('ai_openai', { integrationId: 'ai_openai', apiKeys: [stored('key_aaaaaaaaaaaaaaaaaa'), stored('key_bbbbbbbbbbbbbbbbbb')], activeApiKeyId: 'key_bbbbbbbbbbbbbbbbbb' })
+    expect(await migrateAiProviderSelectedApiKeys()).toBe(1)
+    const doc = state.integrations.get('ai_openai')!
+    expect(doc.selectedApiKeyIds).toEqual(['key_bbbbbbbbbbbbbbbbbb'])
+    expect('activeApiKeyId' in doc).toBe(false)
+    expect(selectedApiKeysOf(doc as unknown as StoredIntegration).map((key) => key.id)).toEqual(['key_bbbbbbbbbbbbbbbbbb'])
+  })
+
+  it('activeApiKeyId inexistente vira lista vazia; é idempotente e não toca documento sem chaveiro ou já migrado', async () => {
+    state.integrations.set('ai_openai', { integrationId: 'ai_openai', apiKeys: [stored('key_aaaaaaaaaaaaaaaaaa')], activeApiKeyId: 'key_cccccccccccccccccc' })
+    state.integrations.set('ai_gemini', { integrationId: 'ai_gemini', secretValues: {} })
+    state.integrations.set('ai_jev', { integrationId: 'ai_jev', apiKeys: [stored('key_aaaaaaaaaaaaaaaaaa')], selectedApiKeyIds: ['key_aaaaaaaaaaaaaaaaaa'] })
+    expect(await migrateAiProviderSelectedApiKeys()).toBe(1)
+    expect(state.integrations.get('ai_openai')!.selectedApiKeyIds).toEqual([])
+    expect(await migrateAiProviderSelectedApiKeys()).toBe(0)
+    expect(state.integrations.get('ai_gemini')!.selectedApiKeyIds).toBeUndefined()
+    expect(state.integrations.get('ai_jev')!.selectedApiKeyIds).toEqual(['key_aaaaaaaaaaaaaaaaaa'])
+  })
+
+  it('depois da migração legada, a chave copiada já está em uso e a nova migração não mexe nela', async () => {
+    state.integrations.set('ai_openai', { integrationId: 'ai_openai', secretValues: { apiKey: box } })
+    await migrateAiProviderApiKeys()
+    expect(await migrateAiProviderSelectedApiKeys()).toBe(0)
+    const doc = state.integrations.get('ai_openai') as { apiKeys: Array<{ id: string }>; selectedApiKeyIds: string[] }
+    expect(doc.selectedApiKeyIds).toEqual([doc.apiKeys[0]!.id])
   })
 })
 

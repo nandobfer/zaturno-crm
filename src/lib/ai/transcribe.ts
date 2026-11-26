@@ -2,6 +2,7 @@ import { loggerFor } from "@/lib/logger"
 import { AiProviderError, describeAiError } from "./errors"
 import { classifyAiFailure, runWithAiFallback, type AiAttempt, type AiFailureKind } from "./fallback"
 import { generateAi } from "./generate"
+import { keysExhaustedFrom } from "./key-rotation"
 import { getAiProvider, isAiDedicatedTranscriptionProviderId, supportsTranscriptionMode, type AiProviderId, type AiTranscriptionMode } from "./providers"
 import { recordAiUsage } from "./usage"
 
@@ -78,26 +79,29 @@ async function transcribeOnce(request: AiTranscribeRequest, choice: AiTranscript
     const startedAt = Date.now()
     const log = loggerFor({ module: "ai", feature: request.usage.feature, ...(request.usage.companyId ? { companyId: request.usage.companyId } : {}) })
     if (!isAiDedicatedTranscriptionProviderId(choice.provider)) return { ok: false, error: `${getAiProvider(choice.provider).name} não transcreve áudio: escolha outro provedor`, failure: "provider", durationMs: 0 }
-    let apiKeyId: string | null = null
+    // O rodízio pode trocar de chave na chamada: o `apiKeyId` é lido na hora de registrar o consumo.
+    let prepared: { readonly apiKeyId: string | null } | null = null
     try {
         // Mesmo motivo do `generateAi`: SDK e clientes dos provedores só entram quando transcreve.
         const [{ experimental_transcribe: transcribe }, { prepareTranscriptionModel }] = await Promise.all([import("ai"), import("./provider-clients")])
-        const prepared = await prepareTranscriptionModel(choice.provider, choice.model, request.language ?? "pt-BR")
-        apiKeyId = prepared.apiKeyId
+        const model = await prepareTranscriptionModel(choice.provider, choice.model, request.language ?? "pt-BR")
+        prepared = model
         const result = await transcribe({
-            model: prepared.model,
+            model: model.model,
             audio: request.audio,
-            providerOptions: prepared.providerOptions,
+            providerOptions: model.providerOptions,
             abortSignal: AbortSignal.timeout(request.timeoutMs ?? DEFAULT_TIMEOUT_MS),
             maxRetries: 0,
         })
         const durationMs = Date.now() - startedAt
-        await recordAiUsage({ feature: request.usage.feature, companyId: request.usage.companyId, provider: choice.provider, model: choice.model, apiKeyId, fallback: isFallback, ok: true, error: null, durationMs })
+        await recordAiUsage({ feature: request.usage.feature, companyId: request.usage.companyId, provider: choice.provider, model: choice.model, apiKeyId: model.apiKeyId, fallback: isFallback, ok: true, error: null, durationMs })
         return { ok: true, value: result.text.trim(), durationMs }
     } catch (error) {
         const durationMs = Date.now() - startedAt
         const message = error instanceof AiProviderError ? error.message : describeAiError(error)
         log.warn({ provider: choice.provider, model: choice.model, fallback: isFallback, err: error instanceof Error ? error.message : String(error) }, "[ai] Falha na transcrição")
+        const exhausted = keysExhaustedFrom(error)
+        const apiKeyId = exhausted ? exhausted.lastKeyId : (prepared?.apiKeyId ?? null)
         await recordAiUsage({ feature: request.usage.feature, companyId: request.usage.companyId, provider: choice.provider, model: choice.model, apiKeyId, fallback: isFallback, ok: false, error: message, durationMs })
         return { ok: false, error: message, failure: classifyAiFailure(error), durationMs }
     }

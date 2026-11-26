@@ -2,7 +2,7 @@ import { randomBytes } from "crypto"
 import { INTEGRATIONS, type IntegrationId } from "./catalog"
 
 /**
- * Chaveiro de chaves de API nomeadas: várias chaves por integração, uma em uso. Vale para os
+ * Chaveiro de chaves de API nomeadas: várias chaves por integração, várias em uso (rodízio). Vale para os
  * provedores de IA por API key (Google, OpenAI, Anthropic, OpenCode Go, DeepSeek e JEV).
  */
 

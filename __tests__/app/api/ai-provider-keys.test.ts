@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   list: vi.fn(async () => ({ keys: [], usingEnvKey: false })),
   create: vi.fn(async () => ({ keys: [], usingEnvKey: false })),
   update: vi.fn(async () => ({ keys: [], usingEnvKey: false })),
-  activate: vi.fn(async () => ({ keys: [], usingEnvKey: false })),
+  select: vi.fn(async () => ({ keys: [], usingEnvKey: false })),
   remove: vi.fn(async () => ({ keys: [], usingEnvKey: false })),
 }))
 
@@ -17,13 +17,13 @@ vi.mock('@/features/ai/server/api-keys', async (importOriginal) => ({
   listAiApiKeys: mocks.list,
   createAiApiKey: mocks.create,
   updateAiApiKey: mocks.update,
-  activateAiApiKey: mocks.activate,
+  setAiApiKeySelected: mocks.select,
   removeAiApiKey: mocks.remove,
 }))
 
 import { GET, POST } from '@/app/api/ai/providers/[provider]/keys/route'
 import { DELETE, PATCH } from '@/app/api/ai/providers/[provider]/keys/[keyId]/route'
-import { POST as ACTIVATE } from '@/app/api/ai/providers/[provider]/keys/[keyId]/activate/route'
+import { PATCH as SELECTION } from '@/app/api/ai/providers/[provider]/keys/[keyId]/selection/route'
 import { buildAuthContext } from '@/lib/auth/context'
 import { makeRoleRow, makeUser } from '../../helpers/auth'
 
@@ -41,7 +41,8 @@ describe('rotas do chaveiro dos provedores de IA', () => {
     expect((await GET(new NextRequest(url('openai')), params({ provider: 'openai' }))).status).toBe(200)
     expect((await POST(json('POST', url('openai'), { name: 'A', secret: 's' }), params({ provider: 'openai' }))).status).toBe(403)
     expect((await PATCH(json('PATCH', url('openai', `/${KEY}`), { name: 'B' }), params({ provider: 'openai', keyId: KEY }))).status).toBe(403)
-    expect((await ACTIVATE(new NextRequest(url('openai', `/${KEY}/activate`), { method: 'POST' }), params({ provider: 'openai', keyId: KEY }))).status).toBe(403)
+    expect((await SELECTION(json('PATCH', url('openai', `/${KEY}/selection`), { selected: true }), params({ provider: 'openai', keyId: KEY }))).status).toBe(403)
+    expect(mocks.select).not.toHaveBeenCalled()
     expect((await DELETE(new NextRequest(url('openai', `/${KEY}`), { method: 'DELETE' }), params({ provider: 'openai', keyId: KEY }))).status).toBe(403)
     expect(mocks.create).not.toHaveBeenCalled()
     expect(mocks.remove).not.toHaveBeenCalled()
@@ -61,8 +62,11 @@ describe('rotas do chaveiro dos provedores de IA', () => {
     expect((await POST(json('POST', url('openai'), { name: 'Principal', secret: 'sk' }), params({ provider: 'openai' }))).status).toBe(200)
     expect(mocks.create).toHaveBeenCalledWith('openai', { name: 'Principal', secret: 'sk' }, expect.anything())
     expect((await PATCH(json('PATCH', url('openai', `/${KEY}`), {}), params({ provider: 'openai', keyId: KEY }))).status).toBe(400)
-    expect((await ACTIVATE(new NextRequest(url('openai', `/${KEY}/activate`), { method: 'POST' }), params({ provider: 'openai', keyId: KEY }))).status).toBe(200)
-    expect(mocks.activate).toHaveBeenCalledWith('openai', KEY, expect.anything())
+    const noFlag = await SELECTION(json('PATCH', url('openai', `/${KEY}/selection`), {}), params({ provider: 'openai', keyId: KEY }))
+    expect(noFlag.status).toBe(400)
+    expect(JSON.stringify(await noFlag.json())).toContain('Informe se a chave fica em uso')
+    expect((await SELECTION(json('PATCH', url('openai', `/${KEY}/selection`), { selected: false }), params({ provider: 'openai', keyId: KEY }))).status).toBe(200)
+    expect(mocks.select).toHaveBeenCalledWith('openai', KEY, { selected: false }, expect.anything())
   })
 
   it('provedor fora da lista padrão (ex.: opencode) responde 404', async () => {

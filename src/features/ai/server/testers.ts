@@ -1,11 +1,46 @@
+import { getAiProviderKeyPool, type AiProviderKey } from "@/lib/ai/api-keys"
 import { clearAiCatalogCache, listAiModels } from "@/lib/ai/catalog"
 import { AiProviderError } from "@/lib/ai/errors"
 import { AI_PROVIDERS, type AiProviderId } from "@/lib/ai/providers"
-import { fail, warnResult, type IntegrationTester } from "@/features/integrations/testers/types"
+import { fail, warnResult, type IntegrationTester, type TestEmit } from "@/features/integrations/testers/types"
 import { AI_FEATURE_IDS, AI_FEATURE_LABELS } from "../constants"
 import { getAiFeature } from "./settings"
 
-/** Teste de um provedor: lista os modelos com a credencial salva. */
+/**
+ * Conferência de UMA chave, sem rodízio. Os catálogos públicos (Go, Command Code, Gateway) não provam a
+ * chave: confere pelo pedido sem custo de cada provedor; os demais listam os modelos com ela.
+ */
+async function checkKey(providerId: AiProviderId, signal: AbortSignal | undefined, key: AiProviderKey): Promise<void> {
+    if (providerId === "opencode-go") return (await import("@/lib/ai/opencode-go")).verifyOpencodeGoKey(signal, key)
+    if (providerId === "command-code") return (await import("@/lib/ai/command-code")).verifyCommandCodeKey(signal, key)
+    if (providerId === "vercel-gateway") return (await import("@/lib/ai/vercel-gateway")).verifyVercelGatewayKey(signal, key)
+    await (await import("@/lib/ai/provider-clients")).listProviderModels(providerId, signal, key)
+}
+
+/**
+ * Com mais de uma chave em uso, confere cada uma (porte do Opex): a chave quebrada aparece no status do
+ * provedor, mesmo com o rodízio cobrindo a falha. Devolve o aviso (ou `null` se todas foram aceitas).
+ */
+export async function checkEachKey(providerId: AiProviderId, emit: TestEmit, signal?: AbortSignal): Promise<string | null> {
+    const pool = await getAiProviderKeyPool(providerId)
+    if (pool.length < 2) return null
+    const failures: string[] = []
+    for (const key of pool) {
+        emit("step", `Conferindo a chave “${key.name}”`)
+        try {
+            await checkKey(providerId, signal, key)
+            emit("success", `Chave “${key.name}” aceita`)
+        } catch (error) {
+            const message = error instanceof AiProviderError ? error.message : "falha ao conferir"
+            failures.push(`“${key.name}” (${message})`)
+            emit("error", `Chave “${key.name}”: ${message}`)
+        }
+    }
+    if (failures.length === 0) return null
+    return `${pool.length - failures.length} de ${pool.length} chaves aceitas; falhou: ${failures.join(", ")}`
+}
+
+/** Teste de um provedor: lista os modelos com o rodízio das chaves em uso e confere cada chave. */
 function providerTester(providerId: AiProviderId): IntegrationTester {
     return async ({ emit, signal }) => {
         const name = AI_PROVIDERS.find((provider) => provider.id === providerId)!.name
@@ -32,6 +67,8 @@ function providerTester(providerId: AiProviderId): IntegrationTester {
             const models = await listAiModels(providerId, { fresh: true, signal })
             if (models.length === 0) return warnResult(`${name} respondeu, mas sem modelos disponíveis`)
             emit("success", `${models.length} modelo(s) disponíveis`)
+            const keysWarning = await checkEachKey(providerId, emit, signal)
+            if (keysWarning) return warnResult(keysWarning)
             return `${name} respondendo (${models.length} modelos)`
         } catch (error) {
             fail(error instanceof AiProviderError ? error.message : `Falha ao consultar o ${name}`)

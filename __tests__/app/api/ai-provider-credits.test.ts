@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 
-/** GET /api/ai/providers/{provider}/credits (ZC-44): saldo do Vercel AI Gateway, com permissão e erros próprios. */
+/** GET /api/ai/providers/{provider}/credits (ZC-44/ZC-53): saldo do Vercel AI Gateway somado entre as chaves, com permissão e erros próprios. */
 
 const mocks = vi.hoisted(() => ({
   getAuthContext: vi.fn(),
@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/lib/auth/server', () => ({ getAuthContext: mocks.getAuthContext }))
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn().mockResolvedValue(undefined) }))
-vi.mock('@/lib/ai/vercel-gateway', () => ({ getVercelGatewayCredits: mocks.credits }))
+vi.mock('@/lib/ai/vercel-gateway', () => ({ getVercelGatewayCreditsTotal: mocks.credits }))
 
 import { GET } from '@/app/api/ai/providers/[provider]/credits/route'
 import { AiProviderError } from '@/lib/ai/errors'
@@ -29,11 +29,12 @@ beforeEach(() => {
 })
 
 describe('créditos do provedor de IA', () => {
-  it('Vercel AI Gateway: devolve saldo e total usado', async () => {
-    mocks.credits.mockResolvedValue({ balance: 95.5, totalUsed: 4.5 })
+  it('Vercel AI Gateway: devolve saldo e total usado somados, com o resumo das chaves (soma parcial)', async () => {
+    const total = { balance: 95.5, totalUsed: 4.5, keys: { total: 2, ok: 1, failures: [{ name: 'Time B', message: 'chave recusada' }] } }
+    mocks.credits.mockResolvedValue(total)
     const res = await GET(request('vercel-gateway'), params('vercel-gateway'))
     expect(res.status).toBe(200)
-    expect((await res.json()).data).toEqual({ balance: 95.5, totalUsed: 4.5 })
+    expect((await res.json()).data).toEqual(total)
   })
 
   it('outro provedor (ou inexistente) responde 404 sem consultar nada', async () => {
@@ -44,7 +45,7 @@ describe('créditos do provedor de IA', () => {
     expect(mocks.credits).not.toHaveBeenCalled()
   })
 
-  it('falha do provedor vira 502 com a mensagem acionável', async () => {
+  it('nenhuma chave respondeu: 502 com a mensagem acionável', async () => {
     mocks.credits.mockRejectedValue(new AiProviderError('Sem créditos no Vercel AI Gateway: recarregue a conta'))
     const res = await GET(request('vercel-gateway'), params('vercel-gateway'))
     expect(res.status).toBe(502)

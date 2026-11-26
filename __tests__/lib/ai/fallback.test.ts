@@ -12,6 +12,25 @@ import { AiInvalidResponseError, AiProviderError } from '@/lib/ai/errors'
 import { allFailedMessage, classifyAiFailure, runWithAiFallback } from '@/lib/ai/fallback'
 import { transcribeAi } from '@/lib/ai/transcribe'
 import { getAiProvider } from '@/lib/ai/providers'
+import { AiKeysExhaustedError } from '@/lib/ai/key-rotation'
+
+/** Modelo preparado cujo `apiKeyId` muda durante a geração (rodízio com troca em falha). */
+function rotatingPrepared(first: string, after: string) {
+  let current = first
+  return {
+    switchKey: () => {
+      current = after
+    },
+    prepared: {
+      model: {},
+      providerOptions: {},
+      get apiKeyId() {
+        return current
+      },
+      dispose: async () => undefined,
+    },
+  }
+}
 
 const apiError = (status: number) => Object.assign(new Error(`HTTP ${status}`), { name: 'AI_APICallError', statusCode: status })
 const base = { provider: 'openai' as const, model: 'gpt-5', instructions: 'x', prompt: 'y', usage: { feature: 'summary', companyId: 'c1' } }
@@ -226,6 +245,39 @@ describe('generateAi com fallback', () => {
     const messages = [{ role: 'user' as const, content: [{ type: 'file' as const, data: new Uint8Array([1]), mediaType: 'audio/ogg' }] }]
     expect(adaptMessagesFor(getAiProvider('gemini'), messages)).toEqual(messages)
     expect(adaptMessagesFor(getAiProvider('openai'), messages)[0]!.content).toEqual([{ type: 'text', text: UNSUPPORTED_ATTACHMENT_TEXT }])
+  })
+})
+
+describe('consumo por chave com o rodízio', () => {
+  it('geração: o consumo vai para a chave que respondeu, lida na hora do registro', async () => {
+    const { prepared, switchKey } = rotatingPrepared('key_aaaaaaaaaaaaaaaaaa', 'key_bbbbbbbbbbbbbbbbbb')
+    mocks.prepare.mockResolvedValueOnce(prepared)
+    mocks.generateText.mockImplementationOnce(async () => {
+      switchKey()
+      return { text: 'ok', totalUsage: {} }
+    })
+    await generateAi(base)
+    expect(mocks.usage.mock.calls[0]![0]).toMatchObject({ ok: true, apiKeyId: 'key_bbbbbbbbbbbbbbbbbb' })
+  })
+
+  it('geração: todas as chaves falharam → consumo na última tentada, mensagem em pt-BR e a reserva entre provedores continua', async () => {
+    const exhausted = new AiKeysExhaustedError('Todas as chaves em uso do OpenAI falharam: “A” (HTTP 401, chave recusada), “B” (HTTP 429, limite ou cota).', [], 'key_bbbbbbbbbbbbbbbbbb')
+    mocks.generateText.mockRejectedValueOnce(exhausted).mockResolvedValueOnce({ text: 'ok', totalUsage: {} })
+    const result = await generateAi({ ...base, fallbacks })
+    expect(result).toMatchObject({ ok: true, usedFallback: true })
+    expect(mocks.usage.mock.calls[0]![0]).toMatchObject({ provider: 'openai', ok: false, apiKeyId: 'key_bbbbbbbbbbbbbbbbbb', error: exhausted.message, fallback: false })
+    expect(mocks.usage.mock.calls[1]![0]).toMatchObject({ provider: 'anthropic', ok: true, fallback: true })
+  })
+
+  it('transcrição: o consumo vai para a chave que respondeu', async () => {
+    const { prepared, switchKey } = rotatingPrepared('key_aaaaaaaaaaaaaaaaaa', 'key_bbbbbbbbbbbbbbbbbb')
+    mocks.prepareTranscription.mockResolvedValueOnce(prepared)
+    mocks.transcribe.mockImplementationOnce(async () => {
+      switchKey()
+      return { text: 'olá' }
+    })
+    await transcribeAi({ provider: 'openai', model: 'whisper-1', audio: new Uint8Array([1]), usage: { feature: 'transcription', companyId: 'c1' } })
+    expect(mocks.usage.mock.calls[0]![0]).toMatchObject({ ok: true, apiKeyId: 'key_bbbbbbbbbbbbbbbbbb' })
   })
 })
 

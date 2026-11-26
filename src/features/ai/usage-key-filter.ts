@@ -31,7 +31,7 @@ export interface UsageKeyOption {
     label: string
 }
 
-/** Opções na ordem: Todas → chaves do chaveiro (a em uso marcada) → sem chave identificada → removidas. */
+/** Opções na ordem: Todas → chaves do chaveiro (as em uso marcadas; várias podem estar em uso) → sem chave identificada → removidas. */
 export function usageKeyOptions(keys: readonly AiApiKeyDto[]): UsageKeyOption[] {
     return [
         { value: USAGE_KEY_ALL, label: "Todas as chaves" },

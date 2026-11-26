@@ -20,6 +20,15 @@ describe('filtro por chave de API do consumo', () => {
     expect(usageKeyOptions(KEYS).map((option) => option.label)).toEqual(['Todas as chaves', 'Principal (em uso)', 'Reserva', 'Sem chave identificada (histórico)', 'Chaves removidas'])
   })
 
+  it('várias chaves em uso: cada uma ganha a marca "(em uso)" e continua filtrável separadamente', () => {
+    const both = [key('key_aaaaaaaaaaaaaaaaaa', 'Principal', true), key('key_bbbbbbbbbbbbbbbbbb', 'Reserva', true)]
+    expect(usageKeyOptions(both).slice(1, 3)).toEqual([
+      { value: 'key_aaaaaaaaaaaaaaaaaa', label: 'Principal (em uso)' },
+      { value: 'key_bbbbbbbbbbbbbbbbbb', label: 'Reserva (em uso)' },
+    ])
+    expect(usageKeyMatch('key_bbbbbbbbbbbbbbbbbb', both.map((item) => item.id))).toEqual({ apiKeyId: 'key_bbbbbbbbbbbbbbbbbb' })
+  })
+
   it('id inexistente ou lixo na URL volta para "Todas"', () => {
     expect(resolveUsageKey('key_cccccccccccccccccc', KEYS)).toBe('all')
     expect(resolveUsageKey('<script>', KEYS)).toBe('all')

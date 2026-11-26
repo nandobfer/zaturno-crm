@@ -2,11 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
-  requireKey: vi.fn(async () => ({ apiKey: 'vck_teste', apiKeyId: 'key_bbbbbbbbbbbbbbbbbb' })),
   createGateway: vi.fn(),
 }))
 
-vi.mock('@/lib/ai/api-keys', () => ({ requireAiProviderKey: mocks.requireKey }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
 vi.mock('@/lib/integrations/debug', () => ({
   integrationDebug: () => ({ request: vi.fn(), response: vi.fn(), error: vi.fn() }),
@@ -16,7 +14,8 @@ vi.mock('@/lib/integrations/debug', () => ({
 vi.mock('@ai-sdk/gateway', () => ({ createGateway: mocks.createGateway }))
 
 import { gatewayCostOf, parseUsd, toVercelGatewayCredits, toVercelGatewayModels, VERCEL_GATEWAY_CREDITS_URL, VERCEL_GATEWAY_MODELS_URL } from '@/lib/ai/vercel-gateway-models'
-import { createVercelGatewayModel, getVercelGatewayCredits, listVercelGatewayModels, verifyVercelGatewayKey } from '@/lib/ai/vercel-gateway'
+import { createVercelGatewayModel, getVercelGatewayCredits, getVercelGatewayCreditsTotal, listVercelGatewayModels, verifyVercelGatewayKey } from '@/lib/ai/vercel-gateway'
+import { mockAiKeyRing } from '../../helpers/ai-key-ring'
 import { prepareLanguageModel } from '@/lib/ai/provider-clients'
 import { AiProviderError } from '@/lib/ai/errors'
 import { getAiProvider, supportsTranscriptionMode, transcriptionModesOf } from '@/lib/ai/providers'
@@ -47,6 +46,7 @@ const RAW = [
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mockAiKeyRing('ai_vercel_gateway', [{ id: 'key_bbbbbbbbbbbbbbbbbb', name: 'Principal', secret: 'vck_teste' }])
   mocks.createGateway.mockImplementation((options: unknown) => Object.assign((id: string) => ({ id, options })))
 })
 
@@ -124,6 +124,44 @@ describe('créditos e teste de conexão', () => {
   })
 })
 
+describe('créditos somados entre as chaves', () => {
+  const bearer = (init: RequestInit) => (init.headers as Record<string, string>).Authorization
+  const keys = [
+    { id: 'key_aaaaaaaaaaaaaaaaaa', name: 'Time A', secret: 'vck_a' },
+    { id: 'key_bbbbbbbbbbbbbbbbbb', name: 'Time B', secret: 'vck_b', inactive: true },
+  ]
+
+  it('soma saldo e total usado de todas as chaves cadastradas, inclusive as fora de uso', async () => {
+    mockAiKeyRing('ai_vercel_gateway', keys)
+    mocks.fetch.mockImplementation(async (_url: string, init: RequestInit) => status(200, bearer(init) === 'Bearer vck_a' ? { balance: '10', total_used: '1' } : { balance: '5.5', total_used: '2' }))
+    expect(await getVercelGatewayCreditsTotal()).toEqual({ balance: 15.5, totalUsed: 3, keys: { total: 2, ok: 2, failures: [] } })
+    expect(mocks.fetch.mock.calls.map(([, init]) => bearer(init as RequestInit)).sort()).toEqual(['Bearer vck_a', 'Bearer vck_b'])
+  })
+
+  it('chave que falha fica fora da soma e aparece nas falhas', async () => {
+    mockAiKeyRing('ai_vercel_gateway', keys)
+    mocks.fetch.mockImplementation(async (_url: string, init: RequestInit) => (bearer(init) === 'Bearer vck_a' ? status(200, { balance: '10', total_used: '1' }) : status(401)))
+    const total = await getVercelGatewayCreditsTotal()
+    expect(total).toMatchObject({ balance: 10, totalUsed: 1, keys: { total: 2, ok: 1 } })
+    expect(total.keys.failures).toEqual([{ name: 'Time B', message: expect.stringMatching(/recusou a chave/) }])
+  })
+
+  it('todas falhando: erro do provedor (a rota responde 502)', async () => {
+    mockAiKeyRing('ai_vercel_gateway', keys)
+    mocks.fetch.mockResolvedValue(status(401))
+    await expect(getVercelGatewayCreditsTotal()).rejects.toThrow(/Nenhuma chave do Vercel AI Gateway respondeu: “Time A”/)
+  })
+
+  it('chaveiro vazio com chave no .env: soma só a do .env', async () => {
+    mockAiKeyRing('ai_vercel_gateway', [])
+    process.env.AI_GATEWAY_API_KEY = 'vck_env'
+    mocks.fetch.mockResolvedValue(status(200, { balance: '7', total_used: '0' }))
+    expect(await getVercelGatewayCreditsTotal()).toEqual({ balance: 7, totalUsed: 0, keys: { total: 1, ok: 1, failures: [] } })
+    expect(bearer(mocks.fetch.mock.calls[0]![1] as RequestInit)).toBe('Bearer vck_env')
+    delete process.env.AI_GATEWAY_API_KEY
+  })
+})
+
 describe('toVercelGatewayCredits', () => {
   it('lê balance/total_used (e totalUsed por segurança); inválido vira null', () => {
     expect(toVercelGatewayCredits({ balance: '10', total_used: '2' })).toEqual({ balance: 10, totalUsed: 2 })
@@ -134,10 +172,10 @@ describe('toVercelGatewayCredits', () => {
 
 describe('geração pelo Gateway', () => {
   it('prepara o modelo com a chave em uso, informada para o consumo', async () => {
-    const { model, apiKeyId } = await createVercelGatewayModel('anthropic/claude-sonnet-4.5')
+    const { model, currentKeyId } = await createVercelGatewayModel('anthropic/claude-sonnet-4.5')
     expect(mocks.createGateway).toHaveBeenCalledWith(expect.objectContaining({ apiKey: 'vck_teste' }))
     expect(model).toMatchObject({ id: 'anthropic/claude-sonnet-4.5' })
-    expect(apiKeyId).toBe('key_bbbbbbbbbbbbbbbbbb')
+    expect(currentKeyId()).toBe('key_bbbbbbbbbbbbbbbbbb')
   })
 
   it('prepareLanguageModel passa o esforço pela opção reasoning e lê o custo das etapas', async () => {

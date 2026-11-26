@@ -54,48 +54,97 @@ describe('ApiKeysCard', () => {
     expect(await screen.findByText(/está usando a chave do arquivo .env do servidor/)).toBeTruthy()
   })
 
-  it('lista as chaves com a em uso marcada; o segredo nunca aparece', async () => {
-    mocks.get.mockResolvedValue(ring(TWO))
+  it('lista as chaves com as em uso marcadas e quantas estão em uso; o segredo nunca aparece', async () => {
+    mocks.get.mockResolvedValue(ring([...TWO, key('key_cccccccccccccccccc', 'Terceira', true)]))
     renderCard()
     const list = await screen.findByRole('list', { name: 'Chaves de API do OpenAI' })
-    expect(list.querySelectorAll('li')).toHaveLength(2)
-    expect(screen.getByText('Em uso')).toBeTruthy()
-    expect(screen.getAllByRole('button', { name: 'Usar esta chave' })).toHaveLength(1)
-    // A em uso, com outras cadastradas, não pode ser removida.
-    expect((screen.getByRole('button', { name: /Principal está em uso/ }) as HTMLButtonElement).disabled).toBe(true)
+    expect(list.querySelectorAll('li')).toHaveLength(3)
+    expect(screen.getAllByText('Em uso')).toHaveLength(2)
+    expect(screen.getByText(/de 3 em uso/).textContent).toBe('2 de 3 em uso')
+    expect(screen.getByRole('button', { name: 'Tirar a chave Principal de uso' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Usar a chave Reserva' }).getAttribute('aria-pressed')).toBe('false')
+    expect(list.textContent).toContain('Segredo definido · criada em 01/11/2026')
   })
 
-  it('usar outra chave é otimista; se falhar, avisa e relê o estado do servidor', async () => {
+  it('pôr outra chave em uso é otimista (as duas ficam em uso); se falhar, avisa e relê o estado do servidor', async () => {
     mocks.get.mockResolvedValue(ring(TWO))
     let reject: (error: Error) => void = () => undefined
-    mocks.post.mockImplementation(() => new Promise((_, fail) => (reject = fail)))
+    mocks.patch.mockImplementation(() => new Promise((_, fail) => (reject = fail)))
     renderCard()
-    fireEvent.click(await screen.findByRole('button', { name: 'Usar esta chave' }))
-    await waitFor(() => expect(screen.getByRole('listitem', { name: 'Chave Reserva (em uso)' })).toBeTruthy())
-    expect(mocks.post).toHaveBeenCalledWith('/ai/providers/openai/keys/key_bbbbbbbbbbbbbbbbbb/activate')
+    fireEvent.click(await screen.findByRole('button', { name: 'Usar a chave Reserva' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Tirar a chave Reserva de uso' })).toBeTruthy())
+    expect(screen.getByRole('button', { name: 'Tirar a chave Principal de uso' })).toBeTruthy()
+    expect(mocks.patch).toHaveBeenCalledWith('/ai/providers/openai/keys/key_bbbbbbbbbbbbbbbbbb/selection', { selected: true })
     const reads = mocks.get.mock.calls.length
     reject(new Error('falhou'))
-    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('Não foi possível trocar a chave em uso'))
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('Não foi possível alterar a chave em uso'))
     await waitFor(() => expect(mocks.get.mock.calls.length).toBeGreaterThan(reads))
-    expect(await screen.findByRole('listitem', { name: 'Chave Principal (em uso)' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Usar a chave Reserva' })).toBeTruthy()
   })
 
-  it('trocas simultâneas: a falha da primeira não desfaz a segunda e a releitura só vem quando a última termina', async () => {
+  it('a última chave em uso não sai de uso nem é removida havendo outras: avisa sem chamar a API', async () => {
+    mocks.get.mockResolvedValue(ring(TWO))
+    renderCard()
+    fireEvent.click(await screen.findByRole('button', { name: 'Tirar a chave Principal de uso' }))
+    expect(mocks.toastError).toHaveBeenCalledWith('Esta é a única chave em uso: ponha outra chave em uso antes de tirar esta de uso')
+    fireEvent.click(screen.getByRole('button', { name: 'Remover Principal' }))
+    expect(mocks.toastError).toHaveBeenLastCalledWith('Esta é a única chave em uso: ponha outra chave em uso antes de removê-la')
+    expect(mocks.patch).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Remover chave' })).toBeNull()
+  })
+
+  it('pôr e tirar de uso em seguida rodam em série; a falha da primeira não desfaz a segunda e a releitura só vem no fim', async () => {
     mocks.get.mockResolvedValue(ring(TWO))
     const pending: Array<{ resolve: (value: unknown) => void; reject: (error: Error) => void }> = []
-    mocks.post.mockImplementation(() => new Promise((resolve, reject) => pending.push({ resolve, reject })))
+    mocks.patch.mockImplementation(() => new Promise((resolve, reject) => pending.push({ resolve, reject })))
     renderCard()
-    fireEvent.click(await screen.findByRole('button', { name: 'Usar esta chave' }))
-    await waitFor(() => expect(screen.getByRole('listitem', { name: 'Chave Reserva (em uso)' })).toBeTruthy())
-    fireEvent.click(screen.getByRole('button', { name: 'Usar esta chave' }))
-    await waitFor(() => expect(pending).toHaveLength(2))
+    fireEvent.click(await screen.findByRole('button', { name: 'Usar a chave Reserva' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Tirar a chave Principal de uso' })).toBeTruthy())
+    await waitFor(() => expect(pending).toHaveLength(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Tirar a chave Principal de uso' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Usar a chave Principal' })).toBeTruthy())
+    // Mesmo `scope`: a segunda só vai ao servidor depois que a primeira termina.
+    expect(pending).toHaveLength(1)
     const reads = mocks.get.mock.calls.length
     pending[0]!.reject(new Error('falhou'))
-    await waitFor(() => expect(mocks.toastError).toHaveBeenCalled())
+    await waitFor(() => expect(pending).toHaveLength(2))
+    expect(mocks.patch).toHaveBeenLastCalledWith('/ai/providers/openai/keys/key_aaaaaaaaaaaaaaaaaa/selection', { selected: false })
     expect(mocks.get.mock.calls.length).toBe(reads)
-    expect(screen.getByRole('listitem', { name: 'Chave Principal (em uso)' })).toBeTruthy()
     pending[1]!.resolve(ring(TWO))
     await waitFor(() => expect(mocks.get.mock.calls.length).toBe(reads + 1))
+  })
+
+  it('renomear em linha: Enter salva com o nome novo, Esc cancela', async () => {
+    mocks.get.mockResolvedValue(ring(TWO))
+    mocks.patch.mockResolvedValue(ring(TWO))
+    renderCard()
+    fireEvent.click(await screen.findByRole('button', { name: 'Renomear Reserva' }))
+    const field = screen.getByRole('textbox', { name: 'Nome da chave' }) as HTMLInputElement
+    fireEvent.keyDown(field, { key: 'Escape' })
+    expect(screen.queryByRole('textbox', { name: 'Nome da chave' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Renomear Reserva' }))
+    const again = screen.getByRole('textbox', { name: 'Nome da chave' }) as HTMLInputElement
+    fireEvent.change(again, { target: { value: 'Conta Zaturno' } })
+    fireEvent.keyDown(again, { key: 'Enter' })
+    await waitFor(() => expect(mocks.patch).toHaveBeenCalledWith('/ai/providers/openai/keys/key_bbbbbbbbbbbbbbbbbb', { name: 'Conta Zaturno' }))
+  })
+
+  it('substituir segredo pede só o segredo novo', async () => {
+    mocks.get.mockResolvedValue(ring(TWO))
+    mocks.patch.mockResolvedValue(ring(TWO))
+    renderCard()
+    fireEvent.click(await screen.findByRole('button', { name: 'Substituir o segredo de Principal' }))
+    expect(await screen.findByText('Substituir o segredo de “Principal”')).toBeTruthy()
+    expect(screen.queryByLabelText('Nome da chave')).toBeNull()
+    fireEvent.change(screen.getByLabelText('Novo segredo'), { target: { value: 'sk-novo' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Substituir segredo' }))
+    await waitFor(() => expect(mocks.patch).toHaveBeenCalledWith('/ai/providers/openai/keys/key_aaaaaaaaaaaaaaaaaa', { secret: 'sk-novo' }))
+  })
+
+  it('erro ao carregar: mensagem com tentar novamente', async () => {
+    mocks.get.mockRejectedValueOnce(new Error('falhou')).mockResolvedValue(ring(TWO))
+    renderCard()
+    expect(await screen.findByText('Não foi possível carregar as chaves')).toBeTruthy()
   })
 
   it('remover pede confirmação antes de apagar', async () => {
@@ -108,12 +157,13 @@ describe('ApiKeysCard', () => {
     await waitFor(() => expect(mocks.delete).toHaveBeenCalledWith('/ai/providers/openai/keys/key_bbbbbbbbbbbbbbbbbb'))
   })
 
-  it('somente leitura: sem adicionar, usar, editar ou remover', async () => {
+  it('somente leitura: sem adicionar, alternar o uso, renomear, substituir ou remover', async () => {
     mocks.get.mockResolvedValue(ring(TWO))
     renderCard(true)
     await screen.findByRole('list', { name: 'Chaves de API do OpenAI' })
     expect(screen.queryByRole('button', { name: 'Adicionar chave' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Usar esta chave' })).toBeNull()
-    expect(screen.queryByRole('button', { name: /Remover/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Usar a chave|Tirar a chave/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Remover|Renomear|Substituir/ })).toBeNull()
+    expect(screen.getByText('Em uso')).toBeTruthy()
   })
 })

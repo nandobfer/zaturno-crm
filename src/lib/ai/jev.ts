@@ -1,9 +1,10 @@
 import { debugFetch, integrationDebug } from "@/lib/integrations/debug"
 import { loggerFor } from "@/lib/logger"
-import { requireAiProviderKey } from "./api-keys"
+import { fetchWithKeyFailover, type AiProviderKey } from "./api-keys"
 import { AiInvalidResponseError, AiProviderError, describeAiError } from "./errors"
 import { classifyAiFailure, runWithAiFallback } from "./fallback"
 import type { JevAnswer, JevQuestion } from "./jev-decisions"
+import { keysExhaustedFrom } from "./key-rotation"
 import type { AiModelDto } from "./providers"
 import { recordAiUsage } from "./usage"
 
@@ -17,10 +18,6 @@ import { recordAiUsage } from "./usage"
 
 export const JEV_API_URL = "https://api.typesafe.ai/v1"
 
-async function getJevApiKey(): Promise<string> {
-    return (await requireAiProviderKey("jev")).apiKey
-}
-
 async function jevFetch(path: string, init: Pick<RequestInit, "method" | "headers" | "body" | "signal">): Promise<Response> {
     try {
         return await debugFetch(integrationDebug("ai_jev"), "JEV", `${JEV_API_URL}${path}`, { ...init, cache: "no-store" })
@@ -30,10 +27,11 @@ async function jevFetch(path: string, init: Pick<RequestInit, "method" | "header
     }
 }
 
-/** Modelos e aliases aceitos no campo `model` (`jev-latest`, `jev-preview`…). */
-export async function listJevModels(signal?: AbortSignal): Promise<AiModelDto[]> {
-    const apiKey = await getJevApiKey()
-    const res = await jevFetch("/models", { headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" }, signal })
+/** Modelos e aliases aceitos no campo `model` (`jev-latest`, `jev-preview`…). `key` confere só aquela chave; sem ele, rodízio. */
+export async function listJevModels(signal?: AbortSignal, key?: AiProviderKey): Promise<AiModelDto[]> {
+    const { response: res } = await fetchWithKeyFailover("jev", (attempt) => jevFetch("/models", { headers: { Authorization: `Bearer ${attempt.apiKey}`, Accept: "application/json" }, signal }), {
+        keys: key ? [key] : undefined,
+    })
     if (res.status === 401 || res.status === 403) throw new AiProviderError(`O JEV recusou a API key (HTTP ${res.status})`)
     if (!res.ok) throw new AiProviderError(`O JEV respondeu HTTP ${res.status}`)
     const body = (await res.json()) as { models?: Array<{ name: string }> }
@@ -117,27 +115,39 @@ async function askJevOnce(input: JevSystemOneInput, model: string, isFallback: b
     let failure: string | null = null
     let apiKeyId: string | null = null
     try {
-        const key = await requireAiProviderKey("jev")
-        const apiKey = key.apiKey
-        apiKeyId = key.apiKeyId
         const timeout = AbortSignal.timeout(timeoutMs)
         const signal = input.signal ? AbortSignal.any([timeout, input.signal]) : timeout
         // Corpo em bytes: o debug da integração (canal global) não registra o estado, que traz dados da conversa.
         const payload = JSON.stringify({ model, state: input.state, questions: input.questions })
-        const send = () =>
-            jevFetch("/systemone", {
+        const send = (key: AiProviderKey) => {
+            apiKeyId = key.id
+            return jevFetch("/systemone", {
                 method: "POST",
-                headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", Accept: "application/json" },
+                headers: { Authorization: `Bearer ${key.apiKey}`, "Content-Type": "application/json", Accept: "application/json" },
                 body: new TextEncoder().encode(payload),
                 signal,
             })
-        let res = await send()
+        }
+        // Rodízio por chamada: falha de chave (401/402/403/429) passa para a próxima; a que respondeu recebe o consumo.
+        let res: Response
+        let responder: AiProviderKey
+        try {
+            const result = await fetchWithKeyFailover("jev", send)
+            res = result.response
+            responder = result.key
+            apiKeyId = result.key.id
+        } catch (error) {
+            const exhausted = keysExhaustedFrom(error)
+            if (exhausted) apiKeyId = exhausted.lastKeyId
+            throw error
+        }
+        // Com uma chave só (ou 529, que não é falha da chave), o limite volta aqui: UMA nova tentativa na mesma chave.
         if (RATE_LIMIT_MESSAGES[res.status]) {
             const delay = retryAfterMs(res.headers?.get("retry-after") ?? null)
             const remaining = timeoutMs - (Date.now() - startedAt)
             if (delay >= remaining) throw new AiProviderError(RATE_LIMIT_MESSAGES[res.status]!)
             await wait(delay)
-            res = await send()
+            res = await send(responder)
             if (RATE_LIMIT_MESSAGES[res.status]) throw new AiProviderError(RATE_LIMIT_MESSAGES[res.status]!)
         }
         if (res.status === 401 || res.status === 403) throw new AiProviderError(`O JEV recusou a API key (HTTP ${res.status})`)

@@ -2,13 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
-  requireKey: vi.fn(async () => ({ apiKey: 'oc_sk_teste', apiKeyId: 'key_aaaaaaaaaaaaaaaaaa' })),
   createOpenAI: vi.fn(),
   createAnthropic: vi.fn(),
   createGoogle: vi.fn(),
 }))
 
-vi.mock('@/lib/ai/api-keys', () => ({ requireAiProviderKey: mocks.requireKey }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
 vi.mock('@/lib/integrations/debug', () => ({
   integrationDebug: () => ({ request: vi.fn(), response: vi.fn(), error: vi.fn() }),
@@ -27,12 +25,14 @@ vi.mock('@ai-sdk/google', () => ({ createGoogleGenerativeAI: mocks.createGoogle 
 import { OPENCODE_GO_API_BASES, OPENCODE_GO_BASE_URL, opencodeGoRoute, opencodeGoStatusMessage, toOpencodeGoModels } from '@/lib/ai/opencode-go-models'
 import { clearOpencodeGoCatalogCache, createOpencodeGoModel, listOpencodeGoModels, OPENCODE_GO_PROBE_MODEL, verifyOpencodeGoKey } from '@/lib/ai/opencode-go'
 import { AiProviderError } from '@/lib/ai/errors'
+import { mockAiKeyRing } from '../../helpers/ai-key-ring'
 
 const status = (code: number, body: unknown = {}) => new Response(JSON.stringify(body), { status: code, headers: { 'Content-Type': 'application/json' } })
 
 beforeEach(() => {
   vi.clearAllMocks()
   clearOpencodeGoCatalogCache()
+  mockAiKeyRing('ai_opencode_go', [{ id: 'key_aaaaaaaaaaaaaaaaaa', name: 'Principal', secret: 'oc_sk_teste' }])
   const chat = vi.fn((id: string) => ({ api: 'chat', id }))
   const responses = vi.fn((id: string) => ({ api: 'responses', id }))
   mocks.createOpenAI.mockImplementation((options: unknown) => Object.assign(vi.fn(), { chat, responses, options }))
@@ -105,9 +105,29 @@ describe('verifyOpencodeGoKey', () => {
 describe('createOpencodeGoModel', () => {
   it('chama o modelo pela API do catálogo, com a base do gateway e o id da chave em uso', async () => {
     mocks.fetch.mockResolvedValue(status(200, { data: [{ id: 'claude-go', api: { messages: {} } }] }))
-    const { model, apiKeyId } = await createOpencodeGoModel('claude-go')
+    const { model, currentKeyId } = await createOpencodeGoModel('claude-go')
     expect(model).toMatchObject({ api: 'messages', id: 'claude-go', options: { apiKey: 'oc_sk_teste', baseURL: OPENCODE_GO_API_BASES.messages } })
-    expect(apiKeyId).toBe('key_aaaaaaaaaaaaaaaaaa')
+    expect(currentKeyId()).toBe('key_aaaaaaaaaaaaaaaaaa')
+  })
+
+  it('duas chaves em uso: a recusada passa para a próxima com o Bearer dela, e o consumo vai para a que respondeu', async () => {
+    mockAiKeyRing('ai_opencode_go', [
+      { id: 'key_aaaaaaaaaaaaaaaaaa', name: 'Principal', secret: 'oc_sk_a' },
+      { id: 'key_bbbbbbbbbbbbbbbbbb', name: 'Reserva', secret: 'oc_sk_b' },
+    ])
+    mocks.fetch.mockImplementation(async (url: string, init: RequestInit) => {
+      if (url.endsWith('/models')) return status(200, { data: [{ id: 'claude-go', api: { messages: {} } }] })
+      return new Headers(init.headers).get('Authorization') === 'Bearer oc_sk_a' ? status(401) : status(200)
+    })
+    const { model, currentKeyId } = await createOpencodeGoModel('claude-go')
+    const options = (model as unknown as { options: { fetch: typeof fetch; apiKey: string } }).options
+    const response = await options.fetch('https://go/messages', { method: 'POST', headers: { 'x-api-key': options.apiKey }, body: '{}' })
+    expect(response.status).toBe(200)
+    const sent = mocks.fetch.mock.calls.filter(([url]) => !String(url).endsWith('/models')).map(([, init]) => new Headers((init as RequestInit).headers))
+    expect(sent.map((headers) => headers.get('Authorization'))).toEqual(['Bearer oc_sk_a', 'Bearer oc_sk_b'])
+    expect(sent[1]!.get('x-api-key')).toBe('oc_sk_b')
+    expect(sent[1]!.get('User-Agent')).toBeTruthy()
+    expect(currentKeyId()).toBe('key_bbbbbbbbbbbbbbbbbb')
   })
 
   it('catálogo indisponível e sem cópia: Chat Completions', async () => {
