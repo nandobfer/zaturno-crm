@@ -83,6 +83,7 @@ describe('card do kanban (ZC-46)', () => {
     expect(badge.classList.contains('break-words')).toBe(true)
     // O campo de lista ocupa a linha inteira da grade de 2 colunas.
     expect(categoria.closest('dl > div')!.classList.contains('col-span-2')).toBe(true)
+    expect(screen.getByRole('list', { name: 'Segmentos' }).closest('dl > div')!.classList.contains('col-span-2')).toBe(true)
     const segmentos = within(screen.getByRole('list', { name: 'Segmentos' })).getAllByRole('listitem').map((node) => node.textContent)
     expect(segmentos).toEqual(['Pneus', 'Recapagem'])
     expect(screen.queryByText('Pneus e Recapagem')).toBeNull()
