@@ -21,6 +21,13 @@ export const PUBLIC_ROUTE_PATTERNS = [
     "/",
     "/termos",
     "/privacidade",
+    // Páginas dos agentes (ZC-58), sitemap e robots: públicas, por padrão exato.
+    "/agente-atendente",
+    "/agente-classificador",
+    "/agente-assistente",
+    "/agente-garimpeiro",
+    "/sitemap.xml",
+    "/robots.txt",
     "/sign-in(.*)",
     "/sign-up(.*)",
     "/forgot-password",

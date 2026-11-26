@@ -2,18 +2,21 @@
 
 import { FORM_GRID } from "@/components/crm/form-grid"
 import { LANDING_LIMITS } from "@/features/landing/constants"
+import { LandingAgentFields } from "./LandingAgentFields"
 import { LandingFeaturesField } from "./LandingFeaturesField"
 import { LandingHighlightsField } from "./LandingHighlightsField"
 import { LandingSectionsField } from "./LandingSectionsField"
 import { LandingStepsField } from "./LandingStepsField"
 import { LandingTextField as Field } from "./LandingTextField"
-import type { LandingFormApi, LandingTab } from "./landing-form"
+import { agentOfTab, type LandingFormApi, type LandingTab } from "./landing-form"
 
 const { label, title, text, seoTitle, seoDescription } = LANDING_LIMITS
 
 /** Campos de cada aba do rascunho. */
 export function LandingTabFields({ form, tab, disabled }: { form: LandingFormApi; tab: LandingTab; disabled?: boolean }) {
     const props = { form, disabled }
+    const agent = agentOfTab(tab)
+    if (agent) return <LandingAgentFields key={agent} agent={agent} {...props} />
     switch (tab) {
         case "secoes":
             return <LandingSectionsField {...props} />

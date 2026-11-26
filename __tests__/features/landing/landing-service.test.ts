@@ -95,6 +95,37 @@ describe('publicar uma nova versão', () => {
   })
 })
 
+describe('páginas dos agentes (ZC-58)', () => {
+  /** Versão publicada antes da ZC-58: sem o bloco `agentes`. */
+  const legacy = () => {
+    const { agentes: _agentes, ...rest } = withInvite('Convite antigo')
+    return rest
+  }
+
+  it('versão publicada antes das páginas: mantém os textos dela e recebe as páginas de fábrica, sem aviso', async () => {
+    mocks.latest.mockResolvedValue(record(4, legacy()))
+    const result = await getPublicLandingContent()
+    expect(result.convite.titulo).toBe('Convite antigo')
+    expect(result.agentes).toEqual(content.agentes)
+    expect(mocks.warn).not.toHaveBeenCalled()
+  })
+
+  it('mudar só um texto de agente publica; o mesmo conteúdo da versão antiga (sem agentes) continua "igual"', async () => {
+    mocks.latest.mockResolvedValue(record(4, legacy()))
+    await expect(publishLandingVersion({ conteudo: { ...withInvite('Convite antigo') }, notas: '' }, actor)).rejects.toMatchObject({ status: 400, code: 'LANDING_UNCHANGED' })
+    const changed = withInvite('Convite antigo')
+    changed.agentes = { ...changed.agentes, garimpeiro: { ...changed.agentes.garimpeiro, convite: { ...changed.agentes.garimpeiro.convite, titulo: 'Garimpe já' } } }
+    await expect(publishLandingVersion({ conteudo: changed, notas: '' }, actor)).resolves.toEqual({ versao: 5 })
+  })
+
+  it('página de agente gravada inválida: cai no conteúdo de fábrica inteiro, com aviso no log', async () => {
+    const broken = { ...content, agentes: { ...content.agentes, atendente: { seo: 'quebrado' } } }
+    mocks.latest.mockResolvedValue(record(2, broken))
+    await expect(getPublicLandingContent()).resolves.toEqual(content)
+    expect(mocks.warn).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('histórico', () => {
   it('vigente (a maior) com o conteúdo e o nome de quem publicou; histórico só com o resumo', async () => {
     mocks.list.mockResolvedValue([record(2), record(1)])

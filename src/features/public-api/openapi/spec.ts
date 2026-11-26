@@ -35,6 +35,13 @@ export const PUBLIC_ROUTES_OUTSIDE_SPEC = [
     "/",
     "/termos",
     "/privacidade",
+    // Páginas dos agentes, sitemap e robots (ZC-58): páginas públicas de marketing, não API.
+    "/agente-atendente",
+    "/agente-classificador",
+    "/agente-assistente",
+    "/agente-garimpeiro",
+    "/sitemap.xml",
+    "/robots.txt",
     "/sign-in(.*)",
     "/sign-up(.*)",
     "/forgot-password",

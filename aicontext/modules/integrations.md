@@ -303,9 +303,12 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   descrição e 1–9 cartões com ícone de uma lista fixa de 6), Como funciona (nome no menu, sobretítulo, título e 1–6
   passos), Planos (nome no menu, sobretítulo, título, descrição e o selo do plano em destaque; planos e preços ficam na
   integração Planos), convite final (título e texto), rodapé (frase), `secoes` (as 4 do meio, cada uma uma vez, na ordem
-  e com `visivel`) e `particulas.redeNoInicio`.
+  e com `visivel`), `particulas.redeNoInicio` e, desde a ZC-58, `agentes` (o nome do menu "Agentes" e as páginas dos 4
+  agentes; ver "Páginas dos agentes" abaixo). A lista fixa de ícones tem 18 opções (ZC-58 acrescentou 12; o seletor
+  virou o `Select` do DS).
 - **Card "Página de apresentação"**: rascunho a partir da vigente (ou da fábrica) em abas (Seções, Início, Recursos,
-  Como funciona, Planos, Convite final, Rodapé, Botões, Buscadores; ponto vermelho na aba com erro e, ao publicar com
+  Como funciona, Planos, Convite final, Agente Atendente, Agente Classificador, Agente Assistente, Agente Garimpeiro,
+  Rodapé, Botões, Buscadores; ponto vermelho na aba com erro e, ao publicar com
   erro, a primeira aba com erro abre). Seções: lista de arrastar com "Mostrar" por seção e o interruptor "Rede de
   partículas no início". Listas: arrastar, adicionar até o limite e remover respeitando o mínimo. "Resumo das mudanças
   (opcional)", **Voltar para a vigente** (ou "para o de fábrica"; descarta o rascunho) e **Publicar nova versão** com
@@ -322,6 +325,19 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 - **Efeito**: a página `/` lê a vigente a cada acesso (`getPublicLandingContent`, nunca lança: banco fora do ar ou
   conteúdo inválido → fábrica) e o título/descrição nos buscadores vêm dela (`generateMetadata`). Ver
   `modules/landing.md`.
+- **Páginas dos agentes (ZC-58)**: uma aba por agente (`/administracao/integracoes/landing/agente-<nome>`), com grupos
+  Buscadores e menu (título, descrição e o nome no menu "Agentes"), Início (como o da landing, 0–5 destaques),
+  Demonstração (nome no menu, sobretítulo, título, legenda e o roteiro), Como funciona (1–6 passos com ícone), Recursos
+  (1–9 cartões) e Convite final. Roteiros (todo texto da demonstração é editável): **Atendente** = nome do contato e
+  2–12 mensagens com autor (Cliente, Agente ou Aviso de passagem); **Classificador** = 2–8 clientes com classe, nota
+  0–100 (inteira), sinal e "indicado"; **Assistente** = 1–3 cenas com pedido, 1–5 ações e resposta; **Garimpeiro** =
+  busca, 2–6 candidatas com cidade, nota e "aprovada" (ao menos uma) e o resultado (título e texto). O nome do menu
+  "Agentes" fica na aba Seções. Erro numa página de agente marca a aba do agente; o do menu, a aba Seções. Na
+  publicação (editor, API e MCP) o bloco `agentes` é obrigatório e completo (`agentPagesSchema`): publicar sem ele ou
+  sem uma página é recusado (400), nunca troca as páginas publicadas pelas de fábrica. Só a leitura do gravado
+  (`storedLandingContentSchema`, em `normalize`) completa uma versão anterior à ZC-58 com as páginas de fábrica
+  (`storedAgentPagesSchema`, `src/features/landing/agent-pages-schema.ts`). Ferramentas `landing_conteudo_ler` e `landing_publicar` no MCP e no
+  assistente (`modules/mcp.md`).
 
 ### Guias (ZC-24)
 

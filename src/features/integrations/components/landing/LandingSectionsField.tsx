@@ -4,7 +4,8 @@ import { useWatch } from "react-hook-form"
 import { Switch } from "@/components/zaturno/switch"
 import { ToggleCard } from "@/components/crm/toggle-card"
 import { SortableList } from "@/components/crm/sortable-list"
-import { LANDING_SECTION_LABELS } from "@/features/landing/constants"
+import { LANDING_LIMITS, LANDING_SECTION_LABELS } from "@/features/landing/constants"
+import { LandingTextField } from "./LandingTextField"
 import type { LandingFormApi } from "./landing-form"
 
 /**
@@ -53,6 +54,14 @@ export function LandingSectionsField({ form, disabled }: { form: LandingFormApi;
                 onLabel="Ligada"
                 offLabel="Desligada"
                 onCheckedChange={(checked) => form.setValue("conteudo.particulas.redeNoInicio", checked, { shouldDirty: true })}
+            />
+            <LandingTextField
+                form={form}
+                name="conteudo.agentes.menu.rotulo"
+                label="Nome do menu das páginas dos agentes"
+                maxLength={LANDING_LIMITS.label}
+                disabled={disabled}
+                helperText="Aparece no topo e no rodapé de todas as páginas públicas. Os textos de cada página ficam nas abas dos agentes."
             />
         </div>
     )

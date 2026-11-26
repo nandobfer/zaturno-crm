@@ -45,10 +45,11 @@ const routeTools = MCP_TOOLS.filter((tool): tool is RouteToolDef => tool.kind ==
 
 /**
  * Rotas que nunca entram no MCP (segredos, tokens, lote, arquivos, privilégio): ver aicontext/modules/mcp.md. Exceções
- * estreitas: a integração Guias (ZC-24, `/integrations/guides/*`), que não guarda segredo; e a GERAÇÃO do relatório em
+ * estreitas: a integração Guias (ZC-24, `/integrations/guides/*`) e as versões da Landing Page (ZC-58,
+ * `/integrations/landing/versions`), que não guardam segredo; e a GERAÇÃO do relatório em
  * PDF (ZC-30, `POST /[slug]/reports/pdf`), que devolve JSON com metadados — o download (`/reports/[id]/pdf`) segue fora.
  */
-const FORBIDDEN_PATHS = [/^\/integrations(?!\/guides\/)/, /^\/ai\//, /^\/engramind/, /api-tokens/, /\/tokens/, /\/import(\/|$)/, /\/export$/, /price-imports/, /upload-url/, /\/bulk/, /assign-bulk/, /round-robin/, /\/transfer/, /(?<!^\/\[slug\]\/reports)\/pdf$/, /^\/view-as/, /^\/learning/, /\/media/, /\/image$/, /\/logo$/, /\/cover$/, /batch-create/, /checkin|checkout/, /^\/users\/me/]
+const FORBIDDEN_PATHS = [/^\/integrations(?!\/guides\/|\/landing\/versions$)/, /^\/ai\//, /^\/engramind/, /api-tokens/, /\/tokens/, /\/import(\/|$)/, /\/export$/, /price-imports/, /upload-url/, /\/bulk/, /assign-bulk/, /round-robin/, /\/transfer/, /(?<!^\/\[slug\]\/reports)\/pdf$/, /^\/view-as/, /^\/learning/, /\/media/, /\/image$/, /\/logo$/, /\/cover$/, /batch-create/, /checkin|checkout/, /^\/users\/me/]
 
 describe('registro das ferramentas do MCP', () => {
   it('nomes únicos, no padrão dominio_acao (exceto as de documentação)', () => {
@@ -161,10 +162,11 @@ describe('registro das ferramentas do MCP', () => {
     for (const tool of routeTools) for (const pattern of FORBIDDEN_PATHS) expect(pattern.test(tool.path), `${tool.name} → ${tool.path}`).toBe(false)
   })
 
-  it('ZC-24: a exceção de integrações é só a de Guias (/integrations/guides/*); demais integrações seguem fora', () => {
+  it('ZC-24/ZC-58: as exceções de integrações são só Guias (/integrations/guides/*) e as versões da Landing Page; demais seguem fora', () => {
     const integrations = FORBIDDEN_PATHS[0]!
-    for (const path of ['/integrations', '/integrations/ai', '/integrations/guides', '/integrations/guidesx/guias', '/integrations/landing/versions']) expect(integrations.test(path), path).toBe(true)
+    for (const path of ['/integrations', '/integrations/ai', '/integrations/guides', '/integrations/guidesx/guias', '/integrations/landing', '/integrations/landing/versions/x']) expect(integrations.test(path), path).toBe(true)
     expect(integrations.test('/integrations/guides/guias')).toBe(false)
+    expect(integrations.test('/integrations/landing/versions')).toBe(false)
     const guias = MCP_TOOLS.filter((tool) => tool.dominio === 'guias')
     expect(guias.map((tool) => tool.name).sort()).toEqual([
       'guias_alterar_status', 'guias_arquivar', 'guias_ativar_versao', 'guias_criar', 'guias_descartar_rascunho', 'guias_detalhar',

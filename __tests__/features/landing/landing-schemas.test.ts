@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_LANDING_CONTENT as content } from '@/features/landing/content'
-import { landingContentSchema, landingPublishSchema, type LandingContent } from '@/features/landing/schemas'
+import { landingContentSchema, landingPublishSchema, storedLandingContentSchema, type LandingContent } from '@/features/landing/schemas'
 import { sameLandingContent } from '@/features/landing/utils/landing-content'
 import { landingNavItems, visibleLandingSections } from '@/features/landing/utils/landing-sections'
+import { agentPageNavItems, landingAgentsNav } from '@/features/landing/utils/agent-nav'
 
 const errorsOf = (value: unknown) => {
   const result = landingContentSchema.safeParse(value)
@@ -77,8 +78,70 @@ describe('seções e menu do topo', () => {
 
   it('menu: mesma ordem, nomes publicados e sem âncora para o convite final', () => {
     expect(landingNavItems(custom, { hasPlans: true })).toEqual([
-      { id: 'como-funciona', label: 'Passo a passo' },
-      { id: 'planos', label: 'Planos' },
+      { id: 'como-funciona', label: 'Passo a passo', href: '#como-funciona' },
+      { id: 'planos', label: 'Planos', href: '#planos' },
     ])
+  })
+})
+
+describe('páginas dos agentes (ZC-58)', () => {
+  const agentes = content.agentes
+  const withAgent = <K extends keyof typeof agentes>(key: K, page: unknown) => ({ ...content, agentes: { ...agentes, [key]: page } })
+  const demo = <K extends 'atendente' | 'classificador' | 'assistente' | 'garimpeiro'>(key: K, roteiro: unknown) =>
+    withAgent(key, { ...agentes[key], demonstracao: { ...agentes[key].demonstracao, roteiro } })
+
+  it('leitura do gravado: versão sem o bloco agentes (publicada antes) é válida e recebe as páginas de fábrica; idem por página', () => {
+    const { agentes: _agentes, ...legacy } = content
+    expect(storedLandingContentSchema.parse(legacy).agentes).toEqual(agentes)
+    const { garimpeiro: _garimpeiro, ...partial } = agentes
+    expect(storedLandingContentSchema.parse({ ...content, agentes: partial }).agentes.garimpeiro).toEqual(agentes.garimpeiro)
+  })
+
+  it('publicação: sem o bloco agentes, sem uma página ou sem o menu é recusada (nunca vira o de fábrica em silêncio)', () => {
+    const { agentes: _agentes, ...legacy } = content
+    expect(landingPublishSchema.safeParse({ conteudo: legacy }).success).toBe(false)
+    expect(landingContentSchema.safeParse(legacy).success).toBe(false)
+    const { garimpeiro: _garimpeiro, ...partial } = agentes
+    expect(landingPublishSchema.safeParse({ conteudo: { ...content, agentes: partial } }).success).toBe(false)
+    const { menu: _menu, ...noMenu } = agentes
+    expect(landingPublishSchema.safeParse({ conteudo: { ...content, agentes: noMenu } }).success).toBe(false)
+    expect(landingPublishSchema.parse({ conteudo: content }).conteudo.agentes).toEqual(agentes)
+  })
+
+  it('limites dos roteiros: mensagens 2–12, clientes 2–8, cenas 1–3, ações 1–5, candidatas 2–6', () => {
+    const message = (i: number) => ({ id: `m${i}`, autor: 'cliente', texto: 'oi' })
+    expect(errorsOf(demo('atendente', { contato: 'Ana', mensagens: [message(1)] }))).toEqual(['Mantenha ao menos 2 mensagem(ns)'])
+    expect(errorsOf(demo('atendente', { contato: 'Ana', mensagens: Array.from({ length: 13 }, (_, i) => message(i)) }))).toEqual(['Use no máximo 12 mensagem(ns)'])
+    expect(errorsOf(demo('atendente', { contato: 'Ana', mensagens: [message(1), { ...message(2), autor: 'robo' }] }))).toEqual(['Escolha quem envia'])
+    const client = agentes.classificador.demonstracao.roteiro.clientes[0]!
+    expect(errorsOf(demo('classificador', { clientes: Array.from({ length: 9 }, (_, i) => ({ ...client, id: `c${i}` })) }))).toEqual(['Use no máximo 8 cliente(s)'])
+    const scene = agentes.assistente.demonstracao.roteiro.cenas[0]!
+    expect(errorsOf(demo('assistente', { cenas: [] }))).toEqual(['Mantenha ao menos 1 cena(s)'])
+    expect(errorsOf(demo('assistente', { cenas: [{ ...scene, acoes: [] }] }))).toEqual(['Mantenha ao menos 1 ação(ões)'])
+    const script = agentes.garimpeiro.demonstracao.roteiro
+    expect(errorsOf(demo('garimpeiro', { ...script, candidatas: script.candidatas.slice(0, 1) }))).toEqual(['Mantenha ao menos 2 candidata(s)'])
+  })
+
+  it('nota só de 0 a 100 e inteira; Garimpeiro exige ao menos uma candidata aprovada', () => {
+    const roteiro = agentes.classificador.demonstracao.roteiro
+    const scored = (nota: number) => demo('classificador', { clientes: roteiro.clientes.map((item, i) => (i === 0 ? { ...item, nota } : item)) })
+    expect(errorsOf(scored(101))).toEqual(['A nota vai de 0 a 100'])
+    expect(errorsOf(scored(-1))).toEqual(['A nota vai de 0 a 100'])
+    expect(errorsOf(scored(50.5))).toEqual(['Use uma nota inteira'])
+    expect(errorsOf(scored(0))).toEqual([])
+    const script = agentes.garimpeiro.demonstracao.roteiro
+    expect(errorsOf(demo('garimpeiro', { ...script, candidatas: script.candidatas.map((item) => ({ ...item, aprovada: false })) }))).toEqual(['Marque ao menos uma candidata como aprovada'])
+  })
+
+  it('menu Agentes: as 4 páginas na ordem, com o nome publicado e a aberta marcada; âncoras da página do agente', () => {
+    const nav = landingAgentsNav({ ...agentes, menu: { rotulo: 'Nossos agentes' } }, 'classificador')
+    expect(nav.label).toBe('Nossos agentes')
+    expect(nav.links.map((link) => [link.href, link.current])).toEqual([
+      ['/agente-atendente', false],
+      ['/agente-classificador', true],
+      ['/agente-assistente', false],
+      ['/agente-garimpeiro', false],
+    ])
+    expect(agentPageNavItems(agentes.atendente).map((item) => item.href)).toEqual(['#demonstracao', '#como-funciona', '#recursos'])
   })
 })

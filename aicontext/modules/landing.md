@@ -15,7 +15,8 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
   `href` do hub em `resolveHomeDestination`. A 404 de quem não entrou continua com "Voltar para o início" em `/`.
 - **Todo logo Zaturno leva a `/`** (`ZaturnoLogoLink`, inclusive na barra superior do app e na moldura de entrada): quem
   entrou vê a página de apresentação com "Acessar meus CRMs".
-- `inicio`, `termos` e `privacidade` são slugs reservados.
+- `inicio`, `termos`, `privacidade` e os 4 caminhos das páginas dos agentes são slugs reservados.
+- Canônico e Open Graph pela mesma regra das páginas dos agentes (ZC-58, `publicPageMetadata`).
 
 ## Botões pela sessão (`utils/landing-cta.ts`, regra única)
 
@@ -28,8 +29,12 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
 ## Seções (ordem de fábrica; a vigente vem da integração)
 
 1. **Topo fixo** (`LandingHeader`): transparente sobre o início e com fundo `bg-surface` translúcido e borda ao rolar;
-   logo (`ZaturnoLogoLink`, `crm`, negativo, leva a `/`), âncoras Recursos / Como funciona / Planos (esta só com planos) e os botões. No
-   celular, botão "Abrir menu"/"Fechar menu" com o menu animado, que fecha ao escolher um destino.
+   logo (`ZaturnoLogoLink`, `crm`, negativo, leva a `/`), âncoras Recursos / Como funciona / Planos (esta só com planos),
+   o menu **"Agentes"** (ZC-58: botão que abre a lista das 4 páginas dos agentes, painel dentro do topo, sem portal,
+   para manter o clima escuro; Esc e clique fora fecham) e os botões. No
+   celular, botão "Abrir menu"/"Fechar menu" com o menu animado (âncoras, grupo "Agentes" e botões), que fecha ao escolher
+   um destino; ele cabe na altura útil da janela (abaixo da barra do topo) e rola, para os botões ficarem alcançáveis em
+   tela baixa.
 2. **Início** (`LandingHero`): sobretítulo, título com destaque no neon, subtítulo, botões e os destaques com ✓ (sem
    destaques, a lista não aparece); com a rede de partículas do início ligada, a `constellation` atrás da seção; a
    partir de `lg`, a arte da entrada (`HeroGlobe`, `HeroDashboard`, `HeroFloatingCards`) num quadro quadrado. Abaixo de
@@ -47,7 +52,8 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
    aparecem. O mesmo `LandingPlanCard` é usado na página de planos do app (`modules/company-plan.md`), com selo e rodapé
    opcionais (`badge`, `footer`).
 6. **Convite final**: faixa com borda no neon, título, texto e botões.
-7. **Rodapé**: logo (leva a `/`), frase, "Zaturno · {ano}" (o mesmo rodapé do app, ZC-10), "Termos de uso" (`/termos`), "Política de
+7. **Rodapé**: logo (leva a `/`), frase, "Zaturno · {ano}" (o mesmo rodapé do app, ZC-10), os links das 4 páginas dos
+   agentes (navegação com o nome do menu "Agentes", ZC-58), "Termos de uso" (`/termos`), "Política de
    privacidade" (`/privacidade`) e "Entrar" (sem sessão). Sem contato comercial (não há dado cadastrado).
 
 ## Textos e seções (integração "Landing Page", ZC-14)
@@ -133,6 +139,55 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
 
 - Plugins registrados pela função única `registerParticlesPlugins` (`src/components/particles/register-particles.ts`),
   a mesma da arte da entrada: o `ParticlesProvider` exige `init` estável no app inteiro.
+
+## Páginas dos agentes (ZC-58, issue #121)
+
+> **Pedido do dono (26/11/2026):** "uma para cada feature do zaturno… mesmo tema/estilo da LP, mesmo esquema…
+> reutilizando o background de galáxia/estrelas… e podemos reutilizar o CTA no final também… Na integração de LP, vamos
+> fazer novas abas para configurar os textos dessas novas páginas." UX e SEO em primeiro lugar; demonstrações animadas
+> (sem vídeo). No planejamento: rotas no primeiro nível (`/agente-<nome>`), menu "Agentes" + rodapé (a landing não
+> ganha seção nova), todo texto das demonstrações editável e ferramentas MCP de leitura e publicação.
+
+- **Rotas**: `/agente-atendente`, `/agente-classificador`, `/agente-assistente` e `/agente-garimpeiro`
+  (`LANDING_AGENT_PATHS`, `src/features/landing/agents.ts`), cada uma um `page.tsx` fino com `dynamic = "force-dynamic"`
+  que chama `renderAgentPage(id)` (`server/render-agent-page.tsx`: lê `getAuthEntry`, `isSignupAvailable` e
+  `getPublicLandingContent` no servidor) e `agentPageMetadata(id)`. Públicas por padrão exato em `PUBLIC_ROUTE_PATTERNS`
+  (e em `PUBLIC_ROUTES_OUTSIDE_SPEC`), slugs reservados, fora do catálogo de guias (páginas públicas).
+- **Casca única** (`LandingShell`): a mesma da landing (clima escuro com a marca da plataforma, `HeroBackdrop`, o fundo
+  `dust` fixo, topo, `main`, rodapé, rolagem suave sem movimento reduzido). Botões pela mesma regra (`landingCtas`).
+- **Seções (ordem fixa)**: início (`AgentHero`: sobretítulo, título com destaque no neon, subtítulo, botões e destaques;
+  sem rede de partículas própria; a partir de `lg`, a arte `AgentHeroArt` — emblema do agente num anel com brilho e os
+  destaques flutuando, decorativa; no Assistente, o emblema é a marca da plataforma, `AssistantMark`), **Demonstração**
+  (`#demonstracao`), **Como funciona** (`#como-funciona`, `LandingSteps` com o ícone de cada passo no lugar do número,
+  4 colunas com 4 passos), **Recursos** (`#recursos`, `LandingFeatures`) e o **convite final** reaproveitado
+  (`LandingFinalCta`, com a rede `constellation`). O topo mostra as âncoras da página (nomes publicados) e o menu
+  "Agentes" com a página aberta marcada (`aria-current="page"`), também no rodapé.
+- **Demonstrações** (`components/agents/demos`, Framer Motion): `useDemoLoop` avança um passo a cada 1,2 s só com a
+  demo na tela (`useInView`; fora dela, para), segura o quadro final 3,2 s e recomeça; com movimento reduzido, estado
+  final parado. `DemoFrame` = `figure` com a legenda publicada; os textos estão no HTML desde o servidor (só a
+  opacidade anima), sem região viva.
+  - **Atendente**: a conversa no WhatsApp, mensagem a mensagem, com os pontos "digitando" (sem texto) antes de cada
+    resposta do agente e a pílula do aviso de passagem.
+  - **Classificador**: clientes entram, a nota sobe (`AnimatedNumber`) com a barra e, no fim, a lista se reordena por
+    nota (`layout="position"`), com os indicados em destaque (estrela e borda).
+  - **Assistente**: pedido, ações marcadas uma a uma e a resposta; as cenas se alternam (`AnimatePresence mode="wait"`);
+    com movimento reduzido, todas as cenas completas.
+  - **Garimpeiro**: a busca "digitada" (`clipPath`), candidatas com nota e barra, reprovadas esmaecidas e riscadas e o
+    cartão do resultado (cliente + lead).
+- **Conteúdo**: bloco `agentes` da integração "Landing Page" (`agent-schemas.ts` + `agent-pages-schema.ts`, fábrica em
+  `agent-pages-content.ts`, que descreve o que cada agente faz hoje e usa `SALES_AGENT_NAME`). Versão antiga sem o bloco
+  → páginas de fábrica na leitura, sem derrubar a landing; na publicação o bloco é obrigatório e completo. Detalhes do editor em `modules/integrations.md`.
+- **SEO**: `publicPageMetadata` (`services/landing-metadata.ts`, também na `/`): título e descrição publicados,
+  `alternates.canonical`, Open Graph (`siteName` "Zaturno CRM", `pt_BR`, `website`), `twitter: summary`, indexável e
+  `metadataBase` de `publicSiteOrigin()` (`NEXT_PUBLIC_APP_URL` → domínio de produção → origem da requisição). JSON-LD
+  `WebPage` + `BreadcrumbList` (Zaturno CRM › agente), escapado. Um `h1` por página, `h2` por seção, `h3` nos itens;
+  sem imagem bitmap. `src/app/sitemap.ts` (a landing, as 4 páginas e os documentos legais, `PUBLIC_SITEMAP_PATHS`) e
+  `src/app/robots.ts` (libera o público, bloqueia `/api/`, `/administracao` e `/inicio`, aponta o sitemap), públicos
+  no middleware (`/sitemap.xml`, `/robots.txt`). Sem imagem de compartilhamento (só metadados em texto).
+- **Partículas**: o fundo `dust` único e a rede do convite final (no máximo 2 canvases, e só perto do fim). Exceção
+  registrada no `AGENTS.md`.
+- **Pendente** de conferência à vista (320 a 1920 px, Safari e Firefox) e de checar se alguma empresa já usa um dos
+  4 slugs (o banco não estava acessível no ambiente da implementação).
 
 ## `/termos` e `/privacidade`
 

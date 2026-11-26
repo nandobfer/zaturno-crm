@@ -24,6 +24,7 @@ vi.mock('@/features/landing/hooks/useLanding', () => ({
 import { LandingPageCard } from '@/features/integrations/components/landing/LandingPageCard'
 import { DEFAULT_LANDING_CONTENT as content } from '@/features/landing/content'
 import type { LandingContent } from '@/features/landing/schemas'
+import { landingErrorTabs } from '@/features/integrations/components/landing/landing-form'
 
 const version = (versao: number, conteudo: LandingContent) => ({ versao, publicadoEm: '2026-11-21T12:00:00.000Z', publicadoPor: 'u1', publicadoPorNome: 'Ana', notas: '', conteudo })
 const v1 = version(1, { ...content, convite: { ...content.convite, titulo: 'Convite da versão 1' } })
@@ -136,6 +137,51 @@ describe('integração Landing Page (ZC-14)', () => {
     render(<LandingPageCard />)
     expect(screen.getByText('Nenhuma versão publicada')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Voltar para o de fábrica' }).hasAttribute('disabled')).toBe(true)
+  })
+})
+
+describe('páginas dos agentes (ZC-58)', () => {
+  const field = (id: string) => document.getElementById(id) as HTMLInputElement
+
+  it('uma aba por agente, no caminho; editar um texto do agente entra no conteúdo publicado', async () => {
+    tabRouter.reset('/administracao/integracoes/landing/agente-garimpeiro')
+    render(<LandingPageCard />)
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(expect.arrayContaining(['Agente Atendente', 'Agente Classificador', 'Agente Assistente', 'Agente Garimpeiro']))
+    expect(screen.getByText('/agente-garimpeiro')).toBeTruthy()
+    fireEvent.change(field('landing-conteudo-agentes-garimpeiro-convite-titulo'), { target: { value: 'Garimpe clientes hoje' } })
+    fireEvent.change(field('landing-conteudo-agentes-garimpeiro-demonstracao-roteiro-busca'), { target: { value: 'Oficinas em Curitiba' } })
+    await waitFor(() => expect(publishButton().hasAttribute('disabled')).toBe(false))
+    const sent = await confirmPublish()
+    expect(sent.conteudo.agentes.garimpeiro.convite.titulo).toBe('Garimpe clientes hoje')
+    expect(sent.conteudo.agentes.garimpeiro.demonstracao.roteiro.busca).toBe('Oficinas em Curitiba')
+    expect(sent.conteudo.agentes.atendente).toEqual(content.agentes.atendente)
+  })
+
+  it('roteiro da conversa: adicionar mensagem com o autor escolhido; remover travado no mínimo de 2', async () => {
+    tabRouter.reset('/administracao/integracoes/landing/agente-atendente')
+    const short = { ...content, agentes: { ...content.agentes, atendente: { ...content.agentes.atendente, demonstracao: { ...content.agentes.atendente.demonstracao, roteiro: { contato: 'Ana', mensagens: content.agentes.atendente.demonstracao.roteiro.mensagens.slice(0, 2) } } } } }
+    mocks.overview.mockReturnValue(loaded(version(2, short)))
+    render(<LandingPageCard />)
+    const locked = screen.getAllByRole('button', { name: 'Mantenha ao menos 2 mensagens' })
+    expect(locked).toHaveLength(2)
+    expect(locked.every((button) => button.hasAttribute('disabled'))).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar mensagem' }))
+    fireEvent.change(await screen.findByLabelText('Texto da mensagem 3'), { target: { value: 'Pode me passar o preço?' } })
+    await waitFor(() => expect(publishButton().hasAttribute('disabled')).toBe(false))
+    const sent = await confirmPublish()
+    expect(sent.conteudo.agentes.atendente.demonstracao.roteiro.mensagens.at(-1)).toMatchObject({ autor: 'cliente', texto: 'Pode me passar o preço?' })
+  })
+
+  it('nome do menu Agentes fica na aba Seções e entra na versão publicada', async () => {
+    render(<LandingPageCard />)
+    fireEvent.change(screen.getByLabelText('Nome do menu das páginas dos agentes'), { target: { value: 'Nossos agentes' } })
+    await waitFor(() => expect(publishButton().hasAttribute('disabled')).toBe(false))
+    expect((await confirmPublish()).conteudo.agentes.menu.rotulo).toBe('Nossos agentes')
+  })
+
+  it('erro numa página de agente aponta a aba do agente; o do menu, a aba Seções', () => {
+    const errors = { conteudo: { agentes: { assistente: { convite: { titulo: { type: 'too_small', message: 'Informe o título' } } }, menu: { rotulo: { type: 'too_small' } } }, rodape: { frase: { type: 'too_small' } } } }
+    expect(landingErrorTabs(errors as never)).toEqual(['secoes', 'agente-assistente', 'rodape'])
   })
 })
 

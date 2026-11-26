@@ -101,6 +101,15 @@ describe('middleware de autenticação', () => {
     expect(isPublicRoute('/assinar')).toBe(false)
   })
 
+  it('ZC-58: páginas dos agentes, sitemap e robots abrem sem sessão, por padrão exato', async () => {
+    for (const path of ['/agente-atendente', '/agente-classificador', '/agente-assistente', '/agente-garimpeiro', '/sitemap.xml', '/robots.txt']) {
+      expect(unstable_doesMiddlewareMatch({ config, url: `http://crm.test${path}` })).toBe(true)
+      expect(isPublicRoute(path), path).toBe(true)
+      expect((await middleware(request(path))).headers.get('x-middleware-next')).toBe('1')
+    }
+    for (const path of ['/agente-atendente/x', '/agente-vendedor', '/agentes', '/sitemap.xml/x']) expect(isPublicRoute(path), path).toBe(false)
+  })
+
   it('ZC-49: manifest, service worker e página offline ficam fora do middleware (abrem sem sessão) sem abrir rota protegida', async () => {
     for (const url of ['http://crm.test/manifest.webmanifest', 'http://crm.test/sw.js', 'http://crm.test/sw.js?v=b1.abc', 'http://crm.test/offline.html', 'http://crm.test/offline.html?v=b1.abc']) {
       expect(unstable_doesMiddlewareMatch({ config, url })).toBe(false)
@@ -118,9 +127,9 @@ describe('middleware de autenticação', () => {
     }
     expect((await middleware(request('/inicio'))).headers.get('location')).toBe('http://crm.test/sign-in')
     expect((await middleware(request('/api/users/me'))).status).toBe(401)
-    // Nenhum padrão público novo.
+    // Nenhum padrão público novo (além das páginas dos agentes, do sitemap e do robots, ZC-58).
     expect(PUBLIC_ROUTE_PATTERNS).toEqual([
-      '/', '/termos', '/privacidade', '/sign-in(.*)', '/sign-up(.*)', '/forgot-password', '/api/auth/(.*)', '/api/platform-theme/(.*)', '/api/entrada/(.*)',
+      '/', '/termos', '/privacidade', '/agente-atendente', '/agente-classificador', '/agente-assistente', '/agente-garimpeiro', '/sitemap.xml', '/robots.txt', '/sign-in(.*)', '/sign-up(.*)', '/forgot-password', '/api/auth/(.*)', '/api/platform-theme/(.*)', '/api/entrada/(.*)',
       '/api/mcp', '/api/routines/(.*)', '/api/webhooks/meta', '/api/webhooks/whatsapp-web/[a-f0-9]{24}', '/api/engramind/webhook', '/api/webhooks/payments/abacatepay', '/api/openapi.json', '/api/docs',
     ])
   })

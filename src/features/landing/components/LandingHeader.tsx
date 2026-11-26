@@ -8,15 +8,19 @@ import { ZaturnoLogoLink } from "@/components/brand/ZaturnoLogoLink"
 import { cn } from "@/lib/utils"
 import type { LandingNavItem } from "../utils/landing-sections"
 import type { LandingCtas } from "../utils/landing-cta"
+import type { LandingAgentsNav } from "../utils/agent-nav"
+import { LandingAgentsMenu, LandingAgentsMobileList } from "./LandingAgentsMenu"
 import { LandingCtaButtons } from "./LandingCtaButtons"
 import { LANDING_CONTAINER } from "./landing-layout"
 
 /**
- * Topo fixo: transparente sobre o início e com fundo ao rolar. Âncoras das seções visíveis (na ordem publicada) e os
- * botões da sessão; no celular,
- * um menu que fecha ao escolher um destino.
+ * Topo fixo: transparente sobre o início e com fundo ao rolar. Âncoras das seções visíveis (na ordem publicada), o
+ * menu "Agentes" (ZC-58, páginas dos agentes) e os botões da sessão; no celular, um menu que fecha ao escolher um destino.
  */
-export function LandingHeader({ ctas, nav }: { ctas: LandingCtas; nav: LandingNavItem[] }) {
+/** Altura máxima do menu do celular: a janela menos a barra do topo (`h-800`) e a área segura de cima. */
+export const MOBILE_MENU_MAX_HEIGHT = "calc(100dvh - var(--spacing-800) - env(safe-area-inset-top, 0px))"
+
+export function LandingHeader({ ctas, nav, agents }: { ctas: LandingCtas; nav: LandingNavItem[]; agents: LandingAgentsNav }) {
     const { scrollY } = useScroll()
     const [scrolled, setScrolled] = useState(false)
     const [open, setOpen] = useState(false)
@@ -36,10 +40,11 @@ export function LandingHeader({ ctas, nav }: { ctas: LandingCtas; nav: LandingNa
                 <ZaturnoLogoLink variant="crm" tone="negative" height={28} priority onClick={close} />
                 <nav aria-label="Seções" className="hidden items-center gap-400 md:flex">
                     {nav.map((item) => (
-                        <a key={item.id} href={`#${item.id}`} className="text-body font-medium text-subtle transition-colors hover:text-default">
+                        <a key={item.id} href={item.href} className="text-body font-medium text-subtle transition-colors hover:text-default">
                             {item.label}
                         </a>
                     ))}
+                    <LandingAgentsMenu nav={agents} />
                 </nav>
                 <LandingCtaButtons ctas={ctas} size="md" className="hidden md:flex" />
                 {/* Botão do DS sem a dica (Tooltip): o nome já está no rótulo e a dica divergia na hidratação desta página. */}
@@ -65,14 +70,16 @@ export function LandingHeader({ ctas, nav }: { ctas: LandingCtas; nav: LandingNa
                         transition={{ duration: 0.2, ease: "easeOut" }}
                         className="overflow-hidden md:hidden"
                     >
-                        <div className={cn(LANDING_CONTAINER, "flex flex-col gap-300 pb-300")}>
+                        {/* Cabe na altura útil da janela (abaixo da barra do topo) e rola: em tela baixa os botões continuam alcançáveis. */}
+                        <div className={cn(LANDING_CONTAINER, "flex flex-col gap-300 overflow-y-auto overscroll-contain pb-300")} style={{ maxHeight: MOBILE_MENU_MAX_HEIGHT }} data-testid="landing-mobile-menu-body">
                             <nav aria-label="Seções" className="flex flex-col gap-100">
                                 {nav.map((item) => (
-                                    <a key={item.id} href={`#${item.id}`} onClick={close} className="rounded-100 px-100 py-100 text-body-large font-medium text-default hover:bg-neutral">
+                                    <a key={item.id} href={item.href} onClick={close} className="rounded-100 px-100 py-100 text-body-large font-medium text-default hover:bg-neutral">
                                         {item.label}
                                     </a>
                                 ))}
                             </nav>
+                            <LandingAgentsMobileList nav={agents} onNavigate={close} />
                             <LandingCtaButtons ctas={ctas} stack onNavigate={close} />
                         </div>
                     </motion.div>

@@ -155,6 +155,12 @@ describe('página de apresentação (ZC-9)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Abrir menu' }))
     const menu = document.getElementById('landing-mobile-menu')!
     expect(menu).toBeTruthy()
+    // ZC-58: com o grupo Agentes o menu cresceu; ele cabe na altura útil da janela e rola (botões sempre alcançáveis).
+    const body = within(menu).getByTestId('landing-mobile-menu-body')
+    expect(body.classList.contains('overflow-y-auto')).toBe(true)
+    expect(body.getAttribute('style')).toContain('max-height')
+    expect(within(body).getByRole('navigation', { name: 'Agentes' })).toBeTruthy()
+    expect(within(body).getAllByRole('link', { name: 'Testar agora' })).toHaveLength(1)
     fireEvent.click(within(menu).getByRole('link', { name: 'Recursos' }))
     await waitFor(() => expect(document.getElementById('landing-mobile-menu')).toBeNull())
     expect(screen.getByRole('button', { name: 'Abrir menu' }).getAttribute('aria-expanded')).toBe('false')
@@ -249,5 +255,24 @@ describe('página de apresentação (ZC-9)', () => {
     expect(within(screen.getByTestId('landing-footer')).getByRole('link', { name: 'Já tenho conta' }).getAttribute('href')).toBe('/sign-in')
     expect(within(screen.getByTestId('landing-footer')).getByText('Frase nova do rodapé.')).toBeTruthy()
     expect(screen.queryByRole('list', { name: 'Destaques' })).toBeNull()
+  })
+
+  it('ZC-58: menu "Agentes" no topo (abre e fecha com Esc) e no rodapé, com as 4 páginas e os nomes publicados', async () => {
+    const custom: LandingContent = { ...content, agentes: { ...content.agentes, menu: { rotulo: 'Conheça os agentes' } } }
+    render(<LandingPage signedIn={false} signupOpen plans={plans} subscribe={SUBSCRIBE_OFF} content={custom} />)
+    const expected = ['Agente Atendente /agente-atendente', 'Agente Classificador /agente-classificador', 'Agente Assistente /agente-assistente', 'Agente Garimpeiro /agente-garimpeiro']
+    const footerNav = within(screen.getByTestId('landing-footer')).getByRole('navigation', { name: 'Conheça os agentes' })
+    expect(within(footerNav).getAllByRole('link').map((link) => `${link.textContent} ${link.getAttribute('href')}`)).toEqual(expected)
+    const header = within(screen.getByTestId('landing-header'))
+    const trigger = header.getByRole('button', { name: 'Conheça os agentes' })
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(trigger)
+    expect(trigger.getAttribute('aria-expanded')).toBe('true')
+    const panel = document.getElementById(trigger.getAttribute('aria-controls')!)!
+    expect(within(panel).getAllByRole('link').map((link) => `${link.textContent} ${link.getAttribute('href')}`)).toEqual(expected)
+    // Na landing, nenhuma página de agente está marcada como a atual.
+    expect(within(panel).getAllByRole('link').some((link) => link.hasAttribute('aria-current'))).toBe(false)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() => expect(trigger.getAttribute('aria-expanded')).toBe('false'))
   })
 })

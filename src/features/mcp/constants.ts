@@ -62,6 +62,7 @@ export const MCP_DOMAINS = [
     "perfis",
     "auditoria",
     "guias",
+    "landing",
     "relatorios",
 ] as const
 export type McpDomain = (typeof MCP_DOMAINS)[number]
@@ -92,6 +93,7 @@ export const MCP_DOMAIN_LABELS: Record<McpDomain, string> = {
     perfis: "Perfis",
     auditoria: "Auditoria",
     guias: "Guias de primeiros passos",
+    landing: "Página de apresentação",
     relatorios: "Relatórios em PDF",
 }
 
