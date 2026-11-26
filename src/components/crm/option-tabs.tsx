@@ -38,6 +38,34 @@ interface OptionTabsProps<T extends string> {
     className?: string
 }
 
+/** Utilitários que posicionam o seletor no layout de quem o usa: valem na raiz (o item do flex/grid do pai). */
+const LAYOUT_UTILITY = /^-?(w|min-w|max-w|shrink|grow|basis|col|row|self|justify-self|place-self|order|m|mx|my|mt|mb|ml|mr|ms|me)(-|$)|^(flex-1|flex-auto|flex-none|flex-initial|hidden|block|inline-block|flex|inline-flex|grid|inline-grid|contents)$/
+
+/** Separa o variante (`md:`, `[&>button]:`) do utilitário, ignorando os dois-pontos dentro de colchetes. */
+function baseUtility(token: string): string {
+    let depth = 0
+    let start = 0
+    for (let i = 0; i < token.length; i++) {
+        const char = token[i]
+        if (char === "[") depth++
+        else if (char === "]") depth--
+        else if (char === ":" && depth === 0) start = i + 1
+    }
+    return token.slice(start).replace(/^!/, "")
+}
+
+/**
+ * Divide o `className` de quem usa: largura, encolhimento, exibição (`hidden md:flex`), grade e margens vão para a
+ * raiz, que é o item do layout do pai; o acabamento (altura, alinhamento, espaçamento interno, `[&>button]:…`) fica
+ * no `radiogroup`. A raiz existe por causa da rolagem com degradê (ZC-57) e não pode roubar o layout de quem usa.
+ */
+export function splitOptionTabsClassName(className: string | undefined): { root: string; group: string } {
+    const root: string[] = []
+    const group: string[] = []
+    for (const token of (className ?? "").split(/\s+/).filter(Boolean)) (LAYOUT_UTILITY.test(baseUtility(token)) ? root : group).push(token)
+    return { root: root.join(" "), group: group.join(" ") }
+}
+
 export function OptionTabs<T extends string>({
     options,
     value,
@@ -73,9 +101,10 @@ export function OptionTabs<T extends string>({
 
     const selectedIndex = options.findIndex((option) => option.value === value)
     const { ref, edges } = useScrollEdges(value, '[aria-checked="true"]', true)
+    const classes = splitOptionTabsClassName(className)
 
     return (
-        <div className="relative min-w-0 max-w-full">
+        <div className={cn("relative min-w-0 max-w-full", classes.root)}>
             <div
                 ref={ref}
                 id={id}
@@ -83,7 +112,7 @@ export function OptionTabs<T extends string>({
                 aria-label={aria["aria-label"]}
                 aria-labelledby={aria["aria-labelledby"]}
                 aria-disabled={disabled || undefined}
-                className={cn("flex gap-1 overflow-x-auto overscroll-x-contain rounded-lg bg-neutral p-1", disabled && "opacity-60", className)}
+                className={cn("flex w-full gap-1 overflow-x-auto overscroll-x-contain rounded-lg bg-neutral p-1", disabled && "opacity-60", classes.group)}
             >
                 {options.map((option, index) => {
                     const isActive = option.value === value

@@ -436,8 +436,11 @@ template próprios e precisou ser refeita). Componentes que já existem:
   - **Seletores segmentados** (`OptionTabs`, `SegmentedField` das integrações): opções que não cabem **rolam na
     horizontal dentro do próprio seletor** (escolha do dono), com degradê nas bordas (`ScrollEdgeFades`) e a opção
     marcada rolando até ficar visível; o rótulo nunca quebra (`min-w-max whitespace-nowrap`) e, onde cabe, as opções
-    seguem dividindo a largura (`flex-1`). O `OptionTabs` ganhou um contêiner (`relative min-w-0`) em volta do
-    `radiogroup`; o `className` continua no `radiogroup`. A lógica de bordas é o hook único `useScrollEdges`
+    seguem dividindo a largura (`flex-1`). O `OptionTabs` ganhou uma raiz (`relative min-w-0`) em volta do
+    `radiogroup`, e o `className` de quem usa é dividido (`splitOptionTabsClassName`): largura, encolhimento,
+    exibição (`hidden md:flex`), grade e margens vão para a raiz, que é o item do layout do pai; altura, alinhamento,
+    espaçamento interno e `[&>button]:…` ficam no `radiogroup`. A opção marcada rola pela posição na tela
+    (`getBoundingClientRect`), somando só o que falta à rolagem atual. A lógica de bordas é o hook único `useScrollEdges`
     (`src/hooks/`), o mesmo das abas do DS; nos seletores ele rola só a faixa (`stripOnly`), nunca a página.
   - **Todo `<fieldset>` leva `min-w-0`**: por padrão o navegador não o deixa encolher abaixo do conteúdo e ele corta
     a página (editores da Landing e dos Guias).

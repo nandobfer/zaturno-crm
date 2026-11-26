@@ -51,10 +51,11 @@ export function useScrollEdges<T extends HTMLElement = HTMLDivElement>(active: s
             return
         }
         if (node.scrollWidth <= node.clientWidth) return
-        const left = selected.offsetLeft - node.offsetLeft
-        const right = left + selected.offsetWidth
-        if (left < node.scrollLeft) node.scrollTo?.({ left, behavior })
-        else if (right > node.scrollLeft + node.clientWidth) node.scrollTo?.({ left: right - node.clientWidth, behavior })
+        // Posições na tela (já descontam a rolagem atual da faixa): rola só a diferença que falta para a opção aparecer.
+        const strip = node.getBoundingClientRect()
+        const item = selected.getBoundingClientRect()
+        const delta = item.left < strip.left ? item.left - strip.left : item.right > strip.right ? item.right - strip.right : 0
+        if (delta !== 0) node.scrollTo?.({ left: node.scrollLeft + delta, behavior })
     }, [active, activeSelector, reduceMotion, stripOnly])
 
     return { ref, edges }
