@@ -187,6 +187,19 @@ numa vai ao log e ao debug com a empresa e não impede a entrega às outras (a s
 baixa (`media-download.ts`, Bearer do número) e grava em `companies/{companyId}/conversations/...`;
 modo `reference` guarda o id e baixa ao abrir; mídia com mais de 30 dias fica `expirada`.
 
+Eco de coexistência (ZC-51, `inbound/phone-echo-service.ts`): o campo `smb_message_echoes` (mensagem enviada pelo
+app WhatsApp Business num número em coexistência; o cliente vem em `to`) entra na conversa de **cada** empresa ativa
+com o número ativo como `saida`, `autor: "usuario"`, `userId: null`, `enviadaPeloCelular: true` ("Enviada pelo
+celular", como no WhatsApp Web), idempotente por `canalMessageId`. Não abre a janela de 24 h, não cria lead, não
+aciona o agente. A mídia não é baixada na chegada: ao abrir, `resolveMessageMediaUrl` a obtém do canal com o token do
+número, como a recebida (vale para toda mensagem `enviadaPeloCelular`, Meta ou WhatsApp Web; mídia enviada pelo CRM
+nunca é buscada no canal). Conta como resposta humana (`onPhoneReply` sem regra de instância: o
+agente só para com "Parar de responder quando uma pessoa responder" ligado — `sales-agent.md`). Reação ecoada é
+ignorada; o campo `history` também. O campo precisa estar assinado no webhook do app da Meta (assinatura do app, não
+da WABA). **Limitação:** sem coexistência (ou sem o campo assinado) a resposta pelo celular num número da Meta não é
+observável — o switch do agente age só nos envios do Atendimento. A situação do último evento conta os ecos ("N pelo
+celular").
+
 Status (`status/message-status-service.ts`): `sent` → `delivered` → `read` só avançam; `failed` vale
 de enviada/entregue e grava o motivo classificado. Atualiza a mensagem, o destinatário da campanha
 (por `providerMessageId`, índice parcial em `campaign_recipients`) e a entrega de propostas e cotações
@@ -285,7 +298,7 @@ Decisões do dono (25/11/2026):
 | R1 | `/whatsapp/meta` abre a aba **Meta API** (Números da empresa). Templates e Custos continuam em `/whatsapp/templates` e `/whatsapp/custos`, dentro da aba Meta API (destacada). `/whatsapp`, `/whatsapp/numeros` e o antigo `/numero` levam a `/whatsapp/meta`. WhatsApp Web em `/whatsapp/web`. |
 | R2 | Envios pelo WhatsApp Web **não** entram em `whatsapp_sent_messages` nem no consumo estimado, e **nenhum** limite de gasto os bloqueia (empresa, número ou `gasto_whatsapp_mes`). A aba Custos continua só na Meta. |
 | R3 | Permissões iguais às da Meta: `settings.whatsapp.view` vê; `settings.whatsapp.select` ativa/desativa; `settings.whatsapp.edit` cria, conecta, renomeia, reinicia, desconecta, sincroniza, exclui e altera as opções. Sem chave nova. |
-| R4 | "Quando alguém responder pelo celular": opção **por instância**, padrão **Passar ao vendedor**. Escolhas: Passar ao vendedor (encerra o atendimento do agente com "Respondida pelo celular", `agente.status = passada`), Pausar só o turno (descarta a resposta em preparo) e Pausar por um tempo (minutos, padrão 30; `conversations.agentePausadoAte`, motivo `pausado` em `agentEligibility`). |
+| R4 | "Quando alguém responder pelo celular": opção **por instância**, padrão **Passar ao vendedor**. Escolhas: Passar ao vendedor (encerra o atendimento do agente com "Respondida pelo celular", `agente.status = passada`), Pausar só o turno (descarta a resposta em preparo) e Pausar por um tempo (minutos, padrão 30; `conversations.agentePausadoAte`, motivo `pausado` em `agentEligibility`). Com "Parar de responder quando uma pessoa responder" ligado no Agente Atendente (empresa, ZC-51), essa opção deixa de decidir: o agente para e a conversa vai ao vendedor do cliente ou ao Bolsão (`sales-agent.md`, "Assumir, atribuir e devolver"). |
 | R5 | Mensagem recebida ao vivo cria e avança leads como na Meta — **configurável por instância** ("Criar leads com as mensagens recebidas", padrão ligado; `criaLeads`). A sincronização do histórico nunca cria lead. |
 
 - **Integração `evolution`** (global, `integrations.evolution.view`/`edit`, sem explorar API): `serverUrl` (obrigatório),
@@ -319,7 +332,7 @@ Decisões do dono (25/11/2026):
 - **Recebimento**: `inbound/web-normalizer.ts` gera o mesmo `NormalizedInbound` da Meta e `deliverInbound` recebe um
   alvo genérico (`canal: "web"`, sem `janelaExpiraEm`). `fromMe` desconhecida (nem `Message.canalMessageId` nem
   tentativa do CRM, conferido de novo após 3 s) vira mensagem `saida` com `enviadaPeloCelular: true` ("Enviada pelo
-  celular" na bolha) e aplica R4. `MESSAGES_UPDATE` (`SERVER_ACK`/`DELIVERY_ACK`/`READ`/`PLAYED`) passa por
+  celular" na bolha) e aplica R4 (ou, com o switch da empresa ligado, a passagem do ZC-51). `MESSAGES_UPDATE` (`SERVER_ACK`/`DELIVERY_ACK`/`READ`/`PLAYED`) passa por
   `applyMessageStatus`, o mesmo núcleo da Meta.
 - **Número repetido**: ao conectar, o celular é comparado com as outras instâncias e com os números da Meta da empresa
   (tolerando o 9º dígito); repetido → logout e `conflito` ("Este celular já está conectado na instância «{rótulo}» da

@@ -79,7 +79,12 @@ desativar, reprocessar, excluir; upload só pela tela) e memórias da empresa (`
   agente** (`assuntos.cotacaoPrazoDias`, 1–30 dias; vazio = sem prazo no PDF); religar mostra os dois
   de novo, desligados, para escolher. Gatilho desligado com efeito na tela (cotação, preço, pessoa)
   mostra um aviso animado com o que o agente passa a fazer (não impede salvar). Cliente insatisfeito;
-  sem avanço depois de N mensagens (5–30).
+  sem avanço depois de N mensagens (5–30). **Parar de responder quando uma pessoa responder**
+  (`assuntos.pararAoResponder`, ZC-51, padrão desligado; configuração antiga sem o campo vale desligado, sem
+  migração): ligado, o aviso animado diz que substitui a opção "Quando alguém responder pelo celular" das instâncias;
+  a descrição avisa que, na Meta, a resposta pelo celular só é percebida em números em coexistência. Chega ao MCP
+  pelo mesmo schema da seção (`agente_vendedor_config_ler`/`config_salvar`), sem ferramenta nova. Regra em
+  "Assumir, atribuir e devolver".
 - **Gatilho desligado** (`triggerEnabled` em `utils/rules.ts`): o agente não passa por ele — nem
   pelo modelo, nem pela detecção no texto, nem pelo JEV (a pergunta não é feita) — e atende ele
   mesmo; os demais gatilhos e limites continuam valendo. O prompt lista só os gatilhos e motivos
@@ -361,7 +366,27 @@ agente: o atendimento encerra (`etapa`) e a regra da carteira entrega a conversa
   assume a conversa (o `takeConversation` encerra o atendimento com o Resumo do agente) e quem
   respondeu fica responsável. Quem tem `conversations.reply_others` assume assim mesmo sem
   `conversations.take` (`canTakeByReplying` em `send-service.ts`); na fila e no Bolsão, sem o
-  agente, continua valendo `conversations.take`.
+  agente, continua valendo `conversations.take`. Vale igual com "Parar de responder quando uma pessoa responder"
+  ligado ou desligado, na Meta e no WhatsApp Web: quem respondeu pelo Atendimento fica com a conversa.
+- **Resposta pelo celular** (fora do CRM: mensagem `fromMe` que não é eco do CRM no WhatsApp Web; eco
+  `smb_message_echoes` de coexistência na Meta) — `onPhoneReply` em `services/session-service.ts`, só em conversa
+  sem responsável:
+  - **"Parar de responder quando uma pessoa responder" ligado** (empresa, ZC-51): vale para os dois canais e
+    substitui a regra R4 da instância. Só age com o agente **ligado** e **envolvido** na conversa (atendimento
+    aberto, ou devolvida esperando o cliente); agente desligado, conversa na fila/no Bolsão sem o agente ou já
+    passada: a resposta só fica registrada — sem selo, regra da carteira nem auditoria em nome do agente. O atendimento encerra com "Respondida pelo celular" — Resumo do agente
+    (`agente_resumo`), resposta em preparo descartada, marca `passada` ("Passada pelo agente") gravada ANTES da regra
+    da carteira (também sem atendimento aberto ou numa conversa devolvida) — e a conversa segue
+    `evaluateConversationOwner` (`origem: "agente"`): cliente identificado com vendedor elegível → o vendedor;
+    sem vendedor, inativo ou vendedor indisponível → Bolsão com o motivo; sem cliente vinculado → Bolsão
+    "Não identificado". Auditoria do agente `ATRIBUIR` com o destino (`vendedor`, `bolsao` com o motivo, ou
+    `sem_destino` + `falhaRegra` quando a regra da carteira falha). A falha vai ao log (aviso "conversa ficou sem
+    destino") sem derrubar o webhook, e a próxima mensagem do cliente aplica a regra de novo (agente fora por
+    `aguardando_vendedor`).
+  - **Desligado**: WhatsApp Web segue a regra R4 da instância (`whatsapp.md`); na Meta não há regra por instância e
+    o eco só entra na conversa.
+  - Sincronização de histórico (Evolution) e o campo `history` da Meta nunca acionam o agente nem a passagem; reação
+    enviada pelo celular não conta como resposta.
 - **Devolver ao agente** (responsável com `conversations.take`, ou quem tem
   `conversations.reply_others` na conversa de outra pessoa — `canReturnConversation`; o DTO traz
   `podeVerDevolver` para mostrar o botão): agente ligado, lead numa coluna do agente (entrada ou resposta), sem opt-out

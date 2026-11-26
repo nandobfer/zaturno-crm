@@ -107,7 +107,8 @@ async function sentByCrm(instance: IWhatsAppWebInstance, messageId: string): Pro
 
 /**
  * Mensagem enviada direto pelo celular (ou pelo WhatsApp Web oficial): entra na conversa como enviada pela empresa,
- * com a marca "Enviada pelo celular", e conta como resposta humana (regra R4 da instância). O eco dos envios do CRM é
+ * com a marca "Enviada pelo celular", e conta como resposta humana (regra R4 da instância ou, com "Parar de responder
+ * quando uma pessoa responder" ligado no Agente Atendente, a passagem da empresa — ZC-51). O eco dos envios do CRM é
  * reconhecido e ignorado (espera curta antes de decidir, como o Opex).
  */
 export async function recordPhoneMessage(instance: IWhatsAppWebInstance, parsed: ParsedMessage, inbound: NormalizedInbound, options: { settleMs?: number } = {}): Promise<"registrada" | "eco" | "ignorada"> {

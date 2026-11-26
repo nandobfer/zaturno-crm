@@ -3,6 +3,7 @@ import { MetaWebhookState, type MetaWebhookOutcome } from "@/lib/db/models/MetaW
 import { integrationDebug } from "@/lib/integrations/debug"
 import { logger } from "@/lib/logger"
 import { processInboundEvent } from "../inbound/inbound-service"
+import { processEchoEvent } from "../inbound/phone-echo-service"
 import { applyStatusEvent } from "../status/message-status-service"
 import { applyTemplateWebhookUpdates } from "../templates/template-service"
 import { applyAccountEvents } from "./account-events"
@@ -118,7 +119,7 @@ export async function processMetaWebhookBody(rawBody: Buffer): Promise<WebhookRe
         return { status: 200, outcome: "descartado", detail: "Corpo não é JSON" }
     }
     const parsed = parseMetaWebhook(body)
-    const counts = { mensagens: 0, descartadas: 0, status: 0, templates: 0, conta: 0, erros: 0 }
+    const counts = { mensagens: 0, descartadas: 0, ecos: 0, status: 0, templates: 0, conta: 0, erros: 0 }
     for (const event of parsed.messages) {
         try {
             const result = await processInboundEvent(event)
@@ -129,6 +130,18 @@ export async function processMetaWebhookBody(rawBody: Buffer): Promise<WebhookRe
             counts.erros += 1
             dbg.error("Falha ao processar mensagem recebida", error)
             logger.error({ err: error }, "[meta] Falha ao processar mensagem recebida")
+        }
+    }
+    // Eco de coexistência (ZC-51): mensagem enviada pelo app WhatsApp Business no celular.
+    for (const event of parsed.echoes) {
+        try {
+            const result = await processEchoEvent(event)
+            if (result.outcome === "registrada") counts.ecos += 1
+            counts.erros += result.failures
+        } catch (error) {
+            counts.erros += 1
+            dbg.error("Falha ao registrar mensagem enviada pelo celular", error)
+            logger.error({ err: error }, "[meta] Falha ao registrar mensagem enviada pelo celular")
         }
     }
     for (const event of parsed.statuses) {
@@ -146,9 +159,9 @@ export async function processMetaWebhookBody(rawBody: Buffer): Promise<WebhookRe
         counts.erros += 1
         dbg.error("Falha ao aplicar evento de template/conta", error)
     }
-    const nothing = counts.mensagens + counts.status + counts.templates + counts.conta === 0
+    const nothing = counts.mensagens + counts.ecos + counts.status + counts.templates + counts.conta === 0
     const outcome: MetaWebhookOutcome = counts.erros > 0 ? "erro" : nothing ? "descartado" : "processado"
-    const detail = `${counts.mensagens} mensagem(ns), ${counts.status} status, ${counts.templates} template(s), ${counts.conta} conta(s), ${counts.descartadas} descartada(s), ${counts.erros} erro(s)`
+    const detail = `${counts.mensagens} mensagem(ns), ${counts.ecos} pelo celular, ${counts.status} status, ${counts.templates} template(s), ${counts.conta} conta(s), ${counts.descartadas} descartada(s), ${counts.erros} erro(s)`
     dbg.info(`Webhook ${outcome}: ${detail}`)
     await recordState(outcome, detail)
     return { status: 200, outcome, detail }
