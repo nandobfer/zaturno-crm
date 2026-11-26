@@ -2,9 +2,10 @@ import { useSyncExternalStore, type ReactNode } from 'react'
 import { vi } from 'vitest'
 
 /**
- * Navegação falsa para telas com abas no caminho (ZC-27), sobre o `window.location` do DOM de teste. As abas trocam
- * por `history.pushState` (redirecionam por `history.replaceState`), como no App Router; aqui as duas chamadas são
- * registradas em `tabRouter.push`/`tabRouter.replace` e avisam `usePathname`/`useSearchParams`. `router.push` e
+ * Navegação falsa para telas com abas no caminho (ZC-27), sobre o `window.location` do DOM de teste. As abas trocam e
+ * redirecionam por `history.replaceState` (ZC-59: a aba não entra no histórico), como no App Router; aqui
+ * `pushState`/`replaceState` são registradas em `tabRouter.push`/`tabRouter.replace` e avisam
+ * `usePathname`/`useSearchParams`. `router.push` e
  * `router.replace` (navegação para outra tela) ficam em `routerPush`/`routerReplace`. Filtros em `useUrlFilters`
  * (que leem `window.location`) continuam valendo. Uso:
  *
@@ -16,9 +17,9 @@ const listeners = new Set<() => void>()
 const notify = () => listeners.forEach((listener) => listener())
 
 export const tabRouter = {
-  /** `history.pushState` (troca de aba). */
+  /** `history.pushState` (entrada nova; a troca de aba não usa). */
   push: vi.fn<(href: string) => void>(),
-  /** `history.replaceState` (redirecionamento para a aba). */
+  /** `history.replaceState` (troca de aba e redirecionamento para a aba). */
   replace: vi.fn<(href: string) => void>(),
   routerPush: vi.fn((href: string) => window.history.pushState(null, '', href)),
   routerReplace: vi.fn((href: string) => window.history.replaceState(null, '', href)),

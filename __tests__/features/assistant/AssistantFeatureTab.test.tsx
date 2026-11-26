@@ -98,7 +98,7 @@ describe('seções do Agente Assistente no caminho (ZC-27)', () => {
     renderTab()
     await screen.findByRole('tab', { name: /Memórias/ })
     fireEvent.mouseDown(screen.getByRole('tab', { name: /Memórias/ }))
-    expect(tabRouter.push).toHaveBeenCalledWith('/administracao/integracoes/ai/assistente/memorias')
+    expect(tabRouter.replace).toHaveBeenCalledWith('/administracao/integracoes/ai/assistente/memorias')
     cleanup()
     tabRouter.reset('/administracao/integracoes/ai/assistente?secao=mcps')
     renderTab()

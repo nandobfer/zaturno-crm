@@ -1,5 +1,6 @@
 "use client"
 
+import { useNavigationGuardRegistry } from "@/features/layout/components/NavigationGuardProvider"
 import { useCallback } from "react"
 import { useRouter } from "next/navigation"
 import axios from "axios"
@@ -64,7 +65,8 @@ function CourseView({ course }: { course: CourseDetailDto }) {
     const route = useTabRoute<CourseTabName>(`${COURSES_PATH}/${course.slug}`, COURSE_TAB_IDS, { legacyParam: "aba" })
     const aba: CourseTabName = route.active ?? "dados"
     const { data: lessons } = useLessons(course.slug)
-    const onSlugChanged = useCallback((slug: string) => router.replace(coursePath(slug)), [router])
+    const { settle } = useNavigationGuardRegistry()
+    const onSlugChanged = useCallback((slug: string) => settle(() => router.replace(coursePath(slug))), [router, settle])
     const { form, save, submit, discard, isDirty, isSaving } = useCourseDataForm(course, onSlugChanged)
     const { dialog } = useUnsavedChangesGuard({ dirty: isDirty, onDiscard: discard, onSave: submit })
     const { select } = useGuardedTab(route, isDirty, discard)

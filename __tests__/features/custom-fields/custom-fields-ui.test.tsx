@@ -96,7 +96,7 @@ describe("aba Ficha do cliente", () => {
         expect(screen.queryByText("Dados do ERP")).toBeNull()
         // Cada sub-aba no caminho (ZC-27): a base redireciona para a da fonte; trocar navega.
         expect(tabRouter.replace).toHaveBeenCalledWith(`${BASE}/fonte`)
-        expect(tabRouter.push).toHaveBeenCalledWith(`${BASE}/situacao`)
+        expect(tabRouter.replace).toHaveBeenCalledWith(`${BASE}/situacao`)
     })
 
     it("Dados do ERP: um interruptor por coluna; ligado = campo ativo, com o aviso da permissão própria", () => {

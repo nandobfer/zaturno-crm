@@ -112,7 +112,7 @@ describe('página do provedor de IA', () => {
     expect(screen.getByTestId('general-card')).toBeTruthy()
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Modelos' }))
     expect(screen.getByTestId('models-card')).toBeTruthy()
-    expect(tabRouter.push).toHaveBeenCalledWith(`${URL_OF}/modelos`)
+    expect(tabRouter.replace).toHaveBeenCalledWith(`${URL_OF}/modelos`)
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Configuração' }))
     expect(tabRouter.path).toBe(`${URL_OF}/configuracao`)
   })

@@ -1,6 +1,6 @@
 "use client"
 
-import { Suspense, useCallback, useId, useRef, useState, type ReactNode } from "react"
+import { Suspense, useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { usePathname } from "next/navigation"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import { PAGE_GUTTER_X } from "@/components/crm/page-gutter"
@@ -89,6 +89,11 @@ export function AppShell({ area, menuScope = area, sections, areas, basePath, na
         requestAnimationFrame(() => menuButtonRef.current?.focus())
     }, [closeMobile])
     useDrawerFocus(drawerOpen, closeDrawer, drawerRef)
+    // Como no Opex (ZC-59): a gaveta fecha a cada troca de rota — o voltar do aparelho com ela aberta não a deixa por
+    // cima da tela anterior, e links fora do menu (sem `onNavigate`) também a fecham.
+    useEffect(() => {
+        closeMobile()
+    }, [pathname, closeMobile])
 
     const sidebarNode = (
         <AppSidebar

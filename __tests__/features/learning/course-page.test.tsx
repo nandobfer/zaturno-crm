@@ -30,6 +30,7 @@ vi.mock('@/lib/api', () => {
 })
 
 import { CoursePage } from '@/features/learning/components/CoursePage'
+import { NavigationGuardProvider } from '@/features/layout/components/NavigationGuardProvider'
 import { clearRenamed } from '@/features/learning/hooks/course-renames'
 
 const respond = (data: unknown) => ({ data: { success: true, data } })
@@ -121,6 +122,33 @@ describe('Aba Dados', () => {
     expect(mocks.patch.mock.calls[0]![0]).toBe(`/learning/courses/${SLUG}`)
     expect(mocks.patch.mock.calls[0]![1]).toMatchObject({ titulo: 'Vendas avançado', slug: 'vendas-avancado', categoriaId: CATEGORIES[0]!.id })
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/administracao/cursos/vendas-avancado/dados'))
+  })
+
+  it('trocar o endereço e salvar tira a sentinela antes de ir ao endereço novo: o voltar não volta ao antigo (ZC-59)', async () => {
+    mocks.patch.mockImplementation(async (_url: string, body: { slug: string }) => respond(makeCourseDetail({ slug: body.slug })))
+    const log: string[] = []
+    mocks.replace.mockImplementation((href: string) => log.push(`replace ${href}`))
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => {
+      log.push('back')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    tabRouter.reset(`/administracao/cursos/${SLUG}/dados`)
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    // Como no app: a proteção de alterações se registra no `NavigationGuardProvider` da moldura.
+    render(
+      <QueryClientProvider client={client}>
+        <NavigationGuardProvider>
+          <CoursePage slug={SLUG} />
+        </NavigationGuardProvider>
+      </QueryClientProvider>,
+    )
+    fireEvent.change(await screen.findByRole('textbox', { name: /Endereço/ }), { target: { value: 'vendas-avancado' } })
+    await waitFor(() => expect(tabRouter.push).toHaveBeenCalledWith(expect.stringContaining(`/administracao/cursos/${SLUG}/dados`)))
+    fireEvent.click(await screen.findByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(log).toContain('replace /administracao/cursos/vendas-avancado/dados'))
+    expect(log.filter((entry) => entry === 'back')).toHaveLength(1)
+    expect(log.indexOf('back')).toBeLessThan(log.indexOf('replace /administracao/cursos/vendas-avancado/dados'))
+    back.mockRestore()
   })
 
   it('depois de trocar o endereço a tela não pisca "Curso não encontrado" enquanto navega para o novo', async () => {

@@ -37,7 +37,23 @@ describe('useTabRoute (ZC-27)', () => {
     expect(tabRouter.replace).not.toHaveBeenCalled()
     act(() => go('fontes'))
     expect(tabRouter.path).toBe('/acme/configuracoes/fontes')
-    expect(tabRouter.replace).not.toHaveBeenCalled()
+    // A única reescrita é a própria troca: o painel da Ficha não redireciona para a aba dele.
+    expect(tabRouter.replace.mock.calls).toEqual([['/acme/configuracoes/fontes']])
+  })
+
+  it('trocar de aba reescreve a entrada atual, sem entrada nova no histórico (ZC-59, como no Opex)', () => {
+    tabRouter.reset('/acme/configuracoes/ficha')
+    let go: (tab: 'ficha' | 'fontes') => void = () => undefined
+    render(<Screen onGo={(fn) => (go = fn)} />)
+    const length = window.history.length
+    act(() => go('fontes'))
+    expect(tabRouter.path).toBe('/acme/configuracoes/fontes')
+    expect(tabRouter.push).not.toHaveBeenCalled()
+    expect(tabRouter.replace).toHaveBeenCalledWith('/acme/configuracoes/fontes')
+    expect(window.history.length).toBe(length)
+    // Mesma aba: nada muda.
+    act(() => go('fontes'))
+    expect(tabRouter.replace).toHaveBeenCalledTimes(1)
   })
 
   it('na própria base, a sub-aba desconhecida ainda redireciona para a primeira', () => {

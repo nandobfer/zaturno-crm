@@ -96,7 +96,7 @@ export function useProductForm({ product, defs, visibleTabs, focusError = () => 
             if (pendingImage) await image.mutateAsync({ id: saved.id, file: pendingImage }).catch(() => null)
             setPendingImage(null)
             toast.success(`Produto ${saved.sku} cadastrado`)
-            if (!stay) router.replace(productPath(slug, saved.id, thenOffers ? "ofertas" : "geral"))
+            if (!stay) leave.settle(() => router.replace(productPath(slug, saved.id, thenOffers ? "ofertas" : "geral")))
         }, showErrors)()
         return ok
     }

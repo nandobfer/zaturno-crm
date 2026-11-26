@@ -1,5 +1,6 @@
 "use client"
 
+import { openConversation } from "@/features/conversations/hooks/useInboxHistory"
 import { useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
@@ -31,13 +32,13 @@ export function useAgentHandoffNotifications() {
                 const nome = typeof payload.contatoNome === "string" ? payload.contatoNome : "um cliente"
                 const motivo = typeof payload.motivo === "string" ? ` · ${payload.motivo}` : ""
                 void queryClient.invalidateQueries({ queryKey: conversationKeys.lists(slug) })
-                toast.info(`O agente passou ${nome} para você${motivo}`, { action: { label: "Abrir conversa", onClick: () => router.push(`/${slug}/atendimento?conversa=${payload.conversationId as string}`) } })
+                toast.info(`O agente passou ${nome} para você${motivo}`, { action: { label: "Abrir conversa", onClick: () => openConversation(router, slug, payload.conversationId as string) } })
             },
             [AGENT_QUOTE_EVENT]: (payload) => {
                 if (payload.companyId !== companyId || typeof payload.conversationId !== "string") return
                 const nome = typeof payload.contatoNome === "string" ? payload.contatoNome : "um cliente"
                 const codigo = typeof payload.codigo === "string" ? ` ${payload.codigo}` : ""
-                toast.info(`O agente enviou a cotação${codigo} para ${nome}`, { action: { label: "Abrir conversa", onClick: () => router.push(`/${slug}/atendimento?conversa=${payload.conversationId as string}`) } })
+                toast.info(`O agente enviou a cotação${codigo} para ${nome}`, { action: { label: "Abrir conversa", onClick: () => openConversation(router, slug, payload.conversationId as string) } })
             },
         },
         channels,

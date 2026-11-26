@@ -13,6 +13,7 @@ import { useConversationListRealtime } from "../hooks/useConversationListRealtim
 import { useBolsaoCount } from "../hooks/useBolsaoCount"
 import { useConversationSelection } from "../hooks/useConversationSelection"
 import { useClientPanelLayout } from "../hooks/useClientPanelLayout"
+import { useInboxHistory } from "../hooks/useInboxHistory"
 import { ConversationBulkBar } from "./ConversationBulkBar"
 import { CONVERSATION_FILTER_SCHEMA, ConversationFilters } from "./ConversationFilters"
 import { ConversationList } from "./ConversationList"
@@ -69,7 +70,9 @@ export function InboxView() {
     // Trocar de conversa (ex.: vínculo que mesclou) mantém o painel aberto, agora com o novo cliente.
     const select = useCallback((id: string) => setSelection((current) => ({ ...current, conversa: id })), [setSelection])
     const setPanelOpen = useCallback((open: boolean) => setSelection((current) => ({ ...current, painel: open ? "cliente" : "" })), [setSelection])
-    const back = useCallback(() => setSelection(SELECTION_DEFAULTS), [setSelection])
+    const close = useCallback(() => setSelection(SELECTION_DEFAULTS), [setSelection])
+    // Celular: abrir pela lista entra no histórico e o voltar do aparelho volta para a lista (ZC-59).
+    const { open, back } = useInboxHistory({ activeId, select, close })
     const { fetchNextPage } = list
     const loadMore = useCallback(() => void fetchNextPage(), [fetchNextPage])
     const filtered = filters.busca !== "" || filters.filtro !== "todas" || filters.filial.length > 0 || filters.responsavel.length > 0 || filters.numero.length > 0 || filters.agente !== "" || filters.minhas !== ""
@@ -118,7 +121,7 @@ export function InboxView() {
                 <ConversationList
                     items={items}
                     activeId={activeId}
-                    onSelect={select}
+                    onSelect={open}
                     isLoading={list.isLoading}
                     isError={list.isError}
                     onRetry={() => void list.refetch()}

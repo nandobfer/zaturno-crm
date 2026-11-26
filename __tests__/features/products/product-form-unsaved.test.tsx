@@ -188,13 +188,34 @@ describe('produto com alterações não salvas (#59)', () => {
     expect(mocks.upload).toHaveBeenCalledWith(expect.objectContaining({ id: 'p9' }))
     expect(mocks.replace).not.toHaveBeenCalled()
   })
+
+  it('novo produto salvo: a sentinela sai antes de trocar "novo" pelo produto, e o voltar não reabre o formulário vazio (ZC-59)', async () => {
+    tabRouter.reset('/acme/produtos/novo')
+    mocks.save.mockResolvedValue({ ...PRODUCT, id: 'p9', nome: 'Pneu novo' })
+    const log: string[] = []
+    mocks.replace.mockImplementation((href: string) => log.push(`replace ${href}`))
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => {
+      log.push('back')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    render(<ProductForm product={null} defs={[]} />)
+    typeName('Pneu novo')
+    fireEvent.change(screen.getByLabelText('SKU'), { target: { value: 'PN-9' } })
+    // Com alteração, a sentinela (mesma URL) entra no histórico.
+    await waitFor(() => expect(tabRouter.push).toHaveBeenCalledWith(expect.stringContaining('/acme/produtos/novo')))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(log).toContain('replace /acme/produtos/p9/geral'))
+    expect(log.filter((entry) => entry === 'back')).toHaveLength(1)
+    expect(log.indexOf('back')).toBeLessThan(log.indexOf('replace /acme/produtos/p9/geral'))
+    back.mockRestore()
+  })
 })
 
 describe('abas do produto no caminho (ZC-27)', () => {
   it('trocar de aba sem alterações muda o caminho; o caminho-base e o link antigo ?aba= redirecionam', () => {
     render(<ProductForm product={PRODUCT} defs={[]} />)
     openTab('Preços')
-    expect(tabRouter.push).toHaveBeenCalledWith('/acme/produtos/p1/precos')
+    expect(tabRouter.replace).toHaveBeenCalledWith('/acme/produtos/p1/precos')
     expect(screen.getByText('Conteúdo de preços')).toBeTruthy()
     cleanup()
     tabRouter.reset('/acme/produtos/p1?aba=ofertas')

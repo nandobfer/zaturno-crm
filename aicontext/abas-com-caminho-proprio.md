@@ -37,9 +37,13 @@ Comportamento do `useTabRoute` (mesmo em toda tela):
   fica quieto — sem isso ele puxaria a URL de volta para a própria aba.
 - **Nenhuma aba visível** (`visible` carregado e vazio): não há redirecionamento; a tela mostra um estado vazio em
   pt-BR (Configurações: "Nenhuma configuração disponível"), nunca esqueleto infinito.
-- **Trocar de aba**: `history.pushState` — a URL muda, **voltar/avançar trocam de aba** e a entrada é
-  nova no histórico. O App Router sincroniza `usePathname` com `pushState`/`replaceState`, então nada
-  precisa de `router.push`.
+- **Trocar de aba**: `history.replaceState(null, …)` — a URL muda, mas a aba **não entra no histórico**
+  (ZC-59, a estratégia do Opex, decisão do dono): o voltar/avançar do navegador e do aparelho sai da tela,
+  para a tela de onde a pessoa veio, sem percorrer as abas visitadas. Vale para abas e sub-abas, no celular e
+  no computador. O estado vai `null` de propósito: o App Router só sincroniza `usePathname` quando o estado
+  não traz `__NA` (com `window.history.state` a aba não trocaria na tela); nada precisa de `router.push`.
+  A troca passa por `settle` do `NavigationGuardProvider`: com alterações não salvas, a sentinela da proteção
+  sai do histórico antes, para a aba antiga não ficar embaixo dela.
 - **Sem remontar a tela**: `AppShell` usa `screenKeyOf(pathname)` como chave do `<motion.main>`
   (`features/guides/utils/route-match.ts`), que corta os segmentos de aba. Trocar de aba mantém a
   rolagem e os formulários das outras abas; recarregar ou abrir o link cai na página `[aba]`, que
@@ -129,10 +133,11 @@ Segmento estático novo que colide com uma rota dinâmica precisa entrar na list
 ## Testes
 
 `__tests__/helpers/tab-route.tsx` substitui `next/navigation` nos testes de UI: registra
-`history.pushState`/`replaceState` em `tabRouter.push`/`tabRouter.replace`, avisa `usePathname` e
+`history.pushState`/`replaceState` em `tabRouter.push`/`tabRouter.replace` (a troca de aba aparece em
+`tabRouter.replace`, como o redirecionamento; `tabRouter.push` é a sentinela e entradas novas), avisa `usePathname` e
 `useSearchParams` e deixa `tabRouter.reset('/acme/configuracoes/fontes')` montar a tela já na aba.
 `routerPush`/`routerReplace` são as navegações para outra tela.
 
 Toda tela convertida cobre, no seu teste: a aba aberta pelo caminho, o redirecionamento do
 caminho-base, o endereço antigo com os parâmetros preservados, a aba sem permissão e a troca de aba
-(histórico, sem remontar).
+(`tabRouter.replace`, sem entrada nova no histórico, sem remontar).

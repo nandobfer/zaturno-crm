@@ -52,8 +52,36 @@ para o CRM da empresa normalmente.
   depois de entrar, o padrão é `/inicio`. O `callbackUrl` de `/sign-in?callbackUrl=…` fica dentro do escopo `/`.
 - A sessão (JWT do Auth.js) é um cookie persistente com o `maxAge` da integração Autenticação: fechar e reabrir o
   app mantém a sessão.
-- Botão voltar do Android: o histórico natural do app (telas e abas já usam o histórico). Gaveta e diálogos não
-  entram no histórico (decisão do dono).
+
+## Botão voltar (estratégia do Opex, ZC-59)
+
+O voltar do aparelho (botão ou gesto do Android, deslize da borda no iOS) desfaz o último passo da pessoa. A regra
+veio do Opex: **só a troca de tela** (mudança de caminho por link, `router.push` ou redirecionamento) entra no
+histórico; o que muda dentro da tela reescreve a entrada atual (`replaceState`). Vale também no navegador do
+computador.
+
+| Tela ou elemento | Entra no histórico | Voltar do aparelho |
+|---|---|---|
+| Troca de tela (menu, cards, links, `router.push`) | Sim, uma entrada | Volta para a tela anterior |
+| Abas e sub-abas (`useTabRoute`: Configurações, Dashboard, Carteira, Ficha do cliente, Produto, Curso, Integrações…) | Não | Sai da tela; a URL continua apontando a aba (link e recarga) |
+| Redirecionamento para a aba (base, aba inválida, parâmetro antigo) | Não | — |
+| Filtros, busca, paginação e `?action=create` | Não | Volta para a tela anterior; na volta, os filtros voltam pela URL ou pela trilha (`list-return.ts`) |
+| Atendimento: abrir conversa pela lista | **Sim** (divergência do Opex, decisão do dono) | Fecha a conversa e mostra a lista; o próximo toque sai |
+| Atendimento: abrir por link (`?conversa=`), trocar de conversa, painel do cliente | Não | Sai do Atendimento |
+| Gaveta do menu | Não | Volta a tela anterior e a gaveta fecha junto (fecha a cada troca de rota) |
+| Diálogos, folhas e popovers | Não (decisão do dono) | Volta a tela anterior; o diálogo desmonta com a página |
+| Formulário com alteração (produto, oferta, campanha, curso, planos, termos, guias, landing) | Uma sentinela, só enquanto houver alteração | Abre o aviso; "Descartar"/"Salvar" seguem para a tela anterior. Salvar sem sair não deixa entrada sobrando |
+| Cadastro novo salvo (produto, oferta, campanha) | O "novo" é trocado pelo item, sem sentinela | Volta para a lista, não para o formulário vazio |
+| Entrada, cadastro e configuração inicial (`navigateTo` = `location.replace`) | Não | Não volta para `/sign-in` (com sessão, o middleware devolveria ao app: laço) |
+| Primeira tela do app (`/inicio` → empresa, redirecionamento do servidor) | — | Fecha o app (Android) |
+
+Onde vive: `useTabRoute` (`layout/tabs`), `useUrlFilters`/`pushUrlParams` (`cadastros/hooks`), `useInboxHistory`
+(`conversations/hooks`), `AppShell` (gaveta), `useUnsavedChangesGuard` + `NavigationGuardProvider` (`settle`) e
+`features/auth/navigate.ts`. Detalhes em `aicontext/abas-com-caminho-proprio.md` e no guia de UI ("Alterações não
+salvas", "Gaveta").
+
+Limites: a entrada com Google deixa as páginas do Google no histórico (fora do app); no iOS o voltar é só o deslize
+da borda.
 
 ## Limitações conhecidas
 
@@ -75,6 +103,11 @@ Exige build de produção e HTTPS, por exemplo na prévia da `qa` na Vercel:
 - Sem rede, a navegação mostra a página offline.
 - Depois de um deploy, o app instalado passa a usar a versão nova.
 - As margens do notch e da barra de gestos ficam corretas no aparelho.
+- Voltar (Android instalado e iOS pela Tela de Início): na primeira tela fecha o app; lista → detalhe → voltar
+  retorna à lista com os filtros; trocar três abas e voltar sai da tela; Atendimento: abrir conversa → voltar mostra
+  a lista → voltar sai; gaveta aberta → voltar fecha a gaveta e volta a tela; formulário com alteração → voltar abre o
+  aviso e "Descartar" segue; salvar sem sair → um único voltar sai; depois de entrar, o voltar não mostra a entrada;
+  voltar/avançar repetidos não prendem em laço; no computador, voltar/avançar entre telas e a proteção continuam.
 
 ## Fora de escopo
 
@@ -88,6 +121,9 @@ com a marca e `start_url` de cada CRM), APK (TWA/Capacitor) e lojas.
 (executa o service worker num `self` simulado), `__tests__/app/offline-route.test.ts`,
 `__tests__/features/pwa/service-worker-registrar.test.tsx`, `__tests__/features/pwa/theme-color-sync.test.tsx`,
 `__tests__/features/auth/middleware.test.ts` (rotas do PWA sem sessão, demais protegidas),
-`__tests__/app/root-layout-platform-theme.test.tsx` (viewport e `appleWebApp`) e
+`__tests__/app/root-layout-platform-theme.test.tsx` (viewport e `appleWebApp`), os do voltar (ZC-59:
+`__tests__/features/layout/{use-tab-route,navigation-guard,app-shell-drawer}.test.tsx`,
+`__tests__/features/conversations/inbox-history.test.tsx`, `__tests__/features/auth/navigate.test.ts` e o cadastro novo
+em `__tests__/features/products/product-form-unsaved.test.tsx`) e
 `__tests__/components/safe-area-contract.test.tsx` (utilitários `safe-area*`, Drawer, Modal, Sheet, barra em lote e
 visualizador de mídia; a moldura, a entrada e a landing têm a asserção nos próprios testes).

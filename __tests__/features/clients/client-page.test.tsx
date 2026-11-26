@@ -136,7 +136,7 @@ describe('página do cliente', () => {
     expect(historyCount()).toBe('2')
     fireEvent.mouseDown(screen.getByRole('tab', { name: /Visão geral/ }))
     expect(screen.getByText('conteúdo da visão geral')).toBeTruthy()
-    expect(tabRouter.push).toHaveBeenCalledWith('/acme/clientes/c1/visao-geral')
+    expect(tabRouter.replace).toHaveBeenCalledWith('/acme/clientes/c1/visao-geral')
     expect(window.location.search).toBe('')
   })
 

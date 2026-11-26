@@ -5,14 +5,18 @@ import { createContext, useCallback, useContext, useMemo, useRef, type ReactNode
 /** Proteção ativa da tela: decide se a ação de sair roda já ou depois do aviso. */
 export interface NavigationGuard {
     request: (action: () => void) => void
+    /** Tira a sentinela do histórico (se houver) e roda a ação, sem aviso: a ação já foi confirmada ou não sai da tela. */
+    settle: (action: () => void) => void
 }
 
 interface NavigationGuardRegistry {
     register: (guard: NavigationGuard) => () => void
     navigate: (action: () => void) => void
+    /** Reescreve a entrada atual do histórico (ex.: trocar de aba) sem deixar a sentinela da proteção embaixo dela. */
+    settle: (action: () => void) => void
 }
 
-const fallback: NavigationGuardRegistry = { register: () => () => undefined, navigate: (action) => action() }
+const fallback: NavigationGuardRegistry = { register: () => () => undefined, navigate: (action) => action(), settle: (action) => action() }
 
 const NavigationGuardContext = createContext<NavigationGuardRegistry>(fallback)
 
@@ -33,7 +37,12 @@ export function NavigationGuardProvider({ children }: { children: ReactNode }) {
         if (active) active.request(action)
         else action()
     }, [])
-    const value = useMemo(() => ({ register, navigate }), [register, navigate])
+    const settle = useCallback((action: () => void) => {
+        const active = guards.current[guards.current.length - 1]
+        if (active) active.settle(action)
+        else action()
+    }, [])
+    const value = useMemo(() => ({ register, navigate, settle }), [register, navigate, settle])
     return <NavigationGuardContext.Provider value={value}>{children}</NavigationGuardContext.Provider>
 }
 

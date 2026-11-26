@@ -571,7 +571,9 @@ não são usados: não têm barra neutra separada do menu, trilho de ícones nem
 - **Gaveta (< 1024px)**: 240px sobre o conteúdo com fundo escurecido; o menu do computador só existe
   acima de 1024px (CSS, sem piscar no celular). Botão com `aria-expanded`/`aria-controls`; ao abrir,
   foco no primeiro link e o resto da tela (barra inclusive) `inert`; fecha com Esc, fundo, "Fechar
-  menu" (foco volta ao botão) ou ao escolher um item (`useDrawerFocus`).
+  menu" (foco volta ao botão), ao escolher um item (`useDrawerFocus`) e **a cada troca de rota** (ZC-59, como
+  no Opex: o voltar do aparelho com a gaveta aberta volta a tela e fecha a gaveta; links fora do menu também a
+  fecham). A gaveta não entra no histórico.
 - **Acessibilidade**: `nav` com nome por parte ("Menu principal", "Menu da administração", "Menu do
   início"); foco visível só por teclado (`SIDEBAR_FOCUS_RING`, na cor `--crm-side-focus`); "Pular para o
   conteúdo" é o primeiro link (`#main-content` no `<main>`).
@@ -802,11 +804,17 @@ Vale para Novo/Editar cliente, Cadastrar/Editar usuário e qualquer cadastro em 
   `NavigationGuardProvider` do `AppShell`), o voltar do navegador (sentinela: a mesma URL é
   empilhada uma vez no histórico quando surge a alteração; o voltar a consome e abre o aviso) e
   fechar/recarregar a aba (`beforeunload`, aviso nativo).
+- **A sentinela só existe enquanto há alteração** (ZC-59): a tela que fica limpa sem sair (salvou e ficou,
+  desfez a edição) a tira do histórico na hora, sem aviso — senão um toque no voltar "não faz nada". Quem
+  reescreve a entrada atual chama `settle(acao)` (do retorno do hook ou de `useNavigationGuardRegistry()`): tira
+  a sentinela (esperando a remoção em curso) e só então roda a ação. Usam: a troca de aba (`useTabRoute`) e os
+  `router.replace` depois de salvar (produto e oferta novos → o item, campanha, troca de endereço do curso) —
+  sem isso o `replace` cairia na sentinela e o voltar reabriria o formulário "novo".
 - `onSave` devolve `Promise<boolean>`: `false` (validação ou servidor) fecha o aviso e mantém a
   pessoa na tela com os erros; `true` segue para o destino. No cadastro, o salvar do aviso não
   redireciona para o item criado. `onDiscard` volta aos valores salvos (`form.reset`).
 - `router.replace`/`push` feitos pelo próprio fluxo depois de salvar, excluir ou submeter não passam
-  pela proteção. Modais com formulário (cotação, proposta) continuam com o próprio estado de
+  pelo aviso (os `replace` passam por `settle`). Modais com formulário (cotação, proposta) continuam com o próprio estado de
   descarte ao fechar, usando o mesmo `UnsavedChangesDialog`.
 - Testes: link com `next/link` na árvore + `fireEvent.click`; depois de digitar, espere o estado
   sujo (`await act(async () => {})` ou o botão Salvar habilitar) antes de clicar.

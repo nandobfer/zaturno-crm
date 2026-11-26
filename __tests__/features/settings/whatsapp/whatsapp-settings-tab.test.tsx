@@ -257,7 +257,7 @@ describe('aba WhatsApp — templates', () => {
     mockGet([NUMBER])
     renderTab('meta')
     fireEvent.click(await screen.findByRole('tab', { name: /Templates/ }))
-    expect(tabRouter.push).toHaveBeenCalledWith('/orbita/configuracoes/whatsapp/templates')
+    expect(tabRouter.replace).toHaveBeenCalledWith('/orbita/configuracoes/whatsapp/templates')
     expect(await screen.findByText('oferta_semana')).toBeTruthy()
   })
 
@@ -292,7 +292,7 @@ describe('aba WhatsApp — templates', () => {
     }
     renderTab('meta')
     fireEvent.click(await screen.findByRole('tab', { name: /WhatsApp Web/ }))
-    expect(tabRouter.push).toHaveBeenCalledWith('/orbita/configuracoes/whatsapp/web')
+    expect(tabRouter.replace).toHaveBeenCalledWith('/orbita/configuracoes/whatsapp/web')
     cleanup()
     renderTab('web')
     expect((await screen.findByRole('tab', { name: /WhatsApp Web/ })).getAttribute('aria-selected')).toBe('true')

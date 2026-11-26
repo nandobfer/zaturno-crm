@@ -30,6 +30,7 @@ vi.mock('@/features/users/hooks/useCurrentUser', () => ({
 vi.mock('@/lib/pusher/useCompanyRealtime', () => ({ useCompanyRealtime: vi.fn() }))
 
 import { CampaignWizard } from '@/features/campaigns/components/wizard/CampaignWizard'
+import { NavigationGuardProvider } from '@/features/layout/components/NavigationGuardProvider'
 import { DEFAULT_CAMPAIGN } from '@/features/campaigns/schemas'
 import type { CampaignDetailDto } from '@/features/campaigns/types'
 
@@ -131,6 +132,74 @@ describe('alteração de campanha em andamento (#293)', { timeout: 15_000 }, () 
     expect(screen.queryByRole('link', { name: /^Editar$/ })).toBeNull()
     expect(screen.getByTestId('pending-change-badge')).toBeTruthy()
     expect((screen.getByLabelText(/^Nome da campanha/) as HTMLInputElement).disabled).toBe(true)
+  })
+})
+
+/**
+ * Como no app (proteção registrada no `NavigationGuardProvider` da moldura), com `history.back()` falso que entrega o
+ * `popstate` na hora: o log mostra se a sentinela saiu antes do `router.replace` (ZC-59).
+ */
+function renderGuarded(campaign: CampaignDetailDto, editing = false) {
+  const log: string[] = []
+  mocks.replace.mockImplementation((href: string) => log.push(`replace ${href}`))
+  vi.spyOn(window.history, 'back').mockImplementation(() => {
+    log.push('back')
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <NavigationGuardProvider>
+        <CampaignWizard campaign={campaign} editing={editing} />
+      </NavigationGuardProvider>
+    </QueryClientProvider>,
+  )
+  return log
+}
+const sentinelBefore = (log: string[], replace: string) => {
+  expect(log.filter((entry) => entry === 'back')).toHaveLength(1)
+  expect(log.indexOf('back')).toBeLessThan(log.indexOf(replace))
+}
+
+describe('voltar depois de salvar (ZC-59): a sentinela sai antes do router.replace', { timeout: 15_000 }, () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('enviar a alteração para aprovação', async () => {
+    const log = renderGuarded(running(), true)
+    fireEvent.change(screen.getByLabelText(/^Nome da campanha/), { target: { value: 'Safra estendida' } })
+    await goToConfirm()
+    await waitFor(() => expect((screen.getByRole('button', { name: /Enviar alteração para aprovação/ }) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(screen.getByRole('button', { name: /Enviar alteração para aprovação/ }))
+    await waitFor(() => expect(log).toContain('replace /acme/campanhas/c1'))
+    sentinelBefore(log, 'replace /acme/campanhas/c1')
+  })
+
+  it('salvar a campanha em Aguardando aprovação volta para a revisão', async () => {
+    // Campanha completa (sem pendência que trave o Salvar): o número e o template dela existem.
+    const NUMBER = { id: 'abababababababababababab', wabaId: 'w1', titulo: 'Acme Vendas', verifiedName: 'Acme', displayPhoneNumber: '+55 41 4000-0000', ativo: true, situacao: 'conectada' }
+    const TEMPLATE = {
+      templateId: 'tpl-1', wabaId: 'w1', isGlobalWaba: false, name: 'oferta_safra', language: 'pt_BR', category: 'MARKETING', status: 'APPROVED', rejectedReason: null, qualityScore: 'GREEN',
+      header: null, body: { text: 'Olá!' }, footer: null, buttons: [], updatedAt: '2026-09-01T00:00:00Z', ownedByCompany: false, canEdit: false, canDelete: false, lockReason: 'external',
+    }
+    mocks.get.mockImplementation((url: string) => {
+      if (url.endsWith('/whatsapp-numbers')) return ok({ numbers: [NUMBER] })
+      if (url.endsWith('/campaigns/whatsapp-templates')) return ok({ registrationId: 'reg-1', isGlobalWaba: false, numero: 'Acme Vendas', templates: [TEMPLATE], lastSyncedAt: null, syncError: null })
+      return routeGet(url)
+    })
+    const base = running()
+    const awaiting = running({ status: 'aguardando_aprovacao', statusGravado: 'aguardando_aprovacao', modoEdicao: 'completo', podeEditar: true, submetidaPor: 'u1', input: { ...base.input, whatsappNumberId: NUMBER.id, periodo: { inicio: day(2), fim: day(30) }, agenda: { ...base.input.agenda, inicio: new Date(`${day(3)}T12:00:00Z`) } } })
+    mocks.patch.mockImplementation(() => ok({ ...awaiting, nome: 'Safra revisada', input: { ...awaiting.input, nome: 'Safra revisada' } }))
+    // Edição completa: o público estimado é pedido ao servidor (prévia).
+    mocks.post.mockImplementation(() => ok({ clientes: 3, contatos: 5, exclusoes: { foraFiliais: 0, foraFiltros: 0, semWhatsapp: 0, optOut: 0 } }))
+    const log = renderGuarded(awaiting, true)
+    fireEvent.change(screen.getByLabelText(/^Nome da campanha/), { target: { value: 'Safra revisada' } })
+    await waitFor(() => {
+      const save = screen.getByRole('button', { name: /Salvar alterações/ }) as HTMLButtonElement
+      expect([save.disabled, save.getAttribute('title')]).toEqual([false, null])
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Salvar alterações/ }))
+    await waitFor(() => expect(log).toContain('replace /acme/campanhas/c1'))
+    sentinelBefore(log, 'replace /acme/campanhas/c1')
   })
 })
 

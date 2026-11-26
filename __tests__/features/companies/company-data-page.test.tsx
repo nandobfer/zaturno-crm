@@ -71,7 +71,7 @@ describe('Cadastros › Empresa (ZC-17)', () => {
     expect(tabRouter.replace).toHaveBeenCalledWith('/orbita/empresa/dados')
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Dados gerais', 'Tema', 'Regionais', 'Filiais'])
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Filiais' }))
-    expect(tabRouter.push).toHaveBeenCalledWith('/orbita/empresa/filiais')
+    expect(tabRouter.replace).toHaveBeenCalledWith('/orbita/empresa/filiais')
     expect(visiblePanel()).toBe('uso de filiais' + 'filiais /orbita/company editável importável')
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Regionais' }))
     expect(visiblePanel()).toBe('regionais /orbita/company editável')

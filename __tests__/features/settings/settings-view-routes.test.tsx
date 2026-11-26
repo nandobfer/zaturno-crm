@@ -77,11 +77,12 @@ describe('Configurações — cada aba no caminho (ZC-27)', () => {
     expect(tabRouter.replace).not.toHaveBeenCalled()
   })
 
-  it('trocar de aba muda o caminho com entrada nova no histórico, sem remontar a tela', () => {
+  it('trocar de aba muda o caminho sem entrada nova no histórico (ZC-59), sem remontar a tela', () => {
     open(`${BASE}/fontes`)
     const header = screen.getByRole('heading', { name: 'Configurações' })
     fireEvent.click(screen.getByRole('tab', { name: /Ficha do cliente/ }))
-    expect(tabRouter.push).toHaveBeenCalledWith(`${BASE}/ficha`)
+    expect(tabRouter.replace).toHaveBeenCalledWith(`${BASE}/ficha`)
+    expect(tabRouter.push).not.toHaveBeenCalled()
     expect(screen.getByText('Aba Ficha')).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Configurações' })).toBe(header)
   })
