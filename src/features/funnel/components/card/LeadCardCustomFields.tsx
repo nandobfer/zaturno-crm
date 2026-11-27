@@ -1,12 +1,14 @@
 "use client"
 
 import { ChipBadges } from "@/components/crm/removable-chip"
+import { CustomFieldText } from "@/features/custom-fields/components/CustomFieldValueLink"
+import type { CustomFieldDto, CustomFieldValue } from "@/features/custom-fields/types"
 import { customFieldFullRow, customFieldOptions, formatCustomFieldValue } from "@/features/custom-fields/utils/format"
 import { cn } from "@/lib/utils"
 import type { LeadCardDto } from "../../types"
 import { useLeadCardDisplay } from "./lead-card-display"
 
-type CardFieldItem = { chave: string; rotulo: string; inteira: boolean } & ({ opcoes: string[]; text?: undefined } | { text: string; opcoes?: undefined })
+type CardFieldItem = { chave: string; rotulo: string; inteira: boolean; tipo: CustomFieldDto["tipo"]; value: CustomFieldValue | undefined } & ({ opcoes: string[]; text?: undefined } | { text: string; opcoes?: undefined })
 
 /**
  * Campos personalizados do cliente com o uso "Card do funil" (ZC-46), na ordem da tela de campos:
@@ -15,14 +17,15 @@ type CardFieldItem = { chave: string; rotulo: string; inteira: boolean } & ({ op
  * "X"), sem cortar o texto. Texto (URL, e-mail, observação) também ocupa a linha inteira e quebra as
  * linhas que precisar (ZC-56). Número, moeda, data e sim/não ficam na grade de 2 colunas, em uma linha,
  * com o valor completo no `title`. Quem ocupa a linha inteira é decidido só por `customFieldFullRow`; o
- * ramo de badges é escolhido por `customFieldOptions`.
+ * ramo de badges é escolhido por `customFieldOptions`. Texto cujo valor é um site vira link em nova guia
+ * (ZC-68), sem abrir a ficha nem arrastar o card.
  */
 export function LeadCardCustomFields({ card }: { card: LeadCardDto }) {
     const { fields } = useLeadCardDisplay()
     if (card.semCliente) return null
     const items = fields.flatMap((def): CardFieldItem[] => {
         const value = card.camposFunil?.[def.chave] ?? undefined
-        const base = { chave: def.chave, rotulo: def.rotulo, inteira: customFieldFullRow(def.tipo) }
+        const base = { chave: def.chave, rotulo: def.rotulo, inteira: customFieldFullRow(def.tipo), tipo: def.tipo, value }
         if (def.tipo === "lista" || def.tipo === "lista_multipla") {
             const opcoes = customFieldOptions(def, value)
             return opcoes ? [{ ...base, opcoes }] : []
@@ -49,7 +52,7 @@ export function LeadCardCustomFields({ card }: { card: LeadCardDto }) {
                             {item.rotulo}
                         </dt>
                         <dd className={cn("text-[11px] font-medium", item.inteira ? "whitespace-normal break-words" : "truncate")} title={item.text}>
-                            {item.text}
+                            <CustomFieldText def={item} value={item.value} text={item.text} className="break-all" />
                         </dd>
                     </div>
                 ),

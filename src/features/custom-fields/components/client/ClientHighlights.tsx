@@ -7,6 +7,7 @@ import { cn } from "@/lib/zaturno/utils"
 import type { CustomFieldValues } from "../../types"
 import { useActiveCustomFields } from "../../hooks/useCustomFields"
 import { customFieldHighlight, type CustomFieldHighlight } from "../../utils/format"
+import { CustomFieldValueLink } from "../CustomFieldValueLink"
 
 const STYLE: Record<CustomFieldHighlight["estilo"], string> = {
     selo: "border-primary/20 bg-primary/10 font-medium text-primary",
@@ -33,7 +34,13 @@ export function ClientHighlights({ campos }: { campos: CustomFieldValues }) {
                     <motion.li key={chave} variants={listItem} title={item!.rotulo} className={cn("inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs", STYLE[item!.estilo])}>
                         {Icon && <Icon className="h-3 w-3" aria-hidden />}
                         {item!.estilo === "selo" && <span className="sr-only">{item!.rotulo}: </span>}
-                        {item!.texto}
+                        {item!.link ? (
+                            <>
+                                {item!.rotulo}: <CustomFieldValueLink link={item!.link} className="break-all" />
+                            </>
+                        ) : (
+                            item!.texto
+                        )}
                     </motion.li>
                 )
             })}

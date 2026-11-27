@@ -240,6 +240,33 @@ describe("ficha: destaques e informações adicionais", () => {
         rerender(<ClientCustomFieldsSection campos={{}} lockedSource={null} />)
         expect(container.textContent).toBe("")
     })
+
+    const website = (destaque: boolean) => field({ id: "f9", chave: "website", rotulo: "Website", tipo: "texto", opcoes: [], preenchidoPor: "usuarios", colunaFonte: null, apresentacao: { destaque, tom: "neutro", tempoDecorrido: false } })
+    const obs = (destaque: boolean) => field({ id: "f10", chave: "obs", rotulo: "Observação", tipo: "texto", opcoes: [], preenchidoPor: "usuarios", colunaFonte: null, apresentacao: { destaque, tom: "neutro", tempoDecorrido: false } })
+
+    it("destaque de campo Texto com site: 'Rótulo: ' + link em nova guia; frase continua texto (ZC-68)", () => {
+        mocks.active.mockReturnValue({ data: [website(true), obs(true)] })
+        render(<ClientHighlights campos={{ website: "zaturno.com.br", obs: "Visita toda segunda" }} />)
+        const link = screen.getByRole("link", { name: /zaturno\.com\.br/ })
+        expect(link.getAttribute("href")).toBe("https://zaturno.com.br")
+        expect(link.getAttribute("target")).toBe("_blank")
+        expect(link.getAttribute("rel")).toContain("noopener")
+        expect(link.closest("li")!.textContent).toBe("Website: zaturno.com.br (abre em nova guia)")
+        expect(screen.getByText("Observação: Visita toda segunda")).toBeTruthy()
+        expect(screen.getAllByRole("link")).toHaveLength(1)
+    })
+
+    it("informações adicionais: site vira link com o valor gravado; vazio continua com o texto de vazio, sem link (ZC-68)", () => {
+        mocks.active.mockReturnValue({ data: [website(false), obs(false)] })
+        const { rerender } = render(<ClientCustomFieldsSection campos={{ website: "https://www.zaturno.com.br" }} lockedSource={null} />)
+        const link = screen.getByRole("link", { name: /https:\/\/www\.zaturno\.com\.br/ })
+        expect(link.getAttribute("href")).toBe("https://www.zaturno.com.br")
+        expect(link.getAttribute("target")).toBe("_blank")
+        expect(screen.getByText("—")).toBeTruthy()
+        rerender(<ClientCustomFieldsSection campos={{}} lockedSource={null} emptyLabel="Não informado" />)
+        expect(screen.queryByRole("link")).toBeNull()
+        expect(screen.getAllByText("Não informado")).toHaveLength(2)
+    })
 })
 
 describe("campo Moeda no formulário do cliente (#58)", () => {

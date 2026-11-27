@@ -3,6 +3,7 @@
 import { InterestFlames } from "@/components/crm/interest-flames"
 import { cn } from "@/lib/utils"
 import type { CustomFieldDto } from "@/features/custom-fields/types"
+import { CustomFieldText } from "@/features/custom-fields/components/CustomFieldValueLink"
 import { formatCustomFieldValue } from "@/features/custom-fields/utils/format"
 import { formatDocument } from "@/features/clients/utils/document"
 import { formatPhone } from "@/features/clients/utils/phone"
@@ -21,8 +22,15 @@ export function LeadTableCell({ row, column, fields }: { row: LeadRowDto; column
     const { labelOf, colorOf } = useFunnelBoard()
     if (isCustomColumn(column)) {
         const def = fields.find((field) => `campo:${field.chave}` === column)
-        const text = def ? formatCustomFieldValue(def, row.campos[def.chave] ?? undefined) : null
-        return text ? <span className="block truncate text-xs" title={text}>{text}</span> : <Empty />
+        const value = def ? (row.campos[def.chave] ?? undefined) : undefined
+        const text = def ? formatCustomFieldValue(def, value) : null
+        return def && text ? (
+            <span className="block truncate text-xs" title={text}>
+                <CustomFieldText def={def} value={value} text={text} />
+            </span>
+        ) : (
+            <Empty />
+        )
     }
     switch (column) {
         case "cliente":

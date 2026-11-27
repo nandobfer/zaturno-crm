@@ -2,12 +2,12 @@
 
 import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { framerMotionMock } from '../../helpers/framer-motion'
 
 vi.mock('framer-motion', () => framerMotionMock())
 
-import { LeadCardView } from '@/features/funnel/components/LeadCard'
+import { LeadCardView, type LeadCardActions } from '@/features/funnel/components/LeadCard'
 import { LeadCardDisplayProvider } from '@/features/funnel/components/card/lead-card-display'
 import type { FunnelCardFieldDto, LeadCardDto } from '@/features/funnel/types'
 
@@ -94,8 +94,9 @@ describe('card do kanban (ZC-46)', () => {
     const URL = 'https://octanesales.com.br/solucoes/inteligencia-comercial?utm_source=zaturno&utm_campaign=funil'
     renderCard(card({ camposFunil: { website: URL } }), [{ chave: 'website', rotulo: 'Website', tipo: 'texto', colunaFonte: null }])
     const block = screen.getByTestId('lead-card-fields')
-    const value = within(block).getByText(URL)
-    expect(value.tagName).toBe('DD')
+    // Site vira link (ZC-68); o `dd` em volta mantém a quebra e o title.
+    const value = within(block).getByRole('link').closest('dd')!
+    expect(value.textContent).toContain(URL)
     expect(value.getAttribute('title')).toBe(URL)
     expect(value.classList.contains('truncate')).toBe(false)
     expect(value.classList.contains('whitespace-normal')).toBe(true)
@@ -145,6 +146,55 @@ describe('card do kanban (ZC-46)', () => {
     cleanup()
     renderCard(card({ conversationId: null, ultimaMensagemEm: null, janelaExpiraEm: null }))
     expect(screen.queryByRole('img', { name: /Janela de 24 h/ })).toBeNull()
+  })
+
+  describe('campo Texto com site vira link (ZC-68)', () => {
+    const SITE: FunnelCardFieldDto[] = [
+      { chave: 'website', rotulo: 'Website', tipo: 'texto', colunaFonte: null },
+      { chave: 'obs', rotulo: 'Observação', tipo: 'texto', colunaFonte: null },
+      { chave: 'categoria', rotulo: 'Categoria', tipo: 'lista', colunaFonte: null },
+      ...FIELDS,
+    ]
+
+    it('abre em nova guia com o valor gravado como rótulo; frase, lista e número continuam sem link', () => {
+      renderCard(card({ camposFunil: { website: 'zaturno.com.br', obs: 'Prefere contato pela manhã', categoria: 'zaturno.com.br', frota: 12 } }), SITE)
+      const links = within(screen.getByTestId('lead-card-fields')).getAllByRole('link')
+      expect(links).toHaveLength(1)
+      expect(links[0]!.getAttribute('href')).toBe('https://zaturno.com.br')
+      expect(links[0]!.getAttribute('target')).toBe('_blank')
+      expect(links[0]!.getAttribute('rel')).toContain('noopener')
+      expect(links[0]!.getAttribute('draggable')).toBe('false')
+      expect(links[0]!.firstChild!.textContent).toBe('zaturno.com.br')
+      expect(screen.getByText('Prefere contato pela manhã').tagName).toBe('DD')
+    })
+
+    it('clicar, pressionar ou tocar no link não abre a ficha nem inicia o arraste do card', () => {
+      const onOpen = vi.fn()
+      const drag = { onMouseDown: vi.fn(), onPointerDown: vi.fn(), onTouchStart: vi.fn(), onKeyDown: vi.fn() }
+      const actions = { members: [], canAssign: false, canSelect: false, canMarkLost: false, selected: false, onToggleSelect: vi.fn(), onAssign: vi.fn(), onOpen, onOpenChat: vi.fn(), onMarkLost: vi.fn() } satisfies LeadCardActions
+      render(
+        <LeadCardDisplayProvider fields={SITE} now={NOW}>
+          <LeadCardView card={card({ camposFunil: { website: 'https://zaturno.com.br' } })} actions={actions} handleProps={drag} />
+        </LeadCardDisplayProvider>,
+      )
+      const link = screen.getByRole('link', { name: /zaturno\.com\.br/ })
+      fireEvent.mouseDown(link)
+      fireEvent.pointerDown(link)
+      fireEvent.touchStart(link)
+      fireEvent.keyDown(link, { key: 'Enter' })
+      fireEvent.click(link)
+      expect(onOpen).not.toHaveBeenCalled()
+      for (const handler of Object.values(drag)) expect(handler).not.toHaveBeenCalled()
+      // No resto do card os mesmos eventos continuam abrindo e arrastando.
+      const title = screen.getByText('Transportes Lima')
+      fireEvent.mouseDown(title)
+      fireEvent.pointerDown(title)
+      fireEvent.touchStart(title)
+      fireEvent.keyDown(title, { key: 'Enter' })
+      fireEvent.click(title)
+      expect(onOpen).toHaveBeenCalledTimes(2)
+      for (const handler of Object.values(drag)) expect(handler).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('campanha encerrada fica na linha da campanha', () => {

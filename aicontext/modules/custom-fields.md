@@ -28,7 +28,7 @@ da fonte (compras, crédito, frota), que são lidos na hora (`modules/data-sourc
 |---|---|
 | Constantes (tipos, limites, evento) | `src/features/custom-fields/constants.ts` |
 | Schemas (definição + gerador da validação dos valores) | `src/features/custom-fields/schemas.ts` |
-| Exibição dos valores | `src/features/custom-fields/utils/format.ts` |
+| Exibição dos valores | `src/features/custom-fields/utils/format.ts`; link no valor de Texto: `utils/link.ts` + `components/CustomFieldValueLink.tsx` |
 | Modelo | `src/lib/db/models/CustomField.ts` (`custom_fields`); valores em `Client.campos` |
 | Serviços | `src/features/custom-fields/services/{custom-field-service,custom-field-values}.ts` |
 | Rotas | `src/app/api/[slug]/settings/custom-fields/**`, `src/app/api/[slug]/clients/custom-fields` |
@@ -182,6 +182,37 @@ Na **lista de clientes** e na **lista de produtos** (`offers.md`; mesmo filtro, 
   `LeadCardDto.camposFunil` (ver `funnel.md`, "Card do kanban"). Lead sem cliente não lê campos. Independente
   do destaque da ficha (`apresentacao.destaque`).
 
+## Link no valor de campo Texto (ZC-68)
+
+Quando o valor de um campo personalizado de **cliente** do tipo **Texto** é um endereço de site, ele aparece
+como link que abre em **nova guia** (`target="_blank"`, `rel="noopener noreferrer"`), com o valor gravado como
+rótulo (nada é reescrito nem encurtado). Só exibição: o cadastro e a edição continuam com digitação livre, o
+valor é gravado como digitado e os clientes já cadastrados mostram o link sem reedição nem migração.
+
+- **Reconhecimento** (ponto único e puro: `customFieldLink(def, valor)` em `utils/link.ts`, `{ href, texto } | null`):
+  - só tipo `texto` com valor texto; número, moeda, data, sim/não, lista e lista múltipla nunca viram link;
+  - o valor é aparado; vazio, espaço interno, vírgula, ponto e vírgula, `@` (e-mail) ou mais de um `://` (mais
+    de um endereço) → texto;
+  - `http://`/`https://` (qualquer caixa) → o próprio valor; outro esquema (`javascript:`, `mailto:`, `ftp:`) →
+    texto; sem esquema → abre com `https://` (`host:porta`, como `zaturno.com.br:8080`, não é esquema);
+  - o host precisa ter ao menos dois rótulos, nenhum vazio nem com hífen na ponta, e final só de letras (2+):
+    `zaturno`, `www.`, `zaturno.` e `1.250` continuam texto;
+  - sem esquema e sem `www.`, o final precisa estar em `KNOWN_TLDS` (`constants.ts`: `br`, `com`, `net`, `org`,
+    `edu`, `gov`, `io`, `app`, `cloud`, `uk`, `de`, `es`…): `zaturno.com.br`, `mit.edu` e `bbc.co.uk` viram link e `joao.silva` continua texto. Com esquema ou `www.`,
+    qualquer final de letras vale.
+- **Onde aparece** (só onde o valor já aparecia; vazio continua "—"/"Não informado", sem link): card do funil
+  e visão Lista do funil (`funnel.md`), destaques da ficha (`ClientHighlights`: "Rótulo: " + link, pelo
+  `link` de `customFieldHighlight`), "Informações adicionais" (`ClientCustomFieldsSection`) e coluna da lista
+  de clientes (`ClientTable`).
+- **Clique**: o link (`CustomFieldValueLink`) interrompe `click`, `mousedown`, `pointerdown`, `touchstart` e
+  `keydown` (`stopRowEvents`), para não abrir a ficha nem arrastar o card. Na lista de clientes, a linha é em
+  camadas: um `<button>` ("Abrir ficha de {cliente}") cobre a linha, o conteúdo fica por cima com
+  `pointer-events-none` e só o link recebe o clique (`pointer-events-auto relative z-10`), fora do botão.
+- **Permissão**: campo com `permissao` segue a regra de sempre (o servidor não manda o valor a quem não pode
+  ver), então também não há link.
+- **Fora**: campos de produto e de contato, formulário de cadastro/edição (inclusive o valor travado da fonte),
+  exportação em planilha; e-mail e telefone não viram link; não há tipo "URL" nem interruptor por campo.
+
 ## Telas
 
 - **Configurações › "Ficha do cliente" › {fonte} › "Painéis do {fonte}"** (`SourcePanelToggles`, primeira seção da sub-aba):
@@ -249,6 +280,9 @@ Todas por `withCompanyRoute` (401 → 404 genérica → 403); campo de outra emp
 `__tests__/features/custom-fields/{schemas,custom-field-service,custom-field-values,custom-fields-ui}.test.ts(x)`,
 `__tests__/features/data-sources/source-custom-fields.test.ts` (motor dos campos da fonte), `__tests__/features/data-sources/{engines,inbound-api}.test.ts` (campos pela API de entrada e no status), `__tests__/app/api/clients-import.test.ts` e `__tests__/features/spreadsheet-import/template-download.test.ts` (planilha),
 `__tests__/features/custom-fields/filters.test.ts` (formato da URL e consulta no Mongo),
+`__tests__/features/custom-fields/link.test.ts` (reconhecimento do link, ZC-68; os cliques que não propagam em
+`__tests__/features/funnel/lead-card.test.tsx`, `__tests__/features/funnel/lead-table-cell-links.test.tsx` e
+`__tests__/features/clients/client-table-links.test.tsx`),
 `__tests__/features/funnel/{lead-card,lead-card-query}.test.ts(x)` (uso "Card do funil" no card),
 `__tests__/features/data-sources/{data-source-service,panels-service}.test.ts` e `__tests__/features/clients/client-source-panels.test.tsx` (painéis por empresa),
 `__tests__/app/api/clients.test.ts` (campos no cadastro, na edição e filtro/coluna da lista) e

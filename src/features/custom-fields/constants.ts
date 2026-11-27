@@ -95,5 +95,20 @@ export const CUSTOM_FIELD_LIMITS = {
     numeroMax: 999_999_999,
 } as const
 
+/**
+ * Finais de domínio aceitos quando o valor de um campo Texto vem sem `http(s)://` e sem `www.` (ZC-68):
+ * `zaturno.com.br` vira link, `joao.silva` continua texto. Com esquema ou `www.`, qualquer final de letras vale.
+ */
+export const KNOWN_TLDS: ReadonlySet<string> = new Set([
+    // Genéricos
+    ...["com", "net", "org", "edu", "gov", "mil", "int", "info", "biz", "pro", "name", "mobi"],
+    ...["io", "app", "dev", "ai", "tech", "cloud", "digital", "software", "systems", "network", "link", "tv", "cc", "me", "xyz"],
+    ...["shop", "store", "online", "site", "website", "club", "agency", "company", "group", "solutions", "services", "global", "blog", "news", "media"],
+    // Países
+    ...["br", "pt", "us", "ca", "mx", "ar", "cl", "uy", "py", "bo", "pe", "co", "ec", "ve"],
+    ...["eu", "uk", "de", "es", "fr", "it", "nl", "be", "ch", "at", "ie", "se", "no", "dk", "fi", "pl"],
+    ...["jp", "cn", "in", "au", "nz", "za", "ao", "mz"],
+])
+
 /** Evento de tempo real (canal `-all` da empresa): definições criadas, alteradas, arquivadas ou reordenadas. */
 export const CUSTOM_FIELDS_EVENT = "custom-fields-updated"
