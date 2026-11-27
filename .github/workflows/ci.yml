@@ -1,6 +1,6 @@
 name: CI
 
-# Suíte completa do Vitest em todo pull request e em todo push na main.
+# Suíte completa do Vitest e build da imagem Docker em todo pull request e em todo push na main.
 # Localmente, a IA roda só os testes afetados pela mudança (AGENTS.md, seção 6).
 on:
   push:
@@ -45,3 +45,63 @@ jobs:
 
       - name: Rodar a suíte Vitest
         run: pnpm test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
+  # Build do estágio runner do Dockerfile (ZC-60): o erro de imagem aparece no PR, não no deploy. Sem filtro de
+  # caminho nem continue-on-error — falha de infraestrutura também deixa o job vermelho.
+  imagem:
+    name: Imagem Docker (runner)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    concurrency:
+      group: ci-${{ github.workflow }}-${{ github.ref }}-imagem
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Configurar Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Buildar a imagem
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: runner
+          push: false
+          load: true
+          tags: zaturno-crm:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            NEXT_PUBLIC_APP_URL=https://ci.zaturno.invalid
+            NEXT_PUBLIC_PUSHER_KEY=ci
+            NEXT_PUBLIC_PUSHER_CLUSTER=ci
+            NEXT_PUBLIC_PUSHER_URL=https://ci.zaturno.invalid
+
+      # A camada do RUN pode vir do cache; aqui a verificação roda de novo, sempre, na imagem pronta.
+      - name: Gerar o PDF de verificação na imagem
+        run: |
+          out="$(docker run --rm --entrypoint node zaturno-crm:ci scripts/check-pdf-render.mjs)"
+          echo "$out"
+          grep -q '\[build\] PDF de verificação gerado (' <<< "$out"
+          grep -q '\[build\] PDF de verificação gerado pelo @react-pdf/renderer' <<< "$out"
+
+      # Prova negativa: sem as fontes padrão do pdfkit a verificação precisa falhar — e pela falta das fontes. A remoção
+      # tem falha própria (sem a linha "status=" o passo falha); o código e a mensagem do script são conferidos.
+      - name: Verificação falha sem as fontes do pdfkit
+        run: |
+          out="$(docker run --rm --entrypoint sh zaturno-crm:ci -c '
+            set -e
+            fonts="$(ls -d node_modules/.pnpm/pdfkit@*/node_modules/pdfkit/js/standard-fonts)"
+            rm -rf "$fonts"
+            test ! -e "$fonts"
+            echo "removido: $fonts"
+            set +e
+            node scripts/check-pdf-render.mjs 2>&1
+            echo "status=$?"
+          ')"
+          echo "$out"
+          grep -q '^removido: ' <<< "$out"
+          grep -qx 'status=1' <<< "$out"
+          grep -q 'ausentes' <<< "$out"
+          grep -q 'js/standard-fonts/Helvetica.cjs' <<< "$out"
