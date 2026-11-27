@@ -500,10 +500,21 @@ Derivado na leitura (alterar o plano recalcula tudo; o custo de tabela gravado n
   (`garimpeiro`), **Agente Classificador** (`classificador*`), **Resumo** (`summary`), **Transcrição**
   (`transcription`) e **Outros usos** (feature desconhecida). O JEV conta na feature que fez a chamada. Por agente:
   tabela, efetivo e economia (US$ e R$), chamadas, falhas e as médias por chamada, por dia corrido e por dia com uso.
-- Filtros na URL: período (`usageFrom`/`usageTo`, padrão último mês) e `agente` (padrão "todos" omitido). Estados:
-  carregando, vazio, erro com "Tentar novamente" e período inválido (casca `UsagePanel`).
-- API: `GET /api/ai/costs?from&to&agent` (sessão + `integrations.ai.view`, rota interna, fora do OpenAPI; 400
-  período ou agente inválidos). Dado global da integração (todas as empresas).
+- Filtros na URL: período (`usageFrom`/`usageTo`, padrão último mês), `agente` (padrão "todos" omitido) e
+  **`empresa`** (`<id>` ou `sem-empresa`; padrão "Todas as empresas" omitido; valor inválido é ignorado). O filtro
+  Empresa é uma seleção com busca (`Combobox`, limpável) cujas opções vêm da própria resposta (`companyOptions`): as
+  empresas com uso no período e no agente escolhidos — ignorando o próprio filtro de empresa, para a lista não
+  encolher —, em ordem alfabética, com "Sem empresa" (chamadas sem `companyId`) por último; a empresa filtrada
+  sempre aparece (sem cadastro, "Empresa removida"). Assim quem só tem `integrations.ai.view` (sem `companies.view`)
+  também filtra. Clicar numa linha da divisão **Empresa** aplica o filtro (de novo, tira), com a linha destacada.
+  Com a empresa filtrada, totais, agentes, gráfico e divisão são só dela, e o efetivo é a **parte da empresa** no
+  rateio: o total diário da assinatura e o esgotamento dos créditos são lidos da chave inteira (`billing-context`),
+  nunca do recorte; a ociosidade continua fora de qualquer empresa. Estados: carregando, vazio ("Selecione outro
+  período, agente ou empresa"), erro com "Tentar novamente" e período inválido (casca `UsagePanel`).
+- API: `GET /api/ai/costs?from&to&agent&company` (sessão + `integrations.ai.view`, rota interna, fora do OpenAPI;
+  `company` = id de 24 hex ou `none`; 400 período, agente ou "Empresa inválida"). Dado global da integração (todas
+  as empresas, ou uma). A resposta traz `companyOptions` (`{ value, label }[]`), calculadas por um `$group` por
+  `companyId` em paralelo com a agregação das células (`companyOptionsOf`).
 - Tempo real (`useAiCosts`): no canal `private-integration-ai`, `ai-usage-recorded`, `ai-billing-updated` (`{ kind:
   "fx" | "subscription-days" }`) e `ai-provider-keys-updated` releem o painel — no máximo uma vez a cada 5 s — e ao
   (re)assinar o canal.

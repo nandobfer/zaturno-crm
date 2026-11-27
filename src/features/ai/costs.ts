@@ -49,11 +49,28 @@ export function isAiCostAgentId(value: string): value is AiCostAgentId {
     return (AI_COST_AGENT_IDS as readonly string[]).includes(value)
 }
 
-/** Filtros do painel (período compartilhado com as abas Consumo + agente). */
+/** Valor do filtro de empresa para as chamadas sem `companyId` (assistente fora de empresa, rotinas globais). */
+export const AI_COSTS_NO_COMPANY = "none"
+
+/** Empresa do filtro: id (24 hex) ou `none` (sem empresa). */
+export const aiCostsCompanySchema = z.union([z.literal(AI_COSTS_NO_COMPANY), z.string().regex(/^[a-f0-9]{24}$/i, "Empresa inválida")], { error: "Empresa inválida" })
+
+/**
+ * Forma do `$match` da empresa: sem empresa = todas, `none` = só as chamadas sem `companyId`, id = a empresa
+ * (`toId` converte o id para o tipo do banco, no servidor).
+ */
+export function aiCostCompanyMatch<T>(company: string | undefined, toId: (id: string) => T): Record<string, unknown> {
+    if (!company) return {}
+    if (company === AI_COSTS_NO_COMPANY) return { companyId: null }
+    return { companyId: toId(company) }
+}
+
+/** Filtros do painel (período compartilhado com as abas Consumo + agente + empresa). */
 export const aiCostsQuerySchema = z
     .object({
         ...usageRangeFields,
         agent: z.enum(AI_COST_AGENT_IDS, { error: "Agente inválido" }).optional(),
+        company: aiCostsCompanySchema.optional(),
     })
     .superRefine(refineUsageRange)
 export type AiCostsQuery = z.infer<typeof aiCostsQuerySchema>
@@ -118,6 +135,16 @@ export interface AiCostSummaryDto {
     days: AiCostDayDto[]
     calendarDays: number
     breakdown: { providers: AiCostRowDto[]; models: AiCostRowDto[]; plans: AiCostRowDto[]; companies: AiCostRowDto[] }
+    /**
+     * Opções do filtro de empresa: as empresas com uso no período e agente (ignorando o próprio filtro de empresa),
+     * em ordem alfabética, com "Sem empresa" (`none`) por último quando houver; a empresa filtrada sempre entra.
+     */
+    companyOptions: AiCostCompanyOptionDto[]
+}
+
+export interface AiCostCompanyOptionDto {
+    value: string
+    label: string
 }
 
 /** Média de um valor por um divisor (desconhecido ou divisor zero = `null`). */

@@ -31,6 +31,22 @@ describe('GET /api/ai/costs', () => {
     expect((await res.json()).data.calendarDays).toBe(0)
   })
 
+  it('repassa o filtro de empresa (id ou none)', async () => {
+    mocks.getAuthContext.mockResolvedValue(caller(['integrations.ai.view']))
+    expect((await GET(request(`?company=${'a'.repeat(24)}`), empty)).status).toBe(200)
+    expect(mocks.computeAiCosts).toHaveBeenLastCalledWith({ company: 'a'.repeat(24) })
+    expect((await GET(request('?company=none&agent=assistente'), empty)).status).toBe(200)
+    expect(mocks.computeAiCosts).toHaveBeenLastCalledWith({ company: 'none', agent: 'assistente' })
+  })
+
+  it('empresa inválida responde 400 "Empresa inválida" sem consultar', async () => {
+    mocks.getAuthContext.mockResolvedValue(caller(['integrations.ai.view']))
+    const res = await GET(request('?company=abc'), empty)
+    expect(res.status).toBe(400)
+    expect(JSON.stringify(await res.json())).toContain('Empresa inválida')
+    expect(mocks.computeAiCosts).not.toHaveBeenCalled()
+  })
+
   it('sem integrations.ai.view responde 403 sem consultar', async () => {
     mocks.getAuthContext.mockResolvedValue(caller(['integrations.view']))
     expect((await GET(request(), empty)).status).toBe(403)
