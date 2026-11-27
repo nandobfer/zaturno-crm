@@ -1,6 +1,6 @@
 {
   "name": "zaturno-crm",
-  "version": "0.119.0",
+  "version": "0.120.0",
   "private": true,
   "packageManager": "pnpm@11.8.0",
   "scripts": {
