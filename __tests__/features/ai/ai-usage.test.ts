@@ -5,11 +5,16 @@ const COMPANY_ID = vi.hoisted(() => 'aaaaaaaaaaaaaaaaaaaaaaaa')
 const mocks = vi.hoisted(() => ({
   getAuthContext: vi.fn(),
   aggregate: vi.fn(),
-  stored: vi.fn(async () => ({ apiKeys: [{ id: 'key_aaaaaaaaaaaaaaaaaa' }, { id: 'key_bbbbbbbbbbbbbbbbbb' }] })),
+  stored: vi.fn(async () => ({ apiKeys: [{ id: 'key_aaaaaaaaaaaaaaaaaa', name: 'Conta A' }, { id: 'key_bbbbbbbbbbbbbbbbbb', name: 'Conta B' }] })) as ReturnType<typeof vi.fn>,
+  providerCosts: vi.fn(),
+  notices: vi.fn(async () => new Map<string, string[]>()),
 }))
 
 vi.mock('@/lib/auth/server', () => ({ getAuthContext: mocks.getAuthContext }))
-vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
+vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() }, loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
+// Custos (ZC-63): a agregação única tem teste próprio (usage-costs); aqui só a costura com a aba Consumo.
+vi.mock('@/features/ai-billing/server/usage-costs', () => ({ computeProviderCosts: mocks.providerCosts }))
+vi.mock('@/features/ai-billing/server/key-notices', () => ({ keyBillingNotices: mocks.notices }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('@/lib/db/models/AiUsageLog', () => ({ AiUsageLog: { aggregate: mocks.aggregate } }))
 vi.mock('@/lib/integrations/store', () => ({ loadStoredIntegration: mocks.stored }))
@@ -44,8 +49,11 @@ const group = (id: string | null, patch: Partial<AiUsageRawGroup> = {}): AiUsage
   ...patch,
 })
 
+const totals = (listUsd: number | null, effectiveUsd: number | null) => ({ listUsd, listBrl: listUsd === null ? null : listUsd * 5, effectiveUsd, effectiveBrl: effectiveUsd === null ? null : effectiveUsd * 5, savingsUsd: listUsd !== null && effectiveUsd !== null ? listUsd - effectiveUsd : null, savingsBrl: null, partial: false, brlPartial: false, missingPrices: [], estimated: false, notices: [] })
+
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.providerCosts.mockResolvedValue({ total: totals(null, null), features: new Map(), companies: new Map() })
 })
 
 describe('summarizeAiUsage', () => {
@@ -147,6 +155,34 @@ describe('GET /api/ai/providers/{provider}/usage', () => {
     expect((mocks.aggregate.mock.calls[2]![0] as Pipeline)[0].$match.apiKeyId).toBeNull()
     await GET(request('openai', '?key=removed'), params('openai'))
     expect((mocks.aggregate.mock.calls[3]![0] as Pipeline)[0].$match.apiKeyId).toEqual({ $nin: [null, 'key_aaaaaaaaaaaaaaaaaa', 'key_bbbbbbbbbbbbbbbbbb'] })
+  })
+
+  it('ZC-63: custo de tabela e efetivo no total, por uso e por empresa (mesma agregação do painel), com o resumo do plano da chave filtrada', async () => {
+    mocks.getAuthContext.mockResolvedValue(caller(['integrations.ai.view']))
+    mocks.aggregate.mockResolvedValue([{ features: [group('sales-agent')], companies: [group(COMPANY_ID), group(null)] }])
+    mocks.providerCosts.mockResolvedValue({ total: totals(2, 0.5), features: new Map([['sales-agent', totals(2, 0.5)]]), companies: new Map([[COMPANY_ID, totals(1.5, 0.4)], [null, totals(0.5, 0.1)]]) })
+    mocks.stored.mockResolvedValue({ apiKeys: [{ id: 'key_aaaaaaaaaaaaaaaaaa', name: 'Conta A', billing: { mode: 'subscription', amount: 10, currency: 'USD', renewalDay: 5, iofPercent: null } }] })
+    mocks.notices.mockResolvedValue(new Map([['key_aaaaaaaaaaaaaaaaaa', ['Ciclo atual (desde 05/11): …']]]))
+    const res = await GET(request('openai', '?key=key_aaaaaaaaaaaaaaaaaa'), params('openai'))
+    expect(res.status).toBe(200)
+    const { data } = await res.json()
+    expect(mocks.providerCosts).toHaveBeenCalledWith(expect.objectContaining({ provider: 'openai', key: 'key_aaaaaaaaaaaaaaaaaa' }))
+    expect(data.total.cost).toMatchObject({ listUsd: 2, effectiveUsd: 0.5, savingsUsd: 1.5 })
+    expect(data.features[0].cost).toMatchObject({ listUsd: 2 })
+    expect(data.companies.map((row: { cost: { listUsd: number } }) => row.cost.listUsd)).toEqual([1.5, 0.5])
+    expect(data.plan).toEqual({ keyName: 'Conta A', summary: expect.stringContaining('Assinatura'), notices: ['Ciclo atual (desde 05/11): …'] })
+  })
+
+  it('ZC-63: falha na agregação de custos só tira os custos da aba (nunca derruba o consumo)', async () => {
+    mocks.getAuthContext.mockResolvedValue(caller(['integrations.ai.view']))
+    mocks.aggregate.mockResolvedValue([{ features: [group('sales-agent')], companies: [] }])
+    mocks.providerCosts.mockRejectedValue(new Error('mongo fora'))
+    const res = await GET(request('gemini'), params('gemini'))
+    expect(res.status).toBe(200)
+    const { data } = await res.json()
+    expect(data.total.requests).toBe(2)
+    expect(data.total.cost).toBeNull()
+    expect(data.plan).toBeNull()
   })
 
   it('chave fora do padrão é recusada sem consultar (sem modo permissivo)', async () => {

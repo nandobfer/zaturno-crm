@@ -61,7 +61,7 @@ export interface IntegrationConfigMap {
     ai_openai: { baseUrl?: string; apiKey?: string }
     ai_anthropic: { apiKey?: string }
     ai_opencode_go: { apiKey?: string }
-    ai_deepseek: { apiKey?: string }
+    ai_deepseek: { offPeakHolidays?: string; apiKey?: string }
     ai_command_code: { apiKey?: string }
     ai_vercel_gateway: { apiKey?: string }
     ai_jev: { apiKey?: string }
@@ -84,6 +84,8 @@ export interface IntegrationConfigMap {
         webhookSecretProducao?: string
         webhookSecretAnteriorProducao?: string
     }
+    fx_ptax: { baseUrl: string }
+    models_dev: { apiUrl: string }
 }
 
 export type SecretSource = "db" | "env" | "none"

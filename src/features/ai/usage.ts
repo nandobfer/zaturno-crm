@@ -1,5 +1,7 @@
 import { z } from "zod"
 import { formatUsageCount, refineUsageRange, usageRangeFields, usageRangeQuery } from "@/features/integrations/usage-range"
+import { ASSISTANT_TITLE_USAGE } from "@/features/assistant/constants"
+import type { AiCostTotalsDto } from "./costs"
 import { AI_FEATURE_LABELS } from "./constants"
 import { USAGE_KEY_PATTERN } from "./usage-key-filter"
 
@@ -25,6 +27,11 @@ export interface AiUsageMetrics {
     /** Registros sem tokens totais / sem custo (totais parciais). */
     missingTokenRequests: number
     missingCostRequests: number
+    /**
+     * Custo de tabela e custo efetivo em US$ e R$ (ZC-63), da mesma agregação do painel "Custos por agente";
+     * `null` = sem chamadas com custo no grupo.
+     */
+    cost: AiCostTotalsDto | null
 }
 
 export interface AiUsageRow extends AiUsageMetrics {
@@ -39,12 +46,19 @@ export interface AiUsageSummary {
     features: AiUsageRow[]
     /** Consumo por empresa, do que mais chamou para o que menos chamou. */
     companies: AiUsageRow[]
+    /** Resumo do plano de cobrança da chave filtrada (ZC-63): modalidade e avisos (rateio, ociosidade, créditos). */
+    plan: { keyName: string; summary: string; notices: string[] } | null
+}
+
+/** Usos gravados no consumo que não são uma configuração própria (ex.: o título da conversa do assistente). */
+export const AI_USAGE_EXTRA_LABELS: Record<string, string> = {
+    [ASSISTANT_TITLE_USAGE]: `${AI_FEATURE_LABELS.assistant} · Título da conversa`,
 }
 
 /** Nome do uso de IA gravado em `ai_usage_logs.feature` (id desconhecido aparece como está). */
 export function aiUsageFeatureLabel(feature: string | null): string {
     if (!feature) return "Desconhecido"
-    return (AI_FEATURE_LABELS as Record<string, string>)[feature] ?? feature
+    return (AI_FEATURE_LABELS as Record<string, string>)[feature] ?? AI_USAGE_EXTRA_LABELS[feature] ?? feature
 }
 
 /** Datas do calendário são locais; a API recebe instantes ISO, incluindo o dia final inteiro. */

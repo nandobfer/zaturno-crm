@@ -14,6 +14,7 @@ import { testMeta } from "@/features/whatsapp/meta/tester"
 import { testEvolution } from "@/features/whatsapp/evolution/server/tester"
 import { testEngramind } from "@/features/engramind/server/tester"
 import { testPayments } from "@/features/billing/services/payments-tester"
+import { testFxPtax, testModelsDev } from "@/features/ai-billing/server/testers"
 import { describeFetchError, fail, stepSignal, warnResult, type IntegrationTester } from "./types"
 
 // ---------------------------------------------------------------------------
@@ -279,5 +280,7 @@ export const INTEGRATION_TESTERS: Record<IntegrationId, IntegrationTester> = {
     landing: testLanding,
     guides: testGuides,
     pagamentos: testPayments,
+    fx_ptax: testFxPtax,
+    models_dev: testModelsDev,
     ...AI_TESTERS,
 }

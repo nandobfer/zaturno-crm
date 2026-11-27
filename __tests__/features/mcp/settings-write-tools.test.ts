@@ -155,6 +155,7 @@ const EXPECTED: Array<[name: string, risco: string, permissoes: string, rota: st
   ['classificador_afinidade_excluir', 'destructive', 'classificador.configure', 'DELETE /[slug]/settings/classificador/affinities/[id]'],
   ['agente_assistente_config_ler', 'read', 'integrations.ai.view', 'custom'],
   ['agente_assistente_config_salvar', 'write', 'integrations.ai.edit', 'custom'],
+  ['ia_custos_por_agente', 'read', 'integrations.ai.view', 'custom'],
 ]
 
 const NEW_TOOLS: McpToolDef[] = [...configuracoesEdicaoTools, ...agentesTools]

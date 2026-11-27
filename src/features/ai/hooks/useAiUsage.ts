@@ -9,6 +9,8 @@ import { integrationChannel } from "@/lib/pusher/channel-names"
 import { getAiProvider, type AiProviderId } from "@/lib/ai/providers"
 import { AI_USAGE_RECORDED_EVENT, type AiUsageRecordedPayload } from "@/lib/ai/usage-events"
 import { unwrapApi } from "@/features/clients/hooks/useClients"
+import { AI_BILLING_UPDATED_EVENT } from "@/features/ai-billing/schemas"
+import { AI_PROVIDER_KEYS_UPDATED_EVENT } from "../api-keys"
 import type { AiUsageQuery, AiUsageSummary } from "../usage"
 import { aiKeys } from "./useAi"
 
@@ -28,11 +30,19 @@ export function useAiUsage(provider: AiProviderId, query: AiUsageQuery | null) {
             if (payload?.provider === provider) refresh()
         }
         channel.bind(AI_USAGE_RECORDED_EVENT, onRecorded)
+        // Plano de cobrança alterado (custo efetivo recalculado) e PTAX/uso das assinaturas gravados (ZC-63).
+        channel.bind(AI_PROVIDER_KEYS_UPDATED_EVENT, onRecorded)
         channel.bind("pusher:subscription_succeeded", refresh)
+        const aiName = integrationChannel("ai")
+        const aiChannel = acquireChannel(aiName)
+        aiChannel.bind(AI_BILLING_UPDATED_EVENT, refresh)
         return () => {
             channel.unbind(AI_USAGE_RECORDED_EVENT, onRecorded)
+            channel.unbind(AI_PROVIDER_KEYS_UPDATED_EVENT, onRecorded)
             channel.unbind("pusher:subscription_succeeded", refresh)
+            aiChannel.unbind(AI_BILLING_UPDATED_EVENT, refresh)
             releaseChannel(name)
+            releaseChannel(aiName)
         }
     }, [provider, queryClient])
 

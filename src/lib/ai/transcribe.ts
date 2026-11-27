@@ -4,6 +4,8 @@ import { classifyAiFailure, runWithAiFallback, type AiAttempt, type AiFailureKin
 import { generateAi } from "./generate"
 import { keysExhaustedFrom } from "./key-rotation"
 import { getAiProvider, isAiDedicatedTranscriptionProviderId, supportsTranscriptionMode, type AiProviderId, type AiTranscriptionMode } from "./providers"
+import { missingCost } from "./pricing/compute"
+import { TRANSCRIPTION_NO_PRICE_REASON } from "./pricing/types"
 import { recordAiUsage } from "./usage"
 
 /**
@@ -94,7 +96,20 @@ async function transcribeOnce(request: AiTranscribeRequest, choice: AiTranscript
             maxRetries: 0,
         })
         const durationMs = Date.now() - startedAt
-        await recordAiUsage({ feature: request.usage.feature, companyId: request.usage.companyId, provider: choice.provider, model: choice.model, apiKeyId: model.apiKeyId, fallback: isFallback, ok: true, error: null, durationMs })
+        // Transcrição dedicada: nenhuma fonte de preço (models.dev, catálogos) traz o preço desses modelos (ZC-63).
+        await recordAiUsage({
+            feature: request.usage.feature,
+            companyId: request.usage.companyId,
+            provider: choice.provider,
+            model: choice.model,
+            apiKeyId: model.apiKeyId,
+            fallback: isFallback,
+            ok: true,
+            error: null,
+            durationMs,
+            startedAt: new Date(startedAt),
+            listCost: missingCost(TRANSCRIPTION_NO_PRICE_REASON),
+        })
         return { ok: true, value: result.text.trim(), durationMs }
     } catch (error) {
         const durationMs = Date.now() - startedAt
@@ -102,7 +117,7 @@ async function transcribeOnce(request: AiTranscribeRequest, choice: AiTranscript
         log.warn({ provider: choice.provider, model: choice.model, fallback: isFallback, err: error instanceof Error ? error.message : String(error) }, "[ai] Falha na transcrição")
         const exhausted = keysExhaustedFrom(error)
         const apiKeyId = exhausted ? exhausted.lastKeyId : (prepared?.apiKeyId ?? null)
-        await recordAiUsage({ feature: request.usage.feature, companyId: request.usage.companyId, provider: choice.provider, model: choice.model, apiKeyId, fallback: isFallback, ok: false, error: message, durationMs })
+        await recordAiUsage({ feature: request.usage.feature, companyId: request.usage.companyId, provider: choice.provider, model: choice.model, apiKeyId, fallback: isFallback, ok: false, error: message, durationMs, startedAt: new Date(startedAt) })
         return { ok: false, error: message, failure: classifyAiFailure(error), durationMs }
     }
 }

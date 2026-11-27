@@ -30,7 +30,7 @@ export const AI_FEATURE_LABELS: Record<AiFeatureId, string> = {
 export const AI_PATH = "/administracao/integracoes/ai"
 
 /** Abas da página "Inteligência artificial". `provedores` (a primeira) é a padrão (omitida da URL). */
-export const AI_TABS = ["provedores", "agente-vendedor", "agente-classificador", "agente-garimpeiro", "assistente", "resumo", "transcricao", "leitura-documentos"] as const
+export const AI_TABS = ["provedores", "custos", "agente-vendedor", "agente-classificador", "agente-garimpeiro", "assistente", "resumo", "transcricao", "leitura-documentos"] as const
 export type AiTab = (typeof AI_TABS)[number]
 
 /**
@@ -138,6 +138,7 @@ export const JEV_FIXED_DECISIONS = [
 /** Rótulo de cada aba da página "Inteligência artificial" (o mesmo do menu da tela). */
 export const AI_TAB_LABELS: Record<AiTab, string> = {
     provedores: "Provedores",
+    custos: "Custos por agente",
     "agente-vendedor": SALES_AGENT_NAME,
     "agente-classificador": "Agente Classificador",
     "agente-garimpeiro": "Agente Garimpeiro",

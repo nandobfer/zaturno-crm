@@ -18,6 +18,8 @@ import {
     ALERTS_JOB_ID,
     WHATSAPP_WEB_HISTORY_JOB_ID,
     GARIMPEIRO_JOB_ID,
+    FX_PTAX_JOB_ID,
+    AI_SUBSCRIPTION_DAYS_JOB_ID,
     type CronJobConfig,
 } from "@/lib/integrations/catalog"
 import { getIntegrationConfig, getInternalBaseUrl } from "@/lib/integrations/config"
@@ -382,6 +384,14 @@ export function registerBuiltInJobs(): void {
     registerInternalJob(PAYMENTS_JOB_ID, async () => {
         const { describeRoutineSummary, runBillingRoutine } = await import("@/features/billing/services/billing-routine")
         return describeRoutineSummary(await runBillingRoutine())
+    })
+    registerInternalJob(FX_PTAX_JOB_ID, async () => {
+        const { runFxPtaxRoutine } = await import("@/features/ai-billing/server/fx")
+        return runFxPtaxRoutine()
+    })
+    registerInternalJob(AI_SUBSCRIPTION_DAYS_JOB_ID, async () => {
+        const { runSubscriptionDaysRoutine } = await import("@/features/ai-billing/server/subscription-days")
+        return runSubscriptionDaysRoutine()
     })
 }
 

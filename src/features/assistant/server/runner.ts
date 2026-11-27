@@ -5,6 +5,8 @@ import { DomainError } from "@/lib/auth/company-route"
 import { getAuthContext, findActiveCompanyBySlug } from "@/lib/auth/server"
 import { runWithAgentPrincipal } from "@/lib/auth/token-principal-store"
 import { recordAiUsage } from "@/lib/ai/usage"
+import { callCostFields } from "@/lib/ai/pricing/record"
+import type { StepLike } from "@/lib/ai/pricing/call"
 import { getAiProvider } from "@/lib/ai/providers"
 import { classifyAiFailure, sameModelChoice, type AiModelChoice } from "@/lib/ai/fallback"
 import { loggerFor } from "@/lib/logger"
@@ -289,6 +291,7 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
             let emitted = false
             let failed: unknown = null
             let costUsd: number | null = null
+            let steps: StepLike[] | null = null
             usedModel = choice
             const attemptStart = Date.now()
             const { prepareLanguageModel } = await import("@/lib/ai/provider-clients")
@@ -351,7 +354,9 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
                     if (!failed && !aborted) {
                         responseMessages = (await result.responseMessages) as unknown[]
                         // Custo real informado pelo provedor (Vercel AI Gateway), somado das etapas; sem custo, fica `null`.
-                        if (prepared?.readCost) costUsd = prepared.readCost({ steps: await Promise.resolve(result.steps).catch(() => undefined) })
+                        const resolvedSteps = await Promise.resolve(result.steps).catch(() => undefined)
+                        steps = resolvedSteps ? [...resolvedSteps] : null
+                        if (prepared?.readCost) costUsd = prepared.readCost({ steps: resolvedSteps })
                     }
                 })()
                 // Parar/tempo-limite: fecha o turno depois de uma folga, mesmo que o provedor ignore o abort.
@@ -365,6 +370,8 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
             }
             const durationMs = Date.now() - attemptStart
             const failureKind = failed ? classifyAiFailure(failed, stop) : null
+            // Custo de tabela (por etapa) e o informado pelo Go, lidos agora; tentativa sem tokens não tem custo.
+            const cost = steps || usage ? await callCostFields({ provider: choice.provider, model: choice.model, startedAt: new Date(attemptStart), steps, totalUsage: usage, goCost: prepared?.readBilling?.() ?? null }) : null
             await recordAiUsage({
                 feature: ASSISTANT_FEATURE,
                 companyId: identity.companyId,
@@ -376,7 +383,9 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
                 error: failed ? "Falha do provedor de IA" : null,
                 durationMs,
                 costUsd,
+                startedAt: new Date(attemptStart),
                 ...(usage ? { usage } : {}),
+                ...(cost ?? {}),
             })
             if (failed) log.warn({ sessionId: identity.sessionId, provider: choice.provider, model: choice.model, err: failed instanceof Error ? failed.message : String(failed) }, "[assistant] falha no turno")
             // Reserva: só falha do provedor, antes de qualquer texto ou ferramenta.

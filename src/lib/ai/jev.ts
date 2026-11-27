@@ -6,6 +6,7 @@ import { classifyAiFailure, runWithAiFallback } from "./fallback"
 import type { JevAnswer, JevQuestion } from "./jev-decisions"
 import { keysExhaustedFrom } from "./key-rotation"
 import type { AiModelDto } from "./providers"
+import { callCostFields } from "./pricing/record"
 import { recordAiUsage } from "./usage"
 
 /**
@@ -160,17 +161,23 @@ async function askJevOnce(input: JevSystemOneInput, model: string, isFallback: b
         failure = error instanceof AiProviderError ? error.message : describeAiError(error)
         throw error instanceof AiProviderError ? error : new AiProviderError(failure)
     } finally {
+        const usage = { inputTokens: body?.usage?.input_tokens ?? null, outputTokens: body?.usage?.output_tokens ?? null }
+        const respondedModel = body?.model || model
+        // Tarifa do JEV como custo de tabela (ZC-63); sem tokens informados, a chamada fica sem custo.
+        const cost = usage.inputTokens !== null || usage.outputTokens !== null ? await callCostFields({ provider: "jev", model: respondedModel, startedAt: new Date(startedAt), totalUsage: usage }) : null
         await recordAiUsage({
             feature: input.usage.feature,
             companyId: input.usage.companyId,
             provider: "jev",
-            model: body?.model || model,
+            model: respondedModel,
             apiKeyId,
             fallback: isFallback,
             ok: failure === null,
             error: failure,
             durationMs: Date.now() - startedAt,
-            usage: { inputTokens: body?.usage?.input_tokens ?? null, outputTokens: body?.usage?.output_tokens ?? null },
+            usage,
+            startedAt: new Date(startedAt),
+            ...(cost ?? {}),
         })
     }
 }

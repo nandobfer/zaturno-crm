@@ -40,6 +40,7 @@ const WHATSAPP_COSTS = "/{empresa}/configuracoes/whatsapp/custos"
 const WHATSAPP_WEB = "/{empresa}/configuracoes/whatsapp/web"
 const CLIENTS = "/{empresa}/clientes"
 const GARIMPEIRO = "/{empresa}/configuracoes/garimpeiro"
+const AI_COSTS = "/administracao/integracoes/ai/custos"
 
 export function menuItemGuideId(href: string): string {
     return `menu.item.${href.replace(/^\//, "").replaceAll("/", "-")}`
@@ -135,6 +136,12 @@ export const GUIDE_TARGETS: readonly GuideTargetDef[] = [
     { id: "garimpeiro.motivos", rota: GARIMPEIRO, caminho: "Configurações › Agente Garimpeiro › Desqualificação › motivos", permissoes: ["garimpeiro.view"] },
     { id: "garimpeiro.execucoes", rota: GARIMPEIRO, caminho: "Configurações › Agente Garimpeiro › Execuções", permissoes: ["garimpeiro.view"] },
     { id: "meta.custos.precos", rota: "/administracao/integracoes/meta/custos", caminho: "Integrações › Meta › Custos › preços por mensagem", permissoes: ["integrations.meta.view"] },
+    // Custos por agente de IA (ZC-63).
+    { id: "ia.custos.filtros", rota: AI_COSTS, caminho: "Integrações › Inteligência artificial › Custos por agente › período e agente", permissoes: ["integrations.ai.view"] },
+    { id: "ia.custos.totais", rota: AI_COSTS, caminho: "Integrações › Inteligência artificial › Custos por agente › custo de tabela, custo efetivo e economia", permissoes: ["integrations.ai.view"] },
+    { id: "ia.custos.agentes", rota: AI_COSTS, caminho: "Integrações › Inteligência artificial › Custos por agente › tabela por agente", permissoes: ["integrations.ai.view"] },
+    { id: "ia.custos.grafico", rota: AI_COSTS, caminho: "Integrações › Inteligência artificial › Custos por agente › custo por dia", permissoes: ["integrations.ai.view"] },
+    { id: "ia.custos.divisao", rota: AI_COSTS, caminho: "Integrações › Inteligência artificial › Custos por agente › divisão por provedor, modelo, chave/plano e empresa", permissoes: ["integrations.ai.view"] },
 ]
 
 const BY_ID = new Map(GUIDE_TARGETS.map((target) => [target.id, target]))

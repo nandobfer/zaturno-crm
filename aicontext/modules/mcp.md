@@ -574,8 +574,9 @@ modelo a ler antes, propor a mudança e confirmar com a pessoa, citando a aba da
 | `classificador_afinidades_listar` · `_afinidade_criar` · `_afinidade_editar` · `_afinidade_excluir` | leitura · escrita · escrita · **destrutiva** | `classificador.configure` | `…/classificador/affinities/**` |
 | `agente_assistente_config_ler` | leitura | `integrations.ai.view` | `custom` → `loadAiFeature("assistant")`: nome, cor, ligado e, só para consulta, ferramentas desligadas e ajustes de confirmação (nunca provedor, modelo nem instruções) |
 | `agente_assistente_config_salvar` | escrita | `integrations.ai.edit` | `custom` → `saveAiFeature("assistant")` com entrada estrita `{ displayName?, fabColor? }` |
+| `ia_custos_por_agente` (ZC-63) | leitura | `integrations.ai.view` | `custom` → `computeAiCosts` (a mesma agregação do painel "Custos por agente" e de `GET /api/ai/costs`): entrada estrita `{ de?, ate?, agente? }` (sem `de`, os últimos 30 dias); custo de tabela, efetivo e economia em US$ e R$ por agente, por dia e por provedor, modelo, chave/plano e empresa; `null` = desconhecido, `partial` = totais parciais. Dado global (todas as empresas) |
 
-As duas exceções `custom` existem porque `/ai/**` segue proibido para ferramentas de rota: elas chamam o mesmo serviço da
+As exceções `custom` existem porque `/ai/**` segue proibido para ferramentas de rota: elas chamam o mesmo serviço da
 tela e expõem só os campos liberados. A política de ferramentas do assistente (desligadas e confirmações), provedor,
 modelo, instruções e skills continuam só na tela: o agente não afrouxa a própria política.
 

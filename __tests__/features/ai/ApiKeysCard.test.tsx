@@ -23,7 +23,7 @@ vi.mock('@/lib/pusher/client', () => ({ isPusherClientAvailable: () => false, ac
 import { ApiKeysCard } from '@/features/ai/components/api-keys/ApiKeysCard'
 
 const at = '2026-11-01T10:00:00.000Z'
-const key = (id: string, name: string, active: boolean) => ({ id, name, active, createdAt: at, updatedAt: at })
+const key = (id: string, name: string, active: boolean, billing: Record<string, unknown> = { mode: 'usage' }, billingNotices: string[] = []) => ({ id, name, active, createdAt: at, updatedAt: at, billing, billingNotices })
 const ring = (keys: ReturnType<typeof key>[], usingEnvKey = false) => ({ data: { success: true, data: { keys, usingEnvKey } } })
 const TWO = [key('key_aaaaaaaaaaaaaaaaaa', 'Principal', true), key('key_bbbbbbbbbbbbbbbbbb', 'Reserva', false)]
 
@@ -157,13 +157,49 @@ describe('ApiKeysCard', () => {
     await waitFor(() => expect(mocks.delete).toHaveBeenCalledWith('/ai/providers/openai/keys/key_bbbbbbbbbbbbbbbbbb'))
   })
 
+  it('ZC-63: cada chave mostra o plano de cobrança e os avisos; o JEV não tem plano', async () => {
+    const sub = { mode: 'subscription', amount: 10, currency: 'USD', renewalDay: 5, iofPercent: 6.38 }
+    mocks.get.mockResolvedValue(ring([key('key_aaaaaaaaaaaaaaaaaa', 'Principal', true, sub, ['Ciclo atual (desde 05/11): US$ 1,00 rateado(s) em 3 dia(s) com uso; 2 dia(s) sem uso, ociosidade de US$ 0,67 (não atribuída a nenhum agente).']), TWO[1]!]))
+    renderCard()
+    const list = await screen.findByRole('list', { name: 'Chaves de API do OpenAI' })
+    expect(list.textContent).toContain('Plano: Assinatura')
+    expect(list.textContent).toContain('Plano: Pago por uso')
+    expect(screen.getByText(/ociosidade de US\$ 0,67/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Plano de cobrança de Principal' })).toBeTruthy()
+    cleanup()
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <ApiKeysCard provider="jev" providerName="JEV" readOnly={false} />
+      </QueryClientProvider>,
+    )
+    await screen.findByRole('list', { name: 'Chaves de API do JEV' })
+    expect(screen.queryByRole('button', { name: /Plano de cobrança/ })).toBeNull()
+    expect(screen.queryByText(/Plano:/)).toBeNull()
+  })
+
+  it('ZC-63: o plano de cobrança é salvo pelo PATCH .../billing com o corpo do schema', async () => {
+    mocks.get.mockResolvedValue(ring(TWO))
+    mocks.patch.mockResolvedValue(ring(TWO))
+    renderCard()
+    fireEvent.click(await screen.findByRole('button', { name: 'Plano de cobrança de Reserva' }))
+    fireEvent.click(await screen.findByRole('radio', { name: 'Créditos' }))
+    fireEvent.change(await screen.findByLabelText(/Valor de face/), { target: { value: '300' } })
+    fireEvent.change(screen.getByLabelText(/Valor pago/), { target: { value: '0' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar plano' }))
+    await waitFor(() =>
+      expect(mocks.patch).toHaveBeenCalledWith('/ai/providers/openai/keys/key_bbbbbbbbbbbbbbbbbb/billing', { mode: 'credits', faceValueUsd: 300, paidAmount: 0, paidCurrency: 'USD', startsAt: null, expiresAt: null, exhaustedAt: null }),
+    )
+    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith('Plano de cobrança salvo'))
+  })
+
   it('somente leitura: sem adicionar, alternar o uso, renomear, substituir ou remover', async () => {
     mocks.get.mockResolvedValue(ring(TWO))
     renderCard(true)
     await screen.findByRole('list', { name: 'Chaves de API do OpenAI' })
     expect(screen.queryByRole('button', { name: 'Adicionar chave' })).toBeNull()
     expect(screen.queryByRole('button', { name: /Usar a chave|Tirar a chave/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: /Remover|Renomear|Substituir/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Remover|Renomear|Substituir|Plano de cobrança/ })).toBeNull()
     expect(screen.getByText('Em uso')).toBeTruthy()
   })
 })

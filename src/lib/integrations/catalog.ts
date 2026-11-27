@@ -25,6 +25,7 @@ import type { PermissionKey } from "@/lib/permissions/catalog"
 import { PUBLIC_API_SPEC_PATH } from "@/lib/public-api/paths"
 import type { Schedule } from "./schedule"
 import { GARIMPEIRO_JOB_ID } from "@/features/garimpeiro/constants"
+import { DEEPSEEK_DEFAULT_HOLIDAYS_TEXT } from "@/lib/ai/pricing/deepseek"
 
 export { GARIMPEIRO_JOB_ID }
 
@@ -62,6 +63,8 @@ export const INTEGRATION_IDS = [
     "guides",
     "pagamentos",
     "exa",
+    "fx_ptax",
+    "models_dev",
 ] as const
 
 export type IntegrationId = (typeof INTEGRATION_IDS)[number]
@@ -232,6 +235,14 @@ export const ENGRAMIND_PENDING_WRITES_JOB_ID = "engramind-entregar-pendencias"
 export const PAYMENTS_JOB_ID = "pagamentos"
 /** Continua a "Sincronizar histórico" das instâncias de WhatsApp Web (ZC-47) que pararam no meio de uma fatia. */
 export const WHATSAPP_WEB_HISTORY_JOB_ID = "whatsapp-web-historico"
+/** ZC-63: grava a PTAX (venda) de cada dia, usada nos valores em R$ dos custos de IA. */
+export const FX_PTAX_JOB_ID = "fx-ptax-daily"
+/** ZC-63: grava o uso total diário das assinaturas de IA (OpenCode Go, Command Code), base do rateio da mensalidade. */
+export const AI_SUBSCRIPTION_DAYS_JOB_ID = "ai-subscription-days"
+
+// Custos de IA (ZC-63): fontes públicas, sem credencial.
+export const FX_PTAX_DEFAULT_URL = "https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata"
+export const MODELS_DEV_DEFAULT_CATALOG_URL = "https://models.dev/api.json"
 
 /**
  * Rotinas padrão. Disparo e agendamento de campanhas NUNCA são rotinas deste agendador
@@ -372,6 +383,23 @@ export const DEFAULT_CRON_JOBS: CronJobConfig[] = [
         // Inteligência artificial › Agente Garimpeiro), que edita ESTA rotina. Com o global desligado, responde o motivo.
         id: GARIMPEIRO_JOB_ID,
         label: "Prospectar empresas (Agente Garimpeiro)",
+        kind: "internal",
+        schedule: { type: "interval", minutes: 30 },
+        enabled: true,
+    },
+    {
+        // Custos de IA (ZC-63): cotação do dólar para os valores em R$; preenche os dias que faltam.
+        id: FX_PTAX_JOB_ID,
+        label: "Gravar a cotação do dólar (PTAX do Banco Central)",
+        kind: "internal",
+        schedule: { type: "interval", minutes: 180 },
+        enabled: true,
+    },
+    {
+        // Custos de IA (ZC-63): uso total diário das assinaturas (OpenCode Go e Command Code), base do rateio da
+        // mensalidade. As APIs de cota guardam pouco histórico, então cada dia é gravado enquanto ainda é legível.
+        id: AI_SUBSCRIPTION_DAYS_JOB_ID,
+        label: "Gravar o uso diário das assinaturas de IA (rateio do custo efetivo)",
         kind: "internal",
         schedule: { type: "interval", minutes: 30 },
         enabled: true,
@@ -711,6 +739,33 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
         secretFields: [{ key: "apiKey", label: "API key", description: "Chave do Exa.ai (dashboard.exa.ai › API Keys)", env: ["EXA_API_KEY"], required: true }],
     },
     {
+        // ZC-63: cotação do dólar para os custos de IA em R$ (API Olinda do Banco Central, pública, sem credencial).
+        // Dado da área de IA: as permissões são as da integração Inteligência artificial.
+        id: "fx_ptax",
+        name: "Cotação do dólar (PTAX)",
+        description: "PTAX de venda do Banco Central, gravada por dia, para os custos de IA em R$",
+        defaultEnvironment: "externo",
+        viewKey: "integrations.ai.view",
+        editKey: "integrations.ai.edit",
+        exploreKey: "integrations.ai.explore",
+        streamsDebugOverPusher: true,
+        publicFields: [{ key: "baseUrl", label: "URL do serviço PTAX", description: "Serviço OData do Banco Central (Olinda)", kind: "url", defaultValue: FX_PTAX_DEFAULT_URL, placeholder: FX_PTAX_DEFAULT_URL, required: true }],
+        secretFields: [],
+    },
+    {
+        // ZC-63: preços de tabela de Anthropic, OpenAI e Gemini (público, sem credencial). Permissões da IA.
+        id: "models_dev",
+        name: "Preços de modelos (models.dev)",
+        description: "Catálogo público de preços por modelo (Anthropic, OpenAI, Gemini) para o custo de tabela",
+        defaultEnvironment: "externo",
+        viewKey: "integrations.ai.view",
+        editKey: "integrations.ai.edit",
+        exploreKey: "integrations.ai.explore",
+        streamsDebugOverPusher: true,
+        publicFields: [{ key: "apiUrl", label: "URL do catálogo", description: "JSON com os modelos e os preços por 1M de tokens", kind: "url", defaultValue: MODELS_DEV_DEFAULT_CATALOG_URL, placeholder: MODELS_DEV_DEFAULT_CATALOG_URL, required: true }],
+        secretFields: [],
+    },
+    {
         id: "ai",
         name: "Inteligência artificial",
         description: "Provedores de IA e os usos do CRM: Agente Atendente e Resumo",
@@ -784,7 +839,17 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
         editKey: "integrations.ai.edit",
         exploreKey: "integrations.ai.explore",
         streamsDebugOverPusher: true,
-        publicFields: [],
+        publicFields: [
+            {
+                key: "offPeakHolidays",
+                label: "Feriados fora de pico",
+                description:
+                    "Feriados chineses em que o dia inteiro usa a tarifa fora de pico no custo de tabela: uma data AAAA-MM-DD por linha (calendário de Pequim). Já vem com os feriados oficiais de 2026 e 2027; acrescente os anos seguintes quando o Conselho de Estado publicar",
+                kind: "textarea",
+                defaultValue: DEEPSEEK_DEFAULT_HOLIDAYS_TEXT,
+                placeholder: "2027-01-01\n2027-02-05",
+            },
+        ],
         secretFields: [{ key: "apiKey", label: "API key", description: "Gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["DEEPSEEK_API_KEY"], required: true, keyRing: true }],
     },
     {

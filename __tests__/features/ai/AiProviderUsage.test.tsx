@@ -139,24 +139,45 @@ describe('AiUsageCard', () => {
     expect(mocks.get.mock.calls[0]![0]).toBe('/ai/providers/jev/usage')
   })
 
-  it('custo não informado aparece como tal (provedor sem tarifa)', async () => {
-    mocks.get.mockResolvedValue(reply({ total: metrics({ costUsd: null, missingCostRequests: 3 }), features: [], companies: [] }))
-    render(withClient(<AiUsageCard provider="gemini" />))
-    expect(await screen.findByText('Não informado')).toBeTruthy()
-    expect(screen.getByText(/não informa custo/)).toBeTruthy()
-    expect(screen.queryByRole('note')).toBeNull()
+  it('ZC-63: custo de tabela, efetivo e economia em US$ e R$; desconhecido aparece "—" e o total parcial é avisado', async () => {
+    const cost = { listUsd: 2, listBrl: 10.5, effectiveUsd: 0.5, effectiveBrl: null, savingsUsd: 1.5, savingsBrl: null, partial: true, brlPartial: true, missingPrices: ['openai/gpt-4o-mini-transcribe'], estimated: true, notices: [] }
+    mocks.get.mockResolvedValue(
+      reply({
+        total: metrics({ cost }),
+        features: [{ key: 'sales-agent', label: 'Agente Atendente', ...metrics({ cost }) }],
+        companies: [{ key: 'c1', label: 'Acme', ...metrics({ cost: null }) }],
+        plan: null,
+      }),
+    )
+    render(withClient(<AiUsageCard provider="openai" />))
+    const table = await screen.findByRole('table', { name: 'Consumo por uso de IA' })
+    expect(table.textContent).toContain('Custo de tabela')
+    expect(table.textContent).toContain('Custo efetivo')
+    expect(screen.getByText('Economia')).toBeTruthy()
+    expect(screen.getAllByText('R$ indisponível').length).toBeGreaterThan(0)
+    expect(screen.getByRole('table', { name: 'Consumo por empresa' }).textContent).toContain('—')
+    expect(screen.getByText(/sem preço para openai\/gpt-4o-mini-transcribe/)).toBeTruthy()
+    expect(screen.getByText(/são estimados/)).toBeTruthy()
+    expect(screen.getByText(/catálogo de preços do models.dev/)).toBeTruthy()
   })
 
-  it('Vercel AI Gateway: custo real informado pelo Gateway, aviso de registros sem custo e créditos da conta', async () => {
+  it('ZC-63: com uma chave filtrada, o card mostra o resumo do plano (rateio, ociosidade ou créditos)', async () => {
+    mocks.keys.mockImplementation(async () => keyRing([{ id: 'key_aaaaaaaaaaaaaaaaaa', name: 'Principal', active: true }]))
+    mocks.get.mockResolvedValue(reply({ total: metrics({ cost: null }), features: [], companies: [], plan: { keyName: 'Principal', summary: 'Créditos · US$ 300,00 de face', notices: ['O CRM já usou US$ 12,00 de US$ 300,00 (custo de tabela); restam US$ 288,00.'] } }))
+    tabRouter.reset('/administracao/integracoes/ai_jev?usageKey=key_aaaaaaaaaaaaaaaaaa')
+    render(withClient(<AiUsageCard provider="openai" />))
+    expect(await screen.findByText(/Plano da chave Principal: Créditos/)).toBeTruthy()
+    expect(screen.getByText(/restam US\$ 288,00/)).toBeTruthy()
+  })
+
+  it('Vercel AI Gateway: origem do custo de tabela (informado; BYOK pelo catálogo) e créditos da conta', async () => {
     mocks.get.mockImplementation(async (url: string) =>
       url.endsWith('/credits')
         ? reply({ balance: 95.5, totalUsed: 4.5, keys: { total: 1, ok: 1, failures: [] } })
         : reply({ total: metrics({ costUsd: 0.0321, missingCostRequests: 2 }), features: [{ key: 'sales-agent', label: 'Agente Vendedor', ...metrics({ costUsd: 0.0321, missingCostRequests: 2 }) }], companies: [] }),
     )
     render(withClient(<AiUsageCard provider="vercel-gateway" />))
-    expect(await screen.findByText(/Custo informado pelo Vercel AI Gateway em cada chamada/)).toBeTruthy()
-    expect(screen.queryByText(/não informa custo/)).toBeNull()
-    expect((await screen.findByRole('note')).textContent).toContain('e 2 sem custo')
+    expect(await screen.findByText(/Custo de tabela informado pelo Vercel AI Gateway em cada chamada; chaves BYOK/)).toBeTruthy()
     expect(await screen.findByText('Saldo de créditos (USD)')).toBeTruthy()
     expect(screen.getByText('Total já usado (USD)')).toBeTruthy()
     expect(mocks.get.mock.calls.map((call) => call[0])).toContain('/ai/providers/vercel-gateway/credits')

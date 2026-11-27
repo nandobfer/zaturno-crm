@@ -1,11 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ generateText: vi.fn(), prepare: vi.fn(), usage: vi.fn(), transcribe: vi.fn(), prepareTranscription: vi.fn() }))
+const mocks = vi.hoisted(() => ({ generateText: vi.fn(), prepare: vi.fn(), usage: vi.fn(), transcribe: vi.fn(), prepareTranscription: vi.fn(), pricers: [] as Array<{ provider: string; model: string }> }))
 
 vi.mock('ai', () => ({ generateText: mocks.generateText, experimental_transcribe: mocks.transcribe }))
 vi.mock('@/lib/ai/provider-clients', () => ({ prepareLanguageModel: mocks.prepare, prepareTranscriptionModel: mocks.prepareTranscription }))
 vi.mock('@/lib/ai/usage', () => ({ recordAiUsage: mocks.usage }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn() }) }))
+// Custo de tabela (ZC-63): US$ 1 por 1M de entrada e US$ 2 por 1M de saída, com a faixa de contexto acima de 1.000
+// tokens de entrada cobrando o dobro (para provar que a faixa vale por etapa); o Go usa o `list_cost` informado.
+vi.mock('@/lib/ai/pricing/server', async () => {
+  const { listCostOf, reportedListCost } = await import('@/lib/ai/pricing/compute')
+  const price = { source: 'models.dev' as const, catalogAt: null, tiers: [{ maxContext: 1000, rates: { inputPerMTok: 1, outputPerMTok: 2, cacheReadPerMTok: null, cacheWritePerMTok: null } }, { maxContext: null, rates: { inputPerMTok: 2, outputPerMTok: 4, cacheReadPerMTok: null, cacheWritePerMTok: null } }] }
+  return {
+    createStepPricer: async ({ provider, model }: { provider: string; model: string }) => {
+      mocks.pricers.push({ provider, model })
+      if (provider === 'opencode-go') return { price: (_t: unknown, _a: Date, billing?: { listCostUsd: number | null } | null) => reportedListCost(billing?.listCostUsd, 'opencode-go-response') }
+      return { price: (tokens: Parameters<typeof listCostOf>[0]) => listCostOf(tokens, price) }
+    },
+  }
+})
 
 import { adaptMessagesFor, generateAi, UNSUPPORTED_ATTACHMENT_TEXT } from '@/lib/ai/generate'
 import { AiInvalidResponseError, AiProviderError } from '@/lib/ai/errors'
@@ -39,6 +52,7 @@ const fallbacks = [fallback]
 const providerFail = (error: string) => ({ ok: false as const, error, failure: 'provider' as const })
 
 beforeEach(() => {
+  mocks.pricers.length = 0
   vi.clearAllMocks()
   mocks.prepare.mockImplementation(async (provider: string) => ({ model: { provider }, apiKeyId: provider === 'openai' ? 'key_aaaaaaaaaaaaaaaaaa' : null, dispose: async () => undefined }))
 })
@@ -202,6 +216,41 @@ describe('generateAi com fallback', () => {
     mocks.generateText.mockResolvedValueOnce({ text: 'ok', totalUsage: {}, steps: [] })
     await generateAi({ ...base, provider: 'vercel-gateway', model: 'openai/gpt-5' })
     expect(mocks.usage.mock.calls[0]![0]).toMatchObject({ provider: 'vercel-gateway', ok: true, costUsd: 0.0042 })
+  })
+
+  it('ZC-63: custo de tabela por etapa (faixa de contexto por etapa), tokens separados e início da chamada', async () => {
+    const step = (input: number, output: number, cacheRead = 0) => ({ usage: { inputTokens: input, outputTokens: output, inputTokenDetails: { noCacheTokens: input - cacheRead, cacheReadTokens: cacheRead, cacheWriteTokens: 0 }, outputTokenDetails: { textTokens: output, reasoningTokens: 0 } } })
+    // Duas etapas de 800 tokens: cada uma fica na 1ª faixa (somadas, 1.600 cairiam na 2ª).
+    mocks.generateText.mockResolvedValueOnce({ text: 'ok', totalUsage: { inputTokens: 1600, outputTokens: 1000 }, steps: [step(800, 500, 200), step(800, 500)] })
+    await generateAi(base)
+    const record = mocks.usage.mock.calls[0]![0]
+    expect(record.listCost).toMatchObject({ usd: 0.0036, source: 'models.dev', estimated: false })
+    expect(record.tokenDetails).toEqual({ noCache: 1400, cacheRead: 200, cacheWrite: 0, output: 1000, reasoning: 0 })
+    expect(record.startedAt).toBeInstanceOf(Date)
+  })
+
+  it('ZC-63: falha sem tokens não recebe custo de tabela', async () => {
+    mocks.generateText.mockRejectedValueOnce(apiError(500))
+    await generateAi(base)
+    const record = mocks.usage.mock.calls[0]![0]
+    expect(record).toMatchObject({ ok: false })
+    expect(record).not.toHaveProperty('listCost')
+  })
+
+  it('ZC-63 (regra de não congelar): o custo do Go é lido ao registrar, e depois do fallback o preço é o do modelo que atendeu', async () => {
+    let billing: unknown = null
+    mocks.prepare
+      .mockResolvedValueOnce({ model: {}, apiKeyId: null, dispose: async () => undefined })
+      .mockResolvedValueOnce({ model: {}, apiKeyId: 'key_go', readBilling: () => billing, dispose: async () => undefined })
+    mocks.generateText.mockRejectedValueOnce(apiError(500)).mockImplementationOnce(async () => {
+      // O Go informa o custo durante a geração (leitor do corpo): congelar na preparação perderia este valor.
+      billing = { costUsd: 0.004, billing: { source: 'go', allowanceUsd: 0.004, listCostUsd: 0.009 } }
+      return { text: 'ok', totalUsage: { inputTokens: 10, outputTokens: 2 }, steps: [] }
+    })
+    await generateAi({ ...base, fallbacks: [{ provider: 'opencode-go', model: 'kimi-k2', variant: null }] })
+    const ok = mocks.usage.mock.calls.map((call) => call[0]).find((record) => record.ok)
+    expect(ok).toMatchObject({ provider: 'opencode-go', model: 'kimi-k2', costUsd: 0.004, billing: { listCostUsd: 0.009 }, listCost: { usd: 0.009, source: 'opencode-go-response' } })
+    expect(mocks.pricers.at(-1)).toEqual({ provider: 'opencode-go', model: 'kimi-k2' })
   })
 
   it('cancelado por quem chamou: não troca de provedor', async () => {
