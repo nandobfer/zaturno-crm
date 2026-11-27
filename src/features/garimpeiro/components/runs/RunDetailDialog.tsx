@@ -69,6 +69,7 @@ export function RunDetailDialog({ scope, runId, onClose }: { scope: RunsScope; r
                                 {candidate.descarte && (
                                     <p className="text-xs text-warning">
                                         Descartada: {DISCARD_REASON_LABELS[candidate.descarte.motivo]}
+                                        {candidate.descarte.motivoTexto && ` — "${candidate.descarte.motivoTexto}"`}
                                         {candidate.descarte.detalhe && ` — ${candidate.descarte.detalhe}`}
                                     </p>
                                 )}

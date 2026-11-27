@@ -7,6 +7,7 @@ import { DomainError } from "@/lib/auth/company-route"
 import type { CompanyContext } from "@/lib/auth/context"
 import { RUN_STATUSES, type GarimpeiroRunStatus } from "../constants"
 import type { GarimpeiroRunDto, GarimpeiroRunsPageDto } from "../types"
+import { reasonTexts } from "./reason-service"
 
 /**
  * Execuções do Agente Garimpeiro (ZC-50): gravação do rastro do turno e leitura do histórico (aba da empresa e aba
@@ -32,7 +33,7 @@ export async function bumpConsumption(runId: Types.ObjectId | string, inc: Parti
 
 const iso = (value: Date | null | undefined) => (value ? new Date(value).toISOString() : null)
 
-export function toRunDto(run: IGarimpeiroRun, extra: { empresa?: GarimpeiroRunDto["empresa"]; cliente?: string | null } = {}): GarimpeiroRunDto {
+export function toRunDto(run: IGarimpeiroRun, extra: { empresa?: GarimpeiroRunDto["empresa"]; cliente?: string | null; motivos?: ReadonlyMap<string, string> } = {}): GarimpeiroRunDto {
     return {
         id: String(run._id),
         empresa: extra.empresa ?? null,
@@ -53,7 +54,14 @@ export function toRunDto(run: IGarimpeiroRun, extra: { empresa?: GarimpeiroRunDt
             pontuacao: candidate.pontuacao ?? [],
             total: candidate.total,
             minima: candidate.minima,
-            descarte: candidate.descarte ? { motivo: candidate.descarte.motivo, detalhe: candidate.descarte.detalhe } : null,
+            descarte: candidate.descarte
+                ? {
+                      motivo: candidate.descarte.motivo,
+                      detalhe: candidate.descarte.detalhe,
+                      motivoId: candidate.descarte.motivoId ?? null,
+                      motivoTexto: candidate.descarte.motivoId ? (extra.motivos?.get(candidate.descarte.motivoId) ?? null) : null,
+                  }
+                : null,
             entregue: candidate.entregue,
         })),
         consumo: {
@@ -136,8 +144,10 @@ export async function getRunDetail(runId: string, ctx: CompanyContext | null): P
     if (!run) throw new DomainError(404, "Execução não encontrada", "NOT_FOUND")
     const names = await clientNames([run])
     const empresa = companyId ? null : ((await companyRefs([run.companyId])).get(String(run.companyId)) ?? null)
+    const motivoIds = (run.candidatas ?? []).map((candidate) => candidate.descarte?.motivoId).filter((id): id is string => Boolean(id))
+    const motivos = await reasonTexts(String(run.companyId), motivoIds)
     return {
-        ...toRunDto(run, { cliente: run.clientId ? names.get(String(run.clientId)) : null, empresa }),
+        ...toRunDto(run, { cliente: run.clientId ? names.get(String(run.clientId)) : null, empresa, motivos }),
         passos: (run.passos ?? []).map((step) => ({ em: new Date(step.em).toISOString(), tipo: step.tipo, rotulo: step.rotulo, detalhe: step.detalhe, durationMs: step.durationMs ?? null })),
     }
 }

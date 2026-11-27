@@ -7,19 +7,19 @@ import { useWatch, type UseFormReturn } from "react-hook-form"
 import { Card } from "@/components/zaturno/card"
 import { ToggleCard } from "@/components/crm/toggle-card"
 import type { AiProviderStatusDto } from "@/lib/ai/providers"
-import { JEV_TOOL_THRESHOLDS } from "@/lib/ai/jev-decisions"
 import { integrationPath } from "@/lib/integrations/catalog"
 import type { GarimpeiroFeatureSettings } from "../../schemas"
 import { FallbackListSection } from "../FallbackListSection"
 import { ProviderModelFields, type ProviderModelChoiceValue } from "../ProviderModelFields"
 import { fallbackListErrors } from "../useFeatureForm"
+import { GarimpeiroJevThresholds } from "./GarimpeiroJevThresholds"
 
 const reveal = { initial: { opacity: 0, height: 0 }, animate: { opacity: 1, height: "auto" }, exit: { opacity: 0, height: 0 }, transition: { duration: 0.2 } }
-const pct = (value: number) => `${Math.round(value * 100)}%`
 
 /**
  * "Pontuação com o JEV" do Agente Garimpeiro (ZC-50): ligado, o CRM pergunta ao JEV, por critério, se a candidata
- * atende. Só respostas seguras valem; no meio, em falha ou com o JEV fora do ar, vale a avaliação do modelo.
+ * atende e, por motivo de desqualificação, se ela se encaixa (ZC-66). Só respostas além dos limiares configurados
+ * valem; no meio, em falha ou com o JEV fora do ar, vale a avaliação do modelo.
  */
 export function GarimpeiroJevCard({ form, providers, readOnly }: { form: UseFormReturn<GarimpeiroFeatureSettings>; providers: readonly AiProviderStatusDto[]; readOnly: boolean }) {
     const enabled = useWatch({ control: form.control, name: "jev.enabled" })
@@ -36,12 +36,12 @@ export function GarimpeiroJevCard({ form, providers, readOnly }: { form: UseForm
         )
 
     return (
-        <Card icon={<Scale />} title="Pontuação com o JEV" description="Opcional. Ligado, cada critério da empresa alvo ideal é conferido pelo JEV, um modelo de decisão estruturada.">
+        <Card icon={<Scale />} title="Pontuação com o JEV" description="Opcional. Ligado, cada critério da empresa alvo ideal e cada motivo de desqualificação são conferidos pelo JEV, um modelo de decisão estruturada.">
             <div className="space-y-4">
                 <ToggleCard
                     id="garimpeiro-jev-enabled"
                     label="Pontuar com o JEV"
-                    description={`O JEV decide o critério só quando está seguro (${pct(JEV_TOOL_THRESHOLDS.sim)} ou mais de "sim", ou ${pct(JEV_TOOL_THRESHOLDS.nao)} ou menos). No meio, em falha ou fora do ar, vale o modelo de texto.`}
+                    description={'O JEV decide só além dos limiares abaixo. No meio, em falha ou fora do ar, vale o modelo de texto. Num motivo de desqualificação, o "sim" do JEV barra a candidata mesmo que o agente diga que não.'}
                     checked={enabled}
                     onCheckedChange={(value) => form.setValue("jev.enabled", value, { shouldDirty: true, shouldValidate: true })}
                     disabled={readOnly || (!enabled && !jev?.configured)}
@@ -77,6 +77,7 @@ export function GarimpeiroJevCard({ form, providers, readOnly }: { form: UseForm
                                 readOnly={readOnly}
                             />
                             <FallbackListSection idPrefix="garimpeiro-jev-fallback" onlyJev value={fallbacks} onChange={setFallbacks} providers={providers} errors={fallbackListErrors(errors?.fallbacks)} readOnly={readOnly} />
+                            <GarimpeiroJevThresholds form={form} readOnly={readOnly} />
                         </motion.div>
                     )}
                 </AnimatePresence>

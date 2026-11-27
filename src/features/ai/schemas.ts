@@ -371,6 +371,19 @@ export const garimpeiroDataItemSchema = z.object({
 })
 
 /**
+ * Faixa do JEV em porcentagem inteira (ZC-66): até `nao` é "não", a partir de `sim` é "sim"; no meio, incerto (vale o
+ * modelo de texto). Os dois limiares nunca se encontram.
+ */
+export const garimpeiroJevBandSchema = z
+    .object({
+        nao: z.number({ error: "Informe um número" }).int().min(1, "Mínimo 1%").max(98, "Máximo 98%"),
+        sim: z.number({ error: "Informe um número" }).int().min(2, "Mínimo 2%").max(99, "Máximo 99%"),
+    })
+    .refine((value) => value.nao < value.sim, { path: ["sim"], message: "O \"sim\" precisa ficar acima do \"não\"" })
+export type GarimpeiroJevBand = z.infer<typeof garimpeiroJevBandSchema>
+export const DEFAULT_GARIMPEIRO_JEV_BAND: GarimpeiroJevBand = { nao: 30, sim: 70 }
+
+/**
  * Agente Garimpeiro (ZC-50): `enabled` é o interruptor GLOBAL (desligado, nenhuma empresa garimpa). Provedor que executa
  * ferramentas, modelo, instruções, dados exigidos/opcionais, motor de busca e a pontuação com o JEV.
  */
@@ -386,6 +399,8 @@ export const garimpeiroFeatureSchema = z
         dadosOpcionais: z.array(garimpeiroDataItemSchema),
         motorBusca: z.enum(SEARCH_ENGINE_IDS, { error: "Escolha o motor de busca" }),
         jev: jevDecisionSchema,
+        /** Limiares do JEV por uso: critérios da empresa alvo e motivos de desqualificação (ZC-66). */
+        jevLimiares: z.object({ criterios: garimpeiroJevBandSchema, motivos: garimpeiroJevBandSchema }),
     })
     .superRefine((value, ctx) => {
         requireModelWhenEnabled(value, ctx)
@@ -415,6 +430,7 @@ export const DEFAULT_GARIMPEIRO_FEATURE: GarimpeiroFeatureSettings = {
     dadosOpcionais: DEFAULT_OPTIONAL_DATA,
     motorBusca: DEFAULT_SEARCH_ENGINE,
     jev: DEFAULT_JEV_DECISION,
+    jevLimiares: { criterios: DEFAULT_GARIMPEIRO_JEV_BAND, motivos: DEFAULT_GARIMPEIRO_JEV_BAND },
 }
 
 /** Fallback da transcrição: provedor que transcreve, modelo e o modo do próprio modelo escolhido. */

@@ -60,6 +60,38 @@ describe('prompt do Agente Garimpeiro com os campos da ficha (ZC-54)', () => {
   })
 })
 
+describe('motivos de desqualificação como filtro de triagem (ZC-66)', () => {
+  const motivos = [
+    { id: 'r1', texto: 'Agência parceira de CRM concorrente (ex.: Kommo)', exemplos: [{ nome: 'Mind7Marketing', sinal: 'parceira oficial Kommo' }, { nome: 'V4 Company', sinal: null }] },
+    { id: 'r2', texto: 'Empresa é um CRM', exemplos: [] },
+  ]
+
+  it('cada motivo aparece com o id e as empresas já barradas (quando houver)', () => {
+    const text = buildGarimpeiroInstructions({ ...base, motivos })
+    expect(text).toContain('- [r1] Agência parceira de CRM concorrente (ex.: Kommo)\n  Já barradas por este motivo: Mind7Marketing (parceira oficial Kommo); V4 Company')
+    expect(text).toContain('- [r2] Empresa é um CRM\n')
+  })
+
+  it('o roteiro exige a conferência motivo a motivo antes da pontuação, e a regra de vínculo é genérica', () => {
+    const text = buildGarimpeiroInstructions({ ...base, motivos })
+    const conferencia = text.indexOf('3. ANTES de pontuar, confira a candidata contra CADA motivo')
+    expect(conferencia).toBeGreaterThan(-1)
+    expect(conferencia).toBeLessThan(text.indexOf('5. Pontue a candidata'))
+    expect(text).toContain('`conferir_motivos`')
+    expect(text).toContain('Parceria, revenda, representação, certificação ou exclusividade com a empresa, o produto ou a categoria que o motivo cita conta como encaixe')
+    expect(text).toContain('mesmo que atenda aos critérios e pontue alto')
+    // A regra do roteiro não cita concorrentes: Kommo só aparece pelo texto do motivo da empresa.
+    expect(buildGarimpeiroInstructions({ ...base, motivos: [{ id: 'r9', texto: 'Redes de franquias', exemplos: [] }] })).not.toMatch(/Kommo|RD Station/)
+  })
+
+  it('sem motivos, a seção diz "nenhum" e a conferência é dispensada', () => {
+    const text = buildGarimpeiroInstructions(base)
+    expect(text).toContain('- (nenhum motivo cadastrado ainda)')
+    expect(text).toContain('a conferência dos motivos não é necessária')
+    expect(text).not.toContain('`conferir_motivos`')
+  })
+})
+
 describe('campos que o agente preenche', () => {
   it('só os ativos das pessoas e sem permissão própria', () => {
     const defs = [field(), field({ chave: 'credito', permissao: 'clients.credit.view' as never }), field({ chave: 'erp', preenchidoPor: 'fonte' }), field({ chave: 'velho', arquivado: true })]

@@ -14,6 +14,10 @@ const mocks = vi.hoisted(() => ({
   audit: vi.fn(),
   prospect: vi.fn(),
   runUpdate: vi.fn(),
+  refs: vi.fn(),
+  reasonInc: vi.fn(),
+  appendCandidate: vi.fn(),
+  jev: vi.fn(),
 }))
 
 vi.mock('@/lib/db/models/Branch', () => ({ Branch: { find: () => ({ select: () => ({ lean: async () => mocks.branches }) }) } }))
@@ -29,6 +33,10 @@ vi.mock('@/features/users/services/company-members', () => ({ isCompanyMember: m
 vi.mock('@/features/garimpeiro/services/duplicates', () => ({ findDuplicate: mocks.duplicate }))
 vi.mock('@/features/garimpeiro/services/plan', () => ({ reserveCompanyQuota: mocks.reserve, releaseQuota: mocks.release }))
 vi.mock('@/features/company-plan/services/plan-limits', () => ({ PlanLimitError: class PlanLimitError extends Error {} }))
+vi.mock('@/features/garimpeiro/services/reason-service', () => ({ activeReasonRefs: mocks.refs }))
+vi.mock('@/lib/db/models/GarimpeiroReason', () => ({ GarimpeiroReason: { findOneAndUpdate: mocks.reasonInc } }))
+vi.mock('@/features/garimpeiro/services/run-service', () => ({ appendCandidate: mocks.appendCandidate, bumpConsumption: async () => undefined }))
+vi.mock('@/lib/ai/jev', () => ({ askJevSystemOne: mocks.jev }))
 
 import { Types } from 'mongoose'
 import { PlanLimitError } from '@/features/company-plan/services/plan-limits'
@@ -40,6 +48,8 @@ import { prospectKey } from '@/features/garimpeiro/utils/scoring'
 
 const COMPANY = 'aaaaaaaaaaaaaaaaaaaaaaaa'
 const WHATSAPP = '5531998765432'
+const REASON = { id: 'eeeeeeeeeeeeeeeeeeeeeeee', texto: 'Agência parceira de CRM concorrente (ex.: Kommo)' }
+const KEY = prospectKey('Padaria Sol', 'padariasol.com.br')
 
 function state(over: Partial<GarimpeiroTurnState> = {}): GarimpeiroTurnState {
   return {
@@ -51,7 +61,9 @@ function state(over: Partial<GarimpeiroTurnState> = {}): GarimpeiroTurnState {
     camposFicha: [],
     engine: {} as never,
     signal: new AbortController().signal,
-    approved: new Map([[prospectKey('Padaria Sol', 'padariasol.com.br'), { nome: 'Padaria Sol', site: 'padariasol.com.br', total: 80, pontuacao: [] }]]),
+    approved: new Map([[prospectKey('Padaria Sol', 'padariasol.com.br'), { nome: 'Padaria Sol', site: 'padariasol.com.br', total: 80, pontuacao: [], resumo: 'Padaria com 3 lojas em BH' }]]),
+    motivos: [],
+    cleared: new Map(),
     validWhatsapp: new Set([WHATSAPP]),
     delivered: null,
     sideEffects: false,
@@ -86,6 +98,9 @@ beforeEach(() => {
   mocks.addMemory.mockResolvedValue([])
   mocks.runUpdate.mockResolvedValue({})
   mocks.prospect.mockResolvedValue({})
+  mocks.refs.mockResolvedValue([])
+  mocks.reasonInc.mockResolvedValue({ _id: REASON.id })
+  mocks.appendCandidate.mockResolvedValue(undefined)
 })
 
 describe('cadastrar_empresa do Agente Garimpeiro', () => {
@@ -161,6 +176,68 @@ describe('cadastrar_empresa do Agente Garimpeiro', () => {
     ]
     await deliverCompany(state(), input())
     expect(mocks.createClient.mock.calls[0]![1].filialId).toBeNull()
+  })
+})
+
+describe('motivos de desqualificação no cadastro (ZC-66)', () => {
+  const jevFeature = { ...DEFAULT_GARIMPEIRO_FEATURE, jev: { enabled: true, model: 'jev-latest', fallbacks: [] } }
+  const withReason = (over: Partial<GarimpeiroTurnState> = {}) => state({ motivos: [{ ...REASON, exemplos: [] }], ...over })
+  const nothingWritten = () => {
+    expect(mocks.reserve).not.toHaveBeenCalled()
+    expect(mocks.createClient).not.toHaveBeenCalled()
+    expect(mocks.createLead).not.toHaveBeenCalled()
+  }
+
+  beforeEach(() => {
+    mocks.refs.mockResolvedValue([REASON])
+  })
+
+  it('sem a conferência dos motivos, recusa antes de reservar e de cadastrar', async () => {
+    const result = await deliverCompany(withReason(), input())
+    expect(result).toMatchObject({ ok: false, erro: expect.stringContaining('conferir_motivos') })
+    nothingWritten()
+  })
+
+  it('regressão Mind7: a memória da ficha diz "parceira oficial Kommo" e o JEV reconhece o motivo → recusa e descarte com o motivo', async () => {
+    mocks.jev.mockResolvedValue({ answers: { [REASON.id]: { type: 'noul', noul: 0.92 } } })
+    const turn = withReason({ feature: jevFeature, cleared: new Map([[KEY, { resumo: 'Agência de marketing digital em BH', motivos: [REASON.id] }]]) })
+    const result = await deliverCompany(turn, input({ memoriasFicha: ['Agência parceira oficial Kommo e BotConversa'] }))
+    expect(result).toEqual({ ok: false, erro: `A candidata se encaixa no motivo "${REASON.texto}": o descarte foi registrado; siga para a próxima candidata` })
+    nothingWritten()
+    // O texto julgado inclui o que o próprio agente escreveu na ficha.
+    expect(JSON.stringify(mocks.jev.mock.calls[0]![0].state)).toContain('parceira oficial Kommo')
+    expect(mocks.reasonInc).toHaveBeenCalledWith(expect.objectContaining({ _id: REASON.id }), { $inc: { barradas: 1 } })
+    expect(mocks.prospect).toHaveBeenCalledWith(expect.objectContaining({ chave: KEY }), { $set: expect.objectContaining({ resultado: 'descartada', motivo: 'desqualificacao', motivoId: expect.anything() }) }, { upsert: true })
+    expect(String(mocks.prospect.mock.calls[0]![1].$set.motivoId)).toBe(REASON.id)
+    expect(mocks.appendCandidate.mock.calls[0]![1].descarte).toMatchObject({ motivo: 'desqualificacao', motivoId: REASON.id })
+    expect(turn.approved.has(KEY)).toBe(false)
+    expect(turn.delivered).toBeNull()
+  })
+
+  it('motivo novo surgido no turno pede nova conferência, sem cadastrar', async () => {
+    mocks.refs.mockResolvedValue([REASON, { id: 'ffffffffffffffffffffffff', texto: 'Empresa é um CRM' }])
+    const turn = withReason({ cleared: new Map([[KEY, { resumo: 'Padaria', motivos: [REASON.id] }]]) })
+    const result = await deliverCompany(turn, input())
+    expect(result).toMatchObject({ ok: false, erro: expect.stringContaining('confira os motivos de novo') })
+    expect(turn.cleared.has(KEY)).toBe(false)
+    nothingWritten()
+  })
+
+  it('JEV desligado ou fora do ar + conferência "não" → entrega normal', async () => {
+    const cleared = () => new Map([[KEY, { resumo: 'Padaria com 3 lojas', motivos: [REASON.id] }]])
+    expect(await deliverCompany(withReason({ cleared: cleared() }), input())).toMatchObject({ ok: true })
+    expect(mocks.jev).not.toHaveBeenCalled()
+    mocks.jev.mockRejectedValue(new Error('529'))
+    expect(await deliverCompany(withReason({ feature: jevFeature, cleared: cleared() }), input())).toMatchObject({ ok: true })
+    expect(mocks.jev).toHaveBeenCalledTimes(1)
+    expect(mocks.reasonInc).not.toHaveBeenCalled()
+  })
+
+  it('JEV abaixo do limiar configurado de "sim" não barra', async () => {
+    mocks.jev.mockResolvedValue({ answers: { [REASON.id]: { type: 'noul', noul: 0.8 } } })
+    const feature = { ...jevFeature, jevLimiares: { criterios: { nao: 30, sim: 70 }, motivos: { nao: 10, sim: 90 } } }
+    const result = await deliverCompany(withReason({ feature, cleared: new Map([[KEY, { resumo: 'Padaria', motivos: [REASON.id] }]]) }), input())
+    expect(result).toMatchObject({ ok: true })
   })
 })
 
