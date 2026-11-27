@@ -2,7 +2,7 @@
 
 import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 
 // O canvas tem teste próprio (`landing-particles.test.tsx`); aqui só a página.
 vi.mock('@/features/landing/components/particles/LandingParticles', () => ({
@@ -67,6 +67,13 @@ describe('páginas dos agentes (ZC-58)', () => {
     const footerLinks = within(within(screen.getByTestId('landing-footer')).getByRole('navigation', { name: 'Agentes' })).getAllByRole('link')
     expect(footerLinks.filter((link) => link.getAttribute('aria-current') === 'page').map((link) => link.getAttribute('href'))).toEqual(['/agente-classificador'])
     for (const id of ['demonstracao', 'como-funciona', 'recursos']) expect(document.getElementById(id)).toBeTruthy()
+  })
+
+  it('ZC-61: o destaque do botão "Agentes" vale também nas páginas dos agentes', async () => {
+    renderPage('atendente', { data: { ...content, destaqueAgentes: { ...content.destaqueAgentes, efeito: 'sublinhado', repeticao: 'continua' } } })
+    const header = within(screen.getByTestId('landing-header'))
+    expect(header.getByTestId('agents-highlight').contains(header.getByRole('button', { name: 'Agentes' }))).toBe(true)
+    await waitFor(() => expect(document.querySelector('[data-agents-highlight="sublinhado"]')).not.toBeNull())
   })
 
   it('botões pela sessão (decidida no servidor): sem sessão "Testar agora" → cadastro; com sessão só "Acessar meus CRMs"', () => {

@@ -644,7 +644,8 @@ navegador. Detalhes em `modules/guides.md`.
 | `landing_conteudo_ler` | leitura | `integrations.landing.view` | `GET /api/integrations/landing/versions` (`versao` opcional: o conteúdo de uma versão do histórico) |
 | `landing_publicar` | destrutiva (confirmação sempre) | `integrations.landing.edit` | `POST /api/integrations/landing/versions` |
 
-O conteúdo é o inteiro da integração "Landing Page": a página `/` e as páginas dos agentes (bloco `agentes`). Publicar
+O conteúdo é o inteiro da integração "Landing Page": a página `/` e as páginas dos agentes (bloco `agentes`), mais o destaque do
+botão Agentes (bloco `destaqueAgentes`, ZC-61, também obrigatório e sem `default`). Publicar
 manda o conteúdo completo, com `agentes` obrigatório e inteiro no JSON Schema (sem o texto de fábrica como `default`;
 faltando o bloco ou uma página, a rota recusa) — a descrição orienta ler a vigente antes e mudar só o pedido; é destrutiva porque o site
 público muda na hora. Igual à vigente → 400 `LANDING_UNCHANGED`; corrida → 409 `VERSION_CONFLICT`. Auditoria

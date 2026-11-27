@@ -320,7 +320,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   Publicar gera a versão seguinte com aquele conteúdo; nada do histórico é apagado.
 - **Rotas**: `GET /api/integrations/landing/versions` (vigente + 200 últimas; `?versao=N` → conteúdo, 404 se não existe)
   e `POST` (publica, 201; 400 `LANDING_UNCHANGED`; corrida pelo índice único → 409 `VERSION_CONFLICT`). Auditoria
-  `LandingPagePlataforma`/`PUBLICAR` (versão, notas, ordem das seções e a rede do início), evento `landing-published`
+  `LandingPagePlataforma`/`PUBLICAR` (versão, notas, ordem das seções, a rede do início e o destaque do botão Agentes), evento `landing-published`
   (`{ versao }`) em `private-integration-landing` só depois de gravar.
 - **Efeito**: a página `/` lê a vigente a cada acesso (`getPublicLandingContent`, nunca lança: banco fora do ar ou
   conteúdo inválido → fábrica) e o título/descrição nos buscadores vêm dela (`generateMetadata`). Ver
@@ -338,6 +338,10 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   (`storedLandingContentSchema`, em `normalize`) completa uma versão anterior à ZC-58 com as páginas de fábrica
   (`storedAgentPagesSchema`, `src/features/landing/agent-pages-schema.ts`). Ferramentas `landing_conteudo_ler` e `landing_publicar` no MCP e no
   assistente (`modules/mcp.md`).
+- **Destaque do topo (ZC-61)**: aba `/administracao/integracoes/landing/destaque` com o destaque animado do botão
+  "Agentes" (liga/desliga, efeito, intensidade, cor, velocidade, atraso, quantas vezes, o que acontece depois de abrir o
+  menu e o celular) e a prévia ao vivo. Bloco `destaqueAgentes`, obrigatório na publicação e completado pelo de fábrica
+  (ligado) na leitura de versões antigas; erro no bloco marca esta aba. Opções e regras em `modules/landing.md`.
 
 ### Guias (ZC-24)
 

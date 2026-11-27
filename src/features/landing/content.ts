@@ -1,4 +1,5 @@
 import { DEFAULT_AGENT_PAGES } from "./agent-pages-content"
+import { DEFAULT_AGENTS_HIGHLIGHT } from "./agents-highlight-schema"
 import type { LandingContent } from "./schemas"
 
 /**
@@ -68,6 +69,7 @@ export const DEFAULT_LANDING_CONTENT: LandingContent = {
     ],
     particulas: { redeNoInicio: true },
     agentes: DEFAULT_AGENT_PAGES,
+    destaqueAgentes: DEFAULT_AGENTS_HIGHLIGHT,
 }
 
 /** Textos fixos (rótulos de regra, fora da integração). */

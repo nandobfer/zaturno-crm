@@ -275,4 +275,14 @@ describe('página de apresentação (ZC-9)', () => {
     fireEvent.keyDown(document, { key: 'Escape' })
     await waitFor(() => expect(trigger.getAttribute('aria-expanded')).toBe('false'))
   })
+
+  it('ZC-61: o destaque publicado envolve o botão "Agentes" do topo; desligado, nada em volta', async () => {
+    const view = render(<LandingPage signedIn={false} signupOpen plans={plans} subscribe={SUBSCRIBE_OFF} content={content} />)
+    const header = within(screen.getByTestId('landing-header'))
+    expect(header.getByTestId('agents-highlight').contains(header.getByRole('button', { name: 'Agentes' }))).toBe(true)
+    view.unmount()
+    render(<LandingPage signedIn={false} signupOpen plans={plans} subscribe={SUBSCRIBE_OFF} content={{ ...content, destaqueAgentes: { ...content.destaqueAgentes, ativo: false } }} />)
+    expect(screen.queryByTestId('agents-highlight')).toBeNull()
+    expect(screen.queryByTestId('agents-highlight-dot')).toBeNull()
+  })
 })

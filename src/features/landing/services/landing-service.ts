@@ -114,6 +114,7 @@ export async function publishLandingVersion(input: { conteudo: LandingContent; n
             notas: input.notas,
             secoes: input.conteudo.secoes.map((section) => `${section.id}${section.visivel ? "" : " (escondida)"}`),
             redeNoInicio: input.conteudo.particulas.redeNoInicio,
+            destaqueAgentes: { ativo: input.conteudo.destaqueAgentes.ativo, efeito: input.conteudo.destaqueAgentes.efeito },
         },
     })
     log().info({ by: actor.userId, versao }, "[landing] Nova versão da página de apresentação publicada")
