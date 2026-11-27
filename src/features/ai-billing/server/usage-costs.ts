@@ -34,6 +34,8 @@ const DAY_MS = 86_400_000
 /** Lote da estimativa do histórico (por leitura; o resto fica para a próxima, sem segurar a tela). */
 const ESTIMATE_BATCH = 2_000
 const ESTIMATE_MAX_PER_READ = 20_000
+/** Fontes em que o valor vem da própria resposta do provedor (exato, nunca estimado). */
+const EXACT_SOURCES = new Set<ListCost["source"]>(["opencode-go-response", "vercel-gateway-reported"])
 
 export interface AiCostsFilter {
     from?: string
@@ -90,6 +92,7 @@ interface PendingRow {
     outputTokens: number | null
     createdAt: Date
     startedAt?: Date | null
+    costUsd?: number | null
     billing?: { source: string | null; allowanceUsd: number | null; listCostUsd: number | null } | null
 }
 
@@ -99,7 +102,7 @@ export async function estimateMissingListCosts(match: Record<string, unknown>): 
     const { createStepPricer } = await import("@/lib/ai/pricing/server")
     while (written < ESTIMATE_MAX_PER_READ) {
         const rows = await AiUsageLog.find({ ...match, listCost: { $exists: false } })
-            .select({ provider: 1, model: 1, ok: 1, inputTokens: 1, outputTokens: 1, createdAt: 1, startedAt: 1, billing: 1 })
+            .select({ provider: 1, model: 1, ok: 1, inputTokens: 1, outputTokens: 1, createdAt: 1, startedAt: 1, costUsd: 1, billing: 1 })
             .limit(ESTIMATE_BATCH)
             .lean<PendingRow[]>()
         if (!rows.length) break
@@ -116,9 +119,11 @@ export async function estimateMissingListCosts(match: Record<string, unknown>): 
                 else if (dedicated) listCost = missingCost(TRANSCRIPTION_NO_PRICE_REASON)
                 else if (!pricer) listCost = missingCost("Tabela de preço indisponível na estimativa do histórico")
                 else {
-                    const priced = pricer.price({ input: row.inputTokens, noCache: null, cacheRead: null, cacheWrite: null, output: row.outputTokens, reasoning: null }, new Date(row.startedAt ?? row.createdAt), row.billing ?? null)
-                    // O Go informa o custo de tabela na própria resposta: o valor é exato, não estimado.
-                    listCost = { ...priced, estimated: priced.usd !== null && priced.source !== "opencode-go-response" }
+                    // Vercel AI Gateway: o custo já informado (`costUsd` > 0) vale como custo de tabela; 0 (BYOK) ou nulo vai pelo catálogo.
+                    const reportedUsd = provider === "vercel-gateway" ? (row.costUsd ?? null) : null
+                    const priced = pricer.price({ input: row.inputTokens, noCache: null, cacheRead: null, cacheWrite: null, output: row.outputTokens, reasoning: null }, new Date(row.startedAt ?? row.createdAt), row.billing ?? null, reportedUsd)
+                    // Go e Gateway informam o custo na própria resposta: o valor é exato, não estimado.
+                    listCost = { ...priced, estimated: priced.usd !== null && !EXACT_SOURCES.has(priced.source) }
                 }
                 ops.push({ updateOne: { filter: { _id: row._id, listCost: { $exists: false } }, update: { $set: { listCost } } } })
             }

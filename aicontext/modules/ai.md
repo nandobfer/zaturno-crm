@@ -432,7 +432,9 @@ Desde a ZC-63 cada linha guarda também:
   `usage` (`result.steps[i].usage`, a faixa de contexto vale por etapa) e o total vai para o registro; uma etapa
   sem preço deixa a chamada sem preço. A hora de início vale para a chamada inteira. O custo do Go é lido **na
   hora de registrar** (`PreparedModel.readBilling()`), nunca na preparação: depois de um fallback, o registro traz o
-  preço do modelo que atendeu. Falha ao calcular vira "sem preço" com o motivo (nunca derruba o uso de IA).
+  preço do modelo que atendeu. Falha ao calcular vira "sem preço" com o motivo (nunca derruba o uso de IA). Fonte de
+  catálogo que falha fica registrada por 90 s (`PRICE_CATALOG_FAILURE_BACKOFF_MS`): nessa janela as chamadas usam a
+  última cópia boa ou ficam sem preço, sem nova busca nem espera do prazo de 8 s.
 - Faixas: a de contexto sai da entrada; cache lido/escrito sem preço próprio usa o preço de entrada; a saída é
   cobrada pelo total, com o reasoning dentro dela.
 - Fontes por provedor:
@@ -458,8 +460,9 @@ Desde a ZC-63 cada linha guarda também:
   não cobra a requisição recusada); conta só em chamadas e falhas. Com tokens, recebe o preço.
 - **Histórico**: registros sem `listCost` recebem, na primeira leitura, a estimativa pelo preço atual e pelos tokens
   de entrada e saída (sem separar o cache), gravada uma vez (`estimated: true`, em lotes de 2.000, até 20.000 por
-  leitura) e marcada "~ estimado" na tela. Sem migração no boot. No Go, o valor vem da própria resposta e não é
-  estimado.
+  leitura) e marcada "~ estimado" na tela. Sem migração no boot. No Go (`billing.listCostUsd`) e no Vercel AI Gateway
+  (`costUsd` > 0 já informado) o valor vem da própria resposta e não é estimado; Gateway com `0` (BYOK) ou sem custo vai
+  pelo catálogo, estimado.
 
 ### Custo efetivo (ZC-63)
 

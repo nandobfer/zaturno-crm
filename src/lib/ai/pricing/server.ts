@@ -25,6 +25,11 @@ const CATALOG_TTL_MS = 6 * 60 * 60_000
 /** Catálogo do Command Code com os preços (público, sem chave). */
 export const COMMAND_CODE_PRICING_URL = "https://api.commandcode.ai/provider/v1/models?view=client"
 const PERSIST_EVERY_MS = 60 * 60_000
+/**
+ * Depois de uma falha da fonte, as chamadas seguintes não tentam de novo por este prazo: usam a última cópia boa ou
+ * ficam sem preço, sem esperar o prazo da busca (a geração aguarda o preço antes de responder).
+ */
+export const PRICE_CATALOG_FAILURE_BACKOFF_MS = 90_000
 
 interface CatalogCopy<T> {
     data: T
@@ -36,10 +41,12 @@ type LoadedCopy = CatalogCopy<unknown> & { loadedAt: number }
 interface PricingStore {
     copies: Map<string, LoadedCopy>
     persistedAt: Map<string, number>
+    /** Instante da última falha de cada fonte (janela `PRICE_CATALOG_FAILURE_BACKOFF_MS`). */
+    failedAt: Map<string, number>
 }
 
 const globalStore = globalThis as typeof globalThis & { __aiPricingStore?: PricingStore }
-const store = (): PricingStore => (globalStore.__aiPricingStore ??= { copies: new Map(), persistedAt: new Map() })
+const store = (): PricingStore => (globalStore.__aiPricingStore ??= { copies: new Map(), persistedAt: new Map(), failedAt: new Map() })
 
 /** Somente testes: zera as cópias em memória. */
 export function resetPricingCacheForTests(): void {
@@ -80,20 +87,25 @@ async function storedCopy<T>(source: string): Promise<CatalogCopy<T> | null> {
 
 /**
  * Catálogo de uma fonte pública: memória por 6 h; falhou (ou estourou o prazo), a última cópia boa em memória e
- * depois a do banco, com aviso no log; sem cópia, `null`. Cancelamento de quem pediu propaga.
+ * depois a do banco, com aviso no log; sem cópia, `null`. Cancelamento de quem pediu propaga. A falha fica registrada
+ * por `PRICE_CATALOG_FAILURE_BACKOFF_MS`: nessa janela não há nova busca (nem novo aviso), só a cópia ou `null`.
+ * `fresh` (teste da integração) sempre busca.
  */
 async function loadCatalog<T>(source: string, label: string, fetchCatalog: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal, fresh = false): Promise<CatalogCopy<T> | null> {
     const state = store()
     const cached = state.copies.get(source) as (CatalogCopy<T> & { loadedAt: number }) | undefined
     if (!fresh && cached && Date.now() - cached.loadedAt < CATALOG_TTL_MS) return cached
+    if (!fresh && Date.now() - (state.failedAt.get(source) ?? -Infinity) < PRICE_CATALOG_FAILURE_BACKOFF_MS) return cached ?? null
     try {
         const data = await fetchCatalog(withTimeout(signal, PRICE_CATALOG_TIMEOUT_MS))
         const copy = { data, at: new Date().toISOString(), loadedAt: Date.now() }
         state.copies.set(source, copy)
+        state.failedAt.delete(source)
         void persistCopy(source, data)
         return copy
     } catch (error) {
         if (signal?.aborted) throw error
+        state.failedAt.set(source, Date.now())
         if (cached) {
             log().warn({ source, err: errorText(error) }, `[ai] ${label} indisponível; usando o último catálogo de preços lido`)
             return cached

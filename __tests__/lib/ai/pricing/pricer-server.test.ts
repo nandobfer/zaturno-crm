@@ -72,6 +72,40 @@ describe('catálogo do models.dev', () => {
     expect(mocks.warn).toHaveBeenCalledWith(expect.anything(), expect.stringContaining('gravada no banco'))
   })
 
+  it('falha registrada por 90 s: as chamadas seguintes não buscam de novo (nem esperam o prazo); depois da janela, tenta outra vez', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-27T12:00:00Z'))
+    try {
+      mocks.fetch.mockRejectedValue(new Error('fetch failed'))
+      await createStepPricer({ provider: 'anthropic', model: 'claude-sonnet-4-6' })
+      expect(mocks.fetch).toHaveBeenCalledTimes(1)
+      const warns = mocks.warn.mock.calls.length
+      now.mockReturnValue(Date.parse('2026-11-27T12:01:29Z'))
+      for (let i = 0; i < 5; i++) {
+        const pricer = await createStepPricer({ provider: 'anthropic', model: 'claude-sonnet-4-6' })
+        expect(pricer.price(tokens, new Date()).missingReason).toBe('Catálogo de preços do models.dev indisponível')
+      }
+      expect(mocks.fetch).toHaveBeenCalledTimes(1)
+      expect(mocks.warn.mock.calls.length).toBe(warns)
+      // Passada a janela, a fonte é consultada de novo.
+      mocks.fetch.mockImplementationOnce(async () => okResponse())
+      now.mockReturnValue(Date.parse('2026-11-27T12:01:31Z'))
+      const recovered = await createStepPricer({ provider: 'anthropic', model: 'claude-sonnet-4-6' })
+      expect(mocks.fetch).toHaveBeenCalledTimes(2)
+      expect(recovered.price(tokens, new Date()).usd).toBe(3)
+    } finally {
+      now.mockRestore()
+    }
+  })
+
+  it('na janela de falha com cópia do banco, usa a cópia sem buscar de novo', async () => {
+    mocks.stored = { data: { anthropic: { 'claude-sonnet-4-6': { input: 3, output: 15 } } }, fetchedAt: new Date('2026-11-20T00:00:00Z') }
+    mocks.fetch.mockRejectedValue(new Error('fetch failed'))
+    await createStepPricer({ provider: 'anthropic', model: 'claude-sonnet-4-6' })
+    const again = await createStepPricer({ provider: 'anthropic', model: 'claude-sonnet-4-6' })
+    expect(again.price(tokens, new Date()).usd).toBe(3)
+    expect(mocks.fetch).toHaveBeenCalledTimes(1)
+  })
+
   it('sem nenhuma cópia: passos sem preço com o motivo e log', async () => {
     mocks.fetch.mockRejectedValue(new Error('fetch failed'))
     const pricer = await createStepPricer({ provider: 'anthropic', model: 'claude-sonnet-4-6' })

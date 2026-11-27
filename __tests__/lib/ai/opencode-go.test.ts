@@ -130,6 +130,52 @@ describe('createOpencodeGoModel', () => {
     expect(currentKeyId()).toBe('key_bbbbbbbbbbbbbbbbbb')
   })
 
+  describe('ZC-63: custo informado nas respostas (medidor)', () => {
+    const goUsage = { prompt_tokens: 10, completion_tokens: 2, cost: 0.003, opencode: { billing_source: 'subscription', allowance: 0.004, list_cost: 0.009 } }
+    const expected = { costUsd: 0.007, billing: { source: 'subscription', allowanceUsd: 0.004, listCostUsd: 0.009 } }
+    const call = async (body: string, contentType: string) => {
+      mocks.fetch.mockImplementation(async (url: string) => (url.endsWith('/models') ? status(200, { data: [{ id: 'claude-go', api: { messages: {} } }] }) : new Response(body, { status: 200, headers: { 'Content-Type': contentType } })))
+      const created = await createOpencodeGoModel('claude-go')
+      const options = (created.model as unknown as { options: { fetch: typeof fetch } }).options
+      const response = await options.fetch('https://go/messages', { method: 'POST', body: '{}' })
+      return { created, text: await response.text(), response }
+    }
+
+    it('SSE: o corpo chega inalterado à SDK e o medidor devolve o custo (e zera ao ler)', async () => {
+      const body = `data: ${JSON.stringify({ choices: [{ delta: { content: 'Oi' } }] })}\n\ndata: ${JSON.stringify({ choices: [], usage: goUsage })}\n\ndata: [DONE]\n\n`
+      const { created, text, response } = await call(body, 'text/event-stream')
+      expect(text).toBe(body)
+      expect(response.headers.get('Content-Type')).toBe('text/event-stream')
+      expect(created.meter.take()).toEqual(expected)
+      expect(created.meter.take()).toBeNull()
+    })
+
+    it('JSON: corpo inalterado e custo lido; duas respostas na mesma geração somam', async () => {
+      const body = JSON.stringify({ choices: [{ message: { content: 'Oi' } }], usage: goUsage })
+      const { created, text } = await call(body, 'application/json')
+      expect(text).toBe(body)
+      const options = (created.model as unknown as { options: { fetch: typeof fetch } }).options
+      await (await options.fetch('https://go/messages', { method: 'POST', body: '{}' })).text()
+      expect(created.meter.take()).toEqual({ costUsd: 0.014, billing: { source: 'subscription', allowanceUsd: 0.008, listCostUsd: 0.018 } })
+    })
+
+    it('resposta sem o bloco do Go: sem custo (null, nunca zero)', async () => {
+      const { created } = await call(JSON.stringify({ choices: [], usage: { prompt_tokens: 1 } }), 'application/json')
+      expect(created.meter.take()).toBeNull()
+    })
+
+    it('prepareLanguageModel expõe readBilling() lendo o mesmo medidor na hora de registrar', async () => {
+      const { prepareLanguageModel } = await import('@/lib/ai/provider-clients')
+      const body = JSON.stringify({ choices: [{ message: { content: 'Oi' } }], usage: goUsage })
+      mocks.fetch.mockImplementation(async (url: string) => (url.endsWith('/models') ? status(200, { data: [{ id: 'claude-go', api: { messages: {} } }] }) : new Response(body, { status: 200, headers: { 'Content-Type': 'application/json' } })))
+      const prepared = await prepareLanguageModel('opencode-go', 'claude-go', null)
+      expect(prepared.readBilling?.()).toBeNull()
+      const options = (prepared.model as unknown as { options: { fetch: typeof fetch } }).options
+      await (await options.fetch('https://go/messages', { method: 'POST', body: '{}' })).text()
+      expect(prepared.readBilling?.()).toEqual(expected)
+    })
+  })
+
   it('catálogo indisponível e sem cópia: Chat Completions', async () => {
     mocks.fetch.mockRejectedValue(new Error('timeout'))
     const { model } = await createOpencodeGoModel('kimi')

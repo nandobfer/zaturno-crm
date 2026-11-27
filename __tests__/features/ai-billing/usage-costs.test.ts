@@ -163,6 +163,30 @@ describe('estimativa do histórico (sem listCost)', () => {
   })
 })
 
+describe('estimativa do histórico do Vercel AI Gateway', () => {
+  it('custo já informado (costUsd > 0) vira custo de tabela exato; 0 (BYOK) ou nulo vai pelo catálogo, estimado', async () => {
+    const priceCalls: Array<number | null | undefined> = []
+    mocks.createStepPricer.mockImplementation(async () => ({
+      price: (_tokens: unknown, _at: Date, _billing: unknown, reportedUsd?: number | null) => {
+        priceCalls.push(reportedUsd)
+        return typeof reportedUsd === 'number' && reportedUsd > 0
+          ? { usd: reportedUsd, source: 'vercel-gateway-reported', price: null, estimated: false, missingReason: null }
+          : { usd: 0.05, source: 'vercel-gateway-catalog', price: null, estimated: false, missingReason: null }
+      },
+    }))
+    const base = { provider: 'vercel-gateway', model: 'openai/gpt-5', ok: true, inputTokens: 1000, outputTokens: 100, createdAt: new Date('2026-11-01T12:00:00Z') }
+    mocks.pending.push({ ...base, _id: 'g1', costUsd: 0.0321 }, { ...base, _id: 'g2', costUsd: 0 }, { ...base, _id: 'g3', costUsd: null })
+    await estimateMissingListCosts({})
+    expect(priceCalls).toEqual([0.0321, 0, null])
+    const sets = mocks.bulkWrite.mock.calls[0]![0].map((op: { updateOne: { update: { $set: { listCost: unknown } } } }) => op.updateOne.update.$set.listCost)
+    expect(sets).toEqual([
+      expect.objectContaining({ usd: 0.0321, source: 'vercel-gateway-reported', estimated: false }),
+      expect.objectContaining({ usd: 0.05, source: 'vercel-gateway-catalog', estimated: true }),
+      expect.objectContaining({ usd: 0.05, source: 'vercel-gateway-catalog', estimated: true }),
+    ])
+  })
+})
+
 describe('calendarDaysOf', () => {
   it('conta os dias corridos de Brasília do período, sem passar de hoje', () => {
     expect(calendarDaysOf({ from: FROM, to: TO }, [], new Date('2026-12-01T00:00:00Z'))).toBe(4)
