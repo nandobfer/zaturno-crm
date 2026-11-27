@@ -19,7 +19,7 @@ import { createAiBrain } from "../engine/ai-brain"
 import { runAgentTurn } from "../engine/run-turn"
 import type { AgentBrain, IncomingMessage, SessionState, ToolRecord } from "../engine/types"
 import { checkRobotMessage, needsRobotAi, robotToolRecord, type RobotCheckInput, type RobotVerdict } from "../engine/robot-check"
-import { ROBOT_HISTORY_LIMIT, type RobotLine } from "../utils/jev-robot"
+import { ROBOT_HISTORY_LIMIT, ROBOT_STALE_MS, type RobotLine } from "../utils/jev-robot"
 import { recordConversationEvent } from "@/features/conversations/services/conversation-events"
 import { createRobotCheckPort } from "./robot-check-service"
 import { AGENT_QUOTE_FAILED_REPLY } from "../constants"
@@ -160,9 +160,20 @@ async function checkInboundRobot(companyId: string, conversation: IConversation,
     const options = { confirmarIa, port }
     const asks = needsRobotAi(input, options)
     if (asks) await Message.updateOne({ _id: message._id, companyId }, { $set: { agenteRobo: { status: "avaliando", motivo: null, ia: null, em: new Date() } } })
-    const verdict = await checkRobotMessage(input, options)
-    if (asks || verdict.ignorada) {
-        await Message.updateOne({ _id: message._id, companyId }, { $set: { agenteRobo: { status: verdict.ignorada ? "ignorada" : "liberada", motivo: verdict.motivo, ia: verdict.ia, em: new Date() } } })
+    let verdict: RobotVerdict | null = null
+    let recorded = !asks
+    try {
+        verdict = await checkRobotMessage(input, options)
+        if (asks || verdict.ignorada) {
+            await Message.updateOne({ _id: message._id, companyId }, { $set: { agenteRobo: { status: verdict.ignorada ? "ignorada" : "liberada", motivo: verdict.motivo, ia: verdict.ia, em: new Date() } } })
+        }
+        recorded = true
+    } finally {
+        // Falha depois da marca: a mensagem nunca fica presa em "avaliando" (volta ao turno como liberada).
+        if (!recorded) {
+            const ia = { fonte: port!.fonte, modelo: null, resposta: "indisponivel" as const, valor: null, falha: "Checagem de robô interrompida" }
+            await Message.updateOne({ _id: message._id, companyId }, { $set: { agenteRobo: { status: "liberada", motivo: null, ia, em: new Date() } } }).catch(() => undefined)
+        }
     }
     if (verdict.ia) loggerFor({ companyId }).info({ conversationId: String(conversation._id), fonte: verdict.ia.fonte, resposta: verdict.ia.resposta, falha: verdict.ia.falha }, "[sales-agent] Checagem de robô")
     return verdict
@@ -234,8 +245,14 @@ export async function campaignOfMessage(companyId: string, message: Pick<IMessag
 /** Mensagens do cliente desde a última resposta (agente ou pessoa), mais antigas primeiro. */
 async function pendingMessages(companyId: string, conversationId: Types.ObjectId): Promise<IMessage[]> {
     const lastOut = (await Message.findOne({ companyId, conversationId, direcao: "saida" }).sort({ enviadaEm: -1 }).select("enviadaEm").lean()) as Pick<IMessage, "enviadaEm"> | null
-    // ZC-69: mensagem em avaliação ou ignorada pela checagem de robô não entra no turno.
-    const rows = (await Message.find({ companyId, conversationId, direcao: "entrada", "agenteRobo.status": { $nin: ["avaliando", "ignorada"] }, ...(lastOut ? { enviadaEm: { $gt: lastOut.enviadaEm } } : {}) })
+    // ZC-69: mensagem em avaliação ou ignorada pela checagem de robô não entra no turno. "Avaliando" antigo (processo
+    // reiniciado no meio) volta a entrar; liberada depois da última resposta entra mesmo recebida antes dela (o turno que
+    // respondeu não a leu porque estava em avaliação).
+    const stale = new Date(Date.now() - ROBOT_STALE_MS)
+    const robotFilter = { $or: [{ "agenteRobo.status": { $nin: ["avaliando", "ignorada"] } }, { "agenteRobo.status": "avaliando", "agenteRobo.em": { $lt: stale } }] }
+    const afterLastOut = lastOut ? { $or: [{ enviadaEm: { $gt: lastOut.enviadaEm } }, { "agenteRobo.status": "liberada", "agenteRobo.em": { $gt: lastOut.enviadaEm } }] } : null
+    const filter: Record<string, unknown> = { companyId, conversationId, direcao: "entrada", $and: [robotFilter, ...(afterLastOut ? [afterLastOut] : [])] }
+    const rows = (await Message.find(filter)
         .sort({ enviadaEm: -1 })
         .limit(MAX_INCOMING)
         .lean()) as IMessage[]

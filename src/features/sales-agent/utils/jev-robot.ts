@@ -9,8 +9,14 @@ import { JEV_THRESHOLDS } from "./jev-turn"
 
 export const ROBOT_QUESTION_ID = "remetente_robo"
 export const ROBOT_HISTORY_LIMIT = 10
-/** Prazo de cada tentativa dos modelos de texto (o JEV usa o padrão de 3 s). */
-export const ROBOT_TEXT_TIMEOUT_MS = 8000
+/**
+ * Prazo TOTAL da pergunta "é robô?" (JEV ou modelo de texto, reservas incluídas): a checagem roda antes de a mensagem
+ * aparecer para a equipe, então passa disso vale "indisponível (prazo esgotado)" e o agente atende como hoje.
+ */
+export const ROBOT_CHECK_DEADLINE_MS = 4000
+/** Mensagem "avaliando" há mais que isso (processo reiniciado no meio da checagem) volta a entrar no turno. */
+export const ROBOT_STALE_MS = 30_000
+export const ROBOT_DEADLINE_ERROR = "Prazo da checagem de robô esgotado"
 
 export const ROBOT_EXAMPLES = {
     robo: ["Digite 1 para Vendas, 2 para Financeiro", "Olá! Este é um atendimento automático. Escolha uma das opções abaixo", "Não entendi. Responda com o número da opção"],

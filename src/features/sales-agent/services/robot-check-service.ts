@@ -4,8 +4,8 @@ import { generateAi } from "@/lib/ai/generate"
 import type { AiModelChoice } from "@/lib/ai/fallback"
 import type { AiProviderId } from "@/lib/ai/providers"
 import { fallbackChoices, type SalesAgentFeatureSettings } from "@/features/ai/schemas"
-import type { RobotCheckPort } from "../engine/robot-check"
-import { buildRobotState, parseRobotJevAnswer, parseRobotTextOutput, robotJevQuestion, robotTextInstructions, ROBOT_QUESTION_ID, ROBOT_TEXT_TIMEOUT_MS } from "../utils/jev-robot"
+import type { RobotCheckPort, RobotPortResult } from "../engine/robot-check"
+import { buildRobotState, parseRobotJevAnswer, parseRobotTextOutput, robotJevQuestion, robotTextInstructions, ROBOT_CHECK_DEADLINE_MS, ROBOT_DEADLINE_ERROR, ROBOT_QUESTION_ID } from "../utils/jev-robot"
 import { jevSettingsOf } from "./jev-decision-service"
 
 /**
@@ -41,26 +41,43 @@ export function createRobotCheckPort(settings: SalesAgentFeatureSettings, compan
         fonte: checker.fonte,
         async check(request) {
             const state = buildRobotState(request)
-            if (checker.fonte === "jev") {
-                try {
-                    const response = await askJevSystemOne({ model: checker.model, fallbackModels: checker.fallbackModels, state, questions: { [ROBOT_QUESTION_ID]: robotJevQuestion(instructions) }, usage })
-                    return { ok: true, ...parseRobotJevAnswer(response.answers), modelo: response.model ?? null }
-                } catch (error) {
-                    return { ok: false, error: error instanceof AiProviderError ? error.message : "Falha ao consultar o JEV" }
+            // Prazo TOTAL (reservas incluídas): esgotado, a chamada é cancelada e vale "indisponível" (o agente atende).
+            const controller = new AbortController()
+            let timer: ReturnType<typeof setTimeout> | undefined
+            const deadline = new Promise<RobotPortResult>((resolve) => {
+                timer = setTimeout(() => {
+                    controller.abort()
+                    resolve({ ok: false, error: ROBOT_DEADLINE_ERROR })
+                }, ROBOT_CHECK_DEADLINE_MS)
+            })
+            const ask = async (): Promise<RobotPortResult> => {
+                if (checker.fonte === "jev") {
+                    try {
+                        const response = await askJevSystemOne({ model: checker.model, fallbackModels: checker.fallbackModels, state, questions: { [ROBOT_QUESTION_ID]: robotJevQuestion(instructions) }, usage, signal: controller.signal, timeoutMs: ROBOT_CHECK_DEADLINE_MS })
+                        return { ok: true, ...parseRobotJevAnswer(response.answers), modelo: response.model ?? null }
+                    } catch (error) {
+                        return { ok: false, error: error instanceof AiProviderError ? error.message : "Falha ao consultar o JEV" }
+                    }
                 }
+                const result = await generateAi({
+                    provider: checker.provider,
+                    model: checker.model,
+                    variant: checker.variant,
+                    fallbacks: checker.fallbacks,
+                    instructions: robotTextInstructions(instructions),
+                    prompt: JSON.stringify(state),
+                    timeoutMs: ROBOT_CHECK_DEADLINE_MS,
+                    signal: controller.signal,
+                    usage,
+                }).catch((error: unknown) => ({ ok: false as const, error: error instanceof Error ? error.message : "Falha ao consultar a IA" }))
+                if (!result.ok) return { ok: false, error: result.error }
+                return { ok: true, resposta: parseRobotTextOutput(result.text), valor: null, modelo: checker.model }
             }
-            const result = await generateAi({
-                provider: checker.provider,
-                model: checker.model,
-                variant: checker.variant,
-                fallbacks: checker.fallbacks,
-                instructions: robotTextInstructions(instructions),
-                prompt: JSON.stringify(state),
-                timeoutMs: ROBOT_TEXT_TIMEOUT_MS,
-                usage,
-            }).catch((error: unknown) => ({ ok: false as const, error: error instanceof Error ? error.message : "Falha ao consultar a IA" }))
-            if (!result.ok) return { ok: false, error: result.error }
-            return { ok: true, resposta: parseRobotTextOutput(result.text), valor: null, modelo: checker.model }
+            try {
+                return await Promise.race([ask(), deadline])
+            } finally {
+                clearTimeout(timer)
+            }
         },
     }
 }

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // Quadro do funil: o de fábrica (Prospecção e Lead são colunas do agente).
 vi.mock('@/features/funnel/services/funnel-board-service', async () => (await import('../../helpers/funnel-board')).funnelBoardServiceMock())
 import { planLimitsMock } from '../../helpers/plan-limits'
@@ -79,6 +79,8 @@ beforeEach(() => {
   setAgentBrainFactory(() => ({ decide: mocks.decide }))
 })
 
+afterEach(() => vi.restoreAllMocks())
+
 describe('mensagens de robô no atendimento real (ZC-69)', () => {
   it('caso real: botão/lista de outro robô não abre atendimento, não consome o plano e deixa a marca na conversa', async () => {
     expect(await handleInboundForAgent(mocks.conversation as never, UNSUPPORTED as never)).toBe('ignorada')
@@ -153,6 +155,28 @@ describe('mensagens de robô no atendimento real (ZC-69)', () => {
     vi.spyOn(AgentSession, 'findOne').mockReturnValue(chain(() => ({ _id: 's1', status: 'ativo', turno: { token: 't1' } })) as never)
     mocks.history = []
     await runScheduledTurn('aaaaaaaaaaaaaaaaaaaaaaaa', 'conv1' as never, 's1' as never, 't1').catch(() => null)
-    expect(mocks.finds.find((filter) => filter.direcao === 'entrada')).toMatchObject({ 'agenteRobo.status': { $nin: ['avaliando', 'ignorada'] } })
+    const filter = JSON.stringify(mocks.finds.find((item) => item.direcao === 'entrada'))
+    expect(filter).toContain('{"agenteRobo.status":{"$nin":["avaliando","ignorada"]}}')
+    // F2: "avaliando" antigo (processo reiniciado no meio da checagem) volta a entrar no turno.
+    expect(filter).toContain('{"agenteRobo.status":"avaliando","agenteRobo.em":{"$lt":')
+  })
+
+  it('F1: liberada depois da última resposta entra no turno mesmo recebida antes dela', async () => {
+    const { AgentSession } = await import('@/lib/db/models/AgentSession')
+    const { Message } = await import('@/lib/db/models/Message')
+    vi.spyOn(AgentSession, 'findOne').mockReturnValue(chain(() => ({ _id: 's1', status: 'ativo', turno: { token: 't1' } })) as never)
+    const lastOut = new Date('2026-11-27T14:30:00-03:00')
+    vi.spyOn(Message, 'findOne').mockReturnValue(chain(() => ({ enviadaEm: lastOut })) as never)
+    await runScheduledTurn('aaaaaaaaaaaaaaaaaaaaaaaa', 'conv1' as never, 's1' as never, 't1').catch(() => null)
+    const filter = mocks.finds.find((item) => item.direcao === 'entrada') as { $and: unknown[] }
+    expect(filter.$and[1]).toEqual({ $or: [{ enviadaEm: { $gt: lastOut } }, { 'agenteRobo.status': 'liberada', 'agenteRobo.em': { $gt: lastOut } }] })
+  })
+
+  it('F2: falha ao gravar o veredito não deixa a mensagem presa em "avaliando"', async () => {
+    const { Message } = await import('@/lib/db/models/Message')
+    vi.mocked(Message.updateOne).mockImplementationOnce((async (_f: unknown, update: Record<string, unknown>) => mocks.messageUpdates.push(update)) as never).mockRejectedValueOnce(new Error('mongo caiu'))
+    await expect(handleInboundForAgent(mocks.conversation as never, text('Olá, como posso ajudar?') as never)).rejects.toThrow('mongo caiu')
+    expect(mocks.messageUpdates[0]).toMatchObject({ $set: { agenteRobo: { status: 'avaliando' } } })
+    expect(vi.mocked(Message.updateOne).mock.calls.at(-1)![1]).toMatchObject({ $set: { agenteRobo: { status: 'liberada', ia: { resposta: 'indisponivel', falha: 'Checagem de robô interrompida' } } } })
   })
 })

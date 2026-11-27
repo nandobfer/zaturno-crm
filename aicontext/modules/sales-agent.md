@@ -197,12 +197,16 @@ empresa). Conversar com outra IA continua permitido. Decisões do dono em 27/11/
   últimas falas em texto, `ultima_mensagem_agente`, `nova_mensagem`). Verificador da integração (ver `ai.md`): **JEV**
   (padrão, D6: o modelo e as reservas do card "Decisões com o JEV"; card desligado = sem verificador), **O mesmo do
   agente** ou **Outro provedor** (modelos de texto, JSON `{"robo":"sim"|"nao"|"incerto"}`, fora do formato = incerto,
-  prazo 8 s). JEV com a mesma regra de faixas (`JEV_THRESHOLDS.robo`: sim ≥ 0,70, não ≤ 0,30). Instrução padrão em inglês
+  sem nota). **Prazo total de 4 s** para qualquer verificador, reservas incluídas (`ROBOT_CHECK_DEADLINE_MS`): a checagem
+  roda antes de a mensagem aparecer para a equipe; esgotado, a chamada é cancelada e vale "indisponível (prazo esgotado)".
+  JEV com a mesma regra de faixas (`JEV_THRESHOLDS.robo`: sim ≥ 0,70, não ≤ 0,30). Instrução padrão em inglês
   (D8), exemplos em pt-BR fixos no código, incluindo IA conversando como "não é robô".
 - **Veredito**: só "sim" ignora (o modelo do agente nem roda, então não reverte). "Não", "incerto", falha, limite ou
   fora do ar → fluxo normal, com o motivo registrado.
 - **Registro**: a mensagem ganha `agenteRobo` (`avaliando` enquanto a IA confere — o turno já agendado não a lê —,
-  depois `ignorada` ou `liberada`, com a resposta da IA). O turno que atende mensagens liberadas pela IA grava
+  depois `ignorada` ou `liberada`, com a resposta da IA). Falha depois da marca grava `liberada` ("Checagem de robô
+  interrompida"), e `avaliando` com mais de 30 s (processo reiniciado no meio) volta a entrar no turno. Mensagem liberada
+  depois da última resposta entra no turno seguinte mesmo recebida antes dela (o turno que respondeu não a leu). O turno que atende mensagens liberadas pela IA grava
   `checagem_robo` em `ferramentas` (ex.: "IA: indisponível — respondeu"); log `[sales-agent] Checagem de robô`.
   Mensagem ignorada grava a pílula `agente_robo` (ver `conversations.md`) com `motivo`, `messageId`, `filialId` e `leadId`.
 - **Dashboard** (D4): aba Agente Atendente, bloco **Mensagens de robô ignoradas** (total e por motivo) a partir das
