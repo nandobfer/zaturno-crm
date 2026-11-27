@@ -1,5 +1,5 @@
 import { freeTierAt, priceAt, pricingCategories, type PricingEntryLike } from "./categories"
-import { COST_ROW_FREE, COST_ROW_NO_PRICE, COST_ROW_UNKNOWN, SEND_ORIGINS, normalizeCategory, type SendOrigin } from "./constants"
+import { COST_ROW_FREE, COST_ROW_NO_PRICE, COST_ROW_PENDING, COST_ROW_UNKNOWN, SEND_ORIGINS, normalizeCategory, type SendOrigin } from "./constants"
 
 /**
  * Custo estimado do WhatsApp (ZC-45). Módulo PURO, em micro-reais inteiros. Recebe os envios já agrupados (origem,
@@ -8,7 +8,8 @@ import { COST_ROW_FREE, COST_ROW_NO_PRICE, COST_ROW_UNKNOWN, SEND_ORIGINS, norma
  * 1. Com cobrança informada pela Meta: não cobrável → "Gratuitas" (R$ 0); cobrável → preço da categoria no dia;
  *    categoria sem preço → "Sem preço" (conta em "Totais parciais").
  * 2. Sem cobrança informada (só entregues/lidas) → "Categoria não informada": template usa o preço da categoria do
- *    template; texto livre é serviço e usa a franquia grátis do número no mês do calendário (R5) antes de cobrar.
+ *    template; texto livre é serviço e usa a franquia grátis do número no mês do calendário (R5) antes de cobrar. O
+ *    que cabe na franquia fica "A confirmar pela Meta" (ZC-62): R$ 0, mas não conta como gratuita até o `pricing` chegar.
  * Falhas e reações nunca chegam aqui (filtradas na consulta).
  */
 
@@ -49,6 +50,8 @@ export interface OriginRow {
     /** Mensagens cobráveis (inclui as sem preço). */
     mensagens: number
     gratuitas: number
+    /** Texto livre na franquia ainda sem a cobrança informada pela Meta. */
+    aConfirmar: number
     micros: number
 }
 
@@ -56,6 +59,8 @@ export interface CostEstimate {
     totalMicros: number
     cobraveis: number
     gratuitas: number
+    /** Texto livre na franquia ainda sem a cobrança informada pela Meta (R$ 0, não comprovadamente gratuito). */
+    aConfirmar: number
     /** Cobráveis sem preço definido: o total é parcial. */
     semPreco: number
     porOrigem: OriginRow[]
@@ -73,15 +78,15 @@ export function brDay(date: Date): string {
 }
 
 export function emptyEstimate(): CostEstimate {
-    return { totalMicros: 0, cobraveis: 0, gratuitas: 0, semPreco: 0, porOrigem: SEND_ORIGINS.map((origem) => ({ origem, mensagens: 0, gratuitas: 0, micros: 0 })), porCategoria: [], porNumero: {} }
+    return { totalMicros: 0, cobraveis: 0, gratuitas: 0, aConfirmar: 0, semPreco: 0, porOrigem: SEND_ORIGINS.map((origem) => ({ origem, mensagens: 0, gratuitas: 0, aConfirmar: 0, micros: 0 })), porCategoria: [], porNumero: {} }
 }
 
 export function estimateCost(groups: readonly SentGroup[], context: EstimateContext): CostEstimate {
     const rows = new Map<string, CostRow>()
-    const origins = new Map<SendOrigin, OriginRow>(SEND_ORIGINS.map((origem) => [origem, { origem, mensagens: 0, gratuitas: 0, micros: 0 }]))
+    const origins = new Map<SendOrigin, OriginRow>(SEND_ORIGINS.map((origem) => [origem, { origem, mensagens: 0, gratuitas: 0, aConfirmar: 0, micros: 0 }]))
     const porNumero: Record<string, number> = {}
     const usedToday = new Map<string, number>()
-    const result = { totalMicros: 0, cobraveis: 0, gratuitas: 0, semPreco: 0 }
+    const result = { totalMicros: 0, cobraveis: 0, gratuitas: 0, aConfirmar: 0, semPreco: 0 }
 
     const addRow = (chave: string, mensagens: number, micros: number) => {
         const row = rows.get(chave) ?? { chave, mensagens: 0, micros: 0 }
@@ -94,6 +99,12 @@ export function estimateCost(groups: readonly SentGroup[], context: EstimateCont
         addRow(COST_ROW_FREE, n, 0)
         origins.get(group.origem)!.gratuitas += n
         result.gratuitas += n
+    }
+    const addPending = (group: SentGroup, n: number) => {
+        if (n <= 0) return
+        addRow(COST_ROW_PENDING, n, 0)
+        origins.get(group.origem)!.aConfirmar += n
+        result.aConfirmar += n
     }
     const addBillable = (group: SentGroup, n: number, chave: string, unit: number | null) => {
         if (n <= 0) return
@@ -137,11 +148,11 @@ export function estimateCost(groups: readonly SentGroup[], context: EstimateCont
         const used = (context.serviceUsedBefore?.(group.phoneNumberId, group.dia) ?? 0) + (usedToday.get(key) ?? 0)
         const free = Math.min(group.total, Math.max(0, freeTierAt(context.entries, date) - used))
         usedToday.set(key, (usedToday.get(key) ?? 0) + group.total)
-        addFree(group, free)
+        addPending(group, free)
         addBillable(group, group.total - free, COST_ROW_UNKNOWN, priceAt(context.entries, "SERVICE", date))
     }
 
-    const order = [...pricingCategories([...rows.keys()].filter((key) => ![COST_ROW_FREE, COST_ROW_NO_PRICE, COST_ROW_UNKNOWN].includes(key))), COST_ROW_UNKNOWN, COST_ROW_NO_PRICE, COST_ROW_FREE]
+    const order = [...pricingCategories([...rows.keys()].filter((key) => ![COST_ROW_FREE, COST_ROW_NO_PRICE, COST_ROW_UNKNOWN, COST_ROW_PENDING].includes(key))), COST_ROW_UNKNOWN, COST_ROW_NO_PRICE, COST_ROW_PENDING, COST_ROW_FREE]
     return {
         ...result,
         porOrigem: [...origins.values()],

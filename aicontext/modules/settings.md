@@ -79,10 +79,14 @@ ativos" ou "Nenhum número cadastrado".
   sem isso o caminho cai em "Números da empresa". Molde das abas Consumo (`UsagePanel`): "Período" (`useUsageRange`,
   padrão "Último mês", inválido mostra "Período inválido"), "Número" (`CostNumberFilter`, `SearchPicker` com todos os
   números, inativos com selo; vazio = "Todos os números"; `?custoNumero=` na URL, padrão omitido) e "Atualizar".
-  `CostTotals`: "Custo estimado" (valor, cobráveis, gratuitas) e "Custo real na Meta" (`RealCostBlock`: valor ou motivo,
+  `CostTotals`: "Custo estimado" (valor, cobráveis, gratuitas e, quando houver, "N a confirmar") e "Custo real na Meta" (`RealCostBlock`: valor ou motivo,
   data da consulta, avisos, "Tentar novamente" com erro próprio) **sempre lado a lado** (2 colunas também no celular),
-  e "Totais parciais: N mensagens sem preço definido". Tabelas "Consumo por origem" (5 linhas + Total) e "Consumo por
-  categoria"; vazio "Nenhuma mensagem cobrável no período" com "Último mês". `CostLimitsCard`: "Ciclo atual" (mês do
+  e "Totais parciais: N mensagens sem preço definido". Abaixo, `CostReconciliationNote` (ZC-62, alvo
+  `whatsapp.custos.conciliacao`, só com o custo real disponível): "R$ X do custo na Meta vem de N mensagens que o
+  Zaturno não contabilizou: enviadas antes do registro (dd/mm/aaaa), por fora do Zaturno (celular, outro sistema) ou sem
+  confirmação de entrega.", "A Meta não cobrou N mensagens que o Zaturno estimou como cobráveis (por exemplo, número de
+  teste da Meta)." e a tabela "Custo real na Meta por categoria". Tabelas "Consumo por origem" (5 linhas + Total; coluna
+  "A confirmar" só quando houver) e "Consumo por categoria" (linha "A confirmar pela Meta"); vazio "Nenhuma mensagem cobrável no período" com "Último mês". `CostLimitsCard`: "Ciclo atual" (mês do
   plano), barras animadas (`SpendLimitBar`: consumido / limite, percentual para baixo, Atenção/Crítico/Limite atingido,
   excedido, "Limite do plano · da empresa · do número — vale o menor", "Ao atingir") e "Definir limite mensal"/"Alterar
   limite" (`settings.whatsapp.costs.edit`) → `SpendLimitDialog` (escopo Empresa e, com número escolhido no filtro,

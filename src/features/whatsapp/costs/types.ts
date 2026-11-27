@@ -33,6 +33,8 @@ export interface CostOriginRowDto {
     rotulo: string
     mensagens: number
     gratuitas: number
+    /** Texto livre na franquia ainda sem a cobrança informada pela Meta. */
+    aConfirmar: number
     custo: number
 }
 
@@ -80,6 +82,7 @@ export interface WhatsAppCostsDto {
         custo: number
         cobraveis: number
         gratuitas: number
+        aConfirmar: number
         semPreco: number
     }
     porOrigem: CostOriginRowDto[]
@@ -100,4 +103,17 @@ export interface RealCostDto {
     parcial: boolean
     compartilhado: boolean
     consultadoEm: string
+    /** Conciliação com o registro de envios (ZC-62); `null` quando o custo real não está disponível. */
+    conciliacao: RealCostReconciliationDto | null
+}
+
+export interface RealCostReconciliationDto {
+    /** Cobrado pela Meta e fora do registro do Zaturno (antes do registro, por fora do Zaturno ou sem entrega confirmada). */
+    foraDoRegistro: { mensagens: number; custo: number }
+    /** Estimadas como cobráveis e informadas pela Meta com custo 0. */
+    naoCobradas: { mensagens: number }
+    /** Custo real por categoria (rateado no número compartilhado). */
+    porCategoria: CostCategoryRowDto[]
+    /** Início do registro de envios da empresa. */
+    registroDesde: string | null
 }

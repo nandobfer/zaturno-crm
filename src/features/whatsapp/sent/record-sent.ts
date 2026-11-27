@@ -23,14 +23,19 @@ export interface RecordSentInput {
     enviadaEm?: Date
 }
 
+/** Categoria de um template pela cópia local (WABA, nome e idioma); também usada no preenchimento retroativo (ZC-62). */
+export async function templateCategoryByName(wabaId: string, name: string | null | undefined, language?: string | null): Promise<string | null> {
+    if (!name) return null
+    const filter: Record<string, unknown> = { wabaId, name }
+    if (language) filter.language = language
+    const template = await WhatsAppTemplate.findOne(filter).select({ category: 1 }).lean()
+    return normalizeCategory(template?.category ?? null)
+}
+
 async function templateCategoryOf(input: RecordSentInput): Promise<string | null> {
     if (input.payload.type !== "template") return null
     if (input.templateCategoria) return normalizeCategory(input.templateCategoria)
-    if (!input.payload.templateName) return null
-    const filter: Record<string, unknown> = { wabaId: input.wabaId, name: input.payload.templateName }
-    if (input.payload.language) filter.language = input.payload.language
-    const template = await WhatsAppTemplate.findOne(filter).select({ category: 1 }).lean()
-    return normalizeCategory(template?.category ?? null)
+    return templateCategoryByName(input.wabaId, input.payload.templateName, input.payload.language)
 }
 
 export async function recordSentMessage(input: RecordSentInput): Promise<void> {
