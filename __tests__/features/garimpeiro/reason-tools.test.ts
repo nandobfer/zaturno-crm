@@ -145,6 +145,28 @@ describe('pontuar_candidata exige a conferência (ZC-66)', () => {
   })
 })
 
+describe('pontuar_candidata usa o limiar de critérios do JEV (ZC-66)', () => {
+  const jevOn = (criterios: { nao: number; sim: number }, motivos: { nao: number; sim: number }) =>
+    state({ motivos: [], feature: { ...DEFAULT_GARIMPEIRO_FEATURE, jev: { enabled: true, model: 'jev-latest', fallbacks: [] }, jevLimiares: { criterios, motivos } } })
+  const pontuarNao = (turn: GarimpeiroTurnState) => run(turn, 'pontuar_candidata', { ...CANDIDATA, resumo: RESUMO, avaliacoes: [{ criterioId: 'c1', atende: false, justificativa: 'Agente acha que não' }] })
+
+  beforeEach(() => {
+    mocks.jev.mockResolvedValue({ answers: { c1: { type: 'noul', noul: 0.8 } } })
+  })
+
+  it('0,8 abaixo do "sim" de 90% dos critérios: o JEV não decide e vale o agente (mesmo com o limiar de motivos em 70%)', async () => {
+    const result = await pontuarNao(jevOn({ nao: 10, sim: 90 }, { nao: 30, sim: 70 }))
+    expect(result).toMatchObject({ aprovada: false, total: 0 })
+    expect(mocks.appendCandidate.mock.calls[0]![1].pontuacao[0]).toMatchObject({ criterioId: 'c1', atende: false, fonte: 'modelo' })
+  })
+
+  it('0,8 acima do "sim" de 70% dos critérios: o JEV decide "sim" (mesmo com o limiar de motivos em 90%)', async () => {
+    const result = await pontuarNao(jevOn({ nao: 30, sim: 70 }, { nao: 10, sim: 90 }))
+    expect(result).toMatchObject({ aprovada: true, total: 90 })
+    expect(mocks.appendCandidate.mock.calls[0]![1].pontuacao[0]).toMatchObject({ criterioId: 'c1', atende: true, fonte: 'jev' })
+  })
+})
+
 describe('listar_ja_processadas (ZC-66)', () => {
   it('traz o motivo das descartadas e as empresas já desqualificadas no funil', async () => {
     mocks.prospectFind.mockReturnValue([{ nome: 'Agência X', site: 'x.com', resultado: 'descartada', motivo: 'desqualificacao', motivoId: new Types.ObjectId(KOMMO.id) }])
