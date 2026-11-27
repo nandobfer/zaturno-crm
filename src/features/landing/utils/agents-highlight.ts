@@ -50,6 +50,28 @@ export function agentsHighlightParams(config: AgentsHighlightConfig): AgentsHigh
     }
 }
 
+/**
+ * Ciclos já começados `elapsedSeconds` depois de a camada aparecer (o atraso vem antes do primeiro). Um ciclo
+ * interrompido no meio conta como feito: assim `pulsos` é um teto mesmo com hover ou aba escondida no caminho.
+ */
+export function startedCycles(elapsedSeconds: number, { delay, duration, repeatDelay }: Pick<AgentsHighlightParams, "delay" | "duration" | "repeatDelay">): number {
+    const sinceFirst = elapsedSeconds - delay
+    if (sinceFirst < 0) return 0
+    return Math.floor(sinceFirst / (duration + repeatDelay)) + 1
+}
+
+/**
+ * Parâmetros para retomar depois de `consumed` ciclos interrompidos (hover, foco, menu aberto ou aba escondida): só os
+ * pulsos que faltam, sem repetir o atraso de início. `null` quando a chamada já acabou.
+ */
+export function resumedParams(params: AgentsHighlightParams, consumed: number): AgentsHighlightParams | null {
+    if (consumed <= 0) return params
+    if (!Number.isFinite(params.repeat)) return { ...params, delay: params.repeatDelay }
+    const remaining = params.repeat + 1 - consumed
+    if (remaining <= 0) return null
+    return { ...params, delay: params.repeatDelay, repeat: remaining - 1 }
+}
+
 /** Mesma chave em todas as páginas públicas: abrir o menu numa página vale para as outras. */
 export const AGENTS_HIGHLIGHT_SEEN_KEY = "zaturno:landing:agentes-destaque-visto"
 

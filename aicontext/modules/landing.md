@@ -214,7 +214,11 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
   passa a destacar sem republicar. Auditoria da publicação com `destaqueAgentes: { ativo, efeito }`.
 - **Regras fixas (sem campo)**: com movimento reduzido não há animação, só o realce parado na opacidade de repouso da
   intensidade; hover ou foco no botão esmaece o realce (o hover do botão assume) e ele volta ao sair; com o menu aberto
-  o realce some; aba escondida (`visibilitychange`) para a animação. No fim das chamadas o botão volta ao normal.
+  o realce some; aba escondida (`visibilitychange`) para a animação. Essas pausas não recomeçam a chamada: na volta
+  seguem só os pulsos que faltam, sem o atraso de início, e o pulso interrompido conta como feito (`startedCycles` e
+  `resumedParams`), então `pulsos` é um teto. No fim das chamadas o botão volta ao normal.
+- **Ordem de pintura**: o envoltório é `relative isolate`; a camada vem antes do botão, atrás dele (`-z-10`) na aura, no
+  anel e no sublinhado, e por cima (`z-10`, recortada com `overflow-hidden`) no brilho.
 - **"Já vi"**: chave única `zaturno:landing:agentes-destaque-visto` em todas as páginas, lida só no navegador
   (`useSyncExternalStore`, `null` no servidor: o mesmo HTML no servidor e no cliente, a camada nasce depois);
   armazenamento bloqueado conta como "não viu".
