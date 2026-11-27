@@ -153,6 +153,7 @@ const agentDto = (patch: Partial<SalesAgentDashboardDto> = {}): SalesAgentDashbo
   jogadas: [{ jogada: 'recompra', label: 'Recompra', oferecidas: 4, aceitas: 1, taxaAceite: 25 }],
   grupos: null,
   filiais: [{ filialId: 'f1', nome: 'Londrina', atendimentos: 10, passagens: 6, taxaCotacao: 40, taxaConversao: 20, valorConvertido: 4800 }],
+  robo: { total: 0, motivos: [] },
   ...patch,
 })
 const agentSessions = () => Promise.resolve({ data: { success: true, data: [{ id: 's1', conversationId: 'conv9', contato: 'João Frota', iniciadoEm: '2026-10-02T13:00:00.000Z', segmento: 'recorrente', grupo: 'jogadas', status: 'passado', motivoTexto: 'Pedido de cotação', encerramento: 'passagem', destino: { tipo: 'vendedor', nome: 'Milena' }, cotacao: null }], pagination: { page: 1, limit: 50, total: 1, totalPages: 1 } } })

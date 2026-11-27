@@ -50,6 +50,7 @@ vi.mock('@/features/ai/components/useFeatureForm', () => ({
 vi.mock('@/features/ai/components/FeatureFormShell', () => ({ FeatureFormShell: ({ children }: { children: React.ReactNode }) => <>{children}</> }))
 vi.mock('@/features/ai/components/ProviderModelCard', () => ({ ProviderModelCard: () => null }))
 vi.mock('@/features/ai/components/sales-agent/JevDecisionCard', () => ({ JevDecisionCard: () => null }))
+vi.mock('@/features/ai/components/sales-agent/RobotCheckCard', () => ({ RobotCheckCard: () => null }))
 // Configurações › Agente Atendente.
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/features/sales-agent/hooks/useSalesAgent', () => ({
