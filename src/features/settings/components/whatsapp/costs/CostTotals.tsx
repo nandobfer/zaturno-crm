@@ -29,6 +29,7 @@ export function CostTotals({ estimado, real }: CostTotalsProps) {
                     </p>
                     <p className="text-xs text-muted-foreground">
                         {count(estimado.cobraveis)} mensage{estimado.cobraveis === 1 ? "m cobrável" : "ns cobráveis"} · {count(estimado.gratuitas)} gratuita{estimado.gratuitas === 1 ? "" : "s"}
+                        {estimado.aConfirmar > 0 && ` · ${count(estimado.aConfirmar)} a confirmar`}
                     </p>
                 </div>
                 <RealCostBlock {...real} />

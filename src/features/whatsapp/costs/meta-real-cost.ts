@@ -49,3 +49,59 @@ export function reportCostByCategory(report: Pick<PricingReport, "points" | "war
     }
     return result
 }
+
+/**
+ * Mensagens do registro (`whatsapp_sent_messages`, todas as empresas do número) num bloco de tempo, pela categoria
+ * efetiva: a do `pricing`, senão a do template, senão serviço (texto livre). `cobravel`: o estimado as cobra.
+ */
+export interface RegisteredBucket {
+    /** Início do bloco (ISO). */
+    em: string
+    categoria: string
+    cobravel: boolean
+    total: number
+}
+
+export interface ReportReconciliation {
+    /** Mensagens que a Meta cobrou (custo > 0) e não estão no registro, e a parte do custo delas (micro-reais). */
+    foraDoRegistro: { mensagens: number; micros: number }
+    /** Mensagens que o estimado cobra e a Meta informou com custo 0 (ex.: número de teste). */
+    naoCobradas: number
+    /** Relatório da Meta por categoria. */
+    porCategoria: Record<string, { mensagens: number; micros: number }>
+}
+
+const DAY_MS = 86_400_000
+const micros = (reais: number) => Math.round(reais * 1_000_000)
+
+/**
+ * Conciliação (ZC-62, pura): compara cada ponto do `pricing_analytics` (intervalo `[start, end)` no fuso da WABA e
+ * categoria) com o registro no mesmo intervalo. O excedente da Meta num ponto com custo é cobrança que o Zaturno não
+ * contabilizou (antes do registro, por fora do Zaturno ou sem confirmação de entrega), com custo proporcional.
+ * `null` quando o relatório não sustenta o custo (mesma regra de `reportCostByCategory`).
+ */
+export function reconcileReport(report: Pick<PricingReport, "points" | "warnings">, registered: readonly RegisteredBucket[]): ReportReconciliation | null {
+    if (!reportCostByCategory(report)) return null
+    const buckets = registered.map((row) => ({ ...row, at: new Date(row.em).getTime(), categoria: row.categoria.toUpperCase() }))
+    const result: ReportReconciliation = { foraDoRegistro: { mensagens: 0, micros: 0 }, naoCobradas: 0, porCategoria: {} }
+    for (const point of report.points) {
+        if (point.volume <= 0 && !point.cost) continue
+        const categoria = (point.pricingCategory ?? "").toUpperCase() || "NAO_INFORMADA"
+        const cost = point.cost ?? 0
+        const row = (result.porCategoria[categoria] ??= { mensagens: 0, micros: 0 })
+        row.mensagens += point.volume
+        row.micros += micros(cost)
+        if (!point.start || point.volume <= 0) continue
+        const start = new Date(point.start).getTime()
+        const end = point.end ? new Date(point.end).getTime() : start + DAY_MS
+        const inPoint = buckets.filter((bucket) => bucket.categoria === categoria && bucket.at >= start && bucket.at < end)
+        const own = inPoint.reduce((sum, bucket) => sum + bucket.total, 0)
+        const excess = Math.max(0, point.volume - own)
+        if (cost > 0 && excess > 0) {
+            result.foraDoRegistro.mensagens += excess
+            result.foraDoRegistro.micros += Math.round((micros(cost) * excess) / point.volume)
+        }
+        if (cost === 0) result.naoCobradas += Math.min(point.volume, inPoint.filter((bucket) => bucket.cobravel).reduce((sum, bucket) => sum + bucket.total, 0))
+    }
+    return result
+}

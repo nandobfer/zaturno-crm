@@ -31,6 +31,8 @@ export interface IWhatsAppSentMessage {
     enviadaEm: Date
     status: SentMessageStatus
     cobranca: ISentMessageBilling | null
+    /** Preenchido pela migração retroativa (ZC-62) com envios anteriores ao registro. */
+    retroativo?: boolean
 }
 
 const sentMessageSchema = new Schema<IWhatsAppSentMessage>(
@@ -46,6 +48,7 @@ const sentMessageSchema = new Schema<IWhatsAppSentMessage>(
         enviadaEm: { type: Date, required: true },
         status: { type: String, enum: SENT_MESSAGE_STATUSES, default: "enviada" },
         cobranca: { type: Schema.Types.Mixed, default: null },
+        retroativo: { type: Boolean, default: false },
     },
     { collection: "whatsapp_sent_messages", minimize: false },
 )

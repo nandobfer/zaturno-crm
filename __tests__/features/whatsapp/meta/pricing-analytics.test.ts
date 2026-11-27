@@ -32,8 +32,8 @@ describe('pricing_analytics da Meta (ZC-37)', () => {
       currency: 'BRL',
       warnings: [],
       points: [
-        { start: '2026-11-01T03:00:00.000Z', phoneNumber: '554140000000', pricingCategory: 'MARKETING', volume: 10, cost: 3.5 },
-        { start: '2026-11-02T03:00:00.000Z', phoneNumber: '554140000000', pricingCategory: 'UTILITY', volume: 2, cost: 0.1 },
+        { start: '2026-11-01T03:00:00.000Z', end: '2026-11-02T03:00:00.000Z', phoneNumber: '554140000000', pricingCategory: 'MARKETING', volume: 10, cost: 3.5 },
+        { start: '2026-11-02T03:00:00.000Z', end: '2026-11-03T03:00:00.000Z', phoneNumber: '554140000000', pricingCategory: 'UTILITY', volume: 2, cost: 0.1 },
       ],
     })
   })

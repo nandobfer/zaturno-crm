@@ -8,7 +8,7 @@ import { credentialsOf } from "@/features/whatsapp/numbers/credentials"
 import { PRICING_MISSING_MESSAGE, PRICING_NO_COST_WARNING } from "@/features/whatsapp/meta/pricing-analytics"
 import { categoryLabel, fromMicros, SEND_ORIGIN_LABELS, SHARED_NUMBER_NOTICE, type SendOrigin } from "./constants"
 import { brDayStart, emptyEstimate, estimateCost, type CostEstimate, type SentGroup } from "./estimate"
-import { dayStart, isSharedNumber, numberCostReport, reportCostByCategory } from "./meta-real-cost"
+import { dayStart, isSharedNumber, numberCostReport, reconcileReport, reportCostByCategory, type RegisteredBucket, type ReportReconciliation } from "./meta-real-cost"
 import { loadPricingEntries } from "./pricing-service"
 import type { CostsQuery } from "./schemas"
 import { getSpendOverview } from "./spend-status"
@@ -135,8 +135,8 @@ export async function getWhatsAppCosts(ctx: CompanyContext, query: CostsQuery, n
     return {
         periodo: { inicio: range.inicio.toISOString(), fim: range.fim.toISOString() },
         numeroId: query.numero ?? null,
-        estimado: { custo: fromMicros(estimate.totalMicros), cobraveis: estimate.cobraveis, gratuitas: estimate.gratuitas, semPreco: estimate.semPreco },
-        porOrigem: estimate.porOrigem.map((row) => ({ origem: row.origem, rotulo: SEND_ORIGIN_LABELS[row.origem], mensagens: row.mensagens, gratuitas: row.gratuitas, custo: fromMicros(row.micros) })),
+        estimado: { custo: fromMicros(estimate.totalMicros), cobraveis: estimate.cobraveis, gratuitas: estimate.gratuitas, aConfirmar: estimate.aConfirmar, semPreco: estimate.semPreco },
+        porOrigem: estimate.porOrigem.map((row) => ({ origem: row.origem, rotulo: SEND_ORIGIN_LABELS[row.origem], mensagens: row.mensagens, gratuitas: row.gratuitas, aConfirmar: row.aConfirmar, custo: fromMicros(row.micros) })),
         porCategoria: estimate.porCategoria.map((row) => ({ chave: row.chave, rotulo: categoryLabel(row.chave), mensagens: row.mensagens, custo: fromMicros(row.micros) })),
         registroDesde: first?.enviadaEm ? new Date(first.enviadaEm).toISOString() : null,
         limites,
@@ -151,17 +151,58 @@ async function companyShare(companyId: string, phoneNumberId: string, inicio: Da
     return all > 0 ? own / all : null
 }
 
-/** "Custo real na Meta" da empresa (ou de um número) no período: soma dos relatórios de cada número. */
+/**
+ * Mensagens do registro do número de telefone (todas as empresas, só contagens) em blocos de 15 minutos, pela categoria
+ * efetiva — as mesmas que o estimado conta (sem falhas e reações; entregues/lidas ou com cobrança informada).
+ */
+async function loadRegisteredBuckets(phoneNumberId: string, inicio: Date, fim: Date): Promise<RegisteredBucket[]> {
+    const rows = (await WhatsAppSentMessage.aggregate([
+        {
+            $match: {
+                phoneNumberId,
+                enviadaEm: { $gte: inicio, $lt: fim },
+                ...notFailed,
+                $or: [{ cobranca: { $ne: null } }, { status: { $in: ["entregue", "lida"] } }],
+            },
+        },
+        {
+            $group: {
+                _id: {
+                    em: { $dateTrunc: { date: "$enviadaEm", unit: "minute", binSize: 15 } },
+                    categoria: { $ifNull: ["$cobranca.categoria", { $ifNull: ["$templateCategoria", { $cond: ["$template", "NAO_INFORMADA", "SERVICE"] }] }] },
+                    cobravel: { $cond: [{ $ne: [{ $ifNull: ["$cobranca", null] }, null] }, "$cobranca.cobravel", "$template"] },
+                },
+                total: { $sum: 1 },
+            },
+        },
+    ])) as Array<{ _id: { em: Date; categoria: string; cobravel: boolean | null }; total: number }>
+    return rows.map(({ _id, total }) => ({ em: new Date(_id.em).toISOString(), categoria: _id.categoria, cobravel: Boolean(_id.cobravel), total }))
+}
+
+function addReconciliation(target: ReportReconciliation, source: ReportReconciliation, share: number): void {
+    target.foraDoRegistro.mensagens += source.foraDoRegistro.mensagens
+    target.foraDoRegistro.micros += Math.round(source.foraDoRegistro.micros * share)
+    target.naoCobradas += source.naoCobradas
+    for (const [chave, row] of Object.entries(source.porCategoria)) {
+        const acc = (target.porCategoria[chave] ??= { mensagens: 0, micros: 0 })
+        acc.mensagens += row.mensagens
+        acc.micros += Math.round(row.micros * share)
+    }
+}
+
+/** "Custo real na Meta" da empresa (ou de um número) no período: soma dos relatórios de cada número, conciliada com o registro. */
 export async function getWhatsAppRealCost(ctx: CompanyContext, query: CostsQuery, now = new Date()): Promise<RealCostDto> {
     await dbConnect()
     await assertCompanyNumber(ctx.companyId, query.numero)
     const range = costRange(query, now)
     const consultadoEm = now.toISOString()
-    const base = { moeda: "BRL", avisos: [] as string[], parcial: now.getTime() - range.fim.getTime() < DAY_MS, compartilhado: false, consultadoEm }
+    const base = { moeda: "BRL", avisos: [] as string[], parcial: now.getTime() - range.fim.getTime() < DAY_MS, compartilhado: false, consultadoEm, conciliacao: null }
     const unavailable = (motivo: string, avisos: string[] = []): RealCostDto => ({ ...base, avisos, disponivel: false, custo: null, motivo })
     const docs = (await companyNumbers(ctx.companyId)).filter((doc) => !query.numero || String(doc._id) === query.numero)
     if (!docs.length) return unavailable(COST_NO_NUMBERS)
-    const hasSends = await WhatsAppSentMessage.exists({ companyId: new Types.ObjectId(ctx.companyId) })
+    const first = await WhatsAppSentMessage.findOne({ companyId: new Types.ObjectId(ctx.companyId) }).sort({ enviadaEm: 1 }).select({ enviadaEm: 1 }).lean()
+    const hasSends = Boolean(first)
+    const reconciliation: ReportReconciliation = { foraDoRegistro: { mensagens: 0, micros: 0 }, naoCobradas: 0, porCategoria: {} }
     const inicio = dayStart(range.inicio)
     const fim = new Date(Math.min(dayStart(range.fim).getTime() + DAY_MS, dayStart(now).getTime() + DAY_MS))
     const avisos = new Set<string>()
@@ -180,16 +221,35 @@ export async function getWhatsAppRealCost(ctx: CompanyContext, query: CostsQuery
         const byCategory = reportCostByCategory(report)
         if (!byCategory) return unavailable(report.warnings.includes(PRICING_NO_COST_WARNING) ? PRICING_NO_COST_WARNING : PRICING_MISSING_MESSAGE, [...avisos])
         let cost = Object.values(byCategory).reduce((sum, value) => sum + value, 0)
+        let share = 1
         if (cost > 0 && (await isSharedNumber(number))) {
             compartilhado = true
-            const share = await companyShare(ctx.companyId, number.phoneNumberId, inicio, fim)
-            if (share === null) return unavailable(COST_SHARED_WITHOUT_SENDS, [...avisos])
+            const companyPart = await companyShare(ctx.companyId, number.phoneNumberId, inicio, fim)
+            if (companyPart === null) return unavailable(COST_SHARED_WITHOUT_SENDS, [...avisos])
             avisos.add(SHARED_NUMBER_NOTICE)
+            share = companyPart
             cost *= share
         }
         total += cost
+        const numberReconciliation = reconcileReport(report, await loadRegisteredBuckets(number.phoneNumberId, inicio, fim))
+        if (numberReconciliation) addReconciliation(reconciliation, numberReconciliation, share)
     }
     if (!hasSends && total === 0) return unavailable(COST_BEFORE_FIRST_SENDS, [...avisos])
-    return { ...base, avisos: [...avisos], compartilhado, disponivel: true, custo: Math.round(total * 100) / 100, motivo: null }
+    return {
+        ...base,
+        avisos: [...avisos],
+        compartilhado,
+        disponivel: true,
+        custo: Math.round(total * 100) / 100,
+        motivo: null,
+        conciliacao: {
+            foraDoRegistro: { mensagens: reconciliation.foraDoRegistro.mensagens, custo: fromMicros(reconciliation.foraDoRegistro.micros) },
+            naoCobradas: { mensagens: reconciliation.naoCobradas },
+            porCategoria: Object.entries(reconciliation.porCategoria)
+                .sort(([, a], [, b]) => b.micros - a.micros || b.mensagens - a.mensagens)
+                .map(([chave, row]) => ({ chave, rotulo: categoryLabel(chave), mensagens: row.mensagens, custo: fromMicros(row.micros) })),
+            registroDesde: first?.enviadaEm ? new Date(first.enviadaEm).toISOString() : null,
+        },
+    }
 }
 

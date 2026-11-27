@@ -243,9 +243,17 @@ grátis de 1.000 mensagens por número de telefone por mês; utilidade na janela
   primeiro `pricing` grava `cobranca = { categoria, cobravel, tipo }` em todas as empresas do número. Origem dos
   chamadores: motor de campanhas → `campanha`; Agente Atendente (inclusive documento e cotação) → `agente`;
   atendimento (enviar, reenviar, iniciar conversa, reação, propostas e cotações enviadas por pessoas) → `manual`;
-  resumo matinal, lembrete de visita e confirmação automática de descadastro → `automatico`. **Sem migração
-  retroativa**: o consumo estimado conta a partir da entrada no ar, com a nota "O consumo estimado considera os envios
-  a partir de dd/mm/aaaa" quando o período começa antes.
+  resumo matinal, lembrete de visita e confirmação automática de descadastro → `automatico`. A nota "O consumo
+  estimado considera os envios a partir de dd/mm/aaaa" aparece quando o período começa antes do primeiro registro.
+- **Preenchimento retroativo** (ZC-62, migração `whatsapp-sent-messages-backfill`, uma vez, marcador em
+  `schema_migrations`): grava no registro os envios Meta anteriores à ZC-45, por empresa e só com números Meta da
+  própria empresa (inclusive inativos). Fontes por prioridade no mesmo `wamid`: destinatários de campanha (`campanha`,
+  categoria da campanha, `cobranca` do destinatário com `tipo: null`), mensagens de saída das conversas (`campanhaId` →
+  `campanha`, `agente` → `agente`, `usuario` → `manual`, `sistema` → `automatico`; categoria do template pela cópia
+  local) e tentativas aceitas de `whatsapp_send_attempts` (expiram em 7 dias; chave `campaign:` → `campanha`, demais →
+  `outros`; status `enviada`, sem entrega confirmada — o estimado não as conta). `upsert` com `$setOnInsert` (nunca
+  sobrescreve), `retroativo: true`; WhatsApp Web, reações e falhas ficam de fora. O consumo retroativo entra no ciclo
+  do plano e, portanto, nos limites e no alerta. Envios cobráveis antes da primeira vigência de preço ficam "Sem preço".
 - **Preços** (`whatsapp_pricing_entries`, global, `costs/pricing-service.ts`): cada alteração é uma entrada nova com
   `vigenteDesde` (dia de Brasília), nunca sobrescreve; vale a entrada mais recente com vigência ≤ data (empate: a
   criada por último). `valor: null` = sem preço; `0` é válido; até 4 casas; BRL fixo. Item `franquia_servico`
@@ -254,10 +262,24 @@ grátis de 1.000 mensagens por número de telefone por mês; utilidade na janela
   "Gratuitas" (não cobrável), preço da categoria no dia ou "Sem preço" (totais parciais). Sem cobrança informada (só
   entregues/lidas) → "Categoria não informada": template usa a categoria do template; texto livre é serviço e usa a
   franquia do número no **mês do calendário** de Brasília, contada por `phoneNumberId` em todas as empresas (só
-  contagens). Uma agregação por empresa (e número) e período, preços aplicados em memória.
+  contagens). O texto livre que cabe na franquia fica na linha **"A confirmar pela Meta"** (`A_CONFIRMAR`, contador
+  `aConfirmar` no total e por origem, R$ 0) e só vira "Gratuitas" quando o `pricing` chega (ZC-62): a tela não apresenta
+  como gratuito o que a Meta não confirmou. Uma agregação por empresa (e número) e período, preços aplicados em memória.
 - **Custo real** (`costs/meta-real-cost.ts`, extraído do custo de campanha sem mudança): soma do `pricing_analytics`
   dos números do filtro; número compartilhado com outra empresa é rateado pela parte da empresa nas mensagens
   cobráveis (aviso próprio). Rota própria: falha da Graph (502 `COST_REPORT_UNAVAILABLE`) não derruba o estimado.
+- **Conciliação** (ZC-62, `reconcileReport` em `meta-real-cost.ts`, pura): cada ponto do `pricing_analytics` (intervalo
+  `[start, end)` no fuso da WABA — o número de teste da Meta usa o Pacífico — e categoria) é comparado com o registro
+  do mesmo `phoneNumberId` (todas as empresas, só contagens, blocos de 15 min, as mesmas mensagens que o estimado conta,
+  categoria efetiva = `cobranca.categoria` → `templateCategoria` → `SERVICE` para texto). Excedente da Meta num ponto
+  com custo = **fora do registro** (antes do registro, por fora do Zaturno ou sem entrega confirmada), com custo
+  proporcional; ponto com custo 0 e mensagens que o estimado cobra = **não cobradas pela Meta**. `RealCostDto.conciliacao`
+  traz `foraDoRegistro`, `naoCobradas`, `porCategoria` (custo rateado no número compartilhado) e `registroDesde`;
+  `null` sem custo real. O estimado, a guarda, os limites e o alerta não mudam (mesmo `estimateCompanyCost`).
+- **Diagnóstico da ZC-62** (issue #131, empresa `zaturno`, 26/11/2026): real R$ 1,04 = 2 Utilidade em 23/11 (R$ 0,07) +
+  3 Marketing da campanha "Primeiro tapa" em 25/11 09:04 BRT (R$ 0,9651), todos antes do registro (25/11 14:35 BRT); as
+  24 "gratuitas" tinham `pricing` `free_customer_service`; o preço Marketing bate (0,9651/3 = 0,3217); a Marketing
+  estimada (R$ 0,32) saiu pelo número de teste +1 555, que a Meta não cobra. Causa dominante: cobertura do registro.
 - **Limites** (`whatsapp_cost_settings`, um por empresa): `empresa` e `numeros[]`, cada um `{ limite, aoAtingir }`.
   `costs/spend-level.ts` (puro) e `costs/spend-status.ts` são o ponto único de percentual (`usagePercent`, para
   baixo), faixa, atingido (consumo ≥ limite, em centavos), menor limite (empresa: plano/empresa; número:
