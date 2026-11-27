@@ -86,6 +86,20 @@ describe('ferramentas landing_* (ZC-58)', () => {
     expect(mocks.versions).toHaveLength(0)
   })
 
+  it('ZC-61: publicar exige o bloco destaqueAgentes (sem default); a leitura de uma versão antiga o devolve completo', async () => {
+    const schema = toolJsonSchema(tool('landing_publicar').input) as { properties: { conteudo: { required: string[]; properties: { destaqueAgentes: { required: string[] } } } } }
+    expect(schema.properties.conteudo.required).toContain('destaqueAgentes')
+    expect(schema.properties.conteudo.properties.destaqueAgentes.required).toEqual(['ativo', 'efeito', 'intensidade', 'cor', 'ritmo', 'atrasoSegundos', 'repeticao', 'pulsos', 'aposAbrir', 'celular'])
+    const { destaqueAgentes: _destaque, ...legacy } = changed()
+    expect((await call('landing_publicar', { conteudo: legacy, notas: '', confirmar: true })).ok).toBe(false)
+    expect(mocks.versions).toHaveLength(0)
+    mocks.versions.push({ versao: 23, conteudo: legacy, notas: '', publicadoPor: 'u1', publicadoEm: new Date('2026-11-20T12:00:00Z') })
+    const read = await call('landing_conteudo_ler', {})
+    expect(read.data.vigente.conteudo.destaqueAgentes).toEqual(content.destaqueAgentes)
+    const off = { ...legacy, destaqueAgentes: { ...content.destaqueAgentes, ativo: false } }
+    expect(await call('landing_publicar', { conteudo: off, notas: '', confirmar: true })).toMatchObject({ ok: true, data: { versao: 24 } })
+  })
+
   it('publicar sem confirmar não grava; confirmado, publica pela rota real com a origem mcp e a leitura devolve a vigente', async () => {
     const blocked = await call('landing_publicar', { conteudo: changed(), notas: '' })
     expect(blocked.ok).toBe(false)

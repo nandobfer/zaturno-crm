@@ -4,6 +4,7 @@ import { landingContentSchema, landingPublishSchema, storedLandingContentSchema,
 import { sameLandingContent } from '@/features/landing/utils/landing-content'
 import { landingNavItems, visibleLandingSections } from '@/features/landing/utils/landing-sections'
 import { agentPageNavItems, landingAgentsNav } from '@/features/landing/utils/agent-nav'
+import { DEFAULT_AGENTS_HIGHLIGHT } from '@/features/landing/agents-highlight-schema'
 
 const errorsOf = (value: unknown) => {
   const result = landingContentSchema.safeParse(value)
@@ -143,5 +144,41 @@ describe('páginas dos agentes (ZC-58)', () => {
       ['/agente-garimpeiro', false],
     ])
     expect(agentPageNavItems(agentes.atendente).map((item) => item.href)).toEqual(['#demonstracao', '#como-funciona', '#recursos'])
+  })
+})
+
+describe('destaque do botão Agentes (ZC-61)', () => {
+  const highlight = (patch: Record<string, unknown>) => ({ ...content, destaqueAgentes: { ...content.destaqueAgentes, ...patch } })
+
+  it('de fábrica: ligado, aura média no neon, 3 chamadas e para até fechar o navegador', () => {
+    expect(content.destaqueAgentes).toEqual(DEFAULT_AGENTS_HIGHLIGHT)
+    expect(DEFAULT_AGENTS_HIGHLIGHT).toEqual({ ativo: true, efeito: 'aura', intensidade: 'media', cor: 'neon', ritmo: 'normal', atrasoSegundos: 1, repeticao: 'chamada', pulsos: 3, aposAbrir: 'sessao', celular: true })
+  })
+
+  it('leitura do gravado: versão sem o bloco (publicada antes, como a 23) é válida e recebe o de fábrica; o gravado vale', () => {
+    const { destaqueAgentes: _destaque, ...legacy } = content
+    expect(storedLandingContentSchema.parse(legacy).destaqueAgentes).toEqual(DEFAULT_AGENTS_HIGHLIGHT)
+    expect(storedLandingContentSchema.parse(highlight({ ativo: false })).destaqueAgentes.ativo).toBe(false)
+  })
+
+  it('publicação: sem o bloco é recusada (nunca vira o de fábrica em silêncio)', () => {
+    const { destaqueAgentes: _destaque, ...legacy } = content
+    expect(landingPublishSchema.safeParse({ conteudo: legacy }).success).toBe(false)
+  })
+
+  it('limites e opções fechadas, com mensagens em pt-BR', () => {
+    expect(errorsOf(highlight({ atrasoSegundos: 0, pulsos: 10 }))).toEqual([])
+    expect(errorsOf(highlight({ atrasoSegundos: 11 }))).toEqual(['Use de 0 a 10 segundos'])
+    expect(errorsOf(highlight({ atrasoSegundos: -1 }))).toEqual(['Use de 0 a 10 segundos'])
+    expect(errorsOf(highlight({ atrasoSegundos: 1.5 }))).toEqual(['Use um número inteiro de segundos'])
+    expect(errorsOf(highlight({ pulsos: 0 }))).toEqual(['Use de 1 a 10 vezes'])
+    expect(errorsOf(highlight({ pulsos: 11 }))).toEqual(['Use de 1 a 10 vezes'])
+    expect(errorsOf(highlight({ efeito: 'faiscas' }))).toEqual(['Escolha um efeito'])
+    expect(errorsOf(highlight({ cor: '#ff0000' }))).toEqual(['Escolha a cor'])
+    expect(errorsOf(highlight({ extra: 1 }))).toHaveLength(1)
+  })
+
+  it('mudar o destaque conta como conteúdo novo', () => {
+    expect(sameLandingContent(highlight({ efeito: 'anel' }), content)).toBe(false)
   })
 })

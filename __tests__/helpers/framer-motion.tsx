@@ -26,6 +26,7 @@ export function framerMotionMock({ keepLayoutId = false }: { keepLayoutId?: bool
     LayoutGroup: ({ children }: { children: React.ReactNode }) => <>{children}</>,
     motion: new Proxy({}, { get: (_, tag: string) => (cache[tag] ??= passthrough(tag)) }),
     useReducedMotion: () => true,
+    useIsPresent: () => true,
     useMotionValue: (value: unknown) => ({ get: () => value, set: () => {} }),
     animate: () => ({ stop: () => {} }),
   }

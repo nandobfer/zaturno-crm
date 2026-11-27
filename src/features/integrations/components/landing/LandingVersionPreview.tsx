@@ -1,6 +1,8 @@
 import { Lozenge } from "@/components/zaturno/lozenge"
 import { LANDING_AGENT_IDS, LANDING_AGENT_LABELS, agentPagePath } from "@/features/landing/agents"
+import { AGENTS_HIGHLIGHT_LABELS } from "@/features/landing/agents-highlight-schema"
 import { LANDING_SECTION_LABELS } from "@/features/landing/constants"
+import { agentsHighlightSummary } from "@/features/landing/utils/agents-highlight"
 import type { LandingContent } from "@/features/landing/schemas"
 
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
@@ -27,6 +29,7 @@ export function LandingVersionPreview({ content }: { content: LandingContent }) 
                 </ol>
                 <p>Rede de partículas no início: {content.particulas.redeNoInicio ? "ligada" : "desligada"}</p>
                 <p>Menu das páginas dos agentes: {content.agentes.menu.rotulo}</p>
+                <p>Destaque do topo: {agentsHighlightSummary(content.destaqueAgentes, AGENTS_HIGHLIGHT_LABELS)}</p>
             </Block>
             <Block title="Início">
                 <p>{content.inicio.chamada}</p>

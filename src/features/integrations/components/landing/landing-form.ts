@@ -8,6 +8,8 @@ export type LandingFormApi = UseFormReturn<LandingForm>
 
 export const LANDING_TABS = [
     { value: "secoes", label: "Seções" },
+    // Destaque animado do botão "Agentes" do topo (ZC-61).
+    { value: "destaque", label: "Destaque do topo" },
     { value: "inicio", label: "Início" },
     { value: "recursos", label: "Recursos" },
     { value: "passos", label: "Como funciona" },
@@ -34,6 +36,7 @@ export const agentOfTab = (tab: LandingTab): LandingAgentId | null => LANDING_AG
 const TAB_OF_FIELD: Record<string, LandingTab> = {
     secoes: "secoes",
     particulas: "secoes",
+    destaqueAgentes: "destaque",
     inicio: "inicio",
     recursos: "recursos",
     passos: "passos",

@@ -28,7 +28,7 @@ export const landingTools: McpToolDef[] = [
         name: "landing_publicar",
         title: "Publicar nova versão da página de apresentação",
         description:
-            "Publica uma versão nova (imutável) com o conteúdo INTEIRO: leia a vigente com landing_conteudo_ler, altere só o pedido e envie tudo. A página pública muda na hora. Conteúdo igual ao vigente volta 400 (LANDING_UNCHANGED); publicação concorrente, 409 (VERSION_CONFLICT).",
+            "Publica uma versão nova (imutável) com o conteúdo INTEIRO: leia a vigente com landing_conteudo_ler, altere só o pedido e envie tudo (inclusive `destaqueAgentes`, o destaque animado do botão Agentes do topo). A página pública muda na hora. Conteúdo igual ao vigente volta 400 (LANDING_UNCHANGED); publicação concorrente, 409 (VERSION_CONFLICT).",
         dominio: "landing",
         risco: "destructive",
         permissoes: ["integrations.landing.edit"],
