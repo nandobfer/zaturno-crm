@@ -1,4 +1,4 @@
-import type { Types } from "mongoose"
+import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { AiUsageLog } from "@/lib/db/models/AiUsageLog"
 import { Company } from "@/lib/db/models/Company"
@@ -7,7 +7,7 @@ import { missingCost } from "@/lib/ai/pricing/compute"
 import { TRANSCRIPTION_NO_PRICE_REASON, type ListCost } from "@/lib/ai/pricing/types"
 import { loadStoredIntegration } from "@/lib/integrations/store"
 import { loggerFor } from "@/lib/logger"
-import { aiCostAgentMatch, aiCostAgentOf, AI_COST_AGENT_IDS, AI_COST_AGENT_LABELS, averageOf, type AiCostAgentDto, type AiCostAgentId, type AiCostDayDto, type AiCostRowDto, type AiCostSummaryDto, type AiCostTotalsDto } from "@/features/ai/costs"
+import { aiCostAgentMatch, aiCostAgentOf, aiCostCompanyMatch, AI_COST_AGENT_IDS, AI_COST_AGENT_LABELS, AI_COSTS_NO_COMPANY, averageOf, type AiCostAgentDto, type AiCostCompanyOptionDto, type AiCostAgentId, type AiCostDayDto, type AiCostRowDto, type AiCostSummaryDto, type AiCostTotalsDto } from "@/features/ai/costs"
 import { aiUsageFeatureLabel } from "@/features/ai/usage"
 import { USAGE_KEY_ALL, usageKeyMatch } from "@/features/ai/usage-key-filter"
 import { stepEffectiveCost, sumStepCosts, type CostStepInput, type CostTotals, type StepCost } from "../effective"
@@ -44,6 +44,8 @@ export interface AiCostsFilter {
     /** Filtro de chave da aba Consumo (`usage-key-filter`). */
     key?: string
     agent?: AiCostAgentId
+    /** Empresa: id ou `none` (chamadas sem empresa). */
+    company?: string
 }
 
 interface CellGroup {
@@ -80,6 +82,7 @@ async function matchOf(filter: AiCostsFilter): Promise<Record<string, unknown>> 
         ...(filter.provider ? { provider: filter.provider } : {}),
         ...(keyFiltered ? usageKeyMatch(filter.key, currentKeyIds) : {}),
         ...aiCostAgentMatch(filter.agent),
+        ...aiCostCompanyMatch(filter.company, (id) => new Types.ObjectId(id)),
     }
 }
 
@@ -281,20 +284,42 @@ async function companyNames(cells: readonly CostCell[]): Promise<Map<string, str
     return new Map(rows.map((row) => [String(row._id), row.nome]))
 }
 
+const NO_COMPANY_LABEL = "Sem empresa"
+const REMOVED_COMPANY_LABEL = "Empresa removida"
+
+/**
+ * Opções do filtro de empresa: empresas com uso no período e agente, ignorando o próprio filtro de empresa (a lista
+ * não encolhe para uma opção só). A empresa filtrada sempre entra, mesmo sem uso no período.
+ */
+export async function companyOptionsOf(filter: AiCostsFilter): Promise<AiCostCompanyOptionDto[]> {
+    await dbConnect()
+    const match = await matchOf({ ...filter, company: undefined })
+    const rows = await AiUsageLog.aggregate<{ _id: Types.ObjectId | string | null }>([{ $match: match }, { $group: { _id: { $ifNull: ["$companyId", null] } } }])
+    const ids = new Set(rows.map((row) => row._id).filter((id): id is Types.ObjectId | string => id !== null).map(String))
+    const hasNone = rows.some((row) => row._id === null) || filter.company === AI_COSTS_NO_COMPANY
+    if (filter.company && filter.company !== AI_COSTS_NO_COMPANY) ids.add(filter.company)
+    const companies = ids.size ? await Company.find({ _id: { $in: [...ids] } }).select("_id nome").lean() : []
+    const names = new Map(companies.map((row) => [String(row._id), row.nome]))
+    const options = [...ids].map((id) => ({ value: id, label: names.get(id) ?? REMOVED_COMPANY_LABEL })).sort((a, b) => a.label.localeCompare(b.label, "pt-BR"))
+    return hasNone ? [...options, { value: AI_COSTS_NO_COMPANY, label: NO_COMPANY_LABEL }] : options
+}
+
 /** Nome do plano da célula ("Chave X · Assinatura"), vindo do custo efetivo. */
 const planOf = (cell: CostCell) => (cell.cost ? cell.cost.planLabel : cell.apiKeyId ? "Sem custo" : "Sem chave identificada")
 
 /** Painel "Custos por agente": totais, por agente (com médias), por dia e a divisão por provedor, modelo, plano e empresa. */
 export async function computeAiCosts(filter: AiCostsFilter): Promise<AiCostSummaryDto> {
-    const cells = await loadCostCells(filter)
+    const [cells, companyOptions] = await Promise.all([loadCostCells(filter), companyOptionsOf(filter)])
     const calendarDays = calendarDaysOf(filter, cells)
     const names = await companyNames(cells)
+    const companyLabel = filter.company ? (companyOptions.find((option) => option.value === filter.company)?.label ?? REMOVED_COMPANY_LABEL) : null
+    const totalLabel = [filter.agent ? AI_COST_AGENT_LABELS[filter.agent] : "Todos os agentes", companyLabel].filter(Boolean).join(" · ")
     const agents = AI_COST_AGENT_IDS.map((agent) => ({ agent, cells: cells.filter((cell) => aiCostAgentOf(cell.feature) === agent) }))
         .filter((item) => item.cells.length > 0)
         .map((item) => agentDto(item.agent, AI_COST_AGENT_LABELS[item.agent], item.cells, calendarDays))
         .sort((a, b) => (b.effectiveUsd ?? b.listUsd ?? -1) - (a.effectiveUsd ?? a.listUsd ?? -1) || b.requests - a.requests)
     return {
-        total: agentDto(filter.agent ?? "outros", filter.agent ? AI_COST_AGENT_LABELS[filter.agent] : "Todos os agentes", cells, calendarDays),
+        total: agentDto(filter.agent ?? "outros", totalLabel, cells, calendarDays),
         agents,
         days: daysOf(cells),
         calendarDays,
@@ -302,8 +327,9 @@ export async function computeAiCosts(filter: AiCostsFilter): Promise<AiCostSumma
             providers: costRowsBy(cells, (cell) => ({ key: cell.provider, label: providerName(cell.provider) })),
             models: costRowsBy(cells, (cell) => ({ key: `${cell.provider}/${cell.model}`, label: `${cell.model} (${providerName(cell.provider)})` })),
             plans: costRowsBy(cells, (cell) => ({ key: `${cell.provider}:${cell.apiKeyId ?? "none"}:${planOf(cell)}`, label: `${providerName(cell.provider)} · ${planOf(cell)}` })),
-            companies: costRowsBy(cells, (cell) => ({ key: cell.companyId ?? "none", label: cell.companyId === null ? "Sem empresa" : (names.get(cell.companyId) ?? "Empresa removida") })),
+            companies: costRowsBy(cells, (cell) => ({ key: cell.companyId ?? AI_COSTS_NO_COMPANY, label: cell.companyId === null ? NO_COMPANY_LABEL : (names.get(cell.companyId) ?? REMOVED_COMPANY_LABEL) })),
         },
+        companyOptions,
     }
 }
 

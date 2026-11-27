@@ -7,7 +7,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
  */
 
 const mocks = vi.hoisted(() => ({
+  /** Células (`$group` por hora, provedor, modelo…). */
   aggregate: vi.fn(),
+  /** Opções do filtro de empresa (`$group` por `companyId`). */
+  companyAggregate: vi.fn(),
+  companies: [{ _id: 'c1', nome: 'Acme' }, { _id: 'c2', nome: 'Beta' }, { _id: 'aaaaaaaaaaaaaaaaaaaaaaaa', nome: 'Zeta' }] as Array<{ _id: string; nome: string }>,
+  subscriptionTotal: 0,
   pending: [] as Array<Record<string, unknown>>,
   bulkWrite: vi.fn(async (ops: unknown[]) => ({ modifiedCount: ops.length })),
   createStepPricer: vi.fn(),
@@ -17,10 +22,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn(async () => undefined) }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn() }) }))
 vi.mock('@/lib/integrations/store', () => ({ loadStoredIntegration: vi.fn(async () => ({ apiKeys: [{ id: 'key_aaaaaaaaaaaaaaaaaa' }] })) }))
-vi.mock('@/lib/db/models/Company', () => ({ Company: { find: () => ({ select: () => ({ lean: async () => [{ _id: 'c1', nome: 'Acme' }] }) }) } }))
+vi.mock('@/lib/db/models/Company', () => ({ Company: { find: (query: { _id: { $in: string[] } }) => ({ select: () => ({ lean: async () => mocks.companies.filter((row) => query._id.$in.includes(row._id)) }) }) } }))
 vi.mock('@/lib/db/models/AiUsageLog', () => ({
   AiUsageLog: {
-    aggregate: mocks.aggregate,
+    aggregate: (pipeline: Array<{ $group?: { _id: Record<string, unknown> } }>) => ('$ifNull' in (pipeline[1]?.$group?._id ?? {}) ? mocks.companyAggregate(pipeline) : mocks.aggregate(pipeline)),
     bulkWrite: mocks.bulkWrite,
     find: () => ({ select: () => ({ limit: () => ({ lean: async () => mocks.pending.splice(0) }) }) }),
   },
@@ -30,7 +35,7 @@ vi.mock('@/features/ai-billing/server/billing-context', () => ({
   buildBillingLookup: async () => ({
     key: (id: string) => mocks.keys.get(id) ?? null,
     fx: () => 5,
-    subscriptionDay: () => ({ kind: 'routine', total: 0 }),
+    subscriptionDay: () => ({ kind: 'routine', total: mocks.subscriptionTotal }),
     creditsExhaustedAt: () => null,
   }),
 }))
@@ -54,6 +59,9 @@ const TO = '2026-11-25T02:59:59.999Z'
 
 beforeEach(() => {
   mocks.aggregate.mockReset()
+  mocks.companyAggregate.mockReset()
+  mocks.companyAggregate.mockResolvedValue([])
+  mocks.subscriptionTotal = 0
   mocks.bulkWrite.mockClear()
   mocks.createStepPricer.mockReset()
   mocks.pending.length = 0
@@ -116,6 +124,58 @@ describe('computeAiCosts', () => {
     mocks.aggregate.mockClear()
     await computeProviderCosts({ provider: 'openai', key: 'removed' })
     expect(mocks.aggregate.mock.calls[0]![0][0].$match).toMatchObject({ provider: 'openai', apiKeyId: { $nin: [null, 'key_aaaaaaaaaaaaaaaaaa'] } })
+  })
+})
+
+describe('filtro por empresa', () => {
+  const COMPANY = 'aaaaaaaaaaaaaaaaaaaaaaaa'
+
+  it('id filtra as células pela empresa (ObjectId) e o total leva o nome dela', async () => {
+    mocks.aggregate.mockResolvedValue([cell({ companyId: COMPANY }, { listUsd: 0.2 })])
+    mocks.companyAggregate.mockResolvedValue([{ _id: COMPANY }, { _id: 'c1' }])
+    const result = await computeAiCosts({ from: FROM, agent: 'atendente', company: COMPANY })
+    const match = mocks.aggregate.mock.calls[0]![0][0].$match
+    expect(String(match.companyId)).toBe(COMPANY)
+    expect(match.companyId.constructor.name).toBe('ObjectId')
+    expect(result.total.label).toBe('Agente Atendente · Zeta')
+    expect(result.total.listUsd).toBe(0.2)
+  })
+
+  it('none traz só as chamadas sem empresa', async () => {
+    mocks.aggregate.mockResolvedValue([])
+    const result = await computeAiCosts({ from: FROM, company: 'none' })
+    expect(mocks.aggregate.mock.calls[0]![0][0].$match.companyId).toBeNull()
+    expect(result.companyOptions).toEqual([{ value: 'none', label: 'Sem empresa' }])
+    expect(result.total.label).toBe('Todos os agentes · Sem empresa')
+  })
+
+  it('opções: ignoram o próprio filtro de empresa, respeitam o período e o agente, em ordem alfabética e com "Sem empresa" por último', async () => {
+    mocks.aggregate.mockResolvedValue([])
+    mocks.companyAggregate.mockResolvedValue([{ _id: 'c2' }, { _id: null }, { _id: 'c1' }, { _id: 'removida' }])
+    const result = await computeAiCosts({ from: FROM, agent: 'assistente', company: 'c1'.padEnd(24, '0') })
+    const optionsMatch = mocks.companyAggregate.mock.calls[0]![0][0].$match
+    expect(optionsMatch).not.toHaveProperty('companyId')
+    expect(optionsMatch.feature).toEqual({ $in: ['assistant', 'assistant-title'] })
+    expect(optionsMatch.createdAt.$gte).toEqual(new Date(FROM))
+    // A empresa filtrada entra mesmo sem uso no período (e sem cadastro, como "Empresa removida").
+    expect(result.companyOptions).toEqual([
+      { value: 'c1', label: 'Acme' },
+      { value: 'c2', label: 'Beta' },
+      { value: 'removida', label: 'Empresa removida' },
+      { value: 'c1'.padEnd(24, '0'), label: 'Empresa removida' },
+      { value: 'none', label: 'Sem empresa' },
+    ])
+  })
+
+  it('assinatura dividida entre empresas: o efetivo filtrado é a parte da empresa no total do dia da chave, não o dia inteiro', async () => {
+    // US$ 30/mês, renovação dia 20 → ciclo de 30 dias = US$ 1 por dia. O total do dia da chave (todas as empresas) é
+    // US$ 0,40; a empresa filtrada usou US$ 0,30 → efetivo US$ 0,75 (e não US$ 1, que seria o recorte como denominador).
+    mocks.keys.set('key_sub', { keyId: 'key_sub', name: 'Assinatura', provider: 'openai', billing: { mode: 'subscription', amount: 30, currency: 'USD', renewalDay: 20, iofPercent: null } })
+    mocks.subscriptionTotal = 0.4
+    mocks.aggregate.mockResolvedValue([cell({ provider: 'openai', model: 'gpt-5', apiKeyId: 'key_sub', companyId: COMPANY }, { listUsd: 0.3 })])
+    const result = await computeAiCosts({ from: FROM, to: TO, company: COMPANY })
+    expect(result.total.listUsd).toBe(0.3)
+    expect(result.total.effectiveUsd).toBeCloseTo(0.75, 6)
   })
 })
 

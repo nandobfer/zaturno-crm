@@ -18,6 +18,8 @@ vi.mock('@/lib/pusher/client', () => ({ isPusherClientAvailable: () => false, ac
 
 import { AiCostsPanel } from '@/features/ai/components/costs/AiCostsPanel'
 
+const ACME = 'a'.repeat(24)
+const BETA = 'b'.repeat(24)
 const money = (usd: number | null) => ({ usd, brl: usd === null ? null : usd * 5 })
 const totals = (listUsd: number | null, effectiveUsd: number | null, patch: Record<string, unknown> = {}) => ({
   listUsd,
@@ -50,7 +52,8 @@ const summary = (patch: Record<string, unknown> = {}) => ({
   agents: [agent('atendente', 'Agente Atendente', 8, 3, 40), agent('garimpeiro', 'Agente Garimpeiro', 2, 1, 10)],
   days: [{ date: '2026-11-23', listUsd: 6, effectiveUsd: 2, listBrl: 30, effectiveBrl: 10, partial: false }],
   calendarDays: 30,
-  breakdown: { providers: [row('gemini', 'Google')], models: [row('gemini/x', 'x (Google)')], plans: [row('p', 'Google · Conta A · Créditos')], companies: [row('c1', 'Acme')] },
+  breakdown: { providers: [row('gemini', 'Google')], models: [row('gemini/x', 'x (Google)')], plans: [row('p', 'Google · Conta A · Créditos')], companies: [row(ACME, 'Acme'), row('none', 'Sem empresa')] },
+  companyOptions: [{ value: ACME, label: 'Acme' }, { value: BETA, label: 'Beta' }, { value: 'none', label: 'Sem empresa' }],
 })
 const reply = (data: unknown) => ({ data: { success: true, data } })
 
@@ -106,6 +109,46 @@ describe('AiCostsPanel', () => {
     mocks.get.mockResolvedValue(reply(summary()))
     renderPanel('/administracao/integracoes/ai/custos?agente=assistente')
     await waitFor(() => expect(mocks.get.mock.calls[0]![1].params.agent).toBe('assistente'))
+  })
+
+  it('filtro Empresa: opções da resposta; escolher grava empresa na URL e recorta a consulta (company)', async () => {
+    mocks.get.mockResolvedValue(reply(summary()))
+    renderPanel()
+    await screen.findByRole('table', { name: 'Custo por agente' })
+    const input = screen.getByRole('combobox', { name: 'Empresa' })
+    fireEvent.click(input)
+    const options = await screen.findAllByRole('option')
+    expect(options.map((option) => option.textContent)).toEqual(['Acme', 'Beta', 'Sem empresa'])
+    fireEvent.click(options[1]!)
+    await waitFor(() => expect(window.location.search).toContain(`empresa=${BETA}`))
+    await waitFor(() => expect(mocks.get.mock.calls.some((call) => call[1].params.company === BETA)).toBe(true))
+    fireEvent.click(screen.getByRole('combobox', { name: 'Empresa' }))
+    fireEvent.click((await screen.findAllByRole('option')).find((option) => option.textContent === 'Sem empresa')!)
+    await waitFor(() => expect(window.location.search).toContain('empresa=sem-empresa'))
+    await waitFor(() => expect(mocks.get.mock.calls.some((call) => call[1].params.company === 'none')).toBe(true))
+  })
+
+  it('empresa na URL já recorta a consulta; valor inválido é ignorado', async () => {
+    mocks.get.mockResolvedValue(reply(summary()))
+    renderPanel('/administracao/integracoes/ai/custos?empresa=sem-empresa')
+    await waitFor(() => expect(mocks.get.mock.calls[0]![1].params.company).toBe('none'))
+    cleanup()
+    mocks.get.mockClear()
+    renderPanel('/administracao/integracoes/ai/custos?empresa=xpto')
+    await waitFor(() => expect(mocks.get).toHaveBeenCalled())
+    expect(mocks.get.mock.calls[0]![1].params).not.toHaveProperty('company')
+  })
+
+  it('clicar numa empresa da divisão filtra o painel e a linha fica destacada', async () => {
+    mocks.get.mockResolvedValue(reply(summary()))
+    renderPanel()
+    await screen.findByRole('table', { name: 'Custo por provedor' })
+    fireEvent.click(screen.getByRole('radio', { name: 'Empresa' }))
+    await screen.findByRole('table', { name: 'Custo por empresa' })
+    fireEvent.click(screen.getByRole('button', { name: 'Acme' }))
+    await waitFor(() => expect(mocks.get.mock.calls.some((call) => call[1].params.company === ACME)).toBe(true))
+    await waitFor(() => expect(document.querySelector(`[data-company="${ACME}"]`)!.getAttribute('aria-selected')).toBe('true'))
+    expect(screen.getByRole('button', { name: 'Acme' }).getAttribute('aria-pressed')).toBe('true')
   })
 
   it('totais parciais avisam os modelos sem preço; estimados e R$ indisponível também', async () => {

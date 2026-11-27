@@ -52,6 +52,17 @@ describe('ia_custos_por_agente', () => {
     expect(outcome.data.total).toEqual({ listUsd: 2, effectiveUsd: null, partial: true })
   })
 
+  it('empresa: o id ou sem-empresa (none) recortam a mesma agregação; valor inválido é recusado sem consultar', async () => {
+    expect((await call({ empresa: 'b'.repeat(24) })).ok).toBe(true)
+    expect(mocks.computeAiCosts).toHaveBeenLastCalledWith(expect.objectContaining({ company: 'b'.repeat(24) }))
+    expect((await call({ empresa: 'sem-empresa', agente: 'assistente' })).ok).toBe(true)
+    expect(mocks.computeAiCosts).toHaveBeenLastCalledWith(expect.objectContaining({ company: 'none', agent: 'assistente' }))
+    mocks.computeAiCosts.mockClear()
+    expect((await call({ empresa: 'acme' })).ok).toBe(false)
+    expect((await call({ empresa: 'none' })).ok).toBe(false)
+    expect(mocks.computeAiCosts).not.toHaveBeenCalled()
+  })
+
   it('sem período: os últimos 30 dias', async () => {
     await call({})
     const { from, to } = mocks.computeAiCosts.mock.calls[0]![0] as { from: string; to?: string }

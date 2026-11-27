@@ -2,13 +2,14 @@
 
 import { useMemo } from "react"
 import { Receipt } from "lucide-react"
+import { Combobox } from "@/components/zaturno/combobox"
 import { Select } from "@/components/zaturno/select"
 import { FilterGroup } from "@/features/cadastros/components/FilterGroup"
 import { urlFilterCodecs, useUrlFilters } from "@/features/cadastros/hooks/useUrlFilters"
 import { guideTarget } from "@/features/guides/catalog/targets"
 import { UsagePanel } from "@/features/integrations/components/usage/UsagePanel"
 import { usageView, useUsageRange } from "@/features/integrations/components/usage/useUsageRange"
-import { AI_COST_AGENT_IDS, AI_COST_AGENT_LABELS, isAiCostAgentId, type AiCostAgentId, type AiCostsQuery } from "../../costs"
+import { AI_COST_AGENT_IDS, AI_COST_AGENT_LABELS, AI_COSTS_NO_COMPANY, aiCostsCompanySchema, isAiCostAgentId, type AiCostAgentId, type AiCostsQuery } from "../../costs"
 import { useAiCosts } from "../../hooks/useAiCosts"
 import { AiCostAgentsTable } from "./AiCostAgentsTable"
 import { AiCostBreakdown } from "./AiCostBreakdown"
@@ -17,8 +18,14 @@ import { AiCostKpis } from "./AiCostKpis"
 import { CostNotes } from "./CostNotes"
 
 const ALL = "todos"
-const AGENT_DEFAULTS = { agente: ALL }
-const AGENT_SCHEMA = { agente: urlFilterCodecs.string() }
+const FILTER_DEFAULTS = { agente: ALL, empresa: "" }
+const FILTER_SCHEMA = { agente: urlFilterCodecs.string(), empresa: urlFilterCodecs.string() }
+/** Na URL, "Sem empresa" é `empresa=sem-empresa`; na API, `company=none`. */
+const URL_NO_COMPANY = "sem-empresa"
+const companyOfUrl = (value: string): string | null => {
+    const company = value === URL_NO_COMPANY ? AI_COSTS_NO_COMPANY : value
+    return company && aiCostsCompanySchema.safeParse(company).success ? company : null
+}
 const AGENT_OPTIONS = [{ value: ALL, label: "Todos os agentes" }, ...AI_COST_AGENT_IDS.map((id) => ({ value: id, label: AI_COST_AGENT_LABELS[id] }))]
 
 /**
@@ -28,12 +35,14 @@ const AGENT_OPTIONS = [{ value: ALL, label: "Todos os agentes" }, ...AI_COST_AGE
  */
 export function AiCostsPanel() {
     const { range, setRange, query: rangeQuery, reset } = useUsageRange()
-    const [filters, setFilters] = useUrlFilters(AGENT_DEFAULTS, AGENT_SCHEMA)
+    const [filters, setFilters] = useUrlFilters(FILTER_DEFAULTS, FILTER_SCHEMA)
     const agent: AiCostAgentId | null = isAiCostAgentId(filters.agente) ? filters.agente : null
-    const query = useMemo<AiCostsQuery | null>(() => (rangeQuery ? { ...rangeQuery, ...(agent ? { agent } : {}) } : null), [rangeQuery, agent])
+    const company = companyOfUrl(filters.empresa)
+    const query = useMemo<AiCostsQuery | null>(() => (rangeQuery ? { ...rangeQuery, ...(agent ? { agent } : {}), ...(company ? { company } : {}) } : null), [rangeQuery, agent, company])
     const costs = useAiCosts(query)
     const data = costs.data
-    const selectAgent = (next: AiCostAgentId | null) => setFilters({ agente: next ?? ALL })
+    const selectAgent = (next: AiCostAgentId | null) => setFilters({ ...filters, agente: next ?? ALL })
+    const selectCompany = (next: string | null) => setFilters({ ...filters, empresa: !next ? "" : next === AI_COSTS_NO_COMPANY ? URL_NO_COMPANY : next })
 
     return (
         <UsagePanel
@@ -48,11 +57,25 @@ export function AiCostsPanel() {
             onRefresh={() => void costs.refetch()}
             error={costs.error}
             emptyTitle="Nenhum uso de IA neste período"
-            emptyDescription="Selecione outro período ou outro agente para consultar os custos."
+            emptyDescription="Selecione outro período, agente ou empresa para consultar os custos."
             filters={
-                <div {...guideTarget("ia.custos.filtros")}>
+                <div className="flex flex-wrap gap-3" {...guideTarget("ia.custos.filtros")}>
                     <FilterGroup label="Agente">
                         <Select id="ai-costs-agent" label="Agente" isLabelHidden value={agent ?? ALL} onValueChange={(value) => selectAgent(isAiCostAgentId(value) ? value : null)} options={AGENT_OPTIONS} />
+                    </FilterGroup>
+                    <FilterGroup label="Empresa">
+                        <Combobox
+                            id="ai-costs-company"
+                            label="Empresa"
+                            isLabelHidden
+                            placeholder="Todas as empresas"
+                            isClearable
+                            isLoading={!data && costs.isFetching}
+                            emptyText="Nenhuma empresa com uso no período."
+                            value={company ?? undefined}
+                            onValueChange={(value) => selectCompany(value ?? null)}
+                            options={data?.companyOptions ?? []}
+                        />
                     </FilterGroup>
                 </div>
             }
@@ -62,7 +85,7 @@ export function AiCostsPanel() {
                     <AiCostKpis total={data.total} />
                     <AiCostAgentsTable agents={data.agents} selected={agent} onSelect={selectAgent} />
                     <AiCostByDayChart days={data.days} />
-                    <AiCostBreakdown breakdown={data.breakdown} />
+                    <AiCostBreakdown breakdown={data.breakdown} selectedCompany={company} onSelectCompany={selectCompany} />
                     <CostNotes cost={data.total} />
                 </div>
             )}
