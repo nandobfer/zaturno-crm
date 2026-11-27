@@ -66,6 +66,11 @@ describe('pdfkit no standalone', () => {
     expect(job).toContain('target: runner')
     expect(job).toContain('scripts/check-pdf-render.mjs')
     expect(job).not.toContain('continue-on-error')
+    expect(job).toContain("grep -q '\\[build\\] PDF de verificação gerado pelo @react-pdf/renderer'")
+    // Prova negativa: confere a remoção, o código 1 e a mensagem das fontes ausentes, não só o código de saída.
+    expect(job).toContain("grep -q '^removido: '")
+    expect(job).toContain("grep -qx 'status=1'")
+    expect(job).toContain("grep -q 'js/standard-fonts/Helvetica.cjs'")
   })
 })
 
@@ -76,19 +81,25 @@ describe('pdfkit no standalone', () => {
  */
 describe('scripts/check-pdf-render.mjs', () => {
   const SCRIPT = path.join(root, 'scripts/check-pdf-render.mjs')
-  const realPdfkit = realpathSync(path.join(root, globSync('node_modules/.pnpm/@react-pdf+renderer@*', { cwd: root })[0], 'node_modules/pdfkit'))
+  const rendererStore = path.join(root, globSync('node_modules/.pnpm/@react-pdf+renderer@*', { cwd: root })[0])
+  const realPdfkit = realpathSync(path.join(rendererStore, 'node_modules/pdfkit'))
+  const realRenderer = realpathSync(path.join(rendererStore, 'node_modules/@react-pdf/renderer'))
   const temps: string[] = []
   afterEach(() => {
     for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true })
   })
 
-  /** Raiz falsa de standalone: `.pnpm/@react-pdf+renderer@x/node_modules/pdfkit` → `pdfkit` (link). */
-  const fakeRoot = (pdfkit: string | null) => {
+  /**
+   * Raiz falsa de standalone: `.pnpm/@react-pdf+renderer@x/node_modules/{pdfkit,@react-pdf/renderer}` como links para
+   * `pdfkit` e para o renderer real (`renderer: false` simula o renderer fora do standalone).
+   */
+  const fakeRoot = (pdfkit: string | null, { renderer = true } = {}) => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'zc60-pdf-'))
     temps.push(dir)
     const rendererModules = path.join(dir, 'node_modules/.pnpm/@react-pdf+renderer@4.9.0_react@19.2.3/node_modules')
-    mkdirSync(rendererModules, { recursive: true })
+    mkdirSync(path.join(rendererModules, '@react-pdf'), { recursive: true })
     if (pdfkit) symlinkSync(pdfkit, path.join(rendererModules, 'pdfkit'), 'dir')
+    if (renderer) symlinkSync(realRenderer, path.join(rendererModules, '@react-pdf/renderer'), 'dir')
     return dir
   }
 
@@ -116,10 +127,18 @@ describe('scripts/check-pdf-render.mjs', () => {
     expect(source).not.toMatch(/import\(\s*["'](?!node:)/)
   })
 
-  it('gera o PDF pelo pdfkit vizinho do renderer', () => {
+  it('gera o PDF pelo pdfkit vizinho do renderer e pelo próprio @react-pdf/renderer', () => {
     const result = run(fakeRoot(realPdfkit))
     expect(result.status, result.stderr).toBe(0)
-    expect(result.stdout).toContain('[build] PDF de verificação gerado')
+    expect(result.stdout).toContain('[build] PDF de verificação gerado (')
+    expect(result.stdout).toMatch(/\[build\] PDF de verificação gerado pelo @react-pdf\/renderer \d+\.\d+\.\d+ \(\d+ bytes\)/)
+  })
+
+  it('falha quando o pacote do renderer ficou fora do standalone', () => {
+    const result = run(fakeRoot(realPdfkit, { renderer: false }))
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('pacote @react-pdf/renderer ausente')
+    expect(result.stdout).not.toContain('pelo @react-pdf/renderer')
   })
 
   it('falha quando as fontes padrão ficaram fora do standalone', async () => {

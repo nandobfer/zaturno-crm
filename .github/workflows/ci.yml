@@ -83,13 +83,25 @@ jobs:
         run: |
           out="$(docker run --rm --entrypoint node zaturno-crm:ci scripts/check-pdf-render.mjs)"
           echo "$out"
-          grep -q '\[build\] PDF de verificação gerado' <<< "$out"
+          grep -q '\[build\] PDF de verificação gerado (' <<< "$out"
+          grep -q '\[build\] PDF de verificação gerado pelo @react-pdf/renderer' <<< "$out"
 
-      # Prova negativa: sem as fontes padrão do pdfkit a verificação precisa falhar.
+      # Prova negativa: sem as fontes padrão do pdfkit a verificação precisa falhar — e pela falta das fontes. A remoção
+      # tem falha própria (sem a linha "status=" o passo falha); o código e a mensagem do script são conferidos.
       - name: Verificação falha sem as fontes do pdfkit
         run: |
-          set +e
-          docker run --rm --entrypoint sh zaturno-crm:ci -c 'rm -rf node_modules/.pnpm/pdfkit@*/node_modules/pdfkit/js/standard-fonts && node scripts/check-pdf-render.mjs'
-          status=$?
-          set -e
-          if [ "$status" -ne 1 ]; then echo "esperado código 1, veio $status"; exit 1; fi
+          out="$(docker run --rm --entrypoint sh zaturno-crm:ci -c '
+            set -e
+            fonts="$(ls -d node_modules/.pnpm/pdfkit@*/node_modules/pdfkit/js/standard-fonts)"
+            rm -rf "$fonts"
+            test ! -e "$fonts"
+            echo "removido: $fonts"
+            set +e
+            node scripts/check-pdf-render.mjs 2>&1
+            echo "status=$?"
+          ')"
+          echo "$out"
+          grep -q '^removido: ' <<< "$out"
+          grep -qx 'status=1' <<< "$out"
+          grep -q 'ausentes' <<< "$out"
+          grep -q 'js/standard-fonts/Helvetica.cjs' <<< "$out"

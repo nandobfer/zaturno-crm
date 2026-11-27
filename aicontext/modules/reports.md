@@ -84,7 +84,8 @@ Código: `src/features/reports` (constantes, schemas, construtores, serviços e 
   propostas, cotações, assistente, MCP, webhooks do WhatsApp e simulador do Agente Vendedor), e o runner do
   `Dockerfile` roda `scripts/check-pdf-render.mjs`: confere os arquivos do pdfkit (entradas, as 14 fontes `.cjs` e
   `chunks/`) e gera um PDF com Helvetica e Helvetica-Bold pelo `js/pdfkit.node.mjs` vizinho do `@react-pdf/renderer`
-  no `.pnpm` do standalone; sem as fontes, a imagem não é gerada (ZC-60). O job `imagem` do CI builda a imagem em todo
+  no `.pnpm` do standalone; depois gera um `Document` mínimo pelo próprio `@react-pdf/renderer` do `.pnpm` (com o
+  `react` vizinho dele). Sem as fontes ou sem o renderer, a imagem não é gerada (ZC-60). O job `imagem` do CI builda a imagem em todo
   PR. Rota nova que gera PDF entra em `PDF_ROUTES`.
 - Fallbacks: imagem ausente ou ilegível nunca quebra o PDF; vira aviso em `avisos[]` (que o agente repassa) e `warn`
   no log com a empresa: sem logo, logo ilegível, capa ilegível, logo do Zaturno ilegível.

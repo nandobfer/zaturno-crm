@@ -279,7 +279,8 @@ nativa, que estourava o limite do builder e fazia swap (ou OOM kill). O Webpack 
 - script que roda no runner da imagem não resolve pacote por nome a partir de `/app/scripts`: o Webpack embute o
   React nos chunks e o `node_modules` do standalone só tem o que foi rastreado (`Cannot find package 'react'` no
   deploy de 27/11/2026). Use só módulos `node:*` e carregue o pacote pelo caminho real dentro do `.pnpm` (o
-  `check-pdf-render.mjs` importa o `js/pdfkit.node.mjs` vizinho do `@react-pdf/renderer`).
+  `check-pdf-render.mjs` importa o `js/pdfkit.node.mjs` vizinho do `@react-pdf/renderer` e o próprio renderer, com o
+  `react` resolvido a partir da pasta do renderer).
 
 ## Segurança
 

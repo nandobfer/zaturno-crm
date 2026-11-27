@@ -4,14 +4,17 @@
 //
 // Nada é resolvido por nome a partir de `scripts/`: no standalone o Webpack embute o React nos chunks e o
 // `node_modules` só tem o que foi rastreado. O pdfkit verificado é o mesmo que a produção carrega — o vizinho do
-// `@react-pdf/renderer` dentro do `.pnpm` — importado pelo caminho real do `js/pdfkit.node.mjs`.
+// `@react-pdf/renderer` dentro do `.pnpm` — importado pelo caminho real do `js/pdfkit.node.mjs`. Em seguida, o próprio
+// renderer (layout yoga, fontes e dependências dele) gera um `Document` mínimo, também pelo caminho real no `.pnpm`.
 //
 // Uso: `node scripts/check-pdf-render.mjs [raiz]` (padrão: diretório atual; no Docker, `/app`).
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs"
 import path from "node:path"
+import { createRequire } from "node:module"
 import { pathToFileURL } from "node:url"
 
-const HINT = "[build] Confira se os arquivos do pdfkit estão no outputFileTracingIncludes do next.config.ts (PDF_ROUTES)."
+const HINT =
+    "[build] Confira se os arquivos do pdfkit e do @react-pdf/renderer estão no outputFileTracingIncludes do next.config.ts (PDF_ROUTES)."
 
 /** Pastas reais do pdfkit usado por cada `@react-pdf/renderer` do `.pnpm` da raiz. Lança se não houver nenhuma. */
 export function findPdfkitDirs(root) {
@@ -25,6 +28,39 @@ export function findPdfkitDirs(root) {
         dirs.add(realpathSync(link))
     }
     return [...dirs]
+}
+
+/** Pastas reais de cada `@react-pdf/renderer` do `.pnpm` da raiz. Lança se não houver nenhuma. */
+export function findRendererDirs(root) {
+    const store = path.join(root, "node_modules", ".pnpm")
+    const renderers = existsSync(store) ? readdirSync(store).filter((name) => name.startsWith("@react-pdf+renderer@")) : []
+    if (renderers.length === 0) throw new Error(`@react-pdf/renderer não encontrado em ${store}`)
+    return [
+        ...new Set(
+            renderers.map((renderer) => {
+                const dir = path.join(store, renderer, "node_modules", "@react-pdf", "renderer")
+                if (!existsSync(path.join(dir, "package.json"))) throw new Error(`pacote @react-pdf/renderer ausente em ${dir}`)
+                return realpathSync(dir)
+            }),
+        ),
+    ]
+}
+
+/**
+ * Gera um PDF mínimo (Document > Page > Text, Helvetica e Helvetica-Bold) pelo `@react-pdf/renderer` da pasta
+ * indicada, como na produção: o `react` vem do vizinho do renderer no `.pnpm`, não de `scripts/`.
+ */
+export async function renderWithRenderer(rendererDir) {
+    const pkgFile = path.join(rendererDir, "package.json")
+    const pkg = JSON.parse(readFileSync(pkgFile, "utf8"))
+    const React = createRequire(pkgFile)("react")
+    const { Document, Page, Text, renderToBuffer } = await import(pathToFileURL(path.join(rendererDir, pkg.main ?? "lib/react-pdf.js")).href)
+    const h = React.createElement
+    const buffer = await renderToBuffer(
+        h(Document, null, h(Page, null, h(Text, null, "Zaturno"), h(Text, { style: { fontFamily: "Helvetica-Bold" } }, "Zaturno"))),
+    )
+    if (buffer.subarray(0, 5).toString("latin1") !== "%PDF-") throw new Error("o arquivo gerado pelo renderer não é um PDF")
+    return { buffer, version: pkg.version }
 }
 
 /** Arquivos do pdfkit que faltam: entradas, cada fonte padrão `.cjs` declarada no `exports` e os `chunks/*.cjs`. */
@@ -71,6 +107,12 @@ async function main(root) {
             }
             const buffer = await renderCheckPdf(dir)
             process.stdout.write(`[build] PDF de verificação gerado (${buffer.length} bytes, pdfkit ${version}).\n`)
+        }
+        if (!failed) {
+            for (const dir of findRendererDirs(root)) {
+                const { buffer, version } = await renderWithRenderer(dir)
+                process.stdout.write(`[build] PDF de verificação gerado pelo @react-pdf/renderer ${version} (${buffer.length} bytes).\n`)
+            }
         }
     } catch (error) {
         failed = true
