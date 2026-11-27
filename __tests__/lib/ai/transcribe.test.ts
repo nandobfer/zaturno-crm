@@ -31,6 +31,15 @@ describe('transcribeAi', () => {
     expect(JSON.stringify(usage)).not.toContain('pneus')
   })
 
+  it('ZC-63: transcrição dedicada fica sem custo de tabela, com o motivo (entra nos totais parciais, nunca zero)', async () => {
+    mocks.transcribe.mockResolvedValue({ text: 'Oi' })
+    await transcribeAi(request)
+    expect(mocks.usage.mock.calls[0]![0]).toMatchObject({ listCost: { usd: null, missingReason: 'Sem tabela de preço de transcrição para este modelo' }, startedAt: expect.any(Date) })
+    mocks.transcribe.mockRejectedValue(new Error('boom'))
+    await transcribeAi(request)
+    expect(mocks.usage.mock.calls[1]![0]).not.toHaveProperty('listCost')
+  })
+
   it('falha do provedor vira { ok: false } com mensagem, sem lançar', async () => {
     mocks.transcribe.mockRejectedValue(new Error('boom'))
     const result = await transcribeAi(request)

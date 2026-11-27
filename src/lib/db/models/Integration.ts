@@ -19,7 +19,7 @@ export interface IIntegration extends Document {
     publicValues: Record<string, PublicFieldValue>
     secretValues: Record<string, EncryptedSecret | null>
     /** Chaveiro dos provedores de IA por API key (campos `keyRing`): chaves nomeadas, várias em uso. */
-    apiKeys?: { id: string; name: string; secret: EncryptedSecret; createdAt: Date; updatedAt: Date; createdBy?: string }[]
+    apiKeys?: { id: string; name: string; secret: EncryptedSecret; createdAt: Date; updatedAt: Date; createdBy?: string; billing?: unknown }[]
     /** Ids das chaves em uso (rodízio). */
     selectedApiKeyIds?: string[]
     createdBy: string

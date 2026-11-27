@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   after: vi.fn(),
   clearCatalog: vi.fn(),
   invalidate: vi.fn(),
+  notices: vi.fn(async () => new Map<string, string[]>()),
 }))
 
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
@@ -25,6 +26,7 @@ vi.mock('@/lib/pusher/channels', () => ({ integrationChannel: (id: string) => `p
 vi.mock('@/lib/after-response', () => ({ runAfterResponse: mocks.after }))
 vi.mock('@/lib/ai/catalog', () => ({ clearAiCatalogCache: mocks.clearCatalog }))
 vi.mock('@/lib/integrations/store', () => ({ invalidateStoredIntegrations: mocks.invalidate }))
+vi.mock('@/features/ai-billing/server/key-notices', () => ({ keyBillingNotices: mocks.notices }))
 vi.mock('@/lib/integrations/config', async () => ({
   getIntegration: vi.fn(async () => ({ secretSources: { apiKey: state.envKey ? 'env' : 'none' } })),
   selectedApiKeysOf: ((await vi.importActual('@/lib/integrations/config')) as typeof import('@/lib/integrations/config')).selectedApiKeysOf,
@@ -80,7 +82,7 @@ vi.mock('@/lib/db/models/Integration', () => {
 })
 
 import { DomainError } from '@/lib/auth/company-route'
-import { createAiApiKey, keyRingProvider, listAiApiKeys, removeAiApiKey, setAiApiKeySelected, updateAiApiKey } from '@/features/ai/server/api-keys'
+import { createAiApiKey, keyRingProvider, listAiApiKeys, removeAiApiKey, setAiApiKeySelected, updateAiApiKey, updateAiKeyBilling } from '@/features/ai/server/api-keys'
 import { Integration } from '@/lib/db/models/Integration'
 
 const actor = { userId: 'u1', authId: 'user_1' }
@@ -319,5 +321,56 @@ describe('chaveiro dos provedores de IA', () => {
   it('chaveiro vazio informa quando o provedor usa a chave do .env', async () => {
     state.envKey = true
     expect(await listAiApiKeys('gemini')).toEqual({ keys: [], usingEnvKey: true })
+  })
+})
+
+describe('plano de cobrança da chave (ZC-63)', () => {
+  const credits = { mode: 'credits', faceValueUsd: 300, paidAmount: 0, paidCurrency: 'USD', startsAt: null, expiresAt: '2027-01-31', exhaustedAt: null }
+
+  it('sem plano salvo, a chave é pago por uso', async () => {
+    const { keys } = await createAiApiKey('openai', { name: 'Principal', secret: 'sk-1' }, actor)
+    expect(keys[0]).toMatchObject({ billing: { mode: 'usage' }, billingNotices: [] })
+  })
+
+  it('grava o plano com setAt, audita antes/depois sem segredo, avisa o provedor e o painel e não mexe no rodízio', async () => {
+    const { keys } = await createAiApiKey('openai', { name: 'Principal', secret: 'sk-segredo' }, actor)
+    vi.clearAllMocks()
+    mocks.notices.mockResolvedValue(new Map([[keys[0]!.id, ['O CRM já usou US$ 0,00 de US$ 300,00 (custo de tabela); restam US$ 300,00.']]]))
+    const ring = await updateAiKeyBilling('openai', keys[0]!.id, credits, actor)
+    expect(ring.keys[0]).toMatchObject({ billing: credits, billingNotices: [expect.stringContaining('restam')] })
+    expect((state.doc!.apiKeys![0] as Record<string, unknown>).billing).toMatchObject({ ...credits, setAt: expect.any(String) })
+    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'ChaveApiIA', acao: 'ATUALIZAR', antes: { provider: 'openai', name: 'Principal', plano: { mode: 'usage' } }, depois: { provider: 'openai', name: 'Principal', plano: credits } }))
+    expect(JSON.stringify(mocks.recordAudit.mock.calls)).not.toContain('sk-segredo')
+    expect(mocks.publish).toHaveBeenCalledWith(['private-integration-ai_openai'], 'ai-provider-keys-updated', { provider: 'openai' })
+    expect(mocks.publish).toHaveBeenCalledWith(['private-integration-ai'], 'ai-provider-keys-updated', { provider: 'openai' })
+    expect(mocks.after).not.toHaveBeenCalled()
+    expect(mocks.clearCatalog).not.toHaveBeenCalled()
+  })
+
+  it('setAt só renova quando a modalidade muda; plano igual não grava nem audita', async () => {
+    const { keys } = await createAiApiKey('openai', { name: 'Principal', secret: 'sk-1' }, actor)
+    const id = keys[0]!.id
+    await updateAiKeyBilling('openai', id, credits, actor)
+    const first = ((state.doc!.apiKeys![0] as Record<string, unknown>).billing as { setAt: string }).setAt
+    await updateAiKeyBilling('openai', id, { ...credits, expiresAt: '2027-03-31' }, actor)
+    expect(((state.doc!.apiKeys![0] as Record<string, unknown>).billing as { setAt: string }).setAt).toBe(first)
+    vi.clearAllMocks()
+    await updateAiKeyBilling('openai', id, { ...credits, expiresAt: '2027-03-31' }, actor)
+    expect(mocks.recordAudit).not.toHaveBeenCalled()
+  })
+
+  it('plano inválido é recusado pelo schema sem gravar', async () => {
+    const { keys } = await createAiApiKey('openai', { name: 'Principal', secret: 'sk-1' }, actor)
+    vi.clearAllMocks()
+    await expect(updateAiKeyBilling('openai', keys[0]!.id, { mode: 'subscription', amount: -1, currency: 'USD', renewalDay: 40, iofPercent: null }, actor)).rejects.toThrow()
+    expect(mocks.recordAudit).not.toHaveBeenCalled()
+  })
+
+  it('chave inexistente e JEV (sem plano) respondem 404', async () => {
+    await createAiApiKey('openai', { name: 'Principal', secret: 'sk-1' }, actor)
+    const missing = await updateAiKeyBilling('openai', 'key_zzzzzzzzzzzzzzzzzz', credits, actor).catch((caught: unknown) => caught)
+    expect((missing as DomainError).status).toBe(404)
+    const jev = await updateAiKeyBilling('jev', 'key_zzzzzzzzzzzzzzzzzz', credits, actor).catch((caught: unknown) => caught)
+    expect((jev as DomainError).status).toBe(404)
   })
 })

@@ -705,6 +705,32 @@ cortado e interruptor/editar/excluir descem para uma linha própria.
 Integração `exa` com o segredo `apiKey` (cifrado), teste de conexão (busca mínima) e logs. Consumida só por
 `src/lib/web-search/exa/`, atrás do contrato neutro `src/lib/web-search`.
 
+### Custos de IA: PTAX, models.dev e rotinas (ZC-63, portado do Opex OPE-203)
+
+Fontes públicas, sem credencial, do custo de tabela e do custo efetivo das chamadas de IA (ver `ai.md`, "Custo de
+tabela", "Custo efetivo" e "Custos por agente"). As duas integrações são dado da área de IA: usam as permissões
+`integrations.ai.view/.edit/.explore`, têm teste de conexão (`src/features/ai-billing/server/testers.ts`) e logs.
+
+- **Cotação do dólar (PTAX)** (`fx_ptax`, campo `baseUrl` = serviço OData Olinda do Banco Central): PTAX de
+  **venda** gravada por dia corrido em `fx_rates_daily` (fim de semana e feriado herdam o último dia útil; hoje só é
+  gravado quando a cotação sai). Dia passado sem cotação aparece como faltante — o R$ fica indisponível, nunca zero —
+  e a leitura pede o preenchimento em segundo plano.
+- **Preços de modelos (models.dev)** (`models_dev`, campo `apiUrl`): catálogo público de preços por 1M de tokens
+  (Anthropic, OpenAI, Gemini). A cópia boa fica em memória (6 h) e em `ai_price_catalogs` (também usada pelos
+  catálogos do Command Code e do Vercel AI Gateway); falhou, vale a última cópia, com aviso no log.
+- **DeepSeek**: campo público **Feriados fora de pico** (`offPeakHolidays`, uma data AAAA-MM-DD por linha, calendário
+  de Pequim), já preenchido com os feriados oficiais de 2026 e 2027 e editável.
+- Rotinas internas (`DEFAULT_CRON_JOBS`, ligadas):
+  - `fx-ptax-daily` (a cada 3 h): grava a PTAX a partir do primeiro dia que falta.
+  - `ai-subscription-days` (a cada 30 min): grava em `ai_subscription_days` o uso total diário das assinaturas com
+    API de cota (OpenCode Go: `GET /console/api/go/status` e `/usage/cost-by-day` com a chave e o User-Agent do CRM;
+    Command Code: `/alpha/whoami`, `/alpha/billing/subscriptions` e `/alpha/usage/summary`), agrupando as chaves da
+    mesma assinatura (Go: mesmo ciclo e limites; Command Code: mesma conta). APIs não documentadas: falha deixa o dia
+    "parcial" com o motivo, nunca zero, e elas nunca entram no caminho da geração
+    (`src/features/ai-billing/server/quota/`).
+- Tempo real: as duas rotinas publicam `ai-billing-updated` (`{ kind: "fx" | "subscription-days" }`) em
+  `private-integration-ai`.
+
 ### Rotinas da carteira
 
 - `carteira-coberturas` (interna, diária às 00:05, ligada): aplica as coberturas temporárias que começam

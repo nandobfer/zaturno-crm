@@ -3,11 +3,13 @@
 import { useState } from "react"
 import { format } from "date-fns"
 import { ptBR } from "date-fns/locale"
-import { RefreshCcw } from "lucide-react"
+import { AnimatePresence, motion } from "framer-motion"
+import { Receipt, RefreshCcw } from "lucide-react"
 import { toast } from "sonner"
 import { ActiveItemRow } from "@/components/crm/active-item-row"
 import { InlineRenameField } from "@/components/crm/inline-rename-field"
 import { IconButton } from "@/components/zaturno/button"
+import { billingSummary } from "@/features/ai-billing/schemas"
 import { renameAiApiKeySchema, type AiApiKeyDto } from "../../api-keys"
 import type { useAiApiKeyMutations } from "../../hooks/useAiApiKeys"
 
@@ -23,6 +25,8 @@ interface ApiKeyItemProps {
     mutations: ReturnType<typeof useAiApiKeyMutations>
     onReplaceSecret: (apiKey: AiApiKeyDto) => void
     onRemove: (apiKey: AiApiKeyDto) => void
+    /** Abre o plano de cobrança (ZC-63); sem ele, o provedor não tem plano (JEV) e o resumo não aparece. */
+    onEditBilling?: (apiKey: AiApiKeyDto) => void
 }
 
 /**
@@ -30,7 +34,7 @@ interface ApiKeyItemProps {
  * do rodízio; a última em uso não sai de uso. Substituir o segredo, renomear (em linha) e remover (com
  * confirmação). Somente leitura: o card não é clicável e as ações não aparecem.
  */
-export function ApiKeyItem({ apiKey, isLastActive, hasOthers, canEdit, mutations, onReplaceSecret, onRemove }: ApiKeyItemProps) {
+export function ApiKeyItem({ apiKey, isLastActive, hasOthers, canEdit, mutations, onReplaceSecret, onRemove, onEditBilling }: ApiKeyItemProps) {
     const [renaming, setRenaming] = useState(false)
     const pending = mutations.toggle.isPending && mutations.toggle.variables?.id === apiKey.id
 
@@ -63,7 +67,14 @@ export function ApiKeyItem({ apiKey, isLastActive, hasOthers, canEdit, mutations
             onDeactivate={deactivate}
             onRename={canEdit ? () => setRenaming(true) : undefined}
             onRemove={canEdit ? requestRemove : undefined}
-            actions={canEdit ? <IconButton icon={RefreshCcw} appearance="subtle" size="sm" label={`Substituir o segredo de ${apiKey.name}`} onClick={() => onReplaceSecret(apiKey)} /> : null}
+            actions={
+                canEdit ? (
+                    <>
+                        {onEditBilling ? <IconButton icon={Receipt} appearance="subtle" size="sm" label={`Plano de cobrança de ${apiKey.name}`} onClick={() => onEditBilling(apiKey)} /> : null}
+                        <IconButton icon={RefreshCcw} appearance="subtle" size="sm" label={`Substituir o segredo de ${apiKey.name}`} onClick={() => onReplaceSecret(apiKey)} />
+                    </>
+                ) : null
+            }
             editing={
                 renaming ? (
                     <InlineRenameField
@@ -76,6 +87,19 @@ export function ApiKeyItem({ apiKey, isLastActive, hasOthers, canEdit, mutations
                     />
                 ) : null
             }
-        />
+        >
+            {onEditBilling ? (
+                <div className="mt-075 space-y-050" data-slot="key-billing">
+                    <p className="text-body-small text-subtle">Plano: {billingSummary(apiKey.billing)}</p>
+                    <AnimatePresence initial={false}>
+                        {apiKey.billingNotices.map((notice) => (
+                            <motion.p key={notice} role="note" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.18 }} className="text-body-small text-subtle">
+                                {notice}
+                            </motion.p>
+                        ))}
+                    </AnimatePresence>
+                </div>
+            ) : null}
+        </ActiveItemRow>
     )
 }

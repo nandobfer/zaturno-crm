@@ -167,6 +167,33 @@ principal** por decisão do dono: cada chave só tem o estado "Em uso".
 - Permissões: `integrations.ai.view/.edit/.explore` para a integração e os provedores (ver
   `permissions.md`).
 
+### Plano de cobrança da chave (ZC-63, portado do Opex OPE-203)
+
+- Cada chave do chaveiro tem um plano em `apiKeys[i].billing` (ausente = **Pago por uso**), lido por `billingOf`
+  (`src/features/ai-billing/schemas.ts`, módulo puro; o mesmo `aiKeyBillingSchema` — união `usage | subscription |
+  credits` — vale na API e no formulário):
+  - **Assinatura**: mensalidade, moeda (US$/R$), dia de renovação (1–31; 31 vira o último dia nos meses curtos) e
+    IOF/spread (%) opcional.
+  - **Créditos**: valor de face (US$), valor pago e a moeda (0 = concedidos), início (vazio = data em que o plano
+    foi salvo, `setAt`), validade e "esgotado em" (opcional).
+- Provedores com plano (`AI_BILLING_PROVIDER_IDS`, `src/features/ai/api-keys.ts`): Google, OpenAI, Anthropic,
+  OpenCode Go, DeepSeek, Command Code e **Vercel AI Gateway** (créditos e BYOK). O **JEV fica fora** (sempre pago
+  por uso): sem ação nem resumo do plano.
+- Tela: ação **Plano de cobrança** (ícone `Receipt`) em cada `ApiKeyItem` abre o `ApiKeyBillingDialog`
+  (`OptionTabs` Pago por uso | Assinatura | Créditos, troca animada, `FORM_GRID`). O item mostra "Plano: …"
+  (`billingSummary`) e os avisos (`billingNotices`).
+- API: `PATCH /api/ai/providers/{provider}/keys/{keyId}/billing` (sessão + `integrations.ai.edit`; 400 Zod, 404
+  chave desconhecida ou provedor sem plano). `updateAiKeyBilling` (`src/features/ai/server/api-keys.ts`, o único
+  caminho que grava no chaveiro) grava `billing` com `setAt` (renovado só quando a modalidade muda), audita
+  `ChaveApiIA` com o plano antes/depois (nunca o segredo), não mexe no rodízio (sem reteste nem cache limpo), publica
+  `ai-provider-keys-updated` no canal do provedor **e** em `private-integration-ai` (painel de custos). Plano igual
+  não grava nem audita.
+- DTO da chave: `billing` (sem `setAt`) e `billingNotices` (`src/features/ai-billing/server/key-notices.ts`; falha
+  só tira os avisos): créditos vencidos, esgotados, ainda não iniciados ou "O CRM já usou US$ X de US$ Y (custo de
+  tabela); restam US$ Z"; na assinatura, "Ciclo atual (desde dd/mm): … rateado(s) em N dia(s) com uso; M dia(s) sem
+  uso, ociosidade de … (não atribuída a nenhum agente)"; e chaves da mesma assinatura (mesma conta na API de cota)
+  com valores diferentes.
+
 ## Código
 
 | Camada | Arquivos |
@@ -177,6 +204,8 @@ principal** por decisão do dono: cada chave só tem o estado "Em uso".
 | Fallback (puro) | `src/lib/ai/fallback.ts` — `classifyAiFailure` (provedor / cancelado / resposta inválida) e `runWithAiFallback` (percorre a lista em ordem; `allFailedMessage` quando todos falham) |
 | Transcrição | `src/lib/ai/transcribe.ts` — `transcribeAi()` em dois modos: **`dedicado`** (`experimental_transcribe` da AI SDK com `prepareTranscriptionModel`: `openai.transcription` com `language: "pt"`, `google.transcription` com `languageCodes: ["pt-BR"]`) e **`arquivo`** (`generateAi` com o áudio como parte `file`, temperatura 0, instruções fixas `TRANSCRIPTION_FILE_INSTRUCTIONS` — transcrever literalmente em pt-BR, sem resumir/traduzir/comentar, vazio sem fala — e limpeza `cleanTranscript`: espaços, prefixo "Transcrição:" e aspas em volta do texto inteiro). Tempo-limite, sem novas tentativas da SDK, consumo com `feature: "transcription"` (no modo arquivo, registrado pelo `generateAi`); nunca lança |
 | Consumo | `src/lib/ai/usage.ts` — `recordAiUsage()`, usado pela geração e pelo JEV (publica `ai-usage-recorded`); `src/lib/ai/usage-events.ts` (puro: evento, tarifa do JEV, retenção); leitura em `src/features/ai/server/usage.ts` |
+| Custo de tabela (ZC-63) | `src/lib/ai/pricing/*` — tipos e cálculo puros (`types`, `compute`, `usage`, `deepseek`, `models-dev`, `command-code`, `vercel-gateway`, `jev`, `call` = preço da chamada por etapa), `server.ts` (`createStepPricer`: catálogos com prazo de 8 s, cópia em memória e em `ai_price_catalogs`) e `record.ts` (`callCostFields`, ponto único usado pela geração, pelo assistente e pelo JEV); `src/lib/ai/provider-cost.ts` (leitor do custo nas respostas do OpenCode Go) |
+| Custo efetivo (ZC-63) | `src/features/ai-billing/*` — puros: `schemas` (plano), `effective`, `credits`, `cycle`, `money`; servidor: `billing-context` (`buildBillingLookup`), `usage-costs` (`computeAiCosts`/`computeProviderCosts`, agregação única), `fx` (PTAX), `subscription-days` + `quota/*` (APIs de cota do Go e do Command Code), `key-notices`, `testers`; `src/features/ai/costs.ts` (puro: agentes, schema do painel, DTOs) |
 | JEV | `src/lib/ai/jev.ts` (servidor: `listJevModels`, `askJevSystemOne` → `POST /v1/systemone`, prazo padrão de **3 s** para a chamada inteira, no **429/529 uma nova tentativa** respeitando `retry-after` se couber no prazo — senão "O JEV está no limite de requisições"/"sobrecarregado" —, corpo em bytes para o debug da integração não registrar o estado da conversa), `src/lib/ai/jev-decisions.ts` (puro: tipos com instruções e critérios estruturados, entrada da ferramenta, **três faixas** `classifyNoul`) e `src/lib/ai/jev-tool.ts` (ferramenta genérica `consultar_jev`) |
 | Catálogo | `src/lib/ai/catalog.ts` — situação dos provedores e modelos (cache de 2 min por versão da configuração) |
 | Usos | `src/features/ai/server/settings.ts` (`ai_feature_settings`, um documento por uso, validado pelo schema Zod do uso; auditoria `UsoIA`; evento `ai-feature-updated` no canal `private-integration-ai`) |
@@ -380,10 +409,104 @@ configurações das empresas).
 
 `ai_usage_logs`: uso, empresa (quando houver), provedor, modelo, **chave usada** (`apiKeyId`; `null`
 = chave do `.env` ou registro anterior ao chaveiro), **tentativa de fallback** (`fallback`), tokens,
-**custo informado pelo provedor** (`costUsd`, só o Vercel AI Gateway; `null` = não informado), duração e erro (índice `provider + apiKeyId + createdAt`, migração `ai-usage-key-index`). **Nunca**
+**custo informado pelo provedor** (`costUsd`: Vercel AI Gateway e, desde a ZC-63, OpenCode Go = `cost + allowance`;
+`null` = não informado), duração e erro (índice `provider + apiKeyId + createdAt`, migração `ai-usage-key-index`). **Nunca**
 guarda o conteúdo enviado ao modelo nem a resposta. Expira em 180 dias. Cada chamada ao JEV gera
 uma linha com `provider: "jev"` e a versão que respondeu (nova tentativa no 429/529 incluída na
 mesma linha).
+
+Desde a ZC-63 cada linha guarda também:
+
+- `startedAt` (início da chamada: vale para a janela de pico do DeepSeek);
+- `tokenDetails` (`noCache`, `cacheRead`, `cacheWrite`, `output`, `reasoning`, de `inputTokenDetails`/
+  `outputTokenDetails` da SDK `ai` 7; `null` = o provedor não informou);
+- `listCost` — **custo de tabela** (quanto a chamada custaria paga por uso): `usd`, `source`, o preço congelado
+  (`price`, com a faixa: pico, fora de pico ou contexto longo), `estimated` e `missingReason` (sem preço, com o
+  motivo — nunca zero);
+- `billing` do OpenCode Go (`source`, `allowanceUsd`, `listCostUsd`, lidos do corpo da resposta).
+
+### Custo de tabela (ZC-63)
+
+- Calculado ao registrar (`callCostFields`, `src/lib/ai/pricing/record.ts`), na geração (`attemptGenerate`), no
+  turno do Agente Assistente, no JEV e na transcrição. **Cada etapa** do laço de ferramentas é cobrada com a própria
+  `usage` (`result.steps[i].usage`, a faixa de contexto vale por etapa) e o total vai para o registro; uma etapa
+  sem preço deixa a chamada sem preço. A hora de início vale para a chamada inteira. O custo do Go é lido **na
+  hora de registrar** (`PreparedModel.readBilling()`), nunca na preparação: depois de um fallback, o registro traz o
+  preço do modelo que atendeu. Falha ao calcular vira "sem preço" com o motivo (nunca derruba o uso de IA).
+- Faixas: a de contexto sai da entrada; cache lido/escrito sem preço próprio usa o preço de entrada; a saída é
+  cobrada pelo total, com o reasoning dentro dela.
+- Fontes por provedor:
+  - **DeepSeek**: tabela oficial (api-docs.deepseek.com) — `deepseek-flash` e `deepseek-v4-pro`, nomes antigos do
+    Flash cobrados como Flash. **Pico** seg–sex, 01:00–04:00 e 06:00–10:00 UTC, pela hora de início; fins de semana e
+    os feriados do campo **"Feriados fora de pico"** da integração DeepSeek (`offPeakHolidays`, calendário de Pequim,
+    semeado com 2026–2027 e editável) são fora de pico.
+  - **OpenCode Go**: o `list_cost` informado na resposta (`opencode-go-response`); o uso extra (`usage.cost`) soma ao
+    efetivo.
+  - **Command Code**: `pricing` do catálogo público `GET /provider/v1/models?view=client` (com `contextTiers`). A
+    lista de modelos usada pela geração continua no catálogo padrão (o `?view=client` não traz a rota de cada
+    modelo).
+  - **Google, OpenAI, Anthropic**: models.dev (integração "Preços de modelos (models.dev)"; `google` para o Gemini),
+    com as faixas `tiers`/`context_over_200k`.
+  - **Vercel AI Gateway**: o custo informado em cada etapa (`gateway.cost`, `vercel-gateway-reported`); custo `"0"`
+    (BYOK) ou ausente usa o catálogo público `GET https://ai-gateway.vercel.sh/v1/models` (`pricing` em US$ por token,
+    convertido para 1M, com as faixas `*_tiers`; `vercel-gateway-catalog`).
+  - **JEV**: tarifa de US$ 0,042/1M sobre a entrada; saída gratuita (`jev-tariff`).
+  - **Transcrição dedicada** (`gpt-4o-*-transcribe`, `whisper-1`, `gemini-3.5-transcribe`): nenhuma fonte tem preço —
+    fica **sem preço, com o motivo** ("Sem tabela de preço de transcrição para este modelo") e entra nos totais
+    parciais. O modo arquivo passa pelo `generateAi` e recebe o preço do modelo.
+- **Falha sem tokens** (`ok: false` sem tokens): `listCost: null` — sem custo e fora dos totais parciais (o provedor
+  não cobra a requisição recusada); conta só em chamadas e falhas. Com tokens, recebe o preço.
+- **Histórico**: registros sem `listCost` recebem, na primeira leitura, a estimativa pelo preço atual e pelos tokens
+  de entrada e saída (sem separar o cache), gravada uma vez (`estimated: true`, em lotes de 2.000, até 20.000 por
+  leitura) e marcada "~ estimado" na tela. Sem migração no boot. No Go, o valor vem da própria resposta e não é
+  estimado.
+
+### Custo efetivo (ZC-63)
+
+Derivado na leitura (alterar o plano recalcula tudo; o custo de tabela gravado não muda), por `stepEffectiveCost`
+(`src/features/ai-billing/effective.ts`, portado do Opex):
+
+- **Pago por uso**: efetivo = tabela. Chave removida ou sem chave identificada: pago por uso.
+- **Créditos**: tabela × (pago ÷ face) (pago em R$ convertido pela PTAX do início). Fora da validade, antes do início
+  ou esgotados: tabela, com aviso. Esgotamento: a data manual ou o instante em que o custo de tabela somado da chave
+  desde o início passa do valor de face (a chamada que cruza ainda é coberta).
+- **Assinatura**: cota do dia × min(1, uso da chamada ÷ uso total do dia) + uso extra do Go; cota do dia =
+  mensalidade × (1 + IOF%) ÷ dias do ciclo. Uso total do dia: no Go, o `allowance` contra o custo do dia no Console;
+  no Command Code, o custo de tabela contra os créditos do dia (as duas gravadas por dia pela rotina
+  `ai-subscription-days` em `ai_subscription_days`; chaves da mesma assinatura viram um grupo e a mensalidade conta
+  uma vez); sem API de cota, a soma do custo de tabela do CRM na chave no dia. Dia sem o total da API: efetivo
+  **parcial**, com o motivo. Dias sem uso são **ociosidade** (aparecem no plano, não entram em nenhum agente).
+- Valores em **US$ e R$** pela PTAX de venda do dia (Brasília, `fx_rates_daily`; sem cotação, o R$ fica
+  indisponível, nunca zero). O rateio usa o dia UTC (o mesmo das APIs de cota).
+- **Agregação única** (`computeAiCosts`/`computeProviderCosts`, `src/features/ai-billing/server/usage-costs.ts`),
+  usada pelo painel, pela aba Consumo e pela ferramenta MCP: o Mongo agrupa em células por hora UTC, provedor,
+  modelo, chave, uso, empresa, com/sem preço e estimado; cada célula passa pelo `stepEffectiveCost`. Como o efetivo é
+  linear, o resultado é o do cálculo chamada a chamada, exceto: o corte de esgotamento dos créditos tem **precisão de
+  1 hora** e o `min(1, …)` do rateio é aplicado por célula.
+
+### Custos por agente (ZC-63)
+
+- Aba **Custos por agente** (`custos`, logo depois de Provedores; `/administracao/integracoes/ai/custos`),
+  `AiCostsPanel` em `src/features/ai/components/costs/`: KPIs (custo de tabela, custo efetivo, economia, chamadas,
+  média por chamada e por dia com uso, com `AnimatedNumber`), tabela por agente (`AiCostAgentsTable`; clicar no agente
+  filtra), custo por dia (`AiCostByDayChart`, barras de tabela e efetivo, `useChartAnimation`) e divisão por
+  Provedor | Modelo | Chave/plano | Empresa (`AiCostBreakdown`, `OptionTabs`). Avisos (`CostNotes`): totais parciais
+  (`*`) com os modelos sem preço, valores estimados (`~`), R$ indisponível e os avisos do custo efetivo.
+- Agentes (`AI_COST_AGENT_FEATURES`, `src/features/ai/costs.ts`): **Agente Atendente** (`sales-agent`,
+  `knowledge-reading`), **Agente Assistente** (`assistant`, `assistant-title`), **Agente Garimpeiro**
+  (`garimpeiro`), **Agente Classificador** (`classificador*`), **Resumo** (`summary`), **Transcrição**
+  (`transcription`) e **Outros usos** (feature desconhecida). O JEV conta na feature que fez a chamada. Por agente:
+  tabela, efetivo e economia (US$ e R$), chamadas, falhas e as médias por chamada, por dia corrido e por dia com uso.
+- Filtros na URL: período (`usageFrom`/`usageTo`, padrão último mês) e `agente` (padrão "todos" omitido). Estados:
+  carregando, vazio, erro com "Tentar novamente" e período inválido (casca `UsagePanel`).
+- API: `GET /api/ai/costs?from&to&agent` (sessão + `integrations.ai.view`, rota interna, fora do OpenAPI; 400
+  período ou agente inválidos). Dado global da integração (todas as empresas).
+- Tempo real (`useAiCosts`): no canal `private-integration-ai`, `ai-usage-recorded`, `ai-billing-updated` (`{ kind:
+  "fx" | "subscription-days" }`) e `ai-provider-keys-updated` releem o painel — no máximo uma vez a cada 5 s — e ao
+  (re)assinar o canal.
+- Guias: `ia.custos.filtros`, `ia.custos.totais`, `ia.custos.agentes`, `ia.custos.grafico`, `ia.custos.divisao`.
+- MCP/assistente: `ia_custos_por_agente` (só leitura, `integrations.ai.view`, ver `mcp.md`). O plano de cobrança
+  fica só na tela.
 
 ### Aba Consumo do provedor
 
@@ -391,8 +514,9 @@ mesma linha).
   componentes compartilhados das abas Consumo das integrações
   (`src/features/integrations/components/usage/`, também usados pelo Storage S3 — ver
   `modules/integrations.md`). Período na URL
-  (`usageFrom`/`usageTo`, padrão "Último mês", omitido), totais animados (tokens totais, custo em
-  USD, entrada e saída conhecidas), chamadas e falhas, e as tabelas **Consumo por uso de IA**
+  (`usageFrom`/`usageTo`, padrão "Último mês", omitido), totais animados (**custo de tabela**, **custo efetivo** e
+  **economia** em US$ com o R$ embaixo — ZC-63 —, tokens totais, entrada e saída conhecidas), chamadas e falhas, e as
+  tabelas (com as colunas Custo de tabela e Custo efetivo) **Consumo por uso de IA**
   (rótulo de `AI_FEATURE_LABELS`; id desconhecido aparece como está) e **Consumo por empresa**
   (nome da empresa; "Sem empresa" quando o log não tem `companyId`; "Empresa removida" se não
   existir mais), ambas ordenadas por chamadas e com a linha de total. Estados: carregando
@@ -413,7 +537,12 @@ mesma linha).
 - **Métrica desconhecida não vira zero**: se nenhum registro do grupo informou a métrica, ela é
   `null` ("Não informado"/"—"); registros sem tokens geram a nota "Totais parciais" (e, nos provedores
   com custo, "e N sem custo").
-- **Custo** (`AiProviderDef.usageCost`, `costExpression`):
+- **Custo de tabela e efetivo** (ZC-63): vêm da agregação única `computeProviderCosts` (mesmo recorte de período e
+  chave; campo `cost` do total e de cada linha, `null` sem chamadas com custo); falha nela só tira os custos da aba.
+  Com **uma chave filtrada**, o card mostra o **resumo do plano** (`plan`: modalidade e os avisos de `key-notices` —
+  rateio e ociosidade da assinatura, créditos usados e restantes). A nota do card diz a origem do preço de cada
+  provedor (`costNote`).
+- **Custo informado** (anterior à ZC-63, ainda calculado em `costUsd` mas fora da tela; `AiProviderDef.usageCost`, `costExpression`):
   - `tariff` (**JEV**): tarifa conhecida (`JEV_INPUT_PRICE_PER_MILLION_USD` = US$ 0,042 por milhão de
     tokens de entrada; saída gratuita), aplicada na leitura. Texto: "Entrada: US$ 0,042…".
   - `reported` (**Vercel AI Gateway**): o valor cobrado que o próprio Gateway informa em cada chamada
@@ -437,9 +566,10 @@ mesma linha).
   real) também relê o saldo.
 - **Tempo real**: depois de gravar, `recordAiUsage` publica `ai-usage-recorded` (`{ provider }`) no
   canal privado global da integração do provedor (`private-integration-ai_jev`…, autorizado por
-  `integrations.ai.view`). O `useAiUsage` invalida a consulta no evento e ao (re)assinar o canal.
-  Falha de gravação ou de publicação só vira log.
+  `integrations.ai.view`) e, desde a ZC-63, também em `private-integration-ai` (painel de custos). O `useAiUsage`
+  invalida a consulta no evento, no `ai-provider-keys-updated` (plano alterado), no `ai-billing-updated` e ao
+  (re)assinar o canal. Falha de gravação ou de publicação só vira log.
 
 ## Abas com caminho próprio (ZC-27)
 
-A página Inteligência artificial tem sete abas no caminho (`/administracao/integracoes/ai/<aba>`, ZC-27); o Agente Classificador tem os subagentes em `/administracao/integracoes/ai/agente-classificador/<subagente>` e o Agente Assistente tem as seções em `/administracao/integracoes/ai/assistente/<secao>`. Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).
+A página Inteligência artificial tem nove abas no caminho (inclusive `custos`, ZC-63) (`/administracao/integracoes/ai/<aba>`, ZC-27); o Agente Classificador tem os subagentes em `/administracao/integracoes/ai/agente-classificador/<subagente>` e o Agente Assistente tem as seções em `/administracao/integracoes/ai/assistente/<secao>`. Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).

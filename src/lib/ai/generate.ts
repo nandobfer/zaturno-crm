@@ -4,6 +4,7 @@ import { AiProviderError, describeAiError } from "./errors"
 import { classifyAiFailure, runWithAiFallback, type AiAttempt, type AiFailureKind, type AiModelChoice } from "./fallback"
 import { keysExhaustedFrom } from "./key-rotation"
 import { getAiProvider, type AiProviderDef, type AiProviderId } from "./providers"
+import { callCostFields } from "./pricing/record"
 import { recordAiUsage as recordUsage } from "./usage"
 
 /**
@@ -111,7 +112,9 @@ async function attemptGenerate<TOOLS extends ToolSet>(request: AiGenerateRequest
         const result = request.messages ? await generateText({ ...common, messages: isFallback ? adaptMessagesFor(def, request.messages) : request.messages }) : await generateText({ ...common, prompt: request.prompt ?? "" })
         const durationMs = Date.now() - startedAt
         const costUsd = model.readCost ? model.readCost(result) : null
-        await recordUsage({ feature: request.usage.feature, companyId: request.usage.companyId, provider: choice.provider, model: choice.model, apiKeyId: model.apiKeyId, fallback: markFallback, ok: true, error: null, durationMs, usage: result.totalUsage, costUsd })
+        // Custo de tabela por etapa e o informado pelo Go, lidos agora (o rodízio pode ter trocado de chave no meio).
+        const cost = await callCostFields({ provider: choice.provider, model: choice.model, startedAt: new Date(startedAt), steps: result.steps, totalUsage: result.totalUsage, goCost: model.readBilling?.() ?? null })
+        await recordUsage({ feature: request.usage.feature, companyId: request.usage.companyId, provider: choice.provider, model: choice.model, apiKeyId: model.apiKeyId, fallback: markFallback, ok: true, error: null, durationMs, usage: result.totalUsage, costUsd, startedAt: new Date(startedAt), ...cost })
         request.onUsage?.({ inputTokens: result.totalUsage?.inputTokens ?? 0, outputTokens: result.totalUsage?.outputTokens ?? 0 })
         return { ok: true, value: result.text, durationMs }
     } catch (error) {
@@ -121,7 +124,7 @@ async function attemptGenerate<TOOLS extends ToolSet>(request: AiGenerateRequest
         log.warn({ provider: choice.provider, model: choice.model, fallback: isFallback, err: error instanceof Error ? error.message : String(error) }, "[ai] Falha na geração")
         const exhausted = keysExhaustedFrom(error)
         const apiKeyId = exhausted ? exhausted.lastKeyId : (prepared?.apiKeyId ?? null)
-        await recordUsage({ feature: request.usage.feature, companyId: request.usage.companyId, provider: choice.provider, model: choice.model, apiKeyId, fallback: markFallback, ok: false, error: message, durationMs })
+        await recordUsage({ feature: request.usage.feature, companyId: request.usage.companyId, provider: choice.provider, model: choice.model, apiKeyId, fallback: markFallback, ok: false, error: message, durationMs, startedAt: new Date(startedAt) })
         return { ok: false, error: message, failure: classifyAiFailure(error, request.signal), durationMs }
     } finally {
         await dispose?.().catch(() => undefined)

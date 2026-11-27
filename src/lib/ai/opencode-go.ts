@@ -6,6 +6,7 @@ import { createKeyFailoverFetch, fetchWithKeyFailover, requireAiProviderKeyOrder
 import { AiProviderError } from "./errors"
 import { OPENCODE_GO_API_URL, OPENCODE_GO_USER_AGENT, opencodeGoRoute, opencodeGoStatusMessage, toOpencodeGoModels, type OpencodeGoRawModel } from "./opencode-go-models"
 import type { AiModelDto } from "./providers"
+import { addStepCost, createOpencodeGoCostScanner, type AiStepCost } from "./provider-cost"
 
 /**
  * OpenCode Go — SOMENTE servidor (adaptado do My Tasks). Inferência pela API do gateway do Go com a
@@ -115,29 +116,71 @@ export async function verifyOpencodeGoKey(signal?: AbortSignal, key?: AiProvider
     if (res.status >= 500) throw new AiProviderError(`O OpenCode Go respondeu HTTP ${res.status} ao conferir a chave`)
 }
 
+/** Medidor do custo das respostas do Go numa geração (lido na hora de registrar o consumo; ZC-63, portado do Opex). */
+export interface OpencodeGoMeter {
+    /** Custo acumulado desde a última leitura (e zera). */
+    take(): AiStepCost | null
+}
+
+/** Repassa os bytes sem alterar e lê o custo de cada resposta (SSE ou JSON). */
+function meteredBody(body: ReadableStream<Uint8Array>, onCost: (cost: AiStepCost) => void): ReadableStream<Uint8Array> {
+    const decoder = new TextDecoder()
+    const scanner = createOpencodeGoCostScanner(onCost)
+    return body.pipeThrough(
+        new TransformStream<Uint8Array, Uint8Array>({
+            transform(chunk, controller) {
+                scanner.push(decoder.decode(chunk, { stream: true }))
+                controller.enqueue(chunk)
+            },
+            flush() {
+                scanner.push(decoder.decode())
+                scanner.end()
+            },
+        }),
+    )
+}
+
 /**
- * `fetch` das SDKs: cabeçalhos exigidos pelo Go e debug sem o corpo (prompts). A chave
- * (`Authorization`) entra pelo rodízio (`createKeyFailoverFetch`), que envolve este `fetch`.
+ * `fetch` das SDKs: cabeçalhos exigidos pelo Go, debug sem o corpo (prompts) e leitura do custo informado na
+ * resposta (`usage.cost` + `usage.opencode`). A chave (`Authorization`) entra pelo rodízio (`createKeyFailoverFetch`),
+ * que envolve este `fetch`.
  */
-function opencodeGoFetch(session: string): typeof fetch {
-    return sdkDebugFetch(integrationDebug("ai_opencode_go"), LABEL, (headers) => {
+function opencodeGoFetch(session: string, onCost: (cost: AiStepCost) => void): typeof fetch {
+    const base = sdkDebugFetch(integrationDebug("ai_opencode_go"), LABEL, (headers) => {
         headers.set("User-Agent", OPENCODE_GO_USER_AGENT)
         headers.set("x-opencode-session", session)
     })
+    return (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const response = await base(input, init)
+        if (!response.body) return response
+        return new Response(meteredBody(response.body, onCost), { status: response.status, statusText: response.statusText, headers: response.headers })
+    }) as typeof fetch
 }
 
 export interface OpencodeGoModel {
     model: LanguageModel
+    /** Custo informado pelo Go nas respostas da geração (custo de tabela = `list_cost`). */
+    meter: OpencodeGoMeter
     /** Chave do chaveiro que respondeu por último na geração (`null` = `.env`): o consumo é atribuído a ela. */
     currentKeyId: () => string | null
 }
 
 /** Modelo pronto para a AI SDK, pela API declarada no catálogo do Go (sem catálogo: Chat Completions). */
 export async function createOpencodeGoModel(modelId: string, signal?: AbortSignal): Promise<OpencodeGoModel> {
+    let pending: AiStepCost | null = null
+    const meter: OpencodeGoMeter = {
+        take() {
+            const value = pending
+            pending = null
+            return value
+        },
+    }
     const keys = createKeyFailoverFetch({
         order: await requireAiProviderKeyOrder("opencode-go"),
         label: LABEL,
-        baseFetch: opencodeGoFetch(`crm-${randomUUID()}`),
+        baseFetch: opencodeGoFetch(`crm-${randomUUID()}`, (cost) => {
+            pending = addStepCost(pending, cost)
+        }),
         // As rotas Messages e Generate Content usam o cabeçalho da própria SDK; o Go exige também o Bearer.
         applyKey: (headers, key) => headers.set("Authorization", `Bearer ${key.apiKey}`),
     })
@@ -149,16 +192,16 @@ export async function createOpencodeGoModel(modelId: string, signal?: AbortSigna
     const common = { apiKey: keys.initialApiKey, baseURL, fetch: keys.fetch }
     if (api === "responses") {
         const { createOpenAI } = await import("@ai-sdk/openai")
-        return { model: createOpenAI(common).responses(modelId), currentKeyId }
+        return { model: createOpenAI(common).responses(modelId), meter, currentKeyId }
     }
     if (api === "messages") {
         const { createAnthropic } = await import("@ai-sdk/anthropic")
-        return { model: createAnthropic(common)(modelId), currentKeyId }
+        return { model: createAnthropic(common)(modelId), meter, currentKeyId }
     }
     if (api === "generate-content") {
         const { createGoogleGenerativeAI } = await import("@ai-sdk/google")
-        return { model: createGoogleGenerativeAI(common)(modelId), currentKeyId }
+        return { model: createGoogleGenerativeAI(common)(modelId), meter, currentKeyId }
     }
     const { createOpenAI } = await import("@ai-sdk/openai")
-    return { model: createOpenAI({ ...common, name: "opencodeGo" }).chat(modelId), currentKeyId }
+    return { model: createOpenAI({ ...common, name: "opencodeGo" }).chat(modelId), meter, currentKeyId }
 }

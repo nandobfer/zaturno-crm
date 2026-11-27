@@ -3,7 +3,8 @@ import mongoose, { Schema, type InferSchemaType, type Model, type Types } from "
 /**
  * Consumo de IA (`ai_usage_logs`): uma linha por chamada, com o uso (feature), o provedor, o
  * modelo, os tokens e o resultado. NUNCA guarda o conteúdo enviado ao modelo nem a resposta —
- * só a empresa (quando houver) e a mensagem de erro do provedor. Expira em 180 dias.
+ * só a empresa (quando houver) e a mensagem de erro do provedor. Expira em 180 dias. Desde a ZC-63 guarda também
+ * o custo de tabela (`listCost`), os tokens separados e o custo informado pelo OpenCode Go (`billing`).
  */
 const aiUsageLogSchema = new Schema(
     {
@@ -20,8 +21,28 @@ const aiUsageLogSchema = new Schema(
         inputTokens: { type: Number, default: null },
         outputTokens: { type: Number, default: null },
         totalTokens: { type: Number, default: null },
-        /** Custo cobrado (USD) informado pelo provedor na chamada (Vercel AI Gateway); `null` = não informado. */
+        /**
+         * Custo cobrado (USD) informado pelo provedor na chamada: Vercel AI Gateway (`gateway.cost`) e OpenCode Go
+         * (`usage.cost + usage.opencode.allowance`); `null` = não informado.
+         */
         costUsd: { type: Number, default: null },
+        /** Início da chamada (ZC-63): vale para a janela de pico do DeepSeek. */
+        startedAt: { type: Date, default: null },
+        /** Tokens separados (ZC-63, `inputTokenDetails`/`outputTokenDetails` da SDK); `null` = o provedor não informou. */
+        tokenDetails: {
+            type: new Schema(
+                { noCache: { type: Number, default: null }, cacheRead: { type: Number, default: null }, cacheWrite: { type: Number, default: null }, output: { type: Number, default: null }, reasoning: { type: Number, default: null } },
+                { _id: false },
+            ),
+            default: null,
+        },
+        /** Custo de tabela (ZC-63): valor, origem, preço congelado, estimado e o motivo quando não há preço. */
+        listCost: { type: Schema.Types.Mixed, default: undefined },
+        /** OpenCode Go: origem da cobrança, dólares descontados da cota e o `list_cost` informados pela resposta. */
+        billing: {
+            type: new Schema({ source: { type: String, default: null }, allowanceUsd: { type: Number, default: null }, listCostUsd: { type: Number, default: null } }, { _id: false }),
+            default: null,
+        },
         durationMs: { type: Number, default: null },
         createdAt: { type: Date, default: Date.now },
     },

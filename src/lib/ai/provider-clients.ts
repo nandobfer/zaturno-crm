@@ -11,6 +11,7 @@ import { AiProviderError } from "./errors"
 import { isCommandCodeReasoningLevel } from "./command-code-models"
 import { listJevModels } from "./jev"
 import { isOpencodeGoReasoningLevel, type OpencodeGoReasoningLevel } from "./opencode-go-models"
+import type { AiStepCost } from "./provider-cost"
 import { GEMINI_THINKING_LEVELS, OPENAI_REASONING_EFFORTS, getAiProvider, type AiDedicatedTranscriptionProviderId, type AiModelDto, type AiProviderId } from "./providers"
 import { gatewayCostOf, isVercelGatewayReasoningLevel } from "./vercel-gateway-models"
 
@@ -127,6 +128,11 @@ export interface PreparedModel {
     /** Custo cobrado (USD) informado pelo provedor no resultado da geração (Vercel AI Gateway); `null` = sem custo informado. */
     readCost?: (result: { steps?: readonly { providerMetadata?: Record<string, unknown> | undefined }[] }) => number | null
     /**
+     * OpenCode Go (ZC-63): custo informado nas respostas desde a última leitura (`cost`, `allowance`, `list_cost`), lido
+     * na hora de registrar o consumo; `null` = a resposta não informou.
+     */
+    readBilling?: () => AiStepCost | null
+    /**
      * Chave do chaveiro que respondeu por último (`null` = chave do `.env`); o consumo é atribuído a ela.
      * Com o rodízio é um getter: leia no momento de registrar o consumo.
      */
@@ -180,10 +186,11 @@ export async function prepareLanguageModel(providerId: AiProviderId, modelId: st
         }
         case "opencode-go": {
             const { createOpencodeGoModel } = await import("./opencode-go")
-            const { model, currentKeyId } = await createOpencodeGoModel(modelId, signal)
+            const { model, meter, currentKeyId } = await createOpencodeGoModel(modelId, signal)
             // O esforço vem da lista do próprio modelo; a AI SDK traduz para a API de cada família.
             return {
                 model,
+                readBilling: () => meter.take(),
                 reasoning: variant && isOpencodeGoReasoningLevel(variant) ? variant : undefined,
                 get apiKeyId() {
                     return currentKeyId()

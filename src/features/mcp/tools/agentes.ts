@@ -5,6 +5,7 @@ import { memoryInputSchema } from "@/features/ai/schemas"
 import { cardInputSchema, salesAgentSectionSchema, toggleSchema as salesAgentToggleSchema } from "@/features/sales-agent/schemas"
 import { affinityInputSchema, affinityPatchSchema, settingsPatchSchema, toggleSchema as classificadorToggleSchema } from "@/features/classificador/schemas"
 import { ASSISTANT_FAB_COLORS, ASSISTANT_NAME_MAX } from "@/features/assistant/constants"
+import { AI_COST_AGENT_IDS, aiCostsQuerySchema } from "@/features/ai/costs"
 import { customTool, McpToolError, objectIdParam, routeTool, shapeOf, type McpToolDef } from "./define"
 
 /**
@@ -367,6 +368,36 @@ const classificadorSettingsTools: McpToolDef[] = [
     }),
 ]
 
+// ── Custos por agente de IA (ZC-63, global, só leitura) ────────────────────────
+
+export const aiCostsToolInputSchema = z
+    .object({
+        de: z.iso.datetime({ offset: true, error: "Data inválida" }).optional().describe("Início do período (ISO 8601 com fuso). Sem ele, os últimos 30 dias"),
+        ate: z.iso.datetime({ offset: true, error: "Data inválida" }).optional().describe("Fim do período (ISO 8601 com fuso). Sem ele, agora"),
+        agente: z.enum(AI_COST_AGENT_IDS).optional().describe("Recorta um agente: atendente, assistente, garimpeiro, classificador, resumo, transcricao ou outros"),
+    })
+    .strict()
+
+const aiCostsTools: McpToolDef[] = [
+    customTool({
+        name: "ia_custos_por_agente",
+        title: "Custos de IA por agente",
+        description:
+            "Custo de tabela (quanto as chamadas de IA custariam pagas por uso), custo efetivo (pelo plano de cobrança de cada chave) e economia, em US$ e R$, por agente (Atendente, Assistente, Garimpeiro, Classificador, Resumo, Transcrição), por dia e por provedor, modelo, chave/plano e empresa. Valores `null` são desconhecidos (nunca zero); `partial` indica totais parciais. Vale para todas as empresas. Tela: /administracao/integracoes/ai/custos.",
+        dominio: "configuracoes",
+        risco: "read",
+        permissoes: ["integrations.ai.view"],
+        input: aiCostsToolInputSchema,
+        execute: async (input, { auth }) => {
+            if (!auth.can("integrations.ai.view")) throw new McpToolError("O perfil desta pessoa não permite ver os custos de IA.", "FORBIDDEN", 403)
+            const parsed = aiCostsQuerySchema.safeParse({ from: input.de ?? new Date(Date.now() - 30 * 86_400_000).toISOString(), to: input.ate, agent: input.agente })
+            if (!parsed.success) throw new McpToolError(parsed.error.issues[0]?.message ?? "Período inválido", "VALIDATION_ERROR", 400)
+            const { computeAiCosts } = await import("@/features/ai-billing/server/usage-costs")
+            return computeAiCosts(parsed.data)
+        },
+    }),
+]
+
 // ── Agente Assistente (global: só nome e cor) ───────────────────────────────
 
 const aiSettings = () => import("@/features/ai/server/settings")
@@ -417,4 +448,4 @@ const assistantTools: McpToolDef[] = [
     }),
 ]
 
-export const agentesTools: McpToolDef[] = [...salesAgentTools, ...globalMemoryTools, ...classificadorSettingsTools, ...assistantTools]
+export const agentesTools: McpToolDef[] = [...salesAgentTools, ...globalMemoryTools, ...classificadorSettingsTools, ...assistantTools, ...aiCostsTools]

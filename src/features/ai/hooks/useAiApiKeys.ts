@@ -10,6 +10,8 @@ import { integrationChannel } from "@/lib/pusher/channel-names"
 import { getAiProvider } from "@/lib/ai/providers"
 import { unwrapApi } from "@/features/clients/hooks/useClients"
 import { AI_PROVIDER_KEYS_UPDATED_EVENT, type AiApiKeyProviderId, type AiApiKeyRingDto, type AiApiKeySelectionInput, type CreateAiApiKeyInput, type UpdateAiApiKeyInput } from "../api-keys"
+import type { AiKeyBilling } from "@/features/ai-billing/schemas"
+import { AI_COSTS_QUERY_KEY } from "../costs"
 import { aiKeys } from "./useAi"
 
 /** Chave do cache do chaveiro de um provedor. */
@@ -84,7 +86,19 @@ export function useAiApiKeyMutations(provider: AiApiKeyProviderId) {
         onError: onError("Não foi possível remover a chave"),
         onSettled: settle,
     })
-    return { create, update, toggle, remove }
+    // Plano de cobrança (ZC-63): o custo efetivo é recalculado no servidor; consumo e painel de custos se releem.
+    const billing = useMutation({
+        mutationKey: key,
+        mutationFn: async ({ id, billing }: { id: string; billing: AiKeyBilling }) => unwrapApi((await api.patch<ApiResponse<AiApiKeyRingDto>>(`${base(provider)}/${id}/billing`, billing)).data),
+        onSuccess: () => {
+            toast.success("Plano de cobrança salvo")
+            void queryClient.invalidateQueries({ queryKey: aiKeys.usage(provider) })
+            void queryClient.invalidateQueries({ queryKey: AI_COSTS_QUERY_KEY })
+        },
+        onError: onError("Não foi possível salvar o plano de cobrança"),
+        onSettled: settle,
+    })
+    return { create, update, toggle, remove, billing }
 }
 
 /** Tempo real (canal privado da integração do provedor): outra pessoa mudou o chaveiro. */

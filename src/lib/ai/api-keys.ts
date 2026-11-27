@@ -69,6 +69,15 @@ export async function getAllAiProviderKeys(providerId: AiProviderId): Promise<Ai
     return decryptAll(providerId, items, "cadastrada")
 }
 
+/**
+ * Uma chave do chaveiro pelo id (em uso ou não), decifrada; `null` se não existe ou não decifra. Só servidor: usada
+ * pela leitura das APIs de cota das assinaturas (ZC-63), nunca devolvida ao navegador.
+ */
+export async function getAiProviderKeyById(providerId: AiProviderId, keyId: string): Promise<AiProviderKey | null> {
+    const stored = await loadStoredIntegration(getAiProvider(providerId).integrationId)
+    return decrypt(stored?.apiKeys?.find((item) => item.id === keyId))
+}
+
 /** Cursor do rodízio por provedor (por processo). */
 const cursors = new Map<string, number>()
 

@@ -36,5 +36,8 @@ describe('rotinas internas nos Crons salvos', () => {
     // Base de conhecimento do Agente Vendedor (issue #285): leitura a cada minuto e limpeza diária às 04:00, ligadas.
     expect(byId.get('agente-vendedor-leitura-documentos')).toMatchObject({ kind: 'internal', enabled: true, schedule: { type: 'interval', minutes: 1 } })
     expect(byId.get('agente-vendedor-limpeza-base')).toMatchObject({ kind: 'internal', enabled: true, schedule: { type: 'daily', time: '04:00' } })
+    // Custos de IA (ZC-63): PTAX a cada 3 h e uso diário das assinaturas a cada 30 min, ligadas.
+    expect(byId.get('fx-ptax-daily')).toMatchObject({ kind: 'internal', enabled: true, schedule: { type: 'interval', minutes: 180 } })
+    expect(byId.get('ai-subscription-days')).toMatchObject({ kind: 'internal', enabled: true, schedule: { type: 'interval', minutes: 30 } })
   })
 })

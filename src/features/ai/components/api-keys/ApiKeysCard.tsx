@@ -12,8 +12,9 @@ import { EmptyState } from "@/components/feedback/EmptyState"
 import { ErrorState } from "@/components/feedback/ErrorState"
 import { apiErrorMessage } from "@/lib/api"
 import { cardMotion } from "@/features/integrations/components/detail/draft"
-import type { AiApiKeyDto, AiApiKeyProviderId } from "../../api-keys"
+import { hasKeyBilling, type AiApiKeyDto, type AiApiKeyProviderId } from "../../api-keys"
 import { useAiApiKeyMutations, useAiApiKeys, useAiApiKeysRealtime } from "../../hooks/useAiApiKeys"
+import { ApiKeyBillingDialog } from "./ApiKeyBillingDialog"
 import { ApiKeyFormDialog } from "./ApiKeyFormDialog"
 import { ApiKeyItem } from "./ApiKeyItem"
 import { RemoveApiKeyDialog } from "./RemoveApiKeyDialog"
@@ -29,6 +30,8 @@ export function ApiKeysCard({ provider, providerName, readOnly }: { provider: Ai
     const mutations = useAiApiKeyMutations(provider)
     const [dialog, setDialog] = useState<{ open: boolean; target: AiApiKeyDto | null }>({ open: false, target: null })
     const [removing, setRemoving] = useState<AiApiKeyDto | null>(null)
+    const [billing, setBilling] = useState<{ open: boolean; target: AiApiKeyDto | null }>({ open: false, target: null })
+    const withBilling = hasKeyBilling(provider)
     const keys = query.data?.keys ?? []
     const activeCount = keys.filter((key) => key.active).length
     const add = () => setDialog({ open: true, target: null })
@@ -88,6 +91,7 @@ export function ApiKeysCard({ provider, providerName, readOnly }: { provider: Ai
                                             mutations={mutations}
                                             onReplaceSecret={(target) => setDialog({ open: true, target })}
                                             onRemove={setRemoving}
+                                            onEditBilling={withBilling ? (target) => setBilling({ open: true, target }) : undefined}
                                         />
                                     ))}
                                 </AnimatePresence>
@@ -97,6 +101,7 @@ export function ApiKeysCard({ provider, providerName, readOnly }: { provider: Ai
                 </AnimatePresence>
             </Card>
             <ApiKeyFormDialog provider={provider} providerName={providerName} target={dialog.target} open={dialog.open} onOpenChange={(open) => setDialog((current) => ({ ...current, open }))} mutations={mutations} />
+            {withBilling ? <ApiKeyBillingDialog target={billing.target} open={billing.open} onOpenChange={(open) => setBilling((current) => ({ ...current, open }))} mutations={mutations} /> : null}
             <RemoveApiKeyDialog providerName={providerName} apiKey={removing} isOnlyKey={keys.length === 1} onOpenChange={(open) => !open && setRemoving(null)} onConfirm={(target) => mutations.remove.mutateAsync(target.id)} />
         </motion.div>
     )

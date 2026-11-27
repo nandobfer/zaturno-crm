@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { AI_PROVIDER_IDS, isAiProviderId, type AiProviderId } from "@/lib/ai/providers"
+import type { AiKeyBilling } from "@/features/ai-billing/schemas"
 
 /**
  * Chaves de API nomeadas dos provedores de IA (chaveiro) — módulo PURO (tela e API). Cada provedor
@@ -12,6 +13,16 @@ export const AI_API_KEY_PROVIDER_IDS = AI_PROVIDER_IDS
 export type AiApiKeyProviderId = AiProviderId
 
 export const isAiApiKeyProviderId = isAiProviderId
+
+/**
+ * Provedores com plano de cobrança na chave (ZC-63, portado do Opex OPE-203): os que geram texto, inclusive o Vercel
+ * AI Gateway (créditos e BYOK). O JEV fica fora (sempre pago por uso).
+ */
+export const AI_BILLING_PROVIDER_IDS = ["gemini", "openai", "anthropic", "opencode-go", "deepseek", "command-code", "vercel-gateway"] as const satisfies readonly AiApiKeyProviderId[]
+
+export function hasKeyBilling(provider: string): boolean {
+    return (AI_BILLING_PROVIDER_IDS as readonly string[]).includes(provider)
+}
 
 /** Formato do id de uma chave (`newApiKeyId`): `key_` + 18 hexadecimais. */
 export const API_KEY_ID_PATTERN = /^key_[a-f0-9]{18}$/
@@ -50,6 +61,10 @@ export interface AiApiKeyDto {
     active: boolean
     createdAt: string
     updatedAt: string
+    /** Plano de cobrança (ZC-63); sem plano salvo = pago por uso. */
+    billing: AiKeyBilling
+    /** Avisos do plano (créditos vencidos/esgotados, ociosidade, assinatura com valores diferentes na mesma conta). */
+    billingNotices: string[]
 }
 
 /** Chaveiro de um provedor: as chaves e se a chave efetiva vem do `.env` (chaveiro vazio). */

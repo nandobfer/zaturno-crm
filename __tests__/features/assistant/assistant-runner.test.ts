@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   requestConfirmation: vi.fn(async () => ({ actionId: 'act-1', summary: 'Excluir produto: Caneta', status: 'pending' })),
   run: vi.fn(async () => ({ ok: true, code: null, text: '{"ok":true}' })),
   usage: vi.fn(),
+  costFields: vi.fn(async () => ({ listCost: { usd: 0.02, source: 'models.dev', price: null, estimated: false, missingReason: null }, tokenDetails: { noCache: 10, cacheRead: 0, cacheWrite: 0, output: 2, reasoning: null }, billing: null })),
   fallbacks: [] as Array<{ provider: string; model: string; variant: null }>,
   readCost: null as null | ((result: { steps?: readonly unknown[] }) => number | null),
   extraTools: [] as Array<{ name: string; modelInput: unknown }>,
@@ -73,6 +74,7 @@ vi.mock('@/lib/auth/server', async () => {
   return { getAuthContext: async () => buildAuthContext(makeUser(['admin'])), findActiveCompanyBySlug: async () => null }
 })
 vi.mock('@/lib/ai/usage', () => ({ recordAiUsage: mocks.usage }))
+vi.mock('@/lib/ai/pricing/record', () => ({ callCostFields: mocks.costFields }))
 vi.mock('@/lib/ai/provider-clients', () => ({ prepareLanguageModel: async (_provider: string, model: string) => ({ model, providerOptions: {}, reasoning: null, apiKeyId: null, ...(mocks.readCost ? { readCost: mocks.readCost } : {}), dispose: async () => undefined }) }))
 vi.mock('@/features/ai/server/settings', () => ({
   loadAiFeature: async () => ({ settings: { enabled: true, provider: 'openai', model: 'principal', variant: null, temperature: null, maxOutputTokens: null, instructions: 'x', displayName: 'Agente Titania', fallbacks: mocks.fallbacks, disabledTools: [], confirmationOverrides: {}, title: { provider: null, model: null, variant: null }, titleInstructions: 'x' } }),
@@ -239,6 +241,22 @@ describe('turno do Agente Assistente', () => {
     }
     await runTurn()
     expect(mocks.usage).toHaveBeenCalledWith(expect.objectContaining({ ok: true, costUsd: 0.0123 }))
+  })
+
+  it('ZC-63: custo de tabela e tokens separados da tentativa vão ao registro, do modelo que atendeu', async () => {
+    mocks.fallbacks = [{ provider: 'gemini', model: 'reserva-1', variant: null }]
+    mocks.script = async function* ({ model }) {
+      if (model === 'principal') {
+        yield { type: 'error', error: Object.assign(new Error('fora'), { statusCode: 503 }) }
+        return
+      }
+      yield { type: 'text-delta', text: 'Ok' }
+      yield { type: 'finish', totalUsage: { inputTokens: 10, outputTokens: 2, totalTokens: 12 } }
+    }
+    await runTurn()
+    const ok = mocks.usage.mock.calls.map((call) => call[0] as Record<string, unknown>).find((record) => record.ok)!
+    expect(ok).toMatchObject({ model: 'reserva-1', listCost: { usd: 0.02 }, tokenDetails: { noCache: 10 }, startedAt: expect.any(Date) })
+    expect(mocks.costFields).toHaveBeenLastCalledWith(expect.objectContaining({ provider: 'gemini', model: 'reserva-1', startedAt: expect.any(Date) }))
   })
 
   it('falha depois de já ter emitido texto: NÃO troca de modelo; grava o erro', async () => {

@@ -121,6 +121,15 @@ describe('cliente JEV', () => {
     expect(record).not.toContain('conversa')
   })
 
+  it('ZC-63: custo de tabela pela tarifa do JEV (entrada US$ 0,042/1M; saída gratuita); sem tokens, sem custo', async () => {
+    fetchMock.mockResolvedValue(json(200, { model: 'jev-1', answers: { decisao: { type: 'noul', noul: 0.8 } }, usage: { input_tokens: 1_000_000, output_tokens: 500_000 } }))
+    await askJevSystemOne({ model: 'jev-latest', state: 'conversa', questions: question, usage })
+    expect(recordAiUsage).toHaveBeenLastCalledWith(expect.objectContaining({ listCost: expect.objectContaining({ usd: 0.042, source: 'jev-tariff' }), startedAt: expect.any(Date) }))
+    fetchMock.mockResolvedValue(json(200, { answers: { decisao: { type: 'noul', noul: 0.1 } } }))
+    await askJevSystemOne({ model: 'jev-latest', state: 'conversa', questions: question, usage })
+    expect(recordAiUsage.mock.calls.at(-1)![0]).not.toHaveProperty('listCost')
+  })
+
   it('o corpo vai em bytes (o debug da integração não registra o estado da conversa)', async () => {
     fetchMock.mockResolvedValue(json(200, { answers: { decisao: { type: 'noul', noul: 0.1 } } }))
     await askJevSystemOne({ model: 'jev-latest', state: 'segredo do cliente', questions: question, usage })

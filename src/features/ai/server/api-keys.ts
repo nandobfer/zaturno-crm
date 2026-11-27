@@ -10,12 +10,14 @@ import { getIntegration, selectedApiKeysOf } from "@/lib/integrations/config"
 import { newApiKeyId } from "@/lib/integrations/key-ring"
 import { invalidateStoredIntegrations, type StoredApiKey } from "@/lib/integrations/store"
 import { getAiProvider } from "@/lib/ai/providers"
+import { aiKeyBillingSchema, billingOf, type AiKeyBilling, type StoredAiKeyBilling } from "@/features/ai-billing/schemas"
 import { loggerFor } from "@/lib/logger"
 import { integrationChannel, publishToChannels } from "@/lib/pusher/channels"
 import {
     AI_PROVIDER_KEYS_UPDATED_EVENT,
     aiApiKeySelectionSchema,
     createAiApiKeySchema,
+    hasKeyBilling,
     isAiApiKeyProviderId,
     updateAiApiKeySchema,
     type AiApiKeyDto,
@@ -75,8 +77,22 @@ const LEGACY_SECRET_PATH = "secretValues.apiKey"
 /** Ids em uso, normalizados (sem ids removidos). */
 const selectedIdsOf = (doc: KeyRingDoc | null): string[] => selectedApiKeysOf(doc).map((item) => item.id)
 
+function stripSetAt(billing: StoredAiKeyBilling): AiKeyBilling {
+    const plan: Partial<StoredAiKeyBilling> = { ...billing }
+    delete plan.setAt
+    return plan as AiKeyBilling
+}
+
 function toDto(item: StoredApiKey, selected: ReadonlySet<string>): AiApiKeyDto {
-    return { id: item.id, name: item.name, active: selected.has(item.id), createdAt: new Date(item.createdAt).toISOString(), updatedAt: new Date(item.updatedAt).toISOString() }
+    return {
+        id: item.id,
+        name: item.name,
+        active: selected.has(item.id),
+        createdAt: new Date(item.createdAt).toISOString(),
+        updatedAt: new Date(item.updatedAt).toISOString(),
+        billing: stripSetAt(billingOf(item.billing)),
+        billingNotices: [],
+    }
 }
 
 /** Chaves do provedor (as em uso primeiro; depois da mais nova para a mais antiga). Nunca devolve o segredo. */
@@ -84,6 +100,15 @@ export async function listAiApiKeys(provider: AiApiKeyProviderId): Promise<AiApi
     const doc = await loadKeyRing(provider)
     const selected = new Set(selectedIdsOf(doc))
     const keys = (doc?.apiKeys ?? []).map((item) => toDto(item, selected)).sort((a, b) => Number(b.active) - Number(a.active) || b.createdAt.localeCompare(a.createdAt))
+    // Avisos do plano (ZC-63): falha na leitura não derruba a lista de chaves.
+    if (hasKeyBilling(provider) && keys.some((key) => key.billing.mode !== "usage")) {
+        const { keyBillingNotices } = await import("@/features/ai-billing/server/key-notices")
+        const notices = await keyBillingNotices(provider, doc?.apiKeys ?? []).catch((error: unknown) => {
+            log.warn({ provider, err: error instanceof Error ? error.message : String(error) }, "[ai] avisos dos planos de cobrança indisponíveis")
+            return new Map<string, string[]>()
+        })
+        for (const key of keys) key.billingNotices = notices.get(key.id) ?? []
+    }
     const resolved = keys.length === 0 ? await getIntegration(integrationOf(provider)) : null
     return { keys, usingEnvKey: resolved?.secretSources.apiKey === "env" }
 }
@@ -227,6 +252,29 @@ export async function setAiApiKeySelected(provider: AiApiKeyProviderId, keyId: s
         await updateKey(provider, keyId, { selectedApiKeyIds: { $all: [keyId], $not: { $size: 1 } } }, { $pull: { selectedApiKeyIds: keyId }, ...audit })
     }
     return finish(provider, actor, keyId, AcaoAuditoria.ATUALIZAR, { provider, name: item.name, emUso: !selected }, { provider, name: item.name, emUso: selected }, { changed: true, hasActive: true })
+}
+
+/**
+ * Plano de cobrança da chave (ZC-63, portado do Opex OPE-203): Pago por uso, Assinatura ou Créditos. Só grava o plano
+ * (o custo efetivo é derivado na leitura, então muda na hora; o custo de tabela gravado nas chamadas não muda). Não
+ * mexe no rodízio (sem reteste nem cache limpo). Auditado, com o evento `ai-provider-keys-updated`.
+ */
+export async function updateAiKeyBilling(provider: AiApiKeyProviderId, keyId: string, raw: unknown, actor: Actor): Promise<AiApiKeyRingDto> {
+    if (!hasKeyBilling(provider)) throw new DomainError(404, "Este provedor não tem plano de cobrança", "AI_PROVIDER_NOT_FOUND")
+    const billing = aiKeyBillingSchema.parse(raw)
+    const doc = await loadKeyRing(provider)
+    const item = findKey(doc, keyId)
+    const previous = billingOf(item.billing)
+    const before = stripSetAt(previous)
+    if (JSON.stringify(before) === JSON.stringify(billing)) return listAiApiKeys(provider)
+    // `setAt` é o início padrão dos créditos: só renova quando a modalidade muda (editar a validade não reinicia o histórico).
+    const setAt = previous.mode === billing.mode && previous.setAt ? previous.setAt : new Date().toISOString()
+    const stored: StoredAiKeyBilling = { ...billing, setAt }
+    await updateKey(provider, keyId, {}, { $set: { "apiKeys.$.billing": stored, "apiKeys.$.updatedAt": new Date() }, _auditContext: { userId: actor.authId ?? actor.userId } })
+    const ring = await finish(provider, actor, keyId, AcaoAuditoria.ATUALIZAR, { provider, name: item.name, plano: before }, { provider, name: item.name, plano: billing }, { changed: false, hasActive: true })
+    // O painel de custos (canal da IA) relê o efetivo.
+    await publishToChannels([integrationChannel("ai")], AI_PROVIDER_KEYS_UPDATED_EVENT, { provider })
+    return ring
 }
 
 /**
