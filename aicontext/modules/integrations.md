@@ -539,6 +539,27 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 - Agenda amigável (`src/lib/integrations/schedule.ts`), sempre no horário de Brasília:
   intervalo (minutos/horas, alinhado a uma grade fixa), diário, semanal (dias) e mensal (dia 31
   vira o último dia do mês).
+- **Janela de horário opcional (ZC-64)**: `schedule.window = { start, end }` (`HH:mm`, Brasília), no próprio
+  `Schedule`, então vale para todo consumidor (tick, `rescheduleJobs`, `runJobNow`, migração, PUT do Garimpeiro,
+  resumo do teste). Na tela, o interruptor **"Limitar a uma janela de horário"** (`ScheduleWindowFields`, desligado
+  por padrão; ligado, "Das"/"Às" com 08:00–18:00 de partida; desligado, a chave `window` sai do objeto — nunca
+  `window: undefined`, que o "Executar agora" leria como alteração).
+  - **Intervalo com janela**: a grade recomeça todo dia no "Das" (Das, Das + intervalo, … até o "Às", inclusive), em
+    vez da grade fixa desde a época Unix. A cada 2 h das 08:00 às 18:00 → 08, 10, 12, 14, 16 e 18; a cada 7 h → 08 e
+    15; fora da janela (madrugada, depois do fim, fim de semana) a próxima é a abertura seguinte. A janela não olha o
+    dia da semana. Intervalo de 24 h ou mais com janela é recusado.
+  - **Diário, semanal e mensal**: a janela só valida — horário fora dela é recusado ("O horário 07:00 está fora da
+    janela (08:00 às 18:00). Ajuste o horário ou a janela."); a próxima é calculada como sem janela.
+  - "Às" depois de "Das" (janela que atravessa a meia-noite não existe). Regras em `validateSchedule`, usado pelo
+    editor (erro em vermelho) e pelo `scheduleSchema` (PATCH recusa com 400, nada é gravado).
+  - Resumo: `"A cada 2 horas, das 08:00 às 18:00"`; sem janela, o texto de antes. Assinatura: sem janela, a mesma de
+    antes (rotinas salvas não são recalculadas); com janela, sufixo `|08:00-18:00` — mudar só a janela recalcula a
+    "Próxima" ao salvar, a partir do instante do salvamento (sem execução imediata nem repetição).
+  - Selo **"Fora da janela"** na rotina ligada com janela quando o relógio de Brasília da tela (`useBrasiliaNow`,
+    `isOutsideWindowAt`) está fora dela (extremos contam como dentro). Não há histórico de execuções "puladas": a
+    próxima já cai dentro da janela.
+  - Selo **"Rotina interna"** nas rotinas do código (`kind: "internal"`), que aceitam janela como as HTTP. A aba do
+    Agente Garimpeiro usa o mesmo `CronJobRow` e herda tudo.
 - **Um documento de estado por rotina** (índice único de `jobId`). `syncJobState` faz duas
   operações: um upsert só de criação (`$setOnInsert`, filtro só por `jobId`) e um recalculo sem
   upsert quando a assinatura do agendamento muda. ⚠️ Nunca combine upsert com filtro

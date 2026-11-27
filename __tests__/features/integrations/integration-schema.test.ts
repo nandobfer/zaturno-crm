@@ -36,6 +36,22 @@ describe('buildIntegrationUpdateSchema', () => {
     expect(duplicated.error?.issues[0].message).toMatch(/duplicada/)
   })
 
+  it('aceita e preserva a janela de horário; recusa horário fora dela (ZC-64)', () => {
+    const schema = buildIntegrationUpdateSchema(getIntegrationDef('crons'))
+    const window = { start: '08:00', end: '18:00' }
+    const job = { id: 'limpeza', label: 'Limpeza', kind: 'http', path: '/api/routines/limpeza', schedule: { type: 'interval', minutes: 120, window }, enabled: true }
+    const parsed = schema.safeParse({ publicValues: { jobs: [job] } })
+    expect((parsed.data?.publicValues?.jobs as Array<{ schedule: unknown }>)[0].schedule).toEqual({ type: 'interval', minutes: 120, window })
+
+    // Sem janela, a chave não aparece no resultado.
+    const plain = schema.safeParse({ publicValues: { jobs: [{ ...job, schedule: { type: 'interval', minutes: 120 } }] } })
+    expect((plain.data?.publicValues?.jobs as Array<{ schedule: object }>)[0].schedule).not.toHaveProperty('window')
+
+    const outside = schema.safeParse({ publicValues: { jobs: [{ ...job, schedule: { type: 'daily', time: '07:00', window } }] } })
+    expect(outside.success).toBe(false)
+    expect(outside.error?.issues[0].message).toMatch(/fora da janela/)
+  })
+
   it('API do CRM não aceita campos públicos nem segredos', () => {
     const schema = buildIntegrationUpdateSchema(getIntegrationDef('crm_api'))
     expect(schema.safeParse({ publicValues: { exportToken: 'a'.repeat(64) } }).success).toBe(false)

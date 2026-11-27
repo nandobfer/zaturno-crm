@@ -220,4 +220,20 @@ describe('rescheduleJobs', () => {
     await rescheduleJobs([{ ...httpJob, schedule: { type: 'daily', time: '25:00' } }])
     expect(mocks.updateOne).not.toHaveBeenCalled()
   })
+
+  it('com janela (ZC-64): a próxima cai dentro da janela e nunca no instante do salvamento', async () => {
+    const job: CronJobConfig = { ...httpJob, schedule: { type: 'interval', minutes: 120, window: { start: '08:00', end: '18:00' } } }
+    // Salvo às 19:30 BRT, logo depois da última execução do dia: nada roda agora, a próxima é 08:00 do dia seguinte.
+    const savedAt = new Date('2026-09-23T22:30:00.000Z')
+    await rescheduleJobs([job], savedAt)
+    const [, update] = mocks.updateOne.mock.calls[0]
+    expect(update.$set).toEqual({ scheduleSignature: 'interval:120|08:00-18:00', nextRunAt: new Date('2026-09-24T11:00:00.000Z') })
+    expect(update.$set.nextRunAt.getTime()).toBeGreaterThan(savedAt.getTime())
+  })
+
+  it('com janela, salvar exatamente numa hora da grade não repete a execução daquele instante', async () => {
+    const job: CronJobConfig = { ...httpJob, schedule: { type: 'interval', minutes: 120, window: { start: '08:00', end: '18:00' } } }
+    await rescheduleJobs([job], new Date('2026-09-23T13:00:00.000Z')) // 10:00 BRT
+    expect(mocks.updateOne.mock.calls[0][1].$set.nextRunAt).toEqual(new Date('2026-09-23T15:00:00.000Z')) // 12:00 BRT
+  })
 })

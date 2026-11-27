@@ -2,7 +2,7 @@
 
 import React from "react"
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({ mutateAsync: vi.fn(), toastSuccess: vi.fn(), toastError: vi.fn() }))
 
@@ -98,6 +98,63 @@ describe("CronJobsEditor — Executar agora (issue #604)", () => {
         const button = screen.getByRole("button", { name: "Executar agora: Cancelar negociações" })
         expect(button.hasAttribute("disabled")).toBe(true)
         expect(screen.getByTestId("run-now-blocked")).toBeTruthy()
+    })
+})
+
+describe("janela de horário (ZC-64)", () => {
+    const windowed: CronJobConfig = { ...job, schedule: { type: "interval", minutes: 120, window: { start: "08:00", end: "18:00" } } }
+    const at = (iso: string) => vi.setSystemTime(new Date(`${iso}-03:00`))
+
+    beforeEach(() => vi.useFakeTimers({ toFake: ["Date"] }))
+    afterEach(() => vi.useRealTimers())
+
+    it("o interruptor nasce desligado; ligado, grava a janela padrão 08:00–18:00", () => {
+        const onChange = vi.fn()
+        render(<ScheduleEditor value={{ type: "interval", minutes: 120 }} onChange={onChange} />)
+        const toggle = screen.getByRole("switch", { name: "Limitar a uma janela de horário" })
+        expect(toggle.getAttribute("aria-checked")).toBe("false")
+        expect(screen.queryByLabelText("Das")).toBeNull()
+        fireEvent.click(toggle)
+        expect(onChange).toHaveBeenCalledWith({ type: "interval", minutes: 120, window: { start: "08:00", end: "18:00" } })
+    })
+
+    it("ligado, mostra Das/Às e o resumo com a janela; desligar tira a chave", () => {
+        const onChange = vi.fn()
+        render(<ScheduleEditor value={windowed.schedule} onChange={onChange} />)
+        expect((screen.getByLabelText("Das") as HTMLInputElement).value).toBe("08:00")
+        expect((screen.getByLabelText("Às") as HTMLInputElement).value).toBe("18:00")
+        expect(screen.getByText("A cada 2 horas, das 08:00 às 18:00 (horário de Brasília)")).toBeTruthy()
+        fireEvent.click(screen.getByRole("switch", { name: "Limitar a uma janela de horário" }))
+        const next = onChange.mock.calls[0][0]
+        expect(next).toEqual({ type: "interval", minutes: 120 })
+        expect("window" in next).toBe(false)
+    })
+
+    it("horário fora da janela aparece como erro no editor", () => {
+        render(<ScheduleEditor value={{ type: "daily", time: "07:00", window: { start: "08:00", end: "18:00" } }} onChange={vi.fn()} />)
+        expect(screen.getByText("O horário 07:00 está fora da janela (08:00 às 18:00). Ajuste o horário ou a janela.")).toBeTruthy()
+    })
+
+    it("selo 'Fora da janela' só com a rotina ligada e o relógio fora da janela", () => {
+        at("2026-09-26T20:00:00")
+        const { unmount } = render(<CronJobsEditor value={[windowed]} onChange={vi.fn()} savedJobs={[windowed]} />)
+        expect(screen.getByTestId("cron-outside-window")).toBeTruthy()
+        unmount()
+
+        render(<CronJobsEditor value={[{ ...windowed, enabled: false }]} onChange={vi.fn()} savedJobs={[]} />)
+        expect(screen.queryByTestId("cron-outside-window")).toBeNull()
+    })
+
+    it("dentro da janela não há selo", () => {
+        at("2026-09-26T10:30:00")
+        render(<CronJobsEditor value={[windowed]} onChange={vi.fn()} savedJobs={[windowed]} />)
+        expect(screen.queryByTestId("cron-outside-window")).toBeNull()
+    })
+
+    it("selo 'Rotina interna' só nas rotinas do código", () => {
+        const internal: CronJobConfig = { id: "status", label: "Status", kind: "internal", schedule: { type: "daily", time: "03:00" }, enabled: true }
+        render(<CronJobsEditor value={[internal, job]} onChange={vi.fn()} savedJobs={[]} />)
+        expect(screen.getAllByTestId("cron-internal")).toHaveLength(1)
     })
 })
 

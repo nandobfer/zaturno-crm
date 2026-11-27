@@ -12,6 +12,7 @@ import {
     type Schedule,
     type ScheduleType,
 } from "@/lib/integrations/schedule"
+import { ScheduleWindowFields } from "./ScheduleWindowFields"
 
 interface ScheduleEditorProps {
     value: Schedule
@@ -24,15 +25,17 @@ type IntervalUnit = "minutes" | "hours"
 /** Troca de tipo preservando o horário já escolhido, quando houver. */
 export function switchScheduleType(current: Schedule, type: ScheduleType): Schedule {
     const time = "time" in current ? current.time : "08:00"
+    // A janela de horário (ZC-64) acompanha a troca; sem janela, a chave não aparece.
+    const range = current.window ? { window: current.window } : {}
     switch (type) {
         case "interval":
-            return { type, minutes: current.type === "interval" ? current.minutes : 60 }
+            return { type, minutes: current.type === "interval" ? current.minutes : 60, ...range }
         case "daily":
-            return { type, time }
+            return { type, time, ...range }
         case "weekly":
-            return { type, days: current.type === "weekly" ? current.days : [1, 2, 3, 4, 5], time }
+            return { type, days: current.type === "weekly" ? current.days : [1, 2, 3, 4, 5], time, ...range }
         case "monthly":
-            return { type, day: current.type === "monthly" ? current.day : 1, time }
+            return { type, day: current.type === "monthly" ? current.day : 1, time, ...range }
     }
 }
 
@@ -83,7 +86,7 @@ export function ScheduleEditor({ value, onChange, disabled }: ScheduleEditorProp
                             value={intervalUnit === "hours" ? value.minutes / 60 : value.minutes}
                             onChange={(event) => {
                                 const n = Math.max(1, Math.floor(Number(event.target.value) || 1))
-                                onChange({ type: "interval", minutes: intervalUnit === "hours" ? n * 60 : n })
+                                onChange({ ...value, minutes: intervalUnit === "hours" ? n * 60 : n })
                             }}
                             disabled={disabled}
                         />
@@ -95,7 +98,7 @@ export function ScheduleEditor({ value, onChange, disabled }: ScheduleEditorProp
                             value={intervalUnit}
                             onValueChange={(unit) => {
                                 const amount = intervalUnit === "hours" ? value.minutes / 60 : value.minutes
-                                onChange({ type: "interval", minutes: unit === "hours" ? Math.max(1, Math.round(amount)) * 60 : Math.max(1, Math.round(amount)) })
+                                onChange({ ...value, minutes: unit === "hours" ? Math.max(1, Math.round(amount)) * 60 : Math.max(1, Math.round(amount)) })
                             }}
                             disabled={disabled}
                         />
@@ -169,6 +172,8 @@ export function ScheduleEditor({ value, onChange, disabled }: ScheduleEditorProp
                     </motion.div>
                 )}
             </AnimatePresence>
+
+            <ScheduleWindowFields value={value} onChange={onChange} disabled={disabled} />
 
             <AnimatePresence mode="wait" initial={false}>
                 <motion.p

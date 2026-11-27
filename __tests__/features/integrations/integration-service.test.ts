@@ -201,6 +201,17 @@ describe('jobsToReschedule', () => {
     ]
     expect(jobsToReschedule(previous, next).map((j) => j.id)).toEqual(['cancel', 'off', 'nova'])
   })
+
+  it('mudar só a janela de horário recalcula a próxima (ZC-64)', () => {
+    const schedule = { type: 'interval' as const, minutes: 120 }
+    const previous = [job({ schedule }), job({ id: 'janela', schedule: { ...schedule, window: { start: '08:00', end: '18:00' } } })]
+    const next = [
+      job({ schedule: { ...schedule, window: { start: '08:00', end: '18:00' } } }),
+      job({ id: 'janela', schedule: { ...schedule, window: { start: '09:00', end: '18:00' } } }),
+    ]
+    expect(jobsToReschedule(previous, next).map((j) => j.id)).toEqual(['cancel', 'janela'])
+    expect(jobsToReschedule(previous, previous)).toEqual([])
+  })
 })
 
 describe('updateIntegration("crons")', () => {
