@@ -15,6 +15,7 @@ import type { CostCategoryRowDto, CostOriginRowDto } from "@/features/whatsapp/c
 import type { WhatsAppNumberDto } from "@/features/whatsapp/numbers/types"
 import { CostLimitsCard } from "./CostLimitsCard"
 import { CostNumberFilter } from "./CostNumberFilter"
+import { CostReconciliationNote } from "./CostReconciliationNote"
 import { CostTotals } from "./CostTotals"
 
 interface NumberFilter {
@@ -32,6 +33,7 @@ const ORIGIN_COLUMNS: readonly UsageColumn<OriginRow>[] = [
     { header: "Gratuitas", cell: (row) => count(row.gratuitas) },
     { header: "Custo estimado", cell: (row) => formatBrl(row.custo) },
 ]
+const ORIGIN_COLUMNS_PENDING: readonly UsageColumn<OriginRow>[] = [...ORIGIN_COLUMNS.slice(0, 2), { header: "A confirmar", cell: (row) => count(row.aConfirmar) }, ORIGIN_COLUMNS[2]!]
 const CATEGORY_COLUMNS: readonly UsageColumn<CategoryRow>[] = [
     { header: "Mensagens", cell: (row) => count(row.mensagens) },
     { header: "Custo estimado", cell: (row) => formatBrl(row.custo) },
@@ -52,7 +54,7 @@ export function WhatsAppCostsTab({ numbers }: { numbers: readonly WhatsAppNumber
     const real = useWhatsAppRealCost(query, numero)
     useWhatsAppCostsRealtime()
     const data = costs.data
-    const empty = !data || data.estimado.cobraveis + data.estimado.gratuitas === 0
+    const empty = !data || data.estimado.cobraveis + data.estimado.gratuitas + data.estimado.aConfirmar === 0
     const selected = numbers.find((item) => item.id === numero)
     const startsBeforeRecords = data?.registroDesde && new Date(data.periodo.inicio) < new Date(data.registroDesde)
 
@@ -82,6 +84,7 @@ export function WhatsAppCostsTab({ numbers }: { numbers: readonly WhatsAppNumber
                 {data && (
                     <div className="space-y-4">
                         <CostTotals estimado={data.estimado} real={{ data: real.data, loading: real.isLoading, error: real.isError, fetching: real.isFetching, onRetry: () => void real.refetch() }} />
+                        <CostReconciliationNote real={real.data} />
                         {startsBeforeRecords && <p className="text-xs text-muted-foreground" role="note">O consumo estimado considera os envios a partir de {formatFullDate(data.registroDesde!)}.</p>}
                         <AnimatePresence mode="wait" initial={false}>
                             {empty ? (
@@ -95,8 +98,8 @@ export function WhatsAppCostsTab({ numbers }: { numbers: readonly WhatsAppNumber
                                             title="Consumo por origem"
                                             dimension="Origem"
                                             rows={data.porOrigem.map((row) => ({ ...row, key: row.origem, label: row.rotulo }))}
-                                            total={{ mensagens: sum(data.porOrigem, "mensagens"), gratuitas: sum(data.porOrigem, "gratuitas"), custo: data.estimado.custo }}
-                                            columns={ORIGIN_COLUMNS}
+                                            total={{ mensagens: sum(data.porOrigem, "mensagens"), gratuitas: sum(data.porOrigem, "gratuitas"), aConfirmar: sum(data.porOrigem, "aConfirmar"), custo: data.estimado.custo }}
+                                            columns={data.estimado.aConfirmar > 0 ? ORIGIN_COLUMNS_PENDING : ORIGIN_COLUMNS}
                                         />
                                     </div>
                                     <UsageTable

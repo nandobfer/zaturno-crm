@@ -4,7 +4,7 @@ import React from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { framerMotionMock } from '../../../helpers/framer-motion'
-import type { PricingTableDto, SpendLimitStateDto, SpendOverviewDto } from '@/features/whatsapp/costs/types'
+import type { PricingTableDto, RealCostDto, SpendLimitStateDto, SpendOverviewDto } from '@/features/whatsapp/costs/types'
 
 const mocks = vi.hoisted(() => ({ pricing: vi.fn(), savePricing: vi.fn(), saveLimit: vi.fn(), banner: vi.fn() }))
 
@@ -26,6 +26,7 @@ import { SpendLimitDialog } from '@/features/settings/components/whatsapp/costs/
 import { CostTotals } from '@/features/settings/components/whatsapp/costs/CostTotals'
 import { WhatsAppCostBanner } from '@/features/company-plan/components/WhatsAppCostBanner'
 import { CostLimitsCard } from '@/features/settings/components/whatsapp/costs/CostLimitsCard'
+import { CostReconciliationNote } from '@/features/settings/components/whatsapp/costs/CostReconciliationNote'
 
 const row = (item: string, rotulo: string, valor: number | null) => ({ item, rotulo, conhecida: true, valor, vigenteDesde: valor === null ? null : '2026-01-01T03:00:00.000Z', proximas: [], historico: [] })
 const TABLE: PricingTableDto = { pais: 'BR', moeda: 'BRL', linhas: [row('MARKETING', 'Marketing', 0.35), row('UTILITY', 'Utilidade', null)], franquia: row('franquia_servico', 'Franquia', 1000) }
@@ -67,7 +68,7 @@ describe('integração Meta › Custos (ZC-45)', () => {
 
 describe('custos da empresa (ZC-45)', () => {
   it('estimado e custo real sempre lado a lado, inclusive com erro do real', () => {
-    render(<CostTotals estimado={{ custo: 12.5, cobraveis: 3, gratuitas: 2, semPreco: 1 }} real={{ data: undefined, loading: false, error: true, fetching: false, onRetry: vi.fn() }} />)
+    render(<CostTotals estimado={{ custo: 12.5, cobraveis: 3, gratuitas: 2, aConfirmar: 0, semPreco: 1 }} real={{ data: undefined, loading: false, error: true, fetching: false, onRetry: vi.fn() }} />)
     expect(screen.getByTestId('estimated-cost-block').textContent).toContain('3 mensagens cobráveis · 2 gratuitas')
     expect(screen.getByTestId('real-cost-block').textContent).toContain('Não foi possível consultar a Meta agora')
     expect(screen.getByRole('button', { name: 'Tentar novamente' })).toBeTruthy()
@@ -134,6 +135,48 @@ describe('revisão ZC-45: limites com o filtro, diálogo estável e consequênci
     expect((await screen.findByTestId('spend-limit-consequence')).textContent).toBe('Todos os envios de WhatsApp da empresa, exceto reações, serão bloqueados assim que você salvar.')
     fireEvent.click(screen.getByRole('radio', { name: 'Pausar campanhas' }))
     expect(screen.getByTestId('spend-limit-consequence').textContent).toBe('Novos disparos de campanhas da empresa serão recusados. As campanhas em andamento serão pausadas na próxima tentativa de envio.')
+  })
+})
+
+describe('conciliação com o custo real na Meta (ZC-62)', () => {
+  const real = (over: Partial<RealCostDto> = {}): RealCostDto => ({
+    disponivel: true,
+    custo: 1.04,
+    moeda: 'BRL',
+    motivo: null,
+    avisos: [],
+    parcial: false,
+    compartilhado: false,
+    consultadoEm: '2026-11-27T01:55:00.000Z',
+    conciliacao: {
+      foraDoRegistro: { mensagens: 5, custo: 1.0351 },
+      naoCobradas: { mensagens: 1 },
+      porCategoria: [{ chave: 'MARKETING', rotulo: 'Marketing', mensagens: 4, custo: 0.9651 }, { chave: 'UTILITY', rotulo: 'Utilidade', mensagens: 2, custo: 0.07 }],
+      registroDesde: '2026-11-25T17:35:31.338Z',
+    },
+    ...over,
+  })
+
+  it('explica em texto o que a Meta cobrou fora do registro e o que estimou sem cobrança, com o real por categoria', () => {
+    render(<CostReconciliationNote real={real()} />)
+    const block = screen.getByTestId('cost-reconciliation')
+    expect(block.textContent).toContain('R$\u00a01,04 do custo na Meta vem de 5 mensagens que o Zaturno não contabilizou: enviadas antes do registro (25/11/2026), por fora do Zaturno (celular, outro sistema) ou sem confirmação de entrega.')
+    expect(block.textContent).toContain('A Meta não cobrou 1 mensagem que o Zaturno estimou como cobrável (por exemplo, número de teste da Meta).')
+    expect(block.textContent).toContain('Custo real na Meta por categoria')
+    expect(block.textContent).toContain('Utilidade')
+  })
+
+  it('sem diferença não mostra as notas; sem custo real não mostra nada', () => {
+    const { unmount } = render(<CostReconciliationNote real={real({ conciliacao: { foraDoRegistro: { mensagens: 0, custo: 0 }, naoCobradas: { mensagens: 0 }, porCategoria: [], registroDesde: null } })} />)
+    expect(screen.queryByTestId('cost-reconciliation')).toBeNull()
+    unmount()
+    render(<CostReconciliationNote real={real({ disponivel: false, custo: null, motivo: 'x', conciliacao: null })} />)
+    expect(screen.queryByTestId('cost-reconciliation')).toBeNull()
+  })
+
+  it('texto livre sem cobrança informada aparece "a confirmar", não como gratuita', () => {
+    render(<CostTotals estimado={{ custo: 0.3217, cobraveis: 1, gratuitas: 0, aConfirmar: 24, semPreco: 0 }} real={{ data: real(), loading: false, error: false, fetching: false, onRetry: vi.fn() }} />)
+    expect(screen.getByTestId('estimated-cost-block').textContent).toContain('1 mensagem cobrável · 0 gratuitas · 24 a confirmar')
   })
 })
 

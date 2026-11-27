@@ -71,6 +71,7 @@ import { whatsappMultiNumbersMigration } from "./whatsapp-multi-numbers"
 import { whatsappSelectPermissionMigration } from "./whatsapp-select-permission"
 import { whatsappCostsPermissionsMigration } from "./whatsapp-costs-permissions"
 import { whatsappWebIndexesMigration } from "./whatsapp-web-indexes"
+import { whatsappSentMessagesBackfillMigration } from "./whatsapp-sent-messages-backfill"
 import { garimpeiroPermissionsMigration } from "./garimpeiro-permissions"
 import { garimpeiroIndexesMigration } from "./garimpeiro-indexes"
 
@@ -150,4 +151,5 @@ registerMigrations(
     whatsappWebIndexesMigration,
     garimpeiroPermissionsMigration,
     garimpeiroIndexesMigration,
+    whatsappSentMessagesBackfillMigration,
 )

@@ -38,6 +38,8 @@ const responseSchema = z
 export interface PricingPoint {
     /** Início do dia do ponto (ISO). */
     start: string | null
+    /** Fim do intervalo do ponto (ISO), quando a Meta informa: o dia segue o fuso da WABA. */
+    end?: string
     phoneNumber: string | null
     pricingCategory?: string
     volume: number
@@ -68,6 +70,7 @@ export function parsePricingAnalytics(body: unknown): PricingReport {
     const raw = parsed.data.pricing_analytics.data.flatMap((item) => item.data_points)
     const points: PricingPoint[] = raw.map((point) => ({
         start: new Date(point.start * 1000).toISOString(),
+        ...(point.end && Number.isFinite(point.end) && point.end > point.start ? { end: new Date(point.end * 1000).toISOString() } : {}),
         phoneNumber: point.phone_number ?? null,
         ...(point.pricing_category ? { pricingCategory: point.pricing_category } : {}),
         volume: point.volume ?? 0,

@@ -26,8 +26,10 @@ export const SERVICE_FREE_TIER_LABEL = "Franquia grátis de serviço (mensagens 
 export const COST_ROW_FREE = "GRATUITAS"
 export const COST_ROW_NO_PRICE = "SEM_PRECO"
 export const COST_ROW_UNKNOWN = "NAO_INFORMADA"
+export const COST_ROW_PENDING = "A_CONFIRMAR"
 export const SPECIAL_ROW_LABELS: Record<string, string> = {
     [COST_ROW_FREE]: "Gratuitas",
+    [COST_ROW_PENDING]: "A confirmar pela Meta",
     [COST_ROW_NO_PRICE]: "Sem preço",
     [COST_ROW_UNKNOWN]: "Categoria não informada",
 }
@@ -79,7 +81,17 @@ export const REAL_COST_UNAVAILABLE = "Não foi possível consultar a Meta agora"
 export const SHARED_NUMBER_NOTICE = "Número usado também por outra empresa: custo rateado pelas mensagens de cada uma."
 export const ABOVE_CONSUMPTION_NOTICE = "Este valor já foi ultrapassado neste mês."
 export const EMPTY_COSTS_TITLE = "Nenhuma mensagem cobrável no período"
-export const FREE_TIER_NOTE = "Mensagens que a Meta ainda não informou como cobradas são estimadas: as de serviço usam a franquia grátis do número no mês do calendário."
+export const FREE_TIER_NOTE = "Mensagens que a Meta ainda não informou como cobradas são estimadas: as de serviço usam a franquia grátis do número no mês do calendário e ficam \"A confirmar pela Meta\" até a Meta informar a cobrança."
+
+/** Conciliação do custo real com o registro de envios (ZC-62). */
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : many)
+export function outsideRegistryNotice(custo: string, mensagens: number, registroDesde: string | null): string {
+    const antes = registroDesde ? `antes do registro (${registroDesde})` : "antes do registro"
+    return `${custo} do custo na Meta vem de ${mensagens} ${plural(mensagens, "mensagem que o Zaturno não contabilizou", "mensagens que o Zaturno não contabilizou")}: enviadas ${antes}, por fora do Zaturno (celular, outro sistema) ou sem confirmação de entrega.`
+}
+export function notChargedNotice(mensagens: number): string {
+    return `A Meta não cobrou ${mensagens} ${plural(mensagens, "mensagem que o Zaturno estimou como cobrável", "mensagens que o Zaturno estimou como cobráveis")} (por exemplo, número de teste da Meta).`
+}
 
 /** Evento de tempo real (payload `{}`) quando limites ou o comportamento mudam. */
 export const WHATSAPP_COSTS_CHANGED_EVENT = "whatsapp-costs-changed"

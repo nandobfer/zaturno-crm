@@ -75,10 +75,23 @@ describe('custo estimado (estimateCost)', () => {
     const service = (dia: string, total: number) => group({ registrada: false, categoria: null, cobravel: null, template: false, templateCategoria: null, origem: 'agente', dia, total })
     // Outra empresa já usou 1 das 2 mensagens grátis do número neste mês.
     const result = estimateCost([service('2026-11-10', 3)], { entries, serviceUsedBefore: () => 1 })
-    expect(result).toMatchObject({ gratuitas: 1, cobraveis: 2, totalMicros: 60_000 })
+    expect(result).toMatchObject({ aConfirmar: 1, gratuitas: 0, cobraveis: 2, totalMicros: 60_000 })
     // Sem uso anterior, as 2 primeiras do mês são grátis, e a franquia é consumida em ordem entre os grupos do dia.
     const fresh = estimateCost([service('2026-11-10', 1), service('2026-11-10', 2)], { entries })
-    expect(fresh).toMatchObject({ gratuitas: 2, cobraveis: 1, totalMicros: 30_000 })
+    expect(fresh).toMatchObject({ aConfirmar: 2, gratuitas: 0, cobraveis: 1, totalMicros: 30_000 })
+  })
+
+  it('ZC-62: 1 Marketing cobrável + 24 textos sem pricing — as 24 ficam "A confirmar pela Meta", não como gratuitas', () => {
+    const pending = group({ registrada: false, categoria: null, cobravel: null, template: false, templateCategoria: null, origem: 'agente', total: 24 })
+    const result = estimateCost([group({ origem: 'manual', total: 1 }), pending], { entries: [entry('MARKETING', 0.3217, '2026-01-01'), entry('SERVICE', 0.035, '2026-01-01')] })
+    expect(result).toMatchObject({ totalMicros: 321_700, cobraveis: 1, gratuitas: 0, aConfirmar: 24 })
+    expect(result.porCategoria).toEqual([{ chave: 'MARKETING', mensagens: 1, micros: 321_700 }, { chave: 'A_CONFIRMAR', mensagens: 24, micros: 0 }])
+    expect(result.porOrigem.find((row) => row.origem === 'agente')).toMatchObject({ aConfirmar: 24, gratuitas: 0, mensagens: 0 })
+  })
+
+  it('ZC-62: com o pricing informado (não cobrável) a mensagem continua em "Gratuitas"', () => {
+    const result = estimateCost([group({ template: false, categoria: 'SERVICE', cobravel: false, total: 24 })], { entries })
+    expect(result).toMatchObject({ gratuitas: 24, aConfirmar: 0 })
   })
 
   it('consumo por origem sempre traz as 5 linhas', () => {

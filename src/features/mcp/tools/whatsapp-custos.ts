@@ -52,7 +52,7 @@ export const whatsappCustosTools: McpToolDef[] = [
         name: "configuracoes_whatsapp_custos",
         title: "Custos do WhatsApp da empresa",
         description:
-            "Custo estimado do WhatsApp da empresa no período (from/to ISO; padrão: últimos 30 dias) e por número (numero; vazio = todos): total, mensagens cobráveis e gratuitas, totais parciais sem preço, consumo por origem e por categoria, e o estado dos limites mensais (ciclo do plano, limites do plano, da empresa e dos números, percentual e o que vale ao atingir).",
+            "Custo estimado do WhatsApp da empresa no período (from/to ISO; padrão: últimos 30 dias) e por número (numero; vazio = todos): total, mensagens cobráveis, gratuitas e a confirmar pela Meta (texto livre sem cobrança informada), totais parciais sem preço, consumo por origem e por categoria, e o estado dos limites mensais (ciclo do plano, limites do plano, da empresa e dos números, percentual e o que vale ao atingir).",
         dominio: "configuracoes",
         risco: "read",
         permissoes: ["settings.whatsapp.costs.view"],
@@ -65,7 +65,7 @@ export const whatsappCustosTools: McpToolDef[] = [
         name: "configuracoes_whatsapp_custo_real",
         title: "Custo real do WhatsApp na Meta",
         description:
-            "Custo real cobrado pela Meta no período (from/to) e número (numero; vazio = todos), com o motivo quando não há valor (crédito de parceria, fora dos 12 meses, antes dos primeiros envios), os avisos e a data da consulta. Falha da Meta: COST_REPORT_UNAVAILABLE.",
+            "Custo real cobrado pela Meta no período (from/to) e número (numero; vazio = todos), com o motivo quando não há valor (crédito de parceria, fora dos 12 meses, antes dos primeiros envios), os avisos, a data da consulta e a conciliação com o registro do Zaturno (custo e mensagens cobrados pela Meta fora do registro — antes do registro, por fora do Zaturno ou sem entrega confirmada —, mensagens estimadas como cobráveis que a Meta não cobrou e o custo real por categoria). Falha da Meta: COST_REPORT_UNAVAILABLE.",
         dominio: "configuracoes",
         risco: "read",
         permissoes: ["settings.whatsapp.costs.view"],
