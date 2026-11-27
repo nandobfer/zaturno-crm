@@ -147,11 +147,23 @@ describe('exibição', () => {
 describe('destaques da ficha', () => {
   const ap = (extra = {}) => ({ destaque: true, tom: 'neutro' as const, tempoDecorrido: false, ...extra })
   it('lista vira selo; sim/não usa o tom no sim e fica apagado no não; data com tempo decorrido; vazio some', () => {
-    expect(customFieldHighlight({ tipo: 'lista', rotulo: 'Categoria', apresentacao: ap() }, 'TRANSPORTADORA')).toEqual({ texto: 'TRANSPORTADORA', estilo: 'selo', rotulo: 'Categoria' })
+    expect(customFieldHighlight({ tipo: 'lista', rotulo: 'Categoria', apresentacao: ap() }, 'TRANSPORTADORA')).toEqual({ texto: 'TRANSPORTADORA', estilo: 'selo', rotulo: 'Categoria', link: null })
     expect(customFieldHighlight({ tipo: 'sim_nao', rotulo: 'Títulos vencidos', apresentacao: ap({ tom: 'alerta' }) }, true)).toMatchObject({ texto: 'Títulos vencidos', estilo: 'alerta' })
     expect(customFieldHighlight({ tipo: 'sim_nao', rotulo: 'Títulos vencidos', apresentacao: ap({ tom: 'alerta' }) }, false)).toMatchObject({ texto: 'Títulos vencidos: não', estilo: 'apagado' })
     expect(customFieldHighlight({ tipo: 'data', rotulo: 'Cliente desde', apresentacao: ap({ tempoDecorrido: true }) }, '2023-11-07', new Date('2026-10-05T12:00:00Z'))!.texto).toBe('Cliente desde 07/11/2023 · há 2 anos')
     expect(customFieldHighlight({ tipo: 'moeda', rotulo: 'Total 12 meses', apresentacao: ap() }, 33632.26)!.texto).toBe('Total 12 meses: R$ 33.632,26')
     expect(customFieldHighlight({ tipo: 'numero', rotulo: 'Veículos', apresentacao: ap() }, null)).toBeNull()
+  })
+
+  it('texto com site traz o link e mantém o texto de hoje; frase e outros tipos sem link (ZC-68)', () => {
+    expect(customFieldHighlight({ tipo: 'texto', rotulo: 'Website', apresentacao: ap() }, 'zaturno.com.br')).toEqual({
+      texto: 'Website: zaturno.com.br',
+      estilo: 'neutro',
+      rotulo: 'Website',
+      link: { href: 'https://zaturno.com.br', texto: 'zaturno.com.br' },
+    })
+    expect(customFieldHighlight({ tipo: 'texto', rotulo: 'Obs.', apresentacao: ap() }, 'Cliente desde 2010')!.link).toBeNull()
+    expect(customFieldHighlight({ tipo: 'moeda', rotulo: 'Total', apresentacao: ap() }, 10)!.link).toBeNull()
+    expect(customFieldHighlight({ tipo: 'lista', rotulo: 'Site', apresentacao: ap() }, 'zaturno.com.br')!.link).toBeNull()
   })
 })

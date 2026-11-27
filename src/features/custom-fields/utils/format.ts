@@ -3,6 +3,7 @@ import { ptBR } from "date-fns/locale"
 import { formatNumberBR } from "@/lib/format"
 import { CONNECTORS } from "@/features/data-sources/constants"
 import type { CustomFieldDto, CustomFieldValue } from "../types"
+import { customFieldLink, type CustomFieldLink } from "./link"
 
 /** Colunas da fonte com exibição própria (ex.: frequência de compra → "a cada ~41 dias"), pela coluna ligada ao campo. */
 const SOURCE_FORMATS = new Map(Object.values(CONNECTORS).flatMap((connector) => connector.colunasCampos.filter((column) => column.formato).map((column) => [column.coluna, column.formato!] as const)))
@@ -65,6 +66,8 @@ export interface CustomFieldHighlight {
     estilo: "selo" | "alerta" | "positivo" | "neutro" | "apagado"
     /** Rótulo do campo (dica e leitor de tela quando o texto é só o valor). */
     rotulo: string
+    /** Campo Texto cujo valor é um site (ZC-68): a faixa mostra "Rótulo: " + o link. `null` nos demais. */
+    link: CustomFieldLink | null
 }
 
 /**
@@ -78,16 +81,16 @@ export function customFieldHighlight(def: Pick<CustomFieldDto, "tipo" | "rotulo"
     switch (def.tipo) {
         case "lista":
         case "lista_multipla":
-            return { texto: text, estilo: "selo", rotulo }
+            return { texto: text, estilo: "selo", rotulo, link: null }
         case "sim_nao":
-            return value === true ? { texto: rotulo, estilo: def.apresentacao.tom === "neutro" ? "neutro" : def.apresentacao.tom, rotulo } : { texto: `${rotulo}: não`, estilo: "apagado", rotulo }
+            return value === true ? { texto: rotulo, estilo: def.apresentacao.tom === "neutro" ? "neutro" : def.apresentacao.tom, rotulo, link: null } : { texto: `${rotulo}: não`, estilo: "apagado", rotulo, link: null }
         case "data": {
-            if (!def.apresentacao.tempoDecorrido) return { texto: `${rotulo} ${text}`, estilo: "neutro", rotulo }
+            if (!def.apresentacao.tempoDecorrido) return { texto: `${rotulo} ${text}`, estilo: "neutro", rotulo, link: null }
             const [year, month, day] = String(value).split("-").map(Number)
             const distance = formatDistanceStrict(new Date(Date.UTC(year!, month! - 1, day!)), now, { locale: ptBR, addSuffix: true, roundingMethod: "floor" })
-            return { texto: `${rotulo} ${text} · ${distance}`, estilo: "neutro", rotulo }
+            return { texto: `${rotulo} ${text} · ${distance}`, estilo: "neutro", rotulo, link: null }
         }
         default:
-            return { texto: `${rotulo}: ${text}`, estilo: "neutro", rotulo }
+            return { texto: `${rotulo}: ${text}`, estilo: "neutro", rotulo, link: customFieldLink(def, value) }
     }
 }

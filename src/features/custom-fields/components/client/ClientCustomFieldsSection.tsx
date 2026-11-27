@@ -6,6 +6,7 @@ import { listContainer, listItem } from "@/components/motion/presets"
 import type { CustomFieldDto, CustomFieldValues } from "../../types"
 import { useActiveCustomFields } from "../../hooks/useCustomFields"
 import { formatCustomFieldValue } from "../../utils/format"
+import { CustomFieldText } from "../CustomFieldValueLink"
 
 interface ClientCustomFieldsSectionProps {
     campos: CustomFieldValues
@@ -43,7 +44,7 @@ export function ClientCustomFieldsSection({ campos, lockedSource, emptyLabel = "
                                             {def.rotulo}
                                             {locked && <Lock className="h-3 w-3" aria-label={`Vem do ${lockedSource}`} />}
                                         </dt>
-                                        <dd className={text ? "text-sm font-medium" : "text-sm text-muted-foreground"}>{text ?? emptyLabel}</dd>
+                                        <dd className={text ? "text-sm font-medium" : "text-sm text-muted-foreground"}>{text ? <CustomFieldText def={def} value={campos[def.chave]} text={text} className="break-all" /> : emptyLabel}</dd>
                                     </motion.div>
                                 )
                             })}

@@ -213,7 +213,13 @@ código; `prospeccao`, `lead`, `venda_quente`, `convertido`, `perdido` e `opt_ou
      lado): a ordem da tela de campos manda.
      **Lista e lista múltipla** (reabertura da ZC-46) ocupam a linha inteira e mostram cada opção num badge
      (`ChipBadges` + `customFieldOptions`), o mesmo chip da ficha do cliente sem o "X": o texto nunca é cortado,
-     a opção maior que o card quebra dentro do badge; lista múltipla vazia some;
+     a opção maior que o card quebra dentro do badge; lista múltipla vazia some.
+     **Texto com site vira link (ZC-68)**: quando `customFieldLink` reconhece o valor (ver `custom-fields.md`,
+     "Link no valor de campo Texto"), o valor aparece como link que abre em nova guia, com o texto gravado como
+     rótulo. O link interrompe `click`, `mousedown`, `pointerdown`, `touchstart` e `keydown` (`stopRowEvents`):
+     clicar, tocar ou dar Enter nele não abre a ficha nem inicia o arraste (os gatilhos do dnd-kit), e
+     `draggable={false}` evita o arraste nativo do link. A **visão Lista** (`LeadTableCell`) mostra o mesmo link na
+     coluna do campo, e clicar ou dar Enter nele não abre a ficha do lead;
   6. cotação (como antes);
   7. rodapé (`LeadCardFooter`): responsável; última mensagem ("há 2 horas", date-fns pt-BR) com o ponto da
      **janela de 24 h** (verde aberta, cinza fechada) e o botão da conversa.
@@ -247,6 +253,9 @@ código; `prospeccao`, `lead`, `venda_quente`, `convertido`, `perdido` e `opt_ou
     sem espaços (quebra dentro da largura, sem estourar o card), texto curto, lista e texto no mesmo card, campo
     curto seguido de texto (meia linha vazia esperada), arraste (overlay de 318px) e coluna com mais de 50 cards
     mais altos rolando sem sobreposição (`KANBAN_CARD_ESTIMATE` segue 200px; a altura real vem do `measureElement`).
+  - **Conferência visual pendente (link no campo de texto, ZC-68, 27/11/2026)**: validado por TypeScript, ESLint e
+    Vitest; sem navegador. Conferir no card: clicar no link abre nova guia sem mover o card; arrastar começando
+    em cima do link não move o lead; URL longa quebra sem estourar o card.
 
 ## Automações (`funnel_layouts.automacoes`)
 

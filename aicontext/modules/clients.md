@@ -479,6 +479,12 @@ então a ficha não mostra esses cartões. As permissões `clients.purchases.vie
 
 - Endereço compartilhável `/[slug]/clientes/{clienteId}`. Clicar num cliente da lista ou cadastrá-lo
   pelo cadastro rápido abre a página (o painel lateral não abre mais a partir da lista).
+- **Linha da lista em camadas (ZC-68)**: a linha da `ClientTable` é um `<button>` "Abrir ficha de {razão social}"
+  que cobre a linha, com o conteúdo por cima em `pointer-events-none`. A coluna de campo personalizado Texto cujo
+  valor é um site mostra um link em nova guia, fora do botão e numa camada acima: clicar nele não abre a ficha
+  (ver `custom-fields.md`, "Link no valor de campo Texto"). Os elementos com dica (`title`: telefone fixo,
+  situação de compra) voltam a receber o mouse (`[&_[title]]:pointer-events-auto`), então a dica aparece ao
+  passar o mouse, e o clique neles sobe até o conteúdo da linha, que também abre a ficha.
 - **Volta para a lista:** a lista guarda a query string (busca e filtros) na sessão, como toda lista com
   filtros na URL (`useUrlFilters` → `rememberListSearch`). O caminho no topo da tela
   ("Zaturno › {CRM} › Clientes › {razão social}") e o "Voltar aos clientes" do cliente não encontrado

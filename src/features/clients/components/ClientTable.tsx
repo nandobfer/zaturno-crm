@@ -13,6 +13,7 @@ import { CONTACT_PHONE_HINT, contactPhoneKind, formatContactPhone, formatPhone }
 import type { ClientListItemDto } from "../types"
 import type { CustomFieldDto } from "@/features/custom-fields/types"
 import { formatCustomFieldValue } from "@/features/custom-fields/utils/format"
+import { CustomFieldText } from "@/features/custom-fields/components/CustomFieldValueLink"
 import { PurchaseTags } from "./PurchaseTags"
 import { clientSellerLabel } from "../utils/client-bolsao"
 import { ClassificadorClassBadge } from "@/features/classificador/components/ClassificadorBadges"
@@ -93,57 +94,71 @@ function LastPurchase({ client }: { client: ClientListItemDto }) {
     )
 }
 const TH = "text-left text-xs font-medium uppercase tracking-wider text-muted-foreground"
+/** Conteúdo da linha: não captura o clique, exceto as dicas (`title`), que precisam do mouse para aparecer. */
+const ROW_CONTENT = "pointer-events-none relative h-full w-full text-left [&_[title]]:pointer-events-auto"
 
+/**
+ * Linha em camadas (ZC-68): um `<button>` cobre a linha e abre a ficha; o conteúdo fica por cima sem capturar o
+ * clique (`pointer-events-none`), e só o link de um campo personalizado (site) recebe o clique, numa camada acima.
+ * Os elementos com dica (`title`: telefone fixo, situação de compra) voltam a receber o mouse para a dica
+ * aparecer, e o clique neles sobe até o conteúdo, que abre a ficha (o link interrompe a propagação).
+ */
 function Row({ client, onOpen, showBranch, showPurchases, fieldColumns, showClass }: { client: ClientListItemDto; onOpen: () => void; showBranch: boolean; showPurchases: boolean; fieldColumns: CustomFieldDto[]; showClass: boolean }) {
     return (
-        <button type="button" onClick={onOpen} style={{ gridTemplateColumns: gridColumns(showPurchases, fieldColumns.length, showClass) }} className={cn(GRID_BASE, "h-full w-full border-b text-left transition-colors hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:outline-none")}>
-            <span className="min-w-0">
-                <span className="flex items-center gap-1.5 truncate text-sm font-medium">
-                    {client.razaoSocial}
-                    {client.optOut && <BellOff className="h-3.5 w-3.5 shrink-0 text-warning" aria-label="Opt-out" />}
+        <div className="group relative h-full w-full border-b">
+            <button type="button" onClick={onOpen} aria-label={`Abrir ficha de ${client.razaoSocial}`} className="absolute inset-0 transition-colors group-hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:outline-none" />
+            <div style={{ gridTemplateColumns: gridColumns(showPurchases, fieldColumns.length, showClass) }} onClick={onOpen} className={cn(GRID_BASE, ROW_CONTENT)}>
+                <span className="min-w-0">
+                    <span className="flex items-center gap-1.5 truncate text-sm font-medium">
+                        {client.razaoSocial}
+                        {client.optOut && <BellOff className="h-3.5 w-3.5 shrink-0 text-warning" aria-label="Opt-out" />}
+                    </span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                        {[formatDocument(client.documento), client.nomeFantasia].filter(Boolean).join(" · ") || "—"}
+                    </span>
                 </span>
-                <span className="block truncate text-xs text-muted-foreground">
-                    {[formatDocument(client.documento), client.nomeFantasia].filter(Boolean).join(" · ") || "—"}
+                <span className="min-w-0 truncate text-xs text-muted-foreground">
+                    {showBranch && (client.filialNome ?? "—")}
+                    <span className="block truncate">{[client.cidade, client.uf].filter(Boolean).join(" / ") || (showBranch ? "" : "—")}</span>
                 </span>
-            </span>
-            <span className="min-w-0 truncate text-xs text-muted-foreground">
-                {showBranch && (client.filialNome ?? "—")}
-                <span className="block truncate">{[client.cidade, client.uf].filter(Boolean).join(" / ") || (showBranch ? "" : "—")}</span>
-            </span>
-            <span className="min-w-0 truncate text-xs">{client.vendedorNome ?? <span className="text-muted-foreground">{clientSellerLabel(client)}</span>}</span>
-            <span className="min-w-0 truncate text-xs">
-                {client.contatoPrincipal ? (
-                    <>
-                        <span className="block truncate">{client.contatoPrincipal.nome}</span>
-                        {client.contatoPrincipal.celular ? (
-                            <ContactPhone celular={client.contatoPrincipal.celular} whatsappValido={client.contatoPrincipal.whatsappValido} />
-                        ) : (
-                            client.contatoPrincipal.telefone && <LandlinePhone telefone={client.contatoPrincipal.telefone} />
-                        )}
-                    </>
-                ) : (
-                    <span className="text-muted-foreground">Sem contato</span>
+                <span className="min-w-0 truncate text-xs">{client.vendedorNome ?? <span className="text-muted-foreground">{clientSellerLabel(client)}</span>}</span>
+                <span className="min-w-0 truncate text-xs">
+                    {client.contatoPrincipal ? (
+                        <>
+                            <span className="block truncate">{client.contatoPrincipal.nome}</span>
+                            {client.contatoPrincipal.celular ? (
+                                <ContactPhone celular={client.contatoPrincipal.celular} whatsappValido={client.contatoPrincipal.whatsappValido} />
+                            ) : (
+                                client.contatoPrincipal.telefone && <LandlinePhone telefone={client.contatoPrincipal.telefone} />
+                            )}
+                        </>
+                    ) : (
+                        <span className="text-muted-foreground">Sem contato</span>
+                    )}
+                </span>
+                {showPurchases && (
+                    <span className="min-w-0 truncate text-xs">
+                        <LastPurchase client={client} />
+                    </span>
                 )}
-            </span>
-            {showPurchases && (
                 <span className="min-w-0 truncate text-xs">
-                    <LastPurchase client={client} />
+                    <ImportanceBadge importancia={client.importancia} />
                 </span>
-            )}
-            <span className="min-w-0 truncate text-xs">
-                <ImportanceBadge importancia={client.importancia} />
-            </span>
-            {showClass && (
-                <span className="min-w-0 truncate text-xs">
-                    <ClassificadorClassBadge classe={client.classificador?.classe ?? null} nota={client.classificador?.nota} size="sm" />
-                </span>
-            )}
-            {fieldColumns.map((def) => (
-                <span key={def.chave} className="min-w-0 truncate text-xs">
-                    {formatCustomFieldValue(def, client.campos[def.chave]) ?? <span className="text-muted-foreground">—</span>}
-                </span>
-            ))}
-        </button>
+                {showClass && (
+                    <span className="min-w-0 truncate text-xs">
+                        <ClassificadorClassBadge classe={client.classificador?.classe ?? null} nota={client.classificador?.nota} size="sm" />
+                    </span>
+                )}
+                {fieldColumns.map((def) => {
+                    const text = formatCustomFieldValue(def, client.campos[def.chave])
+                    return (
+                        <span key={def.chave} className="min-w-0 truncate text-xs">
+                            {text ? <CustomFieldText def={def} value={client.campos[def.chave]} text={text} className="pointer-events-auto relative z-10" /> : <span className="text-muted-foreground">—</span>}
+                        </span>
+                    )
+                })}
+            </div>
+        </div>
     )
 }
 
