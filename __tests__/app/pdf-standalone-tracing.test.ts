@@ -58,19 +58,13 @@ describe('pdfkit no standalone', () => {
     expect(check).toBeLessThan(runner.indexOf('USER nextjs'))
   })
 
-  it('o CI builda o estágio runner do Dockerfile e repete a verificação em todo pull request', () => {
+  // A verificação fica no deploy (runner do Dockerfile, teste acima): o build da imagem no CI repetia o do deploy e
+  // levava o CI de ~5 para ~17 min.
+  it('o CI não builda a imagem Docker', () => {
     const ci = read('.github/workflows/ci.yml')
-    expect(ci).toMatch(/on:\n(?:.*\n)*?\s+pull_request:/)
-    const job = ci.slice(ci.indexOf('\n  imagem:'))
-    expect(job).toContain('docker/build-push-action@')
-    expect(job).toContain('target: runner')
-    expect(job).toContain('scripts/check-pdf-render.mjs')
-    expect(job).not.toContain('continue-on-error')
-    expect(job).toContain("grep -q '\\[build\\] PDF de verificação gerado pelo @react-pdf/renderer'")
-    // Prova negativa: confere a remoção, o código 1 e a mensagem das fontes ausentes, não só o código de saída.
-    expect(job).toContain("grep -q '^removido: '")
-    expect(job).toContain("grep -qx 'status=1'")
-    expect(job).toContain("grep -q 'js/standard-fonts/Helvetica.cjs'")
+    expect(ci).not.toContain('docker/build-push-action@')
+    expect(ci).not.toContain('docker/setup-buildx-action@')
+    expect(ci).not.toMatch(/^\s+imagem:/m)
   })
 })
 
