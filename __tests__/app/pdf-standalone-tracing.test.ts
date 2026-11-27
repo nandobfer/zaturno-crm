@@ -1,6 +1,9 @@
-import { existsSync, globSync, readFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { copyFileSync, cpSync, existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { pathToFileURL } from 'node:url'
+import { afterEach, describe, expect, it } from 'vitest'
 import nextConfig, { PDF_ROUTES } from '../../next.config'
 
 /**
@@ -53,5 +56,105 @@ describe('pdfkit no standalone', () => {
     expect(standalone).toBeGreaterThan(-1)
     expect(check).toBeGreaterThan(standalone)
     expect(check).toBeLessThan(runner.indexOf('USER nextjs'))
+  })
+
+  it('o CI builda o estágio runner do Dockerfile e repete a verificação em todo pull request', () => {
+    const ci = read('.github/workflows/ci.yml')
+    expect(ci).toMatch(/on:\n(?:.*\n)*?\s+pull_request:/)
+    const job = ci.slice(ci.indexOf('\n  imagem:'))
+    expect(job).toContain('docker/build-push-action@')
+    expect(job).toContain('target: runner')
+    expect(job).toContain('scripts/check-pdf-render.mjs')
+    expect(job).not.toContain('continue-on-error')
+  })
+})
+
+/**
+ * Verificação da imagem (`scripts/check-pdf-render.mjs`): no standalone do Webpack só existe o que foi rastreado e o
+ * React vai embutido nos chunks, então o script não pode resolver nada por nome a partir de `scripts/` (deploy de
+ * 27/11: `Cannot find package 'react'`). Ele usa o pdfkit vizinho do `@react-pdf/renderer` no `.pnpm`.
+ */
+describe('scripts/check-pdf-render.mjs', () => {
+  const SCRIPT = path.join(root, 'scripts/check-pdf-render.mjs')
+  const realPdfkit = realpathSync(path.join(root, globSync('node_modules/.pnpm/@react-pdf+renderer@*', { cwd: root })[0], 'node_modules/pdfkit'))
+  const temps: string[] = []
+  afterEach(() => {
+    for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true })
+  })
+
+  /** Raiz falsa de standalone: `.pnpm/@react-pdf+renderer@x/node_modules/pdfkit` → `pdfkit` (link). */
+  const fakeRoot = (pdfkit: string | null) => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'zc60-pdf-'))
+    temps.push(dir)
+    const rendererModules = path.join(dir, 'node_modules/.pnpm/@react-pdf+renderer@4.9.0_react@19.2.3/node_modules')
+    mkdirSync(rendererModules, { recursive: true })
+    if (pdfkit) symlinkSync(pdfkit, path.join(rendererModules, 'pdfkit'), 'dir')
+    return dir
+  }
+
+  /** Cópia do pacote real com só as partes pedidas, como um standalone que perdeu arquivos. */
+  const partialPdfkit = (dir: string, { fonts, chunks }: { fonts: boolean; chunks: boolean }) => {
+    const target = path.join(dir, 'node_modules/.pnpm/pdfkit@0.20.1/node_modules/pdfkit')
+    mkdirSync(path.join(target, 'js'), { recursive: true })
+    for (const file of ['package.json', 'js/pdfkit.node.mjs', 'js/pdfkit.js']) copyFileSync(path.join(realPdfkit, file), path.join(target, file))
+    if (fonts) {
+      cpSync(path.join(realPdfkit, 'js/standard-fonts'), path.join(target, 'js/standard-fonts'), {
+        recursive: true,
+        filter: (source) => chunks || !source.includes(`${path.sep}chunks`),
+      })
+    }
+    return target
+  }
+
+  const run = (dir: string) => spawnSync(process.execPath, [SCRIPT, dir], { encoding: 'utf8', timeout: 15_000 })
+  const loadScript = async () =>
+    (await import(pathToFileURL(SCRIPT).href)) as { missingPdfkitFiles: (dir: string) => string[] }
+
+  it('não resolve pacotes por nome a partir de scripts/', () => {
+    const source = read('scripts/check-pdf-render.mjs')
+    expect(source).not.toMatch(/from ["'](?!node:)/)
+    expect(source).not.toMatch(/import\(\s*["'](?!node:)/)
+  })
+
+  it('gera o PDF pelo pdfkit vizinho do renderer', () => {
+    const result = run(fakeRoot(realPdfkit))
+    expect(result.status, result.stderr).toBe(0)
+    expect(result.stdout).toContain('[build] PDF de verificação gerado')
+  })
+
+  it('falha quando as fontes padrão ficaram fora do standalone', async () => {
+    const dir = fakeRoot(null)
+    const pdfkit = partialPdfkit(dir, { fonts: false, chunks: false })
+    symlinkSync(pdfkit, path.join(dir, 'node_modules/.pnpm/@react-pdf+renderer@4.9.0_react@19.2.3/node_modules/pdfkit'), 'dir')
+    const result = run(dir)
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('js/standard-fonts/Helvetica.cjs')
+    expect(result.stderr).toContain('chunks')
+    expect(result.stderr).toContain('outputFileTracingIncludes')
+
+    const { missingPdfkitFiles } = await loadScript()
+    expect(missingPdfkitFiles(pdfkit).filter((file) => /^js\/standard-fonts\/\w+\.cjs$/.test(file))).toHaveLength(14)
+  })
+
+  it('falha quando só os chunks das fontes ficaram de fora', () => {
+    const dir = fakeRoot(null)
+    const pdfkit = partialPdfkit(dir, { fonts: true, chunks: false })
+    symlinkSync(pdfkit, path.join(dir, 'node_modules/.pnpm/@react-pdf+renderer@4.9.0_react@19.2.3/node_modules/pdfkit'), 'dir')
+    const result = run(dir)
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('js/standard-fonts/chunks/*.cjs')
+    expect(result.stderr).not.toContain('Helvetica.cjs')
+  })
+
+  it('falha sem o renderer ou sem o pdfkit ao lado dele', () => {
+    const empty = mkdtempSync(path.join(os.tmpdir(), 'zc60-pdf-'))
+    temps.push(empty)
+    const noRenderer = run(empty)
+    expect(noRenderer.status).toBe(1)
+    expect(noRenderer.stderr).toContain('@react-pdf/renderer não encontrado')
+
+    const noPdfkit = run(fakeRoot(null))
+    expect(noPdfkit.status).toBe(1)
+    expect(noPdfkit.stderr).toContain('pdfkit não encontrado ao lado do renderer')
   })
 })

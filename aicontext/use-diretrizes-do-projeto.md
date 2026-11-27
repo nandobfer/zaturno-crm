@@ -274,7 +274,12 @@ nativa, que estourava o limite do builder e fazia swap (ou OOM kill). O Webpack 
   `serverExternalPackages`. As fontes padrão do pdfkit (`standard-fonts/*.cjs`) ficaram fora do standalone e nenhum
   PDF era gerado (ZC-60). Arquivos assim entram em `outputFileTracingIncludes` (as do pdfkit pelas rotas de
   `PDF_ROUTES`), e o runner do `Dockerfile` gera um PDF de verificação (`scripts/check-pdf-render.mjs`) para a
-  imagem não sair sem elas.
+  imagem não sair sem elas. O job `imagem` do CI (`ci.yml`) builda o estágio runner em todo PR, repete a
+  verificação e prova que ela falha sem as fontes;
+- script que roda no runner da imagem não resolve pacote por nome a partir de `/app/scripts`: o Webpack embute o
+  React nos chunks e o `node_modules` do standalone só tem o que foi rastreado (`Cannot find package 'react'` no
+  deploy de 27/11/2026). Use só módulos `node:*` e carregue o pacote pelo caminho real dentro do `.pnpm` (o
+  `check-pdf-render.mjs` importa o `js/pdfkit.node.mjs` vizinho do `@react-pdf/renderer`).
 
 ## Segurança
 
