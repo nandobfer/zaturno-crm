@@ -96,6 +96,13 @@ describe("switchScheduleType", () => {
         expect(switchScheduleType({ type: "daily", time: "17:30" }, "interval")).toEqual({ type: "interval", minutes: 60 })
         expect(switchScheduleType({ type: "interval", minutes: 5 }, "daily")).toEqual({ type: "daily", time: "08:00" })
     })
+
+    it("preserva a janela de horário na troca de tipo; sem janela, a chave não aparece (ZC-64)", () => {
+        const window = { start: "08:00", end: "18:00" }
+        expect(switchScheduleType({ type: "interval", minutes: 120, window }, "daily")).toEqual({ type: "daily", time: "08:00", window })
+        expect(switchScheduleType({ type: "daily", time: "09:00", window }, "interval")).toEqual({ type: "interval", minutes: 60, window })
+        expect("window" in switchScheduleType({ type: "daily", time: "09:00" }, "weekly")).toBe(false)
+    })
 })
 
 describe("buildIntegrationPatch", () => {

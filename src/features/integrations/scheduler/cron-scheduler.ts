@@ -22,7 +22,7 @@ import {
 } from "@/lib/integrations/catalog"
 import { getIntegrationConfig, getInternalBaseUrl } from "@/lib/integrations/config"
 import { integrationDebug } from "@/lib/integrations/debug"
-import { nextRunAt, scheduleSignature, validateSchedule } from "@/lib/integrations/schedule"
+import { isOutsideWindow, nextRunAt, scheduleSignature, validateSchedule } from "@/lib/integrations/schedule"
 import { logger } from "@/lib/logger"
 
 /**
@@ -139,6 +139,20 @@ export async function rescheduleJobs(jobs: CronJobConfig[], now: Date = new Date
         }
         dbg.step(`Agendamento de "${job.label}" recalculado: próxima em ${next.toISOString()}`)
     }
+}
+
+/**
+ * Execução vencida fora da janela de horário (ZC-64: processo fora do ar, agendador religado ou tick atrasado): não
+ * executa, só adia `nextRunAt` para a próxima ocorrência dentro da janela. Mesmo filtro atômico do lease, e sem gravar
+ * `lastRunAt` nem status — adiar não é execução nem falha.
+ */
+async function deferOutsideWindow(job: CronJobConfig, now: Date): Promise<void> {
+    const next = nextRunAt(job.schedule, now)
+    const deferred = await CronJobState.updateOne(
+        { jobId: job.id, nextRunAt: { $lte: now }, $or: [{ lockedUntil: null }, { lockedUntil: { $lte: now } }] },
+        { $set: { nextRunAt: next } },
+    )
+    if (deferred.modifiedCount > 0) dbg.step(`"${job.label}" fora da janela: próxima em ${next.toISOString()}`)
 }
 
 async function claimJob(job: CronJobConfig, now: Date): Promise<boolean> {
@@ -262,6 +276,10 @@ export async function runSchedulerTick(now: Date = new Date()): Promise<TickResu
     for (const job of config.jobs) {
         if (!job.enabled || validateSchedule(job.schedule)) continue
         await syncJobState(job, now)
+        if (isOutsideWindow(job.schedule, now)) {
+            await deferOutsideWindow(job, now)
+            continue
+        }
         if (!(await claimJob(job, now))) continue
 
         executed.push(job.id)

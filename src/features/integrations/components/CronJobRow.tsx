@@ -1,14 +1,18 @@
 "use client"
 
 import type { ReactNode } from "react"
+import { AnimatePresence, motion } from "framer-motion"
 import { AlertCircle, CheckCircle2, Clock, Cog, Globe, Loader2, Play } from "lucide-react"
 import { Button, IconButton } from "@/components/zaturno/button"
+import { Lozenge } from "@/components/zaturno/lozenge"
 import { Switch } from "@/components/zaturno/switch"
 import { TextField } from "@/components/zaturno/text-field"
 import { Tooltip } from "@/components/zaturno/tooltip"
 import { cn } from "@/lib/zaturno/utils"
 import type { CronJobConfig } from "@/lib/integrations/catalog"
 import { formatLogTimestamp } from "@/lib/integrations/log-format"
+import { isOutsideWindowAt } from "@/lib/integrations/schedule"
+import { useBrasiliaNow } from "@/features/agenda/hooks/useBrasiliaNow"
 import type { CronJobStateDto } from "../types"
 import { ScheduleEditor } from "./ScheduleEditor"
 
@@ -50,6 +54,48 @@ function LastRun({ state }: { state: CronJobStateDto }) {
             Última: {formatDate(state.lastRunAt)}
             {state.lastDurationMs != null && ` · ${state.lastDurationMs} ms`}
         </span>
+    )
+}
+
+const badgeMotion = {
+    initial: { opacity: 0, scale: 0.9 },
+    animate: { opacity: 1, scale: 1 },
+    exit: { opacity: 0, scale: 0.9 },
+    transition: { duration: 0.15 },
+} as const
+
+/** Selo com dica: o wrapper focável recebe a dica (o selo em si não aceita foco). */
+function HintBadge({ label, hint, testId }: { label: string; hint: string; testId: string }) {
+    return (
+        <motion.span {...badgeMotion} className="inline-flex">
+            <Tooltip content={hint}>
+                <span tabIndex={0} className="inline-flex" data-testid={testId} aria-label={`${label}: ${hint}`}>
+                    <Lozenge>{label}</Lozenge>
+                </span>
+            </Tooltip>
+        </motion.span>
+    )
+}
+
+/**
+ * "Fora da janela" (ZC-64): rotina ligada, com janela, e o relógio de Brasília da tela fora dela. O relógio é `null`
+ * no servidor e na hidratação, então o selo só aparece depois da montagem.
+ */
+function OutsideWindowBadge({ job }: { job: CronJobConfig }) {
+    const now = useBrasiliaNow()
+    const outside = job.enabled && now !== null && isOutsideWindowAt(job.schedule, now.minutes)
+    const range = job.schedule.window
+    return (
+        <AnimatePresence initial={false}>
+            {outside && range && (
+                <HintBadge
+                    key="outside"
+                    label="Fora da janela"
+                    testId="cron-outside-window"
+                    hint={`Fora da janela (${range.start} às ${range.end}): a rotina volta a executar na próxima abertura.`}
+                />
+            )}
+        </AnimatePresence>
     )
 }
 
@@ -122,6 +168,10 @@ export function CronJobRow({ job, index = 0, onChange, state, disabled, runBlock
                     ) : (
                         <span className="break-words font-medium sm:truncate">{job.label}</span>
                     )}
+                    {job.kind === "internal" && (
+                        <HintBadge label="Rotina interna" testId="cron-internal" hint="Rotina do sistema: só pode ser ligada, desligada e agendada." />
+                    )}
+                    <OutsideWindowBadge job={job} />
                 </div>
                 <div className="flex shrink-0 items-center gap-2 max-sm:w-full max-sm:justify-end" data-testid="cron-job-actions">
                     <RunNowButton label={job.label} pending={running} blockReason={runBlockReason} onClick={onRun} />

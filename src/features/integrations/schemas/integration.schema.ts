@@ -10,12 +10,15 @@ import { isValidPusherUrl } from "@/lib/pusher/url"
 
 const TIME = z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, "Horário inválido (HH:mm)")
 
+/** Janela de horário opcional (ZC-64). A ordem e o encaixe com o horário são validados por `validateSchedule`. */
+const windowSchema = z.object({ start: TIME, end: TIME }).optional()
+
 export const scheduleSchema: z.ZodType<Schedule> = z
     .discriminatedUnion("type", [
-        z.object({ type: z.literal("interval"), minutes: z.number().int() }),
-        z.object({ type: z.literal("daily"), time: TIME }),
-        z.object({ type: z.literal("weekly"), days: z.array(z.number().int()), time: TIME }),
-        z.object({ type: z.literal("monthly"), day: z.number().int(), time: TIME }),
+        z.object({ type: z.literal("interval"), minutes: z.number().int(), window: windowSchema }),
+        z.object({ type: z.literal("daily"), time: TIME, window: windowSchema }),
+        z.object({ type: z.literal("weekly"), days: z.array(z.number().int()), time: TIME, window: windowSchema }),
+        z.object({ type: z.literal("monthly"), day: z.number().int(), time: TIME, window: windowSchema }),
     ])
     .superRefine((schedule, ctx) => {
         const error = validateSchedule(schedule)

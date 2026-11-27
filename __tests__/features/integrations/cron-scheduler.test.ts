@@ -113,6 +113,50 @@ describe('runSchedulerTick (issue #604)', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  describe('janela de horário (ZC-64)', () => {
+    const windowed: CronJobConfig = { ...httpJob, schedule: { type: 'interval', minutes: 120, window: { start: '08:00', end: '18:00' } } }
+    /** O adiamento: filtro por `nextRunAt` vencido, sem `scheduleSignature` (que é o recálculo do sync). */
+    const deferCall = () =>
+      mocks.updateOne.mock.calls.find(([filter, update]) => filter.nextRunAt && !filter.scheduleSignature && update.$set?.nextRunAt)
+
+    beforeEach(() => {
+      mocks.getIntegrationConfig.mockResolvedValue({ schedulerEnabled: true, jobs: [windowed], cronSecret: 's' })
+      mocks.findOneAndUpdate.mockResolvedValue({ jobId: 'cancel' })
+      fetchMock.mockResolvedValue(new Response('ok', { status: 200 }))
+    })
+
+    it('execução vencida fora da janela (ex.: processo voltou às 22:00) não roda: só adia para a abertura', async () => {
+      const now = new Date('2026-09-23T01:00:05.000Z') // 22:00:05 BRT de 22/09
+      const result = await runSchedulerTick(now)
+      expect(result.executed).toEqual([])
+      expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
+      expect(fetchMock).not.toHaveBeenCalled()
+      const [filter, update] = deferCall()!
+      expect(filter).toEqual({ jobId: 'cancel', nextRunAt: { $lte: now }, $or: [{ lockedUntil: null }, { lockedUntil: { $lte: now } }] })
+      // Só a próxima muda: 08:00 BRT de 23/09, sem lastRunAt nem status de falha.
+      expect(update.$set).toEqual({ nextRunAt: new Date('2026-09-23T11:00:00.000Z') })
+    })
+
+    it('tick atrasado logo depois do fim da janela (18:01) também não executa', async () => {
+      const result = await runSchedulerTick(new Date('2026-09-22T21:01:05.000Z'))
+      expect(result.executed).toEqual([])
+      expect(deferCall()).toBeTruthy()
+    })
+
+    it('dentro da janela (e no último minuto dela) executa normalmente', async () => {
+      const result = await runSchedulerTick(new Date('2026-09-22T21:00:05.000Z')) // 18:00:05 BRT
+      expect(result.executed).toEqual(['cancel'])
+      expect(deferCall()).toBeUndefined()
+    })
+
+    it('rotina sem janela segue igual, mesmo de madrugada', async () => {
+      mocks.getIntegrationConfig.mockResolvedValue({ schedulerEnabled: true, jobs: [{ ...httpJob, schedule: { type: 'interval', minutes: 120 } }], cronSecret: 's' })
+      const result = await runSchedulerTick(new Date('2026-09-23T06:00:05.000Z')) // 03:00:05 BRT
+      expect(result.executed).toEqual(['cancel'])
+      expect(deferCall()).toBeUndefined()
+    })
+  })
+
   it('agendamento editado recalcula o nextRunAt pela assinatura, sem upsert', async () => {
     mocks.getIntegrationConfig.mockResolvedValue({ schedulerEnabled: true, jobs: [httpJob], cronSecret: 's' })
     mocks.findOneAndUpdate.mockResolvedValue(null)
@@ -219,5 +263,21 @@ describe('rescheduleJobs', () => {
   it('ignora agendamento inválido', async () => {
     await rescheduleJobs([{ ...httpJob, schedule: { type: 'daily', time: '25:00' } }])
     expect(mocks.updateOne).not.toHaveBeenCalled()
+  })
+
+  it('com janela (ZC-64): a próxima cai dentro da janela e nunca no instante do salvamento', async () => {
+    const job: CronJobConfig = { ...httpJob, schedule: { type: 'interval', minutes: 120, window: { start: '08:00', end: '18:00' } } }
+    // Salvo às 19:30 BRT, logo depois da última execução do dia: nada roda agora, a próxima é 08:00 do dia seguinte.
+    const savedAt = new Date('2026-09-23T22:30:00.000Z')
+    await rescheduleJobs([job], savedAt)
+    const [, update] = mocks.updateOne.mock.calls[0]
+    expect(update.$set).toEqual({ scheduleSignature: 'interval:120|08:00-18:00', nextRunAt: new Date('2026-09-24T11:00:00.000Z') })
+    expect(update.$set.nextRunAt.getTime()).toBeGreaterThan(savedAt.getTime())
+  })
+
+  it('com janela, salvar exatamente numa hora da grade não repete a execução daquele instante', async () => {
+    const job: CronJobConfig = { ...httpJob, schedule: { type: 'interval', minutes: 120, window: { start: '08:00', end: '18:00' } } }
+    await rescheduleJobs([job], new Date('2026-09-23T13:00:00.000Z')) // 10:00 BRT
+    expect(mocks.updateOne.mock.calls[0][1].$set.nextRunAt).toEqual(new Date('2026-09-23T15:00:00.000Z')) // 12:00 BRT
   })
 })
