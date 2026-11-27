@@ -3,6 +3,7 @@
 import { FORM_GRID } from "@/components/crm/form-grid"
 import { LANDING_LIMITS } from "@/features/landing/constants"
 import { LandingAgentFields } from "./LandingAgentFields"
+import { LandingAgentsHighlightField } from "./LandingAgentsHighlightField"
 import { LandingFeaturesField } from "./LandingFeaturesField"
 import { LandingHighlightsField } from "./LandingHighlightsField"
 import { LandingSectionsField } from "./LandingSectionsField"
@@ -20,6 +21,8 @@ export function LandingTabFields({ form, tab, disabled }: { form: LandingFormApi
     switch (tab) {
         case "secoes":
             return <LandingSectionsField {...props} />
+        case "destaque":
+            return <LandingAgentsHighlightField {...props} />
         case "inicio":
             return (
                 <div className="flex flex-col gap-300">

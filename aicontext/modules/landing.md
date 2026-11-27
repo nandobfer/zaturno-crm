@@ -189,6 +189,47 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
 - **Pendente** de conferência à vista (320 a 1920 px, Safari e Firefox) e de checar se alguma empresa já usa um dos
   4 slugs (o banco não estava acessível no ambiente da implementação).
 
+## Destaque do botão "Agentes" (ZC-61, issue #130)
+
+- **O quê**: um realce animado no botão "Agentes" do topo de **todas as páginas públicas** (`/` e `/agente-*`, o mesmo
+  `LandingShell`), chamando para as páginas dos agentes. Só decoração: não escurece a tela nem bloqueia clique,
+  teclado, foco ou rolagem; o botão, o nome acessível, o `aria-expanded`, o Esc e o clique fora são os de sempre.
+- **Configuração** (bloco `destaqueAgentes` do conteúdo versionado, `agents-highlight-schema.ts`; aba **"Destaque do
+  topo"** do editor, `/administracao/integracoes/landing/destaque`):
+
+  | Campo | Na tela | Valores | Fábrica |
+  |---|---|---|---|
+  | `ativo` | Destacar o botão Agentes | sim/não | **ligado** (pedido do dono) |
+  | `efeito` | Efeito | `aura` (brilho atrás) · `anel` (contorno que sai e some) · `brilho` (reflexo que atravessa) · `sublinhado` | `aura` |
+  | `intensidade` | Intensidade | `sutil` · `media` · `forte` | `media` |
+  | `cor` | Cor | `neon` (`--zaturno-destaque`) · `marca` · `descoberta` (roxo) · `informacao` (azul) · `sucesso` (verde), só tokens do DS | `neon` |
+  | `ritmo` | Velocidade | `lento` 3,2 s · `normal` 2,2 s · `rapido` 1,4 s por ciclo | `normal` |
+  | `atrasoSegundos` | Começa depois de (segundos) | inteiro 0–10 | 1 |
+  | `repeticao` + `pulsos` | Quantas vezes / Número de vezes | `chamada` (1–10 vezes e para) ou `continua` (sem parar) | `chamada`, 3 |
+  | `aposAbrir` | Depois que o visitante abrir o menu | `continua` · `pagina` (para nesta página) · `sessao` (`sessionStorage`) · `sempre` (`localStorage`) | `sessao` |
+  | `celular` | Também no celular | sim/não | ligado |
+
+- **Versões**: na publicação (editor, API e MCP) o bloco é obrigatório e completo, sem `default` no JSON Schema; a
+  leitura do gravado (`storedLandingContentSchema`) completa uma versão anterior à ZC-61 com o de fábrica — a vigente
+  passa a destacar sem republicar. Auditoria da publicação com `destaqueAgentes: { ativo, efeito }`.
+- **Regras fixas (sem campo)**: com movimento reduzido não há animação, só o realce parado na opacidade de repouso da
+  intensidade; hover ou foco no botão esmaece o realce (o hover do botão assume) e ele volta ao sair; com o menu aberto
+  o realce some; aba escondida (`visibilitychange`) para a animação. No fim das chamadas o botão volta ao normal.
+- **"Já vi"**: chave única `zaturno:landing:agentes-destaque-visto` em todas as páginas, lida só no navegador
+  (`useSyncExternalStore`, `null` no servidor: o mesmo HTML no servidor e no cliente, a camada nasce depois);
+  armazenamento bloqueado conta como "não viu".
+- **Celular**: o "Agentes" fica no menu fechado, então o realce é um ponto pulsante no botão do menu (some ao abrir o
+  menu, que conta como abrir para o "já vi") e um ponto parado no título "Agentes" do menu aberto.
+- **Código**: regras puras em `utils/agents-highlight.ts` (tabelas de cor, intensidade e ritmo, `agentsHighlightParams`,
+  "já vi"), estado em `hooks/useAgentsHighlight.ts` (compartilhado entre o topo e o botão do menu no `LandingHeader`),
+  camadas em `components/AgentsHighlight.tsx` (`AgentsHighlight` envolve o botão; `AgentsHighlightDot`). Desligado,
+  o botão não ganha envoltório. Prévia ao vivo no editor (`LandingAgentsHighlightPreview`, clima escuro, sem "já vi",
+  com "Repetir a chamada"); o resumo da versão mostra "Destaque do topo: …".
+- **Desempenho**: só `opacity` e `transform` num elemento (desfoque fixo, sem `box-shadow`/`background-position`
+  animados); padrão "Algumas vezes e para". **Pendente** de medição no painel Performance do Chrome com o destaque
+  ligado e desligado, junto do fundo de partículas, e da conferência à vista dos quatro efeitos (o ambiente da
+  implementação não tinha navegador).
+
 ## `/termos` e `/privacidade`
 
 `PublicLegalPage` (`src/features/legal/components/`), públicas, na largura toda com o respiro lateral `PAGE_GUTTER_X`: logo (volta para `/`), título, "Versão N, publicada em
@@ -214,4 +255,4 @@ entre os dois documentos e para a página inicial. Os textos vêm da integraçã
 
 ## Abas com caminho próprio (ZC-27)
 
-As partes da página (**Seções, Início, Recursos, Como funciona, Planos, Convite final, Rodapé, Botões, Buscadores**) ficam no caminho (`/administracao/integracoes/landing/<parte>`, ZC-27), com o endereço antigo `?aba=` redirecionando; com erro de formulário, a parte com erro é a que abre. Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).
+As partes da página (**Seções, Destaque do topo (ZC-61), Início, Recursos, Como funciona, Planos, Convite final, Rodapé, Botões, Buscadores**) ficam no caminho (`/administracao/integracoes/landing/<parte>`, ZC-27), com o endereço antigo `?aba=` redirecionando; com erro de formulário, a parte com erro é a que abre. Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).

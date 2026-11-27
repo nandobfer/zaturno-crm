@@ -185,6 +185,51 @@ describe('páginas dos agentes (ZC-58)', () => {
   })
 })
 
+describe('destaque do botão Agentes (ZC-61)', () => {
+  const previewLayer = () => within(screen.getByTestId('landing-highlight-preview')).getByRole('group', { name: 'Prévia do botão Agentes' }).querySelector('[data-agents-highlight]')
+
+  it('aba própria no caminho; a prévia reage ao efeito escolhido e a escolha entra na versão publicada', async () => {
+    tabRouter.reset('/administracao/integracoes/landing/destaque')
+    render(<LandingPageCard />)
+    expect(screen.getByRole('tab', { name: 'Destaque do topo' })).toBeTruthy()
+    await waitFor(() => expect(previewLayer()?.getAttribute('data-agents-highlight')).toBe('aura'))
+    // O mock do framer-motion pede movimento reduzido: a prévia mostra o realce parado e avisa.
+    expect(screen.getByText(/pede movimento reduzido/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('radio', { name: 'Anel' }))
+    await waitFor(() => expect(previewLayer()?.getAttribute('data-agents-highlight')).toBe('anel'))
+    fireEvent.click(screen.getByRole('radio', { name: 'Sem parar' }))
+    await waitFor(() => expect(document.getElementById('landing-destaque-pulsos')).toBeNull())
+    fireEvent.click(screen.getByRole('radio', { name: 'Roxo' }))
+    const sent = await confirmPublish()
+    expect(sent.conteudo.destaqueAgentes).toEqual({ ...content.destaqueAgentes, efeito: 'anel', repeticao: 'continua', cor: 'descoberta' })
+  })
+
+  it('desligar: a prévia volta ao botão de sempre, os campos ficam desabilitados e o desligado é publicado', async () => {
+    tabRouter.reset('/administracao/integracoes/landing/destaque')
+    render(<LandingPageCard />)
+    fireEvent.click(screen.getByRole('switch', { name: /Destacar o botão Agentes/ }))
+    await waitFor(() => expect(previewLayer()).toBeNull())
+    expect(screen.getByText('Desligado: o botão fica como sempre foi.')).toBeTruthy()
+    expect((screen.getByRole('radio', { name: 'Aura' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((document.getElementById('landing-destaque-atrasoSegundos') as HTMLInputElement).disabled).toBe(true)
+    expect((await confirmPublish()).conteudo.destaqueAgentes.ativo).toBe(false)
+  })
+
+  it('número de vezes fora do limite é recusado com mensagem; o erro do bloco aponta a aba Destaque do topo', async () => {
+    tabRouter.reset('/administracao/integracoes/landing/destaque')
+    render(<LandingPageCard />)
+    fireEvent.change(document.getElementById('landing-destaque-pulsos')!, { target: { value: '11' } })
+    expect(await screen.findByText('Use de 1 a 10 vezes')).toBeTruthy()
+    expect(landingErrorTabs({ conteudo: { destaqueAgentes: { pulsos: { type: 'too_big' } } } } as never)).toEqual(['destaque'])
+  })
+
+  it('o resumo da versão mostra o destaque', () => {
+    mocks.perms = new Set(['integrations.landing.view'])
+    render(<LandingPageCard />)
+    expect(screen.getByTestId('landing-version-preview').textContent).toContain('Destaque do topo: Aura, média, neon, 3 vezes, também no celular')
+  })
+})
+
 describe('partes da página no caminho (ZC-27)', () => {
   it('trocar de parte muda o caminho; o endereço antigo ?aba= redireciona', async () => {
     mocks.perms = new Set(['integrations.landing.view', 'integrations.landing.edit'])

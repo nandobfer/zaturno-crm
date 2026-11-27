@@ -126,6 +126,31 @@ describe('páginas dos agentes (ZC-58)', () => {
   })
 })
 
+describe('destaque do botão Agentes (ZC-61)', () => {
+  /** Versão publicada antes da ZC-61 (como a 23 vigente): sem o bloco `destaqueAgentes` e com a rede desligada. */
+  const legacy = () => {
+    const { destaqueAgentes: _destaque, ...rest } = { ...withInvite('Convite 23'), particulas: { redeNoInicio: false } }
+    return rest
+  }
+
+  it('versão anterior ao destaque: mantém o conteúdo dela e recebe o destaque de fábrica (ligado), sem aviso', async () => {
+    mocks.latest.mockResolvedValue(record(23, legacy()))
+    const result = await getPublicLandingContent()
+    expect(result.convite.titulo).toBe('Convite 23')
+    expect(result.particulas.redeNoInicio).toBe(false)
+    expect(result.destaqueAgentes).toEqual(content.destaqueAgentes)
+    expect(result.destaqueAgentes.ativo).toBe(true)
+    expect(mocks.warn).not.toHaveBeenCalled()
+  })
+
+  it('publicar só com o destaque desligado gera versão nova e audita o destaque', async () => {
+    mocks.latest.mockResolvedValue(record(23, legacy()))
+    const off = { ...withInvite('Convite 23'), particulas: { redeNoInicio: false }, destaqueAgentes: { ...content.destaqueAgentes, ativo: false } }
+    await expect(publishLandingVersion({ conteudo: off, notas: '' }, actor)).resolves.toEqual({ versao: 24 })
+    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ depois: expect.objectContaining({ destaqueAgentes: { ativo: false, efeito: 'aura' } }) }))
+  })
+})
+
 describe('histórico', () => {
   it('vigente (a maior) com o conteúdo e o nome de quem publicou; histórico só com o resumo', async () => {
     mocks.list.mockResolvedValue([record(2), record(1)])

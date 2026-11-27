@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { agentPagesSchema, storedAgentPagesSchema } from "./agent-pages-schema"
+import { agentsHighlightSchema, storedAgentsHighlightSchema } from "./agents-highlight-schema"
 import { LANDING_LIMITS, LANDING_SECTION_IDS } from "./constants"
 import { highlightsField, iconField, itemId, range, text } from "./schema-helpers"
 
@@ -84,12 +85,18 @@ export const landingContentSchema = z.strictObject({
     ...contentShape,
     /** Páginas dos agentes (ZC-58), com o menu "Agentes": obrigatórias na publicação. */
     agentes: agentPagesSchema,
+    /** Destaque animado do botão "Agentes" do topo (ZC-61): obrigatório na publicação. */
+    destaqueAgentes: agentsHighlightSchema,
 })
 
-/** Leitura de uma versão gravada: sem `agentes` (ou sem uma página), vale o de fábrica. Nunca na entrada. */
+/**
+ * Leitura de uma versão gravada: sem `agentes` (ou sem uma página) ou sem `destaqueAgentes`, vale o de fábrica. Nunca
+ * na entrada.
+ */
 export const storedLandingContentSchema = z.strictObject({
     ...contentShape,
     agentes: storedAgentPagesSchema,
+    destaqueAgentes: storedAgentsHighlightSchema,
 })
 
 export type LandingContent = z.output<typeof landingContentSchema>

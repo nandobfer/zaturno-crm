@@ -43,7 +43,7 @@ export function LandingShell({ signedIn, ctas, nav, agents, content, testId = "l
             <HeroBackdrop />
             {/* Fundo único da página inteira (ZC-13): fixo na janela, atrás do topo, do conteúdo e do rodapé. */}
             <LandingParticles id="landing-background-particles" variant="dust" layer="page" />
-            <LandingHeader ctas={ctas} nav={nav} agents={agents} />
+            <LandingHeader ctas={ctas} nav={nav} agents={agents} highlight={content.destaqueAgentes} />
             <main className="relative">{children}</main>
             <LandingFooter signedIn={signedIn} tagline={content.rodape.frase} signInLabel={content.botoes.entrar} agents={agents} />
         </div>

@@ -9,6 +9,9 @@ import { cn } from "@/lib/utils"
 import type { LandingNavItem } from "../utils/landing-sections"
 import type { LandingCtas } from "../utils/landing-cta"
 import type { LandingAgentsNav } from "../utils/agent-nav"
+import type { AgentsHighlightConfig } from "../agents-highlight-schema"
+import { useAgentsHighlight } from "../hooks/useAgentsHighlight"
+import { AgentsHighlightDot } from "./AgentsHighlight"
 import { LandingAgentsMenu, LandingAgentsMobileList } from "./LandingAgentsMenu"
 import { LandingCtaButtons } from "./LandingCtaButtons"
 import { LANDING_CONTAINER } from "./landing-layout"
@@ -20,10 +23,13 @@ import { LANDING_CONTAINER } from "./landing-layout"
 /** Altura máxima do menu do celular: a janela menos a barra do topo (`h-800`) e a área segura de cima. */
 export const MOBILE_MENU_MAX_HEIGHT = "calc(100dvh - var(--spacing-800) - env(safe-area-inset-top, 0px))"
 
-export function LandingHeader({ ctas, nav, agents }: { ctas: LandingCtas; nav: LandingNavItem[]; agents: LandingAgentsNav }) {
+export function LandingHeader({ ctas, nav, agents, highlight: highlightConfig }: { ctas: LandingCtas; nav: LandingNavItem[]; agents: LandingAgentsNav; highlight: AgentsHighlightConfig }) {
     const { scrollY } = useScroll()
     const [scrolled, setScrolled] = useState(false)
     const [open, setOpen] = useState(false)
+    // Destaque do botão "Agentes" (ZC-61): o mesmo estado no topo do computador e no botão do menu do celular.
+    const highlight = useAgentsHighlight(highlightConfig)
+    const mobileDot = highlightConfig.ativo && highlightConfig.celular
     useMotionValueEvent(scrollY, "change", (value) => setScrolled(value > 8))
     const close = () => setOpen(false)
 
@@ -44,19 +50,23 @@ export function LandingHeader({ ctas, nav, agents }: { ctas: LandingCtas; nav: L
                             {item.label}
                         </a>
                     ))}
-                    <LandingAgentsMenu nav={agents} />
+                    <LandingAgentsMenu nav={agents} highlight={highlight} />
                 </nav>
                 <LandingCtaButtons ctas={ctas} size="md" className="hidden md:flex" />
                 {/* Botão do DS sem a dica (Tooltip): o nome já está no rótulo e a dica divergia na hidratação desta página. */}
                 <button
                     type="button"
-                    className={cn(buttonVariants({ appearance: "subtle", size: "md", iconOnly: true }), "md:hidden")}
+                    className={cn(buttonVariants({ appearance: "subtle", size: "md", iconOnly: true }), "md:hidden", mobileDot && "relative")}
                     aria-label={open ? "Fechar menu" : "Abrir menu"}
                     aria-expanded={open}
                     aria-controls="landing-mobile-menu"
-                    onClick={() => setOpen((value) => !value)}
+                    onClick={() => {
+                        if (!open && mobileDot) highlight.onOpened()
+                        setOpen(!open)
+                    }}
                 >
                     {open ? <X aria-hidden className="size-icon-sm" /> : <Menu aria-hidden className="size-icon-sm" />}
+                    <AgentsHighlightDot state={highlight} open={open} />
                 </button>
             </div>
             <AnimatePresence initial={false}>
@@ -79,7 +89,7 @@ export function LandingHeader({ ctas, nav, agents }: { ctas: LandingCtas; nav: L
                                     </a>
                                 ))}
                             </nav>
-                            <LandingAgentsMobileList nav={agents} onNavigate={close} />
+                            <LandingAgentsMobileList nav={agents} onNavigate={close} highlight={highlight} />
                             <LandingCtaButtons ctas={ctas} stack onNavigate={close} />
                         </div>
                     </motion.div>
