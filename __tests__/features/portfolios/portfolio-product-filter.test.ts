@@ -44,6 +44,7 @@ vi.mock('@/features/purchase-history/services/purchase-history-service', () => (
 
 import { listPortfoliosClientIds, listPortfoliosClients } from '@/features/portfolios/services/portfolio-clients-service'
 import { portfoliosClientsQuerySchema } from '@/features/portfolios/schemas'
+import { toolJsonSchema } from '@/features/mcp/tool-json-schema'
 import { GET } from '@/app/api/[slug]/portfolios/clients/route'
 import { AuthorizationError } from '@/lib/auth/errors'
 
@@ -108,6 +109,13 @@ describe('tela Carteiras: filtro "Comprou o produto"', () => {
     expect(query({ produtos: [PNEU] }).meses).toBe(12)
     expect(portfoliosClientsQuerySchema.safeParse({ meses: '5' }).success).toBe(false)
     expect(portfoliosClientsQuerySchema.safeParse({ produtos: Array.from({ length: 51 }, () => PNEU) }).success).toBe(false)
+  })
+
+  it('o schema das ferramentas mostra os períodos aceitos e o padrão; a mensagem de erro lista os valores (ZC-60)', () => {
+    const schema = toolJsonSchema(portfoliosClientsQuerySchema) as { properties: { meses: { enum?: number[]; default?: number } } }
+    expect(schema.properties.meses.enum).toEqual([3, 6, 12, 24])
+    expect(schema.properties.meses.default).toBe(12)
+    expect(portfoliosClientsQuerySchema.safeParse({ meses: '5' }).error?.issues[0].message).toBe('Período inválido: use 3, 6, 12, 24 meses')
   })
 
   it('rota: 404 para slug inexistente/sem acesso; com acesso, lê produtos e meses da query', async () => {

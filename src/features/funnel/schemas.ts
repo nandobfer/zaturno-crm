@@ -6,11 +6,29 @@ import { MAX_FUNNEL_COLUMNS } from "./board"
 import { UNCLOSED_PERIOD_SHORTCUTS, UNCLOSED_PRODUCTS_MAX, UNCLOSED_REASONS, UNCLOSED_SITUATIONS } from "@/features/unclosed-quotes/constants"
 import { unclosedQuoteFilterSchema } from "@/features/unclosed-quotes/schemas"
 import { UNCLOSED_PERIOD_BETWEEN, unclosedFilterFromParams, type UnclosedParamKey, type UnclosedParams } from "@/features/unclosed-quotes/utils/unclosed-params"
-import { IDLE_BUCKETS, MAX_TABLE_LEADS, parseTableSort, QUOTE_FILTERS, TABLE_PAGE_SIZES, WINDOW_FILTERS } from "./utils/lead-table"
+import {
+    DEFAULT_TABLE_PAGE_SIZE,
+    IDLE_BUCKETS,
+    MAX_TABLE_LEADS,
+    parseTableSort,
+    QUOTE_FILTERS,
+    snapTablePageSize,
+    TABLE_PAGE_SIZES,
+    TABLE_SORT_HELP,
+    WINDOW_FILTERS,
+} from "./utils/lead-table"
 
 /** Schemas do funil e das cotações (API e formulários). */
 
 const objectId = z.string().regex(/^[a-f0-9]{24}$/i, "Identificador inválido")
+
+/** Ordenação por coluna da Lista (`coluna:asc|desc`); o formato aceito aparece na descrição e na mensagem de erro. */
+const tableSortSchema = z
+    .string()
+    .max(80)
+    .optional()
+    .refine((value) => !value || parseTableSort(value) !== null, `Ordenação inválida. ${TABLE_SORT_HELP}`)
+    .describe(`Ordenação por coluna. ${TABLE_SORT_HELP}`)
 
 export const leadListQuerySchema = z.object({
     busca: z.string().trim().max(120).optional(),
@@ -43,11 +61,7 @@ const tableFilterFields = {
     ncProduto: z.array(objectId).max(UNCLOSED_PRODUCTS_MAX).optional(),
     ncValorDe: z.coerce.number().min(0).max(1_000_000_000_000).optional(),
     ncValorAte: z.coerce.number().min(0).max(1_000_000_000_000).optional(),
-    ordem: z
-        .string()
-        .max(80)
-        .optional()
-        .refine((value) => !value || parseTableSort(value) !== null, "Ordenação inválida"),
+    ordem: tableSortSchema,
     campos: z.array(z.string().max(60)).max(50).optional(),
 }
 
@@ -76,11 +90,17 @@ export const leadTableQuerySchema = leadTableFiltersShape
         /** A coluna "Cotação não fechada" está visível: só então a página carrega as cotações. */
         ncColuna: z.literal("1").optional(),
         pagina: z.coerce.number().int().min(1).max(10_000).default(1),
+        /** 25, 50 ou 100; outro número é ajustado ao tamanho válido mais próximo (o assistente/MCP vê a lista no `enum`). */
         porPagina: z.coerce
             .number()
             .int()
-            .refine((value) => (TABLE_PAGE_SIZES as readonly number[]).includes(value), "Itens por página inválido")
-            .default(50),
+            .transform(snapTablePageSize)
+            // Depois do `transform`, o Zod não leva o `default` ao JSON Schema de entrada: o padrão vai na descrição.
+            .meta({
+                enum: [...TABLE_PAGE_SIZES],
+                description: `Itens por página: ${TABLE_PAGE_SIZES.join(", ")} (padrão ${DEFAULT_TABLE_PAGE_SIZE}; outro valor é ajustado ao mais próximo)`,
+            })
+            .default(DEFAULT_TABLE_PAGE_SIZE),
     })
     .superRefine(refineUnclosedParams)
 export type LeadTableQuery = z.infer<typeof leadTableQuerySchema>
@@ -114,11 +134,7 @@ export const bulkPreviewSchema = z.object({ selecao: leadSelectionSchema })
 
 export const leadExportSchema = z.object({
     selecao: leadSelectionSchema,
-    ordem: z
-        .string()
-        .max(80)
-        .optional()
-        .refine((value) => !value || parseTableSort(value) !== null, "Ordenação inválida"),
+    ordem: tableSortSchema,
     colunas: z.array(z.string().max(80)).min(1, "Escolha ao menos uma coluna").max(80),
 })
 export type LeadExportInput = z.infer<typeof leadExportSchema>

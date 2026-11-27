@@ -48,6 +48,11 @@ export const TABLE_PAGE_SIZES = [25, 50, 100] as const
 export type TablePageSize = (typeof TABLE_PAGE_SIZES)[number]
 export const DEFAULT_TABLE_PAGE_SIZE: TablePageSize = 50
 
+/** Tamanho de página válido mais próximo do pedido (empate fica com o menor): valor fora da lista não vira erro. */
+export function snapTablePageSize(value: number): TablePageSize {
+    return TABLE_PAGE_SIZES.reduce<TablePageSize>((best, size) => (Math.abs(size - value) < Math.abs(best - value) ? size : best), TABLE_PAGE_SIZES[0])
+}
+
 /** Teto de leads que a lista ordena e que uma ação em lote processa de uma vez. */
 export const MAX_TABLE_LEADS = 10_000
 
@@ -158,6 +163,9 @@ export function parseTableSort(raw: string | null | undefined): TableSort | null
     if (!isSortableColumn(coluna) || (direcao !== "asc" && direcao !== "desc")) return null
     return { coluna, direcao }
 }
+
+/** Formato aceito em `ordem`, gerado das colunas ordenáveis (descrição do schema e mensagem de erro). */
+export const TABLE_SORT_HELP = `Use coluna:asc ou coluna:desc. Colunas: ${SORTABLE_COLUMNS.join(", ")}; campo personalizado: campo:{chave}. Vazio = ordem do funil.`
 
 export const serializeTableSort = (sort: TableSort | null): string => (sort ? `${sort.coluna}:${sort.direcao}` : "")
 

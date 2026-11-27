@@ -269,7 +269,12 @@ nativa, que estourava o limite do builder e fazia swap (ou OOM kill). O Webpack 
   Node ficam **dentro** de `if (process.env.NEXT_RUNTIME === "nodejs") { ... }`. Um `return`
   antecipado faz o build falhar com `Can't resolve 'child_process'`/`'fs'`/`'stream'`;
 - os avisos do `jose` (via next-auth) sobre `CompressionStream` no Edge Runtime são esperados;
-- configuração de bundler vai na chave `webpack` do `next.config.ts`, não em `turbopack`.
+- configuração de bundler vai na chave `webpack` do `next.config.ts`, não em `turbopack`;
+- o rastreamento do Webpack não segue arquivos carregados por `createRequire` ou caminho dinâmico em pacotes de
+  `serverExternalPackages`. As fontes padrão do pdfkit (`standard-fonts/*.cjs`) ficaram fora do standalone e nenhum
+  PDF era gerado (ZC-60). Arquivos assim entram em `outputFileTracingIncludes` (as do pdfkit pelas rotas de
+  `PDF_ROUTES`), e o runner do `Dockerfile` gera um PDF de verificação (`scripts/check-pdf-render.mjs`) para a
+  imagem não sair sem elas.
 
 ## Segurança
 

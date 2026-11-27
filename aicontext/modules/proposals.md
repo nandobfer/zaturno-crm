@@ -15,7 +15,7 @@ comportamento implementado.
 | Modelos (Mongo) | `src/lib/db/models/ProposalTemplate.ts` (coleção `proposal_templates`), `Proposal.ts` (`proposals`), `Counter.ts` (`counters`, numeração) |
 | Regras | `src/features/proposals/services/{proposal-template-access,proposal-template-service,proposal-service,proposal-send-service,proposal-revalidation,proposal-dto}.ts` |
 | Estado e ações (puros) | `src/features/proposals/utils/{proposal-state,proposal-actions,proposal-text,send-draft}.ts` |
-| PDF | `src/features/proposals/pdf/{ProposalDocument.tsx,render-proposal-pdf.ts}` (`@react-pdf/renderer`, só servidor; `serverExternalPackages` no `next.config.ts`) |
+| PDF | `src/features/proposals/pdf/{ProposalDocument.tsx,render-proposal-pdf.ts}` (`@react-pdf/renderer`, só servidor; `serverExternalPackages` no `next.config.ts`; as rotas de proposta e de cotação estão em `PDF_ROUTES`, que leva as fontes do pdfkit ao standalone, ver `reports.md`) |
 | Schemas | `src/features/proposals/schemas.ts` (API e formulários) |
 | UI da ficha | `src/features/proposals/components/{ProposalsSection,ProposalRow,ProposalBadges,ProposalPreview,RevalidationDialog}.tsx`, `wizard/*`, `send/*` |
 | UI das Configurações | `src/features/proposals/components/settings/*` |

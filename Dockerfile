@@ -73,6 +73,9 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 # Documentação do app lida pelas ferramentas de documentação do MCP do Zaturno (list_app_docs/read_app_doc/search_app_docs).
 COPY --from=builder --chown=nextjs:nodejs /app/aicontext ./aicontext
 COPY --from=builder /app/scripts/check-mongo-topology.mjs ./scripts/check-mongo-topology.mjs
+# PDFs (ZC-60): as fontes do pdfkit vêm por createRequire, fora do rastreamento do Webpack; sem elas a imagem não sai.
+COPY --from=builder /app/scripts/check-pdf-render.mjs ./scripts/check-pdf-render.mjs
+RUN node scripts/check-pdf-render.mjs
 
 USER nextjs
 
