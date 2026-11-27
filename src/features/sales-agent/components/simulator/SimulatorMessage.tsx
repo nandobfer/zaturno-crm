@@ -9,7 +9,7 @@ import { SIMULATED_QUOTE_FILE } from "../../constants"
 
 export type SimulatorLine =
     /** `documentos`: documentos da base de conhecimento consultados na resposta (só no Simulador). */
-    | { id: string; tipo: "texto"; autor: "cliente" | "agente"; texto: string; documentos?: string[] }
+    | { id: string; tipo: "texto"; autor: "cliente" | "agente"; texto: string; documentos?: string[]; naoSuportada?: boolean }
     /** Cotação que o agente enviaria em PDF: no simulador, o cartão do documento abre a prévia. */
     | { id: string; tipo: "cotacao"; autor: "agente"; texto: string; documento: QuotePreviewDto }
 
@@ -29,7 +29,7 @@ export function SimulatorMessage({ line, onOpenQuote }: { line: SimulatorLine; o
                 </span>
             ) : (
                 <span className="flex max-w-[80%] flex-col gap-1">
-                    <span className={cn("whitespace-pre-wrap rounded-lg px-3 py-2 text-sm shadow-sm", client ? "bg-primary text-primary-foreground" : "bg-card")}>{line.texto}</span>
+                    <span className={cn("whitespace-pre-wrap rounded-lg px-3 py-2 text-sm shadow-sm", client ? "bg-primary text-primary-foreground" : "bg-card", line.naoSuportada && "italic opacity-80")}>{line.texto}</span>
                     {line.documentos && line.documentos.length > 0 && (
                         <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }} className="flex items-center gap-1 text-[11px] text-muted-foreground">
                             <BookOpen className="h-3 w-3 shrink-0" aria-hidden /> Consultou: {line.documentos.join(", ")}

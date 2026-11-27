@@ -16,6 +16,7 @@ import { ProviderModelCard } from "../ProviderModelCard"
 import { AgentMemoryUniverseCard } from "@/features/engramind/components/AgentMemoryUniverseCard"
 import { useFeatureForm } from "../useFeatureForm"
 import { JevDecisionCard } from "./JevDecisionCard"
+import { RobotCheckCard } from "./RobotCheckCard"
 import { SALES_AGENT_NAME } from "@/features/sales-agent/constants"
 
 const GLOBAL_SCOPE = { area: "admin", scope: { kind: "vendedor" } } as const
@@ -57,6 +58,8 @@ export function SalesAgentFeatureTab({ onDirtyChange, readOnly }: { onDirtyChang
             <ProviderModelCard value={modelValue} onChange={setModel} providers={providers} errors={modelErrors} requireTools readOnly={readOnly} />
 
             <JevDecisionCard form={form} providers={providers} readOnly={readOnly} />
+
+            <RobotCheckCard form={form} providers={providers} readOnly={readOnly} />
 
             <Card
                 title="Fluxo e instruções"

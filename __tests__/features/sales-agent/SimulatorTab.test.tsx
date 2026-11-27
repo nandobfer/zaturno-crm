@@ -73,3 +73,17 @@ describe('Simulador — cotação na conversa', () => {
     expect(screen.getByRole('list', { name: 'Conversa simulada' }).querySelectorAll('li')).toHaveLength(2)
   })
 })
+
+describe('Simulador — mensagem de botão ou lista (ZC-69, D5)', () => {
+  it('a ação envia uma mensagem do tipo não suportado, que não vai ao histórico seguinte', async () => {
+    mocks.mutateAsync.mockResolvedValue({ ...response(null), mensagens: [] })
+    render(<SimulatorTab config={DEFAULT_SALES_AGENT_CONFIG} aiAvailable aiReason={null} />)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Simular mensagem de botão ou lista' }))
+    })
+    expect(mocks.mutateAsync.mock.calls[0]![0]).toMatchObject({ tipo: 'nao_suportada', mensagem: '' })
+    expect(screen.getByText('[Mensagem de botão ou lista]')).toBeTruthy()
+    await send('oi')
+    expect(mocks.mutateAsync.mock.calls[1]![0]).toMatchObject({ tipo: 'texto', mensagem: 'oi', historico: [] })
+  })
+})

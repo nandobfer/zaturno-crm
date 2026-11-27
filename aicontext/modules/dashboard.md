@@ -203,7 +203,10 @@ atendimento, `EmptyState` "Nenhum atendimento no período" com "Limpar filtros" 
    zerava o funil antes de "Convertidos". O funil não é configurável.
 3. Evolução (`LinesChart`): atendimentos, passagens (data da passagem) e conversões (data do aceite);
    por dia até 31 dias, por semana acima.
-4. Motivos de passagem (barras, do maior para o menor) e Destino (rosca Vendedor × Bolsão).
+4. Motivos de passagem (barras, do maior para o menor) e Destino (rosca Vendedor × Bolsão). Abaixo, **Mensagens de robô
+   ignoradas** (ZC-69): total animado e por motivo, contado das pílulas `agente_robo` do período, no mesmo escopo de
+   filial e carteira dos atendimentos (`DTO.robo`); motivo, destino, cotação, segmento e grupo não se aplicam e, com filtro
+   de campanha, o total é zero.
 5. Por segmento (atendimentos, % com cotação, conversão) e Jogadas (oferecidas = aceitas + recusadas,
    aceitas, % de aceite).
 6. Com jogadas × Controle (% com cotação, conversão, % de atendimentos com jogada aceita) — só

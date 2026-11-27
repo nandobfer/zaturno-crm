@@ -22,7 +22,10 @@ import {
     DEFAULT_CLASSIFICADOR_WEIGHTS_INSTRUCTIONS,
     DEFAULT_KNOWLEDGE_READING_INSTRUCTIONS,
     DEFAULT_SALES_AGENT_INSTRUCTIONS,
+    DEFAULT_ROBOT_INSTRUCTIONS,
     DEFAULT_SUMMARY_INSTRUCTIONS,
+    ROBOT_CHECK_SOURCES,
+    ROBOT_INSTRUCTIONS_MAX,
     SALES_AGENT_GROUPING_DEFAULT,
     SALES_AGENT_MESSAGE_MAX_DEFAULT,
     SALES_AGENT_TIMEOUT_DEFAULT,
@@ -167,6 +170,28 @@ export type JevDecisionSettings = z.infer<typeof jevDecisionSchema>
 
 export const DEFAULT_JEV_DECISION: JevDecisionSettings = { enabled: false, model: null, fallbacks: [] }
 
+/**
+ * Pergunta "é robô?" do Agente Atendente (ZC-69): quem confere e a instrução. `jev` usa o modelo e as reservas do card
+ * "Decisões com o JEV" (padrão, D6 em 27/11/2026); `agente` usa o provedor do agente; `provedor` exige provedor e modelo.
+ */
+export const robotCheckSchema = z
+    .object({
+        fonte: z.enum(ROBOT_CHECK_SOURCES),
+        provider: z.enum(AI_TEXT_PROVIDER_IDS, { error: "Escolha um provedor que gere texto" }).nullable(),
+        model: z.string().trim().max(200).nullable(),
+        variant: z.string().trim().max(50).nullable(),
+        instructions: z.string().trim().min(1, "Informe a instrução").max(ROBOT_INSTRUCTIONS_MAX, "Até 2.000 caracteres"),
+    })
+    .superRefine((value, ctx) => {
+        if (value.fonte !== "provedor") return
+        if (!value.provider) ctx.addIssue({ code: "custom", path: ["provider"], message: "Selecione o provedor" })
+        if (!value.model) ctx.addIssue({ code: "custom", path: ["model"], message: "Selecione o modelo" })
+    })
+
+export type RobotCheckSettings = z.infer<typeof robotCheckSchema>
+
+export const DEFAULT_ROBOT_CHECK: RobotCheckSettings = { fonte: "jev", provider: null, model: null, variant: null, instructions: DEFAULT_ROBOT_INSTRUCTIONS }
+
 /** Uso "Agente Vendedor" — mesmo schema na tela e na API. */
 export const salesAgentFeatureSchema = z
     .object({
@@ -175,6 +200,8 @@ export const salesAgentFeatureSchema = z
         groupingSeconds: z.number({ error: "Informe um número" }).int("Use um número inteiro").min(0, "Mínimo 0 s").max(20, "Máximo 20 s"),
         maxMessageLength: z.number({ error: "Informe um número" }).int("Use um número inteiro").min(200, "Mínimo 200").max(1000, "Máximo 1.000"),
         jev: jevDecisionSchema,
+        // Documento salvo antes da ZC-69 recebe o padrão pelo merge do `loadAiFeature`.
+        robo: robotCheckSchema,
     })
     .superRefine((value, ctx) => {
         requireModelWhenEnabled(value, ctx)
@@ -196,6 +223,7 @@ export const DEFAULT_SALES_AGENT_FEATURE: SalesAgentFeatureSettings = {
     groupingSeconds: SALES_AGENT_GROUPING_DEFAULT,
     maxMessageLength: SALES_AGENT_MESSAGE_MAX_DEFAULT,
     jev: DEFAULT_JEV_DECISION,
+    robo: DEFAULT_ROBOT_CHECK,
 }
 
 /** Modelo do subagente de título do Agente Assistente (`provider: null` = usa o principal). */

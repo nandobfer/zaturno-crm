@@ -136,6 +136,18 @@ export interface MessageReaction {
     em: Date
 }
 
+/**
+ * ZC-69: resultado da checagem de robô do Agente Atendente na mensagem recebida. `avaliando` = a IA ainda está
+ * conferindo (o turno não lê a mensagem); `ignorada` = remetente automático (o agente não respondeu); `liberada` = segue o
+ * fluxo normal, com o motivo quando a IA não decidiu.
+ */
+export interface MessageRobotCheck {
+    status: "avaliando" | "ignorada" | "liberada"
+    motivo: "nao_suportada" | "repetida" | "menu" | "ia" | null
+    ia?: { fonte: "jev" | "agente" | "provedor"; modelo: string | null; resposta: "sim" | "nao" | "incerto" | "indisponivel"; valor: number | null; falha: string | null } | null
+    em: Date
+}
+
 export interface IMessage {
     _id: Types.ObjectId
     companyId: Types.ObjectId
@@ -167,6 +179,8 @@ export interface IMessage {
     campanhaId: Types.ObjectId | null
     /** Transcrição pronta normalizada (`normalizeSearch`) para a busca do Atendimento. */
     transcricaoBusca?: string | null
+    /** ZC-69: checagem de robô do Agente Atendente (só mensagens que passaram por ela). */
+    agenteRobo?: MessageRobotCheck | null
     enviadaEm: Date
     recebidaEm: Date | null
 }
@@ -208,6 +222,7 @@ const messageSchema = new Schema<IMessage>(
         whatsappNumberId: { type: Schema.Types.ObjectId, ref: "WhatsAppNumber", default: null },
         campanhaId: { type: Schema.Types.ObjectId, ref: "Campaign", default: null },
         transcricaoBusca: { type: String },
+        agenteRobo: { type: Schema.Types.Mixed, default: undefined },
         enviadaEm: { type: Date, default: Date.now },
         recebidaEm: { type: Date, default: null },
     },

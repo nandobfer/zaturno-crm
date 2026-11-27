@@ -4,6 +4,7 @@ import { NextRequest } from 'next/server'
 const mocks = vi.hoisted(() => ({
   requireCompany: vi.fn(),
   aggregate: vi.fn(),
+  eventAggregate: vi.fn(async () => [] as unknown[]),
   quotes: [] as Array<Record<string, unknown>>,
   settings: null as Record<string, unknown> | null,
 }))
@@ -17,6 +18,7 @@ vi.mock('@/lib/auth/server', () => ({ requireCompany: mocks.requireCompany }))
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/db/models/AgentSession', () => ({ AgentSession: { aggregate: mocks.aggregate } }))
+vi.mock('@/lib/db/models/ConversationEvent', () => ({ ConversationEvent: { aggregate: mocks.eventAggregate } }))
 vi.mock('@/lib/db/models/Quote', () => ({ Quote: { find: () => chain(mocks.quotes) } }))
 vi.mock('@/lib/db/models/Lead', () => ({ Lead: { collection: { name: 'leads' } } }))
 vi.mock('@/lib/db/models/Branch', () => ({ Branch: { find: () => chain([{ _id: '111111111111111111111111', nome: 'Londrina' }]) } }))
@@ -99,6 +101,22 @@ describe('aba Agente Vendedor — servi\u00e7o', () => {
     await salesAgentDashboard(companyCtx(['diretoria']), { periodo: '30d', campanha: [CAMPAIGN], filial: [IDS.branch1], motivo: 'produto_nao_encontrado', destino: 'bolsao', cotacao: 'sem', segmento: 'inativo', grupo: 'controle' }, now)
     const match = JSON.stringify(firstMatch(0))
     for (const part of [IDS.companyA, CAMPAIGN, IDS.branch1, '"motivo":"produto_nao_encontrado"', '"destino.tipo":"bolsao"', '"quoteId":null', '"segmento":"inativo"', '"grupo":"controle"']) expect(match).toContain(part)
+  })
+
+  it('ZC-69: mensagens de robô ignoradas do período, por motivo, no mesmo escopo dos atendimentos', async () => {
+    mocks.eventAggregate.mockResolvedValueOnce([{ _id: 'menu', total: 2 }, { _id: 'nao_suportada', total: 5 }])
+    const dto = await salesAgentDashboard(sellerWithAgent(), { periodo: '30d', filial: [IDS.branch1] }, now)
+    expect(dto.robo).toEqual({ total: 7, motivos: [{ motivo: 'nao_suportada', label: 'mensagem de botão ou lista', total: 5 }, { motivo: 'menu', label: 'menu automático', total: 2 }] })
+    const pipeline = JSON.stringify(mocks.eventAggregate.mock.calls[0]![0])
+    expect(pipeline).toContain('"tipo":"agente_robo"')
+    expect(pipeline).toContain(IDS.branch1)
+    expect(pipeline).toContain('_lead.responsavelId')
+  })
+
+  it('ZC-69: com filtro de campanha, nenhuma mensagem de robô (não é de campanha)', async () => {
+    const dto = await salesAgentDashboard(companyCtx(['diretoria']), { periodo: '30d', campanha: [CAMPAIGN] }, now)
+    expect(dto.robo).toEqual({ total: 0, motivos: [] })
+    expect(mocks.eventAggregate).not.toHaveBeenCalled()
   })
 
   it('"Todo o per\u00edodo" n\u00e3o tem compara\u00e7\u00e3o', async () => {

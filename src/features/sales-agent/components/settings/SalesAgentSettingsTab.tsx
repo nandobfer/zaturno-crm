@@ -83,7 +83,7 @@ export function SalesAgentSettingsTab() {
                     {tab === "geral" && <GeneralSection saved={data.config.geral} companyName={company?.nome ?? ""} onDirtyChange={onDirtyChange} />}
                     {tab === "qualificacao" && <QualificationSection saved={data.config.qualificacao} attributes={data.atributos} onDirtyChange={onDirtyChange} />}
                     {tab === "conhecimento" && <KnowledgeSection saved={data.config.conhecimento} attributes={data.atributos} aiAvailable={data.ia.available} onDirtyChange={onDirtyChange} />}
-                    {tab === "assuntos" && <TopicsSection saved={data.config.assuntos} onDirtyChange={onDirtyChange} estoque={data.estoque} />}
+                    {tab === "assuntos" && <TopicsSection saved={data.config.assuntos} onDirtyChange={onDirtyChange} estoque={data.estoque} robotAiAvailable={data.roboIa.disponivel} />}
                     {tab === "oportunidades" && <OpportunitiesSection saved={data.config.oportunidades} attributes={data.atributos} segments={data.segmentos} hasSuperiorFamily={hasSuperior} onDirtyChange={onDirtyChange} />}
                     {tab === "memorias" && (
                         <AgentMemoryUniverseCard

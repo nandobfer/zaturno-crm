@@ -127,6 +127,26 @@ describe('processInboundEvent', () => {
     expect(mocks.send).toHaveBeenCalledWith(expect.objectContaining({ origem: 'automatico', whatsappNumberId: String(NUMBER_A), payload: { type: 'text', text: 'Pronto, você não recebe mais mensagens.' } }))
   })
 
+  it('ZC-69: remetente automático ("ignorada") não roda a regra da carteira; "fora" roda; com responsável, o agente nem é chamado', async () => {
+    const { handleInboundForAgent } = await import('@/features/sales-agent/services/turn-service')
+    const { evaluateConversationOwner } = await import('@/features/conversations/services/conversation-assignment')
+    mocks.numbers = [mocks.numbers[0]!]
+    mocks.companies = [{ _id: A }]
+    const unsupported = { ...event, message: { id: 'wamid.3', from: '5511927276717', type: 'interactive', interactive: { type: 'list' } } }
+    vi.mocked(handleInboundForAgent).mockResolvedValueOnce('ignorada')
+    await processInboundEvent(unsupported)
+    expect(handleInboundForAgent).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ tipo: 'unsupported' }))
+    expect(evaluateConversationOwner).not.toHaveBeenCalled()
+    vi.mocked(handleInboundForAgent).mockResolvedValueOnce('fora')
+    await processInboundEvent({ ...unsupported, message: { ...unsupported.message, id: 'wamid.4' } })
+    expect(evaluateConversationOwner).toHaveBeenCalledTimes(1)
+    vi.clearAllMocks()
+    mocks.exists.mockResolvedValue(null)
+    mocks.route.mockImplementation(async (input: { companyId: Types.ObjectId }) => ({ contact: { _id: new Types.ObjectId() }, conversation: { _id: new Types.ObjectId(), companyId: input.companyId, responsavelId: new Types.ObjectId() }, roteamento: { motivo: 'numero_da_empresa', phoneNumberId: 'P1' }, novoContato: false }))
+    await processInboundEvent({ ...unsupported, message: { ...unsupported.message, id: 'wamid.5' } })
+    expect(handleInboundForAgent).not.toHaveBeenCalled()
+  })
+
   it('mensagem já recebida nas duas empresas → duplicada', async () => {
     mocks.exists.mockResolvedValue({ _id: 'm' })
     expect(await processInboundEvent(event)).toEqual({ outcome: 'duplicada', companies: 2, failures: 0 })

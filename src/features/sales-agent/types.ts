@@ -20,6 +20,8 @@ export interface SalesAgentSettingsDto {
     /** O que falta para ligar (vazio = pode ligar). */
     faltando: MissingItem[]
     ia: AiFeatureAvailability
+    /** ZC-69: a integração tem verificador "é robô?" disponível (sem ele, valem só os sinais do CRM). */
+    roboIa: { disponivel: boolean }
     /** Conversas com o agente agora (confirmação ao desligar). */
     conversasAtivas: number
     atributos: AgentAttributeDto[]

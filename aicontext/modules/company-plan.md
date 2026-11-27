@@ -113,7 +113,7 @@ operação precisa de {n}, e restam {saldo}.". Vale igual dentro da empresa e na
 | Campanha: aprovar | confere campanhas + público (descarta o público congelado se não couber) |
 | Campanha: Disparar agora / tick (`agendada → em_disparo`) | consome (`dispatch/plan-quota.ts`); no tick sem saldo pausa `PLAN_LIMIT` (D1) |
 | Campanha: Retomar sem ter disparado | só confere |
-| Agente Vendedor (`handleInboundForAgent`, antes de `openSession`) | sem saldo: não abre, solta a conversa devolvida (`limite_plano`) e devolve `"fora"` (segue no Atendimento) |
+| Agente Vendedor (`handleInboundForAgent`, antes de `openSession`) | sem saldo: não abre, solta a conversa devolvida (`limite_plano`) e devolve `"fora"` (segue no Atendimento). Mensagem de robô ignorada (ZC-69) é decidida antes da reserva e não consome saldo |
 
 Empresa acima do limite não perde nada: só fica impedido criar novos.
 

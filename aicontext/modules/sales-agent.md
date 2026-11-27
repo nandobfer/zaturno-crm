@@ -84,7 +84,8 @@ desativar, reprocessar, excluir; upload só pela tela) e memórias da empresa (`
   migração): ligado, o aviso animado diz que substitui a opção "Quando alguém responder pelo celular" das instâncias;
   a descrição avisa que, na Meta, a resposta pelo celular só é percebida em números em coexistência. Chega ao MCP
   pelo mesmo schema da seção (`agente_vendedor_config_ler`/`config_salvar`), sem ferramenta nova. Regra em
-  "Assumir, atribuir e devolver".
+  "Assumir, atribuir e devolver". **Ignorar mensagens de robô** e **Confirmar com a IA antes de responder**
+  (`assuntos.robo`, ZC-69, ligadas por padrão): ver "Mensagens de robô".
 - **Gatilho desligado** (`triggerEnabled` em `utils/rules.ts`): o agente não passa por ele — nem
   pelo modelo, nem pela detecção no texto, nem pelo JEV (a pergunta não é feita) — e atende ele
   mesmo; os demais gatilhos e limites continuam valendo. O prompt lista só os gatilhos e motivos
@@ -167,6 +168,47 @@ e do funil:
   do contato, o modelo sabe o que já foi dito, buscado e encontrado. O anterior pode ser de outro
   número de WhatsApp do contato; depois de um reset por número que apagou as memórias (ZC-42), a
   conversa resetada guarda `herancaDesde` e só herda sessões iniciadas a partir dele.
+
+## Mensagens de robô (ZC-69, issue #145)
+
+O agente não responde a **robô determinístico** (menu automático, resposta automática, chatbot de fluxo fixo de outra
+empresa). Conversar com outra IA continua permitido. Decisões do dono em 27/11/2026:
+
+- **Onde** (D1/D9): ao receber, em `handleInboundForAgent`, **depois** da elegibilidade (que não muda) e **antes** da
+  janela de 24 h, da reserva do plano e de `openSession`. Robô → devolve `"ignorada"`: não abre nem retoma atendimento,
+  não consome "conversas por mês/dia", não troca o `turno.token`, não solta a conversa devolvida e o inbound **não roda a
+  regra da carteira** (nem vendedor nem Bolsão: a conversa fica como estava). Conversa com responsável não chega aqui.
+  O bloqueio é **por mensagem**: a próxima mensagem de uma pessoa é atendida normalmente.
+- **Configuração da empresa** (D3/D7, Assuntos e passagem, `assuntos.robo`): **Ignorar mensagens de robô** (`ignorar`) e,
+  dentro dela, **Confirmar com a IA antes de responder** (`confirmarIa`), ambas ligadas por padrão (configuração antiga
+  sem o campo vale ligada). Desligada a principal, nada muda em relação a antes. Sem verificador na integração
+  (`roboIa.disponivel` do GET), a sub-opção fica desabilitada com "A confirmação pela IA não está disponível agora;
+  valem só os sinais do CRM." Chega ao MCP pelo mesmo schema da seção (`agente_vendedor_config_salvar`).
+- **Sinais do CRM** (`utils/robot-signals.ts`, sempre valem, nesta ordem):
+  1. `nao_suportada`: `Message.tipo === "unsupported"` (na Meta, `interactive.*` de outro robô e tipos desconhecidos);
+  2. `repetida` (D2): texto normalizado igual ao da mensagem de entrada imediatamente anterior **e** (sem resposta entre as
+     duas **ou** 20+ caracteres) — "sim" curto respondido a perguntas diferentes continua sendo atendido;
+  3. `menu`: "digite 1"/"digite o número", "escolha/selecione uma opção", "responda com o número", "opção inválida",
+     "para falar com um atendente/uma pessoa", "atendimento/mensagem/resposta automática" (lista numerada sozinha não basta).
+  Repetição, menu e IA valem só para `tipo: "text"`; `button_reply`/`flow_reply` (toque em botão nosso), áudio, foto e
+  demais mídias seguem como hoje.
+- **Confirmação pela IA** (`engine/robot-check.ts` + `services/robot-check-service.ts`): sem sinal, com `confirmarIa` e
+  verificador disponível, uma pergunta "é robô?" numa chamada própria, com o estado enxuto (`historico_recente` com as 10
+  últimas falas em texto, `ultima_mensagem_agente`, `nova_mensagem`). Verificador da integração (ver `ai.md`): **JEV**
+  (padrão, D6: o modelo e as reservas do card "Decisões com o JEV"; card desligado = sem verificador), **O mesmo do
+  agente** ou **Outro provedor** (modelos de texto, JSON `{"robo":"sim"|"nao"|"incerto"}`, fora do formato = incerto,
+  prazo 8 s). JEV com a mesma regra de faixas (`JEV_THRESHOLDS.robo`: sim ≥ 0,70, não ≤ 0,30). Instrução padrão em inglês
+  (D8), exemplos em pt-BR fixos no código, incluindo IA conversando como "não é robô".
+- **Veredito**: só "sim" ignora (o modelo do agente nem roda, então não reverte). "Não", "incerto", falha, limite ou
+  fora do ar → fluxo normal, com o motivo registrado.
+- **Registro**: a mensagem ganha `agenteRobo` (`avaliando` enquanto a IA confere — o turno já agendado não a lê —,
+  depois `ignorada` ou `liberada`, com a resposta da IA). O turno que atende mensagens liberadas pela IA grava
+  `checagem_robo` em `ferramentas` (ex.: "IA: indisponível — respondeu"); log `[sales-agent] Checagem de robô`.
+  Mensagem ignorada grava a pílula `agente_robo` (ver `conversations.md`) com `motivo`, `messageId`, `filialId` e `leadId`.
+- **Dashboard** (D4): aba Agente Atendente, bloco **Mensagens de robô ignoradas** (total e por motivo) a partir das
+  pílulas, no mesmo escopo dos atendimentos (filial e carteira); motivo, destino, cotação, segmento e grupo não se
+  aplicam e, com filtro de campanha, o total é zero.
+- Fora do escopo: bloquear o contato, opt-out automático, varrer histórico antigo e mudar as regras de passagem.
 
 ## Turno (sem fila nem worker)
 
@@ -501,6 +543,13 @@ Reiniciar limpa tudo.
 **Base de conhecimento no Simulador**: o mesmo motor consulta a base nos dois modos. Abaixo da
 última resposta do agente aparece "Consultou: {documentos}" e o painel ganha o bloco **Documentos
 consultados** (`trace.documentos`); o cliente nunca vê.
+
+**Mensagens de robô no Simulador (ZC-69)**: a mesma checagem do atendimento (`checkRobotMessage`), com a configuração
+em edição, antes do motor. A ação **Simular mensagem de botão ou lista** (D5, dono em 27/11/2026) envia
+`tipo: "nao_suportada"` (o balão "[Mensagem de botão ou lista]" não vai ao histórico seguinte); a repetição compara com
+a última fala do cliente do histórico simulado. Robô: sem resposta, estado igual, bloco **Não respondeu: remetente
+automático** com o motivo e o registro "Checagem de robô" na trilha (`painel.robo`). Liberada com a IA consultada, o
+registro aparece nas buscas e consultas com a resposta (ex.: "IA: incerto 45% — respondeu").
 
 ## Tempo real
 

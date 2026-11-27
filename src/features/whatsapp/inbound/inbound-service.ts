@@ -200,6 +200,7 @@ export async function deliverInbound(target: InboundTarget, sender: InboundSende
               log.warn({ err: error, conversationId: String(conversation._id) }, "[whatsapp] Falha ao encaminhar ao Agente Atendente")
               return "fora" as const
           })
+    // `ignorada` (ZC-69, remetente automático): a conversa fica como estava, sem vendedor nem Bolsão.
     if (!conversation.responsavelId && agentOutcome === "fora") {
         await evaluateConversationOwner(conversation._id, { origem: "inbound" }).catch((error: unknown) => log.warn({ err: error, conversationId: String(conversation._id) }, "[whatsapp] Falha ao aplicar a regra da carteira"))
     }

@@ -17,13 +17,14 @@ import { topicsSchema, type TopicsSettings } from "../../schemas"
 import { SectionShell, SwitchRow } from "./SectionShell"
 import { Field, FieldMessage } from "@/components/crm/field"
 import { TriggerSettings } from "./TriggerSettings"
+import { RobotSettings } from "./RobotSettings"
 import { useSectionForm } from "./useSectionForm"
 
 const newId = () => `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 const reveal = { initial: { opacity: 0, height: 0 }, animate: { opacity: 1, height: "auto" }, exit: { opacity: 0, height: 0 }, transition: { duration: 0.2 } }
 
 /** Aba Assuntos e passagem: o que o agente conversa, o que passa ao vendedor e os gatilhos de passagem. */
-export function TopicsSection({ saved, onDirtyChange, estoque = false }: { saved: TopicsSettings; onDirtyChange: (dirty: boolean) => void; estoque?: boolean }) {
+export function TopicsSection({ saved, onDirtyChange, estoque = false, robotAiAvailable = false }: { saved: TopicsSettings; onDirtyChange: (dirty: boolean) => void; estoque?: boolean; robotAiAvailable?: boolean }) {
     const { form, dirty, submit, pending, undo } = useSectionForm<TopicsSettings>("assuntos", zodResolver(topicsSchema) as never, saved, onDirtyChange)
     const { fields, append, remove } = useFieldArray({ control: form.control, name: "proibidos", keyName: "key" })
     const errors = form.formState.errors
@@ -94,6 +95,7 @@ export function TopicsSection({ saved, onDirtyChange, estoque = false }: { saved
                     </motion.p>
                 )}
             </AnimatePresence>
+            <RobotSettings form={form} aiAvailable={robotAiAvailable} />
         </SectionShell>
     )
 }

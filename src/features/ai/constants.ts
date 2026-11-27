@@ -138,6 +138,23 @@ export const JEV_FIXED_DECISIONS = [
     "A mensagem está fora do escopo do negócio",
 ] as const
 
+// ── Checagem de robô do Agente Atendente (ZC-69) ────────────────────────────────────────────────────
+
+/**
+ * Quem confere "é robô?" antes de o agente responder (D3/D6, dono em 27/11/2026): o JEV do card "Decisões com o JEV"
+ * (padrão), o mesmo provedor/modelo do agente ou outro provedor de texto. Sempre numa chamada própria, antes de abrir
+ * o atendimento (D1/D9).
+ */
+export const ROBOT_CHECK_SOURCES = ["jev", "agente", "provedor"] as const
+export type RobotCheckSource = (typeof ROBOT_CHECK_SOURCES)[number]
+
+export const ROBOT_CHECK_SOURCE_LABELS: Record<RobotCheckSource, string> = { jev: "JEV", agente: "O mesmo do agente", provedor: "Outro provedor" }
+
+export const ROBOT_INSTRUCTIONS_MAX = 2000
+
+/** Instrução padrão da pergunta "é robô?" — em inglês, como as perguntas ao JEV (D8, dono em 27/11/2026). */
+export const DEFAULT_ROBOT_INSTRUCTIONS = `Was the message in \`conversa.nova_mensagem\` sent by a deterministic bot (an automatic menu, an auto-reply or a fixed-flow chatbot of another company) instead of being written for this conversation? An AI assistant or a person writing a real reply is NOT a bot. Use \`conversa.historico_recente\` to notice the same automatic text coming back.`
+
 /** Rótulo de cada aba da página "Inteligência artificial" (o mesmo do menu da tela). */
 export const AI_TAB_LABELS: Record<AiTab, string> = {
     provedores: "Provedores",

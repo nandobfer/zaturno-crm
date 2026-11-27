@@ -92,3 +92,20 @@ describe('SimulatorPanel — cotação que seria enviada', () => {
     expect(screen.queryByText('Cotação que seria enviada')).toBeNull()
   })
 })
+
+describe('SimulatorPanel — mensagens de robô (ZC-69)', () => {
+  it('robô ignorado: mostra o bloco com o motivo e a checagem na trilha', () => {
+    const base = result(null)
+    const robo = { ignorada: true, motivo: 'nao_suportada' as const, ia: null }
+    render(<SimulatorPanel onOpenQuote={vi.fn()} result={{ ...base, painel: { ...base.painel, robo, ferramentas: [{ ferramenta: 'checagem_robo', entrada: 'mensagem do cliente', resultado: 'Não respondeu: remetente automático (mensagem de botão ou lista)', em: '1' }] } }} />)
+    expect(screen.getByText('Não respondeu: remetente automático')).toBeTruthy()
+    expect(screen.getAllByText(/mensagem de botão ou lista/).length).toBeGreaterThan(0)
+    expect(screen.getByText(/Checagem de robô/)).toBeTruthy()
+  })
+
+  it('mensagem liberada não mostra o bloco de robô', () => {
+    const base = result(null)
+    render(<SimulatorPanel onOpenQuote={vi.fn()} result={{ ...base, painel: { ...base.painel, robo: { ignorada: false, motivo: null, ia: null } } }} />)
+    expect(screen.queryByText('Não respondeu: remetente automático')).toBeNull()
+  })
+})

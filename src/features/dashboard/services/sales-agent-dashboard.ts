@@ -3,6 +3,8 @@ import { dbConnect } from "@/lib/db"
 import { AgentSession, type IAgentSession } from "@/lib/db/models/AgentSession"
 import { Branch } from "@/lib/db/models/Branch"
 import { Contact } from "@/lib/db/models/Contact"
+import { ConversationEvent } from "@/lib/db/models/ConversationEvent"
+import { ROBOT_REASON_LABELS, ROBOT_REASONS, type RobotReason } from "@/features/sales-agent/constants"
 import { Quote } from "@/lib/db/models/Quote"
 import type { CompanyContext } from "@/lib/auth/context"
 import { loggerFor } from "@/lib/logger"
@@ -107,10 +109,11 @@ export async function salesAgentDashboard(ctx: CompanyContext, query: SalesAgent
     const current: Range = { inicio: period.inicio, fim: period.fim }
     const previous: Range | null = period.anterior ? { inicio: period.anterior.inicio, fim: period.anterior.fim } : null
 
-    const [sessions, previousSessions, conversions] = await Promise.all([
+    const [sessions, previousSessions, conversions, robo] = await Promise.all([
         loadSessions({ ...filterMatch, ...dateMatch(current) }, scope),
         previous ? loadSessions({ ...filterMatch, ...dateMatch(previous) }, scope) : Promise.resolve(null),
         loadConversions(ctx.companyId, filterMatch, scope, { inicio: previous ? earliest(previous.inicio, current.inicio) : current.inicio, fim: current.fim }),
+        loadRobotIgnored(ctx.companyId, query, scope, current),
     ])
     const branchIds = [...new Set(sessions.map((session) => session.filialId).filter((id): id is string => Boolean(id)))]
     const branches = new Map((await Branch.find({ companyId: ctx.companyId, _id: { $in: branchIds.map(oid) } }).select("_id nome").lean()).map((branch) => [String(branch._id), branch.nome as string]))
@@ -118,7 +121,7 @@ export async function salesAgentDashboard(ctx: CompanyContext, query: SalesAgent
     const inPrevious = (date: Date) => previous !== null && inWindow(date, previous.inicio, previous.fim) && date.getTime() < (current.inicio?.getTime() ?? 0)
 
     loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId }).debug({ atendimentos: sessions.length, conversoes: conversions.length }, "[dashboard] Aba Agente Atendente")
-    return buildSalesAgentDashboard({
+    const built = buildSalesAgentDashboard({
         sessions,
         conversions: conversions.filter((conversion) => inWindow(conversion.aceitaEm, current.inicio, current.fim)),
         previous: previous && previousSessions ? { sessions: previousSessions, conversions: conversions.filter((conversion) => inPrevious(conversion.aceitaEm)) } : null,
@@ -126,6 +129,28 @@ export async function salesAgentDashboard(ctx: CompanyContext, query: SalesAgent
         fim: current.fim,
         branchName: (filialId) => (filialId ? (branches.get(filialId) ?? "Filial removida") : "Sem filial"),
     })
+    return { ...built, robo }
+}
+
+/**
+ * Mensagens de robô ignoradas no período (ZC-69, pills `agente_robo`). Projetadas no formato do atendimento (filial,
+ * lead, sem destino) para passar pelos MESMOS estágios de escopo (filial e carteira). Sem atendimento, os filtros de
+ * motivo, destino, cotação, segmento e grupo não se aplicam; mensagem de robô não é de campanha (com o filtro, zero).
+ */
+async function loadRobotIgnored(companyId: string, query: SalesAgentDashboardQuery, scope: PipelineStage[], range: Range): Promise<SalesAgentDashboardDto["robo"]> {
+    if (query.campanha?.length) return { total: 0, motivos: [] }
+    const rows = await ConversationEvent.aggregate<{ _id: string | null; total: number }>([
+        { $match: { companyId: oid(companyId), tipo: "agente_robo", em: { ...(range.inicio ? { $gte: range.inicio } : {}), $lte: range.fim } } },
+        { $project: { motivo: "$dados.motivo", filialId: { $toObjectId: "$dados.filialId" }, leadId: { $toObjectId: "$dados.leadId" }, destino: { userId: null } } },
+        ...(query.filial?.length ? [{ $match: { filialId: { $in: query.filial.map(oid) } } }] : []),
+        ...scope,
+        { $group: { _id: "$motivo", total: { $sum: 1 } } },
+    ])
+    const motivos = rows
+        .filter((row): row is { _id: RobotReason; total: number } => (ROBOT_REASONS as readonly unknown[]).includes(row._id))
+        .map((row) => ({ motivo: row._id, label: ROBOT_REASON_LABELS[row._id], total: row.total }))
+        .sort((a, b) => b.total - a.total)
+    return { total: rows.reduce((sum, row) => sum + row.total, 0), motivos }
 }
 
 /** Lista de atendimentos (fim da aba), com os mesmos filtros e escopo dos blocos. */

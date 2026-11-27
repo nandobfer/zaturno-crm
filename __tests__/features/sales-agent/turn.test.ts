@@ -35,7 +35,7 @@ vi.mock('@/lib/db/models/Conversation', () => ({ Conversation: { findById: () =>
 vi.mock('@/lib/db/models/Message', () => ({ Message: { findOne: () => chain(() => null), find: () => chain(() => (mocks.messages.length > 1 ? mocks.messages.shift()! : (mocks.messages[0] ?? [TEXT_MESSAGE]))) } }))
 vi.mock('@/lib/db/models/Contact', () => ({ Contact: { findOne: () => chain(() => null) } }))
 vi.mock('@/features/ai/server/settings', () => ({ loadAiFeature: vi.fn(async () => ({ settings: { provider: 'gemini', model: 'm', variant: null, temperature: null, maxOutputTokens: null, timeoutSeconds: 30, groupingSeconds: 8 } })) }))
-vi.mock('@/features/sales-agent/services/settings-service', () => ({ loadSalesAgentSettings: vi.fn(async () => ({ ativo: true, config: { geral: { nome: 'Ana' } } })), salesAgentAiAvailability: vi.fn() }))
+vi.mock('@/features/sales-agent/services/settings-service', () => ({ loadSalesAgentSettings: vi.fn(async () => ({ ativo: true, config: { assuntos: { robo: { ignorar: false, confirmarIa: false } }, geral: { nome: 'Ana' } } })), salesAgentAiAvailability: vi.fn() }))
 vi.mock('@/features/sales-agent/services/context-service', () => ({
   buildAgentContext: vi.fn(async () => ({
     context: { empresa: { nome: 'Acme' }, config: { geral: { nome: 'Ana', apresentarComoAssistente: true, saudacao: '' }, assuntos: { insatisfeito: true, semAvanco: { ativo: false, mensagens: 10 } }, oportunidades: { jogadas: { volume: true }, limiteVolume: 20 } }, maxMessageLength: 700, contato: { primeiroNome: 'João', nome: 'João' }, perfil: { grupo: 'jogadas', indisponivel: false, frota: [] } },
@@ -96,7 +96,7 @@ describe('conversa devolvida ao agente', () => {
 
   it('o cliente escreve: o atendimento abre e o agente responde', async () => {
     vi.mocked(openLeadFor).mockResolvedValue({ _id: 'lead1', etapa: 'lead' } as never)
-    vi.mocked(loadSalesAgentSettings).mockResolvedValueOnce({ ativo: true, config: { geral: { nome: 'Ana' }, oportunidades: { grupoControle: 0 } } } as never)
+    vi.mocked(loadSalesAgentSettings).mockResolvedValueOnce({ ativo: true, config: { assuntos: { robo: { ignorar: false, confirmarIa: false } }, geral: { nome: 'Ana' }, oportunidades: { grupoControle: 0 } } } as never)
     vi.mocked(openSession).mockResolvedValue({ _id: 's1', turno: {} } as never)
     expect(await handleInboundForAgent(mocks.conversation as never, TEXT_MESSAGE as never)).toBe('agente')
     expect(openSession).toHaveBeenCalled()
@@ -109,7 +109,7 @@ describe('conversa devolvida ao agente', () => {
 
   it('limite de conversas do plano (ZC-12, dia ou mês): o agente não abre atendimento novo, a marca sai e a conversa segue no Atendimento', async () => {
     vi.mocked(openLeadFor).mockResolvedValue({ _id: 'lead1', etapa: 'lead' } as never)
-    vi.mocked(loadSalesAgentSettings).mockResolvedValueOnce({ ativo: true, config: { geral: { nome: 'Ana' }, oportunidades: { grupoControle: 0 } } } as never)
+    vi.mocked(loadSalesAgentSettings).mockResolvedValueOnce({ ativo: true, config: { assuntos: { robo: { ignorar: false, confirmarIa: false } }, geral: { nome: 'Ana' }, oportunidades: { grupoControle: 0 } } } as never)
     vi.mocked(consumeQuota).mockRejectedValueOnce(new PlanLimitError({ feature: 'agente_conversas_dia', plano: 'Lua', limite: 1, necessario: 1, saldo: 0 }, false))
     expect(await handleInboundForAgent(mocks.conversation as never, TEXT_MESSAGE as never)).toBe('fora')
     expect(openSession).not.toHaveBeenCalled()
@@ -118,7 +118,7 @@ describe('conversa devolvida ao agente', () => {
 
   it('atendimento já aberto (retomada dentro das 24 h) não consome o limite', async () => {
     vi.mocked(openLeadFor).mockResolvedValue({ _id: 'lead1', etapa: 'lead' } as never)
-    vi.mocked(loadSalesAgentSettings).mockResolvedValueOnce({ ativo: true, config: { geral: { nome: 'Ana' }, oportunidades: { grupoControle: 0 } } } as never)
+    vi.mocked(loadSalesAgentSettings).mockResolvedValueOnce({ ativo: true, config: { assuntos: { robo: { ignorar: false, confirmarIa: false } }, geral: { nome: 'Ana' }, oportunidades: { grupoControle: 0 } } } as never)
     vi.mocked(findActiveSession).mockResolvedValue({ _id: 's1', turno: {}, ultimaMensagemEm: new Date() } as never)
     expect(await handleInboundForAgent(mocks.conversation as never, { ...TEXT_MESSAGE, enviadaEm: new Date() } as never)).toBe('agente')
     expect(consumeQuota).not.toHaveBeenCalled()

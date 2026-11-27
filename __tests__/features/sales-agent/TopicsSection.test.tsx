@@ -92,3 +92,25 @@ describe('aba Assuntos e passagem — parar quando uma pessoa responder (ZC-51)'
     expect(triggerSwitch(STOP).checked).toBe(true)
   })
 })
+
+describe('aba Assuntos e passagem — mensagens de robô (ZC-69)', () => {
+  it('"Ignorar mensagens de robô" e "Confirmar com a IA" vêm ligadas por padrão', () => {
+    render(<TopicsSection saved={DEFAULT_SALES_AGENT_CONFIG.assuntos} onDirtyChange={vi.fn()} robotAiAvailable />)
+    expect(triggerSwitch('Ignorar mensagens de robô').checked).toBe(true)
+    expect(triggerSwitch('Confirmar com a IA antes de responder').checked).toBe(true)
+    expect(triggerSwitch('Confirmar com a IA antes de responder').disabled).toBe(false)
+    expect(screen.getByText(/Conversar com outra IA continua permitido/)).toBeTruthy()
+  })
+
+  it('desligar a principal esconde a confirmação pela IA', () => {
+    render(<TopicsSection saved={DEFAULT_SALES_AGENT_CONFIG.assuntos} onDirtyChange={vi.fn()} robotAiAvailable />)
+    fireEvent.click(triggerSwitch('Ignorar mensagens de robô'))
+    expect(screen.queryByText('Confirmar com a IA antes de responder')).toBeNull()
+  })
+
+  it('sem verificador na integração, a confirmação fica desabilitada com o aviso', () => {
+    render(<TopicsSection saved={DEFAULT_SALES_AGENT_CONFIG.assuntos} onDirtyChange={vi.fn()} robotAiAvailable={false} />)
+    expect(triggerSwitch('Confirmar com a IA antes de responder').disabled).toBe(true)
+    expect(screen.getByText('A confirmação pela IA não está disponível agora; valem só os sinais do CRM.')).toBeTruthy()
+  })
+})
