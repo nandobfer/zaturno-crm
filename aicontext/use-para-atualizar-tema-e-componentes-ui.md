@@ -396,7 +396,11 @@ template próprios e precisou ser refeita). Componentes que já existem:
   num CRM entra no **caminho da moldura** (ver "Caminho no topo da tela"); fora dele (administração), vira
   a trilha em letra pequena acima do título ("Integrações › {título}"). O link volta à lista com os
   filtros que estavam aplicados (`useUrlFilters` guarda a query string por caminho na sessão,
-  `src/features/layout/utils/list-return.ts`). Os cabeçalhos das áreas só montam o `PageHeader`:
+  `src/features/layout/utils/list-return.ts`). Quando o detalhe volta a uma lista específica que não é a da
+  trilha (ex.: provedor de IA → aba Provedores, ZC-67), `back` (`{ href, label }`) põe um link só de ícone
+  (`ArrowLeft`, aparência `subtle` sm do DS, anel de foco, `aria-label` e `Tooltip` com o mesmo `label`)
+  imediatamente à esquerda do `h1`, num grupo que não quebra linha (o título quebra por dentro); sem `back`, o
+  título fica como sempre. Os cabeçalhos das áreas só montam o `PageHeader`:
   `CadastroHeader` (listas), `CampaignPageHeader`, `CatalogPageHeader`, `DetailHeader`
   (integrações), `ClientPageHeader`, empresa e Configurações. Ainda com cabeçalho próprio (migram
   com o DS): formulário de perfil, template do WhatsApp e a ficha do funil. Conteúdo em cards. Espaçamento `gap-6` entre as seções da página E

@@ -158,7 +158,11 @@ principal** por decisão do dono: cada chave só tem o estado "Em uso".
   fuse.js, virtualizada, "Atualizar" com `?fresh=1`; com alterações não salvas pede salvar antes) e
   **Consumo** (abaixo). Trocar de aba com alterações não salvas pede descarte ("Descartar as
   alterações?", `UnsavedChangesDialog`). Todos os provedores
-  têm as três abas (`AI_PROVIDER_TABS`). Portada do Smart Desk.
+  têm as três abas (`AI_PROVIDER_TABS`). Portada do Smart Desk. Imediatamente à esquerda do título, em todas as
+  abas, o botão **Voltar aos provedores** (só ícone `ArrowLeft`, com dica e o mesmo nome acessível,
+  `AI_PROVIDERS_BACK_LABEL`) leva à lista de provedores (`/administracao/integracoes/ai`, que abre a aba
+  Provedores); é a prop `back` do `DetailHeader`/`PageHeader`, que as demais integrações não usam (ZC-67). Como a
+  trilha e o menu, o botão sai sem perguntar sobre alterações não salvas (a página não usa `useUnsavedChangesGuard`).
 - **JEV** (`ai_jev`, TypeSafe): modelo de **decisão estruturada** — recebe um estado e perguntas
   tipadas e devolve respostas (sim/não com probabilidade, escolha com confiança, nota numa escala);
   **não gera texto** (`supportsTextGeneration: false`). API key pelo chaveiro (ou

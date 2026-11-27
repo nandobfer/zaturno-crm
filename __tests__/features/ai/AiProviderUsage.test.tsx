@@ -11,6 +11,8 @@ import { tabRouter } from '../../helpers/tab-route'
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   keys: vi.fn(async () => ({ data: { success: true, data: { keys: [] as unknown[], usingEnvKey: false } } })),
+  /** Props recebidas pelo dublê do `DetailHeader` (o botão de voltar vai por `back`). */
+  headerProps: [] as Array<Record<string, unknown>>,
 }))
 const { stub } = vi.hoisted(() => ({
   stub: (name: string) =>
@@ -30,7 +32,12 @@ vi.mock('@/features/integrations/components/detail/GeneralCard', () => ({ Genera
 vi.mock('@/features/integrations/components/detail/ApiDocsCard', () => ({ ApiDocsCard: stub('api-docs-card') }))
 vi.mock('@/features/integrations/components/detail/PublicFieldsCard', () => ({ PublicFieldsCard: stub('public-card') }))
 vi.mock('@/features/integrations/components/detail/SecretFieldsCard', () => ({ SecretFieldsCard: stub('secret-card') }))
-vi.mock('@/features/integrations/components/detail/DetailHeader', () => ({ DetailHeader: stub('header') }))
+vi.mock('@/features/integrations/components/detail/DetailHeader', () => ({
+  DetailHeader: (props: Record<string, unknown>) => {
+    mocks.headerProps.push(props)
+    return React.createElement('div', { 'data-testid': 'header' })
+  },
+}))
 vi.mock('@/features/ai/components/provider/AiModelsCard', () => ({ AiModelsCard: stub('models-card') }))
 
 import { AiProviderEditorForm } from '@/features/ai/components/provider/AiProviderEditorForm'
@@ -93,6 +100,7 @@ const keyRing = (keys: Array<{ id: string; name: string; active: boolean }>) => 
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.headerProps = []
   mocks.keys.mockImplementation(async () => keyRing([]))
   tabRouter.reset('/administracao/integracoes/ai_jev')
 })
@@ -115,6 +123,13 @@ describe('página do provedor de IA', () => {
     expect(tabRouter.replace).toHaveBeenCalledWith(`${URL_OF}/modelos`)
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Configuração' }))
     expect(tabRouter.path).toBe(`${URL_OF}/configuracao`)
+  })
+
+  it.each(['', '?aba=modelos', '?aba=consumo'])('ZC-67: o cabeçalho tem "Voltar aos provedores" para a lista de provedores (%s)', (search) => {
+    mocks.get.mockResolvedValue(reply({ total: metrics({ requests: 0 }), features: [], companies: [] }))
+    renderForm(search)
+    expect(mocks.headerProps.length).toBeGreaterThan(0)
+    expect(mocks.headerProps.at(-1)!.back).toEqual({ href: '/administracao/integracoes/ai', label: 'Voltar aos provedores' })
   })
 })
 
