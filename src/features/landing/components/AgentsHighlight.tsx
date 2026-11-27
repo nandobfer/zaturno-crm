@@ -57,9 +57,11 @@ const LAYER = "pointer-events-none absolute"
 function useCycleReport(params: AgentsHighlightParams, reduced: boolean, onStop: (cycles: number) => void) {
     const isPresent = useIsPresent()
     const shownAt = useRef<number | null>(null)
+    // Rearma ao voltar a ficar presente: se a camada reaparece no meio da saída (hover rápido), o AnimatePresence reusa
+    // a mesma instância, sem remontar, e a contagem precisa recomeçar dali.
     useEffect(() => {
-        shownAt.current = performance.now()
-    }, [])
+        if (isPresent && shownAt.current === null) shownAt.current = performance.now()
+    }, [isPresent])
     useEffect(() => {
         if (isPresent || reduced || shownAt.current === null) return
         onStop(startedCycles((performance.now() - shownAt.current) / 1000, params))

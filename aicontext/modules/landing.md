@@ -216,7 +216,8 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
   intensidade; hover ou foco no botão esmaece o realce (o hover do botão assume) e ele volta ao sair; com o menu aberto
   o realce some; aba escondida (`visibilitychange`) para a animação. Essas pausas não recomeçam a chamada: na volta
   seguem só os pulsos que faltam, sem o atraso de início, e o pulso interrompido conta como feito (`startedCycles` e
-  `resumedParams`), então `pulsos` é um teto. No fim das chamadas o botão volta ao normal.
+  `resumedParams`), então `pulsos` é um teto — também quando o cursor sai antes de a camada terminar de sair (a mesma
+  instância volta e a contagem rearma ao ficar presente de novo). No fim das chamadas o botão volta ao normal.
 - **Ordem de pintura**: o envoltório é `relative isolate`; a camada vem antes do botão, atrás dele (`-z-10`) na aura, no
   anel e no sublinhado, e por cima (`z-10`, recortada com `overflow-hidden`) no brilho.
 - **"Já vi"**: chave única `zaturno:landing:agentes-destaque-visto` em todas as páginas, lida só no navegador

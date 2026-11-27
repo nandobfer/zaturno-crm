@@ -8,16 +8,23 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
  * `motion.*` vira a tag HTML e guarda as props de animação recebidas (pelo efeito ou pelo `data-testid`), para o teste
  * afirmar o que o Framer Motion receberia; `AnimatePresence` e `useIsPresent` são os reais.
  */
-const motion = vi.hoisted(() => ({ reduced: false, props: new Map<string, Record<string, unknown>>() }))
+const motion = vi.hoisted(() => ({ reduced: false, holdExit: false, props: new Map<string, Record<string, unknown>>(), pendingExits: [] as Array<() => void> }))
 vi.mock('framer-motion', async (importOriginal) => {
   const actual = await importOriginal<typeof import('framer-motion')>()
-  const { createElement } = await import('react')
+  const { createElement, useEffect } = await import('react')
   const MOTION_PROPS = new Set(['initial', 'animate', 'exit', 'transition', 'variants', 'onAnimationComplete', 'layout', 'layoutId'])
   const cache: Record<string, (props: Record<string, unknown>) => unknown> = {}
   const passthrough = (tag: string) =>
     function Motion({ children, ...props }: Record<string, unknown> & { children?: unknown }) {
       const key = (props['data-agents-highlight'] ?? props['data-testid']) as string | undefined
       if (key) motion.props.set(key, props)
+      // Saída: com `holdExit`, a saída fica "animando" até o teste liberar (a janela de 200 ms da camada real).
+      const [isPresent, safeToRemove] = actual.usePresence()
+      useEffect(() => {
+        if (isPresent || !safeToRemove) return
+        if (motion.holdExit) motion.pendingExits.push(safeToRemove)
+        else safeToRemove()
+      }, [isPresent, safeToRemove])
       return createElement(tag, Object.fromEntries(Object.entries(props).filter(([name]) => !MOTION_PROPS.has(name))), children as never)
     }
   return { ...actual, useReducedMotion: () => motion.reduced, motion: new Proxy({}, { get: (_, tag: string) => (cache[tag] ??= passthrough(tag)) }) }
@@ -50,6 +57,8 @@ const hasKeyframes = (animate: Record<string, unknown>) => Object.values(animate
 
 beforeEach(() => {
   motion.reduced = false
+  motion.holdExit = false
+  motion.pendingExits = []
   motion.props.clear()
   window.sessionStorage.clear()
   window.localStorage.clear()
@@ -244,6 +253,35 @@ describe('destaque do botão Agentes no topo (ZC-61)', () => {
       now = 4400 + 1500
       fireEvent.pointerEnter(frame)
       await waitFor(() => expect(layer()).toBeNull())
+      fireEvent.pointerLeave(frame)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(layer()).toBeNull()
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('reentrada durante a saída: a contagem rearma e soma os dois trechos, sem passar do teto de pulsos', async () => {
+    let now = 0
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    motion.holdExit = true
+    try {
+      renderHeader({ ...DEFAULT_AGENTS_HIGHLIGHT })
+      await waitFor(() => expect(layer()).not.toBeNull())
+      const frame = screen.getByTestId('agents-highlight')
+      const shown = layer()
+      // Hover no 2º pulso (conta 2) e saída do cursor antes de a camada terminar de sair: volta a mesma instância.
+      now = 4400
+      fireEvent.pointerEnter(frame)
+      fireEvent.pointerLeave(frame)
+      await waitFor(() => expect(propsOf('aura').transition).toMatchObject({ repeat: 0, delay: 1.1 }))
+      expect(layer()).toBe(shown)
+      // Novo hover no último pulso: conta mais 1, a chamada acaba e nada volta depois.
+      now = 4400 + 1500
+      fireEvent.pointerEnter(frame)
+      act(() => motion.pendingExits.splice(0).forEach((release) => release()))
+      await waitFor(() => expect(layer()).toBeNull())
+      motion.holdExit = false
       fireEvent.pointerLeave(frame)
       await new Promise((resolve) => setTimeout(resolve, 20))
       expect(layer()).toBeNull()
