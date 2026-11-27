@@ -8,7 +8,7 @@ import { credentialsOf } from "@/features/whatsapp/numbers/credentials"
 import { PRICING_MISSING_MESSAGE, PRICING_NO_COST_WARNING } from "@/features/whatsapp/meta/pricing-analytics"
 import { categoryLabel, fromMicros, SEND_ORIGIN_LABELS, SHARED_NUMBER_NOTICE, type SendOrigin } from "./constants"
 import { brDayStart, emptyEstimate, estimateCost, type CostEstimate, type SentGroup } from "./estimate"
-import { dayStart, isSharedNumber, numberCostReport, reconcileReport, reportCostByCategory, type RegisteredBucket, type ReportReconciliation } from "./meta-real-cost"
+import { dayStart, isSharedNumber, numberCostReport, reconcileReport, registeredBucketOf, reportCostByCategory, type RegisteredBucket, type ReportReconciliation } from "./meta-real-cost"
 import { loadPricingEntries } from "./pricing-service"
 import type { CostsQuery } from "./schemas"
 import { getSpendOverview } from "./spend-status"
@@ -152,8 +152,9 @@ async function companyShare(companyId: string, phoneNumberId: string, inicio: Da
 }
 
 /**
- * Mensagens do registro do número de telefone (todas as empresas, só contagens) em blocos de 15 minutos, pela categoria
- * efetiva — as mesmas que o estimado conta (sem falhas e reações; entregues/lidas ou com cobrança informada).
+ * Mensagens do registro do número de telefone (todas as empresas, só contagens) em blocos de 15 minutos — as mesmas que o
+ * estimado conta (sem falhas e reações; entregues/lidas ou com cobrança informada). A categoria efetiva sai de
+ * `registeredBucketOf`, na mesma regra do estimado.
  */
 async function loadRegisteredBuckets(phoneNumberId: string, inicio: Date, fim: Date): Promise<RegisteredBucket[]> {
     const rows = (await WhatsAppSentMessage.aggregate([
@@ -169,24 +170,31 @@ async function loadRegisteredBuckets(phoneNumberId: string, inicio: Date, fim: D
             $group: {
                 _id: {
                     em: { $dateTrunc: { date: "$enviadaEm", unit: "minute", binSize: 15 } },
-                    categoria: { $ifNull: ["$cobranca.categoria", { $ifNull: ["$templateCategoria", { $cond: ["$template", "NAO_INFORMADA", "SERVICE"] }] }] },
-                    cobravel: { $cond: [{ $ne: [{ $ifNull: ["$cobranca", null] }, null] }, "$cobranca.cobravel", "$template"] },
+                    template: "$template",
+                    templateCategoria: "$templateCategoria",
+                    registrada: { $ne: [{ $ifNull: ["$cobranca", null] }, null] },
+                    categoria: "$cobranca.categoria",
+                    cobravel: "$cobranca.cobravel",
                 },
                 total: { $sum: 1 },
             },
         },
-    ])) as Array<{ _id: { em: Date; categoria: string; cobravel: boolean | null }; total: number }>
-    return rows.map(({ _id, total }) => ({ em: new Date(_id.em).toISOString(), categoria: _id.categoria, cobravel: Boolean(_id.cobravel), total }))
+    ])) as Array<{ _id: { em: Date; template?: boolean; templateCategoria?: string | null; registrada?: boolean; categoria?: string | null; cobravel?: boolean | null }; total: number }>
+    return rows.map(({ _id, total }) =>
+        registeredBucketOf({ em: _id.em, template: Boolean(_id.template), templateCategoria: _id.templateCategoria ?? null, registrada: Boolean(_id.registrada), categoria: _id.categoria ?? null, cobravel: _id.cobravel ?? null, total }),
+    )
 }
 
+/** Soma a conciliação do número na da empresa; número compartilhado: custo e contagens com o mesmo rateio. */
 function addReconciliation(target: ReportReconciliation, source: ReportReconciliation, share: number): void {
-    target.foraDoRegistro.mensagens += source.foraDoRegistro.mensagens
-    target.foraDoRegistro.micros += Math.round(source.foraDoRegistro.micros * share)
-    target.naoCobradas += source.naoCobradas
+    const part = (value: number) => Math.round(value * share)
+    target.foraDoRegistro.mensagens += part(source.foraDoRegistro.mensagens)
+    target.foraDoRegistro.micros += part(source.foraDoRegistro.micros)
+    target.naoCobradas += part(source.naoCobradas)
     for (const [chave, row] of Object.entries(source.porCategoria)) {
         const acc = (target.porCategoria[chave] ??= { mensagens: 0, micros: 0 })
-        acc.mensagens += row.mensagens
-        acc.micros += Math.round(row.micros * share)
+        acc.mensagens += part(row.mensagens)
+        acc.micros += part(row.micros)
     }
 }
 
@@ -222,7 +230,10 @@ export async function getWhatsAppRealCost(ctx: CompanyContext, query: CostsQuery
         if (!byCategory) return unavailable(report.warnings.includes(PRICING_NO_COST_WARNING) ? PRICING_NO_COST_WARNING : PRICING_MISSING_MESSAGE, [...avisos])
         let cost = Object.values(byCategory).reduce((sum, value) => sum + value, 0)
         let share = 1
-        if (cost > 0 && (await isSharedNumber(number))) {
+        const shared = await isSharedNumber(number)
+        // Sem custo, o rateio só serve às contagens da conciliação; sem envios cobráveis para ratear, a parte da empresa é 0.
+        if (shared && cost === 0) share = (await companyShare(ctx.companyId, number.phoneNumberId, inicio, fim)) ?? 0
+        if (cost > 0 && shared) {
             compartilhado = true
             const companyPart = await companyShare(ctx.companyId, number.phoneNumberId, inicio, fim)
             if (companyPart === null) return unavailable(COST_SHARED_WITHOUT_SENDS, [...avisos])
@@ -231,7 +242,7 @@ export async function getWhatsAppRealCost(ctx: CompanyContext, query: CostsQuery
             cost *= share
         }
         total += cost
-        const numberReconciliation = reconcileReport(report, await loadRegisteredBuckets(number.phoneNumberId, inicio, fim))
+        const numberReconciliation = reconcileReport(report, await loadRegisteredBuckets(number.phoneNumberId, inicio, fim), now)
         if (numberReconciliation) addReconciliation(reconciliation, numberReconciliation, share)
     }
     if (!hasSends && total === 0) return unavailable(COST_BEFORE_FIRST_SENDS, [...avisos])

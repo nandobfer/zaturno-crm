@@ -246,11 +246,13 @@ grátis de 1.000 mensagens por número de telefone por mês; utilidade na janela
   resumo matinal, lembrete de visita e confirmação automática de descadastro → `automatico`. A nota "O consumo
   estimado considera os envios a partir de dd/mm/aaaa" aparece quando o período começa antes do primeiro registro.
 - **Preenchimento retroativo** (ZC-62, migração `whatsapp-sent-messages-backfill`, uma vez, marcador em
-  `schema_migrations`): grava no registro os envios Meta anteriores à ZC-45, por empresa e só com números Meta da
+  `schema_migrations`, geral e por empresa `whatsapp-sent-messages-backfill:<companyId>`; roda como tarefa solta do
+  processo, sem bloquear o boot; lê cada fonte por cursor e grava em lotes de 500 com `bulkWrite` `ordered: false`; falha
+  numa empresa vai ao log como erro, sem marcador geral, e o próximo boot retoma só as que faltam): grava no registro os envios Meta anteriores à ZC-45, por empresa e só com números Meta da
   própria empresa (inclusive inativos). Fontes por prioridade no mesmo `wamid`: destinatários de campanha (`campanha`,
   categoria da campanha, `cobranca` do destinatário com `tipo: null`), mensagens de saída das conversas (`campanhaId` →
   `campanha`, `agente` → `agente`, `usuario` → `manual`, `sistema` → `automatico`; categoria do template pela cópia
-  local) e tentativas aceitas de `whatsapp_send_attempts` (expiram em 7 dias; chave `campaign:` → `campanha`, demais →
+  local) e tentativas aceitas de `whatsapp_send_attempts` (lidas nessa ordem: o primeiro `$setOnInsert` define o registro) (expiram em 7 dias; chave `campaign:` → `campanha`, demais →
   `outros`; status `enviada`, sem entrega confirmada — o estimado não as conta). `upsert` com `$setOnInsert` (nunca
   sobrescreve), `retroativo: true`; WhatsApp Web, reações e falhas ficam de fora. O consumo retroativo entra no ciclo
   do plano e, portanto, nos limites e no alerta. Envios cobráveis antes da primeira vigência de preço ficam "Sem preço".
@@ -273,8 +275,11 @@ grátis de 1.000 mensagens por número de telefone por mês; utilidade na janela
   do mesmo `phoneNumberId` (todas as empresas, só contagens, blocos de 15 min, as mesmas mensagens que o estimado conta,
   categoria efetiva = `cobranca.categoria` → `templateCategoria` → `SERVICE` para texto). Excedente da Meta num ponto
   com custo = **fora do registro** (antes do registro, por fora do Zaturno ou sem entrega confirmada), com custo
-  proporcional; ponto com custo 0 e mensagens que o estimado cobra = **não cobradas pela Meta**. `RealCostDto.conciliacao`
-  traz `foraDoRegistro`, `naoCobradas`, `porCategoria` (custo rateado no número compartilhado) e `registroDesde`;
+  proporcional; ponto com custo 0 e mensagens que o estimado cobra = **não cobradas pela Meta**, só em pontos já
+  consolidados (terminados há 24 h ou mais: custo 0 no dia corrente ainda pode virar cobrança). Categoria efetiva e
+  cobrança do registro por `registeredBucketOf`, na regra do estimado. `RealCostDto.conciliacao` traz `foraDoRegistro`,
+  `naoCobradas`, `porCategoria` e `registroDesde`; no número compartilhado, custo **e contagens** com o mesmo rateio
+  (arredondado; sem envios cobráveis para ratear, a parte da empresa é 0);
   `null` sem custo real. O estimado, a guarda, os limites e o alerta não mudam (mesmo `estimateCompanyCost`).
 - **Diagnóstico da ZC-62** (issue #131, empresa `zaturno`, 26/11/2026): real R$ 1,04 = 2 Utilidade em 23/11 (R$ 0,07) +
   3 Marketing da campanha "Primeiro tapa" em 25/11 09:04 BRT (R$ 0,9651), todos antes do registro (25/11 14:35 BRT); as
