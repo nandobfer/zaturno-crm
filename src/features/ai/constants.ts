@@ -40,6 +40,9 @@ export type AiTab = (typeof AI_TABS)[number]
 export const AI_PROVIDER_TABS = ["configuracao", "modelos", "consumo"] as const
 export type AiProviderTab = (typeof AI_PROVIDER_TABS)[number]
 
+/** Nome e dica do botão à esquerda do título do provedor, que volta à lista de provedores (ZC-67). */
+export const AI_PROVIDERS_BACK_LABEL = "Voltar aos provedores"
+
 export const AI_AUDIT_ENTITY = "UsoIA"
 export const AI_MEMORY_AUDIT_ENTITY = "MemoriaAgente"
 
