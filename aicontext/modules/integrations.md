@@ -555,6 +555,10 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   - Resumo: `"A cada 2 horas, das 08:00 às 18:00"`; sem janela, o texto de antes. Assinatura: sem janela, a mesma de
     antes (rotinas salvas não são recalculadas); com janela, sufixo `|08:00-18:00` — mudar só a janela recalcula a
     "Próxima" ao salvar, a partir do instante do salvamento (sem execução imediata nem repetição).
+  - **O tick nunca executa fora da janela**: execução vencida com o relógio de Brasília fora dela (processo fora do ar,
+    agendador religado, tick atrasado depois do "Às") não roda — `deferOutsideWindow` só adia `nextRunAt` para a
+    próxima ocorrência dentro da janela, com o mesmo filtro atômico do lease e sem gravar `lastRunAt` nem status.
+    "Executar agora" continua independente da janela, como do agendamento.
   - Selo **"Fora da janela"** na rotina ligada com janela quando o relógio de Brasília da tela (`useBrasiliaNow`,
     `isOutsideWindowAt`) está fora dela (extremos contam como dentro). Não há histórico de execuções "puladas": a
     próxima já cai dentro da janela.

@@ -113,6 +113,50 @@ describe('runSchedulerTick (issue #604)', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  describe('janela de horário (ZC-64)', () => {
+    const windowed: CronJobConfig = { ...httpJob, schedule: { type: 'interval', minutes: 120, window: { start: '08:00', end: '18:00' } } }
+    /** O adiamento: filtro por `nextRunAt` vencido, sem `scheduleSignature` (que é o recálculo do sync). */
+    const deferCall = () =>
+      mocks.updateOne.mock.calls.find(([filter, update]) => filter.nextRunAt && !filter.scheduleSignature && update.$set?.nextRunAt)
+
+    beforeEach(() => {
+      mocks.getIntegrationConfig.mockResolvedValue({ schedulerEnabled: true, jobs: [windowed], cronSecret: 's' })
+      mocks.findOneAndUpdate.mockResolvedValue({ jobId: 'cancel' })
+      fetchMock.mockResolvedValue(new Response('ok', { status: 200 }))
+    })
+
+    it('execução vencida fora da janela (ex.: processo voltou às 22:00) não roda: só adia para a abertura', async () => {
+      const now = new Date('2026-09-23T01:00:05.000Z') // 22:00:05 BRT de 22/09
+      const result = await runSchedulerTick(now)
+      expect(result.executed).toEqual([])
+      expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
+      expect(fetchMock).not.toHaveBeenCalled()
+      const [filter, update] = deferCall()!
+      expect(filter).toEqual({ jobId: 'cancel', nextRunAt: { $lte: now }, $or: [{ lockedUntil: null }, { lockedUntil: { $lte: now } }] })
+      // Só a próxima muda: 08:00 BRT de 23/09, sem lastRunAt nem status de falha.
+      expect(update.$set).toEqual({ nextRunAt: new Date('2026-09-23T11:00:00.000Z') })
+    })
+
+    it('tick atrasado logo depois do fim da janela (18:01) também não executa', async () => {
+      const result = await runSchedulerTick(new Date('2026-09-22T21:01:05.000Z'))
+      expect(result.executed).toEqual([])
+      expect(deferCall()).toBeTruthy()
+    })
+
+    it('dentro da janela (e no último minuto dela) executa normalmente', async () => {
+      const result = await runSchedulerTick(new Date('2026-09-22T21:00:05.000Z')) // 18:00:05 BRT
+      expect(result.executed).toEqual(['cancel'])
+      expect(deferCall()).toBeUndefined()
+    })
+
+    it('rotina sem janela segue igual, mesmo de madrugada', async () => {
+      mocks.getIntegrationConfig.mockResolvedValue({ schedulerEnabled: true, jobs: [{ ...httpJob, schedule: { type: 'interval', minutes: 120 } }], cronSecret: 's' })
+      const result = await runSchedulerTick(new Date('2026-09-23T06:00:05.000Z')) // 03:00:05 BRT
+      expect(result.executed).toEqual(['cancel'])
+      expect(deferCall()).toBeUndefined()
+    })
+  })
+
   it('agendamento editado recalcula o nextRunAt pela assinatura, sem upsert', async () => {
     mocks.getIntegrationConfig.mockResolvedValue({ schedulerEnabled: true, jobs: [httpJob], cronSecret: 's' })
     mocks.findOneAndUpdate.mockResolvedValue(null)
