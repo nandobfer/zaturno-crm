@@ -2,6 +2,7 @@ import { Types } from "mongoose"
 import { z } from "zod"
 import { dbConnect } from "@/lib/db"
 import { Client } from "@/lib/db/models/Client"
+import { GarimpeiroProspect } from "@/lib/db/models/GarimpeiroProspect"
 import { GarimpeiroReason, type IGarimpeiroReason } from "@/lib/db/models/GarimpeiroReason"
 import { Lead } from "@/lib/db/models/Lead"
 import { DomainError } from "@/lib/auth/company-route"
@@ -16,6 +17,7 @@ import { GARIMPEIRO_ACTOR, GARIMPEIRO_REASON_AUDIT_ENTITY, GARIMPEIRO_REASONS_EV
 import type { ReasonInput } from "../schemas"
 import type { GarimpeiroReasonDto } from "../types"
 import { reasonTextRegex } from "../utils/reason-text"
+import { prospectKey } from "../utils/scoring"
 import { publishGarimpeiroEvent } from "./events"
 import { assertCanConfigure, assertCanView } from "./settings-service"
 
@@ -143,6 +145,7 @@ async function mergeInto(companyId: string, draft: IGarimpeiroReason, target: IG
     const company = new Types.ObjectId(companyId)
     await Lead.updateMany({ companyId: company, "garimpagem.desqualificacao.motivoId": draft._id }, { $set: { "garimpagem.desqualificacao.motivoId": target._id, "garimpagem.desqualificacao.texto": target.texto } })
     await Client.updateMany({ companyId: company, "garimpagem.barrada.motivoId": draft._id }, { $set: { "garimpagem.barrada.motivoId": target._id } })
+    await GarimpeiroProspect.updateMany({ companyId: company, motivoId: draft._id }, { $set: { motivoId: target._id } })
     await GarimpeiroReason.updateOne({ _id: target._id }, { $inc: { barradas: draft.barradas ?? 0 } })
     await GarimpeiroReason.updateOne({ _id: draft._id }, { $set: { mescladoEm: new Date(), mescladoNo: target._id } })
     await recordAudit({ companyId, userId: GARIMPEIRO_ACTOR, authId: GARIMPEIRO_ACTOR, entidade: GARIMPEIRO_REASON_AUDIT_ENTITY, entidadeId: String(draft._id), acao: "ATUALIZAR", antes: { texto: draft.texto }, depois: { mescladoNo: String(target._id), texto: target.texto } })
@@ -186,4 +189,80 @@ export async function refineReason(companyId: string, reasonId: string): Promise
     await recordAudit({ companyId, userId: GARIMPEIRO_ACTOR, authId: GARIMPEIRO_ACTOR, entidade: GARIMPEIRO_REASON_AUDIT_ENTITY, entidadeId: String(draft._id), acao: "ATUALIZAR", antes: { texto: draft.texto }, depois: { texto: refined.texto, origem: "agente" } })
     await publishGarimpeiroEvent(companyId, GARIMPEIRO_REASONS_EVENT, {})
     return "rewritten"
+}
+
+// ── Leitura para o turno do agente (ZC-66) ─────────────────────────────────────────
+
+/** Teto de motivos ativos levados ao turno (prompt, conferência e cadastro). */
+export const TURN_REASONS_MAX = 200
+export const REASON_EXAMPLES_MAX = 3
+const EXAMPLE_SIGNAL_MAX = 120
+const EXAMPLE_SCAN_MAX = 1_000
+
+export interface ReasonExample {
+    nome: string
+    sinal: string | null
+}
+
+/** Motivos ativos (não arquivados nem mesclados), do mais recente: a lista que o turno confere. */
+export async function activeReasonRefs(companyId: string): Promise<Array<{ id: string; texto: string }>> {
+    await dbConnect()
+    const rows = (await GarimpeiroReason.find({ companyId: new Types.ObjectId(companyId), arquivado: false, mescladoEm: null }).sort({ criadoEm: -1 }).limit(TURN_REASONS_MAX).select("texto").lean()) as Array<{ _id: Types.ObjectId; texto: string }>
+    return rows.map((row) => ({ id: String(row._id), texto: row.texto }))
+}
+
+/**
+ * Até 3 empresas já barradas por motivo, da mais recente e sem repetir o nome: leads desqualificados no funil (nome do
+ * cliente) e candidatas descartadas pelo agente com aquele motivo (nome e o detalhe do descarte como sinal).
+ */
+export async function reasonExamples(companyId: string, ids: readonly string[]): Promise<Map<string, ReasonExample[]>> {
+    const result = new Map<string, ReasonExample[]>()
+    const valid = ids.filter((id) => Types.ObjectId.isValid(id)).map((id) => new Types.ObjectId(id))
+    if (!valid.length) return result
+    await dbConnect()
+    const company = new Types.ObjectId(companyId)
+    const [leads, prospects] = await Promise.all([
+        Lead.find({ companyId: company, "garimpagem.desqualificacao.motivoId": { $in: valid } })
+            .sort({ "garimpagem.desqualificacao.em": -1 })
+            .limit(EXAMPLE_SCAN_MAX)
+            .select("clientId garimpagem.desqualificacao.motivoId garimpagem.desqualificacao.em")
+            .lean() as Promise<Array<{ clientId?: Types.ObjectId | null; garimpagem?: { desqualificacao?: { motivoId: Types.ObjectId; em: Date } | null } | null }>>,
+        GarimpeiroProspect.find({ companyId: company, resultado: "descartada", motivoId: { $in: valid } }).sort({ em: -1 }).limit(EXAMPLE_SCAN_MAX).select("nome detalhe motivoId em").lean(),
+    ])
+    const clientIds = leads.map((row) => row.clientId).filter((id): id is Types.ObjectId => Boolean(id))
+    const clients = clientIds.length ? ((await Client.find({ companyId: company, _id: { $in: clientIds } }).select("razaoSocial nomeFantasia").lean()) as Array<{ _id: Types.ObjectId; razaoSocial: string; nomeFantasia?: string | null }>) : []
+    const names = new Map(clients.map((row) => [String(row._id), row.nomeFantasia || row.razaoSocial]))
+    const entries = [
+        ...leads.flatMap((row) => {
+            const item = row.garimpagem?.desqualificacao
+            const nome = row.clientId ? names.get(String(row.clientId)) : undefined
+            return item && nome ? [{ motivoId: String(item.motivoId), em: new Date(item.em).getTime(), nome, sinal: null }] : []
+        }),
+        ...prospects.map((row) => ({ motivoId: String(row.motivoId), em: new Date(row.em).getTime(), nome: row.nome, sinal: row.detalhe?.trim() ? row.detalhe.trim().slice(0, EXAMPLE_SIGNAL_MAX) : null })),
+    ].sort((a, b) => b.em - a.em)
+    const seen = new Set<string>()
+    for (const entry of entries) {
+        const list = result.get(entry.motivoId) ?? []
+        const key = `${entry.motivoId}:${prospectKey(entry.nome)}`
+        if (list.length >= REASON_EXAMPLES_MAX || seen.has(key)) continue
+        seen.add(key)
+        list.push({ nome: entry.nome, sinal: entry.sinal })
+        result.set(entry.motivoId, list)
+    }
+    return result
+}
+
+/** Texto de cada motivo pelo id (arquivado vale; mesclado vale o texto do motivo que o absorveu). */
+export async function reasonTexts(companyId: string, ids: readonly string[]): Promise<Map<string, string>> {
+    const valid = [...new Set(ids)].filter((id) => Types.ObjectId.isValid(id))
+    const result = new Map<string, string>()
+    if (!valid.length) return result
+    await dbConnect()
+    const company = new Types.ObjectId(companyId)
+    const rows = (await GarimpeiroReason.find({ companyId: company, _id: { $in: valid } }).select("texto mescladoNo").lean()) as Array<{ _id: Types.ObjectId; texto: string; mescladoNo?: Types.ObjectId | null }>
+    const targets = rows.map((row) => row.mescladoNo).filter((id): id is Types.ObjectId => Boolean(id))
+    const merged = targets.length ? ((await GarimpeiroReason.find({ companyId: company, _id: { $in: targets } }).select("texto").lean()) as Array<{ _id: Types.ObjectId; texto: string }>) : []
+    const mergedText = new Map(merged.map((row) => [String(row._id), row.texto]))
+    for (const row of rows) result.set(String(row._id), (row.mescladoNo && mergedText.get(String(row.mescladoNo))) || row.texto)
+    return result
 }

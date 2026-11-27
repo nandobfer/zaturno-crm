@@ -3,20 +3,21 @@ import { tool } from "ai"
 import { Types } from "mongoose"
 import { z } from "zod"
 import { GarimpeiroProspect } from "@/lib/db/models/GarimpeiroProspect"
-import { GarimpeiroReason } from "@/lib/db/models/GarimpeiroReason"
-import { GarimpeiroRun } from "@/lib/db/models/GarimpeiroRun"
+import { Client } from "@/lib/db/models/Client"
 import { GarimpeiroSettings } from "@/lib/db/models/GarimpeiroSettings"
 import { loggerFor } from "@/lib/logger"
-import { askJevSystemOne } from "@/lib/ai/jev"
-import { classifyNoul, JEV_TOOL_THRESHOLDS } from "@/lib/ai/jev-decisions"
 import { GARIMPEIRO_GLOBAL_CHANNEL, ORIGIN_GARIMPEIRO, garimpeiroCompanyChannel } from "@/features/engramind/constants"
 import { agentClient, createChannelMemory } from "@/features/engramind/server/memories"
-import { AGENT_MEMORY_MAX, DISCARD_REASONS, type DiscardReason } from "../constants"
+import { AGENT_MEMORY_MAX, DISCARD_REASONS } from "../constants"
 import { findDuplicate } from "../services/duplicates"
+import { reasonTexts } from "../services/reason-service"
 import { appendCandidate, appendStep, bumpConsumption } from "../services/run-service"
 import { activeCriteria } from "../services/settings-store"
-import { looksLikePlaceholder, normalizeWhatsapp, prospectKey, scoreCandidate, type JevVerdict } from "../utils/scoring"
+import { decideReasons, REASON_FITS } from "../utils/reason-check"
+import { looksLikePlaceholder, normalizeWhatsapp, prospectKey, scoreCandidate } from "../utils/scoring"
 import { deliverCompany, deliverInputSchema } from "./deliver"
+import { countReasonUse, discardByReason, recordDiscard, refreshTurnReasons } from "./discard"
+import { criterionVerdicts, reasonVerdicts } from "./reason-jev"
 import type { GarimpeiroTurnState } from "./types"
 
 /**
@@ -43,45 +44,34 @@ async function step<T>(state: GarimpeiroTurnState, rotulo: string, detalhe: stri
     }
 }
 
-async function recordDiscard(state: GarimpeiroTurnState, input: { nome: string; site: string | null; motivo: DiscardReason; motivoId: string | null; detalhe: string }) {
-    const key = prospectKey(input.nome, input.site)
-    await GarimpeiroProspect.updateOne(
-        { companyId: new Types.ObjectId(state.companyId), chave: key, resultado: { $ne: "entregue" } },
-        { $set: { nome: input.nome, site: input.site, resultado: "descartada", motivo: input.motivo, detalhe: input.detalhe, runId: state.runId, em: new Date() } },
-        { upsert: true },
-    ).catch((error: unknown) => {
-        if ((error as { code?: number }).code !== 11000) throw error
-    })
-    state.approved.delete(key)
-    const descarte = { motivo: input.motivo, motivoId: input.motivoId, detalhe: input.detalhe }
-    const updated = await GarimpeiroRun.updateOne({ _id: state.runId, "candidatas.nome": input.nome }, { $set: { "candidatas.$.descarte": descarte } })
-    if (!updated.matchedCount) await appendCandidate(state.runId, { nome: input.nome, site: input.site, pontuacao: [], total: 0, minima: state.settings.pontuacaoMinima ?? 0, descarte, entregue: false })
-}
+const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+const PROCESSED_MAX = 80
 
-async function jevVerdicts(state: GarimpeiroTurnState, resumo: string, criterios: ReturnType<typeof activeCriteria>): Promise<Map<string, JevVerdict> | null> {
-    if (!state.feature.jev.enabled || !state.feature.jev.model) return null
-    const questions = Object.fromEntries(
-        criterios.map((item) => [String(item._id), { type: "noul" as const, instructions: `A empresa descrita atende a este critério? ${item.nome}${item.descricao ? ` — ${item.descricao}` : ""}` }]),
-    )
-    try {
-        const response = await askJevSystemOne({
-            model: state.feature.jev.model,
-            fallbackModels: state.feature.jev.fallbacks.map((item) => item.model).filter((model): model is string => Boolean(model)),
-            state: { empresa: resumo },
-            questions,
-            usage: { feature: "garimpeiro", companyId: state.companyId },
-            signal: state.signal,
-        })
-        await bumpConsumption(state.runId, { jev: 1 })
-        const verdicts = new Map<string, JevVerdict>()
-        for (const item of criterios) {
-            const answer = response.answers[String(item._id)]
-            verdicts.set(String(item._id), answer?.type === "noul" ? classifyNoul(answer.noul, JEV_TOOL_THRESHOLDS) : "falha")
-        }
-        return verdicts
-    } catch {
-        // JEV fora do ar, 429/529 ou falha: vale a avaliação do modelo em todos os critérios.
-        return null
+/**
+ * Já processadas (ZC-66): os prospects da empresa (com o texto do motivo que barrou, quando houver) e as empresas já
+ * desqualificadas no funil (`clients.garimpagem.barrada`, nome + motivo) — lidas na hora, sem backfill.
+ */
+async function listProcessed(state: GarimpeiroTurnState, busca: string | null) {
+    const company = new Types.ObjectId(state.companyId)
+    const pattern = busca ? new RegExp(escapeRegex(busca), "i") : null
+    const [rows, barred] = await Promise.all([
+        GarimpeiroProspect.find({ companyId: company, ...(pattern ? { $or: [{ nome: pattern }, { chave: pattern }] } : {}) })
+            .sort({ em: -1 })
+            .limit(PROCESSED_MAX)
+            .select("nome site resultado motivo motivoId")
+            .lean(),
+        Client.find({ companyId: company, "garimpagem.barrada": { $ne: null }, ...(pattern ? { $or: [{ nomeFantasia: pattern }, { razaoSocial: pattern }] } : {}) })
+            .sort({ "garimpagem.barrada.em": -1 })
+            .limit(PROCESSED_MAX)
+            .select("nomeFantasia razaoSocial garimpagem.barrada.motivoId")
+            .lean() as Promise<Array<{ nomeFantasia?: string | null; razaoSocial: string; garimpagem?: { barrada?: { motivoId: Types.ObjectId } | null } | null }>>,
+    ])
+    const ids = [...rows.map((row) => (row.motivoId ? String(row.motivoId) : null)), ...barred.map((row) => (row.garimpagem?.barrada ? String(row.garimpagem.barrada.motivoId) : null))].filter((id): id is string => Boolean(id))
+    const texts = await reasonTexts(state.companyId, ids)
+    const textOf = (id: Types.ObjectId | null | undefined) => (id ? (texts.get(String(id)) ?? null) : null)
+    return {
+        empresas: rows.map((row) => ({ nome: row.nome, site: row.site, resultado: row.resultado, motivo: row.motivo, ...(row.motivoId ? { motivoDesqualificacao: textOf(row.motivoId) } : {}) })),
+        barradas: barred.map((row) => ({ nome: row.nomeFantasia || row.razaoSocial, motivo: textOf(row.garimpagem?.barrada?.motivoId) })),
     }
 }
 
@@ -138,18 +128,55 @@ export function buildGarimpeiroTools(state: GarimpeiroTurnState) {
                 }),
         }),
         listar_ja_processadas: tool({
-            description: "Empresas já avaliadas para esta empresa em execuções anteriores (entregues ou descartadas). Não repita nenhuma.",
+            description: "Empresas já avaliadas para esta empresa em execuções anteriores (entregues ou descartadas, com o motivo de desqualificação quando houver) e as já desqualificadas no funil (`barradas`, com o motivo). Não repita nenhuma nem traga empresa parecida com as barradas.",
             inputSchema: z.object({ busca: z.string().trim().max(100).nullable() }),
-            execute: ({ busca }) =>
-                step(state, "Já processadas", busca ?? "todas", async () => {
-                    const filter: Record<string, unknown> = { companyId: new Types.ObjectId(state.companyId) }
-                    if (busca) filter.$or = [{ nome: new RegExp(busca.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") }, { chave: new RegExp(busca.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") }]
-                    const rows = await GarimpeiroProspect.find(filter).sort({ em: -1 }).limit(80).select("nome site resultado motivo").lean()
-                    return { empresas: rows.map((row) => ({ nome: row.nome, site: row.site, resultado: row.resultado, motivo: row.motivo })) }
+            execute: ({ busca }) => step(state, "Já processadas", busca ?? "todas", () => listProcessed(state, busca)),
+        }),
+        conferir_motivos: tool({
+            description:
+                "Confere a candidata contra CADA motivo de desqualificação ativo, antes de pontuar. Responda por todos os motivos (sim, nao ou indeterminado) com a justificativa do que leu. Se ela se encaixa em algum, o servidor registra o descarte com o motivo; se todos dão não, ela fica liberada para pontuar e cadastrar.",
+            inputSchema: z.object({
+                nome: z.string().trim().min(2).max(200),
+                site: z.string().trim().max(300).nullable(),
+                resumo: z.string().trim().min(20).max(4_000).describe("O que você leu sobre a empresa (segmento, parcerias, ferramentas que usa ou revende, clientes), base da conferência"),
+                avaliacoes: z
+                    .array(z.object({ motivoId: z.string().trim().max(60).describe("Id do motivo (entre colchetes)"), encaixa: z.enum(REASON_FITS), justificativa: z.string().trim().max(300) }))
+                    .max(250),
+            }),
+            execute: (input) =>
+                step(state, "Conferência dos motivos", input.nome, async () => {
+                    const key = prospectKey(input.nome, input.site)
+                    const motivos = await refreshTurnReasons(state)
+                    if (!motivos.length) {
+                        state.cleared.set(key, { resumo: input.resumo, motivos: [] })
+                        return { encaixa: false, orientacao: "Não há motivos de desqualificação ativos: siga para a duplicidade e a pontuação." }
+                    }
+                    // O "sim" do agente já barra: o JEV só é consultado quando a resposta dele poderia liberar.
+                    let decision = decideReasons(motivos, input.avaliacoes, null)
+                    if (decision.tipo === "incompleta") return { erro: "Responda por todos os motivos de desqualificação ativos, com os ids da lista", faltando: decision.faltando, desconhecidos: decision.desconhecidos }
+                    if (decision.tipo !== "barrada") decision = decideReasons(motivos, input.avaliacoes, await reasonVerdicts(state, input.resumo, motivos))
+                    if (decision.tipo === "barrada") {
+                        await discardByReason(state, { nome: input.nome, site: input.site, motivoId: decision.motivoId, detalhe: decision.justificativa || decision.texto })
+                        return {
+                            encaixa: true,
+                            motivo: decision.texto,
+                            orientacao: 'Descartada pelo motivo de desqualificação (o descarte foi registrado). Grave com `lembrar` (escopo "empresa") o sinal que a caracterizou e siga para a próxima candidata.',
+                        }
+                    }
+                    if (decision.tipo === "indeterminada") {
+                        state.cleared.delete(key)
+                        return {
+                            encaixa: "indeterminado",
+                            motivos: decision.motivos.map((item) => item.texto),
+                            orientacao: "Sem liberação: leia as páginas que revelam vínculos (parceiros, clientes, rodapé, sobre) e confira de novo, ou siga para a próxima candidata.",
+                        }
+                    }
+                    state.cleared.set(key, { resumo: input.resumo, motivos: motivos.map((item) => item.id) })
+                    return { encaixa: false, orientacao: "Nenhum motivo se aplica: confira a duplicidade e pontue a candidata." }
                 }),
         }),
         verificar_duplicidade: tool({
-            description: "Confere se a candidata já é cliente, já está no funil ou já foi processada (pelo nome, site, CNPJ e WhatsApp).",
+            description: "Confere se a candidata já é cliente, já está no funil, já foi processada ou já foi desqualificada (pelo nome, site, CNPJ e WhatsApp).",
             inputSchema: z.object({ nome: z.string().trim().min(2).max(200), site: z.string().trim().max(300).nullable(), cnpj: z.string().trim().max(30).nullable(), whatsapp: z.string().trim().max(30).nullable() }),
             execute: (input) =>
                 step(state, "Duplicidade", input.nome, async () => {
@@ -158,7 +185,7 @@ export function buildGarimpeiroTools(state: GarimpeiroTurnState) {
                 }),
         }),
         pontuar_candidata: tool({
-            description: "Pontua a candidata em TODOS os critérios ativos. O servidor soma os pesos dos atendidos e diz se atinge a mínima (abaixo da mínima o descarte é registrado).",
+            description: "Pontua a candidata em TODOS os critérios ativos (com motivos de desqualificação ativos, só depois de liberada em `conferir_motivos`). O servidor soma os pesos dos atendidos e diz se atinge a mínima (abaixo da mínima o descarte é registrado).",
             inputSchema: z.object({
                 nome: z.string().trim().min(2).max(200),
                 site: z.string().trim().max(300).nullable(),
@@ -167,13 +194,15 @@ export function buildGarimpeiroTools(state: GarimpeiroTurnState) {
             }),
             execute: (input) =>
                 step(state, "Pontuação", input.nome, async () => {
+                    const key = prospectKey(input.nome, input.site)
+                    if (state.motivos.length && !state.cleared.has(key)) return { erro: "Confira os motivos de desqualificação com conferir_motivos antes de pontuar, com o mesmo nome e site" }
                     const refs = criterios.map((item) => ({ id: String(item._id), nome: item.nome, peso: item.peso }))
-                    const verdicts = await jevVerdicts(state, input.resumo, criterios)
+                    const verdicts = await criterionVerdicts(state, input.resumo, criterios.map((item) => ({ id: String(item._id), nome: item.nome, descricao: item.descricao ?? "" })))
                     const { pontuacao, total } = scoreCandidate(refs, input.avaliacoes, verdicts)
                     const aprovada = total >= minima
                     await appendCandidate(state.runId, { nome: input.nome, site: input.site, pontuacao, total, minima, descarte: null, entregue: false })
                     await GarimpeiroSettings.updateOne({ companyId: new Types.ObjectId(state.companyId) }, { $set: { "criterios.$[c].usadoEm": new Date() } }, { arrayFilters: [{ "c.usadoEm": null, "c.arquivado": { $ne: true } }] })
-                    if (aprovada) state.approved.set(prospectKey(input.nome, input.site), { nome: input.nome, site: input.site, total, pontuacao })
+                    if (aprovada) state.approved.set(key, { nome: input.nome, site: input.site, total, pontuacao, resumo: input.resumo })
                     else await recordDiscard(state, { nome: input.nome, site: input.site, motivo: "abaixo_minima", motivoId: null, detalhe: `${total} de ${minima} pontos` })
                     return {
                         total,
@@ -185,7 +214,7 @@ export function buildGarimpeiroTools(state: GarimpeiroTurnState) {
                 }),
         }),
         descartar_candidata: tool({
-            description: "Registra o descarte de uma candidata (não volta a ser avaliada). Use motivo `desqualificacao` com o motivoId quando ela se parece com um motivo de desqualificação.",
+            description: "Registra o descarte de uma candidata (não volta a ser avaliada). Use motivo `desqualificacao` com o motivoId quando ela se encaixa num motivo de desqualificação.",
             inputSchema: z.object({
                 nome: z.string().trim().min(2).max(200),
                 site: z.string().trim().max(300).nullable(),
@@ -196,16 +225,13 @@ export function buildGarimpeiroTools(state: GarimpeiroTurnState) {
             execute: (input) =>
                 step(state, "Descarte", `${input.nome} · ${input.motivo}`, async () => {
                     const motivoId = input.motivo === "desqualificacao" && input.motivoId && Types.ObjectId.isValid(input.motivoId) ? input.motivoId : null
-                    if (motivoId) {
-                        const reason = await GarimpeiroReason.findOneAndUpdate({ _id: motivoId, companyId: new Types.ObjectId(state.companyId), arquivado: false, mescladoEm: null }, { $inc: { barradas: 1 } })
-                        if (!reason) return { erro: "Motivo de desqualificação não encontrado: use um id da lista" }
-                    }
+                    if (motivoId && !(await countReasonUse(state, motivoId))) return { erro: "Motivo de desqualificação não encontrado: use um id da lista" }
                     await recordDiscard(state, { ...input, motivoId })
                     return { ok: true }
                 }),
         }),
         cadastrar_empresa: tool({
-            description: "Cadastra a candidata aprovada como cliente PJ e cria o lead no funil. Só UMA por execução. Os campos da ficha do cliente (campos personalizados) vão em `campos`. O servidor confere obrigatórios, campos da ficha, WhatsApp confirmado e duplicidade.",
+            description: "Cadastra a candidata aprovada como cliente PJ e cria o lead no funil. Só UMA por execução. Os campos da ficha do cliente (campos personalizados) vão em `campos`. O servidor confere a conferência dos motivos de desqualificação (de novo), obrigatórios, campos da ficha, WhatsApp confirmado e duplicidade.",
             inputSchema: deliverInputSchema,
             execute: (input) => step(state, "Cadastro da empresa", input.nome, () => deliverCompany(state, input)),
         }),

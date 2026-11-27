@@ -13,6 +13,8 @@ export interface IGarimpeiroProspect {
     resultado: "entregue" | "descartada"
     motivo: string | null
     detalhe: string | null
+    /** Motivo de desqualificação que barrou a candidata (ZC-66); ausente nos antigos = `null`. */
+    motivoId?: Types.ObjectId | null
     runId: Types.ObjectId
     em: Date
 }
@@ -26,6 +28,7 @@ const prospectSchema = new Schema<IGarimpeiroProspect>(
         resultado: { type: String, enum: ["entregue", "descartada"], required: true },
         motivo: { type: String, default: null },
         detalhe: { type: String, default: null },
+        motivoId: { type: Schema.Types.ObjectId, default: null },
         runId: { type: Schema.Types.ObjectId, required: true },
         em: { type: Date, default: Date.now },
     },

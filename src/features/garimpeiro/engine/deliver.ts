@@ -20,11 +20,15 @@ import { releaseQuota, reserveCompanyQuota } from "../services/plan"
 import { pickBranchByAddress } from "../utils/branch-by-address"
 import { fieldForFreeData, toCustomFieldInput } from "../utils/fillable-fields"
 import { normalizeWhatsapp, prospectKey } from "../utils/scoring"
-import type { GarimpeiroTurnState } from "./types"
+import { firstJevHit } from "../utils/reason-check"
+import { discardByReason, refreshTurnReasons } from "./discard"
+import { reasonVerdicts } from "./reason-jev"
+import type { ClearedCandidate, GarimpeiroTurnState } from "./types"
 
 /**
  * `cadastrar_empresa` do Agente Garimpeiro (ZC-50): a ÚNICA entrega do turno. O servidor confere tudo de novo —
- * candidata aprovada no turno, dados obrigatórios, WhatsApp confirmado, duplicidade — reserva a empresa no plano
+ * candidata aprovada no turno, conferência dos motivos de desqualificação (ZC-66), dados obrigatórios, WhatsApp
+ * confirmado, duplicidade e os motivos outra vez — reserva a empresa no plano
  * (três janelas, tudo ou nada), cadastra o cliente PJ (filial pelo endereço) e o lead na coluna de destino (responsável
  * padrão se ainda tiver acesso, senão sem responsável). Falha no meio desfaz o que foi feito e devolve a reserva.
  * Campos personalizados do cliente (ZC-54) entram em `campos`, validados pelo mesmo validador do cadastro ANTES da
@@ -109,6 +113,27 @@ async function removeClient(state: GarimpeiroTurnState, clientId: string): Promi
     await recordAudit({ companyId: state.companyId, userId: GARIMPEIRO_ACTOR, authId: GARIMPEIRO_ACTOR, entidade: "Cliente", entidadeId: clientId, acao: "EXCLUIR", antes: { motivo: "O lead do cliente garimpado não foi criado: o cadastro foi desfeito" } })
 }
 
+/**
+ * Motivos no momento do cadastro (ZC-66), antes da reserva: relidos agora (motivo novo que a conferência não cobriu →
+ * conferir de novo) e, com o JEV ligado, a conferência final sobre o texto que o próprio agente escreveu (resumos,
+ * memórias da ficha e dados livres). Encaixe → descarte registrado com o motivo; nada é gravado no CRM.
+ */
+async function reasonCheckAtDelivery(state: GarimpeiroTurnState, input: DeliverInput, resumo: string, cleared: ClearedCandidate | undefined, notas: string[]): Promise<DeliverResult | null> {
+    const motivos = await refreshTurnReasons(state)
+    if (!motivos.length) return null
+    const checked = new Set(cleared?.motivos ?? [])
+    if (motivos.some((item) => !checked.has(item.id))) {
+        state.cleared.delete(prospectKey(input.nome, input.site))
+        return { ok: false, erro: "A lista de motivos de desqualificação mudou durante a execução: confira os motivos de novo com conferir_motivos antes de cadastrar" }
+    }
+    const texto = [cleared?.resumo, resumo, ...input.memoriasFicha, ...notas].filter((part): part is string => Boolean(part?.trim())).join("\n")
+    const hit = firstJevHit(motivos, await reasonVerdicts(state, texto, motivos))
+    if (!hit) return null
+    await discardByReason(state, { nome: input.nome, site: input.site, motivoId: hit.id, detalhe: "Conferência final no cadastro: o avaliador independente reconheceu o motivo no que foi escrito sobre a candidata" })
+    loggerFor({ companyId: state.companyId, module: "garimpeiro", runId: String(state.runId) }).info({ motivoId: hit.id }, "[garimpeiro] Cadastro recusado por motivo de desqualificação")
+    return { ok: false, erro: `A candidata se encaixa no motivo "${hit.texto}": o descarte foi registrado; siga para a próxima candidata` }
+}
+
 export async function deliverCompany(state: GarimpeiroTurnState, input: DeliverInput): Promise<DeliverResult> {
     const log = loggerFor({ companyId: state.companyId, module: "garimpeiro", runId: String(state.runId) })
     if (state.delivered) return { ok: false, erro: "Esta execução já entregou uma empresa: grave os aprendizados e encerre o turno", encerrar: true }
@@ -116,6 +141,8 @@ export async function deliverCompany(state: GarimpeiroTurnState, input: DeliverI
     const key = prospectKey(input.nome, input.site)
     const candidate = state.approved.get(key)
     if (!candidate) return { ok: false, erro: "Pontue a candidata com pontuar_candidata (e atinja a mínima) antes de cadastrar, com o mesmo nome e site" }
+    const cleared = state.cleared.get(key)
+    if (state.motivos.length && !cleared) return { ok: false, erro: "Confira os motivos de desqualificação com conferir_motivos antes de cadastrar, com o mesmo nome e site" }
     const faltando = missingRequired(state, input)
     if (faltando.length) return { ok: false, erro: "Faltam dados obrigatórios", faltando }
     const livres = freeDataNotes(state, input)
@@ -127,6 +154,8 @@ export async function deliverCompany(state: GarimpeiroTurnState, input: DeliverI
     if (whatsappRaw && (!whatsapp || !state.validWhatsapp.has(whatsapp))) return { ok: false, erro: "Confirme o WhatsApp com verificar_whatsapp antes de cadastrar (número não confirmado)" }
     const duplicate = await findDuplicate(state.companyId, { nome: input.nome, site: input.site, cnpj: value(input, "cnpj"), whatsapp })
     if (duplicate) return { ok: false, erro: duplicate }
+    const barred = await reasonCheckAtDelivery(state, input, candidate.resumo, cleared, livres.notas)
+    if (barred) return barred
 
     const nomeFantasia = value(input, "nomeFantasia") ?? input.nome
     const parsed = clientInputSchema.safeParse({

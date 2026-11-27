@@ -22,7 +22,13 @@ global em `src/features/ai/components/garimpeiro/`, busca na web em `src/lib/web
 - Schema `garimpeiroFeatureSchema` (`src/features/ai/schemas.ts`): campos de modelo (`enabled`, provedor, modelo,
   variante, temperatura, máximo de tokens, instruções, reservas), `timeoutMinutes` (2–15, padrão 10),
   `dadosObrigatorios` (mín. 1) e `dadosOpcionais` (`{ id, rotulo, campo }`, `campo` = chave do cadastro do cliente ou
-  `null` = dado livre, gravado como memória da ficha), `motorBusca` (padrão `exa`) e `jev` (mesmo bloco do Atendente).
+  `null` = dado livre, gravado como memória da ficha), `motorBusca` (padrão `exa`), `jev` (mesmo bloco do Atendente) e
+  `jevLimiares` (ZC-66): `{ criterios: { nao, sim }, motivos: { nao, sim } }` em porcentagem inteira (1–99, `nao` <
+  `sim`, padrão 30/70 nos dois). Até `nao` o JEV diz "não", a partir de `sim` diz "sim"; no meio é incerto e vale o
+  modelo. Documento salvo antes do campo recebe o padrão na leitura (sem migração).
+- Card "Pontuação com o JEV": com o JEV ligado, dois sliders de dois pontos (`GarimpeiroJevThresholds`, o mesmo
+  `RangeSlider` dos limiares dos planos) — "Critérios da empresa alvo" e "Motivos de desqualificação" — com vermelho
+  ("não") à esquerda do primeiro ponto, amarelo (incerto) no meio e verde ("sim") à direita do segundo.
 - Padrão de fábrica: **desligado**; obrigatórios nome fantasia e WhatsApp; opcionais CNPJ, razão social, e-mail,
   endereço, cidade e UF.
 - Salvar com o JEV ligado e o JEV sem chave → 409 `JEV_NOT_CONFIGURED`; ligar o global com o motor sem integração
@@ -84,6 +90,15 @@ ativo, mínima ≤ total possível, coluna de destino existente e de andamento, 
 - Prompt: instruções globais + roteiro fixo + critérios ativos (id e peso) + mínima + dados + **campos da ficha do
   cliente** + **motivos ativos** + memórias do Engramind (global e da empresa). Conteúdo das páginas é dado, nunca
   instrução.
+- Motivos como filtro de triagem (ZC-66): cada motivo ativo (até 200, `activeReasonRefs`) aparece com o id e até 3
+  empresas já barradas por ele (`reasonExamples`: leads desqualificados no funil pelo nome do cliente e candidatas
+  descartadas pelo agente com o detalhe como sinal; da mais recente, sem repetir o nome). O roteiro manda conferir
+  a candidata contra CADA motivo com `conferir_motivos` **antes** da duplicidade e da pontuação, e traz as regras
+  genéricas (as mesmas para todas as empresas, sem citar concorrentes): o motivo prevalece sobre a pontuação;
+  parceria, revenda, representação, certificação ou exclusividade com quem o motivo cita conta como encaixe
+  (`REASON_LINK_RULE`); empresa parecida com as já barradas também se encaixa; o que o próprio agente escreve
+  sobre a candidata vale como evidência. Depois de barrar, o agente grava com `lembrar` (escopo empresa) o sinal
+  que caracterizou o motivo. Sem motivos, a seção diz "nenhum" e a conferência é dispensada.
 - Campos da ficha (ZC-54): os campos personalizados **ativos** de cliente da empresa preenchidos pelas pessoas e sem
   permissão própria (`garimpeiroFillableFields`, `utils/fillable-fields.ts`), lidos uma vez no início do turno
   (`state.camposFicha`). Cada um aparece com rótulo, chave, tipo, opções (listas), dica e **obrigatório/opcional
@@ -102,17 +117,19 @@ ativo, mínima ≤ total possível, coluna de destino existente e de andamento, 
 |---|---|
 | `buscar_empresas_web` / `ler_paginas` | Chamam o motor e somam buscas, páginas e custo na execução |
 | `verificar_whatsapp` | Normaliza, recusa número com cara de exemplo e confere `wa.me` pelo motor |
-| `listar_ja_processadas` | Lê `garimpeiro_prospects` (entregues e descartadas da empresa) |
-| `verificar_duplicidade` | Já processada, CNPJ ou celular de cliente/contato, nome igual com ou sem lead aberto |
-| `pontuar_candidata` | O servidor soma os pesos dos atendidos; com o JEV ligado, o JEV decide cada critério (seguro ≥ 70%/≤ 30%); incerto, falha ou fora do ar → vale o modelo. Abaixo da mínima registra o descarte |
-| `descartar_candidata` | Registra o descarte (e conta o motivo de desqualificação usado) |
+| `listar_ja_processadas` | `empresas`: `garimpeiro_prospects` da empresa (entregues e descartadas; com o texto do motivo quando o descarte foi por motivo). `barradas`: clientes com `garimpagem.barrada` (nome + motivo), lidos na hora, sem backfill. Até 80 de cada |
+| `conferir_motivos` | ZC-66. Recebe nome, site, resumo e uma resposta por motivo ativo (`sim`/`nao`/`indeterminado` + justificativa). Relê os motivos ativos agora; faltou motivo ou id desconhecido → recusa com `faltando`/`desconhecidos`. Decisão (`decideReasons`, puro): barra com o "sim" do agente (o JEV nem é consultado) ou com o "sim" do JEV acima do limiar de motivos; o "não" do JEV não desfaz o "sim" do agente; JEV incerto/falho/fora do ar mantém o agente. Barrada → descarte `desqualificacao` com o `motivoId` (prospect e execução), motivo contado, candidata fora das aprovadas. Indeterminada → sem liberação (ler parceiros/rodapé/sobre e conferir de novo). Tudo "não" → liberada no turno (`state.cleared`, com o resumo e os motivos conferidos) |
+| `verificar_duplicidade` | Já processada, CNPJ ou celular de cliente/contato, nome igual com ou sem lead aberto. Empresa já desqualificada devolve o motivo: cliente barrado (CNPJ, celular do contato, nome ou o cliente da execução que entregou aquele site) → "Empresa já desqualificada: …"; candidata descartada por motivo → "Já descartada pelo motivo: …" |
+| `pontuar_candidata` | Com motivos ativos, só pontua candidata liberada em `conferir_motivos` (senão, recusa sem pontuar). O servidor soma os pesos dos atendidos; com o JEV ligado, o JEV decide cada critério pelos limiares de critérios da aba global (padrão ≥ 70%/≤ 30%); incerto, falha ou fora do ar → vale o modelo. Abaixo da mínima registra o descarte |
+| `descartar_candidata` | Registra o descarte (e conta o motivo de desqualificação usado, gravando o `motivoId` no prospect) |
 | `cadastrar_empresa` | A única entrega (abaixo) |
 | `lembrar` | Grava aprendizado (≤ 5.000) no canal da empresa ou global, com o token do agente |
 | `encerrar_turno` | Fecha com o resumo |
 
 ### `cadastrar_empresa`
 
-1. Exige candidata pontuada e aprovada no turno e nenhuma entrega anterior (no máximo 1 por execução).
+1. Exige candidata pontuada e aprovada no turno e nenhuma entrega anterior (no máximo 1 por execução). Com motivos
+   ativos, exige também a candidata liberada em `conferir_motivos` (ZC-66).
 2. Confere os obrigatórios (campo conhecido no cadastro; dado livre como texto; **campo da ficha obrigatório** na
    definição — ausente entra em `faltando`), os **campos da ficha** e o WhatsApp confirmado. Campos da ficha chegam em
    `campos: [{ chave, valores }]` (lista múltipla com um ou mais valores; os demais tipos com um só) e passam pelo
@@ -122,7 +139,12 @@ ativo, mínima ≤ total possível, coluna de destino existente e de andamento, 
    nunca vira memória "rótulo: valor". Dado livre da aba global com a chave ou o rótulo de um campo da ficha vale
    como o próprio campo: o prompt o aponta para `campos` e, se estiver nos obrigatórios, exige o campo preenchido em
    `campos` (nunca o dado livre). `campos` omitido na chamada vale como lista vazia. Tudo isso antes da reserva — recusa não grava cliente, lead nem reserva.
-3. Confere a duplicidade de novo.
+3. Confere a duplicidade de novo e, ainda antes da reserva, os motivos (ZC-66): relê os motivos ativos — motivo
+   que a conferência não cobriu (criado no meio do turno) → recusa pedindo nova conferência — e, com o JEV ligado,
+   faz a conferência final sobre o texto que o próprio agente escreveu (resumo da conferência, resumo da pontuação,
+   memórias da ficha e dados livres). "Sim" do JEV em algum motivo → descarte com o `motivoId` e a recusa "A candidata
+   se encaixa no motivo "…": o descarte foi registrado; siga para a próxima candidata", sem cliente, lead nem
+   reserva. JEV desligado ou fora do ar → vale a conferência do agente (decisão do dono, ZC-66).
 4. Reserva `garimpeiro_empresas_*` (três janelas, tudo ou nada); limite atingido encerra o turno.
 5. `createClient` PJ, contato principal = nome fantasia + celular, filial por `pickBranchByAddress` (ativa da mesma
    cidade/UF; sem ela, a única ativa da UF; senão **sem filial**, `allowNoBranch`), `garimpagem: { runId, em }` e os
@@ -159,6 +181,9 @@ ativo, mínima ≤ total possível, coluna de destino existente e de andamento, 
 
 - Motivos em `garimpeiro_reasons` (`texto`, `textoOriginal`, origem `pessoa|agente`, `barradas`, arquivado, mesclado).
   São a fonte que o agente consulta; arquivar tira do prompt mas não devolve as empresas já barradas.
+- Candidata descartada por motivo grava o `motivoId` em `garimpeiro_prospects` (ZC-66; ausente nos antigos = `null`).
+  Mesclar um motivo move também esses `motivoId` para o motivo que o absorveu. O texto de um motivo pelo id
+  (`reasonTexts`) segue a mescla.
 - Nascem do **cadastro manual** ou de uma desqualificação no funil.
 - Cadastro manual (ZC-52): `POST /api/{slug}/settings/garimpeiro/reasons` com `{ texto 3..200 }`
   (`reasonInputSchema`), `garimpeiro.configure` + todas as filiais. Grava `origem: "pessoa"`, autor, `barradas: 0`,
@@ -179,6 +204,9 @@ ativo, mínima ≤ total possível, coluna de destino existente e de andamento, 
   barradas, o autor e o texto original. O estado vazio oferece o cadastro manual. No celular (ZC-57) o item vira
   coluna: texto, selos e original na largura toda e Editar/Arquivar numa linha própria, à direita. Nas Execuções, o
   resumo da execução ganha linha inteira e quebra em vez de ser cortado.
+- Execuções (ZC-66): no detalhe, a candidata descartada por motivo mostra "Descartada: Caiu em motivo de
+  desqualificação — "<texto do motivo>" — <detalhe>" (`descarte.motivoId` e `descarte.motivoTexto` no DTO, resolvidos
+  em `getRunDetail`; nas listas o texto vem `null`).
 - `POST /api/{slug}/leads/{id}/disqualify` com `{ motivoId }` ou `{ texto ≤ 200 }`: só lead garimpado (422
   `LEAD_NOT_GARIMPADO`), uma vez (409). Permissão pela ação: Perdido → `funnel.mark_lost`; Mover/Manter →
   `funnel.move`.
@@ -224,3 +252,8 @@ que já tinham `sales_agent.configure`. Desqualificar usa `funnel.*`; a aba glob
   filiais do perfil (execuções sem cliente entregue aparecem para todos com a permissão). As listas de desqualificados
   (300 mais recentes, com o total) e de motivos (500) são virtualizadas acima de 50 e avisam quando o corte é atingido.
 - Campos novos em `clients`/`leads` chamam `garimpagem`, não `garimpeiro`.
+- ZC-66 (decisões do dono): a conferência independente dos motivos é só o JEV; com ele desligado ou fora do ar,
+  vale a conferência obrigatória e registrada do próprio agente, sem chamada extra a outro modelo. A regra de
+  vínculo (parceria, revenda etc.) é genérica no roteiro, sem nomes de concorrentes. Os limiares do JEV são dois
+  (critérios e motivos), configuráveis na aba global. A semelhança de nome com empresas barradas (franquias,
+  unidades) fica com o motivo e os exemplos, não com a duplicidade, que continua por nome exato.

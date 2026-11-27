@@ -76,6 +76,8 @@ export const RUN_STATUSES = ["na_fila", "executando", "concluida", "recusada", "
 export type GarimpeiroRunStatus = (typeof RUN_STATUSES)[number]
 export const RUN_RESULTS = ["entregue", "sem_resultado", "falha"] as const
 export type GarimpeiroRunResult = (typeof RUN_RESULTS)[number]
+/** Regra de vínculo dos motivos de desqualificação (ZC-66), genérica para todas as empresas: no prompt e no JEV. */
+export const REASON_LINK_RULE = "Parceria, revenda, representação, certificação ou exclusividade com a empresa, o produto ou a categoria que o motivo cita conta como encaixe, mesmo que o resto do perfil seja bom."
 export const DISCARD_REASONS = ["abaixo_minima", "desqualificacao", "sem_dado_obrigatorio", "duplicada", "outro"] as const
 export type DiscardReason = (typeof DISCARD_REASONS)[number]
 

@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   reasonUpdate: vi.fn(),
   leadUpdateMany: vi.fn(),
   clientUpdateMany: vi.fn(),
+  prospectUpdateMany: vi.fn(),
   generate: vi.fn(),
   summary: { enabled: true, provider: 'openai', model: 'gpt', variant: null, temperature: null, maxOutputTokens: null, fallbacks: [] },
 }))
@@ -20,6 +21,7 @@ vi.mock('@/lib/db/models/GarimpeiroReason', () => ({
 }))
 vi.mock('@/lib/db/models/Lead', () => ({ Lead: { updateMany: mocks.leadUpdateMany } }))
 vi.mock('@/lib/db/models/Client', () => ({ Client: { updateMany: mocks.clientUpdateMany } }))
+vi.mock('@/lib/db/models/GarimpeiroProspect', () => ({ GarimpeiroProspect: { updateMany: mocks.prospectUpdateMany } }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: vi.fn() }))
 vi.mock('@/lib/ai/generate', () => ({ generateAi: mocks.generate }))
 vi.mock('@/features/ai/server/settings', () => ({ loadAiFeature: async () => ({ settings: mocks.summary }) }))
@@ -52,6 +54,8 @@ describe('redação e deduplicação dos motivos', () => {
     expect(await refineReason(COMPANY, DRAFT._id)).toBe('merged')
     expect(mocks.leadUpdateMany).toHaveBeenCalledWith(expect.anything(), { $set: { 'garimpagem.desqualificacao.motivoId': EXISTING._id, 'garimpagem.desqualificacao.texto': EXISTING.texto } })
     expect(mocks.clientUpdateMany).toHaveBeenCalled()
+    // ZC-66: as candidatas descartadas pelo rascunho passam para o motivo existente (exemplos e textos seguem a mescla).
+    expect(mocks.prospectUpdateMany).toHaveBeenCalledWith({ companyId: expect.anything(), motivoId: DRAFT._id }, { $set: { motivoId: EXISTING._id } })
     expect(mocks.reasonUpdate).toHaveBeenCalledWith({ _id: EXISTING._id }, { $inc: { barradas: 1 } })
     expect(mocks.reasonUpdate).toHaveBeenCalledWith({ _id: DRAFT._id }, { $set: expect.objectContaining({ mescladoNo: EXISTING._id }) })
   })

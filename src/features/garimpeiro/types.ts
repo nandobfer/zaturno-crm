@@ -83,7 +83,8 @@ export interface GarimpeiroCandidateDto {
     pontuacao: GarimpeiroScoreDto[]
     total: number
     minima: number
-    descarte: { motivo: DiscardReason; detalhe: string } | null
+    /** `motivoTexto`: texto do motivo de desqualificação que barrou (ZC-66), resolvido no detalhe da execução. */
+    descarte: { motivo: DiscardReason; detalhe: string; motivoId: string | null; motivoTexto: string | null } | null
     entregue: boolean
 }
 

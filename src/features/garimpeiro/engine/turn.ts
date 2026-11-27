@@ -1,6 +1,4 @@
 import { hasToolCall, isStepCount } from "ai"
-import { Types } from "mongoose"
-import { GarimpeiroReason } from "@/lib/db/models/GarimpeiroReason"
 import type { IGarimpeiroRun } from "@/lib/db/models/GarimpeiroRun"
 import { generateAi } from "@/lib/ai/generate"
 import type { AiFailureKind } from "@/lib/ai/fallback"
@@ -12,6 +10,7 @@ import { getMemoryContext } from "@/features/engramind/server/memory-context"
 import { getActiveCustomFields } from "@/features/custom-fields/services/custom-field-service"
 import type { GarimpeiroRunResult } from "../constants"
 import { GARIMPEIRO_MAX_STEPS } from "../constants"
+import { activeReasonRefs, reasonExamples } from "../services/reason-service"
 import { bumpConsumption } from "../services/run-service"
 import { activeCriteria, loadGarimpeiroSettings } from "../services/settings-store"
 import { garimpeiroCompanyContext } from "../services/system-context"
@@ -52,7 +51,9 @@ export async function executeGarimpeiroTurn({ run, feature, signal }: TurnInput)
     if (!ctx) return { resultado: "falha", resumo: null, clientId: null, leadId: null, erro: "Empresa inativa" }
     if (!feature.provider || !feature.model) return { resultado: "falha", resumo: null, clientId: null, leadId: null, erro: "Modelo do Agente Garimpeiro não configurado" }
     const settings = await loadGarimpeiroSettings(companyId)
-    const motivos = (await GarimpeiroReason.find({ companyId: new Types.ObjectId(companyId), arquivado: false, mescladoEm: null }).sort({ criadoEm: -1 }).limit(200).select("texto").lean()) as Array<{ _id: Types.ObjectId; texto: string }>
+    const refs = await activeReasonRefs(companyId)
+    const exemplos = await reasonExamples(companyId, refs.map((item) => item.id))
+    const motivos = refs.map((item) => ({ ...item, exemplos: exemplos.get(item.id) ?? [] }))
     const camposFicha = garimpeiroFillableFields(await getActiveCustomFields(companyId, "clientes"))
     const memorias = await getMemoryContext(companyId, garimpeiroTurnChannels(companyId), { agent: "garimpeiro", validate: (channels) => assertGarimpeiroChannelSelection(channels, companyId) })
     const state: GarimpeiroTurnState = {
@@ -65,6 +66,8 @@ export async function executeGarimpeiroTurn({ run, feature, signal }: TurnInput)
         engine: getSearchEngine(feature.motorBusca),
         signal,
         approved: new Map(),
+        motivos,
+        cleared: new Map(),
         validWhatsapp: new Set(),
         delivered: null,
         sideEffects: false,
@@ -79,7 +82,7 @@ export async function executeGarimpeiroTurn({ run, feature, signal }: TurnInput)
         dadosObrigatorios: feature.dadosObrigatorios,
         dadosOpcionais: feature.dadosOpcionais,
         camposFicha,
-        motivos: motivos.map((item) => ({ id: String(item._id), texto: item.texto })),
+        motivos,
         memorias: memorias.block,
         jev: feature.jev.enabled,
     })
@@ -93,6 +96,7 @@ export async function executeGarimpeiroTurn({ run, feature, signal }: TurnInput)
         canFallback: () => !state.sideEffects,
         onFallback: () => {
             state.approved.clear()
+            state.cleared.clear()
             state.validWhatsapp.clear()
             state.resumo = null
         },
