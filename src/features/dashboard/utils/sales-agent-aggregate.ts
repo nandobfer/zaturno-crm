@@ -196,7 +196,7 @@ export interface BuildInput {
     branchName: (filialId: string | null) => string
 }
 
-export function buildSalesAgentDashboard(input: BuildInput): SalesAgentDashboardDto {
+export function buildSalesAgentDashboard(input: BuildInput): Omit<SalesAgentDashboardDto, "robo"> {
     const { sessions, conversions, previous } = input
     const totals = agentTotals(sessions, conversions)
     const before = previous ? agentTotals(previous.sessions, previous.conversions) : null

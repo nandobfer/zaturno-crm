@@ -308,6 +308,14 @@ principal** por decisão do dono: cada chave só tem o estado "Em uso".
   `JEV_NOT_CONFIGURED`** (o interruptor também fica desabilitado, com aviso e link para o
   provedor). O JEV decide só quando está seguro (três faixas; ver `sales-agent.md`). Desligado,
   incerto ou com falha, vale o modelo de texto; o JEV nunca afeta a disponibilidade do uso.
+- Card **Mensagens de robô** (ZC-69, `robo: { fonte, provider, model, variant, instructions }`, `RobotCheckCard`): quem
+  responde "é robô?" antes de o agente atender, sempre numa chamada própria antes de abrir o atendimento. "Quem
+  confere" (`OptionTabs`): **JEV** (padrão; usa o modelo e as reservas das Decisões com o JEV — com elas desligadas, o
+  card avisa que valem só os sinais do CRM), **O mesmo do agente** (provedor, modelo, variante e reservas do uso) ou
+  **Outro provedor** (só provedores de texto; exige provedor e modelo). **Instrução da pergunta** editável (padrão em
+  inglês, até 2.000 caracteres); o CRM acrescenta os exemplos e o formato da resposta. Documento salvo antes recebe o
+  padrão. Cada empresa liga a confirmação em Assuntos e passagem (ver `sales-agent.md`, "Mensagens de robô"). Consumo
+  no uso "sales-agent". Não vai ao MCP (configuração da integração).
 
 ### Agente Classificador (interruptor global e três subagentes)
 

@@ -3,7 +3,7 @@ import type { QueueFlag } from "@/features/conversations/utils/queues"
 import type { CampaignStatus, GoalStatus } from "@/features/campaigns/constants"
 import type { CampaignGoalProgressDto } from "@/features/campaigns/types"
 import type { NotContactedReason } from "@/features/campaigns/utils/recipient-contact"
-import type { HandoffReason, Play, Segment } from "@/features/sales-agent/constants"
+import type { HandoffReason, Play, RobotReason, Segment } from "@/features/sales-agent/constants"
 import type { Indicator } from "./utils/trend"
 
 /** DTOs do dashboard. Indicadores com período trazem `{ valor, anterior, tendencia }`. */
@@ -283,6 +283,11 @@ export interface SalesAgentDashboardDto {
     /** `null` sem atendimentos do grupo de controle no período. */
     grupos: { jogadas: AgentGroupStats; controle: AgentGroupStats } | null
     filiais: AgentBranchRow[]
+    /**
+     * ZC-69: mensagens de robô ignoradas no período (sem atendimento). Respeitam período, filial e escopo; os filtros de
+     * motivo, destino, cotação, segmento e grupo não se aplicam, e com filtro de campanha o total é zero.
+     */
+    robo: { total: number; motivos: Array<{ motivo: RobotReason; label: string; total: number }> }
 }
 
 export interface AgentCampaignSummary {

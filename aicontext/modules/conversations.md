@@ -619,7 +619,10 @@ atendendo"/"Passada pelo agente" na lista e no cabeçalho, e o chip **Com o agen
 (`agente=atendendo|passadas|todas` na URL; `GET /api/{slug}/conversations?agente=`). Enquanto o agente
 atende, a regra da carteira não roda (sem responsável e fora do Bolsão). Mensagens do agente têm
 `autor: "agente"` (balão "Agente · {nome}", ícone próprio). Pílulas novas: `agente_inicio`,
-`agente_passagem`, `agente_encerrado`, `agente_memoria`, `agente_devolvida`, `agente_cotacao`; `agente_resumo` é o card
+`agente_passagem`, `agente_encerrado`, `agente_memoria`, `agente_devolvida`, `agente_cotacao`, `agente_robo` (ZC-69: "O agente
+não respondeu: remetente automático (mensagem de botão ou lista | mensagem repetida | menu automático | reconhecido pela
+IA)", uma por mensagem ignorada; a conversa fica como estava, sem carteira — ver `sales-agent.md`, "Mensagens de robô");
+`agente_resumo` é o card
 **Resumo do agente** (só para a equipe, expansível). Assumir, atribuir ou transferir encerra o
 atendimento do agente; o responsável (ou quem tem `conversations.reply_others`, na conversa de outra
 pessoa) pode **Devolver ao agente**: a conversa fica na hora com "Agente atendendo" (e no filtro

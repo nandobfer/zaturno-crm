@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
-import { FlaskConical, Loader2, RotateCcw, Send } from "lucide-react"
+import { FlaskConical, Loader2, MousePointerClick, RotateCcw, Send } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { OptionTabs } from "@/components/crm/option-tabs"
@@ -17,6 +17,8 @@ import { SIMULATED_QUOTE_FILE } from "../../constants"
 import { SimulatedQuoteDialog } from "./SimulatedQuoteDialog"
 import { SimulatorMessage, simulatorBubble as bubble, type SimulatorLine as Line } from "./SimulatorMessage"
 import { SimulatorPanel } from "./SimulatorPanel"
+
+const UNSUPPORTED_LINE = "[Mensagem de botão ou lista]"
 
 /**
  * Simulador: conversa com o agente usando a configuração salva, sem enviar mensagem nem gravar
@@ -42,13 +44,15 @@ export function SimulatorTab({ config, aiAvailable, aiReason }: { config: SalesA
         setResult(null)
         setPreview(null)
     }
-    const send = async () => {
-        const mensagem = text.trim()
-        if (!mensagem || simulate.isPending || ended) return
-        const historico = lines.map((line) => ({ autor: line.autor, texto: line.texto }))
-        setLines((current) => [...current, { id: `c${Date.now()}`, tipo: "texto", autor: "cliente", texto: mensagem }])
-        setText("")
-        const response = await simulate.mutateAsync({ config, clientId: who === "cliente" ? (client?.id ?? null) : null, grupo, historico, mensagem, estado: state, memorias }).catch(() => null)
+    /** `nao_suportada` (ZC-69): simula a mensagem de botão ou lista de outro robô. */
+    const send = async (tipo: "texto" | "nao_suportada" = "texto") => {
+        const mensagem = tipo === "texto" ? text.trim() : ""
+        if ((tipo === "texto" && !mensagem) || simulate.isPending || ended) return
+        // A mensagem sem texto não vai ao histórico (como no atendimento, só falas em texto).
+        const historico = lines.filter((line) => !(line.tipo === "texto" && line.naoSuportada)).map((line) => ({ autor: line.autor, texto: line.texto }))
+        setLines((current) => [...current, tipo === "texto" ? { id: `c${Date.now()}`, tipo: "texto", autor: "cliente", texto: mensagem } : { id: `c${Date.now()}`, tipo: "texto", autor: "cliente", texto: UNSUPPORTED_LINE, naoSuportada: true }])
+        if (tipo === "texto") setText("")
+        const response = await simulate.mutateAsync({ config, clientId: who === "cliente" ? (client?.id ?? null) : null, grupo, historico, tipo, mensagem, estado: state, memorias }).catch(() => null)
         if (!response) return
         setState(response.estado)
         setMemorias(response.memorias)
@@ -120,6 +124,17 @@ export function SimulatorTab({ config, aiAvailable, aiReason }: { config: SalesA
                                 }}
                             />
                             <div className="flex flex-col gap-1">
+                                <Button
+                                    type="button"
+                                    size="icon"
+                                    variant="ghost"
+                                    aria-label="Simular mensagem de botão ou lista"
+                                    title="Simular mensagem de botão ou lista (de outro robô)"
+                                    disabled={simulate.isPending || ended || !aiAvailable || (who === "cliente" && !client)}
+                                    onClick={() => void send("nao_suportada")}
+                                >
+                                    <MousePointerClick className="h-4 w-4" aria-hidden />
+                                </Button>
                                 <Button type="button" size="icon" aria-label="Enviar" disabled={!text.trim() || simulate.isPending || ended || !aiAvailable} onClick={() => void send()}>
                                     <Send className="h-4 w-4" aria-hidden />
                                 </Button>

@@ -90,6 +90,12 @@ export const topicsSchema = z.object({
      * sem o campo vale desligado.
      */
     pararAoResponder: z.boolean().default(false),
+    /**
+     * ZC-69: não responder a robô determinístico (menu automático, resposta automática, chatbot de fluxo fixo), avaliado
+     * antes de abrir o atendimento. `confirmarIa` = pergunta "é robô?" ao verificador da integração. Ambos ligados por
+     * padrão; configuração antiga sem o campo vale ligada.
+     */
+    robo: z.object({ ignorar: z.boolean().default(true), confirmarIa: z.boolean().default(true) }).default({ ignorar: true, confirmarIa: true }),
 })
 export type TopicsSettings = z.infer<typeof topicsSchema>
 
@@ -120,7 +126,7 @@ export const DEFAULT_SALES_AGENT_CONFIG: SalesAgentConfig = {
     geral: { nome: "", apresentarComoAssistente: true, tom: "cordial", emojis: false, saudacao: "", instrucoesEstilo: "", espelharFormalidade: true },
     qualificacao: [],
     conhecimento: { familiaAtributo: null, substitutoAtributos: [] },
-    assuntos: { permitidos: "", proibidos: [], gatilhos: { ...ALL_TRIGGERS_ON }, cotacaoPrazoDias: null, insatisfeito: true, semAvanco: { ativo: true, mensagens: NO_PROGRESS_DEFAULT }, pararAoResponder: false },
+    assuntos: { permitidos: "", proibidos: [], gatilhos: { ...ALL_TRIGGERS_ON }, cotacaoPrazoDias: null, insatisfeito: true, semAvanco: { ativo: true, mensagens: NO_PROGRESS_DEFAULT }, pararAoResponder: false, robo: { ignorar: true, confirmarIa: true } },
     oportunidades: opportunitiesSchema.parse({}),
 }
 

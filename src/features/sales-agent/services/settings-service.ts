@@ -28,6 +28,7 @@ import {
 } from "../schemas"
 import type { SalesAgentSettingsDto } from "../types"
 import { getStockSettings } from "@/features/stock/services/stock-service"
+import { robotCheckerOf } from "./robot-check-service"
 import { RETURNED_AWAITING_CLIENT_FILTER, missingMessage, missingToEnable, normalizeTriggers } from "../utils/rules"
 
 /**
@@ -108,7 +109,7 @@ export async function countActiveSessions(companyId: string): Promise<number> {
 }
 
 export async function getSalesAgentSettings(ctx: CompanyContext): Promise<SalesAgentSettingsDto> {
-    const [loaded, ia, produtosAtivos, attributes, conversasAtivas, segmentos, stock] = await Promise.all([
+    const [loaded, ia, produtosAtivos, attributes, conversasAtivas, segmentos, stock, feature] = await Promise.all([
         loadSalesAgentSettings(ctx.companyId),
         salesAgentAiAvailability(),
         activeProductCount(ctx.companyId),
@@ -116,6 +117,7 @@ export async function getSalesAgentSettings(ctx: CompanyContext): Promise<SalesA
         countActiveSessions(ctx.companyId),
         segmentCounts(ctx.companyId),
         getStockSettings(ctx.companyId),
+        loadAiFeature("sales-agent"),
     ])
     return {
         estoque: stock.ativo,
@@ -123,6 +125,7 @@ export async function getSalesAgentSettings(ctx: CompanyContext): Promise<SalesA
         config: loaded.config,
         faltando: missingToEnable(loaded.config, { aiAvailable: ia.available, activeProducts: produtosAtivos }),
         ia,
+        roboIa: { disponivel: robotCheckerOf(feature.settings) !== null },
         conversasAtivas,
         atributos: attributes.filter((attr) => !attr.permissao).map((attr) => ({ chave: attr.chave, rotulo: attr.rotulo, tipo: attr.tipo, opcoes: attr.opcoes, interno: attr.interno })),
         produtosAtivos,

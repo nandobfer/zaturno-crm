@@ -4,6 +4,7 @@ import type { ConversationEventType } from "@/lib/db/models/ConversationEvent"
 import { labelOf, type FunnelBoardDto } from "@/features/funnel/board"
 import { useFunnelBoard } from "@/features/funnel/hooks/useFunnelBoard"
 import { cn } from "@/lib/utils"
+import { robotIgnoredLabel } from "@/features/sales-agent/constants"
 import type { ConversationEventDto } from "../types"
 import { BOLSAO_MOTIVO_LABELS, BOLSAO_MOTIVOS, type BolsaoMotivo } from "../utils/bolsao"
 
@@ -46,6 +47,7 @@ const CONFIG: Record<ConversationEventType, { icon: LucideIcon; tone: string }> 
     agente_memoria: { icon: Brain, tone: "text-information bg-information" },
     agente_devolvida: { icon: Undo2, tone: "text-information bg-information" },
     agente_cotacao: { icon: FileText, tone: "text-information bg-information" },
+    agente_robo: { icon: BotOff, tone: "text-wa-text" },
     resposta_outro: { icon: Reply, tone: "text-wa-text" },
 }
 
@@ -110,6 +112,8 @@ export function eventLabel(event: Pick<ConversationEventDto, "tipo" | "dados" | 
             return who ? `${who} devolveu a conversa ao agente` : "Conversa devolvida ao agente"
         case "agente_cotacao":
             return `${text(event.dados.agenteNome) ?? "Agente"} enviou a cotação${text(event.dados.codigo) ? ` ${text(event.dados.codigo)}` : ""}`
+        case "agente_robo":
+            return robotIgnoredLabel(text(event.dados.motivo))
         case "resposta_outro": {
             const perfil = text(event.dados.perfilNome)
             const nome = who ?? "Outra pessoa"

@@ -24,6 +24,8 @@ export const CONVERSATION_EVENT_TYPES = [
     "agente_memoria",
     "agente_devolvida",
     "agente_cotacao",
+    /** ZC-69: o agente não respondeu por reconhecer remetente automático (uma por mensagem ignorada). */
+    "agente_robo",
     /** Quem não é o responsável respondeu: uma vez depois da última mensagem do responsável. */
     "resposta_outro",
 ] as const

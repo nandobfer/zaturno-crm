@@ -17,7 +17,11 @@ import { getFunnelBoard } from "@/features/funnel/services/funnel-board-service"
 import { createKnowledgePort } from "../knowledge/search-service"
 import { createAiBrain } from "../engine/ai-brain"
 import { runAgentTurn } from "../engine/run-turn"
-import type { AgentBrain, IncomingMessage, SessionState } from "../engine/types"
+import type { AgentBrain, IncomingMessage, SessionState, ToolRecord } from "../engine/types"
+import { checkRobotMessage, needsRobotAi, robotToolRecord, type RobotCheckInput, type RobotVerdict } from "../engine/robot-check"
+import { ROBOT_HISTORY_LIMIT, ROBOT_STALE_MS, type RobotLine } from "../utils/jev-robot"
+import { recordConversationEvent } from "@/features/conversations/services/conversation-events"
+import { createRobotCheckPort } from "./robot-check-service"
 import { AGENT_QUOTE_FAILED_REPLY } from "../constants"
 import { agentEligibility, isReturnedAwaitingClient } from "../utils/rules"
 import { sendAgentQuote } from "./agent-quote-service"
@@ -65,11 +69,18 @@ const stateOf = (session: IAgentSession): SessionState => ({
     cotacoes: [...(session.cotacoes ?? [])],
 })
 
-export type AgentInboundOutcome = "agente" | "fora"
+export type AgentInboundOutcome = "agente" | "fora" | "ignorada"
+
+let robotPortFactory: typeof createRobotCheckPort = createRobotCheckPort
+/** Testes: troca o verificador "é robô?" por um falso. */
+export function setRobotCheckPortFactory(factory: typeof robotPortFactory | null) {
+    robotPortFactory = factory ?? createRobotCheckPort
+}
 
 /**
  * O agente atende esta mensagem? `agente` = sim (o passo da regra da carteira NÃO roda: a conversa
- * fica sem responsável e fora do Bolsão até a passagem); `fora` = o fluxo segue como hoje.
+ * fica sem responsável e fora do Bolsão até a passagem); `fora` = o fluxo segue como hoje;
+ * `ignorada` = remetente automático (ZC-69): nada abre, nada consome e a conversa fica como estava (sem carteira).
  */
 export async function handleInboundForAgent(conversationInput: IConversation, message: IMessage): Promise<AgentInboundOutcome> {
     await dbConnect()
@@ -108,6 +119,15 @@ export async function handleInboundForAgent(conversationInput: IConversation, me
         else if (isReturnedAwaitingClient(conversation.agente)) await releaseReturnedConversation(companyId, conversation._id, encerramento)
         return "fora"
     }
+    // ZC-69: robô determinístico é avaliado ANTES de abrir o atendimento (D1, dono em 27/11/2026) — não consome o plano.
+    if (settings.config.assuntos.robo.ignorar) {
+        const verdict = await checkInboundRobot(companyId, conversation, message, settings.config.assuntos.robo.confirmarIa)
+        if (verdict.ignorada) {
+            await recordConversationEvent({ companyId, conversationId: conversation._id, tipo: "agente_robo", dados: { motivo: verdict.motivo, messageId: String(message._id), filialId: conversation.filialId ? String(conversation.filialId) : null, leadId: lead?._id ? String(lead._id) : null } })
+            loggerFor({ companyId }).info({ conversationId: String(conversation._id), motivo: verdict.motivo, ia: verdict.ia?.resposta ?? null }, "[sales-agent] Remetente automático: o agente não responde")
+            return "ignorada"
+        }
+    }
     // Janela de 24 h sem mensagem: o atendimento antigo encerra; a nova mensagem abre outro.
     if (session && message.enviadaEm && new Date(message.enviadaEm).getTime() - new Date(session.ultimaMensagemEm).getTime() > WINDOW_MS) {
         await endSession(session, { status: "encerrado", encerramento: "inatividade" })
@@ -128,6 +148,69 @@ export async function handleInboundForAgent(conversationInput: IConversation, me
     const sessionId = session._id
     runAfterResponse("sales-agent-turn", () => runScheduledTurn(companyId, conversation._id, sessionId, token))
     return "agente"
+}
+
+/**
+ * Checagem de robô da mensagem recebida (ZC-69). A mensagem fica "avaliando" enquanto a IA confere (o turno já agendado
+ * não a lê) e termina "ignorada" ou "liberada" (com a resposta da IA, que vai ao rastro do turno).
+ */
+async function checkInboundRobot(companyId: string, conversation: IConversation, message: IMessage, confirmarIa: boolean): Promise<RobotVerdict> {
+    const input = await robotInputFor(companyId, conversation._id, message)
+    const port = confirmarIa ? robotPortFactory((await loadAiFeature("sales-agent")).settings, companyId) : null
+    const options = { confirmarIa, port }
+    const asks = needsRobotAi(input, options)
+    if (asks) await Message.updateOne({ _id: message._id, companyId }, { $set: { agenteRobo: { status: "avaliando", motivo: null, ia: null, em: new Date() } } })
+    let verdict: RobotVerdict | null = null
+    let recorded = !asks
+    try {
+        verdict = await checkRobotMessage(input, options)
+        if (asks || verdict.ignorada) {
+            await Message.updateOne({ _id: message._id, companyId }, { $set: { agenteRobo: { status: verdict.ignorada ? "ignorada" : "liberada", motivo: verdict.motivo, ia: verdict.ia, em: new Date() } } })
+        }
+        recorded = true
+    } finally {
+        // Falha depois da marca: a mensagem nunca fica presa em "avaliando" (volta ao turno como liberada).
+        if (!recorded) {
+            const ia = { fonte: port!.fonte, modelo: null, resposta: "indisponivel" as const, valor: null, falha: "Checagem de robô interrompida" }
+            await Message.updateOne({ _id: message._id, companyId }, { $set: { agenteRobo: { status: "liberada", motivo: null, ia, em: new Date() } } }).catch(() => undefined)
+        }
+    }
+    if (verdict.ia) loggerFor({ companyId }).info({ conversationId: String(conversation._id), fonte: verdict.ia.fonte, resposta: verdict.ia.resposta, falha: verdict.ia.falha }, "[sales-agent] Checagem de robô")
+    return verdict
+}
+
+const lineAuthor = (autor: IMessage["autor"]): RobotLine["autor"] | null => (autor === "cliente" ? "cliente" : autor === "agente" ? "agente" : autor === "usuario" ? "vendedor" : null)
+
+/** Mensagem anterior do cliente, se houve resposta entre as duas e as últimas falas em texto (estado da IA). */
+async function robotInputFor(companyId: string, conversationId: Types.ObjectId, message: IMessage): Promise<RobotCheckInput> {
+    const before = (await Message.find({ companyId, conversationId, _id: { $ne: message._id }, enviadaEm: { $lte: message.enviadaEm ?? new Date() } })
+        .sort({ enviadaEm: -1 })
+        .limit(ROBOT_HISTORY_LIMIT + 10)
+        .lean()) as IMessage[]
+    const previousIndex = before.findIndex((item) => item.direcao === "entrada")
+    const previous = previousIndex >= 0 ? before[previousIndex]! : null
+    const historico = [...before].reverse().flatMap((item): RobotLine[] => {
+        const autor = lineAuthor(item.autor)
+        const texto = item.conteudo?.texto?.trim()
+        return autor && texto ? [{ autor, texto }] : []
+    })
+    return {
+        tipo: message.tipo,
+        texto: message.conteudo?.texto ?? null,
+        anterior: previous ? { tipo: previous.tipo, texto: previous.conteudo?.texto ?? null } : null,
+        respostaEntre: previous ? before.slice(0, previousIndex).some((item) => item.direcao === "saida") : false,
+        historico: historico.slice(-ROBOT_HISTORY_LIMIT),
+        ultimaMensagemAgente: [...historico].reverse().find((line) => line.autor === "agente")?.texto ?? null,
+    }
+}
+
+/** Respostas da IA na checagem de robô das mensagens do turno (rastro `checagem_robo`). */
+function robotRecordsOf(messages: readonly IMessage[]): ToolRecord[] {
+    return messages.flatMap((message) => {
+        const check = message.agenteRobo
+        if (!check?.ia || check.status !== "liberada") return []
+        return [robotToolRecord({ ignorada: false, motivo: null, ia: check.ia }, new Date(check.em))]
+    })
 }
 
 /**
@@ -162,7 +245,14 @@ export async function campaignOfMessage(companyId: string, message: Pick<IMessag
 /** Mensagens do cliente desde a última resposta (agente ou pessoa), mais antigas primeiro. */
 async function pendingMessages(companyId: string, conversationId: Types.ObjectId): Promise<IMessage[]> {
     const lastOut = (await Message.findOne({ companyId, conversationId, direcao: "saida" }).sort({ enviadaEm: -1 }).select("enviadaEm").lean()) as Pick<IMessage, "enviadaEm"> | null
-    const rows = (await Message.find({ companyId, conversationId, direcao: "entrada", ...(lastOut ? { enviadaEm: { $gt: lastOut.enviadaEm } } : {}) })
+    // ZC-69: mensagem em avaliação ou ignorada pela checagem de robô não entra no turno. "Avaliando" antigo (processo
+    // reiniciado no meio) volta a entrar; liberada depois da última resposta entra mesmo recebida antes dela (o turno que
+    // respondeu não a leu porque estava em avaliação).
+    const stale = new Date(Date.now() - ROBOT_STALE_MS)
+    const robotFilter = { $or: [{ "agenteRobo.status": { $nin: ["avaliando", "ignorada"] } }, { "agenteRobo.status": "avaliando", "agenteRobo.em": { $lt: stale } }] }
+    const afterLastOut = lastOut ? { $or: [{ enviadaEm: { $gt: lastOut.enviadaEm } }, { "agenteRobo.status": "liberada", "agenteRobo.em": { $gt: lastOut.enviadaEm } }] } : null
+    const filter: Record<string, unknown> = { companyId, conversationId, direcao: "entrada", $and: [robotFilter, ...(afterLastOut ? [afterLastOut] : [])] }
+    const rows = (await Message.find(filter)
         .sort({ enviadaEm: -1 })
         .limit(MAX_INCOMING)
         .lean()) as IMessage[]
@@ -247,7 +337,7 @@ export async function runScheduledTurn(companyId: string, conversationId: Types.
 
     const brain = brainFactory(agentBrainSettings(feature.settings, companyId))
     const result = await runAgentTurn(
-        { context, state: stateOf(session), incoming },
+        { context, state: { ...stateOf(session), ferramentas: [...stateOf(session).ferramentas, ...robotRecordsOf(pending)] }, incoming },
         { brain, catalog, memory: contactMemoryPort(conversation, session._id), jev: agentJevPort(feature.settings, companyId), commerce: createCommercePort(companyId, conversation.clientId ?? null), knowledge: createKnowledgePort(companyId) },
     )
 

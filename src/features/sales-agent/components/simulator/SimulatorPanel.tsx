@@ -1,12 +1,13 @@
 "use client"
 
 import { AnimatePresence, motion } from "framer-motion"
-import { ArrowRightLeft, BookOpen, Boxes, ClipboardCheck, Eye, FileText, Receipt, Search, Sparkles } from "lucide-react"
+import { ArrowRightLeft, BookOpen, BotOff, Boxes, ClipboardCheck, Eye, FileText, Receipt, Search, Sparkles } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { listItem } from "@/components/motion/presets"
 import { QuoteSummary } from "@/features/funnel/components/quotes/QuoteSummary"
 import type { QuotePreviewDto } from "@/features/funnel/types"
-import { INFO_ORIGIN_LABELS, PRICE_TOOL, QUANTITY_TO_CONFIRM, QUOTE_TOOL, SEGMENT_LABELS, STOCK_TOOL, SUBSTITUTE_TOOL, type Segment } from "../../constants"
+import { describeRobotVerdict } from "../../engine/robot-check"
+import { INFO_ORIGIN_LABELS, PRICE_TOOL, ROBOT_CHECK_RECORD, QUANTITY_TO_CONFIRM, QUOTE_TOOL, SEGMENT_LABELS, STOCK_TOOL, SUBSTITUTE_TOOL, type Segment } from "../../constants"
 import { KNOWLEDGE_TOOL } from "../../knowledge/constants"
 import type { ToolRecord } from "../../engine/types"
 import type { SimulateResult } from "../../services/simulator-service"
@@ -27,6 +28,7 @@ const TOOL_LABELS: Record<string, string> = {
     [KNOWLEDGE_TOOL]: "Consultou a base de conhecimento",
     [SUBSTITUTE_TOOL]: "Buscou substitutos",
     conferencia_de_substituto: "Conferência do substituto",
+    [ROBOT_CHECK_RECORD]: "Checagem de robô",
 }
 
 function ToolList({ records, empty }: { records: ToolRecord[]; empty: string }) {
@@ -57,6 +59,12 @@ export function SimulatorPanel({ result, onOpenQuote }: { result: SimulateResult
                 {painel.perfilIndisponivel && " · histórico de compras indisponível"}
             </p>
             <AnimatePresence initial={false}>
+                {painel.robo?.ignorada && (
+                    <Block key="robot" icon={BotOff} title="Não respondeu: remetente automático">
+                        <p className="text-sm">{describeRobotVerdict(painel.robo)}</p>
+                        <p className="text-xs text-muted-foreground">Nada abriria nem seria consumido; a conversa ficaria como estava.</p>
+                    </Block>
+                )}
                 <Block key="qualif" icon={ClipboardCheck} title="Informações qualificadas">
                     {painel.qualificadas.length ? (
                         <ul className="space-y-1 text-sm">

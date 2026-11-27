@@ -24,6 +24,8 @@ export const JEV_THRESHOLDS = {
     pessoa: { sim: 0.7, nao: 0.3 },
     insatisfeito: { sim: 0.7, nao: 0.3 },
     foraDoEscopo: { sim: 0.7, nao: 0.3 },
+    /** ZC-69: "é robô?" antes de abrir o atendimento (mesma regra de faixas). */
+    robo: { sim: 0.7, nao: 0.3 },
 } as const satisfies Record<string, JevBandThresholds>
 
 /** Falas do histórico enviadas ao JEV. */

@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   recordAudit: vi.fn(),
   publish: vi.fn(),
   closeAll: vi.fn(),
+  robo: { fonte: 'jev', provider: null, model: null, variant: null, instructions: 'x' } as Record<string, unknown>,
 }))
 
 const chain = (value: () => unknown) => {
@@ -33,7 +34,7 @@ vi.mock('@/lib/db/models/Client', () => ({ Client: { countDocuments: vi.fn(async
 vi.mock('@/features/clients/services/purchase-status-service', () => ({ getPurchaseRules: vi.fn(async () => ({})), purchaseStatusFilter: vi.fn(() => ({})) }))
 vi.mock('@/features/custom-fields/services/custom-field-service', () => ({ getActiveCustomFields: vi.fn(async () => [{ chave: 'custo', rotulo: 'Custo', tipo: 'moeda', opcoes: [], interno: true, permissao: null }]) }))
 vi.mock('@/features/ai/server/settings', () => ({
-  loadAiFeature: vi.fn(async () => ({ settings: { enabled: true, provider: 'gemini', model: 'm' } })),
+  loadAiFeature: vi.fn(async () => ({ settings: { enabled: true, provider: 'gemini', model: 'm', robo: mocks.robo } })),
   availabilityOf: vi.fn(async () => (mocks.aiAvailable ? { available: true, reason: null } : { available: false, reason: 'off' })),
 }))
 vi.mock('@/features/sales-agent/services/session-service', () => ({ closeAllSessionsOnDisable: mocks.closeAll }))
@@ -54,6 +55,7 @@ beforeEach(() => {
   mocks.returned = 0
   mocks.products = 1
   mocks.aiAvailable = true
+  mocks.robo = { fonte: 'jev', provider: null, model: null, variant: null, instructions: 'x' }
   mocks.requireCompany.mockResolvedValue(companyCtx(['admin'], []))
 })
 
@@ -94,6 +96,23 @@ describe('Configurações › Agente Vendedor (API)', () => {
     expect(mocks.updateOne).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ $set: expect.objectContaining({ assuntos: expect.objectContaining({ pararAoResponder: true }) }) }), { upsert: true })
     const audit = mocks.recordAudit.mock.calls[0]![0] as { antes: { assuntos: { pararAoResponder: boolean } }; depois: { assuntos: { pararAoResponder: boolean } } }
     expect([audit.antes.assuntos.pararAoResponder, audit.depois.assuntos.pararAoResponder]).toEqual([false, true])
+  })
+
+  it('ZC-69: configuração antiga sem "Ignorar mensagens de robô" vale ligada (com a IA); desligada, grava e audita', async () => {
+    mocks.settings = { ativo: false, ...ready, assuntos: { permitidos: '', proibidos: [], insatisfeito: true, semAvanco: { ativo: true, mensagens: 10 } } }
+    const body = await (await GET(new NextRequest('http://x/api/acme/settings/sales-agent'), params)).json()
+    expect(body.data.config.assuntos.robo).toEqual({ ignorar: true, confirmarIa: true })
+    const assuntos = { ...body.data.config.assuntos, robo: { ignorar: false, confirmarIa: true } }
+    expect((await PATCH(json('http://x/api/acme/settings/sales-agent', { assuntos }), params)).status).toBe(200)
+    expect(mocks.updateOne).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ $set: expect.objectContaining({ assuntos: expect.objectContaining({ robo: { ignorar: false, confirmarIa: true } }) }) }), { upsert: true })
+  })
+
+  it('ZC-69 (D6): o verificador "é robô?" só está disponível com o JEV ligado no card ou com um modelo de texto', async () => {
+    let body = await (await GET(new NextRequest('http://x/api/acme/settings/sales-agent'), params)).json()
+    expect(body.data.roboIa).toEqual({ disponivel: false })
+    mocks.robo = { ...mocks.robo, fonte: 'agente' }
+    body = await (await GET(new NextRequest('http://x/api/acme/settings/sales-agent'), params)).json()
+    expect(body.data.roboIa).toEqual({ disponivel: true })
   })
 
   it('grava o gatilho desligado e audita antes/depois', async () => {

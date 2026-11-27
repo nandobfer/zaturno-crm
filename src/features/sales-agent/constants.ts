@@ -242,3 +242,26 @@ export const AGENT_FILTER_LABELS: Record<AgentFilter, string> = { atendendo: "At
 
 
 export const RETURN_DISABLED_REASON = "O agente só atende leads nas colunas de entrada e de resposta do funil, sem cotação aberta."
+
+// ── Mensagens de robô (ZC-69) ────────────────────────────────────────────────
+
+/** Por que o agente não respondeu a uma mensagem (remetente automático). */
+export const ROBOT_REASONS = ["nao_suportada", "repetida", "menu", "ia"] as const
+export type RobotReason = (typeof ROBOT_REASONS)[number]
+
+/** Rótulos para a equipe (pílula, Simulador e dashboard), sem termos técnicos. */
+export const ROBOT_REASON_LABELS: Record<RobotReason, string> = {
+    nao_suportada: "mensagem de botão ou lista",
+    repetida: "mensagem repetida",
+    menu: "menu automático",
+    ia: "reconhecido pela IA",
+}
+
+/** Texto da pílula na linha do tempo da conversa. */
+export function robotIgnoredLabel(motivo: string | null | undefined): string {
+    const label = motivo && motivo in ROBOT_REASON_LABELS ? ROBOT_REASON_LABELS[motivo as RobotReason] : null
+    return `O agente não respondeu: remetente automático${label ? ` (${label})` : ""}`
+}
+
+/** Registro da checagem no rastro do atendimento (`ferramentas`). */
+export const ROBOT_CHECK_RECORD = "checagem_robo"
