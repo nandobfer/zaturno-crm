@@ -25,8 +25,8 @@ vi.mock('@/features/platform-theme/services/platform-theme-service', () => ({
 }))
 vi.mock('@/lib/storage/s3', () => ({ getFileObject: mocks.getFileObject }))
 
-import { GET, PATCH } from '@/app/api/integrations/tema/settings/route'
-import { DELETE, POST } from '@/app/api/integrations/tema/assets/[asset]/route'
+import { GET, PATCH } from '@/features/integrations/routes/tema/settings/route'
+import { DELETE, POST } from '@/features/integrations/routes/tema/assets/[asset]/route'
 import { GET as GET_ASSET } from '@/app/api/platform-theme/assets/[asset]/route'
 
 const ctx = (keys: string[]) => ({ userId: 'u1', authId: 'c1', can: (k: string) => keys.includes(k), canAny: () => false, isAdministrator: false })

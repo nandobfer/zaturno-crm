@@ -3,17 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   startCronScheduler: vi.fn(),
   startCampaignDispatchClock: vi.fn(),
-  runAllIntegrationHealthChecks: vi.fn(),
 }))
 
 vi.mock('@/features/campaigns/dispatch/clock', () => ({ startCampaignDispatchClock: mocks.startCampaignDispatchClock }))
 
-vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
-vi.mock('@/features/integrations/services/integration-test-runner', () => ({
-  runAllIntegrationHealthChecks: mocks.runAllIntegrationHealthChecks,
-}))
+vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() }, loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
 
-import { schedulerMode, vercelProductionUrl } from '@/lib/integrations/runtime'
+import { schedulerMode, vercelProductionUrl } from '@/lib/integrations/platform'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -60,9 +56,9 @@ describe('defaultInternalBaseUrl', () => {
 describe('instrumentation.register', () => {
   beforeEach(() => {
     vi.stubEnv('NEXT_RUNTIME', 'nodejs')
-    vi.doMock('@/features/integrations/scheduler/cron-scheduler', () => ({
-      startCronScheduler: mocks.startCronScheduler,
-    }))
+    // ZC-71: o agendador é o da central (`@nandobfer/integracoes`); a central do CRM é criada antes dele.
+    vi.doMock('@nandobfer/integracoes/server', () => ({ startCronScheduler: mocks.startCronScheduler }))
+    vi.doMock('@/lib/integrations/runtime', () => ({ integrations: {} }))
   })
 
   it('na Vercel não agenda nada em processo (o Vercel Cron chama o tick)', async () => {
@@ -89,35 +85,5 @@ describe('instrumentation.register', () => {
     await register()
     expect(mocks.startCronScheduler).not.toHaveBeenCalled()
     expect(mocks.startCampaignDispatchClock).not.toHaveBeenCalled()
-  })
-})
-
-describe('registerBuiltInJobs', () => {
-  it('registra o health check sem startCronScheduler, de forma idempotente', async () => {
-    vi.doUnmock('@/features/integrations/scheduler/cron-scheduler')
-    const getIntegrationConfig = vi.fn().mockResolvedValue({
-      schedulerEnabled: true,
-      cronSecret: undefined,
-      jobs: [{ id: 'integrations-health-check', label: 'Status', kind: 'internal', schedule: { type: 'interval', minutes: 5 }, enabled: true }],
-    })
-    vi.doMock('@/lib/integrations/config', () => ({ getIntegrationConfig, getInternalBaseUrl: vi.fn() }))
-    vi.doMock('@/lib/integrations/debug', () => ({
-      integrationDebug: () => ({ step: vi.fn(), success: vi.fn(), error: vi.fn(), request: vi.fn(), response: vi.fn() }),
-    }))
-    vi.doMock('@/lib/db', () => ({ dbConnect: vi.fn() }))
-    const updateOne = vi.fn().mockResolvedValue({ modifiedCount: 0 })
-    const findOneAndUpdate = vi.fn().mockResolvedValue({ jobId: 'integrations-health-check' })
-    vi.doMock('@/lib/db/models/CronJobState', () => ({ CronJobState: { updateOne, findOneAndUpdate } }))
-    mocks.runAllIntegrationHealthChecks.mockResolvedValue({ smtp: { ok: true }, s3: { ok: false } })
-
-    const { registerBuiltInJobs, runSchedulerTick } = await import('@/features/integrations/scheduler/cron-scheduler')
-    registerBuiltInJobs()
-    registerBuiltInJobs()
-    const result = await runSchedulerTick()
-
-    expect(result.executed).toEqual(['integrations-health-check'])
-    expect(mocks.runAllIntegrationHealthChecks).toHaveBeenCalledTimes(1)
-    const finish = updateOne.mock.calls.at(-1)!
-    expect(finish[1].$set.lastStatus).toBe('ok')
   })
 })

@@ -29,7 +29,7 @@ export function switchScheduleType(current: Schedule, type: ScheduleType): Sched
     const range = current.window ? { window: current.window } : {}
     switch (type) {
         case "interval":
-            return { type, minutes: current.type === "interval" ? current.minutes : 60, ...range }
+            return { type, minutes: current.type === "interval" ? minutesOf(current) : 60, ...range }
         case "daily":
             return { type, time, ...range }
         case "weekly":
@@ -57,9 +57,14 @@ const fieldMotion = {
 } as const
 
 /** Editor amigável de agendamento — sem expressão cron. Horários em Brasília. */
+/** Intervalo em minutos (as rotinas em segundos, só da tela de Crons, contam como o minuto acima). */
+function minutesOf(value: Extract<Schedule, { type: "interval" }>): number {
+    return "minutes" in value ? value.minutes : Math.max(1, Math.ceil(value.seconds / 60))
+}
+
 export function ScheduleEditor({ value, onChange, disabled }: ScheduleEditorProps) {
     const error = validateSchedule(value)
-    const intervalUnit: IntervalUnit = value.type === "interval" && value.minutes % 60 === 0 ? "hours" : "minutes"
+    const intervalUnit: IntervalUnit = value.type === "interval" && minutesOf(value) % 60 === 0 ? "hours" : "minutes"
 
     return (
         <div className="space-y-3">
@@ -83,10 +88,10 @@ export function ScheduleEditor({ value, onChange, disabled }: ScheduleEditorProp
                             type="number"
                             min={1}
                             className={CONTROL}
-                            value={intervalUnit === "hours" ? value.minutes / 60 : value.minutes}
+                            value={intervalUnit === "hours" ? minutesOf(value) / 60 : minutesOf(value)}
                             onChange={(event) => {
                                 const n = Math.max(1, Math.floor(Number(event.target.value) || 1))
-                                onChange({ ...value, minutes: intervalUnit === "hours" ? n * 60 : n })
+                                onChange({ type: "interval", ...(value.window ? { window: value.window } : {}), minutes: intervalUnit === "hours" ? n * 60 : n })
                             }}
                             disabled={disabled}
                         />
@@ -97,8 +102,8 @@ export function ScheduleEditor({ value, onChange, disabled }: ScheduleEditorProp
                             options={UNIT_OPTIONS}
                             value={intervalUnit}
                             onValueChange={(unit) => {
-                                const amount = intervalUnit === "hours" ? value.minutes / 60 : value.minutes
-                                onChange({ ...value, minutes: unit === "hours" ? Math.max(1, Math.round(amount)) * 60 : Math.max(1, Math.round(amount)) })
+                                const amount = intervalUnit === "hours" ? minutesOf(value) / 60 : minutesOf(value)
+                                onChange({ type: "interval", ...(value.window ? { window: value.window } : {}), minutes: unit === "hours" ? Math.max(1, Math.round(amount)) * 60 : Math.max(1, Math.round(amount)) })
                             }}
                             disabled={disabled}
                         />

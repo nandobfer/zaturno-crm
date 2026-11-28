@@ -13,7 +13,7 @@ import type { CronJobConfig } from "@/lib/integrations/catalog"
 import { formatLogTimestamp } from "@/lib/integrations/log-format"
 import { isOutsideWindowAt } from "@/lib/integrations/schedule"
 import { useBrasiliaNow } from "@/features/agenda/hooks/useBrasiliaNow"
-import type { CronJobStateDto } from "../types"
+import type { CronJobStateDto } from "@nandobfer/integracoes"
 import { ScheduleEditor } from "./ScheduleEditor"
 
 /** Motivo para "Executar agora" estar indisponível, ou `null` quando pode executar. */

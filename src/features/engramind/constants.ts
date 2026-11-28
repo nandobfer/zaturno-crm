@@ -245,5 +245,7 @@ import type { ScreenTab } from "@/features/layout/tabs/screen-tabs"
 export const ENGRAMIND_TABS = [
     { id: "geral", label: "Geral" },
     { id: "rede", label: "Rede de memórias" },
+    // ZC-71: a rede de memórias do app inteiro (todos os agentes), só leitura.
+    { id: "memorias", label: "Memórias" },
 ] as const satisfies readonly ScreenTab[]
 export type EngramindTab = (typeof ENGRAMIND_TABS)[number]["id"]

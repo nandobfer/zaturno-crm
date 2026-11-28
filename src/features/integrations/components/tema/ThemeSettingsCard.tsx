@@ -8,7 +8,7 @@ import { apiErrorMessage } from "@/lib/api"
 import { PLATFORM_ASSET_INFO, PLATFORM_ASSETS } from "@/lib/platform-theme/assets"
 import { usePermissions } from "@/features/users/hooks/usePermissions"
 import { usePlatformThemeSettings } from "@/features/platform-theme/hooks/usePlatformThemeSettings"
-import { cardMotion } from "../detail/draft"
+import { cardMotion } from "@nandobfer/integracoes/react"
 import { ThemeAssetField } from "./ThemeAssetField"
 import { ThemeColorForm } from "./ThemeColorForm"
 

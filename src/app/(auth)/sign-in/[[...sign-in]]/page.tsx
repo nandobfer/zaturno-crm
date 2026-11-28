@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import { AuthLayout } from "@/features/auth/components/AuthLayout"
 import { SignInForm } from "@/features/auth/components/SignInForm"
-import { isGoogleSignInEnabled } from "@/features/auth/services/auth-integration"
+import { getSignInMethods } from "@/features/auth/services/auth-integration"
 import { isSignupAvailable } from "@/features/auth/services/signup-settings"
 import { signInErrorMessage } from "@/features/auth/sign-in-errors"
 
@@ -22,11 +22,12 @@ const first = (value: string | string[] | undefined) => (Array.isArray(value) ? 
  */
 export default async function SignInPage({ searchParams }: { searchParams: SearchParams }) {
     const params = await searchParams
-    const [googleEnabled, signupEnabled] = await Promise.all([isGoogleSignInEnabled(), isSignupAvailable()])
+    const [methods, signupEnabled] = await Promise.all([getSignInMethods(), isSignupAvailable()])
     return (
         <AuthLayout>
             <SignInForm
-                googleEnabled={googleEnabled}
+                googleEnabled={methods.google}
+                passwordEnabled={methods.emailPassword}
                 signupEnabled={signupEnabled}
                 callbackUrl={first(params.callbackUrl)}
                 initialError={signInErrorMessage(first(params.error))}

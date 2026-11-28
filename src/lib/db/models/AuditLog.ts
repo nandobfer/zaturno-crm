@@ -49,6 +49,8 @@ export const ACOES_AUDITORIA = [
     "DESATIVAR",
     "ATIVAR_VERSAO",
     "DESTACAR",
+    // Central de integrações (ZC-71): valor salvo de um campo privado exibido na tela (sem o valor).
+    "REVELAR_SEGREDO",
 ] as const
 
 export type AcaoAuditoria = (typeof ACOES_AUDITORIA)[number]

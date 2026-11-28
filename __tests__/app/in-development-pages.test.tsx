@@ -33,7 +33,8 @@ describe("rotas previstas mostram 'Em desenvolvimento' (dentro do shell), nunca 
     })
 
     it("todo item de menu tem página (arquivo existe) e a página exige a mesma permissão do menu", () => {
-        const pageFile = (dir: string) => `src/app/${dir}/page.tsx`
+        // A central de integrações (ZC-71) é uma página só, com caminho opcional (`[[...slug]]`).
+        const pageFile = (dir: string) => (dir === "(admin)/administracao/integracoes" ? `src/app/${dir}/[[...slug]]/page.tsx` : `src/app/${dir}/page.tsx`)
         for (const item of COMPANY_NAV_ITEMS) {
             expect(() => readFileSync(pageFile(`[slug]${item.href}`))).not.toThrow()
             expect(requiresForPath(`/acme${item.href}`, "company")).toEqual(item.requires)

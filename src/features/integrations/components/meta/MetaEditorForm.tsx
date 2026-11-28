@@ -2,8 +2,8 @@
 
 import { motion } from "framer-motion"
 import { Coins, Settings2 } from "lucide-react"
-import { DetailHeader } from "@/features/integrations/components/detail/DetailHeader"
-import { DefaultIntegrationSections, type DefaultIntegrationSectionsProps } from "@/features/integrations/components/detail/DefaultIntegrationSections"
+import { DetailHeader, type IntegrationEditorFormProps } from "@nandobfer/integracoes/react"
+import { DefaultIntegrationSections } from "@/features/integrations/components/detail/DefaultIntegrationSections"
 import { IntegrationTabs, type IntegrationTabDef } from "@/features/integrations/components/tabs/IntegrationTabs"
 import { integrationTabBase, useUrlTab } from "@/features/integrations/components/tabs/useUrlTab"
 import { MetaPricingCard } from "./MetaPricingCard"
@@ -18,7 +18,7 @@ const TABS: readonly IntegrationTabDef<MetaTab>[] = [
  * Página da integração Meta em abas (ZC-45): Geral (webhook, versão da Graph API, mídia recebida) e Custos (preços por
  * mensagem da Meta no Brasil). Trocar de aba com alterações não salvas no Geral pede descarte.
  */
-export function MetaEditorForm(props: DefaultIntegrationSectionsProps & { onSave: () => Promise<boolean> }) {
+export function MetaEditorForm(props: IntegrationEditorFormProps) {
     const { def, data, dirty, readOnly, onSave, onUndo } = props
     const { tab, requestTab, pendingTab, confirmDiscard, cancelDiscard } = useUrlTab<MetaTab>(integrationTabBase(def.id), META_TABS.map((item) => item.id), "geral", dirty, onUndo)
 

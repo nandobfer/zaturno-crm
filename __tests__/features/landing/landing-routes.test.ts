@@ -10,7 +10,7 @@ vi.mock('@/lib/auth/server', async () => {
 })
 vi.mock('@/features/landing/services/landing-service', () => ({ getLandingOverview: mocks.overview, getLandingVersion: mocks.version, publishLandingVersion: mocks.publish }))
 
-import { GET, POST } from '@/app/api/integrations/landing/versions/route'
+import { GET, POST } from '@/features/integrations/routes/landing/versions/route'
 import { DEFAULT_LANDING_CONTENT } from '@/features/landing/content'
 import { AuthorizationError } from '@/lib/auth/errors'
 

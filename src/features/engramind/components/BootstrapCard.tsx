@@ -7,7 +7,7 @@ import { Network } from "lucide-react"
 import { Button } from "@/components/zaturno/button"
 import { Card } from "@/components/zaturno/card"
 import { Lozenge, type StatusAppearance } from "@/components/zaturno/lozenge"
-import { cardMotion } from "@/features/integrations/components/detail/draft"
+import { cardMotion } from "@nandobfer/integracoes/react"
 import { useRunBootstrap } from "../hooks/useEngramind"
 import type { BootstrapStepStatus, EngramindConnectionDto } from "../types"
 

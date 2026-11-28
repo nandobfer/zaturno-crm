@@ -119,6 +119,8 @@ export async function registerAccountWithCompany(input: SignUpWithCompanyInput):
 }
 
 export interface GoogleProfileInput {
+    /** `sub` estável da conta Google (`providerAccountId`). */
+    sub?: string | null
     email?: string | null
     name?: string | null
 }
@@ -127,9 +129,12 @@ export type GoogleAccountOutcome =
     | { status: "ok"; user: { id: string; email: string; name: string }; created: boolean }
     | { status: "inactive" }
     | { status: "no-email" }
+    /** O e-mail já está vinculado a OUTRA conta Google: o vínculo nunca é trocado (ZC-71, como no Ciliar). */
+    | { status: "linked-elsewhere" }
 
 /**
- * Primeiro login com Google: e-mail já cadastrado entra na conta existente (se ativa); e-mail novo cria a
+ * Login com Google: conta vinculada pelo `sub` entra; e-mail já cadastrado entra na conta existente (se ativa) e grava o
+ * vínculo — vinculado a outra conta Google é recusado; e-mail novo cria a
  * conta com o perfil padrão (sem senha — entra só pelo Google) e com `empresaPendente` (ZC-11). O aceite dos termos e
  * a criação da empresa acontecem nas primeiras telas depois de entrar (ZC-9, ZC-11). @throws {DomainError} 503 `SIGNUP_UNAVAILABLE` quando precisaria criar e não há perfil padrão
  * ou termos publicados.
@@ -137,12 +142,23 @@ export type GoogleAccountOutcome =
 export async function findOrCreateGoogleAccount(profile: GoogleProfileInput): Promise<GoogleAccountOutcome> {
     const email = profile.email?.trim().toLowerCase() ?? ""
     if (!email) return { status: "no-email" }
+    const sub = profile.sub?.trim() || null
     await dbConnect()
 
-    const existing = await User.findOne({ email }).select("_id authId nome email ativo").lean()
+    // Conta já vinculada pelo `sub` entra mesmo que o e-mail do Google tenha mudado.
+    const bySub = sub ? await User.findOne({ googleSub: sub }).select("_id authId nome email ativo").lean() : null
+    if (bySub) {
+        if (bySub.ativo === false) return { status: "inactive" }
+        await User.updateOne({ _id: bySub._id }, { $set: { ultimoAcesso: new Date() } })
+        return { status: "ok", user: { id: bySub.authId, email: bySub.email, name: bySub.nome }, created: false }
+    }
+
+    const existing = await User.findOne({ email }).select("_id authId nome email ativo +googleSub").lean()
     if (existing) {
         if (existing.ativo === false) return { status: "inactive" }
-        await User.updateOne({ _id: existing._id }, { $set: { ultimoAcesso: new Date() } })
+        if (sub && existing.googleSub && existing.googleSub !== sub) return { status: "linked-elsewhere" }
+        // Primeiro login Google de uma conta que já existia: grava o vínculo (sem trocar um vínculo existente).
+        await User.updateOne({ _id: existing._id }, { $set: { ultimoAcesso: new Date(), ...(sub && !existing.googleSub ? { googleSub: sub } : {}) } })
         return { status: "ok", user: { id: existing.authId, email: existing.email, name: existing.nome }, created: false }
     }
 
@@ -150,7 +166,7 @@ export async function findOrCreateGoogleAccount(profile: GoogleProfileInput): Pr
     const nome = profile.name?.trim().slice(0, 100) || email.split("@")[0] || email
     try {
         const row = await createProfileWithAccount({ nome: nome.length >= 2 ? nome : email, email, empresaPendente: true }, buildCrmAssignment(roles, []), "google-signin")
-        await User.updateOne({ _id: row._id }, { $set: { ultimoAcesso: new Date() } })
+        await User.updateOne({ _id: row._id }, { $set: { ultimoAcesso: new Date(), ...(sub ? { googleSub: sub } : {}) } })
         await auditSelfCreated(row, roles, "google")
         return { status: "ok", user: { id: row.authId, email: row.email, name: row.nome }, created: true }
     } catch (error) {

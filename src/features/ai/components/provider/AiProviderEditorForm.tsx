@@ -1,18 +1,11 @@
 "use client"
 
-import type { Dispatch, SetStateAction } from "react"
 import { motion } from "framer-motion"
 import { BarChart3, Cpu, Settings2 } from "lucide-react"
-import { integrationPath, type IntegrationDef, type PublicFieldValue } from "@/lib/integrations/catalog"
+import type { PublicFieldValue } from "@nandobfer/integracoes"
+import { ApiDocsCard, DetailActions, DetailHeader, PublicFieldsCard, SecretFieldsCard, type IntegrationEditorFormProps } from "@nandobfer/integracoes/react"
+import { integrationPath } from "@/lib/integrations/catalog"
 import type { AiProviderDef } from "@/lib/ai/providers"
-import type { IntegrationDetailDto } from "@/features/integrations/types"
-import { ApiDocsCard } from "@/features/integrations/components/detail/ApiDocsCard"
-import { DetailActions } from "@/features/integrations/components/detail/DetailActions"
-import { DetailHeader } from "@/features/integrations/components/detail/DetailHeader"
-import type { Draft } from "@/features/integrations/components/detail/draft"
-import { GeneralCard } from "@/features/integrations/components/detail/GeneralCard"
-import { PublicFieldsCard } from "@/features/integrations/components/detail/PublicFieldsCard"
-import { SecretFieldsCard } from "@/features/integrations/components/detail/SecretFieldsCard"
 import { IntegrationTabs, type IntegrationTabDef } from "@/features/integrations/components/tabs/IntegrationTabs"
 import { integrationTabBase, useUrlTab } from "@/features/integrations/components/tabs/useUrlTab"
 import { AI_PROVIDER_TABS, AI_PROVIDERS_BACK_LABEL, type AiProviderTab } from "../../constants"
@@ -21,18 +14,8 @@ import { ApiKeysCard } from "../api-keys/ApiKeysCard"
 import { AiModelsCard } from "./AiModelsCard"
 import { AiUsageCard } from "./AiUsageCard"
 
-interface AiProviderEditorFormProps {
-    def: IntegrationDef
+interface AiProviderEditorFormProps extends IntegrationEditorFormProps {
     provider: AiProviderDef
-    data: IntegrationDetailDto
-    draft: Draft
-    setDraft: Dispatch<SetStateAction<Draft>>
-    dirty: boolean
-    readOnly: boolean
-    pending: boolean
-    onSave: () => Promise<boolean>
-    onUndo: () => void
-    onExplore: () => void
 }
 
 const TABS: readonly IntegrationTabDef<AiProviderTab>[] = [
@@ -47,7 +30,7 @@ const TABS: readonly IntegrationTabDef<AiProviderTab>[] = [
  * aba com alterações não salvas pede descarte. À esquerda do título, em todas as abas, o botão "Voltar aos provedores"
  * leva à lista de provedores (`/administracao/integracoes/ai`, ZC-67).
  */
-export function AiProviderEditorForm({ def, provider, data, draft, setDraft, dirty, readOnly, pending, onSave, onUndo, onExplore }: AiProviderEditorFormProps) {
+export function AiProviderEditorForm({ def, provider, data, draft, setDraft, dirty, readOnly, pending, capabilities, onSave, onUndo, onExplore }: AiProviderEditorFormProps) {
     const { tab, requestTab, pendingTab, confirmDiscard, cancelDiscard } = useUrlTab<AiProviderTab>(integrationTabBase(def.id), AI_PROVIDER_TABS, "configuracao", dirty, onUndo)
 
     const setPublic = (key: string, value: PublicFieldValue | "") => setDraft((prev) => ({ ...prev, publicValues: { ...prev.publicValues, [key]: value } }))
@@ -82,11 +65,10 @@ export function AiProviderEditorForm({ def, provider, data, draft, setDraft, dir
             >
                 {tab === "configuracao" && (
                     <>
-                        <GeneralCard draft={draft} setDraft={setDraft} readOnly={readOnly} />
                         {keyRingProvider && <ApiKeysCard provider={keyRingProvider} providerName={provider.name} readOnly={readOnly} />}
-                        <ApiDocsCard data={data} draft={draft} setDraft={setDraft} dirty={dirty} readOnly={readOnly} onExplore={onExplore} />
+                        <ApiDocsCard data={data} draft={draft} setDraft={setDraft} dirty={dirty} readOnly={readOnly} canExplore={capabilities.explore} onExplore={onExplore ?? (() => undefined)} />
                         {regularFields.length > 0 && <PublicFieldsCard fields={regularFields} data={data} publicValues={draft.publicValues} setPublic={setPublic} readOnly={readOnly} />}
-                        {secretFields.length > 0 && <SecretFieldsCard fields={secretFields} data={data} draft={draft} setDraft={setDraft} readOnly={readOnly} />}
+                        {secretFields.length > 0 && <SecretFieldsCard fields={secretFields} data={data} draft={draft} setDraft={setDraft} readOnly={readOnly} canReveal={capabilities.reveal} />}
                         {!readOnly && <DetailActions dirty={dirty} pending={pending} onUndo={onUndo} />}
                     </>
                 )}

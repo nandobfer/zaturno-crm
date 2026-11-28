@@ -1,3 +1,4 @@
+import { PERFIX_TABS } from "@/features/perfix/constants"
 import type { ScreenTab } from "@/features/layout/tabs/screen-tabs"
 import { PAGE_TITLES } from "@/features/layout/page-titles"
 import { SETTINGS_SUB_TABS, SETTINGS_TABS } from "@/features/settings/tabs"
@@ -83,6 +84,7 @@ const INTEGRATION_TAB_ROUTES: readonly TabRouteGroup[] = [
     ...AI_PROVIDERS.map((provider) => integrationScreen(provider.integrationId, provider.name, AI_PROVIDER_TABS.map((id) => ({ id, label: AI_PROVIDER_TAB_LABELS[id] })))),
     integrationScreen("storage_s3", "Storage S3", STORAGE_TABS),
     integrationScreen("engramind", "Engramind", ENGRAMIND_TABS),
+    integrationScreen("perfix", "Perfix", PERFIX_TABS),
     integrationScreen("meta", "Meta", META_TABS),
     // Landing Page: a integração não tem abas, e as partes da página ficam no caminho dela (`/integracoes/landing/rodape`).
     { pagina: `${INTEGRATIONS_BASE_PATH}/{id}/{aba}`, base: LANDING_PATH, reserva: `${INTEGRATIONS_BASE_PATH}/{id}`, titulo: "Landing Page", escopo: "global", abas: LANDING_TABS.map(({ value, label }) => ({ id: value, label })) },

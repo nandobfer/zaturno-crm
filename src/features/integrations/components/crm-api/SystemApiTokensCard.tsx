@@ -16,7 +16,7 @@ import { usePermissions } from "@/features/users/hooks/usePermissions"
 import type { SystemApiTokenDto } from "@/features/data-sources/types"
 import { TOKEN_ENTITY_LABELS } from "@/features/data-sources/components/TokenFields"
 import { useRevokeSystemApiToken, useSystemApiTokens } from "../../hooks/useSystemApiTokens"
-import { cardMotion } from "../detail/draft"
+import { cardMotion } from "@nandobfer/integracoes/react"
 import { SystemTokenDialog } from "./SystemTokenDialog"
 
 const day = (iso: string) => format(new Date(iso), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })

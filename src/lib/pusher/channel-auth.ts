@@ -102,7 +102,7 @@ export async function isChannelAuthorized(
         case "user":
             return parsed.userId === auth.userId
         case "integration":
-            return isIntegrationId(parsed.integrationId) && auth.can(getIntegrationDef(parsed.integrationId).viewKey)
+            return isIntegrationId(parsed.integrationId) && auth.can(getIntegrationDef(parsed.integrationId).permissions.view)
         case "learning":
             return auth.can("learning.manage")
         case "learning-catalog":

@@ -49,6 +49,14 @@ navegador.
   motivo, última leitura com sucesso, token do agente, webhook) e **Pendências** (total, última
   entrega, falhas com "Descartar" confirmado e "Entregar agora"). Tempo real pelo evento
   `engramind-updated` (`{ type }`) no canal `private-integration-engramind`.
+- Aba **Memórias** (ZC-71, `components/memories/EngramindMemoriesTab`): o universo de memórias do **app inteiro**
+  (todos os agentes e canais que o token de app alcança), no padrão da rede do dndicas: proxy só leitura
+  `/api/integrations/engramind/universo/*` (`server/app-universe.ts`, lista de operações em
+  `display/app-universe.ts`; escrita → 403 `ENGRAMIND_READ_ONLY` sem chamar o Engramind) e rótulos legíveis dos canais
+  (`/api/integrations/engramind/universo-rotulos`: nomes de empresas, contatos e pessoas, nunca o id). Acesso:
+  `integrations.engramind.view` + `integrations.ai.view` + todas as empresas (senão 403
+  `ENGRAMIND_MEMORIES_FORBIDDEN` e o motivo na tela). Um único escopo de universo na tela, com `QueryClient` próprio.
+  Sem URL base ou token de app: "Rede de memórias não configurada", com o atalho "Abrir a aba Geral" (`MemoriesNotConfigured`).
 - Cliente (`server/client.ts`): `createEngramindClient` com User-Agent `zaturno-crm`, timeout de 10 s
   e `onDebug` no debug da integração só com método, URL, status e duração (nunca corpo, texto de
   memória ou token). A integração é lida a cada chamada.

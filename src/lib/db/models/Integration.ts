@@ -1,10 +1,11 @@
 import { Schema, model, models, type Document, type Model } from "mongoose"
 import { auditPlugin } from "../plugins/audit.plugin"
 import type { EncryptedSecret } from "@/lib/crypto/secretBox"
-import type { IntegrationEnvironment, PublicFieldValue } from "@/lib/integrations/catalog"
+import type { PublicFieldValue } from "@/lib/integrations/catalog"
 
 /**
- * Configuração persistida de uma integração. Um documento por `integrationId`.
+ * Configuração persistida de uma integração. Um documento por `integrationId`, no mesmo formato da central
+ * `@nandobfer/integracoes` (que reaproveita este model pelo nome quando ele já está registrado).
  *
  * - `publicValues`: texto/número/booleano simples, visível e editável na tela.
  * - `secretValues`: segredos criptografados (AES-256-GCM, ver `secretBox`). `null` significa
@@ -12,7 +13,8 @@ import type { IntegrationEnvironment, PublicFieldValue } from "@/lib/integration
  */
 export interface IIntegration extends Document {
     integrationId: string
-    environment: IntegrationEnvironment
+    /** Legado (antes da ZC-71): gravado por compatibilidade, não é mais lido (debug sempre ativo). */
+    environment: "interno" | "externo"
     debugMode: boolean
     /** URL da documentação Swagger (OpenAPI 3.x). Opcional; fora dos campos públicos. */
     swaggerUrl?: string | null

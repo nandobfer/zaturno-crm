@@ -12,7 +12,7 @@ import { useFetchLandingVersion, useLandingOverview } from "@/features/landing/h
 import { useLandingRealtime } from "@/features/landing/hooks/useLandingRealtime"
 import { DEFAULT_LANDING_CONTENT } from "@/features/landing/content"
 import { formatLegalDateTime } from "@/features/legal/utils/format"
-import { cardMotion } from "../detail/draft"
+import { cardMotion } from "@nandobfer/integracoes/react"
 import { LandingContentEditor, type LandingEditorHandle } from "./LandingContentEditor"
 import { LandingHistoryList } from "./LandingHistoryList"
 import { LandingVersionModal } from "./LandingVersionModal"

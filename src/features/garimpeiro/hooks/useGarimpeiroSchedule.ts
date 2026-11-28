@@ -6,8 +6,8 @@ import { api, apiErrorMessage } from "@/lib/api"
 import type { ApiResponse } from "@/lib/types/api"
 import type { CronJobConfig } from "@/lib/integrations/catalog"
 import { unwrapApi } from "@/features/clients/hooks/useClients"
-import { integrationDetailKey } from "@/features/integrations/hooks/useIntegrations"
-import type { CronJobStateDto } from "@/features/integrations/types"
+import { integrationDetailKey } from "@nandobfer/integracoes/react"
+import type { CronJobStateDto } from "@nandobfer/integracoes"
 import { garimpeiroKeys } from "./keys"
 
 export interface GarimpeiroScheduleDto {

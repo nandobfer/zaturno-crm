@@ -8,7 +8,7 @@ import { apiErrorMessage } from "@/lib/api"
 import { usePermissions } from "@/features/users/hooks/usePermissions"
 import { usePlansSettings } from "@/features/plans/hooks/usePlans"
 import { usePlansRealtime } from "@/features/plans/hooks/usePlansRealtime"
-import { cardMotion } from "../detail/draft"
+import { cardMotion } from "@nandobfer/integracoes/react"
 import { PlansEditor } from "./PlansEditor"
 import { PlansProductsStatus } from "./PlansProductsStatus"
 

@@ -2,8 +2,8 @@
 
 import { motion } from "framer-motion"
 import { BarChart3, Settings2 } from "lucide-react"
-import { DetailHeader } from "@/features/integrations/components/detail/DetailHeader"
-import { DefaultIntegrationSections, type DefaultIntegrationSectionsProps } from "@/features/integrations/components/detail/DefaultIntegrationSections"
+import { DetailHeader, type IntegrationEditorFormProps } from "@nandobfer/integracoes/react"
+import { DefaultIntegrationSections } from "@/features/integrations/components/detail/DefaultIntegrationSections"
 import { IntegrationTabs, type IntegrationTabDef } from "@/features/integrations/components/tabs/IntegrationTabs"
 import { integrationTabBase, useUrlTab } from "@/features/integrations/components/tabs/useUrlTab"
 import { StorageOccupancyCard } from "./StorageOccupancyCard"
@@ -19,7 +19,7 @@ const TABS: readonly IntegrationTabDef<StorageTab>[] = [
  * Página da integração Storage S3 em abas: Geral (a configuração de sempre) e Consumo (gravações e
  * acessos no período + espaço ocupado agora). Trocar de aba com alterações não salvas pede descarte.
  */
-export function StorageEditorForm(props: DefaultIntegrationSectionsProps & { onSave: () => Promise<boolean> }) {
+export function StorageEditorForm(props: IntegrationEditorFormProps) {
     const { def, data, dirty, readOnly, onSave, onUndo } = props
     const { tab, requestTab, pendingTab, confirmDiscard, cancelDiscard } = useUrlTab<StorageTab>(integrationTabBase(def.id), STORAGE_TABS.map((item) => item.id), "geral", dirty, onUndo)
 

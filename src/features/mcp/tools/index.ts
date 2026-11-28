@@ -22,6 +22,7 @@ import { garimpeiroTools } from "./garimpeiro"
 import { auditoriaTools, empresasTools, perfisTools, usuariosTools } from "./admin"
 import { guiasTools } from "./guias"
 import { landingTools } from "./landing"
+import { perfixTools } from "./perfix"
 import { relatoriosTools } from "./relatorios"
 import { whatsappCustosTools } from "./whatsapp-custos"
 import { whatsappWebTools } from "./whatsapp-web"
@@ -60,6 +61,7 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
     ...empresasTools,
     ...usuariosTools,
     ...perfisTools,
+    ...perfixTools,
     ...auditoriaTools,
     ...guiasTools,
     ...landingTools,

@@ -23,14 +23,13 @@ vi.mock('@/lib/db/models/Company', () => ({ Company: {} }))
 vi.mock('@/lib/auth/access', () => ({ getAccessControl: () => ({ load: async (_id: string, given: unknown) => ({ assignment: given, roles: [makeRoleRow('vendedor')] }) }) }))
 vi.mock('@/lib/auth/regional-links', () => ({ expandRegionalLinks: async (links: unknown) => links }))
 vi.mock('@/lib/logger', () => ({ logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn() }, logApiError: vi.fn() }))
-vi.mock('@/features/integrations/services/integration-service', () => ({ listIntegrations: mocks.list, getIntegrationDetail: vi.fn(), updateIntegration: vi.fn(), IntegrationUpdateError: class extends Error {} }))
 vi.mock('@/lib/pusher/server', () => ({ getPusherServer: async () => ({ authorizeChannel: mocks.authorize }) }))
 vi.mock('@/lib/pusher/channel-auth', () => ({ isChannelAuthorized: mocks.channelOk }))
 vi.mock('@/lib/pusher/channel-deps', () => ({ pusherChannelDeps: {} }))
 vi.mock('@/features/users/services/me-service', () => ({ buildCurrentUser: mocks.me }))
 vi.mock('@/features/legal/services/legal-service', () => ({ getMyLegal: mocks.myLegal, acceptLegal: mocks.accept }))
 
-import { GET as LIST } from '@/app/api/integrations/route'
+import { authorizeIntegrationRequest } from '@/lib/integrations/authorize'
 import { POST as PUSHER_AUTH } from '@/app/api/pusher/auth/route'
 import { GET as ME } from '@/app/api/users/me/route'
 import { GET as MY_TERMS } from '@/app/api/users/me/terms/route'
@@ -61,7 +60,6 @@ const codeOf = async (res: Response) => ((await res.json()) as { code?: string }
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.session.mockResolvedValue('auth-1')
-  mocks.list.mockResolvedValue([])
   mocks.channelOk.mockResolvedValue(true)
   mocks.authorize.mockReturnValue({ auth: 'ok' })
   mocks.me.mockResolvedValue({ id: IDS.user })
@@ -112,10 +110,10 @@ describe('empresa pendente do primeiro login com Google (ZC-11)', () => {
 
   it('guardas das integrações e o Pusher recusam com a empresa pendente; sem a marca, atendem', async () => {
     mocks.findOne.mockResolvedValue(profile(true))
-    const list = await LIST()
+    // Central de integrações (ZC-71): a lista passa pelo `authorize` do CRM.
+    const list = (await authorizeIntegrationRequest(new Request('http://crm.test/api/integrations'), 'view', null)) as Response
     expect(list.status).toBe(403)
     expect(await codeOf(list)).toBe('COMPANY_SETUP_REQUIRED')
-    expect(mocks.list).not.toHaveBeenCalled()
     const channel = await pusherAuth()
     expect(channel.status).toBe(403)
     expect(await codeOf(channel)).toBe('COMPANY_SETUP_REQUIRED')

@@ -28,11 +28,13 @@ vi.mock('@/lib/api', () => ({
   apiErrorMessage: (_e: unknown, fallback: string) => fallback,
 }))
 vi.mock('@/lib/pusher/client', () => ({ isPusherClientAvailable: () => false, acquireChannel: vi.fn(), releaseChannel: vi.fn() }))
-vi.mock('@/features/integrations/components/detail/GeneralCard', () => ({ GeneralCard: stub('general-card') }))
-vi.mock('@/features/integrations/components/detail/ApiDocsCard', () => ({ ApiDocsCard: stub('api-docs-card') }))
-vi.mock('@/features/integrations/components/detail/PublicFieldsCard', () => ({ PublicFieldsCard: stub('public-card') }))
-vi.mock('@/features/integrations/components/detail/SecretFieldsCard', () => ({ SecretFieldsCard: stub('secret-card') }))
-vi.mock('@/features/integrations/components/detail/DetailHeader', () => ({
+// Cards da central (`@nandobfer/integracoes`, ZC-71).
+vi.mock('@nandobfer/integracoes/react', async (original) => ({
+  ...(await original<typeof import('@nandobfer/integracoes/react')>()),
+  ApiDocsCard: stub('api-docs-card'),
+  PublicFieldsCard: stub('public-card'),
+  SecretFieldsCard: stub('secret-card'),
+  DetailActions: stub('actions'),
   DetailHeader: (props: Record<string, unknown>) => {
     mocks.headerProps.push(props)
     return React.createElement('div', { 'data-testid': 'header' })
@@ -76,7 +78,7 @@ function addressOf(search = '') {
 
 function renderForm(search = '') {
   tabRouter.reset(addressOf(search))
-  const draft = { environment: 'externo', debugMode: false, swaggerUrl: '', publicValues: {}, secrets: {} } as never
+  const draft = { swaggerUrl: '', publicValues: {}, secrets: {} } as never
   render(
     withClient(
       <AiProviderEditorForm
@@ -88,6 +90,7 @@ function renderForm(search = '') {
         dirty={false}
         readOnly={false}
         pending={false}
+        capabilities={{ edit: true, explore: true, test: true, logs: true, run: false, reveal: true }}
         onSave={vi.fn(async () => true)}
         onUndo={vi.fn()}
         onExplore={vi.fn()}
@@ -117,7 +120,7 @@ describe('página do provedor de IA', () => {
 
   it('troca de aba pelo caminho (ZC-27), sem a aba padrão na URL', () => {
     renderForm()
-    expect(screen.getByTestId('general-card')).toBeTruthy()
+    expect(screen.getByTestId('actions')).toBeTruthy()
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Modelos' }))
     expect(screen.getByTestId('models-card')).toBeTruthy()
     expect(tabRouter.replace).toHaveBeenCalledWith(`${URL_OF}/modelos`)

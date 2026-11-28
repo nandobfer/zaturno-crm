@@ -1,3 +1,4 @@
+import { perfixPermissionsMigration } from "./perfix-permissions"
 /**
  * Lista das migrações do CRM, na ordem de execução. Importado dinamicamente por
  * `runMigrations()` para evitar ciclos de import com os modelos.
@@ -154,4 +155,5 @@ registerMigrations(
     garimpeiroIndexesMigration,
     whatsappSentMessagesBackfillMigration,
     salesAgentSimulationLogIndexesMigration,
+    perfixPermissionsMigration,
 )

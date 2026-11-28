@@ -1,10 +1,8 @@
 "use client"
 
-import type { Dispatch, SetStateAction } from "react"
-import type { IntegrationDef, PublicFieldValue } from "@/lib/integrations/catalog"
-import type { IntegrationDetailDto } from "../../types"
+import { isCardManagedField, type PublicFieldValue } from "@nandobfer/integracoes"
+import { ApiDocsCard, CronJobsCard, DetailActions, hasApiDocs, PublicFieldsCard, SecretFieldsCard, type IntegrationEditorFormProps } from "@nandobfer/integracoes/react"
 import { SystemApiTokensCard } from "../crm-api/SystemApiTokensCard"
-import { SignupSettingsCard } from "../auth/SignupSettingsCard"
 import { MetaWebhookCard } from "../meta/MetaWebhookCard"
 import { ThemeSettingsCard } from "../tema/ThemeSettingsCard"
 import { LegalTermsCard } from "../termos/LegalTermsCard"
@@ -12,50 +10,31 @@ import { LandingPageCard } from "../landing/LandingPageCard"
 import { GuidesCard } from "../guides/GuidesCard"
 import { PlansSettingsCard } from "../planos/PlansSettingsCard"
 import { PaymentsSettingsCard } from "../pagamentos/PaymentsSettingsCard"
-import { ApiDocsCard } from "./ApiDocsCard"
-import { CronJobsCard } from "./CronJobsCard"
-import { DetailActions } from "./DetailActions"
-import type { Draft } from "./draft"
-import { GeneralCard } from "./GeneralCard"
-import { PublicFieldsCard } from "./PublicFieldsCard"
-import { SecretFieldsCard } from "./SecretFieldsCard"
+import { AuthMethodsCard } from "../auth/AuthMethodsCard"
+import { ExaUsageCard } from "../exa/ExaUsageCard"
 
-export interface DefaultIntegrationSectionsProps {
-    def: IntegrationDef
-    data: IntegrationDetailDto
-    draft: Draft
-    setDraft: Dispatch<SetStateAction<Draft>>
-    dirty: boolean
-    readOnly: boolean
-    pending: boolean
-    canRunCrons: boolean
-    onUndo: () => void
-    onExplore: () => void
-}
+export type DefaultIntegrationSectionsProps = IntegrationEditorFormProps
 
 /**
- * Seções de configuração de uma integração (abaixo do cabeçalho): Geral, Documentação da API,
- * campos, segredos, rotinas e ações. Usadas pela página padrão e pela aba "Geral" do Storage S3.
+ * Seções de configuração de uma integração (abaixo do cabeçalho), com os cards da central `@nandobfer/integracoes`:
+ * Documentação da API (só com chave de explorar), os cards próprios do CRM, campos, segredos, rotinas e ações. Usadas
+ * pela página padrão do CRM e pela aba "Geral" das integrações em abas (Storage S3, Engramind, Meta).
  */
-export function DefaultIntegrationSections({ def, data, draft, setDraft, dirty, readOnly, pending, canRunCrons, onUndo, onExplore }: DefaultIntegrationSectionsProps) {
-    const setPublic = (key: string, value: PublicFieldValue | "") =>
-        setDraft((prev) => ({ ...prev, publicValues: { ...prev.publicValues, [key]: value } }))
+export function DefaultIntegrationSections({ def, data, draft, setDraft, dirty, readOnly, pending, capabilities, onUndo, onExplore }: DefaultIntegrationSectionsProps) {
+    const setPublic = (key: string, value: PublicFieldValue | "") => setDraft((prev) => ({ ...prev, publicValues: { ...prev.publicValues, [key]: value } }))
 
-    const secretFields = def.secretFields.filter((field) => !field.managed)
-    const regularFields = def.publicFields.filter((field) => field.kind !== "cron-jobs")
+    const secretFields = def.secretFields.filter((field) => !isCardManagedField(field))
+    const regularFields = def.publicFields.filter((field) => field.kind !== "cron-jobs" && !field.group)
     const jobsField = def.publicFields.find((field) => field.kind === "cron-jobs")
 
     return (
         <>
-            <GeneralCard draft={draft} setDraft={setDraft} readOnly={readOnly} />
-
             {/* Sem chave de explorar (ex.: Tema), não há API para documentar. */}
-            {def.exploreKey && <ApiDocsCard data={data} draft={draft} setDraft={setDraft} dirty={dirty} readOnly={readOnly} onExplore={onExplore} />}
+            {hasApiDocs(def) && <ApiDocsCard data={data} draft={draft} setDraft={setDraft} dirty={dirty} readOnly={readOnly} canExplore={capabilities.explore} onExplore={onExplore ?? (() => undefined)} />}
 
+            {def.id === "auth" && <AuthMethodsCard data={data} draft={draft} />}
+            {def.id === "exa" && <ExaUsageCard />}
             {def.id === "crm_api" && <SystemApiTokensCard />}
-
-            {def.id === "auth" && <SignupSettingsCard />}
-
             {def.id === "meta" && <MetaWebhookCard />}
             {def.id === "tema" && <ThemeSettingsCard />}
             {def.id === "planos" && <PlansSettingsCard />}
@@ -64,22 +43,11 @@ export function DefaultIntegrationSections({ def, data, draft, setDraft, dirty, 
             {def.id === "guides" && <GuidesCard />}
             {def.id === "pagamentos" && <PaymentsSettingsCard />}
 
-            {regularFields.length > 0 && (
-                <PublicFieldsCard fields={regularFields} data={data} publicValues={draft.publicValues} setPublic={setPublic} readOnly={readOnly} />
-            )}
+            {regularFields.length > 0 && <PublicFieldsCard fields={regularFields} data={data} publicValues={draft.publicValues} setPublic={setPublic} readOnly={readOnly} />}
 
-            {secretFields.length > 0 && <SecretFieldsCard fields={secretFields} data={data} draft={draft} setDraft={setDraft} readOnly={readOnly} />}
+            {secretFields.length > 0 && <SecretFieldsCard fields={secretFields} data={data} draft={draft} setDraft={setDraft} readOnly={readOnly} canReveal={capabilities.reveal} />}
 
-            {jobsField && (
-                <CronJobsCard
-                    field={jobsField}
-                    data={data}
-                    publicValues={draft.publicValues}
-                    setPublic={setPublic}
-                    readOnly={readOnly}
-                    canRun={canRunCrons}
-                />
-            )}
+            {jobsField && <CronJobsCard field={jobsField} data={data} publicValues={draft.publicValues} setPublic={setPublic} readOnly={readOnly} canRun={capabilities.run} />}
 
             {!readOnly && <DetailActions dirty={dirty} pending={pending} onUndo={onUndo} />}
         </>

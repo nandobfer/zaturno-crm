@@ -11,10 +11,10 @@ vi.mock('@/lib/auth/server', async () => {
 vi.mock('@/features/legal/services/legal-service', () => ({ getLegalOverview: mocks.overview, getLegalVersion: mocks.version, publishLegalVersion: mocks.publish, getMyLegal: mocks.mine, acceptLegal: mocks.accept }))
 vi.mock('@/features/plans/services/plans-service', () => ({ getPlansSettings: mocks.plans, updatePlans: mocks.updatePlans }))
 
-import { GET as GET_VERSIONS, POST as PUBLISH } from '@/app/api/integrations/termos/versions/route'
+import { GET as GET_VERSIONS, POST as PUBLISH } from '@/features/integrations/routes/termos/versions/route'
 import { GET as GET_MINE } from '@/app/api/users/me/terms/route'
 import { POST as ACCEPT } from '@/app/api/users/me/terms/accept/route'
-import { GET as GET_PLANS, PUT as PUT_PLANS } from '@/app/api/integrations/planos/settings/route'
+import { GET as GET_PLANS, PUT as PUT_PLANS } from '@/features/integrations/routes/planos/settings/route'
 import { AuthorizationError } from '@/lib/auth/errors'
 import { assertTermsAccepted } from '@/lib/auth/terms'
 

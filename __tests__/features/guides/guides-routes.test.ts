@@ -30,9 +30,9 @@ vi.mock('@/features/guides/services/guide-service', () => ({ listGuides: mocks.l
 import { GET as current } from '@/app/api/guides/atual/route'
 import { POST as opened } from '@/app/api/guides/[id]/aberto/route'
 import { GET as guideWindow } from '@/app/api/guides/janela/route'
-import { GET as list, POST as create } from '@/app/api/integrations/guides/guias/route'
-import { GET as version } from '@/app/api/integrations/guides/guias/[id]/versoes/[versao]/route'
-import { POST as publish } from '@/app/api/integrations/guides/guias/[id]/versoes/route'
+import { GET as list, POST as create } from '@/features/integrations/routes/guides/guias/route'
+import { GET as version } from '@/features/integrations/routes/guides/guias/[id]/versoes/[versao]/route'
+import { POST as publish } from '@/features/integrations/routes/guides/guias/[id]/versoes/route'
 import { AuthorizationError } from '@/lib/auth/errors'
 
 const person = () => buildAuthContext(makeUser(['vendedor'], [vinculo(IDS.companyA, [IDS.branch1])]))

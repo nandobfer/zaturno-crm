@@ -3,7 +3,7 @@ import { checkBucket } from "@/lib/storage/s3"
 import { getIntegrationConfig, getInternalBaseUrl } from "@/lib/integrations/config"
 import type { IntegrationId } from "@/lib/integrations/catalog"
 import { describeSchedule } from "@/lib/integrations/schedule"
-import { SCHEDULER_MODE_LABELS, schedulerMode } from "@/lib/integrations/runtime"
+import { SCHEDULER_MODE_LABELS, schedulerMode } from "@/lib/integrations/platform"
 import { CronJobState } from "@/lib/db/models/CronJobState"
 import { dbConnect } from "@/lib/db"
 import { getRawPusherServer } from "@/lib/pusher/server"
@@ -15,7 +15,8 @@ import { testEvolution } from "@/features/whatsapp/evolution/server/tester"
 import { testEngramind } from "@/features/engramind/server/tester"
 import { testPayments } from "@/features/billing/services/payments-tester"
 import { testFxPtax, testModelsDev } from "@/features/ai-billing/server/testers"
-import { describeFetchError, fail, stepSignal, warnResult, type IntegrationTester } from "./types"
+import { testPerfix } from "@/features/perfix/server/tester"
+import { describeFetchError, fail, IntegrationTestError, stepSignal, warnResult, type IntegrationTester } from "./types"
 
 // ---------------------------------------------------------------------------
 // Autenticação: credenciais OAuth do Google (troca de código inválido no token endpoint)
@@ -23,11 +24,42 @@ import { describeFetchError, fail, stepSignal, warnResult, type IntegrationTeste
 
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 
+const GOOGLE_OPENID_CONFIGURATION_URL = "https://accounts.google.com/.well-known/openid-configuration"
+
+/**
+ * Autenticação (ZC-71): métodos de entrada ligados, durações da sessão (renovação ≤ duração), o documento OpenID do
+ * Google e as credenciais OAuth (código de teste, sem login real). Google desligado ou sem credenciais é aviso: a
+ * entrada por e-mail e senha continua.
+ */
 const testAuth: IntegrationTester = async ({ emit, signal }) => {
     const config = await getIntegrationConfig("auth")
+    const { effectiveSignInMethods } = await import("@/features/auth/services/auth-integration")
+    const googleConfigured = Boolean(config.clientId?.trim() && config.clientSecret?.trim())
+    const methods = effectiveSignInMethods({ emailPasswordEnabled: config.emailPasswordEnabled, googleEnabled: config.googleEnabled, googleConfigured })
+    emit("info", `Métodos de entrada: ${[methods.emailPassword && "e-mail e senha", methods.google && "Google"].filter(Boolean).join(" e ")}`)
+    if (config.emailPasswordEnabled === false && !methods.google) emit("warn", "E-mail e senha está desligado, mas o Google não está utilizável: a entrada por senha continua ligada")
+
     emit("info", `Sessão: ${config.sessionMaxAgeDays} dia(s), renovada a cada ${config.sessionUpdateAgeDays} dia(s)`)
-    if (!config.clientId || !config.clientSecret) fail("Client ID ou Client secret não configurados: o login com Google fica oculto")
-    if (!config.clientId.endsWith(".apps.googleusercontent.com")) emit("warn", "O Client ID não termina em .apps.googleusercontent.com")
+    if (!(config.sessionMaxAgeDays > 0) || !(config.sessionUpdateAgeDays > 0)) fail("As durações da sessão precisam ser maiores que zero")
+    if (config.sessionUpdateAgeDays > config.sessionMaxAgeDays) fail("A renovação da sessão não pode ser maior que a duração da sessão")
+    emit("success", "Durações da sessão válidas")
+
+    if (config.googleEnabled === false) return warnResult("Entrar com Google desligado: só e-mail e senha")
+    if (!googleConfigured) return warnResult("Client ID ou Client secret não configurados: o login com Google fica oculto")
+    const clientId = config.clientId!.trim()
+    const clientSecret = config.clientSecret!.trim()
+    if (!clientId.endsWith(".apps.googleusercontent.com")) emit("warn", "O Client ID não termina em .apps.googleusercontent.com")
+
+    emit("step", `GET ${GOOGLE_OPENID_CONFIGURATION_URL}`)
+    try {
+        const discovery = await fetch(GOOGLE_OPENID_CONFIGURATION_URL, { cache: "no-store", signal: stepSignal(signal, 20_000) })
+        if (!discovery.ok) fail(`O Google respondeu HTTP ${discovery.status} ao documento OpenID`)
+    } catch (error) {
+        if (error instanceof IntegrationTestError) throw error
+        fail(`Não foi possível conectar ao Google: ${describeFetchError(error)}`)
+    }
+    emit("success", "Documento OpenID do Google acessível")
+
     emit("step", `POST ${GOOGLE_TOKEN_URL} (código de teste, sem login real)`)
     let res: Response
     try {
@@ -37,8 +69,8 @@ const testAuth: IntegrationTester = async ({ emit, signal }) => {
             body: new URLSearchParams({
                 grant_type: "authorization_code",
                 code: "zaturno-crm-connection-test",
-                client_id: config.clientId,
-                client_secret: config.clientSecret,
+                client_id: clientId,
+                client_secret: clientSecret,
                 redirect_uri: "http://localhost",
             }),
             cache: "no-store",
@@ -55,7 +87,7 @@ const testAuth: IntegrationTester = async ({ emit, signal }) => {
     }
     emit("success", "Client ID e Client secret aceitos pelo Google")
     emit("info", "Confirme no console do Google o redirecionamento autorizado: <URL do app>/api/auth/callback/google")
-    return "Credenciais OAuth do Google válidas"
+    return "Métodos de entrada e credenciais OAuth do Google válidos"
 }
 
 // ---------------------------------------------------------------------------
@@ -216,12 +248,30 @@ const testAtendimento: IntegrationTester = async ({ emit }) => {
     return "Preferências do atendimento carregadas"
 }
 
+/** Tema (ZC-71): documento do tema legível e os arquivos de marca enviados alcançáveis no storage. */
 const testTema: IntegrationTester = async ({ emit }) => {
-    const { getPlatformThemeSettings } = await import("@/features/platform-theme/services/platform-theme-service")
+    const { getPlatformAssetFile, getPlatformThemeSettings } = await import("@/features/platform-theme/services/platform-theme-service")
     const settings = await getPlatformThemeSettings()
-    const enviados = Object.values(settings.assets).filter((asset) => asset.personalizado).length
     emit("success", `Cor primária: ${settings.primaria ?? "a de fábrica"}`)
-    emit("success", enviados ? `${enviados} arquivo(s) de marca enviados; os demais seguem o padrão de fábrica` : "Logos e ícones de fábrica")
+    const enviados = (Object.keys(settings.assets) as Array<keyof typeof settings.assets>).filter((asset) => settings.assets[asset].personalizado)
+    if (!enviados.length) {
+        emit("success", "Logos e ícones de fábrica")
+        return "Tema da plataforma carregado"
+    }
+    const { headFile } = await import("@/lib/storage/s3")
+    const missing: string[] = []
+    for (const asset of enviados) {
+        const file = await getPlatformAssetFile(asset)
+        if (!file) continue
+        emit("step", `HEAD do arquivo ${asset}`)
+        try {
+            await headFile(file.key)
+        } catch {
+            missing.push(asset)
+        }
+    }
+    if (missing.length) return warnResult(`Arquivo(s) de marca não encontrado(s) no storage: ${missing.join(", ")} (a tela usa o de fábrica)`)
+    emit("success", `${enviados.length} arquivo(s) de marca enviados e alcançáveis; os demais seguem o padrão de fábrica`)
     return "Tema da plataforma carregado"
 }
 
@@ -263,6 +313,7 @@ const testGuides: IntegrationTester = async ({ emit }) => {
 
 export const INTEGRATION_TESTERS: Record<IntegrationId, IntegrationTester> = {
     auth: testAuth,
+    perfix: testPerfix,
     pusher: testPusher,
     smtp: testSmtp,
     storage_s3: testStorage,

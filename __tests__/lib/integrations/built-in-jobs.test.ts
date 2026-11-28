@@ -1,18 +1,42 @@
-import { describe, expect, it } from 'vitest'
-import { DEFAULT_CRON_JOBS, HEALTH_CHECK_JOB_ID, type CronJobConfig } from '@/lib/integrations/catalog'
-import { withBuiltInJobs } from '@/lib/integrations/config'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('@/lib/integrations/runtime', async () => {
+  const { getIntegration } = await import('@nandobfer/integracoes/server')
+  return { integrations: { getIntegration } }
+})
+
+import type { IntegrationDefinition } from '@nandobfer/integracoes'
+import { createTestRuntime } from '@nandobfer/integracoes/testing'
+import { cronsServer } from '@nandobfer/integracoes/crons/server'
+import { DEFAULT_CRON_JOBS, HEALTH_CHECK_JOB_ID, INTEGRATIONS, type CronJobConfig } from '@/lib/integrations/catalog'
+import { getIntegrationConfig } from '@/lib/integrations/config'
+
+/** Rotinas dos Crons lidas pela central (ZC-71), com a lista salva no documento antigo. */
+async function withBuiltInJobs(saved: CronJobConfig[] | undefined): Promise<CronJobConfig[]> {
+  createTestRuntime({ integrations: INTEGRATIONS as unknown as IntegrationDefinition[], adapters: [cronsServer({})], configs: saved ? { crons: { integrationId: 'crons', publicValues: { jobs: saved }, secretValues: {} } } : {} })
+  return (await getIntegrationConfig('crons')).jobs
+}
 
 describe('rotinas internas nos Crons salvos', () => {
-  it('sem lista salva, usa as rotinas padrão', () => {
-    expect(withBuiltInJobs(undefined)).toBe(DEFAULT_CRON_JOBS)
+  it('sem lista salva, usa as rotinas padrão', async () => {
+    expect(await withBuiltInJobs(undefined)).toEqual(DEFAULT_CRON_JOBS)
   })
 
-  it('rotina interna nova entra em quem já salvou os Crons, na configuração padrão; as salvas não mudam', () => {
+  it('rotina interna salva que o código não tem mais sai da lista; as HTTP ficam', async () => {
+    const http: CronJobConfig = { id: 'minha-rotina', label: 'Minha rotina', kind: 'http', path: '/api/routines/x', schedule: { type: 'daily', time: '08:00' }, enabled: true }
+    const removed: CronJobConfig = { id: 'whatsapp-selection-sync', label: 'Rotina removida', kind: 'internal', schedule: { type: 'interval', minutes: 5 }, enabled: true }
+    const jobs = await withBuiltInJobs([http, removed, DEFAULT_CRON_JOBS[0]!])
+    expect(jobs.some((job) => job.id === 'whatsapp-selection-sync')).toBe(false)
+    expect(jobs.some((job) => job.id === 'minha-rotina')).toBe(true)
+    expect(DEFAULT_CRON_JOBS.every((job) => jobs.some((item) => item.id === job.id))).toBe(true)
+  })
+
+  it('rotina interna nova entra em quem já salvou os Crons, na configuração padrão; as salvas não mudam', async () => {
     const saved: CronJobConfig[] = [
       { id: HEALTH_CHECK_JOB_ID, label: 'Verificação', kind: 'internal', schedule: { type: 'interval', minutes: 10 }, enabled: false },
       { id: 'minha', label: 'HTTP', kind: 'http', path: '/api/routines/x', schedule: { type: 'daily', time: '03:00' }, enabled: true },
     ]
-    const jobs = withBuiltInJobs(saved)
+    const jobs = await withBuiltInJobs(saved)
     expect(jobs.slice(0, 2)).toEqual(saved)
     expect(jobs.map((job) => job.id)).toEqual([HEALTH_CHECK_JOB_ID, 'minha', ...DEFAULT_CRON_JOBS.filter((job) => job.id !== HEALTH_CHECK_JOB_ID).map((job) => job.id)])
     const byId = new Map(jobs.map((job) => [job.id, job]))

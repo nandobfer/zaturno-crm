@@ -8,7 +8,7 @@ import { routeTool, shapeOf, type McpToolDef } from "./define"
  * Publicar muda o site público na hora: é destrutiva, sempre com confirmação.
  */
 
-const load = () => import("@/app/api/integrations/landing/versions/route")
+const load = () => import("@/features/integrations/routes/landing/versions/route")
 
 export const landingTools: McpToolDef[] = [
     routeTool({

@@ -16,14 +16,16 @@
  */
 export async function register() {
     if (process.env.NEXT_RUNTIME === "nodejs") {
-        const { isVercelRuntime } = await import("@/lib/integrations/runtime")
+        // A central de integrações (registro, banco, cofre, auditoria e realtime) fica pronta antes de tudo.
+        await import("@/lib/integrations/runtime")
+        const { isVercelRuntime } = await import("@/lib/integrations/platform")
         if (isVercelRuntime()) {
             const { logger } = await import("@/lib/logger")
             logger.info("[scheduler] Vercel detectada: agendamento externo via Vercel Cron (/api/routines/scheduler-tick e /api/routines/campaign-dispatch-tick)")
             return
         }
 
-        const { startCronScheduler } = await import("@/features/integrations/scheduler/cron-scheduler")
+        const { startCronScheduler } = await import("@nandobfer/integracoes/server")
         startCronScheduler()
 
         const { startCampaignDispatchClock } = await import("@/features/campaigns/dispatch/clock")

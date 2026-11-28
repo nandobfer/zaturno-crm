@@ -16,7 +16,7 @@ import { buildPusherServerOptions } from "@/lib/pusher/server"
 import { buildPusherClientOptions } from "@/lib/pusher/client"
 import { getPusherPublicConfig } from "@/lib/pusher/public-config"
 import { findMissingConditionalField, getIntegrationDef, isPublicFieldVisible } from "@/lib/integrations/catalog"
-import { buildIntegrationUpdateSchema } from "@/features/integrations/schemas/integration.schema"
+import { buildIntegrationUpdateSchema } from "@nandobfer/integracoes"
 import type { IntegrationConfigMap } from "@/lib/integrations/config"
 
 type PusherValues = IntegrationConfigMap["pusher"]

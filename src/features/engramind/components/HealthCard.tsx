@@ -6,7 +6,7 @@ import { motion } from "framer-motion"
 import { Activity } from "lucide-react"
 import { Card } from "@/components/zaturno/card"
 import { Lozenge } from "@/components/zaturno/lozenge"
-import { cardMotion } from "@/features/integrations/components/detail/draft"
+import { cardMotion } from "@nandobfer/integracoes/react"
 import type { EngramindConnectionDto } from "../types"
 
 const when = (iso: string | null) => (iso ? format(new Date(iso), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR }) : "nunca")

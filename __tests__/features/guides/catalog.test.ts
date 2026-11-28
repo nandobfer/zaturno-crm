@@ -11,11 +11,20 @@ import { TAB_ROUTE_GROUPS, guideRouteChain } from '@/features/guides/catalog/tab
 
 const APP = join(process.cwd(), 'src/app')
 
+/**
+ * A central de integrações (ZC-71) é um catch-all opcional que serve a lista, a integração, a aba, a seção e o
+ * endereço antigo `ia`: conta como as páginas que ela substituiu.
+ */
+const INTEGRATIONS_CENTRAL = '(admin)/administracao/integracoes/[[...slug]]'
+const CENTRAL_PAGES = ['', '/[id]', '/[id]/[aba]', '/[id]/[aba]/[secao]', '/ia'].map((suffix) => `(admin)/administracao/integracoes${suffix}`)
+
 function pages(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name)
     if (statSync(path).isDirectory()) return name === 'api' ? [] : pages(path)
-    return name === 'page.tsx' ? [relative(APP, dir)] : []
+    if (name !== 'page.tsx') return []
+    const page = relative(APP, dir)
+    return page === INTEGRATIONS_CENTRAL ? CENTRAL_PAGES : [page]
   })
 }
 
