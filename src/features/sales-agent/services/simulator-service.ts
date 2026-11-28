@@ -26,11 +26,15 @@ import { segmentFor } from "./context-service"
 import { checkRobotMessage, robotToolRecord, type RobotCheckInput, type RobotVerdict } from "../engine/robot-check"
 import { ROBOT_HISTORY_LIMIT } from "../utils/jev-robot"
 import { createRobotCheckPort } from "./robot-check-service"
+import { createSimulationCollector, failureOf, type SimulationCollector } from "./simulation-log/collector"
+import { scheduleSimulationLog } from "./simulation-log/record"
 
 /**
- * Simulador (Configurações › Agente Vendedor): o MESMO motor do atendimento, com a configuração
- * em edição, sem enviar mensagem nem gravar nada (conversa, lead, cotação, memória). O estado da
- * conversa simulada vive no navegador e volta a cada mensagem.
+ * Simulador (Configurações › Agente Atendente): o MESMO motor do atendimento, com a configuração
+ * em edição, sem enviar mensagem nem gravar conversa, lead, cotação, proposta ou memória. O estado da
+ * conversa simulada vive no navegador e volta a cada mensagem. A única gravação é o log técnico do turno (ZC-70,
+ * `sales_agent_simulation_logs`, retenção da integração IA › Agente Atendente): toda resposta autorizada gera um
+ * registro, inclusive as falhas (R2, dono em 27/11/2026), e falhar ao gravar nunca muda a resposta.
  */
 
 const stateSchema: z.ZodType<SessionState> = z.object({
@@ -58,6 +62,9 @@ export const simulateSchema = z.object({
     mensagem: z.string().trim().max(4000).default(""),
     estado: stateSchema.optional(),
     memorias: z.array(z.object({ id: z.string(), texto: z.string(), resumo: z.string().optional() })).max(20).default([]),
+    /** ZC-70: agrupa os turnos da mesma conversa simulada no log (ausente = um por turno). */
+    sessaoId: z.string().trim().min(1).max(64).optional(),
+    turno: z.number().int().min(1).max(10_000).optional(),
 }).superRefine((value, ctx) => {
     if (value.tipo === "texto" && !value.mensagem) ctx.addIssue({ code: "custom", path: ["mensagem"], message: "Escreva a mensagem" })
 })
@@ -105,14 +112,67 @@ function simulatorRobotInput(input: z.infer<typeof simulateSchema>): RobotCheckI
 export async function simulateTurn(ctx: CompanyContext, rawInput: SimulateInput): Promise<SimulateResult> {
     const input = simulateSchema.parse(rawInput)
     await assertCanConfigure(ctx)
+    // Daqui em diante, toda resposta (sucesso ou erro) gera exatamente um registro no log (R2).
+    const collector = createSimulationCollector({
+        companyId: ctx.companyId,
+        userId: ctx.auth?.userId ?? null,
+        perfis: (ctx.auth?.roles ?? []).map((role) => role.nome || role.slug || role.id),
+        viewAs: Boolean(ctx.auth?.viewAs),
+        sessaoId: input.sessaoId ?? new Types.ObjectId().toHexString(),
+        turno: input.turno ?? null,
+        configOrigem: input.config ? "editor" : "salva",
+    })
+    collector.draft.entrada = { tipo: input.tipo, mensagem: input.mensagem, historico: input.historico, clientId: input.clientId, grupo: input.grupo, memorias: input.memorias, estadoEntrada: input.estado ?? EMPTY_STATE }
+    try {
+        const result = await runSimulation(ctx, input, collector)
+        collector.draft.resultado = { ...collector.draft.resultado, mensagens: result.mensagens, estadoSaida: result.estado, memoriasSaida: result.memorias, painel: result.painel, passagem: result.passagem, cotacao: result.cotacao ? { ...result.cotacao, documento: quoteDocumentForLog(result.cotacao.documento) } : null }
+        collector.draft.ferramentas = result.painel.ferramentas
+        return result
+    } catch (error) {
+        collector.draft.falha = failureOf(error, collector.draft.etapa)
+        throw error
+    } finally {
+        scheduleSimulationLog(collector.draft)
+    }
+}
+
+/** Documento da cotação simulada no log: itens, preços e total, sem logo nem imagens. */
+function quoteDocumentForLog(documento: QuotePreviewDto): unknown {
+    const strip = (value: unknown): unknown => {
+        if (Array.isArray(value)) return value.map(strip)
+        if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).filter(([key]) => !/logo|imagem|image|foto/i.test(key)).map(([key, item]) => [key, strip(item)]))
+        return value
+    }
+    return strip(documento)
+}
+
+async function runSimulation(ctx: CompanyContext, input: z.infer<typeof simulateSchema>, collector: SimulationCollector): Promise<SimulateResult> {
+    const draft = collector.draft
+    draft.etapa = "disponibilidade"
     await dbConnect()
     const ia = await salesAgentAiAvailability()
     if (!ia.available) throw new DomainError(409, ia.reason ?? "O serviço de IA está indisponível", "AI_UNAVAILABLE")
     const feature = await loadAiFeature("sales-agent")
+    const ai = feature.settings
+    draft.modelo = {
+        provider: ai.provider ?? null,
+        model: ai.model ?? null,
+        variant: ai.variant ?? null,
+        temperature: ai.temperature ?? null,
+        maxOutputTokens: ai.maxOutputTokens ?? null,
+        timeoutSeconds: ai.timeoutSeconds ?? null,
+        fallbacks: ai.fallbacks ?? [],
+        jev: ai.jev ?? null,
+        robo: ai.robo ? { fonte: ai.robo.fonte, provider: ai.robo.provider, model: ai.robo.model, variant: ai.robo.variant } : null,
+    }
+    draft.etapa = "cliente"
     const client = input.clientId ? await Client.findOne({ _id: input.clientId, companyId: ctx.companyId }).select("_id razaoSocial nomeFantasia").lean() : null
     if (input.clientId && !client) throw new DomainError(404, "Cliente não encontrado")
     const clientId = client ? (client._id as Types.ObjectId) : null
+    draft.entrada.cliente = client ? { id: String(client._id), nome: client.nomeFantasia || client.razaoSocial } : null
+    draft.etapa = "contexto"
     const segmento = await segmentFor(ctx.companyId, clientId)
+    draft.entrada.segmento = segmento
     const fakeConversation = { _id: new Types.ObjectId(), contactId: new Types.ObjectId(), clientId }
     const { context, catalog } = await buildAgentContext({
         companyId: ctx.companyId,
@@ -124,15 +184,19 @@ export async function simulateTurn(ctx: CompanyContext, rawInput: SimulateInput)
         history: input.historico.map((line) => ({ autor: line.autor, texto: line.texto, em: "simulação" })),
     })
     context.contato = { nome: client ? (client.nomeFantasia || client.razaoSocial) : "Cliente simulado", primeiroNome: "", identificado: Boolean(client), cargo: null }
+    draft.config = context.config
+    draft.entrada.perfilIndisponivel = context.perfil.indisponivel
     const memory = inMemoryContactMemoryPort(input.memorias)
     const factory = simulatorBrain ?? createAiBrain
-    const brain = factory(agentBrainSettings(feature.settings, ctx.companyId, "sales-agent"))
+    // O embrulho registra cada chamada ao modelo; o observador, o prompt e as tentativas (ZC-70).
+    const brain = collector.wrapBrain(factory({ ...agentBrainSettings(feature.settings, ctx.companyId, "sales-agent"), observe: collector.observer }))
     const jevPort = agentJevPort(feature.settings, ctx.companyId)
     const estado = input.estado ?? EMPTY_STATE
     const painelBase = { segmento, grupo: input.grupo, perfilIndisponivel: context.perfil.indisponivel }
     const robotConfig = context.config.assuntos.robo
     let robo: RobotVerdict | null = null
     if (robotConfig.ignorar) {
+        draft.etapa = "robo"
         robo = await checkRobotMessage(simulatorRobotInput(input), { confirmarIa: robotConfig.confirmarIa, port: robotConfig.confirmarIa ? simulatorRobotPort(feature.settings, ctx.companyId) : null })
         if (robo.ignorada) {
             // Remetente automático: o agente não responde e o estado do atendimento simulado não muda.
@@ -146,8 +210,11 @@ export async function simulateTurn(ctx: CompanyContext, rawInput: SimulateInput)
             }
         }
     }
+    draft.etapa = "motor"
     const result = await runAgentTurn({ context, state: estado, incoming: [input.tipo === "nao_suportada" ? { tipo: "nao_suportada", texto: null, arquivo: null } : { tipo: "texto", texto: input.mensagem, arquivo: null }] }, { brain, catalog, memory, jev: jevPort, commerce: createCommercePort(ctx.companyId, clientId), knowledge: createKnowledgePort(ctx.companyId) })
     if (robo?.ia) result.trace.ferramentas = [robotToolRecord(robo), ...result.trace.ferramentas]
+    draft.resultado = { passagemMotor: result.passagem, cotacaoPedido: result.cotacao, memoriasEventos: result.memorias }
+    draft.etapa = "passagem"
 
     let passagem: SimulateResult["passagem"] = null
     if (result.passagem) {
@@ -174,6 +241,7 @@ export async function simulateTurn(ctx: CompanyContext, rawInput: SimulateInput)
         })
         passagem = { motivo, destino: sellerName ?? "Bolsão", mensagem: handoffMessage({ sellerFirstName: sellerName ? firstName(sellerName) : null, now: new Date(), motivo: result.passagem.motivo }), resumo: summary.texto, cotacao }
     }
+    draft.etapa = "cotacao"
     const cotacao = result.cotacao
         ? { ...result.cotacao, documento: await simulatedQuoteDocument({ ctx, clientId, contatoNome: context.contato.nome, request: result.cotacao, prazoDias: context.config.assuntos.cotacaoPrazoDias ?? null }) }
         : null

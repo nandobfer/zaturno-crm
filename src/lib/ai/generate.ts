@@ -4,7 +4,9 @@ import { AiProviderError, describeAiError } from "./errors"
 import { classifyAiFailure, runWithAiFallback, type AiAttempt, type AiFailureKind, type AiModelChoice } from "./fallback"
 import { keysExhaustedFrom } from "./key-rotation"
 import { getAiProvider, type AiProviderDef, type AiProviderId } from "./providers"
-import { callCostFields } from "./pricing/record"
+import { callCostFields, type CallCostFields } from "./pricing/record"
+import type { TokenBreakdown } from "./pricing/types"
+import { tokensFromUsage, type SdkStepUsage } from "./pricing/usage"
 import { recordAiUsage as recordUsage } from "./usage"
 
 /**
@@ -48,6 +50,64 @@ export interface AiGenerateRequest<TOOLS extends ToolSet = ToolSet> extends AiMo
     usage: { feature: string; companyId?: string | null }
     /** Tokens de cada tentativa concluída (ex.: consumo por execução do Agente Garimpeiro). */
     onUsage?: (usage: { inputTokens: number; outputTokens: number }) => void
+    /**
+     * Rastro técnico de CADA tentativa (principal e reservas), com os passos do laço de ferramentas completos (ZC-70: log
+     * do Simulador). Opcional; um observador que lança nunca afeta a geração.
+     */
+    onAttempt?: (attempt: AiAttemptTrace) => void
+}
+
+export interface AiAttemptStepTrace {
+    ferramentas: Array<{ nome: string; entrada: unknown; saida: unknown }>
+    texto: string
+    finishReason: string | null
+    tokens: TokenBreakdown
+}
+
+export interface AiAttemptTrace {
+    provider: AiProviderId
+    model: string
+    variant: string | null
+    reserva: boolean
+    ok: boolean
+    erro: string | null
+    falha: AiFailureKind | null
+    durationMs: number
+    tokens: TokenBreakdown | null
+    costUsd: number | null
+    custo: CallCostFields | null
+    passos: AiAttemptStepTrace[]
+}
+
+interface LooseStep {
+    text?: string
+    finishReason?: string
+    usage?: SdkStepUsage
+    toolCalls?: ReadonlyArray<{ toolCallId?: string; toolName?: string; input?: unknown }>
+    toolResults?: ReadonlyArray<{ toolCallId?: string; toolName?: string; output?: unknown }>
+}
+
+/** Passos da SDK → rastro (cada chamada de ferramenta com o resultado do mesmo `toolCallId`). */
+export function stepsTrace(steps: readonly unknown[] | null | undefined): AiAttemptStepTrace[] {
+    return (steps ?? []).map((raw) => {
+        const step = raw as LooseStep
+        const results = step.toolResults ?? []
+        return {
+            ferramentas: (step.toolCalls ?? []).map((call) => ({ nome: call.toolName ?? "", entrada: call.input ?? null, saida: results.find((result) => result.toolCallId === call.toolCallId)?.output ?? null })),
+            texto: step.text ?? "",
+            finishReason: step.finishReason ?? null,
+            tokens: tokensFromUsage(step.usage),
+        }
+    })
+}
+
+function notifyAttempt(onAttempt: ((attempt: AiAttemptTrace) => void) | undefined, attempt: AiAttemptTrace) {
+    if (!onAttempt) return
+    try {
+        onAttempt(attempt)
+    } catch {
+        // Observador (log do Simulador) nunca derruba a geração.
+    }
 }
 
 export type AiGenerateResult = { ok: true; text: string; durationMs: number; usedFallback: boolean } | { ok: false; error: string; failure: AiFailureKind; durationMs: number; usedFallback: boolean }
@@ -79,8 +139,13 @@ async function attemptGenerate<TOOLS extends ToolSet>(request: AiGenerateRequest
     const log = loggerFor({ module: "ai", feature: request.usage.feature, ...(request.usage.companyId ? { companyId: request.usage.companyId } : {}) })
     const def = getAiProvider(choice.provider)
     const markFallback = isFallback || request.markFallback === true
-    if (!def.supportsTextGeneration) return { ok: false, error: `${def.name} decide de forma estruturada e não gera texto: escolha outro provedor`, failure: "provider", durationMs: 0 }
-    if (request.tools && !def.supportsTools) return { ok: false, error: `${def.name} não executa as ferramentas do CRM: escolha outro provedor`, failure: "provider", durationMs: 0 }
+    const base = { provider: choice.provider, model: choice.model, variant: choice.variant ?? null, reserva: isFallback }
+    const refuse = (error: string) => {
+        notifyAttempt(request.onAttempt, { ...base, ok: false, erro: error, falha: "provider", durationMs: 0, tokens: null, costUsd: null, custo: null, passos: [] })
+        return { ok: false as const, error, failure: "provider" as const, durationMs: 0 }
+    }
+    if (!def.supportsTextGeneration) return refuse(`${def.name} decide de forma estruturada e não gera texto: escolha outro provedor`)
+    if (request.tools && !def.supportsTools) return refuse(`${def.name} não executa as ferramentas do CRM: escolha outro provedor`)
     let dispose: (() => Promise<void>) | null = null
     // O rodízio troca de chave durante a geração: o `apiKeyId` é lido na hora de registrar o consumo.
     let prepared: { readonly apiKeyId: string | null } | null = null
@@ -116,6 +181,15 @@ async function attemptGenerate<TOOLS extends ToolSet>(request: AiGenerateRequest
         const cost = await callCostFields({ provider: choice.provider, model: choice.model, startedAt: new Date(startedAt), steps: result.steps, totalUsage: result.totalUsage, goCost: model.readBilling?.() ?? null })
         await recordUsage({ feature: request.usage.feature, companyId: request.usage.companyId, provider: choice.provider, model: choice.model, apiKeyId: model.apiKeyId, fallback: markFallback, ok: true, error: null, durationMs, usage: result.totalUsage, costUsd, startedAt: new Date(startedAt), ...cost })
         request.onUsage?.({ inputTokens: result.totalUsage?.inputTokens ?? 0, outputTokens: result.totalUsage?.outputTokens ?? 0 })
+        if (request.onAttempt) {
+            let passos: AiAttemptStepTrace[] = []
+            try {
+                passos = stepsTrace(result.steps)
+            } catch {
+                passos = []
+            }
+            notifyAttempt(request.onAttempt, { ...base, ok: true, erro: null, falha: null, durationMs, tokens: tokensFromUsage(result.totalUsage), costUsd: cost.costUsd !== undefined ? cost.costUsd : (costUsd ?? null), custo: cost, passos })
+        }
         return { ok: true, value: result.text, durationMs }
     } catch (error) {
         const durationMs = Date.now() - startedAt
@@ -125,7 +199,9 @@ async function attemptGenerate<TOOLS extends ToolSet>(request: AiGenerateRequest
         const exhausted = keysExhaustedFrom(error)
         const apiKeyId = exhausted ? exhausted.lastKeyId : (prepared?.apiKeyId ?? null)
         await recordUsage({ feature: request.usage.feature, companyId: request.usage.companyId, provider: choice.provider, model: choice.model, apiKeyId, fallback: markFallback, ok: false, error: message, durationMs, startedAt: new Date(startedAt) })
-        return { ok: false, error: message, failure: classifyAiFailure(error, request.signal), durationMs }
+        const failure = classifyAiFailure(error, request.signal)
+        notifyAttempt(request.onAttempt, { ...base, ok: false, erro: message, falha: failure, durationMs, tokens: null, costUsd: null, custo: null, passos: [] })
+        return { ok: false, error: message, failure, durationMs }
     } finally {
         await dispose?.().catch(() => undefined)
     }

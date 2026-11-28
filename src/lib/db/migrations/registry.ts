@@ -74,6 +74,7 @@ import { whatsappWebIndexesMigration } from "./whatsapp-web-indexes"
 import { whatsappSentMessagesBackfillMigration } from "./whatsapp-sent-messages-backfill"
 import { garimpeiroPermissionsMigration } from "./garimpeiro-permissions"
 import { garimpeiroIndexesMigration } from "./garimpeiro-indexes"
+import { salesAgentSimulationLogIndexesMigration } from "./sales-agent-simulation-log-indexes"
 
 registerMigrations(
     bootstrapRolesMigration,
@@ -152,4 +153,5 @@ registerMigrations(
     garimpeiroPermissionsMigration,
     garimpeiroIndexesMigration,
     whatsappSentMessagesBackfillMigration,
+    salesAgentSimulationLogIndexesMigration,
 )

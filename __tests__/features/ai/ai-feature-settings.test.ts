@@ -86,6 +86,26 @@ describe('decisões com o JEV na configuração do Agente Vendedor', () => {
   })
 })
 
+describe('retenção dos logs do Simulador (ZC-70)', () => {
+  it('padrão 7 dias; documento salvo antes do campo carrega com 7', async () => {
+    expect(DEFAULT_SALES_AGENT_FEATURE.simulatorLogDays).toBe(7)
+    const { simulatorLogDays: _days, ...legacy } = DEFAULT_SALES_AGENT_FEATURE
+    mocks.doc = { settings: legacy, updatedAt: new Date() }
+    const { settings, isDefault } = await loadAiFeature('sales-agent')
+    expect(isDefault).toBe(false)
+    expect(settings.simulatorLogDays).toBe(7)
+  })
+
+  it('aceita de 1 a 365 dias inteiros; fora disso recusa com mensagem pt-BR', () => {
+    const issue = (value: unknown) => salesAgentFeatureSchema.safeParse({ ...DEFAULT_SALES_AGENT_FEATURE, simulatorLogDays: value }).error?.issues.find((item) => item.path[0] === 'simulatorLogDays')?.message
+    expect(issue(1)).toBeUndefined()
+    expect(issue(365)).toBeUndefined()
+    expect(issue(0)).toBe('Mínimo 1 dia')
+    expect(issue(366)).toBe('Máximo 365 dias')
+    expect(issue(1.5)).toBe('Use um número inteiro')
+  })
+})
+
 describe('lista de fallbacks dos usos de IA', () => {
   const legacySummary = { enabled: true, provider: 'openai', model: 'gpt-5', variant: null, temperature: 0.4, maxOutputTokens: null, instructions: 'Instruções próprias', maxLength: 120 }
   const reserva = { provider: 'anthropic' as const, model: 'claude-sonnet', variant: null }

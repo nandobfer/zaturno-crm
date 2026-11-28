@@ -23,9 +23,9 @@ const GLOBAL_SCOPE = { area: "admin", scope: { kind: "vendedor" } } as const
 const GLOBAL_MESSAGES = { "network.agentEmpty": "Nenhuma memória global. Adicione instruções que valem para o agente de todas as empresas." }
 
 /**
- * Aba "Agente Vendedor" da integração de IA: provedor e modelo, instruções-base do fluxo,
- * decisões com o JEV, tempos, regras fixas (somente leitura) e as memórias GLOBAIS (valem para
- * todas as empresas).
+ * Aba "Agente Atendente" da integração de IA: provedor e modelo, instruções-base do fluxo,
+ * decisões com o JEV, tempos, retenção dos logs do Simulador (ZC-70), regras fixas (somente leitura)
+ * e as memórias GLOBAIS (valem para todas as empresas).
  */
 export function SalesAgentFeatureTab({ onDirtyChange, readOnly }: { onDirtyChange: (dirty: boolean) => void; readOnly: boolean }) {
     const query = useAiFeature("sales-agent")
@@ -99,9 +99,17 @@ export function SalesAgentFeatureTab({ onDirtyChange, readOnly }: { onDirtyChang
                         type="number"
                         error={errorOf("maxMessageLength")}
                         helperText="Conteúdo maior vira até 3 mensagens."
-                        className="sm:col-span-2"
                         disabled={readOnly}
                         {...form.register("maxMessageLength", { valueAsNumber: true })}
+                    />
+                    <TextField
+                        id="sales-agent-simulator-log-days"
+                        label="Retenção dos logs do Simulador (dias)"
+                        type="number"
+                        error={errorOf("simulatorLogDays")}
+                        helperText="Por quanto tempo cada turno simulado fica registrado para depuração, em todas as empresas (1 a 365 dias). Mudar vale para os próximos turnos; os já gravados mantêm o prazo antigo."
+                        disabled={readOnly}
+                        {...form.register("simulatorLogDays", { valueAsNumber: true })}
                     />
                 </div>
             </Card>

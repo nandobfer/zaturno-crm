@@ -60,6 +60,10 @@ export const AI_INSTRUCTIONS_MAX = 8000
 export const SALES_AGENT_TIMEOUT_DEFAULT = 30
 export const SALES_AGENT_GROUPING_DEFAULT = 8
 export const SALES_AGENT_MESSAGE_MAX_DEFAULT = 700
+/** Retenção dos logs do Simulador (ZC-70), em dias: padrão 7, faixa 1–365. */
+export const SALES_AGENT_SIMULATOR_LOG_DAYS_DEFAULT = 7
+export const SALES_AGENT_SIMULATOR_LOG_DAYS_MIN = 1
+export const SALES_AGENT_SIMULATOR_LOG_DAYS_MAX = 365
 
 export const DEFAULT_SALES_AGENT_INSTRUCTIONS = `Você é o Agente Atendente de uma empresa que atende clientes pelo WhatsApp. Seu trabalho, em ordem:
 1. A apresentação da primeira resposta é enviada pelo CRM: nunca cumprimente nem se apresente; vá direto ao assunto.

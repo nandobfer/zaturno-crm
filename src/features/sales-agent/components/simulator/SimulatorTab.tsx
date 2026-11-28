@@ -13,18 +13,21 @@ import type { SalesAgentConfig } from "../../schemas"
 import type { SimulateResult } from "../../services/simulator-service"
 import { useSimulateTurn } from "../../hooks/useSalesAgent"
 import type { QuotePreviewDto } from "@/features/funnel/types"
-import { SIMULATED_QUOTE_FILE } from "../../constants"
+import { SIMULATED_QUOTE_FILE, simulatorLogNotice } from "../../constants"
 import { SimulatedQuoteDialog } from "./SimulatedQuoteDialog"
 import { SimulatorMessage, simulatorBubble as bubble, type SimulatorLine as Line } from "./SimulatorMessage"
 import { SimulatorPanel } from "./SimulatorPanel"
 
 const UNSUPPORTED_LINE = "[Mensagem de botão ou lista]"
 
+const newSessionId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `s${Date.now()}${Math.random().toString(16).slice(2)}`)
+
 /**
- * Simulador: conversa com o agente usando a configuração salva, sem enviar mensagem nem gravar
- * nada. Reiniciar zera a conversa simulada (memórias do contato inclusive).
+ * Simulador: conversa com o agente usando a configuração em edição, sem enviar mensagem nem gravar conversa, lead,
+ * cotação ou memória. Cada turno gera o log técnico do servidor (ZC-70), agrupado por `sessaoId` e numerado por
+ * `turno`. Reiniciar zera a conversa simulada (memórias do contato inclusive) e começa uma sessão nova.
  */
-export function SimulatorTab({ config, aiAvailable, aiReason }: { config: SalesAgentConfig; aiAvailable: boolean; aiReason: string | null }) {
+export function SimulatorTab({ config, aiAvailable, aiReason, retencaoDias }: { config: SalesAgentConfig; aiAvailable: boolean; aiReason: string | null; retencaoDias: number }) {
     const simulate = useSimulateTurn()
     const [who, setWho] = useState<"prospect" | "cliente">("prospect")
     const [client, setClient] = useState<{ id: string; nome: string } | null>(null)
@@ -35,9 +38,11 @@ export function SimulatorTab({ config, aiAvailable, aiReason }: { config: SalesA
     const [result, setResult] = useState<SimulateResult | null>(null)
     const [text, setText] = useState("")
     const [preview, setPreview] = useState<QuotePreviewDto | null>(null)
+    const [session, setSession] = useState(() => ({ id: newSessionId(), turno: 0 }))
     const ended = Boolean(result?.passagem)
 
     const reset = () => {
+        setSession({ id: newSessionId(), turno: 0 })
         setLines([])
         setState(undefined)
         setMemorias([])
@@ -52,7 +57,9 @@ export function SimulatorTab({ config, aiAvailable, aiReason }: { config: SalesA
         const historico = lines.filter((line) => !(line.tipo === "texto" && line.naoSuportada)).map((line) => ({ autor: line.autor, texto: line.texto }))
         setLines((current) => [...current, tipo === "texto" ? { id: `c${Date.now()}`, tipo: "texto", autor: "cliente", texto: mensagem } : { id: `c${Date.now()}`, tipo: "texto", autor: "cliente", texto: UNSUPPORTED_LINE, naoSuportada: true }])
         if (tipo === "texto") setText("")
-        const response = await simulate.mutateAsync({ config, clientId: who === "cliente" ? (client?.id ?? null) : null, grupo, historico, tipo, mensagem, estado: state, memorias }).catch(() => null)
+        const turno = session.turno + 1
+        setSession((current) => ({ ...current, turno }))
+        const response = await simulate.mutateAsync({ config, clientId: who === "cliente" ? (client?.id ?? null) : null, grupo, historico, tipo, mensagem, estado: state, memorias, sessaoId: session.id, turno }).catch(() => null)
         if (!response) return
         setState(response.estado)
         setMemorias(response.memorias)
@@ -73,7 +80,7 @@ export function SimulatorTab({ config, aiAvailable, aiReason }: { config: SalesA
                 <CardTitle className="flex items-center gap-2 text-base">
                     <FlaskConical className="h-4 w-4 text-primary" aria-hidden /> Simulador
                 </CardTitle>
-                <CardDescription>Converse com o agente como se fosse um cliente. Nada é enviado nem gravado (conversa, lead, cotação ou memória).</CardDescription>
+                <CardDescription>{simulatorLogNotice(retencaoDias)}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
                 {!aiAvailable && <p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-200">{aiReason ?? "O serviço de IA está indisponível."}</p>}

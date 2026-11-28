@@ -30,6 +30,7 @@ import type { SalesAgentSettingsDto } from "../types"
 import { getStockSettings } from "@/features/stock/services/stock-service"
 import { robotCheckerOf } from "./robot-check-service"
 import { RETURNED_AWAITING_CLIENT_FILTER, missingMessage, missingToEnable, normalizeTriggers } from "../utils/rules"
+import { simulationLogDays } from "../utils/simulation-log-limits"
 
 /**
  * Configuração do Agente Vendedor da empresa (Configurações › Agente Vendedor). Cada aba grava a
@@ -126,6 +127,8 @@ export async function getSalesAgentSettings(ctx: CompanyContext): Promise<SalesA
         faltando: missingToEnable(loaded.config, { aiAvailable: ia.available, activeProducts: produtosAtivos }),
         ia,
         roboIa: { disponivel: robotCheckerOf(feature.settings) !== null },
+        // R1 (ZC-70): o aviso do Simulador mostra o prazo dos logs definido na integração.
+        simuladorRetencaoDias: simulationLogDays(feature.settings),
         conversasAtivas,
         atributos: attributes.filter((attr) => !attr.permissao).map((attr) => ({ chave: attr.chave, rotulo: attr.rotulo, tipo: attr.tipo, opcoes: attr.opcoes, interno: attr.interno })),
         produtosAtivos,

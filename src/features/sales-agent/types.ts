@@ -22,6 +22,8 @@ export interface SalesAgentSettingsDto {
     ia: AiFeatureAvailability
     /** ZC-69: a integração tem verificador "é robô?" disponível (sem ele, valem só os sinais do CRM). */
     roboIa: { disponivel: boolean }
+    /** Dias de retenção dos logs do Simulador (integração IA › Agente Atendente, ZC-70). */
+    simuladorRetencaoDias: number
     /** Conversas com o agente agora (confirmação ao desligar). */
     conversasAtivas: number
     atributos: AgentAttributeDto[]

@@ -127,6 +127,11 @@ export const QUOTE_TOOL = "enviar_cotacao"
 export const AGENT_QUOTE_FAILED_REPLY = "Não consegui gerar a cotação agora."
 /** Simulador: arquivo e aviso da cotação que o agente enviaria. */
 export const SIMULATED_QUOTE_FILE = "Cotacao-Simulacao.pdf"
+
+/** Aviso do Simulador (ZC-70, R1 do dono em 27/11/2026): o que não é gravado e o prazo do log técnico do turno. */
+export function simulatorLogNotice(days: number): string {
+    return `Converse com o agente como se fosse um cliente. Nada é enviado nem gravado na conversa, lead, cotação ou memória. Cada turno fica registrado por ${days} ${days === 1 ? "dia" : "dias"} para depuração (prazo definido em Integrações › IA › Agente Atendente).`
+}
 export const SIMULATED_QUOTE_NOTICE = "Prévia da simulação: no atendimento, o cliente recebe este conteúdo em PDF. Nada foi criado nem enviado."
 /** Resposta quando o valor citado pelo agente não foi confirmado no cadastro. */
 export const UNCONFIRMED_PRICE_REPLY = "Não consegui confirmar esse valor agora. Posso te ajudar com outra informação sobre o produto?"
