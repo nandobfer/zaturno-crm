@@ -48,8 +48,8 @@ importers:
         specifier: ^5.9.1
         version: 5.9.1(@standard-schema/spec@1.1.0)(ajv@8.20.0)(effect@4.0.0-rc.112)(react-hook-form@7.92.0(@types/react@19.3.0)(react@19.2.3))(zod@4.6.5)
       '@nandobfer/integracoes':
-        specifier: github:nandobfer/integracoes#v0.6.0
-        version: https://codeload.github.com/nandobfer/integracoes/tar.gz/ee9822218607c4814389b424ad05289c9d7a4ca5(bc26e9e1b8270bbf557ae9152ec6fed8)
+        specifier: github:nandobfer/integracoes#v0.7.0
+        version: https://codeload.github.com/nandobfer/integracoes/tar.gz/b5a31a8bec609f88e13fe5866b8db88d55dfa43e(ec5607afeb904394f439a2a14c2a33d4)
       '@nandobfer/perfix':
         specifier: github:nandobfer/Perfix#2ceef0948fcbc99f6943589048b365665912def8
         version: https://codeload.github.com/nandobfer/Perfix/tar.gz/2ceef0948fcbc99f6943589048b365665912def8(react@19.2.3)
@@ -1209,9 +1209,9 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@nandobfer/integracoes@https://codeload.github.com/nandobfer/integracoes/tar.gz/ee9822218607c4814389b424ad05289c9d7a4ca5':
-    resolution: {gitHosted: true, integrity: sha512-IFFov3D+rVB/Ov1T1L8L1DVf90Lp48rKTA/szb2d6seOs65xMteyAC9FBiBEzYYDyuE5BZIPHUJzvU0IWFcr0g==, tarball: https://codeload.github.com/nandobfer/integracoes/tar.gz/ee9822218607c4814389b424ad05289c9d7a4ca5}
-    version: 0.6.0
+  '@nandobfer/integracoes@https://codeload.github.com/nandobfer/integracoes/tar.gz/b5a31a8bec609f88e13fe5866b8db88d55dfa43e':
+    resolution: {gitHosted: true, integrity: sha512-lI9VrxCDrJrZ+CFhaQR5cUKXAGUlN+/yGh0wGLuLdT4cYOaM3Qu9GR2bMF/LwJsgX2mZsVU2lY2g8yYwFMtlTQ==, tarball: https://codeload.github.com/nandobfer/integracoes/tar.gz/b5a31a8bec609f88e13fe5866b8db88d55dfa43e}
+    version: 0.7.0
     engines: {node: '>=20'}
     peerDependencies:
       '@ai-sdk/anthropic': '>=4.0.82'
@@ -1224,6 +1224,7 @@ packages:
       '@dnd-kit/core': '>=6.3.1'
       '@dnd-kit/sortable': '>=10.0.0'
       '@dnd-kit/utilities': '>=3.2.2'
+      '@engramind/client': '>=0.14.0'
       '@hookform/resolvers': '>=5.9.1'
       '@opencode/client': '>=2.0.24'
       '@tanstack/react-query': '>=5.104.1'
@@ -1231,6 +1232,7 @@ packages:
       '@xterm/addon-fit': '>=0.11.0'
       '@xterm/addon-search': '>=0.16.0'
       '@xterm/xterm': '>=6.0.0'
+      '@xyflow/react': '>=12.12.1'
       ai: '>=7.0.133'
       ai-sdk-provider-opencode-sdk: '>=5.0.1'
       date-fns: '>=4.4.0'
@@ -1271,6 +1273,8 @@ packages:
         optional: true
       '@dnd-kit/utilities':
         optional: true
+      '@engramind/client':
+        optional: true
       '@hookform/resolvers':
         optional: true
       '@opencode/client':
@@ -1284,6 +1288,8 @@ packages:
       '@xterm/addon-search':
         optional: true
       '@xterm/xterm':
+        optional: true
+      '@xyflow/react':
         optional: true
       ai:
         optional: true
@@ -6607,7 +6613,7 @@ snapshots:
   '@msgpackr-extract/msgpackr-extract-win32-x64@3.0.4':
     optional: true
 
-  '@nandobfer/integracoes@https://codeload.github.com/nandobfer/integracoes/tar.gz/ee9822218607c4814389b424ad05289c9d7a4ca5(bc26e9e1b8270bbf557ae9152ec6fed8)':
+  '@nandobfer/integracoes@https://codeload.github.com/nandobfer/integracoes/tar.gz/b5a31a8bec609f88e13fe5866b8db88d55dfa43e(ec5607afeb904394f439a2a14c2a33d4)':
     dependencies:
       class-variance-authority: 0.7.1
       clsx: 2.1.1
@@ -6625,6 +6631,7 @@ snapshots:
       '@dnd-kit/core': 6.3.1(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
       '@dnd-kit/sortable': 10.0.0(@dnd-kit/core@6.3.1(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react@19.2.3)
       '@dnd-kit/utilities': 3.2.2(react@19.2.3)
+      '@engramind/client': 0.14.0(@standard-schema/spec@1.1.0)(@tanstack/react-query@5.108.4(@types/react@19.3.0)(react@19.2.3))(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(@xyflow/react@12.12.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(immer@11.1.21)(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(ai@7.0.181(zod@4.6.5))(ajv@8.20.0)(effect@4.0.0-rc.112)(framer-motion@12.43.0(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(lucide-react@1.62.0(@types/react@19.3.0)(react@19.2.3))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(zod@4.6.5)
       '@hookform/resolvers': 5.9.1(@standard-schema/spec@1.1.0)(ajv@8.20.0)(effect@4.0.0-rc.112)(react-hook-form@7.92.0(@types/react@19.3.0)(react@19.2.3))(zod@4.6.5)
       '@opencode/client': 2.0.24(effect@4.0.0-rc.112)
       '@tanstack/react-query': 5.108.4(@types/react@19.3.0)(react@19.2.3)
@@ -6632,6 +6639,7 @@ snapshots:
       '@xterm/addon-fit': 0.11.0
       '@xterm/addon-search': 0.16.0
       '@xterm/xterm': 6.0.0
+      '@xyflow/react': 12.12.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(immer@11.1.21)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
       ai: 7.0.181(zod@4.6.5)
       ai-sdk-provider-opencode-sdk: 5.0.1(effect@4.0.0-rc.112)(zod@4.6.5)
       date-fns: 4.4.0
