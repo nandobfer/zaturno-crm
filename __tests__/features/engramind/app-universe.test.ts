@@ -109,6 +109,22 @@ describe('rótulos legíveis da rede do app', () => {
     expect(JSON.stringify(Object.values(labels))).not.toContain(COMPANY)
   })
 
+  it('canal que o CRM não reconhece continua na rede, com rótulo textual e sem o slug', async () => {
+    db.companies = [{ _id: COMPANY, nome: 'Acme Ltda' }]
+    const other = `zaturno/outro-agente/${COMPANY}/notas`
+    const labels = await appUniverseLabels({ client: client([[companyChannel(COMPANY), other, 'novo/padrao']]) })
+    expect(Object.keys(labels).sort()).toEqual([companyChannel(COMPANY), other, 'novo/padrao'].sort())
+    expect(labels[other]).toEqual({ prefix: '', title: 'Outro canal', hint: expect.stringContaining('token do app') })
+    expect(labels['novo/padrao']?.title).toBe('Outro canal')
+    expect(labels[companyChannel(COMPANY)]?.title).toBe('Acme Ltda')
+    expect(JSON.stringify(labels[other])).not.toContain(COMPANY)
+  })
+
+  it('token do app recusado pelo Engramind: a falha propaga (nunca vira rede vazia)', async () => {
+    const refused = { channels: { list: vi.fn(async () => { throw Object.assign(new Error('token inválido'), { status: 401 }) }) } } as unknown as EngramindClient
+    await expect(appUniverseLabels({ client: refused })).rejects.toThrow('token inválido')
+  })
+
   it('sem token do app, não há rótulos', async () => {
     expect(await appUniverseLabels({ client: null })).toEqual({})
   })

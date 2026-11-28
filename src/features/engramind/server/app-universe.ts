@@ -74,7 +74,13 @@ export function classifyChannels(slugs: readonly string[]) {
     return out
 }
 
-/** Rótulos legíveis dos canais da rede do app (nomes de empresas, contatos e pessoas; nunca o id). */
+/**
+ * Canal que o token de app alcança mas o CRM não reconhece (de outro agente ou de um padrão novo): continua na rede,
+ * com um rótulo textual (o slug é técnico e não aparece).
+ */
+export const OTHER_CHANNEL_LABEL: ChannelLabel = { prefix: "", title: "Outro canal", hint: "Canal alcançado pelo token do app, sem nome cadastrado no CRM." }
+
+/** Rótulos legíveis de todos os canais da rede do app (nomes de empresas, contatos e pessoas; nunca o id). */
 export async function labelsForChannels(slugs: readonly string[]): Promise<Record<string, ChannelLabel>> {
     const kinds = classifyChannels(slugs)
     await dbConnect()
@@ -98,5 +104,7 @@ export async function labelsForChannels(slugs: readonly string[]): Promise<Recor
         garimpeiroGlobal: kinds.garimpeiroGlobal,
         garimpeiroCompanies: [...kinds.garimpeiroCompanies].map((id) => ({ id, nome: companyName.get(id) })),
     })
+    // Todo canal listado pelo Engramind fica na rede: o que o CRM não nomeia recebe o rótulo textual.
+    for (const slug of slugs) if (!labels.has(slug)) labels.set(slug, OTHER_CHANNEL_LABEL)
     return Object.fromEntries(labels)
 }

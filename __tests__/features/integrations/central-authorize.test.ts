@@ -124,6 +124,24 @@ describe('aba Memórias do Engramind — rótulos da rede do app', () => {
     expect((await res.json()).data['zaturno/vendedor/global'].title).toBe('Global')
   })
 
+  it('token do app recusado pelo Engramind: erro com status e mensagem legível, nunca rede vazia', async () => {
+    as(['integrations.engramind.view', 'integrations.ai.view'])
+    ;(mocks.auth as { companyAccess: string }).companyAccess = 'all'
+    vi.stubEnv('ENGRAMIND_BASE_URL', 'https://engramind.test')
+    vi.stubEnv('ENGRAMIND_APP_TOKEN', 'eng.tk_app.revogado')
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: { code: 'AUTH_INVALID', message: 'invalid token' } }), { status: 401, headers: { 'content-type': 'application/json' } })))
+    const res = await call('GET', 'engramind/universo-rotulos')
+    vi.unstubAllGlobals()
+    const body = await res.json()
+    expect(res.status).toBe(409)
+    expect(body.success).toBe(false)
+    expect(body.code).toBe('ENGRAMIND_AUTH_INVALID')
+    expect(body.error).toContain('O Engramind recusou o token do app')
+    expect(body.error).not.toContain('invalid token')
+    expect(body.data).toBeUndefined()
+    expect(mocks.labels).not.toHaveBeenCalled()
+  })
+
   it('perfil restrito a empresas recebe 403 com o motivo, sem ler o Engramind', async () => {
     as(['integrations.engramind.view', 'integrations.ai.view'])
     ;(mocks.auth as { companyAccess: string }).companyAccess = 'linked'

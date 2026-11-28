@@ -53,7 +53,11 @@ navegador.
   (todos os agentes e canais que o token de app alcança), no padrão da rede do dndicas: proxy só leitura
   `/api/integrations/engramind/universo/*` (`server/app-universe.ts`, lista de operações em
   `display/app-universe.ts`; escrita → 403 `ENGRAMIND_READ_ONLY` sem chamar o Engramind) e rótulos legíveis dos canais
-  (`/api/integrations/engramind/universo-rotulos`: nomes de empresas, contatos e pessoas, nunca o id). Acesso:
+  (`/api/integrations/engramind/universo-rotulos`: nomes de empresas, contatos e pessoas, nunca o id; canal que o token
+  alcança e o CRM não reconhece — de outro agente ou de padrão novo — continua na rede como "Outro canal", sem o
+  slug). Token do app recusado pelo Engramind: a rota responde o status e a mensagem do cliente (409
+  `ENGRAMIND_AUTH_INVALID`, "O Engramind recusou o token do app…") e a aba mostra o erro com "Tentar novamente", nunca
+  uma rede vazia. Acesso:
   `integrations.engramind.view` + `integrations.ai.view` + todas as empresas (senão 403
   `ENGRAMIND_MEMORIES_FORBIDDEN` e o motivo na tela). Um único escopo de universo na tela, com `QueryClient` próprio.
   Sem URL base ou token de app: "Rede de memórias não configurada", com o atalho "Abrir a aba Geral" (`MemoriesNotConfigured`).
