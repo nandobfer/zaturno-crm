@@ -81,12 +81,20 @@ interface ShrinkableCall {
     tentativas?: Array<{ passos?: Array<{ ferramentas?: Array<{ saida?: unknown; entrada?: unknown }>; texto?: string }> }>
 }
 
+export interface LimitedDocument {
+    chamadas: ShrinkableCall[]
+    [key: string]: unknown
+}
+
 /**
- * Teto do documento: acima do limite, corta primeiro as saídas das ferramentas (todas as chamadas), depois os passos
- * das tentativas além da última de cada chamada. Muta e registra o que cortou.
+ * Teto do documento, em degraus determinísticos até o JSON caber: (1) saídas das ferramentas; (2) passos das tentativas
+ * além da última; (3) todos os passos, inclusive da última; (4) prompts e instruções; (5) `configDiff`; (6) `config`;
+ * (7) `resultado`; (8) `entrada`; (9) `chamadas` e `ferramentas`. Depois do último degrau só sobram campos escalares,
+ * então o documento sempre cabe. Muta e registra o que cortou em `tracker`.
  */
-export function enforceDocumentLimit(doc: { chamadas: ShrinkableCall[] }, tracker: TruncationTracker, max = SIMULATION_LOG_DOCUMENT_MAX): void {
-    if (jsonSize(doc) <= max) return
+export function enforceDocumentLimit(doc: LimitedDocument, tracker: TruncationTracker, max = SIMULATION_LOG_DOCUMENT_MAX): void {
+    const fits = () => jsonSize(doc) <= max
+    if (fits()) return
     doc.chamadas.forEach((call, ci) =>
         call.tentativas?.forEach((attempt, ai) =>
             attempt.passos?.forEach((step, si) =>
@@ -106,6 +114,34 @@ export function enforceDocumentLimit(doc: { chamadas: ShrinkableCall[] }, tracke
             tracker.campos.push(`chamadas.${ci}.tentativas.${ai}.passos`)
         }),
     )
+    if (fits()) return
+    doc.chamadas.forEach((call, ci) =>
+        call.tentativas?.forEach((attempt, ai) => {
+            if (!attempt.passos?.length) return
+            attempt.passos = []
+            tracker.campos.push(`chamadas.${ci}.tentativas.${ai}.passos`)
+        }),
+    )
+    if (fits()) return
+    doc.chamadas.forEach((call, ci) => {
+        const record = call as Record<string, unknown>
+        for (const field of ["prompt", "instrucoes"]) {
+            if (typeof record[field] !== "string" || record[field] === TRUNCATED_MARK) continue
+            record[field] = TRUNCATED_MARK
+            tracker.campos.push(`chamadas.${ci}.${field}`)
+        }
+    })
+    const drop = (field: string, empty: unknown) => {
+        if (fits() || doc[field] == null) return
+        doc[field] = empty
+        tracker.campos.push(field)
+    }
+    drop("configDiff", [])
+    drop("config", null)
+    drop("resultado", null)
+    drop("entrada", {})
+    drop("chamadas", [])
+    drop("ferramentas", [])
 }
 
 /** JSON com as chaves em ordem (hash estável da configuração). */

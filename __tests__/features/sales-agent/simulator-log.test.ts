@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => {
   spyModel: () => ({ create: writes, insertMany: writes, updateOne: writes, updateMany: writes, findOneAndUpdate: writes, bulkWrite: writes }),
   writes,
   create: vi.fn(),
+  client: null as null | Record<string, unknown>,
+  owner: vi.fn(),
   tasks: [] as Array<Promise<unknown>>,
   warn: vi.fn(),
   available: vi.fn(),
@@ -23,7 +25,7 @@ const mocks = vi.hoisted(() => {
 })
 
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
-vi.mock('@/lib/db/models/Client', () => ({ Client: { findOne: vi.fn(() => ({ select: () => ({ lean: async () => null }) })) } }))
+vi.mock('@/lib/db/models/Client', () => ({ Client: { findOne: vi.fn(() => ({ select: () => ({ lean: async () => mocks.client }) })) } }))
 vi.mock('@/lib/db/models/SalesAgentSimulationLog', () => ({ SalesAgentSimulationLog: { create: mocks.create } }))
 vi.mock('@/lib/db/models/Conversation', async (orig) => ({ ...(await orig<object>()), Conversation: mocks.spyModel() }))
 vi.mock('@/lib/db/models/Lead', async (orig) => ({ ...(await orig<object>()), Lead: mocks.spyModel() }))
@@ -46,6 +48,7 @@ vi.mock('@/features/sales-agent/services/context-service', () => ({
     catalog: { search: async () => ({ produtos: [], relaxado: false }), byIds: async () => [] },
   })),
 }))
+vi.mock('@/features/conversations/services/conversation-assignment', () => ({ decideConversationOwner: mocks.owner }))
 vi.mock('@/features/sales-agent/knowledge/search-service', () => ({ createKnowledgePort: () => null }))
 vi.mock('@/features/sales-agent/services/commerce-service', () => ({ createCommercePort: () => null }))
 
@@ -56,7 +59,7 @@ import { AuthorizationError } from '@/lib/auth/errors'
 
 const ctx = { companyId: 'aaaaaaaaaaaaaaaaaaaaaaaa', auth: { userId: 'u1', roles: [{ id: 'r1', slug: 'admin', nome: 'Administrador' }], viewAs: null } } as never
 const decision = { mensagens: ['Qual a medida?'], qualificacao: [], produtosConsiderados: [], escolhidos: [], jogadas: [], passagem: null, entendeu: true, foraDoEscopo: false, insatisfeito: false, novaInformacaoObrigatoria: true, midiaIlegivel: null }
-const attempt = { provider: 'gemini', model: 'm', variant: null, reserva: false, ok: true, erro: null, falha: null, durationMs: 12, tokens: { input: 500, noCache: null, cacheRead: null, cacheWrite: null, output: 40, reasoning: null }, costUsd: 0.002, custo: null, passos: [{ ferramentas: [{ nome: 'interpretar_mensagem', entrada: { intencao: 'produto' }, saida: { resultados: [] } }], texto: '', finishReason: 'tool-calls', tokens: {} }] }
+const attempt = { provider: 'gemini', model: 'm', variant: null, reserva: false, ok: true, erro: null, falha: null, durationMs: 12, tokens: { input: 500, noCache: null, cacheRead: null, cacheWrite: null, output: 40, reasoning: null }, costUsd: 0.002, custo: null, passos: [{ ferramentas: [{ nome: 'interpretar_mensagem', entrada: { intencao: 'produto' }, saida: { resultados: [] }, durationMs: 40 }], texto: '', finishReason: 'tool-calls', tokens: {} }] }
 const withRobot = (robo: { ignorar: boolean; confirmarIa: boolean }) => ({ ...DEFAULT_SALES_AGENT_CONFIG, geral: { ...DEFAULT_SALES_AGENT_CONFIG.geral, nome: 'Luna' }, assuntos: { ...DEFAULT_SALES_AGENT_CONFIG.assuntos, robo } })
 
 const flush = async () => {
@@ -67,6 +70,8 @@ const logged = () => mocks.create.mock.calls.map((call) => call[0] as Record<str
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.tasks.length = 0
+  mocks.client = null
+  mocks.owner.mockResolvedValue({ tipo: 'bolsao' })
   mocks.feature.simulatorLogDays = 3
   mocks.create.mockResolvedValue({})
   mocks.available.mockResolvedValue({ available: true, reason: null })
@@ -100,7 +105,7 @@ describe('Simulador — log de cada turno (ZC-70)', () => {
     expect(doc.modelo).toMatchObject({ provider: 'gemini', model: 'm', temperature: 0.2, maxOutputTokens: 800, timeoutSeconds: 30 })
     expect(doc.chamadas).toHaveLength(1)
     expect(doc.chamadas[0]).toMatchObject({ ordem: 1, instrucoes: 'INSTRUCOES-BASE', prompt: 'PROMPT DO TURNO', decisao: decision, erro: null })
-    expect(doc.chamadas[0].tentativas[0].passos[0].ferramentas[0]).toEqual({ nome: 'interpretar_mensagem', entrada: { intencao: 'produto' }, saida: { resultados: [] } })
+    expect(doc.chamadas[0].tentativas[0].passos[0].ferramentas[0]).toEqual({ nome: 'interpretar_mensagem', entrada: { intencao: 'produto' }, saida: { resultados: [] }, durationMs: 40 })
     expect(doc.tokensTotal).toEqual({ entrada: 500, saida: 40 })
     expect(doc.custoTotalUsd).toBeCloseTo(0.002)
     expect(doc.resultado.mensagens).toEqual(result.mensagens)
@@ -122,6 +127,8 @@ describe('Simulador — log de cada turno (ZC-70)', () => {
     expect(doc.chamadas).toEqual([])
     expect(doc.resultado.estadoSaida).toEqual(doc.entrada.estadoEntrada)
     expect(doc.ferramentas[0]).toMatchObject({ ferramenta: 'checagem_robo' })
+    // F4: a entrada sem texto registra a origem (ação de botão ou lista do Simulador).
+    expect(doc.entrada).toMatchObject({ tipo: 'nao_suportada', mensagem: '', motivo: 'mensagem_interativa_botao_ou_lista' })
     expect(typeof doc.sessaoId).toBe('string')
   })
 
@@ -147,6 +154,28 @@ describe('Simulador — log de cada turno (ZC-70)', () => {
     expect(logged()[0]!.falha).toMatchObject({ codigo: 'AI_UNAVAILABLE', status: 409, mensagem: 'IA fora', etapa: 'disponibilidade' })
     expect(logged()[1]!.falha).toMatchObject({ status: 404, etapa: 'cliente' })
     expect(logged()[1]!.resultado).toBeNull()
+  })
+
+  it('entrada em texto não tem motivo de não suportada', async () => {
+    await simulateTurn(ctx, { mensagem: 'oi' })
+    await flush()
+    expect(logged()[0]!.entrada.motivo).toBeNull()
+  })
+
+  it('falha depois do motor (passagem): o registro guarda a falha E a trilha que o motor já produziu', async () => {
+    mocks.client = { _id: 'bbbbbbbbbbbbbbbbbbbbbbbb', razaoSocial: 'Transportes X', nomeFantasia: '' }
+    mocks.owner.mockRejectedValueOnce(new Error('Falha ao decidir o responsável'))
+    const estado = { ...EMPTY_STATE, contadores: { ...EMPTY_STATE.contadores, midiaNaoSuportada: 1 } }
+    await expect(simulateTurn(ctx, { tipo: 'nao_suportada', clientId: 'bbbbbbbbbbbbbbbbbbbbbbbb', estado, config: withRobot({ ignorar: false, confirmarIa: false }) })).rejects.toThrow('Falha ao decidir o responsável')
+    await flush()
+    expect(mocks.create).toHaveBeenCalledTimes(1)
+    const doc = logged()[0]!
+    expect(doc.falha).toMatchObject({ mensagem: 'Falha ao decidir o responsável', etapa: 'passagem' })
+    expect(doc.resultado.passagemMotor).toMatchObject({ motivo: 'midia_nao_suportada' })
+    expect(doc.resultado.estadoSaida.contadores.midiaNaoSuportada).toBe(2)
+    expect(doc.resultado.mensagens).toEqual([])
+    expect(doc.resultado.painel).toMatchObject({ gatilho: expect.any(String), segmento: 'prospect', grupo: 'jogadas' })
+    expect(Array.isArray(doc.ferramentas)).toBe(true)
   })
 
   it('R2: sem permissão (403) não gera registro', async () => {

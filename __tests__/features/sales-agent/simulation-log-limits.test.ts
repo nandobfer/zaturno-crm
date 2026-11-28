@@ -9,7 +9,8 @@ import {
   TRUNCATED_MARK,
   TruncationTracker,
 } from '@/features/sales-agent/utils/simulation-log-limits'
-import { buildSimulationLogDocument } from '@/features/sales-agent/services/simulation-log/record'
+import { buildSimulationLogDocument, withSavedConfig } from '@/features/sales-agent/services/simulation-log/record'
+import { jsonSize } from '@/features/sales-agent/utils/simulation-log-limits'
 import { createSimulationCollector } from '@/features/sales-agent/services/simulation-log/collector'
 
 /** ZC-70: regras puras do log do Simulador (retenção, cortes, sanitização, comparação da configuração). */
@@ -50,6 +51,32 @@ describe('cortes', () => {
     enforceDocumentLimit(doc, tracker, 1000)
     expect(doc.chamadas[0]!.tentativas[0]!.passos[0]!.ferramentas[0]).toEqual({ entrada: 'e', saida: TRUNCATED_MARK })
     expect(tracker.campos).toEqual(['chamadas.0.tentativas.0.passos.0.ferramentas.0.saida'])
+  })
+
+  it('F2: a última tentativa e a comparação da configuração também entram no teto, e o tamanho final cabe', () => {
+    const collector = createSimulationCollector({ companyId: 'c', userId: 'u', perfis: [], viewAs: false, sessaoId: 's', turno: 1, configOrigem: 'editor' })
+    collector.observer.onPrompt({ instrucoes: 'i'.repeat(40_000), prompt: 'p'.repeat(40_000) })
+    // Uma tentativa só (a última), com muitas entradas grandes de ferramenta: os dois cortes antigos não bastam.
+    const ferramentas = Array.from({ length: 40 }, (_, index) => ({ nome: `f${index}`, entrada: 'e'.repeat(40_000), saida: null, durationMs: 1 }))
+    collector.observer.onAttempt({ provider: 'gemini', model: 'm', variant: null, reserva: false, ok: true, erro: null, falha: null, durationMs: 1, tokens: null, costUsd: null, custo: null, passos: [{ ferramentas, texto: '', finishReason: 'stop', tokens: { input: null, noCache: null, cacheRead: null, cacheWrite: null, output: null, reasoning: null } }] })
+    collector.draft.config = { geral: { nome: 'n'.repeat(40_000) } }
+    const max = 200_000
+    const doc = buildSimulationLogDocument(collector.draft)
+    const final = withSavedConfig(doc, { geral: { nome: 'outro'.repeat(10_000) } }, max)
+    expect(jsonSize(final)).toBeLessThanOrEqual(max)
+    expect(final.truncado).toBe(true)
+    expect(final.truncadoCampos).toContain('chamadas.0.tentativas.0.passos')
+    expect(final.chamadas[0]!.tentativas[0]!.passos).toEqual([])
+  })
+
+  it('F2: último degrau — mesmo com tudo grande, sobram só os campos escalares e o documento cabe', () => {
+    const collector = createSimulationCollector({ companyId: 'c', userId: 'u', perfis: [], viewAs: false, sessaoId: 's', turno: 1, configOrigem: 'editor' })
+    collector.draft.entrada = { historico: 'h'.repeat(50_000) }
+    collector.draft.resultado = { painel: 'r'.repeat(50_000) }
+    collector.draft.ferramentas = [{ resultado: 'f'.repeat(50_000) }]
+    const final = withSavedConfig(buildSimulationLogDocument(collector.draft), null, 5_000)
+    expect(jsonSize(final)).toBeLessThanOrEqual(5_000)
+    expect(final.truncadoCampos).toEqual(expect.arrayContaining(['resultado', 'entrada', 'ferramentas']))
   })
 
   it('prompt acima do teto sai cortado e o documento marca truncado', () => {

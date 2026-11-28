@@ -561,7 +561,8 @@ registro aparece nas buscas e consultas com a resposta (ex.: "IA: incerto 45% �
 consulta nesta entrega). Conteúdo:
 - **Identificação**: `companyId`, `userId` (quem simulou), `perfis`, `viewAs`, `sessaoId` (gerado pela tela e trocado em
   Reiniciar; agrupa a conversa simulada) e `turno` (número do envio), `createdAt`, `duracaoMs`.
-- **Entrada**: tipo, mensagem, histórico, cliente simulado (`null` = não identificado), grupo, segmento, perfil
+- **Entrada**: tipo, motivo (`mensagem_interativa_botao_ou_lista` quando o tipo é `nao_suportada`, a ação de botão ou
+  lista; `null` no texto), mensagem, histórico, cliente simulado (`null` = não identificado), grupo, segmento, perfil
   indisponível, memórias recebidas e `estadoEntrada`.
 - **Configuração**: a usada no turno (`config`, `configOrigem` editor/salva, `configHash`) e a comparação com a salva no
   momento da gravação (`configSalvaHash`, `configDiff` com os caminhos alterados).
@@ -569,13 +570,16 @@ consulta nesta entrega). Conteúdo:
   de robô.
 - **Chamadas** (`chamadas[]`, uma por `brain.decide`, inclusive as novas tentativas do motor): dica do CRM, produtos
   apresentados, instruções e prompt enviados, decisão bruta (`responder`) ou erro, duração e cada tentativa do
-  `generateAi` (principal e reservas: ok/erro, tokens, custo e os passos com cada ferramenta, entrada e saída completas),
+  `generateAi` (principal e reservas: ok/erro, tokens, custo e os passos com cada ferramenta, entrada e saída completas e
+  `durationMs` da execução no CRM),
   mais `tokensTotal` e `custoTotalUsd`.
 - **Resultado**: mensagens, painel completo (trilha, ferramentas, JEV, robô, documentos), passagem simulada, cotação
   (pedido e documento sem logo/imagens), eventos de memória, `estadoSaida` e `memoriasSaida`.
 - **Falha** (R2, dono em 27/11/2026): toda resposta depois da autorização gera o registro, inclusive IA indisponível
   (409), cliente não encontrado (404) e erro inesperado (`falha: { codigo, status, mensagem, etapa }`). Corpo inválido
   (400) e sem permissão (403) não geram. Robô ignorado, passagem e erro do provedor são respostas normais e também geram.
+  O que o motor já produziu (mensagens, painel, ferramentas, estado de saída) entra no rascunho assim que ele termina:
+  uma falha depois dele (passagem, cotação) grava a falha junto com essa trilha.
 
 Regras:
 - **Nunca quebra o turno**: o documento é montado (cópia sanitizada) antes da resposta sair e gravado depois dela
@@ -586,8 +590,10 @@ Regras:
   e o índice TTL (`expireAfterSeconds: 0`) remove o vencido (o Mongo varre a cada ~60 s). Mudar a retenção vale para os
   próximos turnos; os já gravados mantêm o prazo antigo.
 - **Tetos**: 200 mil caracteres no prompt e nas instruções, 50 mil em cada entrada/saída de ferramenta e texto de passo
-  (marca `…[cortado]`); documento acima de 8 MB corta primeiro as saídas das ferramentas e depois os passos das
-  tentativas anteriores à última. `truncado` e `truncadoCampos` dizem o que foi cortado.
+  e em cada valor do `configDiff` (marca `…[cortado]`). Documento acima de 8 MB (medido já com o `configDiff`) corta em
+  degraus até caber: saídas das ferramentas, passos das tentativas anteriores à última, todos os passos, prompts e
+  instruções, `configDiff`, `config`, `resultado`, `entrada` e, por fim, `chamadas` e `ferramentas` (sobram só campos
+  escalares, então sempre cabe). `truncado` e `truncadoCampos` dizem o que foi cortado.
 - **Sanitização**: chaves com cara de segredo (`token` no fim, `secret`, `apiKey`, `senha`, `password`, `authorization`)
   saem; o `apiKeyId` do chaveiro não é gravado. Dados pessoais da conversa simulada entram (ferramenta interna).
 - **Aviso da tela (R1, dono em 27/11/2026)**: "Nada é enviado nem gravado na conversa, lead, cotação ou memória. Cada

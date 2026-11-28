@@ -33,9 +33,37 @@ describe('generateAi — onAttempt', () => {
     expect(attempts).toHaveLength(2)
     expect(attempts[0]).toMatchObject({ provider: 'openai', model: 'gpt-5', reserva: false, ok: false, erro: 'Fora do ar', passos: [] })
     expect(attempts[1]).toMatchObject({ provider: 'anthropic', model: 'claude', reserva: true, ok: true, tokens: { input: 220, output: 30 } })
-    expect(attempts[1]!.passos[0]!.ferramentas).toEqual([{ nome: 'buscar_produtos', entrada: { termo: 'pneu' }, saida: { produtos: [{ id: 'p1', nome: 'Pneu 295' }] } }])
+    expect(attempts[1]!.passos[0]!.ferramentas).toEqual([{ nome: 'buscar_produtos', entrada: { termo: 'pneu' }, saida: { produtos: [{ id: 'p1', nome: 'Pneu 295' }] }, durationMs: null }])
     expect(attempts[1]!.passos[1]).toMatchObject({ texto: 'fim', finishReason: 'stop' })
     expect(JSON.stringify(attempts)).not.toContain('key_x')
+  })
+
+  it('cada ferramenta executada registra a própria duração, sem mudar o que ela devolve', async () => {
+    let now = 1_000
+    const spy = vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const execute = vi.fn(async (input: { termo: string }) => {
+      now += 250
+      return { produtos: [{ id: 'p1', nome: `Pneu ${input.termo}` }] }
+    })
+    let returned: unknown
+    mocks.generateText.mockImplementationOnce(async (args: { tools: Record<string, { execute: (input: unknown, options: { toolCallId: string }) => Promise<unknown> }> }) => {
+      returned = await args.tools.buscar_produtos!.execute({ termo: '295' }, { toolCallId: 't1' })
+      return { text: 'ok', steps, totalUsage: {} }
+    })
+    const attempts: AiAttemptTrace[] = []
+    await generateAi({ ...base, tools: { buscar_produtos: { execute } } as never, onAttempt: (attempt) => attempts.push(attempt) })
+    spy.mockRestore()
+    expect(returned).toEqual({ produtos: [{ id: 'p1', nome: 'Pneu 295' }] })
+    expect(execute).toHaveBeenCalledWith({ termo: '295' }, { toolCallId: 't1' })
+    expect(attempts[0]!.passos[0]!.ferramentas[0]).toMatchObject({ nome: 'buscar_produtos', durationMs: 250 })
+  })
+
+  it('sem observador, as ferramentas passam sem embrulho', async () => {
+    const execute = vi.fn(async () => ({}))
+    const tools = { buscar_produtos: { execute } }
+    mocks.generateText.mockResolvedValueOnce({ text: 'ok', steps: [], totalUsage: {} })
+    await generateAi({ ...base, tools: tools as never })
+    expect(mocks.generateText.mock.calls[0]![0].tools).toBe(tools)
   })
 
   it('observador que lança não altera o resultado; sem observador, o resultado é o mesmo', async () => {

@@ -58,7 +58,8 @@ export interface AiGenerateRequest<TOOLS extends ToolSet = ToolSet> extends AiMo
 }
 
 export interface AiAttemptStepTrace {
-    ferramentas: Array<{ nome: string; entrada: unknown; saida: unknown }>
+    /** `durationMs`: tempo da execução da ferramenta no CRM (`null` = não medido). */
+    ferramentas: Array<{ nome: string; entrada: unknown; saida: unknown; durationMs: number | null }>
     texto: string
     finishReason: string | null
     tokens: TokenBreakdown
@@ -87,18 +88,63 @@ interface LooseStep {
     toolResults?: ReadonlyArray<{ toolCallId?: string; toolName?: string; output?: unknown }>
 }
 
-/** Passos da SDK → rastro (cada chamada de ferramenta com o resultado do mesmo `toolCallId`). */
-export function stepsTrace(steps: readonly unknown[] | null | undefined): AiAttemptStepTrace[] {
+/** Passos da SDK → rastro (cada chamada de ferramenta com o resultado e a duração do mesmo `toolCallId`). */
+export function stepsTrace(steps: readonly unknown[] | null | undefined, durations?: ReadonlyMap<string, number>): AiAttemptStepTrace[] {
     return (steps ?? []).map((raw) => {
         const step = raw as LooseStep
         const results = step.toolResults ?? []
         return {
-            ferramentas: (step.toolCalls ?? []).map((call) => ({ nome: call.toolName ?? "", entrada: call.input ?? null, saida: results.find((result) => result.toolCallId === call.toolCallId)?.output ?? null })),
+            ferramentas: (step.toolCalls ?? []).map((call) => ({
+                nome: call.toolName ?? "",
+                entrada: call.input ?? null,
+                saida: results.find((result) => result.toolCallId === call.toolCallId)?.output ?? null,
+                durationMs: call.toolCallId ? (durations?.get(call.toolCallId) ?? null) : null,
+            })),
             texto: step.text ?? "",
             finishReason: step.finishReason ?? null,
             tokens: tokensFromUsage(step.usage),
         }
     })
+}
+
+type AnyExecute = (input: unknown, options: { toolCallId?: string } & Record<string, unknown>) => unknown
+
+/**
+ * Ferramentas com a duração de cada execução medida por `toolCallId` (só com `onAttempt`). O retorno passa como veio:
+ * promessa é aguardada sem alterar valor nem erro; qualquer outro retorno (ex.: iterável) sai na hora.
+ */
+function timedTools<TOOLS extends ToolSet>(tools: TOOLS, durations: Map<string, number>): TOOLS {
+    const out: Record<string, unknown> = {}
+    for (const [name, tool] of Object.entries(tools)) {
+        const original = (tool as { execute?: AnyExecute }).execute
+        if (typeof original !== "function") {
+            out[name] = tool
+            continue
+        }
+        const execute: AnyExecute = (input, options) => {
+            const started = Date.now()
+            const done = () => {
+                if (options?.toolCallId) durations.set(options.toolCallId, Date.now() - started)
+            }
+            const value = original(input, options)
+            if (value && typeof (value as PromiseLike<unknown>).then === "function") {
+                return (value as Promise<unknown>).then(
+                    (resolved) => {
+                        done()
+                        return resolved
+                    },
+                    (error: unknown) => {
+                        done()
+                        throw error
+                    },
+                )
+            }
+            done()
+            return value
+        }
+        out[name] = { ...tool, execute }
+    }
+    return out as TOOLS
 }
 
 function notifyAttempt(onAttempt: ((attempt: AiAttemptTrace) => void) | undefined, attempt: AiAttemptTrace) {
@@ -164,6 +210,8 @@ async function attemptGenerate<TOOLS extends ToolSet>(request: AiGenerateRequest
                   ...(request.maxOutputTokens != null ? { maxOutputTokens: request.maxOutputTokens } : {}),
               }
             : {}
+        const toolDurations = new Map<string, number>()
+        const tools = request.tools && request.onAttempt ? timedTools(request.tools, toolDurations) : request.tools
         const common = {
             model: model.model,
             instructions: request.instructions,
@@ -172,7 +220,7 @@ async function attemptGenerate<TOOLS extends ToolSet>(request: AiGenerateRequest
             providerOptions: model.providerOptions,
             ...(model.reasoning ? { reasoning: model.reasoning } : {}),
             ...sampling,
-            ...(request.tools ? { tools: request.tools, toolChoice: request.toolChoice, stopWhen: request.stopWhen, ...(request.prepareStep ? { prepareStep: request.prepareStep } : {}) } : {}),
+            ...(tools ? { tools, toolChoice: request.toolChoice, stopWhen: request.stopWhen, ...(request.prepareStep ? { prepareStep: request.prepareStep } : {}) } : {}),
         }
         const result = request.messages ? await generateText({ ...common, messages: isFallback ? adaptMessagesFor(def, request.messages) : request.messages }) : await generateText({ ...common, prompt: request.prompt ?? "" })
         const durationMs = Date.now() - startedAt
@@ -184,7 +232,7 @@ async function attemptGenerate<TOOLS extends ToolSet>(request: AiGenerateRequest
         if (request.onAttempt) {
             let passos: AiAttemptStepTrace[] = []
             try {
-                passos = stepsTrace(result.steps)
+                passos = stepsTrace(result.steps, toolDurations)
             } catch {
                 passos = []
             }

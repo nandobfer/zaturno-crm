@@ -7,6 +7,7 @@ import { loadAiFeature } from "@/features/ai/server/settings"
 import {
     configDiff,
     enforceDocumentLimit,
+    type LimitedDocument,
     sanitize,
     SIMULATION_LOG_FIELD_MAX,
     SIMULATION_LOG_PROMPT_MAX,
@@ -35,6 +36,8 @@ export interface SimulationLogDocument {
     config: Record<string, unknown> | null
     configOrigem: "editor" | "salva"
     configHash: string | null
+    configSalvaHash: string | null
+    configDiff: Array<{ caminho: string; salvo: unknown; usado: unknown }>
     modelo: Record<string, unknown> | null
     chamadas: Array<Record<string, unknown> & { tentativas: Array<Record<string, unknown> & { passos: Array<Record<string, unknown>> }> }>
     tokensTotal: { entrada: number; saida: number }
@@ -73,6 +76,7 @@ export function buildSimulationLogDocument(draft: SimulationLogDraft, now = new 
                         nome: tool.nome,
                         entrada: tracker.value(`chamadas.${ci}.tentativas.${ai}.passos.${si}.ferramentas.${ti}.entrada`, tool.entrada, SIMULATION_LOG_FIELD_MAX),
                         saida: tracker.value(`chamadas.${ci}.tentativas.${ai}.passos.${si}.ferramentas.${ti}.saida`, tool.saida, SIMULATION_LOG_FIELD_MAX),
+                        durationMs: tool.durationMs ?? null,
                     })),
                 })),
             }
@@ -90,6 +94,8 @@ export function buildSimulationLogDocument(draft: SimulationLogDraft, now = new 
         config: (copy.config as Record<string, unknown> | null) ?? null,
         configOrigem: copy.configOrigem,
         configHash: copy.config ? stableHash(copy.config) : null,
+        configSalvaHash: null,
+        configDiff: [],
         modelo: copy.modelo,
         chamadas: chamadas as unknown as SimulationLogDocument["chamadas"],
         tokensTotal: { entrada, saida },
@@ -101,10 +107,32 @@ export function buildSimulationLogDocument(draft: SimulationLogDraft, now = new 
         truncadoCampos: [],
         createdAt: now,
     }
-    enforceDocumentLimit(doc as unknown as Parameters<typeof enforceDocumentLimit>[0], tracker)
-    doc.truncadoCampos = tracker.campos
-    doc.truncado = tracker.campos.length > 0
+    applyDocumentLimit(doc, tracker)
     return doc
+}
+
+/** Teto do documento sobre o que já está nele (inclusive a comparação da configuração), somando aos cortes anteriores. */
+export function applyDocumentLimit(doc: SimulationLogDocument, tracker = new TruncationTracker(), max?: number): SimulationLogDocument {
+    enforceDocumentLimit(doc as unknown as LimitedDocument, tracker, max)
+    doc.truncadoCampos = [...new Set([...doc.truncadoCampos, ...tracker.campos])]
+    doc.truncado = doc.truncadoCampos.length > 0
+    return doc
+}
+
+/** Comparação com a configuração salva, com cada valor cortado pelo teto de campo, e o teto do documento reaplicado. */
+export function withSavedConfig(doc: SimulationLogDocument, saved: unknown, max?: number): SimulationLogDocument {
+    const tracker = new TruncationTracker()
+    const savedSanitized = saved ? sanitize(saved) : null
+    doc.configSalvaHash = savedSanitized ? stableHash(savedSanitized) : null
+    doc.configDiff =
+        savedSanitized && doc.config
+            ? configDiff(savedSanitized, doc.config).map((item, index) => ({
+                  caminho: item.caminho,
+                  salvo: tracker.value(`configDiff.${index}.salvo`, item.salvo, SIMULATION_LOG_FIELD_MAX),
+                  usado: tracker.value(`configDiff.${index}.usado`, item.usado, SIMULATION_LOG_FIELD_MAX),
+              }))
+            : []
+    return applyDocumentLimit(doc, tracker, max)
 }
 
 async function savedConfigOf(companyId: string): Promise<unknown> {
@@ -120,12 +148,10 @@ export async function recordSimulationLog(doc: SimulationLogDocument): Promise<b
         const days = simulationLogDays(await loadAiFeature("sales-agent").then((feature) => feature.settings).catch(() => null))
         // Configuração salva no momento da gravação, para comparar com a usada no turno (falha = sem comparação).
         const saved = await savedConfigOf(doc.companyId).catch(() => null)
-        const savedSanitized = saved ? sanitize(saved) : null
+        const final = withSavedConfig(doc, saved)
         await SalesAgentSimulationLog.create({
-            ...doc,
+            ...final,
             companyId: new Types.ObjectId(doc.companyId),
-            configSalvaHash: savedSanitized ? stableHash(savedSanitized) : null,
-            configDiff: savedSanitized && doc.config ? configDiff(savedSanitized, doc.config) : [],
             purgeAt: simulationPurgeAt(doc.createdAt, days),
         })
         return true

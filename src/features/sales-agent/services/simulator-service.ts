@@ -51,6 +51,9 @@ const stateSchema: z.ZodType<SessionState> = z.object({
     cotacoes: z.array(z.string().max(2000)).max(20).default([]),
 }) as unknown as z.ZodType<SessionState>
 
+/** Motivo gravado no log quando a entrada simulada é `nao_suportada` (mensagem de botão ou lista de outro robô). */
+export const SIMULATED_UNSUPPORTED_REASON = "mensagem_interativa_botao_ou_lista"
+
 export const simulateSchema = z.object({
     config: salesAgentConfigSchema.optional(),
     /** Cliente cadastrado para simular o perfil de compra; `null` = contato não identificado. */
@@ -122,7 +125,11 @@ export async function simulateTurn(ctx: CompanyContext, rawInput: SimulateInput)
         turno: input.turno ?? null,
         configOrigem: input.config ? "editor" : "salva",
     })
-    collector.draft.entrada = { tipo: input.tipo, mensagem: input.mensagem, historico: input.historico, clientId: input.clientId, grupo: input.grupo, memorias: input.memorias, estadoEntrada: input.estado ?? EMPTY_STATE }
+    collector.draft.entrada = {
+        tipo: input.tipo,
+        // A única origem de `nao_suportada` no Simulador é a ação "Simular mensagem de botão ou lista" (ZC-69, D5).
+        motivo: input.tipo === "nao_suportada" ? SIMULATED_UNSUPPORTED_REASON : null,
+        mensagem: input.mensagem, historico: input.historico, clientId: input.clientId, grupo: input.grupo, memorias: input.memorias, estadoEntrada: input.estado ?? EMPTY_STATE }
     try {
         const result = await runSimulation(ctx, input, collector)
         collector.draft.resultado = { ...collector.draft.resultado, mensagens: result.mensagens, estadoSaida: result.estado, memoriasSaida: result.memorias, painel: result.painel, passagem: result.passagem, cotacao: result.cotacao ? { ...result.cotacao, documento: quoteDocumentForLog(result.cotacao.documento) } : null }
@@ -213,7 +220,17 @@ async function runSimulation(ctx: CompanyContext, input: z.infer<typeof simulate
     draft.etapa = "motor"
     const result = await runAgentTurn({ context, state: estado, incoming: [input.tipo === "nao_suportada" ? { tipo: "nao_suportada", texto: null, arquivo: null } : { tipo: "texto", texto: input.mensagem, arquivo: null }] }, { brain, catalog, memory, jev: jevPort, commerce: createCommercePort(ctx.companyId, clientId), knowledge: createKnowledgePort(ctx.companyId) })
     if (robo?.ia) result.trace.ferramentas = [robotToolRecord(robo), ...result.trace.ferramentas]
-    draft.resultado = { passagemMotor: result.passagem, cotacaoPedido: result.cotacao, memoriasEventos: result.memorias }
+    // Tudo o que o motor já produziu vai ao log agora: se a passagem ou a cotação falharem depois, a trilha fica.
+    draft.resultado = {
+        mensagens: result.mensagens,
+        estadoSaida: result.state,
+        memoriasSaida: memory.list(),
+        painel: { ...result.trace, ...painelBase, robo },
+        passagemMotor: result.passagem,
+        cotacaoPedido: result.cotacao,
+        memoriasEventos: result.memorias,
+    }
+    draft.ferramentas = result.trace.ferramentas
     draft.etapa = "passagem"
 
     let passagem: SimulateResult["passagem"] = null
