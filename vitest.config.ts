@@ -7,6 +7,9 @@ export default defineConfig({
         environment: "node",
         globals: true,
         hookTimeout: 30000,
+        // O primeiro teste de cada arquivo paga o carregamento do grafo de módulos (a central de integrações agora
+        // importa as bibliotecas); no runner de 2 vCPU do CI, 5 s não bastam em alguns arquivos.
+        testTimeout: 15000,
         setupFiles: ["__tests__/setup.ts"],
         // Explícito de propósito: o CI já rodou a suíte inteira em série porque o default
         // antigo era `numCPUs - 1` (1 worker no runner de 2 vCPU do GitHub). `100%` usa
