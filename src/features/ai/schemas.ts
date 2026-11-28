@@ -28,6 +28,9 @@ import {
     ROBOT_INSTRUCTIONS_MAX,
     SALES_AGENT_GROUPING_DEFAULT,
     SALES_AGENT_MESSAGE_MAX_DEFAULT,
+    SALES_AGENT_SIMULATOR_LOG_DAYS_DEFAULT,
+    SALES_AGENT_SIMULATOR_LOG_DAYS_MAX,
+    SALES_AGENT_SIMULATOR_LOG_DAYS_MIN,
     SALES_AGENT_TIMEOUT_DEFAULT,
     SUMMARY_MAX_LENGTH_DEFAULT,
     SUMMARY_MAX_LENGTH_MAX,
@@ -202,6 +205,12 @@ export const salesAgentFeatureSchema = z
         jev: jevDecisionSchema,
         // Documento salvo antes da ZC-69 recebe o padrão pelo merge do `loadAiFeature`.
         robo: robotCheckSchema,
+        // ZC-70: retenção dos logs do Simulador (dias); documento salvo antes recebe o padrão (7) pelo mesmo merge.
+        simulatorLogDays: z
+            .number({ error: "Informe um número" })
+            .int("Use um número inteiro")
+            .min(SALES_AGENT_SIMULATOR_LOG_DAYS_MIN, `Mínimo ${SALES_AGENT_SIMULATOR_LOG_DAYS_MIN} dia`)
+            .max(SALES_AGENT_SIMULATOR_LOG_DAYS_MAX, `Máximo ${SALES_AGENT_SIMULATOR_LOG_DAYS_MAX} dias`),
     })
     .superRefine((value, ctx) => {
         requireModelWhenEnabled(value, ctx)
@@ -224,6 +233,7 @@ export const DEFAULT_SALES_AGENT_FEATURE: SalesAgentFeatureSettings = {
     maxMessageLength: SALES_AGENT_MESSAGE_MAX_DEFAULT,
     jev: DEFAULT_JEV_DECISION,
     robo: DEFAULT_ROBOT_CHECK,
+    simulatorLogDays: SALES_AGENT_SIMULATOR_LOG_DAYS_DEFAULT,
 }
 
 /** Modelo do subagente de título do Agente Assistente (`provider: null` = usa o principal). */

@@ -95,7 +95,7 @@ export function SalesAgentSettingsTab() {
                             messages={COMPANY_MESSAGES}
                         />
                     )}
-                    {tab === "simulador" && <SimulatorTab config={data.config} aiAvailable={data.ia.available} aiReason={data.ia.reason} />}
+                    {tab === "simulador" && <SimulatorTab config={data.config} aiAvailable={data.ia.available} aiReason={data.ia.reason} retencaoDias={data.simuladorRetencaoDias} />}
                 </div>
             </IntegrationTabs>
         </div>

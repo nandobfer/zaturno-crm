@@ -525,7 +525,8 @@ desabilitadas e 403 no servidor). A equipe não cria memória do contato (só o 
 
 `POST /api/{slug}/settings/sales-agent/simulate`: o mesmo motor com a configuração salva, como
 contato não identificado ou como um cliente cadastrado (perfil real), com jogadas ou controle. Nada
-é enviado nem gravado (conversa, lead, cotação, memória); o painel mostra informações qualificadas,
+é enviado nem gravado na conversa, lead, cotação, proposta ou memória — a única gravação é o **log técnico do
+turno** (ver "Log do Simulador" abaixo); o painel mostra informações qualificadas,
 produtos considerados, jogadas, gatilho e a passagem simulada (mensagem, resumo e a cotação que
 seria criada), a **Cotação que seria enviada** pelo agente (bloco compacto: itens, validade, total,
 economia e **Ver cotação** — preços reais, nada criado nem enviado), além das **Buscas e consultas** do turno (interpretação, buscas,
@@ -554,6 +555,52 @@ em edição, antes do motor. A ação **Simular mensagem de botão ou lista** (D
 a última fala do cliente do histórico simulado. Robô: sem resposta, estado igual, bloco **Não respondeu: remetente
 automático** com o motivo e o registro "Checagem de robô" na trilha (`painel.robo`). Liberada com a IA consultada, o
 registro aparece nas buscas e consultas com a resposta (ex.: "IA: incerto 45% — respondeu").
+
+**Log do Simulador (ZC-70, pedido do dono em 27/11/2026)**: cada resposta do Simulador grava **um** documento em
+`sales_agent_simulation_logs` (`SalesAgentSimulationLog`), para depuração e fine tuning (uso interno, sem tela de
+consulta nesta entrega). Conteúdo:
+- **Identificação**: `companyId`, `userId` (quem simulou), `perfis`, `viewAs`, `sessaoId` (gerado pela tela e trocado em
+  Reiniciar; agrupa a conversa simulada) e `turno` (número do envio), `createdAt`, `duracaoMs`.
+- **Entrada**: tipo, motivo (`mensagem_interativa_botao_ou_lista` quando o tipo é `nao_suportada`, a ação de botão ou
+  lista; `null` no texto), mensagem, histórico, cliente simulado (`null` = não identificado), grupo, segmento, perfil
+  indisponível, memórias recebidas e `estadoEntrada`.
+- **Configuração**: a usada no turno (`config`, `configOrigem` editor/salva, `configHash`) e a comparação com a salva no
+  momento da gravação (`configSalvaHash`, `configDiff` com os caminhos alterados).
+- **Modelo**: provedor, modelo, variante, temperatura, máximo de tokens, tempo-limite, reservas, JEV e fonte da checagem
+  de robô.
+- **Chamadas** (`chamadas[]`, uma por `brain.decide`, inclusive as novas tentativas do motor): dica do CRM, produtos
+  apresentados, instruções e prompt enviados, decisão bruta (`responder`) ou erro, duração e cada tentativa do
+  `generateAi` (principal e reservas: ok/erro, tokens, custo e os passos com cada ferramenta, entrada e saída completas e
+  `durationMs` da execução no CRM),
+  mais `tokensTotal` e `custoTotalUsd`.
+- **Resultado**: mensagens, painel completo (trilha, ferramentas, JEV, robô, documentos), passagem simulada, cotação
+  (pedido e documento sem logo/imagens), eventos de memória, `estadoSaida` e `memoriasSaida`.
+- **Falha** (R2, dono em 27/11/2026): toda resposta depois da autorização gera o registro, inclusive IA indisponível
+  (409), cliente não encontrado (404) e erro inesperado (`falha: { codigo, status, mensagem, etapa }`). Corpo inválido
+  (400) e sem permissão (403) não geram. Robô ignorado, passagem e erro do provedor são respostas normais e também geram.
+  O que o motor já produziu (mensagens, painel, ferramentas, estado de saída) entra no rascunho assim que ele termina:
+  uma falha depois dele (passagem, cotação) grava a falha junto com essa trilha.
+
+Regras:
+- **Nunca quebra o turno**: o documento é montado (cópia sanitizada) antes da resposta sair e gravado depois dela
+  (`runAfterResponse`); falha ao gravar vira aviso no log do servidor e a resposta não muda. Processo encerrado entre a
+  resposta e a gravação perde aquele registro.
+- **Retenção**: integração IA › Agente Atendente, "Retenção dos logs do Simulador" (`simulatorLogDays`, 1–365, padrão
+  7; sem valor ou inválido = 7), lida na gravação (cache de até 15 s do `loadAiFeature`). `purgeAt = createdAt + dias`
+  e o índice TTL (`expireAfterSeconds: 0`) remove o vencido (o Mongo varre a cada ~60 s). Mudar a retenção vale para os
+  próximos turnos; os já gravados mantêm o prazo antigo.
+- **Tetos**: 200 mil caracteres no prompt e nas instruções, 50 mil em cada entrada/saída de ferramenta e texto de passo
+  e em cada valor do `configDiff` (marca `…[cortado]`). Documento acima de 8 MB (medido já com o `configDiff`) corta em
+  degraus até caber: saídas das ferramentas, passos das tentativas anteriores à última, todos os passos, prompts e
+  instruções, `configDiff`, `config`, `resultado`, `entrada` e, por fim, `chamadas` e `ferramentas` (sobram só campos
+  escalares, então sempre cabe). `truncado` e `truncadoCampos` dizem o que foi cortado.
+- **Sanitização**: chaves com cara de segredo (`token` no fim, `secret`, `apiKey`, `senha`, `password`, `authorization`)
+  saem; o `apiKeyId` do chaveiro não é gravado. Dados pessoais da conversa simulada entram (ferramenta interna).
+- **Aviso da tela (R1, dono em 27/11/2026)**: "Nada é enviado nem gravado na conversa, lead, cotação ou memória. Cada
+  turno fica registrado por N dias para depuração (prazo definido em Integrações › IA › Agente Atendente)." O N vem
+  de `simuladorRetencaoDias` no DTO das configurações (`simulatorLogNotice`).
+- Índices (`sales-agent-simulation-log-indexes`): `{ companyId, createdAt }`, `{ companyId, sessaoId, turno }` e o TTL
+  em `purgeAt`. O registro é imutável (só `create`). O atendimento real não grava esse log.
 
 ## Tempo real
 

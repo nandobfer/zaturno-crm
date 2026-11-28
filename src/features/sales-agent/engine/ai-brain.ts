@@ -1,6 +1,6 @@
 import { hasToolCall, tool, type ModelMessage, type ToolSet } from "ai"
 import { z } from "zod"
-import { generateAi, type AiModelSettings } from "@/lib/ai/generate"
+import { generateAi, type AiAttemptTrace, type AiModelSettings } from "@/lib/ai/generate"
 import { formatUnitPrice } from "@/features/products/price-label"
 import { HANDOFF_REASONS, INFO_ORIGINS, PLAY_SITUATIONS, PLAYS, PRICE_TOOL, QUOTE_TOOL, STOCK_AVAILABLE_REPLY, STOCK_TOOL, STOCK_UNAVAILABLE_REPLY, SUBSTITUTE_TOOL } from "../constants"
 import { KNOWLEDGE_TOOL } from "../knowledge/constants"
@@ -43,10 +43,18 @@ export const decisionSchema = z.object({
     midiaIlegivel: z.enum(["audio", "foto"]).nullable(),
 })
 
+/** Observador técnico do cérebro (ZC-70: log do Simulador): o que foi enviado ao modelo e cada tentativa. */
+export interface BrainObserver {
+    onPrompt(input: { instrucoes: string; prompt: string }): void
+    onAttempt(attempt: AiAttemptTrace): void
+}
+
 export interface AiBrainSettings extends AiModelSettings {
     timeoutSeconds: number
     companyId: string | null
     feature?: string
+    /** Ausente no atendimento real. */
+    observe?: BrainObserver | null
 }
 
 function messagesFor(request: BrainRequest, prompt: string): ModelMessage[] {
@@ -325,6 +333,12 @@ export function createAiBrain(settings: AiBrainSettings): AgentBrain {
                     },
                 }),
             }
+            const instructions = buildInstructions(request.context)
+            try {
+                settings.observe?.onPrompt({ instrucoes: instructions, prompt })
+            } catch {
+                // Observador nunca derruba o turno.
+            }
             const result = await generateAi({
                 provider: settings.provider,
                 model: settings.model,
@@ -337,7 +351,7 @@ export function createAiBrain(settings: AiBrainSettings): AgentBrain {
                 onFallback: () => {
                     decision = null
                 },
-                instructions: buildInstructions(request.context),
+                instructions,
                 messages: messagesFor(request, prompt),
                 tools,
                 toolChoice: "required",
@@ -346,6 +360,7 @@ export function createAiBrain(settings: AiBrainSettings): AgentBrain {
                 stopWhen: hasToolCall("responder"),
                 timeoutMs: settings.timeoutSeconds * 1000,
                 usage: { feature: settings.feature ?? "sales-agent", companyId: settings.companyId },
+                ...(settings.observe ? { onAttempt: (attempt: AiAttemptTrace) => settings.observe?.onAttempt(attempt) } : {}),
             })
             if (!result.ok) return { ok: false, error: result.error }
             if (!decision) return { ok: false, error: "O modelo não finalizou o turno" }

@@ -12,7 +12,7 @@ import type { QuoteRequest } from "../engine/types"
 import { saleAreaOf } from "./commerce-service"
 import { portfolioSeller } from "./portfolio-seller"
 
-/** Código da cotação no simulador (nada é gravado). */
+/** Código da cotação no simulador (nenhuma cotação é criada; o turno só entra no log do Simulador, ZC-70). */
 export const SIMULATED_QUOTE_CODE = "Simulação"
 
 interface SimulatedQuoteInput {
