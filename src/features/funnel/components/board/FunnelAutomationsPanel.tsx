@@ -9,7 +9,7 @@ import { Select } from "@/components/zaturno/select"
 import { ConfirmDialog } from "@/components/zaturno/confirm-dialog"
 import { Modal } from "@/components/zaturno/modal"
 import { useMediaQuery } from "@/hooks/useMediaQuery"
-import { DEBUG_DIALOG_MEDIA_QUERY } from "@/features/integrations/components/detail/debug-toggle-context"
+import { DEBUG_DIALOG_MEDIA_QUERY } from "@nandobfer/integracoes/react"
 import { LOST_STAGE, OPT_OUT_STAGE, SALE_STAGE, kanbanColumns, labelOf, type FunnelAutomations, type FunnelBoardDto } from "../../board"
 import { useRestoreFunnelBoard, useUpdateFunnelAutomations } from "../../hooks/useFunnelColumnMutations"
 

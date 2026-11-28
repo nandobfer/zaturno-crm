@@ -13,7 +13,8 @@
  */
 
 import { NextResponse, type NextRequest } from "next/server"
-import { registerBuiltInJobs, runSchedulerTick } from "@/features/integrations/scheduler/cron-scheduler"
+import { registerBuiltInJobs, runSchedulerTick } from "@nandobfer/integracoes/server"
+import "@/lib/integrations/runtime"
 import { verifySchedulerTickToken } from "@/features/routines/utils/cron-auth"
 import { logger } from "@/lib/logger"
 

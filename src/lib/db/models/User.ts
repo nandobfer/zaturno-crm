@@ -13,6 +13,13 @@ const userSchema = new Schema(
         authId: { type: String, required: [true, "AuthId é obrigatório"], unique: true },
         senhaHash: { type: String, select: false, default: null },
         ativo: { type: Boolean, default: true },
+        /**
+         * Versão das sessões (ZC-71, como no Ciliar): o JWT guarda a do login e cada requisição confere. Sair
+         * incrementa e encerra todas as sessões abertas da conta. Ausente = 0 (sessões de antes continuam valendo).
+         */
+        sessionVersion: { type: Number, default: 0 },
+        /** `sub` estável da conta Google vinculada (ZC-71): o vínculo nunca é trocado por outra conta Google. */
+        googleSub: { type: String, select: false, default: null },
         nome: {
             type: String,
             required: [true, "Nome é obrigatório"],
@@ -52,6 +59,7 @@ const userSchema = new Schema(
 
 userSchema.plugin(auditPlugin)
 userSchema.index({ ativo: 1, nome: 1 })
+userSchema.index({ googleSub: 1 }, { unique: true, partialFilterExpression: { googleSub: { $type: "string" } } })
 
 export type IUser = InferSchemaType<typeof userSchema> & { _id: Types.ObjectId }
 

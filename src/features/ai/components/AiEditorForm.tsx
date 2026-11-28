@@ -1,15 +1,9 @@
 "use client"
 
-import { useState, type Dispatch, type SetStateAction } from "react"
+import { useState } from "react"
 import { motion } from "framer-motion"
 import { AlignLeft, AudioLines, BrainCircuit, Bot, FileSearch, MessagesSquare, Award, Pickaxe, Receipt } from "lucide-react"
-import type { IntegrationDef } from "@/lib/integrations/catalog"
-import type { IntegrationDetailDto } from "@/features/integrations/types"
-import { DetailActions } from "@/features/integrations/components/detail/DetailActions"
-import { DetailHeader } from "@/features/integrations/components/detail/DetailHeader"
-import type { Draft } from "@/features/integrations/components/detail/draft"
-import { GeneralCard } from "@/features/integrations/components/detail/GeneralCard"
-import { IntegrationList } from "@/features/integrations/components/IntegrationList"
+import { DetailHeader, IntegrationList, type IntegrationEditorFormProps } from "@nandobfer/integracoes/react"
 import { IntegrationTabs, type IntegrationTabDef } from "@/features/integrations/components/tabs/IntegrationTabs"
 import { integrationTabBase, useUrlTab } from "@/features/integrations/components/tabs/useUrlTab"
 import { AI_TAB_LABELS, AI_TABS, type AiTab } from "../constants"
@@ -23,18 +17,6 @@ import { KnowledgeReadingFeatureTab } from "./knowledge-reading/KnowledgeReading
 import { SALES_AGENT_NAME } from "@/features/sales-agent/constants"
 import { AssistantFeatureTab } from "@/features/assistant/components/settings/AssistantFeatureTab"
 import { AiCostsPanel } from "./costs/AiCostsPanel"
-
-interface AiEditorFormProps {
-    def: IntegrationDef
-    data: IntegrationDetailDto
-    draft: Draft
-    setDraft: Dispatch<SetStateAction<Draft>>
-    dirty: boolean
-    readOnly: boolean
-    pending: boolean
-    onSave: () => Promise<boolean>
-    onUndo: () => void
-}
 
 const TABS: IntegrationTabDef<AiTab>[] = [
     { id: "provedores", label: "Provedores", icon: BrainCircuit },
@@ -52,7 +34,7 @@ const TABS: IntegrationTabDef<AiTab>[] = [
  * Página "Inteligência artificial" (`/administracao/integracoes/ai`): a aba Provedores (Gemini,
  * OpenAI, Anthropic, DeepSeek, OpenCode e o JEV, de decisão estruturada), primeira e padrão, e uma aba por uso de IA. Cópia do hub de IA do my-tasks.
  */
-export function AiEditorForm({ def, data, draft, setDraft, dirty, readOnly, pending, onSave, onUndo }: AiEditorFormProps) {
+export function AiEditorForm({ def, data, dirty, readOnly, onSave, onUndo }: IntegrationEditorFormProps) {
     useAiFeatureRealtime()
     const [tabDirty, setTabDirty] = useState(false)
     const [resetKey, setResetKey] = useState(0)
@@ -85,13 +67,7 @@ export function AiEditorForm({ def, data, draft, setDraft, dirty, readOnly, pend
                 {tab === "resumo" && <SummaryFeatureTab key={resetKey} onDirtyChange={setTabDirty} readOnly={readOnly} />}
                 {tab === "transcricao" && <TranscriptionFeatureTab key={resetKey} onDirtyChange={setTabDirty} readOnly={readOnly} />}
                 {tab === "leitura-documentos" && <KnowledgeReadingFeatureTab key={resetKey} onDirtyChange={setTabDirty} readOnly={readOnly} />}
-                {tab === "provedores" && (
-                    <>
-                        <IntegrationList parentId="ai" />
-                        <GeneralCard draft={draft} setDraft={setDraft} readOnly={readOnly} />
-                        {!readOnly && <DetailActions dirty={dirty} pending={pending} onUndo={onUndo} />}
-                    </>
-                )}
+                {tab === "provedores" && <IntegrationList parentId="ai" />}
             </IntegrationTabs>
         </motion.form>
     )

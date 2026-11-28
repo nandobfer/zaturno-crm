@@ -5,7 +5,7 @@ import { AcaoAuditoria, recordAudit } from "@/lib/audit/record"
 import { DomainError } from "@/lib/auth/company-route"
 import { runAfterResponse } from "@/lib/after-response"
 import { encryptSecret, isEncryptedSecret, SecretBoxKeyError, type EncryptedSecret } from "@/lib/crypto/secretBox"
-import { getIntegrationDef } from "@/lib/integrations/catalog"
+import { LEGACY_DOC_DEFAULTS } from "@nandobfer/integracoes"
 import { getIntegration, selectedApiKeysOf } from "@/lib/integrations/config"
 import { newApiKeyId } from "@/lib/integrations/key-ring"
 import { invalidateStoredIntegrations, type StoredApiKey } from "@/lib/integrations/store"
@@ -137,8 +137,7 @@ function assertUniqueName(doc: KeyRingDoc | null, name: string, ignoreId?: strin
 async function ensureIntegrationDoc(provider: AiApiKeyProviderId, actor: Actor): Promise<void> {
     const integrationId = integrationOf(provider)
     if (await Integration.exists({ integrationId })) return
-    const def = getIntegrationDef(integrationId)
-    const doc = new Integration({ integrationId, environment: def.defaultEnvironment, debugMode: false, publicValues: {}, secretValues: {} })
+    const doc = new Integration({ integrationId, ...LEGACY_DOC_DEFAULTS, publicValues: {}, secretValues: {} })
     doc.set("_auditContext", createAuditContext(actor.authId ?? actor.userId))
     await doc.save()
 }
@@ -150,7 +149,7 @@ async function afterEffectiveKeyChange(provider: AiApiKeyProviderId, hasActive: 
     clearAiCatalogCache()
     if (!hasActive) return
     runAfterResponse("ai-api-key-effects", async () => {
-        const { runIntegrationTest } = await import("@/features/integrations/services/integration-test-runner")
+        const { runIntegrationTest } = await import("@nandobfer/integracoes/server")
         await runIntegrationTest(integrationId, { source: "scheduler" }).catch((error: unknown) => log.warn({ err: error, integrationId }, "[ai] Falha ao testar o provedor com a nova chave"))
     })
 }

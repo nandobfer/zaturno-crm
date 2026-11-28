@@ -509,8 +509,17 @@ export const PERMISSION_TREE = [
                 viewKey: "integrations.auth.view",
                 children: [
                     { key: "integrations.auth.view", label: "Visualizar" },
-                    { key: "integrations.auth.edit", label: "Editar o login com Google, a sessão e o perfil padrão dos novos usuários", sensitive: true },
+                    { key: "integrations.auth.edit", label: "Editar os métodos de entrada, o login com Google e a sessão", sensitive: true },
                     { key: "integrations.auth.explore", label: "Explorar a API" },
+                ],
+            },
+            {
+                id: "integracao-perfix",
+                label: "Perfix",
+                viewKey: "integrations.perfix.view",
+                children: [
+                    { key: "integrations.perfix.view", label: "Visualizar" },
+                    { key: "integrations.perfix.edit", label: "Editar o perfil padrão dos novos usuários", sensitive: true },
                 ],
             },
             {

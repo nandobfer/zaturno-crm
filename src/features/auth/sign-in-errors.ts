@@ -15,13 +15,15 @@ export const SIGN_IN_ERROR_CODES = {
     userInactive: "UserInactive",
     signupUnavailable: "SignupUnavailable",
     googleFailed: "GoogleSignInFailed",
+    googleLinkedElsewhere: "GoogleLinkedElsewhere",
 } as const
 
 const URL_ERROR_MESSAGES: Record<string, string> = {
     [SIGN_IN_ERROR_CODES.userInactive]: SIGN_IN_INACTIVE_MESSAGE,
     [SIGN_IN_ERROR_CODES.signupUnavailable]:
-        "Cadastro indisponível no momento: nenhum perfil padrão válido está configurado. Peça a um administrador para configurar a integração Autenticação.",
+        "Cadastro indisponível no momento: nenhum perfil padrão válido está configurado. Peça a um administrador para configurar o perfil padrão na integração Perfix.",
     [SIGN_IN_ERROR_CODES.googleFailed]: "Não foi possível entrar com o Google agora. Tente novamente em instantes; se persistir, avise um administrador.",
+    [SIGN_IN_ERROR_CODES.googleLinkedElsewhere]: "Este e-mail já está vinculado a outra conta Google. Entre com a conta Google de sempre ou fale com o administrador.",
     CredentialsSignin: SIGN_IN_INVALID_MESSAGE,
 }
 

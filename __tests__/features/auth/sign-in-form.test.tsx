@@ -79,6 +79,11 @@ describe('tela de entrada', () => {
     expect(screen.getByRole('link', { name: 'Criar conta' }).getAttribute('href')).toBe(`/sign-up?callbackUrl=${encodeURIComponent(props.callbackUrl!)}`)
   })
 
+  it('ZC-71: com "E-mail e senha" desligado, "Criar conta" (cadastro por senha) não aparece', () => {
+    render(<SignInForm {...props} googleEnabled signupEnabled passwordEnabled={false} />)
+    expect(screen.queryByRole('link', { name: 'Criar conta' })).toBeNull()
+  })
+
   it('sem destino (ou destino = início do app): "Criar conta" vai ao cadastro sem parâmetro', () => {
     render(<SignInForm {...props} callbackUrl={null} googleEnabled signupEnabled />)
     expect(screen.getByRole('link', { name: 'Criar conta' }).getAttribute('href')).toBe('/sign-up')

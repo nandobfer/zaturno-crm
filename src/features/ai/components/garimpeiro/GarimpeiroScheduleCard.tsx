@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/zaturno/skeleton"
 import { ErrorState } from "@/components/feedback/ErrorState"
 import type { CronJobConfig } from "@/lib/integrations/catalog"
 import { CronJobRow, runNowBlockReason } from "@/features/integrations/components/CronJobRow"
-import { useRunCronJob } from "@/features/integrations/hooks/useIntegrations"
+import { useRunCronJob } from "@nandobfer/integracoes/react"
 import { usePermissions } from "@/features/users/hooks/usePermissions"
 import { useGarimpeiroSchedule, useSaveGarimpeiroSchedule } from "@/features/garimpeiro/hooks/useGarimpeiroSchedule"
 

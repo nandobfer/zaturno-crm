@@ -1,8 +1,7 @@
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { describe, expect, it } from 'vitest'
-import { parseOpenApiSpec } from '@/features/integrations/openapi/parser'
-import { findSpecUrlCandidates } from '@/features/integrations/openapi/spec-source'
+import { findSpecUrlCandidates, parseOpenApiSpec } from '@nandobfer/integracoes/server'
 import {
   buildPublicApiSpec,
   PUBLIC_ROUTES_OUTSIDE_SPEC,

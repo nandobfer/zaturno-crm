@@ -44,11 +44,23 @@ navegador.
   grava (o PATCH genérico recusa e a tela não os mostra).
 - Permissões: `integrations.engramind.view` (ver a tela e o estado), `.edit` (sensível: conexão,
   configuração automática e pendências), `.explore`.
-- Aba **Rede de memórias** (`EngramindStatusPanel`): **Configuração automática** (passos com o
+- Aba **Rede de memórias** (painel do módulo `@nandobfer/integracoes/engramind`, ZC-71): **Configuração automática** (passos com o
   resultado; "Executar/Repetir"), **Estado** (contexto disponível ou "indisponível desde …" com o
   motivo, última leitura com sucesso, token do agente, webhook) e **Pendências** (total, última
   entrega, falhas com "Descartar" confirmado e "Entregar agora"). Tempo real pelo evento
   `engramind-updated` (`{ type }`) no canal `private-integration-engramind`.
+- Aba **Memórias** (ZC-71, aba do módulo `/engramind`; o CRM injeta quem lê e os nomes legíveis em `server/module.ts`): o universo de memórias do **app inteiro**
+  (todos os agentes e canais que o token de app alcança), no padrão da rede do dndicas: proxy só leitura
+  `/api/integrations/engramind/universo/*` (`server/app-universe.ts`, lista de operações em
+  `display/app-universe.ts`; escrita → 403 `ENGRAMIND_READ_ONLY` sem chamar o Engramind) e rótulos legíveis dos canais
+  (`/api/integrations/engramind/universo-rotulos`: nomes de empresas, contatos e pessoas, nunca o id; canal que o token
+  alcança e o CRM não reconhece — de outro agente ou de padrão novo — continua na rede como "Outro canal", sem o
+  slug). Token do app recusado pelo Engramind: a rota responde o status e a mensagem do cliente (409
+  `ENGRAMIND_AUTH_INVALID`, "O Engramind recusou o token do app…") e a aba mostra o erro com "Tentar novamente", nunca
+  uma rede vazia. Acesso:
+  `integrations.engramind.view` + `integrations.ai.view` + todas as empresas (senão 403
+  `ENGRAMIND_MEMORIES_FORBIDDEN` e o motivo na tela). Um único escopo de universo na tela, com `QueryClient` próprio.
+  Sem URL base ou token de app: "Rede de memórias não configurada", com o atalho "Abrir a aba Geral" (`MemoriesNotConfigured`).
 - Cliente (`server/client.ts`): `createEngramindClient` com User-Agent `zaturno-crm`, timeout de 10 s
   e `onDebug` no debug da integração só com método, URL, status e duração (nunca corpo, texto de
   memória ou token). A integração é lida a cada chamada.
@@ -157,10 +169,10 @@ Também recalcula as similares da memória criada ou editada e tira a removida d
 
 | Rota | Permissão |
 |---|---|
-| `GET /api/engramind/connection` | `integrations.engramind.view` |
-| `POST /api/engramind/connection/bootstrap` | `integrations.engramind.edit` |
-| `POST /api/engramind/pending-writes` (entregar agora) | `integrations.engramind.edit` |
-| `DELETE /api/engramind/pending-writes/{id}` | `integrations.engramind.edit` |
+| `GET /api/integrations/engramind/connection` | `integrations.engramind.view` |
+| `POST /api/integrations/engramind/connection/bootstrap` | `integrations.engramind.edit` |
+| `POST /api/integrations/engramind/pending-writes` (entregar agora) | `integrations.engramind.edit` |
+| `DELETE /api/integrations/engramind/pending-writes/{id}` | `integrations.engramind.edit` |
 
 As rotas de memórias continuam as mesmas (`/api/ai/memories/**`, `/api/{slug}/settings/sales-agent/memories/**`,
 `/api/{slug}/conversations/{id}/contact-memories/**`, `/api/{slug}/clients/{id}/contact-memories/**`) e servem às
@@ -241,7 +253,7 @@ contagem de ativas e `hideWhenEmpty` — e `bare` — só o universo, dentro do 
 outra → 405) e `__tests__/helpers/engramind-env.ts` (integração e coleções em memória).
 `__tests__/features/engramind/`: `channels` (slugs e seleção), `memory-context` (ao vivo, 304, sujo,
 cache, sem configuração), `memories-isolation` (global/empresa/contato e empresa A × B),
-`pending-writes` (fila, idempotência, canal conferido), `bootstrap-webhook` e `EngramindStatusPanel`;
+`pending-writes` (fila, idempotência, canal conferido) e `bootstrap-webhook` (os passos do CRM pelo motor do módulo, com a central em memória de `__tests__/helpers/module-runtime.ts`);
 ZC-36: `universe-layout` (constante igual ao JSON aprovado, válida e determinística), `channel-labels` (nenhum
 ObjectId nos rótulos), `scoped-proxy` (isolamento, lista fechada, permissões, tetos, auditoria), `related-memories`,
 `AgentMemoryUniverseCard` e `agent-memory-realtime`; rotas em `__tests__/app/api/agent-memory.test.ts`.

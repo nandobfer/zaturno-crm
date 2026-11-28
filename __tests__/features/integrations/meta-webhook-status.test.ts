@@ -11,7 +11,7 @@ vi.mock('@/lib/auth/server', async () => {
 })
 vi.mock('@/lib/db/models/MetaWebhookState', () => ({ MetaWebhookState: { findById: () => ({ lean: async () => mocks.state }) } }))
 
-import { GET } from '@/app/api/integrations/meta/webhook/route'
+import { GET } from '@/features/integrations/routes/meta/webhook/route'
 import { AuthorizationError } from '@/lib/auth/errors'
 
 const ctx = (keys: string[]) => ({ userId: 'u1', authId: 'c1', can: (k: string) => keys.includes(k), canAny: () => false, isAdministrator: false })

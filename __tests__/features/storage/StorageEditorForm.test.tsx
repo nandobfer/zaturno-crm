@@ -19,12 +19,16 @@ vi.mock('framer-motion', () => framerMotionMock())
 vi.mock('next/navigation', async () => (await import('../../helpers/tab-route')).nextNavigationMock())
 vi.mock('@/lib/api', () => ({ api: { get: mocks.get }, apiErrorMessage: (_e: unknown, fallback: string) => fallback }))
 vi.mock('@/lib/pusher/client', () => ({ isPusherClientAvailable: () => false, acquireChannel: vi.fn(), releaseChannel: vi.fn() }))
-vi.mock('@/features/integrations/components/detail/GeneralCard', () => ({ GeneralCard: stub('general-card') }))
-vi.mock('@/features/integrations/components/detail/ApiDocsCard', () => ({ ApiDocsCard: stub('api-docs-card') }))
-vi.mock('@/features/integrations/components/detail/PublicFieldsCard', () => ({ PublicFieldsCard: stub('public-card') }))
-vi.mock('@/features/integrations/components/detail/SecretFieldsCard', () => ({ SecretFieldsCard: stub('secret-card') }))
-vi.mock('@/features/integrations/components/detail/DetailHeader', () => ({ DetailHeader: stub('header') }))
-vi.mock('@/features/integrations/components/detail/DetailActions', () => ({ DetailActions: stub('actions') }))
+// Cards da central (`@nandobfer/integracoes`, ZC-71): aqui só importa onde cada um aparece.
+vi.mock('@nandobfer/integracoes/react', async (original) => ({
+  ...(await original<typeof import('@nandobfer/integracoes/react')>()),
+  ApiDocsCard: stub('api-docs-card'),
+  PublicFieldsCard: stub('public-card'),
+  SecretFieldsCard: stub('secret-card'),
+  CronJobsCard: stub('cron-card'),
+  DetailHeader: stub('header'),
+  DetailActions: stub('actions'),
+}))
 
 import { StorageEditorForm } from '@/features/storage/components/StorageEditorForm'
 import { getIntegrationDef } from '@/lib/integrations/catalog'
@@ -75,7 +79,7 @@ function addressOf(search = '') {
 function renderForm(search = '', dirty = false, onUndo = vi.fn()) {
   tabRouter.reset(addressOf(search))
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const draft = { environment: 'interno', debugMode: false, swaggerUrl: '', publicValues: {}, secrets: {} } as never
+  const draft = { swaggerUrl: '', publicValues: {}, secrets: {} } as never
   render(
     <QueryClientProvider client={client}>
       <StorageEditorForm
@@ -86,7 +90,7 @@ function renderForm(search = '', dirty = false, onUndo = vi.fn()) {
         dirty={dirty}
         readOnly={false}
         pending={false}
-        canRunCrons={false}
+        capabilities={{ edit: true, explore: true, test: true, logs: true, run: false, reveal: true } as never}
         onSave={vi.fn(async () => true)}
         onUndo={onUndo}
         onExplore={vi.fn()}
@@ -105,7 +109,7 @@ describe('página do Storage S3', () => {
     renderForm()
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Geral', 'Consumo'])
     expect(screen.getByRole('tab', { name: 'Geral' }).getAttribute('aria-selected')).toBe('true')
-    for (const id of ['header', 'general-card', 'api-docs-card', 'public-card', 'secret-card', 'actions']) expect(screen.getByTestId(id)).toBeTruthy()
+    for (const id of ['header', 'api-docs-card', 'public-card', 'secret-card', 'actions']) expect(screen.getByTestId(id)).toBeTruthy()
     expect(mocks.get).not.toHaveBeenCalled()
   })
 

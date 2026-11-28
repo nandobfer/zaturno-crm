@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /**
  * ZC-63 (portado do Opex OPE-203): PTAX de venda do Banco Central, gravada por dia corrido. Fim de semana herda o último dia útil; hoje só é
- * gravado com a cotação do próprio dia; a rotina preenche os dias que faltam e avisa as telas.
+ * gravado com a cotação do próprio dia; a rotina preenche os dias que faltam e avisa as telas. ZC-71: a busca e a
+ * gravação são do módulo `@nandobfer/integracoes/fx-ptax` (o parse puro é testado lá); aqui, com o modelo e o aviso do
+ * CRM injetados.
  */
 
 const mocks = vi.hoisted(() => ({
@@ -12,8 +14,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn(async () => undefined) }))
-vi.mock('@/lib/integrations/config', () => ({ getIntegrationConfig: vi.fn(async () => ({ baseUrl: 'https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata' })) }))
-vi.mock('@/lib/integrations/debug', () => ({ integrationDebug: () => ({}), debugFetch: (_dbg: unknown, _label: string, url: string, init: RequestInit) => mocks.fetch(url, init) }))
+vi.mock('@/lib/integrations/runtime', () => ({}))
 vi.mock('@/lib/pusher/channels', () => ({ publishToChannels: (_channels: string[], event: string, payload: unknown) => mocks.publish(event, payload), integrationChannel: (id: string) => `private-integration-${id}` }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ warn: vi.fn(), info: vi.fn() }) }))
 vi.mock('@/lib/db/models/FxRateDaily', () => {
@@ -34,8 +35,9 @@ vi.mock('@/lib/db/models/FxRateDaily', () => {
   }
 })
 
-import { fillCalendarRates, parsePtaxPeriod, ptaxPeriodUrl } from '@/lib/fx/ptax-parse'
-import { fillFxRates, loadFxRates, runFxPtaxRoutine } from '@/features/ai-billing/server/fx'
+import { fxPtaxServer } from '@nandobfer/integracoes/fx-ptax/server'
+import { FX_PTAX_MODULE_OPTIONS, fillFxRates, loadFxRates, runFxPtaxRoutine } from '@/features/ai-billing/server/fx'
+import { startModuleRuntime } from '../../helpers/module-runtime'
 
 // Resposta real da API Olinda (23 a 26/11/2026; 21 e 22/11 são sábado e domingo).
 const OLINDA = {
@@ -48,7 +50,10 @@ const OLINDA = {
 }
 const FRIDAY = { cotacaoCompra: 6, cotacaoVenda: 6.01, dataHoraCotacao: '2026-11-20 13:00:00.000000' }
 
-beforeEach(() => {
+const realFetch = globalThis.fetch
+beforeEach(async () => {
+  await startModuleRuntime({ adapters: [fxPtaxServer(FX_PTAX_MODULE_OPTIONS)], values: { fx_ptax: () => ({ baseUrl: 'https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata' }) } })
+  globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) => mocks.fetch(url, init)) as typeof fetch
   mocks.rows.clear()
   mocks.fetch.mockReset()
   mocks.publish.mockClear()
@@ -56,25 +61,9 @@ beforeEach(() => {
   // 26/11/2026 18:00 em Brasília.
   vi.setSystemTime(new Date('2026-11-26T21:00:00Z'))
 })
-afterEach(() => vi.useRealTimers())
-
-describe('PTAX (módulo puro)', () => {
-  it('URL do período no formato da API Olinda (MM-DD-AAAA entre aspas simples)', () => {
-    expect(ptaxPeriodUrl('https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata/', '2026-11-20', '2026-11-26')).toBe(
-      "https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata/CotacaoDolarPeriodo(dataInicial=@dataInicial,dataFinalCotacao=@dataFinalCotacao)?@dataInicial='11-20-2026'&@dataFinalCotacao='11-26-2026'&$format=json&$select=cotacaoVenda,dataHoraCotacao",
-    )
-  })
-
-  it('usa a cotação de venda; fim de semana herda o último dia útil', () => {
-    const quotes = parsePtaxPeriod({ value: [FRIDAY, ...OLINDA.value] })
-    expect(quotes[0]).toEqual({ date: '2026-11-20', usdBrl: 6.01 })
-    expect(fillCalendarRates(quotes, '2026-11-21', '2026-11-23')).toEqual([
-      { date: '2026-11-21', usdBrl: 6.01, quotedDate: '2026-11-20' },
-      { date: '2026-11-22', usdBrl: 6.01, quotedDate: '2026-11-20' },
-      { date: '2026-11-23', usdBrl: 5.9708, quotedDate: '2026-11-23' },
-    ])
-    expect(() => parsePtaxPeriod({ erro: true })).toThrow('fora do formato')
-  })
+afterEach(() => {
+  vi.useRealTimers()
+  globalThis.fetch = realFetch
 })
 
 describe('gravação e leitura', () => {

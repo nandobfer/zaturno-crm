@@ -36,14 +36,14 @@ describe('seedIntegrationsFromEnv', () => {
 
     const smtp = insertFor('smtp')
     expect(smtp.publicValues.host).toBe('smtp.env')
-    expect(smtp.environment).toBe('interno')
+    // ZC-71: ambiente e debug saíram; o documento leva só os valores legados que a central ignora.
+    expect([smtp.environment, smtp.debugMode]).toEqual(['externo', false])
     expect(decryptSecret(smtp.secretValues.password)).toBe('token-env')
     expect(JSON.stringify(smtp)).not.toContain('token-env')
   })
 
-  it('leva os valores padrão do código (ambiente e rotinas)', async () => {
+  it('leva os valores padrão do código (rotinas)', async () => {
     await seedIntegrationsFromEnv()
-    expect(insertFor('pusher').environment).toBe('externo')
     expect(insertFor('crons').publicValues.jobs[0].schedule).toEqual({ type: 'interval', minutes: 5 })
   })
 

@@ -1,4 +1,4 @@
-import { vercelProductionUrl } from "@/lib/integrations/runtime"
+import { vercelProductionUrl } from "@/lib/integrations/platform"
 
 /** URL base pública do app: `NEXT_PUBLIC_APP_URL` → domínio de produção da Vercel → origem da requisição. */
 export function appBaseUrl(requestOrigin: string): string {

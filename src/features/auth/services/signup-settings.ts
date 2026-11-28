@@ -14,7 +14,7 @@ import { currentLegalVersion } from "@/lib/auth/terms"
 
 /**
  * Perfil padrão dos novos usuários (cópia das regras do `settings.ts` do Perfix no dndicas, na
- * integração "Autenticação" do CRM). Vale para o autocadastro (`/sign-up`) e para o primeiro login com
+ * integração "Perfix" do CRM desde a ZC-71; o documento `auth_settings` é o mesmo de antes). Vale para o autocadastro (`/sign-up`) e para o primeiro login com
  * Google. Sem perfil padrão válido o cadastro fica indisponível (`SIGNUP_UNAVAILABLE`), e também sem termos de uso
  * publicados na integração "Termos e privacidade" (ZC-9, falha fechado, como no Ciliar).
  *
@@ -24,7 +24,8 @@ import { currentLegalVersion } from "@/lib/auth/terms"
  */
 
 export const SIGNUP_UNAVAILABLE_CODE = "SIGNUP_UNAVAILABLE"
-export const SIGNUP_UNAVAILABLE_MESSAGE = "Cadastro indisponível: configure um perfil padrão válido na integração Autenticação."
+export const SIGNUP_UNAVAILABLE_MESSAGE = "Cadastro indisponível: configure um perfil padrão válido na integração Perfix."
+export const SIGNUP_PASSWORD_DISABLED_MESSAGE = "Cadastro por e-mail e senha desligado: entre com o Google."
 export const SIGNUP_NO_TERMS_MESSAGE = "Cadastro indisponível: publique os termos de uso e a política de privacidade na integração Termos e privacidade."
 
 export interface SignupRoleOption {
@@ -106,6 +107,25 @@ export async function signupRoleIds(): Promise<string[]> {
 }
 
 /** O cadastro está aberto? (perfil padrão válido e termos publicados). Nunca lança. */
+/**
+ * Autocadastro por e-mail e senha (`/sign-up` e `POST /api/auth/register`): exige o método "E-mail e senha" ligado na
+ * integração Autenticação. @throws {DomainError} 503 `SIGNUP_UNAVAILABLE` com o método desligado.
+ */
+export async function assertPasswordSignupEnabled(): Promise<void> {
+    const { getSignInMethods } = await import("./auth-integration")
+    if (!(await getSignInMethods()).emailPassword) throw new DomainError(503, SIGNUP_PASSWORD_DISABLED_MESSAGE, SIGNUP_UNAVAILABLE_CODE)
+}
+
+/** O formulário de autocadastro (e-mail e senha) está aberto? Perfil padrão válido, termos publicados e o método ligado. */
+export async function isPasswordSignupAvailable(): Promise<boolean> {
+    try {
+        await assertPasswordSignupEnabled()
+    } catch {
+        return false
+    }
+    return isSignupAvailable()
+}
+
 export async function isSignupAvailable(): Promise<boolean> {
     try {
         await getDefaultRoleId()
@@ -165,8 +185,8 @@ export async function updateSignupSettings(input: SignupSettingsInput, caller: A
         entidadeId: AUTH_SETTINGS_ID,
         acao: "ATUALIZAR",
         antes: { defaultRoleId: before?.defaultRoleId ?? null },
-        depois: { defaultRoleId: input.defaultRoleId },
+        depois: { defaultRoleId: input.defaultRoleId, origem: "perfix" },
     })
-    logger.info({ by: caller.userId, defaultRoleId: input.defaultRoleId }, "[auth] Perfil padrão do cadastro alterado")
+    logger.info({ by: caller.userId, defaultRoleId: input.defaultRoleId }, "[perfix] Perfil padrão do cadastro alterado")
     return { defaultRoleId: input.defaultRoleId, version: currentVersion + 1 }
 }

@@ -1,10 +1,12 @@
+import { configureModelsDev, loadModelsDevCatalog as loadFromModule, loadPriceCatalog, resetPriceCatalogsForTests, type CatalogCopy } from "@nandobfer/integracoes/models-dev/server"
+import { AiPriceCatalog } from "@/lib/db/models/AiPriceCatalog"
 import { loggerFor } from "@/lib/logger"
 import type { AiBilling } from "../provider-cost"
 import { commandCodePrice, type CommandCodePricing } from "./command-code"
 import { listCostOf, missingCost, reportedListCost } from "./compute"
 import { DEEPSEEK_DEFAULT_HOLIDAYS_TEXT, deepseekPrice, parseHolidayList } from "./deepseek"
 import { JEV_PRICE } from "./jev"
-import { isModelsDevProvider, modelsDevPrice, parseModelsDevCatalog, type ModelsDevCatalog } from "./models-dev"
+import { isModelsDevProvider, modelsDevPrice } from "./models-dev"
 import type { ListCost, ModelPrice, TokenBreakdown } from "./types"
 import { parseVercelGatewayPricing, vercelGatewayPrice, type VercelGatewayPricingCatalog } from "./vercel-gateway"
 
@@ -20,106 +22,22 @@ import { parseVercelGatewayPricing, vercelGatewayPrice, type VercelGatewayPricin
 
 const log = () => loggerFor({ module: "ai", feature: "pricing" })
 
-export const PRICE_CATALOG_TIMEOUT_MS = 8_000
-const CATALOG_TTL_MS = 6 * 60 * 60_000
 /** Catálogo do Command Code com os preços (público, sem chave). */
 export const COMMAND_CODE_PRICING_URL = "https://api.commandcode.ai/provider/v1/models?view=client"
-const PERSIST_EVERY_MS = 60 * 60_000
-/**
- * Depois de uma falha da fonte, as chamadas seguintes não tentam de novo por este prazo: usam a última cópia boa ou
- * ficam sem preço, sem esperar o prazo da busca (a geração aguarda o preço antes de responder).
- */
-export const PRICE_CATALOG_FAILURE_BACKOFF_MS = 90_000
 
-interface CatalogCopy<T> {
-    data: T
-    at: string
-}
+// Cópias dos catálogos de preço pelo módulo `/models-dev` (ZC-71): memória por 6 h, última cópia boa no banco
+// (`ai_price_catalogs`, o modelo do CRM) e a janela sem nova busca depois de uma falha.
+export const MODELS_DEV_MODULE_OPTIONS = { model: () => AiPriceCatalog }
+configureModelsDev(MODELS_DEV_MODULE_OPTIONS)
 
-type LoadedCopy = CatalogCopy<unknown> & { loadedAt: number }
-
-interface PricingStore {
-    copies: Map<string, LoadedCopy>
-    persistedAt: Map<string, number>
-    /** Instante da última falha de cada fonte (janela `PRICE_CATALOG_FAILURE_BACKOFF_MS`). */
-    failedAt: Map<string, number>
-}
-
-const globalStore = globalThis as typeof globalThis & { __aiPricingStore?: PricingStore }
-const store = (): PricingStore => (globalStore.__aiPricingStore ??= { copies: new Map(), persistedAt: new Map(), failedAt: new Map() })
+export { PRICE_CATALOG_FAILURE_BACKOFF_MS, PRICE_CATALOG_TIMEOUT_MS } from "@nandobfer/integracoes/models-dev/server"
 
 /** Somente testes: zera as cópias em memória. */
 export function resetPricingCacheForTests(): void {
-    globalStore.__aiPricingStore = undefined
+    resetPriceCatalogsForTests()
 }
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
-
-function withTimeout(signal: AbortSignal | undefined, ms: number): AbortSignal {
-    const timeout = AbortSignal.timeout(ms)
-    return signal ? AbortSignal.any([signal, timeout]) : timeout
-}
-
-async function persistCopy(source: string, data: unknown): Promise<void> {
-    const state = store()
-    if (Date.now() - (state.persistedAt.get(source) ?? 0) < PERSIST_EVERY_MS) return
-    state.persistedAt.set(source, Date.now())
-    try {
-        const [{ dbConnect }, { AiPriceCatalog }] = await Promise.all([import("@/lib/db"), import("@/lib/db/models/AiPriceCatalog")])
-        await dbConnect()
-        await AiPriceCatalog.updateOne({ source }, { $set: { data, fetchedAt: new Date() } }, { upsert: true })
-    } catch (error) {
-        log().warn({ source, err: errorText(error) }, "[ai] falha ao gravar a cópia do catálogo de preços")
-    }
-}
-
-async function storedCopy<T>(source: string): Promise<CatalogCopy<T> | null> {
-    try {
-        const [{ dbConnect }, { AiPriceCatalog }] = await Promise.all([import("@/lib/db"), import("@/lib/db/models/AiPriceCatalog")])
-        await dbConnect()
-        const doc = await AiPriceCatalog.findOne({ source }).lean()
-        return doc?.data ? { data: doc.data as T, at: new Date(doc.fetchedAt).toISOString() } : null
-    } catch (error) {
-        log().warn({ source, err: errorText(error) }, "[ai] cópia do catálogo de preços indisponível no banco")
-        return null
-    }
-}
-
-/**
- * Catálogo de uma fonte pública: memória por 6 h; falhou (ou estourou o prazo), a última cópia boa em memória e
- * depois a do banco, com aviso no log; sem cópia, `null`. Cancelamento de quem pediu propaga. A falha fica registrada
- * por `PRICE_CATALOG_FAILURE_BACKOFF_MS`: nessa janela não há nova busca (nem novo aviso), só a cópia ou `null`.
- * `fresh` (teste da integração) sempre busca.
- */
-async function loadCatalog<T>(source: string, label: string, fetchCatalog: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal, fresh = false): Promise<CatalogCopy<T> | null> {
-    const state = store()
-    const cached = state.copies.get(source) as (CatalogCopy<T> & { loadedAt: number }) | undefined
-    if (!fresh && cached && Date.now() - cached.loadedAt < CATALOG_TTL_MS) return cached
-    if (!fresh && Date.now() - (state.failedAt.get(source) ?? -Infinity) < PRICE_CATALOG_FAILURE_BACKOFF_MS) return cached ?? null
-    try {
-        const data = await fetchCatalog(withTimeout(signal, PRICE_CATALOG_TIMEOUT_MS))
-        const copy = { data, at: new Date().toISOString(), loadedAt: Date.now() }
-        state.copies.set(source, copy)
-        state.failedAt.delete(source)
-        void persistCopy(source, data)
-        return copy
-    } catch (error) {
-        if (signal?.aborted) throw error
-        state.failedAt.set(source, Date.now())
-        if (cached) {
-            log().warn({ source, err: errorText(error) }, `[ai] ${label} indisponível; usando o último catálogo de preços lido`)
-            return cached
-        }
-        const stored = await storedCopy<T>(source)
-        if (stored) {
-            log().warn({ source, err: errorText(error), at: stored.at }, `[ai] ${label} indisponível; usando a cópia do catálogo de preços gravada no banco`)
-            state.copies.set(source, { ...stored, loadedAt: 0 })
-            return stored
-        }
-        log().warn({ source, err: errorText(error) }, `[ai] ${label} indisponível e sem cópia anterior: chamadas sem preço`)
-        return null
-    }
-}
 
 async function getJson(integrationId: "models_dev" | "ai_command_code" | "ai_vercel_gateway", label: string, url: string, signal: AbortSignal): Promise<unknown> {
     const { debugFetch, integrationDebug } = await import("@/lib/integrations/debug")
@@ -128,21 +46,11 @@ async function getJson(integrationId: "models_dev" | "ai_command_code" | "ai_ver
     return res.json()
 }
 
-/** Catálogo do models.dev (Anthropic, OpenAI, Gemini). `fresh` relê (teste da integração). */
-export function loadModelsDevCatalog(signal?: AbortSignal, options: { fresh?: boolean } = {}): Promise<CatalogCopy<ModelsDevCatalog> | null> {
-    return loadCatalog(
-        "models.dev",
-        "models.dev",
-        async (timed) => {
-            const { getIntegrationConfig } = await import("@/lib/integrations/config")
-            const { apiUrl } = await getIntegrationConfig("models_dev")
-            const catalog = parseModelsDevCatalog(await getJson("models_dev", "models.dev", apiUrl, timed))
-            if (!Object.values(catalog).some((models) => models && Object.keys(models).length)) throw new Error("Catálogo do models.dev sem os provedores esperados")
-            return catalog
-        },
-        signal,
-        options.fresh,
-    )
+/** Catálogo do models.dev (Anthropic, OpenAI, Gemini), pelo módulo `/models-dev`. `fresh` relê (teste da integração). */
+export async function loadModelsDevCatalog(...args: Parameters<typeof loadFromModule>): ReturnType<typeof loadFromModule> {
+    // O módulo lê a URL na integração pela central: ela sobe no primeiro uso.
+    await import("@/lib/integrations/runtime")
+    return loadFromModule(...args)
 }
 
 /**
@@ -150,7 +58,7 @@ export function loadModelsDevCatalog(signal?: AbortSignal, options: { fresh?: bo
  * catálogo padrão, que é o que traz `supported_endpoints` (o `?view=client` não traz a rota de cada modelo).
  */
 export function loadCommandCodePricing(signal?: AbortSignal): Promise<CatalogCopy<Record<string, CommandCodePricing>> | null> {
-    return loadCatalog(
+    return loadPriceCatalog(
         "command-code",
         "Catálogo do Command Code",
         async (timed) => {
@@ -166,7 +74,7 @@ export function loadCommandCodePricing(signal?: AbortSignal): Promise<CatalogCop
 
 /** Preços do catálogo público do Vercel AI Gateway (`/v1/models`). */
 export function loadVercelGatewayPricing(signal?: AbortSignal): Promise<CatalogCopy<VercelGatewayPricingCatalog> | null> {
-    return loadCatalog(
+    return loadPriceCatalog(
         "vercel-gateway",
         "Catálogo do Vercel AI Gateway",
         async (timed) => {

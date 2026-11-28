@@ -38,6 +38,8 @@ vi.mock('@/features/companies/services/company-service', () => ({
   removeCompanyAfterFailedSetup: mocks.removeCompany,
 }))
 vi.mock('@/features/auth/services/signup-settings', () => ({
+  // Método "E-mail e senha" ligado (o desligado é coberto em register-route-password-off.test.ts).
+  assertPasswordSignupEnabled: async () => undefined,
   signupRoleIds: mocks.roles,
   signupRequirements: async () => ({ roleIds: await mocks.roles(), versaoTermos: await mocks.terms() }),
 }))

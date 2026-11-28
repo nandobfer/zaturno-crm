@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "framer-motion"
 import { usePermissions } from "@/features/users/hooks/usePermissions"
 import { urlFilterCodecs, useUrlFilters, type UrlFilterSchema } from "@/features/cadastros/hooks/useUrlFilters"
 import { useGuidesRealtime, type GuideSituation } from "@/features/guides/hooks/useGuidesAdmin"
-import { cardMotion } from "../detail/draft"
+import { cardMotion } from "@nandobfer/integracoes/react"
 import { GuidesList } from "./GuidesList"
 import { GuideDetailView } from "./GuideDetailView"
 

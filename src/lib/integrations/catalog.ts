@@ -1,33 +1,57 @@
 /**
- * Catálogo das integrações administráveis (cópia do Smart Desk, catálogo do CRM).
+ * Definições das integrações do CRM (ZC-71: contrato de `@nandobfer/integracoes`).
  *
- * Integrações ativas: Autenticação (login com Google, duração da sessão e perfil padrão do
- * cadastro), Pusher, SMTP, Storage S3, API do CRM, Crons,
- * Consulta de CEP, Inteligência artificial (`ai`, com os provedores `ai_*` como integrações-filhas,
- * que só aparecem dentro dela — cópia do módulo de IA do my-tasks), Atendimento, Meta (canal
- * WhatsApp: webhook, mídia recebida e App do Zaturno; os números ficam no cadastro de cada empresa),
- * Engramind (memórias do Agente Vendedor, ZC-2), Tema (cor e marca da plataforma, configuradas num
- * card próprio, ZC-3), Planos (planos da página inicial), Termos e privacidade (termos versionados com aceite
- * obrigatório), as duas com card próprio (ZC-9), e Landing Page (textos e seções da página de apresentação,
- * versionados, com card próprio, ZC-14). Não há
- * integração "Em desenvolvimento" no momento (`IN_DEVELOPMENT_INTEGRATIONS` vazio).
+ * Módulo PURO (sem servidor): a tela e o servidor usam as mesmas definições. O registro da central
+ * (`src/features/integrations/registry/definitions.ts`) monta a lista com estas definições; Pusher, SMTP, Storage S3
+ * e Crons partem das definições da biblioteca, com os campos (e as variáveis de ambiente legadas) daqui.
  *
- * Fonte única dos metadados: nome, descrição, ambiente padrão, permissões e campos. É
- * módulo PURO (sem dependência de servidor) — a tela usa o mesmo catálogo para desenhar o
- * formulário e o servidor o usa para validar, resolver defaults e decidir o que criptografar.
+ * Permissões: `permissions.view`/`edit`/`explore` são chaves do Perfix; testar e ver os logs exigem `view`, revelar
+ * um campo privado exige `edit` e rodar rotina exige `integrations.crons.run` (`src/lib/integrations/runtime.ts`).
+ * Sem `explore` (ex.: Tema), ninguém explora.
  *
- * Precedência de valores (ver `config.ts`): banco → variável de ambiente legada → default do
- * código. As chaves `env` existem para a migração inicial e como fallback enquanto o banco
- * não tiver o documento.
+ * Precedência de valores: banco → variável de ambiente legada → padrão do código. Não há mais ambiente
+ * (Interno/Externo) nem modo debug: o debug é sempre ativo (os campos antigos ficam no banco e não são lidos).
  */
 
+import type { CronJobConfig as LibCronJobConfig, FieldOption, IntegrationDefinition } from "@nandobfer/integracoes"
+import { cronsIntegration } from "@nandobfer/integracoes/crons"
+import { pusherIntegration } from "@nandobfer/integracoes/pusher"
+import { smtpIntegration } from "@nandobfer/integracoes/smtp"
+import { storageS3Integration } from "@nandobfer/integracoes/storage-s3"
+import { authIntegration } from "@nandobfer/integracoes/auth"
+import { engramindIntegration } from "@nandobfer/integracoes/engramind"
+import { exaIntegration } from "@nandobfer/integracoes/exa"
+import { fxPtaxIntegration } from "@nandobfer/integracoes/fx-ptax"
+import { modelsDevIntegration } from "@nandobfer/integracoes/models-dev"
+import { pagamentosIntegration } from "@nandobfer/integracoes/pagamentos"
+import { perfixIntegration } from "@nandobfer/integracoes/perfix"
+import { temaIntegration } from "@nandobfer/integracoes/tema"
+import { termosIntegration } from "@nandobfer/integracoes/termos"
 import type { PermissionKey } from "@/lib/permissions/catalog"
 import { PUBLIC_API_SPEC_PATH } from "@/lib/public-api/paths"
-import type { Schedule } from "./schedule"
 import { GARIMPEIRO_JOB_ID } from "@/features/garimpeiro/constants"
 import { DEEPSEEK_DEFAULT_HOLIDAYS_TEXT } from "@/lib/ai/pricing/deepseek"
 
 export { GARIMPEIRO_JOB_ID }
+export {
+    EXPLORER_INTERNAL_BASE_URL,
+    findMissingConditionalField,
+    isPublicFieldVisible,
+    SWAGGER_URL_DESCRIPTION,
+    INTEGRATION_DEBUG_EVENT,
+    INTEGRATION_STATUS_EVENT,
+    integrationDebugChannel,
+} from "@nandobfer/integracoes"
+export type {
+    ExplorerAdapterDef,
+    FieldCondition,
+    FieldOption,
+    PublicFieldDef,
+    PublicFieldKind,
+    PublicFieldValue,
+    SecretFieldDef,
+    CronJobKind,
+} from "@nandobfer/integracoes"
 
 /** Tamanho do painel dos guias de primeiros passos (ZC-24), configurável na integração Guias. */
 export const GUIDE_WINDOW = {
@@ -37,6 +61,7 @@ export const GUIDE_WINDOW = {
 
 export const INTEGRATION_IDS = [
     "auth",
+    "perfix",
     "pusher",
     "smtp",
     "storage_s3",
@@ -69,152 +94,32 @@ export const INTEGRATION_IDS = [
 
 export type IntegrationId = (typeof INTEGRATION_IDS)[number]
 
-/** Integrações exibidas na lista como "Em desenvolvimento" (sem configuração nem ações). */
-export const IN_DEVELOPMENT_INTEGRATIONS: readonly { id: string; name: string; description: string; viewKey: PermissionKey }[] = []
+/** Integrações que vêm de um módulo da biblioteca (campos, teste, rotas e telas do módulo; ZC-71). */
+export const MODULE_INTEGRATION_IDS = ["auth", "perfix", "exa", "fx_ptax", "models_dev", "tema", "termos", "pagamentos", "engramind"] as const satisfies readonly IntegrationId[]
+export type ModuleIntegrationId = (typeof MODULE_INTEGRATION_IDS)[number]
+export const isModuleIntegrationId = (id: IntegrationId): id is ModuleIntegrationId => (MODULE_INTEGRATION_IDS as readonly string[]).includes(id)
 
-export type InDevelopmentIntegrationId = string
-
-export function getInDevelopmentIntegration(id: string) {
-    return IN_DEVELOPMENT_INTEGRATIONS.find((item) => item.id === id)
+/** Chaves do Perfix de uma integração: ver e editar sempre; explorar só quando há API para documentar. */
+export interface IntegrationPermissionKeys {
+    readonly view: PermissionKey
+    readonly edit: PermissionKey
+    readonly explore?: PermissionKey
 }
 
-export type IntegrationEnvironment = "interno" | "externo"
-
-export const INTEGRATION_ENVIRONMENT_LABELS: Record<IntegrationEnvironment, string> = {
-    interno: "Interno",
-    externo: "Externo",
-}
-
-/**
- * `token`: texto visível com ações Copiar e Gerar novo token (ex.: token entregue a clientes).
- * `textarea`: texto longo (até 2000 caracteres). `select`: um dos `options` em lista suspensa.
- * `segmented`: um dos `options` em botões lado a lado (poucas opções, ex.: Cluster | Host).
- */
-export type PublicFieldKind = "text" | "url" | "number" | "boolean" | "token" | "textarea" | "select" | "segmented" | "cron-jobs"
-
-export interface FieldOption {
-    readonly value: string
-    readonly label: string
-}
-
-/** Campo exibido (e exigido) só quando outro campo público tem o valor indicado. */
-export interface FieldCondition {
-    readonly field: string
-    readonly equals: string
-}
-
-export type PublicFieldValue = string | number | boolean | CronJobConfig[]
-
-export interface PublicFieldDef {
-    readonly key: string
-    readonly label: string
-    readonly description?: string
-    readonly kind: PublicFieldKind
-    /** Variáveis legadas, em ordem de preferência. */
-    readonly env?: readonly string[]
-    readonly defaultValue?: PublicFieldValue
-    readonly placeholder?: string
-    readonly unit?: string
-    readonly min?: number
-    readonly max?: number
-    readonly required?: boolean
-    /** Somente `select` e `segmented`. */
-    readonly options?: readonly FieldOption[]
-    /**
-     * Sem condição, o campo sempre aparece. Com condição, some da tela quando ela não vale e o
-     * valor salvo é preservado (volta a valer quando a condição volta a ser verdadeira).
-     */
-    readonly visibleWhen?: FieldCondition
-    /** Somente `url`: aceita só a origem (`esquema://host:porta`), sem caminho. */
-    readonly urlOriginOnly?: boolean
-}
-
-export interface SecretFieldDef {
-    readonly key: string
-    readonly label: string
-    readonly description?: string
-    readonly env?: readonly string[]
-    readonly required?: boolean
-    /**
-     * Chaveiro (provedores de IA por API key): várias chaves nomeadas, várias em uso (rodízio). Gravado SOMENTE
-     * pelas rotas do chaveiro (`/api/ai/providers/{provider}/keys`): fica fora do PATCH genérico.
-     */
-    readonly keyRing?: boolean
-    /**
-     * Gravado SOMENTE pela configuração automática da própria integração (ex.: token do agente e
-     * segredo do webhook do Engramind): fica fora do PATCH genérico e da tela de segredos.
-     */
-    readonly managed?: boolean
-    /**
-     * Obrigatório só quando um campo público tem o valor indicado (ex.: a chave de produção dos Pagamentos
-     * só é exigida no modo Produção). O PATCH genérico recusa deixar o segredo vazio nesse caso.
-     */
-    readonly requiredWhen?: FieldCondition
-}
-
-export interface IntegrationDef {
+/** Definição de uma integração do CRM: o contrato da biblioteca com o id e as chaves do Perfix tipados. */
+export interface IntegrationDef extends Omit<IntegrationDefinition, "id" | "parent" | "permissions"> {
     readonly id: IntegrationId
     /** Integração-filha: só aparece dentro da integração-mãe (ex.: provedores de IA em `ai`). */
     readonly parent?: IntegrationId
-    readonly name: string
-    /** Uma linha, curta — a tabela trunca o excedente. */
-    readonly description: string
-    readonly defaultEnvironment: IntegrationEnvironment
-    readonly viewKey: PermissionKey
-    readonly editKey: PermissionKey
-    /**
-     * Abre a documentação Swagger (OpenAPI) e executa operações pelo explorador. Sem chave (ex.: Tema, que
-     * não tem API para explorar), ninguém explora.
-     */
-    readonly exploreKey?: PermissionKey
-    /**
-     * Adaptador do explorador: campo público com a URL base das chamadas e autenticação injetada
-     * pelo servidor. Sem adaptador, as chamadas seguem o `servers` da especificação e vão sem
-     * credenciais. Ver `src/features/integrations/openapi/adapters.ts`.
-     */
-    readonly explorer?: ExplorerAdapterDef
-    /**
-     * Documentação servida pela própria aplicação: caminho relativo à URL interna. Quando
-     * presente, a `swaggerUrl` é derivada automaticamente e não pode ser editada.
-     */
-    readonly managedSwaggerPath?: string
-    /** Variáveis legadas que ligavam o debug antes desta tela. */
-    readonly debugEnv?: readonly string[]
-    /** Pusher não retransmite os próprios logs de debug (recursão). */
-    readonly streamsDebugOverPusher: boolean
-    readonly publicFields: readonly PublicFieldDef[]
-    readonly secretFields: readonly SecretFieldDef[]
+    readonly permissions: IntegrationPermissionKeys
 }
-
-/** Declaração pura do adaptador; os headers são montados no servidor (`openapi/adapters.ts`). */
-export interface ExplorerAdapterDef {
-    /** Campo público com a URL base; `"internal"` usa a URL interna da própria aplicação. */
-    readonly baseUrlField: string
-    /** Usa só a origem do campo (a URL configurada pode apontar para um caminho). */
-    readonly originOnly?: boolean
-    /** Resumo exibido no explorador (nunca o valor da credencial). */
-    readonly authLabel: string
-}
-
-/** `baseUrlField` especial: URL interna da aplicação (`getInternalBaseUrl`). */
-export const EXPLORER_INTERNAL_BASE_URL = "internal"
 
 // ---------------------------------------------------------------------------
 // Crons
 // ---------------------------------------------------------------------------
 
-export type CronJobKind = "http" | "internal"
-
-export interface CronJobConfig {
-    id: string
-    label: string
-    kind: CronJobKind
-    /** Somente `http`: rota da própria aplicação chamada com `Bearer CRON_SECRET`. */
-    path?: string
-    schedule: Schedule
-    enabled: boolean
-}
-
+/** Rotina do agendador (o mesmo formato da biblioteca, com a janela de horário da ZC-64 no agendamento). */
+export type CronJobConfig = LibCronJobConfig
 export const HEALTH_CHECK_JOB_ID = "integrations-health-check"
 export const PRICE_VIGENCIA_JOB_ID = "precos-virada-vigencia"
 export const CLASSIFICADOR_JOB_ID = "classificador-classificar"
@@ -239,6 +144,13 @@ export const WHATSAPP_WEB_HISTORY_JOB_ID = "whatsapp-web-historico"
 export const FX_PTAX_JOB_ID = "fx-ptax-daily"
 /** ZC-63: grava o uso total diário das assinaturas de IA (OpenCode Go, Command Code), base do rateio da mensalidade. */
 export const AI_SUBSCRIPTION_DAYS_JOB_ID = "ai-subscription-days"
+
+/** Tokens dos agentes do CRM no Engramind, gravados só pela configuração automática. */
+export const ENGRAMIND_AGENT_TOKEN_FIELDS = [
+    { key: "agentToken", label: "Token do Agente Atendente" },
+    { key: "assistantAgentToken", label: "Token do Agente Assistente" },
+    { key: "garimpeiroAgentToken", label: "Token do Agente Garimpeiro" },
+] as const
 
 // Custos de IA (ZC-63): fontes públicas, sem credencial.
 export const FX_PTAX_DEFAULT_URL = "https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata"
@@ -431,54 +343,11 @@ export const PUSHER_MODE_OPTIONS = [
 ] as const satisfies readonly FieldOption[]
 
 // ---------------------------------------------------------------------------
-// Campos condicionais
-// ---------------------------------------------------------------------------
-
-/** Valor de um campo para a condição: vazio cai no default do campo controlador. */
-function conditionValue(fields: readonly PublicFieldDef[], values: Record<string, unknown>, key: string): string {
-    const raw = values[key]
-    if (raw !== undefined && raw !== null && raw !== "") return String(raw)
-    const controller = fields.find((field) => field.key === key)
-    return controller?.defaultValue === undefined ? "" : String(controller.defaultValue)
-}
-
-/** O campo aparece (e vale) com os valores informados? */
-export function isPublicFieldVisible(
-    field: PublicFieldDef,
-    fields: readonly PublicFieldDef[],
-    values: Record<string, unknown>,
-): boolean {
-    if (!field.visibleWhen) return true
-    return conditionValue(fields, values, field.visibleWhen.field) === field.visibleWhen.equals
-}
-
-/**
- * Campo condicional obrigatório que ficaria vazio com os valores informados. Só olha campos com
- * `visibleWhen` e só quando a mudança (`touched`) toca o campo ou o seu controlador — assim trocar
- * o modo sem preencher o campo exigido é recusado, sem travar edições alheias em configurações
- * antigas.
- */
-export function findMissingConditionalField(
-    fields: readonly PublicFieldDef[],
-    values: Record<string, unknown>,
-    touched: readonly string[],
-): PublicFieldDef | undefined {
-    return fields.find((field) => {
-        if (!field.required || !field.visibleWhen) return false
-        if (!touched.includes(field.key) && !touched.includes(field.visibleWhen.field)) return false
-        if (!isPublicFieldVisible(field, fields, values)) return false
-        const value = values[field.key]
-        return value === undefined || value === null || String(value).trim() === ""
-    })
-}
-
-// ---------------------------------------------------------------------------
 // Autenticação
 // ---------------------------------------------------------------------------
 
-/** Sessão "persistente" do dndicas: 20 anos, renovada a cada 30 dias. */
-export const AUTH_SESSION_MAX_AGE_DAYS_DEFAULT = 7300
-export const AUTH_SESSION_UPDATE_AGE_DAYS_DEFAULT = 30
+/** Sessão "persistente" do dndicas: 20 anos, renovada a cada 30 dias (padrões do módulo `/auth`). */
+export { AUTH_SESSION_MAX_AGE_DAYS_DEFAULT, AUTH_SESSION_UPDATE_AGE_DAYS_DEFAULT } from "@nandobfer/integracoes/auth"
 
 // ---------------------------------------------------------------------------
 // Meta (WhatsApp Cloud API)
@@ -498,78 +367,35 @@ export const META_INBOUND_MEDIA_MODE_OPTIONS = [
 // ---------------------------------------------------------------------------
 
 export type PaymentsGatewayChoice = "abacatepay" | "nenhum"
-
-export const PAYMENTS_GATEWAY_OPTIONS = [
-    { value: "abacatepay", label: "AbacatePay" },
-    { value: "nenhum", label: "Nenhum" },
-] as const satisfies readonly FieldOption[]
-
 export type PaymentsModeChoice = "teste" | "producao"
-
-export const PAYMENTS_MODE_OPTIONS = [
-    { value: "teste", label: "Modo Teste" },
-    { value: "producao", label: "Produção" },
-] as const satisfies readonly FieldOption[]
-
-/** Permissões que a chave de API do AbacatePay precisa ter (as de criação não dá para testar sem efeito). */
-const PAYMENTS_KEY_PERMISSIONS_TEXT =
-    "Permissões da chave: STORE:READ, PRODUCT:CREATE, PRODUCT:READ, PRODUCT:DELETE, CUSTOMER:CREATE, SUBSCRIPTION:CREATE, SUBSCRIPTION:READ, SUBSCRIPTION:DELETE, WEBHOOK:CREATE, WEBHOOK:READ e WEBHOOK:DELETE."
+/** Opções do gateway e do modo (as do módulo `/pagamentos`). */
+export { PAYMENTS_GATEWAY_OPTIONS, PAYMENTS_MODE_OPTIONS } from "@nandobfer/integracoes/pagamentos"
 
 // ---------------------------------------------------------------------------
 // O catálogo
 // ---------------------------------------------------------------------------
 
-export const INTEGRATIONS: readonly IntegrationDef[] = [
+/**
+ * Entrada de uma integração que vem de um módulo da biblioteca: só o id, as permissões e os textos próprios do CRM
+ * (os campos, o teste, as rotas e as telas são do módulo).
+ */
+type ModuleEntry = Pick<IntegrationDef, "id" | "permissions"> & Partial<Omit<IntegrationDef, "id" | "permissions">>
+
+const CRM_INTEGRATIONS: readonly (IntegrationDef | ModuleEntry)[] = [
     {
         id: "auth",
-        name: "Autenticação",
-        description: "Login com conta Google (OAuth) na tela de entrada, duração da sessão e perfil padrão dos novos usuários",
-        defaultEnvironment: "externo",
-        viewKey: "integrations.auth.view",
-        editKey: "integrations.auth.edit",
-        exploreKey: "integrations.auth.explore",
-        streamsDebugOverPusher: true,
-        publicFields: [
-            {
-                key: "clientId",
-                label: "Client ID",
-                description: "ID do cliente OAuth 2.0 (console.cloud.google.com › APIs e serviços › Credenciais). Vazio esconde o \"Entrar com Google\"",
-                kind: "text",
-                env: ["GOOGLE_CLIENT_ID"],
-            },
-            {
-                key: "sessionMaxAgeDays",
-                label: "Duração da sessão",
-                description: "Por quanto tempo a pessoa continua logada sem entrar de novo",
-                kind: "number",
-                unit: "dias",
-                defaultValue: AUTH_SESSION_MAX_AGE_DAYS_DEFAULT,
-                min: 1,
-                max: 36500,
-                required: true,
-            },
-            {
-                key: "sessionUpdateAgeDays",
-                label: "Renovação da sessão",
-                description: "De quanto em quanto tempo a sessão em uso é renovada",
-                kind: "number",
-                unit: "dias",
-                defaultValue: AUTH_SESSION_UPDATE_AGE_DAYS_DEFAULT,
-                min: 1,
-                max: 365,
-                required: true,
-            },
-        ],
-        secretFields: [{ key: "clientSecret", label: "Client secret", env: ["GOOGLE_CLIENT_SECRET"] }],
+        permissions: { view: "integrations.auth.view", edit: "integrations.auth.edit", explore: "integrations.auth.explore" },
+    },
+    {
+        // ZC-71: biblioteca de permissões (versão, perfis e escopos) e o perfil padrão dos novos usuários (`auth_settings`).
+        id: "perfix",
+        permissions: { view: "integrations.perfix.view", edit: "integrations.perfix.edit" },
     },
     {
         id: "pusher",
         name: "Pusher",
         description: "Eventos em tempo real para as telas do CRM",
-        defaultEnvironment: "externo",
-        viewKey: "integrations.pusher.view",
-        editKey: "integrations.pusher.edit",
-        exploreKey: "integrations.pusher.explore",
+        permissions: { view: "integrations.pusher.view", edit: "integrations.pusher.edit", explore: "integrations.pusher.explore" },
         streamsDebugOverPusher: false,
         publicFields: [
             {
@@ -630,10 +456,7 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
         id: "smtp",
         name: "SMTP",
         description: "Envio de e-mails transacionais",
-        defaultEnvironment: "interno",
-        viewKey: "integrations.smtp.view",
-        editKey: "integrations.smtp.edit",
-        exploreKey: "integrations.smtp.explore",
+        permissions: { view: "integrations.smtp.view", edit: "integrations.smtp.edit", explore: "integrations.smtp.explore" },
         streamsDebugOverPusher: true,
         publicFields: [
             { key: "host", label: "Host", kind: "text", env: ["SMTP_HOST"], required: true },
@@ -647,10 +470,7 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
         id: "storage_s3",
         name: "Storage S3",
         description: "Armazenamento de arquivos (logos das empresas, anexos) em MinIO/S3",
-        defaultEnvironment: "interno",
-        viewKey: "integrations.storage_s3.view",
-        editKey: "integrations.storage_s3.edit",
-        exploreKey: "integrations.storage_s3.explore",
+        permissions: { view: "integrations.storage_s3.view", edit: "integrations.storage_s3.edit", explore: "integrations.storage_s3.explore" },
         streamsDebugOverPusher: true,
         publicFields: [
             { key: "endpoint", label: "Endpoint", kind: "url", env: ["S3_ENDPOINT"], required: true },
@@ -675,10 +495,7 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
         id: "crm_api",
         name: "API do CRM",
         description: "Documentação dos endpoints públicos por token (API de entrada)",
-        defaultEnvironment: "interno",
-        viewKey: "integrations.crm_api.view",
-        editKey: "integrations.crm_api.edit",
-        exploreKey: "integrations.crm_api.explore",
+        permissions: { view: "integrations.crm_api.view", edit: "integrations.crm_api.edit", explore: "integrations.crm_api.explore" },
         managedSwaggerPath: PUBLIC_API_SPEC_PATH,
         streamsDebugOverPusher: true,
         publicFields: [],
@@ -688,10 +505,7 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
         id: "crons",
         name: "Crons",
         description: "Rotinas agendadas executadas pelo próprio CRM (nunca campanhas)",
-        defaultEnvironment: "interno",
-        viewKey: "integrations.crons.view",
-        editKey: "integrations.crons.edit",
-        exploreKey: "integrations.crons.explore",
+        permissions: { view: "integrations.crons.view", edit: "integrations.crons.edit", explore: "integrations.crons.explore" },
         streamsDebugOverPusher: true,
         publicFields: [
             { key: "schedulerEnabled", label: "Agendador ativo", description: "Desligado, nenhuma rotina é disparada", kind: "boolean", defaultValue: true },
@@ -710,10 +524,7 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
         id: "cep",
         name: "Consulta de CEP",
         description: "Preenchimento do endereço pelo CEP no cadastro de clientes (formato ViaCEP)",
-        defaultEnvironment: "externo",
-        viewKey: "integrations.cep.view",
-        editKey: "integrations.cep.edit",
-        exploreKey: "integrations.cep.explore",
+        permissions: { view: "integrations.cep.view", edit: "integrations.cep.edit", explore: "integrations.cep.explore" },
         streamsDebugOverPusher: true,
         publicFields: [
             {
@@ -729,50 +540,28 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
     },
     {
         id: "exa",
-        name: "Exa.ai",
         description: "Motor de busca na web do Agente Garimpeiro (prospecção de empresas)",
-        defaultEnvironment: "externo",
-        viewKey: "integrations.exa.view",
-        editKey: "integrations.exa.edit",
-        streamsDebugOverPusher: true,
-        publicFields: [],
-        secretFields: [{ key: "apiKey", label: "API key", description: "Chave do Exa.ai (dashboard.exa.ai › API Keys)", env: ["EXA_API_KEY"], required: true }],
+        permissions: { view: "integrations.exa.view", edit: "integrations.exa.edit" },
     },
     {
         // ZC-63: cotação do dólar para os custos de IA em R$ (API Olinda do Banco Central, pública, sem credencial).
         // Dado da área de IA: as permissões são as da integração Inteligência artificial.
         id: "fx_ptax",
-        name: "Cotação do dólar (PTAX)",
         description: "PTAX de venda do Banco Central, gravada por dia, para os custos de IA em R$",
-        defaultEnvironment: "externo",
-        viewKey: "integrations.ai.view",
-        editKey: "integrations.ai.edit",
-        exploreKey: "integrations.ai.explore",
-        streamsDebugOverPusher: true,
-        publicFields: [{ key: "baseUrl", label: "URL do serviço PTAX", description: "Serviço OData do Banco Central (Olinda)", kind: "url", defaultValue: FX_PTAX_DEFAULT_URL, placeholder: FX_PTAX_DEFAULT_URL, required: true }],
-        secretFields: [],
+        permissions: { view: "integrations.ai.view", edit: "integrations.ai.edit", explore: "integrations.ai.explore" },
     },
     {
         // ZC-63: preços de tabela de Anthropic, OpenAI e Gemini (público, sem credencial). Permissões da IA.
         id: "models_dev",
-        name: "Preços de modelos (models.dev)",
-        description: "Catálogo público de preços por modelo (Anthropic, OpenAI, Gemini) para o custo de tabela",
-        defaultEnvironment: "externo",
-        viewKey: "integrations.ai.view",
-        editKey: "integrations.ai.edit",
-        exploreKey: "integrations.ai.explore",
-        streamsDebugOverPusher: true,
-        publicFields: [{ key: "apiUrl", label: "URL do catálogo", description: "JSON com os modelos e os preços por 1M de tokens", kind: "url", defaultValue: MODELS_DEV_DEFAULT_CATALOG_URL, placeholder: MODELS_DEV_DEFAULT_CATALOG_URL, required: true }],
-        secretFields: [],
+        permissions: { view: "integrations.ai.view", edit: "integrations.ai.edit", explore: "integrations.ai.explore" },
     },
     {
         id: "ai",
+        // `/administracao/integracoes/ia` (endereço antigo) redireciona para a página da integração.
+        legacyPaths: ["ia"],
         name: "Inteligência artificial",
         description: "Provedores de IA e os usos do CRM: Agente Atendente e Resumo",
-        defaultEnvironment: "externo",
-        viewKey: "integrations.ai.view",
-        editKey: "integrations.ai.edit",
-        exploreKey: "integrations.ai.explore",
+        permissions: { view: "integrations.ai.view", edit: "integrations.ai.edit", explore: "integrations.ai.explore" },
         streamsDebugOverPusher: true,
         publicFields: [],
         secretFields: [],
@@ -782,62 +571,47 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
         parent: "ai",
         name: "Google",
         description: "Google Gemini (Google AI Studio) pela Vercel AI SDK",
-        defaultEnvironment: "externo",
-        viewKey: "integrations.ai.view",
-        editKey: "integrations.ai.edit",
-        exploreKey: "integrations.ai.explore",
+        permissions: { view: "integrations.ai.view", edit: "integrations.ai.edit", explore: "integrations.ai.explore" },
         streamsDebugOverPusher: true,
         publicFields: [],
-        secretFields: [{ key: "apiKey", label: "API key", description: "Chave do Google AI Studio; gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["GEMINI_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY"], required: true, keyRing: true }],
+        secretFields: [{ key: "apiKey", label: "API key", description: "Chave do Google AI Studio; gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["GEMINI_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY"], required: true, keyRing: true, keyRingRotation: true }],
     },
     {
         id: "ai_openai",
         parent: "ai",
         name: "OpenAI",
         description: "Modelos da OpenAI (ou API compatível) pela Vercel AI SDK",
-        defaultEnvironment: "externo",
-        viewKey: "integrations.ai.view",
-        editKey: "integrations.ai.edit",
-        exploreKey: "integrations.ai.explore",
+        permissions: { view: "integrations.ai.view", edit: "integrations.ai.edit", explore: "integrations.ai.explore" },
         streamsDebugOverPusher: true,
         publicFields: [{ key: "baseUrl", label: "URL da API", description: "Vazio usa https://api.openai.com/v1", kind: "url", placeholder: "https://api.openai.com/v1" }],
-        secretFields: [{ key: "apiKey", label: "API key", description: "Gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["OPENAI_API_KEY"], required: true, keyRing: true }],
+        secretFields: [{ key: "apiKey", label: "API key", description: "Gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["OPENAI_API_KEY"], required: true, keyRing: true, keyRingRotation: true }],
     },
     {
         id: "ai_anthropic",
         parent: "ai",
         name: "Anthropic",
         description: "Modelos Claude da Anthropic pela Vercel AI SDK",
-        defaultEnvironment: "externo",
-        viewKey: "integrations.ai.view",
-        editKey: "integrations.ai.edit",
-        exploreKey: "integrations.ai.explore",
+        permissions: { view: "integrations.ai.view", edit: "integrations.ai.edit", explore: "integrations.ai.explore" },
         streamsDebugOverPusher: true,
         publicFields: [],
-        secretFields: [{ key: "apiKey", label: "API key", description: "Gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["ANTHROPIC_API_KEY"], required: true, keyRing: true }],
+        secretFields: [{ key: "apiKey", label: "API key", description: "Gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["ANTHROPIC_API_KEY"], required: true, keyRing: true, keyRingRotation: true }],
     },
     {
         id: "ai_opencode_go",
         parent: "ai",
         name: "OpenCode Go",
         description: "Modelos da assinatura OpenCode Go (gateway do OpenCode) pela Vercel AI SDK",
-        defaultEnvironment: "externo",
-        viewKey: "integrations.ai.view",
-        editKey: "integrations.ai.edit",
-        exploreKey: "integrations.ai.explore",
+        permissions: { view: "integrations.ai.view", edit: "integrations.ai.edit", explore: "integrations.ai.explore" },
         streamsDebugOverPusher: true,
         publicFields: [],
-        secretFields: [{ key: "apiKey", label: "Chave do OpenCode Go", description: "Chave oc_sk_… da assinatura Go (opencode.ai › Go); gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["OPENCODE_GO_API_KEY"], required: true, keyRing: true }],
+        secretFields: [{ key: "apiKey", label: "Chave do OpenCode Go", description: "Chave oc_sk_… da assinatura Go (opencode.ai › Go); gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["OPENCODE_GO_API_KEY"], required: true, keyRing: true, keyRingRotation: true }],
     },
     {
         id: "ai_deepseek",
         parent: "ai",
         name: "DeepSeek",
         description: "Modelos da DeepSeek pela Vercel AI SDK",
-        defaultEnvironment: "externo",
-        viewKey: "integrations.ai.view",
-        editKey: "integrations.ai.edit",
-        exploreKey: "integrations.ai.explore",
+        permissions: { view: "integrations.ai.view", edit: "integrations.ai.edit", explore: "integrations.ai.explore" },
         streamsDebugOverPusher: true,
         publicFields: [
             {
@@ -850,55 +624,43 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
                 placeholder: "2027-01-01\n2027-02-05",
             },
         ],
-        secretFields: [{ key: "apiKey", label: "API key", description: "Gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["DEEPSEEK_API_KEY"], required: true, keyRing: true }],
+        secretFields: [{ key: "apiKey", label: "API key", description: "Gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["DEEPSEEK_API_KEY"], required: true, keyRing: true, keyRingRotation: true }],
     },
     {
         id: "ai_command_code",
         parent: "ai",
         name: "Command Code",
         description: "Modelos do Command Code (Provider API: Claude, GPT, Gemini e modelos abertos) pela Vercel AI SDK",
-        defaultEnvironment: "externo",
-        viewKey: "integrations.ai.view",
-        editKey: "integrations.ai.edit",
-        exploreKey: "integrations.ai.explore",
+        permissions: { view: "integrations.ai.view", edit: "integrations.ai.edit", explore: "integrations.ai.explore" },
         streamsDebugOverPusher: true,
         publicFields: [],
-        secretFields: [{ key: "apiKey", label: "Chave do Command Code", description: "Chave da API do Command Code (commandcode.ai › Studio › API keys; todo plano exceto o Go); gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["COMMAND_CODE_API_KEY", "CMD_API_KEY"], required: true, keyRing: true }],
+        secretFields: [{ key: "apiKey", label: "Chave do Command Code", description: "Chave da API do Command Code (commandcode.ai › Studio › API keys; todo plano exceto o Go); gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["COMMAND_CODE_API_KEY", "CMD_API_KEY"], required: true, keyRing: true, keyRingRotation: true }],
     },
     {
         id: "ai_vercel_gateway",
         parent: "ai",
         name: "Vercel AI Gateway",
         description: "Modelos de vários provedores (provedor/modelo) por uma única chave, pela Vercel AI SDK, com o custo real de cada chamada",
-        defaultEnvironment: "externo",
-        viewKey: "integrations.ai.view",
-        editKey: "integrations.ai.edit",
-        exploreKey: "integrations.ai.explore",
+        permissions: { view: "integrations.ai.view", edit: "integrations.ai.edit", explore: "integrations.ai.explore" },
         streamsDebugOverPusher: true,
         publicFields: [],
-        secretFields: [{ key: "apiKey", label: "API key", description: "Chave do AI Gateway (Vercel › AI Gateway › API Keys); gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["AI_GATEWAY_API_KEY"], required: true, keyRing: true }],
+        secretFields: [{ key: "apiKey", label: "API key", description: "Chave do AI Gateway (Vercel › AI Gateway › API Keys); gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["AI_GATEWAY_API_KEY"], required: true, keyRing: true, keyRingRotation: true }],
     },
     {
         id: "ai_jev",
         parent: "ai",
         name: "JEV",
         description: "Modelo TypeSafe (JEV) de decisão estruturada, usado como ferramenta de decisão dos agentes (não gera texto)",
-        defaultEnvironment: "externo",
-        viewKey: "integrations.ai.view",
-        editKey: "integrations.ai.edit",
-        exploreKey: "integrations.ai.explore",
+        permissions: { view: "integrations.ai.view", edit: "integrations.ai.edit", explore: "integrations.ai.explore" },
         streamsDebugOverPusher: true,
         publicFields: [],
-        secretFields: [{ key: "apiKey", label: "API key", description: "Chave da TypeSafe (console.typesafe.ai/keys); gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["JEV_API_KEY", "TYPESAFE_API_KEY"], required: true, keyRing: true }],
+        secretFields: [{ key: "apiKey", label: "API key", description: "Chave da TypeSafe (console.typesafe.ai/keys); gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["JEV_API_KEY", "TYPESAFE_API_KEY"], required: true, keyRing: true, keyRingRotation: true }],
     },
     {
         id: "atendimento",
         name: "Atendimento",
         description: "Preferências da tela de atendimento (conversas do WhatsApp)",
-        defaultEnvironment: "interno",
-        viewKey: "integrations.atendimento.view",
-        editKey: "integrations.atendimento.edit",
-        exploreKey: "integrations.atendimento.explore",
+        permissions: { view: "integrations.atendimento.view", edit: "integrations.atendimento.edit", explore: "integrations.atendimento.explore" },
         streamsDebugOverPusher: true,
         publicFields: [
             {
@@ -915,51 +677,19 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
     },
     {
         id: "engramind",
-        name: "Engramind",
         description: "Rede de memórias do Agente Atendente (canais global, por empresa e por contato)",
-        defaultEnvironment: "externo",
-        viewKey: "integrations.engramind.view",
-        editKey: "integrations.engramind.edit",
-        exploreKey: "integrations.engramind.explore",
-        streamsDebugOverPusher: true,
-        publicFields: [
-            { key: "baseUrl", label: "URL base", description: "Endereço do serviço Engramind", kind: "url", env: ["ENGRAMIND_BASE_URL"], placeholder: "https://engramind.exemplo.com", required: true },
-            {
-                key: "publicAppUrl",
-                label: "URL pública do CRM",
-                description: "Origem usada no webhook (/api/engramind/webhook). Vazio usa NEXT_PUBLIC_APP_URL",
-                kind: "url",
-                urlOriginOnly: true,
-                placeholder: "https://crm.exemplo.com",
-            },
-        ],
-        secretFields: [
-            { key: "appToken", label: "Token do app", description: "Token kind: app do app zaturno, emitido no Opex", env: ["ENGRAMIND_APP_TOKEN"], required: true },
-            { key: "webhookSecret", label: "Segredo do webhook", description: "Gravado pela configuração automática", managed: true },
-            { key: "agentToken", label: "Token do Agente Atendente", description: "Gravado pela configuração automática", managed: true },
-            { key: "assistantAgentToken", label: "Token do Agente Assistente", description: "Gravado pela configuração automática", managed: true },
-            { key: "garimpeiroAgentToken", label: "Token do Agente Garimpeiro", description: "Gravado pela configuração automática", managed: true },
-        ],
+        permissions: { view: "integrations.engramind.view", edit: "integrations.engramind.edit", explore: "integrations.engramind.explore" },
     },
     {
         id: "tema",
-        name: "Tema",
         description: "Cor e marca da plataforma (login, hub e administração)",
-        defaultEnvironment: "interno",
-        viewKey: "integrations.tema.view",
-        editKey: "integrations.tema.edit",
-        streamsDebugOverPusher: true,
-        publicFields: [],
-        secretFields: [],
+        permissions: { view: "integrations.tema.view", edit: "integrations.tema.edit" },
     },
     {
         id: "meta",
         name: "Meta",
         description: "WhatsApp Cloud API: webhook, mídia recebida e App do Zaturno (os números ficam em cada empresa)",
-        defaultEnvironment: "externo",
-        viewKey: "integrations.meta.view",
-        editKey: "integrations.meta.edit",
-        exploreKey: "integrations.meta.explore",
+        permissions: { view: "integrations.meta.view", edit: "integrations.meta.edit", explore: "integrations.meta.explore" },
         streamsDebugOverPusher: true,
         publicFields: [
             {
@@ -1007,9 +737,7 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
         id: "evolution",
         name: "Evolution API",
         description: "WhatsApp Web: servidor da Evolution API (as instâncias ficam em cada empresa)",
-        defaultEnvironment: "externo",
-        viewKey: "integrations.evolution.view",
-        editKey: "integrations.evolution.edit",
+        permissions: { view: "integrations.evolution.view", edit: "integrations.evolution.edit" },
         streamsDebugOverPusher: true,
         publicFields: [
             {
@@ -1043,33 +771,21 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
         id: "planos",
         name: "Planos",
         description: "Planos, preços e benefícios exibidos na página inicial",
-        defaultEnvironment: "interno",
-        viewKey: "integrations.planos.view",
-        editKey: "integrations.planos.edit",
+        permissions: { view: "integrations.planos.view", edit: "integrations.planos.edit" },
         streamsDebugOverPusher: true,
         publicFields: [],
         secretFields: [],
     },
     {
-        // Termos de uso e política de privacidade versionados (ZC-9): `legal_versions`, rotas `/api/integrations/termos/versions`.
         id: "termos",
-        name: "Termos e privacidade",
-        description: "Termos de uso e política de privacidade, com versões e aceite obrigatório",
-        defaultEnvironment: "interno",
-        viewKey: "integrations.termos.view",
-        editKey: "integrations.termos.edit",
-        streamsDebugOverPusher: true,
-        publicFields: [],
-        secretFields: [],
+        permissions: { view: "integrations.termos.view", edit: "integrations.termos.edit" },
     },
     {
         // Página de apresentação versionada (ZC-14): `landing_versions`, rotas `/api/integrations/landing/versions`.
         id: "landing",
         name: "Landing Page",
         description: "Textos, ordem das seções e partículas da página de apresentação, com versões",
-        defaultEnvironment: "interno",
-        viewKey: "integrations.landing.view",
-        editKey: "integrations.landing.edit",
+        permissions: { view: "integrations.landing.view", edit: "integrations.landing.edit" },
         streamsDebugOverPusher: true,
         publicFields: [],
         secretFields: [],
@@ -1079,9 +795,7 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
         id: "guides",
         name: "Guias",
         description: "Guias de primeiros passos de cada tela, falados pelo agente assistente, com realce dos elementos e versões",
-        defaultEnvironment: "interno",
-        viewKey: "integrations.guides.view",
-        editKey: "integrations.guides.edit",
+        permissions: { view: "integrations.guides.view", edit: "integrations.guides.edit" },
         streamsDebugOverPusher: true,
         publicFields: [
             {
@@ -1110,56 +824,65 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
         secretFields: [],
     },
     {
-        // Cobrança da assinatura dos planos e das vagas adicionais (ZC-23). Gateway atrás do contrato
-        // `src/lib/payments`; webhook registrado pelo card próprio (`/api/integrations/pagamentos/*`).
+        // Cobrança da assinatura dos planos e das vagas adicionais (ZC-23). Gateway atrás do contrato do módulo
+        // `@nandobfer/integracoes/pagamentos`; webhook registrado pelo card próprio (`/api/integrations/pagamentos/*`).
         id: "pagamentos",
-        name: "Pagamentos",
         description: "Cobra a assinatura dos planos e as vagas adicionais pelo gateway escolhido",
-        defaultEnvironment: "interno",
-        viewKey: "integrations.pagamentos.view",
-        editKey: "integrations.pagamentos.edit",
-        streamsDebugOverPusher: true,
-        publicFields: [
-            {
-                key: "gateway",
-                label: "Gateway",
-                description: "Com \"Nenhum\", os botões de assinar, contratar vagas, cancelar e gerenciar pagamento somem.",
-                kind: "segmented",
-                options: PAYMENTS_GATEWAY_OPTIONS,
-                defaultValue: "abacatepay",
-                required: true,
-            },
-            {
-                key: "modo",
-                label: "Modo",
-                description:
-                    "Modo Teste e Produção usam chaves, produtos, clientes e webhooks separados. Cada modo usa a própria chave, e as duas ficam guardadas.",
-                kind: "segmented",
-                options: PAYMENTS_MODE_OPTIONS,
-                defaultValue: "teste",
-                required: true,
-            },
-        ],
-        secretFields: [
-            {
-                key: "apiKeyTeste",
-                label: "Chave de API do Modo Teste",
-                description: `Chave da API v2 que começa com abc_dev_. Obrigatória no Modo Teste. ${PAYMENTS_KEY_PERMISSIONS_TEXT}`,
-                requiredWhen: { field: "modo", equals: "teste" },
-            },
-            {
-                key: "apiKeyProducao",
-                label: "Chave de API de produção",
-                description: `Chave da API v2 que começa com abc_prod_. Obrigatória em Produção. ${PAYMENTS_KEY_PERMISSIONS_TEXT}`,
-                requiredWhen: { field: "modo", equals: "producao" },
-            },
-            { key: "webhookSecretTeste", label: "Segredo do webhook (Modo Teste)", description: "Gerado pelo Zaturno ao registrar o webhook", managed: true },
-            { key: "webhookSecretAnteriorTeste", label: "Segredo anterior do webhook (Modo Teste)", managed: true },
-            { key: "webhookSecretProducao", label: "Segredo do webhook (Produção)", description: "Gerado pelo Zaturno ao registrar o webhook", managed: true },
-            { key: "webhookSecretAnteriorProducao", label: "Segredo anterior do webhook (Produção)", managed: true },
-        ],
+        permissions: { view: "integrations.pagamentos.view", edit: "integrations.pagamentos.edit" },
     },
 ]
+
+/**
+ * Pusher, SMTP, Storage S3 e Crons partem da definição da biblioteca (origem "Biblioteca" na lista; os ids e os
+ * campos são os mesmos), com os textos, as permissões e as variáveis de ambiente legadas do CRM. As rotinas do
+ * CRM entram como declarações da integração Crons, na ordem de `DEFAULT_CRON_JOBS`.
+ */
+function fromLibrary(def: IntegrationDef | ModuleEntry): IntegrationDef {
+    const { id, ...overrides } = def
+    const fromModule = (definition: IntegrationDefinition) => ({ ...definition, id }) as IntegrationDef
+    switch (id) {
+        case "auth":
+            return fromModule(authIntegration(overrides))
+        case "perfix":
+            return fromModule(perfixIntegration(overrides))
+        case "exa":
+            return fromModule(exaIntegration(overrides))
+        case "fx_ptax":
+            return fromModule(fxPtaxIntegration(overrides))
+        case "models_dev":
+            return fromModule(modelsDevIntegration(overrides))
+        case "tema":
+            return fromModule(temaIntegration(overrides))
+        case "termos":
+            return fromModule(termosIntegration(overrides))
+        case "pagamentos":
+            return fromModule(pagamentosIntegration(overrides))
+        case "engramind":
+            return fromModule(
+                engramindIntegration({
+                    ...overrides,
+                    agentTokens: ENGRAMIND_AGENT_TOKEN_FIELDS,
+                    fieldEnv: { baseUrl: ["ENGRAMIND_BASE_URL"], appToken: ["ENGRAMIND_APP_TOKEN"] },
+                    fieldTexts: {
+                        publicAppUrl: { label: "URL pública do CRM", description: "Origem usada no webhook (/api/engramind/webhook). Vazio usa NEXT_PUBLIC_APP_URL", placeholder: "https://crm.exemplo.com" },
+                        appToken: { description: "Token kind: app do app zaturno, emitido no Opex" },
+                    },
+                }),
+            )
+        case "pusher":
+            return { ...pusherIntegration(overrides), id } as IntegrationDef
+        case "smtp":
+            return { ...smtpIntegration(overrides), id } as IntegrationDef
+        case "storage_s3":
+            return { ...storageS3Integration(overrides), id } as IntegrationDef
+        case "crons":
+            return { ...cronsIntegration({ ...overrides, jobs: DEFAULT_CRON_JOBS.map((job) => ({ job })) }), id } as IntegrationDef
+        default:
+            return def as IntegrationDef
+    }
+}
+
+export const INTEGRATIONS: readonly IntegrationDef[] = CRM_INTEGRATIONS.map(fromLibrary)
 
 /** Integrações exibidas na lista principal (as filhas aparecem dentro da mãe). */
 export const TOP_LEVEL_INTEGRATIONS = (): readonly IntegrationDef[] => INTEGRATIONS.filter((def) => !def.parent)
@@ -1175,35 +898,15 @@ export function getIntegrationDef(id: string): IntegrationDef | undefined
 export function getIntegrationDef(id: string): IntegrationDef | undefined {
     return BY_ID.get(id)
 }
-
-/** Descrição do campo "Documentação Swagger (OpenAPI)", comum a todas as integrações. */
-export const SWAGGER_URL_DESCRIPTION =
-    "URL de uma documentação OpenAPI 3.x (JSON): a especificação (ex.: /openapi.json) ou a página do Swagger UI que a publica (ex.: /docs). Outros formatos não são aceitos."
-
-export const INTEGRATION_VIEW_KEYS: readonly PermissionKey[] = [
-    ...INTEGRATIONS.map((def) => def.viewKey),
-    ...IN_DEVELOPMENT_INTEGRATIONS.map((item) => item.viewKey),
-]
+export const INTEGRATION_VIEW_KEYS: readonly PermissionKey[] = INTEGRATIONS.map((def) => def.permissions.view)
 
 export const INTEGRATIONS_BASE_PATH = "/administracao/integracoes"
 
 export function integrationPath(id: IntegrationId): string {
-    return `${INTEGRATIONS_BASE_PATH}/${id}`
+    return `${INTEGRATIONS_BASE_PATH}/${getIntegrationDef(id).path ?? id}`
 }
 
 /** Rota de detalhe → permissão de visualização da integração. Usado pelo `RouteGuard`. */
 export const INTEGRATION_ROUTE_REQUIREMENTS: Readonly<Record<string, readonly PermissionKey[]>> = Object.fromEntries(
-    INTEGRATIONS.map((def) => [integrationPath(def.id), [def.viewKey]]),
+    INTEGRATIONS.map((def) => [integrationPath(def.id), [def.permissions.view]]),
 )
-
-export function integrationDebugChannel(id: IntegrationId): string {
-    return `private-integration-${id}`
-}
-
-export const INTEGRATION_DEBUG_EVENT = "debug-log"
-
-/**
- * Início/fim de um teste de conexão (manual ou automático), no mesmo canal privado do debug —
- * a autorização do canal já exige `integrations.<id>.view`. Payload: `IntegrationStatusEvent`.
- */
-export const INTEGRATION_STATUS_EVENT = "status-updated"

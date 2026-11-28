@@ -9,7 +9,7 @@ import { PresetDateRangeFilter } from "@/components/crm/preset-date-range-filter
 import { EmptyState } from "@/components/feedback/EmptyState"
 import { ErrorState } from "@/components/feedback/ErrorState"
 import { FilterGroup } from "@/features/cadastros/components/FilterGroup"
-import { cardMotion } from "@/features/integrations/components/detail/draft"
+import { cardMotion } from "@nandobfer/integracoes/react"
 import { apiErrorMessage } from "@/lib/api"
 import { RefreshButton } from "./RefreshButton"
 import type { UsageView } from "./useUsageRange"

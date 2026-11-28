@@ -88,7 +88,7 @@ describe('salvar o perfil padrão', () => {
   it('troca com versão otimista e audita antes/depois', async () => {
     await expect(updateSignupSettings({ defaultRoleId: ID.gerente, version: 3 }, admin)).resolves.toEqual({ defaultRoleId: ID.gerente, version: 4 })
     expect(mocks.updateOne).toHaveBeenCalledWith({ _id: 'global', version: 3 }, expect.objectContaining({ $inc: { version: 1 } }))
-    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ acao: 'ATUALIZAR', antes: { defaultRoleId: ID.vendedor }, depois: { defaultRoleId: ID.gerente } }))
+    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ acao: 'ATUALIZAR', antes: { defaultRoleId: ID.vendedor }, depois: { defaultRoleId: ID.gerente, origem: 'perfix' } }))
   })
 
   it('primeira configuração (sem documento) e fechar o cadastro (null)', async () => {

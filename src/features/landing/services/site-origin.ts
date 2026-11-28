@@ -1,5 +1,5 @@
 import { headers } from "next/headers"
-import { vercelProductionUrl } from "@/lib/integrations/runtime"
+import { vercelProductionUrl } from "@/lib/integrations/platform"
 import { resolvePublicOrigin } from "@/lib/http/public-origin"
 
 function originOf(raw: string | null | undefined): string | null {

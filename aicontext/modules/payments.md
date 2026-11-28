@@ -12,7 +12,7 @@ gateway atrás de um contrato + adapter. Issue nandobfer/zaturno-crm#49.
     ("O pagamento não está disponível no momento.");
   - `getPaymentsAvailability()` — `{ disponivel, gateway, modo }`, **nunca lança** (fonte das telas);
   - `loadPaymentsSettings()`, `buildGateway`, `webhookCodecOf`, `secretKeysForMode`.
-- **Adapter AbacatePay** (`src/lib/payments/abacatepay/`): o **único** lugar com nomes de campo, rotas, envelope
+- **Adapter AbacatePay** (módulo `@nandobfer/integracoes/pagamentos`, ZC-71; `src/lib/payments/*` só reexporta o contrato e o `resolve`): o **único** lugar com nomes de campo, rotas, envelope
   `{ data, success, error }`, nomes de evento e regras do provedor. `client.ts` (Bearer, `https://api.abacatepay.com/v2`,
   timeout 10 s, log de debug só com método/caminho/status), `signature.ts`, `events.ts`, `index.ts`
   (`createAbacatePayGateway`, `abacatePayWebhookCodec`, `abacateModeFromKey`, `ABACATEPAY_WEBHOOK_EVENTS`).
@@ -63,7 +63,7 @@ gateway atrás de um contrato + adapter. Issue nandobfer/zaturno-crm#49.
   (prefixo) deixa o pagamento indisponível e o teste reprova.
 - Segredos `managed` (só o registro do webhook grava, por `writeManagedSecrets`): `webhookSecretTeste`,
   `webhookSecretAnteriorTeste`, `webhookSecretProducao`, `webhookSecretAnteriorProducao`.
-- Card próprio (`PaymentsSettingsCard`): situação do webhook no modo em uso, "Registrar webhook" / "Registrar de novo"
+- Card do módulo `/pagamentos`: situação do webhook no modo em uso, "Registrar webhook" / "Registrar de novo"
   (com confirmação), aviso "O webhook precisa de um endereço https público.", as 11 permissões da chave e os últimos 50
   eventos com "Reprocessar" nos que falharam (tempo real por `private-integration-pagamentos`).
 - Teste de conexão (`/api/integrations/[id]/test`): loja, produtos, assinaturas e webhooks; mensagens pt-BR para chave

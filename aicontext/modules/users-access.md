@@ -101,8 +101,11 @@ Arquivos: `src/auth.ts` (NextAuth com configuração montada por requisição), 
     conferir (a tela nunca revela se o e-mail existe). Nem pelo tempo: e-mail desconhecido ou perfil sem
     senha também passam por um `compare` do bcrypt contra um hash descartável (`rejectWithEqualTiming`).
   - O login atualiza `users.ultimoAcesso`.
+  - **Métodos de entrada (ZC-71)**: a integração **Autenticação** liga/desliga "E-mail e senha" e "Google"; o
+    formulário de e-mail e senha some quando desligado (`passwordEnabled`), mas nunca fica sem nenhum método
+    (`effectiveSignInMethods`).
   - **"Entrar com Google"** aparece só com a integração **Autenticação** configurada (Client ID +
-    secret); **"Criar conta"** aparece só com o cadastro aberto (perfil padrão válido **e** termos publicados).
+    secret) e o Google ligado; o Google sempre pede a conta (`prompt: select_account`); **"Criar conta"** aparece só com o cadastro aberto (perfil padrão válido **e** termos publicados).
   - Erros do Google voltam em `?error=`: `UserInactive` (desativado), `SignupUnavailable` (sem perfil
     padrão), `GoogleSignInFailed` (falha; o log leva só metadados) — mensagens em `sign-in-errors.ts`.
   - **"Lembrar meu acesso"** (`useRememberedEmail`, localStorage `zaturno:lembrar-acesso`): marcado numa entrada
@@ -137,13 +140,15 @@ Arquivos: `src/auth.ts` (NextAuth com configuração montada por requisição), 
     nem conta órfã. Sem transação no Mongo: a garantia é a compensação. 201 `{ id, email, companyId, slug }` e já
     entra em `/inicio`, que leva ao CRM criado. Celular fica para o "Meu perfil". Auditoria `CRIAR` do usuário
     com `origem: autocadastro`, `empresas` e o `aceiteTermos`, nunca a senha.
+- **Sair encerra todas as sessões (ZC-71)**: a sessão leva a `sessionVersion` do perfil; sair a incrementa (só se a
+  versão do token ainda vale) e as sessões antigas deixam de valer na próxima requisição.
 - **Primeiro login com Google** (`findOrCreateGoogleAccount`): só com `email_verified` do Google
   (senão `GoogleSignInFailed`, sem procurar nem criar conta); e-mail já cadastrado e ativo entra na
   conta existente; desativado não entra; e-mail novo cria a conta **sem senha** com o perfil padrão, sem empresa e
   com a marca **`users.empresaPendente: true`** (auditoria `origem: google`, `empresaPendente`). Sem termos publicados,
   não cria (`SignupUnavailable`). Depois de entrar, essa conta passa pelo aceite dos termos e depois por
   **"Crie sua empresa"** (ver "Empresa pendente do Google").
-- **Perfil padrão** (integração Autenticação › "Cadastro de novos usuários", `AuthSettings`): perfil ativo que não
+- **Perfil padrão** (integração **Perfix** › Geral › "Cadastro de novos usuários", `AuthSettings`; saiu da Autenticação na ZC-71): perfil ativo que não
   seja o Administrador, não tenha `*` e **restrinja o escopo `empresa`** (ZC-11, decisão do dono; mesma regra de
   `resolveCompanyAccess`): quem se cadastra sozinho só alcança as empresas vinculadas — a própria. Perfil sem a
   restrição não aparece nas opções, salvar responde 400 `INVALID_ROLE` e, se já estava salvo, o cadastro fecha (503).

@@ -46,6 +46,7 @@ export const AUDIT_ACTIONS = [
     "DESATIVAR",
     "ATIVAR_VERSAO",
     "DESTACAR",
+    "REVELAR_SEGREDO",
 ] as const satisfies readonly AcaoAuditoria[]
 
 /** Entidades registradas na trilha de auditoria do CRM (valor gravado → rótulo e cor do chip). */
@@ -135,4 +136,5 @@ export const ACTION_TAG_COLOR: Record<string, TagColor> = {
     DESATIVAR: "gray",
     ATIVAR_VERSAO: "blue",
     DESTACAR: "teal",
+    REVELAR_SEGREDO: "orange",
 }

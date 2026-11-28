@@ -8,10 +8,69 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 
 ## Features
 
+### Central sobre a biblioteca `@nandobfer/integracoes` (ZC-71)
+
+- A central inteira (lista, página, campos, segredos, teste, logs, explorador, rotinas e agendador) é a da biblioteca
+  `@nandobfer/integracoes` (`github:nandobfer/integracoes#v0.7.3`), a mesma do Opex. O CRM só compõe:
+  - `src/features/integrations/registry/definitions.ts` — registro puro (`createIntegrationRegistry`, base
+    `/administracao/integracoes`), com as definições de `src/lib/integrations/catalog.ts`; Pusher, SMTP, Storage S3 e
+    Crons vêm da biblioteca com os mesmos ids e campos (`source: "library"`);
+  - **Módulos da biblioteca (ZC-71 v3, selo "Biblioteca")**: Autenticação (`/auth`), Perfix (`/perfix`), Exa.ai (`/exa`),
+    Cotação do dólar (`/fx-ptax`), Preço de modelos (`/models-dev`), Engramind (`/engramind`), Tema (`/tema`), Termos e
+    privacidade (`/termos`) e Pagamentos (`/pagamentos`). Definição, campos, teste, rotas próprias, cliente do serviço
+    externo, cards e editor são do módulo; o CRM injeta só a regra dele (`MODULE_INTEGRATION_IDS` no catálogo, um
+    `case` por módulo em `registry/server.ts` e os clientes em `registry/client.tsx`). Ids, chaves de campo, coleções e
+    caminhos `/api/integrations/<id>/...` não mudaram. Injeções: `features/perfix/server/module.ts` (catálogo,
+    escopos, perfis globais e por empresa, perfil padrão com as regras de `signup-settings.ts`),
+    `features/platform-theme/services/module.ts` (documento `platform_theme`, S3, arquivos de marca e o aviso em
+    `private-platform-theme`), `features/legal/services/module.ts` (`legal_versions` e o aceite em
+    `users.aceiteTermos`), `features/billing/services/payments-module.ts` (`billing_gateway_states`,
+    `billing_events` e o efeito do evento nos planos por `processBillingEvent`),
+    `features/engramind/server/module.ts` (estado, passos da configuração automática dos três agentes, pendências,
+    saúde do contexto, quem lê a rede e os nomes legíveis), `FX_PTAX_MODULE_OPTIONS`/`MODELS_DEV_MODULE_OPTIONS` (os
+    models do CRM e o aviso `ai-billing-updated`) e o User-Agent `zaturno-crm` no Exa. As fachadas antigas
+    (`legal-service`, `platform-theme-service`, `lib/payments/resolve`, `ai-billing/server/fx`, `lib/ai/pricing/server`,
+    `lib/web-search/exa/client`) chamam o módulo depois de subir a central;
+  - `registry/server.ts` (adaptadores: os dos módulos e, nas integrações do CRM, testers e as rotas próprias de
+    `registry/routes.ts`, nos mesmos caminhos `/api/integrations/<id>/...` de antes — Guias, Landing, Planos, Meta e
+    tokens da API do CRM) e `registry/client.tsx` (editores em abas do CRM, clientes dos módulos com os textos do CRM,
+    axios do projeto, Pusher, abas no caminho pelo `useUrlTab`, a página 404 genérica no `slots.notFound`, os destaques
+    dos guias registrados no `slots.targetProps` e o `Markdown` do CRM no `slots.renderMarkdown`);
+  - `src/lib/integrations/runtime.ts` (`createIntegrationsServer`): banco, cofre do CRM (`secretBox`, a mesma
+    `INTEGRATIONS_ENCRYPTION_KEY` — nada foi recifrado), auditoria (`recordAudit`), Pino, Pusher e a autorização pelo
+    Perfix (`src/lib/integrations/authorize.ts`).
+- Rotas: um único catch-all `src/app/api/integrations/[[...path]]/route.ts` (`nextHandlers("integrations")`) e uma
+  única página `src/app/(admin)/administracao/integracoes/[[...slug]]/page.tsx` (`registry.match` → redirecionamento,
+  `notFound()` ou `<IntegrationsCentral>`).
+- **Autorização** (ordem do CRM: sessão → termos/empresa pendente → permissão): ver, testar e logs exigem
+  `permissions.view`; editar e revelar campo privado, `permissions.edit`; explorar, `permissions.explore` (sem a chave,
+  ninguém); "Executar agora", `integrations.crons.run`. A lista traz só o que a pessoa vê; detalhe de integração que
+  ela não vê responde 404 (a tela mostra a página genérica, sem revelar se existe). As `capabilities` do detalhe
+  (`edit`, `explore`, `test`, `logs`, `run`, `reveal`) são calculadas no servidor; sem `edit` o formulário fica somente
+  leitura e os botões de salvar, teste e logs somem para quem não pode.
+- **Sem ambiente nem modo debug**: os campos `environment` e `debugMode` saíram (documentos antigos continuam lidos;
+  os valores são ignorados). O debug fica **sempre ligado**, com `integration_logs` de TTL 48 h.
+- `src/lib/integrations/{config,debug,schedule,store,managed-secrets}.ts` são fachadas com as mesmas assinaturas de
+  antes sobre a biblioteca, para os mais de cem consumidores não mudarem.
+
+### Filtros da lista (ZC-71, lib `v0.7.2`)
+
+- A lista principal (`/administracao/integracoes`) tem o cartão "Filtros" da biblioteca (`ListFilters`, cópia do
+  `ListFilters` do CRM): contador "N REGISTROS" das integrações visíveis, **Busca** (local, tolerante a erro de
+  digitação e sem diferenciar acentos, por nome, descrição e id), **Origem** (Todas · Biblioteca · Próprio), **Situação**
+  (Todas · Conectado · Disponível com restrição · Falha na conexão · Ainda não verificado, pelo status ao vivo) e
+  **Configuração** (Todas · Configurada · Não configurada), mais o botão Limpar.
+- Tudo na URL (`busca`, `origem`, `situacao`, `config`), com os valores padrão omitidos; valor inválido cai no padrão.
+- "Em desenvolvimento" só entra na busca (some com origem, situação ou configuração). Sem resultado: estado vazio
+  "Nenhuma integração encontrada com esses filtros" com "Limpar filtros". A lista das filhas (dentro da página da mãe)
+  fica sem filtros.
+- O filtro só recorta o que o servidor já liberou para a pessoa (a lista vem filtrada pela permissão de ver). O cartão
+  marca o destaque de guia `integrations.filters` (`catalog/targets.ts`).
+
 ### Catálogo e precedência de configuração
 
 - **Fonte única**: `src/lib/integrations/catalog.ts` (`INTEGRATIONS`). Módulo puro, usado pela
-  tela e pelo servidor. Cada entrada define id, nome, descrição de uma linha, ambiente padrão,
+  tela e pelo servidor. Cada entrada define id, nome, descrição de uma linha,
   chaves de permissão, campos públicos, campos privados e as variáveis legadas do `.env`.
 - **Integrações ativas** (cópia fiel do Smart Desk, catálogo do CRM): `pusher`, `smtp`, `storage_s3`, `crm_api` (API do CRM: documentação
   dos endpoints públicos por token, sem campos nem segredos), `crons`, `cep` (Consulta de CEP, ver abaixo) e `ai` (Inteligência
@@ -33,15 +92,15 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   SMTP.
 - WhatsApp: integração `meta` (global) + número por empresa (Configurações › WhatsApp). O debug da
   integração mostra as chamadas à Graph (método e caminho, sem query nem segredos).
-- **Ambiente** (`interno`/`externo`) é campo editável da integração; o catálogo define só o
-  default: externo para o Pusher; interno para as demais.
 - **Resolvedor** (`src/lib/integrations/config.ts`, somente servidor):
   `getIntegration(id)` / `getIntegrationConfig(id)`. Precedência por campo: banco → `.env`
   legado → default do código. Segredo limpo pela tela (`null` no banco) **não** volta ao `.env`.
   Segredo que não descriptografa (chave trocada) é sinalizado em `secretErrors` e cai no `.env`.
   Banco indisponível → `.env`, sem derrubar a integração.
-- **Cache**: `src/lib/integrations/store.ts` guarda os documentos por 30 s por instância. Salvar
+- **Cache**: o da central (30 s por instância; `src/lib/integrations/store.ts` é a leitura crua do Mongo). Salvar
   invalida a instância atual; as demais instâncias convergem em até 30 s.
+- **Chaveiro em rodízio** (`keyRingRotation`, provedores de IA): sem chave principal — vale a primeira chave em uso pela
+  ordem de cadastro; chaveiro vazio cai no `.env`; chaves cadastradas sem nenhuma em uso deixam o provedor sem chave.
 - **Singletons** (Pusher do servidor, transporter SMTP, `S3Client`, módulo WhatsApp) comparam
   `version` (hash dos valores efetivos) e se reconstroem quando a configuração muda.
 - **Migração** `seed-integrations-from-env` (roda no boot com as demais): cria cada documento com
@@ -59,9 +118,14 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   usam o mesmo banco precisam do mesmo texto exato (espaços nas pontas são ignorados). Valor
   persistido: `{ v, iv, tag, ct }`.
 - Campos públicos do tipo `token` não têm regra de formato (só máximo de 500 caracteres).
-- **Somente escrita**: a API nunca devolve o valor, só `{ configured, source: db|env|none,
-  unreadable }`. A tela mostra "Configurado ••••" com botões somente-ícone (tooltip e
-  `aria-label`) Substituir/Definir, Limpar e Desfazer.
+- O detalhe nunca devolve o valor, só `{ configured, source: db|env|none, unreadable }`.
+- **Edição (ZC-71)**: o campo inteiro é clicável (`role="button"`, Enter/Espaço) e abre a edição com foco e o cursor
+  no fim; Limpar e Desfazer continuam.
+- **Visualizar (ZC-71)**: o botão de olho ("Visualizar"/"Ocultar", só com `.edit`) chama
+  `POST /api/integrations/[id]/secrets/[key]/reveal` e mostra o valor — do banco **ou do `.env`** (decisão do dono, D5).
+  A resposta tem `Cache-Control: no-store`; o valor vive só no estado do campo e some ao ocultar ou sair da página.
+  Cada revelação é auditada (`REVELAR_SEGREDO`, sem o valor) e logada sem o valor. Campos `managed` e do chaveiro não
+  são revelados.
 - PATCH de segredo: `{ action: "set", value }` criptografa; `{ action: "clear" }` grava `null`;
   ausente mantém. Sem chave → **409** "configure INTEGRATIONS_ENCRYPTION_KEY".
 - Auditoria (`entidade: "Integracao"`) registra os campos públicos alterados e, para segredos,
@@ -105,10 +169,9 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   sem isso as telas caem no polling. Teste de conexão, health check e debug usam o mesmo cliente
   do servidor (a etapa do teste informa o cluster ou a URL usada).
 
-### Autenticação (login com Google, sessão e cadastro)
+### Autenticação (login com Google e sessão)
 
-- Integração `auth` ("Autenticação"), cópia da "Autenticação Google" do dndicas; ambiente padrão
-  externo; permissões `integrations.auth.{view,edit,explore}` (`edit` sensível). Lida a cada requisição
+- Integração `auth` ("Autenticação"), cópia da "Autenticação Google" do dndicas; permissões `integrations.auth.{view,edit,explore}` (`edit` sensível). Lida a cada requisição
   pelo Auth.js (`getAuthIntegrationSettings`, `src/features/auth/services/auth-integration.ts`); falha ao
   ler cai no padrão (sem Google, sessão padrão) e nunca derruba o login por senha.
 - **Campos**: Client ID (`clientId`, `.env` legado `GOOGLE_CLIENT_ID`) e Client secret (`clientSecret`,
@@ -116,7 +179,33 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   eles, o provider nem é montado). **Duração da sessão** (`sessionMaxAgeDays`, 1–36500, padrão 7300) e
   **Renovação da sessão** (`sessionUpdateAgeDays`, 1–365, padrão 30 — limitada à duração): o padrão é a
   sessão "persistente" do dndicas.
-- **Card "Cadastro de novos usuários"** (`SignupSettingsCard`, `GET/PATCH /api/integrations/auth/settings`,
+- **Métodos de entrada (ZC-71, como no Ciliar)**: card do módulo `/auth` com "E-mail e senha" e "Google" liga/desliga
+  (`emailPasswordEnabled`, `googleEnabled`, ligados por padrão; Google "Não configurado" sem Client ID + secret).
+  Ao menos um fica ligado: sem o Google utilizável, e-mail e senha não desligam (`effectiveSignInMethods` do módulo
+  `/auth`, lido pelo Auth.js e pela tela de entrada). Com "E-mail e senha" desligado, o autocadastro por senha também
+  fecha: a tela de entrada esconde "Criar conta", `/sign-up` mostra "Cadastro indisponível" e `POST /api/auth/register`
+  responde 503 `SIGNUP_UNAVAILABLE` sem gravar nada (`assertPasswordSignupEnabled`/`isPasswordSignupAvailable` em
+  `signup-settings.ts`); o primeiro login com Google continua criando a conta com o perfil padrão.
+- **Google (ZC-71)**: sempre pede a conta (`prompt: select_account`); só entra com e-mail verificado
+  (`email_verified`) e vincula pelo `sub`.
+- **Revogação (ZC-71)**: a sessão carrega a `sessionVersion` do perfil; sair incrementa a versão e derruba todas as
+  sessões da conta.
+- O perfil padrão dos novos usuários **saiu daqui** e fica na integração Perfix (abaixo).
+
+### Perfix (biblioteca de permissões, ZC-71)
+
+- Integração `perfix` ("Perfix"), sem campos nem API para explorar; permissões `integrations.perfix.view` e `.edit`
+  (sensível). Migração `perfix-permissions` (uma vez): quem tinha `integrations.auth.view`/`.edit` (ou o grupo da
+  Autenticação) ganha o equivalente no Perfix; `*` e o grupo `integracoes` já cobrem.
+- Abas no caminho: **Geral** (versão em uso: commit fixado em `github:nandobfer/Perfix#<commit>` e `version` do pacote;
+  versão nova pela API pública do GitHub — última tag e commits à frente na `main` —, cache de 1 h, falha vira "Não foi
+  possível verificar versão nova"; e o card do perfil padrão), **Perfis** (perfis globais na ordem da hierarquia e, com
+  o seletor de empresa, os perfis da empresa, só leitura) e **Escopos** (escopos e dependências, só leitura). Trocar a
+  versão é mudança do projeto (texto de ajuda), não da tela.
+- Teste de conexão: catálogo e escopos carregados. Ferramenta MCP `perfix_status` (leitura). Trocar o perfil padrão
+  concede acesso a toda conta nova e por isso não tem ferramenta.
+- **Card "Cadastro de novos usuários"** (card do módulo `/perfix`,
+  `GET/PATCH /api/integrations/perfix/settings`, permissão `integrations.perfix.view`/`.edit`,
   coleção `auth_settings`, documento `global` com versão otimista e auditoria `ConfiguracaoCadastro`):
   o **perfil padrão** de quem se cadastra em `/sign-up` ou entra pela primeira vez com o Google. Opções:
   perfis ativos, sem o Administrador, sem `*` e que restringem o escopo `empresa` (ZC-11: quem se cadastra cria a
@@ -124,7 +213,8 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   o cadastro e pede confirmação. Perfil salvo que deixou de valer (ex.: perdeu a restrição de `empresa`) não está nas
   opções: o seletor mostra "Sem perfil" e o aviso "Cadastro fechado". Sem termos
   publicados (integração Termos e privacidade), o card avisa "Cadastro fechado" mesmo com perfil (ZC-9).
-  Quem salva só escolhe um perfil que poderia conceder (403 `ROLE_ESCALATION`); conflito → 409.
+  Quem salva só escolhe um perfil que poderia conceder (403 `ROLE_ESCALATION`); conflito → 409. Mesmo documento
+  `auth_settings` de antes; a auditoria registra a origem `perfix`.
 - **Teste de conexão** (cópia do dndicas): informa a sessão configurada, exige Client ID + secret e troca
   um código de teste no token endpoint do Google — `invalid_client`/`unauthorized_client` falham;
   `invalid_grant`/`redirect_uri_mismatch` provam as credenciais. Lembra o redirecionamento autorizado
@@ -134,7 +224,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 ### Consulta de CEP
 
 - Provedor de CEP usado pela busca de endereço do cadastro de clientes (`src/lib/cep.ts`,
-  `modules/clients.md`, "Busca de CEP"). Ambiente padrão externo; sem segredo (o ViaCEP é público).
+  `modules/clients.md`, "Busca de CEP"). Sem segredo (o ViaCEP é público).
 - **Campo**: URL da API (`url`, `.env` legado `CEP_API_URL`), base no formato do ViaCEP — o CRM
   chama `{url}/{cep}/json/`. **Sem default** no código (o ViaCEP é só placeholder): campo salvo
   vazio desliga a busca (503 `CEP_NOT_CONFIGURED`) e o formulário pede o endereço à mão. Mesma
@@ -158,7 +248,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 > enviado nunca apareceria; `src/app/icon.svg` foi removido como pedido.
 
 - Integração só de configuração (ZC-3), global, em `/administracao/integracoes/tema`, com o card próprio
-  `components/tema/ThemeSettingsCard` (sem campos públicos nem segredos no catálogo). Permissões
+  o card do módulo `/tema` (sem campos públicos nem segredos no catálogo). Permissões
   `integrations.tema.view` e `integrations.tema.edit` (sensível), sem `explore` (`exploreKey` é opcional no
   catálogo: sem ela, ninguém explora). Administrador pelo coringa.
 - **Cor primária** (`ThemeColorForm`): seletor + hexadecimal (`#RRGGBB`, mesmo schema Zod da API,
@@ -251,7 +341,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 - Integração global em `/administracao/integracoes/pagamentos`: **Gateway** (`abacatepay` | `nenhum`) e **Modo**
   (`teste` | `producao`) públicos; segredos `apiKeyTeste` e `apiKeyProducao` (cada um obrigatório só no seu modo, por
   `SecretFieldDef.requiredWhen`, conferido pelo PATCH genérico) e os segredos `managed` do webhook por modo.
-- Card `components/pagamentos/PaymentsSettingsCard`: registro do webhook (segredo gerado pelo Zaturno), permissões da
+- Card do módulo `/pagamentos`: registro do webhook (segredo gerado pelo Zaturno), permissões da
   chave e eventos recebidos com "Reprocessar". Rotas próprias em subcaminho (`/api/integrations/pagamentos/status`,
   `/webhook-register`, `/events`, `/events/{id}/reprocess`). Teste de conexão pela rota genérica.
 - Permissões `integrations.pagamentos.view` e `.edit` (sensível); sem `explore`. Segredo gravado pelo servidor via
@@ -266,7 +356,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 > página de apresentação**. Permissões `integrations.termos.view` + `.edit`.
 
 - Integração só de configuração, global, em `/administracao/integracoes/termos`, card próprio
-  `components/termos/LegalTermsCard` (sem campos no catálogo, sem `explore`). `edit` sensível.
+  o card do módulo `/termos` (sem campos no catálogo, sem `explore`). `edit` sensível.
 - **Dados**: `legal_versions` (`versao` única e imutável, `termosDeUso`, `politicaPrivacidade` em Markdown até 100 mil
   caracteres, `notas` até 500, `publicadoPor`, `publicadoEm`). A vigente é a maior versão.
 - **Card**: rascunho a partir da vigente com os dois textos em `MarkdownField` (Escrever/Visualizar, barra de
@@ -367,11 +457,14 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   rolagem horizontal dentro do campo (degradê nas bordas), em vez de quebrar e estourar a caixa (`SegmentedField`).
 - **Teste de conexão**: só confirma que a preferência é lida.
 
+> As seções abaixo (listagem, página, teste, status, logs, crons e explorador) descrevem o comportamento, agora entregue
+> pelos componentes da biblioteca; os nomes de componentes e hooks do CRM citados nelas foram removidos na ZC-71. Não há
+> mais selo de Ambiente, cartão Geral nem interruptor de modo debug.
+
 ### Tela de listagem (`/administracao/integracoes`)
 
 - Lista no padrão do Opex (`IntegrationList` + `IntegrationListItem`, sem colunas): bolinha de status
-  (animada, com tooltip de mensagem, latência e horário da última verificação), nome com o selo de
-  Ambiente e, quando faltam campos obrigatórios, o selo **Não configurado** (`configured` do
+  (animada, com tooltip de mensagem, latência e horário da última verificação), nome e, quando faltam campos obrigatórios, o selo **Não configurado** (`configured` do
   `GET /api/integrations`, calculado por `isIntegrationConfigured` em `src/lib/integrations/config.ts`:
   públicos obrigatórios visíveis preenchidos e segredos obrigatórios legíveis — não diz se a conexão
   funciona; selo pedido pelo dono no planejamento da ZC-5, como no Opex), descrição truncada em uma linha (no celular,
@@ -380,27 +473,25 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 - **O item inteiro abre a integração**: um `<button>` nativo cobre a linha (`absolute inset-0`, nome
   "Abrir {integração}", foco visível; Enter e Espaço ativam) e navega com `router.push(integrationPath(id))`.
   Clicar na bolinha também abre. Não há botão Editar.
-- Ações por linha, numa camada acima do botão (clicar nelas não navega): **Testar conexão** e
-  **Debug** (desabilitado com motivo `DEBUG_DISABLED_REASON` quando o modo debug está desligado).
+- Ações por linha, numa camada acima do botão (clicar nelas não navega): **Testar conexão** e **Logs**, só para
+  quem tem as `capabilities` `test`/`logs` (ZC-71).
 - Mostra somente as integrações que o usuário pode visualizar; estado vazio em pt-BR.
 
 ### Página da integração (`/administracao/integracoes/[id]`)
 
 - Coluna do formulário: cabeçalho (voltar, nome + status, descrição, última alteração), cartões
-  Geral (ambiente, modo debug), Campos públicos, Campos privados (só quando a integração tem
+  Campos públicos, Campos privados (só quando a integração tem
   segredos) e, em Crons, Rotinas. O teste de conexão fica somente na listagem.
 - Rodapé no padrão dos formulários (`border-t`, `justify-end`): **Desfazer** e **Salvar**,
   ambos desabilitados sem alterações; oculto para quem não tem `.edit`. É o **único** par da página: card com rascunho
   próprio (hoje, Planos) entra nele por `useSectionDraft` (`detail/section-draft.tsx`) — o rodapé fica ativo com
   alteração no Geral ou no card, "Salvar" grava o Geral (se mudou) e depois o card (se mudou), parando no primeiro erro,
   e "Desfazer" restaura os dois.
-- **Logs de debug pelo botão do cabeçalho** (`DebugToggleButton`, slot `actions` do `PageHeader`
-  no `DetailHeader`, presente em todas as páginas: padrão, IA, provedores de IA e Storage S3): ícone
-  `Bug` que abre/fecha os logs ("Abrir logs de debug"/"Fechar logs de debug", `aria-expanded` e
-  `aria-controls`). Com o modo debug desligado, o botão fica desabilitado com o motivo
-  `DEBUG_DISABLED_REASON`. Os logs começam **fechados** a cada visita; abrir/fechar é estado local do
-  `IntegrationEditor` (contexto `debug-toggle-context.tsx`), não grava nada. Desligar o debug ou trocar
-  de integração fecha.
+- **Logs de debug pelo botão do cabeçalho** (botão de logs do `DetailHeader` da biblioteca, presente em todas as
+  páginas: padrão, IA, provedores de IA, Storage S3, Engramind, Meta e Perfix): ícone `Bug` que abre/fecha os logs
+  ("Abrir logs de debug"/"Fechar logs de debug", `aria-expanded` e `aria-controls`), sempre habilitado para quem tem a
+  `capability` `logs` (não há mais modo debug para desligar). Os logs começam **fechados** a cada visita; abrir/fechar
+  é estado local da página, não grava nada. Trocar de integração fecha.
 - A partir de `xl` os logs abrem numa coluna à direita (a grade só ganha 2 colunas com ela aberta),
   com entrada/saída animada e **X (Fechar)** na barra do console. Fica `sticky` no topo com a altura
   EXATA da área visível do `<main>` rolável (`useScrollViewportHeight`: `clientHeight` menos o padding
@@ -452,10 +543,11 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   - **Consulta de CEP**: `GET {url}/01001000/json/` com cidade e UF na resposta.
   - **Atendimento**: lê a preferência do perfil no balão.
 
-### Modo debug
+### Logs de debug (sempre ligados)
 
-- `integrationDebug(id)` (`src/lib/integrations/debug.ts`) e `debugFetch(...)`: só atuam com o
-  debug ligado. Cada evento vai para (1) o console do servidor, colorido e com data/hora de
+- `integrationDebug(id)` (`src/lib/integrations/debug.ts`, fachada da biblioteca) e `debugFetch(...)` gravam
+  **sempre**: não existe modo debug para ligar ou desligar (ZC-71; o campo `debugMode` antigo é ignorado). Fora do
+  processo do app (scripts, testes sem a central), as linhas vão só para o log do servidor. Cada evento vai para (1) o console do servidor, colorido e com data/hora de
   Brasília; (2) `integration_logs` com TTL de **48 h**; (3) Pusher `private-integration-{id}`,
   evento `debug-log`, agrupado a cada 500 ms e dividido para caber no limite do Pusher.
 - Segredos da integração e chaves sensíveis (`password`, `token`, `authorization`...) são
@@ -463,7 +555,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 - O **Pusher não retransmite os próprios logs** (recursão): console + Mongo apenas. Sem Pusher
   configurado no cliente, nenhuma integração tem tempo real.
 - O cartão/modal se chama **Logs** (painel "Logs" na página da integração e "Logs — {nome}" no
-  modal da listagem); a ação da tabela e o toggle continuam "Debug"/"Modo debug".
+  modal da listagem).
 - **Busca nos logs** (`DebugSearchBar` + `@xterm/addon-search` no `IntegrationConsole`), em linha
   própria acima do terminal (página e modal de logs; o modal de teste não tem). Não filtra linhas:
   Enter procura a próxima ocorrência (Shift+Enter a anterior), rola até ela e destaca todas
@@ -483,7 +575,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   certo, acompanha resize da janela e da sidebar), então o xterm não remonta e mantém logs,
   busca e destaques. O `aside` fica na grade como placeholder (o formulário não pula).
   Entrada/saída com `animate()` do framer-motion (fade + escala 0,97), imediatas com
-  `prefers-reduced-motion`; sem `layout`. Fechar a coluna (ou desligar o debug) volta a restaurado.
+  `prefers-reduced-motion`; sem `layout`. Fechar a coluna volta a restaurado.
 - Ordem do Esc: com texto na busca, limpa a busca (não propaga). Depois, no formulário
   maximizado, restaura; no modal, fecha.
 - Barra do terminal: título à esquerda; à direita o indicador "Tempo real"/"Sem tempo real" e os
@@ -491,7 +583,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   desde o último recebido (`GET /api/integrations/[id]/logs?after=`) nos dois modos. A descrição
   fica em linha própria abaixo da barra, para os controles alinharem pela linha do título.
 - **Testar conexão no debug** roda o mesmo teste da tabela no próprio terminal, sem abrir modal:
-  com o debug ligado cada etapa do teste já é gravada como evento `[teste] ...`, então as linhas
+  cada etapa do teste já é gravada como evento `[teste] ...`, então as linhas
   chegam pelo fluxo normal (Pusher). Os eventos do stream são ignorados para não duplicar e, ao
   terminar, o terminal busca o que faltar (única via sem Pusher). O ícone gira durante o teste e o
   status da tabela atualiza como no teste manual.
@@ -703,7 +795,8 @@ cortado e interruptor/editar/excluir descem para uma linha própria.
 ### Exa.ai (motor de busca do Agente Garimpeiro, ZC-50)
 
 Integração `exa` com o segredo `apiKey` (cifrado), teste de conexão (busca mínima) e logs. Consumida só por
-`src/lib/web-search/exa/`, atrás do contrato neutro `src/lib/web-search`.
+o cliente do módulo `/exa` (`src/lib/web-search/exa/client.ts` só traduz para o contrato neutro `src/lib/web-search`). Card "Onde é usado" (módulo `/exa`, ZC-71): onde o
+motor é usado (Agente Garimpeiro, motor padrão de `SEARCH_ENGINES`).
 
 ### Custos de IA: PTAX, models.dev e rotinas (ZC-63, portado do Opex OPE-203)
 
@@ -765,12 +858,19 @@ Mesmo motor no Docker e na Vercel. Detalhe em `modules/portfolios.md`, `modules/
 
 ### Engramind (memórias do Agente Atendente)
 
-Integração `engramind` (abas **Geral** e **Rede de memórias**): URL base (`ENGRAMIND_BASE_URL`), URL
+Integração `engramind` (abas **Geral**, **Rede de memórias** e **Memórias**): URL base (`ENGRAMIND_BASE_URL`), URL
 pública do CRM (vazio = `NEXT_PUBLIC_APP_URL`) e token do app (`ENGRAMIND_APP_TOKEN`). O token do
 agente e o segredo do webhook são campos privados `managed` (gravados só pela configuração
 automática; o PATCH genérico recusa e a tela não os mostra). Permissões
 `integrations.engramind.view`/`.edit`/`.explore`. Rotina interna `engramind-entregar-pendencias`
 (a cada minuto, nasce ligada). Detalhes em `engramind.md`.
+
+- **Aba Memórias (ZC-71)**: o universo de memórias do app inteiro (todos os agentes e canais que o token de app
+  alcança), pelo `@engramind/client` no modo app, **só leitura** (proxy `/api/integrations/engramind/universo/*` com
+  lista de operações de leitura; escrita → 403 `ENGRAMIND_READ_ONLY` sem chamar o Engramind). Exige ver o Engramind,
+  `integrations.ai.view` e acesso a todas as empresas (senão 403 `ENGRAMIND_MEMORIES_FORBIDDEN` e o motivo na tela).
+  Rótulos legíveis dos canais (nomes de empresas, contatos e pessoas) em `GET /api/integrations/engramind/universo-rotulos`.
+  Sem URL base ou token de app, a aba mostra como configurar.
 
 ### Meta — abas Geral e Custos (ZC-45)
 
@@ -852,22 +952,25 @@ A página `/administracao/integracoes/storage_s3` usa abas (`StorageEditorForm` 
 
 | Rota | Permissão | Descrição |
 |---|---|---|
-| `GET /api/integrations` | qualquer `integrations.*.view` | Lista visível com ambiente, debug e status |
-| `GET /api/integrations/[id]` | `integrations.{id}.view` | Detalhe; segredos só como estado |
-| `PATCH /api/integrations/[id]` | `integrations.{id}.edit` | Campos, ambiente, debug, documentação Swagger e segredos (Zod por catálogo) |
+| `GET /api/integrations` | qualquer `integrations.*.view` | Lista do que a pessoa vê, com status |
+| `GET /api/integrations/[id]` | `integrations.{id}.view` (sem ela, 404) | Detalhe; segredos só como estado; `capabilities` |
+| `PATCH /api/integrations/[id]` | `integrations.{id}.edit` | Campos, documentação Swagger e segredos (Zod por catálogo) |
+| `POST /api/integrations/[id]/secrets/[key]/reveal` | `integrations.{id}.edit` | Valor do campo privado (banco ou `.env`), `no-store`, auditado sem o valor |
 | `POST /api/integrations/[id]/test` | `integrations.{id}.view` | Teste em NDJSON |
 | `GET /api/integrations/[id]/logs` | `integrations.{id}.view` | Logs de debug (48 h), `after`/`limit` |
 | `POST /api/integrations/crons/jobs/[jobId]/run` | `integrations.crons.run` | Executar agora a rotina salva (lease; 404/409; auditada) |
 | `GET /api/integrations/[id]/openapi` | `.view` + `.explore` | Especificação normalizada, base, resumo da autenticação; `?refresh=1`; 422 se não for OpenAPI 3.x |
 | `POST /api/integrations/[id]/explore` | `.view` + `.explore` | Executa `{operation, path, query, headers, body}` com a autenticação do adaptador |
-| `GET/PATCH /api/integrations/auth/settings` | `integrations.auth.view` / `.edit` | Perfil padrão dos novos usuários (versão otimista; 400/403/409) |
+| `GET/PATCH /api/integrations/perfix/settings` | `integrations.perfix.view` / `.edit` | Perfil padrão dos novos usuários (versão otimista; 400/403/409) |
+| `GET /api/integrations/perfix/{visao-geral,versao}` · `GET …/perfix/empresas/[companyId]/perfis` | `integrations.perfix.view` | Catálogo, escopos e perfis globais; versão em uso e versão nova; perfis da empresa |
+| `GET /api/integrations/engramind/universo/*` | `integrations.engramind.view` + `integrations.ai.view` + todas as empresas | Proxy só leitura da rede de memórias do app |
 | `GET /api/openapi.json` | pública | Especificação OpenAPI 3.1 da API do CRM |
 | `GET /api/docs` | pública | Swagger UI da API do CRM |
 | `GET/POST /api/routines/scheduler-tick` | Bearer `CRON_SECRET` ou cron secret | Tick do agendador (Vercel Cron) |
 | `GET/POST /api/routines/campaign-dispatch-tick` | Bearer `CRON_SECRET` ou cron secret | Ciclo do motor de disparo de campanhas (Vercel Cron; no Docker, `setInterval` de 5 s) |
-| `GET /api/engramind/connection` | `integrations.engramind.view` | Estado do Engramind (configuração automática, saúde do contexto, pendências; sem segredos) |
-| `POST /api/engramind/connection/bootstrap` | `integrations.engramind.edit` | Executa/repete a configuração automática |
-| `POST /api/engramind/pending-writes` · `DELETE …/{id}` | `integrations.engramind.edit` | Entregar agora / descartar uma pendência |
+| `GET /api/integrations/engramind/connection` | `integrations.engramind.view` | Estado do Engramind (configuração automática, saúde do contexto, pendências; sem segredos) |
+| `POST /api/integrations/engramind/connection/bootstrap` | `integrations.engramind.edit` | Executa/repete a configuração automática |
+| `POST /api/integrations/engramind/pending-writes` · `DELETE …/{id}` | `integrations.engramind.edit` | Entregar agora / descartar uma pendência |
 | `POST /api/engramind/webhook` | pública (assinatura HMAC) | Eventos do Engramind |
 | `GET /api/storage/usage?from&to` | `integrations.storage_s3.view` | Consumo do storage no período (total, por recurso, por empresa); 400 período inválido |
 | `GET /api/storage/occupancy` | `integrations.storage_s3.view` | Espaço ocupado agora (listagem do bucket); 502 storage indisponível |
@@ -902,6 +1005,11 @@ A página `/administracao/integracoes/storage_s3` usa abas (`StorageEditorForm` 
 
 ## Testes
 
+ZC-71: `__tests__/features/integrations/central-authorize.test.ts` (central no CRM: lista filtrada, 404, capabilities,
+revelação com auditoria sem o valor), `__tests__/lib/integrations/config.test.ts` (não-regressão: documento antigo com
+segredo cifrado pelo cofre do CRM), `__tests__/features/perfix/*` e `__tests__/features/engramind/app-universe.test.ts`.
+Os testes dos componentes genéricos (lista, detalhe, logs, explorador, rotinas) vivem na biblioteca.
+
 `__tests__/lib/integrations/*` (secretBox, schedule, config, log-format, catálogo do CRM),
 `__tests__/features/integrations/cep-tester.test.ts` (teste de conexão da Consulta de CEP),
 `__tests__/features/integrations/*` (copiados do Smart Desk e ajustados ao catálogo: service,
@@ -915,7 +1023,7 @@ O setup do Vitest faz mock de `@/lib/integrations/store` (store vazio → todos 
 ---
 
 **Mantido por**: Equipe Zaturno
-**Última atualização**: 2026-10-23
+**Última atualização**: 2026-11-28
 
 ## Abas com caminho próprio (ZC-27)
 

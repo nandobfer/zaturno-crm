@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, useContext, useEffect, useRef } from "react"
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react"
 
 /** Estado de um card com rascunho próprio (ex.: Planos) que o rodapé único da página grava e desfaz. */
 export interface SectionDraftState {
@@ -20,6 +20,39 @@ interface SectionDraftContextValue {
 }
 
 export const SectionDraftContext = createContext<SectionDraftContextValue | null>(null)
+
+/**
+ * Lado da página: junta o rascunho da integração (Geral) com o do card registrado. "Alterado" vale se qualquer um
+ * mudou; Salvar grava primeiro o Geral (se mudou) e depois o card (se mudou), parando no primeiro erro; Desfazer
+ * restaura os dois; o carregando vale enquanto qualquer um grava.
+ */
+export function useSectionDraftHost(page: { dirty: boolean; pending: boolean; onSave: () => Promise<boolean>; onUndo: () => void }) {
+    const [section, setSection] = useState<SectionDraftState>({ dirty: false, pending: false })
+    const actions = useRef<SectionDraftActions | null>(null)
+    const context = useMemo<SectionDraftContextValue>(
+        () => ({
+            report: setSection,
+            register: (next) => {
+                actions.current = next
+            },
+        }),
+        [],
+    )
+    return {
+        context,
+        dirty: page.dirty || section.dirty,
+        pending: page.pending || section.pending,
+        saveAll: async (): Promise<boolean> => {
+            if (page.dirty && !(await page.onSave())) return false
+            if (section.dirty && actions.current) return actions.current.save()
+            return true
+        },
+        undoAll: () => {
+            page.onUndo()
+            actions.current?.undo()
+        },
+    }
+}
 
 /**
  * Liga o rascunho de um card ao rodapé "Desfazer"/"Salvar" da página da integração (ZC-9): a página fica com um só

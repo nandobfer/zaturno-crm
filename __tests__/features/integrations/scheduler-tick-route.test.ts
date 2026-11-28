@@ -8,10 +8,12 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/integrations/config', () => ({ getIntegrationConfig: mocks.getIntegrationConfig }))
-vi.mock('@/features/integrations/scheduler/cron-scheduler', () => ({
+// ZC-71: o agendador é o da central (`@nandobfer/integracoes`), com a central do CRM criada no import da rota.
+vi.mock('@nandobfer/integracoes/server', () => ({
   registerBuiltInJobs: mocks.registerBuiltInJobs,
   runSchedulerTick: mocks.runSchedulerTick,
 }))
+vi.mock('@/lib/integrations/runtime', () => ({ integrations: {} }))
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
 import { GET, POST, maxDuration } from '@/app/api/routines/scheduler-tick/route'

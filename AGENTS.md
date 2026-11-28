@@ -237,7 +237,7 @@ Nada dentro dele é código deste projeto.
   Não há "primeiro usuário vira admin": o admin inicial é criado por
   `npx tsx scripts/bootstrap-admin.ts --senha …` e os demais são cadastrados pela administração de
   usuários (com senha inicial) ou se cadastram sozinhos (`/sign-up` ou Google) com o perfil padrão da
-  integração Autenticação. Autenticação: Auth.js v5 (`users.authId = String(_id)`, ver
+  integração Perfix. Autenticação: Auth.js v5 (`users.authId = String(_id)`, ver
   `docs/todo-auth.md`).
 - A biblioteca é o **Perfix**, repositório público `nandobfer/Perfix` no GitHub, instalado direto
   do git com commit fixo (`"@nandobfer/perfix": "github:nandobfer/Perfix#<commit>"`, como no
@@ -379,6 +379,8 @@ dupliquem a função de uma já adotada.
 - Agendador interno (integrações/Crons, como no Smart Desk): `instrumentation.ts`
 - Motor de disparo de campanhas (fora do agendador): `setInterval` de 5 s no `instrumentation.ts`
 - WhatsApp: WhatsApp Cloud API da Meta (Graph API por `fetch`, sem SDK) por trás de `sendOutbound`
+- Central de integrações: `@nandobfer/integracoes` (`github:nandobfer/integracoes#<tag>`, a mesma do Opex; registro
+  em `src/features/integrations/registry`, runtime em `src/lib/integrations/runtime.ts`)
 - Integrações (cópia do Smart Desk): terminal de logs com `@xterm/xterm` (+ `@xterm/addon-fit`,
   `@xterm/addon-search`), e-mail com `nodemailer`, Swagger UI via CDN (unpkg), sem dependência
 

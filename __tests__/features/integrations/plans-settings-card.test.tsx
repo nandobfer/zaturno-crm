@@ -14,14 +14,11 @@ vi.mock('@/features/layout/hooks/useUnsavedChangesGuard', () => ({
 vi.mock('next/link', () => ({ default: ({ children, ...props }: { children: React.ReactNode }) => <a {...props}>{children}</a> }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/administracao/integracoes/planos', useSearchParams: () => new URLSearchParams() }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
-vi.mock('@/features/integrations/hooks/useIntegrations', () => ({
-  useUpdateIntegration: () => ({ mutateAsync: mocks.updateIntegration, isPending: false }),
-  integrationErrorMessage: (_e: unknown, fallback: string) => fallback,
+// Cabeçalho da central (`@nandobfer/integracoes`, ZC-71): fora do escopo deste card.
+vi.mock('@nandobfer/integracoes/react', async (original) => ({
+  ...(await original<typeof import('@nandobfer/integracoes/react')>()),
+  DetailHeader: () => null,
 }))
-vi.mock('@/features/integrations/hooks/useIntegrationDebugLogs', () => ({
-  useIntegrationDebugLogs: () => ({ mode: 'realtime', loading: false, error: null, refresh: vi.fn() }),
-}))
-vi.mock('@/features/integrations/hooks/useIntegrationStatusLive', () => ({ useIntegrationStatusLive: vi.fn() }))
 vi.mock('@/features/plans/hooks/usePlansRealtime', () => ({ usePlansRealtime: vi.fn() }))
 vi.mock('@/features/plans/hooks/usePlans', () => ({
   usePlansSettings: () => mocks.query(),
@@ -34,28 +31,39 @@ vi.mock('@/features/billing/hooks/usePaymentsAdmin', () => ({
 }))
 
 import { PlansSettingsCard } from '@/features/integrations/components/planos/PlansSettingsCard'
-import { IntegrationEditor } from '@/features/integrations/components/detail/IntegrationEditor'
-import type { IntegrationDetailDto } from '@/features/integrations/types'
+import { CrmEditorForm } from '@/features/integrations/components/detail/CrmEditorForm'
+import { getIntegrationDef } from '@/lib/integrations/catalog'
 
-const detail: IntegrationDetailDto = {
-  id: 'planos',
-  name: 'Planos',
-  description: 'Preços e benefícios exibidos na página inicial',
-  environment: 'interno',
-  debugMode: false,
-  publicValues: {},
-  secrets: {},
-  encryptionKeyConfigured: true,
-  stored: true,
-  health: { status: 'ok' },
-  canEdit: true,
-  swaggerUrl: null,
-  canExplore: false,
-  explorerAuth: null,
+/**
+ * Página da integração Planos de verdade (o editor do CRM dentro da central): o card com o rodapé único
+ * "Desfazer"/"Salvar". `geralAlterado` simula o rascunho da integração (Geral) já alterado.
+ */
+function Page({ geralAlterado }: { geralAlterado: boolean }) {
+  const [dirty, setDirty] = React.useState(geralAlterado)
+  return (
+    <CrmEditorForm
+      def={getIntegrationDef('planos')}
+      data={{ id: 'planos', publicValues: {}, secrets: {}, capabilities: { edit: true } } as never}
+      draft={{ swaggerUrl: '', publicValues: {}, secrets: {} } as never}
+      setDraft={vi.fn()}
+      dirty={dirty}
+      pending={false}
+      readOnly={false}
+      capabilities={{ edit: true, explore: false, test: true, logs: true, run: false, reveal: true }}
+      onSave={async () => {
+        try {
+          await mocks.updateIntegration()
+          setDirty(false)
+          return true
+        } catch {
+          return false
+        }
+      }}
+      onUndo={() => setDirty(false)}
+    />
+  )
 }
-
-/** Página da integração Planos de verdade: o card dentro do editor, com o rodapé único "Desfazer"/"Salvar". */
-const renderPage = () => render(<IntegrationEditor id="planos" data={detail} />)
+const renderPage = (geralAlterado = false) => render(<Page geralAlterado={geralAlterado} />)
 
 const plan = (id: string, over: Record<string, unknown> = {}) => ({
   id,
@@ -230,10 +238,9 @@ describe('integração Planos (ZC-9/ZC-12)', () => {
   })
 
   it('com o Geral e os planos alterados, o "Salvar" do rodapé grava os dois, primeiro o Geral', async () => {
-    mocks.updateIntegration.mockResolvedValue({ ...detail, debugMode: true })
+    mocks.updateIntegration.mockResolvedValue({})
     mocks.query.mockReturnValue(settings([plan('a'), plan('b', { padrao: true })]))
-    renderPage()
-    fireEvent.click(screen.getByRole('switch', { name: /Modo debug/ }))
+    renderPage(true)
     fireEvent.click(screen.getByRole('switch', { name: 'Plano Plano a ativo' }))
     fireEvent.click(saveButton())
     await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1))
@@ -245,8 +252,7 @@ describe('integração Planos (ZC-9/ZC-12)', () => {
   it('se o Geral falha ao salvar, o "Salvar" do rodapé para e os planos não são gravados', async () => {
     mocks.updateIntegration.mockRejectedValue(new Error('falhou'))
     mocks.query.mockReturnValue(settings([plan('a'), plan('b', { padrao: true })]))
-    renderPage()
-    fireEvent.click(screen.getByRole('switch', { name: /Modo debug/ }))
+    renderPage(true)
     fireEvent.click(screen.getByRole('switch', { name: 'Plano Plano a ativo' }))
     fireEvent.click(saveButton())
     await waitFor(() => expect(mocks.updateIntegration).toHaveBeenCalledTimes(1))

@@ -17,12 +17,12 @@ const guideId = objectIdParam("Id do guia")
 const rev = z.number().int().min(0).describe("Revisão lida do guia (`rev` de guias_detalhar); a corrida recebe 409")
 const versao = z.number().int().min(1).describe("Número da versão")
 const load = {
-    list: () => import("@/app/api/integrations/guides/guias/route"),
-    detail: () => import("@/app/api/integrations/guides/guias/[id]/route"),
-    draft: () => import("@/app/api/integrations/guides/guias/[id]/rascunho/route"),
-    versions: () => import("@/app/api/integrations/guides/guias/[id]/versoes/route"),
-    version: () => import("@/app/api/integrations/guides/guias/[id]/versoes/[versao]/route"),
-    activate: () => import("@/app/api/integrations/guides/guias/[id]/versoes/[versao]/ativar/route"),
+    list: () => import("@/features/integrations/routes/guides/guias/route"),
+    detail: () => import("@/features/integrations/routes/guides/guias/[id]/route"),
+    draft: () => import("@/features/integrations/routes/guides/guias/[id]/rascunho/route"),
+    versions: () => import("@/features/integrations/routes/guides/guias/[id]/versoes/route"),
+    version: () => import("@/features/integrations/routes/guides/guias/[id]/versoes/[versao]/route"),
+    activate: () => import("@/features/integrations/routes/guides/guias/[id]/versoes/[versao]/ativar/route"),
 }
 
 export const guiasTools: McpToolDef[] = [
@@ -72,7 +72,7 @@ export const guiasTools: McpToolDef[] = [
         input: z.object({}),
         method: "GET",
         path: "/integrations/guides/rotas",
-        load: () => import("@/app/api/integrations/guides/rotas/route"),
+        load: () => import("@/features/integrations/routes/guides/rotas/route"),
     }),
     routeTool({
         name: "guias_elementos_listar",
@@ -84,7 +84,7 @@ export const guiasTools: McpToolDef[] = [
         input: z.object({ rota: guideRouteField }),
         method: "GET",
         path: "/integrations/guides/elementos",
-        load: () => import("@/app/api/integrations/guides/elementos/route"),
+        load: () => import("@/features/integrations/routes/guides/elementos/route"),
     }),
     routeTool({
         name: "guias_criar",

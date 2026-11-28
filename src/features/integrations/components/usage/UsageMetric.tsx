@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react"
 import { motion } from "framer-motion"
-import { cardMotion } from "@/features/integrations/components/detail/draft"
+import { cardMotion } from "@nandobfer/integracoes/react"
 
 /** Cartão de total das abas Consumo (entrada escalonada pelo `index`). */
 export function UsageMetric({ label, index, children }: { label: string; index: number; children: ReactNode }) {

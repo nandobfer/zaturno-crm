@@ -14,7 +14,7 @@ import { apiErrorMessage } from "@/lib/api"
 import { usePermissions } from "@/features/users/hooks/usePermissions"
 import type { MetaWebhookStatusDto } from "@/features/whatsapp/meta/webhook-status-dto"
 import { useMetaWebhookStatus } from "../../hooks/useMetaWebhookStatus"
-import { cardMotion } from "../detail/draft"
+import { cardMotion } from "@nandobfer/integracoes/react"
 import { IconAction } from "../IconAction"
 
 const RESULT_LABEL: Record<string, string> = {

@@ -15,19 +15,27 @@ vi.mock('@/lib/db/models/LegalVersion', () => ({ LegalVersion: { findOne: () => 
 vi.mock('@/lib/auth/access', () => ({ getAccessControl: () => ({ load: async (_id: string, given: unknown) => ({ assignment: given, roles: [makeRoleRow('admin')] }) }) }))
 vi.mock('@/lib/auth/regional-links', () => ({ expandRegionalLinks: async (links: unknown) => links }))
 vi.mock('@/lib/logger', () => ({ logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn() }, logApiError: vi.fn() }))
-vi.mock('@/features/integrations/services/integration-service', () => ({ listIntegrations: mocks.list, getIntegrationDetail: vi.fn(), updateIntegration: mocks.update, IntegrationUpdateError: class extends Error {} }))
 vi.mock('@/lib/pusher/server', () => ({ getPusherServer: async () => ({ authorizeChannel: mocks.authorize }) }))
 vi.mock('@/lib/pusher/channel-auth', () => ({ isChannelAuthorized: mocks.channelOk }))
 vi.mock('@/lib/pusher/channel-deps', () => ({ pusherChannelDeps: {} }))
 
-import { GET as LIST } from '@/app/api/integrations/route'
-import { PATCH } from '@/app/api/integrations/[id]/route'
+import { authorizeIntegrationRequest } from '@/lib/integrations/authorize'
+import { getIntegrationDef } from '@/lib/integrations/catalog'
+import type { IntegrationDefinition } from '@nandobfer/integracoes'
 import { POST as PUSHER_AUTH } from '@/app/api/pusher/auth/route'
 import { resetLegalVersionCache } from '@/lib/auth/terms'
 import { makeRoleRow, IDS } from '../../helpers/auth'
 
 const profile = (aceiteTermos: { versao: number; aceitoEm: Date } | null) => ({ _id: IDS.user, authId: 'auth-1', nome: 'Ana', email: 'ana@x.com', ativo: true, atribuicao: { roles: ['admin'], extra: { empresas: [] } }, aceiteTermos })
-const patch = () => PATCH(new NextRequest('http://crm.test/api/integrations/cep', { method: 'PATCH', body: JSON.stringify({ environment: 'interno' }) }), { params: Promise.resolve({ id: 'cep' }) })
+// Central de integrações (ZC-71): a lista (sem dona) e o PATCH de uma integração passam pelo `authorize` do CRM.
+const LIST = async () => {
+  const result = await authorizeIntegrationRequest(new Request('http://crm.test/api/integrations'), 'view', null)
+  return result instanceof Response ? result : Response.json({ success: true, data: result })
+}
+const patch = async () => {
+  const result = await authorizeIntegrationRequest(new Request('http://crm.test/api/integrations/cep', { method: 'PATCH' }), 'edit', getIntegrationDef('cep') as unknown as IntegrationDefinition)
+  return result instanceof Response ? result : Response.json({ success: true, data: result })
+}
 const pusherAuth = () => PUSHER_AUTH(new NextRequest('http://crm.test/api/pusher/auth', { method: 'POST', body: 'socket_id=1.2&channel_name=private-integration-cep' }))
 
 beforeEach(() => {
@@ -35,8 +43,8 @@ beforeEach(() => {
   resetLegalVersionCache()
   mocks.session.mockResolvedValue('auth-1')
   mocks.latest.mockResolvedValue({ versao: 2 })
-  mocks.list.mockResolvedValue([])
-  mocks.update.mockResolvedValue({})
+  
+  
   mocks.channelOk.mockResolvedValue(true)
   mocks.authorize.mockReturnValue({ auth: 'ok' })
 })
@@ -50,8 +58,8 @@ describe('aceite pendente fora dos wrappers (ZC-9)', () => {
     const res = await patch()
     expect(res.status).toBe(403)
     expect((await res.json()).code).toBe('TERMS_ACCEPTANCE_REQUIRED')
-    expect(mocks.list).not.toHaveBeenCalled()
-    expect(mocks.update).not.toHaveBeenCalled()
+
+
   })
 
   it('Pusher: nenhum canal autorizado com o aceite pendente', async () => {

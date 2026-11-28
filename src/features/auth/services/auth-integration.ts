@@ -1,10 +1,13 @@
 import { getIntegrationConfig } from "@/lib/integrations/config"
 import { AUTH_SESSION_MAX_AGE_DAYS_DEFAULT, AUTH_SESSION_UPDATE_AGE_DAYS_DEFAULT } from "@/lib/integrations/catalog"
 import { logger } from "@/lib/logger"
+import { effectiveSignInMethods } from "@nandobfer/integracoes/auth"
+
+export { effectiveSignInMethods }
 
 /**
  * Leitura da integração "Autenticação" pelo Auth.js (resolvida a cada requisição, como o
- * `buildAuthOptions()` do dndicas). Falha ao ler a integração nunca derruba o login por senha:
+ * `buildAuthOptions()` do dndicas): métodos de entrada ligados, credenciais do Google e duração da sessão. Falha ao ler a integração nunca derruba o login por senha:
  * cai no padrão (sem Google, sessão padrão).
  */
 
@@ -28,9 +31,13 @@ export const DEFAULT_SESSION_DURATIONS: SessionDurations = {
 }
 
 export interface AuthIntegrationSettings {
+    /** Entrar com e-mail e senha (ZC-71). Com os dois métodos desligados, a senha continua ligada (nunca trava todos). */
+    emailPassword: boolean
+    /** Credenciais do Google quando o método está ligado E configurado; `null` sem "Entrar com Google". */
     google: GoogleOAuthCredentials | null
     session: SessionDurations
 }
+
 
 const positiveDays = (value: unknown, fallback: number) => (typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback)
 
@@ -41,17 +48,25 @@ export async function getAuthIntegrationSettings(): Promise<AuthIntegrationSetti
         const clientSecret = config.clientSecret?.trim()
         const maxAgeDays = positiveDays(config.sessionMaxAgeDays, AUTH_SESSION_MAX_AGE_DAYS_DEFAULT)
         const updateAgeDays = Math.min(positiveDays(config.sessionUpdateAgeDays, AUTH_SESSION_UPDATE_AGE_DAYS_DEFAULT), maxAgeDays)
+        const methods = effectiveSignInMethods({ emailPasswordEnabled: config.emailPasswordEnabled, googleEnabled: config.googleEnabled, googleConfigured: Boolean(clientId && clientSecret) })
         return {
-            google: clientId && clientSecret ? { clientId, clientSecret } : null,
+            emailPassword: methods.emailPassword,
+            google: methods.google ? { clientId: clientId!, clientSecret: clientSecret! } : null,
             session: { maxAge: Math.round(maxAgeDays * DAY_SECONDS), updateAge: Math.round(updateAgeDays * DAY_SECONDS) },
         }
     } catch (error) {
         logger.error({ err: error }, "[auth] Configuração da integração Autenticação indisponível")
-        return { google: null, session: DEFAULT_SESSION_DURATIONS }
+        return { emailPassword: true, google: null, session: DEFAULT_SESSION_DURATIONS }
     }
 }
 
-/** O "Entrar com Google" aparece? (integração com Client ID e Client secret). */
+/** O "Entrar com Google" aparece? (método ligado e integração com Client ID e Client secret). */
 export async function isGoogleSignInEnabled(): Promise<boolean> {
     return (await getAuthIntegrationSettings()).google !== null
+}
+
+/** Métodos que a tela de entrada mostra. */
+export async function getSignInMethods(): Promise<{ emailPassword: boolean; google: boolean }> {
+    const settings = await getAuthIntegrationSettings()
+    return { emailPassword: settings.emailPassword, google: settings.google !== null }
 }

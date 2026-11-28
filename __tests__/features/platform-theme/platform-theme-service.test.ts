@@ -17,12 +17,19 @@ vi.mock('@/lib/db/models/PlatformTheme', () => ({
 }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/lib/pusher/channels', () => ({ publishToChannels: mocks.publish }))
-vi.mock('@/lib/storage/s3', () => ({ uploadFile: mocks.uploadFile, deleteFile: mocks.deleteFile }))
+vi.mock('@/lib/storage/s3', () => ({ uploadFile: mocks.uploadFile, deleteFile: mocks.deleteFile, headFile: vi.fn() }))
+// ZC-71: o serviço roda pelo módulo `@nandobfer/integracoes/tema`; a central fica em memória com as injeções do CRM.
+vi.mock('@/lib/integrations/runtime', () => ({}))
 vi.mock('@/lib/logger', () => {
   const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
   return { logger: log, loggerFor: () => log }
 })
 
+import type { IntegrationDefinition } from '@nandobfer/integracoes'
+import { createTestRuntime } from '@nandobfer/integracoes/testing'
+import { temaServer } from '@nandobfer/integracoes/tema/server'
+import { INTEGRATIONS } from '@/lib/integrations/catalog'
+import { TEMA_MODULE_OPTIONS } from '@/features/platform-theme/services/module'
 import {
   getPlatformAssetFile,
   getPlatformThemeSettings,
@@ -37,6 +44,11 @@ const when = new Date('2026-11-20T10:00:00.000Z')
 
 beforeEach(() => {
   vi.clearAllMocks()
+  createTestRuntime({
+    integrations: INTEGRATIONS as unknown as IntegrationDefinition[],
+    adapters: [temaServer(TEMA_MODULE_OPTIONS)],
+    overrides: { audit: async (entry) => void mocks.recordAudit(entry) },
+  })
   mocks.doc.mockResolvedValue({ _id: 'global', primaria: '#2196F3', version: 2, assets: { logoNome: { key: 'platform/brand/logoNome-1.webp', contentType: 'image/webp', atualizadoEm: when } } })
   mocks.updateOne.mockResolvedValue({ matchedCount: 1, upsertedCount: 0 })
 })

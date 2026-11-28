@@ -12,21 +12,31 @@ const mocks = vi.hoisted(() => ({
   stored: null as null | { data: unknown; fetchedAt: Date },
 }))
 
-vi.mock('@/lib/integrations/config', () => ({ getIntegrationConfig: vi.fn(async (id: string) => (id === 'models_dev' ? { apiUrl: 'https://models.dev/api.json' } : { offPeakHolidays: '' })) }))
+vi.mock('@/lib/integrations/config', () => ({ getIntegrationConfig: vi.fn(async () => ({ offPeakHolidays: '' })) }))
 vi.mock('@/lib/integrations/debug', () => ({ integrationDebug: () => ({}), debugFetch: (_dbg: unknown, _label: string, url: string, init: RequestInit) => mocks.fetch(url, init) }))
+// ZC-71: o catálogo do models.dev (cache, cópia no banco e janela de falha) é do módulo `@nandobfer/integracoes/models-dev`.
+vi.mock('@/lib/integrations/runtime', () => ({}))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ warn: mocks.warn, info: vi.fn(), error: vi.fn() }) }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn(async () => undefined) }))
 vi.mock('@/lib/db/models/AiPriceCatalog', () => ({
   AiPriceCatalog: { findOne: () => ({ lean: async () => mocks.stored }), updateOne: vi.fn(async () => ({})) },
 }))
 
-import { createStepPricer, loadModelsDevCatalog, resetPricingCacheForTests } from '@/lib/ai/pricing/server'
+import { modelsDevServer } from '@nandobfer/integracoes/models-dev/server'
+import { MODELS_DEV_MODULE_OPTIONS, createStepPricer, loadModelsDevCatalog, resetPricingCacheForTests } from '@/lib/ai/pricing/server'
+import { startModuleRuntime } from '../../../helpers/module-runtime'
 
 const tokens = { input: 1_000_000, noCache: 1_000_000, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: null }
 const body = { anthropic: { models: { 'claude-sonnet-4-6': { cost: { input: 3, output: 15 } } } } }
 const okResponse = () => new Response(JSON.stringify(body), { status: 200 })
 
-beforeEach(() => {
+beforeEach(async () => {
+  await startModuleRuntime({
+    adapters: [modelsDevServer(MODELS_DEV_MODULE_OPTIONS)],
+    values: { models_dev: () => ({ apiUrl: 'https://models.dev/api.json' }) },
+    logger: { warn: (obj, msg) => mocks.warn(obj, msg), info: vi.fn(), error: vi.fn() },
+  })
+  vi.stubGlobal('fetch', (url: string, init: RequestInit) => mocks.fetch(url, init))
   resetPricingCacheForTests()
   mocks.fetch.mockReset()
   mocks.warn.mockReset()

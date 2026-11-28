@@ -1,9 +1,9 @@
 import { verifyConnection } from "@/lib/email/mailer"
 import { checkBucket } from "@/lib/storage/s3"
 import { getIntegrationConfig, getInternalBaseUrl } from "@/lib/integrations/config"
-import type { IntegrationId } from "@/lib/integrations/catalog"
+import type { IntegrationId, ModuleIntegrationId } from "@/lib/integrations/catalog"
 import { describeSchedule } from "@/lib/integrations/schedule"
-import { SCHEDULER_MODE_LABELS, schedulerMode } from "@/lib/integrations/runtime"
+import { SCHEDULER_MODE_LABELS, schedulerMode } from "@/lib/integrations/platform"
 import { CronJobState } from "@/lib/db/models/CronJobState"
 import { dbConnect } from "@/lib/db"
 import { getRawPusherServer } from "@/lib/pusher/server"
@@ -12,51 +12,7 @@ import { lookupCep } from "@/lib/cep"
 import { AI_TESTERS } from "@/features/ai/server/testers"
 import { testMeta } from "@/features/whatsapp/meta/tester"
 import { testEvolution } from "@/features/whatsapp/evolution/server/tester"
-import { testEngramind } from "@/features/engramind/server/tester"
-import { testPayments } from "@/features/billing/services/payments-tester"
-import { testFxPtax, testModelsDev } from "@/features/ai-billing/server/testers"
-import { describeFetchError, fail, stepSignal, warnResult, type IntegrationTester } from "./types"
-
-// ---------------------------------------------------------------------------
-// Autenticação: credenciais OAuth do Google (troca de código inválido no token endpoint)
-// ---------------------------------------------------------------------------
-
-const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
-
-const testAuth: IntegrationTester = async ({ emit, signal }) => {
-    const config = await getIntegrationConfig("auth")
-    emit("info", `Sessão: ${config.sessionMaxAgeDays} dia(s), renovada a cada ${config.sessionUpdateAgeDays} dia(s)`)
-    if (!config.clientId || !config.clientSecret) fail("Client ID ou Client secret não configurados: o login com Google fica oculto")
-    if (!config.clientId.endsWith(".apps.googleusercontent.com")) emit("warn", "O Client ID não termina em .apps.googleusercontent.com")
-    emit("step", `POST ${GOOGLE_TOKEN_URL} (código de teste, sem login real)`)
-    let res: Response
-    try {
-        res = await fetch(GOOGLE_TOKEN_URL, {
-            method: "POST",
-            headers: { "Content-Type": "application/x-www-form-urlencoded" },
-            body: new URLSearchParams({
-                grant_type: "authorization_code",
-                code: "zaturno-crm-connection-test",
-                client_id: config.clientId,
-                client_secret: config.clientSecret,
-                redirect_uri: "http://localhost",
-            }),
-            cache: "no-store",
-            signal: stepSignal(signal, 20_000),
-        })
-    } catch (error) {
-        fail(`Não foi possível conectar ao Google: ${describeFetchError(error)}`)
-    }
-    const body = (await res.json().catch(() => ({}))) as { error?: string; error_description?: string }
-    // Com credenciais válidas o Google recusa só o código de teste (invalid_grant/redirect).
-    if (body.error === "invalid_client" || body.error === "unauthorized_client") fail(`O Google recusou as credenciais: ${body.error_description ?? body.error}`)
-    if (body.error && body.error !== "invalid_grant" && body.error !== "redirect_uri_mismatch") {
-        return warnResult(`Resposta inesperada do Google: ${body.error_description ?? body.error}`)
-    }
-    emit("success", "Client ID e Client secret aceitos pelo Google")
-    emit("info", "Confirme no console do Google o redirecionamento autorizado: <URL do app>/api/auth/callback/google")
-    return "Credenciais OAuth do Google válidas"
-}
+import { describeFetchError, fail, stepSignal, type IntegrationTester } from "./types"
 
 // ---------------------------------------------------------------------------
 // Pusher: GET /channels
@@ -195,17 +151,6 @@ const testCep: IntegrationTester = async ({ emit }) => {
     return "Consulta de CEP respondendo"
 }
 
-const testExa: IntegrationTester = async ({ emit, signal }) => {
-    const { getIntegrationConfig: read } = await import("@/lib/integrations/config")
-    if (!(await read("exa")).apiKey) fail("API key do Exa.ai não configurada: o Agente Garimpeiro não consegue buscar empresas")
-    const { exaEngine, EXA_BASE_URL } = await import("@/lib/web-search/exa/client")
-    emit("step", `POST ${EXA_BASE_URL}/search (1 resultado de teste)`)
-    const out = await exaEngine.search({ consulta: "empresas de software no Brasil", quantidade: 1, maxCaracteres: 200, signal: stepSignal(signal, 30_000) })
-    if (!out.ok) fail(out.error)
-    emit("success", `Busca respondeu em ${out.durationMs} ms com ${out.data.length} resultado(s)`)
-    return "Exa.ai respondendo"
-}
-
 // ---------------------------------------------------------------------------
 // Atendimento: só preferências (sem serviço externo)
 // ---------------------------------------------------------------------------
@@ -216,15 +161,6 @@ const testAtendimento: IntegrationTester = async ({ emit }) => {
     return "Preferências do atendimento carregadas"
 }
 
-const testTema: IntegrationTester = async ({ emit }) => {
-    const { getPlatformThemeSettings } = await import("@/features/platform-theme/services/platform-theme-service")
-    const settings = await getPlatformThemeSettings()
-    const enviados = Object.values(settings.assets).filter((asset) => asset.personalizado).length
-    emit("success", `Cor primária: ${settings.primaria ?? "a de fábrica"}`)
-    emit("success", enviados ? `${enviados} arquivo(s) de marca enviados; os demais seguem o padrão de fábrica` : "Logos e ícones de fábrica")
-    return "Tema da plataforma carregado"
-}
-
 const testPlanos: IntegrationTester = async ({ emit }) => {
     const { getPlansSettings } = await import("@/features/plans/services/plans-service")
     const settings = await getPlansSettings()
@@ -233,13 +169,6 @@ const testPlanos: IntegrationTester = async ({ emit }) => {
     const padrao = settings.planos.find((plano) => plano.padrao)
     if (settings.planos.length) emit(padrao ? "success" : "warn", padrao ? `Plano padrão das empresas: ${padrao.nome}` : "Nenhum plano padrão: as empresas ficam sem limites")
     return "Planos carregados"
-}
-
-const testTermos: IntegrationTester = async ({ emit }) => {
-    const { getCurrentLegal } = await import("@/features/legal/services/legal-service")
-    const vigente = await getCurrentLegal()
-    emit(vigente ? "success" : "warn", vigente ? `Versão vigente: ${vigente.versao}` : "Nenhuma versão publicada: o cadastro de novos usuários fica fechado")
-    return vigente ? "Termos publicados" : "Termos não publicados"
 }
 
 const testLanding: IntegrationTester = async ({ emit }) => {
@@ -261,26 +190,19 @@ const testGuides: IntegrationTester = async ({ emit }) => {
     return guides.length ? "Guias ativos" : "Sem guias ativos"
 }
 
-export const INTEGRATION_TESTERS: Record<IntegrationId, IntegrationTester> = {
-    auth: testAuth,
+/** Testes das integrações próprias do CRM (as dos módulos da biblioteca vêm com o módulo). */
+export const INTEGRATION_TESTERS: Record<Exclude<IntegrationId, ModuleIntegrationId>, IntegrationTester> = {
     pusher: testPusher,
     smtp: testSmtp,
     storage_s3: testStorage,
     crm_api: testCrmApi,
     crons: testCrons,
     cep: testCep,
-    exa: testExa,
     atendimento: testAtendimento,
     meta: testMeta,
     evolution: testEvolution,
-    engramind: testEngramind,
-    tema: testTema,
     planos: testPlanos,
-    termos: testTermos,
     landing: testLanding,
     guides: testGuides,
-    pagamentos: testPayments,
-    fx_ptax: testFxPtax,
-    models_dev: testModelsDev,
     ...AI_TESTERS,
 }

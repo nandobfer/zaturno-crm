@@ -48,7 +48,7 @@ vi.mock('@/lib/db/models/CompanyApiToken', () => {
 
 import { createSystemApiToken, revokeSystemApiToken, updateSystemApiToken } from '@/features/data-sources/services/system-api-tokens'
 import { listApiTokens } from '@/features/data-sources/services/api-tokens'
-import { GET } from '@/app/api/integrations/crm_api/tokens/route'
+import { GET } from '@/features/integrations/routes/crm_api/tokens/route'
 import type { CompanyContext } from '@/lib/auth/context'
 
 const A = 'aaaaaaaaaaaaaaaaaaaaaaaa'

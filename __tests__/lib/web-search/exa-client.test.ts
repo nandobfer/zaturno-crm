@@ -2,19 +2,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const config = vi.hoisted(() => ({ apiKey: 'exa-key' as string | undefined }))
 
-vi.mock('@/lib/integrations/config', () => ({ getIntegrationConfig: vi.fn(async () => config) }))
-vi.mock('@/lib/integrations/debug', () => ({
-  integrationDebug: () => ({}),
-  debugFetch: (_dbg: unknown, _label: string, url: string, init: RequestInit) => fetch(url, init),
-}))
+// ZC-71: o cliente HTTP e a chave são do módulo `@nandobfer/integracoes/exa`; a central fica em memória.
+vi.mock('@/lib/integrations/runtime', () => ({}))
 
+import { exaServer } from '@nandobfer/integracoes/exa/server'
 import { exaEngine } from '@/lib/web-search/exa/client'
+import { startModuleRuntime } from '../../helpers/module-runtime'
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
 describe('adaptador do Exa.ai (contrato neutro de busca)', () => {
   const fetchMock = vi.fn()
-  beforeEach(() => {
+  beforeEach(async () => {
+    await startModuleRuntime({ adapters: [exaServer({ userAgent: 'zaturno-crm' })], values: { exa: () => ({ apiKey: config.apiKey }) } })
     config.apiKey = 'exa-key'
     fetchMock.mockReset()
     vi.stubGlobal('fetch', fetchMock)
@@ -28,6 +28,8 @@ describe('adaptador do Exa.ai (contrato neutro de busca)', () => {
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('https://api.exa.ai/search')
     expect(new Headers(init.headers).get('x-api-key')).toBe('exa-key')
+    // A identidade enviada é a do CRM (injetada no módulo).
+    expect(new Headers(init.headers).get('user-agent')).toBe('zaturno-crm')
     expect(JSON.parse(init.body)).toMatchObject({ query: 'agências de marketing', numResults: 5 })
   })
 

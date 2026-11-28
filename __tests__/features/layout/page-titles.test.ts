@@ -3,9 +3,8 @@ import { describe, expect, it, vi } from "vitest"
 // Telas da administração: aqui só importa o `metadata` da rota, não o conteúdo.
 vi.mock("@/features/users/components/UserList", () => ({ UserList: () => null }))
 vi.mock("@/features/roles/components/RoleList", () => ({ RoleList: () => null }))
-vi.mock("@/features/integrations/components/IntegrationList", () => ({ IntegrationList: () => null }))
 vi.mock("@/features/audit/components/AuditLogList", () => ({ AuditLogList: () => null }))
-vi.mock("@/features/integrations/components/IntegrationDetailPage", () => ({ IntegrationDetailPage: () => null }))
+vi.mock("@/features/integrations/components/IntegrationsCentralPage", () => ({ IntegrationsCentralPage: () => null }))
 
 import { ADMIN_NAV_ITEMS, COMPANY_NAV_ITEMS } from "@/features/layout/navigation"
 import { formatPageTitle, PAGE_TITLES, TITLE_TEMPLATE } from "@/features/layout/page-titles"
@@ -13,9 +12,8 @@ import { getIntegrationDef } from "@/lib/integrations/catalog"
 import * as empresasPage from "@/app/(admin)/administracao/empresas/page"
 import * as usuariosPage from "@/app/(admin)/administracao/usuarios/page"
 import * as perfisPage from "@/app/(admin)/administracao/perfis/page"
-import * as integracoesPage from "@/app/(admin)/administracao/integracoes/page"
 import * as auditoriaPage from "@/app/(admin)/administracao/auditoria/page"
-import * as integracaoPage from "@/app/(admin)/administracao/integracoes/[id]/page"
+import * as integracoesPage from "@/app/(admin)/administracao/integracoes/[[...slug]]/page"
 
 /** Palavras que podem ter maiúscula fora do início (nomes próprios e siglas). */
 const PROPER_NOUNS = new Set<string>(["CRM", "WhatsApp"])
@@ -52,18 +50,20 @@ describe("títulos de página — um nome só por tela", () => {
         }
     })
 
-    it("BUG-28: telas da administração declaram o título e a aba usa o sufixo \"Zaturno\"", () => {
+    it("BUG-28: telas da administração declaram o título e a aba usa o sufixo \"Zaturno\"", async () => {
         expect(tab(empresasPage.metadata.title)).toBe("Empresas · Zaturno")
         expect(tab(usuariosPage.metadata.title)).toBe("Usuários · Zaturno")
         expect(tab(perfisPage.metadata.title)).toBe("Cadastro de perfis · Zaturno")
-        expect(tab(integracoesPage.metadata.title)).toBe("Integrações · Zaturno")
+        expect(tab((await integracoesPage.generateMetadata({ params: Promise.resolve({}) })).title)).toBe("Integrações · Zaturno")
         expect(tab(auditoriaPage.metadata.title)).toBe("Trilha de auditoria · Zaturno")
     })
 
-    it("detalhe da integração: aba com o nome do catálogo; id desconhecido cai no genérico", async () => {
-        const known = await integracaoPage.generateMetadata({ params: Promise.resolve({ id: "ai" }) })
+    it("detalhe da integração (central da ZC-71): aba com o nome do catálogo, inclusive nas abas; caminho desconhecido cai no genérico", async () => {
+        const known = await integracoesPage.generateMetadata({ params: Promise.resolve({ slug: ["ai"] }) })
         expect(known.title).toBe(getIntegrationDef("ai")?.name)
-        const unknown = await integracaoPage.generateMetadata({ params: Promise.resolve({ id: "nao-existe" }) })
-        expect(unknown.title).toBe("Integração")
+        const tabTitle = await integracoesPage.generateMetadata({ params: Promise.resolve({ slug: ["perfix", "perfis"] }) })
+        expect(tabTitle.title).toBe("Perfix")
+        const unknown = await integracoesPage.generateMetadata({ params: Promise.resolve({ slug: ["nao-existe"] }) })
+        expect(unknown.title).toBe(PAGE_TITLES.integrations)
     })
 })

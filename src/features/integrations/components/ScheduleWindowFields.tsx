@@ -33,7 +33,7 @@ export function ScheduleWindowFields({ value, onChange, disabled }: ScheduleWind
             <Switch
                 label="Limitar a uma janela de horário"
                 checked={Boolean(range)}
-                onCheckedChange={(checked) => onChange(checked ? { ...value, window: { ...DEFAULT_SCHEDULE_WINDOW } } : withoutWindow(value))}
+                onCheckedChange={(checked) => onChange(checked ? ({ ...value, window: { ...DEFAULT_SCHEDULE_WINDOW } } as Schedule) : withoutWindow(value))}
                 disabled={disabled}
             />
             <AnimatePresence initial={false}>
