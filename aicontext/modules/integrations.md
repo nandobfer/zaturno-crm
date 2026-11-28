@@ -167,8 +167,11 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   sessão "persistente" do dndicas.
 - **Métodos de entrada (ZC-71, como no Ciliar)**: card do módulo `/auth` com "E-mail e senha" e "Google" liga/desliga
   (`emailPasswordEnabled`, `googleEnabled`, ligados por padrão; Google "Não configurado" sem Client ID + secret).
-  Ao menos um fica ligado: sem o Google utilizável, e-mail e senha não desligam (`effectiveSignInMethods`,
-  `effectiveSignInMethods` do módulo `/auth`, lido pelo Auth.js e pela tela de entrada).
+  Ao menos um fica ligado: sem o Google utilizável, e-mail e senha não desligam (`effectiveSignInMethods` do módulo
+  `/auth`, lido pelo Auth.js e pela tela de entrada). Com "E-mail e senha" desligado, o autocadastro por senha também
+  fecha: a tela de entrada esconde "Criar conta", `/sign-up` mostra "Cadastro indisponível" e `POST /api/auth/register`
+  responde 503 `SIGNUP_UNAVAILABLE` sem gravar nada (`assertPasswordSignupEnabled`/`isPasswordSignupAvailable` em
+  `signup-settings.ts`); o primeiro login com Google continua criando a conta com o perfil padrão.
 - **Google (ZC-71)**: sempre pede a conta (`prompt: select_account`); só entra com e-mail verificado
   (`email_verified`) e vincula pelo `sub`.
 - **Revogação (ZC-71)**: a sessão carrega a `sessionVersion` do perfil; sair incrementa a versão e derruba todas as

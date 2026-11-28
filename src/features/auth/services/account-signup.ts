@@ -9,7 +9,7 @@ import { assertSlugAvailable, createCompany, removeCompanyAfterFailedSetup } fro
 import { bootstrapCompanyRolesAfterCreate } from "@/features/company-roles/services/company-role-bootstrap"
 import type { SignUpInput, SignUpWithCompanyInput } from "../schemas"
 import { LEGAL_VERSION_OUTDATED_CODE, LEGAL_VERSION_OUTDATED_MESSAGE } from "@/features/legal/constants"
-import { signupRequirements, signupRoleIds } from "./signup-settings"
+import { assertPasswordSignupEnabled, signupRequirements, signupRoleIds } from "./signup-settings"
 
 /**
  * Contas criadas pela própria pessoa (cópia do `register` e do `findOrCreateGoogleUser` do dndicas):
@@ -56,9 +56,10 @@ async function auditSelfCreated(
 /**
  * Autocadastro, já com o aceite da versão vigente dos termos (ZC-9). @throws {DomainError} 409 e-mail já usado; 409
  * `LEGAL_VERSION_OUTDATED` quando a tela aceitou uma versão que não é mais a vigente; 503 `SIGNUP_UNAVAILABLE` sem
- * perfil padrão ou sem termos publicados.
+ * perfil padrão, sem termos publicados ou com o método "E-mail e senha" desligado na integração Autenticação.
  */
 export async function registerAccount(input: SignUpInput): Promise<{ id: string; email: string }> {
+    await assertPasswordSignupEnabled()
     await dbConnect()
     const { roleIds: roles, versaoTermos } = await signupRequirements()
     if (input.versaoTermos !== versaoTermos) throw new DomainError(409, LEGAL_VERSION_OUTDATED_MESSAGE, LEGAL_VERSION_OUTDATED_CODE)
@@ -85,9 +86,10 @@ export async function registerAccount(input: SignUpInput): Promise<{ id: string;
  * `extra.empresas` = só a empresa criada, o perfil padrão e o aceite da versão vigente dos termos. E-mail e slug são
  * conferidos ANTES de gravar; se a conta falhar depois da empresa (inclusive na corrida do e-mail), a empresa é
  * removida — nunca sobra empresa nem conta órfã. @throws {DomainError} 409 `EMAIL_TAKEN`; 409 `SLUG_TAKEN`; 409
- * `LEGAL_VERSION_OUTDATED`; 503 `SIGNUP_UNAVAILABLE`.
+ * `LEGAL_VERSION_OUTDATED`; 503 `SIGNUP_UNAVAILABLE` (inclusive com o método "E-mail e senha" desligado).
  */
 export async function registerAccountWithCompany(input: SignUpWithCompanyInput): Promise<{ id: string; email: string; companyId: string; slug: string }> {
+    await assertPasswordSignupEnabled()
     await dbConnect()
     const { roleIds: roles, versaoTermos } = await signupRequirements()
     if (input.versaoTermos !== versaoTermos) throw new DomainError(409, LEGAL_VERSION_OUTDATED_MESSAGE, LEGAL_VERSION_OUTDATED_CODE)

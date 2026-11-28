@@ -65,6 +65,25 @@ describe('getIntegrationConfig — precedência banco → .env → padrão (cent
     expect(integration).not.toHaveProperty('debugMode')
   })
 
+  // Valores fixos gerados com o `secretBox.ts` anterior à ZC-71 (AES-256-GCM, chave em base64, hex ou frase derivada por
+  // SHA-256): se a biblioteca mudar o formato ou a derivação da chave, os segredos já gravados deixariam de abrir.
+  const LEGACY_BLOBS = [
+    { format: 'base64 de 32 bytes', key: 'BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=', blob: { v: 1 as const, iv: 'AAECAwQFBgcICQoL', tag: 'L0HlAo69PA5tE+5yZbpVJw==', ct: 'bO6CFXMkvjsWxIT4jXUNlJVZxQ==' } },
+    { format: 'hex de 64 caracteres', key: 'ab'.repeat(32), blob: { v: 1 as const, iv: 'DA0ODxAREhMUFRYX', tag: 'jSH9CKm+DZ/Zt57deuZOoQ==', ct: 'jrW0xIzgu2rK+NZjKYURjwyETQ==' } },
+    { format: 'frase derivada', key: 'frase secreta do crm', blob: { v: 1 as const, iv: 'GBkaGxwdHh8gISIj', tag: '5Rgy7qg3+vXg56pnsb9dDw==', ct: '1AFZrXgt9C8OA/6E9wqNGmd1LA==' } },
+  ]
+
+  for (const { format, key, blob } of LEGACY_BLOBS) {
+    it(`não-regressão: segredo gravado pelo cofre antigo (chave em ${format}) continua legível`, async () => {
+      process.env.INTEGRATIONS_ENCRYPTION_KEY = key
+      expect(secretBox.decrypt(blob)).toBe('token-gravado-antes')
+      start({ smtp: legacy('smtp', { secretValues: { password: blob } }) }, { SMTP_PASS: 'token-env' })
+      const integration = await getIntegration('smtp')
+      expect(integration.values.password).toBe('token-gravado-antes')
+      expect(integration.secretSources.password).toBe('db')
+    })
+  }
+
   it('segredo limpo explicitamente (null) NÃO volta a usar o .env', async () => {
     start({ smtp: legacy('smtp', { secretValues: { password: null } }) }, { SMTP_PASS: 'token-env' })
     const integration = await getIntegration('smtp')

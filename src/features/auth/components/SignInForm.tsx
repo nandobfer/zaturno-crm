@@ -161,7 +161,8 @@ export function SignInForm({
             disabled={pending !== null}
           />
         )}
-        {signupEnabled && (
+        {/* "Criar conta" é o cadastro por e-mail e senha: some com o método desligado. */}
+        {passwordEnabled && signupEnabled && (
           <p className="text-center text-sm text-subtle">
             Ainda não tem conta?{" "}
             <Link

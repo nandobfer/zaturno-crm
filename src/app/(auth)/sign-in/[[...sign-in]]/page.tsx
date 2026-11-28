@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import { AuthLayout } from "@/features/auth/components/AuthLayout"
 import { SignInForm } from "@/features/auth/components/SignInForm"
 import { getSignInMethods } from "@/features/auth/services/auth-integration"
-import { isSignupAvailable } from "@/features/auth/services/signup-settings"
+import { isPasswordSignupAvailable } from "@/features/auth/services/signup-settings"
 import { signInErrorMessage } from "@/features/auth/sign-in-errors"
 
 export const metadata: Metadata = {
@@ -22,7 +22,7 @@ const first = (value: string | string[] | undefined) => (Array.isArray(value) ? 
  */
 export default async function SignInPage({ searchParams }: { searchParams: SearchParams }) {
     const params = await searchParams
-    const [methods, signupEnabled] = await Promise.all([getSignInMethods(), isSignupAvailable()])
+    const [methods, signupEnabled] = await Promise.all([getSignInMethods(), isPasswordSignupAvailable()])
     return (
         <AuthLayout>
             <SignInForm

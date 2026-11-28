@@ -25,6 +25,7 @@ import { currentLegalVersion } from "@/lib/auth/terms"
 
 export const SIGNUP_UNAVAILABLE_CODE = "SIGNUP_UNAVAILABLE"
 export const SIGNUP_UNAVAILABLE_MESSAGE = "Cadastro indisponível: configure um perfil padrão válido na integração Perfix."
+export const SIGNUP_PASSWORD_DISABLED_MESSAGE = "Cadastro por e-mail e senha desligado: entre com o Google."
 export const SIGNUP_NO_TERMS_MESSAGE = "Cadastro indisponível: publique os termos de uso e a política de privacidade na integração Termos e privacidade."
 
 export interface SignupRoleOption {
@@ -106,6 +107,25 @@ export async function signupRoleIds(): Promise<string[]> {
 }
 
 /** O cadastro está aberto? (perfil padrão válido e termos publicados). Nunca lança. */
+/**
+ * Autocadastro por e-mail e senha (`/sign-up` e `POST /api/auth/register`): exige o método "E-mail e senha" ligado na
+ * integração Autenticação. @throws {DomainError} 503 `SIGNUP_UNAVAILABLE` com o método desligado.
+ */
+export async function assertPasswordSignupEnabled(): Promise<void> {
+    const { getSignInMethods } = await import("./auth-integration")
+    if (!(await getSignInMethods()).emailPassword) throw new DomainError(503, SIGNUP_PASSWORD_DISABLED_MESSAGE, SIGNUP_UNAVAILABLE_CODE)
+}
+
+/** O formulário de autocadastro (e-mail e senha) está aberto? Perfil padrão válido, termos publicados e o método ligado. */
+export async function isPasswordSignupAvailable(): Promise<boolean> {
+    try {
+        await assertPasswordSignupEnabled()
+    } catch {
+        return false
+    }
+    return isSignupAvailable()
+}
+
 export async function isSignupAvailable(): Promise<boolean> {
     try {
         await getDefaultRoleId()
