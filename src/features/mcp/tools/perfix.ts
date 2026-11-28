@@ -19,9 +19,10 @@ export const perfixTools: McpToolDef[] = [
         execute: async (_input, { auth }) => {
             if (!auth.can("integrations.perfix.view")) throw new McpToolError("Acesso restrito: permissão insuficiente", "FORBIDDEN", 403)
             await import("@/lib/integrations/runtime")
-            const { getPerfixOverview, getPerfixVersion } = await import("@nandobfer/integracoes/perfix/server")
-            const [overview, versao] = await Promise.all([getPerfixOverview(), getPerfixVersion()])
-            return { versao, permissoes: overview.permissoes, escopos: overview.escopos, perfisGlobais: overview.perfisGlobais }
+            // Catálogo sem os grupos: o turno do assistente roda fora de requisição e os grupos leem a sessão.
+            const { getPerfixCatalog, getPerfixVersion } = await import("@nandobfer/integracoes/perfix/server")
+            const [catalogo, versao] = await Promise.all([getPerfixCatalog(), getPerfixVersion()])
+            return { versao, permissoes: catalogo.permissoes, escopos: catalogo.escopos, perfisGlobais: catalogo.perfisGlobais }
         },
     }),
 ]
