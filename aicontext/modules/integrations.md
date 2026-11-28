@@ -11,7 +11,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 ### Central sobre a biblioteca `@nandobfer/integracoes` (ZC-71)
 
 - A central inteira (lista, página, campos, segredos, teste, logs, explorador, rotinas e agendador) é a da biblioteca
-  `@nandobfer/integracoes` (`github:nandobfer/integracoes#v0.7.3`), a mesma do Opex. O CRM só compõe:
+  `@nandobfer/integracoes` (`github:nandobfer/integracoes#v0.7.4`), a mesma do Opex. O CRM só compõe:
   - `src/features/integrations/registry/definitions.ts` — registro puro (`createIntegrationRegistry`, base
     `/administracao/integracoes`), com as definições de `src/lib/integrations/catalog.ts`; Pusher, SMTP, Storage S3 e
     Crons vêm da biblioteca com os mesmos ids e campos (`source: "library"`);
@@ -202,8 +202,12 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   possível verificar versão nova"; e o card do perfil padrão), **Perfis** (perfis globais na ordem da hierarquia e, com
   o seletor de empresa, os perfis da empresa, só leitura) e **Escopos** (escopos e dependências, só leitura). Trocar a
   versão é mudança do projeto (texto de ajuda), não da tela.
-- Teste de conexão: catálogo e escopos carregados. Ferramenta MCP `perfix_status` (leitura). Trocar o perfil padrão
-  concede acesso a toda conta nova e por isso não tem ferramenta.
+- Teste de conexão: catálogo, escopos e perfis globais carregados (`getPerfixCatalog`, ZC-72), administrador ativo,
+  perfil padrão e GitHub. Não lê as empresas que quem pede alcança (`groups`, que depende da sessão): o mesmo teste
+  roda pelo botão e pela verificação periódica do agendador, sem requisição. Só a rota `perfix/visao-geral` (seletor
+  de empresas) e os perfis por empresa filtram pelo usuário logado. Ferramenta MCP `perfix_status` (leitura, também
+  pelo `getPerfixCatalog`, para funcionar no turno do assistente). Trocar o perfil padrão concede acesso a toda conta
+  nova e por isso não tem ferramenta.
 - **Card "Cadastro de novos usuários"** (card do módulo `/perfix`,
   `GET/PATCH /api/integrations/perfix/settings`, permissão `integrations.perfix.view`/`.edit`,
   coleção `auth_settings`, documento `global` com versão otimista e auditoria `ConfiguracaoCadastro`):
