@@ -27,6 +27,12 @@ describe('destaques dos guias nos módulos da biblioteca', () => {
     expect(targets.length).toBeGreaterThanOrEqual(7)
   })
 
+  it('o cartão de filtros da lista (integrations.filters) é marcado pela central da biblioteca', () => {
+    expect(GUIDE_TARGETS.find((target) => target.id === 'integrations.filters')?.rota).toBe('/administracao/integracoes')
+    const source = readFileSync(join(dirname(require.resolve('@nandobfer/integracoes')), 'react', 'central', 'IntegrationListFilters.js'), 'utf8')
+    expect(source).toContain('"integrations.filters"')
+  })
+
   for (const target of targets) {
     it(`${target.id} é marcado pelo módulo`, () => {
       const id = MODULE_INTEGRATION_IDS.find((item) => target.id.startsWith(`${item}.`))!

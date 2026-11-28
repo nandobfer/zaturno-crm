@@ -1,6 +1,7 @@
 import type { PermissionKey } from "@/lib/permissions/catalog"
 import { ADMIN_NAV, COMPANY_AREAS, COMPANY_NAV } from "@/features/layout/navigation"
 import { APP_HOME_PATH } from "@/lib/auth/paths"
+import { INTEGRATION_VIEW_KEYS } from "@/lib/integrations/catalog"
 import { TAB_LABEL, TAB_PERMISSION } from "@/features/dashboard/utils/tabs"
 import type { DashboardTab } from "@/features/dashboard/schemas"
 import { COMPANY_TABS, OWN_BRANCHES_READ_KEYS } from "@/features/companies/constants"
@@ -143,6 +144,7 @@ export const GUIDE_TARGETS: readonly GuideTargetDef[] = [
     { id: "ia.custos.grafico", rota: AI_COSTS, caminho: "Integrações › Inteligência artificial › Custos por agente › custo por dia", permissoes: ["integrations.ai.view"] },
     { id: "ia.custos.divisao", rota: AI_COSTS, caminho: "Integrações › Inteligência artificial › Custos por agente › divisão por provedor, modelo, chave/plano e empresa", permissoes: ["integrations.ai.view"] },
     // Central de integrações sobre `@nandobfer/integracoes` (ZC-71).
+    { id: "integrations.filters", rota: "/administracao/integracoes", caminho: "Integrações › filtros (busca, origem, situação e configuração)", permissoes: INTEGRATION_VIEW_KEYS },
     { id: "perfix.versao", rota: "/administracao/integracoes/perfix/geral", caminho: "Integrações › Perfix › Geral › versão em uso", permissoes: ["integrations.perfix.view"] },
     { id: "perfix.perfis.globais", rota: "/administracao/integracoes/perfix/perfis", caminho: "Integrações › Perfix › Perfis › perfis globais", permissoes: ["integrations.perfix.view"] },
     { id: "perfix.perfis.empresa", rota: "/administracao/integracoes/perfix/perfis", caminho: "Integrações › Perfix › Perfis › perfis por empresa", permissoes: ["integrations.perfix.view"] },

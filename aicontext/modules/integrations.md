@@ -11,7 +11,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 ### Central sobre a biblioteca `@nandobfer/integracoes` (ZC-71)
 
 - A central inteira (lista, página, campos, segredos, teste, logs, explorador, rotinas e agendador) é a da biblioteca
-  `@nandobfer/integracoes` (`github:nandobfer/integracoes#v0.7.1`), a mesma do Opex. O CRM só compõe:
+  `@nandobfer/integracoes` (`github:nandobfer/integracoes#v0.7.2`), a mesma do Opex. O CRM só compõe:
   - `src/features/integrations/registry/definitions.ts` — registro puro (`createIntegrationRegistry`, base
     `/administracao/integracoes`), com as definições de `src/lib/integrations/catalog.ts`; Pusher, SMTP, Storage S3 e
     Crons vêm da biblioteca com os mesmos ids e campos (`source: "library"`);
@@ -52,6 +52,20 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   os valores são ignorados). O debug fica **sempre ligado**, com `integration_logs` de TTL 48 h.
 - `src/lib/integrations/{config,debug,schedule,store,managed-secrets}.ts` são fachadas com as mesmas assinaturas de
   antes sobre a biblioteca, para os mais de cem consumidores não mudarem.
+
+### Filtros da lista (ZC-71, lib `v0.7.2`)
+
+- A lista principal (`/administracao/integracoes`) tem o cartão "Filtros" da biblioteca (`ListFilters`, cópia do
+  `ListFilters` do CRM): contador "N REGISTROS" das integrações visíveis, **Busca** (local, tolerante a erro de
+  digitação e sem diferenciar acentos, por nome, descrição e id), **Origem** (Todas · Biblioteca · Próprio), **Situação**
+  (Todas · Conectado · Disponível com restrição · Falha na conexão · Ainda não verificado, pelo status ao vivo) e
+  **Configuração** (Todas · Configurada · Não configurada), mais o botão Limpar.
+- Tudo na URL (`busca`, `origem`, `situacao`, `config`), com os valores padrão omitidos; valor inválido cai no padrão.
+- "Em desenvolvimento" só entra na busca (some com origem, situação ou configuração). Sem resultado: estado vazio
+  "Nenhuma integração encontrada com esses filtros" com "Limpar filtros". A lista das filhas (dentro da página da mãe)
+  fica sem filtros.
+- O filtro só recorta o que o servidor já liberou para a pessoa (a lista vem filtrada pela permissão de ver). O cartão
+  marca o destaque de guia `integrations.filters` (`catalog/targets.ts`).
 
 ### Catálogo e precedência de configuração
 

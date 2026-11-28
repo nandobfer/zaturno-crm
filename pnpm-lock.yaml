@@ -48,8 +48,8 @@ importers:
         specifier: ^5.9.1
         version: 5.9.1(@standard-schema/spec@1.1.0)(ajv@8.20.0)(effect@4.0.0-rc.112)(react-hook-form@7.92.0(@types/react@19.3.0)(react@19.2.3))(zod@4.6.5)
       '@nandobfer/integracoes':
-        specifier: github:nandobfer/integracoes#v0.7.1
-        version: https://codeload.github.com/nandobfer/integracoes/tar.gz/9d00b5226b4d0cc3ca21cc3b7d8a385638ea3069(ec5607afeb904394f439a2a14c2a33d4)
+        specifier: github:nandobfer/integracoes#v0.7.2
+        version: https://codeload.github.com/nandobfer/integracoes/tar.gz/2eff39f76438f691c4a97f59d9da2d212e54baa6(ec5607afeb904394f439a2a14c2a33d4)
       '@nandobfer/perfix':
         specifier: github:nandobfer/Perfix#2ceef0948fcbc99f6943589048b365665912def8
         version: https://codeload.github.com/nandobfer/Perfix/tar.gz/2ceef0948fcbc99f6943589048b365665912def8(react@19.2.3)
@@ -1209,9 +1209,9 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@nandobfer/integracoes@https://codeload.github.com/nandobfer/integracoes/tar.gz/9d00b5226b4d0cc3ca21cc3b7d8a385638ea3069':
-    resolution: {gitHosted: true, integrity: sha512-bL9lS/WwH6JyVbLbROY8T2G0oLUxNMeWTVg5gvSs9/1LexQeLRnzQ1VCuvETyLSumpDBZfvsBQTyiViBIVtinA==, tarball: https://codeload.github.com/nandobfer/integracoes/tar.gz/9d00b5226b4d0cc3ca21cc3b7d8a385638ea3069}
-    version: 0.7.1
+  '@nandobfer/integracoes@https://codeload.github.com/nandobfer/integracoes/tar.gz/2eff39f76438f691c4a97f59d9da2d212e54baa6':
+    resolution: {gitHosted: true, integrity: sha512-Mi8C9DKZIX9xVbzY2XfOfcJ3xGMBzBKBYBxGbYAn4r3P93DZm1kkOie54yF4E8jC8g71yJ7IDYayTm1oRCscFg==, tarball: https://codeload.github.com/nandobfer/integracoes/tar.gz/2eff39f76438f691c4a97f59d9da2d212e54baa6}
+    version: 0.7.2
     engines: {node: '>=20'}
     peerDependencies:
       '@ai-sdk/anthropic': '>=4.0.82'
@@ -6613,7 +6613,7 @@ snapshots:
   '@msgpackr-extract/msgpackr-extract-win32-x64@3.0.4':
     optional: true
 
-  '@nandobfer/integracoes@https://codeload.github.com/nandobfer/integracoes/tar.gz/9d00b5226b4d0cc3ca21cc3b7d8a385638ea3069(ec5607afeb904394f439a2a14c2a33d4)':
+  '@nandobfer/integracoes@https://codeload.github.com/nandobfer/integracoes/tar.gz/2eff39f76438f691c4a97f59d9da2d212e54baa6(ec5607afeb904394f439a2a14c2a33d4)':
     dependencies:
       class-variance-authority: 0.7.1
       clsx: 2.1.1
