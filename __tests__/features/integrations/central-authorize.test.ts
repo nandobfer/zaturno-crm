@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ auth: null as unknown, recordAudit: vi.fn() }))
+const mocks = vi.hoisted(() => ({ auth: null as unknown, recordAudit: vi.fn(), labels: vi.fn() }))
 
 // Sessão do CRM: o contexto de quem age (perfil relido a cada requisição).
 vi.mock('@/lib/auth/server', async (original) => {
@@ -29,6 +29,12 @@ vi.mock('@nandobfer/integracoes/mongoose', async () => {
   const { memoryPersistence } = await import('@nandobfer/integracoes/testing')
   return { mongoosePersistence: () => memoryPersistence() }
 })
+
+// Rótulos da aba Memórias do Engramind: a regra de acesso é a real; a leitura no Engramind é simulada.
+vi.mock('@/features/engramind/server/app-universe', async (original) => ({
+  ...(await original<typeof import('@/features/engramind/server/app-universe')>()),
+  appUniverseLabels: mocks.labels,
+}))
 
 import { GET, PATCH, POST } from '@/app/api/integrations/[[...path]]/route'
 import { buildAuthContext } from '@/lib/auth/context'
@@ -98,5 +104,30 @@ describe('central de integrações do CRM — autorização pelo Perfix', () => 
     expect(mocks.recordAudit).toHaveBeenCalledTimes(1)
     expect(JSON.stringify(mocks.recordAudit.mock.calls[0])).not.toContain('senha-do-env')
     expect(mocks.recordAudit.mock.calls[0]![0]).toMatchObject({ acao: 'REVELAR_SEGREDO', entidadeId: 'smtp', authId: 'auth-1' })
+  })
+})
+
+describe('aba Memórias do Engramind — rótulos da rede do app', () => {
+  it('quem vê o Engramind, a IA e todas as empresas recebe os rótulos legíveis', async () => {
+    as(['integrations.engramind.view', 'integrations.ai.view'])
+    ;(mocks.auth as { companyAccess: string }).companyAccess = 'all'
+    mocks.labels.mockResolvedValue({ 'zaturno/vendedor/global': { prefix: 'Agente · ', title: 'Global', hint: '' } })
+    const res = await call('GET', 'engramind/universo-rotulos')
+    expect(res.status).toBe(200)
+    expect((await res.json()).data['zaturno/vendedor/global'].title).toBe('Global')
+  })
+
+  it('perfil restrito a empresas recebe 403 com o motivo, sem ler o Engramind', async () => {
+    as(['integrations.engramind.view', 'integrations.ai.view'])
+    ;(mocks.auth as { companyAccess: string }).companyAccess = 'linked'
+    const res = await call('GET', 'engramind/universo-rotulos')
+    expect(res.status).toBe(403)
+    expect((await res.json()).code).toBe('ENGRAMIND_MEMORIES_FORBIDDEN')
+    expect(mocks.labels).not.toHaveBeenCalled()
+  })
+
+  it('sem ver o Engramind, a rota nem existe para a pessoa (404)', async () => {
+    as(['integrations.ai.view'])
+    expect((await call('GET', 'engramind/universo-rotulos')).status).toBe(404)
   })
 })

@@ -39,7 +39,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 ### Catálogo e precedência de configuração
 
 - **Fonte única**: `src/lib/integrations/catalog.ts` (`INTEGRATIONS`). Módulo puro, usado pela
-  tela e pelo servidor. Cada entrada define id, nome, descrição de uma linha, ambiente padrão,
+  tela e pelo servidor. Cada entrada define id, nome, descrição de uma linha,
   chaves de permissão, campos públicos, campos privados e as variáveis legadas do `.env`.
 - **Integrações ativas** (cópia fiel do Smart Desk, catálogo do CRM): `pusher`, `smtp`, `storage_s3`, `crm_api` (API do CRM: documentação
   dos endpoints públicos por token, sem campos nem segredos), `crons`, `cep` (Consulta de CEP, ver abaixo) e `ai` (Inteligência
@@ -190,7 +190,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 ### Consulta de CEP
 
 - Provedor de CEP usado pela busca de endereço do cadastro de clientes (`src/lib/cep.ts`,
-  `modules/clients.md`, "Busca de CEP"). Ambiente padrão externo; sem segredo (o ViaCEP é público).
+  `modules/clients.md`, "Busca de CEP"). Sem segredo (o ViaCEP é público).
 - **Campo**: URL da API (`url`, `.env` legado `CEP_API_URL`), base no formato do ViaCEP — o CRM
   chama `{url}/{cep}/json/`. **Sem default** no código (o ViaCEP é só placeholder): campo salvo
   vazio desliga a busca (503 `CEP_NOT_CONFIGURED`) e o formulário pede o endereço à mão. Mesma
@@ -430,8 +430,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 ### Tela de listagem (`/administracao/integracoes`)
 
 - Lista no padrão do Opex (`IntegrationList` + `IntegrationListItem`, sem colunas): bolinha de status
-  (animada, com tooltip de mensagem, latência e horário da última verificação), nome com o selo de
-  Ambiente e, quando faltam campos obrigatórios, o selo **Não configurado** (`configured` do
+  (animada, com tooltip de mensagem, latência e horário da última verificação), nome e, quando faltam campos obrigatórios, o selo **Não configurado** (`configured` do
   `GET /api/integrations`, calculado por `isIntegrationConfigured` em `src/lib/integrations/config.ts`:
   públicos obrigatórios visíveis preenchidos e segredos obrigatórios legíveis — não diz se a conexão
   funciona; selo pedido pelo dono no planejamento da ZC-5, como no Opex), descrição truncada em uma linha (no celular,
@@ -440,27 +439,25 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 - **O item inteiro abre a integração**: um `<button>` nativo cobre a linha (`absolute inset-0`, nome
   "Abrir {integração}", foco visível; Enter e Espaço ativam) e navega com `router.push(integrationPath(id))`.
   Clicar na bolinha também abre. Não há botão Editar.
-- Ações por linha, numa camada acima do botão (clicar nelas não navega): **Testar conexão** e
-  **Debug** (desabilitado com motivo `DEBUG_DISABLED_REASON` quando o modo debug está desligado).
+- Ações por linha, numa camada acima do botão (clicar nelas não navega): **Testar conexão** e **Logs**, só para
+  quem tem as `capabilities` `test`/`logs` (ZC-71).
 - Mostra somente as integrações que o usuário pode visualizar; estado vazio em pt-BR.
 
 ### Página da integração (`/administracao/integracoes/[id]`)
 
 - Coluna do formulário: cabeçalho (voltar, nome + status, descrição, última alteração), cartões
-  Geral (ambiente, modo debug), Campos públicos, Campos privados (só quando a integração tem
+  Campos públicos, Campos privados (só quando a integração tem
   segredos) e, em Crons, Rotinas. O teste de conexão fica somente na listagem.
 - Rodapé no padrão dos formulários (`border-t`, `justify-end`): **Desfazer** e **Salvar**,
   ambos desabilitados sem alterações; oculto para quem não tem `.edit`. É o **único** par da página: card com rascunho
   próprio (hoje, Planos) entra nele por `useSectionDraft` (`detail/section-draft.tsx`) — o rodapé fica ativo com
   alteração no Geral ou no card, "Salvar" grava o Geral (se mudou) e depois o card (se mudou), parando no primeiro erro,
   e "Desfazer" restaura os dois.
-- **Logs de debug pelo botão do cabeçalho** (`DebugToggleButton`, slot `actions` do `PageHeader`
-  no `DetailHeader`, presente em todas as páginas: padrão, IA, provedores de IA e Storage S3): ícone
-  `Bug` que abre/fecha os logs ("Abrir logs de debug"/"Fechar logs de debug", `aria-expanded` e
-  `aria-controls`). Com o modo debug desligado, o botão fica desabilitado com o motivo
-  `DEBUG_DISABLED_REASON`. Os logs começam **fechados** a cada visita; abrir/fechar é estado local do
-  `IntegrationEditor` (contexto `debug-toggle-context.tsx`), não grava nada. Desligar o debug ou trocar
-  de integração fecha.
+- **Logs de debug pelo botão do cabeçalho** (botão de logs do `DetailHeader` da biblioteca, presente em todas as
+  páginas: padrão, IA, provedores de IA, Storage S3, Engramind, Meta e Perfix): ícone `Bug` que abre/fecha os logs
+  ("Abrir logs de debug"/"Fechar logs de debug", `aria-expanded` e `aria-controls`), sempre habilitado para quem tem a
+  `capability` `logs` (não há mais modo debug para desligar). Os logs começam **fechados** a cada visita; abrir/fechar
+  é estado local da página, não grava nada. Trocar de integração fecha.
 - A partir de `xl` os logs abrem numa coluna à direita (a grade só ganha 2 colunas com ela aberta),
   com entrada/saída animada e **X (Fechar)** na barra do console. Fica `sticky` no topo com a altura
   EXATA da área visível do `<main>` rolável (`useScrollViewportHeight`: `clientHeight` menos o padding
@@ -512,10 +509,11 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   - **Consulta de CEP**: `GET {url}/01001000/json/` com cidade e UF na resposta.
   - **Atendimento**: lê a preferência do perfil no balão.
 
-### Modo debug
+### Logs de debug (sempre ligados)
 
-- `integrationDebug(id)` (`src/lib/integrations/debug.ts`) e `debugFetch(...)`: só atuam com o
-  debug ligado. Cada evento vai para (1) o console do servidor, colorido e com data/hora de
+- `integrationDebug(id)` (`src/lib/integrations/debug.ts`, fachada da biblioteca) e `debugFetch(...)` gravam
+  **sempre**: não existe modo debug para ligar ou desligar (ZC-71; o campo `debugMode` antigo é ignorado). Fora do
+  processo do app (scripts, testes sem a central), as linhas vão só para o log do servidor. Cada evento vai para (1) o console do servidor, colorido e com data/hora de
   Brasília; (2) `integration_logs` com TTL de **48 h**; (3) Pusher `private-integration-{id}`,
   evento `debug-log`, agrupado a cada 500 ms e dividido para caber no limite do Pusher.
 - Segredos da integração e chaves sensíveis (`password`, `token`, `authorization`...) são
@@ -523,7 +521,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 - O **Pusher não retransmite os próprios logs** (recursão): console + Mongo apenas. Sem Pusher
   configurado no cliente, nenhuma integração tem tempo real.
 - O cartão/modal se chama **Logs** (painel "Logs" na página da integração e "Logs — {nome}" no
-  modal da listagem); a ação da tabela e o toggle continuam "Debug"/"Modo debug".
+  modal da listagem).
 - **Busca nos logs** (`DebugSearchBar` + `@xterm/addon-search` no `IntegrationConsole`), em linha
   própria acima do terminal (página e modal de logs; o modal de teste não tem). Não filtra linhas:
   Enter procura a próxima ocorrência (Shift+Enter a anterior), rola até ela e destaca todas
@@ -543,7 +541,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   certo, acompanha resize da janela e da sidebar), então o xterm não remonta e mantém logs,
   busca e destaques. O `aside` fica na grade como placeholder (o formulário não pula).
   Entrada/saída com `animate()` do framer-motion (fade + escala 0,97), imediatas com
-  `prefers-reduced-motion`; sem `layout`. Fechar a coluna (ou desligar o debug) volta a restaurado.
+  `prefers-reduced-motion`; sem `layout`. Fechar a coluna volta a restaurado.
 - Ordem do Esc: com texto na busca, limpa a busca (não propaga). Depois, no formulário
   maximizado, restaura; no modal, fecha.
 - Barra do terminal: título à esquerda; à direita o indicador "Tempo real"/"Sem tempo real" e os
@@ -551,7 +549,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   desde o último recebido (`GET /api/integrations/[id]/logs?after=`) nos dois modos. A descrição
   fica em linha própria abaixo da barra, para os controles alinharem pela linha do título.
 - **Testar conexão no debug** roda o mesmo teste da tabela no próprio terminal, sem abrir modal:
-  com o debug ligado cada etapa do teste já é gravada como evento `[teste] ...`, então as linhas
+  cada etapa do teste já é gravada como evento `[teste] ...`, então as linhas
   chegam pelo fluxo normal (Pusher). Os eventos do stream são ignorados para não duplicar e, ao
   terminar, o terminal busca o que faltar (única via sem Pusher). O ícone gira durante o teste e o
   status da tabela atualiza como no teste manual.

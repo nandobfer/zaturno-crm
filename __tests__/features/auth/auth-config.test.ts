@@ -119,6 +119,15 @@ describe('configuração do Auth.js', () => {
     expect(mocks.updateOne).toHaveBeenCalledWith({ authId: USER_ID, sessionVersion: 2 }, { $inc: { sessionVersion: 1 } })
   })
 
+  it('ZC-71: conta de antes da mudança (sem sessionVersion, token com sv 0) também encerra as outras sessões', async () => {
+    const config = buildAuthConfig({ emailPassword: true, google: null, session: DEFAULT_SESSION_DURATIONS })
+    const signOut = config.events!.signOut as unknown as (m: unknown) => Promise<void>
+    await signOut({ token: { id: USER_ID, sv: 0 } })
+    await signOut({ token: { id: USER_ID } })
+    for (const call of mocks.updateOne.mock.calls) expect(call).toEqual([{ authId: USER_ID, sessionVersion: { $in: [0, null] } }, { $inc: { sessionVersion: 1 } }])
+    expect(mocks.updateOne).toHaveBeenCalledTimes(2)
+  })
+
   it('ZC-71: e-mail já vinculado a outra conta Google volta à entrada com o motivo', async () => {
     const config = buildAuthConfig({ emailPassword: true, google, session: DEFAULT_SESSION_DURATIONS })
     mocks.google.mockResolvedValueOnce({ status: 'linked-elsewhere' })

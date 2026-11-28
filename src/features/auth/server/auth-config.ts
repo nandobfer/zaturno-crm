@@ -113,7 +113,9 @@ export function buildAuthConfig(settings: AuthIntegrationSettings): NextAuthConf
                 if (typeof token?.id !== "string") return
                 try {
                     await dbConnect()
-                    await User.updateOne({ authId: token.id, sessionVersion: typeof token.sv === "number" ? token.sv : { $in: [0, null] } }, { $inc: { sessionVersion: 1 } })
+                    // Conta de antes da ZC-71 não tem o campo e é lida como versão 0: 0 (ou token sem `sv`) casa também o ausente.
+                    const sv = typeof token.sv === "number" ? token.sv : 0
+                    await User.updateOne({ authId: token.id, sessionVersion: sv === 0 ? { $in: [0, null] } : sv }, { $inc: { sessionVersion: 1 } })
                     logger.info({ action: "auth.logout", authId: token.id }, "Sessões da conta encerradas")
                 } catch (error) {
                     logger.error({ err: error, action: "auth.logout" }, "Falha ao encerrar as sessões da conta")
