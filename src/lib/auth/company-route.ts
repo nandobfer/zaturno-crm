@@ -72,8 +72,17 @@ export function withCompanyRoute<P extends RouteParams = RouteParams>(
     return wrapped
 }
 
-/** Erro de regra de negócio com status HTTP e mensagem pt-BR acionável. */
+/**
+ * Erro de regra de negócio com status HTTP e mensagem pt-BR acionável. `instanceof` também reconhece o `DomainError`
+ * dos módulos de `@nandobfer/integracoes` (mesmo nome e formato), para as rotas do CRM responderem o status certo.
+ */
 export class DomainError extends Error {
+    static override [Symbol.hasInstance](value: unknown): boolean {
+        if (Function.prototype[Symbol.hasInstance].call(this, value)) return true
+        if (this !== DomainError) return false
+        return value instanceof Error && value.name === "DomainError" && typeof (value as { status?: unknown }).status === "number"
+    }
+
     constructor(
         readonly status: number,
         message: string,

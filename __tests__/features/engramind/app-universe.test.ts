@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { db, found } = vi.hoisted(() => ({
+const { db, found, auth } = vi.hoisted(() => ({
   db: { companies: [] as Array<{ _id: string; nome?: string }>, contacts: [] as Array<{ _id: string; nome?: string }>, people: new Map<string, string>() },
   found: (rows: () => unknown[]) => ({ find: () => ({ select: () => ({ lean: async () => rows() }) }) }),
+  auth: { current: null as unknown },
 }))
 
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() }, loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
@@ -10,48 +11,56 @@ vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/db/models/Company', () => ({ Company: found(() => db.companies) }))
 vi.mock('@/lib/db/models/Contact', () => ({ Contact: found(() => db.contacts) }))
 vi.mock('@/features/users/services/user-display-names', () => ({ userDisplayNames: async () => db.people }))
-vi.mock('@/features/engramind/server/bootstrap', () => ({ assistantDisplayName: async () => 'Assistente' }))
+vi.mock('@/features/engramind/server/bootstrap', () => ({ assistantDisplayName: async () => 'Assistente', engramindBootstrapSteps: () => [], engramindStateStore: {} }))
+vi.mock('@/lib/auth/server', () => ({ getAuthContext: async () => auth.current }))
+vi.mock('@/lib/integrations/runtime', () => ({}))
 
-import { EngramindError, type EngramindClient } from '@engramind/client/server'
-import { appUniverseAccessOf } from '@/features/engramind/display/app-universe'
-import { appUniverseLabels, canReadAppUniverse, classifyChannels, handleAppUniverseProxy } from '@/features/engramind/server/app-universe'
+import type { EngramindClient } from '@engramind/client/server'
+import { appUniverseLabels, handleAppUniverseProxy } from '@nandobfer/integracoes/engramind/server'
+import { canReadAppUniverse, classifyChannels } from '@/features/engramind/server/app-universe'
 import { GLOBAL_CHANNEL, companyChannel, contactChannel, assistantUserChannel } from '@/features/engramind/constants'
+import { startEngramindModule } from '../../helpers/engramind-env'
 
-/** Aba "Memórias" do Engramind (ZC-71): rede do app inteiro, só leitura. */
+/**
+ * Aba "Memórias" do Engramind (ZC-71): o proxy só leitura e a lista dos canais são do módulo
+ * `@nandobfer/integracoes/engramind`; aqui, as injeções do CRM — quem lê a rede do app e os nomes legíveis.
+ */
 
 const can = (keys: string[], companyAccess: 'all' | 'linked' = 'all') => ({ companyAccess, can: (key: string) => keys.includes(key) }) as never
 const READER = can(['integrations.engramind.view', 'integrations.ai.view'])
 const COMPANY = 'a'.repeat(24)
 const CONTACT = 'b'.repeat(24)
 const USER = 'c'.repeat(24)
+const context = (path: string, method = 'GET') => ({ request: new Request(`http://crm/api/integrations/engramind/universo${path}`, { method }), actor: { id: 'u1' } })
 
-describe('rede de memórias do app', () => {
+beforeEach(async () => {
+  auth.current = READER
+  await startEngramindModule()
+})
+
+describe('quem lê a rede do app', () => {
   it('só lê quem vê o Engramind e a IA e alcança todas as empresas', () => {
     expect(canReadAppUniverse(READER)).toBe(true)
     expect(canReadAppUniverse(can(['integrations.engramind.view', 'integrations.ai.view'], 'linked'))).toBe(false)
     expect(canReadAppUniverse(can(['integrations.engramind.view']))).toBe(false)
   })
 
-  it('sem acesso: 403 com o motivo, sem chamar o Engramind', async () => {
+  it('perfil vinculado a empresas: 403 com o motivo do CRM, sem chamar o Engramind', async () => {
+    auth.current = can(['integrations.engramind.view', 'integrations.ai.view'], 'linked')
     const client = vi.fn()
-    const res = await handleAppUniverseProxy(new Request('http://crm/api/integrations/engramind/universo/channels'), can(['integrations.engramind.view'], 'linked'), { client })
+    const res = await handleAppUniverseProxy(context('/channels'), { client })
     expect(res.status).toBe(403)
-    expect((await res.json()).code).toBe('ENGRAMIND_MEMORIES_FORBIDDEN')
+    const body = await res.json()
+    expect(body.code).toBe('ENGRAMIND_MEMORIES_FORBIDDEN')
+    expect(body.error).toContain('acesso a todas as empresas')
     expect(client).not.toHaveBeenCalled()
   })
 
-  it('escrita é recusada (ENGRAMIND_READ_ONLY) sem chamar o Engramind', async () => {
-    const client = vi.fn()
-    const res = await handleAppUniverseProxy(new Request('http://crm/api/integrations/engramind/universo/memories', { method: 'POST', body: '{}' }), READER, { client })
-    expect(res.status).toBe(403)
-    expect((await res.json()).code).toBe('ENGRAMIND_READ_ONLY')
-    expect(client).not.toHaveBeenCalled()
-  })
-
-  it('a lista de leitura libera só consultas', () => {
-    expect(appUniverseAccessOf('list_memories')).toBe('view')
-    expect(appUniverseAccessOf('create_memory')).toBe('blocked')
-    expect(appUniverseAccessOf(null)).toBe('blocked')
+  it('quem pode ler: a leitura passa ao Engramind', async () => {
+    const call = vi.fn(async () => ({ channels: [{ slug: GLOBAL_CHANNEL }], next_cursor: null }))
+    const res = await handleAppUniverseProxy(context('/channels'), { client: async () => ({ call }) as unknown as EngramindClient })
+    expect(res.status).toBe(200)
+    expect(call).toHaveBeenCalled()
   })
 
   it('classifica os canais pelo slug (os nomes vêm do banco)', () => {
@@ -60,33 +69,6 @@ describe('rede de memórias do app', () => {
     expect([...kinds.companies]).toEqual([COMPANY])
     expect(kinds.contacts).toEqual([{ companyId: COMPANY, id: CONTACT }])
     expect([...kinds.assistantUsers]).toEqual([USER])
-  })
-})
-
-describe('proxy da rede do app com o Engramind respondendo', () => {
-  const listChannels = new Request('http://crm/api/integrations/engramind/universo/channels')
-
-  it('token válido: a leitura passa ao Engramind e volta a lista', async () => {
-    const call = vi.fn(async () => ({ channels: [{ slug: GLOBAL_CHANNEL }], next_cursor: null }))
-    const res = await handleAppUniverseProxy(listChannels, READER, { client: async () => ({ call }) as unknown as EngramindClient })
-    expect(res.status).toBe(200)
-    expect((await res.json()).data.channels).toEqual([{ slug: GLOBAL_CHANNEL }])
-    expect(call).toHaveBeenCalledWith('GET', expect.stringContaining('channels'), expect.anything())
-  })
-
-  it('token inválido: a recusa do Engramind (401) volta com o código, para a tela mostrar o erro', async () => {
-    const call = vi.fn(async () => {
-      throw new EngramindError(401, 'Token inválido.', 'ENGRAMIND_UNAUTHORIZED')
-    })
-    const res = await handleAppUniverseProxy(listChannels, READER, { client: async () => ({ call }) as unknown as EngramindClient })
-    expect(res.status).toBe(401)
-    expect((await res.json()).code).toBe('ENGRAMIND_UNAUTHORIZED')
-  })
-
-  it('sem token do app: "não configurado", sem chamar o Engramind', async () => {
-    const res = await handleAppUniverseProxy(listChannels, READER, { client: async () => null })
-    expect(res.ok).toBe(false)
-    expect((await res.json()).success).toBe(false)
   })
 })
 

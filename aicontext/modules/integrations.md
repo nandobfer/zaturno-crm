@@ -11,14 +11,31 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 ### Central sobre a biblioteca `@nandobfer/integracoes` (ZC-71)
 
 - A central inteira (lista, página, campos, segredos, teste, logs, explorador, rotinas e agendador) é a da biblioteca
-  `@nandobfer/integracoes` (`github:nandobfer/integracoes#v0.6.0`), a mesma do Opex. O CRM só compõe:
+  `@nandobfer/integracoes` (`github:nandobfer/integracoes#v0.7.1`), a mesma do Opex. O CRM só compõe:
   - `src/features/integrations/registry/definitions.ts` — registro puro (`createIntegrationRegistry`, base
     `/administracao/integracoes`), com as definições de `src/lib/integrations/catalog.ts`; Pusher, SMTP, Storage S3 e
     Crons vêm da biblioteca com os mesmos ids e campos (`source: "library"`);
-  - `registry/server.ts` (adaptadores: testers, cards e as rotas próprias de `registry/routes.ts`, nos mesmos caminhos
-    `/api/integrations/<id>/...` de antes — Guias, Landing, Termos, Planos, Tema, Meta, Pagamentos, tokens da API do
-    CRM, Perfix e Engramind) e `registry/client.tsx` (editores em abas do CRM, axios do projeto, Pusher, abas no caminho
-    pelo `useUrlTab` e a página 404 genérica no `slots.notFound`);
+  - **Módulos da biblioteca (ZC-71 v3, selo "Biblioteca")**: Autenticação (`/auth`), Perfix (`/perfix`), Exa.ai (`/exa`),
+    Cotação do dólar (`/fx-ptax`), Preço de modelos (`/models-dev`), Engramind (`/engramind`), Tema (`/tema`), Termos e
+    privacidade (`/termos`) e Pagamentos (`/pagamentos`). Definição, campos, teste, rotas próprias, cliente do serviço
+    externo, cards e editor são do módulo; o CRM injeta só a regra dele (`MODULE_INTEGRATION_IDS` no catálogo, um
+    `case` por módulo em `registry/server.ts` e os clientes em `registry/client.tsx`). Ids, chaves de campo, coleções e
+    caminhos `/api/integrations/<id>/...` não mudaram. Injeções: `features/perfix/server/module.ts` (catálogo,
+    escopos, perfis globais e por empresa, perfil padrão com as regras de `signup-settings.ts`),
+    `features/platform-theme/services/module.ts` (documento `platform_theme`, S3, arquivos de marca e o aviso em
+    `private-platform-theme`), `features/legal/services/module.ts` (`legal_versions` e o aceite em
+    `users.aceiteTermos`), `features/billing/services/payments-module.ts` (`billing_gateway_states`,
+    `billing_events` e o efeito do evento nos planos por `processBillingEvent`),
+    `features/engramind/server/module.ts` (estado, passos da configuração automática dos três agentes, pendências,
+    saúde do contexto, quem lê a rede e os nomes legíveis), `FX_PTAX_MODULE_OPTIONS`/`MODELS_DEV_MODULE_OPTIONS` (os
+    models do CRM e o aviso `ai-billing-updated`) e o User-Agent `zaturno-crm` no Exa. As fachadas antigas
+    (`legal-service`, `platform-theme-service`, `lib/payments/resolve`, `ai-billing/server/fx`, `lib/ai/pricing/server`,
+    `lib/web-search/exa/client`) chamam o módulo depois de subir a central;
+  - `registry/server.ts` (adaptadores: os dos módulos e, nas integrações do CRM, testers e as rotas próprias de
+    `registry/routes.ts`, nos mesmos caminhos `/api/integrations/<id>/...` de antes — Guias, Landing, Planos, Meta e
+    tokens da API do CRM) e `registry/client.tsx` (editores em abas do CRM, clientes dos módulos com os textos do CRM,
+    axios do projeto, Pusher, abas no caminho pelo `useUrlTab`, a página 404 genérica no `slots.notFound`, os destaques
+    dos guias registrados no `slots.targetProps` e o `Markdown` do CRM no `slots.renderMarkdown`);
   - `src/lib/integrations/runtime.ts` (`createIntegrationsServer`): banco, cofre do CRM (`secretBox`, a mesma
     `INTEGRATIONS_ENCRYPTION_KEY` — nada foi recifrado), auditoria (`recordAudit`), Pino, Pusher e a autorização pelo
     Perfix (`src/lib/integrations/authorize.ts`).
@@ -148,10 +165,10 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   eles, o provider nem é montado). **Duração da sessão** (`sessionMaxAgeDays`, 1–36500, padrão 7300) e
   **Renovação da sessão** (`sessionUpdateAgeDays`, 1–365, padrão 30 — limitada à duração): o padrão é a
   sessão "persistente" do dndicas.
-- **Métodos de entrada (ZC-71, como no Ciliar)**: card `AuthMethodsCard` com "E-mail e senha" e "Google" liga/desliga
+- **Métodos de entrada (ZC-71, como no Ciliar)**: card do módulo `/auth` com "E-mail e senha" e "Google" liga/desliga
   (`emailPasswordEnabled`, `googleEnabled`, ligados por padrão; Google "Não configurado" sem Client ID + secret).
   Ao menos um fica ligado: sem o Google utilizável, e-mail e senha não desligam (`effectiveSignInMethods`,
-  `src/features/auth/services/sign-in-methods.ts`, lido pelo Auth.js e pela tela de entrada).
+  `effectiveSignInMethods` do módulo `/auth`, lido pelo Auth.js e pela tela de entrada).
 - **Google (ZC-71)**: sempre pede a conta (`prompt: select_account`); só entra com e-mail verificado
   (`email_verified`) e vincula pelo `sub`.
 - **Revogação (ZC-71)**: a sessão carrega a `sessionVersion` do perfil; sair incrementa a versão e derruba todas as
@@ -170,7 +187,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   versão é mudança do projeto (texto de ajuda), não da tela.
 - Teste de conexão: catálogo e escopos carregados. Ferramenta MCP `perfix_status` (leitura). Trocar o perfil padrão
   concede acesso a toda conta nova e por isso não tem ferramenta.
-- **Card "Cadastro de novos usuários"** (`src/features/perfix/components/SignupSettingsCard`,
+- **Card "Cadastro de novos usuários"** (card do módulo `/perfix`,
   `GET/PATCH /api/integrations/perfix/settings`, permissão `integrations.perfix.view`/`.edit`,
   coleção `auth_settings`, documento `global` com versão otimista e auditoria `ConfiguracaoCadastro`):
   o **perfil padrão** de quem se cadastra em `/sign-up` ou entra pela primeira vez com o Google. Opções:
@@ -214,7 +231,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 > enviado nunca apareceria; `src/app/icon.svg` foi removido como pedido.
 
 - Integração só de configuração (ZC-3), global, em `/administracao/integracoes/tema`, com o card próprio
-  `components/tema/ThemeSettingsCard` (sem campos públicos nem segredos no catálogo). Permissões
+  o card do módulo `/tema` (sem campos públicos nem segredos no catálogo). Permissões
   `integrations.tema.view` e `integrations.tema.edit` (sensível), sem `explore` (`exploreKey` é opcional no
   catálogo: sem ela, ninguém explora). Administrador pelo coringa.
 - **Cor primária** (`ThemeColorForm`): seletor + hexadecimal (`#RRGGBB`, mesmo schema Zod da API,
@@ -307,7 +324,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 - Integração global em `/administracao/integracoes/pagamentos`: **Gateway** (`abacatepay` | `nenhum`) e **Modo**
   (`teste` | `producao`) públicos; segredos `apiKeyTeste` e `apiKeyProducao` (cada um obrigatório só no seu modo, por
   `SecretFieldDef.requiredWhen`, conferido pelo PATCH genérico) e os segredos `managed` do webhook por modo.
-- Card `components/pagamentos/PaymentsSettingsCard`: registro do webhook (segredo gerado pelo Zaturno), permissões da
+- Card do módulo `/pagamentos`: registro do webhook (segredo gerado pelo Zaturno), permissões da
   chave e eventos recebidos com "Reprocessar". Rotas próprias em subcaminho (`/api/integrations/pagamentos/status`,
   `/webhook-register`, `/events`, `/events/{id}/reprocess`). Teste de conexão pela rota genérica.
 - Permissões `integrations.pagamentos.view` e `.edit` (sensível); sem `explore`. Segredo gravado pelo servidor via
@@ -322,7 +339,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 > página de apresentação**. Permissões `integrations.termos.view` + `.edit`.
 
 - Integração só de configuração, global, em `/administracao/integracoes/termos`, card próprio
-  `components/termos/LegalTermsCard` (sem campos no catálogo, sem `explore`). `edit` sensível.
+  o card do módulo `/termos` (sem campos no catálogo, sem `explore`). `edit` sensível.
 - **Dados**: `legal_versions` (`versao` única e imutável, `termosDeUso`, `politicaPrivacidade` em Markdown até 100 mil
   caracteres, `notas` até 500, `publicadoPor`, `publicadoEm`). A vigente é a maior versão.
 - **Card**: rascunho a partir da vigente com os dois textos em `MarkdownField` (Escrever/Visualizar, barra de
@@ -761,7 +778,7 @@ cortado e interruptor/editar/excluir descem para uma linha própria.
 ### Exa.ai (motor de busca do Agente Garimpeiro, ZC-50)
 
 Integração `exa` com o segredo `apiKey` (cifrado), teste de conexão (busca mínima) e logs. Consumida só por
-`src/lib/web-search/exa/`, atrás do contrato neutro `src/lib/web-search`. Card "Uso" (`ExaUsageCard`, ZC-71): onde o
+o cliente do módulo `/exa` (`src/lib/web-search/exa/client.ts` só traduz para o contrato neutro `src/lib/web-search`). Card "Onde é usado" (módulo `/exa`, ZC-71): onde o
 motor é usado (Agente Garimpeiro, motor padrão de `SEARCH_ENGINES`).
 
 ### Custos de IA: PTAX, models.dev e rotinas (ZC-63, portado do Opex OPE-203)
@@ -934,9 +951,9 @@ A página `/administracao/integracoes/storage_s3` usa abas (`StorageEditorForm` 
 | `GET /api/docs` | pública | Swagger UI da API do CRM |
 | `GET/POST /api/routines/scheduler-tick` | Bearer `CRON_SECRET` ou cron secret | Tick do agendador (Vercel Cron) |
 | `GET/POST /api/routines/campaign-dispatch-tick` | Bearer `CRON_SECRET` ou cron secret | Ciclo do motor de disparo de campanhas (Vercel Cron; no Docker, `setInterval` de 5 s) |
-| `GET /api/engramind/connection` | `integrations.engramind.view` | Estado do Engramind (configuração automática, saúde do contexto, pendências; sem segredos) |
-| `POST /api/engramind/connection/bootstrap` | `integrations.engramind.edit` | Executa/repete a configuração automática |
-| `POST /api/engramind/pending-writes` · `DELETE …/{id}` | `integrations.engramind.edit` | Entregar agora / descartar uma pendência |
+| `GET /api/integrations/engramind/connection` | `integrations.engramind.view` | Estado do Engramind (configuração automática, saúde do contexto, pendências; sem segredos) |
+| `POST /api/integrations/engramind/connection/bootstrap` | `integrations.engramind.edit` | Executa/repete a configuração automática |
+| `POST /api/integrations/engramind/pending-writes` · `DELETE …/{id}` | `integrations.engramind.edit` | Entregar agora / descartar uma pendência |
 | `POST /api/engramind/webhook` | pública (assinatura HMAC) | Eventos do Engramind |
 | `GET /api/storage/usage?from&to` | `integrations.storage_s3.view` | Consumo do storage no período (total, por recurso, por empresa); 400 período inválido |
 | `GET /api/storage/occupancy` | `integrations.storage_s3.view` | Espaço ocupado agora (listagem do bucket); 502 storage indisponível |

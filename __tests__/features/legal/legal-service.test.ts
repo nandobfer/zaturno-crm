@@ -30,7 +30,14 @@ vi.mock('@/lib/db/models/User', () => ({
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/lib/pusher/channels', () => ({ publishToChannels: mocks.publish }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn() }) }))
+// ZC-71: o serviço roda pelo módulo `@nandobfer/integracoes/termos`; a central fica em memória com as injeções do CRM.
+vi.mock('@/lib/integrations/runtime', () => ({}))
 
+import type { IntegrationDefinition } from '@nandobfer/integracoes'
+import { createTestRuntime } from '@nandobfer/integracoes/testing'
+import { termosServer } from '@nandobfer/integracoes/termos/server'
+import { INTEGRATIONS } from '@/lib/integrations/catalog'
+import { TERMOS_MODULE_OPTIONS } from '@/features/legal/services/module'
 import { acceptLegal, getMyLegal, publishLegalVersion } from '@/features/legal/services/legal-service'
 import { currentLegalVersion, resetLegalVersionCache } from '@/lib/auth/terms'
 
@@ -41,7 +48,20 @@ const input = { termosDeUso: 'T novo', politicaPrivacidade: 'P novo', notas: 'mu
 
 beforeEach(() => {
   vi.clearAllMocks()
+  createTestRuntime({
+    integrations: INTEGRATIONS as unknown as IntegrationDefinition[],
+    adapters: [termosServer(TERMOS_MODULE_OPTIONS)],
+    overrides: {
+      audit: async (entry) => void mocks.recordAudit(entry),
+      realtime: { trigger: async (channels: string | string[], event: string, payload: unknown) => void mocks.publish(Array.isArray(channels) ? channels : [channels], event, payload) },
+    },
+  })
   mocks.latest.mockResolvedValue(record(1))
+  // A vigente é a primeira da lista (maior versão), como no `legalStore`.
+  mocks.list.mockImplementation(async () => {
+    const latest = await mocks.latest()
+    return latest ? [latest] : []
+  })
   mocks.users.mockResolvedValue([{ _id: PUBLISHER, nome: 'Ana' }])
   mocks.create.mockResolvedValue([{}])
   mocks.updateUser.mockResolvedValue({ matchedCount: 1 })

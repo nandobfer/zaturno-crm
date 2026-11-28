@@ -18,7 +18,8 @@ export const perfixTools: McpToolDef[] = [
         input: z.object({}),
         execute: async (_input, { auth }) => {
             if (!auth.can("integrations.perfix.view")) throw new McpToolError("Acesso restrito: permissão insuficiente", "FORBIDDEN", 403)
-            const [{ getPerfixOverview }, { getPerfixVersion }] = await Promise.all([import("@/features/perfix/server/status"), import("@/features/perfix/server/version-check")])
+            await import("@/lib/integrations/runtime")
+            const { getPerfixOverview, getPerfixVersion } = await import("@nandobfer/integracoes/perfix/server")
             const [overview, versao] = await Promise.all([getPerfixOverview(), getPerfixVersion()])
             return { versao, permissoes: overview.permissoes, escopos: overview.escopos, perfisGlobais: overview.perfisGlobais }
         },

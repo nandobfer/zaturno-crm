@@ -6,3 +6,6 @@ export const PERFIX_TABS = [
 ] as const
 
 export type PerfixTab = (typeof PERFIX_TABS)[number]["id"]
+
+/** Identidade nas consultas à API pública do GitHub (versão nova do Perfix). */
+export const PERFIX_USER_AGENT = "zaturno-crm"

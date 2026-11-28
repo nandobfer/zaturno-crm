@@ -18,6 +18,15 @@ import { cronsIntegration } from "@nandobfer/integracoes/crons"
 import { pusherIntegration } from "@nandobfer/integracoes/pusher"
 import { smtpIntegration } from "@nandobfer/integracoes/smtp"
 import { storageS3Integration } from "@nandobfer/integracoes/storage-s3"
+import { authIntegration } from "@nandobfer/integracoes/auth"
+import { engramindIntegration } from "@nandobfer/integracoes/engramind"
+import { exaIntegration } from "@nandobfer/integracoes/exa"
+import { fxPtaxIntegration } from "@nandobfer/integracoes/fx-ptax"
+import { modelsDevIntegration } from "@nandobfer/integracoes/models-dev"
+import { pagamentosIntegration } from "@nandobfer/integracoes/pagamentos"
+import { perfixIntegration } from "@nandobfer/integracoes/perfix"
+import { temaIntegration } from "@nandobfer/integracoes/tema"
+import { termosIntegration } from "@nandobfer/integracoes/termos"
 import type { PermissionKey } from "@/lib/permissions/catalog"
 import { PUBLIC_API_SPEC_PATH } from "@/lib/public-api/paths"
 import { GARIMPEIRO_JOB_ID } from "@/features/garimpeiro/constants"
@@ -85,6 +94,11 @@ export const INTEGRATION_IDS = [
 
 export type IntegrationId = (typeof INTEGRATION_IDS)[number]
 
+/** Integrações que vêm de um módulo da biblioteca (campos, teste, rotas e telas do módulo; ZC-71). */
+export const MODULE_INTEGRATION_IDS = ["auth", "perfix", "exa", "fx_ptax", "models_dev", "tema", "termos", "pagamentos", "engramind"] as const satisfies readonly IntegrationId[]
+export type ModuleIntegrationId = (typeof MODULE_INTEGRATION_IDS)[number]
+export const isModuleIntegrationId = (id: IntegrationId): id is ModuleIntegrationId => (MODULE_INTEGRATION_IDS as readonly string[]).includes(id)
+
 /** Chaves do Perfix de uma integração: ver e editar sempre; explorar só quando há API para documentar. */
 export interface IntegrationPermissionKeys {
     readonly view: PermissionKey
@@ -130,6 +144,13 @@ export const WHATSAPP_WEB_HISTORY_JOB_ID = "whatsapp-web-historico"
 export const FX_PTAX_JOB_ID = "fx-ptax-daily"
 /** ZC-63: grava o uso total diário das assinaturas de IA (OpenCode Go, Command Code), base do rateio da mensalidade. */
 export const AI_SUBSCRIPTION_DAYS_JOB_ID = "ai-subscription-days"
+
+/** Tokens dos agentes do CRM no Engramind, gravados só pela configuração automática. */
+export const ENGRAMIND_AGENT_TOKEN_FIELDS = [
+    { key: "agentToken", label: "Token do Agente Atendente" },
+    { key: "assistantAgentToken", label: "Token do Agente Assistente" },
+    { key: "garimpeiroAgentToken", label: "Token do Agente Garimpeiro" },
+] as const
 
 // Custos de IA (ZC-63): fontes públicas, sem credencial.
 export const FX_PTAX_DEFAULT_URL = "https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata"
@@ -325,9 +346,8 @@ export const PUSHER_MODE_OPTIONS = [
 // Autenticação
 // ---------------------------------------------------------------------------
 
-/** Sessão "persistente" do dndicas: 20 anos, renovada a cada 30 dias. */
-export const AUTH_SESSION_MAX_AGE_DAYS_DEFAULT = 7300
-export const AUTH_SESSION_UPDATE_AGE_DAYS_DEFAULT = 30
+/** Sessão "persistente" do dndicas: 20 anos, renovada a cada 30 dias (padrões do módulo `/auth`). */
+export { AUTH_SESSION_MAX_AGE_DAYS_DEFAULT, AUTH_SESSION_UPDATE_AGE_DAYS_DEFAULT } from "@nandobfer/integracoes/auth"
 
 // ---------------------------------------------------------------------------
 // Meta (WhatsApp Cloud API)
@@ -347,90 +367,29 @@ export const META_INBOUND_MEDIA_MODE_OPTIONS = [
 // ---------------------------------------------------------------------------
 
 export type PaymentsGatewayChoice = "abacatepay" | "nenhum"
-
-export const PAYMENTS_GATEWAY_OPTIONS = [
-    { value: "abacatepay", label: "AbacatePay" },
-    { value: "nenhum", label: "Nenhum" },
-] as const satisfies readonly FieldOption[]
-
 export type PaymentsModeChoice = "teste" | "producao"
-
-export const PAYMENTS_MODE_OPTIONS = [
-    { value: "teste", label: "Modo Teste" },
-    { value: "producao", label: "Produção" },
-] as const satisfies readonly FieldOption[]
-
-/** Permissões que a chave de API do AbacatePay precisa ter (as de criação não dá para testar sem efeito). */
-const PAYMENTS_KEY_PERMISSIONS_TEXT =
-    "Permissões da chave: STORE:READ, PRODUCT:CREATE, PRODUCT:READ, PRODUCT:DELETE, CUSTOMER:CREATE, SUBSCRIPTION:CREATE, SUBSCRIPTION:READ, SUBSCRIPTION:DELETE, WEBHOOK:CREATE, WEBHOOK:READ e WEBHOOK:DELETE."
+/** Opções do gateway e do modo (as do módulo `/pagamentos`). */
+export { PAYMENTS_GATEWAY_OPTIONS, PAYMENTS_MODE_OPTIONS } from "@nandobfer/integracoes/pagamentos"
 
 // ---------------------------------------------------------------------------
 // O catálogo
 // ---------------------------------------------------------------------------
 
-const CRM_INTEGRATIONS: readonly IntegrationDef[] = [
+/**
+ * Entrada de uma integração que vem de um módulo da biblioteca: só o id, as permissões e os textos próprios do CRM
+ * (os campos, o teste, as rotas e as telas são do módulo).
+ */
+type ModuleEntry = Pick<IntegrationDef, "id" | "permissions"> & Partial<Omit<IntegrationDef, "id" | "permissions">>
+
+const CRM_INTEGRATIONS: readonly (IntegrationDef | ModuleEntry)[] = [
     {
         id: "auth",
-        name: "Autenticação",
-        description: "Métodos de entrada (e-mail e senha, conta Google), credenciais OAuth do Google e duração da sessão",
         permissions: { view: "integrations.auth.view", edit: "integrations.auth.edit", explore: "integrations.auth.explore" },
-        streamsDebugOverPusher: true,
-        publicFields: [
-            {
-                key: "emailPasswordEnabled",
-                label: "Entrar com e-mail e senha",
-                description: "Desligado, a tela de entrada esconde o formulário e o servidor recusa o login por senha. Ao menos um método fica ligado",
-                kind: "boolean",
-                defaultValue: true,
-            },
-            {
-                key: "googleEnabled",
-                label: "Entrar com Google",
-                description: "Ligado e com as credenciais preenchidas, a tela de entrada mostra \"Entrar com Google\"",
-                kind: "boolean",
-                defaultValue: true,
-            },
-            {
-                key: "clientId",
-                label: "Client ID",
-                description: "ID do cliente OAuth 2.0 (console.cloud.google.com › APIs e serviços › Credenciais). Vazio esconde o \"Entrar com Google\"",
-                kind: "text",
-                env: ["GOOGLE_CLIENT_ID"],
-            },
-            {
-                key: "sessionMaxAgeDays",
-                label: "Duração da sessão",
-                description: "Por quanto tempo a pessoa continua logada sem entrar de novo",
-                kind: "number",
-                unit: "dias",
-                defaultValue: AUTH_SESSION_MAX_AGE_DAYS_DEFAULT,
-                min: 1,
-                max: 36500,
-                required: true,
-            },
-            {
-                key: "sessionUpdateAgeDays",
-                label: "Renovação da sessão",
-                description: "De quanto em quanto tempo a sessão em uso é renovada",
-                kind: "number",
-                unit: "dias",
-                defaultValue: AUTH_SESSION_UPDATE_AGE_DAYS_DEFAULT,
-                min: 1,
-                max: 365,
-                required: true,
-            },
-        ],
-        secretFields: [{ key: "clientSecret", label: "Client secret", env: ["GOOGLE_CLIENT_SECRET"] }],
     },
     {
         // ZC-71: biblioteca de permissões (versão, perfis e escopos) e o perfil padrão dos novos usuários (`auth_settings`).
         id: "perfix",
-        name: "Perfix",
-        description: "Permissões: versão da biblioteca, perfis, escopos e o perfil padrão dos novos usuários",
         permissions: { view: "integrations.perfix.view", edit: "integrations.perfix.edit" },
-        streamsDebugOverPusher: true,
-        publicFields: [],
-        secretFields: [],
     },
     {
         id: "pusher",
@@ -581,33 +540,20 @@ const CRM_INTEGRATIONS: readonly IntegrationDef[] = [
     },
     {
         id: "exa",
-        name: "Exa.ai",
         description: "Motor de busca na web do Agente Garimpeiro (prospecção de empresas)",
         permissions: { view: "integrations.exa.view", edit: "integrations.exa.edit" },
-        streamsDebugOverPusher: true,
-        publicFields: [],
-        secretFields: [{ key: "apiKey", label: "API key", description: "Chave do Exa.ai (dashboard.exa.ai › API Keys)", env: ["EXA_API_KEY"], required: true }],
     },
     {
         // ZC-63: cotação do dólar para os custos de IA em R$ (API Olinda do Banco Central, pública, sem credencial).
         // Dado da área de IA: as permissões são as da integração Inteligência artificial.
         id: "fx_ptax",
-        name: "Cotação do dólar (PTAX)",
         description: "PTAX de venda do Banco Central, gravada por dia, para os custos de IA em R$",
         permissions: { view: "integrations.ai.view", edit: "integrations.ai.edit", explore: "integrations.ai.explore" },
-        streamsDebugOverPusher: true,
-        publicFields: [{ key: "baseUrl", label: "URL do serviço PTAX", description: "Serviço OData do Banco Central (Olinda)", kind: "url", defaultValue: FX_PTAX_DEFAULT_URL, placeholder: FX_PTAX_DEFAULT_URL, required: true }],
-        secretFields: [],
     },
     {
         // ZC-63: preços de tabela de Anthropic, OpenAI e Gemini (público, sem credencial). Permissões da IA.
         id: "models_dev",
-        name: "Preços de modelos (models.dev)",
-        description: "Catálogo público de preços por modelo (Anthropic, OpenAI, Gemini) para o custo de tabela",
         permissions: { view: "integrations.ai.view", edit: "integrations.ai.edit", explore: "integrations.ai.explore" },
-        streamsDebugOverPusher: true,
-        publicFields: [{ key: "apiUrl", label: "URL do catálogo", description: "JSON com os modelos e os preços por 1M de tokens", kind: "url", defaultValue: MODELS_DEV_DEFAULT_CATALOG_URL, placeholder: MODELS_DEV_DEFAULT_CATALOG_URL, required: true }],
-        secretFields: [],
     },
     {
         id: "ai",
@@ -731,37 +677,13 @@ const CRM_INTEGRATIONS: readonly IntegrationDef[] = [
     },
     {
         id: "engramind",
-        name: "Engramind",
         description: "Rede de memórias do Agente Atendente (canais global, por empresa e por contato)",
         permissions: { view: "integrations.engramind.view", edit: "integrations.engramind.edit", explore: "integrations.engramind.explore" },
-        streamsDebugOverPusher: true,
-        publicFields: [
-            { key: "baseUrl", label: "URL base", description: "Endereço do serviço Engramind", kind: "url", env: ["ENGRAMIND_BASE_URL"], placeholder: "https://engramind.exemplo.com", required: true },
-            {
-                key: "publicAppUrl",
-                label: "URL pública do CRM",
-                description: "Origem usada no webhook (/api/engramind/webhook). Vazio usa NEXT_PUBLIC_APP_URL",
-                kind: "url",
-                urlOriginOnly: true,
-                placeholder: "https://crm.exemplo.com",
-            },
-        ],
-        secretFields: [
-            { key: "appToken", label: "Token do app", description: "Token kind: app do app zaturno, emitido no Opex", env: ["ENGRAMIND_APP_TOKEN"], required: true },
-            { key: "webhookSecret", label: "Segredo do webhook", description: "Gravado pela configuração automática", managed: true },
-            { key: "agentToken", label: "Token do Agente Atendente", description: "Gravado pela configuração automática", managed: true },
-            { key: "assistantAgentToken", label: "Token do Agente Assistente", description: "Gravado pela configuração automática", managed: true },
-            { key: "garimpeiroAgentToken", label: "Token do Agente Garimpeiro", description: "Gravado pela configuração automática", managed: true },
-        ],
     },
     {
         id: "tema",
-        name: "Tema",
         description: "Cor e marca da plataforma (login, hub e administração)",
         permissions: { view: "integrations.tema.view", edit: "integrations.tema.edit" },
-        streamsDebugOverPusher: true,
-        publicFields: [],
-        secretFields: [],
     },
     {
         id: "meta",
@@ -855,14 +777,8 @@ const CRM_INTEGRATIONS: readonly IntegrationDef[] = [
         secretFields: [],
     },
     {
-        // Termos de uso e política de privacidade versionados (ZC-9): `legal_versions`, rotas `/api/integrations/termos/versions`.
         id: "termos",
-        name: "Termos e privacidade",
-        description: "Termos de uso e política de privacidade, com versões e aceite obrigatório",
         permissions: { view: "integrations.termos.view", edit: "integrations.termos.edit" },
-        streamsDebugOverPusher: true,
-        publicFields: [],
-        secretFields: [],
     },
     {
         // Página de apresentação versionada (ZC-14): `landing_versions`, rotas `/api/integrations/landing/versions`.
@@ -908,52 +824,11 @@ const CRM_INTEGRATIONS: readonly IntegrationDef[] = [
         secretFields: [],
     },
     {
-        // Cobrança da assinatura dos planos e das vagas adicionais (ZC-23). Gateway atrás do contrato
-        // `src/lib/payments`; webhook registrado pelo card próprio (`/api/integrations/pagamentos/*`).
+        // Cobrança da assinatura dos planos e das vagas adicionais (ZC-23). Gateway atrás do contrato do módulo
+        // `@nandobfer/integracoes/pagamentos`; webhook registrado pelo card próprio (`/api/integrations/pagamentos/*`).
         id: "pagamentos",
-        name: "Pagamentos",
         description: "Cobra a assinatura dos planos e as vagas adicionais pelo gateway escolhido",
         permissions: { view: "integrations.pagamentos.view", edit: "integrations.pagamentos.edit" },
-        streamsDebugOverPusher: true,
-        publicFields: [
-            {
-                key: "gateway",
-                label: "Gateway",
-                description: "Com \"Nenhum\", os botões de assinar, contratar vagas, cancelar e gerenciar pagamento somem.",
-                kind: "segmented",
-                options: PAYMENTS_GATEWAY_OPTIONS,
-                defaultValue: "abacatepay",
-                required: true,
-            },
-            {
-                key: "modo",
-                label: "Modo",
-                description:
-                    "Modo Teste e Produção usam chaves, produtos, clientes e webhooks separados. Cada modo usa a própria chave, e as duas ficam guardadas.",
-                kind: "segmented",
-                options: PAYMENTS_MODE_OPTIONS,
-                defaultValue: "teste",
-                required: true,
-            },
-        ],
-        secretFields: [
-            {
-                key: "apiKeyTeste",
-                label: "Chave de API do Modo Teste",
-                description: `Chave da API v2 que começa com abc_dev_. Obrigatória no Modo Teste. ${PAYMENTS_KEY_PERMISSIONS_TEXT}`,
-                requiredWhen: { field: "modo", equals: "teste" },
-            },
-            {
-                key: "apiKeyProducao",
-                label: "Chave de API de produção",
-                description: `Chave da API v2 que começa com abc_prod_. Obrigatória em Produção. ${PAYMENTS_KEY_PERMISSIONS_TEXT}`,
-                requiredWhen: { field: "modo", equals: "producao" },
-            },
-            { key: "webhookSecretTeste", label: "Segredo do webhook (Modo Teste)", description: "Gerado pelo Zaturno ao registrar o webhook", managed: true },
-            { key: "webhookSecretAnteriorTeste", label: "Segredo anterior do webhook (Modo Teste)", managed: true },
-            { key: "webhookSecretProducao", label: "Segredo do webhook (Produção)", description: "Gerado pelo Zaturno ao registrar o webhook", managed: true },
-            { key: "webhookSecretAnteriorProducao", label: "Segredo anterior do webhook (Produção)", managed: true },
-        ],
     },
 ]
 
@@ -962,9 +837,38 @@ const CRM_INTEGRATIONS: readonly IntegrationDef[] = [
  * campos são os mesmos), com os textos, as permissões e as variáveis de ambiente legadas do CRM. As rotinas do
  * CRM entram como declarações da integração Crons, na ordem de `DEFAULT_CRON_JOBS`.
  */
-function fromLibrary(def: IntegrationDef): IntegrationDef {
+function fromLibrary(def: IntegrationDef | ModuleEntry): IntegrationDef {
     const { id, ...overrides } = def
+    const fromModule = (definition: IntegrationDefinition) => ({ ...definition, id }) as IntegrationDef
     switch (id) {
+        case "auth":
+            return fromModule(authIntegration(overrides))
+        case "perfix":
+            return fromModule(perfixIntegration(overrides))
+        case "exa":
+            return fromModule(exaIntegration(overrides))
+        case "fx_ptax":
+            return fromModule(fxPtaxIntegration(overrides))
+        case "models_dev":
+            return fromModule(modelsDevIntegration(overrides))
+        case "tema":
+            return fromModule(temaIntegration(overrides))
+        case "termos":
+            return fromModule(termosIntegration(overrides))
+        case "pagamentos":
+            return fromModule(pagamentosIntegration(overrides))
+        case "engramind":
+            return fromModule(
+                engramindIntegration({
+                    ...overrides,
+                    agentTokens: ENGRAMIND_AGENT_TOKEN_FIELDS,
+                    fieldEnv: { baseUrl: ["ENGRAMIND_BASE_URL"], appToken: ["ENGRAMIND_APP_TOKEN"] },
+                    fieldTexts: {
+                        publicAppUrl: { label: "URL pública do CRM", description: "Origem usada no webhook (/api/engramind/webhook). Vazio usa NEXT_PUBLIC_APP_URL", placeholder: "https://crm.exemplo.com" },
+                        appToken: { description: "Token kind: app do app zaturno, emitido no Opex" },
+                    },
+                }),
+            )
         case "pusher":
             return { ...pusherIntegration(overrides), id } as IntegrationDef
         case "smtp":
@@ -974,7 +878,7 @@ function fromLibrary(def: IntegrationDef): IntegrationDef {
         case "crons":
             return { ...cronsIntegration({ ...overrides, jobs: DEFAULT_CRON_JOBS.map((job) => ({ job })) }), id } as IntegrationDef
         default:
-            return def
+            return def as IntegrationDef
     }
 }
 

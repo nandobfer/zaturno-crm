@@ -3,6 +3,22 @@ import { cronsServer } from "@nandobfer/integracoes/crons/server"
 import { pusherServer } from "@nandobfer/integracoes/pusher/server"
 import { smtpServer } from "@nandobfer/integracoes/smtp/server"
 import { storageS3Server } from "@nandobfer/integracoes/storage-s3/server"
+import { authServer } from "@nandobfer/integracoes/auth/server"
+import { engramindServer } from "@nandobfer/integracoes/engramind/server"
+import { exaServer } from "@nandobfer/integracoes/exa/server"
+import { fxPtaxServer } from "@nandobfer/integracoes/fx-ptax/server"
+import { modelsDevServer } from "@nandobfer/integracoes/models-dev/server"
+import { pagamentosServer } from "@nandobfer/integracoes/pagamentos/server"
+import { perfixServer } from "@nandobfer/integracoes/perfix/server"
+import { temaServer } from "@nandobfer/integracoes/tema/server"
+import { termosServer } from "@nandobfer/integracoes/termos/server"
+import { MODELS_DEV_MODULE_OPTIONS } from "@/lib/ai/pricing/server"
+import { FX_PTAX_MODULE_OPTIONS } from "@/features/ai-billing/server/fx"
+import { PAGAMENTOS_MODULE_OPTIONS } from "@/features/billing/services/payments-module"
+import { ENGRAMIND_MODULE_OPTIONS } from "@/features/engramind/server/module"
+import { TERMOS_MODULE_OPTIONS } from "@/features/legal/services/module"
+import { PERFIX_MODULE_OPTIONS } from "@/features/perfix/server/module"
+import { TEMA_MODULE_OPTIONS } from "@/features/platform-theme/services/module"
 import {
     AI_SUBSCRIPTION_DAYS_JOB_ID,
     ALERTS_JOB_ID,
@@ -22,6 +38,7 @@ import {
     SALES_AGENT_KNOWLEDGE_JOB_ID,
     VISITS_JOB_ID,
     WHATSAPP_WEB_HISTORY_JOB_ID,
+    isModuleIntegrationId,
     type IntegrationId,
 } from "@/lib/integrations/catalog"
 import { INTEGRATION_TESTERS } from "../testers/testers"
@@ -70,7 +87,32 @@ export const CRM_SCHEDULER_TICK_HOOKS = [
     },
 ] as const
 
+/** Identidade do CRM nas chamadas dos módulos a serviços externos. */
+const CRM_USER_AGENT = "zaturno-crm"
+
 function adapterFor(id: IntegrationId): IntegrationServerAdapter {
+    if (isModuleIntegrationId(id)) {
+        switch (id) {
+            case "auth":
+                return authServer()
+            case "exa":
+                return exaServer({ userAgent: CRM_USER_AGENT })
+            case "fx_ptax":
+                return fxPtaxServer(FX_PTAX_MODULE_OPTIONS)
+            case "models_dev":
+                return modelsDevServer(MODELS_DEV_MODULE_OPTIONS)
+            case "perfix":
+                return perfixServer(PERFIX_MODULE_OPTIONS)
+            case "termos":
+                return termosServer(TERMOS_MODULE_OPTIONS)
+            case "tema":
+                return temaServer(TEMA_MODULE_OPTIONS)
+            case "pagamentos":
+                return pagamentosServer(PAGAMENTOS_MODULE_OPTIONS)
+            case "engramind":
+                return engramindServer(ENGRAMIND_MODULE_OPTIONS)
+        }
+    }
     const extension = { tester: INTEGRATION_TESTERS[id], routes: INTEGRATION_ROUTES[id] ?? [] }
     switch (id) {
         case "pusher":

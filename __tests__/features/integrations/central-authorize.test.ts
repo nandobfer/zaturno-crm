@@ -30,10 +30,10 @@ vi.mock('@nandobfer/integracoes/mongoose', async () => {
   return { mongoosePersistence: () => memoryPersistence() }
 })
 
-// Rótulos da aba Memórias do Engramind: a regra de acesso é a real; a leitura no Engramind é simulada.
+// Rótulos da aba Memórias do Engramind: a regra de acesso é a real; os nomes do banco são simulados.
 vi.mock('@/features/engramind/server/app-universe', async (original) => ({
   ...(await original<typeof import('@/features/engramind/server/app-universe')>()),
-  appUniverseLabels: mocks.labels,
+  labelsForChannels: mocks.labels,
 }))
 
 import { GET, PATCH, POST } from '@/app/api/integrations/[[...path]]/route'
@@ -111,9 +111,16 @@ describe('aba Memórias do Engramind — rótulos da rede do app', () => {
   it('quem vê o Engramind, a IA e todas as empresas recebe os rótulos legíveis', async () => {
     as(['integrations.engramind.view', 'integrations.ai.view'])
     ;(mocks.auth as { companyAccess: string }).companyAccess = 'all'
+    // Conexão pelo ambiente; o Engramind (lista de canais do token de app) responde pelo `fetch`.
+    vi.stubEnv('ENGRAMIND_BASE_URL', 'https://engramind.test')
+    vi.stubEnv('ENGRAMIND_APP_TOKEN', 'eng.tk_app.x')
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ channels: [{ slug: 'zaturno/vendedor/global' }], next_cursor: null }), { headers: { 'content-type': 'application/json' } }))
+    vi.stubGlobal('fetch', fetchMock)
     mocks.labels.mockResolvedValue({ 'zaturno/vendedor/global': { prefix: 'Agente · ', title: 'Global', hint: '' } })
     const res = await call('GET', 'engramind/universo-rotulos')
+    vi.unstubAllGlobals()
     expect(res.status).toBe(200)
+    expect(mocks.labels).toHaveBeenCalledWith(['zaturno/vendedor/global'])
     expect((await res.json()).data['zaturno/vendedor/global'].title).toBe('Global')
   })
 

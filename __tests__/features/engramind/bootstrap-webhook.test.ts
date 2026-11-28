@@ -4,6 +4,7 @@ import { signWebhook } from '@engramind/client/server'
 const mocks = vi.hoisted(() => ({ writes: [] as Array<Record<string, string | null>>, publishCompanyEvent: vi.fn(), publishToChannels: vi.fn(), notify: vi.fn(), audit: vi.fn() }))
 
 vi.mock('@/lib/integrations/config', async () => (await import('../../helpers/engramind-env')).configMock)
+vi.mock('@/lib/integrations/runtime', () => ({}))
 vi.mock('@/features/engramind/server/models', async () => (await import('../../helpers/engramind-env')).modelsMock())
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/integrations/debug', () => ({ integrationDebug: () => ({ warn: vi.fn(), response: vi.fn() }) }))
@@ -33,13 +34,14 @@ import { getMemoryContext } from '@/features/engramind/server/memory-context'
 import { companyChannel } from '@/features/engramind/constants'
 import { handleWebhook } from '@/features/engramind/server/webhook'
 import { resetEnsuredChannelsForTests } from '@/features/engramind/server/channels'
-import { env, resetEngramindEnv } from '../../helpers/engramind-env'
+import { env, resetEngramindEnv, startEngramindModule } from '../../helpers/engramind-env'
 
 const A = 'aaaaaaaaaaaaaaaaaaaaaaaa'
 const CA = 'c1c1c1c1c1c1c1c1c1c1c1c1'
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks()
+  await startEngramindModule({ audit: mocks.audit, trigger: mocks.publishToChannels })
   mocks.writes = []
   resetEngramindEnv({ agent: false })
   resetEnsuredChannelsForTests()

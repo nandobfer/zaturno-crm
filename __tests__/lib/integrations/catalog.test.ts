@@ -166,6 +166,16 @@ describe('catálogo de integrações do CRM', () => {
     expect(getIntegrationDef('crons').publicFields.find((field) => field.key === 'jobs')?.kind).toBe('cron-jobs')
   })
 
+  it('ZC-71 v3: as nove integrações dos módulos aparecem como "Biblioteca", com os ids, as chaves e as permissões do CRM', () => {
+    const modules = ['auth', 'perfix', 'exa', 'fx_ptax', 'models_dev', 'tema', 'termos', 'pagamentos', 'engramind'] as const
+    for (const id of modules) expect(getIntegrationDef(id).source, id).toBe('library')
+    for (const id of ['ai', 'guides', 'landing', 'planos', 'meta', 'evolution', 'atendimento', 'cep', 'crm_api'] as const) expect(getIntegrationDef(id).source, id).not.toBe('library')
+    expect(getIntegrationDef('fx_ptax').permissions.view).toBe('integrations.ai.view')
+    expect(getIntegrationDef('exa').secretFields.map((field) => field.key)).toEqual(['apiKey'])
+    expect(getIntegrationDef('engramind').secretFields.map((field) => field.key)).toEqual(['appToken', 'webhookSecret', 'agentToken', 'assistantAgentToken', 'garimpeiroAgentToken'])
+    expect(getIntegrationDef('engramind').publicFields.find((field) => field.key === 'baseUrl')?.env).toEqual(['ENGRAMIND_BASE_URL'])
+  })
+
   it('nenhum cargo inicial além do Administrador recebe permissões de integração', () => {
     for (const role of BOOTSTRAP_ROLES.filter((r) => r.slug !== 'admin')) {
       expect(getBootstrapRolePermissions(role.slug).some((key) => key.startsWith('integrations.')), role.slug).toBe(false)

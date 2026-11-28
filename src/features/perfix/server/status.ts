@@ -96,19 +96,11 @@ export async function listCompanyRolesOverview(companyId: string): Promise<Perfi
     return rows.map((row, index) => toRoleDto({ ...row, posicao: index + 1 }))
 }
 
-/** Visão geral da integração: catálogo, escopos, perfis globais e as empresas do seletor. */
-export async function getPerfixOverview(): Promise<PerfixOverviewDto> {
+/** Empresas do seletor da aba Perfis (por nome). */
+export async function listPerfixCompanies(): Promise<PerfixCompanyOptionDto[]> {
     await dbConnect()
-    const [perfisGlobais, empresas] = await Promise.all([
-        listGlobalRolesOverview(),
-        Company.find({}, { nome: 1, slug: 1 }).sort({ nome: 1 }).lean() as unknown as Promise<Array<{ _id: unknown; nome: string; slug: string }>>,
-    ])
-    return {
-        permissoes: ALL_PERMISSION_KEYS.length,
-        escopos: perfixScopes(),
-        perfisGlobais,
-        empresas: empresas.map((item) => ({ id: String(item._id), nome: item.nome, slug: item.slug })),
-    }
+    const rows = (await Company.find({}, { nome: 1, slug: 1 }).sort({ nome: 1 }).lean()) as unknown as Array<{ _id: unknown; nome: string; slug: string }>
+    return rows.map((item) => ({ id: String(item._id), nome: item.nome, slug: item.slug }))
 }
 
 /** O Administrador (coringa) existe e está ativo? (teste de conexão) */

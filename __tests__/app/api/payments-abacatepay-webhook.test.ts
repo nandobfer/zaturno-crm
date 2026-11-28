@@ -19,23 +19,19 @@ vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.audit }))
 vi.mock('@/lib/pusher/channels', () => ({ publishToChannels: mocks.publish }))
 vi.mock('@/lib/db/models/BillingEvent', () => ({ get BillingEvent() { return mocks.events } }))
 vi.mock('@/lib/db/models/BillingGatewayState', () => ({ get BillingGatewayState() { return mocks.state }, gatewayStateId: (g: string, m: string) => `${g}:${m}` }))
-vi.mock('@/lib/integrations/config', () => ({ getIntegration: async () => ({ values: { webhookSecretTeste: SECRET } }) }))
 vi.mock('@/features/billing/services/event-processor', () => ({ processBillingEvent: mocks.process }))
-vi.mock('@/lib/payments/resolve', async () => {
-  const { abacatePayWebhookCodec } = await import('@/lib/payments/abacatepay')
-  return {
-    loadPaymentsSettings: async () => ({ gatewayId: 'abacatepay', modo: 'teste', apiKey: 'abc_dev_x', keyMatchesMode: true }),
-    webhookCodecOf: () => abacatePayWebhookCodec,
-    buildGateway: vi.fn(),
-    PAYMENTS_NOT_CONFIGURED: 'PAYMENTS_NOT_CONFIGURED',
-    PAYMENTS_NOT_CONFIGURED_MESSAGE: 'x',
-  }
-})
-vi.mock('@/lib/integrations/debug', () => ({ integrationDebug: () => ({ response: vi.fn(), warn: vi.fn() }) }))
+vi.mock('@/lib/db/models/Company', () => ({ Company: { find: () => ({ select: () => ({ lean: async () => [] }) }) } }))
+// ZC-71: a entrada do webhook é do módulo `@nandobfer/integracoes/pagamentos`, com os registros e o efeito do CRM.
+vi.mock('@/lib/integrations/runtime', () => ({}))
 
+import { pagamentosServer, reprocessBillingEvent, resetRejectionBufferForTests } from '@nandobfer/integracoes/pagamentos/server'
 import { POST } from '@/app/api/webhooks/payments/abacatepay/route'
-import { reprocessBillingEvent, resetRejectionBufferForTests } from '@/features/billing/services/webhook-intake'
-import { ABACATEPAY_WEBHOOK_PUBLIC_KEY } from '@/lib/payments/abacatepay/signature'
+import { PAGAMENTOS_MODULE_OPTIONS } from '@/features/billing/services/payments-module'
+import { startModuleRuntime } from '../../helpers/module-runtime'
+
+/** Chave pública do AbacatePay que assina o corpo das entregas (documentação do provedor). */
+const ABACATEPAY_WEBHOOK_PUBLIC_KEY =
+  't9dXRhHHo3yDEj5pVDYz0frf7q6bMKyMRmxxCPIPp3RCplBfXRxqlC6ZpiWmOqj4L63qEaeUOtrCI8P0VMUgo6iIga2ri9ogaHFs0WIIywSMg0q7RmBfybe1E5XJcfC4IW3alNqym0tXoAKkzvfEjZxV6bE0oG2zJrNNYmUCKZyV0KZ3JS8Votf9EAWWYdiDkMkpbMdPggfh1EqHlVkMiTady6jOR3hyzGEHrIz2Ret0xHKMbiqkr9HS1JhNHDX9'
 
 const payload = (id = 'log_1') =>
   JSON.stringify({
@@ -55,8 +51,14 @@ function request(body: string, opts: { secret?: string; signature?: string } = {
   })
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks()
+  await startModuleRuntime({
+    adapters: [pagamentosServer(PAGAMENTOS_MODULE_OPTIONS)],
+    values: { pagamentos: () => ({ gateway: 'abacatepay', modo: 'teste', apiKeyTeste: 'abc_dev_x', webhookSecretTeste: SECRET }) },
+    audit: mocks.audit,
+    trigger: mocks.publish,
+  })
   vi.useFakeTimers()
   vi.setSystemTime(new Date('2026-11-23T12:00:00Z'))
   resetRejectionBufferForTests()
@@ -128,9 +130,9 @@ describe('webhook do AbacatePay (ZC-23, §8.1)', () => {
     const id = mocks.events.docs[0]!._id as string
     mocks.events.docs[0]!.resultado = 'processando'
     mocks.events.docs[0]!.processandoDesde = new Date()
-    await expect(reprocessBillingEvent(id, { userId: 'u', authId: 'a' })).rejects.toMatchObject({ status: 409 })
+    await expect(reprocessBillingEvent(id, 'u')).rejects.toMatchObject({ status: 409 })
     mocks.events.docs[0]!.resultado = 'falha'
-    expect(await reprocessBillingEvent(id, { userId: 'u', authId: 'a' })).toEqual({ resultado: 'processado', motivo: null })
+    expect(await reprocessBillingEvent(id, 'u')).toEqual({ resultado: 'processado', motivo: null })
   })
 
   it('evento ignorado (empresa inexistente, outro modo…) responde 2xx; JSON inválido responde 400', async () => {

@@ -8,7 +8,7 @@ vi.mock('@/auth', () => ({ auth: mocks.auth }))
 
 import { DEFAULT_SESSION_DURATIONS, getAuthIntegrationSettings, isGoogleSignInEnabled } from '@/features/auth/services/auth-integration'
 import { getSessionAuthId } from '@/lib/auth/session'
-import { effectiveSignInMethods } from '@/features/auth/services/sign-in-methods'
+import { effectiveSignInMethods } from '@/features/auth/services/auth-integration'
 
 const DAY = 86400
 

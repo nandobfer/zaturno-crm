@@ -1,8 +1,7 @@
 import { after } from "next/server"
-import { createWebhookHandler, isConsumedEvent, type DedupeStore, type WebhookEvent } from "@engramind/client/server"
+import { isConsumedEvent, type DedupeStore, type WebhookEvent } from "@engramind/client/server"
 import { dbConnect } from "@/lib/db"
 import { parseAssistantChannel, parseMemoryChannel } from "../constants"
-import { engramindConnection } from "./client"
 import { EngramindWebhookEvent } from "./models"
 import { engramindLog, messageOf, publishEngramind } from "./shared"
 
@@ -89,13 +88,14 @@ export async function onWebhookEvent(event: WebhookEvent): Promise<void> {
     await publishEngramind({ type: event.type })
 }
 
-const handler = createWebhookHandler({
-    secret: async () => (await engramindConnection())?.webhookSecret ?? null,
-    dedupe: mongoDedupe,
-    onEvent: onWebhookEvent,
-    onError: (error) => engramindLog.warn({ err: messageOf(error) }, "[engramind] evento do webhook não processado"),
-})
+let handler: ((request: Request) => Promise<Response>) | null = null
 
-export function handleWebhook(request: Request): Promise<Response> {
+/** Assinatura e segredo pelo módulo `@nandobfer/integracoes/engramind` (ZC-71); o efeito de cada evento é do CRM. */
+export async function handleWebhook(request: Request): Promise<Response> {
+    if (!handler) {
+        await import("@/lib/integrations/runtime")
+        const { createEngramindWebhook } = await import("@nandobfer/integracoes/engramind/server")
+        handler = createEngramindWebhook({ dedupe: mongoDedupe, onEvent: onWebhookEvent })
+    }
     return handler(request)
 }

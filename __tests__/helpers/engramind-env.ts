@@ -45,3 +45,18 @@ export function modelsMock() {
     EngramindRelatedMemory: env.collections.related,
   }
 }
+
+/**
+ * ZC-71: o lado de integração do Engramind (configuração automática, webhook, estado) roda pelo módulo
+ * `@nandobfer/integracoes/engramind`. Liga a central em memória com as injeções do CRM e os mocks do teste; a
+ * integração `engramind` que o módulo lê é sempre a de `env.values` (lida a cada chamada, sem cache). Os arquivos de
+ * teste também trocam a central do CRM: `vi.mock('@/lib/integrations/runtime', () => ({}))`.
+ */
+export async function startEngramindModule(overrides: { audit?: (entry: unknown) => unknown; trigger?: (channels: string[], event: string, payload: unknown) => unknown } = {}) {
+  const [{ startModuleRuntime }, { engramindServer }, { ENGRAMIND_MODULE_OPTIONS }] = await Promise.all([
+    import('./module-runtime'),
+    import('@nandobfer/integracoes/engramind/server'),
+    import('@/features/engramind/server/module'),
+  ])
+  return startModuleRuntime({ adapters: [engramindServer(ENGRAMIND_MODULE_OPTIONS)], values: { engramind: () => env.values }, ...overrides })
+}

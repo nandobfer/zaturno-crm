@@ -1,7 +1,7 @@
 import { getIntegrationConfig } from "@/lib/integrations/config"
 import { AUTH_SESSION_MAX_AGE_DAYS_DEFAULT, AUTH_SESSION_UPDATE_AGE_DAYS_DEFAULT } from "@/lib/integrations/catalog"
 import { logger } from "@/lib/logger"
-import { effectiveSignInMethods } from "./sign-in-methods"
+import { effectiveSignInMethods } from "@nandobfer/integracoes/auth"
 
 export { effectiveSignInMethods }
 
