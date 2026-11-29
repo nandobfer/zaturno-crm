@@ -26,6 +26,7 @@ import { PurchaseStatusBadge } from "@/features/clients/components/PurchaseStatu
 import { ClientImportanceFacts } from "@/features/client-importance/components/ClientImportanceFacts"
 import { PurchaseTags } from "@/features/clients/components/PurchaseTags"
 import { ContactMemoriesSection } from "@/features/sales-agent/components/conversation/ContactMemoriesSection"
+import { ClientAgentMemories } from "@/features/sales-agent/components/memories/ClientAgentMemories"
 import { clientSellerLabel } from "@/features/clients/utils/client-bolsao"
 
 export interface ClientPanelHeader {
@@ -36,7 +37,7 @@ export interface ClientPanelHeader {
 export interface ClientPanelContentProps {
     slug: string
     clientId: string | null
-    /** Conversa aberta: memórias do contato registradas pelo Agente Vendedor. */
+    /** Conversa aberta: memórias do contato registradas pelo Agente Vendedor (quando o contato não tem cliente). */
     conversationId?: string
     /** Contato da conversa aberta: destinatário já escolhido no envio de propostas (issue #218). */
     contactId?: string
@@ -132,7 +133,7 @@ export function ClientPanelContent({ slug, clientId, conversationId, contactId, 
                     <div className="rounded-xl border p-4">
                         <MemoriesSection clientId={client.id} memories={client.memorias} canEdit={can("clients.memories")} />
                     </div>
-                    {conversationId && <ContactMemoriesSection conversationId={conversationId} />}
+                    <ClientAgentMemories clientId={client.id} className="rounded-xl border p-4" />
                     <HistorySection leadId={client.lead?.id ?? null} />
                     <ClientSourcePanels clientId={client.id} />
                 </motion.div>

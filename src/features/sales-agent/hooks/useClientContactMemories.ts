@@ -5,35 +5,46 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { api, apiErrorMessage } from "@/lib/api"
 import type { ApiResponse } from "@/lib/types/api"
+import { companyConversationChannel } from "@/lib/pusher/channel-names"
 import { useCompanyRealtime, type RealtimeHandlers } from "@/lib/pusher/useCompanyRealtime"
 import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
+import { useCurrentUser } from "@/features/users/hooks/useCurrentUser"
 import { unwrapApi } from "@/features/clients/hooks/useClients"
 import type { MemoryDto } from "@/features/ai/types"
-import { CLIENT_CONTACT_MEMORIES_EVENT } from "../constants"
+import { CLIENT_CONTACT_MEMORIES_EVENT, CONTACT_MEMORIES_EVENT } from "../constants"
 
 /**
- * Memórias do agente na ficha do cliente (ZC-74): as ativas e as arquivadas recentes dos contatos do cliente, pela
- * API da ficha. Arquivar e restaurar são OTIMISTAS (o item muda de lista na hora e volta, com toast, se falhar); o
- * tempo real (`client-contact-memories-updated` do mesmo cliente) relê as duas listas.
+ * Memórias do agente em lista (ZC-74): as ativas e as arquivadas recentes, pela origem — os contatos do cliente (fichas
+ * e painel do Atendimento com cliente vinculado) ou o contato da conversa (painel do Atendimento sem vínculo).
+ * Arquivar e restaurar são OTIMISTAS (o item muda de lista na hora e volta, com toast, se falhar); o tempo real
+ * (`client-contact-memories-updated` do mesmo cliente ou `contact-memories-updated` no canal da conversa) relê as duas.
  */
 
+export type ContactMemorySource = { kind: "cliente"; clientId: string } | { kind: "conversa"; conversationId: string }
 export type ClientContactMemoryList = "ativas" | "arquivadas"
 export type ClientContactMemoryAction = { type: "archive" | "restore"; memoryId: string }
 
-/** Arquivadas exibidas na ficha (a API devolve as 5 mais recentes). */
+/** Arquivadas exibidas na lista (a API devolve as 5 mais recentes). */
 const ARCHIVED_SHOWN = 5
 
-export const clientContactMemoryKeys = {
-    all: (slug: string, clientId: string) => ["client-contact-memories", slug, clientId] as const,
-    list: (slug: string, clientId: string, list: ClientContactMemoryList) => ["client-contact-memories", slug, clientId, list] as const,
+const sourceId = (source: ContactMemorySource) => (source.kind === "cliente" ? source.clientId : source.conversationId)
+
+/** Caminho da API da origem (sem o prefixo `/api`). */
+export function contactMemoriesPath(slug: string, source: ContactMemorySource): string {
+    return source.kind === "cliente" ? `/${slug}/clients/${source.clientId}/contact-memories` : `/${slug}/conversations/${source.conversationId}/contact-memories`
 }
 
-export function useClientContactMemories(clientId: string, list: ClientContactMemoryList) {
+export const contactMemoryKeys = {
+    all: (slug: string, source: ContactMemorySource) => ["agent-contact-memories", slug, source.kind, sourceId(source)] as const,
+    list: (slug: string, source: ContactMemorySource, list: ClientContactMemoryList) => ["agent-contact-memories", slug, source.kind, sourceId(source), list] as const,
+}
+
+export function useContactMemories(source: ContactMemorySource, list: ClientContactMemoryList) {
     const slug = useCompanySlug()
     return useQuery({
-        queryKey: clientContactMemoryKeys.list(slug, clientId, list),
-        queryFn: async () => unwrapApi((await api.get<ApiResponse<MemoryDto[]>>(`/${slug}/clients/${clientId}/contact-memories`, { params: list === "arquivadas" ? { arquivadas: 1 } : undefined })).data),
-        enabled: Boolean(slug && clientId),
+        queryKey: contactMemoryKeys.list(slug, source, list),
+        queryFn: async () => unwrapApi((await api.get<ApiResponse<MemoryDto[]>>(contactMemoriesPath(slug, source), { params: list === "arquivadas" ? { arquivadas: 1 } : undefined })).data),
+        enabled: Boolean(slug && sourceId(source)),
     })
 }
 
@@ -46,15 +57,15 @@ export function applyContactMemoryAction(ativas: MemoryDto[], arquivadas: Memory
     return { ativas: [...ativas, memory], arquivadas: arquivadas.filter((item) => item.id !== memory.id) }
 }
 
-export function useClientContactMemoryMutation(clientId: string) {
+export function useContactMemoryMutation(source: ContactMemorySource) {
     const slug = useCompanySlug()
     const queryClient = useQueryClient()
-    const activeKey = clientContactMemoryKeys.list(slug, clientId, "ativas")
-    const archivedKey = clientContactMemoryKeys.list(slug, clientId, "arquivadas")
+    const activeKey = contactMemoryKeys.list(slug, source, "ativas")
+    const archivedKey = contactMemoryKeys.list(slug, source, "arquivadas")
 
     return useMutation({
         mutationFn: async (action: ClientContactMemoryAction) => {
-            const base = `/${slug}/clients/${clientId}/contact-memories/${action.memoryId}`
+            const base = `${contactMemoriesPath(slug, source)}/${action.memoryId}`
             if (action.type === "archive") await api.delete(base)
             else await api.post(`${base}/restore`)
         },
@@ -71,22 +82,31 @@ export function useClientContactMemoryMutation(clientId: string) {
             queryClient.setQueryData(archivedKey, context?.previous.arquivadas)
             toast.error(apiErrorMessage(error, "Não foi possível salvar a memória"))
         },
-        onSettled: () => queryClient.invalidateQueries({ queryKey: clientContactMemoryKeys.all(slug, clientId) }),
+        onSettled: () => queryClient.invalidateQueries({ queryKey: contactMemoryKeys.all(slug, source) }),
     })
 }
 
-/** Relê as memórias do agente da ficha quando o servidor avisa uma mudança nas do mesmo cliente. */
-export function useClientContactMemoriesRealtime(clientId: string) {
+/**
+ * Relê a lista quando o servidor avisa uma mudança na origem: o evento da empresa do mesmo cliente ou o evento no canal
+ * privado da conversa (o mesmo que o universo assinava).
+ */
+export function useContactMemoriesRealtime(source: ContactMemorySource) {
     const slug = useCompanySlug()
     const queryClient = useQueryClient()
-    const handlers = useMemo<RealtimeHandlers>(
-        () => ({
+    const { data: me } = useCurrentUser()
+    const companyId = me?.empresas.find((item) => item.slug === slug)?.id ?? null
+    const kind = source.kind
+    const id = sourceId(source)
+    const handlers = useMemo((): RealtimeHandlers => {
+        const invalidate = () => void queryClient.invalidateQueries({ queryKey: ["agent-contact-memories", slug, kind, id] })
+        if (kind === "conversa") return { [CONTACT_MEMORIES_EVENT]: invalidate }
+        return {
             [CLIENT_CONTACT_MEMORIES_EVENT]: (payload) => {
                 const changed = typeof payload.clientId === "string" ? payload.clientId : null
-                if (!changed || changed === clientId) void queryClient.invalidateQueries({ queryKey: clientContactMemoryKeys.all(slug, clientId) })
+                if (!changed || changed === id) invalidate()
             },
-        }),
-        [clientId, slug, queryClient],
-    )
-    useCompanyRealtime(handlers)
+        }
+    }, [kind, id, slug, queryClient])
+    const conversationChannels = useMemo(() => (kind === "conversa" ? (companyId ? [companyConversationChannel(companyId, id)] : []) : undefined), [kind, id, companyId])
+    useCompanyRealtime(handlers, conversationChannels)
 }

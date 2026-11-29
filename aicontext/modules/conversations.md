@@ -627,8 +627,9 @@ IA)", uma por mensagem ignorada; a conversa fica como estava, sem carteira — v
 atendimento do agente; o responsável (ou quem tem `conversations.reply_others`, na conversa de outra
 pessoa) pode **Devolver ao agente**: a conversa fica na hora com "Agente atendendo" (e no filtro
 **Com o agente › Atendendo**), sem prazo e fora do Bolsão até o cliente escrever. O painel lateral
-mostra as **Memórias do agente** (memórias do contato registradas pelo agente) no universo do agente compacto
-(ZC-36, ver `sales-agent.md`), atualizado em tempo real pelo canal da conversa.
+mostra as **Memórias do agente** (memórias registradas pelo agente) na mesma lista expansível das fichas (ZC-74, ver
+`sales-agent.md`): com cliente vinculado, as de todos os contatos do cliente; sem vínculo, as do contato da conversa,
+atualizadas em tempo real pelo canal da conversa.
 
 ## Consultar estoque
 
