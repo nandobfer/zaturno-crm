@@ -6,8 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { framerMotionMock } from '../../helpers/framer-motion'
 
 /**
- * As cinco telas de memórias de agente (ZC-36): cada uma monta o universo com o escopo certo e repassa a permissão
- * (`readOnly`/`allowCreate`). O card é substituído por um registro das props.
+ * As quatro telas com o universo de memórias de agente (ZC-36): cada uma monta o universo com o escopo certo e repassa a
+ * permissão (`readOnly`/`allowCreate`). O card é substituído por um registro das props. A ficha do cliente usa a lista
+ * (ZC-74, `__tests__/features/sales-agent/client-agent-memories.test.tsx`).
  */
 
 const mocks = vi.hoisted(() => ({
@@ -68,7 +69,6 @@ vi.mock('@/features/sales-agent/components/settings/AgentToggleCard', () => ({ A
 import { SalesAgentFeatureTab } from '@/features/ai/components/sales-agent/SalesAgentFeatureTab'
 import { SalesAgentSettingsTab } from '@/features/sales-agent/components/settings/SalesAgentSettingsTab'
 import { AssistantMemoriesSection } from '@/features/assistant/components/settings/AssistantMemoriesSection'
-import { ClientAgentMemories } from '@/features/sales-agent/components/memories/ClientAgentMemories'
 import { ContactMemoriesSection } from '@/features/sales-agent/components/conversation/ContactMemoriesSection'
 
 const last = () => mocks.cards.at(-1)!
@@ -106,17 +106,6 @@ describe('telas com o universo do agente (ZC-36)', () => {
     cleanup()
     render(<AssistantMemoriesSection readOnly />)
     expect(last()).toMatchObject({ readOnly: true, allowCreate: false })
-  })
-
-  it('ficha do cliente: escopo do cliente, some sem memórias, sem criação; edição pela permissão do contato', () => {
-    render(<ClientAgentMemories clientId="dddddddddddddddddddddddd" />)
-    expect(last()).toMatchObject({ scopeRef: { area: 'empresa', slug: 'acme', scope: { kind: 'cliente', clientId: 'dddddddddddddddddddddddd' } }, hideWhenEmpty: true, readOnly: true, variant: 'section' })
-    expect(last().allowCreate).toBeFalsy()
-    cleanup()
-    mocks.permissions = new Set(['conversations.contact_memories'])
-    render(<ClientAgentMemories clientId="dddddddddddddddddddddddd" />)
-    expect(last()).toMatchObject({ readOnly: false })
-    expect(last().allowCreate).toBeFalsy()
   })
 
   it('Atendimento: escopo da conversa, sem criação; edição pela permissão do contato', () => {

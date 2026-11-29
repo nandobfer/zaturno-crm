@@ -348,11 +348,14 @@ A ficha (lead, cliente e ficha lateral) mostra **dois blocos**, com nomes difere
 
 - **Memórias do vendedor** (`MemoriesSection`, "N/8 ativas"): escritas pela equipe com
   `clients.memories`, regras abaixo.
-- **Memórias do agente** (`ClientAgentMemories`): o universo do agente (ZC-36) com as memórias do
-  contato criadas pelo Agente Vendedor em todos os contatos do cliente (até 20 por contato). Só
-  aparece quando há alguma ativa; com `conversations.contact_memories` edita, fixa, ativa/desativa,
-  move entre os contatos e exclui, sem ela só lê. Nenhum id aparece: o canal mostra o nome do
-  contato. Detalhes em `sales-agent.md`, "Memórias do agente".
+- **Memórias do agente** (`ClientAgentMemories`, ZC-74): lista expansível das memórias do contato
+  criadas pelo Agente Vendedor em todos os contatos do cliente (até 20 ativas por contato). Cada item
+  mostra o título, o nome do contato (cliente com mais de um) e a prévia do texto em duas linhas;
+  clicar abre o texto completo e clicar de novo fecha. Só aparece quando há alguma ativa (some
+  enquanto carrega; erro ao carregar mostra o aviso com "Tentar novamente"). Com
+  `conversations.contact_memories`, arquiva (toast com "Desfazer") e restaura as arquivadas recentes,
+  como nas Memórias do vendedor; sem ela só lê. Nenhum id aparece. Detalhes em `sales-agent.md`,
+  "Memórias do agente".
 
 Memórias do vendedor:
 

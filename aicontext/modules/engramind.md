@@ -181,7 +181,9 @@ ferramentas (MCP e assistente); as telas usam os proxies dos universos (`/api/ai
 
 ## Universo do agente nas telas do CRM (ZC-36)
 
-Todas as telas que mostram memórias de agente usam o **universo do agente** da lib (`AgentUniverse`), pelo card único
+As telas de memórias de agente usam o **universo do agente** da lib (`AgentUniverse`) — exceto a ficha do
+lead/cliente e a ficha lateral, que mostram uma **lista expansível** desde a ZC-74 (`ClientAgentMemories`, ver
+`sales-agent.md`, "Memórias do agente") —, pelo card único
 `src/features/engramind/components/AgentMemoryUniverseCard.tsx` (variantes `card` — cartão do DS com
 `fill="viewport"` e `NETWORK_FILL_BLOCK_PROPS` —, `section` — bloco compacto da ficha e do Atendimento, com título,
 contagem de ativas e `hideWhenEmpty` — e `bare` — só o universo, dentro do cartão do assistente):
@@ -191,7 +193,7 @@ contagem de ativas e `hideWhenEmpty` — e `bare` — só o universo, dentro do 
 | Integrações › IA › Agente Atendente (memórias globais) | `/api/ai/agent-memory/vendedor` | `zaturno/vendedor/global` | `integrations.ai.edit` |
 | Configurações › Agente Atendente › Memórias | `/api/{slug}/agent-memory/empresa` | `zaturno/empresas/<companyId>` | `sales_agent.configure` + todas as filiais (também para ler) |
 | Integrações › IA › Agente Assistente › Memórias | `/api/ai/agent-memory/assistente/global\|empresa/{id}\|usuario/{id}` | o canal do escopo | `integrations.ai.edit` |
-| Ficha do lead/cliente e ficha lateral | `/api/{slug}/agent-memory/cliente/{clientId}` | os de todos os contatos do cliente | `conversations.contact_memories`, sem criação |
+| ~~Ficha do lead/cliente e ficha lateral~~ (sem consumidor na tela desde a ZC-74; o escopo continua no servidor) | `/api/{slug}/agent-memory/cliente/{clientId}` | os de todos os contatos do cliente | `conversations.contact_memories`, sem criação |
 | Painel do Atendimento | `/api/{slug}/agent-memory/conversa/{conversationId}` | o do contato da conversa | `conversations.contact_memories`, sem criação |
 
 - **Provider** (`components/ZaturnoEngramindProvider.tsx`): `EngramindProvider` no modo `app` (`app="zaturno"`), fonte

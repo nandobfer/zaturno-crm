@@ -33,6 +33,7 @@ vi.mock('@/features/users/services/user-display-names', () => ({ userDisplayName
 
 import { GET } from '@/app/api/[slug]/clients/[id]/contact-memories/route'
 import { DELETE } from '@/app/api/[slug]/clients/[id]/contact-memories/[memoryId]/route'
+import { POST as RESTORE } from '@/app/api/[slug]/clients/[id]/contact-memories/[memoryId]/restore/route'
 import { AuthorizationError } from '@/lib/auth/errors'
 import { DomainError } from '@/lib/auth/company-route'
 import { buildAuthContext, buildCompanyContext } from '@/lib/auth/context'
@@ -58,7 +59,8 @@ const readOnlyCtx = () => {
 }
 
 const params = (extra: Record<string, string> = {}) => ({ params: Promise.resolve({ slug: 'acme', id: 'cl1', ...extra }) })
-const req = (method = 'GET') => new NextRequest('http://x/api/acme/clients/cl1/contact-memories', { method })
+const req = (method = 'GET', query = '') => new NextRequest(`http://x/api/acme/clients/cl1/contact-memories${query}`, { method })
+const archive = (id: string) => DELETE(req('DELETE'), params({ memoryId: id }))
 
 let MEM = ''
 
@@ -121,6 +123,64 @@ describe('Memórias do agente na ficha do cliente (API)', () => {
     const other = await seed(CT_OTHER, 'Memória de outro contato')
     expect((await DELETE(req('DELETE'), params({ memoryId: other }))).status).toBe(404)
     expect(env.fake.state.memories.get(other)!.status).toBe('active')
+  })
+
+  it('?arquivadas=1: só as arquivadas, as 5 mais recentes primeiro', async () => {
+    const ids = [MEM]
+    for (let index = 0; index < 5; index++) ids.push(await seed(CT1, `Memória antiga número ${index}`))
+    for (const [index, id] of ids.entries()) {
+      await archive(id)
+      env.fake.state.memories.get(id)!.updated_at = new Date(Date.UTC(2026, 0, 1 + index)).toISOString()
+    }
+    const data = (await (await GET(req('GET', '?arquivadas=1'), params())).json()).data as Array<{ id: string }>
+    expect(data.map((item) => item.id)).toEqual(ids.slice(1).reverse())
+    const ativas = (await (await GET(req(), params())).json()).data as Array<{ resumo: string }>
+    expect(ativas.map((item) => item.resumo)).toEqual(['Hilux 2020 para trabalho', 'Entrega em Pato Branco'])
+  })
+
+  it('?arquivadas com valor inválido: 400', async () => {
+    expect((await GET(req('GET', '?arquivadas=talvez'), params())).status).toBe(400)
+  })
+
+  it('restaura a arquivada com a permissão, auditado e avisando a ficha e a conversa', async () => {
+    await archive(MEM)
+    vi.clearAllMocks()
+    const res = await RESTORE(req('POST'), params({ memoryId: MEM }))
+    expect(res.status).toBe(200)
+    expect(env.fake.state.memories.get(MEM)!.status).toBe('active')
+    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'MemoriaContato', acao: 'RESTAURAR', entidadeId: MEM }))
+    expect(mocks.publishCompanyEvent).toHaveBeenCalledWith(expect.objectContaining({ event: 'client-contact-memories-updated', payload: { clientId: 'cl1' } }))
+    expect(mocks.publishToConversation).toHaveBeenCalledWith(expect.objectContaining({ _id: 'conv1' }), 'contact-memories-updated', { conversationId: 'conv1' })
+  })
+
+  it('restaurar com o contato no teto de 20 ativas: 409 MEMORY_LIMIT, sem reativar', async () => {
+    await archive(MEM)
+    for (let index = 0; index < 18; index++) await seed(CT1, `Memória extra número ${index}`)
+    vi.clearAllMocks()
+    const res = await RESTORE(req('POST'), params({ memoryId: MEM }))
+    expect(res.status).toBe(409)
+    expect((await res.json()).code).toBe('MEMORY_LIMIT')
+    expect(env.fake.state.memories.get(MEM)!.status).toBe('archived')
+    expect(mocks.recordAudit).not.toHaveBeenCalled()
+  })
+
+  it('restaurar uma já ativa não muda nada', async () => {
+    expect((await RESTORE(req('POST'), params({ memoryId: MEM }))).status).toBe(200)
+    expect(mocks.recordAudit).not.toHaveBeenCalled()
+  })
+
+  it('restaurar: sem a permissão 403; memória de outro cliente 404; cliente fora do escopo 404', async () => {
+    await archive(MEM)
+    const other = await seed(CT_OTHER, 'Memória de outro contato')
+    env.fake.state.memories.get(other)!.status = 'archived'
+    mocks.requireCompany.mockResolvedValue(readOnlyCtx())
+    expect((await RESTORE(req('POST'), params({ memoryId: MEM }))).status).toBe(403)
+    mocks.requireCompany.mockResolvedValue(companyCtx(['admin']))
+    expect((await RESTORE(req('POST'), params({ memoryId: other }))).status).toBe(404)
+    expect(env.fake.state.memories.get(other)!.status).toBe('archived')
+    mocks.findScopedClient.mockRejectedValue(new DomainError(404, 'Cliente não encontrado'))
+    expect((await RESTORE(req('POST'), params({ memoryId: MEM }))).status).toBe(404)
+    expect(env.fake.state.memories.get(MEM)!.status).toBe('archived')
   })
 
   it('Engramind fora do ar: 503 acionável', async () => {

@@ -9,6 +9,8 @@ import { objectIdParam, routeTool, shapeOf, type McpToolDef } from "./define"
 const clientId = { id: objectIdParam("Id do cliente") }
 const contactParams = { ...clientId, contactId: objectIdParam("Id do contato") }
 const memoryParams = { ...clientId, memoryId: objectIdParam("Id da memória") }
+/** Memória do agente (Engramind): o id tem o formato `m_…`, não ObjectId. */
+const contactMemoryRestoreParams = { ...clientId, memoryId: z.string().regex(/^m_[A-Za-z0-9_-]+$/, "Id inválido").describe("Id da memória do agente (m_…)") }
 
 /** Corpo do vínculo: união (cliente existente ou novo) achatada; a rota valida a variante escolhida. */
 const linkContactInput = z.object({
@@ -118,11 +120,11 @@ export const clientes2Tools: McpToolDef[] = [
     routeTool({
         name: "clientes_memorias_contato_listar",
         title: "Listar memórias do agente",
-        description: "Memórias que o agente de vendas guardou sobre os contatos do cliente.",
+        description: "Memórias que o agente de vendas guardou sobre os contatos do cliente (com arquivadas=true, as 5 arquivadas mais recentes).",
         dominio: "clientes",
         risco: "read",
         permissoes: ["clients.view"],
-        input: z.object(clientId),
+        input: z.object({ ...clientId, arquivadas: z.boolean().optional().describe("Lista as arquivadas recentes em vez das ativas") }),
         method: "GET",
         path: "/[slug]/clients/[id]/contact-memories",
         load: () => import("@/app/api/[slug]/clients/[id]/contact-memories/route"),
@@ -150,6 +152,18 @@ export const clientes2Tools: McpToolDef[] = [
         method: "DELETE",
         path: "/[slug]/clients/[id]/contact-memories/[memoryId]",
         load: () => import("@/app/api/[slug]/clients/[id]/contact-memories/[memoryId]/route"),
+    }),
+    routeTool({
+        name: "clientes_memoria_contato_restaurar",
+        title: "Restaurar memória do agente",
+        description: "Restaura uma memória do agente arquivada sobre o contato do cliente (até 20 ativas por contato); o agente volta a usá-la.",
+        dominio: "clientes",
+        risco: "write",
+        permissoes: ["conversations.contact_memories"],
+        input: z.object(contactMemoryRestoreParams),
+        method: "POST",
+        path: "/[slug]/clients/[id]/contact-memories/[memoryId]/restore",
+        load: () => import("@/app/api/[slug]/clients/[id]/contact-memories/[memoryId]/restore/route"),
     }),
     routeTool({
         name: "clientes_localizacao_obter",

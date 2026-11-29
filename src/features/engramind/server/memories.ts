@@ -96,13 +96,13 @@ export async function channelLabel(slug: string): Promise<ChannelLabel> {
     return { name: contactChannelName(contact?.nome?.trim() ?? ""), description: `Memórias do Agente Atendente sobre um contato da empresa ${companyName}.` }
 }
 
-export async function listChannelMemories(channels: readonly string[], companyId: string | null, options: { client?: EngramindClient; validate?: (channels: readonly string[]) => string[] } = {}): Promise<RemoteMemory[]> {
+export async function listChannelMemories(channels: readonly string[], companyId: string | null, options: { client?: EngramindClient; validate?: (channels: readonly string[]) => string[]; status?: string } = {}): Promise<RemoteMemory[]> {
     const selection = options.validate ? options.validate(channels) : assertChannelSelection(channels, companyId)
     const client = options.client ?? (await agentClient())
     const all: RemoteMemory[] = []
     let cursor: string | null = null
     for (let page = 0; page < MAX_PAGES; page++) {
-        const result: { memories: EngramindMemory[]; next_cursor: string | null } = await client.memories.list({ channels: selection.join(","), status: "active,permanent", limit: 100, ...(cursor ? { cursor } : {}) })
+        const result: { memories: EngramindMemory[]; next_cursor: string | null } = await client.memories.list({ channels: selection.join(","), status: options.status ?? "active,permanent", limit: 100, ...(cursor ? { cursor } : {}) })
         all.push(...(result.memories as RemoteMemory[]))
         cursor = result.next_cursor
         if (!cursor) break
@@ -114,13 +114,13 @@ export async function countActiveMemories(channel: string, companyId: string | n
     return (await listChannelMemories([channel], companyId, client ? { client } : {})).length
 }
 
-/** Memória pelo id, só se estiver num dos canais esperados (senão `null`). */
-export async function getChannelMemory(id: string, channels: readonly string[], client?: EngramindClient): Promise<RemoteMemory | null> {
+/** Memória pelo id, só se estiver num dos canais esperados (senão `null`); arquivada só com `includeArchived`. */
+export async function getChannelMemory(id: string, channels: readonly string[], client?: EngramindClient, options: { includeArchived?: boolean } = {}): Promise<RemoteMemory | null> {
     if (!MEMORY_ID.test(id) || channels.length === 0) return null
     const api = client ?? (await agentClient())
     try {
         const memory = (await api.memories.get(id)) as RemoteMemory
-        return channels.includes(memory.channel) && memory.status !== "archived" ? memory : null
+        return channels.includes(memory.channel) && (options.includeArchived || memory.status !== "archived") ? memory : null
     } catch (error) {
         const code = engramindCodeOf(error)
         if (code === "MEMORY_NOT_FOUND" || code === "CHANNEL_NOT_SUBSCRIBED") return null
@@ -172,6 +172,11 @@ export async function updateChannelMemory(id: string, input: { text: string; ori
 export async function archiveChannelMemory(id: string, client?: EngramindClient): Promise<void> {
     const api = client ?? (await agentClient())
     await api.memories.archive(id)
+}
+
+export async function restoreChannelMemory(id: string, client?: EngramindClient): Promise<void> {
+    const api = client ?? (await agentClient())
+    await api.call("POST", `/v1/memories/${encodeURIComponent(id)}/restore`, { body: {} })
 }
 
 export async function deleteChannelMemory(id: string, client?: EngramindClient): Promise<void> {
