@@ -5,12 +5,12 @@ import { AnimatePresence, motion } from "framer-motion"
 import { Bot, Network } from "lucide-react"
 import { AgentUniverse, NETWORK_CANVAS_COMPACT_CLASS, NETWORK_FILL_BLOCK_PROPS, useEngramindNetwork, type PartialMessages } from "@engramind/client/react"
 import { Card } from "@/components/zaturno/card"
-import { AnimatedNumber } from "@/components/motion/AnimatedNumber"
 import { fadeUp } from "@/components/motion/presets"
 import { cn } from "@/lib/utils"
 import { AGENT_SLUG, ASSISTANT_AGENT_SLUG, GARIMPEIRO_AGENT_SLUG, type EngramindAgentKind } from "../constants"
 import type { AgentMemoryScopeRef } from "../display/agent-memory-scope"
 import { useScopeLabels, ZaturnoEngramindProvider } from "./ZaturnoEngramindProvider"
+import { AgentMemoryCountLabel as CountLabel } from "./AgentMemoryCountLabel"
 
 export interface AgentMemoryUniverseCardProps {
     scopeRef: AgentMemoryScopeRef
@@ -41,14 +41,6 @@ function useActiveCount(labels: ReadonlyMap<string, unknown>) {
     const network = useEngramindNetwork()
     const count = useMemo(() => network.memories.filter((memory) => memory.status !== "archived" && labels.has(memory.channel)).length, [network.memories, labels])
     return { count, loaded: !network.isLoading && network.memoriesProgress.done && !network.error }
-}
-
-function CountLabel({ count }: { count: number }) {
-    return (
-        <span className="text-caption text-subtle" data-testid="agent-memory-count">
-            <AnimatedNumber value={count} /> {count === 1 ? "ativa" : "ativas"}
-        </span>
-    )
 }
 
 function Body({ agent, title, description, variant = "card", allowCreate = false, readOnly = false, hideWhenEmpty = false, className }: AgentMemoryUniverseCardProps) {
@@ -102,7 +94,8 @@ function Body({ agent, title, description, variant = "card", allowCreate = false
 /**
  * Card único das memórias de um agente no CRM (ZC-36): o universo do agente (`AgentUniverse` da lib) restrito aos
  * canais do escopo, com título, contagem de ativas, estado vazio e as ações conforme a permissão. Usado nas
- * memórias globais e da empresa do Agente Vendedor, nas do Assistente, na ficha do cliente e no Atendimento.
+ * memórias globais e da empresa do Agente Vendedor, nas do Assistente e no Atendimento (a ficha do cliente usa a lista
+ * `ClientAgentMemories`, ZC-74).
  */
 export function AgentMemoryUniverseCard(props: AgentMemoryUniverseCardProps) {
     // Com `hideWhenEmpty`, o bloco fica escondido até saber se há memórias: o provider monta e consulta mesmo assim.

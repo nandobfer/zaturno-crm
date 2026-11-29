@@ -566,3 +566,11 @@ export const memoryInputSchema = z.object({
     texto: z.string().trim().min(3, "Escreva a memória").max(MEMORY_TEXT_MAX, "Até 2.000 caracteres"),
 })
 export type MemoryInput = z.infer<typeof memoryInputSchema>
+
+/** Query da lista de memórias do agente na ficha: `?arquivadas=1` (ou `true`) devolve as arquivadas recentes. */
+export const contactMemoryListQuerySchema = z.object({
+    arquivadas: z
+        .enum(["1", "0", "true", "false"], "Use 1 ou 0")
+        .optional()
+        .transform((value) => value === "1" || value === "true"),
+})

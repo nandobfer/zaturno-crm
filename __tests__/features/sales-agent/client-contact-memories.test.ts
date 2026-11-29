@@ -33,12 +33,16 @@ vi.mock('@/features/users/services/user-display-names', () => ({ userDisplayName
 
 import { GET } from '@/app/api/[slug]/clients/[id]/contact-memories/route'
 import { DELETE } from '@/app/api/[slug]/clients/[id]/contact-memories/[memoryId]/route'
+import { POST as RESTORE } from '@/app/api/[slug]/clients/[id]/contact-memories/[memoryId]/restore/route'
 import { AuthorizationError } from '@/lib/auth/errors'
 import { DomainError } from '@/lib/auth/company-route'
 import { buildAuthContext, buildCompanyContext } from '@/lib/auth/context'
 import { companyCtx, IDS, makeCompany, makeRoleRow, makeUser, vinculo } from '../../helpers/auth'
 import { env, resetEngramindEnv } from '../../helpers/engramind-env'
 import { contactChannel } from '@/features/engramind/constants'
+import { MCP_TOOLS } from '@/features/mcp/tools'
+import type { RouteToolDef } from '@/features/mcp/tools/define'
+import { invokeRouteTool } from '@/features/mcp/server/route-invoker'
 
 const CT1 = 'c1c1c1c1c1c1c1c1c1c1c1c1'
 const CT2 = 'c2c2c2c2c2c2c2c2c2c2c2c2'
@@ -58,7 +62,8 @@ const readOnlyCtx = () => {
 }
 
 const params = (extra: Record<string, string> = {}) => ({ params: Promise.resolve({ slug: 'acme', id: 'cl1', ...extra }) })
-const req = (method = 'GET') => new NextRequest('http://x/api/acme/clients/cl1/contact-memories', { method })
+const req = (method = 'GET', query = '') => new NextRequest(`http://x/api/acme/clients/cl1/contact-memories${query}`, { method })
+const archive = (id: string) => DELETE(req('DELETE'), params({ memoryId: id }))
 
 let MEM = ''
 
@@ -121,6 +126,104 @@ describe('Memórias do agente na ficha do cliente (API)', () => {
     const other = await seed(CT_OTHER, 'Memória de outro contato')
     expect((await DELETE(req('DELETE'), params({ memoryId: other }))).status).toBe(404)
     expect(env.fake.state.memories.get(other)!.status).toBe('active')
+  })
+
+  it('?arquivadas=1: só as arquivadas, as 5 mais recentes primeiro', async () => {
+    const ids = [MEM]
+    for (let index = 0; index < 5; index++) ids.push(await seed(CT1, `Memória antiga número ${index}`))
+    for (const [index, id] of ids.entries()) {
+      await archive(id)
+      env.fake.state.memories.get(id)!.updated_at = new Date(Date.UTC(2026, 0, 1 + index)).toISOString()
+    }
+    const data = (await (await GET(req('GET', '?arquivadas=1'), params())).json()).data as Array<{ id: string }>
+    expect(data.map((item) => item.id)).toEqual(ids.slice(1).reverse())
+    const ativas = (await (await GET(req(), params())).json()).data as Array<{ resumo: string }>
+    expect(ativas.map((item) => item.resumo)).toEqual(['Hilux 2020 para trabalho', 'Entrega em Pato Branco'])
+  })
+
+  it('?arquivadas com valor inválido: 400', async () => {
+    expect((await GET(req('GET', '?arquivadas=talvez'), params())).status).toBe(400)
+  })
+
+  it('restaura a arquivada com a permissão, auditado e avisando a ficha e a conversa', async () => {
+    await archive(MEM)
+    vi.clearAllMocks()
+    const res = await RESTORE(req('POST'), params({ memoryId: MEM }))
+    expect(res.status).toBe(200)
+    expect(env.fake.state.memories.get(MEM)!.status).toBe('active')
+    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'MemoriaContato', acao: 'RESTAURAR', entidadeId: MEM }))
+    expect(mocks.publishCompanyEvent).toHaveBeenCalledWith(expect.objectContaining({ event: 'client-contact-memories-updated', payload: { clientId: 'cl1' } }))
+    expect(mocks.publishToConversation).toHaveBeenCalledWith(expect.objectContaining({ _id: 'conv1' }), 'contact-memories-updated', { conversationId: 'conv1' })
+  })
+
+  it('restaurar com o contato no teto de 20 ativas: 409 MEMORY_LIMIT, sem reativar', async () => {
+    await archive(MEM)
+    for (let index = 0; index < 18; index++) await seed(CT1, `Memória extra número ${index}`)
+    vi.clearAllMocks()
+    const res = await RESTORE(req('POST'), params({ memoryId: MEM }))
+    expect(res.status).toBe(409)
+    expect((await res.json()).code).toBe('MEMORY_LIMIT')
+    expect(env.fake.state.memories.get(MEM)!.status).toBe('archived')
+    expect(mocks.recordAudit).not.toHaveBeenCalled()
+  })
+
+  it('duas restaurações simultâneas com uma vaga: só uma conclui e o contato fica em 20', async () => {
+    const first = await seed(CT1, 'Primeira arquivada do contato')
+    const second = await seed(CT1, 'Segunda arquivada do contato')
+    await archive(first)
+    await archive(second)
+    for (let index = 0; index < 16; index++) await seed(CT1, `Memória extra número ${index}`)
+    const active = () => [...env.fake.state.memories.values()].filter((item) => item.channel === contactChannel(IDS.companyA, CT1) && item.status !== 'archived').length
+    expect(active()).toBe(19)
+    const [a, b] = await Promise.all([RESTORE(req('POST'), params({ memoryId: first })), RESTORE(req('POST'), params({ memoryId: second }))])
+    expect([a.status, b.status].sort()).toEqual([200, 409])
+    expect(active()).toBe(20)
+  })
+
+  it('restaurar uma já ativa não muda nada', async () => {
+    expect((await RESTORE(req('POST'), params({ memoryId: MEM }))).status).toBe(200)
+    expect(mocks.recordAudit).not.toHaveBeenCalled()
+  })
+
+  it('restaurar: sem a permissão 403; memória de outro cliente 404; cliente fora do escopo 404', async () => {
+    await archive(MEM)
+    const other = await seed(CT_OTHER, 'Memória de outro contato')
+    env.fake.state.memories.get(other)!.status = 'archived'
+    mocks.requireCompany.mockResolvedValue(readOnlyCtx())
+    expect((await RESTORE(req('POST'), params({ memoryId: MEM }))).status).toBe(403)
+    mocks.requireCompany.mockResolvedValue(companyCtx(['admin']))
+    expect((await RESTORE(req('POST'), params({ memoryId: other }))).status).toBe(404)
+    expect(env.fake.state.memories.get(other)!.status).toBe('archived')
+    mocks.findScopedClient.mockRejectedValue(new DomainError(404, 'Cliente não encontrado'))
+    expect((await RESTORE(req('POST'), params({ memoryId: MEM }))).status).toBe(404)
+    expect(env.fake.state.memories.get(MEM)!.status).toBe('archived')
+  })
+
+  it('ferramentas do MCP: metadados fixos da listagem e da restauração', () => {
+    const listar = MCP_TOOLS.find((tool) => tool.name === 'clientes_memorias_contato_listar')!
+    const restaurar = MCP_TOOLS.find((tool) => tool.name === 'clientes_memoria_contato_restaurar')!
+    expect(listar).toMatchObject({ kind: 'route', dominio: 'clientes', risco: 'read', permissoes: ['clients.view'], method: 'GET', path: '/[slug]/clients/[id]/contact-memories' })
+    expect(restaurar).toMatchObject({ kind: 'route', dominio: 'clientes', risco: 'write', permissoes: ['conversations.contact_memories'], method: 'POST', path: '/[slug]/clients/[id]/contact-memories/[memoryId]/restore' })
+    expect(Object.keys(listar.input.shape)).toEqual(['id', 'arquivadas'])
+    expect(listar.input.safeParse({ id: 'dddddddddddddddddddddddd', arquivadas: true }).success).toBe(true)
+    expect(listar.input.safeParse({ id: 'dddddddddddddddddddddddd', arquivadas: 'sim' }).success).toBe(false)
+    expect(Object.keys(restaurar.input.shape)).toEqual(['id', 'memoryId'])
+    expect(restaurar.input.safeParse({ id: 'dddddddddddddddddddddddd', memoryId: 'm_000001' }).success).toBe(true)
+    expect(restaurar.input.safeParse({ id: 'dddddddddddddddddddddddd', memoryId: 'dddddddddddddddddddddddd' }).success).toBe(false)
+  })
+
+  it('ferramentas do MCP pelo executor de rota: `arquivadas: true` chega à rota e a restauração reativa', async () => {
+    const listar = MCP_TOOLS.find((tool) => tool.name === 'clientes_memorias_contato_listar') as RouteToolDef
+    const restaurar = MCP_TOOLS.find((tool) => tool.name === 'clientes_memoria_contato_restaurar') as RouteToolDef
+    await archive(MEM)
+    const archived = await invokeRouteTool(listar, { id: 'cl1', arquivadas: true }, { slug: 'acme' })
+    expect(archived).toMatchObject({ ok: true, status: 200 })
+    expect((archived.data as Array<{ id: string }>).map((item) => item.id)).toEqual([MEM])
+    const active = await invokeRouteTool(listar, { id: 'cl1' }, { slug: 'acme' })
+    expect((active.data as Array<{ id: string }>).map((item) => item.id)).not.toContain(MEM)
+    const restored = await invokeRouteTool(restaurar, { id: 'cl1', memoryId: MEM }, { slug: 'acme' })
+    expect(restored).toMatchObject({ ok: true, status: 200 })
+    expect(env.fake.state.memories.get(MEM)!.status).toBe('active')
   })
 
   it('Engramind fora do ar: 503 acionável', async () => {

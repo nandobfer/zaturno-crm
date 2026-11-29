@@ -479,8 +479,9 @@ primeira memória do contato. Só o agente cria, pelas ferramentas; cada uma ger
 da memória no Engramind). Até 20 ativas por contato (ao criar a 21ª, a menos recente é arquivada,
 inclusive quando a criação chega pela fila de pendências).
 Com `conversations.contact_memories` a equipe edita (texto como escrito), ativa/desativa, fixa,
-move entre os contatos do cliente e exclui de vez, pelo universo do agente; sem ela, só lê (ações
-desabilitadas e 403 no servidor). A equipe não cria memória do contato (só o agente).
+move entre os contatos do cliente e exclui de vez, pelo universo do agente no Atendimento; na ficha, arquiva e
+restaura pela lista (ZC-74). Sem ela, só lê (ações desabilitadas ou ausentes e 403 no servidor). A equipe não cria
+memória do contato (só o agente).
 
 - **No prompt**: o bloco do canal do contato (formato `tagged` do Engramind, linhas `#m_…: texto`)
   entra na seção "Memórias do contato" do prompt do turno; o global + o da empresa entram em
@@ -505,19 +506,34 @@ desabilitadas e 403 no servidor). A equipe não cria memória do contato (só o 
   nem enfileirar) e editar/remover respondem "Memória não encontrada"; o reset ainda repete a limpeza depois de apagar
   as sessões.
 
-- **Onde aparecem** (bloco **Memórias do agente**, o universo do agente `AgentMemoryUniverseCard` na variante
-  compacta — ZC-36, ver `engramind.md`): no painel lateral do Atendimento (`ContactMemoriesSection`: o canal do
-  contato da conversa, com estado vazio) e nas fichas do lead (`/[slug]/funil/{cliente}`), do cliente
-  (`/[slug]/clientes/{cliente}`) e na ficha lateral (`ClientAgentMemories`: os canais de todos os contatos do
-  cliente, cada um com a sua cor e o nome do contato na legenda; o bloco só aparece quando há memórias ativas e
-  entra/sai animado), logo abaixo de **Memórias do vendedor**. Título, contagem de ativas e descrição continuam.
+- **Onde aparecem** (bloco **Memórias do agente**):
+  - no painel lateral do Atendimento (`ContactMemoriesSection`): o universo do agente `AgentMemoryUniverseCard` na
+    variante compacta (ZC-36, ver `engramind.md`), com o canal do contato da conversa e estado vazio;
+  - nas fichas do lead (`/[slug]/funil/{cliente}`), do cliente (`/[slug]/clientes/{cliente}`) e na ficha lateral
+    (`ClientAgentMemories`, ZC-74), logo abaixo de **Memórias do vendedor**: uma **lista expansível** das ativas
+    de todos os contatos do cliente (mais antigas primeiro; acima de 50 itens, virtualizada com TanStack Virtual
+    numa área que rola, `AgentMemoryActiveList`). Cada item (`AgentMemoryListItem`, um botão único com
+    `aria-expanded`) mostra o título, o nome do contato quando o cliente tem mais de um e a prévia do texto em
+    duas linhas; clicar abre o texto completo (altura animada, só esmaece com movimento reduzido) e clicar de novo
+    fecha. O bloco some enquanto carrega e sem memórias ativas e entra/sai animado; erro ao carregar mostra o aviso
+    com "Tentar novamente". Título, contagem de ativas e descrição continuam. Com
+    `conversations.contact_memories`, como nas Memórias do vendedor: "Arquivar memória" (fora do botão do item;
+    toast com "Desfazer") e "Arquivadas recentemente (N)" (as 5 mais recentes) com "Restaurar" — ambos otimistas
+    (`useClientContactMemoryMutation`), revertidos com toast em falha. Editar, fixar e mover não existem na ficha.
 - **Proxy do universo**: `/api/{slug}/agent-memory/conversa/{id}/…` (`conversations.view` + conversa no escopo) e
-  `/api/{slug}/agent-memory/cliente/{id}/…` (`clients.view` + cliente no escopo); escrita com
+  `/api/{slug}/agent-memory/cliente/{id}/…` (`clients.view` + cliente no escopo; sem consumidor na tela desde a
+  ZC-74, mantido no servidor); escrita com
   `conversations.contact_memories`, teto de 20 ativas ao reativar ou mover. Auditoria `MemoriaContato`.
-- **API da ficha** (ferramentas do MCP e do assistente): `GET /api/{slug}/clients/{id}/contact-memories` (`clients.view`, cliente no
-  escopo — senão 404); `PATCH`/`DELETE .../contact-memories/{memoryId}`
-  (`conversations.contact_memories`; memória de contato de outro cliente → 404). Auditoria
-  `MemoriaContato`.
+- **API da ficha** (lista da ficha e ferramentas do MCP e do assistente): `GET /api/{slug}/clients/{id}/contact-memories`
+  (`clients.view`, cliente no escopo — senão 404): as ativas ou, com `?arquivadas=1` (ou `true`; outro valor →
+  400), as 5 arquivadas mais recentes (por `updated_at`); `PATCH`/`DELETE .../contact-memories/{memoryId}` e
+  `POST .../contact-memories/{memoryId}/restore` (`conversations.contact_memories`; memória de contato de outro
+  cliente → 404). Restaurar reativa a arquivada respeitando o teto de 20 ativas do contato (409 `MEMORY_LIMIT`,
+  "Este contato já tem 20 memórias ativas. Arquive uma antes de restaurar."); já ativa, nada muda. As
+  restaurações do mesmo canal passam uma de cada vez no processo do app (conferir o teto e reativar), para duas
+  simultâneas não passarem de 20; ferramentas `clientes_memorias_contato_listar` (`arquivadas`) e
+  `clientes_memoria_contato_restaurar`. Auditoria
+  `MemoriaContato` (`EXCLUIR` ao arquivar, `RESTAURAR` ao restaurar).
 - **Tempo real**: `contact-memories-updated` nas conversas do contato e, com cliente vinculado,
   `client-contact-memories-updated` (`{ clientId }`) no canal da empresa e da filial do cliente.
 

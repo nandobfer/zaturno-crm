@@ -224,9 +224,10 @@ configurável".
 | `clientes_memoria_criar` | escrita | `clients.memories` | `POST /api/{slug}/clients/{id}/memories` |
 | `clientes_memoria_excluir` | **destrutiva** (`confirmar: true`) | `clients.memories` | `DELETE /api/{slug}/clients/{id}/memories/{memoryId}` |
 | `clientes_memoria_restaurar` | escrita | `clients.memories` | `POST /api/{slug}/clients/{id}/memories/{memoryId}/restore` |
-| `clientes_memorias_contato_listar` | leitura | `clients.view` | `GET /api/{slug}/clients/{id}/contact-memories` |
+| `clientes_memorias_contato_listar` | leitura | `clients.view` | `GET /api/{slug}/clients/{id}/contact-memories` (`arquivadas: true` → `?arquivadas=true`, as 5 arquivadas mais recentes) |
 | `clientes_memoria_contato_editar` | escrita | `conversations.contact_memories` | `PATCH /api/{slug}/clients/{id}/contact-memories/{memoryId}` |
 | `clientes_memoria_contato_excluir` | **destrutiva** (`confirmar: true`) | `conversations.contact_memories` | `DELETE /api/{slug}/clients/{id}/contact-memories/{memoryId}` |
+| `clientes_memoria_contato_restaurar` | escrita | `conversations.contact_memories` | `POST /api/{slug}/clients/{id}/contact-memories/{memoryId}/restore` |
 | `clientes_localizacao_obter` | leitura | `clients.view` | `GET /api/{slug}/clients/{id}/location` |
 | `clientes_localizacao_atualizar` | escrita | `clients.edit` | `PUT /api/{slug}/clients/{id}/location` |
 | `clientes_painel_compras` | leitura | `clients.purchases.view` | `GET /api/{slug}/clients/{id}/paineis/compras` |
