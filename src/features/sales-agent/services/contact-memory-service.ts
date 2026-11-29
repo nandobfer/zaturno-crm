@@ -169,24 +169,44 @@ export async function archiveClientContactMemoryByUser(ctx: CompanyContext, clie
     })
 }
 
+/** Fila por canal das restaurações: contar as ativas e reativar viram um passo só no processo do app. */
+const restoreQueues = new Map<string, Promise<unknown>>()
+
+async function serializedByChannel<T>(channel: string, run: () => Promise<T>): Promise<T> {
+    const previous = restoreQueues.get(channel) ?? Promise.resolve()
+    const current = previous.catch(() => undefined).then(run)
+    const settled = current.catch(() => undefined)
+    restoreQueues.set(channel, settled)
+    void settled.then(() => {
+        if (restoreQueues.get(channel) === settled) restoreQueues.delete(channel)
+    })
+    return current
+}
+
 /**
  * Restaura (reativa) uma memória do agente arquivada na ficha, respeitando o teto de ativas do contato (409
- * `MEMORY_LIMIT`). Já ativa: nada muda. Memória de contato de outro cliente: 404.
+ * `MEMORY_LIMIT`). Já ativa: nada muda. Memória de contato de outro cliente: 404. As restaurações do mesmo canal
+ * passam uma de cada vez (conferir o teto e reativar), para duas simultâneas não passarem do limite.
  */
 export async function restoreClientContactMemoryByUser(ctx: CompanyContext, clientId: string, id: string): Promise<void> {
     const contacts = await clientContacts(ctx, clientId)
     return guarded(async () => {
         const channels = contacts.map((contact) => contactChannel(ctx.companyId, String(contact._id)))
-        const memory = channels.length ? await getChannelMemory(id, channels, undefined, { includeArchived: true }) : null
-        const ref = parseMemoryChannel(memory?.channel)
-        if (!memory || ref?.kind !== "contato") throw memoryNotFound()
-        if (memory.status !== "archived") return
-        if ((await listChannelMemories([memory.channel], ctx.companyId)).length >= CONTACT_MEMORY_LIMIT) {
-            throw new DomainError(409, `Este contato já tem ${CONTACT_MEMORY_LIMIT} memórias ativas. Arquive uma antes de restaurar.`, "MEMORY_LIMIT")
-        }
-        await restoreChannelMemory(memory.id)
-        await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: ENTITY, entidadeId: memory.id, acao: "RESTAURAR", antes: { status: "archived" }, depois: { status: "active", texto: memory.text } })
-        await notifyContactMemories(ctx.companyId, ref.contactId)
+        const found = channels.length ? await getChannelMemory(id, channels, undefined, { includeArchived: true }) : null
+        const ref = parseMemoryChannel(found?.channel)
+        if (!found || ref?.kind !== "contato") throw memoryNotFound()
+        await serializedByChannel(found.channel, async () => {
+            // Relê dentro da fila: outra restauração pode ter reativado esta ou ocupado a última vaga.
+            const memory = await getChannelMemory(found.id, [found.channel], undefined, { includeArchived: true })
+            if (!memory) throw memoryNotFound()
+            if (memory.status !== "archived") return
+            if ((await listChannelMemories([memory.channel], ctx.companyId)).length >= CONTACT_MEMORY_LIMIT) {
+                throw new DomainError(409, `Este contato já tem ${CONTACT_MEMORY_LIMIT} memórias ativas. Arquive uma antes de restaurar.`, "MEMORY_LIMIT")
+            }
+            await restoreChannelMemory(memory.id)
+            await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: ENTITY, entidadeId: memory.id, acao: "RESTAURAR", antes: { status: "archived" }, depois: { status: "active", texto: memory.text } })
+            await notifyContactMemories(ctx.companyId, ref.contactId)
+        })
     })
 }
 

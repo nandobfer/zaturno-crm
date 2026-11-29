@@ -164,6 +164,27 @@ describe('Memórias do agente na ficha (lista, ZC-74)', () => {
     expect(mocks.post).toHaveBeenCalledWith('/acme/clients/dddddddddddddddddddddddd/contact-memories/m_9/restore')
   })
 
+  it('mais de 50 ativas (vários contatos): virtualiza e monta só parte dos itens; até 50, todos', async () => {
+    // O happy-dom não tem layout: a área que rola mede 448 px (28rem) e cada item, 76 px.
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.dataset.testid === 'agent-memory-virtual' ? 448 : 76
+    })
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(320)
+    ativas = Array.from({ length: 60 }, (_, index) => memory(`m_${index}`, `Memória ${index}`, `Texto da memória ${index}`))
+    renderList()
+    await screen.findByTestId('agent-memory-virtual')
+    expect(screen.getByTestId('agent-memory-count').textContent).toContain('60 ativas')
+    expect(items().length).toBeGreaterThan(0)
+    expect(items().length).toBeLessThan(60)
+    cleanup()
+    ativas = ativas.slice(0, 50)
+    renderList()
+    await waitFor(() => expect(items()).toHaveLength(50))
+    expect(screen.queryByTestId('agent-memory-virtual')).toBeNull()
+    height.mockRestore()
+    width.mockRestore()
+  })
+
   it('tempo real: relê só quando o aviso é do mesmo cliente', async () => {
     const { invalidate } = renderList()
     await waitFor(() => expect(items()).toHaveLength(2))

@@ -13,7 +13,7 @@ import { AgentMemoryCountLabel } from "@/features/engramind/components/AgentMemo
 import type { MemoryDto } from "@/features/ai/types"
 import { useClientContactMemories, useClientContactMemoriesRealtime, useClientContactMemoryMutation } from "../../hooks/useClientContactMemories"
 import { AgentMemoryArchivedList } from "./AgentMemoryArchivedList"
-import { AgentMemoryListItem } from "./AgentMemoryListItem"
+import { AgentMemoryActiveList } from "./AgentMemoryActiveList"
 import { AGENT_MEMORIES_DESCRIPTION, AGENT_MEMORIES_TITLE } from "./agent-memories-copy"
 
 /**
@@ -66,13 +66,7 @@ function ClientAgentMemoriesBody({ clientId, className }: { clientId: string; cl
                             </Button>
                         </div>
                     ) : (
-                        <ul className="space-y-2">
-                            <AnimatePresence initial={false}>
-                                {ativas.map((memory) => (
-                                    <AgentMemoryListItem key={memory.id} memory={memory} onArchive={canEdit ? archive : undefined} />
-                                ))}
-                            </AnimatePresence>
-                        </ul>
+                        <AgentMemoryActiveList memories={ativas} onArchive={canEdit ? archive : undefined} />
                     )}
                     <AgentMemoryArchivedList memories={archived.data ?? []} onRestore={canEdit ? restore : undefined} />
                 </motion.section>

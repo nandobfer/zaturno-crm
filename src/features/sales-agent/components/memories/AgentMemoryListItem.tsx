@@ -12,18 +12,20 @@ interface AgentMemoryListItemProps {
     memory: MemoryDto
     /** Mostra "Arquivar memória" (com `conversations.contact_memories`). */
     onArchive?: (memory: MemoryDto) => void
+    /** Na lista virtualizada (mais de 50), a posição vem do virtualizador: sem animação de layout. */
+    virtualized?: boolean
 }
 
 /**
  * Item da lista "Memórias do agente" da ficha (ZC-74): título, contato (cliente com mais de um) e a prévia do texto
  * em duas linhas. O botão do item abre e fecha o texto completo; arquivar fica fora dele.
  */
-export const AgentMemoryListItem = memo(function AgentMemoryListItem({ memory, onArchive }: AgentMemoryListItemProps) {
+export const AgentMemoryListItem = memo(function AgentMemoryListItem({ memory, onArchive, virtualized = false }: AgentMemoryListItemProps) {
     const [open, setOpen] = useState(false)
     const reduced = useReducedMotion()
     const regionId = useId()
     return (
-        <motion.li layout="position" variants={listItem} initial="hidden" animate="visible" exit="exit" className="flex items-start gap-2 rounded-lg border p-2.5 text-sm" data-testid="agent-memory-item">
+        <motion.div role="listitem" layout={virtualized ? false : "position"} variants={listItem} initial="hidden" animate="visible" exit="exit" className="flex items-start gap-2 rounded-lg border p-2.5 text-sm" data-testid="agent-memory-item">
             <div className="min-w-0 flex-1">
                 <button type="button" aria-expanded={open} aria-controls={regionId} onClick={() => setOpen((value) => !value)} className="flex w-full min-w-0 flex-col items-stretch gap-0.5 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
                     <span className="flex min-w-0 items-center gap-2">
@@ -61,6 +63,6 @@ export const AgentMemoryListItem = memo(function AgentMemoryListItem({ memory, o
                     </Button>
                 </Tooltip>
             )}
-        </motion.li>
+        </motion.div>
     )
 })

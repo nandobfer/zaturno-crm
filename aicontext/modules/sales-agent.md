@@ -511,7 +511,8 @@ memória do contato (só o agente).
     variante compacta (ZC-36, ver `engramind.md`), com o canal do contato da conversa e estado vazio;
   - nas fichas do lead (`/[slug]/funil/{cliente}`), do cliente (`/[slug]/clientes/{cliente}`) e na ficha lateral
     (`ClientAgentMemories`, ZC-74), logo abaixo de **Memórias do vendedor**: uma **lista expansível** das ativas
-    de todos os contatos do cliente (mais antigas primeiro). Cada item (`AgentMemoryListItem`, um botão único com
+    de todos os contatos do cliente (mais antigas primeiro; acima de 50 itens, virtualizada com TanStack Virtual
+    numa área que rola, `AgentMemoryActiveList`). Cada item (`AgentMemoryListItem`, um botão único com
     `aria-expanded`) mostra o título, o nome do contato quando o cliente tem mais de um e a prévia do texto em
     duas linhas; clicar abre o texto completo (altura animada, só esmaece com movimento reduzido) e clicar de novo
     fecha. O bloco some enquanto carrega e sem memórias ativas e entra/sai animado; erro ao carregar mostra o aviso
@@ -528,7 +529,10 @@ memória do contato (só o agente).
   400), as 5 arquivadas mais recentes (por `updated_at`); `PATCH`/`DELETE .../contact-memories/{memoryId}` e
   `POST .../contact-memories/{memoryId}/restore` (`conversations.contact_memories`; memória de contato de outro
   cliente → 404). Restaurar reativa a arquivada respeitando o teto de 20 ativas do contato (409 `MEMORY_LIMIT`,
-  "Este contato já tem 20 memórias ativas. Arquive uma antes de restaurar."); já ativa, nada muda. Auditoria
+  "Este contato já tem 20 memórias ativas. Arquive uma antes de restaurar."); já ativa, nada muda. As
+  restaurações do mesmo canal passam uma de cada vez no processo do app (conferir o teto e reativar), para duas
+  simultâneas não passarem de 20; ferramentas `clientes_memorias_contato_listar` (`arquivadas`) e
+  `clientes_memoria_contato_restaurar`. Auditoria
   `MemoriaContato` (`EXCLUIR` ao arquivar, `RESTAURAR` ao restaurar).
 - **Tempo real**: `contact-memories-updated` nas conversas do contato e, com cliente vinculado,
   `client-contact-memories-updated` (`{ clientId }`) no canal da empresa e da filial do cliente.
