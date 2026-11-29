@@ -29,6 +29,13 @@ describe('manifesto ARD (ZC-73)', () => {
     expect(manifest.entries[0]!.url).toBe('https://crm.zaturno.com.br/api/openapi.json')
   })
 
+  it('declara specVersion "1.0" (obrigatório no validador ai-catalog do Lighthouse 13.5)', () => {
+    const manifest = buildArdManifest({ origin: 'https://crm.test' }) as unknown as Record<string, unknown>
+    expect(typeof manifest.specVersion).toBe('string')
+    expect(manifest.specVersion).toBe('1.0')
+    expect(Object.keys(manifest).sort()).toEqual(['entries', 'specVersion'])
+  })
+
   it('origem com porta: URN sem a porta, URL com a porta', () => {
     const [entry] = buildArdManifest({ origin: 'http://localhost:3000' }).entries
     expect(entry!.identifier).toBe('urn:air:localhost:zaturno-crm:public-api')

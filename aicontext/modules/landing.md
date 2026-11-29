@@ -192,8 +192,10 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
     manifesto ARD. As telas do CRM (`/{empresa}/…`) não são listadas: exigem login.
   - `GET /.well-known/ard.json` (manifesto ARD v0.91, `buildArdManifest` em `ard-manifest.ts`, puro) e o nome antigo
     `GET /.well-known/ai-catalog.json` (mesmo handler e conteúdo; o PSI ainda sondava esse nome): `application/json`,
-    uma entrada `urn:air:<host>:zaturno-crm:public-api`, `type: application/vnd.oai.openapi+json`, `url` absoluta da
-    OpenAPI (que já documenta o MCP) e 3 `representativeQueries`, nas regras do validador oficial (nota 1, sem aviso).
+    `specVersion: "1.0"` (obrigatório no validador `ai-catalog` do Lighthouse 13.5; a ARD v0.91 ignora o campo) e uma
+    entrada `urn:air:<host>:zaturno-crm:public-api`, `type: application/vnd.oai.openapi+json`, `url` absoluta da
+    OpenAPI (que já documenta o MCP) e 3 `representativeQueries`, sem erro nos dois validadores (o da 13.5 só avisa
+    que o media type não é da lista padrão; o da v0.91 aceita extensões `application/*`).
   - Os três caminhos são públicos no middleware por padrão exato e estão em `PUBLIC_ROUTES_OUTSIDE_SPEC`; `llms.txt`
     e `.well-known` estão em `RESERVED_SLUGS`. Antes, o redirect para `/sign-in` entregava HTML (200) aos auditores.
 - **Partículas**: o fundo `dust` único e a rede do convite final (no máximo 2 canvases, e só perto do fim). Exceção

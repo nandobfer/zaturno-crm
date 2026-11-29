@@ -22,13 +22,19 @@ export interface ArdEntry {
     tags: string[]
 }
 
+/**
+ * `specVersion` é obrigatório (enum `"1.0"`) no validador `ai-catalog` do Lighthouse 13.5, ainda usado pelo PSI que sonda
+ * o caminho antigo; a ARD v0.91 ignora membros de topo além de `entries`.
+ */
 export interface ArdManifest {
+    specVersion: "1.0"
     entries: ArdEntry[]
 }
 
 export function buildArdManifest({ origin }: { origin: string }): ArdManifest {
     const base = new URL(origin)
     return {
+        specVersion: "1.0",
         entries: [
             {
                 identifier: `urn:air:${base.hostname}:zaturno-crm:public-api`,
