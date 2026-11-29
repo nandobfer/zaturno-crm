@@ -5,6 +5,8 @@
  * `/sign-in?callbackUrl=…` (o início do app, `/inicio`, vai sem destino) e `/api/**` responde 401 em JSON. A raiz
  * (`/`, página de apresentação), `/termos` e `/privacidade` são públicas, com padrão exato (ZC-9). Quem já tem sessão e
  * abre `/sign-in` ou `/sign-up` vai para o `callbackUrl` seguro, se houver (ex.: `/assinar`, ZC-23), ou para `/inicio`.
+ * `/llms.txt` e o manifesto ARD (`/.well-known/ard.json` e `/.well-known/ai-catalog.json`, ZC-73) também são públicos:
+ * sem isso, o redirect para `/sign-in` entregava HTML aos auditores de agentes.
  * Aqui só se confere o JWT (`getToken`, sem banco, roda no edge e não reemite o
  * cookie): perfil ativo, permissões e a resolução da EMPRESA pelo slug (com a 404 genérica) acontecem
  * no servidor, nos layouts e nas rotas de API — nunca aqui.
@@ -28,6 +30,10 @@ export const PUBLIC_ROUTE_PATTERNS = [
     "/agente-garimpeiro",
     "/sitemap.xml",
     "/robots.txt",
+    // Descoberta por agentes de IA (ZC-73): llms.txt e o manifesto ARD (nome atual e antigo), por padrão exato.
+    "/llms.txt",
+    "/.well-known/ard.json",
+    "/.well-known/ai-catalog.json",
     "/sign-in(.*)",
     "/sign-up(.*)",
     "/forgot-password",

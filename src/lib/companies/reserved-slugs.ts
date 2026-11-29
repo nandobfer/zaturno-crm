@@ -72,6 +72,9 @@ export const RESERVED_SLUGS = [
     "agente-classificador",
     "agente-assistente",
     "agente-garimpeiro",
+    // Descoberta por agentes de IA (`/llms.txt`, `/.well-known/ard.json`, ZC-73). Com o ponto, nunca são slug válido.
+    "llms.txt",
+    ".well-known",
 ] as const
 
 const RESERVED = new Set<string>(RESERVED_SLUGS)
