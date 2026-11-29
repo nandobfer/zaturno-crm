@@ -99,9 +99,13 @@ async function findMemory(companyId: string, contactIds: readonly string[], id: 
 
 // ── Equipe (atendimento) ────────────────────────────────────────────────────
 
-export async function listContactMemories(ctx: CompanyContext, conversationId: string): Promise<MemoryDto[]> {
+/** Memórias do contato da conversa: as ativas ou, com `arquivadas`, as arquivadas mais recentes (até 5). */
+export async function listContactMemories(ctx: CompanyContext, conversationId: string, options: { arquivadas?: boolean } = {}): Promise<MemoryDto[]> {
     const conversation = await findScopedConversation(ctx, conversationId)
-    return guarded(async () => dtos(latestOldestFirst(await listChannelMemories([contactChannel(ctx.companyId, String(conversation.contactId))], ctx.companyId))))
+    const channels = [contactChannel(ctx.companyId, String(conversation.contactId))]
+    return guarded(async () =>
+        dtos(options.arquivadas ? recentlyArchived(await listChannelMemories(channels, ctx.companyId, { status: "archived" })) : latestOldestFirst(await listChannelMemories(channels, ctx.companyId))),
+    )
 }
 
 export async function updateContactMemoryByUser(ctx: CompanyContext, conversationId: string, id: string, texto: string): Promise<MemoryMutationResult> {
@@ -118,6 +122,12 @@ export async function archiveContactMemoryByUser(ctx: CompanyContext, conversati
         const { memory, contactId } = await findMemory(ctx.companyId, [String(conversation.contactId)], id)
         await archiveByUser(ctx, memory, contactId)
     })
+}
+
+/** Restaura a memória arquivada do contato da conversa (mesma regra da ficha: teto de ativas, 409 `MEMORY_LIMIT`). */
+export async function restoreContactMemoryByUser(ctx: CompanyContext, conversationId: string, id: string): Promise<void> {
+    const conversation = await findScopedConversation(ctx, conversationId)
+    return guarded(async () => restoreByUser(ctx, [String(conversation.contactId)], id))
 }
 
 // ── Equipe (ficha do cliente: memórias do agente de todos os contatos do cliente) ──
@@ -190,23 +200,26 @@ async function serializedByChannel<T>(channel: string, run: () => Promise<T>): P
  */
 export async function restoreClientContactMemoryByUser(ctx: CompanyContext, clientId: string, id: string): Promise<void> {
     const contacts = await clientContacts(ctx, clientId)
-    return guarded(async () => {
-        const channels = contacts.map((contact) => contactChannel(ctx.companyId, String(contact._id)))
-        const found = channels.length ? await getChannelMemory(id, channels, undefined, { includeArchived: true }) : null
-        const ref = parseMemoryChannel(found?.channel)
-        if (!found || ref?.kind !== "contato") throw memoryNotFound()
-        await serializedByChannel(found.channel, async () => {
-            // Relê dentro da fila: outra restauração pode ter reativado esta ou ocupado a última vaga.
-            const memory = await getChannelMemory(found.id, [found.channel], undefined, { includeArchived: true })
-            if (!memory) throw memoryNotFound()
-            if (memory.status !== "archived") return
-            if ((await listChannelMemories([memory.channel], ctx.companyId)).length >= CONTACT_MEMORY_LIMIT) {
-                throw new DomainError(409, `Este contato já tem ${CONTACT_MEMORY_LIMIT} memórias ativas. Arquive uma antes de restaurar.`, "MEMORY_LIMIT")
-            }
-            await restoreChannelMemory(memory.id)
-            await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: ENTITY, entidadeId: memory.id, acao: "RESTAURAR", antes: { status: "archived" }, depois: { status: "active", texto: memory.text } })
-            await notifyContactMemories(ctx.companyId, ref.contactId)
-        })
+    return guarded(async () => restoreByUser(ctx, contacts.map((contact) => String(contact._id)), id))
+}
+
+/** Restauração pela equipe, restrita aos canais dos contatos informados (memória de outro contato → 404). */
+async function restoreByUser(ctx: CompanyContext, contactIds: readonly string[], id: string): Promise<void> {
+    const channels = contactIds.map((contactId) => contactChannel(ctx.companyId, contactId))
+    const found = channels.length ? await getChannelMemory(id, channels, undefined, { includeArchived: true }) : null
+    const ref = parseMemoryChannel(found?.channel)
+    if (!found || ref?.kind !== "contato") throw memoryNotFound()
+    await serializedByChannel(found.channel, async () => {
+        // Relê dentro da fila: outra restauração pode ter reativado esta ou ocupado a última vaga.
+        const memory = await getChannelMemory(found.id, [found.channel], undefined, { includeArchived: true })
+        if (!memory) throw memoryNotFound()
+        if (memory.status !== "archived") return
+        if ((await listChannelMemories([memory.channel], ctx.companyId)).length >= CONTACT_MEMORY_LIMIT) {
+            throw new DomainError(409, `Este contato já tem ${CONTACT_MEMORY_LIMIT} memórias ativas. Arquive uma antes de restaurar.`, "MEMORY_LIMIT")
+        }
+        await restoreChannelMemory(memory.id)
+        await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: ENTITY, entidadeId: memory.id, acao: "RESTAURAR", antes: { status: "archived" }, depois: { status: "active", texto: memory.text } })
+        await notifyContactMemories(ctx.companyId, ref.contactId)
     })
 }
 

@@ -48,7 +48,9 @@ vi.mock('@/features/proposals/components/ProposalsSection', () => ({
 vi.mock('@/features/clients/components/profile/ContactsSection', () => ({ ContactsSection: () => <section>Contatos</section> }))
 vi.mock('@/features/clients/components/profile/MemoriesSection', () => ({ MemoriesSection: () => <section>Memórias</section> }))
 vi.mock('@/features/clients/components/profile/HistorySection', () => ({ HistorySection: () => <section>Histórico</section> }))
-vi.mock('@/features/sales-agent/components/conversation/ContactMemoriesSection', () => ({ ContactMemoriesSection: () => null }))
+vi.mock('@/features/sales-agent/components/conversation/ContactMemoriesSection', () => ({ ContactMemoriesSection: ({ conversationId }: { conversationId: string }) => <div data-testid="contact-memories" data-conversation={conversationId} /> }))
+vi.mock('@/features/sales-agent/components/memories/ClientAgentMemories', () => ({ ClientAgentMemories: ({ clientId }: { clientId: string }) => <div data-testid="client-agent-memories" data-client={clientId} /> }))
+vi.mock('@/features/engramind/components/AgentMemoryUniverseCard', () => ({ AgentMemoryUniverseCard: () => <div data-testid="agent-memory-universe" /> }))
 vi.mock('@/features/client-importance/components/ClientImportanceFacts', () => ({ ClientImportanceFacts: () => null }))
 vi.mock('@/features/clients/components/PurchaseStatusBadge', () => ({ PurchaseStatusBadge: () => null }))
 vi.mock('@/features/clients/components/PurchaseTags', () => ({ PurchaseTags: () => null }))
@@ -105,6 +107,18 @@ describe('propostas no painel do cliente do Atendimento (issue #218)', () => {
     renderPanel()
     act(() => (mocks.proposals!.onOpenWizard as (id: string | null) => void)(null))
     expect(mocks.proposals!.wizardQuoteId).toBeNull()
+  })
+
+  it('memórias do agente (ZC-74): com cliente vinculado, a lista do cliente; sem vínculo, a lista do contato da conversa; nunca o universo', () => {
+    renderPanel()
+    expect(screen.getByTestId('client-agent-memories').getAttribute('data-client')).toBe('c1')
+    expect(screen.queryByTestId('contact-memories')).toBeNull()
+    expect(screen.queryByTestId('agent-memory-universe')).toBeNull()
+    cleanup()
+    renderPanel({ clientId: null })
+    expect(screen.getByTestId('contact-memories').getAttribute('data-conversation')).toBe('conv1')
+    expect(screen.queryByTestId('client-agent-memories')).toBeNull()
+    expect(screen.queryByTestId('agent-memory-universe')).toBeNull()
   })
 
   it('o contato da conversa é o destinatário preferido e o tempo real é do lead aberto', () => {

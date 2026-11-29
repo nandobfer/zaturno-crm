@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   toastSuccess: vi.fn(),
   permissions: new Set<string>(),
   handlers: {} as Record<string, (payload: Record<string, unknown>) => void>,
+  channels: undefined as string[] | undefined,
 }))
 
 vi.mock('framer-motion', () => framerMotionMock())
@@ -31,14 +32,19 @@ vi.mock('@/lib/api', () => ({
 vi.mock('@/features/companies/hooks/useCompanySlug', () => ({ useCompanySlug: () => 'acme' }))
 vi.mock('@/features/users/hooks/usePermissions', () => ({ usePermissions: () => ({ can: (key: string) => mocks.permissions.has(key) }) }))
 vi.mock('@/lib/pusher/useCompanyRealtime', () => ({
-  useCompanyRealtime: (handlers: Record<string, (payload: Record<string, unknown>) => void>) => {
+  useCompanyRealtime: (handlers: Record<string, (payload: Record<string, unknown>) => void>, channels?: string[]) => {
     mocks.handlers = handlers
+    mocks.channels = channels
   },
 }))
+vi.mock('@/features/users/hooks/useCurrentUser', () => ({ useCurrentUser: () => ({ data: { empresas: [{ id: 'cccccccccccccccccccccccc', slug: 'acme' }] } }) }))
 vi.mock('@/components/zaturno/tooltip', () => ({ Tooltip: ({ children }: { children: React.ReactNode }) => <>{children}</> }))
 vi.mock('@/components/motion/AnimatedNumber', () => ({ AnimatedNumber: ({ value }: { value: number }) => <>{value}</> }))
 
 import { ClientAgentMemories } from '@/features/sales-agent/components/memories/ClientAgentMemories'
+import { ContactMemoriesSection } from '@/features/sales-agent/components/conversation/ContactMemoriesSection'
+
+const CONVERSATION = 'eeeeeeeeeeeeeeeeeeeeeeee'
 
 const CLIENT = 'dddddddddddddddddddddddd'
 const memory = (id: string, resumo: string, texto: string, contato?: string) => ({ id, resumo, texto, origem: 'agente', autor: 'Agente Atendente', criadaEm: '2026-11-01T00:00:00.000Z', atualizadaEm: '2026-11-01T00:00:00.000Z', ...(contato ? { contato } : {}) })
@@ -53,6 +59,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.permissions = new Set()
   mocks.handlers = {}
+  mocks.channels = undefined
   ativas = [memory('m_1', 'Prefere Michelin', LONG, 'Helena'), memory('m_2', 'Hilux 2020', 'Hilux 2020 para trabalho')]
   arquivadas = [memory('m_9', 'Entrega aos sábados', 'Recebe entregas aos sábados')]
   mocks.get.mockImplementation(async (_url: string, config?: { params?: { arquivadas?: number } }) => ok(config?.params?.arquivadas ? arquivadas : ativas))
@@ -61,14 +68,10 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-function renderList() {
+function renderList(ui: React.ReactElement = <ClientAgentMemories clientId={CLIENT} />) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
-  render(
-    <QueryClientProvider client={queryClient}>
-      <ClientAgentMemories clientId={CLIENT} />
-    </QueryClientProvider>,
-  )
+  render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>)
   return { queryClient, invalidate }
 }
 
@@ -106,7 +109,7 @@ describe('Memórias do agente na ficha (lista, ZC-74)', () => {
     ativas = []
     mocks.get.mockImplementation(async (_url: string, config?: { params?: { arquivadas?: number } }) => ok(config?.params?.arquivadas ? arquivadas : ativas))
     const { queryClient } = renderList()
-    await waitFor(() => expect(queryClient.getQueryData(['client-contact-memories', 'acme', CLIENT, 'ativas'])).toEqual([]))
+    await waitFor(() => expect(queryClient.getQueryData(['agent-contact-memories', 'acme', 'cliente', CLIENT, 'ativas'])).toEqual([]))
     expect(screen.queryByTestId('agent-memory-list')).toBeNull()
   })
 
@@ -192,6 +195,51 @@ describe('Memórias do agente na ficha (lista, ZC-74)', () => {
     act(() => mocks.handlers['client-contact-memories-updated']!({ clientId: 'ffffffffffffffffffffffff' }))
     expect(invalidate).not.toHaveBeenCalled()
     act(() => mocks.handlers['client-contact-memories-updated']!({ clientId: CLIENT }))
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['client-contact-memories', 'acme', CLIENT] })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['agent-contact-memories', 'acme', 'cliente', CLIENT] })
+    expect(mocks.channels).toBeUndefined()
+  })
+})
+
+describe('Memórias do agente no painel do Atendimento sem cliente vinculado (lista, ZC-74)', () => {
+  it('lista as memórias do contato da conversa, sem o universo; clique abre e fecha o texto', async () => {
+    renderList(<ContactMemoriesSection conversationId={CONVERSATION} />)
+    await waitFor(() => expect(items()).toHaveLength(2))
+    expect(screen.queryByTestId('agent-memory-universe')).toBeNull()
+    expect(mocks.get).toHaveBeenCalledWith(`/acme/conversations/${CONVERSATION}/contact-memories`, { params: undefined })
+    expect(mocks.get).toHaveBeenCalledWith(`/acme/conversations/${CONVERSATION}/contact-memories`, { params: { arquivadas: 1 } })
+    const toggle = screen.getByRole('button', { name: /Prefere Michelin/ })
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(items()[0]!.querySelector('[data-testid="agent-memory-full"]')!.textContent).toBe(LONG)
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('arquivar e restaurar usam o caminho da conversa', async () => {
+    mocks.permissions = new Set(['conversations.contact_memories'])
+    renderList(<ContactMemoriesSection conversationId={CONVERSATION} />)
+    await waitFor(() => expect(items()).toHaveLength(2))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Arquivar memória' })[0]!)
+    await waitFor(() => expect(mocks.delete).toHaveBeenCalledWith(`/acme/conversations/${CONVERSATION}/contact-memories/m_1`))
+    fireEvent.click(screen.getAllByRole('button', { name: /Restaurar/ })[0]!)
+    await waitFor(() => expect(mocks.post).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`^/acme/conversations/${CONVERSATION}/contact-memories/m_\\d/restore$`))))
+  })
+
+  it('some sem memória ativa', async () => {
+    ativas = []
+    const { queryClient } = renderList(<ContactMemoriesSection conversationId={CONVERSATION} />)
+    await waitFor(() => expect(queryClient.getQueryData(['agent-contact-memories', 'acme', 'conversa', CONVERSATION, 'ativas'])).toEqual([]))
+    expect(screen.queryByTestId('agent-memory-list')).toBeNull()
+  })
+
+  it('tempo real: assina o canal privado da conversa e relê a lista dela', async () => {
+    const { invalidate } = renderList(<ContactMemoriesSection conversationId={CONVERSATION} />)
+    await waitFor(() => expect(items()).toHaveLength(2))
+    expect(mocks.channels).toHaveLength(1)
+    expect(mocks.channels![0]).toContain(CONVERSATION)
+    expect(mocks.handlers['client-contact-memories-updated']).toBeUndefined()
+    invalidate.mockClear()
+    act(() => mocks.handlers['contact-memories-updated']!({ conversationId: CONVERSATION }))
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['agent-contact-memories', 'acme', 'conversa', CONVERSATION] })
   })
 })
