@@ -184,6 +184,20 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
   sem imagem bitmap. `src/app/sitemap.ts` (a landing, as 4 páginas e os documentos legais, `PUBLIC_SITEMAP_PATHS`) e
   `src/app/robots.ts` (libera o público, bloqueia `/api/`, `/administracao` e `/inicio`, aponta o sitemap), públicos
   no middleware (`/sitemap.xml`, `/robots.txt`). Sem imagem de compartilhamento (só metadados em texto).
+- **Descoberta por agentes de IA (ZC-73, issue #154)**: auditoria "Agentic browsing" do Lighthouse/PageSpeed.
+  - `GET /llms.txt` (`src/app/llms.txt/route.ts` + `buildLlmsTxt`, `src/features/agent-discovery/llms-txt.ts`, puro):
+    Markdown em `text/plain; charset=utf-8`, com H1 `# Zaturno CRM`, a descrição de buscadores da landing, links
+    absolutos (`publicSiteOrigin()`) para `/`, as 4 páginas dos agentes (nome do menu e descrição de buscadores de cada
+    uma, do conteúdo vigente de `getPublicLandingContent`), termos, privacidade, `/api/openapi.json`, `/api/docs` e o
+    manifesto ARD. As telas do CRM (`/{empresa}/…`) não são listadas: exigem login.
+  - `GET /.well-known/ard.json` (manifesto ARD v0.91, `buildArdManifest` em `ard-manifest.ts`, puro) e o nome antigo
+    `GET /.well-known/ai-catalog.json` (mesmo handler e conteúdo; o PSI ainda sondava esse nome): `application/json`,
+    `specVersion: "1.0"` (obrigatório no validador `ai-catalog` do Lighthouse 13.5; a ARD v0.91 ignora o campo) e uma
+    entrada `urn:air:<host>:zaturno-crm:public-api`, `type: application/vnd.oai.openapi+json`, `url` absoluta da
+    OpenAPI (que já documenta o MCP) e 3 `representativeQueries`, sem erro nos dois validadores (o da 13.5 só avisa
+    que o media type não é da lista padrão; o da v0.91 aceita extensões `application/*`).
+  - Os três caminhos são públicos no middleware por padrão exato e estão em `PUBLIC_ROUTES_OUTSIDE_SPEC`; `llms.txt`
+    e `.well-known` estão em `RESERVED_SLUGS`. Antes, o redirect para `/sign-in` entregava HTML (200) aos auditores.
 - **Partículas**: o fundo `dust` único e a rede do convite final (no máximo 2 canvases, e só perto do fim). Exceção
   registrada no `AGENTS.md`.
 - **Pendente** de conferência à vista (320 a 1920 px, Safari e Firefox) e de checar se alguma empresa já usa um dos

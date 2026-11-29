@@ -42,6 +42,10 @@ export const PUBLIC_ROUTES_OUTSIDE_SPEC = [
     "/agente-garimpeiro",
     "/sitemap.xml",
     "/robots.txt",
+    // Descoberta por agentes de IA (ZC-73): llms.txt e o manifesto ARD, não é API por token.
+    "/llms.txt",
+    "/.well-known/ard.json",
+    "/.well-known/ai-catalog.json",
     "/sign-in(.*)",
     "/sign-up(.*)",
     "/forgot-password",
