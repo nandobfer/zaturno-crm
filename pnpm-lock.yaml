@@ -26,6 +26,9 @@ importers:
       '@ai-sdk/openai':
         specifier: ^4.0.123
         version: 4.0.123(zod@4.6.5)
+      '@ai-sdk/openai-compatible':
+        specifier: ^3.0.94
+        version: 3.0.96(zod@4.6.5)
       '@aws-sdk/client-s3':
         specifier: ^3.1178.0
         version: 3.1178.0
@@ -48,8 +51,8 @@ importers:
         specifier: ^5.9.1
         version: 5.9.1(@standard-schema/spec@1.1.0)(ajv@8.20.0)(effect@4.0.0-rc.112)(react-hook-form@7.92.0(@types/react@19.3.0)(react@19.2.3))(zod@4.6.5)
       '@nandobfer/integracoes':
-        specifier: github:nandobfer/integracoes#v0.7.4
-        version: https://codeload.github.com/nandobfer/integracoes/tar.gz/df8dbd8c87789826e6cd1d31f81d88200c1ef5e3(ec5607afeb904394f439a2a14c2a33d4)
+        specifier: github:nandobfer/integracoes#v0.8.2
+        version: https://codeload.github.com/nandobfer/integracoes/tar.gz/2c34653e6e99e8c1563cbfebee47c5310808e31c(ca0df6ee875b3d400c818e88df241343)
       '@nandobfer/perfix':
         specifier: github:nandobfer/Perfix#2ceef0948fcbc99f6943589048b365665912def8
         version: https://codeload.github.com/nandobfer/Perfix/tar.gz/2ceef0948fcbc99f6943589048b365665912def8(react@19.2.3)
@@ -285,6 +288,12 @@ packages:
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
 
+  '@ai-sdk/openai-compatible@3.0.96':
+    resolution: {integrity: sha512-1DzzxcIIU5mWx4PDuvgfSh6tF0vRPNaYVrev9UgaCuvREl1VrlwgaQemqIT0jyfRAZKFycfpaEt9WRk9R2DSkg==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      zod: ^3.25.76 || ^4.1.8
+
   '@ai-sdk/openai@4.0.123':
     resolution: {integrity: sha512-6BazIkzKXr48DtdYKIBfYnyg5ecW77fkIZGJNC/wvVBx7LsELMXgvvWW2C0/kAjh+441g6osdDANpKQ4LKZxaw==}
     engines: {node: '>=22'}
@@ -305,6 +314,12 @@ packages:
 
   '@ai-sdk/provider-utils@5.0.83':
     resolution: {integrity: sha512-5lInsmNnh64eKi2L3fQjPy5VnV2y69lwyGnZ3vfz82Tlkgy8pWsvYueUrSJGxi8gXOM67jB9tN7LtDjjEFsNLQ==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      zod: ^3.25.76 || ^4.1.8
+
+  '@ai-sdk/provider-utils@5.0.85':
+    resolution: {integrity: sha512-kpqFmdbhtslrRKbEvX/FuazM/4ZWGweHRczGsz+NTk3lXfqfjLBRrEdyOn+kZV5Lr6RTkfZqH0C5ny/CTFwq+Q==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
@@ -1209,13 +1224,14 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@nandobfer/integracoes@https://codeload.github.com/nandobfer/integracoes/tar.gz/df8dbd8c87789826e6cd1d31f81d88200c1ef5e3':
-    resolution: {gitHosted: true, integrity: sha512-AZl9QguhYULy1l3AioFgMWGetxykNHGWdsN/OQMehmp1hJyPKFhVj79pemb0kQ9W7Jgpn+jWdKEWkl5xuWOLeA==, tarball: https://codeload.github.com/nandobfer/integracoes/tar.gz/df8dbd8c87789826e6cd1d31f81d88200c1ef5e3}
-    version: 0.7.4
+  '@nandobfer/integracoes@https://codeload.github.com/nandobfer/integracoes/tar.gz/2c34653e6e99e8c1563cbfebee47c5310808e31c':
+    resolution: {gitHosted: true, tarball: https://codeload.github.com/nandobfer/integracoes/tar.gz/2c34653e6e99e8c1563cbfebee47c5310808e31c}
+    version: 0.8.2
     engines: {node: '>=20'}
     peerDependencies:
       '@ai-sdk/anthropic': '>=4.0.82'
       '@ai-sdk/deepseek': '>=3.0.67'
+      '@ai-sdk/gateway': '>=4.0.108'
       '@ai-sdk/google': '>=4.0.92'
       '@ai-sdk/openai': '>=4.0.96'
       '@ai-sdk/openai-compatible': '>=3.0.71'
@@ -1256,6 +1272,8 @@ packages:
       '@ai-sdk/anthropic':
         optional: true
       '@ai-sdk/deepseek':
+        optional: true
+      '@ai-sdk/gateway':
         optional: true
       '@ai-sdk/google':
         optional: true
@@ -5797,6 +5815,12 @@ snapshots:
       pkce-challenge: 5.0.1
       zod: 4.6.5
 
+  '@ai-sdk/openai-compatible@3.0.96(zod@4.6.5)':
+    dependencies:
+      '@ai-sdk/provider': 4.0.39
+      '@ai-sdk/provider-utils': 5.0.85(zod@4.6.5)
+      zod: 4.6.5
+
   '@ai-sdk/openai@4.0.123(zod@4.6.5)':
     dependencies:
       '@ai-sdk/provider': 4.0.39
@@ -5822,6 +5846,14 @@ snapshots:
       zod: 4.6.5
 
   '@ai-sdk/provider-utils@5.0.83(zod@4.6.5)':
+    dependencies:
+      '@ai-sdk/provider': 4.0.39
+      '@standard-schema/spec': 1.1.0
+      '@workflow/serde': 4.1.0
+      eventsource-parser: 3.1.1
+      zod: 4.6.5
+
+  '@ai-sdk/provider-utils@5.0.85(zod@4.6.5)':
     dependencies:
       '@ai-sdk/provider': 4.0.39
       '@standard-schema/spec': 1.1.0
@@ -6613,7 +6645,7 @@ snapshots:
   '@msgpackr-extract/msgpackr-extract-win32-x64@3.0.4':
     optional: true
 
-  '@nandobfer/integracoes@https://codeload.github.com/nandobfer/integracoes/tar.gz/df8dbd8c87789826e6cd1d31f81d88200c1ef5e3(ec5607afeb904394f439a2a14c2a33d4)':
+  '@nandobfer/integracoes@https://codeload.github.com/nandobfer/integracoes/tar.gz/2c34653e6e99e8c1563cbfebee47c5310808e31c(ca0df6ee875b3d400c818e88df241343)':
     dependencies:
       class-variance-authority: 0.7.1
       clsx: 2.1.1
@@ -6624,8 +6656,10 @@ snapshots:
     optionalDependencies:
       '@ai-sdk/anthropic': 4.0.108(zod@4.6.5)
       '@ai-sdk/deepseek': 3.0.89(zod@4.6.5)
+      '@ai-sdk/gateway': 4.0.154(zod@4.6.5)
       '@ai-sdk/google': 4.0.126(zod@4.6.5)
       '@ai-sdk/openai': 4.0.123(zod@4.6.5)
+      '@ai-sdk/openai-compatible': 3.0.96(zod@4.6.5)
       '@aws-sdk/client-s3': 3.1178.0
       '@aws-sdk/s3-request-presigner': 3.1178.0
       '@dnd-kit/core': 6.3.1(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
