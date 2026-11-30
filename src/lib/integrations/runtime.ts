@@ -30,22 +30,32 @@ export { canOnIntegration, CRON_RUN_PERMISSION, permissionFor } from "./authoriz
 
 /**
  * Persistência da central: a do Mongoose da biblioteca, com as configurações lidas por `./store` (uma consulta só
- * para a lista; o cache de 30 s é o da central).
+ * para a lista; o cache de 30 s é o da central). Além das integrações do catálogo, entram as filhas criadas em tempo
+ * de execução (provedores de IA customizados, `ai_custom_<slug>`; ZC-75): sem elas, o chaveiro de um customizado
+ * sumiria da leitura depois de invalidar o cache.
  */
+export const DYNAMIC_INTEGRATION_ID = /^ai_custom_/
+
+export async function listStoredConfigs(): Promise<StoredIntegration[]> {
+    const [fixed, all] = await Promise.all([
+        Promise.all(
+            INTEGRATION_IDS.map(async (id) => {
+                const doc = await store.loadStoredIntegration(id)
+                return doc ? ({ ...doc, integrationId: doc.integrationId ?? id } as StoredIntegration) : null
+            }),
+        ),
+        store.loadStoredIntegrations(),
+    ])
+    const dynamic = [...all.values()].filter((doc) => DYNAMIC_INTEGRATION_ID.test(doc.integrationId))
+    return [...fixed.filter((doc): doc is StoredIntegration => doc !== null), ...dynamic]
+}
+
 const base = mongoosePersistence()
 const persistence = {
     ...base,
     configs: {
         ...base.configs,
-        async list(): Promise<StoredIntegration[]> {
-            const docs = await Promise.all(
-                INTEGRATION_IDS.map(async (id) => {
-                    const doc = await store.loadStoredIntegration(id)
-                    return doc ? ({ ...doc, integrationId: doc.integrationId ?? id } as StoredIntegration) : null
-                }),
-            )
-            return docs.filter((doc): doc is StoredIntegration => doc !== null)
-        },
+        list: listStoredConfigs,
     },
 }
 
