@@ -12,6 +12,7 @@ import { pagamentosServer } from "@nandobfer/integracoes/pagamentos/server"
 import { perfixServer } from "@nandobfer/integracoes/perfix/server"
 import { temaServer } from "@nandobfer/integracoes/tema/server"
 import { termosServer } from "@nandobfer/integracoes/termos/server"
+import { aiServerAdapters } from "@nandobfer/integracoes/ia/server"
 import { MODELS_DEV_MODULE_OPTIONS } from "@/lib/ai/pricing/server"
 import { FX_PTAX_MODULE_OPTIONS } from "@/features/ai-billing/server/fx"
 import { PAGAMENTOS_MODULE_OPTIONS } from "@/features/billing/services/payments-module"
@@ -20,12 +21,10 @@ import { TERMOS_MODULE_OPTIONS } from "@/features/legal/services/module"
 import { PERFIX_MODULE_OPTIONS } from "@/features/perfix/server/module"
 import { TEMA_MODULE_OPTIONS } from "@/features/platform-theme/services/module"
 import {
-    AI_SUBSCRIPTION_DAYS_JOB_ID,
     ALERTS_JOB_ID,
     CLASSIFICADOR_JOB_ID,
     CONVERSATION_RESERVATION_JOB_ID,
     ENGRAMIND_PENDING_WRITES_JOB_ID,
-    FX_PTAX_JOB_ID,
     GARIMPEIRO_JOB_ID,
     INTEGRATION_IDS,
     MORNING_SUMMARY_JOB_ID,
@@ -38,6 +37,7 @@ import {
     SALES_AGENT_KNOWLEDGE_JOB_ID,
     VISITS_JOB_ID,
     WHATSAPP_WEB_HISTORY_JOB_ID,
+    isAiIntegrationId,
     isModuleIntegrationId,
     type IntegrationId,
 } from "@/lib/integrations/catalog"
@@ -73,8 +73,6 @@ const CRM_JOBS: Readonly<Record<string, InternalJobRunner>> = {
         const { describeRoutineSummary, runBillingRoutine } = await import("@/features/billing/services/billing-routine")
         return describeRoutineSummary(await runBillingRoutine())
     },
-    [FX_PTAX_JOB_ID]: async () => (await import("@/features/ai-billing/server/fx")).runFxPtaxRoutine(),
-    [AI_SUBSCRIPTION_DAYS_JOB_ID]: async () => (await import("@/features/ai-billing/server/subscription-days")).runSubscriptionDaysRoutine(),
 }
 
 /** Ganchos a cada tick de minuto do agendador (depois das rotinas). */
@@ -90,7 +88,19 @@ export const CRM_SCHEDULER_TICK_HOOKS = [
 /** Identidade do CRM nas chamadas dos módulos a serviços externos. */
 const CRM_USER_AGENT = "zaturno-crm"
 
+/**
+ * IA (ZC-75): "Provedores de IA" (testes dos provedores, rotas `/api/ai/...`, rotinas do custo e das assinaturas e os
+ * provedores customizados), "Agentes" (o teste vem dos agentes do Zaturno) e cada provedor fixo.
+ */
+const AI_ADAPTERS: ReadonlyMap<string, IntegrationServerAdapter> = new Map(
+    aiServerAdapters({ agentsTester: async (context) => (await import("@/features/ai/server/agents-hub")).testAgentsHub(context) }).flatMap((adapter) => (adapter.id ? [[adapter.id, adapter] as const] : [])),
+)
+
+/** Provedores customizados (`ai_custom_<slug>`): adaptador por tipo, sem id fixo. */
+export const CRM_KIND_ADAPTERS: readonly IntegrationServerAdapter[] = aiServerAdapters().filter((adapter) => !adapter.id)
+
 function adapterFor(id: IntegrationId): IntegrationServerAdapter {
+    if (isAiIntegrationId(id)) return AI_ADAPTERS.get(id)!
     if (isModuleIntegrationId(id)) {
         switch (id) {
             case "auth":
@@ -128,4 +138,4 @@ function adapterFor(id: IntegrationId): IntegrationServerAdapter {
     }
 }
 
-export const CRM_SERVER_ADAPTERS: readonly IntegrationServerAdapter[] = INTEGRATION_IDS.map(adapterFor)
+export const CRM_SERVER_ADAPTERS: readonly IntegrationServerAdapter[] = [...INTEGRATION_IDS.map(adapterFor), ...CRM_KIND_ADAPTERS]

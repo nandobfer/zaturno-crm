@@ -1,15 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-  create: vi.fn(async () => ({})),
+  create: vi.fn(async () => ({ _id: 'u1' })),
   publish: vi.fn(async () => undefined),
   warn: vi.fn(),
+  consumption: vi.fn(async () => undefined),
 }))
 
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/db/models/AiUsageLog', () => ({ AiUsageLog: { create: mocks.create } }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: mocks.warn, error: vi.fn() }) }))
 vi.mock('@/lib/pusher/channels', () => ({ integrationChannel: (id: string) => `private-integration-${id}`, publishToChannels: mocks.publish }))
+vi.mock('@/lib/ai/runtime', () => ({ iaReady: async () => undefined }))
+vi.mock('@nandobfer/integracoes/modules/integrations/ia/ai/consumption', () => ({ recordAiConsumption: mocks.consumption }))
 
 import { recordAiUsage } from '@/lib/ai/usage'
 
@@ -54,6 +57,21 @@ describe('recordAiUsage', () => {
     // Sem custo calculado (registro antigo): o campo fica ausente, para a estimativa do histórico.
     await recordAiUsage({ ...base, provider: 'gemini' })
     expect(mocks.create.mock.calls.at(-1)![0]).not.toHaveProperty('listCost')
+  })
+
+  it('ZC-75: a chamada bem-sucedida também vai para a aba Consumo da biblioteca, com a empresa e a mesma identidade da migração', async () => {
+    const listCost = { usd: 0.02, source: 'models.dev', price: null, estimated: false, missingReason: null }
+    await recordAiUsage({ ...base, provider: 'openai', model: 'gpt-5', apiKeyId: 'key_aaaaaaaaaaaaaaaaaa', usage: { inputTokens: 10, outputTokens: 5 }, costUsd: 0.001, listCost: listCost as never })
+    expect(mocks.consumption).toHaveBeenCalledWith(expect.objectContaining({ dedupKey: 'zaturno-usage:u1', provider: 'openai', origin: 'sales-agent', subject: 'c1', model: 'gpt-5', inputTokens: 10, outputTokens: 5, totalTokens: 15, costUsd: 0.001, apiKeyId: 'key_aaaaaaaaaaaaaaaaaa', listCost }))
+  })
+
+  it('ZC-75: falhas e o JEV ficam só no ai_usage_logs; erro na cópia não impede o aviso nem lança', async () => {
+    await recordAiUsage({ ...base, provider: 'jev' })
+    await recordAiUsage({ ...base, provider: 'gemini', ok: false, error: 'x' })
+    expect(mocks.consumption).not.toHaveBeenCalled()
+    mocks.consumption.mockRejectedValueOnce(new Error('fora'))
+    await expect(recordAiUsage({ ...base, provider: 'gemini' })).resolves.toBeUndefined()
+    expect(mocks.publish).toHaveBeenLastCalledWith(['private-integration-ai_gemini', 'private-integration-ai'], 'ai-usage-recorded', { provider: 'gemini' })
   })
 
   it('não publica quando a gravação falha e nunca lança', async () => {

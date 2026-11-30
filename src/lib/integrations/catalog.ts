@@ -30,7 +30,7 @@ import { termosIntegration } from "@nandobfer/integracoes/termos"
 import type { PermissionKey } from "@/lib/permissions/catalog"
 import { PUBLIC_API_SPEC_PATH } from "@/lib/public-api/paths"
 import { GARIMPEIRO_JOB_ID } from "@/features/garimpeiro/constants"
-import { DEEPSEEK_DEFAULT_HOLIDAYS_TEXT } from "@/lib/ai/pricing/deepseek"
+import { aiIntegrations } from "@nandobfer/integracoes/ia"
 
 export { GARIMPEIRO_JOB_ID }
 export {
@@ -68,15 +68,17 @@ export const INTEGRATION_IDS = [
     "crm_api",
     "crons",
     "cep",
+    "ai_providers",
     "ai",
+    "ai_opencode",
     "ai_gemini",
-    "ai_openai",
     "ai_anthropic",
-    "ai_opencode_go",
+    "ai_openai",
     "ai_deepseek",
+    "ai_opencode_go",
     "ai_command_code",
-    "ai_vercel_gateway",
     "ai_jev",
+    "ai_vercel_gateway",
     "atendimento",
     "engramind",
     "tema",
@@ -94,8 +96,28 @@ export const INTEGRATION_IDS = [
 
 export type IntegrationId = (typeof INTEGRATION_IDS)[number]
 
+/**
+ * IA (ZC-75): "Provedores de IA" (`ai_providers`), "Agentes" (`ai`) e os provedores-filhos vêm do módulo `/ia` da
+ * biblioteca (campos, teste, rotas, telas e rotinas do custo); os ids e os documentos são os de antes.
+ */
+export const AI_INTEGRATION_IDS = [
+    "ai_providers",
+    "ai",
+    "ai_opencode",
+    "ai_gemini",
+    "ai_anthropic",
+    "ai_openai",
+    "ai_deepseek",
+    "ai_opencode_go",
+    "ai_command_code",
+    "ai_jev",
+    "ai_vercel_gateway",
+] as const satisfies readonly IntegrationId[]
+export type AiIntegrationId = (typeof AI_INTEGRATION_IDS)[number]
+export const isAiIntegrationId = (id: string): id is AiIntegrationId => (AI_INTEGRATION_IDS as readonly string[]).includes(id)
+
 /** Integrações que vêm de um módulo da biblioteca (campos, teste, rotas e telas do módulo; ZC-71). */
-export const MODULE_INTEGRATION_IDS = ["auth", "perfix", "exa", "fx_ptax", "models_dev", "tema", "termos", "pagamentos", "engramind"] as const satisfies readonly IntegrationId[]
+export const MODULE_INTEGRATION_IDS = ["auth", "perfix", "exa", "fx_ptax", "models_dev", "tema", "termos", "pagamentos", "engramind", ...AI_INTEGRATION_IDS] as const satisfies readonly IntegrationId[]
 export type ModuleIntegrationId = (typeof MODULE_INTEGRATION_IDS)[number]
 export const isModuleIntegrationId = (id: IntegrationId): id is ModuleIntegrationId => (MODULE_INTEGRATION_IDS as readonly string[]).includes(id)
 
@@ -113,6 +135,27 @@ export interface IntegrationDef extends Omit<IntegrationDefinition, "id" | "pare
     readonly parent?: IntegrationId
     readonly permissions: IntegrationPermissionKeys
 }
+
+/**
+ * Permissões da IA (ZC-75, D1): as chaves de antes valem para "Provedores de IA", "Agentes", cada provedor e as fontes
+ * de custo (PTAX e models.dev). Quem via ou editava a "Inteligência artificial" vê ou edita as duas, no mesmo nível.
+ */
+const AI_PERMISSIONS: IntegrationPermissionKeys = { view: "integrations.ai.view", edit: "integrations.ai.edit", explore: "integrations.ai.explore" }
+
+/** Definições do módulo `/ia` (os dois hubs e os provedores fixos), por id. */
+const AI_DEFINITIONS: ReadonlyMap<string, IntegrationDefinition> = (() => {
+    const { providersHub, agentsHub, providers } = aiIntegrations({
+        providersPermissions: AI_PERMISSIONS,
+        agentsHub: {
+            name: "Agentes",
+            description: "Agentes do Zaturno que usam IA (Atendente, Classificador, Garimpeiro, Assistente, Resumo, Transcrição e Leitura de documentos): provedor, modelo e reservas de cada um",
+            permissions: AI_PERMISSIONS,
+        },
+    })
+    // `/administracao/integracoes/ai/provedores` (aba "Provedores" de antes da ZC-75) leva aos provedores.
+    const hub: IntegrationDefinition = { ...providersHub, legacyPaths: [...(providersHub.legacyPaths ?? []), "ai/provedores"] }
+    return new Map([hub, agentsHub, ...providers].map((def) => [def.id, def]))
+})()
 
 // ---------------------------------------------------------------------------
 // Crons
@@ -292,30 +335,15 @@ export const DEFAULT_CRON_JOBS: CronJobConfig[] = [
     },
     {
         // Agente Garimpeiro (ZC-50): enfileira um turno por empresa ligada. Espelhada na aba global (Integrações ›
-        // Inteligência artificial › Agente Garimpeiro), que edita ESTA rotina. Com o global desligado, responde o motivo.
+        // Agentes › Agente Garimpeiro), que edita ESTA rotina. Com o global desligado, responde o motivo.
         id: GARIMPEIRO_JOB_ID,
         label: "Prospectar empresas (Agente Garimpeiro)",
         kind: "internal",
         schedule: { type: "interval", minutes: 30 },
         enabled: true,
     },
-    {
-        // Custos de IA (ZC-63): cotação do dólar para os valores em R$; preenche os dias que faltam.
-        id: FX_PTAX_JOB_ID,
-        label: "Gravar a cotação do dólar (PTAX do Banco Central)",
-        kind: "internal",
-        schedule: { type: "interval", minutes: 180 },
-        enabled: true,
-    },
-    {
-        // Custos de IA (ZC-63): uso total diário das assinaturas (OpenCode Go e Command Code), base do rateio da
-        // mensalidade. As APIs de cota guardam pouco histórico, então cada dia é gravado enquanto ainda é legível.
-        id: AI_SUBSCRIPTION_DAYS_JOB_ID,
-        label: "Gravar o uso diário das assinaturas de IA (rateio do custo efetivo)",
-        kind: "internal",
-        schedule: { type: "interval", minutes: 30 },
-        enabled: true,
-    },
+    // Custos de IA (ZC-63): a PTAX diária (`fx-ptax-daily`) e o uso diário das assinaturas (`ai-subscription-days`) são
+    // rotinas do módulo `/ia` da biblioteca desde a ZC-75 (declaradas em "Provedores de IA", com os mesmos ids).
 ]
 
 // ---------------------------------------------------------------------------
@@ -545,117 +573,18 @@ const CRM_INTEGRATIONS: readonly (IntegrationDef | ModuleEntry)[] = [
     },
     {
         // ZC-63: cotação do dólar para os custos de IA em R$ (API Olinda do Banco Central, pública, sem credencial).
-        // Dado da área de IA: as permissões são as da integração Inteligência artificial.
+        // Dado da área de IA: as permissões são as de Provedores de IA e Agentes.
         id: "fx_ptax",
         description: "PTAX de venda do Banco Central, gravada por dia, para os custos de IA em R$",
-        permissions: { view: "integrations.ai.view", edit: "integrations.ai.edit", explore: "integrations.ai.explore" },
+        permissions: AI_PERMISSIONS,
     },
     {
         // ZC-63: preços de tabela de Anthropic, OpenAI e Gemini (público, sem credencial). Permissões da IA.
         id: "models_dev",
-        permissions: { view: "integrations.ai.view", edit: "integrations.ai.edit", explore: "integrations.ai.explore" },
+        permissions: AI_PERMISSIONS,
     },
-    {
-        id: "ai",
-        // `/administracao/integracoes/ia` (endereço antigo) redireciona para a página da integração.
-        legacyPaths: ["ia"],
-        name: "Inteligência artificial",
-        description: "Provedores de IA e os usos do CRM: Agente Atendente e Resumo",
-        permissions: { view: "integrations.ai.view", edit: "integrations.ai.edit", explore: "integrations.ai.explore" },
-        streamsDebugOverPusher: true,
-        publicFields: [],
-        secretFields: [],
-    },
-    {
-        id: "ai_gemini",
-        parent: "ai",
-        name: "Google",
-        description: "Google Gemini (Google AI Studio) pela Vercel AI SDK",
-        permissions: { view: "integrations.ai.view", edit: "integrations.ai.edit", explore: "integrations.ai.explore" },
-        streamsDebugOverPusher: true,
-        publicFields: [],
-        secretFields: [{ key: "apiKey", label: "API key", description: "Chave do Google AI Studio; gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["GEMINI_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY"], required: true, keyRing: true, keyRingRotation: true }],
-    },
-    {
-        id: "ai_openai",
-        parent: "ai",
-        name: "OpenAI",
-        description: "Modelos da OpenAI (ou API compatível) pela Vercel AI SDK",
-        permissions: { view: "integrations.ai.view", edit: "integrations.ai.edit", explore: "integrations.ai.explore" },
-        streamsDebugOverPusher: true,
-        publicFields: [{ key: "baseUrl", label: "URL da API", description: "Vazio usa https://api.openai.com/v1", kind: "url", placeholder: "https://api.openai.com/v1" }],
-        secretFields: [{ key: "apiKey", label: "API key", description: "Gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["OPENAI_API_KEY"], required: true, keyRing: true, keyRingRotation: true }],
-    },
-    {
-        id: "ai_anthropic",
-        parent: "ai",
-        name: "Anthropic",
-        description: "Modelos Claude da Anthropic pela Vercel AI SDK",
-        permissions: { view: "integrations.ai.view", edit: "integrations.ai.edit", explore: "integrations.ai.explore" },
-        streamsDebugOverPusher: true,
-        publicFields: [],
-        secretFields: [{ key: "apiKey", label: "API key", description: "Gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["ANTHROPIC_API_KEY"], required: true, keyRing: true, keyRingRotation: true }],
-    },
-    {
-        id: "ai_opencode_go",
-        parent: "ai",
-        name: "OpenCode Go",
-        description: "Modelos da assinatura OpenCode Go (gateway do OpenCode) pela Vercel AI SDK",
-        permissions: { view: "integrations.ai.view", edit: "integrations.ai.edit", explore: "integrations.ai.explore" },
-        streamsDebugOverPusher: true,
-        publicFields: [],
-        secretFields: [{ key: "apiKey", label: "Chave do OpenCode Go", description: "Chave oc_sk_… da assinatura Go (opencode.ai › Go); gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["OPENCODE_GO_API_KEY"], required: true, keyRing: true, keyRingRotation: true }],
-    },
-    {
-        id: "ai_deepseek",
-        parent: "ai",
-        name: "DeepSeek",
-        description: "Modelos da DeepSeek pela Vercel AI SDK",
-        permissions: { view: "integrations.ai.view", edit: "integrations.ai.edit", explore: "integrations.ai.explore" },
-        streamsDebugOverPusher: true,
-        publicFields: [
-            {
-                key: "offPeakHolidays",
-                label: "Feriados fora de pico",
-                description:
-                    "Feriados chineses em que o dia inteiro usa a tarifa fora de pico no custo de tabela: uma data AAAA-MM-DD por linha (calendário de Pequim). Já vem com os feriados oficiais de 2026 e 2027; acrescente os anos seguintes quando o Conselho de Estado publicar",
-                kind: "textarea",
-                defaultValue: DEEPSEEK_DEFAULT_HOLIDAYS_TEXT,
-                placeholder: "2027-01-01\n2027-02-05",
-            },
-        ],
-        secretFields: [{ key: "apiKey", label: "API key", description: "Gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["DEEPSEEK_API_KEY"], required: true, keyRing: true, keyRingRotation: true }],
-    },
-    {
-        id: "ai_command_code",
-        parent: "ai",
-        name: "Command Code",
-        description: "Modelos do Command Code (Provider API: Claude, GPT, Gemini e modelos abertos) pela Vercel AI SDK",
-        permissions: { view: "integrations.ai.view", edit: "integrations.ai.edit", explore: "integrations.ai.explore" },
-        streamsDebugOverPusher: true,
-        publicFields: [],
-        secretFields: [{ key: "apiKey", label: "Chave do Command Code", description: "Chave da API do Command Code (commandcode.ai › Studio › API keys; todo plano exceto o Go); gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["COMMAND_CODE_API_KEY", "CMD_API_KEY"], required: true, keyRing: true, keyRingRotation: true }],
-    },
-    {
-        id: "ai_vercel_gateway",
-        parent: "ai",
-        name: "Vercel AI Gateway",
-        description: "Modelos de vários provedores (provedor/modelo) por uma única chave, pela Vercel AI SDK, com o custo real de cada chamada",
-        permissions: { view: "integrations.ai.view", edit: "integrations.ai.edit", explore: "integrations.ai.explore" },
-        streamsDebugOverPusher: true,
-        publicFields: [],
-        secretFields: [{ key: "apiKey", label: "API key", description: "Chave do AI Gateway (Vercel › AI Gateway › API Keys); gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["AI_GATEWAY_API_KEY"], required: true, keyRing: true, keyRingRotation: true }],
-    },
-    {
-        id: "ai_jev",
-        parent: "ai",
-        name: "JEV",
-        description: "Modelo TypeSafe (JEV) de decisão estruturada, usado como ferramenta de decisão dos agentes (não gera texto)",
-        permissions: { view: "integrations.ai.view", edit: "integrations.ai.edit", explore: "integrations.ai.explore" },
-        streamsDebugOverPusher: true,
-        publicFields: [],
-        secretFields: [{ key: "apiKey", label: "API key", description: "Chave da TypeSafe (console.typesafe.ai/keys); gerenciada na lista Chaves de API (várias em uso, em rodízio)", env: ["JEV_API_KEY", "TYPESAFE_API_KEY"], required: true, keyRing: true, keyRingRotation: true }],
-    },
+    // ZC-75: "Provedores de IA", "Agentes" e os provedores-filhos (módulo `/ia`), com as permissões de sempre.
+    ...AI_INTEGRATION_IDS.map((id) => ({ id, permissions: AI_PERMISSIONS })),
     {
         id: "atendimento",
         name: "Atendimento",
@@ -840,6 +769,7 @@ const CRM_INTEGRATIONS: readonly (IntegrationDef | ModuleEntry)[] = [
 function fromLibrary(def: IntegrationDef | ModuleEntry): IntegrationDef {
     const { id, ...overrides } = def
     const fromModule = (definition: IntegrationDefinition) => ({ ...definition, id }) as IntegrationDef
+    if (isAiIntegrationId(id)) return fromModule(AI_DEFINITIONS.get(id)!)
     switch (id) {
         case "auth":
             return fromModule(authIntegration(overrides))

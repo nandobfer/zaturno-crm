@@ -6,7 +6,7 @@ import { GARIMPEIRO_SETTINGS_EVENT } from "../constants"
 import { publishGarimpeiroEvent } from "./events"
 
 /**
- * Interruptor GLOBAL do Agente Garimpeiro (Integrações › Inteligência artificial › Agente Garimpeiro, ZC-50). Desligado,
+ * Interruptor GLOBAL do Agente Garimpeiro (Integrações › Agentes › Agente Garimpeiro, ZC-50). Desligado,
  * nenhuma empresa garimpa: o turno em curso termina, os da fila são recusados no claim e os próximos ciclos não
  * enfileiram. A configuração de cada empresa fica guardada e volta ao religar. Aqui só avisamos as telas das empresas.
  */

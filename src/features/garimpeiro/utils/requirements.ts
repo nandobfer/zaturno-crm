@@ -23,7 +23,7 @@ export function totalScore(criterios: ReadonlyArray<{ peso: number; arquivado: b
 
 export function missingToEnable(state: GarimpeiroRequirementState): GarimpeiroPendencyDto[] {
     const out: GarimpeiroPendencyDto[] = []
-    if (!state.global) out.push({ codigo: "global", mensagem: "Ligue o Agente Garimpeiro em Integrações › Inteligência artificial", destino: { aba: "global" } })
+    if (!state.global) out.push({ codigo: "global", mensagem: "Ligue o Agente Garimpeiro em Integrações › Agentes", destino: { aba: "global" } })
     if (!state.plano.available) out.push({ codigo: "plano", mensagem: state.plano.reason ?? "O Agente Garimpeiro não está disponível no seu plano", destino: { aba: "global", campo: "plano" } })
     if (state.criteriosAtivos === 0) out.push({ codigo: "criterio", mensagem: "Cadastre ao menos um critério ativo da empresa alvo ideal", destino: { aba: "empresa-alvo", campo: "criterios" } })
     if (state.pontuacaoMinima === null) out.push({ codigo: "minima", mensagem: "Defina a pontuação mínima", destino: { aba: "empresa-alvo", campo: "pontuacaoMinima" } })

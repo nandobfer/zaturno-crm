@@ -1,10 +1,12 @@
+import { runModelChain } from "@nandobfer/integracoes/ia/agents"
 import { AiInvalidResponseError } from "./errors"
 import { getAiProvider, type AiProviderId } from "./providers"
 
 /**
- * Fallback de provedor/modelo (módulo PURO, servidor e testes): cada seletor de IA tem uma LISTA
- * ordenada (sem limite) de provedores de reserva. Quando o principal falha no provedor, o 1º item é
- * tentado; se falhar, o 2º, e assim até a lista acabar.
+ * Fallback de provedor/modelo (servidor e testes): cada seletor de IA tem uma LISTA ordenada (sem limite) de
+ * provedores de reserva. Quando o principal falha no provedor, o 1º item é tentado; se falhar, o 2º, e assim até a
+ * lista acabar. A corrente roda no core de agentes da biblioteca (`runModelChain`, ZC-75); aqui fica a regra do CRM:
+ * o que conta como falha do provedor, a condição extra de troca (`canFallback`) e a mensagem final.
  *
  * Aciona: toda falha do provedor — credencial recusada, provedor não configurado, cota/limite (429),
  * erro do servidor (5xx), rede e tempo-limite. NÃO aciona: cancelamento por quem chamou e resposta
@@ -74,28 +76,28 @@ export async function runWithAiFallback<T, C extends AiModelChoice = AiModelChoi
     attempt: (choice: C, index: number) => Promise<AiAttempt<T>>,
     options: AiFallbackOptions<C> = {},
 ): Promise<AiFallbackResult<T, C>> {
+    // Corrente sem repetidos (mesmo provedor, modelo e variante), guardando a posição de cada item na lista salva.
+    const chain: { choice: C; index: number }[] = [{ choice: primary, index: 0 }]
+    ;(fallbacks ?? []).forEach((candidate, position) => {
+        if (!chain.some((item) => sameModelChoice(item.choice, candidate))) chain.push({ choice: candidate, index: position + 1 })
+    })
     const attempts: AiAttemptLog<C>[] = []
-    const first = await attempt(primary, 0)
-    attempts.push({ choice: primary, index: 0, error: first.ok ? null : first.error })
-    if (first.ok || first.failure !== "provider") return { ...first, usedFallback: false, attempts }
-
-    const tried: C[] = [primary]
-    let last: AiAttempt<T> = first
-    let previous = primary
-    let index = 0
-    for (const candidate of fallbacks ?? []) {
-        index++
-        if (tried.some((choice) => sameModelChoice(choice, candidate))) continue
-        if (options.canFallback && !options.canFallback()) break
-        options.onSwitch?.({ from: previous, to: candidate, reason: last.ok ? "" : last.error, index })
-        tried.push(candidate)
-        const result = await attempt(candidate, index)
-        attempts.push({ choice: candidate, index, error: result.ok ? null : result.error })
-        if (result.ok) return { ...result, usedFallback: true, attempts }
-        last = result
-        previous = candidate
-        if (result.failure !== "provider") return { ...result, usedFallback: true, attempts }
-    }
-    if (attempts.length === 1) return { ...first, usedFallback: false, attempts }
+    const run = await runModelChain(
+        chain,
+        async ({ choice, index }) => {
+            const result = await attempt(choice, index)
+            attempts.push({ choice, index, error: result.ok ? null : result.error })
+            return result
+        },
+        {
+            // Só a falha do provedor troca de modelo, e só se a condição extra (conferida antes de CADA troca) permitir.
+            shouldFallback: (result) => !result.ok && result.failure === "provider" && (!options.canFallback || options.canFallback()),
+            reason: (result) => (result.ok ? "" : result.error),
+            onSwitch: ({ from, to, reason }) => options.onSwitch?.({ from: from.choice, to: to.choice, reason, index: to.index }),
+        },
+    )
+    const last = run.result
+    const usedFallback = attempts.length > 1
+    if (last.ok || last.failure !== "provider" || !usedFallback) return { ...last, usedFallback, attempts }
     return { ok: false, error: allFailedMessage(attempts), failure: "provider", usedFallback: true, attempts }
 }

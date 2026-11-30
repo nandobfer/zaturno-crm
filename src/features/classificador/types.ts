@@ -29,7 +29,7 @@ export interface ClassificadorSuggestionDto {
 export interface ClassificadorSettingsDto {
     /** Interruptor da empresa. */
     ativo: boolean
-    /** Interruptor global (Integrações › Inteligência artificial › Agente Classificador). Desligado, o da empresa não vale. */
+    /** Interruptor global (Integrações › Agentes › Agente Classificador). Desligado, o da empresa não vale. */
     global: boolean
     config: Omit<ClassificadorConfig, "classes"> & { classes: ClassificadorClassDto[] }
     faltando: MissingItem[]

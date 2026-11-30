@@ -14,7 +14,7 @@ import { isClassificadorGlobalOn } from "./global-switch"
  */
 
 export interface LoadedClassificador {
-    /** Efetivo: ligado na empresa E no interruptor global (Integrações › Inteligência artificial). */
+    /** Efetivo: ligado na empresa E no interruptor global (Integrações › Agentes). */
     ativo: boolean
     /** Só o interruptor da empresa (Configurações › Agente Classificador). */
     ativoEmpresa: boolean

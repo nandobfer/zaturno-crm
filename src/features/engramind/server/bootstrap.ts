@@ -80,7 +80,7 @@ const SALES_AGENT: EngramindAgentDescriptor = {
     tokenLabel: `zaturno-crm ${AGENT_IDENTITY}`,
 }
 
-/** Nome de exibição configurado em Integrações › Inteligência artificial › Agente Assistente (o slug nunca muda). */
+/** Nome de exibição configurado em Integrações › Agentes › Agente Assistente (o slug nunca muda). */
 export async function assistantDisplayName(): Promise<string> {
     const { loadAiFeature } = await import("@/features/ai/server/settings")
     return (await loadAiFeature("assistant")).settings.displayName

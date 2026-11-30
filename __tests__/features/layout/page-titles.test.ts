@@ -59,8 +59,11 @@ describe("títulos de página — um nome só por tela", () => {
     })
 
     it("detalhe da integração (central da ZC-71): aba com o nome do catálogo, inclusive nas abas; caminho desconhecido cai no genérico", async () => {
-        const known = await integracoesPage.generateMetadata({ params: Promise.resolve({ slug: ["ai"] }) })
+        // ZC-75: "Agentes" (`ai`) fica em `ia`; os provedores, em `provedores-ia/<slug>`.
+        const known = await integracoesPage.generateMetadata({ params: Promise.resolve({ slug: ["ia"] }) })
         expect(known.title).toBe(getIntegrationDef("ai")?.name)
+        const provider = await integracoesPage.generateMetadata({ params: Promise.resolve({ slug: ["provedores-ia", "jev", "consumo"] }) })
+        expect(provider.title).toBe("JEV")
         const tabTitle = await integracoesPage.generateMetadata({ params: Promise.resolve({ slug: ["perfix", "perfis"] }) })
         expect(tabTitle.title).toBe("Perfix")
         const unknown = await integracoesPage.generateMetadata({ params: Promise.resolve({ slug: ["nao-existe"] }) })

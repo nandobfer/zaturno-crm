@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({ generateText: vi.fn(), prepare: vi.fn(), usage: vi.fn(), transcribe: vi.fn(), prepareTranscription: vi.fn(), pricers: [] as Array<{ provider: string; model: string }> }))
 
 vi.mock('ai', () => ({ generateText: mocks.generateText, experimental_transcribe: mocks.transcribe }))
-vi.mock('@/lib/ai/provider-clients', () => ({ prepareLanguageModel: mocks.prepare, prepareTranscriptionModel: mocks.prepareTranscription }))
+vi.mock('@/lib/ai/model', () => ({ prepareLanguageModel: mocks.prepare, prepareTranscriptionModel: mocks.prepareTranscription }))
 vi.mock('@/lib/ai/usage', () => ({ recordAiUsage: mocks.usage }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn() }) }))
 // Custo de tabela (ZC-63): US$ 1 por 1M de entrada e US$ 2 por 1M de saída, com a faixa de contexto acima de 1.000
@@ -25,7 +25,7 @@ import { AiInvalidResponseError, AiProviderError } from '@/lib/ai/errors'
 import { allFailedMessage, classifyAiFailure, runWithAiFallback } from '@/lib/ai/fallback'
 import { transcribeAi } from '@/lib/ai/transcribe'
 import { getAiProvider } from '@/lib/ai/providers'
-import { AiKeysExhaustedError } from '@/lib/ai/key-rotation'
+import { AiKeysExhaustedError } from '@/lib/ai/errors'
 
 /** Modelo preparado cujo `apiKeyId` muda durante a geração (rodízio com troca em falha). */
 function rotatingPrepared(first: string, after: string) {
@@ -40,7 +40,7 @@ function rotatingPrepared(first: string, after: string) {
       get apiKeyId() {
         return current
       },
-      dispose: async () => undefined,
+      takeStepCost: () => null, dispose: async () => undefined,
     },
   }
 }
@@ -54,7 +54,7 @@ const providerFail = (error: string) => ({ ok: false as const, error, failure: '
 beforeEach(() => {
   mocks.pricers.length = 0
   vi.clearAllMocks()
-  mocks.prepare.mockImplementation(async (provider: string) => ({ model: { provider }, apiKeyId: provider === 'openai' ? 'key_aaaaaaaaaaaaaaaaaa' : null, dispose: async () => undefined }))
+  mocks.prepare.mockImplementation(async (provider: string) => ({ model: { provider }, apiKeyId: provider === 'openai' ? 'key_aaaaaaaaaaaaaaaaaa' : null, takeStepCost: () => null, dispose: async () => undefined }))
 })
 
 describe('classifyAiFailure', () => {
@@ -132,7 +132,7 @@ describe('runWithAiFallback', () => {
     const result = await runWithAiFallback(primary, chain, attempt)
     expect(result.ok).toBe(false)
     expect(!result.ok && result.error).toBe(
-      'Todos os provedores falharam. OpenAI (principal): Cota esgotada; Anthropic (1º fallback): Fora do ar; Google (2º fallback): Chave recusada; Vercel AI Gateway (3º fallback): Sem créditos',
+      'Todos os provedores falharam. OpenAI (principal): Cota esgotada; Anthropic (1º fallback): Fora do ar; Gemini (2º fallback): Chave recusada; Vercel AI Gateway (3º fallback): Sem créditos',
     )
     expect(result.attempts.map((item) => item.index)).toEqual([0, 1, 2, 3])
   })
@@ -211,11 +211,14 @@ describe('generateAi com fallback', () => {
     ])
   })
 
-  it('custo informado pelo provedor vai ao registro de consumo (readCost)', async () => {
-    mocks.prepare.mockResolvedValueOnce({ model: {}, apiKeyId: null, readCost: () => 0.0042, dispose: async () => undefined })
-    mocks.generateText.mockResolvedValueOnce({ text: 'ok', totalUsage: {}, steps: [] })
+  it('custo informado pelo provedor vai ao registro de consumo (somado das etapas, takeStepCost)', async () => {
+    const takeStepCost = vi.fn((metadata: unknown) => ((metadata as { cost?: number } | undefined)?.cost ? { costUsd: (metadata as { cost: number }).cost, billing: null } : null))
+    mocks.prepare.mockResolvedValueOnce({ model: {}, apiKeyId: null, takeStepCost, dispose: async () => undefined })
+    mocks.generateText.mockResolvedValueOnce({ text: 'ok', totalUsage: {}, steps: [{ providerMetadata: { cost: 0.0040 } }, { providerMetadata: { cost: 0.0002 } }] })
     await generateAi({ ...base, provider: 'vercel-gateway', model: 'openai/gpt-5' })
-    expect(mocks.usage.mock.calls[0]![0]).toMatchObject({ provider: 'vercel-gateway', ok: true, costUsd: 0.0042 })
+    expect(mocks.usage.mock.calls[0]![0].costUsd).toBeCloseTo(0.0042, 10)
+    expect(mocks.usage.mock.calls[0]![0]).toMatchObject({ provider: 'vercel-gateway', ok: true })
+    expect(takeStepCost).toHaveBeenCalledTimes(2)
   })
 
   it('ZC-63: custo de tabela por etapa (faixa de contexto por etapa), tokens separados e início da chamada', async () => {
@@ -240,8 +243,8 @@ describe('generateAi com fallback', () => {
   it('ZC-63 (regra de não congelar): o custo do Go é lido ao registrar, e depois do fallback o preço é o do modelo que atendeu', async () => {
     let billing: unknown = null
     mocks.prepare
-      .mockResolvedValueOnce({ model: {}, apiKeyId: null, dispose: async () => undefined })
-      .mockResolvedValueOnce({ model: {}, apiKeyId: 'key_go', readBilling: () => billing, dispose: async () => undefined })
+      .mockResolvedValueOnce({ model: {}, apiKeyId: null, takeStepCost: () => null, dispose: async () => undefined })
+      .mockResolvedValueOnce({ model: {}, apiKeyId: 'key_go', takeStepCost: () => billing, dispose: async () => undefined })
     mocks.generateText.mockRejectedValueOnce(apiError(500)).mockImplementationOnce(async () => {
       // O Go informa o custo durante a geração (leitor do corpo): congelar na preparação perderia este valor.
       billing = { costUsd: 0.004, billing: { source: 'go', allowanceUsd: 0.004, listCostUsd: 0.009 } }

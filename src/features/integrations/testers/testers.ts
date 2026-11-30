@@ -9,7 +9,6 @@ import { dbConnect } from "@/lib/db"
 import { getRawPusherServer } from "@/lib/pusher/server"
 import { PUBLIC_API_SPEC_PATH } from "@/lib/public-api/paths"
 import { lookupCep } from "@/lib/cep"
-import { AI_TESTERS } from "@/features/ai/server/testers"
 import { testMeta } from "@/features/whatsapp/meta/tester"
 import { testEvolution } from "@/features/whatsapp/evolution/server/tester"
 import { describeFetchError, fail, stepSignal, type IntegrationTester } from "./types"
@@ -204,5 +203,4 @@ export const INTEGRATION_TESTERS: Record<Exclude<IntegrationId, ModuleIntegratio
     planos: testPlanos,
     landing: testLanding,
     guides: testGuides,
-    ...AI_TESTERS,
 }

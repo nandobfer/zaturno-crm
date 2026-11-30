@@ -1,7 +1,7 @@
 import { configureModelsDev, loadModelsDevCatalog as loadFromModule, loadPriceCatalog, resetPriceCatalogsForTests, type CatalogCopy } from "@nandobfer/integracoes/models-dev/server"
 import { AiPriceCatalog } from "@/lib/db/models/AiPriceCatalog"
 import { loggerFor } from "@/lib/logger"
-import type { AiBilling } from "../provider-cost"
+import type { AiBilling } from "@nandobfer/integracoes/modules/integrations/ia/ai/provider-cost"
 import { commandCodePrice, type CommandCodePricing } from "./command-code"
 import { listCostOf, missingCost, reportedListCost } from "./compute"
 import { DEEPSEEK_DEFAULT_HOLIDAYS_TEXT, deepseekPrice, parseHolidayList } from "./deepseek"
@@ -78,7 +78,7 @@ export function loadVercelGatewayPricing(signal?: AbortSignal): Promise<CatalogC
         "vercel-gateway",
         "Catálogo do Vercel AI Gateway",
         async (timed) => {
-            const { VERCEL_GATEWAY_MODELS_URL } = await import("../vercel-gateway-models")
+            const { VERCEL_GATEWAY_MODELS_URL } = await import("@nandobfer/integracoes/modules/integrations/ia/ai/vercel-gateway-models")
             const catalog = parseVercelGatewayPricing(await getJson("ai_vercel_gateway", "Vercel AI Gateway", VERCEL_GATEWAY_MODELS_URL, timed))
             if (!Object.keys(catalog).length) throw new Error("Catálogo do Vercel AI Gateway sem preços")
             return catalog

@@ -14,7 +14,7 @@ import type { GarimpeiroSettingsDto } from "../../types"
 
 const reveal = { initial: { opacity: 0, height: 0 }, animate: { opacity: 1, height: "auto" }, exit: { opacity: 0, height: 0 }, transition: { duration: 0.2 } }
 
-export const GARIMPEIRO_COMPANY_GLOBAL_OFF = "O Agente Garimpeiro está desligado em Integrações › Inteligência artificial. Enquanto isso, ele não garimpa nesta empresa; a configuração fica guardada."
+export const GARIMPEIRO_COMPANY_GLOBAL_OFF = "O Agente Garimpeiro está desligado em Integrações › Agentes. Enquanto isso, ele não garimpa nesta empresa; a configuração fica guardada."
 
 /**
  * Interruptor do Agente Garimpeiro na empresa (ZC-50), com resposta otimista. Ligar exige os pré-requisitos: cada
@@ -27,7 +27,7 @@ export function GarimpeiroToggleCard({ data, canConfigure, onGoTo }: { data: Gar
     const globalOff = !data.global
     const missing = data.pendencias.filter((item) => item.codigo !== "global")
     const blocked = !data.ativo && (globalOff || missing.length > 0)
-    const aiLink = can("integrations.ai.view") ? [{ key: "ia", label: "Ir para Inteligência artificial", onClick: () => router.push(`${integrationPath("ai")}/agente-garimpeiro/configuracao`) }] : []
+    const aiLink = can("integrations.ai.view") ? [{ key: "ia", label: "Ir para Agentes", onClick: () => router.push(`${integrationPath("ai")}/agente-garimpeiro/configuracao`) }] : []
     const links = [...new Map(missing.map((item) => [item.destino.aba, item])).values()].flatMap((item) =>
         item.destino.aba === "global" ? (item.codigo === "plano" ? [] : aiLink) : [{ key: item.destino.aba, label: `Ir para ${GARIMPEIRO_SETTINGS_TAB_LABELS[item.destino.aba]}`, onClick: () => onGoTo(item.destino.aba as GarimpeiroSettingsTab) }],
     )

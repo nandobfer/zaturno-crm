@@ -16,7 +16,7 @@ import { ENGRAMIND_AUDIT_ENTITY } from "./shared"
  */
 
 /** Motivo da recusa da aba Memórias (a tela mostra o estado, nunca uma lista parcial). */
-export const MEMORIES_FORBIDDEN_MESSAGE = "Ver a rede de memórias exige visualizar a integração de Inteligência artificial e acesso a todas as empresas."
+export const MEMORIES_FORBIDDEN_MESSAGE = "Ver a rede de memórias exige visualizar a integração Agentes e acesso a todas as empresas."
 
 export const ENGRAMIND_MODULE_OPTIONS: EngramindServerOptions = {
     app: ENGRAMIND_APP,

@@ -1,8 +1,8 @@
 import type { ModelMessage, PrepareStepFunction, StopCondition, ToolChoice, ToolSet } from "ai"
 import { loggerFor } from "@/lib/logger"
-import { AiProviderError, describeAiError } from "./errors"
+import { addStepCost, type AiStepCost } from "@nandobfer/integracoes/modules/integrations/ia/ai/provider-cost"
+import { AiProviderError, describeAiError, keysExhaustedFrom } from "./errors"
 import { classifyAiFailure, runWithAiFallback, type AiAttempt, type AiFailureKind, type AiModelChoice } from "./fallback"
-import { keysExhaustedFrom } from "./key-rotation"
 import { getAiProvider, type AiProviderDef, type AiProviderId } from "./providers"
 import { callCostFields, type CallCostFields } from "./pricing/record"
 import type { TokenBreakdown } from "./pricing/types"
@@ -11,9 +11,10 @@ import { recordAiUsage as recordUsage } from "./usage"
 
 /**
  * Geração pela Vercel AI SDK — SOMENTE servidor. Ponto único dos usos de IA do CRM (Agente
- * Vendedor, Resumo, Classificador): prepara o modelo do provedor escolhido (com o rodízio das chaves
- * em uso do chaveiro), aplica o tempo-limite, registra o consumo (sem conteúdo), troca para o fallback
- * configurado quando o principal falha no provedor e nunca deixa vazar a mensagem crua do provedor.
+ * Vendedor, Resumo, Classificador): o modelo do provedor escolhido vem do módulo `/ia` da biblioteca (`prepareModel`,
+ * com o rodízio das chaves do chaveiro; ZC-75); aqui ficam as mensagens com anexos, as ferramentas, o tempo-limite, o
+ * registro do consumo (sem conteúdo), a troca para a reserva quando o principal falha no provedor e a mensagem
+ * amigável (nunca a crua do provedor).
  */
 
 export interface AiModelSettings {
@@ -156,6 +157,15 @@ function notifyAttempt(onAttempt: ((attempt: AiAttemptTrace) => void) | undefine
     }
 }
 
+/** Custo informado pelo provedor somado entre as etapas (`takeStepCost` do modelo preparado); `null` = nenhum. */
+export function stepsCost(takeStepCost: (providerMetadata: unknown) => AiStepCost | null, steps: readonly { providerMetadata?: unknown }[] | null | undefined): AiStepCost | null {
+    let total: AiStepCost | null = null
+    for (const step of steps ?? []) total = addStepCost(total, takeStepCost(step.providerMetadata))
+    // Sem etapas (ou o medidor guarda tudo para a primeira leitura): uma leitura sem metadados ainda colhe o medido.
+    if (!steps?.length) total = addStepCost(total, takeStepCost(undefined))
+    return total
+}
+
 export type AiGenerateResult = { ok: true; text: string; durationMs: number; usedFallback: boolean } | { ok: false; error: string; failure: AiFailureKind; durationMs: number; usedFallback: boolean }
 
 const DEFAULT_TIMEOUT_MS = 30_000
@@ -198,7 +208,7 @@ async function attemptGenerate<TOOLS extends ToolSet>(request: AiGenerateRequest
     try {
         // A SDK e os clientes dos provedores entram sob demanda: importá-los no topo custa ~400 ms
         // em TODO módulo que alcança a geração (inclusive testes que nunca chamam a IA).
-        const [{ generateText }, { prepareLanguageModel }] = await Promise.all([import("ai"), import("./provider-clients")])
+        const [{ generateText }, { prepareLanguageModel }] = await Promise.all([import("ai"), import("./model")])
         const timeout = AbortSignal.timeout(request.timeoutMs ?? DEFAULT_TIMEOUT_MS)
         const abortSignal = request.signal ? AbortSignal.any([timeout, request.signal]) : timeout
         const model = await prepareLanguageModel(choice.provider, choice.model, choice.variant, abortSignal)
@@ -224,9 +234,11 @@ async function attemptGenerate<TOOLS extends ToolSet>(request: AiGenerateRequest
         }
         const result = request.messages ? await generateText({ ...common, messages: isFallback ? adaptMessagesFor(def, request.messages) : request.messages }) : await generateText({ ...common, prompt: request.prompt ?? "" })
         const durationMs = Date.now() - startedAt
-        const costUsd = model.readCost ? model.readCost(result) : null
+        // Custo informado pelo provedor em cada etapa (Vercel AI Gateway: cobrado; OpenCode Go: cobrado + cota e o detalhe).
+        const reported = stepsCost(model.takeStepCost, result.steps)
+        const costUsd = reported?.costUsd ?? null
         // Custo de tabela por etapa e o informado pelo Go, lidos agora (o rodízio pode ter trocado de chave no meio).
-        const cost = await callCostFields({ provider: choice.provider, model: choice.model, startedAt: new Date(startedAt), steps: result.steps, totalUsage: result.totalUsage, goCost: model.readBilling?.() ?? null })
+        const cost = await callCostFields({ provider: choice.provider, model: choice.model, startedAt: new Date(startedAt), steps: result.steps, totalUsage: result.totalUsage, goCost: reported })
         await recordUsage({ feature: request.usage.feature, companyId: request.usage.companyId, provider: choice.provider, model: choice.model, apiKeyId: model.apiKeyId, fallback: markFallback, ok: true, error: null, durationMs, usage: result.totalUsage, costUsd, startedAt: new Date(startedAt), ...cost })
         request.onUsage?.({ inputTokens: result.totalUsage?.inputTokens ?? 0, outputTokens: result.totalUsage?.outputTokens ?? 0 })
         if (request.onAttempt) {

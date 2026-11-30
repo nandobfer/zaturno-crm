@@ -8,7 +8,7 @@ import { CLASSIFICADOR_SETTINGS_EVENT } from "../constants"
 import { publishClassificadorEvent } from "./catalog"
 
 /**
- * Interruptor GLOBAL do Agente Classificador (Integrações › Inteligência artificial › Agente Classificador).
+ * Interruptor GLOBAL do Agente Classificador (Integrações › Agentes › Agente Classificador).
  * Desligado, o Classificador para em todas as empresas; a configuração e a última classificação de cada
  * uma continuam guardadas e voltam ao religar. Campanhas já aprovadas mantêm o que foi congelado.
  */

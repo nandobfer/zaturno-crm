@@ -68,7 +68,7 @@ describe('JevDecisionCard', () => {
   it('JEV não configurado: avisa com o link para o provedor e não deixa ligar', () => {
     render(withClient(<Harness providers={[status('jev', 'JEV', { configured: false, connected: false })]} />))
     expect(screen.getByText(/O JEV não está configurado/)).toBeTruthy()
-    expect(screen.getByText('Abrir o JEV').getAttribute('href')).toBe('/administracao/integracoes/ai_jev')
+    expect(screen.getByText('Abrir o JEV').getAttribute('href')).toBe('/administracao/integracoes/provedores-ia/jev')
     expect(screen.getByRole('switch').hasAttribute('disabled')).toBe(true)
   })
 

@@ -56,4 +56,11 @@ aiUsageLogSchema.index({ createdAt: 1 }, { expireAfterSeconds: 180 * 24 * 60 * 6
 
 export type IAiUsageLog = InferSchemaType<typeof aiUsageLogSchema> & { _id: Types.ObjectId }
 
-export const AiUsageLog: Model<IAiUsageLog> = (mongoose.models.AiUsageLog as Model<IAiUsageLog>) || mongoose.model<IAiUsageLog>("AiUsageLog", aiUsageLogSchema)
+/**
+ * Nome próprio do modelo (ZC-75): a biblioteca `@nandobfer/integracoes/ia` registra um `AiUsageLog` na MESMA coleção com
+ * outro schema (sem `companyId`, retenção de 90 dias). Com o nome do CRM, nenhum dos dois toma o lugar do outro no
+ * Mongoose, seja qual for a ordem de carga; a biblioteca usa este modelo por `configureIaServer({ models })`.
+ */
+const MODEL_NAME = "ZaturnoAiUsageLog"
+
+export const AiUsageLog: Model<IAiUsageLog> = (mongoose.models[MODEL_NAME] as Model<IAiUsageLog>) || mongoose.model<IAiUsageLog>(MODEL_NAME, aiUsageLogSchema)

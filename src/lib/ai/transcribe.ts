@@ -1,8 +1,7 @@
 import { loggerFor } from "@/lib/logger"
-import { AiProviderError, describeAiError } from "./errors"
+import { AiProviderError, describeAiError, keysExhaustedFrom } from "./errors"
 import { classifyAiFailure, runWithAiFallback, type AiAttempt, type AiFailureKind } from "./fallback"
 import { generateAi } from "./generate"
-import { keysExhaustedFrom } from "./key-rotation"
 import { getAiProvider, isAiDedicatedTranscriptionProviderId, supportsTranscriptionMode, type AiProviderId, type AiTranscriptionMode } from "./providers"
 import { missingCost } from "./pricing/compute"
 import { TRANSCRIPTION_NO_PRICE_REASON } from "./pricing/types"
@@ -12,6 +11,9 @@ import { recordAiUsage } from "./usage"
  * Transcrição de áudio (speech-to-text) pela Vercel AI SDK — SOMENTE servidor. Ponto único da
  * transcrição no CRM, no mesmo padrão de `generateAi`: tempo-limite, consumo registrado (sem
  * conteúdo), fallback de provedor/modelo (com o próprio `modo`) e mensagem do provedor nunca exposta crua.
+ *
+ * Fica no CRM porque o módulo `/ia` da biblioteca não transcreve (ZC-75); os clientes do Gemini e da OpenAI, com o
+ * rodízio e a troca de chave do chaveiro, são os da biblioteca (`prepareTranscriptionModel`).
  */
 
 export interface AiTranscriptionChoice {
@@ -85,7 +87,7 @@ async function transcribeOnce(request: AiTranscribeRequest, choice: AiTranscript
     let prepared: { readonly apiKeyId: string | null } | null = null
     try {
         // Mesmo motivo do `generateAi`: SDK e clientes dos provedores só entram quando transcreve.
-        const [{ experimental_transcribe: transcribe }, { prepareTranscriptionModel }] = await Promise.all([import("ai"), import("./provider-clients")])
+        const [{ experimental_transcribe: transcribe }, { prepareTranscriptionModel }] = await Promise.all([import("ai"), import("./model")])
         const model = await prepareTranscriptionModel(choice.provider, choice.model, request.language ?? "pt-BR")
         prepared = model
         const result = await transcribe({

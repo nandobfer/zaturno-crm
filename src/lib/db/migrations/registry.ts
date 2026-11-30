@@ -57,9 +57,12 @@ import { learningCategoriesSeedMigration } from "./learning-categories-seed"
 import { unclosedQuotesIndexMigration } from "./unclosed-quotes-index"
 import { aiProviderApiKeysMigration } from "./ai-provider-api-keys"
 import { aiProviderSelectedApiKeysMigration } from "./ai-provider-selected-api-keys"
-import { aiOpencodeToGoMigration } from "./ai-opencode-to-go"
 import { aiFallbackListMigration } from "./ai-fallback-list"
 import { aiUsageKeyIndexMigration } from "./ai-usage-key-index"
+import { aiKeyRingPrincipalMigration } from "./ai-key-ring-principal"
+import { aiEnvKeysToKeyRingMigration } from "./ai-env-keys-to-key-ring"
+import { aiLibIndexesMigration } from "./ai-lib-indexes"
+import { aiConsumptionBackfillMigration } from "./ai-consumption-backfill"
 import { alertsPermissionsMigration } from "./alerts-permissions"
 import { alertsBulkIgnorePermissionMigration } from "./alerts-bulk-ignore-permission"
 import { salesAgentKnowledgeIndexesMigration } from "./sales-agent-knowledge-indexes"
@@ -136,7 +139,8 @@ registerMigrations(
     aiProviderApiKeysMigration,
     // Depois de `ai-provider-api-keys`: a chave copiada do legado já nasce em `selectedApiKeyIds`.
     aiProviderSelectedApiKeysMigration,
-    aiOpencodeToGoMigration,
+    // `ai-opencode-to-go` (ZC-53) saiu do boot na ZC-75: produção e QA já migraram, e o OpenCode de sessão voltou ao
+    // catálogo com o módulo /ia — rodar de novo apagaria a configuração dele e tiraria dos agentes quem o escolhesse.
     aiUsageKeyIndexMigration,
     alertsPermissionsMigration,
     alertsBulkIgnorePermissionMigration,
@@ -156,4 +160,10 @@ registerMigrations(
     whatsappSentMessagesBackfillMigration,
     salesAgentSimulationLogIndexesMigration,
     perfixPermissionsMigration,
+    // ZC-75 (IA do módulo `/ia`): a principal de cada chaveiro, as chaves que estavam só no `.env`, os índices das
+    // coleções novas e o histórico da aba Consumo (depois dos índices: o `dedupKey` único já existe).
+    aiKeyRingPrincipalMigration,
+    aiEnvKeysToKeyRingMigration,
+    aiLibIndexesMigration,
+    aiConsumptionBackfillMigration,
 )

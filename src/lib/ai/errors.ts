@@ -1,10 +1,12 @@
-/** Falha acionável de um provedor de IA (mensagem em pt-BR, sem segredos). */
-export class AiProviderError extends Error {
-    constructor(message: string) {
-        super(message)
-        this.name = "AiProviderError"
-    }
-}
+import { AiProviderError } from "@nandobfer/integracoes/modules/integrations/ia/ai/errors"
+import { AiKeysExhaustedError } from "@nandobfer/integracoes/modules/integrations/ia/ai/api-keys"
+
+/**
+ * Erros de IA no CRM (ZC-75). `AiProviderError` e o esgotamento das chaves são os do módulo `/ia` da biblioteca (os
+ * mesmos que o chaveiro e os provedores lançam); aqui ficam a resposta inválida (não aciona a reserva) e a mensagem
+ * amigável do CRM, que nunca expõe o texto cru do provedor.
+ */
+export { AiProviderError, AiKeysExhaustedError }
 
 /** O provedor respondeu, mas sem resultado utilizável (não aciona o fallback de provedor/modelo). */
 export class AiInvalidResponseError extends AiProviderError {
@@ -25,4 +27,14 @@ export function describeAiError(error: unknown): string {
     if (/ECONNREFUSED|fetch failed|ENOTFOUND/i.test(message)) return "Provedor de IA inacessível"
     if (status === 429 || /429|rate limit|quota/i.test(message)) return "Limite de uso do provedor de IA atingido"
     return "Falha do provedor de IA"
+}
+
+/** Erro da chamada que esgotou as chaves, também quando a SDK o embrulha (`cause`). */
+export function keysExhaustedFrom(error: unknown): AiKeysExhaustedError | null {
+    let current: unknown = error
+    for (let depth = 0; depth < 4 && current; depth++) {
+        if (current instanceof AiKeysExhaustedError) return current
+        current = (current as { cause?: unknown }).cause
+    }
+    return null
 }

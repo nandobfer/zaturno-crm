@@ -79,7 +79,7 @@ export function normalizeCuts(raw: readonly number[], count: number): number[] |
 export async function suggestWeights(ctx: CompanyContext, now: Date = new Date()): Promise<ClassificadorSuggestionDto> {
     await assertCanConfigure(ctx)
     const ready = await readyFeature("classificador-weights")
-    if (!ready) throw new DomainError(409, "A sugestão de pesos e cortes está indisponível. Ligue o uso em Integrações › Inteligência artificial › Agente Classificador.", "AI_UNAVAILABLE")
+    if (!ready) throw new DomainError(409, "A sugestão de pesos e cortes está indisponível. Ligue o uso em Integrações › Agentes › Agente Classificador.", "AI_UNAVAILABLE")
     const settings = await loadClassificador(ctx.companyId)
     const [base, catalog] = await Promise.all([loadBaseData(ctx.companyId, settings.janelaMeses, now), loadCatalogFamilies(ctx.companyId)])
     const since = windowStart(now, settings.janelaMeses)

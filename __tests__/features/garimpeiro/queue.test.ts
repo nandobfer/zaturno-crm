@@ -137,7 +137,7 @@ describe('fila do Agente Garimpeiro', () => {
 
   it('o claim confere de novo: global desligado ou plano esgotado depois de enfileirar → recusada', async () => {
     mocks.runs.push({ _id: 'run-x', companyId: company(7), status: 'na_fila', pendente: true, queuedAt: new Date() })
-    mocks.preflight.mockResolvedValue('O Agente Garimpeiro está desligado em Integrações › Inteligência artificial')
+    mocks.preflight.mockResolvedValue('O Agente Garimpeiro está desligado em Integrações › Agentes')
     await pumpGarimpeiroQueue()
     expect(mocks.runs[0]).toMatchObject({ status: 'recusada', pendente: false })
     expect(mocks.runTurn).not.toHaveBeenCalled()

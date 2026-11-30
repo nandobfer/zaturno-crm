@@ -9,6 +9,9 @@ import { callCostFields } from "@/lib/ai/pricing/record"
 import type { StepLike } from "@/lib/ai/pricing/call"
 import { getAiProvider } from "@/lib/ai/providers"
 import { classifyAiFailure, sameModelChoice, type AiModelChoice } from "@/lib/ai/fallback"
+import { stepsCost } from "@/lib/ai/generate"
+import { prepareLanguageModel, type PreparedModel } from "@/lib/ai/model"
+import { runModelChain } from "@nandobfer/integracoes/ia/agents"
 import { loggerFor } from "@/lib/logger"
 import { toolJsonSchema } from "@/features/mcp/tool-json-schema"
 import { maskSecrets } from "@/features/mcp/tools/define"
@@ -287,15 +290,16 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
             if (getAiProvider(candidate.provider).supportsTools && !choices.some((choice) => sameModelChoice(choice, candidate))) choices.push(candidate)
         }
 
-        for (const [index, choice] of choices.entries()) {
+        // Corrente de modelos do core de agentes da biblioteca (ZC-75): a reserva só assume na falha do provedor, antes de
+        // qualquer texto ou ferramenta e sem cancelamento.
+        const attemptTurn = async (choice: AiModelChoice, index: number) => {
             let emitted = false
             let failed: unknown = null
             let costUsd: number | null = null
             let steps: StepLike[] | null = null
             usedModel = choice
             const attemptStart = Date.now()
-            const { prepareLanguageModel } = await import("@/lib/ai/provider-clients")
-            let prepared: Awaited<ReturnType<typeof prepareLanguageModel>> | null = null
+            let prepared: PreparedModel | null = null
             try {
                 prepared = await prepareLanguageModel(choice.provider, choice.model, choice.variant, signal)
                 const def = getAiProvider(choice.provider)
@@ -356,7 +360,6 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
                         // Custo real informado pelo provedor (Vercel AI Gateway), somado das etapas; sem custo, fica `null`.
                         const resolvedSteps = await Promise.resolve(result.steps).catch(() => undefined)
                         steps = resolvedSteps ? [...resolvedSteps] : null
-                        if (prepared?.readCost) costUsd = prepared.readCost({ steps: resolvedSteps })
                     }
                 })()
                 // Parar/tempo-limite: fecha o turno depois de uma folga, mesmo que o provedor ignore o abort.
@@ -370,8 +373,11 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
             }
             const durationMs = Date.now() - attemptStart
             const failureKind = failed ? classifyAiFailure(failed, stop) : null
+            // Custo informado pelo provedor nas etapas (Vercel AI Gateway; OpenCode Go com o detalhe da cota).
+            const reported = prepared ? stepsCost(prepared.takeStepCost, steps) : null
+            costUsd = reported?.costUsd ?? null
             // Custo de tabela (por etapa) e o informado pelo Go, lidos agora; tentativa sem tokens não tem custo.
-            const cost = steps || usage ? await callCostFields({ provider: choice.provider, model: choice.model, startedAt: new Date(attemptStart), steps, totalUsage: usage, goCost: prepared?.readBilling?.() ?? null }) : null
+            const cost = steps || usage ? await callCostFields({ provider: choice.provider, model: choice.model, startedAt: new Date(attemptStart), steps, totalUsage: usage, goCost: reported }) : null
             await recordAiUsage({
                 feature: ASSISTANT_FEATURE,
                 companyId: identity.companyId,
@@ -388,11 +394,14 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
                 ...(cost ?? {}),
             })
             if (failed) log.warn({ sessionId: identity.sessionId, provider: choice.provider, model: choice.model, err: failed instanceof Error ? failed.message : String(failed) }, "[assistant] falha no turno")
-            // Reserva: só falha do provedor, antes de qualquer texto ou ferramenta.
-            if (failed && failureKind === "provider" && !emitted && !aborted && index < choices.length - 1) continue
-            if (failed) errorCode = "provider"
-            break
+            return { failed: failed !== null, retryable: failed !== null && failureKind === "provider" && !emitted && !aborted }
         }
+        const chain = await runModelChain(choices, attemptTurn, {
+            signal,
+            // Reserva: só falha do provedor, antes de qualquer texto ou ferramenta.
+            shouldFallback: (result) => result.retryable,
+        })
+        if (chain.result.failed) errorCode = "provider"
         if (aborted) errorCode = timeout.aborted && !stop.aborted ? "timeout" : "interrupted"
     } catch (error) {
         if (signal.aborted) {

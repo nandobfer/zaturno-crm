@@ -1,31 +1,41 @@
 /**
- * Provedores de IA (módulo PURO, usado pela tela e pelo servidor). Cada provedor é uma
- * integração-filha de "Inteligência artificial" (`ai`) no catálogo de integrações — cópia do
- * módulo de IA do my-tasks, com os provedores do CRM.
+ * Provedores de IA no CRM (módulo PURO, usado pela tela e pelo servidor; ZC-75). A lista, os nomes e as integrações
+ * de cada provedor vêm do módulo `/ia` da biblioteca (provedores fixos e customizados, filhos de "Provedores de IA");
+ * aqui ficam só as CAPACIDADES que os agentes do Zaturno exigem e que a biblioteca não descreve: executar as
+ * ferramentas do CRM, entender foto/áudio do cliente, ler PDF e transcrever áudio (com os modelos de transcrição).
  */
 
-import type { IntegrationId } from "@/lib/integrations/catalog"
+import {
+    getAiProvider as libProvider,
+    isAiProviderId as isLibAiProviderId,
+    isAiTextProviderId as isLibAiTextProviderId,
+    isCustomAiProviderId,
+    type AiBuiltinProviderId,
+    type AiCustomProviderId,
+    type AiModelDto,
+    type AiProviderId,
+    type AiTextProviderId,
+} from "@nandobfer/integracoes/ia"
+
+export type { AiModelDto, AiProviderId, AiTextProviderId, AiCustomProviderId }
+export { isCustomAiProviderId }
 
 /**
- * Lista PADRÃO de provedores, na ordem exibida em todo o app (Google, OpenAI, Anthropic, OpenCode Go,
- * DeepSeek, Command Code, Vercel AI Gateway, JEV). Telas e seletores derivam desta lista; não há lista paralela por tela.
+ * Provedores fixos na ordem exibida em todo o app (Gemini, OpenAI, Anthropic, OpenCode Go, DeepSeek, Command Code,
+ * Vercel AI Gateway, JEV e o OpenCode de sessão). Os customizados entram depois, na ordem de cadastro.
  */
-export const AI_PROVIDER_IDS = ["gemini", "openai", "anthropic", "opencode-go", "deepseek", "command-code", "vercel-gateway", "jev"] as const
-export type AiProviderId = (typeof AI_PROVIDER_IDS)[number]
+export const AI_PROVIDER_IDS = ["gemini", "openai", "anthropic", "opencode-go", "deepseek", "command-code", "vercel-gateway", "jev", "opencode"] as const satisfies readonly AiBuiltinProviderId[]
 
-/** Provedores que geram texto — os únicos aceitos como provedor principal dos usos de IA (o JEV fica de fora). */
-export const AI_TEXT_PROVIDER_IDS = ["gemini", "openai", "anthropic", "opencode-go", "deepseek", "command-code", "vercel-gateway"] as const
-export type AiTextProviderId = (typeof AI_TEXT_PROVIDER_IDS)[number]
+/** Provedores fixos que geram texto (o JEV fica de fora). Os customizados também geram texto. */
+export const AI_TEXT_PROVIDER_IDS = ["gemini", "openai", "anthropic", "opencode-go", "deepseek", "command-code", "vercel-gateway", "opencode"] as const satisfies readonly AiBuiltinProviderId[]
 
-export interface AiProviderDef {
-    readonly id: AiProviderId
-    readonly integrationId: IntegrationId
-    readonly name: string
+/** O que o provedor oferece aos agentes do Zaturno. */
+export interface AiProviderCapabilities {
     /** Gera texto pela Vercel AI SDK. O JEV decide de forma estruturada e não gera texto. */
     readonly supportsTextGeneration: boolean
     /** Aceita temperatura e máximo de tokens. */
     readonly supportsSampling: boolean
-    /** Executa as ferramentas (tools) do CRM — exigido pelo Agente Vendedor. */
+    /** Executa as ferramentas (tools) do CRM — exigido pelo Agente Atendente, Garimpeiro e Assistente. */
     readonly supportsTools: boolean
     /** Entende foto (e áudio) enviados pelo cliente. */
     readonly supportsImage: boolean
@@ -34,32 +44,68 @@ export interface AiProviderDef {
     readonly supportsTranscription: boolean
     /** Lê PDF e imagem enviados como arquivo — exigido pela "Leitura de documentos" da base de conhecimento. */
     readonly supportsFiles: boolean
-    /** Rótulo da escolha de "variante" do modelo (vazio = sem variante). */
-    readonly variantLabel: string
-    /**
-     * Custo na aba Consumo: `tariff` = tarifa fixa sobre os tokens (JEV); `reported` = valor cobrado
-     * informado pelo provedor em cada chamada e gravado no registro (Vercel AI Gateway); `null` = não medido.
-     */
-    readonly usageCost: AiUsageCostSource
 }
 
-export type AiUsageCostSource = "tariff" | "reported" | null
+export interface AiProviderDef extends AiProviderCapabilities {
+    readonly id: AiProviderId
+    readonly integrationId: string
+    readonly name: string
+    /** Rótulo da escolha de "variante" do modelo. */
+    readonly variantLabel: string
+}
 
-export const AI_PROVIDERS: readonly AiProviderDef[] = [
-    { id: "gemini", integrationId: "ai_gemini", name: "Google", supportsTextGeneration: true, supportsSampling: true, supportsTools: true, supportsImage: true, supportsAudio: true, supportsTranscription: true, supportsFiles: true, variantLabel: "Raciocínio (thinking)", usageCost: null },
-    { id: "openai", integrationId: "ai_openai", name: "OpenAI", supportsTextGeneration: true, supportsSampling: true, supportsTools: true, supportsImage: true, supportsAudio: false, supportsTranscription: true, supportsFiles: true, variantLabel: "Esforço de raciocínio", usageCost: null },
-    { id: "anthropic", integrationId: "ai_anthropic", name: "Anthropic", supportsTextGeneration: true, supportsSampling: true, supportsTools: true, supportsImage: true, supportsAudio: false, supportsTranscription: false, supportsFiles: true, variantLabel: "", usageCost: null },
-    // Só inferência pela API do gateway do Go (assinatura OpenCode Go). Imagem depende do modelo: o turno trata como texto.
-    { id: "opencode-go", integrationId: "ai_opencode_go", name: "OpenCode Go", supportsTextGeneration: true, supportsSampling: true, supportsTools: true, supportsImage: false, supportsAudio: false, supportsTranscription: false, supportsFiles: false, variantLabel: "Esforço de raciocínio", usageCost: null },
-    { id: "deepseek", integrationId: "ai_deepseek", name: "DeepSeek", supportsTextGeneration: true, supportsSampling: true, supportsTools: true, supportsImage: false, supportsAudio: false, supportsTranscription: false, supportsFiles: false, variantLabel: "", usageCost: null },
-    // Provider API do Command Code. Imagem depende do modelo (o turno trata como texto); áudio e arquivo são recusados pela API.
-    { id: "command-code", integrationId: "ai_command_code", name: "Command Code", supportsTextGeneration: true, supportsSampling: true, supportsTools: true, supportsImage: false, supportsAudio: false, supportsTranscription: false, supportsFiles: false, variantLabel: "Esforço de raciocínio", usageCost: null },
-    // Vercel AI Gateway: modelos de vários provedores (`provedor/modelo`). Ferramentas, foto, áudio e arquivos
-    // ficam ligados — quem decide se entende é o modelo escolhido. Sem transcrição dedicada (só pelo arquivo).
-    { id: "vercel-gateway", integrationId: "ai_vercel_gateway", name: "Vercel AI Gateway", supportsTextGeneration: true, supportsSampling: true, supportsTools: true, supportsImage: true, supportsAudio: true, supportsTranscription: false, supportsFiles: true, variantLabel: "Esforço de raciocínio", usageCost: "reported" },
-    // JEV (TypeSafe): decisão estruturada, usada como ferramenta de decisão pelos agentes (`jev-tool.ts`).
-    { id: "jev", integrationId: "ai_jev", name: "JEV", supportsTextGeneration: false, supportsSampling: false, supportsTools: false, supportsImage: false, supportsAudio: false, supportsTranscription: false, supportsFiles: false, variantLabel: "", usageCost: "tariff" },
-]
+const NONE: AiProviderCapabilities = { supportsTextGeneration: true, supportsSampling: true, supportsTools: false, supportsImage: false, supportsAudio: false, supportsTranscription: false, supportsFiles: false }
+
+const CAPABILITIES: Record<(typeof AI_PROVIDER_IDS)[number], AiProviderCapabilities> = {
+    gemini: { ...NONE, supportsTools: true, supportsImage: true, supportsAudio: true, supportsTranscription: true, supportsFiles: true },
+    openai: { ...NONE, supportsTools: true, supportsImage: true, supportsTranscription: true, supportsFiles: true },
+    anthropic: { ...NONE, supportsTools: true, supportsImage: true, supportsFiles: true },
+    // Só inferência pela API do gateway do Go. Imagem depende do modelo: o turno trata como texto.
+    "opencode-go": { ...NONE, supportsTools: true },
+    deepseek: { ...NONE, supportsTools: true },
+    // Provider API do Command Code. Imagem depende do modelo; áudio e arquivo são recusados pela API.
+    "command-code": { ...NONE, supportsTools: true },
+    // Vercel AI Gateway: modelos de vários provedores (`provedor/modelo`); quem decide se entende é o modelo escolhido.
+    // Sem transcrição dedicada (só pelo arquivo).
+    "vercel-gateway": { ...NONE, supportsTools: true, supportsImage: true, supportsAudio: true, supportsFiles: true },
+    // JEV (TypeSafe): decisão estruturada, usada como decisão auxiliar dos agentes.
+    jev: { ...NONE, supportsTextGeneration: false, supportsSampling: false },
+    // OpenCode de sessão (servidor OpenCode): as ferramentas são as do servidor, não as do CRM; sem amostragem.
+    opencode: { ...NONE, supportsSampling: false },
+}
+
+/**
+ * Provedor customizado (OpenAI compatible, ZC-75, D5): gera texto e executa as ferramentas do CRM; não lê arquivo nem
+ * transcreve (a biblioteca não informa o que o endpoint aceita).
+ */
+const CUSTOM_CAPABILITIES: AiProviderCapabilities = { ...NONE, supportsTools: true }
+
+function capabilitiesOf(id: AiProviderId): AiProviderCapabilities {
+    return isCustomAiProviderId(id) ? CUSTOM_CAPABILITIES : CAPABILITIES[id as (typeof AI_PROVIDER_IDS)[number]]
+}
+
+export function getAiProvider(id: AiProviderId): AiProviderDef {
+    const def = libProvider(id)
+    return { id: def.id, integrationId: def.integrationId, name: def.name, variantLabel: def.variantLabel, ...capabilitiesOf(id) }
+}
+
+/** Provedores fixos, na ordem do app. */
+export const AI_PROVIDERS: readonly AiProviderDef[] = AI_PROVIDER_IDS.map(getAiProvider)
+
+export function isAiProviderId(value: string): value is AiProviderId {
+    return isLibAiProviderId(value)
+}
+
+export function isAiTextProviderId(value: string): value is AiTextProviderId {
+    return isLibAiTextProviderId(value)
+}
+
+export function aiProviderOfIntegration(integrationId: string): AiProviderDef | undefined {
+    const fixed = AI_PROVIDERS.find((provider) => provider.integrationId === integrationId)
+    if (fixed) return fixed
+    const slug = /^ai_custom_(.+)$/.exec(integrationId)?.[1]
+    return slug ? getAiProvider(`custom-${slug}`) : undefined
+}
 
 /** Provedores que transcrevem áudio em algum modo (aba "Transcrição de áudio"). */
 export const AI_TRANSCRIPTION_PROVIDER_IDS = ["gemini", "openai", "vercel-gateway"] as const
@@ -69,17 +115,15 @@ export type AiTranscriptionProviderId = (typeof AI_TRANSCRIPTION_PROVIDER_IDS)[n
 export const AI_DEDICATED_TRANSCRIPTION_PROVIDER_IDS = ["gemini", "openai"] as const
 export type AiDedicatedTranscriptionProviderId = (typeof AI_DEDICATED_TRANSCRIPTION_PROVIDER_IDS)[number]
 
+const transcriptionModel = (id: string, name: string): AiModelDto => ({ id, name, variants: [], group: null, contextWindow: null, free: false })
+
 /**
  * Modelos de transcrição conhecidos por provedor. A REST de modelos dos provedores não marca quais
  * transcrevem, então a lista é fixa (com os ids aceitos pela AI SDK).
  */
 export const AI_TRANSCRIPTION_MODELS: Record<AiDedicatedTranscriptionProviderId, readonly AiModelDto[]> = {
-    openai: [
-        { id: "gpt-4o-mini-transcribe", name: "GPT-4o mini Transcribe", variants: [], group: null, contextWindow: null },
-        { id: "gpt-4o-transcribe", name: "GPT-4o Transcribe", variants: [], group: null, contextWindow: null },
-        { id: "whisper-1", name: "Whisper", variants: [], group: null, contextWindow: null },
-    ],
-    gemini: [{ id: "gemini-3.5-transcribe", name: "Gemini 3.5 Transcribe", variants: [], group: null, contextWindow: null }],
+    openai: [transcriptionModel("gpt-4o-mini-transcribe", "GPT-4o mini Transcribe"), transcriptionModel("gpt-4o-transcribe", "GPT-4o Transcribe"), transcriptionModel("whisper-1", "Whisper")],
+    gemini: [transcriptionModel("gemini-3.5-transcribe", "Gemini 3.5 Transcribe")],
 }
 
 export function isAiTranscriptionProviderId(value: string): value is AiTranscriptionProviderId {
@@ -114,50 +158,13 @@ export function isDedicatedTranscriptionModel(providerId: AiProviderId, modelId:
     return isAiDedicatedTranscriptionProviderId(providerId) && AI_TRANSCRIPTION_MODELS[providerId].some((model) => model.id === modelId)
 }
 
-export function getAiProvider(id: AiProviderId): AiProviderDef {
-    return AI_PROVIDERS.find((provider) => provider.id === id)!
-}
-
-export function isAiProviderId(value: string): value is AiProviderId {
-    return (AI_PROVIDER_IDS as readonly string[]).includes(value)
-}
-
-export function isAiTextProviderId(value: string): value is AiTextProviderId {
-    return (AI_TEXT_PROVIDER_IDS as readonly string[]).includes(value)
-}
-
-export function aiProviderOfIntegration(integrationId: IntegrationId): AiProviderDef | undefined {
-    return AI_PROVIDERS.find((provider) => provider.integrationId === integrationId)
-}
-
-/** Modelo disponível num provedor. */
-export interface AiModelDto {
-    id: string
-    name: string
-    /** Variantes aceitas (Gemini: níveis de thinking; OpenAI, OpenCode Go e Vercel AI Gateway: esforço de raciocínio). */
-    variants: string[]
-    /** Grupo exibido na lista (OpenCode Go: família de API do modelo; Vercel AI Gateway: provedor dono). */
-    group: string | null
-    contextWindow: number | null
-}
-
-/** Situação de um provedor para escolha nos usos de IA. */
-export interface AiProviderStatusDto {
+/** Situação de um provedor para escolha nos agentes (a da biblioteca, com as capacidades do CRM). */
+export interface AiProviderStatusDto extends AiProviderCapabilities {
     id: AiProviderId
-    integrationId: IntegrationId
+    integrationId: string
     name: string
     configured: boolean
     /** Configurado e com o último teste verde ou amarelo. */
     connected: boolean
-    supportsTextGeneration: boolean
-    supportsTools: boolean
-    supportsImage: boolean
-    supportsAudio: boolean
-    supportsTranscription: boolean
-    supportsFiles: boolean
-    supportsSampling: boolean
     variantLabel: string
 }
-
-export const GEMINI_THINKING_LEVELS = ["low", "medium", "high"] as const
-export const OPENAI_REASONING_EFFORTS = ["low", "medium", "high"] as const

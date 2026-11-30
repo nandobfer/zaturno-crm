@@ -15,8 +15,8 @@ import { vercelProductionUrl } from "./platform"
  *
  * Precedência por campo: valor no banco → variável de ambiente legada → padrão do código. Segredos: valor cifrado no
  * banco (decifrado pela central) → `.env`. Um segredo limpo explicitamente (`null` no banco) NÃO cai no `.env`: limpar
- * significa desligar. O chaveiro dos provedores de IA usa as chaves em uso (rodízio) e cai no `.env` só sem chave
- * cadastrada.
+ * significa desligar. O chaveiro dos provedores de IA (módulo `/ia`, ZC-75) usa a chave principal e as em uso, sem
+ * `.env`: as chaves que estavam só no ambiente foram levadas ao chaveiro pela migração `ai-env-keys-to-key-ring`.
  */
 
 export type IntegrationConfigMap = {
@@ -55,9 +55,11 @@ export type IntegrationConfigMap = {
     crons: { schedulerEnabled: boolean; internalBaseUrl?: string; jobs: CronJobConfig[]; cronSecret?: string }
     cep: { url?: string }
     exa: { apiKey?: string }
+    ai_providers: Record<string, never>
     ai: Record<string, never>
+    ai_opencode: { baseUrl?: string; directory?: string; password?: string }
     ai_gemini: { apiKey?: string }
-    ai_openai: { baseUrl?: string; apiKey?: string }
+    ai_openai: { apiKey?: string }
     ai_anthropic: { apiKey?: string }
     ai_opencode_go: { apiKey?: string }
     ai_deepseek: { offPeakHolidays?: string; apiKey?: string }
@@ -89,8 +91,8 @@ export type IntegrationConfigMap = {
 
 export type { SecretSource } from "@nandobfer/integracoes"
 
-/** Chaves em uso de um chaveiro em rodízio (provedores de IA), na ordem de cadastro. */
-export { rotationApiKeysOf as selectedApiKeysOf } from "@nandobfer/integracoes/server"
+/** Chaves em uso de um chaveiro com principal (provedores de IA), na ordem de cadastro. */
+export { selectedApiKeysOf } from "@nandobfer/integracoes/server"
 
 export type ResolvedIntegration<Id extends IntegrationId = IntegrationId> = LibResolvedIntegration<IntegrationConfigMap[Id]> & { id: Id }
 

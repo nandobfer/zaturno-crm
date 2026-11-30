@@ -23,7 +23,7 @@ describe('execuções no escopo de filial de garimpeiro.view', () => {
 
 describe('falha do modelo no turno', () => {
   it('mensagem humana por tipo de falha, sem texto cru do provedor', () => {
-    expect(turnFailureMessage('provider')).toMatch(/Integrações › Inteligência artificial/)
+    expect(turnFailureMessage('provider')).toMatch(/Integrações › Agentes/)
     expect(turnFailureMessage('invalid')).toMatch(/resposta inválida/)
     expect(turnFailureMessage('aborted')).toMatch(/interrompida/)
   })

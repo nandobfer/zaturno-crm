@@ -29,7 +29,7 @@ const companyOfUrl = (value: string): string | null => {
 const AGENT_OPTIONS = [{ value: ALL, label: "Todos os agentes" }, ...AI_COST_AGENT_IDS.map((id) => ({ value: id, label: AI_COST_AGENT_LABELS[id] }))]
 
 /**
- * Painel "Custos por agente" (ZC-63, aba da página Inteligência artificial): custo de tabela, custo efetivo e economia
+ * Painel "Custos por agente" (ZC-63, aba da página Agentes): custo de tabela, custo efetivo e economia
  * em US$ e R$ de todos os agentes e usos de IA, por agente, por dia e divididos por provedor, modelo, chave/plano e
  * empresa. Período e agente na URL; tempo real pelo canal da IA.
  */

@@ -1,5 +1,7 @@
 import { after } from "next/server"
 import { hostname } from "os"
+import { ZATURNO_IA_MODELS } from "./ia-models"
+import { configureIaServer } from "@nandobfer/integracoes/ia/server"
 import { createIntegrationsServer, type IntegrationsLogger, type StoredIntegration } from "@nandobfer/integracoes/server"
 import { secretBox } from "@/lib/crypto/secretBox"
 import { dbConnect } from "@/lib/db"
@@ -7,6 +9,7 @@ import { recordAudit } from "@/lib/audit/record"
 import type { AcaoAuditoria } from "@/lib/db/models/AuditLog"
 import { logger } from "@/lib/logger"
 import { pusher, isPusherServerConfigured } from "@/lib/pusher/server"
+import { integrationChannel } from "@/lib/pusher/channel-names"
 import type { IntegrationConfigMap } from "./config"
 import { INTEGRATION_IDS } from "./catalog"
 import * as store from "./store"
@@ -71,6 +74,12 @@ export const integrations = createIntegrationsServer<IntegrationConfigMap>({
             await pusher.trigger(channel, event, data)
         },
         isConfigured: isPusherServerConfigured,
+        // Eventos de app da biblioteca (só os do módulo `/ia`: chaves, consumo, JEV, favoritos, customizados, custos e
+        // agentes; ZC-75). Canais GLOBAIS das duas integrações de IA, autorizados por `integrations.ai.view`, com o
+        // payload mínimo da biblioteca (ids, nunca segredo).
+        publishAppEvent: async (event, payload) => {
+            await pusher.trigger([integrationChannel("ai_providers"), integrationChannel("ai")], event, payload)
+        },
     },
     authorize: authorizeIntegrationRequest,
     permissions: integrationPermissions,
@@ -78,6 +87,15 @@ export const integrations = createIntegrationsServer<IntegrationConfigMap>({
     schedulerTickHooks: CRM_SCHEDULER_TICK_HOOKS,
     afterResponse: (task) => after(task),
     instanceId: `${hostname()}#${process.env.NODE_APP_INSTANCE ?? process.pid}`,
+})
+
+/**
+ * Módulo `/ia` (ZC-75): os modelos de IA do CRM no lugar dos da biblioteca (mesmas coleções; o `ai_usage_logs` do CRM
+ * guarda a empresa e o custo de tabela) e onde cada provedor customizado é usado (confirmação da exclusão).
+ */
+configureIaServer({
+    models: ZATURNO_IA_MODELS,
+    customProviderUsages: async (providerId) => (await import("@/features/ai/server/custom-provider-usages")).customProviderUsages(providerId),
 })
 
 export type { IntegrationConfigMap }

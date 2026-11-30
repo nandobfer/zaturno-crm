@@ -1,67 +1,49 @@
-import { dbConnect } from "@/lib/db"
-import { IntegrationStatus, type IIntegrationStatus } from "@/lib/db/models/IntegrationStatus"
-import { getIntegrationDef } from "@/lib/integrations/catalog"
-import { getIntegration } from "@/lib/integrations/config"
-import { listProviderModels } from "./provider-clients"
-import { AI_PROVIDERS, getAiProvider, type AiModelDto, type AiProviderId, type AiProviderStatusDto } from "./providers"
+import { getAiProviderStatuses as libProviderStatuses, listAiModels as libListAiModels, clearAiCatalogCache as libClearAiCatalogCache } from "@nandobfer/integracoes/modules/integrations/ia/ai/catalog"
+import { getIntegration, isIntegrationConfigured, requireDefinition } from "@nandobfer/integracoes/server"
+import { getAiProvider, type AiModelDto, type AiProviderId, type AiProviderStatusDto } from "./providers"
+import { iaReady } from "./runtime"
 
 /**
- * Catálogo dos provedores de IA (SOMENTE servidor): situação de cada provedor e modelos
- * disponíveis, com cache curto por configuração (`version` da integração).
+ * Catálogo dos provedores de IA para os agentes do CRM (SOMENTE servidor; ZC-75). Os modelos e a situação de cada
+ * provedor vêm do módulo `/ia` da biblioteca (provedores fixos e customizados, cache curto por versão da integração);
+ * o CRM acrescenta as capacidades que os agentes exigem (ferramentas, arquivos, áudio, transcrição).
  */
 
-const CACHE_MS = 2 * 60_000
-const cache = new Map<string, { at: number; value: AiModelDto[] }>()
-
 export function clearAiCatalogCache(): void {
-    cache.clear()
-}
-
-/** Configurado = todos os campos obrigatórios (públicos e segredos) preenchidos. */
-async function isConfigured(providerId: AiProviderId): Promise<boolean> {
-    const def = getIntegrationDef(getAiProvider(providerId).integrationId)
-    const resolved = await getIntegration(def.id)
-    const values = resolved.values as Record<string, unknown>
-    const filled = (key: string) => typeof values[key] === "string" && String(values[key]).trim() !== ""
-    return def.publicFields.filter((field) => field.required).every((field) => filled(field.key)) && def.secretFields.filter((field) => field.required).every((field) => filled(field.key))
+    libClearAiCatalogCache()
 }
 
 export async function getAiProviderStatuses(): Promise<AiProviderStatusDto[]> {
-    await dbConnect()
-    const statuses = (await IntegrationStatus.find({ integrationId: { $in: AI_PROVIDERS.map((p) => p.integrationId) } }).lean()) as IIntegrationStatus[]
-    return Promise.all(
-        AI_PROVIDERS.map(async (provider) => {
-            const configured = await isConfigured(provider.id)
-            const status = statuses.find((item) => item.integrationId === provider.integrationId)?.status
-            return {
-                id: provider.id,
-                integrationId: provider.integrationId,
-                name: provider.name,
-                configured,
-                connected: configured && (status === "ok" || status === "warn"),
-                supportsTextGeneration: provider.supportsTextGeneration,
-                supportsTools: provider.supportsTools,
-                supportsImage: provider.supportsImage,
-                supportsAudio: provider.supportsAudio,
-                supportsTranscription: provider.supportsTranscription,
-                supportsFiles: provider.supportsFiles,
-                supportsSampling: provider.supportsSampling,
-                variantLabel: provider.variantLabel,
-            }
-        }),
-    )
+    await iaReady()
+    return (await libProviderStatuses()).map((status) => {
+        const def = getAiProvider(status.id)
+        return {
+            supportsTextGeneration: def.supportsTextGeneration,
+            supportsSampling: def.supportsSampling,
+            supportsTools: def.supportsTools,
+            supportsImage: def.supportsImage,
+            supportsAudio: def.supportsAudio,
+            supportsTranscription: def.supportsTranscription,
+            supportsFiles: def.supportsFiles,
+            variantLabel: def.variantLabel,
+            ...status,
+        }
+    })
 }
 
+/** Configurado = os campos obrigatórios e a chave principal do chaveiro (sem consultar o provedor). */
 export async function isAiProviderConfigured(providerId: AiProviderId): Promise<boolean> {
-    return isConfigured(providerId)
+    await iaReady()
+    const integrationId = getAiProvider(providerId).integrationId
+    try {
+        return isIntegrationConfigured(await requireDefinition(integrationId), await getIntegration(integrationId))
+    } catch {
+        // Provedor customizado removido: não está configurado.
+        return false
+    }
 }
 
 export async function listAiModels(providerId: AiProviderId, options: { fresh?: boolean; signal?: AbortSignal } = {}): Promise<AiModelDto[]> {
-    const { version } = await getIntegration(getAiProvider(providerId).integrationId)
-    const key = `${providerId}:${version}`
-    const hit = cache.get(key)
-    if (!options.fresh && hit && Date.now() - hit.at < CACHE_MS) return hit.value
-    const value = await listProviderModels(providerId, options.signal)
-    cache.set(key, { at: Date.now(), value })
-    return value
+    await iaReady()
+    return libListAiModels(providerId, options)
 }

@@ -41,7 +41,7 @@ const WHATSAPP_COSTS = "/{empresa}/configuracoes/whatsapp/custos"
 const WHATSAPP_WEB = "/{empresa}/configuracoes/whatsapp/web"
 const CLIENTS = "/{empresa}/clientes"
 const GARIMPEIRO = "/{empresa}/configuracoes/garimpeiro"
-const AI_COSTS = "/administracao/integracoes/ai/custos"
+const AI_COSTS = "/administracao/integracoes/ia/custos"
 
 export function menuItemGuideId(href: string): string {
     return `menu.item.${href.replace(/^\//, "").replaceAll("/", "-")}`
@@ -78,7 +78,7 @@ export const GUIDE_TARGETS: readonly GuideTargetDef[] = [
     // Moldura (toda tela logada).
     { id: MENU_OPEN_GUIDE_ID, rota: "shell", caminho: "Barra superior › botão Abrir menu (celular)" },
     { id: "assistente.fab", rota: "shell", caminho: "Botão do agente assistente" },
-    { id: "assistente.ferramentas.busca", rota: "/administracao/integracoes/ia", caminho: "Integrações › Inteligência artificial › Agente Assistente › aba Ferramentas › busca", permissoes: ["integrations.ai.view"] },
+    { id: "assistente.ferramentas.busca", rota: "/administracao/integracoes/ia", caminho: "Integrações › Agentes › Agente Assistente › aba Ferramentas › busca", permissoes: ["integrations.ai.view"] },
     ...COMPANY_AREAS.map<GuideTargetDef>((area) => ({ id: menuAreaGuideId(area.id), rota: "shell:empresa", caminho: `Menu › área ${area.label}`, abridor: MENU_OPEN_GUIDE_ID })),
     ...navTargets(COMPANY_NAV, "shell:empresa", "Menu"),
     { id: menuItemGuideId(APP_HOME_PATH), rota: "shell:global", caminho: "Menu › Início", abridor: MENU_OPEN_GUIDE_ID },
@@ -138,11 +138,11 @@ export const GUIDE_TARGETS: readonly GuideTargetDef[] = [
     { id: "garimpeiro.execucoes", rota: GARIMPEIRO, caminho: "Configurações › Agente Garimpeiro › Execuções", permissoes: ["garimpeiro.view"] },
     { id: "meta.custos.precos", rota: "/administracao/integracoes/meta/custos", caminho: "Integrações › Meta › Custos › preços por mensagem", permissoes: ["integrations.meta.view"] },
     // Custos por agente de IA (ZC-63).
-    { id: "ia.custos.filtros", rota: AI_COSTS, caminho: "Integrações › Inteligência artificial › Custos por agente › período, agente e empresa", permissoes: ["integrations.ai.view"] },
-    { id: "ia.custos.totais", rota: AI_COSTS, caminho: "Integrações › Inteligência artificial › Custos por agente › custo de tabela, custo efetivo e economia", permissoes: ["integrations.ai.view"] },
-    { id: "ia.custos.agentes", rota: AI_COSTS, caminho: "Integrações › Inteligência artificial › Custos por agente › tabela por agente", permissoes: ["integrations.ai.view"] },
-    { id: "ia.custos.grafico", rota: AI_COSTS, caminho: "Integrações › Inteligência artificial › Custos por agente › custo por dia", permissoes: ["integrations.ai.view"] },
-    { id: "ia.custos.divisao", rota: AI_COSTS, caminho: "Integrações › Inteligência artificial › Custos por agente › divisão por provedor, modelo, chave/plano e empresa", permissoes: ["integrations.ai.view"] },
+    { id: "ia.custos.filtros", rota: AI_COSTS, caminho: "Integrações › Agentes › Custos por agente › período, agente e empresa", permissoes: ["integrations.ai.view"] },
+    { id: "ia.custos.totais", rota: AI_COSTS, caminho: "Integrações › Agentes › Custos por agente › custo de tabela, custo efetivo e economia", permissoes: ["integrations.ai.view"] },
+    { id: "ia.custos.agentes", rota: AI_COSTS, caminho: "Integrações › Agentes › Custos por agente › tabela por agente", permissoes: ["integrations.ai.view"] },
+    { id: "ia.custos.grafico", rota: AI_COSTS, caminho: "Integrações › Agentes › Custos por agente › custo por dia", permissoes: ["integrations.ai.view"] },
+    { id: "ia.custos.divisao", rota: AI_COSTS, caminho: "Integrações › Agentes › Custos por agente › divisão por provedor, modelo, chave/plano e empresa", permissoes: ["integrations.ai.view"] },
     // Central de integrações sobre `@nandobfer/integracoes` (ZC-71).
     { id: "integrations.filters", rota: "/administracao/integracoes", caminho: "Integrações › filtros (busca, origem, situação e configuração)", permissoes: INTEGRATION_VIEW_KEYS },
     { id: "perfix.versao", rota: "/administracao/integracoes/perfix/geral", caminho: "Integrações › Perfix › Geral › versão em uso", permissoes: ["integrations.perfix.view"] },

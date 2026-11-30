@@ -2,7 +2,7 @@ import { SALES_AGENT_NAME } from "@/features/sales-agent/constants"
 
 /** Constantes dos usos de IA do CRM (módulo PURO). Cópia adaptada do my-tasks. */
 
-/** Usos de IA (uma configuração salva por uso, em Integrações › Inteligência artificial). */
+/** Usos de IA (uma configuração salva por uso, em Integrações › Agentes). */
 export const AI_FEATURE_IDS = ["sales-agent", "summary", "transcription", "knowledge-reading", "classificador", "classificador-explanation", "classificador-weights", "classificador-affinities", "assistant", "garimpeiro"] as const
 export type AiFeatureId = (typeof AI_FEATURE_IDS)[number]
 
@@ -11,7 +11,7 @@ export const CLASSIFICADOR_AI_FEATURES = ["classificador-explanation", "classifi
 export type ClassificadorAiFeatureId = (typeof CLASSIFICADOR_AI_FEATURES)[number]
 
 /** Motivo quando o interruptor global do Agente Classificador (uso `classificador`) está desligado. */
-export const CLASSIFICADOR_GLOBAL_OFF_REASON = "O Agente Classificador está desligado em Integrações › Inteligência artificial"
+export const CLASSIFICADOR_GLOBAL_OFF_REASON = "O Agente Classificador está desligado em Integrações › Agentes"
 
 export const AI_FEATURE_LABELS: Record<AiFeatureId, string> = {
     "sales-agent": SALES_AGENT_NAME,
@@ -26,24 +26,36 @@ export const AI_FEATURE_LABELS: Record<AiFeatureId, string> = {
     garimpeiro: "Agente Garimpeiro",
 }
 
-/** Caminho da aba "Agente Classificador" da IA, onde ficam os subagentes dela (ZC-27). */
-export const AI_PATH = "/administracao/integracoes/ai"
+/**
+ * Página "Agentes" (ZC-75, integração `ai` do módulo `/ia`): onde ficam as abas dos agentes e os subagentes do
+ * Classificador e do Garimpeiro (ZC-27). O endereço antigo `/administracao/integracoes/ai` redireciona para ela.
+ */
+export const AI_PATH = "/administracao/integracoes/ia"
 
-/** Abas da página "Inteligência artificial". `provedores` (a primeira) é a padrão (omitida da URL). */
-export const AI_TABS = ["provedores", "custos", "agente-vendedor", "agente-classificador", "agente-garimpeiro", "assistente", "resumo", "transcricao", "leitura-documentos"] as const
+/** "Provedores de IA" (`ai_providers`): os provedores, as chaves, os modelos e o consumo (ZC-75). */
+export const AI_PROVIDERS_PATH = "/administracao/integracoes/provedores-ia"
+
+/** Abas da página "Agentes", uma por agente e o painel de custos. A primeira é a padrão (omitida da URL). */
+export const AI_TABS = ["agente-vendedor", "agente-classificador", "agente-garimpeiro", "assistente", "resumo", "transcricao", "leitura-documentos", "custos"] as const
 export type AiTab = (typeof AI_TABS)[number]
 
 /**
- * Abas da página de um provedor de IA (`/administracao/integracoes/ai_jev`…). `configuracao` é a
- * padrão (omitida da URL). Todos os provedores têm Configuração, Modelos e Consumo.
+ * Abas da página de um provedor de IA (`/administracao/integracoes/provedores-ia/jev`…), as do módulo `/ia`.
+ * `configuracao` é a padrão (omitida da URL).
  */
 export const AI_PROVIDER_TABS = ["configuracao", "modelos", "consumo"] as const
 export type AiProviderTab = (typeof AI_PROVIDER_TABS)[number]
 
-/** Nome e dica do botão à esquerda do título do provedor, que volta à lista de provedores (ZC-67). */
-export const AI_PROVIDERS_BACK_LABEL = "Voltar aos provedores"
+/**
+ * Provedor salvo num agente que não existe mais (customizado excluído em "Provedores de IA"): o mesmo texto das telas do
+ * módulo `/ia` (`REMOVED_AI_PROVIDER_LABEL`), repetido aqui para o seletor não carregar a interface da biblioteca.
+ */
+export const REMOVED_AI_PROVIDER_LABEL = "Provedor removido"
 
-export const AI_AUDIT_ENTITY = "UsoIA"
+/** Entidade da auditoria das configurações dos agentes (a do módulo `/ia`, desde a ZC-75). */
+export { AI_FEATURE_AUDIT_ENTITY as AI_AUDIT_ENTITY } from "@nandobfer/integracoes/ia/agents"
+/** Entidade da auditoria das configurações dos agentes antes da ZC-75 (o histórico continua com ela). */
+export const AI_LEGACY_AUDIT_ENTITY = "UsoIA"
 export const AI_MEMORY_AUDIT_ENTITY = "MemoriaAgente"
 
 /** Evento no canal `private-integration-ai` quando um uso de IA ou as memórias globais mudam. */
@@ -159,9 +171,8 @@ export const ROBOT_INSTRUCTIONS_MAX = 2000
 /** Instrução padrão da pergunta "é robô?" — em inglês, como as perguntas ao JEV (D8, dono em 27/11/2026). */
 export const DEFAULT_ROBOT_INSTRUCTIONS = `Was the message in \`conversa.nova_mensagem\` sent by a deterministic bot (an automatic menu, an auto-reply or a fixed-flow chatbot of another company) instead of being written for this conversation? An AI assistant or a person writing a real reply is NOT a bot. Use \`conversa.historico_recente\` to notice the same automatic text coming back.`
 
-/** Rótulo de cada aba da página "Inteligência artificial" (o mesmo do menu da tela). */
+/** Rótulo de cada aba da página "Agentes" (o mesmo do menu da tela). */
 export const AI_TAB_LABELS: Record<AiTab, string> = {
-    provedores: "Provedores",
     custos: "Custos por agente",
     "agente-vendedor": SALES_AGENT_NAME,
     "agente-classificador": "Agente Classificador",

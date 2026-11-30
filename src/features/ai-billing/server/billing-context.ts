@@ -26,7 +26,10 @@ let lastSubscriptionRefresh = 0
 function requestSubscriptionRefresh(): void {
     if (Date.now() - lastSubscriptionRefresh < SUBSCRIPTION_REFRESH_MS) return
     lastSubscriptionRefresh = Date.now()
-    void import("./subscription-days")
+    // A leitura das assinaturas é a do módulo `/ia` da biblioteca (rotina `ai-subscription-days`, ZC-75).
+    void import("@/lib/ai/runtime")
+        .then(({ iaReady }) => iaReady())
+        .then(() => import("@nandobfer/integracoes/modules/integrations/ia/features/ai-billing/server/subscription-days"))
         .then(({ runSubscriptionDaysRoutine }) => runSubscriptionDaysRoutine())
         .catch((error: unknown) => log().warn({ err: error instanceof Error ? error.message : String(error) }, "[ai-billing] leitura das assinaturas em segundo plano falhou"))
 }

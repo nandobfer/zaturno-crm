@@ -152,7 +152,7 @@ export async function requestMessageTranscription(ctx: CompanyContext, conversat
     if (current && (current.status === "pendente" || current.status === "processando") && !isStaleProcessing(current)) return { status: current.status }
 
     const { available } = await transcriptionAvailability()
-    if (!available) throw new DomainError(409, "A transcrição de áudio não está configurada. Peça a um administrador para configurá-la em Administração › Integrações › Inteligência artificial.", "TRANSCRIPTION_UNAVAILABLE")
+    if (!available) throw new DomainError(409, "A transcrição de áudio não está configurada. Peça a um administrador para configurá-la em Administração › Integrações › Agentes.", "TRANSCRIPTION_UNAVAILABLE")
 
     const pending = await save(message, { status: "pendente", tentativas: 0, origem: "manual" })
     await recordAudit({

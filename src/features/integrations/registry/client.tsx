@@ -9,9 +9,9 @@ import { pagamentosClient } from "@nandobfer/integracoes/pagamentos/react"
 import { perfixClient } from "@nandobfer/integracoes/perfix/react"
 import { temaClient } from "@nandobfer/integracoes/tema/react"
 import { termosClient } from "@nandobfer/integracoes/termos/react"
-import { defineIntegrationClient, IntegrationsProvider, type IntegrationClientAdapter, type IntegrationEditorFormProps, type IntegrationTabRouteHook, type IntegrationsRealtimeClient } from "@nandobfer/integracoes/react"
+import { aiClientAdapters } from "@nandobfer/integracoes/ia/react"
+import { defineIntegrationClient, IntegrationsProvider, type IntegrationClientAdapter, type IntegrationTabRouteHook, type IntegrationsRealtimeClient } from "@nandobfer/integracoes/react"
 import { api } from "@/lib/api"
-import { aiProviderOfIntegration } from "@/lib/ai/providers"
 import { INTEGRATION_IDS, INTEGRATIONS_BASE_PATH, integrationPath, type IntegrationId } from "@/lib/integrations/catalog"
 import { DEFAULT_PLATFORM_PRIMARY, derivePlatformTheme } from "@/lib/platform-theme/derive"
 import { PLATFORM_ASSET_INFO, PLATFORM_ASSETS } from "@/lib/platform-theme/assets"
@@ -23,11 +23,13 @@ import { guideTarget, guideTargetById } from "@/features/guides/catalog/targets"
 import { ENGRAMIND_APP } from "@/features/engramind/constants"
 import { ThemePreview } from "@/features/platform-theme/components/ThemePreview"
 import { acquireChannel, isPusherClientAvailable, releaseChannel } from "@/lib/pusher/client"
+import { integrationChannel } from "@/lib/pusher/channel-names"
 import { useRealtimeConnection } from "@/lib/pusher/useRealtimeConnection"
 import Link from "next/link"
 import { EmptyState } from "@/components/zaturno/empty-state"
-import { AiEditorForm } from "@/features/ai/components/AiEditorForm"
-import { AiProviderEditorForm } from "@/features/ai/components/provider/AiProviderEditorForm"
+import { agentsHubTabs } from "@/features/ai/components/AgentsHubTabs"
+import { AI_TABS } from "@/features/ai/constants"
+import { useAiFeatureRealtime } from "@/features/ai/hooks/useAi"
 import { StorageEditorForm } from "@/features/storage/components/StorageEditorForm"
 import { CrmEditorForm } from "../components/detail/CrmEditorForm"
 import { MetaEditorForm } from "../components/meta/MetaEditorForm"
@@ -39,13 +41,7 @@ import { integrationsRegistry } from "./definitions"
  * montado nas páginas de Integrações, com o axios do projeto e o Pusher do app.
  */
 
-function AiProviderEditor(props: IntegrationEditorFormProps) {
-    const provider = aiProviderOfIntegration(props.def.id as IntegrationId)
-    return provider ? <AiProviderEditorForm {...props} provider={provider} /> : <CrmEditorForm {...props} />
-}
-
 const EDITORS: Partial<Record<IntegrationId, IntegrationClientAdapter["editor"]>> = {
-    ai: AiEditorForm,
     storage_s3: StorageEditorForm,
     meta: MetaEditorForm,
 }
@@ -59,6 +55,9 @@ function LegalUnsavedGuard({ dirty, onDiscard }: { dirty: boolean; onDiscard: ()
 /** Integrações que vêm de módulos da biblioteca, com os textos e as peças do CRM (ZC-71). */
 function moduleClients(onThemeSaved: () => void): readonly IntegrationClientAdapter[] {
     return [
+        // ZC-75: "Provedores de IA" (provedores, chaves, modelos e consumo), "Agentes" (uma aba por agente do Zaturno) e
+        // a página de cada provedor, fixo ou customizado.
+        ...aiClientAdapters({ tabs: agentsHubTabs(AI_TABS), useHubEffects: useAiFeatureRealtime }),
         authClient(),
         exaClient({ usages: [{ label: "Agente Garimpeiro", description: "Busca empresas na web para prospectar, a cada ciclo da rotina.", href: `${integrationPath("ai")}/agente-garimpeiro` }] }),
         perfixClient({
@@ -104,7 +103,7 @@ function moduleClients(onThemeSaved: () => void): readonly IntegrationClientAdap
 export function crmClientAdapters(onThemeSaved: () => void = () => undefined): readonly IntegrationClientAdapter[] {
     const modules = moduleClients(onThemeSaved)
     const fromModule = new Set(modules.map((client) => client.id))
-    const own = INTEGRATION_IDS.filter((id) => !fromModule.has(id)).map((id) => defineIntegrationClient({ id, editor: EDITORS[id] ?? (aiProviderOfIntegration(id) ? AiProviderEditor : CrmEditorForm) }))
+    const own = INTEGRATION_IDS.filter((id) => !fromModule.has(id)).map((id) => defineIntegrationClient({ id, editor: EDITORS[id] ?? CrmEditorForm }))
     return [...modules, ...own]
 }
 
@@ -147,7 +146,7 @@ export function CrmIntegrationsProvider({ children }: { children: ReactNode }) {
     // Salvar o tema recarrega o layout (cor e marca novas), como antes.
     const clients = useMemo(() => crmClientAdapters(() => router.refresh()), [router])
     return (
-        <IntegrationsProvider registry={integrationsRegistry} clients={clients} api={api} apiBasePath="/api" realtime={realtime} slots={SLOTS} tabRoute={useCrmTabRoute}>
+        <IntegrationsProvider registry={integrationsRegistry} clients={clients} api={api} apiBasePath="/api" realtime={realtime} appChannel={integrationChannel("ai_providers")} slots={SLOTS} tabRoute={useCrmTabRoute}>
             {children}
         </IntegrationsProvider>
     )

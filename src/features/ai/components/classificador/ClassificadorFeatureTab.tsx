@@ -23,7 +23,7 @@ const ICONS: Record<ClassificadorAiFeatureId, typeof Link2> = {
  * afins), no mesmo desenho das abas de Configurações da empresa; cada uma com provedor e modelo próprios.
  */
 export function ClassificadorFeatureTab({ onDirtyChange, readOnly }: { onDirtyChange: (dirty: boolean) => void; readOnly: boolean }) {
-    // Cada subagente no caminho (`/administracao/integracoes/ai/agente-classificador/pesos`, ZC-27).
+    // Cada subagente no caminho (`/administracao/integracoes/ia/agente-classificador/pesos`, ZC-27).
     const route = useTabRoute<ClassificadorAiFeatureId>(`${AI_PATH}/agente-classificador`, CLASSIFICADOR_AI_FEATURES)
     const sub: ClassificadorAiFeatureId = route.active ?? "classificador-explanation"
     const [dirty, setDirty] = useState(false)

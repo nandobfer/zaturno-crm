@@ -34,7 +34,7 @@ const SECTION_ITEMS = [
 ] as const
 
 /**
- * Aba "Agente Assistente" (ZC-20) em Integrações › Inteligência artificial, nas seções do Agente Opex: Geral (nome
+ * Aba "Agente Assistente" (ZC-20) em Integrações › Agentes, nas seções do Agente Opex: Geral (nome
  * de exibição, provedor, modelo, reserva, título e instruções), Ferramentas (as do MCP do Zaturno, por perfil),
  * MCPs externos, Skills e Memórias (Engramind). Ler: `integrations.ai.view`; gravar: `integrations.ai.edit`.
  */
@@ -44,7 +44,7 @@ export function AssistantFeatureTab({ onDirtyChange, readOnly }: { onDirtyChange
     const save = useSaveAiFeature("assistant")
     const queryClient = useQueryClient()
     const { providers } = useAiProviderStatuses()
-    // Cada seção no caminho (`/administracao/integracoes/ai/assistente/memorias`, ZC-27).
+    // Cada seção no caminho (`/administracao/integracoes/ia/assistente/memorias`, ZC-27).
     const { active, go } = useTabRoute<AssistantSection>(ASSISTANT_PATH, ASSISTANT_SECTIONS, { legacyParam: "secao", keepQuery: true })
     const section: AssistantSection = active ?? "geral"
     // A busca da lista de ferramentas só vale na própria seção (ZC-28): sai da URL ao trocar de seção.

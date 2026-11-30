@@ -27,7 +27,7 @@ describe('checagem inicial do turno (ponto único)', () => {
 
   it('a ordem decide a mensagem: global antes da empresa, configuração antes do plano', async () => {
     mocks.state.mockResolvedValue(ready({ global: false, settings: { ativo: false } }))
-    expect(await checkGarimpeiroPreflight(COMPANY)).toMatch(/Integrações › Inteligência artificial/)
+    expect(await checkGarimpeiroPreflight(COMPANY)).toMatch(/Integrações › Agentes/)
     mocks.state.mockResolvedValue(ready({ settings: { ativo: false } }))
     expect(await checkGarimpeiroPreflight(COMPANY)).toMatch(/desligado nesta empresa/)
     mocks.state.mockResolvedValue(ready({ pendencias: [{ codigo: 'minima', mensagem: 'Defina a pontuação mínima' }] }))

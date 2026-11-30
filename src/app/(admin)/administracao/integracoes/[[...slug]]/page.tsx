@@ -12,7 +12,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug?: st
 
 /**
  * Central de integrações inteira (`/administracao/integracoes`, `/administracao/integracoes/<id>/<aba>/<secao>`): o
- * registro resolve a página e os caminhos antigos (`ia` → `ai`). A aba e a seção ficam no caminho (ZC-27) e a
+ * registro resolve a página e os caminhos antigos (ZC-75: `ai` → `ia`, `ai/provedores` → `provedores-ia`, `ai_gemini` →
+ * `provedores-ia/gemini`). A aba e a seção ficam no caminho (ZC-27) e a
  * permissão é conferida pela API da central (sem ver a integração, a página genérica de não encontrado).
  */
 export default async function IntegracoesPage({ params }: { params: Promise<{ slug?: string[] }> }) {

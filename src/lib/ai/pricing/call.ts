@@ -1,5 +1,5 @@
-import type { AiBilling } from "../provider-cost"
-import { parseUsd } from "../vercel-gateway-models"
+import type { AiBilling } from "@nandobfer/integracoes/modules/integrations/ia/ai/provider-cost"
+import { parseUsd } from "@nandobfer/integracoes/modules/integrations/ia/ai/vercel-gateway-models"
 import { roundUsd } from "./compute"
 import type { StepPricer } from "./server"
 import type { ListCost, PriceTierLabel, TokenDetails } from "./types"

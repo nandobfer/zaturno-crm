@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({ generateText: vi.fn(), prepare: vi.fn(), usage: vi.fn() }))
 
 vi.mock('ai', () => ({ generateText: mocks.generateText }))
-vi.mock('@/lib/ai/provider-clients', () => ({ prepareLanguageModel: mocks.prepare }))
+vi.mock('@/lib/ai/model', () => ({ prepareLanguageModel: mocks.prepare }))
 vi.mock('@/lib/ai/usage', () => ({ recordAiUsage: mocks.usage }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn() }) }))
 vi.mock('@/lib/ai/pricing/record', () => ({ callCostFields: vi.fn(async () => ({ listCost: { usd: 0.01 }, tokenDetails: {}, billing: null })) }))
@@ -21,7 +21,7 @@ const steps = [
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mocks.prepare.mockImplementation(async (provider: string) => ({ model: { provider }, apiKeyId: 'key_x', dispose: async () => undefined }))
+  mocks.prepare.mockImplementation(async (provider: string) => ({ model: { provider }, apiKeyId: 'key_x', takeStepCost: () => null, dispose: async () => undefined }))
 })
 
 describe('generateAi — onAttempt', () => {
