@@ -34,6 +34,11 @@ describe('slugs reservados', () => {
     expect(isReservedSlug(' Aprender ')).toBe(true)
   })
 
+  it('reserva "forgot-password" e "reset-password" (Esqueci minha senha e a página do link, ZC-78)', () => {
+    expect(isReservedSlug('forgot-password')).toBe(true)
+    expect(isReservedSlug('reset-password')).toBe(true)
+  })
+
   it('reserva "assinar" (continuação da assinatura depois de entrar, /assinar, ZC-23)', () => {
     expect(isReservedSlug('assinar')).toBe(true)
   })

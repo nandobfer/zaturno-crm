@@ -117,8 +117,12 @@ Arquivos: `src/auth.ts` (NextAuth com configuração montada por requisição), 
   (`@nandobfer/integracoes/auth`, aba **Esqueci minha senha** da integração; ver `integrations.md`). O CRM só injeta a
   conta (`src/features/auth/services/password-reset-module.ts`) e monta as telas com as peças do DS
   (`PasswordResetScreens.tsx` + `password-reset-slots.tsx`).
-  - **Disponível** só com a recuperação ligada, "E-mail e senha" efetivamente ligado e o SMTP com host
-    (`getPasswordResetSettings`, lido a cada requisição). Indisponível: o link some da entrada
+  - **Disponível** só com a recuperação ligada, "E-mail e senha" efetivamente ligado, o SMTP com host
+    (`getPasswordResetSettings`, lido a cada requisição) e a URL pública do CRM: em produção, `NEXT_PUBLIC_APP_URL` é
+    **obrigatória** (ou o domínio de produção da Vercel). Sem ela, o módulo nem recebe a conta
+    (`passwordResetModuleOptions` devolve `null`, com aviso no log), as rotas do fluxo não existem e nenhum link sai
+    para `localhost`; só em desenvolvimento o link cai em `http://localhost:3000`. Falha ao ler a configuração também
+    vira indisponível. Indisponível: o link some da entrada
     (`passwordResetEnabled` do `SignInForm`) e as duas páginas mostram só "A recuperação de senha não está
     disponível. Peça a um administrador para redefinir a sua senha." com "Voltar para a entrada".
   - **`/forgot-password`** (pública, abre com ou sem sessão): título e instrução da integração, campo E-mail e

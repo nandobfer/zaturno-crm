@@ -3,14 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /** "Esqueci minha senha" (ZC-78): as injeções do CRM no módulo Autenticação (conta = perfil, bcrypt e sessões). */
 
-const mocks = vi.hoisted(() => ({ findOne: vi.fn(), updateOne: vi.fn() }))
+const mocks = vi.hoisted(() => ({ findOne: vi.fn(), updateOne: vi.fn(), warn: vi.fn() }))
 
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
+vi.mock('@/lib/logger', () => ({ logger: { warn: mocks.warn, info: vi.fn(), error: vi.fn(), debug: vi.fn() } }))
 vi.mock('@/lib/db/models/User', () => ({
   User: { findOne: (...args: unknown[]) => ({ select: () => ({ lean: () => mocks.findOne(...args) }) }), updateOne: mocks.updateOne },
 }))
 
-import { PASSWORD_RESET_MODULE_OPTIONS, passwordResetAccounts } from '@/features/auth/services/password-reset-module'
+import { passwordResetAccounts, passwordResetModuleOptions } from '@/features/auth/services/password-reset-module'
 
 const profile = { _id: 'p1', authId: 'p1', nome: 'Ana', email: 'ana@x.com', ativo: true, senhaHash: 'hash-antigo' }
 
@@ -57,9 +58,29 @@ describe('conta do CRM no "Esqueci minha senha"', () => {
   })
 
   it('o link aponta para NEXT_PUBLIC_APP_URL (nunca para o Host da requisição), com o mínimo de senha do CRM', () => {
+    vi.stubEnv('NODE_ENV', 'production')
     vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://crm.exemplo.com/')
-    expect(PASSWORD_RESET_MODULE_OPTIONS.resetUrl('abc_-1')).toBe('https://crm.exemplo.com/reset-password?token=abc_-1')
-    expect(PASSWORD_RESET_MODULE_OPTIONS.passwordMinLength).toBe(8)
-    expect(PASSWORD_RESET_MODULE_OPTIONS.auditEntity).toBe('Usuario')
+    const options = passwordResetModuleOptions()!
+    expect(options.resetUrl('abc_-1')).toBe('https://crm.exemplo.com/reset-password?token=abc_-1')
+    expect(options.passwordMinLength).toBe(8)
+    expect(options.auditEntity).toBe('Usuario')
+    expect(mocks.warn).not.toHaveBeenCalled()
+  })
+
+  it('produção sem NEXT_PUBLIC_APP_URL: sem opções (recuperação indisponível) e aviso no log, nunca link para localhost', () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', '')
+    vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', '')
+    vi.stubEnv('VERCEL', '')
+    expect(passwordResetModuleOptions()).toBeNull()
+    expect(mocks.warn).toHaveBeenCalledWith(expect.anything(), expect.stringContaining('NEXT_PUBLIC_APP_URL'))
+  })
+
+  it('desenvolvimento sem NEXT_PUBLIC_APP_URL: o link aponta para o servidor local', () => {
+    vi.stubEnv('NODE_ENV', 'development')
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', '')
+    vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', '')
+    vi.stubEnv('VERCEL', '')
+    expect(passwordResetModuleOptions()!.resetUrl('t')).toBe('http://localhost:3000/reset-password?token=t')
   })
 })

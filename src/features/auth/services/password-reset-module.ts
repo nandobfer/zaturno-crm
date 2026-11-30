@@ -2,7 +2,8 @@ import type { PasswordResetAccounts, PasswordResetOptions } from "@nandobfer/int
 import { dbConnect } from "@/lib/db"
 import { User } from "@/lib/db/models/User"
 import { hashPassword } from "@/lib/auth/password"
-import { appBaseUrl } from "@/lib/http/app-base-url"
+import { vercelProductionUrl } from "@/lib/integrations/platform"
+import { logger } from "@/lib/logger"
 import { PASSWORD_MIN_LENGTH } from "../schemas"
 
 /**
@@ -30,13 +31,35 @@ export const passwordResetAccounts: PasswordResetAccounts = {
     },
 }
 
-/** Sem `NEXT_PUBLIC_APP_URL` (desenvolvimento), o link aponta para o servidor local, nunca para o `Host` recebido. */
+/** Só em desenvolvimento, sem `NEXT_PUBLIC_APP_URL`, o link aponta para o servidor local. */
 const LOCAL_ORIGIN = "http://localhost:3000"
 
-export const PASSWORD_RESET_MODULE_OPTIONS: PasswordResetOptions = {
-    accounts: passwordResetAccounts,
-    resetUrl: (token) => `${appBaseUrl(LOCAL_ORIGIN)}${RESET_PASSWORD_PATH}?token=${encodeURIComponent(token)}`,
-    appName: "Zaturno CRM",
-    passwordMinLength: PASSWORD_MIN_LENGTH,
-    auditEntity: "Usuario",
+/**
+ * Origem pública do link do e-mail: `NEXT_PUBLIC_APP_URL` → domínio de produção da Vercel → servidor local só fora de
+ * produção. `null` em produção sem URL configurada: o link sairia para um endereço que ninguém abre.
+ */
+export function passwordResetPublicOrigin(): string | null {
+    const configured = (process.env.NEXT_PUBLIC_APP_URL ?? "").trim() || vercelProductionUrl()
+    if (configured) return configured.replace(/\/+$/, "")
+    return process.env.NODE_ENV === "production" ? null : LOCAL_ORIGIN
+}
+
+/**
+ * Opções do módulo, ou `null` sem origem pública (produção sem `NEXT_PUBLIC_APP_URL`): aí a recuperação fica
+ * indisponível (sem rotas, sem link na entrada, aviso nas telas) e o log avisa o motivo, em vez de enviar link para
+ * `localhost`. A variável é lida ao montar a central (fixa por processo).
+ */
+export function passwordResetModuleOptions(): PasswordResetOptions | null {
+    const origin = passwordResetPublicOrigin()
+    if (!origin) {
+        logger.warn({ module: "auth", feature: "password-reset" }, '[auth] "Esqueci minha senha" indisponível: defina NEXT_PUBLIC_APP_URL com o endereço público do CRM')
+        return null
+    }
+    return {
+        accounts: passwordResetAccounts,
+        resetUrl: (token) => `${origin}${RESET_PASSWORD_PATH}?token=${encodeURIComponent(token)}`,
+        appName: "Zaturno CRM",
+        passwordMinLength: PASSWORD_MIN_LENGTH,
+        auditEntity: "Usuario",
+    }
 }

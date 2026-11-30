@@ -20,7 +20,7 @@ import { ENGRAMIND_MODULE_OPTIONS } from "@/features/engramind/server/module"
 import { TERMOS_MODULE_OPTIONS } from "@/features/legal/services/module"
 import { PERFIX_MODULE_OPTIONS } from "@/features/perfix/server/module"
 import { TEMA_MODULE_OPTIONS } from "@/features/platform-theme/services/module"
-import { PASSWORD_RESET_MODULE_OPTIONS } from "@/features/auth/services/password-reset-module"
+import { passwordResetModuleOptions } from "@/features/auth/services/password-reset-module"
 import {
     ALERTS_JOB_ID,
     CLASSIFICADOR_JOB_ID,
@@ -105,8 +105,9 @@ function adapterFor(id: IntegrationId): IntegrationServerAdapter {
     if (isModuleIntegrationId(id)) {
         switch (id) {
             case "auth":
-                // "Esqueci minha senha" (ZC-78): a conta é o perfil do CRM; a configuração inteira fica na integração.
-                return authServer({ passwordReset: PASSWORD_RESET_MODULE_OPTIONS })
+                // "Esqueci minha senha" (ZC-78): a conta é o perfil do CRM; a configuração inteira fica na integração. Sem a
+                // URL pública (produção sem NEXT_PUBLIC_APP_URL), a recuperação fica indisponível.
+                return authServer({ passwordReset: passwordResetModuleOptions() ?? undefined })
             case "exa":
                 return exaServer({ userAgent: CRM_USER_AGENT })
             case "fx_ptax":
