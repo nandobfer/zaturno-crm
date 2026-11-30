@@ -3,7 +3,7 @@
 Tudo que é de IA no CRM passa por aqui: provedores, chaves, modelos, usos (agentes) e consumo. Nenhuma feature fala com
 um provedor diretamente. Desde a **ZC-75** a parte genérica (provedores, chaveiro, catálogo de modelos, testes, aba
 Consumo, favoritos, provedores customizados, rotinas de custo e o core de agentes) é o módulo **`/ia` da biblioteca
-`@nandobfer/integracoes` (`v0.8.2`)**; o CRM guarda os agentes, as telas deles e o que a biblioteca não faz.
+`@nandobfer/integracoes` (`v0.8.3`)**; o CRM guarda os agentes, as telas deles e o que a biblioteca não faz.
 
 ## Provedores de IA × Agentes (ZC-75)
 
@@ -26,6 +26,14 @@ os ids e os documentos `integration_configs` são os de antes):
   texto, mas não executa as ferramentas do CRM (não serve ao Atendente, ao Garimpeiro nem ao Assistente). A migração
   `ai-opencode-to-go` (ZC-53) saiu do boot para não apagar a configuração dele.
 - **Nomes (D10)**: os da biblioteca (o Google aparece como **Gemini**).
+- **Celular (ZC-77, lib `v0.8.3`)**: os cards de IA com ação no cabeçalho (Provedores, Chaves de API, Modelos
+  disponíveis, Provedor customizado e as seções do Perfix e do Engramind) usam o `CardHeaderWithActions` da lib, que
+  decide o leiaute pela largura do próprio card (container query `@md`, 28rem): estreito, título e descrição na largura
+  toda e o botão embaixo, ocupando a linha com o rótulo inteiro; mais largo, texto à esquerda e botão à direita. Na
+  lista de provedores o nome trunca e o selo "Não configurado" não quebra. Nada transborda nem cria rolagem horizontal.
+  Coberto na lib: contrato de classes no happy-dom (`__tests__/ia/features/ai-providers-tab.test.tsx`) e leiaute real no
+  Chromium em 360/412/1024 px (`__tests__/browser/ai-providers-tab.browser.test.tsx`, projeto `browser` do Vitest:
+  sem rolagem horizontal, card, cabeçalho e botão dentro do card e da janela).
 - **Tempo real**: os eventos de app da biblioteca (chaves, consumo, JEV, favoritos, customizados, custos e
   `ai-feature-updated`) saem pelo `realtime.publishAppEvent` do runtime nos canais globais
   `private-integration-ai_providers` e `private-integration-ai` (autorizados por `integrations.ai.view`; os canais
