@@ -48,6 +48,25 @@ describe('GET /offline.html', () => {
     expect(html).toContain('viewport-fit=cover')
   })
 
+  it('ZC-79: o Padrão guardado abre no Claro, com a barra do sistema no painel; Escuro e nada guardado, no Escuro', async () => {
+    const factory = derivePlatformTheme(null)
+    const html = await (await GET()).text()
+    const script = html.match(/<script>([^<]*localStorage[^<]*)<\/script>/)![1]!
+    const run = (stored: string | null) => {
+      const meta = { content: '', setAttribute: (_name: string, value: string) => void (meta.content = value) }
+      const root = { dataset: { theme: 'dark', themeMode: 'dark' } as Record<string, string>, style: {} as Record<string, string> }
+      const storage = { value: stored }
+      const localStorage = { getItem: () => storage.value, setItem: (_key: string, value: string) => void (storage.value = value) }
+      const document = { documentElement: root, cookie: '', querySelector: () => meta }
+      new Function('localStorage', 'document', script)(localStorage, document)
+      return { mode: root.dataset.themeMode, color: meta.content, stored: storage.value }
+    }
+    expect(run('default')).toEqual({ mode: 'light', color: factory.panel.bg, stored: 'light' })
+    expect(run('light')).toEqual({ mode: 'light', color: factory.panel.bg, stored: 'light' })
+    expect(run('dark')).toEqual({ mode: 'dark', color: factory.neutrals['elevation-surface-raised'].dark, stored: 'dark' })
+    expect(run(null).mode).toBe('dark')
+  })
+
   it('logos de fábrica embutidos (abre sem rede), nas versões para fundo escuro e claro', async () => {
     const html = await (await GET()).text()
     expect(html.match(/<img class="logo [^"]*" src="data:image\/png;base64,/g)).toHaveLength(2)

@@ -23,7 +23,7 @@ visual.
   - **Acabamento**: fonte Inter (mono para números e códigos), botões e campos de 36px com raio de 6px, avisos
     sólidos, abas segmentadas, neutros derivados da cor primária da plataforma (integração Tema) no lugar dos
     esverdeados do DS;
-  - **Moldura**: barra superior neutra (no tema Padrão, fora de um CRM, no verde do painel da plataforma), menu
+  - **Moldura**: barra superior neutra (no tema Claro, fora de um CRM, no verde do painel da plataforma), menu
     lateral por áreas que recolhe em trilho de ícones de 64px,
     "Sair" só no menu do usuário (o `Shell` do DS não é usado);
   - **Stack**: gráficos no recharts, animação só com Framer Motion (as animações em CSS dos componentes copiados
@@ -95,7 +95,15 @@ visual.
 - **Origem**: decisão do dono no planejamento da ZC-3 (issue #3, 21/11/2026) de tornar a paleta configurável a
   partir de uma cor primária, com logos e ícones enviados — registro completo em `modules/integrations.md`, "Tema".
 - **Uma cor só**: a cor primária da integração Tema (Administração › Integrações › Tema; de fábrica, o neon
-  `#29FA94` da tela de referência). `derivePlatformTheme` (`src/lib/platform-theme/derive.ts`, OKLCH) tira dela:
+  `#29FA94` da tela de referência). `derivePlatformTheme` (`src/lib/platform-theme/derive.ts`, OKLCH) tira dela.
+  Desde a ZC-79 o cálculo é o `deriveTheme` do módulo `/tema` da `@nandobfer/integracoes` (v0.11.0), com
+  `defaultPrimary` = `DEFAULT_PLATFORM_PRIMARY` e `hueShift` = `PLATFORM_HUE_SHIFT` (`{ reference: 155, neutral: 80,
+  panel: 38 }`); `derive.ts` só troca o prefixo `--tema-` da lib por `--zt-` (o `THEME_BRIDGE_CSS` da lib não é usado:
+  a ponte do CRM continua em `crm.css`). Os utilitários de cor do whitelabel (`normalizeHex`, `contrastRatio`,
+  `hexToOklch`, `oklchToHex`, `reachContrast`, `brandFromPair`) e a paleta dos gráficos (`chartPalette`) também vêm
+  da lib; `src/lib/zaturno/whitelabel.ts` guarda só a marca por empresa (`brandFromColor`, `brandStyle`, `brandCss`),
+  com o cálculo dos 5 valores local porque a lib não o expõe. Testes de regressão fixam os valores de antes
+  (fábrica = `:root` de `crm.css`, tema `#1C5D7A` e a marca de algumas cores de empresa). O cálculo:
   - **marca** (5 valores por tema): no Escuro, a própria primária (o neon é preservado; só clareia se o texto
     escuro sobre ela não der 4,5:1; muito clara, hovered/pressed escurecem); no Claro, a mesma matiz escurecida até
     4,5:1 com o branco (`#00844A` de fábrica);
@@ -104,7 +112,7 @@ visual.
     à da primária (+80°), com luminosidades calibradas pela referência (fundo `#040E15`, campo `#0C161B`);
     primária quase cinza deixa os neutros cinza;
   - **painel** (`--zaturno-painel`, `--zaturno-painel-brilho`): o verde muito escuro da barra e do menu no tema
-    Padrão fora de um CRM e o brilho da entrada; `--zaturno-destaque` = o destaque do Escuro;
+    Claro fora de um CRM e o brilho da entrada; `--zaturno-destaque` = o destaque do Escuro;
   - **gráficos** (`--chart-1..6`), pela mesma regra das empresas.
 - As variáveis saem como `--zt-*`; `crm.css` monta os tokens com `light-dark(var(--zt-…-light), var(--zt-…-dark))`.
   O bloco `:root { --zt-… }` de `crm.css` (e o `--chart-*` do `globals.css`) é o tema de fábrica — um teste
@@ -146,16 +154,24 @@ visual.
 
 ## Tema de cada pessoa
 
-- Padrão, Claro e Escuro, guardados no cookie `sp-theme-mode` (o mesmo do DS) e **lidos no servidor**
-  (`src/lib/theme/preference.ts`, `src/app/layout.tsx`): o `<html>` já sai com `data-theme-mode`,
-  `data-theme` (`light`/`dark`) e `color-scheme`, sem piscar e sem script. Sem escolha: Padrão. Sem
-  `next-themes`.
+- **Só Claro e Escuro** (ZC-79, decisão do dono): o modo da pessoa é o do módulo `/tema` da lib (`ThemeMode`,
+  `resolveThemeMode`, `themeModeAttributes`, `useThemeMode` de `/tema/react`), guardado no cookie e no localStorage
+  `sp-theme-mode` (o mesmo do DS) e **lido no servidor** (`resolveStoredThemeMode` em `src/lib/zaturno/theme-mode.ts`,
+  `src/app/layout.tsx`): o `<html>` já sai com `data-theme-mode`, `data-theme` (`light`/`dark`) e `color-scheme`, sem
+  piscar. Sem `next-themes`. O layout raiz não usa o `themeModeScript` da lib (só a página offline).
+- **Claro = visual do antigo Padrão**: conteúdo claro com a barra superior e o menu lateral na cor da marca (fora de
+  um CRM, o painel da plataforma com o item ativo no destaque; dentro, a cor da empresa e o "Fundo do menu"). O Claro
+  neutro de antes deixou de existir. `themeModeAppearance` = `{ light: "brand", dark: "dark" }`.
+- **Migração do valor guardado**: `default` (Padrão) → `light`, `light` → `light`, `dark` → `dark`. O servidor traduz o
+  cookie (`resolveStoredThemeMode`) e um script `beforeInteractive` do layout raiz (`legacyThemeModeScript`) regrava o
+  `default` como `light` no localStorage e no cookie, sem mexer na página; na página offline ele vem antes do
+  `themeModeScript` da lib, que ignora valores fora de light/dark.
 - O modo escuro do Tailwind segue `data-theme` (`@custom-variant dark` em `tokens/tailwind.css`), não mais
   a classe `.dark`.
-- **Escuro é o padrão** (ZC-3): `AVAILABLE_THEME_MODES` = Padrão, Claro e Escuro; sem escolha ou com valor
-  inválido no cookie, vale o Escuro (`defaultThemeMode`). O seletor fica no menu do usuário (avatar na barra
-  superior), acima de "Meu perfil" (`ThemeMenuGroup`, ZC-18; `useThemeMode`): troca na hora (`applyThemeMode` do DS
-  no `<html>`) e guarda no cookie.
+- **Escuro é o padrão** (ZC-3): `THEME_MODES` da lib = Claro e Escuro; sem escolha ou com valor inválido no cookie,
+  vale o Escuro. O seletor fica no menu do usuário (avatar na barra superior), acima de "Meu perfil"
+  (`ThemeMenuGroup`, ZC-18; `useThemeMode("sp-theme-mode")` da lib): troca na hora no `<html>` e guarda no
+  localStorage e no cookie.
 - Telas não usam cor fixa clara sem par escuro: aviso/estado usa os tokens (`bg-warning`/`text-warning`,
   `bg-danger`/`text-danger`, `bg-success`, `bg-information`, `bg-discovery`, `border-danger`,
   `border-[var(--crm-border-warning)]`…). A paleta do WhatsApp Web (`--color-wa-*` no `globals.css`) tem o par do
@@ -224,7 +240,7 @@ visual.
 - Logo: `src/components/brand/ZaturnoLogo.tsx` (`variant` `symbol` = ícone transparente; `horizontal`/`crm` = logo
   com nome; `tone` `negative` = versão clara para fundo escuro, `positive` = versão para fundo claro — sem ela, a
   clara escurecida por filtro —, `auto` = as duas, e `crm.css` mostra uma pelo fundo: `.zt-logo-light`/
-  `.zt-logo-dark`, inclusive na barra no painel verde; o estilo calculado de cada combinação — Padrão/Claro/Escuro,
+  `.zt-logo-dark`, inclusive na barra no painel verde; o estilo calculado de cada combinação — Claro/Escuro,
   barra do hub ou de um CRM — é conferido em `__tests__/styles/logo-swap-css.test.ts`, que injeta as regras de
   `crm.css`). Os arquivos vêm da integração Tema pelo
   `PlatformBrandProvider` do layout raiz; de fábrica, `public/brand/` (`zaturno-logo-nome*.webp`,
@@ -236,7 +252,7 @@ visual.
   gerado pela rota dos ícones do app instalável (`apple-180`).
 - **App instalável (PWA, ZC-49)**: manifest, ícones, service worker e página offline em `modules/pwa.md`. O
   `generateViewport` do layout raiz sai com `viewport-fit=cover` e `theme-color` igual à barra superior no tema da
-  pessoa (Padrão = painel; Claro/Escuro = superfície elevada); o `ThemeColorSync` atualiza a cor na troca de tema.
+  pessoa (Claro = painel; Escuro = superfície elevada); o `ThemeColorSync` atualiza a cor na troca de tema.
 - **Margens do notch e da barra de gestos** (`env(safe-area-inset-*)`): utilitários `safe-area`, `safe-area-x`,
   `safe-area-y`, `safe-area-t/-b/-l/-r` (`globals.css`; o nome foge de `p*-*` para o `cn()` não descartar um `pt-*`
   vizinho). Valem 0 fora do app instalado. Aplique em quem encosta na borda e não tem padding próprio naquele lado
@@ -514,7 +530,7 @@ não são usados: não têm barra neutra separada do menu, trilho de ícones nem
 
 ### Barra superior (`topbar/TopBar.tsx`)
 
-- 64px, neutra (`bg-card`, borda e sombra leve): branca no claro, escura no Escuro. No tema **Padrão, fora de
+- 64px, neutra (`bg-card`, borda e sombra leve): branca no claro, escura no Escuro. No tema **Claro, fora de
   um CRM** (hub e administração), fica no verde do painel da plataforma, em esquema escuro (`.crm-topbar` em
   `crm.css`); dentro de um CRM continua neutra.
 - **Todo logo Zaturno leva à página de apresentação (`/`)**, com ou sem sessão (ZC-9): use `ZaturnoLogoLink`
@@ -535,12 +551,12 @@ não são usados: não têm barra neutra separada do menu, trilho de ícones nem
   divisor vertical e o **menu do usuário**. Notificações e ajuda ainda não existem: `InDevelopmentButton`
   (esmaecido, `aria-disabled`, dica "(em desenvolvimento)", não faz nada).
 - **Menu do usuário** (`UserMenu`): avatar, nome e cargos (estes a partir de 768px); ao abrir, nome e
-  e-mail, **Tema** (Padrão/Claro/Escuro em `menuitemradio` com `aria-checked`, sob o rótulo "Tema"; escolher troca
+  e-mail, **Tema** (Claro/Escuro em `menuitemradio` com `aria-checked`, sob o rótulo "Tema"; escolher troca
   na hora e o menu **continua aberto**, ZC-18), **Meu perfil** (`/perfil`), **Administração** (a primeira tela dela
   que a pessoa acessa, `adminHomeHref`; some sem acesso), a versão do sistema (`APP_VERSION`) e **Sair**, o único
   Sair do sistema.
   - **Pendente de conferência visual por uma pessoa (ZC-18)**: os testes (happy-dom) só provam papéis,
-    `aria-checked`, atributos do `<html>` e cookie, sem olhar a tela. Falta conferir, nos temas Padrão, Claro e
+    `aria-checked`, atributos do `<html>` e cookie, sem olhar a tela. Falta conferir, nos temas Claro e
     Escuro: o menu do avatar aberto em 320 px e em telas baixas (altura com o grupo Tema e largura `w-64` cabendo na
     janela, rolagem do Radix se faltar altura); o fim do menu lateral no celular, agora sem rodapé (respiro abaixo
     do último item); e o trilho recolhido no computador, só com "Expandir menu" no rodapé.
@@ -568,10 +584,10 @@ não são usados: não têm barra neutra separada do menu, trilho de ícones nem
   abre no estado certo. O Atendimento recolhe ao entrar e devolve ao sair, sem mudar a escolha.
 - **Rodapé**: só "Recolher menu"/"Expandir menu", no computador; no celular o menu lateral não tem rodapé. O
   tema fica no menu do usuário (ver "Tema de cada pessoa").
-- **Cores** (`.crm-sidebar` em `src/styles/zaturno/crm.css`, pelo `data-theme-mode` do `<html>`): Padrão =
-  no hub e na administração, o verde do painel da plataforma com o item ativo no neon e texto escuro; dentro de
-  um CRM, tom escuro da cor da empresa com o item ativo na cor dela; Claro = neutro claro, Escuro = neutro
-  escuro, com o item ativo na cor da marca. No tema Padrão, dentro de um CRM, vale o
+- **Cores** (`.crm-sidebar` em `src/styles/zaturno/crm.css`, pelo `data-theme-mode` do `<html>`; só Claro e
+  Escuro desde a ZC-79): Claro = no hub e na administração, o verde do painel da plataforma com o item ativo no
+  neon e texto escuro; dentro de um CRM, tom escuro da cor da empresa com o item ativo na cor dela; Escuro = neutro
+  escuro, com o item ativo na cor da marca. No tema Claro, dentro de um CRM, vale o
   fundo escolhido no cadastro (`data-menu` no layout): Marca, Escuro (neutro escuro) ou Claro
   (neutro claro, item ativo em tom claro da marca com o texto na cor dela).
 - **Hub**: Início · Empresas (ZC-22; um item por CRM, com o logo dele ou, sem logo, o ícone do cadastro) · Grupo › Administração (só com acesso a alguma tela dela).

@@ -4,8 +4,8 @@ import type { CSSProperties } from "react"
 import { derivePlatformTheme, platformThemeContrast, platformThemeVars, type PlatformTheme } from "@/lib/platform-theme/derive"
 
 /**
- * Prévia do tema com a cor ainda não salva: a moldura (barra, menu com item ativo, botão e cartão) no Escuro, no
- * Claro e no Padrão, e as cores geradas. Os trechos recebem as `--zt-*` calculadas e recalculam os tokens.
+ * Prévia do tema com a cor ainda não salva: a moldura (barra, menu com item ativo, botão e cartão) no Escuro e no
+ * Claro (barra e menu no painel, como no hub e na administração, ZC-79), e as cores geradas. Os trechos recebem as `--zt-*` calculadas e recalculam os tokens.
  */
 
 const swatches = (theme: PlatformTheme) => [
@@ -54,10 +54,9 @@ export function ThemePreview({ primaria }: { primaria: string }) {
     const contrast = platformThemeContrast(theme)
     return (
         <div className="space-y-4" data-testid="platform-theme-preview">
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2">
                 <Frame label="Escuro" scheme="dark" panel={false} style={style} />
-                <Frame label="Claro" scheme="light" panel={false} style={style} />
-                <Frame label="Padrão (hub e administração)" scheme="light" panel style={style} />
+                <Frame label="Claro (hub e administração)" scheme="light" panel style={style} />
             </div>
             <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Cores geradas">
                 {swatches(theme).map((item) => (

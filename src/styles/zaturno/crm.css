@@ -11,7 +11,7 @@
 /*
  * Tema da plataforma (integração "Tema", ZC-3): todas as cores saem da cor primária configurada pelos admins
  * (de fábrica, o verde neon da tela de referência). O cálculo é `derivePlatformTheme`
- * (src/lib/platform-theme/derive.ts), que escreve as variáveis `--zt-*`. Os valores abaixo são o tema de
+ * (src/lib/platform-theme/derive.ts, sobre o `deriveTheme` da lib de integrações), que escreve as variáveis `--zt-*`. Os valores abaixo são o tema de
  * fábrica (um teste confere que batem com o cálculo); o layout raiz injeta o tema salvo em `:root:root`,
  * que vence este bloco sem depender da ordem. Só o <html> declara `--zt-*`: os trechos com tema próprio
  * (data-theme) leem as mesmas variáveis herdadas.
@@ -92,7 +92,7 @@
   --sp-elevation-surface-raised: light-dark(var(--zt-elevation-surface-raised-light), var(--zt-elevation-surface-raised-dark));
   --sp-elevation-surface-overlay: light-dark(var(--zt-elevation-surface-overlay-light), var(--zt-elevation-surface-overlay-dark));
 
-  /* Verde muito escuro da barra e do menu no tema Padrão (hub e administração) e o neon da plataforma. */
+  /* Verde muito escuro da barra e do menu no tema Claro (hub e administração) e o neon da plataforma. */
   --zaturno-painel: var(--zt-panel);
   --zaturno-painel-brilho: var(--zt-panel-glow);
   --zaturno-destaque: var(--zt-brand-bold-dark);
@@ -156,19 +156,19 @@
 }
 
 /*
- * Menu lateral da moldura (#188), `.crm-sidebar`. O fundo segue o tema da pessoa (data-theme-mode do <html>):
- * - Padrão: no hub e na administração, o verde muito escuro do tema da plataforma (--zaturno-painel) com o item
+ * Menu lateral da moldura (#188), `.crm-sidebar`. O fundo segue o tema da pessoa (data-theme-mode do <html>), que
+ * desde a ZC-79 é só Claro ou Escuro:
+ * - Claro: no hub e na administração, o verde muito escuro do tema da plataforma (--zaturno-painel) com o item
  *   ativo no neon (--zaturno-destaque) e texto escuro; dentro de um CRM, tom escuro da cor da empresa, item
  *   ativo na cor dela;
- * - Claro: neutro claro, item ativo na cor da marca;
  * - Escuro: neutro escuro, item ativo na cor da marca.
  * Dentro de um CRM, a cor da marca é a do tema claro (--sp-brand-bold-light): tem 4,5:1 com o texto branco do item
- * ativo. Fora dele (tema Padrão), o neon tem 4,5:1 com o texto escuro.
+ * ativo. Fora dele (tema Claro), o neon tem 4,5:1 com o texto escuro.
  * As variáveis do shadcn também são trocadas, para os componentes de dentro (abas do tema) acompanharem.
- * No tema Padrão, dentro de um CRM, vale o fundo escolhido no cadastro da empresa (#189, `data-menu` no layout):
+ * No tema Claro, dentro de um CRM, vale o fundo escolhido no cadastro da empresa (#189, `data-menu` no layout):
  * Marca (o de cima), Escuro (neutro escuro, item ativo na cor da marca) ou Claro (neutro claro, item ativo em tom
  * claro da marca com o texto na cor dela).
- * A barra superior (`.crm-topbar`) é neutra, menos no tema Padrão fora de um CRM: lá ela também fica no verde
+ * A barra superior (`.crm-topbar`) é neutra, menos no tema Claro fora de um CRM: lá ela também fica no verde
  * do painel, em esquema escuro (logo branco e detalhes no neon).
  */
 .crm-sidebar {
@@ -198,7 +198,7 @@
 /*
  * Componentes do DS dentro do menu (as abas do tema no rodapé usam bg-neutral, bg-brand-bold, text-subtlest...):
  * os tokens deles passam a ser as cores do menu. Fica num filho (.crm-side-tokens) e não no próprio .crm-sidebar
- * porque ali as --crm-side-* do tema Claro leem esses mesmos tokens, e trocá-los no mesmo elemento criaria um ciclo.
+ * porque ali as --crm-side-* do fundo Claro leem esses mesmos tokens, e trocá-los no mesmo elemento criaria um ciclo.
  */
 .crm-sidebar .crm-side-tokens {
   --sp-background-neutral: var(--crm-side-muted);
@@ -209,27 +209,27 @@
   --sp-border-focused: var(--crm-side-focus);
 }
 
-/* Tema Padrão no hub e na administração (fora de um CRM): o painel verde da plataforma. */
-[data-theme-mode="default"] .crm-sidebar {
+/* Tema Claro no hub e na administração (fora de um CRM): o painel verde da plataforma. */
+[data-theme-mode="light"] .crm-sidebar {
   --crm-side-bg: var(--zaturno-painel);
   --crm-side-active-bg: var(--zaturno-destaque);
   --crm-side-active-text: var(--zaturno-sobre-destaque);
 }
 
-/* Dentro de um CRM, o tema Padrão volta à cor da empresa (as regras de data-menu abaixo ainda valem). */
-[data-theme-mode="default"] [data-brand="empresa"] .crm-sidebar {
+/* Dentro de um CRM, o tema Claro volta à cor da empresa (as regras de data-menu abaixo ainda valem). */
+[data-theme-mode="light"] [data-brand="empresa"] .crm-sidebar {
   --crm-side-bg: color-mix(in oklab, var(--sp-brand-bold-light), black 50%);
   --crm-side-active-bg: var(--sp-brand-bold-light);
   --crm-side-active-text: #FFFFFF;
 }
 
-[data-theme-mode="default"] .crm-topbar {
+[data-theme-mode="light"] .crm-topbar {
   color-scheme: dark;
   --card: var(--zaturno-painel);
   --border: rgb(255 255 255 / 0.08);
 }
 
-[data-theme-mode="default"] [data-brand="empresa"] .crm-topbar {
+[data-theme-mode="light"] [data-brand="empresa"] .crm-topbar {
   color-scheme: inherit;
   --card: var(--sp-elevation-surface-raised);
   --border: var(--sp-border);
@@ -239,19 +239,18 @@
   --crm-side-bg: var(--sp-elevation-surface-raised);
 }
 
-/* Fundo Escuro no tema Padrão: o trecho passa a esquema escuro, e os tokens neutros dele seguem. */
-[data-theme-mode="default"] [data-menu="escuro"] .crm-sidebar {
+/* Fundo Escuro no tema Claro: o trecho passa a esquema escuro, e os tokens neutros dele seguem. */
+[data-theme-mode="light"] [data-menu="escuro"] .crm-sidebar {
   color-scheme: dark;
   --crm-side-bg: var(--sp-elevation-surface-raised);
 }
 
-[data-theme-mode="default"] [data-menu="claro"] .crm-sidebar {
+[data-theme-mode="light"] [data-menu="claro"] .crm-sidebar {
   --crm-side-active-bg: var(--sp-background-brand-subtlest);
   --crm-side-active-text: var(--sp-text-brand);
 }
 
-[data-theme-mode="light"] .crm-sidebar,
-[data-theme-mode="default"] [data-menu="claro"] .crm-sidebar {
+[data-theme-mode="light"] [data-menu="claro"] .crm-sidebar {
   --crm-side-bg: var(--sp-elevation-surface-raised);
   --crm-side-text: var(--sp-text-subtle);
   --crm-side-text-strong: var(--sp-text);
@@ -265,26 +264,26 @@
 
 /*
  * Logo e ícone da plataforma com `tone="auto"` (ZaturnoLogo): a versão clara sobre fundo escuro (tema Escuro ou a
- * barra no painel verde do tema Padrão, fora de um CRM) e a versão para fundo claro nos demais.
+ * barra no painel verde do tema Claro, fora de um CRM) e a versão para fundo claro nos demais.
  */
 .zt-logo-dark {
   display: none;
 }
 
 [data-theme="dark"] .zt-logo-light,
-[data-theme-mode="default"] .crm-topbar .zt-logo-light {
+[data-theme-mode="light"] .crm-topbar .zt-logo-light {
   display: none;
 }
 
 [data-theme="dark"] .zt-logo-dark,
-[data-theme-mode="default"] .crm-topbar .zt-logo-dark {
+[data-theme-mode="light"] .crm-topbar .zt-logo-dark {
   display: block;
 }
 
-[data-theme-mode="default"] [data-brand="empresa"] .crm-topbar .zt-logo-light {
+[data-theme-mode="light"] [data-brand="empresa"] .crm-topbar .zt-logo-light {
   display: block;
 }
 
-[data-theme-mode="default"] [data-brand="empresa"] .crm-topbar .zt-logo-dark {
+[data-theme-mode="light"] [data-brand="empresa"] .crm-topbar .zt-logo-dark {
   display: none;
 }

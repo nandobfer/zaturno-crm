@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next"
 import { cookies } from "next/headers"
+import Script from "next/script"
 import { Inter, JetBrains_Mono } from "next/font/google"
 import "./globals.css"
 import { cn } from "@/lib/utils"
@@ -10,8 +11,8 @@ import { PusherConfigBridge } from "@/lib/pusher/PusherConfigBridge"
 import { getPusherPublicConfig } from "@/lib/pusher/public-config"
 import { ViewAsRoot } from "@/features/view-as/components/ViewAsRoot"
 import { APP_TITLE_SUFFIX, TITLE_TEMPLATE } from "@/features/layout/page-titles"
-import { themeModeStorageKey } from "@/lib/zaturno/theme-mode"
-import { resolveThemeMode, themeModeAttributes } from "@/lib/theme/preference"
+import { themeModeAttributes } from "@nandobfer/integracoes/tema"
+import { legacyThemeModeScript, resolveStoredThemeMode, themeModeStorageKey } from "@/lib/zaturno/theme-mode"
 import { SidebarPreferenceProvider } from "@/features/layout/components/SidebarPreferenceProvider"
 import { isSidebarCollapsed, SIDEBAR_COLLAPSED_COOKIE } from "@/features/layout/sidebar-preference"
 import { AuthSessionProvider } from "@/features/auth/components/AuthSessionProvider"
@@ -49,7 +50,7 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 export async function generateViewport(): Promise<Viewport> {
     const [cookieStore, { primaria }] = await Promise.all([cookies(), getPlatformThemeState()])
-    const mode = resolveThemeMode(cookieStore.get(themeModeStorageKey)?.value)
+    const mode = resolveStoredThemeMode(cookieStore.get(themeModeStorageKey)?.value)
     return { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: themeColorFor(mode, primaria) }
 }
 
@@ -62,8 +63,8 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         auth().catch(() => null),
         getPlatformThemeState(),
     ])
-    // Tema da pessoa lido no servidor: a página já sai no tema certo, sem piscar (#186).
-    const theme = themeModeAttributes(resolveThemeMode(cookieStore.get(themeModeStorageKey)?.value))
+    // Tema da pessoa lido no servidor: a página já sai no tema certo, sem piscar (#186). O antigo "Padrão" abre no Claro.
+    const theme = themeModeAttributes(resolveStoredThemeMode(cookieStore.get(themeModeStorageKey)?.value))
     // Menu recolhido em trilho (#188): a escolha também vem do cookie, para a moldura não piscar.
     const sidebarCollapsed = isSidebarCollapsed(cookieStore.get(SIDEBAR_COLLAPSED_COOKIE)?.value)
     // Paleta da plataforma (Zaturno, integração Tema: tudo sai da cor primária); dentro de um CRM, o layout da
@@ -72,6 +73,8 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     return (
         <html lang="pt-BR" data-brand="zaturno" {...theme} className={cn(inter.variable, mono.variable)}>
             <body className="min-h-screen bg-background font-sans antialiased">
+                {/* Regrava o antigo "Padrão" guardado como Claro (ZC-79); não mexe na página, já renderizada no Claro. */}
+                <Script id="theme-mode-legacy" strategy="beforeInteractive" dangerouslySetInnerHTML={{ __html: legacyThemeModeScript() }} />
                 {themeCss && <style data-platform-theme="">{themeCss}</style>}
                 <PusherConfigBridge config={pusherConfig} />
                 <ServiceWorkerRegistrar version={pwaVersionStamp(platformTheme)} />

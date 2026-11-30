@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect } from "react"
-import { isThemeMode, type ThemeMode } from "@/lib/zaturno/theme-mode"
+import { isThemeMode, type ThemeMode } from "@nandobfer/integracoes/tema"
 
 /**
  * Cor da barra do sistema (`<meta name="theme-color">`) acompanhando o tema da pessoa sem recarregar (ZC-49): o layout

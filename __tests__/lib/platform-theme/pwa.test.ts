@@ -19,14 +19,12 @@ describe('cores do app instalado', () => {
     expect(pwaManifestColor('#2196F3')).not.toBe(pwaManifestColor(null))
   })
 
-  it('barra do sistema igual à barra superior: Padrão = painel; Claro e Escuro = superfície elevada', () => {
+  it('barra do sistema igual à barra superior: Claro = painel (o antigo Padrão, ZC-79); Escuro = superfície elevada', () => {
     const theme = derivePlatformTheme('#E53935')
-    expect(themeColorFor('default', '#E53935')).toBe(theme.panel.bg)
-    expect(themeColorFor('light', '#E53935')).toBe(theme.neutrals['elevation-surface-raised'].light)
+    expect(themeColorFor('light', '#E53935')).toBe(theme.panel.bg)
     expect(themeColorFor('dark', '#E53935')).toBe(theme.neutrals['elevation-surface-raised'].dark)
     expect(pwaThemeColors(null)).toEqual({
-      default: derivePlatformTheme(null).panel.bg,
-      light: derivePlatformTheme(null).neutrals['elevation-surface-raised'].light,
+      light: derivePlatformTheme(null).panel.bg,
       dark: derivePlatformTheme(null).neutrals['elevation-surface-raised'].dark,
     })
   })

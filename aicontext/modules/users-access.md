@@ -484,7 +484,7 @@ gravada nos perfis de cada banco.
 
 Tela GLOBAL, fora do `/[slug]` (`src/app/(profile)/perfil`, moldura do início `GlobalShell` com `area="hub"`): abre para
 **todo usuário logado, sem folha de permissão**, sempre com os dados de **quem está logado** (também no
-"visualizar como"). Item **"Meu perfil"** no menu do avatar (`UserMenu`), entre nome/e-mail e
+"visualizar como"). Item **"Meu perfil"** no menu do avatar (`UserMenu`), entre o seletor de tema (Claro/Escuro, ZC-79) e
 "Administração". Título "Meu perfil", subtítulo "Gerencie seus dados" e um cartão com as abas
 **Dados gerais | Segurança** e, com a permissão, **Acesso por agentes (MCP)** (`ProfileView`); a aba fica na URL (`?aba=seguranca`, a padrão é omitida,
 `useUrlTab`) e a troca é animada (`AnimatePresence mode="wait"`). Carregando: skeleton; erro:

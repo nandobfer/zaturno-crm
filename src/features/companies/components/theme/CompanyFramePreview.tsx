@@ -1,12 +1,12 @@
 import type { CSSProperties } from "react"
 import { KanbanSquare, LayoutDashboard, MessageSquare } from "lucide-react"
 import type { CompanyMenu } from "@/lib/companies/identity"
+import type { ThemeMode } from "@/lib/zaturno/theme-mode"
 import { CompanySeal } from "@/features/layout/components/topbar/CompanySeal"
 
-type Mode = "default" | "light" | "dark"
+type Mode = ThemeMode
 
 const MODES: readonly { mode: Mode; label: string }[] = [
-    { mode: "default", label: "Padrão" },
     { mode: "light", label: "Claro" },
     { mode: "dark", label: "Escuro" },
 ]
@@ -15,13 +15,12 @@ const DARK_TEXT = { text: "rgb(255 255 255 / 0.72)", active: "var(--sp-brand-bol
 const LIGHT_TEXT = { text: "var(--sp-text-subtle)", active: "var(--sp-brand-bold-light)", activeText: "#FFFFFF" }
 
 /**
- * Cores do menu da prévia, as mesmas de `.crm-sidebar` (crm.css). Calculadas aqui porque a prévia mostra os três
- * temas ao mesmo tempo, dentro da página no tema de quem edita.
+ * Cores do menu da prévia, as mesmas de `.crm-sidebar` (crm.css). Calculadas aqui porque a prévia mostra os dois
+ * temas ao mesmo tempo, dentro da página no tema de quem edita. No Claro vale o "Fundo do menu" (ZC-79).
  */
 function sidebarLook(mode: Mode, menu: CompanyMenu): { style: CSSProperties; text: string; active: string; activeText: string } {
     const neutral = (scheme: "light" | "dark") => ({ colorScheme: scheme, backgroundColor: "var(--sp-elevation-surface-raised)" })
     if (mode === "dark") return { style: neutral("dark"), ...DARK_TEXT }
-    if (mode === "light") return { style: neutral("light"), ...LIGHT_TEXT }
     if (menu === "escuro") return { style: neutral("dark"), ...DARK_TEXT }
     if (menu === "claro") return { style: neutral("light"), ...LIGHT_TEXT, active: "var(--sp-background-brand-subtlest)", activeText: "var(--sp-text-brand)" }
     return { style: { backgroundColor: "color-mix(in oklab, var(--sp-brand-bold-light), black 50%)" }, ...DARK_TEXT }
@@ -34,10 +33,10 @@ interface CompanyFramePreviewProps {
     menu: CompanyMenu
 }
 
-/** Prévia da moldura (#189): barra superior (sempre neutra) e menu lateral nos três temas. Decorativa. */
+/** Prévia da moldura (#189): barra superior (sempre neutra) e menu lateral nos dois temas. Decorativa. */
 export function CompanyFramePreview({ nome, logoUrl, icone, menu }: CompanyFramePreviewProps) {
     return (
-        <div className="grid grid-cols-3 gap-2" aria-hidden>
+        <div className="grid grid-cols-2 gap-2" aria-hidden>
             {MODES.map(({ mode, label }) => {
                 const look = sidebarLook(mode, menu)
                 return (

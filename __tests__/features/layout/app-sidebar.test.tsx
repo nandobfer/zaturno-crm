@@ -54,7 +54,7 @@ beforeEach(() => {
     mocks.isLoading = false
     mocks.pathname = "/acme/funil"
     window.localStorage.clear()
-    document.documentElement.dataset.themeMode = "default"
+    document.documentElement.dataset.themeMode = "light"
 })
 afterEach(cleanup)
 

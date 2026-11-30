@@ -6,7 +6,7 @@ import { ThemeColorSync } from '@/features/pwa/components/ThemeColorSync'
 
 /** Cor da barra do sistema acompanhando a troca de tema sem recarregar (ZC-49). */
 
-const colors = { default: '#0a2a20', light: '#ffffff', dark: '#101820' }
+const colors = { light: '#0a2a20', dark: '#101820' }
 const meta = () => document.querySelector('meta[name="theme-color"]')!
 
 beforeEach(() => {
@@ -29,8 +29,15 @@ describe('ThemeColorSync', () => {
     expect(meta().getAttribute('content')).toBe(colors.dark)
     document.documentElement.dataset.themeMode = 'light'
     await waitFor(() => expect(meta().getAttribute('content')).toBe(colors.light))
+    document.documentElement.dataset.themeMode = 'dark'
+    await waitFor(() => expect(meta().getAttribute('content')).toBe(colors.dark))
+  })
+
+  it('ZC-79: o antigo "Padrão" não é mais um modo e não altera a cor', async () => {
+    render(<ThemeColorSync colors={colors} />)
     document.documentElement.dataset.themeMode = 'default'
-    await waitFor(() => expect(meta().getAttribute('content')).toBe(colors.default))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(meta().getAttribute('content')).toBe(colors.dark)
   })
 
   it('valor de tema desconhecido não altera a cor', async () => {
