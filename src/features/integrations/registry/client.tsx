@@ -9,6 +9,9 @@ import { pagamentosClient } from "@nandobfer/integracoes/pagamentos/react"
 import { perfixClient } from "@nandobfer/integracoes/perfix/react"
 import { temaClient } from "@nandobfer/integracoes/tema/react"
 import { termosClient } from "@nandobfer/integracoes/termos/react"
+import { planosClient } from "@nandobfer/integracoes/planos/react"
+import { landingClient } from "@nandobfer/integracoes/landing/react"
+import { guiasClient } from "@nandobfer/integracoes/guias/react"
 import { aiClientAdapters } from "@nandobfer/integracoes/ia/react"
 import { defineIntegrationClient, IntegrationsProvider, type IntegrationClientAdapter, type IntegrationTabRouteHook, type IntegrationsRealtimeClient } from "@nandobfer/integracoes/react"
 import { api } from "@/lib/api"
@@ -34,6 +37,9 @@ import { StorageEditorForm } from "@/features/storage/components/StorageEditorFo
 import { CrmEditorForm } from "../components/detail/CrmEditorForm"
 import { MetaEditorForm } from "../components/meta/MetaEditorForm"
 import { useUrlTab } from "../components/tabs/useUrlTab"
+import { PLANOS_CLIENT_OPTIONS } from "../components/planos/plans-module"
+import { LANDING_CLIENT_OPTIONS } from "../components/landing/landing-module"
+import { GUIAS_CLIENT_OPTIONS } from "../components/guides/guides-module"
 import { integrationsRegistry } from "./definitions"
 
 /**
@@ -86,6 +92,10 @@ function moduleClients(onThemeSaved: () => void): readonly IntegrationClientAdap
             onSaved: onThemeSaved,
         }),
         pagamentosClient({ noOwnerLabel: "Sem empresa" }),
+        // ZC-76: Planos, Landing Page e Guias com as peças do Zaturno (campos, prévias, catálogo e textos).
+        planosClient(PLANOS_CLIENT_OPTIONS),
+        landingClient(LANDING_CLIENT_OPTIONS),
+        guiasClient(GUIAS_CLIENT_OPTIONS),
         engramindClient({
             app: ENGRAMIND_APP,
             appName: "Zaturno CRM",

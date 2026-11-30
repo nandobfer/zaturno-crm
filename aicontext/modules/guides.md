@@ -135,7 +135,7 @@ do guia com `tela.guia` (guia, versão, passo, título e texto do passo) e o pai
 Catálogo `guides`, sem `explore`, com dois campos em "Campos": **Largura da janela do guia** (`janelaLargura`, px,
 padrão 440, 320–720) e **Altura da janela do guia** (`janelaAltura`, px, padrão 560, 320–900), lidos por `getGuideWindow`
 (nunca lança; fora dos limites é trazido para dentro, ilegível vira o padrão); permissões `integrations.guides.view` e `.edit` (sensível). Card
-`GuidesCard` (filtro Todos/Ativos/Inativos/Arquivados e o guia aberto em `?guia=` na URL): lista com tela, situação,
+do módulo `/guias` da biblioteca (`GuidesCard`, com as peças do Zaturno de `components/guides/guides-module.tsx`; filtro Todos/Ativos/Inativos/Arquivados e o guia aberto em `?guia=` na URL): lista com tela, situação,
 versão vigente, publicação e o aviso de elemento; **Novo guia** com seletor de telas com busca (telas com guia
 desabilitadas); editor (react-hook-form + `guideContentSchema`): passos reordenáveis (dnd-kit), destaques do passo
 (**Escolher na tela** — abre a tela real numa aba nova com `?guia-selecao=<nonce>`, só elementos identificados acendem,
@@ -145,6 +145,19 @@ realces reais, sem marcar "já viu" nem criar sessão), Publicar (nota + "Mostra
 com Vigente, "Ver" (modal com "Ver na tela") e **Tornar ativa**, ativo, arquivar (confirmação) e desarquivar. Sem `edit`,
 somente leitura. Tempo real `guides-updated { guideId }` em `private-integration-guides`. No celular (ZC-57), cada passo
 (`GuideStepFields`, um `<fieldset>` com `min-w-0`) encolhe com a tela, sem cortar a página na lateral.
+
+### Módulo da biblioteca (ZC-76)
+
+Desde a ZC-76 a integração é o módulo `/guias` da `@nandobfer/integracoes` (`v0.9.0`, id `guides`, selo
+"Biblioteca"): definição com os campos da janela (`GUIDE_WINDOW`, reexportado por `catalog.ts`), `GUIDE_LIMITS`,
+`GUIDE_MESSAGES`, os schemas montados por `guideSchemasFor(catálogo)` (`schemas.ts` é a instância com o catálogo do
+Zaturno: mesmos nomes exportados), o serviço de administração e de exibição, as rotas `guides/*` e o card inteiro. O
+Zaturno injeta em `services/module.ts`: o armazenamento sobre `guides`/`guide_versions`/`guide_views` (nenhuma
+migração), o catálogo de telas e elementos (com as abas por caminho), os guias de fábrica (`ensureFactory`, o aviso
+segue na lista e no teste) e o `onOpened`, que abre a conversa do guia no assistente. No card, o Zaturno injeta os
+campos de cada passo, a prévia com os destaques legíveis e "Ver na tela", a prévia do rascunho na empresa escolhida
+(`OpenOnScreenDialog`) e os textos que citam o assistente. `guide-service.ts` e `guide-runtime-service.ts` são fachadas
+do módulo; `guides/empresas` é rota do CRM acrescentada ao adaptador. Painel, realce e player continuam no app.
 
 ## API
 
@@ -201,7 +214,8 @@ arquivado ou alterado nem semeia tela que já tem guia do dono. Concorrência �
 
 `__tests__/features/guides/*` (catálogos contra os `page.tsx`, serviço de versões, tela/primeira visita/reexibição,
 fábrica, rotas com 404 genérica, realce sem bloqueio, guia na tela, seleção e realce do agente),
-`__tests__/features/integrations/guides-card.test.tsx`, `__tests__/features/mcp/guides-tools.test.ts` (executor real,
-origem `mcp`/`assistente` na auditoria), `__tests__/features/assistant/assistant-highlight.test.ts`,
+`__tests__/features/integrations/guides-card.test.tsx` (card do módulo com as peças do Zaturno),
+`__tests__/features/integrations/module-routes.test.ts` (rotas pela central, `view`/`edit`),
+`__tests__/features/mcp/guides-tools.test.ts` (executor real pela central, origem `mcp`/`assistente` na auditoria), `__tests__/features/assistant/assistant-highlight.test.ts`,
 `assistant-guide-session*.test.ts(x)` e o caso ZC-24 de `assistant-runner.test.ts`. Modelos falsos em
 `__tests__/helpers/guide-models.ts`.

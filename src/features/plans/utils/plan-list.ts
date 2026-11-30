@@ -1,4 +1,9 @@
 import type { PlanInput } from "../schemas"
+import type { PlanDto } from "../types"
+import { formatMonthlyPrice, formatPlanPriceShort, isFreePlan } from "./format-price"
+
+/** Lista de planos: inserir e reordenar são do módulo `/planos` da biblioteca (`upsertPlan`, `reorderPlans`; ZC-76). */
+export { reorderPlans, upsertPlan } from "@nandobfer/integracoes/planos"
 
 /** Plano novo do formulário (id gerado no navegador; o servidor só confere que não repete). */
 export function emptyPlan(id: string): PlanInput {
@@ -16,17 +21,8 @@ export function emptyPlan(id: string): PlanInput {
     }
 }
 
-/** Grava o plano na lista (substitui pelo id ou acrescenta no fim). Com selo ou padrão, eles saem dos demais. */
-export function upsertPlan(list: readonly PlanInput[], plan: PlanInput): PlanInput[] {
-    const exists = list.some((item) => item.id === plan.id)
-    const next = exists ? list.map((item) => (item.id === plan.id ? plan : item)) : [...list, plan]
-    return next.map((item) =>
-        item.id === plan.id ? item : { ...item, destaque: plan.destaque ? false : item.destaque, padrao: plan.padrao ? false : item.padrao },
-    )
-}
-
-/** Reordena pela lista de ids vinda do arrastar. */
-export function reorderPlans(list: readonly PlanInput[], ids: readonly string[]): PlanInput[] {
-    const byId = new Map(list.map((item) => [item.id, item]))
-    return ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []))
+/** Segunda linha da linha do plano: preços e número de benefícios. */
+export function planSummary(plan: PlanDto): string {
+    const price = isFreePlan(plan) ? "Grátis" : `${formatMonthlyPrice(plan)} · ${formatPlanPriceShort(plan.precoAnualTotal)}/ano`
+    return `${price} · ${plan.beneficios.length} ${plan.beneficios.length === 1 ? "benefício" : "benefícios"}`
 }

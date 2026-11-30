@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeGuideModels } from '../../helpers/guide-models'
 
-const mocks = vi.hoisted(() => ({ models: null as unknown as ReturnType<typeof import('../../helpers/guide-models').fakeGuideModels>, audit: vi.fn(), publish: vi.fn() }))
+const mocks = vi.hoisted(() => ({ models: null as unknown as ReturnType<typeof import('../../helpers/guide-models').fakeGuideModels> }))
 
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/db/models/Guide', () => ({
@@ -10,8 +10,6 @@ vi.mock('@/lib/db/models/Guide', () => ({
   get GuideView() { return mocks.models.GuideView },
 }))
 vi.mock('@/lib/db/models/User', () => ({ User: { find: () => ({ select: () => ({ lean: async () => [{ _id: 'aaaaaaaaaaaaaaaaaaaaaaaa', nome: 'Ana' }] }) }) } }))
-vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.audit }))
-vi.mock('@/lib/pusher/channels', () => ({ publishToChannels: mocks.publish }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
 
 import {
@@ -25,6 +23,10 @@ import {
   setGuideStatus,
 } from '@/features/guides/services/guide-service'
 import type { GuideContent } from '@/features/guides/schemas'
+import { moduleTestRuntime } from '../../helpers/module-runtime'
+
+/** ZC-76: as regras são do módulo `/guias` da biblioteca; a auditoria e o aviso passam pela central. */
+let central: ReturnType<typeof moduleTestRuntime>
 
 const actor = { userId: 'aaaaaaaaaaaaaaaaaaaaaaaa', authId: 'auth-1' }
 const content = (texto: string, alvos: string[] = ['dashboard.filtros']): GuideContent => ({
@@ -40,8 +42,7 @@ async function published(texto = 'Primeira') {
 
 beforeEach(() => {
   mocks.models = fakeGuideModels()
-  mocks.audit.mockReset()
-  mocks.publish.mockReset().mockResolvedValue(undefined)
+  central = moduleTestRuntime()
 })
 
 describe('integração Guias — versões (ZC-24)', () => {
@@ -51,7 +52,7 @@ describe('integração Guias — versões (ZC-24)', () => {
     expect(detail).toMatchObject({ ativo: false, versaoAtiva: null, rota: '/{empresa}/dashboard', escopo: 'empresa' })
     expect(detail.rascunho?.passos).toHaveLength(1)
     await expect(createGuide({ rota: '/{empresa}/dashboard', titulo: 'Outro' }, actor)).rejects.toMatchObject({ status: 409, code: 'GUIDE_ROUTE_TAKEN' })
-    expect(mocks.audit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'GuiaPrimeirosPassos', acao: 'CRIAR' }))
+    expect(central.audit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'GuiaPrimeirosPassos', acao: 'CRIAR' }))
   })
 
   it('publica a v1 (vira a ativa e liga o guia), audita resumido e avisa o card', async () => {
@@ -60,10 +61,10 @@ describe('integração Guias — versões (ZC-24)', () => {
     const detail = await getGuideDetail(id)
     expect(detail).toMatchObject({ ativo: true, versaoAtiva: 1, rascunho: null })
     expect(detail.vigente?.conteudo.passos[0]?.texto).toBe('Primeira')
-    const audit = mocks.audit.mock.calls.find(([input]) => input.acao === 'PUBLICAR')![0]
+    const audit = central.audit.mock.calls.find(([input]) => input.acao === 'PUBLICAR')![0]
     expect(audit.depois).toMatchObject({ versao: 1, passos: 1, alvos: ['dashboard.filtros'], reexibir: false })
     expect(JSON.stringify(audit.depois)).not.toContain('Primeira')
-    expect(mocks.publish).toHaveBeenCalledWith(['private-integration-guides'], 'guides-updated', { guideId: id })
+    expect(central.trigger).toHaveBeenCalledWith('private-integration-guides', 'guides-updated', { guideId: id })
   })
 
   it('conteúdo igual ao vigente é recusado (400) e nada é gravado', async () => {
@@ -75,9 +76,9 @@ describe('integração Guias — versões (ZC-24)', () => {
   it('corrida: a publicação com a revisão antiga recebe 409 e não audita', async () => {
     const { id, rev } = await published()
     await publishGuide(id, { rev, notas: '', reexibir: false, conteudo: content('Segunda') }, actor)
-    mocks.audit.mockClear()
+    central.audit.mockClear()
     await expect(publishGuide(id, { rev, notas: '', reexibir: false, conteudo: content('Terceira') }, actor)).rejects.toMatchObject({ status: 409, code: 'VERSION_CONFLICT' })
-    expect(mocks.audit).not.toHaveBeenCalled()
+    expect(central.audit).not.toHaveBeenCalled()
     expect(mocks.models.GuideVersion.docs).toHaveLength(2)
   })
 
@@ -88,7 +89,7 @@ describe('integração Guias — versões (ZC-24)', () => {
     expect(result.versao).toBe(1)
     expect(mocks.models.GuideVersion.docs).toHaveLength(2)
     expect((await getGuideDetail(first.id)).vigente?.conteudo.passos[0]?.texto).toBe('v1')
-    expect(mocks.audit).toHaveBeenLastCalledWith(expect.objectContaining({ acao: 'ATIVAR_VERSAO', antes: { versaoAtiva: 2 }, depois: { versaoAtiva: 1 } }))
+    expect(central.audit).toHaveBeenLastCalledWith(expect.objectContaining({ acao: 'ATIVAR_VERSAO', antes: { versaoAtiva: 2 }, depois: { versaoAtiva: 1 } }))
   })
 
   it('rascunho não mexe na vigente; Desfazer volta para a vigente', async () => {
@@ -112,7 +113,7 @@ describe('integração Guias — versões (ZC-24)', () => {
     const created = await createGuide({ rota: '/{empresa}/empresa', titulo: 'Empresa' }, actor)
     await expect(setGuideStatus(created.id, { rev: created.rev, ativo: true }, actor)).rejects.toMatchObject({ status: 400, code: 'GUIDE_NOT_PUBLISHED' })
     const archived = await setGuideStatus(created.id, { rev: created.rev, arquivado: true }, actor)
-    expect(mocks.audit).toHaveBeenLastCalledWith(expect.objectContaining({ acao: 'ARQUIVAR' }))
+    expect(central.audit).toHaveBeenLastCalledWith(expect.objectContaining({ acao: 'ARQUIVAR' }))
     await createGuide({ rota: '/{empresa}/empresa', titulo: 'Outro' }, actor)
     await expect(setGuideStatus(created.id, { rev: archived.rev, arquivado: false }, actor)).rejects.toMatchObject({ status: 409, code: 'GUIDE_ROUTE_TAKEN' })
     expect((await listGuides('arquivados')).map((guide) => guide.id)).toEqual([created.id])

@@ -16,14 +16,8 @@ const WRITE_RULE = "Só publique quando o guia ficou errado ou há informação 
 const guideId = objectIdParam("Id do guia")
 const rev = z.number().int().min(0).describe("Revisão lida do guia (`rev` de guias_detalhar); a corrida recebe 409")
 const versao = z.number().int().min(1).describe("Número da versão")
-const load = {
-    list: () => import("@/features/integrations/routes/guides/guias/route"),
-    detail: () => import("@/features/integrations/routes/guides/guias/[id]/route"),
-    draft: () => import("@/features/integrations/routes/guides/guias/[id]/rascunho/route"),
-    versions: () => import("@/features/integrations/routes/guides/guias/[id]/versoes/route"),
-    version: () => import("@/features/integrations/routes/guides/guias/[id]/versoes/[versao]/route"),
-    activate: () => import("@/features/integrations/routes/guides/guias/[id]/versoes/[versao]/ativar/route"),
-}
+// Rotas do módulo `/guias` da biblioteca (ZC-76), pela central.
+const central = () => import("../server/central-route").then((module) => module.centralRouteModule())
 
 export const guiasTools: McpToolDef[] = [
     routeTool({
@@ -36,7 +30,7 @@ export const guiasTools: McpToolDef[] = [
         input: z.object({ situacao: z.enum(["ativos", "inativos", "arquivados", "todos"]).optional().describe("Filtro (padrão: todos)") }),
         method: "GET",
         path: "/integrations/guides/guias",
-        load: load.list,
+        load: central,
     }),
     routeTool({
         name: "guias_detalhar",
@@ -48,7 +42,7 @@ export const guiasTools: McpToolDef[] = [
         input: z.object({ id: guideId }),
         method: "GET",
         path: "/integrations/guides/guias/[id]",
-        load: load.detail,
+        load: central,
     }),
     routeTool({
         name: "guias_versao_detalhar",
@@ -60,7 +54,7 @@ export const guiasTools: McpToolDef[] = [
         input: z.object({ id: guideId, versao: versao }),
         method: "GET",
         path: "/integrations/guides/guias/[id]/versoes/[versao]",
-        load: load.version,
+        load: central,
     }),
     routeTool({
         name: "guias_rotas_listar",
@@ -72,7 +66,7 @@ export const guiasTools: McpToolDef[] = [
         input: z.object({}),
         method: "GET",
         path: "/integrations/guides/rotas",
-        load: () => import("@/features/integrations/routes/guides/rotas/route"),
+        load: central,
     }),
     routeTool({
         name: "guias_elementos_listar",
@@ -84,7 +78,7 @@ export const guiasTools: McpToolDef[] = [
         input: z.object({ rota: guideRouteField }),
         method: "GET",
         path: "/integrations/guides/elementos",
-        load: () => import("@/features/integrations/routes/guides/elementos/route"),
+        load: central,
     }),
     routeTool({
         name: "guias_criar",
@@ -96,7 +90,7 @@ export const guiasTools: McpToolDef[] = [
         input: z.object(shapeOf(guideCreateSchema)),
         method: "POST",
         path: "/integrations/guides/guias",
-        load: load.list,
+        load: central,
     }),
     routeTool({
         name: "guias_editar_rascunho",
@@ -108,7 +102,7 @@ export const guiasTools: McpToolDef[] = [
         input: z.object({ id: guideId, rev, conteudo: guideContentSchema }),
         method: "PUT",
         path: "/integrations/guides/guias/[id]/rascunho",
-        load: load.draft,
+        load: central,
     }),
     routeTool({
         name: "guias_descartar_rascunho",
@@ -120,7 +114,7 @@ export const guiasTools: McpToolDef[] = [
         input: z.object({ id: guideId, rev }),
         method: "DELETE",
         path: "/integrations/guides/guias/[id]/rascunho",
-        load: load.draft,
+        load: central,
     }),
     routeTool({
         name: "guias_publicar",
@@ -132,7 +126,7 @@ export const guiasTools: McpToolDef[] = [
         input: z.object({ id: guideId, ...shapeOf(guidePublishSchema) }),
         method: "POST",
         path: "/integrations/guides/guias/[id]/versoes",
-        load: load.versions,
+        load: central,
     }),
     routeTool({
         name: "guias_ativar_versao",
@@ -144,7 +138,7 @@ export const guiasTools: McpToolDef[] = [
         input: z.object({ id: guideId, versao, rev }),
         method: "POST",
         path: "/integrations/guides/guias/[id]/versoes/[versao]/ativar",
-        load: load.activate,
+        load: central,
     }),
     routeTool({
         name: "guias_alterar_status",
@@ -156,7 +150,7 @@ export const guiasTools: McpToolDef[] = [
         input: z.object({ id: guideId, rev, ativo: z.boolean().describe("true ativa; false desativa") }),
         method: "PATCH",
         path: "/integrations/guides/guias/[id]",
-        load: load.detail,
+        load: central,
     }),
     routeTool({
         name: "guias_arquivar",
@@ -168,7 +162,7 @@ export const guiasTools: McpToolDef[] = [
         input: z.object({ id: guideId, rev }),
         method: "PATCH",
         path: "/integrations/guides/guias/[id]",
-        load: load.detail,
+        load: central,
         request: (input) => ({ params: { id: String(input.id) }, body: { rev: input.rev, arquivado: true } }),
     }),
 ]

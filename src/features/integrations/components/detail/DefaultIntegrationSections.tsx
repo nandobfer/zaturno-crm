@@ -4,9 +4,6 @@ import { isCardManagedField, type PublicFieldValue } from "@nandobfer/integracoe
 import { ApiDocsCard, CronJobsCard, DetailActions, hasApiDocs, PublicFieldsCard, SecretFieldsCard, type IntegrationEditorFormProps } from "@nandobfer/integracoes/react"
 import { SystemApiTokensCard } from "../crm-api/SystemApiTokensCard"
 import { MetaWebhookCard } from "../meta/MetaWebhookCard"
-import { LandingPageCard } from "../landing/LandingPageCard"
-import { GuidesCard } from "../guides/GuidesCard"
-import { PlansSettingsCard } from "../planos/PlansSettingsCard"
 
 export type DefaultIntegrationSectionsProps = IntegrationEditorFormProps
 
@@ -29,9 +26,6 @@ export function DefaultIntegrationSections({ def, data, draft, setDraft, dirty, 
 
             {def.id === "crm_api" && <SystemApiTokensCard />}
             {def.id === "meta" && <MetaWebhookCard />}
-            {def.id === "planos" && <PlansSettingsCard />}
-            {def.id === "landing" && <LandingPageCard />}
-            {def.id === "guides" && <GuidesCard />}
 
             {regularFields.length > 0 && <PublicFieldsCard fields={regularFields} data={data} publicValues={draft.publicValues} setPublic={setPublic} readOnly={readOnly} />}
 

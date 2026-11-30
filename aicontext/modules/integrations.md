@@ -11,13 +11,14 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 ### Central sobre a biblioteca `@nandobfer/integracoes` (ZC-71)
 
 - A central inteira (lista, página, campos, segredos, teste, logs, explorador, rotinas e agendador) é a da biblioteca
-  `@nandobfer/integracoes` (`github:nandobfer/integracoes#v0.7.4`), a mesma do Opex. O CRM só compõe:
+  `@nandobfer/integracoes` (`github:nandobfer/integracoes#v0.9.0`), a mesma do Opex. O CRM só compõe:
   - `src/features/integrations/registry/definitions.ts` — registro puro (`createIntegrationRegistry`, base
     `/administracao/integracoes`), com as definições de `src/lib/integrations/catalog.ts`; Pusher, SMTP, Storage S3 e
     Crons vêm da biblioteca com os mesmos ids e campos (`source: "library"`);
   - **Módulos da biblioteca (ZC-71 v3, selo "Biblioteca")**: Autenticação (`/auth`), Perfix (`/perfix`), Exa.ai (`/exa`),
     Cotação do dólar (`/fx-ptax`), Preço de modelos (`/models-dev`), Engramind (`/engramind`), Tema (`/tema`), Termos e
-    privacidade (`/termos`) e Pagamentos (`/pagamentos`). Definição, campos, teste, rotas próprias, cliente do serviço
+    privacidade (`/termos`), Pagamentos (`/pagamentos`) e, desde a ZC-76 (`v0.9.0`), Planos (`/planos`), Landing Page
+    (`/landing`) e Guias (`/guias`, id `guides`). Definição, campos, teste, rotas próprias, cliente do serviço
     externo, cards e editor são do módulo; o CRM injeta só a regra dele (`MODULE_INTEGRATION_IDS` no catálogo, um
     `case` por módulo em `registry/server.ts` e os clientes em `registry/client.tsx`). Ids, chaves de campo, coleções e
     caminhos `/api/integrations/<id>/...` não mudaram. Injeções: `features/perfix/server/module.ts` (catálogo,
@@ -28,12 +29,17 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
     `billing_events` e o efeito do evento nos planos por `processBillingEvent`),
     `features/engramind/server/module.ts` (estado, passos da configuração automática dos três agentes, pendências,
     saúde do contexto, quem lê a rede e os nomes legíveis), `FX_PTAX_MODULE_OPTIONS`/`MODELS_DEV_MODULE_OPTIONS` (os
-    models do CRM e o aviso `ai-billing-updated`) e o User-Agent `zaturno-crm` no Exa. As fachadas antigas
+    models do CRM e o aviso `ai-billing-updated`), o User-Agent `zaturno-crm` no Exa e (ZC-76) `features/plans/services/module.ts`
+    (`platform_plans`, conversão do formato antigo, limiares e texto do botão, conciliação dos produtos do gateway e
+    `applyPlansChange`), `features/landing/services/module.ts` (`landing_versions`, schema e conteúdo de fábrica, resumo
+    da auditoria) e `features/guides/services/module.ts` (`guides`/`guide_versions`/`guide_views`, catálogo de telas e
+    elementos, guias de fábrica e a conversa do guia no assistente). Cada `module.ts` chama `configureXServer`, para a
+    página pública, `/assinar` e o guia da tela lerem o módulo sem subir a central. As fachadas antigas
     (`legal-service`, `platform-theme-service`, `lib/payments/resolve`, `ai-billing/server/fx`, `lib/ai/pricing/server`,
     `lib/web-search/exa/client`) chamam o módulo depois de subir a central;
   - `registry/server.ts` (adaptadores: os dos módulos e, nas integrações do CRM, testers e as rotas próprias de
-    `registry/routes.ts`, nos mesmos caminhos `/api/integrations/<id>/...` de antes — Guias, Landing, Planos, Meta e
-    tokens da API do CRM) e `registry/client.tsx` (editores em abas do CRM, clientes dos módulos com os textos do CRM,
+    `registry/routes.ts`, nos mesmos caminhos `/api/integrations/<id>/...` de antes — Meta e tokens da API do CRM; em
+    Planos (`planos/products*`) e Guias (`guides/empresas`) as rotas do CRM são acrescentadas ao adaptador do módulo) e `registry/client.tsx` (editores em abas do CRM, clientes dos módulos com os textos do CRM,
     axios do projeto, Pusher, abas no caminho pelo `useUrlTab`, a página 404 genérica no `slots.notFound`, os destaques
     dos guias registrados no `slots.targetProps` e o `Markdown` do CRM no `slots.renderMarkdown`);
   - `src/lib/integrations/runtime.ts` (`createIntegrationsServer`): banco, cofre do CRM (`secretBox`, a mesma
@@ -304,8 +310,18 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 > **ZC-23 (issue #49):** o selo "Em desenvolvimento" deu lugar ao botão de assinar (texto configurável aqui) e cada plano
 > ganhou produtos versionados no gateway (`modules/payments.md`).
 
-- Integração só de configuração, global, em `/administracao/integracoes/planos`, card próprio
-  `components/planos/PlansSettingsCard` (sem campos públicos nem segredos no catálogo, sem `explore`). `edit` sensível.
+- Integração só de configuração, global, em `/administracao/integracoes/planos` (sem campos públicos nem segredos no
+  catálogo, sem `explore`). `edit` sensível.
+- **Módulo da biblioteca (ZC-76)**: módulo `/planos` da `@nandobfer/integracoes` (`v0.9.0`). As regras da lista (ao
+  menos um, exatamente um padrão ativo, no máximo um destaque, ids únicos), a gravação com versão otimista (409
+  `VERSION_CONFLICT`), a auditoria `PlanosPlataforma`, o aviso `plans-updated`, a lista pública que nunca lança, a rota
+  `planos/settings` e o card (lista arrastável no rodapé único "Desfazer"/"Salvar" pelo rascunho de card da biblioteca)
+  são do módulo. O Zaturno injeta em `features/plans/services/module.ts` o armazenamento em `platform_plans` (conversão
+  do formato antigo, conciliação dos produtos do gateway na gravação), `applyPlansChange` e os textos; no card, o
+  formulário do plano (`PlanFormModal`), o resumo da linha (`planSummary`), limiares e texto do botão
+  (`PlanThresholdsField`, `SubscribeButtonTextField`) e os produtos no gateway (`PlansProductsStatus`). O schema
+  `plansUpdateSchema` é montado por `plansUpdateSchemaFor` (o mesmo na tela e na API). `planos/products*` continuam
+  rotas do CRM, acrescentadas ao adaptador do módulo.
 - **Dados**: `platform_plans` (documento `global`, `version` otimista):
   - lista ordenada de planos com `nome`, `publico` ("Para quem serve"), `precoMensal`, `precoAnualMensal` e
     `precoAnualTotal` (reais, ≥ 0, até dois decimais; os dois do anual precisam conferir por ×12/÷12), `beneficios`
@@ -386,8 +402,9 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 > fixos "Em desenvolvimento" e os nomes dos links legais), seções podem ser ordenadas **e escondidas**, listas editáveis
 > com limites e a **rede de partículas do início** vira interruptor (de fábrica: ligada).
 
-- Integração só de configuração, global, em `/administracao/integracoes/landing`, card próprio
-  `components/landing/LandingPageCard` (sem campos no catálogo, sem `explore`). Permissões
+- Integração só de configuração, global, em `/administracao/integracoes/landing`, com o card do módulo `/landing` da
+  biblioteca (ZC-76) e as peças do Zaturno injetadas por `components/landing/landing-module.tsx` (sem campos no
+  catálogo, sem `explore`). Permissões
   `integrations.landing.view` + `.edit` (sensível: "Publicar novas versões da página de apresentação").
 - **Dados**: `landing_versions` (`versao` única e imutável, `conteudo` inteiro validado por `landingContentSchema` em
   `src/features/landing/schemas.ts`, `notas` até 500, `publicadoPor`, `publicadoEm`). A vigente é a maior versão; sem
@@ -439,8 +456,9 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 
 ### Guias (ZC-24)
 
-- Integração só de configuração, global, em `/administracao/integracoes/guides`, card próprio
-  `components/guides/GuidesCard` (sem `explore`) e dois campos públicos: largura (`janelaLargura`, padrão 440 px) e
+- Integração só de configuração, global, em `/administracao/integracoes/guides`, com o card do módulo `/guias` da
+  biblioteca (ZC-76) e as peças do Zaturno injetadas por `components/guides/guides-module.tsx` (sem `explore`) e dois
+  campos públicos: largura (`janelaLargura`, padrão 440 px) e
   altura máxima (`janelaAltura`, padrão 560 px) do painel do guia. Permissões `integrations.guides.view` + `.edit`
   (sensível). Rotas próprias em subcaminho (`/api/integrations/guides/{guias,rotas,elementos,empresas}`), canal
   `private-integration-guides` (`guides-updated`).

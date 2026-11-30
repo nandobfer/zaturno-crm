@@ -14,7 +14,5 @@ export const LEGACY_ANNUAL_DISCOUNT = 0.1
 /** Limiares de alerta globais (% do limite): verde até `alerta`, amarelo até `critico`, vermelho depois. */
 export const DEFAULT_PLAN_THRESHOLDS = { alerta: 80, critico: 95 } as const
 
-/** Evento no canal `private-integration-planos` (payload `{ version }`). */
-export const PLANS_UPDATED_EVENT = "plans-updated"
-
-export const PLAN_DEFAULT_LOCKED_MESSAGE = "O plano padrão não pode ser excluído nem desativado. Marque outro plano como padrão antes."
+/** Evento (`private-integration-planos`, payload `{ version }`) e regra do padrão, do módulo `/planos` da biblioteca (ZC-76). */
+export { PLAN_DEFAULT_LOCKED_MESSAGE, PLANS_UPDATED_EVENT } from "@nandobfer/integracoes/planos"

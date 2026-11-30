@@ -5,7 +5,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { PlanDto } from '@/features/plans/types'
 
-import { PlanRow } from '@/features/integrations/components/planos/PlanRow'
+import { PlanRow } from '@nandobfer/integracoes/planos/react'
+import { planSummary } from '@/features/plans/utils/plan-list'
+
+/** ZC-76: a linha é do módulo `/planos` da biblioteca; o resumo (preços e benefícios) é do Zaturno. */
 
 afterEach(cleanup)
 
@@ -13,7 +16,7 @@ const plan = { id: 'p1', nome: 'Profissional para equipes grandes', padrao: fals
 
 describe('PlanRow — lista de planos no celular (ZC-57)', () => {
   it('o nome não é cortado no celular e as ações descem para uma linha própria', () => {
-    render(<PlanRow plan={plan} canEdit canRemove onToggle={vi.fn()} onEdit={vi.fn()} onRemove={vi.fn()} />)
+    render(<PlanRow plan={plan} summary={planSummary(plan)} canEdit canRemove onToggle={vi.fn()} onEdit={vi.fn()} onRemove={vi.fn()} />)
     const row = screen.getByTestId('plan-row')
     expect(row.classList.contains('max-sm:flex-wrap')).toBe(true)
     const name = screen.getByText('Profissional para equipes grandes')
@@ -26,7 +29,7 @@ describe('PlanRow — lista de planos no celular (ZC-57)', () => {
 
   it('as ações continuam funcionando', () => {
     const onEdit = vi.fn()
-    render(<PlanRow plan={plan} canEdit canRemove onToggle={vi.fn()} onEdit={onEdit} onRemove={vi.fn()} />)
+    render(<PlanRow plan={plan} summary={planSummary(plan)} canEdit canRemove onToggle={vi.fn()} onEdit={onEdit} onRemove={vi.fn()} />)
     fireEvent.click(within(screen.getByTestId('plan-row-actions')).getByRole('button', { name: 'Editar o plano Profissional para equipes grandes' }))
     expect(onEdit).toHaveBeenCalled()
   })

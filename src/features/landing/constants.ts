@@ -77,8 +77,5 @@ export const LANDING_LIMITS = {
     notes: 500,
 } as const
 
-export const LANDING_UNCHANGED_MESSAGE = "O conteúdo é igual ao da versão vigente."
-export const LANDING_CONFLICT_MESSAGE = "Outra versão foi publicada ao mesmo tempo. Recarregue e revise."
-
-/** Evento no canal `private-integration-landing` (payload `{ versao }`). */
-export const LANDING_PUBLISHED_EVENT = "landing-published"
+/** Mensagens e evento (`private-integration-landing`, payload `{ versao }`) do módulo `/landing` da biblioteca (ZC-76). */
+export { LANDING_CONFLICT_MESSAGE, LANDING_PUBLISHED_EVENT, LANDING_UNCHANGED_MESSAGE } from "@nandobfer/integracoes/landing"
