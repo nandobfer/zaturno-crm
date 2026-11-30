@@ -27,6 +27,9 @@ import { pagamentosIntegration } from "@nandobfer/integracoes/pagamentos"
 import { perfixIntegration } from "@nandobfer/integracoes/perfix"
 import { temaIntegration } from "@nandobfer/integracoes/tema"
 import { termosIntegration } from "@nandobfer/integracoes/termos"
+import { planosIntegration } from "@nandobfer/integracoes/planos"
+import { landingIntegration } from "@nandobfer/integracoes/landing"
+import { guiasIntegration } from "@nandobfer/integracoes/guias"
 import type { PermissionKey } from "@/lib/permissions/catalog"
 import { PUBLIC_API_SPEC_PATH } from "@/lib/public-api/paths"
 import { GARIMPEIRO_JOB_ID } from "@/features/garimpeiro/constants"
@@ -53,11 +56,8 @@ export type {
     CronJobKind,
 } from "@nandobfer/integracoes"
 
-/** Tamanho do painel dos guias de primeiros passos (ZC-24), configurável na integração Guias. */
-export const GUIDE_WINDOW = {
-    largura: { padrao: 440, min: 320, max: 720 },
-    altura: { padrao: 560, min: 320, max: 900 },
-} as const
+/** Tamanho do painel dos guias de primeiros passos (ZC-24), configurável na integração Guias (módulo `/guias`, ZC-76). */
+export { GUIDE_WINDOW } from "@nandobfer/integracoes/guias"
 
 export const INTEGRATION_IDS = [
     "auth",
@@ -117,7 +117,7 @@ export type AiIntegrationId = (typeof AI_INTEGRATION_IDS)[number]
 export const isAiIntegrationId = (id: string): id is AiIntegrationId => (AI_INTEGRATION_IDS as readonly string[]).includes(id)
 
 /** Integrações que vêm de um módulo da biblioteca (campos, teste, rotas e telas do módulo; ZC-71). */
-export const MODULE_INTEGRATION_IDS = ["auth", "perfix", "exa", "fx_ptax", "models_dev", "tema", "termos", "pagamentos", "engramind", ...AI_INTEGRATION_IDS] as const satisfies readonly IntegrationId[]
+export const MODULE_INTEGRATION_IDS = ["auth", "perfix", "exa", "fx_ptax", "models_dev", "tema", "termos", "pagamentos", "engramind", "planos", "landing", "guides", ...AI_INTEGRATION_IDS] as const satisfies readonly IntegrationId[]
 export type ModuleIntegrationId = (typeof MODULE_INTEGRATION_IDS)[number]
 export const isModuleIntegrationId = (id: IntegrationId): id is ModuleIntegrationId => (MODULE_INTEGRATION_IDS as readonly string[]).includes(id)
 
@@ -696,61 +696,30 @@ const CRM_INTEGRATIONS: readonly (IntegrationDef | ModuleEntry)[] = [
         ],
     },
     {
-        // Planos da página inicial (ZC-9): lista própria em `platform_plans`, na rota `/api/integrations/planos/settings`.
+        // Planos da página inicial (ZC-9; módulo `/planos` da biblioteca desde a ZC-76): `platform_plans`, rota `planos/settings`.
         id: "planos",
         name: "Planos",
         description: "Planos, preços e benefícios exibidos na página inicial",
         permissions: { view: "integrations.planos.view", edit: "integrations.planos.edit" },
-        streamsDebugOverPusher: true,
-        publicFields: [],
-        secretFields: [],
     },
     {
         id: "termos",
         permissions: { view: "integrations.termos.view", edit: "integrations.termos.edit" },
     },
     {
-        // Página de apresentação versionada (ZC-14): `landing_versions`, rotas `/api/integrations/landing/versions`.
+        // Página de apresentação versionada (ZC-14; módulo `/landing` desde a ZC-76): `landing_versions`, rota `landing/versions`.
         id: "landing",
         name: "Landing Page",
         description: "Textos, ordem das seções e partículas da página de apresentação, com versões",
         permissions: { view: "integrations.landing.view", edit: "integrations.landing.edit" },
-        streamsDebugOverPusher: true,
-        publicFields: [],
-        secretFields: [],
     },
     {
-        // Guias de primeiros passos por rota (ZC-24): `guides`/`guide_versions`, rotas `/api/integrations/guides/*`.
+        // Guias de primeiros passos por rota (ZC-24; módulo `/guias` desde a ZC-76): `guides`/`guide_versions`, rotas
+        // `guides/*`; os campos da janela (`janelaLargura`, `janelaAltura`) são os do módulo, com as mesmas chaves.
         id: "guides",
         name: "Guias",
         description: "Guias de primeiros passos de cada tela, falados pelo agente assistente, com realce dos elementos e versões",
         permissions: { view: "integrations.guides.view", edit: "integrations.guides.edit" },
-        streamsDebugOverPusher: true,
-        publicFields: [
-            {
-                key: "janelaLargura",
-                label: "Largura da janela do guia",
-                description: "Largura do painel do guia no computador. No celular, o painel ocupa a largura da tela",
-                kind: "number",
-                unit: "px",
-                defaultValue: GUIDE_WINDOW.largura.padrao,
-                min: GUIDE_WINDOW.largura.min,
-                max: GUIDE_WINDOW.largura.max,
-                required: true,
-            },
-            {
-                key: "janelaAltura",
-                label: "Altura da janela do guia",
-                description: "Altura máxima do painel do guia no computador e altura da conversa aberta pelo campo do guia",
-                kind: "number",
-                unit: "px",
-                defaultValue: GUIDE_WINDOW.altura.padrao,
-                min: GUIDE_WINDOW.altura.min,
-                max: GUIDE_WINDOW.altura.max,
-                required: true,
-            },
-        ],
-        secretFields: [],
     },
     {
         // Cobrança da assinatura dos planos e das vagas adicionais (ZC-23). Gateway atrás do contrato do módulo
@@ -787,6 +756,12 @@ function fromLibrary(def: IntegrationDef | ModuleEntry): IntegrationDef {
             return fromModule(termosIntegration(overrides))
         case "pagamentos":
             return fromModule(pagamentosIntegration(overrides))
+        case "planos":
+            return fromModule(planosIntegration(overrides))
+        case "landing":
+            return fromModule(landingIntegration(overrides))
+        case "guides":
+            return fromModule(guiasIntegration(overrides))
         case "engramind":
             return fromModule(
                 engramindIntegration({

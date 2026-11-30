@@ -12,6 +12,9 @@ import { pagamentosServer } from "@nandobfer/integracoes/pagamentos/server"
 import { perfixServer } from "@nandobfer/integracoes/perfix/server"
 import { temaServer } from "@nandobfer/integracoes/tema/server"
 import { termosServer } from "@nandobfer/integracoes/termos/server"
+import { planosServer } from "@nandobfer/integracoes/planos/server"
+import { landingServer } from "@nandobfer/integracoes/landing/server"
+import { guiasServer } from "@nandobfer/integracoes/guias/server"
 import { aiServerAdapters } from "@nandobfer/integracoes/ia/server"
 import { MODELS_DEV_MODULE_OPTIONS } from "@/lib/ai/pricing/server"
 import { FX_PTAX_MODULE_OPTIONS } from "@/features/ai-billing/server/fx"
@@ -20,6 +23,9 @@ import { ENGRAMIND_MODULE_OPTIONS } from "@/features/engramind/server/module"
 import { TERMOS_MODULE_OPTIONS } from "@/features/legal/services/module"
 import { PERFIX_MODULE_OPTIONS } from "@/features/perfix/server/module"
 import { TEMA_MODULE_OPTIONS } from "@/features/platform-theme/services/module"
+import { PLANOS_MODULE_OPTIONS } from "@/features/plans/services/module"
+import { LANDING_MODULE_OPTIONS } from "@/features/landing/services/module"
+import { GUIAS_MODULE_OPTIONS } from "@/features/guides/services/module"
 import {
     ALERTS_JOB_ID,
     CLASSIFICADOR_JOB_ID,
@@ -121,6 +127,13 @@ function adapterFor(id: IntegrationId): IntegrationServerAdapter {
                 return pagamentosServer(PAGAMENTOS_MODULE_OPTIONS)
             case "engramind":
                 return engramindServer(ENGRAMIND_MODULE_OPTIONS)
+            // ZC-76: as rotas da cobrança (`planos/products*`) e das empresas do editor (`guides/empresas`) são do CRM.
+            case "planos":
+                return planosServer({ ...PLANOS_MODULE_OPTIONS, routes: INTEGRATION_ROUTES.planos ?? [] })
+            case "landing":
+                return landingServer(LANDING_MODULE_OPTIONS)
+            case "guides":
+                return guiasServer({ ...GUIAS_MODULE_OPTIONS, routes: INTEGRATION_ROUTES.guides ?? [] })
         }
     }
     const extension = { tester: INTEGRATION_TESTERS[id], routes: INTEGRATION_ROUTES[id] ?? [] }

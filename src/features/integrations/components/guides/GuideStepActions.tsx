@@ -10,8 +10,7 @@ import { FORM_GRID } from "@/components/crm/form-grid"
 import { DYNAMIC_SEGMENT, GUIDE_ROUTES } from "@/features/guides/catalog/routes"
 import { GUIDE_LIMITS } from "@/features/guides/constants"
 import type { GuideContentInput } from "@/features/guides/schemas"
-import { newAction } from "./guide-form"
-import { routeOptionLabel } from "./route-options"
+import { guideRouteOptionLabel as routeOptionLabel, newGuideAction as newAction } from "@nandobfer/integracoes/guias"
 
 const DESTINATIONS = GUIDE_ROUTES.filter((route) => !route.padrao.includes(DYNAMIC_SEGMENT)).map((route) => ({ value: route.padrao, label: routeOptionLabel(route) }))
 

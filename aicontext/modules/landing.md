@@ -64,6 +64,13 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
 - `src/app/page.tsx` lê `getPublicLandingContent()` no servidor e entrega `content` pronto ao `LandingPage`; sem
   publicação, com o banco fora do ar ou com conteúdo inválido, vale `DEFAULT_LANDING_CONTENT` (`content.ts`, os textos
   de fábrica), sem erro na tela.
+- Módulo da biblioteca (ZC-76): a integração é o módulo `/landing` da `@nandobfer/integracoes` (`v0.9.0`). Versões,
+  publicação (400 `LANDING_UNCHANGED`, 409 `VERSION_CONFLICT`), a leitura que nunca lança, a rota `landing/versions` e o
+  card (rascunho, publicar com confirmação, histórico com "Ver"/"Restaurar") são do módulo; o Zaturno injeta em
+  `services/module.ts` o armazenamento em `landing_versions` (sem migração), o schema e o conteúdo de fábrica e o resumo
+  da auditoria `LandingPagePlataforma`, e no card os campos (`LandingDraftFields`, abas no caminho) e a prévia
+  (`LandingVersionPreview`). `landingPublishSchema` é montado por `landingPublishSchemaFor` (o mesmo na tela, na API e em
+  `landing_publicar`), e `getPublicLandingContent` é a fachada de `getCurrentLandingContent`, lida sem subir a central.
 - Fixos no código (`LANDING_FIXED_TEXT`): os nomes "Termos de uso" e "Política de privacidade" (o selo "Em
   desenvolvimento" dos planos saiu na ZC-23). Preços e benefícios vêm da integração Planos. Textos em pt-BR de marketing.
 - Seções do meio (`utils/landing-sections.ts`): na ordem de `content.secoes`, só as visíveis; Planos some também sem

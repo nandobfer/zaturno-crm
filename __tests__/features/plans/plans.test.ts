@@ -1,14 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ doc: vi.fn(), updateOne: vi.fn(), recordAudit: vi.fn(), publish: vi.fn(), applyPlansChange: vi.fn() }))
+const mocks = vi.hoisted(() => ({ doc: vi.fn(), updateOne: vi.fn(), applyPlansChange: vi.fn() }))
 
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/db/models/PlatformPlans', () => ({
   PLATFORM_PLANS_ID: 'global',
   PlatformPlans: { findById: () => ({ lean: () => mocks.doc() }), updateOne: mocks.updateOne },
 }))
-vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
-vi.mock('@/lib/pusher/channels', () => ({ publishToChannels: mocks.publish }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
 vi.mock('@/features/company-plan/services/plans-change', () => ({ applyPlansChange: mocks.applyPlansChange }))
 
@@ -19,6 +17,10 @@ import { formatAnnualPrice, formatMonthlyPrice, formatPlanPrice, isFreePlan } fr
 import { annualMonthlyFromTotal, annualPricesMatch, annualTotalFromMonthly } from '@/features/plans/utils/annual-price'
 import { normalizeStoredPlans } from '@/features/plans/utils/stored-plans'
 import { productTargetOf } from '@/features/plans/utils/product-versions'
+import { moduleTestRuntime } from '../../helpers/module-runtime'
+
+/** ZC-76: a gravação, a auditoria e o aviso são do módulo `/planos` da biblioteca, com as injeções do CRM. */
+let central: ReturnType<typeof moduleTestRuntime>
 
 const plan = (id: string, over: Record<string, unknown> = {}) => ({
   id,
@@ -38,6 +40,7 @@ const actor = { userId: 'u1', authId: 'u1' }
 
 beforeEach(() => {
   vi.clearAllMocks()
+  central = moduleTestRuntime()
   mocks.doc.mockResolvedValue({ _id: 'global', version: 2, planos: [plan('a', { padrao: true }), plan('b', { ativo: false })], limiares })
   mocks.updateOne.mockResolvedValue({ matchedCount: 1, modifiedCount: 1, upsertedCount: 0 })
 })
@@ -132,10 +135,10 @@ describe('serviço dos planos', () => {
     const result = await updatePlans({ planos: next, limiares: { alerta: 70, critico: 90 }, version: 2 }, actor)
     expect(result).toMatchObject({ version: 3, limiares: { alerta: 70, critico: 90 } })
     expect(mocks.updateOne).toHaveBeenCalledWith(expect.objectContaining({ _id: 'global', version: 2 }), expect.objectContaining({ $inc: { version: 1 }, $set: expect.objectContaining({ limiares: { alerta: 70, critico: 90 } }) }))
-    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'PlanosPlataforma', acao: 'ATUALIZAR', antes: expect.objectContaining({ limiares }) }))
+    expect(central.audit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'PlanosPlataforma', acao: 'ATUALIZAR', antes: expect.objectContaining({ limiares }) }))
     expect(mocks.applyPlansChange).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ id: 'a', padrao: true })]), next, actor)
-    expect(mocks.publish).toHaveBeenCalledTimes(1)
-    expect(mocks.publish).toHaveBeenCalledWith(['private-integration-planos'], 'plans-updated', { version: 3 })
+    expect(central.trigger).toHaveBeenCalledTimes(1)
+    expect(central.trigger).toHaveBeenCalledWith('private-integration-planos', 'plans-updated', { version: 3 })
   })
 
   it('outra pessoa salvou antes → 409 VERSION_CONFLICT sem gravar, auditar nem avisar; corrida no update → 409 sem avisar', async () => {
@@ -143,9 +146,9 @@ describe('serviço dos planos', () => {
     expect(mocks.updateOne).not.toHaveBeenCalled()
     mocks.updateOne.mockResolvedValue({ matchedCount: 0, modifiedCount: 0, upsertedCount: 0 })
     await expect(updatePlans({ planos: [plan('a', { padrao: true })], limiares, version: 2 }, actor)).rejects.toMatchObject({ status: 409 })
-    expect(mocks.recordAudit).not.toHaveBeenCalled()
+    expect(central.audit).not.toHaveBeenCalled()
     expect(mocks.applyPlansChange).not.toHaveBeenCalled()
-    expect(mocks.publish).not.toHaveBeenCalled()
+    expect(central.trigger).not.toHaveBeenCalled()
   })
 
   it('ZC-23: texto do botão de assinatura: padrão "Assinar", 1 a 30 caracteres, mantido quando o editor não manda', async () => {

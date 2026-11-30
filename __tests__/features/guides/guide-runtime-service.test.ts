@@ -27,6 +27,7 @@ import { getCurrentGuide, markGuideOpened, reportMissingTargets, shouldAutoShow 
 import { activateGuideVersion, publishGuide, setGuideStatus } from '@/features/guides/services/guide-service'
 import { ensureFactoryGuides, resetFactorySeedForTests } from '@/features/guides/services/guide-factory'
 import { FACTORY_GUIDES } from '@/features/guides/factory-content'
+import { moduleTestRuntime } from '../../helpers/module-runtime'
 
 const USER = 'cccccccccccccccccccccccc'
 const actor = { userId: 'aaaaaaaaaaaaaaaaaaaaaaaa', authId: 'auth-1' }
@@ -40,6 +41,8 @@ beforeEach(() => {
   mocks.models = fakeGuideModels()
   mocks.sessions = memoryCollection()
   mocks.audit.mockReset()
+  // ZC-76: as mutações do módulo `/guias` auditam e avisam pela central.
+  moduleTestRuntime()
   mocks.sessionUpdated.mockReset().mockResolvedValue(undefined)
   mocks.dbDown = false
   resetFactorySeedForTests()

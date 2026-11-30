@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { plansListSchemaFor, plansUpdateSchemaFor } from "@nandobfer/integracoes/planos"
 import { PLAN_AUDIENCE_MAX, PLAN_BENEFIT_MAX, PLAN_BENEFITS_MAX, PLAN_LIMIT_MAX, PLAN_NAME_MAX, PLAN_PRICE_MAX } from "./constants"
 import { PLAN_FEATURE_IDS, PLAN_FEATURES } from "./features"
 import { annualPricesMatch } from "./utils/annual-price"
@@ -62,14 +63,11 @@ export const planSchema = z
     })
 export type PlanInput = z.infer<typeof planSchema>
 
-/** Lista inteira, na ordem de exibição: ao menos um plano, exatamente um padrão (ativo) e no máximo um em destaque. */
-export const plansListSchema = z
-    .array(planSchema)
-    .min(1, "Cadastre ao menos um plano")
-    .refine((planos) => planos.filter((plano) => plano.destaque).length <= 1, "Só um plano pode ter o selo \"Mais escolhido\"")
-    .refine((planos) => new Set(planos.map((plano) => plano.id)).size === planos.length, "Planos repetidos")
-    .refine((planos) => planos.filter((plano) => plano.padrao).length === 1, "Marque exatamente um plano como padrão")
-    .refine((planos) => planos.every((plano) => !plano.padrao || plano.ativo), "O plano padrão precisa estar ativo")
+/**
+ * Lista inteira, na ordem de exibição: ao menos um plano, exatamente um padrão (ativo) e no máximo um em destaque. As
+ * regras da lista são do módulo `/planos` da biblioteca (ZC-76); os campos de cada plano são do Zaturno.
+ */
+export const plansListSchema = plansListSchemaFor(planSchema)
 
 /** Limiares de alerta globais (%): o primeiro ponto sempre antes do segundo. O bloqueio é sempre em 100%. */
 export const planThresholdsSchema = z
@@ -87,11 +85,12 @@ export const subscribeButtonTextSchema = z
     .min(1, "Informe o texto do botão")
     .max(SUBSCRIBE_BUTTON_TEXT_MAX, `Use no máximo ${SUBSCRIBE_BUTTON_TEXT_MAX} caracteres`)
 
-export const plansUpdateSchema = z.strictObject({
-    planos: plansListSchema,
-    limiares: planThresholdsSchema,
-    /** Ausente = mantém o texto gravado. */
-    textoBotaoAssinatura: subscribeButtonTextSchema.optional(),
-    version: z.number().int().min(0),
+export const plansUpdateSchema = plansUpdateSchemaFor({
+    plan: planSchema,
+    extras: {
+        limiares: planThresholdsSchema,
+        /** Ausente = mantém o texto gravado. */
+        textoBotaoAssinatura: subscribeButtonTextSchema.optional(),
+    },
 })
 export type PlansUpdateInput = z.infer<typeof plansUpdateSchema>
