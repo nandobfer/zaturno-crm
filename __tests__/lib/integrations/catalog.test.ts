@@ -22,13 +22,23 @@ describe('catálogo de integrações do CRM', () => {
     const def = getIntegrationDef('auth')
     expect(def.name).toBe('Autenticação')
     // ZC-71: métodos de entrada liga/desliga (ligados por padrão), como no Ciliar.
-    expect(def.publicFields.map((field) => [field.key, field.kind, field.defaultValue])).toEqual([
+    expect(def.publicFields.slice(0, 5).map((field) => [field.key, field.kind, field.defaultValue])).toEqual([
       ['emailPasswordEnabled', 'boolean', true],
       ['googleEnabled', 'boolean', true],
       ['clientId', 'text', undefined],
       ['sessionMaxAgeDays', 'number', 7300],
       ['sessionUpdateAgeDays', 'number', 30],
     ])
+    // ZC-78: os campos de "Esqueci minha senha" vêm depois, com o padrão de fábrica da recuperação.
+    const reset = def.publicFields.slice(5)
+    expect(reset.every((field) => field.key.startsWith('passwordReset'))).toBe(true)
+    expect(reset.map((field) => [field.key, field.defaultValue])).toEqual(expect.arrayContaining([
+      ['passwordResetEnabled', true],
+      ['passwordResetTtlMinutes', 60],
+      ['passwordResetMaxPerEmailHour', 3],
+      ['passwordResetMaxPerIpHour', 20],
+      ['passwordResetEndSessions', true],
+    ]))
     expect(def.publicFields.find((field) => field.key === 'clientId')?.env).toEqual(['GOOGLE_CLIENT_ID'])
     expect(def.secretFields).toEqual([expect.objectContaining({ key: 'clientSecret', env: ['GOOGLE_CLIENT_SECRET'] })])
     expect([def.permissions.view, def.permissions.edit, def.permissions.explore]).toEqual(['integrations.auth.view', 'integrations.auth.edit', 'integrations.auth.explore'])
