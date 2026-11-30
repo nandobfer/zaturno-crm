@@ -30,7 +30,7 @@ vi.mock("@tsparticles/plugin-manual-particles", () => ({ loadManualParticlesPlug
 import { AuthLayout } from "@/features/auth/components/AuthLayout"
 import { PAGE_GUTTER_X } from "@/components/crm/page-gutter"
 import { SignInForm } from "@/features/auth/components/SignInForm"
-import { ForgotPasswordInDevelopment } from "@/features/auth/components/ForgotPasswordInDevelopment"
+import { PasswordResetUnavailable } from "@/features/auth/components/PasswordResetScreens"
 
 function SignInPage() {
     return (
@@ -117,13 +117,14 @@ describe("moldura de entrada (ZC-3)", () => {
         expect(motionState.animated.every((value) => value === undefined)).toBe(true)
     })
 
-    it("Esqueci minha senha: \"Em desenvolvimento\", sem formulário, com volta para a entrada", () => {
+    it("Esqueci minha senha indisponível (ZC-78): na mesma moldura, sem formulário, com volta para a entrada", () => {
         const { container } = render(
             <AuthLayout>
-                <ForgotPasswordInDevelopment />
+                <PasswordResetUnavailable title="Esqueci minha senha" />
             </AuthLayout>,
         )
-        expect(screen.getByText("Em desenvolvimento")).toBeTruthy()
+        expect(screen.getByTestId("auth-content-column").contains(screen.getByTestId("password-reset-unavailable"))).toBe(true)
+        expect(screen.queryByText("Em desenvolvimento")).toBeNull()
         expect(container.querySelector("form, input")).toBeNull()
         expect(screen.getByRole("link", { name: "Voltar para a entrada" }).getAttribute("href")).toBe("/sign-in")
     })

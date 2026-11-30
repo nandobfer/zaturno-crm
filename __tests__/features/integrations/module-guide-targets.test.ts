@@ -14,8 +14,9 @@ import { MODULE_INTEGRATION_IDS } from '@/lib/integrations/catalog'
 const require = createRequire(import.meta.url)
 const DIST = join(dirname(require.resolve('@nandobfer/integracoes')), 'integrations')
 const moduleDir = (id: string) => id.replace('_', '-')
+// Recursivo: os módulos podem dividir os componentes em subpastas (ex.: `auth/editor`, ZC-78).
 const sourceOf = (id: string) =>
-  readdirSync(join(DIST, moduleDir(id)))
+  readdirSync(join(DIST, moduleDir(id)), { recursive: true, encoding: 'utf8' })
     .filter((name) => name.endsWith('.js'))
     .map((name) => readFileSync(join(DIST, moduleDir(id), name), 'utf8'))
     .join('\n')

@@ -149,7 +149,10 @@ export const GUIDE_TARGETS: readonly GuideTargetDef[] = [
     { id: "perfix.perfis.globais", rota: "/administracao/integracoes/perfix/perfis", caminho: "Integrações › Perfix › Perfis › perfis globais", permissoes: ["integrations.perfix.view"] },
     { id: "perfix.perfis.empresa", rota: "/administracao/integracoes/perfix/perfis", caminho: "Integrações › Perfix › Perfis › perfis por empresa", permissoes: ["integrations.perfix.view"] },
     { id: "perfix.escopos", rota: "/administracao/integracoes/perfix/escopos", caminho: "Integrações › Perfix › Escopos", permissoes: ["integrations.perfix.view"] },
-    { id: "auth.provedores", rota: "/administracao/integracoes/{id}", caminho: "Integrações › Autenticação › provedores de entrada", permissoes: ["integrations.auth.view"] },
+    { id: "auth.provedores", rota: "/administracao/integracoes/auth/geral", caminho: "Integrações › Autenticação › Geral › provedores de entrada", permissoes: ["integrations.auth.view"] },
+    { id: "auth.sessao", rota: "/administracao/integracoes/auth/geral", caminho: "Integrações › Autenticação › Geral › sessão", permissoes: ["integrations.auth.view"] },
+    { id: "auth.google", rota: "/administracao/integracoes/auth/google", caminho: "Integrações › Autenticação › Google", permissoes: ["integrations.auth.view"] },
+    { id: "auth.recuperacao", rota: "/administracao/integracoes/auth/recuperacao", caminho: "Integrações › Autenticação › Esqueci minha senha", permissoes: ["integrations.auth.view"] },
     { id: "exa.onde-usado", rota: "/administracao/integracoes/{id}", caminho: "Integrações › Exa.ai › onde é usado", permissoes: ["integrations.exa.view"] },
     { id: "engramind.memorias", rota: "/administracao/integracoes/engramind/memorias", caminho: "Integrações › Engramind › Memórias", permissoes: ["integrations.engramind.view"] },
 ]

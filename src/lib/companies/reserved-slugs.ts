@@ -53,8 +53,9 @@ export const RESERVED_SLUGS = [
     "auth",
     // Integração Engramind (`/api/engramind/**`: estado, configuração automática, pendências e webhook).
     "engramind",
-    // "Esqueci minha senha" (`/forgot-password`, em desenvolvimento).
+    // "Esqueci minha senha" (`/forgot-password`) e a página do link do e-mail (`/reset-password`, ZC-78).
     "forgot-password",
+    "reset-password",
     // Arquivos de marca do Tema da plataforma (`/api/platform-theme/**`).
     "platform-theme",
     // Início do app de quem entrou (`/inicio`; a raiz é a página pública de apresentação, ZC-9).

@@ -54,6 +54,12 @@ describe('tela de entrada', () => {
     expect(screen.getByRole('link', { name: 'Esqueci minha senha' }).getAttribute('href')).toBe('/forgot-password')
   })
 
+  it('ZC-78: recuperação indisponível na integração Autenticação esconde o "Esqueci minha senha"', () => {
+    render(<SignInForm {...props} passwordResetEnabled={false} />)
+    expect(screen.queryByRole('link', { name: 'Esqueci minha senha' })).toBeNull()
+    expect(screen.getByRole('checkbox', { name: 'Lembrar meu acesso' })).toBeTruthy()
+  })
+
   it('olho da senha: "Mostrar senha" mostra o texto e vira "Ocultar senha"', () => {
     render(<SignInForm {...props} />)
     const senha = screen.getByLabelText('Senha')

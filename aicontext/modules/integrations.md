@@ -169,7 +169,23 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   sem isso as telas caem no polling. Teste de conexão, health check e debug usam o mesmo cliente
   do servidor (a etapa do teste informa o cluster ou a URL usada).
 
-### Autenticação (login com Google e sessão)
+### Autenticação (métodos de entrada, Google, sessão e "Esqueci minha senha")
+
+- **Abas no caminho (ZC-78, módulo `/auth` da biblioteca `v0.10.0`)**: **Geral** (`/administracao/integracoes/auth/geral`:
+  "Provedores de entrada" com um **interruptor** por provedor, no lugar dos selos "Ativo"/"Inativo", e o card
+  **Sessão**), **Google** (`.../google`: Client ID, Client secret e o redirecionamento autorizado
+  `<origem>/api/auth/callback/google` com copiar) e **Esqueci minha senha** (`.../recuperacao`). Um rascunho só, salvo
+  pelo rodapé da aba; trocar de aba com alterações pede descarte. As chaves dos campos não mudaram (o que já estava
+  salvo continua valendo). Destaques dos guias: `auth.provedores`, `auth.sessao`, `auth.google`, `auth.recuperacao`.
+- **Esqueci minha senha (ZC-78)**: cards **Recuperação** (`passwordResetEnabled`, padrão ligado;
+  `passwordResetTtlMinutes` 5–1440, padrão 60; `passwordResetEndSessions`, padrão ligado), **Limites**
+  (`passwordResetMaxPerEmailHour` 1–20, padrão 3; `passwordResetMaxPerIpHour` 1–500, padrão 20), **E-mail** (assunto e
+  corpo com `{{nome}}`, `{{link}}`, `{{validade}}`, `{{app}}`; remetente do SMTP) e **Textos das telas** (títulos,
+  instruções e mensagens de enviado, sucesso e link inválido). Aviso na aba quando fica indisponível ("E-mail e senha"
+  desligado ou SMTP sem host, com o atalho para o SMTP; `GET /api/integrations/auth/password-reset/smtp`, permissão
+  `integrations.auth.view`). O teste de conexão informa o estado. Rotas públicas do fluxo e regras da tela em
+  `users-access.md`, "Esqueci minha senha"; a conta é injetada por `authServer({ passwordReset })`
+  (`src/features/auth/services/password-reset-module.ts`).
 
 - Integração `auth` ("Autenticação"), cópia da "Autenticação Google" do dndicas; permissões `integrations.auth.{view,edit,explore}` (`edit` sensível). Lida a cada requisição
   pelo Auth.js (`getAuthIntegrationSettings`, `src/features/auth/services/auth-integration.ts`); falha ao
@@ -179,9 +195,10 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   eles, o provider nem é montado). **Duração da sessão** (`sessionMaxAgeDays`, 1–36500, padrão 7300) e
   **Renovação da sessão** (`sessionUpdateAgeDays`, 1–365, padrão 30 — limitada à duração): o padrão é a
   sessão "persistente" do dndicas.
-- **Métodos de entrada (ZC-71, como no Ciliar)**: card do módulo `/auth` com "E-mail e senha" e "Google" liga/desliga
-  (`emailPasswordEnabled`, `googleEnabled`, ligados por padrão; Google "Não configurado" sem Client ID + secret).
-  Ao menos um fica ligado: sem o Google utilizável, e-mail e senha não desligam (`effectiveSignInMethods` do módulo
+- **Métodos de entrada (ZC-71, como no Ciliar)**: interruptores "E-mail e senha" e "Google" na aba Geral
+  (`emailPasswordEnabled`, `googleEnabled`, ligados por padrão; Google ligado sem Client ID + secret mostra a dica
+  "Configure na aba Google").
+  Ao menos um fica ligado: sem o Google utilizável, o interruptor de e-mail e senha fica travado ligado, com o motivo (`effectiveSignInMethods` do módulo
   `/auth`, lido pelo Auth.js e pela tela de entrada). Com "E-mail e senha" desligado, o autocadastro por senha também
   fecha: a tela de entrada esconde "Criar conta", `/sign-up` mostra "Cadastro indisponível" e `POST /api/auth/register`
   responde 503 `SIGNUP_UNAVAILABLE` sem gravar nada (`assertPasswordSignupEnabled`/`isPasswordSignupAvailable` em
