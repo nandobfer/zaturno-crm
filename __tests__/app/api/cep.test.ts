@@ -5,8 +5,14 @@ const mocks = vi.hoisted(() => ({ getAuthContext: vi.fn(), fetch: vi.fn() }))
 const store = vi.hoisted(() => ({ loadStoredIntegration: vi.fn() }))
 
 vi.mock('@/lib/auth/server', () => ({ getAuthContext: mocks.getAuthContext }))
-vi.mock('@/lib/integrations/store', () => ({ loadStoredIntegration: store.loadStoredIntegration }))
-vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
+// A central lê as configurações do catálogo e as filhas dinâmicas (provedores customizados, ZC-75): o mock tem as duas.
+vi.mock('@/lib/integrations/store', () => ({ loadStoredIntegration: store.loadStoredIntegration, loadStoredIntegrations: vi.fn(async () => new Map()), invalidateStoredIntegrations: vi.fn() }))
+// A central de integrações (que a leitura da URL do CEP alcança) importa `logger` do mesmo módulo: o mock precisa dele.
+vi.mock('@/lib/logger', () => ({
+  logApiError: vi.fn(),
+  loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}))
 
 import { GET } from '@/app/api/cep/[cep]/route'
 import { lookupCep } from '@/lib/cep'
