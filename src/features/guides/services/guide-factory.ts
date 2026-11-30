@@ -3,7 +3,7 @@ import { Guide, GuideVersion } from "@/lib/db/models/Guide"
 import { recordAudit } from "@/lib/audit/record"
 import { GUIDE_AUDIT_ENTITY } from "../constants"
 import { FACTORY_GUIDES, type FactoryGuide } from "../factory-content"
-import { guideLog } from "./guide-mappers"
+import { loggerFor } from "@/lib/logger"
 
 /**
  * Semeadura idempotente dos guias de fábrica (ZC-24), feita na primeira leitura de cada processo (Vercel, `qa` e
@@ -12,6 +12,7 @@ import { guideLog } from "./guide-mappers"
  * `fabrica` e de `rota` resolvem, e o erro de chave duplicada é ignorado.
  */
 
+const guideLog = () => loggerFor({ module: "guides" })
 const SYSTEM_ACTOR = "sistema"
 let seeded: Promise<void> | null = null
 /** Última falha da semeadura, mostrada no card da integração (o dono acompanha ali, não só no log). */

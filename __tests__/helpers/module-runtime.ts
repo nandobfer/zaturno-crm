@@ -1,3 +1,5 @@
+import { vi } from 'vitest'
+import { createTestRuntime } from '@nandobfer/integracoes/testing'
 import type { IntegrationServerAdapter } from '@nandobfer/integracoes/server'
 
 /**
@@ -39,4 +41,15 @@ export async function startModuleRuntime(options: {
       return { integrationId, publicValues, secretValues }
     })
   return runtime
+}
+
+/**
+ * Central mínima e síncrona para os testes dos serviços que vêm de módulos da biblioteca (Planos, Landing Page, Guias;
+ * ZC-76): a auditoria e o tempo real do módulo passam pela central, aqui trocados por dublês observáveis.
+ */
+export function moduleTestRuntime(options: { warn?: (obj: unknown, msg?: string) => void } = {}) {
+  const audit = vi.fn(async (_entry: { userId: string; entidade: string; entidadeId: string; acao: string; antes?: unknown; depois?: unknown }) => undefined)
+  const trigger = vi.fn(async (_channel: string, _event: string, _data: unknown) => undefined)
+  createTestRuntime({ integrations: [], overrides: { audit, realtime: { trigger, isConfigured: () => true }, logger: { info: vi.fn(), warn: options.warn ?? vi.fn(), error: vi.fn(), debug: vi.fn() } } as never })
+  return { audit, trigger }
 }

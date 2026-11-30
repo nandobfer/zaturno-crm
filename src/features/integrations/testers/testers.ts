@@ -160,35 +160,6 @@ const testAtendimento: IntegrationTester = async ({ emit }) => {
     return "Preferências do atendimento carregadas"
 }
 
-const testPlanos: IntegrationTester = async ({ emit }) => {
-    const { getPlansSettings } = await import("@/features/plans/services/plans-service")
-    const settings = await getPlansSettings()
-    const ativos = settings.planos.filter((plano) => plano.ativo).length
-    emit("success", settings.planos.length ? `${settings.planos.length} plano(s) cadastrado(s), ${ativos} ativo(s) na página inicial` : "Nenhum plano cadastrado: a seção Planos não aparece na página inicial")
-    const padrao = settings.planos.find((plano) => plano.padrao)
-    if (settings.planos.length) emit(padrao ? "success" : "warn", padrao ? `Plano padrão das empresas: ${padrao.nome}` : "Nenhum plano padrão: as empresas ficam sem limites")
-    return "Planos carregados"
-}
-
-const testLanding: IntegrationTester = async ({ emit }) => {
-    const { getLandingOverview } = await import("@/features/landing/services/landing-service")
-    const { vigente } = await getLandingOverview()
-    emit("success", vigente ? `Versão vigente: ${vigente.versao}` : "Nenhuma versão publicada: a página de apresentação usa os textos de fábrica")
-    return vigente ? "Página de apresentação publicada" : "Página de apresentação com os textos de fábrica"
-}
-
-const testGuides: IntegrationTester = async ({ emit }) => {
-    const { ensureFactoryGuides } = await import("@/features/guides/services/guide-factory")
-    const { listGuides } = await import("@/features/guides/services/guide-service")
-    const aviso = await ensureFactoryGuides()
-    if (aviso) emit("warn", aviso)
-    const guides = await listGuides("ativos")
-    const missing = guides.filter((guide) => guide.alvosAusentes > 0).length
-    emit(guides.length ? "success" : "warn", guides.length ? `${guides.length} guia(s) ativo(s)` : "Nenhum guia ativo: nenhuma tela mostra guia")
-    if (missing) emit("warn", `${missing} guia(s) apontam para elemento não encontrado na última verificação`)
-    return guides.length ? "Guias ativos" : "Sem guias ativos"
-}
-
 /** Testes das integrações próprias do CRM (as dos módulos da biblioteca vêm com o módulo). */
 export const INTEGRATION_TESTERS: Record<Exclude<IntegrationId, ModuleIntegrationId>, IntegrationTester> = {
     pusher: testPusher,
@@ -200,7 +171,4 @@ export const INTEGRATION_TESTERS: Record<Exclude<IntegrationId, ModuleIntegratio
     atendimento: testAtendimento,
     meta: testMeta,
     evolution: testEvolution,
-    planos: testPlanos,
-    landing: testLanding,
-    guides: testGuides,
 }

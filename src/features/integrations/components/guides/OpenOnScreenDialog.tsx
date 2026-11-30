@@ -5,7 +5,7 @@ import { Button } from "@/components/zaturno/button"
 import { Combobox } from "@/components/zaturno/combobox"
 import { Modal } from "@/components/zaturno/modal"
 import { COMPANY_SEGMENT, DYNAMIC_SEGMENT, routeHref } from "@/features/guides/catalog/routes"
-import { useGuideCompanies } from "@/features/guides/hooks/useGuidesAdmin"
+import { useGuideCompanies } from "@/features/guides/hooks/useGuideCompanies"
 
 /** A tela do guia pode abrir de verdade (sem item específico, `{id}`). */
 export const canOpenOnScreen = (rota: string) => !rota.includes(DYNAMIC_SEGMENT)

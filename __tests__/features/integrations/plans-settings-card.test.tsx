@@ -2,7 +2,7 @@
 
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 
 const mocks = vi.hoisted(() => ({ query: vi.fn(), save: vi.fn(), updateIntegration: vi.fn(), perms: new Set<string>(), products: vi.fn(), sync: vi.fn() }))
 
@@ -19,51 +19,33 @@ vi.mock('@nandobfer/integracoes/react', async (original) => ({
   ...(await original<typeof import('@nandobfer/integracoes/react')>()),
   DetailHeader: () => null,
 }))
-vi.mock('@/features/plans/hooks/usePlansRealtime', () => ({ usePlansRealtime: vi.fn() }))
-vi.mock('@/features/plans/hooks/usePlans', () => ({
-  usePlansSettings: () => mocks.query(),
-  useSavePlans: () => ({ mutateAsync: mocks.save, isPending: false }),
-}))
-
 vi.mock('@/features/billing/hooks/usePaymentsAdmin', () => ({
   usePlanProducts: () => mocks.products(),
   useSyncProducts: () => ({ mutate: mocks.sync, isPending: false }),
 }))
 
-import { PlansSettingsCard } from '@/features/integrations/components/planos/PlansSettingsCard'
-import { CrmEditorForm } from '@/features/integrations/components/detail/CrmEditorForm'
-import { getIntegrationDef } from '@/lib/integrations/catalog'
+import { planosClient } from '@nandobfer/integracoes/planos/react'
+import { PLANOS_CLIENT_OPTIONS } from '@/features/integrations/components/planos/plans-module'
+import { moduleApi, renderModuleEditor } from '../../helpers/module-editor'
 
 /**
- * Página da integração Planos de verdade (o editor do CRM dentro da central): o card com o rodapé único
- * "Desfazer"/"Salvar". `geralAlterado` simula o rascunho da integração (Geral) já alterado.
+ * Página da integração Planos de verdade (ZC-76: o card do módulo `/planos` da biblioteca com as peças do Zaturno, no
+ * editor padrão da central): o rodapé único "Desfazer"/"Salvar". `geralAlterado` simula o Geral já alterado.
  */
-function Page({ geralAlterado }: { geralAlterado: boolean }) {
-  const [dirty, setDirty] = React.useState(geralAlterado)
-  return (
-    <CrmEditorForm
-      def={getIntegrationDef('planos')}
-      data={{ id: 'planos', publicValues: {}, secrets: {}, capabilities: { edit: true } } as never}
-      draft={{ swaggerUrl: '', publicValues: {}, secrets: {} } as never}
-      setDraft={vi.fn()}
-      dirty={dirty}
-      pending={false}
-      readOnly={false}
-      capabilities={{ edit: true, explore: false, test: true, logs: true, run: false, reveal: true }}
-      onSave={async () => {
-        try {
-          await mocks.updateIntegration()
-          setDirty(false)
-          return true
-        } catch {
-          return false
-        }
-      }}
-      onUndo={() => setDirty(false)}
-    />
-  )
-}
-const renderPage = (geralAlterado = false) => render(<Page geralAlterado={geralAlterado} />)
+let api: ReturnType<typeof moduleApi>
+const renderPage = (geralAlterado = false, readOnly = false) =>
+  renderModuleEditor('planos', planosClient(PLANOS_CLIENT_OPTIONS), api, {
+    geralAlterado,
+    readOnly,
+    onGeralSave: async () => {
+      try {
+        await mocks.updateIntegration()
+        return true
+      } catch {
+        return false
+      }
+    },
+  })
 
 const plan = (id: string, over: Record<string, unknown> = {}) => ({
   id,
@@ -85,6 +67,7 @@ beforeEach(() => {
   mocks.perms = new Set(['integrations.planos.view', 'integrations.planos.edit'])
   mocks.query.mockReturnValue(settings([plan('a', { destaque: true, padrao: true })]))
   mocks.save.mockResolvedValue({ planos: [], limiares, version: 6 })
+  api = moduleApi({ 'GET /integrations/planos/settings': () => mocks.query().data, 'PUT /integrations/planos/settings': (body: unknown) => mocks.save(body) })
   mocks.products.mockReturnValue({ data: { disponivel: false, modo: null, leituraGatewayFalhou: false, planos: [] }, isLoading: false, isError: false, refetch: vi.fn() })
   window.matchMedia = ((query: string) => ({ matches: false, media: query, onchange: null, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false })) as unknown as typeof window.matchMedia
 })
@@ -95,10 +78,10 @@ afterEach(() => {
 
 const saveButton = () => screen.getByRole('button', { name: 'Salvar' })
 
-describe('integração Planos (ZC-9/ZC-12)', () => {
-  it('lista os planos com os preços e selos; o plano padrão não pode ser excluído nem desativado', () => {
+describe('integração Planos (ZC-9/ZC-12; módulo da biblioteca desde a ZC-76)', () => {
+  it('lista os planos com os preços e selos; o plano padrão não pode ser excluído nem desativado', async () => {
     renderPage()
-    expect(screen.getByText('Plano a')).toBeTruthy()
+    expect(await screen.findByText('Plano a')).toBeTruthy()
     expect(screen.getByText(/R\$ 100\/mês · R\$ 1\.080\/ano · 1 benefício/)).toBeTruthy()
     expect(screen.getByText('Mais escolhido')).toBeTruthy()
     expect(screen.getByText('Plano padrão')).toBeTruthy()
@@ -108,15 +91,15 @@ describe('integração Planos (ZC-9/ZC-12)', () => {
     expect(saveButton().hasAttribute('disabled')).toBe(true)
   })
 
-  it('plano tudo em 0 aparece como "Grátis"', () => {
+  it('plano tudo em 0 aparece como "Grátis"', async () => {
     mocks.query.mockReturnValue(settings([plan('a', { padrao: true, precoMensal: 0, precoAnualMensal: 0, precoAnualTotal: 0 })]))
     renderPage()
-    expect(screen.getByText(/Grátis · 1 benefício/)).toBeTruthy()
+    expect(await screen.findByText(/Grátis · 1 benefício/)).toBeTruthy()
   })
 
   it('anual: digitar o total do ano calcula o valor por mês (÷12, 2 casas) e vice-versa', async () => {
     renderPage()
-    fireEvent.click(screen.getByRole('button', { name: 'Editar o plano Plano a' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar o plano Plano a' }))
     const dialog = await screen.findByRole('dialog')
     const monthly = within(dialog).getByLabelText(/Por mês no anual/) as HTMLInputElement
     const total = within(dialog).getByLabelText(/Total do ano/) as HTMLInputElement
@@ -129,7 +112,7 @@ describe('integração Planos (ZC-9/ZC-12)', () => {
 
   it('limiares no slider de dois pontos salvam pelo mesmo rodapé, com a versão', async () => {
     renderPage()
-    expect(screen.getByText('Limiares de alerta')).toBeTruthy()
+    expect(await screen.findByText('Limiares de alerta')).toBeTruthy()
     const yellow = screen.getByRole('slider', { name: 'Amarelo a partir de (%)' })
     expect(yellow.getAttribute('aria-valuenow')).toBe('80')
     fireEvent.keyDown(yellow, { key: 'ArrowLeft' })
@@ -140,7 +123,7 @@ describe('integração Planos (ZC-9/ZC-12)', () => {
 
   it('ZC-23: texto do botão de assinatura entra no mesmo rascunho e salva pelo rodapé; vazio é recusado com a mensagem', async () => {
     renderPage()
-    const field = screen.getByLabelText('Texto do botão de assinatura') as HTMLInputElement
+    const field = (await screen.findByLabelText('Texto do botão de assinatura')) as HTMLInputElement
     expect(field.value).toBe('Assinar')
     fireEvent.change(field, { target: { value: '' } })
     expect(screen.getByText('Informe o texto do botão')).toBeTruthy()
@@ -150,7 +133,7 @@ describe('integração Planos (ZC-9/ZC-12)', () => {
     await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ textoBotaoAssinatura: 'Quero este', version: 5 })))
   })
 
-  it('ZC-23: produtos no gateway por plano e ciclo (versão, estado, preço × gateway) e "Sincronizar produtos"', () => {
+  it('ZC-23: produtos no gateway por plano e ciclo (versão, estado, preço × gateway) e "Sincronizar produtos"', async () => {
     mocks.products.mockReturnValue({
       data: {
         disponivel: true,
@@ -172,8 +155,8 @@ describe('integração Planos (ZC-9/ZC-12)', () => {
       isError: false,
       refetch: vi.fn(),
     })
-    render(<PlansSettingsCard />)
-    const block = within(screen.getByTestId('plans-products'))
+    renderPage()
+    const block = within(await screen.findByTestId('plans-products'))
     expect(block.getByText('Produtos no gateway (Modo Teste)')).toBeTruthy()
     expect(block.getByText('Sincronizado')).toBeTruthy()
     expect(block.getByText('Falha')).toBeTruthy()
@@ -185,7 +168,7 @@ describe('integração Planos (ZC-9/ZC-12)', () => {
 
   it('adicionar plano pelo formulário e salvar a lista inteira com a versão atual; o selo sai do plano anterior', async () => {
     renderPage()
-    fireEvent.click(screen.getByRole('button', { name: 'Adicionar plano' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Adicionar plano' }))
     const dialog = await screen.findByRole('dialog')
     fireEvent.change(within(dialog).getByLabelText(/^Nome/), { target: { value: 'Rede' } })
     fireEvent.change(within(dialog).getByLabelText(/^Rótulo do benefício 1/), { target: { value: '3 usuários incluídos' } })
@@ -202,7 +185,7 @@ describe('integração Planos (ZC-9/ZC-12)', () => {
 
   it('formulário recusa plano sem nome ou sem benefício (nada entra na lista)', async () => {
     renderPage()
-    fireEvent.click(screen.getByRole('button', { name: 'Adicionar plano' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Adicionar plano' }))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Adicionar' }))
     expect(await within(dialog).findByText('Informe o nome do plano')).toBeTruthy()
@@ -213,7 +196,7 @@ describe('integração Planos (ZC-9/ZC-12)', () => {
   it('inativar e excluir (com confirmação) só valem ao salvar', async () => {
     mocks.query.mockReturnValue(settings([plan('a'), plan('b'), plan('c', { padrao: true })]))
     renderPage()
-    fireEvent.click(screen.getByRole('switch', { name: 'Plano Plano a ativo' }))
+    fireEvent.click(await screen.findByRole('switch', { name: 'Plano Plano a ativo' }))
     expect(screen.getByText('Inativo')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Excluir o plano Plano b' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Excluir' }))
@@ -226,6 +209,7 @@ describe('integração Planos (ZC-9/ZC-12)', () => {
   it('a página tem um só "Desfazer" e um só "Salvar": os do rodapé, que também valem para os planos', async () => {
     mocks.query.mockReturnValue(settings([plan('a'), plan('b', { padrao: true })]))
     renderPage()
+    await screen.findByText('Plano a')
     expect(screen.getAllByRole('button', { name: 'Salvar' })).toHaveLength(1)
     expect(screen.getAllByRole('button', { name: 'Desfazer' })).toHaveLength(1)
     fireEvent.click(screen.getByRole('switch', { name: 'Plano Plano a ativo' }))
@@ -241,7 +225,7 @@ describe('integração Planos (ZC-9/ZC-12)', () => {
     mocks.updateIntegration.mockResolvedValue({})
     mocks.query.mockReturnValue(settings([plan('a'), plan('b', { padrao: true })]))
     renderPage(true)
-    fireEvent.click(screen.getByRole('switch', { name: 'Plano Plano a ativo' }))
+    fireEvent.click(await screen.findByRole('switch', { name: 'Plano Plano a ativo' }))
     fireEvent.click(saveButton())
     await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1))
     expect(mocks.updateIntegration).toHaveBeenCalledTimes(1)
@@ -253,7 +237,7 @@ describe('integração Planos (ZC-9/ZC-12)', () => {
     mocks.updateIntegration.mockRejectedValue(new Error('falhou'))
     mocks.query.mockReturnValue(settings([plan('a'), plan('b', { padrao: true })]))
     renderPage(true)
-    fireEvent.click(screen.getByRole('switch', { name: 'Plano Plano a ativo' }))
+    fireEvent.click(await screen.findByRole('switch', { name: 'Plano Plano a ativo' }))
     fireEvent.click(saveButton())
     await waitFor(() => expect(mocks.updateIntegration).toHaveBeenCalledTimes(1))
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -261,23 +245,17 @@ describe('integração Planos (ZC-9/ZC-12)', () => {
     expect(saveButton().hasAttribute('disabled')).toBe(false)
   })
 
-  it('o card fora da página não tem botões próprios de salvar ou desfazer', () => {
-    render(<PlansSettingsCard />)
-    expect(screen.getByText('Plano a')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Adicionar plano' })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Salvar' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Desfazer' })).toBeNull()
-  })
-
-  it('só visualizar: sem adicionar, salvar nem controles; sem permissão de ver: nada', () => {
-    mocks.perms = new Set(['integrations.planos.view'])
-    render(<PlansSettingsCard />)
-    expect(screen.getByText('Plano a')).toBeTruthy()
+  it('só visualizar: a lista sem adicionar, salvar nem controles', async () => {
+    renderPage(false, true)
+    expect(await screen.findByText('Plano a')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Adicionar plano' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Salvar' })).toBeNull()
-    cleanup()
-    mocks.perms = new Set()
-    const { container } = render(<PlansSettingsCard />)
-    expect(container.textContent).toBe('')
+    expect(screen.queryByRole('switch', { name: /ativo/ })).toBeNull()
+  })
+
+  it('erro ao carregar: aviso com "Tentar novamente"', async () => {
+    api = moduleApi({})
+    renderPage()
+    expect(await screen.findByText('Não foi possível carregar os planos')).toBeTruthy()
   })
 })

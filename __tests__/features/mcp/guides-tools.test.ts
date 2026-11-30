@@ -29,7 +29,14 @@ vi.mock('@/lib/audit/record', async () => {
   return { recordAudit: async (input: { acao: string }) => void mocks.audits.push({ acao: input.acao, origem: store.currentAuditOrigin() }) }
 })
 vi.mock('@/lib/pusher/channels', () => ({ publishToChannels: vi.fn(async () => undefined) }))
-vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
+vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }), logApiError: vi.fn(), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }))
+// ZC-76: as rotas são do módulo da biblioteca, servidas pela central (`/api/integrations/[[...path]]`).
+vi.mock('@/lib/auth/company-setup', () => ({ assertCompanySetupDone: vi.fn() }))
+vi.mock('@/lib/pusher/server', () => ({ pusher: { trigger: vi.fn() }, isPusherServerConfigured: () => false }))
+vi.mock('@nandobfer/integracoes/mongoose', async () => {
+  const { memoryPersistence } = await import('@nandobfer/integracoes/testing')
+  return { mongoosePersistence: () => memoryPersistence() }
+})
 
 import { executeTool } from '@/features/mcp/server/tool-executor'
 import { MCP_TOOLS } from '@/features/mcp/tools'

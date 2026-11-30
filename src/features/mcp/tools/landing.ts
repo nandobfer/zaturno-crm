@@ -8,7 +8,8 @@ import { routeTool, shapeOf, type McpToolDef } from "./define"
  * Publicar muda o site público na hora: é destrutiva, sempre com confirmação.
  */
 
-const load = () => import("@/features/integrations/routes/landing/versions/route")
+// Rota do módulo `/landing` da biblioteca (ZC-76), pela central.
+const load = () => import("../server/central-route").then((module) => module.centralRouteModule())
 
 export const landingTools: McpToolDef[] = [
     routeTool({

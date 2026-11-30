@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { landingPublishSchemaFor } from "@nandobfer/integracoes/landing"
 import { agentPagesSchema, storedAgentPagesSchema } from "./agent-pages-schema"
 import { agentsHighlightSchema, storedAgentsHighlightSchema } from "./agents-highlight-schema"
 import { LANDING_LIMITS, LANDING_SECTION_IDS } from "./constants"
@@ -102,9 +103,6 @@ export const storedLandingContentSchema = z.strictObject({
 export type LandingContent = z.output<typeof landingContentSchema>
 export type LandingContentInput = z.input<typeof landingContentSchema>
 
-/** Publicação de uma nova versão (mesmo schema na tela e na API). */
-export const landingPublishSchema = z.strictObject({
-    conteudo: landingContentSchema,
-    notas: z.string().trim().max(LANDING_LIMITS.notes, `Use no máximo ${LANDING_LIMITS.notes} caracteres`).default(""),
-})
+/** Publicação de uma nova versão (mesmo schema na tela e na API), montada pelo módulo `/landing` da biblioteca (ZC-76). */
+export const landingPublishSchema = landingPublishSchemaFor(landingContentSchema, LANDING_LIMITS.notes)
 export type LandingPublishInput = z.input<typeof landingPublishSchema>

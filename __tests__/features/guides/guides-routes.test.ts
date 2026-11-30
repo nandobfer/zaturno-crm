@@ -10,29 +10,35 @@ const mocks = vi.hoisted(() => ({
   company: vi.fn(),
   current: vi.fn(),
   opened: vi.fn(),
-  list: vi.fn(),
-  create: vi.fn(),
-  version: vi.fn(),
-  publish: vi.fn(),
   guideWindow: vi.fn(),
+  models: null as unknown as ReturnType<typeof import('../../helpers/guide-models').fakeGuideModels>,
 }))
 
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() }, loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
-vi.mock('@/lib/auth/server', async () => {
-  const errors = await vi.importActual<typeof import('@/lib/auth/errors')>('@/lib/auth/errors')
-  return { ...errors, getAuthContext: mocks.getAuthContext, findActiveCompanyBySlug: mocks.company }
+vi.mock('@/lib/auth/server', async (original) => ({ ...(await original<typeof import('@/lib/auth/server')>()), getAuthContext: mocks.getAuthContext, findActiveCompanyBySlug: mocks.company }))
+// ZC-76: a administração é do módulo `/guias` da biblioteca, servida pela central (`/api/integrations/[[...path]]`).
+vi.mock('@/lib/auth/company-setup', () => ({ assertCompanySetupDone: vi.fn() }))
+vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
+vi.mock('@/lib/audit/record', () => ({ recordAudit: vi.fn() }))
+vi.mock('@/lib/pusher/server', () => ({ pusher: { trigger: vi.fn() }, isPusherServerConfigured: () => false }))
+vi.mock('@nandobfer/integracoes/mongoose', async () => {
+  const { memoryPersistence } = await import('@nandobfer/integracoes/testing')
+  return { mongoosePersistence: () => memoryPersistence() }
 })
+vi.mock('@/lib/db/models/Guide', () => ({
+  get Guide() { return mocks.models.Guide },
+  get GuideVersion() { return mocks.models.GuideVersion },
+  get GuideView() { return mocks.models.GuideView },
+}))
 vi.mock('@/features/guides/services/guide-runtime-service', () => ({ getCurrentGuide: mocks.current, markGuideOpened: mocks.opened }))
 vi.mock('@/features/guides/services/guide-window', () => ({ getGuideWindow: mocks.guideWindow }))
 vi.mock('@/features/guides/services/guide-factory', () => ({ ensureFactoryGuides: async () => null }))
-vi.mock('@/features/guides/services/guide-service', () => ({ listGuides: mocks.list, createGuide: mocks.create, getGuideVersion: mocks.version, publishGuide: mocks.publish }))
 
 import { GET as current } from '@/app/api/guides/atual/route'
 import { POST as opened } from '@/app/api/guides/[id]/aberto/route'
 import { GET as guideWindow } from '@/app/api/guides/janela/route'
-import { GET as list, POST as create } from '@/features/integrations/routes/guides/guias/route'
-import { GET as version } from '@/features/integrations/routes/guides/guias/[id]/versoes/[versao]/route'
-import { POST as publish } from '@/features/integrations/routes/guides/guias/[id]/versoes/route'
+import { GET as centralGet, POST as centralPost } from '@/app/api/integrations/[[...path]]/route'
+import { fakeGuideModels } from '../../helpers/guide-models'
 import { AuthorizationError } from '@/lib/auth/errors'
 
 const person = () => buildAuthContext(makeUser(['vendedor'], [vinculo(IDS.companyA, [IDS.branch1])]))
@@ -40,14 +46,17 @@ const admin = (keys: string[]) => buildAuthContext(makeUser([], [], { cargos: [m
 const get = (url: string) => new NextRequest(`http://crm.test${url}`)
 const send = (body: unknown) => new NextRequest('http://crm.test/x', { method: 'POST', body: JSON.stringify(body) })
 const params = <T extends Record<string, string>>(value: T) => ({ params: Promise.resolve(value) })
+const central = (method: 'GET' | 'POST', path: string, body?: unknown) => {
+  const request = new Request(`http://crm.test/api/integrations/${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body), headers: { 'content-type': 'application/json' } })
+  return (method === 'GET' ? centralGet : centralPost)(request, { params: Promise.resolve({ path: path.split('?')[0]!.split('/').filter(Boolean) }) })
+}
 
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.company.mockImplementation(async (slug: string) => (slug === 'acme' ? makeCompany(IDS.companyA) : slug === 'outra' ? makeCompany(IDS.companyB, { slug: 'outra' }) : null))
   mocks.current.mockResolvedValue({ guia: null, exibirAgora: false })
   mocks.opened.mockResolvedValue({ sessaoId: 's1' })
-  mocks.list.mockResolvedValue([])
-  mocks.publish.mockResolvedValue({ versao: 1, rev: 2 })
+  mocks.models = fakeGuideModels()
   mocks.guideWindow.mockResolvedValue({ largura: 600, altura: 700 })
 })
 
@@ -90,24 +99,29 @@ describe('/api/guides (pessoa logada, ZC-24)', () => {
   })
 })
 
-describe('/api/integrations/guides (administração, ZC-24)', () => {
+describe('/api/integrations/guides (administração, ZC-24; módulo da biblioteca desde a ZC-76)', () => {
   it('ver exige integrations.guides.view; criar e publicar exigem integrations.guides.edit', async () => {
     mocks.getAuthContext.mockResolvedValue(admin([]))
-    expect((await list(get('/api/integrations/guides/guias'), params({}))).status).toBe(403)
+    expect((await central('GET', 'guides/guias')).status).toBe(404)
     mocks.getAuthContext.mockResolvedValue(admin(['integrations.guides.view']))
-    expect((await list(get('/api/integrations/guides/guias'), params({}))).status).toBe(200)
-    expect((await create(send({ rota: '/{empresa}/dashboard', titulo: 'Dashboard' }), params({}))).status).toBe(403)
-    expect((await publish(send({ rev: 1, notas: '', reexibir: false }), params({ id: 'g1' }))).status).toBe(403)
-    expect(mocks.create).not.toHaveBeenCalled()
-    expect(mocks.publish).not.toHaveBeenCalled()
+    expect((await central('GET', 'guides/guias')).status).toBe(200)
+    expect((await central('POST', 'guides/guias', { rota: '/{empresa}/dashboard', titulo: 'Dashboard' })).status).toBe(403)
+    expect((await central('POST', 'guides/guias/aaaaaaaaaaaaaaaaaaaaaaaa/versoes', { rev: 1, notas: '', reexibir: false })).status).toBe(403)
+    expect(mocks.models.Guide.docs).toHaveLength(0)
   })
 
   it('tela fora do catálogo → 400; versão inválida → 400; inexistente → 404', async () => {
     mocks.getAuthContext.mockResolvedValue(admin(['integrations.guides.view', 'integrations.guides.edit']))
-    expect((await create(send({ rota: '/sign-in', titulo: 'Entrar' }), params({}))).status).toBe(400)
-    expect(mocks.create).not.toHaveBeenCalled()
-    expect((await version(get('/x'), params({ id: 'g1', versao: 'abc' }))).status).toBe(400)
-    mocks.version.mockResolvedValue(null)
-    expect((await version(get('/x'), params({ id: 'g1', versao: '9' }))).status).toBe(404)
+    expect((await central('POST', 'guides/guias', { rota: '/sign-in', titulo: 'Entrar' })).status).toBe(400)
+    expect(mocks.models.Guide.docs).toHaveLength(0)
+    expect((await central('GET', 'guides/guias/aaaaaaaaaaaaaaaaaaaaaaaa/versoes/abc')).status).toBe(400)
+    expect((await central('GET', 'guides/guias/aaaaaaaaaaaaaaaaaaaaaaaa/versoes/9')).status).toBe(404)
+  })
+
+  it('com edição: cria o guia (201) pela mesma rota de sempre', async () => {
+    mocks.getAuthContext.mockResolvedValue(admin(['integrations.guides.view', 'integrations.guides.edit']))
+    const response = await central('POST', 'guides/guias', { rota: '/{empresa}/dashboard', titulo: 'Dashboard' })
+    expect(response.status).toBe(201)
+    expect(mocks.models.Guide.docs).toHaveLength(1)
   })
 })

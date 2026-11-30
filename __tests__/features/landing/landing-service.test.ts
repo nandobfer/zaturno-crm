@@ -6,8 +6,6 @@ const mocks = vi.hoisted(() => ({
   list: vi.fn(),
   create: vi.fn(),
   users: vi.fn(),
-  recordAudit: vi.fn(),
-  publish: vi.fn(),
   connect: vi.fn(),
   warn: vi.fn(),
 }))
@@ -15,19 +13,22 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/lib/db', () => ({ dbConnect: mocks.connect }))
 vi.mock('@/lib/db/models/LandingVersion', () => ({
   LandingVersion: {
-    findOne: (filter?: unknown) => (filter ? { lean: () => mocks.findVersion(filter) } : { sort: () => ({ lean: () => mocks.latest() }) }),
-    find: () => ({ sort: () => ({ limit: () => ({ lean: () => mocks.list() }) }) }),
+    findOne: (filter?: unknown) => ({ lean: () => mocks.findVersion(filter) }),
+    // A vigente é a primeira da lista (`list(1)` do store do módulo).
+    find: () => ({ sort: () => ({ limit: (n: number) => ({ lean: async () => (n === 1 ? [await mocks.latest()].filter(Boolean) : mocks.list()) }) }) }),
     create: mocks.create,
   },
 }))
 vi.mock('@/lib/db/models/User', () => ({ User: { find: () => ({ select: () => ({ lean: () => mocks.users() }) }) } }))
-vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
-vi.mock('@/lib/pusher/channels', () => ({ publishToChannels: mocks.publish }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: mocks.warn }) }))
 
 import { DEFAULT_LANDING_CONTENT as content } from '@/features/landing/content'
 import { getLandingOverview, getPublicLandingContent, publishLandingVersion } from '@/features/landing/services/landing-service'
 import type { LandingContent } from '@/features/landing/schemas'
+import { moduleTestRuntime } from '../../helpers/module-runtime'
+
+/** ZC-76: as regras de versão são do módulo `/landing` da biblioteca; a auditoria e o aviso passam pela central. */
+let central: ReturnType<typeof moduleTestRuntime>
 
 const PUBLISHER = 'a00000000000000000000001'
 const actor = { userId: PUBLISHER, authId: PUBLISHER }
@@ -36,6 +37,7 @@ const record = (versao: number, conteudo: unknown = withInvite(`Convite ${versao
 
 beforeEach(() => {
   vi.clearAllMocks()
+  central = moduleTestRuntime({ warn: mocks.warn })
   mocks.connect.mockResolvedValue(undefined)
   mocks.latest.mockResolvedValue(null)
   mocks.users.mockResolvedValue([{ _id: PUBLISHER, nome: 'Ana' }])
@@ -63,9 +65,9 @@ describe('publicar uma nova versão', () => {
   it('sem versão: cria a versão 1, audita e avisa o card em tempo real uma vez', async () => {
     await expect(publishLandingVersion({ conteudo: withInvite('Novo'), notas: 'convite' }, actor)).resolves.toEqual({ versao: 1 })
     expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ versao: 1, notas: 'convite', publicadoPor: PUBLISHER, conteudo: withInvite('Novo') }))
-    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'LandingPagePlataforma', entidadeId: '1', acao: 'PUBLICAR', antes: { versao: 0 }, depois: expect.objectContaining({ versao: 1, redeNoInicio: true }) }))
-    expect(mocks.publish).toHaveBeenCalledTimes(1)
-    expect(mocks.publish).toHaveBeenCalledWith(['private-integration-landing'], 'landing-published', { versao: 1 })
+    expect(central.audit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'LandingPagePlataforma', entidadeId: '1', acao: 'PUBLICAR', antes: { versao: 0 }, depois: expect.objectContaining({ versao: 1, redeNoInicio: true }) }))
+    expect(central.trigger).toHaveBeenCalledTimes(1)
+    expect(central.trigger).toHaveBeenCalledWith('private-integration-landing', 'landing-published', { versao: 1 })
   })
 
   it('conteúdo igual ao da vigente (ou ao de fábrica, sem publicação) → 400 sem gravar', async () => {
@@ -73,14 +75,14 @@ describe('publicar uma nova versão', () => {
     mocks.latest.mockResolvedValue(record(2))
     await expect(publishLandingVersion({ conteudo: withInvite('Convite 2'), notas: '' }, actor)).rejects.toMatchObject({ status: 400, code: 'LANDING_UNCHANGED' })
     expect(mocks.create).not.toHaveBeenCalled()
-    expect(mocks.publish).not.toHaveBeenCalled()
+    expect(central.trigger).not.toHaveBeenCalled()
   })
 
   it('outra publicação ganhou a corrida (índice único) → 409 sem auditar', async () => {
     mocks.latest.mockResolvedValue(record(1))
     mocks.create.mockRejectedValue(Object.assign(new Error('dup'), { code: 11000 }))
     await expect(publishLandingVersion({ conteudo: withInvite('Outro'), notas: '' }, actor)).rejects.toMatchObject({ status: 409, code: 'VERSION_CONFLICT' })
-    expect(mocks.recordAudit).not.toHaveBeenCalled()
+    expect(central.audit).not.toHaveBeenCalled()
   })
 
   it('restaurar a versão 1 com a 2 vigente: publica a 3 com o conteúdo da 1, sem apagar nada', async () => {
@@ -90,7 +92,7 @@ describe('publicar uma nova versão', () => {
   })
 
   it('a falha do aviso em tempo real não desfaz a publicação', async () => {
-    mocks.publish.mockRejectedValue(new Error('pusher'))
+    central.trigger.mockRejectedValue(new Error('pusher'))
     await expect(publishLandingVersion({ conteudo: withInvite('X'), notas: '' }, actor)).resolves.toEqual({ versao: 1 })
   })
 })
@@ -147,7 +149,7 @@ describe('destaque do botão Agentes (ZC-61)', () => {
     mocks.latest.mockResolvedValue(record(23, legacy()))
     const off = { ...withInvite('Convite 23'), particulas: { redeNoInicio: false }, destaqueAgentes: { ...content.destaqueAgentes, ativo: false } }
     await expect(publishLandingVersion({ conteudo: off, notas: '' }, actor)).resolves.toEqual({ versao: 24 })
-    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ depois: expect.objectContaining({ destaqueAgentes: { ativo: false, efeito: 'aura' } }) }))
+    expect(central.audit).toHaveBeenCalledWith(expect.objectContaining({ depois: expect.objectContaining({ destaqueAgentes: { ativo: false, efeito: 'aura' } }) }))
   })
 })
 
