@@ -31,6 +31,9 @@ os ids e os documentos `integration_configs` são os de antes):
   decide o leiaute pela largura do próprio card (container query `@md`, 28rem): estreito, título e descrição na largura
   toda e o botão embaixo, ocupando a linha com o rótulo inteiro; mais largo, texto à esquerda e botão à direita. Na
   lista de provedores o nome trunca e o selo "Não configurado" não quebra. Nada transborda nem cria rolagem horizontal.
+  Coberto na lib: contrato de classes no happy-dom (`__tests__/ia/features/ai-providers-tab.test.tsx`) e leiaute real no
+  Chromium em 360/412/1024 px (`__tests__/browser/ai-providers-tab.browser.test.tsx`, projeto `browser` do Vitest:
+  sem rolagem horizontal, card, cabeçalho e botão dentro do card e da janela).
 - **Tempo real**: os eventos de app da biblioteca (chaves, consumo, JEV, favoritos, customizados, custos e
   `ai-feature-updated`) saem pelo `realtime.publishAppEvent` do runtime nos canais globais
   `private-integration-ai_providers` e `private-integration-ai` (autorizados por `integrations.ai.view`; os canais
