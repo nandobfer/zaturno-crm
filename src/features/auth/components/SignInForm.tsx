@@ -29,6 +29,8 @@ export interface SignInFormProps {
   googleEnabled: boolean;
   /** Formulário de e-mail e senha (método ligado na integração Autenticação; padrão: ligado). */
   passwordEnabled?: boolean;
+  /** "Esqueci minha senha" aparece (recuperação disponível na integração Autenticação, ZC-78; padrão: aparece). */
+  passwordResetEnabled?: boolean;
   /** "Criar conta" aparece (há perfil padrão válido para novos usuários). */
   signupEnabled: boolean;
   callbackUrl: string | null;
@@ -44,6 +46,7 @@ export interface SignInFormProps {
 export function SignInForm({
   googleEnabled,
   passwordEnabled = true,
+  passwordResetEnabled = true,
   signupEnabled,
   callbackUrl,
   initialError,
@@ -130,12 +133,14 @@ export function SignInForm({
                   remembered.setRemember(value === true)
                 }
               />
-              <Link
-                href="/forgot-password"
-                className="shrink-0 whitespace-nowrap text-[13px] font-medium sm:text-sm text-brand hover:underline focus-visible:underline focus-visible:outline-none"
-              >
-                Esqueci minha senha
-              </Link>
+              {passwordResetEnabled && (
+                <Link
+                  href="/forgot-password"
+                  className="shrink-0 whitespace-nowrap text-[13px] font-medium sm:text-sm text-brand hover:underline focus-visible:underline focus-visible:outline-none"
+                >
+                  Esqueci minha senha
+                </Link>
+              )}
             </div>
             <AuthFormError message={emptyError ?? error} />
             <Button

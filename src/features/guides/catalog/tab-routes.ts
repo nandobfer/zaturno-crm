@@ -14,6 +14,8 @@ import { AI_PROVIDER_TAB_LABELS, AI_PROVIDER_TABS, AI_TAB_LABELS, AI_TABS } from
 import { STORAGE_TABS } from "@/features/storage/constants"
 import { META_TABS } from "@/features/integrations/components/meta/meta-tabs"
 import { ENGRAMIND_TABS } from "@/features/engramind/constants"
+// Definição pura do módulo Autenticação (nunca a entrada `/react`): o catálogo é servidor.
+import { AUTH_TABS } from "@nandobfer/integracoes/auth"
 import { COURSE_LIST_SCREEN_TABS } from "@/features/learning/utils/course-filters"
 import { COURSE_SCREEN_TABS } from "@/features/learning/constants"
 import { ROLE_FORM_SCREEN_TABS } from "@/features/roles/utils/role-tabs"
@@ -86,6 +88,8 @@ const INTEGRATION_TAB_ROUTES: readonly TabRouteGroup[] = [
     integrationScreen("storage_s3", "Storage S3", STORAGE_TABS),
     integrationScreen("engramind", "Engramind", ENGRAMIND_TABS),
     integrationScreen("perfix", "Perfix", PERFIX_TABS),
+    // Autenticação (ZC-78): Geral, Google e Esqueci minha senha.
+    integrationScreen("auth", "Autenticação", AUTH_TABS),
     integrationScreen("meta", "Meta", META_TABS),
     // Landing Page: a integração não tem abas, e as partes da página ficam no caminho dela (`/integracoes/landing/rodape`).
     { pagina: `${INTEGRATIONS_BASE_PATH}/{id}/{aba}`, base: LANDING_PATH, reserva: `${INTEGRATIONS_BASE_PATH}/{id}`, titulo: "Landing Page", escopo: "global", abas: LANDING_TABS.map(({ value, label }) => ({ id: value, label })) },

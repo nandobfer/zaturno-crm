@@ -214,8 +214,13 @@ visual.
   - `AuthHeading` (título grande + subtítulo `AUTH_SUBTITLE`), `AuthCard` (conteúdo direto sobre o fundo),
     `auth-styles.ts` (campos de 48px e o botão neon com degradê), `PasswordToggle` (olho "Mostrar senha"/"Ocultar
     senha"), `GoogleSignInButton` (divisor "ou" + "Entrar com Google", marca "G" em `GoogleLogo`, exceção ao
-    lucide por ser logotipo), `AuthFormError`, `SignUpUnavailable` e `ForgotPasswordInDevelopment`.
-  - Regras de entrada, "Lembrar meu acesso" e `/forgot-password` em `modules/users-access.md`, "Autenticação".
+    lucide por ser logotipo), `AuthFormError` e `SignUpUnavailable`.
+  - "Esqueci minha senha" e nova senha (ZC-78): os formulários vêm do módulo `/auth` da biblioteca; o CRM troca as peças
+    por `slots` (`password-reset-slots.tsx`: `AuthCard`, `AuthHeading`, `TextField` com ícone e `PasswordToggle`, o
+    botão neon de `auth-styles.ts`, `AuthFormError` e `Link`), montadas em `PasswordResetScreens.tsx` (cliente) com o
+    aviso de indisponível na mesma moldura.
+  - Regras de entrada, "Lembrar meu acesso", `/forgot-password` e `/reset-password` em `modules/users-access.md`,
+    "Autenticação".
 - Logo: `src/components/brand/ZaturnoLogo.tsx` (`variant` `symbol` = ícone transparente; `horizontal`/`crm` = logo
   com nome; `tone` `negative` = versão clara para fundo escuro, `positive` = versão para fundo claro — sem ela, a
   clara escurecida por filtro —, `auto` = as duas, e `crm.css` mostra uma pelo fundo: `.zt-logo-light`/

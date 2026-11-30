@@ -113,9 +113,32 @@ Arquivos: `src/auth.ts` (NextAuth com configuração montada por requisição), 
     marcada; desmarcado numa entrada que deu certo, apaga o guardado. Entrada que falha não mexe no guardado
     (e-mail guardado que não existe mais mostra o erro genérico de sempre). A senha nunca é guardada e a duração
     da sessão não muda.
-- **"Esqueci minha senha"** (`/forgot-password`, pública, abre com ou sem sessão): mesma moldura, estado
-  **"Em desenvolvimento"** (ícone e texto, sem formulário) e o link **"Voltar para a entrada"**. A recuperação de
-  senha real ainda não existe.
+- **"Esqueci minha senha" (ZC-78)**: o fluxo inteiro e a configuração vêm do módulo Autenticação da biblioteca
+  (`@nandobfer/integracoes/auth`, aba **Esqueci minha senha** da integração; ver `integrations.md`). O CRM só injeta a
+  conta (`src/features/auth/services/password-reset-module.ts`) e monta as telas com as peças do DS
+  (`PasswordResetScreens.tsx` + `password-reset-slots.tsx`).
+  - **Disponível** só com a recuperação ligada, "E-mail e senha" efetivamente ligado, o SMTP com host
+    (`getPasswordResetSettings`, lido a cada requisição) e a URL pública do CRM: em produção, `NEXT_PUBLIC_APP_URL` é
+    **obrigatória** (ou o domínio de produção da Vercel). Sem ela, o módulo nem recebe a conta
+    (`passwordResetModuleOptions` devolve `null`, com aviso no log), as rotas do fluxo não existem e nenhum link sai
+    para `localhost`; só em desenvolvimento o link cai em `http://localhost:3000`. Falha ao ler a configuração também
+    vira indisponível. Indisponível: o link some da entrada
+    (`passwordResetEnabled` do `SignInForm`) e as duas páginas mostram só "A recuperação de senha não está
+    disponível. Peça a um administrador para redefinir a sua senha." com "Voltar para a entrada".
+  - **`/forgot-password`** (pública, abre com ou sem sessão): título e instrução da integração, campo E-mail e
+    "Enviar link". Depois do pedido, sempre a mesma mensagem (cadastrado, desconhecido, inativo ou acima do limite).
+  - **E-mail**: assunto e corpo da integração, remetente do SMTP, link para `NEXT_PUBLIC_APP_URL/reset-password?token=…`
+    (nunca o `Host` da requisição), válido pela validade configurada (padrão 60 min) e de uso único; um pedido novo
+    invalida o anterior. Limites padrão: 3 pedidos por e-mail e 20 por IP a cada hora.
+  - **`/reset-password`** (pública, `noindex`, `no-referrer`): confere o link ("Conferindo o link…"); inválido,
+    expirado ou usado mostra a mensagem da integração com "Pedir um novo link"; válido, "Nova senha" e "Confirme a nova
+    senha" (mínimo de 8, as duas iguais) e "Redefinir senha"; no fim, a mensagem de sucesso com "Ir para a entrada".
+  - **Conta**: a senha vai em bcrypt para `users.senhaHash`; perfil só do Google (sem senha) também recebe o link e
+    passa a entrar por senha; conta desativada não recebe link e o link dela deixa de valer. Com "Encerrar as sessões
+    abertas" (padrão ligado) a `sessionVersion` sobe e as sessões abertas caem.
+  - **Auditoria** (`Usuario`): `SOLICITAR_REDEFINICAO_SENHA` (`depois: { validadeMin }`) e `REDEFINIR_SENHA`
+    (`antes: { senhaDefinida }`, `depois: { senhaDefinida: true, sessoesEncerradas }`), sem token, hash, senha ou
+    e-mail. Os pedidos ficam em `auth_password_resets` (só hashes, apagados em 2 dias).
 - **Autocadastro com a empresa** (`/sign-up`, `SignUpForm`, `POST /api/auth/register` público, ZC-11), na mesma
   moldura, com o título **"Crie sua conta"** e o subtítulo da entrada. Abas do DS (sempre montadas: trocar de aba
   não perde o que foi digitado; ponto vermelho na aba com erro):
@@ -162,7 +185,8 @@ Arquivos: `src/auth.ts` (NextAuth com configuração montada por requisição), 
   `/assinar`, ZC-23), ou para `/inicio`. "Criar conta" (entrada) e "Entrar" (cadastro) levam o mesmo destino, e o
   cadastro segue para ele depois de entrar (`src/lib/auth/callback-url.ts`, módulo puro). Públicas (`PUBLIC_ROUTE_PATTERNS`):
   a raiz `/` (página de apresentação, padrão exato — não abre outras rotas por prefixo), `/termos`, `/privacidade`,
-  `/sign-in`, `/sign-up`, `/forgot-password`, `/api/auth/*`, `/api/platform-theme/*` (logos e favicon do Tema), `/api/entrada/*`,
+  `/sign-in`, `/sign-up`, `/forgot-password`, `/reset-password` e as três rotas do "Esqueci minha senha"
+  (`/api/integrations/auth/password-reset/{request,verify,confirm}`, ZC-78; o resto da integração exige sessão), `/api/auth/*`, `/api/platform-theme/*` (logos e favicon do Tema), `/api/entrada/*`,
   `/api/routines/*`, `/api/webhooks/payments/abacatepay` (ZC-23), `/api/openapi.json`, `/api/docs`. O manifest, o
   service worker e a página offline do app instalável (`/manifest.webmanifest`, `/sw.js`, `/offline.html`, ZC-49) abrem
   sem sessão por ficarem fora do `matcher` (extensão), sem padrão público novo. O middleware só

@@ -66,6 +66,17 @@ describe('middleware de autenticação', () => {
     expect(isPublicRoute('/api/mcpx')).toBe(false)
   })
 
+  it('ZC-78: a página do link e as três rotas públicas do "Esqueci minha senha" abrem sem sessão; o resto da integração não', async () => {
+    for (const path of ['/reset-password', '/api/integrations/auth/password-reset/request', '/api/integrations/auth/password-reset/verify', '/api/integrations/auth/password-reset/confirm']) {
+      expect(isPublicRoute(path), path).toBe(true)
+      expect((await middleware(request(path))).headers.get('x-middleware-next')).toBe('1')
+    }
+    for (const path of ['/api/integrations/auth/password-reset/smtp', '/api/integrations/auth', '/api/integrations/auth/password-reset/request/x', '/reset-password/x']) expect(isPublicRoute(path), path).toBe(false)
+    expect((await middleware(request('/api/integrations/auth/password-reset/smtp'))).status).toBe(401)
+    // Com sessão, o link do e-mail abre normalmente (não redireciona para o início).
+    expect((await middleware(request('/reset-password', validCookie))).headers.get('location')).toBeNull()
+  })
+
   it('com sessão, /forgot-password abre normalmente (não volta para /)', async () => {
     const res = await middleware(request('/forgot-password', validCookie))
     expect(res.headers.get('x-middleware-next')).toBe('1')
@@ -141,7 +152,8 @@ describe('middleware de autenticação', () => {
     // Nenhum padrão público novo (além das páginas dos agentes, do sitemap e do robots, ZC-58, e da descoberta por agentes, ZC-73).
     expect(PUBLIC_ROUTE_PATTERNS).toEqual([
       '/', '/termos', '/privacidade', '/agente-atendente', '/agente-classificador', '/agente-assistente', '/agente-garimpeiro', '/sitemap.xml', '/robots.txt',
-      '/llms.txt', '/.well-known/ard.json', '/.well-known/ai-catalog.json', '/sign-in(.*)', '/sign-up(.*)', '/forgot-password', '/api/auth/(.*)', '/api/platform-theme/(.*)', '/api/entrada/(.*)',
+      '/llms.txt', '/.well-known/ard.json', '/.well-known/ai-catalog.json', '/sign-in(.*)', '/sign-up(.*)', '/forgot-password', '/reset-password',
+      '/api/integrations/auth/password-reset/(request|verify|confirm)', '/api/auth/(.*)', '/api/platform-theme/(.*)', '/api/entrada/(.*)',
       '/api/mcp', '/api/routines/(.*)', '/api/webhooks/meta', '/api/webhooks/whatsapp-web/[a-f0-9]{24}', '/api/engramind/webhook', '/api/webhooks/payments/abacatepay', '/api/openapi.json', '/api/docs',
     ])
   })
