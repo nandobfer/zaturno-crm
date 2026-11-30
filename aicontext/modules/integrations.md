@@ -402,8 +402,9 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 > fixos "Em desenvolvimento" e os nomes dos links legais), seções podem ser ordenadas **e escondidas**, listas editáveis
 > com limites e a **rede de partículas do início** vira interruptor (de fábrica: ligada).
 
-- Integração só de configuração, global, em `/administracao/integracoes/landing`, card próprio
-  `components/landing/LandingPageCard` (sem campos no catálogo, sem `explore`). Permissões
+- Integração só de configuração, global, em `/administracao/integracoes/landing`, com o card do módulo `/landing` da
+  biblioteca (ZC-76) e as peças do Zaturno injetadas por `components/landing/landing-module.tsx` (sem campos no
+  catálogo, sem `explore`). Permissões
   `integrations.landing.view` + `.edit` (sensível: "Publicar novas versões da página de apresentação").
 - **Dados**: `landing_versions` (`versao` única e imutável, `conteudo` inteiro validado por `landingContentSchema` em
   `src/features/landing/schemas.ts`, `notas` até 500, `publicadoPor`, `publicadoEm`). A vigente é a maior versão; sem
@@ -455,8 +456,9 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 
 ### Guias (ZC-24)
 
-- Integração só de configuração, global, em `/administracao/integracoes/guides`, card próprio
-  `components/guides/GuidesCard` (sem `explore`) e dois campos públicos: largura (`janelaLargura`, padrão 440 px) e
+- Integração só de configuração, global, em `/administracao/integracoes/guides`, com o card do módulo `/guias` da
+  biblioteca (ZC-76) e as peças do Zaturno injetadas por `components/guides/guides-module.tsx` (sem `explore`) e dois
+  campos públicos: largura (`janelaLargura`, padrão 440 px) e
   altura máxima (`janelaAltura`, padrão 560 px) do painel do guia. Permissões `integrations.guides.view` + `.edit`
   (sensível). Rotas próprias em subcaminho (`/api/integrations/guides/{guias,rotas,elementos,empresas}`), canal
   `private-integration-guides` (`guides-updated`).

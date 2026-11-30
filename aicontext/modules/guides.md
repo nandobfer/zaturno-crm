@@ -135,7 +135,7 @@ do guia com `tela.guia` (guia, versão, passo, título e texto do passo) e o pai
 Catálogo `guides`, sem `explore`, com dois campos em "Campos": **Largura da janela do guia** (`janelaLargura`, px,
 padrão 440, 320–720) e **Altura da janela do guia** (`janelaAltura`, px, padrão 560, 320–900), lidos por `getGuideWindow`
 (nunca lança; fora dos limites é trazido para dentro, ilegível vira o padrão); permissões `integrations.guides.view` e `.edit` (sensível). Card
-`GuidesCard` (filtro Todos/Ativos/Inativos/Arquivados e o guia aberto em `?guia=` na URL): lista com tela, situação,
+do módulo `/guias` da biblioteca (`GuidesCard`, com as peças do Zaturno de `components/guides/guides-module.tsx`; filtro Todos/Ativos/Inativos/Arquivados e o guia aberto em `?guia=` na URL): lista com tela, situação,
 versão vigente, publicação e o aviso de elemento; **Novo guia** com seletor de telas com busca (telas com guia
 desabilitadas); editor (react-hook-form + `guideContentSchema`): passos reordenáveis (dnd-kit), destaques do passo
 (**Escolher na tela** — abre a tela real numa aba nova com `?guia-selecao=<nonce>`, só elementos identificados acendem,
