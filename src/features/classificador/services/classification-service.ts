@@ -171,7 +171,7 @@ export async function requestClassification(companyId: string, options: { before
 
 /** Rotina diária dos Crons: classifica as empresas ativas com o Classificador ligado. */
 export async function classifyAllCompanies(now: Date = new Date()): Promise<string> {
-    if (!(await isClassificadorGlobalOn())) return "Agente Classificador desligado em Integrações › Inteligência artificial"
+    if (!(await isClassificadorGlobalOn())) return "Agente Classificador desligado em Integrações › Agentes"
     await dbConnect()
     const enabled = (await ClassificadorSettings.find({ ativo: true }).select("companyId").lean()) as Array<{ companyId: Types.ObjectId }>
     if (enabled.length === 0) return "Nenhuma empresa com o Agente Classificador ligado"

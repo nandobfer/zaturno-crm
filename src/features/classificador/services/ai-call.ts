@@ -7,7 +7,7 @@ import { fallbackChoices } from "@/features/ai/schemas"
 
 /**
  * Chamada aos subagentes de texto do Classificador (SOMENTE servidor): usa o provedor e o modelo do uso
- * em Integrações › Inteligência artificial › Agente Classificador. Indisponível ou falha → `null`.
+ * em Integrações › Agentes › Agente Classificador. Indisponível ou falha → `null`.
  */
 
 export interface AiFeatureReady {

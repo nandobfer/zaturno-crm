@@ -1,17 +1,16 @@
-import type { z } from "zod"
-import { dbConnect } from "@/lib/db"
-import { AiFeatureSettings } from "@/lib/db/models/AiFeatureSettings"
-import { recordAudit } from "@/lib/audit/record"
+import { z } from "zod"
+import { loadAgentSettings, persistAgentSettings } from "@nandobfer/integracoes/ia/agents/server"
 import { DomainError } from "@/lib/auth/company-route"
 import { isAiProviderConfigured } from "@/lib/ai/catalog"
 import { getAiProvider, transcriptionModesOf, type AiProviderId, type AiTranscriptionMode } from "@/lib/ai/providers"
+import { iaReady } from "@/lib/ai/runtime"
 import { loggerFor } from "@/lib/logger"
 import { ASSISTANT_APPEARANCE_CHANNEL } from "@/lib/pusher/channel-names"
-import { integrationChannel, publishToChannels } from "@/lib/pusher/channels"
+import { publishToChannels } from "@/lib/pusher/channels"
 import { runAfterResponse } from "@/lib/after-response"
 import { normalizeAssistantAvatar } from "@/features/assistant/avatar"
 import { ASSISTANT_APPEARANCE_UPDATED_EVENT } from "@/features/assistant/constants"
-import { AI_AUDIT_ENTITY, AI_FEATURE_LABELS, AI_FEATURE_UPDATED_EVENT, CLASSIFICADOR_AI_FEATURES, CLASSIFICADOR_GLOBAL_OFF_REASON, type AiFeatureId } from "../constants"
+import { AI_FEATURE_LABELS, CLASSIFICADOR_AI_FEATURES, CLASSIFICADOR_GLOBAL_OFF_REASON, type AiFeatureId } from "../constants"
 import {
     assistantFeatureSchema,
     DEFAULT_ASSISTANT_FEATURE,
@@ -40,7 +39,13 @@ import type { AssistantFeatureSettings, GarimpeiroFeatureSettings, SalesAgentFea
 
 /**
  * Configuração dos usos de IA (SOMENTE servidor): leitura com o padrão quando não há documento
- * (ou o salvo ficou inválido), gravação auditada e evento em tempo real no canal da integração.
+ * (ou o salvo ficou inválido), gravação auditada e evento em tempo real.
+ *
+ * Desde a ZC-75 a leitura e a gravação são as do core de agentes da biblioteca (`loadAgentSettings` e
+ * `persistAgentSettings`, no mesmo `ai_feature_settings` e com as mesmas chaves): a gravação audita (`FeatureIA`) e
+ * avisa as telas (`ai-feature-updated`, nos canais das duas integrações de IA). Ficam no CRM o schema e o padrão de
+ * cada uso, a conversão do que foi salvo antes (lista de reservas, avatar), as conferências de cada uso e os efeitos
+ * depois de gravar.
  */
 
 interface FeatureDef<T> {
@@ -88,21 +93,40 @@ export function clearAiFeatureCache(): void {
     cache.clear()
 }
 
+/**
+ * Schema da leitura entregue ao core de agentes: o salvo é convertido (lista de reservas, avatar) e validado pelo
+ * schema do uso. O core junta o padrão com o salvo ANTES de validar; por isso o padrão que ele recebe não tem as
+ * listas de reserva (`storedDefaults`): o `fallbacks: []` do padrão não pode apagar o antigo `fallback` salvo.
+ */
+function storedSchema<T>(feature: AiFeatureId, schema: z.ZodType<T>, onInvalid: (issues: number) => void): z.ZodType<T> {
+    return z.unknown().transform((value, ctx) => {
+        const parsed = schema.safeParse(withAssistantAvatarDefaults(feature, withFallbackList(value)))
+        if (parsed.success) return parsed.data
+        onInvalid(parsed.error.issues.length)
+        ctx.addIssue({ code: "custom", message: "Configuração salva inválida" })
+        return z.NEVER
+    }) as unknown as z.ZodType<T>
+}
+
+function storedDefaults<T>(defaults: T): T {
+    const rest = { ...(defaults as Record<string, unknown>) }
+    delete rest.fallbacks
+    return rest as T
+}
+
 export async function loadAiFeature<F extends AiFeatureId>(feature: F): Promise<{ settings: SettingsOf<F>; isDefault: boolean; updatedAt: Date | null }> {
     const hit = cache.get(feature)
     if (hit && Date.now() - hit.at < CACHE_MS) return hit.value as { settings: SettingsOf<F>; isDefault: boolean; updatedAt: Date | null }
     const def = FEATURES[feature] as FeatureDef<SettingsOf<F>>
-    await dbConnect()
-    const doc = await AiFeatureSettings.findOne({ feature }).lean()
+    await iaReady()
+    // Campos novos entram com o padrão; documento corrompido cai no padrão (com log).
+    const schema = storedSchema(feature, def.schema, (issues) => loggerFor({ module: "ai", feature }).warn({ issues }, "[ai] Configuração salva inválida; usando o padrão"))
+    const loaded = await loadAgentSettings(feature, schema, storedDefaults(def.defaults))
     let value: { settings: SettingsOf<F>; isDefault: boolean; updatedAt: Date | null }
-    if (!doc) value = { settings: feature === "knowledge-reading" ? ((await knowledgeReadingDefaults()) as SettingsOf<F>) : def.defaults, isDefault: true, updatedAt: null }
-    else {
-        // Campos novos entram com o padrão; documento corrompido cai no padrão (com log).
-        // O salvo é convertido ANTES de juntar com o padrão: o `fallbacks: []` do padrão não apaga o antigo `fallback`.
-        const parsed = def.schema.safeParse(withAssistantAvatarDefaults(feature, { ...def.defaults, ...withFallbackList(doc.settings as Record<string, unknown>) }))
-        if (!parsed.success) loggerFor({ module: "ai", feature }).warn({ issues: parsed.error.issues.length }, "[ai] Configuração salva inválida; usando o padrão")
-        value = parsed.success ? { settings: parsed.data, isDefault: false, updatedAt: doc.updatedAt } : { settings: def.defaults, isDefault: true, updatedAt: doc.updatedAt }
-    }
+    if (!loaded.isDefault) value = { settings: loaded.settings, isDefault: false, updatedAt: loaded.updatedAt }
+    // Sem documento (`updatedAt` nulo): o padrão do uso; a Leitura de documentos segue o Agente Atendente.
+    else if (!loaded.updatedAt) value = { settings: feature === "knowledge-reading" ? ((await knowledgeReadingDefaults()) as SettingsOf<F>) : def.defaults, isDefault: true, updatedAt: null }
+    else value = { settings: def.defaults, isDefault: true, updatedAt: loaded.updatedAt }
     cache.set(feature, { at: Date.now(), value })
     return value
 }
@@ -130,7 +154,7 @@ export async function availabilityOf(feature: AiFeatureId, settings: FeatureChoi
     if (FEATURES[feature].switchOnly) return settings.enabled ? { available: true, reason: null } : { available: false, reason: CLASSIFICADOR_GLOBAL_OFF_REASON }
     // Subagentes do Classificador: o interruptor global vem antes do próprio uso.
     if ((CLASSIFICADOR_AI_FEATURES as readonly AiFeatureId[]).includes(feature) && !(await isClassificadorGlobalOn())) return { available: false, reason: CLASSIFICADOR_GLOBAL_OFF_REASON }
-    if (!settings.enabled) return { available: false, reason: feature === "garimpeiro" ? GARIMPEIRO_GLOBAL_OFF_REASON : `O uso "${label}" está desligado em Integrações › Inteligência artificial` }
+    if (!settings.enabled) return { available: false, reason: feature === "garimpeiro" ? GARIMPEIRO_GLOBAL_OFF_REASON : `O uso "${label}" está desligado em Integrações › Agentes` }
     const primary = await choiceAvailability(feature, settings)
     if (primary.available) return primary
     for (const item of settings.fallbacks ?? []) {
@@ -178,7 +202,7 @@ export async function getAiFeature<F extends AiFeatureId>(feature: F): Promise<A
 /** Ligar as decisões com o JEV exige o provedor JEV configurado (409 com a ação em pt-BR). */
 async function assertJevReady(next: { jev: { enabled: boolean } }, before: { jev?: { enabled: boolean } }, what = "as decisões com o JEV"): Promise<void> {
     if (!next.jev.enabled || before.jev?.enabled) return
-    if (!(await isAiProviderConfigured("jev"))) throw new DomainError(409, `Configure o JEV em Integrações › Inteligência artificial › Provedores antes de ligar ${what}`, "JEV_NOT_CONFIGURED")
+    if (!(await isAiProviderConfigured("jev"))) throw new DomainError(409, `Configure o JEV em Integrações › Provedores de IA antes de ligar ${what}`, "JEV_NOT_CONFIGURED")
 }
 
 /** Ligar o Agente Garimpeiro exige o motor de busca escolhido com a integração configurada (409 com a ação). */
@@ -207,23 +231,14 @@ export async function saveAiFeature<F extends AiFeatureId>(feature: F, input: Se
     if (feature === "classificador-affinities") {
         const provider = (next as { enabled: boolean; provider: AiProviderId | null }).provider
         if ((next as { enabled: boolean }).enabled && provider === "jev" && !(await isAiProviderConfigured("jev"))) {
-            throw new DomainError(409, "Configure o JEV em Integrações › Inteligência artificial › Provedores antes de usá-lo nos produtos afins", "JEV_NOT_CONFIGURED")
+            throw new DomainError(409, "Configure o JEV em Integrações › Provedores de IA antes de usá-lo nos produtos afins", "JEV_NOT_CONFIGURED")
         }
     }
-    await AiFeatureSettings.updateOne({ feature }, { $set: { settings: next as Record<string, unknown>, updatedBy: actor.userId, updatedAt: new Date() } }, { upsert: true })
+    // Grava no mesmo documento, audita (`FeatureIA`; "criar" só quando não havia documento) e avisa as telas.
+    await persistAgentSettings(feature, next, actor.userId, { isDefault: before.isDefault && !before.updatedAt, settings: before.settings })
     cache.delete(feature)
     // A Leitura de documentos sem configuração própria segue o Agente Vendedor.
     if (feature === "sales-agent") cache.delete("knowledge-reading")
-    await recordAudit({
-        userId: actor.userId,
-        authId: actor.authId,
-        entidade: AI_AUDIT_ENTITY,
-        entidadeId: feature,
-        acao: before.isDefault && !before.updatedAt ? "CRIAR" : "ATUALIZAR",
-        antes: before.settings as Record<string, unknown>,
-        depois: next as Record<string, unknown>,
-    })
-    await publishToChannels([integrationChannel("ai")], AI_FEATURE_UPDATED_EVENT, { feature })
     if (feature === "assistant") {
         const beforeAssistant = before.settings as AssistantFeatureSettings
         const nextAssistant = next as AssistantFeatureSettings

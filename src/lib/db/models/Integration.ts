@@ -24,6 +24,11 @@ export interface IIntegration extends Document {
     apiKeys?: { id: string; name: string; secret: EncryptedSecret; createdAt: Date; updatedAt: Date; createdBy?: string; billing?: unknown }[]
     /** Ids das chaves em uso (rodízio). */
     selectedApiKeyIds?: string[]
+    /**
+     * Chave principal do chaveiro (módulo `/ia`, ZC-75): sempre em uso; o teste do provedor e a "Todas" das assinaturas
+     * usam ela. Sem principal o provedor fica "não configurado" (a migração `ai-key-ring-principal` define a de antes).
+     */
+    activeApiKeyId?: string | null
     createdBy: string
     createdAt: Date
     updatedBy: string
@@ -40,6 +45,7 @@ const IntegrationSchema = new Schema(
         secretValues: { type: Schema.Types.Mixed, default: {} },
         apiKeys: { type: [Schema.Types.Mixed], default: undefined },
         selectedApiKeyIds: { type: [String], default: undefined },
+        activeApiKeyId: { type: String, default: undefined },
     },
     { collection: "integration_configs", minimize: false },
 )

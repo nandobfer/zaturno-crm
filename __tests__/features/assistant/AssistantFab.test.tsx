@@ -208,7 +208,7 @@ describe('FAB do Agente Assistente', () => {
     renderFab()
     fireEvent.click(await screen.findByTestId('assistant-fab'))
     fireEvent.click(await screen.findByRole('button', { name: 'Configurar o Agente Titania' }))
-    expect(mocks.push).toHaveBeenCalledWith('/administracao/integracoes/ai/assistente/geral')
+    expect(mocks.push).toHaveBeenCalledWith('/administracao/integracoes/ia/assistente/geral')
   })
 
   it('"Ver conversas" abre a lista (vazia com a ação de nova conversa)', async () => {

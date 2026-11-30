@@ -594,12 +594,13 @@ export const PERMISSION_TREE = [
                 ],
             },
             {
+                // ZC-75: as mesmas chaves valem para "Provedores de IA" e "Agentes" (e as fontes de custo PTAX e models.dev).
                 id: "integracao-ai",
-                label: "Inteligência artificial",
+                label: "Provedores de IA e Agentes",
                 viewKey: "integrations.ai.view",
                 children: [
                     { key: "integrations.ai.view", label: "Visualizar" },
-                    { key: "integrations.ai.edit", label: "Editar provedores, usos de IA e memórias globais do Agente Atendente", sensitive: true },
+                    { key: "integrations.ai.edit", label: "Editar provedores e chaves de IA, os agentes e as memórias globais do Agente Atendente", sensitive: true },
                     { key: "integrations.ai.explore", label: "Explorar a API" },
                 ],
             },

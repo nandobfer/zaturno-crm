@@ -10,7 +10,7 @@ navegador.
 
 | Memória | Canal | Quem grava |
 |---|---|---|
-| Global (todas as empresas) | `zaturno/vendedor/global` | Integrações › Inteligência artificial › Agente Atendente |
+| Global (todas as empresas) | `zaturno/vendedor/global` | Integrações › Agentes › Agente Atendente |
 | Da empresa | `zaturno/empresas/<companyId>` | Configurações › Agente Atendente › Memórias |
 | Do contato | `zaturno/empresas/<companyId>/contatos/<contactId>` | Ferramentas do agente; a equipe edita/arquiva |
 

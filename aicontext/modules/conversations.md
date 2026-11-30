@@ -303,7 +303,7 @@ Paginação por cursor (`ultimaMensagemEm`, `_id`).
 
 - **Quando**: todo áudio **recebido do cliente** (`isTranscribableAudio`: `entrada` + `media` +
   `audio`) é transcrito em português quando o uso **Transcrição de áudio** está disponível
-  (Administração › Integrações › Inteligência artificial; ver `ai.md`) — em todas as empresas,
+  (Administração › Integrações › Agentes; ver `ai.md`) — em todas as empresas,
   **mesmo com o Agente Atendente desligado**. Áudio enviado pela equipe nunca é transcrito. Sem a
   transcrição configurada, o áudio fica só com o player. O texto é **só leitura**.
 - **Dados**: `Message.conteudo.midia.transcricao` = `{ status: pendente|processando|pronta|falha,

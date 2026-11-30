@@ -127,52 +127,39 @@ describe('getIntegrationConfig — precedência banco → .env → padrão (cent
   })
 })
 
-describe('chaveiro dos provedores de IA em rodízio (keyRingRotation)', () => {
+describe('chaveiro dos provedores de IA com principal (módulo /ia, ZC-75)', () => {
   const key = (id: string, secret: string, at = new Date()) => ({ id, name: id, secret: encryptSecret(secret), createdAt: at, updatedAt: at })
 
-  it('usa a chave EM USO do chaveiro', async () => {
-    start({ ai_openai: legacy('ai_openai', { apiKeys: [key('key_a', 'sk-a'), key('key_b', 'sk-b')], selectedApiKeyIds: ['key_b'] }) })
+  it('usa a chave principal do chaveiro', async () => {
+    start({ ai_openai: legacy('ai_openai', { apiKeys: [key('key_a', 'sk-a'), key('key_b', 'sk-b')], activeApiKeyId: 'key_b', selectedApiKeyIds: ['key_a', 'key_b'] }) })
     const resolved = await getIntegration('ai_openai')
     expect(resolved.values.apiKey).toBe('sk-b')
     expect(resolved.secretSources.apiKey).toBe('db')
   })
 
-  it('várias em uso: o valor é o da primeira cadastrada que decifra; ids removidos ficam de fora', async () => {
-    start({ ai_openai: legacy('ai_openai', { apiKeys: [key('key_a', 'sk-a', new Date('2026-02-01')), key('key_b', 'sk-b', new Date('2026-01-01'))], selectedApiKeyIds: ['key_a', 'key_b', 'key_c'] }) })
-    expect((await getIntegration('ai_openai')).values.apiKey).toBe('sk-b')
-  })
-
-  it('o activeApiKeyId antigo não é reserva: sem selectedApiKeyIds, nenhuma chave está em uso', async () => {
-    start({ ai_openai: legacy('ai_openai', { apiKeys: [key('key_a', 'sk-a')], activeApiKeyId: 'key_a' }) })
+  it('chaveiro só com chaves em uso (rodízio de antes, sem principal): sem chave — a migração ai-key-ring-principal define a principal', async () => {
+    start({ ai_openai: legacy('ai_openai', { apiKeys: [key('key_a', 'sk-a')], selectedApiKeyIds: ['key_a'] }) })
     expect((await getIntegration('ai_openai')).values.apiKey).toBeUndefined()
   })
 
-  it('chaveiro vazio cai no .env legado', async () => {
+  it('chaveiro vazio não cai no .env (a migração ai-env-keys-to-key-ring leva a chave do ambiente ao chaveiro)', async () => {
     start({ ai_openai: legacy('ai_openai') }, { OPENAI_API_KEY: 'sk-env' })
     const resolved = await getIntegration('ai_openai')
-    expect(resolved.values.apiKey).toBe('sk-env')
-    expect(resolved.secretSources.apiKey).toBe('env')
-  })
-
-  it('com chaves cadastradas mas nenhuma em uso, o provedor fica sem chave (o .env não substitui)', async () => {
-    start({ ai_openai: legacy('ai_openai', { apiKeys: [key('key_a', 'sk-a')], selectedApiKeyIds: [] }) }, { OPENAI_API_KEY: 'sk-env' })
-    const resolved = await getIntegration('ai_openai')
     expect(resolved.values.apiKey).toBeUndefined()
-    expect(resolved.secretSources.apiKey).toBe('none')
   })
 
-  it('chave em uso ilegível fica como erro de segredo, sem valor', async () => {
-    start({ ai_openai: legacy('ai_openai', { apiKeys: [{ ...key('key_a', 'x'), secret: { iv: 'a', tag: 'b', ct: 'c', v: 1 } }], selectedApiKeyIds: ['key_a'] }) })
+  it('principal ilegível fica como erro de segredo, sem valor', async () => {
+    start({ ai_openai: legacy('ai_openai', { apiKeys: [{ ...key('key_a', 'x'), secret: { iv: 'a', tag: 'b', ct: 'c', v: 1 } }], activeApiKeyId: 'key_a', selectedApiKeyIds: ['key_a'] }) })
     const resolved = await getIntegration('ai_openai')
     expect(resolved.values.apiKey).toBeUndefined()
     expect(resolved.secretErrors).toContain('apiKey')
   })
 
-  it('mudar as chaves em uso muda a versão, mesmo com o mesmo primeiro segredo', async () => {
+  it('trocar a principal muda a versão', async () => {
     const keys = [key('key_a', 'sk-a', new Date('2026-01-01')), key('key_b', 'sk-b', new Date('2026-02-01'))]
-    start({ ai_openai: legacy('ai_openai', { apiKeys: keys, selectedApiKeyIds: ['key_a'] }) })
+    start({ ai_openai: legacy('ai_openai', { apiKeys: keys, activeApiKeyId: 'key_a', selectedApiKeyIds: ['key_a', 'key_b'] }) })
     const first = (await getIntegration('ai_openai')).version
-    runtime.setConfigs({ ai_openai: legacy('ai_openai', { apiKeys: keys, selectedApiKeyIds: ['key_a', 'key_b'] }) })
+    runtime.setConfigs({ ai_openai: legacy('ai_openai', { apiKeys: keys, activeApiKeyId: 'key_b', selectedApiKeyIds: ['key_a', 'key_b'] }) })
     expect((await getIntegration('ai_openai')).version).not.toBe(first)
   })
 })

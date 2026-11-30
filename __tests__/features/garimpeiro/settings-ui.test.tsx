@@ -211,7 +211,7 @@ describe('Interruptor da empresa', () => {
   it('global desligado: aviso com link para a IA para quem administra', () => {
     render(<GarimpeiroToggleCard data={settings({ global: false })} canConfigure onGoTo={vi.fn()} />)
     expect(screen.getByText(/desligado em Integrações/)).toBeTruthy()
-    fireEvent.click(screen.getByText('Ir para Inteligência artificial'))
+    fireEvent.click(screen.getByText('Ir para Agentes'))
     expect(mocks.push).toHaveBeenCalledWith(expect.stringContaining('/agente-garimpeiro/configuracao'))
   })
 })

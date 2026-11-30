@@ -5,10 +5,11 @@ import { AI_API_KEY_PROVIDER_IDS, isAiApiKeyProviderId } from '@/features/ai/api
 import { AI_PROVIDER_IDS } from '@/lib/ai/providers'
 
 describe('provedores com chaveiro', () => {
-  it('são exatamente a lista padrão (sem lista paralela)', () => {
-    expect([...AI_API_KEY_PROVIDER_IDS]).toEqual([...AI_PROVIDER_IDS])
-    for (const id of AI_PROVIDER_IDS) expect(isAiApiKeyProviderId(id)).toBe(true)
+  it('ZC-75: são os provedores por API key do módulo /ia e os customizados; o OpenCode de sessão fica fora', () => {
+    for (const id of AI_PROVIDER_IDS.filter((id) => id !== 'opencode')) expect(isAiApiKeyProviderId(id), id).toBe(true)
+    expect([...AI_API_KEY_PROVIDER_IDS].sort()).toEqual(AI_PROVIDER_IDS.filter((id) => id !== 'opencode').sort())
     expect(isAiApiKeyProviderId('opencode')).toBe(false)
+    expect(isAiApiKeyProviderId('custom-meu-llm')).toBe(true)
   })
 })
 

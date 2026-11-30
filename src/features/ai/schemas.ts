@@ -68,16 +68,28 @@ import {
  * principal falha no provedor, o 1º item é tentado; se falhar, o 2º, e assim até a lista acabar.
  * Nasce vazia. Cada item adicionado na tela nasce vazio e exige provedor e modelo.
  */
-export function fallbackItemSchema<const P extends readonly [string, ...string[]]>(providers: P) {
+/**
+ * Provedor customizado (OpenAI compatible) criado em "Provedores de IA" (`custom-<slug>`, ZC-75): aceito nos seletores
+ * de provedor de texto. Removido depois, o valor salvo continua e a tela mostra "Provedor removido".
+ */
+export const customAiProviderSchema = z.templateLiteral(["custom-", z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/)])
+
+/** Provedores fixos da lista e, nos de texto, os customizados. */
+function providerSchema<const P extends readonly [string, ...string[]]>(providers: P, error: string, acceptsCustom: boolean) {
+    return acceptsCustom ? z.union([z.enum(providers), customAiProviderSchema], { error }) : z.enum(providers, { error })
+}
+
+/** `custom`: a lista aceita também os provedores customizados (seletores de texto; o JEV e a transcrição, não). */
+export function fallbackItemSchema<const P extends readonly [string, ...string[]]>(providers: P, custom = false) {
     return z.object({
-        provider: z.enum(providers, { error: "Escolha o provedor de reserva" }).nullable(),
+        provider: providerSchema(providers, "Escolha o provedor de reserva", custom).nullable(),
         model: z.string().trim().max(200).nullable(),
         variant: z.string().trim().max(50).nullable(),
     })
 }
 
-export function fallbackListSchema<const P extends readonly [string, ...string[]]>(providers: P) {
-    return z.array(fallbackItemSchema(providers))
+export function fallbackListSchema<const P extends readonly [string, ...string[]]>(providers: P, custom = false) {
+    return z.array(fallbackItemSchema(providers, custom))
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value)
@@ -110,7 +122,7 @@ export type AiFallbackItem = { provider: AiProviderId | null; model: string | nu
 /** Campos comuns de um uso de IA: provedor (só os que geram texto), modelo, amostragem e fallback. */
 const modelFields = {
     enabled: z.boolean(),
-    provider: z.enum(AI_TEXT_PROVIDER_IDS, { error: "Escolha um provedor que gere texto" }).nullable(),
+    provider: providerSchema(AI_TEXT_PROVIDER_IDS, "Escolha um provedor que gere texto", true).nullable(),
     model: z.string().trim().max(200).nullable(),
     variant: z.string().trim().max(50).nullable(),
     temperature: z.number({ error: "Informe um número" }).min(0, "Mínimo 0").max(AI_TEMPERATURE_MAX, `Máximo ${AI_TEMPERATURE_MAX}`).nullable(),
@@ -121,7 +133,7 @@ const modelFields = {
         .max(AI_MAX_OUTPUT_TOKENS_MAX, "Máximo 65.536")
         .nullable(),
     instructions: z.string().trim().min(1, "Informe as instruções").max(AI_INSTRUCTIONS_MAX, "Até 8.000 caracteres"),
-    fallbacks: fallbackListSchema(AI_TEXT_PROVIDER_IDS),
+    fallbacks: fallbackListSchema(AI_TEXT_PROVIDER_IDS, true),
 }
 
 function requireModelWhenEnabled(value: { enabled: boolean; provider: string | null; model: string | null }, ctx: z.RefinementCtx) {
@@ -180,7 +192,7 @@ export const DEFAULT_JEV_DECISION: JevDecisionSettings = { enabled: false, model
 export const robotCheckSchema = z
     .object({
         fonte: z.enum(ROBOT_CHECK_SOURCES),
-        provider: z.enum(AI_TEXT_PROVIDER_IDS, { error: "Escolha um provedor que gere texto" }).nullable(),
+        provider: providerSchema(AI_TEXT_PROVIDER_IDS, "Escolha um provedor que gere texto", true).nullable(),
         model: z.string().trim().max(200).nullable(),
         variant: z.string().trim().max(50).nullable(),
         instructions: z.string().trim().min(1, "Informe a instrução").max(ROBOT_INSTRUCTIONS_MAX, "Até 2.000 caracteres"),
@@ -238,7 +250,7 @@ export const DEFAULT_SALES_AGENT_FEATURE: SalesAgentFeatureSettings = {
 
 /** Modelo do subagente de título do Agente Assistente (`provider: null` = usa o principal). */
 export const assistantTitleModelSchema = z.object({
-    provider: z.enum(AI_TEXT_PROVIDER_IDS, { error: "Escolha um provedor que gere texto" }).nullable(),
+    provider: providerSchema(AI_TEXT_PROVIDER_IDS, "Escolha um provedor que gere texto", true).nullable(),
     model: z.string().trim().max(200).nullable(),
     variant: z.string().trim().max(50).nullable(),
 })
@@ -391,8 +403,8 @@ export const DEFAULT_CLASSIFICADOR_WEIGHTS_FEATURE = classificadorTextDefaults(D
 export const classificadorAffinitiesFeatureSchema = z
     .object({
         ...modelFields,
-        provider: z.enum(AI_PROVIDER_IDS, { error: "Escolha um provedor" }).nullable(),
-        fallbacks: fallbackListSchema(AI_PROVIDER_IDS),
+        provider: providerSchema(AI_PROVIDER_IDS, "Escolha um provedor", true).nullable(),
+        fallbacks: fallbackListSchema(AI_PROVIDER_IDS, true),
     })
     .superRefine((value, ctx) => {
         requireModelWhenEnabled(value, ctx)

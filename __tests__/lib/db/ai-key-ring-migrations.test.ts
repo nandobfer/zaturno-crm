@@ -47,6 +47,7 @@ vi.mock('@/lib/db/models/AuditLog', () => ({ AuditLog: { create: vi.fn(async (do
 
 import { migrateAiProviderApiKeys, MIGRATED_API_KEY_NAME } from '@/lib/db/migrations/ai-provider-api-keys'
 import { migrateAiProviderSelectedApiKeys } from '@/lib/db/migrations/ai-provider-selected-api-keys'
+import { principalOf } from '@/lib/db/migrations/ai-key-ring-principal'
 import { selectedApiKeysOf } from '@/lib/integrations/config'
 import type { StoredIntegration } from '@/lib/integrations/store'
 import { moveAiFeaturesOffOpencode, removeOpencodeServerIntegration } from '@/lib/db/migrations/ai-opencode-to-go'
@@ -88,13 +89,15 @@ describe('migração ai-provider-selected-api-keys', () => {
   const at = new Date('2026-01-01')
   const stored = (id: string) => ({ id, name: id, secret: box, createdAt: at, updatedAt: at })
 
-  it('a chave em uso única vira a lista em uso e o campo antigo sai; a primeira leitura já vê a chave em uso', async () => {
+  it('a chave em uso única vira a lista em uso e o campo antigo sai; a principal (ZC-75) volta a ser ela', async () => {
     state.integrations.set('ai_openai', { integrationId: 'ai_openai', apiKeys: [stored('key_aaaaaaaaaaaaaaaaaa'), stored('key_bbbbbbbbbbbbbbbbbb')], activeApiKeyId: 'key_bbbbbbbbbbbbbbbbbb' })
     expect(await migrateAiProviderSelectedApiKeys()).toBe(1)
     const doc = state.integrations.get('ai_openai')!
     expect(doc.selectedApiKeyIds).toEqual(['key_bbbbbbbbbbbbbbbbbb'])
     expect('activeApiKeyId' in doc).toBe(false)
-    expect(selectedApiKeysOf(doc as unknown as StoredIntegration).map((key) => key.id)).toEqual(['key_bbbbbbbbbbbbbbbbbb'])
+    // Sem principal o módulo /ia não vê chave alguma; a migração seguinte (ai-key-ring-principal) escolhe a em uso.
+    expect(selectedApiKeysOf(doc as unknown as StoredIntegration)).toEqual([])
+    expect(principalOf(doc as never)).toBe('key_bbbbbbbbbbbbbbbbbb')
   })
 
   it('activeApiKeyId inexistente vira lista vazia; é idempotente e não toca documento sem chaveiro ou já migrado', async () => {

@@ -10,6 +10,10 @@ import { createTestRuntime } from '@nandobfer/integracoes/testing'
 import { cronsServer } from '@nandobfer/integracoes/crons/server'
 import { DEFAULT_CRON_JOBS, HEALTH_CHECK_JOB_ID, INTEGRATIONS, type CronJobConfig } from '@/lib/integrations/catalog'
 import { getIntegrationConfig } from '@/lib/integrations/config'
+import { AI_CRON_JOBS } from '@nandobfer/integracoes/ia'
+
+/** ZC-75: as rotinas do custo e das assinaturas de IA são declaradas por "Provedores de IA" (módulo /ia) e entram depois das do CRM. */
+const ALL_JOBS = [...DEFAULT_CRON_JOBS, ...AI_CRON_JOBS.map((declaration) => declaration.job)]
 
 /** Rotinas dos Crons lidas pela central (ZC-71), com a lista salva no documento antigo. */
 async function withBuiltInJobs(saved: CronJobConfig[] | undefined): Promise<CronJobConfig[]> {
@@ -19,7 +23,8 @@ async function withBuiltInJobs(saved: CronJobConfig[] | undefined): Promise<Cron
 
 describe('rotinas internas nos Crons salvos', () => {
   it('sem lista salva, usa as rotinas padrão', async () => {
-    expect(await withBuiltInJobs(undefined)).toEqual(DEFAULT_CRON_JOBS)
+    expect(await withBuiltInJobs(undefined)).toEqual(ALL_JOBS)
+    expect(DEFAULT_CRON_JOBS.some((job) => AI_CRON_JOBS.some((declaration) => declaration.job.id === job.id))).toBe(false)
   })
 
   it('rotina interna salva que o código não tem mais sai da lista; as HTTP ficam', async () => {
@@ -38,7 +43,7 @@ describe('rotinas internas nos Crons salvos', () => {
     ]
     const jobs = await withBuiltInJobs(saved)
     expect(jobs.slice(0, 2)).toEqual(saved)
-    expect(jobs.map((job) => job.id)).toEqual([HEALTH_CHECK_JOB_ID, 'minha', ...DEFAULT_CRON_JOBS.filter((job) => job.id !== HEALTH_CHECK_JOB_ID).map((job) => job.id)])
+    expect(jobs.map((job) => job.id)).toEqual([HEALTH_CHECK_JOB_ID, 'minha', ...ALL_JOBS.filter((job) => job.id !== HEALTH_CHECK_JOB_ID).map((job) => job.id)])
     const byId = new Map(jobs.map((job) => [job.id, job]))
     // A virada de preço só avisa as telas: nasce ligada, à meia-noite.
     expect(byId.get('precos-virada-vigencia')).toMatchObject({ kind: 'internal', enabled: true, schedule: { type: 'daily', time: '00:00' } })
@@ -60,8 +65,10 @@ describe('rotinas internas nos Crons salvos', () => {
     // Base de conhecimento do Agente Vendedor (issue #285): leitura a cada minuto e limpeza diária às 04:00, ligadas.
     expect(byId.get('agente-vendedor-leitura-documentos')).toMatchObject({ kind: 'internal', enabled: true, schedule: { type: 'interval', minutes: 1 } })
     expect(byId.get('agente-vendedor-limpeza-base')).toMatchObject({ kind: 'internal', enabled: true, schedule: { type: 'daily', time: '04:00' } })
-    // Custos de IA (ZC-63): PTAX a cada 3 h e uso diário das assinaturas a cada 30 min, ligadas.
+    // Custos de IA (ZC-63; desde a ZC-75 do módulo /ia, com os mesmos ids): PTAX a cada 3 h e uso diário das assinaturas
+    // a cada 30 min, ligadas; e a cota do OpenCode Go e do Command Code a cada 5 min (D9).
     expect(byId.get('fx-ptax-daily')).toMatchObject({ kind: 'internal', enabled: true, schedule: { type: 'interval', minutes: 180 } })
     expect(byId.get('ai-subscription-days')).toMatchObject({ kind: 'internal', enabled: true, schedule: { type: 'interval', minutes: 30 } })
+    expect(jobs.filter((job) => job.kind === 'internal' && 'minutes' in job.schedule && job.schedule.minutes === 5 && /OpenCode Go|Command Code/.test(job.label))).toHaveLength(2)
   })
 })

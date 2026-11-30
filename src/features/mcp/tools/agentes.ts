@@ -387,7 +387,7 @@ const aiCostsTools: McpToolDef[] = [
         name: "ia_custos_por_agente",
         title: "Custos de IA por agente",
         description:
-            "Custo de tabela (quanto as chamadas de IA custariam pagas por uso), custo efetivo (pelo plano de cobrança de cada chave) e economia, em US$ e R$, por agente (Atendente, Assistente, Garimpeiro, Classificador, Resumo, Transcrição), por dia e por provedor, modelo, chave/plano e empresa, com filtro opcional por empresa. Valores `null` são desconhecidos (nunca zero); `partial` indica totais parciais. Vale para todas as empresas. Tela: /administracao/integracoes/ai/custos.",
+            "Custo de tabela (quanto as chamadas de IA custariam pagas por uso), custo efetivo (pelo plano de cobrança de cada chave) e economia, em US$ e R$, por agente (Atendente, Assistente, Garimpeiro, Classificador, Resumo, Transcrição), por dia e por provedor, modelo, chave/plano e empresa, com filtro opcional por empresa. Valores `null` são desconhecidos (nunca zero); `partial` indica totais parciais. Vale para todas as empresas. Tela: /administracao/integracoes/ia/custos.",
         dominio: "configuracoes",
         risco: "read",
         permissoes: ["integrations.ai.view"],

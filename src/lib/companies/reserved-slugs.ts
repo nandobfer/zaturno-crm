@@ -44,6 +44,9 @@ export const RESERVED_SLUGS = [
     "entrada",
     "view-as",
     "ai",
+    // Cota das assinaturas de IA nas abas Consumo de "Provedores de IA" (`/api/opencode/**`, `/api/command-code/**`; ZC-75).
+    "opencode",
+    "command-code",
     "storage",
     "access",
     // Rotas do Auth.js e o autocadastro (`/api/auth/**`).

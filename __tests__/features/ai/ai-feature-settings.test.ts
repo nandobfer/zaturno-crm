@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   updateOne: vi.fn(async () => ({})),
   recordAudit: vi.fn(async () => undefined),
   publish: vi.fn(async () => undefined),
+  trigger: vi.fn(async () => undefined),
   exaConfigured: false,
 }))
 
@@ -15,6 +16,8 @@ vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/lib/pusher/channels', () => ({ integrationChannel: (id: string) => `private-integration-${id}`, publishToChannels: mocks.publish }))
+// ZC-75: o aviso da gravação sai pelo evento de app do módulo /ia (runtime da central → Pusher, nos canais das duas integrações de IA).
+vi.mock('@/lib/pusher/server', () => ({ pusher: { trigger: mocks.trigger }, isPusherServerConfigured: () => true }))
 vi.mock('@/lib/ai/catalog', () => ({ isAiProviderConfigured: vi.fn(async (id: string) => (id === 'jev' ? mocks.jevConfigured : true)) }))
 vi.mock('@/lib/db/models/AiFeatureSettings', () => ({ AiFeatureSettings: { findOne: (query: { feature: string }) => ({ lean: async () => mocks.docs[query.feature] ?? mocks.doc }), updateOne: mocks.updateOne } }))
 // O catálogo do assistente carrega todo o MCP no import dinâmico; aqui o foco é o evento de aparência (o
@@ -210,7 +213,8 @@ describe('uso "Transcrição de áudio"', () => {
   it('grava auditado e avisa a tela em tempo real', async () => {
     await saveAiFeature('transcription', { enabled: true, provider: 'gemini', model: 'gemini-3.5-transcribe', modo: 'dedicado', fallbacks: [], timeoutSeconds: 60 }, actor)
     expect(mocks.updateOne).toHaveBeenCalledWith({ feature: 'transcription' }, expect.anything(), { upsert: true })
-    expect(mocks.publish).toHaveBeenCalledWith(['private-integration-ai'], 'ai-feature-updated', { feature: 'transcription' })
+    expect(mocks.trigger).toHaveBeenCalledWith(['private-integration-ai_providers', 'private-integration-ai'], 'ai-feature-updated', { feature: 'transcription' })
+    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'FeatureIA', entidadeId: 'transcription' }))
   })
 })
 
@@ -276,6 +280,6 @@ describe('avatar das respostas do Agente Assistente (ZC-32)', () => {
     mocks.publish.mockClear()
     await saveAiFeature('assistant', { ...DEFAULT_ASSISTANT_FEATURE, avatar: { ...DEFAULT_ASSISTANT_AVATAR, size: 36 } }, actor)
     expect(mocks.publish).not.toHaveBeenCalledWith(['private-assistant'], 'assistant-appearance-updated', {})
-    expect(mocks.publish).toHaveBeenCalledWith(['private-integration-ai'], 'ai-feature-updated', { feature: 'assistant' })
+    expect(mocks.trigger).toHaveBeenCalledWith(['private-integration-ai_providers', 'private-integration-ai'], 'ai-feature-updated', { feature: 'assistant' })
   })
 })

@@ -82,9 +82,9 @@ export const KNOWLEDGE_MESSAGES = {
     tooMuchText: "O documento tem mais de 200 páginas de texto. Divida o arquivo e envie as partes.",
     emptyFile: "O arquivo enviado está vazio. Envie o documento de novo.",
     uploadMissing: "O arquivo não chegou ao armazenamento. Envie de novo.",
-    aiUnavailable: "A leitura de documentos está indisponível. Configure o uso \"Leitura de documentos\" em Integrações › Inteligência artificial.",
+    aiUnavailable: "A leitura de documentos está indisponível. Configure o uso \"Leitura de documentos\" em Integrações › Agentes.",
     /** A IA falhou nas três tentativas de um lote ou de uma análise (limite, tempo, credencial): o motivo vem do provedor. */
-    aiFailed: (motivo: string) => `A IA não conseguiu ler o documento. Motivo: ${motivo.replace(/\.$/, "")}. Confira o uso "Leitura de documentos" em Integrações › Inteligência artificial e clique em Tentar novamente.`,
+    aiFailed: (motivo: string) => `A IA não conseguiu ler o documento. Motivo: ${motivo.replace(/\.$/, "")}. Confira o uso "Leitura de documentos" em Integrações › Agentes e clique em Tentar novamente.`,
     read: (nome: string, count: number) => `${nome} lido. ${count} ${count === 1 ? "sugestão" : "sugestões"} para revisar.`,
     deleteConfirm: (nome: string) => `Excluir o documento ${nome}? O agente deixa de consultá-lo. Fichas, famílias e atributos já aceitos continuam.`,
     productsRequired: "Para decidir famílias e atributos, é preciso gerenciar Configurações › Produtos.",

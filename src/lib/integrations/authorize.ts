@@ -4,7 +4,7 @@ import type { PermissionKey } from "@/lib/permissions/catalog"
 import { authErrorResponse, getAuthContext, isAuthorizationError, requireAnyPermission, type AuthContext } from "@/lib/auth/server"
 import { assertTermsAccepted } from "@/lib/auth/terms"
 import { assertCompanySetupDone } from "@/lib/auth/company-setup"
-import { INTEGRATION_VIEW_KEYS, type IntegrationDef } from "./catalog"
+import { getIntegrationDef, INTEGRATION_VIEW_KEYS, type IntegrationDef, type IntegrationPermissionKeys } from "./catalog"
 
 /**
  * Autorização da central de integrações do CRM (ZC-71), pelo Perfix. Ordem do CRM: autenticação → aceite dos termos e
@@ -16,18 +16,29 @@ import { INTEGRATION_VIEW_KEYS, type IntegrationDef } from "./catalog"
 /** Rodar uma rotina agora ("Executar agora"). */
 export const CRON_RUN_PERMISSION: PermissionKey = "integrations.crons.run"
 
+/**
+ * Chaves da integração. As filhas criadas em tempo de execução (provedores de IA customizados, `ai_custom_<slug>`,
+ * ZC-75) não declaram chaves: valem as da mãe ("Provedores de IA"). Sem chave alguma, ninguém pode.
+ */
+export function permissionsOf(def: { permissions?: Partial<IntegrationPermissionKeys> | null; parent?: string }): Partial<IntegrationPermissionKeys> | null {
+    if (def.permissions) return def.permissions
+    return (def.parent && getIntegrationDef(def.parent)?.permissions) || null
+}
+
 /** Chave do Perfix exigida pela ação na integração (`null`: ninguém pode). */
-export function permissionFor(action: IntegrationAction, def: Pick<IntegrationDef, "permissions">): PermissionKey | null {
+export function permissionFor(action: IntegrationAction, def: { permissions?: Partial<IntegrationPermissionKeys> | null; parent?: string }): PermissionKey | null {
+    const permissions = permissionsOf(def)
+    if (!permissions) return action === "run" ? CRON_RUN_PERMISSION : null
     switch (action) {
         case "view":
         case "test":
         case "logs":
-            return def.permissions.view
+            return permissions.view ?? null
         case "edit":
         case "reveal":
-            return def.permissions.edit
+            return permissions.edit ?? null
         case "explore":
-            return def.permissions.explore ?? null
+            return permissions.explore ?? null
         case "run":
             return CRON_RUN_PERMISSION
     }
@@ -35,7 +46,7 @@ export function permissionFor(action: IntegrationAction, def: Pick<IntegrationDe
 
 /** A pessoa pode fazer a ação na integração? */
 export function canOnIntegration(ctx: Pick<AuthContext, "can">, action: IntegrationAction, def: IntegrationDefinition): boolean {
-    const key = permissionFor(action, def as unknown as IntegrationDef)
+    const key = permissionFor(action, def as unknown as Pick<IntegrationDef, "permissions" | "parent">)
     return key !== null && ctx.can(key)
 }
 

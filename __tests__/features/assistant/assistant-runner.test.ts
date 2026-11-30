@@ -22,7 +22,7 @@ const mocks = vi.hoisted(() => ({
   usage: vi.fn(),
   costFields: vi.fn(async () => ({ listCost: { usd: 0.02, source: 'models.dev', price: null, estimated: false, missingReason: null }, tokenDetails: { noCache: 10, cacheRead: 0, cacheWrite: 0, output: 2, reasoning: null }, billing: null })),
   fallbacks: [] as Array<{ provider: string; model: string; variant: null }>,
-  readCost: null as null | ((result: { steps?: readonly unknown[] }) => number | null),
+  takeStepCost: null as null | ((providerMetadata: unknown) => { costUsd: number | null; billing: null } | null),
   extraTools: [] as Array<{ name: string; modelInput: unknown }>,
   brokenSchema: null as unknown,
   logError: vi.fn(),
@@ -75,7 +75,7 @@ vi.mock('@/lib/auth/server', async () => {
 })
 vi.mock('@/lib/ai/usage', () => ({ recordAiUsage: mocks.usage }))
 vi.mock('@/lib/ai/pricing/record', () => ({ callCostFields: mocks.costFields }))
-vi.mock('@/lib/ai/provider-clients', () => ({ prepareLanguageModel: async (_provider: string, model: string) => ({ model, providerOptions: {}, reasoning: null, apiKeyId: null, ...(mocks.readCost ? { readCost: mocks.readCost } : {}), dispose: async () => undefined }) }))
+vi.mock('@/lib/ai/model', () => ({ prepareLanguageModel: async (_provider: string, model: string) => ({ model, providerOptions: {}, reasoning: null, apiKeyId: null, takeStepCost: (metadata: unknown) => mocks.takeStepCost?.(metadata) ?? null, dispose: async () => undefined }) }))
 vi.mock('@/features/ai/server/settings', () => ({
   loadAiFeature: async () => ({ settings: { enabled: true, provider: 'openai', model: 'principal', variant: null, temperature: null, maxOutputTokens: null, instructions: 'x', displayName: 'Agente Titania', fallbacks: mocks.fallbacks, disabledTools: [], confirmationOverrides: {}, title: { provider: null, model: null, variant: null }, titleInstructions: 'x' } }),
   availabilityOf: async () => ({ available: true, reason: null }),
@@ -150,7 +150,7 @@ beforeEach(() => {
   mocks.created = []
   mocks.sessionUpdates = []
   mocks.fallbacks = []
-  mocks.readCost = null
+  mocks.takeStepCost = null
   mocks.extraTools = []
   mocks.brokenSchema = null
   mocks.screenTool = false
@@ -234,7 +234,7 @@ describe('turno do Agente Assistente', () => {
   })
 
   it('custo real informado pelo provedor (Vercel AI Gateway) vai para o registro de consumo', async () => {
-    mocks.readCost = (result) => (result.steps?.length ? 0.0123 : null)
+    mocks.takeStepCost = () => ({ costUsd: 0.0123, billing: null })
     mocks.script = async function* () {
       yield { type: 'text-delta', text: 'Ok' }
       yield { type: 'finish', totalUsage: {} }

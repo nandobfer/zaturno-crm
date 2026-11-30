@@ -23,7 +23,7 @@ import { LANDING_PATH, LANDING_TABS } from "@/features/integrations/components/l
 import { CLASSIFICADOR_FEATURE_COPY } from "@/features/ai/constants"
 import { GARIMPEIRO_GLOBAL_TAB_LABELS, GARIMPEIRO_GLOBAL_TABS } from "@/features/garimpeiro/constants"
 import { AI_PROVIDERS } from "@/lib/ai/providers"
-import { INTEGRATIONS_BASE_PATH } from "@/lib/integrations/catalog"
+import { INTEGRATIONS_BASE_PATH, integrationPath, type IntegrationId } from "@/lib/integrations/catalog"
 import type { GuideRouteDef } from "./routes"
 
 /**
@@ -70,7 +70,8 @@ const companyScreen = (path: string, titulo: string, abas: readonly ScreenTab[])
  */
 const integrationScreen = (id: string, nome: string, abas: readonly ScreenTab[]): TabRouteGroup => ({
     pagina: `${INTEGRATIONS_BASE_PATH}/{id}/{aba}`,
-    base: `${INTEGRATIONS_BASE_PATH}/${id}`,
+    // Caminho da integração (o próprio da biblioteca quando houver: "Agentes" em `ia`, provedores em `provedores-ia/<slug>`).
+    base: integrationPath(id as IntegrationId),
     reserva: `${INTEGRATIONS_BASE_PATH}/{id}`,
     titulo: nome,
     escopo: "global",
@@ -80,7 +81,7 @@ const integrationScreen = (id: string, nome: string, abas: readonly ScreenTab[])
 const ASSISTANT_SECTION_LABELS: Record<(typeof ASSISTANT_SECTIONS)[number], string> = { geral: "Geral", ferramentas: "Ferramentas", mcps: "MCPs", skills: "Skills", memorias: "Memórias" }
 
 const INTEGRATION_TAB_ROUTES: readonly TabRouteGroup[] = [
-    integrationScreen("ai", "Inteligência artificial", AI_TABS.map((id) => ({ id, label: AI_TAB_LABELS[id] }))),
+    integrationScreen("ai", "Agentes", AI_TABS.map((id) => ({ id, label: AI_TAB_LABELS[id] }))),
     ...AI_PROVIDERS.map((provider) => integrationScreen(provider.integrationId, provider.name, AI_PROVIDER_TABS.map((id) => ({ id, label: AI_PROVIDER_TAB_LABELS[id] })))),
     integrationScreen("storage_s3", "Storage S3", STORAGE_TABS),
     integrationScreen("engramind", "Engramind", ENGRAMIND_TABS),
@@ -90,7 +91,7 @@ const INTEGRATION_TAB_ROUTES: readonly TabRouteGroup[] = [
     { pagina: `${INTEGRATIONS_BASE_PATH}/{id}/{aba}`, base: LANDING_PATH, reserva: `${INTEGRATIONS_BASE_PATH}/{id}`, titulo: "Landing Page", escopo: "global", abas: LANDING_TABS.map(({ value, label }) => ({ id: value, label })) },
 ]
 
-/** Abas dentro de uma aba de integração (`/administracao/integracoes/ai/assistente/<secao>`): seções e subagentes. */
+/** Abas dentro de uma aba de integração (`/administracao/integracoes/ia/assistente/<secao>`): seções e subagentes. */
 const nestedIntegrationScreen = (base: string, titulo: string, abas: readonly ScreenTab[]): TabRouteGroup => ({
     pagina: `${INTEGRATIONS_BASE_PATH}/{id}/{aba}/{secao}`,
     base,
@@ -101,9 +102,9 @@ const nestedIntegrationScreen = (base: string, titulo: string, abas: readonly Sc
 })
 
 const NESTED_INTEGRATION_TAB_ROUTES: readonly TabRouteGroup[] = [
-    nestedIntegrationScreen(ASSISTANT_PATH, "Inteligência artificial › Agente Assistente", ASSISTANT_SECTIONS.map((id) => ({ id, label: ASSISTANT_SECTION_LABELS[id] }))),
-    nestedIntegrationScreen(`${AI_PATH}/agente-classificador`, "Inteligência artificial › Agente Classificador", CLASSIFICADOR_AI_FEATURES.map((id) => ({ id, label: CLASSIFICADOR_FEATURE_COPY[id].label }))),
-    nestedIntegrationScreen(`${AI_PATH}/agente-garimpeiro`, "Inteligência artificial › Agente Garimpeiro", GARIMPEIRO_GLOBAL_TABS.map((id) => ({ id, label: GARIMPEIRO_GLOBAL_TAB_LABELS[id] }))),
+    nestedIntegrationScreen(ASSISTANT_PATH, "Agentes › Agente Assistente", ASSISTANT_SECTIONS.map((id) => ({ id, label: ASSISTANT_SECTION_LABELS[id] }))),
+    nestedIntegrationScreen(`${AI_PATH}/agente-classificador`, "Agentes › Agente Classificador", CLASSIFICADOR_AI_FEATURES.map((id) => ({ id, label: CLASSIFICADOR_FEATURE_COPY[id].label }))),
+    nestedIntegrationScreen(`${AI_PATH}/agente-garimpeiro`, "Agentes › Agente Garimpeiro", GARIMPEIRO_GLOBAL_TABS.map((id) => ({ id, label: GARIMPEIRO_GLOBAL_TAB_LABELS[id] }))),
 ]
 
 /** Grupos das seções dentro de uma aba de integração (assistente e classificador), somados aos das integrações. */

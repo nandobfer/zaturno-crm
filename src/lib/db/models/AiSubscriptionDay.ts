@@ -34,5 +34,7 @@ const AiSubscriptionDaySchema = new Schema<IAiSubscriptionDay>(
 AiSubscriptionDaySchema.index({ provider: 1, account: 1, date: 1 }, { unique: true })
 AiSubscriptionDaySchema.index({ keyIds: 1, date: 1 })
 
-export const AiSubscriptionDay: Model<IAiSubscriptionDay> =
-    (models.AiSubscriptionDay as Model<IAiSubscriptionDay>) || model<IAiSubscriptionDay>("AiSubscriptionDay", AiSubscriptionDaySchema)
+/** Nome próprio (ZC-75): a biblioteca `/ia` registra um `AiSubscriptionDay` na mesma coleção; o dela usa este por injeção. */
+const MODEL_NAME = "ZaturnoAiSubscriptionDay"
+
+export const AiSubscriptionDay: Model<IAiSubscriptionDay> = (models[MODEL_NAME] as Model<IAiSubscriptionDay>) || model<IAiSubscriptionDay>(MODEL_NAME, AiSubscriptionDaySchema)

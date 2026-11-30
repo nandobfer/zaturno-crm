@@ -28,7 +28,7 @@ interface IntegrationTabsProps<T extends string> {
 }
 
 /**
- * Abas de uma página de integração (Inteligência artificial, provedores de IA, Storage S3) com troca
+ * Abas de uma página de integração (Agentes, provedores de IA, Storage S3) com troca
  * animada e confirmação de descarte quando a aba atual tem alterações não salvas.
  */
 export function IntegrationTabs<T extends string>({ tabs, active, onSelect, pendingTab, onConfirmDiscard, onCancelDiscard, label, idPrefix, children }: IntegrationTabsProps<T>) {

@@ -57,7 +57,7 @@ const summary = (patch: Record<string, unknown> = {}) => ({
 })
 const reply = (data: unknown) => ({ data: { success: true, data } })
 
-function renderPanel(path = '/administracao/integracoes/ai/custos') {
+function renderPanel(path = '/administracao/integracoes/ia/custos') {
   tabRouter.reset(path)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
@@ -107,7 +107,7 @@ describe('AiCostsPanel', () => {
 
   it('agente na URL já recorta a consulta', async () => {
     mocks.get.mockResolvedValue(reply(summary()))
-    renderPanel('/administracao/integracoes/ai/custos?agente=assistente')
+    renderPanel('/administracao/integracoes/ia/custos?agente=assistente')
     await waitFor(() => expect(mocks.get.mock.calls[0]![1].params.agent).toBe('assistente'))
   })
 
@@ -130,11 +130,11 @@ describe('AiCostsPanel', () => {
 
   it('empresa na URL já recorta a consulta; valor inválido é ignorado', async () => {
     mocks.get.mockResolvedValue(reply(summary()))
-    renderPanel('/administracao/integracoes/ai/custos?empresa=sem-empresa')
+    renderPanel('/administracao/integracoes/ia/custos?empresa=sem-empresa')
     await waitFor(() => expect(mocks.get.mock.calls[0]![1].params.company).toBe('none'))
     cleanup()
     mocks.get.mockClear()
-    renderPanel('/administracao/integracoes/ai/custos?empresa=xpto')
+    renderPanel('/administracao/integracoes/ia/custos?empresa=xpto')
     await waitFor(() => expect(mocks.get).toHaveBeenCalled())
     expect(mocks.get.mock.calls[0]![1].params).not.toHaveProperty('company')
   })

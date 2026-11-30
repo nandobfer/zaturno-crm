@@ -5,7 +5,7 @@ import { FieldError, Label } from "@/components/zaturno/field"
 import { Select } from "@/components/zaturno/select"
 import { OptionTabs } from "@/components/crm/option-tabs"
 import { transcriptionModesOf, type AiProviderId, type AiProviderStatusDto, type AiTranscriptionMode } from "@/lib/ai/providers"
-import { TRANSCRIPTION_MODE_HINTS } from "../constants"
+import { REMOVED_AI_PROVIDER_LABEL, TRANSCRIPTION_MODE_HINTS } from "../constants"
 import { useAiModels } from "../hooks/useAi"
 import { ModelPicker } from "./ModelPicker"
 
@@ -41,14 +41,20 @@ function providerReason(provider: AiProviderStatusDto, filter: ProviderFilter): 
     return null
 }
 
-/** Provedores da lista padrão (na ordem padrão) que o seletor mostra, com o motivo dos travados. */
-export function providerOptions(providers: readonly AiProviderStatusDto[], filter: ProviderFilter, readOnly = false) {
-    return providers
+/**
+ * Provedores que o seletor mostra (os fixos na ordem padrão e os customizados de "Provedores de IA"), com o motivo dos
+ * travados. Um provedor salvo que não existe mais (customizado excluído) aparece como "Provedor removido", travado,
+ * até alguém trocar (ZC-75).
+ */
+export function providerOptions(providers: readonly AiProviderStatusDto[], filter: ProviderFilter, readOnly = false, selected: string | null = null) {
+    const options = providers
         .filter((provider) => (filter.onlyJev ? provider.id === "jev" : provider.supportsTextGeneration || (filter.allowJev && provider.id === "jev")))
         .map((provider) => {
             const reason = providerReason(provider, filter)
             return { value: provider.id as string, label: provider.name, disabled: Boolean(reason) || readOnly, title: reason ? `${provider.name}: ${reason}` : undefined }
         })
+    if (selected && providers.length > 0 && !providers.some((provider) => provider.id === selected)) options.push({ value: selected, label: REMOVED_AI_PROVIDER_LABEL, disabled: true, title: `${REMOVED_AI_PROVIDER_LABEL}: escolha outro provedor` })
+    return options
 }
 
 interface ProviderModelFieldsProps extends ProviderFilter {
@@ -71,7 +77,7 @@ export function ProviderModelFields({ idPrefix, value, onChange, providers, erro
     const models = useAiModels(filter.transcription ? null : value.provider)
     const current = providers.find((item) => item.id === value.provider)
     const model = (models.data ?? []).find((item) => item.id === value.model)
-    const options = providerOptions(providers, filter, readOnly)
+    const options = providerOptions(providers, filter, readOnly, value.provider)
     const showVariant = !filter.transcription && Boolean(current?.variantLabel) && Boolean(model && model.variants.length > 0)
 
     return (

@@ -15,7 +15,7 @@ import { KEY_RING_INTEGRATION_IDS } from '@/lib/integrations/key-ring'
 
 describe('catálogo de integrações do CRM', () => {
   it('traz exatamente as integrações ativas do CRM (cópia do Smart Desk)', () => {
-    expect([...INTEGRATION_IDS]).toEqual(['auth', 'perfix', 'pusher', 'smtp', 'storage_s3', 'crm_api', 'crons', 'cep', 'ai', 'ai_gemini', 'ai_openai', 'ai_anthropic', 'ai_opencode_go', 'ai_deepseek', 'ai_command_code', 'ai_vercel_gateway', 'ai_jev', 'atendimento', 'engramind', 'tema', 'meta', 'evolution', 'planos', 'termos', 'landing', 'guides', 'pagamentos', 'exa', 'fx_ptax', 'models_dev'])
+    expect([...INTEGRATION_IDS]).toEqual(['auth', 'perfix', 'pusher', 'smtp', 'storage_s3', 'crm_api', 'crons', 'cep', 'ai_providers', 'ai', 'ai_opencode', 'ai_gemini', 'ai_anthropic', 'ai_openai', 'ai_deepseek', 'ai_opencode_go', 'ai_command_code', 'ai_jev', 'ai_vercel_gateway', 'atendimento', 'engramind', 'tema', 'meta', 'evolution', 'planos', 'termos', 'landing', 'guides', 'pagamentos', 'exa', 'fx_ptax', 'models_dev'])
   })
 
   it('Autenticação: Google (Client ID + secret, com fallback do .env) e duração da sessão do dndicas por padrão', () => {
@@ -74,22 +74,23 @@ describe('catálogo de integrações do CRM', () => {
     expect([def.permissions.view, def.permissions.edit, def.permissions.explore]).toEqual(['integrations.evolution.view', 'integrations.evolution.edit', undefined])
   })
 
-  it('os provedores de IA são integrações-filhas de "Inteligência artificial"', () => {
-    for (const id of ['ai_gemini', 'ai_openai', 'ai_anthropic', 'ai_opencode_go', 'ai_deepseek', 'ai_command_code', 'ai_vercel_gateway', 'ai_jev'] as const) expect(getIntegrationDef(id)?.parent).toBe('ai')
+  it('ZC-75: os provedores de IA são integrações-filhas de "Provedores de IA"; "Agentes" fica na lista principal', () => {
+    for (const id of ['ai_opencode', 'ai_gemini', 'ai_anthropic', 'ai_openai', 'ai_deepseek', 'ai_opencode_go', 'ai_command_code', 'ai_jev', 'ai_vercel_gateway'] as const) expect(getIntegrationDef(id)?.parent).toBe('ai_providers')
+    expect(getIntegrationDef('ai_providers')?.parent).toBeUndefined()
     expect(getIntegrationDef('ai')?.parent).toBeUndefined()
+    expect([getIntegrationDef('ai_providers').name, getIntegrationDef('ai').name]).toEqual(['Provedores de IA', 'Agentes'])
   })
 
-  it('as filhas de "Inteligência artificial" seguem a lista padrão e a API key de cada uma é do chaveiro', () => {
-    const children = INTEGRATIONS.filter((def) => def.parent === 'ai')
-    expect(children.map((def) => def.name)).toEqual(['Google', 'OpenAI', 'Anthropic', 'OpenCode Go', 'DeepSeek', 'Command Code', 'Vercel AI Gateway', 'JEV'])
-    for (const def of children) expect(def.secretFields.find((field) => field.key === 'apiKey')?.keyRing).toBe(true)
-    expect(KEY_RING_INTEGRATION_IDS).toEqual(['ai_gemini', 'ai_openai', 'ai_anthropic', 'ai_opencode_go', 'ai_deepseek', 'ai_command_code', 'ai_vercel_gateway', 'ai_jev'])
-    expect(getIntegrationDef('ai_command_code').secretFields).toEqual([expect.objectContaining({ key: 'apiKey', env: ['COMMAND_CODE_API_KEY', 'CMD_API_KEY'], required: true, keyRing: true })])
-    expect([getIntegrationDef('ai_command_code').permissions.view, getIntegrationDef('ai_command_code').permissions.edit]).toEqual(['integrations.ai.view', 'integrations.ai.edit'])
+  it('ZC-75: a API key de cada provedor por chave é do chaveiro (sem .env), com as permissões da IA de sempre', () => {
+    const children = INTEGRATIONS.filter((def) => def.parent === 'ai_providers')
+    expect(children.map((def) => def.name)).toEqual(['OpenCode', 'Gemini', 'Anthropic', 'OpenAI', 'DeepSeek', 'OpenCode Go', 'Command Code', 'JEV', 'Vercel AI Gateway'])
+    expect(KEY_RING_INTEGRATION_IDS).toEqual(['ai_gemini', 'ai_anthropic', 'ai_openai', 'ai_deepseek', 'ai_opencode_go', 'ai_command_code', 'ai_jev', 'ai_vercel_gateway'])
+    for (const id of KEY_RING_INTEGRATION_IDS) expect(getIntegrationDef(id).secretFields.find((field) => field.keyRing)?.env, id).toBeUndefined()
+    for (const def of [getIntegrationDef('ai_providers'), getIntegrationDef('ai'), ...children]) expect([def.permissions.view, def.permissions.edit, def.permissions.explore], def.id).toEqual(['integrations.ai.view', 'integrations.ai.edit', 'integrations.ai.explore'])
   })
 
-  it('na página de IA, "Provedores" é a primeira aba (e a padrão)', () => {
-    expect([...AI_TABS]).toEqual(['provedores', 'custos', 'agente-vendedor', 'agente-classificador', 'agente-garimpeiro', 'assistente', 'resumo', 'transcricao', 'leitura-documentos'])
+  it('ZC-75: na página "Agentes", o Agente Atendente é a primeira aba (e a padrão) e os custos ficam por último', () => {
+    expect([...AI_TABS]).toEqual(['agente-vendedor', 'agente-classificador', 'agente-garimpeiro', 'assistente', 'resumo', 'transcricao', 'leitura-documentos', 'custos'])
   })
 
   it('cada integração tem visualizar, editar e explorar no catálogo, exigindo a visualização (Tema, Evolution API, Planos, Termos, Landing Page, Guias, Pagamentos, Exa.ai e Perfix não têm API para explorar)', () => {
@@ -166,10 +167,10 @@ describe('catálogo de integrações do CRM', () => {
     expect(getIntegrationDef('crons').publicFields.find((field) => field.key === 'jobs')?.kind).toBe('cron-jobs')
   })
 
-  it('ZC-71 v3: as nove integrações dos módulos aparecem como "Biblioteca", com os ids, as chaves e as permissões do CRM', () => {
-    const modules = ['auth', 'perfix', 'exa', 'fx_ptax', 'models_dev', 'tema', 'termos', 'pagamentos', 'engramind'] as const
+  it('ZC-71 v3: as integrações dos módulos aparecem como "Biblioteca", com os ids, as chaves e as permissões do CRM', () => {
+    const modules = ['auth', 'perfix', 'exa', 'fx_ptax', 'models_dev', 'tema', 'termos', 'pagamentos', 'engramind', 'ai_providers', 'ai', 'ai_gemini', 'ai_jev'] as const
     for (const id of modules) expect(getIntegrationDef(id).source, id).toBe('library')
-    for (const id of ['ai', 'guides', 'landing', 'planos', 'meta', 'evolution', 'atendimento', 'cep', 'crm_api'] as const) expect(getIntegrationDef(id).source, id).not.toBe('library')
+    for (const id of ['guides', 'landing', 'planos', 'meta', 'evolution', 'atendimento', 'cep', 'crm_api'] as const) expect(getIntegrationDef(id).source, id).not.toBe('library')
     expect(getIntegrationDef('fx_ptax').permissions.view).toBe('integrations.ai.view')
     expect(getIntegrationDef('exa').secretFields.map((field) => field.key)).toEqual(['apiKey'])
     expect(getIntegrationDef('engramind').secretFields.map((field) => field.key)).toEqual(['appToken', 'webhookSecret', 'agentToken', 'assistantAgentToken', 'garimpeiroAgentToken'])

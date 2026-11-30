@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import { notFound, redirect } from "next/navigation"
 import { PAGE_TITLES } from "@/features/layout/page-titles"
 import { integrationsRegistry } from "@/features/integrations/registry/definitions"
+import { legacyProvidersRedirect } from "@/features/integrations/legacy-paths"
 import { IntegrationsCentralPage } from "@/features/integrations/components/IntegrationsCentralPage"
 
 export async function generateMetadata({ params }: { params: Promise<{ slug?: string[] }> }): Promise<Metadata> {
@@ -12,11 +13,14 @@ export async function generateMetadata({ params }: { params: Promise<{ slug?: st
 
 /**
  * Central de integrações inteira (`/administracao/integracoes`, `/administracao/integracoes/<id>/<aba>/<secao>`): o
- * registro resolve a página e os caminhos antigos (`ia` → `ai`). A aba e a seção ficam no caminho (ZC-27) e a
+ * registro resolve a página e os caminhos antigos (ZC-75: `ai` → `ia`, `ai/provedores` → `provedores-ia`, `ai_gemini` →
+ * `provedores-ia/gemini`). A aba e a seção ficam no caminho (ZC-27) e a
  * permissão é conferida pela API da central (sem ver a integração, a página genérica de não encontrado).
  */
-export default async function IntegracoesPage({ params }: { params: Promise<{ slug?: string[] }> }) {
+export default async function IntegracoesPage({ params, searchParams }: { params: Promise<{ slug?: string[] }>; searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
     const { slug = [] } = await params
+    const legacy = legacyProvidersRedirect(slug, (await searchParams) ?? {})
+    if (legacy) redirect(legacy)
     const match = integrationsRegistry.match(slug)
     if (match?.kind === "redirect") redirect(match.to)
     if (!match) notFound()

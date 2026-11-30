@@ -11,7 +11,7 @@ import type { AssistantMcpServerDto, AssistantMcpServerInput } from "../mcp"
 import type { AssistantSkillDto, AssistantSkillInput } from "../skills"
 import type { AssistantToolMetaDto } from "../tool-tree"
 
-/** Dados da aba do assistente em Integrações › Inteligência artificial: ferramentas, MCPs externos e skills. */
+/** Dados da aba do assistente em Integrações › Agentes: ferramentas, MCPs externos e skills. */
 
 export const assistantSettingsKeys = {
     tools: ["assistant-settings", "tools"] as const,

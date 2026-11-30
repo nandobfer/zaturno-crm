@@ -1,23 +1,28 @@
 import { debugFetch, integrationDebug } from "@/lib/integrations/debug"
 import { loggerFor } from "@/lib/logger"
-import { fetchWithKeyFailover, type AiProviderKey } from "./api-keys"
-import { AiInvalidResponseError, AiProviderError, describeAiError } from "./errors"
+import { fetchWithKeyFailover, type AiProviderKey } from "@nandobfer/integracoes/modules/integrations/ia/ai/api-keys"
+import { JEV_API_URL } from "@nandobfer/integracoes/modules/integrations/ia/ai/jev"
+import { AiInvalidResponseError, AiProviderError, describeAiError, keysExhaustedFrom } from "./errors"
 import { classifyAiFailure, runWithAiFallback } from "./fallback"
 import type { JevAnswer, JevQuestion } from "./jev-decisions"
-import { keysExhaustedFrom } from "./key-rotation"
-import type { AiModelDto } from "./providers"
 import { callCostFields } from "./pricing/record"
+import { iaReady } from "./runtime"
 import { recordAiUsage } from "./usage"
 
 /**
- * JEV (TypeSafe) — SOMENTE servidor. Cópia adaptada do my-tasks.
+ * JEV (TypeSafe) — SOMENTE servidor.
  *
  * O JEV é um modelo "System One" de **decisão estruturada**: `POST /v1/systemone` recebe um estado
  * (`state`) e perguntas tipadas (`questions`) e devolve respostas estruturadas (`answers`), sem
  * gerar texto. Cada requisição registra o consumo em `ai_usage_logs` (sem conteúdo).
+ *
+ * As chaves (rodízio e troca em falha), a URL e a lista de modelos são do módulo `/ia` da biblioteca (ZC-75). A
+ * chamada fica no CRM: o consumo de cada decisão é gravado com a empresa e o custo de tabela, a reserva de modelos e
+ * a nova tentativa no limite seguem a regra do CRM (`askJevSystemOne` da biblioteca não grava a empresa).
  */
 
-export const JEV_API_URL = "https://api.typesafe.ai/v1"
+export { JEV_API_URL }
+export { listJevModels } from "@nandobfer/integracoes/modules/integrations/ia/ai/jev"
 
 async function jevFetch(path: string, init: Pick<RequestInit, "method" | "headers" | "body" | "signal">): Promise<Response> {
     try {
@@ -26,17 +31,6 @@ async function jevFetch(path: string, init: Pick<RequestInit, "method" | "header
         if (error instanceof Error && /abort|timeout/i.test(`${error.name} ${error.message}`)) throw new AiProviderError("O JEV não respondeu a tempo")
         throw new AiProviderError(`Não foi possível conectar ao JEV: ${error instanceof Error ? error.message : String(error)}`)
     }
-}
-
-/** Modelos e aliases aceitos no campo `model` (`jev-latest`, `jev-preview`…). `key` confere só aquela chave; sem ele, rodízio. */
-export async function listJevModels(signal?: AbortSignal, key?: AiProviderKey): Promise<AiModelDto[]> {
-    const { response: res } = await fetchWithKeyFailover("jev", (attempt) => jevFetch("/models", { headers: { Authorization: `Bearer ${attempt.apiKey}`, Accept: "application/json" }, signal }), {
-        keys: key ? [key] : undefined,
-    })
-    if (res.status === 401 || res.status === 403) throw new AiProviderError(`O JEV recusou a API key (HTTP ${res.status})`)
-    if (!res.ok) throw new AiProviderError(`O JEV respondeu HTTP ${res.status}`)
-    const body = (await res.json()) as { models?: Array<{ name: string }> }
-    return (body.models ?? []).map((model) => ({ id: model.name, name: model.name, variants: [], group: null, contextWindow: null }))
 }
 
 // ── System One (decisão estruturada) ─────────────────────────────────────────
@@ -90,6 +84,7 @@ export function setJevWait(fn: ((ms: number) => Promise<void>) | null) {
  * que fazer sem o JEV. Um registro de consumo por modelo tentado (resultado final de cada um).
  */
 export async function askJevSystemOne(input: JevSystemOneInput): Promise<JevResponse> {
+    await iaReady()
     let firstError: unknown = null
     const result = await runWithAiFallback<JevResponse>(
         { provider: "jev", model: input.model },
@@ -133,7 +128,7 @@ async function askJevOnce(input: JevSystemOneInput, model: string, isFallback: b
         let res: Response
         let responder: AiProviderKey
         try {
-            const result = await fetchWithKeyFailover("jev", send)
+            const result = await fetchWithKeyFailover("ai_jev", "JEV", send)
             res = result.response
             responder = result.key
             apiKeyId = result.key.id

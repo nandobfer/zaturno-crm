@@ -36,7 +36,7 @@ export interface TurnOutcome {
 export function turnFailureMessage(failure: AiFailureKind): string {
     if (failure === "aborted") return "A execução foi interrompida antes de terminar"
     if (failure === "invalid") return "O modelo devolveu uma resposta inválida; a empresa volta a ser garimpada no próximo ciclo"
-    return "O provedor de IA do Agente Garimpeiro não respondeu (chave, limite ou indisponibilidade). Confira o modelo em Integrações › Inteligência artificial; a empresa volta a ser garimpada no próximo ciclo"
+    return "O provedor de IA do Agente Garimpeiro não respondeu (chave, limite ou indisponibilidade). Confira o modelo em Integrações › Agentes; a empresa volta a ser garimpada no próximo ciclo"
 }
 
 export interface TurnInput {

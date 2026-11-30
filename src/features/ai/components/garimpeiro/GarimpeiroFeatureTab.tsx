@@ -25,7 +25,7 @@ const GLOBAL_SCOPE = { area: "admin", scope: { kind: "garimpeiro-global" } } as 
 const GLOBAL_MESSAGES = { "network.agentEmpty": "Nenhuma memória global. O agente grava aqui o que aprende e vale para todas as empresas." }
 
 /**
- * Aba "Agente Garimpeiro" (ZC-50) em Integrações › Inteligência artificial: o interruptor global no topo e as sub-abas
+ * Aba "Agente Garimpeiro" (ZC-50) em Integrações › Agentes: o interruptor global no topo e as sub-abas
  * Configuração (modelo, dados, motor, JEV e a rotina espelhada nos Crons), Memórias (globais) e Execuções (todas as
  * empresas). Ler: `integrations.ai.view`; gravar: `integrations.ai.edit`.
  */

@@ -1,5 +1,5 @@
 import { loggerFor } from "@/lib/logger"
-import type { AiBilling, AiStepCost } from "../provider-cost"
+import type { AiBilling, AiStepCost } from "@nandobfer/integracoes/modules/integrations/ia/ai/provider-cost"
 import { priceCall, type StepLike } from "./call"
 import { missingCost } from "./compute"
 import type { ListCost, TokenDetails } from "./types"

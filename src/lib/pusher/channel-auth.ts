@@ -7,7 +7,9 @@
  * - `private-company-{companyId}-conversation-{id}`: vínculo + `conversations.view` + conversa
  *   dentro de todos os escopos (delegado ao verificador de conversa).
  * - `private-user-{userId}`: o próprio usuário (id do Mongo).
- * - `private-integration-{id}`: `integrations.{id}.view` (canal GLOBAL, sem dado de empresa).
+ * - `private-integration-{id}`: a permissão de ver declarada na integração (em geral `integrations.{id}.view`; as de IA,
+ *   `ai_providers`, `ai` e os provedores customizados `ai_custom_<slug>`, usam `integrations.ai.view`) — canal GLOBAL,
+ *   sem dado de empresa.
  * - `private-learning`: `learning.manage` (painel de cursos do Aprender; canal GLOBAL).
  * - `private-learning-catalog`: qualquer usuário autenticado (área dos alunos do Aprender; canal GLOBAL,
  *   payload mínimo `{ tipo, cursoId? }`, sem progresso).
@@ -58,6 +60,7 @@ export type ParsedChannel =
     | { kind: "unknown" }
 
 const OBJECT_ID = "[a-f0-9]{24}"
+const AI_CUSTOM_INTEGRATION = /^ai_custom_[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/
 const COMPANY_ALL = new RegExp(`^private-company-(${OBJECT_ID})-all$`)
 const COMPANY_BRANCH = new RegExp(`^private-company-(${OBJECT_ID})-branch-(${OBJECT_ID})$`)
 const COMPANY_CONVERSATION = new RegExp(`^private-company-(${OBJECT_ID})-conversation-(${OBJECT_ID})$`)
@@ -102,7 +105,9 @@ export async function isChannelAuthorized(
         case "user":
             return parsed.userId === auth.userId
         case "integration":
-            return isIntegrationId(parsed.integrationId) && auth.can(getIntegrationDef(parsed.integrationId).permissions.view)
+            if (isIntegrationId(parsed.integrationId)) return auth.can(getIntegrationDef(parsed.integrationId).permissions.view)
+            // Provedor de IA customizado (ZC-75): criado em tempo de execução, com as permissões de "Provedores de IA".
+            return AI_CUSTOM_INTEGRATION.test(parsed.integrationId) && auth.can(getIntegrationDef("ai_providers").permissions.view)
         case "learning":
             return auth.can("learning.manage")
         case "learning-catalog":

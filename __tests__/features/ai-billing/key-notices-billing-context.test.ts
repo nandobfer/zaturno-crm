@@ -44,7 +44,9 @@ vi.mock('@/lib/db/models/AiUsageLog', () => ({
   },
 }))
 vi.mock('@/features/ai-billing/server/fx', () => ({ loadFxRates: async () => mocks.fx, requestFxBackfill: mocks.backfill }))
-vi.mock('@/features/ai-billing/server/subscription-days', () => ({ runSubscriptionDaysRoutine: mocks.refresh }))
+// ZC-75: a leitura das assinaturas é a rotina do módulo /ia da biblioteca.
+vi.mock('@/lib/ai/runtime', () => ({ iaReady: async () => undefined }))
+vi.mock('@nandobfer/integracoes/modules/integrations/ia/features/ai-billing/server/subscription-days', () => ({ runSubscriptionDaysRoutine: mocks.refresh }))
 
 import { keyBillingNotices } from '@/features/ai-billing/server/key-notices'
 import { buildBillingLookup, resetBillingContextForTests } from '@/features/ai-billing/server/billing-context'

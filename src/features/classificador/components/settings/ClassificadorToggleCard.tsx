@@ -15,7 +15,7 @@ import { missingMessage } from "../../engine/enable-rules"
 import { useToggleClassificador } from "../../hooks/useClassificador"
 import type { ClassificadorSettingsDto } from "../../types"
 
-export const CLASSIFICADOR_COMPANY_GLOBAL_OFF = "O Agente Classificador está desligado em Integrações › Inteligência artificial. Enquanto isso, ele não funciona nesta empresa; a configuração fica guardada."
+export const CLASSIFICADOR_COMPANY_GLOBAL_OFF = "O Agente Classificador está desligado em Integrações › Agentes. Enquanto isso, ele não funciona nesta empresa; a configuração fica guardada."
 
 const reveal = { initial: { opacity: 0, height: 0 }, animate: { opacity: 1, height: "auto" }, exit: { opacity: 0, height: 0 }, transition: { duration: 0.2 } }
 
@@ -49,7 +49,7 @@ export function ClassificadorToggleCard({ data, onGoTo }: { data: ClassificadorS
                             <RequirementsNotice
                                 message={CLASSIFICADOR_COMPANY_GLOBAL_OFF}
                                 // A aba do Agente Classificador abre no primeiro subagente (ZC-27).
-                                links={can("integrations.ai.view") ? [{ key: "ia", label: "Ir para Inteligência artificial", onClick: () => router.push(`${integrationPath("ai")}/agente-classificador/classificador-explanation`) }] : []}
+                                links={can("integrations.ai.view") ? [{ key: "ia", label: "Ir para Agentes", onClick: () => router.push(`${integrationPath("ai")}/agente-classificador/classificador-explanation`) }] : []}
                             />
                         </motion.div>
                     )}

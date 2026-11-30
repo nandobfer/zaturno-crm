@@ -2,9 +2,11 @@ import { dbConnect } from "@/lib/db"
 import { AiUsageLog } from "@/lib/db/models/AiUsageLog"
 import { loggerFor } from "@/lib/logger"
 import { integrationChannel, publishToChannels } from "@/lib/pusher/channels"
+import type { AiConsumptionInput } from "@nandobfer/integracoes/modules/integrations/ia/ai/consumption"
+import type { AiBilling } from "@nandobfer/integracoes/modules/integrations/ia/ai/provider-cost"
 import type { ListCost, TokenDetails } from "./pricing/types"
-import type { AiBilling } from "./provider-cost"
 import { getAiProvider, isAiProviderId } from "./providers"
+import { iaReady } from "./runtime"
 import { AI_USAGE_RECORDED_EVENT, type AiUsageRecordedPayload } from "./usage-events"
 
 /**
@@ -15,7 +17,16 @@ import { AI_USAGE_RECORDED_EVENT, type AiUsageRecordedPayload } from "./usage-ev
  * Desde a ZC-63 grava também o custo de tabela (`listCost`, com a origem e o preço congelado), os tokens separados e
  * o custo informado pelo OpenCode Go (`billing`). Chamada com falha e sem tokens não tem custo (`listCost: null`):
  * o provedor não cobra a requisição recusada e ela não entra nos totais parciais.
+ *
+ * Desde a ZC-75 a chamada bem-sucedida também vai para o consumo do módulo `/ia` da biblioteca (`ai_consumption_logs`,
+ * aba Consumo de cada provedor em "Provedores de IA"), com a mesma identidade (`zaturno-usage:<id do registro>`, a do
+ * histórico copiado pela migração `ai-consumption-backfill`): o `ai_usage_logs` continua sendo a fonte dos custos por
+ * agente e por empresa, e o `ai_consumption_logs`, a da aba Consumo. O JEV fica só no `ai_usage_logs`, que é onde a
+ * aba Consumo dele lê.
  */
+
+/** Identidade do registro no consumo da biblioteca (a mesma da migração do histórico). */
+export const consumptionKeyOf = (usageLogId: string) => `zaturno-usage:${usageLogId}`
 
 export interface AiUsageRecord {
     feature: string
@@ -50,7 +61,7 @@ export async function recordAiUsage(input: AiUsageRecord): Promise<void> {
         const totalTokens = input.usage?.totalTokens ?? (inputTokens !== null || outputTokens !== null ? (inputTokens ?? 0) + (outputTokens ?? 0) : null)
         // Falha sem tokens: sem custo (nem "sem preço"); a estimativa do histórico também a ignora.
         const noCost = !input.ok && inputTokens === null && outputTokens === null
-        await AiUsageLog.create({
+        const log = await AiUsageLog.create({
             feature: input.feature,
             companyId: input.companyId ?? null,
             provider: input.provider,
@@ -74,7 +85,32 @@ export async function recordAiUsage(input: AiUsageRecord): Promise<void> {
             const payload: AiUsageRecordedPayload = { provider: input.provider }
             await publishToChannels([integrationChannel(getAiProvider(input.provider).integrationId), integrationChannel("ai")], AI_USAGE_RECORDED_EVENT, { ...payload })
         }
+        if (input.ok && input.provider !== "jev") await recordLibConsumption(String(log._id), input, { inputTokens, outputTokens, totalTokens })
     } catch (error) {
         loggerFor({ module: "ai", ...(input.companyId ? { companyId: input.companyId } : {}) }).warn({ err: error instanceof Error ? error.message : error }, "[ai] Falha ao registrar consumo")
+    }
+}
+
+/** Cópia da chamada no consumo da biblioteca (aba Consumo dos provedores). Nunca lança. */
+async function recordLibConsumption(usageLogId: string, input: AiUsageRecord, tokens: { inputTokens: number | null; outputTokens: number | null; totalTokens: number | null }): Promise<void> {
+    try {
+        await iaReady()
+        const { recordAiConsumption } = await import("@nandobfer/integracoes/modules/integrations/ia/ai/consumption")
+        await recordAiConsumption({
+            dedupKey: consumptionKeyOf(usageLogId),
+            provider: input.provider,
+            origin: input.feature,
+            subject: input.companyId ?? null,
+            model: input.model,
+            ...tokens,
+            costUsd: finiteOrNull(input.costUsd),
+            apiKeyId: input.apiKeyId ?? null,
+            billing: input.billing ?? null,
+            tokenDetails: input.tokenDetails ?? null,
+            // Mesmo formato do custo de tabela (ZC-63 é o porte da OPE-203 da biblioteca).
+            listCost: (input.listCost ?? null) as AiConsumptionInput["listCost"],
+        })
+    } catch (error) {
+        loggerFor({ module: "ai", ...(input.companyId ? { companyId: input.companyId } : {}) }).warn({ err: error instanceof Error ? error.message : error }, "[ai] Falha ao copiar o consumo para a aba Consumo do provedor")
     }
 }

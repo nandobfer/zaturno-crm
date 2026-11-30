@@ -1,53 +1,42 @@
-import { randomBytes } from 'crypto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-/** Chaveiro do JEV: `keys` = chaves em uso (segredo em claro; cifradas no mock); vazio + `apiKey` = `.env`. */
-const config = vi.hoisted(() => ({ apiKey: undefined as string | undefined, keys: [] as Array<{ id: string; name: string; secret: string }> }))
+/**
+ * JEV no CRM (ZC-75): o rodízio e a troca de chave são do módulo `/ia` da biblioteca (cobertos lá); aqui o failover é
+ * dublado por uma chave fixa, e o teste cobre o que é do CRM: a chamada, o consumo com a empresa e a chave que
+ * respondeu, a reserva de modelos e a nova tentativa no limite.
+ */
 const recordAiUsage = vi.hoisted(() => vi.fn(async () => undefined))
 const fetchMock = vi.hoisted(() => vi.fn())
+const failover = vi.hoisted(() => ({ keyId: 'key_aaaaaaaaaaaaaaaaaa', apiKey: 'tsk-123', calls: [] as Array<[string, string]> }))
 
-vi.mock('@/lib/integrations/config', async () => ({
-  getIntegrationConfig: vi.fn(async () => ({ apiKey: config.apiKey })),
-  getIntegration: vi.fn(async () => ({ values: { apiKey: config.apiKey }, secretSources: { apiKey: config.apiKey ? 'env' : 'none' } })),
-  selectedApiKeysOf: ((await vi.importActual('@/lib/integrations/config')) as typeof import('@/lib/integrations/config')).selectedApiKeysOf,
+vi.mock('@/lib/ai/runtime', () => ({ iaReady: async () => undefined }))
+vi.mock('@nandobfer/integracoes/modules/integrations/ia/ai/api-keys', () => ({
+  fetchWithKeyFailover: vi.fn(async (integrationId: string, name: string, send: (attempt: { id: string; name: string; apiKey: string }) => Promise<Response>) => {
+    failover.calls.push([integrationId, name])
+    const key = { id: failover.keyId, name: 'Principal', apiKey: failover.apiKey }
+    return { response: await send(key), key }
+  }),
 }))
-vi.mock('@/lib/integrations/store', async () => {
-  const { encryptSecret } = await import('@/lib/crypto/secretBox')
-  return {
-    invalidateStoredIntegrations: vi.fn(),
-    loadStoredIntegration: vi.fn(async () =>
-      config.keys.length
-        ? { integrationId: 'ai_jev', apiKeys: config.keys.map((key, index) => ({ id: key.id, name: key.name, secret: encryptSecret(key.secret), createdAt: new Date(2026, 0, index + 1), updatedAt: new Date(2026, 0, index + 1) })), selectedApiKeyIds: config.keys.map((key) => key.id) }
-        : null,
-    ),
-  }
-})
 vi.mock('@/lib/integrations/debug', () => ({
   integrationDebug: () => ({}),
   debugFetch: (_dbg: unknown, _label: string, url: string, init: RequestInit) => fetchMock(url, init),
 }))
 vi.mock('@/lib/ai/usage', () => ({ recordAiUsage }))
 
-import { askJevSystemOne, JEV_DEFAULT_TIMEOUT_MS, listJevModels, retryAfterMs, setJevWait } from '@/lib/ai/jev'
-import { resetAiKeyRotation } from '@/lib/ai/api-keys'
+import { askJevSystemOne, JEV_DEFAULT_TIMEOUT_MS, retryAfterMs, setJevWait } from '@/lib/ai/jev'
 import { AiProviderError } from '@/lib/ai/errors'
-import { runJevDecision } from '@/lib/ai/jev-tool'
 import { classifyNoul, describeJevAnswer, jevToolResult, toJevQuestion } from '@/lib/ai/jev-decisions'
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) => ({ status, ok: status >= 200 && status < 300, headers: new Headers(headers), json: async () => body }) as Response
 const question = { decisao: { type: 'noul' as const, instructions: 'O cliente quer comprar?' } }
 const usage = { feature: 'sales-agent', companyId: 'c1' }
 const waits: number[] = []
-
-const KEY_A = 'key_aaaaaaaaaaaaaaaaaa'
-const KEY_B = 'key_bbbbbbbbbbbbbbbbbb'
 const bearer = (call: unknown[]) => ((call[1] as RequestInit).headers as Record<string, string>).Authorization
 
 beforeEach(() => {
-  process.env.INTEGRATIONS_ENCRYPTION_KEY = randomBytes(32).toString('base64')
-  resetAiKeyRotation()
-  config.apiKey = undefined
-  config.keys = [{ id: KEY_A, name: 'Principal', secret: 'tsk-123' }]
+  failover.keyId = 'key_aaaaaaaaaaaaaaaaaa'
+  failover.apiKey = 'tsk-123'
+  failover.calls.length = 0
   recordAiUsage.mockClear()
   fetchMock.mockReset()
   waits.length = 0
@@ -55,61 +44,15 @@ beforeEach(() => {
 })
 
 describe('cliente JEV', () => {
-  it('lista os modelos com a API key', async () => {
-    fetchMock.mockResolvedValue(json(200, { models: [{ name: 'jev-latest' }, { name: 'jev-preview' }] }))
-    const models = await listJevModels()
-    expect(models.map((model) => model.id)).toEqual(['jev-latest', 'jev-preview'])
-    expect(fetchMock.mock.calls[0]![0]).toBe('https://api.typesafe.ai/v1/models')
-    expect((fetchMock.mock.calls[0]![1] as RequestInit).headers).toMatchObject({ Authorization: 'Bearer tsk-123' })
-  })
-
-  it('sem API key falha com mensagem acionável', async () => {
-    config.keys = []
-    await expect(listJevModels()).rejects.toThrow('JEV sem chave de API em uso')
-  })
-
-  it('chaveiro vazio usa a chave do .env e o consumo fica sem chave identificada', async () => {
-    config.keys = []
-    config.apiKey = 'tsk-env'
+  it('chama o systemone com a chave do chaveiro do JEV e grava o consumo na chave que respondeu', async () => {
+    failover.keyId = 'key_bbbbbbbbbbbbbbbbbb'
+    failover.apiKey = 'tsk-b'
     fetchMock.mockResolvedValue(json(200, { answers: { decisao: { type: 'noul', noul: 0.8 } } }))
     await askJevSystemOne({ model: 'jev-latest', state: 's', questions: question, usage })
-    expect(bearer(fetchMock.mock.calls[0]!)).toBe('Bearer tsk-env')
-    expect(recordAiUsage).toHaveBeenCalledWith(expect.objectContaining({ apiKeyId: null, ok: true }))
-  })
-
-  it('duas chaves em uso: chamadas seguidas alternam a chave e cada consumo vai para a que respondeu', async () => {
-    config.keys = [
-      { id: KEY_A, name: 'Principal', secret: 'tsk-a' },
-      { id: KEY_B, name: 'Reserva', secret: 'tsk-b' },
-    ]
-    fetchMock.mockResolvedValue(json(200, { answers: { decisao: { type: 'noul', noul: 0.8 } } }))
-    await askJevSystemOne({ model: 'jev-latest', state: 's', questions: question, usage })
-    await askJevSystemOne({ model: 'jev-latest', state: 's', questions: question, usage })
-    expect(fetchMock.mock.calls.map(bearer)).toEqual(['Bearer tsk-a', 'Bearer tsk-b'])
-    expect(recordAiUsage.mock.calls.map((call) => (call as unknown as [{ apiKeyId: string }])[0].apiKeyId)).toEqual([KEY_A, KEY_B])
-  })
-
-  it('429 numa chave passa para a outra sem esperar: a chamada conclui e o consumo vai para a que respondeu', async () => {
-    config.keys = [
-      { id: KEY_A, name: 'Principal', secret: 'tsk-a' },
-      { id: KEY_B, name: 'Reserva', secret: 'tsk-b' },
-    ]
-    fetchMock.mockImplementation(async (_url: string, init: RequestInit) => ((init.headers as Record<string, string>).Authorization === 'Bearer tsk-a' ? json(429, {}) : json(200, { answers: { decisao: { type: 'noul', noul: 0.8 } } })))
-    const response = await askJevSystemOne({ model: 'jev-latest', state: 's', questions: question, usage })
-    expect(response.answers.decisao).toEqual({ type: 'noul', noul: 0.8 })
-    expect(waits).toEqual([])
-    expect(recordAiUsage).toHaveBeenCalledTimes(1)
-    expect(recordAiUsage).toHaveBeenCalledWith(expect.objectContaining({ apiKeyId: KEY_B, ok: true }))
-  })
-
-  it('todas as chaves recusadas: erro em pt-BR citando cada uma, consumo na última tentada', async () => {
-    config.keys = [
-      { id: KEY_A, name: 'Principal', secret: 'tsk-a' },
-      { id: KEY_B, name: 'Reserva', secret: 'tsk-b' },
-    ]
-    fetchMock.mockResolvedValue(json(401, {}))
-    await expect(askJevSystemOne({ model: 'jev-latest', state: 's', questions: question, usage })).rejects.toThrow('Todas as chaves em uso do JEV falharam: “Principal” (HTTP 401, chave recusada), “Reserva” (HTTP 401, chave recusada).')
-    expect(recordAiUsage).toHaveBeenCalledWith(expect.objectContaining({ apiKeyId: KEY_B, ok: false }))
+    expect(failover.calls).toEqual([['ai_jev', 'JEV']])
+    expect(fetchMock.mock.calls[0]![0]).toBe('https://api.typesafe.ai/v1/systemone')
+    expect(bearer(fetchMock.mock.calls[0]!)).toBe('Bearer tsk-b')
+    expect(recordAiUsage).toHaveBeenCalledWith(expect.objectContaining({ apiKeyId: 'key_bbbbbbbbbbbbbbbbbb', ok: true }))
   })
 
   it('systemone devolve as respostas e registra o consumo sem conteúdo', async () => {
@@ -222,40 +165,6 @@ describe('cliente JEV', () => {
     expect(retryAfterMs(new Date(10_000).toUTCString(), 9_000)).toBe(1000)
     expect(retryAfterMs(null)).toBe(250)
     expect(retryAfterMs('amanhã')).toBe(250)
-  })
-})
-
-describe('ferramenta consultar_jev', () => {
-  it('envia o estado do CRM, devolve a decisão vinculante e informa o rastro', async () => {
-    fetchMock.mockResolvedValue(json(200, { answers: { decisao: { type: 'choice', choice: 'pneu_a', confidence: 0.82, probabilities: {} } } }))
-    const onDecision = vi.fn()
-    const result = await runJevDecision({ model: 'jev-latest', state: 'ESTADO DO CRM', usage, onDecision }, { pergunta: 'Qual indicar?', tipo: 'escolha', opcoes: [{ id: 'pneu_a', descricao: 'Pneu A' }, { id: 'pneu_b', descricao: 'Pneu B' }], criterios: null })
-    expect(result).toMatchObject({ decisao: 'pneu_a', vinculante: true })
-    const body = JSON.parse(new TextDecoder().decode((fetchMock.mock.calls[0]![1] as RequestInit).body as Uint8Array))
-    expect(body.state).toBe('ESTADO DO CRM')
-    expect(body.questions.decisao).toEqual({ type: 'choice', instructions: 'Qual indicar?', criteria: { pneu_a: 'Pneu A', pneu_b: 'Pneu B' } })
-    expect(onDecision).toHaveBeenCalledWith({ pergunta: 'Qual indicar?', resultado: 'pneu_a (confiança 82%)', ok: true })
-  })
-
-  it('resposta incerta não é vinculante: o agente decide sozinho', async () => {
-    fetchMock.mockResolvedValue(json(200, { answers: { decisao: { type: 'noul', noul: 0.5 } } }))
-    const result = await runJevDecision({ model: 'jev-latest', state: 's', usage }, { pergunta: 'Quer comprar?', tipo: 'sim_nao', opcoes: null, criterios: null })
-    expect(result).toMatchObject({ incerto: true, orientacao: 'O JEV não tem certeza: decida você mesmo.' })
-    expect(result).not.toHaveProperty('vinculante')
-  })
-
-  it('falha do JEV não lança: devolve erro e o agente decide sozinho', async () => {
-    fetchMock.mockRejectedValue(new Error('ECONNREFUSED'))
-    const onDecision = vi.fn()
-    const result = await runJevDecision({ model: 'jev-latest', state: 's', usage, onDecision }, { pergunta: 'Está irritado?', tipo: 'sim_nao', opcoes: null, criterios: null })
-    expect(result).toEqual({ erro: 'JEV indisponível: decida você mesmo' })
-    expect(onDecision.mock.calls[0]![0].ok).toBe(false)
-  })
-
-  it('escolha sem opções suficientes não chama o JEV', async () => {
-    const result = await runJevDecision({ model: 'jev-latest', state: 's', usage }, { pergunta: 'Qual?', tipo: 'escolha', opcoes: [{ id: 'a', descricao: 'A' }], criterios: null })
-    expect(result).toHaveProperty('erro')
-    expect(fetchMock).not.toHaveBeenCalled()
   })
 })
 

@@ -56,7 +56,7 @@ export function ProviderModelCard({ value, onChange, providers, errors = {}, req
     const filter = { requireTools, requireFiles, transcription, allowJev }
 
     return (
-        <Card title="Provedor e modelo" description="Provedores configurados em Integrações › Inteligência artificial › Provedores.">
+        <Card title="Provedor e modelo" description="Provedores configurados em Integrações › Provedores de IA.">
             <div className="space-y-4">
                 <ProviderModelFields idPrefix="ai" value={value} onChange={onChange} providers={providers} errors={{ provider: errors.provider, model: errors.model }} readOnly={readOnly} {...filter} />
                 {!transcription && current?.supportsSampling !== false && (

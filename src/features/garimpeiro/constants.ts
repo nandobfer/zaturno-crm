@@ -9,8 +9,8 @@ export const GARIMPEIRO_ACTOR = "agente-garimpeiro"
 export const GARIMPEIRO_AUDIT_ENTITY = "AgenteGarimpeiro"
 export const GARIMPEIRO_REASON_AUDIT_ENTITY = "MotivoDesqualificacao"
 
-/** Motivo quando o interruptor global (Integrações › Inteligência artificial › Agente Garimpeiro) está desligado. */
-export const GARIMPEIRO_GLOBAL_OFF_REASON = "O Agente Garimpeiro está desligado em Integrações › Inteligência artificial"
+/** Motivo quando o interruptor global (Integrações › Agentes › Agente Garimpeiro) está desligado. */
+export const GARIMPEIRO_GLOBAL_OFF_REASON = "O Agente Garimpeiro está desligado em Integrações › Agentes"
 
 /** Rotina única do agendador (Crons), espelhada na aba global. */
 export const GARIMPEIRO_JOB_ID = "garimpeiro-prospectar"
@@ -123,7 +123,7 @@ export const GARIMPEIRO_SETTINGS_TAB_LABELS: Record<GarimpeiroSettingsTab, strin
     execucoes: "Execuções",
 }
 
-/** Sub-abas da aba global (Integrações › Inteligência artificial › Agente Garimpeiro), cada uma no caminho. */
+/** Sub-abas da aba global (Integrações › Agentes › Agente Garimpeiro), cada uma no caminho. */
 export const GARIMPEIRO_GLOBAL_TABS = ["configuracao", "memorias", "execucoes"] as const
 export type GarimpeiroGlobalTab = (typeof GARIMPEIRO_GLOBAL_TABS)[number]
 export const GARIMPEIRO_GLOBAL_TAB_LABELS: Record<GarimpeiroGlobalTab, string> = { configuracao: "Configuração", memorias: "Memórias", execucoes: "Execuções" }

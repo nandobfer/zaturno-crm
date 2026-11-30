@@ -91,14 +91,14 @@ describe('interruptor da empresa com o global desligado', () => {
     render(<ClassificadorToggleCard data={settings({ global: false })} onGoTo={vi.fn()} />)
     expect((screen.getByRole('switch') as HTMLButtonElement).disabled).toBe(true)
     expect(screen.getByText(CLASSIFICADOR_COMPANY_GLOBAL_OFF)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Ir para Inteligência artificial' }))
-    expect(mocks.push).toHaveBeenCalledWith('/administracao/integracoes/ai/agente-classificador/classificador-explanation')
+    fireEvent.click(screen.getByRole('button', { name: 'Ir para Agentes' }))
+    expect(mocks.push).toHaveBeenCalledWith('/administracao/integracoes/ia/agente-classificador/classificador-explanation')
   })
 
   it('sem integrations.ai.view, o aviso vem sem link; ligado na empresa, ainda dá para desligar', () => {
     mocks.can.mockReturnValue(false)
     render(<ClassificadorToggleCard data={settings({ global: false, ativo: true })} onGoTo={vi.fn()} />)
-    expect(screen.queryByRole('button', { name: 'Ir para Inteligência artificial' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Ir para Agentes' })).toBeNull()
     const toggle = screen.getByRole('switch') as HTMLButtonElement
     expect(toggle.disabled).toBe(false)
     fireEvent.click(toggle)

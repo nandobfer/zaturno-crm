@@ -39,7 +39,7 @@ function renderTab(readOnly = false, client = new QueryClient({ defaultOptions: 
   )
 }
 
-describe('aba "Agente Assistente" em Integrações › Inteligência artificial', () => {
+describe('aba "Agente Assistente" em Integrações › Agentes', () => {
   it('Geral: nome de exibição inicializado com "Agente Titania" e as seções do Agente Opex', async () => {
     renderTab()
     const name = (await screen.findByLabelText('Nome de exibição')) as HTMLInputElement
@@ -98,25 +98,25 @@ describe('seções do Agente Assistente no caminho (ZC-27)', () => {
     renderTab()
     await screen.findByRole('tab', { name: /Memórias/ })
     fireEvent.mouseDown(screen.getByRole('tab', { name: /Memórias/ }))
-    expect(tabRouter.replace).toHaveBeenCalledWith('/administracao/integracoes/ai/assistente/memorias')
+    expect(tabRouter.replace).toHaveBeenCalledWith('/administracao/integracoes/ia/assistente/memorias')
     cleanup()
-    tabRouter.reset('/administracao/integracoes/ai/assistente?secao=mcps')
+    tabRouter.reset('/administracao/integracoes/ia/assistente?secao=mcps')
     renderTab()
-    await waitFor(() => expect(tabRouter.replace).toHaveBeenCalledWith('/administracao/integracoes/ai/assistente/mcps'))
+    await waitFor(() => expect(tabRouter.replace).toHaveBeenCalledWith('/administracao/integracoes/ia/assistente/mcps'))
     cleanup()
-    tabRouter.reset('/administracao/integracoes/ai/assistente/nao-existe')
+    tabRouter.reset('/administracao/integracoes/ia/assistente/nao-existe')
     renderTab()
-    await waitFor(() => expect(tabRouter.replace).toHaveBeenCalledWith('/administracao/integracoes/ai/assistente/geral'))
+    await waitFor(() => expect(tabRouter.replace).toHaveBeenCalledWith('/administracao/integracoes/ia/assistente/geral'))
   })
 })
 
 describe('busca de ferramentas só na seção dela (ZC-28) com as seções no caminho (ZC-27)', () => {
   it('sair de Ferramentas tira ?ferramenta= da URL e mantém os outros parâmetros', async () => {
-    tabRouter.reset('/administracao/integracoes/ai/assistente/ferramentas?ferramenta=whatsapp&outro=1')
+    tabRouter.reset('/administracao/integracoes/ia/assistente/ferramentas?ferramenta=whatsapp&outro=1')
     renderTab()
     await screen.findByRole('tab', { name: /Memórias/ })
     fireEvent.mouseDown(screen.getByRole('tab', { name: /Memórias/ }))
-    await waitFor(() => expect(tabRouter.path).toBe('/administracao/integracoes/ai/assistente/memorias'))
+    await waitFor(() => expect(tabRouter.path).toBe('/administracao/integracoes/ia/assistente/memorias'))
     await waitFor(() => expect(window.location.search).toBe('?outro=1'))
   })
 })

@@ -36,7 +36,7 @@ describe('Classificador com o interruptor global', () => {
   })
 
   it('a rotina diária não classifica nenhuma empresa', async () => {
-    expect(await classifyAllCompanies()).toBe('Agente Classificador desligado em Integrações › Inteligência artificial')
+    expect(await classifyAllCompanies()).toBe('Agente Classificador desligado em Integrações › Agentes')
     expect(mocks.find).not.toHaveBeenCalled()
   })
 })

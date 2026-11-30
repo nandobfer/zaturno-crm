@@ -129,7 +129,7 @@ async function chooseWithJev(ready: AiFeatureReady, candidates: PairCandidate[],
 export async function suggestAffinities(ctx: CompanyContext): Promise<{ sugeridos: number }> {
     await assertCanConfigure(ctx)
     const ready = await readyFeature("classificador-affinities")
-    if (!ready) throw new DomainError(409, "A sugestão de produtos afins está indisponível. Ligue o uso em Integrações › Inteligência artificial › Agente Classificador.", "AI_UNAVAILABLE")
+    if (!ready) throw new DomainError(409, "A sugestão de produtos afins está indisponível. Ligue o uso em Integrações › Agentes › Agente Classificador.", "AI_UNAVAILABLE")
     await dbConnect()
     const companyId = new Types.ObjectId(ctx.companyId)
     const [existing, catalog] = await Promise.all([

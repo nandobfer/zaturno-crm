@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({ transcribe: vi.fn(), prepare: vi.fn(), usage: vi.fn(), generate: vi.fn() }))
 
 vi.mock('ai', () => ({ experimental_transcribe: mocks.transcribe }))
-vi.mock('@/lib/ai/provider-clients', () => ({ prepareTranscriptionModel: mocks.prepare }))
+vi.mock('@/lib/ai/model', () => ({ prepareTranscriptionModel: mocks.prepare }))
 vi.mock('@/lib/ai/usage', () => ({ recordAiUsage: mocks.usage }))
 vi.mock('@/lib/ai/generate', () => ({ generateAi: mocks.generate }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ warn: vi.fn() }) }))

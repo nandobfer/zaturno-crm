@@ -98,7 +98,7 @@ describe('computeAiCosts', () => {
     mocks.aggregate.mockResolvedValue([cell({ apiKeyId: 'key_aaaaaaaaaaaaaaaaaa' }, { requests: 2, listUsd: 4 })])
     const result = await computeAiCosts({ from: FROM, to: TO })
     expect(result.total).toMatchObject({ listUsd: 4, effectiveUsd: 1, savingsUsd: 3 })
-    expect(result.breakdown.plans[0]!.label).toBe('Google · Conta A · Créditos')
+    expect(result.breakdown.plans[0]!.label).toBe('Gemini · Conta A · Créditos')
   })
 
   it('modelo sem preço deixa o total parcial (com o modelo), nunca zero; falha sem tokens só conta em chamadas e falhas', async () => {
