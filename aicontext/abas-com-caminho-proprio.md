@@ -78,8 +78,8 @@ recebe `basePath`, as abas visíveis e a padrão (que é a primeira na ordem qua
 | Produto | `/{empresa}/produtos/{id}/<geral\|precos\|ofertas\|estoque>` | Geral, Preços, Ofertas, Estoque (só com fonte de estoque) |
 | Meu perfil | `/perfil/<dados\|seguranca\|mcp>` | Dados gerais, Segurança, Acesso por agentes (MCP; `profile.api_token.view`) |
 | Integrações | `/administracao/integracoes/{id}/<aba>` | IA (Provedores, Agente Atendente, Agente Classificador, Agente Assistente, Resumo, Transcrição, Leitura de documentos), cada provedor (Configuração, Modelos, Consumo), Storage S3 (Geral, Consumo), Engramind (Geral, Rede de memórias) |
-| Agente Assistente | `/administracao/integracoes/ai/assistente/<secao>` | Geral, Ferramentas, MCPs, Skills, Memórias |
-| Agente Classificador (IA) | `/administracao/integracoes/ai/agente-classificador/<subagente>` | Explicação, Pesos e cortes, Produtos afins |
+| Agente Assistente | `/administracao/integracoes/ia/assistente/<secao>` | Geral, Ferramentas, MCPs, Skills, Memórias |
+| Agente Classificador (IA) | `/administracao/integracoes/ia/agente-classificador/<subagente>` | Explicação, Pesos e cortes, Produtos afins |
 | Landing Page | `/administracao/integracoes/landing/<parte>` | Seções, Destaque do topo (ZC-61: `destaque`), Início, Recursos, Como funciona, Planos, Convite final, Agente Atendente, Agente Classificador, Agente Assistente, Agente Garimpeiro (ZC-58: `agente-<nome>`), Rodapé, Botões, Buscadores |
 | Cursos (administração) | `/administracao/cursos/<cursos\|categorias>` | Cursos, Categorias (segmentos estáticos, porque `[slug]` é a tela do curso) |
 | Curso | `/administracao/cursos/{endereco}/<dados\|aulas\|acesso>` | Dados, Aulas, Acesso |

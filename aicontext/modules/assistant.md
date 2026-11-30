@@ -1,7 +1,7 @@
 # Módulo: Agente Assistente (ZC-20)
 
 O assistente conversacional do CRM. Abre por um **FAB** em todas as áreas logadas e é configurado em **Integrações ›
-Inteligência artificial › Agente Assistente**. O **nome de exibição** é configurável e vem como **"Agente Titania"**.
+Agentes › Agente Assistente**. O **nome de exibição** é configurável e vem como **"Agente Titania"**.
 O modelo de referência é o Agente Opex (`~/code/opex`, `src/features/opex-agent`): mesma composição de tela,
 sessões, confirmações, MCPs e skills.
 
@@ -14,7 +14,7 @@ Código em `src/features/assistant/`. Rotas em `src/app/api/assistant/**` (chat)
   o perfil da pessoa: **cada ferramenta segue as permissões que ela tem na interface**.
 - O FAB aparece quando o assistente está disponível, ou seja, ligado e com provedor/modelo utilizáveis. Também
   aparece desligado para quem tem `integrations.ai.edit`, com o aviso para configurar.
-- O **botão de configuração** do chat (leva a `/administracao/integracoes/ai?aba=assistente`) só aparece com
+- O **botão de configuração** do chat (leva a `/administracao/integracoes/ia/assistente/geral`) só aparece com
   `integrations.ai.edit` (`GET /api/assistant/status` → `canConfigure`). As APIs de configuração exigem
   `integrations.ai.view` para ler e `integrations.ai.edit` para gravar (403).
 - O assistente **sempre age como a pessoa real**. O "visualizar como" não vale aqui, porque o principal
@@ -378,4 +378,4 @@ conexão de quem pediu:
 
 ## Abas com caminho próprio (ZC-27)
 
-A aba **Agente Assistente** em Integrações › Inteligência artificial fica em `/administracao/integracoes/ai/assistente`, e as seções dela (**Geral, Ferramentas, MCPs, Skills, Memórias**) no caminho (`/administracao/integracoes/ai/assistente/<secao>`, ZC-27); o endereço antigo `?secao=` redireciona. Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).
+A aba **Agente Assistente** em Integrações › Agentes fica em `/administracao/integracoes/ia/assistente`, e as seções dela (**Geral, Ferramentas, MCPs, Skills, Memórias**) no caminho (`/administracao/integracoes/ia/assistente/<secao>`, ZC-27); o endereço antigo `?secao=` redireciona. Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).

@@ -13,7 +13,7 @@ global em `src/features/ai/components/garimpeiro/`, busca na web em `src/lib/web
 
 | Camada | Onde | Quem | O que |
 |---|---|---|---|
-| Global | Integrações › Inteligência artificial › aba **Agente Garimpeiro** (`/administracao/integracoes/ai/agente-garimpeiro/{configuracao,memorias,execucoes}`) | `integrations.ai.view` / `.edit` | Interruptor global, modelo (com reservas), tempo-limite, instruções, dados obrigatórios e opcionais, motor de busca, pontuação com o JEV, rotina (espelhada nos Crons), memórias globais e execuções de todas as empresas |
+| Global | Integrações › Agentes › aba **Agente Garimpeiro** (`/administracao/integracoes/ia/agente-garimpeiro/{configuracao,memorias,execucoes}`) | `integrations.ai.view` / `.edit` | Interruptor global, modelo (com reservas), tempo-limite, instruções, dados obrigatórios e opcionais, motor de busca, pontuação com o JEV, rotina (espelhada nos Crons), memórias globais e execuções de todas as empresas |
 | Empresa | Configurações › **Agente Garimpeiro** (`/{empresa}/configuracoes/garimpeiro/{empresa-alvo,desqualificacao,memoria,execucoes}`) | `garimpeiro.view` / `garimpeiro.configure` (+ todas as filiais) | Interruptor da empresa, critérios, mínima, coluna de destino, responsável, ação da desqualificação, motivos, desqualificados, memórias da empresa e execuções |
 | Plano | Integração Planos | — | Seis limites: empresas e execuções por dia, semana e mês |
 
@@ -52,7 +52,7 @@ global em `src/features/ai/components/garimpeiro/`, busca na web em `src/lib/web
 - O cartão da aba global usa o MESMO `CronJobRow` da tela de Crons e grava por `updateCronJob(jobId, { schedule,
   enabled })` (`integration-service.ts`): troca só aquele job, valida, audita e reagenda. Rota
   `GET/PUT /api/ai/garimpeiro/schedule`. Desligar numa tela desliga nas duas.
-- Global desligado: o disparo devolve "O Agente Garimpeiro está desligado em Integrações › Inteligência artificial",
+- Global desligado: o disparo devolve "O Agente Garimpeiro está desligado em Integrações › Agentes",
   que aparece no resultado da rotina.
 
 ## Fila e ciclo de vida (`garimpeiro_runs`)

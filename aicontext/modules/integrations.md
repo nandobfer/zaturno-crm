@@ -86,7 +86,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   integração de IA). O mecanismo continua: item com a visão aparece com o selo "Em desenvolvimento"
   e sem status, teste, debug, edição ou explorar.
 - Abas de uma página de integração: `components/tabs/IntegrationTabs` + `useUrlTab` (`?aba=`),
-  compartilhados pela Inteligência artificial, pelos provedores de IA, pelo Storage S3 e pela aba
+  compartilhados pelos provedores de IA, pelo Storage S3 e pela aba
   Agente Atendente das Configurações.
 - As integrações são **globais** (fora do `/[slug]`): todas as empresas usam o mesmo Pusher, S3 e
   SMTP.
@@ -473,7 +473,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   públicos obrigatórios visíveis preenchidos e segredos obrigatórios legíveis — não diz se a conexão
   funciona; selo pedido pelo dono no planejamento da ZC-5, como no Opex), descrição truncada em uma linha (no celular,
   abaixo de 640 px, inteira e quebrando a linha — ZC-57) e chevron. A mesma lista mostra os provedores dentro de
-  "Inteligência artificial" (`parentId`).
+  "Provedores de IA" (`parentId`).
 - **O item inteiro abre a integração**: um `<button>` nativo cobre a linha (`absolute inset-0`, nome
   "Abrir {integração}", foco visível; Enter e Espaço ativam) e navega com `router.push(integrationPath(id))`.
   Clicar na bolinha também abre. Não há botão Editar.

@@ -381,6 +381,10 @@ dupliquem a função de uma já adotada.
 - WhatsApp: WhatsApp Cloud API da Meta (Graph API por `fetch`, sem SDK) por trás de `sendOutbound`
 - Central de integrações: `@nandobfer/integracoes` (`github:nandobfer/integracoes#<tag>`, a mesma do Opex; registro
   em `src/features/integrations/registry`, runtime em `src/lib/integrations/runtime.ts`)
+- IA: módulo `/ia` da `@nandobfer/integracoes` (desde a `v0.8.2`, ZC-75): "Provedores de IA" e "Agentes", chaveiro,
+  consumo e core de agentes; geram pela Vercel AI SDK (`ai` + `@ai-sdk/google`, `@ai-sdk/openai`, `@ai-sdk/anthropic`,
+  `@ai-sdk/deepseek`, `@ai-sdk/gateway` e `@ai-sdk/openai-compatible`, este para os provedores customizados). Ver
+  `aicontext/modules/ai.md`
 - Integrações (cópia do Smart Desk): terminal de logs com `@xterm/xterm` (+ `@xterm/addon-fit`,
   `@xterm/addon-search`), e-mail com `nodemailer`, Swagger UI via CDN (unpkg), sem dependência
 

@@ -60,6 +60,15 @@ describe('autorização dos canais privados', () => {
     expect(await isChannelAuthorized(auth(['admin']), 'private-integration-inexistente', deps())).toBe(false)
   })
 
+  it('ZC-75: Provedores de IA, Agentes e os provedores customizados abrem com integrations.ai.view (e só com ela)', async () => {
+    const onlyKeys = (keys: string[]) => buildAuthContext(makeUser([], [], { cargos: [makeRoleRow('perfil-ia', { permissoes: keys })] }))
+    for (const channel of ['private-integration-ai_providers', 'private-integration-ai', 'private-integration-ai_gemini', 'private-integration-ai_custom_meu-llm']) {
+      expect(await isChannelAuthorized(onlyKeys(['integrations.ai.view']), channel, deps()), channel).toBe(true)
+      expect(await isChannelAuthorized(onlyKeys(['integrations.smtp.view']), channel, deps()), channel).toBe(false)
+    }
+    expect(await isChannelAuthorized(onlyKeys(['integrations.ai.view']), 'private-integration-ai_custom_', deps())).toBe(false)
+  })
+
   it('canal de usuário só para o próprio usuário', async () => {
     expect(await isChannelAuthorized(auth(['vendedor']), `private-user-${IDS.user}`, deps())).toBe(true)
     expect(await isChannelAuthorized(auth(['vendedor']), 'private-user-outro', deps())).toBe(false)

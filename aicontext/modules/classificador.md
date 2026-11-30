@@ -28,7 +28,7 @@ revisão:
 | Congelamento | `campaign_recipients.classificador` (classe, nota, motivo e filial na aprovação) |
 | Interruptor global | uso de IA `classificador` (`ai_feature_settings`), lido por `isClassificadorGlobalOn` (`services/global-switch.ts`) |
 
-## Interruptor global (Integrações › Inteligência artificial › Agente Classificador)
+## Interruptor global (Integrações › Agentes › Agente Classificador)
 
 O Classificador só funciona numa empresa com **os dois** interruptores ligados: o global e o da empresa.
 O global nasce desligado e é alterado por quem tem `integrations.ai.edit` (ver `ai.md`).
@@ -37,7 +37,7 @@ Desligado:
 - `loadClassificador` devolve `ativo` falso (efetivo), com `ativoEmpresa` e `ativoGlobal` separados; o
   mesmo vale para `activeClassificador` e `isClassificadorActive`. Assim param juntos:
   - a classificação (a rotina diária responde "Agente Classificador desligado em Integrações ›
-    Inteligência artificial");
+    Agentes");
   - a classe na ficha, na lista e na carteira;
   - os filtros e os indicados da campanha;
   - Oportunidades, Resultado e a seção do menu.
@@ -48,8 +48,8 @@ Desligado:
 Na empresa (`ClassificadorToggleCard`):
 - o interruptor mostra o da empresa (`ativo`) e o DTO traz `global`;
 - com o global desligado, ligar fica travado (API: 409 `CLASSIFICADOR_GLOBAL_OFF`) e a tela mostra "O
-  Agente Classificador está desligado em Integrações › Inteligência artificial…", com o link "Ir para
-  Inteligência artificial" para quem tem `integrations.ai.view`;
+  Agente Classificador está desligado em Integrações › Agentes…", com o link "Ir para
+  Agentes" para quem tem `integrations.ai.view`;
 - desligar na empresa continua permitido.
 
 Mudar o global publica o evento de configuração em cada empresa com o Classificador ligado (menu,
@@ -286,7 +286,7 @@ Ver a classe na ficha usa `clients.view`; os filtros da campanha usam `campaigns
 
 A migração `classificador` concede essas chaves uma vez aos perfis já gravados desses cargos.
 
-## IA (Integrações › Inteligência artificial › Agente Classificador)
+## IA (Integrações › Agentes › Agente Classificador)
 
 São três sub-abas, cada uma com provedor e modelo próprios (`ClassificadorFeatureTab`):
 - `classificador-explanation`: só texto;
@@ -299,7 +299,7 @@ Ver `ai.md`.
 
 ## Abas com caminho próprio (ZC-27)
 
-A sub-aba de cada subagente de IA (**Explicação, Pesos e cortes, Produtos afins**) fica no caminho (`/administracao/integracoes/ai/agente-classificador/<subagente>`, ZC-27), e trocar de subagente com alterações não salvas pede descarte. Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).
+A sub-aba de cada subagente de IA (**Explicação, Pesos e cortes, Produtos afins**) fica no caminho (`/administracao/integracoes/ia/agente-classificador/<subagente>`, ZC-27), e trocar de subagente com alterações não salvas pede descarte. Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).
 
 ## Nome do agente (ZC-48)
 

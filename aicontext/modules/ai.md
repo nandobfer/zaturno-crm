@@ -1,227 +1,144 @@
-# Módulo: Inteligência artificial (integração e usos de IA)
+# Módulo: IA — Provedores de IA e Agentes (integração e usos de IA)
 
-Cópia adaptada do módulo de IA do my-tasks. Tudo que é de IA no CRM passa por aqui: provedores,
-modelos, usos (features) e consumo. Nenhuma feature fala com um provedor diretamente.
+Tudo que é de IA no CRM passa por aqui: provedores, chaves, modelos, usos (agentes) e consumo. Nenhuma feature fala com
+um provedor diretamente. Desde a **ZC-75** a parte genérica (provedores, chaveiro, catálogo de modelos, testes, aba
+Consumo, favoritos, provedores customizados, rotinas de custo e o core de agentes) é o módulo **`/ia` da biblioteca
+`@nandobfer/integracoes` (`v0.8.2`)**; o CRM guarda os agentes, as telas deles e o que a biblioteca não faz.
 
-## Onde fica
+## Provedores de IA × Agentes (ZC-75)
 
-- Tela: **Administração › Integrações › Inteligência artificial** (`/administracao/integracoes/ai`;
-  o atalho `/administracao/integracoes/ia` redireciona). Abas na URL (`?aba=`, padrão omitido), nesta
-  ordem: **Provedores** (primeira e padrão), **Agente Atendente**, **Agente Classificador**, **Resumo**,
-  **Transcrição de áudio** e **Leitura de documentos**.
-- Provedores são **integrações-filhas** da `ai` no catálogo (`IntegrationDef.parent = "ai"`). A
-  **lista padrão** é a mesma em todo o app, nesta ordem: **Google** (`gemini`/`ai_gemini`), **OpenAI**,
-  **Anthropic**, **OpenCode Go** (`opencode-go`/`ai_opencode_go`), **DeepSeek**, **Command Code**
-  (`command-code`/`ai_command_code`), **Vercel AI Gateway** (`vercel-gateway`/`ai_vercel_gateway`) e **JEV**. A fonte é
-  `AI_PROVIDER_IDS`/`AI_PROVIDERS` (`providers.ts`); seletores, catálogo e testes derivam dela, sem
-  lista paralela por tela. Só aparecem na aba Provedores (a lista principal de integrações esconde as
-  filhas). Cada um tem o **chaveiro** (abaixo), teste de conexão (lista os modelos; o OpenCode Go e o
-  Command Code, cujas listas são públicas, antes conferem a chave com um modelo inexistente, sem gastar cota; o
-  Vercel AI Gateway, pelos créditos da conta) e debug como as demais integrações.
-- O antigo **OpenCode servidor** (`opencode serve`, `ai_opencode`) saiu. A migração
-  `ai-opencode-to-go` deixa os usos salvos com ele **sem provedor e desligados** (e limpa o fallback
-  que apontasse para ele: o antigo `fallback` único ou o item da lista `fallbacks`), preservando instruções e limites; auditado como `UsoIA`. Também apaga o
-  documento da integração `ai_opencode` (com a senha do servidor), auditado sem os valores.
-- **OpenCode Go** (`src/lib/ai/opencode-go.ts` + `opencode-go-models.ts`, adaptados do My Tasks):
-  inferência pelo gateway `https://opencode.ai/inference/go` com a chave `oc_sk_…` da assinatura.
-  Cada modelo é chamado pela API que o catálogo do Go declara (Chat Completions pelo
-  `@ai-sdk/openai` `.chat`, Responses, Messages ou Generate Content), base sempre dentro do gateway; o
-  esforço de raciocínio (variante) vai pela opção `reasoning` da AI SDK. Catálogo com cache de 2 min
-  e prazo de 5 s no caminho da geração (sem catálogo: Chat Completions, com aviso no log). O debug
-  registra método, URL e cabeçalhos mascarados, nunca o corpo. Executa as ferramentas do CRM; imagem
-  e áudio não são enviados (o turno trata como texto). Custo do Go não é medido (só tokens).
-- **Command Code** (`src/lib/ai/command-code.ts` + `command-code-models.ts`, ZC-41): inferência pela
-  Provider API `https://api.commandcode.ai/provider/v1` com a chave do Command Code (`Authorization: Bearer`;
-  todo plano exceto o Go, que responde 403 `upgrade_required`). Chaveiro com `.env` legado
-  `COMMAND_CODE_API_KEY`/`CMD_API_KEY`. Catálogo público `GET /models`; cada modelo é chamado pela rota que
-  declara em `supported_endpoints`, na preferência Chat Completions (`@ai-sdk/openai` `.chat`) → Responses →
-  Messages (`@ai-sdk/anthropic`, só Claude), sempre na mesma base (a SDK da Anthropic monta
-  `${baseURL}/messages`). Catálogo com cache de 2 min e prazo de 5 s na geração (sem catálogo: Chat
-  Completions, com aviso no log). O catálogo não informa raciocínio, então a **variante** (esforço
-  `low`/`medium`/`high` pela opção `reasoning` da AI SDK) só aparece nos modelos que comprovadamente aceitam:
-  Claude (rota Messages) e os de raciocínio da OpenAI (`^(o\d|gpt-[5-9])`); os demais ficam sem variante.
-  Executa as ferramentas do CRM; imagem não é enviada (depende do modelo; o turno trata como texto), áudio e
-  arquivo são recusados pela API. Mensagens pt-BR para 401, 403 (`upgrade_required`,
-  `model_region_unavailable`, demais) e 429. O debug registra método, URL e cabeçalhos mascarados, nunca o
-  corpo. **Consumo**: a aba Consumo é a mesma dos demais provedores (só tokens de `ai_usage_logs`; custo não
-  informado). O Command Code não tem API de consumo documentada; as rotas `/alpha/billing/*` (não
-  documentadas) não são usadas e o gráfico de uso acumulado ficou fora, por decisão do dono (24/11/2026).
-  Permissões: as mesmas `integrations.ai.*` dos demais provedores, sem nó próprio.
-- **Vercel AI Gateway** (`src/lib/ai/vercel-gateway.ts` + `vercel-gateway-models.ts`, ZC-44, migrado do CRM de
-  origem): modelos de vários provedores no formato `provedor/modelo` (ex.: `anthropic/claude-sonnet-4.5`) pelas
-  chaves em uso do chaveiro, em rodízio (`.env` legado `AI_GATEWAY_API_KEY`), pelo `@ai-sdk/gateway` (`createGateway({ apiKey })`,
-  com o `fetch` de debug `sdkDebugFetch`: método, URL e cabeçalhos mascarados, nunca o corpo). Para os tipos do
-  `@ai-sdk/provider` baterem, a AI SDK (`ai` e `@ai-sdk/*`) subiu junto para as versões da origem.
-  - **Modelos**: `GET https://ai-gateway.vercel.sh/v1/models`, só os `type: "language"`; grupo = provedor
-    dono (`owned_by`); variantes = valores de `reasoning_options[type=effort]` que a AI SDK aceita
-    (`none`…`xhigh`; `max` fica de fora). A lista é pública, então o **teste de conexão confere a chave
-    por `GET /v1/credits`** antes de listar (401/403 → "recusou a chave", 402 → "sem créditos", 429 → limite;
-    REST com o `signal` do teste, porque o `getCredits()` do SDK não aceita sinal). Cache genérico de 2 min.
-  - **Raciocínio**: a variante vai pela opção `reasoning` da AI SDK (como no OpenCode Go); o
-    `@ai-sdk/gateway` repassa todas as opções da chamada ao Gateway. *Pendência* (herdada da origem): conferir
-    com uma chave real que o Gateway aplica o esforço em todos os modelos; se não aplicar, tirar a variante
-    (`variantLabel: ""`) e registrar na tarefa.
-  - **Capacidades**: ferramentas, foto, áudio e arquivos ligados — quem decide se entende é o modelo
-    escolhido (modelo que não entende responde com erro do provedor e aciona o fallback). Sem modelo de
-    transcrição dedicada: na Transcrição de áudio só o modo `arquivo` (o modelo lê o arquivo de áudio).
-  - **Custo real** de cada chamada: `providerMetadata.gateway.cost` de cada etapa da geração (texto em
-    USD), somado e gravado em `costUsd` do registro de consumo (`gatewayCostOf`; ver "Consumo"), também no
-    turno do Agente Assistente (lido das etapas do stream).
-  - Sem ferramenta MCP nova: provedor, modelo, reservas e créditos ficam só na tela, por decisão do dono
-    (ZC-44), como os demais provedores.
+A antiga integração própria **"Inteligência artificial"** (`ai`, com os provedores `ai_*` como filhos) virou duas
+integrações do módulo `/ia`, montadas por `aiIntegrations()` em `src/lib/integrations/catalog.ts` (sem recadastro:
+os ids e os documentos `integration_configs` são os de antes):
 
-### Chaveiro de chaves de API (várias em uso, rodízio — ZC-53)
+| Integração | Id | Página | O que tem |
+|---|---|---|---|
+| **Provedores de IA** | `ai_providers` | `/administracao/integracoes/provedores-ia` | Os provedores fixos (OpenCode de sessão, Gemini, Anthropic, OpenAI, DeepSeek, OpenCode Go, Command Code, JEV, Vercel AI Gateway) e os **customizados** (OpenAI compatible, `ai_custom_<slug>` / `custom-<slug>`), cada um com Configuração (chaveiro), Modelos (favoritos) e Consumo; as rotinas de custo e de cota |
+| **Agentes** | `ai` | `/administracao/integracoes/ia` | Uma aba por agente do Zaturno (as de antes: Agente Atendente, Classificador, Garimpeiro, Assistente, Resumo, Transcrição de áudio, Leitura de documentos) e **Custos por agente**, com o atalho para os provedores |
 
-Modelo portado do Opex (`src/lib/ai/key-rotation.ts`, `src/lib/ai/api-keys.ts`, `ActiveItemRow`), **sem a chave
-principal** por decisão do dono: cada chave só tem o estado "Em uso".
+- **Endereços antigos** redirecionam (`match()` do registro): `/ai[/<aba>]` → `/ia[/<aba>]`, `/ai/provedores` →
+  `/provedores-ia` (`legacyPaths` do CRM) e `/ai_gemini[/<aba>]` → `/provedores-ia/gemini[/<aba>]` (cada provedor).
+- **Permissões (D1)**: as mesmas chaves de sempre, `integrations.ai.view/.edit/.explore`, valem para as duas, para
+  cada provedor e para as fontes de custo (PTAX e models.dev). Um provedor customizado (criado em tempo de execução,
+  sem chaves próprias) usa as de "Provedores de IA" (`permissionsOf` em `src/lib/integrations/authorize.ts`). Nó do
+  Perfix: "Provedores de IA e Agentes". Ninguém perdeu nem ganhou acesso.
+- **OpenCode de sessão** (`ai_opencode`): volta ao catálogo com o módulo (pedido do dono: ficar, mesmo sem uso). Gera
+  texto, mas não executa as ferramentas do CRM (não serve ao Atendente, ao Garimpeiro nem ao Assistente). A migração
+  `ai-opencode-to-go` (ZC-53) saiu do boot para não apagar a configuração dele.
+- **Nomes (D10)**: os da biblioteca (o Google aparece como **Gemini**).
+- **Tempo real**: os eventos de app da biblioteca (chaves, consumo, JEV, favoritos, customizados, custos e
+  `ai-feature-updated`) saem pelo `realtime.publishAppEvent` do runtime nos canais globais
+  `private-integration-ai_providers` e `private-integration-ai` (autorizados por `integrations.ai.view`; os canais
+  `private-integration-ai_custom_<slug>` também). A tela assina o canal de app pelo `appChannel` do
+  `IntegrationsProvider`.
+- **Rotas**: o catch-all `src/app/api/ai/[...path]` atende as rotas do módulo (`/api/ai/providers/**`: chaves, plano
+  da chave, principal, seleção, modelos, consumo, créditos do Gateway, favoritos e customizados); as rotas estáticas
+  do CRM em `/api/ai/*` (`features/[feature]`, `costs`, `assistant/*`, `memories*`, `agent-memory/*`, `garimpeiro/*`)
+  continuam e vêm antes. `src/app/api/opencode/[...path]` e `src/app/api/command-code/[...path]` servem a cota das
+  assinaturas nas abas Consumo. Todas com sessão e as permissões da integração; nenhuma é pública por token.
+- **Rotinas (D9)**: `fx-ptax-daily` e `ai-subscription-days` (mesmos ids, a configuração salva nos Crons vale) e as
+  novas de cota do OpenCode Go e do Command Code (a cada 5 min, ligadas) são declaradas e executadas pela biblioteca.
 
-- Todos os provedores da lista padrão têm um **chaveiro**: várias chaves nomeadas e **várias em uso** por
-  provedor (campo `keyRing` do `apiKey` no catálogo). Ficam em `integration_configs.apiKeys`
-  (`{ id: key_…, name, secret cifrado AES-256-GCM, createdAt, updatedAt, createdBy }`) e as **em uso** em
-  `integration_configs.selectedApiKeyIds` (única fonte de "em uso"; lida sempre por `selectedApiKeysOf` em
-  `config.ts`, na ordem de cadastro, sem ids removidos). O antigo `activeApiKeyId` não é lido nem serve de
-  reserva.
-- **Regra**: com chaves cadastradas, sempre fica ao menos uma em uso. Tirar de uso a última em uso → 409
-  `AI_API_KEY_LAST_ACTIVE`; remover a última em uso com outras cadastradas → 409 `AI_API_KEY_LAST_ACTIVE`;
-  remover a **única** chave é permitido (o provedor volta ao `.env`, se houver, ou fica "Não configurado").
-  A primeira chave (ou uma nova quando nenhuma está em uso) já entra em uso; as demais entram fora de uso.
-- **Rodízio** (`src/lib/ai/api-keys.ts`, só servidor): `getAiProviderKeyPool` = chaves em uso que decifram (a
-  que não decifra fica de fora, com log sem o segredo); chaveiro **vazio** → o rodízio é a chave do `.env`
-  (`id: null`, consumo em "Sem chave identificada"). `requireAiProviderKeyOrder` gira a lista a cada uso
-  (cursor por provedor, em memória do processo: A, B, A…) ou lança "X sem chave de API em uso: …".
-  - **Troca em falha**: 401/403 (recusada), 402 (sem saldo) e 429 (limite ou cota) passam para a próxima
-    chave; 5xx, rede e cancelamento não trocam. Com uma chave só, a resposta volta sem alteração. Todas
-    falhando → `AiKeysExhaustedError` (um `AiProviderError`) com "Todas as chaves em uso do X falharam:
-    “A” (HTTP 401, chave recusada), …" e `lastKeyId`; ela aciona a reserva entre provedores/modelos
-    (`runWithAiFallback`) como qualquer falha do provedor.
-  - Chamadas diretas (listas de modelos, JEV, catálogos e conferências do Go/Command Code, créditos do
-    Gateway) usam `fetchWithKeyFailover` (`keys` fixa uma chave só, usado na conferência por chave).
-  - SDKs da AI SDK (Google, OpenAI, Anthropic, DeepSeek, Go, Command Code, Gateway; geração e transcrição)
-    recebem `createKeyFailoverFetch`: a SDK nasce com a primeira chave e o `fetch` troca o segredo em todos
-    os cabeçalhos (`Authorization`, `x-api-key`, `x-goog-api-key`) pelo da chave da vez; `applyKey` põe o
-    Bearer do Go/Command Code e `baseFetch` mantém o debug sem corpo. A chave que respondeu segue nos
-    próximos passos da geração. Só corpos reenviáveis trocam de chave (string, bytes, `URLSearchParams` e,
-    diferente do Opex, `FormData`/`Blob`, para a transcrição da OpenAI).
-  - **Consumo**: `PreparedModel.apiKeyId` é um getter lido na hora de gravar o consumo (`generate.ts`,
-    `transcribe.ts`); na falha, `lastKeyId` do `AiKeysExhaustedError` (`keysExhaustedFrom`, também dentro de
-    `cause`). O JEV atribui à chave que respondeu; a espera de `retry-after` (429/529) só acontece quando a
-    resposta volta (uma chave só ou 529); com várias, o 429 passa para a próxima.
-- Resolução do valor (`resolveKeyRingSecret` em `config.ts`, usado para "configurado"): primeira chave em
-  uso que decifra → se o chaveiro está **vazio**, a variável do `.env` legado → nada. Com chaves cadastradas
-  e nenhuma em uso (ou ilegível), o provedor fica sem chave: o `.env` não substitui uma escolha do
-  chaveiro. O `secretValues.apiKey` antigo é ignorado. A `version` da integração inclui os ids em uso
-  (`ResolvedIntegration.selectedApiKeyIds`), então caches por versão se refazem quando a seleção muda.
-- Migrações: `ai-provider-api-keys` — a API key única já salva vira a "Chave principal", em uso
-  (`selectedApiKeyIds: [id]`; copia a caixa cifrada, sem decifrar; o legado fica como cópia). Remover essa
-  chave ou substituir o segredo dela apaga também o `secretValues.apiKey` legado. `ai-provider-selected-api-keys`
-  (logo depois, no boot) — documento com chaveiro e sem `selectedApiKeyIds` ganha `[activeApiKeyId]` (ou `[]`
-  se o id não existe mais) e perde o `activeApiKeyId` (`$unset`, `strict: false`). Ambas idempotentes.
-  Reverter o deploy depois dela exige regravar `activeApiKeyId` a partir de `selectedApiKeyIds[0]`.
-- **Teste do provedor** (`AI_TESTERS`): o fluxo de antes (conferência do Go/Command Code/Gateway e lista de
-  modelos) roda com o rodízio; depois, com duas ou mais em uso, `checkEachKey` confere cada chave (lista de
-  modelos com ela ou a conferência sem custo) e devolve aviso "N de M chaves aceitas; falhou: “X” (motivo)".
-- **Tela**: card **Chaves de API** na aba Configuração do provedor (`ApiKeysCard`, `ApiKeyItem` sobre o
-  `ActiveItemRow` de `src/components/crm/active-item-row.tsx`, `InlineRenameField`, `ApiKeyFormDialog`,
-  `RemoveApiKeyDialog`), no lugar do campo privado da API key, com o item do Opex no design system:
-  - o card inteiro é um botão (`aria-pressed`) que **põe ou tira a chave de uso** ("Usar a chave X" /
-    "Tirar a chave X de uso"); a em uso tem borda e fundo da marca, barra lateral e o selo "Em uso" animado;
-    sublabel "Segredo definido · criada em dd/MM/yyyy"; contador animado "N de M em uso";
-  - ações no hover/foco (sempre visíveis em toque): **Substituir segredo** (diálogo só com o segredo;
-    mantém nome, id e consumo), **Renomear em linha** (Enter salva, Esc cancela, mesmo schema da API) e
-    **Remover** (confirmação com o texto conforme o caso: única chave, em uso com outras, fora de uso);
-  - tirar de uso ou remover a última em uso (havendo outras) avisa por toast sem chamar a API;
-  - pôr/tirar de uso é otimista; a falha avisa e o chaveiro é relido (sem restaurar cópia antiga). Pôr e
-    tirar compartilham o `scope` do provedor (rodam em série) e todas as mutações releem o chaveiro uma
-    única vez, quando a última termina (`mutationKey` comum);
-  - chaveiro vazio com chave no `.env` mostra "usando a chave do arquivo .env"; carregamento em skeleton,
-    erro com "Tentar novamente"; somente leitura sem `integrations.ai.edit` (card não clicável, sem ações).
-- **API** (sessão; rotas internas, fora do OpenAPI): `GET`/`POST /api/ai/providers/{provider}/keys`,
-  `PATCH`/`DELETE …/keys/{keyId}` e `PATCH …/keys/{keyId}/selection` (`{ selected: boolean }`; corpo inválido
-  → 400 "Informe se a chave fica em uso"). A antiga `POST …/activate` foi removida. Leitura com
-  `integrations.ai.view`; o resto com `integrations.ai.edit`. Erros: 404 provedor ou chave desconhecidos, 409
-  `AI_API_KEY_NAME_TAKEN`, 409 `AI_API_KEY_LAST_ACTIVE`, 409 `AI_API_KEY_CONFLICT` (o chaveiro mudou entre a
-  leitura e a gravação; pôr/tirar de uso é atômico com `$addToSet`/`$pull`, e a remoção só grava se o estado lido
-  ainda vale — remoções ou desmarcações simultâneas não deixam chaves cadastradas sem nenhuma em uso), 409 `SECRET_BOX_KEY_MISSING`.
-  O PATCH genérico de integrações recusa gravar o `apiKey` desses provedores.
-- Efeitos: auditoria `ChaveApiIA` (`{provedor}:{keyId}`; marcar/desmarcar grava `antes`/`depois` com
-  `{ name, emUso }`; o segredo só aparece como "(definido)"/"(substituído)"), evento `ai-provider-keys-updated`
-  (`{ provider }`) no canal privado global da integração do provedor e, quando o rodízio muda, limpeza do
-  catálogo de modelos e novo teste do provedor depois da resposta.
-- Sem ferramenta MCP: chaves são credenciais (operações que criam acesso ficam fora do `MCP_TOOLS`) e o dono
-  decidiu na ZC-44 que provedores ficam só na tela. Nenhum guia cita o chaveiro (sem versão nova de guia).
-- Diferenças do Opex: sem chave principal (sem estrela, "Tornar principal" nem rota `…/primary`); chave do
-  `.env` como rodízio de uma chave; `FormData`/`Blob` reenviáveis (transcrição); Vercel AI Gateway no
-  rodízio e com os créditos somados; mutações da tela com releitura única em vez do snapshot com reversão.
-- **Página do provedor** (`/administracao/integracoes/ai_jev`, `/ai_gemini`…; `AiProviderEditorForm`,
-  escolhido pelo `EditorForm` via `aiProviderOfIntegration`): abas na URL (`?aba=`, padrão omitido)
-  **Configuração** (padrão: campos, chave e ações), **Modelos** (lista só de leitura com busca
-  fuse.js, virtualizada, "Atualizar" com `?fresh=1`; com alterações não salvas pede salvar antes) e
-  **Consumo** (abaixo). Trocar de aba com alterações não salvas pede descarte ("Descartar as
-  alterações?", `UnsavedChangesDialog`). Todos os provedores
-  têm as três abas (`AI_PROVIDER_TABS`). Portada do Smart Desk. Imediatamente à esquerda do título, em todas as
-  abas, o botão **Voltar aos provedores** (só ícone `ArrowLeft`, com dica e o mesmo nome acessível,
-  `AI_PROVIDERS_BACK_LABEL`) leva à lista de provedores (`/administracao/integracoes/ai`, que abre a aba
-  Provedores); é a prop `back` do `DetailHeader`/`PageHeader`, que as demais integrações não usam (ZC-67). Como a
-  trilha e o menu, o botão sai sem perguntar sobre alterações não salvas (a página não usa `useUnsavedChangesGuard`).
-- **JEV** (`ai_jev`, TypeSafe): modelo de **decisão estruturada** — recebe um estado e perguntas
-  tipadas e devolve respostas (sim/não com probabilidade, escolha com confiança, nota numa escala);
-  **não gera texto** (`supportsTextGeneration: false`). API key pelo chaveiro (ou
-  `JEV_API_KEY`/`TYPESAFE_API_KEY` com o chaveiro vazio). Não aparece no seletor de provedor dos usos (`AI_TEXT_PROVIDER_IDS`; a API recusa)
-  e `generateAi` recusa o JEV. É usado como **ferramenta de decisão dos agentes** (abaixo).
-- Permissões: `integrations.ai.view/.edit/.explore` para a integração e os provedores (ver
-  `permissions.md`).
+### Chaveiro (principal + em uso)
 
-### Plano de cobrança da chave (ZC-63, portado do Opex OPE-203)
+- O chaveiro é o do módulo `/ia`: várias chaves nomeadas, **várias em uso** (rodízio com troca em falha — 401/402/403/
+  429 passam para a próxima) e **uma principal** (`integration_configs.activeApiKeyId`, sempre em uso; é a do teste do
+  provedor e da "Todas" das assinaturas). Sem principal, o provedor fica **não configurado**. Os campos não têm `.env`.
+- Migrações de boot (idempotentes):
+  - `ai-key-ring-principal` — o rodízio de antes não tinha principal: ela passa a ser a **primeira chave em uso pela
+    ordem de cadastro** (a mesma que o rodízio usava primeiro); as demais em uso continuam em uso. Sem chave em uso,
+    nada muda (o provedor já era "não configurado"); principal válida não muda.
+  - `ai-env-keys-to-key-ring` — provedor com o chaveiro **vazio** e a chave no `.env` de antes (`GEMINI_API_KEY`/
+    `GOOGLE_GENERATIVE_AI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENCODE_GO_API_KEY`, `DEEPSEEK_API_KEY`,
+    `COMMAND_CODE_API_KEY`/`CMD_API_KEY`, `AI_GATEWAY_API_KEY`, `JEV_API_KEY`/`TYPESAFE_API_KEY`) ganha a chave "Chave do
+    .env", cifrada, principal e em uso. O segredo nunca vai a log nem auditoria; sem `INTEGRATIONS_ENCRYPTION_KEY`, só
+    avisa.
+- O campo `baseUrl` da OpenAI saiu (a OpenAI da biblioteca não tem): endpoint próprio compatível vira um **provedor
+  customizado** em "Provedores de IA".
+- Tela, rotas, auditoria (`ChaveApiIA` da biblioteca) e o **plano de cobrança** da chave (assinatura, créditos ou
+  pago por uso) são os do módulo. O plano continua lido pelo custo efetivo do CRM (`billingOf`,
+  `src/features/ai-billing/schemas.ts`). Sem ferramenta MCP: chaves e provedores customizados são credenciais.
+- **JEV** (`ai_jev`, TypeSafe): **decisão estruturada**, não gera texto; fora dos seletores de texto. Usado como
+  decisão auxiliar dos agentes (abaixo).
 
-- Cada chave do chaveiro tem um plano em `apiKeys[i].billing` (ausente = **Pago por uso**), lido por `billingOf`
-  (`src/features/ai-billing/schemas.ts`, módulo puro; o mesmo `aiKeyBillingSchema` — união `usage | subscription |
-  credits` — vale na API e no formulário):
-  - **Assinatura**: mensalidade, moeda (US$/R$), dia de renovação (1–31; 31 vira o último dia nos meses curtos) e
-    IOF/spread (%) opcional.
-  - **Créditos**: valor de face (US$), valor pago e a moeda (0 = concedidos), início (vazio = data em que o plano
-    foi salvo, `setAt`), validade e "esgotado em" (opcional).
-- Provedores com plano (`AI_BILLING_PROVIDER_IDS`, `src/features/ai/api-keys.ts`): Google, OpenAI, Anthropic,
-  OpenCode Go, DeepSeek, Command Code e **Vercel AI Gateway** (créditos e BYOK). O **JEV fica fora** (sempre pago
-  por uso): sem ação nem resumo do plano.
-- Tela: ação **Plano de cobrança** (ícone `Receipt`) em cada `ApiKeyItem` abre o `ApiKeyBillingDialog`
-  (`OptionTabs` Pago por uso | Assinatura | Créditos, troca animada, `FORM_GRID`). O item mostra "Plano: …"
-  (`billingSummary`) e os avisos (`billingNotices`).
-- API: `PATCH /api/ai/providers/{provider}/keys/{keyId}/billing` (sessão + `integrations.ai.edit`; 400 Zod, 404
-  chave desconhecida ou provedor sem plano). `updateAiKeyBilling` (`src/features/ai/server/api-keys.ts`, o único
-  caminho que grava no chaveiro) grava `billing` com `setAt` (renovado só quando a modalidade muda), audita
-  `ChaveApiIA` com o plano antes/depois (nunca o segredo), não mexe no rodízio (sem reteste nem cache limpo), publica
-  `ai-provider-keys-updated` no canal do provedor **e** em `private-integration-ai` (painel de custos). Plano igual
-  não grava nem audita.
-- DTO da chave: `billing` (sem `setAt`) e `billingNotices` (`src/features/ai-billing/server/key-notices.ts`; falha
-  só tira os avisos): créditos vencidos, esgotados, ainda não iniciados ou "O CRM já usou US$ X de US$ Y (custo de
-  tabela); restam US$ Z"; na assinatura, "Ciclo atual (desde dd/mm): … rateado(s) em N dia(s) com uso; M dia(s) sem
-  uso, ociosidade de … (não atribuída a nenhum agente)"; e chaves da mesma assinatura (mesma conta na API de cota)
-  com valores diferentes.
+### Provedores customizados (D4, D5)
+
+- Criados em "Provedores de IA" (OpenAI compatible: nome, URL, chaves opcionais e modelos manuais com preço).
+  Aparecem nos seletores de texto dos agentes (`custom-<slug>`, aceito por `customAiProviderSchema` em `schemas.ts`).
+- Capacidades no CRM (`src/lib/ai/providers.ts`): geram texto e **executam as ferramentas**; **não** leem arquivo
+  (Leitura de documentos) nem transcrevem.
+- Exclusão: a confirmação lista onde ele é usado (`customProviderUsages` em
+  `src/features/ai/server/custom-provider-usages.ts`: principal, reservas, modelo do título, verificação de robô e
+  decisão do JEV de cada `ai_feature_settings`, com o link da aba do agente). Salvo e depois excluído, o seletor mostra
+  **"Provedor removido"** travado até alguém trocar.
+
+### O que ficou no CRM e por quê
+
+| Arquivo | Motivo |
+|---|---|
+| `src/lib/ai/providers.ts` | Lista e nomes vêm da biblioteca; ficam as capacidades que os agentes exigem e a biblioteca não descreve (ferramentas do CRM, foto/áudio, PDF, transcrição e os modelos de transcrição) |
+| `src/lib/ai/model.ts` | Ponto único do `prepareModel` da biblioteca (geração e assistente) e o modelo de **transcrição** sobre os clientes Gemini/OpenAI da biblioteca (ela não transcreve) |
+| `src/lib/ai/generate.ts` | Mensagens com anexos (`adaptMessagesFor`), ferramentas, `prepareStep`/`stopWhen`, tempo-limite e o rastro das tentativas (`streamAi` da biblioteca não aceita anexos nem ferramentas); o custo informado vem do `takeStepCost` somado por etapa (`stepsCost`) |
+| `src/lib/ai/fallback.ts` | A regra do CRM sobre o `runModelChain` da biblioteca: só a falha do provedor troca, `canFallback` conferido antes de cada troca e a mensagem "Todos os provedores falharam" |
+| `src/lib/ai/transcribe.ts` | Transcrição (`dedicado`/`arquivo`) — a biblioteca não tem |
+| `src/lib/ai/jev.ts`, `jev-decisions.ts` | A decisão grava o consumo **com a empresa** e o custo de tabela, com reserva de modelos e a nova tentativa no limite; chaves, URL e lista de modelos são da biblioteca |
+| `src/lib/ai/usage.ts` | `ai_usage_logs` (com `companyId`) e a cópia no consumo da biblioteca (D2, abaixo) |
+| `src/lib/ai/catalog.ts` | Situação e modelos da biblioteca com as capacidades do CRM |
+| `src/lib/ai/errors.ts` | `AiProviderError`/`AiKeysExhaustedError` da biblioteca, `AiInvalidResponseError` (não aciona a reserva) e a mensagem amigável |
+| `src/lib/ai/pricing/*` | Custo de tabela na hora de gravar (catálogos do models.dev/Command Code/Gateway; o leitor do Go e do Gateway são da biblioteca) |
+| `src/lib/ai/runtime.ts` | `iaReady()`: a central precisa estar criada antes do módulo ler as integrações |
+
+Os imports profundos (`@nandobfer/integracoes/modules/integrations/ia/...`: chaves, consumo, preço, JEV, clientes)
+ficam concentrados nesses arquivos; promovê-los a subpath público é pendência da biblioteca.
+
+### Modelos e dados (A4)
+
+- `configureIaServer({ models, customProviderUsages })` no runtime entrega ao módulo os modelos do CRM
+  (`src/lib/integrations/ia-models.ts`: `AiUsageLog`, `AiFeatureSettings`, `AiSubscriptionDay`, `AiPriceCatalog`,
+  `FxRateDaily`) — mesmas coleções, schemas do CRM (o `ai_usage_logs` guarda a empresa e 180 dias). `AiUsageLog` e
+  `AiSubscriptionDay` do CRM têm nome de modelo próprio (`ZaturnoAiUsageLog`, `ZaturnoAiSubscriptionDay`) para o
+  Mongoose não trocar um pelo outro conforme a ordem de carga (guarda: `ia-models-guard.test.ts`).
+- Coleções novas da biblioteca, com índices criados pela migração `ai-lib-indexes`: `ai_consumption_logs` (`dedupKey`
+  único), `ai_model_favorites`, `ai_custom_providers`.
+
+### Core de agentes
+
+- `src/features/ai/agents.ts` (puro): `ZATURNO_AI_AGENTS = createAiAgentRegistry([...defineAiAgent])` — um agente por
+  aba, com as chaves de `ai_feature_settings` (`settingsKeys`) e os requisitos (`needsTools` no Atendente, Garimpeiro e
+  Assistente; `allowJev` no Classificador), e os rótulos das origens de consumo (`configureIa({ originLabels })`).
+- `loadAiFeature`/`saveAiFeature` (`src/features/ai/server/settings.ts`) gravam pelo core (`loadAgentSettings`/
+  `persistAgentSettings`): mesmo documento e chaves, auditoria `FeatureIA` (D6; o histórico anterior segue como
+  `UsoIA`) e o evento `ai-feature-updated`. Ficam no CRM o schema e o padrão de cada uso, a conversão do salvo antes
+  (reservas, avatar), as conferências de cada uso e o cache de 15 s.
+- Teste de "Agentes": `aiAgentsTester` sobre a disponibilidade de cada uso (`src/features/ai/server/agents-hub.ts`):
+  verde com todos os ligados disponíveis, amarelo com parte (ou nenhum ligado) e erro sem nenhum.
+- Abas do hub: `src/features/ai/components/AgentsHubTabs.tsx` (as abas de sempre, somente leitura sem
+  `integrations.ai.edit`) e o realtime das configurações (`useAiFeatureRealtime`) como `useHubEffects`.
 
 ## Código
 
 | Camada | Arquivos |
 |---|---|
-| Provedores (puro) | `src/lib/ai/providers.ts` — capacidades `supportsTools`, `supportsImage`, `supportsAudio`, `supportsTranscription`, `supportsFiles` (lê PDF e imagem como arquivo: Google, OpenAI, Anthropic e Vercel AI Gateway), `supportsSampling`, o rótulo da variante e a origem do custo (`usageCost`: `tariff`/`reported`/`null`); `AI_TRANSCRIPTION_PROVIDER_IDS`, `AI_DEDICATED_TRANSCRIPTION_PROVIDER_IDS` e o catálogo fixo `AI_TRANSCRIPTION_MODELS` |
-| Clientes (servidor) | `src/lib/ai/provider-clients.ts` — catálogo de modelos pela REST de cada provedor e o `LanguageModel` da **Vercel AI SDK** (`@ai-sdk/google`, `@ai-sdk/openai`, `@ai-sdk/anthropic`, `@ai-sdk/deepseek`; OpenCode Go em `opencode-go.ts`; Command Code em `command-code.ts`; Vercel AI Gateway em `vercel-gateway.ts`, pelo `@ai-sdk/gateway`), com o rodízio das chaves em uso do chaveiro e troca em falha (`api-keys.ts`) |
-| Geração | `src/lib/ai/generate.ts` — `generateAi()` (com ou sem ferramentas; laço de ferramentas com `stopWhen` e `prepareStep`), tempo-limite, `maxRetries`, **fallbacks** (`fallbacks`, `canFallback`, `onFallback`) e o registro de consumo (com o custo informado pelo provedor, `PreparedModel.readCost`); nunca lança (`{ ok: false, error, failure }` com mensagem pt-BR) |
-| Fallback (puro) | `src/lib/ai/fallback.ts` — `classifyAiFailure` (provedor / cancelado / resposta inválida) e `runWithAiFallback` (percorre a lista em ordem; `allFailedMessage` quando todos falham) |
-| Transcrição | `src/lib/ai/transcribe.ts` — `transcribeAi()` em dois modos: **`dedicado`** (`experimental_transcribe` da AI SDK com `prepareTranscriptionModel`: `openai.transcription` com `language: "pt"`, `google.transcription` com `languageCodes: ["pt-BR"]`) e **`arquivo`** (`generateAi` com o áudio como parte `file`, temperatura 0, instruções fixas `TRANSCRIPTION_FILE_INSTRUCTIONS` — transcrever literalmente em pt-BR, sem resumir/traduzir/comentar, vazio sem fala — e limpeza `cleanTranscript`: espaços, prefixo "Transcrição:" e aspas em volta do texto inteiro). Tempo-limite, sem novas tentativas da SDK, consumo com `feature: "transcription"` (no modo arquivo, registrado pelo `generateAi`); nunca lança |
-| Consumo | `src/lib/ai/usage.ts` — `recordAiUsage()`, usado pela geração e pelo JEV (publica `ai-usage-recorded`); `src/lib/ai/usage-events.ts` (puro: evento, tarifa do JEV, retenção); leitura em `src/features/ai/server/usage.ts` |
-| Custo de tabela (ZC-63) | `src/lib/ai/pricing/*` — tipos e cálculo puros (`types`, `compute`, `usage`, `deepseek`, `models-dev`, `command-code`, `vercel-gateway`, `jev`, `call` = preço da chamada por etapa), `server.ts` (`createStepPricer`: catálogos com prazo de 8 s, cópia em memória e em `ai_price_catalogs`) e `record.ts` (`callCostFields`, ponto único usado pela geração, pelo assistente e pelo JEV); `src/lib/ai/provider-cost.ts` (leitor do custo nas respostas do OpenCode Go) |
-| Custo efetivo (ZC-63) | `src/features/ai-billing/*` — puros: `schemas` (plano), `effective`, `credits`, `cycle`, `money`; servidor: `billing-context` (`buildBillingLookup`), `usage-costs` (`computeAiCosts`/`computeProviderCosts`, agregação única), `fx` (PTAX), `subscription-days` + `quota/*` (APIs de cota do Go e do Command Code), `key-notices`, `testers`; `src/features/ai/costs.ts` (puro: agentes, schema do painel, DTOs) |
-| JEV | `src/lib/ai/jev.ts` (servidor: `listJevModels`, `askJevSystemOne` → `POST /v1/systemone`, prazo padrão de **3 s** para a chamada inteira, no **429/529 uma nova tentativa** respeitando `retry-after` se couber no prazo — senão "O JEV está no limite de requisições"/"sobrecarregado" —, corpo em bytes para o debug da integração não registrar o estado da conversa), `src/lib/ai/jev-decisions.ts` (puro: tipos com instruções e critérios estruturados, entrada da ferramenta, **três faixas** `classifyNoul`) e `src/lib/ai/jev-tool.ts` (ferramenta genérica `consultar_jev`) |
-| Catálogo | `src/lib/ai/catalog.ts` — situação dos provedores e modelos (cache de 2 min por versão da configuração) |
-| Usos | `src/features/ai/server/settings.ts` (`ai_feature_settings`, um documento por uso, validado pelo schema Zod do uso; auditoria `UsoIA`; evento `ai-feature-updated` no canal `private-integration-ai`) |
+| Catálogo e registro | `src/lib/integrations/catalog.ts` (`aiIntegrations`, `AI_INTEGRATION_IDS`), `src/features/integrations/registry/{definitions,server,client}.ts(x)` (`configureIa`, `aiServerAdapters`, `aiClientAdapters`), `src/lib/integrations/runtime.ts` (`configureIaServer`, `publishAppEvent`) |
+| Provedores (puro) | `src/lib/ai/providers.ts` — capacidades por provedor e os modelos/modos de transcrição |
+| Geração | `src/lib/ai/generate.ts` + `model.ts` + `fallback.ts` (nunca lança: `{ ok: false, error, failure }` em pt-BR) |
+| Transcrição | `src/lib/ai/transcribe.ts` — `dedicado` (`experimental_transcribe`) e `arquivo` (`generateAi` com o áudio, `TRANSCRIPTION_FILE_INSTRUCTIONS`, `cleanTranscript`) |
+| Consumo | `src/lib/ai/usage.ts` (`recordAiUsage`), `usage-events.ts` |
+| Custo de tabela e efetivo (ZC-63) | `src/lib/ai/pricing/*`; `src/features/ai-billing/*` (`billing-context`, `usage-costs`, `fx`, `key-notices`; a leitura das assinaturas e as cotas são do módulo) |
+| JEV | `src/lib/ai/jev.ts`, `jev-decisions.ts` |
+| Usos | `src/features/ai/server/settings.ts`, `agents.ts`, `server/agents-hub.ts`, `server/custom-provider-usages.ts` |
 | Resumo | `src/features/ai/server/summary.ts` + `src/features/ai/summary.ts` (puro) |
-| Memórias globais e da empresa | `src/features/ai/server/agent-memory-service.ts` sobre o Engramind (canais `zaturno/vendedor/global` e `zaturno/empresas/<companyId>`; ver `engramind.md`) |
-| UI | `src/features/ai/components/**` (`AiEditorForm`, `ProviderModelCard`, `ProviderModelFields` — o seletor de provedor/modelo compartilhado —, `FallbackListSection`, `FeatureFormShell`, abas dos usos, `api-keys/*`); o card das memórias globais é o universo do agente (`AgentMemoryUniverseCard`, ver `engramind.md`) |
+| Memórias globais e da empresa | `src/features/ai/server/agent-memory-service.ts` sobre o Engramind (ver `engramind.md`) |
+| UI | `src/features/ai/components/**` (`AgentsHubTabs`, `ProviderModelCard`, `ProviderModelFields` — o seletor de provedor/modelo compartilhado —, `FallbackListSection`, `FeatureFormShell`, abas dos usos); as telas dos provedores são as do módulo |
 
 ## Usos de IA
 
+Desde a ZC-75, todo campo `provider` de texto (principal, `fallbacks`, modelo do título do Assistente, verificação de
+robô e os do Classificador) aceita, além dos provedores fixos, os **customizados** (`custom-<slug>`, D4/D5); o do
+JEV e o da Transcrição de áudio, não. As chaves e os documentos de `ai_feature_settings` são os de antes.
 | Uso | Para quê | Configuração |
 |---|---|---|
-| **Agente Atendente** (`sales-agent`) | Atende no WhatsApp (ver `sales-agent.md`) | Ligado, provedor/modelo/variante, temperatura, máximo de tokens, lista de reservas (`fallbacks`, só com ferramentas), instruções-base do fluxo, tempo-limite (padrão 30 s), janela de agrupamento (8 s), tamanho máximo da mensagem (700), **retenção dos logs do Simulador** (`simulatorLogDays`, 1–365 dias, padrão 7, ZC-70; vale para todas as empresas e para os próximos turnos, ver `sales-agent.md`, "Simulador"), regras fixas (somente leitura), **memórias globais** |
+| **Agente Atendente** (`sales-agent`) | Atende no WhatsApp (ver `sales-agent.md`) | Ligado, provedor (fixo ou customizado)/modelo/variante, temperatura, máximo de tokens, lista de reservas (`fallbacks`, só com ferramentas), instruções-base do fluxo, tempo-limite (padrão 30 s), janela de agrupamento (8 s), tamanho máximo da mensagem (700), **retenção dos logs do Simulador** (`simulatorLogDays`, 1–365 dias, padrão 7, ZC-70; vale para todas as empresas e para os próximos turnos, ver `sales-agent.md`, "Simulador"), regras fixas (somente leitura), **memórias globais** |
 | **Resumo** (`summary`) | Dá acabamento à necessidade da nota de passagem (as memórias não passam mais por ele: o título vem do Redator do Engramind, ZC-2) | Ligado, provedor/modelo, lista de reservas (`fallbacks`), instruções e tamanho máximo do resumo |
 | **Leitura de documentos** (`knowledge-reading`) | Lê os documentos da Base de conhecimento do Agente Atendente (lotes de 10 páginas do PDF e imagens, transcritos em Markdown) e extrai as sugestões de famílias, fichas e atributos (ver `sales-agent.md`, "Base de conhecimento") | Ligado, provedor (só os que leem arquivo, `supportsFiles`; os demais aparecem desabilitados com "não lê PDF nem imagem", também nos fallbacks), modelo, variante, amostragem, lista de reservas (`fallbacks`), instruções-base e **tempo-limite por lote** (30–300 s, padrão 120). **Sem configuração salva, segue o provedor, o modelo e o liga/desliga do Agente Atendente** quando ele lê arquivos (mesmo chaveiro); salvar a aba passa a valer a escolha própria. Indisponível: o envio de documento é recusado (409 `AI_UNAVAILABLE`) |
 | **Agente Assistente** (`assistant`, aba `assistente`) | Assistente conversacional do FAB (ver `assistant.md`) | Ligado (nasce desligado), **nome de exibição** (padrão "Agente Titania"), **avatar das respostas** (`avatar`: tamanho, marca, espaçamentos, fundo/contorno e opacidade — regras em `assistant.md`, "Avatar das respostas"), provedor/modelo/variante/amostragem/lista de reservas (`fallbacks`, só com ferramentas), modelo do título, instruções, ferramentas desligadas e ajustes de confirmação; seções Ferramentas, MCPs, Skills e Memórias |
@@ -501,7 +418,7 @@ Derivado na leitura (alterar o plano recalcula tudo; o custo de tabela gravado n
 
 ### Custos por agente (ZC-63)
 
-- Aba **Custos por agente** (`custos`, logo depois de Provedores; `/administracao/integracoes/ai/custos`),
+- Aba **Custos por agente** (`custos`, última aba de "Agentes", D7; `/administracao/integracoes/ia/custos`),
   `AiCostsPanel` em `src/features/ai/components/costs/`: KPIs (custo de tabela, custo efetivo, economia, chamadas,
   média por chamada e por dia com uso, com `AnimatedNumber`), tabela por agente (`AiCostAgentsTable`; clicar no agente
   filtra), custo por dia (`AiCostByDayChart`, barras de tabela e efetivo, `useChartAnimation`) e divisão por
@@ -534,68 +451,25 @@ Derivado na leitura (alterar o plano recalcula tudo; o custo de tabela gravado n
 - MCP/assistente: `ia_custos_por_agente` (só leitura, `integrations.ai.view`, ver `mcp.md`). O plano de cobrança
   fica só na tela.
 
-### Aba Consumo do provedor
+### Aba Consumo do provedor (D2)
 
-- Tela: `AiUsageCard` (+ `AiUsageTable`) em `src/features/ai/components/provider/`, montados sobre os
-  componentes compartilhados das abas Consumo das integrações
-  (`src/features/integrations/components/usage/`, também usados pelo Storage S3 — ver
-  `modules/integrations.md`). Período na URL
-  (`usageFrom`/`usageTo`, padrão "Último mês", omitido), totais animados (**custo de tabela**, **custo efetivo** e
-  **economia** em US$ com o R$ embaixo — ZC-63 —, tokens totais, entrada e saída conhecidas), chamadas e falhas, e as
-  tabelas (com as colunas Custo de tabela e Custo efetivo) **Consumo por uso de IA**
-  (rótulo de `AI_FEATURE_LABELS`; id desconhecido aparece como está) e **Consumo por empresa**
-  (nome da empresa; "Sem empresa" quando o log não tem `companyId`; "Empresa removida" se não
-  existir mais), ambas ordenadas por chamadas e com a linha de total. Estados: carregando
-  (skeleton), vazio (ação "Último mês"; "Selecione outro período ou outra chave"), erro ("Tentar
-  novamente") e período inválido.
-- **Filtro por chave de API** (ao lado do período, `UsageKeySelect` no `FilterGroup` "Chave de API";
-  `filters` do `UsagePanel`): `usageKey` na URL (padrão "Todas" omitido) com `all`, o id de uma chave
-  do chaveiro (as em uso marcadas com "(em uso)"; várias podem estar), `none` ("Sem chave identificada (histórico)": registros anteriores
-  ao chaveiro e chamadas com a chave do `.env`) e `removed` ("Chaves removidas"). Recorta o total e as
-  duas tabelas pelo mesmo `$match` (`usageKeyMatch` em `src/features/ai/usage-key-filter.ts`). Id que
-  não é do chaveiro do provedor volta para "Todas" na tela (`resolveUsageKey`); a rota recusa valor
-  fora do padrão.
-- API: `GET /api/ai/providers/{provider}/usage?from&to&key` (instantes ISO; o dia final entra
-  inteiro), sessão + `integrations.ai.view` (rota interna, fora do OpenAPI). 400 período ou
-  chave inválidos, 404 provedor desconhecido. Agregação em `src/features/ai/server/usage.ts` (`getAiUsage`,
-  `summarizeAiUsage`), módulo puro em `src/features/ai/usage.ts`. É dado GLOBAL da integração
-  (soma de todas as empresas), como as demais telas de integração.
-- **Métrica desconhecida não vira zero**: se nenhum registro do grupo informou a métrica, ela é
-  `null` ("Não informado"/"—"); registros sem tokens geram a nota "Totais parciais" (e, nos provedores
-  com custo, "e N sem custo").
-- **Custo de tabela e efetivo** (ZC-63): vêm da agregação única `computeProviderCosts` (mesmo recorte de período e
-  chave; campo `cost` do total e de cada linha, `null` sem chamadas com custo); falha nela só tira os custos da aba.
-  Com **uma chave filtrada**, o card mostra o **resumo do plano** (`plan`: modalidade e os avisos de `key-notices` —
-  rateio e ociosidade da assinatura, créditos usados e restantes). A nota do card diz a origem do preço de cada
-  provedor (`costNote`).
-- **Custo informado** (anterior à ZC-63, ainda calculado em `costUsd` mas fora da tela; `AiProviderDef.usageCost`, `costExpression`):
-  - `tariff` (**JEV**): tarifa conhecida (`JEV_INPUT_PRICE_PER_MILLION_USD` = US$ 0,042 por milhão de
-    tokens de entrada; saída gratuita), aplicada na leitura. Texto: "Entrada: US$ 0,042…".
-  - `reported` (**Vercel AI Gateway**): o valor cobrado que o próprio Gateway informa em cada chamada
-    (preço real do modelo usado, sem tabela no código), gravado em `costUsd`. Várias etapas na mesma
-    chamada (laço de ferramentas) são somadas; **uma etapa sem custo deixa o registro inteiro sem
-    custo** (nunca zero, nunca subestimado), contado nos totais parciais. BYOK informa `"0"` (custo
-    conhecido). Falha não grava custo. Texto: "Custo informado pelo Vercel AI Gateway em cada chamada
-    (preço real do modelo usado)."
-  - demais provedores (inclusive Command Code e OpenCode Go): custo não informado ("O provedor não informa
-    custo: só os tokens são medidos.").
-- **Créditos** (só o Vercel AI Gateway, `AiCreditsSummary` no topo da aba): "Saldo de créditos (USD)" e
-  "Total já usado (USD)", **somados entre todas as chaves cadastradas** (em uso ou não; chaveiro vazio → a
-  do `.env`), cada uma lida na hora (`GET /v1/credits`, com o `signal` da requisição) por
-  `getVercelGatewayCreditsTotal`, via `GET /api/ai/providers/{provider}/credits` (sessão +
-  `integrations.ai.view`, rota interna, fora do OpenAPI; resposta `{ balance, totalUsed, keys: { total, ok,
-  failures: [{ name, message }] } }`; 404 para os outros provedores, 502 `AI_PROVIDER_ERROR` só quando nenhuma
-  chave responde). Chave que falha fica fora da soma e o card mostra o aviso "Soma parcial — N de M chaves
-  responderam; falhou: “Nome” (motivo)". Duas chaves do mesmo time da Vercel devolvem o mesmo saldo e são
-  somadas em dobro (a resposta não permite distinguir; o card avisa). Carregamento em skeleton e falha num aviso próprio com "Tentar novamente", sem derrubar o resto
-  da aba; a chave da consulta (`useAiProviderCredits`) fica sob a do consumo, então cada uso registrado (tempo
-  real) também relê o saldo.
-- **Tempo real**: depois de gravar, `recordAiUsage` publica `ai-usage-recorded` (`{ provider }`) no
-  canal privado global da integração do provedor (`private-integration-ai_jev`…, autorizado por
-  `integrations.ai.view`) e, desde a ZC-63, também em `private-integration-ai` (painel de custos). O `useAiUsage`
-  invalida a consulta no evento, no `ai-provider-keys-updated` (plano alterado), no `ai-billing-updated` e ao
-  (re)assinar o canal. Falha de gravação ou de publicação só vira log.
+- A aba **Consumo** de cada provedor (e do JEV) é a do módulo `/ia` ("Provedores de IA"): lê `ai_consumption_logs`
+  (o JEV, `ai_usage_logs`), com filtro por chave, créditos do Vercel AI Gateway e a cota das assinaturas do OpenCode Go
+  e do Command Code. A divisão **por empresa** saiu dela e fica em **Custos por agente** (filtro Empresa).
+- **Gravação dupla**: `recordAiUsage` grava o `ai_usage_logs` (fonte de Custos por agente, `ai-billing` e MCP) e, na
+  chamada bem-sucedida de provedor de texto, copia para o consumo da biblioteca (`recordAiConsumption`) com
+  `dedupKey: zaturno-usage:<id do ai_usage_logs>`, `origin` = uso de IA (rótulos de `configureIa({ originLabels })`),
+  `subject` = empresa, tokens, `costUsd`, chave, `billing`, `tokenDetails` e `listCost`. Falhas e o JEV ficam só no
+  `ai_usage_logs`. Erro na cópia só vira log (não impede o aviso nem lança).
+- Histórico: a migração `ai-consumption-backfill` (uma vez, marcador em `schema_migrations`, depois dos índices) copia
+  as linhas `ok` de provedores de texto com a mesma identidade e a data original (`$setOnInsert`, sem duplicar).
+- **Tempo real**: `ai-usage-recorded` (`{ provider }`) continua no canal do provedor e em `private-integration-ai`
+  (painel de custos); o consumo da biblioteca avisa pelo evento de app dela.
 
 ## Abas com caminho próprio (ZC-27)
 
-A página Inteligência artificial tem nove abas no caminho (inclusive `custos`, ZC-63) (`/administracao/integracoes/ai/<aba>`, ZC-27); o Agente Classificador tem os subagentes em `/administracao/integracoes/ai/agente-classificador/<subagente>` e o Agente Assistente tem as seções em `/administracao/integracoes/ai/assistente/<secao>`. Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).
+A página **Agentes** tem oito abas no caminho (`/administracao/integracoes/ia/<aba>`, a primeira — Agente Atendente —
+omitida, e `custos` por último); o Agente Classificador tem os subagentes em
+`/administracao/integracoes/ia/agente-classificador/<subagente>` e o Agente Assistente tem as seções em
+`/administracao/integracoes/ia/assistente/<secao>`. Cada provedor fica em `/administracao/integracoes/provedores-ia/<slug>/<aba>`
+(`configuracao`, `modelos`, `consumo`). Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).
