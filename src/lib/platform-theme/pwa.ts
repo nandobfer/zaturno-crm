@@ -4,7 +4,7 @@
  * cliente do PWA.
  */
 
-import type { ThemeMode } from "@/lib/zaturno/theme-mode"
+import type { ThemeMode } from "@nandobfer/integracoes/tema"
 import { derivePlatformTheme } from "./derive"
 import type { PlatformAssetVersions } from "./assets"
 
@@ -60,14 +60,13 @@ export function pwaManifestColor(primaria: string | null): string {
 }
 
 /**
- * Cor da barra do sistema em cada tema da pessoa, igual à barra superior da moldura (`crm.css`): no Padrão, o
- * painel; no Claro e no Escuro, a superfície elevada (`--card`).
+ * Cor da barra do sistema em cada tema da pessoa, igual à barra superior da moldura (`crm.css`): no Claro, o
+ * painel (a cor do antigo Padrão, ZC-79); no Escuro, a superfície elevada (`--card`).
  */
 export function pwaThemeColors(primaria: string | null): Record<ThemeMode, string> {
     const theme = derivePlatformTheme(primaria)
     return {
-        default: theme.panel.bg,
-        light: theme.neutrals["elevation-surface-raised"].light,
+        light: theme.panel.bg,
         dark: theme.neutrals["elevation-surface-raised"].dark,
     }
 }

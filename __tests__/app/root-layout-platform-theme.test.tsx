@@ -61,6 +61,10 @@ vi.mock('@/features/layout/components/SidebarPreferenceProvider', () => ({ Sideb
 vi.mock('@/features/auth/components/AuthSessionProvider', () => ({ AuthSessionProvider: passthrough }))
 vi.mock('@/features/platform-theme/components/PlatformBrandProvider', () => ({ PlatformBrandProvider: passthrough }))
 vi.mock('@/features/platform-theme/components/PlatformThemeRealtime', () => ({ PlatformThemeRealtime: () => null }))
+// Fora do Next, o `next/script` não desenha nada: aqui ele vira o <script> inline que o app router executa.
+vi.mock('next/script', () => ({
+  default: ({ id, dangerouslySetInnerHTML }: { id: string; dangerouslySetInnerHTML: { __html: string } }) => <script id={id} dangerouslySetInnerHTML={dangerouslySetInnerHTML} />,
+}))
 
 import RootLayout, { generateMetadata, generateViewport } from '@/app/layout'
 import { getPlatformThemeSettings, updatePlatformThemeColor } from '@/features/platform-theme/services/platform-theme-service'
@@ -107,13 +111,28 @@ describe('tema da plataforma: gravar → ler → layout raiz', () => {
   it('ZC-49: a cor da barra do sistema segue o tema da pessoa (Escuro por padrão) e a primária salva, com viewport-fit=cover', async () => {
     const factory = derivePlatformTheme(null)
     await expect(generateViewport()).resolves.toEqual({ width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: factory.neutrals['elevation-surface-raised'].dark })
+    // ZC-79: o Claro é o visual do antigo Padrão (barra no painel), e o Padrão guardado abre no Claro.
     cookieJar.themeMode = 'light'
-    expect((await generateViewport()).themeColor).toBe(factory.neutrals['elevation-surface-raised'].light)
+    expect((await generateViewport()).themeColor).toBe(factory.panel.bg)
     cookieJar.themeMode = 'default'
     expect((await generateViewport()).themeColor).toBe(factory.panel.bg)
 
     await updatePlatformThemeColor({ primaria: '#2196F3', version: 0 }, actor)
     expect((await generateViewport()).themeColor).toBe(derivePlatformTheme('#2196F3').panel.bg)
+  })
+
+  it('ZC-79: o <html> abre no Claro para quem tinha Padrão ou Claro guardado e no Escuro sem escolha, com a regravação do Padrão', async () => {
+    const htmlAttrs = async () => (await layoutHtml()).match(/<html[^>]*>/)![0]
+    expect(await htmlAttrs()).toContain('data-theme-mode="dark"')
+    for (const stored of ['default', 'light']) {
+      cookieJar.themeMode = stored
+      const html = await htmlAttrs()
+      expect(html).toContain('data-theme-mode="light"')
+      expect(html).toContain('data-theme="light"')
+    }
+    cookieJar.themeMode = 'dark'
+    expect(await htmlAttrs()).toContain('data-theme-mode="dark"')
+    expect(await layoutHtml()).toMatch(/<script id="theme-mode-legacy">[^<]*sp-theme-mode[^<]*"default"/)
   })
 
   it('ZC-49: o iOS abre em tela cheia com o nome Zaturno', async () => {

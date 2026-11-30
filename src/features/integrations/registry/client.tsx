@@ -16,15 +16,12 @@ import { aiClientAdapters } from "@nandobfer/integracoes/ia/react"
 import { defineIntegrationClient, IntegrationsProvider, type IntegrationClientAdapter, type IntegrationTabRouteHook, type IntegrationsRealtimeClient } from "@nandobfer/integracoes/react"
 import { api } from "@/lib/api"
 import { INTEGRATION_IDS, INTEGRATIONS_BASE_PATH, integrationPath, type IntegrationId } from "@/lib/integrations/catalog"
-import { DEFAULT_PLATFORM_PRIMARY, derivePlatformTheme } from "@/lib/platform-theme/derive"
-import { PLATFORM_ASSET_INFO, PLATFORM_ASSETS } from "@/lib/platform-theme/assets"
 import { Markdown } from "@/components/crm/markdown"
 import { MarkdownField } from "@/components/crm/markdown-field"
 import { UnsavedChangesDialog } from "@/components/feedback/UnsavedChangesDialog"
 import { useUnsavedChangesGuard } from "@/features/layout/hooks/useUnsavedChangesGuard"
 import { guideTarget, guideTargetById } from "@/features/guides/catalog/targets"
 import { ENGRAMIND_APP } from "@/features/engramind/constants"
-import { ThemePreview } from "@/features/platform-theme/components/ThemePreview"
 import { acquireChannel, isPusherClientAvailable, releaseChannel } from "@/lib/pusher/client"
 import { integrationChannel } from "@/lib/pusher/channel-names"
 import { useRealtimeConnection } from "@/lib/pusher/useRealtimeConnection"
@@ -40,6 +37,7 @@ import { useUrlTab } from "../components/tabs/useUrlTab"
 import { PLANOS_CLIENT_OPTIONS } from "../components/planos/plans-module"
 import { LANDING_CLIENT_OPTIONS } from "../components/landing/landing-module"
 import { GUIAS_CLIENT_OPTIONS } from "../components/guides/guides-module"
+import { temaClientOptions } from "../components/tema/tema-module"
 import { integrationsRegistry } from "./definitions"
 
 /**
@@ -84,13 +82,7 @@ function moduleClients(onThemeSaved: () => void): readonly IntegrationClientAdap
             },
         }),
         termosClient({ MarkdownField, UnsavedGuard: LegalUnsavedGuard }),
-        temaClient({
-            defaultPrimary: DEFAULT_PLATFORM_PRIMARY,
-            assets: PLATFORM_ASSETS.map((id) => ({ id, ...PLATFORM_ASSET_INFO[id] })),
-            preview: ThemePreview,
-            isAdjusted: (primaria) => derivePlatformTheme(primaria).adjusted,
-            onSaved: onThemeSaved,
-        }),
+        temaClient(temaClientOptions(onThemeSaved)),
         pagamentosClient({ noOwnerLabel: "Sem empresa" }),
         // ZC-76: Planos, Landing Page e Guias com as peças do Zaturno (campos, prévias, catálogo e textos).
         planosClient(PLANOS_CLIENT_OPTIONS),

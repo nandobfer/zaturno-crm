@@ -127,13 +127,14 @@ describe("barra superior da moldura (#188)", () => {
     })
 
     it("menu do usuário: tema acima de Meu perfil, com o ativo marcado, troca na hora e o menu continua aberto (ZC-18)", () => {
-        document.documentElement.dataset.themeMode = "default"
+        document.documentElement.dataset.themeMode = "dark"
         renderShell()
         fireEvent.pointerDown(screen.getByRole("button", { name: "Menu do usuário (Ana Souza)" }), { button: 0, ctrlKey: false })
         const group = screen.getByRole("group", { name: "Tema" })
         const options = within(group).getAllByRole("menuitemradio")
-        expect(options.map((option) => option.textContent)).toEqual(["Padrão", "Claro", "Escuro"])
-        expect(options.map((option) => option.getAttribute("aria-checked"))).toEqual(["true", "false", "false"])
+        // ZC-79: só Claro e Escuro (o Claro é o visual do antigo Padrão).
+        expect(options.map((option) => option.textContent)).toEqual(["Claro", "Escuro"])
+        expect(options.map((option) => option.getAttribute("aria-checked"))).toEqual(["false", "true"])
         // Ordem: tema → Meu perfil.
         expect(group.compareDocumentPosition(screen.getByRole("menuitem", { name: "Meu perfil" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 

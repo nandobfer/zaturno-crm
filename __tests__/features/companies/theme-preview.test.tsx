@@ -46,11 +46,17 @@ describe('aba Tema da empresa (#189)', () => {
     expect(within(card()).getByTestId('company-seal-icon').getAttribute('data-icon')).toBe('truck')
   })
 
-  it('fundo do menu Escuro: a moldura do tema Padrão fica escura; Claro e Escuro não mudam', () => {
+  it('ZC-79: só Claro e Escuro; o fundo do menu muda a moldura do Claro (o antigo Padrão) e o Escuro não muda', () => {
     render(<CompanyThemeForm target={{ cacheId: "c1", apiBase: "/companies/c1" }} company={company} readOnly={false} saving={false} onSubmit={vi.fn()} />)
+    expect(screen.queryByTestId('frame-sidebar-default')).toBeNull()
+    // Marca: tom escuro da cor da empresa, sem esquema neutro (o Claro neutro de antes deixou de existir).
+    expect(screen.getByTestId('frame-sidebar-light').style.colorScheme).toBe('')
     fireEvent.click(screen.getByRole('radio', { name: 'Escuro' }))
-    expect(screen.getByTestId('frame-sidebar-default').style.colorScheme).toBe('dark')
+    expect(screen.getByTestId('frame-sidebar-light').style.colorScheme).toBe('dark')
+    expect(screen.getByTestId('frame-sidebar-dark').style.colorScheme).toBe('dark')
+    fireEvent.click(screen.getByRole('radio', { name: 'Claro' }))
     expect(screen.getByTestId('frame-sidebar-light').style.colorScheme).toBe('light')
+    expect(screen.getByTestId('frame-sidebar-dark').style.colorScheme).toBe('dark')
   })
 
   it('com logo, o ícone continua escolhível (vale onde não há logo); salvar envia só o tema', async () => {

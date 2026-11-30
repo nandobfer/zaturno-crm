@@ -11,7 +11,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 ### Central sobre a biblioteca `@nandobfer/integracoes` (ZC-71)
 
 - A central inteira (lista, página, campos, segredos, teste, logs, explorador, rotinas e agendador) é a da biblioteca
-  `@nandobfer/integracoes` (`github:nandobfer/integracoes#v0.9.0`), a mesma do Opex. O CRM só compõe:
+  `@nandobfer/integracoes` (`github:nandobfer/integracoes#v0.11.0`), a mesma do Opex. O CRM só compõe:
   - `src/features/integrations/registry/definitions.ts` — registro puro (`createIntegrationRegistry`, base
     `/administracao/integracoes`), com as definições de `src/lib/integrations/catalog.ts`; Pusher, SMTP, Storage S3 e
     Crons vêm da biblioteca com os mesmos ids e campos (`source: "library"`);
@@ -280,8 +280,12 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   catálogo: sem ela, ninguém explora). Administrador pelo coringa.
 - **Cor primária** (`ThemeColorForm`): seletor + hexadecimal (`#RRGGBB`, mesmo schema Zod da API,
   `features/platform-theme/schemas.ts`); **todas as outras cores saem dela** (`derivePlatformTheme`, ver o guia de
-  tema, "Tema da plataforma"). De fábrica, o neon `#29FA94`, salvo como `null`. A prévia (Escuro, Claro e Padrão
-  + as cores geradas + o contraste) usa a cor ainda não salva; avisa quando o destaque precisou de ajuste.
+  tema, "Tema da plataforma"). De fábrica, o neon `#29FA94`, salvo como `null`. A prévia (Escuro e Claro com o
+  painel do hub e da administração + as cores geradas + o contraste) usa a cor ainda não salva; avisa quando o
+  destaque precisou de ajuste. Desde a ZC-79 (lib `v0.11.0`), as opções do Zaturno ficam em
+  `components/tema/tema-module.ts` (`temaClientOptions`): `defaultPrimary`, `hueShift: PLATFORM_HUE_SHIFT` (o mesmo do
+  layout), os arquivos de marca e `preview: ThemePreview` (a prévia própria); sem `isAdjusted`, o aviso "Cor ajustada
+  para leitura" é o padrão da lib (`deriveTheme(...).adjusted`), nos mesmos casos de antes.
   "Voltar ao padrão", "Desfazer" e "Salvar" (com confirmação: vale para todos na hora).
   O card **não tem `<form>` próprio** (ZC-16): a página da integração já é um `<form>` (`EditorForm`), e o form
   aninhado fazia o "Salvar" enviar a página por GET (`?primaria=…`), recarregando a tela sem gravar. "Salvar" é

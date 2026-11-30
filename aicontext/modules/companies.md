@@ -99,7 +99,8 @@ mesmo app, no mesmo domínio e banco. A empresa é resolvida pelo `slug` da URL.
   ícones do registro do DS), **descrição** (`descricao`, até 80), **fundo do menu** (`menu`: marca, escuro,
   claro) e **capa** (`capa`: chave S3 + `focoX`/`focoY` em %).
 - A cor vira a marca do CRM pelo **whitelabel do Design System** (`src/lib/companies/theme.ts` sobre
-  `src/lib/zaturno/whitelabel.ts`): mesmo tom, só a luminosidade ajustada para contraste AA. A prévia avisa
+  `src/lib/zaturno/whitelabel.ts`, com os utilitários de cor do módulo `/tema` da lib desde a ZC-79): mesmo tom, só a
+  luminosidade ajustada para contraste AA. A prévia avisa
   "Ajustada para #XXXXXX no tema claro"; cor inválida usa a paleta da plataforma (o tema da integração Tema;
   os neutros de todos os CRMs também saem dele).
 - **Selo** (`CompanySeal`): com logo, o logo em fundo branco (barra superior, cartão do hub, lista de
@@ -130,9 +131,10 @@ mesmo app, no mesmo domínio e banco. A empresa é resolvida pelo `slug` da URL.
   nova volta ao topo. Há sempre uma parada de Tab montada: o escolhido, se a linha dele está na tela, senão o
   primeiro botão visível. Um apelido gravado marca o ícone dele (`predio` →
   `building-2`); salvar sem mexer mantém o apelido.
-- **Fundo do menu** vale para quem usa o tema Padrão (`data-menu` no layout da empresa, `.crm-sidebar` em
-  `crm.css`): Marca (tom escuro da cor), Escuro (neutro escuro) ou Claro (neutro claro, item ativo em tom
-  claro da marca com texto na cor dela). A barra superior é sempre neutra.
+- **Fundo do menu** vale para quem usa o tema Claro (`data-menu` no layout da empresa, `.crm-sidebar` em
+  `crm.css`; até a ZC-79, o tema "Padrão"): Marca (tom escuro da cor), Escuro (neutro escuro) ou Claro (neutro
+  claro, item ativo em tom claro da marca com texto na cor dela). A barra superior é sempre neutra. A prévia da
+  moldura (`CompanyFramePreview`) mostra os dois temas, Claro (com o fundo escolhido) e Escuro.
 - Logo: PNG/JPG/SVG/WEBP até 1 MB, `companies/{companyId}/logo-{timestamp}.{ext}`. Capa: JPG/PNG/WebP até
   2 MB, `companies/{companyId}/capa-{timestamp}.{ext}`; ambos por URL assinada.
 - Neutros, cores de feedback e cores de dado (etapas do funil, SLA, janela de 24h, WhatsApp) não mudam por

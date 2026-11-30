@@ -9,12 +9,12 @@ import { afterEach, describe, expect, it } from 'vitest'
 const crm = readFileSync('src/styles/zaturno/crm.css', 'utf8')
 const LOGO_RULES = crm.slice(crm.indexOf('.zt-logo-dark {'))
 
-type Scenario = { mode: 'default' | 'light' | 'dark'; inCompany: boolean; inTopbar: boolean }
+type Scenario = { mode: 'light' | 'dark'; inCompany: boolean; inTopbar: boolean }
 
 function mount({ mode, inCompany, inTopbar }: Scenario) {
   const root = document.documentElement
   root.dataset.themeMode = mode
-  root.dataset.theme = mode === 'dark' ? 'dark' : 'light'
+  root.dataset.theme = mode
   const style = document.createElement('style')
   style.textContent = LOGO_RULES
   document.head.appendChild(style)
@@ -33,15 +33,18 @@ afterEach(() => {
 describe('troca do logo da plataforma por CSS', () => {
   it('o bloco de regras existe em crm.css', () => {
     expect(LOGO_RULES.length).toBeGreaterThan(100)
-    expect(LOGO_RULES).toContain('[data-theme-mode="default"] [data-brand="empresa"] .crm-topbar .zt-logo-light')
+    expect(LOGO_RULES).toContain('[data-theme-mode="light"] [data-brand="empresa"] .crm-topbar .zt-logo-light')
   })
 
+  it('ZC-79: só Claro e Escuro; nenhuma regra do antigo Padrão sobra no CSS', () => {
+    expect(crm).not.toContain('data-theme-mode="default"')
+  })
+
+  // ZC-79: o Claro é o visual do antigo Padrão (barra no painel verde fora de um CRM).
   const cases: Array<[string, Scenario, 'light' | 'dark']> = [
-    ['Padrão, barra do hub/administração (painel verde): logo claro', { mode: 'default', inCompany: false, inTopbar: true }, 'dark'],
-    ['Padrão, barra dentro de um CRM (barra branca): logo para fundo claro', { mode: 'default', inCompany: true, inTopbar: true }, 'light'],
-    ['Padrão, fora da barra (conteúdo claro): logo para fundo claro', { mode: 'default', inCompany: false, inTopbar: false }, 'light'],
-    ['Claro, barra do hub: logo para fundo claro', { mode: 'light', inCompany: false, inTopbar: true }, 'light'],
-    ['Claro, barra dentro de um CRM: logo para fundo claro', { mode: 'light', inCompany: true, inTopbar: true }, 'light'],
+    ['Claro, barra do hub/administração (painel verde): logo claro', { mode: 'light', inCompany: false, inTopbar: true }, 'dark'],
+    ['Claro, barra dentro de um CRM (barra branca): logo para fundo claro', { mode: 'light', inCompany: true, inTopbar: true }, 'light'],
+    ['Claro, fora da barra (conteúdo claro): logo para fundo claro', { mode: 'light', inCompany: false, inTopbar: false }, 'light'],
     ['Escuro, barra do hub: logo claro', { mode: 'dark', inCompany: false, inTopbar: true }, 'dark'],
     ['Escuro, barra dentro de um CRM: logo claro', { mode: 'dark', inCompany: true, inTopbar: true }, 'dark'],
   ]

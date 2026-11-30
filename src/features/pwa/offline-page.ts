@@ -1,6 +1,7 @@
 import { derivePlatformTheme } from "@/lib/platform-theme/derive"
 import { pwaThemeColors } from "@/lib/platform-theme/pwa"
-import { themeModeScript } from "@/lib/zaturno/theme-mode"
+import { themeModeScript } from "@nandobfer/integracoes/tema"
+import { legacyThemeModeScript, themeModeStorageKey } from "@/lib/zaturno/theme-mode"
 import type { PlatformLogoImages } from "@/features/platform-theme/services/platform-logo-image"
 
 /**
@@ -45,7 +46,7 @@ function logoMarkup(logos: PlatformLogoImages): string {
 
 export function offlinePageHtml({ primaria, logos }: { primaria: string | null; logos: PlatformLogoImages }): string {
     const colors = pwaThemeColors(primaria)
-    const themeColors = JSON.stringify({ default: hex(colors.default), light: hex(colors.light), dark: hex(colors.dark) })
+    const themeColors = JSON.stringify({ light: hex(colors.light), dark: hex(colors.dark) })
     return `<!doctype html>
 <html lang="pt-BR" data-theme="dark" data-theme-mode="dark">
 <head>
@@ -53,7 +54,7 @@ export function offlinePageHtml({ primaria, logos }: { primaria: string | null; 
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="${hex(colors.dark)}">
 <title>Sem conexão · Zaturno</title>
-<script>${themeModeScript()}(function(){try{var c=${themeColors};var m=document.querySelector('meta[name="theme-color"]');var t=c[document.documentElement.dataset.themeMode];if(m&&t)m.setAttribute("content",t);}catch(e){}})();</script>
+<script>${legacyThemeModeScript(themeModeStorageKey)}${themeModeScript(themeModeStorageKey)}(function(){try{var c=${themeColors};var m=document.querySelector('meta[name="theme-color"]');var t=c[document.documentElement.dataset.themeMode];if(m&&t)m.setAttribute("content",t);}catch(e){}})();</script>
 <style>
 [data-theme="dark"] { ${themeVars(primaria, "dark")} color-scheme: dark; }
 [data-theme="light"] { ${themeVars(primaria, "light")} color-scheme: light; }

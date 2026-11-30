@@ -1,6 +1,6 @@
 {
   "name": "zaturno-crm",
-  "version": "0.129.1",
+  "version": "0.130.0",
   "private": true,
   "packageManager": "pnpm@11.8.0",
   "scripts": {
@@ -25,7 +25,7 @@
     "@dnd-kit/utilities": "^3.2.2",
     "@engramind/client": "0.14.0",
     "@hookform/resolvers": "^5.9.1",
-    "@nandobfer/integracoes": "github:nandobfer/integracoes#v0.10.0",
+    "@nandobfer/integracoes": "github:nandobfer/integracoes#v0.11.0",
     "@nandobfer/perfix": "github:nandobfer/Perfix#2ceef0948fcbc99f6943589048b365665912def8",
     "@react-pdf/renderer": "^4.9.0",
     "@tanstack/react-query": "^5.108.4",
