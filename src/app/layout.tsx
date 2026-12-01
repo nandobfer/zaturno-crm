@@ -25,6 +25,7 @@ import { PlatformThemeRealtime } from "@/features/platform-theme/components/Plat
 import { PWA_DESCRIPTION, PWA_NAME, pwaThemeColors, pwaVersionStamp, themeColorFor } from "@/lib/platform-theme/pwa"
 import { ServiceWorkerRegistrar } from "@/features/pwa/components/ServiceWorkerRegistrar"
 import { ThemeColorSync } from "@/features/pwa/components/ThemeColorSync"
+import { umamiScriptAttributes } from "@/lib/analytics/umami"
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] })
 const mono = JetBrains_Mono({ variable: "--font-jetbrains-mono", subsets: ["latin"] })
@@ -75,6 +76,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             <body className="min-h-screen bg-background font-sans antialiased">
                 {/* Regrava o antigo "Padrão" guardado como Claro (ZC-79); não mexe na página, já renderizada no Claro. */}
                 <Script id="theme-mode-legacy" strategy="beforeInteractive" dangerouslySetInnerHTML={{ __html: legacyThemeModeScript() }} />
+                <Script id="umami-analytics" strategy="afterInteractive" {...umamiScriptAttributes()} />
                 {themeCss && <style data-platform-theme="">{themeCss}</style>}
                 <PusherConfigBridge config={pusherConfig} />
                 <ServiceWorkerRegistrar version={pwaVersionStamp(platformTheme)} />

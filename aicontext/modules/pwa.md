@@ -24,6 +24,14 @@ para o CRM da empresa normalmente.
 | Página offline | `src/app/offline.html/route.ts` + `src/features/pwa/offline-page.ts` | HTML autossuficiente em pt-BR ("Você está sem conexão", "Tentar novamente", recarga automática no evento `online`). Cores do Tema nos temas claro e escuro, no tema da pessoa (`themeModeScript`, mesmo `localStorage`), e o logo com nome embutido como data URI (`loadPlatformLogoImages`, gerado uma vez por versão dos arquivos no processo; falha de leitura não fica guardada). Logo indisponível → o nome em texto. |
 | Margens | `globals.css` (`safe-area*`) | `viewport-fit=cover` + `env(safe-area-inset-*)` onde a tela encosta na borda — ver o guia de tema, "Margens do notch e da barra de gestos". |
 
+## Analytics (Umami)
+
+- O layout raiz carrega o script do Umami do host (`https://analytics.nandoburgos.dev/script.js`, container em
+  `/home/umami`) com `next/script` (`afterInteractive`), em todas as páginas, inclusive no app instalado.
+- Id do site e domínios em `src/lib/analytics/umami.ts`. O id é público; `data-domains` restringe a contagem a
+  `zaturno.com.br` e `zaturno.nandoburgos.dev`, então dev, prévias e localhost não geram visitas.
+- Novo domínio de produção: acrescente em `UMAMI_DOMAINS`. Teste: `__tests__/lib/umami.test.ts`.
+
 ## Service worker
 
 - **Nunca guarda página, API, sessão nem dado.** O CRM é multiempresa e em tempo real (Pusher, TanStack Query): com
