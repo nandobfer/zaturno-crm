@@ -90,4 +90,22 @@ describe('Meu perfil (/perfil)', () => {
     expect(decodeURIComponent(mailto)).toContain('E-mail da conta: ana@acme.com')
     expect(screen.getByRole('link', { name: 'Ver instruções completas' }).getAttribute('href')).toBe('/exclusao-de-dados')
   })
+
+  it('ZC-80: o endereço antigo /perfil?aba=seguranca vai para /perfil/seguranca e abre "Excluir conta"', () => {
+    tabRouter.reset('/perfil?aba=seguranca')
+    renderView()
+    expect(tabRouter.replace).toHaveBeenCalledWith('/perfil/seguranca')
+    expect(screen.getByRole('heading', { name: 'Excluir conta' })).toBeTruthy()
+  })
+
+  it('ZC-80: no "Visualizar como" o pedido de exclusão é sempre da conta real, nunca do visualizado', () => {
+    mocks.me = { ...mocks.me, simulacao: { tipo: 'usuario', alvoId: 'u2', alvoNome: 'Bruno Alvo', filial: null, restringeFilial: false } }
+    tabRouter.reset('/perfil/seguranca')
+    renderView()
+    const mailto = decodeURIComponent(screen.getByRole('link', { name: 'Solicitar exclusão por e-mail' }).getAttribute('href')!)
+    expect(mailto).toContain('E-mail da conta: ana@acme.com')
+    expect(mailto).not.toMatch(/Bruno|u2/)
+    // Nenhuma ação que apague a conta (de ninguém): só o pedido por e-mail e as instruções.
+    expect(screen.queryByRole('button', { name: /excluir/i })).toBeNull()
+  })
 })
