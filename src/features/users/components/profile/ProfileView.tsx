@@ -26,7 +26,7 @@ const MCP_TABS: readonly ProfileTab[] = ALL_TABS
 
 function TabPanel({ tab, me }: { tab: ProfileTab; me: Parameters<typeof ProfileGeneralTab>[0]["me"] }) {
     if (tab === "mcp") return <ProfileMcpTab />
-    if (tab === "seguranca") return <ProfileSecurityTab />
+    if (tab === "seguranca") return <ProfileSecurityTab me={me} />
     return <ProfileGeneralTab me={me} />
 }
 

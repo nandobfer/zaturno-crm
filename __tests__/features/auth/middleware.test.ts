@@ -26,15 +26,15 @@ describe('middleware de autenticação', () => {
     expect((await middleware(request('/inicio'))).headers.get('location')).toBe('http://crm.test/sign-in')
   })
 
-  it('ZC-9: a raiz (página de apresentação), /termos e /privacidade abrem sem sessão, com padrão exato', async () => {
-    for (const path of ['/', '/termos', '/privacidade']) {
+  it('ZC-9/ZC-80: a raiz (página de apresentação), /termos, /privacidade e /exclusao-de-dados abrem sem sessão, com padrão exato', async () => {
+    for (const path of ['/', '/termos', '/privacidade', '/exclusao-de-dados']) {
       expect(isPublicRoute(path)).toBe(true)
       const res = await middleware(request(path))
       expect(res.headers.get('x-middleware-next')).toBe('1')
       expect(res.headers.get('location')).toBeNull()
     }
     // O padrão da raiz não abre as demais rotas por prefixo.
-    for (const path of ['/inicio', '/acme', '/acme/funil', '/administracao', '/termos/x', '/privacidade-x']) expect(isPublicRoute(path)).toBe(false)
+    for (const path of ['/inicio', '/acme', '/acme/funil', '/administracao', '/termos/x', '/privacidade-x', '/exclusao-de-dados/x', '/exclusao-de-dados-x']) expect(isPublicRoute(path)).toBe(false)
   })
 
   it('sem sessão: API protegida responde 401 em JSON', async () => {
@@ -151,7 +151,7 @@ describe('middleware de autenticação', () => {
     expect((await middleware(request('/api/users/me'))).status).toBe(401)
     // Nenhum padrão público novo (além das páginas dos agentes, do sitemap e do robots, ZC-58, e da descoberta por agentes, ZC-73).
     expect(PUBLIC_ROUTE_PATTERNS).toEqual([
-      '/', '/termos', '/privacidade', '/agente-atendente', '/agente-classificador', '/agente-assistente', '/agente-garimpeiro', '/sitemap.xml', '/robots.txt',
+      '/', '/termos', '/privacidade', '/exclusao-de-dados', '/agente-atendente', '/agente-classificador', '/agente-assistente', '/agente-garimpeiro', '/sitemap.xml', '/robots.txt',
       '/llms.txt', '/.well-known/ard.json', '/.well-known/ai-catalog.json', '/sign-in(.*)', '/sign-up(.*)', '/forgot-password', '/reset-password',
       '/api/integrations/auth/password-reset/(request|verify|confirm)', '/api/auth/(.*)', '/api/platform-theme/(.*)', '/api/entrada/(.*)',
       '/api/mcp', '/api/routines/(.*)', '/api/webhooks/meta', '/api/webhooks/whatsapp-web/[a-f0-9]{24}', '/api/engramind/webhook', '/api/webhooks/payments/abacatepay', '/api/openapi.json', '/api/docs',

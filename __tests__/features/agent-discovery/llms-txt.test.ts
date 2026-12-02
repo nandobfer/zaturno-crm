@@ -16,7 +16,7 @@ describe('llms.txt (ZC-73)', () => {
 
   it('lista a landing, as 4 páginas dos agentes, os documentos legais e os recursos para desenvolvedores com URL absoluta', () => {
     const text = buildLlmsTxt({ origin: ORIGIN, content: DEFAULT_LANDING_CONTENT })
-    for (const path of ['/', '/agente-atendente', '/agente-classificador', '/agente-assistente', '/agente-garimpeiro', '/termos', '/privacidade', '/api/openapi.json', '/api/docs', '/.well-known/ard.json']) {
+    for (const path of ['/', '/agente-atendente', '/agente-classificador', '/agente-assistente', '/agente-garimpeiro', '/termos', '/privacidade', '/exclusao-de-dados', '/api/openapi.json', '/api/docs', '/.well-known/ard.json']) {
       expect(text, path).toContain(`](${ORIGIN}${path})`)
     }
     expect(text).not.toContain('](/')

@@ -63,6 +63,8 @@ export const RESERVED_SLUGS = [
     // Termos de uso e política de privacidade públicos (`/termos`, `/privacidade`, ZC-9).
     "termos",
     "privacidade",
+    // Instruções públicas de exclusão de conta e de dados (`/exclusao-de-dados`, ZC-80).
+    "exclusao-de-dados",
     // Assinatura de um plano depois de entrar ou se cadastrar (`/assinar?plano=&ciclo=`, ZC-23).
     "assinar",
     // Guias de primeiros passos na tela de quem está logado (`/api/guides/**`, ZC-24).

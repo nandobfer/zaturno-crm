@@ -100,6 +100,8 @@ export const GUIDE_TARGETS: readonly GuideTargetDef[] = [
         caminho: `Cadastro da empresa › aba ${tab.label}`,
         permissoes: tab.id === "dados" || tab.id === "tema" ? ["company.data.view"] : OWN_BRANCHES_READ_KEYS,
     })),
+    // Meu perfil (ZC-80).
+    { id: "perfil.excluir-conta", rota: "/perfil/seguranca", caminho: "Meu perfil › aba Segurança › Excluir conta" },
     // Clientes (ZC-43).
     { id: "clientes.novo", rota: CLIENTS, caminho: "Clientes › botão Novo cliente", permissoes: ["clients.edit"] },
     { id: "clientes.importar", rota: CLIENTS, caminho: "Clientes › botão Importar (planilha de clientes e contatos)", permissoes: ["clients.import"] },

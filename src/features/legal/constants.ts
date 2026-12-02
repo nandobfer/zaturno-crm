@@ -6,6 +6,8 @@ export const LEGAL_NOTES_MAX = 500
 
 export const TERMS_PATH = "/termos"
 export const PRIVACY_PATH = "/privacidade"
+/** Instruções públicas de exclusão de conta e de dados (ZC-80): a URL informada à Meta. */
+export const DATA_DELETION_PATH = "/exclusao-de-dados"
 
 
 export const LEGAL_VERSION_OUTDATED_CODE = "LEGAL_VERSION_OUTDATED"

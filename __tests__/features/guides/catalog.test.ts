@@ -57,6 +57,7 @@ const OUTSIDE: Record<string, string> = {
   '/': 'página pública',
   '/termos': 'página pública',
   '/privacidade': 'página pública',
+  '/exclusao-de-dados': 'página pública',
   '/agente-atendente': 'página pública',
   '/agente-classificador': 'página pública',
   '/agente-assistente': 'página pública',
