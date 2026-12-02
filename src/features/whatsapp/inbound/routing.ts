@@ -45,7 +45,7 @@ async function ensureConversation(contact: IContact, whatsappNumberId: Types.Obj
     )
 }
 
-async function createUnidentified(companyId: Types.ObjectId, celular: string, displayName: string | null): Promise<IContact> {
+export async function createUnidentified(companyId: Types.ObjectId, celular: string, displayName: string | null): Promise<IContact> {
     return upsertWithRetry(
         async () =>
             (await Contact.findOneAndUpdate(

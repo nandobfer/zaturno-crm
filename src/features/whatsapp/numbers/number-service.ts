@@ -5,7 +5,8 @@ import { recordAudit } from "@/lib/audit/record"
 import { decryptSecret, encryptSecret, isSecretBoxConfigured, type EncryptedSecret } from "@/lib/crypto/secretBox"
 import { DomainError, fieldDomainError } from "@/lib/auth/company-route"
 import type { CompanyContext } from "@/lib/auth/context"
-import { WhatsAppNumber, type ICloudApiRegistration, type IWhatsAppNumber } from "@/lib/db/models/WhatsAppNumber"
+import { WhatsAppNumber, type ICloudApiRegistration, type ICoexistence, type ICoexistenceSync, type IWhatsAppNumber, type WhatsAppNumberOrigin } from "@/lib/db/models/WhatsAppNumber"
+import { COEXISTENCE_SYNC_WINDOW_MS } from "./constants"
 import { publishWhatsAppEvent } from "../realtime"
 import { loggerFor } from "@/lib/logger"
 import { WHATSAPP_NUMBER_EVENT } from "../constants"
@@ -24,7 +25,7 @@ import { assertCanAdd, notifyTotalChanged } from "@/features/company-plan/servic
 import type { NumberActiveFormData, ReadReceiptFormData, WhatsAppNumberFormData } from "./schemas"
 import { numberTitle } from "./title"
 import { withNumberPlanSlot } from "./plan-slot"
-import type { WhatsAppNumberDto, WhatsAppNumberOptionDto } from "./types"
+import type { CoexistenceDto, CoexistenceSyncDto, WhatsAppNumberDto, WhatsAppNumberOptionDto } from "./types"
 import type { WhatsAppChannel } from "./channel"
 import { listSendingOptions } from "./directory"
 
@@ -47,6 +48,23 @@ const CLOUD_API_PLATFORM_TYPE = "CLOUD_API"
 
 const iso = (value: Date | null | undefined) => (value ? new Date(value).toISOString() : null)
 
+function toSyncDto(sync: ICoexistenceSync | null | undefined): CoexistenceSyncDto | null {
+    if (!sync) return null
+    return { situacao: sync.situacao, motivo: sync.motivo ?? null, progresso: typeof sync.progresso === "number" ? sync.progresso : null, atualizadoEm: iso(sync.atualizadoEm) ?? new Date(0).toISOString() }
+}
+
+/** Coexistência como a tela vê: situação das sincronizações e se ainda dá para pedir de novo (24 h). */
+export function toCoexistenceDto(coexistence: ICoexistence | null | undefined, now = new Date()): CoexistenceDto | null {
+    if (!coexistence?.conectadoEm) return null
+    const conectadoEm = new Date(coexistence.conectadoEm)
+    return {
+        conectadoEm: conectadoEm.toISOString(),
+        podeSincronizar: now.getTime() - conectadoEm.getTime() < COEXISTENCE_SYNC_WINDOW_MS,
+        contatos: toSyncDto(coexistence.contatos),
+        historico: toSyncDto(coexistence.historico),
+    }
+}
+
 export function toNumberDto(doc: IWhatsAppNumber): WhatsAppNumberDto {
     const registration = doc.cloudApiRegistration
     return {
@@ -64,6 +82,7 @@ export function toNumberDto(doc: IWhatsAppNumber): WhatsAppNumberDto {
         qualidade: doc.qualidade ?? null,
         limiteTier: doc.limiteTier ?? null,
         origem: doc.origem,
+        coexistencia: toCoexistenceDto(doc.coexistencia),
         accessTokenConfigurado: Boolean(doc.accessToken),
         appSecretConfigurado: Boolean(doc.appSecret),
         cloudApiRegistration: registration
@@ -160,7 +179,7 @@ function rejectWith(failure: ValidationFailure): never {
     throw new DomainError(failure.retryable ? 503 : 422, failure.reason, failure.code)
 }
 
-const decryptOrNull = (box: EncryptedSecret | null | undefined) => {
+export const decryptOrNull = (box: EncryptedSecret | null | undefined) => {
     if (!box) return null
     try {
         return decryptSecret(box)
@@ -189,7 +208,7 @@ async function knownPin(phoneNumberId: string, own: IWhatsAppNumber | null): Pro
     return null
 }
 
-interface RegistrationDecision {
+export interface RegistrationDecision {
     registration: ICloudApiRegistration
     pin: string | null
     /** PIN aceito agora pela Meta: copiado para todos os cadastros do número (D6). */
@@ -197,7 +216,7 @@ interface RegistrationDecision {
 }
 
 /** AS-7: registra o número na Cloud API e decide o PIN a guardar. Recusa → lança 422 sem gravar nada. */
-async function ensureCloudApiRegistered(input: NumberCredentialsInput, snapshot: NumberSnapshot, informedPin: string | null, own: IWhatsAppNumber | null): Promise<RegistrationDecision> {
+export async function ensureCloudApiRegistered(input: NumberCredentialsInput, snapshot: NumberSnapshot, informedPin: string | null, own: IWhatsAppNumber | null): Promise<RegistrationDecision> {
     const now = new Date()
     const known = informedPin ? null : await knownPin(input.phoneNumberId, own)
     if (!informedPin && snapshot.platformType === CLOUD_API_PLATFORM_TYPE) {
@@ -233,7 +252,7 @@ async function ensureCloudApiRegistered(input: NumberCredentialsInput, snapshot:
     rejectWith(result)
 }
 
-const sameNumberRegistered = () => fieldDomainError(409, "Este número já está cadastrado na empresa.", "NUMBER_ALREADY_REGISTERED", "phoneNumberId")
+export const sameNumberRegistered = () => fieldDomainError(409, "Este número já está cadastrado na empresa.", "NUMBER_ALREADY_REGISTERED", "phoneNumberId")
 
 /** Cadastra um número novo (ativo): conta no limite `numeros_whatsapp` do plano. */
 export async function createCompanyNumber(ctx: CompanyContext, input: WhatsAppNumberFormData): Promise<WhatsAppNumberDto> {
@@ -275,16 +294,46 @@ async function saveNumber(ctx: CompanyContext, input: WhatsAppNumberFormData, ex
     const subscription = await subscribeApp(credentials.wabaId, credentials.accessToken)
     if (subscription !== true) rejectWith(subscription)
     const decision = await ensureCloudApiRegistered(credentials, read.snapshot, input.twoStepPin || null, existing)
+    return persistValidatedNumber(ctx, {
+        credentials,
+        snapshot: read.snapshot,
+        decision,
+        rotulo: input.rotulo || null,
+        origem: "manual",
+        existing,
+        auditExtra: { tokenAlterado: Boolean(input.accessToken), appSecretAlterado: Boolean(input.appSecret) },
+    })
+}
 
-    const snapshot = read.snapshot
+export interface PersistNumberInput {
+    credentials: NumberCredentialsInput
+    snapshot: NumberSnapshot
+    decision: RegistrationDecision
+    rotulo: string | null
+    /** Origem do cadastro novo; na alteração a origem gravada é mantida. */
+    origem: WhatsAppNumberOrigin
+    existing: IWhatsAppNumber | null
+    /** Campos extras da auditoria (nunca segredo). */
+    auditExtra?: Record<string, unknown>
+    /** Campos extras gravados no número (ex.: `coexistencia` do Cadastro incorporado). */
+    extraSet?: Record<string, unknown>
+}
+
+/**
+ * Grava um número JÁ validado na Meta (cadastro manual e Cadastro incorporado, ZC-81): vaga do plano em transação,
+ * segredos cifrados, PIN copiado para os outros cadastros do número, índice de App Secrets, auditoria sem segredos,
+ * tempo real e, no primeiro número da empresa, o vínculo do que estava sem número.
+ */
+export async function persistValidatedNumber(ctx: CompanyContext, input: PersistNumberInput): Promise<WhatsAppNumberDto> {
+    const { credentials, snapshot, decision, existing } = input
     const userId = new Types.ObjectId(ctx.auth.userId)
     const $set: Record<string, unknown> = {
         wabaId: credentials.wabaId,
         phoneNumberId: credentials.phoneNumberId,
-        rotulo: input.rotulo || null,
+        rotulo: input.rotulo,
         appId: credentials.appId,
-        accessToken: encryptSecret(accessToken),
-        appSecret: encryptSecret(appSecret),
+        accessToken: encryptSecret(credentials.accessToken),
+        appSecret: encryptSecret(credentials.appSecret),
         twoStepPin: decision.pin ? encryptSecret(decision.pin) : null,
         displayPhoneNumber: snapshot.displayPhoneNumber,
         verifiedName: snapshot.verifiedName,
@@ -295,9 +344,10 @@ async function saveNumber(ctx: CompanyContext, input: WhatsAppNumberFormData, ex
         limiteFonte: snapshot.limiteFonte,
         podeEnviar: snapshot.podeEnviar,
         cloudApiRegistration: decision.registration,
-        origem: "manual",
+        origem: existing?.origem ?? input.origem,
         verificadoEm: new Date(),
         updatedBy: userId,
+        ...input.extraSet,
     }
     let saved: IWhatsAppNumber
     if (existing) {
@@ -326,9 +376,9 @@ async function saveNumber(ctx: CompanyContext, input: WhatsAppNumberFormData, ex
         entidadeId: String(saved._id),
         acao: existing ? "ATUALIZAR" : "CRIAR",
         antes: auditView(existing) ?? undefined,
-        depois: { ...auditView(saved), cloudApiRegistration: decision.registration.outcome, tokenAlterado: Boolean(input.accessToken), appSecretAlterado: Boolean(input.appSecret) },
+        depois: { ...auditView(saved), cloudApiRegistration: decision.registration.outcome, ...input.auditExtra },
     })
-    loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId }).info({ numberId: String(saved._id), novo: !existing, registro: decision.registration.outcome }, "[whatsapp] Número salvo")
+    loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId }).info({ numberId: String(saved._id), novo: !existing, registro: decision.registration.outcome, origem: saved.origem }, "[whatsapp] Número salvo")
     await publishWhatsAppEvent(ctx.companyId, WHATSAPP_NUMBER_EVENT, { numberId: String(saved._id), acao: existing ? "atualizado" : "cadastrado" })
     if (!existing) {
         notifyTotalChanged(ctx.companyId, "numeros_whatsapp")

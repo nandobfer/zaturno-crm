@@ -74,6 +74,17 @@ describe('resolveWebhookSecretGroups', () => {
     expect(mocks.find).toHaveBeenCalledTimes(2)
   })
 
+  it('ZC-81: número do Cadastro incorporado (cópia do App Secret do Zaturno) autentica o evento assinado pelo App do Zaturno', async () => {
+    const { createHmac } = await import('node:crypto')
+    const { isAuthenticWebhook } = await import('@/features/whatsapp/meta/webhook-signature')
+    mocks.rows = [{ companyId: 'c1', phoneNumberId: 'P5', wabaId: 'W5', origem: 'embedded_signup', appSecret: { v: 'zaturno' } }]
+    const body = Buffer.from(JSON.stringify({ entry: [{ id: 'W5', changes: [{ field: 'messages', value: { metadata: { phone_number_id: 'P5' } } }] }] }))
+    const groups = await resolveWebhookSecretGroups([{ wabaId: 'W5', phoneNumberIds: ['P5'] }])
+    const signed = (secret: string) => `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`
+    expect(isAuthenticWebhook(body, signed('zaturno'), groups)).toBe(true)
+    expect(isAuthenticWebhook(body, signed('outro-app'), groups)).toBe(false)
+  })
+
   it('segredo indecifrável é ignorado, mas o número continua conhecido (sem cair no global)', async () => {
     mocks.rows = [{ companyId: 'c1', phoneNumberId: 'P1', wabaId: 'W1', appSecret: { v: 'ruim' } }]
     expect(await resolveWebhookSecretGroups([{ wabaId: 'W1', phoneNumberIds: ['P1'] }])).toEqual([

@@ -43,4 +43,15 @@ describe('teste de conexão da integração Meta', () => {
     mocks.config.mockResolvedValue({ inboundMediaMode: 'storage', webhookVerifyToken: 'tok', zaturnoAppId: 'abc', zaturnoAppSecret: 'sec' })
     await expect(run()).rejects.toThrow(/use só dígitos/)
   })
+
+  it('ZC-81: informa se o Cadastro incorporado está disponível (Config ID e versão do SDK)', async () => {
+    const emit = vi.fn()
+    mocks.graph.mockResolvedValue({ ok: true, status: 200, data: { id: '123', name: 'Zaturno' } })
+    mocks.config.mockResolvedValue({ inboundMediaMode: 'storage', webhookVerifyToken: 'tok', zaturnoAppId: '123', zaturnoAppSecret: 'sec', embeddedSignupConfigId: '1471217707689297', sdkVersion: 'v27.0' })
+    await testMeta({ emit, signal: new AbortController().signal } as never)
+    expect(emit).toHaveBeenCalledWith('success', 'Cadastro incorporado disponível (Config ID 1471217707689297, SDK v27.0)')
+    mocks.config.mockResolvedValue({ inboundMediaMode: 'storage', webhookVerifyToken: 'tok', zaturnoAppId: '123', zaturnoAppSecret: 'sec', embeddedSignupConfigId: '', sdkVersion: 'v27.0' })
+    await testMeta({ emit, signal: new AbortController().signal } as never)
+    expect(emit).toHaveBeenCalledWith('warn', 'Cadastro incorporado indisponível: informe o Config ID (só dígitos)')
+  })
 })
