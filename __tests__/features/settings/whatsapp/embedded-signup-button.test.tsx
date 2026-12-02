@@ -1,0 +1,171 @@
+/** @vitest-environment happy-dom */
+
+import React from 'react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { AxiosError, AxiosHeaders } from 'axios'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { framerMotionMock } from '../../../helpers/framer-motion'
+
+/**
+ * Botão "Conectar com a Meta" (Cadastro incorporado, ZC-81): SDK carregado só aqui com os valores da integração,
+ * `FB.login` com o `extras` literal, code + ids da mensagem da Meta para o servidor, só WABA recusado no cliente,
+ * cancelamento com "Tentar de novo", PIN de duas etapas e abertura pelo link `?conectar=meta`.
+ */
+
+const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), delete: vi.fn(), success: vi.fn(), error: vi.fn() }))
+
+vi.mock('framer-motion', () => framerMotionMock())
+vi.mock('@/lib/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/api')>()
+  const api = { get: mocks.get, post: mocks.post, put: vi.fn(), delete: mocks.delete }
+  return { ...actual, default: api, api }
+})
+vi.mock('sonner', () => ({ toast: { success: mocks.success, error: mocks.error, info: vi.fn() } }))
+vi.mock('@/features/companies/hooks/useCompanySlug', () => ({ useCompanySlug: () => 'orbita' }))
+
+import { EmbeddedSignupButton } from '@/features/settings/components/whatsapp/embedded-signup/EmbeddedSignupButton'
+import { resetFacebookSdk } from '@/features/settings/components/whatsapp/embedded-signup/useFacebookSdk'
+import { EMBEDDED_SIGNUP_EXTRAS } from '@/features/settings/components/whatsapp/embedded-signup/embedded-signup-message'
+
+const BASE = '/orbita/settings/whatsapp/numbers'
+const CONFIG = { disponivel: true, appId: '1452304480322386', configId: '1471217707689297', sdkVersion: 'v27.0', motivo: null }
+const NUMBER = { id: 'n9', titulo: 'Acme', rotulo: null, ativo: true, wabaId: '111', phoneNumberId: '222', appId: CONFIG.appId, displayPhoneNumber: '+55 41 4000-0000', verifiedName: 'Acme', situacao: 'conectada', situacaoMotivo: null, qualidade: 'GREEN', limiteTier: 'TIER_1K', origem: 'embedded_signup', coexistencia: null, accessTokenConfigurado: true, appSecretConfigurado: true, cloudApiRegistration: null, confirmacaoLeitura: 'nao_enviar', digitando: false, verificadoEm: null, updatedAt: '2026-12-01T00:00:00.000Z' }
+const ok = <T,>(data: T) => ({ data: { success: true, data } })
+const axiosError = (status: number, body: Record<string, unknown>) =>
+  new AxiosError('erro', String(status), undefined, undefined, { status, statusText: '', headers: {}, config: { headers: new AxiosHeaders() }, data: { success: false, ...body } })
+
+type LoginCallback = (response: { authResponse: { code?: string } | null }) => void
+const fb = { init: vi.fn(), login: vi.fn() }
+
+function renderButton() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={queryClient}>
+      <EmbeddedSignupButton />
+    </QueryClientProvider>,
+  )
+}
+
+const metaMessage = (event: string, data: Record<string, unknown>, origin = 'https://www.facebook.com') =>
+  act(() => {
+    window.dispatchEvent(new MessageEvent('message', { origin, data: JSON.stringify({ type: 'WA_EMBEDDED_SIGNUP', event, data }) }))
+  })
+
+async function launch() {
+  const button = await screen.findByRole('button', { name: 'Conectar com a Meta' })
+  await waitFor(() => expect(button.hasAttribute('disabled')).toBe(false))
+  fireEvent.click(button)
+  return fb.login.mock.calls.at(-1)![0] as LoginCallback
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  resetFacebookSdk()
+  window.FB = fb as unknown as typeof window.FB
+  window.history.replaceState(null, '', '/orbita/configuracoes/whatsapp/meta')
+  mocks.get.mockImplementation(async (url: string) => {
+    if (url === `${BASE}/embedded-signup`) return ok({ config: CONFIG, link: '/orbita/configuracoes/whatsapp/meta?conectar=meta', orientacao: [] })
+    throw new Error(`GET inesperado: ${url}`)
+  })
+  mocks.post.mockResolvedValue(ok({ number: NUMBER }))
+})
+afterEach(() => {
+  cleanup()
+  delete window.FB
+  delete window.fbAsyncInit
+  document.getElementById('facebook-jssdk')?.remove()
+})
+
+describe('Conectar com a Meta', () => {
+  it('carrega o SDK uma vez (tag facebook-jssdk) e só habilita o botão depois do FB.init com o App ID e a versão da integração', async () => {
+    delete window.FB
+    // O happy-dom não baixa scripts: a tag fica no DOM como se tivesse carregado, e o SDK "chega" pelo fbAsyncInit.
+    const settings = (window as unknown as { happyDOM?: { settings: { handleDisabledFileLoadingAsSuccess: boolean } } }).happyDOM?.settings
+    if (settings) settings.handleDisabledFileLoadingAsSuccess = true
+    renderButton()
+    const button = await screen.findByRole('button', { name: 'Conectar com a Meta' })
+    await waitFor(() => expect(document.getElementById('facebook-jssdk')?.getAttribute('src')).toBe('https://connect.facebook.net/en_US/sdk.js'))
+    expect(button.hasAttribute('disabled')).toBe(true)
+    window.FB = fb as unknown as typeof window.FB
+    act(() => window.fbAsyncInit!())
+    await waitFor(() => expect(button.hasAttribute('disabled')).toBe(false))
+    expect(fb.init).toHaveBeenCalledWith({ appId: CONFIG.appId, autoLogAppEvents: true, xfbml: true, version: 'v27.0' })
+    expect(document.querySelectorAll('#facebook-jssdk')).toHaveLength(1)
+  })
+
+  it('FB.login com o config_id da integração, response_type code e o extras literal; code + ids vão ao servidor', async () => {
+    renderButton()
+    const callback = await launch()
+    expect(fb.login).toHaveBeenCalledWith(expect.any(Function), { config_id: CONFIG.configId, response_type: 'code', override_default_response_type: true, extras: EMBEDDED_SIGNUP_EXTRAS })
+    await metaMessage('FINISH', { phone_number_id: '222', waba_id: '111' })
+    act(() => callback({ authResponse: { code: 'AQD-code' } }))
+    await waitFor(() => expect(mocks.post).toHaveBeenCalledWith(`${BASE}/embedded-signup`, { code: 'AQD-code', wabaId: '111', phoneNumberId: '222', evento: 'FINISH', rotulo: '' }))
+    expect(await screen.findByText('O número já envia e recebe pelo Atendimento e pelas campanhas.')).toBeTruthy()
+    expect(mocks.success).toHaveBeenCalledWith('Número conectado.')
+  })
+
+  it('a mensagem da Meta pode chegar depois do callback (espera curta) e de outra origem é ignorada', async () => {
+    renderButton()
+    const callback = await launch()
+    await metaMessage('FINISH', { phone_number_id: '999', waba_id: '888' }, 'https://evil.example.com')
+    act(() => callback({ authResponse: { code: 'AQD-code' } }))
+    await metaMessage('FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING', { phone_number_id: '222', waba_id: '111' }, 'https://web.facebook.com')
+    await waitFor(() => expect(mocks.post).toHaveBeenCalledWith(`${BASE}/embedded-signup`, expect.objectContaining({ wabaId: '111', phoneNumberId: '222', evento: 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING' })))
+  })
+
+  it('só WABA (FINISH_ONLY_WABA): não chama o servidor e oferece "Tentar de novo"', async () => {
+    renderButton()
+    const callback = await launch()
+    await metaMessage('FINISH_ONLY_WABA', { waba_id: '111' })
+    act(() => callback({ authResponse: { code: 'AQD-code' } }))
+    expect(await screen.findByText('A conta do WhatsApp Business foi criada, mas nenhum número foi adicionado. Adicione um número no fluxo e conecte de novo.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeTruthy()
+    expect(mocks.post).not.toHaveBeenCalledWith(`${BASE}/embedded-signup`, expect.anything())
+  })
+
+  it('cancelamento: mensagem com a etapa, registro no servidor e "Tentar de novo" reabre a Meta', async () => {
+    renderButton()
+    const callback = await launch()
+    await metaMessage('CANCEL', { current_step: 'PHONE_NUMBER_SETUP' })
+    act(() => callback({ authResponse: null }))
+    expect(await screen.findByText('Você saiu do cadastro da Meta na etapa "PHONE_NUMBER_SETUP". Nada foi conectado.')).toBeTruthy()
+    await waitFor(() => expect(mocks.post).toHaveBeenCalledWith(`${BASE}/embedded-signup/events`, { evento: 'CANCEL', currentStep: 'PHONE_NUMBER_SETUP', errorId: null, sessionId: null }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+    expect(fb.login).toHaveBeenCalledTimes(2)
+  })
+
+  it('falha numa etapa: marca a etapa e mostra a mensagem do servidor', async () => {
+    mocks.post.mockRejectedValueOnce(axiosError(422, { error: 'Registro na API de Nuvem: O número está em uso no app WhatsApp.', code: 'PHONE_NUMBER_IN_USE_ON_WHATSAPP_APP', details: { etapa: 'registro' } }))
+    renderButton()
+    const callback = await launch()
+    await metaMessage('FINISH', { phone_number_id: '222', waba_id: '111' })
+    act(() => callback({ authResponse: { code: 'AQD-code' } }))
+    expect(await screen.findByText('Registro na API de Nuvem: O número está em uso no app WhatsApp.')).toBeTruthy()
+    expect(screen.getByText('Registro na API de Nuvem').closest('li')?.getAttribute('data-mark')).toBe('falhou')
+    expect(screen.getByText('Autorização da Meta').closest('li')?.getAttribute('data-mark')).toBe('ok')
+  })
+
+  it('D1: PIN de duas etapas pedido pelo servidor conclui pela rota da sessão', async () => {
+    mocks.post.mockRejectedValueOnce(axiosError(409, { error: 'Informe o PIN', code: 'TWO_STEP_PIN_REQUIRED', details: { etapa: 'registro', sessaoId: 'sess1' } }))
+    renderButton()
+    const callback = await launch()
+    await metaMessage('FINISH', { phone_number_id: '222', waba_id: '111' })
+    act(() => callback({ authResponse: { code: 'AQD-code' } }))
+    const pin = await screen.findByLabelText('PIN de duas etapas')
+    fireEvent.change(pin, { target: { value: '135790' } })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Concluir' }))
+    })
+    await waitFor(() => expect(mocks.post).toHaveBeenCalledWith(`${BASE}/embedded-signup/sess1/pin`, { twoStepPin: '135790' }))
+    expect(await screen.findByText('O número já envia e recebe pelo Atendimento e pelas campanhas.')).toBeTruthy()
+  })
+
+  it('link do assistente (?conectar=meta) abre o diálogo e some da URL', async () => {
+    window.history.replaceState(null, '', '/orbita/configuracoes/whatsapp/meta?conectar=meta')
+    renderButton()
+    expect(await screen.findByRole('dialog')).toBeTruthy()
+    expect(window.location.search).toBe('')
+    expect(fb.login).not.toHaveBeenCalled()
+  })
+})

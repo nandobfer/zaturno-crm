@@ -9,13 +9,15 @@ import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import { unwrapApi } from "@/features/clients/hooks/useClients"
 import { WHATSAPP_NUMBER_EVENT } from "@/features/whatsapp/constants"
 import { whatsAppNumberOptionKeys } from "@/features/whatsapp/numbers/hooks/useWhatsAppNumberOptions"
-import type { ReadReceiptFormData, WhatsAppNumberFormData } from "@/features/whatsapp/numbers/schemas"
+import type { EmbeddedSignupEventData, EmbeddedSignupFormData, EmbeddedSignupPinFormData, ReadReceiptFormData, WhatsAppNumberFormData } from "@/features/whatsapp/numbers/schemas"
+import type { EmbeddedSignupInfoDto } from "@/features/whatsapp/embedded-signup/types"
 import type { WhatsAppNumberDto, WhatsAppNumbersDto } from "@/features/whatsapp/numbers/types"
 import { whatsAppTemplateKeys } from "./useWhatsAppTemplates"
 
 export const whatsAppSettingsKeys = {
     all: (slug: string) => ["settings", slug, "whatsapp"] as const,
     numbers: (slug: string) => ["settings", slug, "whatsapp", "numbers"] as const,
+    embeddedSignup: (slug: string) => ["settings", slug, "whatsapp", "embedded-signup"] as const,
 }
 
 const base = (slug: string) => `/${slug}/settings/whatsapp/numbers`
@@ -126,6 +128,83 @@ export function useRefreshWhatsAppNumber() {
             toast.success("Dados do número atualizados com a Meta.")
         },
         onError: (error) => toast.error(apiErrorMessage(error, "Não foi possível consultar o número na Meta.")),
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Cadastro incorporado (ZC-81)
+// ---------------------------------------------------------------------------
+
+/** Configuração pública do Cadastro incorporado (App ID, Config ID e versão do SDK) e o link da tela. */
+export function useEmbeddedSignupConfig(enabled = true) {
+    const slug = useCompanySlug()
+    return useQuery({
+        queryKey: whatsAppSettingsKeys.embeddedSignup(slug),
+        queryFn: async () => unwrapApi((await api.get<ApiResponse<EmbeddedSignupInfoDto>>(`${base(slug)}/embedded-signup`)).data),
+        enabled: Boolean(slug) && enabled,
+        staleTime: 60_000,
+        retry: false,
+    })
+}
+
+/** Conclui a conexão (code + ids da Meta). Erros (etapa, PIN necessário) ficam com quem chama. */
+export function useConnectEmbeddedSignup() {
+    const slug = useCompanySlug()
+    const apply = useApplyNumber()
+    return useMutation({
+        mutationFn: async (data: EmbeddedSignupFormData) => unwrapApi((await api.post<ApiResponse<NumberResponse>>(`${base(slug)}/embedded-signup`, data)).data).number,
+        onSuccess: (number) => {
+            apply(number.id, number)
+            toast.success("Número conectado.")
+        },
+    })
+}
+
+/** Conclui a conexão pendente com o PIN de duas etapas. */
+export function useSubmitEmbeddedSignupPin() {
+    const slug = useCompanySlug()
+    const apply = useApplyNumber()
+    return useMutation({
+        mutationFn: async ({ sessaoId, data }: { sessaoId: string; data: EmbeddedSignupPinFormData }) =>
+            unwrapApi((await api.post<ApiResponse<NumberResponse>>(`${base(slug)}/embedded-signup/${sessaoId}/pin`, data)).data).number,
+        onSuccess: (number) => {
+            apply(number.id, number)
+            toast.success("Número conectado.")
+        },
+    })
+}
+
+/** Desiste da conexão pendente (o token guardado é apagado). */
+export function useDiscardEmbeddedSignupSession() {
+    const slug = useCompanySlug()
+    return useMutation({
+        mutationFn: async (sessaoId: string) => {
+            await api.delete(`${base(slug)}/embedded-signup/${sessaoId}`)
+        },
+    })
+}
+
+/** Cancelamento ou erro no fluxo da Meta: só para o log do servidor (falha aqui não incomoda a pessoa). */
+export function useReportEmbeddedSignupEvent() {
+    const slug = useCompanySlug()
+    return useMutation({
+        mutationFn: async (data: EmbeddedSignupEventData) => {
+            await api.post(`${base(slug)}/embedded-signup/events`, data)
+        },
+    })
+}
+
+/** Pede de novo à Meta os contatos e o histórico do app WhatsApp Business (coexistência, 24 h). */
+export function useRequestCoexistenceSync() {
+    const slug = useCompanySlug()
+    const apply = useApplyNumber()
+    return useMutation({
+        mutationFn: async (numberId: string) => unwrapApi((await api.post<ApiResponse<NumberResponse>>(`${base(slug)}/${numberId}/coexistence-sync`)).data).number,
+        onSuccess: (number) => {
+            apply(number.id, number, false)
+            toast.success("Sincronização pedida à Meta.")
+        },
+        onError: (error) => toast.error(apiErrorMessage(error, "Não foi possível pedir a sincronização.")),
     })
 }
 

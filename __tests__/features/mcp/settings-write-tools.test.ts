@@ -82,6 +82,8 @@ const EXPECTED: Array<[name: string, risco: string, permissoes: string, rota: st
   ['configuracoes_whatsapp_numero_alterar', 'destructive', 'settings.whatsapp.edit', 'PUT /[slug]/settings/whatsapp/numbers/[numberId]'],
   ['configuracoes_whatsapp_numero_remover', 'destructive', 'settings.whatsapp.edit', 'DELETE /[slug]/settings/whatsapp/numbers/[numberId]'],
   ['configuracoes_whatsapp_numero_ativar', 'destructive', 'settings.whatsapp.select', 'PUT /[slug]/settings/whatsapp/numbers/[numberId]/active'],
+  ['configuracoes_whatsapp_numero_conectar_meta', 'read', 'settings.whatsapp.edit', 'GET /[slug]/settings/whatsapp/numbers/embedded-signup'],
+  ['configuracoes_whatsapp_numero_sincronizar_coexistencia', 'write', 'settings.whatsapp.edit', 'POST /[slug]/settings/whatsapp/numbers/[numberId]/coexistence-sync'],
   ['configuracoes_whatsapp_numero_atualizar', 'write', 'settings.whatsapp.view', 'POST /[slug]/settings/whatsapp/numbers/[numberId]/refresh'],
   ['configuracoes_whatsapp_confirmacao_leitura_salvar', 'write', 'settings.whatsapp.edit', 'PUT /[slug]/settings/whatsapp/numbers/[numberId]/read-receipt'],
   ['configuracoes_whatsapp_template_criar', 'write', 'settings.whatsapp.templates', 'POST /[slug]/settings/whatsapp/templates'],

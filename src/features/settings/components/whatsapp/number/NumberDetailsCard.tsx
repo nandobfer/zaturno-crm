@@ -6,8 +6,8 @@ import { ptBR } from "date-fns/locale"
 import { AlertTriangle, Phone, RotateCw } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { useRefreshWhatsAppNumber } from "../../../hooks/useWhatsAppSettings"
-import { WHATSAPP_ORIGIN_LABELS, WHATSAPP_STATUS_LABELS, type WhatsAppNumberDto } from "@/features/whatsapp/numbers/types"
+import { useRefreshWhatsAppNumber, useRequestCoexistenceSync } from "../../../hooks/useWhatsAppSettings"
+import { COEXISTENCE_SYNC_LABELS, WHATSAPP_ORIGIN_LABELS, WHATSAPP_STATUS_LABELS, type CoexistenceSyncDto, type WhatsAppNumberDto } from "@/features/whatsapp/numbers/types"
 import { CLOUD_API_OUTCOME_LABEL, QUALITY_LABEL, STATUS_VARIANT, tierLabel } from "./number-format"
 
 function Row({ label, value }: { label: string; value: string | null }) {
@@ -21,6 +21,34 @@ function Row({ label, value }: { label: string; value: string | null }) {
 
 const dateTime = (value: string | null) => (value ? format(new Date(value), "dd/MM/yyyy HH:mm", { locale: ptBR }) : null)
 const configured = (value: boolean) => (value ? "Configurado" : "Não configurado")
+const syncLabel = (sync: CoexistenceSyncDto | null) =>
+    sync ? `${COEXISTENCE_SYNC_LABELS[sync.situacao]}${sync.progresso !== null && sync.situacao === "recebendo" ? ` (${sync.progresso}%)` : ""}` : null
+
+/** Coexistência com o app WhatsApp Business (ZC-81): situação da cópia de contatos e histórico e "Sincronizar de novo" (24 h). */
+function CoexistenceSection({ number }: { number: WhatsAppNumberDto }) {
+    const sync = useRequestCoexistenceSync()
+    const coexistence = number.coexistencia
+    if (!coexistence) return null
+    const failed = [coexistence.contatos, coexistence.historico].find((item) => item?.situacao === "falhou" || item?.situacao === "recusada")
+    return (
+        <>
+            <h3 className="pt-1 text-xs font-semibold uppercase text-muted-foreground">Coexistência com o app WhatsApp Business</h3>
+            <dl>
+                <Row label="Conectado em" value={dateTime(coexistence.conectadoEm)} />
+                <Row label="Contatos do app" value={syncLabel(coexistence.contatos)} />
+                <Row label="Histórico do app" value={syncLabel(coexistence.historico)} />
+            </dl>
+            {failed?.motivo && <p className="text-xs text-destructive">{failed.motivo}</p>}
+            {coexistence.podeSincronizar ? (
+                <Button size="sm" variant="outline" onClick={() => sync.mutate(number.id)} disabled={sync.isPending}>
+                    <RotateCw className={sync.isPending ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} aria-hidden /> Sincronizar de novo
+                </Button>
+            ) : (
+                <p className="text-[11px] text-muted-foreground">A Meta só permite sincronizar nas 24 horas seguintes à conexão.</p>
+            )}
+        </>
+    )
+}
 
 /** Dados de um número da empresa (lidos da Meta no cadastro e em "Atualizar dados"); os segredos nunca aparecem. */
 export function NumberDetailsCard({ number }: { number: WhatsAppNumberDto }) {
@@ -73,6 +101,7 @@ export function NumberDetailsCard({ number }: { number: WhatsAppNumberDto }) {
                 <Row label="Limite de mensagens" value={tierLabel(number.limiteTier)} />
                 <Row label="Origem" value={WHATSAPP_ORIGIN_LABELS[number.origem]} />
             </dl>
+            <CoexistenceSection number={number} />
             <h3 className="pt-1 text-xs font-semibold uppercase text-muted-foreground">Cloud API</h3>
             <dl>
                 <Row label="Registro" value={registration ? CLOUD_API_OUTCOME_LABEL[registration.outcome] : null} />
