@@ -390,6 +390,19 @@ export const META_INBOUND_MEDIA_MODE_OPTIONS = [
     { value: "reference", label: "Só referência da Meta" },
 ] as const satisfies readonly FieldOption[]
 
+/** Cadastro incorporado (Embedded Signup, ZC-81): versão do SDK do JavaScript usada no `FB.init`. */
+export const META_SDK_VERSION_DEFAULT = "v27.0"
+export const META_SDK_VERSION_OPTIONS = [
+    { value: "v27.0", label: "v27.0" },
+    { value: "v26.0", label: "v26.0" },
+    { value: "v25.0", label: "v25.0" },
+    { value: "v24.0", label: "v24.0" },
+    { value: "v23.0", label: "v23.0" },
+] as const satisfies readonly FieldOption[]
+
+/** ID da configuração do "Login do Facebook para Empresas" usada no `config_id` do `FB.login`. */
+export const META_EMBEDDED_SIGNUP_CONFIG_ID_DEFAULT = "1471217707689297"
+
 // ---------------------------------------------------------------------------
 // Pagamentos (ZC-23)
 // ---------------------------------------------------------------------------
@@ -641,10 +654,27 @@ const CRM_INTEGRATIONS: readonly (IntegrationDef | ModuleEntry)[] = [
             },
             {
                 key: "zaturnoAppId",
-                label: "App ID do Zaturno (embedded signup)",
-                description: "Opcional. Só guardado nesta versão; será usado quando o cadastro do número vier do embedded signup.",
+                label: "App ID do Zaturno",
+                description: "App do Zaturno na Meta: usado no FB.init do Cadastro incorporado e na troca do código pelo token do número.",
                 kind: "text",
                 placeholder: "Somente dígitos",
+            },
+            {
+                key: "sdkVersion",
+                label: "Versão do SDK do JavaScript",
+                description: "Versão do SDK da Meta carregado na tela de números para o Cadastro incorporado (FB.init).",
+                kind: "select",
+                options: META_SDK_VERSION_OPTIONS,
+                defaultValue: META_SDK_VERSION_DEFAULT,
+                required: true,
+            },
+            {
+                key: "embeddedSignupConfigId",
+                label: "Config ID do Cadastro incorporado",
+                description: "ID da configuração do Login do Facebook para Empresas usada para abrir o Cadastro incorporado (config_id).",
+                kind: "text",
+                defaultValue: META_EMBEDDED_SIGNUP_CONFIG_ID_DEFAULT,
+                placeholder: META_EMBEDDED_SIGNUP_CONFIG_ID_DEFAULT,
             },
         ],
         secretFields: [
@@ -656,8 +686,8 @@ const CRM_INTEGRATIONS: readonly (IntegrationDef | ModuleEntry)[] = [
             },
             {
                 key: "zaturnoAppSecret",
-                label: "App Secret do Zaturno (embedded signup)",
-                description: "Opcional. Também usado para validar a assinatura de eventos que não citam nenhum número cadastrado.",
+                label: "App Secret do Zaturno",
+                description: "Troca o código do Cadastro incorporado pelo token do número e valida a assinatura de eventos que não citam nenhum número cadastrado. Trocar este segredo exige reconectar os números do Cadastro incorporado.",
             },
         ],
     },

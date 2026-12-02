@@ -1,5 +1,22 @@
 import type { WhatsAppChannel, WhatsAppWebConnectionLabel } from "./channel"
-import type { CloudApiRegistrationOutcome, ReadReceiptMode, WhatsAppNumberOrigin, WhatsAppNumberStatus } from "./constants"
+import type { CloudApiRegistrationOutcome, CoexistenceSyncStatus, ReadReceiptMode, WhatsAppNumberOrigin, WhatsAppNumberStatus } from "./constants"
+
+/** Uma sincronização da coexistência como a tela vê (sem ids da Meta). */
+export interface CoexistenceSyncDto {
+    situacao: CoexistenceSyncStatus
+    motivo: string | null
+    progresso: number | null
+    atualizadoEm: string
+}
+
+/** Número em coexistência com o app WhatsApp Business (Cadastro incorporado, ZC-81). */
+export interface CoexistenceDto {
+    conectadoEm: string
+    /** Ainda dá para pedir a sincronização de novo (24 h depois da conexão). */
+    podeSincronizar: boolean
+    contatos: CoexistenceSyncDto | null
+    historico: CoexistenceSyncDto | null
+}
 
 /** Número da empresa como as telas veem (sem nenhum segredo). */
 export interface WhatsAppNumberDto {
@@ -18,6 +35,7 @@ export interface WhatsAppNumberDto {
     qualidade: string | null
     limiteTier: string | null
     origem: WhatsAppNumberOrigin
+    coexistencia: CoexistenceDto | null
     accessTokenConfigurado: boolean
     appSecretConfigurado: boolean
     cloudApiRegistration: {
@@ -66,7 +84,15 @@ export const WHATSAPP_STATUS_LABELS: Record<WhatsAppNumberStatus, string> = {
 
 export const WHATSAPP_ORIGIN_LABELS: Record<WhatsAppNumberOrigin, string> = {
     manual: "Manual",
-    embedded_signup: "Embedded signup",
+    embedded_signup: "Cadastro incorporado",
+}
+
+export const COEXISTENCE_SYNC_LABELS: Record<CoexistenceSyncStatus, string> = {
+    solicitada: "Solicitada",
+    recebendo: "Recebendo",
+    concluida: "Concluída",
+    falhou: "Falhou",
+    recusada: "Recusada no celular",
 }
 
 export const READ_RECEIPT_LABELS: Record<ReadReceiptMode, { label: string; description: string }> = {

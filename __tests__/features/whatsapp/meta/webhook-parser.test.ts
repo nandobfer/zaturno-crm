@@ -36,7 +36,7 @@ describe('parseMetaWebhook', () => {
     expect(parseMetaWebhook(change('phone_number_quality_update', { event: 'FLAGGED' })).accounts).toEqual([{ wabaId: 'W1', field: 'phone_number_quality_update', value: { event: 'FLAGGED' } }])
   })
 
-  it('ZC-51: eco de coexistência (smb_message_echoes) traz o cliente em `to`; eco malformado e `history` são ignorados', () => {
+  it('ZC-51: eco de coexistência (smb_message_echoes) traz o cliente em `to`; eco malformado é ignorado', () => {
     const parsed = parseMetaWebhook(change('smb_message_echoes', {
       metadata: { display_phone_number: '554140000000', phone_number_id: 'P1' },
       message_echoes: [
@@ -48,7 +48,42 @@ describe('parseMetaWebhook', () => {
     expect(parsed.echoes).toEqual([{ wabaId: 'W1', phoneNumberId: 'P1', to: '5541999', message: expect.objectContaining({ id: 'wamid.ECHO', text: { body: 'Oi, aqui é a Ana' } }) }])
     expect(parsed.messages).toEqual([])
     expect(parseMetaWebhook(change('smb_message_echoes', { metadata: {}, message_echoes: [{ id: 'x', to: '1' }] })).echoes).toEqual([])
-    expect(parseMetaWebhook(change('history', { metadata: { phone_number_id: 'P1' }, history: [{ threads: [] }] }))).toEqual({ messages: [], statuses: [], echoes: [], templates: [], accounts: [] })
+  })
+
+  it('ZC-81: histórico do app (`history`) traz fase, progresso e conversas; mensagem sem id/from e lote sem phone_number_id são ignorados', () => {
+    const parsed = parseMetaWebhook(change('history', {
+      metadata: { phone_number_id: 'P1' },
+      history: [
+        {
+          metadata: { phase: 1, chunk_order: 2, progress: 55 },
+          threads: [
+            { id: '5541999', messages: [{ id: 'wamid.H1', from: '5541999', timestamp: '1749416390', type: 'text', text: { body: 'Oi' } }, { from: '5541999', type: 'text' }] },
+            { messages: [{ id: 'x', from: '1' }] },
+          ],
+        },
+        { errors: [{ code: 2593109, title: 'History sharing is turned off by the business' }] },
+      ],
+    }))
+    expect(parsed.history).toEqual([
+      { wabaId: 'W1', phoneNumberId: 'P1', phase: 1, progress: 55, threads: [{ contact: '5541999', messages: [expect.objectContaining({ id: 'wamid.H1' })] }], error: null },
+      { wabaId: 'W1', phoneNumberId: 'P1', phase: null, progress: null, threads: [], error: { code: 2593109, message: 'History sharing is turned off by the business' } },
+    ])
+    expect(parseMetaWebhook(change('history', { metadata: {}, history: [{ threads: [] }] })).history).toEqual([])
+  })
+
+  it('ZC-81: contatos do app (`smb_app_state_sync`) com nome e ação; item sem telefone ou de outro tipo é ignorado', () => {
+    const parsed = parseMetaWebhook(change('smb_app_state_sync', {
+      metadata: { phone_number_id: 'P1' },
+      state_sync: [
+        { type: 'contact', contact: { full_name: 'Ana Souza', first_name: 'Ana', phone_number: '5541999' }, action: 'add' },
+        { type: 'contact', contact: { first_name: 'Bia', phone_number: '5541888' }, action: 'remove' },
+        { type: 'contact', contact: { full_name: 'Sem telefone' }, action: 'add' },
+        { type: 'outro', contact: { phone_number: '1' } },
+      ],
+    }))
+    expect(parsed.contactSyncs).toEqual([
+      { wabaId: 'W1', phoneNumberId: 'P1', contacts: [{ phone: '5541999', name: 'Ana Souza', action: 'add' }, { phone: '5541888', name: 'Bia', action: 'remove' }] },
+    ])
   })
 
   it('itens malformados são ignorados sem lançar (sem id/from, sem phone_number_id, sem template, corpo estranho)', () => {
@@ -59,7 +94,7 @@ describe('parseMetaWebhook', () => {
         { id: 'W1', changes: [{ field: 'message_template_status_update', value: {} }, { field: 'desconhecido', value: {} }] },
       ],
     })
-    expect(parsed).toEqual({ messages: [], statuses: [], echoes: [], templates: [], accounts: [] })
-    expect(parseMetaWebhook('texto')).toEqual({ messages: [], statuses: [], echoes: [], templates: [], accounts: [] })
+    expect(parsed).toEqual({ messages: [], statuses: [], echoes: [], history: [], contactSyncs: [], templates: [], accounts: [] })
+    expect(parseMetaWebhook('texto')).toEqual({ messages: [], statuses: [], echoes: [], history: [], contactSyncs: [], templates: [], accounts: [] })
   })
 })

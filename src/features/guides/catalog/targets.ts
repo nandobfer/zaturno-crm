@@ -114,7 +114,9 @@ export const GUIDE_TARGETS: readonly GuideTargetDef[] = [
     { id: "perfis.lista", rota: COMPANY_ROLES, caminho: "Perfis da empresa › lista (a ordem é a hierarquia)", permissoes: ["company.roles.view"] },
     { id: "perfis.formulario.abas", rota: `${COMPANY_ROLES}/{id}`, caminho: "Perfil da empresa › abas do formulário", permissoes: ["company.roles.view"] },
     // Números de WhatsApp da empresa (ZC-37).
-    { id: "whatsapp.numeros.cadastrar", rota: WHATSAPP_NUMBERS, caminho: "Configurações › WhatsApp › Números da empresa › botão Cadastrar número", permissoes: ["settings.whatsapp.edit"] },
+    { id: "whatsapp.numeros.cadastrar", rota: WHATSAPP_NUMBERS, caminho: "Configurações › WhatsApp › Números da empresa › botão Cadastrar manualmente", permissoes: ["settings.whatsapp.edit"] },
+    // Cadastro incorporado da Meta (ZC-81).
+    { id: "whatsapp.numeros.conectar_meta", rota: WHATSAPP_NUMBERS, caminho: "Configurações › WhatsApp › Números da empresa › botão Conectar com a Meta", permissoes: ["settings.whatsapp.edit"] },
     { id: "whatsapp.numeros.ativo", rota: WHATSAPP_NUMBERS, caminho: "Configurações › WhatsApp › Números da empresa › interruptor Ativo do número", permissoes: ["settings.whatsapp.view"] },
     { id: "whatsapp.numeros.detalhes", rota: WHATSAPP_NUMBERS, caminho: "Configurações › WhatsApp › Números da empresa › botão Ver detalhes do número", permissoes: ["settings.whatsapp.view"] },
     { id: "whatsapp.canais", rota: WHATSAPP_NUMBERS, caminho: "Configurações › WhatsApp › abas Meta API e WhatsApp Web", permissoes: ["settings.whatsapp.view"] },

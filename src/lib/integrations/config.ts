@@ -67,7 +67,15 @@ export type IntegrationConfigMap = {
     ai_vercel_gateway: { apiKey?: string }
     ai_jev: { apiKey?: string }
     atendimento: { perfilNoBalao: ServicePerfilNoBalao }
-    meta: { graphApiVersion: string; inboundMediaMode: MetaInboundMediaMode; zaturnoAppId?: string; webhookVerifyToken?: string; zaturnoAppSecret?: string }
+    meta: {
+        graphApiVersion: string
+        inboundMediaMode: MetaInboundMediaMode
+        zaturnoAppId?: string
+        sdkVersion: string
+        embeddedSignupConfigId?: string
+        webhookVerifyToken?: string
+        zaturnoAppSecret?: string
+    }
     evolution: { serverUrl?: string; webhookBaseUrl?: string; apiKey?: string }
     engramind: { baseUrl?: string; publicAppUrl?: string; appToken?: string; webhookSecret?: string; agentToken?: string; assistantAgentToken?: string; garimpeiroAgentToken?: string }
     tema: Record<string, never>

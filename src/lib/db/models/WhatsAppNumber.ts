@@ -14,6 +14,7 @@ import {
     WHATSAPP_NUMBER_ORIGINS,
     WHATSAPP_NUMBER_STATUSES,
     type CloudApiRegistrationOutcome,
+    type CoexistenceSyncStatus,
     type ReadReceiptMode,
     type WhatsAppNumberOrigin,
     type WhatsAppNumberStatus,
@@ -27,6 +28,23 @@ export interface ICloudApiRegistration {
     checkedAt: Date
     registeredAt?: Date | null
     warning?: string | null
+}
+
+export interface ICoexistenceSync {
+    situacao: CoexistenceSyncStatus
+    /** `request_id` devolvido pela Meta no pedido (`smb_app_data`); nunca vai para a tela. */
+    requestId?: string | null
+    motivo?: string | null
+    /** Histórico: percentual informado pela Meta (0–100). */
+    progresso?: number | null
+    atualizadoEm: Date
+}
+
+/** Número conectado em coexistência com o app WhatsApp Business (Cadastro incorporado, ZC-81). */
+export interface ICoexistence {
+    conectadoEm: Date
+    contatos: ICoexistenceSync | null
+    historico: ICoexistenceSync | null
 }
 
 export interface IWhatsAppNumber {
@@ -54,6 +72,7 @@ export interface IWhatsAppNumber {
     podeEnviar?: boolean | null
     cloudApiRegistration?: ICloudApiRegistration | null
     origem: WhatsAppNumberOrigin
+    coexistencia?: ICoexistence | null
     confirmacaoLeitura: ReadReceiptMode
     digitando: boolean
     verificadoEm: Date | null
@@ -86,6 +105,7 @@ const whatsAppNumberSchema = new Schema<IWhatsAppNumber>(
         podeEnviar: { type: Boolean, default: null },
         cloudApiRegistration: { type: Schema.Types.Mixed, default: null },
         origem: { type: String, enum: WHATSAPP_NUMBER_ORIGINS, default: "manual" },
+        coexistencia: { type: Schema.Types.Mixed, default: null },
         confirmacaoLeitura: { type: String, enum: READ_RECEIPT_MODES, default: "nao_enviar" },
         digitando: { type: Boolean, default: false },
         verificadoEm: { type: Date, default: null },

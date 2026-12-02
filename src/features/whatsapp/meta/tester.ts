@@ -34,5 +34,8 @@ export const testMeta: IntegrationTester = async ({ emit }) => {
         fail(`A Meta recusou a validação do app: ${result.error.message}`)
     }
     emit("success", `App do Zaturno: ${result.data.name ?? result.data.id ?? appId}`)
+    const configId = config.embeddedSignupConfigId?.trim()
+    if (configId && /^\d+$/.test(configId)) emit("success", `Cadastro incorporado disponível (Config ID ${configId}, SDK ${config.sdkVersion})`)
+    else emit("warn", "Cadastro incorporado indisponível: informe o Config ID (só dígitos)")
     return "Integração Meta pronta e App do Zaturno válido"
 }

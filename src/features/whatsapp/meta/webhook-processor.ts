@@ -4,6 +4,7 @@ import { integrationDebug } from "@/lib/integrations/debug"
 import { logger } from "@/lib/logger"
 import { processInboundEvent } from "../inbound/inbound-service"
 import { processEchoEvent } from "../inbound/phone-echo-service"
+import { processContactSyncEvent, processHistoryEvent } from "../inbound/coexistence-sync-service"
 import { applyStatusEvent } from "../status/message-status-service"
 import { applyTemplateWebhookUpdates } from "../templates/template-service"
 import { applyAccountEvents } from "./account-events"
@@ -119,7 +120,7 @@ export async function processMetaWebhookBody(rawBody: Buffer): Promise<WebhookRe
         return { status: 200, outcome: "descartado", detail: "Corpo não é JSON" }
     }
     const parsed = parseMetaWebhook(body)
-    const counts = { mensagens: 0, descartadas: 0, ecos: 0, status: 0, templates: 0, conta: 0, erros: 0 }
+    const counts = { mensagens: 0, descartadas: 0, ecos: 0, historico: 0, contatos: 0, status: 0, templates: 0, conta: 0, erros: 0 }
     for (const event of parsed.messages) {
         try {
             const result = await processInboundEvent(event)
@@ -144,6 +145,29 @@ export async function processMetaWebhookBody(rawBody: Buffer): Promise<WebhookRe
             logger.error({ err: error }, "[meta] Falha ao registrar mensagem enviada pelo celular")
         }
     }
+    // Coexistência (ZC-81): histórico e contatos do app WhatsApp Business pedidos na conexão.
+    for (const event of parsed.history) {
+        try {
+            const result = await processHistoryEvent(event)
+            counts.historico += result.imported
+            counts.erros += result.failures
+        } catch (error) {
+            counts.erros += 1
+            dbg.error("Falha ao importar o histórico do app", error)
+            logger.error({ err: error }, "[meta] Falha ao importar o histórico do app")
+        }
+    }
+    for (const event of parsed.contactSyncs) {
+        try {
+            const result = await processContactSyncEvent(event)
+            counts.contatos += result.applied
+            counts.erros += result.failures
+        } catch (error) {
+            counts.erros += 1
+            dbg.error("Falha ao aplicar os contatos do app", error)
+            logger.error({ err: error }, "[meta] Falha ao aplicar os contatos do app")
+        }
+    }
     for (const event of parsed.statuses) {
         try {
             if ((await applyStatusEvent(event)) === "updated") counts.status += 1
@@ -159,9 +183,9 @@ export async function processMetaWebhookBody(rawBody: Buffer): Promise<WebhookRe
         counts.erros += 1
         dbg.error("Falha ao aplicar evento de template/conta", error)
     }
-    const nothing = counts.mensagens + counts.ecos + counts.status + counts.templates + counts.conta === 0
+    const nothing = counts.mensagens + counts.ecos + counts.historico + counts.contatos + parsed.history.length + parsed.contactSyncs.length + counts.status + counts.templates + counts.conta === 0
     const outcome: MetaWebhookOutcome = counts.erros > 0 ? "erro" : nothing ? "descartado" : "processado"
-    const detail = `${counts.mensagens} mensagem(ns), ${counts.ecos} pelo celular, ${counts.status} status, ${counts.templates} template(s), ${counts.conta} conta(s), ${counts.descartadas} descartada(s), ${counts.erros} erro(s)`
+    const detail = `${counts.mensagens} mensagem(ns), ${counts.ecos} pelo celular, ${counts.historico} do histórico, ${counts.contatos} contato(s) do app, ${counts.status} status, ${counts.templates} template(s), ${counts.conta} conta(s), ${counts.descartadas} descartada(s), ${counts.erros} erro(s)`
     dbg.info(`Webhook ${outcome}: ${detail}`)
     await recordState(outcome, detail)
     return { status: 200, outcome, detail }

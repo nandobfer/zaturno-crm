@@ -13,6 +13,13 @@ export type ReadReceiptMode = (typeof READ_RECEIPT_MODES)[number]
 
 export type CloudApiRegistrationOutcome = "registered" | "already_registered" | "registered_externally"
 
+/** Situação de cada sincronização da coexistência (contatos e histórico do app WhatsApp Business, ZC-81). */
+export const COEXISTENCE_SYNC_STATUSES = ["solicitada", "recebendo", "concluida", "falhou", "recusada"] as const
+export type CoexistenceSyncStatus = (typeof COEXISTENCE_SYNC_STATUSES)[number]
+
+/** A Meta só aceita o pedido de sincronização nas 24 h seguintes à conexão do número em coexistência. */
+export const COEXISTENCE_SYNC_WINDOW_MS = 24 * 60 * 60 * 1000
+
 /**
  * Quem pode listar os números para ESCOLHER o número de envio ou filtrar o Atendimento (só o resumo, sem
  * credenciais): Configurações › WhatsApp, Atendimento, campanhas e as configurações dos envios sem conversa.

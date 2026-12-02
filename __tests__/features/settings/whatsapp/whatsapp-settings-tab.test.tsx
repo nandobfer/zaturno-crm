@@ -28,7 +28,7 @@ import { WhatsAppSettingsTab } from '@/features/settings/components/whatsapp/Wha
 
 const NUMBER: WhatsAppNumberDto = {
   id: 'n1', titulo: 'Órbita Tintas', rotulo: null, ativo: true, wabaId: '111', phoneNumberId: '222', appId: '333', displayPhoneNumber: '+55 41 99999-0000', verifiedName: 'Órbita Tintas',
-  situacao: 'conectada', situacaoMotivo: null, qualidade: 'GREEN', limiteTier: 'TIER_2K', origem: 'manual',
+  situacao: 'conectada', situacaoMotivo: null, qualidade: 'GREEN', limiteTier: 'TIER_2K', origem: 'manual', coexistencia: null,
   accessTokenConfigurado: true, appSecretConfigurado: true,
   cloudApiRegistration: { outcome: 'registered_externally', checkedAt: '2026-11-01T10:00:00.000Z', registeredAt: null, twoStepPinStored: false, warning: 'O número já estava registrado na Cloud API por outro sistema.' },
   confirmacaoLeitura: 'ao_receber', digitando: false, verificadoEm: '2026-11-01T10:00:00.000Z', updatedAt: '2026-11-01T10:00:00.000Z',
@@ -62,6 +62,7 @@ function renderTab(secao: string | null = 'meta', query = '') {
 function mockGet(numbers: WhatsAppNumberDto[]) {
   mocks.get.mockImplementation(async (url: string, config?: { params?: { numero?: string } }) => {
     if (url === BASE) return ok({ numbers })
+    if (url === `${BASE}/embedded-signup`) return ok({ config: { disponivel: false, appId: null, configId: null, sdkVersion: 'v27.0', motivo: 'O Cadastro incorporado ainda não foi configurado pelo administrador do Zaturno.' }, link: '/orbita/configuracoes/whatsapp/meta?conectar=meta', orientacao: [] })
     if (url === '/orbita/settings/whatsapp/templates') return ok(config?.params?.numero === 'n2' ? TEMPLATES_N2 : TEMPLATES)
     if (url === '/orbita/settings/whatsapp/web/instances') return ok({ instances: [], disponivel: true, uso: { item: { feature: 'instancias_whatsapp_web', label: 'Instâncias de WhatsApp Web', limite: null, usado: 0, janela: null }, limiares: { alerta: 80, critico: 100 } } })
     throw new Error(`GET inesperado: ${url}`)
@@ -101,6 +102,23 @@ describe('aba WhatsApp — números da empresa', () => {
     expect(await screen.findByText('oferta_semana')).toBeTruthy()
   })
 
+  it('F1 (ZC-81): coexistência — "Sincronizar de novo" só com settings.whatsapp.edit; só leitura vê o aviso', async () => {
+    const coexistencia = { conectadoEm: new Date().toISOString(), podeSincronizar: true, contatos: { situacao: 'solicitada' as const, motivo: null, progresso: null, atualizadoEm: new Date().toISOString() }, historico: null }
+    mockGet([{ ...NUMBER, origem: 'embedded_signup', coexistencia }])
+    mocks.can.mockImplementation((key: string) => key !== 'settings.whatsapp.edit')
+    renderTab()
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver detalhes de Órbita Tintas' }))
+    expect(await screen.findByText('Você pode ver, mas não pedir a sincronização do app WhatsApp Business.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Sincronizar de novo/ })).toBeNull()
+    cleanup()
+    mocks.can.mockReturnValue(true)
+    mocks.post.mockResolvedValue(ok({ number: { ...NUMBER, coexistencia } }))
+    renderTab()
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver detalhes de Órbita Tintas' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Sincronizar de novo/ }))
+    await waitFor(() => expect(mocks.post).toHaveBeenCalledWith(`${BASE}/n1/coexistence-sync`))
+  })
+
   it('número desativado: a aba Templates do modal fica desabilitada com o aviso', async () => {
     mockGet([{ ...NUMBER, ativo: false }])
     renderTab()
@@ -109,11 +127,15 @@ describe('aba WhatsApp — números da empresa', () => {
     expect(screen.getByRole('tab', { name: /Templates/ }).hasAttribute('disabled')).toBe(true)
   })
 
-  it('sem número: estado vazio com "Cadastrar número" e sem a aba Templates', async () => {
+  it('sem número: estado vazio com "Cadastrar manualmente", "Conectar com a Meta" e sem a aba Templates', async () => {
     mockGet([])
     renderTab()
     expect(await screen.findByText('Nenhum número cadastrado', { selector: 'p.text-heading-small' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Cadastrar número' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Cadastrar manualmente' })).toBeTruthy()
+    // Integração Meta sem o App do Zaturno: o botão da Meta fica desabilitado com o motivo.
+    const connect = await screen.findByRole('button', { name: 'Conectar com a Meta' })
+    await waitFor(() => expect(screen.getByText('O Cadastro incorporado ainda não foi configurado pelo administrador do Zaturno.')).toBeTruthy())
+    expect(connect.hasAttribute('disabled')).toBe(true)
     expect(screen.queryByRole('tab', { name: /Templates/ })).toBeNull()
   })
 
@@ -122,7 +144,8 @@ describe('aba WhatsApp — números da empresa', () => {
     mockGet([NUMBER])
     renderTab()
     await screen.findByText('Órbita Tintas')
-    expect(screen.queryByRole('button', { name: 'Cadastrar número' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Cadastrar manualmente' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Conectar com a Meta' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Alterar Órbita Tintas' })).toBeNull()
     expect(screen.getByText('Você pode ver, mas não cadastrar nem alterar os números da empresa.')).toBeTruthy()
   })
@@ -166,7 +189,7 @@ describe('aba WhatsApp — números da empresa', () => {
     mockGet([NUMBER])
     mocks.post.mockResolvedValue(ok({ number: SECOND }))
     renderTab()
-    fireEvent.click(await screen.findByRole('button', { name: 'Cadastrar número' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Cadastrar manualmente' }))
     fireEvent.change(screen.getByLabelText('Rótulo (opcional)'), { target: { value: 'Pós-venda' } })
     fireEvent.change(screen.getByLabelText('WABA ID'), { target: { value: '555' } })
     fireEvent.change(screen.getByLabelText('Phone number ID'), { target: { value: '444' } })
@@ -185,7 +208,7 @@ describe('aba WhatsApp — números da empresa', () => {
     mockGet([])
     mocks.post.mockRejectedValue(axiosError(422, { error: 'Token recusado pela Meta', code: 'TOKEN_INVALID', details: { fieldErrors: [{ field: 'accessToken', reason: 'Token recusado pela Meta' }] } }))
     renderTab()
-    fireEvent.click(await screen.findByRole('button', { name: 'Cadastrar número' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Cadastrar manualmente' }))
     for (const [label, value] of [['WABA ID', '1'], ['Phone number ID', '2'], ['App ID', '3'], ['App Secret', 's'], ['Token de acesso', 't']] as const) {
       fireEvent.change(screen.getByLabelText(label), { target: { value } })
     }

@@ -109,6 +109,33 @@ export const configuracoesEdicaoTools: McpToolDef[] = [
         request: ({ numeroId: numberId, ...body }) => ({ params: { numberId }, body }),
     }),
     routeTool({
+        name: "configuracoes_whatsapp_numero_conectar_meta",
+        title: "Conectar número pela Meta",
+        description:
+            "Orienta a conectar um número do WhatsApp pelo Cadastro incorporado da Meta e devolve o link da tela que abre o fluxo pronto (campo link, caminho relativo ao CRM). A conexão só se conclui no navegador da pessoa, com o login e o consentimento na janela da Meta: passe o link e os passos de orientação. config.disponivel=false traz o motivo (integração Meta sem App do Zaturno ou Config ID). Nada é gravado.",
+        dominio: "configuracoes",
+        risco: "read",
+        permissoes: ["settings.whatsapp.edit"],
+        input: noInput,
+        method: "GET",
+        path: "/[slug]/settings/whatsapp/numbers/embedded-signup",
+        load: () => import("@/app/api/[slug]/settings/whatsapp/numbers/embedded-signup/route"),
+    }),
+    routeTool({
+        name: "configuracoes_whatsapp_numero_sincronizar_coexistencia",
+        title: "Sincronizar contatos e histórico do app",
+        description:
+            "Pede de novo à Meta a cópia dos contatos e do histórico do app WhatsApp Business de um número conectado em coexistência (numeroId de configuracoes_whatsapp_numeros, campo coexistencia). Só nas 24 horas seguintes à conexão (depois: COEXISTENCE_SYNC_EXPIRED). Não altera nem apaga dados.",
+        dominio: "configuracoes",
+        risco: "write",
+        permissoes: ["settings.whatsapp.edit"],
+        input: z.object(numeroId),
+        method: "POST",
+        path: "/[slug]/settings/whatsapp/numbers/[numberId]/coexistence-sync",
+        load: () => import("@/app/api/[slug]/settings/whatsapp/numbers/[numberId]/coexistence-sync/route"),
+        request: ({ numeroId: numberId }) => ({ params: { numberId } }),
+    }),
+    routeTool({
         name: "configuracoes_whatsapp_numero_atualizar",
         title: "Atualizar a situação do número",
         description: "Relê na Meta a situação de um número da empresa (qualidade, limite, nome exibido).",

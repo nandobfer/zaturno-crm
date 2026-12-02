@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils"
 import { guideTarget } from "@/features/guides/catalog/targets"
 import { WHATSAPP_STATUS_LABELS, type WhatsAppNumberDto } from "@/features/whatsapp/numbers/types"
 import { useRemoveWhatsAppNumber, useSetWhatsAppNumberActive } from "../../../hooks/useWhatsAppSettings"
+import { EmbeddedSignupButton } from "../embedded-signup/EmbeddedSignupButton"
 import { NumberDetailsDialog } from "./NumberDetailsDialog"
 import { NumberFormDialog } from "./NumberFormDialog"
 import { RemoveNumberDialog } from "./RemoveNumberDialog"
@@ -58,13 +59,16 @@ export function CompanyNumbersTab({ numbers, canEdit, canSelect }: CompanyNumber
         <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="min-w-0 flex-1 text-xs text-muted-foreground">
-                    Cadastre os números da empresa na Meta. Todos os números ativos recebem mensagens; o número de cada envio é escolhido na conversa, na campanha ou na
+                    Conecte os números da empresa pela Meta ou cadastre-os manualmente. Todos os números ativos recebem mensagens; o número de cada envio é escolhido na conversa, na campanha ou na
                     configuração do envio.
                 </p>
                 {canEdit && (
-                    <Button size="sm" onClick={() => setRegistering(true)} {...guideTarget("whatsapp.numeros.cadastrar")}>
-                        <Plus className="h-3.5 w-3.5" aria-hidden /> Cadastrar número
-                    </Button>
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                        <Button size="sm" variant="outline" onClick={() => setRegistering(true)} {...guideTarget("whatsapp.numeros.cadastrar")}>
+                            <Plus className="h-3.5 w-3.5" aria-hidden /> Cadastrar manualmente
+                        </Button>
+                        <EmbeddedSignupButton />
+                    </div>
                 )}
             </div>
 
@@ -74,7 +78,7 @@ export function CompanyNumbersTab({ numbers, canEdit, canSelect }: CompanyNumber
                     title="Nenhum número cadastrado"
                     description={
                         canEdit
-                            ? "Cadastre os números de WhatsApp da empresa na Meta para enviar campanhas e atender os clientes."
+                            ? "Conecte os números de WhatsApp da empresa pela Meta para enviar campanhas e atender os clientes."
                             : "A empresa ainda não tem números de WhatsApp. Peça a quem administra o CRM para cadastrá-los."
                     }
                     className="py-8"

@@ -58,7 +58,7 @@ export function NumberDetailsDialog({ number, canEdit, onClose }: { number: What
                             ) : (
                                 <TabsContent value="informacoes" className="mt-3" key="informacoes">
                                     <motion.div {...tabMotionProps} className="space-y-4">
-                                        <NumberDetailsCard number={number} />
+                                        <NumberDetailsCard number={number} canEdit={canEdit} />
                                         <ReadReceiptSection number={number} canEdit={canEdit} />
                                     </motion.div>
                                 </TabsContent>

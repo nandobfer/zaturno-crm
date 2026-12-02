@@ -2,7 +2,8 @@ import type { TemplateWebhookUpdate } from "../templates/template-service"
 
 /**
  * Leitura do corpo do webhook da Meta (já autenticado pela assinatura) — campo `messages` (mensagens
- * e status), eco de coexistência (`smb_message_echoes`), eventos de template e de conta/número. `history` é ignorado. Tolerante: item malformado é ignorado, nunca lança.
+ * e status), eco de coexistência (`smb_message_echoes`), eventos de template e de conta/número e, na coexistência (ZC-81), o histórico (`history`) e os contatos
+ * (`smb_app_state_sync`) do app WhatsApp Business. Tolerante: item malformado é ignorado, nunca lança.
  */
 
 export interface MetaWebhookMessage {
@@ -81,10 +82,32 @@ export interface AccountEvent {
     value: Record<string, unknown>
 }
 
+/** Um lote do histórico do app WhatsApp Business (coexistência, campo `history`). */
+export interface HistoryEvent {
+    wabaId: string | null
+    phoneNumberId: string
+    /** Fase (0–2) e percentual do envio informados pela Meta. */
+    phase: number | null
+    progress: number | null
+    /** Conversas do lote: `contact` é o WhatsApp do cliente. */
+    threads: Array<{ contact: string; messages: MetaWebhookMessage[] }>
+    /** Erro da Meta no lote (ex.: 2593109, compartilhamento do histórico recusado no celular). */
+    error: { code: number | null; message: string | null } | null
+}
+
+/** Contatos do app WhatsApp Business (coexistência, campo `smb_app_state_sync`). */
+export interface ContactSyncEvent {
+    wabaId: string | null
+    phoneNumberId: string
+    contacts: Array<{ phone: string; name: string | null; action: string }>
+}
+
 export interface ParsedWebhook {
     messages: InboundEvent[]
     statuses: StatusEvent[]
     echoes: EchoEvent[]
+    history: HistoryEvent[]
+    contactSyncs: ContactSyncEvent[]
     templates: TemplateWebhookUpdate[]
     accounts: AccountEvent[]
 }
@@ -106,8 +129,27 @@ const secondsToDate = (raw: unknown) => {
     return Number.isFinite(seconds) && seconds > 0 ? new Date(seconds * 1000) : new Date()
 }
 
+const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : typeof value === "string" && value.trim() && Number.isFinite(Number(value)) ? Number(value) : null)
+
+function parseHistoryChunk(wabaId: string | null, phoneNumberId: string, chunk: Record<string, unknown>): HistoryEvent {
+    const metadata = obj(chunk.metadata)
+    const rawError = obj(arr(chunk.errors)[0])
+    const error = Object.keys(rawError).length > 0 ? { code: num(rawError.code), message: str(rawError.title) ?? str(rawError.message) } : null
+    const threads: HistoryEvent["threads"] = []
+    for (const rawThread of arr(chunk.threads)) {
+        const thread = obj(rawThread)
+        const contact = str(thread.id)
+        if (!contact) continue
+        const messages = arr(thread.messages)
+            .map((raw) => obj(raw) as MetaWebhookMessage)
+            .filter((message) => Boolean(message.id && message.from))
+        threads.push({ contact, messages })
+    }
+    return { wabaId, phoneNumberId, phase: num(metadata.phase), progress: num(metadata.progress), threads, error }
+}
+
 export function parseMetaWebhook(body: unknown): ParsedWebhook {
-    const parsed: ParsedWebhook = { messages: [], statuses: [], echoes: [], templates: [], accounts: [] }
+    const parsed: ParsedWebhook = { messages: [], statuses: [], echoes: [], history: [], contactSyncs: [], templates: [], accounts: [] }
     for (const rawEntry of arr(obj(body).entry)) {
         const entry = obj(rawEntry)
         const wabaId = str(entry.id)
@@ -165,6 +207,27 @@ export function parseMetaWebhook(body: unknown): ParsedWebhook {
                     if (!echo.id || !to) continue
                     parsed.echoes.push({ wabaId, phoneNumberId, to, message: echo })
                 }
+                continue
+            }
+            if (field === "history") {
+                const phoneNumberId = str(obj(value.metadata).phone_number_id)
+                if (!phoneNumberId) continue
+                for (const rawChunk of arr(value.history)) parsed.history.push(parseHistoryChunk(wabaId, phoneNumberId, obj(rawChunk)))
+                continue
+            }
+            if (field === "smb_app_state_sync") {
+                const phoneNumberId = str(obj(value.metadata).phone_number_id)
+                if (!phoneNumberId) continue
+                const contacts: ContactSyncEvent["contacts"] = []
+                for (const rawItem of arr(value.state_sync)) {
+                    const item = obj(rawItem)
+                    if ((str(item.type) ?? "contact") !== "contact") continue
+                    const contact = obj(item.contact)
+                    const phone = str(contact.phone_number)
+                    if (!phone) continue
+                    contacts.push({ phone, name: str(contact.full_name) ?? str(contact.first_name), action: str(item.action) ?? "add" })
+                }
+                if (contacts.length > 0) parsed.contactSyncs.push({ wabaId, phoneNumberId, contacts })
                 continue
             }
             const kind = TEMPLATE_FIELDS[field]

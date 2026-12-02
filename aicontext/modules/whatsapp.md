@@ -38,9 +38,14 @@ das campanhas está em `campaigns.md`, "Disparo".
 |---|---|---|---|
 | `graphApiVersion` | texto | `v23.0` | Versão de todas as chamadas (`graph-client.ts`; formato inválido usa o padrão) |
 | `inboundMediaMode` | `storage` \| `reference` | `storage` | Mídia recebida: baixar e guardar no S3, ou só guardar o id da Meta e baixar ao abrir (a Meta guarda 30 dias) |
-| `zaturnoAppId` | texto | — | App do Zaturno (embedded signup futuro); hoje só guardado |
+| `zaturnoAppId` | texto | — | "App ID do Zaturno": `FB.init` do Cadastro incorporado e `client_id` da troca do code |
+| `sdkVersion` | lista (`v27.0` … `v23.0`, `META_SDK_VERSION_OPTIONS`) | `v27.0` | "Versão do SDK do JavaScript" do `FB.init` (separada de `graphApiVersion`) |
+| `embeddedSignupConfigId` | texto (dígitos) | `1471217707689297` | "Config ID do Cadastro incorporado": `config_id` do `FB.login` (configuração do Login do Facebook para Empresas) |
 | `webhookVerifyToken` (segredo) | — | obrigatório | `hub.verify_token` do handshake do webhook |
-| `zaturnoAppSecret` (segredo) | — | — | Valida a assinatura de eventos que não citam número cadastrado |
+| `zaturnoAppSecret` (segredo) | — | — | `client_secret` da troca do code do Cadastro incorporado; valida a assinatura de eventos que não citam número cadastrado |
+
+O Cadastro incorporado fica disponível com App ID (só dígitos), App Secret e Config ID preenchidos
+(`embedded-signup/config.ts`); só App ID, Config ID e versão do SDK saem para o navegador.
 
 Cartão **Webhook** na tela da integração (`components/meta/MetaWebhookCard`,
 `GET /api/integrations/meta/webhook`, `integrations.meta.view`): endereço para cadastrar na Meta,
@@ -49,7 +54,8 @@ da Vercel → origem pública da requisição) + `/api/webhooks/meta`; data e re
 autêntico, último processado e o total aproximado de recusas por assinatura inválida (relido a cada 30 s).
 
 Teste de conexão (`meta/tester.ts`): exige o token de verificação; mostra quantas empresas têm número
-e o último evento; com App do Zaturno preenchido, valida o app na Graph (`GET /{appId}` com app token).
+e o último evento; com App do Zaturno preenchido, valida o app na Graph (`GET /{appId}` com app token) e diz se o
+Cadastro incorporado está disponível (Config ID e versão do SDK) ou o que falta.
 
 ## Números da empresa (`whatsapp_numbers`)
 
@@ -59,7 +65,10 @@ Modelo `WhatsAppNumber` (único por `{ companyId, phoneNumberId }`; índice `{ c
 (`conectada` | `em_analise` | `restrita` | `credenciais_invalidas`) + `situacaoMotivo`, `qualidade`,
 `limiteTier` + `limiteFonte` (`numero` | `numero_legado` | `conta`), `podeEnviar`,
 `cloudApiRegistration` (`registered` | `already_registered` | `registered_externally`, `warning`),
-`origem` (`manual`; `embedded_signup` reservado), `confirmacaoLeitura`, `digitando`, `verificadoEm`.
+`origem` (`manual` | `embedded_signup`, rótulos "Manual" e "Cadastro incorporado"; alterar um número mantém a origem),
+`coexistencia` (só no Cadastro incorporado com o app WhatsApp Business: `conectadoEm`, `contatos` e `historico` com
+`situacao` `solicitada` | `recebendo` | `concluida` | `falhou` | `recusada`, `motivo`, `progresso`; o `requestId` da Meta
+nunca vai para o DTO), `confirmacaoLeitura`, `digitando`, `verificadoEm`.
 
 Rotas (`/api/{slug}/settings/whatsapp/...`, com a resolução da empresa → 404 genérica):
 
@@ -72,6 +81,12 @@ Rotas (`/api/{slug}/settings/whatsapp/...`, com a resolução da empresa → 404
 | `PUT numbers/[numberId]/active` | `settings.whatsapp.select` | `{ ativo }`; desativar falha os pendentes das campanhas do número ("número desativado"); reativar não ressuscita nada |
 | `POST numbers/[numberId]/refresh` | `settings.whatsapp.view` | Relê número de exibição, situação, qualidade e limite na Meta |
 | `PUT numbers/[numberId]/read-receipt` | `settings.whatsapp.edit` | Por número: `confirmacaoLeitura` (`nao_enviar` \| `ao_receber` \| `ao_abrir`) e `digitando` |
+| `GET numbers/embedded-signup` | `settings.whatsapp.edit` | Cadastro incorporado: `{ config: { disponivel, appId, configId, sdkVersion, motivo }, link, orientacao }` (nunca o App Secret; `link` = `/{empresa}/configuracoes/whatsapp/meta?conectar=meta`) |
+| `POST numbers/embedded-signup` | `settings.whatsapp.edit` | Conclui o Cadastro incorporado (`embeddedSignupSchema`: `code`, `wabaId`, `phoneNumberId`, `evento` `FINISH` \| `FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING`, `rotulo`) → 201 `{ number }` |
+| `POST numbers/embedded-signup/[sessaoId]/pin` | `settings.whatsapp.edit` | Conclui a conexão pendente com o PIN de duas etapas (`embeddedSignupPinSchema`, 6 dígitos) → 201 |
+| `DELETE numbers/embedded-signup/[sessaoId]` | `settings.whatsapp.edit` | Desiste da conexão pendente (apaga o token guardado) |
+| `POST numbers/embedded-signup/events` | `settings.whatsapp.edit` | `CANCEL`/`ERROR` do fluxo da Meta (`currentStep`, `errorId`, `sessionId`): só log Pino com a empresa, sem banco nem auditoria |
+| `POST numbers/[numberId]/coexistence-sync` | `settings.whatsapp.edit` | Pede de novo os contatos e o histórico do app (coexistência); fora das 24 h → 409 `COEXISTENCE_SYNC_EXPIRED` "A Meta só permite sincronizar nas 24 horas seguintes à conexão."; número sem coexistência → 409 `NOT_COEXISTENCE` |
 | `GET /api/{slug}/whatsapp-numbers[?todos=true]` | logado na empresa | Resumo dos números (`WhatsAppNumberOptionDto`, sem credenciais) para os seletores de número e o filtro do Atendimento |
 
 Número de outra empresa → 404 "Número não encontrado". Título do número (`numberTitle`, `numbers/title.ts`):
@@ -81,8 +96,10 @@ número (`link-number.ts`: conversas, campanhas e configurações de envio).
 Tela (`settings/components/whatsapp/**`): card "WhatsApp da empresa" ("N números ativos"), sub-abas `numeros`
 ("Números da empresa"; o caminho antigo `/whatsapp/numero` cai nela) e `templates` (seletor "Número" com `?numero=`,
 padrão o primeiro ativo). `CompanyNumbersTab`: lista animada com selo de situação, interruptor **Ativo** (otimista,
-desativar pede "Desativar o número?"), "Ver detalhes" (modal `NumberDetailsDialog` com abas Informações — dados e
-confirmação de leitura — e Templates do número, filtros só no estado do modal), "Alterar" e "Remover". Sem `select`:
+desativar pede "Desativar o número?"), "Ver detalhes" (modal `NumberDetailsDialog` com abas Informações — dados,
+origem, coexistência (situação dos contatos e do histórico do app e "Sincronizar de novo" nas 24 h) e confirmação de
+leitura — e Templates do número, filtros só no estado do modal), "Alterar" e "Remover". No cabeçalho, "Cadastrar
+manualmente" (variante secundária, formulário abaixo) e "Conectar com a Meta" (Cadastro incorporado, seção abaixo). Sem `select`:
 "Você pode ver, mas não ativar ou desativar os números da empresa."; sem `edit`: "...não cadastrar nem alterar os
 números da empresa.".
 
@@ -107,11 +124,97 @@ Secret novo; sem `INTEGRATIONS_ENCRYPTION_KEY` → 409 `ENCRYPTION_KEY_MISSING`.
 número e o limite do canal se refazem.
 Token recusado no envio (190) marca o número `credenciais_invalidas`.
 
+### Cadastro incorporado (Embedded Signup da Meta, ZC-81)
+
+A empresa conecta o próprio número pelo fluxo da Meta, sem copiar WABA ID, Phone ID nem token.
+
+**Navegador** (`settings/components/whatsapp/embedded-signup/**`): o botão "Conectar com a Meta" (`MetaConnectButton`,
+visual original do exemplo da Meta: `#1877f2`, negrito, 40 px, cantos de 4 px; alvo de guia
+`whatsapp.numeros.conectar_meta`) só aparece com `settings.whatsapp.edit` e fica desabilitado, com o motivo, até o SDK
+carregar ou sem a integração configurada ("O Cadastro incorporado ainda não foi configurado pelo administrador do
+Zaturno."). `useFacebookSdk` injeta uma vez a tag `facebook-jssdk` (`https://connect.facebook.net/en_US/sdk.js`,
+assíncrona) só nesta tela e faz `FB.init({ appId, autoLogAppEvents: true, xfbml: true, version })` com os valores da
+integração. O clique chama `FB.login` no próprio gesto (`config_id`, `response_type: "code"`,
+`override_default_response_type: true` e o `extras` literal v4 da Meta, `EMBEDDED_SIGNUP_EXTRAS`) e abre o diálogo.
+`parseEmbeddedSignupMessage` só aceita `https://www.facebook.com` e `https://web.facebook.com` com
+`type: "WA_EMBEDDED_SIGNUP"`; o callback espera a mensagem até 5 s (a Meta não garante a ordem) e:
+
+- `FINISH` / `FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING` com os ids → envia `code` + ids ao servidor;
+- `FINISH_ONLY_WABA` (ou conclusão sem número) → não chama o servidor: "A conta do WhatsApp Business foi criada, mas
+  nenhum número foi adicionado. Adicione um número no fluxo e conecte de novo." com "Tentar de novo";
+- sem code (`CANCEL`/`ERROR` ou janela fechada) → mensagem pt-BR com a etapa da Meta (`current_step`), registro em
+  `embedded-signup/events` e "Tentar de novo".
+
+O diálogo (`EmbeddedSignupDialog`, troca de estado com `AnimatePresence mode="wait"`) mostra as etapas, o resultado
+(número de exibição, nome verificado, situação, qualidade, limite e, na coexistência, as sincronizações) com "Ver
+números", ou a etapa que falhou (`details.etapa`) com a mensagem do servidor e "Tentar de novo". `?conectar=meta` (link
+da ferramenta do assistente) abre o diálogo e sai da URL; o `FB.login` continua exigindo o clique. Sem integração,
+sem SDK ou sem a configuração, o motivo aparece também dentro do diálogo. Esperando a janela da Meta (popup bloqueado
+ou sem resposta), o diálogo fecha e tem "Cancelar"; cada tentativa tem número próprio e o callback que chegar depois de
+cancelar ou fechar é descartado; `FB.login` que lança vira "Não foi possível abrir a janela da Meta. Libere as janelas
+pop-up deste site e tente de novo.". Só a conexão no servidor prende o diálogo.
+
+**Servidor** (`src/features/whatsapp/embedded-signup/connect-service.ts`), sem passo manual:
+
+0. pré-checagens só no banco, antes de gastar o code (vale ~30 s): `settings.whatsapp.edit`, integração disponível
+   (409 `EMBEDDED_SIGNUP_UNAVAILABLE`), `INTEGRATIONS_ENCRYPTION_KEY` (409 `ENCRYPTION_KEY_MISSING`), número já na empresa
+   (409 `NUMBER_ALREADY_REGISTERED`) e teto `numeros_whatsapp` (409 `PLAN_LIMIT_REACHED`);
+1. `troca_codigo` — "Autorização da Meta": `GET oauth/access_token` com `client_id`/`client_secret` do App do
+   Zaturno e o `code` (`exchange-code.ts`; code vencido → "O código da Meta expirou ou já foi usado. Conecte de novo.");
+2. `validacao_token` — "Validação do acesso": `debug_token` (mesmo app, escopos, acesso à WABA);
+3. `leitura_numero` — "Leitura do número": nó do número e número dentro da WABA;
+4. `inscricao_webhook` — "Recebimento de mensagens": `POST /{waba}/subscribed_apps` com o token de negócio;
+5. `registro` — "Registro na API de Nuvem": `ensureCloudApiRegistered` (o mesmo do manual) com o PIN conhecido do
+   número ou um gerado. PIN gerado recusado (verificação em duas etapas definida fora) **não** grava o número com aviso:
+   abre uma conexão pendente e responde 409 `TWO_STEP_PIN_REQUIRED` com `details: { etapa: "registro", sessaoId }`;
+   a tela pede "Este número já tem verificação em duas etapas. Informe o PIN de 6 dígitos para concluir a conexão."
+   Na coexistência, o `/register` é pulado (desconectaria o app): `already_registered` sem aviso e sem PIN;
+6. `cadastro` — "Cadastro na empresa": `persistValidatedNumber`, a mesma gravação do manual (vaga do plano em
+   transação, primeiro número liga conversas/campanhas/configurações, auditoria `CRIAR` com `origem` e `coexistencia`,
+   tempo real), com `origem: "embedded_signup"`, token de negócio e uma cópia do App ID/App Secret do Zaturno cifrados.
+
+Qualquer recusa nas etapas 1–6 → 422 (503 se a Meta não responde) com a mensagem começando pela etapa e
+`details.etapa`; nada é gravado (a inscrição na WABA que tenha ficado não causa dano). O code, o token e o PIN nunca
+vão para resposta, log, debug nem auditoria.
+
+**Conexão pendente (PIN)**: `whatsapp_embedded_signup_sessions` (`companyId` indexado, `userId`, ids, `evento`,
+`rotulo`, `appId`, token cifrado, `tentativas`, `expiraEm` com TTL de 30 min). `submitEmbeddedSignupPin`
+(`pin-service.ts`) aceita só a sessão da empresa **e** da pessoa (senão 404 "Conexão não encontrada. Conecte o número
+de novo."), vencida → 410 `EMBEDDED_SIGNUP_EXPIRED` "A conexão com a Meta expirou. Conecte de novo."; repete
+duplicidade e teto do plano, relê o número e registra com o PIN informado. PIN errado → 422 no campo `twoStepPin` (a
+sessão continua e conta a tentativa); aceito → grava (PIN guardado e copiado para os outros cadastros do número) e
+apaga a sessão.
+
+**Coexistência** (`FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING`, o número continua no app WhatsApp Business): depois de
+gravar, `coexistence-sync.ts` pede à Meta `POST /{phone}/smb_app_data` com `sync_type: "smb_app_state_sync"`
+(contatos) e depois `"history"`, e grava `coexistencia.contatos`/`historico` como `solicitada` (ou `falhou` com o
+motivo). Falha no pedido não desfaz a conexão (o número já envia e recebe); "Sincronizar de novo" (rota
+`coexistence-sync`, só com `settings.whatsapp.edit`; sem ela o cartão mostra "Você pode ver, mas não pedir a
+sincronização do app WhatsApp Business.") vale nas 24 h seguintes à conexão (regra da Meta, `COEXISTENCE_SYNC_WINDOW_MS`). Os dados chegam
+pelo webhook (seção "Webhook público", campos `history` e `smb_app_state_sync`).
+
+**Pré-requisitos no painel da Meta** (App do Zaturno):
+
+- o domínio do Zaturno em "Domínios permitidos para o SDK do JavaScript" e nas configurações de OAuth do Login do
+  Facebook para Empresas (URIs de redirecionamento válidas); o SDK exige HTTPS, então o fluxo só é validado em prévia
+  ou produção;
+- a configuração do Login do Facebook para Empresas (o Config ID) do tipo Cadastro incorporado do WhatsApp, com
+  `whatsapp_business_management` e `whatsapp_business_messaging`;
+- o webhook do app em `/api/webhooks/meta` com o token de verificação da integração e os campos `messages`, `history`,
+  `smb_app_state_sync` e `smb_message_echoes` assinados;
+- trocar o App Secret do Zaturno na integração exige reconectar os números do Cadastro incorporado: eles guardam uma
+  cópia cifrada, usada no `debug_token` e na assinatura do webhook (`app-secret-index.ts`); até lá, os eventos deles
+  recebem 401.
+
 Pelo assistente e pelo MCP as mesmas rotas têm ferramentas: `configuracoes_whatsapp_numeros` (leitura, segredos só
 como `accessTokenConfigurado`/`appSecretConfigurado`), `configuracoes_whatsapp_numero_cadastrar`, `_alterar`, `_remover`
 e `_ativar` (destrutivas, sempre com confirmação; `_ativar` exige `settings.whatsapp.select`), `_atualizar` e
 `configuracoes_whatsapp_confirmacao_leitura_salvar` (com `numeroId`). Token, App Secret e PIN são `segredos` da
 ferramenta: gravados, nunca devolvidos e trocados por "definido" no passo do chat e no resumo da confirmação.
+Cadastro incorporado (ZC-81): `configuracoes_whatsapp_numero_conectar_meta` (leitura, `settings.whatsapp.edit`; devolve a
+disponibilidade, a orientação e o link da tela que abre o fluxo — a conexão só se conclui no navegador, com o
+consentimento na Meta) e `configuracoes_whatsapp_numero_sincronizar_coexistencia` (escrita, `numeroId`; só pede à Meta
+os contatos e o histórico do app nas 24 h). Nenhuma ferramenta recebe code, token ou PIN do Cadastro incorporado.
 Templates: `configuracoes_whatsapp_template_criar`/`_editar` (escrita; vão para análise da Meta, sem mídia de cabeçalho) e
 `_excluir` (destrutiva), todas com `numeroId` opcional (vazio = o único ativo).
 
@@ -195,10 +298,27 @@ aciona o agente. A mídia não é baixada na chegada: ao abrir, `resolveMessageM
 número, como a recebida (vale para toda mensagem `enviadaPeloCelular`, Meta ou WhatsApp Web; mídia enviada pelo CRM
 nunca é buscada no canal). Conta como resposta humana (`onPhoneReply` sem regra de instância: o
 agente só para com "Parar de responder quando uma pessoa responder" ligado — `sales-agent.md`). Reação ecoada é
-ignorada; o campo `history` também. O campo precisa estar assinado no webhook do app da Meta (assinatura do app, não
+ignorada. O campo precisa estar assinado no webhook do app da Meta (assinatura do app, não
 da WABA). **Limitação:** sem coexistência (ou sem o campo assinado) a resposta pelo celular num número da Meta não é
 observável — o switch do agente age só nos envios do Atendimento. A situação do último evento conta os ecos ("N pelo
 celular").
+
+Contatos e histórico do app na coexistência (ZC-81, `inbound/coexistence-sync-service.ts`), pedidos na conexão pelo
+Cadastro incorporado e entregues a cada empresa ativa com o número ativo:
+
+- `smb_app_state_sync` (`state_sync[]` do tipo `contact`): cria o contato que não existe (`createUnidentified`, sem lead
+  nem conversa) e só preenche o nome do app no contato do CRM que ainda está sem nome (`+<celular>`); `remove` é
+  ignorado (contato do CRM não é apagado). Marca `coexistencia.contatos` como `concluida`;
+- `history` (`history[].threads[].messages[]`, com `metadata.phase`/`progress`): cada mensagem entra na conversa do
+  contato **naquele número** — do cliente como `entrada`, do próprio número como `saida` "Enviada pelo celular" — com as
+  regras do histórico do WhatsApp Web: idempotente por `canalMessageId`, sem lead, sem agente, sem janela de 24 h, sem
+  não lidas e sem notificação; mídia só por referência (baixada ao abrir); a prévia só avança com a mensagem mais nova;
+  um `publishConversationUpdated` por conversa do lote. A direção compara o `from` com o cliente da conversa pela mesma
+  canonização do canal (9º dígito). O progresso vira `recebendo (N%)` e 100% `concluida`, de forma monótona (guarda no
+  próprio `updateOne`, `historyGuard`): lote atrasado não volta estado final nem diminui o percentual, e erro não desfaz
+  `concluida`; só um pedido novo ("Sincronizar de novo") reinicia; o erro
+  2593109 (compartilhamento recusado no celular) vira `recusada`, outro erro `falhou`. A situação do último evento conta
+  "N do histórico" e "N contato(s) do app".
 
 Status (`status/message-status-service.ts`): `sent` → `delivered` → `read` só avançam; `failed` vale
 de enviada/entregue e grava o motivo classificado. Atualiza a mensagem, o destinatário da campanha
@@ -415,6 +535,14 @@ resultado incerto, normalizador, roteamento, entrega isolada por empresa, confir
 abrir, status, codec e serviço de templates — dono, bloqueios, sincronização completa/incompleta —,
 teste de conexão, `pricing-analytics`), `__tests__/app/api/{webhooks-meta,settings-whatsapp-numbers,settings-whatsapp-templates}.test.ts`,
 `__tests__/features/integrations/meta-webhook-{status,card}.test.ts(x)` e
-`__tests__/features/whatsapp/outbound.test.ts`. O motor de disparo tem também um teste contra MongoDB
+`__tests__/features/whatsapp/outbound.test.ts`.
+
+Cadastro incorporado (ZC-81): `__tests__/features/whatsapp/embedded-signup/{connect-service,exchange-code}.test.ts`
+(etapas na ordem, pré-checagens antes do code, nada gravado em falha, PIN pendente e conclusão, coexistência sem
+`/register` e com `smb_app_data`), `__tests__/features/whatsapp/inbound/coexistence-sync.test.ts` (contatos e histórico
+do app), `__tests__/app/api/settings-whatsapp-embedded-signup.test.ts` (404/403/400, configuração sem App Secret, PIN,
+eventos, 24 h da sincronização), `__tests__/features/settings/whatsapp/{embedded-signup-message.test.ts,embedded-signup-button.test.tsx}`
+(origens, SDK, `FB.login`, cancelamento, só WABA, PIN, `?conectar=meta`), o caso do App Secret do Zaturno em
+`app-secret-index.test.ts` e os campos novos em `__tests__/lib/integrations/catalog.test.ts`. O motor de disparo tem também um teste contra MongoDB
 real (`__tests__/features/campaigns/dispatch/dispatch-mongo.integration.test.ts`), que só roda com
 `MONGODB_TEST_URI` (banco descartável, apagado ao final; pulado no CI).
