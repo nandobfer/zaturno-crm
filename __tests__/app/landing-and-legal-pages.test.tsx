@@ -11,11 +11,14 @@ vi.mock('@/features/landing/services/landing-service', () => ({ getPublicLanding
 vi.mock('@/features/billing/services/public-subscribe-state', () => ({ getPublicSubscribeState: mocks.subscribe }))
 vi.mock('@/features/landing/components/LandingPage', () => ({ LandingPage: () => null }))
 vi.mock('@/features/legal/components/PublicLegalPage', () => ({ PublicLegalPage: () => null }))
+vi.mock('@/features/legal/components/PublicDataDeletionPage', () => ({ PublicDataDeletionPage: () => null }))
 
 import Home, { generateMetadata } from '@/app/page'
 import { DEFAULT_LANDING_CONTENT } from '@/features/landing/content'
 import TermosPage from '@/app/termos/page'
 import PrivacidadePage from '@/app/privacidade/page'
+import ExclusaoDeDadosPage, { metadata as exclusaoMetadata } from '@/app/exclusao-de-dados/page'
+import { PublicDataDeletionPage } from '@/features/legal/components/PublicDataDeletionPage'
 import { LandingPage } from '@/features/landing/components/LandingPage'
 import { PublicLegalPage } from '@/features/legal/components/PublicLegalPage'
 
@@ -78,5 +81,14 @@ describe('/termos e /privacidade', () => {
     expect(((await PrivacidadePage()) as Element)).toMatchObject({ type: PublicLegalPage, props: { title: 'Política de privacidade', legal, pick: 'politicaPrivacidade' } })
     mocks.currentLegal.mockResolvedValue(null)
     expect(((await TermosPage()) as Element).props.legal).toBeNull()
+  })
+})
+
+describe('/exclusao-de-dados (ZC-80)', () => {
+  it('página pública indexável com as instruções, sem ler sessão nem banco', () => {
+    expect((ExclusaoDeDadosPage() as unknown as Element).type).toBe(PublicDataDeletionPage)
+    expect(exclusaoMetadata).toMatchObject({ title: 'Exclusão de conta e de dados', robots: { index: true, follow: true } })
+    expect(mocks.getAuthEntry).not.toHaveBeenCalled()
+    expect(mocks.currentLegal).not.toHaveBeenCalled()
   })
 })

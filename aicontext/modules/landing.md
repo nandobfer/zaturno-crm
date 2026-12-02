@@ -54,7 +54,7 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
 6. **Convite final**: faixa com borda no neon, título, texto e botões.
 7. **Rodapé**: logo (leva a `/`), frase, "Zaturno · {ano}" (o mesmo rodapé do app, ZC-10), os links das 4 páginas dos
    agentes (navegação com o nome do menu "Agentes", ZC-58), "Termos de uso" (`/termos`), "Política de
-   privacidade" (`/privacidade`) e "Entrar" (sem sessão). Sem contato comercial (não há dado cadastrado).
+   privacidade" (`/privacidade`), "Exclusão de dados" (`/exclusao-de-dados`, ZC-80) e "Entrar" (sem sessão). Sem contato comercial (não há dado cadastrado).
 
 ## Textos e seções (integração "Landing Page", ZC-14)
 
@@ -260,8 +260,26 @@ o sistema entra pelo **início do app**, que saiu de `/` para **`/inicio`** (`AP
 
 `PublicLegalPage` (`src/features/legal/components/`), públicas, na largura toda com o respiro lateral `PAGE_GUTTER_X`: logo (volta para `/`), título, "Versão N, publicada em
 dd/MM/aaaa." e o texto vigente em Markdown, no mesmo clima escuro; sem versão, "Documento ainda não publicado.". Links
-entre os dois documentos e para a página inicial. Os textos vêm da integração "Termos e privacidade"
-(`modules/integrations.md`).
+entre os documentos (termos, privacidade e exclusão de dados) e para a página inicial. Os textos vêm da integração "Termos e privacidade"
+(`modules/integrations.md`). A casca (tema escuro, respiro, logo, título e navegação) é o `PublicDocumentShell`, a mesma
+de `/exclusao-de-dados`.
+
+## `/exclusao-de-dados` (ZC-80)
+
+Instruções públicas (sem sessão, indexável, no sitemap e no `llms.txt`) para pedir a exclusão da conta e dos dados.
+É a **URL informada à Meta** no requisito de Tech Provider ("instruções para excluir dados"):
+`https://<domínio de produção>/exclusao-de-dados`. Não há callback de exclusão de dados da Meta (fora de escopo).
+
+- `PublicDataDeletionPage` (`src/features/legal/components/`) dentro do `PublicDocumentShell`, com o mesmo bloco
+  `DeleteAccountSection` da aba Segurança do Meu perfil, na variante `publica`: o que é excluído, o que é preservado
+  por obrigação legal, aviso de irreversível, os 4 passos (abrir Meu perfil › Segurança, com link para
+  `/perfil/seguranca`; enviar o e-mail; confirmação de identidade pelo e-mail cadastrado; exclusão em até 15 dias),
+  a orientação para quem criou uma empresa e o canal **contato@zaturno.com.br** (botão `mailto:` sem e-mail de conta).
+- O texto vive só em `src/features/legal/data-deletion.ts` (módulo puro: `DATA_DELETION_CONTENT`, `CONTACT_EMAIL`,
+  `DATA_DELETION_DEADLINE_DAYS`, `buildDeletionMailto`). O app **não apaga nada**: o pedido é atendido pela equipe do
+  Zaturno; mudar o que a página promete exige mudar o atendimento junto.
+- Rota pública por padrão exato em `PUBLIC_ROUTE_PATTERNS`, em `PUBLIC_ROUTES_OUTSIDE_SPEC` e slug reservado
+  (`exclusao-de-dados`).
 
 ## Verificação
 

@@ -3,7 +3,7 @@
  *
  * Toda rota fora de `PUBLIC_ROUTE_PATTERNS` exige sessão: página sem sessão vai para
  * `/sign-in?callbackUrl=…` (o início do app, `/inicio`, vai sem destino) e `/api/**` responde 401 em JSON. A raiz
- * (`/`, página de apresentação), `/termos` e `/privacidade` são públicas, com padrão exato (ZC-9). Quem já tem sessão e
+ * (`/`, página de apresentação), `/termos`, `/privacidade` e `/exclusao-de-dados` (ZC-80) são públicas, com padrão exato (ZC-9). Quem já tem sessão e
  * abre `/sign-in` ou `/sign-up` vai para o `callbackUrl` seguro, se houver (ex.: `/assinar`, ZC-23), ou para `/inicio`.
  * `/llms.txt` e o manifesto ARD (`/.well-known/ard.json` e `/.well-known/ai-catalog.json`, ZC-73) também são públicos:
  * sem isso, o redirect para `/sign-in` entregava HTML aos auditores de agentes.
@@ -23,6 +23,8 @@ export const PUBLIC_ROUTE_PATTERNS = [
     "/",
     "/termos",
     "/privacidade",
+    // Instruções de exclusão de conta e de dados (ZC-80, URL informada à Meta), por padrão exato.
+    "/exclusao-de-dados",
     // Páginas dos agentes (ZC-58), sitemap e robots: públicas, por padrão exato.
     "/agente-atendente",
     "/agente-classificador",

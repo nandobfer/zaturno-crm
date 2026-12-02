@@ -185,6 +185,7 @@ Arquivos: `src/auth.ts` (NextAuth com configuração montada por requisição), 
   `/assinar`, ZC-23), ou para `/inicio`. "Criar conta" (entrada) e "Entrar" (cadastro) levam o mesmo destino, e o
   cadastro segue para ele depois de entrar (`src/lib/auth/callback-url.ts`, módulo puro). Públicas (`PUBLIC_ROUTE_PATTERNS`):
   a raiz `/` (página de apresentação, padrão exato — não abre outras rotas por prefixo), `/termos`, `/privacidade`,
+  `/exclusao-de-dados` (ZC-80),
   `/sign-in`, `/sign-up`, `/forgot-password`, `/reset-password` e as três rotas do "Esqueci minha senha"
   (`/api/integrations/auth/password-reset/{request,verify,confirm}`, ZC-78; o resto da integração exige sessão), `/api/auth/*`, `/api/platform-theme/*` (logos e favicon do Tema), `/api/entrada/*`,
   `/api/routines/*`, `/api/webhooks/payments/abacatepay` (ZC-23), `/api/openapi.json`, `/api/docs`. O manifest, o
@@ -501,8 +502,15 @@ Tela GLOBAL, fora do `/[slug]` (`src/app/(profile)/perfil`, moldura do início `
     gravados só no Mongo por `PUT /api/users/me/profile` (`updateMyProfile`). Cancelar/Salvar só com
     alteração; nome e foto atualizam a barra superior na hora (cache do `current-user`).
   - Auditoria `Usuario`/`ATUALIZAR` com antes e depois (nome, telefone, foto "enviada/trocada/sem foto").
-- **Segurança** (`ProfileSecurityTab`): bloco "Em desenvolvimento" (`InDevelopment`), sem controles. A troca
+- **Segurança** (`ProfileSecurityTab`): "Senha e acesso" como "Em desenvolvimento" (`InDevelopment`), sem controles. A troca
   de senha pelo próprio usuário ainda não existe (fora do escopo da entrada com Auth.js, `docs/todo-auth.md`).
+  Abaixo, **Excluir conta** (ZC-80, `DeleteAccountSection` variante `perfil`, alvo de guia `perfil.excluir-conta`): o
+  que é excluído, o que é preservado por obrigação legal, aviso de irreversível, os passos do pedido, a orientação
+  para quem criou uma empresa, o botão "Solicitar exclusão por e-mail" (`mailto:contato@zaturno.com.br` com assunto e
+  o e-mail da conta no corpo) e o link "Ver instruções completas" (`/exclusao-de-dados`, `modules/landing.md`). **Nada
+  é apagado pelo app**: não há rota, serviço nem ferramenta MCP de autoexclusão; o pedido é atendido pela equipe do
+  Zaturno em até 15 dias. Sem permissão nova. O e-mail do corpo é sempre o do usuário real (`buildCurrentUser` não
+  simula dados pessoais), então o "visualizar como" nunca prepara pedido em nome do visualizado.
 - **Acesso por agentes (MCP)** (`ProfileMcpTab`, `?aba=mcp`, ZC-19): só existe com `profile.api_token.view` (sem a
   permissão, `?aba=mcp` cai em Dados gerais). "Como conectar" (endereço `/api/mcp` e exemplo de configuração) e a lista
   dos tokens pessoais vigentes (nome, prefixo, acesso, domínios, criado em, último uso, validade). Com

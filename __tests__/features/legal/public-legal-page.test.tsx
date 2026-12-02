@@ -20,6 +20,7 @@ describe('/termos e /privacidade (ZC-9)', () => {
     const main = container.querySelector('main')!
     expect([main.getAttribute('data-theme'), main.getAttribute('data-brand')]).toEqual(['dark', 'zaturno'])
     expect(screen.getByRole('link', { name: 'Política de privacidade' }).getAttribute('href')).toBe('/privacidade')
+    expect(screen.getByRole('link', { name: 'Exclusão de dados' }).getAttribute('href')).toBe('/exclusao-de-dados')
   })
 
   it('respiro lateral padrão do sistema na largura toda e o logo leva à página de apresentação', () => {

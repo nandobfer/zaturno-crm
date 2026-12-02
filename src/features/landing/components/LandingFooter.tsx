@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { ZaturnoLogoLink } from "@/components/brand/ZaturnoLogoLink"
 import { cn } from "@/lib/utils"
-import { PRIVACY_PATH, TERMS_PATH } from "@/features/legal/constants"
+import { DATA_DELETION_PATH, PRIVACY_PATH, TERMS_PATH } from "@/features/legal/constants"
 import { LANDING_FIXED_TEXT } from "../content"
 import type { LandingAgentsNav } from "../utils/agent-nav"
 import { LANDING_CONTAINER } from "./landing-layout"
@@ -10,7 +10,7 @@ const link = "text-body text-subtle transition-colors hover:text-default"
 
 /**
  * Rodapé: marca, frase, "Zaturno · {ano}" (o mesmo do rodapé do app, ZC-10), as páginas dos agentes (ZC-58), termos de
- * uso, política de privacidade e "Entrar" para quem não entrou.
+ * uso, política de privacidade, exclusão de dados (ZC-80) e "Entrar" para quem não entrou.
  */
 export function LandingFooter({ signedIn, tagline, signInLabel, agents }: { signedIn: boolean; tagline: string; signInLabel: string; agents: LandingAgentsNav }) {
     return (
@@ -38,6 +38,9 @@ export function LandingFooter({ signedIn, tagline, signInLabel, agents }: { sign
                     </Link>
                     <Link href={PRIVACY_PATH} className={link}>
                         {LANDING_FIXED_TEXT.privacy}
+                    </Link>
+                    <Link href={DATA_DELETION_PATH} className={link}>
+                        {LANDING_FIXED_TEXT.dataDeletion}
                     </Link>
                     {!signedIn && (
                         <Link href="/sign-in" className={link}>

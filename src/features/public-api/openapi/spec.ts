@@ -35,6 +35,8 @@ export const PUBLIC_ROUTES_OUTSIDE_SPEC = [
     "/",
     "/termos",
     "/privacidade",
+    // Instruções de exclusão de conta e de dados (ZC-80): página pública, não API.
+    "/exclusao-de-dados",
     // Páginas dos agentes, sitemap e robots (ZC-58): páginas públicas de marketing, não API.
     "/agente-atendente",
     "/agente-classificador",

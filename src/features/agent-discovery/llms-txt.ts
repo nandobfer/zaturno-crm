@@ -1,6 +1,6 @@
 import { LANDING_AGENT_IDS, agentPagePath } from "@/features/landing/agents"
 import type { LandingContent } from "@/features/landing/schemas"
-import { PRIVACY_PATH, TERMS_PATH } from "@/features/legal/constants"
+import { DATA_DELETION_PATH, PRIVACY_PATH, TERMS_PATH } from "@/features/legal/constants"
 import { API_DOCS_PATH, ARD_PATH, OPENAPI_PATH } from "./ard-manifest"
 
 /**
@@ -23,6 +23,7 @@ export function buildLlmsTxt({ origin, content }: { origin: string; content: Pic
         ...LANDING_AGENT_IDS.map((id) => line(content.agentes[id].rotuloMenu, agentPagePath(id), content.agentes[id].seo.descricao)),
         line("Termos de uso", TERMS_PATH),
         line("Política de privacidade", PRIVACY_PATH),
+        line("Exclusão de conta e de dados", DATA_DELETION_PATH),
         "",
         "## Para desenvolvedores e agentes",
         line("Especificação OpenAPI", OPENAPI_PATH, "API pública por token (entrada de dados, webhook do WhatsApp e servidor MCP)"),

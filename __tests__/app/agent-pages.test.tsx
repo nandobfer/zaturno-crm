@@ -91,6 +91,7 @@ describe('sitemap e robots (ZC-58)', () => {
       'https://zaturno.com.br/agente-garimpeiro',
       'https://zaturno.com.br/termos',
       'https://zaturno.com.br/privacidade',
+      'https://zaturno.com.br/exclusao-de-dados',
     ])
   })
 

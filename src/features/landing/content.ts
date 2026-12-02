@@ -76,4 +76,5 @@ export const DEFAULT_LANDING_CONTENT: LandingContent = {
 export const LANDING_FIXED_TEXT = {
     terms: "Termos de uso",
     privacy: "Política de privacidade",
+    dataDeletion: "Exclusão de dados",
 }
