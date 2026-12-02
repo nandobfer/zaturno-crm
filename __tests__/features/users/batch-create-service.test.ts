@@ -24,7 +24,7 @@ vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/db/models/User', () => ({ User: { find: (query: unknown) => ({ select: () => ({ lean: () => mocks.userFind(query) }) }) } }))
 vi.mock('@/features/users/services/user-admin-service', () => mocks.admin)
-vi.mock('@/features/auth/services/account-invites', () => ({ inviteAccountsInBackground: mocks.inviteInBackground, notifyAccountCreated: mocks.notifyAccountCreated }))
+vi.mock('@/features/auth/services/account-invites', () => ({ inviteAccountsInBackground: mocks.inviteInBackground, notifyAccountsCreatedInBackground: mocks.notifyAccountCreated }))
 vi.mock('@/lib/auth/password', () => ({ generateTemporaryPassword: () => SENHA }))
 
 import { createBatch, retryBatch, reviewBatch } from '@/features/users/services/batch-create-service'
@@ -156,8 +156,14 @@ describe('acesso por convite (ZC-82)', () => {
   it('senha temporária não dispara convite; cada conta criada recebe a confirmação de cadastro (sem a senha)', async () => {
     await createBatch(input, caller)
     expect(mocks.inviteInBackground).not.toHaveBeenCalled()
-    expect(mocks.notifyAccountCreated).toHaveBeenCalledTimes(2)
-    expect(mocks.notifyAccountCreated).toHaveBeenCalledWith({ accountId: 'auth-ana@x.com', nome: 'Ana Souza', email: 'ana@x.com', actorId: 'u1' })
+    // Uma chamada só, depois do loop, com as contas criadas (o helper envia poucas por vez).
+    expect(mocks.notifyAccountCreated).toHaveBeenCalledTimes(1)
+    expect(mocks.notifyAccountCreated.mock.calls[0]![0]).toEqual(
+      expect.arrayContaining([
+        { accountId: 'auth-ana@x.com', nome: 'Ana Souza', email: 'ana@x.com', actorId: 'u1' },
+        { accountId: 'auth-carla@x.com', nome: 'Carla Dias', email: 'carla@x.com', actorId: 'u1' },
+      ]),
+    )
     expect(JSON.stringify(mocks.notifyAccountCreated.mock.calls)).not.toContain(SENHA)
   })
 

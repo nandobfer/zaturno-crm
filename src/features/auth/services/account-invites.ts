@@ -66,16 +66,19 @@ const BATCH_CONCURRENCY = 3
  * Falha de um não para os outros; quem não recebeu fica "Aguardando definir senha", com "Reenviar convite".
  */
 export function inviteAccountsInBackground(accountIds: readonly string[], inviter: Inviter): Promise<void> {
-    const queue = [...accountIds]
+    return runLimited(accountIds, async (id) => {
+        const result = await inviteAccount(id, inviter)
+        if (!result.enviado) logger.warn({ accountId: id, motivo: result.motivo }, "[auth] Convite do lote não enviado")
+    }).catch((error) => logger.error({ err: error }, "[auth] Falha nos convites do lote"))
+}
+
+/** Envios do lote com poucos por vez (`BATCH_CONCURRENCY`): o SMTP não recebe 200 conexões de uma vez. */
+async function runLimited<T>(items: readonly T[], send: (item: T) => Promise<void>): Promise<void> {
+    const queue = [...items]
     const worker = async () => {
-        for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
-            const result = await inviteAccount(id, inviter)
-            if (!result.enviado) logger.warn({ accountId: id, motivo: result.motivo }, "[auth] Convite do lote não enviado")
-        }
+        for (let item = queue.shift(); item !== undefined; item = queue.shift()) await send(item)
     }
-    return Promise.all(Array.from({ length: Math.min(BATCH_CONCURRENCY, queue.length) }, worker))
-        .then(() => undefined)
-        .catch((error) => logger.error({ err: error }, "[auth] Falha nos convites do lote"))
+    await Promise.all(Array.from({ length: Math.min(BATCH_CONCURRENCY, queue.length) }, worker))
 }
 
 export interface CreatedAccount {
@@ -97,4 +100,12 @@ export function notifyAccountCreated(account: CreatedAccount): Promise<void> {
         const result = await auth.sendSignupConfirmation({ accountId: account.accountId, name: account.nome, email: account.email, actorId: account.actorId ?? null })
         if (!result.sent) logger.warn({ accountId: account.accountId, motivo: result.reason }, "[auth] Confirmação de cadastro não enviada")
     })().catch((error) => logger.error({ err: error, accountId: account.accountId }, "[auth] Falha na confirmação de cadastro"))
+}
+
+/**
+ * Confirmações de cadastro do lote com senha temporária, em segundo plano e com poucos envios por vez (como os convites
+ * do lote): disparada depois de criar as contas, sem segurar a resposta.
+ */
+export function notifyAccountsCreatedInBackground(accounts: readonly CreatedAccount[]): Promise<void> {
+    return runLimited(accounts, notifyAccountCreated).catch((error) => logger.error({ err: error }, "[auth] Falha nas confirmações do lote"))
 }

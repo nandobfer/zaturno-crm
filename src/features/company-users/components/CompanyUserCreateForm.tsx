@@ -9,7 +9,7 @@ import { Field } from "@/components/crm/field"
 import { FORM_GRID } from "@/components/crm/form-grid"
 import { PhoneInput } from "@/components/crm/phone-input"
 import { useErrorFocus } from "@/hooks/useErrorFocus"
-import { AccessModeField } from "@/features/users/components/AccessModeField"
+import { AccessModeField, INVITE_CHECK_FAILED } from "@/features/users/components/AccessModeField"
 import { companyUserCreateSchema, type CompanyUserCreateInput, type CompanyUserCreateValues } from "../schemas"
 import type { CompanyUserOptionsDto } from "../types"
 import { CompanyLinkEditor } from "./CompanyLinkEditor"
@@ -18,6 +18,8 @@ interface CompanyUserCreateFormProps {
     email: string
     options: CompanyUserOptionsDto | undefined
     isLoading?: boolean
+    /** Falha ao carregar as opções: o convite não pôde ser conferido (a escolha cai em senha, com o motivo). */
+    optionsError?: boolean
     saving?: boolean
     onChangeEmail: () => void
     onCancel: () => void
@@ -32,7 +34,7 @@ const PASSWORD_HINT =
  * e-mail" volta para a busca). A conta nasce vinculada a esta empresa, com os perfis e filiais escolhidos aqui. O
  * acesso (ZC-82) é o convite por e-mail (padrão, quando disponível) ou a senha inicial.
  */
-export function CompanyUserCreateForm({ email, options, isLoading, saving, onChangeEmail, onCancel, onSubmit }: CompanyUserCreateFormProps) {
+export function CompanyUserCreateForm({ email, options, isLoading, optionsError = false, saving, onChangeEmail, onCancel, onSubmit }: CompanyUserCreateFormProps) {
     const form = useForm<CompanyUserCreateValues, unknown, CompanyUserCreateInput>({
         resolver: zodResolver(companyUserCreateSchema),
         defaultValues: { nome: "", email, telefone: "", acesso: "convite", senha: "", confirmarSenha: "", cargos: [], filiais: [], regionais: [] },
@@ -68,7 +70,7 @@ export function CompanyUserCreateForm({ email, options, isLoading, saving, onCha
                     id="company-user-acesso"
                     value={acesso}
                     onChange={(next) => form.setValue("acesso", next, { shouldDirty: true, shouldValidate: formState.submitCount > 0 })}
-                    availability={options?.convite}
+                    availability={optionsError ? INVITE_CHECK_FAILED : options?.convite}
                     passwordHint={PASSWORD_HINT}
                 />
                 <AnimatePresence initial={false}>

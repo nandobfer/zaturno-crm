@@ -168,7 +168,8 @@ Arquivos: `src/auth.ts` (NextAuth com configuração montada por requisição), 
     empresa, ativo; senha temporária no lote). Não sai no convite (o convite é o e-mail dessa conta), no login Google
     de conta que já existia nem quando o cadastro falha.
   - **Em segundo plano** (`notifyAccountCreated`, `src/features/auth/services/account-invites.ts`): disparada depois da
-    conta e da auditoria, sem esperar o SMTP; falha ou confirmação desligada/indisponível (SMTP sem host, sem
+    conta e da auditoria, sem esperar o SMTP (no lote com senha temporária, todas depois de criar as contas, 3 envios
+    por vez, `notifyAccountsCreatedInBackground`, como os convites do lote); falha ou confirmação desligada/indisponível (SMTP sem host, sem
     endereço público) só vai para o log, o cadastro nunca falha por ela. Auditoria `ENVIAR_CONFIRMACAO_CADASTRO`
     pelo módulo, com quem criou quando foi a administração.
 - **Autocadastro com a empresa** (`/sign-up`, `SignUpForm`, `POST /api/auth/register` público, ZC-11), na mesma

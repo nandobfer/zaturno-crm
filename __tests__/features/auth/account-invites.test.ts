@@ -26,7 +26,7 @@ vi.mock('@nandobfer/integracoes/auth/server', () => ({
   sendSignupConfirmation: mocks.sendSignup,
 }))
 
-import { INVITE_NOT_CONFIGURED_MESSAGE, inviteAccount, inviteAccountsInBackground, inviteAvailability, notifyAccountCreated } from '@/features/auth/services/account-invites'
+import { INVITE_NOT_CONFIGURED_MESSAGE, inviteAccount, inviteAccountsInBackground, inviteAvailability, notifyAccountCreated, notifyAccountsCreatedInBackground } from '@/features/auth/services/account-invites'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -90,5 +90,22 @@ describe('confirmação de cadastro', () => {
     mocks.sendSignup.mockClear()
     await notifyAccountCreated({ accountId: 'acc1', nome: 'Ana', email: 'ana@x.com' })
     expect(mocks.sendSignup).not.toHaveBeenCalled()
+  })
+
+  it('lote com senha temporária: todas as confirmações saem, no máximo 3 por vez, e a falha de uma não para as outras', async () => {
+    let running = 0
+    let peak = 0
+    mocks.sendSignup.mockImplementation(async ({ accountId }: { accountId: string }) => {
+      running++
+      peak = Math.max(peak, running)
+      await new Promise((resolve) => setTimeout(resolve, 1))
+      running--
+      if (accountId === 'a2') throw new Error('SMTP fora')
+      return { sent: true }
+    })
+    const contas = Array.from({ length: 10 }, (_, index) => ({ accountId: `a${index}`, nome: `P${index}`, email: `p${index}@x.com`, actorId: 'u1' }))
+    await notifyAccountsCreatedInBackground(contas)
+    expect(mocks.sendSignup).toHaveBeenCalledTimes(10)
+    expect(peak).toBeLessThanOrEqual(3)
   })
 })

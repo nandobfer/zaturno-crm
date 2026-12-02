@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   link: vi.fn(),
   create: vi.fn(),
   // ZC-82: os casos de senha inicial rodam com o convite indisponível.
+  optionsError: false,
   convite: { disponivel: false, motivo: 'O convite por e-mail está desligado em Integrações › Autenticação.' } as { disponivel: boolean; motivo: string | null },
 }))
 const ROLE = 'a00000000000000000000005'
@@ -17,7 +18,8 @@ vi.mock('framer-motion', async () => (await import('../../helpers/framer-motion'
 vi.mock('@/features/users/hooks/usePermissions', () => ({ usePermissions: () => ({ isAdministrator: false }) }))
 vi.mock('@/features/company-users/hooks/useCompanyUsers', () => ({
   useCompanyUserOptions: () => ({
-    data: { roles: [{ id: ROLE, nome: 'Vendedor', cor: 'azul', descricao: null, permissoes: [], escopos: ['empresa'], bloqueado: false, motivo: null }], branches: [], regions: [], convite: mocks.convite },
+    isError: mocks.optionsError,
+    data: mocks.optionsError ? undefined : { roles: [{ id: ROLE, nome: 'Vendedor', cor: 'azul', descricao: null, permissoes: [], escopos: ['empresa'], bloqueado: false, motivo: null }], branches: [], regions: [], convite: mocks.convite },
     isLoading: false,
   }),
   useLookupCompanyUser: () => ({ mutateAsync: mocks.lookup, isPending: false }),
@@ -31,6 +33,7 @@ afterEach(() => {
   cleanup()
   vi.clearAllMocks()
   mocks.convite = { disponivel: false, motivo: 'O convite por e-mail está desligado em Integrações › Autenticação.' }
+  mocks.optionsError = false
 })
 
 async function search(email: string) {
@@ -88,6 +91,16 @@ describe('convidar por e-mail (ZC-17)', () => {
     await search('bia@x.com')
     expect(await screen.findByText('O convite por e-mail está desligado em Integrações › Autenticação.')).toBeTruthy()
     expect(await screen.findByLabelText(/Senha inicial/)).toBeTruthy()
+  })
+
+  it('ZC-82: falha ao carregar as opções mostra o aviso e cai na senha inicial (não fica preso no convite)', async () => {
+    mocks.optionsError = true
+    mocks.lookup.mockResolvedValue({ existe: false, nome: null, jaVinculado: false, gerenciavel: true, id: null })
+    render(<CompanyUserInviteDialog open onOpenChange={vi.fn()} onEditLinked={vi.fn()} />)
+    await search('bia@x.com')
+    expect(await screen.findByText(/Não foi possível conferir o convite por e-mail agora/)).toBeTruthy()
+    expect(await screen.findByLabelText(/Senha inicial/)).toBeTruthy()
+    expect(screen.getByRole('radio', { name: 'Definir senha inicial' }).getAttribute('aria-checked')).toBe('true')
   })
 
   it('cadastro sem perfil não envia (o mesmo schema da API exige ao menos um)', async () => {

@@ -117,6 +117,7 @@ export function CompanyUserInviteDialog({ open, onOpenChange, onEditLinked }: Co
                                 email={step.email}
                                 options={options.data}
                                 isLoading={options.isLoading}
+                                optionsError={options.isError}
                                 saving={create.isPending}
                                 onChangeEmail={backToEmail}
                                 onCancel={close}
