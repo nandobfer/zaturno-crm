@@ -236,7 +236,7 @@ Nada dentro dele é código deste projeto.
   servidor escreve), pela conta `authId`; o Mongo também guarda o perfil e as definições de cargos.
   Não há "primeiro usuário vira admin": o admin inicial é criado por
   `npx tsx scripts/bootstrap-admin.ts --senha …` e os demais são cadastrados pela administração de
-  usuários (com senha inicial) ou se cadastram sozinhos (`/sign-up` ou Google) com o perfil padrão da
+  usuários (convite por e-mail ou senha inicial) ou se cadastram sozinhos (`/sign-up` ou Google) com o perfil padrão da
   integração Perfix. Autenticação: Auth.js v5 (`users.authId = String(_id)`, ver
   `docs/todo-auth.md`).
 - A biblioteca é o **Perfix**, repositório público `nandobfer/Perfix` no GitHub, instalado direto

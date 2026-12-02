@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   assertSlug: vi.fn(),
   createCompany: vi.fn(),
   removeCompany: vi.fn(),
+  notify: vi.fn(async (_account: unknown) => undefined),
 }))
 
 vi.mock('@/features/company-plan/services/plan-limits', () => planLimitsBlockingMock())
@@ -37,6 +38,8 @@ vi.mock('@/features/companies/services/company-service', () => ({
   createCompany: mocks.createCompany,
   removeCompanyAfterFailedSetup: mocks.removeCompany,
 }))
+// ZC-82: a confirmação de cadastro é do módulo Autenticação (testada em account-invites.test.ts); aqui, quando sai.
+vi.mock('@/features/auth/services/account-invites', () => ({ notifyAccountCreated: mocks.notify }))
 vi.mock('@/features/auth/services/signup-settings', () => ({
   // Método "E-mail e senha" ligado (o desligado é coberto em register-route-password-off.test.ts).
   assertPasswordSignupEnabled: async () => undefined,
@@ -189,6 +192,33 @@ describe('primeiro login com Google', () => {
     mocks.roles.mockRejectedValue(unavailable())
     await expect(findOrCreateGoogleAccount({ email: 'novo@x.com' })).rejects.toMatchObject({ code: 'SIGNUP_UNAVAILABLE' })
     await expect(findOrCreateGoogleAccount({ email: '' })).resolves.toEqual({ status: 'no-email' })
+  })
+})
+
+describe('confirmação de cadastro (ZC-82)', () => {
+  const SEMPRE = { nome: 'Ana Souza', email: 'ana@x.com' }
+
+  it('sai no autocadastro (com e sem empresa) para a conta nova', async () => {
+    await registerAccount(novo)
+    expect(mocks.notify).toHaveBeenCalledWith({ accountId: 'p-novo', ...SEMPRE })
+    mocks.notify.mockClear()
+    await registerAccountWithCompany({ ...novo, empresa: { nome: 'Acme', slug: 'acme' } })
+    expect(mocks.notify).toHaveBeenCalledWith({ accountId: 'p-novo', ...SEMPRE })
+  })
+
+  it('sai no primeiro login com Google que cria a conta; não sai quando a conta já existia', async () => {
+    await findOrCreateGoogleAccount({ sub: 'g1', email: 'ana@x.com', name: 'Ana Souza' })
+    expect(mocks.notify).toHaveBeenCalledWith({ accountId: 'p-novo', ...SEMPRE })
+    mocks.notify.mockClear()
+    mocks.findOne.mockResolvedValue({ _id: 'p1', authId: 'p1', nome: 'Ana', email: 'ana@x.com', ativo: true })
+    await findOrCreateGoogleAccount({ sub: 'g1', email: 'ana@x.com', name: 'Ana' })
+    expect(mocks.notify).not.toHaveBeenCalled()
+  })
+
+  it('não sai quando o cadastro falha (e-mail já usado)', async () => {
+    mocks.exists.mockResolvedValue({ _id: 'x' })
+    await expect(registerAccount(novo)).rejects.toMatchObject({ status: 409 })
+    expect(mocks.notify).not.toHaveBeenCalled()
   })
 })
 

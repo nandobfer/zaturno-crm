@@ -13,7 +13,7 @@ import { ErrorState } from "@/components/feedback/ErrorState"
 import { useMediaQuery } from "@/hooks/useMediaQuery"
 import { useCompanies } from "@/features/companies/hooks/useCompanies"
 import { usePermissions } from "../hooks/usePermissions"
-import { useAdminUsers, useDeleteUser } from "../hooks/useUsersAdmin"
+import { useAdminUsers, useDeleteUser, useResendUserInvite } from "../hooks/useUsersAdmin"
 import { UserDeleteDialog } from "./UserDeleteDialog"
 import type { AdminUserDto } from "../services/user-admin-service"
 import { UserFormDialog } from "./UserFormDialog"
@@ -34,6 +34,7 @@ export function UserList() {
     const [open, setOpen] = useState(false)
     const [deleting, setDeleting] = useState<AdminUserDto | undefined>(undefined)
     const deleteUser = useDeleteUser()
+    const resend = useResendUserInvite()
     const companyName = useMemo(() => new Map(companies.map((company) => [company.id, company.nome])), [companies])
 
     const filtered = useMemo(() => filterUsers(users, filters), [users, filters])
@@ -47,7 +48,16 @@ export function UserList() {
     }
     // Tabela a partir de 768 px; abaixo, cards (ZC-57). `null` (hidratação): esqueleto, sem piscar o formato errado.
     const isWide = useMediaQuery(WIDE_LIST_QUERY)
-    const viewProps: UserListViewProps = { users: filtered, companyName, canEdit: can("users.edit"), userId, onEdit: openDialog, onDelete: setDeleting }
+    const viewProps: UserListViewProps = {
+        users: filtered,
+        companyName,
+        canEdit: can("users.edit"),
+        userId,
+        onEdit: openDialog,
+        onDelete: setDeleting,
+        onResendInvite: (user) => resend.mutate(user.id),
+        resendingId: resend.isPending ? (resend.variables ?? null) : null,
+    }
 
     return (
         <div className="flex flex-col gap-6">

@@ -7,7 +7,8 @@
  *
  * Permissões: `permissions.view`/`edit`/`explore` são chaves do Perfix; testar e ver os logs exigem `view`, revelar
  * um campo privado exige `edit` e rodar rotina exige `integrations.crons.run` (`src/lib/integrations/runtime.ts`).
- * Sem `explore` (ex.: Tema), ninguém explora.
+ * Sem `explore` (ex.: Tema, Autenticação, Pusher, SMTP e Storage S3, que saem da biblioteca com `apiDocs: false`), ninguém
+ * explora.
  *
  * Precedência de valores: banco → variável de ambiente legada → padrão do código. Não há mais ambiente
  * (Interno/Externo) nem modo debug: o debug é sempre ativo (os campos antigos ficam no banco e não são lidos).
@@ -121,7 +122,10 @@ export const MODULE_INTEGRATION_IDS = ["auth", "perfix", "exa", "fx_ptax", "mode
 export type ModuleIntegrationId = (typeof MODULE_INTEGRATION_IDS)[number]
 export const isModuleIntegrationId = (id: IntegrationId): id is ModuleIntegrationId => (MODULE_INTEGRATION_IDS as readonly string[]).includes(id)
 
-/** Chaves do Perfix de uma integração: ver e editar sempre; explorar só quando há API para documentar. */
+/**
+ * Chaves do Perfix de uma integração: ver e editar sempre; explorar só quando há API para documentar (nunca nas que a
+ * biblioteca define com `apiDocs: false`).
+ */
 export interface IntegrationPermissionKeys {
     readonly view: PermissionKey
     readonly edit: PermissionKey
@@ -425,7 +429,7 @@ type ModuleEntry = Pick<IntegrationDef, "id" | "permissions"> & Partial<Omit<Int
 const CRM_INTEGRATIONS: readonly (IntegrationDef | ModuleEntry)[] = [
     {
         id: "auth",
-        permissions: { view: "integrations.auth.view", edit: "integrations.auth.edit", explore: "integrations.auth.explore" },
+        permissions: { view: "integrations.auth.view", edit: "integrations.auth.edit" },
     },
     {
         // ZC-71: biblioteca de permissões (versão, perfis e escopos) e o perfil padrão dos novos usuários (`auth_settings`).
@@ -436,7 +440,7 @@ const CRM_INTEGRATIONS: readonly (IntegrationDef | ModuleEntry)[] = [
         id: "pusher",
         name: "Pusher",
         description: "Eventos em tempo real para as telas do CRM",
-        permissions: { view: "integrations.pusher.view", edit: "integrations.pusher.edit", explore: "integrations.pusher.explore" },
+        permissions: { view: "integrations.pusher.view", edit: "integrations.pusher.edit" },
         streamsDebugOverPusher: false,
         publicFields: [
             {
@@ -497,7 +501,7 @@ const CRM_INTEGRATIONS: readonly (IntegrationDef | ModuleEntry)[] = [
         id: "smtp",
         name: "SMTP",
         description: "Envio de e-mails transacionais",
-        permissions: { view: "integrations.smtp.view", edit: "integrations.smtp.edit", explore: "integrations.smtp.explore" },
+        permissions: { view: "integrations.smtp.view", edit: "integrations.smtp.edit" },
         streamsDebugOverPusher: true,
         publicFields: [
             { key: "host", label: "Host", kind: "text", env: ["SMTP_HOST"], required: true },
@@ -511,7 +515,7 @@ const CRM_INTEGRATIONS: readonly (IntegrationDef | ModuleEntry)[] = [
         id: "storage_s3",
         name: "Storage S3",
         description: "Armazenamento de arquivos (logos das empresas, anexos) em MinIO/S3",
-        permissions: { view: "integrations.storage_s3.view", edit: "integrations.storage_s3.edit", explore: "integrations.storage_s3.explore" },
+        permissions: { view: "integrations.storage_s3.view", edit: "integrations.storage_s3.edit" },
         streamsDebugOverPusher: true,
         publicFields: [
             { key: "endpoint", label: "Endpoint", kind: "url", env: ["S3_ENDPOINT"], required: true },

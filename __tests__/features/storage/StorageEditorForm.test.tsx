@@ -105,11 +105,12 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('página do Storage S3', () => {
-  it('abre na aba Geral com as mesmas seções de antes', () => {
+  it('abre na aba Geral com as seções de configuração, sem "Documentação da API" (`apiDocs: false`, lib v0.21.0)', () => {
     renderForm()
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Geral', 'Consumo'])
     expect(screen.getByRole('tab', { name: 'Geral' }).getAttribute('aria-selected')).toBe('true')
-    for (const id of ['header', 'api-docs-card', 'public-card', 'secret-card', 'actions']) expect(screen.getByTestId(id)).toBeTruthy()
+    for (const id of ['header', 'public-card', 'secret-card', 'actions']) expect(screen.getByTestId(id)).toBeTruthy()
+    expect(screen.queryByTestId('api-docs-card')).toBeNull()
     expect(mocks.get).not.toHaveBeenCalled()
   })
 

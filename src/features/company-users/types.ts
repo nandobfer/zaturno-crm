@@ -1,5 +1,6 @@
 import type { AssignableRoleDto } from "@/features/users/services/user-admin-service"
 import type { BranchDto, RegionDto } from "@/features/companies/types"
+import type { InviteAvailabilityDto, InviteResultDto } from "@/features/auth/services/account-invites"
 
 export interface RoleChipDto {
     id: string
@@ -25,7 +26,12 @@ export interface CompanyUserDto {
     acessoTodasEmpresas: boolean
     /** Quem lista pode administrar este usuário (hierarquia). */
     gerenciavel: boolean
+    /** Conta sem senha e sem Google (ZC-82): aguarda a senha do convite ("Reenviar convite"). */
+    aguardandoSenha: boolean
 }
+
+/** Cadastro recém-feito: o usuário e, no acesso por convite, se o e-mail saiu (ZC-82). */
+export type CreatedCompanyUserDto = CompanyUserDto & { convite: InviteResultDto | null }
 
 /** Resultado da busca por e-mail: só o mínimo, nunca a ficha de outra empresa. */
 export interface CompanyUserLookupDto {
@@ -41,6 +47,8 @@ export interface CompanyUserOptionsDto {
     roles: AssignableRoleDto[]
     branches: BranchDto[]
     regions: RegionDto[]
+    /** O convite por e-mail pode sair agora (ZC-82)? Senão, o motivo para a tela. */
+    convite: InviteAvailabilityDto
 }
 
 export interface CompanyUserUnlinkResult {

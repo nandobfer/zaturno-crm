@@ -77,6 +77,15 @@ describe('middleware de autenticação', () => {
     expect((await middleware(request('/reset-password', validCookie))).headers.get('location')).toBeNull()
   })
 
+  it('ZC-82: a página do convite e as duas rotas públicas do convite abrem sem sessão; a situação dos e-mails não', async () => {
+    for (const path of ['/accept-invite', '/api/integrations/auth/invite/verify', '/api/integrations/auth/invite/accept']) {
+      expect(isPublicRoute(path), path).toBe(true)
+      expect((await middleware(request(path))).headers.get('x-middleware-next')).toBe('1')
+    }
+    for (const path of ['/api/integrations/auth/emails/status', '/api/integrations/auth/invite/send', '/accept-invite/x']) expect(isPublicRoute(path), path).toBe(false)
+    expect((await middleware(request('/api/integrations/auth/emails/status'))).status).toBe(401)
+  })
+
   it('com sessão, /forgot-password abre normalmente (não volta para /)', async () => {
     const res = await middleware(request('/forgot-password', validCookie))
     expect(res.headers.get('x-middleware-next')).toBe('1')
@@ -149,11 +158,12 @@ describe('middleware de autenticação', () => {
     }
     expect((await middleware(request('/inicio'))).headers.get('location')).toBe('http://crm.test/sign-in')
     expect((await middleware(request('/api/users/me'))).status).toBe(401)
-    // Nenhum padrão público novo (além das páginas dos agentes, do sitemap e do robots, ZC-58, e da descoberta por agentes, ZC-73).
+    // Nenhum padrão público novo (além das páginas dos agentes, do sitemap e do robots, ZC-58, da descoberta por agentes,
+    // ZC-73, e do convite por e-mail, ZC-82).
     expect(PUBLIC_ROUTE_PATTERNS).toEqual([
       '/', '/termos', '/privacidade', '/exclusao-de-dados', '/agente-atendente', '/agente-classificador', '/agente-assistente', '/agente-garimpeiro', '/sitemap.xml', '/robots.txt',
       '/llms.txt', '/.well-known/ard.json', '/.well-known/ai-catalog.json', '/sign-in(.*)', '/sign-up(.*)', '/forgot-password', '/reset-password',
-      '/api/integrations/auth/password-reset/(request|verify|confirm)', '/api/auth/(.*)', '/api/platform-theme/(.*)', '/api/entrada/(.*)',
+      '/api/integrations/auth/password-reset/(request|verify|confirm)', '/accept-invite', '/api/integrations/auth/invite/(verify|accept)', '/api/auth/(.*)', '/api/platform-theme/(.*)', '/api/entrada/(.*)',
       '/api/mcp', '/api/routines/(.*)', '/api/webhooks/meta', '/api/webhooks/whatsapp-web/[a-f0-9]{24}', '/api/engramind/webhook', '/api/webhooks/payments/abacatepay', '/api/openapi.json', '/api/docs',
     ])
   })

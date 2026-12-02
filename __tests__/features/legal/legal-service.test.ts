@@ -95,6 +95,19 @@ describe('publicar uma nova versão', () => {
     expect(mocks.recordAudit).not.toHaveBeenCalled()
     expect(mocks.publish).not.toHaveBeenCalled()
   })
+
+  it('lib v0.23.0: base esperada diferente da vigente → 409 LEGAL_BASE_CHANGED sem gravar, auditar nem avisar', async () => {
+    await expect(publishLegalVersion(input, actor, { expectedCurrent: 0 })).rejects.toMatchObject({ status: 409, code: 'LEGAL_BASE_CHANGED' })
+    expect(mocks.create).not.toHaveBeenCalled()
+    expect(mocks.recordAudit).not.toHaveBeenCalled()
+    expect(mocks.publish).not.toHaveBeenCalled()
+  })
+
+  it('lib v0.23.0: base igual à vigente publica e a origem vai só para a auditoria', async () => {
+    await expect(publishLegalVersion(input, actor, { expectedCurrent: 1, audit: { origem: 'agente', canal: 'mcp', sessaoId: 's1' } })).resolves.toEqual({ versao: 2 })
+    expect(mocks.create).toHaveBeenCalledWith(expect.not.objectContaining({ origem: expect.anything() }))
+    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ acao: 'PUBLICAR', depois: expect.objectContaining({ versao: 2, origem: 'agente', canal: 'mcp', sessaoId: 's1' }) }))
+  })
 })
 
 describe('aceite', () => {

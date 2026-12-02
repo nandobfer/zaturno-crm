@@ -1,15 +1,18 @@
 /** @vitest-environment happy-dom */
 
 import React from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
-const mocks = vi.hoisted(() => ({ mutateAsync: vi.fn() }))
+const OFF = { disponivel: false, motivo: 'O convite por e-mail está desligado em Integrações › Autenticação.' }
+const mocks = vi.hoisted(() => ({ mutateAsync: vi.fn(), invite: { data: undefined as { disponivel: boolean; motivo: string | null } | undefined, isError: false } }))
 
 vi.mock('framer-motion', async () => (await import('../../helpers/framer-motion')).framerMotionMock())
 vi.mock('@/features/users/hooks/useUsersAdmin', () => ({
   useAssignableRoles: () => ({ data: [], isLoading: false }),
   useSaveUser: () => ({ mutateAsync: mocks.mutateAsync, isPending: false }),
+  // ZC-82: disponibilidade do convite por e-mail (os casos de senha inicial rodam com o convite indisponível).
+  useInviteAvailability: () => mocks.invite,
 }))
 vi.mock('@/features/users/hooks/usePermissions', () => ({ usePermissions: () => ({ isAdministrator: true }) }))
 vi.mock('@/features/companies/hooks/useCompanies', () => ({
@@ -19,6 +22,10 @@ vi.mock('@/features/companies/hooks/useCompanies', () => ({
 }))
 
 import { UserFormDialog } from '@/features/users/components/UserFormDialog'
+
+beforeEach(() => {
+  mocks.invite = { data: OFF, isError: false }
+})
 
 afterEach(() => {
   cleanup()
@@ -118,11 +125,47 @@ describe('cadastro de usuário passo a passo', () => {
   })
 })
 
+describe('acesso por convite por e-mail (ZC-82)', () => {
+  it('convite disponível: vem marcado, sem campos de senha, e o cadastro vai com `acesso: convite` e sem senha', async () => {
+    mocks.invite = { data: { disponivel: true, motivo: null }, isError: false }
+    mocks.mutateAsync.mockResolvedValue({ id: 'novo', convite: { enviado: true, motivo: null } })
+    render(<UserFormDialog open user={null} isSelf={false} onOpenChange={vi.fn()} />)
+    const convite = await screen.findByRole('radio', { name: 'Enviar convite por e-mail' })
+    expect(convite.getAttribute('aria-checked')).toBe('true')
+    expect(screen.queryByLabelText(/Senha inicial/)).toBeNull()
+    expect(screen.getByText(/recebe um e-mail com o link para definir a própria senha/)).toBeTruthy()
+    fillGeral()
+    fireEvent.click(screen.getByRole('button', { name: 'Definir Perfis' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Vincular Empresas' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Cadastrar' }))
+    await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledTimes(1))
+    expect(mocks.mutateAsync.mock.calls[0]![0]).toMatchObject({ email: 'ana@exemplo.com', acesso: 'convite', senha: '', confirmarSenha: '' })
+  })
+
+  it('trocar para "Definir senha inicial" mostra os campos de senha e volta a exigi-los', async () => {
+    mocks.invite = { data: { disponivel: true, motivo: null }, isError: false }
+    render(<UserFormDialog open user={null} isSelf={false} onOpenChange={vi.fn()} />)
+    fireEvent.click(await screen.findByRole('radio', { name: 'Definir senha inicial' }))
+    expect(await screen.findByLabelText(/Senha inicial/)).toBeTruthy()
+    fillGeral()
+    fireEvent.click(screen.getByRole('button', { name: 'Definir Perfis' }))
+    expect(await screen.findByText('A senha precisa ter no mínimo 8 caracteres')).toBeTruthy()
+  })
+
+  it('convite indisponível: a opção fica desabilitada, o motivo aparece e a senha inicial vale', async () => {
+    render(<UserFormDialog open user={null} isSelf={false} onOpenChange={vi.fn()} />)
+    expect(await screen.findByText(OFF.motivo)).toBeTruthy()
+    expect((screen.getByRole('radio', { name: OFF.motivo }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByRole('radio', { name: 'Definir senha inicial' }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByLabelText(/Senha inicial/)).toBeTruthy()
+  })
+})
+
 describe('edição de usuário: cabeçalho com a foto (#298)', () => {
   it('mostra as iniciais (sem foto), nome, e-mail e "Ainda não acessou"', async () => {
     const user = {
       id: 'u2', nome: 'Bruno Lima', email: 'bruno@x.com', ativo: true, telefone: '5544999998888', cargos: [], empresas: [],
-      acessoTodasEmpresas: false, ultimoAcesso: null, fotoUrl: '', gerenciavel: true,
+      acessoTodasEmpresas: false, ultimoAcesso: null, fotoUrl: '', gerenciavel: true, cargosPorEmpresa: [], aguardandoSenha: false,
     }
     render(<UserFormDialog open user={user} isSelf={false} onOpenChange={vi.fn()} />)
     expect(await screen.findByText('BL')).toBeTruthy()
@@ -130,5 +173,6 @@ describe('edição de usuário: cabeçalho com a foto (#298)', () => {
     expect(screen.getByText('Ainda não acessou')).toBeTruthy()
     // Editar não mexe na senha (troca/redefinição de senha ficam fora desta entrega).
     expect(screen.queryByLabelText(/Senha inicial/)).toBeNull()
+    expect(screen.queryByRole('radio', { name: 'Enviar convite por e-mail' })).toBeNull()
   })
 })

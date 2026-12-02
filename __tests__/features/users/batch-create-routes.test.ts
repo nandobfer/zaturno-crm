@@ -53,8 +53,9 @@ describe('rotas do cadastro em lote', () => {
     expect((await validate(post('batch-create/validate', body), params)).status).toBe(200)
     expect((await create(post('batch-create', body), params)).status).toBe(200)
     expect((await retry(post('batch-create/retry', retryBody), params)).status).toBe(200)
-    expect(mocks.createBatch).toHaveBeenCalledWith(body, auth)
-    expect(mocks.retryBatch).toHaveBeenCalledWith({ ...retryBody, pessoas: [{ ...retryBody.pessoas[0], telefone: '5544999990001' }] }, auth)
+    // Sem `acesso`, vale a senha temporária de antes (ZC-82).
+    expect(mocks.createBatch).toHaveBeenCalledWith({ ...body, acesso: 'senha' }, auth)
+    expect(mocks.retryBatch).toHaveBeenCalledWith({ ...retryBody, acesso: 'senha', pessoas: [{ ...retryBody.pessoas[0], telefone: '5544999990001' }] }, auth)
   })
 
   it('403 sem users.invite_batch (users.edit não basta), sem chamar o serviço', async () => {

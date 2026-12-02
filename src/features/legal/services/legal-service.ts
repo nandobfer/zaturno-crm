@@ -33,10 +33,14 @@ export async function getLegalOverview(): Promise<LegalOverviewDto> {
     return termos.getLegalOverview()
 }
 
-/** Publica uma nova versão (imutável): 400 com textos iguais aos da vigente; 409 quando outra publicação ganhou. */
-export async function publishLegalVersion(input: Required<LegalPublishInput>, actor: Actor): Promise<{ versao: number }> {
+/**
+ * Publica uma nova versão (imutável): 400 com textos iguais aos da vigente; 409 `VERSION_CONFLICT` quando outra
+ * publicação ganhou; com `opcoes.expectedCurrent`, 409 `LEGAL_BASE_CHANGED` quando a vigente não é mais a base (nada é
+ * gravado). A origem em `opcoes.audit` vai só para a auditoria (lib v0.23.0).
+ */
+export async function publishLegalVersion(input: Required<LegalPublishInput>, actor: Actor, opcoes: termos.LegalPublishOptions = {}): Promise<{ versao: number }> {
     await ready()
-    return termos.publishLegalVersion(input, actor.userId)
+    return termos.publishLegalVersion(input, actor.userId, opcoes)
 }
 
 /** Situação do usuário REAL diante da versão vigente. */

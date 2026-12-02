@@ -8,7 +8,9 @@ import { useCompanyRealtime } from "@/lib/pusher/useCompanyRealtime"
 import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import { COMPANY_USERS_EVENT } from "../constants"
 import type { CompanyUserCreateInput, CompanyUserLinkInput, CompanyUserLinkUpdate } from "../schemas"
-import type { CompanyUserDto, CompanyUserLinkResult, CompanyUserLookupDto, CompanyUserOptionsDto, CompanyUserUnlinkResult } from "../types"
+import type { CompanyUserDto, CompanyUserLinkResult, CompanyUserLookupDto, CompanyUserOptionsDto, CompanyUserUnlinkResult, CreatedCompanyUserDto } from "../types"
+import type { InviteResultDto } from "@/features/auth/services/account-invites"
+import { inviteResultToast } from "@/features/users/utils/invite-feedback"
 
 export const companyUserKeys = {
     all: (slug: string) => ["company-users", slug] as const,
@@ -70,9 +72,24 @@ export function useCreateCompanyUser() {
     const slug = useCompanySlug()
     const invalidate = useInvalidateList()
     return useMutation({
-        mutationFn: async (input: CompanyUserCreateInput) => unwrap((await api.post<ApiResponse<CompanyUserDto>>(`/${slug}/users`, input)).data),
-        onSuccess: (user) => void toast.success(`${user.nome} cadastrado nesta empresa`),
+        mutationFn: async (input: CompanyUserCreateInput) => unwrap((await api.post<ApiResponse<CreatedCompanyUserDto>>(`/${slug}/users`, input)).data),
+        onSuccess: (user) => {
+            if (user.convite) inviteResultToast(user.convite, `${user.nome} cadastrado nesta empresa e convite enviado`, `${user.nome} cadastrado, mas o convite não foi enviado`)
+            else toast.success(`${user.nome} cadastrado nesta empresa`)
+        },
         onError: (error) => toast.error(apiErrorMessage(error, "Não foi possível cadastrar o usuário")),
+        onSettled: invalidate,
+    })
+}
+
+/** Reenviar o convite de quem ainda não definiu a senha (ZC-82): toast com o resultado do envio. */
+export function useResendCompanyUserInvite() {
+    const slug = useCompanySlug()
+    const invalidate = useInvalidateList()
+    return useMutation({
+        mutationFn: async (id: string) => unwrap((await api.post<ApiResponse<InviteResultDto>>(`/${slug}/users/${id}/invite`)).data),
+        onSuccess: (result) => inviteResultToast(result, "Convite reenviado"),
+        onError: (error) => void toast.error(apiErrorMessage(error, "Não foi possível reenviar o convite")),
         onSettled: invalidate,
     })
 }

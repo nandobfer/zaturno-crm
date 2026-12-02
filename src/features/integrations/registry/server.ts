@@ -24,6 +24,7 @@ import { TERMOS_MODULE_OPTIONS } from "@/features/legal/services/module"
 import { PERFIX_MODULE_OPTIONS } from "@/features/perfix/server/module"
 import { TEMA_MODULE_OPTIONS } from "@/features/platform-theme/services/module"
 import { passwordResetModuleOptions } from "@/features/auth/services/password-reset-module"
+import { authEmailsOptions, inviteModuleOptions, signupEmailModuleOptions } from "@/features/auth/services/account-emails-module"
 import { PLANOS_MODULE_OPTIONS } from "@/features/plans/services/module"
 import { LANDING_MODULE_OPTIONS } from "@/features/landing/services/module"
 import { GUIAS_MODULE_OPTIONS } from "@/features/guides/services/module"
@@ -112,8 +113,14 @@ function adapterFor(id: IntegrationId): IntegrationServerAdapter {
         switch (id) {
             case "auth":
                 // "Esqueci minha senha" (ZC-78): a conta é o perfil do CRM; a configuração inteira fica na integração. Sem a
-                // URL pública (produção sem NEXT_PUBLIC_APP_URL), a recuperação fica indisponível.
-                return authServer({ passwordReset: passwordResetModuleOptions() ?? undefined })
+                // URL pública (produção sem NEXT_PUBLIC_APP_URL), a recuperação fica indisponível. ZC-82: o convite por e-mail e a
+                // confirmação de cadastro, com a mesma regra da URL e a marca do Tema.
+                return authServer({
+                    passwordReset: passwordResetModuleOptions() ?? undefined,
+                    invite: inviteModuleOptions() ?? undefined,
+                    signupEmail: signupEmailModuleOptions() ?? undefined,
+                    emails: authEmailsOptions(),
+                })
             case "exa":
                 return exaServer({ userAgent: CRM_USER_AGENT })
             case "fx_ptax":

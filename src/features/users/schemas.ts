@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { normalizePhone } from "@/features/clients/utils/phone"
-import { PASSWORD_MISMATCH_ISSUE, passwordFields, passwordsMatch } from "@/features/auth/schemas"
+import { ACCESS_MODES, accessFields, refineAccess, type AccessMode } from "@/features/auth/schemas"
 import { MAX_PHOTO_BYTES, PHOTO_INVALID, PHOTO_MIMES } from "./constants"
 
 /** Schemas de usuário (API e formulários). */
@@ -44,11 +44,14 @@ export const userInputSchema = z.object({
 })
 export type UserInput = z.infer<typeof userInputSchema>
 
-/** Cadastro individual pelo admin: os dados do usuário + senha inicial (mín. 8) e confirmação. */
-export const userCreateSchema = userInputSchema.extend(passwordFields).refine(passwordsMatch, PASSWORD_MISMATCH_ISSUE)
+/**
+ * Cadastro individual pelo admin: os dados do usuário + o acesso (ZC-82): convite por e-mail (sem senha) ou senha
+ * inicial (mín. 8) e confirmação.
+ */
+export const userCreateSchema = userInputSchema.extend(accessFields).superRefine(refineAccess)
 export type UserCreateInput = z.infer<typeof userCreateSchema>
-/** Valores do formulário de usuário (a senha só vale ao cadastrar). */
-export type UserFormValues = UserInput & { senha: string; confirmarSenha: string }
+/** Valores do formulário de usuário (acesso e senha só valem ao cadastrar). */
+export type UserFormValues = UserInput & { acesso: AccessMode; senha: string; confirmarSenha: string }
 
 export const userUpdateSchema = userInputSchema.omit({ email: true }).partial()
 export type UserUpdate = z.infer<typeof userUpdateSchema>
@@ -60,6 +63,8 @@ export const BATCH_CREATE_LIMIT = 200
 const batchAccessSchema = z.object({
     cargos: z.array(objectId).min(1, "Escolha ao menos um perfil"),
     empresas: userCompanyLinksSchema,
+    /** ZC-82: `convite` (contas sem senha, convites enviados em segundo plano) ou `senha` (senha temporária por pessoa). */
+    acesso: z.enum(ACCESS_MODES).default("senha"),
 })
 
 /** Cadastro em lote (revisão e envio): a lista colada como texto, uma pessoa por linha. */

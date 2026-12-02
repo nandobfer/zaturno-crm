@@ -54,6 +54,10 @@ export const ACOES_AUDITORIA = [
     // "Esqueci minha senha" (ZC-78): pedido do link e redefinição pelo link (sem token, hash nem senha).
     "SOLICITAR_REDEFINICAO_SENHA",
     "REDEFINIR_SENHA",
+    // Convite por e-mail e confirmação de cadastro (ZC-82, módulo Autenticação da lib): sem token, senha nem e-mail.
+    "ENVIAR_CONVITE",
+    "ACEITAR_CONVITE",
+    "ENVIAR_CONFIRMACAO_CADASTRO",
 ] as const
 
 export type AcaoAuditoria = (typeof ACOES_AUDITORIA)[number]

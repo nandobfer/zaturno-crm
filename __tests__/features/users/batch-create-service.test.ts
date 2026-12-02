@@ -5,10 +5,15 @@ const SENHA = vi.hoisted(() => 'Temp0rariaXyz')
 const mocks = vi.hoisted(() => ({
   userFind: vi.fn(),
   recordAudit: vi.fn(),
+  inviteInBackground: vi.fn(async () => undefined),
+  notifyAccountCreated: vi.fn(async (_account: unknown) => undefined),
   admin: {
     resolveRoles: vi.fn(),
     validateCompanyLinks: vi.fn(),
     createAccountWithProfile: vi.fn(),
+    // ZC-82: o convite indisponível recusa o lote (o mesmo 409 do cadastro individual).
+    assertInviteAvailable: vi.fn(async (_acesso?: string) => undefined),
+    inviterOf: (caller: { userId: string }) => ({ userId: caller.userId, nome: null }),
     snapshot: (profile: { nome: string; ativo: boolean; telefone?: string }, cargos: readonly string[]) => ({ nome: profile.nome, ativo: profile.ativo, telefone: profile.telefone, cargos: [...cargos] }),
   },
 }))
@@ -19,6 +24,7 @@ vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/db/models/User', () => ({ User: { find: (query: unknown) => ({ select: () => ({ lean: () => mocks.userFind(query) }) }) } }))
 vi.mock('@/features/users/services/user-admin-service', () => mocks.admin)
+vi.mock('@/features/auth/services/account-invites', () => ({ inviteAccountsInBackground: mocks.inviteInBackground, notifyAccountsCreatedInBackground: mocks.notifyAccountCreated }))
 vi.mock('@/lib/auth/password', () => ({ generateTemporaryPassword: () => SENHA }))
 
 import { createBatch, retryBatch, reviewBatch } from '@/features/users/services/batch-create-service'
@@ -45,7 +51,8 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.admin.resolveRoles.mockImplementation(async (_caller: unknown, requested: string[]) => requested)
   mocks.admin.validateCompanyLinks.mockResolvedValue(undefined)
-  mocks.admin.createAccountWithProfile.mockImplementation(async (person: { email: string }) => ({ _id: `id-${person.email}` }))
+  mocks.admin.createAccountWithProfile.mockImplementation(async (person: { email: string }) => ({ _id: `id-${person.email}`, authId: `auth-${person.email}` }))
+  mocks.admin.assertInviteAvailable.mockResolvedValue(undefined)
   // bruno já tem perfil no CRM.
   mocks.userFind.mockImplementation(async (query: { email?: unknown }) => (query.email ? [{ email: 'bruno@x.com' }] : []))
 })
@@ -104,7 +111,7 @@ describe('cadastrar em lote', () => {
 
   it('cada pessoa criada recebe uma senha temporária, devolvida só na resposta (nunca na auditoria)', async () => {
     const result = await createBatch(input, caller)
-    expect(result.criados).toEqual(expect.arrayContaining([{ email: 'ana@x.com', senhaTemporaria: SENHA }, { email: 'carla@x.com', senhaTemporaria: SENHA }]))
+    expect(result.criados).toEqual(expect.arrayContaining([{ email: 'ana@x.com', senhaTemporaria: SENHA, convite: false }, { email: 'carla@x.com', senhaTemporaria: SENHA, convite: false }]))
     expect(JSON.stringify(mocks.recordAudit.mock.calls)).not.toContain(SENHA)
   })
 
@@ -126,6 +133,46 @@ describe('cadastrar em lote', () => {
   })
 })
 
+describe('acesso por convite (ZC-82)', () => {
+  it('contas SEM senha, auditoria com `convite` e os convites em segundo plano depois das contas', async () => {
+    const result = await createBatch({ ...input, acesso: 'convite' }, caller)
+    expect(mocks.admin.createAccountWithProfile).toHaveBeenCalledWith({ nome: 'Ana Souza', email: 'ana@x.com', telefone: '5544999990001', ativo: true, senha: null }, assignment, caller)
+    expect(result.criados).toEqual(expect.arrayContaining([{ email: 'ana@x.com', senhaTemporaria: null, convite: true }, { email: 'carla@x.com', senhaTemporaria: null, convite: true }]))
+    expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ depois: expect.objectContaining({ email: 'ana@x.com', convite: true }) }))
+    expect(JSON.stringify(mocks.recordAudit.mock.calls)).not.toContain('senhaTemporaria')
+    expect(mocks.inviteInBackground).toHaveBeenCalledTimes(1)
+    expect((mocks.inviteInBackground.mock.calls[0] as unknown[])[0]).toEqual(expect.arrayContaining(['auth-ana@x.com', 'auth-carla@x.com']))
+    expect((mocks.inviteInBackground.mock.calls[0] as unknown[])[1]).toMatchObject({ userId: 'u1' })
+  })
+
+  it('convite indisponível → recusa o lote antes de criar qualquer conta, na revisão e no envio', async () => {
+    mocks.admin.assertInviteAvailable.mockRejectedValue(new DomainError(409, 'A integração SMTP não tem host configurado.', 'INVITE_UNAVAILABLE'))
+    await expect(reviewBatch({ ...input, acesso: 'convite' }, caller)).rejects.toMatchObject({ status: 409, code: 'INVITE_UNAVAILABLE' })
+    await expect(createBatch({ ...input, acesso: 'convite' }, caller)).rejects.toMatchObject({ status: 409, code: 'INVITE_UNAVAILABLE' })
+    expect(mocks.admin.createAccountWithProfile).not.toHaveBeenCalled()
+    expect(mocks.inviteInBackground).not.toHaveBeenCalled()
+  })
+
+  it('senha temporária não dispara convite; cada conta criada recebe a confirmação de cadastro (sem a senha)', async () => {
+    await createBatch(input, caller)
+    expect(mocks.inviteInBackground).not.toHaveBeenCalled()
+    // Uma chamada só, depois do loop, com as contas criadas (o helper envia poucas por vez).
+    expect(mocks.notifyAccountCreated).toHaveBeenCalledTimes(1)
+    expect(mocks.notifyAccountCreated.mock.calls[0]![0]).toEqual(
+      expect.arrayContaining([
+        { accountId: 'auth-ana@x.com', nome: 'Ana Souza', email: 'ana@x.com', actorId: 'u1' },
+        { accountId: 'auth-carla@x.com', nome: 'Carla Dias', email: 'carla@x.com', actorId: 'u1' },
+      ]),
+    )
+    expect(JSON.stringify(mocks.notifyAccountCreated.mock.calls)).not.toContain(SENHA)
+  })
+
+  it('no convite, a confirmação de cadastro não sai (o convite é o e-mail)', async () => {
+    await createBatch({ ...input, acesso: 'convite' }, caller)
+    expect(mocks.notifyAccountCreated).not.toHaveBeenCalled()
+  })
+})
+
 describe('tentar de novo', () => {
   it('cadastra de novo só quem ainda não está no CRM', async () => {
     mocks.userFind.mockResolvedValue([{ email: 'dani@x.com' }])
@@ -136,7 +183,7 @@ describe('tentar de novo', () => {
     const result = await retryBatch({ pessoas, cargos: [CARGO], empresas }, caller)
     expect(mocks.admin.createAccountWithProfile).toHaveBeenCalledTimes(1)
     expect(mocks.admin.createAccountWithProfile).toHaveBeenCalledWith({ nome: 'Ana Souza', email: 'ana@x.com', telefone: '5544999990001', ativo: true, senha: SENHA }, assignment, caller)
-    expect(result.criados).toEqual([{ email: 'ana@x.com', senhaTemporaria: SENHA }])
+    expect(result.criados).toEqual([{ email: 'ana@x.com', senhaTemporaria: SENHA, convite: false }])
     expect(result.jaCadastrados).toEqual(['dani@x.com'])
   })
 })

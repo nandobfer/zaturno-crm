@@ -15,7 +15,7 @@ import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import { useCurrentUser } from "@/features/users/hooks/useCurrentUser"
 import { usePermissions } from "@/features/users/hooks/usePermissions"
 import { PAGE_TITLES } from "@/features/layout/page-titles"
-import { useCompanyUsers, useCompanyUsersRealtime, useUnlinkCompanyUser } from "../hooks/useCompanyUsers"
+import { useCompanyUsers, useCompanyUsersRealtime, useResendCompanyUserInvite, useUnlinkCompanyUser } from "../hooks/useCompanyUsers"
 import type { CompanyUserDto } from "../types"
 import { COMPANY_USER_FILTER_SCHEMA, DEFAULT_COMPANY_USER_FILTERS, filterCompanyUsers, rowBlockReason } from "../utils/company-user-filters"
 import { CompanyUserInviteDialog } from "./CompanyUserInviteDialog"
@@ -41,6 +41,7 @@ export function CompanyUserList() {
     const [editing, setEditing] = useState<CompanyUserDto | null>(null)
     const [unlinking, setUnlinking] = useState<CompanyUserDto | null>(null)
     const unlink = useUnlinkCompanyUser()
+    const resend = useResendCompanyUserInvite()
     const canEdit = can("company.users.edit")
     const filtered = useMemo(() => filterCompanyUsers(users, filters), [users, filters])
     const hasFilters = filters.search.trim() !== ""
@@ -79,7 +80,7 @@ export function CompanyUserList() {
                                     <th className={TH}>Usuário</th>
                                     <th className={TH}>Perfis nesta empresa</th>
                                     <th className={TH}>Filiais</th>
-                                    <th className={`${TH} w-28`}>Status</th>
+                                    <th className={`${TH} w-40`}>Status</th>
                                     {canEdit && <th className={`${TH} w-36 text-right`}>Ações</th>}
                                 </tr>
                             </thead>
@@ -93,6 +94,8 @@ export function CompanyUserList() {
                                             blockReason={rowBlockReason(user, userId)}
                                             onEdit={() => setEditing(user)}
                                             onUnlink={() => setUnlinking(user)}
+                                            onResendInvite={() => resend.mutate(user.id)}
+                                            resending={resend.isPending && resend.variables === user.id}
                                         />
                                     ))}
                                 </AnimatePresence>

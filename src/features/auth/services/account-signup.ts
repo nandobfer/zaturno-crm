@@ -10,6 +10,7 @@ import { bootstrapCompanyRolesAfterCreate } from "@/features/company-roles/servi
 import type { SignUpInput, SignUpWithCompanyInput } from "../schemas"
 import { LEGAL_VERSION_OUTDATED_CODE, LEGAL_VERSION_OUTDATED_MESSAGE } from "@/features/legal/constants"
 import { assertPasswordSignupEnabled, signupRequirements, signupRoleIds } from "./signup-settings"
+import { notifyAccountCreated } from "./account-invites"
 
 /**
  * Contas criadas pela própria pessoa (cópia do `register` e do `findOrCreateGoogleUser` do dndicas):
@@ -17,7 +18,8 @@ import { assertPasswordSignupEnabled, signupRequirements, signupRoleIds } from "
  * Autenticação (sempre restrito ao escopo `empresa`). Desde a ZC-11 a conta nasce com a própria empresa: no
  * `/sign-up`, as duas são gravadas juntas (`registerAccountWithCompany`); no Google, a conta nasce com
  * `empresaPendente` e a pessoa cria a empresa depois de entrar (`completeCompanySetup`). Mesma porta de criação do
- * cadastro pelo admin (`createProfileWithAccount`).
+ * cadastro pelo admin (`createProfileWithAccount`). ZC-82: toda conta nova daqui recebe a confirmação de cadastro
+ * por e-mail (módulo Autenticação), em segundo plano — o cadastro não espera o SMTP nem falha por causa dele.
  */
 
 export const DUPLICATE_ACCOUNT_MESSAGE = "Já existe uma conta com este e-mail."
@@ -73,6 +75,7 @@ export async function registerAccount(input: SignUpInput): Promise<{ id: string;
             "self-signup",
         )
         await auditSelfCreated(row, roles, "autocadastro", { versao: versaoTermos, aceitoEm: aceitoEm.toISOString() })
+        void notifyAccountCreated({ accountId: row.authId, nome: input.nome, email: row.email })
         return { id: String(row._id), email: row.email }
     } catch (error) {
         // Corrida entre a checagem e o insert: o mesmo conflito vira 409, nunca 500.
@@ -117,6 +120,7 @@ export async function registerAccountWithCompany(input: SignUpWithCompanyInput):
     }
     // ZC-26: só agora o dono existe (teto = perfil dele). Falha não desfaz o cadastro: a tela de perfis refaz.
     await bootstrapCompanyRolesAfterCreate(company.id, actor)
+    void notifyAccountCreated({ accountId: ids.authId, nome: input.nome, email: conta.email })
     return { ...conta, companyId: company.id, slug: company.slug }
 }
 
@@ -170,6 +174,7 @@ export async function findOrCreateGoogleAccount(profile: GoogleProfileInput): Pr
         const row = await createProfileWithAccount({ nome: nome.length >= 2 ? nome : email, email, empresaPendente: true }, buildCrmAssignment(roles, []), "google-signin")
         await User.updateOne({ _id: row._id }, { $set: { ultimoAcesso: new Date(), ...(sub ? { googleSub: sub } : {}) } })
         await auditSelfCreated(row, roles, "google")
+        void notifyAccountCreated({ accountId: row.authId, nome: row.nome, email: row.email })
         return { status: "ok", user: { id: row.authId, email: row.email, name: row.nome }, created: true }
     } catch (error) {
         if (!isDuplicateKey(error)) throw error

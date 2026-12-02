@@ -9,7 +9,7 @@ export type DefaultIntegrationSectionsProps = IntegrationEditorFormProps
 
 /**
  * Seções de configuração de uma integração (abaixo do cabeçalho), com os cards da central `@nandobfer/integracoes`:
- * Documentação da API (só com chave de explorar), os cards próprios do CRM, campos, segredos, rotinas e ações. Usadas
+ * Documentação da API (só quando a integração tem API: sem `apiDocs: false` e com chave de explorar), os cards próprios do CRM, campos, segredos, rotinas e ações. Usadas
  * pela página padrão do CRM e pela aba "Geral" das integrações em abas (Storage S3, Engramind, Meta).
  */
 export function DefaultIntegrationSections({ def, data, draft, setDraft, dirty, readOnly, pending, capabilities, onUndo, onExplore }: DefaultIntegrationSectionsProps) {
@@ -21,7 +21,7 @@ export function DefaultIntegrationSections({ def, data, draft, setDraft, dirty, 
 
     return (
         <>
-            {/* Sem chave de explorar (ex.: Landing Page), não há API para documentar. */}
+            {/* `apiDocs: false` (ex.: SMTP, Storage S3, desde a lib v0.21.0) ou sem chave de explorar: não há API para documentar. */}
             {hasApiDocs(def) && <ApiDocsCard data={data} draft={draft} setDraft={setDraft} dirty={dirty} readOnly={readOnly} canExplore={capabilities.explore} onExplore={onExplore ?? (() => undefined)} />}
 
             {def.id === "crm_api" && <SystemApiTokensCard />}

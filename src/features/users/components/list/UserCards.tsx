@@ -3,14 +3,13 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import { Avatar } from "@/components/zaturno/avatar"
 import { listContainer, listItem } from "@/components/motion/presets"
-import { StatusPill } from "@/features/cadastros/components/StatusPill"
-import { UserActions, UserCompanies, UserRoles, type UserListViewProps } from "./user-row-parts"
+import { UserActions, UserCompanies, UserRoles, UserStatus, type UserListViewProps } from "./user-row-parts"
 
 /**
  * Lista de usuários em cards, abaixo de 768 px (ZC-57): nome, e-mail e situação no topo, perfis e empresas abaixo e
  * Editar/Excluir no canto, com os mesmos bloqueios da tabela. Sem rolagem lateral.
  */
-export function UserCards({ users, companyName, canEdit, userId, onEdit, onDelete }: UserListViewProps) {
+export function UserCards({ users, companyName, canEdit, userId, onEdit, onDelete, onResendInvite, resendingId }: UserListViewProps) {
     const reduceMotion = useReducedMotion()
     return (
         <motion.ul variants={listContainer} initial="hidden" animate="visible" className="flex flex-col gap-2" aria-label="Usuários">
@@ -23,7 +22,7 @@ export function UserCards({ users, companyName, canEdit, userId, onEdit, onDelet
                                 <p className="break-words text-sm font-medium">{user.nome}</p>
                                 <p className="break-all text-xs text-muted-foreground">{user.email}</p>
                             </div>
-                            <StatusPill active={user.ativo} />
+                            <UserStatus user={user} />
                         </div>
                         <UserRoles user={user} />
                         <p className="break-words text-xs text-muted-foreground">
@@ -32,7 +31,7 @@ export function UserCards({ users, companyName, canEdit, userId, onEdit, onDelet
                         </p>
                         {canEdit && (
                             <div className="border-t pt-2">
-                                <UserActions user={user} userId={userId} onEdit={onEdit} onDelete={onDelete} />
+                                <UserActions user={user} userId={userId} onEdit={onEdit} onDelete={onDelete} onResendInvite={onResendInvite} resendingId={resendingId} />
                             </div>
                         )}
                     </motion.li>

@@ -7,6 +7,7 @@ import { tableRow } from "@/components/motion/presets"
 import { StatusPill } from "@/features/cadastros/components/StatusPill"
 import { TableAction } from "@/features/cadastros/components/TableAction"
 import { RoleChip } from "@/features/roles/components/permissions/RoleChip"
+import { AwaitingPasswordBadge } from "@/features/users/components/AwaitingPasswordBadge"
 import type { CompanyUserDto } from "../types"
 
 interface CompanyUserRowProps {
@@ -15,10 +16,13 @@ interface CompanyUserRowProps {
     blockReason?: string
     onEdit: () => void
     onUnlink: () => void
+    /** Reenviar o convite (ZC-82); só aparece para quem aguarda definir a senha. */
+    onResendInvite?: () => void
+    resending?: boolean
 }
 
 /** Linha da lista de usuários da empresa: perfis NESTA empresa (sem perfil próprio, os que valem nela), filiais, status e ações. */
-export function CompanyUserRow({ user, canEdit, blockReason, onEdit, onUnlink }: CompanyUserRowProps) {
+export function CompanyUserRow({ user, canEdit, blockReason, onEdit, onUnlink, onResendInvite, resending = false }: CompanyUserRowProps) {
     const usaGlobais = user.cargos.length === 0
     const perfis = usaGlobais ? user.cargosGlobais : user.cargos
     return (
@@ -54,11 +58,22 @@ export function CompanyUserRow({ user, canEdit, blockReason, onEdit, onUnlink }:
                           .join(" · ")}
             </td>
             <td className="p-3">
-                <StatusPill active={user.ativo} />
+                <div className="flex flex-wrap items-center gap-1">
+                    <StatusPill active={user.ativo} />
+                    {user.aguardandoSenha && <AwaitingPasswordBadge />}
+                </div>
             </td>
             {canEdit && (
                 <td className="p-3 text-right">
                     <div className="flex items-center justify-end gap-1">
+                        {user.aguardandoSenha && onResendInvite && (
+                            <TableAction
+                                type="resend-invite"
+                                onClick={onResendInvite}
+                                disabled={Boolean(blockReason) || resending || !user.ativo}
+                                disabledReason={blockReason ?? (!user.ativo ? "Usuário inativo: ative-o antes de reenviar o convite" : undefined)}
+                            />
+                        )}
                         <TableAction type="edit" label="Editar vínculo" onClick={onEdit} disabled={Boolean(blockReason)} disabledReason={blockReason} />
                         <TableAction type="delete" label="Remover vínculo" onClick={onUnlink} disabled={Boolean(blockReason)} disabledReason={blockReason} />
                     </div>

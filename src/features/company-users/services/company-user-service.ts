@@ -14,12 +14,13 @@ import { listBranches } from "@/features/companies/services/branch-service"
 import { listRegions } from "@/features/companies/services/region-service"
 import { createProfileWithAccount, getAssignment, listAssignments, setAssignment } from "@/features/users/services/account-admin"
 import { forgetCompanyMembersCache } from "@/features/users/services/company-members"
-import { hierarchyRoles, resolveRoles, rolesMap, validateCompanyLinks } from "@/features/users/services/user-admin-service"
+import { assertCanReceiveInvite, assertInviteAvailable, hierarchyRoles, inviterOf, pendingPasswordIds, resolveRoles, rolesMap, validateCompanyLinks } from "@/features/users/services/user-admin-service"
+import { inviteAccount, inviteAvailability, notifyAccountCreated, type InviteResultDto } from "@/features/auth/services/account-invites"
 import { companyRoleOptionIds, listCompanyRoleOptions } from "@/features/company-roles/services/company-role-service"
 import { assertUsersFit, notifyTotalChanged } from "@/features/company-plan/services/plan-limits"
 import { COMPANY_USERS_EVENT } from "../constants"
 import type { CompanyUserCreateInput, CompanyUserLinkInput, CompanyUserLinkUpdate } from "../schemas"
-import type { CompanyUserDto, CompanyUserLinkResult, CompanyUserLookupDto, CompanyUserOptionsDto, CompanyUserUnlinkResult, RoleChipDto } from "../types"
+import type { CompanyUserDto, CompanyUserLinkResult, CompanyUserLookupDto, CompanyUserOptionsDto, CompanyUserUnlinkResult, CreatedCompanyUserDto, RoleChipDto } from "../types"
 
 /**
  * Usuários da empresa (ZC-17), dentro do CRM e sem a Administração global:
@@ -61,7 +62,9 @@ function canManage(ctx: CompanyContext, assignment: CrmAssignment, roles: Readon
     return canManageUser(ctx.auth.roles, hierarchyRoles(assignment, roles, ctx.companyId))
 }
 
-async function toDto(ctx: CompanyContext, profile: ProfileRow, assignment: CrmAssignment, roles: ReadonlyMap<string, RoleLike>): Promise<CompanyUserDto> {
+const NO_PENDING: ReadonlySet<string> = new Set()
+
+async function toDto(ctx: CompanyContext, profile: ProfileRow, assignment: CrmAssignment, roles: ReadonlyMap<string, RoleLike>, pending: ReadonlySet<string> = NO_PENDING): Promise<CompanyUserDto> {
     const link = linkOf(assignment, ctx.companyId)
     // Só os GLOBAIS decidem o acesso a outras empresas (D1, ZC-26): um perfil da empresa aqui nunca dá "all".
     const globais = assignment.roles
@@ -80,6 +83,7 @@ async function toDto(ctx: CompanyContext, profile: ProfileRow, assignment: CrmAs
         regionais: link?.regionais ?? [],
         acessoTodasEmpresas: resolveCompanyAccess(globais) === "all",
         gerenciavel: canManage(ctx, assignment, roles),
+        aguardandoSenha: pending.has(String(profile._id)),
     }
 }
 
@@ -89,8 +93,8 @@ export async function listCompanyUsers(ctx: CompanyContext): Promise<CompanyUser
     const linked = new Map([...assignments].filter(([, assignment]) => Boolean(linkOf(assignment, ctx.companyId))))
     if (linked.size === 0) return []
     const profiles = (await User.find({ authId: { $in: [...linked.keys()] } }).select(PROFILE_FIELDS).sort({ nome: 1 }).lean()) as unknown as ProfileRow[]
-    const roles = await rolesMap(linked.values())
-    return Promise.all(profiles.map((profile) => toDto(ctx, profile, linked.get(profile.authId)!, roles)))
+    const [roles, pending] = await Promise.all([rolesMap(linked.values()), pendingPasswordIds(profiles.map((profile) => profile._id))])
+    return Promise.all(profiles.map((profile) => toDto(ctx, profile, linked.get(profile.authId)!, roles, pending)))
 }
 
 async function findByEmail(email: string): Promise<ProfileRow | null> {
@@ -123,12 +127,13 @@ export async function lookupCompanyUser(ctx: CompanyContext, email: string): Pro
 
 /** Perfis que esta empresa pode dar — os dela + o do dono (com o bloqueio do perfix) — e as regionais e filiais dela. */
 export async function companyUserOptions(ctx: CompanyContext): Promise<CompanyUserOptionsDto> {
-    const [roles, branches, regions] = await Promise.all([
+    const [roles, branches, regions, convite] = await Promise.all([
         listCompanyRoleOptions(ctx),
         listBranches(ctx.companyId),
         listRegions(ctx.companyId),
+        inviteAvailability(),
     ])
-    return { roles, branches, regions }
+    return { roles, branches, regions, convite }
 }
 
 /**
@@ -184,28 +189,47 @@ export async function linkExistingUser(ctx: CompanyContext, input: CompanyUserLi
 }
 
 /** Quem ainda não tem conta: conta nova já vinculada a esta empresa, só com os perfis dela (sem perfil global). */
-export async function createCompanyUser(ctx: CompanyContext, input: CompanyUserCreateInput): Promise<CompanyUserDto> {
+export async function createCompanyUser(ctx: CompanyContext, input: CompanyUserCreateInput): Promise<CreatedCompanyUserDto> {
     if (await findByEmail(input.email)) throw new DomainError(409, "Já existe um usuário com este e-mail", "EMAIL_TAKEN")
     const link = await buildLink(ctx, input, [])
     await assertUsersFit([ctx.companyId])
+    // ZC-82: convite indisponível → 409 antes de criar (nunca sobra conta sem senha e sem e-mail).
+    await assertInviteAvailable(input.acesso)
+    const convite = input.acesso === "convite"
     const assignment = buildCrmAssignment([], [link])
     const row = (await createProfileWithAccount(
-        { nome: input.nome, email: input.email, telefone: input.telefone, ativo: true, senha: input.senha },
+        { nome: input.nome, email: input.email, telefone: input.telefone, ativo: true, senha: convite ? null : input.senha },
         assignment,
         ctx.auth.authId,
     )) as unknown as ProfileRow
-    // Só o fato de a senha inicial ter sido definida; nunca o valor nem o hash.
+    // Só o fato (senha inicial definida ou convite); nunca o valor, o hash nem o token.
     await audit(ctx, String(row._id), "CRIAR", undefined, {
         nome: row.nome,
         email: row.email,
         origem: "empresa",
         empresa: ctx.companyId,
         vinculo: linkSnapshot(link),
-        senhaInicial: true,
+        ...(convite ? { convite: true } : { senhaInicial: true }),
     })
     await afterChange(ctx, String(row._id), "criar")
     notifyTotalChanged(ctx.companyId, "usuarios")
-    return toDto(ctx, row, assignment, await rolesMap([assignment]))
+    const conviteResult = convite ? await inviteAccount(row.authId, inviterOf(ctx.auth)) : null
+    // Conta com senha inicial: confirmação de cadastro em segundo plano (no convite, o e-mail é o próprio convite).
+    if (!convite) void notifyAccountCreated({ accountId: row.authId, nome: input.nome, email: input.email, actorId: ctx.auth.userId })
+    const dto = await toDto(ctx, row, assignment, await rolesMap([assignment]), convite ? new Set([String(row._id)]) : NO_PENDING)
+    return { ...dto, convite: conviteResult }
+}
+
+/**
+ * Reenvia o convite de quem, vinculado a esta empresa, ainda não definiu a senha (ZC-82): as mesmas regras do vínculo
+ * (não é o próprio, não está acima); conta inativa, senha já definida ou convite indisponível → 409.
+ */
+export async function resendCompanyUserInvite(ctx: CompanyContext, id: string): Promise<InviteResultDto> {
+    const { profile } = await loadManagedLink(ctx, id, "SELF_INVITE", "Você não pode reenviar o convite para si mesmo")
+    await assertCanReceiveInvite(profile)
+    const result = await inviteAccount(profile.authId, inviterOf(ctx.auth))
+    loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId }).info({ alvo: id, enviado: result.enviado }, "[company-users] Convite reenviado")
+    return result
 }
 
 /** Carrega o alvo já vinculado e confere as regras comuns (não é o próprio, não está acima). */

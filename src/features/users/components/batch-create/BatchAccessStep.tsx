@@ -10,7 +10,8 @@ import { cn } from "@/lib/zaturno/utils"
 import { useCompanies } from "@/features/companies/hooks/useCompanies"
 import { RoleChip } from "@/features/roles/components/permissions/RoleChip"
 import type { BatchCreateInput } from "../../schemas"
-import { useAssignableRoles } from "../../hooks/useUsersAdmin"
+import { useAssignableRoles, useInviteAvailability } from "../../hooks/useUsersAdmin"
+import { AccessModeField, INVITE_CHECK_FAILED } from "../AccessModeField"
 import { grantsAllCompanies } from "../../utils/company-access"
 import { AllCompaniesNote } from "../AllCompaniesNote"
 import { UserCompanyLinks } from "../UserCompanyLinks"
@@ -48,8 +49,10 @@ export function BatchAccessStep({ form }: { form: UseFormReturn<BatchCreateInput
     const roles = useAssignableRoles(true)
     const companies = useCompanies()
     const [picking, setPicking] = useState<"perfis" | "empresas" | null>(null)
+    const invite = useInviteAvailability(true)
     const cargos = form.watch("cargos")
     const empresas = form.watch("empresas")
+    const acesso = form.watch("acesso")
     const { errors } = form.formState
 
     const roleById = useMemo(() => new Map((roles.data ?? []).map((role) => [role.id, role])), [roles.data])
@@ -99,6 +102,15 @@ export function BatchAccessStep({ form }: { form: UseFormReturn<BatchCreateInput
                     <FieldError id="lote-empresas-erro" error={errors.empresas?.message} />
                 </div>
                 <AllCompaniesNote visible={acessoTodasEmpresas} />
+                <div className="border-t" />
+                <AccessModeField
+                    id="lote-acesso"
+                    value={acesso}
+                    onChange={(next) => form.setValue("acesso", next, { shouldDirty: true })}
+                    availability={invite.isError ? INVITE_CHECK_FAILED : invite.data}
+                    passwordLabel="Senha temporária"
+                    passwordHint="Cada pessoa recebe uma senha temporária aleatória, exibida uma única vez no resultado para você entregar: ela não é enviada por e-mail."
+                />
             </div>
 
             <AccessPickerModal

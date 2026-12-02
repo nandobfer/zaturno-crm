@@ -66,6 +66,7 @@ const OUTSIDE: Record<string, string> = {
   '/sign-up/{id}': 'entrada',
   '/forgot-password': 'entrada',
   '/reset-password': 'entrada',
+  '/accept-invite': 'entrada (link do convite por e-mail, ZC-82)',
   '/{empresa}': 'redireciona à primeira tela',
   '/{empresa}/{id}': 'catch-all',
   '/{empresa}/agente-vendedor': 'endereço antigo, redireciona',
