@@ -15,7 +15,7 @@ import { listRegions } from "@/features/companies/services/region-service"
 import { createProfileWithAccount, getAssignment, listAssignments, setAssignment } from "@/features/users/services/account-admin"
 import { forgetCompanyMembersCache } from "@/features/users/services/company-members"
 import { assertCanReceiveInvite, assertInviteAvailable, hierarchyRoles, inviterOf, pendingPasswordIds, resolveRoles, rolesMap, validateCompanyLinks } from "@/features/users/services/user-admin-service"
-import { inviteAccount, inviteAvailability, type InviteResultDto } from "@/features/auth/services/account-invites"
+import { inviteAccount, inviteAvailability, notifyAccountCreated, type InviteResultDto } from "@/features/auth/services/account-invites"
 import { companyRoleOptionIds, listCompanyRoleOptions } from "@/features/company-roles/services/company-role-service"
 import { assertUsersFit, notifyTotalChanged } from "@/features/company-plan/services/plan-limits"
 import { COMPANY_USERS_EVENT } from "../constants"
@@ -214,6 +214,8 @@ export async function createCompanyUser(ctx: CompanyContext, input: CompanyUserC
     await afterChange(ctx, String(row._id), "criar")
     notifyTotalChanged(ctx.companyId, "usuarios")
     const conviteResult = convite ? await inviteAccount(row.authId, inviterOf(ctx.auth)) : null
+    // Conta com senha inicial: confirmação de cadastro em segundo plano (no convite, o e-mail é o próprio convite).
+    if (!convite) void notifyAccountCreated({ accountId: row.authId, nome: input.nome, email: input.email, actorId: ctx.auth.userId })
     const dto = await toDto(ctx, row, assignment, await rolesMap([assignment]), convite ? new Set([String(row._id)]) : NO_PENDING)
     return { ...dto, convite: conviteResult }
 }

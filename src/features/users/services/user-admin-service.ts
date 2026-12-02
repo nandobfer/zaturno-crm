@@ -27,7 +27,7 @@ import { logger } from "@/lib/logger"
 import type { UserCreateInput, UserInput, UserUpdate } from "../schemas"
 import { UNASSIGNABLE_PROFILE_LABELS } from "../utils/profile-labels"
 import { createProfileWithAccount, getAssignment, listAssignments, setAssignment } from "./account-admin"
-import { inviteAccount, inviteAvailability, type InviteResultDto } from "@/features/auth/services/account-invites"
+import { inviteAccount, inviteAvailability, notifyAccountCreated, type InviteResultDto } from "@/features/auth/services/account-invites"
 import { saveUserPhone } from "./user-phone-service"
 
 /**
@@ -343,6 +343,8 @@ export async function createUser(input: UserCreateInput, caller: AuthContext): P
     for (const link of locais) notifyTotalChanged(link.companyId, "usuarios")
     // Convite: só depois da conta e da auditoria; a falha do e-mail não desfaz o cadastro (dá para reenviar).
     const conviteResult = convite && input.ativo ? await inviteAccount(row.authId, inviterOf(caller)) : convite ? { enviado: false, motivo: "Usuário inativo: ative-o e reenvie o convite." } : null
+    // Conta com senha criada pela administração: confirmação de cadastro em segundo plano (o convite já é o e-mail dela).
+    if (!convite && input.ativo) void notifyAccountCreated({ accountId: row.authId, nome: input.nome, email: input.email, actorId: caller.userId })
     const dto = await toDto(row, assignment, locais, await rolesMap([assignment]), undefined, convite ? new Set([String(row._id)]) : NO_PENDING)
     return { ...dto, convite: conviteResult }
 }

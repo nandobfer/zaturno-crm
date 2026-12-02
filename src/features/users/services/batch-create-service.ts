@@ -18,7 +18,7 @@ import {
     type BatchCreateStatus,
 } from "../utils/batch-create-parser"
 import { assertInviteAvailable, createAccountWithProfile, inviterOf, resolveRoles, snapshot, validateCompanyLinks } from "./user-admin-service"
-import { inviteAccountsInBackground } from "@/features/auth/services/account-invites"
+import { inviteAccountsInBackground, notifyAccountCreated } from "@/features/auth/services/account-invites"
 
 /**
  * Cadastro em lote (#246, criação direta desde o #297): os mesmos acessos (perfis +
@@ -171,8 +171,10 @@ async function createPeople(
         try {
             const row = await createAccountWithProfile(input, assignment, caller)
             result.criados.push({ email: person.email, senhaTemporaria, convite: access.convite })
-            if (access.convite) convidados.push(row.authId)
             await audit(String(row._id))
+            if (access.convite) convidados.push(row.authId)
+            // Senha temporária: confirmação de cadastro em segundo plano (a senha nunca vai no e-mail).
+            else void notifyAccountCreated({ accountId: row.authId, nome: person.nome, email: person.email, actorId: caller.userId })
         } catch (error) {
             if (isDuplicateKey(error)) {
                 result.ignorados.push({ linha: person.linha ?? 0, original: person.original, motivo: ALREADY_REGISTERED })

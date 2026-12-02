@@ -160,6 +160,17 @@ Arquivos: `src/auth.ts` (NextAuth com configuração montada por requisição), 
   - **Auditoria** (`Usuario`, pelo módulo): `ENVIAR_CONVITE` e `ACEITAR_CONVITE`, sem token nem senha; os convites ficam
     em `auth_invites` (só o hash do token, com TTL).
   - Sem ferramenta MCP: convite cria acesso (regra do `AGENTS.md`).
+- **Confirmação de cadastro (ZC-82)**: e-mail do módulo Autenticação (aba **Confirmação de cadastro**: liga/desliga,
+  assunto e corpo; marca e remetente como no convite) avisando que a conta foi criada, com o link para
+  `NEXT_PUBLIC_APP_URL/sign-in`. Nunca leva senha.
+  - **Quando sai**: a cada conta nova do autocadastro (`/sign-up`, com ou sem empresa), do primeiro login com Google
+    que **cria** a conta e das contas criadas pela administração **com senha** (senha inicial no individual e na
+    empresa, ativo; senha temporária no lote). Não sai no convite (o convite é o e-mail dessa conta), no login Google
+    de conta que já existia nem quando o cadastro falha.
+  - **Em segundo plano** (`notifyAccountCreated`, `src/features/auth/services/account-invites.ts`): disparada depois da
+    conta e da auditoria, sem esperar o SMTP; falha ou confirmação desligada/indisponível (SMTP sem host, sem
+    endereço público) só vai para o log, o cadastro nunca falha por ela. Auditoria `ENVIAR_CONFIRMACAO_CADASTRO`
+    pelo módulo, com quem criou quando foi a administração.
 - **Autocadastro com a empresa** (`/sign-up`, `SignUpForm`, `POST /api/auth/register` público, ZC-11), na mesma
   moldura, com o título **"Crie sua conta"** e o subtítulo da entrada. Abas do DS (sempre montadas: trocar de aba
   não perde o que foi digitado; ponto vermelho na aba com erro):

@@ -43,6 +43,7 @@ const { mocks, lean, db, finds } = vi.hoisted(() => {
   pendingRows: vi.fn(async (_query: unknown) => [] as Array<{ _id: string }>),
   inviteAvailability: vi.fn(async () => ({ disponivel: true, motivo: null as string | null })),
   inviteAccount: vi.fn(async () => ({ enviado: true, motivo: null as string | null })),
+  notifyAccountCreated: vi.fn(async (_account: unknown) => undefined),
   },
   }
 })
@@ -71,7 +72,7 @@ vi.mock('@/lib/db/models/RoleHierarchy', () => ({ comPosicao: vi.fn() }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/lib/auth/access', () => ({ getRolesByIds: mocks.getRoles }))
 vi.mock('@/features/users/services/account-admin', () => mocks.account)
-vi.mock('@/features/auth/services/account-invites', () => ({ inviteAvailability: mocks.inviteAvailability, inviteAccount: mocks.inviteAccount }))
+vi.mock('@/features/auth/services/account-invites', () => ({ inviteAvailability: mocks.inviteAvailability, inviteAccount: mocks.inviteAccount, notifyAccountCreated: mocks.notifyAccountCreated }))
 vi.mock('@/lib/companies/logo', () => ({ getCompanyLogoUrl: async (key?: string) => (key ? `https://s3.test/${key}` : null) }))
 
 import { createUser, deleteUser, listUsers, resendUserInvite, updateUser } from '@/features/users/services/user-admin-service'
@@ -185,6 +186,14 @@ describe('cadastrar usuário', () => {
     const dto = await createUser(novo(), admin)
     expect(mocks.inviteAccount).not.toHaveBeenCalled()
     expect(dto).toMatchObject({ aguardandoSenha: false, convite: null })
+    // A confirmação de cadastro sai para a conta criada com senha (em segundo plano), com quem cadastrou.
+    expect(mocks.notifyAccountCreated).toHaveBeenCalledWith({ accountId: 'auth_novo', nome: 'Ana', email: 'ana@x.com', actorId: admin.userId })
+  })
+
+  it('ZC-82: confirmação de cadastro não sai no convite (o convite é o e-mail) nem para usuário inativo', async () => {
+    await createUser(novo({ acesso: 'convite', senha: '', confirmarSenha: '' }), admin)
+    await createUser(novo({ ativo: false }), admin)
+    expect(mocks.notifyAccountCreated).not.toHaveBeenCalled()
   })
 
   it('ZC-82: convite indisponível → 409 INVITE_UNAVAILABLE com o motivo, sem criar a conta; falha no envio não desfaz o cadastro', async () => {

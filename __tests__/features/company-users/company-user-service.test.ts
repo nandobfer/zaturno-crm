@@ -34,6 +34,7 @@ const { mocks, profiles, ROLE } = vi.hoisted(() => {
       listCompanyRoleOptions: vi.fn(async () => [] as unknown[]),
       inviteAvailability: vi.fn(async () => ({ disponivel: true, motivo: null as string | null })),
       inviteAccount: vi.fn(async () => ({ enviado: true, motivo: null as string | null })),
+      notifyAccountCreated: vi.fn(async (_account: unknown) => undefined),
     },
   }
 })
@@ -64,7 +65,7 @@ vi.mock('@/features/company-roles/services/company-role-service', () => ({
   listCompanyRoleOptions: mocks.listCompanyRoleOptions,
 }))
 // ZC-82: o envio do convite é do módulo Autenticação (testado na lib); aqui só a disponibilidade e o resultado.
-vi.mock('@/features/auth/services/account-invites', () => ({ inviteAvailability: mocks.inviteAvailability, inviteAccount: mocks.inviteAccount }))
+vi.mock('@/features/auth/services/account-invites', () => ({ inviteAvailability: mocks.inviteAvailability, inviteAccount: mocks.inviteAccount, notifyAccountCreated: mocks.notifyAccountCreated }))
 vi.mock('@/features/users/services/user-admin-service', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/users/services/user-admin-service')>()),
   validateCompanyLinks: mocks.validateLinks,
@@ -216,6 +217,8 @@ describe('cadastrar quem não tem conta', () => {
     const audit = mocks.recordAudit.mock.calls[0]![0]
     expect(audit).toMatchObject({ acao: 'CRIAR', companyId: IDS.companyA, depois: { origem: 'empresa', senhaInicial: true } })
     expect(JSON.stringify(audit)).not.toContain('S3nhaForte!')
+    // ZC-82: conta com senha inicial recebe a confirmação de cadastro.
+    expect(mocks.notifyAccountCreated).toHaveBeenCalledWith({ accountId: OTHER, nome: 'Bia', email: 'bia@x.com', actorId: ctx.auth.userId })
   })
 
   it('e-mail já usado → 409 EMAIL_TAKEN', async () => {
@@ -231,6 +234,7 @@ describe('cadastrar quem não tem conta', () => {
     expect(audit.depois).not.toHaveProperty('senhaInicial')
     expect(mocks.inviteAccount).toHaveBeenCalledWith(OTHER, expect.objectContaining({ userId: ctx.auth.userId }))
     expect(dto).toMatchObject({ aguardandoSenha: true, convite: { enviado: true, motivo: null } })
+    expect(mocks.notifyAccountCreated).not.toHaveBeenCalled()
   })
 
   it('ZC-82: convite que não saiu (SMTP) não desfaz o cadastro — volta o motivo para reenviar', async () => {
