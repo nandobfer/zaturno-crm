@@ -50,13 +50,16 @@ describe('catálogo de integrações do CRM', () => {
     ])
     expect(def.publicFields.find((field) => field.key === 'clientId')?.env).toEqual(['GOOGLE_CLIENT_ID'])
     expect(def.secretFields).toEqual([expect.objectContaining({ key: 'clientSecret', env: ['GOOGLE_CLIENT_SECRET'] })])
-    expect([def.permissions.view, def.permissions.edit, def.permissions.explore]).toEqual(['integrations.auth.view', 'integrations.auth.edit', 'integrations.auth.explore'])
+    // ZC-82: sem API para explorar (`apiDocs: false`), sem a chave de explorar.
+    expect([def.permissions.view, def.permissions.edit, def.permissions.explore]).toEqual(['integrations.auth.view', 'integrations.auth.edit', undefined])
   })
 
   it('lib v0.21.0: as integrações sem API para explorar saem com `apiDocs: false`; as demais seguem sem o campo', () => {
     const withoutDocs = INTEGRATIONS.filter((def) => def.apiDocs === false).map((def) => def.id)
     expect(withoutDocs).toEqual(['auth', 'pusher', 'smtp', 'storage_s3', 'tema', 'termos', 'landing'])
     expect(getIntegrationDef('crm_api').apiDocs).toBeUndefined()
+    // ZC-82: nenhuma delas tem a chave de explorar (o card não aparece e a chave não teria efeito).
+    expect(INTEGRATIONS.filter((def) => def.apiDocs === false && def.permissions.explore).map((def) => def.id)).toEqual([])
   })
 
   it('Engramind: URL base e token do app editáveis; token do agente e segredo do webhook só pela configuração automática', () => {
@@ -121,9 +124,9 @@ describe('catálogo de integrações do CRM', () => {
     expect([...AI_TABS]).toEqual(['agente-vendedor', 'agente-classificador', 'agente-garimpeiro', 'assistente', 'resumo', 'transcricao', 'leitura-documentos', 'custos'])
   })
 
-  it('cada integração tem visualizar, editar e explorar no catálogo, exigindo a visualização (Tema, Evolution API, Planos, Termos, Landing Page, Guias, Pagamentos, Exa.ai e Perfix não têm API para explorar)', () => {
+  it('cada integração tem visualizar, editar e explorar no catálogo, exigindo a visualização (Tema, Evolution API, Planos, Termos, Landing Page, Guias, Pagamentos, Exa.ai, Perfix e, desde a ZC-82, Autenticação, Pusher, SMTP e Storage S3 não têm API para explorar)', () => {
     for (const def of INTEGRATIONS) {
-      if (['tema', 'evolution', 'planos', 'termos', 'landing', 'guides', 'pagamentos', 'exa', 'perfix'].includes(def.id)) expect(def.permissions.explore).toBeUndefined()
+      if (['tema', 'evolution', 'planos', 'termos', 'landing', 'guides', 'pagamentos', 'exa', 'perfix', 'auth', 'pusher', 'smtp', 'storage_s3'].includes(def.id)) expect(def.permissions.explore).toBeUndefined()
       else expect(def.permissions.explore, def.id).toMatch(/^integrations\.[a-z0-9_]+\.explore$/)
       for (const key of [def.permissions.view, def.permissions.edit, def.permissions.explore].filter((key) => key !== undefined)) expect(catalog.isKnownKey(key), key).toBe(true)
       expect(catalog.requiredViewFor(def.permissions.edit)).toBe(def.permissions.view)

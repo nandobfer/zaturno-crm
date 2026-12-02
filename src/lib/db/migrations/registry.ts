@@ -13,6 +13,7 @@ import { roleScopeEmpresaMigration } from "./role-scope-empresa"
 import { branchErpIndexMigration } from "./branch-erp-index"
 import { clientOptionalDocumentMigration } from "./client-optional-document"
 import { removeCampaignTemplatePermissionMigration } from "./remove-campaign-template-permission"
+import { removeIntegrationExplorePermissionsMigration } from "./remove-integration-explore-permissions"
 import { removeCompanyMessageCostMigration } from "./remove-company-message-cost"
 import { removeCompanyEntryMigration } from "./remove-company-entry"
 import { campaignRecipientSendStateMigration } from "./campaign-recipient-send-state"
@@ -166,4 +167,6 @@ registerMigrations(
     aiEnvKeysToKeyRingMigration,
     aiLibIndexesMigration,
     aiConsumptionBackfillMigration,
+    // ZC-82: chaves de explorar das integrações sem API (lib v0.21.0) saem dos perfis gravados.
+    removeIntegrationExplorePermissionsMigration,
 )

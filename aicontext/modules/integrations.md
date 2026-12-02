@@ -199,7 +199,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   `users-access.md`, "Esqueci minha senha"; a conta é injetada por `authServer({ passwordReset })`
   (`src/features/auth/services/password-reset-module.ts`).
 
-- Integração `auth` ("Autenticação"), cópia da "Autenticação Google" do dndicas; permissões `integrations.auth.{view,edit,explore}` (`edit` sensível). Lida a cada requisição
+- Integração `auth` ("Autenticação"), cópia da "Autenticação Google" do dndicas; permissões `integrations.auth.{view,edit}` (`edit` sensível; sem `explore` desde a ZC-82, lib `v0.21.0`). Lida a cada requisição
   pelo Auth.js (`getAuthIntegrationSettings`, `src/features/auth/services/auth-integration.ts`); falha ao
   ler cai no padrão (sem Google, sessão padrão) e nunca derruba o login por senha.
 - **Campos**: Client ID (`clientId`, `.env` legado `GOOGLE_CLIENT_ID`) e Client secret (`clientSecret`,

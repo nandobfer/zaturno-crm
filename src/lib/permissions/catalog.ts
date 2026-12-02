@@ -510,7 +510,6 @@ export const PERMISSION_TREE = [
                 children: [
                     { key: "integrations.auth.view", label: "Visualizar" },
                     { key: "integrations.auth.edit", label: "Editar os métodos de entrada, o login com Google e a sessão", sensitive: true },
-                    { key: "integrations.auth.explore", label: "Explorar a API" },
                 ],
             },
             {
@@ -529,7 +528,6 @@ export const PERMISSION_TREE = [
                 children: [
                     { key: "integrations.pusher.view", label: "Visualizar" },
                     { key: "integrations.pusher.edit", label: "Editar" },
-                    { key: "integrations.pusher.explore", label: "Explorar a API" },
                 ],
             },
             {
@@ -539,7 +537,6 @@ export const PERMISSION_TREE = [
                 children: [
                     { key: "integrations.smtp.view", label: "Visualizar" },
                     { key: "integrations.smtp.edit", label: "Editar" },
-                    { key: "integrations.smtp.explore", label: "Explorar a API" },
                 ],
             },
             {
@@ -549,7 +546,6 @@ export const PERMISSION_TREE = [
                 children: [
                     { key: "integrations.storage_s3.view", label: "Visualizar" },
                     { key: "integrations.storage_s3.edit", label: "Editar" },
-                    { key: "integrations.storage_s3.explore", label: "Explorar a API" },
                 ],
             },
             {
