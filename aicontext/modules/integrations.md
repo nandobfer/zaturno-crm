@@ -11,7 +11,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 ### Central sobre a biblioteca `@nandobfer/integracoes` (ZC-71)
 
 - A central inteira (lista, página, campos, segredos, teste, logs, explorador, rotinas e agendador) é a da biblioteca
-  `@nandobfer/integracoes` (`github:nandobfer/integracoes#v0.11.0`), a mesma do Opex. O CRM só compõe:
+  `@nandobfer/integracoes` (`github:nandobfer/integracoes#v0.24.0`, desde a ZC-82), a mesma do Opex. O CRM só compõe:
   - `src/features/integrations/registry/definitions.ts` — registro puro (`createIntegrationRegistry`, base
     `/administracao/integracoes`), com as definições de `src/lib/integrations/catalog.ts`; Pusher, SMTP, Storage S3 e
     Crons vêm da biblioteca com os mesmos ids e campos (`source: "library"`);
@@ -64,8 +64,14 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 - A lista principal (`/administracao/integracoes`) tem o cartão "Filtros" da biblioteca (`ListFilters`, cópia do
   `ListFilters` do CRM): contador "N REGISTROS" das integrações visíveis, **Busca** (local, tolerante a erro de
   digitação e sem diferenciar acentos, por nome, descrição e id), **Origem** (Todas · Biblioteca · Próprio), **Situação**
-  (Todas · Conectado · Disponível com restrição · Falha na conexão · Ainda não verificado, pelo status ao vivo) e
-  **Configuração** (Todas · Configurada · Não configurada), mais o botão Limpar.
+  (Todas · Conectado · Disponível com restrição · Falha na conexão · Ainda não verificado · Sem teste, pelo status ao
+  vivo) e **Configuração** (Todas · Configurada · Não configurada), mais o botão Limpar.
+- **Sem teste de conexão** (lib `v0.19.0`): integração cujo adaptador de servidor não declara `tester` aparece com o
+  estado neutro "Sem teste de conexão" (bolinha vazada, nunca falha), com `testable: false` no DTO, "Testar conexão"
+  desabilitado com o motivo e fora da verificação periódica. O estado é calculado na leitura (nunca gravado em
+  `integration_statuses`). No CRM **toda** integração tem teste (`INTEGRATION_TESTERS`, os testes dos módulos e o do
+  hub "Agentes"), garantido por `__tests__/features/integrations/integrations-testable.test.ts`: adaptador novo sem
+  teste falha ali em vez de aparecer como "Sem teste".
 - Tudo na URL (`busca`, `origem`, `situacao`, `config`), com os valores padrão omitidos; valor inválido cai no padrão.
 - "Em desenvolvimento" só entra na busca (some com origem, situação ou configuração). Sem resultado: estado vazio
   "Nenhuma integração encontrada com esses filtros" com "Limpar filtros". A lista das filhas (dentro da página da mãe)
@@ -410,6 +416,11 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   `POST` (publica, 201; concorrência pelo índice único → 409 `VERSION_CONFLICT`). Não usar `/api/integrations/termos`:
   é o detalhe genérico da integração (`/api/integrations/[id]`). Auditoria `TermosPlataforma`/`PUBLICAR`, evento
   `legal-published` (`{ versao }`) em `private-integration-termos` só depois de gravar.
+- **Publicação pelo servidor** (`legal-service.publishLegalVersion(input, ator, opcoes?)`, lib `v0.23.0`): com
+  `opcoes.expectedCurrent`, a vigente precisa ser essa versão, senão 409 `LEGAL_BASE_CHANGED` sem gravar, auditar nem
+  avisar; `opcoes.audit` (`{ origem: "agente", canal, sessaoId }`) vai só para o `depois` da auditoria, nunca para a
+  versão gravada. A tela não manda base: o conflito dela continua sendo o 409 `VERSION_CONFLICT`. O Redator de termos
+  (`termosServer({ ai })`) e o MCP de termos da lib não estão ligados no Zaturno.
 - **Efeitos**: aceite obrigatório nas telas e APIs do app e cadastro fechado sem termos (`users-access.md`, "Aceite dos
   termos"); `/termos` e `/privacidade` mostram a vigente (`modules/landing.md`). O Markdown é renderizado por
   `src/components/crm/markdown.tsx` (`react-markdown` + `remark-gfm`, HTML cru ignorado, links em nova aba).
@@ -755,8 +766,12 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
 
 ### Documentação Swagger (OpenAPI) e explorador
 
-- **Campo `swaggerUrl`** no documento da integração, fora dos campos públicos e privados, em
-  **todas** as integrações (card "Documentação da API", entre Geral e Campos públicos). Opcional,
+- **Card "Documentação da API"** (`hasApiDocs` da lib): só nas integrações que têm API para explorar, ou seja,
+  sem `apiDocs: false` e com `permissions.explore`. Desde a lib `v0.21.0` (ZC-82), Autenticação, Pusher, SMTP,
+  Storage S3, Tema, Termos e Landing Page saem da biblioteca com `apiDocs: false` e não mostram o card; o `swaggerUrl`
+  já gravado nelas continua intacto (escondido, o card não o envia).
+- **Campo `swaggerUrl`** no documento da integração, fora dos campos públicos e privados (editado pelo card acima,
+  entre Geral e Campos públicos). Opcional,
   http(s), até 2000 caracteres, auditado como campo comum. Só aceita **OpenAPI 3.x em JSON**: a
   própria especificação (`/openapi.json`) ou a página do Swagger UI que a publica (`/docs`).
   Swagger 2.0, YAML e outros formatos são recusados com mensagem em pt-BR ao explorar.

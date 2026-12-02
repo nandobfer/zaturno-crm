@@ -157,6 +157,8 @@ export const GUIDE_TARGETS: readonly GuideTargetDef[] = [
     { id: "auth.sessao", rota: "/administracao/integracoes/auth/geral", caminho: "Integrações › Autenticação › Geral › sessão", permissoes: ["integrations.auth.view"] },
     { id: "auth.google", rota: "/administracao/integracoes/auth/google", caminho: "Integrações › Autenticação › Google", permissoes: ["integrations.auth.view"] },
     { id: "auth.recuperacao", rota: "/administracao/integracoes/auth/recuperacao", caminho: "Integrações › Autenticação › Esqueci minha senha", permissoes: ["integrations.auth.view"] },
+    { id: "auth.convite", rota: "/administracao/integracoes/auth/convite", caminho: "Integrações › Autenticação › Convite por e-mail", permissoes: ["integrations.auth.view"] },
+    { id: "auth.confirmacao", rota: "/administracao/integracoes/auth/confirmacao", caminho: "Integrações › Autenticação › Confirmação de cadastro", permissoes: ["integrations.auth.view"] },
     { id: "exa.onde-usado", rota: "/administracao/integracoes/{id}", caminho: "Integrações › Exa.ai › onde é usado", permissoes: ["integrations.exa.view"] },
     { id: "engramind.memorias", rota: "/administracao/integracoes/engramind/memorias", caminho: "Integrações › Engramind › Memórias", permissoes: ["integrations.engramind.view"] },
 ]

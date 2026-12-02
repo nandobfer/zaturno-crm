@@ -29,9 +29,13 @@ describe('catálogo de integrações do CRM', () => {
       ['sessionMaxAgeDays', 'number', 7300],
       ['sessionUpdateAgeDays', 'number', 30],
     ])
-    // ZC-78: os campos de "Esqueci minha senha" vêm depois, com o padrão de fábrica da recuperação.
-    const reset = def.publicFields.slice(5)
-    expect(reset.every((field) => field.key.startsWith('passwordReset'))).toBe(true)
+    // ZC-78: os campos de "Esqueci minha senha" vêm depois, com o padrão de fábrica da recuperação; ZC-82 (lib v0.22.0):
+    // depois deles, os do "Convite por e-mail" e os da "Confirmação de cadastro", nessa ordem.
+    const rest = def.publicFields.slice(5).map((field) => field.key)
+    const prefixOf = (key: string) => ['passwordReset', 'invite', 'signupEmail'].find((prefix) => key.startsWith(prefix))
+    expect(rest.every((key) => prefixOf(key))).toBe(true)
+    expect([...new Set(rest.map(prefixOf))]).toEqual(['passwordReset', 'invite', 'signupEmail'])
+    const reset = def.publicFields.filter((field) => field.key.startsWith('passwordReset'))
     expect(reset.map((field) => [field.key, field.defaultValue])).toEqual(expect.arrayContaining([
       ['passwordResetEnabled', true],
       ['passwordResetTtlMinutes', 60],
@@ -39,9 +43,20 @@ describe('catálogo de integrações do CRM', () => {
       ['passwordResetMaxPerIpHour', 20],
       ['passwordResetEndSessions', true],
     ]))
+    expect(def.publicFields.filter((field) => field.key === 'inviteEnabled' || field.key === 'inviteTtlHours' || field.key === 'signupEmailEnabled').map((field) => [field.key, field.defaultValue])).toEqual([
+      ['inviteEnabled', true],
+      ['inviteTtlHours', 168],
+      ['signupEmailEnabled', true],
+    ])
     expect(def.publicFields.find((field) => field.key === 'clientId')?.env).toEqual(['GOOGLE_CLIENT_ID'])
     expect(def.secretFields).toEqual([expect.objectContaining({ key: 'clientSecret', env: ['GOOGLE_CLIENT_SECRET'] })])
     expect([def.permissions.view, def.permissions.edit, def.permissions.explore]).toEqual(['integrations.auth.view', 'integrations.auth.edit', 'integrations.auth.explore'])
+  })
+
+  it('lib v0.21.0: as integrações sem API para explorar saem com `apiDocs: false`; as demais seguem sem o campo', () => {
+    const withoutDocs = INTEGRATIONS.filter((def) => def.apiDocs === false).map((def) => def.id)
+    expect(withoutDocs).toEqual(['auth', 'pusher', 'smtp', 'storage_s3', 'tema', 'termos', 'landing'])
+    expect(getIntegrationDef('crm_api').apiDocs).toBeUndefined()
   })
 
   it('Engramind: URL base e token do app editáveis; token do agente e segredo do webhook só pela configuração automática', () => {
