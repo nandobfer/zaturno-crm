@@ -19,7 +19,9 @@ async function copy(text: string, success: string) {
  * Senhas temporárias dos usuários criados no lote. Elas só existem nesta resposta: ao sair da tela não
  * há como vê-las de novo (a redefinição de senha pelo administrador ainda não existe).
  */
-export function BatchPasswordsList({ criados }: { criados: readonly BatchCreatedDto[] }) {
+export function BatchPasswordsList({ criados: todos }: { criados: readonly BatchCreatedDto[] }) {
+    // ZC-82: quem recebeu convite por e-mail não tem senha temporária.
+    const criados = todos.filter((item): item is BatchCreatedDto & { senhaTemporaria: string } => item.senhaTemporaria !== null)
     if (criados.length === 0) return null
     const all = criados.map((item) => `${item.email}\t${item.senhaTemporaria}`).join("\n")
     return (

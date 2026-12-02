@@ -42,6 +42,9 @@ export const PUBLIC_ROUTE_PATTERNS = [
     // "Esqueci minha senha" (ZC-78): a página do link e as rotas públicas do módulo Autenticação (o link é a autenticação).
     "/reset-password",
     "/api/integrations/auth/password-reset/(request|verify|confirm)",
+    // Convite por e-mail (ZC-82): a página do link e as rotas públicas do módulo Autenticação (o link é a autenticação).
+    "/accept-invite",
+    "/api/integrations/auth/invite/(verify|accept)",
     "/api/auth/(.*)",
     "/api/platform-theme/(.*)",
     "/api/entrada/(.*)",

@@ -139,6 +139,27 @@ Arquivos: `src/auth.ts` (NextAuth com configuração montada por requisição), 
   - **Auditoria** (`Usuario`): `SOLICITAR_REDEFINICAO_SENHA` (`depois: { validadeMin }`) e `REDEFINIR_SENHA`
     (`antes: { senhaDefinida }`, `depois: { senhaDefinida: true, sessoesEncerradas }`), sem token, hash, senha ou
     e-mail. Os pedidos ficam em `auth_password_resets` (só hashes, apagados em 2 dias).
+- **Convite por e-mail (ZC-82)**: o envio, o token, a página e a auditoria são do módulo Autenticação (lib `v0.22.0`,
+  aba **Convite por e-mail**; ver `integrations.md`); o CRM injeta a conta e decide quando convidar
+  (`src/features/auth/services/account-emails-module.ts` e `account-invites.ts`).
+  - **Quando sai**: no cadastro pela administração com o acesso "Enviar convite por e-mail" (Administração › Usuários,
+    Usuários da empresa e o cadastro em lote) e no "Reenviar convite" das listas. A conta nasce **sem senha**.
+  - **Disponível** só com o convite ligado na integração, "E-mail e senha" ligado, o SMTP com host e o endereço
+    público do CRM (`NEXT_PUBLIC_APP_URL`, a mesma regra da recuperação). Indisponível: a opção fica desabilitada nos
+    formulários com o motivo e a API recusa com 409 `INVITE_UNAVAILABLE` antes de criar a conta.
+  - **E-mail**: assunto e corpo da integração com o nome de quem convidou, a marca ("Zaturno CRM", primária do Tema e
+    logo PNG para fundo claro) e o link `NEXT_PUBLIC_APP_URL/accept-invite?token=…`, válido pela validade configurada e
+    de uso único; reenviar invalida o anterior. Falha no envio não desfaz o cadastro (a tela avisa e oferece reenviar).
+  - **`/accept-invite`** (pública, `noindex`, `no-referrer`; slug reservado): confere o link
+    (`/api/integrations/auth/invite/verify`) e pede "Senha" e "Confirme a senha" (mínimo de 8), gravadas em bcrypt
+    no `senhaHash` (`/api/integrations/auth/invite/accept`); no fim, "Ir para a entrada". Link inválido, vencido ou
+    usado mostra a mensagem da integração; convite indisponível mostra só "O convite por e-mail não está disponível.
+    Peça a quem administra o acesso um novo convite ou uma senha inicial." com a volta para a entrada.
+  - Enquanto a senha não é definida (sem `senhaHash` e sem `googleSub`), as listas mostram "Aguardando definir senha".
+    Entrar pelo Google com o mesmo e-mail também resolve (a conta passa a ter `googleSub`).
+  - **Auditoria** (`Usuario`, pelo módulo): `ENVIAR_CONVITE` e `ACEITAR_CONVITE`, sem token nem senha; os convites ficam
+    em `auth_invites` (só o hash do token, com TTL).
+  - Sem ferramenta MCP: convite cria acesso (regra do `AGENTS.md`).
 - **Autocadastro com a empresa** (`/sign-up`, `SignUpForm`, `POST /api/auth/register` público, ZC-11), na mesma
   moldura, com o título **"Crie sua conta"** e o subtítulo da entrada. Abas do DS (sempre montadas: trocar de aba
   não perde o que foi digitado; ponto vermelho na aba com erro):
@@ -187,7 +208,8 @@ Arquivos: `src/auth.ts` (NextAuth com configuração montada por requisição), 
   a raiz `/` (página de apresentação, padrão exato — não abre outras rotas por prefixo), `/termos`, `/privacidade`,
   `/exclusao-de-dados` (ZC-80),
   `/sign-in`, `/sign-up`, `/forgot-password`, `/reset-password` e as três rotas do "Esqueci minha senha"
-  (`/api/integrations/auth/password-reset/{request,verify,confirm}`, ZC-78; o resto da integração exige sessão), `/api/auth/*`, `/api/platform-theme/*` (logos e favicon do Tema), `/api/entrada/*`,
+  (`/api/integrations/auth/password-reset/{request,verify,confirm}`, ZC-78), `/accept-invite` e as duas rotas do convite
+  (`/api/integrations/auth/invite/{verify,accept}`, ZC-82; o resto da integração exige sessão), `/api/auth/*`, `/api/platform-theme/*` (logos e favicon do Tema), `/api/entrada/*`,
   `/api/routines/*`, `/api/webhooks/payments/abacatepay` (ZC-23), `/api/openapi.json`, `/api/docs`. O manifest, o
   service worker e a página offline do app instalável (`/manifest.webmanifest`, `/sw.js`, `/offline.html`, ZC-49) abrem
   sem sessão por ficarem fora do `matcher` (extensão), sem padrão público novo. O middleware só
@@ -321,17 +343,25 @@ npx tsx scripts/cadastrar-usuario.ts --email ana@empresa.com --perfil vendedor -
 
 ## Administração (`/administracao/usuarios`)
 
-- **Cadastrar usuário** (padrão do Smart Desk, sem convite):
+- **Cadastrar usuário**:
   - Campos: nome, e-mail, **celular (WhatsApp)** obrigatório (`celularSchema`: celular com DDD válido
-    para WhatsApp, gravado em E.164), **Senha inicial** e **Confirmar senha** (só ao cadastrar; mín. 8,
-    "As senhas não conferem."; `userCreateSchema`, o mesmo da API), ativo, perfis e vínculos.
+    para WhatsApp, gravado em E.164), **Acesso** (ZC-82, `OptionTabs` do `AccessModeField`): "Enviar convite por
+    e-mail" ou "Definir senha inicial" — com esta, **Senha inicial** e **Confirmar senha** (mín. 8, "As senhas não
+    conferem.") —, ativo, perfis e vínculos. `userCreateSchema` (o mesmo da API) recebe `acesso: "convite" | "senha"`;
+    ausente vale `senha` (o contrato de antes) e a senha só é exigida no modo `senha` (`accessFields` + `refineAccess`
+    de `src/features/auth/schemas.ts`).
   - `createAccountWithProfile` → `createProfileWithAccount` (`src/features/users/services/account-admin.ts`,
     porta ÚNICA de criação de conta): `_id` gerado antes e `authId = String(_id)`, `senhaHash` (bcryptjs),
     perfil com `telefone` e depois a atribuição (`setAssignment`). E-mail já cadastrado → 409 (um e-mail
     nunca recebe segundo acesso).
-  - O usuário criado entra com o próprio e-mail e a senha inicial (ou pelo Google). Sem convite nem
-    e-mail de boas-vindas: o admin entrega a senha. Auditoria `CRIAR` com o celular, cargos, vínculos e
-    `senhaInicial: true` (nunca a senha nem o hash).
+  - **Senha inicial**: o usuário entra com o próprio e-mail e a senha (ou pelo Google); o admin entrega a senha.
+    Auditoria `CRIAR` com o celular, cargos, vínculos e `senhaInicial: true` (nunca a senha nem o hash).
+  - **Convite por e-mail** (ZC-82, padrão quando disponível): a conta nasce **sem senha** e, depois da conta e da
+    auditoria (`CRIAR` com `convite: true`), sai o e-mail do módulo Autenticação com o link para a pessoa definir a
+    própria senha em `/accept-invite` (ver "Convite por e-mail" abaixo). Convite indisponível → 409
+    `INVITE_UNAVAILABLE` com o motivo, **antes** de criar a conta. Falha no envio (SMTP) não desfaz o cadastro: a
+    resposta traz `convite: { enviado: false, motivo }`, o toast avisa e a pessoa fica "Aguardando definir senha".
+    Usuário cadastrado inativo não recebe o convite (ative e reenvie).
 - **Celular na edição**: obrigatório também ao editar (o formulário usa o mesmo schema). A troca grava
   `users.telefone` (`saveUserPhone`, `services/user-phone-service.ts`) e entra na auditoria `ATUALIZAR`.
 - Filtros (`UserFilters` sobre o `ListFilters`, estado na URL): busca por nome/e-mail, Perfis,
@@ -348,7 +378,14 @@ npx tsx scripts/cadastrar-usuario.ts --email ana@empresa.com --perfil vendedor -
   Ninguém exclui a própria conta (409 `SELF_DELETE`) nem quem está acima na hierarquia (403
   `HIERARCHY`). Auditoria `EXCLUIR` com os dados anteriores (nome, e-mail, ativo, cargos, vínculos) +
   log estruturado.
-- **Resetar senha**: ainda não existe (fora do escopo da entrada com Auth.js; ver `docs/todo-auth.md`).
+- **Reenviar convite** (ZC-82): quem ainda não definiu a senha (`aguardandoSenha` no DTO: sem `senhaHash` e sem
+  `googleSub`) tem o selo **"Aguardando definir senha"** (`AwaitingPasswordBadge`) na coluna Status e a ação
+  **"Reenviar convite"** (`TableAction resend-invite`) na tabela e nos cards. `POST /api/users/{id}/invite`
+  (`users.edit`, hierarquia da edição → 403 `HIERARCHY`): conta inativa → 409 `USER_INACTIVE`; senha já definida ou
+  Google → 409 `PASSWORD_ALREADY_SET`; convite indisponível → 409 `INVITE_UNAVAILABLE`. Devolve `{ enviado, motivo }`
+  e o link anterior deixa de valer (regra da biblioteca). A tela lê a disponibilidade em
+  `GET /api/users/invite-availability` (`users.edit` ou `users.invite_batch`).
+- **Resetar senha** pela administração: não existe; a própria pessoa usa o "Esqueci minha senha" (ZC-78).
   Desativar continua bloqueando o acesso (a entrada mostra "Usuário sem acesso. Fale com o administrador.").
 - **Foto**: `GET /api/users` devolve `fotoUrl` (URL assinada do `fotoKey` do Meu perfil, vazia sem
   foto). A tabela mostra o `Avatar` do DS ao lado do nome (iniciais sem foto) e a edição abre a aba
@@ -366,8 +403,9 @@ npx tsx scripts/cadastrar-usuario.ts --email ana@empresa.com --perfil vendedor -
   na entrada e na saída (`dialogPanelMotion`; o diálogo fica montado 250 ms ao fechar). Ao
   cadastrar é passo a passo — o rodapé mostra "Definir Perfis" → "Vincular Empresas" →
   "Cadastrar", validando a etapa ao avançar; erro de validação leva à aba correspondente.
-  - Geral: status (switch), nome, e-mail, celular (`PhoneInput`, "Usado no WhatsApp"), Senha inicial e
-    Confirmar senha (só ao cadastrar), o aviso de acesso (entra com o e-mail e a senha inicial) e os
+  - Geral: status (switch), nome, e-mail, celular (`PhoneInput`, "Usado no WhatsApp"), o **Acesso** (só ao
+    cadastrar: convite por e-mail ou senha inicial, com o aviso de cada um; convite indisponível fica desabilitado,
+    com o motivo visível, e a escolha cai em senha), Senha inicial e Confirmar senha (só no modo senha) e os
     perfis marcados em leitura com atalho para a aba.
   - Perfis (`UserRoleSelect`): linhas com `PermissionCheckbox`, `RoleChip` (contagem de
     permissões), descrição e tooltip do motivo de bloqueio; "Permissões resultantes"
@@ -399,8 +437,18 @@ npx tsx scripts/cadastrar-usuario.ts --email ana@empresa.com --perfil vendedor -
 ## Cadastro em lote (`/administracao/usuarios/cadastrar-em-lote`)
 
 Cadastra uma lista de pessoas com **os mesmos acessos**. Cada pessoa segue a regra do cadastro
-individual (`createAccountWithProfile`: conta com uma **senha temporária** aleatória por pessoa, perfil
-com o celular e atribuição). Rotas
+individual (`createAccountWithProfile`: perfil com o celular e atribuição), com o **acesso** escolhido no passo
+Acessos (ZC-82, `acesso` em `batchCreateSchema`/`batchRetrySchema`, ausente = `senha`):
+
+- **Convite por e-mail** (padrão quando disponível): contas **sem senha**, auditoria `CRIAR` com `convite: true` e os
+  convites saem **em segundo plano** depois da resposta (`inviteAccountsInBackground`, tarefa solta do processo, 3
+  envios por vez; 200 envios não cabem nos 60 s de uma requisição). O resultado mostra "Convite por e-mail em envio
+  para N pessoa(s)"; quem não receber fica "Aguardando definir senha" na lista, com "Reenviar convite". Convite
+  indisponível → 409 `INVITE_UNAVAILABLE` na revisão e no envio, antes de criar qualquer conta. Se o processo cair no
+  meio dos envios, os que faltaram ficam aguardando (reenviar pela lista).
+- **Senha temporária**: uma senha aleatória por pessoa, exibida uma única vez no resultado.
+
+Rotas
 `/api/users/batch-create*`, código em `batch-create`/`BatchCreate*`, situação `cadastrar` para pessoa
 nova. A URL antiga `/administracao/usuarios/convidar-em-lote` redireciona para a nova
 (`redirects` do `next.config.ts`). A chave de permissão continua `users.invite_batch`, porque está

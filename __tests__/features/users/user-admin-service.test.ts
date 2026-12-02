@@ -39,6 +39,10 @@ const { mocks, lean, db, finds } = vi.hoisted(() => {
     setAssignment: vi.fn(),
   },
   userFind: vi.fn(),
+  // ZC-82: contas sem senha e sem Google (aguardando o convite) e o envio do convite.
+  pendingRows: vi.fn(async (_query: unknown) => [] as Array<{ _id: string }>),
+  inviteAvailability: vi.fn(async () => ({ disponivel: true, motivo: null as string | null })),
+  inviteAccount: vi.fn(async () => ({ enviado: true, motivo: null as string | null })),
   },
   }
 })
@@ -56,7 +60,7 @@ vi.mock('@/lib/db/models/User', () => {
   User.prototype.toObject = function () {
     return { ...this }
   }
-  Object.assign(User, { exists: mocks.exists, findById: lean(mocks.findById), findOneAndUpdate: lean(mocks.findOneAndUpdate), deleteOne: mocks.deleteOne, updateOne: mocks.updateOne, find: () => ({ sort: () => ({ lean: mocks.userFind }) }) })
+  Object.assign(User, { exists: mocks.exists, findById: lean(mocks.findById), findOneAndUpdate: lean(mocks.findOneAndUpdate), deleteOne: mocks.deleteOne, updateOne: mocks.updateOne, find: (query?: Record<string, unknown>) => (query && 'senhaHash' in query ? { select: () => ({ lean: () => mocks.pendingRows(query) }) } : { sort: () => ({ lean: mocks.userFind }) }) })
   return { User }
 })
 vi.mock('@/lib/db/models/Role', () => ({ Role: {} }))
@@ -67,9 +71,10 @@ vi.mock('@/lib/db/models/RoleHierarchy', () => ({ comPosicao: vi.fn() }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/lib/auth/access', () => ({ getRolesByIds: mocks.getRoles }))
 vi.mock('@/features/users/services/account-admin', () => mocks.account)
+vi.mock('@/features/auth/services/account-invites', () => ({ inviteAvailability: mocks.inviteAvailability, inviteAccount: mocks.inviteAccount }))
 vi.mock('@/lib/companies/logo', () => ({ getCompanyLogoUrl: async (key?: string) => (key ? `https://s3.test/${key}` : null) }))
 
-import { createUser, deleteUser, listUsers, updateUser } from '@/features/users/services/user-admin-service'
+import { createUser, deleteUser, listUsers, resendUserInvite, updateUser } from '@/features/users/services/user-admin-service'
 import { assertUsersFit, PlanLimitError } from '@/features/company-plan/services/plan-limits'
 import { buildAuthContext } from '@/lib/auth/context'
 import { makeRoleRow, makeUser, IDS } from '../../helpers/auth'
@@ -90,6 +95,9 @@ beforeEach(() => {
   mocks.branchCount.mockResolvedValue(1)
   mocks.getRoles.mockImplementation(async (ids: string[]) => ids.map((id) => roleRow(id.replace('role-', ''))))
   mocks.account.getAssignment.mockResolvedValue({ roles: [], extra: { empresas: [] } })
+  mocks.pendingRows.mockResolvedValue([])
+  mocks.inviteAvailability.mockResolvedValue({ disponivel: true, motivo: null })
+  mocks.inviteAccount.mockResolvedValue({ enviado: true, motivo: null })
   // A porta única de criação (conta + perfil + atribuição) tem teste próprio (account-admin.test.ts).
   mocks.account.createProfileWithAccount.mockImplementation(async (input: Record<string, unknown>, assignment: unknown) => {
     const row = { _id: TARGET, authId: 'auth_novo', telefone: '', ...input }
@@ -161,6 +169,64 @@ describe('cadastrar usuário', () => {
     await expect(createUser(novo(), admin)).rejects.toMatchObject({ status: 409, code: 'PLAN_LIMIT_REACHED' })
     expect(assertUsersFit).toHaveBeenCalledWith([IDS.companyA])
     expect(mocks.account.createProfileWithAccount).not.toHaveBeenCalled()
+  })
+
+  it('ZC-82, convite por e-mail: conta SEM senha, auditoria com `convite`, convite enviado em nome de quem cadastra', async () => {
+    const dto = await createUser(novo({ acesso: 'convite', senha: '', confirmarSenha: '' }), admin)
+    expect(mocks.account.createProfileWithAccount).toHaveBeenCalledWith(expect.objectContaining({ email: 'ana@x.com', senha: null }), expect.anything(), admin.authId)
+    const audit = mocks.recordAudit.mock.calls[0]![0] as { depois: Record<string, unknown> }
+    expect(audit.depois).toMatchObject({ convite: true })
+    expect(audit.depois).not.toHaveProperty('senhaInicial')
+    expect(mocks.inviteAccount).toHaveBeenCalledWith('auth_novo', expect.objectContaining({ userId: admin.userId }))
+    expect(dto).toMatchObject({ aguardandoSenha: true, convite: { enviado: true, motivo: null } })
+  })
+
+  it('ZC-82: senha inicial (padrão sem `acesso`) não envia convite e devolve `convite: null`', async () => {
+    const dto = await createUser(novo(), admin)
+    expect(mocks.inviteAccount).not.toHaveBeenCalled()
+    expect(dto).toMatchObject({ aguardandoSenha: false, convite: null })
+  })
+
+  it('ZC-82: convite indisponível → 409 INVITE_UNAVAILABLE com o motivo, sem criar a conta; falha no envio não desfaz o cadastro', async () => {
+    mocks.inviteAvailability.mockResolvedValueOnce({ disponivel: false, motivo: 'O convite por e-mail está desligado em Integrações › Autenticação.' })
+    await expect(createUser(novo({ acesso: 'convite', senha: '', confirmarSenha: '' }), admin)).rejects.toMatchObject({ status: 409, code: 'INVITE_UNAVAILABLE', message: 'O convite por e-mail está desligado em Integrações › Autenticação.' })
+    expect(mocks.account.createProfileWithAccount).not.toHaveBeenCalled()
+    mocks.inviteAccount.mockResolvedValueOnce({ enviado: false, motivo: 'SMTP recusou' })
+    const dto = await createUser(novo({ acesso: 'convite', senha: '', confirmarSenha: '' }), admin)
+    expect(mocks.account.createProfileWithAccount).toHaveBeenCalled()
+    expect(dto.convite).toEqual({ enviado: false, motivo: 'SMTP recusou' })
+  })
+})
+
+describe('reenviar convite (ZC-82)', () => {
+  const pendente = { _id: TARGET, authId: 'auth_alvo', nome: 'Ana', email: 'ana@x.com', ativo: true }
+
+  it('quem aguarda a senha recebe um convite novo; a lista marca "aguardando"', async () => {
+    mocks.findById.mockResolvedValue(pendente)
+    mocks.pendingRows.mockResolvedValue([{ _id: TARGET }])
+    await expect(resendUserInvite(TARGET, admin)).resolves.toEqual({ enviado: true, motivo: null })
+    expect(mocks.inviteAccount).toHaveBeenCalledWith('auth_alvo', expect.objectContaining({ userId: admin.userId }))
+    mocks.userFind.mockResolvedValue([pendente])
+    mocks.account.listAssignments.mockResolvedValue(new Map())
+    expect((await listUsers(admin))[0]).toMatchObject({ id: TARGET, aguardandoSenha: true })
+  })
+
+  it('senha definida (ou Google) → 409 PASSWORD_ALREADY_SET; inativo → 409 USER_INACTIVE; inexistente → 404; nada é enviado', async () => {
+    mocks.findById.mockResolvedValue(pendente)
+    await expect(resendUserInvite(TARGET, admin)).rejects.toMatchObject({ status: 409, code: 'PASSWORD_ALREADY_SET' })
+    mocks.findById.mockResolvedValue({ ...pendente, ativo: false })
+    await expect(resendUserInvite(TARGET, admin)).rejects.toMatchObject({ status: 409, code: 'USER_INACTIVE' })
+    mocks.findById.mockResolvedValue(null)
+    await expect(resendUserInvite(TARGET, admin)).rejects.toMatchObject({ status: 404 })
+    expect(mocks.inviteAccount).not.toHaveBeenCalled()
+  })
+
+  it('usuário acima na hierarquia → 403 HIERARCHY', async () => {
+    mocks.findById.mockResolvedValue(pendente)
+    mocks.pendingRows.mockResolvedValue([{ _id: TARGET }])
+    mocks.account.getAssignment.mockResolvedValue({ roles: ['role-admin'], extra: { empresas: [] } })
+    await expect(resendUserInvite(TARGET, gerente)).rejects.toMatchObject({ status: 403, code: 'HIERARCHY' })
+    expect(mocks.inviteAccount).not.toHaveBeenCalled()
   })
 })
 

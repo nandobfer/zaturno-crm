@@ -54,6 +54,9 @@ export const PUBLIC_ROUTES_OUTSIDE_SPEC = [
     // "Esqueci minha senha" (ZC-78): página do link e rotas do módulo Autenticação, autenticadas pelo próprio link.
     "/reset-password",
     "/api/integrations/auth/password-reset/(request|verify|confirm)",
+    // Convite por e-mail (ZC-82): página do link e rotas do módulo Autenticação, autenticadas pelo próprio link.
+    "/accept-invite",
+    "/api/integrations/auth/invite/(verify|accept)",
     "/api/auth/(.*)",
     "/api/platform-theme/(.*)",
     "/api/routines/(.*)",

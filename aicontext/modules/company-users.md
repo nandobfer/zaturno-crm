@@ -74,8 +74,21 @@ Serviço `src/features/company-users/services/company-user-service.ts`; schemas 
    - **já vinculado** → aviso e "Editar vínculo";
    - **acima na hierarquia** → aviso, sem ação (o servidor também responde 403 `HIERARCHY`);
    - **não existe** → cadastro com o e-mail preenchido e travado ("Trocar e-mail" volta ao passo 1): nome, celular,
-     senha inicial e confirmação, perfis e filiais. `POST /api/{slug}/users` cria a conta pela porta única
-     `createProfileWithAccount`, já vinculada **só a esta empresa** e **sem perfil global** (409 `EMAIL_TAKEN`).
+     o **acesso** (ZC-82: "Enviar convite por e-mail", padrão quando disponível, ou "Definir senha inicial" com senha
+     e confirmação), perfis e filiais. `POST /api/{slug}/users` cria a conta pela porta única
+     `createProfileWithAccount`, já vinculada **só a esta empresa** e **sem perfil global** (409 `EMAIL_TAKEN`). No
+     convite, a conta nasce sem senha, a auditoria leva `convite: true` e o e-mail sai depois da conta (falha no envio
+     devolve `convite: { enviado: false, motivo }` sem desfazer o cadastro); convite indisponível → 409
+     `INVITE_UNAVAILABLE` antes de criar. `GET /api/{slug}/users/options` traz `convite: { disponivel, motivo }`.
+
+### Reenviar convite (ZC-82)
+
+- Quem foi cadastrado por convite e ainda não definiu a senha aparece com o selo **"Aguardando definir senha"**
+  (`aguardandoSenha` no DTO) e a ação **"Reenviar convite"**.
+- `POST /api/{slug}/users/{id}/invite` (`company.users.edit`): empresa pelo slug (404 genérica), usuário sem vínculo
+  com esta empresa → 404, acima na hierarquia → 403 `HIERARCHY`, o próprio → 409 `SELF_INVITE`, inativo → 409
+  `USER_INACTIVE`, senha já definida ou Google → 409 `PASSWORD_ALREADY_SET`, convite indisponível → 409
+  `INVITE_UNAVAILABLE`. Devolve `{ enviado, motivo }`; o envio é auditado pelo módulo Autenticação (`ENVIAR_CONVITE`).
 
 ### Editar vínculo e remover vínculo
 

@@ -18,6 +18,8 @@ vi.mock('@/features/users/hooks/useUsersAdmin', () => ({
     data: [{ id: 'cccccccccccccccccccccccc', nome: 'Vendedor', cor: 'azul', descricao: null, permissoes: [], escopos: [], bloqueado: false, motivo: null }],
     isLoading: false,
   }),
+  // ZC-82: sem convite disponível, o lote segue com a senha temporária (como antes).
+  useInviteAvailability: () => ({ data: { disponivel: false, motivo: 'Convite desligado' }, isError: false }),
 }))
 vi.mock('@/features/users/hooks/usePermissions', () => ({ usePermissions: () => ({ isAdministrator: true }) }))
 vi.mock('@/features/companies/hooks/useCompanies', () => ({

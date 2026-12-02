@@ -17,7 +17,8 @@ import {
     type BatchCreateRow,
     type BatchCreateStatus,
 } from "../utils/batch-create-parser"
-import { createAccountWithProfile, resolveRoles, snapshot, validateCompanyLinks } from "./user-admin-service"
+import { assertInviteAvailable, createAccountWithProfile, inviterOf, resolveRoles, snapshot, validateCompanyLinks } from "./user-admin-service"
+import { inviteAccountsInBackground } from "@/features/auth/services/account-invites"
 
 /**
  * Cadastro em lote (#246, criação direta desde o #297): os mesmos acessos (perfis +
@@ -29,6 +30,9 @@ import { createAccountWithProfile, resolveRoles, snapshot, validateCompanyLinks 
  * - Cada pessoa segue a regra do cadastro individual (`createAccountWithProfile`): conta, perfil e
  *   atribuição, com uma SENHA TEMPORÁRIA aleatória por pessoa. A senha volta só nesta resposta (exibida
  *   uma única vez ao administrador): não é guardada em texto puro, auditada, registrada no log nem enviada.
+ * - ZC-82, acesso `convite`: as contas nascem SEM senha e os convites por e-mail saem em segundo plano, depois da
+ *   resposta (200 envios não cabem numa requisição), poucos por vez. Quem não recebeu fica "Aguardando definir
+ *   senha" na lista, com "Reenviar convite". Convite indisponível → 409 antes de criar qualquer conta.
  */
 
 /** Pessoas cadastradas ao mesmo tempo. */
@@ -54,10 +58,13 @@ export interface BatchFailureDto {
     motivo: string
 }
 
-/** Usuário criado no lote, com a senha temporária (só nesta resposta). */
+/** Usuário criado no lote, com a senha temporária (só nesta resposta) ou o convite em envio (ZC-82). */
 export interface BatchCreatedDto {
     email: string
-    senhaTemporaria: string
+    /** `null` no acesso por convite. */
+    senhaTemporaria: string | null
+    /** Convite por e-mail em envio (segundo plano). */
+    convite: boolean
 }
 
 export interface BatchCreateResult {
@@ -78,8 +85,9 @@ export interface BatchRetryDto extends BatchCreateResult {
 
 const ALREADY_REGISTERED = "Já cadastrado no CRM. Edite pela ficha do usuário"
 
-async function validateAccess(input: Pick<BatchCreateInput, "cargos" | "empresas">, caller: AuthContext) {
+async function validateAccess(input: Pick<BatchCreateInput, "cargos" | "empresas" | "acesso">, caller: AuthContext) {
     await validateCompanyLinks(input.empresas)
+    await assertInviteAvailable(input.acesso)
     const cargos = (await resolveRoles(caller, input.cargos, [])) ?? []
     if (cargos.length === 0) throw new DomainError(400, "Escolha ao menos um perfil", "NO_ROLES")
     return { cargos, locais: companyLinksOf(buildCrmAssignment([], input.empresas)) }
@@ -137,18 +145,19 @@ interface Person {
 /** Cadastra cada pessoa como no cadastro individual. Não lança por pessoa: a recusa volta em `falhos` (com o motivo). */
 async function createPeople(
     people: readonly Person[],
-    access: { cargos: string[]; locais: CompanyLink[] },
+    access: { cargos: string[]; locais: CompanyLink[]; convite: boolean },
     caller: AuthContext,
     lote: string,
 ): Promise<BatchCreateResult & { ignorados: BatchIgnoredDto[] }> {
     const result: BatchCreateResult & { ignorados: BatchIgnoredDto[] } = { criados: [], falhos: [], ignorados: [] }
+    const convidados: string[] = []
     const assignment = buildCrmAssignment(access.cargos, access.locais)
     const fail = (person: Person, motivo: string) => {
         result.falhos.push({ nome: person.nome, email: person.email, telefone: person.telefone, motivo })
     }
 
     await runLimited(people, BATCH_CONCURRENCY, async (person) => {
-        const senhaTemporaria = generateTemporaryPassword()
+        const senhaTemporaria = access.convite ? null : generateTemporaryPassword()
         const input = { nome: person.nome, email: person.email, telefone: person.telefone, ativo: true, senha: senhaTemporaria }
         const audit = (entidadeId: string) =>
             recordAudit({
@@ -157,11 +166,12 @@ async function createPeople(
                 entidade: "Usuario",
                 entidadeId,
                 acao: "CRIAR",
-                depois: { ...snapshot({ nome: person.nome, ativo: true, telefone: person.telefone }, access.cargos, access.locais), email: person.email, lote, senhaTemporaria: true },
+                depois: { ...snapshot({ nome: person.nome, ativo: true, telefone: person.telefone }, access.cargos, access.locais), email: person.email, lote, ...(access.convite ? { convite: true } : { senhaTemporaria: true }) },
             })
         try {
             const row = await createAccountWithProfile(input, assignment, caller)
-            result.criados.push({ email: person.email, senhaTemporaria })
+            result.criados.push({ email: person.email, senhaTemporaria, convite: access.convite })
+            if (access.convite) convidados.push(row.authId)
             await audit(String(row._id))
         } catch (error) {
             if (isDuplicateKey(error)) {
@@ -172,13 +182,15 @@ async function createPeople(
             fail(person, error instanceof DomainError ? error.message : "Não foi possível cadastrar.")
         }
     })
+    // Convites depois das contas e da auditoria, sem segurar a resposta.
+    if (convidados.length > 0) void inviteAccountsInBackground(convidados, inviterOf(caller))
     return result
 }
 
 /** Cadastra de verdade, depois de classificar a lista de novo. */
 export async function createBatch(input: BatchCreateInput, caller: AuthContext): Promise<BatchResultDto> {
     await dbConnect()
-    const access = await validateAccess(input, caller)
+    const access = { ...(await validateAccess(input, caller)), convite: input.acesso === "convite" }
     const rows = await classify(input.texto)
     const lote = randomUUID()
 
@@ -207,7 +219,7 @@ export async function createBatch(input: BatchCreateInput, caller: AuthContext):
  */
 export async function retryBatch(input: BatchRetryInput, caller: AuthContext): Promise<BatchRetryDto> {
     await dbConnect()
-    const access = await validateAccess(input, caller)
+    const access = { ...(await validateAccess(input, caller)), convite: input.acesso === "convite" }
     const emails = input.pessoas.map((person) => person.email)
     const cadastrados = (await User.find({ email: { $in: emails } }).select("email").lean()) as unknown as { email: string }[]
     const naBase = new Set(cadastrados.map((user) => user.email))

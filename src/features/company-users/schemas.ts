@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { PASSWORD_MISMATCH_ISSUE, passwordFields, passwordsMatch } from "@/features/auth/schemas"
+import { accessFields, refineAccess } from "@/features/auth/schemas"
 import { userInputSchema } from "@/features/users/schemas"
 
 /** Schemas da tela Usuários da empresa (ZC-17) — os MESMOS na API e nos formulários. */
@@ -24,11 +24,14 @@ export type CompanyUserLinkInput = z.infer<typeof companyUserLinkSchema>
 export const companyUserLinkUpdateSchema = z.object(companyUserLinkFields)
 export type CompanyUserLinkUpdate = z.infer<typeof companyUserLinkUpdateSchema>
 
-/** Cadastrar quem ainda não tem conta: dados, senha inicial e o vínculo com esta empresa. */
+/**
+ * Cadastrar quem ainda não tem conta: dados, o acesso (ZC-82: convite por e-mail ou senha inicial) e o vínculo com
+ * esta empresa.
+ */
 export const companyUserCreateSchema = userInputSchema
     .pick({ nome: true, email: true, telefone: true })
     .extend(companyUserLinkFields)
-    .extend(passwordFields)
-    .refine(passwordsMatch, PASSWORD_MISMATCH_ISSUE)
+    .extend(accessFields)
+    .superRefine(refineAccess)
 export type CompanyUserCreateInput = z.infer<typeof companyUserCreateSchema>
 export type CompanyUserCreateValues = z.input<typeof companyUserCreateSchema>

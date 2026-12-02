@@ -12,7 +12,14 @@ const { mocks, profiles, ROLE } = vi.hoisted(() => {
     mocks: {
       findOne: vi.fn((q: { email: string }) => lean(() => byEmail(q))),
       findById: vi.fn((id: string) => lean(() => profiles.get(id) ?? null)),
-      find: vi.fn((q: { authId: { $in: string[] } }) => lean(() => [...profiles.values()].filter((p) => q.authId.$in.includes(p.authId as string)))),
+      // Lista (por `authId`) e contas que aguardam a senha do convite (ZC-82: sem `senhaHash` e sem `googleSub`).
+      find: vi.fn((q: { authId?: { $in: string[] }; _id?: { $in: string[] } }) =>
+        lean(() =>
+          [...profiles.values()].filter((p) =>
+            q.authId ? q.authId.$in.includes(p.authId as string) : !p.senhaHash && !p.googleSub && (!q._id || q._id.$in.map(String).includes(String(p._id))),
+          ),
+        ),
+      ),
       assignments: new Map<string, { roles: string[]; extra: { empresas: Record<string, unknown>[] } }>(),
       setAssignment: vi.fn(),
       createProfileWithAccount: vi.fn(),
@@ -25,6 +32,8 @@ const { mocks, profiles, ROLE } = vi.hoisted(() => {
       // ZC-26: perfis que a empresa pode dar (os dela + o do dono).
       companyRoleOptionIds: vi.fn(async () => new Set<string>([ROLE.diretoria, ROLE.supervisor, ROLE.vendedor])),
       listCompanyRoleOptions: vi.fn(async () => [] as unknown[]),
+      inviteAvailability: vi.fn(async () => ({ disponivel: true, motivo: null as string | null })),
+      inviteAccount: vi.fn(async () => ({ enviado: true, motivo: null as string | null })),
     },
   }
 })
@@ -54,6 +63,8 @@ vi.mock('@/features/company-roles/services/company-role-service', () => ({
   companyRoleOptionIds: mocks.companyRoleOptionIds,
   listCompanyRoleOptions: mocks.listCompanyRoleOptions,
 }))
+// ZC-82: o envio do convite é do módulo Autenticação (testado na lib); aqui só a disponibilidade e o resultado.
+vi.mock('@/features/auth/services/account-invites', () => ({ inviteAvailability: mocks.inviteAvailability, inviteAccount: mocks.inviteAccount }))
 vi.mock('@/features/users/services/user-admin-service', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/users/services/user-admin-service')>()),
   validateCompanyLinks: mocks.validateLinks,
@@ -62,6 +73,7 @@ vi.mock('@/features/users/services/user-admin-service', async (importOriginal) =
 import {
   companyUserOptions,
   createCompanyUser,
+  resendCompanyUserInvite,
   linkExistingUser,
   listCompanyUsers,
   lookupCompanyUser,
@@ -90,6 +102,8 @@ beforeEach(() => {
   mocks.assignments.clear()
   mocks.createProfileWithAccount.mockImplementation(async (input: Record<string, unknown>) => ({ _id: OTHER, authId: OTHER, ativo: true, ...input }))
   mocks.assertUsersFit.mockResolvedValue(undefined)
+  mocks.inviteAvailability.mockResolvedValue({ disponivel: true, motivo: null })
+  mocks.inviteAccount.mockResolvedValue({ enviado: true, motivo: null })
 })
 
 describe('limite de usuários do plano (ZC-23, R1)', () => {
@@ -207,6 +221,65 @@ describe('cadastrar quem não tem conta', () => {
   it('e-mail já usado → 409 EMAIL_TAKEN', async () => {
     seedAna()
     await expect(createCompanyUser(ctx, { ...nova, email: 'ana@x.com' })).rejects.toMatchObject({ status: 409, code: 'EMAIL_TAKEN' })
+  })
+
+  it('ZC-82, convite por e-mail: conta SEM senha, auditoria com `convite` (sem senha nem token) e o convite enviado por quem cadastra', async () => {
+    const dto = await createCompanyUser(ctx, { ...nova, acesso: 'convite', senha: '', confirmarSenha: '' })
+    expect(mocks.createProfileWithAccount).toHaveBeenCalledWith(expect.objectContaining({ email: 'bia@x.com', senha: null }), expect.anything(), ctx.auth.authId)
+    const audit = mocks.recordAudit.mock.calls[0]![0]
+    expect(audit.depois).toMatchObject({ origem: 'empresa', convite: true })
+    expect(audit.depois).not.toHaveProperty('senhaInicial')
+    expect(mocks.inviteAccount).toHaveBeenCalledWith(OTHER, expect.objectContaining({ userId: ctx.auth.userId }))
+    expect(dto).toMatchObject({ aguardandoSenha: true, convite: { enviado: true, motivo: null } })
+  })
+
+  it('ZC-82: convite que não saiu (SMTP) não desfaz o cadastro — volta o motivo para reenviar', async () => {
+    mocks.inviteAccount.mockResolvedValueOnce({ enviado: false, motivo: 'O servidor de e-mail (SMTP) recusou.' })
+    const dto = await createCompanyUser(ctx, { ...nova, acesso: 'convite', senha: '', confirmarSenha: '' })
+    expect(mocks.createProfileWithAccount).toHaveBeenCalled()
+    expect(dto.convite).toEqual({ enviado: false, motivo: 'O servidor de e-mail (SMTP) recusou.' })
+  })
+
+  it('ZC-82: convite indisponível → 409 INVITE_UNAVAILABLE com o motivo, ANTES de criar a conta', async () => {
+    mocks.inviteAvailability.mockResolvedValueOnce({ disponivel: false, motivo: 'A integração SMTP não tem host configurado.' })
+    await expect(createCompanyUser(ctx, { ...nova, acesso: 'convite', senha: '', confirmarSenha: '' })).rejects.toMatchObject({ status: 409, code: 'INVITE_UNAVAILABLE', message: 'A integração SMTP não tem host configurado.' })
+    expect(mocks.createProfileWithAccount).not.toHaveBeenCalled()
+    expect(mocks.inviteAccount).not.toHaveBeenCalled()
+  })
+
+  it('ZC-82: as opções do cadastro trazem a disponibilidade do convite', async () => {
+    mocks.inviteAvailability.mockResolvedValueOnce({ disponivel: false, motivo: 'desligado' })
+    expect((await companyUserOptions(ctx)).convite).toEqual({ disponivel: false, motivo: 'desligado' })
+  })
+})
+
+describe('reenviar convite (ZC-82)', () => {
+  const vinculada = { roles: [], extra: { empresas: [{ companyId: IDS.companyA, filiais: [], regionais: [], cargos: [ROLE.vendedor] }] } }
+
+  it('quem aguarda a senha recebe um convite novo; a lista marca "aguardando"', async () => {
+    seedAna(vinculada)
+    expect((await listCompanyUsers(ctx))[0]).toMatchObject({ id: ANA, aguardandoSenha: true })
+    await expect(resendCompanyUserInvite(ctx, ANA)).resolves.toEqual({ enviado: true, motivo: null })
+    expect(mocks.inviteAccount).toHaveBeenCalledWith('auth-ana', expect.objectContaining({ userId: ctx.auth.userId }))
+  })
+
+  it('senha já definida (ou Google) → 409 PASSWORD_ALREADY_SET; inativo → 409 USER_INACTIVE; nada é enviado', async () => {
+    seedAna(vinculada)
+    profiles.set(ANA, { ...profiles.get(ANA)!, senhaHash: 'hash' })
+    expect((await listCompanyUsers(ctx))[0]!.aguardandoSenha).toBe(false)
+    await expect(resendCompanyUserInvite(ctx, ANA)).rejects.toMatchObject({ status: 409, code: 'PASSWORD_ALREADY_SET' })
+    profiles.set(ANA, { ...profiles.get(ANA)!, senhaHash: null, ativo: false })
+    await expect(resendCompanyUserInvite(ctx, ANA)).rejects.toMatchObject({ status: 409, code: 'USER_INACTIVE' })
+    expect(mocks.inviteAccount).not.toHaveBeenCalled()
+  })
+
+  it('usuário de outra empresa → 404; acima na hierarquia → 403; o próprio → 409', async () => {
+    seedAna({ roles: [], extra: { empresas: [{ companyId: IDS.companyB, filiais: [], regionais: [] }] } })
+    await expect(resendCompanyUserInvite(ctx, ANA)).rejects.toMatchObject({ status: 404 })
+    seedAna({ roles: [], extra: { empresas: [{ companyId: IDS.companyA, filiais: [], regionais: [], cargos: [ROLE.diretoria] }] } })
+    await expect(resendCompanyUserInvite(ctx, ANA)).rejects.toMatchObject({ status: 403, code: 'HIERARCHY' })
+    await expect(resendCompanyUserInvite(ctx, IDS.user)).rejects.toMatchObject({ status: 409, code: 'SELF_INVITE' })
+    expect(mocks.inviteAccount).not.toHaveBeenCalled()
   })
 })
 

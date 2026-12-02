@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { useForm } from "react-hook-form"
+import { useForm, type Resolver } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { AnimatePresence, motion } from "framer-motion"
 import { ConfirmDialog } from "@/components/zaturno/confirm-dialog"
@@ -18,7 +18,8 @@ import { BatchListStep } from "./BatchListStep"
 import { BatchResultPanel } from "./BatchResultPanel"
 import { BatchReviewTable } from "./BatchReviewTable"
 
-const EMPTY: BatchCreateInput = { texto: "", cargos: [], empresas: [] }
+// ZC-82: convite por e-mail por padrão; sem convite disponível, o campo do acesso cai em senha temporária.
+const EMPTY: BatchCreateInput = { texto: "", cargos: [], empresas: [], acesso: "convite" }
 
 /**
  * Cadastro em lote (#246, criação direta #297): acessos → lista → revisão no servidor → cadastrar →
@@ -26,7 +27,7 @@ const EMPTY: BatchCreateInput = { texto: "", cargos: [], empresas: [] }
  * lista seria gravar o que ninguém conferiu (e o servidor classifica de novo no envio).
  */
 export function BatchCreateView() {
-    const form = useForm<BatchCreateInput>({ resolver: zodResolver(batchCreateSchema), defaultValues: EMPTY, mode: "onChange" })
+    const form = useForm<BatchCreateInput>({ resolver: zodResolver(batchCreateSchema) as unknown as Resolver<BatchCreateInput>, defaultValues: EMPTY, mode: "onChange" })
     const review = useReviewBatch()
     const create = useCreateBatch()
     const [revisao, setRevisao] = useState<BatchReviewDto | null>(null)
@@ -127,7 +128,11 @@ export function BatchCreateView() {
                 onOpenChange={setConfirming}
                 appearance="primary"
                 title={`Cadastrar ${aGravar} pessoa(s)?`}
-                description="Todos ficam com os perfis e empresas escolhidos. O login no CRM (senha e e-mail de boas-vindas) está em desenvolvimento."
+                description={
+                    form.getValues("acesso") === "convite"
+                        ? "Todos ficam com os perfis e empresas escolhidos e recebem por e-mail o convite para definir a própria senha."
+                        : "Todos ficam com os perfis e empresas escolhidos. As senhas temporárias aparecem uma única vez no resultado."
+                }
                 confirmLabel={`Cadastrar ${aGravar}`}
                 onConfirm={cadastrar}
             />

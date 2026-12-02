@@ -16,12 +16,13 @@ import { tabMotionProps } from "@/features/cadastros/motion/tab-motion"
 import { useCompanies } from "@/features/companies/hooks/useCompanies"
 import { userCreateSchema, userInputSchema, type UserFormValues } from "../schemas"
 import type { AdminUserDto } from "../services/user-admin-service"
-import { useAssignableRoles, useSaveUser } from "../hooks/useUsersAdmin"
+import { useAssignableRoles, useInviteAvailability, useSaveUser } from "../hooks/useUsersAdmin"
 import { UserCompanyLinks } from "./UserCompanyLinks"
 import { UserGeneralTab } from "./UserGeneralTab"
 import { UserRoleSelect } from "./UserRoleSelect"
 import { grantsAllCompanies } from "../utils/company-access"
 import { AllCompaniesNote } from "./AllCompaniesNote"
+import { INVITE_CHECK_FAILED } from "./AccessModeField"
 
 interface UserFormDialogProps {
     open: boolean
@@ -32,10 +33,11 @@ interface UserFormDialogProps {
 
 type Tab = "geral" | "perfis" | "empresas"
 
-const empty: UserFormValues = { nome: "", email: "", telefone: "", ativo: true, cargos: [], empresas: [], senha: "", confirmarSenha: "" }
+// ZC-82: convite por e-mail por padrão; sem convite disponível, o campo do acesso cai em senha inicial.
+const empty: UserFormValues = { nome: "", email: "", telefone: "", ativo: true, cargos: [], empresas: [], acesso: "convite", senha: "", confirmarSenha: "" }
 
 /** Campos validados ao avançar de cada etapa do passo a passo de criação. */
-const CAMPOS_POR_ETAPA: Partial<Record<Tab, (keyof UserFormValues)[]>> = { geral: ["nome", "email", "telefone", "senha", "confirmarSenha"], perfis: ["cargos"] }
+const CAMPOS_POR_ETAPA: Partial<Record<Tab, (keyof UserFormValues)[]>> = { geral: ["nome", "email", "telefone", "acesso", "senha", "confirmarSenha"], perfis: ["cargos"] }
 const ROTULO_PROXIMA_ETAPA: Record<Exclude<Tab, "geral">, string> = { perfis: "Definir Perfis", empresas: "Vincular Empresas" }
 const ETAPAS_CRIACAO: Tab[] = ["geral", "perfis", "empresas"]
 /** Contorno de erro de um grupo sem controle nativo (perfis, empresas), na cor de erro do DS. */
@@ -63,7 +65,7 @@ export function UserFormDialog({ open, user, isSelf, onOpenChange }: UserFormDia
         setLastOpen(open)
         if (open) setActiveTab("geral")
     }
-    // Cadastrar exige a senha inicial (mesmo schema da API); editar não mexe na senha.
+    // Cadastrar exige o acesso (convite ou senha inicial, mesmo schema da API); editar não mexe na senha.
     const isEditRef = useRef(user !== null)
     isEditRef.current = user !== null
     const resolver = useMemo<Resolver<UserFormValues>>(() => {
@@ -73,6 +75,7 @@ export function UserFormDialog({ open, user, isSelf, onOpenChange }: UserFormDia
     }, [])
     const form = useForm<UserFormValues>({ resolver, defaultValues: empty, mode: "onChange" })
     const roles = useAssignableRoles(open)
+    const invite = useInviteAvailability(open && user === null)
     const companies = useCompanies()
     const save = useSaveUser(user?.id ?? null)
     const isEditMode = user !== null
@@ -84,7 +87,7 @@ export function UserFormDialog({ open, user, isSelf, onOpenChange }: UserFormDia
         if (open)
             form.reset(
                 user
-                    ? { nome: user.nome, email: user.email, telefone: maskPhoneBR(user.telefone, true), ativo: user.ativo, cargos: user.cargos.map((c) => c.id), empresas: user.empresas, senha: "", confirmarSenha: "" }
+                    ? { nome: user.nome, email: user.email, telefone: maskPhoneBR(user.telefone, true), ativo: user.ativo, cargos: user.cargos.map((c) => c.id), empresas: user.empresas, acesso: "senha", senha: "", confirmarSenha: "" }
                     : empty,
             )
     }, [open, user, form])
@@ -115,7 +118,11 @@ export function UserFormDialog({ open, user, isSelf, onOpenChange }: UserFormDia
     }
 
     const submit = form.handleSubmit(async (data) => {
-        const payload = user ? { nome: data.nome, telefone: data.telefone, ativo: data.ativo, empresas: data.empresas, ...(isSelf ? {} : { cargos: data.cargos }) } : data
+        const payload = user
+            ? { nome: data.nome, telefone: data.telefone, ativo: data.ativo, empresas: data.empresas, ...(isSelf ? {} : { cargos: data.cargos }) }
+            : data.acesso === "convite"
+              ? { ...data, senha: "", confirmarSenha: "" }
+              : data
         const saved = await save.mutateAsync(payload).catch(() => null)
         if (saved) onOpenChange(false)
     })
@@ -148,6 +155,7 @@ export function UserFormDialog({ open, user, isSelf, onOpenChange }: UserFormDia
                                             user={user}
                                             isEditMode={isEditMode}
                                             isSelf={isSelf}
+                                            inviteAvailability={invite.isError ? INVITE_CHECK_FAILED : invite.data}
                                         />
                                     </motion.div>
                                 </TabsPanel>

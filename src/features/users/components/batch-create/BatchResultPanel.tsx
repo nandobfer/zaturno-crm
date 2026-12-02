@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { CheckCircle2, RotateCcw } from "lucide-react"
+import { CheckCircle2, MailCheck, RotateCcw } from "lucide-react"
 import { Alert } from "@/components/zaturno/alert"
 import { Button } from "@/components/zaturno/button"
 import { Card } from "@/components/zaturno/card"
@@ -42,10 +42,11 @@ export function BatchResultPanel({ result, input, onRestart }: BatchResultPanelP
     const [falhos, setFalhos] = useState(result.falhos)
     const [jaCadastrados, setJaCadastrados] = useState(0)
     const motivos = [...new Set(falhos.map((item) => item.motivo))]
+    const convidados = criados.filter((item) => item.convite).length
 
     const tentarDeNovo = async () => {
         const pessoas = falhos.map(({ nome, email, telefone }) => ({ nome, email, telefone }))
-        const res = await retry.mutateAsync({ pessoas, cargos: input.cargos, empresas: input.empresas }).catch(() => null)
+        const res = await retry.mutateAsync({ pessoas, cargos: input.cargos, empresas: input.empresas, acesso: input.acesso }).catch(() => null)
         if (!res) return
         setCriados((atuais) => [...atuais, ...res.criados])
         setFalhos(res.falhos)
@@ -63,6 +64,18 @@ export function BatchResultPanel({ result, input, onRestart }: BatchResultPanelP
                         <strong>{criados.length}</strong> usuário(s) cadastrado(s).
                     </span>
                 </p>
+
+                {convidados > 0 && (
+                    <Alert appearance="information" title={`Convite por e-mail em envio para ${convidados} pessoa(s)`}>
+                        <p className="flex items-start gap-2" data-testid="lote-convites">
+                            <MailCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span>
+                                Os e-mails saem em segundo plano, com o link para cada pessoa definir a própria senha. Quem não receber aparece como “Aguardando definir senha” na lista de
+                                usuários, com “Reenviar convite”.
+                            </span>
+                        </p>
+                    </Alert>
+                )}
 
                 <BatchPasswordsList criados={criados} />
 

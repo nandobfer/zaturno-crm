@@ -3,13 +3,12 @@
 import { AnimatePresence, motion } from "framer-motion"
 import { Avatar } from "@/components/zaturno/avatar"
 import { listContainer, tableRow } from "@/components/motion/presets"
-import { StatusPill } from "@/features/cadastros/components/StatusPill"
-import { UserActions, UserCompanies, UserRoles, type UserListViewProps } from "./user-row-parts"
+import { UserActions, UserCompanies, UserRoles, UserStatus, type UserListViewProps } from "./user-row-parts"
 
 const TH = "text-left p-3 font-medium text-xs uppercase tracking-wider text-muted-foreground"
 
 /** Lista de usuários em tabela (a partir de 768 px). */
-export function UserTable({ users, companyName, canEdit, userId, onEdit, onDelete }: UserListViewProps) {
+export function UserTable({ users, companyName, canEdit, userId, onEdit, onDelete, onResendInvite, resendingId }: UserListViewProps) {
     return (
         <div className="overflow-x-auto">
             <table className="w-full">
@@ -18,7 +17,7 @@ export function UserTable({ users, companyName, canEdit, userId, onEdit, onDelet
                         <th className={TH}>Usuário</th>
                         <th className={TH}>Perfis</th>
                         <th className={TH}>Empresas</th>
-                        <th className={`${TH} w-28`}>Status</th>
+                        <th className={`${TH} w-40`}>Status</th>
                         {canEdit && <th className={`${TH} w-36 text-right`}>Ações</th>}
                     </tr>
                 </thead>
@@ -42,11 +41,11 @@ export function UserTable({ users, companyName, canEdit, userId, onEdit, onDelet
                                     <UserCompanies user={user} companyName={companyName} />
                                 </td>
                                 <td className="p-3">
-                                    <StatusPill active={user.ativo} />
+                                    <UserStatus user={user} />
                                 </td>
                                 {canEdit && (
                                     <td className="p-3 text-right">
-                                        <UserActions user={user} userId={userId} onEdit={onEdit} onDelete={onDelete} />
+                                        <UserActions user={user} userId={userId} onEdit={onEdit} onDelete={onDelete} onResendInvite={onResendInvite} resendingId={resendingId} />
                                     </td>
                                 )}
                             </motion.tr>

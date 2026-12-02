@@ -181,14 +181,25 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   sem isso as telas caem no polling. Teste de conexão, health check e debug usam o mesmo cliente
   do servidor (a etapa do teste informa o cluster ou a URL usada).
 
-### Autenticação (métodos de entrada, Google, sessão e "Esqueci minha senha")
+### Autenticação (métodos de entrada, Google, sessão, "Esqueci minha senha", convite e confirmação de cadastro)
 
 - **Abas no caminho (ZC-78, módulo `/auth` da biblioteca `v0.10.0`)**: **Geral** (`/administracao/integracoes/auth/geral`:
   "Provedores de entrada" com um **interruptor** por provedor, no lugar dos selos "Ativo"/"Inativo", e o card
   **Sessão**), **Google** (`.../google`: Client ID, Client secret e o redirecionamento autorizado
-  `<origem>/api/auth/callback/google` com copiar) e **Esqueci minha senha** (`.../recuperacao`). Um rascunho só, salvo
-  pelo rodapé da aba; trocar de aba com alterações pede descarte. As chaves dos campos não mudaram (o que já estava
-  salvo continua valendo). Destaques dos guias: `auth.provedores`, `auth.sessao`, `auth.google`, `auth.recuperacao`.
+  `<origem>/api/auth/callback/google` com copiar), **Esqueci minha senha** (`.../recuperacao`) e, desde a lib `v0.22.0`
+  (ZC-82), **Convite por e-mail** (`.../convite`) e **Confirmação de cadastro** (`.../confirmacao`) — as cinco abas
+  são fixas na lib (`AUTH_TABS`). Um rascunho só, salvo pelo rodapé da aba; trocar de aba com alterações pede
+  descarte. As chaves dos campos não mudaram (o que já estava salvo continua valendo). Destaques dos guias:
+  `auth.provedores`, `auth.sessao`, `auth.google`, `auth.recuperacao`, `auth.convite`, `auth.confirmacao`.
+- **Convite por e-mail e Confirmação de cadastro (ZC-82)**: liga/desliga, validade do convite, assunto e corpo de
+  cada e-mail e os textos da página do convite ficam nas abas da integração; a situação (SMTP, marca e o que o app
+  liga) vem de `GET /api/integrations/auth/emails/status` (`integrations.auth.view`). O CRM injeta
+  `authServer({ invite, signupEmail, emails })` (`src/features/auth/services/account-emails-module.ts`): a conta do
+  convite é o perfil (`users` por `authId`, a senha gravada pela mesma função do "Esqueci minha senha"), o link do
+  convite é `NEXT_PUBLIC_APP_URL/accept-invite?token=…`, o da confirmação `NEXT_PUBLIC_APP_URL/sign-in`, e a marca
+  é "Zaturno CRM" na primária do Tema com o logo para fundo claro em PNG (`/api/platform-theme/email-logo`). Sem
+  endereço público em produção, os dois e-mails ficam indisponíveis (como a recuperação). Quando o CRM envia cada
+  um e as telas, em `users-access.md`, "Convite por e-mail" e "Confirmação de cadastro".
 - **Esqueci minha senha (ZC-78)**: cards **Recuperação** (`passwordResetEnabled`, padrão ligado;
   `passwordResetTtlMinutes` 5–1440, padrão 60; `passwordResetEndSessions`, padrão ligado), **Limites**
   (`passwordResetMaxPerEmailHour` 1–20, padrão 3; `passwordResetMaxPerIpHour` 1–500, padrão 20), **E-mail** (assunto e
@@ -196,7 +207,7 @@ Valores que antes viviam no `.env` (ou fixos no código) passam a ser persistido
   instruções e mensagens de enviado, sucesso e link inválido). Aviso na aba quando fica indisponível ("E-mail e senha"
   desligado ou SMTP sem host, com o atalho para o SMTP; `GET /api/integrations/auth/password-reset/smtp`, permissão
   `integrations.auth.view`). O teste de conexão informa o estado. Rotas públicas do fluxo e regras da tela em
-  `users-access.md`, "Esqueci minha senha"; a conta é injetada por `authServer({ passwordReset })`
+  `users-access.md`, "Esqueci minha senha"; a conta é injetada por `authServer({ passwordReset, … })`
   (`src/features/auth/services/password-reset-module.ts`).
 
 - Integração `auth` ("Autenticação"), cópia da "Autenticação Google" do dndicas; permissões `integrations.auth.{view,edit}` (`edit` sensível; sem `explore` desde a ZC-82, lib `v0.21.0`). Lida a cada requisição

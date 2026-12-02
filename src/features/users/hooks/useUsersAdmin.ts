@@ -5,11 +5,13 @@ import { toast } from "sonner"
 import api, { apiErrorMessage } from "@/lib/api"
 import type { ApiResponse } from "@/lib/types/api"
 import type { UserCreateInput, UserUpdate } from "../schemas"
-import type { AdminUserDto, AssignableRoleDto } from "../services/user-admin-service"
+import type { AdminUserDto, AssignableRoleDto, CreatedUserDto } from "../services/user-admin-service"
+import type { InviteAvailabilityDto, InviteResultDto } from "@/features/auth/services/account-invites"
+import { inviteResultToast } from "../utils/invite-feedback"
 
 export type AssignableRole = AssignableRoleDto
 
-export const adminUserKeys = { all: ["admin-users"] as const, roles: ["assignable-roles"] as const }
+export const adminUserKeys = { all: ["admin-users"] as const, roles: ["assignable-roles"] as const, invite: ["invite-availability"] as const }
 const keys = adminUserKeys
 
 function unwrap<T>(data: ApiResponse<T>): T {
@@ -29,15 +31,35 @@ export function useAssignableRoles(enabled: boolean) {
     })
 }
 
+/** O convite por e-mail pode sair agora (ZC-82)? Lido ao abrir o cadastro. */
+export function useInviteAvailability(enabled: boolean) {
+    return useQuery({
+        queryKey: keys.invite,
+        queryFn: async () => unwrap((await api.get<ApiResponse<InviteAvailabilityDto>>("/users/invite-availability")).data),
+        enabled,
+    })
+}
+
+/** Reenviar o convite de quem ainda não definiu a senha (ZC-82): toast com o resultado do envio. */
+export function useResendUserInvite() {
+    const queryClient = useQueryClient()
+    return useMutation({
+        mutationFn: async (id: string) => unwrap((await api.post<ApiResponse<InviteResultDto>>(`/users/${id}/invite`)).data),
+        onSuccess: (result) => inviteResultToast(result, "Convite reenviado"),
+        onError: (error) => void toast.error(apiErrorMessage(error, "Não foi possível reenviar o convite")),
+        onSettled: () => void queryClient.invalidateQueries({ queryKey: keys.all }),
+    })
+}
+
 /** Salvar usuário com resposta otimista na lista (reverte e avisa em caso de falha). */
 export function useSaveUser(id: string | null) {
     const queryClient = useQueryClient()
     return useMutation({
-        mutationFn: async (input: UserCreateInput | UserUpdate): Promise<AdminUserDto> =>
-            unwrap<AdminUserDto>(
+        mutationFn: async (input: UserCreateInput | UserUpdate): Promise<AdminUserDto | CreatedUserDto> =>
+            unwrap<AdminUserDto | CreatedUserDto>(
                 id
                     ? (await api.patch<ApiResponse<AdminUserDto>>(`/users/${id}`, input)).data
-                    : (await api.post<ApiResponse<AdminUserDto>>("/users", input)).data,
+                    : (await api.post<ApiResponse<CreatedUserDto>>("/users", input)).data,
             ),
         onMutate: async (input) => {
             if (!id) return { previous: undefined }
@@ -56,7 +78,11 @@ export function useSaveUser(id: string | null) {
             if (context?.previous) queryClient.setQueryData(keys.all, context.previous)
             toast.error(apiErrorMessage(error, "Não foi possível salvar o usuário"))
         },
-        onSuccess: () => void toast.success(id ? "Usuário atualizado" : "Usuário cadastrado"),
+        onSuccess: (saved) => {
+            const convite = "convite" in saved ? saved.convite : null
+            if (convite) inviteResultToast(convite, "Usuário cadastrado e convite enviado", "Usuário cadastrado, mas o convite não foi enviado")
+            else toast.success(id ? "Usuário atualizado" : "Usuário cadastrado")
+        },
         onSettled: () => void queryClient.invalidateQueries({ queryKey: keys.all }),
     })
 }

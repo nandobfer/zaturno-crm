@@ -3,7 +3,7 @@
 import type { UseFormReturn } from "react-hook-form"
 import { formatDistanceToNow } from "date-fns"
 import { ptBR } from "date-fns/locale"
-import { Alert } from "@/components/zaturno/alert"
+import { AnimatePresence, motion } from "framer-motion"
 import { Avatar } from "@/components/zaturno/avatar"
 import { Checkbox } from "@/components/zaturno/checkbox"
 import { TextField } from "@/components/zaturno/text-field"
@@ -12,6 +12,7 @@ import { FORM_GRID } from "@/components/crm/form-grid"
 import { PhoneInput } from "@/components/crm/phone-input"
 import type { UserFormValues } from "../schemas"
 import type { AdminUserDto } from "../services/user-admin-service"
+import { AccessModeField, type InviteAvailabilityView } from "./AccessModeField"
 
 interface UserGeneralTabProps {
     form: UseFormReturn<UserFormValues>
@@ -19,12 +20,18 @@ interface UserGeneralTabProps {
     user: AdminUserDto | null
     isEditMode: boolean
     isSelf: boolean
+    /** Convite por e-mail disponível (ZC-82); `undefined` enquanto carrega. */
+    inviteAvailability?: InviteAvailabilityView
 }
 
+const PASSWORD_HINT =
+    "O usuário entra no CRM com o próprio e-mail e a senha inicial definida aqui (ou com o Google, se estiver configurado), com os perfis e empresas escolhidos. Entregue a senha à pessoa: ela não é enviada por e-mail."
+
 /** Aba "Geral" do formulário de usuário (layout do Smart Desk, campos do CRM). */
-export function UserGeneralTab({ form, user, isEditMode, isSelf }: UserGeneralTabProps) {
+export function UserGeneralTab({ form, user, isEditMode, isSelf, inviteAvailability }: UserGeneralTabProps) {
     const { register, setValue, watch, formState } = form
     const ativo = watch("ativo")
+    const acesso = watch("acesso")
     const errors = formState.errors
 
     return (
@@ -74,8 +81,21 @@ export function UserGeneralTab({ form, user, isEditMode, isSelf }: UserGeneralTa
                 >
                     <PhoneInput id="user-telefone" placeholder="(44) 99999-0000" aria-required="true" {...register("telefone")} />
                 </Field>
-                {!isEditMode && (
-                    <>
+            </div>
+
+            {!isEditMode && (
+                <AccessModeField
+                    id="user-acesso"
+                    value={acesso}
+                    onChange={(next) => setValue("acesso", next, { shouldDirty: true, shouldValidate: formState.submitCount > 0 })}
+                    availability={inviteAvailability}
+                    passwordHint={PASSWORD_HINT}
+                />
+            )}
+
+            <AnimatePresence initial={false}>
+                {!isEditMode && acesso === "senha" && (
+                    <motion.div key="senha" className={FORM_GRID} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.18 }}>
                         <TextField
                             id="user-senha"
                             label="Senha inicial"
@@ -96,16 +116,9 @@ export function UserGeneralTab({ form, user, isEditMode, isSelf }: UserGeneralTa
                             error={errors.confirmarSenha?.message}
                             {...register("confirmarSenha")}
                         />
-                    </>
+                    </motion.div>
                 )}
-            </div>
-
-            {!isEditMode && (
-                <Alert appearance="information" title="Acesso">
-                    O usuário entra no CRM com o próprio e-mail e a senha inicial definida aqui (ou com o Google, se estiver configurado),
-                    com os perfis e empresas escolhidos. Entregue a senha à pessoa: ela não é enviada por e-mail.
-                </Alert>
-            )}
+            </AnimatePresence>
         </div>
     )
 }

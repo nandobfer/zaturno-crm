@@ -509,7 +509,7 @@ export const PERMISSION_TREE = [
                 viewKey: "integrations.auth.view",
                 children: [
                     { key: "integrations.auth.view", label: "Visualizar" },
-                    { key: "integrations.auth.edit", label: "Editar os métodos de entrada, o login com Google e a sessão", sensitive: true },
+                    { key: "integrations.auth.edit", label: "Editar os métodos de entrada, o login com Google, a sessão e os e-mails (recuperação de senha, convite e confirmação de cadastro)", sensitive: true },
                 ],
             },
             {

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { AdminUserDto } from '@/features/users/services/user-admin-service'
 
-const mocks = vi.hoisted(() => ({ wide: { current: true as boolean | null }, users: [] as unknown[], dialog: vi.fn() }))
+const mocks = vi.hoisted(() => ({ wide: { current: true as boolean | null }, users: [] as unknown[], dialog: vi.fn(), resend: vi.fn() }))
 
 vi.mock('framer-motion', async () => (await import('../../helpers/framer-motion')).framerMotionMock())
 vi.mock('next/navigation', () => ({ usePathname: () => '/administracao/usuarios', useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }))
@@ -18,6 +18,7 @@ vi.mock('@/features/users/hooks/usePermissions', () => ({ usePermissions: () => 
 vi.mock('@/features/users/hooks/useUsersAdmin', () => ({
   useAdminUsers: () => ({ data: mocks.users, isLoading: false, isError: false, refetch: vi.fn() }),
   useDeleteUser: () => ({ mutate: vi.fn(), isPending: false }),
+  useResendUserInvite: () => ({ mutate: mocks.resend, isPending: false, variables: undefined }),
 }))
 vi.mock('@/features/companies/hooks/useCompanies', () => ({ useCompanies: () => ({ data: [{ id: 'c1', nome: 'Acme' }] }) }))
 vi.mock('@/features/users/components/UserFormDialog', () => ({ UserFormDialog: ({ open, user }: { open: boolean; user: AdminUserDto | null }) => (open ? <div data-testid="form">{user?.nome}</div> : null) }))
@@ -28,7 +29,7 @@ import { UserList } from '@/features/users/components/UserList'
 
 const user = (over: Partial<AdminUserDto>): AdminUserDto => ({
   id: 'u1', nome: 'Ana Souza', email: 'ana@acme.com', ativo: true, telefone: '', cargos: [{ id: 'r1', nome: 'Vendedor', cor: 'azul' }],
-  empresas: [{ companyId: 'c1', filiais: [], regionais: [] }], cargosPorEmpresa: [], acessoTodasEmpresas: false, ultimoAcesso: null, fotoUrl: '', gerenciavel: true, ...over,
+  empresas: [{ companyId: 'c1', filiais: [], regionais: [] }], cargosPorEmpresa: [], acessoTodasEmpresas: false, ultimoAcesso: null, fotoUrl: '', gerenciavel: true, aguardandoSenha: false, ...over,
 })
 
 beforeEach(() => {
@@ -65,6 +66,24 @@ describe('Usuários: tabela no computador, cards no celular (ZC-57)', () => {
     expect(blocked(within(chefe!).getByRole('button', { name: 'Editar' }))).toBe(true)
     fireEvent.click(within(ana!).getByRole('button', { name: 'Editar' }))
     expect(screen.getByTestId('form').textContent).toBe('Ana Souza')
+  })
+
+  it('ZC-82: quem aguarda a senha do convite tem o selo e "Reenviar convite" (tabela e cards); os demais não', () => {
+    mocks.users = [user({ aguardandoSenha: true }), user({ id: 'u2', nome: 'Bia', email: 'bia@acme.com' }), user({ id: 'u4', nome: 'Inativa', ativo: false, aguardandoSenha: true })]
+    render(<UserList />)
+    const rows = screen.getAllByRole('row').slice(1)
+    expect(within(rows[0]!).getByText('Aguardando definir senha')).toBeTruthy()
+    fireEvent.click(within(rows[0]!).getByRole('button', { name: 'Reenviar convite' }))
+    expect(mocks.resend).toHaveBeenCalledWith('u1')
+    expect(within(rows[1]!).queryByText('Aguardando definir senha')).toBeNull()
+    expect(within(rows[1]!).queryByRole('button', { name: 'Reenviar convite' })).toBeNull()
+    expect((within(rows[2]!).getByRole('button', { name: 'Reenviar convite' }) as HTMLButtonElement).disabled).toBe(true)
+    cleanup()
+    mocks.wide.current = false
+    render(<UserList />)
+    const [ana] = screen.getAllByTestId('user-card')
+    expect(within(ana!).getByText('Aguardando definir senha')).toBeTruthy()
+    expect(within(ana!).getByRole('button', { name: 'Reenviar convite' })).toBeTruthy()
   })
 
   it('enquanto a largura não é conhecida (hidratação), fica no esqueleto', () => {

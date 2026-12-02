@@ -27,6 +27,7 @@ import { logger } from "@/lib/logger"
 import type { UserCreateInput, UserInput, UserUpdate } from "../schemas"
 import { UNASSIGNABLE_PROFILE_LABELS } from "../utils/profile-labels"
 import { createProfileWithAccount, getAssignment, listAssignments, setAssignment } from "./account-admin"
+import { inviteAccount, inviteAvailability, type InviteResultDto } from "@/features/auth/services/account-invites"
 import { saveUserPhone } from "./user-phone-service"
 
 /**
@@ -34,7 +35,8 @@ import { saveUserPhone } from "./user-phone-service"
  * - PERFIL no Mongo (`users`), com CARGOS e VÍNCULOS empresa/filial em `users.atribuicao` (store do
  *   `@nandobfer/perfix`, pela conta `authId`).
  * - Novo usuário = conta + perfil + atribuição (`createProfileWithAccount`): `authId = String(_id)` e a
- *   senha inicial vira `senhaHash` (bcrypt), nunca exposto nem auditado.
+ *   senha inicial vira `senhaHash` (bcrypt), nunca exposto nem auditado. No convite por e-mail (ZC-82) a conta nasce
+ *   sem senha e a pessoa a define pelo link (`aguardandoSenha` até lá; "Reenviar convite").
  * - Celular: o admin grava só no CRM (`users.telefone`, WhatsApp).
  * - Regras do Smart Desk: hierarquia (ninguém administra quem está acima nem concede cargo acima
  *   do próprio, com piso de chaves sensíveis); ninguém altera os próprios cargos nem se desativa.
@@ -61,7 +63,15 @@ export interface AdminUserDto {
     fotoUrl: string
     /** Quem lista pode administrar este usuário (hierarquia). Sem chamador informado: `true`. */
     gerenciavel: boolean
+    /**
+     * Conta sem senha e sem Google (ZC-82): cadastrada por convite e ainda sem a senha definida pelo link. A tela mostra
+     * "Aguardando definir senha" e "Reenviar convite".
+     */
+    aguardandoSenha: boolean
 }
+
+/** Cadastro recém-feito: o usuário e, no acesso por convite, se o e-mail saiu (ZC-82). */
+export type CreatedUserDto = AdminUserDto & { convite: InviteResultDto | null }
 
 interface ProfileRow {
     _id: Types.ObjectId
@@ -80,6 +90,7 @@ async function toDto(
     empresas: CompanyLink[],
     roles: Map<string, RoleLike>,
     caller?: AuthContext,
+    pending: ReadonlySet<string> = NO_PENDING,
 ): Promise<AdminUserDto> {
     const targetRoles = assignment.roles.map((id) => roles.get(id)).filter((role): role is RoleLike => Boolean(role))
     const roleChip = (id: string) => {
@@ -99,7 +110,21 @@ async function toDto(
         ultimoAcesso: profile.ultimoAcesso ? profile.ultimoAcesso.toISOString() : null,
         fotoUrl: (await getCompanyLogoUrl(profile.fotoKey)) ?? "",
         gerenciavel: caller ? canManageUser(caller.roles, hierarchyRoles(assignment, roles)) : true,
+        aguardandoSenha: pending.has(String(profile._id)),
     }
+}
+
+const NO_PENDING: ReadonlySet<string> = new Set()
+
+/**
+ * Ids (`_id`) das contas sem senha e sem Google: aguardam a senha do convite (ZC-82). Só a existência dos campos é
+ * consultada; o hash nunca sai do banco.
+ */
+export async function pendingPasswordIds(ids?: readonly unknown[]): Promise<Set<string>> {
+    const filter: Record<string, unknown> = { senhaHash: null, googleSub: null }
+    if (ids) filter._id = { $in: ids }
+    const rows = (await User.find(filter).select({ _id: 1 }).lean()) as unknown as Array<{ _id: unknown }>
+    return new Set(rows.map((row) => String(row._id)))
 }
 
 export const snapshot = (profile: Pick<ProfileRow, "nome" | "ativo" | "telefone">, roles: readonly string[], empresas: readonly CompanyLink[]) => ({
@@ -198,12 +223,12 @@ export async function listUsers(caller?: AuthContext): Promise<AdminUserDto[]> {
     const profiles = (await User.find({}).sort({ nome: 1 }).lean()) as unknown as ProfileRow[]
     const assignments = await listAssignments()
     const resolved = profiles.map((profile) => assignments.get(profile.authId) ?? buildCrmAssignment([], []))
-    const [roles, split] = await Promise.all([rolesMap(resolved), companyLinkSplitter(resolved.flatMap(companyLinksOf))])
+    const [roles, split, pending] = await Promise.all([rolesMap(resolved), companyLinkSplitter(resolved.flatMap(companyLinksOf)), pendingPasswordIds()])
     // A URL assinada é calculada localmente (sem rede), então uma por usuário não pesa.
     return Promise.all(
         profiles.map((profile, index) => {
             const assignment = resolved[index]!
-            return toDto(profile, assignment, split(companyLinksOf(assignment)).locais, roles, caller)
+            return toDto(profile, assignment, split(companyLinksOf(assignment)).locais, roles, caller, pending)
         }),
     )
 }
@@ -271,14 +296,29 @@ export async function resolveLinkRoles(caller: AuthContext, links: readonly Link
 
 type NewProfileInput = Pick<UserInput, "nome" | "email" | "telefone" | "ativo"> & { senha?: string | null }
 
-/** Usuário NOVO criado pela administração: conta (com a senha inicial), perfil e atribuição. */
+/** Usuário NOVO criado pela administração: conta (com a senha inicial, ou sem senha no convite), perfil e atribuição. */
 export async function createAccountWithProfile(input: NewProfileInput, assignment: CrmAssignment, caller: AuthContext): Promise<ProfileRow> {
     return (await createProfileWithAccount(input, assignment, caller.authId)) as unknown as ProfileRow
 }
 
-export async function createUser(input: UserCreateInput, caller: AuthContext): Promise<AdminUserDto> {
+/**
+ * Convite pedido e indisponível (desligado, e-mail e senha desligado, SMTP sem host, sem URL pública): 409 ANTES de
+ * criar a conta, para nunca sobrar conta sem senha e sem e-mail.
+ */
+export async function assertInviteAvailable(acesso: UserCreateInput["acesso"]): Promise<void> {
+    if (acesso !== "convite") return
+    const availability = await inviteAvailability()
+    if (!availability.disponivel) throw new DomainError(409, availability.motivo ?? "O convite por e-mail não está disponível.", "INVITE_UNAVAILABLE")
+}
+
+/** Quem convida (nome no e-mail do convite). */
+export const inviterOf = (caller: AuthContext) => ({ userId: caller.userId, nome: caller.user?.nome ?? null })
+
+export async function createUser(input: UserCreateInput, caller: AuthContext): Promise<CreatedUserDto> {
     await dbConnect()
     if (await User.exists({ email: input.email })) throw new DomainError(409, "Já existe um usuário com este e-mail", "EMAIL_TAKEN")
+    await assertInviteAvailable(input.acesso)
+    const convite = input.acesso === "convite"
     await validateCompanyLinks(input.empresas)
     // Limite de usuários do plano de cada empresa vinculada (ZC-12).
     await assertUsersFit(input.empresas.map((link) => link.companyId))
@@ -286,7 +326,7 @@ export async function createUser(input: UserCreateInput, caller: AuthContext): P
     const locais = companyLinksOf(buildCrmAssignment([], await resolveLinkRoles(caller, input.empresas, [])))
     const assignment = buildCrmAssignment(cargos, locais)
     const row = await createAccountWithProfile(
-        { nome: input.nome, email: input.email, telefone: input.telefone, ativo: input.ativo, senha: input.senha },
+        { nome: input.nome, email: input.email, telefone: input.telefone, ativo: input.ativo, senha: convite ? null : input.senha },
         assignment,
         caller,
     )
@@ -297,11 +337,40 @@ export async function createUser(input: UserCreateInput, caller: AuthContext): P
         entidade: "Usuario",
         entidadeId: String(row._id),
         acao: "CRIAR",
-        // Só o fato de a senha inicial ter sido definida; nunca o valor nem o hash.
-        depois: { ...snapshot(row, cargos, locais), senhaInicial: true },
+        // Só o fato (senha inicial definida ou convite); nunca o valor, o hash nem o token.
+        depois: { ...snapshot(row, cargos, locais), ...(convite ? { convite: true } : { senhaInicial: true }) },
     })
     for (const link of locais) notifyTotalChanged(link.companyId, "usuarios")
-    return toDto(row, assignment, locais, await rolesMap([assignment]))
+    // Convite: só depois da conta e da auditoria; a falha do e-mail não desfaz o cadastro (dá para reenviar).
+    const conviteResult = convite && input.ativo ? await inviteAccount(row.authId, inviterOf(caller)) : convite ? { enviado: false, motivo: "Usuário inativo: ative-o e reenvie o convite." } : null
+    const dto = await toDto(row, assignment, locais, await rolesMap([assignment]), undefined, convite ? new Set([String(row._id)]) : NO_PENDING)
+    return { ...dto, convite: conviteResult }
+}
+
+/**
+ * Reenvia o convite de quem ainda não definiu a senha (ZC-82): mesma hierarquia da edição; conta inativa ou que já
+ * tem senha (ou entra pelo Google) responde 409. O link anterior deixa de valer.
+ */
+export async function resendUserInvite(id: string, caller: AuthContext): Promise<InviteResultDto> {
+    if (!Types.ObjectId.isValid(id)) throw new DomainError(404, "Usuário não encontrado")
+    await dbConnect()
+    const profile = (await User.findById(id).lean()) as unknown as ProfileRow | null
+    if (!profile) throw new DomainError(404, "Usuário não encontrado")
+    const current = await getAssignment(profile.authId)
+    if (!canManageUser(caller.roles, hierarchyRoles(current, await rolesMap([current])))) {
+        throw new DomainError(403, "Este usuário tem um perfil acima do seu", "HIERARCHY")
+    }
+    await assertCanReceiveInvite(profile)
+    return inviteAccount(profile.authId, inviterOf(caller))
+}
+
+/** Reenviar só vale para conta ativa que ainda aguarda a senha; e com o convite disponível. */
+export async function assertCanReceiveInvite(profile: Pick<ProfileRow, "_id" | "ativo">): Promise<void> {
+    if (profile.ativo === false) throw new DomainError(409, "Usuário inativo: ative-o antes de reenviar o convite.", "USER_INACTIVE")
+    if (!(await pendingPasswordIds([profile._id])).has(String(profile._id))) {
+        throw new DomainError(409, "Este usuário já definiu a senha (ou entra pelo Google): não há convite para reenviar.", "PASSWORD_ALREADY_SET")
+    }
+    await assertInviteAvailable("convite")
 }
 
 export async function updateUser(id: string, input: UserUpdate, caller: AuthContext): Promise<AdminUserDto> {

@@ -89,7 +89,8 @@ importa `src/auth.ts`.
   o perfil do usuário também ficam no MongoDB (ver `modules/permissions.md` e
   `modules/users-access.md`);
 - `getSessionAuthId()` (`src/lib/auth/session.ts`) devolve `session.user.id` (= `users.authId`);
-- novos usuários são cadastrados pela administração (senha inicial; senha temporária no lote), se
+- novos usuários são cadastrados pela administração (convite por e-mail ou senha inicial; senha temporária no
+  lote), se
   cadastram sozinhos em `/sign-up` ou entram pela primeira vez com o Google — esses dois recebem o
   perfil padrão da integração Autenticação; o admin inicial é criado por
   `npx tsx scripts/bootstrap-admin.ts --senha …`;

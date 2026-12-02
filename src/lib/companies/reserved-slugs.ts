@@ -56,6 +56,8 @@ export const RESERVED_SLUGS = [
     // "Esqueci minha senha" (`/forgot-password`) e a página do link do e-mail (`/reset-password`, ZC-78).
     "forgot-password",
     "reset-password",
+    // Página do link do convite por e-mail (ZC-82).
+    "accept-invite",
     // Arquivos de marca do Tema da plataforma (`/api/platform-theme/**`).
     "platform-theme",
     // Início do app de quem entrou (`/inicio`; a raiz é a página pública de apresentação, ZC-9).

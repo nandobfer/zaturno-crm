@@ -2,14 +2,14 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { passwordResetTexts, type PasswordResetPublicSettings } from '@nandobfer/integracoes/auth'
+import { inviteTexts, passwordResetTexts, type PasswordResetPublicSettings } from '@nandobfer/integracoes/auth'
 
 const mocks = vi.hoisted(() => ({ post: vi.fn() }))
 
 vi.mock('framer-motion', async () => (await import('../../helpers/framer-motion')).framerMotionMock())
 vi.mock('@/lib/api', () => ({ api: { post: mocks.post } }))
 
-import { ForgotPasswordScreen, PASSWORD_RESET_UNAVAILABLE_TEXT, ResetPasswordScreen } from '@/features/auth/components/PasswordResetScreens'
+import { AcceptInviteScreen, ForgotPasswordScreen, INVITE_UNAVAILABLE_TEXT, PASSWORD_RESET_UNAVAILABLE_TEXT, ResetPasswordScreen } from '@/features/auth/components/PasswordResetScreens'
 
 /** Telas do "Esqueci minha senha" (ZC-78): o fluxo do módulo Autenticação com as peças do DS Zaturno e o axios do CRM. */
 
@@ -64,6 +64,35 @@ describe('/reset-password', () => {
   it('indisponível: só o aviso', () => {
     render(<ResetPasswordScreen settings={settings(false)} token={TOKEN} />)
     expect(screen.getByTestId('password-reset-unavailable')).toBeTruthy()
+    expect(mocks.post).not.toHaveBeenCalled()
+  })
+})
+
+describe('/accept-invite (ZC-82)', () => {
+  const invite = (acceptable = true) => ({ acceptable, passwordMinLength: 8, texts: inviteTexts({}) })
+
+  it('link válido: confere o link, define a senha pelo axios do CRM e leva à entrada', async () => {
+    mocks.post.mockResolvedValueOnce({ data: { success: true, data: { valid: true } } }).mockResolvedValueOnce({ data: { success: true, data: { accepted: true } } })
+    render(<AcceptInviteScreen settings={invite()} token={TOKEN} />)
+    await waitFor(() => expect(screen.getByLabelText('Senha')).toBeTruthy())
+    expect(mocks.post).toHaveBeenCalledWith('/integrations/auth/invite/verify', { token: TOKEN })
+    fireEvent.change(screen.getByLabelText('Senha'), { target: { value: 'nova-senha-1' } })
+    fireEvent.change(screen.getByLabelText('Confirme a senha'), { target: { value: 'nova-senha-1' } })
+    fireEvent.click(screen.getByRole('button', { name: /Definir senha/ }))
+    await waitFor(() => expect(screen.getByTestId('accept-invite-done')).toBeTruthy())
+    expect(mocks.post).toHaveBeenLastCalledWith('/integrations/auth/invite/accept', { token: TOKEN, senha: 'nova-senha-1', confirmarSenha: 'nova-senha-1' })
+  })
+
+  it('link vencido ou usado: a mensagem de convite inválido', async () => {
+    mocks.post.mockResolvedValueOnce({ data: { success: true, data: { valid: false } } })
+    render(<AcceptInviteScreen settings={invite()} token={TOKEN} />)
+    await waitFor(() => expect(screen.getByTestId('accept-invite-invalid')).toBeTruthy())
+  })
+
+  it('convite indisponível (app sem o convite, desligado ou e-mail e senha desligado): só o aviso e a volta', () => {
+    render(<AcceptInviteScreen settings={invite(false)} token={TOKEN} />)
+    expect(screen.getByTestId('password-reset-unavailable').textContent).toContain(INVITE_UNAVAILABLE_TEXT)
+    expect(screen.queryByLabelText('Senha')).toBeNull()
     expect(mocks.post).not.toHaveBeenCalled()
   })
 })

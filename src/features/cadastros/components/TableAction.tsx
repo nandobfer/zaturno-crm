@@ -4,7 +4,7 @@ import { IconButton, type ButtonAppearance } from "@/components/zaturno/button"
 import type { IconName } from "@/components/zaturno/icons/registry"
 import { Tooltip } from "@/components/zaturno/tooltip"
 
-type TableActionType = "edit" | "create" | "delete" | "visualize" | "test" | "debug" | "reset-password"
+type TableActionType = "edit" | "create" | "delete" | "visualize" | "test" | "debug" | "reset-password" | "resend-invite"
 
 interface TableActionProps {
   type: TableActionType
@@ -27,6 +27,7 @@ const ACTION_CONFIG: Record<TableActionType, { icon: IconName; title: string; ap
   test: { icon: "plug", title: "Testar conexão", appearance: "subtle", className: "text-accent-teal not-disabled:not-aria-disabled:hover:text-accent-teal not-disabled:not-aria-disabled:hover:bg-accent-teal-subtler" },
   debug: { icon: "bug", title: "Debug", appearance: "subtle", className: "text-warning not-disabled:not-aria-disabled:hover:text-warning not-disabled:not-aria-disabled:hover:bg-warning" },
   "reset-password": { icon: "rotate-ccw", title: "Resetar senha", appearance: "subtle", className: "text-warning not-disabled:not-aria-disabled:hover:text-warning not-disabled:not-aria-disabled:hover:bg-warning" },
+  "resend-invite": { icon: "mail", title: "Reenviar convite", appearance: "subtle", className: "text-information not-disabled:not-aria-disabled:hover:text-information not-disabled:not-aria-disabled:hover:bg-information" },
 }
 
 export function TableAction({ type, onClick, disabled = false, disabledReason, label }: TableActionProps) {

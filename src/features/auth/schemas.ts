@@ -21,6 +21,29 @@ export const passwordFields = { senha: passwordSchema, confirmarSenha: z.string(
 export const passwordsMatch = (value: { senha: string; confirmarSenha: string }) => value.senha === value.confirmarSenha
 export const PASSWORD_MISMATCH_ISSUE = { message: PASSWORD_MISMATCH_MESSAGE, path: ["confirmarSenha"] }
 
+/**
+ * Como a pessoa cadastrada pela administração vai entrar (ZC-82): `convite` (conta sem senha + e-mail com o link para
+ * ela definir a própria senha, módulo Autenticação) ou `senha` (senha inicial definida por quem cadastra). Ausente na
+ * API vale `senha`, o comportamento de antes.
+ */
+export const ACCESS_MODES = ["convite", "senha"] as const
+export type AccessMode = (typeof ACCESS_MODES)[number]
+
+/** Campos do acesso no cadastro pela administração: a senha só vale (e só é exigida) no modo `senha`. */
+export const accessFields = {
+    acesso: z.enum(ACCESS_MODES).default("senha"),
+    senha: z.string().max(200, "Senha longa demais").default(""),
+    confirmarSenha: z.string().default(""),
+}
+
+/** `superRefine` dos campos do acesso: no modo `senha`, as mesmas regras da senha inicial (mínimo e confirmação). */
+export function refineAccess(value: { acesso: AccessMode; senha: string; confirmarSenha: string }, ctx: z.RefinementCtx): void {
+    if (value.acesso !== "senha") return
+    const senha = passwordSchema.safeParse(value.senha)
+    if (!senha.success) ctx.addIssue({ code: "custom", message: senha.error.issues[0]?.message ?? "Senha inválida", path: ["senha"], input: value.senha })
+    else if (!passwordsMatch(value)) ctx.addIssue({ code: "custom", message: PASSWORD_MISMATCH_MESSAGE, path: ["confirmarSenha"], input: value.confirmarSenha })
+}
+
 /** Entrada: campos vazios → "Informe o e-mail e a senha."; o resto vira "E-mail ou senha inválidos.". */
 export const signInSchema = z.object({
     email: z.string().trim().toLowerCase().min(1, SIGN_IN_EMPTY_MESSAGE),

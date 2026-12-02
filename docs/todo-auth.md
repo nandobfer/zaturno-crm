@@ -17,8 +17,9 @@ conta é o próprio perfil (`users`). Entrou na ZC-1 (#1). Detalhes de comportam
   públicas em `PUBLIC_ROUTE_PATTERNS` (bloco literal lido por teste).
 - **Cliente**: `AuthSessionProvider` no layout raiz; `signOut()`/`useSessionStatus()` do Auth.js
   (`src/features/auth/session-client.ts`).
-- **Senha**: `users.senhaHash` (bcryptjs, custo 12, `select: false`). Senha inicial no cadastro individual
-  do admin; senha temporária (exibida uma vez) no cadastro em lote; `--senha` nos scripts
+- **Senha**: `users.senhaHash` (bcryptjs, custo 12, `select: false`). No cadastro pela administração, convite por
+  e-mail (a pessoa define a senha em `/accept-invite`, ZC-82) ou senha inicial no individual e senha temporária
+  (exibida uma vez) no lote; `--senha` nos scripts
   `bootstrap-admin` e `cadastrar-usuario` (perguntada com o eco desligado; rodar de novo não troca a senha).
 - **Duração da sessão** configurável na integração (padrão 7300 dias, renovação a cada 30).
 - **Ambiente**: `AUTH_SECRET` (obrigatório), `AUTH_TRUST_HOST` (Docker/proxy) — `AUTH_URL` fica vazia
