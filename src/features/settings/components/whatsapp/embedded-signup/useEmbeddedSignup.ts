@@ -29,6 +29,7 @@ export type EmbeddedSignupState =
 
 export const NO_NUMBER_MESSAGE = "A conta do WhatsApp Business foi criada, mas nenhum número foi adicionado. Adicione um número no fluxo e conecte de novo."
 const MISSING_SESSION_MESSAGE = "A Meta não informou o número escolhido. Conecte de novo."
+export const POPUP_FAILED_MESSAGE = "Não foi possível abrir a janela da Meta. Libere as janelas pop-up deste site e tente de novo."
 
 function cancelMessage(info: EmbeddedSignupMessage | null): string {
     if (info?.kind === "error") return `A Meta informou um erro no cadastro${info.errorMessage ? `: ${info.errorMessage}` : "."} Tente de novo.`
@@ -75,49 +76,68 @@ export function useEmbeddedSignup(configId: string | null) {
         [],
     )
 
+    /** Estado de uma tentativa: depois de "Cancelar"/fechar (`reset`) ou de outra tentativa, o callback tardio é descartado. */
+    const attemptRef = useRef(0)
+    const setFor = useCallback((attempt: number, next: EmbeddedSignupState) => {
+        if (attemptRef.current === attempt) setState(next)
+    }, [])
+
     const finishWithCode = useCallback(
-        async (code: string) => {
+        async (attempt: number, code: string) => {
             const info = await waitForSession(SESSION_WAIT_MS)
-            if (info?.kind === "finish_only_waba") return setState({ fase: "so_waba" })
-            if (info?.kind !== "finish") return setState({ fase: "falha", mensagem: MISSING_SESSION_MESSAGE, etapa: null })
-            setState({ fase: "conectando", coexistencia: info.evento === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING" })
+            if (attemptRef.current !== attempt) return
+            if (info?.kind === "finish_only_waba") return setFor(attempt, { fase: "so_waba" })
+            if (info?.kind !== "finish") return setFor(attempt, { fase: "falha", mensagem: MISSING_SESSION_MESSAGE, etapa: null })
+            setFor(attempt, { fase: "conectando", coexistencia: info.evento === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING" })
             try {
                 const number = await connect.mutateAsync({ code, wabaId: info.wabaId, phoneNumberId: info.phoneNumberId, evento: info.evento, rotulo: "" })
-                setState({ fase: "concluido", number })
+                setFor(attempt, { fase: "concluido", number })
             } catch (error) {
                 const details = apiErrorDetails<EmbeddedSignupErrorDetails>(error)
-                if (apiErrorCode(error) === EMBEDDED_SIGNUP_ERROR.pinRequired && details?.sessaoId) return setState({ fase: "pin", sessaoId: details.sessaoId })
-                setState({ fase: "falha", mensagem: apiErrorMessage(error, "Não foi possível conectar o número. Tente de novo."), etapa: details?.etapa ?? null })
+                if (apiErrorCode(error) === EMBEDDED_SIGNUP_ERROR.pinRequired && details?.sessaoId) return setFor(attempt, { fase: "pin", sessaoId: details.sessaoId })
+                setFor(attempt, { fase: "falha", mensagem: apiErrorMessage(error, "Não foi possível conectar o número. Tente de novo."), etapa: details?.etapa ?? null })
             }
         },
-        [connect, waitForSession],
+        [connect, setFor, waitForSession],
     )
 
-    const finishWithoutCode = useCallback(async () => {
-        const info = await waitForSession(CANCEL_WAIT_MS)
-        if (info?.kind === "finish_only_waba") return setState({ fase: "so_waba" })
-        if (info?.kind === "cancel" || info?.kind === "error") {
-            report.mutate({ evento: info.kind === "cancel" ? "CANCEL" : "ERROR", currentStep: info.kind === "cancel" ? info.currentStep : null, errorId: info.errorId, sessionId: info.sessionId })
-        }
-        setState({ fase: "cancelado", mensagem: cancelMessage(info) })
-    }, [report, waitForSession])
+    const finishWithoutCode = useCallback(
+        async (attempt: number) => {
+            const info = await waitForSession(CANCEL_WAIT_MS)
+            if (attemptRef.current !== attempt) return
+            if (info?.kind === "finish_only_waba") return setFor(attempt, { fase: "so_waba" })
+            if (info?.kind === "cancel" || info?.kind === "error") {
+                report.mutate({ evento: info.kind === "cancel" ? "CANCEL" : "ERROR", currentStep: info.kind === "cancel" ? info.currentStep : null, errorId: info.errorId, sessionId: info.sessionId })
+            }
+            setFor(attempt, { fase: "cancelado", mensagem: cancelMessage(info) })
+        },
+        [report, setFor, waitForSession],
+    )
 
     /** Abre o fluxo da Meta. Precisa ser chamado direto no clique (o navegador bloqueia popup fora dele). */
     const launch = useCallback(() => {
         if (!window.FB || !configId) return
+        const attempt = ++attemptRef.current
         sessionRef.current = null
         setState({ fase: "aguardando_meta" })
-        // O SDK recusa callback `async`: a função é síncrona e o trabalho segue numa promise solta.
-        window.FB.login(
-            (response) => {
-                const code = response.authResponse?.code
-                void (code ? finishWithCode(code) : finishWithoutCode())
-            },
-            { config_id: configId, response_type: "code", override_default_response_type: true, extras: EMBEDDED_SIGNUP_EXTRAS },
-        )
-    }, [configId, finishWithCode, finishWithoutCode])
+        try {
+            // O SDK recusa callback `async`: a função é síncrona e o trabalho segue numa promise solta.
+            window.FB.login(
+                (response) => {
+                    if (attemptRef.current !== attempt) return
+                    const code = response?.authResponse?.code
+                    void (code ? finishWithCode(attempt, code) : finishWithoutCode(attempt))
+                },
+                { config_id: configId, response_type: "code", override_default_response_type: true, extras: EMBEDDED_SIGNUP_EXTRAS },
+            )
+        } catch {
+            setFor(attempt, { fase: "cancelado", mensagem: POPUP_FAILED_MESSAGE })
+        }
+    }, [configId, finishWithCode, finishWithoutCode, setFor])
 
+    /** Cancela a tentativa em andamento (callback que chegar depois é ignorado) e volta ao início. */
     const reset = useCallback(() => {
+        attemptRef.current += 1
         sessionRef.current = null
         setState({ fase: "inicio" })
     }, [])

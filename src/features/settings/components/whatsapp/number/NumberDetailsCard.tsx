@@ -25,7 +25,7 @@ const syncLabel = (sync: CoexistenceSyncDto | null) =>
     sync ? `${COEXISTENCE_SYNC_LABELS[sync.situacao]}${sync.progresso !== null && sync.situacao === "recebendo" ? ` (${sync.progresso}%)` : ""}` : null
 
 /** Coexistência com o app WhatsApp Business (ZC-81): situação da cópia de contatos e histórico e "Sincronizar de novo" (24 h). */
-function CoexistenceSection({ number }: { number: WhatsAppNumberDto }) {
+function CoexistenceSection({ number, canEdit }: { number: WhatsAppNumberDto; canEdit: boolean }) {
     const sync = useRequestCoexistenceSync()
     const coexistence = number.coexistencia
     if (!coexistence) return null
@@ -39,11 +39,14 @@ function CoexistenceSection({ number }: { number: WhatsAppNumberDto }) {
                 <Row label="Histórico do app" value={syncLabel(coexistence.historico)} />
             </dl>
             {failed?.motivo && <p className="text-xs text-destructive">{failed.motivo}</p>}
-            {coexistence.podeSincronizar ? (
+            {!coexistence.podeSincronizar ? null : canEdit ? (
                 <Button size="sm" variant="outline" onClick={() => sync.mutate(number.id)} disabled={sync.isPending}>
                     <RotateCw className={sync.isPending ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} aria-hidden /> Sincronizar de novo
                 </Button>
             ) : (
+                <p className="text-xs text-muted-foreground">Você pode ver, mas não pedir a sincronização do app WhatsApp Business.</p>
+            )}
+            {!coexistence.podeSincronizar && (
                 <p className="text-[11px] text-muted-foreground">A Meta só permite sincronizar nas 24 horas seguintes à conexão.</p>
             )}
         </>
@@ -51,7 +54,7 @@ function CoexistenceSection({ number }: { number: WhatsAppNumberDto }) {
 }
 
 /** Dados de um número da empresa (lidos da Meta no cadastro e em "Atualizar dados"); os segredos nunca aparecem. */
-export function NumberDetailsCard({ number }: { number: WhatsAppNumberDto }) {
+export function NumberDetailsCard({ number, canEdit }: { number: WhatsAppNumberDto; canEdit: boolean }) {
     const refresh = useRefreshWhatsAppNumber()
     const registration = number.cloudApiRegistration
 
@@ -101,7 +104,7 @@ export function NumberDetailsCard({ number }: { number: WhatsAppNumberDto }) {
                 <Row label="Limite de mensagens" value={tierLabel(number.limiteTier)} />
                 <Row label="Origem" value={WHATSAPP_ORIGIN_LABELS[number.origem]} />
             </dl>
-            <CoexistenceSection number={number} />
+            <CoexistenceSection number={number} canEdit={canEdit} />
             <h3 className="pt-1 text-xs font-semibold uppercase text-muted-foreground">Cloud API</h3>
             <dl>
                 <Row label="Registro" value={registration ? CLOUD_API_OUTCOME_LABEL[registration.outcome] : null} />

@@ -148,7 +148,11 @@ integração. O clique chama `FB.login` no próprio gesto (`config_id`, `respons
 O diálogo (`EmbeddedSignupDialog`, troca de estado com `AnimatePresence mode="wait"`) mostra as etapas, o resultado
 (número de exibição, nome verificado, situação, qualidade, limite e, na coexistência, as sincronizações) com "Ver
 números", ou a etapa que falhou (`details.etapa`) com a mensagem do servidor e "Tentar de novo". `?conectar=meta` (link
-da ferramenta do assistente) abre o diálogo e sai da URL; o `FB.login` continua exigindo o clique.
+da ferramenta do assistente) abre o diálogo e sai da URL; o `FB.login` continua exigindo o clique. Sem integração,
+sem SDK ou sem a configuração, o motivo aparece também dentro do diálogo. Esperando a janela da Meta (popup bloqueado
+ou sem resposta), o diálogo fecha e tem "Cancelar"; cada tentativa tem número próprio e o callback que chegar depois de
+cancelar ou fechar é descartado; `FB.login` que lança vira "Não foi possível abrir a janela da Meta. Libere as janelas
+pop-up deste site e tente de novo.". Só a conexão no servidor prende o diálogo.
 
 **Servidor** (`src/features/whatsapp/embedded-signup/connect-service.ts`), sem passo manual:
 
@@ -185,7 +189,8 @@ apaga a sessão.
 gravar, `coexistence-sync.ts` pede à Meta `POST /{phone}/smb_app_data` com `sync_type: "smb_app_state_sync"`
 (contatos) e depois `"history"`, e grava `coexistencia.contatos`/`historico` como `solicitada` (ou `falhou` com o
 motivo). Falha no pedido não desfaz a conexão (o número já envia e recebe); "Sincronizar de novo" (rota
-`coexistence-sync`) vale nas 24 h seguintes à conexão (regra da Meta, `COEXISTENCE_SYNC_WINDOW_MS`). Os dados chegam
+`coexistence-sync`, só com `settings.whatsapp.edit`; sem ela o cartão mostra "Você pode ver, mas não pedir a
+sincronização do app WhatsApp Business.") vale nas 24 h seguintes à conexão (regra da Meta, `COEXISTENCE_SYNC_WINDOW_MS`). Os dados chegam
 pelo webhook (seção "Webhook público", campos `history` e `smb_app_state_sync`).
 
 **Pré-requisitos no painel da Meta** (App do Zaturno):
@@ -308,7 +313,10 @@ Cadastro incorporado e entregues a cada empresa ativa com o número ativo:
   contato **naquele número** — do cliente como `entrada`, do próprio número como `saida` "Enviada pelo celular" — com as
   regras do histórico do WhatsApp Web: idempotente por `canalMessageId`, sem lead, sem agente, sem janela de 24 h, sem
   não lidas e sem notificação; mídia só por referência (baixada ao abrir); a prévia só avança com a mensagem mais nova;
-  um `publishConversationUpdated` por conversa do lote. O progresso vira `recebendo (N%)` e 100% `concluida`; o erro
+  um `publishConversationUpdated` por conversa do lote. A direção compara o `from` com o cliente da conversa pela mesma
+  canonização do canal (9º dígito). O progresso vira `recebendo (N%)` e 100% `concluida`, de forma monótona (guarda no
+  próprio `updateOne`, `historyGuard`): lote atrasado não volta estado final nem diminui o percentual, e erro não desfaz
+  `concluida`; só um pedido novo ("Sincronizar de novo") reinicia; o erro
   2593109 (compartilhamento recusado no celular) vira `recusada`, outro erro `falhou`. A situação do último evento conta
   "N do histórico" e "N contato(s) do app".
 

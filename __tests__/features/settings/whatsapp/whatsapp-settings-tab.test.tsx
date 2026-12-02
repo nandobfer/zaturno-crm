@@ -102,6 +102,23 @@ describe('aba WhatsApp — números da empresa', () => {
     expect(await screen.findByText('oferta_semana')).toBeTruthy()
   })
 
+  it('F1 (ZC-81): coexistência — "Sincronizar de novo" só com settings.whatsapp.edit; só leitura vê o aviso', async () => {
+    const coexistencia = { conectadoEm: new Date().toISOString(), podeSincronizar: true, contatos: { situacao: 'solicitada' as const, motivo: null, progresso: null, atualizadoEm: new Date().toISOString() }, historico: null }
+    mockGet([{ ...NUMBER, origem: 'embedded_signup', coexistencia }])
+    mocks.can.mockImplementation((key: string) => key !== 'settings.whatsapp.edit')
+    renderTab()
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver detalhes de Órbita Tintas' }))
+    expect(await screen.findByText('Você pode ver, mas não pedir a sincronização do app WhatsApp Business.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Sincronizar de novo/ })).toBeNull()
+    cleanup()
+    mocks.can.mockReturnValue(true)
+    mocks.post.mockResolvedValue(ok({ number: { ...NUMBER, coexistencia } }))
+    renderTab()
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver detalhes de Órbita Tintas' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Sincronizar de novo/ }))
+    await waitFor(() => expect(mocks.post).toHaveBeenCalledWith(`${BASE}/n1/coexistence-sync`))
+  })
+
   it('número desativado: a aba Templates do modal fica desabilitada com o aviso', async () => {
     mockGet([{ ...NUMBER, ativo: false }])
     renderTab()

@@ -161,6 +161,54 @@ describe('Conectar com a Meta', () => {
     expect(await screen.findByText('O número já envia e recebe pelo Atendimento e pelas campanhas.')).toBeTruthy()
   })
 
+  it('F2: esperando a Meta dá para cancelar; o callback que chega depois é ignorado', async () => {
+    renderButton()
+    const callback = await launch()
+    expect(await screen.findByText('Conclua o cadastro na janela da Meta.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(await screen.findByRole('button', { name: 'Conectar com a Meta', hidden: false })).toBeTruthy()
+    await metaMessage('FINISH', { phone_number_id: '222', waba_id: '111' })
+    act(() => callback({ authResponse: { code: 'AQD-code' } }))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(mocks.post).not.toHaveBeenCalled()
+    expect(screen.queryByText('Conectando o número…')).toBeNull()
+  })
+
+  it('F2: esperando a Meta o diálogo fecha pelo Escape', async () => {
+    renderButton()
+    await launch()
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('F2: FB.login lançando (popup bloqueado) mostra o aviso e "Tentar de novo"', async () => {
+    fb.login.mockImplementationOnce(() => {
+      throw new Error('popup bloqueado')
+    })
+    renderButton()
+    await launch()
+    expect(await screen.findByText('Não foi possível abrir a janela da Meta. Libere as janelas pop-up deste site e tente de novo.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeTruthy()
+  })
+
+  it('F5: link com a integração indisponível mostra o motivo dentro do diálogo', async () => {
+    const motivo = 'O Cadastro incorporado ainda não foi configurado pelo administrador do Zaturno.'
+    mocks.get.mockResolvedValue(ok({ config: { disponivel: false, appId: null, configId: null, sdkVersion: 'v27.0', motivo }, link: '', orientacao: [] }))
+    window.history.replaceState(null, '', '/orbita/configuracoes/whatsapp/meta?conectar=meta')
+    renderButton()
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() => expect(dialog.textContent).toContain(motivo))
+  })
+
+  it('F5: falha ao consultar a configuração também explica no diálogo', async () => {
+    mocks.get.mockRejectedValue(axiosError(500, { error: 'falhou' }))
+    window.history.replaceState(null, '', '/orbita/configuracoes/whatsapp/meta?conectar=meta')
+    renderButton()
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() => expect(dialog.textContent).toContain('Não foi possível consultar a configuração do Cadastro incorporado.'))
+  })
+
   it('link do assistente (?conectar=meta) abre o diálogo e some da URL', async () => {
     window.history.replaceState(null, '', '/orbita/configuracoes/whatsapp/meta?conectar=meta')
     renderButton()

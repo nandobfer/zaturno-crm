@@ -9,6 +9,7 @@ import { Types } from 'mongoose'
 
 const mocks = vi.hoisted(() => ({
   numbers: [] as Array<Record<string, unknown>>,
+  matched: 1,
   companies: [] as Array<Record<string, unknown>>,
   contacts: [] as Array<Record<string, unknown>>,
   known: new Set<string>(),
@@ -32,7 +33,7 @@ vi.mock('@/lib/integrations/debug', () => ({ integrationDebug: () => ({ info: vi
 vi.mock('@/lib/db/models/WhatsAppNumber', () => ({
   WhatsAppNumber: {
     find: () => ({ lean: async () => mocks.numbers }),
-    updateOne: async (filter: unknown, update: unknown) => (mocks.numberUpdates.push([filter, update]), { modifiedCount: 1 }),
+    updateOne: async (filter: unknown, update: unknown) => (mocks.numberUpdates.push([filter, update]), { matchedCount: mocks.matched, modifiedCount: mocks.matched }),
   },
 }))
 vi.mock('@/lib/db/models/Company', () => ({ Company: { find: () => ({ select: () => ({ lean: async () => mocks.companies }) }) } }))
@@ -104,6 +105,7 @@ beforeEach(() => {
   mocks.convUpdates = []
   mocks.numberUpdates = []
   mocks.contactUpdates = []
+  mocks.matched = 1
   mocks.route.mockResolvedValue({ conversation: { _id: CONV } })
 })
 
@@ -144,6 +146,34 @@ describe('histórico do app (`history`)', () => {
     await processHistoryEvent(history({ threads: [], progress: 100 }))
     expect(mocks.numberUpdates[0]![1]).toEqual({ $set: { 'coexistencia.historico': expect.objectContaining({ situacao: 'concluida', progresso: 100 }) } })
     expect(mocks.publishNumber).toHaveBeenCalledWith(String(COMPANY), 'whatsapp-number-updated', { numberId: String(NUMBER._id), acao: 'atualizado' })
+  })
+
+  it('F3: lote atrasado não regride — "recebendo" só grava sem estado final e sem percentual maior; erro não desfaz "concluida"', async () => {
+    const { historyGuard } = await import('@/features/whatsapp/inbound/coexistence-sync-service')
+    expect(historyGuard({ situacao: 'recebendo', progresso: 40 })).toEqual({
+      'coexistencia.historico.situacao': { $nin: ['concluida', 'recusada', 'falhou'] },
+      $or: [{ 'coexistencia.historico.progresso': null }, { 'coexistencia.historico.progresso': { $lte: 40 } }],
+    })
+    expect(historyGuard({ situacao: 'recusada', progresso: null })).toEqual({ 'coexistencia.historico.situacao': { $ne: 'concluida' } })
+    expect(historyGuard({ situacao: 'concluida', progresso: 100 })).toEqual({})
+
+    mocks.numbers = [NUMBER]
+    mocks.companies = [{ _id: COMPANY }]
+    await processHistoryEvent(history({ threads: [], progress: 40 }))
+    expect(mocks.numberUpdates[0]![0]).toMatchObject({ _id: NUMBER._id, companyId: COMPANY, 'coexistencia.historico.situacao': { $nin: ['concluida', 'recusada', 'falhou'] } })
+    // Já concluído (o filtro não casa): nada muda e não há evento.
+    mocks.matched = 0
+    mocks.publishNumber.mockClear()
+    await processHistoryEvent(history({ threads: [], progress: 40 }))
+    expect(mocks.publishNumber).not.toHaveBeenCalled()
+  })
+
+  it('F4: cliente com e sem o 9º dígito entre a conversa e o `from` continua como entrada', async () => {
+    mocks.numbers = [NUMBER]
+    mocks.companies = [{ _id: COMPANY }]
+    await processHistoryEvent(history({ threads: [{ contact: '554199990000', messages: [{ id: 'wamid.9', from: '5541999990000', timestamp: '1749416390', type: 'text', text: { body: 'Oi' } }] }] }))
+    expect(mocks.created).toEqual([expect.objectContaining({ direcao: 'entrada', autor: 'cliente', canalMessageId: 'wamid.9' })])
+    expect(mocks.created[0]).not.toHaveProperty('enviadaPeloCelular')
   })
 
   it('compartilhamento recusado no celular (2593109) → "recusada", sem importar', async () => {

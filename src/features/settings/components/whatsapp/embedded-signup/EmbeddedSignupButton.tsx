@@ -48,7 +48,13 @@ export function EmbeddedSignupButton() {
         flow.reset()
     }
 
-    const reason = config && !config.disponivel ? config.motivo : sdk === "erro" ? "Não foi possível carregar o SDK da Meta. Recarregue a página e tente de novo." : null
+    const reason = info.isError
+        ? "Não foi possível consultar a configuração do Cadastro incorporado. Recarregue a página e tente de novo."
+        : config && !config.disponivel
+          ? config.motivo
+          : sdk === "erro"
+            ? "Não foi possível carregar o SDK da Meta. Recarregue a página e tente de novo."
+            : null
 
     return (
         <>
@@ -58,7 +64,7 @@ export function EmbeddedSignupButton() {
                     {reason}
                 </p>
             )}
-            <EmbeddedSignupDialog open={open} state={flow.state} ready={ready} onLaunch={flow.launch} onStateChange={flow.setState} onClose={close} />
+            <EmbeddedSignupDialog open={open} state={flow.state} ready={ready} reason={reason} onLaunch={flow.launch} onCancel={flow.reset} onStateChange={flow.setState} onClose={close} />
         </>
     )
 }

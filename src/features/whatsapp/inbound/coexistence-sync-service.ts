@@ -44,13 +44,32 @@ async function targetsOf(phoneNumberId: string): Promise<Target[]> {
     return companies.map((company) => ({ companyId: company._id, number: numbers.find((item) => String(item.companyId) === String(company._id))! }))
 }
 
+/**
+ * Guarda da atualização do histórico, avaliada no próprio `updateOne` (os lotes chegam fora de ordem e em requisições
+ * concorrentes): "recebendo" não sobrescreve estado final nem diminui o percentual; erro não desfaz "concluida". Só um
+ * pedido novo (`syncCoexistenceOfNumber`, "solicitada") reinicia a sincronização.
+ */
+export function historyGuard(sync: Pick<ICoexistenceSync, "situacao" | "progresso">): Record<string, unknown> {
+    const path = "coexistencia.historico"
+    if (sync.situacao === "recebendo") {
+        return {
+            [`${path}.situacao`]: { $nin: ["concluida", "recusada", "falhou"] },
+            ...(typeof sync.progresso === "number" ? { $or: [{ [`${path}.progresso`]: null }, { [`${path}.progresso`]: { $lte: sync.progresso } }] } : {}),
+        }
+    }
+    if (sync.situacao === "falhou" || sync.situacao === "recusada") return { [`${path}.situacao`]: { $ne: "concluida" } }
+    return {}
+}
+
 async function setSync(target: Target, field: "contatos" | "historico", sync: Omit<ICoexistenceSync, "atualizadoEm">) {
     if (!target.number.coexistencia) return
     const current = target.number.coexistencia[field]
-    await WhatsAppNumber.updateOne(
-        { _id: target.number._id, companyId: target.companyId },
+    const result = await WhatsAppNumber.updateOne(
+        { _id: target.number._id, companyId: target.companyId, ...(field === "historico" ? historyGuard(sync) : {}) },
         { $set: { [`coexistencia.${field}`]: { requestId: current?.requestId ?? null, ...sync, atualizadoEm: new Date() } } },
     )
+    // Lote atrasado que não mudou nada (estado final ou percentual maior já gravado): sem evento.
+    if (!result.matchedCount) return
     await publishWhatsAppEvent(String(target.companyId), WHATSAPP_NUMBER_EVENT, { numberId: String(target.number._id), acao: "atualizado" })
 }
 
@@ -104,8 +123,10 @@ export async function importMetaHistoryMessage(target: Target, contact: string, 
     const inbound = normalizeInbound(raw)
     if (inbound.reaction) return null
     if (await Message.exists({ companyId: target.companyId, canalMessageId: inbound.channelMessageId })) return null
-    const fromMe = onlyDigits(raw.from ?? "") !== onlyDigits(contact)
     const celular = canonicalizeChannelNumber(onlyDigits(contact))
+    // Mesma canonização dos dois lados (9º dígito no Brasil): o cliente nunca vira "enviada pelo celular".
+    const sender = onlyDigits(raw.from ?? "")
+    const fromMe = celular ? canonicalizeChannelNumber(sender) !== celular : sender !== onlyDigits(contact)
     const { conversation } = await routeInboundInCompany({ companyId: target.companyId, celular, displayName: null, phoneNumberId: target.number.phoneNumberId, whatsappNumberId: target.number._id })
     const at = inbound.receivedAt
     try {

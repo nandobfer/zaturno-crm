@@ -18,7 +18,11 @@ interface EmbeddedSignupDialogProps {
     state: EmbeddedSignupState
     /** O SDK da Meta está pronto para abrir o fluxo. */
     ready: boolean
+    /** Por que o fluxo não pode abrir (integração, SDK ou configuração indisponível); `null` = carregando ou pronto. */
+    reason: string | null
     onLaunch: () => void
+    /** Desiste da tentativa que espera a janela da Meta (callback tardio é descartado). */
+    onCancel: () => void
     onStateChange: (state: EmbeddedSignupState) => void
     onClose: () => void
 }
@@ -43,9 +47,10 @@ function Notice({ message, tone = "warning" }: { message: string; tone?: "warnin
  * Diálogo do Cadastro incorporado (ZC-81): abre o fluxo da Meta com o botão original, acompanha a conexão (etapas), pede o
  * PIN de duas etapas quando preciso e mostra o número conectado ou a etapa que falhou, com "Tentar de novo".
  */
-export function EmbeddedSignupDialog({ open, state, ready, onLaunch, onStateChange, onClose }: EmbeddedSignupDialogProps) {
+export function EmbeddedSignupDialog({ open, state, ready, reason, onLaunch, onCancel, onStateChange, onClose }: EmbeddedSignupDialogProps) {
     const { isVisible, panelProps } = useDialogPresence(open)
-    const busy = state.fase === "aguardando_meta" || state.fase === "conectando"
+    // Só a conexão no servidor prende o diálogo; esperando a Meta (popup bloqueado ou sem resposta) dá para fechar.
+    const busy = state.fase === "conectando"
     if (!isVisible) return null
 
     const retry = (
@@ -75,15 +80,24 @@ export function EmbeddedSignupDialog({ open, state, ready, onLaunch, onStateChan
                                             A janela da Meta abre no navegador: entre com a conta do Facebook que administra a empresa, escolha a conta do WhatsApp Business e o número e
                                             conceda as permissões. Ao concluir, o Zaturno registra o número e liga o recebimento de mensagens.
                                         </p>
+                                        {!ready && reason && <Notice message={reason} />}
                                         <div className="flex justify-end">
                                             <MetaConnectButton onClick={onLaunch} disabled={!ready} autoFocus />
                                         </div>
                                     </>
                                 )}
                                 {state.fase === "aguardando_meta" && (
-                                    <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
-                                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Conclua o cadastro na janela da Meta.
-                                    </p>
+                                    <>
+                                        <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+                                            <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Conclua o cadastro na janela da Meta.
+                                        </p>
+                                        <p className="text-xs text-muted-foreground">A janela não abriu? Libere as janelas pop-up deste site, cancele e conecte de novo.</p>
+                                        <div className="flex justify-end">
+                                            <Button variant="outline" onClick={onCancel}>
+                                                Cancelar
+                                            </Button>
+                                        </div>
+                                    </>
                                 )}
                                 {state.fase === "conectando" && (
                                     <>
