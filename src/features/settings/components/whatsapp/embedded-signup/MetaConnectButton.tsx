@@ -16,7 +16,7 @@ export function MetaConnectButton({ className, size = "sm", children = "Conectar
         <Button
             type="button"
             size={size}
-            className={cn("bg-[#0064E0] text-white shadow-sm enabled:hover:bg-[#0058C4] disabled:pointer-events-auto disabled:cursor-not-allowed", className)}
+            className={cn("bg-[#0064E0] text-white shadow-sm hover:bg-[#0058C4] disabled:pointer-events-auto disabled:cursor-not-allowed disabled:hover:bg-[#0064E0]", className)}
             {...props}
         >
             <MetaLogo />

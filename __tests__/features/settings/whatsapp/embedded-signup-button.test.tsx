@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 
 import React from 'react'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AxiosError, AxiosHeaders } from 'axios'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -131,7 +131,11 @@ describe('Conectar com a Meta', () => {
     act(() => callback({ authResponse: null }))
     expect(await screen.findByText('Você saiu do cadastro da Meta na etapa "PHONE_NUMBER_SETUP". Nada foi conectado.')).toBeTruthy()
     await waitFor(() => expect(mocks.post).toHaveBeenCalledWith(`${BASE}/embedded-signup/events`, { evento: 'CANCEL', currentStep: 'PHONE_NUMBER_SETUP', errorId: null, sessionId: null }))
-    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+    const retry = screen.getByRole('button', { name: 'Tentar de novo' })
+    // No diálogo, o botão da Meta tem o tamanho padrão (h-9), como o "Cancelar".
+    expect(retry.classList.contains('h-9')).toBe(true)
+    expect(retry.classList.contains('h-8')).toBe(false)
+    fireEvent.click(retry)
     expect(fb.login).toHaveBeenCalledTimes(2)
   })
 
@@ -212,8 +216,14 @@ describe('Conectar com a Meta', () => {
   it('link do assistente (?conectar=meta) abre o diálogo e some da URL', async () => {
     window.history.replaceState(null, '', '/orbita/configuracoes/whatsapp/meta?conectar=meta')
     renderButton()
-    expect(await screen.findByRole('dialog')).toBeTruthy()
+    const dialog = await screen.findByRole('dialog')
     expect(window.location.search).toBe('')
+    // Cabeçalho em sm (h-8, igual a "Cadastrar manualmente"); no diálogo, tamanho padrão (h-9).
+    const inDialog = within(dialog).getByRole('button', { name: 'Conectar com a Meta' })
+    expect(inDialog.classList.contains('h-9')).toBe(true)
+    expect(inDialog.classList.contains('h-8')).toBe(false)
+    const header = screen.getAllByRole('button', { name: 'Conectar com a Meta', hidden: true }).find((b) => !dialog.contains(b))!
+    expect(header.classList.contains('h-8')).toBe(true)
     expect(fb.login).not.toHaveBeenCalled()
   })
 })
