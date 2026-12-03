@@ -44,7 +44,7 @@ function Notice({ message, tone = "warning" }: { message: string; tone?: "warnin
 }
 
 /**
- * Diálogo do Cadastro incorporado (ZC-81): abre o fluxo da Meta com o botão original, acompanha a conexão (etapas), pede o
+ * Diálogo do Cadastro incorporado (ZC-81): abre o fluxo da Meta com o botão "Conectar com a Meta", acompanha a conexão (etapas), pede o
  * PIN de duas etapas quando preciso e mostra o número conectado ou a etapa que falhou, com "Tentar de novo".
  */
 export function EmbeddedSignupDialog({ open, state, ready, reason, onLaunch, onCancel, onStateChange, onClose }: EmbeddedSignupDialogProps) {
@@ -55,7 +55,7 @@ export function EmbeddedSignupDialog({ open, state, ready, reason, onLaunch, onC
 
     const retry = (
         <div className="flex justify-end">
-            <MetaConnectButton onClick={onLaunch} disabled={!ready}>
+            <MetaConnectButton size="default" onClick={onLaunch} disabled={!ready}>
                 Tentar de novo
             </MetaConnectButton>
         </div>
@@ -82,7 +82,7 @@ export function EmbeddedSignupDialog({ open, state, ready, reason, onLaunch, onC
                                         </p>
                                         {!ready && reason && <Notice message={reason} />}
                                         <div className="flex justify-end">
-                                            <MetaConnectButton onClick={onLaunch} disabled={!ready} autoFocus />
+                                            <MetaConnectButton size="default" onClick={onLaunch} disabled={!ready} autoFocus />
                                         </div>
                                     </>
                                 )}

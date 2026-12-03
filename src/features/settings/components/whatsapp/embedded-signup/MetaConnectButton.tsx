@@ -1,23 +1,26 @@
 "use client"
 
-import type { ButtonHTMLAttributes } from "react"
+import { MetaLogo } from "@/components/brand/MetaLogo"
+import { Button, type ButtonProps } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
+type MetaConnectButtonProps = Omit<ButtonProps, "variant" | "asChild">
+
 /**
- * Botão do Cadastro incorporado no visual original do exemplo da Meta ("Login with Facebook": fundo #1877f2, texto
- * branco em negrito, Helvetica 16 px, 40 px de altura, cantos de 4 px), com o texto em pt-BR. Abre o `FB.login`.
+ * Botão do Cadastro incorporado no padrão `Button` do CRM (`sm` por padrão, como "Cadastrar manualmente"), no azul da
+ * Meta com o símbolo da Meta antes do texto. Desabilitado, mantém o ponteiro para o `title` com o motivo aparecer.
+ * Abre o `FB.login`.
  */
-export function MetaConnectButton({ className, children = "Conectar com a Meta", ...props }: ButtonHTMLAttributes<HTMLButtonElement>) {
+export function MetaConnectButton({ className, size = "sm", children = "Conectar com a Meta", ...props }: MetaConnectButtonProps) {
     return (
-        <button
+        <Button
             type="button"
-            className={cn(
-                "inline-flex h-10 cursor-pointer items-center justify-center rounded-[4px] border-0 bg-[#1877f2] px-6 font-[Helvetica,Arial,sans-serif] text-base font-bold text-white transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60",
-                className,
-            )}
+            size={size}
+            className={cn("bg-[#0064E0] text-white shadow-sm hover:bg-[#0058C4] disabled:pointer-events-auto disabled:cursor-not-allowed disabled:hover:bg-[#0064E0]", className)}
             {...props}
         >
+            <MetaLogo />
             {children}
-        </button>
+        </Button>
     )
 }

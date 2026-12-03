@@ -19,7 +19,7 @@ function consumeOpenParam(): boolean {
 }
 
 /**
- * "Conectar com a Meta" (Cadastro incorporado, ZC-81) no cabeçalho de "Números da empresa": o botão original da Meta abre
+ * "Conectar com a Meta" (Cadastro incorporado, ZC-81) no cabeçalho de "Números da empresa": o botão (azul da Meta, com a logo) abre
  * o `FB.login` no próprio clique e o diálogo acompanha a conexão. O SDK só carrega aqui, com o App ID, o Config ID e a
  * versão da integração Meta. Sem a integração configurada, o botão fica desabilitado com o motivo.
  */
