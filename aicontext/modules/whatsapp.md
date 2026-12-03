@@ -129,7 +129,9 @@ Token recusado no envio (190) marca o número `credenciais_invalidas`.
 A empresa conecta o próprio número pelo fluxo da Meta, sem copiar WABA ID, Phone ID nem token.
 
 **Navegador** (`settings/components/whatsapp/embedded-signup/**`): o botão "Conectar com a Meta" (`MetaConnectButton`,
-visual original do exemplo da Meta: `#1877f2`, negrito, 40 px, cantos de 4 px; alvo de guia
+composição sobre o `Button` do CRM — `size="sm"` no cabeçalho, igual a "Cadastrar manualmente", e tamanho padrão no
+diálogo —, fundo no azul da Meta `#0064E0` (hover `#0058C4`), texto branco e o símbolo da Meta (`MetaLogo`) antes do
+texto; desabilitado mantém o ponteiro para o `title` aparecer; alvo de guia
 `whatsapp.numeros.conectar_meta`) só aparece com `settings.whatsapp.edit` e fica desabilitado, com o motivo, até o SDK
 carregar ou sem a integração configurada ("O Cadastro incorporado ainda não foi configurado pelo administrador do
 Zaturno."). `useFacebookSdk` injeta uma vez a tag `facebook-jssdk` (`https://connect.facebook.net/en_US/sdk.js`,
