@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-/** ZC-84: o título da conversa do Assistente gera com a empresa da sessão (usuário final da IA e consumo). */
+/**
+ * ZC-84: o título da conversa do Assistente gera com a empresa do TURNO (a mesma da resposta), não com a da criação da
+ * conversa: a conversa é pessoal e pode ser retomada em outra empresa ou no painel da plataforma.
+ */
 
 const SESSION = 'dddddddddddddddddddddddd'
-const COMPANY = 'aaaaaaaaaaaaaaaaaaaaaaaa'
+const COMPANY_A = 'aaaaaaaaaaaaaaaaaaaaaaaa'
+const COMPANY_B = 'bbbbbbbbbbbbbbbbbbbbbbbb'
 
 const mocks = vi.hoisted(() => ({ generateAi: vi.fn(async () => ({ ok: true, text: '{"title":"T","summary":"S"}', durationMs: 1, usedFallback: false })), session: null as Record<string, unknown> | null }))
 
@@ -25,15 +29,23 @@ const turn = { userText: 'Oi', assistantText: 'Olá' }
 beforeEach(() => vi.clearAllMocks())
 
 describe('título da conversa do Assistente', () => {
-  it('conversa de uma empresa: gera com a empresa da sessão', async () => {
-    mocks.session = { _id: SESSION, title: '', titleSource: 'auto', summary: '', createdAt: new Date(), companyId: COMPANY }
-    await refreshSessionTitle(SESSION, 'u1', settings, turn)
-    expect(mocks.generateAi).toHaveBeenCalledWith(expect.objectContaining({ usage: { feature: 'assistant-title', companyId: COMPANY } }))
+  beforeEach(() => {
+    // Conversa criada na empresa A.
+    mocks.session = { _id: SESSION, title: '', titleSource: 'auto', summary: '', createdAt: new Date(), companyId: COMPANY_A }
   })
 
-  it('conversa sem empresa (painel da plataforma): gera sem empresa', async () => {
-    mocks.session = { _id: SESSION, title: '', titleSource: 'auto', summary: '', createdAt: new Date(), companyId: null }
-    await refreshSessionTitle(SESSION, 'u1', settings, turn)
+  it('turno na empresa da conversa: gera com ela', async () => {
+    await refreshSessionTitle(SESSION, 'u1', COMPANY_A, settings, turn)
+    expect(mocks.generateAi).toHaveBeenCalledWith(expect.objectContaining({ usage: { feature: 'assistant-title', companyId: COMPANY_A } }))
+  })
+
+  it('conversa retomada na empresa B: gera com B, como a resposta', async () => {
+    await refreshSessionTitle(SESSION, 'u1', COMPANY_B, settings, turn)
+    expect(mocks.generateAi).toHaveBeenCalledWith(expect.objectContaining({ usage: { feature: 'assistant-title', companyId: COMPANY_B } }))
+  })
+
+  it('conversa retomada no painel da plataforma: gera sem empresa (id de reserva do provedor)', async () => {
+    await refreshSessionTitle(SESSION, 'u1', null, settings, turn)
     expect(mocks.generateAi).toHaveBeenCalledWith(expect.objectContaining({ usage: { feature: 'assistant-title' } }))
   })
 })

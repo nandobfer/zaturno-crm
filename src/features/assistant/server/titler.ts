@@ -11,17 +11,18 @@ import { publishSessionUpdated } from "./sessions"
 /**
  * Subagente de título e resumo (cópia do `titler.ts` do Agente Opex): roda depois de cada turno com o modelo de
  * título (ou o principal). Título manual fica; o resumo continua sendo atualizado. Falha no primeiro turno →
- * "Conversa de dd/MM".
+ * "Conversa de dd/MM". `companyId` é a empresa do turno (`identity.companyId`, a da tela de onde a mensagem saiu), não
+ * a da criação da conversa: o título usa o mesmo usuário final e o mesmo consumo da resposta (ZC-84).
  */
-export async function refreshSessionTitle(sessionId: string, userId: string, settings: AssistantFeatureSettings, turn: { userText: string; assistantText: string }): Promise<void> {
-    const session = await AssistantSession.findById(new Types.ObjectId(sessionId)).select({ title: 1, titleSource: 1, summary: 1, createdAt: 1, companyId: 1 }).lean()
+export async function refreshSessionTitle(sessionId: string, userId: string, companyId: string | null, settings: AssistantFeatureSettings, turn: { userText: string; assistantText: string }): Promise<void> {
+    const session = await AssistantSession.findById(new Types.ObjectId(sessionId)).select({ title: 1, titleSource: 1, summary: 1, createdAt: 1 }).lean()
     if (!session) return
     const provider = settings.title.provider ?? settings.provider
     const model = settings.title.provider ? settings.title.model : settings.model
     let parsed: { title: string; summary: string } | null = null
     if (provider && model) {
         const prompt = [`Resumo anterior: ${session.summary || "(nenhum)"}`, `Pessoa: ${turn.userText.slice(0, 2000)}`, `Assistente: ${turn.assistantText.slice(0, 4000)}`].join("\n\n")
-        const result = await generateAi({ provider, model, variant: settings.title.provider ? settings.title.variant : settings.variant, instructions: settings.titleInstructions, prompt, timeoutMs: 20_000, usage: { feature: ASSISTANT_TITLE_USAGE, ...(session.companyId ? { companyId: String(session.companyId) } : {}) } })
+        const result = await generateAi({ provider, model, variant: settings.title.provider ? settings.title.variant : settings.variant, instructions: settings.titleInstructions, prompt, timeoutMs: 20_000, usage: { feature: ASSISTANT_TITLE_USAGE, ...(companyId ? { companyId } : {}) } })
         if (result.ok) parsed = parseTitleOutput(result.text)
         else loggerFor({ module: "assistant", userId }).info({ sessionId }, "[assistant] título automático indisponível")
     }

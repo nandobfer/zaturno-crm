@@ -134,6 +134,7 @@ vi.mock('@/lib/db/models/Assistant', () => ({
 import { asSchema } from 'ai'
 import { startTurn } from '@/features/assistant/server/runner'
 import { abortTurn, hasLiveTurn } from '@/features/assistant/server/turn-hub'
+import { refreshSessionTitle } from '@/features/assistant/server/titler'
 
 const identity = { userId: USER, authId: 'auth-1', sessionId: SESSION, displayName: '', companySlug: null, companyId: null }
 
@@ -180,6 +181,8 @@ describe('turno do Agente Assistente', () => {
     await runTurn({ identity: { ...identity, companyId: 'bbbbbbbbbbbbbbbbbbbbbbbb' } })
     const endUsers = mocks.prepareCalls.map((call) => call[4])
     expect(endUsers).toEqual(['aaaaaaaaaaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbbbbbbbbbb'])
+    // O título usa a empresa do turno (a mesma da resposta), não a da criação da conversa.
+    expect(vi.mocked(refreshSessionTitle).mock.calls.map((call) => call[2])).toEqual([COMPANY, COMPANY, 'bbbbbbbbbbbbbbbbbbbbbbbb'])
   })
 
   it('ZC-84: sem empresa (painel da plataforma), não informa o usuário final', async () => {

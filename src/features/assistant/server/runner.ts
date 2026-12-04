@@ -448,7 +448,7 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
     emit({ type: "turn-end", messageId: String(state.assistantId), status, errorCode: status === "complete" ? null : errorCode })
     await publishSessionUpdated(identity.userId, identity.sessionId)
     if (status === "complete" || text) {
-        await refreshSessionTitle(identity.sessionId, identity.userId, settings, { userText: request.text, assistantText: text }).catch((error: unknown) => log.warn({ err: error, sessionId: identity.sessionId }, "[assistant] falha no título"))
+        await refreshSessionTitle(identity.sessionId, identity.userId, identity.companyId, settings, { userText: request.text, assistantText: text }).catch((error: unknown) => log.warn({ err: error, sessionId: identity.sessionId }, "[assistant] falha no título"))
     }
 }
 

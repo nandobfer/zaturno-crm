@@ -89,7 +89,8 @@ os ids e os documentos `integration_configs` são os de antes):
   pelo ponto único `prepareLanguageModel` (`src/lib/ai/model.ts`), normalizado por `aiEndUserOf` (sem espaços, minúsculas).
   A biblioteca aplica o hash: o provedor nunca recebe o id cru, o nome, o slug, o CNPJ nem dados de pessoa.
 - Origem do id: `usage.companyId` em todo `generateAi` (todas as tentativas, inclusive as reservas, e a transcrição
-  no modo arquivo) e `identity.companyId` no turno do Agente Assistente; o título da conversa usa a empresa da sessão.
+  no modo arquivo) e `identity.companyId` no turno do Agente Assistente; o título da conversa usa a mesma empresa do turno (não a da
+  criação da conversa, que pode ser retomada em outra empresa ou no painel da plataforma).
   A mesma empresa gera sempre o mesmo identificador em qualquer agente ou feature, e ele não muda por sessão, conversa,
   pessoa ou troca de chave; empresas diferentes geram identificadores diferentes.
 - **Geração sem empresa** (painel da plataforma, Assistente fora de uma empresa, rotinas globais): não informa o
