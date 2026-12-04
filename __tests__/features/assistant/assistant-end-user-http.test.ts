@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { z } from 'zod'
 
 /**
@@ -91,6 +91,8 @@ import { startTurn } from '@/features/assistant/server/runner'
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex')
 const state = { bodies: [] as Array<Record<string, unknown>>, respond: null as null | (() => Response) }
+// Spy próprio (o do setup só existe sem DEBUG); com DEBUG=1 o log continua saindo.
+let consoleError: MockInstance<typeof console.error>
 
 function sse(text: string): Response {
   const chunks = [
@@ -115,16 +117,21 @@ async function runTurn(companyId: string | null) {
 }
 
 beforeAll(() => {
+  consoleError = vi.spyOn(console, 'error')
+  if (!process.env.DEBUG) consoleError.mockImplementation(() => {})
   vi.stubGlobal('fetch', async (_url: string, init: { body?: string }) => {
     state.bodies.push(JSON.parse(init.body ?? '{}') as Record<string, unknown>)
     return state.respond ? state.respond() : sse('Olá')
   })
 })
 
-afterAll(() => vi.unstubAllGlobals())
+afterAll(() => {
+  vi.unstubAllGlobals()
+  consoleError.mockRestore()
+})
 
 beforeEach(() => {
-  vi.mocked(console.error).mockClear()
+  consoleError.mockClear()
   mocks.logs = []
   mocks.created = []
   mocks.updates = []
@@ -143,20 +150,32 @@ describe('turno do Assistente até o HTTP do provedor customizado (ZC-84)', () =
     expect(JSON.stringify(state.bodies)).not.toContain(COMPANY)
   })
 
-  it('recusa que ecoa o hash no corpo e nos cabeçalhos: nada dele no console.error, nos logs, no stream nem na mensagem gravada', async () => {
+  it('recusa HTTP 400 que ecoa o hash no corpo e nos cabeçalhos: nada dele no console.error, nos logs, no stream nem na mensagem gravada', async () => {
     const hash = sha256(COMPANY)
     state.respond = () => new Response(JSON.stringify({ error: { message: `safety_identifier ${hash} recusado` } }), { status: 400, headers: { 'content-type': 'application/json', 'x-echo': hash, 'retry-after': hash } })
+    expectHashKeptOut(hash, await runTurn(COMPANY))
+  })
+
+  it('HTTP 200 com evento de erro no meio do stream que ecoa o hash: o erro chega ao tratador e o hash fica de fora das mesmas saídas', async () => {
+    const hash = sha256(COMPANY)
+    state.respond = () => new Response(`data: ${JSON.stringify({ error: { message: `safety_identifier ${hash} recusado`, type: 'invalid_request_error', code: hash } })}\n\n`, { status: 200, headers: { 'content-type': 'text/event-stream', 'x-echo': hash } })
     const raw = await runTurn(COMPANY)
-    expect(state.bodies[0]!.safety_identifier).toBe(hash)
-    expect(mocks.created.find((doc) => doc.role === 'assistant')).toBeTruthy()
-    const consoleErrors = vi.mocked(console.error).mock.calls.map((args) => args.map((arg) => (arg instanceof Error ? `${arg.message} ${arg.stack} ${JSON.stringify(arg)}` : JSON.stringify(arg) ?? String(arg))).join(' ')).join('\n')
-    // O `streamText` sem `onError` registra o erro do provedor no console: o caminho é exercitado.
-    expect(vi.mocked(console.error)).toHaveBeenCalled()
-    expect(consoleErrors).not.toContain(hash)
-    expect(JSON.stringify(mocks.logs, (_key, value: unknown) => (value instanceof Error ? { message: value.message, stack: value.stack, ...value } : value))).not.toContain(hash)
-    expect(raw).not.toContain(hash)
-    expect(JSON.stringify(mocks.created)).not.toContain(hash)
-    expect(JSON.stringify(mocks.updates)).not.toContain(hash)
-    expect(JSON.stringify(mocks.usage.mock.calls)).not.toContain(hash)
+    expectHashKeptOut(hash, raw)
+    // O turno terminou em erro (a parte `error` do stream chegou ao runner), não com uma resposta.
+    expect(mocks.created.find((doc) => doc.role === 'assistant')).toMatchObject({ status: 'error' })
   })
 })
+
+function expectHashKeptOut(hash: string, raw: string) {
+  expect(state.bodies[0]!.safety_identifier).toBe(hash)
+  expect(mocks.created.find((doc) => doc.role === 'assistant')).toBeTruthy()
+  // O `streamText` sem `onError` registra o erro do provedor no console: o caminho é exercitado.
+  expect(consoleError).toHaveBeenCalled()
+  const consoleErrors = consoleError.mock.calls.map((args) => args.map((arg) => (arg instanceof Error ? `${arg.message} ${arg.stack} ${JSON.stringify(arg)}` : JSON.stringify(arg) ?? String(arg))).join(' ')).join('\n')
+  expect(consoleErrors).not.toContain(hash)
+  expect(JSON.stringify(mocks.logs, (_key, value: unknown) => (value instanceof Error ? { message: value.message, stack: value.stack, ...value } : value))).not.toContain(hash)
+  expect(raw).not.toContain(hash)
+  expect(JSON.stringify(mocks.created)).not.toContain(hash)
+  expect(JSON.stringify(mocks.updates)).not.toContain(hash)
+  expect(JSON.stringify(mocks.usage.mock.calls)).not.toContain(hash)
+}
