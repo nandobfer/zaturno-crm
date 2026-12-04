@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({ generateText: vi.fn(), prepare: vi.fn(), usage: vi.fn(), transcribe: vi.fn(), prepareTranscription: vi.fn(), pricers: [] as Array<{ provider: string; model: string }> }))
 
 vi.mock('ai', () => ({ generateText: mocks.generateText, experimental_transcribe: mocks.transcribe }))
-vi.mock('@/lib/ai/model', () => ({ prepareLanguageModel: mocks.prepare, prepareTranscriptionModel: mocks.prepareTranscription }))
+vi.mock('@/lib/ai/model', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/ai/model')>()), prepareLanguageModel: mocks.prepare, prepareTranscriptionModel: mocks.prepareTranscription }))
 vi.mock('@/lib/ai/usage', () => ({ recordAiUsage: mocks.usage }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn() }) }))
 // Custo de tabela (ZC-63): US$ 1 por 1M de entrada e US$ 2 por 1M de saída, com a faixa de contexto acima de 1.000
@@ -357,7 +357,7 @@ describe('transcribeAi com fallback', () => {
       ],
     })
     expect(result).toMatchObject({ ok: true, text: 'oi' })
-    expect(mocks.prepare).toHaveBeenCalledWith('vercel-gateway', 'google/gemini-3-flash', null, expect.anything())
+    expect(mocks.prepare).toHaveBeenCalledWith('vercel-gateway', 'google/gemini-3-flash', null, expect.anything(), 'c1')
     expect(mocks.generateText.mock.calls[0]![0].messages[0].content[1]).toMatchObject({ type: 'file' })
   })
 })

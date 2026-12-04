@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({ generateText: vi.fn(), prepare: vi.fn(), usage: vi.fn() }))
 
 vi.mock('ai', () => ({ generateText: mocks.generateText }))
-vi.mock('@/lib/ai/model', () => ({ prepareLanguageModel: mocks.prepare }))
+vi.mock('@/lib/ai/model', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/ai/model')>()), prepareLanguageModel: mocks.prepare }))
 vi.mock('@/lib/ai/usage', () => ({ recordAiUsage: mocks.usage }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn() }) }))
 vi.mock('@/lib/ai/pricing/record', () => ({ callCostFields: vi.fn(async () => ({ listCost: { usd: 0.01 }, tokenDetails: {}, billing: null })) }))
@@ -72,5 +72,20 @@ describe('generateAi — onAttempt', () => {
     const without = await generateAi(base)
     expect({ ...withThrowing, durationMs: 0 }).toEqual({ ...without, durationMs: 0 })
     expect(withThrowing).toMatchObject({ ok: true, text: 'ok' })
+  })
+})
+
+describe('generateAi — usuário final (ZC-84)', () => {
+  it('a empresa do consumo vai como usuário final em toda tentativa, inclusive na reserva', async () => {
+    mocks.generateText.mockRejectedValueOnce(new AiProviderError('Fora do ar')).mockResolvedValueOnce({ text: 'ok', steps: [], totalUsage: {} })
+    await generateAi({ ...base, usage: { feature: 'summary', companyId: 'C1' }, fallbacks: [{ provider: 'anthropic', model: 'claude', variant: null }] })
+    expect(mocks.prepare).toHaveBeenCalledTimes(2)
+    expect(mocks.prepare.mock.calls.map((call) => call[4])).toEqual(['c1', 'c1'])
+  })
+
+  it('sem empresa, não informa o usuário final', async () => {
+    mocks.generateText.mockResolvedValueOnce({ text: 'ok', steps: [], totalUsage: {} })
+    await generateAi({ ...base, usage: { feature: 'assistant-title' } })
+    expect(mocks.prepare.mock.calls[0]![4]).toBeUndefined()
   })
 })

@@ -241,7 +241,11 @@ conexão de quem pediu:
 - **Título** automático a cada turno (`titler.ts`), com reserva "Conversa de dd/MM". A saída do modelo não é cortada:
   o tamanho pedido fica no prompt; passou do teto de proteção (200 no título, 2.000 no resumo), o título é recusado
   (vale o de reserva) e o resumo é descartado.
-- Consumo em `ai_usage_logs`: `assistant` e `assistant-title`.
+- Consumo em `ai_usage_logs`: `assistant` e `assistant-title`, ambos com a empresa do turno quando ela existe.
+- **Usuário final da IA (ZC-84)**: o turno e o título enviam a empresa do turno (`identity.companyId`, a da tela de
+  onde a mensagem saiu, não a da criação da conversa) como usuário final (`safety_identifier` nos provedores
+  customizados com o identificador ligado; ver `ai.md`, "Usuário final"). Turno sem empresa (painel da plataforma) não
+  informa e fica com o id de reserva do provedor.
 - Tempo real: `assistant-session-updated` e `assistant-session-deleted` `{ id }` no canal da pessoa
   (`private-user-{id}`). A outra aba recarrega a conversa e, se ela estiver respondendo, reconecta ao stream.
 - APIs:

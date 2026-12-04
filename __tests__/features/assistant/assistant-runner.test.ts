@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   stopRequestedAt: null as Date | null,
   timeoutMs: 240_000,
   graceMs: 3_000,
+  prepareCalls: [] as unknown[][],
 }))
 
 vi.mock('@/features/assistant/constants', async (importOriginal) => {
@@ -75,7 +76,13 @@ vi.mock('@/lib/auth/server', async () => {
 })
 vi.mock('@/lib/ai/usage', () => ({ recordAiUsage: mocks.usage }))
 vi.mock('@/lib/ai/pricing/record', () => ({ callCostFields: mocks.costFields }))
-vi.mock('@/lib/ai/model', () => ({ prepareLanguageModel: async (_provider: string, model: string) => ({ model, providerOptions: {}, reasoning: null, apiKeyId: null, takeStepCost: (metadata: unknown) => mocks.takeStepCost?.(metadata) ?? null, dispose: async () => undefined }) }))
+vi.mock('@/lib/ai/model', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/ai/model')>()),
+  prepareLanguageModel: async (...args: unknown[]) => {
+    mocks.prepareCalls.push(args)
+    return { model: args[1], providerOptions: {}, reasoning: null, apiKeyId: null, takeStepCost: (metadata: unknown) => mocks.takeStepCost?.(metadata) ?? null, dispose: async () => undefined }
+  },
+}))
 vi.mock('@/features/ai/server/settings', () => ({
   loadAiFeature: async () => ({ settings: { enabled: true, provider: 'openai', model: 'principal', variant: null, temperature: null, maxOutputTokens: null, instructions: 'x', displayName: 'Agente Titania', fallbacks: mocks.fallbacks, disabledTools: [], confirmationOverrides: {}, title: { provider: null, model: null, variant: null }, titleInstructions: 'x' } }),
   availabilityOf: async () => ({ available: true, reason: null }),
@@ -127,11 +134,12 @@ vi.mock('@/lib/db/models/Assistant', () => ({
 import { asSchema } from 'ai'
 import { startTurn } from '@/features/assistant/server/runner'
 import { abortTurn, hasLiveTurn } from '@/features/assistant/server/turn-hub'
+import { refreshSessionTitle } from '@/features/assistant/server/titler'
 
 const identity = { userId: USER, authId: 'auth-1', sessionId: SESSION, displayName: '', companySlug: null, companyId: null }
 
-async function runTurn(options: { tela?: Record<string, unknown>; clientMessageId?: string } = {}) {
-  const stream = await startTurn({ identity, text: 'Oi', kind: 'message', ...(options.tela ? { tela: options.tela } : {}), ...(options.clientMessageId ? { clientMessageId: options.clientMessageId } : {}) } as Parameters<typeof startTurn>[0])
+async function runTurn(options: { tela?: Record<string, unknown>; clientMessageId?: string; identity?: typeof identity | (Omit<typeof identity, 'companyId'> & { companyId: string | null }) } = {}) {
+  const stream = await startTurn({ identity: options.identity ?? identity, text: 'Oi', kind: 'message', ...(options.tela ? { tela: options.tela } : {}), ...(options.clientMessageId ? { clientMessageId: options.clientMessageId } : {}) } as Parameters<typeof startTurn>[0])
   const reader = stream.getReader()
   const lines: Array<Record<string, unknown>> = []
   const decoder = new TextDecoder()
@@ -158,9 +166,35 @@ beforeEach(() => {
   mocks.stopRequestedAt = null
   mocks.timeoutMs = 240_000
   mocks.graceMs = 3_000
+  mocks.prepareCalls = []
 })
 
 describe('turno do Agente Assistente', () => {
+  it('ZC-84: a empresa da conversa é o usuário final da IA; a mesma empresa em sessões e usuários diferentes manda o mesmo id', async () => {
+    mocks.script = async function* () {
+      yield { type: 'text-delta', text: 'Olá' }
+      yield { type: 'finish', totalUsage: {} }
+    }
+    const COMPANY = 'AAAAAAAAAAAAAAAAAAAAAAAA'
+    await runTurn({ identity: { ...identity, companyId: COMPANY } })
+    await runTurn({ identity: { ...identity, userId: '888888888888888888888888', sessionId: 'eeeeeeeeeeeeeeeeeeeeeeee', companyId: COMPANY } })
+    await runTurn({ identity: { ...identity, companyId: 'bbbbbbbbbbbbbbbbbbbbbbbb' } })
+    const endUsers = mocks.prepareCalls.map((call) => call[4])
+    expect(endUsers).toEqual(['aaaaaaaaaaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbbbbbbbbbb'])
+    // O título usa a empresa do turno (a mesma da resposta), não a da criação da conversa.
+    expect(vi.mocked(refreshSessionTitle).mock.calls.map((call) => call[2])).toEqual([COMPANY, COMPANY, 'bbbbbbbbbbbbbbbbbbbbbbbb'])
+  })
+
+  it('ZC-84: sem empresa (painel da plataforma), não informa o usuário final', async () => {
+    mocks.script = async function* () {
+      yield { type: 'text-delta', text: 'Olá' }
+      yield { type: 'finish', totalUsage: {} }
+    }
+    await runTurn()
+    expect(mocks.prepareCalls).toHaveLength(1)
+    expect(mocks.prepareCalls[0]![4]).toBeUndefined()
+  })
+
   it('ferramenta que pede confirmação NÃO executa: grava a ação pendente e o passo leva a confirmação', async () => {
     mocks.script = async function* ({ tools }) {
       yield { type: 'tool-call', toolCallId: 'c1', toolName: 'produtos_excluir', input: { id: 'x' } }
