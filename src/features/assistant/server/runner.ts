@@ -10,7 +10,7 @@ import type { StepLike } from "@/lib/ai/pricing/call"
 import { getAiProvider } from "@/lib/ai/providers"
 import { classifyAiFailure, sameModelChoice, type AiModelChoice } from "@/lib/ai/fallback"
 import { stepsCost } from "@/lib/ai/generate"
-import { prepareLanguageModel, type PreparedModel } from "@/lib/ai/model"
+import { aiEndUserOf, prepareLanguageModel, type PreparedModel } from "@/lib/ai/model"
 import { runModelChain } from "@nandobfer/integracoes/ia/agents"
 import { loggerFor } from "@/lib/logger"
 import { toolJsonSchema } from "@/features/mcp/tool-json-schema"
@@ -301,7 +301,7 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
             const attemptStart = Date.now()
             let prepared: PreparedModel | null = null
             try {
-                prepared = await prepareLanguageModel(choice.provider, choice.model, choice.variant, signal)
+                prepared = await prepareLanguageModel(choice.provider, choice.model, choice.variant, signal, aiEndUserOf(identity.companyId))
                 const def = getAiProvider(choice.provider)
                 const result = streamText({
                     model: prepared.model,

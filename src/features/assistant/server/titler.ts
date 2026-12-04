@@ -14,14 +14,14 @@ import { publishSessionUpdated } from "./sessions"
  * "Conversa de dd/MM".
  */
 export async function refreshSessionTitle(sessionId: string, userId: string, settings: AssistantFeatureSettings, turn: { userText: string; assistantText: string }): Promise<void> {
-    const session = await AssistantSession.findById(new Types.ObjectId(sessionId)).select({ title: 1, titleSource: 1, summary: 1, createdAt: 1 }).lean()
+    const session = await AssistantSession.findById(new Types.ObjectId(sessionId)).select({ title: 1, titleSource: 1, summary: 1, createdAt: 1, companyId: 1 }).lean()
     if (!session) return
     const provider = settings.title.provider ?? settings.provider
     const model = settings.title.provider ? settings.title.model : settings.model
     let parsed: { title: string; summary: string } | null = null
     if (provider && model) {
         const prompt = [`Resumo anterior: ${session.summary || "(nenhum)"}`, `Pessoa: ${turn.userText.slice(0, 2000)}`, `Assistente: ${turn.assistantText.slice(0, 4000)}`].join("\n\n")
-        const result = await generateAi({ provider, model, variant: settings.title.provider ? settings.title.variant : settings.variant, instructions: settings.titleInstructions, prompt, timeoutMs: 20_000, usage: { feature: ASSISTANT_TITLE_USAGE } })
+        const result = await generateAi({ provider, model, variant: settings.title.provider ? settings.title.variant : settings.variant, instructions: settings.titleInstructions, prompt, timeoutMs: 20_000, usage: { feature: ASSISTANT_TITLE_USAGE, ...(session.companyId ? { companyId: String(session.companyId) } : {}) } })
         if (result.ok) parsed = parseTitleOutput(result.text)
         else loggerFor({ module: "assistant", userId }).info({ sessionId }, "[assistant] título automático indisponível")
     }

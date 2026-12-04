@@ -80,12 +80,33 @@ os ids e os documentos `integration_configs` são os de antes):
   decisão do JEV de cada `ai_feature_settings`, com o link da aba do agente). Salvo e depois excluído, o seletor mostra
   **"Provedor removido"** travado até alguém trocar.
 
+### Usuário final (`safety_identifier`) — ZC-84
+
+- Desde a `v0.25.x` da biblioteca, o diálogo do provedor customizado tem a seção **"Corpo da requisição"**:
+  parâmetros extras (JSON mesclado no corpo de toda geração) e **identificador do usuário final** (ligado, toda geração
+  leva `safety_identifier`, ou o campo configurado, com o SHA-256 do id). Necessário, por exemplo, no Kado.
+- No Zaturno, o **usuário final é a empresa** (`companyId`). O id cru vai por chamada no `endUser` do `prepareModel`,
+  pelo ponto único `prepareLanguageModel` (`src/lib/ai/model.ts`), normalizado por `aiEndUserOf` (sem espaços, minúsculas).
+  A biblioteca aplica o hash: o provedor nunca recebe o id cru, o nome, o slug, o CNPJ nem dados de pessoa.
+- Origem do id: `usage.companyId` em todo `generateAi` (todas as tentativas, inclusive as reservas, e a transcrição
+  no modo arquivo) e `identity.companyId` no turno do Agente Assistente; o título da conversa usa a empresa da sessão.
+  A mesma empresa gera sempre o mesmo identificador em qualquer agente ou feature, e ele não muda por sessão, conversa,
+  pessoa ou troca de chave; empresas diferentes geram identificadores diferentes.
+- **Geração sem empresa** (painel da plataforma, Assistente fora de uma empresa, rotinas globais): não informa o
+  usuário final (a chave `endUser` nem vai) e vale o **id de reserva do provedor** — o UUID que a biblioteca grava no
+  cadastro do provedor na primeira geração que precisa dele, o mesmo para todo o Zaturno.
+- O gancho `configureIaServer({ endUserId })` **não** é usado: ele não sabe qual empresa fez a chamada.
+- Provedor com o identificador desligado (e todos os provedores fixos): nada muda.
+- O id e o hash não vão para log, auditoria, tempo real nem mensagem de erro (a biblioteca reconstrói os erros do
+  provedor com corpo customizado sem o corpo, a resposta e os cabeçalhos); o `companyId` que já está nos logs e no
+  consumo continua como antes.
+
 ### O que ficou no CRM e por quê
 
 | Arquivo | Motivo |
 |---|---|
 | `src/lib/ai/providers.ts` | Lista e nomes vêm da biblioteca; ficam as capacidades que os agentes exigem e a biblioteca não descreve (ferramentas do CRM, foto/áudio, PDF, transcrição e os modelos de transcrição) |
-| `src/lib/ai/model.ts` | Ponto único do `prepareModel` da biblioteca (geração e assistente) e o modelo de **transcrição** sobre os clientes Gemini/OpenAI da biblioteca (ela não transcreve) |
+| `src/lib/ai/model.ts` | Ponto único do `prepareModel` da biblioteca (geração e assistente), com o repasse da empresa como usuário final (`aiEndUserOf`, ZC-84), e o modelo de **transcrição** sobre os clientes Gemini/OpenAI da biblioteca (ela não transcreve) |
 | `src/lib/ai/generate.ts` | Mensagens com anexos (`adaptMessagesFor`), ferramentas, `prepareStep`/`stopWhen`, tempo-limite e o rastro das tentativas (`streamAi` da biblioteca não aceita anexos nem ferramentas); o custo informado vem do `takeStepCost` somado por etapa (`stepsCost`) |
 | `src/lib/ai/fallback.ts` | A regra do CRM sobre o `runModelChain` da biblioteca: só a falha do provedor troca, `canFallback` conferido antes de cada troca e a mensagem "Todos os provedores falharam" |
 | `src/lib/ai/transcribe.ts` | Transcrição (`dedicado`/`arquivo`) — a biblioteca não tem |

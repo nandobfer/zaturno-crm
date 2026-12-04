@@ -47,7 +47,7 @@ export interface AiGenerateRequest<TOOLS extends ToolSet = ToolSet> extends AiMo
     onFallback?: () => void
     /** Chamada feita em nome de um fallback de outra camada (ex.: transcrição): o consumo sai marcado. */
     markFallback?: boolean
-    /** Uso (feature) e empresa, para o painel de consumo. */
+    /** Uso (feature) e empresa, para o painel de consumo; a empresa também é o usuário final da IA (ZC-84, `aiEndUserOf`). */
     usage: { feature: string; companyId?: string | null }
     /** Tokens de cada tentativa concluída (ex.: consumo por execução do Agente Garimpeiro). */
     onUsage?: (usage: { inputTokens: number; outputTokens: number }) => void
@@ -208,10 +208,10 @@ async function attemptGenerate<TOOLS extends ToolSet>(request: AiGenerateRequest
     try {
         // A SDK e os clientes dos provedores entram sob demanda: importá-los no topo custa ~400 ms
         // em TODO módulo que alcança a geração (inclusive testes que nunca chamam a IA).
-        const [{ generateText }, { prepareLanguageModel }] = await Promise.all([import("ai"), import("./model")])
+        const [{ generateText }, { prepareLanguageModel, aiEndUserOf }] = await Promise.all([import("ai"), import("./model")])
         const timeout = AbortSignal.timeout(request.timeoutMs ?? DEFAULT_TIMEOUT_MS)
         const abortSignal = request.signal ? AbortSignal.any([timeout, request.signal]) : timeout
-        const model = await prepareLanguageModel(choice.provider, choice.model, choice.variant, abortSignal)
+        const model = await prepareLanguageModel(choice.provider, choice.model, choice.variant, abortSignal, aiEndUserOf(request.usage.companyId))
         prepared = model
         dispose = model.dispose
         const sampling = def.supportsSampling
