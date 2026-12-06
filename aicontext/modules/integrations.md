@@ -865,7 +865,9 @@ cortado e interruptor/editar/excluir descem para uma linha própria.
 
 Integração `exa` com o segredo `apiKey` (cifrado), teste de conexão (busca mínima) e logs. Consumida só por
 o cliente do módulo `/exa` (`src/lib/web-search/exa/client.ts` só traduz para o contrato neutro `src/lib/web-search`). Card "Onde é usado" (módulo `/exa`, ZC-71): onde o
-motor é usado (Agente Garimpeiro, motor padrão de `SEARCH_ENGINES`).
+motor é usado (Agente Garimpeiro, motor padrão de `SEARCH_ENGINES`). Desde a ZC-85 o Agente Garimpeiro também tem o
+motor **Nativo** (busca do próprio modelo, sem integração) e a lista de motores de reserva: sem a chave do Exa.ai, a
+busca passa ao próximo motor da lista (ver `garimpeiro.md`, "Motor de busca").
 
 ### Custos de IA: PTAX, models.dev e rotinas (ZC-63, portado do Opex OPE-203)
 

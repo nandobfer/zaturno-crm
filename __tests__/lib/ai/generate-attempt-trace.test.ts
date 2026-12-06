@@ -89,3 +89,34 @@ describe('generateAi — usuário final (ZC-84)', () => {
     expect(mocks.prepare.mock.calls[0]![4]).toBeUndefined()
   })
 })
+
+describe('generateAi — tentativa em andamento e fontes (ZC-85)', () => {
+  it('onAttemptStart recebe o principal e depois a reserva, na ordem, antes de cada chamada', async () => {
+    const seen: string[] = []
+    mocks.generateText.mockImplementationOnce(async () => {
+      seen.push('chamada')
+      throw new AiProviderError('Fora do ar')
+    }).mockImplementationOnce(async () => {
+      seen.push('chamada')
+      return { text: 'ok', steps: [], totalUsage: {} }
+    })
+    await generateAi({ ...base, fallbacks: [{ provider: 'anthropic', model: 'claude', variant: 'high' }], onAttemptStart: (choice, index) => seen.push(`${index}:${choice.provider}/${choice.model}`) })
+    expect(seen).toEqual(['0:openai/gpt-5', 'chamada', '1:anthropic/claude', 'chamada'])
+  })
+
+  it('devolve as fontes de URL da resposta, sem repetir o endereço; observador que lança não afeta', async () => {
+    mocks.generateText.mockResolvedValueOnce({
+      text: 'ok',
+      steps: [],
+      totalUsage: {},
+      sources: [
+        { type: 'source', sourceType: 'url', id: 's1', url: 'https://a.com', title: 'A' },
+        { type: 'source', sourceType: 'url', id: 's2', url: 'https://a.com', title: 'A de novo' },
+        { type: 'source', sourceType: 'document', id: 's3', title: 'PDF' },
+        { type: 'source', sourceType: 'url', id: 's4', url: 'https://b.com' },
+      ],
+    })
+    const result = await generateAi({ ...base, onAttemptStart: () => { throw new Error('observador') } })
+    expect(result).toMatchObject({ ok: true, sources: [{ url: 'https://a.com', titulo: 'A' }, { url: 'https://b.com', titulo: null }] })
+  })
+})

@@ -3,6 +3,8 @@
  * rota do provedor: só os adaptadores (`src/lib/web-search/<motor>/`) falam a API de cada um.
  */
 
+import type { AiModelChoice } from "@/lib/ai/fallback"
+
 export interface WebSearchResult {
     titulo: string
     url: string
@@ -33,10 +35,32 @@ export interface WebPageContent {
     erro?: string
 }
 
-/** Falha do motor (sem chave, rede, 4xx/5xx): nunca lança, o chamador decide (turno sem resultado). */
-export type WebSearchOutcome<T> = { ok: true; data: T; custoUsd?: number; durationMs: number } | { ok: false; error: string; durationMs: number }
+/**
+ * Tipo da falha (ZC-85): `indisponivel` = o motor não pode atender nesta tentativa de modelo (sem configuração, limite
+ * de uso, Nativo sem ferramenta ou recusado) e é pulado até a próxima troca de modelo; `erro` = falha passageira (rede,
+ * 5xx), que vale só para aquela chamada.
+ */
+export type WebSearchFailureKind = "indisponivel" | "erro"
+
+/** Falha do motor (sem chave, rede, 4xx/5xx): nunca lança, o chamador decide (próximo motor ou turno sem resultado). */
+export type WebSearchOutcome<T> =
+    | { ok: true; data: T; custoUsd?: number; durationMs: number; motor?: string }
+    | { ok: false; error: string; durationMs: number; tipo?: WebSearchFailureKind }
 
 export interface WebSearchEngine {
     search(query: WebSearchQuery): Promise<WebSearchOutcome<WebSearchResult[]>>
     contents(query: WebContentsQuery): Promise<WebSearchOutcome<WebPageContent[]>>
+}
+
+/**
+ * Contexto da execução para os motores que dependem dela (ZC-85, motor Nativo): a empresa (consumo e usuário final da
+ * IA), o modelo da tentativa EM ANDAMENTO (lido na hora de cada busca, nunca fixado na montagem) e o aviso dos tokens.
+ */
+export interface WebSearchContext {
+    companyId: string
+    /** Provedor, modelo e variante da tentativa em andamento; `null` antes da primeira tentativa. */
+    modelo: () => AiModelChoice | null
+    /** Uso de IA em que o consumo das chamadas do motor é gravado (ex.: `garimpeiro`). */
+    feature: string
+    onUsage?: (usage: { inputTokens: number; outputTokens: number }) => void
 }

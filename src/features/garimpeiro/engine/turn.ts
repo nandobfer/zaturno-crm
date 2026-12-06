@@ -3,7 +3,7 @@ import type { IGarimpeiroRun } from "@/lib/db/models/GarimpeiroRun"
 import { generateAi } from "@/lib/ai/generate"
 import type { AiFailureKind } from "@/lib/ai/fallback"
 import { loggerFor } from "@/lib/logger"
-import { getSearchEngine } from "@/lib/web-search"
+import { createSearchEngineChain, searchEngineList } from "@/lib/web-search"
 import { fallbackChoices, type GarimpeiroFeatureSettings } from "@/features/ai/schemas"
 import { assertGarimpeiroChannelSelection, garimpeiroTurnChannels } from "@/features/engramind/constants"
 import { getMemoryContext } from "@/features/engramind/server/memory-context"
@@ -56,6 +56,9 @@ export async function executeGarimpeiroTurn({ run, feature, signal }: TurnInput)
     const motivos = refs.map((item) => ({ ...item, exemplos: exemplos.get(item.id) ?? [] }))
     const camposFicha = garimpeiroFillableFields(await getActiveCustomFields(companyId, "clientes"))
     const memorias = await getMemoryContext(companyId, garimpeiroTurnChannels(companyId), { agent: "garimpeiro", validate: (channels) => assertGarimpeiroChannelSelection(channels, companyId) })
+    const countUsage = (usage: { inputTokens: number; outputTokens: number }) => void bumpConsumption(run._id, { tokensEntrada: usage.inputTokens, tokensSaida: usage.outputTokens }).catch(() => undefined)
+    // Motores na ordem das tentativas (ZC-85); o Nativo lê o modelo da tentativa em andamento na hora de cada busca.
+    const engine = createSearchEngineChain(searchEngineList(feature), { companyId, feature: "garimpeiro", modelo: () => state.modelo, onUsage: countUsage })
     const state: GarimpeiroTurnState = {
         runId: run._id,
         companyId,
@@ -63,7 +66,8 @@ export async function executeGarimpeiroTurn({ run, feature, signal }: TurnInput)
         feature,
         settings,
         camposFicha,
-        engine: getSearchEngine(feature.motorBusca),
+        engine,
+        modelo: null,
         signal,
         approved: new Map(),
         motivos,
@@ -94,7 +98,12 @@ export async function executeGarimpeiroTurn({ run, feature, signal }: TurnInput)
         maxOutputTokens: feature.maxOutputTokens,
         fallbacks: fallbackChoices(feature.fallbacks),
         canFallback: () => !state.sideEffects,
+        onAttemptStart: (choice) => {
+            state.modelo = choice
+        },
         onFallback: () => {
+            // O novo provedor pode ter busca nativa: os motores pulados na tentativa anterior voltam a valer.
+            engine.resetAttempt()
             state.approved.clear()
             state.cleared.clear()
             state.validWhatsapp.clear()
@@ -109,7 +118,7 @@ export async function executeGarimpeiroTurn({ run, feature, signal }: TurnInput)
         timeoutMs: feature.timeoutMinutes * 60_000,
         signal,
         usage: { feature: "garimpeiro", companyId },
-        onUsage: (usage) => void bumpConsumption(run._id, { tokensEntrada: usage.inputTokens, tokensSaida: usage.outputTokens }).catch(() => undefined),
+        onUsage: countUsage,
     })
     const delivered = state.delivered
     if (delivered) return { resultado: "entregue", resumo: state.resumo, clientId: delivered.clientId, leadId: delivered.leadId }

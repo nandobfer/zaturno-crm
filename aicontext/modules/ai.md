@@ -172,6 +172,7 @@ JEV e o da Transcrição de áudio, não. As chaves e os documentos de `ai_featu
 | **Resumo** (`summary`) | Dá acabamento à necessidade da nota de passagem (as memórias não passam mais por ele: o título vem do Redator do Engramind, ZC-2) | Ligado, provedor/modelo, lista de reservas (`fallbacks`), instruções e tamanho máximo do resumo |
 | **Leitura de documentos** (`knowledge-reading`) | Lê os documentos da Base de conhecimento do Agente Atendente (lotes de 10 páginas do PDF e imagens, transcritos em Markdown) e extrai as sugestões de famílias, fichas e atributos (ver `sales-agent.md`, "Base de conhecimento") | Ligado, provedor (só os que leem arquivo, `supportsFiles`; os demais aparecem desabilitados com "não lê PDF nem imagem", também nos fallbacks), modelo, variante, amostragem, lista de reservas (`fallbacks`), instruções-base e **tempo-limite por lote** (30–300 s, padrão 120). **Sem configuração salva, segue o provedor, o modelo e o liga/desliga do Agente Atendente** quando ele lê arquivos (mesmo chaveiro); salvar a aba passa a valer a escolha própria. Indisponível: o envio de documento é recusado (409 `AI_UNAVAILABLE`) |
 | **Agente Assistente** (`assistant`, aba `assistente`) | Assistente conversacional do FAB (ver `assistant.md`) | Ligado (nasce desligado), **nome de exibição** (padrão "Agente Titania"), **avatar das respostas** (`avatar`: tamanho, marca, espaçamentos, fundo/contorno e opacidade — regras em `assistant.md`, "Avatar das respostas"), provedor/modelo/variante/amostragem/lista de reservas (`fallbacks`, só com ferramentas), modelo do título, instruções, ferramentas desligadas e ajustes de confirmação; seções Ferramentas, MCPs, Skills e Memórias |
+| **Agente Garimpeiro** (`garimpeiro`, aba `agente-garimpeiro`) | Garimpa empresas na web e cadastra como clientes e leads (ver `garimpeiro.md`) | Ligado (interruptor global, nasce desligado), provedor (fixo ou customizado)/modelo/variante, temperatura, máximo de tokens, lista de reservas (`fallbacks`, só com ferramentas), instruções, tempo-limite (`timeoutMinutes`, 2–15, padrão 10), dados obrigatórios e opcionais (`dadosObrigatorios`, `dadosOpcionais`), **motor de busca principal** (`motorBusca`: `exa` ou `nativo`, padrão `exa`) e **motores de reserva** (`motoresReserva`, lista ordenada e sem limite, sem repetir nem igual ao principal; ZC-85), pontuação com o JEV (`jev`) e limiares (`jevLimiares`) |
 | **Transcrição de áudio** (`transcription`) | Transcreve, em português, os áudios recebidos no Atendimento (ver `conversations.md`); é o texto que o Agente Atendente lê | Ligado, provedor (**OpenAI**, **Gemini** e **Vercel AI Gateway**; os demais aparecem desabilitados com "não transcreve áudio"), modelo, `modo` (definido pelo grupo do modelo), lista de reservas (`fallbacks`, cada item com o próprio `modo`), tempo-limite por tentativa (10–120 s, padrão 60) e idioma fixo pt-BR (só leitura). Sem amostragem nem variante |
 
 - O Agente Atendente só aceita provedor que execute as ferramentas do CRM (`supportsTools`);
@@ -297,10 +298,13 @@ Regras de uso e dados enviados: `classificador.md`.
 Aba `agente-garimpeiro` (depois do Agente Classificador), uso `garimpeiro` (`garimpeiroFeatureSchema`, `needsTools`):
 interruptor global no topo (`GarimpeiroGlobalCard`, grava na hora com resposta otimista; desligar pede confirmação) e
 as sub-abas no caminho `configuracao` (modelo com reservas, tempo-limite, instruções, dados obrigatórios e opcionais
-arrastáveis, motor de busca, pontuação com o JEV e a rotina espelhada dos Crons), `memorias` (universo global do
-agente) e `execucoes` (todas as empresas, filtro por empresa na URL). Ligar com o JEV sem chave → 409
-`JEV_NOT_CONFIGURED`; com o motor sem integração → 409 `SEARCH_ENGINE_NOT_CONFIGURED`. Desligado, nenhuma empresa
-garimpa (`isGarimpeiroGlobalOn`). `generateAi` aceita `onUsage` para somar os tokens na execução. Regras: `garimpeiro.md`.
+arrastáveis, motor de busca com motores de reserva, pontuação com o JEV e a rotina espelhada dos Crons), `memorias`
+(universo global do agente) e `execucoes` (todas as empresas, filtro por empresa na URL). Ligar com o JEV sem chave →
+409 `JEV_NOT_CONFIGURED`; sem nenhum motor da lista (principal + reservas) que possa funcionar → 409
+`SEARCH_ENGINE_NOT_CONFIGURED`, citando o motor a configurar. Desligado, nenhuma empresa garimpa
+(`isGarimpeiroGlobalOn`). `generateAi` aceita `onUsage` para somar os tokens na execução, `onAttemptStart(choice,
+index)` para saber o provedor/modelo da tentativa em andamento (avisado antes de cada tentativa, principal e reservas)
+e devolve as fontes de URL da resposta (`sources`, das ferramentas nativas de web; ZC-85). Regras: `garimpeiro.md`.
 
 ### Nome do agente nos dados gravados (ZC-21)
 

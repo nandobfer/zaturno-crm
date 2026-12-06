@@ -205,13 +205,17 @@ async function assertJevReady(next: { jev: { enabled: boolean } }, before: { jev
     if (!(await isAiProviderConfigured("jev"))) throw new DomainError(409, `Configure o JEV em Integrações › Provedores de IA antes de ligar ${what}`, "JEV_NOT_CONFIGURED")
 }
 
-/** Ligar o Agente Garimpeiro exige o motor de busca escolhido com a integração configurada (409 com a ação). */
+/**
+ * Ligar o Agente Garimpeiro exige ao menos um motor da lista (principal + reservas, ZC-85) que possa funcionar; sem
+ * nenhum, 409 apontando o motor a configurar. O Nativo não depende de integração.
+ */
 async function assertSearchEngineReady(next: GarimpeiroFeatureSettings): Promise<void> {
     if (!next.enabled) return
-    const { isSearchEngineConfigured, searchEngineDef } = await import("@/lib/web-search")
-    if (!(await isSearchEngineConfigured(next.motorBusca))) {
-        throw new DomainError(409, `Configure a chave do ${searchEngineDef(next.motorBusca).label} em Integrações antes de ligar o Agente Garimpeiro`, "SEARCH_ENGINE_NOT_CONFIGURED")
-    }
+    const [{ searchEngineList }, { searchEnginesReadiness }] = await Promise.all([import("@/lib/web-search/registry"), import("@/lib/web-search/readiness")])
+    const readiness = await searchEnginesReadiness(searchEngineList(next))
+    if (readiness.algumPronto) return
+    const labels = readiness.faltando.map((item) => item.label).join(", ")
+    throw new DomainError(409, `Configure a chave do ${labels} em Integrações antes de ligar o Agente Garimpeiro`, "SEARCH_ENGINE_NOT_CONFIGURED")
 }
 
 export async function saveAiFeature<F extends AiFeatureId>(feature: F, input: SettingsOf<F>, actor: { userId: string; authId?: string }): Promise<AiFeatureDto<SettingsOf<F>>> {

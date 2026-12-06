@@ -20,7 +20,7 @@ export const garimpeiroTools: McpToolDef[] = [
         name: "garimpeiro_config_ler",
         title: "Configuração do Agente Garimpeiro",
         description:
-            "Configuração do Agente Garimpeiro da empresa: se está ligado, critérios da empresa alvo ideal (nome, pontuação, arquivado, se já pontuou), total possível, pontuação mínima, coluna de destino, responsável, ação da desqualificação e o que falta para ligar. Tela: /{empresa}/configuracoes/garimpeiro.",
+            "Configuração do Agente Garimpeiro da empresa: se está ligado, critérios da empresa alvo ideal (nome, pontuação, arquivado, se já pontuou), total possível, pontuação mínima, coluna de destino, responsável, ação da desqualificação, os motores de busca da configuração global (motoresBusca: principal e reservas na ordem das tentativas, cada um com pronto; Nativo = busca do próprio modelo) e o que falta para ligar. Tela: /{empresa}/configuracoes/garimpeiro.",
         dominio: "garimpeiro",
         risco: "read",
         permissoes: ["garimpeiro.view"],

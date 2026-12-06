@@ -1,5 +1,6 @@
 import type { Types } from "mongoose"
 import type { CompanyContext } from "@/lib/auth/context"
+import type { AiModelChoice } from "@/lib/ai/fallback"
 import type { WebSearchEngine } from "@/lib/web-search"
 import type { GarimpeiroFeatureSettings } from "@/features/ai/schemas"
 import type { IGarimpeiroSettings } from "@/lib/db/models/GarimpeiroSettings"
@@ -38,7 +39,13 @@ export interface GarimpeiroTurnState {
     settings: IGarimpeiroSettings
     /** Campos personalizados do cliente que o agente preenche (`garimpeiroFillableFields`), lidos no início do turno. */
     camposFicha: CustomFieldDto[]
+    /** Lista de motores de busca do turno (principal + reservas, ZC-85), atrás do contrato neutro. */
     engine: WebSearchEngine
+    /**
+     * Provedor/modelo/variante da tentativa EM ANDAMENTO (`onAttemptStart` da geração): o motor Nativo lê aqui na hora de
+     * cada busca, porque o fallback de modelo pode trocar o provedor no meio do turno. `null` antes da primeira tentativa.
+     */
+    modelo: AiModelChoice | null
     signal: AbortSignal
     /** Candidatas aprovadas na pontuação (chave de `prospectKey`). */
     approved: Map<string, ApprovedCandidate>

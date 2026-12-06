@@ -1,17 +1,13 @@
 "use client"
 
-import Link from "next/link"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Search } from "lucide-react"
 import { useWatch } from "react-hook-form"
 import { Button } from "@/components/zaturno/button"
 import { Card } from "@/components/zaturno/card"
-import { Select } from "@/components/zaturno/select"
 import { TextArea } from "@/components/zaturno/textarea"
 import { TextField } from "@/components/zaturno/text-field"
 import { FORM_GRID } from "@/components/crm/form-grid"
-import { integrationPath, type IntegrationId } from "@/lib/integrations/catalog"
-import { SEARCH_ENGINES, type SearchEngineId } from "@/lib/web-search/registry"
+import type { SearchEngineId } from "@/lib/web-search/registry"
 import { useIntegrations } from "@nandobfer/integracoes/react"
 import { DEFAULT_GARIMPEIRO_FEATURE, garimpeiroFeatureSchema, type GarimpeiroFeatureSettings } from "../../schemas"
 import type { AiFeatureDto } from "../../types"
@@ -20,6 +16,7 @@ import { ProviderModelCard } from "../ProviderModelCard"
 import { useFeatureForm } from "../useFeatureForm"
 import { DataItemsEditor } from "./DataItemsEditor"
 import { GarimpeiroJevCard } from "./GarimpeiroJevCard"
+import { SearchEngineCard, type SearchEngineValue } from "./SearchEngineCard"
 
 /**
  * Configuração global do Agente Garimpeiro (ZC-50): modelo (com reservas), tempo-limite, instruções, dados obrigatórios
@@ -31,10 +28,14 @@ export function GarimpeiroFeatureForm({ data, onDirtyChange, readOnly }: { data:
     const { providers } = useAiProviderStatuses()
     const integrations = useIntegrations()
     const { form, dirty, modelValue, setModel, modelErrors, errorOf } = useFeatureForm<GarimpeiroFeatureSettings>(zodResolver(garimpeiroFeatureSchema), DEFAULT_GARIMPEIRO_FEATURE, data.settings, onDirtyChange)
-    const motor = useWatch({ control: form.control, name: "motorBusca" })
+    const [motorBusca, motoresReserva] = useWatch({ control: form.control, name: ["motorBusca", "motoresReserva"] })
     const configured = (id: string) => integrations.data?.find((item) => item.id === id)?.configured === true
-    const engines = SEARCH_ENGINES.filter((engine) => configured(engine.integrationId) || engine.id === motor)
-    const motorReady = configured(SEARCH_ENGINES.find((engine) => engine.id === motor)?.integrationId ?? "")
+    const reservaErrors = form.formState.errors.motoresReserva as unknown as Array<{ message?: string } | undefined> | undefined
+    const setEngines = (patch: Partial<SearchEngineValue>) => {
+        if (patch.motorBusca) form.setValue("motorBusca", patch.motorBusca, { shouldDirty: true, shouldValidate: true })
+        // Item recém-adicionado fica `null` até a escolha: o schema recusa e mostra o erro no item.
+        if (patch.motoresReserva) form.setValue("motoresReserva", patch.motoresReserva as SearchEngineId[], { shouldDirty: true, shouldValidate: true })
+    }
 
     const submit = () =>
         void form.handleSubmit(async (values) => {
@@ -62,27 +63,14 @@ export function GarimpeiroFeatureForm({ data, onDirtyChange, readOnly }: { data:
             </Card>
             <DataItemsEditor form={form} name="dadosObrigatorios" title="Dados obrigatórios" description="Sem algum destes, a empresa não é cadastrada. Os do cadastro do cliente são conferidos pelo CRM." readOnly={readOnly} />
             <DataItemsEditor form={form} name="dadosOpcionais" title="Dados opcionais" description="Coletados quando o agente encontra." readOnly={readOnly} />
-            <Card icon={<Search />} title="Motor de busca" description="Onde o agente procura as empresas na web.">
-                <div className="space-y-2">
-                    <Select
-                        label="Motor de busca"
-                        value={motor}
-                        disabled={readOnly}
-                        isLoading={integrations.isLoading}
-                        options={engines.map((engine) => ({ value: engine.id, label: engine.label }))}
-                        onValueChange={(value) => form.setValue("motorBusca", value as SearchEngineId, { shouldDirty: true, shouldValidate: true })}
-                        error={errorOf("motorBusca")}
-                    />
-                    {!integrations.isLoading && !motorReady && (
-                        <p className="text-xs text-warning">
-                            O motor escolhido não está configurado em Integrações.{" "}
-                            <Link href={integrationPath((SEARCH_ENGINES.find((engine) => engine.id === motor)?.integrationId ?? "exa") as IntegrationId)} className="font-medium underline-offset-4 hover:underline">
-                                Configurar o Exa.ai
-                            </Link>
-                        </p>
-                    )}
-                </div>
-            </Card>
+            <SearchEngineCard
+                value={{ motorBusca, motoresReserva: motoresReserva ?? [] }}
+                onChange={setEngines}
+                isConfigured={configured}
+                loading={integrations.isLoading}
+                errors={{ motorBusca: errorOf("motorBusca"), motoresReserva: Array.from(reservaErrors ?? [], (item) => item?.message) }}
+                readOnly={readOnly}
+            />
             <GarimpeiroJevCard form={form} providers={providers} readOnly={readOnly} />
             {!readOnly && (
                 <div className="flex flex-wrap justify-end gap-2 border-t pt-6">
