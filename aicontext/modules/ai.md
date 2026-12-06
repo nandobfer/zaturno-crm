@@ -304,7 +304,9 @@ arrastáveis, motor de busca com motores de reserva, pontuação com o JEV e a r
 `SEARCH_ENGINE_NOT_CONFIGURED`, citando o motor a configurar. Desligado, nenhuma empresa garimpa
 (`isGarimpeiroGlobalOn`). `generateAi` aceita `onUsage` para somar os tokens na execução, `onAttemptStart(choice,
 index)` para saber o provedor/modelo da tentativa em andamento (avisado antes de cada tentativa, principal e reservas)
-e devolve as fontes de URL da resposta (`sources`, das ferramentas nativas de web; ZC-85). Regras: `garimpeiro.md`.
+e devolve as fontes de URL da resposta (`sources`, das ferramentas nativas de web), os passos da tentativa que respondeu
+(`onSteps`) e, na falha, se ela é passageira (`transient`: rede, 5xx, 408 ou tempo-limite, pela forma estruturada do
+erro; 429 e recusa não são) (ZC-85). Regras: `garimpeiro.md`.
 
 ### Nome do agente nos dados gravados (ZC-21)
 

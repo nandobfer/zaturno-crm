@@ -120,3 +120,26 @@ describe('generateAi — tentativa em andamento e fontes (ZC-85)', () => {
     expect(result).toMatchObject({ ok: true, sources: [{ url: 'https://a.com', titulo: 'A' }, { url: 'https://b.com', titulo: null }] })
   })
 })
+
+describe('generateAi — falha passageira (ZC-85)', () => {
+  const apiError = (statusCode: number) => Object.assign(new Error(`HTTP ${statusCode}`), { name: 'AI_APICallError', statusCode, isRetryable: statusCode >= 500 || statusCode === 429 })
+
+  it('5xx e tempo-limite são passageiros; recusa (4xx) e limite de uso (429) não', async () => {
+    const run = async (error: unknown) => {
+      mocks.generateText.mockRejectedValueOnce(error)
+      const result = await generateAi(base)
+      return result.ok ? null : result.transient
+    }
+    expect(await run(apiError(503))).toBe(true)
+    expect(await run(Object.assign(new Error('timeout'), { name: 'TimeoutError' }))).toBe(true)
+    expect(await run(apiError(400))).toBe(false)
+    expect(await run(apiError(429))).toBe(false)
+  })
+
+  it('onSteps recebe os passos da tentativa que respondeu', async () => {
+    mocks.generateText.mockResolvedValueOnce({ text: 'ok', steps, totalUsage: {} })
+    const seen: unknown[] = []
+    await generateAi({ ...base, onSteps: (value) => seen.push(...value) })
+    expect(seen).toEqual(steps)
+  })
+})

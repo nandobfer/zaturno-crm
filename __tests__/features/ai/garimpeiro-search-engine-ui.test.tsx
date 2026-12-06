@@ -57,6 +57,21 @@ describe('SearchEngineCard', () => {
     expect(screen.getByRole('link', { name: 'Configurar o Exa.ai' }).getAttribute('href')).toContain('exa')
   })
 
+  it('teclado com o Exa.ai sem chave: o Tab entra no Nativo (principal salvo travado e reserva vazia) e o Espaço escolhe', () => {
+    render(<Harness initial={{ motorBusca: 'exa', motoresReserva: [] }} exaConfigured={false} />)
+    const tabStops = (group: HTMLElement) => within(group).getAllByRole('radio').filter((radio) => radio.getAttribute('tabindex') === '0').map((radio) => radio.textContent)
+    expect(tabStops(principal())).toEqual(['Nativo'])
+    expect(within(principal()).getByRole('radio', { name: 'Exa.ai: não configurado' }).getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar fallback' }))
+    const reserva = screen.getByRole('radiogroup', { name: 'Motor do 1º fallback' })
+    expect(tabStops(reserva)).toEqual(['Nativo'])
+    const nativo = within(reserva).getByRole('radio', { name: 'Nativo' })
+    nativo.focus()
+    expect(document.activeElement).toBe(nativo)
+    fireEvent.click(nativo)
+    expect(value().motoresReserva).toEqual(['nativo'])
+  })
+
   it('sem nenhum motor que possa funcionar, o aviso diz isso', () => {
     render(<Harness initial={{ motorBusca: 'exa', motoresReserva: [] }} exaConfigured={false} />)
     expect(screen.getByText(/e nenhum motor da lista pode funcionar/)).toBeTruthy()

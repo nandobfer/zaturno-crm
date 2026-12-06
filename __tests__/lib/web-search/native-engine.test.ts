@@ -5,42 +5,80 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({ generate: vi.fn(), tools: vi.fn(), direct: vi.fn() }))
 
 vi.mock('@/lib/ai/generate', () => ({ generateAi: mocks.generate }))
-vi.mock('@nandobfer/integracoes/ia/server', () => ({ nativeWebTools: mocks.tools }))
+// A evidência da leitura é a real da lib (`nativeReadEvidence`); só as ferramentas do provedor são dublês.
+vi.mock('@nandobfer/integracoes/ia/server', async (importOriginal) => ({ ...(await importOriginal<object>()), nativeWebTools: mocks.tools }))
 vi.mock('@/lib/web-search/direct/reader', () => ({ readPagesDirect: mocks.direct }))
 
 import { createNativeEngine } from '@/lib/web-search/native/engine'
+import { createEngineChain } from '@/lib/web-search/chain'
 import type { AiModelChoice } from '@/lib/ai/fallback'
 
 const SEARCH = { id: 'openai.web_search' }
-const READ = { id: 'google.url_context' }
+const READ = { id: 'anthropic.web_fetch_20250910' }
 let modelo: AiModelChoice | null
 const onUsage = vi.fn()
 const engine = () => createNativeEngine({ companyId: 'c1', feature: 'garimpeiro', modelo: () => modelo, onUsage })
 const query = { consulta: 'distribuidoras de bebidas em Campinas', quantidade: 2, maxCaracteres: 20 }
 
+/** Resposta da geração com os passos (evidência do provedor) entregues a `onSteps`. */
+function answer(result: Record<string, unknown>, steps: unknown[] = []) {
+  return async (request: { onSteps?: (steps: unknown[]) => void }) => {
+    if (result.ok) request.onSteps?.(steps)
+    return result
+  }
+}
+const fetched = (url: string, text: string) => ({ content: [{ type: 'tool-result', providerExecuted: true, output: { type: 'web_fetch_result', url, content: { source: { type: 'text', data: text } } } }] })
+const googleRead = (url: string) => ({ content: [], providerMetadata: { google: { urlContextMetadata: { urlMetadata: [{ retrievedUrl: url, urlRetrievalStatus: 'URL_RETRIEVAL_STATUS_SUCCESS' }] } } } })
+
 beforeEach(() => {
   vi.clearAllMocks()
   modelo = { provider: 'openai', model: 'gpt-5', variant: 'high' }
-  mocks.tools.mockImplementation(async (provider: string) => (provider === 'openai' ? { busca: SEARCH, leitura: null } : provider === 'gemini' ? { busca: SEARCH, leitura: READ } : { busca: null, leitura: null }))
-  mocks.direct.mockResolvedValue({ ok: true, data: [{ url: 'https://a.com', titulo: 'A', texto: 'direto' }], durationMs: 1, motor: 'Leitura direta' })
+  mocks.tools.mockImplementation(async (provider: string) => (provider === 'openai' ? { busca: SEARCH, leitura: null } : provider === 'anthropic' || provider === 'gemini' ? { busca: SEARCH, leitura: READ } : { busca: null, leitura: null }))
+  mocks.direct.mockImplementation(async ({ urls }: { urls: string[] }) => ({ ok: true, data: urls.map((url) => ({ url, titulo: 'A', texto: 'direto' })), durationMs: 1, motor: 'Leitura direta' }))
 })
 
 describe('busca do motor Nativo', () => {
   it('modelo com busca nativa: chamada separada no MESMO modelo da tentativa, sem reservas, e a lista traduzida', async () => {
-    mocks.generate.mockResolvedValueOnce({
-      ok: true,
-      text: '```json\n[{"titulo":"Bebidas Sul","url":"https://bebidassul.com.br","trecho":"Distribuidora em Campinas desde 1990"},{"titulo":"x","url":"javascript:1","trecho":""}]\n```',
-      sources: [{ url: 'https://bebidassul.com.br', titulo: 'Bebidas Sul' }],
-    })
+    mocks.generate.mockImplementationOnce(
+      answer({
+        ok: true,
+        text: '```json\n[{"titulo":"Bebidas Sul","url":"https://www.bebidassul.com.br/contato","trecho":"Distribuidora em Campinas desde 1990"},{"titulo":"x","url":"javascript:1","trecho":""}]\n```',
+        sources: [{ url: 'https://bebidassul.com.br/?utm_source=openai', titulo: 'Bebidas Sul' }],
+      }),
+    )
     const result = await engine().search(query)
-    expect(result).toEqual({ ok: true, data: [{ titulo: 'Bebidas Sul', url: 'https://bebidassul.com.br', texto: 'Distribuidora em Cam' }], durationMs: expect.any(Number), motor: 'Nativo' })
+    expect(result).toEqual({ ok: true, data: [{ titulo: 'Bebidas Sul', url: 'https://www.bebidassul.com.br/contato', texto: 'Distribuidora em Cam' }], durationMs: expect.any(Number), motor: 'Nativo' })
     const call = mocks.generate.mock.calls[0]![0]
     expect(call).toMatchObject({ provider: 'openai', model: 'gpt-5', variant: 'high', fallbacks: [], usage: { feature: 'garimpeiro', companyId: 'c1' }, onUsage })
     expect(call.tools).toEqual({ web: SEARCH })
   })
 
+  it('item do JSON sem respaldo nas fontes do provedor é descartado (a fonte real fica)', async () => {
+    mocks.generate.mockImplementationOnce(
+      answer({
+        ok: true,
+        text: '[{"titulo":"Real","url":"https://real.com.br/sobre","trecho":"ok"},{"titulo":"Inventada","url":"https://inventada.com.br","trecho":"WhatsApp 11 99999-0000"}]',
+        sources: [{ url: 'https://real.com.br', titulo: 'Real' }],
+      }),
+    )
+    const result = await engine().search(query)
+    expect(result.ok && result.data.map((item) => item.url)).toEqual(['https://real.com.br/sobre'])
+  })
+
+  it('Gemini: fonte com endereço de redirecionamento respalda o item pelo domínio do título', async () => {
+    mocks.generate.mockImplementationOnce(
+      answer({
+        ok: true,
+        text: '[{"titulo":"Bebidas Sul","url":"https://bebidassul.com.br","trecho":"ok"},{"titulo":"Outra","url":"https://outra.com","trecho":"x"}]',
+        sources: [{ url: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc', titulo: 'bebidassul.com.br' }],
+      }),
+    )
+    const result = await engine().search(query)
+    expect(result.ok && result.data.map((item) => item.url)).toEqual(['https://bebidassul.com.br'])
+  })
+
   it('lê o modelo na hora de cada busca (o fallback de modelo pode trocar o provedor)', async () => {
-    mocks.generate.mockResolvedValue({ ok: true, text: '[]', sources: [{ url: 'https://a.com', titulo: null }] })
+    mocks.generate.mockImplementation(answer({ ok: true, text: '[]', sources: [{ url: 'https://a.com', titulo: null }] }))
     const native = engine()
     await native.search(query)
     modelo = { provider: 'gemini', model: 'gemini-3-pro', variant: null }
@@ -48,8 +86,8 @@ describe('busca do motor Nativo', () => {
     expect(mocks.generate.mock.calls.map((call) => call[0].provider)).toEqual(['openai', 'gemini'])
   })
 
-  it('sem JSON, usa as fontes da busca', async () => {
-    mocks.generate.mockResolvedValueOnce({ ok: true, text: 'Encontrei estas empresas.', sources: [{ url: 'https://a.com', titulo: 'A' }, { url: 'https://b.com', titulo: null }] })
+  it('sem JSON com respaldo, usa as fontes da busca', async () => {
+    mocks.generate.mockImplementationOnce(answer({ ok: true, text: 'Encontrei estas empresas.', sources: [{ url: 'https://a.com', titulo: 'A' }, { url: 'https://b.com', titulo: null }] }))
     expect(await engine().search(query)).toMatchObject({ ok: true, data: [{ titulo: 'A', url: 'https://a.com', texto: '' }, { titulo: 'https://b.com', url: 'https://b.com' }] })
   })
 
@@ -59,30 +97,58 @@ describe('busca do motor Nativo', () => {
     expect(mocks.generate).not.toHaveBeenCalled()
   })
 
-  it('API recusa a ferramenta ou o modelo não busca (nenhuma fonte): indisponível; cancelamento é erro', async () => {
-    mocks.generate.mockResolvedValueOnce({ ok: false, error: 'tool not supported', failure: 'provider' })
+  it('API recusa a ferramenta ou o modelo não busca (nenhuma fonte): indisponível; cancelamento e falha passageira são erro', async () => {
+    mocks.generate.mockResolvedValueOnce({ ok: false, error: 'tool not supported', failure: 'provider', transient: false })
     expect(await engine().search(query)).toMatchObject({ ok: false, tipo: 'indisponivel' })
-    mocks.generate.mockResolvedValueOnce({ ok: true, text: '[{"titulo":"Inventada","url":"https://inventada.com","trecho":""}]', sources: [] })
+    mocks.generate.mockImplementationOnce(answer({ ok: true, text: '[{"titulo":"Inventada","url":"https://inventada.com","trecho":""}]', sources: [] }))
     expect(await engine().search(query)).toMatchObject({ ok: false, tipo: 'indisponivel' })
-    mocks.generate.mockResolvedValueOnce({ ok: false, error: 'abort', failure: 'aborted' })
+    mocks.generate.mockResolvedValueOnce({ ok: false, error: 'abort', failure: 'aborted', transient: false })
     expect(await engine().search(query)).toMatchObject({ ok: false, tipo: 'erro' })
+    mocks.generate.mockResolvedValueOnce({ ok: false, error: '503', failure: 'provider', transient: true })
+    expect(await engine().search(query)).toMatchObject({ ok: false, tipo: 'erro' })
+  })
+
+  it('503 passageiro na lista: o Exa.ai atende essa busca e a seguinte volta ao Nativo na mesma tentativa', async () => {
+    const exa = { search: vi.fn(async () => ({ ok: true as const, data: [], durationMs: 1 })), contents: vi.fn() }
+    const native = engine()
+    const list = createEngineChain(['nativo', 'exa'], { engineOf: (id) => (id === 'nativo' ? native : exa), isConfigured: async () => true })
+    mocks.generate.mockResolvedValueOnce({ ok: false, error: '503', failure: 'provider', transient: true }).mockImplementationOnce(answer({ ok: true, text: '[]', sources: [{ url: 'https://a.com', titulo: 'A' }] }))
+    expect(await list.search(query)).toMatchObject({ ok: true, motor: 'Exa.ai' })
+    expect(await list.search(query)).toMatchObject({ ok: true, motor: 'Nativo' })
+    expect(exa.search).toHaveBeenCalledTimes(1)
   })
 })
 
 describe('leitura do motor Nativo', () => {
-  it('provedor com leitor nativo: transcrição do modelo', async () => {
-    modelo = { provider: 'gemini', model: 'gemini-3-pro' }
-    mocks.generate.mockResolvedValueOnce({ ok: true, text: '[{"url":"https://a.com","titulo":"A","texto":"WhatsApp +55 11 99999-0000"}]', sources: [] })
-    expect(await engine().contents({ urls: ['https://a.com'] })).toMatchObject({ ok: true, motor: 'Nativo', data: [{ url: 'https://a.com', texto: 'WhatsApp +55 11 99999-0000' }] })
+  it('leitura comprovada pelo provedor: vale o texto literal devolvido por ele, não o escrito pelo modelo', async () => {
+    modelo = { provider: 'anthropic', model: 'claude-sonnet-4-5' }
+    mocks.generate.mockImplementationOnce(answer({ ok: true, text: '[{"url":"https://a.com","titulo":"A","texto":"WhatsApp +55 11 00000-0000"}]', sources: [] }, [fetched('https://a.com/', 'WhatsApp +55 11 99999-0000')]))
+    expect(await engine().contents({ urls: ['https://a.com'] })).toMatchObject({ ok: true, motor: 'Nativo', data: [{ url: 'https://a.com', titulo: 'A', texto: 'WhatsApp +55 11 99999-0000' }] })
     expect(mocks.generate.mock.calls[0]![0].tools).toEqual({ web: READ })
     expect(mocks.direct).not.toHaveBeenCalled()
+  })
+
+  it('Gemini (leitura comprovada sem texto): a transcrição do modelo sai marcada; com `literal`, vai para a leitura direta', async () => {
+    modelo = { provider: 'gemini', model: 'gemini-3-pro' }
+    const reply = answer({ ok: true, text: '[{"url":"https://a.com","titulo":"A","texto":"Contato da empresa"}]', sources: [] }, [googleRead('https://a.com')])
+    mocks.generate.mockImplementationOnce(reply)
+    expect(await engine().contents({ urls: ['https://a.com'] })).toMatchObject({ ok: true, data: [{ texto: 'Contato da empresa', transcrito: true }] })
+    mocks.generate.mockImplementationOnce(reply)
+    expect(await engine().contents({ urls: ['https://a.com'], literal: true })).toMatchObject({ ok: true, data: [{ texto: 'direto' }] })
+  })
+
+  it('texto do modelo SEM leitura comprovada não vale: a página vai para a leitura direta', async () => {
+    modelo = { provider: 'anthropic', model: 'claude-sonnet-4-5' }
+    mocks.generate.mockImplementationOnce(answer({ ok: true, text: '[{"url":"https://wa.me/5511999990000","titulo":"WhatsApp","texto":"WhatsApp +55 11 99999-0000"}]', sources: [] }))
+    expect(await engine().contents({ urls: ['https://wa.me/5511999990000'] })).toMatchObject({ ok: true, data: [{ texto: 'direto' }] })
+    expect(mocks.direct).toHaveBeenCalledWith(expect.objectContaining({ urls: ['https://wa.me/5511999990000'] }))
   })
 
   it('sem leitor nativo (OpenAI) ou com o leitor falhando: o servidor abre a página direto', async () => {
     expect(await engine().contents({ urls: ['https://a.com'] })).toMatchObject({ ok: true, motor: 'Nativo', data: [{ texto: 'direto' }] })
     expect(mocks.generate).not.toHaveBeenCalled()
     modelo = { provider: 'gemini', model: 'gemini-3-pro' }
-    mocks.generate.mockResolvedValueOnce({ ok: false, error: 'x', failure: 'provider' })
+    mocks.generate.mockResolvedValueOnce({ ok: false, error: 'x', failure: 'provider', transient: false })
     expect(await engine().contents({ urls: ['https://a.com'] })).toMatchObject({ ok: true, data: [{ texto: 'direto' }] })
     expect(mocks.direct).toHaveBeenCalledTimes(2)
   })

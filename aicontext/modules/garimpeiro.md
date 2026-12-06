@@ -56,23 +56,32 @@ global em `src/features/ai/components/garimpeiro/`, busca na web em `src/lib/web
 - **Lista de motores** (`createEngineChain`, ZC-85): o turno usa [principal, ...reservas]. Numa mesma chamada, o motor
   que falha ou está indisponível passa a vez ao próximo na hora. Indisponível (sem chave, ou Nativo sem ferramenta,
   recusado pela API ou sem buscar) fica pulado até a troca de modelo do turno (`resetAttempt` no `onFallback`), porque o
-  novo provedor pode ter busca nativa; busca e leitura pulam em separado. Falha passageira (rede, 5xx, limite do Exa.ai)
-  vale só para aquela chamada. O passo da execução registra o motor que atendeu ("consulta · Nativo").
+  novo provedor pode ter busca nativa; busca e leitura pulam em separado. Falha passageira (rede, 5xx, 408, tempo-limite,
+  limite do Exa.ai) vale só para aquela chamada: no Nativo, a classificação vem da forma estruturada do erro
+  (`transient` do `generateAi`, `isTransientAiFailure`), e 429 do provedor, recusa (4xx) ou resposta inutilizável deixam o
+  Nativo indisponível na tentativa. O passo da execução registra o motor que atendeu ("consulta · Nativo").
 - **Motor Nativo** (`src/lib/web-search/native/`): a busca é a ferramenta nativa do provedor do modelo da tentativa EM
   ANDAMENTO (`state.modelo`, atualizado por `onAttemptStart` e lido na hora de cada busca). Cada busca é uma chamada
   separada e curta ao mesmo provedor/modelo/variante, sem reservas e só com a ferramenta nativa (o turno principal não
-  mistura ferramenta nativa com as do CRM). As ferramentas vêm da lib (`nativeWebTools` do `/ia`, v0.26.0): Gemini
+  mistura ferramenta nativa com as do CRM). As ferramentas vêm da lib (`nativeWebTools` do `/ia`, v0.26.1): Gemini
   (`google_search`/`url_context`), OpenAI (`web_search`, sem leitura), Anthropic (`web_search`/`web_fetch`) e, no Vercel
   AI Gateway, as do provedor de origem pelo prefixo do modelo; os demais provedores não têm. **Não há tabela de
   modelos**: sem ferramenta, com a API recusando ou com o modelo sem nenhuma fonte (não buscou), o Nativo fica
-  indisponível naquela tentativa. O resultado é a lista em JSON pedida ao modelo (endereço, título, trecho); sem ela,
-  as fontes da busca.
+  indisponível naquela tentativa. O resultado é a lista em JSON pedida ao modelo (endereço, título, trecho), **só com os
+  itens respaldados pelas fontes do provedor** (mesmo host ou subdomínio do endereço da fonte ou do domínio no título,
+  que é como o Gemini cita a fonte atrás do endereço de redirecionamento); item sem respaldo é descartado e, sem nenhum,
+  valem as fontes da busca.
 - **Leitura no Nativo** (`ler_paginas` e `verificar_whatsapp`): o leitor nativo do provedor quando existe (Gemini
-  `url_context`, Claude `web_fetch`), com o texto transcrito pelo modelo; sem leitor, ou quando ele falha, a **leitura
-  direta pelo servidor** (`direct/reader.ts`): só `http`/`https`, DNS resolvido e endereço privado, loopback,
-  link-local, multicast ou de metadados recusado (também a cada redirecionamento, feito à mão, até 3), tempo-limite de
-  15 s, teto de 1,5 MB, só HTML/texto, HTML convertido em texto sem biblioteca. Limitação: a checagem do DNS e a
-  conexão são resoluções separadas (DNS rebinding não é coberto).
+  `url_context`, Claude `web_fetch`), e só vale a página que o PROVEDOR comprovou ter lido (`nativeReadEvidence` da lib:
+  resultado do `web_fetch` com o texto literal, ou `urlContextMetadata` com sucesso no Gemini). O texto literal do
+  provedor tem preferência; a transcrição do modelo sai marcada `transcrito`. O `verificar_whatsapp` pede leitura
+  `literal` (o texto tem de ser o da página) e ignora página `transcrito`: o que o modelo escreve nunca confirma um
+  número. Página sem leitura comprovada, sem leitor ou com falha vai para a **leitura direta pelo servidor**
+  (`direct/reader.ts` + `direct/transport.ts`): só `http`/`https`, o nome é resolvido UMA vez dentro da própria conexão
+  (`lookup` fixado do `http.request`) e endereço privado, loopback, link-local, multicast ou de metadados é recusado antes
+  de conectar — a conexão só vai ao endereço validado, inclusive a cada redirecionamento (feito à mão, até 3) —, IP
+  literal interno recusado antes, tempo-limite de 15 s, teto de 1,5 MB, só HTML/texto, HTML convertido em texto sem
+  biblioteca.
 - **Consumo do Nativo**: os tokens das chamadas separadas entram no uso `garimpeiro` (painel de custos) e na execução.
   A taxa por busca cobrada por alguns provedores não está na tabela de preços (fica para outra tarefa).
 - Falha de todos os motores devolve `{ ok: false }`: o turno sem nenhuma busca bem-sucedida termina "sem resultado"

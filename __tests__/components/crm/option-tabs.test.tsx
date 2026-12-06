@@ -153,3 +153,28 @@ describe('OptionTabs', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 })
+
+describe('OptionTabs — ponto de entrada do Tab (ZC-85)', () => {
+  const tabStop = () => screen.getAllByRole('radio').filter((radio) => radio.getAttribute('tabindex') === '0').map((radio) => radio.textContent)
+  const options = [
+    { value: 'exa', label: 'Exa.ai', disabled: true },
+    { value: 'nativo', label: 'Nativo' },
+  ]
+
+  it('valor marcado travado ou vazio: entra pela primeira op\u00e7\u00e3o habilitada, mantendo o valor marcado', () => {
+    render(<OptionTabs aria-label="Motor" options={options} value="exa" onChange={vi.fn()} />)
+    expect(tabStop()).toEqual(['Nativo'])
+    expect(screen.getByRole('radio', { name: 'Exa.ai' }).getAttribute('aria-checked')).toBe('true')
+    cleanup()
+    render(<OptionTabs aria-label="Motor" options={options} value="" onChange={vi.fn()} />)
+    expect(tabStop()).toEqual(['Nativo'])
+  })
+
+  it('valor marcado habilitado continua sendo o ponto de entrada', () => {
+    render(<OptionTabs aria-label="Motor" options={options} value="nativo" onChange={vi.fn()} />)
+    expect(tabStop()).toEqual(['Nativo'])
+    cleanup()
+    render(<OptionTabs aria-label="Tipo" options={[...OPTIONS]} value="pj" onChange={vi.fn()} />)
+    expect(tabStop()).toEqual(['Pessoa jur\u00eddica'])
+  })
+})

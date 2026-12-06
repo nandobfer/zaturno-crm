@@ -1,0 +1,123 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+/**
+ * ZC-85: turno Nativo de ponta a ponta, sem o Exa.ai, até o cadastro do cliente PJ e do lead. A montagem é a de produção
+ * (turno, ferramentas, lista de motores, motor Nativo, `generateAi` e a AI SDK com a ferramenta REAL do provedor vinda
+ * da lib); só a fronteira externa é simulada: o modelo do provedor (`MockLanguageModelV4`), a resposta HTTP do wa.me e
+ * as gravações no banco.
+ */
+
+const mocks = vi.hoisted(() => ({
+  doGenerate: vi.fn(),
+  pinnedGet: vi.fn(),
+  createClient: vi.fn(),
+  createLead: vi.fn(),
+  steps: vi.fn(),
+}))
+
+vi.mock('@/lib/ai/model', async (importOriginal) => {
+  const { MockLanguageModelV4 } = await import('ai/test')
+  return {
+    ...(await importOriginal<typeof import('@/lib/ai/model')>()),
+    prepareLanguageModel: async () => ({ model: new MockLanguageModelV4({ doGenerate: mocks.doGenerate }), apiKeyId: 'k', takeStepCost: () => null, dispose: async () => undefined }),
+  }
+})
+vi.mock('@/lib/ai/usage', () => ({ recordAiUsage: vi.fn(async () => undefined) }))
+vi.mock('@/lib/ai/pricing/record', () => ({ callCostFields: vi.fn(async () => ({})) }))
+vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
+vi.mock('@/lib/integrations/config', () => ({ getIntegration: async () => ({ values: {} }) }))
+vi.mock('@/lib/web-search/direct/transport', async (importOriginal) => ({ ...(await importOriginal<object>()), pinnedGet: mocks.pinnedGet }))
+vi.mock('@/features/garimpeiro/services/reason-service', () => ({ activeReasonRefs: async () => [], reasonExamples: async () => new Map(), reasonTexts: async () => new Map() }))
+vi.mock('@/features/engramind/server/memory-context', () => ({ getMemoryContext: async () => ({ block: '' }) }))
+vi.mock('@/features/engramind/server/memories', () => ({ agentClient: vi.fn(), createChannelMemory: vi.fn() }))
+vi.mock('@/features/custom-fields/services/custom-field-service', () => ({ getActiveCustomFields: async () => [] }))
+vi.mock('@/features/garimpeiro/services/run-service', () => ({ bumpConsumption: async () => undefined, appendStep: mocks.steps, appendCandidate: async () => undefined }))
+vi.mock('@/features/garimpeiro/services/system-context', () => ({ garimpeiroCompanyContext: async () => ({ companyId: 'aaaaaaaaaaaaaaaaaaaaaaaa', company: { nome: 'Zaturno' } }) }))
+vi.mock('@/features/garimpeiro/services/duplicates', () => ({ findDuplicate: async () => null }))
+vi.mock('@/features/garimpeiro/services/plan', () => ({ reserveCompanyQuota: async () => ({ id: 'r1' }), releaseQuota: async () => undefined }))
+vi.mock('@/features/clients/services/client-service', () => ({ createClient: mocks.createClient }))
+vi.mock('@/features/clients/services/memory-service', () => ({ addMemory: async () => undefined }))
+vi.mock('@/features/funnel/services/lead-creation-service', () => ({ createLead: mocks.createLead }))
+vi.mock('@/features/users/services/company-members', () => ({ isCompanyMember: async () => false }))
+vi.mock('@/lib/db/models/Branch', () => ({ Branch: { find: () => ({ select: () => ({ lean: async () => [] }) }) } }))
+vi.mock('@/lib/db/models/GarimpeiroProspect', () => ({ GarimpeiroProspect: { updateOne: async () => ({}) } }))
+vi.mock('@/lib/db/models/GarimpeiroRun', () => ({ GarimpeiroRun: { updateOne: async () => ({}) } }))
+vi.mock('@/lib/db/models/GarimpeiroSettings', () => ({ GarimpeiroSettings: { updateOne: async () => ({}) } }))
+vi.mock('@/lib/audit/record', () => ({ recordAudit: async () => undefined }))
+
+import { Types } from 'mongoose'
+import { DEFAULT_GARIMPEIRO_FEATURE, type GarimpeiroFeatureSettings } from '@/features/ai/schemas'
+import { CLIENT_DATA_FIELDS } from '@/features/garimpeiro/constants'
+import { executeGarimpeiroTurn } from '@/features/garimpeiro/engine/turn'
+
+const CRITERIO = new Types.ObjectId()
+vi.mock('@/features/garimpeiro/services/settings-store', () => ({
+  loadGarimpeiroSettings: async () => ({ criterios: [{ _id: CRITERIO, nome: 'Distribuidora', descricao: '', peso: 60, arquivado: false }], pontuacaoMinima: 50, colunaDestino: 'col-ia', responsavelId: null }),
+  activeCriteria: (settings: { criterios: unknown[] }) => settings.criterios,
+}))
+
+type Prompt = Array<{ role: string }>
+type ToolDef = { type: string; name: string; id?: string }
+const usage = { inputTokens: { total: 10, noCache: 10, cacheRead: undefined, cacheWrite: undefined }, outputTokens: { total: 5, text: 5, reasoning: undefined } }
+const call = (toolName: string, input: unknown) => ({ content: [{ type: 'tool-call', toolCallId: `c-${toolName}`, toolName, input: JSON.stringify(input) }], finishReason: { unified: 'tool-calls', raw: undefined }, usage, warnings: [] })
+const text = (value: string, extra: unknown[] = []) => ({ content: [...extra, { type: 'text', text: value }], finishReason: { unified: 'stop', raw: undefined }, usage, warnings: [] })
+
+const dados = Object.fromEntries(CLIENT_DATA_FIELDS.map((campo) => [campo, null])) as Record<string, string | null>
+const nativeToolIds: string[] = []
+
+/** O provedor: chamadas separadas do motor Nativo (s\u00f3 a ferramenta nativa) e o roteiro do turno principal. */
+function provider({ prompt, tools = [] }: { prompt: Prompt; tools?: ToolDef[] }) {
+  const native = tools.find((tool) => tool.type === 'provider')
+  if (native) {
+    nativeToolIds.push(native.id!)
+    if (native.id === 'google.google_search') {
+      return text('[{"titulo":"Bebidas Sul","url":"https://bebidassul.com.br","trecho":"Distribuidora de bebidas em Campinas, WhatsApp (31) 98423-1706"}]', [
+        { type: 'source', sourceType: 'url', id: 's1', url: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/x', title: 'bebidassul.com.br' },
+      ])
+    }
+    // Leitura sem comprova\u00e7\u00e3o do provedor: o texto do modelo n\u00e3o pode confirmar o WhatsApp.
+    return text('[{"url":"https://wa.me/5531984231706","titulo":"WhatsApp","texto":"WhatsApp +55 31 98423-1706"}]')
+  }
+  const done = prompt.filter((message) => message.role === 'tool').length
+  const script = [
+    call('buscar_empresas_web', { consulta: 'distribuidoras de bebidas em Campinas', quantidade: 3 }),
+    call('verificar_whatsapp', { numero: '(31) 98423-1706' }),
+    call('pontuar_candidata', { nome: 'Bebidas Sul', site: 'bebidassul.com.br', resumo: 'Distribuidora de bebidas em Campinas com atendimento por WhatsApp', avaliacoes: [{ criterioId: String(CRITERIO), atende: true, justificativa: 'Distribuidora' }] }),
+    call('cadastrar_empresa', { nome: 'Bebidas Sul', site: 'bebidassul.com.br', dados: { ...dados, nomeFantasia: 'Bebidas Sul', whatsapp: '(31) 98423-1706' }, dadosLivres: [], campos: [], memoriasFicha: ['Distribuidora de bebidas em Campinas'] }),
+    call('encerrar_turno', { resumo: 'Cadastrei a Bebidas Sul' }),
+  ]
+  return script[done] ?? text('fim')
+}
+
+const waPage = (body: string) => ({ status: 200, headers: { 'content-type': 'text/html' }, body: (async function* () { yield Buffer.from(body) })(), destroy: () => undefined })
+const run = { _id: new Types.ObjectId(), companyId: new Types.ObjectId('aaaaaaaaaaaaaaaaaaaaaaaa') }
+const feature: GarimpeiroFeatureSettings = { ...DEFAULT_GARIMPEIRO_FEATURE, enabled: true, provider: 'gemini', model: 'gemini-3-pro', motorBusca: 'nativo', motoresReserva: [] }
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  nativeToolIds.length = 0
+  mocks.doGenerate.mockImplementation(async (options: { prompt: Prompt; tools?: ToolDef[] }) => provider(options))
+  mocks.createClient.mockResolvedValue({ id: 'cccccccccccccccccccccccc' })
+  mocks.createLead.mockResolvedValue({ lead: { _id: new Types.ObjectId('dddddddddddddddddddddddd') } })
+  mocks.steps.mockResolvedValue(undefined)
+})
+
+describe('turno Nativo at\u00e9 o cadastro (ZC-85)', () => {
+  it('sem o Exa.ai: busca nativa do provedor, WhatsApp conferido na p\u00e1gina real e cliente PJ + lead criados', async () => {
+    mocks.pinnedGet.mockResolvedValue(waPage('<html><head><title>Conversar com +55 31 98423-1706 no WhatsApp</title></head><body>WhatsApp</body></html>'))
+    const outcome = await executeGarimpeiroTurn({ run, feature, signal: new AbortController().signal })
+    expect(outcome).toMatchObject({ resultado: 'entregue', clientId: 'cccccccccccccccccccccccc', leadId: 'dddddddddddddddddddddddd' })
+    expect(nativeToolIds).toEqual(['google.google_search', 'google.url_context'])
+    expect(String(mocks.pinnedGet.mock.calls[0]![0])).toBe('https://wa.me/5531984231706')
+    expect(mocks.createClient).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ tipoPessoa: 'pj', nomeFantasia: 'Bebidas Sul', contatos: [expect.objectContaining({ celular: '5531984231706' })] }), expect.anything())
+    expect(mocks.createLead).toHaveBeenCalledWith(expect.objectContaining({ etapa: 'col-ia', origem: 'garimpeiro' }))
+  })
+
+  it('a p\u00e1gina real n\u00e3o confirma o n\u00famero: o texto escrito pelo modelo n\u00e3o libera o cadastro', async () => {
+    mocks.pinnedGet.mockResolvedValue(waPage('<html><body>Link inv\u00e1lido</body></html>'))
+    const outcome = await executeGarimpeiroTurn({ run, feature, signal: new AbortController().signal })
+    expect(outcome.resultado).not.toBe('entregue')
+    expect(mocks.createClient).not.toHaveBeenCalled()
+    expect(mocks.createLead).not.toHaveBeenCalled()
+  })
+})

@@ -24,6 +24,11 @@ export interface WebSearchQuery {
 export interface WebContentsQuery {
     urls: string[]
     maxCaracteres?: number
+    /**
+     * O texto precisa ser o da página, nunca escrito por um modelo (ZC-85): ex.: a confirmação do WhatsApp, que libera o
+     * cadastro. Motores que só têm a transcrição do modelo leem essas páginas de outro jeito (leitura direta).
+     */
+    literal?: boolean
     signal?: AbortSignal
 }
 
@@ -33,6 +38,8 @@ export interface WebPageContent {
     texto: string
     /** Página que o motor não conseguiu abrir (fora do ar, bloqueio, tempo esgotado). */
     erro?: string
+    /** O texto foi escrito pelo modelo a partir da leitura comprovada pelo provedor (não é o literal da página). */
+    transcrito?: boolean
 }
 
 /**

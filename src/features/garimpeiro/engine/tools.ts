@@ -125,10 +125,14 @@ export function buildGarimpeiroTools(state: GarimpeiroTurnState) {
                     const digits = normalizeWhatsapp(numero)
                     if (!digits) return { valido: false, motivo: "Não é um celular brasileiro com DDD" }
                     if (looksLikePlaceholder(digits)) return { valido: false, motivo: "Número com cara de exemplo: não cadastre" }
-                    const result = await state.engine.contents({ urls: [`https://wa.me/${digits}`], maxCaracteres: 2_000, signal: state.signal })
+                    // ZC-85: a confirmação libera o cadastro, então só vale o texto da própria página, nunca o escrito por um modelo.
+                    const result = await state.engine.contents({ urls: [`https://wa.me/${digits}`], maxCaracteres: 2_000, signal: state.signal, literal: true })
                     if (!result.ok) return { valido: false, motivo: "Não foi possível conferir agora" }
                     await bumpConsumption(state.runId, { paginas: 1, custoBuscaUsd: result.custoUsd ?? 0 })
-                    const text = result.data.map((page) => `${page.titulo} ${page.texto}`).join(" ")
+                    const text = result.data
+                        .filter((page) => !page.erro && !page.transcrito)
+                        .map((page) => `${page.titulo} ${page.texto}`)
+                        .join(" ")
                     const confirmed = /whatsapp/i.test(text) && text.replace(/\D/g, "").includes(digits.slice(2))
                     if (!confirmed) return { valido: false, motivo: "O link do WhatsApp não confirmou o número" }
                     state.validWhatsapp.add(digits)
