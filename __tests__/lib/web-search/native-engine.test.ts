@@ -65,6 +65,25 @@ describe('busca do motor Nativo', () => {
     expect(result.ok && result.data).toEqual([{ titulo: 'Diretório', url: 'https://diretorio.com.br', texto: '' }])
   })
 
+  it('a página selecionada pelo modelo vem antes das fontes de contexto, mesmo citada depois do limite', async () => {
+    mocks.generate.mockImplementationOnce(
+      answer({
+        ok: true,
+        text: '[{"titulo":"Bebidas Sul","url":"https://bebidassul.com.br/contato","trecho":"WhatsApp"}]',
+        sources: [
+          { url: 'https://guia.com.br/bebidas', titulo: 'Guia' },
+          { url: 'https://noticias.com.br/setor', titulo: 'Notícias' },
+          { url: 'https://bebidassul.com.br/contato', titulo: 'Bebidas Sul' },
+        ],
+      }),
+    )
+    const result = await engine().search({ ...query, quantidade: 2 })
+    expect(result.ok && result.data).toEqual([
+      { titulo: 'Bebidas Sul', url: 'https://bebidassul.com.br/contato', texto: 'WhatsApp' },
+      { titulo: 'Guia', url: 'https://guia.com.br/bebidas', texto: '' },
+    ])
+  })
+
   it('Gemini: citação por redirecionamento vai como a fonte original, sem atribuir a ela o trecho do modelo', async () => {
     mocks.generate.mockImplementationOnce(
       answer({

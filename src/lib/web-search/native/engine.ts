@@ -109,12 +109,19 @@ async function nativeSearch(ctx: WebSearchContext, query: WebSearchQuery): Promi
     const cut = (text: string) => (max ? text.slice(0, max) : text)
     // Cada resultado é uma fonte devolvida pelo PROVEDOR. O trecho escrito pelo modelo só entra quando o item do JSON é
     // a mesma página citada; sem esse vínculo (outra página, ou citação por redirecionamento), vai a fonte sem trecho.
+    // As fontes que o modelo selecionou (na ordem da lista dele) vêm primeiro; as demais só preenchem as vagas restantes.
     const listed = parseJsonArray(result.text, searchItemSchema).filter((item) => isHttpUrl(item.url))
-    const items: WebSearchResult[] = result.sources.map((source) => {
-        const item = listed.find((candidate) => sameUrl(candidate.url, source.url))
-        return item ? { titulo: item.titulo || source.titulo || source.url, url: source.url, texto: cut(item.trecho) } : { titulo: source.titulo ?? source.url, url: source.url, texto: "" }
-    })
-    return { ok: true, data: items.slice(0, query.quantidade), durationMs: Date.now() - startedAt, motor: LABEL }
+    const selected: WebSearchResult[] = []
+    const used = new Set<number>()
+    for (const item of listed) {
+        const index = result.sources.findIndex((source, position) => !used.has(position) && sameUrl(item.url, source.url))
+        if (index < 0) continue
+        used.add(index)
+        const source = result.sources[index]!
+        selected.push({ titulo: item.titulo || source.titulo || source.url, url: source.url, texto: cut(item.trecho) })
+    }
+    const others = result.sources.filter((_, position) => !used.has(position)).map((source) => ({ titulo: source.titulo ?? source.url, url: source.url, texto: "" }))
+    return { ok: true, data: [...selected, ...others].slice(0, query.quantidade), durationMs: Date.now() - startedAt, motor: LABEL }
 }
 
 /** Endereço normalizado: host sem `www.`, caminho sem a barra final e query sem os parâmetros de rastreio (`utm_*`). */

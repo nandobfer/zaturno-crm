@@ -70,7 +70,9 @@ global em `src/features/ai/components/garimpeiro/`, busca na web em `src/lib/web
   indisponível naquela tentativa. **Cada resultado é uma fonte devolvida pelo provedor**: o
   trecho e o título da lista em JSON pedida ao modelo só entram quando o item cita a MESMA página (endereço igual, sem
   `www.`, barra final e parâmetros `utm_*`); outra página do mesmo domínio ou endereço inventado fica de fora, e a
-  fonte sem vínculo (inclusive a citação do Gemini por endereço de redirecionamento) vai como veio, sem trecho.
+  fonte sem vínculo (inclusive a citação do Gemini por endereço de redirecionamento) vai como veio, sem trecho. As
+  fontes selecionadas pelo modelo vêm primeiro, na ordem da lista dele; as demais só preenchem as vagas restantes da
+  `quantidade` pedida.
 - **Leitura no Nativo** (`ler_paginas` e `verificar_whatsapp`): o leitor nativo do provedor quando existe (Gemini
   `url_context`, Claude `web_fetch`), e só vale a página que o PROVEDOR comprovou ter lido (`nativeReadEvidence` da lib:
   resultado do `web_fetch` com o texto literal, ou `urlContextMetadata` com sucesso no Gemini). O texto literal do

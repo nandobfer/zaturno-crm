@@ -68,16 +68,27 @@ const nativeToolIds: string[] = []
 let searchSources: unknown[] = []
 
 type SearchItem = { titulo: string; url: string; trecho: string }
+type Page = { url: string; titulo: string; texto: string; erro?: string }
+type ToolPart = { toolName?: string; output?: { value?: { resultados?: SearchItem[]; paginas?: Page[] } } }
 
-/** A candidata vem do RETORNO de `buscar_empresas_web` no histórico (como um modelo de verdade faria), nunca fixada. */
+const REDIRECT = 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/x'
+const PHONE = /\(\d{2}\) \d{5}-\d{4}/
+
+const toolParts = (prompt: Prompt) => prompt.filter((message) => message.role === 'tool').flatMap((message) => (message.content as ToolPart[]) ?? [])
+
+/**
+ * A candidata vem do histórico (como um modelo de verdade faria), nunca fixada: do trecho de `buscar_empresas_web`
+ * quando ele traz o contato, ou da página aberta por `ler_paginas` (citação por redirecionamento, sem trecho).
+ */
 function candidateFrom(prompt: Prompt): { nome: string; site: string; whatsapp: string } | null {
-  for (const message of prompt) {
-    if (message.role !== 'tool') continue
-    for (const part of (message.content as Array<{ toolName?: string; output?: { value?: { resultados?: SearchItem[] } } }>) ?? []) {
-      const first = part.toolName === 'buscar_empresas_web' ? part.output?.value?.resultados?.[0] : undefined
-      const phone = first?.trecho.match(/\(\d{2}\) \d{5}-\d{4}/)?.[0]
-      if (first && phone) return { nome: first.titulo, site: new URL(first.url).hostname, whatsapp: phone }
-    }
+  for (const part of toolParts(prompt)) {
+    const first = part.toolName === 'buscar_empresas_web' ? part.output?.value?.resultados?.[0] : undefined
+    const phone = first?.trecho.match(PHONE)?.[0]
+    if (first && phone) return { nome: first.titulo, site: new URL(first.url).hostname, whatsapp: phone }
+    const page = part.toolName === 'ler_paginas' ? part.output?.value?.paginas?.find((item) => !item.erro) : undefined
+    const pagePhone = page?.texto.match(PHONE)?.[0]
+    const site = page?.texto.match(/Site: (\S+)/)?.[1]
+    if (page && pagePhone && site) return { nome: page.titulo, site, whatsapp: pagePhone }
   }
   return null
 }
@@ -88,21 +99,29 @@ function provider({ prompt, tools = [] }: { prompt: Prompt; tools?: ToolDef[] })
   if (native) {
     nativeToolIds.push(native.id!)
     if (native.id === 'google.google_search') return text('[{"titulo":"Bebidas Sul","url":"https://bebidassul.com.br","trecho":"Distribuidora de bebidas em Campinas, WhatsApp (31) 98423-1706"}]', searchSources)
+    if (JSON.stringify(prompt).includes(REDIRECT)) {
+      // Leitura comprovada pelo provedor (url_context com sucesso), transcrita pelo modelo.
+      return {
+        ...text(`[{"url":"${REDIRECT}","titulo":"Bebidas Sul","texto":"Distribuidora de bebidas em Campinas. Site: bebidassul.com.br. WhatsApp (31) 98423-1706"}]`),
+        providerMetadata: { google: { urlContextMetadata: { urlMetadata: [{ retrievedUrl: REDIRECT, urlRetrievalStatus: 'URL_RETRIEVAL_STATUS_SUCCESS' }] } } },
+      }
+    }
     // Leitura sem comprovação do provedor: o texto do modelo não pode confirmar o WhatsApp.
     return text('[{"url":"https://wa.me/5531984231706","titulo":"WhatsApp","texto":"WhatsApp +55 31 98423-1706"}]')
   }
-  const done = prompt.filter((message) => message.role === 'tool').length
-  if (done === 0) return call('buscar_empresas_web', { consulta: 'distribuidoras de bebidas em Campinas', quantidade: 3 })
+  const called = new Set(toolParts(prompt).map((part) => part.toolName))
+  if (!called.has('buscar_empresas_web')) return call('buscar_empresas_web', { consulta: 'distribuidoras de bebidas em Campinas', quantidade: 3 })
   const candidata = candidateFrom(prompt)
-  // Sem a empresa no retorno da busca, não há o que cadastrar: o turno encerra.
-  if (!candidata) return done === 1 ? call('encerrar_turno', { resumo: 'A busca não trouxe empresas' }) : text('fim')
-  const script = [
-    call('verificar_whatsapp', { numero: candidata.whatsapp }),
-    call('pontuar_candidata', { nome: candidata.nome, site: candidata.site, resumo: 'Distribuidora de bebidas em Campinas com atendimento por WhatsApp', avaliacoes: [{ criterioId: String(CRITERIO), atende: true, justificativa: 'Distribuidora' }] }),
-    call('cadastrar_empresa', { nome: candidata.nome, site: candidata.site, dados: { ...dados, nomeFantasia: candidata.nome, whatsapp: candidata.whatsapp }, dadosLivres: [], campos: [], memoriasFicha: ['Distribuidora de bebidas em Campinas'] }),
-    call('encerrar_turno', { resumo: `Cadastrei a ${candidata.nome}` }),
-  ]
-  return script[done - 1] ?? text('fim')
+  if (!candidata) {
+    // Sem contato no trecho: abre a fonte citada; sem fonte ou sem contato na página, não há o que cadastrar.
+    const fonte = toolParts(prompt).find((part) => part.toolName === 'buscar_empresas_web')?.output?.value?.resultados?.[0]
+    if (fonte && !called.has('ler_paginas')) return call('ler_paginas', { urls: [fonte.url] })
+    return called.has('encerrar_turno') ? text('fim') : call('encerrar_turno', { resumo: 'A busca não trouxe empresas' })
+  }
+  if (!called.has('verificar_whatsapp')) return call('verificar_whatsapp', { numero: candidata.whatsapp })
+  if (!called.has('pontuar_candidata')) return call('pontuar_candidata', { nome: candidata.nome, site: candidata.site, resumo: 'Distribuidora de bebidas em Campinas com atendimento por WhatsApp', avaliacoes: [{ criterioId: String(CRITERIO), atende: true, justificativa: 'Distribuidora' }] })
+  if (!called.has('cadastrar_empresa')) return call('cadastrar_empresa', { nome: candidata.nome, site: candidata.site, dados: { ...dados, nomeFantasia: candidata.nome, whatsapp: candidata.whatsapp }, dadosLivres: [], campos: [], memoriasFicha: ['Distribuidora de bebidas em Campinas'] })
+  return called.has('encerrar_turno') ? text('fim') : call('encerrar_turno', { resumo: `Cadastrei a ${candidata.nome}` })
 }
 
 const waPage = (body: string) => ({ status: 200, headers: { 'content-type': 'text/html' }, body: (async function* () { yield Buffer.from(body) })(), destroy: () => undefined })
@@ -136,6 +155,18 @@ describe('turno Nativo at\u00e9 o cadastro (ZC-85)', () => {
     expect(outcome.resultado).not.toBe('entregue')
     expect(mocks.createClient).not.toHaveBeenCalled()
     expect(mocks.createLead).not.toHaveBeenCalled()
+  })
+
+  it('Gemini cita a empresa por redirecionamento: o turno abre a fonte, tira o contato da página lida e cadastra', async () => {
+    searchSources = [{ type: 'source', sourceType: 'url', id: 's1', url: REDIRECT, title: 'bebidassul.com.br' }]
+    mocks.pinnedGet.mockResolvedValue(waPage('<html><head><title>Conversar com +55 31 98423-1706 no WhatsApp</title></head></html>'))
+    const outcome = await executeGarimpeiroTurn({ run, feature, signal: new AbortController().signal })
+    expect(outcome).toMatchObject({ resultado: 'entregue', clientId: 'cccccccccccccccccccccccc', leadId: 'dddddddddddddddddddddddd' })
+    expect(nativeToolIds).toEqual(['google.google_search', 'google.url_context', 'google.url_context'])
+    expect(mocks.steps).toHaveBeenCalledWith(run._id, expect.objectContaining({ rotulo: 'Leitura de páginas', detalhe: `${REDIRECT} · Nativo` }))
+    expect(mocks.pinnedGet.mock.calls.map((args) => String(args[0]))).toEqual(['https://wa.me/5531984231706'])
+    expect(mocks.createClient).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ nomeFantasia: 'Bebidas Sul', contatos: [expect.objectContaining({ celular: '5531984231706' })] }), expect.anything())
+    expect(mocks.createLead).toHaveBeenCalledWith(expect.objectContaining({ etapa: 'col-ia', origem: 'garimpeiro' }))
   })
 
   it('a busca nativa sem fontes não devolve a empresa: nada é cadastrado', async () => {
