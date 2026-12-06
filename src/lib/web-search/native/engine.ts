@@ -1,6 +1,6 @@
 import type { Tool } from "ai"
 import { z } from "zod"
-import { generateAi, type AiGenerateResult, type AiSource } from "@/lib/ai/generate"
+import { generateAi, type AiGenerateResult } from "@/lib/ai/generate"
 import type { AiModelChoice } from "@/lib/ai/fallback"
 import { readPagesDirect } from "../direct/reader"
 import type { WebContentsQuery, WebPageContent, WebSearchContext, WebSearchEngine, WebSearchOutcome, WebSearchQuery, WebSearchResult } from "../types"
@@ -12,7 +12,7 @@ import type { WebContentsQuery, WebPageContent, WebSearchContext, WebSearchEngin
  * ferramenta nativa com as do CRM. Não há tabela de modelos: sem ferramenta no provedor, com a API recusando ou com o
  * modelo sem buscar (nenhuma fonte), o motor fica `indisponivel` nesta tentativa e a busca passa ao próximo motor.
  *
- * Os resultados da busca só valem com respaldo nas fontes devolvidas pelo provedor (o JSON do modelo sozinho não basta).
+ * Cada resultado da busca é uma fonte devolvida pelo provedor; o trecho do modelo só entra quando cita a mesma página.
  * A leitura de páginas usa o leitor nativo do provedor quando existe (Gemini `url_context`, Claude `web_fetch`) e só vale
  * para a página que o provedor comprovou ter lido; sem leitor, sem comprovação ou com falha, o servidor abre a página
  * direto (`readPagesDirect`). O consumo (tokens) das chamadas é o do uso
@@ -90,38 +90,6 @@ async function call(ctx: WebSearchContext, choice: AiModelChoice, input: { instr
     })
     return { result, steps }
 }
-
-/** Host sem `www.`, em minúsculas; `null` quando não é um endereço http(s). */
-export function hostOf(value: string): string | null {
-    try {
-        const url = new URL(value)
-        return url.protocol === "http:" || url.protocol === "https:" ? url.hostname.toLowerCase().replace(/^www\./, "") : null
-    } catch {
-        return null
-    }
-}
-
-/** Título de fonte que é um domínio (o Gemini cita a fonte pelo domínio e um endereço de redirecionamento do Google). */
-const domainOf = (title: string | null) => (title && /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(title.trim()) ? title.trim().toLowerCase().replace(/^www\./, "") : null)
-
-/**
- * Hosts que a busca do PROVEDOR devolveu (fontes): o do endereço e, quando o título é um domínio, o do título. Um item do
- * JSON do modelo só vale com o host (ou um subdomínio dele) entre essas fontes.
- */
-export function backedBy(sources: readonly AiSource[]) {
-    const hosts = new Set<string>()
-    for (const source of sources) {
-        const host = hostOf(source.url)
-        if (host) hosts.add(host)
-        const domain = domainOf(source.titulo)
-        if (domain) hosts.add(domain)
-    }
-    return (url: string) => {
-        const host = hostOf(url)
-        return Boolean(host) && [...hosts].some((known) => host === known || host!.endsWith(`.${known}`))
-    }
-}
-
 async function nativeSearch(ctx: WebSearchContext, query: WebSearchQuery): Promise<WebSearchOutcome<WebSearchResult[]>> {
     const startedAt = Date.now()
     const choice = ctx.modelo()
@@ -139,25 +107,32 @@ async function nativeSearch(ctx: WebSearchContext, query: WebSearchQuery): Promi
     if (!result.sources.length) return unavailable("O modelo em uso não fez a busca nativa", startedAt)
     const max = query.maxCaracteres
     const cut = (text: string) => (max ? text.slice(0, max) : text)
-    // Só os itens com respaldo numa fonte devolvida pelo provedor: endereço sem respaldo é descartado.
-    const backed = backedBy(result.sources)
-    const listed = parseJsonArray(result.text, searchItemSchema).filter((item) => isHttpUrl(item.url) && backed(item.url))
-    const items: WebSearchResult[] = listed.length
-        ? listed.map((item) => ({ titulo: item.titulo || item.url, url: item.url, texto: cut(item.trecho) }))
-        : result.sources.map((source) => ({ titulo: source.titulo ?? source.url, url: source.url, texto: "" }))
+    // Cada resultado é uma fonte devolvida pelo PROVEDOR. O trecho escrito pelo modelo só entra quando o item do JSON é
+    // a mesma página citada; sem esse vínculo (outra página, ou citação por redirecionamento), vai a fonte sem trecho.
+    const listed = parseJsonArray(result.text, searchItemSchema).filter((item) => isHttpUrl(item.url))
+    const items: WebSearchResult[] = result.sources.map((source) => {
+        const item = listed.find((candidate) => sameUrl(candidate.url, source.url))
+        return item ? { titulo: item.titulo || source.titulo || source.url, url: source.url, texto: cut(item.trecho) } : { titulo: source.titulo ?? source.url, url: source.url, texto: "" }
+    })
     return { ok: true, data: items.slice(0, query.quantidade), durationMs: Date.now() - startedAt, motor: LABEL }
 }
 
-/** Mesmo endereço para a evidência: host sem `www.` e caminho sem a barra final (query preservada). */
-function sameUrl(a: string, b: string): boolean {
+/** Endereço normalizado: host sem `www.`, caminho sem a barra final e query sem os parâmetros de rastreio (`utm_*`). */
+function normalizedUrl(value: string): string | null {
     try {
-        const x = new URL(a)
-        const y = new URL(b)
-        const path = (url: URL) => url.pathname.replace(/\/+$/, "")
-        return x.hostname.replace(/^www\./, "") === y.hostname.replace(/^www\./, "") && path(x) === path(y) && x.search === y.search
+        const url = new URL(value)
+        const params = [...url.searchParams.entries()].filter(([key]) => !/^utm_/i.test(key)).sort(([a], [b]) => a.localeCompare(b))
+        const search = params.length ? `?${new URLSearchParams(params).toString()}` : ""
+        return `${url.hostname.toLowerCase().replace(/^www\./, "")}${url.pathname.replace(/\/+$/, "")}${search}`
     } catch {
-        return a === b
+        return null
     }
+}
+
+/** Mesma página (busca e evidência de leitura). */
+function sameUrl(a: string, b: string): boolean {
+    const x = normalizedUrl(a)
+    return x !== null ? x === normalizedUrl(b) : a === b
 }
 
 /**
@@ -182,7 +157,8 @@ async function nativeRead(ctx: WebSearchContext, query: WebContentsQuery): Promi
         const proof = evidence.find((item) => sameUrl(item.url, url))
         if (!proof) continue
         const page = written.find((item) => sameUrl(item.url, url))
-        if (proof.texto) read.set(url, { url, titulo: page?.titulo ?? "", texto: cut(proof.texto) })
+        // Texto literal do provedor: o título também só pode vir dele (o escrito pelo modelo não entra); sem título, vazio.
+        if (proof.texto) read.set(url, { url, titulo: "", texto: cut(proof.texto) })
         else if (!query.literal && page?.texto) read.set(url, { url, titulo: page.titulo, texto: cut(page.texto), transcrito: true })
     }
     return read

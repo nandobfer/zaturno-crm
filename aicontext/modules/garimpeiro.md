@@ -67,14 +67,14 @@ global em `src/features/ai/components/garimpeiro/`, busca na web em `src/lib/web
   (`google_search`/`url_context`), OpenAI (`web_search`, sem leitura), Anthropic (`web_search`/`web_fetch`) e, no Vercel
   AI Gateway, as do provedor de origem pelo prefixo do modelo; os demais provedores não têm. **Não há tabela de
   modelos**: sem ferramenta, com a API recusando ou com o modelo sem nenhuma fonte (não buscou), o Nativo fica
-  indisponível naquela tentativa. O resultado é a lista em JSON pedida ao modelo (endereço, título, trecho), **só com os
-  itens respaldados pelas fontes do provedor** (mesmo host ou subdomínio do endereço da fonte ou do domínio no título,
-  que é como o Gemini cita a fonte atrás do endereço de redirecionamento); item sem respaldo é descartado e, sem nenhum,
-  valem as fontes da busca.
+  indisponível naquela tentativa. **Cada resultado é uma fonte devolvida pelo provedor**: o
+  trecho e o título da lista em JSON pedida ao modelo só entram quando o item cita a MESMA página (endereço igual, sem
+  `www.`, barra final e parâmetros `utm_*`); outra página do mesmo domínio ou endereço inventado fica de fora, e a
+  fonte sem vínculo (inclusive a citação do Gemini por endereço de redirecionamento) vai como veio, sem trecho.
 - **Leitura no Nativo** (`ler_paginas` e `verificar_whatsapp`): o leitor nativo do provedor quando existe (Gemini
   `url_context`, Claude `web_fetch`), e só vale a página que o PROVEDOR comprovou ter lido (`nativeReadEvidence` da lib:
   resultado do `web_fetch` com o texto literal, ou `urlContextMetadata` com sucesso no Gemini). O texto literal do
-  provedor tem preferência; a transcrição do modelo sai marcada `transcrito`. O `verificar_whatsapp` pede leitura
+  provedor tem preferência, e com ele o título fica vazio (o escrito pelo modelo não acompanha o literal); a transcrição do modelo sai marcada `transcrito`. O `verificar_whatsapp` pede leitura
   `literal` (o texto tem de ser o da página) e ignora página `transcrito`: o que o modelo escreve nunca confirma um
   número. Página sem leitura comprovada, sem leitor ou com falha vai para a **leitura direta pelo servidor**
   (`direct/reader.ts` + `direct/transport.ts`): só `http`/`https`, o nome é resolvido UMA vez dentro da própria conexão

@@ -38,43 +38,43 @@ beforeEach(() => {
 })
 
 describe('busca do motor Nativo', () => {
-  it('modelo com busca nativa: chamada separada no MESMO modelo da tentativa, sem reservas, e a lista traduzida', async () => {
+  it('modelo com busca nativa: chamada separada no MESMO modelo da tentativa, sem reservas, e a fonte citada com o trecho', async () => {
     mocks.generate.mockImplementationOnce(
       answer({
         ok: true,
-        text: '```json\n[{"titulo":"Bebidas Sul","url":"https://www.bebidassul.com.br/contato","trecho":"Distribuidora em Campinas desde 1990"},{"titulo":"x","url":"javascript:1","trecho":""}]\n```',
-        sources: [{ url: 'https://bebidassul.com.br/?utm_source=openai', titulo: 'Bebidas Sul' }],
+        text: '```json\n[{"titulo":"Bebidas Sul","url":"https://www.bebidassul.com.br/contato/","trecho":"Distribuidora em Campinas desde 1990"},{"titulo":"x","url":"javascript:1","trecho":""}]\n```',
+        sources: [{ url: 'https://bebidassul.com.br/contato?utm_source=openai', titulo: 'Bebidas Sul' }],
       }),
     )
     const result = await engine().search(query)
-    expect(result).toEqual({ ok: true, data: [{ titulo: 'Bebidas Sul', url: 'https://www.bebidassul.com.br/contato', texto: 'Distribuidora em Cam' }], durationMs: expect.any(Number), motor: 'Nativo' })
+    expect(result).toEqual({ ok: true, data: [{ titulo: 'Bebidas Sul', url: 'https://bebidassul.com.br/contato?utm_source=openai', texto: 'Distribuidora em Cam' }], durationMs: expect.any(Number), motor: 'Nativo' })
     const call = mocks.generate.mock.calls[0]![0]
     expect(call).toMatchObject({ provider: 'openai', model: 'gpt-5', variant: 'high', fallbacks: [], usage: { feature: 'garimpeiro', companyId: 'c1' }, onUsage })
     expect(call.tools).toEqual({ web: SEARCH })
   })
 
-  it('item do JSON sem respaldo nas fontes do provedor é descartado (a fonte real fica)', async () => {
+  it('página não citada no mesmo domínio e endereço inventado ficam de fora; a fonte citada vai sem o trecho gerado', async () => {
     mocks.generate.mockImplementationOnce(
       answer({
         ok: true,
-        text: '[{"titulo":"Real","url":"https://real.com.br/sobre","trecho":"ok"},{"titulo":"Inventada","url":"https://inventada.com.br","trecho":"WhatsApp 11 99999-0000"}]',
-        sources: [{ url: 'https://real.com.br', titulo: 'Real' }],
+        text: '[{"titulo":"Ficha","url":"https://diretorio.com.br/empresa/inexistente","trecho":"WhatsApp 11 98423-1706"},{"titulo":"Inventada","url":"https://inventada.com.br","trecho":"x"}]',
+        sources: [{ url: 'https://diretorio.com.br', titulo: 'Diretório' }],
       }),
     )
     const result = await engine().search(query)
-    expect(result.ok && result.data.map((item) => item.url)).toEqual(['https://real.com.br/sobre'])
+    expect(result.ok && result.data).toEqual([{ titulo: 'Diretório', url: 'https://diretorio.com.br', texto: '' }])
   })
 
-  it('Gemini: fonte com endereço de redirecionamento respalda o item pelo domínio do título', async () => {
+  it('Gemini: citação por redirecionamento vai como a fonte original, sem atribuir a ela o trecho do modelo', async () => {
     mocks.generate.mockImplementationOnce(
       answer({
         ok: true,
-        text: '[{"titulo":"Bebidas Sul","url":"https://bebidassul.com.br","trecho":"ok"},{"titulo":"Outra","url":"https://outra.com","trecho":"x"}]',
+        text: '[{"titulo":"Bebidas Sul","url":"https://bebidassul.com.br","trecho":"inventado"}]',
         sources: [{ url: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc', titulo: 'bebidassul.com.br' }],
       }),
     )
     const result = await engine().search(query)
-    expect(result.ok && result.data.map((item) => item.url)).toEqual(['https://bebidassul.com.br'])
+    expect(result.ok && result.data).toEqual([{ titulo: 'bebidassul.com.br', url: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc', texto: '' }])
   })
 
   it('lê o modelo na hora de cada busca (o fallback de modelo pode trocar o provedor)', async () => {
@@ -123,9 +123,17 @@ describe('leitura do motor Nativo', () => {
   it('leitura comprovada pelo provedor: vale o texto literal devolvido por ele, não o escrito pelo modelo', async () => {
     modelo = { provider: 'anthropic', model: 'claude-sonnet-4-5' }
     mocks.generate.mockImplementationOnce(answer({ ok: true, text: '[{"url":"https://a.com","titulo":"A","texto":"WhatsApp +55 11 00000-0000"}]', sources: [] }, [fetched('https://a.com/', 'WhatsApp +55 11 99999-0000')]))
-    expect(await engine().contents({ urls: ['https://a.com'] })).toMatchObject({ ok: true, motor: 'Nativo', data: [{ url: 'https://a.com', titulo: 'A', texto: 'WhatsApp +55 11 99999-0000' }] })
+    expect(await engine().contents({ urls: ['https://a.com'] })).toMatchObject({ ok: true, motor: 'Nativo', data: [{ url: 'https://a.com', titulo: '', texto: 'WhatsApp +55 11 99999-0000' }] })
     expect(mocks.generate.mock.calls[0]![0].tools).toEqual({ web: READ })
     expect(mocks.direct).not.toHaveBeenCalled()
+  })
+
+  it('título gerado pelo modelo não acompanha o texto literal (não pode confirmar o WhatsApp)', async () => {
+    modelo = { provider: 'anthropic', model: 'claude-sonnet-4-5' }
+    mocks.generate.mockImplementationOnce(answer({ ok: true, text: '[{"url":"https://wa.me/5511984231706","titulo":"WhatsApp +55 11 98423-1706","texto":"x"}]', sources: [] }, [fetched('https://wa.me/5511984231706', 'Link inválido')]))
+    const result = await engine().contents({ urls: ['https://wa.me/5511984231706'], literal: true })
+    expect(result).toMatchObject({ ok: true, data: [{ titulo: '', texto: 'Link inválido' }] })
+    expect(result.ok && result.data.map((page) => `${page.titulo} ${page.texto}`).join(' ')).not.toContain('98423')
   })
 
   it('Gemini (leitura comprovada sem texto): a transcrição do modelo sai marcada; com `literal`, vai para a leitura direta', async () => {

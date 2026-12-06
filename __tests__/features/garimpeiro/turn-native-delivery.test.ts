@@ -56,7 +56,7 @@ vi.mock('@/features/garimpeiro/services/settings-store', () => ({
   activeCriteria: (settings: { criterios: unknown[] }) => settings.criterios,
 }))
 
-type Prompt = Array<{ role: string }>
+type Prompt = Array<{ role: string; content?: unknown }>
 type ToolDef = { type: string; name: string; id?: string }
 const usage = { inputTokens: { total: 10, noCache: 10, cacheRead: undefined, cacheWrite: undefined }, outputTokens: { total: 5, text: 5, reasoning: undefined } }
 const call = (toolName: string, input: unknown) => ({ content: [{ type: 'tool-call', toolCallId: `c-${toolName}`, toolName, input: JSON.stringify(input) }], finishReason: { unified: 'tool-calls', raw: undefined }, usage, warnings: [] })
@@ -64,29 +64,45 @@ const text = (value: string, extra: unknown[] = []) => ({ content: [...extra, { 
 
 const dados = Object.fromEntries(CLIENT_DATA_FIELDS.map((campo) => [campo, null])) as Record<string, string | null>
 const nativeToolIds: string[] = []
+/** Fontes que o provedor devolve na busca nativa (o caso pode tirar todas). */
+let searchSources: unknown[] = []
 
-/** O provedor: chamadas separadas do motor Nativo (s\u00f3 a ferramenta nativa) e o roteiro do turno principal. */
+type SearchItem = { titulo: string; url: string; trecho: string }
+
+/** A candidata vem do RETORNO de `buscar_empresas_web` no histórico (como um modelo de verdade faria), nunca fixada. */
+function candidateFrom(prompt: Prompt): { nome: string; site: string; whatsapp: string } | null {
+  for (const message of prompt) {
+    if (message.role !== 'tool') continue
+    for (const part of (message.content as Array<{ toolName?: string; output?: { value?: { resultados?: SearchItem[] } } }>) ?? []) {
+      const first = part.toolName === 'buscar_empresas_web' ? part.output?.value?.resultados?.[0] : undefined
+      const phone = first?.trecho.match(/\(\d{2}\) \d{5}-\d{4}/)?.[0]
+      if (first && phone) return { nome: first.titulo, site: new URL(first.url).hostname, whatsapp: phone }
+    }
+  }
+  return null
+}
+
+/** O provedor: chamadas separadas do motor Nativo (só a ferramenta nativa) e o roteiro do turno principal. */
 function provider({ prompt, tools = [] }: { prompt: Prompt; tools?: ToolDef[] }) {
   const native = tools.find((tool) => tool.type === 'provider')
   if (native) {
     nativeToolIds.push(native.id!)
-    if (native.id === 'google.google_search') {
-      return text('[{"titulo":"Bebidas Sul","url":"https://bebidassul.com.br","trecho":"Distribuidora de bebidas em Campinas, WhatsApp (31) 98423-1706"}]', [
-        { type: 'source', sourceType: 'url', id: 's1', url: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/x', title: 'bebidassul.com.br' },
-      ])
-    }
-    // Leitura sem comprova\u00e7\u00e3o do provedor: o texto do modelo n\u00e3o pode confirmar o WhatsApp.
+    if (native.id === 'google.google_search') return text('[{"titulo":"Bebidas Sul","url":"https://bebidassul.com.br","trecho":"Distribuidora de bebidas em Campinas, WhatsApp (31) 98423-1706"}]', searchSources)
+    // Leitura sem comprovação do provedor: o texto do modelo não pode confirmar o WhatsApp.
     return text('[{"url":"https://wa.me/5531984231706","titulo":"WhatsApp","texto":"WhatsApp +55 31 98423-1706"}]')
   }
   const done = prompt.filter((message) => message.role === 'tool').length
+  if (done === 0) return call('buscar_empresas_web', { consulta: 'distribuidoras de bebidas em Campinas', quantidade: 3 })
+  const candidata = candidateFrom(prompt)
+  // Sem a empresa no retorno da busca, não há o que cadastrar: o turno encerra.
+  if (!candidata) return done === 1 ? call('encerrar_turno', { resumo: 'A busca não trouxe empresas' }) : text('fim')
   const script = [
-    call('buscar_empresas_web', { consulta: 'distribuidoras de bebidas em Campinas', quantidade: 3 }),
-    call('verificar_whatsapp', { numero: '(31) 98423-1706' }),
-    call('pontuar_candidata', { nome: 'Bebidas Sul', site: 'bebidassul.com.br', resumo: 'Distribuidora de bebidas em Campinas com atendimento por WhatsApp', avaliacoes: [{ criterioId: String(CRITERIO), atende: true, justificativa: 'Distribuidora' }] }),
-    call('cadastrar_empresa', { nome: 'Bebidas Sul', site: 'bebidassul.com.br', dados: { ...dados, nomeFantasia: 'Bebidas Sul', whatsapp: '(31) 98423-1706' }, dadosLivres: [], campos: [], memoriasFicha: ['Distribuidora de bebidas em Campinas'] }),
-    call('encerrar_turno', { resumo: 'Cadastrei a Bebidas Sul' }),
+    call('verificar_whatsapp', { numero: candidata.whatsapp }),
+    call('pontuar_candidata', { nome: candidata.nome, site: candidata.site, resumo: 'Distribuidora de bebidas em Campinas com atendimento por WhatsApp', avaliacoes: [{ criterioId: String(CRITERIO), atende: true, justificativa: 'Distribuidora' }] }),
+    call('cadastrar_empresa', { nome: candidata.nome, site: candidata.site, dados: { ...dados, nomeFantasia: candidata.nome, whatsapp: candidata.whatsapp }, dadosLivres: [], campos: [], memoriasFicha: ['Distribuidora de bebidas em Campinas'] }),
+    call('encerrar_turno', { resumo: `Cadastrei a ${candidata.nome}` }),
   ]
-  return script[done] ?? text('fim')
+  return script[done - 1] ?? text('fim')
 }
 
 const waPage = (body: string) => ({ status: 200, headers: { 'content-type': 'text/html' }, body: (async function* () { yield Buffer.from(body) })(), destroy: () => undefined })
@@ -96,6 +112,7 @@ const feature: GarimpeiroFeatureSettings = { ...DEFAULT_GARIMPEIRO_FEATURE, enab
 beforeEach(() => {
   vi.clearAllMocks()
   nativeToolIds.length = 0
+  searchSources = [{ type: 'source', sourceType: 'url', id: 's1', url: 'https://bebidassul.com.br', title: 'Bebidas Sul' }]
   mocks.doGenerate.mockImplementation(async (options: { prompt: Prompt; tools?: ToolDef[] }) => provider(options))
   mocks.createClient.mockResolvedValue({ id: 'cccccccccccccccccccccccc' })
   mocks.createLead.mockResolvedValue({ lead: { _id: new Types.ObjectId('dddddddddddddddddddddddd') } })
@@ -119,5 +136,14 @@ describe('turno Nativo at\u00e9 o cadastro (ZC-85)', () => {
     expect(outcome.resultado).not.toBe('entregue')
     expect(mocks.createClient).not.toHaveBeenCalled()
     expect(mocks.createLead).not.toHaveBeenCalled()
+  })
+
+  it('a busca nativa sem fontes não devolve a empresa: nada é cadastrado', async () => {
+    searchSources = []
+    mocks.pinnedGet.mockResolvedValue(waPage('<html><head><title>Conversar com +55 31 98423-1706 no WhatsApp</title></head></html>'))
+    const outcome = await executeGarimpeiroTurn({ run, feature, signal: new AbortController().signal })
+    expect(outcome).toMatchObject({ resultado: 'sem_resultado', clientId: null })
+    expect(mocks.pinnedGet).not.toHaveBeenCalled()
+    expect(mocks.createClient).not.toHaveBeenCalled()
   })
 })
