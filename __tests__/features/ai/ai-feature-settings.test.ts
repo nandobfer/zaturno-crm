@@ -23,11 +23,12 @@ vi.mock('@/lib/db/models/AiFeatureSettings', () => ({ AiFeatureSettings: { findO
 // O catálogo do assistente carrega todo o MCP no import dinâmico; aqui o foco é o evento de aparência (o
 // catálogo tem cobertura própria). Sem este mock o teste passa dos 5 s em runner de CI carregado.
 vi.mock('@/features/assistant/server/tool-catalog', () => ({ assertKnownAssistantTools: vi.fn() }))
-vi.mock('@/lib/web-search', async () => ({ ...(await vi.importActual<object>('@/lib/web-search/registry')), isSearchEngineConfigured: vi.fn(async () => mocks.exaConfigured) }))
+// ZC-85: a prontidão dos motores é a real (`@/lib/web-search/readiness`); só a chave do Exa.ai vem do mock.
+vi.mock('@/lib/integrations/config', async (importOriginal) => ({ ...(await importOriginal<object>()), getIntegration: vi.fn(async () => ({ values: mocks.exaConfigured ? { apiKey: 'exa-key' } : {} })) }))
 
 import { DomainError } from '@/lib/auth/company-route'
 import { DEFAULT_ASSISTANT_AVATAR } from '@/features/assistant/avatar'
-import { DEFAULT_GARIMPEIRO_FEATURE, DEFAULT_ASSISTANT_FEATURE, DEFAULT_KNOWLEDGE_READING_FEATURE, DEFAULT_SALES_AGENT_FEATURE, DEFAULT_SUMMARY_FEATURE, knowledgeReadingFeatureSchema, salesAgentFeatureSchema, summaryFeatureSchema, transcriptionFeatureSchema } from '@/features/ai/schemas'
+import { DEFAULT_GARIMPEIRO_FEATURE, garimpeiroFeatureSchema, DEFAULT_ASSISTANT_FEATURE, DEFAULT_KNOWLEDGE_READING_FEATURE, DEFAULT_SALES_AGENT_FEATURE, DEFAULT_SUMMARY_FEATURE, knowledgeReadingFeatureSchema, salesAgentFeatureSchema, summaryFeatureSchema, transcriptionFeatureSchema } from '@/features/ai/schemas'
 import { availabilityOf, clearAiFeatureCache, getAiFeature, loadAiFeature, saveAiFeature } from '@/features/ai/server/settings'
 
 const actor = { userId: 'u1' }
@@ -52,9 +53,34 @@ describe('uso "Agente Garimpeiro" (ZC-50)', () => {
     expect(dto.settings.dadosObrigatorios.map((item) => item.campo)).toEqual(['nomeFantasia', 'whatsapp'])
   })
 
-  it('ligar com o motor de busca sem integração → 409 SEARCH_ENGINE_NOT_CONFIGURED, sem gravar', async () => {
-    await expect(saveAiFeature('garimpeiro', on, actor)).rejects.toMatchObject({ status: 409, code: 'SEARCH_ENGINE_NOT_CONFIGURED' })
+  it('ligar com o motor de busca sem integração → 409 SEARCH_ENGINE_NOT_CONFIGURED apontando o motor, sem gravar', async () => {
+    await expect(saveAiFeature('garimpeiro', on, actor)).rejects.toMatchObject({ status: 409, code: 'SEARCH_ENGINE_NOT_CONFIGURED', message: expect.stringContaining('Exa.ai') })
     expect(mocks.updateOne).not.toHaveBeenCalled()
+  })
+
+  it('motores de reserva (ZC-85): Exa.ai sem chave com o Nativo de reserva liga e grava a lista na ordem', async () => {
+    await saveAiFeature('garimpeiro', { ...on, motoresReserva: ['nativo'] }, actor)
+    expect(mocks.updateOne).toHaveBeenCalledWith({ feature: 'garimpeiro' }, expect.objectContaining({ $set: expect.objectContaining({ settings: expect.objectContaining({ motorBusca: 'exa', motoresReserva: ['nativo'] }) }) }), { upsert: true })
+    mocks.updateOne.mockClear()
+    await saveAiFeature('garimpeiro', { ...on, motorBusca: 'nativo', motoresReserva: [] }, actor)
+    expect(mocks.updateOne).toHaveBeenCalled()
+  })
+
+  it('configuração salva antes das reservas (`motorBusca: "exa"`) vale como principal, com a lista vazia', async () => {
+    const { motoresReserva: _reservas, ...legacy } = DEFAULT_GARIMPEIRO_FEATURE
+    void _reservas
+    mocks.doc = { settings: { ...legacy, enabled: true, provider: 'openai', model: 'gpt-5', motorBusca: 'exa' }, updatedAt: new Date() }
+    const { settings, isDefault } = await loadAiFeature('garimpeiro')
+    expect(isDefault).toBe(false)
+    expect(settings).toMatchObject({ enabled: true, motorBusca: 'exa', motoresReserva: [] })
+  })
+
+  it('reserva igual ao principal, repetida ou sem escolha é recusada no item', () => {
+    const issues = (motoresReserva: unknown[]) => garimpeiroFeatureSchema.safeParse({ ...on, motoresReserva }).error?.issues.map((issue) => [issue.path.join('.'), issue.message]) ?? []
+    expect(issues(['exa'])).toEqual([['motoresReserva.0', 'Igual ao motor principal']])
+    expect(issues(['nativo', 'nativo'])).toEqual([['motoresReserva.1', 'Repetido na lista de reservas']])
+    expect(issues([null])).toEqual([['motoresReserva.0', 'Escolha o motor de reserva']])
+    expect(issues(['nativo'])).toEqual([])
   })
 
   it('pontuação com o JEV sem o JEV configurado → 409 JEV_NOT_CONFIGURED; com tudo configurado, grava', async () => {

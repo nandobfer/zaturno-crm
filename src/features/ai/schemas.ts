@@ -448,6 +448,8 @@ export const garimpeiroFeatureSchema = z
         dadosObrigatorios: z.array(garimpeiroDataItemSchema).min(1, "Informe ao menos um dado obrigatório"),
         dadosOpcionais: z.array(garimpeiroDataItemSchema),
         motorBusca: z.enum(SEARCH_ENGINE_IDS, { error: "Escolha o motor de busca" }),
+        /** Motores de reserva, na ordem das tentativas (ZC-85); sem limite. */
+        motoresReserva: z.array(z.enum(SEARCH_ENGINE_IDS, { error: "Escolha o motor de reserva" })),
         jev: jevDecisionSchema,
         /** Limiares do JEV por uso: critérios da empresa alvo e motivos de desqualificação (ZC-66). */
         jevLimiares: z.object({ criterios: garimpeiroJevBandSchema, motivos: garimpeiroJevBandSchema }),
@@ -455,6 +457,10 @@ export const garimpeiroFeatureSchema = z
     .superRefine((value, ctx) => {
         requireModelWhenEnabled(value, ctx)
         checkFallbacks(value, ctx, { needsTools: true })
+        value.motoresReserva.forEach((motor, index) => {
+            if (motor === value.motorBusca) ctx.addIssue({ code: "custom", path: ["motoresReserva", index], message: "Igual ao motor principal" })
+            else if (value.motoresReserva.slice(0, index).includes(motor)) ctx.addIssue({ code: "custom", path: ["motoresReserva", index], message: "Repetido na lista de reservas" })
+        })
         const all = [...value.dadosObrigatorios, ...value.dadosOpcionais]
         const seen = new Set<string>()
         all.forEach((item, index) => {
@@ -479,6 +485,7 @@ export const DEFAULT_GARIMPEIRO_FEATURE: GarimpeiroFeatureSettings = {
     dadosObrigatorios: DEFAULT_REQUIRED_DATA,
     dadosOpcionais: DEFAULT_OPTIONAL_DATA,
     motorBusca: DEFAULT_SEARCH_ENGINE,
+    motoresReserva: [],
     jev: DEFAULT_JEV_DECISION,
     jevLimiares: { criterios: DEFAULT_GARIMPEIRO_JEV_BAND, motivos: DEFAULT_GARIMPEIRO_JEV_BAND },
 }

@@ -1,3 +1,4 @@
+import type { SearchEngineId } from "@/lib/web-search/registry"
 import type { DiscardReason, DisqualifyAction, EnableRequirement, GarimpeiroRunResult, GarimpeiroRunStatus, GarimpeiroSettingsTab } from "./constants"
 
 /** DTOs do Agente Garimpeiro (ZC-50): nada de segredo, prompt ou nome de provedor. */
@@ -40,6 +41,8 @@ export interface GarimpeiroSettingsDto {
     desqualificacao: { acao: DisqualifyAction; coluna: string | null }
     /** A coluna de "Mover" não existe mais (ou deixou de ser andamento): a ação vale como "Manter". */
     desqualificacaoAviso: string | null
+    /** Motores de busca da configuração global, na ordem das tentativas (principal e reservas, ZC-85), e se cada um está pronto. */
+    motoresBusca: Array<{ id: SearchEngineId; label: string; pronto: boolean }>
     /** O que falta para ligar (vazio = pode ligar). */
     pendencias: GarimpeiroPendencyDto[]
     ultimaExecucaoEm: string | null

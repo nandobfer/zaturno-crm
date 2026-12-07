@@ -100,6 +100,9 @@ export function OptionTabs<T extends string>({
     }
 
     const selectedIndex = options.findIndex((option) => option.value === value)
+    // Ponto de entrada do Tab: a opção marcada quando ela está habilitada; vazia ou travada, a primeira habilitada (o
+    // valor salvo continua marcado). Sem nenhuma habilitada, o comportamento de antes.
+    const entryIndex = enabled.some((item) => item.index === selectedIndex) ? selectedIndex : (enabled[0]?.index ?? (selectedIndex >= 0 ? selectedIndex : 0))
     const { ref, edges } = useScrollEdges(value, '[aria-checked="true"]', true)
     const classes = splitOptionTabsClassName(className)
 
@@ -117,8 +120,8 @@ export function OptionTabs<T extends string>({
                 {options.map((option, index) => {
                     const isActive = option.value === value
                     const isDisabled = disabled || option.disabled
-                    // Roving tabindex: só a opção marcada (ou a primeira) entra na ordem de tabulação.
-                    const focusable = selectedIndex >= 0 ? isActive : index === 0
+                    // Roving tabindex: só o ponto de entrada entra na ordem de tabulação.
+                    const focusable = index === entryIndex
                     return (
                         <button
                             key={option.value}

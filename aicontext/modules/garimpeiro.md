@@ -22,7 +22,9 @@ global em `src/features/ai/components/garimpeiro/`, busca na web em `src/lib/web
 - Schema `garimpeiroFeatureSchema` (`src/features/ai/schemas.ts`): campos de modelo (`enabled`, provedor, modelo,
   variante, temperatura, máximo de tokens, instruções, reservas), `timeoutMinutes` (2–15, padrão 10),
   `dadosObrigatorios` (mín. 1) e `dadosOpcionais` (`{ id, rotulo, campo }`, `campo` = chave do cadastro do cliente ou
-  `null` = dado livre, gravado como memória da ficha), `motorBusca` (padrão `exa`), `jev` (mesmo bloco do Atendente) e
+  `null` = dado livre, gravado como memória da ficha), `motorBusca` (principal, `exa` ou `nativo`, padrão `exa`),
+  `motoresReserva` (ZC-85: motores de reserva na ordem das tentativas, sem limite; item igual ao principal → "Igual ao
+  motor principal", repetido → "Repetido na lista de reservas"; documento salvo antes do campo lê `[]`), `jev` (mesmo bloco do Atendente) e
   `jevLimiares` (ZC-66): `{ criterios: { nao, sim }, motivos: { nao, sim } }` em porcentagem inteira (1–99, `nao` <
   `sim`, padrão 30/70 nos dois). Até `nao` o JEV diz "não", a partir de `sim` diz "sim"; no meio é incerto e vale o
   modelo. Documento salvo antes do campo recebe o padrão na leitura (sem migração).
@@ -31,8 +33,14 @@ global em `src/features/ai/components/garimpeiro/`, busca na web em `src/lib/web
   ("não") à esquerda do primeiro ponto, amarelo (incerto) no meio e verde ("sim") à direita do segundo.
 - Padrão de fábrica: **desligado**; obrigatórios nome fantasia e WhatsApp; opcionais CNPJ, razão social, e-mail,
   endereço, cidade e UF.
-- Salvar com o JEV ligado e o JEV sem chave → 409 `JEV_NOT_CONFIGURED`; ligar o global com o motor sem integração
-  configurada → 409 `SEARCH_ENGINE_NOT_CONFIGURED`. O seletor de motor só lista motores com a integração configurada.
+- Salvar com o JEV ligado e o JEV sem chave → 409 `JEV_NOT_CONFIGURED`; ligar o global sem nenhum motor da lista
+  (principal + reservas) que possa funcionar → 409 `SEARCH_ENGINE_NOT_CONFIGURED`, com a mensagem citando o motor a
+  configurar. O Nativo não depende de integração, então com ele na lista o ligar nunca é bloqueado pelo motor.
+- Card "Motor de busca" (`SearchEngineCard`, ZC-85): o principal em abas (`OptionTabs`), como o provedor de IA — motor
+  cuja integração não tem chave aparece travado com "não configurado" —, e "Motores de reserva (fallback)" com a
+  mesma lista dos provedores (`FallbackList`: adicionar, remover, numerada, animada; a ordem é a das tentativas). O
+  aviso lista cada motor da lista que precisa de chave, com o link para Integrações (e diz quando nenhum motor pode
+  funcionar); com o Nativo na lista aparece a dica de como ele se comporta.
 - Desligar o global (confirmação) não mexe nas empresas: o que está na fila é recusado no claim (sem contar) e o que
   está rodando termina. Com o global desligado, a aba da empresa some para quem não tem `integrations.ai.view`; quem
   tem vê o aviso com o link para a tela global.
@@ -40,11 +48,49 @@ global em `src/features/ai/components/garimpeiro/`, busca na web em `src/lib/web
 ## Motor de busca (`src/lib/web-search/`)
 
 - Contrato neutro `WebSearchEngine` (`search({ consulta, quantidade })`, `contents({ urls })`), registry
-  `SEARCH_ENGINES` (hoje só `exa`). `src/lib/web-search/exa/` é o **único** lugar com nomes da API do Exa
-  (`fetch` em `api.exa.ai`, header `x-api-key`, sem SDK).
+  `SEARCH_ENGINES`: **Exa.ai** (`exa`, integração `exa`) e **Nativo** (`nativo`, sem integração). `src/lib/web-search/exa/`
+  é o **único** lugar com nomes da API do Exa. Prontidão em `readiness.ts` (`isSearchEngineConfigured`,
+  `searchEnginesReadiness` → `{ algumPronto, faltando, motores }`), lida pela tela, pelo interruptor e pela checagem
+  inicial sem carregar os motores.
 - Chave na integração **Exa.ai** (`exa`, segredo `apiKey` cifrado, teste de conexão e logs).
-- Falha do motor (rede, 5xx, sem chave) devolve `{ ok: false }`: o turno sem nenhuma busca bem-sucedida termina
-  "sem resultado" (contado), não em erro.
+- **Lista de motores** (`createEngineChain`, ZC-85): o turno usa [principal, ...reservas]. Numa mesma chamada, o motor
+  que falha ou está indisponível passa a vez ao próximo na hora. Indisponível (sem chave, ou Nativo sem ferramenta,
+  recusado pela API ou sem buscar) fica pulado até a troca de modelo do turno (`resetAttempt` no `onFallback`), porque o
+  novo provedor pode ter busca nativa; busca e leitura pulam em separado. Falha passageira (rede, 5xx, 408, tempo-limite,
+  limite do Exa.ai) vale só para aquela chamada: no Nativo, a classificação vem da forma estruturada do erro
+  (`transient` do `generateAi`, `isTransientAiFailure`), e 429 do provedor, recusa (4xx) ou resposta inutilizável deixam o
+  Nativo indisponível na tentativa. O passo da execução registra o motor que atendeu ("consulta · Nativo").
+- **Motor Nativo** (`src/lib/web-search/native/`): a busca é a ferramenta nativa do provedor do modelo da tentativa EM
+  ANDAMENTO (`state.modelo`, atualizado por `onAttemptStart` e lido na hora de cada busca). Cada busca é uma chamada
+  separada e curta ao mesmo provedor/modelo/variante, sem reservas e só com a ferramenta nativa (o turno principal não
+  mistura ferramenta nativa com as do CRM). As ferramentas vêm da lib (`nativeWebTools` do `/ia`, v0.26.1): Gemini
+  (`google_search`/`url_context`), OpenAI (`web_search`, sem leitura), Anthropic (`web_search`/`web_fetch`) e, no Vercel
+  AI Gateway, as do provedor de origem pelo prefixo do modelo; os demais provedores não têm. **Não há tabela de
+  modelos**: sem ferramenta, com a API recusando ou com o modelo sem nenhuma fonte (não buscou), o Nativo fica
+  indisponível naquela tentativa. **Cada resultado é uma fonte devolvida pelo provedor**: o
+  trecho e o título da lista em JSON pedida ao modelo só entram quando o item cita a MESMA página (endereço igual, sem
+  `www.`, barra final e parâmetros `utm_*`); outra página do mesmo domínio ou endereço inventado fica de fora, e a
+  fonte sem vínculo (inclusive a citação do Gemini por endereço de redirecionamento) vai como veio, sem trecho. As
+  fontes selecionadas pelo modelo vêm primeiro, na ordem da lista dele; as demais só preenchem as vagas restantes da
+  `quantidade` pedida.
+- **Leitura no Nativo** (`ler_paginas` e `verificar_whatsapp`): o leitor nativo do provedor quando existe (Gemini
+  `url_context`, Claude `web_fetch`), e só vale a página que o PROVEDOR comprovou ter lido (`nativeReadEvidence` da lib:
+  resultado do `web_fetch` com o texto literal, ou `urlContextMetadata` com sucesso no Gemini). O texto literal do
+  provedor tem preferência, e com ele o título fica vazio (o escrito pelo modelo não acompanha o literal); a transcrição do modelo sai marcada `transcrito`. O `verificar_whatsapp` pede leitura
+  `literal` (o texto tem de ser o da página) e ignora página `transcrito`: o que o modelo escreve nunca confirma um
+  número. Página sem leitura comprovada, sem leitor ou com falha vai para a **leitura direta pelo servidor**
+  (`direct/reader.ts` + `direct/transport.ts`): só `http`/`https`, o nome é resolvido UMA vez dentro da própria conexão
+  (`lookup` fixado do `http.request`) e endereço privado, loopback, link-local, multicast ou de metadados é recusado antes
+  de conectar — a conexão só vai ao endereço validado, inclusive a cada redirecionamento (feito à mão, até 3) —, IP
+  literal interno recusado antes, tempo-limite de 15 s, teto de 1,5 MB, só HTML/texto, HTML convertido em texto sem
+  biblioteca.
+- **Consumo do Nativo**: os tokens das chamadas separadas entram no uso `garimpeiro` (painel de custos) e na execução.
+  A taxa por busca cobrada por alguns provedores não está na tabela de preços (fica para outra tarefa).
+- Falha de todos os motores devolve `{ ok: false }`: o turno sem nenhuma busca bem-sucedida termina "sem resultado"
+  (contado), não em erro — inclusive com o Nativo e um modelo sem busca nativa, sem reservas.
+- Configuração da empresa (`garimpeiro_config_ler` no MCP e no Assistente): `motoresBusca` traz os motores da
+  configuração global na ordem das tentativas, cada um com `pronto`; a pendência `motor` só aparece quando nenhum está
+  pronto, apontando o motor a configurar. A configuração global continua fora do MCP (rotas `/ai/**`).
 
 ## Rotina espelhada (Crons ⇄ aba global)
 

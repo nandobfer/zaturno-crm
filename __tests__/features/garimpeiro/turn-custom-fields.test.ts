@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/features/garimpeiro/services/reason-service', () => ({ activeReasonRefs: mocks.refs, reasonExamples: mocks.examples }))
 vi.mock('@/lib/ai/generate', () => ({ generateAi: mocks.generate }))
-vi.mock('@/lib/web-search', () => ({ getSearchEngine: () => ({}) }))
+vi.mock('@/lib/web-search', () => ({ createSearchEngineChain: () => ({ resetAttempt: vi.fn() }), searchEngineList: () => ['exa'] }))
 vi.mock('@/features/engramind/server/memory-context', () => ({ getMemoryContext: async () => ({ block: '' }) }))
 vi.mock('@/features/custom-fields/services/custom-field-service', () => ({ getActiveCustomFields: mocks.fields }))
 vi.mock('@/features/garimpeiro/services/run-service', () => ({ bumpConsumption: async () => undefined }))

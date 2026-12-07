@@ -31,14 +31,16 @@ const SEARCH_MAX_RESULTS = 10
 const PAGE_MAX_CHARS = 6_000
 const SNIPPET_MAX_CHARS = 1_200
 
-async function step<T>(state: GarimpeiroTurnState, rotulo: string, detalhe: string, run: () => Promise<T>): Promise<T> {
+/** `detalhe` pode ser lido só no fim (ex.: o motor de busca que atendeu, ZC-85). */
+async function step<T>(state: GarimpeiroTurnState, rotulo: string, detalhe: string | (() => string), run: () => Promise<T>): Promise<T> {
     const startedAt = Date.now()
+    const text = () => (typeof detalhe === "function" ? detalhe() : detalhe)
     try {
         const result = await run()
-        await appendStep(state.runId, { tipo: "ferramenta", rotulo, detalhe, durationMs: Date.now() - startedAt }).catch(() => undefined)
+        await appendStep(state.runId, { tipo: "ferramenta", rotulo, detalhe: text(), durationMs: Date.now() - startedAt }).catch(() => undefined)
         return result
     } catch (error) {
-        await appendStep(state.runId, { tipo: "erro", rotulo, detalhe: `${detalhe} · falhou`, durationMs: Date.now() - startedAt }).catch(() => undefined)
+        await appendStep(state.runId, { tipo: "erro", rotulo, detalhe: `${text()} · falhou`, durationMs: Date.now() - startedAt }).catch(() => undefined)
         loggerFor({ companyId: state.companyId, module: "garimpeiro", runId: String(state.runId) }).warn({ err: error, ferramenta: rotulo }, "[garimpeiro] Ferramenta falhou")
         return { erro: "A ferramenta falhou agora; siga com outra candidata ou tente de novo" } as T
     }
@@ -82,9 +84,11 @@ export function buildGarimpeiroTools(state: GarimpeiroTurnState) {
         buscar_empresas_web: tool({
             description: "Busca empresas e páginas na web. Use consultas específicas (segmento, cidade, porte, sinais de compra). Devolve título, endereço e um trecho de cada página.",
             inputSchema: z.object({ consulta: z.string().trim().min(3).max(300), quantidade: z.number().int().min(1).max(SEARCH_MAX_RESULTS) }),
-            execute: ({ consulta, quantidade }) =>
-                step(state, "Busca na web", consulta, async () => {
+            execute: ({ consulta, quantidade }) => {
+                let via = ""
+                return step(state, "Busca na web", () => `${consulta}${via}`, async () => {
                     const result = await state.engine.search({ consulta, quantidade, maxCaracteres: SNIPPET_MAX_CHARS, signal: state.signal })
+                    via = result.ok && result.motor ? ` · ${result.motor}` : ""
                     if (!result.ok) {
                         state.buscas.falhas++
                         return { erro: "A busca na web falhou agora; tente outra consulta ou encerre o turno" }
@@ -92,14 +96,17 @@ export function buildGarimpeiroTools(state: GarimpeiroTurnState) {
                     state.buscas.ok++
                     await bumpConsumption(state.runId, { buscas: 1, custoBuscaUsd: result.custoUsd ?? 0 })
                     return { resultados: result.data.map((item) => ({ titulo: item.titulo, url: item.url, trecho: item.texto })) }
-                }),
+                })
+            },
         }),
         ler_paginas: tool({
             description: "Lê o texto de até 5 páginas (site da candidata, página de contato, redes). Use para confirmar os critérios e coletar os dados.",
             inputSchema: z.object({ urls: z.array(z.string().trim().url()).min(1).max(5) }),
-            execute: ({ urls }) =>
-                step(state, "Leitura de páginas", urls.join(", "), async () => {
+            execute: ({ urls }) => {
+                let via = ""
+                return step(state, "Leitura de páginas", () => `${urls.join(", ")}${via}`, async () => {
                     const result = await state.engine.contents({ urls, maxCaracteres: PAGE_MAX_CHARS, signal: state.signal })
+                    via = result.ok && result.motor ? ` · ${result.motor}` : ""
                     if (!result.ok) {
                         state.buscas.falhas++
                         return { erro: "Não foi possível abrir as páginas agora" }
@@ -107,7 +114,8 @@ export function buildGarimpeiroTools(state: GarimpeiroTurnState) {
                     state.buscas.ok++
                     await bumpConsumption(state.runId, { paginas: urls.length, custoBuscaUsd: result.custoUsd ?? 0 })
                     return { paginas: result.data.map((page) => ({ url: page.url, titulo: page.titulo, texto: page.texto, ...(page.erro ? { erro: page.erro } : {}) })) }
-                }),
+                })
+            },
         }),
         verificar_whatsapp: tool({
             description: "Confirma que o número é um WhatsApp real (abre o link público do WhatsApp do número). Obrigatório antes de cadastrar um WhatsApp.",
@@ -117,10 +125,14 @@ export function buildGarimpeiroTools(state: GarimpeiroTurnState) {
                     const digits = normalizeWhatsapp(numero)
                     if (!digits) return { valido: false, motivo: "Não é um celular brasileiro com DDD" }
                     if (looksLikePlaceholder(digits)) return { valido: false, motivo: "Número com cara de exemplo: não cadastre" }
-                    const result = await state.engine.contents({ urls: [`https://wa.me/${digits}`], maxCaracteres: 2_000, signal: state.signal })
+                    // ZC-85: a confirmação libera o cadastro, então só vale o texto da própria página, nunca o escrito por um modelo.
+                    const result = await state.engine.contents({ urls: [`https://wa.me/${digits}`], maxCaracteres: 2_000, signal: state.signal, literal: true })
                     if (!result.ok) return { valido: false, motivo: "Não foi possível conferir agora" }
                     await bumpConsumption(state.runId, { paginas: 1, custoBuscaUsd: result.custoUsd ?? 0 })
-                    const text = result.data.map((page) => `${page.titulo} ${page.texto}`).join(" ")
+                    const text = result.data
+                        .filter((page) => !page.erro && !page.transcrito)
+                        .map((page) => `${page.titulo} ${page.texto}`)
+                        .join(" ")
                     const confirmed = /whatsapp/i.test(text) && text.replace(/\D/g, "").includes(digits.slice(2))
                     if (!confirmed) return { valido: false, motivo: "O link do WhatsApp não confirmou o número" }
                     state.validWhatsapp.add(digits)

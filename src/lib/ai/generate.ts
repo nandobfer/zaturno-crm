@@ -2,7 +2,7 @@ import type { ModelMessage, PrepareStepFunction, StopCondition, ToolChoice, Tool
 import { loggerFor } from "@/lib/logger"
 import { addStepCost, type AiStepCost } from "@nandobfer/integracoes/modules/integrations/ia/ai/provider-cost"
 import { AiProviderError, describeAiError, keysExhaustedFrom } from "./errors"
-import { classifyAiFailure, runWithAiFallback, type AiAttempt, type AiFailureKind, type AiModelChoice } from "./fallback"
+import { classifyAiFailure, isTransientAiFailure, runWithAiFallback, type AiAttempt, type AiFailureKind, type AiModelChoice } from "./fallback"
 import { getAiProvider, type AiProviderDef, type AiProviderId } from "./providers"
 import { callCostFields, type CallCostFields } from "./pricing/record"
 import type { TokenBreakdown } from "./pricing/types"
@@ -56,6 +56,13 @@ export interface AiGenerateRequest<TOOLS extends ToolSet = ToolSet> extends AiMo
      * do Simulador). Opcional; um observador que lança nunca afeta a geração.
      */
     onAttempt?: (attempt: AiAttemptTrace) => void
+    /**
+     * Avisado no início de CADA tentativa (principal = índice 0, depois as reservas na ordem), antes de chamar o modelo:
+     * quem precisa do provedor/modelo da tentativa em andamento (ex.: busca nativa do Agente Garimpeiro) lê aqui.
+     */
+    onAttemptStart?: (choice: AiModelChoice, index: number) => void
+    /** Passos completos da tentativa que respondeu (ex.: evidência das ferramentas executadas pelo provedor, ZC-85). */
+    onSteps?: (steps: readonly unknown[]) => void
 }
 
 export interface AiAttemptStepTrace {
@@ -166,7 +173,34 @@ export function stepsCost(takeStepCost: (providerMetadata: unknown) => AiStepCos
     return total
 }
 
-export type AiGenerateResult = { ok: true; text: string; durationMs: number; usedFallback: boolean } | { ok: false; error: string; failure: AiFailureKind; durationMs: number; usedFallback: boolean }
+/** Fonte da web citada pelo modelo (ferramentas nativas de busca/leitura do provedor). */
+export interface AiSource {
+    url: string
+    titulo: string | null
+}
+
+export type AiGenerateResult = { ok: true; text: string; sources: AiSource[]; durationMs: number; usedFallback: boolean } | {
+          ok: false
+          error: string
+          failure: AiFailureKind
+          /** Falha passageira do provedor (rede, 5xx, 408, tempo-limite da tentativa), pela forma estruturada do erro (ZC-85). */
+          transient: boolean
+          durationMs: number
+          usedFallback: boolean
+      }
+
+/** Fontes do tipo URL da resposta (sem repetir o endereço); outras formas de fonte ficam de fora. */
+export function urlSources(sources: readonly unknown[] | null | undefined): AiSource[] {
+    const seen = new Set<string>()
+    const out: AiSource[] = []
+    for (const item of sources ?? []) {
+        const source = item as { sourceType?: string; url?: unknown; title?: unknown }
+        if (source.sourceType !== "url" || typeof source.url !== "string" || seen.has(source.url)) continue
+        seen.add(source.url)
+        out.push({ url: source.url, titulo: typeof source.title === "string" && source.title ? source.title : null })
+    }
+    return out
+}
 
 const DEFAULT_TIMEOUT_MS = 30_000
 
@@ -190,7 +224,7 @@ export function adaptMessagesFor(def: Pick<AiProviderDef, "supportsImage" | "sup
     })
 }
 
-async function attemptGenerate<TOOLS extends ToolSet>(request: AiGenerateRequest<TOOLS>, choice: AiModelChoice, isFallback: boolean): Promise<AiAttempt<string> & { durationMs: number }> {
+async function attemptGenerate<TOOLS extends ToolSet>(request: AiGenerateRequest<TOOLS>, choice: AiModelChoice, isFallback: boolean): Promise<AiAttempt<{ text: string; sources: AiSource[] }> & { durationMs: number }> {
     const startedAt = Date.now()
     const log = loggerFor({ module: "ai", feature: request.usage.feature, ...(request.usage.companyId ? { companyId: request.usage.companyId } : {}) })
     const def = getAiProvider(choice.provider)
@@ -241,6 +275,11 @@ async function attemptGenerate<TOOLS extends ToolSet>(request: AiGenerateRequest
         const cost = await callCostFields({ provider: choice.provider, model: choice.model, startedAt: new Date(startedAt), steps: result.steps, totalUsage: result.totalUsage, goCost: reported })
         await recordUsage({ feature: request.usage.feature, companyId: request.usage.companyId, provider: choice.provider, model: choice.model, apiKeyId: model.apiKeyId, fallback: markFallback, ok: true, error: null, durationMs, usage: result.totalUsage, costUsd, startedAt: new Date(startedAt), ...cost })
         request.onUsage?.({ inputTokens: result.totalUsage?.inputTokens ?? 0, outputTokens: result.totalUsage?.outputTokens ?? 0 })
+        try {
+            request.onSteps?.(result.steps ?? [])
+        } catch {
+            // Um observador que lança nunca afeta a geração.
+        }
         if (request.onAttempt) {
             let passos: AiAttemptStepTrace[] = []
             try {
@@ -250,7 +289,7 @@ async function attemptGenerate<TOOLS extends ToolSet>(request: AiGenerateRequest
             }
             notifyAttempt(request.onAttempt, { ...base, ok: true, erro: null, falha: null, durationMs, tokens: tokensFromUsage(result.totalUsage), costUsd: cost.costUsd !== undefined ? cost.costUsd : (costUsd ?? null), custo: cost, passos })
         }
-        return { ok: true, value: result.text, durationMs }
+        return { ok: true, value: { text: result.text, sources: urlSources(result.sources) }, durationMs }
     } catch (error) {
         const durationMs = Date.now() - startedAt
         const message = error instanceof AiProviderError ? error.message : describeAiError(error)
@@ -261,7 +300,7 @@ async function attemptGenerate<TOOLS extends ToolSet>(request: AiGenerateRequest
         await recordUsage({ feature: request.usage.feature, companyId: request.usage.companyId, provider: choice.provider, model: choice.model, apiKeyId, fallback: markFallback, ok: false, error: message, durationMs, startedAt: new Date(startedAt) })
         const failure = classifyAiFailure(error, request.signal)
         notifyAttempt(request.onAttempt, { ...base, ok: false, erro: message, falha: failure, durationMs, tokens: null, costUsd: null, custo: null, passos: [] })
-        return { ok: false, error: message, failure, durationMs }
+        return { ok: false, error: message, failure, transient: isTransientAiFailure(error, request.signal), durationMs }
     } finally {
         await dispose?.().catch(() => undefined)
     }
@@ -271,10 +310,15 @@ async function attemptGenerate<TOOLS extends ToolSet>(request: AiGenerateRequest
 export async function generateAi<TOOLS extends ToolSet = ToolSet>(request: AiGenerateRequest<TOOLS>): Promise<AiGenerateResult> {
     let durationMs = 0
     const log = loggerFor({ module: "ai", feature: request.usage.feature, ...(request.usage.companyId ? { companyId: request.usage.companyId } : {}) })
-    const result = await runWithAiFallback<string>(
+    const result = await runWithAiFallback<{ text: string; sources: AiSource[] }>(
         { provider: request.provider, model: request.model, variant: request.variant },
         request.fallbacks,
         async (choice, index) => {
+            try {
+                request.onAttemptStart?.(choice, index)
+            } catch {
+                // Um observador que lança nunca afeta a geração.
+            }
             const attempt = await attemptGenerate(request, choice, index > 0)
             durationMs += attempt.durationMs
             return attempt
@@ -287,5 +331,5 @@ export async function generateAi<TOOLS extends ToolSet = ToolSet>(request: AiGen
             },
         },
     )
-    return result.ok ? { ok: true, text: result.value, durationMs, usedFallback: result.usedFallback } : { ok: false, error: result.error, failure: result.failure, durationMs, usedFallback: result.usedFallback }
+    return result.ok ? { ok: true, text: result.value.text, sources: result.value.sources, durationMs, usedFallback: result.usedFallback } : { ok: false, error: result.error, failure: result.failure, transient: result.transient === true, durationMs, usedFallback: result.usedFallback }
 }

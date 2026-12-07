@@ -8,22 +8,24 @@ const mocks = vi.hoisted(() => ({
   board: { colunas: [{ key: 'col-ia', tipo: 'andamento' }, { key: 'convertido', tipo: 'convertido' }] },
   plan: vi.fn(),
   motor: vi.fn(),
+  feature: { motorBusca: 'exa', motoresReserva: [] } as Record<string, unknown>,
 }))
 
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/db/models/GarimpeiroSettings', () => ({ GarimpeiroSettings: { updateOne: mocks.update } }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.audit }))
-vi.mock('@/features/ai/server/settings', () => ({ isGarimpeiroGlobalOn: mocks.global, loadAiFeature: async () => ({ settings: { motorBusca: 'exa' } }) }))
+vi.mock('@/features/ai/server/settings', () => ({ isGarimpeiroGlobalOn: mocks.global, loadAiFeature: async () => ({ settings: mocks.feature }) }))
 vi.mock('@/features/funnel/services/funnel-board-service', () => ({ getFunnelBoard: async () => mocks.board }))
 vi.mock('@/features/funnel/board', () => ({ isProgressColumn: (board: typeof mocks.board, key: string) => board.colunas.some((c) => c.key === key && c.tipo === 'andamento') }))
 vi.mock('@/features/users/services/company-members', () => ({ isCompanyMember: async () => true }))
-vi.mock('@/lib/web-search', () => ({ isSearchEngineConfigured: mocks.motor }))
+// ZC-85: a prontidão dos motores é a real; só a chave do Exa.ai vem do mock.
+vi.mock('@/lib/integrations/config', async (importOriginal) => ({ ...(await importOriginal<object>()), getIntegration: async () => ({ values: (await mocks.motor()) ? { apiKey: 'exa-key' } : {} }) }))
 vi.mock('@/features/garimpeiro/services/events', () => ({ publishGarimpeiroEvent: vi.fn() }))
 vi.mock('@/features/garimpeiro/services/plan', () => ({ garimpeiroPlanAvailability: mocks.plan }))
 vi.mock('@/features/garimpeiro/services/settings-store', () => ({ loadGarimpeiroSettings: async () => mocks.settings }))
 
 import { Types } from 'mongoose'
-import { deleteCriterion, reorderCriteria, toggleGarimpeiro } from '@/features/garimpeiro/services/settings-service'
+import { deleteCriterion, getGarimpeiroSettings, reorderCriteria, toggleGarimpeiro } from '@/features/garimpeiro/services/settings-service'
 
 const USED = new Types.ObjectId()
 const FRESH = new Types.ObjectId()
@@ -54,6 +56,7 @@ beforeEach(() => {
   mocks.global.mockResolvedValue(true)
   mocks.plan.mockResolvedValue({ available: true, reason: null })
   mocks.motor.mockResolvedValue(true)
+  mocks.feature = { motorBusca: 'exa', motoresReserva: [] }
   mocks.update.mockResolvedValue({})
 })
 
@@ -72,6 +75,21 @@ describe('configuração do Agente Garimpeiro na empresa', () => {
     const codes = (error as { details: { faltando: Array<{ codigo: string }> } }).details.faltando.map((item) => item.codigo)
     expect(codes).toEqual(['plano', 'minima', 'coluna'])
     expect(mocks.update).not.toHaveBeenCalled()
+  })
+
+  it('motores de busca (ZC-85): pendência "motor" só quando nenhum motor da lista está pronto, apontando o Exa.ai', async () => {
+    mocks.motor.mockResolvedValue(false)
+    const error = await toggleGarimpeiro(ctx(), { ativo: true }).catch((err: unknown) => err)
+    const faltando = (error as { details: { faltando: Array<{ codigo: string; mensagem: string }> } }).details.faltando
+    expect(faltando).toEqual([expect.objectContaining({ codigo: 'motor', mensagem: expect.stringContaining('configure o Exa.ai') })])
+
+    mocks.feature = { motorBusca: 'exa', motoresReserva: ['nativo'] }
+    const dto = await getGarimpeiroSettings(ctx())
+    expect(dto.pendencias).toEqual([])
+    expect(dto.motoresBusca).toEqual([
+      { id: 'exa', label: 'Exa.ai', pronto: false },
+      { id: 'nativo', label: 'Nativo', pronto: true },
+    ])
   })
 
   it('global desligado: não liga (409), mas desligar continua permitido', async () => {

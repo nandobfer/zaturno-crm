@@ -10,7 +10,8 @@ import { isGarimpeiroGlobalOn, loadAiFeature } from "@/features/ai/server/settin
 import { isProgressColumn, type FunnelBoardDto } from "@/features/funnel/board"
 import { getFunnelBoard } from "@/features/funnel/services/funnel-board-service"
 import { isCompanyMember } from "@/features/users/services/company-members"
-import { isSearchEngineConfigured } from "@/lib/web-search"
+import { searchEnginesReadiness } from "@/lib/web-search/readiness"
+import { searchEngineList } from "@/lib/web-search/registry"
 import { GARIMPEIRO_AUDIT_ENTITY, GARIMPEIRO_GLOBAL_OFF_REASON, GARIMPEIRO_SETTINGS_EVENT } from "../constants"
 import type { CriterionInput, CriterionPatch, GarimpeiroSettingsPatch } from "../schemas"
 import type { GarimpeiroCriterionDto, GarimpeiroSettingsDto } from "../types"
@@ -51,12 +52,24 @@ const criterionDto = (item: IGarimpeiroSettings["criterios"][number]): Garimpeir
 export async function garimpeiroState(companyId: string, settings?: IGarimpeiroSettings) {
     const loaded = settings ?? (await loadGarimpeiroSettings(companyId))
     const [global, board, plano, feature] = await Promise.all([isGarimpeiroGlobalOn(), getFunnelBoard(companyId), garimpeiroPlanAvailability(companyId), loadAiFeature("garimpeiro")])
-    const motorConfigurado = await isSearchEngineConfigured(feature.settings.motorBusca)
+    // Lista de motores (principal + reservas, ZC-85): basta um que possa funcionar.
+    const motores = await searchEnginesReadiness(searchEngineList(feature.settings))
+    const motorConfigurado = motores.algumPronto
     const ativos = loaded.criterios.filter((item) => !item.arquivado)
     const totalPossivel = totalScore(loaded.criterios)
     const colunaValida = isTargetColumnValid(board, loaded.colunaDestino)
-    const pendencias = missingToEnable({ global, plano, criteriosAtivos: ativos.length, totalPossivel, pontuacaoMinima: loaded.pontuacaoMinima, colunaValida, colunaDestino: loaded.colunaDestino, motorConfigurado })
-    return { settings: loaded, global, board, plano, ativos, totalPossivel, colunaValida, motorConfigurado, pendencias }
+    const pendencias = missingToEnable({
+        global,
+        plano,
+        criteriosAtivos: ativos.length,
+        totalPossivel,
+        pontuacaoMinima: loaded.pontuacaoMinima,
+        colunaValida,
+        colunaDestino: loaded.colunaDestino,
+        motorConfigurado,
+        motoresFaltando: motores.faltando.map((item) => item.label),
+    })
+    return { settings: loaded, global, board, plano, ativos, totalPossivel, colunaValida, motorConfigurado, motoresBusca: motores.motores, pendencias }
 }
 
 async function toDto(companyId: string, state: Awaited<ReturnType<typeof garimpeiroState>>): Promise<GarimpeiroSettingsDto> {
@@ -78,6 +91,7 @@ async function toDto(companyId: string, state: Awaited<ReturnType<typeof garimpe
         responsavelInvalido,
         desqualificacao: settings.desqualificacao,
         desqualificacaoAviso,
+        motoresBusca: state.motoresBusca.map((item) => ({ id: item.id, label: item.label, pronto: item.pronto })),
         pendencias: state.pendencias,
         ultimaExecucaoEm: settings.ultimaExecucaoEm?.toISOString() ?? null,
         updatedAt: settings.updatedAt?.toISOString() ?? null,

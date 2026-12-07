@@ -14,7 +14,10 @@ export interface GarimpeiroRequirementState {
     /** Coluna de destino existe e é de andamento. */
     colunaValida: boolean
     colunaDestino: string | null
+    /** Algum motor da lista de busca (principal + reservas) pode funcionar (ZC-85). */
     motorConfigurado: boolean
+    /** Motores da lista que precisam de configuração (rótulos, na ordem da lista). */
+    motoresFaltando?: readonly string[]
 }
 
 export function totalScore(criterios: ReadonlyArray<{ peso: number; arquivado: boolean }>): number {
@@ -31,7 +34,10 @@ export function missingToEnable(state: GarimpeiroRequirementState): GarimpeiroPe
         out.push({ codigo: "minima", mensagem: `A pontuação mínima (${state.pontuacaoMinima}) passa do total possível (${state.totalPossivel}): ajuste a mínima ou os critérios`, destino: { aba: "empresa-alvo", campo: "pontuacaoMinima" } })
     if (!state.colunaDestino) out.push({ codigo: "coluna", mensagem: "Escolha a coluna do funil onde o lead garimpado entra", destino: { aba: "empresa-alvo", campo: "colunaDestino" } })
     else if (!state.colunaValida) out.push({ codigo: "coluna", mensagem: "A coluna de destino não existe mais ou deixou de ser de andamento: escolha outra", destino: { aba: "empresa-alvo", campo: "colunaDestino" } })
-    if (!state.motorConfigurado) out.push({ codigo: "motor", mensagem: "O motor de busca do Agente Garimpeiro não está configurado em Integrações", destino: { aba: "global", campo: "motor" } })
+    if (!state.motorConfigurado) {
+        const faltando = state.motoresFaltando?.length ? `: configure o ${state.motoresFaltando.join(", ")} em Integrações` : " em Integrações"
+        out.push({ codigo: "motor", mensagem: `Nenhum motor de busca do Agente Garimpeiro está configurado${faltando}`, destino: { aba: "global", campo: "motor" } })
+    }
     return out
 }
 

@@ -33,7 +33,22 @@ export function classifyAiFailure(error: unknown, callerSignal?: AbortSignal | n
     return "provider"
 }
 
-export type AiAttempt<T> = { ok: true; value: T } | { ok: false; error: string; failure: AiFailureKind }
+/**
+ * Falha passageira do provedor (ZC-85), pela forma estruturada do erro e nunca pelo texto: tempo-limite da tentativa,
+ * HTTP 408 ou 5xx, ou erro de chamada sem status que a AI SDK marca como repetível (rede). Limite de uso (429),
+ * recusa (4xx) e cancelamento de quem chamou não são passageiros.
+ */
+export function isTransientAiFailure(error: unknown, callerSignal?: AbortSignal | null): boolean {
+    if (callerSignal?.aborted) return false
+    const shape = error as { name?: unknown; statusCode?: unknown; isRetryable?: unknown } | null | undefined
+    // Cancelamento sem o sinal de quem chamou = o tempo-limite da própria tentativa.
+    if (shape?.name === "TimeoutError" || shape?.name === "AbortError") return true
+    const status = typeof shape?.statusCode === "number" ? shape.statusCode : null
+    if (status !== null) return status === 408 || status >= 500
+    return shape?.isRetryable === true
+}
+
+export type AiAttempt<T> = { ok: true; value: T } | { ok: false; error: string; failure: AiFailureKind; transient?: boolean }
 
 /** Tentativa feita na cadeia: `index` 0 = principal; 1… = posição na lista de fallbacks. */
 export interface AiAttemptLog<C extends AiModelChoice = AiModelChoice> {
