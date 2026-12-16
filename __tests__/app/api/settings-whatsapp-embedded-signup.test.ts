@@ -162,6 +162,18 @@ describe('PIN, desistência e eventos do fluxo', () => {
     expect(mocks.log).not.toHaveBeenCalled()
   })
 
+  it('F4/F5: segredo dentro de errorMessage é mascarado antes do log e texto comprido é cortado, sem perder o registro', async () => {
+    const errorMessage = `Falhou com access_token=EAAG-secreto-123 e PIN 135790. ${'y'.repeat(2000)}`
+    const res = await EVENTS(json({ evento: 'ERROR', errorMessage, currentStep: 'Z'.repeat(400), sessionId: 'sess-1', coexistenciaPedida: true }, `${BASE}/events`), params)
+    expect(res.status).toBe(200)
+    const [fields] = mocks.log.mock.calls[0] as [Record<string, string>]
+    expect(fields.errorMessage).not.toContain('EAAG-secreto-123')
+    expect(fields.errorMessage).not.toContain('135790')
+    expect(fields.errorMessage.length).toBe(500)
+    expect(fields.etapaMeta.length).toBe(120)
+    expect(fields.sessionId).toBe('sess-1')
+  })
+
   it('eventos: empresa inexistente → 404 e sem settings.whatsapp.edit → 403, sem log', async () => {
     const body = { evento: 'SEM_EVENTO', coexistenciaPedida: true }
     mocks.requireCompany.mockRejectedValue(new AuthorizationError(404))

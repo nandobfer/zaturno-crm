@@ -5,7 +5,14 @@ import { apiErrorCode, apiErrorDetails, apiErrorMessage } from "@/lib/api"
 import { EMBEDDED_SIGNUP_ERROR, type EmbeddedSignupErrorDetails, type EmbeddedSignupStep } from "@/features/whatsapp/embedded-signup/types"
 import type { WhatsAppNumberDto } from "@/features/whatsapp/numbers/types"
 import { useConnectEmbeddedSignup, useReportEmbeddedSignupEvent } from "../../../hooks/useWhatsAppSettings"
-import { EMBEDDED_SIGNUP_EXTRAS, embeddedSignupEndMessage, embeddedSignupReport, parseEmbeddedSignupMessage, type EmbeddedSignupMessage } from "./embedded-signup-message"
+import {
+    belongsToAttempt,
+    EMBEDDED_SIGNUP_EXTRAS,
+    embeddedSignupEndMessage,
+    embeddedSignupReport,
+    parseEmbeddedSignupMessage,
+    type EmbeddedSignupMessage,
+} from "./embedded-signup-message"
 
 /**
  * Fluxo do Cadastro incorporado no navegador (ZC-81): ouve o `postMessage` da Meta (WABA ID e Phone Number ID), abre o
@@ -41,11 +48,18 @@ export function useEmbeddedSignup(configId: string | null) {
     const waiterRef = useRef<((info: EmbeddedSignupMessage | null) => void) | null>(null)
     /** Mensagem da Meta que chega sem ninguém esperando (depois da espera curta): tratada por {@link onLateRef}. */
     const onLateRef = useRef<((info: EmbeddedSignupMessage) => void) | null>(null)
+    /**
+     * Janela da Meta da tentativa atual (capturada no `window.open` do SDK) e as das tentativas encerradas: a mensagem
+     * de uma janela antiga não alimenta a tentativa atual (nem o aviso nem o registro) e nem fica guardada.
+     */
+    const popupRef = useRef<Window | null>(null)
+    const stalePopupsRef = useRef(new WeakSet<object>())
 
     useEffect(() => {
         const onMessage = (event: MessageEvent) => {
             const info = parseEmbeddedSignupMessage(event)
             if (!info) return
+            if (!belongsToAttempt(event.source, stalePopupsRef.current)) return
             sessionRef.current = info
             const waiter = waiterRef.current
             waiterRef.current = null
@@ -79,6 +93,11 @@ export function useEmbeddedSignup(configId: string | null) {
     const attemptRef = useRef(0)
     /** Tentativa encerrada sem evento da Meta, ainda à espera de uma mensagem tardia (uma só vez). */
     const lateAttemptRef = useRef<number | null>(null)
+    /** Encerra a janela da tentativa anterior: dela em diante, as mensagens que ela mandar são ignoradas. */
+    const retirePopup = useCallback(() => {
+        if (popupRef.current) stalePopupsRef.current.add(popupRef.current)
+        popupRef.current = null
+    }, [])
     const setFor = useCallback((attempt: number, next: EmbeddedSignupState) => {
         if (attemptRef.current === attempt) setState(next)
     }, [])
@@ -106,8 +125,8 @@ export function useEmbeddedSignup(configId: string | null) {
         async (attempt: number) => {
             const info = await waitForSession(CANCEL_WAIT_MS)
             if (attemptRef.current !== attempt) return
-            if (info?.kind === "finish_only_waba") return setFor(attempt, { fase: "so_waba" })
             report.mutate(embeddedSignupReport(info, { tardio: false, ocorridoEm: new Date() }))
+            if (info?.kind === "finish_only_waba") return setFor(attempt, { fase: "so_waba" })
             if (!info) lateAttemptRef.current = attempt
             setFor(attempt, { fase: "cancelado", ...embeddedSignupEndMessage(info) })
         },
@@ -130,8 +149,16 @@ export function useEmbeddedSignup(configId: string | null) {
         if (!window.FB || !configId) return
         const attempt = ++attemptRef.current
         lateAttemptRef.current = null
+        retirePopup()
         sessionRef.current = null
         setState({ fase: "aguardando_meta" })
+        const open = window.open
+        // O SDK abre a janela da Meta dentro do `FB.login` (síncrono, no gesto): a referência identifica as mensagens dela.
+        window.open = (...args: Parameters<typeof window.open>) => {
+            const popup = open.apply(window, args)
+            if (attemptRef.current === attempt && popup) popupRef.current = popup
+            return popup
+        }
         try {
             // O SDK recusa callback `async`: a função é síncrona e o trabalho segue numa promise solta.
             window.FB.login(
@@ -144,16 +171,19 @@ export function useEmbeddedSignup(configId: string | null) {
             )
         } catch {
             setFor(attempt, { fase: "cancelado", mensagem: POPUP_FAILED_MESSAGE })
+        } finally {
+            window.open = open
         }
-    }, [configId, finishWithCode, finishWithoutCode, setFor])
+    }, [configId, finishWithCode, finishWithoutCode, retirePopup, setFor])
 
     /** Cancela a tentativa em andamento (callback que chegar depois é ignorado) e volta ao início. */
     const reset = useCallback(() => {
         attemptRef.current += 1
         lateAttemptRef.current = null
+        retirePopup()
         sessionRef.current = null
         setState({ fase: "inicio" })
-    }, [])
+    }, [retirePopup])
 
     return { state, setState, launch, reset }
 }

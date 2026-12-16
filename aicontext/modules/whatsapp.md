@@ -152,9 +152,14 @@ padrão (`FINISH`, registro + PIN). Um botão só, sem escolha extra.
   log estruturado, com a empresa): `evento` (`CANCEL`, `ERROR`, `SEM_EVENTO` sem mensagem da Meta ou
   `CONCLUIDO_SEM_CODE` quando a Meta conclui mas o callback volta sem code), `currentStep`, `errorId`, `errorMessage`,
   `sessionId`, `coexistenciaPedida`, `tardio` e `ocorridoEm` — o schema é estrito: code, token ou PIN no corpo → 400,
-  sem log. O aviso, com "Tentar de novo":
-  - `CANCEL` com mensagem → "O cadastro foi interrompido: {mensagem}. Tente de novo."; com etapa → "Você saiu do
-    cadastro da Meta na etapa "{etapa}". Nada foi conectado."; `ERROR` → "A Meta informou um erro no cadastro: …";
+  sem log. O `errorMessage` passa pela máscara de segredos (`src/features/whatsapp/embedded-signup/diagnostic.ts`:
+  `token=`/`code:`/`PIN 123456`, `Bearer`, token `EAA…` e sequências opacas longas viram `[removido]`) na tela e de novo
+  na rota, e todo campo comprido é cortado no limite (etapa e id do erro 120, mensagem 500, sessão 200) em vez de
+  recusado, para não perder o registro. A conclusão só com WABA (`FINISH_ONLY_WABA`) sem code também é registrada
+  (`CONCLUIDO_SEM_CODE`) antes do aviso de conta sem número. O aviso, com "Tentar de novo":
+  - `CANCEL` com etapa e mensagem → "O cadastro foi interrompido na etapa "{etapa}": {mensagem}. Tente de novo."; só
+    mensagem → "O cadastro foi interrompido: {mensagem}. Tente de novo."; só etapa → "Você saiu do cadastro da Meta na
+    etapa "{etapa}". Nada foi conectado."; `ERROR` → "A Meta informou um erro no cadastro: …";
   - sem mensagem da Meta (não culpa a pessoa) → "A janela da Meta foi encerrada sem concluir e a Meta não informou o
     motivo. Nada foi conectado.";
   - concluído sem code → "A Meta concluiu o cadastro, mas não devolveu a autorização. Nada foi conectado. Tente de
@@ -163,6 +168,9 @@ padrão (`FINISH`, registro + PIN). Um botão só, sem escolha extra.
 
   Sem mensagem na espera curta, a primeira `CANCEL`/`ERROR` que chegar depois, na mesma tentativa, ainda é registrada
   (`tardio: true`) e troca o aviso (uma vez); depois de "Cancelar", fechar o diálogo ou "Tentar de novo", é descartada.
+  Cada tentativa guarda a janela da Meta aberta pelo SDK (o `window.open` chamado dentro do `FB.login`); ao começar
+  outra tentativa ou cancelar, ela vira janela encerrada e as mensagens dela (ou de quadros dentro dela) são ignoradas —
+  não alimentam o aviso nem o registro da tentativa seguinte. Mensagem de origem desconhecida continua aceita.
 
 O diálogo (`EmbeddedSignupDialog`, troca de estado com `AnimatePresence mode="wait"`) mostra as etapas, o resultado
 (número de exibição, nome verificado, situação, qualidade, limite e, na coexistência, as sincronizações) com "Ver

@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
   EMBEDDED_SIGNUP_EXTRAS,
+  belongsToAttempt,
   embeddedSignupEndMessage,
   embeddedSignupReport,
   parseEmbeddedSignupMessage,
 } from '@/features/settings/components/whatsapp/embedded-signup/embedded-signup-message'
+import { maskSecrets, sanitizeDiagnosticText } from '@/features/whatsapp/embedded-signup/diagnostic'
 
 /** Mensagens do Cadastro incorporado da Meta (ZC-81): só as origens do Facebook e o tipo WA_EMBEDDED_SIGNUP. */
 
@@ -64,7 +66,12 @@ describe('encerramento sem code (ZC-86)', () => {
 
   it('com evento, mostra a etapa ou a mensagem da Meta e o ID da sessão', () => {
     expect(embeddedSignupEndMessage({ ...cancel, currentStep: 'PHONE_NUMBER_SETUP', sessionId: 's1' })).toEqual({ mensagem: 'Você saiu do cadastro da Meta na etapa "PHONE_NUMBER_SETUP". Nada foi conectado.', sessaoMeta: 's1' })
-    expect(embeddedSignupEndMessage({ ...cancel, currentStep: 'X', errorMessage: 'Número inválido' }).mensagem).toBe('O cadastro foi interrompido: Número inválido. Tente de novo.')
+    expect(embeddedSignupEndMessage({ ...cancel, errorMessage: 'Número inválido' }).mensagem).toBe('O cadastro foi interrompido: Número inválido. Tente de novo.')
+    // F3: etapa e mensagem juntas quando a Meta manda as duas.
+    expect(embeddedSignupEndMessage({ ...cancel, currentStep: 'PHONE_NUMBER_SETUP', errorMessage: 'Número inválido', sessionId: 's1' })).toEqual({
+      mensagem: 'O cadastro foi interrompido na etapa "PHONE_NUMBER_SETUP": Número inválido. Tente de novo.',
+      sessaoMeta: 's1',
+    })
     expect(embeddedSignupEndMessage({ kind: 'error', errorMessage: 'Falhou', errorId: '524126', sessionId: 's2' })).toEqual({ mensagem: 'A Meta informou um erro no cadastro: Falhou Tente de novo.', sessaoMeta: 's2' })
   })
 
@@ -81,5 +88,39 @@ describe('encerramento sem code (ZC-86)', () => {
     })
     expect(embeddedSignupReport({ kind: 'error', errorMessage: 'm', errorId: 'e', sessionId: 's' }, { tardio: false, ocorridoEm: AT })).toMatchObject({ evento: 'ERROR', currentStep: null, errorMessage: 'm' })
     expect(embeddedSignupReport({ kind: 'finish', evento: 'FINISH', wabaId: '1', phoneNumberId: '2' }, { tardio: false, ocorridoEm: AT })).toMatchObject({ evento: 'CONCLUIDO_SEM_CODE' })
+    expect(embeddedSignupReport({ kind: 'finish_only_waba', wabaId: '1' }, { tardio: false, ocorridoEm: AT })).toMatchObject({ evento: 'CONCLUIDO_SEM_CODE' })
+  })
+
+  it('F4/F5: segredo no texto da Meta sai mascarado e texto comprido é cortado sem perder o resto do registro', () => {
+    const longo = `Falha ao validar. ${'x'.repeat(800)}`
+    const report = embeddedSignupReport({ ...cancel, currentStep: 'P'.repeat(300), errorMessage: `Use o token EAAGm0PX4ZCpsBAxyz123456 e access_token=abc123 ${longo}`, sessionId: 's'.repeat(400) }, { tardio: false, ocorridoEm: AT })
+    expect(report.errorMessage).not.toContain('EAAGm0PX4ZCpsBAxyz123456')
+    expect(report.errorMessage).not.toContain('abc123')
+    expect(report.errorMessage!.length).toBe(500)
+    expect(report.currentStep!.length).toBe(120)
+    expect(report.sessionId!.length).toBe(200)
+    expect(report.evento).toBe('CANCEL')
+  })
+})
+
+describe('máscara do diagnóstico', () => {
+  it('mascara token, code, PIN, Bearer e sequências opacas; preserva o texto comum', () => {
+    expect(maskSecrets('PIN 135790 recusado')).toBe('PIN [removido] recusado')
+    expect(maskSecrets('code: AQDxyz')).toBe('code: [removido]')
+    expect(maskSecrets('Authorization: Bearer abc.def')).toBe('Authorization: [removido]')
+    expect(maskSecrets('ref a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6')).toBe('ref [removido]')
+    expect(maskSecrets('Invalid token provided for phone setup (#131000)')).toBe('Invalid token provided for phone setup (#131000)')
+    expect(sanitizeDiagnosticText('   ')).toBeNull()
+  })
+})
+
+describe('belongsToAttempt (F1)', () => {
+  it('recusa a mensagem de uma janela de tentativa encerrada (ou de quadro dentro dela) e aceita as demais', () => {
+    const velha = { name: 'A' }
+    const stale = new WeakSet<object>([velha])
+    expect(belongsToAttempt(velha as unknown as Window, stale)).toBe(false)
+    expect(belongsToAttempt({ top: velha } as unknown as Window, stale)).toBe(false)
+    expect(belongsToAttempt({ name: 'B' } as unknown as Window, stale)).toBe(true)
+    expect(belongsToAttempt(null, stale)).toBe(true)
   })
 })

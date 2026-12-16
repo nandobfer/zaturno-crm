@@ -1,3 +1,4 @@
+import { clip, DIAGNOSTIC_LIMITS, sanitizeDiagnosticText } from "@/features/whatsapp/embedded-signup/diagnostic"
 import type { EmbeddedSignupFinishEvent } from "@/features/whatsapp/embedded-signup/types"
 
 /**
@@ -77,6 +78,22 @@ export function parseEmbeddedSignupMessage(event: Pick<MessageEvent, "origin" | 
     return null
 }
 
+/**
+ * A mensagem pode alimentar a tentativa atual? Recusa a que vem de uma janela da Meta de tentativa encerrada (ou de um
+ * quadro dentro dela — ler `top` de outra origem é permitido pelo navegador). Origem desconhecida continua aceita, para
+ * não perder a mensagem legítima se a Meta a mandar de outro quadro.
+ */
+export function belongsToAttempt(source: MessageEventSource | null, stale: WeakSet<object>): boolean {
+    if (!source) return true
+    if (stale.has(source)) return false
+    try {
+        const top = "top" in source ? (source as Window).top : null
+        return !(top && stale.has(top))
+    } catch {
+        return true
+    }
+}
+
 export const NO_EVENT_MESSAGE = "A janela da Meta foi encerrada sem concluir e a Meta não informou o motivo. Nada foi conectado."
 export const FINISH_WITHOUT_CODE_MESSAGE = "A Meta concluiu o cadastro, mas não devolveu a autorização. Nada foi conectado. Tente de novo."
 
@@ -89,6 +106,9 @@ export function embeddedSignupEndMessage(info: EmbeddedSignupMessage | null): { 
         return { mensagem: `A Meta informou um erro no cadastro${info.errorMessage ? `: ${info.errorMessage}` : "."} Tente de novo.`, sessaoMeta: info.sessionId }
     }
     if (info?.kind === "cancel") {
+        if (info.errorMessage && info.currentStep) {
+            return { mensagem: `O cadastro foi interrompido na etapa "${info.currentStep}": ${info.errorMessage}. Tente de novo.`, sessaoMeta: info.sessionId }
+        }
         if (info.errorMessage) return { mensagem: `O cadastro foi interrompido: ${info.errorMessage}. Tente de novo.`, sessaoMeta: info.sessionId }
         if (info.currentStep) return { mensagem: `Você saiu do cadastro da Meta na etapa "${info.currentStep}". Nada foi conectado.`, sessaoMeta: info.sessionId }
         return { mensagem: NO_EVENT_MESSAGE, sessaoMeta: info.sessionId }
@@ -110,11 +130,20 @@ export interface EmbeddedSignupReport {
     ocorridoEm: string
 }
 
-/** Corpo do registro de uma tentativa encerrada sem `code` — só o que a Meta informa; nunca code, token nem PIN. */
+const limit = (value: string | null, max: number) => (value ? clip(value, max) : null)
+
+/**
+ * Corpo do registro de uma tentativa encerrada sem `code` — só o que a Meta informa; nunca code, token nem PIN. O texto
+ * livre da Meta sai sem segredos e todo campo vem cortado no limite da rota (texto comprido não derruba o registro).
+ */
 export function embeddedSignupReport(info: EmbeddedSignupMessage | null, options: { tardio: boolean; ocorridoEm: Date }): EmbeddedSignupReport {
     const base = { currentStep: null, errorId: null, errorMessage: null, sessionId: null, coexistenciaPedida: EMBEDDED_SIGNUP_COEXISTENCE_REQUESTED, tardio: options.tardio, ocorridoEm: options.ocorridoEm.toISOString() }
-    if (info?.kind === "cancel") return { ...base, evento: "CANCEL", currentStep: info.currentStep, errorId: info.errorId, errorMessage: info.errorMessage, sessionId: info.sessionId }
-    if (info?.kind === "error") return { ...base, evento: "ERROR", errorId: info.errorId, errorMessage: info.errorMessage, sessionId: info.sessionId }
-    if (info?.kind === "finish" || info?.kind === "finish_only_waba") return { ...base, evento: "CONCLUIDO_SEM_CODE" }
-    return { ...base, evento: "SEM_EVENTO" }
+    if (info?.kind !== "cancel" && info?.kind !== "error") return { ...base, evento: info ? "CONCLUIDO_SEM_CODE" : "SEM_EVENTO" }
+    const meta = {
+        errorId: limit(info.errorId, DIAGNOSTIC_LIMITS.errorId),
+        errorMessage: sanitizeDiagnosticText(info.errorMessage),
+        sessionId: limit(info.sessionId, DIAGNOSTIC_LIMITS.sessionId),
+    }
+    if (info.kind === "cancel") return { ...base, ...meta, evento: "CANCEL", currentStep: limit(info.currentStep, DIAGNOSTIC_LIMITS.currentStep) }
+    return { ...base, ...meta, evento: "ERROR" }
 }

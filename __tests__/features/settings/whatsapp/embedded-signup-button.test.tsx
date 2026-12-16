@@ -48,9 +48,11 @@ function renderButton() {
   )
 }
 
-const metaMessage = (event: string, data: Record<string, unknown>, origin = 'https://www.facebook.com') =>
+const metaMessage = (event: string, data: Record<string, unknown>, origin = 'https://www.facebook.com', source: object | null = null) =>
   act(() => {
-    window.dispatchEvent(new MessageEvent('message', { origin, data: JSON.stringify({ type: 'WA_EMBEDDED_SIGNUP', event, data }) }))
+    const message = new MessageEvent('message', { origin, data: JSON.stringify({ type: 'WA_EMBEDDED_SIGNUP', event, data }) })
+    if (source) Object.defineProperty(message, 'source', { value: source })
+    window.dispatchEvent(message)
   })
 
 async function launch() {
@@ -162,7 +164,7 @@ describe('Conectar com a Meta', () => {
     act(() => callback({ authResponse: null }))
     await screen.findByText(NO_EVENT, undefined, { timeout: 3000 })
     await metaMessage('CANCEL', { current_step: 'PHONE_NUMBER_SETUP', error_message: 'Número já usado', session_id: 'sess-meta-1' })
-    expect(await screen.findByText('O cadastro foi interrompido: Número já usado. Tente de novo.')).toBeTruthy()
+    expect(await screen.findByText('O cadastro foi interrompido na etapa "PHONE_NUMBER_SETUP": Número já usado. Tente de novo.')).toBeTruthy()
     expect(screen.getByText('sess-meta-1').closest('p')?.textContent).toBe('ID da sessão na Meta (para o suporte): sess-meta-1')
     expect(mocks.post).toHaveBeenLastCalledWith(
       `${BASE}/embedded-signup/events`,
@@ -185,6 +187,45 @@ describe('Conectar com a Meta', () => {
     expect(mocks.post.mock.calls.filter(([url]) => url === `${BASE}/embedded-signup/events`)).toHaveLength(1)
     expect(screen.queryByText(/tardia/)).toBeNull()
     expect(await screen.findByText('Conclua o cadastro na janela da Meta.')).toBeTruthy()
+  })
+
+  it('F1: a mensagem atrasada da janela da tentativa anterior não vira o diagnóstico da próxima', async () => {
+    const popupA = { name: 'popup-A' }
+    const popupB = { name: 'popup-B' }
+    const popups = [popupA, popupB]
+    const originalOpen = window.open
+    window.open = vi.fn(() => popups.shift() as unknown as Window) as typeof window.open
+    fb.login.mockImplementation(() => {
+      window.open('https://www.facebook.com/v27.0/dialog/oauth')
+    })
+    try {
+      renderButton()
+      const callbackA = await launch()
+      act(() => callbackA({ authResponse: null }))
+      await screen.findByText(NO_EVENT, undefined, { timeout: 3000 })
+      fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+      const callbackB = fb.login.mock.calls.at(-1)![0] as LoginCallback
+      await metaMessage('CANCEL', { current_step: 'VELHA', error_message: 'da tentativa A', session_id: 'sess-A' }, undefined, popupA)
+      act(() => callbackB({ authResponse: null }))
+      await metaMessage('CANCEL', { current_step: 'PHONE_NUMBER_SETUP', session_id: 'sess-B' }, undefined, popupB)
+      expect(await screen.findByText('Você saiu do cadastro da Meta na etapa "PHONE_NUMBER_SETUP". Nada foi conectado.')).toBeTruthy()
+      expect(screen.getByText('sess-B')).toBeTruthy()
+      expect(screen.queryByText(/sess-A|tentativa A/)).toBeNull()
+      const events = mocks.post.mock.calls.filter(([url]) => url === `${BASE}/embedded-signup/events`).map(([, body]) => body)
+      expect(events).toEqual([expect.objectContaining({ evento: 'SEM_EVENTO' }), expect.objectContaining({ evento: 'CANCEL', currentStep: 'PHONE_NUMBER_SETUP', sessionId: 'sess-B', tardio: false })])
+    } finally {
+      window.open = originalOpen
+      fb.login.mockReset()
+    }
+  })
+
+  it('F2: só WABA com o callback sem code também é registrado (CONCLUIDO_SEM_CODE)', async () => {
+    renderButton()
+    const callback = await launch()
+    await metaMessage('FINISH_ONLY_WABA', { waba_id: '111' })
+    act(() => callback({ authResponse: null }))
+    expect(await screen.findByText('A conta do WhatsApp Business foi criada, mas nenhum número foi adicionado. Adicione um número no fluxo e conecte de novo.')).toBeTruthy()
+    await waitFor(() => expect(mocks.post).toHaveBeenCalledWith(`${BASE}/embedded-signup/events`, expect.objectContaining({ evento: 'CONCLUIDO_SEM_CODE', tardio: false })))
   })
 
   it('falha numa etapa: marca a etapa e mostra a mensagem do servidor', async () => {
