@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useDialogPresence } from "@/features/cadastros/hooks/useDialogPresence"
 import { tabMotionProps } from "@/features/cadastros/motion/tab-motion"
 import type { EmbeddedSignupState } from "./useEmbeddedSignup"
-import { NO_NUMBER_MESSAGE, RESTART_MESSAGE } from "./useEmbeddedSignup"
+import { NEW_TAB_MESSAGE, NO_NUMBER_MESSAGE, RESTART_BLOCKED_MESSAGE, RESTART_MESSAGE } from "./useEmbeddedSignup"
 import { EmbeddedSignupPinStep } from "./EmbeddedSignupPinStep"
 import { EmbeddedSignupResult } from "./EmbeddedSignupResult"
 import { EmbeddedSignupSteps, stepMarks } from "./EmbeddedSignupSteps"
@@ -25,7 +25,7 @@ interface EmbeddedSignupDialogProps {
     onCancel: () => void
     onStateChange: (state: EmbeddedSignupState) => void
     onClose: () => void
-    /** Recarrega a página para conectar de novo quando a janela da tentativa anterior não pôde ser identificada. */
+    /** Abre a conexão numa aba nova quando a janela da tentativa anterior não pôde ser identificada. */
     onRestart: () => void
 }
 
@@ -148,8 +148,19 @@ export function EmbeddedSignupDialog({ open, state, ready, reason, onLaunch, onC
                                 {state.fase === "reiniciar" && (
                                     <>
                                         <Notice message={RESTART_MESSAGE} />
+                                        {state.bloqueada && <Notice message={RESTART_BLOCKED_MESSAGE} tone="error" />}
                                         <div className="flex justify-end">
-                                            <Button onClick={onRestart}>Recarregar a página</Button>
+                                            <Button onClick={onRestart}>Abrir numa nova aba</Button>
+                                        </div>
+                                    </>
+                                )}
+                                {state.fase === "nova_aba" && (
+                                    <>
+                                        <Notice message={NEW_TAB_MESSAGE} />
+                                        <div className="flex justify-end">
+                                            <Button variant="outline" onClick={onClose}>
+                                                Fechar
+                                            </Button>
                                         </div>
                                     </>
                                 )}

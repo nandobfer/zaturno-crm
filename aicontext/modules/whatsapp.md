@@ -175,9 +175,12 @@ padrão (`FINISH`, registro + PIN). Um botão só, sem escolha extra.
   dela. Sem ela, origem desconhecida só vale enquanto nenhuma tentativa anterior (nesta página) terminou sem janela
   identificada. Se terminou, o vínculo se perdeu: "Tentar de novo" (ou o botão do cabeçalho) não reabre a Meta e o
   diálogo mostra "Não foi possível identificar a janela da Meta da tentativa anterior, e uma resposta atrasada dela
-  poderia ser confundida com a próxima. Recarregue a página para conectar de novo com segurança." com "Recarregar a
-  página", que recarrega com `?conectar=meta` (o diálogo reabre num contexto novo, em que a mensagem da Meta volta a
-  valer). Na prévia, conferir que o SDK abre a janela pelo `window.open` (o caminho normal, sem recarregar).
+  poderia ser confundida com a próxima. Abra a conexão numa nova aba para conectar de novo com segurança." com "Abrir
+  numa nova aba": a tela abre com `?conectar=meta` numa aba nova (`opener` anulado), um contexto de navegação que a
+  janela antiga não alcança (ela só conhece a aba que a abriu), e a aba atual mostra "A conexão continua na nova aba.
+  Conclua por lá; esta aba não recebe mais respostas da Meta." e não reabre a Meta. Aba bloqueada → "O navegador
+  bloqueou a nova aba. Libere as janelas pop-up deste site e tente de novo.". Na prévia, conferir que o SDK abre a
+  janela pelo `window.open` (o caminho normal, sem aba nova).
 
 O diálogo (`EmbeddedSignupDialog`, troca de estado com `AnimatePresence mode="wait"`) mostra as etapas, o resultado
 (número de exibição, nome verificado, situação, qualidade, limite e, na coexistência, as sincronizações) com "Ver

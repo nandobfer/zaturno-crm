@@ -41,12 +41,15 @@ export type EmbeddedSignupState =
     | { fase: "falha"; mensagem: string; etapa: EmbeddedSignupStep | null }
     | { fase: "cancelado"; mensagem: string; sessaoMeta?: string | null }
     | { fase: "so_waba" }
-    | { fase: "reiniciar" }
+    | { fase: "reiniciar"; bloqueada?: boolean }
+    | { fase: "nova_aba" }
 
 export const NO_NUMBER_MESSAGE = "A conta do WhatsApp Business foi criada, mas nenhum número foi adicionado. Adicione um número no fluxo e conecte de novo."
 const MISSING_SESSION_MESSAGE = "A Meta não informou o número escolhido. Conecte de novo."
 export const RESTART_MESSAGE =
-    "Não foi possível identificar a janela da Meta da tentativa anterior, e uma resposta atrasada dela poderia ser confundida com a próxima. Recarregue a página para conectar de novo com segurança."
+    "Não foi possível identificar a janela da Meta da tentativa anterior, e uma resposta atrasada dela poderia ser confundida com a próxima. Abra a conexão numa nova aba para conectar de novo com segurança."
+export const RESTART_BLOCKED_MESSAGE = "O navegador bloqueou a nova aba. Libere as janelas pop-up deste site e tente de novo."
+export const NEW_TAB_MESSAGE = "A conexão continua na nova aba. Conclua por lá; esta aba não recebe mais respostas da Meta."
 export const POPUP_FAILED_MESSAGE = "Não foi possível abrir a janela da Meta. Libere as janelas pop-up deste site e tente de novo."
 
 export function useEmbeddedSignup(configId: string | null) {
@@ -207,11 +210,19 @@ export function useEmbeddedSignup(configId: string | null) {
         setState({ fase: "inicio" })
     }, [retirePopup])
 
-    /** Recuperação explícita: recarrega a página com `?conectar=meta`, que reabre o diálogo num contexto novo. */
+    /**
+     * Recuperação explícita: abre a tela com `?conectar=meta` numa aba nova. A janela da Meta da tentativa anterior só
+     * conhece esta aba (o `opener` dela), então nenhuma resposta atrasada dela chega à aba nova. Esta aba fica encerrada
+     * para o fluxo (não reabre a Meta e ignora as mensagens ambíguas).
+     */
     const restart = useCallback(() => {
         const url = new URL(window.location.href)
         url.searchParams.set(EMBEDDED_SIGNUP_OPEN_PARAM, EMBEDDED_SIGNUP_OPEN_VALUE)
-        window.location.assign(url.toString())
+        const tab = window.open(url.toString(), "_blank")
+        if (!tab) return setState({ fase: "reiniciar", bloqueada: true })
+        tab.opener = null
+        attemptRef.current += 1
+        setState({ fase: "nova_aba" })
     }, [])
 
     return { state, setState, launch, reset, restart }

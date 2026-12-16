@@ -241,35 +241,50 @@ describe('Conectar com a Meta', () => {
     }
   })
 
-  it('F5: tentativa sem janela identificada → "Tentar de novo" pede para recarregar; na página nova o FINISH de B conclui', async () => {
-    const assign = vi.fn()
-    const location = window.location
-    Object.defineProperty(window, 'location', { configurable: true, value: { ...location, href: location.href, assign } })
-    try {
-      renderButton()
-      const callbackA = await launch()
-      act(() => callbackA({ authResponse: null }))
-      await screen.findByText(NO_EVENT, undefined, { timeout: 3000 })
-      fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
-      // A janela de A não foi identificada: a Meta não reabre no mesmo contexto.
-      expect(fb.login).toHaveBeenCalledTimes(1)
-      expect(await screen.findByText(/Recarregue a página para conectar de novo com segurança/)).toBeTruthy()
-      // A resposta atrasada de A (origem desconhecida) não é registrada nem muda a tela.
-      await metaMessage('CANCEL', { current_step: 'VELHA', error_message: 'da tentativa A', session_id: 'sess-A' })
-      expect(screen.queryByText(/sess-A|tentativa A|VELHA/)).toBeNull()
-      expect(mocks.post.mock.calls.filter(([url]) => url === `${BASE}/embedded-signup/events`)).toHaveLength(1)
-      fireEvent.click(screen.getByRole('button', { name: 'Recarregar a página' }))
-      expect(new URL(assign.mock.calls[0][0] as string).searchParams.get('conectar')).toBe('meta')
-    } finally {
-      Object.defineProperty(window, 'location', { configurable: true, value: location })
-    }
-    // Página nova (contexto novo): a mensagem de B é aceita e a conexão conclui.
+  it('F5/F6: tentativa sem janela identificada → a recuperação abre uma aba nova; a resposta atrasada de A fica na aba antiga e B conclui', async () => {
+    const newTab = { opener: {} as unknown }
+    const open = vi.fn(() => newTab as unknown as Window)
+    renderButton()
+    const callbackA = await launch()
+    act(() => callbackA({ authResponse: null }))
+    await screen.findByText(NO_EVENT, undefined, { timeout: 3000 })
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+    // A janela de A não foi identificada: a Meta não reabre nesta aba.
+    expect(fb.login).toHaveBeenCalledTimes(1)
+    expect(await screen.findByText(/Abra a conexão numa nova aba para conectar de novo com segurança/)).toBeTruthy()
+    window.open = open as typeof window.open
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir numa nova aba' }))
+    // Contexto de navegação independente: a janela de A só conhece esta aba (o opener dela), nunca a nova.
+    expect(open).toHaveBeenCalledWith(expect.stringContaining('conectar=meta'), '_blank')
+    expect(newTab.opener).toBeNull()
+    expect(await screen.findByText('A conexão continua na nova aba. Conclua por lá; esta aba não recebe mais respostas da Meta.')).toBeTruthy()
+    // Depois da recuperação e antes do FINISH de B, chega o CANCEL atrasado de A — na aba antiga, onde é ignorado.
+    await metaMessage('CANCEL', { current_step: 'VELHA', error_message: 'da tentativa A', session_id: 'sess-A' })
+    expect(screen.queryByText(/sess-A|tentativa A|VELHA/)).toBeNull()
+    expect(mocks.post.mock.calls.filter(([url]) => url === `${BASE}/embedded-signup/events`)).toHaveLength(1)
+    // A aba antiga não reabre a Meta.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Conectar com a Meta', hidden: true })[0])
+    expect(fb.login).toHaveBeenCalledTimes(1)
+    // Aba nova (contexto novo, sem a janela de A): B conclui com a própria mensagem.
     cleanup()
+    window.open = originalOpen
     renderButton()
     const callbackB = await launch()
     await metaMessage('FINISH', { phone_number_id: '222', waba_id: '111' })
     act(() => callbackB({ authResponse: { code: 'AQD-code-B' } }))
     await waitFor(() => expect(mocks.post).toHaveBeenCalledWith(`${BASE}/embedded-signup`, { code: 'AQD-code-B', wabaId: '111', phoneNumberId: '222', evento: 'FINISH', rotulo: '' }))
+  })
+
+  it('F6: nova aba bloqueada pelo navegador → motivo visível e a aba atual continua sem reabrir a Meta', async () => {
+    renderButton()
+    const callbackA = await launch()
+    act(() => callbackA({ authResponse: null }))
+    await screen.findByText(NO_EVENT, undefined, { timeout: 3000 })
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+    window.open = vi.fn(() => null) as typeof window.open
+    fireEvent.click(await screen.findByRole('button', { name: 'Abrir numa nova aba' }))
+    expect(await screen.findByText('O navegador bloqueou a nova aba. Libere as janelas pop-up deste site e tente de novo.')).toBeTruthy()
+    expect(fb.login).toHaveBeenCalledTimes(1)
   })
 
   it('F4 (rodada 2): PIN em JSON dentro da mensagem da Meta não sai no corpo enviado', async () => {
