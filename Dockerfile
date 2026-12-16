@@ -47,9 +47,10 @@ ENV NEXT_PUBLIC_PUSHER_URL=$NEXT_PUBLIC_PUSHER_URL
 # Placeholders de build: evitam exigir segredos reais na imagem.
 ENV MONGODB_URI="mongodb://localhost:27017/dummy"
 ENV NEXT_TELEMETRY_DISABLED=1
-# Host de build com pouca memória (dev: heap de 4 GB): menos workers do Next e heap maior evitam OOM no build.
+# Heap do Node no build: o next build --webpack passou de ~3,4 GB e estourou o teto de 4 GB
+# ("JavaScript heap out of memory", v0.130, v0.133 e v0.137). O builder tem 24 GiB.
 ENV NEXT_CPU_COUNT=2
-ENV NODE_OPTIONS=--max-old-space-size=4096
+ENV NODE_OPTIONS=--max-old-space-size=8192
 
 RUN pnpm run build
 
