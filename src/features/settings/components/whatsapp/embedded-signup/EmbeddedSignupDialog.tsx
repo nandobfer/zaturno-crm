@@ -73,7 +73,7 @@ export function EmbeddedSignupDialog({ open, state, ready, reason, onLaunch, onC
                     </DialogHeader>
                     <div className="px-6 py-4">
                         <AnimatePresence mode="wait" initial={false}>
-                            <motion.div key={state.fase} {...tabMotionProps} className="space-y-4">
+                            <motion.div key={state.fase === "cancelado" ? `cancelado:${state.mensagem}` : state.fase} {...tabMotionProps} className="space-y-4">
                                 {state.fase === "inicio" && (
                                     <>
                                         <p className="text-sm text-muted-foreground">
@@ -135,6 +135,11 @@ export function EmbeddedSignupDialog({ open, state, ready, reason, onLaunch, onC
                                 {state.fase === "cancelado" && (
                                     <>
                                         <Notice message={state.mensagem} />
+                                        {state.sessaoMeta && (
+                                            <p className="text-xs text-muted-foreground">
+                                                ID da sessão na Meta (para o suporte): <span className="select-all font-mono">{state.sessaoMeta}</span>
+                                            </p>
+                                        )}
                                         {retry}
                                     </>
                                 )}

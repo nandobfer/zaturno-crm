@@ -69,12 +69,21 @@ export const embeddedSignupPinSchema = z.object({
 export type EmbeddedSignupPinFormInput = z.input<typeof embeddedSignupPinSchema>
 export type EmbeddedSignupPinFormData = z.output<typeof embeddedSignupPinSchema>
 
-/** Cancelamento ou erro do fluxo da Meta, só para o log (sem banco nem auditoria). */
-export const embeddedSignupEventSchema = z.object({
-    evento: z.enum(["CANCEL", "ERROR"]),
-    currentStep: z.string().trim().max(120).nullish(),
-    errorId: z.string().trim().max(120).nullish(),
-    sessionId: z.string().trim().max(200).nullish(),
-})
+/**
+ * Tentativa do Cadastro incorporado encerrada sem `code` (cancelamento, erro, sem mensagem da Meta ou conclusão sem
+ * autorização), só para o log (sem banco nem auditoria). Estrito: chave desconhecida (code, token, PIN…) é recusada.
+ */
+export const embeddedSignupEventSchema = z
+    .object({
+        evento: z.enum(["CANCEL", "ERROR", "SEM_EVENTO", "CONCLUIDO_SEM_CODE"]),
+        currentStep: z.string().trim().max(120).nullish(),
+        errorId: z.string().trim().max(120).nullish(),
+        errorMessage: z.string().trim().max(500).nullish(),
+        sessionId: z.string().trim().max(200).nullish(),
+        coexistenciaPedida: z.boolean(),
+        tardio: z.boolean().default(false),
+        ocorridoEm: z.iso.datetime({ offset: true }).nullish(),
+    })
+    .strict()
 
 export type EmbeddedSignupEventData = z.output<typeof embeddedSignupEventSchema>

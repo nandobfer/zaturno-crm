@@ -5,16 +5,18 @@ import { apiErrorCode, apiErrorDetails, apiErrorMessage } from "@/lib/api"
 import { EMBEDDED_SIGNUP_ERROR, type EmbeddedSignupErrorDetails, type EmbeddedSignupStep } from "@/features/whatsapp/embedded-signup/types"
 import type { WhatsAppNumberDto } from "@/features/whatsapp/numbers/types"
 import { useConnectEmbeddedSignup, useReportEmbeddedSignupEvent } from "../../../hooks/useWhatsAppSettings"
-import { EMBEDDED_SIGNUP_EXTRAS, parseEmbeddedSignupMessage, type EmbeddedSignupMessage } from "./embedded-signup-message"
+import { EMBEDDED_SIGNUP_EXTRAS, embeddedSignupEndMessage, embeddedSignupReport, parseEmbeddedSignupMessage, type EmbeddedSignupMessage } from "./embedded-signup-message"
 
 /**
  * Fluxo do Cadastro incorporado no navegador (ZC-81): ouve o `postMessage` da Meta (WABA ID e Phone Number ID), abre o
  * `FB.login` no clique (`response_type: "code"`) e manda o code com os ids ao servidor. A Meta não garante a ordem entre
- * a mensagem e o callback, por isso o callback espera a mensagem por até {@link SESSION_WAIT_MS}.
+ * a mensagem e o callback, por isso o callback espera a mensagem por até {@link SESSION_WAIT_MS}. Toda tentativa encerrada
+ * sem code é registrada no servidor; a mensagem da Meta que chegar depois da espera curta, na mesma tentativa, ainda é
+ * registrada (`tardio`) e atualiza o aviso.
  */
 
 export const SESSION_WAIT_MS = 5_000
-/** Sem code (a pessoa fechou a janela), a mensagem de cancelamento costuma chegar logo: espera curta. */
+/** Sem code, a mensagem de cancelamento/erro da Meta costuma chegar logo: espera curta (a tardia é tratada à parte). */
 const CANCEL_WAIT_MS = 1_500
 
 export type EmbeddedSignupState =
@@ -24,19 +26,12 @@ export type EmbeddedSignupState =
     | { fase: "pin"; sessaoId: string }
     | { fase: "concluido"; number: WhatsAppNumberDto }
     | { fase: "falha"; mensagem: string; etapa: EmbeddedSignupStep | null }
-    | { fase: "cancelado"; mensagem: string }
+    | { fase: "cancelado"; mensagem: string; sessaoMeta?: string | null }
     | { fase: "so_waba" }
 
 export const NO_NUMBER_MESSAGE = "A conta do WhatsApp Business foi criada, mas nenhum número foi adicionado. Adicione um número no fluxo e conecte de novo."
 const MISSING_SESSION_MESSAGE = "A Meta não informou o número escolhido. Conecte de novo."
 export const POPUP_FAILED_MESSAGE = "Não foi possível abrir a janela da Meta. Libere as janelas pop-up deste site e tente de novo."
-
-function cancelMessage(info: EmbeddedSignupMessage | null): string {
-    if (info?.kind === "error") return `A Meta informou um erro no cadastro${info.errorMessage ? `: ${info.errorMessage}` : "."} Tente de novo.`
-    if (info?.kind === "cancel" && info.errorMessage) return `O cadastro foi interrompido: ${info.errorMessage}. Tente de novo.`
-    if (info?.kind === "cancel" && info.currentStep) return `Você saiu do cadastro da Meta na etapa "${info.currentStep}". Nada foi conectado.`
-    return "Você fechou a janela da Meta antes de concluir. Nada foi conectado."
-}
 
 export function useEmbeddedSignup(configId: string | null) {
     const [state, setState] = useState<EmbeddedSignupState>({ fase: "inicio" })
@@ -44,14 +39,18 @@ export function useEmbeddedSignup(configId: string | null) {
     const report = useReportEmbeddedSignupEvent()
     const sessionRef = useRef<EmbeddedSignupMessage | null>(null)
     const waiterRef = useRef<((info: EmbeddedSignupMessage | null) => void) | null>(null)
+    /** Mensagem da Meta que chega sem ninguém esperando (depois da espera curta): tratada por {@link onLateRef}. */
+    const onLateRef = useRef<((info: EmbeddedSignupMessage) => void) | null>(null)
 
     useEffect(() => {
         const onMessage = (event: MessageEvent) => {
             const info = parseEmbeddedSignupMessage(event)
             if (!info) return
             sessionRef.current = info
-            waiterRef.current?.(info)
+            const waiter = waiterRef.current
             waiterRef.current = null
+            if (waiter) waiter(info)
+            else onLateRef.current?.(info)
         }
         window.addEventListener("message", onMessage)
         return () => {
@@ -78,6 +77,8 @@ export function useEmbeddedSignup(configId: string | null) {
 
     /** Estado de uma tentativa: depois de "Cancelar"/fechar (`reset`) ou de outra tentativa, o callback tardio é descartado. */
     const attemptRef = useRef(0)
+    /** Tentativa encerrada sem evento da Meta, ainda à espera de uma mensagem tardia (uma só vez). */
+    const lateAttemptRef = useRef<number | null>(null)
     const setFor = useCallback((attempt: number, next: EmbeddedSignupState) => {
         if (attemptRef.current === attempt) setState(next)
     }, [])
@@ -106,18 +107,29 @@ export function useEmbeddedSignup(configId: string | null) {
             const info = await waitForSession(CANCEL_WAIT_MS)
             if (attemptRef.current !== attempt) return
             if (info?.kind === "finish_only_waba") return setFor(attempt, { fase: "so_waba" })
-            if (info?.kind === "cancel" || info?.kind === "error") {
-                report.mutate({ evento: info.kind === "cancel" ? "CANCEL" : "ERROR", currentStep: info.kind === "cancel" ? info.currentStep : null, errorId: info.errorId, sessionId: info.sessionId })
-            }
-            setFor(attempt, { fase: "cancelado", mensagem: cancelMessage(info) })
+            report.mutate(embeddedSignupReport(info, { tardio: false, ocorridoEm: new Date() }))
+            if (!info) lateAttemptRef.current = attempt
+            setFor(attempt, { fase: "cancelado", ...embeddedSignupEndMessage(info) })
         },
         [report, setFor, waitForSession],
     )
+
+    useEffect(() => {
+        onLateRef.current = (info) => {
+            const attempt = lateAttemptRef.current
+            if (attempt === null || attempt !== attemptRef.current) return
+            if (info.kind !== "cancel" && info.kind !== "error") return
+            lateAttemptRef.current = null
+            report.mutate(embeddedSignupReport(info, { tardio: true, ocorridoEm: new Date() }))
+            setFor(attempt, { fase: "cancelado", ...embeddedSignupEndMessage(info) })
+        }
+    }, [report, setFor])
 
     /** Abre o fluxo da Meta. Precisa ser chamado direto no clique (o navegador bloqueia popup fora dele). */
     const launch = useCallback(() => {
         if (!window.FB || !configId) return
         const attempt = ++attemptRef.current
+        lateAttemptRef.current = null
         sessionRef.current = null
         setState({ fase: "aguardando_meta" })
         try {
@@ -138,6 +150,7 @@ export function useEmbeddedSignup(configId: string | null) {
     /** Cancela a tentativa em andamento (callback que chegar depois é ignorado) e volta ao início. */
     const reset = useCallback(() => {
         attemptRef.current += 1
+        lateAttemptRef.current = null
         sessionRef.current = null
         setState({ fase: "inicio" })
     }, [])

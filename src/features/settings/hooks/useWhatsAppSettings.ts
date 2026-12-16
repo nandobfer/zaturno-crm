@@ -184,7 +184,7 @@ export function useDiscardEmbeddedSignupSession() {
     })
 }
 
-/** Cancelamento ou erro no fluxo da Meta: só para o log do servidor (falha aqui não incomoda a pessoa). */
+/** Tentativa da Meta encerrada sem conclusão (com ou sem evento da Meta): só para o log do servidor (falha aqui não incomoda a pessoa). */
 export function useReportEmbeddedSignupEvent() {
     const slug = useCompanySlug()
     return useMutation({
