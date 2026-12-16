@@ -255,7 +255,12 @@ describe('Conectar com a Meta', () => {
     window.open = open as typeof window.open
     fireEvent.click(screen.getByRole('button', { name: 'Abrir numa nova aba' }))
     // Contexto de navegação independente: a janela de A só conhece esta aba (o opener dela), nunca a nova.
-    expect(open).toHaveBeenCalledWith(expect.stringContaining('conectar=meta'), '_blank')
+    expect(open).toHaveBeenCalledWith(expect.any(String), '_blank')
+    const opened = new URL((open.mock.calls[0] as unknown as [string])[0])
+    // A aba nova abre a tela de WhatsApp da mesma empresa, com o diálogo pedido pela URL.
+    expect(opened.origin).toBe(window.location.origin)
+    expect(opened.pathname).toBe('/orbita/configuracoes/whatsapp/meta')
+    expect(opened.searchParams.get('conectar')).toBe('meta')
     expect(newTab.opener).toBeNull()
     expect(await screen.findByText('A conexão continua na nova aba. Conclua por lá; esta aba não recebe mais respostas da Meta.')).toBeTruthy()
     // Depois da recuperação e antes do FINISH de B, chega o CANCEL atrasado de A — na aba antiga, onde é ignorado.
@@ -265,11 +270,19 @@ describe('Conectar com a Meta', () => {
     // A aba antiga não reabre a Meta.
     fireEvent.click(screen.getAllByRole('button', { name: 'Conectar com a Meta', hidden: true })[0])
     expect(fb.login).toHaveBeenCalledTimes(1)
-    // Aba nova (contexto novo, sem a janela de A): B conclui com a própria mensagem.
+    // Aba nova (contexto novo, sem a janela de A), na URL que o botão abriu: o diálogo abre sozinho, sem chamar a Meta.
     cleanup()
     window.open = originalOpen
+    window.history.replaceState(null, '', `${opened.pathname}${opened.search}`)
     renderButton()
-    const callbackB = await launch()
+    const dialog = await screen.findByRole('dialog')
+    expect(fb.login).toHaveBeenCalledTimes(1)
+    // B começa pelo botão dentro do diálogo e conclui com a própria mensagem.
+    const inDialog = within(dialog).getByRole('button', { name: 'Conectar com a Meta' })
+    await waitFor(() => expect(inDialog.hasAttribute('disabled')).toBe(false))
+    fireEvent.click(inDialog)
+    expect(fb.login).toHaveBeenCalledTimes(2)
+    const callbackB = fb.login.mock.calls.at(-1)![0] as LoginCallback
     await metaMessage('FINISH', { phone_number_id: '222', waba_id: '111' })
     act(() => callbackB({ authResponse: { code: 'AQD-code-B' } }))
     await waitFor(() => expect(mocks.post).toHaveBeenCalledWith(`${BASE}/embedded-signup`, { code: 'AQD-code-B', wabaId: '111', phoneNumberId: '222', evento: 'FINISH', rotulo: '' }))
