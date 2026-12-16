@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useDialogPresence } from "@/features/cadastros/hooks/useDialogPresence"
 import { tabMotionProps } from "@/features/cadastros/motion/tab-motion"
 import type { EmbeddedSignupState } from "./useEmbeddedSignup"
-import { NO_NUMBER_MESSAGE } from "./useEmbeddedSignup"
+import { NO_NUMBER_MESSAGE, RESTART_MESSAGE } from "./useEmbeddedSignup"
 import { EmbeddedSignupPinStep } from "./EmbeddedSignupPinStep"
 import { EmbeddedSignupResult } from "./EmbeddedSignupResult"
 import { EmbeddedSignupSteps, stepMarks } from "./EmbeddedSignupSteps"
@@ -25,6 +25,8 @@ interface EmbeddedSignupDialogProps {
     onCancel: () => void
     onStateChange: (state: EmbeddedSignupState) => void
     onClose: () => void
+    /** Recarrega a página para conectar de novo quando a janela da tentativa anterior não pôde ser identificada. */
+    onRestart: () => void
 }
 
 function Notice({ message, tone = "warning" }: { message: string; tone?: "warning" | "error" }) {
@@ -47,7 +49,7 @@ function Notice({ message, tone = "warning" }: { message: string; tone?: "warnin
  * Diálogo do Cadastro incorporado (ZC-81): abre o fluxo da Meta com o botão "Conectar com a Meta", acompanha a conexão (etapas), pede o
  * PIN de duas etapas quando preciso e mostra o número conectado ou a etapa que falhou, com "Tentar de novo".
  */
-export function EmbeddedSignupDialog({ open, state, ready, reason, onLaunch, onCancel, onStateChange, onClose }: EmbeddedSignupDialogProps) {
+export function EmbeddedSignupDialog({ open, state, ready, reason, onLaunch, onCancel, onStateChange, onClose, onRestart }: EmbeddedSignupDialogProps) {
     const { isVisible, panelProps } = useDialogPresence(open)
     // Só a conexão no servidor prende o diálogo; esperando a Meta (popup bloqueado ou sem resposta) dá para fechar.
     const busy = state.fase === "conectando"
@@ -141,6 +143,14 @@ export function EmbeddedSignupDialog({ open, state, ready, reason, onLaunch, onC
                                             </p>
                                         )}
                                         {retry}
+                                    </>
+                                )}
+                                {state.fase === "reiniciar" && (
+                                    <>
+                                        <Notice message={RESTART_MESSAGE} />
+                                        <div className="flex justify-end">
+                                            <Button onClick={onRestart}>Recarregar a página</Button>
+                                        </div>
                                     </>
                                 )}
                                 {state.fase === "so_waba" && (

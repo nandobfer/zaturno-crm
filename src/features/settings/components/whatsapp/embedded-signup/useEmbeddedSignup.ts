@@ -2,7 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { apiErrorCode, apiErrorDetails, apiErrorMessage } from "@/lib/api"
-import { EMBEDDED_SIGNUP_ERROR, type EmbeddedSignupErrorDetails, type EmbeddedSignupStep } from "@/features/whatsapp/embedded-signup/types"
+import {
+    EMBEDDED_SIGNUP_ERROR,
+    EMBEDDED_SIGNUP_OPEN_PARAM,
+    EMBEDDED_SIGNUP_OPEN_VALUE,
+    type EmbeddedSignupErrorDetails,
+    type EmbeddedSignupStep,
+} from "@/features/whatsapp/embedded-signup/types"
 import type { WhatsAppNumberDto } from "@/features/whatsapp/numbers/types"
 import { useConnectEmbeddedSignup, useReportEmbeddedSignupEvent } from "../../../hooks/useWhatsAppSettings"
 import {
@@ -35,9 +41,12 @@ export type EmbeddedSignupState =
     | { fase: "falha"; mensagem: string; etapa: EmbeddedSignupStep | null }
     | { fase: "cancelado"; mensagem: string; sessaoMeta?: string | null }
     | { fase: "so_waba" }
+    | { fase: "reiniciar" }
 
 export const NO_NUMBER_MESSAGE = "A conta do WhatsApp Business foi criada, mas nenhum número foi adicionado. Adicione um número no fluxo e conecte de novo."
 const MISSING_SESSION_MESSAGE = "A Meta não informou o número escolhido. Conecte de novo."
+export const RESTART_MESSAGE =
+    "Não foi possível identificar a janela da Meta da tentativa anterior, e uma resposta atrasada dela poderia ser confundida com a próxima. Recarregue a página para conectar de novo com segurança."
 export const POPUP_FAILED_MESSAGE = "Não foi possível abrir a janela da Meta. Libere as janelas pop-up deste site e tente de novo."
 
 export function useEmbeddedSignup(configId: string | null) {
@@ -153,9 +162,15 @@ export function useEmbeddedSignup(configId: string | null) {
     /** Abre o fluxo da Meta. Precisa ser chamado direto no clique (o navegador bloqueia popup fora dele). */
     const launch = useCallback(() => {
         if (!window.FB || !configId) return
+        retirePopup()
+        // Vínculo perdido (tentativa anterior sem janela identificada): só uma página nova garante que a próxima mensagem é desta tentativa.
+        if (ambiguousRef.current) {
+            attemptRef.current += 1
+            lateAttemptRef.current = null
+            return setState({ fase: "reiniciar" })
+        }
         const attempt = ++attemptRef.current
         lateAttemptRef.current = null
-        retirePopup()
         sessionRef.current = null
         setState({ fase: "aguardando_meta" })
         const open = window.open
@@ -192,5 +207,12 @@ export function useEmbeddedSignup(configId: string | null) {
         setState({ fase: "inicio" })
     }, [retirePopup])
 
-    return { state, setState, launch, reset }
+    /** Recuperação explícita: recarrega a página com `?conectar=meta`, que reabre o diálogo num contexto novo. */
+    const restart = useCallback(() => {
+        const url = new URL(window.location.href)
+        url.searchParams.set(EMBEDDED_SIGNUP_OPEN_PARAM, EMBEDDED_SIGNUP_OPEN_VALUE)
+        window.location.assign(url.toString())
+    }, [])
+
+    return { state, setState, launch, reset, restart }
 }

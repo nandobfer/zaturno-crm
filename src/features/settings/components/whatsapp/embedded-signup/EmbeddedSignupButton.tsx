@@ -64,7 +64,7 @@ export function EmbeddedSignupButton() {
                     {reason}
                 </p>
             )}
-            <EmbeddedSignupDialog open={open} state={flow.state} ready={ready} reason={reason} onLaunch={flow.launch} onCancel={flow.reset} onStateChange={flow.setState} onClose={close} />
+            <EmbeddedSignupDialog open={open} state={flow.state} ready={ready} reason={reason} onLaunch={flow.launch} onCancel={flow.reset} onStateChange={flow.setState} onClose={close} onRestart={flow.restart} />
         </>
     )
 }

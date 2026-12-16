@@ -172,10 +172,12 @@ padrão (`FINISH`, registro + PIN). Um botão só, sem escolha extra.
   Cada tentativa guarda a janela da Meta aberta pelo SDK (o `window.open` chamado dentro do `FB.login`); ao começar
   outra tentativa ou cancelar, ela vira janela encerrada e as mensagens dela (ou de quadros dentro dela) são ignoradas —
   não alimentam o aviso nem o registro da tentativa seguinte. Com a janela da tentativa conhecida, só vale a mensagem
-  dela. Sem ela, origem desconhecida só vale enquanto nenhuma tentativa anterior (nesta tela) terminou sem janela
-  identificada; depois disso a mensagem é ambígua e é ignorada (a tentativa cai em "sem evento"). Na prévia, conferir
-  que o SDK abre a janela pelo `window.open` (senão, uma segunda tentativa na mesma tela não recebe a mensagem da
-  Meta).
+  dela. Sem ela, origem desconhecida só vale enquanto nenhuma tentativa anterior (nesta página) terminou sem janela
+  identificada. Se terminou, o vínculo se perdeu: "Tentar de novo" (ou o botão do cabeçalho) não reabre a Meta e o
+  diálogo mostra "Não foi possível identificar a janela da Meta da tentativa anterior, e uma resposta atrasada dela
+  poderia ser confundida com a próxima. Recarregue a página para conectar de novo com segurança." com "Recarregar a
+  página", que recarrega com `?conectar=meta` (o diálogo reabre num contexto novo, em que a mensagem da Meta volta a
+  valer). Na prévia, conferir que o SDK abre a janela pelo `window.open` (o caminho normal, sem recarregar).
 
 O diálogo (`EmbeddedSignupDialog`, troca de estado com `AnimatePresence mode="wait"`) mostra as etapas, o resultado
 (número de exibição, nome verificado, situação, qualidade, limite e, na coexistência, as sincronizações) com "Ver

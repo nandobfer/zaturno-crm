@@ -62,8 +62,23 @@ async function launch() {
   return fb.login.mock.calls.at(-1)![0] as LoginCallback
 }
 
+const originalOpen = window.open
+/** O SDK abre a janela da Meta pelo `window.open` dentro do `FB.login`: cada tentativa ganha uma janela própria. */
+function capturePopups() {
+  const popupA = { name: 'popup-A' }
+  const popupB = { name: 'popup-B' }
+  const popups: object[] = [popupA, popupB]
+  window.open = vi.fn(() => popups.shift() as unknown as Window) as typeof window.open
+  fb.login.mockImplementation(() => {
+    window.open('https://www.facebook.com/v27.0/dialog/oauth')
+  })
+  return { popupA, popupB }
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
+  fb.login.mockReset()
+  window.open = originalOpen
   resetFacebookSdk()
   window.FB = fb as unknown as typeof window.FB
   window.history.replaceState(null, '', '/orbita/configuracoes/whatsapp/meta')
@@ -130,9 +145,10 @@ describe('Conectar com a Meta', () => {
   })
 
   it('cancelamento: mensagem com a etapa, registro no servidor e "Tentar de novo" reabre a Meta', async () => {
+    const { popupA } = capturePopups()
     renderButton()
     const callback = await launch()
-    await metaMessage('CANCEL', { current_step: 'PHONE_NUMBER_SETUP' })
+    await metaMessage('CANCEL', { current_step: 'PHONE_NUMBER_SETUP' }, undefined, popupA)
     act(() => callback({ authResponse: null }))
     expect(await screen.findByText('Você saiu do cadastro da Meta na etapa "PHONE_NUMBER_SETUP". Nada foi conectado.')).toBeTruthy()
     await waitFor(() =>
@@ -176,17 +192,23 @@ describe('Conectar com a Meta', () => {
   })
 
   it('ZC-86: depois de "Tentar de novo", a mensagem tardia da tentativa anterior é descartada', async () => {
+    const { popupA, popupB } = capturePopups()
     renderButton()
     const callback = await launch()
     act(() => callback({ authResponse: null }))
     await screen.findByText(NO_EVENT, undefined, { timeout: 3000 })
     fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
     expect(fb.login).toHaveBeenCalledTimes(2)
-    await metaMessage('CANCEL', { error_message: 'tardia', session_id: 'velha' })
+    await metaMessage('CANCEL', { error_message: 'tardia', session_id: 'velha' }, undefined, popupA)
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(mocks.post.mock.calls.filter(([url]) => url === `${BASE}/embedded-signup/events`)).toHaveLength(1)
     expect(screen.queryByText(/tardia/)).toBeNull()
     expect(await screen.findByText('Conclua o cadastro na janela da Meta.')).toBeTruthy()
+    // A janela de B continua valendo.
+    const callbackB = fb.login.mock.calls.at(-1)![0] as LoginCallback
+    await metaMessage('FINISH', { phone_number_id: '222', waba_id: '111' }, undefined, popupB)
+    act(() => callbackB({ authResponse: { code: 'AQD-code' } }))
+    await waitFor(() => expect(mocks.post).toHaveBeenCalledWith(`${BASE}/embedded-signup`, expect.objectContaining({ wabaId: '111', phoneNumberId: '222' })))
   })
 
   it('F1: a mensagem atrasada da janela da tentativa anterior não vira o diagnóstico da próxima', async () => {
@@ -219,22 +241,35 @@ describe('Conectar com a Meta', () => {
     }
   })
 
-  it('F1 (rodada 2): sem a janela identificada, a mensagem de origem desconhecida depois de outra tentativa não vira o diagnóstico', async () => {
+  it('F5: tentativa sem janela identificada → "Tentar de novo" pede para recarregar; na página nova o FINISH de B conclui', async () => {
+    const assign = vi.fn()
+    const location = window.location
+    Object.defineProperty(window, 'location', { configurable: true, value: { ...location, href: location.href, assign } })
+    try {
+      renderButton()
+      const callbackA = await launch()
+      act(() => callbackA({ authResponse: null }))
+      await screen.findByText(NO_EVENT, undefined, { timeout: 3000 })
+      fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+      // A janela de A não foi identificada: a Meta não reabre no mesmo contexto.
+      expect(fb.login).toHaveBeenCalledTimes(1)
+      expect(await screen.findByText(/Recarregue a página para conectar de novo com segurança/)).toBeTruthy()
+      // A resposta atrasada de A (origem desconhecida) não é registrada nem muda a tela.
+      await metaMessage('CANCEL', { current_step: 'VELHA', error_message: 'da tentativa A', session_id: 'sess-A' })
+      expect(screen.queryByText(/sess-A|tentativa A|VELHA/)).toBeNull()
+      expect(mocks.post.mock.calls.filter(([url]) => url === `${BASE}/embedded-signup/events`)).toHaveLength(1)
+      fireEvent.click(screen.getByRole('button', { name: 'Recarregar a página' }))
+      expect(new URL(assign.mock.calls[0][0] as string).searchParams.get('conectar')).toBe('meta')
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: location })
+    }
+    // Página nova (contexto novo): a mensagem de B é aceita e a conexão conclui.
+    cleanup()
     renderButton()
-    const callbackA = await launch()
-    act(() => callbackA({ authResponse: null }))
-    await screen.findByText(NO_EVENT, undefined, { timeout: 3000 })
-    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
-    const callbackB = fb.login.mock.calls.at(-1)![0] as LoginCallback
-    await metaMessage('CANCEL', { current_step: 'VELHA', error_message: 'da tentativa A', session_id: 'sess-A' })
-    act(() => callbackB({ authResponse: null }))
-    expect(await screen.findByText(NO_EVENT, undefined, { timeout: 3000 })).toBeTruthy()
-    expect(screen.queryByText(/sess-A|tentativa A|VELHA/)).toBeNull()
-    const events = mocks.post.mock.calls.filter(([url]) => url === `${BASE}/embedded-signup/events`).map(([, body]) => body)
-    expect(events).toEqual([
-      expect.objectContaining({ evento: 'SEM_EVENTO', sessionId: null }),
-      expect.objectContaining({ evento: 'SEM_EVENTO', sessionId: null, currentStep: null, errorMessage: null }),
-    ])
+    const callbackB = await launch()
+    await metaMessage('FINISH', { phone_number_id: '222', waba_id: '111' })
+    act(() => callbackB({ authResponse: { code: 'AQD-code-B' } }))
+    await waitFor(() => expect(mocks.post).toHaveBeenCalledWith(`${BASE}/embedded-signup`, { code: 'AQD-code-B', wabaId: '111', phoneNumberId: '222', evento: 'FINISH', rotulo: '' }))
   })
 
   it('F4 (rodada 2): PIN em JSON dentro da mensagem da Meta não sai no corpo enviado', async () => {
