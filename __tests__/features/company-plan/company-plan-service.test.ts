@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { memoryCollection } from '../../helpers/mongo-memory'
 import type { PlanDto } from '@/features/plans/types'
 
@@ -57,6 +57,10 @@ describe('sobreposição da administração (ZC-23, D17)', () => {
 })
 
 describe('plano da empresa (ZC-12)', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('empresa nova segue o padrão desde a criação', async () => {
     expect(await initialCompanyPlan(now)).toEqual({ escolhidoId: null, cobranca: 'mensal', vigenteId: 'lua', desde: now, descontinuado: null })
   })
@@ -90,6 +94,9 @@ describe('plano da empresa (ZC-12)', () => {
   })
 
   it('página de planos do app: os ativos e o atual, mesmo descontinuado', async () => {
+    // O catálogo lê o relógio do sistema: sem fixar a data, o teste quebra assim que o prazo fixo de `ate` passa.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(now)
     mocks.companies = memoryCollection([
       { _id: COMPANY, plano: { escolhidoId: 'velho', cobranca: 'mensal', vigenteId: 'velho', desde: new Date('2026-11-15T00:00:00Z'), descontinuado: { plano: plan('velho', { ativo: false }), ate: new Date('2026-12-15T00:00:00Z') } } },
     ])
