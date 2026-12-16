@@ -137,15 +137,50 @@ carregar ou sem a integração configurada ("O Cadastro incorporado ainda não f
 Zaturno."). `useFacebookSdk` injeta uma vez a tag `facebook-jssdk` (`https://connect.facebook.net/en_US/sdk.js`,
 assíncrona) só nesta tela e faz `FB.init({ appId, autoLogAppEvents: true, xfbml: true, version })` com os valores da
 integração. O clique chama `FB.login` no próprio gesto (`config_id`, `response_type: "code"`,
-`override_default_response_type: true` e o `extras` literal v4 da Meta, `EMBEDDED_SIGNUP_EXTRAS`) e abre o diálogo.
+`override_default_response_type: true` e o `extras` literal v4 da Meta, `EMBEDDED_SIGNUP_EXTRAS`, com
+`featureType: "whatsapp_business_app_onboarding"` e `sessionInfoVersion: "3"`) e abre o diálogo. Na v4 a coexistência
+com o app WhatsApp Business só vale quando pedida pelo `featureType` (ZC-86); com ele a Meta decide pelo número
+digitado no início: número do app → coexistência (`FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING`), número novo → fluxo
+padrão (`FINISH`, registro + PIN). Um botão só, sem escolha extra.
 `parseEmbeddedSignupMessage` só aceita `https://www.facebook.com` e `https://web.facebook.com` com
 `type: "WA_EMBEDDED_SIGNUP"`; o callback espera a mensagem até 5 s (a Meta não garante a ordem) e:
 
 - `FINISH` / `FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING` com os ids → envia `code` + ids ao servidor;
 - `FINISH_ONLY_WABA` (ou conclusão sem número) → não chama o servidor: "A conta do WhatsApp Business foi criada, mas
   nenhum número foi adicionado. Adicione um número no fluxo e conecte de novo." com "Tentar de novo";
-- sem code (`CANCEL`/`ERROR` ou janela fechada) → mensagem pt-BR com a etapa da Meta (`current_step`), registro em
-  `embedded-signup/events` e "Tentar de novo".
+- sem code → espera a mensagem da Meta por 1,5 s e **toda** tentativa é registrada em `embedded-signup/events` (só
+  log estruturado, com a empresa): `evento` (`CANCEL`, `ERROR`, `SEM_EVENTO` sem mensagem da Meta ou
+  `CONCLUIDO_SEM_CODE` quando a Meta conclui mas o callback volta sem code), `currentStep`, `errorId`, `errorMessage`,
+  `sessionId`, `coexistenciaPedida`, `tardio` e `ocorridoEm` — o schema é estrito: code, token ou PIN no corpo → 400,
+  sem log. O `errorMessage` passa pela máscara de segredos (`src/features/whatsapp/embedded-signup/diagnostic.ts`:
+  `token=`/`code:`/`PIN 123456`, campos entre aspas como `"pin":"135790"`/`"access_token": …`/`"twoStepPin"`, `Bearer`,
+  token `EAA…`, sequências opacas longas e seis dígitos soltos — códigos `#131000` ficam — viram `[removido]`) na tela e de novo
+  na rota, e todo campo comprido é cortado no limite (etapa e id do erro 120, mensagem 500, sessão 200) em vez de
+  recusado, para não perder o registro. A conclusão só com WABA (`FINISH_ONLY_WABA`) sem code também é registrada
+  (`CONCLUIDO_SEM_CODE`) antes do aviso de conta sem número. O aviso, com "Tentar de novo":
+  - `CANCEL` com etapa e mensagem → "O cadastro foi interrompido na etapa "{etapa}": {mensagem}. Tente de novo."; só
+    mensagem → "O cadastro foi interrompido: {mensagem}. Tente de novo."; só etapa → "Você saiu do cadastro da Meta na
+    etapa "{etapa}". Nada foi conectado."; `ERROR` → "A Meta informou um erro no cadastro: …";
+  - sem mensagem da Meta (não culpa a pessoa) → "A janela da Meta foi encerrada sem concluir e a Meta não informou o
+    motivo. Nada foi conectado.";
+  - concluído sem code → "A Meta concluiu o cadastro, mas não devolveu a autorização. Nada foi conectado. Tente de
+    novo.";
+  - com `session_id` da Meta, a linha "ID da sessão na Meta (para o suporte): {id}" (selecionável) abaixo do aviso.
+
+  Sem mensagem na espera curta, a primeira `CANCEL`/`ERROR` que chegar depois, na mesma tentativa, ainda é registrada
+  (`tardio: true`) e troca o aviso (uma vez); depois de "Cancelar", fechar o diálogo ou "Tentar de novo", é descartada.
+  Cada tentativa guarda a janela da Meta aberta pelo SDK (o `window.open` chamado dentro do `FB.login`); ao começar
+  outra tentativa ou cancelar, ela vira janela encerrada e as mensagens dela (ou de quadros dentro dela) são ignoradas —
+  não alimentam o aviso nem o registro da tentativa seguinte. Com a janela da tentativa conhecida, só vale a mensagem
+  dela. Sem ela, origem desconhecida só vale enquanto nenhuma tentativa anterior (nesta página) terminou sem janela
+  identificada. Se terminou, o vínculo se perdeu: "Tentar de novo" (ou o botão do cabeçalho) não reabre a Meta e o
+  diálogo mostra "Não foi possível identificar a janela da Meta da tentativa anterior, e uma resposta atrasada dela
+  poderia ser confundida com a próxima. Abra a conexão numa nova aba para conectar de novo com segurança." com "Abrir
+  numa nova aba": a tela abre com `?conectar=meta` numa aba nova (`opener` anulado), um contexto de navegação que a
+  janela antiga não alcança (ela só conhece a aba que a abriu), e a aba atual mostra "A conexão continua na nova aba.
+  Conclua por lá; esta aba não recebe mais respostas da Meta." e não reabre a Meta. Aba bloqueada → "O navegador
+  bloqueou a nova aba. Libere as janelas pop-up deste site e tente de novo.". Na prévia, conferir que o SDK abre a
+  janela pelo `window.open` (o caminho normal, sem aba nova).
 
 O diálogo (`EmbeddedSignupDialog`, troca de estado com `AnimatePresence mode="wait"`) mostra as etapas, o resultado
 (número de exibição, nome verificado, situação, qualidade, limite e, na coexistência, as sincronizações) com "Ver
@@ -202,8 +237,12 @@ pelo webhook (seção "Webhook público", campos `history` e `smb_app_state_sync
   ou produção;
 - a configuração do Login do Facebook para Empresas (o Config ID) do tipo Cadastro incorporado do WhatsApp, com
   `whatsapp_business_management` e `whatsapp_business_messaging`;
-- o webhook do app em `/api/webhooks/meta` com o token de verificação da integração e os campos `messages`, `history`,
-  `smb_app_state_sync` e `smb_message_echoes` assinados;
+- o webhook do app em `/api/webhooks/meta` com o token de verificação da integração e os campos `messages`,
+  `account_update`, `history`, `smb_app_state_sync` e `smb_message_echoes` assinados;
+- coexistência: o App do Zaturno como Tech Provider (ou Solution Partner) e, no celular, o app WhatsApp Business na
+  versão 2.24.17 ou superior. O `featureType` vai no código (nada a ligar no painel); no validador do Cadastro
+  incorporado da Meta, "WhatsApp Business app onboarding" aparece **Ativado** com essa configuração. Ao validar com
+  um número do app, interrompa se a Meta pedir exclusão da conta ou uma migração que desative o celular;
 - trocar o App Secret do Zaturno na integração exige reconectar os números do Cadastro incorporado: eles guardam uma
   cópia cifrada, usada no `debug_token` e na assinatura do webhook (`app-secret-index.ts`); até lá, os eventos deles
   recebem 401.

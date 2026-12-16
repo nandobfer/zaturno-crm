@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useDialogPresence } from "@/features/cadastros/hooks/useDialogPresence"
 import { tabMotionProps } from "@/features/cadastros/motion/tab-motion"
 import type { EmbeddedSignupState } from "./useEmbeddedSignup"
-import { NO_NUMBER_MESSAGE } from "./useEmbeddedSignup"
+import { NEW_TAB_MESSAGE, NO_NUMBER_MESSAGE, RESTART_BLOCKED_MESSAGE, RESTART_MESSAGE } from "./useEmbeddedSignup"
 import { EmbeddedSignupPinStep } from "./EmbeddedSignupPinStep"
 import { EmbeddedSignupResult } from "./EmbeddedSignupResult"
 import { EmbeddedSignupSteps, stepMarks } from "./EmbeddedSignupSteps"
@@ -25,6 +25,8 @@ interface EmbeddedSignupDialogProps {
     onCancel: () => void
     onStateChange: (state: EmbeddedSignupState) => void
     onClose: () => void
+    /** Abre a conexão numa aba nova quando a janela da tentativa anterior não pôde ser identificada. */
+    onRestart: () => void
 }
 
 function Notice({ message, tone = "warning" }: { message: string; tone?: "warning" | "error" }) {
@@ -47,7 +49,7 @@ function Notice({ message, tone = "warning" }: { message: string; tone?: "warnin
  * Diálogo do Cadastro incorporado (ZC-81): abre o fluxo da Meta com o botão "Conectar com a Meta", acompanha a conexão (etapas), pede o
  * PIN de duas etapas quando preciso e mostra o número conectado ou a etapa que falhou, com "Tentar de novo".
  */
-export function EmbeddedSignupDialog({ open, state, ready, reason, onLaunch, onCancel, onStateChange, onClose }: EmbeddedSignupDialogProps) {
+export function EmbeddedSignupDialog({ open, state, ready, reason, onLaunch, onCancel, onStateChange, onClose, onRestart }: EmbeddedSignupDialogProps) {
     const { isVisible, panelProps } = useDialogPresence(open)
     // Só a conexão no servidor prende o diálogo; esperando a Meta (popup bloqueado ou sem resposta) dá para fechar.
     const busy = state.fase === "conectando"
@@ -73,7 +75,7 @@ export function EmbeddedSignupDialog({ open, state, ready, reason, onLaunch, onC
                     </DialogHeader>
                     <div className="px-6 py-4">
                         <AnimatePresence mode="wait" initial={false}>
-                            <motion.div key={state.fase} {...tabMotionProps} className="space-y-4">
+                            <motion.div key={state.fase === "cancelado" ? `cancelado:${state.mensagem}` : state.fase} {...tabMotionProps} className="space-y-4">
                                 {state.fase === "inicio" && (
                                     <>
                                         <p className="text-sm text-muted-foreground">
@@ -135,7 +137,31 @@ export function EmbeddedSignupDialog({ open, state, ready, reason, onLaunch, onC
                                 {state.fase === "cancelado" && (
                                     <>
                                         <Notice message={state.mensagem} />
+                                        {state.sessaoMeta && (
+                                            <p className="text-xs text-muted-foreground">
+                                                ID da sessão na Meta (para o suporte): <span className="select-all font-mono">{state.sessaoMeta}</span>
+                                            </p>
+                                        )}
                                         {retry}
+                                    </>
+                                )}
+                                {state.fase === "reiniciar" && (
+                                    <>
+                                        <Notice message={RESTART_MESSAGE} />
+                                        {state.bloqueada && <Notice message={RESTART_BLOCKED_MESSAGE} tone="error" />}
+                                        <div className="flex justify-end">
+                                            <Button onClick={onRestart}>Abrir numa nova aba</Button>
+                                        </div>
+                                    </>
+                                )}
+                                {state.fase === "nova_aba" && (
+                                    <>
+                                        <Notice message={NEW_TAB_MESSAGE} />
+                                        <div className="flex justify-end">
+                                            <Button variant="outline" onClick={onClose}>
+                                                Fechar
+                                            </Button>
+                                        </div>
                                     </>
                                 )}
                                 {state.fase === "so_waba" && (

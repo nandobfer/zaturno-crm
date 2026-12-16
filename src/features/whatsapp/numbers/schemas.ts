@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { clip, DIAGNOSTIC_LIMITS, DIAGNOSTIC_RAW_MAX, sanitizeDiagnosticText } from "../embedded-signup/diagnostic"
 import { EMBEDDED_SIGNUP_FINISH_EVENTS } from "../embedded-signup/types"
 import { READ_RECEIPT_MODES } from "./constants"
 
@@ -69,12 +70,31 @@ export const embeddedSignupPinSchema = z.object({
 export type EmbeddedSignupPinFormInput = z.input<typeof embeddedSignupPinSchema>
 export type EmbeddedSignupPinFormData = z.output<typeof embeddedSignupPinSchema>
 
-/** Cancelamento ou erro do fluxo da Meta, só para o log (sem banco nem auditoria). */
-export const embeddedSignupEventSchema = z.object({
-    evento: z.enum(["CANCEL", "ERROR"]),
-    currentStep: z.string().trim().max(120).nullish(),
-    errorId: z.string().trim().max(120).nullish(),
-    sessionId: z.string().trim().max(200).nullish(),
-})
+/**
+ * Tentativa do Cadastro incorporado encerrada sem `code` (cancelamento, erro, sem mensagem da Meta ou conclusão sem
+ * autorização), só para o log (sem banco nem auditoria). Estrito: chave desconhecida (code, token, PIN…) é recusada.
+ * Texto comprido é cortado (não recusado, para não perder o registro) e o texto livre da Meta passa pela máscara de
+ * segredos antes do log.
+ */
+const diagnosticId = (max: number) =>
+    z
+        .string()
+        .trim()
+        .max(DIAGNOSTIC_RAW_MAX)
+        .nullish()
+        .transform((value) => (value ? clip(value, max) : null))
+
+export const embeddedSignupEventSchema = z
+    .object({
+        evento: z.enum(["CANCEL", "ERROR", "SEM_EVENTO", "CONCLUIDO_SEM_CODE"]),
+        currentStep: diagnosticId(DIAGNOSTIC_LIMITS.currentStep),
+        errorId: diagnosticId(DIAGNOSTIC_LIMITS.errorId),
+        errorMessage: z.string().max(DIAGNOSTIC_RAW_MAX).nullish().transform(sanitizeDiagnosticText),
+        sessionId: diagnosticId(DIAGNOSTIC_LIMITS.sessionId),
+        coexistenciaPedida: z.boolean(),
+        tardio: z.boolean().default(false),
+        ocorridoEm: z.iso.datetime({ offset: true }).nullish(),
+    })
+    .strict()
 
 export type EmbeddedSignupEventData = z.output<typeof embeddedSignupEventSchema>

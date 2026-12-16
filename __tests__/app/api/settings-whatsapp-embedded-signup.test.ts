@@ -131,10 +131,64 @@ describe('PIN, desistência e eventos do fluxo', () => {
     expect(mocks.discard).toHaveBeenCalledWith(expect.anything(), SESSION)
   })
 
-  it('CANCEL vai só para o log com a empresa e a etapa da Meta', async () => {
-    const res = await EVENTS(json({ evento: 'CANCEL', currentStep: 'PHONE_NUMBER_SETUP', errorId: null, sessionId: 's1' }, `${BASE}/events`), params)
+  it('CANCEL vai só para o log com a empresa, a etapa e a mensagem da Meta', async () => {
+    const res = await EVENTS(json({ evento: 'CANCEL', currentStep: 'PHONE_NUMBER_SETUP', errorId: null, errorMessage: 'Número inválido', sessionId: 's1', coexistenciaPedida: true }, `${BASE}/events`), params)
     expect(res.status).toBe(200)
-    expect(mocks.log).toHaveBeenCalledWith(expect.objectContaining({ evento: 'CANCEL', etapaMeta: 'PHONE_NUMBER_SETUP', sessionId: 's1' }), expect.stringContaining('cancelado'))
+    expect(mocks.log).toHaveBeenCalledWith(
+      expect.objectContaining({ evento: 'CANCEL', etapaMeta: 'PHONE_NUMBER_SETUP', errorMessage: 'Número inválido', sessionId: 's1', tardio: false }),
+      expect.stringContaining('cancelado'),
+    )
+  })
+
+  it('ZC-86: encerramento sem evento da Meta também é registrado, com a coexistência pedida e o horário', async () => {
+    const body = { evento: 'SEM_EVENTO', currentStep: null, errorId: null, errorMessage: null, sessionId: null, coexistenciaPedida: true, tardio: false, ocorridoEm: '2026-12-15T23:40:00.000Z' }
+    expect((await EVENTS(json(body, `${BASE}/events`), params)).status).toBe(200)
+    expect(mocks.log).toHaveBeenCalledWith(
+      { evento: 'SEM_EVENTO', etapaMeta: null, errorId: null, errorMessage: null, sessionId: null, coexistenciaPedida: true, tardio: false, ocorridoEm: '2026-12-15T23:40:00.000Z' },
+      '[whatsapp] Cadastro incorporado encerrado sem evento da Meta',
+    )
+    expect((await EVENTS(json({ ...body, evento: 'ERROR', tardio: true, sessionId: 's9' }, `${BASE}/events`), params)).status).toBe(200)
+    expect(mocks.log).toHaveBeenLastCalledWith(expect.objectContaining({ evento: 'ERROR', tardio: true, sessionId: 's9' }), expect.stringContaining('Erro'))
+  })
+
+  it('ZC-86: code, token ou PIN no corpo → 400, sem log e sem ecoar o valor', async () => {
+    const base = { evento: 'CANCEL', coexistenciaPedida: true }
+    for (const extra of [{ code: 'AQD-secret' }, { accessToken: 'EAAG-secret' }, { twoStepPin: '135790' }]) {
+      const res = await EVENTS(json({ ...base, ...extra }, `${BASE}/events`), params)
+      expect(res.status).toBe(400)
+      expect(await res.text()).not.toContain(Object.values(extra)[0])
+    }
+    expect((await EVENTS(json({ evento: 'OUTRO', coexistenciaPedida: true }, `${BASE}/events`), params)).status).toBe(400)
+    expect(mocks.log).not.toHaveBeenCalled()
+  })
+
+  it('F4/F5: segredo dentro de errorMessage é mascarado antes do log e texto comprido é cortado, sem perder o registro', async () => {
+    const errorMessage = `Falhou com access_token=EAAG-secreto-123 e PIN 135790. ${'y'.repeat(2000)}`
+    const res = await EVENTS(json({ evento: 'ERROR', errorMessage, currentStep: 'Z'.repeat(400), sessionId: 'sess-1', coexistenciaPedida: true }, `${BASE}/events`), params)
+    expect(res.status).toBe(200)
+    const [fields] = mocks.log.mock.calls[0] as [Record<string, string>]
+    expect(fields.errorMessage).not.toContain('EAAG-secreto-123')
+    expect(fields.errorMessage).not.toContain('135790')
+    expect(fields.errorMessage.length).toBe(500)
+    expect(fields.etapaMeta.length).toBe(120)
+    expect(fields.sessionId).toBe('sess-1')
+  })
+
+  it('F4 (rodada 2): PIN em JSON dentro de errorMessage não chega ao logger', async () => {
+    const res = await EVENTS(json({ evento: 'ERROR', errorMessage: 'Falhou com {"pin":"135790","access_token":"EAAGabc"}', coexistenciaPedida: true }, `${BASE}/events`), params)
+    expect(res.status).toBe(200)
+    const logged = JSON.stringify(mocks.log.mock.calls)
+    expect(logged).not.toContain('135790')
+    expect(logged).not.toContain('EAAGabc')
+  })
+
+  it('eventos: empresa inexistente → 404 e sem settings.whatsapp.edit → 403, sem log', async () => {
+    const body = { evento: 'SEM_EVENTO', coexistenciaPedida: true }
+    mocks.requireCompany.mockRejectedValue(new AuthorizationError(404))
+    expect((await EVENTS(json(body, `${BASE}/events`), params)).status).toBe(404)
+    mocks.requireCompany.mockResolvedValue(without('settings.whatsapp.edit'))
+    expect((await EVENTS(json(body, `${BASE}/events`), params)).status).toBe(403)
+    expect(mocks.log).not.toHaveBeenCalled()
   })
 })
 
