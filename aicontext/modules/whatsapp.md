@@ -153,7 +153,8 @@ padrão (`FINISH`, registro + PIN). Um botão só, sem escolha extra.
   `CONCLUIDO_SEM_CODE` quando a Meta conclui mas o callback volta sem code), `currentStep`, `errorId`, `errorMessage`,
   `sessionId`, `coexistenciaPedida`, `tardio` e `ocorridoEm` — o schema é estrito: code, token ou PIN no corpo → 400,
   sem log. O `errorMessage` passa pela máscara de segredos (`src/features/whatsapp/embedded-signup/diagnostic.ts`:
-  `token=`/`code:`/`PIN 123456`, `Bearer`, token `EAA…` e sequências opacas longas viram `[removido]`) na tela e de novo
+  `token=`/`code:`/`PIN 123456`, campos entre aspas como `"pin":"135790"`/`"access_token": …`/`"twoStepPin"`, `Bearer`,
+  token `EAA…`, sequências opacas longas e seis dígitos soltos — códigos `#131000` ficam — viram `[removido]`) na tela e de novo
   na rota, e todo campo comprido é cortado no limite (etapa e id do erro 120, mensagem 500, sessão 200) em vez de
   recusado, para não perder o registro. A conclusão só com WABA (`FINISH_ONLY_WABA`) sem code também é registrada
   (`CONCLUIDO_SEM_CODE`) antes do aviso de conta sem número. O aviso, com "Tentar de novo":
@@ -170,7 +171,11 @@ padrão (`FINISH`, registro + PIN). Um botão só, sem escolha extra.
   (`tardio: true`) e troca o aviso (uma vez); depois de "Cancelar", fechar o diálogo ou "Tentar de novo", é descartada.
   Cada tentativa guarda a janela da Meta aberta pelo SDK (o `window.open` chamado dentro do `FB.login`); ao começar
   outra tentativa ou cancelar, ela vira janela encerrada e as mensagens dela (ou de quadros dentro dela) são ignoradas —
-  não alimentam o aviso nem o registro da tentativa seguinte. Mensagem de origem desconhecida continua aceita.
+  não alimentam o aviso nem o registro da tentativa seguinte. Com a janela da tentativa conhecida, só vale a mensagem
+  dela. Sem ela, origem desconhecida só vale enquanto nenhuma tentativa anterior (nesta tela) terminou sem janela
+  identificada; depois disso a mensagem é ambígua e é ignorada (a tentativa cai em "sem evento"). Na prévia, conferir
+  que o SDK abre a janela pelo `window.open` (senão, uma segunda tentativa na mesma tela não recebe a mensagem da
+  Meta).
 
 O diálogo (`EmbeddedSignupDialog`, troca de estado com `AnimatePresence mode="wait"`) mostra as etapas, o resultado
 (número de exibição, nome verificado, situação, qualidade, limite e, na coexistência, as sincronizações) com "Ver

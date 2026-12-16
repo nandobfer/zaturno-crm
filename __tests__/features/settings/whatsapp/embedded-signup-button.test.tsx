@@ -219,6 +219,33 @@ describe('Conectar com a Meta', () => {
     }
   })
 
+  it('F1 (rodada 2): sem a janela identificada, a mensagem de origem desconhecida depois de outra tentativa não vira o diagnóstico', async () => {
+    renderButton()
+    const callbackA = await launch()
+    act(() => callbackA({ authResponse: null }))
+    await screen.findByText(NO_EVENT, undefined, { timeout: 3000 })
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+    const callbackB = fb.login.mock.calls.at(-1)![0] as LoginCallback
+    await metaMessage('CANCEL', { current_step: 'VELHA', error_message: 'da tentativa A', session_id: 'sess-A' })
+    act(() => callbackB({ authResponse: null }))
+    expect(await screen.findByText(NO_EVENT, undefined, { timeout: 3000 })).toBeTruthy()
+    expect(screen.queryByText(/sess-A|tentativa A|VELHA/)).toBeNull()
+    const events = mocks.post.mock.calls.filter(([url]) => url === `${BASE}/embedded-signup/events`).map(([, body]) => body)
+    expect(events).toEqual([
+      expect.objectContaining({ evento: 'SEM_EVENTO', sessionId: null }),
+      expect.objectContaining({ evento: 'SEM_EVENTO', sessionId: null, currentStep: null, errorMessage: null }),
+    ])
+  })
+
+  it('F4 (rodada 2): PIN em JSON dentro da mensagem da Meta não sai no corpo enviado', async () => {
+    renderButton()
+    const callback = await launch()
+    await metaMessage('ERROR', { error_message: 'Falhou com {"pin":"135790"}', session_id: 's1' })
+    act(() => callback({ authResponse: null }))
+    await waitFor(() => expect(mocks.post).toHaveBeenCalledWith(`${BASE}/embedded-signup/events`, expect.objectContaining({ evento: 'ERROR', errorMessage: 'Falhou com {"pin":[removido]}' })))
+    expect(JSON.stringify(mocks.post.mock.calls)).not.toContain('135790')
+  })
+
   it('F2: só WABA com o callback sem code também é registrado (CONCLUIDO_SEM_CODE)', async () => {
     renderButton()
     const callback = await launch()

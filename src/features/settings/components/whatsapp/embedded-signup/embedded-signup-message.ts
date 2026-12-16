@@ -78,20 +78,40 @@ export function parseEmbeddedSignupMessage(event: Pick<MessageEvent, "origin" | 
     return null
 }
 
-/**
- * A mensagem pode alimentar a tentativa atual? Recusa a que vem de uma janela da Meta de tentativa encerrada (ou de um
- * quadro dentro dela — ler `top` de outra origem é permitido pelo navegador). Origem desconhecida continua aceita, para
- * não perder a mensagem legítima se a Meta a mandar de outro quadro.
- */
-export function belongsToAttempt(source: MessageEventSource | null, stale: WeakSet<object>): boolean {
-    if (!source) return true
-    if (stale.has(source)) return false
+/** Vínculo das mensagens da Meta com a tentativa em curso (montado pelo hook a cada `FB.login`). */
+export interface AttemptBinding {
+    /** Janela da Meta desta tentativa, capturada no `window.open` do SDK (`null` se não foi possível). */
+    popup: object | null
+    /** Janelas de tentativas encerradas. */
+    stale: WeakSet<object>
+    /** Houve tentativa encerrada cuja janela não foi identificada: mensagem de origem desconhecida pode ser dela. */
+    ambiguous: boolean
+}
+
+/** A mensagem veio da janela (ou de um quadro dentro dela — ler `top` de outra origem é permitido pelo navegador)? */
+function isFrom(source: MessageEventSource | null, windows: (candidate: object) => boolean): boolean {
+    if (!source) return false
+    if (windows(source)) return true
     try {
         const top = "top" in source ? (source as Window).top : null
-        return !(top && stale.has(top))
+        return !!top && windows(top)
     } catch {
-        return true
+        return false
     }
+}
+
+/**
+ * A mensagem pode alimentar a tentativa atual (aviso e registro)? Com a janela da tentativa conhecida, só a que vem
+ * dela. Sem ela, nunca a de uma janela encerrada e, se já houve tentativa encerrada sem janela identificada, nenhuma de
+ * origem desconhecida (poderia ser a mensagem atrasada daquela tentativa).
+ */
+export function belongsToAttempt(source: MessageEventSource | null, binding: AttemptBinding): boolean {
+    if (binding.popup) {
+        const popup = binding.popup
+        return isFrom(source, (candidate) => candidate === popup)
+    }
+    if (isFrom(source, (candidate) => binding.stale.has(candidate))) return false
+    return !binding.ambiguous
 }
 
 export const NO_EVENT_MESSAGE = "A janela da Meta foi encerrada sem concluir e a Meta não informou o motivo. Nada foi conectado."

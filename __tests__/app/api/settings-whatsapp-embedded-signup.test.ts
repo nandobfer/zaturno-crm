@@ -174,6 +174,14 @@ describe('PIN, desistência e eventos do fluxo', () => {
     expect(fields.sessionId).toBe('sess-1')
   })
 
+  it('F4 (rodada 2): PIN em JSON dentro de errorMessage não chega ao logger', async () => {
+    const res = await EVENTS(json({ evento: 'ERROR', errorMessage: 'Falhou com {"pin":"135790","access_token":"EAAGabc"}', coexistenciaPedida: true }, `${BASE}/events`), params)
+    expect(res.status).toBe(200)
+    const logged = JSON.stringify(mocks.log.mock.calls)
+    expect(logged).not.toContain('135790')
+    expect(logged).not.toContain('EAAGabc')
+  })
+
   it('eventos: empresa inexistente → 404 e sem settings.whatsapp.edit → 403, sem log', async () => {
     const body = { evento: 'SEM_EVENTO', coexistenciaPedida: true }
     mocks.requireCompany.mockRejectedValue(new AuthorizationError(404))

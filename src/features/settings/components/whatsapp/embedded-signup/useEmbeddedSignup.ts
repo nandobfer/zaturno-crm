@@ -50,16 +50,20 @@ export function useEmbeddedSignup(configId: string | null) {
     const onLateRef = useRef<((info: EmbeddedSignupMessage) => void) | null>(null)
     /**
      * Janela da Meta da tentativa atual (capturada no `window.open` do SDK) e as das tentativas encerradas: a mensagem
-     * de uma janela antiga não alimenta a tentativa atual (nem o aviso nem o registro) e nem fica guardada.
+     * de uma janela antiga não alimenta a tentativa atual (nem o aviso nem o registro) e nem fica guardada. Tentativa
+     * encerrada sem janela identificada torna ambígua toda mensagem de origem desconhecida (`ambiguousRef`).
      */
     const popupRef = useRef<Window | null>(null)
     const stalePopupsRef = useRef(new WeakSet<object>())
+    const ambiguousRef = useRef(false)
+    /** A tentativa atual chegou a chamar o `FB.login` (pode ter aberto uma janela da Meta). */
+    const launchedRef = useRef(false)
 
     useEffect(() => {
         const onMessage = (event: MessageEvent) => {
             const info = parseEmbeddedSignupMessage(event)
             if (!info) return
-            if (!belongsToAttempt(event.source, stalePopupsRef.current)) return
+            if (!belongsToAttempt(event.source, { popup: popupRef.current, stale: stalePopupsRef.current, ambiguous: ambiguousRef.current })) return
             sessionRef.current = info
             const waiter = waiterRef.current
             waiterRef.current = null
@@ -96,7 +100,9 @@ export function useEmbeddedSignup(configId: string | null) {
     /** Encerra a janela da tentativa anterior: dela em diante, as mensagens que ela mandar são ignoradas. */
     const retirePopup = useCallback(() => {
         if (popupRef.current) stalePopupsRef.current.add(popupRef.current)
+        else if (launchedRef.current) ambiguousRef.current = true
         popupRef.current = null
+        launchedRef.current = false
     }, [])
     const setFor = useCallback((attempt: number, next: EmbeddedSignupState) => {
         if (attemptRef.current === attempt) setState(next)
@@ -169,6 +175,7 @@ export function useEmbeddedSignup(configId: string | null) {
                 },
                 { config_id: configId, response_type: "code", override_default_response_type: true, extras: EMBEDDED_SIGNUP_EXTRAS },
             )
+            launchedRef.current = attemptRef.current === attempt
         } catch {
             setFor(attempt, { fase: "cancelado", mensagem: POPUP_FAILED_MESSAGE })
         } finally {

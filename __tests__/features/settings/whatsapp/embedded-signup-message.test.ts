@@ -110,17 +110,35 @@ describe('máscara do diagnóstico', () => {
     expect(maskSecrets('Authorization: Bearer abc.def')).toBe('Authorization: [removido]')
     expect(maskSecrets('ref a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6')).toBe('ref [removido]')
     expect(maskSecrets('Invalid token provided for phone setup (#131000)')).toBe('Invalid token provided for phone setup (#131000)')
+    // F4 (rodada 2): campos entre aspas (JSON) e PIN solto.
+    expect(maskSecrets('Falhou com {"pin":"135790"}')).toBe('Falhou com {"pin":[removido]}')
+    expect(maskSecrets(`{'access_token': 'abc', "twoStepPin": 135790, "appSecret":"s3gr3d0"}`)).toBe(`{'access_token': [removido], "twoStepPin": [removido], "appSecret":[removido]}`)
+    expect(maskSecrets('verificação 135790 recusada')).toBe('verificação [removido] recusada')
     expect(sanitizeDiagnosticText('   ')).toBeNull()
   })
 })
 
 describe('belongsToAttempt (F1)', () => {
-  it('recusa a mensagem de uma janela de tentativa encerrada (ou de quadro dentro dela) e aceita as demais', () => {
-    const velha = { name: 'A' }
+  const velha = { name: 'A' }
+  const atual = { name: 'B' }
+  const win = (value: object) => value as unknown as Window
+
+  it('com a janela da tentativa conhecida, só aceita a mensagem dela (ou de quadro dentro dela)', () => {
+    const binding = { popup: atual, stale: new WeakSet<object>([velha]), ambiguous: false }
+    expect(belongsToAttempt(win(atual), binding)).toBe(true)
+    expect(belongsToAttempt(win({ top: atual }), binding)).toBe(true)
+    expect(belongsToAttempt(win(velha), binding)).toBe(false)
+    expect(belongsToAttempt(win({ name: 'desconhecida' }), binding)).toBe(false)
+    expect(belongsToAttempt(null, binding)).toBe(false)
+  })
+
+  it('sem a janela: recusa janela encerrada; origem desconhecida só vale se nenhuma tentativa anterior ficou sem janela', () => {
     const stale = new WeakSet<object>([velha])
-    expect(belongsToAttempt(velha as unknown as Window, stale)).toBe(false)
-    expect(belongsToAttempt({ top: velha } as unknown as Window, stale)).toBe(false)
-    expect(belongsToAttempt({ name: 'B' } as unknown as Window, stale)).toBe(true)
-    expect(belongsToAttempt(null, stale)).toBe(true)
+    expect(belongsToAttempt(win(velha), { popup: null, stale, ambiguous: false })).toBe(false)
+    expect(belongsToAttempt(win({ top: velha }), { popup: null, stale, ambiguous: false })).toBe(false)
+    expect(belongsToAttempt(null, { popup: null, stale, ambiguous: false })).toBe(true)
+    expect(belongsToAttempt(win({ name: 'desconhecida' }), { popup: null, stale, ambiguous: false })).toBe(true)
+    expect(belongsToAttempt(null, { popup: null, stale, ambiguous: true })).toBe(false)
+    expect(belongsToAttempt(win({ name: 'desconhecida' }), { popup: null, stale, ambiguous: true })).toBe(false)
   })
 })

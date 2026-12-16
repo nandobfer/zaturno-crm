@@ -10,25 +10,31 @@ export const DIAGNOSTIC_RAW_MAX = 5_000
 
 export const MASKED = "[removido]"
 
-const SECRET_KEYS = "access[_ ]?token|token|code|código|codigo|pin|secret|segredo|senha|password|app[_ ]?secret|client[_ ]?secret"
+/** Nome de campo sensível, sozinho ou como sufixo (`access_token`, `accessToken`, `twoStepPin`, `app_secret`…). */
+const SECRET_KEY = "\\w*?(?:token|secret|segredo|senha|password|pin|código|codigo|code)"
+const VALUE = `"[^"]*"|'[^']*'|[^\\s,;)}\\]]+`
 /**
- * `token=…`, `code: …`, `senha=…` (qualquer valor) e `PIN 123456`/`code AQD1…` (valor com dígito depois de espaço, para
- * não apagar frases como "invalid token provided"): mascara o valor depois da palavra-chave.
+ * `token=…`, `code: …`, `senha=…` e a forma de JSON/objeto `"pin":"135790"`/`'token': x` (qualquer valor): mascara o valor
+ * depois do nome do campo, com ou sem aspas.
  */
-const KEYED_SECRET = new RegExp(`\\b(${SECRET_KEYS})(\\s*[:=]\\s*)("[^"]*"|'[^']*'|[^\\s,;)]+)|\\b(${SECRET_KEYS})(\\s+)([^\\s,;)]*\\d[^\\s,;)]*)`, "gi")
+const KEYED_SECRET = new RegExp(`(["']?)\\b(${SECRET_KEY})\\1(\\s*[:=]\\s*)(${VALUE})`, "gi")
+/** `PIN 123456`/`code AQD1…`: só valor com dígito depois de espaço, para não apagar frases como "invalid token provided". */
+const SPACED_SECRET = new RegExp(`\\b(${SECRET_KEY})(\\s+)([^\\s,;)}\\]]*\\d[^\\s,;)}\\]]*)`, "gi")
 
 const SECRET_PATTERNS: RegExp[] = [
     /\bBearer\s+[^\s,;)]+/gi,
     // Token de acesso da Meta (começa por EAA) e sequências opacas longas (tokens, codes do OAuth).
     /\bEAA[A-Za-z0-9]{10,}/g,
     /\b(?=[A-Za-z0-9_-]*[A-Za-z])(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{32,}\b/g,
+    // Seis dígitos soltos têm o formato do PIN de duas etapas (códigos de erro da Meta vêm com `#` e ficam).
+    /(?<![#\w])\d{6}(?!\w)/g,
 ]
 
 /** Troca possíveis segredos por {@link MASKED}. */
 export function maskSecrets(text: string): string {
-    const keyed = text.replace(KEYED_SECRET, (_match, key: string | undefined, sep: string | undefined, _value, key2: string | undefined, sep2: string | undefined) =>
-        key !== undefined ? `${key}${sep ?? ""}${MASKED}` : `${key2 ?? ""}${sep2 ?? ""}${MASKED}`,
-    )
+    const keyed = text
+        .replace(KEYED_SECRET, (_match, quote: string, key: string, sep: string) => `${quote}${key}${quote}${sep}${MASKED}`)
+        .replace(SPACED_SECRET, (_match, key: string, sep: string) => `${key}${sep}${MASKED}`)
     return SECRET_PATTERNS.reduce((acc, pattern) => acc.replace(pattern, MASKED), keyed)
 }
 
