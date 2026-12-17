@@ -1,4 +1,3 @@
-import { randomUUID } from "crypto"
 import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { Company } from "@/lib/db/models/Company"
@@ -15,15 +14,14 @@ import { downloadInboundMedia } from "@/features/conversations/services/message-
 import { initialTranscription, transcribeInboundAudio } from "@/features/conversations/services/transcription-service"
 import { isTranscribableAudio } from "@/features/conversations/utils/transcription"
 import { WINDOW_MS } from "@/features/conversations/utils/window"
-import { consentReply, detectOptOut, OPT_OUT_CONFIRMATION } from "@/features/conversations/utils/opt-out"
+import { detectOptOut } from "@/features/conversations/utils/opt-out"
 import { incrementUnread, publishConversationUpdated, publishToConversation, recordConversationEvent } from "@/features/conversations/services/conversation-events"
 import { onInboundMessage } from "@/features/funnel/services/lead-automation"
 import { startCampaignReservation } from "@/features/conversations/services/campaign-reservation"
-import { attributeInboundReply, PENDING_ROUTING_STAGES, resumeInboundRouting, routeAndSettle } from "./inbound-routing"
-import { applyOptOut, optOutOrigin, priceContextFor } from "../services/opt-out-service"
+import { advanceRouting, applyInboundOptOut, releaseRoutingClaim, attributeInboundReply, newRoutingClaim, PENDING_ROUTING_STAGES, resumeInboundRouting, routeAndSettle } from "./inbound-routing"
+import { priceContextFor } from "../services/opt-out-service"
 import { credentialsOf } from "../numbers/credentials"
 import { markMessageRead } from "../meta/read-receipt"
-import { sendOutbound } from "../outbound"
 import type { InboundEvent } from "../meta/webhook-parser"
 import { normalizeInbound, type NormalizedInbound } from "./normalizer"
 import { channelHasWindow, type WhatsAppChannel } from "../numbers/channel"
@@ -60,30 +58,6 @@ async function applyInboundReaction(conversation: IConversation, content: { emoj
     await publishToConversation(conversation, "message-updated", { messageId: String(target._id), reacao: true })
     await publishConversationUpdated((await Conversation.findById(conversation._id).lean()) as IConversation)
     return target
-}
-
-/** Confirmação automática de descadastro/consentimento: gravada no histórico e enviada pelo número da conversa (o que recebeu). */
-async function sendSystemReply(conversation: IConversation, celular: string, texto: string) {
-    const reply = (
-        await Message.create({
-            companyId: conversation.companyId,
-            conversationId: conversation._id,
-            direcao: "saida",
-            autor: "sistema",
-            tipo: "text",
-            conteudo: { texto },
-            status: "enviando",
-            enviadaEm: new Date(),
-        })
-    ).toObject() as IMessage
-    const result = await sendOutbound({ to: celular, payload: { type: "text", text: texto }, idempotencyKey: randomUUID(), messageId: String(reply._id), correlationId: String(conversation._id), companyId: String(conversation.companyId), whatsappNumberId: conversation.whatsappNumberId ? String(conversation.whatsappNumberId) : null, origem: "automatico" })
-    await Message.updateOne(
-        { _id: reply._id, status: "enviando" },
-        result.status === "sent"
-            ? { $set: { status: "enviada", canalMessageId: result.providerMessageId } }
-            : { $set: { status: "falha", erro: { code: result.errorCode, message: result.errorMessage, retryable: result.retryable } } },
-    )
-    await Conversation.updateOne({ _id: conversation._id }, { $set: { ultimaMensagemEm: reply.enviadaEm, ultimaMensagemPrevia: texto.slice(0, 140), ultimaMensagemTipo: "text", vez: "cliente", ultimoOutboundEm: reply.enviadaEm } })
 }
 
 /**
@@ -137,6 +111,7 @@ export async function deliverInbound(target: InboundTarget, sender: InboundSende
         if (transcricao) conteudo.midia.transcricao = transcricao
     }
 
+    const claim = newRoutingClaim()
     let message: IMessage
     try {
         message = (
@@ -153,8 +128,9 @@ export async function deliverInbound(target: InboundTarget, sender: InboundSende
                 roteamento: route.roteamento,
                 enviadaEm: inbound.receivedAt,
                 recebidaEm: new Date(),
-                // ZC-90: só vira `false` quando a conversa tiver destino; a reentrega do evento retoma o encaminhamento.
-                encaminhamento: "atribuir_campanha",
+                // ZC-90: etapas do encaminhamento, com a reserva desta entrega (expira se ela cair no meio).
+                encaminhamento: "descadastro",
+                encaminhamentoReserva: claim,
             })
         ).toObject() as IMessage
     } catch (error) {
@@ -162,44 +138,53 @@ export async function deliverInbound(target: InboundTarget, sender: InboundSende
         throw error
     }
 
-    await Conversation.updateOne(
-        { _id: conversation._id },
-        {
-            $set: {
-                ultimaInteracaoClienteEm: inbound.receivedAt,
-                // A janela de 24 h só existe na Meta (ZC-47): no WhatsApp Web a conversa fica sem prazo.
-                ...(channelHasWindow(target.canal) ? { janelaExpiraEm: new Date(inbound.receivedAt.getTime() + WINDOW_MS) } : {}),
-                ultimaMensagemEm: inbound.receivedAt,
-                ultimaMensagemPrevia: messagePreviewText(inbound.tipo, conteudo).slice(0, 140),
-                ultimaMensagemTipo: previewKind(inbound.tipo, conteudo),
-                vez: "nos",
-                primeiraRespostaPendenteDesde: conversation.primeiraRespostaPendenteDesde ?? inbound.receivedAt,
-                updatedAt: new Date(),
+    // Falha antes de concluir as etapas: a reserva desta entrega sai, e a reentrega ou a rotina retomam na hora (ZC-90).
+    let kind: ReturnType<typeof detectOptOut>
+    try {
+        await Conversation.updateOne(
+            { _id: conversation._id },
+            {
+                $set: {
+                    ultimaInteracaoClienteEm: inbound.receivedAt,
+                    // A janela de 24 h só existe na Meta (ZC-47): no WhatsApp Web a conversa fica sem prazo.
+                    ...(channelHasWindow(target.canal) ? { janelaExpiraEm: new Date(inbound.receivedAt.getTime() + WINDOW_MS) } : {}),
+                    ultimaMensagemEm: inbound.receivedAt,
+                    ultimaMensagemPrevia: messagePreviewText(inbound.tipo, conteudo).slice(0, 140),
+                    ultimaMensagemTipo: previewKind(inbound.tipo, conteudo),
+                    vez: "nos",
+                    primeiraRespostaPendenteDesde: conversation.primeiraRespostaPendenteDesde ?? inbound.receivedAt,
+                    updatedAt: new Date(),
+                },
             },
-        },
-    )
-    await incrementUnread(conversation._id, conversation.responsavelId ?? null)
-    if (conversation.reservaCampanha && !conversation.reservaCampanha.ate) {
-        await startCampaignReservation(conversation, inbound.receivedAt).catch((error: unknown) => log.warn({ err: error, conversationId: String(conversation._id) }, "[whatsapp] Falha ao iniciar a reserva da conversa"))
-    }
-    if (inbound.buttonPayload !== null) {
-        await recordConversationEvent({ companyId: target.companyId, conversationId: conversation._id, tipo: "botao", dados: { botaoId: inbound.buttonPayload, texto: conteudo.texto ?? null } })
-    }
+        )
+        await incrementUnread(conversation._id, conversation.responsavelId ?? null)
+        if (conversation.reservaCampanha && !conversation.reservaCampanha.ate) {
+            await startCampaignReservation(conversation, inbound.receivedAt).catch((error: unknown) => log.warn({ err: error, conversationId: String(conversation._id) }, "[whatsapp] Falha ao iniciar a reserva da conversa"))
+        }
+        if (inbound.buttonPayload !== null) {
+            await recordConversationEvent({ companyId: target.companyId, conversationId: conversation._id, tipo: "botao", dados: { botaoId: inbound.buttonPayload, texto: conteudo.texto ?? null } })
+        }
 
-    // Descadastro/consentimento ANTES de qualquer outra regra.
-    const kind = detectOptOut(inbound.optOutText, { priceContext: await priceContextFor(conversation, contact.clientId ?? null) })
-    if (kind) {
-        await applyOptOut({ companyId, contact, conversation, kind, messageId: message._id })
-        const reply = kind === "consentimento" ? consentReply(await optOutOrigin(companyId, contact.clientId ?? null)) : OPT_OUT_CONFIRMATION
-        await sendSystemReply(conversation, celular, reply)
-    } else if (target.criaLeads) {
-        await onInboundMessage(companyId, contact, inbound.receivedAt)
+        // Descadastro/consentimento ANTES de qualquer outra regra.
+        kind = detectOptOut(inbound.optOutText, { priceContext: await priceContextFor(conversation, contact.clientId ?? null) })
+        if (kind) {
+            await applyInboundOptOut(companyId, conversation, contact, message._id, kind, celular)
+        } else if (target.criaLeads) {
+            await onInboundMessage(companyId, contact, inbound.receivedAt)
+        }
+        // Etapas do encaminhamento (ZC-90), com a reserva desta entrega: descadastro concluído → resposta ligada à campanha
+        // ANTES do encaminhamento (o agente abre o atendimento com a campanha dela) → agente ou carteira. O que falhar fica
+        // pendente e a rotina `atendimento-encaminhamento-pendente` (ou a reentrega) retoma da etapa gravada.
+        if (
+            (await advanceRouting(message, "descadastro", "atribuir_campanha", claim.token)) &&
+            (await attributeInboundReply(companyId, conversation, message, claim.token))
+        ) {
+            await routeAndSettle(companyId, conversation, message, kind, claim.token)
+        }
+    } catch (error) {
+        await releaseRoutingClaim(message, claim.token).catch(() => undefined)
+        throw error
     }
-
-    // A resposta é ligada à campanha ANTES do encaminhamento (o agente abre o atendimento com a campanha dela). Se a
-    // atribuição ou o encaminhamento falham, a mensagem fica pendente e a rotina `atendimento-encaminhamento-pendente`
-    // (ou a reentrega) retoma da etapa gravada (ZC-90).
-    if (await attributeInboundReply(companyId, conversation, message)) await routeAndSettle(companyId, conversation, message, kind)
 
     const download = conteudo.midia?.status === "pendente" && target.downloadMedia
     const readNow = target.confirmacaoLeitura === "ao_receber"

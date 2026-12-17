@@ -178,10 +178,14 @@ e do funil:
   inelegível na resposta ou limite do plano soltam a marca e a regra da carteira roda; no descadastro (`opt_out`) e na
   falha ao abrir o atendimento (`falha`), o inbound solta a marca antes da regra (até 3 tentativas). O encaminhamento
   da mensagem recebida é gravado em etapas (`Message.encaminhamento`, `whatsapp/inbound/inbound-routing.ts`):
-  `atribuir_campanha` → `encaminhar` → `feito`. A resposta é ligada à campanha ANTES de ir ao agente (o atendimento abre
-  com a campanha dela); se a atribuição falha, nada é encaminhado. O que parou no meio (atribuição, marca que não saiu,
-  regra que falhou) é retomado da etapa gravada pela rotina `atendimento-encaminhamento-pendente` (a cada minuto, só
-  mensagens com mais de 1 min) ou pela reentrega do evento, sem depender do provedor reenviar e sem gravar outra mensagem; quando a resposta cai na carteira, o
+  `descadastro` → `atribuir_campanha` → `encaminhar` → `feito`. O descadastro/consentimento é aplicado (com a confirmação
+  ao cliente) antes de avançar; a resposta é ligada à campanha ANTES de ir ao agente (o atendimento abre com a campanha
+  dela; sem citação, só conta envio anterior à resposta); se uma etapa falha, as seguintes não rodam. O que parou no
+  meio é retomado da etapa gravada pela rotina `atendimento-encaminhamento-pendente` (a cada minuto, só mensagens com
+  mais de 1 min) ou pela reentrega do evento, sem depender do provedor reenviar e sem gravar outra mensagem. Um executor
+  por vez: a reserva `Message.encaminhamentoReserva` (2 min) é tomada de forma atômica antes de qualquer efeito, cada
+  avanço de etapa exige a reserva vigente e a falha solta a reserva — rotina e reentrega simultâneas abrem um único
+  atendimento e consomem a cota uma vez; quando a resposta cai na carteira, o
   lead da campanha vai a quem recebeu a conversa (`assignCampaignLeadsOfReply`). A atribuição do lead vale só para
   campanha "Agente Atendente": nas outras o lead já tem o responsável da regra delas (ou o reaproveitado fica como está). Essas conversas entram na contagem de conversas
   com o agente e na lista "Agente atendendo" como as devolvidas; uma campanha grande deixa muitas delas, e desligar o

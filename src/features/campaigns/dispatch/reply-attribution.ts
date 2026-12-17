@@ -5,7 +5,8 @@ import { publishCompanyEvent } from "@/lib/pusher/channels"
 
 /**
  * Resposta do cliente a uma campanha (regra do orquestrador antigo, `attributeReply`): a mensagem
- * citada que é de um destinatário; senão, o último envio de campanha ao contato nas últimas 72 h.
+ * citada que é de um destinatário; senão, o último envio de campanha ao contato nas 72 h ANTES da resposta (`at`, o
+ * horário em que ela chegou: na retomada do encaminhamento, um envio posterior a ela não conta — ZC-90).
  * Marca `respondeuEm` (uma vez) e liga a mensagem à campanha (`campanhaId`).
  */
 export const REPLY_ATTRIBUTION_HOURS = 72
@@ -15,7 +16,7 @@ export async function recordCampaignReply(input: { companyId: string; contactId:
     let recipient = input.quotedMessageId ? await CampaignRecipient.findOne({ companyId, providerMessageId: input.quotedMessageId }).lean() : null
     if (!recipient) {
         const since = new Date(input.at.getTime() - REPLY_ATTRIBUTION_HOURS * 3_600_000)
-        recipient = await CampaignRecipient.findOne({ companyId, contactId: input.contactId, status: { $in: ["enviado", "entregue", "lida"] }, enviadoEm: { $gte: since } })
+        recipient = await CampaignRecipient.findOne({ companyId, contactId: input.contactId, status: { $in: ["enviado", "entregue", "lida"] }, enviadoEm: { $gte: since, $lte: input.at } })
             .sort({ enviadoEm: -1 })
             .lean()
     }

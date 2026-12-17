@@ -1,9 +1,11 @@
+import { randomUUID } from "crypto"
 import type { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
+import { Contact, type IContact } from "@/lib/db/models/Contact"
 import { Conversation, type IConversation } from "@/lib/db/models/Conversation"
 import { Message, type IMessage, type InboundRoutingStage } from "@/lib/db/models/Message"
 import { loggerFor } from "@/lib/logger"
-import { detectOptOut } from "@/features/conversations/utils/opt-out"
+import { consentReply, detectOptOut, OPT_OUT_CONFIRMATION } from "@/features/conversations/utils/opt-out"
 import { publishConversationUpdated } from "@/features/conversations/services/conversation-events"
 import { evaluateConversationOwner } from "@/features/conversations/services/conversation-assignment"
 import { handleInboundForAgent } from "@/features/sales-agent/services/turn-service"
@@ -11,43 +13,108 @@ import { releaseReturnedConversation } from "@/features/sales-agent/services/ses
 import { isReturnedAwaitingClient } from "@/features/sales-agent/utils/rules"
 import { assignCampaignLeadsOfReply } from "@/features/campaigns/services/campaign-lead-owner"
 import { recordCampaignReply } from "@/features/campaigns/dispatch/reply-attribution"
-import { priceContextFor } from "../services/opt-out-service"
+import { applyOptOut, optOutOrigin, priceContextFor } from "../services/opt-out-service"
+import { sendOutbound } from "../outbound"
 
 /**
  * Encaminhamento da mensagem recebida (ZC-90), em etapas gravadas na mensagem (`IMessage.encaminhamento`):
- * `atribuir_campanha` (ligar a resposta à campanha) → `encaminhar` (Agente Atendente ou regra da carteira) → `feito`.
- * Cada etapa só avança quando terminou; o que parou no meio é retomado da etapa gravada — pela reentrega do evento ou pela
- * rotina `atendimento-encaminhamento-pendente`, sem depender do provedor reenviar. Repetir é seguro: cada passo é
- * condicional ao estado gravado.
+ * `descadastro` (aplicar descadastro/consentimento) → `atribuir_campanha` (ligar a resposta à campanha) → `encaminhar`
+ * (Agente Atendente ou regra da carteira) → `feito`. Cada etapa só avança quando terminou, e só quem tem a reserva vigente
+ * (`encaminhamentoReserva`, com expiração) executa e avança: um executor por vez, mesmo com a rotina e a reentrega ao mesmo
+ * tempo. O que parou no meio é retomado da etapa gravada — pela rotina `atendimento-encaminhamento-pendente` ou pela
+ * reentrega do evento —, sem depender do provedor reenviar.
  */
 
 export type OptOutKind = ReturnType<typeof detectOptOut>
 
 /** Etapas que ainda pedem retomada. */
-export const PENDING_ROUTING_STAGES: readonly InboundRoutingStage[] = ["atribuir_campanha", "encaminhar"]
+export const PENDING_ROUTING_STAGES: readonly InboundRoutingStage[] = ["descadastro", "atribuir_campanha", "encaminhar"]
 
 const RELEASE_ATTEMPTS = 3
+/** Validade da reserva de quem executa as etapas: depois disso, outro executor pode retomar. */
+export const ROUTING_CLAIM_MS = 120_000
 /** A rotina só retoma mensagens recebidas há pelo menos isto (a entrega em andamento termina sozinha). */
 export const PENDING_ROUTING_MIN_AGE_MS = 60_000
 const BATCH = 50
 const TIME_BUDGET_MS = 40_000
 
+type RoutingMessage = Pick<IMessage, "_id" | "companyId">
+
+/** Reserva nova (gravada junto com a mensagem na entrega, ou tomada na retomada). */
+export const newRoutingClaim = (now: Date = new Date()) => ({ token: randomUUID(), ate: new Date(now.getTime() + ROUTING_CLAIM_MS) })
+
 /** Texto avaliado pelo detector de descadastro, como no normalizador: o texto da mensagem ou do botão respondido. */
 const optOutTextOf = (message: Pick<IMessage, "tipo" | "conteudo">): string | null => (message.tipo === "text" || message.tipo === "button_reply" ? (message.conteudo?.texto ?? null) : null)
+
+/** Avança a etapa só com a reserva vigente; `feito` solta a reserva. Devolve `false` se a reserva já não é deste executor. */
+export async function advanceRouting(message: RoutingMessage, from: InboundRoutingStage, to: InboundRoutingStage, token: string): Promise<boolean> {
+    const result = await Message.updateOne(
+        { _id: message._id, companyId: message.companyId, encaminhamento: from, "encaminhamentoReserva.token": token },
+        { $set: { encaminhamento: to, ...(to === "feito" ? { encaminhamentoReserva: null } : {}) } },
+    )
+    return Boolean(result?.modifiedCount)
+}
+
+/** Solta a reserva (falha numa etapa): a próxima retomada não precisa esperar a expiração. */
+export async function releaseRoutingClaim(message: RoutingMessage, token: string): Promise<void> {
+    await Message.updateOne({ _id: message._id, companyId: message.companyId, "encaminhamentoReserva.token": token }, { $set: { encaminhamentoReserva: null } })
+}
+
+/** Toma a reserva da mensagem pendente (livre ou vencida), de forma atômica. `null` = outro executor está nela. */
+async function claimRouting(message: RoutingMessage, now: Date): Promise<{ message: IMessage; token: string } | null> {
+    const claim = newRoutingClaim(now)
+    const claimed = (await Message.findOneAndUpdate(
+        { _id: message._id, companyId: message.companyId, encaminhamento: { $in: [...PENDING_ROUTING_STAGES] }, $or: [{ encaminhamentoReserva: null }, { "encaminhamentoReserva.ate": { $lt: now } }] },
+        { $set: { encaminhamentoReserva: claim } },
+        { returnDocument: "after" },
+    ).lean()) as IMessage | null
+    return claimed ? { message: claimed, token: claim.token } : null
+}
+
+/** Confirmação automática de descadastro/consentimento: gravada no histórico e enviada pelo número da conversa (o que recebeu). */
+export async function sendSystemReply(conversation: IConversation, celular: string, texto: string) {
+    const reply = (
+        await Message.create({
+            companyId: conversation.companyId,
+            conversationId: conversation._id,
+            direcao: "saida",
+            autor: "sistema",
+            tipo: "text",
+            conteudo: { texto },
+            status: "enviando",
+            enviadaEm: new Date(),
+        })
+    ).toObject() as IMessage
+    const result = await sendOutbound({ to: celular, payload: { type: "text", text: texto }, idempotencyKey: randomUUID(), messageId: String(reply._id), correlationId: String(conversation._id), companyId: String(conversation.companyId), whatsappNumberId: conversation.whatsappNumberId ? String(conversation.whatsappNumberId) : null, origem: "automatico" })
+    await Message.updateOne(
+        { _id: reply._id, status: "enviando" },
+        result.status === "sent"
+            ? { $set: { status: "enviada", canalMessageId: result.providerMessageId } }
+            : { $set: { status: "falha", erro: { code: result.errorCode, message: result.errorMessage, retryable: result.retryable } } },
+    )
+    await Conversation.updateOne({ _id: conversation._id }, { $set: { ultimaMensagemEm: reply.enviadaEm, ultimaMensagemPrevia: texto.slice(0, 140), ultimaMensagemTipo: "text", vez: "cliente", ultimoOutboundEm: reply.enviadaEm } })
+}
+
+/** Descadastro/consentimento da mensagem: grava o opt-out e envia a confirmação (a mesma regra da entrega). */
+export async function applyInboundOptOut(companyId: string, conversation: IConversation, contact: IContact, messageId: Types.ObjectId, kind: NonNullable<OptOutKind>, celular: string): Promise<void> {
+    await applyOptOut({ companyId, contact, conversation, kind, messageId })
+    const reply = kind === "consentimento" ? consentReply(await optOutOrigin(companyId, contact.clientId ?? null)) : OPT_OUT_CONFIRMATION
+    await sendSystemReply(conversation, celular, reply)
+}
 
 /**
  * Liga a resposta à campanha (`recordCampaignReply`) e avança a etapa para `encaminhar`. Falha = a etapa fica e nada é
  * encaminhado: o agente nunca abre o atendimento sem a campanha da resposta.
  */
-export async function attributeInboundReply(companyId: string, conversation: Pick<IConversation, "_id" | "contactId">, message: Pick<IMessage, "_id" | "conteudo" | "enviadaEm">): Promise<boolean> {
+export async function attributeInboundReply(companyId: string, conversation: Pick<IConversation, "_id" | "contactId">, message: Pick<IMessage, "_id" | "companyId" | "conteudo" | "enviadaEm">, token: string): Promise<boolean> {
     try {
         await recordCampaignReply({ companyId, contactId: conversation.contactId, quotedMessageId: message.conteudo?.citacao?.canalMessageId ?? null, messageId: message._id, at: message.enviadaEm })
     } catch (error) {
         loggerFor({ companyId }).warn({ err: error, conversationId: String(conversation._id) }, "[whatsapp] Falha ao atribuir a resposta à campanha: encaminhamento pendente")
+        await releaseRoutingClaim(message, token)
         return false
     }
-    await Message.updateOne({ _id: message._id, companyId }, { $set: { encaminhamento: "encaminhar" } })
-    return true
+    return advanceRouting(message, "atribuir_campanha", "encaminhar", token)
 }
 
 /**
@@ -91,37 +158,57 @@ async function routeInbound(companyId: string, conversation: IConversation, mess
     return true
 }
 
-/** Encaminha e, com destino garantido, encerra a etapa (`feito`); sem destino, ela fica pendente para a retomada. */
-export async function routeAndSettle(companyId: string, conversation: IConversation, message: IMessage, kind: OptOutKind): Promise<boolean> {
+/** Encaminha e, com destino garantido, encerra a etapa (`feito`); sem destino, solta a reserva e fica pendente. */
+export async function routeAndSettle(companyId: string, conversation: IConversation, message: IMessage, kind: OptOutKind, token: string): Promise<boolean> {
     if (!(await routeInbound(companyId, conversation, message, kind))) {
         loggerFor({ companyId }).error({ conversationId: String(conversation._id), messageId: String(message._id) }, "[whatsapp] Encaminhamento da mensagem pendente: a rotina retoma")
+        await releaseRoutingClaim(message, token)
         return false
     }
-    await Message.updateOne({ _id: message._id, companyId }, { $set: { encaminhamento: "feito" } })
-    return true
+    return advanceRouting(message, "encaminhar", "feito", token)
 }
 
 /**
- * Retoma o encaminhamento de uma mensagem gravada da etapa em que parou (sem gravar a mensagem de novo nem repetir
- * descadastro ou funil): atribui à campanha se faltava e encaminha. Devolve se a conversa ficou com destino.
+ * Retoma o encaminhamento de uma mensagem gravada da etapa em que parou, com a reserva tomada antes de qualquer efeito
+ * (sem reserva — outro executor nela —, não faz nada): aplica o descadastro se faltava, liga à campanha se faltava e
+ * encaminha. Não grava a mensagem de novo nem repete o funil. Devolve se a conversa ficou com destino.
  */
-export async function resumeInboundRouting(message: IMessage): Promise<boolean> {
+export async function resumeInboundRouting(message: RoutingMessage, now: Date = new Date()): Promise<boolean> {
     const companyId = String(message.companyId)
-    const conversation = (await Conversation.findById(message.conversationId).lean()) as IConversation | null
-    if (!conversation) return false
-    if (message.encaminhamento === "atribuir_campanha" && !(await attributeInboundReply(companyId, conversation, message))) return false
-    const kind = detectOptOut(optOutTextOf(message), { priceContext: await priceContextFor(conversation, conversation.clientId ?? null) })
-    const fresh = ((await Message.findById(message._id).lean()) as IMessage | null) ?? message
-    const settled = await routeAndSettle(companyId, conversation, fresh, kind)
-    const updated = (await Conversation.findById(conversation._id).lean()) as IConversation | null
-    if (updated) await publishConversationUpdated(updated)
-    loggerFor({ companyId }).info({ conversationId: String(conversation._id), messageId: String(message._id), settled }, "[whatsapp] Encaminhamento da mensagem retomado")
-    return settled
+    const claimed = await claimRouting(message, now)
+    if (!claimed) return false
+    const { token } = claimed
+    let current = claimed.message
+    try {
+        const conversation = (await Conversation.findById(current.conversationId).lean()) as IConversation | null
+        if (!conversation) {
+            await releaseRoutingClaim(current, token)
+            return false
+        }
+        const kind = detectOptOut(optOutTextOf(current), { priceContext: await priceContextFor(conversation, conversation.clientId ?? null) })
+        if (current.encaminhamento === "descadastro") {
+            const contact = (await Contact.findOne({ _id: conversation.contactId, companyId }).lean()) as IContact | null
+            if (kind && contact?.celular) await applyInboundOptOut(companyId, conversation, contact, current._id, kind, contact.celular)
+            if (!(await advanceRouting(current, "descadastro", "atribuir_campanha", token))) return false
+            current = { ...current, encaminhamento: "atribuir_campanha" }
+        }
+        if (current.encaminhamento === "atribuir_campanha" && !(await attributeInboundReply(companyId, conversation, current, token))) return false
+        const fresh = ((await Message.findById(current._id).lean()) as IMessage | null) ?? current
+        const settled = await routeAndSettle(companyId, conversation, fresh, kind, token)
+        const updated = (await Conversation.findById(conversation._id).lean()) as IConversation | null
+        if (updated) await publishConversationUpdated(updated)
+        loggerFor({ companyId }).info({ conversationId: String(conversation._id), messageId: String(current._id), settled }, "[whatsapp] Encaminhamento da mensagem retomado")
+        return settled
+    } catch (error) {
+        await releaseRoutingClaim(current, token).catch(() => undefined)
+        throw error
+    }
 }
 
 /**
  * Rotina `atendimento-encaminhamento-pendente` (a cada minuto): retoma as mensagens recebidas há mais de um minuto com o
- * encaminhamento por terminar (falha transitória do banco, da IA ou da atribuição à campanha), de todas as empresas.
+ * encaminhamento por terminar (falha transitória do banco, da IA, do descadastro ou da atribuição à campanha), de todas as
+ * empresas. Mensagem com a reserva vigente de outro executor fica para a próxima rodada.
  */
 export async function runPendingInboundRouting(now: Date = new Date()): Promise<string> {
     await dbConnect()
@@ -137,7 +224,7 @@ export async function runPendingInboundRouting(now: Date = new Date()): Promise<
             .lean()) as IMessage[]
         if (!rows.length) break
         for (const row of rows) {
-            const ok = await resumeInboundRouting(row).catch((error: unknown) => {
+            const ok = await resumeInboundRouting(row, now).catch((error: unknown) => {
                 loggerFor({ companyId: String(row.companyId) }).error({ err: error, messageId: String(row._id) }, "[whatsapp] Falha ao retomar o encaminhamento da mensagem")
                 return false
             })

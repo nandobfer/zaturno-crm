@@ -58,6 +58,7 @@ vi.mock('@/features/whatsapp/inbound/routing', () => ({
   }),
 }))
 vi.mock('@/features/whatsapp/services/opt-out-service', () => ({ applyOptOut: vi.fn(), optOutOrigin: vi.fn(), priceContextFor: async () => null }))
+vi.mock('@/features/whatsapp/outbound', () => ({ sendOutbound: vi.fn(async () => ({ status: 'sent', providerMessageId: 'wamid.sys' })) }))
 vi.mock('@/features/funnel/services/lead-automation', () => ({ onInboundMessage: vi.fn() }))
 vi.mock('@/features/conversations/services/message-media-service', () => ({ downloadInboundMedia: vi.fn() }))
 vi.mock('@/features/conversations/services/transcription-service', () => ({ initialTranscription: vi.fn(), transcribeInboundAudio: vi.fn() }))
@@ -97,23 +98,28 @@ vi.mock('@/features/funnel/services/lead-creation-service', () => ({
 }))
 
 import { applyUpdate } from '../../../helpers/mongo-memory'
-import { matchesFilter } from '../../../helpers/mongo-filter'
+import { matchesFilter, sortDocs } from '../../../helpers/mongo-filter'
 import { applyRecipientSent } from '@/features/campaigns/dispatch/recipient-sent'
 import { deliverInbound, type InboundTarget } from '@/features/whatsapp/inbound/inbound-service'
 import { runPendingInboundRouting } from '@/features/whatsapp/inbound/inbound-routing'
+import { applyOptOut } from '@/features/whatsapp/services/opt-out-service'
+import { consumeQuota } from '@/features/company-plan/services/plan-limits'
 import { handoffToSeller } from '@/features/sales-agent/services/handoff-service'
 
 /** Coleção em memória SEM `structuredClone` (preserva os ObjectId que os serviços regravam em filtros). */
 function collection(initial: Doc[] = []) {
   const docs: Doc[] = initial.map((doc) => ({ ...doc }))
+  // Ordenação como o Mongo (`sort`), para o "mais recente" das consultas valer.
+  let order: Record<string, 1 | -1> | null = null
+  const sorted = () => (order ? sortDocs(docs, order) : docs)
   const query = (value: () => unknown) => {
-    const q = { select: () => q, sort: () => q, limit: () => q, lean: async () => value() }
+    const q = { select: () => q, sort: (value: Record<string, 1 | -1>) => ((order = value), q), limit: () => q, lean: async () => { try { return value() } finally { order = null } } }
     return q
   }
-  const first = (filter: Doc) => docs.find((doc) => matchesFilter(doc, filter))
+  const first = (filter: Doc) => sorted().find((doc) => matchesFilter(doc, filter))
   return {
     docs,
-    find: (filter: Doc = {}) => query(() => docs.filter((doc) => matchesFilter(doc, filter)).map((doc) => ({ ...doc }))),
+    find: (filter: Doc = {}) => query(() => sorted().filter((doc) => matchesFilter(doc, filter)).map((doc) => ({ ...doc }))),
     findOne: (filter: Doc = {}) => query(() => (first(filter) ? { ...first(filter)! } : null)),
     findById: (id: unknown) => query(() => (first({ _id: id }) ? { ...first({ _id: id })! } : null)),
     exists: async (filter: Doc) => (first(filter) ? { _id: first(filter)!._id } : null),
@@ -182,23 +188,26 @@ beforeEach(() => {
     leads: collection(),
     sessions: collection(),
     recipients: collection(),
-    contacts: collection(),
+    contacts: collection([{ _id: CONTACT, companyId: COMPANY, clientId: CLIENT, celular: '5541999999999' }]),
     quotes: collection(),
     campaigns: collection(),
   }
 })
 
 /** Disparo de uma campanha ao contato (destinatário congelado como no `freezeRecipients`). */
-async function dispatch(campaign: Doc, wamid: string, responsavelId: Types.ObjectId | null = null) {
+async function dispatch(campaign: Doc, wamid: string, responsavelId: Types.ObjectId | null = null, enviadoEm = new Date()) {
   const campaigns = (mocks.db.campaigns as ReturnType<typeof collection>).docs
   if (!campaigns.some((item) => String(item._id) === String(campaign._id))) campaigns.push(campaign)
-  const recipient = await db().recipients.create({ companyId: COMPANY, campaignId: campaign._id, clientId: CLIENT, contactId: CONTACT, responsavelId, leadId: null, status: 'enviado', providerMessageId: wamid, enviadoEm: new Date(), respondeuEm: null })
+  const recipient = await db().recipients.create({ companyId: COMPANY, campaignId: campaign._id, clientId: CLIENT, contactId: CONTACT, responsavelId, leadId: null, status: 'enviado', providerMessageId: wamid, enviadoEm, respondeuEm: null })
   await applyRecipientSent({ campaign: campaign as never, recipient: recipient as never, providerMessageId: wamid, texto: 'Olá Ana', sentAt: new Date() })
 }
 
 /** Resposta do cliente citando o template, pelo recebimento real. */
-const reply = (wamid: string, id = 'wamid.reply') =>
-  deliverInbound(target, { from: '5541999999999', displayName: 'Ana' }, { channelMessageId: id, receivedAt: new Date(), tipo: 'text', conteudo: { texto: 'Quero saber mais', citacao: { canalMessageId: wamid } }, buttonPayload: null, optOutText: 'Quero saber mais', reaction: null })
+const reply = (wamid: string | null, id = 'wamid.reply', texto = 'Quero saber mais', receivedAt = new Date()) =>
+  deliverInbound(target, { from: '5541999999999', displayName: 'Ana' }, { channelMessageId: id, receivedAt, tipo: 'text', conteudo: { texto, ...(wamid ? { citacao: { canalMessageId: wamid } } : {}) }, buttonPayload: null, optOutText: texto, reaction: null })
+const inboundMessage = () => db().messages.docs.find((item) => item.direcao === 'entrada')!
+/** Rotina rodando depois da janela de 1 min das mensagens recentes. */
+const later = () => new Date(Date.now() + 5 * 60_000)
 
 const handoff = () => {
   const session = db().sessions.docs[0]!
@@ -302,7 +311,8 @@ describe('campanha "Agente Atendente": disparo → resposta → agente', () => {
     mocks.summaryWriteFails = 1
     await expect(reply('wamid.tpl')).rejects.toThrow('banco instável')
     const message = () => db().messages.docs.find((item) => item.direcao === 'entrada')!
-    expect(message()).toMatchObject({ encaminhamento: 'atribuir_campanha' })
+    // A falha foi antes até do descadastro: a retomada começa por ele.
+    expect(message()).toMatchObject({ encaminhamento: 'descadastro', encaminhamentoReserva: null })
     expect(message().campanhaId ?? null).toBeNull()
     expect(db().sessions.docs).toHaveLength(0)
     // Reentrega (ou a rotina, que segue o mesmo caminho): atribui à campanha e só então o agente abre o atendimento.
@@ -310,6 +320,59 @@ describe('campanha "Agente Atendente": disparo → resposta → agente', () => {
     expect(String(message().campanhaId)).toBe(String(campaign._id))
     expect(String(db().sessions.docs[0]!.campanhaId)).toBe(String(campaign._id))
     expect(message()).toMatchObject({ encaminhamento: 'feito' })
+  })
+
+  it('F11: "me descadastre" com falha logo após gravar a mensagem; a rotina, sem reentrega, aplica o descadastro antes de encerrar', async () => {
+    await dispatch(agentCampaign(), 'wamid.tpl')
+    mocks.summaryWriteFails = 1
+    await expect(reply('wamid.tpl', 'wamid.sair', 'SAIR')).rejects.toThrow('banco instável')
+    expect(applyOptOut).not.toHaveBeenCalled()
+    expect(inboundMessage()).toMatchObject({ encaminhamento: 'descadastro' })
+    expect(await runPendingInboundRouting(later())).toBe('Mensagens encaminhadas: 1; ainda pendentes: 0')
+    expect(applyOptOut).toHaveBeenCalledTimes(1)
+    expect(applyOptOut).toHaveBeenCalledWith(expect.objectContaining({ kind: expect.any(String), messageId: inboundMessage()._id }))
+    expect(db().messages.docs.some((item) => item.autor === 'sistema')).toBe(true)
+    // Descadastro: o agente não atende; a espera sai e a carteira decide.
+    expect(db().sessions.docs).toHaveLength(0)
+    expect(conversationDoc().agente).toBeNull()
+    expect(inboundMessage()).toMatchObject({ encaminhamento: 'feito' })
+  })
+
+  it('F12: resposta sem citação à campanha A retomada depois do envio da B continua sendo de A', async () => {
+    const first = agentCampaign()
+    const second = agentCampaign()
+    const t0 = Date.now()
+    await dispatch(first, 'wamid.a', null, new Date(t0 - 60_000))
+    mocks.summaryWriteFails = 1
+    await expect(reply(null, 'wamid.r', 'Quero saber mais', new Date(t0))).rejects.toThrow('banco instável')
+    await dispatch(second, 'wamid.b', null, new Date(t0 + 60_000))
+    await runPendingInboundRouting(later())
+    expect(String(inboundMessage().campanhaId)).toBe(String(first._id))
+    expect(String(db().sessions.docs[0]!.campanhaId)).toBe(String(first._id))
+    expect(db().recipients.docs.find((item) => String(item.campaignId) === String(second._id))!.respondeuEm).toBeNull()
+  })
+
+  it('F13: rotina e reentrega ao mesmo tempo: um único atendimento e um único consumo da cota', async () => {
+    await dispatch(agentCampaign(), 'wamid.tpl')
+    mocks.aiFails = 1
+    mocks.releaseWriteFails = 3
+    await reply('wamid.tpl')
+    expect(inboundMessage()).toMatchObject({ encaminhamento: 'encaminhar', encaminhamentoReserva: null })
+    vi.mocked(consumeQuota).mockClear()
+    await Promise.all([runPendingInboundRouting(later()), reply('wamid.tpl'), reply('wamid.tpl')])
+    expect(db().sessions.docs).toHaveLength(1)
+    expect(consumeQuota).toHaveBeenCalledTimes(1)
+    expect(inboundMessage()).toMatchObject({ encaminhamento: 'feito', encaminhamentoReserva: null })
+  })
+
+  it('F13: reserva vencida de um executor que caiu: a rotina retoma', async () => {
+    await dispatch(agentCampaign(), 'wamid.tpl')
+    mocks.aiFails = 1
+    mocks.releaseWriteFails = 3
+    await reply('wamid.tpl')
+    Object.assign(inboundMessage(), { encaminhamentoReserva: { token: 'outro', ate: new Date(Date.now() + 60_000) } })
+    expect(await runPendingInboundRouting(later())).toBe('Mensagens encaminhadas: 1; ainda pendentes: 0')
+    expect(db().sessions.docs).toHaveLength(1)
   })
 
   it('F10: campanha Manual que reaproveitou um lead sem responsável não o atribui quando a resposta cai na carteira', async () => {

@@ -27,7 +27,7 @@ vi.mock('@/lib/db/models/Company', () => ({
     },
   },
 }))
-vi.mock('@/lib/db/models/Message', () => ({ Message: { exists: mocks.exists, findOne: (filter: Record<string, unknown>) => ({ lean: async () => ('encaminhamento' in filter ? mocks.pending : null) }), findById: () => ({ lean: async () => mocks.pending }), create: vi.fn(async (doc: Record<string, unknown>) => ({ toObject: () => ({ ...doc, _id: new Types.ObjectId() }) })), updateOne: vi.fn() } }))
+vi.mock('@/lib/db/models/Message', () => ({ Message: { exists: mocks.exists, findOne: (filter: Record<string, unknown>) => ({ lean: async () => ('encaminhamento' in filter ? mocks.pending : null) }), findById: () => ({ lean: async () => mocks.pending }), findOneAndUpdate: vi.fn(() => ({ lean: async () => mocks.pending })), create: vi.fn(async (doc: Record<string, unknown>) => ({ toObject: () => ({ ...doc, _id: new Types.ObjectId() }) })), updateOne: vi.fn(async () => ({ modifiedCount: 1 })) } }))
 vi.mock('@/lib/db/models/Conversation', () => ({ Conversation: { updateOne: vi.fn(), findById: () => ({ lean: async () => mocks.stored }) } }))
 vi.mock('@/features/whatsapp/inbound/routing', () => ({ routeInboundInCompany: mocks.route }))
 vi.mock('@/features/clients/utils/phone', () => ({ canonicalizeChannelNumber: (value: string) => value }))
@@ -202,10 +202,12 @@ describe('processInboundEvent', () => {
     await processInboundEvent(text)
     expect(releaseReturnedConversation).toHaveBeenCalledTimes(3)
     expect(evaluateConversationOwner).not.toHaveBeenCalled()
-    expect(vi.mocked(Message.create).mock.calls[0]![0]).toMatchObject({ encaminhamento: 'atribuir_campanha' })
-    // A resposta foi ligada à campanha (etapa avança), mas o encaminhamento não terminou.
-    expect(Message.updateOne).toHaveBeenCalledWith(expect.anything(), { $set: { encaminhamento: 'encaminhar' } })
-    expect(Message.updateOne).not.toHaveBeenCalledWith(expect.anything(), { $set: { encaminhamento: 'feito' } })
+    expect(vi.mocked(Message.create).mock.calls[0]![0]).toMatchObject({ encaminhamento: 'descadastro', encaminhamentoReserva: { token: expect.any(String) } })
+    // Descadastro e atribuição concluídos (etapas avançam com a reserva), mas o encaminhamento não terminou: a reserva sai.
+    expect(Message.updateOne).toHaveBeenCalledWith(expect.objectContaining({ encaminhamento: 'descadastro' }), { $set: { encaminhamento: 'atribuir_campanha' } })
+    expect(Message.updateOne).toHaveBeenCalledWith(expect.objectContaining({ encaminhamento: 'atribuir_campanha' }), { $set: { encaminhamento: 'encaminhar' } })
+    expect(Message.updateOne).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ $set: expect.objectContaining({ encaminhamento: 'feito' }) }))
+    expect(Message.updateOne).toHaveBeenCalledWith(expect.anything(), { $set: { encaminhamentoReserva: null } })
 
     // Reentrega: a mensagem já existe e está pendente — o encaminhamento é retomado, sem gravar outra mensagem.
     vi.clearAllMocks()
@@ -218,7 +220,8 @@ describe('processInboundEvent', () => {
     expect(Message.create).not.toHaveBeenCalled()
     expect(releaseReturnedConversation).toHaveBeenCalledWith(String(A), conversationId, 'falha')
     expect(evaluateConversationOwner).toHaveBeenCalledWith(conversationId, { origem: 'inbound' })
-    expect(Message.updateOne).toHaveBeenCalledWith({ _id: 'm1', companyId: String(A) }, { $set: { encaminhamento: 'feito' } })
+    expect(Message.findOneAndUpdate).toHaveBeenCalledWith(expect.objectContaining({ _id: 'm1', encaminhamento: { $in: ['descadastro', 'atribuir_campanha', 'encaminhar'] } }), expect.anything(), expect.anything())
+    expect(Message.updateOne).toHaveBeenCalledWith(expect.objectContaining({ _id: 'm1', companyId: A, encaminhamento: 'encaminhar', 'encaminhamentoReserva.token': expect.any(String) }), { $set: { encaminhamento: 'feito', encaminhamentoReserva: null } })
     vi.mocked(handleInboundForAgent).mockReset()
     vi.mocked(releaseReturnedConversation).mockReset()
   })
