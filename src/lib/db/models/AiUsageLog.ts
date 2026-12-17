@@ -44,6 +44,8 @@ const aiUsageLogSchema = new Schema(
             default: null,
         },
         durationMs: { type: Number, default: null },
+        /** Referência do turno que gerou a chamada (ZC-91: id da resposta do Agente Assistente); `null` nos demais usos. */
+        turnRef: { type: String, default: null },
         createdAt: { type: Date, default: Date.now },
     },
     { collection: "ai_usage_logs" },

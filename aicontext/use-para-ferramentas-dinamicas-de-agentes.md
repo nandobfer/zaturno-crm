@@ -142,7 +142,9 @@ couberem no orçamento da lista (24 mil). Os que não cabem mais saem e a respos
 ficaram de fora…"). Um esquema que nem sozinho cabe no teto (MCP externo com esquema sincronizado enorme) vem com
 `esquema: null` e o aviso de ler **por partes**: `ferramentas_buscar({ nome })` devolve a parte 1 com `parte` e
 `totalPartes`, e `{ nome, parte }` as demais (`schemaParts`: cada parte é um JSON Schema válido, com as propriedades em
-ordem e o `required` de cada parte). Nome inexistente ou proibido devolve o mesmo "Nada encontrado".
+ordem e o `required` de cada parte; se uma propriedade sozinha não cabe numa parte, o esquema inteiro vai em trechos
+`{ trecho }` do texto JSON que, juntos na ordem, reconstituem o esquema). O tamanho serializado de cada resposta é
+conferido antes de devolver: nada passa do teto e é truncado. Nome inexistente ou proibido devolve o mesmo "Nada encontrado".
 
 ### `ferramenta_executar`
 
@@ -312,10 +314,12 @@ Nunca grave nomes de ferramentas, entradas, saídas ou texto do prompt nas métr
    - **Cache por turno (medido, ZC-91)**: do próprio turno (`etapasDetalhe`), a referência inequívoca entre consumo e
      turno.
    - **Cache por turno (estimativa pelo consumo)**: de `ai_usage_logs` (tokens lidos do cache por chamada, gravados desde
-     a ZC-63), a **linha de base** da ZC-88 e anteriores. O registro não guarda a conversa, então só valem
-     correspondências inequívocas: exatamente um registro do mesmo provedor/modelo iniciado dentro da duração da
-     resposta, e que não seja candidato de outra. Turnos simultâneos com o mesmo modelo (de qualquer pessoa) ficam fora
-     e são contados ("N ambíguos fora"); rode o roteiro num horário sem outros usos. A proporção é lidos do cache ÷
+     a ZC-63). Desde a ZC-91 cada registro do assistente traz `turnRef` (o id da resposta) e casa por ele; turno sem
+     registro fica indisponível. Para a **linha de base** (ZC-88 e anteriores, sem `turnRef`) só valem correspondências
+     inequívocas: exatamente um registro do mesmo provedor/modelo iniciado dentro da duração da resposta, e que não seja
+     candidato de nenhuma outra resposta da janela — o script carrega TODAS as respostas da janela (de qualquer conversa)
+     antes de aplicar `--sessoes`, então o consumo de uma conversa simultânea nunca vira o do turno escolhido. As
+     ambíguas ficam fora e são contadas ("N ambíguos fora"); rode o roteiro num horário sem outros usos. A proporção é lidos do cache ÷
      **total de entrada** do registro (`inputTokens`, que inclui os gravados no cache); sem o total, só reconstrói com os
      três componentes, senão o registro fica fora. Regras em `src/features/assistant/tool-loading-report.ts`.
    - O primeiro trecho por etapa não existe para a ZC-88 (não era medido). A referência de latência anterior é a do

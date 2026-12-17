@@ -49,22 +49,33 @@ async function main() {
     if (args.desde) createdAt.$gte = new Date(args.desde)
     if (args.ate) createdAt.$lte = new Date(`${args.ate}T23:59:59.999Z`)
     if (Object.keys(createdAt).length) filter.createdAt = createdAt
-    if (args.sessoes) filter.sessionId = { $in: args.sessoes.split(",").map((id) => new mongoose.Types.ObjectId(id.trim())) }
-    const rows = (await mongoose.connection
+    const sessions = args.sessoes ? new Set(args.sessoes.split(",").map((id) => id.trim())) : null
+    const projection = { projection: { sessionId: 1, status: 1, durationMs: 1, usage: 1, "parts.type": 1, toolStats: 1, createdAt: 1, model: 1 } }
+    const selected = (await mongoose.connection
         .collection("assistant_messages")
-        .find(filter, { projection: { status: 1, durationMs: 1, usage: 1, "parts.type": 1, toolStats: 1, createdAt: 1, model: 1 } })
-        .toArray()) as unknown as ReportRow[]
+        .find(sessions ? { ...filter, sessionId: { $in: [...sessions].map((id) => new mongoose.Types.ObjectId(id)) } } : filter, projection)
+        .toArray()) as unknown as Array<ReportRow & { sessionId: unknown }>
+    let rows: ReportRow[] = selected
     let usage: ReportUsage[] = []
-    if (rows.length) {
-        const times = rows.map((row) => new Date(row.createdAt).getTime())
-        const from = new Date(Math.min(...times) - Math.max(0, ...rows.map((row) => row.durationMs ?? 0)) - 2_000)
-        // Todo o consumo do assistente na janela (de qualquer pessoa): é o que permite descartar as correspondências ambíguas.
+    if (selected.length) {
+        const times = selected.map((row) => new Date(row.createdAt).getTime())
+        const from = new Date(Math.min(...times) - Math.max(0, ...selected.map((row) => row.durationMs ?? 0)) - 2_000)
+        const to = new Date(Math.max(...times))
+        // Todo o consumo do assistente na janela (de qualquer pessoa) e TODAS as respostas que podem ter gerado esse
+        // consumo (de qualquer conversa, até o teto do turno depois da janela): o filtro de sessões só vale no resultado.
         usage = (await mongoose.connection
             .collection("ai_usage_logs")
-            .find({ feature: "assistant", startedAt: { $gte: from, $lte: new Date(Math.max(...times)) } }, { projection: { provider: 1, model: 1, startedAt: 1, inputTokens: 1, tokenDetails: 1 } })
+            .find({ feature: "assistant", startedAt: { $gte: from, $lte: to } }, { projection: { turnRef: 1, provider: 1, model: 1, startedAt: 1, inputTokens: 1, tokenDetails: 1 } })
             .toArray()) as unknown as ReportUsage[]
+        const concurrent = (await mongoose.connection
+            .collection("assistant_messages")
+            .find({ role: "assistant", createdAt: { $gte: from, $lte: new Date(to.getTime() + 300_000) } }, projection)
+            .toArray()) as unknown as ReportRow[]
+        const ids = new Set(selected.map((row) => String(row._id)))
+        rows = [...selected, ...concurrent.filter((row) => !ids.has(String(row._id)))]
     }
     const matches = matchUsage(rows, usage)
+    rows = selected
     const groups = new Map<string, ReportRow[]>()
     for (const row of rows) groups.set(generationOf(row), [...(groups.get(generationOf(row)) ?? []), row])
     const lines = [...REPORT_HEADER, ...[...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([label, items]) => summarizeRows(label, items, matches))]

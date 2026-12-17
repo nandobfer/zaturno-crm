@@ -516,6 +516,8 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
                 durationMs,
                 costUsd,
                 startedAt: new Date(attemptStart),
+                // Casa o consumo com a resposta no relatório (ZC-91), sem heurística de horário.
+                turnRef: String(state.assistantId),
                 ...(usage ? { usage } : {}),
                 ...(cost ?? {}),
             })

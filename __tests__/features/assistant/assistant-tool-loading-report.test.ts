@@ -33,10 +33,31 @@ describe('relatório da entrega das ferramentas', () => {
     const turno = row('2026-12-17T12:01:00Z', 30_000)
     const usage = [log('2026-12-17T12:00:40Z', { noCache: 2_000, cacheRead: 8_000, cacheWrite: 0 }, 10_000)]
     const result = matchUsage([turno], usage)
-    expect(result.matched.get(turno)).toBe(usage[0])
+    expect(result.matched.get(turno)).toEqual([usage[0]])
     expect(summarizeRows('ZC-88 dynamic', [turno], result)).toContain('80% (1 turnos)')
     const vizinho = row('2026-12-17T12:01:05Z', 30_000)
     expect(matchUsage([turno, vizinho], usage).matched.size).toBe(0)
+  })
+
+  it('só existe o registro da sessão concorrente (o do turno escolhido falhou): com as respostas da janela, fica ambíguo, nunca atribuído', () => {
+    const escolhido = row('2026-12-17T12:01:00Z', 60_000)
+    const concorrente = row('2026-12-17T12:01:20Z', 60_000)
+    const usage = [log('2026-12-17T12:00:30Z', { noCache: 100, cacheRead: 9_900 }, 10_000)]
+    const result = matchUsage([escolhido, concorrente], usage)
+    expect(result.matched.has(escolhido)).toBe(false)
+    expect(result.ambiguous.has(escolhido)).toBe(true)
+    expect(summarizeRows('antes (sem contagem)', [escolhido], result)).toContain('— (0 turnos; 1 ambíguos fora)')
+  })
+
+  it('ZC-91: o consumo casa pela referência do turno, sem heurística; sem o registro fica indisponível', () => {
+    const steps = { modo: 'dynamic', etapas: 1, tokensEntradaPorEtapa: [1_000], etapasDetalhe: [{ primeiroTrechoMs: 1, entrada: 1_000, cacheLido: 900 }] }
+    const novo = row('2026-12-17T12:01:00Z', 60_000, { _id: 'm1', toolStats: steps })
+    const semRegistro = row('2026-12-17T12:01:05Z', 60_000, { _id: 'm2', toolStats: steps })
+    const usage = [{ ...log('2026-12-17T12:00:30Z', { noCache: 200, cacheRead: 800 }, 1_000), turnRef: 'm1' }, log('2026-12-17T12:00:40Z', { noCache: 0, cacheRead: 1_000 }, 1_000)]
+    const result = matchUsage([novo, semRegistro], usage)
+    expect(result.matched.get(novo)).toEqual([usage[0]])
+    expect(result.matched.has(semRegistro)).toBe(false)
+    expect(result.ambiguous.size).toBe(0)
   })
 
   it('ZC-91: o cache por turno vem medido do pr\u00f3prio turno', () => {

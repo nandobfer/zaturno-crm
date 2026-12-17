@@ -29,7 +29,7 @@ import { toolJsonSchema } from '@/features/mcp/tool-json-schema'
 import { MCP_TOOLS } from '@/features/mcp/tools'
 import { appModelInput, appToolsFor, mcpToolsFor, memoryToolsFor, type TurnIdentity, type TurnTool } from '@/features/assistant/server/turn-tools'
 import { screenToolsFor } from '@/features/assistant/server/screen-tools'
-import { budgetedSearchResult, createAssistantDynamicTurn, screenDomainOf } from '@/features/assistant/server/dynamic-tools'
+import { budgetedSearchResult, createAssistantDynamicTurn, screenDomainOf, turnToolSchema } from '@/features/assistant/server/dynamic-tools'
 
 const identity: TurnIdentity = { userId: '999999999999999999999999', authId: 'auth-1', sessionId: 'abcabcabcabcabcabcabcabc', displayName: 'Agente', companySlug: null, companyId: null }
 const policy = { disabledTools: [] as string[], confirmationOverrides: {} as Record<string, boolean> }
@@ -307,6 +307,32 @@ describe('MCP externo sob demanda', () => {
     expect(required.sort()).toEqual(['campo_0', 'campo_59'])
     // Nome proibido ou inexistente: o mesmo vazio, sem revelar nada.
     expect(JSON.parse((await search.run({ nome: 'usuarios_excluir' })).text)).toEqual(JSON.parse((await search.run({ nome: 'nao_existe' })).text))
+  })
+
+  it('F8: uma única propriedade maior que o teto vem em trechos reconstituíveis, sem nenhuma resposta truncada', async () => {
+    const huge = server(['vendedor'])
+    const opcoes = Array.from({ length: 900 }, (_, index) => `opcao "${index}" com texto ${'longo '.repeat(6)}`)
+    const inputSchema = { type: 'object', properties: { tipo: { type: 'string', enum: opcoes, description: 'Tipo do pedido' } }, required: ['tipo'] }
+    expect(JSON.stringify(inputSchema).length).toBeGreaterThan(30_000)
+    huge.tools = [{ name: 'pedidos', title: 'Pedidos', description: 'Lista pedidos do ERP.', inputSchema, annotations: { readOnlyHint: true } }]
+    huge.toolsSyncedAt = new Date('2026-12-19')
+    mocks.servers = [huge]
+    const mcp = await mcpToolsFor(['vendedor'], identity, { eager: false })
+    const turn = createAssistantDynamicTurn({ tools: mcp.tools, servers: mcp.servers, settings: policy })
+    const search = meta(turn, 'ferramentas_buscar')
+    const first = JSON.parse((await search.run({ nome: 'mcp_erp_pedidos' })).text) as Found
+    const total = first.encontradas[0]!.totalPartes as number
+    expect(total).toBeGreaterThan(1)
+    let text = ''
+    for (let parte = 1; parte <= total; parte++) {
+      const result = await search.run({ nome: 'mcp_erp_pedidos', parte })
+      expect(result.text.length).toBeLessThan(30_000)
+      expect(result.text).not.toContain('[resultado cortado')
+      const page = (JSON.parse(result.text) as Found & { aviso: string }).encontradas[0]!
+      expect(Object.keys(page.esquema!)).toEqual(['trecho'])
+      text += (page.esquema as { trecho: string }).trecho
+    }
+    expect(JSON.parse(text)).toEqual(turnToolSchema(mcp.tools[0]!))
   })
 
   it('F8: um resultado sozinho acima do orçamento da lista, mas dentro do teto real, vem inteiro', () => {

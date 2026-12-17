@@ -173,12 +173,9 @@ export function budgetedSearchResult(hits: readonly SearchHit[], soft = ASSISTAN
  * `required` de cada parte restrito às suas propriedades. Esquema sem `properties` vira trechos do texto JSON, na ordem.
  */
 export function schemaParts(schema: Record<string, unknown>, budget = ASSISTANT_SEARCH_OUTPUT_BUDGET): Array<Record<string, unknown>> {
+    const limit = budget - 500
     const properties = schema.properties && typeof schema.properties === "object" ? (schema.properties as Record<string, unknown>) : null
-    if (!properties) {
-        const text = JSON.stringify(schema)
-        const size = Math.max(1_000, budget - 500)
-        return Array.from({ length: Math.ceil(text.length / size) }, (_, index) => ({ trecho: text.slice(index * size, (index + 1) * size) }))
-    }
+    if (!properties) return textParts(schema, limit)
     const required = Array.isArray(schema.required) ? (schema.required as string[]) : []
     const { properties: _all, required: _required, ...rest } = schema
     void _all
@@ -194,7 +191,26 @@ export function schemaParts(schema: Record<string, unknown>, budget = ASSISTANT_
         current.push(name)
     }
     if (current.length) pages.push(current)
-    return pages.map(pageOf)
+    const parts = pages.map(pageOf)
+    // Uma propriedade sozinha maior que a parte: o esquema inteiro vai em trechos do texto JSON, reconstituíveis.
+    return parts.every((part) => JSON.stringify(part).length <= limit) ? parts : textParts(schema, limit)
+}
+
+/**
+ * Trechos do texto JSON do esquema, na ordem (juntos, `JSON.parse` devolve o esquema). Cada trecho é medido já
+ * serializado (as aspas escapadas contam), para a parte nunca passar de `limit`.
+ */
+function textParts(schema: Record<string, unknown>, limit: number): Array<Record<string, unknown>> {
+    const text = JSON.stringify(schema)
+    const parts: Array<Record<string, unknown>> = []
+    let offset = 0
+    while (offset < text.length) {
+        let size = Math.min(limit, text.length - offset)
+        while (size > 1 && JSON.stringify({ trecho: text.slice(offset, offset + size) }).length > limit) size = Math.floor(size * 0.8)
+        parts.push({ trecho: text.slice(offset, offset + size) })
+        offset += size
+    }
+    return parts
 }
 
 const safeSchema = (tool: TurnTool): Record<string, unknown> | null => {
@@ -256,8 +272,12 @@ export function createAssistantDynamicTurn(input: AssistantDynamicTurnInput): As
         if (whole.encontradas[0]?.esquema) return whole
         const parts = schemaParts(esquema)
         const index = Math.min(Math.max(part, 1), parts.length)
-        const aviso = index < parts.length ? `Esquema em ${parts.length} partes: esta é a ${index}. Leia as outras com { nome, parte } antes de executar; os obrigatórios de cada parte estão em required.` : `Esquema em ${parts.length} partes: esta é a última.`
-        return { encontradas: [{ ...entry, esquema: parts[index - 1]!, parte: index, totalPartes: parts.length }], aviso }
+        const inText = "trecho" in parts[0]!
+        const how = inText ? "junte os trechos de todas as partes, na ordem, para ter o JSON do esquema" : "os obrigatórios de cada parte estão em required"
+        const aviso = index < parts.length ? `Esquema em ${parts.length} partes: esta é a ${index}. Leia as outras com { nome, parte } antes de executar; ${how}.` : `Esquema em ${parts.length} partes: esta é a última; ${how}.`
+        const result = { encontradas: [{ ...entry, esquema: parts[index - 1]!, parte: index, totalPartes: parts.length }], aviso }
+        // Conferência final do tamanho serializado: nunca entregar algo que o corte de saída truncaria.
+        return JSON.stringify(result).length <= SEARCH_OUTPUT_HARD_LIMIT ? result : { encontradas: [], aviso: "O esquema desta ferramenta não pôde ser lido agora." }
     }
 
     const metaTools = [
