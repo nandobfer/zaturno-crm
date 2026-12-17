@@ -27,7 +27,7 @@ vi.mock('@/lib/db/models/Company', () => ({
     },
   },
 }))
-vi.mock('@/lib/db/models/Message', () => ({ Message: { exists: mocks.exists, findOne: (filter: Record<string, unknown>) => ({ lean: async () => ('encaminhamentoPendente' in filter ? mocks.pending : null) }), create: vi.fn(async (doc: Record<string, unknown>) => ({ toObject: () => ({ ...doc, _id: new Types.ObjectId() }) })), updateOne: vi.fn() } }))
+vi.mock('@/lib/db/models/Message', () => ({ Message: { exists: mocks.exists, findOne: (filter: Record<string, unknown>) => ({ lean: async () => ('encaminhamento' in filter ? mocks.pending : null) }), findById: () => ({ lean: async () => mocks.pending }), create: vi.fn(async (doc: Record<string, unknown>) => ({ toObject: () => ({ ...doc, _id: new Types.ObjectId() }) })), updateOne: vi.fn() } }))
 vi.mock('@/lib/db/models/Conversation', () => ({ Conversation: { updateOne: vi.fn(), findById: () => ({ lean: async () => mocks.stored }) } }))
 vi.mock('@/features/whatsapp/inbound/routing', () => ({ routeInboundInCompany: mocks.route }))
 vi.mock('@/features/clients/utils/phone', () => ({ canonicalizeChannelNumber: (value: string) => value }))
@@ -202,21 +202,23 @@ describe('processInboundEvent', () => {
     await processInboundEvent(text)
     expect(releaseReturnedConversation).toHaveBeenCalledTimes(3)
     expect(evaluateConversationOwner).not.toHaveBeenCalled()
-    expect(vi.mocked(Message.create).mock.calls[0]![0]).toMatchObject({ encaminhamentoPendente: true })
-    expect(vi.mocked(Message.updateOne).mock.calls.some(([, update]) => JSON.stringify(update).includes('encaminhamentoPendente'))).toBe(false)
+    expect(vi.mocked(Message.create).mock.calls[0]![0]).toMatchObject({ encaminhamento: 'atribuir_campanha' })
+    // A resposta foi ligada à campanha (etapa avança), mas o encaminhamento não terminou.
+    expect(Message.updateOne).toHaveBeenCalledWith(expect.anything(), { $set: { encaminhamento: 'encaminhar' } })
+    expect(Message.updateOne).not.toHaveBeenCalledWith(expect.anything(), { $set: { encaminhamento: 'feito' } })
 
     // Reentrega: a mensagem já existe e está pendente — o encaminhamento é retomado, sem gravar outra mensagem.
     vi.clearAllMocks()
     vi.mocked(handleInboundForAgent).mockRejectedValue(new Error('IA fora'))
     vi.mocked(releaseReturnedConversation).mockResolvedValue(true)
     mocks.exists.mockResolvedValue({ _id: 'm1' })
-    mocks.pending = { _id: 'm1', companyId: A, conversationId, encaminhamentoPendente: true }
+    mocks.pending = { _id: 'm1', companyId: A, conversationId, tipo: 'text', conteudo: { texto: 'Quero saber mais' }, encaminhamento: 'encaminhar' }
     mocks.stored = conversation
     expect(await processInboundEvent(text)).toEqual({ outcome: 'processada', companies: 1, failures: 0 })
     expect(Message.create).not.toHaveBeenCalled()
     expect(releaseReturnedConversation).toHaveBeenCalledWith(String(A), conversationId, 'falha')
     expect(evaluateConversationOwner).toHaveBeenCalledWith(conversationId, { origem: 'inbound' })
-    expect(Message.updateOne).toHaveBeenCalledWith({ _id: 'm1', companyId: String(A) }, { $set: { encaminhamentoPendente: false } })
+    expect(Message.updateOne).toHaveBeenCalledWith({ _id: 'm1', companyId: String(A) }, { $set: { encaminhamento: 'feito' } })
     vi.mocked(handleInboundForAgent).mockReset()
     vi.mocked(releaseReturnedConversation).mockReset()
   })

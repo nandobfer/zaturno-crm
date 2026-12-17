@@ -176,10 +176,14 @@ e do funil:
   à campanha num atendimento já aberto sem campanha grava a campanha nele (atendimento com outra campanha fica com a
   dela). Se ele não puder atender, os caminhos da devolvida valem: agente desligado (`closeAllSessionsOnDisable`),
   inelegível na resposta ou limite do plano soltam a marca e a regra da carteira roda; no descadastro (`opt_out`) e na
-  falha ao abrir o atendimento (`falha`), o inbound solta a marca antes da regra (até 3 tentativas). A mensagem recebida
-  nasce com `encaminhamentoPendente` e só o encerra quando a conversa tem destino; se a marca não saiu ou a regra
-  falhou, ela fica pendente e a reentrega do mesmo evento retoma o encaminhamento (sem gravar outra mensagem); quando a resposta cai na carteira, o
-  lead da campanha vai a quem recebeu a conversa (`assignCampaignLeadsOfReply`). Essas conversas entram na contagem de conversas
+  falha ao abrir o atendimento (`falha`), o inbound solta a marca antes da regra (até 3 tentativas). O encaminhamento
+  da mensagem recebida é gravado em etapas (`Message.encaminhamento`, `whatsapp/inbound/inbound-routing.ts`):
+  `atribuir_campanha` → `encaminhar` → `feito`. A resposta é ligada à campanha ANTES de ir ao agente (o atendimento abre
+  com a campanha dela); se a atribuição falha, nada é encaminhado. O que parou no meio (atribuição, marca que não saiu,
+  regra que falhou) é retomado da etapa gravada pela rotina `atendimento-encaminhamento-pendente` (a cada minuto, só
+  mensagens com mais de 1 min) ou pela reentrega do evento, sem depender do provedor reenviar e sem gravar outra mensagem; quando a resposta cai na carteira, o
+  lead da campanha vai a quem recebeu a conversa (`assignCampaignLeadsOfReply`). A atribuição do lead vale só para
+  campanha "Agente Atendente": nas outras o lead já tem o responsável da regra delas (ou o reaproveitado fica como está). Essas conversas entram na contagem de conversas
   com o agente e na lista "Agente atendendo" como as devolvidas; uma campanha grande deixa muitas delas, e desligar o
   agente reavalia uma a uma. A disponibilidade (ligado e IA disponível) é a de `services/availability.ts`
   (`salesAgentAvailableFor`).

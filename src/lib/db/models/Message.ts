@@ -5,6 +5,10 @@ import mongoose, { Schema, type Model, type Types } from "mongoose"
  * simulados). `canalMessageId` deduplica o inbound e guarda o `providerMessageId` do outbound;
  * `outboundMessageId` é o id do envio no canal.
  */
+/** Etapas do encaminhamento da mensagem recebida (ZC-90): ver `IMessage.encaminhamento`. */
+export const INBOUND_ROUTING_STAGES = ["atribuir_campanha", "encaminhar", "feito"] as const
+export type InboundRoutingStage = (typeof INBOUND_ROUTING_STAGES)[number]
+
 export const MESSAGE_TYPES = [
     "text",
     "template",
@@ -182,10 +186,12 @@ export interface IMessage {
     /** ZC-69: checagem de robô do Agente Atendente (só mensagens que passaram por ela). */
     agenteRobo?: MessageRobotCheck | null
     /**
-     * ZC-90: mensagem recebida cujo encaminhamento (Agente Atendente, regra da carteira) ainda não terminou. Nasce `true`
-     * e vira `false` quando a conversa tem destino; a reentrega do mesmo evento retoma o encaminhamento. Ausente = feito.
+     * ZC-90: etapa do encaminhamento da mensagem recebida. Nasce `atribuir_campanha` (falta ligar a resposta à campanha),
+     * passa a `encaminhar` (falta o Agente Atendente ou a regra da carteira) e termina `feito` quando a conversa tem
+     * destino. Pendente, a rotina `atendimento-encaminhamento-pendente` (e a reentrega do evento) retoma da etapa em que
+     * parou. Ausente = feito (mensagens antigas).
      */
-    encaminhamentoPendente?: boolean
+    encaminhamento?: InboundRoutingStage
     enviadaEm: Date
     recebidaEm: Date | null
 }
@@ -228,7 +234,7 @@ const messageSchema = new Schema<IMessage>(
         campanhaId: { type: Schema.Types.ObjectId, ref: "Campaign", default: null },
         transcricaoBusca: { type: String },
         agenteRobo: { type: Schema.Types.Mixed, default: undefined },
-        encaminhamentoPendente: { type: Boolean, default: undefined },
+        encaminhamento: { type: String, enum: [...INBOUND_ROUTING_STAGES], default: undefined },
         enviadaEm: { type: Date, default: Date.now },
         recebidaEm: { type: Date, default: null },
     },
@@ -238,5 +244,7 @@ const messageSchema = new Schema<IMessage>(
 messageSchema.index({ companyId: 1, conversationId: 1, enviadaEm: -1 })
 messageSchema.index({ companyId: 1, transcricaoBusca: 1 }, { partialFilterExpression: { transcricaoBusca: { $type: "string" } } })
 messageSchema.index({ companyId: 1, canalMessageId: 1 }, { unique: true, partialFilterExpression: { canalMessageId: { $type: "string" } } })
+// Rotina do encaminhamento pendente (ZC-90): só as mensagens com encaminhamento por terminar.
+messageSchema.index({ encaminhamento: 1, recebidaEm: 1 }, { partialFilterExpression: { encaminhamento: { $in: ["atribuir_campanha", "encaminhar"] } } })
 
 export const Message: Model<IMessage> = (mongoose.models.Message as Model<IMessage>) || mongoose.model<IMessage>("Message", messageSchema)

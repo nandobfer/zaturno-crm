@@ -18,13 +18,8 @@ import { WINDOW_MS } from "@/features/conversations/utils/window"
 import { consentReply, detectOptOut, OPT_OUT_CONFIRMATION } from "@/features/conversations/utils/opt-out"
 import { incrementUnread, publishConversationUpdated, publishToConversation, recordConversationEvent } from "@/features/conversations/services/conversation-events"
 import { onInboundMessage } from "@/features/funnel/services/lead-automation"
-import { evaluateConversationOwner } from "@/features/conversations/services/conversation-assignment"
 import { startCampaignReservation } from "@/features/conversations/services/campaign-reservation"
-import { handleInboundForAgent } from "@/features/sales-agent/services/turn-service"
-import { releaseReturnedConversation } from "@/features/sales-agent/services/session-service"
-import { assignCampaignLeadsOfReply } from "@/features/campaigns/services/campaign-lead-owner"
-import { isReturnedAwaitingClient } from "@/features/sales-agent/utils/rules"
-import { recordCampaignReply } from "@/features/campaigns/dispatch/reply-attribution"
+import { attributeInboundReply, PENDING_ROUTING_STAGES, resumeInboundRouting, routeAndSettle } from "./inbound-routing"
 import { applyOptOut, optOutOrigin, priceContextFor } from "../services/opt-out-service"
 import { credentialsOf } from "../numbers/credentials"
 import { markMessageRead } from "../meta/read-receipt"
@@ -116,83 +111,17 @@ export interface InboundSender {
     displayName: string | null
 }
 
-const RELEASE_ATTEMPTS = 3
-
-/**
- * Encaminhamento da mensagem recebida (agente ou regra da carteira). Conversa com o agente esperando o cliente (devolvida
- * ou entregue pela campanha, ZC-90) que ele não assumiu — descadastro ou falha ao abrir o atendimento —: a marca sai
- * antes da regra da carteira (condicional: só a espera sem atendimento aberto), senão a regra a deixaria sem destino.
- * Devolve `false` quando a conversa pode ter ficado sem destino (a marca não saiu ou a regra falhou): a mensagem fica com
- * o encaminhamento pendente e a reentrega o retoma. Repetir é seguro: cada passo é condicional ao estado gravado.
- */
-async function routeInbound(companyId: string, conversation: IConversation, message: IMessage, kind: ReturnType<typeof detectOptOut>): Promise<boolean> {
-    const log = loggerFor({ companyId })
-    const context = { conversationId: String(conversation._id) }
-    let agentFailed = false
-    const agentOutcome = conversation.responsavelId || kind
-        ? "fora"
-        : await handleInboundForAgent(conversation, message).catch((error: unknown) => {
-              log.warn({ err: error, ...context }, "[whatsapp] Falha ao encaminhar ao Agente Atendente")
-              agentFailed = true
-              return "fora" as const
-          })
-    if (!conversation.responsavelId && ((kind && isReturnedAwaitingClient(conversation.agente)) || agentFailed)) {
-        let released = false
-        for (let attempt = 1; attempt <= RELEASE_ATTEMPTS && !released; attempt++) {
-            released = await releaseReturnedConversation(companyId, conversation._id, kind ? "opt_out" : "falha").then(
-                () => true,
-                (error: unknown) => (log.warn({ err: error, ...context, attempt }, "[whatsapp] Falha ao tirar a conversa da espera do agente"), false),
-            )
-        }
-        if (!released) return false
-    }
-    // `ignorada` (ZC-69, remetente automático): a conversa fica como estava, sem vendedor nem Bolsão.
-    if (!conversation.responsavelId && agentOutcome === "fora") {
-        try {
-            await evaluateConversationOwner(conversation._id, { origem: "inbound" })
-        } catch (error) {
-            log.warn({ err: error, ...context }, "[whatsapp] Falha ao aplicar a regra da carteira")
-            return false
-        }
-        // Resposta a uma campanha "Agente Atendente" que caiu na carteira (ZC-90): o lead da campanha vai a quem recebeu.
-        await assignCampaignLeadsOfReply(companyId, conversation._id, message._id).catch((error: unknown) => log.warn({ err: error, ...context }, "[whatsapp] Falha ao atribuir o lead da campanha"))
-    }
-    return true
-}
-
-/** Encaminha e, com destino garantido, encerra a pendência da mensagem; sem destino, ela fica pendente para a reentrega. */
-async function routeAndSettle(companyId: string, conversation: IConversation, message: IMessage, kind: ReturnType<typeof detectOptOut>): Promise<boolean> {
-    if (!(await routeInbound(companyId, conversation, message, kind))) {
-        loggerFor({ companyId }).error({ conversationId: String(conversation._id), messageId: String(message._id) }, "[whatsapp] Encaminhamento da mensagem pendente: a reentrega retoma")
-        return false
-    }
-    await Message.updateOne({ _id: message._id, companyId }, { $set: { encaminhamentoPendente: false } })
-    return true
-}
-
-/**
- * Reentrega de uma mensagem já gravada cujo encaminhamento não terminou (ZC-90): retoma agente/regra da carteira sem
- * gravar a mensagem nem repetir descadastro, funil ou atribuição à campanha. Devolve `true` quando retomou.
- */
-async function resumePendingRouting(target: InboundTarget, inbound: NormalizedInbound): Promise<boolean> {
-    const companyId = String(target.companyId)
-    const pending = (await Message.findOne({ companyId: target.companyId, canalMessageId: inbound.channelMessageId, encaminhamentoPendente: true }).lean()) as IMessage | null
-    if (!pending) return false
-    const conversation = (await Conversation.findById(pending.conversationId).lean()) as IConversation | null
-    if (!conversation) return false
-    const kind = detectOptOut(inbound.optOutText, { priceContext: await priceContextFor(conversation, conversation.clientId ?? null) })
-    const settled = await routeAndSettle(companyId, conversation, pending, kind)
-    const updated = (await Conversation.findById(conversation._id).lean()) as IConversation | null
-    if (updated) await publishConversationUpdated(updated)
-    loggerFor({ companyId }).info({ conversationId: String(conversation._id), settled }, "[whatsapp] Encaminhamento retomado na reentrega")
-    return true
-}
-
 /** Entrega uma mensagem recebida a UMA empresa (Meta e WhatsApp Web). Idempotente por `(companyId, canalMessageId)`. */
 export async function deliverInbound(target: InboundTarget, sender: InboundSender, inbound: NormalizedInbound): Promise<InboundOutcome> {
     const companyId = String(target.companyId)
     const log = loggerFor({ companyId })
-    if (await Message.exists({ companyId: target.companyId, canalMessageId: inbound.channelMessageId })) return (await resumePendingRouting(target, inbound)) ? "processada" : "duplicada"
+    if (await Message.exists({ companyId: target.companyId, canalMessageId: inbound.channelMessageId })) {
+        // Reentrega de mensagem com o encaminhamento por terminar (ZC-90): retoma da etapa gravada, sem gravar outra.
+        const pending = (await Message.findOne({ companyId: target.companyId, canalMessageId: inbound.channelMessageId, encaminhamento: { $in: [...PENDING_ROUTING_STAGES] } }).lean()) as IMessage | null
+        if (!pending) return "duplicada"
+        await resumeInboundRouting(pending)
+        return "processada"
+    }
     const celular = canonicalizeChannelNumber(onlyDigits(sender.from))
     const route = await routeInboundInCompany({ companyId: target.companyId, celular, displayName: sender.displayName, phoneNumberId: target.channelRef, whatsappNumberId: target.numberId })
     const { conversation, contact } = route
@@ -225,7 +154,7 @@ export async function deliverInbound(target: InboundTarget, sender: InboundSende
                 enviadaEm: inbound.receivedAt,
                 recebidaEm: new Date(),
                 // ZC-90: só vira `false` quando a conversa tiver destino; a reentrega do evento retoma o encaminhamento.
-                encaminhamentoPendente: true,
+                encaminhamento: "atribuir_campanha",
             })
         ).toObject() as IMessage
     } catch (error) {
@@ -267,11 +196,10 @@ export async function deliverInbound(target: InboundTarget, sender: InboundSende
         await onInboundMessage(companyId, contact, inbound.receivedAt)
     }
 
-    await recordCampaignReply({ companyId, contactId: contact._id, quotedMessageId: conteudo.citacao?.canalMessageId ?? null, messageId: message._id, at: inbound.receivedAt }).catch((error: unknown) =>
-        log.warn({ err: error }, "[whatsapp] Falha ao atribuir a resposta à campanha"),
-    )
-
-    await routeAndSettle(companyId, conversation, message, kind)
+    // A resposta é ligada à campanha ANTES do encaminhamento (o agente abre o atendimento com a campanha dela). Se a
+    // atribuição ou o encaminhamento falham, a mensagem fica pendente e a rotina `atendimento-encaminhamento-pendente`
+    // (ou a reentrega) retoma da etapa gravada (ZC-90).
+    if (await attributeInboundReply(companyId, conversation, message)) await routeAndSettle(companyId, conversation, message, kind)
 
     const download = conteudo.midia?.status === "pendente" && target.downloadMedia
     const readNow = target.confirmacaoLeitura === "ao_receber"

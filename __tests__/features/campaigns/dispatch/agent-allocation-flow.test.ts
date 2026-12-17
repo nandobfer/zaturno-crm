@@ -22,6 +22,9 @@ const mocks = vi.hoisted(() => ({
   /** Falhas a provocar: consulta da IA ao abrir o atendimento e gravações que tiram a espera do agente. */
   aiFails: 0,
   releaseWriteFails: 0,
+  /** Falha na gravação do resumo da conversa, entre gravar a mensagem e ligá-la à campanha. */
+  summaryWriteFails: 0,
+  ineligible: new Set<string>(),
 }))
 
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
@@ -37,6 +40,7 @@ vi.mock('@/lib/db/models/AgentSession', () => ({ get AgentSession() { return moc
 vi.mock('@/lib/db/models/CampaignRecipient', () => ({ get CampaignRecipient() { return mocks.db.recipients } }))
 vi.mock('@/lib/db/models/Contact', () => ({ get Contact() { return mocks.db.contacts } }))
 vi.mock('@/lib/db/models/Quote', () => ({ get Quote() { return mocks.db.quotes } }))
+vi.mock('@/lib/db/models/Campaign', () => ({ get Campaign() { return mocks.db.campaigns } }))
 vi.mock('@/features/conversations/services/conversation-events', () => ({
   publishToConversation: vi.fn(),
   publishConversationUpdated: vi.fn(),
@@ -77,7 +81,7 @@ vi.mock('@/features/sales-agent/services/agent-messages', () => ({ sendAgentMess
 vi.mock('@/features/ai/server/summary', () => ({ summarizeLine: async () => 'Quer falar com um vendedor' }))
 vi.mock('@/features/users/services/user-display-names', () => ({ userDisplayNames: async (ids: string[]) => new Map(ids.map((id) => [id, 'Carla Souza'])) }))
 vi.mock('@/features/clients/services/purchase-status-service', () => ({ getPurchaseRules: async () => ({}), clientPurchaseStatus: () => ({ status: 'ativo' }) }))
-vi.mock('@/features/conversations/services/seller-eligibility', () => ({ isEligibleSeller: async () => mocks.eligible }))
+vi.mock('@/features/conversations/services/seller-eligibility', () => ({ isEligibleSeller: async (_companyId: string, sellerId: string) => mocks.eligible && !mocks.ineligible.has(String(sellerId)) }))
 vi.mock('@/features/portfolios/services/effective-seller', () => ({ coverageProvisorioFor: async () => null }))
 vi.mock('@/features/funnel/services/lead-access', () => ({ recordLeadEvent: vi.fn(), publishLeadAssigned: vi.fn() }))
 // Como o real: reaproveita o lead em andamento do cliente (de outra campanha, inclusive).
@@ -96,6 +100,7 @@ import { applyUpdate } from '../../../helpers/mongo-memory'
 import { matchesFilter } from '../../../helpers/mongo-filter'
 import { applyRecipientSent } from '@/features/campaigns/dispatch/recipient-sent'
 import { deliverInbound, type InboundTarget } from '@/features/whatsapp/inbound/inbound-service'
+import { runPendingInboundRouting } from '@/features/whatsapp/inbound/inbound-routing'
 import { handoffToSeller } from '@/features/sales-agent/services/handoff-service'
 
 /** Coleção em memória SEM `structuredClone` (preserva os ObjectId que os serviços regravam em filtros). */
@@ -151,7 +156,7 @@ const target: InboundTarget = { companyId: COMPANY, numberId: NUMBER, canal: 'me
 
 beforeEach(() => {
   vi.clearAllMocks()
-  Object.assign(mocks, { agentOn: true, eligible: true, aiFails: 0, releaseWriteFails: 0 })
+  Object.assign(mocks, { agentOn: true, eligible: true, aiFails: 0, releaseWriteFails: 0, summaryWriteFails: 0, ineligible: new Set<string>() })
   const conversations = collection([{ _id: new Types.ObjectId(), companyId: COMPANY, contactId: CONTACT, clientId: CLIENT, filialId: null, whatsappNumberId: NUMBER, responsavelId: null, bolsaoDesde: new Date('2026-12-01T12:00:00Z'), bolsaoMotivo: 'sem_vendedor', agente: null, naoLidas: [] }])
   // Falha transitória da gravação que tira a espera do agente (`releaseReturnedConversation`).
   const findOneAndUpdate = conversations.findOneAndUpdate
@@ -162,6 +167,14 @@ beforeEach(() => {
     }
     return findOneAndUpdate(filter, update)
   }
+  const updateOne = conversations.updateOne
+  conversations.updateOne = async (filter: Doc, update: Doc) => {
+    if (mocks.summaryWriteFails > 0 && (update.$set as Doc | undefined)?.vez === 'nos') {
+      mocks.summaryWriteFails -= 1
+      throw new Error('banco instável')
+    }
+    return updateOne(filter, update)
+  }
   mocks.db = {
     conversations,
     messages: collection(),
@@ -171,11 +184,14 @@ beforeEach(() => {
     recipients: collection(),
     contacts: collection(),
     quotes: collection(),
+    campaigns: collection(),
   }
 })
 
 /** Disparo de uma campanha ao contato (destinatário congelado como no `freezeRecipients`). */
 async function dispatch(campaign: Doc, wamid: string, responsavelId: Types.ObjectId | null = null) {
+  const campaigns = (mocks.db.campaigns as ReturnType<typeof collection>).docs
+  if (!campaigns.some((item) => String(item._id) === String(campaign._id))) campaigns.push(campaign)
   const recipient = await db().recipients.create({ companyId: COMPANY, campaignId: campaign._id, clientId: CLIENT, contactId: CONTACT, responsavelId, leadId: null, status: 'enviado', providerMessageId: wamid, enviadoEm: new Date(), respondeuEm: null })
   await applyRecipientSent({ campaign: campaign as never, recipient: recipient as never, providerMessageId: wamid, texto: 'Olá Ana', sentAt: new Date() })
 }
@@ -206,7 +222,7 @@ describe('campanha "Agente Atendente": disparo → resposta → agente', () => {
     const session = db().sessions.docs[0]!
     expect(String(session.campanhaId)).toBe(String(campaign._id))
     expect(String((conversationDoc().agente as Doc).sessionId)).toBe(String(session._id))
-    expect(db().messages.docs.find((message) => message.direcao === 'entrada')).toMatchObject({ encaminhamentoPendente: false })
+    expect(db().messages.docs.find((message) => message.direcao === 'entrada')).toMatchObject({ encaminhamento: 'feito' })
 
     expect((await handoff()).destino).toBe('vendedor')
     expect(String(conversationDoc().responsavelId)).toBe(String(SELLER))
@@ -252,7 +268,7 @@ describe('campanha "Agente Atendente": disparo → resposta → agente', () => {
     mocks.releaseWriteFails = 3
     expect(await reply('wamid.tpl')).toBe('processada')
     expect(conversationDoc()).toMatchObject({ responsavelId: null, agente: { status: 'atendendo', sessionId: null } })
-    expect(db().messages.docs.find((message) => message.direcao === 'entrada')).toMatchObject({ encaminhamentoPendente: true })
+    expect(db().messages.docs.find((message) => message.direcao === 'entrada')).toMatchObject({ encaminhamento: 'encaminhar' })
 
     // Reentrega do mesmo evento: a mensagem não duplica e o encaminhamento é retomado (o agente atende ou a carteira decide).
     mocks.agentOn = false
@@ -260,9 +276,53 @@ describe('campanha "Agente Atendente": disparo → resposta → agente', () => {
     expect(db().messages.docs.filter((message) => message.direcao === 'entrada')).toHaveLength(1)
     expect(conversationDoc().agente).toBeNull()
     expect(String(conversationDoc().responsavelId)).toBe(String(SELLER))
-    expect(db().messages.docs.find((message) => message.direcao === 'entrada')).toMatchObject({ encaminhamentoPendente: false })
+    expect(db().messages.docs.find((message) => message.direcao === 'entrada')).toMatchObject({ encaminhamento: 'feito' })
     // Já encaminhada: uma nova reentrega é só duplicada.
     expect(await reply('wamid.tpl')).toBe('duplicada')
+  })
+
+  it('F2 (rodada 3): sem reentrega, a rotina retoma a pendência e entrega a conversa à carteira', async () => {
+    await dispatch(agentCampaign(), 'wamid.tpl')
+    mocks.aiFails = 1
+    mocks.releaseWriteFails = 3
+    await reply('wamid.tpl')
+    expect(conversationDoc()).toMatchObject({ responsavelId: null, agente: { status: 'atendendo', sessionId: null } })
+    // Mensagem recente: a entrega em andamento ainda pode terminar sozinha, a rotina não mexe.
+    expect(await runPendingInboundRouting(new Date())).toBe('Mensagens encaminhadas: 0; ainda pendentes: 0')
+    mocks.agentOn = false
+    expect(await runPendingInboundRouting(new Date(Date.now() + 120_000))).toBe('Mensagens encaminhadas: 1; ainda pendentes: 0')
+    expect(conversationDoc().agente).toBeNull()
+    expect(String(conversationDoc().responsavelId)).toBe(String(SELLER))
+    expect(db().messages.docs.find((message) => message.direcao === 'entrada')).toMatchObject({ encaminhamento: 'feito' })
+  })
+
+  it('F9: falha entre gravar a mensagem e ligá-la à campanha; a retomada liga à campanha ANTES de abrir o atendimento', async () => {
+    const campaign = agentCampaign()
+    await dispatch(campaign, 'wamid.tpl')
+    mocks.summaryWriteFails = 1
+    await expect(reply('wamid.tpl')).rejects.toThrow('banco instável')
+    const message = () => db().messages.docs.find((item) => item.direcao === 'entrada')!
+    expect(message()).toMatchObject({ encaminhamento: 'atribuir_campanha' })
+    expect(message().campanhaId ?? null).toBeNull()
+    expect(db().sessions.docs).toHaveLength(0)
+    // Reentrega (ou a rotina, que segue o mesmo caminho): atribui à campanha e só então o agente abre o atendimento.
+    expect(await reply('wamid.tpl')).toBe('processada')
+    expect(String(message().campanhaId)).toBe(String(campaign._id))
+    expect(String(db().sessions.docs[0]!.campanhaId)).toBe(String(campaign._id))
+    expect(message()).toMatchObject({ encaminhamento: 'feito' })
+  })
+
+  it('F10: campanha Manual que reaproveitou um lead sem responsável não o atribui quando a resposta cai na carteira', async () => {
+    db().leads.docs.push({ _id: new Types.ObjectId(), companyId: COMPANY, clientId: CLIENT, etapa: 'lead', responsavelId: null, campanhaOrigemId: null, emAndamento: true })
+    mocks.ineligible.add(String(ROUND_ROBIN))
+    const manual = agentCampaign({ alocacao: { modo: 'manual', vendedores: [ROUND_ROBIN], reservaHoras: 6 } })
+    await dispatch(manual, 'wamid.manual', ROUND_ROBIN)
+    expect(conversationDoc().bolsaoDesde).toBeInstanceOf(Date)
+    expect(String(db().recipients.docs[0]!.leadId)).toBe(String(leadDoc()._id))
+    mocks.agentOn = false
+    await reply('wamid.manual')
+    expect(String(conversationDoc().responsavelId)).toBe(String(SELLER))
+    expect(leadDoc().responsavelId).toBeNull()
   })
 
   it('F3: um envio Manual depois do "Agente Atendente" tira a espera da campanha anterior e reserva ao vendedor do rodízio', async () => {
