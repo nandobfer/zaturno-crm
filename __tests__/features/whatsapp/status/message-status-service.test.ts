@@ -161,7 +161,8 @@ describe('applyStatusEvent', () => {
     const RECIPIENT = 'a00000000000000000000001'
     const SENT_AT = new Date('2026-11-21T09:58:00Z')
     const STARTED_AT = new Date('2026-11-21T09:57:59.500Z')
-    const accepted = (key = `campaign:${CAMPAIGN}:${RECIPIENT}:2`) => ({ idempotencyKey: key, updatedAt: SENT_AT, createdAt: STARTED_AT })
+    const ACCEPTED_AT = new Date('2026-11-21T09:57:59.600Z')
+    const accepted = (key = `campaign:${CAMPAIGN}:${RECIPIENT}:2`) => ({ idempotencyKey: key, updatedAt: SENT_AT, result: { status: 'sent', providerMessageId: 'wamid.OUT', chamadaEm: STARTED_AT, aceitoEm: ACCEPTED_AT } })
     const linkCall = () => mocks.recipientUpdateOne.mock.calls.find(([filter]) => (filter as Record<string, unknown>)._id === RECIPIENT)
 
     beforeEach(() => {
@@ -175,8 +176,8 @@ describe('applyStatusEvent', () => {
       expect(mocks.attemptFind).toHaveBeenCalledWith(expect.objectContaining({ companyId: COMPANY, phoneNumberId: 'P1', state: 'completed', 'result.status': 'sent', 'result.providerMessageId': 'wamid.OUT' }))
       expect(linkCall()).toEqual([
         { companyId: COMPANY, campaignId: CAMPAIGN, _id: RECIPIENT, providerMessageId: null, status: 'pendente', 'envio.seq': 2 },
-        // ZC-90: o início da tentativa (antes da chamada à Meta) vai junto, para a atribuição da resposta sem citação.
-        { $set: { providerMessageId: 'wamid.OUT', enviadoEm: SENT_AT, envioIniciadoEm: STARTED_AT, 'envio.chave': `campaign:${CAMPAIGN}:${RECIPIENT}:2`, 'envio.reservadoAte': null } },
+        // ZC-90: os horários do canal guardados com o resultado da chave vão junto, para a atribuição da resposta sem citação.
+        { $set: { providerMessageId: 'wamid.OUT', enviadoEm: SENT_AT, envioIniciadoEm: STARTED_AT, envioAceitoEm: ACCEPTED_AT, 'envio.chave': `campaign:${CAMPAIGN}:${RECIPIENT}:2`, 'envio.reservadoAte': null } },
       ])
       expect(mocks.recipientUpdate).toHaveBeenCalledTimes(2)
       expect(mocks.complete).toHaveBeenCalledExactlyOnceWith(COMPANY, RECIPIENT, 'wamid.OUT', SENT_AT)

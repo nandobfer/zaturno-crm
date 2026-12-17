@@ -5,15 +5,17 @@ import { publishCompanyEvent } from "@/lib/pusher/channels"
 
 /**
  * Resposta do cliente a uma campanha (regra do orquestrador antigo, `attributeReply`): a mensagem
- * citada que é de um destinatário; senão, o último envio de campanha ao contato nas 72 h ANTES da resposta (`at`, o
- * horário em que ela chegou: na retomada do encaminhamento, um envio posterior a ela não conta — ZC-90).
- * A Meta informa o horário da resposta em segundos inteiros e o envio é gravado em milissegundos: a comparação é por
- * segundo, e envio no MESMO segundo da resposta conta como anterior a ela (`replyWindowEnd`) — mas nunca um envio
- * posterior ao instante em que o CRM recebeu a resposta (`receivedAt`, precisão do servidor), que não pode ser respondido
- * por ela. O horário do envio comparado é o início da tentativa aceita (`envioIniciadoEm`, antes da chamada ao canal):
- * `enviadoEm` só é gravado depois do retorno da Meta e das gravações do envio, e pode ser posterior à resposta.
- * Destinatário anterior ao campo usa `enviadoEm`.
+ * citada que é de um destinatário; senão, o último envio de campanha ao contato nas 72 h ANTES da resposta.
  * Marca `respondeuEm` (uma vez) e liga a mensagem à campanha (`campanhaId`).
+ *
+ * Sem citação (ZC-90), "antes da resposta" é decidido por `pickRepliedSend`:
+ * - limite: o fim do segundo da resposta (`at`, a Meta informa segundos inteiros), mas nunca depois da chegada dela ao
+ *   CRM (`receivedAt`, relógio do servidor);
+ * - horários do envio: os do canal guardados com o resultado idempotente — aceite (`envioAceitoEm`) e chamada
+ *   (`envioIniciadoEm`); destinatário anterior aos campos usa `enviadoEm` nos dois (um só horário efetivo para filtrar e
+ *   ordenar);
+ * - vence o envio mais recente ACEITO até o limite; só sem nenhum, o mais recente cuja chamada começou até o limite e foi
+ *   aceita depois (atravessou a chegada da resposta). Envio chamado depois do limite nunca conta.
  */
 export const REPLY_ATTRIBUTION_HOURS = 72
 
@@ -26,20 +28,45 @@ export const replyWindowLast = (at: Date, receivedAt: Date | null): Date => {
     return new Date(receivedAt ? Math.min(endOfSecond, receivedAt.getTime()) : endOfSecond)
 }
 
+export interface SendTimes {
+    enviadoEm?: Date | null
+    envioIniciadoEm?: Date | null
+    envioAceitoEm?: Date | null
+}
+
+const time = (value: Date | null | undefined) => (value ? new Date(value).getTime() : null)
+
+/** Horários efetivos do envio: aceite e chamada do canal; sem eles (legado), `enviadoEm` nos dois. */
+export function effectiveSendTimes(send: SendTimes): { aceito: number | null; chamada: number | null } {
+    const aceito = time(send.envioAceitoEm) ?? time(send.enviadoEm)
+    return { aceito, chamada: time(send.envioIniciadoEm) ?? aceito }
+}
+
+/** Envio que a resposta respondeu (regra no comentário do módulo), entre os da janela de 72 h. */
+export function pickRepliedSend<T extends SendTimes>(sends: readonly T[], since: Date, last: Date): T | null {
+    const lower = since.getTime()
+    const upper = last.getTime()
+    const rows = sends
+        .map((send) => ({ send, ...effectiveSendTimes(send) }))
+        .filter((row) => row.chamada !== null && row.chamada <= upper && (row.aceito ?? row.chamada) >= lower)
+    const latest = (list: typeof rows, by: "aceito" | "chamada") => list.reduce<(typeof rows)[number] | null>((best, row) => (!best || (row[by] ?? 0) > (best[by] ?? 0) ? row : best), null)
+    const accepted = rows.filter((row) => row.aceito !== null && row.aceito <= upper)
+    return (accepted.length ? latest(accepted, "aceito") : latest(rows, "chamada"))?.send ?? null
+}
+
 export async function recordCampaignReply(input: { companyId: string; contactId: Types.ObjectId; quotedMessageId: string | null; messageId: Types.ObjectId; at: Date; receivedAt?: Date | null }): Promise<boolean> {
     const companyId = new Types.ObjectId(input.companyId)
     let recipient = input.quotedMessageId ? await CampaignRecipient.findOne({ companyId, providerMessageId: input.quotedMessageId }).lean() : null
     if (!recipient) {
         const since = new Date(input.at.getTime() - REPLY_ATTRIBUTION_HOURS * 3_600_000)
-        const window = { $gte: since, $lte: replyWindowLast(input.at, input.receivedAt ?? null) }
-        recipient = await CampaignRecipient.findOne({
+        // Candidatos do contato na janela (por qualquer dos horários); a escolha é pelo horário efetivo, em `pickRepliedSend`.
+        const candidates = await CampaignRecipient.find({
             companyId,
             contactId: input.contactId,
             status: { $in: ["enviado", "entregue", "lida"] },
-            $or: [{ envioIniciadoEm: window }, { envioIniciadoEm: null, enviadoEm: window }],
-        })
-            .sort({ envioIniciadoEm: -1, enviadoEm: -1 })
-            .lean()
+            $or: [{ enviadoEm: { $gte: since } }, { envioIniciadoEm: { $gte: since } }, { envioAceitoEm: { $gte: since } }],
+        }).lean()
+        recipient = pickRepliedSend(candidates, since, replyWindowLast(input.at, input.receivedAt ?? null))
     }
     if (!recipient) return false
     await Message.updateOne({ _id: input.messageId, companyId }, { $set: { campanhaId: recipient.campaignId } })

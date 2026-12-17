@@ -182,15 +182,18 @@ e do funil:
   ao cliente) antes de avançar; a resposta é ligada à campanha ANTES de ir ao agente (o atendimento abre com a campanha
   dela; sem citação, só conta envio até o fim do segundo da resposta — a Meta informa o horário em segundos inteiros, e
   envio no mesmo segundo conta como anterior —, nunca depois de o CRM recebê-la: `Message.recebidaEm` é a chegada no
-  webhook, capturada na rota e preservada na retomada; do envio vale o início da tentativa aceita,
-  `CampaignRecipient.envioIniciadoEm`, anterior à chamada ao canal, porque `enviadoEm` só é gravado depois do retorno);
+  webhook, capturada na rota e preservada na retomada; do envio valem os horários do canal guardados com o resultado
+  idempotente do `sendOutbound` — `chamadaEm` (imediatamente antes da chamada) e `aceitoEm` (logo depois do aceite),
+  devolvidos com os valores originais quando a mesma chave é reusada e gravados em `CampaignRecipient.envioIniciadoEm`/
+  `envioAceitoEm`; vence o envio mais recente aceito até o limite e, só sem nenhum, o chamado antes e aceito depois;
+  envio legado usa `enviadoEm` nos dois, no mesmo critério de filtro e ordem — `pickRepliedSend`);
   se uma etapa falha, as seguintes não rodam. A confirmação de descadastro é ligada à mensagem de entrada (chave
   `optout-confirm:<id>` no registro de saída e no `sendOutbound`): a retomada reaproveita a saída e não reenvia a já
   aceita (enviada, entregue ou lida — o status do webhook nunca é rebaixado); o resumo da conversa só muda se a
   confirmação ainda for a última mensagem — nada posterior no resumo e nenhuma entrada do cliente que chegou ao CRM
   depois dela (`Conversation.ultimaEntradaEm`, em milissegundos) —, e `ultimoOutboundEm` nunca volta no tempo. O que parou no
   meio é retomado da etapa gravada pela rotina `atendimento-encaminhamento-pendente` (a cada minuto, só mensagens com
-  mais de 1 min) ou pela reentrega do evento, sem depender do provedor reenviar e sem gravar outra mensagem. Um executor
+  mais de 1 min, um lote de cada empresa por vez, começando depois da última empresa atendida no ciclo anterior) ou pela reentrega do evento, sem depender do provedor reenviar e sem gravar outra mensagem. Um executor
   por vez: a reserva `Message.encaminhamentoReserva` (2 min) é tomada de forma atômica antes de qualquer efeito, cada
   avanço de etapa exige a reserva vigente e a falha solta a reserva. A abertura do atendimento é idempotente pela
   mensagem de entrada (`AgentSession.aberturaMensagemId`, índice único por empresa, criado e conferido no banco pela

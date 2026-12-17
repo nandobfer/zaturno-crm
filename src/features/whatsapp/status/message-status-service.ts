@@ -53,13 +53,13 @@ async function linkAcceptedRecipient(companyId: Types.ObjectId, event: StatusEve
     const attempt = await WhatsAppSendAttempt.findOne({
         companyId, phoneNumberId: event.phoneNumberId, state: "completed", "result.status": "sent", "result.providerMessageId": event.id,
         idempotencyKey: /^campaign:/,
-    }).select({ idempotencyKey: 1, updatedAt: 1, createdAt: 1 }).lean()
+    }).select({ idempotencyKey: 1, updatedAt: 1, result: 1 }).lean()
     const key = attempt && /^campaign:([0-9a-f]{24}):([0-9a-f]{24}):(\d+)$/.exec(attempt.idempotencyKey)
     if (!attempt || !key) return null
     const [, campaignId, recipientId, seq] = key
     const linked = await CampaignRecipient.updateOne(
         { companyId, campaignId, _id: recipientId, providerMessageId: null, status: "pendente", "envio.seq": Number(seq) },
-        { $set: { providerMessageId: event.id, enviadoEm: attempt.updatedAt, envioIniciadoEm: attempt.createdAt ?? null, "envio.chave": attempt.idempotencyKey, "envio.reservadoAte": null } },
+        { $set: { providerMessageId: event.id, enviadoEm: attempt.updatedAt, envioIniciadoEm: attempt.result?.chamadaEm ?? null, envioAceitoEm: attempt.result?.aceitoEm ?? null, "envio.chave": attempt.idempotencyKey, "envio.reservadoAte": null } },
     )
     return linked.modifiedCount ? { recipientId: recipientId!, sentAt: attempt.updatedAt } : null
 }

@@ -22,10 +22,13 @@ const campaignRecipientSchema = new Schema(
         providerMessageId: { type: String, default: null },
         enviadoEm: { type: Date, default: null },
         /**
-         * ZC-90: início da tentativa que o canal aceitou (antes da chamada à Meta). `enviadoEm` só é gravado depois do retorno e
-         * das gravações do envio; a atribuição da resposta sem citação compara a chegada dela com este horário.
+         * ZC-90: horários do canal na tentativa aceita, guardados com o resultado idempotente (`whatsapp_send_attempts`) e
+         * preservados nas retomadas: imediatamente antes da chamada (`envioIniciadoEm`) e logo depois do aceite
+         * (`envioAceitoEm`), antes das gravações seguintes. `enviadoEm` só é gravado depois delas. A atribuição da resposta
+         * sem citação compara a chegada dela com estes horários.
          */
         envioIniciadoEm: { type: Date, default: null },
+        envioAceitoEm: { type: Date, default: null },
         falha: { type: Schema.Types.Mixed, default: null },
         respondeuEm: { type: Date, default: null },
         leadId: { type: Schema.Types.ObjectId, ref: "Lead", default: null },

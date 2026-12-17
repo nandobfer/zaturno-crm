@@ -229,26 +229,43 @@ export async function resumeInboundRouting(message: RoutingMessage, now: Date = 
     }
 }
 
+/** Ponto de retomada entre os ciclos da rotina (processo único do agendador): a última empresa atendida. */
+let companyCursor: string | null = null
+
+/** Testes: volta o ponto de retomada ao início. */
+export function resetPendingRoutingCursor() {
+    companyCursor = null
+}
+
 /**
- * Rotina `atendimento-encaminhamento-pendente` (a cada minuto): retoma, empresa por empresa (ativas), as mensagens
- * recebidas há mais de um minuto com o encaminhamento por terminar (falha transitória do banco, da IA, do descadastro ou
- * da atribuição à campanha). Mensagem com a reserva vigente de outro executor fica para a próxima rodada.
+ * Rotina `atendimento-encaminhamento-pendente` (a cada minuto): retoma as mensagens recebidas há mais de um minuto com o
+ * encaminhamento por terminar (falha transitória do banco, da IA, do descadastro ou da atribuição à campanha), das
+ * empresas ativas. Justa entre empresas: um lote de cada por vez (rodízio), começando depois da última empresa atendida
+ * no ciclo anterior — uma empresa com muitas pendências não impede as outras. Mensagem com a reserva vigente de outro
+ * executor fica para a próxima rodada.
  */
 export async function runPendingInboundRouting(now: Date = new Date()): Promise<string> {
     await dbConnect()
     const deadline = Date.now() + TIME_BUDGET_MS
     const before = new Date(now.getTime() - PENDING_ROUTING_MIN_AGE_MS)
-    const companies = (await Company.find({ ativa: true }).select({ _id: 1 }).lean()) as Array<{ _id: Types.ObjectId }>
+    const companies = ((await Company.find({ ativa: true }).select({ _id: 1 }).lean()) as Array<{ _id: Types.ObjectId }>).sort((a, b) => String(a._id).localeCompare(String(b._id)))
+    const start = companyCursor ? companies.findIndex((company) => String(company._id) > companyCursor!) : 0
+    const turn = start > 0 ? [...companies.slice(start), ...companies.slice(0, start)] : companies
+    const skipped = new Map<string, Types.ObjectId[]>()
+    let active = turn
     let settled = 0
     let pending = 0
-    for (const company of companies) {
-        const skipped: Types.ObjectId[] = []
-        while (Date.now() < deadline) {
-            const rows = (await Message.find({ companyId: company._id, encaminhamento: { $in: [...PENDING_ROUTING_STAGES] }, recebidaEm: { $lte: before }, direcao: "entrada", _id: { $nin: skipped } })
+    while (active.length && Date.now() < deadline) {
+        const next: typeof active = []
+        for (const company of active) {
+            if (Date.now() >= deadline) break
+            const id = String(company._id)
+            const ignored = skipped.get(id) ?? []
+            const rows = (await Message.find({ companyId: company._id, encaminhamento: { $in: [...PENDING_ROUTING_STAGES] }, recebidaEm: { $lte: before }, direcao: "entrada", _id: { $nin: ignored } })
                 .sort({ recebidaEm: 1 })
                 .limit(BATCH)
                 .lean()) as IMessage[]
-            if (!rows.length) break
+            companyCursor = id
             for (const row of rows) {
                 const ok = await resumeInboundRouting(row, now).catch((error: unknown) => {
                     loggerFor({ companyId: String(row.companyId) }).error({ err: error, messageId: String(row._id) }, "[whatsapp] Falha ao retomar o encaminhamento da mensagem")
@@ -257,11 +274,13 @@ export async function runPendingInboundRouting(now: Date = new Date()): Promise<
                 if (ok) settled += 1
                 else {
                     pending += 1
-                    skipped.push(row._id)
+                    ignored.push(row._id)
                 }
             }
-            if (rows.length < BATCH) break
+            skipped.set(id, ignored)
+            if (rows.length === BATCH) next.push(company)
         }
+        active = next
     }
     return `Mensagens encaminhadas: ${settled}; ainda pendentes: ${pending}`
 }

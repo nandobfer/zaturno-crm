@@ -29,7 +29,18 @@ export function isOpeningIndex(index: IndexInfo): boolean {
     )
 }
 
-const listIndexes = async () => (await AgentSession.collection.listIndexes().toArray()) as IndexInfo[]
+/** Código do Mongo para coleção inexistente (banco novo, sem `agent_sessions` ainda). */
+const NAMESPACE_NOT_FOUND = 26
+
+/** Índices da coleção; coleção inexistente = nenhum (o `createIndex` cria a coleção junto). */
+const listIndexes = async (): Promise<IndexInfo[]> => {
+    try {
+        return (await AgentSession.collection.listIndexes().toArray()) as IndexInfo[]
+    } catch (error) {
+        if ((error as { code?: number }).code === NAMESPACE_NOT_FOUND) return []
+        throw error
+    }
+}
 
 export const agentSessionOpeningIndexMigration: Migration = {
     name: "agent-session-opening-index",

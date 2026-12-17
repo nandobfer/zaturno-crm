@@ -20,6 +20,12 @@ export interface ISendAttemptResult {
     errorMessage?: string
     retryable?: boolean
     metaCode?: number | null
+    /**
+     * ZC-90: horários do envio aceito, guardados com o resultado (a mesma chave devolve os originais): imediatamente antes
+     * da chamada ao canal e logo depois do aceite, antes das gravações seguintes.
+     */
+    chamadaEm?: Date | null
+    aceitoEm?: Date | null
 }
 
 export interface IWhatsAppSendAttempt {
