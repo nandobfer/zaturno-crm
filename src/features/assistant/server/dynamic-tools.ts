@@ -138,6 +138,12 @@ export const SEARCH_OUTPUT_HARD_LIMIT = ASSISTANT_TOOL_OUTPUT_MAX - 1_000
 
 const SCHEMA_IN_PARTS = "esquema grande demais para vir junto: chame ferramentas_buscar com { nome } (e depois { nome, parte }) para ler o esquema por partes."
 const OVER_BUDGET = "Mais ferramentas casaram, mas ficaram de fora pelo tamanho dos esquemas: refine a consulta, informe o domínio ou busque pelo nome."
+/**
+ * Máximo de partes que a leitura de um esquema anuncia: o MESMO teto do `parte` aceito pela busca, para nunca orientar
+ * a ler uma parte que o próprio contrato recusa. Esquema que precisaria de mais partes não é anunciado.
+ */
+export const SCHEMA_MAX_PARTS = 100
+const SCHEMA_UNREADABLE = "O esquema desta ferramenta é grande demais para ser lido aqui; não dá para usá-la por este caminho."
 const NOTHING_FOUND = "Nada encontrado com esses termos. Tente outras palavras ou outro domínio."
 
 /**
@@ -273,6 +279,7 @@ export function createAssistantDynamicTurn(input: AssistantDynamicTurnInput): As
         if (whole.encontradas[0]?.esquema) return whole
         const parts = schemaParts(esquema)
         if (parts.length === 0) return { encontradas: [], aviso: "O esquema desta ferramenta não pôde ser lido agora." }
+        if (parts.length > SCHEMA_MAX_PARTS) return { encontradas: [], aviso: SCHEMA_UNREADABLE }
         const index = Math.min(Math.max(part, 1), parts.length)
         const inText = "trecho" in parts[0]!
         const how = inText ? "junte os trechos de todas as partes, na ordem, para ter o JSON do esquema" : "os obrigatórios de cada parte estão em required"
@@ -290,7 +297,7 @@ export function createAssistantDynamicTurn(input: AssistantDynamicTurnInput): As
                 consulta: z.string().trim().min(2).max(200).optional().describe("O que a pessoa pediu, em poucas palavras (ex.: \"criar tarefa\", \"campanhas agendadas\")"),
                 dominio: z.string().trim().min(2).max(80).optional().describe("Domínio do catálogo para restringir a busca (opcional)"),
                 nome: z.string().trim().min(1).max(200).optional().describe("Nome exato de uma ferramenta, para ler o esquema dela (inteiro ou por partes)"),
-                parte: z.number().int().min(1).max(100).optional().describe("Parte do esquema a ler, quando a busca pelo nome avisar que ele vem em partes"),
+                parte: z.number().int().min(1).max(SCHEMA_MAX_PARTS).optional().describe("Parte do esquema a ler, quando a busca pelo nome avisar que ele vem em partes"),
             }),
             async (args) => {
                 buscas++
@@ -302,7 +309,10 @@ export function createAssistantDynamicTurn(input: AssistantDynamicTurnInput): As
                     .filter((item) => item.esquema)
                     .slice(0, ASSISTANT_DYNAMIC_SEARCH_LIMIT)
                     .map(({ hit, esquema }) => ({ nome: hit.name, titulo: hit.title, resumo: hit.summary, risco: hit.risk, esquema }))
-                return json(budgetedSearchResult(found))
+                const result = budgetedSearchResult(found)
+                // Só anuncia "ler por partes" quando cabe no máximo de partes aceito pelo `parte`.
+                const encontradas = result.encontradas.map((hit) => (hit.esquema === null && hit.aviso === SCHEMA_IN_PARTS && schemaParts(schemaOf(pool.get(hit.nome)!)!).length > SCHEMA_MAX_PARTS ? { ...hit, aviso: SCHEMA_UNREADABLE } : hit))
+                return json({ ...result, encontradas })
             },
         ),
         ownTool(

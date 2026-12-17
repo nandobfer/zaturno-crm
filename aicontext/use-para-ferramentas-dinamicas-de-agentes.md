@@ -145,7 +145,9 @@ ficaram de fora…"). Um esquema que nem sozinho cabe no teto (MCP externo com e
 ordem e o `required` de cada parte; sem propriedades fixas (só `additionalProperties`) ou se uma propriedade sozinha não
 cabe numa parte, o esquema inteiro vai em trechos
 `{ trecho }` do texto JSON que, juntos na ordem, reconstituem o esquema). O tamanho serializado de cada resposta é
-conferido antes de devolver: nada passa do teto e é truncado. Nome inexistente ou proibido devolve o mesmo "Nada encontrado".
+conferido antes de devolver: nada passa do teto e é truncado. O total de partes anunciado nunca passa de `SCHEMA_MAX_PARTS` (100), o mesmo
+máximo aceito por `parte`: esquema que precisaria de mais partes não é anunciado — a busca e a leitura pelo nome avisam
+que ele é grande demais para ser lido por este caminho. Nome inexistente ou proibido devolve o mesmo "Nada encontrado".
 
 ### `ferramenta_executar`
 

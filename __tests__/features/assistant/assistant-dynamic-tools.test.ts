@@ -29,7 +29,8 @@ import { toolJsonSchema } from '@/features/mcp/tool-json-schema'
 import { MCP_TOOLS } from '@/features/mcp/tools'
 import { appModelInput, appToolsFor, mcpToolsFor, memoryToolsFor, type TurnIdentity, type TurnTool } from '@/features/assistant/server/turn-tools'
 import { screenToolsFor } from '@/features/assistant/server/screen-tools'
-import { budgetedSearchResult, createAssistantDynamicTurn, screenDomainOf, turnToolSchema } from '@/features/assistant/server/dynamic-tools'
+import type { z } from 'zod'
+import { budgetedSearchResult, createAssistantDynamicTurn, SCHEMA_MAX_PARTS, screenDomainOf, turnToolSchema } from '@/features/assistant/server/dynamic-tools'
 
 const identity: TurnIdentity = { userId: '999999999999999999999999', authId: 'auth-1', sessionId: 'abcabcabcabcabcabcabcabc', displayName: 'Agente', companySlug: null, companyId: null }
 const policy = { disabledTools: [] as string[], confirmationOverrides: {} as Record<string, boolean> }
@@ -358,6 +359,32 @@ describe('MCP externo sob demanda', () => {
       text += ((JSON.parse(result.text) as Found).encontradas[0]!.esquema as { trecho: string }).trecho
     }
     expect(JSON.parse(text)).toEqual(original)
+  })
+
+  it('F11: o total de partes anunciado nunca passa do máximo aceito pelo contrato de `parte`; a parte 101 é recusada pelo contrato', async () => {
+    const search = (turn: ReturnType<typeof createAssistantDynamicTurn>) => turn.metaTools.find((item) => item.name === 'ferramentas_buscar')!
+    const huge = server(['vendedor'])
+    // ~2,5 milhões de caracteres em additionalProperties: precisaria de mais de 100 partes.
+    const opcoes = Array.from({ length: 50_000 }, (_, index) => `valor ${index} ${'longo '.repeat(6)}`)
+    huge.tools = [{ name: 'enorme', title: 'Enorme', description: 'Grava atributos enormes do ERP.', inputSchema: { type: 'object', additionalProperties: { type: 'string', enum: opcoes } }, annotations: { readOnlyHint: true } }]
+    huge.toolsSyncedAt = new Date('2026-12-21')
+    mocks.servers = [huge]
+    const mcp = await mcpToolsFor(['vendedor'], identity, { eager: false })
+    expect(JSON.stringify(turnToolSchema(mcp.tools[0]!)).length).toBeGreaterThan(2_400_000)
+    const turn = createAssistantDynamicTurn({ tools: mcp.tools, servers: mcp.servers, settings: policy })
+    const tool = search(turn)
+    // Contrato: `parte` vai de 1 a SCHEMA_MAX_PARTS (100).
+    expect(SCHEMA_MAX_PARTS).toBe(100)
+    expect((tool.modelInput as z.ZodType).safeParse({ nome: 'mcp_erp_enorme', parte: 101 }).success).toBe(false)
+    expect((tool.modelInput as z.ZodType).safeParse({ nome: 'mcp_erp_enorme', parte: 100 }).success).toBe(true)
+    expect((turnToolSchema(tool) as { properties: { parte: { maximum: number } } }).properties.parte.maximum).toBe(SCHEMA_MAX_PARTS)
+    // A leitura pelo nome não anuncia mais partes do que o contrato aceita: avisa que não dá para ler.
+    const byName = JSON.parse((await tool.run({ nome: 'mcp_erp_enorme' })).text) as Found & { aviso: string }
+    expect(byName.encontradas).toEqual([])
+    expect(byName.aviso).toContain('grande demais para ser lido')
+    // A busca também não orienta a ler por partes.
+    const listed = (JSON.parse((await tool.run({ consulta: 'atributos enormes do ERP', dominio: 'mcp:erp' })).text) as Found).encontradas.find((hit) => hit.nome === 'mcp_erp_enorme')!
+    expect(listed).toMatchObject({ esquema: null, aviso: expect.stringContaining('grande demais para ser lido') })
   })
 
   it('F8: um resultado sozinho acima do orçamento da lista, mas dentro do teto real, vem inteiro', () => {
