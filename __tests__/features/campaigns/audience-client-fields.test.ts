@@ -2,34 +2,32 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   clients: [] as Array<Record<string, unknown>>,
-  /** Valores de `campos` por cliente: o mock do `Client.find` aplica a condição `campos.{chave} $in`. */
+  /** Valores de `campos` por cliente: o mock do `Client.find` aplica a condição `campos.{chave} $exists` e devolve o valor. */
   campos: {} as Record<string, Record<string, string | string[]>>,
   clientFind: vi.fn(),
   definitions: [] as Array<Record<string, unknown>>,
   /** Segmentos gravados nos públicos prontos (opções já gravadas de campo que deixou de ser elegível). */
   presets: [] as Array<Record<string, unknown>>,
-  distinct: vi.fn(),
+  /** Gravação concorrente: roda no momento da leitura dos clientes do campo (antes de devolver os registros). */
+  onFieldRead: null as null | (() => void),
 }))
 const chain = (value: () => unknown) => {
   const query = { select: () => query, sort: () => query, lean: () => Promise.resolve(value()) }
   return query
 }
-/** `distinct("campos.{chave}")` do Mongo: os valores gravados, com as listas múltiplas abertas. */
-const distinctOf = (path: string) => [...new Set(mocks.clients.flatMap((client) => [mocks.campos[String(client._id)]?.[path.slice('campos.'.length)] ?? []].flat()))]
-/** `{ "campos.categoria": { $in: [...] } }` → clientes com alguma das opções. */
-const matchFields = (filter: Record<string, unknown>) =>
-  mocks.clients.filter((client) =>
-    Object.entries(filter).every(([path, condition]) => {
-      if (!path.startsWith('campos.')) return true
-      const value = mocks.campos[String(client._id)]?.[path.slice('campos.'.length)]
-      // Igualdade exata, como o `$in` do Mongo sem collation.
-      const wanted = (condition as { $in: string[] }).$in
-      return Array.isArray(value) ? value.some((item) => wanted.includes(item)) : value !== undefined && wanted.includes(value)
-    }),
-  )
+/** `{ "campos.categoria": { $exists: true } }` → os clientes com o campo preenchido, com o valor (`select`). */
+const fieldRows = (filter: Record<string, unknown>) => {
+  const path = Object.keys(filter).find((key) => key.startsWith('campos.'))
+  if (!path) return mocks.clients
+  mocks.onFieldRead?.()
+  const chave = path.slice('campos.'.length)
+  return mocks.clients
+    .filter((client) => mocks.campos[String(client._id)]?.[chave] !== undefined)
+    .map((client) => ({ _id: client._id, campos: { [chave]: mocks.campos[String(client._id)]![chave] } }))
+}
 
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
-vi.mock('@/lib/db/models/Client', () => ({ Client: { find: mocks.clientFind, distinct: mocks.distinct } }))
+vi.mock('@/lib/db/models/Client', () => ({ Client: { find: mocks.clientFind } }))
 vi.mock('@/lib/db/models/CustomField', () => ({ CustomField: { find: () => chain(() => mocks.definitions) } }))
 vi.mock('@/lib/db/models/AudiencePreset', () => ({ AudiencePreset: { find: () => chain(() => mocks.presets) } }))
 vi.mock('@/features/custom-fields/services/custom-field-service', () => ({ getActiveCustomFields: async () => [] }))
@@ -89,8 +87,8 @@ beforeEach(() => {
     { _id: 'd', filialId: IDS.branch1, cidade: 'Cascavel', uf: 'PR' },
   ]
   mocks.campos = { a: { categoria: 'Varejo', porte: ['Grande'] }, b: { categoria: 'Varejo' }, c: { categoria: 'Atacado', porte: ['Pequeno', 'Grande'] } }
-  mocks.clientFind.mockImplementation((filter: Record<string, unknown>) => chain(() => matchFields(filter)))
-  mocks.distinct.mockImplementation(async (path: string) => distinctOf(path))
+  mocks.clientFind.mockImplementation((filter: Record<string, unknown>) => chain(() => fieldRows(filter)))
+  mocks.onFieldRead = null
   mocks.definitions = [
     { chave: 'categoria', rotulo: 'Categoria', tipo: 'lista', opcoes: ['Varejo', 'Atacado', 'Indústria'], permissao: null, usos: { filtro: true } },
     { chave: 'porte', rotulo: 'Porte', tipo: 'lista_multipla', opcoes: ['Pequeno', 'Grande'], permissao: null, usos: { filtro: true } },
@@ -131,11 +129,11 @@ describe('filtro "Dados do cliente" calculado pelo serviço', () => {
     expect(fieldQueries()).toHaveLength(0)
   })
 
-  it('consulta campos.{chave} $in da empresa: lista vale qualquer opção e lista múltipla basta uma', async () => {
+  it('uma leitura por campo, na empresa: lista vale qualquer opção e lista múltipla basta uma', async () => {
     const result = await computeAudience(companyCtx(['admin']), segment({ camposCliente: [categoria('Varejo', 'Atacado'), { chave: 'porte', valores: ['Grande'] }] }))
     expect(result.incluidos.map((item) => item.id).sort()).toEqual(['a', 'c'])
     expect(fieldQueries()).toHaveLength(2)
-    expect(fieldQueries()[0]![0]).toEqual({ companyId: IDS.companyA, 'campos.categoria': { $in: ['Varejo', 'Atacado'] } })
+    expect(fieldQueries()[0]![0]).toEqual({ companyId: IDS.companyA, 'campos.categoria': { $exists: true } })
   })
 
   it('gravado pelo modelo da campanha e relido (base da aprovação): só a categoria escolhida entra', async () => {
@@ -156,8 +154,17 @@ describe('filtro "Dados do cliente" calculado pelo serviço', () => {
     const [fromPreview, fromApproval] = [await computeAudience(companyCtx(['admin']), preview), await computeAudience(companyCtx(['admin']), stored)]
     expect(fromPreview.incluidos.map((item) => item.id).sort()).toEqual(['a', 'c'])
     expect(fromApproval.incluidos.map((item) => item.id).sort()).toEqual(['a', 'c'])
-    // A consulta é exata com as grafias gravadas equivalentes (sem collation).
-    expect(mocks.clientFind).toHaveBeenCalledWith({ companyId: IDS.companyA, 'campos.categoria': { $in: ['Industria', 'Indústria'] } })
+  })
+
+  it('cliente salvo com a grafia atual durante a aprovação entra: a correspondência é decidida sobre a mesma leitura', async () => {
+    mocks.campos = { a: { categoria: 'Indústria' }, b: { categoria: 'Varejo' } }
+    mocks.definitions = [{ chave: 'categoria', rotulo: 'Categoria', tipo: 'lista', opcoes: ['Varejo', 'Industria'], permissao: null, usos: { filtro: true } }]
+    // Na hora da leitura, alguém salva o cliente c com a grafia atual da definição.
+    mocks.onFieldRead = () => {
+      mocks.campos.c = { categoria: 'Industria' }
+    }
+    const result = await computeAudience(companyCtx(['admin']), { filiais: 'todas', filtros: { camposCliente: [categoria('Indústria')] } })
+    expect(result.incluidos.map((item) => item.id).sort()).toEqual(['a', 'c'])
   })
 
   it('opções que a definição mantém distintas (Straße e Strasse) não se misturam', async () => {
