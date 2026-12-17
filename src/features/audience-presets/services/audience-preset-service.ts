@@ -9,7 +9,7 @@ import { createAuditContext } from "@/lib/db/plugins/audit.plugin"
 import { loggerFor } from "@/lib/logger"
 import { companyBranchChannel, publishCompanyEvent } from "@/lib/pusher/channels"
 import { presetFiltersSchema, type PresetFiltersInput, type SegmentInput } from "@/features/campaigns/schemas"
-import { evaluatePrepared, prepareAudience, revenueStatus } from "@/features/campaigns/services/audience-service"
+import { evaluatePrepared, prepareAudience, revenueStatus, withClientFieldMatches } from "@/features/campaigns/services/audience-service"
 import { normalizeSegmentClientFields } from "@/features/campaigns/services/segment-client-fields"
 import { todayBrasilia, withResolvedDates } from "@/features/campaigns/utils/purchase-period"
 import { getPurchaseRules, usesRiskBand } from "@/features/clients/services/purchase-status-service"
@@ -209,12 +209,15 @@ export async function readyAudiences(ctx: CompanyContext, input: ReadyAudiencesI
         cotacaoEnviada,
     }
     const today = todayBrasilia()
-    const result: ReadyAudienceDto[] = []
-    for (const item of active) {
+    const cards = active.flatMap((item) => {
         const stored = filtersOf(item.filtros)
-        if (!Object.keys(stored).length || !presetAvailable(stored, availability)) continue
-        const filtros = resolvePresetFilters(stored, today)
-        const audience = await evaluatePrepared(ctx, prepared, { filiais: input.filiais, lista: input.lista ?? null, filtros }, input.campanha)
+        return Object.keys(stored).length && presetAvailable(stored, availability) ? [{ item, filtros: resolvePresetFilters(stored, today) }] : []
+    })
+    // Campos do cliente (ZC-87): cada campo é lido uma vez para todos os cartões, sem reter os valores brutos.
+    const base = await withClientFieldMatches(ctx, prepared, cards.map((card) => card.filtros))
+    const result: ReadyAudienceDto[] = []
+    for (const { item, filtros } of cards) {
+        const audience = await evaluatePrepared(ctx, base, { filiais: input.filiais, lista: input.lista ?? null, filtros }, input.campanha)
         result.push({ id: String(item._id), nome: item.nome, descricao: item.descricao ?? "", icone: item.icone, filtros, clientes: audience.clientes })
     }
     return result

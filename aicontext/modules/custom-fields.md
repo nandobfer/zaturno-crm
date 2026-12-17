@@ -187,8 +187,8 @@ Na **lista de clientes** e na **lista de produtos** (`offers.md`; mesmo filtro, 
   campos de cliente **Lista** e **Lista múltipla** ativos com `usos.filtro` e sem `permissao`
   (`GET /api/{slug}/campaigns/client-fields`), com o mesmo `CustomFieldFilterInput` (opções) da lista de clientes. O
   cálculo **não** usa a consulta exata da lista (`fieldFilterQuery`, `campos.{chave} $in`): `clientFieldMatches` lê o
-  valor do campo dos clientes da base do escopo (`campos.{chave} $exists`, uma vez por campo, reaproveitada pelos
-  públicos prontos) e compara com `normalizeText` nos próprios registros (ver `campaigns.md`, "Dados do cliente"). Desmarcar "Filtro na lista" ou arquivar tira o campo da tela, mas o
+  valor do campo dos clientes da base do escopo (`campos.{chave} $exists`, um campo por vez, sem reter os valores brutos;
+  nos públicos prontos, uma leitura por campo para todos os cartões) e compara com `normalizeText` nos próprios registros (ver `campaigns.md`, "Dados do cliente"). Desmarcar "Filtro na lista" ou arquivar tira o campo da tela, mas o
   filtro já gravado numa campanha ou público pronto continua valendo (só com as opções gravadas; filtro novo exige o
   campo elegível). A busca aceita as grafias gravadas que diferem da opção só em acento e
   caixa (opção que mudou só de grafia), pela mesma regra das opções da definição. Regras em `campaigns.md`, "Dados do cliente".

@@ -35,7 +35,12 @@ vi.mock('@/lib/db/models/CustomField', () => ({
   CustomField: { find: () => chain(() => [{ chave: 'categoria', rotulo: 'Categoria', tipo: 'lista', opcoes: ['Varejo', 'Indústria'], permissao: null, usos: { filtro: true } }]) },
 }))
 vi.mock('@/features/custom-fields/services/custom-field-service', () => ({ getActiveCustomFields: async () => [] }))
-vi.mock('@/features/campaigns/services/audience-service', () => ({ prepareAudience: mocks.prepare, evaluatePrepared: mocks.evaluate, revenueStatus: mocks.revenue }))
+vi.mock('@/features/campaigns/services/audience-service', () => ({
+  prepareAudience: mocks.prepare,
+  evaluatePrepared: mocks.evaluate,
+  revenueStatus: mocks.revenue,
+  withClientFieldMatches: async (_ctx: unknown, prepared: unknown) => prepared,
+}))
 vi.mock('@/features/clients/services/purchase-status-service', () => ({ getPurchaseRules: mocks.rules, usesRiskBand: (rules: { risco: boolean }) => rules.risco }))
 vi.mock('@/features/unclosed-quotes/services/unclosed-quotes-service', () => ({ companyHasSentQuote: mocks.sentQuote }))
 vi.mock('@/lib/db/models/AudiencePreset', () => {

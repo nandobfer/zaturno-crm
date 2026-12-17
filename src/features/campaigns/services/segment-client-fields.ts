@@ -100,20 +100,50 @@ export async function withValidClientFields<T extends { filtros: SegmentInput["f
  * cliente que o tem preenchido, e a correspondência é decidida sobre esses mesmos registros — sem um inventário de
  * grafias lido antes, que deixaria de fora um cliente salvo com outra grafia entre as duas leituras.
  *
- * `loadValues` dá os valores do campo por cliente: a base do público (`prepareAudience`) lê uma vez por campo, já no
- * escopo de filial e carteira, e os públicos prontos reaproveitam a mesma leitura em todos os cartões.
+ * A leitura fica na base autorizada (`baseFilter`: empresa, filiais e carteira do escopo). Os campos são lidos um de
+ * cada vez e os valores brutos são descartados assim que a correspondência é calculada; só os conjuntos de ids ficam.
+ * `precomputed` (`precomputeClientFieldMatches`) traz as correspondências já calculadas para vários segmentos.
  */
-export async function clientFieldMatches(campos: ClientFields, loadValues: (chave: string) => Promise<Map<string, unknown>>): Promise<Map<string, Set<string>>> {
-    const entries = await Promise.all(
-        campos.map(async (campo) => {
-            const wanted = new Set(campo.valores.map(normalizeText))
-            const matches = (value: unknown) => typeof value === "string" && wanted.has(normalizeText(value))
-            const found = new Set<string>()
-            for (const [clientId, value] of await loadValues(campo.chave)) if (Array.isArray(value) ? value.some(matches) : matches(value)) found.add(clientId)
-            return [campo.chave, found] as const
-        }),
-    )
-    return new Map(entries)
+export async function clientFieldMatches(campos: ClientFields, baseFilter: Record<string, unknown>, precomputed?: ReadonlyMap<string, Set<string>>): Promise<Map<string, Set<string>>> {
+    const result = new Map<string, Set<string>>()
+    for (const campo of campos) {
+        const ready = precomputed?.get(clientFieldCriterionKey(campo))
+        result.set(campo.chave, ready ?? matchValues(await loadClientFieldValues(baseFilter, campo.chave), campo.valores))
+    }
+    return result
+}
+
+/** Identidade do critério de um campo (chave + opções pela regra da definição), para reaproveitar a correspondência. */
+export const clientFieldCriterionKey = (campo: { chave: string; valores: readonly string[] }) => [campo.chave, ...[...new Set(campo.valores.map(normalizeText))].sort()].join("\u0000")
+
+/** Clientes cujo valor do campo equivale a alguma das opções (`normalizeText`; em lista múltipla, basta um item). */
+function matchValues(values: ReadonlyMap<string, unknown>, valores: readonly string[]): Set<string> {
+    const wanted = new Set(valores.map(normalizeText))
+    const matches = (value: unknown) => typeof value === "string" && wanted.has(normalizeText(value))
+    const found = new Set<string>()
+    for (const [clientId, value] of values) if (Array.isArray(value) ? value.some(matches) : matches(value)) found.add(clientId)
+    return found
+}
+
+/**
+ * Vários segmentos de uma vez (cartões dos públicos prontos): agrupa os critérios por campo, lê cada campo UMA vez no
+ * escopo, calcula as correspondências de todos os critérios que o usam e descarta os valores brutos antes de ler o
+ * próximo campo. Devolve só os conjuntos de ids, por `clientFieldCriterionKey`.
+ */
+export async function precomputeClientFieldMatches(baseFilter: Record<string, unknown>, campos: readonly { chave: string; valores: string[] }[]): Promise<Map<string, Set<string>>> {
+    const byField = new Map<string, Map<string, string[]>>()
+    for (const campo of campos) {
+        if (!campo.valores.length) continue
+        const criteria = byField.get(campo.chave) ?? new Map<string, string[]>()
+        criteria.set(clientFieldCriterionKey(campo), campo.valores)
+        byField.set(campo.chave, criteria)
+    }
+    const result = new Map<string, Set<string>>()
+    for (const [chave, criteria] of byField) {
+        const values = await loadClientFieldValues(baseFilter, chave)
+        for (const [key, valores] of criteria) result.set(key, matchValues(values, valores))
+    }
+    return result
 }
 
 /**

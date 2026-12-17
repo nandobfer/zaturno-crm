@@ -49,7 +49,7 @@ vi.mock('@/features/purchase-history/services/purchase-history-service', () => (
 vi.mock('@/features/classificador/services/audience-classificador', () => ({ loadClassificadorAudience: async () => null, clientsWhoBought: vi.fn() }))
 vi.mock('@/features/unclosed-quotes/services/unclosed-quotes-service', () => ({ loadUnclosedQuotes: vi.fn() }))
 
-import { computeAudience, evaluatePrepared, prepareAudience } from '@/features/campaigns/services/audience-service'
+import { computeAudience, evaluatePrepared, prepareAudience, withClientFieldMatches } from '@/features/campaigns/services/audience-service'
 import { segmentOf } from '@/features/campaigns/services/campaign-dto'
 import { Campaign } from '@/lib/db/models/Campaign'
 import { normalizeSegmentClientFields, withValidClientFields } from '@/features/campaigns/services/segment-client-fields'
@@ -160,11 +160,14 @@ describe('filtro "Dados do cliente" calculado pelo serviço', () => {
     const ctx = companyCtx(['admin'])
     const prepared = await prepareAudience(ctx, null, { filiais: [IDS.branch1], vendedores: [IDS.user] })
     mocks.clientFind.mockClear()
-    const presets = [[categoria('Varejo')], [categoria('Atacado')], [categoria('Varejo'), { chave: 'porte', valores: ['Grande'] }]]
+    const presets = [[categoria('Varejo')], [categoria('Atacado')], [categoria('VAREJO'), { chave: 'porte', valores: ['Grande'] }]]
+    const base = await withClientFieldMatches(ctx, prepared, presets.map((camposCliente) => ({ camposCliente })))
+    // A base guarda só os ids de cada critério (Varejo e VAREJO são o mesmo), nunca os valores brutos do campo.
+    expect([...base.clientFieldSets!.values()].map((ids) => [...ids].sort())).toEqual([['a', 'b'], ['c'], ['a', 'c']])
     const counts = []
-    for (const camposCliente of presets) counts.push((await evaluatePrepared(ctx, prepared, { filiais: 'todas', filtros: { camposCliente } })).clientes)
+    for (const camposCliente of presets) counts.push((await evaluatePrepared(ctx, base, { filiais: 'todas', filtros: { camposCliente } })).clientes)
     expect(counts).toEqual([2, 1, 1])
-    // Categoria e Porte: uma leitura cada, reaproveitada pelos três cartões.
+    // Categoria e Porte: uma leitura cada, para os três cartões.
     expect(fieldQueries()).toHaveLength(2)
     const [filter] = fieldQueries()[0]! as [Record<string, { $in: unknown[] }>]
     expect(filter['campos.categoria']).toEqual({ $exists: true })
