@@ -387,6 +387,17 @@ describe('POST /api/{slug}/clients/import', () => {
     expect(clientEvents()[0]).toMatchObject({ companyId: IDS.companyA, payload: {}, extraChannels: [expect.stringContaining(IDS.branch1)] })
   })
 
+  it('campos do cliente (ZC-87): só clientes novos com campo personalizado também publicam client-updated (público de campanha recalcula)', async () => {
+    const clientEvents = () => mocks.publish.mock.calls.map((call) => call[0] as Record<string, unknown>).filter((event) => event.event === 'client-updated')
+    mocks.fields.mockResolvedValue([{ chave: 'potencial', rotulo: 'Potencial', tipo: 'lista', opcoes: ['Alto', 'Baixo'], obrigatorio: false, preenchidoPor: 'usuarios' }])
+    await importRoute(request('http://x', [row()]), params)
+    expect(clientEvents()).toHaveLength(0)
+    mocks.publish.mockClear()
+    await importRoute(request('http://x', [row({ potencial: 'Alto' })]), params)
+    expect(clientEvents()).toHaveLength(1)
+    expect(clientEvents()[0]).toMatchObject({ companyId: IDS.companyA })
+  })
+
   it('importar nunca cria lead', async () => {
     await importRoute(request('http://x', [row()]), params)
     expect(mocks.recordAudit.mock.calls.every(([arg]) => arg.entidade !== 'Lead')).toBe(true)

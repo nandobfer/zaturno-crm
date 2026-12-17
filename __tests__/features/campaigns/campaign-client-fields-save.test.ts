@@ -14,7 +14,7 @@ const chain = (value: () => unknown) => {
   const query = { select: () => query, sort: () => query, lean: () => Promise.resolve(value()) }
   return query
 }
-const mocks = vi.hoisted(() => ({ audience: vi.fn(), created: [] as Array<Record<string, unknown>> }))
+const mocks = vi.hoisted(() => ({ audience: vi.fn(), created: [] as Array<Record<string, unknown>>, stored: [] as Array<Record<string, unknown>> }))
 
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: vi.fn() }))
@@ -32,9 +32,14 @@ vi.mock('@/lib/db/models/Campaign', () => {
     static findOne() {
       return chain(() => null)
     }
+    // Segmentos gravados que usam o campo (filtro de campo que deixou de ser elegível).
+    static find() {
+      return chain(() => mocks.stored)
+    }
   }
   return { Campaign }
 })
+vi.mock('@/lib/db/models/AudiencePreset', () => ({ AudiencePreset: { find: () => chain(() => []) } }))
 vi.mock('@/features/campaigns/services/audience-service', () => ({ computeAudience: mocks.audience, audienceScope: vi.fn() }))
 vi.mock('@/lib/db/models/CampaignRecipient', () => ({ CampaignRecipient: {} }))
 vi.mock('@/lib/db/models/Offer', () => ({ Offer: {} }))
@@ -55,9 +60,15 @@ const document = (camposCliente: Filtros['camposCliente']) => toDocument(company
 const filtrosOf = (doc: Record<string, unknown>) => (doc.segmento as { filtros: Filtros }).filtros
 
 describe('campos do cliente ao gravar a campanha', () => {
-  it('grava na grafia da definição e aceita campo arquivado (rascunho antigo continua salvando)', async () => {
+  it('grava na grafia da definição e aceita campo arquivado já gravado (rascunho antigo continua salvando)', async () => {
+    mocks.stored = [{ segmento: { filtros: { camposCliente: [{ chave: 'antigo', valores: ['X'] }] } } }]
     const doc = await document([{ chave: 'categoria', valores: ['VAREJO'] }, { chave: 'antigo', valores: ['x'] }])
     expect(filtrosOf(doc).camposCliente).toEqual([{ chave: 'categoria', valores: ['Varejo'] }, { chave: 'antigo', valores: ['X'] }])
+  })
+
+  it('campo arquivado que nenhum segmento gravou → 422 (não abre filtro novo)', async () => {
+    mocks.stored = []
+    await expect(document([{ chave: 'antigo', valores: ['X'] }])).rejects.toMatchObject({ status: 422, code: 'SEGMENT_FIELD_INVALID' })
   })
 
   it('sem o filtro, a chave fica vazia', async () => {

@@ -1,5 +1,7 @@
 import { dbConnect } from "@/lib/db"
 import { Client } from "@/lib/db/models/Client"
+import { Campaign } from "@/lib/db/models/Campaign"
+import { AudiencePreset } from "@/lib/db/models/AudiencePreset"
 import { CustomField, type ICustomField } from "@/lib/db/models/CustomField"
 import { DomainError } from "@/lib/auth/company-route"
 import type { CompanyContext } from "@/lib/auth/context"
@@ -27,31 +29,57 @@ export async function listSegmentClientFields(ctx: Pick<CompanyContext, "company
 
 const invalid = (message: string) => new DomainError(422, message, "SEGMENT_FIELD_INVALID")
 
+type FieldDef = Pick<ICustomField, "chave" | "rotulo" | "tipo" | "opcoes" | "permissao" | "arquivadoEm"> & { usos?: { filtro?: boolean } | null }
+
+/** Elegível para filtro novo: o mesmo critério do catálogo (ativo e com "Filtro na lista"; campo antigo sem `usos` = ligado). */
+const eligible = (def: FieldDef) => !def.arquivadoEm && def.usos?.filtro !== false
+
 /**
- * Valida os campos do cliente antes de gravar (campanha e público pronto) e devolve as opções na grafia
- * da definição (sem acento/caixa vale). O campo precisa existir na empresa — ativo ou arquivado, para um
- * rascunho antigo continuar salvando (D2) —, ser de lista e não ter permissão própria.
+ * Opções do campo já gravadas em segmentos da empresa (campanhas e públicos prontos), sem acento/caixa: base para
+ * aceitar o filtro de um campo que deixou de ser elegível (arquivado ou sem "Filtro na lista") sem abrir um filtro novo.
+ */
+async function storedOptions(companyId: string, chave: string): Promise<Set<string>> {
+    const [campaigns, presets] = await Promise.all([
+        Campaign.find({ companyId, "segmento.filtros.camposCliente.chave": chave }).select("segmento.filtros.camposCliente").lean(),
+        AudiencePreset.find({ companyId, "filtros.camposCliente.chave": chave }).select("filtros.camposCliente").lean(),
+    ])
+    const stored = [
+        ...(campaigns as Array<{ segmento?: { filtros?: { camposCliente?: ClientFields } } }>).map((item) => item.segmento?.filtros?.camposCliente),
+        ...(presets as Array<{ filtros?: { camposCliente?: ClientFields } }>).map((item) => item.filtros?.camposCliente),
+    ]
+    return new Set(stored.flatMap((campos) => (Array.isArray(campos) ? campos : [])).flatMap((campo) => (campo.chave === chave ? campo.valores.map(normalizeText) : [])))
+}
+
+/**
+ * Valida os campos do cliente (gravar e segmento recebido) e devolve as opções na grafia da definição (sem
+ * acento/caixa vale). O campo precisa existir na empresa, ser de lista e não ter permissão própria. Filtro novo exige o
+ * mesmo critério do catálogo (ativo e com "Filtro na lista"); campo arquivado ou desmarcado só vale com as opções que
+ * já estavam gravadas num segmento da empresa — o rascunho antigo continua salvando e calculando (D2).
  */
 export async function normalizeSegmentClientFields(companyId: string, campos: ClientFields | undefined): Promise<ClientFields | undefined> {
     if (!campos?.length) return undefined
     await dbConnect()
     const defs = (await CustomField.find({ companyId, entidade: "clientes", chave: { $in: campos.map((campo) => campo.chave) } })
-        .select("chave rotulo tipo opcoes permissao")
-        .lean()) as Array<Pick<ICustomField, "chave" | "rotulo" | "tipo" | "opcoes" | "permissao">>
+        .select("chave rotulo tipo opcoes permissao arquivadoEm usos")
+        .lean()) as FieldDef[]
     const byKey = new Map(defs.map((def) => [def.chave, def]))
-    return campos.map((campo) => {
+    const result: ClientFields = []
+    for (const campo of campos) {
         const def = byKey.get(campo.chave)
         if (!def) throw invalid("Campo do cliente não encontrado: atualize os filtros do segmento.")
         if (!isListType(def.tipo)) throw invalid(`${def.rotulo}: só campos de lista podem filtrar o público.`)
         if (def.permissao) throw invalid(`${def.rotulo}: este campo não pode ser usado no público da campanha.`)
+        const stored = eligible(def) ? null : await storedOptions(companyId, def.chave)
         const options = new Map((def.opcoes ?? []).map((option) => [normalizeText(option), option]))
         const valores = campo.valores.map((value) => {
             const option = options.get(normalizeText(value))
             if (!option) throw invalid(`${def.rotulo}: "${value}" não é uma opção do campo.`)
+            if (stored && !stored.has(normalizeText(value))) throw invalid(`${def.rotulo}: este campo não está disponível como filtro do público. Tire-o dos filtros ou ligue "Filtro na lista" em Configurações › Ficha do cliente.`)
             return option
         })
-        return { chave: campo.chave, valores: [...new Set(valores)] }
-    })
+        result.push({ chave: campo.chave, valores: [...new Set(valores)] })
+    }
+    return result
 }
 
 /**
@@ -65,11 +93,16 @@ export async function withValidClientFields<T extends { filtros: SegmentInput["f
     return { ...segment, filtros: { ...segment.filtros, camposCliente: await normalizeSegmentClientFields(companyId, segment.filtros.camposCliente) } }
 }
 
-/** Por chave do campo, os clientes da empresa com alguma das opções (uma consulta por campo filtrado). */
+/**
+ * Por chave do campo, os clientes da empresa com alguma das opções (uma consulta por campo filtrado). A comparação
+ * ignora acento e caixa (collation `pt`, força 1): a opção pode ter mudado só de grafia na definição sem regravar os
+ * clientes nem os segmentos, e a prévia (grafia atual) e a aprovação (grafia gravada) precisam achar os mesmos clientes.
+ */
 export async function clientFieldMatches(companyId: string, campos: ClientFields): Promise<Map<string, Set<string>>> {
     const entries = await Promise.all(
         campos.map(async (campo) => {
             const found = (await Client.find({ companyId, ...fieldFilterQuery({ chave: campo.chave, tipo: "opcoes", valores: campo.valores }) })
+                .collation({ locale: "pt", strength: 1 })
                 .select("_id")
                 .lean()) as Array<{ _id: unknown }>
             return [campo.chave, new Set(found.map((client) => String(client._id)))] as const

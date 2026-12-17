@@ -7,13 +7,13 @@ import { DomainError } from "@/lib/auth/company-route"
 import type { CompanyContext } from "@/lib/auth/context"
 import { loggerFor } from "@/lib/logger"
 import type { PermissionKey } from "@/lib/permissions/catalog"
-import { publishCompanyEvent } from "@/lib/pusher/channels"
 import { normalizeText } from "@/lib/constants/ufs"
 import { getEntitySource } from "@/features/data-sources/services/data-source-service"
+import { publishCustomFieldsUpdated } from "./custom-fields-events"
 import { CONNECTORS, type ConnectorId, type SourceFieldColumn } from "@/features/data-sources/constants"
 import { resolvePanels, type PanelSetting } from "@/features/data-sources/panels/config"
 import { DataSource } from "@/lib/db/models/DataSource"
-import { CUSTOM_FIELDS_EVENT, CUSTOM_FIELD_LIMITS, LEGACY_DECIMALS, usoDisponivel, type CustomFieldDecimals, type CustomFieldEntity, type CustomFieldFiller, type CustomFieldTone, type CustomFieldType, type CustomFieldUse } from "../constants"
+import { CUSTOM_FIELD_LIMITS, LEGACY_DECIMALS, usoDisponivel, type CustomFieldDecimals, type CustomFieldEntity, type CustomFieldFiller, type CustomFieldTone, type CustomFieldType, type CustomFieldUse } from "../constants"
 import { customFieldKeyFromLabel, type CustomFieldData, type CustomFieldUpdate } from "../schemas"
 import type { CustomFieldDto, CustomFieldSettingsDto, PausedReason } from "../types"
 
@@ -138,7 +138,7 @@ async function assertSourceColumn(companyId: string, entidade: CustomFieldEntity
 }
 
 async function notify(ctx: CompanyContext, entidade: CustomFieldEntity) {
-    await publishCompanyEvent({ companyId: ctx.companyId, filialId: null, event: CUSTOM_FIELDS_EVENT, payload: { entidade } })
+    await publishCustomFieldsUpdated(ctx.companyId, entidade)
 }
 
 /** Chave gerada do rótulo: se já existe (mesmo arquivada), acrescenta _2, _3…; chave digitada nunca muda. */

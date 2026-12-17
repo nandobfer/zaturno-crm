@@ -212,15 +212,19 @@ Contatos = contatos com WhatsApp válido dos clientes incluídos.
     (`usos.filtro`, a mesma regra da lista de clientes) e **sem permissão própria** (`permissao`, ex.: crédito),
     `{ chave, rotulo, tipo, opcoes }`.
   - **Gravar** (campanha, alteração em andamento e público pronto; `normalizeSegmentClientFields`): o campo
-    precisa existir na empresa — ativo **ou arquivado/desmarcado**, para o rascunho antigo continuar salvando —, ser
-    de lista e não ter `permissao`; cada opção precisa existir no campo (sem acento/caixa vale e é gravada na grafia
-    da definição). Fora disso → 422 `SEGMENT_FIELD_INVALID` com a mensagem em pt-BR.
+    precisa existir na empresa, ser de lista e não ter `permissao`; cada opção precisa existir no campo (sem
+    acento/caixa vale e é gravada na grafia da definição). **Filtro novo** exige o critério do catálogo (campo ativo
+    com "Filtro na lista"); campo **arquivado ou desmarcado** só vale com as opções que já estavam gravadas num
+    segmento da empresa (campanha ou público pronto, lido pelo servidor) — o rascunho antigo continua salvando e
+    calculando, mas o payload não abre filtro novo pelo campo. Fora disso → 422 `SEGMENT_FIELD_INVALID` com a
+    mensagem em pt-BR.
   - **Segmento recebido** (`withValidClientFields`): a prévia (`audience-preview`), a lista "Clientes do público"
     (`audience-clients`), a demanda prevista (`stock-demand`), criar e editar passam o segmento do payload pela mesma
     validação **antes** de consultar clientes (campo texto, com permissão própria ou inexistente → 422) e calculam
     com a grafia gravada — a estimativa de criar/editar usa os mesmos valores que vão para o banco. Segmentos relidos
     do banco (aprovação, públicos prontos gravados) não passam de novo: já foram validados ao gravar.
-  - **Tempo real**: cliente editado (`client-updated`, publicado quando muda um campo personalizado), importado ou
+  - **Tempo real**: cliente editado (`client-updated`, publicado quando muda um campo personalizado), cadastrado com
+    campo personalizado (`client-updated` no cadastro), importado (atualizações ou clientes novos com campo) ou
     sincronizado pela fonte (`clients-synced`) recalcula só as consultas do público que filtram por campos do cliente
     (prévia, lista, demanda e cartões de públicos prontos com o filtro — `audienceQueryUsesClientFields` em
     `useCampaignsRealtime`); segmento sem o filtro não recalcula.
@@ -228,7 +232,9 @@ Contatos = contatos com WhatsApp válido dos clientes incluídos.
     10 campos atingido", com o aviso "Até 10 campos do cliente por público. Tire as opções de um campo para escolher
     outro." (campanha e público pronto).
   - **Cálculo** (`evaluatePrepared` → `clientFieldMatches`): `prepareAudience` não lê `campos`; só com o filtro, uma
-    consulta por campo (`campos.{chave} $in` com o `companyId`, `fieldFilterQuery`) marca `AudienceClient.camposCliente`
+    consulta por campo (`campos.{chave} $in` com o `companyId`, `fieldFilterQuery`, **collation `pt` força 1**: sem
+    acento e sem caixa, para a opção que mudou só de grafia na definição — sem regravar clientes nem segmentos — achar os
+    mesmos clientes na prévia, na lista e na aprovação) marca `AudienceClient.camposCliente`
     e `failingFilters` acusa `camposCliente:{chave}`. Filtro gravado de campo arquivado, desmarcado ou que ganhou
     permissão **continua valendo** (o valor segue gravado no cliente). A aprovação congela o público com o filtro.
   - **Painel e resumo**: cada campo é uma linha de "Filtros aplicados" com o nome do campo, as opções ("Varejo,

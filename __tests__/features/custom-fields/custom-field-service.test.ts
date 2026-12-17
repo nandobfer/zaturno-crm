@@ -26,7 +26,8 @@ vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/auth/server', () => ({ requireCompany: mocks.requireCompany }))
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), error: vi.fn() }) }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
-vi.mock('@/lib/pusher/channels', () => ({ publishCompanyEvent: mocks.publish }))
+vi.mock('@/lib/pusher/channels', () => ({ publishCompanyEvent: mocks.publish, companyBranchChannel: (c: string, b: string) => `private-company-${c}-branch-${b}` }))
+vi.mock('@/lib/db/models/Branch', () => ({ Branch: { find: () => chain([{ _id: 'f1' }, { _id: 'f2' }]) } }))
 vi.mock('@/features/data-sources/services/data-source-service', () => ({ getEntitySource: mocks.source }))
 // Conector fictício com colunas e painéis: nenhum conector atual tem, mas o mecanismo genérico continua.
 vi.mock('@/features/data-sources/constants', async (importOriginal) => {
@@ -121,7 +122,10 @@ describe('criação', () => {
     expect(field).toMatchObject({ chave: 'veiculos_na_frota', tipo: 'numero', preenchidoPor: 'usuarios' })
     expect(mocks.saved).toMatchObject({ ordem: 5, chave: 'veiculos_na_frota' })
     expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'CampoPersonalizado', acao: 'CRIAR', companyId: IDS.companyA }))
-    expect(mocks.publish).toHaveBeenCalledWith(expect.objectContaining({ event: 'custom-fields-updated', companyId: IDS.companyA }))
+    // Também nos canais das filiais: quem só vê a própria filial assina só o canal dela (ZC-87).
+    expect(mocks.publish).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'custom-fields-updated', companyId: IDS.companyA, extraChannels: [`private-company-${IDS.companyA}-branch-f1`, `private-company-${IDS.companyA}-branch-f2`] }),
+    )
   })
 
   it('chave gerada do rótulo já usada: ganha _2 (chave digitada nunca muda)', async () => {

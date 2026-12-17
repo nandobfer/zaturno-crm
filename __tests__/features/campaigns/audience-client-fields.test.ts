@@ -6,25 +6,39 @@ const mocks = vi.hoisted(() => ({
   campos: {} as Record<string, Record<string, string | string[]>>,
   clientFind: vi.fn(),
   definitions: [] as Array<Record<string, unknown>>,
+  /** Segmentos gravados nos públicos prontos (opções já gravadas de campo que deixou de ser elegível). */
+  presets: [] as Array<Record<string, unknown>>,
+  collations: [] as unknown[],
 }))
 const chain = (value: () => unknown) => {
-  const query = { select: () => query, sort: () => query, lean: () => Promise.resolve(value()) }
+  const query = {
+    select: () => query,
+    sort: () => query,
+    collation: (collation: unknown) => {
+      mocks.collations.push(collation)
+      return query
+    },
+    lean: () => Promise.resolve(value()),
+  }
   return query
 }
+/** Mesma regra da collation `pt` força 1: sem acento e sem caixa. */
+const fold = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 /** `{ "campos.categoria": { $in: [...] } }` → clientes com alguma das opções. */
 const matchFields = (filter: Record<string, unknown>) =>
   mocks.clients.filter((client) =>
     Object.entries(filter).every(([path, condition]) => {
       if (!path.startsWith('campos.')) return true
       const value = mocks.campos[String(client._id)]?.[path.slice('campos.'.length)]
-      const wanted = (condition as { $in: string[] }).$in
-      return Array.isArray(value) ? value.some((item) => wanted.includes(item)) : value !== undefined && wanted.includes(value)
+      const wanted = (condition as { $in: string[] }).$in.map(fold)
+      return Array.isArray(value) ? value.some((item) => wanted.includes(fold(item))) : value !== undefined && wanted.includes(fold(value))
     }),
   )
 
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/db/models/Client', () => ({ Client: { find: mocks.clientFind } }))
 vi.mock('@/lib/db/models/CustomField', () => ({ CustomField: { find: () => chain(() => mocks.definitions) } }))
+vi.mock('@/lib/db/models/AudiencePreset', () => ({ AudiencePreset: { find: () => chain(() => mocks.presets) } }))
 vi.mock('@/features/custom-fields/services/custom-field-service', () => ({ getActiveCustomFields: async () => [] }))
 vi.mock('@/lib/db/models/Contact', () => ({
   Contact: { find: () => chain(() => mocks.clients.map((client) => ({ _id: `c-${client._id}`, clientId: client._id, whatsappValido: true }))) },
@@ -138,6 +152,18 @@ describe('filtro "Dados do cliente" calculado pelo serviço', () => {
     expect(result.exclusoes.foraFiltros).toBe(3)
   })
 
+  it('opção que mudou só de grafia na definição: prévia (grafia atual), lista e aprovação (grafia gravada) acham os mesmos clientes', async () => {
+    // Clientes e segmento gravados com "Atacado"; a definição passou a "ATACADO" sem regravar ninguém.
+    mocks.definitions = [{ chave: 'categoria', rotulo: 'Categoria', tipo: 'lista', opcoes: ['Varejo', 'ATACADO'], permissao: null }]
+    const stored = segmentOf(new Campaign({ companyId: IDS.companyA, codigo: 'CMP-0002', nome: 'Atacado', segmento: { filiais: 'todas', filtros: { camposCliente: [categoria('Atacado')] } } }).toObject() as never)
+    const preview = await withValidClientFields(IDS.companyA, stored)
+    expect(preview.filtros.camposCliente).toEqual([categoria('ATACADO')])
+    const [fromPreview, fromApproval] = [await computeAudience(companyCtx(['admin']), preview), await computeAudience(companyCtx(['admin']), stored)]
+    expect(fromPreview.incluidos.map((item) => item.id)).toEqual(['c'])
+    expect(fromApproval.incluidos.map((item) => item.id)).toEqual(['c'])
+    expect(mocks.collations).toContainEqual({ locale: 'pt', strength: 1 })
+  })
+
   it('combinado com a etapa do funil, só entra quem atende aos dois', async () => {
     const result = await computeAudience(companyCtx(['admin']), segment({ etapas: ['lead'], camposCliente: [categoria('Varejo')] }))
     expect(result.incluidos.map((item) => item.id)).toEqual(['a'])
@@ -154,6 +180,32 @@ describe('validação do segmento recebido (prévia, lista, demanda, criar e edi
     expect(await withValidClientFields(IDS.companyA, { filiais: 'todas', filtros: { camposCliente: [categoria('varejo')] } })).toEqual({ filiais: 'todas', filtros: { camposCliente: [categoria('Varejo')] } })
     const semCampos = { filiais: 'todas', filtros: { ufs: ['PR'] } }
     expect(await withValidClientFields(IDS.companyA, semCampos)).toBe(semCampos)
+  })
+})
+
+describe('campo que deixou de ser elegível (arquivado ou sem "Filtro na lista")', () => {
+  const campaignFind = () => vi.spyOn(Campaign, 'find')
+  beforeEach(() => {
+    mocks.definitions = [
+      { chave: 'categoria', rotulo: 'Categoria', tipo: 'lista', opcoes: ['Varejo', 'Atacado'], permissao: null, usos: { lista: true, filtro: false, funil: false } },
+      { chave: 'porte', rotulo: 'Porte', tipo: 'lista', opcoes: ['Pequeno', 'Grande'], permissao: null, arquivadoEm: new Date() },
+    ]
+    mocks.presets = []
+  })
+
+  it('filtro novo é recusado (422) sem consultar clientes, mesmo com opção válida', async () => {
+    campaignFind().mockReturnValue(chain(() => []) as never)
+    await expect(withValidClientFields(IDS.companyA, { filtros: { camposCliente: [categoria('Varejo')] } })).rejects.toMatchObject({ status: 422, code: 'SEGMENT_FIELD_INVALID' })
+    await expect(normalizeSegmentClientFields(IDS.companyA, [{ chave: 'porte', valores: ['Grande'] }])).rejects.toMatchObject({ status: 422 })
+    expect(mocks.clientFind).not.toHaveBeenCalled()
+  })
+
+  it('filtro já gravado numa campanha ou público pronto continua valendo só com as opções gravadas', async () => {
+    campaignFind().mockReturnValue(chain(() => [{ segmento: { filtros: { camposCliente: [categoria('varejo')] } } }]) as never)
+    mocks.presets = [{ filtros: { camposCliente: [{ chave: 'porte', valores: ['Grande'] }] } }]
+    expect(await normalizeSegmentClientFields(IDS.companyA, [categoria('Varejo'), { chave: 'porte', valores: ['grande'] }])).toEqual([categoria('Varejo'), { chave: 'porte', valores: ['Grande'] }])
+    // Opção que nunca foi gravada num segmento: não abre filtro novo pelo campo desmarcado.
+    await expect(normalizeSegmentClientFields(IDS.companyA, [categoria('Varejo', 'Atacado')])).rejects.toMatchObject({ status: 422 })
   })
 })
 
